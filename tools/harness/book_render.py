@@ -929,12 +929,21 @@ class Painter:
             self.backdrop(f, r)
         if stage == "under" and "UIPanelButtonTemplate" in tpl:
             top, bot = ((150, 22, 10), (96, 10, 4)) if enabled else ((92, 70, 64), (66, 52, 48))
+            pushed = enabled and f["__btnState"] == "PUSHED"
+            lit = enabled and not pushed and f["__hlLock"]
+            if pushed:                   # UI-Panel-Button-Down: darker, pressed in
+                top, bot = (26, 9, 5), (44, 14, 7)
+            elif lit:                    # the template's highlight over the red
+                top, bot = (186, 40, 18), (120, 18, 8)
             for yy in range(h):
                 t = yy / max(1, h - 1)
                 d.line([(0, yy), (w, yy)], fill=tuple(int(top[i] + (bot[i] - top[i]) * t) for i in range(3)) + (255,))
             d.rectangle([0, 0, w - 1, h - 1], outline=(30, 8, 4, 255), width=ss)
-            d.rectangle([ss, ss, w - 1 - ss, h - 1 - ss], outline=(176, 132, 56, 255) if enabled else (120, 110, 100, 255),
-                        width=ss)
+            rim = (110, 82, 36) if pushed else (220, 176, 80) if lit else (176, 132, 56) if enabled else (120, 110, 100)
+            d.rectangle([ss, ss, w - 1 - ss, h - 1 - ss], outline=rim + (255,), width=ss)
+            if pushed:                   # a dark lip along the top and left
+                d.rectangle([2 * ss, 2 * ss, w - 1 - 2 * ss, 4 * ss], fill=(20, 4, 2, 255))
+                d.rectangle([2 * ss, 2 * ss, 4 * ss, h - 1 - 2 * ss], fill=(20, 4, 2, 255))
             drew = "button"
         elif stage == "under" and "UICheckButtonTemplate" in tpl:
             b = [w * 0.16, h * 0.16, w * 0.84, h * 0.84]

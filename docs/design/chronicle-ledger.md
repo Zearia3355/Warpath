@@ -64,6 +64,7 @@ Everything is in `tools/out/design/ledger/`, which git ignores. Run the scripts 
   - "maybe the Lands should be My Lands."
   - "Users name should be included in the list ... User should have an indicator."
   - Account toggle: "C3."
+- **After 3.8.5-test4 in game** (Joe, 2026-11-28): "the Current character vs all character toggle, and the eastern kingdom and kalimdor toggle, do NOT look like toggles, but buttons. I keep trying to click the highlighted part of the toggle." From five toggle styles (`tools/out/ledger-pages/toggles/toggles_sheet.png`): "T1", a segmented control, for both.
 - **Data note:** "Plains killed me in Gurubashi arena - its fine." Deaths in free-for-all areas count as PvP deaths, as recorded.
 
 ## Layout rules (all spreads)
@@ -96,11 +97,12 @@ Positions are render pixels on the 1092 × 748 book, the frame of the Campaigns 
   - Beside each, the name of the spread it turns to, in Friz 18, ink: at (106, 692) left-aligned, and right-aligned to 990.
   - Page 1 has no left arrow and page 7 has no right arrow. The pages don't wrap.
 - **Page number:** "page N of 7" in Arial Narrow 15, faded, centred at (801, 694).
-- **Account toggle (C3):** two of the game's red buttons (`UIPanelButtonTemplate`, the Share button's art), each 118 × 26, top-left at (250, 675) and (372, 675).
-  - Labels: the character's name and "All characters", in Friz 14.
-  - The chosen button is normal, with its label in gold (255,209,0).
-  - The other button is desaturated and darkened (colour 0.35, brightness 0.55), with its label grey (150,150,150).
-  - Where the account view doesn't apply (the Guild spread), "All characters" is disabled: same art, label (92,86,78), no click.
+- **Account toggle (T1, a segmented control; was C3):** one 240 × 26 control, top-left at (250, 675): two halves of the game's red button (`UIPanelButtonTemplate`, the Share button's art), 120 each, joined in one dark edge (30,8,4) with a 1 px line between them.
+  - Labels: the character's name and "All characters", in Friz 14, with a black shadow.
+  - The chosen half is held pressed in (the template's pushed art), its label gold (255,209,0) and a pixel lower and right. It takes no mouse: there's nothing to press.
+  - The other half is the raised button, label (230,214,186). On hover it lights (the template's highlight) and its label turns gold. Clicking it chooses it.
+  - Where the account view doesn't apply (the Guild spread), "All characters" is disabled: the template's disabled art, label (92,86,78), no hover, no click. The character's half stays pressed in.
+  - Joe, 2026-11-28, on C3's two buttons: they "do NOT look like toggles, but buttons", then "T1".
 - **No Share button** on any Ledger spread.
 - **Spread names beside the arrows:** The Tally, The Hours, The Classes, My Lands, The Foes, The Wilds, The Guild.
 
@@ -224,7 +226,7 @@ The two pages are one table each, with headings at (296, 120) and (801, 120).
 ### 4. My Lands (F4)
 
 **Left: the map.** The heading "My Lands" is at (296, 120).
-- **Continent buttons:** "Kalimdor" and "Eastern Kingdoms" (red buttons, 150 × 26) centred at y 140. The chosen one is lit, styled as the footer toggle.
+- **Continent toggle:** "Kalimdor" and "Eastern Kingdoms" as one segmented control (T1, as the footer's account toggle), 304 × 26 (two halves of 152), centred on the page, top at y 140. The chosen continent's half is pressed in; the other is the raised button to press (Joe, 2026-11-28, "T1").
 - **The continent picture:** the continent's world-map art, inked as on the Campaigns route map (sepia, lightened 40%, so marks and labels read over it). It's scaled to fit the page (≤ 428 × 500), centred, top y 166, with soft rounded edges.
 - **Marks on each land with a fight:**
   - Rubric (150,26,14) crossed strokes, 3 px wide, half-size 3 + min(4, (kills+deaths) ÷ 2).
@@ -413,7 +415,7 @@ Everything is additive: new keys and new fields only, with no `db.v` bump. Missi
   - The method and risks are the Warpath page's: see `chronicle-warpath.md`, "What it needs in game". Use `C_Map.GetMapArtLayerTextures` for Kalimdor (1414) and Eastern Kingdoms (1415), desaturated, tinted and MOD-blended, with a soft mask.
   - Lighten it about 40% toward the page (`SetAlpha`, or a lighter vertex colour) so marks read.
   - Land positions come from `C_Map.GetMapRectOnMap(zone, continent)`.
-- **Buttons:** `UIPanelButtonTemplate` for the account toggle and the continent buttons. The off state is `:Disable()`, or a darkened vertex colour plus a grey label. Check that the off look matches F1–F7.
+- **Buttons:** `UIPanelButtonTemplate` for both segmented controls. The chosen half is `SetButtonState("PUSHED", true)` with the mouse off; the unchosen half is a normal button with `LockHighlight` on hover; the disabled half is `:Disable()`. Check in game that the pushed art reads as pressed in.
 - **Page-turn arrows:** the ones the Campaigns page uses, including the calendar's month arrows.
 - **Guild roster:** `C_GuildInfo.GuildRoster()`, then `GetGuildRosterInfo(i)` for level, class, rank and public note. The officer note is never shown.
 - **Fonts:** EB Garamond Italic and Bold, bundled as in the canon.

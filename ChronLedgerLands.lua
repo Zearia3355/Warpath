@@ -75,15 +75,15 @@ end
 local function BuildLeft(L)
     LG.Heading(L, "My Lands", CX, LG.G.head.y)
     local b = G.buttons
-    P.contBtns = {}
-    for i, c in ipairs(b.conts) do
-        P.contBtns[i] = LG.Button(L, function()
-            if state.cont ~= c[1] then
-                local cont = P.s.continents[c[1]]
-                Choose(c[1], cont and (cont.bloodiest or cont.lands[1]) or nil)
-            end
-        end)
-    end
+    -- one segmented control (T1), as the footer's
+    P.conts = LG.Segment(L, function(i)
+        local id = b.conts[i][1]
+        if state.cont ~= id then
+            local cont = P.s.continents[id]
+            Choose(id, cont and (cont.bloodiest or cont.lands[1]) or nil)
+        end
+    end)
+    P.contBtns = P.conts.halves
     P.map = CreateFrame("Frame", nil, L)
     P.map:SetAllPoints(L)
     P.mask = P.map:CreateMaskTexture()
@@ -477,10 +477,8 @@ local function Render(F, ctx)
     -- land exists in both
     Pick(ctx.s)
     local b = G.buttons
-    local x = G.map.cx - (2 * b.w + b.gap) / 2
-    for i, c in ipairs(b.conts) do
-        P.contBtns[i]:Set(c[2], x + (i - 1) * (b.w + b.gap), b.y, b.w, b.h, state.cont == c[1] and "on" or "off")
-    end
+    local w = 2 * b.w + b.gap
+    P.conts:Set({ b.conts[1][2], b.conts[2][2] }, G.map.cx - w / 2, b.y, w, b.h, state.cont == b.conts[1][1] and 1 or 2)
     local pic = LayArt(state.cont)
     P.pic = pic
     LayMarks(state.cont, pic)

@@ -35,7 +35,7 @@ local G = {
     head = { y = 120, px = 25, orn = 13, half = 110 },
     foot = { y = 694, navY = 692, prev = 106, next = 990, page = 801,
              arrowL = { 70.9, 671.6, 705.2 }, arrowR = 1026.1 },
-    toggle = { x = 250, y = 675, w = 118, h = 26, gap = 4, px = 14 },
+    toggle = { x = 250, y = 675, w = 240, h = 26, px = 14 },   -- one segmented control (T1)
     -- "Only {Name} has opened the chronicle since 3.8.5.": once a spread,
     -- where that spread leaves room (its `only` = { x, y }); at the top of the
     -- pages it ran into the page's edge and the Tally's kicker (3.8.5-test4)
@@ -444,31 +444,73 @@ function LG.Hot(parent, tip, click)
     return b
 end
 
--- The game's red button (UIPanelButtonTemplate) with its label in Friz 14;
--- the off state is the template's disabled art (darkened, greyed) with a
--- grey label, still clickable through a catcher; "dead" is off and inert.
-local Btn = {}
-Btn.__index = Btn
-function LG.Button(parent, onClick)
-    local b = setmetatable({ parent = parent }, Btn)
-    b.frame = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b.frame:SetScript("OnClick", function() if onClick then onClick() end end)
-    b.label = Str(b.frame, "friz", G.toggle.px, { 255, 209, 0 })
-    Book.Shadow(b.label)
-    b.catch = CreateFrame("Button", nil, b.frame)
-    b.catch:SetAllPoints(b.frame)
-    b.catch:SetScript("OnClick", function() if onClick then onClick() end end)
-    return b
+-- A two-way choice as one segmented control (T1; Joe, 2026-11-28: the C3
+-- pair of buttons "do NOT look like toggles, but buttons", then "T1"): two
+-- halves of the game's red button (UIPanelButtonTemplate) joined in one
+-- frame. The chosen half is held pushed (the template's pressed art) with
+-- a gold label, and takes no mouse: nothing to press. The other half is the
+-- raised button, brighter on hover, and choosing it is the click. A half that
+-- doesn't apply ("dead", the Guild spread's All characters) is the template's
+-- disabled art with a grey label: no hover, no click.
+LG.SEG = { label = { on = { 255, 209, 0 }, off = { 230, 214, 186 }, hover = { 255, 209, 0 }, dead = { 92, 86, 78 } },
+           edge = { 30, 8, 4 } }
+local Seg = {}
+Seg.__index = Seg
+-- onPick(i): the half i was chosen
+function LG.Segment(parent, onPick)
+    local s = setmetatable({ parent = parent, halves = {} }, Seg)
+    for i = 1, 2 do
+        local h = { i = i }
+        h.frame = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+        h.label = Str(h.frame, "friz", G.toggle.px, LG.SEG.label.off)
+        Book.Shadow(h.label)
+        h.frame:SetScript("OnClick", function() if h.how == "off" and onPick then onPick(i) end end)
+        h.frame:SetScript("OnEnter", function(self)
+            if h.how ~= "off" then return end
+            self:LockHighlight()
+            Book.Color(h.label, LG.SEG.label.hover)
+            if h.tip then h.tip(self) end
+        end)
+        h.frame:SetScript("OnLeave", function(self)
+            self:UnlockHighlight()
+            if h.how == "off" then Book.Color(h.label, LG.SEG.label.off) end
+            if GameTooltip then GameTooltip:Hide() end
+        end)
+        s.halves[i] = h
+    end
+    -- the joined frame's dark edge and the line between the halves, over both
+    s.over = CreateFrame("Frame", nil, parent)
+    s.over:SetAllPoints(parent)
+    s.over:SetFrameLevel(s.halves[2].frame:GetFrameLevel() + 2)
+    s.edges = {}
+    for k = 1, 5 do s.edges[k] = Book.Solid(s.over, "OVERLAY", LG.SEG.edge, 1) end
+    return s
 end
--- (x, y) top-left, w x h render px; how: "on", "off" or "dead"
-function Btn:Set(text, x, y, w, h, how)
-    Book.Box(self.frame, x, y, x + w, y + h)
-    Set(self.label, text)
-    Put(self.label, x + w / 2, y + h / 2 + 5, "m", self.parent)
-    if how == "on" then self.frame:Enable() else self.frame:Disable() end
-    self.catch:SetShown(how == "off")
-    Book.Color(self.label, how == "on" and { 255, 209, 0 } or how == "off" and { 150, 150, 150 } or { 92, 86, 78 })
-    self.how = how
+-- labels; (x, y) the control's top-left, w x h render px; chosen: 1 or 2;
+-- dead: the half that doesn't apply, or nil
+function Seg:Set(labels, x, y, w, h, chosen, dead)
+    local half = w / 2
+    for i, hf in ipairs(self.halves) do
+        local how = i == dead and "dead" or (i == chosen and "on" or "off")
+        hf.how = how
+        local a = x + (i - 1) * half
+        Book.Box(hf.frame, a, y, a + half, y + h)
+        if how == "dead" then hf.frame:Disable() else hf.frame:Enable() end
+        hf.frame:SetButtonState(how == "on" and "PUSHED" or "NORMAL", how == "on")
+        hf.frame:EnableMouse(how == "off")
+        hf.frame:UnlockHighlight()
+        Set(hf.label, labels[i])
+        Book.Color(hf.label, LG.SEG.label[how])
+        local dy = how == "on" and 1 or 0     -- pressed in: the label sits a pixel lower and right
+        Put(hf.label, a + half / 2 + dy, y + h / 2 + 5 + dy, "m", self.parent)
+    end
+    local e = self.edges
+    Book.Box(e[1], x - 1, y - 1, x + w + 1, y)
+    Book.Box(e[2], x - 1, y + h, x + w + 1, y + h + 1)
+    Book.Box(e[3], x - 1, y, x, y + h)
+    Book.Box(e[4], x + w, y, x + w + 1, y + h)
+    Book.Box(e[5], math.floor(x + half), y + 2, math.floor(x + half) + 1, y + h - 2)
+    self.chosen, self.dead = chosen, dead
 end
 
 -- The game's page-turn arrow (the Campaigns footer's), its visible square's
@@ -568,22 +610,14 @@ local function BuildFooter(L)
     P.prev = LG.Arrow(L, true, function() Turn(state.page - 1) end)
     P.next = LG.Arrow(L, false, function() Turn(state.page + 1) end)
     P.count = Str(L, "narrow", 15, FADED)
-    P.me = LG.Button(L, function() SetAccount(false) end)
-    P.all = LG.Button(L, function() SetAccount(true) end)
-    P.all.frame:SetScript("OnEnter", function(self)
+    P.toggle = LG.Segment(L, function(i) SetAccount(i == 2) end)
+    P.me, P.all = P.toggle.halves[1], P.toggle.halves[2]
+    P.all.tip = function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        if state.page == LG.GUILD then
-            Tip("All characters")
-            Tip("The guild's war is this character's own: characters can be in different guilds.", 0.8, 0.8, 0.8, true)
-        else
-            Tip("All characters")
-            Tip("Every character's ledger added together.", 0.8, 0.8, 0.8, true)
-        end
+        Tip("All characters")
+        Tip("Every character's ledger added together.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
-    end)
-    P.all.frame:SetScript("OnLeave", GameTooltip_Hide)
-    P.all.catch:SetScript("OnEnter", function() P.all.frame:GetScript("OnEnter")(P.all.frame) end)
-    P.all.catch:SetScript("OnLeave", GameTooltip_Hide)
+    end
     P.only = Str(L, "gari", G.only.px, FADED)
     P.failed = Str(L, "gari", 18, FADED)
     Set(P.failed, "The Ledger couldn't be read.")
@@ -639,8 +673,7 @@ local function LayFooter(n)
     Put(P.count, f.page, f.y, "m")
     local guild = n == LG.GUILD
     local account = state.account and not guild
-    P.me:Set(Me(), t.x, t.y, t.w, t.h, account and "off" or "on")
-    P.all:Set("All characters", t.x + t.w + t.gap, t.y, t.w, t.h, guild and "dead" or (account and "on" or "off"))
+    P.toggle:Set({ Me(), "All characters" }, t.x, t.y, t.w, t.h, account and 2 or 1, guild and 2 or nil)
 end
 
 function Render()
