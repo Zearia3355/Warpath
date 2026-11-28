@@ -27,7 +27,7 @@ All of it is under `tools/out/design/`, which git ignores. Each folder has its o
 
 - **Display faces:** Morpheus small caps, in rubric, with a 1 px dark-red shadow. Morpheus's capital S has a closed upper loop and can read like an "8" ("8tranglethorn"); it's the game's own font, kept as it is (Joe, 2026-11-28: "Keep Morpheus's S, it's fine"). They're for titles and page headings ("Deeds and Losses", "The Reckoning"), each followed by the rubric ornament (rules and a gilt diamond).
 - **Date and kicker lines:** Friz capitals, letterspaced and faded, between short rubric rules.
-- **Body:** Friz, 18 px on 22 px leading.
+- **Body:** Friz, 18 px on 22 px leading. (The Campaigns page sets its prose at 16 on 20: Joe, 2026-11-28, "B", so a long night's route map clears the footer. See `chronicle-campaigns.md`.)
 - **Drop cap:** a sunk Morpheus capital in rubric, three lines tall, with no box. The lines tuck in against its stem. It's for a page that opens with prose.
 - **Names:** in class colour taken halfway from the parchment-inked tone toward the game's colour (N2), with a black 1 px shadow. A name can be hovered for a game tooltip.
 - **Foe names, every page:** Forever's First Last. "Plains-Stomper" and "Plains Stomper" both show as "Plains Stomper", and realm ids are never shown. The display rule is in `chronicle-grudges.md`, under Names.

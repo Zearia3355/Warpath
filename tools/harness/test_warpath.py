@@ -2964,18 +2964,17 @@ class CampaignsPage(unittest.TestCase):
             self.near(r["baseline"], y, f"title line {i}")
             self.near(r["box"][0] + self.wow.eval(f"{P}.title[{i}].width") / 2, cx, f"title line {i} centred")
         cap = self.rec(f"{P}.cap")
-        self.near(cap["baseline"], 286, "drop cap on the third line")
+        self.near(cap["baseline"], 282, "drop cap on the third line (242 + 2 x 20)")
         self.near(cap["box"][0], self.G("cap.x"), "drop cap's left")
         line1 = self.rec(f"{P}.lines[1]")
         self.near(line1["baseline"], 242, "the prose's first line")
         capw = self.wow.eval(f"{P}.cap:GetStringWidth()") * 1.2
         self.near(line1["box"][0], 82 + 0.583 * capw + 5, "line 1 tucked to the L's stem")
-        third = [r for r in self.painter.records if r["kind"] == "text" and abs((r.get("baseline") or 0) - 286) < 0.5
+        third = [r for r in self.painter.records if r["kind"] == "text" and abs((r.get("baseline") or 0) - 282) < 0.5
                  and 90 < r["box"][0] < 200]
         self.near(min(r["box"][0] for r in third), 82 + capw + 6, "line 3 clears the foot")
         self.near(self.wow.eval(f"{P}.mapRect[1]"), 110, "map left")
-        self.near(self.wow.eval(f"{P}.mapRect[2]"), max(478, 242 + 22 * self.wow.eval(f"{P}.nLines") + 2), "map top")
-        self.assertGreaterEqual(self.wow.eval(f"{P}.mapRect[2]"), 478)
+        self.near(self.wow.eval(f"{P}.mapRect[2]"), 478, "map top: it keeps its place")
         masked = self.rec(f"{P}.mapPool.tex[1]")
         self.assertIsNotNone(masked)
         self.near(self.wow.eval(f"{P}.mapRect[3]") - self.wow.eval(f"{P}.mapRect[1]"), 372, "map width")
@@ -3039,6 +3038,46 @@ class CampaignsPage(unittest.TestCase):
         self.assertEqual((self.G("first"), self.G("date.y"), self.G("head.y"), self.G("head.orn")), (162, 107, 120, 133))
         self.assertEqual((self.G("map.w"), self.G("map.h"), self.G("reck.y"), self.G("reck.lh")), (372, 180, 488, 26))
         self.assertEqual((self.G("row"), self.G("zone"), self.G("after"), self.G("folded")), (27, 22, 4, 26))
+
+
+    # -- the prose at 16 on 20 (Joe, 2026-11-28, "B") -------------------------
+    def prose_records(self):
+        recs = [self.recs[self.wow.eval(f"{self.P}.lines[{i}].__seq")] for i in range(1, 200)
+                if self.wow.eval(f"{self.P}.lines[{i}] ~= nil and {self.P}.lines[{i}]:IsShown()")]
+        return recs
+
+    def test_the_prose_is_16_on_20(self):
+        P = self.P
+        recs = self.prose_records()
+        self.assertTrue(recs)
+        for r in recs:
+            self.assertAlmostEqual(r["size"] * 1.2, 16, places=3, msg=r["text"])
+        baselines = sorted({round(r["baseline"], 3) for r in recs})
+        self.assertEqual(baselines[0], 242)
+        for a, b in zip(baselines, baselines[1:]):
+            self.assertAlmostEqual(b - a, 20, places=3)
+        # the sunk cap: two leadings and a cap height, so three lines tall
+        self.assertEqual(self.wow.eval(f"{P}.cap.bpx"), 72)
+        self.near(self.rec(f"{P}.cap")["baseline"], 242 + 2 * 20, "the cap's foot on the third line")
+
+    def test_a_night_too_long_keeps_the_map_in_place_and_clear(self):
+        # The chronicler sums up a long night itself ("There was more
+        # fighting after, forty blows in all"), so no real night has needed
+        # the guard; to make one, give the prose less room: the map's place
+        # moved up to y 380 leaves it six lines.
+        w, P = self.wow, self.P
+        w.run("ns.ChronCampaigns.GEOMETRY.map.top = 380 ns.Chron.Render()")
+        try:
+            self.paint()
+            self.assertGreater(w.eval(f"{P}.dropped"), 0, "the guard dropped sentences")
+            bottom = max(r["baseline"] for r in self.prose_records())
+            self.assertLessEqual(bottom + 20, 380, "the prose ends above the map")
+            self.near(w.eval(f"{P}.mapRect[2]"), 380, "the map keeps its place")
+            self.assertTrue(self.prose_records()[-1]["text"].endswith("did."), "it still ends on the reckoning")
+            self.assertIn("The first to fall was the", " ".join(r["text"] for r in self.prose_records()),
+                          "the opening stays")
+        finally:
+            w.run("ns.ChronCampaigns.GEOMETRY.map.top = 478 ns.Chron.Render()")
 
     # -- words ----------------------------------------------------------------
     def date_text(self):
@@ -3287,14 +3326,42 @@ class CampaignsRealData(unittest.TestCase):
                 wow.run("ns.cfg.chronQuiet = true ns.Chronicle.Open(false, 'campaigns')")
                 n = wow.eval("#ns.Chron.view.list")
                 self.assertGreaterEqual(n, 1)
+                longest = 0
                 for i in range(n):
                     wow.run("local P = ns.ChronCampaigns.Frames() for _, z in ipairs(P.zones) do "
                             "if z:IsShown() then z:GetScript('OnClick')(z) z:GetScript('OnClick')(z) end end "
                             "P.sheet:SetScroll(9999)")
-                    B.render_book(wow, typ)
+                    img, painter = B.render_book(wow, typ)
                     self.assertIsNone(wow.H.errors, f"campaign {i + 1}")
+                    # the map never covers the footer ("Earlier" and its arrow, from y 671)
+                    self.assertLessEqual(wow.eval("ns.ChronCampaigns.Frames().mapRect[4]"), 671, f"campaign {i + 1}")
+                    nl = wow.eval("ns.ChronCampaigns.Frames().nLines")
+                    longest = max(longest, nl)
                     wow.run("local b = ns.ChronCampaigns.Frames().earlier b:GetScript('OnClick')(b)")
                 self.assertEqual(wow.eval("ns.Chron.view.page"), n)
+
+    def test_the_longest_real_night_ends_above_the_map_at_the_games_width(self):
+        # Friz in game is about 12% wider than the stand-in (--fonts game)
+        root = os.environ.get("WARPATH_WTF")
+        if not root:
+            self.skipTest("set WARPATH_WTF to measure real characters' campaigns")
+        import book_render as B
+        account = Path(root) / "SavedVariables" / "Warpath.lua"
+        found = []
+        for path in sorted(Path(root).glob("*/*/SavedVariables/Warpath.lua")):
+            wow, typ = B.boot(path, account if account.exists() else None, path.parents[1].name.split("-")[0],
+                              fonts="game")
+            wow.run("ns.cfg.chronQuiet = true ns.Chronicle.Open(false, 'campaigns')")
+            for i in range(1, wow.eval("#ns.Chron.view.list") + 1):
+                wow.run(f"ns.Chron.view.page = {i} ns.Chron.Render()")
+                P = "ns.ChronCampaigns.Frames()"
+                found.append((wow.eval(f"{P}.nLines"), wow.eval(f"{P}.dropped"), wow.eval(f"{P}.mapRect[2]"),
+                              wow.eval(f"{P}.mapRect[4]"), path.parents[1].name, i))
+        n, dropped, top, bottom, who, i = max(found)
+        self.assertEqual(dropped, 0, f"{who} campaign {i}: real nights fit without dropping a word")
+        self.assertLessEqual(242 + n * 20 + 2, top, f"{who} campaign {i} ({n} lines) ends above the map")
+        self.assertEqual(top, 478)
+        self.assertLessEqual(bottom, 660, "the map clears the footer")
 
 
 class GrudgesPage(unittest.TestCase):

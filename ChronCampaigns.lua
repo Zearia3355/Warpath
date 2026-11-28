@@ -30,8 +30,11 @@ local G = {
     date = { y = 107, px = 12, track = 1.2, rule = 40, gap = 12, dy = -4 },
     title = { y = 150, lh = 35, px = 31, ratio = 0.78, track = 0.6 },
     orn = { below = 17, half = 120 },
-    prose = { gap = 40, px = 18, lh = 22 },
-    cap = { lines = 3, px = 80, x = 81, stem = 5, foot = 6 },
+    -- Joe, 2026-11-28, "B": the prose at 16 on 20 (the design's 18 on 22
+    -- ran a long night's map over the footer, Friz being wider in game);
+    -- the cap is still two leadings and a cap height tall: 72 (was 80)
+    prose = { gap = 40, px = 16, lh = 20 },
+    cap = { lines = 3, px = 72, x = 81, stem = 5, foot = 6 },
     map = { w = 372, h = 180, top = 478, cx = 296 },
     head = { x = 802, y = 120, px = 25, orn = 133, half = 110 },
     share = { 938, 95, 1023, 121 },
@@ -294,8 +297,9 @@ local function WordText(wd)
 end
 
 -- The prose, wrapped by hand: indents[i] is line i's left indent (the drop
--- cap's tuck). Returns the baseline after the last line.
-local function LayProse(runs, top, indents)
+-- cap's tuck); at most maxLines lines. Returns the baseline after the last
+-- line drawn and how many lines the whole text took.
+local function LayProse(runs, top, indents, maxLines)
     local x0, width, lh = G.L0, G.LR - G.L0, G.prose.lh
     local lines, line = {}, {}
     local function Ind() return indents[#lines + 1] or 0 end
@@ -311,6 +315,10 @@ local function LayProse(runs, top, indents)
         end
     end
     if #line > 0 then lines[#lines + 1] = { Ind(), line } end
+    local wanted = #lines
+    if maxLines and #lines > maxLines then
+        for k = #lines, maxLines + 1, -1 do lines[k] = nil end
+    end
 
     -- one string per word piece, placed as the design sets them: each
     -- word's measured width, then a space's
@@ -346,11 +354,11 @@ local function LayProse(runs, top, indents)
     end
     for i = ns_ + 1, #P.lines do P.lines[i]:Hide() end
     for i = nh + 1, #P.hovers do P.hovers[i]:Hide() end
-    return y, #lines
+    return y, wanted
 end
 
-local function LayChronicle(w, top)
-    local runs = w.runs or {}
+local function LayChronicle(w, top, maxLines, runs)
+    runs = runs or w.runs or {}
     local first = runs[1] and runs[1].text or ""
     local letter = first:sub(1, 1)
     local lh = G.prose.lh
@@ -362,7 +370,56 @@ local function LayChronicle(w, top)
     local indents = {}
     for i = 1, G.cap.lines - 1 do indents[i] = stem + G.cap.stem end
     indents[G.cap.lines] = cw + G.cap.foot
-    return LayProse(runs, top, indents)
+    return LayProse(runs, top, indents, maxLines)
+end
+
+-- The chronicle in sentences (lists of runs), split where a plain run has
+-- a full stop and a space.
+local function Sentences(runs)
+    local out, cur = {}, {}
+    for _, r in ipairs(runs) do
+        if r.name then cur[#cur + 1] = r
+        else
+            local text = r.text
+            while true do
+                local s, e = text:find("[%.%!%?] ")
+                if not s then break end
+                cur[#cur + 1] = { text = text:sub(1, s) }
+                out[#out + 1] = cur
+                cur = {}
+                text = text:sub(e + 1)
+            end
+            if text ~= "" then cur[#cur + 1] = { text = text } end
+        end
+    end
+    if #cur > 0 then out[#out + 1] = cur end
+    return out
+end
+
+-- The guard (Claude's call): the route map keeps its place, so a chronicle
+-- too long to end above it loses its latest fighting sentences, the ones
+-- just before the last two (the reckoning), one at a time; if even that
+-- isn't enough, it's cut to the lines that fit. Returns the baseline after
+-- the prose and how many sentences were dropped.
+local function LayFitted(w, top)
+    local floor = G.map.top - 2
+    local fit = math.floor((floor - top) / G.prose.lh)
+    local after, n = LayChronicle(w, top)
+    if after <= floor then return after, n, 0 end
+    local ss = Sentences(w.runs or {})
+    for drop = 1, #ss - 3 do
+        local runs = {}
+        for i, sn in ipairs(ss) do
+            if i <= #ss - 2 - drop or i > #ss - 2 then
+                if #runs > 0 then runs[#runs + 1] = { text = " " } end
+                for _, r in ipairs(sn) do runs[#runs + 1] = r end
+            end
+        end
+        after, n = LayChronicle(w, top, nil, runs)
+        if after <= floor then return after, n, drop end
+    end
+    after, n = LayChronicle(w, top, fit)
+    return after, n, #ss
 end
 
 ---------------------------------------------------------------------------
@@ -845,9 +902,9 @@ local function Render()
     local w = ns.Chronicler.Write(camp, myName)
     P.written = w
     local top = LayHead(camp, w)
-    local after, nLines = LayChronicle(w, top)
-    P.nLines = nLines
-    LayMap(camp, math.max(G.map.top, after + 2))
+    local after, nLines, dropped = LayFitted(w, top)
+    P.nLines, P.dropped = nLines, dropped
+    LayMap(camp, G.map.top)
     LayDeeds(camp)
     LayReckoning(camp)
     LayFooter()
