@@ -55,11 +55,11 @@ Tabs (five, 92 units each, `ledger/lbase.py` `TABS_A`), Campaigns raised: Campai
 | Date rules | 1 px, rubric at 55% | 40 px long, 12 px from the text each side, y 103 |
 | Title, two lines: "From Searing Gorge" / "to Dustwallow Marsh" (`Chronicler.Write().title`; one line when the title has one) | Morpheus small caps 31 (lower case 24), rubric, rubric shadow | centred on CX, y 150 and 185 |
 | Ornament | rules: 1 px rubric at 55% (y −1) and 30% (y +2), from 16 to 120 px either side of centre; diamonds: rubric, radius 5 at the centre, radius 2 at ±11 | centred on CX, y 202 (the last title line + 17) |
-| Prose | Friz 18, ink, 22 px leading, wrapped by hand to the column L0–LR (428 px), one string per line and per name | first baseline y 242 (ornament + 40) |
-| Drop cap | the prose's first letter, Morpheus, rubric, rubric shadow, sized so its ink is two leadings plus the body's cap height tall (55 px in the stand-ins: Palatino 80) | baseline on the third line (y 286), left edge x 81 |
-| Tuck | lines 1–2 start at the letter's stem + 5 (x 115 for "L"), line 3 clears its foot + 6 (x 136) | |
+| Prose | **Friz 16, ink, 20 px leading** (Joe, 2026-11-28, "B"; the design drew 18 on 22), wrapped by hand to the column L0–LR (428 px), one string per word | first baseline y 242 (ornament + 40) |
+| Drop cap | the prose's first letter, Morpheus, rubric, rubric shadow, sized so its ink is two leadings plus the body's cap height tall: **72** at 16 on 20 (80 at the design's 18 on 22) | baseline on the third line (y 282), left edge x 81 |
+| Tuck | lines 1–2 start at the letter's stem + 5, line 3 clears its foot + 6, both from the cap's measured width (x 112 and x 131 for "L" at 72; the design's 115 and 136 at 80) | |
 | Names in the prose (N2) | Friz 18, N2 colour, black shadow; punctuation after a name is ink | in the line, hover: GameTooltip |
-| Route map | 372 × 180, the world map's art printed in sepia (below), a soft rounded mask | left x 110 (centred on CX), top y = max(478, the line after the prose + 2): 486 for the reference campaign's eleven lines |
+| Route map | 372 × 180, the world map's art printed in sepia (below), a soft edge | **fixed**: left x 110 (centred on CX), top y 478, foot 658, clear of the footer (from y 671) |
 
 The prose's words are measured with `GetStringWidth` and broken where the next word would pass the column's right edge less the line's indent (`type.py` `rich_wrap`).
 
@@ -165,6 +165,15 @@ Folios: the left page is the campaign's number × 2 − 1 in lower-case Roman nu
 ## Fonts load late on this client
 
 The probe found `SetFont` returning false for EB Garamond and `GetStringWidth` measuring the old face, though the text later drew in Garamond. So: both Garamond faces are set on hidden strings when the addon loads, and every measured layout (the prose's wrap and drop cap, the zone line's rule, the Reckoning's leaders, the footer's run) is laid out again on the next frames after the book first opens, until two layouts in a row measure the same. See the build report for how Joe checks it.
+
+## A long chronicle (Joe, 2026-11-28: "B")
+
+3.8.5-test4 set the prose at the design's 18 on 22. Friz is about 12% wider in game than the design's stand-in, so Thursday 26 November ran to 14 lines and pushed the route map over "Earlier", "campaign N of 6" and "show N quiet" (Joe's screenshot 28). Four ways were rendered for Joe (`tools/out/fix/long-chronicle-options.png`): A, a shorter map cut round the route; B, the prose at 16 on 20; C, the map in its place and the chronicle dropping sentences; D, the whole map scaled down. Joe: **"B"**, for every campaign.
+
+- The prose is Friz 16 on 20; the drop cap is 72, still three lines tall, its tuck from its measured width.
+- The map never moves: top y 478, foot 658.
+- At the game's width the longest real night (Lethality's Thursday 26 November) takes 11 lines and ends at y 464; with a two-line title 11 lines is the most that fits (12 with a one-line title). The chronicler keeps itself short (after a few zones it sums up: "There was more fighting after, forty blows in all"), so no real night has needed more.
+- **The guard (Claude's call):** a chronicle that would still reach the map loses its latest fighting sentences, the ones just before its last two (the reckoning), one at a time, until it ends above the map; if even that isn't enough it's cut to the lines that fit. So the map never covers the footer and the page still ends on the reckoning.
 
 ## Tests
 
