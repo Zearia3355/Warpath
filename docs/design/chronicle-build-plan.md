@@ -1,5 +1,7 @@
 # Chronicle redesign: build plan
 
+**Current state: see `chronicle-status.md`** (paused 2026-11-28 at 3.8.5-test6, every page built).
+
 Written 2026-11-27, after the design specs were committed (`1f6127a`). This file is the order of work for building them. The designs are in this folder: `chronicle.md` (the canon), `chronicle-warpath.md`, `chronicle-grudges.md`, `chronicle-settings.md` and `chronicle-ledger.md`. The Campaigns page has no spec here yet; its settled design is only in the ignored `tools/out/design/type/type-final.md` and `book/book-final.md` (phase 2 fixes that).
 
 **The goal is to match the renders.** Every phase ends with a render of the real code, taken through the harness, set beside the settled design render at in-game size. Joe judges looks in game; the side-by-side is how we get there without guessing.
