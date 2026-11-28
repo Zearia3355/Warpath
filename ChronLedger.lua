@@ -447,22 +447,35 @@ end
 -- A two-way choice as one segmented control (T1; Joe, 2026-11-28: the C3
 -- pair of buttons "do NOT look like toggles, but buttons", then "T1"): two
 -- halves of the game's red button (UIPanelButtonTemplate) joined in one
--- frame. The chosen half is held pushed (the template's pressed art) with
--- a gold label, and takes no mouse: nothing to press. The other half is the
+-- frame. The chosen half is pressed in, drawn by us (a dark well with a
+-- lip at its top and left, a gold label a pixel down and right): the
+-- template's art ignores SetButtonState("PUSHED") on this client, so in
+-- 3.8.5-test5 both halves stayed red. It takes no mouse: nothing to press.
+-- The other half is the
 -- raised button, brighter on hover, and choosing it is the click. A half that
 -- doesn't apply ("dead", the Guild spread's All characters) is the template's
 -- disabled art with a grey label: no hover, no click.
 LG.SEG = { label = { on = { 255, 209, 0 }, off = { 230, 214, 186 }, hover = { 255, 209, 0 }, dead = { 92, 86, 78 } },
-           edge = { 30, 8, 4 } }
+           edge = { 30, 8, 4 }, well = { 36, 11, 6 }, rim = { 110, 82, 36 }, lip = { 16, 3, 1 } }
 local Seg = {}
 Seg.__index = Seg
 -- onPick(i): the half i was chosen
 function LG.Segment(parent, onPick)
     local s = setmetatable({ parent = parent, halves = {} }, Seg)
+    -- over both halves: the joined frame's edge, the line between, the labels
+    s.over = CreateFrame("Frame", nil, parent)
+    s.over:SetAllPoints(parent)
     for i = 1, 2 do
         local h = { i = i }
         h.frame = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-        h.label = Str(h.frame, "friz", G.toggle.px, LG.SEG.label.off)
+        -- the pressed-in well, shown instead of the button when this half is chosen
+        h.well = CreateFrame("Frame", nil, parent)
+        h.well:SetAllPoints(parent)
+        h.well:SetFrameLevel(h.frame:GetFrameLevel() + 1)
+        h.wellTex = { Book.Solid(h.well, "BACKGROUND", LG.SEG.edge, 1), Book.Solid(h.well, "BORDER", LG.SEG.rim, 1),
+            Book.Solid(h.well, "ARTWORK", LG.SEG.well, 1), Book.Solid(h.well, "OVERLAY", LG.SEG.lip, 1),
+            Book.Solid(h.well, "OVERLAY", LG.SEG.lip, 1) }
+        h.label = Str(s.over, "friz", G.toggle.px, LG.SEG.label.off)
         Book.Shadow(h.label)
         h.frame:SetScript("OnClick", function() if h.how == "off" and onPick then onPick(i) end end)
         h.frame:SetScript("OnEnter", function(self)
@@ -478,10 +491,7 @@ function LG.Segment(parent, onPick)
         end)
         s.halves[i] = h
     end
-    -- the joined frame's dark edge and the line between the halves, over both
-    s.over = CreateFrame("Frame", nil, parent)
-    s.over:SetAllPoints(parent)
-    s.over:SetFrameLevel(s.halves[2].frame:GetFrameLevel() + 2)
+    s.over:SetFrameLevel(s.halves[2].well:GetFrameLevel() + 2)
     s.edges = {}
     for k = 1, 5 do s.edges[k] = Book.Solid(s.over, "OVERLAY", LG.SEG.edge, 1) end
     return s
@@ -496,9 +506,18 @@ function Seg:Set(labels, x, y, w, h, chosen, dead)
         local a = x + (i - 1) * half
         Book.Box(hf.frame, a, y, a + half, y + h)
         if how == "dead" then hf.frame:Disable() else hf.frame:Enable() end
-        hf.frame:SetButtonState(how == "on" and "PUSHED" or "NORMAL", how == "on")
         hf.frame:EnableMouse(how == "off")
         hf.frame:UnlockHighlight()
+        hf.frame:SetShown(how ~= "on")
+        hf.well:SetShown(how == "on")
+        if how == "on" then
+            local t, b0 = hf.wellTex, a + half
+            Book.Box(t[1], a, y, b0, y + h)
+            Book.Box(t[2], a + 1, y + 1, b0 - 1, y + h - 1)
+            Book.Box(t[3], a + 2, y + 2, b0 - 2, y + h - 2)
+            Book.Box(t[4], a + 2, y + 2, b0 - 2, y + 4)             -- the lip: top
+            Book.Box(t[5], a + 2, y + 2, a + 4, y + h - 2)          -- and left
+        end
         Set(hf.label, labels[i])
         Book.Color(hf.label, LG.SEG.label[how])
         local dy = how == "on" and 1 or 0     -- pressed in: the label sits a pixel lower and right

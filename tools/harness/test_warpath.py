@@ -6030,9 +6030,9 @@ class LedgerPages(unittest.TestCase):
         self.near((count["box"][0] + count["box"][2]) / 2, 801, "page N of 7 centred")
         self.near(count["baseline"], 694, "page N of 7")
         self.assertEqual(self.wow.eval(f"{F}.count:GetText()"), "page 2 of 7")
-        for lua, want in ((f"{F}.me.frame", (250, 675, 370, 701)), (f"{F}.all.frame", (370, 675, 490, 701))):
-            for got, w in zip(self.rec(lua)["box"], want):
-                self.near(got, w, lua)
+        for (r, _), want in zip(self.halves(f"{F}.toggle"), ((250, 675, 370, 701), (370, 675, 490, 701))):
+            for got, w in zip(r["box"], want):
+                self.near(got, w, "toggle half")
         self.assertNotIn("Share", self.texts())
 
     def test_turning_pages_and_the_ends(self):
@@ -6074,7 +6074,8 @@ class LedgerPages(unittest.TestCase):
         """The two halves' frames as drawn: (record, mean colour of its middle)."""
         out = []
         for i in (1, 2):
-            r = self.rec(f"{seg}.halves[{i}].frame")
+            h = f"{seg}.halves[{i}]"
+            r = self.rec(f"{h}.frame" if self.wow.eval(f"{h}.frame:IsShown()") else f"{h}.wellTex[1]")
             x0, y0, x1, y1 = r["box"]
             box = (round(x0 + 8), round(y0 + 5), round(x1 - 8), round(y0 + 8))   # above the label
             px = list(self.img.crop(box).convert("RGB").getdata())
@@ -6090,8 +6091,9 @@ class LedgerPages(unittest.TestCase):
                 (r1, c1), (r2, c2) = self.halves(seg)
                 on, off = (c1, c2) if chosen == 1 else (c2, c1)
                 self.assertLess(sum(on), sum(off) - 80, "the chosen half is dark, pressed in")
-                self.assertEqual(ev(f"{seg}.halves[{chosen}].frame:GetButtonState()"), "PUSHED")
-                self.assertEqual(ev(f"{seg}.halves[{3 - chosen}].frame:GetButtonState()"), "NORMAL")
+                self.assertTrue(ev(f"{seg}.halves[{chosen}].well:IsShown()"), "the chosen half: our own pressed-in well")
+                self.assertFalse(ev(f"{seg}.halves[{chosen}].frame:IsShown()"), "with the template's button hidden")
+                self.assertFalse(ev(f"{seg}.halves[{3 - chosen}].well:IsShown()"))
                 self.assertTrue(ev(f"{seg}.halves[{3 - chosen}].frame:IsEnabled()"), "the other is a live button")
                 # one joined control: the halves touch
                 self.near(r1["box"][2], r2["box"][0], "the halves meet", 0.6)
@@ -6121,7 +6123,7 @@ class LedgerPages(unittest.TestCase):
                 run(f"{h}.frame:GetScript('OnEnter')({h}.frame)")
                 self.assertEqual(ev(f"tostring(ns.ChronLedger.state.{key})"), before)
                 self.assertFalse(ev(f"{h}.frame.__hlLock"), "and doesn't light on hover")
-                self.assertEqual(ev(f"{h}.frame:GetButtonState()"), "PUSHED")
+                self.assertTrue(ev(f"{h}.well:IsShown()"))
 
     def test_the_guild_spreads_all_characters_is_unavailable(self):
         ev, run = self.wow.eval, self.wow.run
@@ -6131,14 +6133,14 @@ class LedgerPages(unittest.TestCase):
         a, me = f"{F}.all", f"{F}.me"
         self.assertFalse(ev(f"{a}.frame:IsEnabled()"), "greyed: the template's disabled art")
         self.assertFalse(ev(f"{a}.frame:IsMouseEnabled()"), "no hover, no click")
-        self.assertEqual(ev(f"{a}.frame:GetButtonState()"), "NORMAL", "not drawn pressed")
+        self.assertFalse(ev(f"{a}.well:IsShown()"), "not drawn pressed")
         self.assertEqual([round(v * 255) for v in ev(f"{{{a}.label:GetTextColor()}}").values()][:3], [92, 86, 78])
         run(f"{a}.frame:GetScript('OnEnter')({a}.frame)")
         self.assertFalse(ev(f"{a}.frame.__hlLock"))
         run(f"{a}.frame:GetScript('OnClick')({a}.frame)")
         self.assertEqual(ev(f"{a}.how"), "dead")
         # the character's half is the chosen one, pressed in, and the page is the character's
-        self.assertEqual(ev(f"{me}.frame:GetButtonState()"), "PUSHED")
+        self.assertTrue(ev(f"{me}.well:IsShown()"))
         (_, cme), (_, call) = self.halves(f"{F}.toggle")
         self.assertLess(sum(cme), 200, "the character's half pressed in, dark")
         self.assertTrue(ev("ns.ChronLedger.state.account"), "the account view is kept for the other spreads")
@@ -6214,8 +6216,8 @@ class LedgerPages(unittest.TestCase):
         self.paint()
         self.assertEqual(ev("ns.ChronLedger.state.cont"), 1415)
         self.assertEqual(ev("ns.ChronLedger.state.land"), 1423, "the bloodiest land of the continent")
-        for i, x in ((1, 144), (2, 296)):
-            box = self.rec(f"{P}.contBtns[{i}].frame")["box"]
+        for (r, _), x in zip(self.halves(f"{P}.conts"), (144, 296)):
+            box = r["box"]
             self.near(box[0], x, "continent button x")
             self.near(box[1], 140, "continent button top")
         row = self.rec(f"{P}.rows[1].pick")
