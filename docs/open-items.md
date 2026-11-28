@@ -4,6 +4,60 @@ Only open things live here: work in progress and checks waiting on Joe. Close it
 
 ---
 
+## Chronicle redesign (3.8.5): 3.8.5-test6 installed 2026-11-28 (branch `chronicle`, `3de3d88`, by script; `/reload`; backup `-2026-11-28-3.8.5-test6/`)
+
+**Paused 2026-11-28** (Joe: "Let us pause for now"). Full state, page by page, with every session's result: `docs/design/chronicle-status.md` on branch `chronicle`.
+
+test6 checked in game by Joe (shots 41–44): the toggles read as toggles (chosen half pressed in), "Records" and "The Reckoning" have no gap, Kalimdor's figures sit apart, "Flights taken 2". Still open: the "Mount Hyjal" label lands across Felwood's ring on Kalimdor.
+
+test5 checked in game by Joe (shots 29–40): prints, Warpath welcome, Campaigns 16 px prose, Ledger heads/crop/Struck down, Grudges headings all right; "Flights taken 1" shows recording works. test6 fixes what remained. To check:
+- Toggles (footer and My Lands): the chosen half a dark pressed-in well with a gold label, beside the game's raised red button; same size and edges.
+- "Records" and "The Reckoning" with no gap after the R.
+- Kalimdor: Felwood's and Mount Hyjal's figures apart.
+- Foes of Note: long names cut with "…" before the guild.
+
+test5 notes follow.
+
+test5 fixes everything Joe's test4 screenshots showed, plus his picks: Campaigns prose 16 on 20 ("B") and segmented toggles ("T1"). To check in game:
+- No gap after "r" in small capitals ("Grudges", "Version", "Screenshots", "Strike").
+- The Warpath key's picture, My Lands' continents and the Campaigns map print light sepia with soft edges (not dark olive, not hard rectangles).
+- The Warpath welcome ends above the picture; "On the world map, top right…" stays inside the page.
+- Ledger: the "Only … has opened" line clear of the tops; column heads apart; Eastern Kingdoms whole; labels clear; "Struck down" with dates; "None yet."; hour bars see-through.
+- Grudges: day headings with room above them.
+- Campaigns: 16 px prose; the map never over the footer.
+- Toggles: the chosen half pressed in, the other raised; clicking the chosen half does nothing; "All characters" greyed on the Guild spread.
+
+test4 (`7975b87`) notes follow.
+
+test4 has every page. To check in game, beyond the list below:
+- Every tab opens without a "couldn't build" line in chat; if one appears, `WarpathGlobal.bookErrors` has it after a `/reload`.
+- The unselected tabs' labels have room above them.
+- The bottom corners: pages over the metal, more leather below the stack, a soft shadow on the gold.
+- Grudges: the list and log scroll, choosing from the log, the note box, Waypoint and Forgive; the glyphs and ribbon at normal size.
+- Ledger: the hour wheel and rings (turned textures), the toggle's off look, the continent print on My Lands, the guild roster on The Guild's War, clicking a foe opens their grudge.
+- Warpath: the teaching map and key (crop, print, marks), the scrolling What's New, the Guild sharing switch.
+- Settings: the small checks and radios at 18/14 px, the caption preview over the Arathi Basin loading screen (Joe to choose it or Warsong Gulch), Map and Alerts fitting.
+- EB Garamond is wider than the design's stand-in, so a few lines wrap one word differently (the Warpath welcome, a Map hint was shortened).
+
+Earlier: test2 (`768e342`) fixed late-loading fonts; test2's `/reload` showed the real error, fixed in test3/test4.
+
+test1 (`efc4102`) broke on its first opening: the bundled fonts load late, and a string left with no font errors on SetText. Fixed in test2 (see CLAUDE.md). If a page still fails, its error and stack are in `WarpathGlobal.bookErrors` after a `/reload`.
+
+Joe asked (2026-11-28) whether the page stack should lie over the gold corners; renders A (settled) and B (pages over corners) were made. "Let's leave it for now": open, the settled corners stay.
+
+Plan, merged pieces and every session's calls: `docs/design/chronicle-build-plan.md`. test1 is an early build to check the kit in game; Grudges, Warpath, Settings and the Ledger pages are still being built.
+
+To check in game (none of this can be seen outside the client):
+- The book opens by itself after the restart. The leather, gold corners and page stack look like the renders; the corners and the book's shadow blend softly (the first addon textures with varying alpha in RLE TGA).
+- Fonts on the first opening: zone names, "first blood" and the folios in Garamond italic, figures in Garamond bold, and the prose tucked neatly round the sunk "L". If the first opening looks wrong and a second is fine, the late-loading fonts need more work.
+- The Campaigns route map: sepia world art, soft rounded edges (not stretched corners), the dashed road, crosses and ×N, ring and flag, zone labels readable.
+- Diamonds, dashes and crosses (rotated solids) look clean, not jagged.
+- Class icons in the deed tiles are the game's own (`ClassIcon_*`).
+- Deeds sheet: wheel and drag scrolling, the crimson bar, zone folding, "show N quiet".
+- The map layers: Corpse runs, Flights and Spirit healers switch separately (Settings, map button, `/warpath layer`); guildmates' pins and sightings each switch; guild sharing off hides guildmates' marks.
+- Zone rects on the world map were never captured; to make the route map exact: `/run local t={} for z=1411,1458 do local ok,a,b,c,d=pcall(C_Map.GetMapRectOnMap,z,947) if ok and a then t[z]={a,b,c,d} end end WarpathGlobal.worldRects=t` then `/reload`.
+- Ledger recordings (nothing shows yet): a flight, a corpse run, a release at a spirit healer, and a death to a creature, a fall or drowning, are counted in the saved data.
+
 ## Spirit healers on the map (3.8.4): released 2026-11-27 (tag `3.8.4` on `e32b356`; CI run 46112626805 uploaded to CurseForge, "Success!", and GitHub Releases; listed on the files page; Joe installed it from the CurseForge app and it works). Tested in 3.8.4-test7 (commit `744e7b2`, by script; test6 `3bf86b6`, test5 `653e76b`; test4 `26da87c`, test3 `ea48dd9`, test2 `aa11ef5`, test1 `e937987`)
 
 Joe asked (2026-11-26) for the backlog's "Spirit healers on the map", noting whether each is shared, Horde or Alliance, on the corpse runs layer. His picks: faction from **both** a built-in list and what his characters learn; shown **always, quiet**. Built as `Spirits.lua` (new file: a full restart, not `/reload`). Details in `how-it-works.md` (Runs layer, Spirit healers).
