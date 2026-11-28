@@ -5963,7 +5963,7 @@ class LedgerPages(unittest.TestCase):
         self.near((count["box"][0] + count["box"][2]) / 2, 801, "page N of 7 centred")
         self.near(count["baseline"], 694, "page N of 7")
         self.assertEqual(self.wow.eval(f"{F}.count:GetText()"), "page 2 of 7")
-        for lua, want in ((f"{F}.me.frame", (250, 675, 368, 701)), (f"{F}.all.frame", (372, 675, 490, 701))):
+        for lua, want in ((f"{F}.me.frame", (250, 675, 370, 701)), (f"{F}.all.frame", (370, 675, 490, 701))):
             for got, w in zip(self.rec(lua)["box"], want):
                 self.near(got, w, lua)
         self.assertNotIn("Share", self.texts())
@@ -5986,26 +5986,95 @@ class LedgerPages(unittest.TestCase):
     def test_the_account_toggle_and_the_guild_spread(self):
         F = "ns.ChronLedger.Frames()"
         ev, run = self.wow.eval, self.wow.run
-        self.assertTrue(ev(f"{F}.me.frame:IsEnabled()"), "this character lit")
-        self.assertFalse(ev(f"{F}.all.frame:IsEnabled()"), "all characters off")
-        self.assertTrue(ev(f"{F}.all.catch:IsShown()"), "but it can be clicked")
-        run(f"{F}.all.catch:GetScript('OnClick')({F}.all.catch)")
-        self.assertTrue(ev("ns.ChronLedger.state.account"))
-        self.assertTrue(ev(f"{F}.all.frame:IsEnabled()"))
-        self.assertFalse(ev(f"{F}.me.frame:IsEnabled()"))
-        # one character on the new version: the line at the top of each page
+        self.assertEqual((ev(f"{F}.me.how"), ev(f"{F}.all.how")), ("on", "off"))
+        run(f"{F}.all.frame:GetScript('OnClick')({F}.all.frame)")
+        self.assertTrue(ev("ns.ChronLedger.state.account"), "clicking the raised half chooses it")
+        self.assertEqual((ev(f"{F}.me.how"), ev(f"{F}.all.how")), ("off", "on"))
+        # one character on the new version: the line, once a spread
         self.assertTrue(ev(f"{F}.only:IsShown()"))
         self.assertIn("Only Lethality has opened the chronicle since", ev(f"{F}.only:GetText()"))
-        # the Guild spread: "All characters" disabled and inert; the page is this character's
+        # the Guild spread is this character's own
         self.page(7)
-        self.assertFalse(ev(f"{F}.all.catch:IsShown()"), "no click on the Guild spread")
         self.assertEqual(ev(f"{F}.all.how"), "dead")
-        self.assertTrue(ev(f"{F}.me.frame:IsEnabled()"))
         self.assertFalse(ev(f"{F}.only:IsShown()"))
         self.assertIn("Plains Stomper", self.texts())
-        # back on another spread, the account view returns
         run(f"{F}.prev:GetScript('OnClick')({F}.prev)")
-        self.assertEqual(ev(f"{F}.all.how"), "on")
+        self.assertEqual(ev(f"{F}.all.how"), "on", "back on another spread, the account view returns")
+        self.assertIsNone(self.wow.H.errors)
+
+    # -- the toggles: T1, a segmented control (Joe, 2026-11-28) -------------------------
+    def halves(self, seg):
+        """The two halves' frames as drawn: (record, mean colour of its middle)."""
+        out = []
+        for i in (1, 2):
+            r = self.rec(f"{seg}.halves[{i}].frame")
+            x0, y0, x1, y1 = r["box"]
+            box = (round(x0 + 8), round(y0 + 5), round(x1 - 8), round(y0 + 8))   # above the label
+            px = list(self.img.crop(box).convert("RGB").getdata())
+            out.append((r, tuple(sum(c[k] for c in px) / len(px) for k in range(3))))
+        return out
+
+    def test_the_chosen_half_draws_pressed_and_the_other_raised(self):
+        ev = self.wow.eval
+        for page, seg in ((1, "ns.ChronLedger.Frames().toggle"), (4, "ns.ChronLedger.LANDS.P.conts")):
+            with self.subTest(page=page):
+                self.page(page)
+                chosen = ev(f"{seg}.chosen")
+                (r1, c1), (r2, c2) = self.halves(seg)
+                on, off = (c1, c2) if chosen == 1 else (c2, c1)
+                self.assertLess(sum(on), sum(off) - 80, "the chosen half is dark, pressed in")
+                self.assertEqual(ev(f"{seg}.halves[{chosen}].frame:GetButtonState()"), "PUSHED")
+                self.assertEqual(ev(f"{seg}.halves[{3 - chosen}].frame:GetButtonState()"), "NORMAL")
+                self.assertTrue(ev(f"{seg}.halves[{3 - chosen}].frame:IsEnabled()"), "the other is a live button")
+                # one joined control: the halves touch
+                self.near(r1["box"][2], r2["box"][0], "the halves meet", 0.6)
+                # hovering the other half lights it and turns its label gold
+                o = f"{seg}.halves[{3 - chosen}]"
+                self.wow.run(f"{o}.frame:GetScript('OnEnter')({o}.frame)")
+                self.assertTrue(ev(f"{o}.frame.__hlLock"))
+                self.assertEqual([round(v * 255) for v in ev(f"{{{o}.label:GetTextColor()}}").values()][:3], [255, 209, 0])
+                self.wow.run(f"{o}.frame:GetScript('OnLeave')({o}.frame)")
+        # the footer at the spec's place: 240 x 26 from (250, 675), halves of 120
+        self.page(1)
+        (r1, _), (r2, _) = self.halves("ns.ChronLedger.Frames().toggle")
+        for got, want in zip(r1["box"] + r2["box"], (250, 675, 370, 701, 370, 675, 490, 701)):
+            self.near(got, want, "toggle halves")
+
+    def test_a_click_on_the_chosen_half_does_nothing(self):
+        ev, run = self.wow.eval, self.wow.run
+        for page, seg, key in ((1, "ns.ChronLedger.Frames().toggle", "account"), (4, "ns.ChronLedger.LANDS.P.conts", "cont")):
+            with self.subTest(page=page):
+                self.page(page)
+                chosen = ev(f"{seg}.chosen")
+                h = f"{seg}.halves[{chosen}]"
+                self.assertFalse(ev(f"{h}.frame:IsMouseEnabled()"), "nothing to press: the chosen half takes no mouse")
+                before = ev(f"tostring(ns.ChronLedger.state.{key})")
+                sounds = len(self.wow.H.sounds or {}) if hasattr(self.wow.H, "sounds") else None
+                run(f"{h}.frame:GetScript('OnClick')({h}.frame)")
+                run(f"{h}.frame:GetScript('OnEnter')({h}.frame)")
+                self.assertEqual(ev(f"tostring(ns.ChronLedger.state.{key})"), before)
+                self.assertFalse(ev(f"{h}.frame.__hlLock"), "and doesn't light on hover")
+                self.assertEqual(ev(f"{h}.frame:GetButtonState()"), "PUSHED")
+
+    def test_the_guild_spreads_all_characters_is_unavailable(self):
+        ev, run = self.wow.eval, self.wow.run
+        F = "ns.ChronLedger.Frames()"
+        run("ns.ChronLedger.state.account = true")
+        self.page(7)
+        a, me = f"{F}.all", f"{F}.me"
+        self.assertFalse(ev(f"{a}.frame:IsEnabled()"), "greyed: the template's disabled art")
+        self.assertFalse(ev(f"{a}.frame:IsMouseEnabled()"), "no hover, no click")
+        self.assertEqual(ev(f"{a}.frame:GetButtonState()"), "NORMAL", "not drawn pressed")
+        self.assertEqual([round(v * 255) for v in ev(f"{{{a}.label:GetTextColor()}}").values()][:3], [92, 86, 78])
+        run(f"{a}.frame:GetScript('OnEnter')({a}.frame)")
+        self.assertFalse(ev(f"{a}.frame.__hlLock"))
+        run(f"{a}.frame:GetScript('OnClick')({a}.frame)")
+        self.assertEqual(ev(f"{a}.how"), "dead")
+        # the character's half is the chosen one, pressed in, and the page is the character's
+        self.assertEqual(ev(f"{me}.frame:GetButtonState()"), "PUSHED")
+        (_, cme), (_, call) = self.halves(f"{F}.toggle")
+        self.assertLess(sum(cme), 200, "the character's half pressed in, dark")
+        self.assertTrue(ev("ns.ChronLedger.state.account"), "the account view is kept for the other spreads")
         self.assertIsNone(self.wow.H.errors)
 
     # -- each spread's geometry ---------------------------------------------------
@@ -6078,7 +6147,7 @@ class LedgerPages(unittest.TestCase):
         self.paint()
         self.assertEqual(ev("ns.ChronLedger.state.cont"), 1415)
         self.assertEqual(ev("ns.ChronLedger.state.land"), 1423, "the bloodiest land of the continent")
-        for i, x in ((1, 144), (2, 298)):
+        for i, x in ((1, 144), (2, 296)):
             box = self.rec(f"{P}.contBtns[{i}].frame")["box"]
             self.near(box[0], x, "continent button x")
             self.near(box[1], 140, "continent button top")
@@ -6156,14 +6225,14 @@ class LedgerPages(unittest.TestCase):
 
     def test_the_geometry_tables_are_the_specs(self):
         spec = (Path(__file__).resolve().parents[2] / "docs" / "design" / "chronicle-ledger.md").read_text(encoding="utf-8")
-        for needle in ("at (74, 676) and (995, 676)", "top-left at (250, 675) and (372, 675)", "(296, 104)",
+        for needle in ("at (74, 676) and (995, 676)", "240 × 26 control, top-left at (250, 675)", "(296, 104)",
                        "Centre (296, 296), radius 108", "Cells are 61.6 × 62 from y 202", "42 apart from y 170",
                        "(576, 104)–(1025, 300)", "(576, 146)–(1025, 668)", "(72, 276)–(518, 668)",
                        "(576, 146)–(1025, 452)", "(72, 172)–(518, 664)", "(576, 146)–(1025, 430)"):
             self.assertIn(needle, spec)
         ev = self.wow.eval
         rect = lambda path: [ev(f"ns.ChronLedger.{path}[{i}]") for i in range(1, 5)]
-        self.assertEqual([ev(f"ns.ChronLedger.G.toggle.{k}") for k in ("x", "y", "w", "h")], [250, 675, 118, 26])
+        self.assertEqual([ev(f"ns.ChronLedger.G.toggle.{k}") for k in ("x", "y", "w", "h")], [250, 675, 240, 26])
         self.assertEqual([ev(f"ns.ChronLedger.HOURS.wheel.{k}") for k in ("cx", "cy", "r")], [296, 296, 108])
         self.assertEqual(rect("LANDS.list.sheet"), [576, 104, 1025, 300])
         self.assertEqual(rect("CLASSES.who.sheet"), [576, 146, 1025, 668])

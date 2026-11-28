@@ -195,6 +195,14 @@ function Widget:GetFontObject() return self.__fontObj end
 function Widget:GetPoint(i) local p = self.__points[i or 1] if p then return unpack(p) end end
 function Widget:IsMouseOver() return false end
 function Widget:IsEnabled() return not self.__disabled end
+-- A button drawn pushed (SetButtonState "PUSHED", locked or not) or with its
+-- highlight held (LockHighlight); a frame that takes no mouse.
+function Widget:SetButtonState(state, lock) self.__btnState = state self.__btnLock = lock and true or nil end
+function Widget:GetButtonState() return self.__btnState or "NORMAL" end
+function Widget:LockHighlight() self.__hlLock = true end
+function Widget:UnlockHighlight() self.__hlLock = nil end
+function Widget:EnableMouse(on) self.__mouse = on and true or false end
+function Widget:IsMouseEnabled() return self.__mouse ~= false end
 -- the click area past (negative: beyond) each edge, as the client keeps it
 function Widget:SetHitRectInsets(l, r, t, b) self.__hit = { l or 0, r or 0, t or 0, b or 0 } end
 function Widget:GetHitRectInsets() local h = self.__hit or { 0, 0, 0, 0 } return h[1], h[2], h[3], h[4] end
