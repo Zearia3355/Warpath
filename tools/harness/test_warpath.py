@@ -6039,9 +6039,9 @@ class LedgerPages(unittest.TestCase):
         self.near((count["box"][0] + count["box"][2]) / 2, 801, "page N of 7 centred")
         self.near(count["baseline"], 694, "page N of 7")
         self.assertEqual(self.wow.eval(f"{F}.count:GetText()"), "page 2 of 7")
-        for lua, want in ((f"{F}.me.frame", (250, 675, 370, 701)), (f"{F}.all.frame", (370, 675, 490, 701))):
-            for got, w in zip(self.rec(lua)["box"], want):
-                self.near(got, w, lua)
+        for (r, _), want in zip(self.halves(f"{F}.toggle"), ((250, 675, 370, 701), (370, 675, 490, 701))):
+            for got, w in zip(r["box"], want):
+                self.near(got, w, "toggle half")
         self.assertNotIn("Share", self.texts())
 
     def test_turning_pages_and_the_ends(self):
@@ -6083,7 +6083,8 @@ class LedgerPages(unittest.TestCase):
         """The two halves' frames as drawn: (record, mean colour of its middle)."""
         out = []
         for i in (1, 2):
-            r = self.rec(f"{seg}.halves[{i}].frame")
+            h = f"{seg}.halves[{i}]"
+            r = self.rec(f"{h}.frame" if self.wow.eval(f"{h}.frame:IsShown()") else f"{h}.wellTex[1]")
             x0, y0, x1, y1 = r["box"]
             box = (round(x0 + 8), round(y0 + 5), round(x1 - 8), round(y0 + 8))   # above the label
             px = list(self.img.crop(box).convert("RGB").getdata())
@@ -6099,8 +6100,9 @@ class LedgerPages(unittest.TestCase):
                 (r1, c1), (r2, c2) = self.halves(seg)
                 on, off = (c1, c2) if chosen == 1 else (c2, c1)
                 self.assertLess(sum(on), sum(off) - 80, "the chosen half is dark, pressed in")
-                self.assertEqual(ev(f"{seg}.halves[{chosen}].frame:GetButtonState()"), "PUSHED")
-                self.assertEqual(ev(f"{seg}.halves[{3 - chosen}].frame:GetButtonState()"), "NORMAL")
+                self.assertTrue(ev(f"{seg}.halves[{chosen}].well:IsShown()"), "the chosen half: our own pressed-in well")
+                self.assertFalse(ev(f"{seg}.halves[{chosen}].frame:IsShown()"), "with the template's button hidden")
+                self.assertFalse(ev(f"{seg}.halves[{3 - chosen}].well:IsShown()"))
                 self.assertTrue(ev(f"{seg}.halves[{3 - chosen}].frame:IsEnabled()"), "the other is a live button")
                 # one joined control: the halves touch
                 self.near(r1["box"][2], r2["box"][0], "the halves meet", 0.6)
@@ -6130,7 +6132,7 @@ class LedgerPages(unittest.TestCase):
                 run(f"{h}.frame:GetScript('OnEnter')({h}.frame)")
                 self.assertEqual(ev(f"tostring(ns.ChronLedger.state.{key})"), before)
                 self.assertFalse(ev(f"{h}.frame.__hlLock"), "and doesn't light on hover")
-                self.assertEqual(ev(f"{h}.frame:GetButtonState()"), "PUSHED")
+                self.assertTrue(ev(f"{h}.well:IsShown()"))
 
     def test_the_guild_spreads_all_characters_is_unavailable(self):
         ev, run = self.wow.eval, self.wow.run
@@ -6140,14 +6142,14 @@ class LedgerPages(unittest.TestCase):
         a, me = f"{F}.all", f"{F}.me"
         self.assertFalse(ev(f"{a}.frame:IsEnabled()"), "greyed: the template's disabled art")
         self.assertFalse(ev(f"{a}.frame:IsMouseEnabled()"), "no hover, no click")
-        self.assertEqual(ev(f"{a}.frame:GetButtonState()"), "NORMAL", "not drawn pressed")
+        self.assertFalse(ev(f"{a}.well:IsShown()"), "not drawn pressed")
         self.assertEqual([round(v * 255) for v in ev(f"{{{a}.label:GetTextColor()}}").values()][:3], [92, 86, 78])
         run(f"{a}.frame:GetScript('OnEnter')({a}.frame)")
         self.assertFalse(ev(f"{a}.frame.__hlLock"))
         run(f"{a}.frame:GetScript('OnClick')({a}.frame)")
         self.assertEqual(ev(f"{a}.how"), "dead")
         # the character's half is the chosen one, pressed in, and the page is the character's
-        self.assertEqual(ev(f"{me}.frame:GetButtonState()"), "PUSHED")
+        self.assertTrue(ev(f"{me}.well:IsShown()"))
         (_, cme), (_, call) = self.halves(f"{F}.toggle")
         self.assertLess(sum(cme), 200, "the character's half pressed in, dark")
         self.assertTrue(ev("ns.ChronLedger.state.account"), "the account view is kept for the other spreads")
@@ -6223,8 +6225,8 @@ class LedgerPages(unittest.TestCase):
         self.paint()
         self.assertEqual(ev("ns.ChronLedger.state.cont"), 1415)
         self.assertEqual(ev("ns.ChronLedger.state.land"), 1423, "the bloodiest land of the continent")
-        for i, x in ((1, 144), (2, 296)):
-            box = self.rec(f"{P}.contBtns[{i}].frame")["box"]
+        for (r, _), x in zip(self.halves(f"{P}.conts"), (144, 296)):
+            box = r["box"]
             self.near(box[0], x, "continent button x")
             self.near(box[1], 140, "continent button top")
         row = self.rec(f"{P}.rows[1].pick")
@@ -6388,6 +6390,56 @@ class LedgerPages(unittest.TestCase):
         self.assertEqual(len(shown), 2)
         alphas = sorted(round(ev(f"{bars}[{h}].bar.__color[4] * {bars}[{h}].bar:GetAlpha()"), 2) for h in shown)
         self.assertEqual(alphas, [0.72, 0.95])
+
+    def test_a_long_foe_name_never_runs_over_its_guild(self):
+        # in the game's Friz widths, as shot 38 of 3.8.5-test5 ("Xylanthian
+        # Warcaster 49" over "Bon Matin")
+        wow, typ = self.B.boot(name="Lethality", fonts="game")
+        wow.run(LEDGER_SEED)
+        wow.run("""WarpathDB.victims['Xylanthian-Warcaster'] = 5
+            table.insert(WarpathDB.maps[1423].marks, { 0.5, 0.5, time({ year = 2026, month = 11, day = 25, hour = 23,
+                min = 29 }), 'kill', f = 'Xylanthian-Warcaster', n = 'Xylanthian', c = 'SHAMAN', lv = 49, gu = 'Bon Matin' })""")
+        wow.run("ns.ChronLedger.state.page = 5 ns.ChronLedger.state.account = false ns.Chronicle.Open(false, 'ledger')")
+        img, painter = self.B.render_book(wow, typ)
+        recs = {r["obj"]["__seq"]: r for r in painter.records}
+        R = "ns.ChronLedger.CLASSES.P5.slain.rows[1]"
+        self.assertEqual(wow.eval(f"{R}.hot.f"), "Xylanthian-Warcaster")
+        name, level, guild = (recs[wow.eval(f"{R}.{k}.__seq")] for k in ("name.name", "name.level", "guild"))
+        self.assertTrue(name["text"].endswith("\u2026"), name["text"])
+        self.assertEqual(level["text"], "49", "the level is kept")
+        self.assertLessEqual(level["box"][2], guild["box"][0] - 4, "name and level end before the guild")
+        self.assertEqual(guild["text"], "Bon Matin")
+        self.assertIsNone(wow.H.errors)
+
+    def test_kalimdors_northern_cluster_keeps_every_figure_clear(self):
+        # Lethality's Felwood 1 . 5, Mount Hyjal 0 . 2 and Winterspring 3 . 3, at
+        # the in-game scale: the client's crop is the whole continent, so the
+        # three marks sit some 30 px apart (3.8.5-test5: "1 . 50.2")
+        self.wow.run("""WarpathDB.maps[1448].kills, WarpathDB.maps[1448].pdeaths = 1, 5
+            WarpathDB.maps[1452] = { kills = 3, pdeaths = 3, marks = {} }
+            ns.ChronLedger.LANDS.margin = 0.3 ns.ChronLedger.Invalidate()""")
+        self.wow.run("ns.ChronLedger.state.cont = 1414 ns.ChronLedger.state.land = nil")
+        self.page(4)
+        P = "ns.ChronLedger.LANDS.P"
+        ev = self.wow.eval
+        n = ev(f"{P}.crosses")
+        self.assertGreaterEqual(n, 3)
+        marks = [[ev(f"{P}.markBoxes[{i}][{k}]") for k in range(1, 5)] for i in range(1, ev(f"#{P}.markBoxes") + 1)]
+        labels = [[ev(f"{P}.labelBoxes[{i}][{k}]") for k in range(1, 5)] for i in range(1, ev(f"#{P}.labelBoxes") + 1)]
+        xs = {ev(f"{P}.placed[{i}].id"): (ev(f"{P}.placed[{i}].x"), ev(f"{P}.placed[{i}].y")) for i in range(1, n + 1)}
+        fw, hy = xs[1448], xs[2482]
+        self.assertLess(abs(fw[0] - hy[0]) + abs(fw[1] - hy[1]), 45, "Felwood and Mount Hyjal close, as in game")
+        pic = [ev(f"{P}.pic[{i}]") for i in range(1, 5)]
+        for i in range(n):
+            fig = marks[n + i]
+            self.assertTrue(pic[0] <= fig[0] and fig[2] <= pic[0] + pic[2] and pic[1] <= fig[1] and fig[3] <= pic[1] + pic[3])
+            for j in range(n):
+                if j != i:
+                    self.assertFalse(self.overlap(fig, marks[j]), f"figures {i + 1} on cross {j + 1}")
+                    self.assertFalse(self.overlap(fig, marks[n + j]), f"figures {i + 1} on figures {j + 1}")
+            for b in labels:
+                self.assertFalse(self.overlap(fig, b), f"figures {i + 1} under a label")
+        self.assertIsNone(self.wow.H.errors)
 
     def test_my_lands_map_clears_the_key_and_its_labels_clear_everything(self):
         self.page(4)

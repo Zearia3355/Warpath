@@ -11,7 +11,7 @@ local G = {
     classes = { y = 170, step = 42, tile = 30, name = 42, namePx = 18, bar = 190, room = 40, after = 28,
                 zero = 10, px = 20, foot = 12, footPx = 17, footLh = 21 },
     foes = { y = 162, heads = 24, rows = 24, step = 26, gap = 22, name = 114, guild = 290, last = 466, count = 510,
-             guildRoom = 96, namePx = 17, px = 19, max = 6 },
+             guildRoom = 96, namePx = 17, px = 19, max = 6, nameGap = 8 },
     who = { sheet = { 576, 146, 1025, 668 }, win = { 578, 150, 1023, 664 }, cord = { 1016, 156, 658 },
             first = 164, x0 = 584, x1 = 999, inset = 14, section = 26, lh = 24, after = 8,
             labw = { 90, 180, 180 }, guildless = 190 },
@@ -189,7 +189,8 @@ local function LayBlock(b, y, title, list, col, head)
         local r, e = b.rows[i], list[i]
         if e then
             LG.SetTile(r.tile, e.c, L0 + 2, y - 17, 22)
-            r.name:Set(LG.Name(e.f) or e.n or "Unknown", e.c ~= "unknown" and e.c or nil, e.lv, g.name, y)
+            r.name:Set(LG.Name(e.f) or e.n or "Unknown", e.c ~= "unknown" and e.c or nil, e.lv, g.name, y,
+                g.guild - g.name - g.nameGap)
             r.guild:SetShown(e.gu ~= nil)
             if e.gu then
                 Fit(r.guild, e.gu, "gari", 15, LR - g.guildRoom - g.guild)

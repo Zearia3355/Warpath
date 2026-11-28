@@ -929,7 +929,9 @@ class Painter:
             self.backdrop(f, r)
         if stage == "under" and "UIPanelButtonTemplate" in tpl:
             top, bot = ((150, 22, 10), (96, 10, 4)) if enabled else ((92, 70, 64), (66, 52, 48))
-            pushed = enabled and f["__btnState"] == "PUSHED"
+            # the client's UIPanelButtonTemplate keeps its Up art whatever
+            # SetButtonState says (3.8.5-test5: a "pushed" half drew red in game)
+            pushed = False
             lit = enabled and not pushed and f["__hlLock"]
             if pushed:                   # UI-Panel-Button-Down: darker, pressed in
                 top, bot = (26, 9, 5), (44, 14, 7)
