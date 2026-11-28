@@ -3214,13 +3214,16 @@ class SmallCaps(unittest.TestCase):
     letter's width, opened gaps ("Gr udges"). Runs of same-size letters are
     one string each, placed by the run's width; letterspaced capitals are
     placed by the width of their run up to each letter. The stub here makes
-    a lone "R" (and "S") measure 5 units too wide, as the client did."""
+    a string ending in "R" (or "S") measure 5 units too wide, as the client
+    did: a lone small R in test4, a run ending in a capital R in test5
+    ("R ecords", "The R eckoning")."""
 
     def setUp(self):
         import book_render as B
         self.wow, typ = B.boot(fonts="repo")
         real = self.real = self.wow.H.measure
-        self.wow.H.measure = lambda path, size, text: real(path, size, text) + (5 if text in ("R", "S") else 0)
+        self.quirky = lambda path, size, text: real(path, size, text) + (5 if text[-1:] in ("R", "S") else 0)
+        self.wow.H.measure = self.quirky
         self.wow.run("""
             local f = CreateFrame("Frame", nil, UIParent)
             __H.caps = ns.Book.Caps(f, "morph", 25, ns.Book.RUBRIC, { ratio = 0.78, track = 0.6 })
@@ -3240,20 +3243,26 @@ class SmallCaps(unittest.TestCase):
         got = self.strings("__H.caps")
         self.assertEqual([t for t, _, _ in got], ["G", "RUDGES"])
         self.assertEqual([p for _, _, p in got], [25, 19])
-        g = self.wow.eval('ns.Book.Measure("morph", 25, "G")')
-        rudges = self.wow.eval('ns.Book.Measure("morph", 19, "RUDGES")')
+        g = self.wow.eval('ns.Book.RunWidth("morph", 25, "G")')
+        rudges = self.wow.eval('ns.Book.RunWidth("morph", 19, "RUDGES")')
         self.assertAlmostEqual(got[1][1], 300 + g + 0.6, places=6, msg="placed by the run's width")
         self.assertAlmostEqual(w, g + 0.6 + rudges, places=6)
 
     def test_a_lone_letters_width_moves_nothing(self):
-        # the quirk only touches a letter measured alone: runs don't see it
-        self.wow.run('__H.caps:Set("Version Encounters", 300, 100, "l")')
-        got = self.strings("__H.caps")
-        self.assertEqual([t for t, _, _ in got], ["V", "ERSION", " E", "NCOUNTERS"])
-        x = 300
-        for text, bx, px in got:
-            self.assertAlmostEqual(bx, x, places=6, msg=text)
-            x += self.wow.eval(f'ns.Book.Measure("morph", {px}, "{text}")') + 0.6
+        # the quirk touches a letter measured alone, small or capital (test5:
+        # "R ecords", "The R eckoning"): every run is measured in context
+        for text, runs in (("Version Encounters", ["V", "ERSION", " E", "NCOUNTERS"]),
+                           ("Records", ["R", "ECORDS"]), ("The Reckoning", ["T", "HE", " R", "ECKONING"]),
+                           ("Rr", ["R", "R"])):
+            with self.subTest(text=text):
+                self.wow.H.measure = self.quirky
+                self.wow.run(f'__H.caps:Set("{text}", 300, 100, "l")')
+                got = self.strings("__H.caps")
+                self.assertEqual([t for t, _, _ in got], runs)
+                self.wow.H.measure = self.real
+                self.wow.run(f'__H.caps:Set("{text}", 300, 100, "l")')
+                for (t, quirky, _), (_, clean, _) in zip(got, self.strings("__H.caps")):
+                    self.assertAlmostEqual(quirky, clean, places=6, msg=f"{t} moved by a lone letter's width")
 
     def test_letterspaced_capitals_place_by_the_run(self):
         self.wow.run('__H.spaced:Set("SIRS", 100, 50, "l")')

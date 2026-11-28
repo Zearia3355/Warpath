@@ -229,6 +229,15 @@ function Caps:Runs(text)
     return runs
 end
 
+-- A run's width as the client draws it: measured with a tail ("HH" at the
+-- run's size) and the tail taken off. 3.8.5-test5 measured each run alone,
+-- and the client measures a lone capital R wider than it draws ("R ecords",
+-- "The R eckoning"), as it did the small R in test4.
+function Book.RunWidth(face, px, text)
+    if text == "" then return 0 end
+    return Book.Measure(face, px, text .. "HH") - Book.Measure(face, px, "HH")
+end
+
 function Caps:Set(text, x, y, align, rel, ox, oy)
     local runs = self:Runs(text or "")
     self.runs = runs
@@ -246,10 +255,10 @@ function Caps:Set(text, x, y, align, rel, ox, oy)
                 place[#place + 1] = { r.px, ch, w + at + (k - 1) * self.track }
                 pre = pre .. ch
             end
-            w = w + Book.Measure(self.face, r.px, r.text) + (r.n - 1) * self.track
+            w = w + Book.RunWidth(self.face, r.px, r.text) + (r.n - 1) * self.track
         else
             place[#place + 1] = { r.px, r.text, w }
-            w = w + Book.Measure(self.face, r.px, r.text)
+            w = w + Book.RunWidth(self.face, r.px, r.text)
         end
     end
     local left = x
