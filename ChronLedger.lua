@@ -335,8 +335,18 @@ function LG.NameStr(parent, px, rel, ox, oy)
     n.level = Str(parent, "friz", px - 3, LEVEL)
     return n
 end
-function Nm:Set(text, class, lv, x, y)
-    Set(self.name, text or "")
+-- maxw: the room for name and level together; a longer name is cut with an
+-- ellipsis, its level kept (3.8.5-test5: "Xylanthian Warcaster 49" ran over
+-- its guild)
+function Nm:Set(text, class, lv, x, y, maxw)
+    text = text or ""
+    if maxw then
+        local lvw = (type(lv) == "number" and (lv == -1 or lv > 0)) and
+            (5 + Book.Measure("friz", self.px - 3, lv == -1 and "??" or tostring(lv))) or 0
+        while #text > 2 and Book.Measure("friz", self.px, text) + lvw > maxw do text = LG.Shorten(text) end
+    end
+    self.text = text
+    Set(self.name, text)
     local col = class and Book.N2(class)
     if col then
         Book.Color(self.name, col)

@@ -208,6 +208,28 @@ local function PlaceLabel(p, w, taken, pic)
     return best or { math.max(x0, math.min(x1 - w, x - w / 2)), y + r + 4, math.max(x0, math.min(x1 - w, x - w / 2)) + w, y + r + 18 }
 end
 
+-- Where a land's figures go: (x, baseline) and their box.
+local function FigureSpot(p, fw, taken, pic)
+    local x, y = p.x, p.y
+    local r = p.r + (p.id == state.land and 3 or 0)   -- clear of the chosen land's ring
+    local tries = { { x + r + 5, y - 2 }, { x - r - 5 - fw, y - 2 }, { x - fw / 2, y - r - 6 }, { x - fw / 2, y + r + 16 },
+        { x + r + 2, y - r - 4 }, { x + r + 2, y + r + 14 }, { x - r - 2 - fw, y - r - 4 }, { x - r - 2 - fw, y + r + 14 } }
+    local inset = G.inset
+    local best, bestCost
+    for _, t in ipairs(tries) do
+        local box = { t[1] - 1, t[2] - 13, t[1] + fw + 1, t[2] + 5 }
+        if box[1] >= pic[1] + inset and box[3] <= pic[1] + pic[3] - inset and box[2] >= pic[2] + inset
+            and box[4] <= pic[2] + pic[4] - inset then
+            local cost = 0
+            for _, o in ipairs(taken) do cost = cost + Overlap(box, o) end
+            if cost == 0 then return t[1], t[2], box end
+            if not bestCost or cost < bestCost then best, bestCost = { t[1], t[2], box }, cost end
+        end
+    end
+    if best then return best[1], best[2], best[3] end
+    return x + r + 5, y - 2, { x + r + 4, y - 15, x + r + 6 + fw, y + 3 }
+end
+
 local function LayMarks(cont, pic)
     local s = P.s
     local c = s.continents[cont]
@@ -243,19 +265,17 @@ local function LayMarks(cont, pic)
         local ks, ds = tostring(p.l.kills), " \194\183 " .. p.l.deaths
         local kw = Book.Measure("garb", G.mark.kpx, ks) + 1
         local fw = 6 + kw + Book.Measure("garb", G.mark.dpx, ds)
-        local fx = p.x + p.r + 5
-        local box = { fx - 1, p.y - 15, fx + fw + 1, p.y + 3 }
-        local clear = true
-        for _, o in ipairs(marks) do if Overlap(box, o) > 0 then clear = false end end
-        if not clear then
-            fx = p.x - p.r - 5 - fw
-            box = { fx - 1, p.y - 15, fx + fw + 1, p.y + 3 }
-        end
+        -- right of the cross, then left, above, below and the corners: the
+        -- first spot inside the picture that touches no cross, ring or other
+        -- land's figures (3.8.5-test5: Mount Hyjal's went left onto Felwood's)
+        local others = {}
+        for k, o in ipairs(marks) do if k ~= n then others[#others + 1] = o end end
+        local fx, by, box = FigureSpot(p, fw, others, pic)
         Set(m.k, ks)
-        Put(m.k, fx, p.y - 2, "l")
+        Put(m.k, fx, by, "l")
         LG.Show(m.k, true)
         Set(m.d, ds)
-        Put(m.d, fx + 1 + kw, p.y - 2, "l")
+        Put(m.d, fx + 1 + kw, by, "l")
         m.d:Show()
         p.right = math.max(p.x + p.r, box[3])
         p.fig = box
