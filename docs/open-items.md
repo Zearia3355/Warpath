@@ -13,6 +13,16 @@ Not seen in game before release, to check when they come up:
 
 Next: the guild pages' sync (`docs/design/guild-sync-plan.md`, not built).
 
+---
+
+## Next release (3.8.6): collecting, not installed
+
+Built on branch `chronicle`, not in Joe's game yet. Release notes, `NEW_IN` and the version bump wait for the release pass.
+
+- **Ground warnings use the guild's fighting** (Joe, 2026-11-29): the tone counts your kills and deaths and guildmates' (their pins), equally, while guild sharing is on; guild haze can set a warning off; guild wording when guildmates are in the counts. Tests `GroundWarnings` (6 new; each fails with its part reverted: own field only, no guild pins, following the map's guild-haze switch, ignoring sharing) and `SharingOff`. Check in game: the wording reads well, and a guild-only warning on ground you've never fought on isn't too chatty.
+- **Ground warnings stay up 7–12 s** (was 4–6.5 s). Tests `Overlay`. Check in game that it's long enough and not in the way.
+- Changelog lines to write: both of the above; "Your saved data: nothing changed." `/reload` is enough (no new files).
+
 Only open things live here: work in progress and checks waiting on Joe. Close items when Joe confirms them; move shipped work to `how-it-works.md` and `CHANGELOG.txt`. Ideas and bugs nobody is working on yet go in `backlog.md`.
 
 ---

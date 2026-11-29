@@ -74,11 +74,11 @@ function Overlay.Busy()
     return frame and frame:IsShown() and frame.t < PUNCH + frame.hold
 end
 
--- How long text meant to be read stays up: about a second per 15 letters of
--- the subline, at least 4 s and at most 6.5 s. Kill text keeps the short
--- flash (HOLD).
+-- How long text meant to be read stays up: about a second per 10 letters of
+-- the subline, at least 7 s and at most 12 s (3.8.6; 4 to 6.5 s until 3.8.5
+-- was too short, Joe). Kill text keeps the short flash (HOLD).
 function Overlay.ReadHold(text)
-    return math.min(6.5, math.max(4, 1 + #(text or "") / 15))
+    return math.min(12, math.max(7, 2 + #(text or "") / 10))
 end
 
 -- o = { title, sub, r, g, b, small (streak ended, ground), sound key,

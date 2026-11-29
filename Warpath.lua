@@ -602,11 +602,13 @@ local function Own(layer, town, w)
 end
 
 -- The haze as drawn: your heat plus the guild part (when shown), spread.
--- guild: nil = follow the setting, false = yours only.
+-- guild: nil = follow the setting, false = yours only, "always" = with the
+-- guild part whenever sharing is on, whatever the map shows (ground warnings).
 local function BattleField(z, guild)
     local town = z.town or {}
     local raw = Own(z.battle, town)
-    if guild ~= false and cfg.guildHaze and cfg.share then GuildPart(z.guildBattle, raw, town) end
+    local withGuild = guild == "always" or (guild ~= false and cfg.guildHaze)
+    if withGuild and cfg.share then GuildPart(z.guildBattle, raw, town) end
     return Spread(raw)
 end
 
