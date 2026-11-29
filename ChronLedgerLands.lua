@@ -2,7 +2,10 @@
 -- docs/design/chronicle-ledger.md, "4. My Lands" (F4): the continent's art
 -- printed as the Campaigns route map is, lightened, with a mark on each land
 -- fought in (left); the continent's lands on a sheet, and the chosen land's
--- account (right).
+-- account (right). 3.8.5-test7: the approved mock (review2 ledger rounds
+-- 10 to 13): the kit's switch, every land named (the chosen one in rubric
+-- capitals under its ring, its figures on the right page), leader ticks,
+-- and a hover state on the list and the map.
 local ADDON, ns = ...
 local Book, LG, Chron = ns.Book, ns.ChronLedger, ns.Chron
 local Put, Set, Str, Wpx = Book.Put, Book.Set, Book.Str, Book.Wpx
@@ -13,10 +16,10 @@ local db, myFull
 ns.OnBind(function() db, myFull = ns.db, ns.myFull end)
 
 local G = {
-    buttons = { y = 140, w = 150, h = 26, gap = 4, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
-    -- the picture ends 20 px above the key's baseline (3.8.5-test4: the
-    -- spec's 500 px ran the map over the key)
-    map = { maxw = 428, maxh = 478, top = 166, cx = 296 },
+    -- the continent switch: the kit's (as the footer's), centred here
+    switch = { cx = 296, cy = 155, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
+    -- the picture ends 20 px above the key's baseline
+    map = { maxw = 410, maxh = 446, top = 180, cx = 296 },
     -- the landmass: the client's own rects of the continent's zones on it,
     -- added together, with a margin (a share of the larger side); the crop
     -- read off the design's world map cut the Eastern Kingdoms' west coast
@@ -31,22 +34,16 @@ local G = {
     crop = { [1414] = { 0.3365, 0.6804, 0.1307, 0.9791 }, [1415] = { 0.3872, 0.7006, 0.0464, 0.9853 } },
     -- labels stay this far inside the picture's edge
     inset = 4,
-    mark = { col = { 150, 26, 14 }, w = 3, kpx = 16, dpx = 15, label = { 58, 32, 10 }, labelPx = 15, ring = 7 },
-    key = 664,
-    list = { sheet = { 576, 104, 1025, 300 }, win = { 578, 108, 1023, 296 }, cord = { 1016, 114, 290 },
-             heads = 122, first = 146, step = 25, name = 590, kills = 947, deaths = 995, px = 17 },
+    mark = { col = { 150, 26, 14 }, w = 3, kpx = 16, dpx = 15, label = { 58, 32, 10 }, labelPx = 15, ring = 7,
+             chosenPx = 12, tick = 9, hover = 5 },
+    key = 646,
+    list = { sheet = { 592, 104, 1002, 300 }, win = { 594, 108, 1000, 296 }, cord = { 993, 114, 290 },
+             heads = 122, first = 146, step = 25, name = 606, kills = 940, deaths = 978, px = 17,
+             band = { 596, 986 } },
     land = { head = 340, px = 23, figs = 404, figPx = 38, caps = 424, rule = { 376, 430 }, rows = 460, step = 24,
              x0 = 610, x1 = 993, top = 10 },
 }
 LG.LANDS = G
-
--- The print (ChronCampaigns' route map: page x (a + b x grey)), lightened 40%
--- toward the page: each layer at 0.6, plus 0.4 of the page's tone.
-local PAGE = { 226 / 255, 161 / 255, 78 / 255 }
-local K = 0.6
-local PRINT_MOD = { 0.89 * K, 1 * K, 1 * K }
-local PRINT_ADDART = { 0, 0.158 * K, 0.141 * K }
-local PRINT_ADD = { 0.398 * K, 0.133 * K, 0.021 * K }
 
 local state = LG.state
 local P
@@ -65,19 +62,65 @@ local function LandTip(self)
     if not l then return end
     LG.Tip(l.kills .. " slain, " .. l.deaths .. " fallen", 1, 0.82, 0)
     LG.Tip("Best streak here: " .. ((l.best or 0) > 0 and l.best or "none"), 0.8, 0.8, 0.8)
-    LG.Tip("Click to open its account", 0.1, 1, 0.1)
+    if self.land ~= state.land then LG.Tip("Click to open its account", 0.1, 1, 0.1) end
+end
+
+-- Hover (new in the mock; test6 has none): the land's row gets a faint
+-- band and a pointer, its cross a thin ring. Either side starts it.
+local function Hover(id, on)
+    P.hoverId = on and id or nil
+    for _, r in ipairs(P.rows or {}) do
+        local h = on and r:IsShown() and r.land == id and r.land ~= state.land
+        local b = G.list.band
+        if h then r.hover:Set(b[1], b[2], r.y - 19, r.y + 6, true, true) else r.hover:Hide() end
+        r.pointer:SetShown(h and true or false)
+        if h then r.pointer:Set(false, b[1] + 1, r.y - 4) end
+    end
+    local sp = on and P.spots and P.spots[id]
+    P.hoverRing:SetShown(sp and id ~= state.land and true or false)
+    if sp and id ~= state.land then P.hoverRing:Set(sp.x, sp.y, sp.r + G.mark.hover, INK, 0.7, 1.2, P.L) end
+end
+
+local function HotLand(parent)
+    local b = LG.Hot(parent, LandTip, function(self) Choose(state.cont, self.land) end)
+    b:SetScript("OnEnter", function(self)
+        Hover(self.land, true)
+        if GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            LandTip(self)
+            GameTooltip:Show()
+        end
+    end)
+    b:SetScript("OnLeave", function(self)
+        Hover(self.land, false)
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    return b
 end
 
 ---------------------------------------------------------------------------
 -- Left: the continent and its marks
 ---------------------------------------------------------------------------
 
+-- The kit's switch is the footer's (Book.Footer:Switch lays itself at the
+-- row's control slot); here it's made on a frame shifted by the difference,
+-- so it draws centred at (cx, cy) with the footer's art and behaviour.
+local function PageSwitch(L, cx, cy, onPick)
+    local foot = LG.Frames().foot
+    local row = Book.Row()
+    local dx, dy = (cx - row.ctl) / 1.2, -(cy - row.cy) / 1.2
+    local hold = CreateFrame("Frame", nil, L)
+    hold:SetPoint("TOPLEFT", L, "TOPLEFT", dx, dy)
+    hold:SetPoint("BOTTOMRIGHT", L, "BOTTOMRIGHT", dx, dy)
+    local fake = setmetatable({ frame = hold, parent = L, buttons = {} }, getmetatable(foot))
+    return fake:Switch(onPick)
+end
+
 local function BuildLeft(L)
     LG.Heading(L, "My Lands", CX, LG.G.head.y)
-    local b = G.buttons
-    -- one segmented control (T1), as the footer's
-    P.conts = LG.Segment(L, function(i)
-        local id = b.conts[i][1]
+    local sw = G.switch
+    P.conts = PageSwitch(L, sw.cx, sw.cy, function(i)
+        local id = sw.conts[i][1]
         if state.cont ~= id then
             local cont = P.s.continents[id]
             Choose(id, cont and (cont.bloodiest or cont.lands[1]) or nil)
@@ -88,10 +131,13 @@ local function BuildLeft(L)
     P.map:SetAllPoints(L)
     P.mask = P.map:CreateMaskTexture()
     P.mask:SetTexture(Book.ART .. "map-mask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-    P.art, P.strokes, P.marks = {}, {}, {}
+    P.art, P.strokes, P.marks, P.ticks = {}, {}, {}, {}
     P.ring = LG.Ring(P.map, 32, "OVERLAY")
-    local key = Str(L, "gari", 15, FADED)
-    Set(key, "slain \194\183 fallen.  Choose a land to open its account.")
+    P.hoverRing = LG.Ring(P.map, 28, "OVERLAY")
+    P.hoverRing:SetShown(false)
+    P.chosenName = Book.Caps(P.map, "friz", G.mark.chosenPx, RUBRIC, { track = 1.2 })
+    local key = Str(L, "gari", 15, Book.FADED2)
+    Set(key, "Beside each cross: slain \194\183 fallen. Choose a land to open its account.")
     Put(key, CX, G.key, "m")
 end
 
@@ -167,10 +213,9 @@ end
 local function Mark(i)
     local m = P.marks[i]
     if not m then
-        m = { k = Book.Bold(Str(P.map, "garb", G.mark.kpx, RUBRIC)), d = Str(P.map, "garb", G.mark.dpx, FADED),
+        m = { k = Book.Bold(Str(P.map, "garb", G.mark.kpx, INK)), d = Str(P.map, "garb", G.mark.dpx, Book.FADED2),
               label = Str(P.map, "gari", G.mark.labelPx, G.mark.label),
-              hot = LG.Hot(P.map, LandTip, function(self) Choose(state.cont, self.land) end),
-              hotLabel = LG.Hot(P.map, LandTip, function(self) Choose(state.cont, self.land) end) }
+              hot = HotLand(P.map), hotLabel = HotLand(P.map) }
         P.marks[i] = m
     end
     return m
@@ -185,12 +230,13 @@ end
 -- A label's place near its mark (Claude's call on the order): below, above,
 -- left, right of its figures, the four corners, then further below and
 -- above; slid sideways to stay inside the picture; the first that touches
--- no mark, no figures and no other label, else the one that overlaps least.
+-- no mark, ring, figures or other label, else the one that overlaps least.
 local function PlaceLabel(p, w, taken, pic)
     local h, x, y, r = 14, p.x, p.y, p.r
     local tries = { { x - w / 2, y + r + 4 }, { x - w / 2, y - r - 18 }, { x - r - 6 - w, y - 8 }, { p.right + 6, y - 8 },
         { x - w - 2, y + r + 2 }, { x + 2, y + r + 2 }, { x - w - 2, y - r - 16 }, { x + 2, y - r - 16 },
-        { x - w / 2, y + r + 18 }, { x - w / 2, y - r - 32 } }
+        { x - w / 2, y + r + 18 }, { x - w / 2, y - r - 32 }, { x - w - 10, y - r - 26 }, { x + 10, y - r - 26 },
+        { x - w - 10, y + r + 12 }, { x + 10, y + r + 12 } }
     local inset = G.inset
     local x0, x1 = pic[1] + inset, pic[1] + pic[3] - inset
     local y0, y1 = pic[2] + inset, pic[2] + pic[4] - inset
@@ -211,13 +257,13 @@ end
 -- Where a land's figures go: (x, baseline) and their box.
 local function FigureSpot(p, fw, taken, pic)
     local x, y = p.x, p.y
-    local r = p.r + (p.id == state.land and 3 or 0)   -- clear of the chosen land's ring
-    local tries = { { x + r + 5, y - 2 }, { x - r - 5 - fw, y - 2 }, { x - fw / 2, y - r - 6 }, { x - fw / 2, y + r + 16 },
+    local r = p.r
+    local tries = { { x + r + 5, y + 5 }, { x - r - 5 - fw, y + 5 }, { x - fw / 2, y - r - 6 }, { x - fw / 2, y + r + 16 },
         { x + r + 2, y - r - 4 }, { x + r + 2, y + r + 14 }, { x - r - 2 - fw, y - r - 4 }, { x - r - 2 - fw, y + r + 14 } }
     local inset = G.inset
     local best, bestCost
     for _, t in ipairs(tries) do
-        local box = { t[1] - 1, t[2] - 13, t[1] + fw + 1, t[2] + 5 }
+        local box = { t[1] - 1, t[2] - 12, t[1] + fw + 1, t[2] + 4 }   -- figures' cap height, no descenders
         if box[1] >= pic[1] + inset and box[3] <= pic[1] + pic[3] - inset and box[2] >= pic[2] + inset
             and box[4] <= pic[2] + pic[4] - inset then
             local cost = 0
@@ -227,13 +273,31 @@ local function FigureSpot(p, fw, taken, pic)
         end
     end
     if best then return best[1], best[2], best[3] end
-    return x + r + 5, y - 2, { x + r + 4, y - 15, x + r + 6 + fw, y + 3 }
+    return x + r + 5, y + 5, { x + r + 4, y - 7, x + r + 6 + fw, y + 9 }
+end
+
+-- A leader tick from a label set apart from its cross (the mock's Mount
+-- Hyjal): from the label's nearest edge toward the cross, stopping short.
+local function Tick(i, p, box)
+    local t = P.ticks[i]
+    if not t then t = P.map:CreateTexture(nil, "OVERLAY") P.ticks[i] = t end
+    local nx = math.max(box[1], math.min(p.x, box[3]))
+    local ny = math.max(box[2], math.min(p.y, box[4]))
+    local dx, dy = p.x - nx, p.y - ny
+    local d = math.sqrt(dx * dx + dy * dy)
+    if d < p.r + G.mark.tick then return i end
+    local ux, uy = dx / d, dy / d
+    t:SetColorTexture(Book.RGB(INK))
+    t:SetAlpha(0.55)
+    LG.Line(t, nx + ux * 2, ny + uy * 2, p.x - ux * (p.r + 3), p.y - uy * (p.r + 3), 1, P.L)
+    return i + 1
 end
 
 local function LayMarks(cont, pic)
     local s = P.s
     local c = s.continents[cont]
     local placed, si = {}, 1
+    P.spots = {}
     for _, id in ipairs(c and c.lands or {}) do
         local l = s.lands[id]
         if Fought(l) then
@@ -243,62 +307,90 @@ local function LayMarks(cont, pic)
                 si = Stroke(si, x - r, y - r, x + r, y + r)
                 si = Stroke(si, x - r, y + r, x + r, y - r)
                 placed[#placed + 1] = { id = id, x = x, y = y, r = r, l = l }
+                P.spots[id] = { x = x, y = y, r = r }
             end
         end
     end
     for n = si, #P.strokes do P.strokes[n]:Hide() end
-    -- every cross (and the chosen land's ring) is taken first; then each
-    -- land's figures go right of its cross, or left when that's taken; then
-    -- the labels
-    local taken, marks = {}, {}
-    local ring = false
+    -- every cross (the chosen land's with its ring) and the chosen land's
+    -- name are taken first (so no label crosses the ring: the mock's Mount
+    -- Hyjal); then each land's figures (none for the chosen land: they're
+    -- the right page's); then the labels
+    local crosses, figs = {}, {}
+    local ring, chosenBox = false, nil
     for _, p in ipairs(placed) do
         local rr = p.id == state.land and p.r + G.mark.ring + 1 or p.r + 2
-        marks[#marks + 1] = { p.x - rr, p.y - rr, p.x + rr, p.y + rr }
+        crosses[#crosses + 1] = { p.x - rr, p.y - rr, p.x + rr, p.y + rr }
         if p.id == state.land then
             P.ring:Set(p.x, p.y, p.r + G.mark.ring, RUBRIC, 1, 2, P.L)
             ring = true
+            -- its name in capitals under the ring, kept inside the picture
+            local ny = p.y + p.r + G.mark.ring + 16
+            local name = (ns.MapName(p.id) or "?"):upper()
+            local w = Book.Measure("friz", G.mark.chosenPx, name) * 1.15
+            local lo, hi = pic[1] + G.inset + w / 2, pic[1] + pic[3] - G.inset - w / 2
+            local nx = math.max(lo, math.min(hi, p.x))
+            w = P.chosenName:Set(name, nx, ny, "m", P.L)
+            chosenBox = { nx - w / 2 - 2, ny - 11, nx + w / 2 + 2, ny + 3 }
         end
     end
+    P.chosenName:SetShown(chosenBox ~= nil)
     for n, p in ipairs(placed) do
         local m = Mark(n)
-        local ks, ds = tostring(p.l.kills), " \194\183 " .. p.l.deaths
-        local kw = Book.Measure("garb", G.mark.kpx, ks) + 1
-        local fw = 6 + kw + Book.Measure("garb", G.mark.dpx, ds)
-        -- right of the cross, then left, above, below and the corners: the
-        -- first spot inside the picture that touches no cross, ring or other
-        -- land's figures (3.8.5-test5: Mount Hyjal's went left onto Felwood's)
-        local others = {}
-        for k, o in ipairs(marks) do if k ~= n then others[#others + 1] = o end end
-        local fx, by, box = FigureSpot(p, fw, others, pic)
-        Set(m.k, ks)
-        Put(m.k, fx, by, "l")
-        LG.Show(m.k, true)
-        Set(m.d, ds)
-        Put(m.d, fx + 1 + kw, by, "l")
-        m.d:Show()
-        p.right = math.max(p.x + p.r, box[3])
-        p.fig = box
-        marks[#marks + 1] = box
+        if p.id == state.land then
+            LG.Show(m.k, false)
+            m.d:Hide()
+            p.right, p.fig = p.x + p.r, nil
+        else
+            local ks, ds = tostring(p.l.kills), " \194\183 " .. p.l.deaths
+            local kw = Book.Measure("garb", G.mark.kpx, ks) + 1
+            local fw = 6 + kw + Book.Measure("garb", G.mark.dpx, ds)
+            local others = { chosenBox }
+            for k, o in ipairs(crosses) do if k ~= n then others[#others + 1] = o end end
+            for _, o in pairs(figs) do others[#others + 1] = o end
+            local fx, by, box = FigureSpot(p, fw, others, pic)
+            Set(m.k, ks)
+            Put(m.k, fx, by, "l")
+            LG.Show(m.k, true)
+            Set(m.d, ds)
+            Put(m.d, fx + 1 + kw, by, "l")
+            m.d:Show()
+            p.right = math.max(p.x + p.r, box[3])
+            p.fig = box
+            figs[n] = box
+        end
     end
-    for _, b in ipairs(marks) do taken[#taken + 1] = b end
-    local labels = {}
+    local taken = { chosenBox }
+    for _, b in ipairs(crosses) do taken[#taken + 1] = b end
+    for _, b in pairs(figs) do taken[#taken + 1] = b end
+    local labels, ti = {}, 1
     for n, p in ipairs(placed) do
         local m = Mark(n)
-        local name = ns.MapName(p.id) or "?"
-        Set(m.label, name)
-        local box = PlaceLabel(p, Book.Measure("gari", G.mark.labelPx, name), taken, pic)
-        taken[#taken + 1] = box
-        labels[n] = box
-        Put(m.label, box[1], box[2] + 12, "l")
-        m.label:Show()
         m.hot.land, m.hotLabel.land = p.id, p.id
         Book.Box(m.hot, p.x - p.r - 3, p.y - p.r - 3, p.right, p.y + p.r + 3)
-        Book.Box(m.hotLabel, box[1], box[2], box[3], box[4])
         m.hot:Show()
-        m.hotLabel:Show()
+        if p.id == state.land then
+            m.label:Hide()
+            labels[#labels + 1] = chosenBox
+            Book.Box(m.hotLabel, chosenBox[1], chosenBox[2], chosenBox[3], chosenBox[4])
+            m.hotLabel:Show()
+        else
+            local name = ns.MapName(p.id) or "?"
+            Set(m.label, name)
+            local box = PlaceLabel(p, Book.Measure("gari", G.mark.labelPx, name), taken, pic)
+            taken[#taken + 1] = box
+            labels[#labels + 1] = box
+            Put(m.label, box[1], box[2] + 12, "l")
+            m.label:Show()
+            ti = Tick(ti, p, box)
+            Book.Box(m.hotLabel, box[1], box[2], box[3], box[4])
+            m.hotLabel:Show()
+        end
     end
-    P.markBoxes, P.labelBoxes, P.crosses = marks, labels, #placed   -- the first #placed are the crosses
+    for n = ti, #P.ticks do P.ticks[n]:Hide() end
+    -- for tests: the crosses (and the chosen ring), each land's figures by
+    -- its place (nil for the chosen land), every name (the chosen one too)
+    P.crossBoxes, P.figBoxes, P.labelBoxes, P.crosses = crosses, figs, labels, #placed
     for n = #placed + 1, #P.marks do
         local m = P.marks[n]
         LG.Show(m.k, false) m.d:Hide() m.label:Hide() m.hot:Hide() m.hotLabel:Hide()
@@ -314,8 +406,8 @@ end
 local function BuildRight(R)
     local g = G.list
     P.sheet = Book.Sheet(R, g.sheet, g.win, g.cord)
-    local ch, ox, oy = P.sheet.child, g.win[1], g.win[2]
-    P.heads = { LG.Head(ch, 11, RUBRIC), LG.Head(ch, 11, FADED) }
+    local ch = P.sheet.child
+    P.heads = { LG.Head(ch, 11, FADED), LG.Head(ch, 11, FADED) }
     P.rows = {}
     local h = G.land
     P.title = Book.Caps(R, "morph", h.px, RUBRIC, { ratio = 0.78, track = 0.6, shadow = SHADOW })
@@ -332,7 +424,7 @@ local function BuildRight(R)
         end
     end
     P.reck = {}
-    for i = 1, 6 do P.reck[i] = LG.Row(R, 17, 19) end
+    for i = 1, 6 do P.reck[i] = LG.Row(R, 17, 19, nil, nil, nil, true) end
     P.topLabel = Str(R, "friz", 16, INK)
     Set(P.topLabel, "Slain most here")
     P.topName = LG.NameStr(R, 17)
@@ -347,11 +439,13 @@ local function ListRow(i)
     if not r then
         local g = G.list
         local ch, ox, oy = P.sheet.child, g.win[1], g.win[2]
-        r = LG.Hot(ch, LandTip, function(self) Choose(state.cont, self.land) end)
+        r = HotLand(ch)
         r.band = Book.Band(r, ch, ox, oy, LG.BAND, 70 / 255)
+        r.hover = Book.Band(r, ch, ox, oy, { 110, 74, 34 }, 40 / 255)
+        r.pointer = Book.Chevron(r, ch, ox, oy)
         r.name = Str(r, "gari", g.px, INK)
         r.pick = Book.Bold(Str(r, "friz", g.px, RUBRIC))   -- the chosen land's name
-        r.k = LG.Num(r, 18, RUBRIC, ch, ox, oy)
+        r.k = LG.Num(r, 18, INK, ch, ox, oy)
         r.d = LG.Num(r, 17, INK, ch, ox, oy)
         P.rows[i] = r
     end
@@ -369,10 +463,14 @@ local function LayList(cont)
     local lands = c and c.lands or {}
     for i, id in ipairs(lands) do
         local l, r = s.lands[id], ListRow(i)
-        r.land = id
+        r.land, r.y = id, y
         local chosen = id == state.land
-        Book.Box(r, R0 - 4, y - 19, RR - 10, y + 6, ch, ox, oy)
-        if chosen then r.band:Set(R0 - 4, RR - 10, y - 19, y + 6, true, true) else r.band:Hide() end
+        Book.Box(r, g.band[1], y - 19, g.band[2], y + 6, ch, ox, oy)
+        if chosen then r.band:Set(g.band[1], g.band[2], y - 19, y + 6, true, true) else r.band:Hide() end
+        local hov = P.hoverId == id and not chosen
+        if hov then r.hover:Set(g.band[1], g.band[2], y - 19, y + 6, true, true) else r.hover:Hide() end
+        r.pointer:SetShown(hov)
+        if hov then r.pointer:Set(false, g.band[1] + 1, y - 4) end
         local name = ns.MapName(id) or "?"
         Set(r.name, name)
         Set(r.pick, name)
@@ -444,7 +542,7 @@ local function LayLand(ctx)
     LG.Show(P.topCount, top and true or false)
     if top then
         local e = TopFoe(id, top)
-        local w = P.topName:Set(LG.Name(top.f) or top.n or "Unknown", e.c, nil, x, y)
+        local w = P.topName:Set(LG.Name(top.f) or top.n or "Unknown", e.c, nil, x, y, h.x1 - x - 40)
         Set(P.topCount, "\195\151" .. top.count)
         Put(P.topCount, x + w + 6, y, "l")
         P.topHot.f, P.topHot.e = top.f, e
@@ -496,14 +594,15 @@ local function Render(F, ctx)
     -- the account view and this character's share a choice only while the
     -- land exists in both
     Pick(ctx.s)
-    local b = G.buttons
-    local w = 2 * b.w + b.gap
-    P.conts:Set({ b.conts[1][2], b.conts[2][2] }, G.map.cx - w / 2, b.y, w, b.h, state.cont == b.conts[1][1] and 1 or 2)
+    local sw = G.switch
+    P.conts:Set({ sw.conts[1][2], sw.conts[2][2] }, state.cont == sw.conts[1][1] and 1 or 2)
     local pic = LayArt(state.cont)
     P.pic = pic
     LayMarks(state.cont, pic)
     LayList(state.cont)
     LayLand(ctx)
+    Hover(P.hoverId, P.hoverId ~= nil)
 end
 
-LG.spreads[4] = { Build = Build, Render = Render, only = { 801, 652 } }
+LG.spreads[4] = { Build = Build, Render = Render, only = { 801, 640 } }
+LG.LANDS.Hover = Hover

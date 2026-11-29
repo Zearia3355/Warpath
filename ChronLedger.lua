@@ -31,7 +31,9 @@ LG.BAND = { 150, 34, 16 }                             -- the chosen row's band
 LG.TOP_FIG = { 120, 80, 20 }                          -- an hours strip's busiest figure
 
 local G = {
-    L0 = 82, LR = 510, CX = 296, R0 = 586, RR = 1017, RCX = 801,
+    -- 3.8.5-test7: the columns inside Book.SAFE (L 81-502, R 590-1012), with
+    -- a few px to spare for Friz, which runs wider in game than in renders
+    L0 = 90, LR = 498, CX = 296, R0 = 598, RR = 1004, RCX = 801,
     head = { y = 120, px = 25, orn = 13, half = 110 },
     foot = { y = 694, navY = 692, prev = 106, next = 990, page = 801,
              arrowL = { 70.9, 671.6, 705.2 }, arrowR = 1026.1 },
@@ -196,10 +198,17 @@ function LG.Kicker(parent, px)
     return setmetatable({ caps = Book.Caps(parent, "friz", px, FADED, { track = 1.2 }),
         rules = { Book.Rule(parent, 0, 1, 0, RUBRIC, 0.55), Book.Rule(parent, 0, 1, 0, RUBRIC, 0.55) } }, Kicker)
 end
-function Kicker:Set(text, cx, y, rules)
+-- rules: each rule's length, cut so neither passes lo / hi (render px) when
+-- given: the measured text in game is wider than the design's
+function Kicker:Set(text, cx, y, rules, lo, hi)
     local w = self.caps:Set(text:upper(), cx, y, "m")
-    Book.Box(self.rules[1], math.floor(cx - w / 2 - rules - 12), y - 4, math.floor(cx - w / 2 - 12), y - 3)
-    Book.Box(self.rules[2], math.floor(cx + w / 2 + 12), y - 4, math.floor(cx + w / 2 + rules + 12), y - 3)
+    local a, b = math.floor(cx - w / 2 - 12), math.floor(cx + w / 2 + 12)
+    local l = math.min(rules, lo and a - lo or rules, hi and hi - b or rules)
+    for i, r in ipairs(self.rules) do r:SetShown(l >= 6) end
+    if l >= 6 then
+        Book.Box(self.rules[1], a - l, y - 4, a, y - 3)
+        Book.Box(self.rules[2], b, y - 4, b + l, y - 3)
+    end
     self.width = w
 end
 
@@ -216,12 +225,13 @@ function LG.HeadPair(h1, t1, x1, h2, t2, x2, y, rel, ox, oy)
     return w1, w2
 end
 
--- A figure: EB Garamond Bold, faux bold; a zero is an en dash in EB
--- Garamond Italic, faded, two px smaller.
+-- A figure: EB Garamond Bold, faux bold, in ink (3.8.5-test7: figures in
+-- ink, only "the most" in deep rubric); a zero is an en dash in EB Garamond
+-- Italic, faded, two px smaller.
 local Num = {}
 Num.__index = Num
 function LG.Num(parent, px, col, rel, ox, oy)
-    local n = setmetatable({ px = px, col = col or RUBRIC, rel = rel, ox = ox, oy = oy }, Num)
+    local n = setmetatable({ px = px, col = col or INK, rel = rel, ox = ox, oy = oy }, Num)
     n.fig = Book.Bold(Str(parent, "garb", px, n.col))
     n.dash = Str(parent, "gari", px - 2, FADED)
     Set(n.dash, "\226\128\147")
@@ -246,20 +256,46 @@ function Num:Set(v, x, y, align, col)
 end
 function Num:Hide() Show(self.fig, false) self.dash:Hide() end
 
--- A reckoning row: Friz label, hairline leader, EB Garamond Bold value in
--- rubric; or a value not yet counted ("none yet", "none") in faded italic
--- at the label's size, the leader fainter.
+-- A reckoning row: Friz label, a dotted leader, the value in EB Garamond
+-- Bold, ink (3.8.5-test7, the approved Tally: dots, not a hairline); or a
+-- value not yet counted ("none yet", "none") in faded italic at the
+-- label's size, the dots fainter. ruled: test6's hairline leader and a
+-- rubric value instead (My Lands' account keeps them in the approved mock).
 local Row = {}
 Row.__index = Row
-function LG.Row(parent, lpx, vpx, rel, ox, oy)
-    local r = setmetatable({ rel = rel, ox = ox, oy = oy }, Row)
+LG.DOT = { a = 0.75, quiet = 0.45, gap = 8 }
+function LG.Row(parent, lpx, vpx, rel, ox, oy, ruled)
+    local r = setmetatable({ rel = rel, ox = ox, oy = oy, lpx = lpx, ruled = ruled }, Row)
     r.label = Str(parent, "friz", lpx, INK)
-    r.value = Book.Bold(Str(parent, "garb", vpx, RUBRIC))
-    r.quiet = Str(parent, "gari", lpx, FADED)
-    r.rule = Book.Solid(parent, "ARTWORK", INK, 0.38)
+    r.value = Book.Bold(Str(parent, "garb", vpx, ruled and RUBRIC or INK))
+    r.quiet = Str(parent, "gari", lpx, Book.FADED2)
+    if ruled then r.rule = Book.Solid(parent, "ARTWORK", INK, 0.38) else r.dots = Str(parent, "friz", lpx, FADED) end
     return r
 end
-function Row:Set(label, value, x0, x1, y, quiet)
+
+-- Dots in the label's face filling [a, b] (render px), right-aligned at b:
+-- measured as set, so a wider face in game takes dots off, never runs over.
+function LG.Dots(fs, px, a, b, y, rel, ox, oy)
+    local room = b - a
+    Set(fs, "..........")
+    local one = Wpx(fs) / 10
+    if one <= 0 then one = Book.Measure("friz", px, "..........") / 10 end
+    local n = one > 0 and math.floor(room / one) or 0
+    if n < 3 then fs:Hide() return end
+    Set(fs, string.rep(".", n))
+    while Wpx(fs) + one <= room do
+        n = n + 1
+        Set(fs, string.rep(".", n))
+    end
+    while n > 3 and Wpx(fs) > room do
+        n = n - 1
+        Set(fs, string.rep(".", n))
+    end
+    Put(fs, b, y, "r", rel, ox, oy)
+    fs:Show()
+end
+
+function Row:Set(label, value, x0, x1, y, quiet, col)
     local o = { self.rel, self.ox, self.oy }
     Set(self.label, label)
     Put(self.label, x0, y, "l", o[1], o[2], o[3])
@@ -272,18 +308,27 @@ function Row:Set(label, value, x0, x1, y, quiet)
         Put(self.quiet, x1, y, "r", o[1], o[2], o[3])
         vw = Wpx(self.quiet)
     else
+        Book.Color(self.value, col or (self.ruled and RUBRIC or INK))
         Set(self.value, value)
         Put(self.value, x1 - 1, y, "r", o[1], o[2], o[3])
         vw = Wpx(self.value) + 1
     end
-    local lx = math.floor(x0 + Wpx(self.label) + 10)
-    local rx = math.floor(x1 - vw - 10)
-    self.rule:SetAlpha(quiet and 0.25 / 0.38 or 1)
-    Book.Box(self.rule, lx, y - 1, math.max(lx + 0.01, rx), y, o[1], o[2], o[3])
-    self.rule:SetShown(rx > lx)
+    if self.ruled then
+        local lx = math.floor(x0 + Wpx(self.label) + 10)
+        local rx = math.floor(x1 - vw - 10)
+        self.rule:SetAlpha(quiet and 0.25 / 0.38 or 1)
+        Book.Box(self.rule, lx, y - 1, math.max(lx + 0.01, rx), y, o[1], o[2], o[3])
+        self.rule:SetShown(rx > lx)
+    else
+        self.dots:SetAlpha(quiet and LG.DOT.quiet or LG.DOT.a)
+        LG.Dots(self.dots, self.lpx, x0 + Wpx(self.label) + LG.DOT.gap, x1 - vw - LG.DOT.gap, y, o[1], o[2], o[3])
+    end
     self.y = y
 end
-function Row:Hide() self.label:Hide() Show(self.value, false) self.quiet:Hide() self.rule:Hide() end
+function Row:Hide()
+    self.label:Hide() Show(self.value, false) self.quiet:Hide()
+    if self.rule then self.rule:Hide() else self.dots:Hide() end
+end
 
 -- An inked bar, 9 px tall, ending 1 px above y (directions.py bar()): the
 -- top row lighter.
@@ -332,7 +377,7 @@ Nm.__index = Nm
 function LG.NameStr(parent, px, rel, ox, oy)
     local n = setmetatable({ px = px, rel = rel, ox = ox, oy = oy }, Nm)
     n.name = Str(parent, "friz", px, INK)
-    n.level = Str(parent, "friz", px - 3, LEVEL)
+    n.level = Str(parent, "gari", px - 2, Book.LEVEL2)   -- 3.8.5-test7: the level in Garamond italic
     return n
 end
 -- maxw: the room for name and level together; a longer name is cut with an
@@ -342,7 +387,7 @@ function Nm:Set(text, class, lv, x, y, maxw)
     text = text or ""
     if maxw then
         local lvw = (type(lv) == "number" and (lv == -1 or lv > 0)) and
-            (5 + Book.Measure("friz", self.px - 3, lv == -1 and "??" or tostring(lv))) or 0
+            (5 + Book.Measure("gari", self.px - 2, lv == -1 and "??" or tostring(lv))) or 0
         while #text > 2 and Book.Measure("friz", self.px, text) + lvw > maxw do text = LG.Shorten(text) end
     end
     self.text = text
@@ -433,6 +478,109 @@ function Ring:Set(cx, cy, rad, col, a, w, rel, ox, oy)
     end
 end
 function Ring:SetShown(on) for _, t in ipairs(self.tex) do t:SetShown(on) end end
+
+-- A filled disc: the game's round mask (ns.C.TEX_STEP, the map's step dot)
+-- tinted. No Art/book piece is round, so medals and seals are built from
+-- these and rings of turned pieces (3.8.5-test7, Claude's call).
+function LG.Disc(parent, col, a, layer, sub)
+    local t = parent:CreateTexture(nil, layer or "ARTWORK", nil, sub)
+    t:SetTexture(ns.C.TEX_STEP)
+    local r, g, b = Book.RGB(col)
+    t:SetVertexColor(r, g, b, a or 1)
+    return t
+end
+function LG.SetDisc(t, cx, cy, rad, rel, ox, oy)
+    Book.Box(t, cx - rad, cy - rad, cx + rad, cy + rad, rel, ox, oy)
+    t:Show()
+end
+
+-- A medal (the Tally's tiers): earned, a rubric disc in a gilt rim with
+-- its count in paper colour; not yet, two faint rings and nothing in them.
+LG.MEDAL = { r = 14, rim = { 64, 22, 8 }, gilt = { 176, 128, 52 }, fill = { 118, 26, 12 }, fig = { 246, 226, 186 },
+             px = 17, empty = { 77, 56, 31 } }
+local Medal = {}
+Medal.__index = Medal
+function LG.Medal(parent)
+    local M = LG.MEDAL
+    local m = setmetatable({ parent = parent }, Medal)
+    m.rim = LG.Disc(parent, M.rim, 1, "ARTWORK", 1)
+    m.gilt = LG.Disc(parent, M.gilt, 1, "ARTWORK", 2)
+    m.fill = LG.Disc(parent, M.fill, 1, "ARTWORK", 3)
+    m.fig = Book.Bold(Str(parent, "garb", M.px, M.fig, "OVERLAY"))
+    m.outer, m.inner = LG.Ring(parent, 40), LG.Ring(parent, 32)
+    return m
+end
+function Medal:Set(n, cx, cy)
+    local M = LG.MEDAL
+    local won = (n or 0) > 0
+    for _, t in ipairs({ self.rim, self.gilt, self.fill }) do t:SetShown(won) end
+    LG.Show(self.fig, won)
+    self.outer:SetShown(not won)
+    self.inner:SetShown(not won)
+    if won then
+        LG.SetDisc(self.rim, cx, cy, M.r)
+        LG.SetDisc(self.gilt, cx, cy, M.r - 1.5)
+        LG.SetDisc(self.fill, cx, cy, M.r - 4)
+        Set(self.fig, tostring(n))
+        Put(self.fig, cx, cy + 6, "m")
+    else
+        self.outer:Set(cx, cy, M.r - 1, M.empty, 0.42, 1.5)
+        self.inner:Set(cx, cy, M.r - 5, M.empty, 0.3, 1.2)
+    end
+end
+function Medal:Hide()
+    for _, t in ipairs({ self.rim, self.gilt, self.fill }) do t:Hide() end
+    LG.Show(self.fig, false)
+    self.outer:SetShown(false)
+    self.inner:SetShown(false)
+end
+
+-- A seal (the calendar's): a disc with a darker rim and its figure in paper
+-- colour. col: the seal's ink; rim: its edge.
+LG.SEAL = { kill = { 150, 36, 18 }, killRim = { 92, 18, 8 }, death = { 52, 38, 24 }, deathRim = { 24, 16, 8 },
+            fig = { 248, 230, 196 } }
+local Seal = {}
+Seal.__index = Seal
+function LG.Seal(parent, px, sub, rel, ox, oy)
+    local s = setmetatable({ rel = rel, ox = ox, oy = oy, px = px }, Seal)
+    s.rim = LG.Disc(parent, LG.SEAL.killRim, 1, "ARTWORK", sub or 3)
+    s.fill = LG.Disc(parent, LG.SEAL.kill, 1, "ARTWORK", (sub or 3) + 1)
+    s.fig = Book.Bold(Str(parent, "garb", px, LG.SEAL.fig, "OVERLAY"))
+    return s
+end
+function Seal:Set(n, cx, cy, rad, col, rim)
+    local r, g, b = Book.RGB(rim)
+    self.rim:SetVertexColor(r, g, b, 1)
+    r, g, b = Book.RGB(col)
+    self.fill:SetVertexColor(r, g, b, 1)
+    LG.SetDisc(self.rim, cx, cy, rad, self.rel, self.ox, self.oy)
+    LG.SetDisc(self.fill, cx, cy, rad - 1.5, self.rel, self.ox, self.oy)
+    Set(self.fig, tostring(n))
+    Put(self.fig, cx, cy + math.floor(self.px * 0.36 + 0.5), "m", self.rel, self.ox, self.oy)
+    LG.Show(self.fig, true)
+end
+function Seal:Hide() self.rim:Hide() self.fill:Hide() LG.Show(self.fig, false) end
+
+-- A printed sheet fitted to its rows (3.8.5-test7: the Wilds' causes, the
+-- Guild's roster): Book.Sheet's size is fixed when it's made, so one sheet
+-- is made per height, each on its own frame, and only the one in use shows.
+-- fs:For(rect, win, cord) returns the sheet for that rect.
+local Fit = {}
+Fit.__index = Fit
+function LG.FitSheet(parent) return setmetatable({ parent = parent, sheets = {} }, Fit) end
+function Fit:For(rect, win, cord)
+    local key = table.concat(rect, ",")
+    local e = self.sheets[key]
+    if not e then
+        local hold = CreateFrame("Frame", nil, self.parent)
+        hold:SetAllPoints(self.parent)
+        e = { hold = hold, sheet = Book.Sheet(hold, rect, win, cord) }
+        self.sheets[key] = e
+    end
+    for k, o in pairs(self.sheets) do o.hold:SetShown(k == key) end
+    self.cur = e.sheet
+    return e.sheet, e.hold
+end
 
 -- A frame that shows a tooltip and answers a click.
 function LG.Hot(parent, tip, click)
@@ -574,7 +722,7 @@ function LG.FoeTip(f, e)
 end
 
 function LG.HourTip(h, n, what)
-    Tip(("%d:00\226\128\147%d:59 \226\128\148 %d %s"):format(h, h, n or 0, what or "slain"))
+    Tip(("%d:00\226\128\147%d:59: %d %s"):format(h, h, n or 0, what or "slain"))
 end
 
 ---------------------------------------------------------------------------

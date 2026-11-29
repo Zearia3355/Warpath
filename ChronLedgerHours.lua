@@ -1,5 +1,8 @@
 -- Warpath: the Ledger's second spread (3.8.5): The Hours | The Calendar
--- docs/design/chronicle-ledger.md, "2. The Hours | The Calendar" (F2).
+-- docs/design/chronicle-ledger.md, "2. The Hours | The Calendar" (F2);
+-- the calendar restyled for 3.8.5-test7 to the approved mock (review2
+-- ledger rounds 10 to 13): seals for the day's kills and deaths, the chosen
+-- day ringed, its account under the month with "Open this campaign".
 local ADDON, ns = ...
 local Book, LG, Chron = ns.Book, ns.ChronLedger, ns.Chron
 local Put, Set, Str, Wpx = Book.Put, Book.Set, Book.Str, Book.Wpx
@@ -7,18 +10,26 @@ local INK, FADED, RUBRIC = Book.INK, Book.FADED, Book.RUBRIC
 local L0, LR, CX, R0, RR, RCX = LG.G.L0, LG.G.LR, LG.G.CX, LG.G.R0, LG.G.RR, LG.G.RCX
 local DEEP = LG.DEEP
 
-local myFull
-ns.OnBind(function() myFull = ns.myFull end)
+local db, myFull
+ns.OnBind(function() db, myFull = ns.db, ns.myFull end)
 
 local G = {
     wheel = { cx = 296, cy = 296, r = 108, inner = 0.42, slice = 4,
               fill = { 140, 40, 20 }, edge = { 90, 20, 10 }, rings = { 0.55, 0.25, 0.45 } },
     week = { head = 478, names = 508, figs = 532, px = 19, inset = 40, under = 5 },
     line = { 590, 612, px = 17 },
-    cal = { title = 162, titlePx = 19, arrowY = 143, left = 44, right = 17, names = 194,
-            top = 202, ch = 62, kpx = 21, dpx = 19, fig = 44, under = 50, dash = 38 },
+    -- the month: six week rows `ch` apart from `top`; a quiet day's number
+    -- centred at top + `quiet`; a marked day's small number at its cell's
+    -- top-left (top + `small`) over its seal (centre top + `seal`)
+    cal = { title = 163, titlePx = 19, arrowY = 147, left = 44, right = 17, names = 193,
+            top = 205, ch = 47, quiet = 25, small = 13, seal = 32, dpx = 16, spx = 14,
+            kill = 13, death = 10, alone = 11, beside = { 14, 8 }, ring = 5, fig = 15,
+            dash = 31, key = 30, keyLh = 20, day = { 182, 146, 104, 78, 46 } },
+    -- the chosen day's account, fixed under the month
+    panel = { head = 567, link = 1000, figs = 614, figPx = 30, caps = 637, rule = { 592, 641 } },
 }
 LG.HOURS = G
+local DAYNUM = { 104, 78, 46 }       -- every day number in one strength (round 8)
 
 local DAYS = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }
 local state = LG.state
@@ -54,7 +65,7 @@ local function BuildWheel(L)
         Put(fs, x, y + 5, "m")
     end
     for h = 3, 21, 6 do
-        local fs = Str(L, "narrow", 14, FADED)
+        local fs = Str(L, "gari", 15, FADED)
         Set(fs, tostring(h))
         local x, y = Pt(w.r + 16, 2 * math.pi * h / 24)
         Put(fs, x, y + 5, "m")
@@ -119,10 +130,10 @@ local function BuildLeft(L)
         local fs = Str(L, "gari", 16, FADED)
         Set(fs, d)
         Put(fs, x, wk.names, "m")
-        P.dayFigs[i] = LG.Num(L, wk.px, RUBRIC)
+        P.dayFigs[i] = LG.Num(L, wk.px, INK)
     end
     P.dayRule = Book.Solid(L, "ARTWORK", DEEP, 0.9)
-    P.line = LG.Lines(L, G.line.px, FADED)
+    P.line = LG.Lines(L, G.line.px, Book.FADED2)
 end
 
 local function LayLeft(ctx)
@@ -149,7 +160,7 @@ local function LayLeft(ctx)
     local step = (LR - L0 - 2 * wk.inset) / 6
     for i = 1, 7 do
         local x = L0 + wk.inset + (i - 1) * step
-        P.dayFigs[i]:Set(days[i] or 0, x, wk.figs, "m", i == dbest and DEEP or RUBRIC)
+        P.dayFigs[i]:Set(days[i] or 0, x, wk.figs, "m", i == dbest and DEEP or INK)
     end
     P.dayRule:SetShown(dbest ~= nil)
     if dbest then
@@ -189,6 +200,8 @@ local function Bounds(s)
     return fy * 12 + fm, ny * 12 + nm
 end
 
+local function Key(y, m, d) return ("%04d-%02d-%02d"):format(y, m, d) end
+
 local function TurnMonth(by)
     local s = P.s
     if not s then return end
@@ -197,6 +210,13 @@ local function TurnMonth(by)
     if y * 12 + m < lo or y * 12 + m > hi then return end
     state.month = { y, m }
     ns.UISound("IG_ABILITY_PAGE_TURN", 836)
+    Chron.Render()
+end
+
+local function ChooseDay(key)
+    if not key or state.calDay == key then return end
+    state.calDay = key
+    ns.UISound("IG_MAINMENU_OPTION_CHECKBOX_ON", 856)
     Chron.Render()
 end
 
@@ -212,6 +232,30 @@ local function CellTip(self)
     for z in pairs(c.zones or {}) do zones[#zones + 1] = ns.MapName(z) or "?" end
     table.sort(zones)
     if #zones > 0 then LG.Tip(table.concat(zones, ", "), 0.8, 0.8, 0.8, true) end
+    if self.key ~= state.calDay then LG.Tip("Click to choose this day", 0.1, 1, 0.1) end
+end
+
+-- This character's campaign on a day (noon `t`): one that began that day,
+-- the bloodiest if several; else one that ran through it.
+local function CampaignOn(t)
+    if not db then return end
+    local d = date("*t", t)
+    local d0 = time({ year = d.year, month = d.month, day = d.day, hour = 0 })
+    local d1 = d0 + 86400
+    local list = {}
+    if db.campaign then list[#list + 1] = db.campaign end
+    for _, c in ipairs(db.campaigns or {}) do list[#list + 1] = c end
+    local best, spans
+    for _, c in ipairs(list) do
+        if c.start then
+            if c.start >= d0 and c.start < d1 then
+                if not best or (c.kills or 0) > (best.kills or 0) then best = c end
+            elseif c.start < d0 and (c.stop or time()) >= d0 then
+                spans = spans or c
+            end
+        end
+    end
+    return best or spans
 end
 
 local function BuildRight(R)
@@ -220,76 +264,144 @@ local function BuildRight(R)
     P.title = Book.Caps(R, "morph", c.titlePx, INK, { ratio = 0.78, track = 0.6 })
     P.prevM = LG.Arrow(R, true, function() TurnMonth(-1) end)
     P.nextM = LG.Arrow(R, false, function() TurnMonth(1) end)
-    P.prevName, P.nextName = Str(R, "gari", 15, FADED), Str(R, "gari", 15, FADED)
+    P.prevName, P.nextName = Str(R, "gari", 15, Book.FADED2), Str(R, "gari", 15, Book.FADED2)
     local cw = (RR - R0) / 7
     for i, d in ipairs(DAYS) do
-        local fs = Str(R, "gari", 15, FADED)
+        local fs = Str(R, "gari", 15, Book.FADED2)
         Set(fs, d)
         Put(fs, R0 + cw * (i - 1) + cw / 2, c.names, "m")
     end
-    P.weekRules = {}
-    for i = 1, 7 do P.weekRules[i] = Book.Solid(R, "ARTWORK", FADED, 0.22) end
     P.cells = {}
     for i = 1, 31 do
         local cell = {
-            day = Str(R, "narrow", 13, FADED),
-            k = Book.Bold(Str(R, "garb", c.kpx, RUBRIC)),
-            colon = Str(R, "garb", c.kpx, FADED),
-            d = Book.Bold(Str(R, "garb", c.dpx, INK)),
-            under = Book.Solid(R, "ARTWORK", DEEP, 0.9),
-            dash = Book.Solid(R, "ARTWORK", FADED, 0.5),
-            hot = LG.Hot(R, CellTip),
+            num = Str(R, "gari", c.dpx, DAYNUM),
+            small = Str(R, "gari", c.spx, DAYNUM),
+            kill = LG.Seal(R, c.fig, 3),
+            death = LG.Seal(R, c.fig, 5),
+            dash = Book.Solid(R, "ARTWORK", DAYNUM, 0.9),
+            hot = LG.Hot(R, CellTip, function(self) ChooseDay(self.key) end),
         }
-        Set(cell.colon, ":")
         P.cells[i] = cell
     end
-    P.today = LG.Ring(R, 24)
-    P.key = Str(R, "gari", 15, FADED)
-    Set(P.key, "kills : deaths.  A dash: in the field, no blood.")
-    P.sum = Str(R, "gari", 16, FADED)
-    P.night = Str(R, "gari", 16, FADED)
-    P.nightArrow = Book.Chevron(R)
-    P.nightHot = LG.Hot(R, function(self)
+    P.chosen = LG.Ring(R, 36, "ARTWORK", 1)
+    P.chosenIn = LG.Ring(R, 36, "ARTWORK", 1)
+    P.key = LG.Lines(R, 16, Book.FADED2)
+    -- the chosen day
+    P.dayHead = LG.Sub(R)
+    P.open = Str(R, "gari", 17, RUBRIC)
+    Set(P.open, "Open this campaign")
+    P.openArrow = Book.Chevron(R)
+    P.openHot = LG.Hot(R, function(self)
         if not self.start then return false end
-        LG.Tip("Open that campaign")
+        LG.Tip("Open this campaign")
+        LG.Tip(LG.Day(self.start), 0.8, 0.8, 0.8)
     end, function(self) LG.OpenCampaign(self.start) end)
+    P.figs, P.caps, P.divs = {}, {}, {}
+    for i = 1, 3 do
+        P.figs[i] = LG.Num(R, G.panel.figPx, INK)
+        P.caps[i] = LG.Head(R, 11, FADED)
+        P.divs[i] = Book.Solid(R, "ARTWORK", RUBRIC, 0.35)
+    end
+    P.noDay = Str(R, "gari", 16, Book.FADED2)
 end
 
-local function LayCell(cell, x0, y0, cw, day, info, best, field, isToday)
+-- One day: its number, and its seals when there was blood. Returns the
+-- centre and radius of what the chosen ring goes round.
+local function LayCell(cell, x0, y0, cw, day, info, key)
     local c = G.cal
-    Set(cell.day, tostring(day))
-    Book.Color(cell.day, field and INK or FADED)
-    Put(cell.day, x0 + 5, y0 + 15, "l")
-    cell.day:Show()
     local k, d = info and info.k or 0, info and info.d or 0
     local fought = k + d > 0
-    LG.Show(cell.k, fought)
-    cell.colon:SetShown(fought)
-    LG.Show(cell.d, fought)
-    cell.under:SetShown(fought and k == best and best > 0)
-    cell.dash:SetShown(not fought and field)
+    local cx = math.floor(x0 + cw / 2 + 0.5)
+    cell.num:SetShown(not fought)
+    cell.small:SetShown(fought)
+    Set(fought and cell.small or cell.num, tostring(day))
     if fought then
-        local ks, ds = tostring(k), tostring(d)
-        Set(cell.k, ks)
-        Set(cell.d, ds)
-        local wk = Book.Measure("garb", c.kpx, ks)
-        local wc = Book.Measure("garb", c.kpx, ":")
-        local w = wk + wc + Book.Measure("garb", c.dpx, ds) + 4
-        local x = x0 + cw / 2 - w / 2
-        Book.Color(cell.k, k == best and best > 0 and DEEP or RUBRIC)
-        Put(cell.k, x, y0 + c.fig, "l")
-        Put(cell.colon, x + wk + 2, y0 + c.fig, "l")
-        Put(cell.d, x + wk + 2 + wc + 2, y0 + c.fig, "l")
-        if k == best and best > 0 then
-            Book.Box(cell.under, math.floor(x0 + cw / 2 - 14), y0 + c.under, math.floor(x0 + cw / 2 + 14), y0 + c.under + 1)
-        end
-    elseif field then
-        Book.Box(cell.dash, math.floor(x0 + cw / 2 - 6), y0 + c.dash, math.floor(x0 + cw / 2 + 6), y0 + c.dash + 1)
+        Put(cell.small, x0 + 3, y0 + c.small, "l")
+    else
+        Put(cell.num, cx, y0 + c.quiet, "m")
     end
-    if isToday then P.today:Set(x0 + 12, y0 + 11, 11, RUBRIC, 1, 1) end
-    cell.hot.cell = info
+    local field = info and info.field
+    cell.dash:SetShown(not fought and field and true or false)
+    if not fought and field then Book.Box(cell.dash, cx - 6, y0 + c.dash, cx + 6, y0 + c.dash + 1) end
+    local sy = y0 + c.seal
+    local ring
+    if k > 0 then
+        cell.kill:Set(k, cx, sy, c.kill, LG.SEAL.kill, LG.SEAL.killRim)
+        ring = { cx, sy, c.kill }
+    else
+        cell.kill:Hide()
+    end
+    if d > 0 then
+        local alone = k == 0
+        local dx, dy = alone and 0 or c.beside[1], alone and 0 or c.beside[2]
+        local rad = alone and c.alone or c.death
+        cell.death:Set(d, cx + dx, sy + dy, rad, LG.SEAL.death, LG.SEAL.deathRim)
+        if alone then ring = { cx, sy, rad } end
+    else
+        cell.death:Hide()
+    end
+    cell.hot.cell, cell.hot.key = info, key
     Book.Box(cell.hot, x0, y0, x0 + cw, y0 + c.ch)
     cell.hot:Show()
+    return ring or { cx, y0 + c.quiet - 6, 12 }
+end
+
+-- The default chosen day: the month's bloodiest (the latest on a tie),
+-- else its latest day of fighting.
+local function DefaultDay(cal, year, month, ndays)
+    local pick, most = nil, -1
+    for d = 1, ndays do
+        local info = cal[Key(year, month, d)]
+        if info and info.k + info.d > 0 and info.k >= most then pick, most = Key(year, month, d), info.k end
+    end
+    return pick
+end
+
+local function LayPanel(ctx, info, t)
+    local p, c = G.panel, G.cal
+    local shown = info ~= nil
+    P.dayHead:SetShown(shown)
+    P.noDay:SetShown(not shown)
+    for i = 1, 3 do P.figs[i]:Hide() P.divs[i]:Hide() end
+    if not shown then
+        P.open:Hide() P.openArrow:SetShown(false) P.openHot:Hide()
+        for i = 1, 3 do P.caps[i]:SetShown(false) end
+        Set(P.noDay, "No blood this month. Choose another with the arrows.")
+        Put(P.noDay, RCX, p.head, "m")
+        return
+    end
+    -- this character's campaign that day (its best streak, and the link);
+    -- the account view adds every character's day and has neither
+    local camp = not ctx.account and CampaignOn(t) or nil
+    local lx = p.link
+    P.open:SetShown(camp ~= nil)
+    P.openArrow:SetShown(camp ~= nil)
+    P.openHot:SetShown(camp ~= nil)
+    if camp then
+        Put(P.open, lx - 12, p.head, "r")
+        local w = Wpx(P.open)
+        P.openArrow:Set(false, lx - 6, p.head)
+        P.openHot.start = camp.start
+        Book.Box(P.openHot, lx - 12 - w, p.head - 15, lx + 2, p.head + 5)
+        lx = lx - 12 - w - 14
+    end
+    P.dayHead:Set(LG.Day(t), R0, p.head, lx)
+    local figs = { { info.k, "SLAIN" }, { info.d, "FALLEN" } }
+    if camp then figs[3] = { camp.best or 0, "BEST STREAK" } end
+    local n = #figs
+    local part = (RR - R0) / n
+    for i, f in ipairs(figs) do
+        local cx = R0 + part * (i - 1) + part / 2
+        P.figs[i]:Set(f[1], cx, p.figs, "m")
+        P.caps[i]:Set(f[2], cx, p.caps, "m")
+        P.caps[i]:SetShown(true)
+        if i > 1 then
+            local x = math.floor(R0 + part * (i - 1))
+            Book.Box(P.divs[i], x, p.rule[1], x + 1, p.rule[2])
+            P.divs[i]:Show()
+        end
+    end
+    for i = n + 1, 3 do P.caps[i]:SetShown(false) end
 end
 
 local function LayRight(ctx)
@@ -304,10 +416,16 @@ local function LayRight(ctx)
     local tw = P.title:Set(mname .. " " .. year, RCX, c.title, "m")
     local lx, rx = math.floor(RCX - tw / 2 - c.left), math.floor(RCX + tw / 2 + c.right)
     local key = year * 12 + month
-    P.prevM:SetShown(key > lo)
-    P.prevName:SetShown(key > lo)
-    P.nextM:SetShown(key < hi)
-    P.nextName:SetShown(key < hi)
+    -- both arrows always, as the mock draws them; at the first and last
+    -- month of war they're disabled and the month's name faded (Claude's
+    -- call: test6 hid them, which left a bare title)
+    for _, a in ipairs({ { P.prevM, P.prevName, key > lo }, { P.nextM, P.nextName, key < hi } }) do
+        a[1]:Show()
+        a[2]:Show()
+        if a[3] then a[1]:Enable() else a[1]:Disable() end
+        a[1]:SetAlpha(a[3] and 1 or 0.35)
+        a[2]:SetAlpha(a[3] and 1 or 0.45)
+    end
     LG.PlaceArrow(P.prevM, true, lx, c.arrowY)
     LG.PlaceArrow(P.nextM, false, rx, c.arrowY)
     local py, pm = Shift(year, month, -1)
@@ -315,68 +433,57 @@ local function LayRight(ctx)
     Set(P.prevName, ns.MonthName(pm))
     Put(P.prevName, lx - 6, c.title, "r")
     Set(P.nextName, ns.MonthName(nm))
-    Put(P.nextName, rx + 33, c.title, "l")
+    Put(P.nextName, rx + 31, c.title, "l")
 
     local first = time({ year = year, month = month, day = 1, hour = 12 })
     local col0 = (date("*t", first).wday + 5) % 7
     local ndays = date("*t", time({ year = ny, month = nm, day = 1, hour = 12 }) - 86400).day
     local rows = math.floor((col0 + ndays + 6) / 7)
     local cw = (RR - R0) / 7
-    for r = 1, #P.weekRules do
-        local rule = P.weekRules[r]
-        rule:SetShown(r <= rows + 1)
-        Book.Box(rule, R0 + 2, c.top + (r - 1) * c.ch, RR - 2, c.top + (r - 1) * c.ch + 1)
-    end
     local cal = s.calendar or {}
-    local best, days, kills, deaths = 0, 0, 0, 0
+    local days, kills, deaths = 0, 0, 0
     for d = 1, ndays do
-        local info = cal[("%04d-%02d-%02d"):format(year, month, d)]
-        if info then
-            best = math.max(best, info.k)
-            if info.k + info.d > 0 then days, kills, deaths = days + 1, kills + info.k, deaths + info.d end
-        end
+        local info = cal[Key(year, month, d)]
+        if info and info.k + info.d > 0 then days, kills, deaths = days + 1, kills + info.k, deaths + info.d end
     end
-    local now = date("*t")
-    P.today:SetShown(false)
+    -- the chosen day stays while it's in this month and had blood
+    local pick = state.calDay
+    local pinfo = pick and cal[pick]
+    if not (pick and pick:sub(1, 7) == ("%04d-%02d"):format(year, month) and pinfo and pinfo.k + pinfo.d > 0) then
+        pick = DefaultDay(cal, year, month, ndays)
+        state.calDay = pick
+    end
+    local ringAt, pickT
     for d = 1, 31 do
         local cell = P.cells[d]
         if d <= ndays then
             local i = col0 + d - 1
             local x0, y0 = R0 + (i % 7) * cw, c.top + math.floor(i / 7) * c.ch
-            local info = cal[("%04d-%02d-%02d"):format(year, month, d)]
-            local isToday = now.year == year and now.month == month and now.day == d
-            if isToday then P.today:SetShown(true) end
+            local k = Key(year, month, d)
             cell.hot.t = time({ year = year, month = month, day = d, hour = 12 })
-            LayCell(cell, x0, y0, cw, d, info, best, info and info.field, isToday)
+            local at = LayCell(cell, x0, y0, cw, d, cal[k], k)
+            if k == pick then ringAt, pickT = at, cell.hot.t end
         else
-            cell.day:Hide() LG.Show(cell.k, false) cell.colon:Hide() LG.Show(cell.d, false)
-            cell.under:Hide() cell.dash:Hide() cell.hot:Hide()
+            cell.num:Hide() cell.small:Hide() cell.kill:Hide() cell.death:Hide() cell.dash:Hide() cell.hot:Hide()
         end
     end
-    local y = c.top + rows * c.ch + 24
-    Put(P.key, RCX, y, "m")
+    P.chosen:SetShown(ringAt ~= nil)
+    P.chosenIn:SetShown(ringAt ~= nil)
+    if ringAt then
+        P.chosen:Set(ringAt[1], ringAt[2], ringAt[3] + c.ring, INK, 0.85, 1.6)
+        P.chosenIn:Set(ringAt[1], ringAt[2], ringAt[3] + c.ring - 2, INK, 0.25, 1)
+    end
+    local y = c.top + rows * c.ch + c.key
+    local sum
     if days > 0 then
-        Set(P.sum, LG.Cap(ns.NumberWord(days)) .. (days == 1 and " day" or " days") .. " of war in " .. mname .. ": "
-            .. kills .. " slain, " .. deaths .. " fallen.")
+        sum = LG.Cap(ns.NumberWord(days)) .. (days == 1 and " day" or " days") .. " of war in " .. mname .. ": "
+            .. kills .. " slain, " .. deaths .. " fallen."
     else
-        Set(P.sum, "No fights in " .. mname .. ".")
+        sum = "No fights in " .. mname .. "."
     end
-    Put(P.sum, RCX, y + 24, "m")
-    -- the bloodiest night, when it began this month
-    local b = s.records and s.records.bloodiest
-    local show = b and b.start and select(2, MonthOf(b.start)) == month and MonthOf(b.start) == year
-    P.night:SetShown(show and true or false)
-    P.nightArrow:SetShown(show and true or false)
-    P.nightHot:SetShown(show and true or false)
-    if show then
-        Set(P.night, "The bloodiest night: " .. LG.Day(b.start) .. ", " .. ns.NumberWord(b.kills) .. " slain")
-        local w = Wpx(P.night)
-        Put(P.night, RCX - 10, y + 48, "m")
-        local xx = RCX - 10 + w / 2 + 8
-        P.nightArrow:Set(false, xx - 2, y + 48)
-        P.nightHot.start = (not ctx.account or b.char == myFull) and b.start or nil
-        Book.Box(P.nightHot, RCX - 10 - w / 2, y + 48 - 14, xx + 8, y + 48 + 4)
-    end
+    P.key:Set({ "Red seal: the day's kills. Black: its deaths. A dash: in the field, no blood.", sum },
+        RCX, y, nil, c.keyLh)
+    LayPanel(ctx, pick and cal[pick] or nil, pickT)
 end
 
 local function Build(F)
