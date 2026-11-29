@@ -54,12 +54,12 @@ Positions are in render pixels on the 1092 × 748 book, the same frame as the Ca
 | Kicker | Friz capitals 12, letterspaced 1.2, faded, between short rubric rules (the canon's date line) | centred at (296, 107) |
 | Title | Morpheus small caps 31, rubric, 1 px dark-red shadow (70,12,6), then the ornament (half-width 120) | centred at (296, 150); ornament at y 167 |
 | Welcome | Friz 18 on 22, ink. Sunk Morpheus initial, three lines tall; the lines tuck against its stem. Version numbers in EB Garamond Bold 20, rubric, faux-bold | from (82, 210), 420 wide, 3 lines, ending by y 254 (3.8.5-test7) |
-| Map picture | inked world map with Warpath's marks (below) | 322 × 116, centred, top y 276 (3.8.5-test7) |
-| Key (3.8.5-test7, K2) | a legend plate between two rules ((120,84,44), 45%, x 92–492): four columns across x 82–502, the line marks in row 1 and the pins in row 2, each mark in a 40 × 26 cell above its name in Friz 14 ink, centred, two lines (14 apart) when longer than the column less 8, broken where the halves balance; no gloss | rules at y 399 and 541; row centres y 429 and 491; names at cell centre + 16 |
-| Map button line | the button's icon at 24 px, then Friz 16 ink | icon centre (95, 553); text at (120, 558) |
-| Book line | Friz 16 ink | (120, 578) |
-| Guild sharing | the game's check button, 18 px, with the yellow tick (`UICheckButtonTemplate`); "Guild sharing" in Friz 18 ink; its state ("on"/"off") in EB Garamond Bold 19, rubric, faux-bold | box top-left (82, 589); label (110, 604) |
-| Sharing hint | EB Garamond Italic 16, faded, 19 leading, wraps | from (110, 626), 392 wide, 2 lines, ending by y 654 |
+| Map picture | inked world map with Warpath's marks (below) | 322 × 116, centred, top y 272 (3.8.5-test7) |
+| Key (3.8.5-test7, K2) | a legend plate between two rules ((120,84,44), 45%, x 92–492): four columns across x 82–502, the line marks in row 1 and the pins in row 2, each mark in a 40 × 26 cell above its name in Friz 14 ink, centred, two lines (14 apart) when longer than the column less 8, broken where the halves balance; no gloss | rules at y 395 and 527; row centres y 425 and 487; names at cell centre + 16 |
+| Map button line | the button's icon at 24 px, then Friz 16 ink | icon centre (95, 539); text at (120, 544) |
+| Book line | Friz 16 ink | (120, 564) |
+| Guild sharing | the game's check button, 18 px, with the yellow tick (`UICheckButtonTemplate`); "Guild sharing" in Friz 18 ink; its state ("on"/"off") in EB Garamond Bold 19, rubric, faux-bold | box top-left (82, 575); label (110, 590) |
+| Sharing hint | EB Garamond Italic 16, faded, 19 leading, wraps | from (110, 612), 392 wide, 2 lines (3 in game), ending by y 654 |
 | Folio | none from 3.8.5-test7 | |
 
 ### The three states
@@ -242,3 +242,7 @@ The tables above carry the test7 numbers. What changed and why:
 - **How-to lines** stay Friz 16; the old shrink only runs past the game's widths (a safety net).
 - **What's New** is in the kit's printed frame; groups are the kit's sub-heading (rubric Morpheus small caps 15 with a hairline; read releases in the read colour), notes Friz 15 on 19 with (160,70,46) diamond textures, the release heading test6's. The kit's `Book.SubHead` can't be placed on a scroll child (no `rel`), so the page builds the same thing itself.
 - **No folios**; the count is the footer row's (`Foot:Count`).
+
+### After Joe's test7 shots (2026-11-28)
+
+- **The sharing hint took three lines in game** (EB Garamond Italic draws ~10% wider there; `book_render.GAME_WIDTH` now models it), its last ("on.") by the footer row. The picture moved up 4 px (top 272) and the key's foot 10 px (rules at 395 and 527), so how-to, Guild sharing and the hint sit 14 px higher and three hint lines end by 654 (Claude's call; wording and sizes kept). Test: `test_the_sharing_hint_clears_the_footer_row_at_game_widths`.

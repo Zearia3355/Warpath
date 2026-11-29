@@ -33,15 +33,18 @@ local G = {
     title = { y = 150, px = 31, ratio = 0.78, track = 0.6, orn = 167, half = 120 },
     welcome = { top = 210, px = 18, lh = 22, fig = 20, width = 420, lines = 3 },  -- 3 lines: ends by y 254
     cap = { lines = 3, px = 80, x = 81, stem = 5, foot = 6 },
-    pic = { w = 322, h = 116, top = 276, cx = 296 },
+    -- 3.8.5-test7 in game (Joe's shot 210827): the sharing hint took three
+    -- lines, the last by the footer row; the picture 4 px and the key's foot
+    -- 10 px higher give it room (Claude's call; wording and sizes kept)
+    pic = { w = 322, h = 116, top = 272, cx = 296 },
     -- the key as a legend plate (K2): four columns, the lines in the first
     -- row and the pins in the second, each mark above its name (two lines
     -- when long, broken where the halves balance), between two rules
-    key = { top = 399, x0 = 82, x1 = 502, rule = { 10, { 120, 84, 44 }, 0.45 }, row1 = 30, pitch = 62, foot = 142,
+    key = { top = 395, x0 = 82, x1 = 502, rule = { 10, { 120, 84, 44 }, 0.45 }, row1 = 30, pitch = 62, foot = 132,
         sw = 40, sh = 26, px = 14, lh = 14, label = 16, pins = { kill = 28, death = 24, sight = 28 }, pinDy = -9 },
-    button = { cx = 95, cy = 553, size = 24, x = 120, y = 558, px = 16, lh = 20, right = 502, last = 578 },
-    share = { box = { 82, 589 }, size = 18, x = 110, y = 604, px = 18, state = 19, gap = 10,
-        hint = { y = 626, px = 16, lh = 19, width = 392 } },
+    button = { cx = 95, cy = 539, size = 24, x = 120, y = 544, px = 16, lh = 20, right = 502, last = 564 },
+    share = { box = { 82, 575 }, size = 18, x = 110, y = 590, px = 18, state = 19, gap = 10,
+        hint = { y = 612, px = 16, lh = 19, width = 392 } },  -- three lines end by 654
     head = { y = 120, px = 25, orn = 133, half = 110 },
     -- the printed frame (Book.Sheet pulls it inside Book.FRAME.R), the
     -- window 11 px inside it, the bar 22 px in from its right

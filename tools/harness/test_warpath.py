@@ -488,8 +488,10 @@ class SettingsTab(unittest.TestCase):
         # 3.8.5: inside the sheet, measured in the real faces (SettingsPage
         # checks the spec's geometry); 3.8.5-test7: the printed frame ends at
         # 654 (Book.FRAME), where the next row would start
+        # 3.8.5-test7: at the game's widths (Friz and EB Garamond Italic as
+        # measured in game); the repo faces fitted while Alerts overflowed
         import book_render as B
-        wow, _ = B.boot(fonts="repo")
+        wow, _ = B.boot(fonts="game")
         B.open_book(wow, "settings")
         floor = 654
         for key in wow.eval("(function() local t = {} for _, s in ipairs(ns.Settings.Sections) do t[#t + 1] = s[1] end return table.concat(t, ',') end)()").split(","):
@@ -4275,25 +4277,25 @@ class WarpathPage(unittest.TestCase):
         fig = self.rec(f"{P}.figs[1]")
         self.assertEqual(self.wow.eval(f"{P}.figs[1]:GetText()"), "3.8.2")
         self.near(fig["baseline"], 210, "a figure sits on its line")
-        self.assertEqual([self.wow.eval(f"{P}.picRect[{i}]") for i in range(1, 5)], [135, 276, 457, 392])
+        self.assertEqual([self.wow.eval(f"{P}.picRect[{i}]") for i in range(1, 5)], [135, 272, 457, 388])
         # 3.8.5-test7 (K2): a legend plate, four columns of 105 px across 82-502,
         # lines in row 1 (y 429), pins in row 2 (491), names 16 under the mark
         for i in range(1, 9):
             lab = self.rec(f"{P}.keyLabels[{i}][1]")
             col, row = (i - 1) // 2, (i - 1) % 2
-            self.near(lab["baseline"], 429 + 62 * row + 16, f"key name {i}")
+            self.near(lab["baseline"], 425 + 62 * row + 16, f"key name {i}")
             self.near((lab["ink"][0] + lab["ink"][2]) / 2, 82 + 105 * col + 52.5, f"key name {i} centred", 1.5)
         for k in (1, 2):
             r = self.rec(f"{P}.keyRules[{k}]")["box"]
-            self.near(r[1], (399, 541)[k - 1], f"key rule {k}")
+            self.near(r[1], (395, 527)[k - 1], f"key rule {k}")
             self.near(r[0], 92, "key rule from x 92")
             self.near(r[2], 492, "key rule to x 492")
         self.assertIsNone(self.wow.eval(f"{P}.keyGloss"), "no gloss in the plate")
         btn = self.rec(f"{P}.mapButton.bg")
         self.near((btn["box"][0] + btn["box"][2]) / 2, 95, "map button centre x")
-        self.near((btn["box"][1] + btn["box"][3]) / 2, 553, "map button centre y")
-        for lua, x, y in ((f"{P}.mapLine", 120, 558), (f"{P}.bookLine", 120, 578), (f"{P}.share.label", 110, 604),
-                          (f"{P}.share.hint[1]", 110, 626), (f"{P}.share.hint[2]", 110, 645)):
+        self.near((btn["box"][1] + btn["box"][3]) / 2, 539, "map button centre y")
+        for lua, x, y in ((f"{P}.mapLine", 120, 544), (f"{P}.bookLine", 120, 564), (f"{P}.share.label", 110, 590),
+                          (f"{P}.share.hint[1]", 110, 612), (f"{P}.share.hint[2]", 110, 631)):
             r = self.rec(lua)
             self.near(r["box"][0], x, lua + " x")
             self.near(r["baseline"], y, lua + " baseline")
@@ -4451,23 +4453,44 @@ class WarpathPage(unittest.TestCase):
                     # its width as the page measured it (the painter doesn't widen)
                     right = 120 + w.eval(f"{fs}:GetStringWidth()") * 1.2
                     self.assertLessEqual(right, 502 + 0.5, f"line {i} past the column")
-                self.assertLessEqual(w.eval(f"{self.P}.howToEnd"), 578, "clear of Guild sharing")
+                self.assertLessEqual(w.eval(f"{self.P}.howToEnd"), 564, "clear of Guild sharing")
                 if k == 1.0:
                     self.assertEqual(w.eval(f"{self.P}.howToPx"), 16, "Friz 16, never shrunk at the game's widths")
                 lines = [w.eval(f"{self.P}.howTo[{i}]:GetText()") for i in shown]
                 self.assertTrue(any("/warpath chronicle" in l for l in lines), f"the command split: {lines}")
                 self.assertIn("top right", " ".join(lines))
 
+    def test_the_sharing_hint_clears_the_footer_row_at_game_widths(self):
+        # 3.8.5-test7, Joe's shot 210827: in game the hint wrapped to a third
+        # line ("on.") down by the footer row. The game draws EB Garamond
+        # Italic ~10% wider than the renderer (book_render.GAME_WIDTH); at
+        # 15% wider every line, however many, ends inside the page (654)
+        for k in (1.0, 1.10, 1.15):
+            w = self.boot("update")
+            self.widen(k)
+            w.run("ns.Chron.Render()")
+            self.paint()
+            P = self.P
+            n = 0
+            while w.eval(f"{P}.share.hint[{n + 1}] ~= nil and {P}.share.hint[{n + 1}]:IsShown()"):
+                n += 1
+            with self.subTest(wider=k):
+                self.assertGreaterEqual(n, 2)
+                last = self.rec(f"{P}.share.hint[{n}]")
+                self.assertLessEqual(last["box"][3], 654, f"line {n} of the hint past the page's foot")
+                howto = w.eval(f"{P}.howToEnd")
+                self.assertLess(howto + 6, self.rec(f"{P}.share.label")["box"][1], "the how-to clears Guild sharing")
+
     def test_the_map_button_and_check_box_sit_where_the_spec_says(self):
         w = self.boot("update")
         # frames, not drawn regions: their boxes from Book.Box
         bx = [w.eval(f"select({i}, {self.P}.mapButton:GetPoint(1))") for i in (4, 5)]
         self.near(bx[0] * 1.2 + 20.5, 95 - 12, "map button's left")
-        self.near(-bx[1] * 1.2 + 40.4, 553 - 12, "map button's top")
+        self.near(-bx[1] * 1.2 + 40.4, 539 - 12, "map button's top")
         self.near(w.eval(f"{self.P}.mapButton:GetWidth()") * 1.2, 24, "map button at 24 px")
         cb = [w.eval(f"select({i}, {self.P}.share:GetPoint(1))") for i in (4, 5)]
         self.near(cb[0] * 1.2 + 20.5, 82, "check box x")
-        self.near(-cb[1] * 1.2 + 40.4, 589, "check box top")
+        self.near(-cb[1] * 1.2 + 40.4, 575, "check box top")
 
     def test_the_right_page_lands_where_the_spec_says(self):
         self.boot("update")
@@ -4506,9 +4529,9 @@ class WarpathPage(unittest.TestCase):
         self.boot("settled")
         spec = (Path(__file__).resolve().parents[2] / "docs" / "design" / "chronicle-warpath.md").read_text(encoding="utf-8")
         for text in ("centred at (296, 107)", "centred at (296, 150); ornament at y 167", "from (82, 210), 420 wide, 3 lines",
-                     "322 × 116, centred, top y 276", "rules at y 399 and 541; row centres y 429 and 491",
-                     "icon centre (95, 553); text at (120, 558)", "(120, 578)", "box top-left (82, 589); label (110, 604)",
-                     "from (110, 626), 392 wide", "frame (590, 150)–(1003, 654); window (601, 161)–(975, 643)",
+                     "322 × 116, centred, top y 272", "rules at y 395 and 527; row centres y 425 and 487",
+                     "icon centre (95, 539); text at (120, 544)", "(120, 564)", "box top-left (82, 575); label (110, 590)",
+                     "from (110, 612), 392 wide", "frame (590, 150)–(1003, 654); window (601, 161)–(975, 643)",
                      "x 604–969; first heading at window top + 33", "mark at x 608, baseline − 5; text at x 618",
                      "the kit's bar at x 981, y 180–624", "centred on the right page, baseline 682"):
             with self.subTest(text=text):
@@ -4518,8 +4541,8 @@ class WarpathPage(unittest.TestCase):
         self.assertEqual([self.G(f"col[{i}]") for i in range(1, 3)], [604, 969])
         self.assertEqual(self.G("win[2]") + self.G("first"), 161 + 33)
         self.assertEqual((self.G("note.mark"), self.G("note.x"), self.G("cord[1]")), (608, 618, 981))
-        self.assertEqual((self.G("pic.w"), self.G("pic.h"), self.G("pic.top")), (322, 116, 276))
-        self.assertEqual((self.G("key.top"), self.G("key.row1"), self.G("key.pitch"), self.G("key.foot")), (399, 30, 62, 142))
+        self.assertEqual((self.G("pic.w"), self.G("pic.h"), self.G("pic.top")), (322, 116, 272))
+        self.assertEqual((self.G("key.top"), self.G("key.row1"), self.G("key.pitch"), self.G("key.foot")), (395, 30, 62, 132))
 
     # -- What's New -----------------------------------------------------------
     def test_every_release_is_on_the_sheet_newest_first(self):
@@ -5492,7 +5515,7 @@ class SettingsPage(unittest.TestCase):
                 self.near(first["baseline"], y, "name")
                 self.near(first["box"][0], 100, "name x")
                 d = self.rec(f"{P}.rows[{i}].desc")
-                self.near(d["baseline"], y + 22, "description")
+                self.near(d["baseline"], y + 26, "description (3.8.5-test7: 26, was 22)")
                 self.near(d["box"][0], 100, "description x")
         # the open section (Map, row 2): wash, chevron, bar and diamond, rule
         y = 298
@@ -5521,6 +5544,12 @@ class SettingsPage(unittest.TestCase):
             self.near(r[1], y + dy, f"rule {k}")
             self.near(r[0], 100, "rule from x 100")
             self.near(r[2], 502, "rule to LR")
+        # 3.8.5-test7 (Joe's shot 210830): the underline touched the description's
+        # ascenders. The game sets EB Garamond Italic ~4 px higher than the
+        # renderer does (measured: 18 px under the name, asked for 22), so the
+        # gap here less those 4 px must still be 3 px or more
+        desc = self.rec(f"{P}.rows[2].desc")["ink"]
+        self.assertGreaterEqual(desc[1] - 4 - bar[3], 3, "the description clear of the underline in game")
         self.assertFalse(self.wow.eval(f"{P}.rows[1].bar:IsShown()"), "only the open section has them")
         self.assertFalse(self.wow.eval(f"{P}.rows[1].open.shown"))
         # 3.8.5-test7: the footer row (Book.Footer): the help line is its note,
@@ -5555,24 +5584,24 @@ class SettingsPage(unittest.TestCase):
         paper = sheet_box(self.wow, f"{P}.sheet")
         # 3.8.5-test7: the printed frame inside Book.FRAME.R (590-1003, to 654);
         # the column 16 px inside it, x 606-985 (sett.py's 594-989 on a 576 frame)
-        self.assertEqual(tuple(round(v) for v in paper), (590, 152, 1003, 654), "the frame, x 590-1002, y 152-653")
+        self.assertEqual(tuple(round(v) for v in paper), (590, 146, 1003, 654), "the frame, x 590-1002, y 146-653")
         x0, x1 = 606, 985
         check = self.item("map", 1) + ".cb"
-        self.assertEqual(tuple(round(v, 1) for v in self.rec(check)["box"]), (x0, 161, x0 + 24, 185),
+        self.assertEqual(tuple(round(v, 1) for v in self.rec(check)["box"]), (x0, 153, x0 + 24, 177),
                          "main check: 24 px, box to baseline + 5")
         lab = self.rec(check + ".label")
-        self.near(lab["baseline"], 180, "first row's baseline (sett.py: 180)")
+        self.near(lab["baseline"], 172, "first row's baseline (sett.py: 180; 172 to fit game widths)")
         self.near(lab["box"][0], x0 + 32, "label 32 px after the box")
         hint = self.rec(check + ".hint.fs[1]")
-        self.near(hint["baseline"], 199, "hint at y + 19")
+        self.near(hint["baseline"], 191, "hint at y + 19")
         self.near(hint["box"][0], x0 + 32, "hint at the label's x")
         n = self.wow.eval(check + ".hint.n")
-        last = 199 + 16 * (n - 1)
+        last = 191 + 16 * (n - 1)
         # the generator's steps: a topic 6 + 6 past the row before, then 30;
         # layer rows 25; sub rows 23, lifted 2; sub plaques 23; the slider 6 + 30
         topic = self.item("map", 2)
         ty = self.rec(topic + ".caps.letters[1]")["baseline"]
-        self.near(ty, last + 29 + 6 + 6, "Layers topic")
+        self.near(ty, last + 27 + 6 + 6, "Layers topic")
         self.assertEqual(self.wow.eval(topic + ".caps.letters[1].bpx"), 15, "the kit's sub-heading: Morpheus 15")
         self.assertEqual(self.colour(topic + ".caps.letters[1]"), self.RUBRIC)
         tw = self.wow.eval(topic + ".caps.width")
@@ -5584,7 +5613,7 @@ class SettingsPage(unittest.TestCase):
         box = self.rec(layer)["box"]
         self.near(box[2] - box[0], 22, "layer check 22 px")
         ly = self.rec(layer + ".label")["baseline"]
-        self.near(ly, ty + 30, "Battle haze")
+        self.near(ly, ty + 27, "Battle haze")
         self.near(box[3], ly + 5, "layer box to baseline + 5")
         self.near(self.rec(layer + ".label")["box"][0], x0 + 30, "layer label 30 after the box")
         self.near(self.rec(layer + ".inline")["box"][0], self.rec(layer + ".label")["box"][2] + 8, "inline hint 8 px after")
@@ -5811,6 +5840,14 @@ class SettingsPage(unittest.TestCase):
                     over = [r["text"] for r in painter.records if r["kind"] == "text" and r["box"][0] > 560
                             and 150 < r["box"][1] and r["box"][3] < 650 and r["box"][2] > 1001]
                     self.assertEqual(over, [], "every right-page text ends by x 1001")
+                    # 3.8.5-test7 (Joe's shot 210830: Alerts' last row drawn across the
+                    # frame's foot): everything drawn in the frame ends 8 px above its
+                    # foot (654), clear of its printed rules
+                    low = [(r.get("text") or r["kind"], round(r["box"][3], 1)) for r in painter.records
+                           if r["kind"] in ("text", "texture") and "print" not in str(r.get("path") or "")
+                           and r["box"][0] > 600 and 170 < r["box"][1] < 654
+                           and r["box"][2] < 990 and r["box"][3] > 646 and r["box"][3] - r["box"][1] < 150]
+                    self.assertEqual(low, [], "content clear of the frame's foot")
             self.assertLessEqual(wow.eval("ns.Settings.Bottom('shots')"), 628 - 21)
 
 
