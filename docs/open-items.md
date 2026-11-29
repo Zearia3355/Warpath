@@ -1,5 +1,18 @@
 # Warpath open items
 
+## 3.8.5 "The chronicle": released 2026-11-28
+
+Tag `3.8.5` on `main` (`746f36d`); CI run 46237941729 uploaded to CurseForge ("Success!") and GitHub Releases; listed on the CurseForge files page (Joe, 2026-11-28: "It's listed"). What changed and who decided it: `docs/how-it-works.md` (Chronicle, and the 2026-11-28 rows of the decision log).
+
+Not seen in game before release, to check when they come up:
+- Lethality's campaigns as fixed in test10: a row with a raised tag shows only that tag; "Desolace" off the road on 25 November's map.
+- Grudges' empty page, a busy grudge list and the note editor; the first-install welcome.
+- The longer update welcome a release shows ("Warpath was updated from ... to ...").
+- The book on an ultrawide screen (nothing reads the screen's shape; untested), and at a large UI scale (the book has no size setting).
+- Small Morpheus sub-heads ("Layers", "Slain most") are thin at their size: a look question, not sent for fixing.
+
+Next: the guild pages' sync (`docs/design/guild-sync-plan.md`, not built).
+
 Only open things live here: work in progress and checks waiting on Joe. Close items when Joe confirms them; move shipped work to `how-it-works.md` and `CHANGELOG.txt`. Ideas and bugs nobody is working on yet go in `backlog.md`.
 
 ---

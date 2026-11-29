@@ -173,6 +173,21 @@ Prefix-based addon messages (`WARPATH`, proto `1`). Old versions safely ignore u
 
 **A green suite did not mean the book fit in game** (3.8.5-test7). Every test passed while, in Joe's screenshots, a kicker sat on the Tally's figures, a Settings section overflowed its frame and three lines ran off the page. Two causes: the harness measured text with its stand-in fonts, and the client's Friz is about 12% wider; and the tests used one character's wording, while the account view's is longer ("all three characters" against "Lethality"). Layout checks must measure at the game's font widths and with the longest wording a view can show.
 
+**Lessons from the 3.8.5 chronicle build** (2026-11-28: a review, mock-ups, then test7 to test10 and the release in one day; Joe: "This is getting crazy as a time sink").
+
+- **Ask what must stay before redesigning.** The review proposed ink headings, a calmer paper, a cast title plate, a footer bar and icon grids for data. Joe took the originals back for every one of those (red headings, warmer paper, the game's plate and buttons, no bar, bar charts, My Lands' zone list). Two mock-up rounds went on undoing them. Show a change as a small difference from the look he has already approved, and treat anything he has called settled as settled.
+- **A dropped table reads as a lost feature.** The mock of My Lands left out the zone list and Joe took it as lost navigation. A restyle keeps every control and every figure unless he agrees to drop it.
+- **Get the first in-game screenshots early.** Renders and 397 green tests missed about twenty visible problems that test7's screenshots showed in one pass. Install a rough build and read the screenshots before polishing in the harness.
+- **Fix overflow by structure, not by tuning a width.** The streak names and the sharing hint were tuned to a measured font factor and still failed in game; two rows of medals and one string per sentence worked first time. If a fix depends on how wide the client draws a font, it is the wrong fix.
+- **Give a session one rule, not options.** "On a second line, or dropped" got the worse of the two (the common tag jammed under the raised one). Decide, then brief.
+- **Screenshots must cover the character with the data.** Test10's two Campaigns fixes were on Lethality's nights; the screenshots before release were all Derelect's, which has no fights. Say which character and pages a check needs.
+- **An idle session is not a finished one.** A session that ends its turn with tests running in the background shows as idle; check its branch for a commit before treating it as done.
+- **After a conflicted merge, grep for markers before committing.** One merge went in with `<<<<<<<` in `book_render.py` (harness only, fixed in the next commit).
+- **Order of work that held up:** art and shared kit first, merged, then the pages in parallel, each session owning its own files; fixes back to the session that wrote the page.
+- **Don't hold a tag for a local run.** The release workflow runs the suite and won't publish unless it passes. Run the release-affecting tests under the release version first, though: the update welcome picks its wording by what fits, "3.8.5" is shorter than "3.8.5-test10", and a test written against the test label failed the first release run.
+- **The real-character tests fail while Joe is playing:** they checksum his saved data before and after, and a logout mid-run changes it. Re-run that test alone before believing it.
+- **CurseForge listed 3.8.5 (2.3 MB, up from 187 KB) within about 25 minutes** of the upload, so the art didn't slow review noticeably.
+
 How the stub behaves, so you know what a failure means:
 - **Widgets accept any method** as a recorded no-op; methods whose results matter (sizes, points, text, colours, line endpoints, blend, draw layer) are implemented.
 - **Unknown globals stay nil**, as in the client, because Warpath guards optional APIs with `if C_X and C_X.Y`. A missing stub fails loudly with a traceback naming it: add the stub, don't make globals magic.
