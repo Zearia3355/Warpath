@@ -358,13 +358,71 @@ local function Root()
 end
 Log.Root = Root
 
-local function MyName() return ns.myName or (UnitName and UnitName("player")) end
+-- Your name as guildmates see it, the one name the log knows you by. On
+-- WoW Forever UnitName gives the first name only ("Lethality") while
+-- addon-message senders and the roster give "First Last"; UnitFullName
+-- gives first and last. So: first .. " " .. last, in the roster's spelling
+-- once the roster has you. Its key (Norm) never changes with the spelling.
+local mine -- { name, roster = true once the roster's spelling is in }
+local function MyName()
+    if mine and (mine.roster or not (ns.Roster and ns.Roster.loaded)) then return mine.name end
+    local first = ns.myName or (UnitName and UnitName("player"))
+    local ok, a, b = pcall(UnitFullName or function() end, "player")
+    if ok and type(a) == "string" and a ~= "" and not Secret(a) then
+        first = a
+        if type(b) == "string" and b ~= "" and not Secret(b) then first = a .. " " .. b end
+    end
+    if type(first) ~= "string" or first == "" then return first end
+    local found = ns.Roster and ns.Roster.Find and ns.Roster.Find(first)
+    if found and Norm(found) ~= Norm(first) then found = nil end
+    mine = { name = found or first, roster = found and true or nil }
+    return mine.name
+end
+Log.MyName = MyName
+Log.IsMine = function(name) local m = MyName() return m ~= nil and Norm(name) == Norm(m) end
 local function CharEntry()
     local k = Norm(MyName())
     local e = store.chars[k]
     if not e then e = {} store.chars[k] = e end
     return e
 end
+
+-- 3.8.6-test1 named you by your first name only (UnitName), so its log
+-- has your characters' "chars" entries and originators (your own install
+-- and your seed) under "Lethality" where guildmates know "Lethality
+-- Starunner". Carried over to the full name in the saved data, before a
+-- circle loads: an originator is renamed (same install, same events, same
+-- fold and closures) and a chars entry moves to the full name's key, seed
+-- flag and all, so the seed never runs again. Nothing else changes, and
+-- where the full name already has its own entry or originator the short
+-- one is left as it was. Your characters' full names come from
+-- WarpathGlobal.chars ("First-Last", the Ledger's keys) and from you now.
+local function CarryShortNames()
+    local full = {} -- short key -> "First Last"
+    local function Add(name)
+        if type(name) ~= "string" then return end
+        local first, last = name:match("^([^%s%-]+)[%s%-]+([^%s%-]+)$")
+        if first and last then full[Norm(first)] = first .. " " .. last end
+    end
+    for k in pairs(type(WarpathGlobal.chars) == "table" and WarpathGlobal.chars or {}) do Add(k) end
+    Add(MyName())
+    for short, name in pairs(full) do
+        local long = Norm(name)
+        local e = store.chars[short]
+        if type(e) == "table" and store.chars[long] == nil then store.chars[long], store.chars[short] = e, nil end
+        for _, sv in pairs(store.circles) do
+            local have = {}
+            for _, so in ipairs(type(sv) == "table" and sv.o or {}) do have[Key(so.n, so.id)] = true end
+            for _, so in ipairs(type(sv) == "table" and sv.o or {}) do
+                if Norm(so.n) == short and (so.id == store.install or so.id == "seed")
+                    and not have[Key(name, so.id)] then
+                    so.n, have[Key(name, so.id)] = name, true
+                end
+            end
+        end
+    end
+end
+Log.CarryShortNames = function() if Root() then return pcall(CarryShortNames) end end
 
 local function Roster()
     local set = {}
@@ -493,6 +551,8 @@ local function SetCircle(id)
     state.circleId = id
     if cur then pcall(Log.Save) end
     cur = nil
+    local okC, errC = pcall(CarryShortNames)
+    if not okC then Print("the guild log couldn't move your old entries to your full name: " .. tostring(errC)) end
     local ch = CharEntry()
     if id and not state.broken[id] then
         local ok, c = pcall(Load, id)
@@ -934,9 +994,28 @@ end
 -- Forget a guildmate (every originator by that name): hidden from your
 -- pages and never relayed or filed again. undo brings it back. Nothing is
 -- deleted. Returns how many originators the name covers.
+-- A first name alone ("Bob", as you'd type it) means the one guildmate
+-- whose name begins with it, when there is just one.
+local function Resolve(name)
+    local norm = Norm(name)
+    for _, o in ipairs(cur.origins) do if o.norm == norm then return norm end end
+    if cur.forgot[norm] ~= nil then return norm end
+    local found = ns.Roster and ns.Roster.Find and ns.Roster.Find(name)
+    if found then return Norm(found) end
+    local one
+    for _, o in ipairs(cur.origins) do
+        local first = tostring(o.name):match("^([^%s%-]+)[%s%-]")
+        if first and Norm(first) == norm then
+            if one and one ~= o.norm then return norm end
+            one = o.norm
+        end
+    end
+    return one or norm
+end
+
 function Log.Forget(name, undo)
     if not cur then return nil end
-    local norm = Norm(name)
+    local norm = Resolve(name)
     cur.forgot[norm] = (not undo) and true or nil
     cur.meta, cur.changes = true, cur.changes + 1
     local n = 0

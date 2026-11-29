@@ -124,7 +124,7 @@ end
 -- Seed the open circle c from this character's saved data.
 function Seed.Run(c)
     local Log = ns.Log
-    local name = ns.myName or UnitName("player")
+    local name = Log.MyName() -- "First Last", as guildmates know you
     local b = Seed.Build(ns.db or {}, name, Log.WINDOW_DAYS, Log.SEED)
     local f = b.fold
     if #b.events == 0 and f.kills == 0 and f.deaths == 0 then return 0 end -- nothing to seed

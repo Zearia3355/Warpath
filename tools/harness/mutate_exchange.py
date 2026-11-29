@@ -62,6 +62,9 @@ M = [
     ("exit hello once", "Exchange.lua", "if not Log.Active() or GetTime() - lastExit < Ex.EXIT_GAP then return end", "if not Log.Active() then return end", "Instances.test_nothing_is_sent_inside_and_the_exit_hello_fires_once"),
     ("old clients get whispers only", "Exchange.lua", 'Wire().Send(msg, to and "WHISPER" or "GUILD", to,', 'Wire().Send(msg, "GUILD", nil,', "OldGuildmates.test_a_3_8_5_guildmate_gets_nothing_it_cant_read_and_still_pins"),
     ("old FoldBefore", "Log.lua", None, None, "Folding.test_folding_on_different_days_gives_identical_folds_past_the_top_50"),
+    ("short own name: replies", "Log.lua", 'first = a .. " " .. b', "first = a", "ForeverNames.test_a_hello_round_sees_its_own_replies_and_catches_up"),
+    ("short own name: yours back", "Log.lua", 'first = a .. " " .. b', "first = a", "ForeverNames.test_your_own_events_relayed_back_are_yours"),
+    ("short own name: one identity", "Log.lua", 'first = a .. " " .. b', "first = a", "ForeverNames.test_a_live_copy_and_a_relayed_copy_are_one_identity"),
     ("status relayer", "Exchange.lua", "stats.last, stats.relayer, stats.rounds = time(), sender, stats.rounds + 1", "stats.last, stats.relayer, stats.rounds = time(), nil, stats.rounds + 1", "Status.test_status_has_the_figures"),
 ]
 

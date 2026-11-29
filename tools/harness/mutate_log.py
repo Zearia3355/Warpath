@@ -51,6 +51,14 @@ M = [
     ("newer log left alone", "Log.lua", "if (g.log.v or 1) > Log.VERSION then state.tooNew = true return nil end", "", "Loading.test_a_log_from_a_newer_release_is_left_alone"),
     ("one string a day", "Log.lua", "for day, list in pairs(buckets) do sv.days[day] = #list > 0 and PackDay(list) or nil end",
         "for day, list in pairs(buckets) do local t = {} for i, r in ipairs(list) do t[i] = r[4] end sv.days[day] = t end", "LargeGuild.test_a_large_guild_saves_reloads_and_stays_small"),
+    # WoW Forever names (UnitName the first name only; guildmates "First Last")
+    ("full own name", "Log.lua", 'first = a .. " " .. b', "first = a", "ForeverNames.test_the_log_names_you_as_the_guild_does"),
+    ("seed under the full name", "LogSeed.lua", "local name = Log.MyName()", "local name = ns.myName", "ForeverNames.test_the_log_names_you_as_the_guild_does"),
+    ("ledger's you", "Ledger.lua", "opt.me or (ns.Log and ns.Log.MyName and ns.Log.MyName()) or ns.myName", "opt.me or ns.myName", "ForeverNames.test_the_seed_row_matches_the_roster_row"),
+    ("test1 carried", "Log.lua", "local okC, errC = pcall(CarryShortNames)", "local okC, errC = true", "ForeverNames.test_test1s_short_name_entries_carry_over_once"),
+    ("alts carried", "Log.lua", "do Add(k) end", "do end", "ForeverNames.test_an_alts_short_entries_carry_over_from_any_character"),
+    ("carried chars entry", "Log.lua", "store.chars[long], store.chars[short] = e, nil", "", "ForeverNames.test_test1s_short_name_entries_carry_over_once"),
+    ("forget a first name", "Log.lua", "    local norm = Resolve(name)", "    local norm = Norm(name)", "ForeverNames.test_a_first_name_forgets_the_one_guildmate"),
 ]
 
 only = sys.argv[1:]
