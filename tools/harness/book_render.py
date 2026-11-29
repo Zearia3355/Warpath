@@ -80,22 +80,15 @@ STANDIN_FACES = {
 # measured before the client had applied the font (SetFont returned false):
 # they are Friz 12's width, so they say nothing about EB Garamond.
 GAME_WIDTH = {"frizqt__.ttf": 385 / 342.0, "arialn.ttf": 359 / 325.0, "morpheus.ttf": 499 / 548.0}
-<<<<<<< HEAD
-# 3.8.5-test7 (Joe's shots 112826_210827 and 210830, Derelect): the game
-# draws the shipped EB Garamond Italic about 10% wider than PIL draws the
-# same file (four hint lines measured, 1.10 to 1.11), which is why Settings'
-# Alerts fitted in --fonts game and overflowed its frame in game. EB
-# Garamond Bold is unmeasured and stays at 1.
-GAME_WIDTH["ebgaramond-italic.ttf"] = 1.10
-=======
 # EB Garamond, from Joe's 3.8.5-test7 shots (WoWScrnShot_112826_210912 and
 # _210935, the book at 1:1): the Calendar's legend lines 463 and 346 px and
 # the Wilds' line 440 px wide in game, against 412, 311 and 401 measured
 # here from the font file. The client draws the addon's face about 11%
 # wider than its own metrics say (Claude's call: one factor for both cuts,
 # the italic measured, the bold assumed).
+# Two sessions measured this independently from different shots (1.10 from
+# Settings' hint lines, 1.11 from the Calendar and Wilds lines); the wider is kept.
 GAME_WIDTH.update({"ebgaramond-italic.ttf": 1.11, "ebgaramond-bold.ttf": 1.11})
->>>>>>> claude/chronicle-t7-ledger-58aa46
 # Where the client puts the baseline in a line, as a share of the font's
 # height down from the line's top. Friz and Morpheus: measured on Joe's
 # screenshot (shot.webp), ten single-line strings, +-0.5 px. Arial Narrow:
