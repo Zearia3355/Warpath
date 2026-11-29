@@ -71,8 +71,14 @@ A.plate = { file = "Interface\\DialogFrame\\UI-DialogBox-Header", w = 380, h = 6
 
 -- chrome.tga (BLEND). Tabs: anchored at the tab's left edge x0 and canvas
 -- y 0. The chosen tab's field is the paper under it, so each tab has its own.
+-- A tab is the art's 111 px or wider: its label's width plus `pad` each side
+-- (from the tab's edge, past the gold rim), the piece 3-sliced (`cap` px
+-- ends). The left tabs keep inside `left` (the corner's gold to the title
+-- plate's dark rim at 427, less a gap), the right inside `right`; `gap`
+-- apart, closing to `minGap` before a group would leave its span.
 A.tab = {
-    w = 111, hit = { 18, 45 },
+    w = 111, hit = { 18, 45 }, pad = 19, cap = 30, gap = 8, minGap = 4,
+    left = { 36, 415 }, right = { 675, 1041 },
     off = C(353, 202, 123, 30, -4, 15, { label = { 232, 184, 96 }, shadow = { 10, 3, 0 }, base = 42 }),
     hover = C(158, 202, 123, 34, -4, 11, { label = { 255, 238, 160 }, shadow = { 10, 3, 0 }, base = 38 }),
     on = { label = { 40, 22, 8 }, bold = true, base = 33,
@@ -345,26 +351,63 @@ end
 
 local Tab = {}
 
--- spec = { label, key, x0, x1 }; onClick(key). The button covers the
--- tallest state; it takes clicks only on the unchosen tab's visible rect
--- (x0 to x0 + 111, y 18 to 45), so a click lands the same whatever the state.
+-- spec = { label, key, x0, x1 }; onClick(key). Book.LayTabs then sizes and
+-- places the row (x0 and x1 are where the tab would go at the art's width).
+-- The button covers the tallest state; it takes clicks only on the unchosen
+-- tab's visible rect (x0 to x1, y 18 to 45), so a click lands the same
+-- whatever the state.
 function Book.Tab(book, spec, onClick)
     local t = CreateFrame("Button", nil, book)
     for k, v in pairs(Tab) do t[k] = v end
     t.book, t.key, t.x0, t.x1 = book, spec[2], spec[3], spec[4]
-    local T = A.tab
-    local on = T.on[t.key]
-    local bx0, by0 = t.x0 + on.at[1], on.at[2]
-    Book.Box(t, bx0, by0, bx0 + on.w, by0 + on.h, book)
-    t:SetHitRectInsets((t.x0 - bx0) / 1.2, (bx0 + on.w - t.x0 - T.w) / 1.2, (T.hit[1] - by0) / 1.2,
-        (by0 + on.h - T.hit[2]) / 1.2)
-    t.art = t:CreateTexture(nil, "ARTWORK")
-    t.text = Book.Bold(Book.Str(t, "friz", 17, T.off.label))
+    t.base = t.x1 - t.x0
+    t.art = { t:CreateTexture(nil, "ARTWORK"), t:CreateTexture(nil, "ARTWORK"), t:CreateTexture(nil, "ARTWORK") }
+    t.text = Book.Bold(Book.Str(t, "friz", 17, A.tab.off.label))
     Book.Set(t.text, spec[1])
     t:SetScript("OnClick", function() onClick(t.key) end)
     t:SetScript("OnEnter", function() if t.state ~= "on" then t:Lay("hover") end end)
     t:SetScript("OnLeave", function() if t.state ~= "on" then t:Lay("off") end end)
     return t
+end
+
+-- The width a tab needs: its spec's (the art's), or its label (bold, the
+-- widest state) with `pad` px clear each side.
+function Tab:Need()
+    return math.max(self.base, math.ceil(Book.Wpx(self.text) + 1 + 2 * A.tab.pad))
+end
+
+-- Lay a group of tabs (in order) inside span { a, b }: from the first's own
+-- x0 (left group) or to the last's own x1 (right), moved in to fit, the
+-- gaps closing to minGap if they must.
+local function LayGroup(group, span, fromLeft)
+    local T = A.tab
+    if #group == 0 then return end
+    local sum = 0
+    for _, t in ipairs(group) do t.w = t:Need() sum = sum + t.w end
+    local n = #group - 1
+    local gap = T.gap
+    if n > 0 and sum + n * gap > span[2] - span[1] then
+        gap = math.max(T.minGap, math.floor((span[2] - span[1] - sum) / n))
+    end
+    local total = sum + n * gap
+    local x = fromLeft and group[1].x0 or (group[#group].x1 - total)
+    x = math.max(span[1], math.min(x, span[2] - total))
+    for _, t in ipairs(group) do
+        t.x0, t.x1 = x, x + t.w
+        x = x + t.w + gap
+    end
+end
+
+-- Size every tab to its label and place the two groups (left and right of
+-- the spine) between the corners and the title plate.
+function Book.LayTabs(tabs)
+    local L, R = {}, {}
+    for _, t in ipairs(tabs) do
+        if (t.x0 + t.x1) / 2 < A.book.spine then L[#L + 1] = t else R[#R + 1] = t end
+    end
+    LayGroup(L, A.tab.left, true)
+    LayGroup(R, A.tab.right, false)
+    for _, t in ipairs(tabs) do t:Lay(t.state or "off") end
 end
 
 -- state: "off", "hover" or "on" (chosen)
@@ -373,12 +416,19 @@ function Tab:Lay(state)
     self.state = state
     local S = state == "on" and T.on or T[state]
     local piece = state == "on" and T.on[self.key] or S
+    local grow = self.x1 - self.x0 - self.base
+    -- the button: the chosen piece's rect at this width; clicks on x0..x1, y 18..45
+    local on = T.on[self.key]
+    local bx0, by0, bx1 = self.x0 + on.at[1], on.at[2], self.x0 + on.at[1] + on.w + grow
+    Book.Box(self, bx0, by0, bx1, by0 + on.h, book)
+    self:SetHitRectInsets((self.x0 - bx0) / 1.2, (bx1 - self.x1) / 1.2, (T.hit[1] - by0) / 1.2,
+        (by0 + on.h - T.hit[2]) / 1.2)
     -- unchosen tabs are cut at the cover's top edge (y 45), so they read as
     -- tucked behind it; the chosen one runs down over the cover, under the
     -- corners' gold and the plate (Book.Corners)
     local lv = book:GetFrameLevel()
     self:SetFrameLevel(lv + (state == "on" and 2 or 1))
-    Book.Place(self.art, piece, self.x0, 0, book)
+    Slice3(self.art, piece, T.cap, self.x0 + piece.at[1], piece.at[2], piece.w + grow, book)
     Book.Color(self.text, S.label)
     if S.shadow then Book.Shadow(self.text, S.shadow) else self.text:SetShadowOffset(0, 0) end
     self.text.twin:SetShadowOffset(0, 0)

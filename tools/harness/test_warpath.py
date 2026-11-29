@@ -2773,16 +2773,24 @@ class BookRender(unittest.TestCase):
                 self.assertBox(self.of(tab, "WarpathChronicle.close.normal")["box"], (1044, 36, 1087, 77))
         # five bookmark tabs of 92 units (ledger/lbase.py TABS_A; 3.8.5-test7,
         # Art/book/MANIFEST.md): each drawn from chrome.tga 4 px left of its
-        # edge, 123 px wide; unchosen cut at the cover's top edge (y 15 to 45),
+        # edge, 123 px wide (3-sliced, wider where its label needs it:
+        # BookTabs); unchosen cut at the cover's top edge (y 15 to 45),
         # labels on baseline 42; the open one from 3 to 78, its label on 33
+        def art(tab, i):
+            a = [self.of(tab, f"WarpathChronicle.tabs[{i}].art[{k}]")["box"] for k in (1, 3)]
+            return (a[0][0], a[0][1], a[1][2], a[1][3])
         for i, x0, x1 in ((1, 65, 175), (2, 183, 293), (3, 301, 411), (4, 813, 923), (5, 931, 1041)):
             with self.subTest(tab=i):
                 on = i == 5
-                self.assertBox(self.of("warpath", f"WarpathChronicle.tabs[{i}].art")["box"],
-                               (x0 - 4, 3 if on else 15, x0 + 119, 78 if on else 45))
+                if i >= 4:   # the right pair's labels fit the art: in place
+                    self.assertBox(art("warpath", i), (x0 - 4, 3 if on else 15, x0 + 119, 78 if on else 45))
+                else:
+                    t0, t1 = (self.wow.eval(f"WarpathChronicle.tabs[{i}].{k}") for k in ("x0", "x1"))
+                    self.assertBox(art("warpath", i), (t0 - 4, 15, t1 + 9, 45))
                 label = self.of("warpath", f"WarpathChronicle.tabs[{i}].text")
                 self.assertAlmostEqual(label["baseline"], 33 if on else 42, delta=0.6)
-        self.assertBox(self.of("campaigns", "WarpathChronicle.tabs[1].art")["box"], (61, 3, 184, 78))
+        t0, t1 = (self.wow.eval(f"WarpathChronicle.tabs[1].{k}") for k in ("x0", "x1"))
+        self.assertBox(art("campaigns", 1), (t0 - 4, 3, t1 + 9, 78))
 
     def test_headings_sit_where_the_code_puts_them(self):
         # (Campaigns' and Warpath's headings are the 3.8.5 pages': CampaignsPage
@@ -3142,6 +3150,99 @@ __H.ref = { start = start, stop = start + 9 * 3600, played = 32160, cur = 0, kil
 WarpathDB.campaigns = { __H.ref }
 WarpathDB.campaign = { start = time(), stop = time(), played = 0, cur = 0, kills = 0, deaths = 0, zones = {}, kl = {}, dl = {} }
 """
+
+
+class BookTabs(unittest.TestCase):
+    """3.8.5-test7 in game (Joe's shot WoWScrnShot_112826_210830): the
+    unchosen "Campaigns" label filled its tab edge to edge, because the
+    client's Friz is about 12% wider than the harness's stand-in. Every
+    label keeps clear padding inside its tab in every state, at the game's
+    font widths and at the shot's own (Campaigns 94 px); the tabs grow to
+    fit, stay apart, and keep between the corners and the title plate."""
+
+    PAD = 16           # ink to the tab's edge, px: inside the gold rim with room
+    SHOT = {"Campaigns": 94, "Grudges": 71, "Ledger": 57, "Warpath": 70}   # in-game ink widths (the shot)
+    PLATE = (427, 663)  # the title plate's visible rim, px (the shot)
+
+    @classmethod
+    def setUpClass(cls):
+        import book_render as B
+        cls.B = B
+
+    def measure(self, wow, typ, tab, state):
+        """{label: (ink box, x0, x1)} with `tab` open and the others in `state`."""
+        self.B.open_book(wow, tab)
+        n = wow.eval("#WarpathChronicle.tabs")
+        if state != "off":
+            wow.run(f"for _, t in ipairs(WarpathChronicle.tabs) do if t.state ~= 'on' then t:Lay('{state}') end end")
+        _, painter = self.B.render_book(wow, typ)
+        recs = {r["obj"]["__seq"]: r for r in painter.records if r["kind"] in ("text", "texture")}
+        out = {}
+        for i in range(1, n + 1):
+            T = f"WarpathChronicle.tabs[{i}]"
+            r = recs[wow.eval(f"{T}.text.__seq")]
+            art = [recs[wow.eval(f"{T}.art[{k}].__seq")]["box"] for k in (1, 2, 3)]
+            out[r["text"]] = (r["ink"], wow.eval(f"{T}.x0"), wow.eval(f"{T}.x1"), wow.eval(f"{T}.state"), art)
+        return out
+
+    def check(self, wow, typ, who):
+        for tab in ("campaigns", "settings", "warpath"):
+            for state in ("off", "hover"):
+                got = self.measure(wow, typ, tab, state)
+                spans = sorted((x0, x1) for _, x0, x1, _, _ in got.values())
+                for label, (ink, x0, x1, st, art) in got.items():
+                    with self.subTest(fonts=who, open=tab, label=label, state=st):
+                        self.assertGreaterEqual(ink[0] - x0, self.PAD, f"{label}: ink {ink[0]:.1f} by edge {x0}")
+                        self.assertGreaterEqual(x1 - ink[2], self.PAD, f"{label}: ink {ink[2]:.1f} by edge {x1}")
+                        self.assertAlmostEqual((ink[0] + ink[2]) / 2, (x0 + x1) / 2, delta=1.5, msg="centred")
+                        # the art: three pieces end to end, 4 px left of the edge to the shadow 9 px right
+                        self.assertAlmostEqual(art[0][0], x0 - 4, delta=0.01)
+                        self.assertAlmostEqual(art[0][2], art[1][0], delta=0.01)
+                        self.assertAlmostEqual(art[1][2], art[2][0], delta=0.01)
+                        self.assertAlmostEqual(art[2][2], x1 + 9, delta=0.01)
+                with self.subTest(fonts=who, open=tab, state=state, check="row"):
+                    for (a0, a1), (b0, b1) in zip(spans, spans[1:]):
+                        self.assertGreaterEqual(b0 - a1, 4, "tabs stay apart")
+                    left = [s for s in spans if s[1] < 546]
+                    right = [s for s in spans if s[0] > 546]
+                    self.assertEqual((len(left), len(right)), (3, 2))
+                    self.assertGreaterEqual(left[0][0], 36, "clear of the book's corner")
+                    self.assertLessEqual(left[-1][1] + 8, self.PLATE[0], "clear of the title plate")
+                    self.assertGreaterEqual(right[0][0] - 8, self.PLATE[1], "clear of the title plate")
+                    self.assertLessEqual(right[-1][1], 1041, "clear of the close button")
+        self.assertIsNone(wow.H.errors)
+
+    def test_labels_have_room_at_the_games_font_widths(self):
+        wow, typ = self.B.boot(fonts="game")
+        self.check(wow, typ, "game")
+
+    def test_labels_have_room_at_the_screenshots_widths(self):
+        # Friz scaled so "Campaigns" measures what the game drew (94 px)
+        wow, typ = self.B.boot(fonts="game")
+        got = self.measure(wow, typ, "settings", "off")
+        f = self.B.GAME_WIDTH["frizqt__.ttf"]
+        k = self.SHOT["Campaigns"] / (got["Campaigns"][0][2] - got["Campaigns"][0][0])
+        self.B.GAME_WIDTH["frizqt__.ttf"] = f * k
+        try:
+            wow, typ = self.B.boot(fonts="game")
+            got = self.measure(wow, typ, "settings", "off")
+            for label, w in self.SHOT.items():
+                with self.subTest(label=label):
+                    # at least as wide as the game drew it (Campaigns exactly)
+                    self.assertGreaterEqual(got[label][0][2] - got[label][0][0], w - 2)
+            self.check(wow, typ, "shot")
+        finally:
+            self.B.GAME_WIDTH["frizqt__.ttf"] = f
+
+    def test_short_labels_keep_the_arts_width_and_place(self):
+        # only a label that needs it grows its tab; the rest keep the art's
+        # 110 px (ledger/lbase.py TABS_A), and the right pair its place
+        wow, typ = self.B.boot(fonts="repo")
+        got = self.measure(wow, typ, "warpath", "off")
+        self.assertEqual({k: v[2] - v[1] for k, v in got.items() if k != "Campaigns"},
+                         {"Grudges": 110, "Ledger": 110, "Settings": 110, "Warpath": 110})
+        self.assertEqual([(got[k][1], got[k][2]) for k in ("Settings", "Warpath")], [(813, 923), (931, 1041)])
+        self.assertGreater(got["Campaigns"][2] - got["Campaigns"][1], 110)
 
 
 class CampaignsPage(unittest.TestCase):

@@ -105,6 +105,7 @@ local function BuildBook()
 
     f.tabs = {}
     for i, spec in ipairs(TABS) do f.tabs[i] = Book.Tab(f, spec, PickTab) end
+    Book.LayTabs(f.tabs)
     return f
 end
 
