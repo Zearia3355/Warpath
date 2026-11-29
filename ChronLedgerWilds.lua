@@ -1,27 +1,56 @@
 -- Warpath: the Ledger's sixth and seventh spreads (3.8.5):
 -- The Wilds | Where the Wilds Strike (F6), The Guild's War | The Guild's
--- Lands (F7). docs/design/chronicle-ledger.md, spreads 6 and 7.
+-- Lands (F7). docs/design/chronicle-ledger.md, spreads 6 and 7; restyled
+-- for 3.8.5-test7 to the approved mocks (review2 ledger rounds 12 and 13):
+-- the short tables in printed frames fitted to their rows, with the printed
+-- skull and crossed blades below; the long lists in scrolling frames.
 local ADDON, ns = ...
 local Book, LG = ns.Book, ns.ChronLedger
 local Put, Set, Str, Wpx = Book.Put, Book.Set, Book.Str, Book.Wpx
 local INK, FADED, RUBRIC, SHADOW = Book.INK, Book.FADED, Book.RUBRIC, Book.SHADOW
 local L0, LR, CX, R0, RR, RCX = LG.G.L0, LG.G.LR, LG.G.CX, LG.G.R0, LG.G.RR, LG.G.RCX
 
+-- Render px, y baselines. Frames inside Book.FRAME (L 90-502, R 590-1003,
+-- foot 654); a fitted frame is `pad` px past its last row and at least
+-- Book.Frame's 80 px tall; an emblem shows centred in the room below it
+-- when that room holds it with `air` to spare.
 local G = {
     strip = { labels = 15, figure = 5 },
     wilds = { fig = 200, figPx = 50, cap = 222, sub = 262,
-              sheet = { 72, 276, 518, 668 }, win = { 74, 280, 516, 664 }, cord = { 509, 286, 658 },
-              head = 290, first = 316, step = 25, name = 86, count = 490 },
-    where = { sheet = { 576, 146, 1025, 452 }, win = { 578, 150, 1023, 448 }, cord = { 1016, 156, 442 },
-              head = 160, first = 186, step = 24, name = 590, leader = 967, count = 995,
-              sub = 490, strip = { 606, 997, 580, 56 }, line = 630 },
-    guild = { kicker = 156, sheet = { 72, 172, 518, 664 }, win = { 74, 176, 516, 660 }, cord = { 509, 182, 654 },
-              head = 186, first = 216, step = 46, tile = 84, name = 114, slain = 426, fallen = 490, none = 200 },
-    glands = { sheet = { 576, 146, 1025, 430 }, win = { 578, 150, 1023, 426 }, cord = { 1016, 156, 420 },
-               head = 160, first = 186, step = 24, name = 590, slain = 947, fallen = 995,
-               sub = 466, strip = { 606, 997, 560, 56 }, line = 612 },
+              sheet = { 92, 278, 498 }, win = { 94, 282, 496 }, cord = 489,
+              head = 300, first = 326, step = 25, pad = 22, max = 6, name = 108, count = 482,
+              note = 22, noteLh = 18, notePx = 15 },
+    where = { sheet = { 592, 146, 1002, 452 }, win = { 594, 150, 1000, 448 }, cord = { 993, 156, 442 },
+              head = 160, first = 186, step = 24, name = 606, leader = 952, count = 978,
+              sub = 490, strip = { 606, 990, 580, 56 }, line = 630 },
+    guild = { kicker = 156, sheet = { 92, 172, 498 }, win = { 94, 176, 496 }, cord = 489,
+              head = 188, first = 216, step = 46, pad = 30, max = 8, tile = 106, name = 136, slain = 424,
+              fallen = 482, band = { 96, 486 }, none = 200 },
+    glands = { sheet = { 592, 146, 1002, 430 }, win = { 594, 150, 1000, 426 }, cord = { 993, 156, 420 },
+               head = 160, first = 186, step = 24, name = 606, slain = 940, fallen = 978,
+               sub = 466, strip = { 606, 990, 560, 56 }, line = 612 },
+    emblem = { foot = 650, air = 16, h = 192 },
 }
 LG.WILDS = G
+
+-- A fitted frame's rect, window and bar for n rows (more than `max`
+-- scroll). g: the table's geometry (sheet/win x0, y0, x1; cord's x).
+local function Fitted(g, n)
+    local rows = math.max(1, math.min(n, g.max))
+    local y1 = math.max(g.sheet[2] + 80, g.first + (rows - 1) * g.step + g.pad)
+    local rect = { g.sheet[1], g.sheet[2], g.sheet[3], y1 }
+    local win = { g.win[1], g.win[2], g.win[3], y1 - 4 }
+    return rect, win, { g.cord, g.sheet[2] + 10, y1 - 10 }
+end
+
+-- The printed emblem centred between y0 and the page's foot, when it fits.
+local function PlaceEmblem(e, cx, y0)
+    local E = G.emblem
+    local room = E.foot - y0
+    local on = room >= E.h + 2 * E.air
+    e:SetShown(on)
+    if on then e:Set(cx, math.floor(y0 + room / 2)) end
+end
 
 ---------------------------------------------------------------------------
 -- The hours strip: 24 bars on a baseline, the busiest in deep rubric with
@@ -45,9 +74,9 @@ function LG.Strip(parent, x0, x1, base, hgt, what)
         s.bars[h] = b
     end
     s.top = Book.Solid(parent, "ARTWORK", LG.TOP_FIG, 0.9)
-    s.fig = Book.Bold(Str(parent, "garb", 15, LG.TOP_FIG))
+    s.fig = Book.Bold(Str(parent, "garb", 15, LG.DEEP))
     for h, label in pairs({ [0] = "midnight", [6] = "6", [12] = "noon", [18] = "18" }) do
-        local fs = Str(parent, "narrow", 13, FADED)
+        local fs = Str(parent, "friz", 12, Book.FADED2)
         Set(fs, label)
         Put(fs, x0 + h * step + step / 2, base + G.strip.labels, "m")
     end
@@ -110,39 +139,45 @@ local function Build6(F)
     Book.Shadow(P6.fig, SHADOW)
     LG.Head(L, 11, FADED):Set("DEATHS TO BEAST AND WORLD, NOT TO PLAYERS", CX, w.cap, "m")
     P6.sub = LG.Sub(L)
-    P6.causes = Book.Sheet(L, w.sheet, w.win, w.cord)
-    P6.causeHead = LG.Head(P6.causes.child, 10, FADED)
-    P6.causeRows = {}
+    P6.causes = LG.FitSheet(L)
+    P6.note = LG.Lines(L, w.notePx, Book.FADED2)
+    P6.skull = Book.Emblem(L, "skull")
     LG.Heading(R, "Where the Wilds Strike", RCX, LG.G.head.y)
     P6.lands = Book.Sheet(R, g.sheet, g.win, g.cord)
     P6.landHead = LG.Head(P6.lands.child, 10, FADED)
     P6.landRows = {}
     LG.Sub(R):Set("At what hour", R0, g.sub, RR)
     P6.strip = LG.Strip(R, g.strip[1], g.strip[2], g.strip[3], g.strip[4], "fell to the wilds")
-    P6.line = LG.Lines(R, 16, FADED)
+    P6.line = LG.Lines(R, 16, Book.FADED2)
 end
 
-local function CauseRow(i)
-    return Pool(P6.causeRows, i, function()
+local function CauseRow(sheet, i)
+    sheet.rows = sheet.rows or {}
+    return Pool(sheet.rows, i, function()
         local w = G.wilds
-        local ch, ox, oy = P6.causes.child, w.win[1], w.win[2]
+        local ch, ox, oy = sheet.child, w.win[1], w.win[2]
         local f = CreateFrame("Frame", nil, ch)
-        return { frame = f, name = Str(f, "friz", 17, INK), kind = Str(f, "gari", 14, FADED),
-            quiet = Str(f, "gari", 16, FADED), quiet17 = Str(f, "gari", 17, FADED), num = LG.Num(f, 18, RUBRIC, ch, ox, oy), o = { ch, ox, oy } }
+        return { frame = f, name = Str(f, "friz", 17, INK), kind = Str(f, "gari", 14, Book.FADED2),
+            quiet = Str(f, "gari", 16, Book.FADED2), quiet17 = Str(f, "gari", 17, Book.FADED2),
+            num = LG.Num(f, 18, INK, ch, ox, oy), o = { ch, ox, oy } }
     end)
 end
 
+-- The causes in a frame fitted to them; returns the frame's foot.
 local function LayCauses(wilds)
     local w = G.wilds
-    local sheet = P6.causes
-    local ch, ox, oy = sheet.child, w.win[1], w.win[2]
-    sheet:Clear()
     local causes = wilds.causes or {}
-    P6.causeHead:Set("DEATHS", w.count, w.head, "r", ch, ox, oy)
-    local y, n = w.first, 0
+    local n = #causes + ((wilds.unrecorded or 0) > 0 and 1 or 0)
+    local rect, win, cord = Fitted(w, n)
+    local sheet = P6.causes:For(rect, win, cord)
+    local ch, ox, oy = sheet.child, win[1], win[2]
+    sheet:Clear()
+    sheet.head = sheet.head or LG.Head(ch, 10, FADED)
+    sheet.head:Set("DEATHS", w.count, w.head, "r", ch, ox, oy)
+    local y, k = w.first, 0
     for _, c in ipairs(causes) do
-        n = n + 1
-        local r = CauseRow(n)
+        k = k + 1
+        local r = CauseRow(sheet, k)
         Set(r.name, c.how == "beast" and (c.cause or "A creature") or CAUSE[c.how] or c.cause or "?")
         Put(r.name, w.name, y, "l", ch, ox, oy)
         r.name:Show()
@@ -151,15 +186,15 @@ local function LayCauses(wilds)
         r.kind:Show()
         r.quiet:Hide()
         r.quiet17:Hide()
-        r.num:Set(c.n, w.count, y, "r", RUBRIC)
-        Book.Box(r.frame, w.win[1], y - 18, w.win[3], y + 6, ch, ox, oy)
+        r.num:Set(c.n, w.count, y, "r")
+        Book.Box(r.frame, win[1], y - 18, win[3], y + 6, ch, ox, oy)
         sheet:Add(r.frame, y - 18 - oy, y + 6 - oy)
         r.frame:Show()
         y = y + w.step
     end
     if (wilds.unrecorded or 0) > 0 then
-        n = n + 1
-        local r = CauseRow(n)
+        k = k + 1
+        local r = CauseRow(sheet, k)
         -- 16 under recorded causes, 17 alone (two strings: no face changes)
         local q = #causes > 0 and r.quiet or r.quiet17
         local other = q == r.quiet and r.quiet17 or r.quiet
@@ -169,14 +204,15 @@ local function LayCauses(wilds)
         other:Hide()
         r.name:Hide()
         r.kind:Hide()
-        r.num:Set(wilds.unrecorded, w.count, y, "r", FADED)
-        Book.Box(r.frame, w.win[1], y - 18, w.win[3], y + 6, ch, ox, oy)
+        r.num:Set(wilds.unrecorded, w.count, y, "r", Book.FADED2)
+        Book.Box(r.frame, win[1], y - 18, win[3], y + 6, ch, ox, oy)
         sheet:Add(r.frame, y - 18 - oy, y + 6 - oy)
         r.frame:Show()
         y = y + w.step
     end
-    for i = n + 1, #P6.causeRows do P6.causeRows[i].frame:Hide() end
-    sheet:SetContent(n > 0 and (y - w.head + 12) or 0)
+    for i = k + 1, #(sheet.rows or {}) do sheet.rows[i].frame:Hide() end
+    sheet:SetContent(k > 0 and (y - w.head + 12) or 0)
+    return rect[4]
 end
 
 local function LandRow(i, sheet, list, win, leader)
@@ -186,7 +222,7 @@ local function LandRow(i, sheet, list, win, leader)
             LG.Tip(ns.MapName(self.land) or "?")
             LG.Tip(self.text, 1, 0.82, 0)
         end)
-        local r = { frame = f, name = Str(f, "gari", 17, INK), a = LG.Num(f, 18, RUBRIC, ch, ox, oy),
+        local r = { frame = f, name = Str(f, "gari", 17, INK), a = LG.Num(f, 18, INK, ch, ox, oy),
             b = LG.Num(f, 17, INK, ch, ox, oy) }
         if leader then r.rule = Book.Solid(f, "ARTWORK", FADED, 0.3) end
         return r
@@ -238,7 +274,19 @@ local function Render6(F, ctx)
     Set(P6.fig, tostring(wilds.total or 0))
     Put(P6.fig, CX, w.fig, "m")
     P6.sub:Set("What killed " .. ctx.who, L0, w.sub, LR)
-    LayCauses(wilds)
+    local foot = LayCauses(wilds)
+    -- why most rows say "Not recorded" (the mock's note): only while some are
+    local un = wilds.unrecorded or 0
+    local y = foot + w.note
+    if un > 0 then
+        local before = un == 1 and "the one before it went unrecorded" or
+            ("the " .. ns.NumberWord(un) .. " before it went unrecorded")
+        y = P6.note:Set("What struck each blow is written from this version on; " .. before .. ".", CX, y,
+            LR - L0 - 60, w.noteLh)
+    else
+        P6.note:Hide()
+    end
+    PlaceEmblem(P6.skull, CX, y)
     LayWhere(wilds)
     local busiest = P6.strip:Set(wilds.hours or {})
     if busiest then
@@ -248,7 +296,7 @@ local function Render6(F, ctx)
     end
 end
 
-LG.spreads[6] = { Build = Build6, Render = Render6, only = { 801, 664 } }
+LG.spreads[6] = { Build = Build6, Render = Render6, only = { 801, 648 } }
 
 ---------------------------------------------------------------------------
 -- Spread 7: The Guild's War | The Guild's Lands (this character only)
@@ -279,7 +327,7 @@ end
 
 local function Build7(F)
     local L, R = F.L, F.R
-    local g, gl = G.guild, G.glands
+    local gl = G.glands
     P7 = {}
     LG.WILDS.P7 = P7
     LG.Heading(L, "The Guild's War", CX, LG.G.head.y)
@@ -289,49 +337,51 @@ local function Build7(F)
     for _, f in ipairs(P7.inner) do f:SetAllPoints(f:GetParent()) end
     local IL, IR = P7.inner[1], P7.inner[2]
     P7.kicker = LG.Kicker(IL, 11)
-    P7.sheet = Book.Sheet(IL, g.sheet, g.win, g.cord)
-    local ch = P7.sheet.child
-    local o = { ch, g.win[1], g.win[2] }
-    P7.heads = { LG.Head(ch, 10, RUBRIC), LG.Head(ch, 10, FADED) }
-    P7.rows = {}
+    P7.roster = LG.FitSheet(IL)
+    P7.blades = Book.Emblem(IL, "blades")
     P7.lands = Book.Sheet(IR, gl.sheet, gl.win, gl.cord)
     local lc = P7.lands.child
-    P7.landHeads = { LG.Head(lc, 10, RUBRIC), LG.Head(lc, 10, FADED) }
+    P7.landHeads = { LG.Head(lc, 10, FADED), LG.Head(lc, 10, FADED) }
     P7.landRows = {}
     P7.noWord = Str(lc, "gari", 16, FADED)
     Set(P7.noWord, "No word from the guild yet.")
     Put(P7.noWord, gl.name, gl.first, "l", lc, gl.win[1], gl.win[2])
     LG.Sub(IR):Set("The guild's hours", R0, gl.sub, RR)
     P7.strip = LG.Strip(IR, gl.strip[1], gl.strip[2], gl.strip[3], gl.strip[4], "slain by the guild")
-    P7.line = LG.Lines(IR, 15, FADED)
+    P7.line = LG.Lines(IR, 15, Book.FADED2)
 end
 
-local function MateRow(i)
-    return Pool(P7.rows, i, function()
-        local g = G.guild
-        local ch, ox, oy = P7.sheet.child, g.win[1], g.win[2]
+local function MateRow(sheet, win, i)
+    sheet.rows = sheet.rows or {}
+    return Pool(sheet.rows, i, function()
+        local ch, ox, oy = sheet.child, win[1], win[2]
         local f = LG.Hot(ch, MateTip)
         return { frame = f, band = Book.Band(f, ch, ox, oy, LG.BAND, 64 / 255), pointer = Book.Chevron(f, ch, ox, oy),
             tile = LG.Tile(f, ch, ox, oy), name = LG.NameStr(f, 18, ch, ox, oy), you = Str(f, "gari", 15, RUBRIC),
-            detail = Str(f, "gari", 14, FADED), k = LG.Num(f, 19, RUBRIC, ch, ox, oy), d = LG.Num(f, 18, INK, ch, ox, oy) }
+            detail = Str(f, "gari", 14, Book.FADED2), k = LG.Num(f, 19, INK, ch, ox, oy), d = LG.Num(f, 18, INK, ch, ox, oy) }
     end)
 end
 
+-- The roster in a frame fitted to it; returns the frame's foot.
 local function LayMates(guild)
     local g = G.guild
-    local sheet = P7.sheet
-    local ch, ox, oy = sheet.child, g.win[1], g.win[2]
+    local mates = guild.mates or {}
+    local rect, win, cord = Fitted(g, #mates)
+    local sheet = P7.roster:For(rect, win, cord)
+    local ch, ox, oy = sheet.child, win[1], win[2]
     sheet:Clear()
+    sheet.heads = sheet.heads or { LG.Head(ch, 10, FADED), LG.Head(ch, 10, FADED) }
+    LG.HeadPair(sheet.heads[1], "SLAIN", g.slain, sheet.heads[2], "FALLEN", g.fallen, g.head, ch, ox, oy)
     local y = g.first
-    for i, e in ipairs(guild.mates or {}) do
-        local r = MateRow(i)
+    for i, e in ipairs(mates) do
+        local r = MateRow(sheet, win, i)
         r.frame.e = e
-        Book.Box(r.frame, g.win[1], y - 22, g.win[3], y + 24, ch, ox, oy)
-        if e.me then r.band:Set(L0 - 6, LR - 10, y - 21, y + 23, true, true) else r.band:Hide() end
+        Book.Box(r.frame, win[1], y - 22, win[3], y + 24, ch, ox, oy)
+        if e.me then r.band:Set(g.band[1], g.band[2], y - 21, y + 23, true, true) else r.band:Hide() end
         r.pointer:SetShown(e.me and true or false)
-        if e.me then r.pointer:Set(false, L0 - 8, y - 2) end
+        if e.me then r.pointer:Set(false, g.band[1] + 1, y - 2) end
         LG.SetTile(r.tile, e.class, g.tile, y - 17, 22)
-        local w = r.name:Set(LG.Name(e.name) or e.name, e.class, e.level, g.name, y)
+        local w = r.name:Set(LG.Name(e.name) or e.name, e.class, e.level, g.name, y, g.slain - 40 - g.name - 40)
         r.you:SetShown(e.me and true or false)
         if e.me then
             Set(r.you, "(you)")
@@ -347,8 +397,9 @@ local function LayMates(guild)
         r.frame:Show()
         y = y + g.step
     end
-    for i = #(guild.mates or {}) + 1, #P7.rows do P7.rows[i].frame:Hide() end
+    for i = #mates + 1, #(sheet.rows or {}) do sheet.rows[i].frame:Hide() end
     sheet:SetContent(y - g.head + 12 - g.step + 24)
+    return rect[4]
 end
 
 local function LayGuildLands(guild)
@@ -387,12 +438,12 @@ local function Render7(F, ctx)
     end
     local g, gl = G.guild, G.glands
     local since = guild.first and ("  \194\183  since " .. LG.Day(guild.first, "short")) or ""
-    P7.kicker:Set("As it reached " .. ctx.who .. since, CX, g.kicker, 28)
+    P7.kicker:Set("As it reached " .. ctx.who .. since, CX, g.kicker, 28, L0 - 6, LR + 4)
     -- the heads are laid out at each draw, with the faces as they measure now
-    LG.HeadPair(P7.heads[1], "SLAIN", g.slain, P7.heads[2], "FALLEN", g.fallen, g.head, P7.sheet.child, g.win[1], g.win[2])
     LG.HeadPair(P7.landHeads[1], "SLAIN", gl.slain, P7.landHeads[2], "FALLEN", gl.fallen, gl.head,
         P7.lands.child, gl.win[1], gl.win[2])
-    LayMates(guild)
+    local foot = LayMates(guild)
+    PlaceEmblem(P7.blades, CX, foot)
     LayGuildLands(guild)
     P7.strip:Set(guild.hours or {})
     P7.line:Set({ "Only what reached " .. ctx.who .. " while in the field is written here." }, RCX, gl.line)

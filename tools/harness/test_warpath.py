@@ -2906,21 +2906,6 @@ PENDING_SAFE = (
     (r"^campaigns", "tex", "L", "bottom", 6, "tex on the left page past its bottom edge"),
     (r"^campaigns", "tex", "R", "left", 5, "tex on the right page past its left edge"),
     (r"^campaigns", "text", "L", "right", 9, "text on the left page past its right edge"),
-    (r"^ledger 1$", "color", "L", "left right", 15, "color on the left page past its left and right edges", "real"),
-    (r"^ledger 1$", "text", "L", "bottom", 10, "text on the left page past its bottom edge"),
-    (r"^ledger 2$", "color", "R", "left right", 5, "color on the right page past its left and right edges"),
-    (r"^ledger 3$", "color", "R", "left", 5, "color on the right page past its left edge"),
-    (r"^ledger 4$", "color", "R", "left", 10, "color on the right page past its left edge"),
-    (r"^ledger 4$", "text", "L", "bottom", 16, "text on the left page past its bottom edge"),
-    (r"^ledger 5$", "color", "L", "right", 10, "color on the left page past its right edge"),
-    (r"^ledger 5$", "color", "R", "left", 8, "color on the right page past its left edge"),
-    (r"^ledger 5$", "text", "L", "right", 10, "text on the left page past its right edge"),
-    (r"^ledger 6$", "color", "L", "right", 10, "color on the left page past its right edge"),
-    (r"^ledger 6$", "color", "R", "right", 7, "color on the right page past its right edge"),
-    (r"^ledger 6$", "text", "R", "left", 6, "text on the right page past its left edge"),
-    (r"^ledger 7$", "color", "L", "left", 7, "color on the left page past its left edge"),
-    (r"^ledger 7$", "color", "R", "right", 7, "color on the right page past its right edge"),
-    (r"^ledger 7$", "text", "R", "left", 6, "text on the right page past its left edge"),
 )
 
 
@@ -6511,28 +6496,6 @@ class LedgerPages(unittest.TestCase):
             out.append((r, tuple(sum(c[k] for c in px) / len(px) for k in range(3))))
         return out
 
-    def test_the_chosen_half_draws_pressed_and_the_other_raised(self):
-        ev = self.wow.eval
-        for page, seg in ((4, "ns.ChronLedger.LANDS.P.conts"),):    # the footer's: FooterSwitch below
-            with self.subTest(page=page):
-                self.page(page)
-                chosen = ev(f"{seg}.chosen")
-                (r1, c1), (r2, c2) = self.halves(seg)
-                on, off = (c1, c2) if chosen == 1 else (c2, c1)
-                self.assertLess(sum(on), sum(off) - 80, "the chosen half is dark, pressed in")
-                self.assertTrue(ev(f"{seg}.halves[{chosen}].well:IsShown()"), "the chosen half: our own pressed-in well")
-                self.assertFalse(ev(f"{seg}.halves[{chosen}].frame:IsShown()"), "with the template's button hidden")
-                self.assertFalse(ev(f"{seg}.halves[{3 - chosen}].well:IsShown()"))
-                self.assertTrue(ev(f"{seg}.halves[{3 - chosen}].frame:IsEnabled()"), "the other is a live button")
-                # one joined control: the halves touch
-                self.near(r1["box"][2], r2["box"][0], "the halves meet", 0.6)
-                # hovering the other half lights it and turns its label gold
-                o = f"{seg}.halves[{3 - chosen}]"
-                self.wow.run(f"{o}.frame:GetScript('OnEnter')({o}.frame)")
-                self.assertTrue(ev(f"{o}.frame.__hlLock"))
-                self.assertEqual([round(v * 255) for v in ev(f"{{{o}.label:GetTextColor()}}").values()][:3], [255, 209, 0])
-                self.wow.run(f"{o}.frame:GetScript('OnLeave')({o}.frame)")
-
     def fhalves(self, sw):
         """The footer switch's halves (Book.Footer): (record, mean colour above the label)."""
         out = []
@@ -6566,21 +6529,34 @@ class LedgerPages(unittest.TestCase):
         run(f"{al}:GetScript('OnLeave')({al})")
         self.assertEqual([round(v * 255) for v in ev(f"{{{al}.label:GetTextColor()}}").values()][:3], [206, 164, 96])
 
-    def test_a_click_on_the_chosen_half_does_nothing(self):
+    def test_the_continent_switch_is_the_kits_with_a_pressed_well(self):
+        # 3.8.5-test7: My Lands' Kalimdor / Eastern Kingdoms is the footer's
+        # switch (chosen half a dark pressed well, never a lit button), laid
+        # centred under the heading
         ev, run = self.wow.eval, self.wow.run
-        for page, seg, key in ((4, "ns.ChronLedger.LANDS.P.conts", "cont"),):   # the footer's: FooterSwitch
-            with self.subTest(page=page):
-                self.page(page)
-                chosen = ev(f"{seg}.chosen")
-                h = f"{seg}.halves[{chosen}]"
-                self.assertFalse(ev(f"{h}.frame:IsMouseEnabled()"), "nothing to press: the chosen half takes no mouse")
-                before = ev(f"tostring(ns.ChronLedger.state.{key})")
-                sounds = len(self.wow.H.sounds or {}) if hasattr(self.wow.H, "sounds") else None
-                run(f"{h}.frame:GetScript('OnClick')({h}.frame)")
-                run(f"{h}.frame:GetScript('OnEnter')({h}.frame)")
-                self.assertEqual(ev(f"tostring(ns.ChronLedger.state.{key})"), before)
-                self.assertFalse(ev(f"{h}.frame.__hlLock"), "and doesn't light on hover")
-                self.assertTrue(ev(f"{h}.well:IsShown()"))
+        self.page(4)
+        S = "ns.ChronLedger.LANDS.P.conts"
+        chosen = ev(f"{S}.chosen")
+        self.assertEqual(chosen, 1, "Kalimdor, where Felwood is")
+        (r1, c1), (r2, c2) = self.fhalves(S)
+        self.assertLess(sum(c1), sum(c2) - 80, "the chosen half is dark, pressed in")
+        well = ev("ns.Book.ARTS.switch.well.y")
+        self.assertEqual(ev(f"math.floor({S}.halves[1].fill.__texcoord[3] * 512 + 0.5)"), well, "drawn from the well")
+        tl, br = self.rec(f"{S}.rim[1]")["box"], self.rec(f"{S}.rim[8]")["box"]
+        self.near((tl[0] + br[2]) / 2, 296, "the switch centred on the page", 1)
+        self.near((tl[1] + br[3]) / 2, 155, "under the heading", 1)
+        h, o = f"{S}.halves[1]", f"{S}.halves[2]"
+        self.assertFalse(ev(f"{h}:IsMouseEnabled()"), "nothing to press")
+        before = ev("ns.ChronLedger.state.cont")
+        run(f"{h}:GetScript('OnClick')({h})")
+        self.assertEqual(ev("ns.ChronLedger.state.cont"), before, "a click on the chosen half does nothing")
+        self.assertTrue(ev(f"{o}:IsMouseEnabled()") and ev(f"{o}:IsEnabled()"), "the other is a live button")
+        run(f"{o}:GetScript('OnEnter')({o})")
+        self.assertEqual([round(v * 255) for v in ev(f"{{{o}.label:GetTextColor()}}").values()][:3], [246, 206, 118])
+        run(f"{o}:GetScript('OnLeave')({o})")
+        run(f"{o}:GetScript('OnClick')({o})")
+        self.assertEqual(ev("ns.ChronLedger.state.cont"), 1415)
+        self.assertEqual(ev(f"{S}.chosen"), 2)
 
     def test_the_guild_spreads_all_characters_is_unavailable(self):
         ev, run = self.wow.eval, self.wow.run
@@ -6603,55 +6579,97 @@ class LedgerPages(unittest.TestCase):
 
     # -- each spread's geometry ---------------------------------------------------
     def test_spread_1_geometry(self):
+        # 3.8.5-test7: the approved Tally (kicker under the title, ink
+        # figures, eleven grouped rows with dot leaders, medals)
         self.page(1)
         P = "ns.ChronLedger.TALLY.P"
-        self.near(self.rec(f"{P}.kicker.caps.letters[1]")["baseline"], 104, "kicker")
-        self.near(self.rec(f"{P}.head.letters[1]")["baseline"], 140, "The Tally")
-        third = (510 - 82) / 3
+        ev = self.wow.eval
+        self.near(self.rec(f"{P}.head.letters[1]")["baseline"], 120, "The Tally")
+        self.near(self.rec(f"{P}.kicker.caps.letters[1]")["baseline"], 154, "kicker under the title")
+        third = (498 - 90) / 3
         for i in range(1, 4):
             g = self.rec(f"{P}.great[{i}]")
-            self.near(g["baseline"], 214, f"great figure {i}")
-            self.near((g["box"][0] + g["box"][2]) / 2, 82 + third * (i - 1) + third / 2, f"great figure {i} centred", 1.5)
-            self.near(self.rec(f"{P}.caps[{i}].letters[1]")["baseline"], 234, "caption")
+            self.near(g["baseline"], 205, f"great figure {i}")
+            self.near((g["box"][0] + g["box"][2]) / 2, 90 + third * (i - 1) + third / 2, f"great figure {i} centred", 1.5)
+            self.assertEqual([round(v * 255) for v in ev(f"{{{P}.great[{i}]:GetTextColor()}}").values()][:3],
+                             [46, 28, 10], "in ink")
+            self.near(self.rec(f"{P}.caps[{i}].letters[1]")["baseline"], 226, "caption")
+        ys = [252, 271, 290, 315, 340, 359, 378, 397, 422, 441, 460]
         for i in range(1, 12):
             lab = self.rec(f"{P}.rows[{i}].label")
-            self.near(lab["baseline"], 266 + 21 * (i - 1), f"tally row {i}")
+            self.near(lab["baseline"], ys[i - 1], f"tally row {i}")
             self.near(lab["box"][0], 106, "tally label x")
+            dots = self.rec(f"{P}.rows[{i}].dots")
+            self.assertTrue(set(dots["text"]) == {"."}, "a dotted leader")
+            self.assertGreater(dots["box"][0], lab["box"][2], "the dots start after the label")
+        self.assertEqual(ev(f"{P}.rows[3].quiet:GetText()"), "none", "a row with no value yet is kept")
         self.near(self.rec(f"{P}.rows[1].value.twin")["box"][2], 486, "tally value right edge")
-        self.near(self.rec(f"{P}.multiSub.caps.letters[1]")["baseline"], 503, "Multi-kills")
-        self.near(self.rec(f"{P}.multi[1].fig.fig")["baseline"], 533, "multi-kill figures")
-        self.near(self.rec(f"{P}.streakSub.caps.letters[1]")["baseline"], 589, "Streaks")
+        self.near(self.rec(f"{P}.multiHead.sub.caps.letters[1]")["baseline"], 487, "Multi-kills")
+        self.near(self.rec(f"{P}.streakHead.sub.caps.letters[1]")["baseline"], 574, "Streaks")
+        # a medal reached: a filled disc with its count; not yet: rings only
+        won = self.rec(f"{P}.multi[1].medal.fill")
+        self.near((won["box"][1] + won["box"][3]) / 2, 521, "multi-kill medals")
+        self.assertTrue(ev(f"{P}.multi[1].medal.fig:IsShown()"))
+        self.assertFalse(ev(f"{P}.multi[4].medal.fill:IsShown()"), "Bloodbath not reached: no disc")
+        self.assertTrue(ev(f"{P}.multi[4].medal.outer.tex[1]:IsShown()"), "but its ring")
+        bottom = max(self.rec(f"{P}.streaks[5].names[2]")["ink"][3], self.rec(f"{P}.streaks[1].names[1]")["ink"][3])
+        self.assertLessEqual(bottom, 654, "the medals clear the footer row")
         r = self.rec(f"{P}.recs[1].label")
         self.near(r["baseline"], 162, "first record")
         self.near(r["box"][0], 600, "record label x")
         self.near(self.rec(f"{P}.details[1]")["box"][0], 612, "record detail x")
-        self.near(self.rec(f"{P}.details[1]")["baseline"], 179, "record detail y")
+        self.near(self.rec(f"{P}.details[1]")["baseline"], 180, "record detail y")
         self.near(self.rec(f"{P}.recs[2].label")["baseline"], 206, "records 44 apart")
+        self.assertLessEqual(self.rec(f"{P}.recs[1].value.twin")["box"][2], 1000.5, "record values end at 1000")
 
     def test_spread_2_geometry(self):
         self.wow.H.now = self.wow.eval("time({ year = 2026, month = 11, day = 27, hour = 12 })")
         self.page(2)
         P = "ns.ChronLedger.HOURS.P"
-        step = (510 - 82 - 80) / 6
+        ev = self.wow.eval
+        step = (498 - 90 - 80) / 6
         for i in range(1, 8):
-            part = "fig" if self.wow.eval(f"{P}.dayFigs[{i}].fig:IsShown()") else "dash"
+            part = "fig" if ev(f"{P}.dayFigs[{i}].fig:IsShown()") else "dash"
             f = self.rec(f"{P}.dayFigs[{i}].{part}")
             self.near(f["baseline"], 532, "weekday figure")
-            self.near((f["box"][0] + f["box"][2]) / 2, 122 + step * (i - 1), f"weekday {i} centred", 1.5)
-        self.near(self.rec(f"{P}.title.letters[1]")["baseline"], 162, "month title")
+            self.near((f["box"][0] + f["box"][2]) / 2, 130 + step * (i - 1), f"weekday {i} centred", 1.5)
+        self.near(self.rec(f"{P}.title.letters[1]")["baseline"], 163, "month title")
+        # both month arrows always (disabled at the ends of the war)
+        self.assertTrue(ev(f"{P}.prevM:IsShown()") and ev(f"{P}.nextM:IsShown()"))
+        cw = (1004 - 598) / 7
         # November 2026 starts on a Sunday: the 16th is the first cell of the fourth row
-        cell = self.rec(f"{P}.cells[16].day")
-        self.near(cell["box"][0], 586 + 5, "Monday's cell")
-        self.near(cell["baseline"], 202 + 3 * 62 + 15, "the 16th's row")
-        k = self.rec(f"{P}.cells[24].k")
-        self.near(k["baseline"], 202 + 4 * 62 + 44, "kills:deaths baseline")
-        self.assertTrue(self.wow.eval(f"{P}.cells[24].under:IsShown()"), "the bloodiest day underlined")
-        self.assertIn("The bloodiest night: Tuesday, November 24, three slain", self.texts())
+        quiet = ev(f"{P}.cells[16].num:IsShown()")
+        cell = self.rec(f"{P}.cells[16].{'num' if quiet else 'small'}")
+        if quiet:
+            self.near((cell["box"][0] + cell["box"][2]) / 2, 598 + cw / 2, "a quiet day centred in its cell", 1.5)
+            self.near(cell["baseline"], 205 + 3 * 47 + 25, "the 16th's row")
+        else:
+            self.near(cell["box"][0], 598 + 3, "Monday's cell")
+            self.near(cell["baseline"], 205 + 3 * 47 + 13, "the 16th's row")
+        # the 24th: three slain, a red seal at its cell's centre, chosen (the
+        # month's bloodiest) and ringed
+        seal = self.rec(f"{P}.cells[24].kill.fill")
+        self.near((seal["box"][0] + seal["box"][2]) / 2, 598 + cw + cw / 2, "the seal centred", 1)
+        self.near((seal["box"][1] + seal["box"][3]) / 2, 205 + 4 * 47 + 32, "the seal's row", 1)
+        self.assertEqual(ev(f"{P}.cells[24].kill.fig:GetText()"), "3")
+        self.assertEqual(ev("ns.ChronLedger.state.calDay"), "2026-11-24")
+        ring = self.rec(f"{P}.chosen.tex[1]")
+        self.assertTrue(ev(f"{P}.chosen.tex[1]:IsShown()"))
+        texts = self.texts()
+        self.assertIn("Red seal: the day's kills. Black: its deaths. A dash: in the field, no blood.", texts)
+        self.near(self.rec(f"{P}.dayHead.caps.letters[1]")["baseline"], 567, "the chosen day's heading")
+        self.assertEqual(ev(f"{P}.figs[1].fig:GetText()"), "3", "the chosen day's slain")
+        self.near(self.rec(f"{P}.figs[1].fig")["baseline"], 614, "the chosen day's figures")
+        # clicking another day of blood chooses it
+        days = [d for d in range(1, 31) if ev(f"{P}.cells[{d}].kill.fill:IsShown() or {P}.cells[{d}].death.fill:IsShown()")]
+        other = [d for d in days if d != 24][0]
+        self.wow.run(f"local h = {P}.cells[{other}].hot h:GetScript('OnClick')(h)")
+        self.assertEqual(ev("ns.ChronLedger.state.calDay"), "2026-11-%02d" % other)
 
     def test_spread_3_geometry(self):
         self.page(3)
         P = "ns.ChronLedger.CLASSES.P3"
-        for side, x0 in (("L", 82), ("R", 586)):
+        for side, x0 in (("L", 90), ("R", 598)):
             for i in range(1, 11):
                 tile = self.rec(f"{P}.{side}.rows[{i}].tile.parts[2]")
                 self.near(tile["box"][0], x0 + 2, "tile x")
@@ -6659,36 +6677,33 @@ class LedgerPages(unittest.TestCase):
                 self.near(self.rec(f"{P}.{side}.rows[{i}].name")["box"][0], x0 + 42, "class name x")
         self.assertEqual(self.wow.eval(f"{P}.L.rows[1].name:GetText()"), "Paladins")
         bar = self.rec(f"{P}.L.rows[1].bar.body")
-        self.near(bar["box"][0], 82 + 190, "bar start")
-        self.near(bar["box"][2], 82 + 190 + (510 - 272 - 40), "the longest bar's end")
+        self.near(bar["box"][0], 90 + 190, "bar start")
+        self.near(bar["box"][2], 90 + 190 + (498 - 280 - 40), "the longest bar's end")
 
     def test_spread_4_geometry(self):
         self.page(4)
         P = "ns.ChronLedger.LANDS.P"
         ev = self.wow.eval
         self.assertEqual(ev("ns.ChronLedger.state.cont"), 1414, "opens on the continent you're on (Felwood)")
-        self.wow.run(f"{P}.contBtns[2].frame:GetScript('OnClick')()")
+        self.wow.run(f"local h = {P}.contBtns[2] h:GetScript('OnClick')(h)")
         self.paint()
         self.assertEqual(ev("ns.ChronLedger.state.cont"), 1415)
         self.assertEqual(ev("ns.ChronLedger.state.land"), 1423, "the bloodiest land of the continent")
-        for (r, _), x in zip(self.halves(f"{P}.conts"), (144, 296)):
-            box = r["box"]
-            self.near(box[0], x, "continent button x")
-            self.near(box[1], 140, "continent button top")
         row = self.rec(f"{P}.rows[1].pick")
         self.near(row["baseline"], 146, "first land")
-        self.near(row["box"][0], 590, "land name x")
+        self.near(row["box"][0], 606, "land name x")
         self.near(self.rec(f"{P}.title.letters[1]")["baseline"], 340, "land heading")
         self.near(self.rec(f"{P}.figs[1]")["baseline"], 404, "land figures")
         self.near(self.rec(f"{P}.reck[1].label")["baseline"], 460, "land rows")
         self.near(self.rec(f"{P}.reck[1].label")["box"][0], 610, "land row x")
+        self.assertTrue(ev(f"{P}.reck[1].rule:IsShown()"), "the account keeps test6's hairline leaders (the mock)")
         self.near(self.rec(f"{P}.topLabel")["baseline"], 614, "slain most here")
         self.assertEqual(ev(f"{P}.topName.name:GetText()"), "Bainekx Execute")
         # the mark sits at the land's rect centre on the continent, inside the picture
         pic = [ev(f"{P}.pic[{i}]") for i in range(1, 5)]
-        self.near(pic[1], 166, "picture top")
-        self.assertLessEqual(pic[3], 500 + 0.01)
-        self.assertLessEqual(pic[2], 428 + 0.01)
+        self.near(pic[1], 180, "picture top")
+        self.assertLessEqual(pic[1] + pic[3], 626 + 0.01)
+        self.assertLessEqual(pic[2], 410 + 0.01)
         self.near(pic[0] + pic[2] / 2, 296, "picture centred")
         x, y = ev(f"{P}.placed[1].x"), ev(f"{P}.placed[1].y")
         self.assertTrue(pic[0] < x < pic[0] + pic[2] and pic[1] < y < pic[1] + pic[3])
@@ -6698,8 +6713,37 @@ class LedgerPages(unittest.TestCase):
         crop = [ev(f"ns.ChronLedger.LANDS.Crop(1415)[{i}]") for i in range(1, 5)]
         self.near(x, pic[0] + ((l + r) / 2 - crop[0]) / (crop[1] - crop[0]) * pic[2], "mark x", 0.01)
         self.near(y, pic[1] + ((t + b) / 2 - crop[2]) / (crop[3] - crop[2]) * pic[3], "mark y", 0.01)
+        # the chosen land: its name in capitals under its ring, no figures on the map
+        self.assertTrue(ev(f"{P}.chosenName.letters[1]:IsShown()"), "the chosen land named under its ring")
+        chosen = [i for i in range(1, ev(f"{P}.crosses") + 1) if ev(f"{P}.placed[{i}].id") == 1423][0]
+        self.assertIsNone(ev(f"{P}.figBoxes[{chosen}]"), "the chosen land's figures are the right page's")
         self.wow.run(f"{P}.rows[2]:GetScript('OnClick')({P}.rows[2])")
         self.assertEqual(ev("ns.ChronLedger.state.land"), 1431, "a row chooses its land")
+
+    def test_my_lands_hover_marks_the_row_and_the_cross(self):
+        # new in the approved mock: hovering a land (its row or its cross)
+        # bands the row with a pointer and rings the cross; the chosen land's
+        # own row keeps its band and gets no hover ring
+        self.page(4)
+        P = "ns.ChronLedger.LANDS.P"
+        ev, run = self.wow.eval, self.wow.run
+        n = ev(f"#{P}.rows")
+        other = [i for i in range(1, n + 1) if ev(f"{P}.rows[{i}]:IsShown()") and
+                 ev(f"{P}.rows[{i}].land") != ev("ns.ChronLedger.state.land") and ev(f"{P}.spots[{P}.rows[{i}].land]")][0]
+        r = f"{P}.rows[{other}]"
+        self.assertFalse(ev(f"{P}.hoverRing.tex[1]:IsShown()"))
+        run(f"{r}:GetScript('OnEnter')({r})")
+        self.assertTrue(ev(f"{r}.hover.strips[1] and {r}.hover.strips[1][1]:IsShown()"), "the row's band")
+        self.assertTrue(ev(f"{r}.pointer.rows[1]:IsShown()"), "and its pointer")
+        self.assertTrue(ev(f"{P}.hoverRing.tex[1]:IsShown()"), "the cross ringed")
+        self.paint()
+        ring = self.rec(f"{P}.hoverRing.tex[1]")
+        sp = (ev(f"{P}.spots[{r}.land].x"), ev(f"{P}.spots[{r}.land].y"))
+        self.assertLess(abs((ring["box"][0] + ring["box"][2]) / 2 - sp[0]), 20, "round its own cross")
+        run(f"{r}:GetScript('OnLeave')({r})")
+        self.assertFalse(ev(f"{P}.hoverRing.tex[1]:IsShown()"))
+        self.assertFalse(ev(f"{r}.pointer.rows[1]:IsShown()"))
+        self.assertIsNone(self.wow.H.errors)
 
     def test_spread_5_geometry(self):
         self.page(5)
@@ -6707,14 +6751,15 @@ class LedgerPages(unittest.TestCase):
         self.near(self.rec(f"{P}.slain.sub.caps.letters[1]")["baseline"], 162, "Slain most")
         n = self.rec(f"{P}.slain.rows[1].name.name")
         self.near(n["baseline"], 210, "first foe")
-        self.near(n["box"][0], 114, "foe name x")
+        self.near(n["box"][0], 116, "foe name x")
+        self.assertLessEqual(self.rec(f"{P}.slain.rows[1].tile.parts[2]")["box"][2], 116 - 6, "the tile clear of the name")
         self.assertEqual(self.wow.eval(f"{P}.slain.rows[1].name.name:GetText()"), "Bainekx Execute")
         self.near(self.rec(f"{P}.slain.rows[1].guild")["box"][0], 290, "guild x")
-        self.near(self.rec(f"{P}.slain.rows[1].last")["box"][2], 466, "date right edge")
-        self.near(self.rec(f"{P}.slain.rows[1].count.fig.twin")["box"][2], 510, "count right edge")
+        self.near(self.rec(f"{P}.slain.rows[1].last")["box"][2], 462, "date right edge")
+        self.near(self.rec(f"{P}.slain.rows[1].count.fig.twin")["box"][2], 494, "count right edge")
         self.near(self.rec(f"{P}.struck.sub.caps.letters[1]")["baseline"], 210 + 3 * 26 + 22, "Struck down")
         self.near(self.rec(f"{P}.secs[1].caps.letters[1]")["baseline"], 164, "Their levels")
-        self.near(self.rec(f"{P}.secs[1].caps.letters[1]")["box"][0], 598, "section title x")
+        self.near(self.rec(f"{P}.secs[1].caps.letters[1]")["box"][0], 616, "section title x")
         self.near(self.rec(f"{P}.bars[1].label")["baseline"], 190, "first level row")
         self.assertEqual(self.wow.eval(f"{P}.bars[1].label:GetText()"), "60")
         self.wow.run(f"{P}.secs[1]:GetScript('OnClick')({P}.secs[1])")
@@ -6724,46 +6769,63 @@ class LedgerPages(unittest.TestCase):
     def test_spread_6_and_7_geometry(self):
         self.page(6)
         P = "ns.ChronLedger.WILDS.P6"
+        ev = self.wow.eval
         self.near(self.rec(f"{P}.fig")["baseline"], 200, "the wilds' figure")
-        self.assertEqual(self.wow.eval(f"{P}.fig:GetText()"), "2")
+        self.assertEqual(ev(f"{P}.fig:GetText()"), "2")
         self.near(self.rec(f"{P}.sub.caps.letters[1]")["baseline"], 262, "What killed")
-        self.near(self.rec(f"{P}.causeRows[1].quiet17")["baseline"], 316, "the first cause")
-        self.assertEqual(self.wow.eval(f"{P}.causeRows[1].quiet17:GetText()"), "Not recorded")
+        self.near(self.rec(f"{P}.causes.cur.rows[1].quiet17")["baseline"], 326, "the first cause")
+        self.assertEqual(ev(f"{P}.causes.cur.rows[1].quiet17:GetText()"), "Not recorded")
+        # the frame fitted to its one row (Book.Frame's least height), the
+        # note under it and the printed skull below, clear of the 34's caption
+        rect = [ev(f"{P}.causes.cur.rect[{i}]") for i in range(1, 5)]
+        self.assertEqual(rect, [92, 278, 498, 358], "fitted to one row (Book.Frame's least height)")
+        note = self.rec(f"{P}.note.strs[1]")
+        self.assertGreater(note["box"][1], rect[3], "the note under the frame")
+        note_text = " ".join(ev(f"{P}.note.strs[{i}]:GetText()") for i in range(1, ev(f"{P}.note.n") + 1))
+        self.assertEqual(note_text, "What struck each blow is written from this version on; the two before it went unrecorded.")
+        skull = self.rec(f"{P}.skull.mod")
+        self.assertGreater(skull["box"][1], note["box"][3], "the skull below the note")
+        self.assertLessEqual(skull["box"][3], 654, "and above the footer")
+        # nothing under or touching the 34 (Joe saw an overlap there): its
+        # caption's capitals start below the figure's ink
+        fig = self.rec(f"{P}.fig")
+        self.assertLessEqual(fig["ink"][3], 222 - 8 - 2, "the caption clear of the 34")
         self.near(self.rec(f"{P}.landRows[1].name")["baseline"], 186, "first wilds land")
         self.assertIn("The wilds take Lethality most often at seven in the evening.", self.texts())
         self.page(7)
         P = "ns.ChronLedger.WILDS.P7"
         self.near(self.rec(f"{P}.kicker.caps.letters[1]")["baseline"], 156, "the guild's kicker")
-        n = self.rec(f"{P}.rows[1].name.name")
+        n = self.rec(f"{P}.roster.cur.rows[1].name.name")
         self.near(n["baseline"], 216, "first guildmate")
-        self.near(n["box"][0], 114, "guildmate x")
-        self.near(self.rec(f"{P}.rows[2].name.name")["baseline"], 262, "46 apart")
-        me = [i for i in (1, 2) if self.wow.eval(f"{P}.rows[{i}].frame.e.me")]
+        self.near(n["box"][0], 136, "guildmate x")
+        self.near(self.rec(f"{P}.roster.cur.rows[2].name.name")["baseline"], 262, "46 apart")
+        me = [i for i in (1, 2) if ev(f"{P}.roster.cur.rows[{i}].frame.e.me")]
         self.assertEqual(len(me), 1)
-        self.assertTrue(self.wow.eval(f"{P}.rows[{me[0]}].you:IsShown()"))
+        self.assertTrue(ev(f"{P}.roster.cur.rows[{me[0]}].you:IsShown()"))
+        mates = ev(f"#ns.ChronLedger.Data(false).guild.mates")
+        self.assertEqual(ev(f"{P}.roster.cur.rect[4]"), max(172 + 80, 216 + (mates - 1) * 46 + 30), "fitted to the roster")
+        self.assertTrue(ev(f"{P}.blades.mod:IsShown()"), "the crossed blades below it")
         texts = " ".join(self.texts())
         self.assertIn("Guild Master", texts)
         self.assertIn("John", texts)
         self.assertNotIn("secret officer words", texts, "never the officer note")
         self.near(self.rec(f"{P}.landRows[1].name")["baseline"], 186, "first guild land")
 
-    def test_the_geometry_tables_are_the_specs(self):
-        spec = (Path(__file__).resolve().parents[2] / "docs" / "design" / "chronicle-ledger.md").read_text(encoding="utf-8")
-        for needle in ("at (74, 676) and (995, 676)", "240 × 26 control, top-left at (250, 675)", "(296, 104)",
-                       "Centre (296, 296), radius 108", "Cells are 61.6 × 62 from y 202", "42 apart from y 170",
-                       "(576, 104)–(1025, 300)", "(576, 146)–(1025, 668)", "(72, 276)–(518, 668)",
-                       "(576, 146)–(1025, 452)", "(72, 172)–(518, 664)", "(576, 146)–(1025, 430)"):
-            self.assertIn(needle, spec)
+    def test_the_geometry_tables_sit_inside_the_safe_rects(self):
+        # 3.8.5-test7: the printed frames inside Book.FRAME (the spec's test6
+        # rects, docs/design/chronicle-ledger.md, reached the fray)
         ev = self.wow.eval
         rect = lambda path: [ev(f"ns.ChronLedger.{path}[{i}]") for i in range(1, 5)]
-        self.assertEqual([ev(f"ns.ChronLedger.G.toggle.{k}") for k in ("x", "y", "w", "h")], [250, 675, 240, 26])
+        fr = {k: [ev(f"ns.Book.FRAME.{k}[{i}]") for i in range(1, 5)] for k in ("L", "R")}
         self.assertEqual([ev(f"ns.ChronLedger.HOURS.wheel.{k}") for k in ("cx", "cy", "r")], [296, 296, 108])
-        self.assertEqual(rect("LANDS.list.sheet"), [576, 104, 1025, 300])
-        self.assertEqual(rect("CLASSES.who.sheet"), [576, 146, 1025, 668])
-        self.assertEqual(rect("WILDS.wilds.sheet"), [72, 276, 518, 668])
-        self.assertEqual(rect("WILDS.where.sheet"), [576, 146, 1025, 452])
-        self.assertEqual(rect("WILDS.guild.sheet"), [72, 172, 518, 664])
-        self.assertEqual(rect("WILDS.glands.sheet"), [576, 146, 1025, 430])
+        for path in ("LANDS.list.sheet", "CLASSES.who.sheet", "WILDS.where.sheet", "WILDS.glands.sheet"):
+            r = rect(path)
+            with self.subTest(sheet=path):
+                self.assertTrue(fr["R"][0] <= r[0] and fr["R"][1] <= r[1] and r[2] + 1 <= fr["R"][2] and r[3] + 1 <= fr["R"][3], r)
+        for path in ("WILDS.wilds.sheet", "WILDS.guild.sheet"):
+            r = [ev(f"ns.ChronLedger.{path}[{i}]") for i in range(1, 4)]
+            with self.subTest(sheet=path):
+                self.assertTrue(fr["L"][0] <= r[0] and fr["L"][1] <= r[1] and r[2] + 1 <= fr["L"][2], r)
 
     # -- 3.8.5-test4, from Joe's screenshots ---------------------------------------
     @staticmethod
@@ -6791,7 +6853,7 @@ class LedgerPages(unittest.TestCase):
         pairs = {4: [("ns.ChronLedger.LANDS.P.heads[1]", "ns.ChronLedger.LANDS.P.heads[2]")],
                  5: [("ns.ChronLedger.CLASSES.P5.slain.heads[3]", "ns.ChronLedger.CLASSES.P5.slain.heads[4]"),
                      ("ns.ChronLedger.CLASSES.P5.struck.heads[3]", "ns.ChronLedger.CLASSES.P5.struck.heads[4]")],
-                 7: [("ns.ChronLedger.WILDS.P7.heads[1]", "ns.ChronLedger.WILDS.P7.heads[2]"),
+                 7: [("ns.ChronLedger.WILDS.P7.roster.cur.heads[1]", "ns.ChronLedger.WILDS.P7.roster.cur.heads[2]"),
                      ("ns.ChronLedger.WILDS.P7.landHeads[1]", "ns.ChronLedger.WILDS.P7.landHeads[2]")]}
         for n, ps in pairs.items():
             wow.run(f"ns.ChronLedger.state.page = {n} ns.Chron.Render()")
@@ -6857,6 +6919,15 @@ class LedgerPages(unittest.TestCase):
         self.assertEqual(guild["text"], "Bon Matin")
         self.assertIsNone(wow.H.errors)
 
+    def lands_boxes(self, P):
+        ev = self.wow.eval
+        n = ev(f"{P}.crosses")
+        box = lambda t: [ev(f"{t}[{k}]") for k in range(1, 5)]
+        crosses = [box(f"{P}.crossBoxes[{i}]") for i in range(1, n + 1)]
+        figs = [box(f"{P}.figBoxes[{i}]") if ev(f"{P}.figBoxes[{i}]") else None for i in range(1, n + 1)]
+        labels = [box(f"{P}.labelBoxes[{i}]") for i in range(1, ev(f"#{P}.labelBoxes") + 1)]
+        return n, crosses, figs, labels
+
     def test_kalimdors_northern_cluster_keeps_every_figure_clear(self):
         # Lethality's Felwood 1 . 5, Mount Hyjal 0 . 2 and Winterspring 3 . 3, at
         # the in-game scale: the client's crop is the whole continent, so the
@@ -6868,23 +6939,28 @@ class LedgerPages(unittest.TestCase):
         self.page(4)
         P = "ns.ChronLedger.LANDS.P"
         ev = self.wow.eval
-        n = ev(f"{P}.crosses")
+        n, crosses, figs, labels = self.lands_boxes(P)
         self.assertGreaterEqual(n, 3)
-        marks = [[ev(f"{P}.markBoxes[{i}][{k}]") for k in range(1, 5)] for i in range(1, ev(f"#{P}.markBoxes") + 1)]
-        labels = [[ev(f"{P}.labelBoxes[{i}][{k}]") for k in range(1, 5)] for i in range(1, ev(f"#{P}.labelBoxes") + 1)]
         xs = {ev(f"{P}.placed[{i}].id"): (ev(f"{P}.placed[{i}].x"), ev(f"{P}.placed[{i}].y")) for i in range(1, n + 1)}
         fw, hy = xs[1448], xs[2482]
         self.assertLess(abs(fw[0] - hy[0]) + abs(fw[1] - hy[1]), 45, "Felwood and Mount Hyjal close, as in game")
         pic = [ev(f"{P}.pic[{i}]") for i in range(1, 5)]
         for i in range(n):
-            fig = marks[n + i]
+            fig = figs[i]
+            if fig is None:
+                continue
             self.assertTrue(pic[0] <= fig[0] and fig[2] <= pic[0] + pic[2] and pic[1] <= fig[1] and fig[3] <= pic[1] + pic[3])
             for j in range(n):
                 if j != i:
-                    self.assertFalse(self.overlap(fig, marks[j]), f"figures {i + 1} on cross {j + 1}")
-                    self.assertFalse(self.overlap(fig, marks[n + j]), f"figures {i + 1} on figures {j + 1}")
+                    self.assertFalse(self.overlap(fig, crosses[j]), f"figures {i + 1} on cross {j + 1}")
+                    if figs[j]:
+                        self.assertFalse(self.overlap(fig, figs[j]), f"figures {i + 1} on figures {j + 1}")
             for b in labels:
                 self.assertFalse(self.overlap(fig, b), f"figures {i + 1} under a label")
+        # no name across the chosen land's ring (the mock's Mount Hyjal)
+        chosen = [i for i in range(n) if ev(f"{P}.placed[{i + 1}].id") == ev("ns.ChronLedger.state.land")][0]
+        for b in labels:
+            self.assertFalse(self.overlap(b, crosses[chosen]), f"label {b} across the chosen ring")
         self.assertIsNone(self.wow.H.errors)
 
     def test_my_lands_map_clears_the_key_and_its_labels_clear_everything(self):
@@ -6895,22 +6971,20 @@ class LedgerPages(unittest.TestCase):
             with self.subTest(continent=cont):
                 self.wow.run(f"ns.ChronLedger.state.cont = {cont} ns.ChronLedger.state.land = nil ns.Chron.Render()")
                 pic = [ev(f"{P}.pic[{i}]") for i in range(1, 5)]
-                self.assertLessEqual(pic[1] + pic[3], 664 - 20, "the map ends clear of the key's line")
-                labels = [[ev(f"{P}.labelBoxes[{i}][{k}]") for k in range(1, 5)] for i in range(1, ev(f"#{P}.labelBoxes") + 1)]
-                marks = [[ev(f"{P}.markBoxes[{i}][{k}]") for k in range(1, 5)] for i in range(1, ev(f"#{P}.markBoxes") + 1)]
+                self.assertLessEqual(pic[1] + pic[3], 646 - 20, "the map ends clear of the key's line")
+                n, crosses, figs, labels = self.lands_boxes(P)
                 self.assertTrue(labels)
                 # each land's figures clear every other land's cross
-                n = ev(f"{P}.crosses")
                 for i in range(n):
                     for j in range(n):
-                        if i != j:
-                            self.assertFalse(self.overlap(marks[n + i], marks[j]), f"figures {i + 1} on cross {j + 1}")
+                        if i != j and figs[i]:
+                            self.assertFalse(self.overlap(figs[i], crosses[j]), f"figures {i + 1} on cross {j + 1}")
                 for i, b in enumerate(labels):
                     self.assertGreaterEqual(b[0], pic[0])
                     self.assertLessEqual(b[2], pic[0] + pic[2])
                     self.assertGreaterEqual(b[1], pic[1])
                     self.assertLessEqual(b[3], pic[1] + pic[3])
-                    for o in marks + labels[:i]:
+                    for o in crosses + [f for f in figs if f] + labels[:i]:
                         self.assertFalse(self.overlap(b, o), f"label {b} runs into {o}")
                 # the crop holds every zone the client places on the continent
                 crop = [ev(f"ns.ChronLedger.LANDS.Crop({cont})[{k}]") for k in range(1, 5)]
@@ -6949,7 +7023,7 @@ class LedgerPages(unittest.TestCase):
                          [str(ev(f"__L.tally.{k}")) for k in ("kills", "deaths", "best")])
         self.assertEqual(ev(f"{P}.rows[1].value:GetText()"), "%.2f" % (ev("__L.tally.kills") / ev("__L.tally.deaths")))
         self.assertEqual(ev(f"{P}.rows[4].value:GetText()"), str(ev("__L.tally.wilds")))
-        self.assertEqual(ev(f"{P}.multi[1].fig.fig:GetText()"), str(ev("__L.multi[2]")))
+        self.assertEqual(ev(f"{P}.multi[1].medal.fig:GetText()"), str(ev("__L.multi[2]")))
 
     def test_every_spread_for_every_real_character(self):
         root = os.environ.get("WARPATH_WTF")
@@ -6980,11 +7054,12 @@ class LedgerPages(unittest.TestCase):
         ev = wow.eval
         P = "ns.ChronLedger.TALLY.P"
         self.assertEqual([ev(f"{P}.great[{i}]:GetText()") for i in (1, 2, 3)], ["28", "27", "6"])
-        want = ["1.04", "16", "none", "34", "1,402.6", "1,696", "22", "none yet", "none yet", "none yet", "none yet"]
+        # the mock's order: Flights taken beside the miles
+        want = ["1.04", "16", "none", "34", "1,402.6", "none yet", "1,696", "22", "none yet", "none yet", "none yet"]
         got = [ev(f"{P}.rows[{i}].value:IsShown() and {P}.rows[{i}].value:GetText() or {P}.rows[{i}].quiet:GetText()")
                for i in range(1, 12)]
         self.assertEqual(got, want)
-        fig = lambda p: ev(f"{p}.fig.fig:IsShown() and {p}.fig.fig:GetText() or '-'")
+        fig = lambda p: ev(f"{p}.medal.fig:IsShown() and {p}.medal.fig:GetText() or '-'")
         self.assertEqual([fig(f"{P}.multi[{i}]") for i in range(1, 5)], ["2", "1", "-", "-"])
         self.assertEqual([fig(f"{P}.streaks[{i}]") for i in range(1, 6)], ["4", "3", "-", "-", "-"])
         self.assertEqual(ev(f"{P}.recs[2].value:GetText()"), "8 slain")

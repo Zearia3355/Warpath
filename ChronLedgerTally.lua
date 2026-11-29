@@ -1,23 +1,29 @@
 -- Warpath: the Ledger's first spread (3.8.5): The Tally | Records
--- docs/design/chronicle-ledger.md, "1. The Tally | Records" (F1).
+-- docs/design/chronicle-ledger.md, "1. The Tally | Records" (F1); restyled
+-- for 3.8.5-test7 to the approved mock (review2 ledger round 13, the type
+-- session's Tally).
 local ADDON, ns = ...
 local Book, LG = ns.Book, ns.ChronLedger
-local Put, Set, Str = Book.Put, Book.Set, Book.Str
-local INK, FADED, RUBRIC, SHADOW = Book.INK, Book.FADED, Book.RUBRIC, Book.SHADOW
+local Put, Set, Str, Wpx = Book.Put, Book.Set, Book.Str, Book.Wpx
+local INK, FADED, RUBRIC = Book.INK, Book.FADED, Book.RUBRIC
 local L0, LR, CX, R0, RR, RCX = LG.G.L0, LG.G.LR, LG.G.CX, LG.G.R0, LG.G.RR, LG.G.RCX
 
 local myFull
 ns.OnBind(function() myFull = ns.myFull end)
 
--- The spec's numbers (render px; y are baselines).
+-- The approved mock's numbers, render px; y are baselines. The kicker sits
+-- under the title. The eleven rows keep test6's quiet ones ("none yet":
+-- Joe never agreed to hiding them), so they step 19 (the mock's 24 holds
+-- only its seven) in four groups 6 px apart, and the medals sit under them
+-- (Claude's call). Tier names at the mock's 13 px, the medal rows spanning
+-- the safe rect: Friz in game is wider than the mock's stand-in.
 local G = {
-    kicker = { y = 104, px = 12, rules = 40 },
-    head = 140,
-    great = { y = 214, px = 46, cap = 234, capPx = 11, rule = { 182, 240 } },
-    rows = { x0 = 106, x1 = 486, y = 266, step = 21, lpx = 16, vpx = 18 },
-    tiers = { gap = 6, fig = 30, px = 20, name = 15, namePx = 13, lh = 12, howPx = 13, after = 58, streaks = -2 },
-    rec = { head = 120, y = 162, x0 = 600, x1 = 1003, lpx = 17, vpx = 19, dx = 612, dy = 17, dpx = 14,
-            step = 44, plain = 30, bottom = 660, empty = 180 },
+    kicker = { y = 154, px = 12, rules = 40 },
+    great = { y = 205, px = 46, cap = 226, capPx = 11, rule = { 176, 231 } },
+    rows = { x0 = 106, x1 = 486, y = 252, step = 19, gap = 6, lpx = 16, vpx = 18, groups = { 3, 1, 4, 3 } },
+    tiers = { after = 27, how = 14, medal = 34, name = 62, lh = 12, namePx = 13, next = 87, x0 = 84, x1 = 502 },
+    rec = { head = 120, y = 162, x0 = 600, x1 = 1000, lpx = 17, vpx = 19, dx = 612, dy = 18, dpx = 13,
+            step = 44, plain = 30, bottom = 640, empty = 180 },
 }
 LG.TALLY = G
 
@@ -27,21 +33,25 @@ local STREAKS = { { "Bloodthirsty", 3 }, { "Rampage", 5 }, { "Warmonger", 10 }, 
     { "Legend of the Warpath", 20 } }
 for _, t in ipairs(STREAKS) do t[1] = ns.Phrases.STREAKS[t[2]] or t[1] t[3] = t[2] .. " in a row" end
 
--- The Tally's rows: label, value, definition (the spec's table).
+-- The Tally's rows: label, value, definition, "none yet" (else "none"), in
+-- the mock's groups: the fight, the wilds, the road, the corpse runs
+-- (Flights taken moved up beside the miles, as the mock has it).
 local function TallyRows(s)
     local t = s.tally
     local function N(v) return v > 0 and LG.Comma(v) or nil end
-    local kd
-    if t.deaths > 0 then kd = ("%.2f"):format(t.kills / t.deaths) elseif t.kills > 0 then kd = "\226\128\148" end
+    -- kills but no PvP death yet: said quietly, as the rows not counted yet
+    -- (was an em dash)
+    local kd = t.deaths > 0 and ("%.2f"):format(t.kills / t.deaths) or nil
+    local kdQuiet = t.deaths == 0 and t.kills > 0 and "no deaths yet" or nil
     return {
-        { "Kill-death ratio", kd, "Kills for each PvP death." },
+        { "Kill-death ratio", kd, "Kills for each PvP death.", nil, kdQuiet },
         { "Different foes slain", N(t.foes), "How many different enemies you've slain." },
         { "Kills avenged", N(t.avenged), "Kills that avenged your own fresh death." },
         { "Fell to the wilds", N(t.wilds), "Deaths not counted as PvP: to creatures, falls and the world." },
         { "Miles travelled", t.yards >= 1760 * 0.05 and LG.Comma(t.yards / 1760, 1) or nil, "Walked, ridden and flown." },
+        { "Flights taken", N(t.flights), "Flights started at a flight master.", true },
         { "Enemies sighted", N(t.sightings), "Enemy players seen." },
         { "Screenshots taken", N(t.shots), "Kill screenshots, on every character." },
-        { "Flights taken", N(t.flights), "Flights started at a flight master.", true },
         { "Corpse runs", N(t.runs), "Walks back to your body.", true },
         { "Released at a spirit healer", N(t.spirit), "Resurrections taken at a spirit healer.", true },
         { "Miles walked as a ghost", t.ghostYards >= 1760 * 0.05 and LG.Comma(t.ghostYards / 1760, 1) or nil,
@@ -51,31 +61,45 @@ end
 
 local P
 
-local function Tiers(F, list, n)
+local function Tiers(F, n)
     local cols = {}
     for i = 1, n do
-        cols[i] = { fig = LG.Num(F.L, G.tiers.px, RUBRIC), names = { Str(F.L, "narrow", G.tiers.namePx, INK),
-            Str(F.L, "narrow", G.tiers.namePx, INK) }, how = Str(F.L, "gari", G.tiers.howPx, FADED),
+        cols[i] = { medal = LG.Medal(F.L), names = { Str(F.L, "friz", G.tiers.namePx, INK),
+            Str(F.L, "friz", G.tiers.namePx, INK) },
             hot = LG.Hot(F.L, function(self)
                 LG.Tip(self.title)
+                LG.Tip(self.how, 0.8, 0.8, 0.8)
+                if (self.n or 0) > 0 then LG.Tip("Reached " .. LG.Times(self.n), 1, 0.82, 0) end
                 LG.Tip(self.last and ("Last reached " .. LG.Day(self.last)) or "Not reached yet", 0.8, 0.8, 0.8)
             end) }
     end
     return cols
 end
 
+-- A sub-heading, its note after it (small Friz) and a hairline to the
+-- column's end.
+local function TierHead(L)
+    return { sub = LG.Sub(L), how = Str(L, "friz", G.tiers.how, Book.FADED2), rule = Book.Solid(L, "ARTWORK", FADED, 0.3) }
+end
+local function LayTierHead(h, title, how, y)
+    local w = h.sub:Set(title, L0, y, nil)
+    Set(h.how, how)
+    Put(h.how, L0 + w + 12, y, "l")
+    local a = math.floor(L0 + w + 12 + Wpx(h.how) + 10)
+    h.rule:SetShown(a + 20 < LR)
+    Book.Box(h.rule, a, y - 4, math.max(a + 0.01, LR), y - 3)
+end
+
 local function Build(F)
     P = {}
     LG.TALLY.P = P
     local L, R = F.L, F.R
+    P.head = LG.Heading(L, "The Tally", CX, LG.G.head.y)
     P.kicker = LG.Kicker(L, G.kicker.px)
-    P.head = LG.Heading(L, "The Tally", CX, G.head)
     P.great, P.caps = {}, {}
     local third = (LR - L0) / 3
     for i = 1, 3 do
-        local fs = Book.Bold(Str(L, "garb", G.great.px, RUBRIC))
-        Book.Shadow(fs, SHADOW)
-        P.great[i] = fs
+        P.great[i] = Book.Bold(Str(L, "garb", G.great.px, INK))
         P.caps[i] = LG.Head(L, G.great.capPx, FADED)
         if i > 1 then
             local x = math.floor(L0 + third * (i - 1))
@@ -87,15 +111,14 @@ local function Build(F)
         P.rows[i] = LG.Row(L, G.rows.lpx, G.rows.vpx)
         P.rowHot[i] = LG.Hot(L, function(self) LG.Tip(self.label) LG.Tip(self.def, 0.8, 0.8, 0.8, true) end)
     end
-    P.multiSub, P.streakSub = LG.Sub(L), LG.Sub(L)
-    P.multiHow, P.streakHow = Str(L, "gari", 15, FADED), Str(L, "gari", 15, FADED)
-    P.multi, P.streaks = Tiers(F, MULTI, 4), Tiers(F, STREAKS, 5)
+    P.multiHead, P.streakHead = TierHead(L), TierHead(L)
+    P.multi, P.streaks = Tiers(F, #MULTI), Tiers(F, #STREAKS)
 
     LG.Heading(R, "Records", RCX, G.rec.head)
     P.recs, P.details, P.recHot = {}, {}, {}
     for i = 1, 13 do
         P.recs[i] = LG.Row(R, G.rec.lpx, G.rec.vpx)
-        P.details[i] = Str(R, "gari", G.rec.dpx, FADED)
+        P.details[i] = Str(R, "friz", G.rec.dpx, Book.FADED2)
         P.recHot[i] = LG.Hot(R, function(self)
             LG.Tip(self.label)
             LG.Tip(self.def, 0.8, 0.8, 0.8, true)
@@ -108,15 +131,18 @@ local function Build(F)
     Put(P.noRecords, RCX, G.rec.empty, "m")
 end
 
+-- A row of medals across the column, each with its name under it (two
+-- lines for the Legend). The how-line ("2 kills", "3 in a row") went into
+-- the tooltip, as the mock drops it from the page.
 local function LayTiers(cols, list, counts, last, y)
     local n = #list
-    local step = (LR - L0) / n
     local t = G.tiers
+    local step = (t.x1 - t.x0) / n
     for i, tier in ipairs(list) do
         local c = cols[i]
-        local cx = L0 + step * (i - 1) + step / 2
+        local cx = math.floor(t.x0 + step * (i - 1) + step / 2 + 0.5)
         local v = counts[tier[2]] or 0
-        c.fig:Set(v, cx, y, "m")
+        c.medal:Set(v, cx, y + t.medal)
         local lines = tier[1]:find("^Legend of") and { "Legend of", "the Warpath" } or { tier[1] }
         local yy = y + t.name
         for k = 1, 2 do
@@ -125,14 +151,13 @@ local function LayTiers(cols, list, counts, last, y)
             if lines[k] then
                 Set(fs, lines[k])
                 Book.Color(fs, v > 0 and INK or FADED)
+                fs:SetAlpha(v > 0 and 1 or 0.75)
                 Put(fs, cx, yy, "m")
                 yy = yy + t.lh
             end
         end
-        Set(c.how, tier[3])
-        Put(c.how, cx, yy + 1, "m")
-        c.hot.title, c.hot.last = tier[1], last[tier[2]]
-        Book.Box(c.hot, cx - step / 2 + 2, y - 20, cx + step / 2 - 2, yy + 4)
+        c.hot.title, c.hot.how, c.hot.n, c.hot.last = tier[1], tier[3], v, last[tier[2]]
+        Book.Box(c.hot, cx - step / 2 + 2, y + t.medal - 17, cx + step / 2 - 2, yy - 8)
     end
 end
 
@@ -154,7 +179,7 @@ local function LayTally(ctx)
     local s = ctx.s
     local t = s.tally
     local since = s.first and ("  \194\183  since " .. LG.Day(s.first, "short")) or ""
-    P.kicker:Set("The war of " .. ctx.who .. since, CX, G.kicker.y, G.kicker.rules)
+    P.kicker:Set("The war of " .. ctx.who .. since, CX, G.kicker.y, G.kicker.rules, L0 - 6, LR + 4)
     local third = (LR - L0) / 3
     local figs = { { t.kills, Faction(ctx) .. " slain" }, { t.deaths, "times fallen" }, { t.best, "best streak" } }
     for i, f in ipairs(figs) do
@@ -164,26 +189,27 @@ local function LayTally(ctx)
         P.caps[i]:Set(f[2]:upper(), cx, G.great.cap, "m")
     end
     local r = G.rows
-    local y = r.y
-    for i, row in ipairs(TallyRows(s)) do
-        local value = row[2] or (row[4] and "none yet" or "none")
-        P.rows[i]:Set(row[1], value, r.x0, r.x1, y, row[2] == nil)
-        local hot = P.rowHot[i]
-        hot.label, hot.def = row[1], row[3]
-        Book.Box(hot, r.x0, y - 16, r.x1, y + 5)
-        y = y + r.step
+    local y, i = r.y, 0
+    local rows = TallyRows(s)
+    for gi, n in ipairs(r.groups) do
+        for _ = 1, n do
+            i = i + 1
+            local row = rows[i]
+            local value = row[2] or row[5] or (row[4] and "none yet" or "none")
+            P.rows[i]:Set(row[1], value, r.x0, r.x1, y, row[2] == nil)
+            local hot = P.rowHot[i]
+            hot.label, hot.def = row[1], row[3]
+            Book.Box(hot, r.x0, y - 15, r.x1, y + 4)
+            y = y + r.step
+        end
+        if gi < #r.groups then y = y + r.gap end
     end
-    -- y is now where a twelfth row would sit
-    local sy = y - r.step + r.step + G.tiers.gap
-    local w = P.multiSub:Set("Multi-kills", L0, sy, nil)
-    Set(P.multiHow, "each within two minutes of the last")
-    Put(P.multiHow, L0 + w + 12, sy, "l")
-    LayTiers(P.multi, MULTI, s.multi, s.multiLast or {}, sy + G.tiers.fig)
-    sy = sy + G.tiers.fig + G.tiers.after + G.tiers.streaks
-    w = P.streakSub:Set("Streaks", L0, sy, nil)
-    Set(P.streakHow, "kills without dying")
-    Put(P.streakHow, L0 + w + 12, sy, "l")
-    LayTiers(P.streaks, STREAKS, s.streaks, s.streakLast or {}, sy + G.tiers.fig)
+    local sy = y - r.step + G.tiers.after       -- the last row's baseline, then the gap
+    LayTierHead(P.multiHead, "Multi-kills", "each within two minutes of the last", sy)
+    LayTiers(P.multi, MULTI, s.multi, s.multiLast or {}, sy)
+    sy = sy + G.tiers.next
+    LayTierHead(P.streakHead, "Streaks", "kills without dying", sy)
+    LayTiers(P.streaks, STREAKS, s.streaks, s.streakLast or {}, sy)
 end
 
 ---------------------------------------------------------------------------
@@ -284,10 +310,11 @@ local function LayRecords(ctx)
             if e[3] then
                 -- a long detail is cut short with "..." at the value's right edge
                 local text = e[3]
-                while Book.Measure("gari", g.dpx, text) > g.x1 - g.dx and #text > 4 do
-                    text = LG.Shorten(text)
-                end
                 Set(d, text)
+                while Wpx(d) > g.x1 - g.dx and #text > 4 do
+                    text = LG.Shorten(text)
+                    Set(d, text)
+                end
                 Put(d, g.dx, y + g.dy, "l")
             end
             hot.label, hot.def, hot.start, hot.shot = e[1], e[4], e[5], e[6]
@@ -307,4 +334,4 @@ local function Render(F, ctx)
     LayRecords(ctx)
 end
 
-LG.spreads[1] = { Build = Build, Render = Render, only = { 801, 664 } }
+LG.spreads[1] = { Build = Build, Render = Render, only = { 801, 640 } }

@@ -572,6 +572,9 @@ def standin(path, w, h, ss):
     lab = True
     if low == "questbg":
         d.rectangle([0, 0, w, h], fill=(214, 182, 128, 255))
+    elif low == "tempportraitalphamask":     # the client's white round mask (Warpath's step dot, medals, seals)
+        d.ellipse([0, 0, w - 1, h - 1], fill=(255, 255, 255, 255))
+        lab = False
     elif low == "ui-dialogbox-header":
         d.rectangle(box, fill=(26, 26, 28, 255), outline=(120, 120, 126, 255), width=max(1, 2 * ss))
     elif low.startswith("ui-spellbookicon-"):

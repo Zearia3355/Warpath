@@ -10,10 +10,12 @@ local L0, LR, CX, R0, RR, RCX = LG.G.L0, LG.G.LR, LG.G.CX, LG.G.R0, LG.G.RR, LG.
 local G = {
     classes = { y = 170, step = 42, tile = 30, name = 42, namePx = 18, bar = 190, room = 40, after = 28,
                 zero = 10, px = 20, foot = 12, footPx = 17, footLh = 21 },
-    foes = { y = 162, heads = 24, rows = 24, step = 26, gap = 22, name = 114, guild = 290, last = 466, count = 510,
-             guildRoom = 96, namePx = 17, px = 19, max = 6, nameGap = 8 },
-    who = { sheet = { 576, 146, 1025, 668 }, win = { 578, 150, 1023, 664 }, cord = { 1016, 156, 658 },
-            first = 164, x0 = 584, x1 = 999, inset = 14, section = 26, lh = 24, after = 8,
+    -- 3.8.5-test7: inside Book.SAFE / Book.FRAME (the tile at 84, the
+    -- counts ending at 494; the sheet's frame 592-1002, its foot at 650)
+    foes = { y = 162, heads = 24, rows = 24, step = 26, gap = 22, tile = 84, name = 116, guild = 290, last = 462,
+             count = 494, guildRoom = 92, namePx = 17, px = 19, max = 6, nameGap = 8 },
+    who = { sheet = { 592, 146, 1002, 650 }, win = { 594, 150, 1000, 646 }, cord = { 993, 156, 640 },
+            first = 164, x0 = 602, x1 = 980, inset = 14, section = 26, lh = 24, after = 8,
             labw = { 90, 180, 180 }, guildless = 190 },
 }
 LG.CLASSES = G
@@ -48,7 +50,7 @@ local function ClassTable(F, side)
     local col = side == "L" and RUBRIC or LG.DEATH
     for i = 1, 10 do
         t.rows[i] = { tile = LG.Tile(parent), name = Str(parent, "friz", G.classes.namePx, INK),
-            bar = LG.Bar(parent, col, side == "L" and 0.78 or 0.55), num = LG.Num(parent, G.classes.px, col) }
+            bar = LG.Bar(parent, col, side == "L" and 0.78 or 0.55), num = LG.Num(parent, G.classes.px, INK) }
     end
     t.foot = LG.Lines(parent, G.classes.footPx, FADED)
     return t
@@ -161,7 +163,7 @@ local function Block(L)
         local hot = LG.Hot(L, function(self) LG.FoeTip(self.f, self.e) end,
             function(self) if self.f and ns.Grudge.Get(self.f) then LG.OpenGrudge(self.f) end end)
         b.rows[i] = { tile = LG.Tile(L), name = LG.NameStr(L, G.foes.namePx), guild = Str(L, "gari", 15, FADED),
-            last = Str(L, "narrow", 14, FADED), count = LG.Num(L, G.foes.px, RUBRIC), hot = hot }
+            last = Str(L, "gari", 15, Book.FADED2), count = LG.Num(L, G.foes.px, INK), hot = hot }
     end
     return b
 end
@@ -177,7 +179,7 @@ end
 
 local function LayBlock(b, y, title, list, col, head)
     local g = G.foes
-    b.sub:Set(title, L0, y, LR)
+    b.sub:Set(title, g.tile, y, LR)
     y = y + g.heads
     b.heads[1]:Set("FOE", g.name, y, "l")
     b.heads[2]:Set("GUILD", g.guild, y, "l")
@@ -188,7 +190,7 @@ local function LayBlock(b, y, title, list, col, head)
     for i = 1, g.max do
         local r, e = b.rows[i], list[i]
         if e then
-            LG.SetTile(r.tile, e.c, L0 + 2, y - 17, 22)
+            LG.SetTile(r.tile, e.c, g.tile, y - 17, 22)
             r.name:Set(LG.Name(e.f) or e.n or "Unknown", e.c ~= "unknown" and e.c or nil, e.lv, g.name, y,
                 g.guild - g.name - g.nameGap)
             r.guild:SetShown(e.gu ~= nil)
@@ -201,9 +203,9 @@ local function LayBlock(b, y, title, list, col, head)
                 Set(r.last, LG.Day(e.last, "abbr"))
                 Put(r.last, g.last, y, "r")
             end
-            r.count:Set(e.count, g.count, y, "r", col)
+            r.count:Set(e.count, g.count, y, "r")
             r.hot.f, r.hot.e = e.f, e
-            Book.Box(r.hot, L0, y - 19, LR, y + 6)
+            Book.Box(r.hot, g.tile, y - 19, LR, y + 6)
             r.hot:Show()
             y = y + g.step
         else
@@ -253,7 +255,7 @@ local function BarRow(i)
         local f = CreateFrame("Frame", nil, ch)
         local o = { ch, w.win[1], w.win[2] }
         return { frame = f, label = Str(f, "friz", 16, INK), italic = Str(f, "gari", 16, FADED),
-            bar = LG.Bar(f, RUBRIC, 0.78, o[1], o[2], o[3]), num = LG.Num(f, 18, RUBRIC, o[1], o[2], o[3]),
+            bar = LG.Bar(f, RUBRIC, 0.78, o[1], o[2], o[3]), num = LG.Num(f, 18, INK, o[1], o[2], o[3]),
             faded = LG.Num(f, 17, FADED, o[1], o[2], o[3]) }
     end)
 end
