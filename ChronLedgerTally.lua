@@ -22,6 +22,9 @@ local G = {
     great = { y = 205, px = 46, cap = 226, capPx = 11, rule = { 176, 231 } },
     rows = { x0 = 106, x1 = 486, y = 252, step = 19, gap = 6, lpx = 16, vpx = 18, groups = { 3, 1, 4, 3 } },
     tiers = { after = 27, how = 14, medal = 34, name = 62, lh = 12, namePx = 13, next = 87, x0 = 86, x1 = 498 },
+    -- the streaks' grid: three columns, medal centres `first` and
+    -- `first + pitch` below the sub-heading, names `gap` px right of a medal
+    grid = { cols = 3, first = 28, pitch = 30, gap = 7 },
     rec = { head = 120, y = 162, x0 = 600, x1 = 1000, lpx = 17, vpx = 19, dx = 612, dy = 18, dpx = 13,
             step = 44, plain = 30, bottom = 640, empty = 180 },
 }
@@ -174,6 +177,40 @@ local function LayTiers(cols, list, counts, last, y)
     end
 end
 
+-- The streaks (3.8.5-test8 in game: five names in one row still ran
+-- together, 2-4 px apart): two rows, three then two, each medal with its
+-- name to its right in a column of its own (Claude's call: names under two
+-- rows of medals don't fit above the footer with the eleven rows kept).
+-- A name has its column's width less the medal; "Legend of the Warpath"
+-- takes two lines beside its medal.
+local function LayGrid(cols, list, counts, last, y)
+    local t, g = G.tiers, G.grid
+    local cw = (t.x1 - t.x0) / g.cols
+    for i, tier in ipairs(list) do
+        local c = cols[i]
+        local col, row = (i - 1) % g.cols, math.floor((i - 1) / g.cols)
+        local x0 = t.x0 + col * cw
+        local cx, cy = x0 + LG.MEDAL.r + 1, y + g.first + row * g.pitch
+        local v = counts[tier[2]] or 0
+        c.medal:Set(v, cx, cy)
+        local lines = tier[1]:find("^Legend of") and { "Legend of", "the Warpath" } or { tier[1] }
+        local yy = cy + (#lines == 2 and -1 or 5)
+        for k = 1, 2 do
+            local fs = c.names[k]
+            fs:SetShown(lines[k] ~= nil)
+            if lines[k] then
+                Set(fs, lines[k])
+                Book.Color(fs, v > 0 and INK or FADED)
+                fs:SetAlpha(v > 0 and 1 or 0.75)
+                Put(fs, cx + LG.MEDAL.r + g.gap, yy, "l")
+                yy = yy + t.lh
+            end
+        end
+        c.hot.title, c.hot.how, c.hot.n, c.hot.last = tier[1], tier[3], v, last[tier[2]]
+        Book.Box(c.hot, x0, cy - LG.MEDAL.r - 1, x0 + cw - 2, cy + LG.MEDAL.r + 1)
+    end
+end
+
 local function Faction(ctx)
     if not ctx.account then
         local foe = ns.faction and ns.faction.foe
@@ -222,7 +259,7 @@ local function LayTally(ctx)
     LayTiers(P.multi, MULTI, s.multi, s.multiLast or {}, sy)
     sy = sy + G.tiers.next
     LayTierHead(P.streakHead, "Streaks", "kills without dying", sy)
-    LayTiers(P.streaks, STREAKS, s.streaks, s.streakLast or {}, sy)
+    LayGrid(P.streaks, STREAKS, s.streaks, s.streakLast or {}, sy)
 end
 
 ---------------------------------------------------------------------------
