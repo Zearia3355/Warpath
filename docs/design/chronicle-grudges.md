@@ -4,6 +4,22 @@ The Grudges tab, redesigned to match the Campaigns page (`chronicle.md`, the can
 
 **Status: settled** (Joe, 2026-11-27: "Settled"). The look is R2a. The title is settled as "Grudges" (relayed from the Ledger session; `chronicle.md` records it). Still to follow: the real class icons, which wait on Joe's in-game screenshot. See **Open**.
 
+## 3.8.5-test7: the approved review 2 look (built)
+
+Joe approved `review2/pages/combined_grudges.png` (2026-11-28). Its generator, `review2/pages/grud.py` (with `combined.py`), is the spec; `ChronGrudges.lua` GEOMETRY carries these numbers, pulled inside the kit's safe rects (`Book.SAFE`, `Book.FRAME`). Render px on the 1092×748 canvas; y are baselines unless named top. The older sections below describe test6.
+
+- **Left page:** "Grudges" and its kicker as before (y 120, 158).
+  - The list's printed frame (`Book.Sheet`): x 90–502 from y 176, as tall as its rows: 24 px head, 46 px a row, 34 px foot, at most to y 652. The window is 11 px inside it, from y 206 to 12 px above its foot; the bar's groove at x 480.
+  - Rows: tile (26 px) at x 106, 9 px below the row's top; name Friz 18 at x 142, baseline 22 below the top; level 6 px after it; the sub-line italic 15 at 39; tally or "no blood yet" right at x 474 (468 while the bar shows). The first row's top is y 209. The chosen row: the wash and two rubric hairlines from x 98, 44 px tall, and the ribbon across the frame's left edge (x 81–95).
+  - An unknown class: the blind-tooled tile with a faded "?" (mock `unknown_tile` "blind").
+  - Under a short list (frame foot above y 560): the how-to in italic 16, centred, 40 px under the frame, 20 px a line, wrapped at 368; the ornament 66 px under its first line.
+- **Right page:** the foe's name in red Morpheus small caps on the page title's baseline, y 124 (31 down to 25 until it fits 361 px); a known class's tile (30 px) 40 px before the name, none for an unknown one. Ornament y 141; who line y 167; "Held since" kicker y 190.
+  - The account: x 616–987, y 220, 246, 272, 298; values in bold ink, joined by leader dots on a 6 px grid.
+  - The note: a quill, then the hint or the note at x 644, y 332, rules y 336 and 358 (x 640–987); a long note keeps to two lines, the second ending "...".
+  - Encounters, y 416: test6's heading (Morpheus 21 with the ornament 13 below, half 90) above its frame, x 590–1003, y 438–654. Lines 23 px a line from baseline 473: the day ("Today", "Nov 21") in the gutter at x 612 on a day's first line, a faint rule above each new day; time at 664; glyph at 712; text at 724; the place (or for an inscription, the grudge's standing) right at 969, shortened or left out when the line is full.
+- **No grudge held:** the printed banner centred on x 296, y 272; "Lethality holds no grudge." y 380; the how-to from y 412 (italic 17, 21 px a line, wrapped at 358). The right page: "When a name is set down, / its account is kept here." (y 300, 324) over a small gilt diamond with rules (y 348). No Encounters.
+- **Footer:** Inscribe a name... alone from the left page's left; Waypoint to last sighting (disabled with no sighting) then Forgive from the right page's left. No count.
+
 ## Joe's picks
 
 - **Round 1** (G1 ledger, G2 feud, G3 roll, G4 blood debt; `directions.py`):
