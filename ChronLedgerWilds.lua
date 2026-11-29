@@ -306,6 +306,7 @@ LG.spreads[6] = { Build = Build6, Render = Render6, only = { 801, 648 } }
 ---------------------------------------------------------------------------
 
 local P7
+local REACHED = "as it reached you"
 
 local function MateTip(self)
     local e = self.e
@@ -316,7 +317,9 @@ local function MateTip(self)
     local desc = ns.Foes.Describe(e.level, nil, e.class, nil)
     if desc ~= "" then LG.Tip((e.level and "Level " or "") .. desc) end
     if e.rank then LG.Tip(e.rank, 0.8, 0.8, 0.8) end
+    if e.note and e.note ~= "" then LG.Tip("\226\128\156" .. e.note .. "\226\128\157", 0.8, 0.8, 0.8) end
     LG.Tip(e.kills .. " slain, " .. e.deaths .. " fallen", 1, 0.82, 0)
+    if e.pins and self.log then LG.Tip("Counted from the kills and deaths that reached you", 0.6, 0.6, 0.6) end
     if #(e.victims or {}) > 0 then
         LG.Tip("Slew:", 1, 1, 1)
         for i = 1, math.min(10, #e.victims) do
@@ -378,7 +381,7 @@ local function LayMates(guild)
     local y = g.first
     for i, e in ipairs(mates) do
         local r = MateRow(sheet, win, i)
-        r.frame.e = e
+        r.frame.e, r.frame.log = e, guild.log
         Book.Box(r.frame, win[1], y - 22, win[3], y + 24, ch, ox, oy)
         if e.me then r.band:Set(g.band[1], g.band[2], y - 21, y + 23, true, true) else r.band:Hide() end
         r.pointer:SetShown(e.me and true or false)
@@ -392,6 +395,14 @@ local function LayMates(guild)
         end
         local note = e.note and e.note ~= "" and ("\194\183 \226\128\156" .. e.note .. "\226\128\157") or nil
         local detail = e.rank and (e.rank .. (note and (" " .. note) or "")) or (note and note:sub(4)) or ""
+        -- guild sync: beside rows from the log, a row counted from the pins
+        -- that reached you says so, in place of its note (the tooltip keeps
+        -- it); the rank goes too when the line wouldn't fit in the frame
+        if e.pins and guild.log then
+            detail = e.rank and (e.rank .. " \194\183 " .. REACHED) or REACHED
+            Set(r.detail, detail)
+            if Wpx(r.detail) > win[3] - 8 - g.name then detail = REACHED end
+        end
         Set(r.detail, detail)
         Put(r.detail, g.name, y + 17, "l", ch, ox, oy)
         r.k:Set(e.kills, g.slain, y, "r")
@@ -441,7 +452,10 @@ local function Render7(F, ctx)
     end
     local g, gl = G.guild, G.glands
     local since = guild.first and ("  \194\183  since " .. LG.Day(guild.first, "short")) or ""
-    P7.kicker:Set("As it reached " .. ctx.who .. since, CX, g.kicker, 28, L0 - 6, LR + 4)
+    -- from the guild's war log (guild sync), the same on every character;
+    -- before it, only what reached this one
+    P7.kicker:Set((guild.log and "The guild's war log" or ("As it reached " .. ctx.who)) .. since,
+        CX, g.kicker, 28, L0 - 6, LR + 4)
     -- the heads are laid out at each draw, with the faces as they measure now
     LG.HeadPair(P7.landHeads[1], "SLAIN", gl.slain, P7.landHeads[2], "FALLEN", gl.fallen, gl.head,
         P7.lands.child, gl.win[1], gl.win[2])
@@ -449,7 +463,11 @@ local function Render7(F, ctx)
     PlaceEmblem(P7.blades, CX, foot)
     LayGuildLands(guild)
     P7.strip:Set(guild.hours or {})
-    P7.line:Set("Only what reached " .. ctx.who .. " while in the field is written here.", RCX, gl.line, LG.LINE_W, 18)
+    local mixed = false
+    for _, e in ipairs(guild.mates or {}) do if e.pins then mixed = true break end end
+    P7.line:Set(not guild.log and ("Only what reached " .. ctx.who .. " while in the field is written here.")
+        or mixed and "Rows marked \226\128\156as it reached you\226\128\157 count only the pins that reached you."
+        or "Every guildmate's war, as the guild's log holds it.", RCX, gl.line, LG.LINE_W, 18)
 end
 
 LG.spreads[7] = { Build = Build7, Render = Render7 }
