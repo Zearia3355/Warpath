@@ -1,0 +1,893 @@
+#!/usr/bin/env python3
+"""The guild war log's core (Log.lua, LogPack.lua, LogSeed.lua, the Ledger's
+guild pages), against the real addon code under Lua 5.1.
+
+    python tools/harness/test_log.py
+    WARPATH_WTF="...\\WTF\\Account\\NAME" python tools/harness/test_log.py   # also seeds real characters
+    python tools/harness/test_log.py LargeGuild                               # prints the sizes
+
+Saved data is never written: "saving" here serialises WarpathGlobal the way
+the client does (Lua source) into a temporary folder and boots a new client
+from it.
+"""
+
+import hashlib
+import os
+import random
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from harness import Wow  # noqa: E402
+
+CIRCLE = "guild:Horde:Test Guild"
+ROSTER = ["Tester", "Bob Smith", "Ann Lee", "Cid Roe"]
+DAY = 86400
+TMP = Path(tempfile.mkdtemp(prefix="warpath-log-"))
+# Load the addon from another folder (a mutated copy, to prove a test can fail).
+ADDON_DIR = os.environ.get("WARPATH_LOG_ADDON")
+
+# A Lua serialiser in the client's style (keys sorted so two runs compare),
+# which also counts the distinct constants the file would hold.
+SER = r"""
+function(v)
+    local out, consts, n = {}, {}, 0
+    local function C(x) if not consts[x] then consts[x] = true n = n + 1 end end
+    local function S(v, ind)
+        local t = type(v)
+        if t == "string" then C(v) out[#out + 1] = string.format("%q", v)
+        elseif t == "number" then C(v)
+            out[#out + 1] = (v == math.floor(v) and math.abs(v) < 2^53) and string.format("%d", v) or string.format("%.17g", v)
+        elseif t == "boolean" then out[#out + 1] = tostring(v)
+        elseif t == "table" then
+            local keys = {}
+            for k in pairs(v) do keys[#keys + 1] = k end
+            table.sort(keys, function(a, b)
+                if type(a) ~= type(b) then return type(a) < type(b) end
+                return a < b
+            end)
+            out[#out + 1] = "{\n"
+            for _, k in ipairs(keys) do
+                out[#out + 1] = ind .. "\t["
+                S(k, ind .. "\t")
+                out[#out + 1] = "] = "
+                S(v[k], ind .. "\t")
+                out[#out + 1] = ",\n"
+            end
+            out[#out + 1] = ind .. "}"
+        else out[#out + 1] = "nil" end
+    end
+    S(v, "")
+    return { table.concat(out), n }
+end"""
+
+
+def lua_str(s):
+    s = str(s)
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+
+def roster_lua(names):
+    rows = ",".join("{%s,%s,60,%s,%s}" % (lua_str(n), lua_str("Member"), lua_str("MAGE"), lua_str("")) for n in names)
+    return "__H.roster = {" + rows + "}"
+
+
+def boot(name="Tester", guild="Test Guild", roster=ROSTER, faction="Horde", saved=None, saved_global=None,
+         now=None, settle=10, db=None):
+    w = Wow(saved=saved, saved_global=saved_global, player={"name": name, "guild": guild, "faction": faction},
+            **({"addon_dir": ADDON_DIR} if ADDON_DIR else {}))
+    if now is not None:
+        w.H.now = now
+    if roster is not None:
+        w.run(roster_lua(roster))
+    if db:
+        w.run(db)
+    w.login(settle=settle)
+    return w
+
+
+def watch_seed(w):
+    """Serialise WarpathDB just before and after the seed (and the circle
+    load around it) runs: __seedBefore, __seedAfter."""
+    w.run(f"""__SER = {SER}
+        local real = ns.Log.SetCircle
+        ns.Log.SetCircle = function(...)
+            if __seedAfter then return real(...) end -- the first call, the one that seeds
+            __seedBefore = __SER(WarpathDB)[1]
+            local r = real(...)
+            __seedAfter = __SER(WarpathDB)[1]
+            return r
+        end""")
+
+
+def serialise(w, expr):
+    r = w.call(w.lua.eval(SER), w.eval(expr))
+    return r[1], r[2]
+
+
+def save_global(w, tag):
+    """Logout: the log saves, then WarpathGlobal is written as the client would."""
+    w.fire("PLAYER_LOGOUT")
+    text, n = serialise(w, "WarpathGlobal")
+    path = TMP / f"{tag}-{random.randrange(1 << 30)}.lua"
+    path.write_text("WarpathGlobal = " + text + "\n", encoding="utf-8")
+    return path, len(text.encode("utf-8")), n
+
+
+def save_char(w, tag):
+    text, _ = serialise(w, "WarpathDB")
+    path = TMP / f"{tag}-db-{random.randrange(1 << 30)}.lua"
+    path.write_text("WarpathDB = " + text + "\n", encoding="utf-8")
+    return path
+
+
+def mint(w, kind="K", n=1, x=0.5, victim="Thrall", cls="SHAMAN", **kw):
+    extra = "".join(f", {k} = {v}" for k, v in kw.items())
+    w.run(f"""for i = 1, {n} do
+        ns.Log.Mint({lua_str(kind)}, {{ map = 1448, x = {x}, y = 0.5, lv = 60{extra},
+            person = {{ name = {lua_str(victim)} .. (i > 1 and i or ""), class = {lua_str(cls)}, guild = "Blood Oath" }} }})
+    end""")
+
+
+def status(w, key):
+    return w.eval(f"ns.Log.Status().{key}")
+
+
+def tally(w):
+    return w.eval("""(function()
+        local T = ns.Log.Tally()
+        if not T then return nil end
+        local out = {}
+        for norm, r in pairs(T.names) do out[#out + 1] = norm .. "=" .. r.kills .. "/" .. r.deaths .. "/" .. r.ks end
+        table.sort(out)
+        local k, d = 0, 0
+        for _, L in pairs(T.lands) do k, d = k + L.kills, d + L.deaths end
+        return table.concat(out, " ") .. " | lands " .. k .. "/" .. d
+    end)()""")
+
+
+def pack_events(w, specs, session):
+    """specs: list of dicts for P.Pack. Returns the packed records."""
+    rows = []
+    for s in specs:
+        fields = ", ".join(f"{k} = {v if not isinstance(v, str) else lua_str(v)}" for k, v in s.items())
+        rows.append("{" + fields + "}")
+    return w.eval(f"""(function()
+        local out = {{}}
+        for _, e in ipairs({{{','.join(rows)}}}) do out[#out + 1] = ns.LogPack.Pack(e, {session}) end
+        return table.concat(out)
+    end)()""")
+
+
+def file(w, name, install, session, records, people=None, sender=None, circle=CIRCLE):
+    r = w.eval(f"""{{ ns.Log.File({lua_str(circle)}, {lua_str(name)}, {lua_str(install)}, {session},
+        {lua_str(records)}, {lua_str(people) if people is not None else 'nil'},
+        {lua_str(sender if sender is not None else name)}) }}""")
+    return r[1], r[2]
+
+
+def people(w, entries):
+    """{n: (name, class)} -> packed people entries."""
+    body = ",".join(f"[{n}] = ns.LogPack.Person({{ name = {lua_str(a)}, class = {lua_str(c)} }})" for n, (a, c) in entries.items())
+    return w.eval(f"ns.LogPack.PackPeople({{{body}}})")
+
+
+def kills(w, n, t0, num0=1, person=1, shared=False, kind="K", step=60):
+    return [dict(num=num0 + i, t=t0 + i * step, kind=kind, map=1448, x=0.4, y=0.6, person=person,
+                 **({"shared": "true"} if shared else {})) for i in range(n)]
+
+
+# ---------------------------------------------------------------------------
+
+
+class Packing(unittest.TestCase):
+    def setUp(self):
+        self.w = boot()
+
+    def roundtrip(self, e, session=1795400000):
+        rec = pack_events(self.w, [e], session)
+        return self.w.eval(f"ns.LogPack.Unpack({lua_str(rec)}, {session})"), rec
+
+    def test_fields_at_their_limits_come_back(self):
+        top = 2 ** 40 - 1
+        cases = [
+            dict(num=1, t=1795400000, kind="K", map=1, x=0, y=0, person=0),
+            dict(num=top, t=1795400000 + 2 ** 38, kind="D", map=top, x=0.99999, y=0.99999, person=top,
+                 lv=-1, streak=2 ** 20, pvp="true"),
+            dict(num=7, t=1, kind="K", map=1448, x=0.5, y=0.25, person=3, lv=60, tier=255, feat="flawless", shared="true"),
+            dict(num=8, t=1795400000, kind="K", map=1448, x=1.5, y=-1, lv=999, tier=999),  # clamped
+        ]
+        for e in cases:
+            with self.subTest(e=e):
+                d, _ = self.roundtrip(e)
+                self.assertIsNotNone(d)
+                self.assertEqual(d.num, e["num"])
+                self.assertEqual(d.t, e["t"])
+                self.assertEqual(d.kind, e["kind"])
+                self.assertEqual(d.map, e["map"])
+        d, _ = self.roundtrip(cases[1])
+        self.assertEqual((d.lv, d.streak, d.pvp, d.person), (-1, 2 ** 20, True, top))
+        self.assertGreater(d.x, 0.999)
+        d, _ = self.roundtrip(cases[2])
+        self.assertEqual((d.lv, d.tier, d.feat, d.shared), (60, 255, "flawless", True))
+        self.assertAlmostEqual(d.x, 0.5, places=3)
+        d, _ = self.roundtrip(cases[3])
+        self.assertEqual((d.lv, d.tier), (62, 255))
+        self.assertGreater(d.x, 0.999)
+        self.assertLess(d.y, 0.001)
+
+    def test_numbers_out_of_range_are_an_error_not_a_wrong_value(self):
+        for v in (-1, 2 ** 40):
+            with self.subTest(v=v):
+                self.assertFalse(self.w.eval(f"(pcall(ns.LogPack.U, {v}))"))
+        self.assertEqual(self.w.eval("ns.LogPack.RU(ns.LogPack.U(2^40 - 1), 1)"), 2 ** 40 - 1)
+
+    def test_a_cut_or_corrupted_message_is_refused_without_an_error(self):
+        recs = pack_events(self.w, kills(self.w, 3, 1795400000), 1795400000)
+        ppl = people(self.w, {1: ("Thrall", "SHAMAN")})
+        bad = [recs[:-1], recs[:5], "!!" + recs, recs.replace(recs[3], '"'), recs + "Z"]
+        for b in bad:
+            with self.subTest(b=b):
+                self.assertIsNone(self.w.eval(f"ns.LogPack.Split({lua_str(b)})"))
+                r, why = file(self.w, "Bob Smith", "abc", 1795400000, b)
+                self.assertIsNone(r)
+                self.assertEqual(why, "corrupt")
+        # a whole record whose body doesn't read as version 1 (cut after the header)
+        short = self.w.eval("(function() local P = ns.LogPack local b = P.U(1) .. P.U(1) .. P.S(0) .. '0' return P.U(#b) .. b end)()")
+        self.assertIsNotNone(self.w.eval(f"ns.LogPack.Split({lua_str(short)})"))
+        self.assertEqual(file(self.w, "Bob Smith", "abc", 1795400000, recs + short), (None, "corrupt"))
+        r, why = file(self.w, "Bob Smith", "abc", 1795400000, recs, ppl[:-1])
+        self.assertEqual(why, "corrupt")
+        self.assertEqual(status(self.w, "events"), 0)
+
+    def test_random_bytes_never_raise(self):
+        rnd = random.Random(7)
+        alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_\"\\|\x00\xff "
+        for _ in range(300):
+            s = "".join(rnd.choice(alphabet) for _ in range(rnd.randrange(0, 40)))
+            self.w.run(f"""local s = {lua_str(s)}
+                local P = ns.LogPack
+                P.Split(s) P.Unpack(s, 1) P.UnpackFold(s) P.SplitPeople(s) P.ReadPerson(s)
+                ns.Log.UnpackHave(s)
+                ns.Log.File({lua_str(CIRCLE)}, "Bob Smith", "abc", 1795400000, s, s, "Bob Smith")""")
+
+    def test_an_unknown_version_is_kept_passed_on_unchanged_and_left_out(self):
+        P = "ns.LogPack"
+        # version 9: the shared header (num 1, dt 5), then fields this release can't read
+        rec = self.w.eval(f"""(function() local P = {P}
+            local body = P.U(9) .. P.U(1) .. P.S(5) .. "zzzz" .. P.Str("a future field")
+            return P.U(#body) .. body end)()""")
+        known = pack_events(self.w, [dict(num=2, t=1795400010, kind="K", map=1448, x=0.4, y=0.6)], 1795400000)
+        n, _ = file(self.w, "Bob Smith", "abc", 1795400000, rec + known)
+        self.assertEqual(n, 2)
+        self.assertEqual(self.w.eval('ns.Log.Events("bobsmith@abc", 1795400000, 1, 1)'), rec)
+        self.assertIn("bobsmith=1/0/0", tally(self.w))  # the known one only
+        # and it survives a save and a reload, byte for byte
+        path, _, _ = save_global(self.w, "unknown")
+        w2 = boot(saved_global=path, now=self.w.H.now + 60)
+        self.assertEqual(w2.eval('ns.Log.Events("bobsmith@abc", 1795400000, 1, 1)'), rec)
+
+    def test_a_fold_packs_and_reads_back_identically(self):
+        f = self.w.eval("""(function()
+            local P = ns.LogPack
+            local ev = {}
+            for i = 1, 70 do ev[i] = { num = i, session = 5, t = 1795400000 + i * 3600, kind = i % 7 == 0 and "D" or "K",
+                person = i, map = 1440 + i % 3, shared = i % 5 == 0 or nil, streak = i % 4 } end
+            local f = P.FoldEvents(ev, function(n) return { name = "Foe" .. (n % 60), class = "MAGE", guild = "G" .. (n % 3) } end)
+            local s = P.PackFold(f)
+            return s == P.PackFold(P.UnpackFold(s)) and #f.foes == 50 and f.fdistinct > 0 and f.frest >= f.fdistinct and s
+        end)()""")
+        self.assertTrue(f)
+        self.assertIsNone(self.w.eval(f"ns.LogPack.UnpackFold({lua_str(f[:-2])})"))
+
+
+class Identity(unittest.TestCase):
+    def test_a_crash_after_live_sends_gives_a_new_session_and_no_collision(self):
+        before, _, _ = save_global(boot(), "pre")  # saved data as it was at the last logout
+        w1 = boot(saved_global=before)
+        mint(w1, n=3)
+        name, inst, s1, num = w1.eval("{ ns.Log.Me() }").values()
+        self.assertEqual(num, 3)
+        sent = w1.eval(f'ns.Log.Events({lua_str("tester@" + inst)}, {s1}, 1, 3)')
+        # crash: nothing saved. The next login starts from the same files.
+        w2 = boot(saved_global=before, now=w1.H.now + 30)
+        name2, inst2, s2, num2 = w2.eval("{ ns.Log.Me() }").values()
+        self.assertEqual(inst2, inst)
+        self.assertNotEqual(s2, s1)
+        mint(w2, n=3, victim="Garrosh")
+        # a guildmate sends the lost session back: all three rejoin, none dropped
+        n, _ = file(w2, "Tester", inst, s1, sent)
+        self.assertEqual(n, 3)
+        self.assertEqual(status(w2, "events"), 6)
+        self.assertEqual(w2.eval("WarpathDB.kills"), 0)  # your own totals aren't touched by it
+
+    def test_a_restored_backup_never_reuses_a_session(self):
+        w = boot()
+        backup, _, _ = save_global(w, "backup")
+        w1 = boot(saved_global=backup, now=w.H.now + 100)
+        mint(w1, n=2)
+        _, inst, s1, _ = w1.eval("{ ns.Log.Me() }").values()
+        later, _, _ = save_global(w1, "later")
+        w2 = boot(saved_global=later, now=w1.H.now + 100)
+        mint(w2, n=1)
+        sent = w2.eval(f'ns.Log.Events("tester@{inst}", {w2.eval("({ns.Log.Me()})[3]")}, 1, 9)')
+        # restore the backup taken before both
+        w3 = boot(saved_global=backup, now=w2.H.now + 100)
+        _, _, s3, _ = w3.eval("{ ns.Log.Me() }").values()
+        self.assertNotIn(s3, (s1, w2.eval("({ns.Log.Me()})[3]")))
+        mint(w3, n=1, victim="Vol'jin")
+        n, _ = file(w3, "Tester", inst, w2.eval("({ns.Log.Me()})[3]"), sent)
+        self.assertEqual(n, 1)
+
+    def test_a_clock_gone_back_doesnt_reuse_a_session(self):
+        w1 = boot()
+        mint(w1, n=1)
+        s1 = w1.eval("({ns.Log.Me()})[3]")
+        path, _, _ = save_global(w1, "clock")
+        w2 = boot(saved_global=path, now=w1.H.now - 3600)  # the PC's clock an hour behind
+        mint(w2, n=1)
+        self.assertGreater(w2.eval("({ns.Log.Me()})[3]"), s1)
+
+    def test_the_install_id_is_kept_account_wide(self):
+        w1 = boot()
+        inst = w1.eval("WarpathGlobal.log.install")
+        self.assertEqual(len(inst), 8)
+        path, _, _ = save_global(w1, "inst")
+        w2 = boot(name="Ann Lee", saved_global=path, now=w1.H.now + 10)
+        self.assertEqual(w2.eval("WarpathGlobal.log.install"), inst)
+
+
+class NoDoubleCounts(unittest.TestCase):
+    def setUp(self):
+        self.w = boot()
+
+    def test_the_same_event_live_from_its_maker_and_from_a_relayer_counts_once(self):
+        recs = pack_events(self.w, kills(self.w, 2, 1795400000), 1795400000)
+        self.assertEqual(file(self.w, "Bob Smith", "abc", 1795400000, recs, sender="Bob Smith")[0], 2)
+        self.assertEqual(file(self.w, "Bob Smith", "abc", 1795400000, recs, sender="Ann Lee")[0], 0)
+        self.assertEqual(file(self.w, "Bob Smith", "abc", 1795400000, recs[:len(recs) // 2], sender="Cid Roe")[0], 0)
+        self.assertIn("bobsmith=2/0/0", tally(self.w))
+        self.assertEqual(self.w.eval("ns.Log.stats.dup"), 3)
+
+    def test_a_kill_three_guildmates_share_counts_once_in_guild_totals(self):
+        t = 1795400000
+        for who, sh in (("Bob Smith", False), ("Ann Lee", True), ("Cid Roe", True)):
+            recs = pack_events(self.w, kills(self.w, 1, t, shared=sh), t)
+            file(self.w, who, "x" + who[:3], t, recs)
+        tl = tally(self.w)
+        for row in ("bobsmith=1/0/0", "annlee=1/0/1", "cidroe=1/0/1"):
+            self.assertIn(row, tl)
+        self.assertTrue(tl.endswith("lands 1/0"), tl)
+        g = self.w.eval("(function() local g = ns.Ledger.Stats(ns.db, ns.gdb).guild local k = 0 for _, l in pairs(g.lands) do k = k + l.kills end return k end)()")
+        self.assertEqual(g, 1)
+
+    def test_a_fold_plus_the_events_it_covers_counts_once(self):
+        t = 1795400000 - 40 * DAY
+        recs = pack_events(self.w, kills(self.w, 5, t), t)
+        file(self.w, "Bob Smith", "abc", t, recs)
+        self.assertEqual(self.w.eval("ns.Log.FoldBefore()"), 5)
+        self.assertIn("bobsmith=5/0/0", tally(self.w))
+        self.assertEqual(file(self.w, "Bob Smith", "abc", t, recs)[0], 0)  # arriving again: held in the fold
+        self.assertIn("bobsmith=5/0/0", tally(self.w))
+
+    def test_a_guildmate_with_a_log_has_their_old_pins_left_out(self):
+        # three pins from Bob (an older version, as they reached you) and one from Ann
+        self.w.run("""local z = ns.ZoneData(1448) z.gmarks = z.gmarks or {}
+            for i = 1, 3 do z.gmarks[#z.gmarks + 1] = { kind = "K", x = 0.4, y = 0.4, t = time() - i, from = "Bob Smith", full = "Bob Smith" } end
+            z.gmarks[#z.gmarks + 1] = { kind = "D", x = 0.4, y = 0.4, t = time(), from = "Ann Lee", full = "Ann Lee" }""")
+        rows = lambda: self.w.eval("""(function() local out = {}
+            for _, e in ipairs(ns.Ledger.Stats(ns.db, ns.gdb).guild.mates) do
+                out[#out + 1] = e.name .. "=" .. e.kills .. "/" .. e.deaths .. (e.pins and "p" or "") .. (e.me and "*" or "") end
+            table.sort(out) return table.concat(out, " ") end)()""")
+        self.assertEqual(rows(), "Ann Lee=0/1p Bob Smith=3/0p Tester=0/0*")
+        # Bob updates: his seed carries the same three kills
+        t = self.w.H.now - 10
+        file(self.w, "Bob Smith", "seed", 1, pack_events(self.w, kills(self.w, 3, t - 1, step=0), 1))
+        self.assertEqual(rows(), "Ann Lee=0/1p Bob Smith=3/0 Tester=0/0*")
+
+
+class Folding(unittest.TestCase):
+    EVENTS = None
+
+    def holder(self, tz_hours, now):
+        w = boot(now=now)
+        if tz_hours:
+            # a PC in another timezone: every local-time call shifts
+            w.run(f"""local real = date
+                date = function(fmt, t) if type(fmt) == "string" and fmt:sub(1, 1) == "!" then return real(fmt, t) end
+                    return real("!" .. (fmt or "%c"), (t or time()) + {tz_hours * 3600}) end""")
+        t0 = 1795400000 - 45 * DAY
+        rnd = random.Random(3)
+        for who in ("Bob Smith", "Ann Lee"):
+            for s in range(4):
+                session = t0 + s * DAY + rnd.randrange(3600)
+                ev = [dict(num=i + 1, t=session + i * 1800, kind="D" if i % 6 == 5 else "K", map=1440 + i % 3,
+                           x=0.3, y=0.3, person=1 + i % 30, streak=i % 4, **({"shared": "true"} if i % 9 == 0 else {}))
+                      for i in range(40)]
+                ppl = people(w, {n: (f"Foe{n}", "MAGE") for n in range(1, 31)})
+                file(w, who, "i" + who[:2], session, pack_events(w, ev, session), ppl)
+        return w
+
+    def folds(self, w):
+        return w.eval("""(function() local out = {}
+            for _, o in ipairs(ns.Log.Mem().origins) do out[#out + 1] = o.key .. "=" .. tostring(o.foldRaw) end
+            table.sort(out) return table.concat(out, "\\n") end)()""")
+
+    def test_two_holders_in_different_timezones_fold_identically(self):
+        a = self.holder(0, 1795400000)
+        b = self.holder(-8, 1795400000 + 3 * 3600)
+        cutoff = (1795400000 // DAY - 30) * DAY
+        self.assertEqual(a.eval(f"ns.Log.FoldBefore({cutoff})"), 320)
+        self.assertEqual(b.eval(f"ns.Log.FoldBefore({cutoff})"), 320)
+        self.assertEqual(self.folds(a), self.folds(b))
+        self.assertEqual(a.eval("ns.Log.Fingerprint()"), b.eval("ns.Log.Fingerprint()"))
+
+    def test_folding_on_different_days_gives_the_same_totals(self):
+        a = self.holder(0, 1795400000)
+        b = self.holder(0, 1795400000)
+        fp = a.eval("ns.Log.Fingerprint()")
+        a.eval(f"ns.Log.FoldBefore({1795400000 - 43 * DAY})")  # some sessions one day,
+        a.eval(f"ns.Log.FoldBefore({1795400000 - 30 * DAY})")  # the rest the next
+        b.eval(f"ns.Log.FoldBefore({1795400000 - 30 * DAY})")
+        self.assertEqual(tally(a), tally(b))
+        self.assertEqual(self.folds(a), self.folds(b))  # under 50 foes each, so the cut is exact
+        self.assertEqual(a.eval("ns.Log.Fingerprint()"), fp)  # folding never changes it
+
+    def test_a_hole_or_an_unknown_version_stops_the_fold(self):
+        w = boot()
+        t = 1795400000 - 40 * DAY
+        recs = pack_events(w, [dict(num=1, t=t, kind="K", map=1448, x=0.1, y=0.1),
+                                dict(num=3, t=t + 9, kind="K", map=1448, x=0.1, y=0.1)], t)
+        file(w, "Bob Smith", "abc", t, recs)
+        later = pack_events(w, kills(w, 2, t + DAY), t + DAY)
+        file(w, "Bob Smith", "abc", t + DAY, later)
+        self.assertEqual(w.eval("ns.Log.FoldBefore()"), 0)  # session one has a hole: nothing after it folds
+        self.assertEqual(status(w, "holes"), 1)
+
+
+class Time(unittest.TestCase):
+    def test_an_event_dated_ahead_is_refused(self):
+        w = boot()
+        now = w.H.now
+        recs = pack_events(w, [dict(num=1, t=now + 660, kind="K", map=1448, x=0.1, y=0.1),
+                               dict(num=2, t=now + 540, kind="K", map=1448, x=0.1, y=0.1)], now)
+        self.assertEqual(file(w, "Bob Smith", "abc", now, recs)[0], 1)
+        self.assertEqual(w.eval("ns.Log.stats.ahead"), 1)
+
+    def test_event_times_are_server_time(self):
+        w = boot()
+        w.run("GetServerTime = function() return time() + 5000 end")
+        mint(w, n=1)
+        t = w.eval("(function() local o = ns.Log.Mem().byKey['tester@' .. WarpathGlobal.log.install] "
+                   "for s, ts in pairs(o.times) do return ts[1] end end)()")
+        self.assertEqual(t, w.H.now + 5000)
+
+
+class Circles(unittest.TestCase):
+    def test_two_guilds_on_one_account_never_meet(self):
+        a = boot(name="Tester", guild="Test Guild")
+        mint(a, n=2)
+        file(a, "Bob Smith", "abc", a.H.now, pack_events(a, kills(a, 1, a.H.now - 100), a.H.now))
+        path, _, _ = save_global(a, "two")
+        b = boot(name="Derelect", guild="Other Guild", roster=["Derelect", "Zed"], saved_global=path, now=a.H.now + 60)
+        self.assertEqual(b.eval("ns.Log.Circle()"), "guild:Horde:Other Guild")
+        mint(b, n=1)
+        have = b.eval("ns.Log.PackHave(ns.Log.Have())")
+        self.assertNotIn("Bob", have)
+        self.assertNotIn("Tester", have)
+        self.assertEqual(b.eval('ns.Log.Events("bobsmith@abc", %d, 1, 9)' % a.H.now), None)
+        self.assertNotIn("bobsmith", tally(b))
+        self.assertNotIn("tester", tally(b))
+        r, why = file(b, "Bob Smith", "abc", a.H.now, pack_events(b, kills(b, 1, a.H.now), a.H.now), circle=CIRCLE)
+        self.assertEqual(why, "circle")
+        # and the first guild's log is still there for the first character
+        path2, _, _ = save_global(b, "two-b")
+        a2 = boot(saved_global=path2, now=b.H.now + 60)
+        self.assertIn("bobsmith=1/0/0", tally(a2))
+        self.assertNotIn("derelect", tally(a2))
+
+    def test_a_late_guild_files_nothing_early(self):
+        w = boot(roster=[])  # in a guild, roster not loaded yet
+        self.assertIsNone(w.eval("ns.Log.Circle()"))
+        mint(w, n=1)
+        self.assertIsNone(w.eval("next(WarpathGlobal.log.circles)"))
+        w.run(roster_lua(ROSTER))
+        w.fire("GUILD_ROSTER_UPDATE")
+        self.assertEqual(w.eval("ns.Log.Circle()"), CIRCLE)
+        self.assertEqual(w.eval("({ns.Log.Me()})[4]"), 1)  # filed now, numbered 1
+        self.assertIn("tester=1/0/0", tally(w))
+
+    def test_no_guild_files_nothing(self):
+        w = boot(guild=None, roster=[], settle=20)
+        self.assertTrue(w.eval("ns.Log.Status().decided"))
+        mint(w, n=2)
+        self.assertIsNone(w.eval("ns.Log.Circle()"))
+        self.assertIsNone(w.eval("next(WarpathGlobal.log.circles)"))
+
+    def test_leaving_hides_and_rejoining_picks_it_up(self):
+        w = boot()
+        file(w, "Bob Smith", "abc", w.H.now, pack_events(w, kills(w, 2, w.H.now - 100), w.H.now))
+        w.H.player.guild = None
+        w.advance(8)
+        self.assertIsNone(w.eval("ns.Log.Circle()"))
+        self.assertIsNone(tally(w))
+        w.H.player.guild = "Test Guild"
+        w.advance(3)
+        self.assertIn("bobsmith=2/0/0", tally(w))
+
+    def test_a_moment_without_a_guild_hides_nothing(self):
+        w = boot()
+        w.H.player.guild = None
+        w.advance(2.1)  # one check says "no guild"
+        self.assertEqual(w.eval("ns.Log.Circle()"), CIRCLE)
+        w.H.player.guild = "Test Guild"
+        w.advance(10)
+        self.assertEqual(w.eval("ns.Log.Circle()"), CIRCLE)
+
+    def renamed(self, roster):
+        a = boot(guild="Old Name")
+        old = "guild:Horde:Old Name"
+        file(a, "Bob Smith", "abc", a.H.now, pack_events(a, kills(a, 2, a.H.now - 100), a.H.now), circle=old)
+        file(a, "Ann Lee", "def", a.H.now, pack_events(a, kills(a, 1, a.H.now - 100), a.H.now), circle=old)
+        self.assertIn("bobsmith=2/0/0", tally(a))
+        path, _, _ = save_global(a, "rename")
+        return boot(guild="New Name", roster=roster, saved_global=path, now=a.H.now + 600)
+
+    def test_a_renamed_guild_keeps_its_log(self):
+        b = self.renamed(["Tester", "Bob Smith"])  # Tester, Bob of Tester/Bob/Ann: 2 of 3
+        self.assertEqual(b.eval("ns.Log.Circle()"), "guild:Horde:New Name")
+        self.assertIn("bobsmith=2/0/0", tally(b))
+        self.assertIn("annlee=1/0/0", tally(b))
+
+    def test_a_different_guild_doesnt_take_the_old_log(self):
+        b = self.renamed(["Tester", "Zed", "Yan", "Xi"])  # Tester only: 1 of 3
+        self.assertNotIn("bobsmith", tally(b))
+
+
+class Limits(unittest.TestCase):
+    def test_the_daily_cap(self):
+        w = boot()
+        t = (w.H.now // DAY) * DAY - DAY  # yesterday, from midnight
+        recs = pack_events(w, kills(w, 501, t, step=60), t)
+        self.assertEqual(file(w, "Bob Smith", "abc", t, recs)[0], 500)
+        self.assertEqual(w.eval("ns.Log.stats.capped"), 1)
+        nxt = pack_events(w, kills(w, 3, t + DAY + 10, num0=502), t)
+        self.assertEqual(file(w, "Bob Smith", "abc", t, nxt)[0], 3)  # the next day is fine
+
+    def test_a_relay_for_a_stranger_is_refused(self):
+        w = boot()
+        recs = pack_events(w, kills(w, 1, w.H.now - 5), w.H.now)
+        self.assertEqual(file(w, "Mallory", "evil", w.H.now, recs, sender="Bob Smith"), (None, "stranger"))
+        # a guildmate who has since left, already in the log, is fine
+        self.assertEqual(file(w, "Ann Lee", "a", w.H.now, recs)[0], 1)
+        w.run(roster_lua(["Tester", "Bob Smith"]))
+        more = pack_events(w, kills(w, 1, w.H.now - 5, num0=2), w.H.now)
+        self.assertEqual(file(w, "Ann Lee", "a", w.H.now, more, sender="Bob Smith")[0], 1)
+
+    def test_sharing_off_mints_and_files_nothing(self):
+        w = boot()
+        w.run("ns.cfg.share = false")
+        mint(w, n=2)
+        self.assertEqual(file(w, "Bob Smith", "abc", w.H.now, pack_events(w, kills(w, 1, w.H.now), w.H.now)), (None, "off"))
+        w.run("ns.cfg.share = true")
+        self.assertNotIn("tester=", tally(w))
+
+    def test_nothing_is_minted_inside_an_instance(self):
+        w = boot()
+        w.run("ns.S.inInstance = true")
+        mint(w, n=1)
+        self.assertEqual(w.eval("({ns.Log.Me()})[4]"), 0)
+
+
+class Forgetting(unittest.TestCase):
+    def test_forget_hides_stops_relaying_and_undo_brings_it_back(self):
+        w = boot()
+        t = w.H.now
+        recs = pack_events(w, kills(w, 2, t - 100), t)
+        file(w, "Bob Smith", "abc", t, recs)
+        fp = w.eval("ns.Log.Fingerprint()")
+        self.assertEqual(w.eval('ns.Log.Forget("Bob Smith")'), 1)
+        self.assertNotIn("bobsmith", tally(w))
+        self.assertNotIn("bobsmith@abc", w.eval("ns.Log.PackHave(ns.Log.Have())").lower().replace(" ", ""))
+        self.assertIsNone(w.eval(f'ns.Log.Events("bobsmith@abc", {t}, 1, 9)'))
+        self.assertEqual(file(w, "Bob Smith", "abc", t, pack_events(w, kills(w, 1, t - 5, num0=3), t)), (None, "forgotten"))
+        self.assertNotEqual(w.eval("ns.Log.Fingerprint()"), fp)
+        # hidden, not deleted: it's still saved
+        path, _, _ = save_global(w, "forget")
+        w2 = boot(saved_global=path, now=t + 60)
+        self.assertNotIn("bobsmith", tally(w2))
+        w2.eval('ns.Log.Forget("Bob Smith", true)')
+        self.assertIn("bobsmith=2/0/0", tally(w2))
+        self.assertEqual(w2.eval("ns.Log.Fingerprint()"), fp)
+
+
+class Exchange(unittest.TestCase):
+    """The pieces the exchange will use, between two clients by hand."""
+
+    def test_have_missing_events_fill_every_hole(self):
+        a, b = boot(), boot(name="Ann Lee")
+        t = a.H.now
+        for s, n in ((t - 2 * DAY, 30), (t - DAY, 10)):
+            ev = kills(a, n, s + 5, person=1)
+            file(a, "Bob Smith", "abc", s, pack_events(a, ev, s), people(a, {1: ("Thrall", "SHAMAN")}))
+        # b holds part of the first session, with a hole
+        s0 = t - 2 * DAY
+        part = pack_events(b, [e for e in kills(b, 30, s0 + 5) if e["num"] not in range(10, 20)], s0)
+        file(b, "Bob Smith", "abc", s0, part)
+        self.assertNotEqual(a.eval("ns.Log.Fingerprint()"), b.eval("ns.Log.Fingerprint()"))
+        their = b.eval("ns.Log.PackHave(ns.Log.Have())")
+        give = a.eval(f"""(function() local give = ns.Log.Missing(ns.Log.UnpackHave({lua_str(their)}))
+            local out = {{}} for _, g in ipairs(give) do out[#out + 1] = {{ g.n, g.id, g.session, g.from, g.to }} end return out end)()""")
+        rows = [tuple(give[i].values()) for i in range(1, len(give) + 1)]
+        self.assertEqual([(r[2], r[3], r[4]) for r in rows], [(t - DAY, 1, 10), (s0, 10, 19)])  # newest first
+        for n, inst, s, lo, hi in rows:
+            recs, ppl = a.eval(f'{{ ns.Log.Events("bobsmith@abc", {s}, {lo}, {hi}) }}').values()
+            file(b, n, inst, s, recs, ppl, sender="Tester")
+        self.assertEqual(a.eval("ns.Log.Fingerprint()"), b.eval("ns.Log.Fingerprint()"))
+        self.assertEqual(b.eval("ns.Log.Status().holes"), 0)
+        want = b.eval(f"""(function() local _, want = ns.Log.Missing(ns.Log.UnpackHave({lua_str(a.eval("ns.Log.PackHave(ns.Log.Have())"))}))
+            return #want end)()""")
+        self.assertEqual(want, 0)
+
+    def test_equal_holdings_match_whatever_each_folded(self):
+        a, b = boot(), boot(name="Ann Lee")
+        s = a.H.now - 40 * DAY
+        for w in (a, b):
+            file(w, "Bob Smith", "abc", s, pack_events(w, kills(w, 5, s + 5), s))
+        a.eval("ns.Log.FoldBefore()")
+        self.assertEqual(a.eval("ns.Log.Fingerprint()"), b.eval("ns.Log.Fingerprint()"))
+        give, want = b.eval(f"""(function() local g, w = ns.Log.Missing(ns.Log.UnpackHave({lua_str(a.eval("ns.Log.PackHave(ns.Log.Have())"))}))
+            return {{ #g, #w }} end)()""").values()
+        self.assertEqual(give, 0)  # a holds them folded: nothing to send
+        self.assertEqual(want, 1)  # b sees a's fold is ahead (a fold to fetch, phase 2)
+
+
+class Recording(unittest.TestCase):
+    """Record.lua's own kill and death paths mint events."""
+
+    def own_kill(self, w, victim="Thrall"):
+        w.run(f"""ns.Foes.Pick = function() return {lua_str(victim + '-Realm')}, {lua_str(victim)}, "SHAMAN", "target" end""")
+        w.H.combat = True
+        w.fire("PLAYER_REGEN_DISABLED")
+        w.H.hk = (w.H.hk or 0) + 1
+        w.fire("PLAYER_PVP_KILLS_CHANGED")
+        w.advance(1)
+        w.H.combat = False
+        w.fire("PLAYER_REGEN_ENABLED")
+        w.advance(3)
+
+    def last_event(self, w):
+        return w.eval("""(function() local o = ns.Log.Mem().byKey['tester@' .. WarpathGlobal.log.install]
+            for s, recs in pairs(o.sess) do local e = ns.LogPack.Unpack(recs[#recs], s)
+                local p = ns.LogPack.ReadPerson(ns.Log.Mem().people[o.pmap[e.person]])
+                return { kind = e.kind, shared = e.shared or false, who = p.name, class = p.class, n = #recs } end end)()""")
+
+    def test_an_own_kill_is_minted(self):
+        w = boot()
+        self.own_kill(w)
+        e = self.last_event(w)
+        self.assertEqual((e.kind, e.shared, e.who, e["class"]), ("K", False, "Thrall-Realm", "SHAMAN"))
+
+    def test_a_kill_a_guildmate_reported_first_is_marked_shared(self):
+        w = boot()
+        mx, my = w.eval("(select(2, ns.PlayerPos()))"), w.eval("(select(3, ns.PlayerPos()))")
+        msg = f"1|K|1448|{mx:.2f}|{my:.2f}|" + "|".join(["", "1", "1", "", "", "", "", "", "Thrall"])
+        w.run(f"ns.OnComm('WARPATH', {lua_str(msg)}, 'GUILD', 'Bob Smith')")
+        self.own_kill(w)
+        self.assertTrue(self.last_event(w).shared)
+
+    def test_a_pvp_death_is_minted(self):
+        w = boot()
+        w.run("""ns.Foes.last = { full = "Thrall-Realm", short = "Thrall", class = "SHAMAN", at = GetTime() }""")
+        w.fire("PLAYER_DEAD")
+        e = self.last_event(w)
+        self.assertEqual((e.kind, e.who), ("D", "Thrall-Realm"))
+
+
+SEED_DB = """
+WarpathDB = { v = 10, share = true, kills = 40, deaths = 9, bestStreak = 6, victims = { ["Thrall-Realm"] = 25, ["Garrosh"] = 12, ["Old One"] = 3 },
+  maps = {
+    [1448] = { kills = 30, pdeaths = 6, marks = {
+      { 0.1, 0.1, 1795400000 - 100 * 86400, "kill", f = "Old One", n = "Old One", c = "MAGE" },
+      { 0.2, 0.2, 1795400000 - 3 * 86400, "kill", f = "Thrall-Realm", n = "Thrall", c = "SHAMAN", lv = 60, with = { "Ann Lee" } },
+      { 0.3, 0.3, 1795400000 - 3 * 86400, "kill", f = "Thrall-Realm", n = "Thrall", c = "SHAMAN", mk = 2 },
+      { 0.3, 0.3, 1795400000 - 2 * 86400, "death", pvp = true, kf = "Garrosh", kn = "Garrosh", kc = "WARRIOR" },
+      { 0.4, 0.4, 1795400000 - 2 * 86400, "death" },
+    } },
+    [1440] = { kills = 10, pdeaths = 3, marks = {
+      { 0.5, 0.5, 1795400000 - 1 * 86400, "kill", n = "Garrosh", f = "Garrosh", c = "WARRIOR", with = { "Zed" } },
+    } },
+  } }
+"""
+
+
+class Seeding(unittest.TestCase):
+    def seeded(self, **kw):
+        return boot(db=SEED_DB, **kw)
+
+    def test_the_seed_matches_kills_and_deaths(self):
+        w = self.seeded()
+        self.assertIn("tester=40/9/", tally(w))
+        f = w.eval("ns.Log.Mem().byKey['tester@seed'].fold")
+        self.assertEqual((f.kills, f.deaths, f.best, f.seed), (37, 8, 6, 1))  # 3 kills and one PvP death as events
+        self.assertEqual(w.eval("ns.Log.Mem().byKey['tester@seed'].sess[1] and #ns.Log.Mem().byKey['tester@seed'].sess[1]"), 4)
+        self.assertEqual(w.eval("ns.Log.Mem().byKey['tester@seed'].fold.maps[1448][1]"), 28)
+        foes = {w.eval(f"ns.Log.Mem().byKey['tester@seed'].fold.foes[{i}][1]"): w.eval(f"ns.Log.Mem().byKey['tester@seed'].fold.foes[{i}][2]") for i in (1, 2, 3)}
+        self.assertEqual(foes, {"Thrall-Realm": 23, "Garrosh": 11, "Old One": 3})  # Old One's pin is outside the window
+        # the pin Ann shared, Ann sorting first: marked shared; Zed's: not
+        self.assertEqual(w.eval("ns.Log.Tally().names.tester.ks"), 1)
+
+    def test_the_seed_run_twice_is_identical(self):
+        a = self.seeded()
+        b = self.seeded(now=1795400000 + 28 * DAY)  # after a crash, weeks later: the window is the pins', not now's
+        dump = """(function() local o = ns.Log.Mem().byKey['tester@seed']
+            local out = { o.foldRaw } for n = 1, #o.sess[1] do out[#out + 1] = o.sess[1][n] end
+            for n = 1, o.maxPerson do out[#out + 1] = ns.Log.Mem().people[o.pmap[n]] end
+            return table.concat(out, "/") end)()"""
+        self.assertEqual(a.eval(dump), b.eval(dump))
+        # a guildmate who has the first copy files nothing new from the second
+        recs = b.eval("ns.Log.Events('tester@seed', 1, 1, 99)")
+        c = boot(name="Ann Lee")
+        self.assertEqual(file(c, "Tester", "seed", 1, a.eval("ns.Log.Events('tester@seed', 1, 1, 99)"))[0], 4)
+        self.assertEqual(file(c, "Tester", "seed", 1, recs)[0], 0)
+
+    def test_the_seed_runs_once_per_character(self):
+        w = self.seeded()
+        path, _, _ = save_global(w, "seed-once")
+        db = save_char(w, "seed-once")
+        w2 = boot(saved=db, saved_global=path, now=w.H.now + 60)
+        self.assertEqual(w2.eval("WarpathGlobal.log.chars.tester.seed"), 1)
+        self.assertIn("tester=40/9/", tally(w2))
+        # play on: a kill is pinned, counted and minted live. The next login
+        # must not seed it a second time.
+        Recording.own_kill(None, w2)
+        self.assertEqual(w2.eval("WarpathDB.kills"), 41)
+        self.assertIn("tester=41/9/", tally(w2))
+        path2, _, _ = save_global(w2, "seed-once-2")
+        db2 = save_char(w2, "seed-once-2")
+        w3 = boot(saved=db2, saved_global=path2, now=w2.H.now + 60)
+        self.assertIn("tester=41/9/", tally(w3))
+
+    def test_the_seed_leaves_character_data_unchanged(self):
+        w = Wow(player={"name": "Tester", "guild": "Test Guild"}, **({"addon_dir": ADDON_DIR} if ADDON_DIR else {}))
+        w.run(roster_lua(ROSTER))
+        w.run(SEED_DB)
+        watch_seed(w)
+        w.login()
+        self.assertTrue(w.eval("ns.Log.Mem().byKey['tester@seed'] ~= nil"))
+        self.assertTrue(w.eval("__seedBefore ~= nil"))
+        self.assertEqual(w.eval("__seedBefore"), w.eval("__seedAfter"))
+
+    def test_a_seed_error_is_one_line_and_the_log_goes_on(self):
+        w = Wow(player={"name": "Tester", "guild": "Test Guild"}, **({"addon_dir": ADDON_DIR} if ADDON_DIR else {}))
+        w.run(roster_lua(ROSTER))
+        w.run("WarpathDB = { share = true, maps = { [1448] = { marks = { { 0.1, 0.1, 5, 'kill' } } } }, victims = 'broken' }")
+        w.login()
+        lines = [l for l in w.chat if "past kills" in l]
+        self.assertEqual(len(lines), 1, w.chat)
+        mint(w, n=1)
+        self.assertIn("tester=1/0/0", tally(w))
+
+
+class Loading(unittest.TestCase):
+    def test_a_day_this_release_cant_read_is_kept_as_it_was(self):
+        w = boot()
+        file(w, "Bob Smith", "abc", w.H.now, pack_events(w, kills(w, 2, w.H.now - 100), w.H.now))
+        w.fire("PLAYER_LOGOUT")
+        day = w.eval("next(WarpathGlobal.log.circles[%s].days)" % lua_str(CIRCLE))
+        w.run("WarpathGlobal.log.circles[%s].days[%d] = '9zzzz'" % (lua_str(CIRCLE), day))
+        path, _, _ = save_global(w, "bad")
+        w2 = boot(saved_global=path, now=w.H.now + 60)
+        self.assertEqual(len([l for l in w2.chat if "couldn't read one day" in l]), 1)
+        mint(w2, n=1)
+        w2.fire("PLAYER_LOGOUT")
+        self.assertEqual(w2.eval("WarpathGlobal.log.circles[%s].bad[%d]" % (lua_str(CIRCLE), day)), "9zzzz")
+
+    def test_a_log_from_a_newer_release_is_left_alone(self):
+        w = Wow(player={"name": "Tester", "guild": "Test Guild"}, **({"addon_dir": ADDON_DIR} if ADDON_DIR else {}))
+        w.run(roster_lua(ROSTER))
+        w.run("WarpathGlobal = { log = { v = 99, install = 'x', future = 'kept' } }")
+        w.login()
+        mint(w, n=1)
+        w.fire("PLAYER_LOGOUT")
+        self.assertEqual(w.eval("WarpathGlobal.log.future"), "kept")
+        self.assertIsNone(w.eval("WarpathGlobal.log.circles"))
+
+
+class LargeGuild(unittest.TestCase):
+    """100 originators, 30 days, 30 events a day each (90,000 events)."""
+
+    ORIGINS, DAYS, PER_DAY = 100, 30, 30
+
+    def test_a_large_guild_saves_reloads_and_stays_small(self):
+        roster = ["Tester"] + [f"Mate{i:03d}" for i in range(self.ORIGINS)]
+        w = boot(roster=roster)
+        now = w.H.now
+        w.run(f"""
+            local P, Log = ns.LogPack, ns.Log
+            local circle, rnd = Log.Circle(), 1
+            local function R(n) rnd = (rnd * 1103515245 + 12345) % 2147483648 return rnd % n end
+            for o = 0, {self.ORIGINS - 1} do
+                local name, ppl = string.format("Mate%03d", o), {{}}
+                for n = 1, 60 do ppl[n] = P.Person({{ name = "Foe" .. R(2000) .. "-Realm", class = P.CLASSES[1 + R(9)],
+                    race = "Human", guild = "Guild" .. R(40) }}) end
+                local people = P.PackPeople(ppl)
+                for d = {self.DAYS}, 1, -1 do
+                    local session = {now} - d * 86400 + R(40000)
+                    local out = {{}}
+                    for i = 1, {self.PER_DAY} do
+                        out[i] = P.Pack({{ num = i, t = session + i * 300, kind = R(5) == 0 and "D" or "K", shared = R(4) == 0,
+                            person = 1 + R(60), map = 1400 + R(60), x = R(4096) / 4096, y = R(4096) / 4096, lv = 50 + R(11),
+                            tier = R(3), streak = R(6) }}, session)
+                    end
+                    assert(Log.File(circle, name, "i" .. o, session, table.concat(out), people, name) == {self.PER_DAY})
+                end
+            end""")
+        total = self.ORIGINS * self.DAYS * self.PER_DAY
+        self.assertEqual(status(w, "events"), total)
+        fp = w.eval("ns.Log.Fingerprint()")
+        timing = w.eval("""(function() local c = os.clock
+            local a = c() ns.Log.Mem().days = (function() local d = {} for k in pairs(ns.Log.Mem().byKey) do end
+                for _, o in ipairs(ns.Log.Mem().origins) do for day in pairs(o.perDay) do d[day] = true end end return d end)()
+            ns.Log.Mem().meta = true ns.Log.Save() local b = c() ns.Log.Tally() local t = c() ns.Log.Fingerprint()
+            local f = c() ns.Log.PackHave(ns.Log.Have()) local h = c()
+            return string.format("save %.2f s, pages %.2f s, fingerprint %.3f s, Have %.3f s", b - a, t - b, f - t, h - f) end)()""")
+        path, size, consts = save_global(w, "large")
+        days = w.eval("(function() local n = 0 for _ in pairs(WarpathGlobal.log.circles[%s].days) do n = n + 1 end return n end)()" % lua_str(CIRCLE))
+        # the file loads as one chunk under real Lua 5.1 (262,144 constants at most)
+        ok = w.eval(f"(function() local f = io.open({lua_str(str(path))}) local s = f:read('*a') f:close() return loadstring(s) ~= nil end)()")
+        self.assertTrue(ok)
+        w2 = boot(roster=roster, saved_global=path, now=now + 60)
+        self.assertEqual(status(w2, "events"), total)
+        self.assertEqual(w2.eval("ns.Log.Fingerprint()"), fp)
+        self.assertLess(consts, 262144 // 20)
+        print(f"\n  large guild: {total} events from {self.ORIGINS} originators over {self.DAYS} days -> "
+              f"WarpathGlobal {size / 1024:.0f} KB ({size / total:.1f} bytes an event), {consts} distinct constants "
+              f"({consts / 262144:.2%} of the limit), {days} day strings; {timing}", file=sys.stderr)
+        self.__class__.measured = (size, consts, days)
+
+
+class RealSeed(unittest.TestCase):
+    """Seed every real character under WARPATH_WTF. Read-only: files checksummed."""
+
+    @classmethod
+    def setUpClass(cls):
+        root = os.environ.get("WARPATH_WTF")
+        if not root:
+            raise unittest.SkipTest("set WARPATH_WTF to an account folder to seed real characters")
+        cls.account = Path(root) / "SavedVariables" / "Warpath.lua"
+        cls.chars = sorted(Path(root).glob("*/*/SavedVariables/Warpath.lua"))
+        if not cls.chars:
+            raise unittest.SkipTest("no characters with Warpath data")
+
+    def test_every_real_character_seeds_to_its_own_totals(self):
+        for path in self.chars:
+            name = path.parents[1].name.split("-")[0]
+            with self.subTest(character=name):
+                files = [p for p in (path, self.account) if p.exists()]
+                before = [hashlib.md5(p.read_bytes()).hexdigest() for p in files]
+                w = Wow(saved=path, saved_global=self.account if self.account.exists() else None,
+                        player={"name": name, "guild": "Test Guild"})
+                w.run(roster_lua([name, "Bob Smith"]))
+                w.run("if WarpathGlobal and WarpathGlobal.cfg then WarpathGlobal.cfg.share = true end")
+                watch_seed(w)
+                w.login(settle=30)
+                share = w.eval("ns.cfg.share")
+                if share:
+                    key = name.lower() + "@seed"
+                    k, d = w.eval("WarpathDB.kills or 0"), w.eval("WarpathDB.deaths or 0")
+                    row = w.eval(f"(function() local r = ns.Log.Tally().names[{lua_str(name.lower())}] return r and {{ r.kills, r.deaths }} end)()")
+                    if k == 0 and d == 0:
+                        self.assertIsNone(row)  # nothing to seed
+                    else:
+                        self.assertEqual((row[1], row[2]), (k, d))
+                    n = w.eval(f"(function() local o = ns.Log.Mem().byKey[{lua_str(key)}] return o and #(o.sess[1] or {{}}) or 0 end)()")
+                    print(f"\n  {name}: {k} kills, {d} deaths -> seed of {n} events plus a fold", file=sys.stderr)
+                self.assertEqual(w.eval("__seedBefore"), w.eval("__seedAfter"))
+                self.assertEqual([hashlib.md5(p.read_bytes()).hexdigest() for p in files], before)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

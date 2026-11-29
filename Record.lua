@@ -725,7 +725,13 @@ local function OnKill(full, short, class)
     -- a guildmate who also got credit may have said it already (3.8.3);
     -- your own chat line waits for anyone else with credit (3.8.4)
     local line = cfg.selfChat and Feats.GuildKillLine(myName, k.zone, strsplit("|", kfields)) or nil
-    if m then ns.NoteKill(short, mapID, m[1], m[2], nil, myName, line, m)
+    if m then
+        -- true: a guildmate's report of this enemy was heard first, so the
+        -- guild log marks your kill shared (counted on your row, not twice
+        -- in guild totals)
+        local heard = ns.NoteKill(short, mapID, m[1], m[2], nil, myName, line, m)
+        ns.Log.Mint("K", { map = mapID, x = m[1], y = m[2], lv = info.lv, shared = heard or nil,
+            tier = m.mk, feat = k.feat, person = { name = full or short, class = class, race = info.ra, guild = info.gu } })
     elseif line then ns.Print(line) end
     if k.grudge then ns.Grudge.OnKill(full, mapID, true) end
 
@@ -891,6 +897,8 @@ local function OnDeath()
             ns.Ground.Forget(mapID)
             pendingAvenge = { mapID = mapID, mark = m, at = GetTime() }
             Share("D", mapID, m[1], m[2], nil, fields)
+            ns.Log.Mint("D", { map = mapID, x = m[1], y = m[2], lv = ki.lv, pvp = true, streak = streak,
+                person = killer and { name = killer.full or killer.short, class = killer.class, race = ki.ra, guild = ki.gu } })
         end
     else
         Feats.OnDied(false)
