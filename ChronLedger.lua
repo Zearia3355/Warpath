@@ -347,14 +347,9 @@ function Nm:Set(text, class, lv, x, y, maxw)
     end
     self.text = text
     Set(self.name, text)
-    local col = class and Book.N2(class)
-    if col then
-        Book.Color(self.name, col)
-        Book.Shadow(self.name)
-    else
-        Book.Color(self.name, FADED)
-        self.name:SetShadowOffset(0, 0)
-    end
+    -- 3.8.5-test7: the class's ink, no shadow (Book.ClassInk); no class: faded
+    Book.Color(self.name, class and Book.ClassInk(class) or FADED)
+    self.name:SetShadowOffset(0, 0)
     Put(self.name, x, y, "l", self.rel, self.ox, self.oy)
     self.name:Show()
     local w = Wpx(self.name)
@@ -634,19 +629,22 @@ local function SetAccount(on)
     Chron.Render()
 end
 
+-- The footer row (Book.Footer): the neighbouring spreads at the outer
+-- corners, the character switch in the control slot, "page N of M" on the
+-- right page.
 local function BuildFooter(L)
-    local f = G.foot
-    P.prev = LG.Arrow(L, true, function() Turn(state.page - 1) end)
-    P.next = LG.Arrow(L, false, function() Turn(state.page + 1) end)
-    P.count = Str(L, "narrow", 15, FADED)
-    P.toggle = LG.Segment(L, function(i) SetAccount(i == 2) end)
-    P.me, P.all = P.toggle.halves[1], P.toggle.halves[2]
-    P.all.tip = function(self)
+    local ft = Book.Footer(L)
+    P.foot = ft
+    P.prev = ft:Arrow("prev", function() Turn(state.page - 1) end)
+    P.next = ft:Arrow("next", function() Turn(state.page + 1) end)
+    P.count = ft:Count("")
+    P.toggle = ft:Switch(function(i) SetAccount(i == 2) end, { nil, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         Tip("All characters")
         Tip("Every character's ledger added together.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
-    end
+    end })
+    P.me, P.all = P.toggle.halves[1], P.toggle.halves[2]
     P.only = Str(L, "gari", G.only.px, FADED)
     P.failed = Str(L, "gari", 18, FADED)
     Set(P.failed, "The Ledger couldn't be read.")
@@ -680,29 +678,14 @@ end
 LG.Spread = function(n) return P and Spread(n) end
 
 local function LayFooter(n)
-    local f, t = G.foot, G.toggle
     local names = LG.NAMES
-    P.prev:SetShown(n > 1)
-    if n > 1 then
-        local text = names[n - 1]
-        Set(P.prev.label, text)
-        local w = Book.Measure("friz", 18, text)
-        Book.Box(P.prev, f.arrowL[1], f.arrowL[2], math.max(f.arrowL[1] + 96 * 1.2, f.prev + w + 4), f.arrowL[3])
-        Put(P.prev.label, f.prev, f.navY, "l", P.L)
-    end
-    P.next:SetShown(n < #names)
-    if n < #names then
-        local text = names[n + 1]
-        Set(P.next.label, text)
-        local w = Book.Measure("friz", 18, text)
-        Book.Box(P.next, math.min(f.arrowR - 96 * 1.2, f.next - w - 4), f.arrowL[2], f.arrowR, f.arrowL[3])
-        Put(P.next.label, f.next, f.navY, "r", P.L)
-    end
-    Set(P.count, "page " .. n .. " of " .. #names)
-    Put(P.count, f.page, f.y, "m")
+    if n > 1 then P.prev:Set(names[n - 1]) else P.prev:Hide() end
+    if n < #names then P.next:Set(names[n + 1]) else P.next:Hide() end
+    P.foot:Count("page " .. n .. " of " .. #names)
     local guild = n == LG.GUILD
     local account = state.account and not guild
-    P.toggle:Set({ Me(), "All characters" }, t.x, t.y, t.w, t.h, account and 2 or 1, guild and 2 or nil)
+    P.toggle:Set({ Me(), "All characters" }, account and 2 or 1, guild and 2 or nil)
+    P.foot:Lay()
 end
 
 function Render()

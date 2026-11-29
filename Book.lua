@@ -29,6 +29,33 @@ Book.PH = Book.H - 2 * Book.PAD
 Book.INK, Book.FADED, Book.RUBRIC = { 46, 28, 10 }, { 77, 56, 31 }, { 122, 31, 15 }
 Book.SHADOW, Book.LEVEL = { 70, 12, 6 }, { 106, 80, 48 }
 Book.GILT, Book.GILT_EDGE = { 176, 128, 52 }, { 70, 40, 8 }
+-- 3.8.5-test7 (review 2, type section A, Joe's pick): a darker faded tone
+-- for italics and small print, the level after a name a step darker, and
+-- body ink as before (INK). The footer's count is a step darker again:
+-- thin italic washes out (chrome round 5).
+Book.FADED2, Book.LEVEL2, Book.COUNT = { 62, 44, 24 }, { 88, 64, 36 }, { 64, 44, 20 }
+Book.BODY = Book.INK
+-- Names in each class's own ink (review2/type/palette.py, the "warm" set,
+-- fitted to the warm paper: contrast 4.5 each), drawn with no shadow.
+Book.CLASS_INK = {
+    WARRIOR = { 94, 55, 19 }, PALADIN = { 120, 24, 75 }, HUNTER = { 35, 73, 11 }, ROGUE = { 77, 63, 0 },
+    PRIEST = { 59, 64, 78 }, SHAMAN = { 0, 61, 139 }, MAGE = { 0, 70, 95 }, WARLOCK = { 76, 47, 131 },
+    DRUID = { 112, 43, 0 },
+}
+-- The kit's text styles: face, size in render px, colour. Pages make their
+-- strings with Book.Text(parent, style) so a style changes in one place.
+--   body    prose and row labels (Friz 17, ink)
+--   small   small print: tier names, footnotes (Friz 14, FADED2; no Arial)
+--   num     small numerals: times, day numbers (EB Garamond Italic 17, FADED2)
+--   italic  the faded italic line (EB Garamond Italic 17, FADED2)
+--   kicker  letterspaced capitals over or under a title (Friz 12, FADED)
+--   label   footer labels: arrows' destinations, the check box (Friz 17, ink)
+--   count   the footer's count or note (EB Garamond Italic 17, COUNT)
+Book.STYLE = {
+    body = { "friz", 17, Book.INK }, small = { "friz", 14, Book.FADED2 }, num = { "gari", 17, Book.FADED2 },
+    italic = { "gari", 17, Book.FADED2 }, kicker = { "friz", 12, Book.FADED }, label = { "friz", 17, Book.INK },
+    count = { "gari", 17, Book.COUNT },
+}
 
 local ART = "Interface\\AddOns\\Warpath\\Art\\book\\"
 Book.ART = ART
@@ -124,6 +151,13 @@ function Book.Bold(fs)
     twin:SetWordWrap(false)
     fs.twin = twin
     return fs
+end
+
+-- A string in one of the kit's styles (Book.STYLE), or a style table
+-- { face, px, colour }.
+function Book.Text(parent, style, layer, sub)
+    local s = type(style) == "table" and style or Book.STYLE[style] or Book.STYLE.body
+    return Book.Str(parent, s[1], s[2], s[3], layer, sub)
 end
 
 function Book.Set(fs, text)
@@ -353,6 +387,49 @@ function Book.Ornament(parent, cx, y, half)
     Book.Diamond(parent, cx + 11, y, 2)
 end
 
+-- The heading family (test6's, kept by Joe): Morpheus small caps in rubric
+-- with the dark-red 1 px shadow; titles carry the ornament under them.
+-- Book.TitleCaps(parent, px [, ratio, track]): the caps object for a title.
+function Book.TitleCaps(parent, px, ratio, track)
+    return Book.Caps(parent, "morph", px, Book.RUBRIC, { ratio = ratio or 0.78, track = track or 0.6, shadow = Book.SHADOW })
+end
+
+-- A centred title with the ornament under it: baseline y, ornament orn px
+-- below the baseline (default 13), half its rules' span (default 100).
+-- Returns the caps object (.width after :Set).
+function Book.Heading(parent, text, cx, y, px, orn, half)
+    local h = Book.TitleCaps(parent, px)
+    h:Set(text, cx, y, "m")
+    Book.Ornament(parent, cx, y + (orn or 13), half or 100)
+    return h
+end
+
+-- A sub-heading: Morpheus small caps 15 in rubric with its shadow, and a
+-- faded hairline from 10 px after it to x1 (test6's, kept by Joe in round
+-- 5). :Set(text, x, y, x1) returns its width.
+local Sub = {}
+Sub.__index = Sub
+function Book.SubHead(parent, px)
+    local s = setmetatable({ caps = Book.Caps(parent, "morph", px or 15, Book.RUBRIC,
+        { ratio = 0.74, track = 0.6, shadow = Book.SHADOW }) }, Sub)
+    s.rule = Book.Solid(parent, "ARTWORK", Book.FADED, 0.35)
+    return s
+end
+function Sub:Set(text, x, y, x1)
+    local w = self.caps:Set(text, x, y, "l")
+    local rx = math.floor(x + w + 10)
+    self.ruled = x1 ~= nil and x1 > rx
+    if self.ruled then Book.Box(self.rule, rx, math.floor(y - 4), math.floor(x1), math.floor(y - 3)) end
+    self.rule:SetShown(self.ruled)
+    return w
+end
+function Sub:SetShown(on) self.caps:SetShown(on) self.rule:SetShown(on and self.ruled or false) end
+
+-- A kicker line: letterspaced Friz capitals, faded (the date over a title).
+function Book.Kicker(parent, px, track, col)
+    return Book.Caps(parent, "friz", px or 12, col or Book.FADED, { track = track or 1.2 })
+end
+
 -- A filled triangle from 1 px rows (the chevron: 8 px, too small for any
 -- texture to beat). open: pointing down; else pointing right.
 local Chevron = {}
@@ -384,23 +461,19 @@ function Chevron:SetShown(on) for _, t in ipairs(self.rows) do t:SetShown(on) en
 -- Names (N2) and their tooltip
 ---------------------------------------------------------------------------
 
--- Class colour taken halfway from the parchment-inked tone (luminance at
--- most 0.28) toward the game's colour. Nil class: ink.
-function Book.N2(class)
-    if not class or not ns.ClassColor then return nil end
-    local r, g, b = ns.ClassColor(class)
-    if not r then return nil end
-    local lum = 0.299 * r + 0.587 * g + 0.114 * b
-    local k = lum > 0.28 and 0.28 / lum or 1
-    return { math.floor((r * k + (r - r * k) * 0.5) * 255), math.floor((g * k + (g - g * k) * 0.5) * 255),
-        math.floor((b * k + (b - b * k) * 0.5) * 255) }
+-- A class's name ink (Book.CLASS_INK), or nil for no class or an unknown
+-- one (the caller's ink). 3.8.5-test7: replaces test6's N2 (halfway to the
+-- game colour, with a black shadow), which read pale on the paper.
+function Book.ClassInk(class)
+    return class and Book.CLASS_INK[tostring(class):upper()] or nil
 end
+Book.N2 = Book.ClassInk      -- the old name, for pages not yet moved over
 
--- A name string: N2 with a black shadow, or plain ink for an unknown class.
+-- A name string: its class ink, or plain ink for an unknown class; no shadow.
 function Book.NameColor(fs, class)
-    local col = Book.N2(class)
-    Book.Color(fs, col or Book.INK)
-    if col then Book.Shadow(fs) else fs:SetShadowOffset(0, 0) end
+    Book.Color(fs, Book.ClassInk(class) or Book.INK)
+    fs:SetShadowOffset(0, 0)
+    if fs.twin then fs.twin:SetShadowOffset(0, 0) end
 end
 
 -- What a foe's tooltip says (prose and rows alike). who: Chronicler's
@@ -604,22 +677,23 @@ local function NineSlice(parent, file, size, cut, x0, y0, x1, y1, hole)
 end
 Book.NineSlice = NineSlice
 
+-- 3.8.5-test7: the sheet is a frame printed into the paper (Book.Frame),
+-- no longer a pasted card, and it is kept inside its page's safe rect
+-- (Book.Fit): the frame never reaches the frayed leaf edges, the spine's
+-- shadow or the footer row (Joe: "the in-page frames shouldn't overlap with
+-- the page leaf fraying"). A rect that reaches past it is pulled in, and the
+-- window's right and foot and the bar move with the edge they sit by.
 function Book.Sheet(parent, rect, win, cord)
+    local fit = Book.Fit({ rect[1], rect[2], rect[3] + 1, rect[4] + 1 })
+    local d = { fit[1] - rect[1], fit[2] - rect[2], fit[3] - 1 - rect[3], fit[4] - 1 - rect[4] }
+    rect = { fit[1], fit[2], fit[3] - 1, fit[4] - 1 }
+    -- the window keeps its top-left (the rows' origin, so a page's layout
+    -- doesn't move); its right and foot come in with the frame's
+    win = { win[1], win[2], win[3] + math.min(0, d[3]), win[4] + math.min(0, d[4]) }
+    cord = { cord[1] + math.min(0, d[3]), cord[2] + math.max(0, d[2]), cord[3] + math.min(0, d[4]) }
     local s = setmetatable({ rect = rect, win = win, cord = cord, scroll = 0, content = 0, items = {} }, Sheet)
-    local x0, y0, x1, y1 = rect[1], rect[2], rect[3], rect[4]
-    -- the shadow (60,30,10) at 51%, offset (2,3), blurred 3: a 9-slice whose
-    -- shape edge is 16 px in from the texture's
-    NineSlice(parent, ART .. "sheet-shadow", 64, 26, x0 + 2 - 16, y0 + 3 - 16, x1 + 1 + 2 + 16, y1 + 1 + 3 + 16,
-        { x0, y0, x1 + 1, y1 + 1 })
-    s.paper = Book.Rect(parent, "BACKGROUND", { 240, 208, 146 }, 0.30, x0, y0, x1 + 1, y1 + 1, 2)
-    local edge = { 130, 84, 40 }
-    Book.Rect(parent, "BORDER", edge, 1, x0, y0, x1 + 1, y0 + 1)
-    Book.Rect(parent, "BORDER", edge, 1, x0, y1, x1 + 1, y1 + 1)
-    Book.Rect(parent, "BORDER", edge, 1, x0, y0, x0 + 1, y1 + 1)
-    Book.Rect(parent, "BORDER", edge, 1, x1, y0, x1 + 1, y1 + 1)
-    for _, c in ipairs({ { x0 + 6, y0 + 6 }, { x1 - 6, y0 + 6 }, { x0 + 6, y1 - 6 }, { x1 - 6, y1 - 6 } }) do
-        Book.Rule(parent, c[1] - 3, c[1] + 3, c[2], { 150, 100, 40 }, 0.25, "BORDER")
-    end
+    s.print = Book.Frame(parent)
+    s.print:Set(rect[1], rect[2], rect[3] + 1, rect[4] + 1)
     -- the window and its scroll child, whose top-left is the window's at scroll 0
     local sf = CreateFrame("ScrollFrame", nil, parent)
     Book.Box(sf, win[1], win[2], win[3], win[4])
@@ -745,31 +819,26 @@ end
 -- The book's own art
 ---------------------------------------------------------------------------
 
--- book.tga: the art is 1062x704 px with the frame at its top-left (18, 40),
--- so it's anchored 2.1 units left and 0.3 up of the book; packed as four
--- pieces (tools/art/README.md).
-local PIECES = {
-    { 0, 0, 1024, 704, 0, 0 },
-    { 1024, 0, 1062, 235, 2, 710 },
-    { 1024, 235, 1062, 470, 48, 710 },
-    { 1024, 470, 1062, 704, 94, 710 },
-}
-
+-- The book's art and its drop shadow, from Book.ARTS (BookChrome.lua):
+-- ARTS.book packs the art in pieces { x0, y0, x1, y1 on the art, u, v in
+-- the file's px }, its top-left on the canvas at ARTS.book.at.
 function Book.Art(f)
-    local ox, oy = 18, 40               -- the art's top-left on the canvas
-    for _, p in ipairs(PIECES) do
+    local A = Book.ARTS.book
+    local ox, oy, n = A.at[1], A.at[2], A.texel
+    for _, p in ipairs(A.pieces) do
         local t = f:CreateTexture(nil, "BACKGROUND", nil, -6)
-        t:SetTexture(ART .. "book")
+        t:SetTexture(A.file)
         local w, h = p[3] - p[1], p[4] - p[2]
-        t:SetTexCoord(p[5] / 1024, (p[5] + w) / 1024, p[6] / 1024, (p[6] + h) / 1024)
+        t:SetTexCoord(p[5] / n, (p[5] + w) / n, p[6] / n, (p[6] + h) / n)
         Book.Box(t, ox + p[1], oy + p[2], ox + p[3], oy + p[4], f)
     end
-    -- the drop shadow on the scene: the leather rect (22,44)-(1070,733)
-    -- moved (6,10) and 4 px taller; the shape's edge is 48 px in
+    -- the drop shadow on the scene, a 9-slice whose shape edge is .edge px in
+    local S = Book.ARTS.bookShadow
     local sh = CreateFrame("Frame", nil, f)
     sh:SetFrameLevel(math.max(0, f:GetFrameLevel() - 1))
     sh:SetAllPoints(f)
-    NineSlice(sh, ART .. "book-shadow", 256, 104, 28 - 48, 54 - 48, 1076 + 48, 747 + 48)
+    local r = S.rect
+    NineSlice(sh, S.file, S.size, S.cut, r[1] - S.edge, r[2] - S.edge, r[3] + S.edge, r[4] + S.edge)
     return sh
 end
 
@@ -883,8 +952,10 @@ local SUB_MOD, SUB_ADD, SUB_EDGE = -4, -3, 6
 -- The parchment under render px [x0,x1) x [y0,y1): the book art's own
 -- pixels there (book.tga's main piece, the art's top-left at 18, 40).
 function Book.Parchment(t, x0, y0, x1, y1)
-    t:SetTexture(ART .. "book")
-    t:SetTexCoord((x0 - 18) / 1024, (x1 - 18) / 1024, (y0 - 40) / 1024, (y1 - 40) / 1024)
+    local A = Book.ARTS.book
+    local ox, oy, n = A.at[1], A.at[2], A.texel
+    t:SetTexture(A.file)
+    t:SetTexCoord((x0 - ox) / n, (x1 - ox) / n, (y0 - oy) / n, (y1 - oy) / n)
 end
 
 -- A texture from the caller's pool, unmasked, at a sublevel of its layer.

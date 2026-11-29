@@ -37,7 +37,6 @@ local G = {
     button = { cx = 95, cy = 535, size = 24, x = 120, y = 540, px = 16, lh = 22, right = 510, last = 584 },
     share = { box = { 82, 603 }, size = 18, x = 110, y = 618, px = 18, state = 19, gap = 10,
         hint = { y = 640, px = 16, lh = 19, width = 400 } },
-    folio = { y = 694, px = 17 },
     head = { y = 120, px = 25, orn = 133, half = 110 },
     sheet = { 576, 150, 1025, 668 },
     win = { 578, 154, 1023, 664 },
@@ -50,7 +49,6 @@ local G = {
     between = 18,
     divider = { before = 4, band = { -20, 10 }, rule = 9, after = 40, px = 17, inset = 20 },
     tail = 6,                                    -- the content runs this far past the last release
-    footer = { x = 1017, y = 694, px = 15 },
 }
 Page.GEOMETRY = G
 
@@ -395,9 +393,9 @@ local function BuildLeft(L)
     P.howTo = {}
 
     P.share = ShareCheck(L)
-    P.folioL = Str(L, "gari", G.folio.px, FADED)
-    Set(P.folioL, "\226\128\148 i \226\128\148")
-    Put(P.folioL, G.CX, G.folio.y, "m")
+    -- the footer row (Book.Footer): only the count, on the right page
+    P.foot = Book.Footer(L)
+    P.footer = P.foot:Count("")
 end
 
 local function BuildRight(R)
@@ -407,10 +405,6 @@ local function BuildRight(R)
     Book.Ornament(R, G.RCX, G.head.orn, G.head.half)
     P.sheet = Book.Sheet(R, G.sheet, G.win, G.cord)
     P.heads, P.topics, P.notes = {}, {}, {}
-    P.footer = Str(R, "narrow", G.footer.px, FADED)
-    P.folioR = Str(R, "gari", G.folio.px, FADED)
-    Set(P.folioR, "\226\128\148 ii \226\128\148")
-    Put(P.folioR, G.RCX, G.folio.y, "m")
 end
 
 local function Build(book)
@@ -909,8 +903,8 @@ local function LayNews(list, state, new)
     P.contentEnd = y
     sheet:SetContent(y - G.win[2] + G.tail)
     local n = #list
-    Set(P.footer, n .. " release" .. (n == 1 and "" or "s") .. (state == "update" and ("  \194\183  " .. new .. " new") or ""))
-    Put(P.footer, G.footer.x, G.footer.y, "r")
+    P.foot:Count(n .. " release" .. (n == 1 and "" or "s") .. (state == "update" and ("  \194\183  " .. new .. " new") or ""))
+    P.foot:Lay()
 end
 
 ---------------------------------------------------------------------------

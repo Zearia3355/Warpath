@@ -296,8 +296,6 @@ local G = {
     chevron = { x = 86, dy = -7, w = 8, h = 12 },
     bar = { dy = 4, h = 3, a = 0.9, past = 6, diamond = 12, ddy = 5, r = 4 },
     rule = { dy = 34, a = 0.85 },
-    help = { y = 668, px = 15 },
-    folio = { y = 694, px = 17 },
     sheet = { 576, 152, 1009, 650 },
     x0 = 586, x1 = 999, first = 184,
     topic = { px = 17, gap = 6, pad = 6, after = 30, ruleGap = 10, r1 = -6, a1 = 0.5, r2 = -3, a2 = 0.25 },
@@ -309,7 +307,6 @@ local G = {
     pair = { second = 190 },
     slider = { pad = 6, t0 = 140, t1 = 330, dy = -7, h = 20, value = 14, valuePx = 19, after = 30 },
     note = { px = 16, lead = 17, after = 26, inkPx = 17, inkAfter = 28 },
-    restore = { x = 1015, y = 694, px = 15, dot = 9, ddy = -5, r = 3, under = 3, ua = 0.7 },
     shots = {
         choice = 22, choicePx = 17, hint = 18, hintPx = 15, lead = 16, after = 26, plain = 30,
         name = 20, namePx = 16, nameGap = 22, wash = { -6, 6, -18, 7 }, washA = 0.12, washFade = 8,
@@ -934,31 +931,10 @@ local function LayRow(row)
     row.width = w
 end
 
-local function Folio(parent, text, x)
-    local fs = Str(parent, "gari", G.folio.px, FADED)
-    Set(fs, "\226\128\148 " .. text .. " \226\128\148")
-    Put(fs, x, G.folio.y, "m")
-    return fs
-end
-
-local function RestoreLink(R)
-    local g = G.restore
-    local b = CreateFrame("Button", nil, R)
-    b.label = Str(R, "narrow", g.px, INK)
-    Set(b.label, "Restore defaults")
-    b.dot = Book.Diamond(R, 0, 0, g.r, RUBRIC)
-    b.under = Book.Solid(R, "ARTWORK", RUBRIC, g.ua)
-    b.under:Hide()
-    function b.Lay()
-        Put(b.label, g.x, g.y, "r")
-        local w = Wpx(b.label)
-        Book.MoveDiamond(b.dot, g.x - w - g.dot, g.y + g.ddy)
-        Line(b.under, g.x - w, g.x, g.y + g.under)
-        Book.Box(b, g.x - w - g.dot - g.r - 2, g.y - g.px, g.x + 2, g.y + 5)
-    end
-    b:SetScript("OnEnter", function() Book.Color(b.label, RUBRIC) b.under:Show() end)
-    b:SetScript("OnLeave", function() Book.Color(b.label, INK) b.under:Hide() end)
-    b:SetScript("OnClick", function()
+-- Restore defaults: the footer row's button on the left page (Book.Footer),
+-- the game's red button, asking first.
+local function RestoreButton(foot)
+    return foot:Button("Restore defaults", function()
         if StaticPopupDialogs and not StaticPopupDialogs.WARPATH_RESTORE then
             StaticPopupDialogs.WARPATH_RESTORE = {
                 text = "Put the %s settings back to their defaults?",
@@ -968,8 +944,7 @@ local function RestoreLink(R)
             }
         end
         StaticPopup_Show("WARPATH_RESTORE", SectionName(P.section))
-    end)
-    return b
+    end, "left")
 end
 
 -- Called by the chronicle when it builds its pages. L, R: the settings'
@@ -983,9 +958,10 @@ local function Build(L, R)
     Set(P.subline, "Shared by all your characters. Changes apply at once.")
     P.rows = {}
     for i, sec in ipairs(SECTIONS) do P.rows[i] = SectionRow(L, i, sec) end
-    P.help = Str(L, "narrow", G.help.px, FADED)
-    Set(P.help, "/warpath help lists every command.")
-    P.folioL = Folio(L, "xi", G.CX)
+    -- the footer row: Restore defaults on the left, the help note on the right
+    P.foot = Book.Footer(L)
+    P.restore = RestoreButton(P.foot)
+    P.help = P.foot:Count("/warpath help lists every command")
 
     P.head = Caps(R, G.head.px, RUBRIC, SHADOW)
     Book.Ornament(R, G.RCX, G.head.orn, G.head.half)
@@ -993,21 +969,19 @@ local function Build(L, R)
     P.sheet = Book.Sheet(R, s, { s[1] + 2, s[2] + 2, s[3] - 1, s[4] - 1 }, { s[3] - 8, s[2] + 10, s[4] - 10 })
     P.sheet:SetContent(0)   -- nothing scrolls here: no bar
     for _, sec in ipairs(SECTIONS) do BuildSection(R, sec[1]) end
-    P.folioR = Folio(R, "xii", G.RCX)
-    P.restore = RestoreLink(R)
 end
 
 function P.Render()
     if not P.rows then return end
     P.title:Set("Settings", G.CX, G.head.y, "m")
     Put(P.subline, G.CX, G.subline.y, "m")
-    Put(P.help, G.CX, G.help.y, "m")
     for _, row in ipairs(P.rows) do LayRow(row) end
     P.head:Set(SectionName(P.section) or "", G.RCX, G.head.y, "m")
     for key, panel in pairs(P.panels) do panel:SetShown(key == P.section) end
     P.Refresh()
     Lay(P.section)
-    P.restore.Lay()
+    P.foot:Count("/warpath help lists every command")
+    P.foot:Lay()
 end
 
 -- The settings, open on a section ("alerts", "map", ..., or an old tab number).

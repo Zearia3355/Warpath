@@ -44,7 +44,6 @@ local G = {
     col = { 584, 1005 },
     first = 162, row = 27, zone = 22, after = 4, folded = 26,
     reck = { head = 448, px = 23, orn = 461, half = 100, x0 = 616, x1 = 987, y = 488, lh = 26 },
-    foot = { y = 694, earlier = 106, later = 990, navY = 692, folioL = 200, folioR = 801 },
 }
 Page.GEOMETRY = G
 
@@ -160,41 +159,27 @@ local function BuildRight(R)
     for i = 1, 6 do P.reck[i] = Book.Reckon(R) end
 end
 
+-- The footer row (Book.Footer): Earlier and Later at the outer corners, the
+-- quiet check box in the control slot, "campaign N of M" on the right page.
 local function BuildFooter(L)
-    local O = Book.Old
-    P.earlier = O.TurnButton(L, "Earlier", true, 18)
-    Book.Box(P.earlier, 70.9, 671.6, 70.9 + 96 * 1.2, 705.2)
-    Put(P.earlier.label, G.foot.earlier, G.foot.navY, "l", L)
-    P.earlier:SetScript("OnClick", function() Turn(1) end)
-    P.later = O.TurnButton(L, "Later", false, 18)
-    Book.Box(P.later, 1026.1 - 96 * 1.2, 671.6, 1026.1, 705.2)
-    Put(P.later.label, G.foot.later, G.foot.navY, "r", L)
-    P.later:SetScript("OnClick", function() Turn(-1) end)
-
-    P.folioL = Str(L, "gari", 17, FADED)
-    P.folioR = Str(L, "gari", 17, FADED)
-    P.count = Str(L, "narrow", 15, FADED)
-    P.quiet = CreateFrame("Button", nil, L)
-    P.quiet.box = Book.Solid(P.quiet, "ARTWORK", { 168, 132, 64 }, 1)
-    P.quiet.fill = Book.Solid(P.quiet, "ARTWORK", { 26, 18, 10 }, 1, 1)
-    P.quiet.check = P.quiet:CreateTexture(nil, "OVERLAY")
-    P.quiet.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-    P.quiet.label = Str(P.quiet, "narrow", 15, INK)
-    P.quiet:SetScript("OnClick", function()
+    local ft = Book.Footer(L)
+    P.foot = ft
+    P.earlier = ft:Arrow("prev", function() Turn(1) end)
+    P.later = ft:Arrow("next", function() Turn(-1) end)
+    P.quiet = ft:Check(function()
         if view.preview or not cfg then return end
         cfg.chronQuiet = not cfg.chronQuiet or nil
         UISound(cfg.chronQuiet and "IG_MAINMENU_OPTION_CHECKBOX_ON" or "IG_MAINMENU_OPTION_CHECKBOX_OFF", 856)
         Load(false, true)
         P.folded, P.sheet.scroll = {}, 0
         Chron.Render()
-    end)
-    P.quiet:SetScript("OnEnter", function(self)
+    end, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Quiet campaigns")
         GameTooltip:AddLine("Patrols and clashes: rides with little or no fighting. Hidden, never deleted.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end)
-    P.quiet:SetScript("OnLeave", GameTooltip_Hide)
+    P.count = ft:Count("")
 end
 
 local function Build(book)
@@ -865,30 +850,16 @@ end
 local function LayFooter()
     local n = #view.list
     local number = n - view.page + 1        -- 1 = the oldest shown
-    local fy = G.foot.y
-    Set(P.folioL, "\226\128\148 " .. Book.Roman(number * 2 - 1) .. " \226\128\148")
-    Put(P.folioL, G.foot.folioL, fy, "l", P.L)
-    local x = G.foot.folioL + Wpx(P.folioL) + 14
-    Set(P.count, "campaign " .. number .. " of " .. n)
-    Put(P.count, x, fy, "l", P.L)
-    x = x + Wpx(P.count) + 16
-    local q = P.quiet
+    P.foot:Count("campaign " .. number .. " of " .. n)
     local quietN = view.quietN or 0
-    q:SetShown(quietN > 0 and not view.preview)
-    if quietN > 0 then
-        local o = { q, x, fy - 12 }
-        Book.Box(q, x, fy - 12, x + 20 + Book.Measure("narrow", 15, "show " .. quietN .. " quiet") + 2, fy + 4, P.L)
-        Book.Box(q.box, x, fy - 12, x + 15, fy + 3, o[1], o[2], o[3])
-        Book.Box(q.fill, x + 1, fy - 11, x + 14, fy + 2, o[1], o[2], o[3])
-        Book.Box(q.check, x - 3, fy - 15, x + 18, fy + 6, o[1], o[2], o[3])
-        q.check:SetShown(cfg and cfg.chronQuiet and true or false)
-        Set(q.label, "show " .. quietN .. " quiet")
-        Put(q.label, x + 20, fy, "l", q, o[2], o[3])
+    if quietN > 0 and not view.preview then
+        P.quiet:Set("show " .. quietN .. " quiet", cfg and cfg.chronQuiet)
+    else
+        P.quiet:Hide()
     end
-    Set(P.folioR, "\226\128\148 " .. Book.Roman(number * 2) .. " \226\128\148")
-    Put(P.folioR, G.foot.folioR, fy, "m", P.L)
-    if view.page < n then P.earlier:Enable() else P.earlier:Disable() end
-    if view.page > 1 then P.later:Enable() else P.later:Disable() end
+    P.earlier:Set("Earlier", view.page < n)
+    P.later:Set("Later", view.page > 1)
+    P.foot:Lay()
 end
 
 ---------------------------------------------------------------------------

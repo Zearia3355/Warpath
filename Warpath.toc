@@ -33,6 +33,7 @@ MapButton.lua
 Minimap.lua
 Hud.lua
 Book.lua
+BookChrome.lua
 Chronicle.lua
 ChronCampaigns.lua
 ChronLedger.lua

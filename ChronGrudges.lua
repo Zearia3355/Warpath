@@ -38,7 +38,6 @@ local G = {
     row = { h = 46, first = 213, pad = 16, tail = 8, x0 = 76, x1 = 498, wash = 44, tile = 84, tdy = 8, size = 26,
         name = 120, ndy = 22, gap = 6, sdy = 39, tally = 494, side = 6, rdy = 45 },
     ribbon = { x = 72, dy0 = 4, dy1 = 40, min = 196, max = 622 },
-    inscribe = { 211, 676, 381, 698 },
     portrait = { x = 769, y = 92, size = 64 },
     name = { y = 192, px = 31, min = 25, fit = 411 },
     orn = { y = 209, half = 120 },
@@ -52,8 +51,6 @@ local G = {
     lcord = { 1016, 455, 653 },
     log = { x0 = 586, x1 = 1001, start = 444, dayDrop = 3, line = 23, tail = 14, glyph = 593, gdy = -5,
         time = 606, text = 644, slewGap = 5, band = { 580, 1005, -17, 6 } },
-    way = { 592, 676, 792, 698 },
-    forgive = { 901, 676, 1011, 698 },
     empty = { x0 = 92, width = 408, y = 262, lh = 22, px = 18, capPx = 80, orn = 16, half = 70, offer = 58,
         offerLh = 22, offerGap = 12, nothing = 560 },
     blind = { x = 769, y = 92, size = 64 },
@@ -418,11 +415,9 @@ local function BuildLeft(L)
     Book.Shadow(P.cap, SHADOW)
     P.prose, P.offer, P.orns = {}, {}, {}
 
-    local ins = CreateFrame("Button", nil, L, "UIPanelButtonTemplate")
-    Book.Box(ins, G.inscribe[1], G.inscribe[2], G.inscribe[3], G.inscribe[4])
-    ins:SetText("Inscribe a name...")
-    ins:SetScript("OnClick", function() if not view.preview then StaticPopup_Show("WARPATH_GRUDGE_NAME") end end)
-    P.inscribe = ins
+    -- the footer row's buttons (Book.Footer): each under the page it acts on
+    P.inscribe = P.foot:Button("Inscribe a name...",
+        function() if not view.preview then StaticPopup_Show("WARPATH_GRUDGE_NAME") end end, "left")
 end
 
 local function BuildNote(E)
@@ -482,23 +477,15 @@ local function BuildEntry(R)
     P.seenHit:SetScript("OnLeave", GameTooltip_Hide)
     BuildNote(E)
 
-    local way = CreateFrame("Button", nil, E, "UIPanelButtonTemplate")
-    Book.Box(way, G.way[1], G.way[2], G.way[3], G.way[4])
-    way:SetText("Waypoint to last sighting")
-    way:SetScript("OnClick", function()
+    P.way = P.foot:Button("Waypoint to last sighting", function()
         local s = P.item and P.item.r.seen
         if s and not view.preview then Waypoint(s.z, s.x, s.y, "where you last saw " .. ns.DisplayName(P.item.full)) end
-    end)
-    P.way = way
-    local forgive = CreateFrame("Button", nil, E, "UIPanelButtonTemplate")
-    Book.Box(forgive, G.forgive[1], G.forgive[2], G.forgive[3], G.forgive[4])
-    forgive:SetText("Forgive")
-    forgive:SetScript("OnClick", function()
+    end, "right")
+    P.forgive = P.foot:Button("Forgive", function()
         if P.item and not view.preview then
             StaticPopup_Show("WARPATH_GRUDGE_FORGIVE", ns.DisplayName(P.item.full), nil, P.item.full)
         end
-    end)
-    P.forgive = forgive
+    end, "right")
 end
 
 local function BuildEmptyRight(R)
@@ -560,6 +547,7 @@ local function Build(book)
     R:SetAllPoints(book)
     P = { L = L, R = R, list = {}, rowsData = {}, logRows = {} }
     book.gr = P
+    P.foot = Book.Footer(L)
     BuildLeft(L)
     BuildRight(R)
     OnScroll(P.lsheet, function(s) LayRows(s) end)
@@ -1036,6 +1024,9 @@ function Render()
     end
     LayLog(list)
     if view.preview then P.inscribe:Disable() else P.inscribe:Enable() end
+    P.way:SetShown(not empty)
+    P.forgive:SetShown(not empty)
+    P.foot:Lay()
 end
 
 Chron.pages.grudges = {
