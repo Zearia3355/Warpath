@@ -2900,11 +2900,6 @@ class BookRender(unittest.TestCase):
 # passes. Regenerate the measurements by running BookSafe and reading its
 # failures with the entry removed.
 PENDING_SAFE = (
-    (r"^campaigns", "color", "L", "bottom left right", 43, "color on the left page past its bottom and left and right edges"),
-    (r"^campaigns", "color", "R", "left", 14, "color on the right page past its left edge"),
-    (r"^campaigns", "tex", "L", "bottom", 6, "tex on the left page past its bottom edge"),
-    (r"^campaigns", "tex", "R", "left", 5, "tex on the right page past its left edge"),
-    (r"^campaigns", "text", "L", "right", 9, "text on the left page past its right edge"),
     (r"^grudges$", "color", "L", "left right", 26, "color on the left page past its left and right edges"),
     (r"^grudges$", "color", "R", "left", 12, "color on the right page past its left edge"),
     (r"^grudges$", "text", "R", "left", 6, "text on the right page past its left edge"),
@@ -3240,50 +3235,67 @@ class CampaignsPage(unittest.TestCase):
         third = [r for r in self.painter.records if r["kind"] == "text" and abs((r.get("baseline") or 0) - 282) < 0.5
                  and 90 < r["box"][0] < 200]
         self.near(min(r["box"][0] for r in third), 82 + capw + 6, "line 3 clears the foot")
-        self.near(self.wow.eval(f"{P}.mapRect[1]"), 110, "map left")
-        self.near(self.wow.eval(f"{P}.mapRect[2]"), 478, "map top: it keeps its place")
+        # 3.8.5-test7 (camp.py map_region): 372 wide, centred on CX, from 4 px
+        # under the prose but never above 470, down to 652; this night spans
+        # both continents, so it's the whole world, 180 tall at most
+        self.near(self.wow.eval(f"{P}.mapRect[1]"), 106, "map left")
+        self.near(self.wow.eval(f"{P}.mapRect[2]"), max(470, self.wow.eval(f"{P}.after") + 4), "map top")
         masked = self.rec(f"{P}.mapPool.tex[1]")
         self.assertIsNotNone(masked)
         self.near(self.wow.eval(f"{P}.mapRect[3]") - self.wow.eval(f"{P}.mapRect[1]"), 372, "map width")
-        self.near(self.wow.eval(f"{P}.mapRect[4]") - self.wow.eval(f"{P}.mapRect[2]"), 180, "map height")
+        self.assertLessEqual(self.wow.eval(f"{P}.mapRect[4]"), 652, "map foot, clear of the footer row")
 
     def test_the_right_page_lands_where_the_spec_says(self):
         P = self.P
         h = self.rec(f"{P}.head.letters[1]")
         self.near(h["baseline"], 120, "Deeds and Losses")
-        self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 802, "heading centred")
-        # 3.8.5-test7: a printed frame, pulled inside Book.FRAME (590 to 1003, the v4 art's manifest)
-        for got, want, what in zip(sheet_box(self.wow, f"{P}.sheet"), (590, 142, 1003, 421), ("left", "top", "right", "bottom")):
-            self.near(got, want, "sheet " + what)
+        self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 801, "heading centred")
+        # 3.8.5-test7: the printed frame (combined_campaigns: y 143 to 442),
+        # inside Book.FRAME (590 to 1003, the v4 art's manifest)
+        for got, want, what in zip(sheet_box(self.wow, f"{P}.sheet"), (590, 143, 1003, 442), ("left", "top", "right", "bottom")):
+            self.near(got, want, "frame " + what)
         zone = self.rec(f"{P}.zones[1].name")
         self.near(zone["baseline"], self.G("first"), "first zone line")
-        self.near(zone["box"][0], 598, "zone name x")
+        self.near(zone["box"][0], 616, "zone name x")
         tally = self.rec(f"{P}.zones[1].tally")
-        self.near(tally["box"][2], 1005, "tally right edge")
+        self.near(tally["box"][2], 975, "tally right edge")
         t = self.rec(f"{P}.rows[1].time")
-        self.near(t["baseline"], 184, "first row")
-        self.near(t["box"][0], 616, "time x")
-        self.near(self.rec(f"{P}.rows[1].name")["box"][0], 658, "name x")
-        self.near(self.rec(f"{P}.rows[2].time")["baseline"], 237, "a zone's line and rows step 4 + 22 + 27")
+        self.near(t["baseline"], 189, "first row")
+        self.near(t["box"][0], 634, "time x")
+        self.near(self.rec(f"{P}.rows[1].name")["box"][0], 680, "name x")
+        self.near(self.rec(f"{P}.rows[2].time")["baseline"], 254, "a zone's line and rows step 26 + 18 + 21")
         tile = self.rec(f"{P}.rows[1].tile.parts[2]")
-        self.near(tile["box"][0], 586, "tile x")
-        self.near(tile["box"][1], 167, "tile top")
+        self.near(tile["box"][0], 604, "tile x")
+        self.near(tile["box"][1], 172, "tile top")
         self.near(tile["box"][2] - tile["box"][0], 23, "tile rim, 22 px inclusive")
         rh = self.rec(f"{P}.reckHead.letters[1]")
-        self.near(rh["baseline"], 448, "The Reckoning")
+        self.near(rh["baseline"], 464, "The Reckoning")
         for i in range(1, 7):
             lab = self.rec(f"{P}.reck[{i}].label")
-            self.near(lab["baseline"], 488 + 26 * (i - 1), f"reckoning row {i}")
+            self.near(lab["baseline"], 504 + 26 * (i - 1), f"reckoning row {i}")
             self.near(lab["box"][0], 616, "reckoning label x")
-            self.near(self.rec(f"{P}.reck[{i}].value.twin")["box"][2], 987, "value right edge (bold copy)")
+            if self.wow.eval(f"{P}.reck[{i}].value:IsShown()"):
+                self.near(self.rec(f"{P}.reck[{i}].value.twin")["box"][2], 987, "value right edge (bold copy)")
+            else:
+                self.near(self.rec(f"{P}.reck[{i}].none")["box"][2], 987, "\"none\" right edge")
         share = self.rec(f"{P}.share")
-        for got, want in zip(share["box"], (938, 95, 1023, 121)):
+        for got, want in zip(share["box"], (942, 99, 1019, 120)):
             self.near(got, want, "Share")
 
     def test_the_footer_lands_where_the_spec_says(self):
         # 3.8.5-test7: the kit's footer row (chrome round 5): one row on the
-        # paper centred on y 676, labels on baseline 682, no folios
+        # paper centred on y 676, labels on baseline 682, no folios; a
+        # campaign either side, so both arrows show (an arrow with nowhere
+        # to go isn't drawn)
         P = self.P
+        self.wow.run("""local function C(day) local s = time({ year = 2026, month = 11, day = day, hour = 10 })
+              return { start = s, stop = s + 3600, played = 3600, cur = 0, kills = 5, deaths = 2,
+                zones = { [1448] = { k = 5, d = 2 } }, kl = {}, dl = {}, sightings = 3 } end
+            WarpathDB.campaigns = { C(27), __H.ref, C(20) }
+            ns.Chronicle.Hide() ns.Chronicle.Open(false, 'campaigns')
+            local b = ns.ChronCampaigns.Frames().earlier b:GetScript('OnClick')(b)""")
+        self.assertTrue(self.wow.eval("ns.Chron.view.list[ns.Chron.view.page] == __H.ref"))
+        self.paint()
         e = self.rec(f"{P}.earlier.label")
         self.near(e["baseline"], 682, "Earlier")
         self.near(e["box"][0], 106, "Earlier x: 17 px right of the arrow at 89")
@@ -3298,16 +3310,118 @@ class CampaignsPage(unittest.TestCase):
     def test_the_geometry_table_is_the_specs(self):
         # the spec's numbers, so a change to one has to be made in both
         spec = (Path(__file__).resolve().parents[2] / "docs" / "design" / "chronicle-campaigns.md").read_text(encoding="utf-8")
-        for text in ("x 576–1025, y 142–420", "x 578–1023, y 146–416", "first zone line y 162",
-                     "y 488, 514, 540, 566, 592, 618", "372 × 180", "centred on CX, y 107", "y 120; ornament y 133", "centred on CX, y 202", "first baseline y 242"):
+        for text in ("x 590-1003, y 143-442", "x 597-996, y 152-432", "first zone line y 168",
+                     "y 504, 530, 556, 582, 608, 634", "never above y 470; foot y 652", "centred on CX, y 107",
+                     "y 120; ornament y 133", "centred on CX, y 202", "first baseline y 242", "L0 = 82 to LR = 502, centre CX = 292"):
             with self.subTest(text=text):
                 self.assertIn(text, spec)
-        self.assertEqual([self.G(f"sheet[{i}]") for i in range(1, 5)], [576, 142, 1025, 420])
-        self.assertEqual([self.G(f"win[{i}]") for i in range(1, 5)], [578, 146, 1023, 416])
-        self.assertEqual((self.G("first"), self.G("date.y"), self.G("head.y"), self.G("head.orn")), (162, 107, 120, 133))
-        self.assertEqual((self.G("map.w"), self.G("map.h"), self.G("reck.y"), self.G("reck.lh")), (372, 180, 488, 26))
-        self.assertEqual((self.G("row"), self.G("zone"), self.G("after"), self.G("folded")), (27, 22, 4, 26))
+        # the frame's rect inclusive (Book.Sheet adds the 1)
+        self.assertEqual([self.G(f"sheet[{i}]") for i in range(1, 5)], [590, 143, 1002, 441])
+        self.assertEqual([self.G(f"win[{i}]") for i in range(1, 5)], [597, 152, 996, 432])
+        self.assertEqual((self.G("first"), self.G("date.y"), self.G("head.y"), self.G("head.orn")), (168, 107, 120, 133))
+        self.assertEqual((self.G("map.w"), self.G("map.top"), self.G("map.bottom"), self.G("reck.y"), self.G("reck.lh")),
+                         (372, 470, 652, 504, 26))
+        self.assertEqual((self.G("L0"), self.G("LR"), self.G("CX")), (82, 502, 292))
+        self.assertEqual((self.G("row"), self.G("zone"), self.G("after"), self.G("folded")), (26, 21, 18, 30))
 
+
+    # -- 3.8.5-test7 (review 2: combined_campaigns, combined_patrol) ----------
+    def test_an_empty_night_prints_the_horn_in_the_frame(self):
+        w, P = self.wow, self.P
+        full = sheet_box(w, f"{P}.sheet")
+        w.run("__H.ref.kl = {} ns.Chron.Render()")
+        self.paint()
+        self.assertEqual(sheet_box(w, f"{P}.sheet"), full, "the frame keeps its size on an empty night")
+        self.assertFalse(w.eval(f"{P}.zones[1]:IsShown()"))
+        self.assertTrue(w.eval(f"{P}.emblem.mod:IsShown()") and w.eval(f"{P}.emblem.add:IsShown()"))
+        self.assertEqual(w.eval(f"{P}.emblem.name"), "horn")
+        box = self.rec(f"{P}.emblem.mod")["box"]
+        self.near((box[0] + box[2]) / 2, 801, "the horn centred on the page", 1.5)
+        self.near((box[1] + box[3]) / 2, 262, "the horn at y 262", 1.5)
+        self.assertTrue(full[0] < box[0] and box[2] < full[2] and full[1] < box[1] and box[3] < full[3], "inside the frame")
+        line = self.rec(f"{P}.empty")
+        self.assertEqual(w.eval(f"{P}.empty:GetText()"), "No blood spilled yet.")
+        self.near(line["baseline"], 384, "the line")
+        self.near((line["ink"][0] + line["ink"][2]) / 2, 801, "the line centred")
+        self.near(self.rec(f"{P}.reckHead.letters[1]")["baseline"], 464, "The Reckoning stays in its place")
+        # and a full night again: no horn
+        w.run("ns.Chronicle.Hide() ns.Chronicle.Open(false, 'campaigns')")
+        w.run("__H.ref.kl = { { z = 1427, t = __H.ref.start + 60, n = 'Bluey', c = 'ROGUE', lv = 57, tag = 'first' } } ns.Chron.Render()")
+        self.assertFalse(w.eval(f"{P}.emblem.mod:IsShown()"))
+        self.assertFalse(w.eval(f"{P}.empty:IsShown()"))
+
+    def test_a_raised_tag_leaves_no_letters_behind(self):
+        # a row whose raised tag gets shorter (or goes) must hide the letters
+        # it no longer uses (test7: they stayed up, a stray "DOUBLE KILL")
+        w, P = self.wow, self.P
+        self.assertGreater(w.eval(f"#{P}.rows[4].raised.letters"), 5)
+        w.run("__H.ref.kl[4].mk = nil __H.ref.kl[4].tag = 'grudge' ns.Chron.Render()")
+        self.assertEqual(w.eval(f"{P}.rows[4].item.raised[1]"), "grudge")
+        shown = w.eval(f"(function() local n = 0 for _, l in ipairs({P}.rows[4].raised.letters) do "
+                       "if l:IsShown() then n = n + 1 end end return n end)()")
+        self.assertEqual(shown, 6, "GRUDGE and nothing of DOUBLE KILL")
+
+    def test_a_long_raised_tag_wraps_clear_of_the_name(self):
+        # Friz is wider in game: a long name and two raised parts mustn't run
+        # into each other; the parts go onto two lines, nothing shrinks
+        w, P = self.wow, self.P
+        w.run("__H.ref.kl[5].n = 'Bartholomewsonx' __H.ref.kl[5].mk = 2 ns.Chron.Render()")
+        self.paint()
+        self.assertTrue(w.eval(f"{P}.rows[5].wrapped"))
+        level = self.rec(f"{P}.rows[5].level")["ink"]
+        firsts = [self.rec(f"{P}.rows[5].raised.letters[1]"), self.rec(f"{P}.rows[5].raised2.letters[1]")]
+        for r in firsts:
+            self.assertGreater(r["box"][0] - 9 - 4, level[2], "the raised part (and its diamond) clear of the level")
+            self.assertAlmostEqual(r["size"] * 1.2, 12, places=3)
+        self.assertLess(firsts[0]["baseline"], firsts[1]["baseline"])
+        # the reference rows don't wrap
+        self.assertFalse(w.eval(f"{P}.rows[4].wrapped"))
+
+    def test_the_reckoning_has_dotted_leaders_and_ink_figures(self):
+        w, P = self.wow, self.P
+        n = w.eval(f"(function() local n = 0 for _, d in ipairs({P}.reck[1].dots) do if d:IsShown() then n = n + 1 end end return n end)()")
+        self.assertGreater(n, 20, "a row of dots, not a rule")
+        xs = [self.rec(f"{P}.reck[1].dots[{i}]")["box"][0] for i in range(1, n + 1)]
+        self.assertTrue(all(abs(b - a - 6) < 0.01 for a, b in zip(xs, xs[1:])), "one every 6 px")
+        lab = self.rec(f"{P}.reck[1].label")
+        self.assertGreater(xs[0], lab["ink"][2] + 4, "clear of the label")
+        val = self.rec(f"{P}.reck[1].value")
+        self.assertLess(xs[-1] + 2, val["ink"][0] - 4, "clear of the figure")
+        r, g, b = w.eval(f"(function() local r, g, b = {P}.reck[1].value:GetTextColor() return r .. ',' .. g .. ',' .. b end)()").split(",")
+        self.assertEqual(tuple(round(float(v) * 255) for v in (r, g, b)), (46, 28, 10), "figures in ink")
+        # "none" in faded italic, its dots lighter
+        self.assertTrue(w.eval(f"{P}.reck[2].none:IsShown()"))
+        self.assertFalse(w.eval(f"{P}.reck[2].value:IsShown()"))
+        self.assertLess(w.eval(f"{P}.reck[2].dots[1]:GetAlpha()"), w.eval(f"{P}.reck[1].dots[1]:GetAlpha()"))
+
+    def test_the_map_is_cut_round_a_route_on_one_continent(self):
+        w, P = self.wow, self.P
+        # all four fights in the Eastern Kingdoms' Searing Gorge: one stop
+        w.run("for _, k in ipairs(__H.ref.kl) do k.z = 1427 end ns.Chron.Render()")
+        crop = [w.eval(f"{P}.mapCrop[{i}]") for i in range(1, 5)]
+        self.assertLess(crop[2] - crop[0], 400, "a region, not the world")
+        self.assertGreaterEqual(crop[2] - crop[0], 240 - 0.01, "at least 240 layer px wide")
+        rect = [w.eval(f"{P}.mapRect[{i}]") for i in range(1, 5)]
+        self.near(rect[3], 652, "down to 652")
+        self.assertAlmostEqual((crop[2] - crop[0]) / (crop[3] - crop[1]), (rect[2] - rect[0]) / (rect[3] - rect[1]), places=6)
+        self.paint()
+        lab = self.rec(f"{P}.mapPool.labels[1].fs")
+        self.assertEqual(lab["text"], "Searing Gorge")
+        self.assertTrue(rect[0] + 22 <= lab["ink"][0] and lab["ink"][2] <= rect[2] - 22, "the name clear of the soft edge")
+
+    def test_a_quiet_night_marks_its_lands_without_a_road(self):
+        w, P = self.wow, self.P
+        w.run("__H.ref.kl = {} __H.ref.zones = { [1427] = { k = 0, d = 0 }, [1452] = { k = 0, d = 0 } } ns.Chron.Render()")
+        after = w.eval(f"{P}.after")
+        self.near(w.eval(f"{P}.mapRect[2]"), after + 10, "the map rises under the prose")
+        self.assertLessEqual(w.eval(f"{P}.mapRect[4]"), 652)
+        shown = w.eval(f"(function() local n = 0 for _, l in ipairs({P}.mapPool.labels) do if l.fs:IsShown() then n = n + 1 end end return n end)()")
+        self.assertEqual(shown, 0, "no names: nothing says which land came first")
+
+    def test_the_newest_campaign_has_no_later(self):
+        w, P = self.wow, self.P
+        self.assertFalse(w.eval(f"{P}.later:IsShown()"), "nowhere later to go")
+        self.assertFalse(w.eval(f"{P}.earlier:IsShown()"), "the only campaign: nowhere earlier either")
 
     # -- the prose at 16 on 20 (Joe, 2026-11-28, "B") -------------------------
     def prose_records(self):
@@ -3335,18 +3449,18 @@ class CampaignsPage(unittest.TestCase):
         # the guard; to make one, give the prose less room: the map's place
         # moved up to y 380 leaves it six lines.
         w, P = self.wow, self.P
-        w.run("ns.ChronCampaigns.GEOMETRY.map.top = 380 ns.Chron.Render()")
+        w.run("ns.ChronCampaigns.GEOMETRY.map.top = 380 ns.ChronCampaigns.GEOMETRY.map.limit = 380 ns.Chron.Render()")
         try:
             self.paint()
             self.assertGreater(w.eval(f"{P}.dropped"), 0, "the guard dropped sentences")
             bottom = max(r["baseline"] for r in self.prose_records())
-            self.assertLessEqual(bottom + 20, 380, "the prose ends above the map")
+            self.assertLessEqual(bottom + 20 + 4, 380, "the prose ends above the map")
             self.near(w.eval(f"{P}.mapRect[2]"), 380, "the map keeps its place")
             self.assertTrue(self.prose_records()[-1]["text"].endswith("did."), "it still ends on the reckoning")
             self.assertIn("The first to fall was the", " ".join(r["text"] for r in self.prose_records()),
                           "the opening stays")
         finally:
-            w.run("ns.ChronCampaigns.GEOMETRY.map.top = 478 ns.Chron.Render()")
+            w.run("ns.ChronCampaigns.GEOMETRY.map.top = 470 ns.ChronCampaigns.GEOMETRY.map.limit = 502 ns.Chron.Render()")
 
     # -- words ----------------------------------------------------------------
     def date_text(self):
@@ -3400,18 +3514,19 @@ class CampaignsPage(unittest.TestCase):
     def test_the_sheet_scrolls_fades_and_keeps_its_size(self):
         w, P = self.wow, self.P
         S = f"{P}.sheet"
-        # six rows in four zones: 282 px of content in a 270 px window
-        self.assertEqual(w.eval(f"{S}.content"), 282)
-        self.assertEqual(w.eval(f"{S}:Range()"), 12)
+        # six rows in four zones: 320 px of content in a 280 px window
+        self.assertEqual(w.eval(f"{S}.content"), 320)
+        self.assertEqual(w.eval(f"{S}:Range()"), 40)
         self.assertTrue(w.eval(f"{S}.bar:IsShown()"), "the bar shows while the deeds overflow")
         self.assertEqual(w.eval(f"{P}.zones[1]:GetAlpha()"), 1, "no fade at the top before scrolling")
         w.run(f"{S}.frame:GetScript('OnMouseWheel')({S}.frame, -1)")
-        self.assertEqual(w.eval(f"{S}.scroll"), 12, "the wheel scrolls, never past the end")
+        w.run(f"{S}.frame:GetScript('OnMouseWheel')({S}.frame, -1)")
+        self.assertEqual(w.eval(f"{S}.scroll"), 40, "the wheel scrolls, never past the end")
         self.assertLess(w.eval(f"{P}.zones[1]:GetAlpha()"), 1, "scrolled: the top fades")
         self.assertEqual(w.eval(f"{P}.rows[6]:GetAlpha()"), 1, "at the end: nothing below to fade into")
         self.paint()
         paper = sheet_box(self.wow, S)
-        self.assertAlmostEqual(paper[3] - paper[1], 279, delta=0.5, msg="the sheet never changes size")
+        self.assertAlmostEqual(paper[3] - paper[1], 299, delta=0.5, msg="the frame never changes size")
         # a short night: no bar, no fades, same sheet
         w.run("for i = 2, 6 do __H.ref.kl[i] = nil end ns.Chron.Render()")
         self.assertFalse(w.eval(f"{S}.bar:IsShown()"))
@@ -3424,10 +3539,10 @@ class CampaignsPage(unittest.TestCase):
         before = w.eval(f"{P}.sheet.content")
         w.run(f"local z = {P}.zones[3] z:GetScript('OnClick')(z)")
         self.assertTrue(w.eval(f"{P}.folded[3]"))
-        self.assertEqual(w.eval(f"{P}.sheet.content"), before - (22 + 3 * 27 + 4) + 26)
+        self.assertEqual(w.eval(f"{P}.sheet.content"), before - (21 + 3 * 26 + 18) + 30)
         self.assertFalse(w.eval(f"{P}.rows[4]:IsShown()"), "only three rows left to show")
         self.paint()
-        self.near(self.rec(f"{P}.zones[4].name")["baseline"], 268 + 26, "the next zone moves up")
+        self.near(self.rec(f"{P}.zones[4].name")["baseline"], 298 + 30, "the next zone moves up")
         self.assertEqual(w.eval(f"{P}.zones[3].tally:GetText()"), "3 slain", "a folded zone keeps its tally")
         self.assertTrue(w.eval(f"{P}.zones[3].dia[1].fill:IsShown()"), "and its honours")
         w.run(f"local z = {P}.zones[3] z:GetScript('OnClick')(z)")
@@ -3613,8 +3728,8 @@ class CampaignsRealData(unittest.TestCase):
                             "P.sheet:SetScroll(9999)")
                     img, painter = B.render_book(wow, typ)
                     self.assertIsNone(wow.H.errors, f"campaign {i + 1}")
-                    # the map never covers the footer ("Earlier" and its arrow, from y 671)
-                    self.assertLessEqual(wow.eval("ns.ChronCampaigns.Frames().mapRect[4]"), 671, f"campaign {i + 1}")
+                    # the map ends above the footer row (from 661), by 652
+                    self.assertLessEqual(wow.eval("ns.ChronCampaigns.Frames().mapRect[4]"), 652, f"campaign {i + 1}")
                     nl = wow.eval("ns.ChronCampaigns.Frames().nLines")
                     longest = max(longest, nl)
                     wow.run("local b = ns.ChronCampaigns.Frames().earlier b:GetScript('OnClick')(b)")
@@ -3639,9 +3754,9 @@ class CampaignsRealData(unittest.TestCase):
                               wow.eval(f"{P}.mapRect[4]"), path.parents[1].name, i))
         n, dropped, top, bottom, who, i = max(found)
         self.assertEqual(dropped, 0, f"{who} campaign {i}: real nights fit without dropping a word")
-        self.assertLessEqual(242 + n * 20 + 2, top, f"{who} campaign {i} ({n} lines) ends above the map")
-        self.assertEqual(top, 478)
-        self.assertLessEqual(bottom, 660, "the map clears the footer")
+        self.assertLessEqual(242 + n * 20 + 4, top, f"{who} campaign {i} ({n} lines) ends above the map")
+        self.assertGreaterEqual(top, 470)
+        self.assertLessEqual(bottom, 652, "the map clears the footer row")
 
 
 class GrudgesPage(unittest.TestCase):

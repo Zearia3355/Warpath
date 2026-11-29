@@ -20,7 +20,7 @@ The canon's. Positions are **render px** on the 1092×748 design canvas, 1.2 px 
 - Left page: game x = (render x − 42.1) / 1.2. Right page: game x = (render x − 548.1) / 1.2.
 - Both pages: game y = (render y − 62) / 1.2, down from the page's top.
 
-Text columns (`mock3.py`): left page L0 = 82 to LR = 510, centre CX = 296; right page R0 = 586 to RR = 1017, centre RCX = 801.
+Text columns (3.8.5-test7, inside `Book.SAFE` on the v4 art: L 81-502, R 590-1012, down to 654): left page L0 = 82 to LR = 502, centre CX = 292; right page centre RCX = 801, the deeds' column x 602-975 inside the printed frame, The Reckoning x 616-987. The approved mocks (`review2/pages/combined_campaigns.png`, `combined_patrol.png`, drawn by `camp.py` and `combined.py`) set the right page 14 px further left; the frame and its rows moved in to the safe rect, nothing shrank.
 
 Every y is a **text baseline** unless it says "top". "Right at x" means right-aligned with its right edge at x. Sizes are render px (divide by 1.2 for the game's font size).
 
@@ -52,49 +52,51 @@ Tabs (five, 92 units each, `ledger/lbase.py` `TABS_A`), Campaigns raised: Campai
 | Element | Face, size, colour | Position (render px) |
 |---|---|---|
 | Date line: "WEDNESDAY, NOVEMBER 25 · A SKIRMISH" (two spaces either side of the dot) | Friz 12, letterspaced capitals (+1.2 px), faded | centred on CX, y 107 |
-| Date rules | 1 px, rubric at 55% | 40 px long, 12 px from the text each side, y 103 |
+| Date rules | 1 px, rubric at 55% | 40 px long, 12 px from the text each side, y 103; cut short at the safe rect's sides (81, 502) on a long date, hidden under 8 px |
 | Title, two lines: "From Searing Gorge" / "to Dustwallow Marsh" (`Chronicler.Write().title`; one line when the title has one) | Morpheus small caps 31 (lower case 24), rubric, rubric shadow | centred on CX, y 150 and 185 |
 | Ornament | rules: 1 px rubric at 55% (y −1) and 30% (y +2), from 16 to 120 px either side of centre; diamonds: rubric, radius 5 at the centre, radius 2 at ±11 | centred on CX, y 202 (the last title line + 17) |
-| Prose | **Friz 16, ink, 20 px leading** (Joe, 2026-11-28, "B"; the design drew 18 on 22), wrapped by hand to the column L0–LR (428 px), one string per word | first baseline y 242 (ornament + 40) |
+| Prose | **Friz 16, ink, 20 px leading** (Joe, 2026-11-28, "B"; the design drew 18 on 22), wrapped by hand to the column L0–LR (420 px), one string per word | first baseline y 242 (ornament + 40) |
 | Drop cap | the prose's first letter, Morpheus, rubric, rubric shadow, sized so its ink is two leadings plus the body's cap height tall: **72** at 16 on 20 (80 at the design's 18 on 22) | baseline on the third line (y 282), left edge x 81 |
 | Tuck | lines 1–2 start at the letter's stem + 5, line 3 clears its foot + 6, both from the cap's measured width (x 112 and x 131 for "L" at 72; the design's 115 and 136 at 80) | |
 | Names in the prose (N2) | Friz 18, N2 colour, black shadow; punctuation after a name is ink | in the line, hover: GameTooltip |
-| Route map | 372 × 180, the world map's art printed in sepia (below), a soft edge | **fixed**: left x 110 (centred on CX), top y 478, foot 658, clear of the footer (from y 671) |
+| Route map | 372 wide, the world map's art printed in sepia (below), a soft edge, cropped round the route | centred on CX; top 4 px under the prose but never above y 470; foot y 652, clear of the footer row (from 661) |
 
 The prose's words are measured with `GetStringWidth` and broken where the next word would pass the column's right edge less the line's indent (`type.py` `rich_wrap`).
 
-### The route map (R1, `refine.py` `ink_map`, `place_picture`)
+### The route map (3.8.5-test7: `camp.py` `map_region`, `route_map`, `place`)
 
-- **Art:** `C_Map.GetMapArtLayerTextures(947, 1)` (12 tiles of 256 px, layer 1002 × 668), each tile a texture cropped by texcoords to the window x 58.2–855.2, y 144.9–530.7 of the layer (the design's crop of Joe's world map, 300–1560 × 290–900 of `world.png`, whose canvas is 208–1792 × 61–1117), scaled to 372 × 180.
-- **Print:** desaturated, then MOD blend with a vertex colour, then an ADD layer of a flat colour under the same mask: page × (a + b·grey) per channel, the straight line closest to the design's sepia ramp (land to bare paper, darks to (110…255) tinted by (0.62, 0.86, 1.0)). Fitted values are in the code.
-- **Mask:** `Art/book/map-mask.tga` over the whole picture (rounded rect inset 14/12, radius 26, blur 10 in the design).
-- **Zones:** the campaign's zones in the order first fought in (kills and deaths; zones with neither are skipped), each at the centre of `C_Map.GetMapRectOnMap(zone, 947)`. A zone with no rect on 947 is placed through its continent (zone on 1414/1415, continent on 947); one with neither is left off.
-- **Road:** a dashed red line between consecutive zones, each leg a quadratic curve bowed by −10% (odd legs +12%) of its length to the left of travel, cut into 20 dashes (2 of every 4 steps of 80), 2.2 px wide.
-- **Cross** where something fell: two 2.6 px strokes, ±6 px. **"×N"** when N > 1: Friz 13, map red, its top-left at (+9, −8) from the zone.
-- **Start ring:** radius 11, 1.6 px, map red, round the first zone. **End flag:** a 1.6 px pole 26 px up from the last zone in (70,40,14), a red pennant from the top, 14 px out and 10 px tall.
-- **Labels:** the zone's name, Friz 15, (70,40,14). The design hand-placed four (Searing Gorge up-left, Desolace below, Winterspring up-right, Dustwallow Marsh right). **Claude's call:** for every campaign, each label takes the first of these that stays 14 px inside the picture and clears the road, marks, flag and earlier labels: right (+14, +18 baseline), below (centred, +22), up-right (+12, −4), up-left (right-aligned −14, −16), left (right-aligned −14, +18). Where this differs from the hand placement on the reference campaign it's listed in the build report.
+- **Art:** `C_Map.GetMapArtLayerTextures(947, 1)` (12 tiles of 256 px, layer 1002 × 668), each tile a texture cropped by texcoords to the picture's crop of the layer.
+- **Crop:** the stops' box with a margin of 44 layer px across and 66 up and down, at least 240 wide, grown to the picture's shape and slid inside the layer (the mock's 70 and 380 world.png px; world.png px × 0.6325 = layer px). When the route spans more than 316 layer px (both continents) the picture is the whole world as before: the window x 58.2-855.2, y 144.9-530.7, cut to the slot's shape, at most 180 tall.
+- **Slot:** 372 wide; a fought night's from max(470, the prose's end + 4) to 652. A long night pushes it down to a top of 502 at most (150 tall); past that the guard below drops sentences. **A night without blood** (the patrol mock): from 10 px under its prose to 652, 0.84 as wide as tall (at most 372); the whole world there is 372 × 180 under the prose (**Claude's call**, as the mock raises the patrol's map).
+- **Print:** desaturated, then MOD blend with a vertex colour, then an ADD layer of a flat colour: page × (a + b·grey) per channel. Fitted values are in the code.
+- **Mask:** `Art/book/map-mask.tga` over the whole picture (the route only; the print fades by its own parchment edge).
+- **Stops:** the campaign's zones in the order first fought in (kills and deaths), each at the centre of `C_Map.GetMapRectOnMap(zone, 947)`, or through its continent. **A night without blood** has no order: its lands (`c.zones`, zones only) are dots, with no road, ring, flag or names (**Claude's call**: the mock's road through the patrol's eleven lands was made up; nothing saved says which came first). A stop off the picture is left out.
+- **Road:** a dashed red line (2 px) between consecutive stops, each leg a quadratic bowed by -10% (odd legs +12%) of its length, cut into steps of 3 px (at least 12), every other one drawn.
+- **Cross** where something fell: two 2.6 px strokes, ±7 px. **Dot** where nothing did: radius 2.4. **"×N"** when N kills > 1: EB Garamond Bold 14, map red, the first of right, left, above right, above left at 8 then 13 px that hits nothing.
+- **Start ring:** radius 11, 1.6 px, round the first stop. **End flag:** a 1.6 px pole from 2 below to 22 above the last stop, 9 px to the side away from the road coming in, a red pennant 13 px out, 9 tall.
+- **Names:** Friz 14, ink, over a pale knock-out (four copies in (250,238,214) a px out). Each takes the first of right, left, above, below, then the diagonals (13 px out) that hits no mark, count or name and keeps 22 px (15 up and down) off the picture's soft edge; else the one that breaks those least, kept on the picture.
 
 ### Right page: Deeds and Losses, The Reckoning
 
 | Element | Face, size, colour | Position (render px) |
 |---|---|---|
-| Heading "Deeds and Losses" | Morpheus small caps 25, rubric, shadow; ornament half-width 110 | centred on x 802, y 120; ornament y 133 |
-| Share | the game's red button, as in Joe's screenshot | x 938–1023, top y 95 |
-| Inset sheet | parchment blended 30% toward (240,208,146); shadow (60,30,10) at 51% offset (2,3), blurred 3 (`Art/book/sheet-shadow.tga`); 1 px edge (130,84,40); no stack under it; four paste marks, 7 px rules of (150,100,40) at 25% | x 576–1025, y 142–420 (top) |
-| Window | the rows scroll inside it | x 578–1023, y 146–416 |
+| Heading "Deeds and Losses" | Morpheus small caps 25, rubric, shadow; ornament half-width 110 | centred on x 801, y 120; ornament y 133 |
+| Share | the game's red button, where the approved mock (chrome `r3.share`) has it | x 942-1019, y 99-120 |
+| Printed frame (`Book.Sheet`, 3.8.5-test7) | the kit's frame printed tone on tone; the same size on a full, a short and an empty night | x 590-1003, y 143-442 |
+| Window | the rows scroll inside it | x 597-996, y 152-432 |
 | Row fades | 16 px at an edge, **only while more lies beyond that edge** (the design always faded the foot; with nothing below there's nothing to fade, so it looks the same) | |
-| Content column | x0 = 584, x1 = 1005 | first zone line y 162 when unscrolled |
+| Content column | x0 = 602, x1 = 975 | first zone line y 168 when unscrolled |
 | Zone line | see below | baseline y |
-| Rows | 27 px apart, the first 22 below its zone line; 4 px more after a zone's last row; a folded zone's next line is 26 below it | |
+| Rows | 26 px apart, the first 21 below its zone line; the next zone line 18 below a zone's last row's step; a folded zone's next line is 30 below it; the content ends 10 px past the last row's step | |
 | Scroll bar | cord: 1 px of (110,30,18) at 40%, x 1016, y 152–410. Thumb: rounded, x 1013–1020, at least 22 tall, its length the window's share of the content of 258; edge (46,6,4), fill (146,24,14) 1 px in, a lit line (206,72,48) at x 1015 from 3 px below its top to 4 above its foot. **Only while the content overflows** (Claude's call, from the plan's tests; the design always drew it) | |
-| Heading "The Reckoning" | Morpheus small caps 23, rubric, shadow; ornament half-width 100 | centred on RCX, y 448; ornament y 461 |
-| Reckoning rows | label Friz 18, ink; leader 1 px ink at 38% from 10 px after the label to 10 px before the value, at y − 1; value EB Garamond Bold 21, rubric, faux bold | labels x 616; values right at x 987 (986 + the 1 px bold); y 488, 514, 540, 566, 592, 618 |
+| Heading "The Reckoning" | Morpheus small caps 23, rubric, shadow; ornament half-width 100 | centred on RCX, y 464; ornament y 477 |
+| Reckoning rows | label Friz 18, ink; leader: dots 2 px, one every 6 px on the page's grid, centred on the baseline, faded2 at 75% (50% before "none"), each a touch different; value EB Garamond Bold 21, **ink**, faux bold, or "none" in EB Garamond Italic 18, faded2 | labels x 616; values right at x 987 (986 + the 1 px bold); y 504, 530, 556, 582, 608, 634 |
 
 **Zone line** (`combo.py` `zones`), baseline y:
 
 - Chevron, rubric: open, a triangle pointing down (584, y−8), (592, y−8), (588, y−2); folded, pointing right (586, y−10), (592, y−6), (586, y−2). Clicking the line folds or opens the zone.
-- Zone name: EB Garamond Italic 17, faded, x 598.
-- Tally: EB Garamond Italic 15, faded, right at x 1005. "N slain"; **Claude's call** for deaths, which the design never showed: "N slain, M fell", or "M fell" with no kills.
+- Zone name: EB Garamond Italic 17, ink, x 616.
+- Tally: EB Garamond Italic 15, faded2, right at x 975. "N slain"; **Claude's call** for deaths, which the design never showed: "N slain, M fell", or "M fell" with no kills.
 - Honour diamonds: one gilt diamond (radius 3) per honour row in the zone, right to left from 10 px before the tally, 11 px apart, centred 5 px above the baseline (the first at the tally's left − 13).
 - Rule: 1 px faded at 30%, from 8 px after the zone name to the tally's left − 14 − 11 × (number of diamonds), y − 4.
 
@@ -102,15 +104,15 @@ The prose's words are measured with `GetStringWidth` and broken where the next w
 
 | Part | Look | Position |
 |---|---|---|
-| Gilt band (honour rows) | (222,150,44) at 63% (160/255); across, in over the first 6% and out from 55% to the end, to the power 1.4; top and bottom soften over 4 px except where it joins a neighbouring honour row (the top then starts 1 px higher) | x 578–1009, y−20 to y+7 |
-| Tile, ordinary | 22 px: a dark edge (60,30,10) 1 px outside a gold rim (176,128,52), red ground (110,16,10) 2 px in, the class icon over the inner 18 px | x 586, top y−17 |
+| Gilt band (honour rows) | (222,150,44) at 63% (160/255); across, in over the first 6% and out from 55% to the end, to the power 1.4; top and bottom soften over 4 px except where it joins a neighbouring honour row (the top then starts 1 px higher) | x 596-979, y-20 to y+7 |
+| Tile, ordinary | 22 px: a dark edge (60,30,10) 1 px outside a gold rim (176,128,52), red ground (110,16,10) 2 px in, the class icon over the inner 18 px | x 604, top y-17 |
 | Tile, honour | bevelled gold: dark edge (52,28,6) 4 px out; a 3 px frame lit (246,206,112) top and left, (150,98,30) bottom and right; ground (70,40,8); the class icon over the inner 20 px | same box |
 | Class icon | `Interface\Icons\ClassIcon_<CLASS>` (Claude's call after the probe). Unknown class: no icon, a "?" in Morpheus 15, gilt, centred | |
-| Time | Arial Narrow 15, faded, "17:35" | x 616 |
-| Name | Friz 18, N2, black shadow: the foe's first name (`Chronicler`'s `NameRun.text`) | x 658 |
-| Level | Friz 15, Level; "??" for −1; none if unknown | 6 px after the name |
-| Tag, raised part | Morpheus small caps 16 (lower case 11, ratio 0.74), rubric, shadow; led by a gilt diamond (radius 3) 9 px before it, centred 5 px above the baseline | right at x 1005 |
-| Tag, plain part | EB Garamond Italic 17, faded; right at 10 px before the diamond (19 px before the raised part), or at x 1005 when nothing is raised | |
+| Time | EB Garamond Italic 16, faded2, "17:35" | x 634 |
+| Name | Friz 18, class ink, no shadow: the foe's first name (`Chronicler`'s `NameRun.text`); "someone unseen" in EB Garamond Italic 17, faded2 | x 680 |
+| Level | Friz 14, level2; "??" for -1; none if unknown | 6 px after the name |
+| Tag, raised part | Friz 12 capitals letterspaced 1.4, rubric, parts joined with " · " (`pbase.honour`); led by a gilt diamond (radius 3) 9 px before it, centred 4 px above the baseline | right at x 975; when two or more parts would run into the name and level (Friz is wider in game), the first goes 6 px up and the rest 6 px down, the diamond by the first (**Claude's call**: a wrap, nothing shrinks) |
+| Tag, plain part | EB Garamond Italic 16, faded2, with a comma when a raised part follows; right at 17 px before the raised part, or at x 975 when nothing is raised | |
 
 **What a deed's tag says** (from the kill's saved fields; today's `DeedText`):
 
@@ -129,30 +131,18 @@ A row with anything raised is an **honour**: gold tile, band, a diamond on its z
 
 **Rows** hover: the GameTooltip as today (name in class colour, who, screenshot number, "Click to set a waypoint here"); click sets the waypoint. Not in preview.
 
-### Footer
+### Footer (3.8.5-test7: the kit's row, `Book.Footer`)
 
-| Element | Face, size, colour | Position (render px) |
-|---|---|---|
-| Earlier arrow | the game's page-turn button (as today: 28 units, its art at x 74–101, y 676–702) | |
-| "Earlier" | Friz 18, ink | x 106, y 692 |
-| Left folio "— vii —" | EB Garamond Italic 17, faded | x 200, y 694 |
-| "campaign 4 of 5" | Arial Narrow 15, faded | 14 px after the folio, y 694 |
-| Quiet box | 14 × 14 px, fill (26,18,10), 1 px edge (168,132,64); a gold check when on | 16 px after "campaign…", top y 682 |
-| "show 4 quiet" | Arial Narrow 15, ink | 20 px after the box's left, y 694 |
-| Right folio "— viii —" | EB Garamond Italic 17, faded | centred on x 801, y 694 |
-| "Later" | Friz 18, ink | right at x 990, y 692 |
-| Later arrow | the game's button, art at x 995–1022, y 676–702 | |
-
-Folios: the left page is the campaign's number × 2 − 1 in lower-case Roman numerals, the right × 2, the number counting from the oldest kept (as today).
+One row on the paper, centred on y 676, labels on baseline 682, no folios: Earlier at the left page's corner (arrow x 89), Later at the right's (arrow x 1003), "show N quiet" with its check box in the control slot (x 343), "campaign N of M" in italic centred on the right page. **As the mocks draw it, an arrow with nowhere to go is not shown** (the newest campaign has no Later, the oldest no Earlier).
 
 ## States
 
 - **Open campaign:** as above; the date line's tag is the campaign's scale ("a skirmish"); an open campaign adds " · in progress" after it (Claude's call: today's status words kept, in the same letterspaced capitals).
-- **Before 3.4 (`camp.old`):** totals only; the sheet says "Kills and deaths weren't listed before 3.4." in Garamond Italic 17, faded, centred at y 190.
-- **Nothing yet:** the sheet says "No blood spilled yet."
+- **Nothing yet** (the patrol mock, `patrol_right` mode "frame"): the frame keeps its size and holds the printed horn (`Book.Emblem`, centred on RCX, y 262) and "No blood spilled yet." in EB Garamond Italic 19, ink, centred on RCX, y 384. The Reckoning stays in its place.
+- **Before 3.4 (`camp.old`):** totals only; the same, with "Kills and deaths weren't listed before 3.4." for the line.
 - **Preview** (`/warpath chronicle preview`): `Campaign.Sample()`, " · sample pages" after the date, Share disabled, no tooltips or waypoints, the quiet filter not applied.
 - **Folded zone:** its rows hidden, its line 26 px tall. Fold state belongs to the open page and resets when you turn to another campaign (Claude's call). All open by default (Joe).
-- **Scrolled:** mouse wheel over the sheet, or drag the thumb; 27 px a notch (one row; Claude's call). The scroll resets to the top when you turn the page.
+- **Scrolled:** mouse wheel over the sheet, or drag the thumb; 26 px a notch (one row; Claude's call). The scroll resets to the top when you turn the page.
 
 ## Behaviour
 
@@ -171,9 +161,9 @@ The probe found `SetFont` returning false for EB Garamond and `GetStringWidth` m
 3.8.5-test4 set the prose at the design's 18 on 22. Friz is about 12% wider in game than the design's stand-in, so Thursday 26 November ran to 14 lines and pushed the route map over "Earlier", "campaign N of 6" and "show N quiet" (Joe's screenshot 28). Four ways were rendered for Joe (`tools/out/fix/long-chronicle-options.png`): A, a shorter map cut round the route; B, the prose at 16 on 20; C, the map in its place and the chronicle dropping sentences; D, the whole map scaled down. Joe: **"B"**, for every campaign.
 
 - The prose is Friz 16 on 20; the drop cap is 72, still three lines tall, its tuck from its measured width.
-- The map never moves: top y 478, foot 658.
+- The map never starts above y 470 or below 502 (3.8.5-test7; it was fixed at 478 to 658) and ends at 652. At the game's width the narrower column (420 px) puts Lethality's longest real night past 470, so it pushes the map down rather than lose a sentence.
 - At the game's width the longest real night (Lethality's Thursday 26 November) takes 11 lines and ends at y 464; with a two-line title 11 lines is the most that fits (12 with a one-line title). The chronicler keeps itself short (after a few zones it sums up: "There was more fighting after, forty blows in all"), so no real night has needed more.
-- **The guard (Claude's call):** a chronicle that would still reach the map loses its latest fighting sentences, the ones just before its last two (the reckoning), one at a time, until it ends above the map; if even that isn't enough it's cut to the lines that fit. So the map never covers the footer and the page still ends on the reckoning.
+- **The guard (Claude's call):** a chronicle that would still reach the map loses its latest fighting sentences, the ones just before its last two (the reckoning), one at a time, until it ends 4 px above y 502; if even that isn't enough it's cut to the lines that fit. So the map never covers the footer and the page still ends on the reckoning.
 
 ## Tests
 

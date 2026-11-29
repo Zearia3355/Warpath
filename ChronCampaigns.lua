@@ -2,9 +2,15 @@
 -- One spread per campaign, as docs/design/chronicle-campaigns.md sets it:
 -- the date line, the two-line title, the prose hand-wrapped round a sunk
 -- drop cap with each foe's name its own string, and the route map (left);
--- Deeds and Losses on an inset sheet that scrolls, folding zone lines and
--- S3b rows, then The Reckoning (right); the footer with Earlier/Later,
--- folios, "campaign N of M" and the quiet filter.
+-- Deeds and Losses in a printed frame that scrolls, folding zone lines and
+-- S3b rows, then The Reckoning (right); the kit's footer row with
+-- Earlier/Later, "campaign N of M" and the quiet filter.
+--
+-- 3.8.5-test7 (review 2, Joe's approved combined_campaigns/combined_patrol):
+-- every column inside Book.SAFE on the v4 art, the deeds in the printed
+-- frame at a fixed size (an empty night prints the horn in it), the map a
+-- crop round the route, ending clear of the footer row, and dotted leaders
+-- with ink figures in The Reckoning.
 --
 -- Every position is the spec's, in render px (Book.X/Y convert), and the
 -- spec's table is GEOMETRY below, which a test checks the built page against.
@@ -15,7 +21,8 @@ local Campaign = ns.Campaign
 local Book, Chron = ns.Book, ns.Chron
 local view = Chron.view
 local Put, Set, Str, Wpx = Book.Put, Book.Set, Book.Str, Book.Wpx
-local INK, FADED, RUBRIC, SHADOW, LEVEL = Book.INK, Book.FADED, Book.RUBRIC, Book.SHADOW, Book.LEVEL
+local INK, FADED, RUBRIC, SHADOW = Book.INK, Book.FADED, Book.RUBRIC, Book.SHADOW
+local FADED2, LEVEL2 = Book.FADED2, Book.LEVEL2
 
 local db, gdb, cfg, myName
 ns.OnBind(function() db, gdb, cfg, myName = ns.db, ns.gdb, ns.cfg, ns.myName end)
@@ -25,8 +32,9 @@ ns.ChronCampaigns = Page
 
 -- The spec's geometry (render px on the 1092x748 design canvas; y are
 -- baselines unless named top). Code and spec are compared by a test.
+-- Columns sit inside Book.SAFE (L 81-502, R 590-1012, down to 654).
 local G = {
-    L0 = 82, LR = 510, CX = 296, R0 = 586, RR = 1017, RCX = 801,
+    L0 = 82, LR = 502, CX = 292, RCX = 801,
     date = { y = 107, px = 12, track = 1.2, rule = 40, gap = 12, dy = -4 },
     title = { y = 150, lh = 35, px = 31, ratio = 0.78, track = 0.6 },
     orn = { below = 17, half = 120 },
@@ -35,15 +43,26 @@ local G = {
     -- the cap is still two leadings and a cap height tall: 72 (was 80)
     prose = { gap = 40, px = 16, lh = 20 },
     cap = { lines = 3, px = 72, x = 81, stem = 5, foot = 6 },
-    map = { w = 372, h = 180, top = 478, cx = 296 },
-    head = { x = 802, y = 120, px = 25, orn = 133, half = 110 },
-    share = { 938, 95, 1023, 121 },
-    sheet = { 576, 142, 1025, 420 },
-    win = { 578, 146, 1023, 416 },
-    cord = { 1016, 152, 410 },
-    col = { 584, 1005 },
-    first = 162, row = 27, zone = 22, after = 4, folded = 26,
-    reck = { head = 448, px = 23, orn = 461, half = 100, x0 = 616, x1 = 987, y = 488, lh = 26 },
+    -- the route map (camp.py map_region): 372 wide, from 4 px under the
+    -- prose but never above y 470, down to 652; a crop of the world map
+    -- round the route (a margin of 44 layer px, 66 up and down, at least
+    -- 240 wide), or the whole world when the route spans more than 316.
+    -- A night without blood (the patrol): its lands from 10 px under the
+    -- prose, 0.84 as wide as tall (the mock's continent print).
+    -- A long night pushes the map down, its top never below 502 (so at
+    -- least 150 tall); past that the guard drops sentences.
+    map = { w = 372, top = 470, limit = 502, gap = 4, quiet = 10, bottom = 652, cx = 292, margin = 44, minW = 240, wide = 316,
+        tall = 0.84, world = 180, edge = 22, edgeY = 15 },
+    head = { x = 801, y = 120, px = 25, orn = 133, half = 110 },
+    share = { 942, 99, 1019, 120 },
+    -- the printed frame (Book.FRAME's right page: 590 to 1003), fixed size
+    sheet = { 590, 143, 1002, 441 },
+    win = { 597, 152, 996, 432 },
+    cord = { 987, 168, 416 },
+    col = { 602, 975 },
+    first = 168, row = 26, zone = 21, after = 18, folded = 30, tail = 10,
+    empty = { emblem = 262, line = 384 },
+    reck = { head = 464, px = 23, orn = 477, half = 100, x0 = 616, x1 = 987, y = 504, lh = 26, dots = 6 },
 }
 Page.GEOMETRY = G
 
@@ -148,15 +167,24 @@ local function BuildRight(R)
     P.share = share
 
     P.sheet = Book.Sheet(R, G.sheet, G.win, G.cord)
+    P.sheet.step = G.row                 -- a notch of the wheel: one row
     P.zones, P.rows = {}, {}
-    P.empty = Str(P.sheet.child, "gari", 17, FADED)
+    -- an empty night: the printed horn and one line inside the frame
+    P.emblem = Book.Emblem(R, "horn")
+    P.empty = Str(R, "gari", 19, INK)
 
     local rh = Book.Caps(R, "morph", G.reck.px, RUBRIC, { ratio = 0.78, track = 0.6, shadow = SHADOW })
     rh:Set("The Reckoning", G.RCX, G.reck.head, "m")
     P.reckHead = rh
     Book.Ornament(R, G.RCX, G.reck.orn, G.reck.half)
     P.reck = {}
-    for i = 1, 6 do P.reck[i] = Book.Reckon(R) end
+    for i = 1, 6 do
+        -- label (Friz 18 ink), dotted leader, figure (EB Garamond Bold 21
+        -- in ink, faux bold) or "none" (EB Garamond Italic 18, faded)
+        local r = { label = Str(R, "friz", 18, INK), value = Book.Bold(Str(R, "garb", 21, INK)),
+            none = Str(R, "gari", 18, FADED2), dots = {} }
+        P.reck[i] = r
+    end
 end
 
 -- The footer row (Book.Footer): Earlier and Later at the outer corners, the
@@ -234,8 +262,14 @@ local function LayHead(camp, w)
     local dw = P.date:Set(text, G.CX, G.date.y, "m")
     local g = G.date
     local y = G.date.y + g.dy
-    Book.Box(P.dateRules[1], math.floor(G.CX - dw / 2 - g.gap - g.rule), y, math.floor(G.CX - dw / 2 - g.gap), y + 1)
-    Book.Box(P.dateRules[2], math.floor(G.CX + dw / 2 + g.gap), y, math.floor(G.CX + dw / 2 + g.gap + g.rule), y + 1)
+    -- the rules shorten rather than run onto the frayed edge (a long date)
+    local s = Book.SAFE.L
+    local a0, a1 = math.max(s[1], math.floor(G.CX - dw / 2 - g.gap - g.rule)), math.floor(G.CX - dw / 2 - g.gap)
+    local b0, b1 = math.floor(G.CX + dw / 2 + g.gap), math.min(s[3], math.floor(G.CX + dw / 2 + g.gap + g.rule))
+    Book.Box(P.dateRules[1], a0, y, math.max(a0 + 0.01, a1), y + 1)
+    Book.Box(P.dateRules[2], b0, y, math.max(b0 + 0.01, b1), y + 1)
+    P.dateRules[1]:SetShown(a1 - a0 >= 8)
+    P.dateRules[2]:SetShown(b1 - b0 >= 8)
     local ty = G.title.y
     for i = 1, 2 do
         local line = w.title[i]
@@ -381,13 +415,13 @@ local function Sentences(runs)
     return out
 end
 
--- The guard (Claude's call): the route map keeps its place, so a chronicle
--- too long to end above it loses its latest fighting sentences, the ones
+-- The guard (Claude's call): the route map is pushed down no further than
+-- G.map.limit (502), so a chronicle too long to end above that loses its latest fighting sentences, the ones
 -- just before the last two (the reckoning), one at a time; if even that
 -- isn't enough, it's cut to the lines that fit. Returns the baseline after
 -- the prose and how many sentences were dropped.
 local function LayFitted(w, top)
-    local floor = G.map.top - 2
+    local floor = G.map.limit - G.map.gap
     local fit = math.floor((floor - top) / G.prose.lh)
     local after, n = LayChronicle(w, top)
     if after <= floor then return after, n, 0 end
@@ -427,31 +461,80 @@ local function OnWorld(z)
     end
 end
 
--- The campaign's zones in the order first fought in, with what fell there.
+-- The world map's art layer (947), px.
+local LW, LH = 1002, 668
+
+-- The stops on the map, in layer px: the zones fought in, in the order
+-- first fought in, with what fell there (fights = true); a night without
+-- blood has no order, so its lands are only places (Claude's call: dots,
+-- no road and no names, as nothing says which came first).
 local function Route(camp)
     local ev = {}
-    for _, k in ipairs(camp.kl or {}) do ev[#ev + 1] = k end
-    for _, d in ipairs(camp.dl or {}) do ev[#ev + 1] = d end
-    table.sort(ev, function(a, b) return (a.t or 0) < (b.t or 0) end)
+    for _, k in ipairs(camp.kl or {}) do ev[#ev + 1] = { e = k, kill = true } end
+    for _, d in ipairs(camp.dl or {}) do ev[#ev + 1] = { e = d } end
+    table.sort(ev, function(a, b) return (a.e.t or 0) < (b.e.t or 0) end)
     local order, n = {}, {}
-    for _, e in ipairs(ev) do
-        if e.z then
-            if not n[e.z] then order[#order + 1] = e.z n[e.z] = 0 end
-            n[e.z] = n[e.z] + 1
+    for _, it in ipairs(ev) do
+        local z = it.e.z
+        if z then
+            if not n[z] then order[#order + 1] = z n[z] = { k = 0, d = 0 } end
+            if it.kill then n[z].k = n[z].k + 1 else n[z].d = n[z].d + 1 end
         end
     end
-    local out = {}
+    local out = { fights = #order > 0 }
+    if not out.fights then
+        for z in pairs(camp.zones or {}) do
+            local info = C_Map.GetMapInfo and C_Map.GetMapInfo(z)
+            if not (info and info.mapType and info.mapType ~= 3) then order[#order + 1] = z end
+        end
+        table.sort(order)
+    end
     for _, z in ipairs(order) do
         local x, y = OnWorld(z)
         if x then
-            local px = (x * 1002 - CROP[1]) * G.map.w / (CROP[3] - CROP[1])
-            local py = (y * 668 - CROP[2]) * G.map.h / (CROP[4] - CROP[2])
-            out[#out + 1] = { z = z, x = px, y = py, n = n[z] }
+            local c = n[z] or { k = 0, d = 0 }
+            out[#out + 1] = { z = z, lx = x * LW, ly = y * LH, n = c.k, k = c.k, d = c.d }
         end
     end
     return out
 end
 Page.Route = Route
+
+-- The crop of the layer that fills a w x h picture: the stops' box with a
+-- margin, grown to the picture's shape and a least width, slid inside the
+-- layer (camp.py crop_around); the whole world (the design's crop, cut to
+-- the shape) when the route is too wide or there's nothing to place.
+local function WorldCrop(w, h)
+    local cw = CROP[3] - CROP[1]
+    local ch = cw * h / w
+    local cy = (CROP[2] + CROP[4]) / 2
+    local y0 = math.max(0, math.min(cy - ch / 2, LH - ch))
+    return { CROP[1], y0, CROP[3], y0 + ch }
+end
+
+local function Spread(pts)
+    if #pts == 0 then return end
+    local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
+    for _, p in ipairs(pts) do
+        x0, x1 = math.min(x0, p.lx), math.max(x1, p.lx)
+        y0, y1 = math.min(y0, p.ly), math.max(y1, p.ly)
+    end
+    return x0, y0, x1, y1
+end
+
+local function CropFor(pts, w, h)
+    local M = G.map
+    local x0, y0, x1, y1 = Spread(pts)
+    if not x0 or x1 - x0 > M.wide then return WorldCrop(w, h) end
+    local cw, ch = math.max(x1 - x0 + 2 * M.margin, M.minW), y1 - y0 + 3 * M.margin
+    if cw / ch < w / h then cw = ch * w / h else ch = cw * h / w end
+    if cw > LW or ch > LH then return WorldCrop(w, h) end
+    local cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    local l = math.max(0, math.min(cx - cw / 2, LW - cw))
+    local t = math.max(0, math.min(cy - ch / 2, LH - ch))
+    return { l, t, l + cw, t + ch }
+end
+Page.CropFor = CropFor
 
 local function MapTex(i, blend)
     local m = P.mapPool
@@ -483,112 +566,221 @@ local function Stroke(i, ax, ay, bx, by, w, col, x0, y0)
     return i + 1
 end
 
-local LABEL_TRY = { { 14, 18, "l" }, { 0, 22, "m" }, { 12, -4, "l" }, { -14, -16, "r" }, { -14, 18, "r" } }
-
-local function Overlaps(a, list)
-    for _, b in ipairs(list) do
-        if a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4] then return true end
+-- A dot r px round: a square and the same square turned (an octagon).
+local function Dot(i, x, y, r, col, x0, y0)
+    for k = 0, 1 do
+        local t = MapTex(i)
+        i = i + 1
+        t:SetColorTexture(Book.RGB(col))
+        t:SetSize(2 * r * 0.92 / 1.2, 2 * r * 0.92 / 1.2)
+        t:ClearAllPoints()
+        t:SetPoint("CENTER", P.L, "TOPLEFT", Book.X(x0 + x), Book.Y(y0 + y))
+        t:SetRotation(k * math.pi / 4)
     end
+    return i
+end
+
+local function Hit(a, b) return not (a[3] < b[1] or b[3] < a[1] or a[4] < b[2] or b[4] < a[2]) end
+local function HitAny(a, list)
+    for _, b in ipairs(list) do if Hit(a, b) then return true end end
     return false
 end
 
-local function LayMap(camp, top)
+-- The knock-out behind a name: four pale copies a px out (camp.py's
+-- stroke), so the coast's hatching never runs through it.
+local HALO, HALO_AT = { 250, 238, 214 }, { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }
+
+local function Label(k)
     local m = P.mapPool
-    local x0 = G.map.cx - G.map.w / 2
-    local y0 = top
-    local w, h = G.map.w, G.map.h
+    local l = m.labels[k]
+    if not l then
+        l = { fs = Str(P.map, "friz", 14, INK, "OVERLAY", 2), halo = {} }
+        for j = 1, 4 do l.halo[j] = Str(P.map, "friz", 14, HALO, "OVERLAY", 1) end
+        m.labels[k] = l
+    end
+    return l
+end
+
+-- Names where they hit no mark, no count, no other name and keep 22 px
+-- (15 up and down) off the print's soft edge: right, left, above, below,
+-- then the diagonals; else the place that breaks those least.
+local function PlaceName(text, p, w, h, boxes)
+    local M = G.map
+    local tw = Book.Measure("friz", 14, text)
+    local th, gap = 15 * 0.75, 13
+    local cands = { { p.x + gap, p.y + th / 2 }, { p.x - gap - tw, p.y + th / 2 }, { p.x - tw / 2, p.y - gap },
+        { p.x - tw / 2, p.y + gap + th }, { p.x + gap * 0.8, p.y + gap + th * 0.6 }, { p.x - gap * 0.8 - tw, p.y + gap + th * 0.6 },
+        { p.x + gap * 0.8, p.y - gap * 0.6 }, { p.x - gap * 0.8 - tw, p.y - gap * 0.6 } }
+    local function BB(c) return { c[1] - 2, c[2] - th - 2, c[1] + tw + 2, c[2] + 3 } end
+    local best, score
+    for _, c in ipairs(cands) do
+        local bb = BB(c)
+        local out = math.max(0, M.edge - bb[1]) + math.max(0, bb[3] - w + M.edge) + math.max(0, M.edgeY - bb[2])
+            + math.max(0, bb[4] - h + M.edgeY)
+        local sc = out * 10
+        for _, o in ipairs(boxes) do if Hit(bb, o) then sc = sc + 1 end end
+        if sc == 0 then best = c break end
+        if not score or sc < score then best, score = c, sc end
+    end
+    -- never off the picture
+    local x = math.max(4, math.min(best[1], w - 4 - tw))
+    local y = math.max(th + 4, math.min(best[2], h - 5))
+    boxes[#boxes + 1] = BB({ x, y })
+    return x, y
+end
+
+-- The picture's place: a fight's map from 4 px under the prose (never
+-- above 470), a quiet night's from 10 px under it; down to 652.
+local function MapSlot(pts, after)
+    local M = G.map
+    local x0, _, x1 = Spread(pts)
+    local world = not x0 or x1 - x0 > M.wide
+    -- a quiet night's picture rises to sit under its prose (the patrol mock;
+    -- Claude's call: the whole world too, when its lands span both)
+    local top = pts.fights and math.max(M.top, after + M.gap) or (after + M.quiet)
+    local w, h = M.w, M.bottom - top
+    if world then
+        h = math.min(h, M.world)
+    elseif not pts.fights then
+        w = math.min(M.w, math.floor(h * M.tall))
+    end
+    return top, w, h
+end
+Page.MapSlot = MapSlot
+
+local RED = MAP_RED
+
+local function LayMap(camp, after)
+    local m = P.mapPool
     if not m then
         m = { tex = {}, labels = {}, counts = {} }
         P.mapPool = m
         m.mask = P.map:CreateMaskTexture()
         m.mask:SetTexture(Book.ART .. "map-mask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     end
+    local pts = Route(camp)
+    local top, w, h = MapSlot(pts, after)
+    local x0, y0 = math.floor(G.map.cx - w / 2), top
+    local crop = CropFor(pts, w, h)
+    local k = w / (crop[3] - crop[1])
+    -- a place off the picture (the whole world's crop leaves out the far
+    -- north and south) isn't drawn
+    local kept = { fights = pts.fights }
+    for _, p in ipairs(pts) do
+        p.x, p.y = (p.lx - crop[1]) * k, (p.ly - crop[2]) * k
+        if p.x >= 6 and p.x <= w - 6 and p.y >= 6 and p.y <= h - 6 then kept[#kept + 1] = p end
+    end
+    pts = kept
     Book.Box(m.mask, x0, y0, x0 + w, y0 + h, P.L)
     local i = 1
-    -- the art: the world map's tiles, cropped to the design's window
-    i = Book.WorldPrint(MapTex, i, CROP, x0, y0, w, h, P.L)
+    -- the art: the world map's tiles, cropped round the route
+    i = Book.WorldPrint(MapTex, i, crop, x0, y0, w, h, P.L)
 
-    -- the route: a dashed red road, bowed, 20 dashes a leg
-    local pts = Route(camp)
     local boxes = {}
-    for k = 1, #pts - 1 do
-        local a, b = pts[k], pts[k + 1]
-        local mx, my = (a.x + b.x) / 2, (a.y + b.y) / 2
-        local nx, ny = -(b.y - a.y), b.x - a.x
-        local len = math.sqrt(nx * nx + ny * ny)
-        if len > 0 then
-            local bow = ((k - 1) % 2 == 1 and 0.12 or -0.10) * len
-            local cx, cy = mx + nx / len * bow, my + ny / len * bow
-            local function At(u)
-                return (1 - u) ^ 2 * a.x + 2 * (1 - u) * u * cx + u * u * b.x, (1 - u) ^ 2 * a.y + 2 * (1 - u) * u * cy + u * u * b.y
-            end
-            for j = 0, 76, 4 do
-                local ax, ay = At(j / 80)
-                local mx_, my_ = At((j + 1) / 80)
-                local bx, by = At((j + 2) / 80)
-                i = Stroke(i, ax, ay, mx_, my_, 2.2, MAP_RED, x0, y0)
-                i = Stroke(i, mx_, my_, bx, by, 2.2, MAP_RED, x0, y0)
-                boxes[#boxes + 1] = { math.min(ax, bx) - 1, math.min(ay, by) - 1, math.max(ax, bx) + 1, math.max(ay, by) + 1 }
-            end
-        end
-    end
-    -- crosses where something fell, a ring at the start, a flag at the end
-    for k, p in ipairs(pts) do
-        i = Stroke(i, p.x - 6, p.y - 6, p.x + 6, p.y + 6, 2.6, MAP_RED, x0, y0)
-        i = Stroke(i, p.x - 6, p.y + 6, p.x + 6, p.y - 6, 2.6, MAP_RED, x0, y0)
-        boxes[#boxes + 1] = { p.x - 7, p.y - 7, p.x + 7, p.y + 7 }
-        if k == 1 then
-            for s = 0, 23 do
-                local a1, a2 = s / 24 * 2 * math.pi, (s + 1) / 24 * 2 * math.pi
-                i = Stroke(i, p.x + 11 * math.cos(a1), p.y + 11 * math.sin(a1), p.x + 11 * math.cos(a2),
-                    p.y + 11 * math.sin(a2), 1.6, MAP_RED, x0, y0)
+    if pts.fights then
+        -- the road: a bowed dashed red line, a 3 px dash every 6 px
+        for j = 1, #pts - 1 do
+            local a, b = pts[j], pts[j + 1]
+            local dx, dy = b.x - a.x, b.y - a.y
+            local len = math.sqrt(dx * dx + dy * dy)
+            if len > 0 then
+                local bow = ((j - 1) % 2 == 1 and 0.12 or -0.10) * len
+                local cx, cy = (a.x + b.x) / 2 - dy / len * bow, (a.y + b.y) / 2 + dx / len * bow
+                local function At(u)
+                    return (1 - u) ^ 2 * a.x + 2 * (1 - u) * u * cx + u * u * b.x, (1 - u) ^ 2 * a.y + 2 * (1 - u) * u * cy + u * u * b.y
+                end
+                local n = math.max(12, math.floor(len / 3))
+                for s = 0, n - 1, 2 do
+                    local ax, ay = At(s / n)
+                    local bx, by = At((s + 1) / n)
+                    i = Stroke(i, ax, ay, bx, by, 2, RED, x0, y0)
+                end
             end
         end
     end
-    local last = pts[#pts]
-    if last then
-        i = Stroke(i, last.x, last.y, last.x, last.y - 26, 1.6, MAP_INK, x0, y0)
-        for r = 0, 9 do       -- the pennant: (x, y-26), (x+14, y-21), (x, y-16)
-            local d = 5 - math.abs(r + 0.5 - 5)
+    -- a cross where something fell (7 px), a dot where nothing did
+    for _, p in ipairs(pts) do
+        if p.k + p.d > 0 then
+            i = Stroke(i, p.x - 7, p.y - 7, p.x + 7, p.y + 7, 2.6, RED, x0, y0)
+            i = Stroke(i, p.x - 7, p.y + 7, p.x + 7, p.y - 7, 2.6, RED, x0, y0)
+            boxes[#boxes + 1] = { p.x - 8, p.y - 8, p.x + 8, p.y + 8 }
+        else
+            i = Dot(i, p.x, p.y, 2.4, RED, x0, y0)
+            boxes[#boxes + 1] = { p.x - 3, p.y - 3, p.x + 3, p.y + 3 }
+        end
+    end
+    -- a fought night's ends: a ring at the start, a flag planted at the
+    -- last stop, away from the road coming in
+    if pts.fights then
+        local s = pts[1]
+        for q = 0, 23 do
+            local a1, a2 = q / 24 * 2 * math.pi, (q + 1) / 24 * 2 * math.pi
+            i = Stroke(i, s.x + 11 * math.cos(a1), s.y + 11 * math.sin(a1), s.x + 11 * math.cos(a2),
+                s.y + 11 * math.sin(a2), 1.6, RED, x0, y0)
+        end
+        boxes[#boxes + 1] = { s.x - 12, s.y - 12, s.x + 12, s.y + 12 }
+        local e = pts[#pts]
+        local side = (#pts < 2 or pts[#pts - 1].x <= e.x) and 1 or -1
+        local fx = e.x + side * 9
+        i = Stroke(i, fx, e.y + 2, fx, e.y - 22, 1.6, MAP_INK, x0, y0)
+        for r = 0, 8 do       -- the pennant: (fx, y-22), (fx + 13 side, y-17.5), (fx, y-13)
+            local d = 13 * (1 - math.abs(r + 0.5 - 4.5) / 4.5)
             local t = MapTex(i)
             i = i + 1
-            t:SetColorTexture(Book.RGB(MAP_RED))
-            Book.Box(t, x0 + last.x, y0 + last.y - 26 + r, x0 + last.x + d * 14 / 5, y0 + last.y - 25 + r, P.L)
+            t:SetColorTexture(Book.RGB(RED))
+            local a, b = fx, fx + side * d
+            Book.Box(t, x0 + math.min(a, b), y0 + e.y - 22 + r, x0 + math.max(a, b) + 0.01, y0 + e.y - 21 + r, P.L)
         end
-        boxes[#boxes + 1] = { last.x - 1, last.y - 28, last.x + 16, last.y - 14 }
+        boxes[#boxes + 1] = { math.min(fx, fx + side * 14) - 2, e.y - 23, math.max(fx, fx + side * 14) + 2, e.y + 2 }
     end
-    for k = i, #m.tex do m.tex[k]:Hide() end
+    for q = i, #m.tex do m.tex[q]:Hide() end
 
-    -- labels (Claude's call: the first place that fits) and counts
+    -- counts beside the crosses ("x3"), then the names (a fought night's)
+    local nc = 0
+    for _, p in ipairs(pts) do
+        if pts.fights and p.n > 1 then
+            nc = nc + 1
+            local cnt = Pooled(m.counts, nc, function() return Str(P.map, "garb", 14, MAP_COUNT, "OVERLAY", 2) end)
+            local text = "\195\151" .. p.n
+            Set(cnt, text)
+            local tw = Book.Measure("garb", 14, text)
+            local pick
+            for _, gx in ipairs({ 8, 13 }) do
+                for _, c in ipairs({ { p.x + gx, p.y - 4 }, { p.x - gx - tw, p.y - 4 }, { p.x + gx, p.y + 12 }, { p.x - gx - tw, p.y + 12 } }) do
+                    local bb = { c[1] - 1, c[2] - 10, c[1] + tw + 1, c[2] + 1 }
+                    if not pick and not HitAny(bb, boxes) then pick = { c, bb } end
+                end
+            end
+            pick = pick or { { p.x + 8, p.y - 4 }, { p.x + 7, p.y - 14, p.x + 9 + tw, p.y - 3 } }
+            Put(cnt, x0 + pick[1][1], y0 + pick[1][2], "l", P.L)
+            cnt:Show()
+            boxes[#boxes + 1] = pick[2]
+        end
+    end
+    for q = nc + 1, #m.counts do m.counts[q]:Hide() end
     local nl = 0
-    for k, p in ipairs(pts) do
-        nl = nl + 1
-        local fs = Pooled(m.labels, nl, function() return Str(P.map, "friz", 15, MAP_LABEL) end)
-        Set(fs, MapName(p.z) or "")
-        local lw = Wpx(fs)
-        local placed
-        for _, try in ipairs(LABEL_TRY) do
-            local bx = p.x + try[1]
-            local l = try[3] == "l" and bx or (try[3] == "r" and bx - lw or bx - lw / 2)
-            local base = p.y + try[2]
-            local box = { l - 1, base - 12, l + lw + 1, base + 3 }
-            if box[1] >= 14 and box[3] <= w - 14 and box[2] >= 8 and box[4] <= h - 8 and not Overlaps(box, boxes) then
-                placed = { bx, base, try[3] }
-                boxes[#boxes + 1] = box
-                break
+    for _, p in ipairs(pts) do
+        if pts.fights then
+            nl = nl + 1
+            local l = Label(nl)
+            local text = MapName(p.z) or ""
+            local lx, ly = PlaceName(text, p, w, h, boxes)
+            Set(l.fs, text)
+            Put(l.fs, x0 + lx, y0 + ly, "l", P.L)
+            l.fs:Show()
+            for j, o in ipairs(HALO_AT) do
+                Set(l.halo[j], text)
+                Put(l.halo[j], x0 + lx + o[1], y0 + ly + o[2], "l", P.L)
+                l.halo[j]:Show()
             end
         end
-        placed = placed or { p.x, p.y + 22, "m" }
-        Put(fs, x0 + placed[1], y0 + placed[2], placed[3], P.L)
-        fs:Show()
-        local cnt = Pooled(m.counts, k, function() return Str(P.map, "friz", 13, MAP_COUNT) end)
-        Set(cnt, "\195\151" .. p.n)
-        Put(cnt, x0 + p.x + 9, y0 + p.y + 4, "l", P.L)
-        cnt:SetShown(p.n > 1)
     end
-    for k = nl + 1, #m.labels do m.labels[k]:Hide() end
-    for k = #pts + 1, #m.counts do m.counts[k]:Hide() end
+    for q = nl + 1, #m.labels do
+        m.labels[q].fs:Hide()
+        for _, hf in ipairs(m.labels[q].halo) do hf:Hide() end
+    end
     P.mapRect = { x0, y0, x0 + w, y0 + h }
+    P.mapCrop = crop
 end
 
 ---------------------------------------------------------------------------
@@ -649,8 +841,8 @@ local function ZoneLine(i)
         local ch = P.sheet.child
         local z = CreateFrame("Button", nil, ch)
         z.chev = Book.Chevron(z, ch, G.win[1], G.win[2])
-        z.name = Str(z, "gari", 17, FADED)
-        z.tally = Str(z, "gari", 15, FADED)
+        z.name = Str(z, "gari", 17, INK)
+        z.tally = Str(z, "gari", 15, FADED2)
         z.rule = Book.Solid(z, "ARTWORK", FADED, 0.3)
         z.dia = {}
         z:SetScript("OnClick", function(self)
@@ -669,11 +861,14 @@ local function Row(i)
         local r = CreateFrame("Button", nil, ch)
         r.band = Book.Band(r, o[1], o[2], o[3])
         r.tile = Book.Tile(r, o[1], o[2], o[3])
-        r.time = Str(r, "narrow", 15, FADED)
+        r.time = Str(r, "gari", 16, FADED2)
         r.name = Str(r, "friz", 18, INK)
-        r.level = Str(r, "friz", 15, LEVEL)
-        r.plain = Str(r, "gari", 17, FADED)
-        r.raised = Book.Caps(r, "morph", 16, RUBRIC, { ratio = 0.74, track = 0.6, shadow = SHADOW })
+        r.level = Str(r, "friz", 14, LEVEL2)
+        r.plain = Str(r, "gari", 16, FADED2)
+        -- a rare deed raised: letterspaced Friz capitals in rubric after a
+        -- gilt diamond (pbase.honour)
+        r.raised = Book.Caps(r, "friz", 12, RUBRIC, { track = 1.4 })
+        r.raised2 = Book.Caps(r, "friz", 12, RUBRIC, { track = 1.4 })
         r.dia = Book.Diamond(r, 0, 0, 3, Book.GILT, Book.GILT_EDGE, "OVERLAY", o[1], o[2], o[3])
         r:SetScript("OnEnter", function(self)
             local it = self.item
@@ -740,10 +935,10 @@ local function LayRow(r, it, y, prevHonour, nextHonour)
     else
         r.band:Hide()
     end
-    r.tile:Set(not it.kill and "dark" or (it.honour and "gold" or "red"), e.c, x0 + 2, y - 17, 22)
+    r.tile:Set(not it.kill and "dark" or (it.honour and e.c and "gold" or "red"), e.c, x0 + 2, y - 17, 22)
     Set(r.time, Clock(e.t))
     Put(r.time, x0 + 32, y, "l", ch, ox, oy)
-    local nx = x0 + 32 + 42
+    local nx = x0 + 78
     if e.n then
         Set(r.name, e.n:match("^[^%-]+"))
         Book.Face(r.name, "friz", 18)
@@ -753,7 +948,7 @@ local function LayRow(r, it, y, prevHonour, nextHonour)
         Set(r.name, "someone unseen")
         Book.Face(r.name, "gari", 17)
         r.name.bface, r.name.bpx = "gari", 17
-        Book.Color(r.name, FADED)
+        Book.Color(r.name, FADED2)
         r.name:SetShadowOffset(0, 0)
     end
     Put(r.name, nx, y, "l", ch, ox, oy)
@@ -761,29 +956,46 @@ local function LayRow(r, it, y, prevHonour, nextHonour)
     Set(r.level, lv)
     Put(r.level, nx + Wpx(r.name) + 6, y, "l", ch, ox, oy)
     local x = x1
+    r.raised2:Set("", x1, y, "r", ch, ox, oy)
     if #it.raised > 0 then
-        local rw = r.raised:Set(table.concat(it.raised, ", "), x1, y, "r", ch, ox, oy)
-        r.raised:SetShown(true)
-        x = x - rw - 9
-        Book.MoveDiamond(r.dia, x, y - 5)
+        local rw = r.raised:Set(table.concat(it.raised, " \194\183 "):upper(), x1, y, "r", ch, ox, oy)
+        local lead, dy = rw, 0
+        -- too long to clear the name (Friz is wider in game): the raised
+        -- parts wrap onto two lines, the first 6 px up, the rest 6 px down,
+        -- inside the row's band (Claude's call; nothing shrinks)
+        local nameEnd = nx + Wpx(r.name) + (lv ~= "" and 6 + Wpx(r.level) or 0)
+        local plainW = #it.plain > 0 and Book.Measure("gari", 16, table.concat(it.plain, ", ") .. ",") + 4 or 0
+        if #it.raised > 1 and x1 - rw - 17 - plainW < nameEnd + 10 then
+            local rest = {}
+            for k = 2, #it.raised do rest[#rest + 1] = it.raised[k] end
+            lead = r.raised:Set(it.raised[1]:upper(), x1, y - 6, "r", ch, ox, oy)
+            rw = math.max(lead, r.raised2:Set(table.concat(rest, " \194\183 "):upper(), x1, y + 6, "r", ch, ox, oy))
+            dy = -6
+        end
+        r.wrapped = dy ~= 0
+        Book.MoveDiamond(r.dia, x1 - lead - 9, y - 4 + dy)
         Book.ShowDiamond(r.dia, true)
-        x = x - 6 - 4
+        x = x1 - rw - 17
     else
         r.raised:Set("", x1, y, "r", ch, ox, oy)
         Book.ShowDiamond(r.dia, false)
+        r.wrapped = false
     end
-    Set(r.plain, table.concat(it.plain, ", "))
-    Book.Color(r.plain, it.kill and FADED or RUBRIC)
+    Set(r.plain, table.concat(it.plain, ", ") .. ((#it.plain > 0 and #it.raised > 0) and "," or ""))
+    Book.Color(r.plain, it.kill and FADED2 or RUBRIC)
     Put(r.plain, x, y, "r", ch, ox, oy)
     r:Show()
 end
 
+-- The frame keeps its size on every night: tight rows (26 px), the first
+-- zone line 16 px into the window, 18 px between a zone's last row and
+-- the next zone line (camp.py deeds, tight).
 local function LayDeeds(camp)
     local sheet = P.sheet
     sheet:Clear()
     local groups = Groups(camp)
     local y = G.first
-    local nz, nr = 0, 0
+    local nz, nr, last = 0, 0, G.win[2]
     for gi, g in ipairs(groups) do
         nz = nz + 1
         local z = ZoneLine(nz)
@@ -802,8 +1014,10 @@ local function LayDeeds(camp)
                 sheet:Add(r, ry - 20 - G.win[2], ry + 7 - G.win[2])
                 ry = ry + G.row
             end
-            y = ry - G.row + G.row + G.after
+            last = ry
+            y = ry + G.after
         else
+            last = y + G.folded - G.after
             y = y + G.folded
         end
     end
@@ -812,12 +1026,14 @@ local function LayDeeds(camp)
     local empty = #groups == 0
     if empty then
         Set(P.empty, camp.old and "Kills and deaths weren't listed before 3.4." or "No blood spilled yet.")
-        Put(P.empty, (G.win[1] + G.win[3]) / 2, 190, "m", sheet.child, G.win[1], G.win[2])
+        Put(P.empty, G.RCX, G.empty.line, "m")
+        P.emblem:Set(G.RCX, G.empty.emblem)
     end
     P.empty:SetShown(empty)
-    -- the content runs from the window's top to 16 px under the first zone
-    -- line's place before it and after the last (combo.py's total)
-    sheet:SetContent(empty and 0 or (y - G.win[2]))
+    P.emblem:SetShown(empty)
+    -- the content runs from the window's top to 10 px past the last row's
+    -- step (camp.py's total)
+    sheet:SetContent(empty and 0 or (last + G.tail - G.win[2]))
     P.groups = groups
 end
 
@@ -828,6 +1044,24 @@ end
 local function Me()
     local me = ns.DisplayName and ns.DisplayName(myName or "") or myName or "You"
     return (me and me:match("^%S+")) or "You"
+end
+
+-- Leader dots set by hand (type kit ink_dots): one every 6 px on the
+-- page's grid, centred on the baseline, each a touch different in ink.
+local function Dots(r, x0, x1, y, a)
+    local step, n = G.reck.dots, 0
+    local x = math.ceil(x0 / step) * step
+    while x < x1 - 3 + 4 do
+        n = n + 1
+        local d = r.dots[n]
+        if not d then d = Book.Solid(P.R, "ARTWORK", FADED2, 1) r.dots[n] = d end
+        local v = 0.8 + 0.2 * (((x * 7 + y * 13) % 11) / 10)
+        d:SetAlpha(a * v)
+        Book.Box(d, x - 1, y - 1, x + 1, y + 1)
+        d:Show()
+        x = x + step
+    end
+    for k = n + 1, #r.dots do r.dots[k]:Hide() end
 end
 
 local function LayReckoning(camp)
@@ -844,7 +1078,29 @@ local function LayReckoning(camp)
         { "In the field", Campaign.Duration(s.played) },
         { "Screenshots", shots },
     }
-    for i, r in ipairs(P.reck) do r:Set(rows[i][1], rows[i][2], G.reck.x0, G.reck.x1, G.reck.y + (i - 1) * G.reck.lh) end
+    local R = G.reck
+    for i, r in ipairs(P.reck) do
+        local label, value = rows[i][1], rows[i][2]
+        local y = R.y + (i - 1) * R.lh
+        Set(r.label, label)
+        Put(r.label, R.x0, y, "l")
+        local lx = R.x0 + Wpx(r.label) + 10
+        local none = value == "none"
+        local vw
+        if none then
+            Set(r.none, value)
+            Put(r.none, R.x1, y, "r")
+            vw = Wpx(r.none)
+        else
+            Set(r.value, value)
+            Put(r.value, R.x1 - 1, y, "r")
+            vw = Wpx(r.value) + 1
+        end
+        r.none:SetShown(none)
+        r.value:SetShown(not none)
+        if r.value.twin then r.value.twin:SetShown(not none) end
+        Dots(r, lx - 4, R.x1 - vw - 10 + 4, y, none and 0.5 or 0.75)
+    end
 end
 
 local function LayFooter()
@@ -857,8 +1113,12 @@ local function LayFooter()
     else
         P.quiet:Hide()
     end
+    -- the mock's footer: no arrow where there's nowhere to go (the newest
+    -- campaign has no Later, the oldest no Earlier)
     P.earlier:Set("Earlier", view.page < n)
+    P.earlier:SetShown(view.page < n)
     P.later:Set("Later", view.page > 1)
+    P.later:SetShown(view.page > 1)
     P.foot:Lay()
 end
 
@@ -874,8 +1134,8 @@ local function Render()
     P.written = w
     local top = LayHead(camp, w)
     local after, nLines, dropped = LayFitted(w, top)
-    P.nLines, P.dropped = nLines, dropped
-    LayMap(camp, G.map.top)
+    P.nLines, P.dropped, P.after = nLines, dropped, after
+    LayMap(camp, after)
     LayDeeds(camp)
     LayReckoning(camp)
     LayFooter()
