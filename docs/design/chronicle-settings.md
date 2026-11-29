@@ -322,3 +322,8 @@ The tables above give 3.8.5's first build; where they differ, this section and `
 - **3 px more after a row of plaques when a main check row follows** (Claude's call): sett.py's 23 was set before layer rows, whose box is 22; a 24 px box touched the plaques' foot (Alerts' Big text size, Grudges' Again after).
 - **Map icon size** keeps the client's slider (`OptionsSliderTemplate`); the harness has no slider stand-in, so renders show the -/+ fallback.
 - Map's hint keeps the shipped wording ("Warpath records either way."); the mock's "keeps recording" was not taken, as `SPEC` is not this page's to change. It wraps to two lines in the narrower column; Map still ends inside the frame.
+
+### After Joe's test7 shots (2026-11-28)
+
+- **Alerts ran past its frame in game** ("Warn after" drawn across the frame's foot): the game draws EB Garamond Italic ~10% wider than the harness did, so hints took more lines. `book_render.GAME_WIDTH` now models it, and the fit tests (`SettingsTab`, `SettingsPage`) measure at game widths and check that nothing drawn reaches within 8 px of the frame's foot; at those widths Alerts ended at 679 before the fix. Fit by spacing, no text shrunk (Claude's call): the frame 6 px higher (y 146), rows from 172 (was 180), topics and check rows 27 apart (were 30 and 29), notes 24 after (were 26). At game widths Alerts now ends at 652, Map at 641.
+- **The open section's underline touched its description.** In game EB Garamond Italic sits ~4 px higher than `Book.ASC.gari` (1.01) places it: the description landed 18 px under the name, not 22. The description is now asked for at +26 (Claude's call), about 5 px under the underline in game. `Book.ASC.gari` itself (about 0.78 by this shot) is the kit's to correct.

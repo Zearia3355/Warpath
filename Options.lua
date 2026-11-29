@@ -294,16 +294,25 @@ local G = {
     L0 = 82, LR = 502, CX = 296, R0 = 586, RR = 1017, RCX = 801,
     head = { y = 120, px = 25, orn = 133, half = 110 },
     subline = { y = 164, px = 17 },
-    rows = { y = 228, step = 70, x = 100, px = 21, desc = 22, descPx = 16 },
+    -- desc 26 (was 22), 3.8.5-test7 in game (Joe's shot 210830): the game
+    -- sets EB Garamond Italic ~4 px higher than Book.ASC.gari places it, so
+    -- the description's ascenders touched the open section's underline;
+    -- this puts them ~5 px under it in game (Claude's call)
+    rows = { y = 228, step = 70, x = 100, px = 21, desc = 26, descPx = 16 },
     open = { x0 = 81, x1 = 502, top = 28, bottom = 32, a = 0.12, fade = 60 },
     hover = { top = 26, bottom = 32, a = 0.08 },
     chevron = { x = 86, dy = -7, w = 8, h = 12 },
     bar = { dy = 4, h = 3, a = 0.9, past = 6, diamond = 12, ddy = 5, r = 4 },
     rule = { dy = 34, a = 0.85 },
-    sheet = { 590, 152, 1002, 653 },
-    x0 = 606, x1 = 985, first = 180,
-    topic = { px = 15, gap = 6, pad = 6, after = 30 },
-    check = { box = 24, label = 32, px = 17, hint = 19, hintPx = 15, lead = 16, after = 29 },
+    -- 3.8.5-test7, after Joe's shot of Alerts in game (EB Garamond Italic
+    -- draws ~10% wider there, so hints took more lines and Alerts ran past
+    -- the frame): the frame 6 px higher, rows from 172, topics 27 and check
+    -- rows 27 apart, notes 24 after (were 152, 180, 30, 29, 26). Text sizes
+    -- unchanged.
+    sheet = { 590, 146, 1002, 653 },
+    x0 = 606, x1 = 985, first = 172,
+    topic = { px = 15, gap = 6, pad = 6, after = 27 },
+    check = { box = 24, label = 32, px = 17, hint = 19, hintPx = 15, lead = 16, after = 27 },
     layer = { box = 22, label = 30, px = 17, hintPx = 15, hintGap = 8, after = 25 },
     sub = { indent = 26, lift = 2, box = 18, label = 24, px = 15, hint = 17, hintPx = 15, lead = 16, after = 25, layerAfter = 23 },
     radios = { r = 8, dy = -6 },
@@ -314,7 +323,7 @@ local G = {
     subPlaque = { px = 14, h = 18, pad = 14, min = 38, gap = 4, labelPx = 15, col = 72, labelGap = 10, after = 23 },
     pair = { second = 190 },
     slider = { pad = 6, t0 = 140, t1 = 330, dy = -7, h = 20, value = 14, valuePx = 19, after = 30 },
-    note = { px = 16, lead = 17, after = 26, inkPx = 17, inkAfter = 28 },
+    note = { px = 16, lead = 17, after = 24, inkPx = 17, inkAfter = 28 },
     shots = {
         choice = 22, choicePx = 17, hint = 18, hintPx = 15, lead = 16, after = 26, plain = 30,
         preview = { gap = 14, dx = 2, w = 375, h = 114 },
