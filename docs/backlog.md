@@ -36,6 +36,17 @@ _The guild-sharing-in-battlegrounds problem is an open investigation in `open-it
 
 ## Enhancements
 
+### The Guild's War list in a large guild
+- From: Claude, 2026-11-29, after Joe asked whether the list gets a scroll bar; Joe: "add both to the backlog, not important now"
+- Status: not started
+- What: with the guild war log (3.8.6), every guildmate who has ever had a kill or death gets a row on The Guild's War, not only those whose pins reached you. The list shows 8 rows and scrolls past that (`ChronLedgerWilds.lua`, `G.guild.max`). With 100 active players that's a hundred rows in an 8-row window. Cap it (for example the top 20, with a way to show all) before it matters.
+- Notes: the scrolling itself is built in 3.8.5 but has never been seen with more than 8 rows in game.
+
+### Your own row on The Guild's War
+- From: Claude, 2026-11-29 (same conversation; Joe: "add both to the backlog")
+- Status: not started
+- What: rows are sorted by kills, then fewest deaths, then name, so your own row can sit far down a long list. It's highlighted, but nothing scrolls to it or keeps it in view. Pin it (top or foot of the frame) or open the list scrolled to it.
+
 ### Filter chronicle campaigns by activity
 - From: Joe, 2026-11-26 ("I'm imagining by default we don't show campaigns with little or no activity, but you COULD adjust the filter to show everything too")
 - Status: wanted, needs a design
