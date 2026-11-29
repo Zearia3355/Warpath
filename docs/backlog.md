@@ -42,6 +42,12 @@ _The guild-sharing-in-battlegrounds problem is an open investigation in `open-it
 - What: with the guild war log (3.8.6), every guildmate who has ever had a kill or death gets a row on The Guild's War, not only those whose pins reached you. The list shows 8 rows and scrolls past that (`ChronLedgerWilds.lua`, `G.guild.max`). With 100 active players that's a hundred rows in an 8-row window. Cap it (for example the top 20, with a way to show all) before it matters.
 - Notes: the scrolling itself is built in 3.8.5 but has never been seen with more than 8 rows in game.
 
+### "As it reached you" rows differ between your own characters
+- From: Joe, 2026-11-29, comparing The Guild's War on Lethality and Derelect in 3.8.6-test2 ("Why dont these match across characters in the same guild?"); "Let's backlog that if it ends up becoming an issue"
+- Status: not started; only if it becomes a problem
+- What: a guildmate with no war log (on 3.8.5 or older) is counted from the pins each character received (`z.gmarks`, per character), so the same guildmate reads 39 and 14 on Lethality and 2 and 1 on Derelect. The Guild's Lands and the hours chart differ the same way. It fixes itself per guildmate once they update; one who never updates stays different.
+- Idea: each character copies the old-style pins it holds into the account-wide data at login, and the "as it reached you" rows count from that pool, so all your characters agree. A live pin only reaches the character you're logged in on, so pooling can't double count. It would not make your page match a guildmate's (only the log does), and it adds a little account-wide data, capped as pins are.
+
 ### Your own row on The Guild's War
 - From: Claude, 2026-11-29 (same conversation; Joe: "add both to the backlog")
 - Status: not started
