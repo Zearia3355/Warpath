@@ -1,0 +1,933 @@
+-- Warpath: Log
+-- The guild war log (docs/design/guild-sync-plan.md): every guildmate's
+-- numbered kills and deaths, kept account-wide, in the circle (guild) the
+-- character is in now. This file stores, files and answers; the exchange
+-- between players (hello, Have, relay) is Share.lua's and Sync.lua's.
+--
+-- An event is "originator + session + number" wherever it came from:
+--   originator  a character's name (compared as ns.IsMe does: no spaces,
+--               dashes or case) plus this account's random install ID
+--   session     the server time at login; nothing saved, so a crash, a
+--               restored backup or a second PC always gets a new one
+--   number      1, 2, 3 within the session, no gaps
+-- A character's first-run seed (LogSeed.lua) is the originator
+-- name@"seed", session = the seed version, so a second run is identical.
+--
+-- Saved: WarpathGlobal.log = { v, install, chars = { [name] = { last,
+-- seed, seedCircle } }, circles = { [id] = { kind, faction, name, v,
+-- people = "entries", o = { { n = name, id = install, p = "person map",
+-- f = "fold" } }, days = { [UTC day] = "one string for the whole circle" },
+-- bad = { [day] = "a day string this release couldn't read, kept as is" },
+-- forgot = { [name] = true } } } }. Per-character data is never read for
+-- writing: the log only adds this table.
+local ADDON, ns = ...
+local P = ns.LogPack
+local U, floor, concat = P.U, math.floor, table.concat
+
+local Log = {
+    VERSION = 1,       -- WarpathGlobal.log's own version
+    DAYFMT = 1,        -- day string format
+    SEED = 1,          -- seed version (LogSeed.lua)
+    WINDOW_DAYS = 30,  -- detail window; older whole sessions fold (decision 2, Claude's pick)
+    DAY_CAP = 500,     -- events per originator per day (decision 13)
+    AHEAD = 600,       -- refuse events dated more than this many seconds ahead
+    RENAME_SHARE = 0.5, -- a renamed guild carries its log when this share is on the new roster (decision 10)
+    VICTIMS = 20,      -- recent victims kept per row for the pages
+}
+
+local function Norm(s) return (tostring(s or ""):gsub("[%s%-]", ""):lower()) end
+local function Now()
+    local ok, t = pcall(GetServerTime)
+    if ok and type(t) == "number" and t > 0 then return t end
+    return time()
+end
+local function Key(name, install) return Norm(name) .. "@" .. tostring(install) end
+local function Secret(v) return issecretvalue and issecretvalue(v) end
+Log.Norm, Log.Now, Log.Key = Norm, Now, Key
+
+local store   -- WarpathGlobal.log
+local cur     -- the circle open now, in memory; nil outside a guild
+local state = { decided = false, noGuild = 0, loginAt = nil, session = Now(), num = 0, pending = {},
+    broken = {}, tooNew = false, lastRoster = -1000 }
+local stats = { filed = 0, dup = 0, ahead = 0, capped = 0, stranger = 0, corrupt = 0, forgotten = 0,
+    circle = 0, off = 0 }
+Log.stats, Log.state = stats, state
+
+local function Print(msg) if ns.Print then ns.Print(msg) else print(msg) end end
+
+---------------------------------------------------------------------------
+-- The fingerprint: two sums of a hash of every identity held (in detail
+-- or folded), plain arithmetic. Order-free, so it doesn't matter when or
+-- whether anyone folded.
+---------------------------------------------------------------------------
+
+local P1, P2 = 67108859, 33554393
+local function StrHash(s, p, mul)
+    local h = 7
+    for i = 1, #s do h = (h * mul + s:byte(i)) % p end
+    return h
+end
+local function Mix(x, p, c)
+    for _ = 1, 3 do x = (x * x + c) % p end
+    return x
+end
+local function IdHash(o, session, num)
+    local a = (o.h1 + (session % P1) * 40503 + (num % P1) * 2654435) % P1
+    local b = (o.h2 + (session % P2) * 69069 + (num % P2) * 1103515) % P2
+    return Mix(a, P1, 12345), Mix(b, P2, 54321)
+end
+local function FpAdd(c, o, session, num, sign)
+    local a, b = IdHash(o, session, num)
+    c.fp1, c.fp2, c.fpn = (c.fp1 + sign * a) % P1, (c.fp2 + sign * b) % P2, c.fpn + sign
+end
+
+---------------------------------------------------------------------------
+-- A circle in memory
+---------------------------------------------------------------------------
+
+local function NewMem(id)
+    return { id = id, origins = {}, byKey = {}, people = {}, pidx = {}, days = {}, bad = {}, forgot = {},
+        count = 0, changes = 0, fp1 = 0, fp2 = 0, fpn = 0 }
+end
+
+local function Intern(c, entry)
+    local i = c.pidx[entry]
+    if not i then
+        i = #c.people + 1
+        c.people[i], c.pidx[entry] = entry, i
+        c.meta = true
+    end
+    return i
+end
+
+local function Origin(c, name, install)
+    local key = Key(name, install)
+    local o = c.byKey[key]
+    if o then return o end
+    o = { key = key, name = name, install = tostring(install), norm = Norm(name), idx = #c.origins + 1,
+        pmap = {}, rev = {}, maxPerson = 0, sess = {}, times = {}, perDay = {}, foldTo = {}, changes = 0,
+        h1 = StrHash(key, P1, 131), h2 = StrHash(key, P2, 257) }
+    c.origins[o.idx], c.byKey[key] = o, o
+    c.meta = true
+    return o
+end
+
+local function SetPerson(o, n, pi)
+    o.pmap[n], o.rev[pi] = pi, o.rev[pi] or n
+    if n > o.maxPerson then o.maxPerson = n end
+end
+
+local function Held(o, session, num)
+    local s = o.sess[session]
+    if s and s[num] then return true end
+    local f = o.foldTo[session]
+    return f ~= nil and num <= f
+end
+
+-- Store one record. No checks: callers check.
+local function Put(c, o, session, num, rec, t)
+    local s = o.sess[session]
+    if not s then s = {} o.sess[session], o.times[session] = s, {} end
+    s[num], o.times[session][num] = rec, t
+    local day = P.DayOf(t)
+    o.perDay[day] = (o.perDay[day] or 0) + 1
+    c.days[day] = true
+    c.count, c.changes, o.changes = c.count + 1, c.changes + 1, o.changes + 1
+    FpAdd(c, o, session, num, 1)
+end
+
+local function SetFold(c, o, raw)
+    local f = P.UnpackFold(raw)
+    if not f then return false end
+    for s, n in pairs(o.foldTo) do for i = 1, n do FpAdd(c, o, s, i, -1) end end
+    o.foldRaw, o.fold, o.foldTo = raw, (not f.unknown) and f or nil, {}
+    for _, cv in ipairs(f.unknown and {} or f.covers) do
+        o.foldTo[cv[1]] = cv[2]
+        for i = 1, cv[2] do FpAdd(c, o, cv[1], i, 1) end
+    end
+    c.changes, o.changes, c.meta = c.changes + 1, o.changes + 1, true
+    return true
+end
+
+-- A day string: DAYFMT, then groups of (origin index, session, count,
+-- records). Parsed whole into a list first, so a bad one adds nothing.
+local function ParseDay(c, s)
+    local fmt, i = P.RU(s, 1)
+    if fmt ~= Log.DAYFMT then error("day format " .. tostring(fmt)) end
+    local list = {}
+    while i <= #s do
+        local idx, session, n
+        idx, i = P.RU(s, i) if not idx then error("cut") end
+        session, i = P.RU(s, i) if not session then error("cut") end
+        n, i = P.RU(s, i) if not n then error("cut") end
+        local o = c.savedIdx[idx]
+        if not o then error("origin " .. idx) end
+        for _ = 1, n do
+            local rec, _, num, dt, nxt = P.Head(s, i)
+            if not rec then error("record") end
+            list[#list + 1] = { o, session, num, rec, session + dt }
+            i = nxt
+        end
+    end
+    for _, r in ipairs(list) do
+        if not Held(r[1], r[2], r[3]) then Put(c, r[1], r[2], r[3], r[4], r[5]) end
+    end
+end
+
+local function Load(id)
+    local c = NewMem(id)
+    local sv = store.circles[id]
+    if not sv then return c end
+    if (sv.v or 1) > Log.VERSION then error("written by a newer Warpath") end
+    local s, i = sv.people or "", 1
+    while i <= #s do
+        local e, j = P.RStr(s, i)
+        if not e then error("people list") end
+        Intern(c, e)
+        i = j
+    end
+    c.savedIdx = {}
+    for idx, so in ipairs(sv.o or {}) do
+        local o = Origin(c, so.n, so.id)
+        c.savedIdx[idx] = o
+        local p, k = so.p or "", 1
+        while k <= #p do
+            local n, pi
+            n, k = P.RU(p, k) if not n then error("person map") end
+            pi, k = P.RU(p, k) if not pi or not c.people[pi] then error("person map") end
+            SetPerson(o, n, pi)
+        end
+        if so.f and not SetFold(c, o, so.f) then error("fold of " .. tostring(so.n)) end
+    end
+    for name, v in pairs(sv.forgot or {}) do c.forgot[name] = v end
+    for day, raw in pairs(sv.bad or {}) do c.bad[day] = raw end
+    for day, str in pairs(sv.days or {}) do
+        local ok, err = pcall(ParseDay, c, str)
+        if not ok then
+            c.bad[day] = str -- kept as it was, never rewritten
+            Print("the guild log couldn't read one day of " .. tostring(sv.name) .. ": " .. tostring(err))
+        end
+    end
+    c.days, c.meta = {}, false -- nothing to write yet
+    return c
+end
+
+---------------------------------------------------------------------------
+-- Saving: only at logout or /reload (when the client writes saved data),
+-- or when the circle changes. Days are rebuilt only where something new
+-- landed.
+---------------------------------------------------------------------------
+
+local function PackDay(list)
+    table.sort(list, function(a, b)
+        if a[1] ~= b[1] then return a[1] < b[1] end
+        if a[2] ~= b[2] then return a[2] < b[2] end
+        return a[3] < b[3]
+    end)
+    local out, i = { U(Log.DAYFMT) }, 1
+    while i <= #list do
+        local j = i
+        while j + 1 <= #list and list[j + 1][1] == list[i][1] and list[j + 1][2] == list[i][2] do j = j + 1 end
+        out[#out + 1] = U(list[i][1]) .. U(list[i][2]) .. U(j - i + 1)
+        for k = i, j do out[#out + 1] = list[k][4] end
+        i = j + 1
+    end
+    return concat(out)
+end
+
+function Log.Save()
+    local c = cur
+    if not (c and store) or state.broken[c.id] then return end
+    local sv = store.circles[c.id]
+    if not sv then
+        local kind, faction, name = c.id:match("^(%w+):([^:]*):(.*)$")
+        sv = { kind = kind, faction = faction, name = name, days = {} }
+        store.circles[c.id] = sv
+        c.meta = true
+    end
+    sv.v, sv.days = Log.VERSION, sv.days or {}
+    if c.meta then
+        local ppl = {}
+        for i, e in ipairs(c.people) do ppl[i] = P.Str(e) end
+        sv.people = concat(ppl)
+        sv.o = {}
+        for i, o in ipairs(c.origins) do
+            local keys, pm = {}, {}
+            for n in pairs(o.pmap) do keys[#keys + 1] = n end
+            table.sort(keys)
+            for _, n in ipairs(keys) do pm[#pm + 1] = U(n) .. U(o.pmap[n]) end
+            sv.o[i] = { n = o.name, id = o.install, p = concat(pm), f = o.foldRaw }
+        end
+    end
+    if next(c.days) then
+        local buckets = {}
+        for day in pairs(c.days) do buckets[day] = {} end
+        for _, o in ipairs(c.origins) do
+            for session, recs in pairs(o.sess) do
+                local times = o.times[session]
+                for num, rec in pairs(recs) do
+                    local b = buckets[P.DayOf(times[num])]
+                    if b then b[#b + 1] = { o.idx, session, num, rec } end
+                end
+            end
+        end
+        for day, list in pairs(buckets) do sv.days[day] = #list > 0 and PackDay(list) or nil end
+    end
+    sv.bad = next(c.bad) and c.bad or nil
+    sv.forgot = next(c.forgot) and c.forgot or nil
+    c.days, c.meta = {}, false
+end
+
+---------------------------------------------------------------------------
+-- Root, identity, circles
+---------------------------------------------------------------------------
+
+local function NewInstall()
+    local mix = Now() % 1000003 + floor((GetTime() * 1000) % 1000003)
+    if debugprofilestop then mix = mix + floor(debugprofilestop() * 1000) % 1000003 end
+    local out = {}
+    for i = 1, 8 do
+        out[i] = U((math.random(0, 31) + mix) % 32)
+        mix = floor(mix / 7) + i * 13
+    end
+    return concat(out)
+end
+
+local function Root()
+    if store then return store end
+    if type(WarpathGlobal) ~= "table" then return nil end
+    local g = WarpathGlobal
+    if type(g.log) ~= "table" then g.log = { v = Log.VERSION } end
+    if (g.log.v or 1) > Log.VERSION then state.tooNew = true return nil end
+    g.log.circles, g.log.chars = g.log.circles or {}, g.log.chars or {}
+    if type(g.log.install) ~= "string" then g.log.install = NewInstall() end
+    store = g.log
+    return store
+end
+Log.Root = Root
+
+local function MyName() return ns.myName or (UnitName and UnitName("player")) end
+local function CharEntry()
+    local k = Norm(MyName())
+    local e = store.chars[k]
+    if not e then e = {} store.chars[k] = e end
+    return e
+end
+
+local function Roster()
+    local set = {}
+    for _, r in ipairs(ns.Ledger and ns.Ledger.Roster() or {}) do set[Norm(r[1])] = true end
+    return set
+end
+Log.RosterSet = Roster
+
+local function Own(c)
+    return Origin(c, MyName(), store.install)
+end
+
+-- Copy every event of circle src into dst (a renamed guild).
+local function Merge(src, dst)
+    for _, so in ipairs(src.origins) do
+        local o = Origin(dst, so.name, so.install)
+        for n, pi in pairs(so.pmap) do
+            if not o.pmap[n] then SetPerson(o, n, Intern(dst, src.people[pi])) end
+        end
+        if so.foldRaw and not o.foldRaw then SetFold(dst, o, so.foldRaw) end
+        for session, recs in pairs(so.sess) do
+            for num, rec in pairs(recs) do
+                if not Held(o, session, num) then Put(dst, o, session, num, rec, so.times[session][num]) end
+            end
+        end
+    end
+end
+
+-- A renamed guild: the old log carries over when at least RENAME_SHARE of
+-- its originators (by name) are on the new roster. The old one is copied,
+-- not moved: it stays as it was.
+local function MaybeCarry(old)
+    local ok, src = pcall(Load, old)
+    if not ok then return end
+    local names, on, total = {}, 0, 0
+    local roster = Roster()
+    for _, o in ipairs(src.origins) do
+        if not names[o.norm] and not src.forgot[o.norm] then
+            names[o.norm], total = true, total + 1
+            if roster[o.norm] then on = on + 1 end
+        end
+    end
+    if total > 0 and on >= Log.RENAME_SHARE * total then
+        Merge(src, cur)
+        store.circles[old].carried = cur.id
+        return true
+    end
+end
+
+local function MintNow(f)
+    local c = cur
+    local o = Own(c)
+    local day = P.DayOf(f.t)
+    if (o.perDay[day] or 0) >= Log.DAY_CAP then stats.capped = stats.capped + 1 return end
+    local person = 0
+    local p = f.person
+    if p and (p.name or p.class) then
+        local pi = Intern(c, P.Person(p))
+        person = o.rev[pi]
+        if not person then person = o.maxPerson + 1 SetPerson(o, person, pi) end
+    end
+    state.num = state.num + 1
+    local e = { num = state.num, t = f.t, kind = f.kind, shared = f.shared, pvp = f.pvp, person = person,
+        map = f.map, x = f.x, y = f.y, lv = f.lv, tier = f.tier, feat = f.feat, streak = f.streak }
+    Put(c, o, state.session, state.num, P.Pack(e, state.session), f.t)
+    return state.session, state.num
+end
+
+local function SetCircle(id)
+    if state.decided and state.circleId == id then return end
+    state.circleId = id
+    if cur then pcall(Log.Save) end
+    cur = nil
+    local ch = CharEntry()
+    if id and not state.broken[id] then
+        local ok, c = pcall(Load, id)
+        if ok then
+            cur = c
+        else
+            state.broken[id] = true
+            Print("the guild log couldn't be read; it's left as it was and starts empty this session: " .. tostring(c))
+        end
+    end
+    if cur then
+        local last = ch.last
+        if type(last) == "string" and last ~= id and store.circles[last] and not store.circles[last].carried
+            and last:match("^(%w+:[^:]*):") == id:match("^(%w+:[^:]*):") then
+            MaybeCarry(last)
+        end
+        -- a session already in this log (a clock gone back): never reuse it
+        if state.num == 0 then
+            for _, o in ipairs(cur.origins) do
+                if o.norm == Norm(MyName()) and o.install == store.install then
+                    for s in pairs(o.sess) do if s >= state.session then state.session = s + 1 end end
+                end
+            end
+        end
+        if ch.seed == nil and ns.cfg and ns.cfg.share and ns.LogSeed then
+            local okS, err = pcall(ns.LogSeed.Run, cur)
+            if okS then
+                ch.seed, ch.seedCircle = Log.SEED, id
+            else
+                Print("the guild log couldn't add your past kills: " .. tostring(err))
+                ch.seed = false
+            end
+        end
+    elseif not id and ch.seed == nil then
+        ch.seed = 0 -- no guild at first run: nothing to seed (decision 3)
+    end
+    if id or ch.last ~= nil then ch.last = id or false end
+    state.decided = true
+    local pending = state.pending
+    state.pending = {}
+    if cur then for _, f in ipairs(pending) do MintNow(f) end end
+end
+Log.SetCircle = SetCircle
+
+-- Choose the circle once the guild is really known: a name and a loaded
+-- roster. "No guild" only after three checks in a row, 10 s past login.
+function Log.Decide()
+    if not Root() then return end
+    local inGuild = IsInGuild and IsInGuild()
+    if inGuild then
+        state.noGuild = 0
+        local name = GetGuildInfo and GetGuildInfo("player")
+        local n = GetNumGuildMembers and GetNumGuildMembers() or 0
+        if type(name) == "string" and name ~= "" and not Secret(name) and type(n) == "number" and n > 0 then
+            Log.SetCircle("guild:" .. (UnitFactionGroup("player") or "Neutral") .. ":" .. name)
+        elseif GetTime() - state.lastRoster > 10 and C_GuildInfo and C_GuildInfo.GuildRoster then
+            state.lastRoster = GetTime()
+            pcall(C_GuildInfo.GuildRoster)
+        end
+    else
+        state.noGuild = state.noGuild + 1
+        if state.noGuild >= 3 and GetTime() - (state.loginAt or 0) >= 10 then Log.SetCircle(nil) end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Minting your own events (Record.lua). Only with sharing on and outside
+-- instances; before the guild is known they wait, unnumbered, and are
+-- numbered when filed (dropped if there turns out to be no guild).
+-- f: { map, x, y, t (server time; default now), person = { name, class,
+-- race, guild }, lv, shared, pvp, tier, feat, streak }
+---------------------------------------------------------------------------
+
+function Log.Mint(kind, f)
+    local cfg, S = ns.cfg, ns.S
+    if not (cfg and cfg.share) or (S and S.inInstance) or not Root() then return end
+    f.kind, f.t = kind, f.t or Now()
+    if not state.decided then
+        if #state.pending < 200 then state.pending[#state.pending + 1] = f end
+        return
+    end
+    if cur then return MintNow(f) end
+end
+
+---------------------------------------------------------------------------
+-- What the exchange uses
+---------------------------------------------------------------------------
+
+function Log.Active()
+    return cur ~= nil and ns.cfg ~= nil and ns.cfg.share and true or false
+end
+function Log.Circle() return cur and cur.id or nil end
+-- You as an originator: name, install ID, this session, its newest number.
+function Log.Me() return MyName(), store and store.install, state.session, state.num end
+
+local function Visible(o) return not cur.forgot[o.norm] end
+
+-- File received events. circle: the circle the message named; name and
+-- install: the originator; session; records: packed events run together;
+-- people: packed entries ("n entry ..."), or nil; from: who sent it (the
+-- originator, or else it's a relay). Returns the number filed, or nil and
+-- why: "off", "circle", "forgotten", "stranger", "corrupt".
+function Log.File(circle, name, install, session, records, people, from)
+    if not Log.Active() then stats.off = stats.off + 1 return nil, "off" end
+    if circle ~= cur.id then stats.circle = stats.circle + 1 return nil, "circle" end
+    if type(name) ~= "string" or name == "" or type(install) ~= "string" or install == ""
+        or type(session) ~= "number" or session < 1 or session ~= floor(session) then
+        stats.corrupt = stats.corrupt + 1 return nil, "corrupt"
+    end
+    local norm, key = Norm(name), Key(name, install)
+    if cur.forgot[norm] then stats.forgotten = stats.forgotten + 1 return nil, "forgotten" end
+    local o = cur.byKey[key]
+    if not o and Norm(from) ~= norm then
+        local known = false
+        for _, x in ipairs(cur.origins) do if x.norm == norm then known = true break end end
+        if not known and not Roster()[norm] then stats.stranger = stats.stranger + 1 return nil, "stranger" end
+    end
+    local recs = P.Split(records)
+    local ppl = {}
+    if people and people ~= "" then ppl = P.SplitPeople(people) end
+    if not recs or not ppl then stats.corrupt = stats.corrupt + 1 return nil, "corrupt" end
+    for _, rec in ipairs(recs) do
+        local text, ver = P.Head(rec, 1)
+        if ver == P.EV and not P.Unpack(text, session) then stats.corrupt = stats.corrupt + 1 return nil, "corrupt" end
+    end
+    o = o or Origin(cur, name, install)
+    for n, entry in pairs(ppl) do
+        if not o.pmap[n] then SetPerson(o, n, Intern(cur, entry)) end
+    end
+    local now, filed = Now(), 0
+    for _, rec in ipairs(recs) do
+        local _, _, num, dt = P.Head(rec, 1)
+        local t = session + dt
+        local day = P.DayOf(t)
+        if t > now + Log.AHEAD then
+            stats.ahead = stats.ahead + 1
+        elseif Held(o, session, num) then
+            stats.dup = stats.dup + 1
+        elseif (o.perDay[day] or 0) >= Log.DAY_CAP then
+            stats.capped = stats.capped + 1
+        else
+            Put(cur, o, session, num, rec, t)
+            filed = filed + 1
+        end
+    end
+    stats.filed = stats.filed + filed
+    return filed
+end
+
+-- Sorted run list { a1, b1, a2, b2, ... } of the numbers held in detail.
+local function Runs(recs)
+    local nums = {}
+    for n in pairs(recs) do nums[#nums + 1] = n end
+    table.sort(nums)
+    local out = {}
+    for _, n in ipairs(nums) do
+        if #out > 0 and out[#out] == n - 1 then out[#out] = n
+        else out[#out + 1] = n out[#out + 1] = n end
+    end
+    return out
+end
+
+local function FoldEdge(o)
+    local edge
+    for s in pairs(o.foldTo) do if not edge or s > edge then edge = s end end
+    return edge
+end
+
+-- What you hold: { [originator key] = { n = name, id = install, f = the
+-- newest session folded or nil, s = { [session] = { a1, b1, ... } } } }.
+function Log.Have()
+    local have = {}
+    if not cur then return have end
+    for _, o in ipairs(cur.origins) do
+        if Visible(o) then
+            local e = { n = o.name, id = o.install, f = FoldEdge(o), s = {} }
+            for session, recs in pairs(o.sess) do
+                if next(recs) then e.s[session] = Runs(recs) end
+            end
+            have[o.key] = e
+        end
+    end
+    return have
+end
+
+-- Have as text, and back (nil when malformed).
+function Log.PackHave(have)
+    local keys, out = {}, {}
+    for k in pairs(have) do keys[#keys + 1] = k end
+    table.sort(keys)
+    out[1] = U(#keys)
+    for _, k in ipairs(keys) do
+        local e = have[k]
+        local ss = {}
+        for s in pairs(e.s) do ss[#ss + 1] = s end
+        table.sort(ss)
+        out[#out + 1] = P.Str(e.n) .. P.Str(e.id) .. U(e.f or 0) .. U(#ss)
+        for _, s in ipairs(ss) do
+            local r = e.s[s]
+            out[#out + 1] = U(s) .. U(#r / 2)
+            for i = 1, #r, 2 do out[#out + 1] = U(r[i]) .. U(r[i + 1] - r[i]) end
+        end
+    end
+    return concat(out)
+end
+function Log.UnpackHave(str)
+    local ok, have = pcall(function()
+        local i, have = 1, {}
+        local function N() local v v, i = P.RU(str, i) if not v then error("cut") end return v end
+        local function T() local v v, i = P.RStr(str, i) if not v then error("cut") end return v end
+        for _ = 1, N() do
+            local name, id, f = T(), T(), N()
+            local e = { n = name, id = id, f = f > 0 and f or nil, s = {} }
+            for _ = 1, N() do
+                local s, r = N(), {}
+                for _ = 1, N() do local a = N() r[#r + 1] = a r[#r + 1] = a + N() end
+                e.s[s] = r
+            end
+            have[Key(name, id)] = e
+        end
+        if i ~= #str + 1 then error("trailing") end
+        return have
+    end)
+    if ok then return have end
+end
+
+-- Runs in a that aren't in b (both sorted run lists).
+local function Minus(a, b)
+    local out = {}
+    for i = 1, #a, 2 do
+        local lo, hi = a[i], a[i + 1]
+        for j = 1, #(b or {}), 2 do
+            if b[j + 1] < lo or b[j] > hi then -- apart
+            elseif b[j] <= lo then lo = b[j + 1] + 1
+            else
+                out[#out + 1], out[#out + 2] = lo, b[j] - 1
+                lo = b[j + 1] + 1
+            end
+            if lo > hi then break end
+        end
+        if lo <= hi then out[#out + 1], out[#out + 2] = lo, hi end
+    end
+    return out
+end
+Log.Minus = Minus
+
+-- Against another player's Have: give = what you hold that they lack,
+-- newest sessions first; want = what they hold that you lack. Each entry:
+-- { key, n = name, id = install, session, from, to }; want also gets
+-- { key, n, id, fold = true } where their fold is ahead of yours.
+function Log.Missing(their)
+    local give, want = {}, {}
+    if not cur or type(their) ~= "table" then return give, want end
+    local mine = Log.Have()
+    for key, e in pairs(mine) do
+        local t = their[key]
+        for session, runs in pairs(e.s) do
+            if not (t and t.f and session <= t.f) then
+                local r = Minus(runs, t and t.s[session])
+                for i = 1, #r, 2 do
+                    give[#give + 1] = { key = key, n = e.n, id = e.id, session = session, from = r[i], to = r[i + 1] }
+                end
+            end
+        end
+    end
+    for key, t in pairs(their) do
+        local o = cur.byKey[key]
+        if not (o and cur.forgot[o.norm]) and not cur.forgot[Norm(t.n)] then
+            local e = mine[key]
+            local edge = e and e.f
+            if t.f and (not edge or t.f > edge) then
+                want[#want + 1] = { key = key, n = t.n, id = t.id, fold = true }
+            end
+            for session, runs in pairs(t.s) do
+                if not (edge and session <= edge) then
+                    local r = Minus(runs, e and e.s[session])
+                    for i = 1, #r, 2 do
+                        want[#want + 1] = { key = key, n = t.n, id = t.id, session = session, from = r[i], to = r[i + 1] }
+                    end
+                end
+            end
+        end
+    end
+    local function Newest(a, b)
+        if (a.session or 0) ~= (b.session or 0) then return (a.session or 0) > (b.session or 0) end
+        if a.key ~= b.key then return a.key < b.key end
+        return (a.from or 0) < (b.from or 0)
+    end
+    table.sort(give, Newest)
+    table.sort(want, Newest)
+    return give, want
+end
+
+-- "count.sum1.sum2" over every identity held, detail and folded alike.
+function Log.Fingerprint()
+    if not cur then return "0" end
+    local a, b, n = cur.fp1, cur.fp2, cur.fpn
+    for _, o in ipairs(cur.origins) do
+        if not Visible(o) then
+            for s, recs in pairs(o.sess) do
+                for num in pairs(recs) do
+                    local x, y = IdHash(o, s, num)
+                    a, b, n = (a - x) % P1, (b - y) % P2, n - 1
+                end
+            end
+            for s, top in pairs(o.foldTo) do
+                for num = 1, top do
+                    local x, y = IdHash(o, s, num)
+                    a, b, n = (a - x) % P1, (b - y) % P2, n - 1
+                end
+            end
+        end
+    end
+    return U(n) .. "." .. U(a) .. "." .. U(b)
+end
+
+-- The packed events of one originator's session, numbers from..to that
+-- you hold, and the people entries they name ("n entry ..."). nil for an
+-- originator you've forgotten or don't hold.
+function Log.Events(key, session, from, to)
+    local o = cur and cur.byKey[key]
+    if not o or not Visible(o) then return nil end
+    local recs = o.sess[session]
+    if not recs then return "", "" end
+    local nums, out, ppl = {}, {}, {}
+    for num in pairs(recs) do
+        if num >= (from or 1) and num <= (to or math.huge) then nums[#nums + 1] = num end
+    end
+    table.sort(nums)
+    for _, num in ipairs(nums) do
+        local rec = recs[num]
+        out[#out + 1] = rec
+        local e = P.Unpack(rec, session)
+        if e and e.person and o.pmap[e.person] then ppl[e.person] = cur.people[o.pmap[e.person]] end
+    end
+    return concat(out), P.PackPeople(ppl)
+end
+
+-- One originator's fold, packed, or nil.
+function Log.Fold(key)
+    local o = cur and cur.byKey[key]
+    return o and Visible(o) and o.foldRaw or nil
+end
+
+-- Forget a guildmate (every originator by that name): hidden from your
+-- pages and never relayed or filed again. undo brings it back. Nothing is
+-- deleted. Returns how many originators the name covers.
+function Log.Forget(name, undo)
+    if not cur then return nil end
+    local norm = Norm(name)
+    cur.forgot[norm] = (not undo) and true or nil
+    cur.meta, cur.changes = true, cur.changes + 1
+    local n = 0
+    for _, o in ipairs(cur.origins) do if o.norm == norm then n = n + 1 o.changes = o.changes + 1 end end
+    return n
+end
+
+-- Events held; originators (by name); holes (numbers missing below the
+-- newest held, per session).
+function Log.Status()
+    local s = { circle = cur and cur.id, events = cur and cur.count or 0, names = 0, holes = 0, stats = stats,
+        decided = state.decided, session = state.session, num = state.num }
+    if not cur then return s end
+    local names = {}
+    for _, o in ipairs(cur.origins) do
+        if Visible(o) then
+            names[o.norm] = true
+            for _, recs in pairs(o.sess) do
+                local top, n = 0, 0
+                for num in pairs(recs) do n = n + 1 if num > top then top = num end end
+                s.holes = s.holes + top - n
+            end
+        end
+    end
+    for _ in pairs(names) do s.names = s.names + 1 end
+    return s
+end
+
+---------------------------------------------------------------------------
+-- For the pages: every visible originator's events, decoded. fn(o, e,
+-- person) per event; folds through Log.Each's second callback.
+---------------------------------------------------------------------------
+
+local function PersonOf(c, o, n)
+    local pi = n and o.pmap[n]
+    return pi and P.ReadPerson(c.people[pi]) or nil
+end
+
+-- One originator's figures, cached until it changes.
+local function OriginTally(c, o)
+    if o.tally and o.tallyAt == o.changes then return o.tally end
+    local t = { kills = 0, deaths = 0, ks = 0, victims = {}, lands = {}, hours = {}, first = nil }
+    for h = 0, 23 do t.hours[h] = 0 end
+    local f = o.fold
+    if f then
+        t.kills, t.deaths, t.ks = f.kills, f.deaths, f.ks
+        for m, v in pairs(f.maps) do t.lands[m] = { kills = v[1] - v[3], deaths = v[2] } end
+        for h = 0, 23 do t.hours[h] = f.hours[h][1] - f.hours[h][2] end
+    end
+    for session, recs in pairs(o.sess) do
+        for _, rec in pairs(recs) do
+            local e = P.Unpack(rec, session)
+            if e and not e.unknown then
+                if not t.first or e.t < t.first then t.first = e.t end
+                local land = e.map and (t.lands[e.map] or { kills = 0, deaths = 0 })
+                if land then t.lands[e.map] = land end
+                if e.kind == "K" then
+                    t.kills = t.kills + 1
+                    if e.shared then t.ks = t.ks + 1
+                    else
+                        if land then land.kills = land.kills + 1 end
+                        local h = P.HourOf(e.t)
+                        t.hours[h] = t.hours[h] + 1
+                    end
+                    local p = PersonOf(c, o, e.person)
+                    if p then
+                        t.victims[#t.victims + 1] = { n = p.name and (p.name:gsub("%-.*$", "")), f = p.name, c = p.class, t = e.t }
+                    end
+                else
+                    t.deaths = t.deaths + 1
+                    if land then land.deaths = land.deaths + 1 end
+                end
+            end
+        end
+    end
+    table.sort(t.victims, function(a, b) return a.t > b.t end)
+    for i = #t.victims, Log.VICTIMS + 1, -1 do t.victims[i] = nil end
+    o.tally, o.tallyAt = t, o.changes
+    return t
+end
+
+-- The guild pages' figures from the log: names = { [norm] = { name,
+-- kills (every kill credited, shared ones too), deaths, ks, victims } },
+-- lands = { [map] = { kills, deaths } } and hours = { [UTC hour] = kills },
+-- both without shared-marked kills; first = the earliest event. nil when
+-- the log is off or there's no circle.
+function Log.Tally()
+    if not Log.Active() then return nil end
+    local T = { names = {}, lands = {}, hours = {}, first = nil }
+    for h = 0, 23 do T.hours[h] = 0 end
+    for _, o in ipairs(cur.origins) do
+        if Visible(o) then
+            local t = OriginTally(cur, o)
+            local r = T.names[o.norm]
+            if not r then
+                r = { name = o.name, kills = 0, deaths = 0, ks = 0, victims = {} }
+                T.names[o.norm] = r
+            end
+            r.kills, r.deaths, r.ks = r.kills + t.kills, r.deaths + t.deaths, r.ks + t.ks
+            for _, v in ipairs(t.victims) do r.victims[#r.victims + 1] = v end
+            for m, land in pairs(t.lands) do
+                local L = T.lands[m] or { kills = 0, deaths = 0 }
+                T.lands[m] = L
+                L.kills, L.deaths = L.kills + land.kills, L.deaths + land.deaths
+            end
+            for h = 0, 23 do T.hours[h] = T.hours[h] + t.hours[h] end
+            if t.first and (not T.first or t.first < T.first) then T.first = t.first end
+        end
+    end
+    for _, r in pairs(T.names) do
+        table.sort(r.victims, function(a, b) return a.t > b.t end)
+        for i = #r.victims, Log.VICTIMS + 1, -1 do r.victims[i] = nil end
+    end
+    return T
+end
+
+---------------------------------------------------------------------------
+-- Folding past the detail window (phase 3; tested, nothing calls it yet).
+-- Per originator, whole sessions only, oldest first, only sessions held
+-- complete (1 to their newest number) whose every event is before cutoff
+-- (a server-time date boundary) and of a known version. The first session
+-- that can't fold stops that originator's folding.
+---------------------------------------------------------------------------
+
+function Log.FoldBefore(cutoff)
+    if not cur then return 0 end
+    cutoff = cutoff or (P.DayOf(Now()) - Log.WINDOW_DAYS) * 86400
+    local folded = 0
+    for _, o in ipairs(cur.origins) do
+        local ss = {}
+        for s in pairs(o.sess) do ss[#ss + 1] = s end
+        table.sort(ss)
+        local events, done = {}, {}
+        for _, s in ipairs(ss) do
+            local recs, top, n, ok = o.sess[s], 0, 0, true
+            local list = {}
+            for num, rec in pairs(recs) do
+                n = n + 1
+                if num > top then top = num end
+                local e = P.Unpack(rec, s)
+                if not e or e.unknown or e.t >= cutoff then ok = false break end
+                e.session = s
+                list[#list + 1] = e
+            end
+            if not ok or n ~= top or n == 0 then break end
+            table.sort(list, function(a, b) return a.num < b.num end)
+            for _, e in ipairs(list) do events[#events + 1] = e end
+            done[#done + 1] = s
+        end
+        if #events > 0 then
+            local f = P.FoldEvents(events, function(n) return PersonOf(cur, o, n) end, o.fold)
+            for _, s in ipairs(done) do
+                for num in pairs(o.sess[s]) do
+                    local day = P.DayOf(o.times[s][num])
+                    cur.days[day] = true
+                    o.perDay[day] = o.perDay[day] - 1
+                    FpAdd(cur, o, s, num, -1)
+                    cur.count = cur.count - 1
+                end
+                o.sess[s], o.times[s] = nil, nil
+            end
+            SetFold(cur, o, P.PackFold(f))
+            folded = folded + #events
+        end
+    end
+    return folded
+end
+
+-- For tests and the seed: the open circle in memory.
+function Log.Mem() return cur end
+Log.Put, Log.Origin, Log.Intern, Log.SetPerson, Log.SetFold, Log.Held = Put, Origin, Intern, SetPerson, SetFold, Held
+
+---------------------------------------------------------------------------
+-- Events: its own frame, so Events.lua needs nothing. The circle is
+-- checked every 2 s (cheap) and on guild events.
+---------------------------------------------------------------------------
+
+local frame = CreateFrame("Frame")
+for _, ev in ipairs({ "PLAYER_LOGIN", "PLAYER_GUILD_UPDATE", "GUILD_ROSTER_UPDATE", "PLAYER_LOGOUT" }) do
+    frame:RegisterEvent(ev)
+end
+frame:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_LOGIN" then
+        state.loginAt = GetTime()
+        if state.num == 0 then state.session = Now() end -- the session is the login
+        C_Timer.NewTicker(2, function() pcall(Log.Decide) end)
+    elseif event == "PLAYER_LOGOUT" then
+        local ok, err = pcall(Log.Save)
+        if not ok then Print("couldn't save the guild log: " .. tostring(err)) end
+    elseif state.loginAt then
+        pcall(Log.Decide)
+    end
+end)
+
+ns.Log = Log

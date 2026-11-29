@@ -362,6 +362,22 @@ end
 -- Guildmates' pins and the roster. me: your name as the guild knows it.
 local function Norm(n) return (tostring(n or ""):gsub("[%s%-]", ""):lower()) end
 
+-- The hour a log time falls in on this PC's clock: the log keeps hours
+-- of server time (UTC) so everyone folds alike; the page shows them local.
+local function LocalHour(utcHour)
+    local now = time()
+    local u = date("!*t", now)
+    u.isdst = date("*t", now).isdst
+    return (utcHour + math.floor((now - time(u)) / 3600 + 0.5)) % 24
+end
+
+-- From 3.8.6 the guild pages come from the guild war log (Log.lua): one
+-- row per character with a log, you included; the same figures on every
+-- character in the guild. A guildmate with no log yet (an older version,
+-- or not logged in since updating) falls back to the pins that reached
+-- you, flagged pins = true ("as it reached you"); for one who has a log
+-- their old pins are left out, so nothing counts twice. Guild lands and
+-- hours leave out kills marked shared; each row counts them.
 local function Guild(db, me, roster)
     local g = { mates = {}, lands = {}, hours = {}, inGuild = IsInGuild and IsInGuild() and true or false }
     local by = {}
@@ -375,13 +391,17 @@ local function Guild(db, me, roster)
         end
         return e
     end
+    local T = ns.Log and ns.Log.Tally()
+    local logged = T and T.names or {}
     for mapID, z in pairs(db.maps or {}) do
         for _, p in ipairs(z.gmarks or {}) do
-            if p.from and (p.kind == "K" or p.kind == "D") then
+            if p.from and (p.kind == "K" or p.kind == "D")
+                and not logged[Norm(p.from)] and not (p.full and logged[Norm(p.full)]) then
                 if not g.first or (p.t or 0) < g.first then g.first = p.t end
                 local land = g.lands[mapID]
                 if not land then land = { kills = 0, deaths = 0 } g.lands[mapID] = land end
                 local e = Mate(p.from, p.full)
+                e.pins = true
                 if p.kind == "K" then
                     e.kills, land.kills = e.kills + 1, land.kills + 1
                     if p.t then Add(g.hours, Hour(p.t)) end
@@ -392,8 +412,26 @@ local function Guild(db, me, roster)
             end
         end
     end
-    -- you, with your own counts
-    if me then
+    if T then
+        for norm, r in pairs(T.names) do
+            local e = Mate(r.name)
+            e.kills, e.deaths, e.shared, e.log = e.kills + r.kills, e.deaths + r.deaths, r.ks, true
+            for _, v in ipairs(r.victims) do e.victims[#e.victims + 1] = { n = v.n, c = v.c, t = v.t } end
+            if me and norm == Norm(me) then e.me, e.full = true, ns.myFull end
+        end
+        for mapID, land in pairs(T.lands) do
+            if IsLand(mapID) then
+                local L = g.lands[mapID]
+                if not L then L = { kills = 0, deaths = 0 } g.lands[mapID] = L end
+                L.kills, L.deaths = L.kills + land.kills, L.deaths + land.deaths
+            end
+        end
+        for h = 0, 23 do if T.hours[h] > 0 then Add(g.hours, LocalHour(h), T.hours[h]) end end
+        if T.first and (not g.first or T.first < g.first) then g.first = T.first end
+    end
+    -- you, with your own counts, when the log has no row for you (sharing
+    -- off, or no guild log yet)
+    if me and not (T and logged[Norm(me)]) then
         local e = Mate(me, ns.myFull)
         e.kills, e.deaths, e.me = db.kills or 0, db.deaths or 0, true
     end

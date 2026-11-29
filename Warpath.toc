@@ -16,6 +16,9 @@ Phrases.lua
 Foes.lua
 Share.lua
 Sync.lua
+LogPack.lua
+Log.lua
+LogSeed.lua
 Grudge.lua
 Overlay.lua
 Feats.lua
