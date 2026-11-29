@@ -53,14 +53,14 @@ Positions are in render pixels on the 1092 × 748 book, the same frame as the Ca
 |---|---|---|
 | Kicker | Friz capitals 12, letterspaced 1.2, faded, between short rubric rules (the canon's date line) | centred at (296, 107) |
 | Title | Morpheus small caps 31, rubric, 1 px dark-red shadow (70,12,6), then the ornament (half-width 120) | centred at (296, 150); ornament at y 167 |
-| Welcome | Friz 18 on 22, ink. Sunk Morpheus initial, three lines tall; the lines tuck against its stem. Version numbers in EB Garamond Bold 20, rubric, faux-bold | from (82, 210), 428 wide, 3–4 lines, ending by y 290 |
-| Map picture | inked world map with Warpath's marks (below) | 392 × 140, centred, top y 288 |
-| Key | two columns of four; a 26 × 18 sample, then Friz 15 ink; a gloss in EB Garamond Italic 15, faded | columns at x 86 and 330; baselines 448, 469, 490, 511 |
-| Map button line | the button's icon at 24 px, then Friz 16 ink | icon centre (95, 535); text at (120, 540) |
-| Book line | Friz 16 ink | (120, 562) |
-| Guild sharing | the game's check button, 18 px, with the yellow tick (`UICheckButtonTemplate`); "Guild sharing" in Friz 18 ink; its state ("on"/"off") in EB Garamond Bold 19, rubric, faux-bold | box top-left (82, 603); label (110, 618) |
-| Sharing hint | EB Garamond Italic 16, faded, 19 leading, wraps | from (110, 640), 400 wide, 2 lines |
-| Folio | EB Garamond Italic 17, faded: "— i —" | centred at (296, 694) |
+| Welcome | Friz 18 on 22, ink. Sunk Morpheus initial, three lines tall; the lines tuck against its stem. Version numbers in EB Garamond Bold 20, rubric, faux-bold | from (82, 210), 420 wide, 3 lines, ending by y 254 (3.8.5-test7) |
+| Map picture | inked world map with Warpath's marks (below) | 322 × 116, centred, top y 276 (3.8.5-test7) |
+| Key (3.8.5-test7, K2) | a legend plate between two rules ((120,84,44), 45%, x 92–492): four columns across x 82–502, the line marks in row 1 and the pins in row 2, each mark in a 40 × 26 cell above its name in Friz 14 ink, centred, two lines (14 apart) when longer than the column less 8, broken where the halves balance; no gloss | rules at y 399 and 541; row centres y 429 and 491; names at cell centre + 16 |
+| Map button line | the button's icon at 24 px, then Friz 16 ink | icon centre (95, 553); text at (120, 558) |
+| Book line | Friz 16 ink | (120, 578) |
+| Guild sharing | the game's check button, 18 px, with the yellow tick (`UICheckButtonTemplate`); "Guild sharing" in Friz 18 ink; its state ("on"/"off") in EB Garamond Bold 19, rubric, faux-bold | box top-left (82, 589); label (110, 604) |
+| Sharing hint | EB Garamond Italic 16, faded, 19 leading, wraps | from (110, 626), 392 wide, 2 lines, ending by y 654 |
+| Folio | none from 3.8.5-test7 | |
 
 ### The three states
 
@@ -148,8 +148,8 @@ The picture is a fixed teaching scene, the same for every player, not their own 
 - One **enemy seen**: the foe's crest, `ns.faction`'s foe → `C.FACTIONS[foe].crest`. That's the Alliance crest for a Horde player and the Horde crest for an Alliance player.
 
 **The key's samples** use the same pieces:
-- Pins are drawn at pin size: kill 20, skull 17, crest 20.
-- Lines are drawn in a 26 × 18 box.
+- Pins are drawn at pin size: kill 28, skull 24, crest 28 (3.8.5-test7; were 20, 17, 20).
+- Lines are drawn in a 40 × 26 box (was 26 × 18).
 - The haze is a solid round patch.
 - The trail sample takes the faction colour (`TrailColor`: red for Horde, blue for Alliance). See `r3_Y1_factions_ingame.png`.
 
@@ -160,19 +160,19 @@ The picture is a fixed teaching scene, the same for every player, not their own 
 | Element | Face, size, colour | Position |
 |---|---|---|
 | Heading | Morpheus small caps 25, rubric, shadow, ornament (half-width 110) | "What's New" centred at (801, 120); ornament at y 133 |
-| Sheet | the canon's inset sheet: page blended 30% toward (240,208,146), 1 px edge (130,84,40), soft shadow, no stack | box (576, 150)–(1025, 668) |
-| Text column | inside the sheet | x 590–1003; first baseline at sheet top + 26 |
-| Release heading | "Version 3.8.4" in Morpheus small caps 21, rubric, shadow, centred; rubric hairlines (50%) from the column's edges to 12 px short of the words, at baseline −6 | +26 below; +44 with a title |
+| Sheet (3.8.5-test7) | the kit's printed frame (`Book.Sheet`), inside `Book.FRAME.R`; the window 11 px inside it | frame (590, 150)–(1003, 654); window (601, 161)–(975, 643) |
+| Text column | inside the frame | x 604–969; first heading at window top + 33 |
+| Release heading | "Version 3.8.4" in Morpheus small caps 21, rubric, shadow, centred; rubric hairlines (50%) from the column's edges to 12 px short of the words, at baseline −6 | notes start 4 below; 22 with a title; each release 30 below the last one's end |
 | Release title | EB Garamond Italic 17, faded, centred | heading baseline + 20 |
 | New release | the heading flanked by two gilt diamonds (canon `diamond`, r 3, edge (70,40,8)) at ±(half-width + 22) | |
-| Topic | Friz capitals 11, letterspaced 1.4, faded, then a 30% faded hairline to the column's end (layout C's topic) | x 606; +22 (6 more before every topic but the first) |
-| Note | Friz 16 on 20, ink. Its mark is the rubric diamond texture (`Diamond()`), 8 wide and 10 tall, never a bullet glyph. Wraps with a hanging indent | mark at x 594; text at x 606 |
-| Between releases | | +18 |
-| "Read before" divider (update only) | before the first release the account had already seen: the canon's gilt band (222,150,44, strength 150) across the column; "read before, at version 3.8.2" in EB Garamond Italic 17, rubric, centred; a gilt rule (176,128,52, 90%) under it | band from baseline −20 to +10; rule at +9; then +40 |
+| Topic | the kit's sub-heading: Morpheus small caps 15, rubric, shadow, then a 35% faded hairline from 10 px after it to the column's end | x 604; 26 below, then 2 |
+| Note | Friz 15 on 19, ink. Its mark is a diamond texture (`Book.Lozenge`) in (160,70,46), 6 wide and 8 tall, never a bullet glyph. Wraps with a hanging indent | 21 below; mark at x 608, baseline − 5; text at x 618; 2 after |
+| Between releases | | +12 |
+| "Read before" divider (update only) | before the first release the account had already seen: the canon's gilt band (222,150,44, strength 150) across the column; "read before, at version 3.8.2" in EB Garamond Italic 17, rubric, centred; a gilt rule (176,128,52, 90%) under it | 24 below the last release's end; band from baseline −20 to +10; rule at +9; the next heading 40 below |
 | Read releases | heading in (150,80,56) without shadow; notes in (104,82,56); marks in (150,90,60) | |
-| Scroll | the canon's: crimson thumb (146,24,14), lit (206,72,48), edged (46,6,4), on a red-tinted cord inside the sheet's right edge; mouse wheel. Rows fade over 16 px at the bottom, and at the top only once scrolled | cord at x 1016 |
-| Footer | Arial Narrow 15, faded, "5 releases · 2 new" (first install and otherwise: "5 releases") | right-aligned at (1017, 694) |
-| Folio | EB Garamond Italic 17, faded: "— ii —" | centred at (801, 694) |
+| Scroll | the canon's: crimson thumb (146,24,14), lit (206,72,48), edged (46,6,4), on a red-tinted cord inside the sheet's right edge; mouse wheel. Rows fade over 16 px at the bottom, and at the top only once scrolled | the kit's bar at x 981, y 180–624 |
+| Footer | the kit's footer row (`Foot:Count`): EB Garamond Italic, "5 releases · 2 new" (first install and otherwise: "5 releases") | centred on the right page, baseline 682 |
+| Folio | none from 3.8.5-test7 | |
 
 ### Behaviour
 
@@ -231,3 +231,14 @@ These are things to check on Forever 1.60.1 before building.
   - Keep `test_notes_stay_short`.
 - **Share:** the hint's text. Keep the check box's behaviour, including the preview guard.
 - **A new key test:** the key's crest follows the faction (Horde → Alliance crest, Alliance → Horde crest), and its pins use the same textures `Pin()` uses.
+
+## 3.8.5-test7: restyled to review 2 (`review2/pages/wpt.py`, `combined_warpath.png`)
+
+The tables above carry the test7 numbers. What changed and why:
+
+- **Everything inside `Book.SAFE`:** the welcome is 420 wide (was 428), the how-to and sharing hint wrap by x 502, the kicker's rules shorten when a long kicker would push them past the page.
+- **The picture** is 322 x 116 at y 276 (the mock's), so the welcome has **three lines** (it had four, ending by 290). Wordings that take four give way to shorter ones, as before. Claude's calls: a new update wording that keeps both version figures in three lines ("Updated from 3.8.2 to 3.8.5. What changed is marked new on the facing page. On the world map, these marks."), and a shortest wording for each state so a much wider face still fits. In game the first-install page loses its date ("opened on ...") and the update page uses the new wording.
+- **The key is K2**, the legend plate: two rows of four, each mark drawn by `ns.MapLook` above its name; no gloss. A test checks no mark touches any name but its own (Joe saw the crest overlap "Where you lingered"); the haze sample sits 3 px higher so its soft edge clears its name (Claude's call).
+- **How-to lines** stay Friz 16; the old shrink only runs past the game's widths (a safety net).
+- **What's New** is in the kit's printed frame; groups are the kit's sub-heading (rubric Morpheus small caps 15 with a hairline; read releases in the read colour), notes Friz 15 on 19 with (160,70,46) diamond textures, the release heading test6's. The kit's `Book.SubHead` can't be placed on a scroll child (no `rel`), so the page builds the same thing itself.
+- **No folios**; the count is the footer row's (`Foot:Count`).

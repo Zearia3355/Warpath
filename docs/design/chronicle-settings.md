@@ -310,3 +310,15 @@ Built in `Options.lua`: the tables above are its `G` (exposed as `ns.Settings.GE
 - **The hover wash on a caption name** is the generator's: (150,90,30) at 12%, from 6 px before the radio to 6 px past the name, fading over 8 px.
 - **The click area** covers the label only, not the hint lines or a layer's inline hint.
 - **Hovering a caption name previews it even while the row is greyed.** Only the click is disabled.
+
+### 3.8.5-test7: restyled to review 2 (`review2/pages/sett.py`, `combined_settings.png`)
+
+The tables above give 3.8.5's first build; where they differ, this section and `G` in `Options.lua` win.
+
+- **Inside the safe rects** (`Book.SAFE`, `Book.FRAME`): the open section's wash and hover wash run x 81-502 (were 70-516), its rule to x 502. The right page's printed frame (`Book.Sheet`) is x 590-1003, y 152-654; the column is 16 px inside it, x 606-985 (the mock's 594-989 on a frame from 576, which crossed the leaf's fraying). Rows start at y 180, as in the mock.
+- **Topics** are the kit's sub-heading (`Book.SubHead`): Morpheus small caps 15 in rubric with its shadow, a 35% faded hairline from 10 px after it to x 985.
+- **Every choice row is a row of plaques** (sett.py `plaque`), the stacked "Every kill / Notable only" excepted: a shade darker than the page with an ink edge (corners left open), one width a row (the widest label + 14, at least 38), 4 apart. Main rows Friz 15, 21 tall, after a label column of at least 98; sub rows Friz 14, 18 tall, after a 72 px column. The chosen one is pressed in, never lit: a deeper well, shadow along its top and left, a lit lip below and right, its label rubric faux bold and a pixel down and right. Hover darkens an unchosen plaque a little. Greyed: a paler edge, grey labels. All solids blended over the paper, no MOD (Claude's call).
+- **Caption** is a plaque row; hovering a plaque previews its caption, as the wash did. The preview is the column less 4 wide (375 x 114).
+- **3 px more after a row of plaques when a main check row follows** (Claude's call): sett.py's 23 was set before layer rows, whose box is 22; a 24 px box touched the plaques' foot (Alerts' Big text size, Grudges' Again after).
+- **Map icon size** keeps the client's slider (`OptionsSliderTemplate`); the harness has no slider stand-in, so renders show the -/+ fallback.
+- Map's hint keeps the shipped wording ("Warpath records either way."); the mock's "keeps recording" was not taken, as `SPEC` is not this page's to change. It wraps to two lines in the narrower column; Map still ends inside the frame.

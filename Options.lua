@@ -287,30 +287,37 @@ local INK, FADED, RUBRIC, SHADOW = Book.INK, Book.FADED, Book.RUBRIC, Book.SHADO
 local GREY, HOVER = { 133, 115, 87 }, { 150, 90, 30 }
 
 local G = {
-    L0 = 82, LR = 510, CX = 296, R0 = 586, RR = 1017, RCX = 801,
+    -- 3.8.5-test7: the left page's marks end inside Book.SAFE.L (81-502);
+    -- the right page's controls sit 16 px inside the printed frame, which
+    -- Book.FRAME.R holds to x 590-1003 (the mock's 576-1009 crossed the
+    -- leaf's fraying), so the column is x 606-985 (the mock's 594-989)
+    L0 = 82, LR = 502, CX = 296, R0 = 586, RR = 1017, RCX = 801,
     head = { y = 120, px = 25, orn = 133, half = 110 },
     subline = { y = 164, px = 17 },
     rows = { y = 228, step = 70, x = 100, px = 21, desc = 22, descPx = 16 },
-    open = { x0 = 70, x1 = 516, top = 28, bottom = 32, a = 0.12, fade = 60 },
+    open = { x0 = 81, x1 = 502, top = 28, bottom = 32, a = 0.12, fade = 60 },
     hover = { top = 26, bottom = 32, a = 0.08 },
     chevron = { x = 86, dy = -7, w = 8, h = 12 },
     bar = { dy = 4, h = 3, a = 0.9, past = 6, diamond = 12, ddy = 5, r = 4 },
     rule = { dy = 34, a = 0.85 },
-    sheet = { 576, 152, 1009, 650 },
-    x0 = 586, x1 = 999, first = 184,
-    topic = { px = 17, gap = 6, pad = 6, after = 30, ruleGap = 10, r1 = -6, a1 = 0.5, r2 = -3, a2 = 0.25 },
+    sheet = { 590, 152, 1002, 653 },
+    x0 = 606, x1 = 985, first = 180,
+    topic = { px = 15, gap = 6, pad = 6, after = 30 },
     check = { box = 24, label = 32, px = 17, hint = 19, hintPx = 15, lead = 16, after = 29 },
     layer = { box = 22, label = 30, px = 17, hintPx = 15, hintGap = 8, after = 25 },
     sub = { indent = 26, lift = 2, box = 18, label = 24, px = 15, hint = 17, hintPx = 15, lead = 16, after = 25, layerAfter = 23 },
-    radios = { labelPx = 16, col = 98, pad = 10, r = 8, text = 19, px = 16, gap = 10, dy = -6, after = 29 },
-    subRadios = { labelPx = 15, col = 72, r = 7, text = 17, px = 15, after = 24 },
+    radios = { r = 8, dy = -6 },
+    -- choices as plaques printed into the paper (review 2, sett.py): one
+    -- width a row (the widest label + 14, at least 38), 4 apart; a label
+    -- before them takes at least `col` px
+    plaque = { px = 15, h = 21, pad = 14, min = 38, gap = 4, labelPx = 15, col = 98, labelGap = 10, after = 30, clear = 3 },
+    subPlaque = { px = 14, h = 18, pad = 14, min = 38, gap = 4, labelPx = 15, col = 72, labelGap = 10, after = 23 },
     pair = { second = 190 },
     slider = { pad = 6, t0 = 140, t1 = 330, dy = -7, h = 20, value = 14, valuePx = 19, after = 30 },
     note = { px = 16, lead = 17, after = 26, inkPx = 17, inkAfter = 28 },
     shots = {
         choice = 22, choicePx = 17, hint = 18, hintPx = 15, lead = 16, after = 26, plain = 30,
-        name = 20, namePx = 16, nameGap = 22, wash = { -6, 6, -18, 7 }, washA = 0.12, washFade = 8,
-        preview = { gap = 14, dx = 2, w = 409, h = 124 },
+        preview = { gap = 14, dx = 2, w = 375, h = 114 },
         ledger = { y = 628, px = 17 },
     },
 }
@@ -465,6 +472,82 @@ local function PlaceRadio(rb, x, y, text)
     return x + text + Wpx(rb.text2)
 end
 
+-- A choice as a plaque printed into the paper (review 2, sett.py; Joe's
+-- pick): a shade darker than the page with an ink edge; the chosen one
+-- pressed in, never lit: a deeper well, shadow along its top and left
+-- inside edge, a lit lip below and right, its label rubric and a pixel
+-- down and right. All solids (BLEND), so nothing depends on MOD in game;
+-- the fills are the mock's multiplied tones as alpha over the v4 paper.
+-- A CheckButton with no template, so Bind drives it like a radio.
+local PLAQUE = {
+    fill = { 110, 70, 30, 0.18 }, hover = { 110, 70, 30, 0.28 }, well = { 112, 50, 10, 0.42 },
+    edge = { 96, 64, 30 }, edgeOff = { 150, 130, 100 },
+    shade = { { 78, 48, 20 }, { 98, 62, 28 } }, lip = { { 250, 226, 180 }, { 244, 216, 168 } },
+}
+local function Paint(b)
+    local on, chosen = b:IsEnabled(), b:GetChecked() and true or false
+    local f = chosen and PLAQUE.well or (b.hovered and on) and PLAQUE.hover or PLAQUE.fill
+    local r, g, bb = Book.RGB(f)
+    b.fill:SetColorTexture(r, g, bb, f[4])
+    r, g, bb = Book.RGB(on and PLAQUE.edge or PLAQUE.edgeOff)
+    for _, t in ipairs(b.edge) do t:SetColorTexture(r, g, bb, 1) end
+    for i = 1, 2 do
+        b.shade[i]:SetShown(chosen)
+        b.lip[i]:SetShown(chosen)
+    end
+    if b.at then
+        local d = chosen and 1 or 0
+        Put(b.text2, b.at[1] + d, b.at[2] + d, "m")
+    end
+end
+
+local function NewPlaque(panel, g, value, text)
+    local b = CreateFrame("CheckButton", nil, panel)
+    b.value, b.g, b.plaque = value, g, true
+    b.fill = b:CreateTexture(nil, "BACKGROUND")
+    b.edge, b.shade, b.lip = {}, {}, {}
+    for i = 1, 4 do b.edge[i] = b:CreateTexture(nil, "BORDER") end
+    for i = 1, 2 do
+        b.shade[i] = Book.Solid(b, "BORDER", PLAQUE.shade[i], 1)
+        b.lip[i] = Book.Solid(b, "BORDER", PLAQUE.lip[i], 1)
+    end
+    b.text2 = Book.Bold(Str(panel, "friz", g.px, INK))
+    Set(b.text2, text)
+    b.Paint = Paint
+    b:SetScript("OnEnter", function(self) self.hovered = true Paint(self) if self.onEnter then self.onEnter() end end)
+    b:SetScript("OnLeave", function(self) self.hovered = false Paint(self) if self.onLeave then self.onLeave() end end)
+    return b
+end
+
+-- A plaque w x h with its label's baseline at y (the box from y-h+5).
+local function PlacePlaque(b, x, y, w, h)
+    local top, p = y - h + 5, b:GetParent()
+    Book.Box(b, x, top, x + w, top + h)
+    Book.Box(b.fill, x + 1, top + 1, x + w - 1, top + h - 1, p)
+    Book.Box(b.edge[1], x + 1, top, x + w - 1, top + 1, p)             -- the corners left open: rounded
+    Book.Box(b.edge[2], x + 1, top + h - 1, x + w - 1, top + h, p)
+    Book.Box(b.edge[3], x, top + 1, x + 1, top + h - 1, p)
+    Book.Box(b.edge[4], x + w - 1, top + 1, x + w, top + h - 1, p)
+    Book.Box(b.shade[1], x + 2, top + 1, x + w - 2, top + 2, p)
+    Book.Box(b.shade[2], x + 1, top + 2, x + 2, top + h - 2, p)
+    Book.Box(b.lip[1], x + 3, top + h, x + w - 1, top + h + 1, p)
+    Book.Box(b.lip[2], x + w, top + 3, x + w + 1, top + h, p)
+    b.at, b.box = { x + w / 2, y }, { x, top, x + w, top + h }
+    Paint(b)
+    return x + w
+end
+
+-- A row of plaques from x to x1, all one width (the widest label + pad, at
+-- least min; narrower only if they'd pass x1). Returns the last one's right.
+local function LayPlaques(buttons, g, x, x1, y)
+    local w = g.min
+    for _, b in ipairs(buttons) do w = math.max(w, math.ceil(Wpx(b.text2) + g.pad)) end
+    local n = #buttons
+    if w * n + g.gap * (n - 1) > x1 - x then w = math.floor((x1 - x - g.gap * (n - 1)) / n) end
+    for _, b in ipairs(buttons) do x = PlacePlaque(b, x, y, w, g.h) + g.gap end
+    return x - g.gap
+end
+
 -- One control, bound to a saved path.
 local function Bind(item, widget, path, after)
     local get, set = Getter(path), Setter(path)
@@ -488,6 +571,7 @@ local function Bind(item, widget, path, after)
                 if on then rb:Enable() else rb:Disable() end
                 Book.Color(rb.text2, (not on and GREY) or (chosen and RUBRIC) or INK)
                 rb.text2.twin:SetShown(chosen and on)
+                if rb.Paint then rb:Paint() end
             end
             if widget.label then Book.Color(widget.label, on and FADED or GREY) end
             if widget.hints then for _, h in pairs(widget.hints) do h:Color(on and FADED or GREY) end end
@@ -521,16 +605,14 @@ local x0, x1 = G.x0, G.x1
 
 local function TopicRow(panel, item, spec)
     local g = G.topic
-    local caps = Caps(panel, g.px, RUBRIC)
-    local r1 = Book.Solid(panel, "ARTWORK", RUBRIC, g.a1)
-    local r2 = Book.Solid(panel, "ARTWORK", RUBRIC, g.a2)
-    item.caps, item.rules = caps, { r1, r2 }
+    -- the kit's sub-heading (Book.SubHead): Morpheus small caps 15 in
+    -- rubric with its shadow, a faded hairline after it to x1
+    local sub = Book.SubHead(panel, g.px)
+    item.caps, item.rule = sub.caps, sub.rule
     function item.lay(y, first)
         if not first then y = y + (spec.gap or g.gap) end
         y = y + g.pad
-        local w = caps:Set(spec[2], x0, y, "l")
-        Line(r1, x0 + w + g.ruleGap, x1, y + g.r1)
-        Line(r2, x0 + w + g.ruleGap, x1, y + g.r2)
+        sub:Set(spec[2], x0, y, x1)
         item.y = y
         return y + g.after
     end
@@ -603,21 +685,19 @@ end
 
 local function RadiosRow(panel, item, spec)
     local sub = spec.indent
-    local g = sub and G.subRadios or G.radios
+    local g = sub and G.subPlaque or G.plaque
     local grp = { buttons = {} }
     if spec[3] then grp.label = Str(panel, "gari", g.labelPx, FADED) Set(grp.label, spec[3]) end
-    for i, opt in ipairs(spec[4]) do grp.buttons[i] = NewRadio(panel, g, opt[1], opt[2]) end
+    for i, opt in ipairs(spec[4]) do grp.buttons[i] = NewPlaque(panel, g, opt[1], opt[2]) end
     Bind(item, grp, spec[2], spec.after)
     item.grp = grp
     function item.lay(y)
         local x = sub and x0 + G.sub.indent or x0
         if grp.label then
             Put(grp.label, x, y, "l")
-            local w = Wpx(grp.label) + G.radios.pad
-            if spec[3]:match("^%u") then w = math.max(g.col, w) end
-            x = x + w
+            x = x + math.max(g.col, Wpx(grp.label) + g.labelGap)
         end
-        for _, rb in ipairs(grp.buttons) do x = PlaceRadio(rb, x, y, g.text) + G.radios.gap end
+        LayPlaques(grp.buttons, g, x, x1, y)
         item.y = y
         return y + g.after
     end
@@ -722,12 +802,9 @@ end
 
 local function CaptionsRow(panel, item, spec)
     local g = G.shots
-    local grp = { buttons = {}, washes = {} }
-    for i, opt in ipairs(spec[3]) do
-        grp.buttons[i] = NewRadio(panel, { r = G.radios.r, px = g.namePx }, opt[1], opt[2])
-        grp.washes[i] = NewWash(panel, HOVER, g.washA, g.washFade)
-        grp.washes[i]:SetShown(false)
-    end
+    -- the names as plaques (review 2); hovering one shows its caption
+    local grp = { buttons = {} }
+    for i, opt in ipairs(spec[3]) do grp.buttons[i] = NewPlaque(panel, G.plaque, opt[1], opt[2]) end
     -- the preview: client art, and the caption the screenshots draw
     local pv = CreateFrame("Frame", nil, panel)
     if pv.SetClipsChildren then pv:SetClipsChildren(true) end
@@ -756,17 +833,15 @@ local function CaptionsRow(panel, item, spec)
         pv.card = (kind == "text" and ns.KillCard.Text or ns.KillCard.Strip)(k, pv.holder, scale)
     end
     P.ShowPreview = Show
-    for i, rb in ipairs(grp.buttons) do
-        rb:SetScript("OnEnter", function()
+    for _, rb in ipairs(grp.buttons) do
+        function rb.onEnter()
             hovered = rb.value
-            grp.washes[i]:SetShown(rb.value ~= chosen)
             Show(rb.value)
-        end)
-        rb:SetScript("OnLeave", function()
+        end
+        function rb.onLeave()
             hovered = nil
-            grp.washes[i]:SetShown(false)
             Show(chosen)
-        end)
+        end
     end
     function grp.chosen(v)
         chosen = v
@@ -775,13 +850,7 @@ local function CaptionsRow(panel, item, spec)
     Bind(item, grp, spec[2], spec.after)
     function item.lay(y)
         item.y = y
-        local x = x0
-        for i, rb in ipairs(grp.buttons) do
-            local right = PlaceRadio(rb, x, y, g.name)
-            local wsh = g.wash
-            grp.washes[i]:Set(x + wsh[1], right + wsh[2], y + wsh[3], y + wsh[4])
-            x = right + g.nameGap
-        end
+        LayPlaques(grp.buttons, G.plaque, x0, x1, y)
         local p = g.preview
         local top, left = y + p.gap, x0 + p.dx
         Book.Box(pv, left, top, left + p.w, top + p.h)
@@ -822,7 +891,17 @@ end
 -- Lay a section out; returns where its content ends (the next row's y).
 local function Lay(key)
     local y = G.first
-    for i, item in ipairs(P.items[key] or {}) do y = item.lay(y, i == 1) end
+    local items = P.items[key] or {}
+    for i, item in ipairs(items) do
+        y = item.lay(y, i == 1)
+        -- a row of plaques before a main check row: 3 px more, so the 24 px
+        -- box clears the plaques' foot (Claude's call; sett.py's 23 was set
+        -- before layer rows, whose box is 22)
+        local nxt = items[i + 1]
+        if item.spec[1] == "radios" and nxt and (nxt.spec[1] == "check" or nxt.spec[1] == "pair") then
+            y = y + G.plaque.clear
+        end
+    end
     P.panels[key].bottom = y
     return y
 end

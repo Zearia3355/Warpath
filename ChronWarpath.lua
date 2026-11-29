@@ -26,35 +26,43 @@ ns.ChronWarpath = Page
 -- The spec's geometry (render px on the 1092x748 design canvas; y are
 -- baselines unless named top). Code and spec are compared by a test.
 local G = {
-    L0 = 82, LR = 510, CX = 296, R0 = 586, RR = 1017, RCX = 801,
+    -- 3.8.5-test7 (review 2, wpt.py on book v4): everything inside
+    -- Book.SAFE (left page x 81-502, right 590-1012, both to y 654)
+    L0 = 82, LR = 502, CX = 296, R0 = 586, RR = 1017, RCX = 801,
     kicker = { y = 107, px = 12, track = 1.2, rule = 40, gap = 12, dy = -4 },
     title = { y = 150, px = 31, ratio = 0.78, track = 0.6, orn = 167, half = 120 },
-    welcome = { top = 210, px = 18, lh = 22, fig = 20, width = 428, lines = 4 },  -- 4 lines: ends by y 290
+    welcome = { top = 210, px = 18, lh = 22, fig = 20, width = 420, lines = 3 },  -- 3 lines: ends by y 254
     cap = { lines = 3, px = 80, x = 81, stem = 5, foot = 6 },
-    pic = { w = 392, h = 140, top = 288, cx = 296 },
-    key = { cols = { 86, 330 }, y = { 448, 469, 490, 511 }, sw = 26, sh = 18, text = 34, px = 15, gloss = 5,
-        pins = { kill = 20, death = 17, sight = 20 } },
-    button = { cx = 95, cy = 535, size = 24, x = 120, y = 540, px = 16, lh = 22, right = 510, last = 584 },
-    share = { box = { 82, 603 }, size = 18, x = 110, y = 618, px = 18, state = 19, gap = 10,
-        hint = { y = 640, px = 16, lh = 19, width = 400 } },
+    pic = { w = 322, h = 116, top = 276, cx = 296 },
+    -- the key as a legend plate (K2): four columns, the lines in the first
+    -- row and the pins in the second, each mark above its name (two lines
+    -- when long, broken where the halves balance), between two rules
+    key = { top = 399, x0 = 82, x1 = 502, rule = { 10, { 120, 84, 44 }, 0.45 }, row1 = 30, pitch = 62, foot = 142,
+        sw = 40, sh = 26, px = 14, lh = 14, label = 16, pins = { kill = 28, death = 24, sight = 28 }, pinDy = -9 },
+    button = { cx = 95, cy = 553, size = 24, x = 120, y = 558, px = 16, lh = 20, right = 502, last = 578 },
+    share = { box = { 82, 589 }, size = 18, x = 110, y = 604, px = 18, state = 19, gap = 10,
+        hint = { y = 626, px = 16, lh = 19, width = 392 } },
     head = { y = 120, px = 25, orn = 133, half = 110 },
-    sheet = { 576, 150, 1025, 668 },
-    win = { 578, 154, 1023, 664 },
-    cord = { 1016, 160, 658 },
-    col = { 590, 1003 },
-    first = 22,                                  -- the first baseline below the window's top
-    rel = { px = 21, after = 26, titled = 44, title = 20, rule = 12, dy = -6, dia = 22 },
-    topic = { x = 606, px = 11, track = 1.4, step = 22, before = 6, dy = 2 },
-    note = { mark = 594, x = 606, px = 16, lh = 20, mw = 8, mh = 10 },
-    between = 18,
-    divider = { before = 4, band = { -20, 10 }, rule = 9, after = 40, px = 17, inset = 20 },
-    tail = 6,                                    -- the content runs this far past the last release
+    -- the printed frame (Book.Sheet pulls it inside Book.FRAME.R), the
+    -- window 11 px inside it, the bar 22 px in from its right
+    sheet = { 590, 150, 1002, 653 },
+    win = { 601, 161, 975, 643 },
+    cord = { 981, 180, 624 },
+    col = { 604, 969 },
+    first = 33,                                  -- the first heading's baseline below the window's top
+    rel = { px = 21, after = 4, titled = 22, title = 20, rule = 12, dy = -6, dia = 22, before = 30 },
+    topic = { x = 604, px = 15, before = 26, after = 2 },
+    note = { mark = 608, x = 618, px = 15, lh = 19, mw = 6, mh = 8, dy = -5, before = 21, after = 2 },
+    between = 12,
+    divider = { at = 24, band = { -20, 10 }, rule = 9, after = 40, px = 17, inset = 20 },
+    tail = 10,                                   -- the content runs this far past the last release
 }
 Page.GEOMETRY = G
 
 -- Read releases, after the divider (spec, "Read releases").
 local READ_HEAD, READ_NOTE, READ_MARK = { 150, 80, 56 }, { 104, 82, 56 }, { 150, 90, 60 }
 local GILT_RULE = { 176, 128, 52 }
+local MARK_INK = { 160, 70, 46 }          -- the notes' diamonds (wpt.py)
 
 -- The two how-to lines beside the map button. Each wraps inside the column
 -- if the faces run wide; "~" holds two words together. The map line was
@@ -370,19 +378,10 @@ local function BuildLeft(L)
     P.keyFrame = CreateFrame("Frame", nil, L)
     P.keyFrame:SetAllPoints(L)
     P.keyPen = Pen(P.keyFrame, nil, 0, 0)
-    P.keyLabels, P.keyGloss = {}, {}
-    for i, row in ipairs(KEY) do
-        local x, y = G.key.cols[(i - 1) % 2 + 1], G.key.y[math.floor((i - 1) / 2) + 1]
-        local fs = Str(L, "friz", G.key.px, INK)
-        Set(fs, row[2])
-        Put(fs, x + G.key.text, y, "l")
-        P.keyLabels[i] = fs
-        if row[3] then
-            local gl = Str(L, "gari", G.key.px, FADED)
-            Set(gl, "(" .. row[3] .. ")")
-            P.keyGloss[i] = gl
-        end
-    end
+    P.keyRules = { Book.Solid(L, "ARTWORK", G.key.rule[2], G.key.rule[3]),
+        Book.Solid(L, "ARTWORK", G.key.rule[2], G.key.rule[3]) }
+    P.keyLabels = {}
+    for i = 1, #KEY do P.keyLabels[i] = { Str(L, "friz", G.key.px, INK), Str(L, "friz", G.key.px, INK) } end
 
     -- the map button, at 24 px, and the two how-to lines
     local bt = G.button
@@ -443,7 +442,7 @@ Page.State = State
 
 -- The welcome's words: { text, figure } pieces; "{3.8.2}" marks a figure.
 -- Wordings, the spec's first, each shorter; LayWelcome lays the first that
--- fits its four lines. Long test-build versions, a long name or a long date
+-- fits its three lines (3.8.5-test7; four before the picture moved up). Long test-build versions, a long name or a long date
 -- push it down the list; the last has none of them, so it always fits
 -- (Claude's call, 2026-11-28, after 3.8.5-test4's ran into the picture).
 local function Welcome(state)
@@ -458,6 +457,7 @@ local function Welcome(state)
             ("Here begins the chronicle of %s. Warpath keeps it, and draws the war on the world map in these "
                 .. "marks."):format(me),
             "Here begins your chronicle. Warpath keeps it, and draws the war on the world map in these marks.",
+            "Here begins your chronicle. On the world map, Warpath draws the war in these marks.",
         }
     elseif state == "update" then
         local from, to = view.newSince, tostring(ns.VERSION)
@@ -468,8 +468,12 @@ local function Welcome(state)
                 .. "the world map it draws these marks."):format(from, to),
             ("Warpath was updated from {%s} to {%s}. What changed is marked new on the facing page; on the "
                 .. "world map, these marks."):format(from, to),
+            -- 3.8.5-test7: three lines under the initial, the figures kept (Claude's call)
+            ("Updated from {%s} to {%s}. What changed is marked new on the facing page. On the world map, "
+                .. "these marks."):format(from, to),
             "Warpath was just updated. What changed is marked new on the facing page. On the world map it "
                 .. "draws these marks.",
+            "Updated: what changed is marked new on the facing page. On the map, these marks.",
         }
     end
     return {
@@ -477,6 +481,7 @@ local function Welcome(state)
             .. "in these marks."):format(me),
         "This is your chronicle, kept by Warpath. On the world map it draws the war as it is fought, in these "
             .. "marks.",
+        "This is your chronicle, kept by Warpath. On the world map it draws the war in these marks.",
     }
 end
 Page.Welcome = Welcome
@@ -513,8 +518,13 @@ local function LayHead(state, new)
     end
     local w = P.kicker:Set(text:upper(), G.CX, g.y, "m")
     local y = g.y + g.dy
-    Book.Box(P.kickerRules[1], math.floor(G.CX - w / 2 - g.gap - g.rule), y, math.floor(G.CX - w / 2 - g.gap), y + 1)
-    Book.Box(P.kickerRules[2], math.floor(G.CX + w / 2 + g.gap), y, math.floor(G.CX + w / 2 + g.gap + g.rule), y + 1)
+    -- the rules shorten to stay on the page when the kicker runs long
+    local r0, r1 = math.floor(G.CX - w / 2 - g.gap), math.floor(G.CX + w / 2 + g.gap)
+    local len = math.max(0, math.min(g.rule, r0 - G.L0, G.LR - r1))
+    Book.Box(P.kickerRules[1], r0 - len, y, r0, y + 1)
+    Book.Box(P.kickerRules[2], r1, y, r1 + len, y + 1)
+    P.kickerRules[1]:SetShown(len > 0)
+    P.kickerRules[2]:SetShown(len > 0)
     P.kickerText = text
     P.title:Set(state == "first" and "Welcome to Warpath" or (state == "update" and "Welcome Back" or "Warpath"),
         G.CX, G.title.y, "m")
@@ -623,31 +633,66 @@ local function LayPicture()
     pen.finish()
 end
 
--- The key's samples, each in its 26 x 18 box, drawn with the same pieces.
+-- The key as a legend plate (wpt.py key_k2): the line marks in the first
+-- row and the pins in the second, each mark big in its 40 x 26 cell above
+-- its name, between two thin rules. The marks are the map's own pieces.
+local function KeyCell(i)
+    local k = G.key
+    local col, row = math.floor((i - 1) / 2), (i - 1) % 2       -- KEY pairs a line (row 1) with a pin (row 2)
+    local cw = (k.x1 - k.x0) / 4
+    return k.x0 + cw * col + cw / 2, k.top + k.row1 + row * k.pitch, cw
+end
+Page.KeyCell = KeyCell
+
+-- A name in one line, or two broken where the halves balance.
+local function KeyLines(text, width)
+    if Measure("friz", G.key.px, text) <= width then return { text } end
+    local words, best, bi = {}, math.huge, 1
+    for w in text:gmatch("%S+") do words[#words + 1] = w end
+    for n = 1, #words - 1 do
+        local a = Measure("friz", G.key.px, table.concat(words, " ", 1, n))
+        local b = Measure("friz", G.key.px, table.concat(words, " ", n + 1))
+        if math.abs(a - b) < best then best, bi = math.abs(a - b), n end
+    end
+    return { table.concat(words, " ", 1, bi), table.concat(words, " ", bi + 1) }
+end
+
 local function LayKey()
     local pen, k, fac = P.keyPen, G.key, ns.faction
+    local inset = k.rule[1]
+    Book.Box(P.keyRules[1], k.x0 + inset, k.top, k.x1 - inset, k.top + 1)
+    Book.Box(P.keyRules[2], k.x0 + inset, k.top + k.foot, k.x1 - inset, k.top + k.foot + 1)
     pen.reset()
     P.keyPins, P.trailColor = {}, nil
     for i, row in ipairs(KEY) do
-        local x, y = k.cols[(i - 1) % 2 + 1], G.key.y[math.floor((i - 1) / 2) + 1]
-        local bx, by = x, y - 13
+        local cx, cy, cw = KeyCell(i)
+        local w, h = k.sw, k.sh
+        local bx, by = cx - w / 2, cy - h + 5        -- the cell's top-left
         local kind = row[1]
         if k.pins[kind] then
-            P.keyPins[kind] = pen.pin(kind, x + 13, y - 5, k.pins[kind], fac)
+            P.keyPins[kind] = pen.pin(kind, cx, cy + k.pinDy, k.pins[kind], fac)
         elseif kind == "road" then
-            Road(pen, { { bx + 2, by + 13 }, { bx + 12, by + 8 }, { bx + 24, by + 6 } }, 1, fac)
+            Road(pen, { { bx + 2, by + h - 5 }, { bx + w * 0.45, by + h * 0.45 }, { bx + w - 2, by + h * 0.3 } }, h / 18 * 1.1, fac)
         elseif kind == "trail" then
-            local pts = { { bx + 1, by + 12 }, { bx + 25, by + 6 } }
-            P.trailColor = { Trail(pen, pts, Nearest(pts, bx + 14, by + 9) + 4, fac) }
+            local pts = { { bx + 1, by + h - 6 }, { bx + w - 1, by + 6 } }
+            P.trailColor = { Trail(pen, pts, Nearest(pts, bx + w * 0.55, by + h * 0.5) + 4, fac) }
         elseif kind == "area" then
-            Area(pen, bx + 13, by + 9, 10, 6, fac)
+            Area(pen, cx, by + h / 2, w / 2 - 3, h / 2 - 3, fac)
         elseif kind == "flight" then
-            Flight(pen, { { bx + 1, by + 12 }, { bx + 25, by + 6 } })
+            Flight(pen, { { bx + 1, by + h - 6 }, { bx + w - 1, by + 6 } })
         elseif kind == "haze" then
-            Haze(pen, bx + 13, by + 9, 7.5, 1)
+            Haze(pen, cx, by + h / 2 - 3, h * 0.3, 1)   -- its soft edge clear of the name
         end
-        local gl = P.keyGloss[i]
-        if gl then Put(gl, x + k.text + Wpx(P.keyLabels[i]) + k.gloss, y, "l") end
+        local lines = KeyLines(row[2], cw - 8)
+        for j, fs in ipairs(P.keyLabels[i]) do
+            if lines[j] then
+                Set(fs, lines[j])
+                Put(fs, cx, cy + k.label + (j - 1) * k.lh, "m")
+                fs:Show()
+            else
+                fs:Hide()
+            end
+        end
     end
     pen.finish()
 end
@@ -671,8 +716,10 @@ end
 Page.Wrap = Wrap
 
 -- The how-to lines: each starts a line of its own; a wrapped one carries on
--- below, at the same indent, and the next follows it. If that would reach
--- Guild sharing, a pixel smaller, then another (Claude's call).
+-- below, at the same indent, and the next follows it. Only past the game's
+-- widths (a face 20% wider than Friz measured in game) would two lines not
+-- fit above Guild sharing: then a pixel smaller, then another, so nothing
+-- overlaps (a safety net; the game's Friz never takes it).
 local function HowToLines(px)
     local out = {}
     for k, text in ipairs(HOWTO) do
@@ -750,11 +797,14 @@ local function Head(i)
     end)
 end
 
+-- A group's sub-heading, the kit's (Book.SubHead: Morpheus small caps 15
+-- in rubric with its shadow, a faded hairline after), made here because
+-- it sits on the sheet's scroll child, which Book.SubHead can't place on.
 local function Topic(i)
     return Pooled(P.topics, i, function()
         local t = CreateFrame("Frame", nil, P.sheet.child)
-        t.caps = Book.Caps(t, "friz", G.topic.px, FADED, { track = G.topic.track })
-        t.rule = Book.Solid(t, "ARTWORK", FADED, 0.3)
+        t.caps = Book.Caps(t, "morph", G.topic.px, RUBRIC, { ratio = 0.74, track = 0.6, shadow = SHADOW })
+        t.rule = Book.Solid(t, "ARTWORK", FADED, 0.35)
         return t
     end)
 end
@@ -763,7 +813,7 @@ local function Note(i)
     return Pooled(P.notes, i, function()
         local ch, ox, oy = P.sheet.child, G.win[1], G.win[2]
         local n = CreateFrame("Frame", nil, ch)
-        n.mark = Book.Lozenge(n, G.note.mw, G.note.mh, RUBRIC, "ARTWORK", ch, ox, oy)
+        n.mark = Book.Lozenge(n, G.note.mw, G.note.mh, MARK_INK, "ARTWORK", ch, ox, oy)
         n.lines = {}
         return n
     end)
@@ -816,28 +866,30 @@ local function LayRelease(rel, y, new, read, nh)
     return y + (rel.title and g.titled or g.after)
 end
 
+
 local function LayNotes(rel, y, read, counts)
     local ch, ox, oy = P.sheet.child, G.win[1], G.win[2]
     local x1, ng, tg = G.col[2], G.note, G.topic
-    local first = true
     for _, text in ipairs(rel[2]) do
         local topic = text:sub(1, 3) == "## " and text:sub(4)
         if topic then
-            y = y + (first and 0 or tg.before)
+            y = y + tg.before
             counts.t = counts.t + 1
             local t = Topic(counts.t)
-            local ty = y + tg.dy
-            local w = t.caps:Set(topic:upper(), tg.x, ty, "l", ch, ox, oy)
-            Book.Box(t.rule, math.floor(tg.x + w + 8), ty - 4, math.max(math.floor(tg.x + w + 8) + 0.01, x1), ty - 3, ch, ox, oy)
-            Book.Box(t, tg.x, ty - 12, x1, ty + 4, ch, ox, oy)
+            Recolor(t.caps, read and READ_HEAD or RUBRIC, not read and SHADOW or nil)
+            local w = t.caps:Set(topic, tg.x, y, "l", ch, ox, oy)
+            Recolor(t.caps, read and READ_HEAD or RUBRIC, not read and SHADOW or nil)
+            Book.Box(t.rule, math.floor(tg.x + w + 10), y - 4, math.max(math.floor(tg.x + w + 10) + 0.01, x1), y - 3, ch, ox, oy)
+            Book.Box(t, tg.x, y - 14, x1, y + 4, ch, ox, oy)
             t:Show()
-            P.sheet:Add(t, ty - 12 - oy, ty + 4 - oy)
-            y = y + tg.step
+            P.sheet:Add(t, y - 14 - oy, y + 4 - oy)
+            y = y + tg.after
         else
+            y = y + ng.before
             counts.n = counts.n + 1
             local n = Note(counts.n)
-            n.mark:Color(read and READ_MARK or RUBRIC)
-            n.mark:Move(ng.mark, y - ng.px * 0.34)
+            n.mark:Color(read and READ_MARK or MARK_INK)
+            n.mark:Move(ng.mark, y + ng.dy)
             local lines = Wrap("friz", ng.px, text, x1 - ng.x)
             for i, line in ipairs(lines) do
                 local fs = Pooled(n.lines, i, function() return Str(n, "friz", ng.px, INK) end)
@@ -848,12 +900,11 @@ local function LayNotes(rel, y, read, counts)
             end
             for i = #lines + 1, #n.lines do n.lines[i]:Hide() end
             n.text, n.read = text, read
-            Book.Box(n, ng.mark - 5, y - 16, x1, y + (#lines - 1) * ng.lh + 5, ch, ox, oy)
+            Book.Box(n, ng.mark - 5, y - 15, x1, y + (#lines - 1) * ng.lh + 5, ch, ox, oy)
             n:Show()
-            P.sheet:Add(n, y - 16 - oy, y + (#lines - 1) * ng.lh + 5 - oy)
-            y = y + #lines * ng.lh
+            P.sheet:Add(n, y - 15 - oy, y + (#lines - 1) * ng.lh + 5 - oy)
+            y = y + (#lines - 1) * ng.lh + ng.after
         end
-        first = false
     end
     return y
 end
@@ -862,7 +913,7 @@ local function LayDivider(y, since)
     local ch, ox, oy = P.sheet.child, G.win[1], G.win[2]
     local x0, x1, dg = G.col[1], G.col[2], G.divider
     local d = Divider()
-    y = y + dg.before
+    y = y + dg.at
     d.band:Set(x0 - 8, x1 + 6, y + dg.band[1], y + dg.band[2], true, true)
     Set(d.text, "read before, at version " .. since)
     Put(d.text, (x0 + x1) / 2, y, "m", ch, ox, oy)
@@ -871,14 +922,14 @@ local function LayDivider(y, since)
     d.y = y
     d:Show()
     P.sheet:Add(d, y + dg.band[1] - oy, y + dg.band[2] - oy)
-    return y + dg.after
+    return y + dg.after - G.rel.before
 end
 
 local function LayNews(list, state, new)
     local Older = ns.NewIn and ns.NewIn.Older
     local sheet = P.sheet
     sheet:Clear()
-    local y = G.win[2] + G.first
+    local y = G.win[2] + G.first - G.rel.before
     local counts = { h = 0, t = 0, n = 0 }
     local crossed = false
     P.order = {}
@@ -891,7 +942,7 @@ local function LayNews(list, state, new)
             y = LayDivider(y, view.newSince)
         end
         counts.h = counts.h + 1
-        y = LayRelease(rel, y, isNew, read, counts.h)
+        y = LayRelease(rel, y + G.rel.before, isNew, read, counts.h)
         y = LayNotes(rel, y, read, counts) + G.between
         P.order[#P.order + 1] = rel[1]
     end
