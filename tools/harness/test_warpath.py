@@ -5880,13 +5880,16 @@ class ArtTextures(unittest.TestCase):
 
     # name: (width, height). Anything else in Art/book is a stray file that would ship.
     BOOK = {"book.tga": (1024, 1024), "book-shadow.tga": (256, 256),
-            "sheet-shadow.tga": (64, 64), "map-mask.tga": (128, 128)}
+            "sheet-shadow.tga": (64, 64), "map-mask.tga": (128, 128),
+            "chrome.tga": (512, 512), "print.tga": (1024, 512)}
+    # repo-only: the kit's build sheet, left out by .pkgmeta and tools/install.ps1
+    DOCS = {"MANIFEST.md"}
     FILE_BUDGET = 3 * 1024 * 1024
     TOTAL_BUDGET = 4 * 1024 * 1024
 
     def test_every_book_texture_is_there_and_nothing_else(self):
         folder = REPO / "Art" / "book"
-        self.assertEqual(sorted(p.name for p in folder.iterdir()), sorted(self.BOOK))
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), sorted(set(self.BOOK) | self.DOCS))
 
     def test_each_is_a_valid_tga_of_the_expected_size(self):
         for name, size in self.BOOK.items():

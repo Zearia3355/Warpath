@@ -32,3 +32,4 @@ ignore:
   - tools
   - CLAUDE.md
   - README.md
+  - Art/book/MANIFEST.md
