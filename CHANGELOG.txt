@@ -6,8 +6,11 @@ Warpath changelog
 
 The chronicle
 - The chronicle is a new book: crimson leather with gold corners, a
-  stack of pages, and parchment. Its type is the game's own, with a
-  bundled Garamond (free to share, OFL) for italics and figures.
+  stack of worn pages, and parchment. Its type is the game's own, with
+  a bundled Garamond (free to share, OFL) for italics and figures.
+- Bookmark tabs along the top, printed frames round every list, and
+  darker, larger text that is easier to read. Names in class colours
+  are easier to read on the parchment too.
 - Each campaign is written up by a chronicler, zone by zone, with a
   route map of where you went, and its deeds and losses on a sheet
   that folds by zone and scrolls. One spread per campaign.
