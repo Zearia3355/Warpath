@@ -55,10 +55,15 @@ local function Send(msg, target, prio, done)
     end)
 end
 
+-- On GUILD, the hello also carries the war log's fields (Exchange.lua),
+-- which older versions never read, and starts a catch-up request.
 function Sync.Hello(full, to)
     if not cfg.share or S.inInstance then return end
     if not to and not IsInGuild() then return end
-    Send(("%s|H|%s|%s"):format(C.PROTO, full and "1" or "0", ns.VERSION or ""), to)
+    local msg = ("%s|H|%s|%s"):format(C.PROTO, full and "1" or "0", ns.VERSION or "")
+    local fields = not to and ns.Exchange and ns.Exchange.HelloFields("")
+    Send(msg .. (fields or ""), to)
+    if fields then ns.Exchange.Began() end
 end
 
 local function HaveGuildLayers()
@@ -69,9 +74,18 @@ local function HaveGuildLayers()
 end
 
 -- At login, a little after everything else.
+-- If the war log hasn't decided the guild yet, the hello waits for it
+-- (up to 30 s more), so it carries the log's fields.
 function Sync.Start()
     if not cfg.share or not IsInGuild() then return end
-    C_Timer.After(8 + math.random() * 8, function() Sync.Hello(not HaveGuildLayers()) end)
+    local function Go(tries)
+        if tries < 15 and ns.Exchange and ns.Exchange.Waiting() then
+            C_Timer.After(2, function() Go(tries + 1) end)
+            return
+        end
+        Sync.Hello(not HaveGuildLayers())
+    end
+    C_Timer.After(8 + math.random() * 8, function() Go(0) end)
 end
 
 -- Queue everything of yours that changed since you last sent to this guildmate.
@@ -152,6 +166,13 @@ Sync.NewestTold = function() return newestTold end -- for tests
 
 local function OnHello(text, sender, channel)
     CheckVersion(text)
+    -- guild sync: the war log's fields; a reply to someone else's hello
+    -- (on GUILD) is for the war log only
+    local h = ns.Exchange and ns.Exchange.ParseHello(text)
+    if h then
+        ns.Exchange.OnHello(h, sender, channel)
+        if h.re ~= "" then return end
+    end
     local full = text:sub(5, 5) == "1"
     -- ask them for theirs too, once a session
     if channel ~= "WHISPER" and not helloed[sender] then
