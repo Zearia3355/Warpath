@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 local C, S = ns.C, ns.S
 local Migrate, Print, Prune, Simplify, VERSION, cur = ns.Migrate, ns.Print, ns.Prune, ns.Simplify, ns.VERSION, ns.cur
-local outQ, session, Foes, FlushShare, OnComm = ns.outQ, ns.session, ns.Foes, ns.FlushShare, ns.OnComm
+local session, Foes, OnComm = ns.session, ns.Foes, ns.OnComm
 local FinishShot, OnDeath, Sample, See, CloseStroke = ns.FinishShot, ns.OnDeath, ns.Sample, ns.See, ns.CloseStroke
 local Redraw, SetupMap, CreateHUD, UpdateHUD, MaybeShowSetup = ns.Redraw, ns.SetupMap, ns.CreateHUD, ns.UpdateHUD, ns.MaybeShowSetup
 local Campaign, Zone, Chronicle = ns.Campaign, ns.Zone, ns.Chronicle
@@ -50,12 +50,15 @@ local function RefreshInstance()
     if was ~= S.inInstance and db then
         if S.hud then S.hud:SetShown(cfg.hudShown and not S.inInstance) end
         if S.inInstance then
-            for i = #outQ, 1, -1 do outQ[i] = nil end
+            -- guild sync: kills, deaths and history wait to go out on leaving;
+            -- only sightings are dropped (until 3.8.5 everything was)
+            ns.Wire.EnterInstance()
             ns.HideSetup()
             Chronicle.Hide()
             Zone.HideHeader()
-        elseif S.ready then
-            C_Timer.After(3, MaybeShowSetup)
+        else
+            ns.Wire.Pump()
+            if S.ready then C_Timer.After(3, MaybeShowSetup) end
         end
         S.dirty = true
         Redraw()
@@ -69,7 +72,7 @@ for _, ev in ipairs({
     "NAME_PLATE_UNIT_REMOVED",
     "CHAT_MSG_ADDON", "PLAYER_REGEN_ENABLED", "SCREENSHOT_SUCCEEDED", "SCREENSHOT_FAILED",
     "PLAYER_ALIVE", "PLAYER_UNGHOST", "PVP_MATCH_ACTIVE", "PVP_MATCH_COMPLETE", "CHAT_MSG_SYSTEM",
-    "MIRROR_TIMER_START", "MIRROR_TIMER_STOP", "PLAYER_LOGOUT",
+    "MIRROR_TIMER_START", "MIRROR_TIMER_STOP", "PLAYER_LOGOUT", "GUILD_ROSTER_UPDATE", "PLAYER_GUILD_UPDATE",
 }) do f:RegisterEvent(ev) end
 
 -- "No player named '%s' is currently playing." as a pattern.
@@ -239,7 +242,7 @@ f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
             if UnitAffectingCombat("player") or GetTime() - S.lastCombatEnd < 10 then Foes.ScanDead() end
             if Foes.dead and not UnitIsDeadOrGhost("player") then Foes.dead = false ns.Feats.OnAlive() end
             if tick % 10 == 0 then RefreshInstance() UpdateHUD() end
-            if tick % 2 == 0 then FlushShare() elseif #outQ == 0 and cfg.share then ns.Sync.FlushOne() end
+            ns.Wire.Pump() -- the send queue, at the rate the client allows (Share.lua)
             if tick % 1200 == 0 then Prune() end
             if S.dirty and GetTime() - S.lastDraw > 2 then Redraw() end
         end)
@@ -248,6 +251,8 @@ f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
             S.ready = true
             Foes.hk = Foes.ReadHK() -- the honorable-kill counter we count from
             Foes.dead = UnitIsDeadOrGhost("player") and true or false
+            ns.Roster.Refresh()
+            ns.Roster.Ask()
             ns.Sync.Start()
             Zone.Enter()
             C_Timer.After(2, MaybeShowSetup)
@@ -310,6 +315,10 @@ f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     elseif event == "CHAT_MSG_SYSTEM" then
         local who = NotFoundName(arg1)
         if who and ns.Sync then ns.Sync.Unreachable(who) end
+    elseif event == "GUILD_ROSTER_UPDATE" then
+        if db then ns.Roster.Refresh() end
+    elseif event == "PLAYER_GUILD_UPDATE" then
+        if db then ns.Roster.Ask() end
     elseif event == "CHAT_MSG_ADDON" then
         if db then OnComm(arg1, arg2, arg3, arg4) end
     elseif event == "PLAYER_REGEN_ENABLED" then

@@ -507,12 +507,12 @@ InCombatLockdown = function() return false end
 IsInGuild = function() return H.player.guild ~= nil end
 GetGuildInfo = function(u) if isPlayer(u) then return H.player.guild, "Member", 1 end end
 -- The guild roster (the Ledger's Guild spread): H.roster = { { name, rank,
--- level, class token, public note, officer note } }, as GetGuildRosterInfo
--- gives them.
+-- level, class token, public note, officer note, offline = true } }, as
+-- GetGuildRosterInfo gives them.
 GetNumGuildMembers = function() return H.roster and #H.roster or 0 end
 GetGuildRosterInfo = function(i)
     local r = H.roster and H.roster[i]
-    if r then return r[1], r[2], 1, r[3], r[4], "Felwood", r[5], r[6] or "", true, 0, r[4] end
+    if r then return r[1], r[2], 1, r[3], r[4], "Felwood", r[5], r[6] or "", not r.offline, 0, r[4] end
 end
 C_GuildInfo = { GuildRoster = function() H.rosterAsked = (H.rosterAsked or 0) + 1 end }
 GetNormalizedRealmName = function() return "" end   -- WoW Forever: empty
@@ -688,9 +688,19 @@ C_NamePlate = {
 C_ChatInfo = {
     RegisterAddonMessagePrefix = function() return true end,
     IsAddonMessagePrefixRegistered = function() return true end,
+    -- H.sendResults: answers to give, one per call, before going back to
+    -- true (a number is a newer client's result code, false an older
+    -- client's refusal). A refused message is recorded in H.refused, not sent.
     SendAddonMessage = function(prefix, msg, channel, target)
-        H.sent[#H.sent + 1] = { prefix = prefix, msg = msg, channel = channel, target = target }
-        return true
+        local res = true
+        if H.sendResults and #H.sendResults > 0 then res = table.remove(H.sendResults, 1) end
+        if res == true or res == 0 then
+            H.sent[#H.sent + 1] = { prefix = prefix, msg = msg, channel = channel, target = target }
+        else
+            H.refused = H.refused or {}
+            H.refused[#H.refused + 1] = { prefix = prefix, msg = msg, channel = channel, target = target, res = res }
+        end
+        return res
     end,
     InChatMessagingLockdown = function() return H.lockdown or false end,
 }

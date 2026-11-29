@@ -1,7 +1,7 @@
 -- Warpath: Share
 local ADDON, ns = ...
 local C, S = ns.C, ns.S
-local Cell, MapName, Print, Secret, outQ, shared = ns.Cell, ns.MapName, ns.Print, ns.Secret, ns.outQ, ns.shared
+local Cell, MapName, Print, Secret, shared = ns.Cell, ns.MapName, ns.Print, ns.Secret, ns.shared
 
 local db, gdb, cfg, faction, foe, myName, myFull
 ns.OnBind(function()
@@ -18,6 +18,7 @@ local shareSeen, senderSeen, dupSeen, lastSweep = {}, {}, {}, 0
 ---------------------------------------------------------------------------
 
 local shareStats = { sent = 0, refused = 0, got = 0, lastRefusal = nil }
+local Wire, Roster = {}, {} -- the send queue and wire encoding; who's in the guild (below)
 
 -- extra: fields appended after the position (3.7 kill and death details).
 -- Older versions read the first five fields and ignore the rest.
@@ -35,41 +36,24 @@ local function Share(kind, mapID, x, y, force, extra)
     local msg = ("%s|%s|%d|%.4f|%.4f"):format(C.PROTO, kind, mapID, x, y)
     if extra and extra ~= "" then msg = msg .. "|" .. extra end
     if #msg > 250 then msg = msg:sub(1, 250) end
+    -- Sightings wait behind everything else and at most 10 at a time; kills,
+    -- deaths and test pings go first and are kept until sent (guild sync:
+    -- until 3.8.5 the queue held 12 and was emptied on entering an instance).
+    local prio, tag = Wire.LIVE, kind
     if kind == "S" then
-        if #outQ < 10 then outQ[#outQ + 1] = msg end
-    else
-        table.insert(outQ, 1, msg) -- kills, deaths and test pings go first
-        if #outQ > 12 then table.remove(outQ) end
+        if Wire.Count("S") >= 10 then return end
+        prio = Wire.NORMAL
     end
-end
-
--- C_ChatInfo.SendAddonMessage returns true/false on older clients and a
--- result code (0 = success) on newer ones.
-local function SendOne(msg, channel)
-    ns.NoteSent(msg)
-    local ok, res = pcall(C_ChatInfo.SendAddonMessage, C.COMM, msg, channel)
-    if ok and (res == nil or res == true or res == 0) then
-        shareStats.sent = shareStats.sent + 1
-    else
-        shareStats.refused = shareStats.refused + 1
-        shareStats.lastRefusal = channel .. ": " .. tostring(ok and res or "error")
-    end
-end
-
-local function FlushShare()
-    if not cfg.share or S.inInstance then return end
-    if #outQ == 0 then -- nothing urgent: a piece of battle history, if any is waiting
-        if ns.Sync then ns.Sync.FlushOne() end
-        return
-    end
-    local msg = table.remove(outQ, 1)
-    if IsInGuild() then SendOne(msg, "GUILD") end
+    if IsInGuild() then Wire.Send(msg, "GUILD", nil, prio, nil, tag) end
     if IsInRaid() then
-        SendOne(msg, "RAID")
+        Wire.Send(msg, "RAID", nil, prio, nil, tag)
     elseif IsInGroup() then
-        SendOne(msg, "PARTY")
+        Wire.Send(msg, "PARTY", nil, prio, nil, tag)
     end
 end
+
+-- Everything goes out through the send queue (Wire.Pump, below).
+local function FlushShare() Wire.Pump() end
 
 -- The sender as one key: "Name-Realm", or the name exactly as the client
 -- gives it when there's no realm to add (WoW Forever: "First Last").
@@ -186,35 +170,525 @@ local function Lockdown()
     if ok and not Secret(v) then return v == true end
 end
 
+---------------------------------------------------------------------------
+-- The guild roster (guild sync): who may whisper you Warpath messages.
+-- Whispers are accepted only from someone on the roster; until the roster
+-- has loaded they're held, not accepted (up to HOLD_FOR s). Kills and deaths
+-- from a group member who isn't a guildmate still pin and print, flagged
+-- (g.ng) so they're never filed in the guild's log. Names compare as
+-- ns.IsMe compares them: no realm, spaces, dashes or case.
+---------------------------------------------------------------------------
+local HOLD_FOR, HOLD_MAX = 60, 100
+local held = {}
+Roster.set, Roster.online, Roster.names, Roster.loaded, Roster.asked = {}, {}, {}, false, -1000
+
+local function NameKey(s)
+    if type(s) ~= "string" or Secret(s) then return "" end
+    return (s:gsub("%-.*$", ""):gsub("[%s%-]", ""):lower())
+end
+Roster.Key = NameKey
+
+-- Ask the client for the roster (it answers with GUILD_ROSTER_UPDATE), at
+-- most every 15 s.
+function Roster.Ask()
+    if not (IsInGuild and IsInGuild()) then return end
+    local now = GetTime()
+    if now - Roster.asked < 15 then return end
+    Roster.asked = now
+    if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster)
+    elseif GuildRoster then pcall(GuildRoster) end
+end
+
+-- True: on the roster. False: not. Nil: the roster hasn't loaded yet.
+function Roster.Known(name)
+    if not Roster.loaded then return nil end
+    local k = NameKey(name)
+    return k ~= "" and Roster.set[k] == true
+end
+-- The roster's own spelling of a typed name, or nil.
+function Roster.Find(name)
+    return Roster.loaded and Roster.names[NameKey(name)] or nil
+end
+-- False only when the roster says this guildmate is offline.
+function Roster.Online(name)
+    return Roster.online[NameKey(name)]
+end
+
+-- "ok", "hold" (the roster hasn't loaded) or "drop" (a stranger's whisper).
+-- Only whispers are checked: guild channel messages come from the guild.
+function Roster.Accept(channel, sender)
+    if channel ~= "WHISPER" then return "ok" end
+    local k = Roster.Known(sender)
+    if k == nil then return "hold" end
+    if k then return "ok" end
+    Roster.Ask() -- they may have just joined; the next whisper may pass
+    return "drop"
+end
+
+-- Can a message on this channel from this sender be filed as the guild's?
+-- GUILD: yes. A whisper, party or raid: only from someone on the roster.
+function Roster.FromGuild(channel, sender)
+    if channel == "GUILD" then return true end
+    return Roster.Known(sender) == true
+end
+
+-- Dropped and held messages, for /warpath share status.
+Roster.stats = { dropped = 0, held = 0, expired = 0, last = nil }
+function Roster.Dropped(sender)
+    Roster.stats.dropped = Roster.stats.dropped + 1
+    Roster.stats.last = type(sender) == "string" and not Secret(sender) and sender or "?"
+end
+
+local Receive -- below
+local function ReleaseHeld()
+    local list = held
+    held = {}
+    for _, h in ipairs(list) do
+        if Roster.loaded then
+            local ok, err = pcall(Receive, h[1], h[2], h[3], h[4], true)
+            if not ok then diag.errors, diag.lastError = diag.errors + 1, Secret(err) and "(unreadable)" or tostring(err) end
+        else Roster.stats.expired = Roster.stats.expired + 1 Roster.Dropped(h[4]) end
+    end
+end
+
+local function Hold(prefix, text, channel, sender)
+    if #held >= HOLD_MAX then Roster.Dropped(sender) return end
+    held[#held + 1] = { prefix, text, channel, sender }
+    Roster.stats.held = Roster.stats.held + 1
+    if #held == 1 then C_Timer.After(HOLD_FOR, ReleaseHeld) end
+    Roster.Ask()
+end
+Roster.Held = function() return #held end
+
+function Roster.Refresh()
+    if not (IsInGuild and IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo) then return end
+    local ok, n = pcall(GetNumGuildMembers)
+    if not ok or type(n) ~= "number" or Secret(n) or n <= 0 then return end
+    local set, online, names = {}, {}, {}
+    for i = 1, n do
+        local ok2, name, _, _, _, _, _, _, _, on = pcall(GetGuildRosterInfo, i)
+        if ok2 and type(name) == "string" and not Secret(name) then
+            local k = NameKey(name)
+            if k ~= "" then
+                set[k], names[k] = true, (name:gsub("%-$", ""))
+                if not Secret(on) then online[k] = on and true or false end
+            end
+        end
+    end
+    Roster.set, Roster.online, Roster.names, Roster.loaded = set, online, names, true
+    if #held > 0 then ReleaseHeld() end
+    -- whatever waits for a guildmate the roster shows offline goes
+    for _, key in ipairs(Wire.Targets()) do
+        if online[key] == false then Wire.DropTarget(key, "went offline") end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Wire: the one send queue (guild sync). Everything Warpath sends goes
+-- through Wire.Send. The client allows a short burst of addon messages and
+-- then about one a second (RATE, BURST: one place to change once phase 0 has
+-- measured Forever's real limit); a message it refuses is kept and tried
+-- again after a pause, never dropped silently. Live kills, deaths and test
+-- pings go first, then hellos and sightings, then history and log messages,
+-- taken in turn per recipient so one big catch-up doesn't starve another,
+-- and always leaving RESERVE messages of the burst for a live kill. Nothing
+-- is sent inside an instance or with sharing off; what's waiting is kept
+-- for leaving, except sightings, which are stale by then.
+--
+--   Wire.Send(msg, channel, target, prio, done, tag) -> queued?
+--       channel "GUILD", "PARTY", "RAID" or "WHISPER" (target: a name);
+--       prio Wire.LIVE / NORMAL / BULK; done(ok, why) once it's sent (true)
+--       or dropped (false, the reason); tag: a label for Count/DropTag.
+--   Wire.Pending([target]) -> messages waiting (for one recipient)
+--   Wire.Pump()            -> send what the rate allows (every tick)
+---------------------------------------------------------------------------
+Wire.LIVE, Wire.NORMAL, Wire.BULK = 1, 2, 3
+Wire.RATE, Wire.BURST, Wire.RESERVE = 1, 10, 3       -- messages a second, burst, kept for live
+Wire.MAX_LEN = 255                                   -- bytes in one addon message
+Wire.CAP = { 200, 100, 400 }                         -- waiting per priority (bulk: per recipient)
+Wire.MAX_TRIES, Wire.MAX_PAUSE = 30, 30
+Wire.stats = { sent = 0, refused = 0, dropped = 0, why = {}, codes = {} }
+
+local queues = { {}, {}, {} } -- [3] is bulk: target key -> list, in turn by `order`
+local order, turn = {}, 0
+local tokens, filled, pauseUntil, pause = Wire.BURST, nil, 0, 0
+
+-- Result codes of C_ChatInfo.SendAddonMessage on newer clients (older ones
+-- return true or false): 0 success; 3 throttled, 8 channel throttled,
+-- 9 general error, 11 chat lockdown, false: tried again. 12: the target is
+-- offline. Anything else can't succeed by trying again.
+local GIVE_UP = { [1] = "invalid prefix", [2] = "invalid message", [4] = "invalid chat type", [5] = "not in a group",
+    [6] = "target required", [7] = "invalid channel", [10] = "not in a guild", [12] = "went offline" }
+
+local function TargetKey(item) return item.target and NameKey(item.target) or ("#" .. item.channel) end
+
+local function Drop(item, why)
+    local st = Wire.stats
+    st.dropped = st.dropped + 1
+    st.why[why] = (st.why[why] or 0) + 1
+    if item.done then pcall(item.done, false, why) end
+end
+
+function Wire.Send(msg, channel, target, prio, done, tag)
+    prio = prio or Wire.NORMAL
+    local item = { msg = msg, channel = channel, target = target, prio = prio, done = done, tag = tag, tries = 0 }
+    if type(msg) ~= "string" or #msg == 0 or #msg > Wire.MAX_LEN then Drop(item, "too long") return false end
+    if channel == "WHISPER" and (type(target) ~= "string" or ns.IsMe(target)) then
+        if done then pcall(done, false, "to yourself") end
+        return false
+    end
+    local q = queues[prio]
+    if prio == Wire.BULK then
+        local key = TargetKey(item)
+        if not q[key] then q[key] = {} order[#order + 1] = key end
+        q = q[key]
+    end
+    if #q >= Wire.CAP[prio] then Drop(item, "queue full") return false end
+    q[#q + 1] = item
+    Wire.Pump()
+    return true
+end
+
+local function Each(fn) -- fn(list) for every waiting list
+    fn(queues[1]) fn(queues[2])
+    for _, key in ipairs(order) do fn(queues[3][key]) end
+end
+
+function Wire.Pending(target)
+    local n, key = 0, target and NameKey(target)
+    Each(function(list)
+        for _, item in ipairs(list) do
+            if not key or (item.target and NameKey(item.target) == key) then n = n + 1 end
+        end
+    end)
+    return n
+end
+
+-- live, normal and bulk waiting, and how many recipients have bulk waiting
+function Wire.Counts()
+    local b = 0
+    for _, key in ipairs(order) do b = b + #queues[3][key] end
+    return #queues[1], #queues[2], b, #order
+end
+
+function Wire.Count(tag)
+    local n = 0
+    Each(function(list) for _, item in ipairs(list) do if item.tag == tag then n = n + 1 end end end)
+    return n
+end
+
+-- Remove waiting messages that match; each is counted as dropped, for why.
+local function Remove(match, why)
+    local n = 0
+    Each(function(list)
+        for i = #list, 1, -1 do
+            if match(list[i]) then Drop(table.remove(list, i), why) n = n + 1 end
+        end
+    end)
+    return n
+end
+
+function Wire.DropTarget(name, why)
+    local key = NameKey(name)
+    if key == "" then return 0 end
+    return Remove(function(item) return item.target and NameKey(item.target) == key end, why or "went offline")
+end
+function Wire.DropTag(tag, why) return Remove(function(item) return item.tag == tag end, why or "dropped") end
+function Wire.Clear(why) return Remove(function() return true end, why or "cleared") end
+
+-- Recipients with whispers waiting, as name keys.
+function Wire.Targets()
+    local seen, out = {}, {}
+    Each(function(list)
+        for _, item in ipairs(list) do
+            local k = item.target and NameKey(item.target)
+            if k and not seen[k] then seen[k] = true out[#out + 1] = k end
+        end
+    end)
+    return out
+end
+
+-- Entering an instance: sightings go (stale by the time you're out);
+-- kills, deaths and history wait for leaving.
+function Wire.EnterInstance() return Wire.DropTag("S", "entered an instance") end
+
+-- The next list to send from: live, then normal, then bulk recipients in
+-- turn (only while RESERVE of the burst is left for live).
+local function Next()
+    if queues[1][1] then return queues[1] end
+    if queues[2][1] then return queues[2] end
+    if tokens < 1 + Wire.RESERVE then return end
+    local bulk = queues[3]
+    while #order > 0 do
+        turn = turn % #order + 1
+        local key = order[turn]
+        if bulk[key] and bulk[key][1] then return bulk[key] end
+        bulk[key] = nil
+        table.remove(order, turn)
+        turn = turn - 1
+    end
+end
+
+-- The client's answer: "sent", "retry" or a reason to give up.
+local function Attempt(item)
+    ns.NoteSent(item.msg)
+    local ok, res = pcall(C_ChatInfo.SendAddonMessage, C.COMM, item.msg, item.channel, item.target)
+    tokens = tokens - 1
+    if not ok then return "error" end
+    if res == nil or res == true or res == 0 or Secret(res) then return "sent" end
+    local code = tostring(res)
+    local st = Wire.stats
+    st.refused = st.refused + 1
+    st.codes[code] = (st.codes[code] or 0) + 1
+    shareStats.refused = shareStats.refused + 1
+    shareStats.lastRefusal = item.channel .. ": " .. code
+    return GIVE_UP[res] or "retry"
+end
+
+function Wire.Pump()
+    if not cfg or not cfg.share then
+        local a, b, c = Wire.Counts()
+        if a + b + c > 0 then Wire.Clear("sharing off") end
+        return
+    end
+    if S.inInstance or Wire.held then return end
+    local now = GetTime()
+    tokens = math.min(Wire.BURST, tokens + (now - (filled or now)) * Wire.RATE)
+    filled = now
+    if now < pauseUntil then return end
+    -- No check for chat lockdown first: whether Forever refuses sends during
+    -- it is what phase 0 finds out; if it does, it answers 11 and we wait.
+    while tokens >= 1 do
+        local list = Next()
+        if not list then return end
+        local item = list[1]
+        local r = Attempt(item)
+        if r == "retry" then
+            item.tries = item.tries + 1
+            if item.tries >= Wire.MAX_TRIES then table.remove(list, 1) Drop(item, "refused too often") end
+            pause = math.min(Wire.MAX_PAUSE, pause > 0 and pause * 2 or 1)
+            pauseUntil = now + pause
+            return
+        end
+        table.remove(list, 1)
+        if r == "sent" then
+            pause = 0
+            Wire.stats.sent = Wire.stats.sent + 1
+            shareStats.sent = shareStats.sent + 1
+            if item.done then pcall(item.done, true) end
+        elseif r == "went offline" then
+            Drop(item, r)
+            Wire.DropTarget(item.target, r)
+        else
+            Drop(item, r)
+        end
+    end
+end
+
+-- Phase 0's rate test sends around the queue: Hold stops the queue, Spent
+-- empties the burst afterwards so the queue starts from the client's state.
+function Wire.Hold(on) Wire.held = on and true or nil end
+function Wire.Spent() tokens, filled = 0, GetTime() end
+
+---------------------------------------------------------------------------
+-- Wire encoding (guild sync): packed bytes as addon message text, our own.
+--   Wire.Encode(bytes) / Wire.Decode(text): by Wire.MODE, "escape" or "b64".
+--   Escape: only the bytes addon messages can't carry (Wire.SetUnsafe, \0 to
+--   start with; phase 0's bytetest says which) become ESC + a letter, about
+--   1% bigger. Base 64: a third bigger, certain to work.
+--   Wire.Split(header, payload[, max]): messages of at most max (255) bytes,
+--   each header .. encoded piece, each decoding alone. payload: a string
+--   (cut anywhere) or a list of records (never cut; a piece decodes to whole
+--   records run together, so records need their own length or end mark).
+-- Decode returns nil for anything malformed, never an error.
+---------------------------------------------------------------------------
+Wire.MODE = "escape" -- Claude's pick until phase 0 shows a byte doesn't survive
+
+local ESC, escFor, byteFor, escClass
+local CODES = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+-- list: byte values addon messages can't carry. ESC is the lowest byte not
+-- in it; each unsafe byte and ESC itself become ESC + a letter or digit.
+function Wire.SetUnsafe(list)
+    local bad = {}
+    for _, b in ipairs(list) do bad[b] = true end
+    local esc
+    for b = 1, 255 do if not bad[b] then esc = b break end end
+    bad[esc] = true
+    escFor, byteFor = {}, {}
+    local codes, parts = {}, {}
+    for i = 1, #CODES do
+        local c = CODES:byte(i)
+        if not bad[c] then codes[#codes + 1] = string.char(c) end
+    end
+    local n = 0
+    for b = 0, 255 do
+        if bad[b] then
+            n = n + 1
+            assert(codes[n], "Wire.SetUnsafe: too many unsafe bytes")
+            escFor[string.char(b)] = string.char(esc) .. codes[n]
+            byteFor[codes[n]] = string.char(b)
+            local ch = string.char(b)
+            parts[#parts + 1] = b == 0 and "%z" or (ch:match("%w") and ch or ("%" .. ch))
+        end
+    end
+    ESC = string.char(esc)
+    escClass = "[" .. table.concat(parts) .. "]"
+    Wire.unsafe = list
+end
+Wire.SetUnsafe({ 0 })
+
+function Wire.EncodeEscape(s) return (s:gsub(escClass, escFor)) end
+
+function Wire.DecodeEscape(s)
+    if type(s) ~= "string" then return nil end
+    local out, i = {}, 1
+    while true do
+        local j = s:find(ESC, i, true)
+        if not j then out[#out + 1] = s:sub(i) break end
+        local b = byteFor[s:sub(j + 1, j + 1)]
+        if not b then return nil end
+        out[#out + 1] = s:sub(i, j - 1)
+        out[#out + 1] = b
+        i = j + 2
+    end
+    return table.concat(out)
+end
+
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local b64Val = {}
+for i = 1, 64 do b64Val[B64:byte(i)] = i - 1 end
+local floor = math.floor
+
+function Wire.EncodeB64(s)
+    local out = {}
+    for i = 1, #s, 3 do
+        local a, b, c = s:byte(i, i + 2)
+        local n = a * 65536 + (b or 0) * 256 + (c or 0)
+        local w = { floor(n / 262144), floor(n / 4096) % 64, floor(n / 64) % 64, n % 64 }
+        for k = 1, c and 4 or (b and 3 or 2) do out[#out + 1] = B64:sub(w[k] + 1, w[k] + 1) end
+    end
+    return table.concat(out)
+end
+
+function Wire.DecodeB64(s)
+    if type(s) ~= "string" or #s % 4 == 1 then return nil end
+    local out = {}
+    for i = 1, #s, 4 do
+        local n, got = 0, 0
+        for k = i, i + 3 do
+            local v = 0
+            if k <= #s then
+                v = b64Val[s:byte(k)]
+                if not v then return nil end
+                got = got + 1
+            end
+            n = n * 64 + v
+        end
+        local a, b, c = floor(n / 65536), floor(n / 256) % 256, n % 256
+        if got == 4 then out[#out + 1] = string.char(a, b, c)
+        elseif got == 3 then
+            if c ~= 0 then return nil end
+            out[#out + 1] = string.char(a, b)
+        else
+            if b ~= 0 or c ~= 0 then return nil end
+            out[#out + 1] = string.char(a)
+        end
+    end
+    return table.concat(out)
+end
+
+function Wire.Encode(s) if Wire.MODE == "b64" then return Wire.EncodeB64(s) end return Wire.EncodeEscape(s) end
+function Wire.Decode(s) if Wire.MODE == "b64" then return Wire.DecodeB64(s) end return Wire.DecodeEscape(s) end
+
+-- Encoded length of n raw bytes in base 64.
+local function B64Len(n) return floor(n / 3) * 4 + ({ 0, 2, 3 })[n % 3 + 1] end
+
+function Wire.Split(header, payload, max)
+    max, header = max or Wire.MAX_LEN, header or ""
+    local room = max - #header
+    if room < 4 then return nil, "header too long" end
+    local out, b64 = {}, Wire.MODE == "b64"
+    local function Emit(enc) out[#out + 1] = header .. enc end
+    if type(payload) == "string" then
+        if b64 then
+            local per = floor(room / 4) * 3
+            for i = 1, #payload, per do Emit(Wire.EncodeB64(payload:sub(i, i + per - 1))) end
+        else
+            local cur, len = {}, 0
+            for i = 1, #payload do
+                local ch = payload:sub(i, i)
+                local e = escFor[ch] or ch
+                if len + #e > room then Emit(table.concat(cur)) cur, len = {}, 0 end
+                cur[#cur + 1] = e
+                len = len + #e
+            end
+            if len > 0 then Emit(table.concat(cur)) end
+        end
+        if #out == 0 then Emit("") end
+        return out
+    end
+    -- whole records
+    local cur, raw, enc = {}, 0, 0
+    local function Flush()
+        if #cur > 0 then Emit(b64 and Wire.EncodeB64(table.concat(cur)) or table.concat(cur)) end
+        cur, raw, enc = {}, 0, 0
+    end
+    for _, rec in ipairs(payload) do
+        local e = b64 and rec or Wire.EncodeEscape(rec)
+        if (b64 and B64Len(#rec) or #e) > room then return nil, "record too long" end
+        if (b64 and B64Len(raw + #rec) or enc + #e) > room then Flush() end
+        cur[#cur + 1] = e
+        raw, enc = raw + #rec, enc + #e
+    end
+    Flush()
+    return out
+end
+
 -- 3.7.8: guildmates' messages are received everywhere, battlegrounds,
 -- arenas, dungeons and raids included, so you hear about their open-world
 -- kills and deaths while you're inside and their pins are waiting on your
 -- map when you come out. Inside, Warpath still sends nothing and records
 -- nothing of yours.
-local function Receive(prefix, text, channel, sender)
+-- replay: a whisper held until the roster loaded, already counted once.
+function Receive(prefix, text, channel, sender, replay)
     local inside = S.inInstance
-    diag.all = diag.all + 1
-    if inside then diag.allInside = diag.allInside + 1 end
-    if Lockdown() then diag.lockdownSeen = diag.lockdownSeen + 1 end
+    if not replay then
+        diag.all = diag.all + 1
+        if inside then diag.allInside = diag.allInside + 1 end
+        if Lockdown() then diag.lockdownSeen = diag.lockdownSeen + 1 end
+    end
     if Secret(prefix) then diag.secretPrefix = diag.secretPrefix + 1 return end
-    if inside and type(channel) == "string" and not Secret(channel) then
+    if inside and not replay and type(channel) == "string" and not Secret(channel) then
         diag.channels[channel] = (diag.channels[channel] or 0) + 1
     end
     if prefix ~= C.COMM then return end
-    diag.ours = diag.ours + 1
-    if inside then diag.oursInside = diag.oursInside + 1 end
+    if not replay then
+        diag.ours = diag.ours + 1
+        if inside then diag.oursInside = diag.oursInside + 1 end
+    end
     if not cfg.share then diag.off = diag.off + 1 return end
-    if Secret(text) or Secret(sender) or type(text) ~= "string" or type(sender) ~= "string" then
+    if Secret(text) or Secret(sender) or Secret(channel) or type(text) ~= "string" or type(sender) ~= "string" then
         diag.unreadable = diag.unreadable + 1
         if inside then diag.unreadableInside = diag.unreadableInside + 1 end
         return
     end
-    if sender == myFull or Ambiguate(sender, "short") == myName or ns.IsMe(sender) or ns.IsEcho(text, sender) then
+    -- guild sync: a whisper only from someone on the guild roster
+    local verdict = Roster.Accept(channel, sender)
+    if verdict == "hold" then Hold(prefix, text, channel, sender) return end
+    if verdict == "drop" then Roster.Dropped(sender) return end
+    local head = text:sub(1, 4)
+    local isMe = sender == myFull or Ambiguate(sender, "short") == myName or ns.IsMe(sender) or ns.IsEcho(text, sender)
+    -- phase 0's tests (Sync.lua): your own guild echo is their answer
+    if head == C.PROTO .. "|P|" then
+        if ns.Probe then ns.Probe.OnMessage(text, FullSender(sender), channel, isMe) end
+        return
+    end
+    if isMe then
         diag.own = diag.own + 1
         return
     end
     -- battle-haze sync (3.7): hellos and history
-    local head = text:sub(1, 4)
     if head == C.PROTO .. "|H|" or head == C.PROTO .. "|B|" then
         if ns.Sync then ns.Sync.OnMessage(text, FullSender(sender), channel) end
         return
@@ -283,6 +757,9 @@ local function Receive(prefix, text, channel, sender)
         local z = ns.ZoneData(mapID)
         z.gmarks = z.gmarks or {}
         local g = { kind = kind, x = x, y = y, t = time(), from = from, full = full }
+        -- guild sync: from a group member who isn't on the guild roster (or
+        -- before the roster loaded): pinned, never filed as the guild's
+        if not Roster.FromGuild(channel, sender) then g.ng = true diag.notGuild = (diag.notGuild or 0) + 1 end
         -- 3.8.5: the victim's name and class on a kill pin, for the Ledger.
         -- A sender before 3.8.5 sends no class; before 3.7, no name.
         if kind == "K" then
@@ -342,10 +819,36 @@ local function DiagStatus()
     if d.lastError then Print("last error: " .. d.lastError) end
 end
 
+-- guild sync: the send queue and who's allowed to whisper, for /warpath share status.
+local function WireStatus()
+    local live, normal, bulk, to = Wire.Counts()
+    local st, parts = Wire.stats, {}
+    for why, n in pairs(st.why) do parts[#parts + 1] = n .. " " .. why end
+    table.sort(parts)
+    local codes = {}
+    for code, n in pairs(st.codes) do codes[#codes + 1] = "code " .. code .. " x" .. n end
+    table.sort(codes)
+    Print(("send queue: %d waiting (%d kills and deaths, %d other, %d history for %d guildmate%s) | %d refused by the game and tried again%s | %d dropped%s."):format(
+        live + normal + bulk, live, normal, bulk, to, to == 1 and "" or "s", st.refused,
+        #codes > 0 and (" (" .. table.concat(codes, ", ") .. ")") or "", st.dropped,
+        #parts > 0 and (" (" .. table.concat(parts, ", ") .. ")") or ""))
+    local r = Roster.stats
+    Print(("guild roster %s | whispers dropped from outside the guild: %d%s | %d waited for the roster, %d waiting now | %d kills and deaths from group members outside the guild (pinned, not the guild's)."):format(
+        Roster.loaded and "loaded" or "not loaded yet", r.dropped, r.last and (" (last: " .. r.last .. ")") or "",
+        r.held, Roster.Held(), diag.notGuild or 0))
+end
+
 -- Shared with the other files.
 ns.DiagStatus = DiagStatus
+ns.WireStatus = WireStatus
+ns.Lockdown = Lockdown
+ns.DiagCount = function(key) return diag[key] or 0 end
 ns.NoteKill = NoteKill
 ns.FlushShare = FlushShare
 ns.OnComm = OnComm
 ns.Share = Share
 ns.shareStats = shareStats
+ns.Wire = Wire
+ns.Roster = Roster
+-- Was this pin filed from the guild (not a group member outside it)?
+ns.FromGuild = function(g) return type(g) == "table" and not g.ng end
