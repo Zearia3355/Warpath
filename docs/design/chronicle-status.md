@@ -1,5 +1,7 @@
 # Chronicle redesign: status (paused 2026-11-28)
 
+**Resumed and released on 2026-11-28 as 3.8.5.** After the pause below, a review and mock-ups (git-ignored, `tools/out/design/review2/`) led to a new look, built as test7 and fixed from Joe's screenshots through test10. What changed and who decided it is in `docs/how-it-works.md` (Chronicle, and the 2026-11-28 rows of the decision log). The rest of this file is the state at the pause.
+
 Where the 3.8.5 chronicle redesign stands, page by page, after six test builds, and what each session did. The plan and phases are in `chronicle-build-plan.md`, the settled designs in the other files in this folder.
 
 **Paused by Joe on 2026-11-28** after checking 3.8.5-test6 in game ("Let us pause for now").
