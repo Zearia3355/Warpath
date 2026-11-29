@@ -4,7 +4,7 @@
 local ADDON, ns = ...
 local C, S = ns.C, ns.S
 local MapName, PlayerPos, Print, Secret, VERSION, Waypoint = ns.MapName, ns.PlayerPos, ns.Print, ns.Secret, ns.VERSION, ns.Waypoint
-local cur, outQ, shared, Foes, FlushShare, Share = ns.cur, ns.outQ, ns.shared, ns.Foes, ns.FlushShare, ns.Share
+local cur, shared, Foes, FlushShare, Share = ns.cur, ns.shared, ns.Foes, ns.FlushShare, ns.Share
 local shareStats, TakeKillShot, Grudge, FullName = ns.shareStats, ns.TakeKillShot, ns.Grudge, ns.FullName
 local Redraw, StartReplay, StopReplay, replay = ns.Redraw, ns.StartReplay, ns.StopReplay, ns.replay
 local Stats, UpdateHUD, ShowSetup = ns.Stats, ns.UpdateHUD, ns.ShowSetup
@@ -219,7 +219,18 @@ function H.shot(arg)
 end
 
 function H.share(arg)
+    local raw = arg
     arg = arg:lower()
+    -- phase 0 of the guild sync (Sync.lua): what Forever's addon channel carries
+    local probe, who = arg:match("^(%a+test)%s*(.-)$")
+    if probe == "bytetest" or probe == "ratetest" or probe == "timetest" then
+        if not cfg.share then Print("sharing is off. /warpath share on turns it on.") return end
+        local name = who ~= "" and raw:match("^%a+%s+(.-)%s*$") or nil
+        if probe == "bytetest" then ns.Probe.ByteTest(name)
+        elseif probe == "timetest" then ns.Probe.TimeTest(name)
+        else ns.Probe.RateTest() end
+        return
+    end
     if arg == "test" or arg == "status" then
         if not cfg.share then
             Print("sharing is off. /warpath share on turns it on.")
@@ -236,7 +247,9 @@ function H.share(arg)
                 shareStats.lastRefusal and (" Last refusal: " .. shareStats.lastRefusal) or ""))
         if shareStats.lastEvent then Print("last guild kill or death received: " .. shareStats.lastEvent .. ".") end
         if ns.DiagStatus then ns.DiagStatus() end
+        if ns.WireStatus then ns.WireStatus() end
         if cfg.share then ns.Sync.Status() end
+        for _, line in ipairs(ns.Probe.Lines()) do Print("last " .. line) end
         return
     end
     if arg == "sync" then ns.Sync.Request() return end
@@ -256,7 +269,7 @@ function H.share(arg)
     if ns.Ground then ns.Ground.Forget() end
     if not cfg.share then
         for i = #shared, 1, -1 do shared[i] = nil end
-        for i = #outQ, 1, -1 do outQ[i] = nil end
+        ns.Wire.Clear("sharing off")
     end
     Redraw()
 end
@@ -561,6 +574,9 @@ local LIST = {
     { nil,         "clear all",                     "forget everything (asks you to confirm)", "Data" },
     { "debug",     "debug [haze|kills|spirits]",    "what Warpath can and can't see (haze: this zone's haze; kills: the kill-credit log; spirits: spirit healers)", "Troubleshooting", false, H.debug },
     { nil,         "share status",                  "guild messages sent, refused, received", "Troubleshooting" },
+    { nil,         "share bytetest [name]",         "test which bytes survive the guild channel (and a whisper)", "Troubleshooting" },
+    { nil,         "share ratetest",                "measure how fast the game lets addon messages out", "Troubleshooting" },
+    { nil,         "share timetest [name]",         "compare server time with yours (and a guildmate's)", "Troubleshooting" },
 }
 local GROUPS = { "Stats", "Map", "Grudges", "Kill screenshots", "Guild sharing", "Alerts", "Settings", "Data", "Troubleshooting" }
 
