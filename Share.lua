@@ -693,6 +693,19 @@ function Receive(prefix, text, channel, sender, replay)
         if ns.Sync then ns.Sync.OnMessage(text, FullSender(sender), channel) end
         return
     end
+    -- guild sync: the war log's exchange (Exchange.lua), whispers only
+    local Ex = ns.Exchange
+    if Ex and text:sub(1, 2) == C.PROTO .. "|" and Ex.KINDS[text:sub(3, 3)] and text:sub(4, 4) == "|" then
+        Ex.OnMessage(text, FullSender(sender), channel)
+        return
+    end
+    -- guild sync: a live kill or death with its identity goes in the war
+    -- log first (before the duplicate check, so a copy that came on PARTY
+    -- first doesn't keep the GUILD one out); liveId stamps its pin
+    local liveId
+    if Ex and (head == C.PROTO .. "|K|" or head == C.PROTO .. "|D|") then
+        liveId = Ex.FileLive({ strsplit("|", text) }, text:sub(3, 3), channel, FullSender(sender))
+    end
     local now = GetTime()
     -- The same message arrives twice from a guildmate who is also in your
     -- group (GUILD and PARTY/RAID): keep the first copy.
@@ -756,7 +769,7 @@ function Receive(prefix, text, channel, sender, replay)
         -- instead of vanishing at logout. 300 per zone, oldest dropped.
         local z = ns.ZoneData(mapID)
         z.gmarks = z.gmarks or {}
-        local g = { kind = kind, x = x, y = y, t = time(), from = from, full = full }
+        local g = { kind = kind, x = x, y = y, t = time(), from = from, full = full, id = liveId }
         -- guild sync: from a group member who isn't on the guild roster (or
         -- before the roster loaded): pinned, never filed as the guild's
         if not Roster.FromGuild(channel, sender) then g.ng = true diag.notGuild = (diag.notGuild or 0) + 1 end

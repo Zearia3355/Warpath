@@ -168,6 +168,12 @@ def file(w, name, install, session, records, people=None, sender=None, circle=CI
     return r[1], r[2]
 
 
+def close(w, key, session, last):
+    """A closure, as the originator's Have or Events message would bring it
+    (exchange): only closed, whole sessions fold."""
+    w.eval(f"ns.Log.Close({lua_str(key)}, {session}, {last})")
+
+
 def people(w, entries):
     """{n: (name, class)} -> packed people entries."""
     body = ",".join(f"[{n}] = ns.LogPack.Person({{ name = {lua_str(a)}, class = {lua_str(c)} }})" for n, (a, c) in entries.items())
@@ -367,6 +373,8 @@ class NoDoubleCounts(unittest.TestCase):
         t = 1795400000 - 40 * DAY
         recs = pack_events(self.w, kills(self.w, 5, t), t)
         file(self.w, "Bob Smith", "abc", t, recs)
+        self.assertEqual(self.w.eval("ns.Log.FoldBefore()"), 0)  # open: it may still grow
+        close(self.w, "bobsmith@abc", t, 5)
         self.assertEqual(self.w.eval("ns.Log.FoldBefore()"), 5)
         self.assertIn("bobsmith=5/0/0", tally(self.w))
         self.assertEqual(file(self.w, "Bob Smith", "abc", t, recs)[0], 0)  # arriving again: held in the fold
@@ -408,6 +416,7 @@ class Folding(unittest.TestCase):
                       for i in range(40)]
                 ppl = people(w, {n: (f"Foe{n}", "MAGE") for n in range(1, 31)})
                 file(w, who, "i" + who[:2], session, pack_events(w, ev, session), ppl)
+                close(w, who.replace(" ", "").lower() + "@i" + who[:2], session, 40)
         return w
 
     def folds(self, w):
@@ -443,6 +452,8 @@ class Folding(unittest.TestCase):
         file(w, "Bob Smith", "abc", t, recs)
         later = pack_events(w, kills(w, 2, t + DAY), t + DAY)
         file(w, "Bob Smith", "abc", t + DAY, later)
+        close(w, "bobsmith@abc", t, 3)
+        close(w, "bobsmith@abc", t + DAY, 2)
         self.assertEqual(w.eval("ns.Log.FoldBefore()"), 0)  # session one has a hole: nothing after it folds
         self.assertEqual(status(w, "holes"), 1)
 
@@ -636,6 +647,7 @@ class Exchange(unittest.TestCase):
         s = a.H.now - 40 * DAY
         for w in (a, b):
             file(w, "Bob Smith", "abc", s, pack_events(w, kills(w, 5, s + 5), s))
+            close(w, "bobsmith@abc", s, 5)
         a.eval("ns.Log.FoldBefore()")
         self.assertEqual(a.eval("ns.Log.Fingerprint()"), b.eval("ns.Log.Fingerprint()"))
         give, want = b.eval(f"""(function() local g, w = ns.Log.Missing(ns.Log.UnpackHave({lua_str(a.eval("ns.Log.PackHave(ns.Log.Have())"))}))

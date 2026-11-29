@@ -33,6 +33,7 @@ local Log = {
     AHEAD = 600,       -- refuse events dated more than this many seconds ahead
     RENAME_SHARE = 0.5, -- a renamed guild carries its log when this share is on the new roster (decision 10)
     VICTIMS = 20,      -- recent victims kept per row for the pages
+    WEEK = 7 * 86400,  -- folds go a fixed UTC week at a time (weeks since the epoch), so everyone's are identical
 }
 
 local function Norm(s) return (tostring(s or ""):gsub("[%s%-]", ""):lower()) end
@@ -43,7 +44,8 @@ local function Now()
 end
 local function Key(name, install) return Norm(name) .. "@" .. tostring(install) end
 local function Secret(v) return issecretvalue and issecretvalue(v) end
-Log.Norm, Log.Now, Log.Key = Norm, Now, Key
+local function WeekOf(session) return floor(session / Log.WEEK) end
+Log.Norm, Log.Now, Log.Key, Log.WeekOf = Norm, Now, Key, WeekOf
 
 local store   -- WarpathGlobal.log
 local cur     -- the circle open now, in memory; nil outside a guild
@@ -105,7 +107,7 @@ local function Origin(c, name, install)
     local o = c.byKey[key]
     if o then return o end
     o = { key = key, name = name, install = tostring(install), norm = Norm(name), idx = #c.origins + 1,
-        pmap = {}, rev = {}, maxPerson = 0, sess = {}, times = {}, perDay = {}, foldTo = {}, changes = 0,
+        pmap = {}, rev = {}, maxPerson = 0, sess = {}, times = {}, perDay = {}, foldTo = {}, closed = {}, changes = 0,
         h1 = StrHash(key, P1, 131), h2 = StrHash(key, P2, 257) }
     c.origins[o.idx], c.byKey[key] = o, o
     c.meta = true
@@ -136,18 +138,57 @@ local function Put(c, o, session, num, rec, t)
     FpAdd(c, o, session, num, 1)
 end
 
+-- A fold also stands for its seed base (the all-time figures a seed fold
+-- starts from) as one pseudo-identity, session 0 number 0, so two holders
+-- differ in the fingerprint when only one has an originator's seed fold.
 local function SetFold(c, o, raw)
     local f = P.UnpackFold(raw)
     if not f then return false end
     for s, n in pairs(o.foldTo) do for i = 1, n do FpAdd(c, o, s, i, -1) end end
-    o.foldRaw, o.fold, o.foldTo = raw, (not f.unknown) and f or nil, {}
+    if o.seedBase then FpAdd(c, o, 0, 0, -1) end
+    o.foldRaw, o.fold, o.foldTo, o.seedBase = raw, (not f.unknown) and f or nil, {}, nil
     for _, cv in ipairs(f.unknown and {} or f.covers) do
         o.foldTo[cv[1]] = cv[2]
         for i = 1, cv[2] do FpAdd(c, o, cv[1], i, 1) end
     end
+    if not f.unknown and (f.seed or 0) > 0 then o.seedBase = true FpAdd(c, o, 0, 0, 1) end
     c.changes, o.changes, c.meta = c.changes + 1, o.changes + 1, true
     return true
 end
+
+-- Detail a fold now covers goes (it's counted in the fold).
+local function DropCovered(c, o)
+    for s, n in pairs(o.foldTo) do
+        local recs = o.sess[s]
+        if recs then
+            for num in pairs(recs) do
+                if num <= n then
+                    local day = P.DayOf(o.times[s][num])
+                    c.days[day] = true
+                    o.perDay[day] = (o.perDay[day] or 1) - 1
+                    FpAdd(c, o, s, num, -1)
+                    c.count = c.count - 1
+                    recs[num], o.times[s][num] = nil, nil
+                end
+            end
+            if not next(recs) then o.sess[s], o.times[s] = nil, nil end
+        end
+    end
+    o.changes, c.changes = o.changes + 1, c.changes + 1
+end
+
+-- How far an originator is folded, as one number for Have: nil no fold,
+-- 1 a seed fold only, else 2 + the newest whole week folded.
+local function FoldMark(o)
+    if not o.foldRaw then return nil end
+    local w
+    for s in pairs(o.foldTo) do local x = WeekOf(s) if not w or x > w then w = x end end
+    return w and w + 2 or 1
+end
+Log.FoldMark = FoldMark
+-- Does a fold mark cover this session (its week is folded)?
+local function Covered(mark, session) return mark ~= nil and WeekOf(session) + 2 <= mark end
+Log.Covered = Covered
 
 -- A day string: DAYFMT, then groups of (origin index, session, count,
 -- records). Parsed whole into a list first, so a bad one adds nothing.
@@ -198,6 +239,13 @@ local function Load(id)
             SetPerson(o, n, pi)
         end
         if so.f and not SetFold(c, o, so.f) then error("fold of " .. tostring(so.n)) end
+        local cs, q = so.c or "", 1
+        while q <= #cs do
+            local s, last
+            s, q = P.RU(cs, q) if not s then error("closed sessions") end
+            last, q = P.RU(cs, q) if not last then error("closed sessions") end
+            o.closed[s] = last
+        end
     end
     for name, v in pairs(sv.forgot or {}) do c.forgot[name] = v end
     for day, raw in pairs(sv.bad or {}) do c.bad[day] = raw end
@@ -256,7 +304,11 @@ function Log.Save()
             for n in pairs(o.pmap) do keys[#keys + 1] = n end
             table.sort(keys)
             for _, n in ipairs(keys) do pm[#pm + 1] = U(n) .. U(o.pmap[n]) end
-            sv.o[i] = { n = o.name, id = o.install, p = concat(pm), f = o.foldRaw }
+            local cl, ss = {}, {}
+            for s in pairs(o.closed) do ss[#ss + 1] = s end
+            table.sort(ss)
+            for _, s in ipairs(ss) do cl[#cl + 1] = U(s) .. U(o.closed[s]) end
+            sv.o[i] = { n = o.name, id = o.install, p = concat(pm), f = o.foldRaw, c = #cl > 0 and concat(cl) or nil }
         end
     end
     if next(c.days) then
@@ -333,6 +385,7 @@ local function Merge(src, dst)
             if not o.pmap[n] then SetPerson(o, n, Intern(dst, src.people[pi])) end
         end
         if so.foldRaw and not o.foldRaw then SetFold(dst, o, so.foldRaw) end
+        for session, last in pairs(so.closed) do o.closed[session] = math.max(o.closed[session] or 0, last) end
         for session, recs in pairs(so.sess) do
             for num, rec in pairs(recs) do
                 if not Held(o, session, num) then Put(dst, o, session, num, rec, so.times[session][num]) end
@@ -360,6 +413,60 @@ local function MaybeCarry(old)
         store.circles[old].carried = cur.id
         return true
     end
+end
+
+---------------------------------------------------------------------------
+-- Closed sessions. A session is closed when its originator says so: at
+-- the next login, a session of your own in the log (the last one, saved
+-- whole at logout, or one adopted back from guildmates after a crash) is
+-- closed at the newest number held. Guildmates learn closures from Have
+-- and from Events messages and keep the highest heard. Only closed,
+-- fully held sessions fold: a fold can't otherwise tell a session that
+-- ended from one with events still to come.
+---------------------------------------------------------------------------
+
+local function IsOwn(o)
+    return o.norm == Norm(MyName()) and (o.install == store.install or o.install == "seed")
+end
+
+local function Close(c, o, session, last)
+    if type(last) ~= "number" or last < 1 or (o.closed[session] or 0) >= last then return end
+    o.closed[session], c.meta, o.changes, c.changes = last, true, o.changes + 1, c.changes + 1
+end
+
+-- Close every own session but this one at the newest number held.
+local function CloseOwn(c)
+    for _, o in ipairs(c.origins) do
+        if IsOwn(o) then
+            for s, recs in pairs(o.sess) do
+                if s ~= state.session then
+                    local top = 0
+                    for num in pairs(recs) do if num > top then top = num end end
+                    Close(c, o, s, top)
+                end
+            end
+        end
+    end
+end
+Log.CloseOwn = function() if cur then CloseOwn(cur) end end
+
+-- A closure heard from a guildmate (Have, Events).
+function Log.Close(key, session, last)
+    local o = cur and cur.byKey[key]
+    if o and type(session) == "number" then Close(cur, o, session, last) end
+end
+function Log.Closed(key, session)
+    local o = cur and cur.byKey[key]
+    return o and o.closed[session] or nil
+end
+
+-- Your newest closed session (not the seed) and its last number, or 0, 0.
+local function MyClosed()
+    if not cur then return 0, 0 end
+    local o = cur.byKey[Key(MyName(), store.install)]
+    local best, last = 0, 0
+    if o then for s, l in pairs(o.closed) do if s ~= state.session and s > best then best, last = s, l end end end
+    return best, last
 end
 
 local function MintNow(f)
@@ -419,6 +526,7 @@ local function SetCircle(id)
                 ch.seed = false
             end
         end
+        CloseOwn(cur)
     elseif not id and ch.seed == nil then
         ch.seed = 0 -- no guild at first run: nothing to seed (decision 3)
     end
@@ -480,6 +588,8 @@ end
 function Log.Circle() return cur and cur.id or nil end
 -- You as an originator: name, install ID, this session, its newest number.
 function Log.Me() return MyName(), store and store.install, state.session, state.num end
+-- Your newest closed session (not this one, not the seed) and its last number, or 0, 0.
+function Log.MyClosed() return MyClosed() end
 
 local function Visible(o) return not cur.forgot[o.norm] end
 
@@ -488,11 +598,12 @@ local function Visible(o) return not cur.forgot[o.norm] end
 -- people: packed entries ("n entry ..."), or nil; from: who sent it (the
 -- originator, or else it's a relay). Returns the number filed, or nil and
 -- why: "off", "circle", "forgotten", "stranger", "corrupt".
-function Log.File(circle, name, install, session, records, people, from)
+-- May events of this originator be filed, from this sender? Returns true
+-- and the originator (nil if new), or nil and why.
+function Log.Admit(circle, name, install, from)
     if not Log.Active() then stats.off = stats.off + 1 return nil, "off" end
     if circle ~= cur.id then stats.circle = stats.circle + 1 return nil, "circle" end
-    if type(name) ~= "string" or name == "" or type(install) ~= "string" or install == ""
-        or type(session) ~= "number" or session < 1 or session ~= floor(session) then
+    if type(name) ~= "string" or name == "" or type(install) ~= "string" or install == "" then
         stats.corrupt = stats.corrupt + 1 return nil, "corrupt"
     end
     local norm, key = Norm(name), Key(name, install)
@@ -503,6 +614,15 @@ function Log.File(circle, name, install, session, records, people, from)
         for _, x in ipairs(cur.origins) do if x.norm == norm then known = true break end end
         if not known and not Roster()[norm] then stats.stranger = stats.stranger + 1 return nil, "stranger" end
     end
+    return true, o
+end
+
+function Log.File(circle, name, install, session, records, people, from)
+    if type(session) ~= "number" or session < 1 or session ~= floor(session) then
+        if Log.Active() then stats.corrupt = stats.corrupt + 1 return nil, "corrupt" end
+    end
+    local ok, o = Log.Admit(circle, name, install, from)
+    if not ok then return nil, o end
     local recs = P.Split(records)
     local ppl = {}
     if people and people ~= "" then ppl = P.SplitPeople(people) end
@@ -535,10 +655,11 @@ function Log.File(circle, name, install, session, records, people, from)
     return filed
 end
 
--- Sorted run list { a1, b1, a2, b2, ... } of the numbers held in detail.
-local function Runs(recs)
+-- Sorted run list { a1, b1, a2, b2, ... } of the numbers held in detail
+-- (only those keep(num) accepts, when given).
+local function Runs(recs, keep)
     local nums = {}
-    for n in pairs(recs) do nums[#nums + 1] = n end
+    for n in pairs(recs) do if not keep or keep(n) then nums[#nums + 1] = n end end
     table.sort(nums)
     local out = {}
     for _, n in ipairs(nums) do
@@ -548,30 +669,82 @@ local function Runs(recs)
     return out
 end
 
-local function FoldEdge(o)
-    local edge
-    for s in pairs(o.foldTo) do if not edge or s > edge then edge = s end end
-    return edge
+---------------------------------------------------------------------------
+-- Buckets (the exchange): every event held in detail falls in the UTC day
+-- it happened, or bucket 0 when that day is older than minDay; folds and
+-- seed bases are in bucket 0 too. Two players compare a digest of their
+-- buckets first and then send Have only for the buckets that differ, so a
+-- large guild's whole Have never has to cross.
+---------------------------------------------------------------------------
+
+local function BucketOf(t, minDay)
+    local d = P.DayOf(t)
+    if minDay and d < minDay then return 0 end
+    return d
+end
+Log.BucketOf = BucketOf
+
+-- { { bucket, count, sum }, ... } newest bucket first, bucket 0 last.
+function Log.Digest(minDay)
+    local b = {}
+    local function Add(k, x) local e = b[k] or { k, 0, 0 } b[k] = e e[2], e[3] = e[2] + 1, (e[3] + x) % P1 end
+    if not cur then return {} end
+    for _, o in ipairs(cur.origins) do
+        if Visible(o) then
+            for s, recs in pairs(o.sess) do
+                local times = o.times[s]
+                for num in pairs(recs) do Add(BucketOf(times[num], minDay), (IdHash(o, s, num))) end
+            end
+            for s, top in pairs(o.foldTo) do for num = 1, top do Add(0, (IdHash(o, s, num))) end end
+            if o.seedBase then Add(0, (IdHash(o, 0, 0))) end
+        end
+    end
+    local out = {}
+    for _, e in pairs(b) do out[#out + 1] = e end
+    table.sort(out, function(x, y) if (x[1] == 0) ~= (y[1] == 0) then return y[1] == 0 end return x[1] > y[1] end)
+    return out
+end
+function Log.PackDigest(list)
+    local out = { U(#list) }
+    for _, e in ipairs(list) do out[#out + 1] = U(e[1]) .. U(e[2]) .. U(e[3]) end
+    return concat(out)
+end
+function Log.UnpackDigest(str)
+    local ok, list = pcall(function()
+        local i, list = 1, {}
+        local function N() local v v, i = P.RU(str, i) if not v then error("cut") end return v end
+        for _ = 1, N() do list[#list + 1] = { N(), N(), N() } end
+        if i ~= #str + 1 then error("trailing") end
+        return list
+    end)
+    if ok then return list end
 end
 
--- What you hold: { [originator key] = { n = name, id = install, f = the
--- newest session folded or nil, s = { [session] = { a1, b1, ... } } } }.
-function Log.Have()
+-- What you hold: { [originator key] = { n = name, id = install, f = its
+-- fold mark (FoldMark) or nil, s = { [session] = { a1, b1, ... } },
+-- c = { [session] = closed at } } }. set: only events in those buckets
+-- (and the fold mark only with bucket 0); nil for everything.
+local function HaveIn(set, minDay)
     local have = {}
     if not cur then return have end
     for _, o in ipairs(cur.origins) do
         if Visible(o) then
-            local e = { n = o.name, id = o.install, f = FoldEdge(o), s = {} }
+            local e = { n = o.name, id = o.install, f = (not set or set[0]) and FoldMark(o) or nil, s = {}, c = {} }
+            local any = e.f ~= nil
             for session, recs in pairs(o.sess) do
-                if next(recs) then e.s[session] = Runs(recs) end
+                local times = o.times[session]
+                local r = Runs(recs, set and function(n) return set[BucketOf(times[n], minDay)] end or nil)
+                if #r > 0 then e.s[session], e.c[session], any = r, o.closed[session], true end
             end
-            have[o.key] = e
+            if any or not set then have[o.key] = e end
         end
     end
     return have
 end
+function Log.Have(set, minDay) return HaveIn(set, minDay) end
 
--- Have as text, and back (nil when malformed).
+-- Have as text, and back (nil when malformed). Per session: closed at
+-- (0: open), then the runs.
 function Log.PackHave(have)
     local keys, out = {}, {}
     for k in pairs(have) do keys[#keys + 1] = k end
@@ -585,7 +758,7 @@ function Log.PackHave(have)
         out[#out + 1] = P.Str(e.n) .. P.Str(e.id) .. U(e.f or 0) .. U(#ss)
         for _, s in ipairs(ss) do
             local r = e.s[s]
-            out[#out + 1] = U(s) .. U(#r / 2)
+            out[#out + 1] = U(s) .. U(e.c and e.c[s] or 0) .. U(#r / 2)
             for i = 1, #r, 2 do out[#out + 1] = U(r[i]) .. U(r[i + 1] - r[i]) end
         end
     end
@@ -598,11 +771,11 @@ function Log.UnpackHave(str)
         local function T() local v v, i = P.RStr(str, i) if not v then error("cut") end return v end
         for _ = 1, N() do
             local name, id, f = T(), T(), N()
-            local e = { n = name, id = id, f = f > 0 and f or nil, s = {} }
+            local e = { n = name, id = id, f = f > 0 and f or nil, s = {}, c = {} }
             for _ = 1, N() do
-                local s, r = N(), {}
+                local s, cl, r = N(), N(), {}
                 for _ = 1, N() do local a = N() r[#r + 1] = a r[#r + 1] = a + N() end
-                e.s[s] = r
+                e.s[s], e.c[s] = r, cl > 0 and cl or nil
             end
             have[Key(name, id)] = e
         end
@@ -635,33 +808,40 @@ Log.Minus = Minus
 -- Against another player's Have: give = what you hold that they lack,
 -- newest sessions first; want = what they hold that you lack. Each entry:
 -- { key, n = name, id = install, session, from, to }; want also gets
--- { key, n, id, fold = true } where their fold is ahead of yours.
-function Log.Missing(their)
-    local give, want = {}, {}
-    if not cur or type(their) ~= "table" then return give, want end
-    local mine = Log.Have()
+-- { key, n, id, fold = true } where their fold is ahead of yours; folds
+-- (third) lists the keys whose fold you hold ahead of theirs. set, minDay:
+-- compare only those buckets (their Have was made for the same ones).
+-- Closures in their Have are learned on the way.
+function Log.Missing(their, set, minDay)
+    local give, want, folds = {}, {}, {}
+    if not cur or type(their) ~= "table" then return give, want, folds end
+    for key, t in pairs(their) do
+        local o = cur.byKey[key]
+        if o then for s, cl in pairs(t.c or {}) do Close(cur, o, s, cl) end end
+    end
+    local mine = HaveIn(set, minDay)
     for key, e in pairs(mine) do
         local t = their[key]
         for session, runs in pairs(e.s) do
-            if not (t and t.f and session <= t.f) then
+            if not (t and Covered(t.f, session)) then
                 local r = Minus(runs, t and t.s[session])
                 for i = 1, #r, 2 do
                     give[#give + 1] = { key = key, n = e.n, id = e.id, session = session, from = r[i], to = r[i + 1] }
                 end
             end
         end
+        if e.f and (not set or set[0]) and e.f > (t and t.f or 0) then folds[#folds + 1] = key end
     end
     for key, t in pairs(their) do
         local o = cur.byKey[key]
         if not (o and cur.forgot[o.norm]) and not cur.forgot[Norm(t.n)] then
-            local e = mine[key]
-            local edge = e and e.f
+            local edge = o and FoldMark(o)
             if t.f and (not edge or t.f > edge) then
                 want[#want + 1] = { key = key, n = t.n, id = t.id, fold = true }
             end
             for session, runs in pairs(t.s) do
-                if not (edge and session <= edge) then
-                    local r = Minus(runs, e and e.s[session])
+                if not Covered(edge, session) and not Covered(t.f, session) then
+                    local r = Minus(runs, o and o.sess[session] and Runs(o.sess[session]) or nil)
                     for i = 1, #r, 2 do
                         want[#want + 1] = { key = key, n = t.n, id = t.id, session = session, from = r[i], to = r[i + 1] }
                     end
@@ -676,27 +856,48 @@ function Log.Missing(their)
     end
     table.sort(give, Newest)
     table.sort(want, Newest)
-    return give, want
+    table.sort(folds)
+    return give, want, folds
 end
 
--- "count.sum1.sum2" over every identity held, detail and folded alike.
+-- The numbers 1..top of one originator's session that you don't hold, as
+-- runs (all of them for an originator you don't know).
+function Log.Lacking(key, session, top)
+    if not cur or type(top) ~= "number" or top < 1 then return {} end
+    local o = cur.byKey[key]
+    if o and cur.forgot[o.norm] then return {} end
+    if not o then return { 1, top } end
+    local f = o.foldTo[session]
+    if f and f >= top then return {} end
+    local held = o.sess[session] and Runs(o.sess[session]) or {}
+    if f then table.insert(held, 1, f) table.insert(held, 1, 1) end
+    return Minus({ 1, top }, held)
+end
+
+-- Sessions of an originator you hold in detail, newest first.
+function Log.Sessions(key)
+    local o = cur and cur.byKey[key]
+    local out = {}
+    if not o or not Visible(o) then return out end
+    for s in pairs(o.sess) do out[#out + 1] = s end
+    table.sort(out, function(a, b) return a > b end)
+    return out
+end
+
+-- "count.sum1.sum2" over every identity held, detail and folded alike
+-- (and seed bases).
 function Log.Fingerprint()
     if not cur then return "0" end
     local a, b, n = cur.fp1, cur.fp2, cur.fpn
+    local function Sub(o, s, num)
+        local x, y = IdHash(o, s, num)
+        a, b, n = (a - x) % P1, (b - y) % P2, n - 1
+    end
     for _, o in ipairs(cur.origins) do
         if not Visible(o) then
-            for s, recs in pairs(o.sess) do
-                for num in pairs(recs) do
-                    local x, y = IdHash(o, s, num)
-                    a, b, n = (a - x) % P1, (b - y) % P2, n - 1
-                end
-            end
-            for s, top in pairs(o.foldTo) do
-                for num = 1, top do
-                    local x, y = IdHash(o, s, num)
-                    a, b, n = (a - x) % P1, (b - y) % P2, n - 1
-                end
-            end
+            for s, recs in pairs(o.sess) do for num in pairs(recs) do Sub(o, s, num) end end
+            for s, top in pairs(o.foldTo) do for num = 1, top do Sub(o, s, num) end end
+            if o.seedBase then Sub(o, 0, 0) end
         end
     end
     return U(n) .. "." .. U(a) .. "." .. U(b)
@@ -854,54 +1055,85 @@ end
 
 ---------------------------------------------------------------------------
 -- Folding past the detail window (phase 3; tested, nothing calls it yet).
--- Per originator, whole sessions only, oldest first, only sessions held
--- complete (1 to their newest number) whose every event is before cutoff
--- (a server-time date boundary) and of a known version. The first session
--- that can't fold stops that originator's folding.
+-- Per originator, a fixed UTC week at a time (a session belongs to the
+-- week it started in), oldest first, each week folded onto the fold of
+-- the weeks before it. A week folds only when it ended before cutoff and
+-- every session in it is closed and held whole (1 to its closed number,
+-- nothing more) with every event of a known version. Folding the same
+-- events therefore gives the same bytes whoever does it and on whatever
+-- day: the per-enemy cut is made at the same week boundaries for everyone.
+-- The first week that can't fold stops that originator's folding. A seed
+-- originator folds only on top of its seed fold.
 ---------------------------------------------------------------------------
+
+local function WeekReady(o, sessions)
+    local events = {}
+    for _, s in ipairs(sessions) do
+        local recs, last, n = o.sess[s], o.closed[s], 0
+        if not last then return nil end
+        for num, rec in pairs(recs) do
+            n = n + 1
+            if num > last then return nil end
+            local e = P.Unpack(rec, s)
+            if not e or e.unknown then return nil end
+            e.session = s
+            events[#events + 1] = e
+        end
+        if n ~= last then return nil end
+    end
+    table.sort(events, function(a, b)
+        if a.session ~= b.session then return a.session < b.session end
+        return a.num < b.num
+    end)
+    return events
+end
 
 function Log.FoldBefore(cutoff)
     if not cur then return 0 end
     cutoff = cutoff or (P.DayOf(Now()) - Log.WINDOW_DAYS) * 86400
     local folded = 0
     for _, o in ipairs(cur.origins) do
-        local ss = {}
-        for s in pairs(o.sess) do ss[#ss + 1] = s end
-        table.sort(ss)
-        local events, done = {}, {}
-        for _, s in ipairs(ss) do
-            local recs, top, n, ok = o.sess[s], 0, 0, true
-            local list = {}
-            for num, rec in pairs(recs) do
-                n = n + 1
-                if num > top then top = num end
-                local e = P.Unpack(rec, s)
-                if not e or e.unknown or e.t >= cutoff then ok = false break end
-                e.session = s
-                list[#list + 1] = e
-            end
-            if not ok or n ~= top or n == 0 then break end
-            table.sort(list, function(a, b) return a.num < b.num end)
-            for _, e in ipairs(list) do events[#events + 1] = e end
-            done[#done + 1] = s
-        end
-        if #events > 0 then
-            local f = P.FoldEvents(events, function(n) return PersonOf(cur, o, n) end, o.fold)
-            for _, s in ipairs(done) do
-                for num in pairs(o.sess[s]) do
-                    local day = P.DayOf(o.times[s][num])
-                    cur.days[day] = true
-                    o.perDay[day] = o.perDay[day] - 1
-                    FpAdd(cur, o, s, num, -1)
-                    cur.count = cur.count - 1
+        if o.install ~= "seed" or o.fold then
+            local mark = FoldMark(o) or 1
+            local weeks, list = {}, {}
+            for s in pairs(o.sess) do
+                local w = WeekOf(s)
+                if w + 2 > mark then
+                    if not weeks[w] then weeks[w] = {} list[#list + 1] = w end
+                    table.insert(weeks[w], s)
                 end
-                o.sess[s], o.times[s] = nil, nil
             end
-            SetFold(cur, o, P.PackFold(f))
-            folded = folded + #events
+            table.sort(list)
+            for _, w in ipairs(list) do
+                if (w + 1) * Log.WEEK > cutoff then break end
+                table.sort(weeks[w])
+                local events = WeekReady(o, weeks[w])
+                if not events then break end
+                local f = P.FoldEvents(events, function(n) return PersonOf(cur, o, n) end, o.fold)
+                SetFold(cur, o, P.PackFold(f))
+                DropCovered(cur, o)
+                folded = folded + #events
+            end
         end
     end
     return folded
+end
+
+-- A fold received from a guildmate (an Events message's sibling, "F"):
+-- taken only when it reaches further than yours, and the detail it covers
+-- goes. Returns true when taken, or nil and why (as Log.File).
+function Log.FileFold(circle, name, install, raw, from)
+    local ok, o = Log.Admit(circle, name, install, from)
+    if not ok then return nil, o end
+    local f = P.UnpackFold(raw)
+    if not f or f.unknown then stats.corrupt = stats.corrupt + 1 return nil, "corrupt" end
+    local probe = { foldRaw = raw, foldTo = {} }
+    for _, cv in ipairs(f.covers) do probe.foldTo[cv[1]] = cv[2] end
+    if (FoldMark(probe) or 0) <= (o and FoldMark(o) or 0) then stats.dup = stats.dup + 1 return false end
+    o = o or Origin(cur, name, install)
+    SetFold(cur, o, raw)
+    DropCovered(cur, o)
+    return true
 end
 
 -- For tests and the seed: the open circle in memory.

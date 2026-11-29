@@ -720,7 +720,6 @@ local function OnKill(full, short, class)
         k.entry = ns.CampaignKill({ n = short, f = full, c = class, z = mapID, x = m[1], y = m[2],
             t = m[3], tag = tag, st = session.streak, grudge = k.grudge, lv = info.lv, ra = info.ra, gu = info.gu,
             mk = m.mk, ft = k.feat })
-        Share("K", mapID, m[1], m[2], nil, kfields)
     end
     -- a guildmate who also got credit may have said it already (3.8.3);
     -- your own chat line waits for anyone else with credit (3.8.4)
@@ -730,8 +729,10 @@ local function OnKill(full, short, class)
         -- guild log marks your kill shared (counted on your row, not twice
         -- in guild totals)
         local heard = ns.NoteKill(short, mapID, m[1], m[2], nil, myName, line, m)
-        ns.Log.Mint("K", { map = mapID, x = m[1], y = m[2], lv = info.lv, shared = heard or nil,
+        local ls, ln = ns.Log.Mint("K", { map = mapID, x = m[1], y = m[2], lv = info.lv, shared = heard or nil,
             tier = m.mk, feat = k.feat, person = { name = full or short, class = class, race = info.ra, guild = info.gu } })
+        -- guild sync: the kill goes out with its identity in the war log
+        Share("K", mapID, m[1], m[2], nil, kfields .. ns.Exchange.LiveFields(ls, ln))
     elseif line then ns.Print(line) end
     if k.grudge then ns.Grudge.OnKill(full, mapID, true) end
 
@@ -896,9 +897,9 @@ local function OnDeath()
             ns.AddDeathHeat(mapID, m[1], m[2], 1)
             ns.Ground.Forget(mapID)
             pendingAvenge = { mapID = mapID, mark = m, at = GetTime() }
-            Share("D", mapID, m[1], m[2], nil, fields)
-            ns.Log.Mint("D", { map = mapID, x = m[1], y = m[2], lv = ki.lv, pvp = true, streak = streak,
+            local ls, ln = ns.Log.Mint("D", { map = mapID, x = m[1], y = m[2], lv = ki.lv, pvp = true, streak = streak,
                 person = killer and { name = killer.full or killer.short, class = killer.class, race = ki.ra, guild = ki.gu } })
+            Share("D", mapID, m[1], m[2], nil, fields .. ns.Exchange.LiveFields(ls, ln))
         end
     else
         Feats.OnDied(false)

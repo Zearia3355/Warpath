@@ -19,6 +19,7 @@ Sync.lua
 LogPack.lua
 Log.lua
 LogSeed.lua
+Exchange.lua
 Grudge.lua
 Overlay.lua
 Feats.lua
