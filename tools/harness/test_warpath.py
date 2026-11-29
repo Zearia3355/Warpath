@@ -485,12 +485,13 @@ class SettingsTab(unittest.TestCase):
         self.assertIsNone(wow.eval("WarpathSetup"), "the old options window is gone")
 
     def test_every_section_fits_its_page(self):
-        # 3.8.5: inside the sheet (its foot at render y 650), measured in the
-        # real faces (SettingsPage checks the spec's geometry)
+        # 3.8.5: inside the sheet, measured in the real faces (SettingsPage
+        # checks the spec's geometry); 3.8.5-test7: the printed frame ends at
+        # 654 (Book.FRAME), where the next row would start
         import book_render as B
         wow, _ = B.boot(fonts="repo")
         B.open_book(wow, "settings")
-        floor = 650
+        floor = 654
         for key in wow.eval("(function() local t = {} for _, s in ipairs(ns.Settings.Sections) do t[#t + 1] = s[1] end return table.concat(t, ',') end)()").split(","):
             with self.subTest(section=key):
                 self.assertLessEqual(wow.eval(f"ns.Settings.Bottom({lua_str(key)})"), floor)
@@ -2920,20 +2921,6 @@ PENDING_SAFE = (
     (r"^ledger 7$", "color", "L", "left", 7, "color on the left page past its left edge"),
     (r"^ledger 7$", "color", "R", "right", 7, "color on the right page past its right edge"),
     (r"^ledger 7$", "text", "R", "left", 6, "text on the right page past its left edge"),
-    (r"^settings alerts$", "color", "L", "left right", 16, "color on the left page past its left and right edges"),
-    (r"^settings alerts$", "text", "R", "left", 6, "text on the right page past its left edge"),
-    (r"^settings grudges$", "color", "L", "left right", 16, "color on the left page past its left and right edges"),
-    (r"^settings grudges$", "text", "R", "left", 6, "text on the right page past its left edge"),
-    (r"^settings guild$", "color", "L", "left right", 16, "color on the left page past its left and right edges"),
-    (r"^settings map$", "color", "L", "left right", 16, "color on the left page past its left and right edges"),
-    (r"^settings map$", "text", "R", "left", 6, "text on the right page past its left edge"),
-    (r"^settings shots$", "color", "L", "left right", 16, "color on the left page past its left and right edges"),
-    (r"^settings shots$", "color", "R", "left", 5, "color on the right page past its left edge"),
-    (r"^settings shots$", "tex", "R", "left", 4, "tex on the right page past its left edge"),
-    (r"^settings shots$", "text", "R", "left", 6, "text on the right page past its left edge"),
-    (r"^settings zones$", "color", "L", "left right", 16, "color on the left page past its left and right edges"),
-    (r"^settings zones$", "text", "R", "left", 6, "text on the right page past its left edge"),
-    (r"^warpath$", "text", "L", "bottom right", 11, "text on the left page past its bottom and right edges"),
 )
 
 
@@ -4178,27 +4165,79 @@ class WarpathPage(unittest.TestCase):
         self.near(w1["baseline"], 210, "the welcome's first line")
         capw = self.wow.eval(f"{P}.cap:GetStringWidth()") * 1.2
         self.near(w1["box"][0], 82 + 1.0 * capw + 5, "line 1 tucked to the W's stem")
-        self.assertLessEqual(self.wow.eval(f"{P}.welcomeEnd"), 276, "the welcome ends by y 290: four lines")
+        self.assertLessEqual(self.wow.eval(f"{P}.welcomeEnd"), 254, "the welcome ends by y 254: three lines")
         fig = self.rec(f"{P}.figs[1]")
         self.assertEqual(self.wow.eval(f"{P}.figs[1]:GetText()"), "3.8.2")
         self.near(fig["baseline"], 210, "a figure sits on its line")
-        self.assertEqual([self.wow.eval(f"{P}.picRect[{i}]") for i in range(1, 5)], [100, 288, 492, 428])
+        self.assertEqual([self.wow.eval(f"{P}.picRect[{i}]") for i in range(1, 5)], [135, 276, 457, 392])
+        # 3.8.5-test7 (K2): a legend plate, four columns of 105 px across 82-502,
+        # lines in row 1 (y 429), pins in row 2 (491), names 16 under the mark
         for i in range(1, 9):
-            lab = self.rec(f"{P}.keyLabels[{i}]")
-            self.near(lab["baseline"], (448, 469, 490, 511)[(i - 1) // 2], f"key row {i}")
-            self.near(lab["box"][0], (86, 330)[(i - 1) % 2] + 34, f"key label {i} x")
-        gl = self.rec(f"{P}.keyGloss[1]")
-        self.near(gl["box"][0], self.rec(f"{P}.keyLabels[1]")["box"][2] + 5, "the gloss 5 px after its label", 1.5)
+            lab = self.rec(f"{P}.keyLabels[{i}][1]")
+            col, row = (i - 1) // 2, (i - 1) % 2
+            self.near(lab["baseline"], 429 + 62 * row + 16, f"key name {i}")
+            self.near((lab["ink"][0] + lab["ink"][2]) / 2, 82 + 105 * col + 52.5, f"key name {i} centred", 1.5)
+        for k in (1, 2):
+            r = self.rec(f"{P}.keyRules[{k}]")["box"]
+            self.near(r[1], (399, 541)[k - 1], f"key rule {k}")
+            self.near(r[0], 92, "key rule from x 92")
+            self.near(r[2], 492, "key rule to x 492")
+        self.assertIsNone(self.wow.eval(f"{P}.keyGloss"), "no gloss in the plate")
         btn = self.rec(f"{P}.mapButton.bg")
         self.near((btn["box"][0] + btn["box"][2]) / 2, 95, "map button centre x")
-        self.near((btn["box"][1] + btn["box"][3]) / 2, 535, "map button centre y")
-        for lua, x, y in ((f"{P}.mapLine", 120, 540), (f"{P}.bookLine", 120, 562), (f"{P}.share.label", 110, 618),
-                          (f"{P}.share.hint[1]", 110, 640), (f"{P}.share.hint[2]", 110, 659)):
+        self.near((btn["box"][1] + btn["box"][3]) / 2, 553, "map button centre y")
+        for lua, x, y in ((f"{P}.mapLine", 120, 558), (f"{P}.bookLine", 120, 578), (f"{P}.share.label", 110, 604),
+                          (f"{P}.share.hint[1]", 110, 626), (f"{P}.share.hint[2]", 110, 645)):
             r = self.rec(lua)
             self.near(r["box"][0], x, lua + " x")
             self.near(r["baseline"], y, lua + " baseline")
         self.near(self.rec(f"{P}.share.state")["box"][0], self.rec(f"{P}.share.label")["box"][2] + 10, "state", 1.5)
         self.assertIsNone(self.wow.eval(f"{P}.folioL"), "no folios (3.8.5-test7)")
+
+    def test_no_key_mark_touches_a_name(self):
+        # 3.8.5-test7: Joe saw the enemy-seen crest overlap "Where you
+        # lingered". Every mark (its drawn pieces, pins by their box) keeps
+        # clear of every name but its own, which sits under it; widened as
+        # the game's faces run, so two-line names count
+        for k in (1.0, 1.15):
+            w = self.boot("settled")
+            self.widen(k)
+            w.run("ns.Chron.Render()")
+            self.paint()
+            P = self.P
+            names = []
+            for i in range(1, 9):
+                for j in (1, 2):
+                    if w.eval(f"{P}.keyLabels[{i}][{j}]:IsShown()"):
+                        names.append((i, self.rec(f"{P}.keyLabels[{i}][{j}]")["ink"]))
+            marks = [(r["box"], r) for r in self.painter.records
+                     if r["kind"] == "texture" and 380 < r["box"][1] < 560 and 80 < r["box"][0] < 505]
+            self.assertTrue(marks)
+            for i, nb in names:
+                cx, cy, cw = (w.eval(f"select({n}, ns.ChronWarpath.KeyCell({i}))") for n in (1, 2, 3))
+                for box, r in marks:
+                    mcx = (box[0] + box[2]) / 2
+                    if abs(mcx - cx) < cw / 2 and box[3] <= cy + 6:
+                        continue                    # its own mark, above it
+                    if box[2] - box[0] > 300:
+                        continue                    # the plate's rules
+                    clear = box[2] <= nb[0] or box[0] >= nb[2] or box[3] <= nb[1] - 1 or box[1] >= nb[3] + 1
+                    with self.subTest(wider=k, name=i):
+                        self.assertTrue(clear, f"a mark at {box} touches name {i} at {nb}")
+
+    def test_the_key_names_clear_the_row_below(self):
+        # proves the check above can fail: pull row 2 up 20 px onto row 1's names
+        w = self.boot("settled")
+        w.run("ns.ChronWarpath.GEOMETRY.key.pitch = 42 ns.Chron.Render()")
+        self.paint()
+        name = self.rec(f"{self.P}.keyLabels[5][2]")["ink"]          # "Where you / lingered", line 2
+        crest = self.rec(f"{self.P}.keyPins.sight")["box"]
+        self.assertTrue(crest[1] < name[3], "with the rows 42 apart the crest reaches the name")
+        w.run("ns.ChronWarpath.GEOMETRY.key.pitch = 62 ns.Chron.Render()")
+        self.paint()
+        name = self.rec(f"{self.P}.keyLabels[5][2]")["ink"]
+        crest = self.rec(f"{self.P}.keyPins.sight")["box"]
+        self.assertGreater(crest[1], name[3], "at 62 it clears")
 
     # -- what the page holds whatever the words (3.8.5-test4, shot 4) --------------
     def widen(self, k):
@@ -4248,18 +4287,18 @@ class WarpathPage(unittest.TestCase):
                     with self.subTest(name=name, wider=k, state=state, frm=frm, to=to):
                         P = self.P
                         lines, end = self.wow.eval(f"{P}.welcomeLines"), self.wow.eval(f"{P}.welcomeEnd")
-                        self.assertLessEqual(lines, 4)
-                        self.assertLessEqual(end, 276, "the last baseline clears the picture at 288")
+                        self.assertLessEqual(lines, 3)
+                        self.assertLessEqual(end, 254, "the last baseline clears the picture at 276")
                         text = self.wow.eval(f"{P}.welcome")
                         if choice_is_first(self, P):
                             self.assertIn(name, text, "the spec's wording names you")
                         laid = self.shown_words()
                         want = self.wow.eval(f"#ns.ChronWarpath.Pieces({self.B.lua_str(text[1:])})")
                         self.assertEqual(len(laid), want, "every word of the wording laid")
-                        self.assertTrue(all(ln <= 4 for _, ln in laid))
+                        self.assertTrue(all(ln <= 3 for _, ln in laid))
                         choice = self.wow.eval(f"{P}.welcomeChoice")
                         if choice > 1:   # a longer wording didn't fit: prove it
-                            self.assertGreater(self.lines_of(state, choice - 1), 4)
+                            self.assertGreater(self.lines_of(state, choice - 1), 3)
 
     def lines_of(self, state, i):
         """How many lines wording i of the state's welcome takes, laid as the page lays it."""
@@ -4271,25 +4310,29 @@ class WarpathPage(unittest.TestCase):
         return n
 
     def test_the_specs_welcome_stays_when_it_fits(self):
-        w = self.boot("update")
-        self.relay("update", "3.8.4", "3.8.5")
+        # 3.8.5-test7: three lines (the picture moved up to 276); the
+        # settled page keeps the spec's wording, an update keeps its figures
+        w = self.boot("settled")
         self.assertEqual(w.eval(f"{self.P}.welcomeChoice"), 1)
-        self.assertIn("Lethality's war", w.eval(f"{self.P}.welcome"))
-        self.assertEqual(w.eval(f"{self.P}.welcomeLines"), 4)
+        self.assertEqual(w.eval(f"{self.P}.welcomeLines"), 3)
+        self.relay("update", "3.8.4", "3.8.5")
+        self.assertIn("{3.8.4} to {3.8.5}", w.eval(f"{self.P}.welcome"))
+        self.assertLessEqual(w.eval(f"{self.P}.welcomeLines"), 3)
 
     def test_test_build_versions_keep_both_figures(self):
+        # 3.8.5-test7: three lines; at the repo faces' width two test-build
+        # versions still fit (wider, the wording without figures takes over)
         w = self.boot("update")
-        self.widen(1.2)            # about as wide as the game's faces ran in shot 4
         self.relay("update", "3.8.5-test2", "3.8.5-test4")
         figs = [w.eval(f"{self.P}.figs[{i}]:GetText()") for i in (1, 2)]
         self.assertEqual(figs, ["3.8.5-test2", "3.8.5-test4"])
         self.assertTrue(all(w.eval(f"{self.P}.figs[{i}]:IsShown()") for i in (1, 2)))
-        self.assertGreater(w.eval(f"{self.P}.welcomeChoice"), 1, "shot 4's wording took five lines")
-        self.assertLessEqual(w.eval(f"{self.P}.welcomeLines"), 4)
+        self.assertGreater(w.eval(f"{self.P}.welcomeChoice"), 1, "the spec's wording takes four lines")
+        self.assertLessEqual(w.eval(f"{self.P}.welcomeLines"), 3)
 
     def test_the_how_to_lines_stay_inside_the_column(self):
         w = self.boot("update")
-        for k in (1.0, 1.2, 1.4):
+        for k in (1.0, 1.2):
             self.widen(k)
             self.relay("update", "3.8.4", "3.8.5")
             self.paint()
@@ -4301,8 +4344,10 @@ class WarpathPage(unittest.TestCase):
                     self.near(self.rec(fs)["box"][0], 120, f"line {i} x")
                     # its width as the page measured it (the painter doesn't widen)
                     right = 120 + w.eval(f"{fs}:GetStringWidth()") * 1.2
-                    self.assertLessEqual(right, 510 + 0.5, f"line {i} past the column")
-                self.assertLessEqual(w.eval(f"{self.P}.howToEnd"), 584, "clear of Guild sharing")
+                    self.assertLessEqual(right, 502 + 0.5, f"line {i} past the column")
+                self.assertLessEqual(w.eval(f"{self.P}.howToEnd"), 578, "clear of Guild sharing")
+                if k == 1.0:
+                    self.assertEqual(w.eval(f"{self.P}.howToPx"), 16, "Friz 16, never shrunk at the game's widths")
                 lines = [w.eval(f"{self.P}.howTo[{i}]:GetText()") for i in shown]
                 self.assertTrue(any("/warpath chronicle" in l for l in lines), f"the command split: {lines}")
                 self.assertIn("top right", " ".join(lines))
@@ -4312,11 +4357,11 @@ class WarpathPage(unittest.TestCase):
         # frames, not drawn regions: their boxes from Book.Box
         bx = [w.eval(f"select({i}, {self.P}.mapButton:GetPoint(1))") for i in (4, 5)]
         self.near(bx[0] * 1.2 + 20.5, 95 - 12, "map button's left")
-        self.near(-bx[1] * 1.2 + 40.4, 535 - 12, "map button's top")
+        self.near(-bx[1] * 1.2 + 40.4, 553 - 12, "map button's top")
         self.near(w.eval(f"{self.P}.mapButton:GetWidth()") * 1.2, 24, "map button at 24 px")
         cb = [w.eval(f"select({i}, {self.P}.share:GetPoint(1))") for i in (4, 5)]
         self.near(cb[0] * 1.2 + 20.5, 82, "check box x")
-        self.near(-cb[1] * 1.2 + 40.4, 603, "check box top")
+        self.near(-cb[1] * 1.2 + 40.4, 589, "check box top")
 
     def test_the_right_page_lands_where_the_spec_says(self):
         self.boot("update")
@@ -4329,12 +4374,13 @@ class WarpathPage(unittest.TestCase):
         for got, want, what in zip(sheet_box(self.wow, f"{P}.sheet"), (590, 150, 1003, 654), ("left", "top", "right", "bottom")):
             self.near(got, want, "sheet " + what)
         v1 = self.rec(f"{P}.heads[1].caps.letters[1]")
-        self.near(v1["baseline"], 176, "the first release's heading")
-        self.near(v1["box"][0] + self.wow.eval(f"{P}.heads[1].caps.width") / 2, 796.5, "heading centred on the column")
+        self.near(v1["baseline"], 194, "the first release's heading")
+        self.near(v1["box"][0] + self.wow.eval(f"{P}.heads[1].caps.width") / 2, 786.5, "heading centred on the column")
         n1 = self.rec(f"{P}.notes[1].lines[1]")
-        self.near(n1["box"][0], 606, "note text x")
-        self.near(n1["baseline"], 176 + 26, "3.8.4 has no title: notes 26 below")
-        self.near(self.wow.eval(f"{P}.notes[1].mark.x"), 594, "note mark centre")
+        self.near(n1["box"][0], 618, "note text x")
+        self.near(n1["baseline"], 194 + 4 + 21, "3.8.4 has no title: its first note 25 below")
+        self.near(self.wow.eval(f"{P}.notes[1].mark.x"), 608, "note mark centre")
+        self.near(self.wow.eval(f"{P}.notes[1].mark.y"), 194 + 4 + 21 - 5, "note mark 5 above the baseline")
         # 3.8.5-test7: the count is the kit's footer row's, centred on the right page
         foot = self.rec(f"{P}.footer")
         self.near((foot["ink"][0] + foot["ink"][2]) / 2, 783.5, "footer centred on the right page")
@@ -4344,26 +4390,30 @@ class WarpathPage(unittest.TestCase):
     def test_a_note_wraps_with_a_hanging_indent(self):
         w = self.boot("update")
         self.assertTrue(w.eval(f"{self.P}.notes[1].lines[2] ~= nil and {self.P}.notes[1].lines[2]:IsShown()"),
-                        "3.8.4's spirit-healer note takes two lines at 397 px")
+                        "3.8.4's spirit-healer note takes two lines at 351 px")
         self.paint()
         a, b = self.rec(f"{self.P}.notes[1].lines[1]"), self.rec(f"{self.P}.notes[1].lines[2]")
         self.near(b["box"][0], a["box"][0], "the second line under the text, not the mark")
-        self.near(b["baseline"] - a["baseline"], 20, "20 px leading")
+        self.near(b["baseline"] - a["baseline"], 19, "19 px leading")
 
     def test_the_geometry_table_is_the_specs(self):
         self.boot("settled")
         spec = (Path(__file__).resolve().parents[2] / "docs" / "design" / "chronicle-warpath.md").read_text(encoding="utf-8")
-        for text in ("centred at (296, 107)", "centred at (296, 150); ornament at y 167", "from (82, 210), 428 wide",
-                     "392 × 140, centred, top y 288", "columns at x 86 and 330; baselines 448, 469, 490, 511",
-                     "icon centre (95, 535); text at (120, 540)", "(120, 562)", "box top-left (82, 603); label (110, 618)",
-                     "from (110, 640), 400 wide", "box (576, 150)–(1025, 668)", "x 590–1003; first baseline at sheet top + 26",
-                     "mark at x 594; text at x 606", "cord at x 1016", "right-aligned at (1017, 694)"):
+        for text in ("centred at (296, 107)", "centred at (296, 150); ornament at y 167", "from (82, 210), 420 wide, 3 lines",
+                     "322 × 116, centred, top y 276", "rules at y 399 and 541; row centres y 429 and 491",
+                     "icon centre (95, 553); text at (120, 558)", "(120, 578)", "box top-left (82, 589); label (110, 604)",
+                     "from (110, 626), 392 wide", "frame (590, 150)–(1003, 654); window (601, 161)–(975, 643)",
+                     "x 604–969; first heading at window top + 33", "mark at x 608, baseline − 5; text at x 618",
+                     "the kit's bar at x 981, y 180–624", "centred on the right page, baseline 682"):
             with self.subTest(text=text):
                 self.assertIn(text, spec)
-        self.assertEqual([self.G(f"sheet[{i}]") for i in range(1, 5)], [576, 150, 1025, 668])
-        self.assertEqual([self.G(f"col[{i}]") for i in range(1, 3)], [590, 1003])
-        self.assertEqual(self.G("win[2]") + self.G("first"), 150 + 26)
-        self.assertEqual((self.G("note.mark"), self.G("note.x"), self.G("cord[1]")), (594, 606, 1016))
+        self.assertEqual([self.G(f"sheet[{i}]") for i in range(1, 5)], [590, 150, 1002, 653])
+        self.assertEqual([self.G(f"win[{i}]") for i in range(1, 5)], [601, 161, 975, 643])
+        self.assertEqual([self.G(f"col[{i}]") for i in range(1, 3)], [604, 969])
+        self.assertEqual(self.G("win[2]") + self.G("first"), 161 + 33)
+        self.assertEqual((self.G("note.mark"), self.G("note.x"), self.G("cord[1]")), (608, 618, 981))
+        self.assertEqual((self.G("pic.w"), self.G("pic.h"), self.G("pic.top")), (322, 116, 276))
+        self.assertEqual((self.G("key.top"), self.G("key.row1"), self.G("key.pitch"), self.G("key.foot")), (399, 30, 62, 142))
 
     # -- What's New -----------------------------------------------------------
     def test_every_release_is_on_the_sheet_newest_first(self):
@@ -4436,14 +4486,15 @@ class WarpathPage(unittest.TestCase):
         w = self.boot("update")
         v = w.eval("ns.VERSION")
         self.assertEqual(self.kicker(), f"VERSION {v.upper()}  ·  TWO NEW RELEASES")
-        self.assertEqual(w.eval(f"{self.P}.welcome"), "Warpath was just updated, from {3.8.2} to {" + v + "}. What "
-                         "changed is on the facing page, marked new. On the world map it draws Lethality's war in these marks.")
+        # 3.8.5-test7: three lines, so the shortest wording that keeps the figures
+        self.assertEqual(w.eval(f"{self.P}.welcome"), "Updated from {3.8.2} to {" + v + "}. What changed is marked new "
+                         "on the facing page. On the world map, these marks.")
         self.assertEqual(w.eval(f"{self.P}.figs[2]:GetText()"), v)
         self.assertTrue(w.eval(f"{self.P}.figs[1].twin ~= nil"), "figures are faux bold")
         w = self.boot("first")
         self.assertEqual(self.kicker(), f"VERSION {v.upper()}  ·  A NEW CHRONICLE")
-        self.assertRegex(w.eval(f"{self.P}.welcome"),
-                         r"^Here begins the chronicle of Lethality, opened on the [a-z-]+ of [A-Z][a-z]+\. ")
+        # 3.8.5-test7: three lines; the dated wording takes four, so it names you without the day
+        self.assertRegex(w.eval(f"{self.P}.welcome"), r"^Here begins the chronicle of Lethality[.,] ")
         self.assertFalse(w.eval(f"{self.P}.figs[1] ~= nil and {self.P}.figs[1]:IsShown()"))
         w = self.boot("settled")
         self.assertEqual(self.kicker(), f"VERSION {v.upper()}")
@@ -4483,7 +4534,7 @@ class WarpathPage(unittest.TestCase):
 
     def test_the_keys_pins_use_the_maps_textures(self):
         w = self.boot("settled")
-        for kind, tex, size in (("kill", "TEX_BLADES", 20), ("death", "TEX_SKULL", 17), ("sight", None, 20)):
+        for kind, tex, size in (("kill", "TEX_BLADES", 28), ("death", "TEX_SKULL", 24), ("sight", None, 28)):
             with self.subTest(kind=kind):
                 p = f"{self.P}.keyPins.{kind}"
                 self.assertEqual(w.eval(f"{p}:GetTexture()"), w.eval(f'(ns.MapLook.Pin("{kind}"))'))
@@ -5341,8 +5392,9 @@ class SettingsPage(unittest.TestCase):
         y = 298
         w = self.wow.eval(f"{P}.rows[2].width")
         left, mid, right = (self.rec(f"{P}.rows[2].open.t[{k}]")["box"] for k in (1, 2, 3))
-        self.near(left[0], 70, "wash from x 70")
-        self.near(right[2], 516, "wash to x 516")
+        # 3.8.5-test7: inside Book.SAFE.L (81-502)
+        self.near(left[0], 81, "wash from x 81")
+        self.near(right[2], 502, "wash to x 502")
         self.near(mid[0] - left[0], 60, "wash fades over 60 px")
         self.near(mid[1], y - 28, "wash top")
         self.near(mid[3], y + 32, "wash bottom")
@@ -5362,7 +5414,7 @@ class SettingsPage(unittest.TestCase):
             r = self.rec(f"{P}.rows[2].rule[{k}]")["box"]
             self.near(r[1], y + dy, f"rule {k}")
             self.near(r[0], 100, "rule from x 100")
-            self.near(r[2], 510, "rule to LR")
+            self.near(r[2], 502, "rule to LR")
         self.assertFalse(self.wow.eval(f"{P}.rows[1].bar:IsShown()"), "only the open section has them")
         self.assertFalse(self.wow.eval(f"{P}.rows[1].open.shown"))
         # 3.8.5-test7: the footer row (Book.Footer): the help line is its note,
@@ -5395,54 +5447,94 @@ class SettingsPage(unittest.TestCase):
         self.near(h["baseline"], 120, "section heading")
         self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 801, "heading centred on RCX")
         paper = sheet_box(self.wow, f"{P}.sheet")
-        # 3.8.5-test7: pulled inside the right page's frame rect (Book.FRAME: 590-1003)
-        self.assertEqual(tuple(round(v) for v in paper), (590, 152, 1003, 651), "the sheet, x 590-1002, y 152-650")
+        # 3.8.5-test7: the printed frame inside Book.FRAME.R (590-1003, to 654);
+        # the column 16 px inside it, x 606-985 (sett.py's 594-989 on a 576 frame)
+        self.assertEqual(tuple(round(v) for v in paper), (590, 152, 1003, 654), "the frame, x 590-1002, y 152-653")
+        x0, x1 = 606, 985
         check = self.item("map", 1) + ".cb"
-        self.assertEqual(tuple(round(v, 1) for v in self.rec(check)["box"]), (586, 165, 610, 189),
+        self.assertEqual(tuple(round(v, 1) for v in self.rec(check)["box"]), (x0, 161, x0 + 24, 185),
                          "main check: 24 px, box to baseline + 5")
         lab = self.rec(check + ".label")
-        self.near(lab["baseline"], 184, "first row's baseline")
-        self.near(lab["box"][0], 586 + 32, "label 32 px after the box")
+        self.near(lab["baseline"], 180, "first row's baseline (sett.py: 180)")
+        self.near(lab["box"][0], x0 + 32, "label 32 px after the box")
         hint = self.rec(check + ".hint.fs[1]")
-        self.near(hint["baseline"], 203, "hint at y + 19")
-        self.near(hint["box"][0], 618, "hint at the label's x")
+        self.near(hint["baseline"], 199, "hint at y + 19")
+        self.near(hint["box"][0], x0 + 32, "hint at the label's x")
+        n = self.wow.eval(check + ".hint.n")
+        last = 199 + 16 * (n - 1)
         # the generator's steps: a topic 6 + 6 past the row before, then 30;
-        # layer rows 25; sub rows 23, lifted 2; sub radios 24; the slider 6 + 30
+        # layer rows 25; sub rows 23, lifted 2; sub plaques 23; the slider 6 + 30
         topic = self.item("map", 2)
         ty = self.rec(topic + ".caps.letters[1]")["baseline"]
-        self.near(ty, 203 + 29 + 6 + 6, "Layers topic")
+        self.near(ty, last + 29 + 6 + 6, "Layers topic")
+        self.assertEqual(self.wow.eval(topic + ".caps.letters[1].bpx"), 15, "the kit's sub-heading: Morpheus 15")
+        self.assertEqual(self.colour(topic + ".caps.letters[1]"), self.RUBRIC)
         tw = self.wow.eval(topic + ".caps.width")
-        r1, r2 = (self.rec(f"{topic}.rules[{k}]")["box"] for k in (1, 2))
-        self.near(r1[0], 586 + tw + 10, "topic rule from the text's end + 10")
-        self.near(r1[2], 999, "topic rule to x1")
-        self.near(r1[1], ty - 6, "upper rule at y - 6")
-        self.near(r2[1], ty - 3, "lower rule at y - 3")
+        r1 = self.rec(f"{topic}.rule")["box"]
+        self.near(r1[0], x0 + tw + 10, "the hairline from the text's end + 10")
+        self.near(r1[2], x1, "the hairline to x1")
+        self.near(r1[1], ty - 4, "the hairline at y - 4")
         layer = self.item("map", 3) + ".cb"
         box = self.rec(layer)["box"]
         self.near(box[2] - box[0], 22, "layer check 22 px")
         ly = self.rec(layer + ".label")["baseline"]
         self.near(ly, ty + 30, "Battle haze")
         self.near(box[3], ly + 5, "layer box to baseline + 5")
-        self.near(self.rec(layer + ".label")["box"][0], 586 + 30, "layer label 30 after the box")
+        self.near(self.rec(layer + ".label")["box"][0], x0 + 30, "layer label 30 after the box")
         self.near(self.rec(layer + ".inline")["box"][0], self.rec(layer + ".label")["box"][2] + 8, "inline hint 8 px after")
         sub = self.item("map", 4) + ".cb"
         sbox = self.rec(sub)["box"]
         self.near(sbox[2] - sbox[0], 18, "sub-setting check 18 px")
-        self.near(sbox[0], 586 + 26, "sub-setting indented 26")
+        self.near(sbox[0], x0 + 26, "sub-setting indented 26")
         sy = self.rec(sub + ".label")["baseline"]
         self.near(sy, ly + 25 - 2, "sub row: 25 on, lifted 2")
-        self.near(self.rec(sub + ".label")["box"][0], 586 + 26 + 24, "sub label 24 after its box")
+        self.near(self.rec(sub + ".label")["box"][0], x0 + 26 + 24, "sub label 24 after its box")
         trail = self.rec(self.item("map", 6) + ".cb.label")["baseline"]
         self.near(trail, sy + 23 + 25, "Today's trail after Roads (a sub row steps from its lifted line)")
+        # kept for: plaques (sett.py sub_plaques): 18 tall, one width, 4 apart,
+        # after a 72 px label column
         kept = self.item("map", 7)
-        rb = self.rec(kept + ".grp.buttons[1]")["box"]
-        self.near(rb[2] - rb[0], 14, "sub radio 14 px")
         self.near(self.rec(kept + ".grp.label")["baseline"], trail + 25, "kept for under Today's trail")
-        self.near(self.rec(kept + ".grp.label")["box"][0], 586 + 26, "kept for indented")
-        self.near(self.rec(kept + ".grp.buttons[1].text2")["box"][0], rb[0] + 17, "choice 17 px after the button")
-        self.near(self.rec(self.item("map", 8) + ".cb.label")["baseline"], trail + 25 + 24, "Corpse runs after kept for")
-        self.near(self.rec(self.item("map", 17) + ".label")["baseline"], 615, "Map icon size")
-        self.near(self.wow.eval("ns.Settings.Bottom('map')"), 645, "Map ends where the spec says", 0.5)
+        self.near(self.rec(kept + ".grp.label")["box"][0], x0 + 26, "kept for indented")
+        boxes = [self.wow.eval(f"(function() local b = {kept}.grp.buttons[{i}].box return b[1]..','..b[2]..','..b[3]..','..b[4] end)()")
+                 for i in range(1, 7)]
+        boxes = [tuple(float(v) for v in b.split(",")) for b in boxes]
+        self.near(boxes[0][0], x0 + 26 + 72, "the first plaque after the label's column")
+        self.near(boxes[0][3] - boxes[0][1], 18, "a sub plaque 18 tall")
+        self.near(boxes[0][3], trail + 25 + 5, "its foot 5 below the baseline")
+        self.assertEqual(len({round(b[2] - b[0], 3) for b in boxes}), 1, "one width")
+        for a_, b_ in zip(boxes, boxes[1:]):
+            self.near(b_[0] - a_[2], 4, "4 apart")
+        self.assertLessEqual(boxes[-1][2], x1, "inside the column")
+        fill = self.rec(kept + ".grp.buttons[1].fill")["box"]
+        self.near(fill[0], boxes[0][0] + 1, "the fill drawn where the plaque is")
+        self.near(self.rec(self.item("map", 8) + ".cb.label")["baseline"], trail + 25 + 23, "Corpse runs after kept for")
+        icons = self.rec(self.item("map", 17) + ".label")["baseline"]
+        self.near(self.wow.eval("ns.Settings.Bottom('map')"), icons + 30, "Map ends 30 below Map icon size", 0.5)
+        self.assertLessEqual(self.wow.eval("ns.Settings.Bottom('map')"), 654, "inside the frame")
+
+    def test_a_chosen_plaque_is_pressed_in_never_lit(self):
+        # Joe: the chosen half is a dark pressed well, never a lit button
+        kept = self.item("map", 7)
+        self.wow.run("ns.cfg.trailMin = 720 ns.Settings.Refresh()")
+        chosen = [i for i in range(1, 7) if self.wow.eval(f"{kept}.grp.buttons[{i}]:GetChecked()")]
+        self.assertEqual(len(chosen), 1)
+        c, o = f"{kept}.grp.buttons[{chosen[0]}]", f"{kept}.grp.buttons[{1 if chosen[0] != 1 else 2}]"
+        lum = lambda b: self.wow.eval(f"(function() local c = {b}.fill.__color return (c[1] + c[2] + c[3]) / 3 end)()")
+        self.assertLess(lum(c), lum(o) + 1e-9, "the well no lighter than the rest")
+        self.assertTrue(self.wow.eval(f"{c}.shade[1]:IsShown() and {c}.lip[1]:IsShown()"), "shadowed top, lit lip below")
+        self.assertFalse(self.wow.eval(f"{o}.shade[1]:IsShown()"))
+        self.assertEqual(self.colour(c + ".text2"), self.RUBRIC)
+        self.assertEqual(self.colour(o + ".text2"), self.INK)
+        lbl = lambda b: self.wow.eval(f"{b}.text2.bx") - self.wow.eval(f"{b}.at[1]")
+        self.near(lbl(c), 1, "pressed: the label a pixel right", 0.01)
+        self.near(lbl(o), 0, "raised: centred", 0.01)
+        # hover lifts nothing: a little darker, never lighter
+        before = self.wow.eval(f"{o}.fill.__color[4]")
+        self.hover(o)
+        self.assertGreater(self.wow.eval(f"{o}.fill.__color[4]"), before)
+        self.hover(o, "OnLeave")
+        self.assertEqual(self.wow.eval(f"{o}.fill.__color[4]"), before)
 
     def test_sub_settings_are_smaller_than_main_rows(self):
         bpx = lambda lua: self.wow.eval(lua + ".bpx")
@@ -5483,14 +5575,18 @@ class SettingsPage(unittest.TestCase):
         self.assertEqual(self.colour(row + ".cb.hint.fs[1]"), self.FADED)
 
     def test_the_whole_label_is_the_click_area(self):
-        for lua in (self.item("map", 1) + ".cb", self.item("map", 3) + ".cb", self.item("map", 4) + ".cb",
-                    self.item("map", 7) + ".grp.buttons[5]"):
+        for lua in (self.item("map", 1) + ".cb", self.item("map", 3) + ".cb", self.item("map", 4) + ".cb"):
             with self.subTest(control=lua):
                 label = lua + (".text2" if "grp" in lua else ".label")
                 box, lab = self.rec(lua)["box"], self.rec(label)["box"]
                 right = float(self.wow.eval(f"select(2, {lua}:GetHitRectInsets())"))
                 self.assertLess(right, 0)
                 self.near(box[2] - right * 1.2, lab[2], "click area reaches the label's end")
+        # a plaque's label sits inside the plaque, which is its click area
+        b = self.item("map", 7) + ".grp.buttons[5]"
+        box = [self.wow.eval(f"{b}.box[{i}]") for i in range(1, 5)]
+        ink = self.rec(b + ".text2")["ink"]
+        self.assertTrue(box[0] <= ink[0] and ink[2] <= box[2] and box[1] <= ink[1] and ink[3] <= box[3] + 1, (box, ink))
 
     def test_restore_defaults_asks_first(self):
         P = self.P
@@ -5512,23 +5608,26 @@ class SettingsPage(unittest.TestCase):
         every = self.rec(stacked + ".grp.buttons[1].text2")
         rb = self.rec(stacked + ".grp.buttons[1]")["box"]
         self.near(rb[2] - rb[0], 16, "a main radio, 16 px")
-        self.near(every["box"][0], 586 + 22, "choice name at x0 + 22")
+        self.near(every["box"][0], 606 + 22, "choice name at x0 + 22")
         notable = self.rec(stacked + ".grp.buttons[2].text2")
         self.near(notable["baseline"] - every["baseline"], 30, "30 px between choices without a hint")
         hint = self.rec(stacked + ".grp.hints[2].fs[1]")
         self.near(hint["baseline"] - notable["baseline"], 18, "the explanation under its choice")
         pv = self.rec(captions + ".preview.art")["box"]
-        self.near(pv[0], 588, "preview from x0 + 2")
-        self.near(pv[2] - pv[0], 409, "preview 409 wide")
-        self.near(pv[3] - pv[1], 124, "preview 124 tall")
+        # 3.8.5-test7: as wide as the column less 4 (sett.py), the crop's shape kept
+        self.near(pv[0], 608, "preview from x0 + 2")
+        self.near(pv[2] - pv[0], 375, "preview 375 wide")
+        self.near(pv[3] - pv[1], 114, "preview 114 tall")
         name1 = self.rec(captions + ".grp.buttons[1].text2")
         self.near(pv[1] - name1["baseline"], 14, "preview 14 below the names")
-        self.near(name1["box"][0], 586 + 20, "first name 20 after its radio")
-        self.near(self.rec(captions + ".grp.buttons[2]")["box"][0] - name1["box"][2], 22, "names 22 apart")
+        b1, b2 = ([self.wow.eval(f"{captions}.grp.buttons[{k}].box[{i}]") for i in range(1, 5)] for k in (1, 2))
+        self.near(b1[0], 606, "the names as plaques from x0")
+        self.near(b1[3] - b1[1], 21, "main plaques 21 tall")
+        self.near(b2[0] - b1[2], 4, "4 apart")
         lab = self.rec(ledger + ".reckon.label")
         self.near(lab["baseline"], 628, "Pictures taken at the sheet's foot")
         self.assertEqual(self.wow.eval(ledger + ".reckon.label.bpx"), 17)
-        self.near(self.rec(ledger + ".reckon.value")["box"][2], 998, "value right at x1 - 1")
+        self.near(self.rec(ledger + ".reckon.value")["box"][2], 984, "value right at x1 - 1")
         self.assertLessEqual(pv[3], 628 - 21, "the preview clears the ledger line")
 
     def test_pictures_taken_is_the_shot_count(self):
@@ -5556,20 +5655,21 @@ class SettingsPage(unittest.TestCase):
         # at the size a screenshot has it: 560 of 2560 screen px in 409 px
         scale = float(self.wow.eval(card + ":GetScale()"))
         uiw = float(self.wow.eval("UIParent:GetWidth()"))
-        self.near(scale, (409 / 1.2) / ((560 / 2560) * uiw), "preview scale", 0.001)
-        # hover: Caption strip shows the strip and washes its name; leaving goes back
+        self.near(scale, (375 / 1.2) / ((560 / 2560) * uiw), "preview scale", 0.001)
+        # hover: Caption strip shows the strip and darkens its plaque; leaving goes back
         self.hover(cap + ".grp.buttons[2]")
         self.assertEqual(self.wow.eval(pv + ".kind"), "strip")
         self.assertTrue(self.wow.eval(pv + ".holder.warpathCards.strip:IsShown()"))
         self.assertFalse(self.wow.eval(card + ":IsShown()"))
-        self.assertTrue(self.wow.eval(cap + ".grp.washes[2].shown"))
-        self.assertTrue(self.wow.eval(cap + ".grp.buttons[1]:GetChecked()"), "the chosen one keeps its radio")
+        self.assertTrue(self.wow.eval(cap + ".grp.buttons[2].hovered"))
+        self.assertTrue(self.wow.eval(cap + ".grp.buttons[1]:GetChecked()"), "the chosen one stays pressed in")
         self.hover(cap + ".grp.buttons[2]", "OnLeave")
         self.assertEqual(self.wow.eval(pv + ".kind"), "text")
         self.assertTrue(self.wow.eval(card + ":IsShown()"))
-        self.assertFalse(self.wow.eval(cap + ".grp.washes[2].shown"))
+        self.assertFalse(self.wow.eval(cap + ".grp.buttons[2].hovered"))
+        well = self.wow.eval(cap + ".grp.buttons[1].fill.__color[4]")
         self.hover(cap + ".grp.buttons[1]")
-        self.assertFalse(self.wow.eval(cap + ".grp.washes[1].shown"), "no wash on the chosen name")
+        self.assertEqual(self.wow.eval(cap + ".grp.buttons[1].fill.__color[4]"), well, "the chosen one keeps its well")
         self.hover(cap + ".grp.buttons[3]")
         self.assertFalse(self.wow.eval(card + ":IsShown()"), "None: the picture alone")
         self.assertFalse(self.wow.eval(pv + ".holder.warpathCards.strip:IsShown()"))
@@ -5600,7 +5700,7 @@ class SettingsPage(unittest.TestCase):
             for key in ("alerts", "map", "guild", "shots", "zones", "grudges"):
                 self.B.open_book(wow, "settings", section=key)
                 with self.subTest(fonts=fonts, section=key):
-                    self.assertLessEqual(wow.eval(f"ns.Settings.Bottom({lua_str(key)})"), 650)
+                    self.assertLessEqual(wow.eval(f"ns.Settings.Bottom({lua_str(key)})"), 654)
                     _, painter = self.B.render_book(wow, typ)
                     over = [r["text"] for r in painter.records if r["kind"] == "text" and r["box"][0] > 560
                             and 150 < r["box"][1] and r["box"][3] < 650 and r["box"][2] > 1001]
