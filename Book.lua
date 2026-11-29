@@ -684,7 +684,7 @@ Book.NineSlice = NineSlice
 -- the page leaf fraying"). A rect that reaches past it is pulled in, and the
 -- window's right and foot and the bar move with the edge they sit by.
 function Book.Sheet(parent, rect, win, cord)
-    local fit = Book.Fit({ rect[1], rect[2], rect[3] + 1, rect[4] + 1 })
+    local fit = Book.Fit({ rect[1], rect[2], rect[3] + 1, rect[4] + 1 }, nil, true)
     local d = { fit[1] - rect[1], fit[2] - rect[2], fit[3] - 1 - rect[3], fit[4] - 1 - rect[4] }
     rect = { fit[1], fit[2], fit[3] - 1, fit[4] - 1 }
     -- the window keeps its top-left (the rows' origin, so a page's layout
@@ -703,19 +703,17 @@ function Book.Sheet(parent, rect, win, cord)
     sf:EnableMouseWheel(true)
     sf:SetScript("OnMouseWheel", function(_, delta) s:SetScroll(s.scroll - delta * (s.step or 27)) end)
     s.frame, s.child = sf, child
-    -- the bar: a cord and a crimson thumb, inside the sheet's right edge
+    -- the bar (chrome.tga): a groove with finials and a crimson thumb, inside
+    -- the sheet's right edge, centred on the cord's x
     local bar = CreateFrame("Frame", nil, parent)
     bar:SetFrameLevel(sf:GetFrameLevel() + 2)
-    Book.Box(bar, cord[1] - 4, cord[2] - 6, cord[1] + 6, cord[3] + 6)
+    Book.Box(bar, cord[1] - 8, cord[2] - 6, cord[1] + 10, cord[3] + 8)
     s.bar = bar
-    s.cordTex = Book.Solid(bar, "ARTWORK", { 110, 30, 18 }, 0.4)
+    s.groove = { bar:CreateTexture(nil, "ARTWORK"), bar:CreateTexture(nil, "ARTWORK"), bar:CreateTexture(nil, "ARTWORK") }
     s.thumb = CreateFrame("Button", nil, bar)
     s.thumb:SetFrameLevel(bar:GetFrameLevel() + 1)
-    s.thumbEdge = Book.Solid(s.thumb, "ARTWORK", { 46, 6, 4 }, 1, 1)
-    s.thumbFill = Book.Solid(s.thumb, "ARTWORK", { 146, 24, 14 }, 1, 2)
-    s.thumbLit = Book.Solid(s.thumb, "ARTWORK", { 206, 72, 48 }, 1, 3)
-    s.thumbCut = {}
-    for i = 1, 4 do s.thumbCut[i] = Book.Solid(s.thumb, "ARTWORK", { 0, 0, 0 }, 0, 4) end
+    s.thumbArt = {}
+    for i = 1, 5 do s.thumbArt[i] = s.thumb:CreateTexture(nil, "ARTWORK") end
     s.thumb:RegisterForDrag("LeftButton")
     s.thumb:SetScript("OnDragStart", function(self)
         local _, cy = GetCursorPosition()
@@ -762,17 +760,14 @@ function Sheet:Update()
     self.bar:SetShown(over)
     if over then
         local cx, c0, c1 = self.cord[1], self.cord[2], self.cord[3]
-        Book.Box(self.cordTex, cx, c0, cx + 1, c1, self.bar, cx - 4, c0 - 6)
+        local ox, oy = cx - 8, c0 - 6
+        Book.Groove(self.groove, cx, c0, c1, self.bar, ox, oy)
         local len = c1 - c0
-        local th = math.max(22, math.floor(len * math.min(1, h / self.content)))
+        local th = math.max(Book.ARTS.scroll.min, math.floor(len * math.min(1, h / self.content)))
         local ty = c0 + math.floor((len - th) * (self.scroll / range))
         self.th = th
-        Book.Box(self.thumb, cx - 3, ty, cx + 5, ty + th + 1, self.bar, cx - 4, c0 - 6)
-        local o = { self.thumb, cx - 3, ty }
-        local function Part(t, a, b, c, d) Book.Box(t, a, b, c, d, o[1], o[2], o[3]) end
-        Part(self.thumbEdge, cx - 3, ty, cx + 5, ty + th + 1)
-        Part(self.thumbFill, cx - 2, ty + 1, cx + 4, ty + th)
-        Part(self.thumbLit, cx - 1, ty + 3, cx, ty + th - 3)
+        Book.Box(self.thumb, cx - 7, ty - 1, cx + 10, ty + th + 6, self.bar, ox, oy)
+        Book.Thumb(self.thumbArt, cx, ty, th, self.thumb, cx - 7, ty - 1)
     end
     local fadeTop, fadeBot = self.scroll > 0.5, self.scroll < range - 0.5
     local top, bot = self.scroll, self.scroll + h
@@ -937,10 +932,14 @@ end
 -- edge (BLEND with SetGradient, both proven on Forever).
 ---------------------------------------------------------------------------
 
+-- 3.8.5-test7, the v4 paper (average (213,160,86), was (226,161,78)): the
+-- ADD terms are the old paper's tone times the fitted factors, so they are
+-- scaled by the new tone over the old, channel for channel, keeping the
+-- print page x (a + b x grey) on the new paper (Claude's call; check in game).
 local PRINT_MOD = { 0.89, 1, 1 }
-local PRINT_ADDART = { 0, 0.158, 0.141 }
-local PRINT_ADD = { 0.398, 0.133, 0.021 }   -- the fit plus 5% of the page, matched to the design render
-Book.PAGE_TONE = { 226 / 255, 161 / 255, 78 / 255 }   -- the parchment under the pictures, averaged
+local PRINT_ADDART = { 0, 0.157, 0.155 }
+local PRINT_ADD = { 0.375, 0.132, 0.023 }   -- the fit plus 5% of the page, matched to the design render
+Book.PAGE_TONE = { 213 / 255, 160 / 255, 86 / 255 }   -- the parchment under the pictures (BookChrome sets it too)
 -- The soft edge: how much parchment is laid back at a distance from the
 -- picture's edge, (px, alpha) pairs, the design mask's blurred rounded rect
 -- (inset 14 across and 12 down, blur 10) as straight pieces.

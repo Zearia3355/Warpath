@@ -1,44 +1,59 @@
 -- Warpath: BookChrome
 -- The chronicle's chrome and shared furniture (3.8.5-test7, review 2 as Joe
--- approved it: docs/design/chronicle-status.md):
+-- approved it: docs/design/chronicle-status.md), drawn from the book's art
+-- (Art/book/MANIFEST.md):
 --
---   Book.ARTS     every texture the kit draws, by name: file, texcoords,
---                 sizes, and for pieces whose art isn't made yet, the colours
---                 of a stand-in drawn from solids. Swapping in new art
---                 (Art/book/MANIFEST.md) is a change to this table only.
---   Book.GEO      the book's page edges, spine and footer row (from ARTS.book)
---   Book.SAFE     where page content may go: L and R (each page), FOOT (the
---                 footer row). Nothing a page draws may leave them: not the
---                 frayed leaf edges, not the spine's shadow (the BookSafe test).
---   Book.Fit      a rect pulled inside its page's safe rect
+--   Book.ARTS     every texture the kit draws, by name: file, its rect on
+--                 the sheet, where it goes from its anchor. New art is a
+--                 change to this table only.
+--   Book.GEO      the book's page edges, spine and footer row
+--   Book.SAFE     where page content may go: L and R (each page, from the
+--                 manifest, ending at the footer row), FOOT (the row);
+--                 Book.FRAME: where a printed frame may go (9 px further in
+--                 at the outer side and the head, clear of the book's own
+--                 printed border). Nothing a page draws may leave them (the
+--                 BookSafe test).
+--   Book.Fit      a rect pulled inside its page's safe (or frame) rect
 --   Book.Frame    the frame printed into the paper round a list or a sheet
+--   Book.Emblem   a printed emblem (the empty pages' skull, blades, horn, banner)
 --   Book.Tab      a bookmark tab on the book's top edge
+--   Book.Close    the cast close button
 --   Book.Footer   one footer row for a tab, on the paper, the same on every
---                 tab: page-turn arrows with their destinations at the outer
---                 corners, one control (a check box or the character switch)
---                 in the left page's slot, a count or note in italic on the
---                 right page, and the game's red push buttons filling from
---                 the left edge of the page they act on.
+--                 tab: page-turn roundels with their destinations at the
+--                 outer corners, one control (a check box or the character
+--                 switch) in the left page's slot, a count or note in italic
+--                 on the right page, and the game's red push buttons filling
+--                 from the left edge of the page they act on.
 --
--- Positions are render px on the design canvas, as everywhere in the kit.
+-- Positions are render px on the design canvas, as everywhere in the kit;
+-- every texture is drawn 1:1 (a texture pixel is a canvas px).
 local ADDON, ns = ...
 local Book = ns.Book
 local RGB = Book.RGB
 local ART = Book.ART
 
 ---------------------------------------------------------------------------
--- The art table
+-- The art table (Art/book/MANIFEST.md)
 ---------------------------------------------------------------------------
 
 local A = {}
 Book.ARTS = A
 
--- The book (today's book.tga, packed as four pieces: tools/art/README.md).
--- page, spine: the approved book's page block (review2 book_calm_v4: pages
--- 71-1021 x 77-699, the spine at 546, the fray starting about 697). Today's
--- book.tga has wider pages (52-1040 x 69-704), so everything laid out on
--- these sits inside it too. tone: the paper's mean colour (pictures, the
--- chosen tab's field).
+-- A piece of an atlas: file, the sheet's size, its rect on the sheet
+-- { x, y, w, h }, and where its top-left goes from its anchor (`at`).
+local function Pc(file, sw, sh, x, y, w, h, dx, dy, extra)
+    local p = { file = file, sw = sw, sh = sh, x = x, y = y, w = w, h = h, at = { dx or 0, dy or 0 } }
+    for k, v in pairs(extra or {}) do p[k] = v end
+    return p
+end
+local CH, PR = ART .. "chrome", ART .. "print"
+local function C(...) return Pc(CH, 512, 512, ...) end
+local function M(...) return Pc(PR, 1024, 512, ...) end
+
+-- The book: book.tga packed as four pieces { x0, y0, x1, y1 on the art,
+-- u, v on the sheet }, the art's top-left at canvas px (18, 40). The page
+-- block px (71, 77) to (1021, 699), the gutter at x 546; tone: the paper's
+-- average inside the safe rects (pictures, Book.WorldPrint).
 A.book = {
     file = ART .. "book", texel = 1024, at = { 18, 40 },
     pieces = {
@@ -47,66 +62,72 @@ A.book = {
         { 1024, 235, 1062, 470, 48, 710 },
         { 1024, 470, 1062, 704, 94, 710 },
     },
-    page = { 71, 77, 1021, 699 }, spine = 546, tone = { 226, 161, 78 },
+    page = { 71, 77, 1021, 699 }, spine = 546, tone = { 213, 160, 86 },
 }
--- The drop shadow on the scene: a 9-slice whose shape edge is `edge` px in,
--- round the leather rect moved (6,10) and 4 px taller.
+-- The drop shadow on the scene: a 9-slice whose shape edge is `edge` px in.
 A.bookShadow = { file = ART .. "book-shadow", size = 256, cut = 104, edge = 48, rect = { 28, 54, 1076, 747 } }
--- The game's own title plate (units, as the client sizes it) and close button.
+-- The game's own title plate (units, as the client sizes it).
 A.plate = { file = "Interface\\DialogFrame\\UI-DialogBox-Header", w = 380, h = 64, y = 14, textY = -14 }
-A.close = { template = "UIPanelCloseButton", x = 2, y = 2 }
--- The corners' gold over the chosen tab: needs pieces with alpha cut from
--- the book's corners (from build-art); none yet, so nothing is drawn.
-A.cornerTL = { file = nil, rect = { 22, 44, 130, 152 } }
-A.cornerTR = { file = nil, rect = { 962, 44, 1070, 152 } }
 
--- Bookmark tabs (chrome round 3, f3): 110 px wide, a 6 px gold rim with a
--- rounded top, open at the foot. Unchosen ones stand on the cover (their
--- foot overlapping its top edge); the chosen one is taller, in the paper's
--- own colour, and runs down over the cover onto the page. Hover lifts a tab 4 px and
--- lights it. file/coords: one texture per state when the art exists; until
--- then the stand-in is drawn from solids in these colours. base: the
--- label's baseline below the tab's top.
+-- chrome.tga (BLEND). Tabs: anchored at the tab's left edge x0 and canvas
+-- y 0. The chosen tab's field is the paper under it, so each tab has its own.
 A.tab = {
-    rim = 6, outline = { 30, 10, 2 },
-    off = { file = nil, top = 18, bottom = 52, rim = { 134, 100, 40 }, field = { 64, 20, 10 }, fieldBot = { 22, 7, 3 },
-        label = { 232, 184, 96 }, shadow = { 10, 3, 0 }, base = 24 },
-    hover = { file = nil, top = 14, bottom = 52, rim = { 214, 162, 66 }, field = { 176, 84, 30 }, fieldBot = { 52, 16, 6 },
-        label = { 255, 238, 160 }, shadow = { 10, 3, 0 }, base = 24 },
-    on = { file = nil, top = 6, bottom = 78, rim = { 176, 128, 52 }, field = "paper", label = { 40, 22, 8 }, bold = true,
-        base = 27 },
+    w = 111, hit = { 18, 45 },
+    off = C(353, 202, 123, 30, -4, 15, { label = { 232, 184, 96 }, shadow = { 10, 3, 0 }, base = 42 }),
+    hover = C(158, 202, 123, 34, -4, 11, { label = { 255, 238, 160 }, shadow = { 10, 3, 0 }, base = 38 }),
+    on = { label = { 40, 22, 8 }, bold = true, base = 33,
+        campaigns = C(241, 2, 123, 75, -4, 3), grudges = C(368, 2, 123, 75, -4, 3), ledger = C(2, 123, 123, 75, -4, 3),
+        settings = C(129, 123, 123, 75, -4, 3), warpath = C(256, 123, 123, 75, -4, 3) },
 }
-
--- The footer row's page-turn arrows (stand-in: the game's spellbook arrows,
--- their visible square `vis` of the texture; approved: a crimson roundel with
--- a gold rim, 24 px). size: the visible px.
+-- The book's top corner pieces, drawn over a chosen tab (anchor: the canvas).
+A.cornerTL = C(2, 2, 116, 117, 19, 41)
+A.cornerTR = C(122, 2, 115, 117, 959, 41)
+-- The cast close: the box px (1046, 37) to (1080, 69) is the anchor.
+A.close = { box = { 1046, 37, 1080, 69 },
+    normal = C(416, 123, 43, 41, -2, -1), pushed = C(463, 123, 43, 41, -2, -1),
+    highlight = C(480, 202, 29, 28, 3, 2, { blend = "ADD" }) }
+-- Page arrows: roundels of radius 11 anchored at their centre.
 A.arrow = {
-    size = 24, disabled = 0.45,
-    prev = { file = "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up", vis = { 0.09, 0.13, 0.87, 0.87 } },
-    next = { file = "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up", vis = { 0.13, 0.13, 0.91, 0.87 } },
-    hl = { file = "Interface\\Buttons\\UI-Common-MouseHilight", blend = "ADD" },
+    prev = { normal = C(41, 202, 35, 35, -16, -15), hover = C(2, 202, 35, 35, -16, -15),
+        disabled = C(2, 241, 26, 26, -13, -13) },
+    next = { normal = C(119, 202, 35, 35, -16, -15), hover = C(80, 202, 35, 35, -16, -15),
+        disabled = C(32, 241, 26, 26, -13, -13) },
+    r = 11,
 }
--- The check box: a gold-rimmed sunk box, 16 px, ticked with the game's check.
-A.check = { size = 16, rim = 2, edge = { 134, 100, 40 }, edgeHover = { 226, 176, 84 }, field = { 20, 8, 4 },
-    tick = { file = "Interface\\Buttons\\UI-CheckBox-Check", pad = 4 } }
--- The character switch (T1): a gold bezel; the chosen half a dark well
--- pressed in (never a lit button), the other a raised leather pillow drawn
--- by Warpath (the game's button template keeps its own art whatever state
--- is set). Gradients run top to bottom.
+-- The check box: anchored at the 16 px box's top-left.
+A.check = { size = 16, normal = C(192, 271, 22, 22, -3, -3), hover = C(166, 271, 22, 22, -3, -3),
+    tick = C(218, 271, 21, 21, -2, -3) }
+-- The character switch (T1): the frame a 9-slice (cut 8) round both halves
+-- with 3 px padding and 2 px between them, 30 px tall; the chosen half a
+-- dark well pressed in (never a lit button), the other a raised pillow, both
+-- 24 px tall 3-slices (caps 12 and 8). A half that doesn't apply: the pillow,
+-- dimmed (vertex colour `dead`). Labels' baselines `base` px above a half's foot.
 A.switch = {
-    h = 30, pad = 3, gap = 2, bezel = { 150, 112, 46 }, bed = { 14, 4, 2 },
-    well = { { 4, 1, 0 }, { 26, 7, 4 } }, wellLip = { 0, 0, 0 }, wellLit = { 255, 196, 110 },
-    pillow = { { 110, 44, 22 }, { 40, 12, 5 } }, pillowHover = { { 132, 56, 28 }, { 52, 17, 7 } },
-    pillowDead = { { 62, 44, 34 }, { 34, 24, 18 } }, pillowLit = { 214, 150, 90 }, pillowFoot = { 10, 2, 0 },
+    h = 30, pad = 3, gap = 2, frame = C(285, 202, 64, 30, 0, 0, { cut = 8 }),
+    well = C(2, 271, 160, 24, 0, 0, { cap = 12, base = 6 }),
+    pillow = C(62, 241, 160, 24, 0, 0, { cap = 8, base = 7 }),
+    pillowHover = C(226, 241, 160, 24, 0, 0, { cap = 8, base = 7 }),
+    dead = { 0.55, 0.52, 0.5 },
     label = { on = { 255, 214, 104 }, off = { 206, 164, 96 }, hover = { 246, 206, 118 }, dead = { 92, 86, 78 } },
+    shadow = { 6, 1, 0 },
 }
+-- The scroll bar: the groove a vertical 3-slice (caps 10) from the top
+-- finial's tip; the thumb in five bands (rows 0-8 cap, 8-18 body, 18-26
+-- grip, 26-37 body, 37-47 cap and shadow) for a 40 px thumb; min 26.
+A.scroll = { groove = C(383, 123, 8, 66, -4, -1, { cap = 10 }), thumb = C(395, 123, 17, 47, -7, -1),
+    bands = { 0, 8, 18, 26, 37, 47 }, native = 40, min = 26 }
 -- The game's red push button (UIPanelButtonTemplate; disabled is its grey).
-A.button = { template = "UIPanelButtonTemplate", h = 23, min = 90, pad = 40, px = 17, gap = 8 }   -- px: the width is measured as the mock does, a 17 px label
--- The frame printed into the paper (review2 pages: printed_frame, plain
--- corners): an outer rule 2 px, an inner rule 1 px 4 px inside it, a faint
--- lit lip under the rules, all a darker shade of the paper (a dark umber
--- laid over it at `a`, the stand-in for printing tone on tone).
-A.frame = { file = nil, col = { 115, 46, 0 }, a = 0.42, inner = 0.30, gap = 2, lip = { 255, 236, 190 }, lipA = 0.16 }
+-- px: its width is measured as the mock's, from a 17 px label.
+A.button = { template = "UIPanelButtonTemplate", h = 23, min = 90, pad = 40, px = 17, gap = 8 }
+-- print.tga: printed tone on tone, each piece a MOD layer and an ADD layer
+-- (page x MOD + ADD), no alpha. The frame a 9-slice cut 40, min 80 x 80.
+A.frame = { mod = M(830, 198, 128, 128), add = M(698, 198, 128, 128), cut = 40, min = 80 }
+A.emblem = {
+    skull = { mod = M(746, 2, 220, 192), add = M(522, 2, 220, 192) },
+    blades = { mod = M(262, 2, 256, 192), add = M(2, 2, 256, 192) },
+    horn = { mod = M(524, 198, 170, 170), add = M(350, 198, 170, 170) },
+    banner = { mod = M(176, 198, 170, 170), add = M(2, 198, 170, 170) },
+}
 
 -- The parchment's tone for the printed pictures (Book.WorldPrint).
 Book.PAGE_TONE = { A.book.tone[1] / 255, A.book.tone[2] / 255, A.book.tone[3] / 255 }
@@ -130,23 +151,32 @@ local G = {
 G.rightCX = (G.spine + P[3]) / 2
 Book.GEO = G
 
--- Where content may go (Claude's call, measured on the approved book: the
--- fray reaches about 2 px into the page rect at the sides and the top, the
--- spine's shadow fades out 30 px either side of it, the footer row needs
--- the page's last 45 px): 8 px in from the sides, 9 from the top, 30 from
--- the spine; content ends by 654. The row spans 661-692 and reaches 4 px
--- from the page's sides, where the approved mock puts the arrows.
+-- Where content may go: the manifest's safe rects (clear of the frayed
+-- edge and the spine's shadow: px 81-502 and 590-1012 across, from y 87),
+-- ending where the footer row begins (654, chrome round 5). FOOT: the row,
+-- 661 down to where the fray starts (697), as the approved mock lays it out:
+-- its roundels (with their cast shadow, baked into the sprite) reach past
+-- the manifest's sides and its right-page buttons start at x 580 (Claude's
+-- call: the approved layout kept). FRAME: where a printed frame's
+-- edge may go, 9 px further in at the outer side and the head, so it stays
+-- off the book's own printed border (manifest).
 local SAFE = {
-    L = { P[1] + 8, P[2] + 9, G.spine - 30, P[4] - 45 },
-    R = { G.spine + 30, P[2] + 9, P[3] - 8, P[4] - 45 },
-    FOOT = { P[1] + 4, P[4] - 38, P[3] - 4, P[4] - 7 },
+    L = { 81, 87, 502, P[4] - 45 },
+    R = { 590, 87, 1012, P[4] - 45 },
+    FOOT = { P[1] + 2, P[4] - 38, P[3] + 1, P[4] - 2 },
 }
 Book.SAFE = SAFE
+Book.FRAME = {
+    L = { SAFE.L[1] + 9, SAFE.L[2] + 9, SAFE.L[3], SAFE.L[4] },
+    R = { SAFE.R[1], SAFE.R[2] + 9, SAFE.R[3] - 9, SAFE.R[4] },
+}
 
 -- r = { x0, y0, x1, y1 } (half-open): a copy pulled inside the safe rect of
--- the page its centre is on (side "L" or "R" to choose).
-function Book.Fit(r, side)
-    local s = SAFE[side or ((r[1] + r[3]) / 2 < G.spine and "L" or "R")]
+-- the page its centre is on (side "L" or "R" to choose); frame: the frame
+-- rect instead.
+function Book.Fit(r, side, frame)
+    side = side or ((r[1] + r[3]) / 2 < G.spine and "L" or "R")
+    local s = (frame and Book.FRAME or SAFE)[side]
     return { math.max(r[1], s[1]), math.max(r[2], s[2]), math.min(r[3], s[3]), math.min(r[4], s[4]) }
 end
 
@@ -154,102 +184,181 @@ end
 -- Textures from the table
 ---------------------------------------------------------------------------
 
--- A texture for an art entry (a table with file, coords, blend) or a solid
--- colour stand-in (col, a).
-function Book.Tex(parent, art, layer, sub)
+-- Point t at a sub-rect of piece p ({sx, sy, sw, sh} in the piece's px;
+-- the whole piece by default).
+local function Sub(t, p, sx, sy, sw, sh)
+    sx, sy, sw, sh = sx or 0, sy or 0, sw or p.w, sh or p.h
+    t:SetTexture(p.file)
+    t:SetTexCoord((p.x + sx) / p.sw, (p.x + sx + sw) / p.sw, (p.y + sy) / p.sh, (p.y + sy + sh) / p.sh)
+    t:SetBlendMode(p.blend or "BLEND")
+end
+Book.Sub = Sub
+
+-- Draw piece p whole, 1:1, its top-left at the anchor (ax, ay) plus p.at.
+function Book.Place(t, p, ax, ay, rel)
+    Sub(t, p)
+    local x, y = ax + p.at[1], ay + p.at[2]
+    Book.Box(t, x, y, x + p.w, y + p.h, rel)
+end
+
+function Book.Tex(parent, layer, sub)
     local t = parent:CreateTexture(nil, layer or "ARTWORK", nil, sub)
-    Book.Skin(t, art)
+    t:SetVertexColor(1, 1, 1, 1)
     return t
 end
 
-function Book.Skin(t, art)
-    if art.file then
-        t:SetTexture(art.file)
-        local c = art.coords
-        if c then t:SetTexCoord(c[1], c[2], c[3], c[4]) else t:SetTexCoord(0, 1, 0, 1) end
-        t:SetVertexColor(1, 1, 1, 1)
-    else
-        local r, g, b = RGB(art.col or { 255, 255, 255 })
-        t:SetColorTexture(r, g, b, art.a or 1)
+-- A horizontal 3-slice of p (caps `cap` px) over (x, y, w), p.h tall: the
+-- middle cropped from the piece's centre when narrower, stretched past it.
+local function Slice3(ts, p, cap, x, y, w, rel)
+    local mid, pm = math.max(0, w - 2 * cap), p.w - 2 * cap
+    Sub(ts[1], p, 0, 0, cap, p.h)
+    Book.Box(ts[1], x, y, x + cap, y + p.h, rel)
+    if mid <= pm then Sub(ts[2], p, cap + (pm - mid) / 2, 0, mid, p.h) else Sub(ts[2], p, cap, 0, pm, p.h) end
+    Book.Box(ts[2], x + cap, y, x + cap + mid, y + p.h, rel)
+    Sub(ts[3], p, p.w - cap, 0, cap, p.h)
+    Book.Box(ts[3], x + cap + mid, y, x + w, y + p.h, rel)
+end
+
+-- A 9-slice of p (cut px) over the half-open rect; ts: 9 textures (the
+-- centre last; nil to leave it out).
+local function Slice9(ts, p, cut, x0, y0, x1, y1, rel)
+    local xs, ys = { x0, x0 + cut, x1 - cut, x1 }, { y0, y0 + cut, y1 - cut, y1 }
+    local us, vs = { 0, cut, p.w - cut, p.w }, { 0, cut, p.h - cut, p.h }
+    local k = 0
+    for j = 1, 3 do
+        for i = 1, 3 do
+            local centre = i == 2 and j == 2
+            local t = centre and ts[9] or ts[k + 1]
+            if not centre then k = k + 1 end
+            if t then
+                Sub(t, p, us[i], vs[j], us[i + 1] - us[i], vs[j + 1] - vs[j])
+                Book.Box(t, xs[i], ys[j], xs[i + 1], ys[j + 1], rel)
+            end
+        end
     end
-    if art.blend then t:SetBlendMode(art.blend) end
-end
-
--- A solid filled top to bottom from c0 to c1 (SetGradient's VERTICAL runs
--- from the bottom up).
-local function Grad(t, c0, c1, a)
-    t:SetColorTexture(1, 1, 1, 1)
-    local r0, g0, b0 = RGB(c0)
-    local r1, g1, b1 = RGB(c1)
-    t:SetGradient("VERTICAL", CreateColor(r1, g1, b1, a or 1), CreateColor(r0, g0, b0, a or 1))
-end
-Book.Grad = Grad
-
-local function Paint(t, col, a)
-    local r, g, b = RGB(col)
-    t:SetColorTexture(r, g, b, a or 1)
 end
 
 ---------------------------------------------------------------------------
--- The printed frame
+-- The printed frame and emblems: page x MOD + ADD
 ---------------------------------------------------------------------------
 
 local Frm = {}
 Frm.__index = Frm
 
--- Book.Frame(parent):Set(x0, y0, x1, y1) prints a frame round the half-open
--- rect; it must lie inside a safe rect (Book.Fit). :SetShown(on).
+-- Book.Frame(parent):Set(x0, y0, x1, y1) prints a frame whose edge is the
+-- half-open rect (keep it inside Book.FRAME: Book.Fit(r, side, true)).
+-- :SetShown(on). .inner: the rect inside its rules.
 function Book.Frame(parent)
-    local fr = setmetatable({ parent = parent, parts = {} }, Frm)
-    local F = A.frame
-    for i = 1, 12 do
-        local lip = i > 8
-        local t = parent:CreateTexture(nil, "BORDER", nil, lip and 2 or 1)
-        Paint(t, lip and F.lip or F.col, lip and F.lipA or (i <= 4 and F.a or F.inner))
-        t.bframe = true
-        fr.parts[i] = t
+    local fr = setmetatable({ parent = parent, mod = {}, add = {} }, Frm)
+    for i = 1, 8 do
+        fr.mod[i] = Book.Tex(parent, "BORDER", 1)
+        fr.add[i] = Book.Tex(parent, "BORDER", 2)
+        fr.mod[i].bframe, fr.add[i].bframe = true, true
     end
     return fr
 end
 
 function Frm:Set(x0, y0, x1, y1)
-    local p, g = self.parts, A.frame.gap
-    local i0, j0, i1, j1 = x0 + 4, y0 + 4, x1 - 4, y1 - 4          -- the inner rule's rect
-    local boxes = {
-        { x0, y0, x1, y0 + 2 }, { x0, y1 - 2, x1, y1 }, { x0, y0 + 2, x0 + 2, y1 - 2 }, { x1 - 2, y0 + 2, x1, y1 - 2 },
-        { i0, j0, i1, j0 + 1 }, { i0, j1 - 1, i1, j1 }, { i0, j0 + 1, i0 + 1, j1 - 1 }, { i1 - 1, j0 + 1, i1, j1 - 1 },
-        { x0 + 2, y0 + 2, x1 - 2, y0 + 3 }, { x0 + 2, y0 + 3, x0 + 3, y1 - 2 },       -- lips under the outer rule
-        { i0 + 1, j0 + 1, i1 - 1, j0 + 2 }, { i0 + 1, j0 + 2, i0 + 2, j1 - 1 },       -- and the inner
-    }
-    for i, b in ipairs(boxes) do Book.Box(p[i], b[1], b[2], b[3], b[4]) end
+    local F = A.frame
+    x1, y1 = math.max(x1, x0 + F.min), math.max(y1, y0 + F.min)
+    Slice9(self.mod, F.mod, F.cut, x0, y0, x1, y1)
+    Slice9(self.add, F.add, F.cut, x0, y0, x1, y1)
+    for i = 1, 8 do
+        self.mod[i]:SetBlendMode("MOD")
+        self.add[i]:SetBlendMode("ADD")
+    end
     self.rect = { x0, y0, x1, y1 }
-    self.inner = { i0 + g, j0 + g, i1 - g, j1 - g }
+    self.inner = { x0 + 10, y0 + 10, x1 - 10, y1 - 10 }
     self:SetShown(true)
 end
 
-function Frm:SetShown(on) for _, t in ipairs(self.parts) do t:SetShown(on) end end
+function Frm:SetShown(on)
+    for i = 1, 8 do self.mod[i]:SetShown(on) self.add[i]:SetShown(on) end
+end
+
+-- Book.Emblem(parent, "skull"|"blades"|"horn"|"banner"):Set(cx, cy) prints
+-- it centred there, 1:1 (never scaled). :SetShown(on).
+local Emb = {}
+Emb.__index = Emb
+function Book.Emblem(parent, name)
+    local e = setmetatable({ name = name, mod = Book.Tex(parent, "BORDER", 1), add = Book.Tex(parent, "BORDER", 2) }, Emb)
+    e.mod.bframe, e.add.bframe = true, true
+    return e
+end
+function Emb:Set(cx, cy)
+    local E = A.emblem[self.name]
+    for k, blend in pairs({ mod = "MOD", add = "ADD" }) do
+        local p, t = E[k], self[k]
+        Sub(t, p)
+        t:SetBlendMode(blend)
+        Book.Box(t, math.floor(cx - p.w / 2), math.floor(cy - p.h / 2), math.floor(cx - p.w / 2) + p.w,
+            math.floor(cy - p.h / 2) + p.h)
+    end
+    self:SetShown(true)
+end
+function Emb:SetShown(on) self.mod:SetShown(on) self.add:SetShown(on) end
 
 ---------------------------------------------------------------------------
--- Bookmark tabs
+-- The scroll bar (Book.Sheet's): the groove and the thumb
+---------------------------------------------------------------------------
+
+-- Lays the groove from y0 to y1 (its finials' tips) at x (its centre) on
+-- rel (whose top-left is at ox, oy), and returns the thumb's textures' laying
+-- function. ts: 3 groove textures; th: 5 thumb textures.
+function Book.Groove(ts, x, y0, y1, rel, ox, oy)
+    local S = A.scroll
+    local g = S.groove
+    local gx, gy = x + g.at[1], y0 + g.at[2]
+    local h = y1 - y0 + 2
+    local c = g.cap
+    Sub(ts[1], g, 0, 0, g.w, c)
+    Book.Box(ts[1], gx, gy, gx + g.w, gy + c, rel, ox, oy)
+    Sub(ts[2], g, 0, c, g.w, g.h - 2 * c)
+    Book.Box(ts[2], gx, gy + c, gx + g.w, gy + math.max(c, h - c), rel, ox, oy)
+    Sub(ts[3], g, 0, g.h - c, g.w, c)
+    Book.Box(ts[3], gx, gy + math.max(c, h - c), gx + g.w, gy + math.max(c, h - c) + c, rel, ox, oy)
+end
+
+-- The thumb, th px tall, its top at y, on bar x (the groove's centre).
+function Book.Thumb(ts, x, y, th, rel, ox, oy)
+    local S = A.scroll
+    local p, b = S.thumb, S.bands
+    th = math.max(S.min, th)
+    local tx, ty = x + p.at[1], y + p.at[2]
+    -- caps and grip kept whole, the two body bands share what's left
+    local fixed = (b[2] - b[1]) + (b[4] - b[3]) + (b[6] - b[5])
+    local body = (th + (p.h - S.native)) - fixed
+    local b1 = math.floor(body / 2)
+    local heights = { b[2] - b[1], b1, b[4] - b[3], body - b1, b[6] - b[5] }
+    local yy = ty
+    for i = 1, 5 do
+        Sub(ts[i], p, 0, b[i], p.w, b[i + 1] - b[i])
+        Book.Box(ts[i], tx, yy, tx + p.w, yy + math.max(0.01, heights[i]), rel, ox, oy)
+        yy = yy + heights[i]
+    end
+    return th
+end
+
+---------------------------------------------------------------------------
+-- Bookmark tabs, the corners over the chosen one, the close button
 ---------------------------------------------------------------------------
 
 local Tab = {}
 
--- spec = { label, key, x0, x1 }; onClick(key). The button's own rect is the
--- tallest state's; it takes clicks only on the unchosen tab's rect, so a
--- click lands the same whatever the state.
+-- spec = { label, key, x0, x1 }; onClick(key). The button covers the
+-- tallest state; it takes clicks only on the unchosen tab's visible rect
+-- (x0 to x0 + 111, y 18 to 45), so a click lands the same whatever the state.
 function Book.Tab(book, spec, onClick)
     local t = CreateFrame("Button", nil, book)
     for k, v in pairs(Tab) do t[k] = v end
     t.book, t.key, t.x0, t.x1 = book, spec[2], spec[3], spec[4]
     local T = A.tab
-    Book.Box(t, t.x0, T.on.top, t.x1 + 1, T.on.bottom, book)
-    t:SetHitRectInsets(0, 0, (T.off.top - T.on.top) / 1.2, (T.on.bottom - T.off.bottom) / 1.2)
-    t.art = t:CreateTexture(nil, "ARTWORK", nil, 3)
-    t.outline = { Book.Solid(t, "BACKGROUND", T.outline, 1), Book.Solid(t, "BACKGROUND", T.outline, 1) }
-    t.rim = { Book.Solid(t, "BORDER", T.off.rim, 1), Book.Solid(t, "BORDER", T.off.rim, 1),
-        Book.Solid(t, "BORDER", T.off.rim, 1) }
-    t.field = { Book.Solid(t, "ARTWORK", T.off.field, 1), Book.Solid(t, "ARTWORK", T.off.field, 1) }
+    local on = T.on[t.key]
+    local bx0, by0 = t.x0 + on.at[1], on.at[2]
+    Book.Box(t, bx0, by0, bx0 + on.w, by0 + on.h, book)
+    t:SetHitRectInsets((t.x0 - bx0) / 1.2, (bx0 + on.w - t.x0 - T.w) / 1.2, (T.hit[1] - by0) / 1.2,
+        (by0 + on.h - T.hit[2]) / 1.2)
+    t.art = t:CreateTexture(nil, "ARTWORK")
     t.text = Book.Bold(Book.Str(t, "friz", 17, T.off.label))
     Book.Set(t.text, spec[1])
     t:SetScript("OnClick", function() onClick(t.key) end)
@@ -261,61 +370,51 @@ end
 -- state: "off", "hover" or "on" (chosen)
 function Tab:Lay(state)
     local T, book = A.tab, self.book
-    local S = T[state]
     self.state = state
-    local x0, x1, top, bot = self.x0, self.x1 + 1, S.top, S.bottom
-    -- every tab stands on the cover's top edge (over the book's art), the
-    -- chosen one over its neighbours; the corners' gold and the plate are
-    -- over the chosen one (Book.Corners)
+    local S = state == "on" and T.on or T[state]
+    local piece = state == "on" and T.on[self.key] or S
+    -- unchosen tabs are cut at the cover's top edge (y 45), so they read as
+    -- tucked behind it; the chosen one runs down over the cover, under the
+    -- corners' gold and the plate (Book.Corners)
     local lv = book:GetFrameLevel()
     self:SetFrameLevel(lv + (state == "on" and 2 or 1))
-    local function Bx(tex, a, b, c, d) Book.Box(tex, a, b, c, d, book) end
-    local stand = not S.file
-    self.art:SetShown(not stand)
-    for _, list in ipairs({ self.outline, self.rim, self.field }) do
-        for _, tex in ipairs(list) do tex:SetShown(stand) end
-    end
-    if stand then
-        local o, r, f, rim = self.outline, self.rim, self.field, T.rim
-        Bx(o[1], x0 + 4, top - 1, x1 - 4, top + 5)
-        Bx(o[2], x0 - 1, top + 3, x1 + 1, bot)
-        Bx(r[1], x0 + 5, top, x1 - 5, top + 2)        -- the rounded top, in steps
-        Bx(r[2], x0 + 2, top + 2, x1 - 2, top + 5)
-        Bx(r[3], x0, top + 5, x1, bot)
-        for _, tex in ipairs(r) do Paint(tex, S.rim) end
-        Bx(f[1], x0 + rim + 2, top + rim - 1, x1 - rim - 2, top + rim + 2)
-        Bx(f[2], x0 + rim, top + rim + 2, x1 - rim, bot)
-        if S.field == "paper" then
-            Paint(f[1], A.book.tone)
-            Paint(f[2], A.book.tone)
-        else
-            Paint(f[1], S.field)
-            Grad(f[2], S.field, S.fieldBot)
-        end
-    else
-        Book.Skin(self.art, S)
-        Bx(self.art, x0, top, x1, bot)
-    end
+    Book.Place(self.art, piece, self.x0, 0, book)
     Book.Color(self.text, S.label)
     if S.shadow then Book.Shadow(self.text, S.shadow) else self.text:SetShadowOffset(0, 0) end
     self.text.twin:SetShadowOffset(0, 0)
     self.text.twin:SetShown(S.bold and true or false)
-    Book.Put(self.text, (self.x0 + self.x1) / 2, top + S.base, "m", book)
+    Book.Put(self.text, (self.x0 + self.x1) / 2, S.base, "m", book)
 end
 
--- The corners' gold over the chosen tab (when the art has the pieces).
+-- The frame over the chosen tab: the book's top corners' gold, the title
+-- plate and the close button go on it.
 function Book.Corners(book)
     local over = CreateFrame("Frame", nil, book)
     over:SetAllPoints(book)
     over:SetFrameLevel(book:GetFrameLevel() + 3)
     for _, k in ipairs({ "cornerTL", "cornerTR" }) do
-        local c = A[k]
-        if c.file then
-            local t = Book.Tex(over, c, "OVERLAY")
-            Book.Box(t, c.rect[1], c.rect[2], c.rect[3], c.rect[4], book)
-        end
+        Book.Place(Book.Tex(over, "ARTWORK"), A[k], 0, 0, book)
     end
     return over
+end
+
+-- The cast close button (normal, pushed, highlight). onClick() on a click.
+function Book.Close(parent, book, onClick)
+    local X = A.close
+    local b = CreateFrame("Button", nil, parent)
+    local bx = X.box
+    Book.Box(b, bx[1], bx[2], bx[3], bx[4], book)
+    b.normal = Book.Tex(b, "ARTWORK")
+    b.pushed = Book.Tex(b, "ARTWORK", 1)
+    b.hl = Book.Tex(b, "HIGHLIGHT")
+    Book.Place(b.normal, X.normal, bx[1], bx[2], book)
+    Book.Place(b.pushed, X.pushed, bx[1], bx[2], book)
+    Book.Place(b.hl, X.highlight, bx[1], bx[2], book)
+    b.pushed:Hide()
+    b:SetScript("OnMouseDown", function() b.pushed:Show() b.normal:Hide() end)
+    b:SetScript("OnMouseUp", function() b.pushed:Hide() b.normal:Show() end)
+    b:SetScript("OnClick", function() onClick() end)
+    return b
 end
 
 ---------------------------------------------------------------------------
@@ -346,24 +445,28 @@ function Book.Row()
         base = G.row + R.base, btnL = P[1] + R.btnL, btnR = G.spine + R.btnR }
 end
 
--- A page-turn arrow and its destination: side "prev" (the left page's outer
--- corner) or "next". b:Set(label, enabled) shows it; b:Hide() hides it.
--- Disabled: the arrow at half strength, the label faded, no click.
+-- A page-turn roundel and its destination: side "prev" (the left page's
+-- outer corner) or "next". b:Set(label, enabled) shows it; b:Hide() hides
+-- it. Disabled: the roundel's disabled art, the label faded, no click.
 local Arrow = {}
 function Foot:Arrow(side, onClick)
     local b = CreateFrame("Button", nil, self.frame)
     for k, v in pairs(Arrow) do b[k] = v end
     b.side, b.foot = side, self
-    b.arrow = Book.Tex(b, A.arrow[side], "ARTWORK")
-    b.hl = Book.Tex(b, A.arrow.hl, "HIGHLIGHT")
+    b.arrow = Book.Tex(b, "ARTWORK")
     b.label = Book.Text(b, "label")
     b:SetScript("OnClick", function(self) if self.on and onClick then onClick(self) end end)
-    b:SetScript("OnEnter", function(self) if self.on then Book.Color(self.label, Book.RUBRIC) end end)
-    b:SetScript("OnLeave", function(self) Book.Color(self.label, self.on and Book.INK or Book.FADED) end)
-    b:SetScript("OnEnable", nil)
-    b:SetScript("OnDisable", nil)
+    b:SetScript("OnEnter", function(self) if self.on then self:Paint("hover") end end)
+    b:SetScript("OnLeave", function(self) self:Paint(self.on and "normal" or "disabled") end)
     self[side] = b
     return b
+end
+
+function Arrow:Paint(how)
+    local row = Book.Row()
+    local x = self.side == "prev" and row.prev or row.next
+    Book.Place(self.arrow, A.arrow[self.side][how], x, row.cy, self.foot.frame)
+    Book.Color(self.label, how == "hover" and Book.RUBRIC or how == "normal" and Book.INK or Book.FADED)
 end
 
 function Arrow:Set(label, enabled)
@@ -372,27 +475,19 @@ function Arrow:Set(label, enabled)
     Book.Set(self.label, label or "")
     if on then self:Enable() else self:Disable() end
     self:Show()
-    local row, R, S = Book.Row(), A.row, A.arrow.size
+    local row, R, r = Book.Row(), A.row, A.arrow.r
     local x = self.side == "prev" and row.prev or row.next
-    local V = A.arrow[self.side].vis or { 0, 0, 1, 1 }
-    -- the texture's visible square is S px, centred on (x, cy)
-    local tw, th = S / (V[3] - V[1]), S / (V[4] - V[2])
-    local tx, ty = x - S / 2 - V[1] * tw, row.cy - S / 2 - V[2] * th
     local w = Book.Wpx(self.label)
     local bx0, bx1
     if self.side == "prev" then
-        bx0, bx1 = x - S / 2 - 2, x + R.dx + w + 4
+        bx0, bx1 = x - r - 2, x + R.dx + w + 4
         Book.Put(self.label, x + R.dx, row.base, "l", self.foot.frame)
     else
-        bx0, bx1 = x - R.dx - w - 4, x + S / 2 + 2
+        bx0, bx1 = x - R.dx - w - 4, x + r + 2
         Book.Put(self.label, x - R.dx, row.base, "r", self.foot.frame)
     end
     Book.Box(self, bx0, row.cy - 15, bx1, row.cy + 15, self.foot.frame)
-    Book.Box(self.arrow, tx, ty, tx + tw, ty + th, self.foot.frame)
-    Book.Box(self.hl, x - S / 2, row.cy - S / 2, x + S / 2, row.cy + S / 2, self.foot.frame)
-    self.arrow:SetAlpha(on and 1 or A.arrow.disabled)
-    self.arrow:SetDesaturated(not on)
-    Book.Color(self.label, on and Book.INK or Book.FADED)
+    self:Paint(on and "normal" or "disabled")
 end
 
 -- The check box in the control slot. q:Set(label, checked) shows it.
@@ -401,41 +496,39 @@ function Foot:Check(onClick, tip)
     local q = CreateFrame("Button", nil, self.frame)
     for k, v in pairs(Check) do q[k] = v end
     q.foot = self
-    local C = A.check
-    q.box = Book.Solid(q, "ARTWORK", C.edge, 1)
-    q.fill = Book.Solid(q, "ARTWORK", C.field, 1, 1)
-    q.check = Book.Tex(q, C.tick, "OVERLAY")
+    q.box = Book.Tex(q, "ARTWORK")
+    q.check = Book.Tex(q, "OVERLAY")
     q.label = Book.Text(q, "label")
     q:SetScript("OnClick", function(self) if onClick then onClick(self) end end)
     q:SetScript("OnEnter", function(self)
-        Paint(self.box, A.check.edgeHover)
-        Book.Color(self.label, Book.RUBRIC)
+        self:Paint(true)
         if tip then tip(self) end
     end)
     q:SetScript("OnLeave", function(self)
-        Paint(self.box, A.check.edge)
-        Book.Color(self.label, Book.INK)
+        self:Paint(false)
         if GameTooltip then GameTooltip:Hide() end
     end)
     self.control = q
     return q
 end
 
+function Check:Paint(hover)
+    Book.Place(self.box, hover and A.check.hover or A.check.normal, self.bx, self.by, self.foot.frame)
+    Book.Color(self.label, hover and Book.RUBRIC or Book.INK)
+end
+
 function Check:Set(label, checked)
     Book.Set(self.label, label or "")
     self.check:SetShown(checked and true or false)
     self:Show()
-    local row, C = Book.Row(), A.check
+    local row, s = Book.Row(), A.check.size
     local w = Book.Wpx(self.label) + 26
     local x = math.floor(row.ctl - w / 2)
-    local s, y = C.size, row.cy - C.size / 2
-    local o = { self, x, row.cy - 15 }
+    self.bx, self.by = x, row.cy - s / 2
     Book.Box(self, x, row.cy - 15, x + w, row.cy + 15, self.foot.frame)
-    Book.Box(self.box, x, y, x + s, y + s, o[1], o[2], o[3])
-    Book.Box(self.fill, x + C.rim, y + C.rim, x + s - C.rim, y + s - C.rim, o[1], o[2], o[3])
-    local pd = C.tick.pad
-    Book.Box(self.check, x - pd, y - pd, x + s + pd, y + s + pd, o[1], o[2], o[3])
-    Book.Put(self.label, x + 26, row.base, "l", o[1], o[2], o[3])
+    self:Paint(false)
+    Book.Place(self.check, A.check.tick, self.bx, self.by, self.foot.frame)
+    Book.Put(self.label, x + 26, row.base, "l", self.foot.frame)
 end
 
 -- The character switch (T1) in the control slot: sw:Set(labels, chosen,
@@ -444,22 +537,17 @@ end
 local Switch = {}
 Switch.__index = Switch
 function Foot:Switch(onPick, tips)
-    local sw = setmetatable({ foot = self, halves = {} }, Switch)
-    local W = A.switch
+    local sw = setmetatable({ foot = self, halves = {}, rim = {} }, Switch)
     local f = CreateFrame("Frame", nil, self.frame)
     sw.frame = f
-    sw.bezel = Book.Solid(f, "BACKGROUND", W.bezel, 1)
-    sw.bed = Book.Solid(f, "BORDER", W.bed, 1)
+    for i = 1, 9 do sw.rim[i] = Book.Tex(f, "BORDER") end
     for i = 1, 2 do
         local h = CreateFrame("Button", nil, f)
         h.i = i
-        h.fill = Book.Solid(h, "ARTWORK", W.pillow[1], 1)
-        h.lit = Book.Solid(h, "ARTWORK", W.pillowLit, 0.43, 1)
-        h.dark = Book.Solid(h, "ARTWORK", W.pillowFoot, 0.78, 1)
-        h.lipT = Book.Solid(h, "ARTWORK", W.wellLip, 0.7, 2)
-        h.lipL = Book.Solid(h, "ARTWORK", W.wellLip, 0.5, 2)
-        h.label = Book.Str(h, "friz", 17, W.label.off, "OVERLAY")
-        Book.Shadow(h.label, { 6, 1, 0 })
+        h.art = { Book.Tex(h, "ARTWORK"), Book.Tex(h, "ARTWORK"), Book.Tex(h, "ARTWORK") }
+        h.fill = h.art[2]
+        h.label = Book.Str(h, "friz", 17, A.switch.label.off, "OVERLAY")
+        Book.Shadow(h.label, A.switch.shadow)
         h:SetScript("OnClick", function() if h.how == "off" and onPick then onPick(i) end end)
         h:SetScript("OnEnter", function(self)
             if h.how ~= "off" then return end
@@ -479,20 +567,13 @@ end
 -- A half's look: "on" (the well), "off", "hover" or "dead" (a pillow).
 function Switch:Paint(h, how)
     local W = A.switch
-    local well = how == "on"
-    if well then
-        Grad(h.fill, W.well[1], W.well[2])
-        Paint(h.lit, W.wellLit, 0.43)
-        Paint(h.dark, W.wellLit, 0.23)
-    else
-        local g = how == "hover" and W.pillowHover or how == "dead" and W.pillowDead or W.pillow
-        Grad(h.fill, g[1], g[2])
-        Paint(h.lit, W.pillowLit, how == "dead" and 0.15 or 0.43)
-        Paint(h.dark, W.pillowFoot, 0.78)
-    end
-    h.lipT:SetShown(well)
-    h.lipL:SetShown(well)
+    local p = how == "on" and W.well or how == "hover" and W.pillowHover or W.pillow
+    Slice3(h.art, p, p.cap, h.x0, h.y0, h.w, self.foot.frame)
+    local c = how == "dead" and W.dead or { 1, 1, 1 }
+    for _, t in ipairs(h.art) do t:SetVertexColor(c[1], c[2], c[3], 1) end
     Book.Color(h.label, W.label[how])
+    local d = how == "on" and 1 or 0             -- pressed in: a pixel lower and right
+    Book.Put(h.label, h.x0 + h.w / 2 + d, h.y0 + p.h - p.base + d, "m", self.foot.frame)
 end
 
 function Switch:Set(labels, chosen, dead)
@@ -503,33 +584,17 @@ function Switch:Set(labels, chosen, dead)
     local x, y = math.floor(row.ctl - tw / 2), row.cy - W.h / 2
     local fr = self.foot.frame
     Book.Box(self.frame, x, y, x + tw, y + W.h, fr)
-    Book.Box(self.bezel, x, y, x + tw, y + W.h, fr)
-    Book.Box(self.bed, x + 2, y + 2, x + tw - 2, y + W.h - 2, fr)
-    local xx, hy0, hy1 = x + W.pad, y + W.pad, y + W.h - W.pad
+    Slice9(self.rim, W.frame, W.frame.cut, x, y, x + tw, y + W.h, fr)
+    local xx = x + W.pad
     for i, h in ipairs(self.halves) do
         local how = i == dead and "dead" or (i == chosen and "on" or "off")
-        h.how = how
-        local a, b = xx, xx + ws[i]
-        Book.Box(h, a, hy0, b, hy1, fr)
-        local o = { h, a, hy0 }
-        local function Bx(t, p, q, r, s) Book.Box(t, p, q, r, s, o[1], o[2], o[3]) end
-        Bx(h.fill, a, hy0, b, hy1)
-        if how == "on" then
-            Bx(h.lit, a, hy1 - 1, b, hy1)            -- a lit rim along the foot
-            Bx(h.dark, b - 1, hy0, b, hy1)           -- and the right
-            Bx(h.lipT, a, hy0, b, hy0 + 3)           -- the lips' shadow: top and left
-            Bx(h.lipL, a, hy0 + 3, a + 3, hy1)
-        else
-            Bx(h.lit, a, hy0, b, hy0 + 1)            -- the pillow's lit top
-            Bx(h.dark, a, hy1 - 1, b, hy1)           -- and shadowed foot
-        end
+        h.how, h.x0, h.y0, h.w = how, xx, y + W.pad, ws[i]
+        Book.Box(h, xx, y + W.pad, xx + ws[i], y + W.pad + W.well.h, fr)
+        Book.Set(h.label, labels[i])
         self:Paint(h, how)
         h:EnableMouse(how == "off")
         if how == "dead" then h:Disable() else h:Enable() end
-        Book.Set(h.label, labels[i])
-        local d = how == "on" and 1 or 0             -- pressed in: a pixel lower and right
-        Book.Put(h.label, (a + b) / 2 + d, row.base + d, "m", o[1], o[2], o[3])
-        xx = b + W.gap
+        xx = xx + ws[i] + W.gap
     end
     self.frame:Show()
     self.chosen, self.dead = chosen, dead

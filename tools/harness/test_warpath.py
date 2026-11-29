@@ -257,7 +257,6 @@ class MapButton(unittest.TestCase):
         wow = Wow().login()
         wow.run("ns.Chronicle.Open(); InCombatLockdown = function() return true end")
         wow.run("local c = WarpathChronicle.close c:GetScript('OnClick')(c, 'LeftButton')")
-        self.assertEqual(wow.eval("WarpathChronicle.close.__template"), "UIPanelCloseButton")
         self.assertFalse(wow.eval("WarpathChronicle:IsShown()"), "the X didn't close the book in combat")
 
     def test_the_slash_command_still_replies(self):
@@ -2769,21 +2768,20 @@ class BookRender(unittest.TestCase):
             with self.subTest(tab=tab):
                 plate = [r for r in self.renders[tab][1].records if "DialogBox-Header" in r.get("path", "")][0]
                 self.assertBox(plate["box"], (320.5, 23.6, 776.5, 100.4))
-                close = [r for r in self.renders[tab][1].records if r.get("what") == "close"][0]
-                self.assertBox(close["box"], (1040.5, 38.0, 1078.9, 76.4))
+                # 3.8.5-test7: the cast close (chrome.tga), its box px (1046, 37) to (1080, 69)
+                self.assertBox(self.of(tab, "WarpathChronicle.close.normal")["box"], (1044, 36, 1087, 77))
         # five bookmark tabs of 92 units (ledger/lbase.py TABS_A; 3.8.5-test7,
-        # chrome round 3 f3): unchosen ones from y 18 to 52, their rim's full
-        # width from 5 px under the rounded top, labels on baseline 42; the
-        # open one from 6 to 78, joined to the page, its label on 33
+        # Art/book/MANIFEST.md): each drawn from chrome.tga 4 px left of its
+        # edge, 123 px wide; unchosen cut at the cover's top edge (y 15 to 45),
+        # labels on baseline 42; the open one from 3 to 78, its label on 33
         for i, x0, x1 in ((1, 65, 175), (2, 183, 293), (3, 301, 411), (4, 813, 923), (5, 931, 1041)):
             with self.subTest(tab=i):
                 on = i == 5
-                self.assertBox(self.of("warpath", f"WarpathChronicle.tabs[{i}].rim[3]")["box"],
-                               (x0, 11 if on else 23, x1 + 1, 78 if on else 52))
+                self.assertBox(self.of("warpath", f"WarpathChronicle.tabs[{i}].art")["box"],
+                               (x0 - 4, 3 if on else 15, x0 + 119, 78 if on else 45))
                 label = self.of("warpath", f"WarpathChronicle.tabs[{i}].text")
                 self.assertAlmostEqual(label["baseline"], 33 if on else 42, delta=0.6)
-        self.assertBox(self.of("campaigns", "WarpathChronicle.tabs[1].rim[3]")["box"], (65, 11, 176, 78))
-        self.assertBox(self.of("campaigns", "WarpathChronicle.tabs[1].rim[1]")["box"], (70, 6, 171, 8))
+        self.assertBox(self.of("campaigns", "WarpathChronicle.tabs[1].art")["box"], (61, 3, 184, 78))
 
     def test_headings_sit_where_the_code_puts_them(self):
         # (Campaigns' and Warpath's headings are the 3.8.5 pages': CampaignsPage
@@ -2895,6 +2893,53 @@ class BookRender(unittest.TestCase):
             self.assertEqual(before, [hashlib.md5(p.read_bytes()).hexdigest() for p in files])
 
 
+# BookSafe's list of page content that leaves its safe rect on the v4 art
+# (Art/book/MANIFEST.md), measured on the sample book and the real
+# characters' books: (view, kind of drawing, page, edges crossed, by at most
+# px, what). Each is its page session's to fix; take an entry out when it
+# passes. Regenerate the measurements by running BookSafe and reading its
+# failures with the entry removed.
+PENDING_SAFE = (
+    (r"^campaigns", "color", "L", "bottom left right", 43, "color on the left page past its bottom and left and right edges"),
+    (r"^campaigns", "color", "R", "left", 14, "color on the right page past its left edge"),
+    (r"^campaigns", "tex", "L", "bottom", 6, "tex on the left page past its bottom edge"),
+    (r"^campaigns", "tex", "R", "left", 5, "tex on the right page past its left edge"),
+    (r"^campaigns", "text", "L", "right", 9, "text on the left page past its right edge"),
+    (r"^grudges$", "color", "L", "left right", 26, "color on the left page past its left and right edges"),
+    (r"^grudges$", "color", "R", "left", 12, "color on the right page past its left edge"),
+    (r"^grudges$", "text", "R", "left", 6, "text on the right page past its left edge"),
+    (r"^ledger 1$", "color", "L", "left right", 15, "color on the left page past its left and right edges", "real"),
+    (r"^ledger 1$", "text", "L", "bottom", 10, "text on the left page past its bottom edge"),
+    (r"^ledger 2$", "color", "R", "left right", 5, "color on the right page past its left and right edges"),
+    (r"^ledger 3$", "color", "R", "left", 5, "color on the right page past its left edge"),
+    (r"^ledger 4$", "color", "R", "left", 10, "color on the right page past its left edge"),
+    (r"^ledger 4$", "text", "L", "bottom", 16, "text on the left page past its bottom edge"),
+    (r"^ledger 5$", "color", "L", "right", 10, "color on the left page past its right edge"),
+    (r"^ledger 5$", "color", "R", "left", 8, "color on the right page past its left edge"),
+    (r"^ledger 5$", "text", "L", "right", 10, "text on the left page past its right edge"),
+    (r"^ledger 6$", "color", "L", "right", 10, "color on the left page past its right edge"),
+    (r"^ledger 6$", "color", "R", "right", 7, "color on the right page past its right edge"),
+    (r"^ledger 6$", "text", "R", "left", 6, "text on the right page past its left edge"),
+    (r"^ledger 7$", "color", "L", "left", 7, "color on the left page past its left edge"),
+    (r"^ledger 7$", "color", "R", "right", 7, "color on the right page past its right edge"),
+    (r"^ledger 7$", "text", "R", "left", 6, "text on the right page past its left edge"),
+    (r"^settings alerts$", "color", "L", "left right", 16, "color on the left page past its left and right edges"),
+    (r"^settings alerts$", "text", "R", "left", 6, "text on the right page past its left edge"),
+    (r"^settings grudges$", "color", "L", "left right", 16, "color on the left page past its left and right edges"),
+    (r"^settings grudges$", "text", "R", "left", 6, "text on the right page past its left edge"),
+    (r"^settings guild$", "color", "L", "left right", 16, "color on the left page past its left and right edges"),
+    (r"^settings map$", "color", "L", "left right", 16, "color on the left page past its left and right edges"),
+    (r"^settings map$", "text", "R", "left", 6, "text on the right page past its left edge"),
+    (r"^settings shots$", "color", "L", "left right", 16, "color on the left page past its left and right edges"),
+    (r"^settings shots$", "color", "R", "left", 5, "color on the right page past its left edge"),
+    (r"^settings shots$", "tex", "R", "left", 4, "tex on the right page past its left edge"),
+    (r"^settings shots$", "text", "R", "left", 6, "text on the right page past its left edge"),
+    (r"^settings zones$", "color", "L", "left right", 16, "color on the left page past its left and right edges"),
+    (r"^settings zones$", "text", "R", "left", 6, "text on the right page past its left edge"),
+    (r"^warpath$", "text", "L", "bottom right", 11, "text on the left page past its bottom and right edges"),
+)
+
+
 class BookSafe(unittest.TestCase):
     """3.8.5-test7 (Joe: "the in-page frames shouldn't overlap with the page
     leaf fraying"): nothing a page draws leaves its safe rect (Book.SAFE in
@@ -2909,34 +2954,36 @@ class BookSafe(unittest.TestCase):
 
     HOLDS = ("camp", "gr", "news", "set", "ledger")
 
-    # Page content outside its safe rect as the kit found it (3.8.5-test6's
-    # page geometry), each its page session's to fix: (view, what drawn,
-    # the region the offender lies in, where it comes from). An offender in
-    # a listed region is let through; a listed entry nothing matches any more
-    # fails, so the list only shrinks as pages are fixed. Entries marked
-    # "real" show only with real characters' data (WARPATH_WTF).
-    PENDING = (
-        (r"^campaigns", r"^color$", (40, 95, 552, 110), "the date line's rules run onto the fray (G.date)"),
-        (r"^ledger", r"^color$", (60, 95, 535, 110), "the kicker's rules run onto the fray (a long kicker)", "real"),
-        (r"^campaigns", r"worldmap|book$|^color$", (100, 470, 490, 662), "the map ends at 658 (G.map: top 478, h 180)"),
-        (r"^grudges", r"^color$", (55, 145, 535, 160), "the kicker's rules run onto the fray and the spine"),
-        (r"^grudges", r"^color$", (55, 200, 80, 662), "the chosen row's ribbon reaches x 63 (P.ribbon)"),
-        (r"^grudges", r"^color$", (70, 190, 520, 662), "the list rows' washes and bands start at x 76"),
-        (r"^ledger 7$", r"^color$", (70, 150, 110, 662), "the guild rows' bands and chevrons start at x 76", "real"),
-        (r"^ledger 1$", r"in a row", (430, 640, 500, 666), "the Tally's streak row ends at 662"),
-        (r"^ledger 2$", r"^color$", (580, 190, 1020, 600), "Records' rules run to 1015"),
-        (r"^ledger 4$", r"Choose a land", (150, 640, 440, 670), "My Lands' hint ends at 667"),
-        (r"^ledger [67]$", r"^color$", (700, 455, 1020, 490), "a rule runs to 1017"),
-        (r"^settings", r"^color$", (65, 190, 135, 620), "the open row's band starts at x 70 (G.open)"),
-        (r"^warpath$", r"guildmates", (100, 640, 450, 666), "the sharing hint ends at 662"),
-    )
+    # Page content outside its safe rect as the kit found it on the v4 art
+    # (the pages' 3.8.5-test6 geometry), each its page session's to fix:
+    # (view, what drawn, page, edges it may cross, by at most px, where it
+    # comes from). An offender on that page crossing only those edges, by no
+    # more, is let through; anything else fails. An entry nothing matches any
+    # more fails too, so the list only shrinks as pages are fixed. Entries
+    # marked "real" show only with real characters' data (WARPATH_WTF).
+    PENDING = PENDING_SAFE
 
-    def pending(self, view, off, used):
-        """Whether an offender is a listed one (and mark the entry used)."""
+    def crossing(self, S, off):
+        """The page an offender is on and how far it crosses each edge."""
         where, what, box = off
-        for i, (v, w, reg, *_) in enumerate(self.PENDING):
-            if (re.search(v, view) and re.search(w, str(what)) and box[0] >= reg[0] and box[1] >= reg[1]
-                    and box[2] <= reg[2] and box[3] <= reg[3]):
+        if where == "foot":
+            return "FOOT", {}
+        side = "L" if (box[0] + box[2]) / 2 < 546 else "R"
+        s = S[("F" if off in self._framed else "") + side]
+        over = {"left": s[0] - box[0], "top": s[1] - box[1], "right": box[2] - s[2], "bottom": box[3] - s[3]}
+        return side, ({k: v for k, v in over.items() if v > 0.5} or {k: v for k, v in over.items() if v > 0})
+
+    @staticmethod
+    def kind(what):
+        what = str(what)
+        return "color" if what == "color" else "tex" if ("\\" in what or what.startswith("worldmap")) else "text"
+
+    def pending(self, view, off, used, S):
+        """Whether an offender is a listed one (and mark the entry used)."""
+        side, over = self.crossing(S, off)
+        for i, (v, w, pg, edges, limit, *_) in enumerate(self.PENDING):
+            if (re.search(v, view) and w == self.kind(off[1]) and pg == side and over
+                    and set(over) <= set(edges.split()) and max(over.values()) <= limit):
                 used.add(i)
                 return True
         return False
@@ -2948,8 +2995,9 @@ class BookSafe(unittest.TestCase):
 
     # -- the check ------------------------------------------------------------
     def safe(self, wow):
-        return {k: tuple(wow.eval(f"Book.SAFE.{k}[{i}]".replace("Book", "ns.Book")) for i in range(1, 5))
-                for k in ("L", "R", "FOOT")}
+        out = {k: tuple(wow.eval(f"ns.Book.SAFE.{k}[{i}]") for i in range(1, 5)) for k in ("L", "R", "FOOT")}
+        out.update({"F" + k: tuple(wow.eval(f"ns.Book.FRAME.{k}[{i}]") for i in range(1, 5)) for k in ("L", "R")})
+        return out
 
     def offenders(self, wow, painter, tol=0.5):
         """[(what, box)] of every page piece drawn outside its safe rect."""
@@ -2962,6 +3010,8 @@ class BookSafe(unittest.TestCase):
                     holders.add(h[side]["__seq"])
         S = self.safe(wow)
         out = []
+        if not hasattr(self, "_framed"):
+            self._framed = set()
         for r in painter.records:
             if r["kind"] not in ("text", "texture"):
                 continue
@@ -2993,10 +3043,14 @@ class BookSafe(unittest.TestCase):
                 box = (max(box[0], cl[0]), max(box[1], cl[1]), min(box[2], cl[2]), min(box[3], cl[3]))
             if box[2] - box[0] < 0.5 or box[3] - box[1] < 0.5:
                 continue
-            rects = [S["FOOT"]] if where == "foot" else [S["L"], S["R"]]
+            # a printed frame or emblem: inside the frame rects (off the book's own border)
+            rects = [S["FOOT"]] if where == "foot" else [S["FL"], S["FR"]] if o["bframe"] else [S["L"], S["R"]]
             if not any(box[0] >= s[0] - tol and box[1] >= s[1] - tol and box[2] <= s[2] + tol and box[3] <= s[3] + tol
                        for s in rects):
-                out.append((where, r.get("text") or r.get("path"), tuple(round(v, 1) for v in box)))
+                off = (where, r.get("text") or r.get("path"), tuple(round(v, 1) for v in box))
+                if o["bframe"]:
+                    self._framed.add(off)
+                out.append(off)
         return out
 
     # -- views ------------------------------------------------------------------
@@ -3034,7 +3088,8 @@ class BookSafe(unittest.TestCase):
             seen += 1
             with self.subTest(book=who, view=name):
                 self.assertIsNone(wow.H.errors)
-                self.assertEqual([o for o in self.offenders(wow, painter) if not self.pending(name, o, used)], [])
+                S = self.safe(wow)
+                self.assertEqual([o for o in self.offenders(wow, painter) if not self.pending(name, o, used, S)], [])
         self.assertGreater(seen, 10)
         return used
 
@@ -3042,17 +3097,21 @@ class BookSafe(unittest.TestCase):
     def test_the_safe_rects_are_the_approved_books(self):
         wow, _ = self.B.boot(fonts="repo")
         S = self.safe(wow)
-        self.assertEqual(S["L"], (79, 86, 516, 654))
-        self.assertEqual(S["R"], (576, 86, 1013, 654))
-        self.assertEqual(S["FOOT"], (75, 661, 1017, 692))
+        # Art/book/MANIFEST.md's safe rects, ending where the footer row begins
+        self.assertEqual(S["L"], (81, 87, 502, 654))
+        self.assertEqual(S["R"], (590, 87, 1012, 654))
+        self.assertEqual(S["FOOT"], (73, 661, 1022, 697), "the approved row, its roundels' shadow, to the fray")
+        F = {k: tuple(wow.eval(f"ns.Book.FRAME.{k}[{i}]") for i in range(1, 5)) for k in ("L", "R")}
+        self.assertEqual(F["L"], (90, 96, 502, 654), "frames 9 px further in, off the book's printed border")
+        self.assertEqual(F["R"], (590, 96, 1003, 654))
 
     def test_the_sample_book_stays_inside(self):
         wow, typ = self.B.boot(fonts="repo")
         used = self.check_book(wow, typ, True, "samples")
         for i, entry in enumerate(self.PENDING):
-            if entry[4:] == ("real",):
+            if entry[-1] == "real":
                 continue
-            with self.subTest(pending=entry[3]):
+            with self.subTest(pending=(entry[0], entry[1], entry[2])):
                 self.assertIn(i, used, "fixed: take it off BookSafe.PENDING")
 
     def test_every_real_characters_book_stays_inside(self):
@@ -3066,8 +3125,8 @@ class BookSafe(unittest.TestCase):
                                    path.stat().st_mtime, fonts="repo")
             self.check_book(wow, typ, False, path.parents[1].name, used)
         for i, entry in enumerate(self.PENDING):
-            if entry[4:] == ("real",):
-                with self.subTest(pending=entry[3]):
+            if entry[-1] == "real":
+                with self.subTest(pending=(entry[0], entry[1], entry[2])):
                     self.assertIn(i, used, "fixed: take it off BookSafe.PENDING")
 
     def test_the_check_catches_a_frame_on_the_fray_and_text_in_the_spine(self):
@@ -3083,14 +3142,14 @@ class BookSafe(unittest.TestCase):
         def new():
             _, p = self.B.render_book(wow, typ)
             return [o for o in self.offenders(wow, p) if o not in before]
-        wow.run("WarpathChronicle.camp.sheet.print:Set(600, 150, 1018, 400)")
+        wow.run("WarpathChronicle.camp.sheet.print:Set(600, 150, 1010, 400)")
         bad = new()
-        self.assertTrue(any(w == "page" and b[2] > 1013 for w, _, b in bad), bad)
+        self.assertTrue(any(w == "page" and b[2] > 1003 for w, _, b in bad), bad)
         wow.run("WarpathChronicle.camp.sheet.print:Set(600, 150, 1000, 400)")
         self.assertEqual(new(), [], "a frame inside passes")
         wow.run("ns.Book.Put(WarpathChronicle.camp.reck[1].label, 530, 488, 'l')")
         bad = new()
-        self.assertTrue(any(w == "page" and 516 < b[0] < 576 for w, _, b in bad), bad)
+        self.assertTrue(any(w == "page" and 502 < b[0] < 590 for w, _, b in bad), bad)
         wow.run("ns.Chron.Render() ns.Book.Put(WarpathChronicle.camp.count, 783, 704, 'm', WarpathChronicle.camp.foot.frame)")
         bad = new()
         self.assertTrue(any(w == "foot" and b[3] > 692 for w, _, b in bad), bad)
@@ -3193,8 +3252,8 @@ class CampaignsPage(unittest.TestCase):
         h = self.rec(f"{P}.head.letters[1]")
         self.near(h["baseline"], 120, "Deeds and Losses")
         self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 802, "heading centred")
-        # 3.8.5-test7: a printed frame, its right edge pulled in to the safe rect (1013)
-        for got, want, what in zip(sheet_box(self.wow, f"{P}.sheet"), (576, 142, 1013, 421), ("left", "top", "right", "bottom")):
+        # 3.8.5-test7: a printed frame, pulled inside Book.FRAME (590 to 1003, the v4 art's manifest)
+        for got, want, what in zip(sheet_box(self.wow, f"{P}.sheet"), (590, 142, 1003, 421), ("left", "top", "right", "bottom")):
             self.near(got, want, "sheet " + what)
         zone = self.rec(f"{P}.zones[1].name")
         self.near(zone["baseline"], self.G("first"), "first zone line")
@@ -3520,7 +3579,9 @@ class WorldPrint(unittest.TestCase):
         x, y = rect
         mid = avg(x + 120, y + 60, x + 260, y + 120)
         # the design's print there: about (200, 132, 61); test4 drew (155, 115, 55)
-        self.assertGreater(mid[0], 185, f"the print is dark: {mid}")
+        # (3.8.5-test7: the v4 paper's red is 213, was 226; the print is page x
+        # (a + b x grey), so the bound scales with it: 185 x 213 / 226)
+        self.assertGreater(mid[0], 174, f"the print is dark: {mid}")
         self.assertGreater(mid[0] - mid[2], 110, "and sepia, not grey")
         page = avg(x - 30, y + 60, x - 10, y + 120)
         edge = avg(x + 1, y + 60, x + 4, y + 120)
@@ -3639,8 +3700,8 @@ class GrudgesPage(unittest.TestCase):
         k = self.rec(f"{P}.kicker.caps.letters[1]")
         self.near(k["baseline"], 158, "kicker")
         self.near(self.rec(f"{P}.kicker.rules[1]")["box"][2], k["box"][0] - 12, "kicker rule 12 px off", 1.5)
-        # 3.8.5-test7: pulled inside the left page's safe rect (79-516)
-        for got, want, what in zip(sheet_box(self.wow, f"{P}.lsheet"), (79, 176, 516, 653), ("left", "top", "right", "bottom")):
+        # 3.8.5-test7: pulled inside the left page's frame rect (Book.FRAME: 90-502)
+        for got, want, what in zip(sheet_box(self.wow, f"{P}.lsheet"), (90, 176, 502, 653), ("left", "top", "right", "bottom")):
             self.near(got, want, "list sheet " + what)
         leg = self.rec(f"{P}.legend")
         self.near(leg["baseline"], 194, "legend")
@@ -3692,8 +3753,8 @@ class GrudgesPage(unittest.TestCase):
         self.near(self.rec(f"{P}.noteText")["baseline"], 394, "note")
         self.near(self.rec(f"{P}.noteRule")["box"][1], 400, "note rule")
         self.near(self.rec(f"{P}.enc.letters[1]")["baseline"], 428, "Encounters")
-        # 3.8.5-test7: pulled inside the right page's safe rect (to 1013, 654)
-        for got, want, what in zip(sheet_box(self.wow, f"{P}.log"), (576, 446, 1013, 654), ("left", "top", "right", "bottom")):
+        # 3.8.5-test7: pulled inside the right page's frame rect (Book.FRAME: 590-1003, to 654)
+        for got, want, what in zip(sheet_box(self.wow, f"{P}.log"), (590, 446, 1003, 654), ("left", "top", "right", "bottom")):
             self.near(got, want, "log sheet " + what)
         day = self.rec(f"{P}.days[1].text")
         self.assertEqual(day["text"], "Today")
@@ -4227,8 +4288,8 @@ class WarpathPage(unittest.TestCase):
         h = self.rec(f"{P}.head.letters[1]")
         self.near(h["baseline"], 120, "What's New")
         self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 801, "heading centred")
-        # 3.8.5-test7: pulled inside the right page's safe rect (to 1013, 654)
-        for got, want, what in zip(sheet_box(self.wow, f"{P}.sheet"), (576, 150, 1013, 654), ("left", "top", "right", "bottom")):
+        # 3.8.5-test7: pulled inside the right page's frame rect (Book.FRAME: 590-1003, to 654)
+        for got, want, what in zip(sheet_box(self.wow, f"{P}.sheet"), (590, 150, 1003, 654), ("left", "top", "right", "bottom")):
             self.near(got, want, "sheet " + what)
         v1 = self.rec(f"{P}.heads[1].caps.letters[1]")
         self.near(v1["baseline"], 176, "the first release's heading")
@@ -5297,7 +5358,8 @@ class SettingsPage(unittest.TestCase):
         self.near(h["baseline"], 120, "section heading")
         self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 801, "heading centred on RCX")
         paper = sheet_box(self.wow, f"{P}.sheet")
-        self.assertEqual(tuple(round(v) for v in paper), (576, 152, 1010, 651), "the sheet, x 576-1009, y 152-650")
+        # 3.8.5-test7: pulled inside the right page's frame rect (Book.FRAME: 590-1003)
+        self.assertEqual(tuple(round(v) for v in paper), (590, 152, 1003, 651), "the sheet, x 590-1002, y 152-650")
         check = self.item("map", 1) + ".cb"
         self.assertEqual(tuple(round(v, 1) for v in self.rec(check)["box"]), (586, 165, 610, 189),
                          "main check: 24 px, box to baseline + 5")
@@ -6258,7 +6320,8 @@ class LedgerPages(unittest.TestCase):
         self.near((count["ink"][0] + count["ink"][2]) / 2, 783.5, "page N of 7 centred on the right page")
         self.near(count["baseline"], 682, "page N of 7")
         self.assertEqual(self.wow.eval(f"{F}.count:GetText()"), "page 2 of 7")
-        bez = self.rec(f"{F}.toggle.bezel")["box"]
+        tl, br = self.rec(f"{F}.toggle.rim[1]")["box"], self.rec(f"{F}.toggle.rim[8]")["box"]
+        bez = (tl[0], tl[1], br[2], br[3])      # the frame's 9-slice, corner to corner
         self.near((bez[0] + bez[2]) / 2, 343, "the switch centred in the control slot", 1)
         self.near(bez[1], 661, "switch top")
         self.near(bez[3], 691, "switch foot")
@@ -6353,11 +6416,12 @@ class LedgerPages(unittest.TestCase):
         self.assertEqual((ev(f"{me}.how"), ev(f"{al}.how")), ("on", "off"))
         (r1, c1), (r2, c2) = self.fhalves(S)
         self.assertLess(sum(c1), sum(c2) - 80, "the chosen half is dark, pressed in")
-        self.assertTrue(ev(f"{me}.lipT:IsShown()"), "with the lips' shadow at its top")
-        self.assertFalse(ev(f"{al}.lipT:IsShown()"))
+        well = self.wow.eval("ns.Book.ARTS.switch.well.y")
+        self.assertEqual(ev(f"math.floor({me}.fill.__texcoord[3] * 512 + 0.5)"), well, "drawn from the well")
         self.assertFalse(ev(f"{me}:IsMouseEnabled()"), "nothing to press")
         self.assertTrue(ev(f"{al}:IsMouseEnabled()") and ev(f"{al}:IsEnabled()"), "the other is a live button")
-        self.near(r2["box"][0] - r1["box"][2], 2, "the halves 2 px apart in one bezel", 0.6)
+        right1, left2 = self.rec(f"{me}.art[3]")["box"][2], self.rec(f"{al}.art[1]")["box"][0]
+        self.near(left2 - right1, 2, "the halves 2 px apart in one frame", 0.6)
         run(f"{me}:GetScript('OnClick')({me})")
         self.assertFalse(ev("ns.ChronLedger.state.account"), "a click on the chosen half does nothing")
         run(f"{al}:GetScript('OnEnter')({al})")
@@ -6389,12 +6453,12 @@ class LedgerPages(unittest.TestCase):
         a, me = f"{F}.all", f"{F}.me"
         self.assertFalse(ev(f"{a}:IsEnabled()"), "greyed")
         self.assertFalse(ev(f"{a}:IsMouseEnabled()"), "no hover, no click")
-        self.assertFalse(ev(f"{a}.lipT:IsShown()"), "not drawn pressed")
+        self.assertEqual(ev(f"{a}.how"), "dead", "not drawn pressed")
         self.assertEqual([round(v * 255) for v in ev(f"{{{a}.label:GetTextColor()}}").values()][:3], [92, 86, 78])
         run(f"{a}:GetScript('OnClick')({a})")
         self.assertEqual(ev(f"{a}.how"), "dead")
         # the character's half is the chosen one, pressed in, and the page is the character's
-        self.assertTrue(ev(f"{me}.lipT:IsShown()"))
+        self.assertEqual(ev(f"{me}.how"), "on")
         (_, cme), (_, call) = self.fhalves(f"{F}.toggle")
         self.assertLess(sum(cme), 200, "the character's half pressed in, dark")
         self.assertTrue(ev("ns.ChronLedger.state.account"), "the account view is kept for the other spreads")

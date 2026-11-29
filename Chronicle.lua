@@ -87,7 +87,7 @@ local function BuildBook()
     f.shadow = Book.Art(f)
     f.left, f.right = Page(f, true), Page(f, false)
 
-    -- title plate and close button: the game's (Book.ARTS.plate, .close),
+    -- the title plate (the game's, Book.ARTS.plate) and the close button,
     -- over the chosen tab
     local over = Book.Corners(f)
     local A = Book.ARTS
@@ -98,12 +98,10 @@ local function BuildBook()
     f.plate = plate
     f.title = over:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.title:SetPoint("TOP", plate, "TOP", 0, A.plate.textY)
-    local close = CreateFrame("Button", nil, over, A.close.template)
-    close:SetPoint("TOPRIGHT", f, "TOPRIGHT", A.close.x, A.close.y)
-    -- the template's click goes through HideUIPanel, which the secure panel
-    -- manager ignores in combat; the book is a plain frame, so hide it directly
-    close:SetScript("OnClick", function() f:Hide() end)
-    f.close = close
+    -- the cast close (Book.Close). Never the template's click: it goes
+    -- through HideUIPanel, which the secure panel manager ignores in combat;
+    -- the book is a plain frame, so it is hidden directly
+    f.close = Book.Close(over, f, function() f:Hide() end)
 
     f.tabs = {}
     for i, spec in ipairs(TABS) do f.tabs[i] = Book.Tab(f, spec, PickTab) end
