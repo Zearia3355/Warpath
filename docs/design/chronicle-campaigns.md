@@ -83,7 +83,7 @@ The prose's words are measured with `GetStringWidth` and broken where the next w
 | Heading "Deeds and Losses" | Morpheus small caps 25, rubric, shadow; ornament half-width 110 | centred on x 801, y 120; ornament y 133 |
 | Share | the game's red button, where the approved mock (chrome `r3.share`) has it | x 942-1019, y 99-120 |
 | Printed frame (`Book.Sheet`, 3.8.5-test7) | the kit's frame printed tone on tone; the same size on a full, a short and an empty night | x 590-1003, y 143-442 |
-| Window | the rows scroll inside it | x 597-996, y 152-432 |
+| Window | the rows scroll inside it; its foot 10 px inside the frame's, so a row cut by the clip never reaches the printed border (test8) | x 597-996, y 152-424 |
 | Row fades | 16 px at an edge, **only while more lies beyond that edge** (the design always faded the foot; with nothing below there's nothing to fade, so it looks the same) | |
 | Content column | x0 = 602, x1 = 975 | first zone line y 168 when unscrolled |
 | Zone line | see below | baseline y |
