@@ -57,7 +57,7 @@ local G = {
     share = { 942, 99, 1019, 120 },
     -- the printed frame (Book.FRAME's right page: 590 to 1003), fixed size
     sheet = { 590, 143, 1002, 441 },
-    win = { 597, 152, 996, 432 },
+    win = { 597, 152, 996, 424 },   -- the clip 10 px inside the frame's foot (test8: a half row drew across it)
     cord = { 987, 168, 416 },
     col = { 602, 975 },
     first = 168, row = 26, zone = 21, after = 18, folded = 30, tail = 10,
@@ -599,26 +599,58 @@ local function Label(k)
     return l
 end
 
--- Names where they hit no mark, no count, no other name and keep 22 px
--- (15 up and down) off the print's soft edge: right, left, above, below,
--- then the diagonals; else the place that breaks those least.
-local function PlaceName(text, p, w, h, boxes)
+-- Names clear of every mark, count, other name and the dashed road by
+-- CLEAR px, and 22 px (15 up and down) off the print's soft edge: right,
+-- left, above, below, then the diagonals, a step further out each round;
+-- else the place that breaks those least (test8: names sat on their own
+-- ring and on the road).
+local CLEAR = 3
+local function NearRoad(bb, road)
+    local r = CLEAR + 1           -- the dash is 2 px wide
+    local a0, b0, a1, b1 = bb[1] - r, bb[2] - r, bb[3] + r, bb[4] + r
+    for _, d in ipairs(road) do
+        for u = 0, 1, 0.5 do
+            local x, y = d[1] + (d[3] - d[1]) * u, d[2] + (d[4] - d[2]) * u
+            if x > a0 and x < a1 and y > b0 and y < b1 then return true end
+        end
+    end
+    return false
+end
+-- how far a stop is from a box (0 inside it)
+local function Off(bb, q)
+    local dx = math.max(bb[1] - q.x, 0, q.x - bb[3])
+    local dy = math.max(bb[2] - q.y, 0, q.y - bb[4])
+    return math.sqrt(dx * dx + dy * dy)
+end
+local function PlaceName(text, p, w, h, boxes, road, stops)
     local M = G.map
     local tw = Book.Measure("friz", 14, text)
-    local th, gap = 15 * 0.75, 13
-    local cands = { { p.x + gap, p.y + th / 2 }, { p.x - gap - tw, p.y + th / 2 }, { p.x - tw / 2, p.y - gap },
-        { p.x - tw / 2, p.y + gap + th }, { p.x + gap * 0.8, p.y + gap + th * 0.6 }, { p.x - gap * 0.8 - tw, p.y + gap + th * 0.6 },
-        { p.x + gap * 0.8, p.y - gap * 0.6 }, { p.x - gap * 0.8 - tw, p.y - gap * 0.6 } }
-    local function BB(c) return { c[1] - 2, c[2] - th - 2, c[1] + tw + 2, c[2] + 3 } end
+    local th = 15 * 0.75
+    local function BB(c) return { c[1], c[2] - th, c[1] + tw, c[2] + 3 } end
     local best, score
-    for _, c in ipairs(cands) do
-        local bb = BB(c)
-        local out = math.max(0, M.edge - bb[1]) + math.max(0, bb[3] - w + M.edge) + math.max(0, M.edgeY - bb[2])
-            + math.max(0, bb[4] - h + M.edgeY)
-        local sc = out * 10
-        for _, o in ipairs(boxes) do if Hit(bb, o) then sc = sc + 1 end end
-        if sc == 0 then best = c break end
-        if not score or sc < score then best, score = c, sc end
+    for _, gap in ipairs({ 13, 17, 22, 28, 35, 44, 54 }) do
+        local d = gap * 0.8
+        local cands = { { p.x + gap, p.y + th / 2 }, { p.x - gap - tw, p.y + th / 2 }, { p.x - tw / 2, p.y - gap + 3 },
+            { p.x - tw / 2, p.y + gap + th - 3 }, { p.x + d, p.y + d + th * 0.6 }, { p.x - d - tw, p.y + d + th * 0.6 },
+            { p.x + d, p.y - d + 3 }, { p.x - d - tw, p.y - d + 3 } }
+        for _, c in ipairs(cands) do
+            local bb = BB(c)
+            local out = math.max(0, M.edge - bb[1]) + math.max(0, bb[3] - w + M.edge) + math.max(0, M.edgeY - bb[2])
+                + math.max(0, bb[4] - h + M.edgeY)
+            -- a px into the soft edge costs less than touching the road (Claude's call)
+            local sc = out * 0.5 + gap / 100
+            local ib = { bb[1] - CLEAR, bb[2] - CLEAR, bb[3] + CLEAR, bb[4] + CLEAR }
+            for _, o in ipairs(boxes) do if Hit(ib, o) then sc = sc + 5 end end
+            if NearRoad(bb, road) then sc = sc + 3 end
+            -- a name nearer another stop than its own reads as that stop's
+            local own = Off(bb, p)
+            for _, q in ipairs(stops) do
+                if q ~= p and Off(bb, q) < own then sc = sc + 4 break end
+            end
+            if sc < 1 then best, score = c, 0 break end
+            if not score or sc < score then best, score = c, sc end
+        end
+        if score == 0 then break end
     end
     -- never off the picture
     local x = math.max(4, math.min(best[1], w - 4 - tw))
@@ -674,7 +706,7 @@ local function LayMap(camp, after)
     -- the art: the world map's tiles, cropped round the route
     i = Book.WorldPrint(MapTex, i, crop, x0, y0, w, h, P.L)
 
-    local boxes = {}
+    local boxes, road = {}, {}
     if pts.fights then
         -- the road: a bowed dashed red line, a 3 px dash every 6 px
         for j = 1, #pts - 1 do
@@ -692,6 +724,7 @@ local function LayMap(camp, after)
                     local ax, ay = At(s / n)
                     local bx, by = At((s + 1) / n)
                     i = Stroke(i, ax, ay, bx, by, 2, RED, x0, y0)
+                    road[#road + 1] = { ax, ay, bx, by }
                 end
             end
         end
@@ -756,15 +789,22 @@ local function LayMap(camp, after)
         end
     end
     for q = nc + 1, #m.counts do m.counts[q]:Hide() end
+    -- what the names keep clear of, on the page (for the tests)
+    local obst = { marks = {}, road = {} }
+    for _, b in ipairs(boxes) do obst.marks[#obst.marks + 1] = { x0 + b[1], y0 + b[2], x0 + b[3], y0 + b[4] } end
+    for _, d in ipairs(road) do obst.road[#obst.road + 1] = { x0 + d[1], y0 + d[2], x0 + d[3], y0 + d[4] } end
+    P.mapObst = obst
+    P.mapStops = {}
     local nl = 0
     for _, p in ipairs(pts) do
         if pts.fights then
             nl = nl + 1
             local l = Label(nl)
             local text = MapName(p.z) or ""
-            local lx, ly = PlaceName(text, p, w, h, boxes)
+            local lx, ly = PlaceName(text, p, w, h, boxes, road, pts)
             Set(l.fs, text)
             Put(l.fs, x0 + lx, y0 + ly, "l", P.L)
+            P.mapStops[nl] = { name = text, x = x0 + p.x, y = y0 + p.y }
             l.fs:Show()
         end
     end
@@ -947,35 +987,46 @@ local function LayRow(r, it, y, prevHonour, nextHonour)
     local lv = e.n and e.lv and (e.lv == -1 and "??" or tostring(e.lv)) or ""
     Set(r.level, lv)
     Put(r.level, nx + Wpx(r.name) + 6, y, "l", ch, ox, oy)
-    local x = x1
+    local x, py = x1, y
+    local plain = table.concat(it.plain, ", ")
     r.raised2:Set("", x1, y, "r", ch, ox, oy)
     if #it.raised > 0 then
-        local rw = r.raised:Set(table.concat(it.raised, " \194\183 "):upper(), x1, y, "r", ch, ox, oy)
+        local nameEnd = nx + Wpx(r.name) + (lv ~= "" and 6 + Wpx(r.level) or 0)
+        local rw = r.raised:Set(table.concat(it.raised, " 9483 "):upper(), x1, y, "r", ch, ox, oy)
         local lead, dy = rw, 0
+        -- a raised tag sits alone at the right; the plain tag goes on a
+        -- line under it inside the row, or nowhere when there's no room
+        -- (test8: "first blood, i] DOUBLE KILL" crowded the row)
+        local under = plain ~= "" and #it.raised == 1
+            and x1 - Book.Measure("gari", 15, plain) > nameEnd + 10
         -- too long to clear the name (Friz is wider in game): the raised
         -- parts wrap onto two lines, the first 6 px up, the rest 6 px down,
         -- inside the row's band (Claude's call; nothing shrinks)
-        local nameEnd = nx + Wpx(r.name) + (lv ~= "" and 6 + Wpx(r.level) or 0)
-        local plainW = #it.plain > 0 and Book.Measure("gari", 16, table.concat(it.plain, ", ") .. ",") + 4 or 0
-        if #it.raised > 1 and x1 - rw - 17 - plainW < nameEnd + 10 then
+        if #it.raised > 1 and x1 - rw - 17 < nameEnd + 10 then
             local rest = {}
             for k = 2, #it.raised do rest[#rest + 1] = it.raised[k] end
             lead = r.raised:Set(it.raised[1]:upper(), x1, y - 6, "r", ch, ox, oy)
-            rw = math.max(lead, r.raised2:Set(table.concat(rest, " \194\183 "):upper(), x1, y + 6, "r", ch, ox, oy))
+            rw = math.max(lead, r.raised2:Set(table.concat(rest, " 9483 "):upper(), x1, y + 6, "r", ch, ox, oy))
             dy = -6
+        elseif under then
+            lead = r.raised:Set(it.raised[1]:upper(), x1, y - 10, "r", ch, ox, oy)
+            dy = -10
+        else
+            under = false
         end
-        r.wrapped = dy ~= 0
+        r.wrapped = dy ~= 0 and not under
         Book.MoveDiamond(r.dia, x1 - lead - 9, y - 4 + dy)
         Book.ShowDiamond(r.dia, true)
-        x = x1 - rw - 17
+        if under then py = y + 4 else plain = "" end
     else
         r.raised:Set("", x1, y, "r", ch, ox, oy)
         Book.ShowDiamond(r.dia, false)
         r.wrapped = false
     end
-    Set(r.plain, table.concat(it.plain, ", ") .. ((#it.plain > 0 and #it.raised > 0) and "," or ""))
+    Set(r.plain, plain)
+    Book.Face(r.plain, "gari", py ~= y and 15 or 16)
     Book.Color(r.plain, it.kill and FADED2 or RUBRIC)
-    Put(r.plain, x, y, "r", ch, ox, oy)
+    Put(r.plain, x, py, "r", ch, ox, oy)
     r:Show()
 end
 

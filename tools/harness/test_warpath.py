@@ -3558,14 +3558,14 @@ class CampaignsPage(unittest.TestCase):
     def test_the_geometry_table_is_the_specs(self):
         # the spec's numbers, so a change to one has to be made in both
         spec = (Path(__file__).resolve().parents[2] / "docs" / "design" / "chronicle-campaigns.md").read_text(encoding="utf-8")
-        for text in ("x 590-1003, y 143-442", "x 597-996, y 152-432", "first zone line y 168",
+        for text in ("x 590-1003, y 143-442", "x 597-996, y 152-424", "first zone line y 168",
                      "y 504, 530, 556, 582, 608, 634", "never above y 470; foot y 652", "centred on CX, y 107",
                      "y 120; ornament y 133", "centred on CX, y 202", "first baseline y 242", "L0 = 82 to LR = 502, centre CX = 292"):
             with self.subTest(text=text):
                 self.assertIn(text, spec)
         # the frame's rect inclusive (Book.Sheet adds the 1)
         self.assertEqual([self.G(f"sheet[{i}]") for i in range(1, 5)], [590, 143, 1002, 441])
-        self.assertEqual([self.G(f"win[{i}]") for i in range(1, 5)], [597, 152, 996, 432])
+        self.assertEqual([self.G(f"win[{i}]") for i in range(1, 5)], [597, 152, 996, 424])
         self.assertEqual((self.G("first"), self.G("date.y"), self.G("head.y"), self.G("head.orn")), (168, 107, 120, 133))
         self.assertEqual((self.G("map.w"), self.G("map.top"), self.G("map.bottom"), self.G("reck.y"), self.G("reck.lh")),
                          (372, 470, 652, 504, 26))
@@ -3597,6 +3597,33 @@ class CampaignsPage(unittest.TestCase):
         w.run("__H.ref.kl = { { z = 1427, t = __H.ref.start + 60, n = 'Bluey', c = 'ROGUE', lv = 57, tag = 'first' } } ns.Chron.Render()")
         self.assertFalse(w.eval(f"{P}.emblem.mod:IsShown()"))
         self.assertFalse(w.eval(f"{P}.empty:IsShown()"))
+
+    # -- 3.8.5-test8 (Joe's shots) ---------------------------------------------
+    def test_a_raised_tag_stands_alone_with_the_plain_tag_under_it(self):
+        # "first blood, ◇ DOUBLE KILL" crowded the row with a stray comma
+        w, P = self.wow, self.P
+        self.paint()
+        r = f"{P}.rows[4]"
+        self.assertEqual(w.eval(f"{r}.plain:GetText()"), "first blood", "no comma")
+        plain = self.rec(f"{r}.plain")
+        letters = [self.rec(f"{r}.raised.letters[{k}]") for k in range(1, w.eval(f"#{r}.raised.letters") + 1)
+                   if w.eval(f"{r}.raised.letters[{k}]:IsShown()")]
+        raised_base = letters[0]["baseline"]
+        raised_right = max(l["ink"][2] for l in letters)
+        self.assertGreater(plain["baseline"] - raised_base, 11, "the plain tag on a line of its own, under")
+        self.near(plain["ink"][2], raised_right, "both right-aligned", 3)
+        # both inside the row's band (y - 20 to y + 7)
+        y = self.rec(f"{r}.time")["baseline"]
+        self.assertGreaterEqual(min(l["ink"][1] for l in letters), y - 20)
+        self.assertLessEqual(plain["ink"][3], y + 7 + 1)
+
+    def test_the_list_is_clipped_inside_the_frame(self):
+        # test8: a half row drew faded across the frame's foot
+        w, P = self.wow, self.P
+        win = [w.eval(f"{P}.sheet.win[{i}]") for i in range(1, 5)]
+        rect = [w.eval(f"{P}.sheet.rect[{i}]") for i in range(1, 5)]
+        self.assertLessEqual(win[3], rect[3] - 10, "the clip 10 px inside the frame's foot")
+        self.assertGreaterEqual(win[0], rect[0] + 6)
 
     def test_a_raised_tag_leaves_no_letters_behind(self):
         # a row whose raised tag gets shorter (or goes) must hide the letters
@@ -3768,14 +3795,14 @@ class CampaignsPage(unittest.TestCase):
     def test_the_sheet_scrolls_fades_and_keeps_its_size(self):
         w, P = self.wow, self.P
         S = f"{P}.sheet"
-        # six rows in four zones: 320 px of content in a 280 px window
+        # six rows in four zones: 320 px of content in a 272 px window
         self.assertEqual(w.eval(f"{S}.content"), 320)
-        self.assertEqual(w.eval(f"{S}:Range()"), 40)
+        self.assertEqual(w.eval(f"{S}:Range()"), 48)
         self.assertTrue(w.eval(f"{S}.bar:IsShown()"), "the bar shows while the deeds overflow")
         self.assertEqual(w.eval(f"{P}.zones[1]:GetAlpha()"), 1, "no fade at the top before scrolling")
         w.run(f"{S}.frame:GetScript('OnMouseWheel')({S}.frame, -1)")
         w.run(f"{S}.frame:GetScript('OnMouseWheel')({S}.frame, -1)")
-        self.assertEqual(w.eval(f"{S}.scroll"), 40, "the wheel scrolls, never past the end")
+        self.assertEqual(w.eval(f"{S}.scroll"), 48, "the wheel scrolls, never past the end")
         self.assertLess(w.eval(f"{P}.zones[1]:GetAlpha()"), 1, "scrolled: the top fades")
         self.assertEqual(w.eval(f"{P}.rows[6]:GetAlpha()"), 1, "at the end: nothing below to fade into")
         self.paint()
@@ -4011,6 +4038,75 @@ class CampaignsRealData(unittest.TestCase):
         self.assertLessEqual(242 + n * 20 + 4, top, f"{who} campaign {i} ({n} lines) ends above the map")
         self.assertGreaterEqual(top, 470)
         self.assertLessEqual(bottom, 652, "the map clears the footer row")
+
+
+    def test_map_names_clear_marks_counts_and_the_road_at_the_games_width(self):
+        # test8: names sat on their own ring and on the road. Every name's
+        # ink keeps 3 px off every mark, count, other name and road dash.
+        root = os.environ.get("WARPATH_WTF")
+        if not root:
+            self.skipTest("set WARPATH_WTF to lay out real characters' maps")
+        import book_render as B
+        account = Path(root) / "SavedVariables" / "Warpath.lua"
+        bad = []
+        P = "ns.ChronCampaigns.Frames()"
+        for path in sorted(Path(root).glob("*/*/SavedVariables/Warpath.lua")):
+            who = path.parents[1].name
+            wow, typ = B.boot(path, account if account.exists() else None, who.split("-")[0], fonts="game")
+            wow.run("ns.cfg.chronQuiet = true ns.Chronicle.Open(false, 'campaigns')")
+            for i in range(1, wow.eval("#ns.Chron.view.list") + 1):
+                wow.run(f"ns.Chron.view.page = {i} ns.Chron.Render()")
+                img, painter = B.render_book(wow, typ)
+                recs = {}
+                for r in painter.records:
+                    recs.setdefault(r["obj"]["__seq"], r)
+                obst = wow.eval(f"{P}.mapObst")
+                marks = [list(obst["marks"][k][j] for j in range(1, 5)) for k in range(1, len(obst["marks"]) + 1)] if obst else []
+                road = [list(obst["road"][k][j] for j in range(1, 5)) for k in range(1, len(obst["road"]) + 1)] if obst else []
+                names = []
+                n = wow.eval(f"#{P}.mapPool.labels")
+                for k in range(1, n + 1):
+                    if not wow.eval(f"{P}.mapPool.labels[{k}].fs:IsShown()"):
+                        continue
+                    rec = recs.get(wow.eval(f"{P}.mapPool.labels[{k}].fs.__seq"))
+                    if rec and rec.get("ink"):
+                        names.append((rec["text"], rec["ink"]))
+                # marks hold the names placed so far too: drop the boxes that are names
+                nmarks = wow.eval(f"{P}.nMarks") or len(marks)
+                marks = marks[:nmarks]
+                def clear(a, b, c=3):
+                    return a[2] + c <= b[0] or b[2] + c <= a[0] or a[3] + c <= b[1] or b[3] + c <= a[1]
+                for t, ink in names:
+                    for m in marks:
+                        if not clear(ink, m):
+                            bad.append(f"{who} {i} {t}: a mark {[round(v) for v in m]}")
+                    for t2, ink2 in names:
+                        if t2 != t and not clear(ink, ink2):
+                            bad.append(f"{who} {i} {t}: {t2}")
+                    for d in road:
+                        for u in (0, 0.5, 1):
+                            x, y = d[0] + (d[2] - d[0]) * u, d[1] + (d[3] - d[1]) * u
+                            if ink[0] - 4 < x < ink[2] + 4 and ink[1] - 4 < y < ink[3] + 4:
+                                bad.append(f"{who} {i} {t}: the road at {round(x)},{round(y)}")
+                                break
+                # nearer its own stop than any other (no name read as another's)
+                stops = wow.eval(f"{P}.mapStops") or {}
+                for k in range(1, len(stops) + 1):
+                    st = stops[k]
+                    for t, ink in names:
+                        if t != st["name"]:
+                            continue
+                        def off(q):
+                            dx = max(ink[0] - q[0], 0, q[0] - ink[2])
+                            dy = max(ink[1] - q[1], 0, q[1] - ink[3])
+                            return (dx * dx + dy * dy) ** 0.5
+                        own = off((st["x"], st["y"]))
+                        for j in range(1, len(stops) + 1):
+                            o = stops[j]
+                            if o["name"] != t and off((o["x"], o["y"])) < own:
+                                bad.append(f"{who} {i} {t}: nearer {o['name']}")
+        self.maxDiff = None
+        self.assertEqual(sorted(set(bad)), [])
 
 
 class GrudgesPage(unittest.TestCase):
