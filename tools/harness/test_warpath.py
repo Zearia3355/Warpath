@@ -4784,6 +4784,8 @@ class WarpathPage(unittest.TestCase):
                 self.assertGreaterEqual(n, 2)
                 last = self.rec(f"{P}.share.hint[{n}]")
                 self.assertLessEqual(last["box"][3], 654, f"line {n} of the hint past the page's foot")
+                # test8: one string a sentence; the last line is the second sentence, never a lone word
+                self.assertEqual(w.eval(f"{P}.share.hint[{n}]:GetText()"), "Only between guildmates who have it on.")
                 howto = w.eval(f"{P}.howToEnd")
                 self.assertLess(howto + 6, self.rec(f"{P}.share.label")["box"][1], "the how-to clears Guild sharing")
 
@@ -5032,7 +5034,8 @@ class WarpathPage(unittest.TestCase):
         self.boot("settled")
         self.assertEqual(self.hint(), "Guildmates' kills, deaths and enemy sightings on your map, and yours on theirs. "
                          "Only between guildmates who have it on.")
-        self.assertEqual(self.wow.eval(f"#{self.P}.share.hint"), 2, "two lines at 400 px")
+        # test8: one string a sentence, so the first wraps to two and the second has its own line
+        self.assertEqual(self.wow.eval(f"#{self.P}.share.hint"), 3, "two lines, then the second sentence")
 
     def test_the_switch_turns_sharing_off_and_on_but_never_in_a_preview(self):
         w = self.boot("settled")
