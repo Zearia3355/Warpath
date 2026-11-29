@@ -20,6 +20,7 @@ LogPack.lua
 Log.lua
 LogSeed.lua
 Exchange.lua
+LogView.lua
 Grudge.lua
 Overlay.lua
 Feats.lua

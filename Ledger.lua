@@ -378,6 +378,9 @@ end
 -- you, flagged pins = true ("as it reached you"); for one who has a log
 -- their old pins are left out, so nothing counts twice. Guild lands and
 -- hours leave out kills marked shared; each row counts them.
+-- Pins from a group member who isn't on the guild roster (g.ng, guild
+-- sync) are on the map but never the guild's.
+local function FromGuild(p) return not ns.FromGuild or ns.FromGuild(p) end
 local function Guild(db, me, roster)
     local g = { mates = {}, lands = {}, hours = {}, inGuild = IsInGuild and IsInGuild() and true or false }
     local by = {}
@@ -395,7 +398,7 @@ local function Guild(db, me, roster)
     local logged = T and T.names or {}
     for mapID, z in pairs(db.maps or {}) do
         for _, p in ipairs(z.gmarks or {}) do
-            if p.from and (p.kind == "K" or p.kind == "D")
+            if p.from and (p.kind == "K" or p.kind == "D") and FromGuild(p)
                 and not logged[Norm(p.from)] and not (p.full and logged[Norm(p.full)]) then
                 if not g.first or (p.t or 0) < g.first then g.first = p.t end
                 local land = g.lands[mapID]
@@ -413,6 +416,7 @@ local function Guild(db, me, roster)
         end
     end
     if T then
+        g.log = true -- the page says which rows are only as they reached you
         for norm, r in pairs(T.names) do
             local e = Mate(r.name)
             e.kills, e.deaths, e.shared, e.log = e.kills + r.kills, e.deaths + r.deaths, r.ks, true
@@ -481,7 +485,7 @@ function Ledger.Stats(db, gdb, opt)
         local land = { kills = z.kills or 0, deaths = z.pdeaths or 0, best = z.bestStreak or 0, foes = 0, wilds = 0,
                        yards = z.yards or 0, sightings = 0, gkills = 0, runs = z.runs_n or 0 }
         for _, n in pairs(z.sight or {}) do land.sightings = land.sightings + n end
-        for _, g in ipairs(z.gmarks or {}) do if g.kind == "K" then land.gkills = land.gkills + 1 end end
+        for _, g in ipairs(z.gmarks or {}) do if g.kind == "K" and FromGuild(g) then land.gkills = land.gkills + 1 end end
         t.sightings = t.sightings + land.sightings
         t.avenged = t.avenged + (z.avenged or 0)
         local here = { foes = {}, count = {} }

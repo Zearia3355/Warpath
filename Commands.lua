@@ -218,6 +218,31 @@ function H.shot(arg)
         :format(State(c.on), c.mode == "all" and "every kill" or "notable kills only", names[c.card] or c.card, gdb.shotCount))
 end
 
+-- One line for the guild war log (guild sync): from Log.Status, and the
+-- exchange's Status when it's there ({ last = server time of the last
+-- catch-up, waiting = messages queued }; other spellings are tolerated).
+local function Plural(n, word) return ("%d %s%s"):format(n, word, n == 1 and "" or "s") end
+local function LogStatus()
+    local s = ns.Log and ns.Log.Status()
+    if not s or not s.circle then return "guild log: not open yet (no guild, or the guild hasn't loaded)." end
+    local ex
+    if ns.Exchange and ns.Exchange.Status then
+        local ok, r = pcall(ns.Exchange.Status)
+        if ok and type(r) == "table" then ex = r end
+    end
+    local tail
+    if ex then
+        local last = tonumber(ex.last or ex.lastSync)
+        tail = (last and last > 0 and ("last sync " .. ns.Ago(last)) or "no sync yet") .. ", "
+            .. (tonumber(ex.waiting or ex.pending) or 0) .. " waiting"
+    else
+        tail = "no catch-up in this version"
+    end
+    local strangers = s.stats and s.stats.stranger or 0
+    return ("guild log: %s, %s held, %s, %s%s."):format(Plural(s.names, "guildmate"), Plural(s.events, "event"),
+        Plural(s.holes, "hole"), tail, strangers > 0 and (", " .. strangers .. " refused from strangers") or "")
+end
+
 function H.share(arg)
     local raw = arg
     arg = arg:lower()
@@ -249,7 +274,22 @@ function H.share(arg)
         if ns.DiagStatus then ns.DiagStatus() end
         if ns.WireStatus then ns.WireStatus() end
         if cfg.share then ns.Sync.Status() end
+        if cfg.share then Print(LogStatus()) end
         for _, line in ipairs(ns.Probe.Lines()) do Print("last " .. line) end
+        return
+    end
+    if arg == "forget" or arg:match("^forget%s") then
+        local name = raw:match("^%S+%s*(.-)%s*$")
+        local undo = name:lower():match("%s+undo$") and true or false
+        if undo then name = name:gsub("%s+[Uu][Nn][Dd][Oo]$", "") end
+        if name == "" then Print("usage: /warpath share forget <name> [undo]") return end
+        local n = ns.Log and ns.Log.Forget(name, undo)
+        if not n then Print("no guild log open yet (not in a guild, or the guild hasn't loaded), so nothing to forget.") return end
+        Print(undo and ("%s's kills and deaths are back on your map and guild pages."):format(name)
+            or ("%s's kills and deaths are hidden from your map and guild pages and won't be passed on. Nothing is deleted: /warpath share forget %s undo brings them back.")
+                :format(name, name))
+        if ns.Ground then ns.Ground.Forget() end
+        Redraw()
         return
     end
     if arg == "sync" then ns.Sync.Request() return end
@@ -561,6 +601,7 @@ local LIST = {
     { nil,         "share test",                    "send a test ping",                   "Guild sharing" },
     { nil,         "share history [on|off]",        "share your battle haze with guildmates", "Guild sharing" },
     { nil,         "share sync",                    "ask guildmates for their battle history again", "Guild sharing" },
+    { nil,         "share forget <name> [undo]",    "hide a guildmate's kills and deaths (undo brings them back)", "Guild sharing" },
     { "quiet",     "quiet [on|off]",                "no on-screen announcements (chat instead) and no sounds", "Alerts", false, H.quiet },
     { "sound",     "sound [on|off]",                "sounds only",                        "Alerts", false, H.sound },
     { "overlay",   "overlay test",                  "a sample of the big text for multi-kills", "Alerts", false, H.overlay },

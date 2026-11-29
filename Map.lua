@@ -2444,15 +2444,23 @@ local function DrawMarks(D, scene, from, upTo)
         end
     end
     -- guildmates' kills and deaths: full for 2 hours, then fading over 3 days
-    if guild and L.marks and L.guildMarks then
-        for _, e in ipairs(scene.zones) do
-            for _, g in ipairs(e.z.gmarks or {}) do
-                local f = ns.GuildFade(g, now)
+    -- (guild sync) and those caught up from the guild's war log, drawn the
+    -- same way; a live pin the log also holds is drawn once, at the earlier
+    -- of its two times, so it can only fade when the other copy arrives
+    if guild and L.marks and L.guildMarks and scene.viewed then
+        local LV = ns.LogView
+        for _, mapID in ipairs(LV.Maps(db.maps)) do
+            local p, gm = Proj(scene, mapID), db.maps[mapID] and db.maps[mapID].gmarks or {}
+            local logged = p and LV.Pins(mapID) or {}
+            for i = 1, p and #gm + #logged or 0 do
+                local g = gm[i] or logged[i - #gm]
+                local t = g.id and not g.log and LV.Time(g.id)
+                local f = ns.GuildFade((t and t < (g.t or now)) and { t = t } or g, now)
                 if f >= 0.03 then
                     if g.kind == "K" then
-                        Pin("skill", g, e.p, g.x, g.y, C.TEX_BLADES, base * 1.15, 0.55, 0.8, 1, f)
+                        Pin("skill", g, p, g.x, g.y, C.TEX_BLADES, base * 1.15, 0.55, 0.8, 1, f)
                     else
-                        Pin("sdeath", g, e.p, g.x, g.y, C.TEX_SKULL, base * 1.1, 0.55, 0.8, 1, f)
+                        Pin("sdeath", g, p, g.x, g.y, C.TEX_SKULL, base * 1.1, 0.55, 0.8, 1, f)
                     end
                 end
             end
