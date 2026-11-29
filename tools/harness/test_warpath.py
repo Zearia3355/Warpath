@@ -170,14 +170,14 @@ class Overlay(unittest.TestCase):
     def test_a_ground_warning_stays_up_long_enough_to_read(self):
         wow = self.ground_warning()
         self.assertTrue(wow.eval("WarpathBigText ~= nil and WarpathBigText:IsShown()"))
-        self.assertTrue(self.shown_after(wow, 3.5))
+        self.assertTrue(self.shown_after(wow, 6.5))  # 3.8.6: at least 7 s (Joe: 4 s was too short)
 
     def test_a_ground_warning_still_goes_away(self):
         wow = self.ground_warning()
         self.assertFalse(wow.eval("""(function()
             local f = WarpathBigText
             local step = f:GetScript("OnUpdate")
-            for _ = 1, 80 do if f:IsShown() then step(f, 0.1) end end
+            for _ = 1, 140 do if f:IsShown() then step(f, 0.1) end end
             return f:IsShown()
         end)()"""))
 
@@ -194,11 +194,25 @@ class GroundWarnings(unittest.TestCase):
     """3.8.3: any fighting here sets it off, not only your deaths (Joe:
     "an 'activity here' tag to fire hunting/contested/dangerous")."""
 
-    def walk_onto(self, kills, deaths, after=2):
+    def walk_onto(self, kills, deaths, after=2, gkills=0, gdeaths=0, share=True, guild_haze=True):
         wow = Wow().login()
         wow.advance(10)
+        # Guildmates' fights arrive as real guild messages at your spot: their
+        # pins and their haze. Kills carry victim names so none fold together.
         wow.run(f"""
+            ns.cfg.share = true
+            ns.cfg.guildHaze = {str(guild_haze).lower()}
             ns.cfg.groundAfter = {after}
+            local mapID, x, y = ns.PlayerPos()
+            local at = ("%d|%.4f|%.4f"):format(mapID, x, y)
+            for i = 1, {gkills} do
+                ns.OnComm("WARPATH", "1|K|" .. at .. "|||||||||Victim" .. i, "GUILD", "Bob Smith")
+            end
+            for i = 1, {gdeaths} do
+                ns.OnComm("WARPATH", "1|D|" .. at .. "|Grim Tusk|" .. i .. "|1|", "GUILD", "Bob Smith") -- streaks differ: same text twice is a duplicate
+            end
+            ns.cfg.share = {str(share).lower()}""")
+        wow.run(f"""
             local mapID, x, y = ns.PlayerPos()
             local z = ns.db.maps[mapID]
             for i = 1, {kills} do
@@ -229,6 +243,38 @@ class GroundWarnings(unittest.TestCase):
     def test_one_fight_is_not_enough_at_two(self):
         chat = self.walk_onto(1, 0, after=2)
         self.assertFalse(any(w in chat for w in ("hunting ground", "Good hunting", "You own this ground")), chat)
+
+    # 3.8.6 (Joe: "the default should use the data for the whole guild and
+    # yourself").
+    def test_guildmates_fighting_alone_sets_it_off(self):
+        chat = self.walk_onto(0, 0, gdeaths=4)
+        self.assertTrue(any(w in chat for w in ("Dangerous", "Careful")), chat)
+        self.assertIn("the guild", chat)
+
+    def test_guildmates_kills_change_what_your_ground_is(self):
+        chat = self.walk_onto(0, 3, gkills=4)
+        self.assertTrue(any(w in chat for w in ("Contested", "Hard-fought")), chat)
+        self.assertIn("Yours: 0 kills, 3 deaths.", chat)
+
+    def test_your_own_ground_reads_as_before(self):
+        chat = self.walk_onto(0, 3)
+        self.assertNotIn("the guild", chat)
+        self.assertNotIn("Yours:", chat)
+
+    def test_sharing_off_leaves_guildmates_out(self):
+        self.assertFalse(any(w in self.walk_onto(0, 0, gdeaths=4, share=False)
+                             for w in ("Dangerous", "Careful")))
+        chat = self.walk_onto(0, 3, gkills=6, share=False)
+        self.assertTrue(any(w in chat for w in ("Dangerous", "Careful")), chat)
+        self.assertNotIn("the guild", chat)
+
+    def test_hiding_guildmates_haze_on_the_map_still_counts_them(self):
+        chat = self.walk_onto(0, 0, gdeaths=4, guild_haze=False)
+        self.assertTrue(any(w in chat for w in ("Dangerous", "Careful")), chat)
+
+    def test_a_guildmates_pin_and_haze_count_once_each(self):
+        chat = self.walk_onto(0, 0, gdeaths=4)
+        self.assertTrue(any(w in chat for w in ("4 times",)), chat)
 
 
 class MapButton(unittest.TestCase):
@@ -5769,13 +5815,14 @@ class SharingOff(unittest.TestCase):
                     z.marks[#z.marks + 1] = {{ x, y, time() - i * 600, "death", pvp = true }}
                     ns.AddBattle(mapID, x, y, ns.C.BATTLE_W.death)
                     ns.AddDeathHeat(mapID, x, y, 1)
-                    ns.AddHeat(ns.GuildLayer(mapID, "guildDeaths", "Bob Smith"), ns.Cell(x, y, ns.C.SW, ns.C.SH), 1)
+                    z.gmarks = z.gmarks or {{}}
+                    z.gmarks[#z.gmarks + 1] = {{ kind = "D", x = x, y = y, t = time(), from = "Bob Smith", full = "Bob Smith" }}
                 end
                 ns.Ground.Forget()
                 ns.Ground.Check()""")
             self.last = wow
             return " ".join(wow.chat)
-        self.assertIn("Guildmates have died here", chat(True))
+        self.assertIn("the guild", chat(True))
         # turned off with a warning just given: Ground's cached fields go too
         wow = self.last
         wow.run('SlashCmdList.WARPATH("share off")')
@@ -5783,10 +5830,10 @@ class SharingOff(unittest.TestCase):
         wow.run("if WarpathBigText then WarpathBigText:Hide() end ns.Ground.Reset() ns.Ground.Check()")
         again = " ".join(wow.chat[n:])
         self.assertTrue(any(w in again for w in ("Dangerous", "Careful")), again)
-        self.assertNotIn("Guildmates have died here", again, "sharing off kept the cached guild deaths")
+        self.assertNotIn("the guild", again, "sharing off kept counting guildmates' deaths")
         said = chat(False)
         self.assertTrue(any(w in said for w in ("Dangerous", "Careful")), said)
-        self.assertNotIn("Guildmates have died here", said)
+        self.assertNotIn("the guild", said)
 
 
 class SettingsGreying(unittest.TestCase):
