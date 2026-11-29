@@ -294,8 +294,10 @@ class NewIn(unittest.TestCase):
             end
             walk(WarpathChronicle)
             local P = ns.ChronWarpath.Frames()
-            local function caps(c) local s = "" for _, l in ipairs(c.letters) do
-                if l:IsVisible() then s = s .. l:GetText() end end t[#t + 1] = s end
+            -- a Caps line's own text (its drawn runs leave out leading spaces)
+            local function caps(c) local s, any = "", false for _, l in ipairs(c.letters) do
+                if l:IsVisible() then s, any = s .. l:GetText(), true end end
+                t[#t + 1] = (any and c.text) and c.text:upper() or s end
             caps(P.title) caps(P.head)
             for _, h in ipairs(P.heads) do if h:IsShown() then caps(h.caps) end end
             for _, x in ipairs(P.topics) do if x:IsShown() then caps(x.caps) end end
@@ -3212,15 +3214,21 @@ class BookSafe(unittest.TestCase):
         rec = lambda lua: recs.get(ev(lua + ".__seq"))
         if p == 1:
             # the medal names keep clear air between them, inside the column
-            for tiers in ("multi", "streaks"):
-                boxes = []
+            # (3.8.5-test8: the streaks two rows of medals with names beside,
+            # every name 12 px clear of the next in its row)
+            for tiers, least in (("multi", 8), ("streaks", 12)):
+                rows = {}
                 for i in range(1, ev(f"#ns.ChronLedger.TALLY.P.{tiers}") + 1):
                     ink = [rec(f"ns.ChronLedger.TALLY.P.{tiers}[{i}].names[{k}]") for k in (1, 2)]
                     ink = [r["ink"] for r in ink if r and r.get("ink") and r.get("text")]
-                    boxes.append((min(b[0] for b in ink), max(b[2] for b in ink)))
-                for a, b in zip(boxes, boxes[1:]):
-                    self.assertGreaterEqual(b[0] - a[1], 8, f"{tiers} names {a} and {b} kept apart")
-                self.assertLessEqual(boxes[-1][1], 498.5, f"the last of the {tiers} off the spine")
+                    box = (min(b[0] for b in ink), min(b[1] for b in ink), max(b[2] for b in ink), max(b[3] for b in ink))
+                    rows.setdefault(round(box[1] / 20), []).append(box)
+                    self.assertLessEqual(box[2], 498.5, f"{tiers} name {box} off the spine")
+                    self.assertLessEqual(box[3], 654, f"{tiers} name {box} above the footer")
+                for boxes in rows.values():
+                    boxes.sort()
+                    for a, b in zip(boxes, boxes[1:]):
+                        self.assertGreaterEqual(b[0] - a[2], least, f"{tiers} names {a} and {b} kept apart")
         elif p == 4 and account:
             # "this character only": the value, right-aligned with the others
             P = "ns.ChronLedger.LANDS.P"
@@ -3268,6 +3276,25 @@ class BookSafe(unittest.TestCase):
         wow.run("table.insert(WarpathDB.maps[1431].marks, { 0.5, 0.5, time({ year = 2026, month = 11, day = 26, "
                 "hour = 8 }), 'death', how = 'beast', cause = 'Voidwalker Minion', ct = 'Demon' })")
         self.check_ledger(wow, typ, "seeded")
+
+    def test_the_tallys_medal_names_hold_with_friz_a_fifth_wider(self):
+        # 3.8.5-test8 in game: the streak names ran together again, 2-4 px
+        # apart, wider than the harness's game widths. The layout must hold
+        # with Friz 20% wider still.
+        friz = self.B.GAME_WIDTH["frizqt__.ttf"]
+        self.B.GAME_WIDTH["frizqt__.ttf"] = friz * 1.2
+        try:
+            wow, typ = self.B.boot(name="Lethality", fonts="game")
+            wow.run(LEDGER_SEED)
+            wow.run("ns.Chronicle.Open(false, 'ledger')")
+            for acct in ("false", "true"):
+                wow.run(f"ns.ChronLedger.state.account = {acct} ns.ChronLedger.state.page = 1 "
+                        "ns.ChronLedger.Invalidate() ns.Chron.Render()")
+                _, painter = self.B.render_book(wow, typ)
+                with self.subTest(account=acct):
+                    self.ledger_extras(wow, painter, 1, acct == "true")
+        finally:
+            self.B.GAME_WIDTH["frizqt__.ttf"] = friz
 
     def test_every_real_characters_ledger_at_the_games_widths(self):
         root = os.environ.get("WARPATH_WTF")

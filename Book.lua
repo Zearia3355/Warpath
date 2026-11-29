@@ -309,7 +309,9 @@ function Caps:Set(text, x, y, align, rel, ox, oy)
         Book.Put(l, left + p[3], y, "l", rel, ox, oy)
     end
     for i = #place + 1, #self.letters do self.letters[i]:Hide() end
-    self.width, self.x0 = w, left
+    -- the text as given, for tests and tooltips: the drawn strings leave
+    -- out a run's leading spaces
+    self.width, self.x0, self.text = w, left, text
     return w
 end
 
