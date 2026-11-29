@@ -31,15 +31,16 @@ ns.Chron = Chron
 
 local Render
 
--- A page frame: where the old pages anchor (Grudges, Warpath, Settings),
--- with its folio. The parchment itself is the book art.
+-- A page frame: where the old pages anchor (Grudges, Warpath, Settings).
+-- The parchment itself is the book art. (.number, the old folio, stays
+-- empty: test7's pages have no folios.)
 local function Page(f, left)
     local p = CreateFrame("Frame", nil, f)
     p:SetSize(PW, PH)
     if left then p:SetPoint("TOPLEFT", PAD, -PAD) else p:SetPoint("TOPRIGHT", -PAD, -PAD) end
     p.number = O.Font(p, QuestFontNormalSmall, GameFontNormalSmall, O.FADED)
     p.number:SetPoint("BOTTOM", 0, 14)
-    p.number:SetJustifyH("CENTER")
+    p.number:Hide()
     return p
 end
 
@@ -50,49 +51,14 @@ local TABS = {
 }
 Chron.TABS = TABS
 
--- Drawn as the game drew them (a dark box with a gold edge), the open one
--- taller and lit. They stand behind the book, whose leather covers their foot.
-local function SectionTab(f, spec)
-    local t = CreateFrame("Button", nil, f)
-    t:SetFrameLevel(math.max(0, f:GetFrameLevel() - 1))
-    t.edge = Book.Solid(t, "BACKGROUND", { 56, 16, 5 }, 1)
-    t.rim = Book.Solid(t, "BORDER", { 190, 154, 100 }, 1)
-    t.bg = Book.Solid(t, "ARTWORK", { 21, 15, 10 }, 1)
-    t.lit = Book.Solid(t, "ARTWORK", { 82, 61, 23 }, 1, 1)
-    t.text = Book.Str(t, "friz", 16, { 196, 196, 196 })
-    Book.Shadow(t.text)
-    t.text:SetText(spec[1])
-    t.key, t.x0, t.x1 = spec[2], spec[3], spec[4]
-    t:SetScript("OnClick", function()
-        if view.section ~= t.key then
-            view.section = t.key
-            UISound("IG_ABILITY_PAGE_TURN", 836)
-            Render()
-        end
-    end)
-    local hl = t:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetColorTexture(1, 0.82, 0, 0.10)
-    hl:SetAllPoints(t.bg)
-    return t
-end
-
-local function LayTab(f, t, on)
-    local x0, x1 = t.x0, t.x1
-    -- unselected tabs 3 px taller than the design drew them: in game Friz's
-    -- capitals touched their top edge (Joe, 3.8.5-test2); the open one still
-    -- stands 5 px higher
-    local top = on and 12 or 17
-    Book.Box(t, x0 - 1, top - 1, x1 + 2, 46, f)
-    local o = { t, x0 - 1, top - 1 }
-    Book.Box(t.edge, x0 - 1, top - 1, x1 + 2, 46, o[1], o[2], o[3])
-    Book.Box(t.rim, x0, top, x1 + 1, 46, o[1], o[2], o[3])
-    Book.Box(t.bg, x0 + 3, top + 3, x1 - 2, 46, o[1], o[2], o[3])
-    Book.Box(t.lit, x0 + 3, top + 3, x1 - 2, top + 4, o[1], o[2], o[3])
-    t.lit:SetShown(on)
-    local r, g, b = Book.RGB(on and { 45, 25, 9 } or { 21, 15, 10 })
-    t.bg:SetColorTexture(r, g, b, 1)
-    Book.Color(t.text, on and { 255, 209, 0 } or { 196, 196, 196 })
-    Book.Put(t.text, (x0 + x1) / 2, top + (on and 21 or 20), "m", t, o[2], o[3])
+-- 3.8.5-test7: bookmarks drawn by Warpath (Book.Tab, BookChrome.lua), the
+-- open one taller in the paper's colour and joined to the page.
+local function PickTab(key)
+    if view.section ~= key then
+        view.section = key
+        UISound("IG_ABILITY_PAGE_TURN", 836)
+        Render()
+    end
 end
 
 local function BuildBook()
@@ -121,21 +87,24 @@ local function BuildBook()
     f.shadow = Book.Art(f)
     f.left, f.right = Page(f, true), Page(f, false)
 
-    -- title plate and close button: the game's
-    local plate = f:CreateTexture(nil, "OVERLAY")
-    plate:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Header")
-    plate:SetSize(380, 64)
-    plate:SetPoint("TOP", 0, 14)
-    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    f.title:SetPoint("TOP", plate, "TOP", 0, -14)
-    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", 2, 2)
-    -- the template's click goes through HideUIPanel, which the secure panel
-    -- manager ignores in combat; the book is a plain frame, so hide it directly
-    close:SetScript("OnClick", function() f:Hide() end)
+    -- the title plate (the game's, Book.ARTS.plate) and the close button,
+    -- over the chosen tab
+    local over = Book.Corners(f)
+    local A = Book.ARTS
+    local plate = over:CreateTexture(nil, "OVERLAY")
+    plate:SetTexture(A.plate.file)
+    plate:SetSize(A.plate.w, A.plate.h)
+    plate:SetPoint("TOP", f, "TOP", 0, A.plate.y)
+    f.plate = plate
+    f.title = over:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.title:SetPoint("TOP", plate, "TOP", 0, A.plate.textY)
+    -- the cast close (Book.Close). Never the template's click: it goes
+    -- through HideUIPanel, which the secure panel manager ignores in combat;
+    -- the book is a plain frame, so it is hidden directly
+    f.close = Book.Close(over, f, function() f:Hide() end)
 
     f.tabs = {}
-    for i, spec in ipairs(TABS) do f.tabs[i] = SectionTab(f, spec) end
+    for i, spec in ipairs(TABS) do f.tabs[i] = Book.Tab(f, spec, PickTab) end
     return f
 end
 
@@ -180,7 +149,7 @@ function Render()
             if pages.R then pages.R:SetShown(sec == key) end
         end
     end
-    for _, t in ipairs(book.tabs) do LayTab(book, t, t.key == sec) end
+    for _, t in ipairs(book.tabs) do t:Lay(t.key == sec and "on" or "off") end
     local page = Chron.pages[sec] or Chron.pages.warpath
     if page.broken then return end
     local ok, err, stack = Chron.Try(page.Render)

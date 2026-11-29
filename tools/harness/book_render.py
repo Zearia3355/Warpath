@@ -671,6 +671,8 @@ class Painter:
     def record(self, kind, o, box, **kw):
         s = self.ss
         rec = {"kind": kind, "box": tuple(v / s for v in box), "obj": o}
+        # inside a scroll frame: the window it's drawn through (canvas px)
+        rec["clip"] = tuple(v / s for v in self.clip) if self.clip else None
         rec.update(kw)
         self.records.append(rec)
 
@@ -871,13 +873,15 @@ class Painter:
         layer = Image.new("RGBA", self.im.size, (0, 0, 0, 0))
         d = ImageDraw.Draw(layer)
         asc = typ.ascent(path, lpx)
-        bases = []
+        bases, inks = [], []
         for i, line in enumerate(lines):
             lw = typ.text_px(file, caps, px, "".join(t for t, _ in line))
             lx = self.X(r[0]) if "LEFT" in jh else (self.X(r[2]) - lw if "RIGHT" in jh else
                                                     (self.X(r[0]) + self.X(r[2])) / 2 - lw / 2)
             ly = self.Y(top + i * sum(typ.pitch(size, sp)) * k) + asc
             bases.append(ly / ss)
+            if lw > 0:
+                inks.append((lx, lw))
             passes = []
             if sx or sy:
                 passes.append(((sx * k * SCALE * ss, -sy * k * SCALE * ss), scol, True))
@@ -890,7 +894,14 @@ class Painter:
                     fill = tuple(int(round(255 * max(0, min(1, v)))) for v in col[:3]) + (int(round(255 * alpha)),)
                     x = self.draw_run(d, file, caps, px, x + dx, ly + dy, t, fill, stroke * ss) - dx
         self.composite(layer, 0, 0)
+        # what the text covers (canvas px): its lines' widths, from the first
+        # line's cap height (0.72 of the size) to the last one's descender
+        ink = None
+        if inks and bases:
+            ink = (min(x for x, _ in inks) / ss, bases[0] - 0.72 * lpx / ss,
+                   max(x + w for x, w in inks) / ss, bases[-1] + 0.22 * lpx / ss)
         self.record("text", o, self.px_box(r), text=plain(text), lines=["".join(t for t, _ in ln) for ln in lines],
+                    ink=ink,
                     baseline=bases[0] if bases else None, baselines=bases, size=size * k, font=str(path),
                     top=self.Y(top) / ss)
 
