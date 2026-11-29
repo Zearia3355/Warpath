@@ -26,6 +26,12 @@ Template:
 
 _The guild-sharing-in-battlegrounds problem is an open investigation in `open-items.md`._
 
+### The Ledger's guild pages may not be syncing
+- From: Joe, 2026-11-28 (after 3.8.5 was listed: "I'm not entirely sure the syncing for the guild pages is working")
+- Status: needs a design
+- What: The Guild's War and The Guild's Lands show different figures on each of Joe's characters (Lethality: Plains Stomper 39 slain; Derelect: Plains Stomper 2). What Joe expected is not yet known.
+- Notes: By design the spread is not synced. `Ledger.lua` `Guild()` counts the guild pins (`z.gmarks`) this one character received while online with sharing on, capped at 300 a zone (`GMARK_CAP`), never inside instances, and only from guildmates running Warpath. The "you" row is your all-time total, a different scope from the mates' rows. "All characters" is greyed on this spread. Options: pool the pins across the account's characters; or a real roster sync (a new guild message carrying each mate's totals; older versions would ignore it). Ask Joe what he saw first.
+
 ---
 
 ## Enhancements
