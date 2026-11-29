@@ -627,25 +627,47 @@ local function PlaceName(text, p, w, h, boxes, road, stops)
     local tw = Book.Measure("friz", 14, text)
     local th = 15 * 0.75
     local function BB(c) return { c[1], c[2] - th, c[1] + tw, c[2] + 3 } end
+    -- the far side first: away from the roads that leave this stop (test9:
+    -- Desolace's name lay on its road to Winterspring)
+    local ax, ay = 0, 0
+    for j, q in ipairs(stops) do
+        if q == p then
+            for _, o in ipairs({ stops[j - 1], stops[j + 1] }) do
+                local dx, dy = o.x - p.x, o.y - p.y
+                local l = math.sqrt(dx * dx + dy * dy)
+                if l > 0 then ax, ay = ax - dx / l, ay - dy / l end
+            end
+        end
+    end
     local best, score
     for _, gap in ipairs({ 13, 17, 22, 28, 35, 44, 54 }) do
         local d = gap * 0.8
         local cands = { { p.x + gap, p.y + th / 2 }, { p.x - gap - tw, p.y + th / 2 }, { p.x - tw / 2, p.y - gap + 3 },
             { p.x - tw / 2, p.y + gap + th - 3 }, { p.x + d, p.y + d + th * 0.6 }, { p.x - d - tw, p.y + d + th * 0.6 },
             { p.x + d, p.y - d + 3 }, { p.x - d - tw, p.y - d + 3 } }
+        local function Lean(c) return (c[1] + tw / 2 - p.x) * ax + (c[2] - th / 2 - p.y) * ay end
+        for k, c in ipairs(cands) do c.k = k end
+        if ax ~= 0 or ay ~= 0 then
+            table.sort(cands, function(a, b)
+                local la, lb = Lean(a), Lean(b)
+                if math.abs(la - lb) > 1e-6 then return la > lb end
+                return a.k < b.k
+            end)
+        end
         for _, c in ipairs(cands) do
             local bb = BB(c)
             local out = math.max(0, M.edge - bb[1]) + math.max(0, bb[3] - w + M.edge) + math.max(0, M.edgeY - bb[2])
                 + math.max(0, bb[4] - h + M.edgeY)
-            -- a px into the soft edge costs less than touching the road (Claude's call)
+            -- touching the road costs most, then a mark, then reading as
+            -- another stop's; a px into the soft edge least (Claude's call)
             local sc = out * 0.5 + gap / 100
             local ib = { bb[1] - CLEAR, bb[2] - CLEAR, bb[3] + CLEAR, bb[4] + CLEAR }
-            for _, o in ipairs(boxes) do if Hit(ib, o) then sc = sc + 5 end end
-            if NearRoad(bb, road) then sc = sc + 3 end
+            for _, o in ipairs(boxes) do if Hit(ib, o) then sc = sc + 10 end end
+            if NearRoad(bb, road) then sc = sc + 40 end
             -- a name nearer another stop than its own reads as that stop's
             local own = Off(bb, p)
             for _, q in ipairs(stops) do
-                if q ~= p and Off(bb, q) < own then sc = sc + 4 break end
+                if q ~= p and Off(bb, q) < own then sc = sc + 8 break end
             end
             if sc < 1 then best, score = c, 0 break end
             if not score or sc < score then best, score = c, sc end
@@ -795,6 +817,7 @@ local function LayMap(camp, after)
     for _, d in ipairs(road) do obst.road[#obst.road + 1] = { x0 + d[1], y0 + d[2], x0 + d[3], y0 + d[4] } end
     P.mapObst = obst
     P.mapStops = {}
+    P.mapLabelAt = {}
     local nl = 0
     for _, p in ipairs(pts) do
         if pts.fights then
@@ -805,6 +828,7 @@ local function LayMap(camp, after)
             Set(l.fs, text)
             Put(l.fs, x0 + lx, y0 + ly, "l", P.L)
             P.mapStops[nl] = { name = text, x = x0 + p.x, y = y0 + p.y }
+            P.mapLabelAt[nl] = { x0 + lx, y0 + ly }
             l.fs:Show()
         end
     end
@@ -912,6 +936,10 @@ local function Row(i)
             Book.FoeTooltip(self, { slain = slain, slew = slew, name = e.f and ns.DisplayName(e.f) or e.n and ns.DisplayName(e.n) or nil,
                 text = e.n, key = e.f or e.n, class = e.c, level = e.lv, race = e.ra, guild = e.gu, shot = e.shot,
                 waypoint = e.z and e.x and true }, P.me)
+            if self.tipTag then
+                GameTooltip:AddLine(self.tipTag:sub(1, 1):upper() .. self.tipTag:sub(2), 1, 0.82, 0)
+                GameTooltip:Show()
+            end
         end)
         r:SetScript("OnLeave", GameTooltip_Hide)
         r:SetScript("OnClick", function(self)
@@ -988,17 +1016,16 @@ local function LayRow(r, it, y, prevHonour, nextHonour)
     Set(r.level, lv)
     Put(r.level, nx + Wpx(r.name) + 6, y, "l", ch, ox, oy)
     local x, py = x1, y
+    r.tipTag = #it.raised > 0 and #it.plain > 0 and table.concat(it.plain, ", ") or nil
     local plain = table.concat(it.plain, ", ")
     r.raised2:Set("", x1, y, "r", ch, ox, oy)
     if #it.raised > 0 then
         local nameEnd = nx + Wpx(r.name) + (lv ~= "" and 6 + Wpx(r.level) or 0)
         local rw = r.raised:Set(table.concat(it.raised, " 9483 "):upper(), x1, y, "r", ch, ox, oy)
         local lead, dy = rw, 0
-        -- a raised tag sits alone at the right; the plain tag goes on a
-        -- line under it inside the row, or nowhere when there's no room
-        -- (test8: "first blood, i] DOUBLE KILL" crowded the row)
-        local under = plain ~= "" and #it.raised == 1
-            and x1 - Book.Measure("gari", 15, plain) > nameEnd + 10
+        -- a row with a raised tag shows only that; its plain tag ("first
+        -- blood", "fell") moves to the row's tooltip (test9: stacked under
+        -- the raised tag, the two touched)
         -- too long to clear the name (Friz is wider in game): the raised
         -- parts wrap onto two lines, the first 6 px up, the rest 6 px down,
         -- inside the row's band (Claude's call; nothing shrinks)
@@ -1008,23 +1035,17 @@ local function LayRow(r, it, y, prevHonour, nextHonour)
             lead = r.raised:Set(it.raised[1]:upper(), x1, y - 6, "r", ch, ox, oy)
             rw = math.max(lead, r.raised2:Set(table.concat(rest, " 9483 "):upper(), x1, y + 6, "r", ch, ox, oy))
             dy = -6
-        elseif under then
-            lead = r.raised:Set(it.raised[1]:upper(), x1, y - 10, "r", ch, ox, oy)
-            dy = -10
-        else
-            under = false
         end
-        r.wrapped = dy ~= 0 and not under
+        r.wrapped = dy ~= 0
         Book.MoveDiamond(r.dia, x1 - lead - 9, y - 4 + dy)
         Book.ShowDiamond(r.dia, true)
-        if under then py = y + 4 else plain = "" end
+        plain = ""
     else
         r.raised:Set("", x1, y, "r", ch, ox, oy)
         Book.ShowDiamond(r.dia, false)
         r.wrapped = false
     end
     Set(r.plain, plain)
-    Book.Face(r.plain, "gari", py ~= y and 15 or 16)
     Book.Color(r.plain, it.kill and FADED2 or RUBRIC)
     Put(r.plain, x, py, "r", ch, ox, oy)
     r:Show()

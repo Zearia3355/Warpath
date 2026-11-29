@@ -112,7 +112,7 @@ The prose's words are measured with `GetStringWidth` and broken where the next w
 | Name | Friz 18, class ink, no shadow: the foe's first name (`Chronicler`'s `NameRun.text`); "someone unseen" in EB Garamond Italic 17, faded2 | x 680 |
 | Level | Friz 14, level2; "??" for -1; none if unknown | 6 px after the name |
 | Tag, raised part | Friz 12 capitals letterspaced 1.4, rubric, parts joined with " · " (`pbase.honour`); led by a gilt diamond (radius 3) 9 px before it, centred 4 px above the baseline | right at x 975; when two or more parts would run into the name and level (Friz is wider in game), the first goes 6 px up and the rest 6 px down, the diamond by the first (**Claude's call**: a wrap, nothing shrinks) |
-| Tag, plain part | EB Garamond Italic 16, faded2, with a comma when a raised part follows; right at 17 px before the raised part, or at x 975 when nothing is raised | |
+| Tag, plain part | EB Garamond Italic 16, faded2; right at x 975, only on a row with nothing raised. A row with a raised part shows only that; its plain part goes to the row's tooltip (test9: beside the raised part or stacked under it, the two crowded) | |
 
 **What a deed's tag says** (from the kill's saved fields; today's `DeedText`):
 

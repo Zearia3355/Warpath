@@ -3628,23 +3628,48 @@ class CampaignsPage(unittest.TestCase):
         self.assertFalse(w.eval(f"{P}.empty:IsShown()"))
 
     # -- 3.8.5-test8 (Joe's shots) ---------------------------------------------
-    def test_a_raised_tag_stands_alone_with_the_plain_tag_under_it(self):
-        # "first blood, ◇ DOUBLE KILL" crowded the row with a stray comma
+    def test_a_raised_tag_stands_alone_and_its_plain_tag_moves_to_the_tooltip(self):
+        # test8: "first blood, ◇ DOUBLE KILL" crowded the row; test9: stacked
+        # under the raised tag, the two touched. Now only the raised tag shows.
         w, P = self.wow, self.P
-        self.paint()
         r = f"{P}.rows[4]"
-        self.assertEqual(w.eval(f"{r}.plain:GetText()"), "first blood", "no comma")
-        plain = self.rec(f"{r}.plain")
-        letters = [self.rec(f"{r}.raised.letters[{k}]") for k in range(1, w.eval(f"#{r}.raised.letters") + 1)
-                   if w.eval(f"{r}.raised.letters[{k}]:IsShown()")]
-        raised_base = letters[0]["baseline"]
-        raised_right = max(l["ink"][2] for l in letters)
-        self.assertGreater(plain["baseline"] - raised_base, 11, "the plain tag on a line of its own, under")
-        self.near(plain["ink"][2], raised_right, "both right-aligned", 3)
-        # both inside the row's band (y - 20 to y + 7)
-        y = self.rec(f"{r}.time")["baseline"]
-        self.assertGreaterEqual(min(l["ink"][1] for l in letters), y - 20)
-        self.assertLessEqual(plain["ink"][3], y + 7 + 1)
+        self.assertEqual(w.eval(f"{r}.plain:GetText() or ''"), "")
+        self.assertFalse(w.eval(f"{r}.wrapped"), "one raised part: one line")
+        self.assertEqual(w.eval(f"{P}.rows[1].plain:GetText()"), "first blood", "a plain row keeps its tag")
+        w.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, t) end")
+        w.run(f"local r = {r} r:GetScript('OnEnter')(r)")
+        tip = [w.eval(f"__H.tip[{i}]") for i in range(1, 10)]
+        self.assertIn("First blood", tip)
+        w.run("__H.tip = {}")
+        w.run(f"local r = {P}.rows[1] r:GetScript('OnEnter')(r)")
+        self.assertNotIn("First blood", [w.eval(f"__H.tip[{i}]") for i in range(1, 10)], "shown on the row already")
+
+    def test_map_names_clear_the_road_at_wider_font_widths(self):
+        # test9: in game "Desolace" lay on its road to Winterspring (25 Nov,
+        # this sample night); the game's Friz widths vary (the old placement
+        # failed at 1.4), so try a range
+        w, P = self.wow, self.P
+        bad = []
+        w.run("__H.measure0 = __H.measure0 or ns.Book.Measure")
+        for k in (0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4):
+            w.run(f"ns.Book.Measure = function(f, px, t) local v = __H.measure0(f, px, t) "
+                  f"if f == 'friz' then v = v * {k} end return v end ns.Chron.Render()")
+            road = w.eval(f"{P}.mapObst.road")
+            for j in range(1, w.eval(f"#{P}.mapStops") + 1):
+                st = w.eval(f"{P}.mapStops[{j}]")
+                fs = f"{P}.mapPool.labels[{j}].fs"
+                tw = w.eval(f"__H.measure0('friz', 14, {fs}:GetText())") * k
+                # the label's box from the page's own anchor: left x, baseline y
+                lx, ly = w.eval(f"{P}.mapLabelAt[{j}][1]"), w.eval(f"{P}.mapLabelAt[{j}][2]")
+                box = (lx, ly - 11.25, lx + tw, ly + 3)
+                for q in range(1, len(road) + 1):
+                    d = road[q]
+                    for u in (0, 0.5, 1):
+                        x, y = d[1] + (d[3] - d[1]) * u, d[2] + (d[4] - d[2]) * u
+                        if box[0] - 3 < x < box[2] + 3 and box[1] - 3 < y < box[3] + 3:
+                            bad.append((k, st["name"]))
+        w.run("ns.Book.Measure = __H.measure0 ns.Chron.Render()")
+        self.assertEqual(sorted(set(bad)), [])
 
     def test_the_list_is_clipped_inside_the_frame(self):
         # test8: a half row drew faded across the frame's foot
