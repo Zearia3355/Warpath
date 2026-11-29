@@ -32,3 +32,10 @@ jobs:
         # Real SavedVariables never leave Joe's machine, so the RealData
         # tests skip here; run them locally with WARPATH_WTF set.
         run: python tools/harness/test_warpath.py
+
+      - name: Guild sync tests (log, transport, exchange, readers)
+        run: |
+          python tools/harness/test_log.py
+          python tools/harness/test_sync_transport.py
+          python tools/harness/test_sync_exchange.py
+          python tools/harness/test_logview.py
