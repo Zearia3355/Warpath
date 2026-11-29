@@ -5048,8 +5048,13 @@ class WarpathPage(unittest.TestCase):
         v = w.eval("ns.VERSION")
         self.assertEqual(self.kicker(), f"VERSION {v.upper()}  ·  TWO NEW RELEASES")
         # 3.8.5-test7: three lines, so the shortest wording that keeps the figures
-        self.assertEqual(w.eval(f"{self.P}.welcome"), "Updated from {3.8.2} to {" + v + "}. What changed is marked new "
-                         "on the facing page. On the world map, these marks.")
+        # A release's version is shorter than a test build's ("3.8.5" against
+        # "3.8.5-test10"), so the next longer wording fits in the three lines.
+        self.assertIn(w.eval(f"{self.P}.welcome"), (
+            "Updated from {3.8.2} to {" + v + "}. What changed is marked new "
+            "on the facing page. On the world map, these marks.",
+            "Warpath was updated from {3.8.2} to {" + v + "}. What changed is marked new "
+            "on the facing page; on the world map, these marks."))
         self.assertEqual(w.eval(f"{self.P}.figs[2]:GetText()"), v)
         self.assertTrue(w.eval(f"{self.P}.figs[1].twin ~= nil"), "figures are faux bold")
         w = self.boot("first")
