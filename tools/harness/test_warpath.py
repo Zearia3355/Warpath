@@ -3945,8 +3945,11 @@ class SmallCaps(unittest.TestCase):
     def test_a_lone_letters_width_moves_nothing(self):
         # the quirk touches a letter measured alone, small or capital (test5:
         # "R ecords", "The R eckoning"): every run is measured in context
-        for text, runs in (("Version Encounters", ["V", "ERSION", " E", "NCOUNTERS"]),
-                           ("Records", ["R", "ECORDS"]), ("The Reckoning", ["T", "HE", " R", "ECKONING"]),
+        # (3.8.5-test7: a run's leading space is measured, with a tail, but
+        # not drawn, since the client drops it; so " E" draws as "E" placed
+        # a space's width on, and the placements below still may not move)
+        for text, runs in (("Version Encounters", ["V", "ERSION", "E", "NCOUNTERS"]),
+                           ("Records", ["R", "ECORDS"]), ("The Reckoning", ["T", "HE", "R", "ECKONING"]),
                            ("Rr", ["R", "R"])):
             with self.subTest(text=text):
                 self.wow.H.measure = self.quirky
