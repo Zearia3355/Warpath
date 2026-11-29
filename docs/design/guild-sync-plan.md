@@ -221,7 +221,7 @@ These exist in 3.8.5 whatever happens to this plan. They can be fixed in phase 1
 
 - **Map:** guildmates' kills and deaths from the log show as today's guild pins: full for 2 hours, then fading over 3 days of real time (`GPIN_FULL`, `GPIN_FADE`), from when they happened, not when they arrived. Caught-up pins look like live ones.
 - **Chronicle:** The Guild's War and The Guild's Lands come from the log, the same scope for everyone, you included, and the same on every character in the guild. "All characters" can be enabled on the spread. A guildmate on an old version, or one who hasn't logged in since updating, falls back to today's pin counts, marked "as it reached you".
-- **Ground warnings** (dangerous, contested, hunting ground; `Ground.lua`): the tone stays **yours only**, from your own haze, kills and deaths, as decided on 2026-11-26. Guildmates count only in the extra sentence ("Guildmates have died here twice"), which today comes from the guild death layers of the haze sync (`DeathField`, `guildDeaths`): from the guildmate who died, only when you've overlapped. From this plan, that sentence also counts guildmates' deaths from the log within `RADIUS`, relayed ones included, each death once (a death in both the haze layer and the log counts once: the log wins for guildmates who have one). The log knows when each death happened, so the sentence could say "twice this week"; wording is Joe's to pick in game. A warning set off by guildmates' fighting on ground you've never fought on would be a new feature, not part of this plan (open decision 6).
+- **Ground warnings** (dangerous, contested, hunting ground; `Ground.lua`): from 3.8.6 they already use the whole guild's fighting and yours (Joe, 2026-11-29; built in another session on branch `chronicle`, uncommitted when this was written): the tone counts guildmates' pins (`z.gmarks`) within `RADIUS`, and the guild's haze can set a warning off. Today that's only what reached you live. From this plan the counts come from the log within the detail window, relayed events included, each event once (by identity; guildmates with no log still count from their pins; shared-marked kills are left out, as in guild totals). The log knows when each event happened, so the line could say "this week"; wording is Joe's to pick in game.
 - **`/warpath share status`:** one line for the log: how many guildmates, events held, holes, last sync, waiting and refused messages, messages dropped from senders not on the roster, and a decoded summary of the last message received (packed messages can't be read by eye).
 - **No new chat lines.**
 - **In a large guild** a chat line for every guildmate's kill and up to 300 guild pins a zone are too much. Open decision 12.
@@ -272,7 +272,7 @@ Merging or capping the per-guildmate haze layers would change per-character data
 |---|---|---|
 | 0 | Test build: `/warpath share bytetest` (every byte value over GUILD echo and a whisper; during combat for lockdown); `/warpath share ratetest` (how many messages a second before a refusal, and the result codes); `GetServerTime` exists and agrees with a guildmate's | nothing to look at; one guildmate for the whisper |
 | 1 | Sender checks; the faults in today's sending; circles, the log, identity, people lists, packed storage with versions, the seed, live `K`/`D` with identity, the Ledger's guild pages from the log | the same guild page on every character; your row matching your own |
-| 2 | The exchange: hello fields and quiet replies, own events, Have as ranges, one relayer both ways with a budget, the battleground-exit hello, map pins from the log, ground warnings' guild sentence from the log | a guildmate's evening kills on your map the next morning; a death of theirs you weren't online for counted on that ground |
+| 2 | The exchange: hello fields and quiet replies, own events, Have as ranges, one relayer both ways with a budget, the battleground-exit hello, map pins from the log, ground warnings counting from the log | a guildmate's evening kills on your map the next morning; a death of theirs you weren't online for counted on that ground |
 | 3 | Folding past the detail window, measured sizes on a synthetic large guild, the compression question | file size after a week |
 
 The fold format is fixed in phase 1 even though folding is built in phase 3. Phases 1 and 2 can ship in one release.
@@ -293,7 +293,7 @@ Each proven to fail with its feature switched off or its bug put back.
 - **Circles:** a character never sends, relays or loads another guild's log (two guilds on one account, messages captured); a late guild at login files nothing early; a renamed guild keeps its log.
 - **Old versions:** a 3.8.5 guildmate gets no new messages and its `K`/`D` still pin and print; a new receiver handles a hello with no new fields.
 - **Instances:** nothing sent inside, queued history included; the exit hello fires once.
-- **Ground warnings:** a relayed guildmate death adds to the sentence; the same death in the haze layer and the log counts once; guildmates' events never change the tone.
+- **Ground warnings:** a relayed guildmate death counts; the same event as a pin and in the log counts once; a guildmate on an old version still counts from their pins.
 - **Limits:** 255 characters per message with long names; a refused send is retried, not lost; with 100 guildmates online a hello draws at most three replies; a busy relayer refuses and the asker moves on.
 - **Saved data:** real characters (`RealData`) boot and seed, with per-character SavedVariables unchanged; the seed matches `db.kills` and `db.deaths`; a seed run twice gives identical events; a guildmate updating mid-week isn't counted twice; the `Upgrades` matrix gains the seed for every release tag.
 - **Size:** a synthetic large guild's saved file loads, and stays under a set share of the 262,144-value limit.
@@ -302,7 +302,7 @@ Two clients talking can be simulated by feeding one's captured messages to anoth
 
 ## Release
 
-**3.8.6** (Claude's call: it extends sharing, an existing feature, and 3.9 is battleground mode; open to veto). Probably several test builds. Needs a full restart (new files). Receiver-side, so the patch notes say guildmates need the new version too.
+**3.8.6 or 3.8.7** (Claude's call: it extends sharing, an existing feature, and 3.9 is battleground mode; open to veto). The guild-wide ground warnings are already collecting for 3.8.6 on branch `chronicle`; whether the sync joins them or follows as 3.8.7 is open decision 5. Probably several test builds. Needs a full restart (new files). Receiver-side, so the patch notes say guildmates need the new version too.
 
 ## Related
 
@@ -316,8 +316,8 @@ Two clients talking can be simulated by feeding one's captured messages to anoth
 2. **Detail window: 30 or 90 days?** Claude's pick: 30 for a large guild's sake, unless phase 3 measures 90 as affordable.
 3. **Your past in a guild you join later:** count it, or start from the day you join? Saved pins don't record which guild you were in. Claude's pick: everything for the guild you're in at first run, nothing for one you join later.
 4. **Rows per character or per player** on the guild pages? Guildmates don't know which characters are one player's alts. Claude's pick: per character, as the roster.
-5. **Release number:** 3.8.6, or does a sync this size deserve a planned minor version?
-6. **Ground warnings from guildmates' fighting** on ground you've never fought on ("Guildmates have died here 5 times this week")? Claude's pick: not in this plan; it changes the 2026-11-26 rule that the tone is yours. Into `backlog.md` if wanted.
+5. **Release number:** 3.8.6, or does a sync this size deserve a planned minor version? 3.8.6 now also carries the guild-wide ground warnings, so the sync may be 3.8.7.
+6. **Decided** (Joe, 2026-11-29: "the default should use the data for the whole guild and yourself"): ground warnings use guildmates' fighting. Built separately; this plan only changes where the counts come from.
 7. **Shared kills: do guild totals count kills or credits?** Claude's pick: kills, by the shared mark; each player's own row counts every kill they had credit for.
 8. **Per-enemy counts in folds:** exact for every enemy for ever (large), or exact for each player's 50 most-killed and one figure for the rest? Claude's pick: the 50.
 9. **Sharing off:** are your events left out of the log for good, or held back and published when you turn it on? Claude's pick: left out.
