@@ -30,7 +30,7 @@ _The guild-sharing-in-battlegrounds problem is an open investigation in `open-it
 - From: Joe, 2026-11-28 (after 3.8.5 was listed: "I'm not entirely sure the syncing for the guild pages is working")
 - Status: needs a design
 - What: The Guild's War and The Guild's Lands show different figures on each of Joe's characters (Lethality: Plains Stomper 39 slain; Derelect: Plains Stomper 2). What Joe expected is not yet known.
-- Notes: By design the spread is not synced. `Ledger.lua` `Guild()` counts the guild pins (`z.gmarks`) this one character received while online with sharing on, capped at 300 a zone (`GMARK_CAP`), never inside instances, and only from guildmates running Warpath. The "you" row is your all-time total, a different scope from the mates' rows. "All characters" is greyed on this spread. Options: pool the pins across the account's characters; or a real roster sync (a new guild message carrying each mate's totals; older versions would ignore it). A plan for a real sync is in `docs/design/guild-sync-plan.md` (not built; three decisions open for Joe).
+- Notes: By design the spread is not synced. `Ledger.lua` `Guild()` counts the guild pins (`z.gmarks`) this one character received while online with sharing on, capped at 300 a zone (`GMARK_CAP`), never inside instances, and only from guildmates running Warpath. The "you" row is your all-time total, a different scope from the mates' rows. "All characters" is greyed on this spread. Options: pool the pins across the account's characters; or a real roster sync (a new guild message carrying each mate's totals; older versions would ignore it). Plan: `docs/design/guild-sync-plan.md` (2026-11-29: a shared, numbered war log per guild, replacing the snapshot plan; not built; decisions open for Joe). One mechanism with "Catch up on guildmates' kills and deaths missed while offline".
 
 ---
 
@@ -85,6 +85,17 @@ _The guild-sharing-in-battlegrounds problem is an open investigation in `open-it
 
 ## Feature requests
 
+### Share with friends outside the guild
+- From: Joe, 2026-11-29 ("What if in the future I want a "Friends list" feature where this addon can be used with people outside of the guild I'm in?")
+- Status: new. Not built; the guild sync plan is shaped for it.
+- What: share kills, deaths and the war log with chosen players who aren't in your guild.
+- Notes:
+  - `docs/design/guild-sync-plan.md` builds the guild sync on "circles": a guild is one circle; friends would be another kind, with its own log. Nothing crosses between circles.
+  - No group channel: friends sync by whisper. A hidden custom chat channel could carry a bigger group; whether addon messages work on custom channels on Forever is untested.
+  - Both sides must add each other, or anyone could add you and receive your positions.
+  - Friendships aren't shared groups (Ann and Bob may both be your friends and not each other's), so friends sync directly only, never relayed: a friend you never overlap with stays behind. An invite-only named group (a "warband") with one agreed member list could relay safely.
+  - Same faction only: the game blocks most cross-faction messages, and sharing positions across factions would be spying. Battle.net game data (cross-realm and faction elsewhere) is unchecked on Forever.
+
 ### Battleground mode (3.9.x main feature)
 - From: Joe, 2026-11-26 ("we are not done tinkering with 3.8.x, but let's begin planning")
 - Status: needs a design. First step: one in-game session to see what the client gives inside a match (below).
@@ -122,7 +133,7 @@ _The guild-sharing-in-battlegrounds problem is an open investigation in `open-it
 
 ### Catch up on guildmates' kills and deaths missed while offline
 - From: Joe, 2026-11-24
-- Status: wanted, needs a design. Waits on the battleground debugging in `open-items.md` (Joe, 2026-11-24: debug that first).
+- Status: designed, not built: `docs/design/guild-sync-plan.md` (2026-11-29), together with the Ledger's guild pages. Joe said on 2026-11-24 to debug the battleground problem in `open-items.md` first; whether to build before that is the plan's open decision 1.
 - What: when you log in, get the kill and death pins guildmates made while you were offline, and send yours to guildmates who were offline when you made them.
 - Notes:
   - Today the login sync (`Sync.lua`) catches up only **battle haze** cells. Kills and deaths go out once, live over GUILD, so anyone offline never gets them.
