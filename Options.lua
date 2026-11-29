@@ -83,6 +83,18 @@ local NEW_IN = {
     "## The Ledger",
     "Warpath now counts flights, corpse runs and what kills you.",
   } },
+  { "3.8.6", title = "The guild's war log", {
+    "## Guild sharing",
+    "Guildmates' kills and deaths now catch up when you log in.",
+    "Guildmates pass on each other's, so you miss fewer.",
+    "Caught-up pins appear on the map with no chat lines.",
+    "The Ledger's guild pages are the same on all your characters.",
+    "/warpath share forget <name> hides one guildmate's.",
+    "Guildmates need this version too.",
+    "## Ground warnings",
+    "Ground warnings count the guild's fighting with yours.",
+    "They stay on screen longer.",
+  } },
 }
 
 local Older = ns.VersionOlder

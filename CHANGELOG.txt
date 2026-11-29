@@ -1,6 +1,52 @@
 Warpath changelog
 
 =====================================================================
+3.8.6 "The guild's war log"   (test builds only so far)
+=====================================================================
+
+Guild sharing
+- Guildmates' kills and deaths now catch up. Until now a kill was
+  sent once, and anyone offline at that moment never got it. Now each
+  of you keeps a log of the guild's kills and deaths, and when you log
+  in, guildmates who are online send what you're missing. Their pins
+  appear on your map as if you had been there, with no chat lines.
+- Guildmates pass on each other's kills and deaths, so you can hear of
+  a fight from someone who was online for it even if the guildmate who
+  fought has logged off. If nobody online was around for it, it waits
+  until someone is.
+- The same catch-up runs when you leave a battleground or dungeon.
+- The Ledger's guild pages (The Guild's War, The Guild's Lands) are
+  counted from the log, so they are the same on all your characters
+  and include you the same way as everyone else. A guildmate on an
+  older version shows only the kills that reached you, marked "as it
+  reached you".
+- A kill several of you share counts once for the guild, and once on
+  each of your own rows.
+- /warpath share forget <name> hides one guildmate's kills and deaths
+  from your map and pages and stops you passing them on. Nothing is
+  deleted: add "undo" to bring them back.
+- Warpath now only accepts whispered sharing messages from people in
+  your guild.
+- Fixed: battle history that failed to send was never sent again;
+  history kept sending inside battlegrounds; a kill just before a
+  battleground started, or the 13th in a quick burst, was not shared.
+- /warpath share status shows the log, what is waiting to send, and
+  what was refused.
+- Guildmates need this version too for the catch-up and the exact
+  guild pages. Older versions keep working as before.
+
+Ground warnings
+- Dangerous, contested and hunting ground now count your guildmates'
+  kills and deaths with yours, while guild sharing is on, and say so
+  ("the guild's 4 kills, 3 deaths here. Yours: ...").
+- The warning stays on screen longer (7 to 12 seconds).
+
+- Your saved data: a shared guild log is added, account-wide. Nothing
+  you have is changed or removed. Your own kills and deaths so far are
+  copied into the log the first time each character logs in.
+- Needs a full game restart (new files), not just /reload.
+
+=====================================================================
 3.8.5 "The chronicle"
 =====================================================================
 
