@@ -75,8 +75,11 @@ def roster_lua(names):
 
 
 def boot(name="Tester", guild="Test Guild", roster=ROSTER, faction="Horde", saved=None, saved_global=None,
-         now=None, settle=10, db=None):
-    w = Wow(saved=saved, saved_global=saved_global, player={"name": name, "guild": guild, "faction": faction},
+         now=None, settle=10, db=None, last=""):
+    # last: the last name, for a player as WoW Forever names them (UnitName
+    # the first name only, UnitFullName first and last; the roster "First Last")
+    w = Wow(saved=saved, saved_global=saved_global,
+            player={"name": name, "realm": last, "guild": guild, "faction": faction},
             **({"addon_dir": ADDON_DIR} if ADDON_DIR else {}))
     if now is not None:
         w.H.now = now
@@ -713,6 +716,75 @@ WarpathDB = { v = 10, share = true, kills = 40, deaths = 9, bestStreak = 6, vict
     } },
   } }
 """
+
+
+class ForeverNames(unittest.TestCase):
+    """On WoW Forever UnitName is "Zed" while guildmates, senders and the
+    roster know "Zed Stone" (3.8.6-test1 filed you under the first name)."""
+    ROSTER = ["Zed Stone", "Bob Smith", "Ann Lee"]
+
+    def zed(self, **kw):
+        return boot(name="Zed", last="Stone", roster=self.ROSTER, db=SEED_DB, **kw)
+
+    def test_the_log_names_you_as_the_guild_does(self):
+        w = self.zed()
+        self.assertEqual(w.eval("ns.myName"), "Zed")  # the client's shape
+        self.assertEqual(w.eval("ns.Log.Me()"), "Zed Stone")
+        self.assertIsNotNone(w.eval("ns.Log.Mem().byKey['zedstone@seed']"))
+        self.assertIsNone(w.eval("ns.Log.Mem().byKey['zed@seed']"))
+        mint(w)
+        self.assertIsNotNone(w.eval(f"ns.Log.Mem().byKey['zedstone@{w.eval('select(2, ns.Log.Me())')}']"))
+        self.assertEqual(w.eval("WarpathGlobal.log.chars.zedstone.seed"), 1)
+        self.assertIsNone(w.eval("WarpathGlobal.log.chars.zed"))
+
+    def test_the_seed_row_matches_the_roster_row(self):
+        w = self.zed()
+        w.run('__H.roster[1][2] = "Officer" __H.roster[1][4] = "WARRIOR"')
+        rows = w.eval("""(function() local g = ns.Ledger.Stats(ns.db, ns.gdb).guild local out = {}
+            for _, e in ipairs(g.mates) do out[#out + 1] = e.name .. "/" .. tostring(e.me) .. "/" .. tostring(e.rank)
+                .. "/" .. tostring(e.class) .. "/" .. e.kills end
+            return table.concat(out, " ") end)()""")
+        self.assertEqual(rows, "Zed Stone/true/Officer/WARRIOR/40")
+
+    def test_a_first_name_forgets_the_one_guildmate(self):
+        w = self.zed()
+        s = 1795400000 - DAY
+        file(w, "Ann Lee", "ann1", s, pack_events(w, [dict(num=1, t=s + 60, kind="K")], s))
+        self.assertEqual(w.eval('ns.Log.Forget("ann")'), 1)
+        self.assertEqual(file(w, "Ann Lee", "ann1", s, pack_events(w, [dict(num=2, t=s + 90, kind="K")], s))[1],
+                         "forgotten")
+        self.assertEqual(w.eval('ns.Log.Forget("Ann", true)'), 1)
+
+    def short_names(self, path):
+        """test1's shape: the log's own entries under the first name only."""
+        text = path.read_text(encoding="utf-8")
+        self.assertIn('"Zed Stone"', text)
+        out = path.with_name(path.stem + "-test1.lua")
+        out.write_text(text.replace('"Zed Stone"', '"Zed"').replace('["zedstone"]', '["zed"]'), encoding="utf-8")
+        return out
+
+    def test_test1s_short_name_entries_carry_over_once(self):
+        w = self.zed()
+        before = w.eval("ns.Log.Fingerprint()")
+        path, _, _ = save_global(w, "forever")
+        db = save_char(w, "forever")
+        old = self.short_names(path)
+        w2 = boot(name="Zed", last="Stone", roster=self.ROSTER, saved=db, saved_global=old, now=w.H.now + 60)
+        self.assertEqual(w2.eval("WarpathGlobal.log.chars.zedstone.seed"), 1)
+        self.assertIsNone(w2.eval("WarpathGlobal.log.chars.zed"))
+        self.assertIsNone(w2.eval("ns.Log.Mem().byKey['zed@seed']"))
+        self.assertEqual(tally(w2), tally(w))  # counted once, under the full name
+        self.assertIn("zedstone=40/9/", tally(w2))
+        self.assertEqual(w2.eval("ns.Log.Fingerprint()"), before)
+
+    def test_an_alts_short_entries_carry_over_from_any_character(self):
+        w = self.zed()
+        path, _, _ = save_global(w, "forever-alt")
+        old = self.short_names(path)
+        yan = boot(name="Yan", last="Moss", roster=self.ROSTER + ["Yan Moss"], saved_global=old, now=w.H.now + 60)
+        self.assertEqual(yan.eval("WarpathGlobal.log.chars.zedstone.seed"), 1)
+        self.assertIsNone(yan.eval("ns.Log.Mem().byKey['zed@seed']"))
+        self.assertIsNotNone(yan.eval("ns.Log.Mem().byKey['zedstone@seed']"))
 
 
 class Seeding(unittest.TestCase):

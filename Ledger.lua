@@ -4,7 +4,7 @@
 -- See docs/design/chronicle-ledger.md for what each figure means.
 --
 -- Ledger.Stats(db, gdb, opt) -> s, plain tables. opt (all optional):
--- me (your name as the guild sees it, default ns.myName), roster (the list
+-- me (your name as the guild sees it, default the log's: "First Last"), roster (the list
 -- Ledger.Roster() returns; default: read from the client), guild (false:
 -- leave s.guild out). Names are saved keys ("Name-Realm" or "First Last"),
 -- never display names. Times are time() seconds; hours and dates local.
@@ -522,7 +522,8 @@ function Ledger.Stats(db, gdb, opt)
     struckInfo.count = nil
     s.foes.struck = TopTen(struckCount, struckInfo)
     if opt.guild ~= false then
-        s.guild = Guild(db, opt.me or ns.myName, opt.roster or Ledger.Roster())
+        s.guild = Guild(db, opt.me or (ns.Log and ns.Log.MyName and ns.Log.MyName()) or ns.myName,
+            opt.roster or Ledger.Roster())
     end
     return Finish(s)
 end

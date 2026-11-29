@@ -34,6 +34,15 @@ def key(name):
     return name.replace(" ", "").replace("-", "").lower()
 
 
+def forever(name):
+    """A player as WoW Forever names them: UnitName gives the first name
+    only, UnitFullName the first and last; senders and the roster give
+    "First Last" (CLAUDE.md, client quirks). Every client here is in that
+    shape, as in the game; a one-word name stays one word."""
+    first, _, last = name.partition(" ")
+    return {"name": first, "realm": last}
+
+
 class Guild:
     """Clients in one guild (or not), online or not, messages routed."""
 
@@ -47,7 +56,7 @@ class Guild:
 
     def join(self, name, saved_global=None, guild=GUILD, addon_dir=None, settle=40, quiet_setup=False):
         d = addon_dir or ADDON_DIR
-        w = Wow(saved_global=saved_global, player={"name": name, "guild": guild, "faction": "Horde"},
+        w = Wow(saved_global=saved_global, player=dict(forever(name), guild=guild, faction="Horde"),
                 **({"addon_dir": d} if d else {}))
         w.H.now = self.now
         w.H.gt = 1000 + (self.now - NOW)
@@ -328,7 +337,7 @@ class Hello(unittest.TestCase):
         c = g.join("Cid Roe", saved_global=None)
         # Cid's hello says that session ended at 5 (his install, as Ann holds it)
         c.run('ns.Log.Root().install = "cid1"')
-        c.run(f"""local m = ns.Log.Mem() local o = ns.Log.Origin(m, ns.myName, "cid1")
+        c.run(f"""local m = ns.Log.Mem() local o = ns.Log.Origin(m, ns.Log.MyName(), "cid1")
             ns.Log.Put(m, o, {old}, 1, ns.LogPack.Pack({{ num = 1, t = {old} + 30, kind = "K" }}, {old}), {old} + 30)
             o.closed[{old}] = 5""")
         c.run("ns.Sync.Hello(false)")
@@ -501,6 +510,73 @@ class LostSessions(unittest.TestCase):
         g.step(60)
         self.assertEqual(held(b, "Ann Lee"), 4)  # Ann's reply named her session and number
         self.assertGreaterEqual(int(b.eval("ns.Exchange.stats.asks")), 1)
+
+
+def origins(w):
+    """Every originator key w's log holds, sorted."""
+    return sorted(w.eval("""(function() local out = {}
+        for _, o in ipairs(ns.Log.Mem().origins) do out[#out + 1] = o.key end
+        return table.concat(out, " ") end)()""").split())
+
+
+class ForeverNames(unittest.TestCase):
+    """UnitName "Ann", senders and the roster "Ann Lee" (3.8.6-test1 named
+    you by the first name, so a hello never saw its replies)."""
+
+    def test_the_clients_are_in_forevers_shape(self):
+        g = Guild(ROSTER)
+        a = g.join("Ann Lee")
+        self.assertEqual(a.eval("UnitName('player')"), "Ann")
+        self.assertEqual(a.eval("ns.Log.Me()"), "Ann Lee")
+
+    def test_a_hello_round_sees_its_own_replies_and_catches_up(self):
+        g = Guild(ROSTER)
+        c = g.join("Cid Roe")
+        fill(c, "Dee Fox", "dee1", [(NOW - DAY, 4)])
+        b = g.join("Bob Smith", settle=0)
+        g.step(90)
+        self.assertGreaterEqual(int(b.eval("ns.Exchange.stats.rounds")), 1)
+        self.assertEqual(ex(b, "relayer"), "Cid Roe")
+        self.assertEqual(held(b, "Dee Fox"), 4)
+
+    def test_your_own_events_relayed_back_are_yours(self):
+        g = Guild(ROSTER)
+        a = g.join("Ann Lee")
+        first = g.leave("Ann Lee")
+        a, c = g.join("Ann Lee", saved_global=first), g.join("Cid Roe")
+        s1 = a.eval("select(3, ns.Log.Me())")
+        for i in range(3):
+            kill(a, f"Foe{i}")
+        g.step(5)
+        g.crash("Ann Lee")
+        a = g.join("Ann Lee", saved_global=first, settle=0)
+        g.step(5)
+        kill(a, "Rexxar")  # this session's own kill, before the lost one comes back
+        g.step(60)
+        mine = f"annlee@{install(a)}"
+        self.assertEqual(origins(a), [mine])  # one identity: yours, not a guildmate's "ann"
+        self.assertEqual(held(a, "Ann Lee", install(a)), 4)
+        self.assertEqual(int(a.eval("ns.Exchange.stats.asks")), 0)  # never asks itself
+        # and it's yours: closed by you at the next login
+        again = g.leave("Ann Lee")
+        a = g.join("Ann Lee", saved_global=again, settle=5)
+        self.assertEqual(a.eval(f'ns.Log.Closed("{mine}", {s1})'), 3)
+
+    def test_a_live_copy_and_a_relayed_copy_are_one_identity(self):
+        g = Guild(ROSTER)
+        a, c = g.join("Ann Lee"), g.join("Cid Roe")
+        kill(a, "Thrall")
+        g.step(3)
+        ka, s = f"annlee@{install(a)}", a.eval("select(3, ns.Log.Me())")
+        b = g.join("Bob Smith", settle=0)  # gets it from Ann herself
+        d = g.join("Dee Fox", settle=0)
+        a.run(f'ns.Exchange.SendEvents("Bob Smith", "{ka}", {s}, 1, 1, 60)')
+        c.run(f'ns.Exchange.SendEvents("Dee Fox", "{ka}", {s}, 1, 1, 60)')  # and Dee from Cid
+        g.step(5)
+        for w in (b, c, d):
+            self.assertEqual([k for k in origins(w) if k.startswith("ann")], [ka])
+            self.assertEqual(held(w, "Ann Lee"), 1)
+        self.assertEqual(fp(b), fp(d))
 
 
 class Circles(unittest.TestCase):
