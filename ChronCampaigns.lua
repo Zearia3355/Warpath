@@ -586,16 +586,14 @@ local function HitAny(a, list)
     return false
 end
 
--- The knock-out behind a name: four pale copies a px out (camp.py's
--- stroke), so the coast's hatching never runs through it.
-local HALO, HALO_AT = { 250, 238, 214 }, { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }
-
+-- A name on the map: Friz 14 in the map's label ink (test6's, the page's
+-- ink multiplied by the paper), no knock-out (a pale one read as a white
+-- outline at normal size).
 local function Label(k)
     local m = P.mapPool
     local l = m.labels[k]
     if not l then
-        l = { fs = Str(P.map, "friz", 14, INK, "OVERLAY", 2), halo = {} }
-        for j = 1, 4 do l.halo[j] = Str(P.map, "friz", 14, HALO, "OVERLAY", 1) end
+        l = { fs = Str(P.map, "friz", 14, MAP_LABEL, "OVERLAY", 2) }
         m.labels[k] = l
     end
     return l
@@ -768,16 +766,10 @@ local function LayMap(camp, after)
             Set(l.fs, text)
             Put(l.fs, x0 + lx, y0 + ly, "l", P.L)
             l.fs:Show()
-            for j, o in ipairs(HALO_AT) do
-                Set(l.halo[j], text)
-                Put(l.halo[j], x0 + lx + o[1], y0 + ly + o[2], "l", P.L)
-                l.halo[j]:Show()
-            end
         end
     end
     for q = nl + 1, #m.labels do
         m.labels[q].fs:Hide()
-        for _, hf in ipairs(m.labels[q].halo) do hf:Hide() end
     end
     P.mapRect = { x0, y0, x0 + w, y0 + h }
     P.mapCrop = crop

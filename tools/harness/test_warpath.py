@@ -3408,6 +3408,12 @@ class CampaignsPage(unittest.TestCase):
         lab = self.rec(f"{P}.mapPool.labels[1].fs")
         self.assertEqual(lab["text"], "Searing Gorge")
         self.assertTrue(rect[0] + 22 <= lab["ink"][0] and lab["ink"][2] <= rect[2] - 22, "the name clear of the soft edge")
+        # dark ink on the print, as test6 (no pale copy drawn over or round it)
+        r, g, b = w.eval(f"(function() local r, g, b = {P}.mapPool.labels[1].fs:GetTextColor() return r .. ',' .. g .. ',' .. b end)()").split(",")
+        self.assertEqual(tuple(round(float(v) * 255) for v in (r, g, b)), (62, 25, 4))
+        same = [x for x in self.painter.records if x["kind"] == "text" and x.get("text") == "Searing Gorge"
+                and x["box"][0] < 546]
+        self.assertEqual(len(same), 1, "one string a name, no knock-out copies")
 
     def test_a_quiet_night_marks_its_lands_without_a_road(self):
         w, P = self.wow, self.P

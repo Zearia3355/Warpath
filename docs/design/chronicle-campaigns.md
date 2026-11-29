@@ -74,7 +74,7 @@ The prose's words are measured with `GetStringWidth` and broken where the next w
 - **Road:** a dashed red line (2 px) between consecutive stops, each leg a quadratic bowed by -10% (odd legs +12%) of its length, cut into steps of 3 px (at least 12), every other one drawn.
 - **Cross** where something fell: two 2.6 px strokes, ±7 px. **Dot** where nothing did: radius 2.4. **"×N"** when N kills > 1: EB Garamond Bold 14, map red, the first of right, left, above right, above left at 8 then 13 px that hits nothing.
 - **Start ring:** radius 11, 1.6 px, round the first stop. **End flag:** a 1.6 px pole from 2 below to 22 above the last stop, 9 px to the side away from the road coming in, a red pennant 13 px out, 9 tall.
-- **Names:** Friz 14, ink, over a pale knock-out (four copies in (250,238,214) a px out). Each takes the first of right, left, above, below, then the diagonals (13 px out) that hits no mark, count or name and keeps 22 px (15 up and down) off the picture's soft edge; else the one that breaks those least, kept on the picture.
+- **Names:** Friz 14 in test6's map label ink (62,25,4) (the mock's pale knock-out, drawn as four copies a px out, read as a white outline at normal size: dropped). Each takes the first of right, left, above, below, then the diagonals (13 px out) that hits no mark, count or name and keeps 22 px (15 up and down) off the picture's soft edge; else the one that breaks those least, kept on the picture.
 
 ### Right page: Deeds and Losses, The Reckoning
 
