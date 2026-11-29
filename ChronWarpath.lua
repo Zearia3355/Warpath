@@ -75,8 +75,12 @@ local HOWTO = {
     "World map, top right: choose Warpath's marks.",
     "This book: the minimap button, or~/warpath~chronicle.",
 }
-local SHARE_HINT = "Guildmates' kills, deaths and enemy sightings on your map, and yours on theirs. "
-    .. "Only between guildmates who have it on."
+-- One string a sentence, each wrapping on its own, so the last line is
+-- never a lone word (3.8.5-test8: the client wrapped "on." alone).
+local SHARE_HINT = {
+    "Guildmates' kills, deaths and enemy sightings on your map, and yours on theirs.",
+    "Only between guildmates who have it on.",
+}
 
 -- The key (spec, "Map key"): kind, label, gloss.
 local KEY = {
@@ -766,12 +770,17 @@ function Page.LayShare()
     -- the label and its state click the box too
     pcall(cb.SetHitRectInsets, cb, 0, -((sx + Wpx(cb.state) - (g.box[1] + g.size + 1)) / 1.2), 0, 0)
     local hint = g.hint
-    for i, line in ipairs(Wrap("gari", hint.px, SHARE_HINT, hint.width)) do
-        local fs = Pooled(cb.hint, i, function() return Str(P.L, "gari", hint.px, FADED) end)
-        Set(fs, line)
-        Put(fs, g.x, hint.y + (i - 1) * hint.lh, "l")
-        fs:Show()
+    local n = 0
+    for _, sentence in ipairs(SHARE_HINT) do
+        for _, line in ipairs(Wrap("gari", hint.px, sentence, hint.width)) do
+            n = n + 1
+            local fs = Pooled(cb.hint, n, function() return Str(P.L, "gari", hint.px, FADED) end)
+            Set(fs, line)
+            Put(fs, g.x, hint.y + (n - 1) * hint.lh, "l")
+            fs:Show()
+        end
     end
+    for k = n + 1, #cb.hint do cb.hint[k]:Hide() end
 end
 
 ---------------------------------------------------------------------------
