@@ -1,88 +1,184 @@
 # Chronicle: a Battlegrounds tab (UX wireframes, 3.9.x)
 
-Written 2026-11-29 to choose a direction for battleground mode's chronicle pages. Nothing here is built or settled. The wireframes are grey-box placeholders, not renders: plain boxes on flat pages, a system font, made-up figures from the backlog's stat list (`docs/backlog.md`, "Battleground mode"). The figures a battleground can actually give are being worked out separately (`docs/design/battlegrounds-data.md`, written in parallel and not read for this note). Once Joe picks a direction, the full renders follow the canon (`chronicle.md`) and the Ledger's layout rules (`chronicle-ledger.md`).
+Started 2026-11-29 to choose a direction for battleground mode's chronicle pages. Nothing here is built. The wireframes are grey-box placeholders, not renders: plain boxes on flat pages, a system font and made-up figures. From round 2, they draw only the ✔ and ❓ rows of `battlegrounds-data.md`; a small blue "?" marks a figure that waits on an in-game check. Once the direction is settled, the full renders follow the canon (`chronicle.md`) and the Ledger's layout rules (`chronicle-ledger.md`).
 
 Joe's structure, 2026-11-29: "first spread: table of contents, overall stats; second spread: individual battleground; third spread: another individual battleground; ...; last spread: stats of guild or others you are syncing with."
 
 ## Where the work is
 
-- Script: `tools/design/battlegrounds/wireframes.py` (committed). Run `python tools/design/battlegrounds/wireframes.py`.
-- Output: `tools/out/design/battlegrounds/` (git-ignored). `contact_sheet.png` has every option side by side.
-- Geometry is the book's own, in render px on the 1092 × 748 design canvas: pages 71–1021 across and 77–699 down, spine at 546, safe content rects 81–502 and 590–1012, the footer row as on the Ledger (arrows at 74 and 995, toggle at 250, "page N of M" at 801). Tab spans from `BookChrome.lua` `A.tab`.
+- Script: `tools/design/battlegrounds/wireframes.py` (committed). Run `python tools/design/battlegrounds/wireframes.py`. Round 1's options are in git history (commit `affedd3`); the script now draws round 2 only.
+- Output: `tools/out/design/battlegrounds/` (git-ignored). Round 2 files start `r2_`; `r2_contact_sheet.png` has them all. Round 1's images are in `round1/`.
+- Geometry is the book's own, in render px on the 1092 × 748 design canvas: pages 71–1021 across and 77–699 down, spine at 546, safe content rects 81–502 and 590–1012, the footer row as on the Ledger. Tab spans come from `BookChrome.lua` `A.tab`.
 
-The tab has five spreads, assuming the client has three battlegrounds (Warsong Gulch, Arathi Basin, Alterac Valley): **1 Contents · 2 Warsong Gulch · 3 Arathi Basin · 4 Alterac Valley · 5 The Guild.** If the data session finds more, each adds a spread.
+## Joe's decisions (2026-11-29, his words)
 
-## Spread 1: contents and overall record
+- Spreads: **"1B, 2A"**.
+- Tab name: **"Tab "Battles" can be titled "BGs" if Battlegrounds won't fit"**.
+- Reputation: **"Reputations/rep tracking might be useful to show, maybe with a game estimator for next tier of rep"**.
+- Guild spread: **"For guild info, looks like we either need to be more creative with the 2-pager space to actually show what we need to do. Nested framed tabs or something?"**
 
-- **1A, contents page | overall record** (`s1_A_contents_page.png`). Joe's structure as stated. Left: one row per battleground and one for the guild, each turning to its spread. Right: the overall record and bests. Favours: the book's table of contents reads as a book. Costs: three or four rows fill half a page and leave most of it empty; to fill it, each row grows a line of figures (matches, win rate), which the right page and each battleground's spread repeat.
-- **1B, overall record | the fields** (`s1_B_record_and_cards.png`). The contents list becomes content: one framed card per battleground with its headline figures (matches, won %, killing blows, best), and a card for the guild. Clicking a card turns to its spread. Left: the overall record and bests, with room for one chart (won by faction or by month). Favours: no half-empty index; the cards compare the battlegrounds at a glance, which is what a contents page here is really for. Costs: a few figures appear twice (card and spread); the cards are a new kind of box on the book.
-- **1C, a contents strip | the record across the spread** (`s1_C_contents_strip.png`). The contents shrink to a line of names under the heading. Both pages then hold figures: the record and bests left; won and lost by battleground, by faction, and the last five matches right. Favours: the most figures. Costs: a row of names in boxes is a new control that can easily read as tabs or toggles (Joe's toggle rule); the strip is the weakest navigation of the three.
+## Not picked (round 1)
 
-**Recommended: 1B** (Claude's call). With three battlegrounds, a contents list is not worth half a page on its own (see Pushback). 1B keeps Joe's idea, the first spread is where you choose a battleground, while giving the list a job. The bests and the overall record stay together on the left, as on the Ledger's Tally.
+- 1A: a contents page as its own left page, with the overall record on the right.
+- 1C: the contents as a strip of names, with the record across both pages.
+- 2B: the battleground map with a replay on the left page.
+- 2C: the match list on the left, with the chosen match in full on the right.
+- 3A and 3B (the round-1 guild layouts): replaced by round 2's G1 to G4.
+- Tab "Battles": dropped for "Battlegrounds" or "BGs".
 
-## Spread 2 to 4: one battleground (Warsong Gulch drawn)
+## Corrections from the data note
 
-- **2A, figures | recent matches** (`bg_A_figures_and_matches.png`). Left, as reckoning rows: matches, won/lost, killing blows, deaths, time dead; then the battleground's own block (Warsong Gulch: flags captured and returned); then bests. Right: every match in one framed sheet that scrolls (date, result, length, KB/D, flags, nemesis). A row's tooltip holds the rest of that match (grudges met, graveyard used most). Favours: one spread holds everything, it reads like the Ledger, nothing new to learn. Costs: no room for a map; a match's full details only appear on hover.
-- **2B, map and figures | bests and matches** (`bg_B_map_and_matches.png`). Left: the battleground map, playing the chosen match's replay (your path only: pins and lingering areas on battleground maps are both declined), over a strip of totals. Right: bests and the match list; choosing a row plays it. Favours: the replay, which Joe called "amazing", gets a home in the book. Costs: half the spread for a map that is empty for all but the last few matches (replays are kept only for a few); a battleground map drawn inside the book is a new drawing surface (today's replay draws on the world map).
-- **2C, matches | the chosen match** (`bg_C_matches_and_match.png`). The backlog's "page per match" folded into the spread. Left: a header of totals, then the match list filling the page. Right: the chosen match in full (result, length, KB, deaths, flags, time dead, nemesis, grudges met), with its replay map if kept. Favours: match history first, each match readable without hovering. Costs: totals and bests shrink to a header line and one box, so the spread stops being "this battleground's record".
+- **The list of battlegrounds varies.** Darkspear Islands may be a fourth (`battlegrounds-data.md`, section 1; check 1 settles it). 1B is drawn with three and with four.
+- **Figures the client can't give are gone:** nemesis, carriers slain, captains slain. The client doesn't say who killed you or whom you killed in a match. Objective figures come from whatever columns the scoreboard lists, so Darkspear Islands needs no rules known in advance.
+- **The guild spread isn't wholly blocked on the sync.** In round 1 I said the whole spread waited on two unbuilt things. That was wrong. "Fought beside a guildmate, and your record together" comes from your own scoreboards and the guild roster, with no messages. Only each guildmate's *own* matches (the ones you weren't in) need the guild sync (`guild-sync-plan.md`) and messages getting out of battlegrounds (`open-items.md`). The day-one image shows the split.
+- **A battleground you've never fought gets no spread** until its first match. Its card on spread 1 is faded with "not yet fought". This adopts the data note's recommendation and replaces my round-1 call (every battleground gets a spread from install). With a variable list of battlegrounds, page numbers can't stay fixed anyway, and empty spreads only add page turns. (Claude's call.)
 
-**What differs per battleground:** only the middle block of the left page (and one match-list column).
-- Warsong Gulch: flags captured, flags returned, (carriers slain, if readable).
-- Arathi Basin: bases assaulted, bases defended (most held at once, if readable).
-- Alterac Valley: towers and graveyards assaulted and defended (captains slain, if readable). Alterac Valley matches run long, so "fastest win" means little there; "longest life" means more.
+## Spread 1: 1B, overall record | the fields
 
-**Recommended: 2A** (Claude's call), with the replay started from a match row (a small play mark on rows that still have one) on the world map, where replay already draws, not inside the book. That keeps the battleground spread a record and costs no new drawing surface. If Joe wants each match readable without hovering, 2C is the better second choice than 2B.
+`r2_1B_three.png`, `r2_1B_four.png`.
 
-## Spread 5: the guild
+- **Left page:** the overall record:
+  - matches;
+  - won / lost ❓;
+  - left before the end ❓ (shown as "left", outside the win rate);
+  - killing blows ❓, deaths ❓, honourable kills ❓;
+  - time in battlegrounds;
+  - time dead.
 
-- **3A, guildmates table | fought together** (`guild_A_table_and_together.png`). Like the approved Guild's War. Left: a sheet with one row per guildmate, you marked (matches, won %, killing blows, best). Right: matches fought beside a guildmate and won together, the guild's win rate per battleground, and guild bests. Favours: matches the Ledger's Guild spread Joe already approved. Costs: see Pushback, it depends on two unbuilt things.
-- **3B, standings per battleground** (`guild_B_standings.png`). A short standing per battleground, each ranked by the figure that suits it (flags in Warsong Gulch, bases in Arathi Basin, killing blows in Alterac Valley), you always listed. Favours: comparisons that mean something per field. Costs: the guildmate list is split three ways and capped, so someone who isn't top four in anything disappears, which reads as a lost row.
-- **Empty states** (`guild_empty_states.png`). The same frames as the full spread with faint, empty sheets (column heads only) and a chronicler line: sharing off ("Lethality shares nothing with the guild, so nothing of theirs is written here", with "Settings > Sharing" as a text link, not a button); nothing received yet ("Guildmates need Warpath 3.9 or later").
+  Then bests: most killing blows ❓, most healing ❓, longest life ❓, fastest win ❓, best win streak ❓. Damage could replace healing, or join it; both are ❓.
+- **Right page:** a card per battleground, plus a card for the Guild.
+  - Each card shows the battleground's name, matches, won %, killing blows, and its faction's standing as a thin bar.
+  - Clicking a card turns to its spread.
+- **Card heights:** three battlegrounds get 104 px cards; four get 87 px. Five would get 72 px, too tight for a name, a figures line and a bar. **At five or more, the cards keep their size inside a framed sheet that scrolls** (Claude's call). They don't shrink, and they don't move to two columns.
+- **Reputation on spread 1:** only the thin bar inside each card. There's no separate "standing with each" block: it would repeat the cards (Claude's call).
 
-**Recommended: 3A** (Claude's call), with the empty states as drawn. Like the Ledger's Guild spread, it is this character only; "All characters" is disabled there.
+## Spread 2 onwards: 2A, one battleground, with reputation
 
-## The tab strip: a sixth tab
+Warsong Gulch is drawn.
 
-Measured from `BookChrome.lua`: tabs are at least 110 px wide (label + 19 px padding each side), 8 px apart (closing to 4 if they must). The left group must fit 36–415 (379 px), the right 675–1041 (366 px). Today: left ~359 used, right ~230. Label widths below are estimates (about 8.4 px a character, plus 12% for the client's wider Friz); measure in game before deciding (`tabs_sixth_tab.png`).
+- **Left page:** totals, then the battleground's own block, then bests:
+  - Warsong Gulch: flags captured, returned, time carrying (all ❓);
+  - Arathi Basin: bases assaulted and defended;
+  - Alterac Valley: towers and graveyards assaulted and defended;
+  - Darkspear Islands: whatever columns the scoreboard lists.
+- **Right page:** every kept match, up to 50 a battleground, in a framed sheet that scrolls. Columns: date, result ❓, length, KB/D ❓, the battleground's column ❓, damage ❓, guildmates with you ❓.
+  - A "play" mark sits on the rows whose replay is kept (the last 5). It plays on the battleground map, not in the book.
+- **The reputation estimator:**
+  - It reads "about N more matches to {next tier}". N is the reputation still needed, divided by the average gain per match in that battleground over your last 10 matches there.
+  - The gain is your standing after a match minus before it.
+  - It shows nothing until 3 matches have a measured gain.
+  - The number of matches is a Claude's call; it's ❓ until standing is checked as readable around a match. Marks of Honor and honour stay out (honour tracking wasn't picked).
 
-- **T-A, "Battles" first right of the plate:** fits (right ~349 / 366). Costs: the right group was the book's own pages (Settings, Warpath); a war page joins them.
-- **T-B, "Battlegrounds" in full on the right:** about 25 px over by the estimate. It would only fit by shrinking every tab, which `LayTabs` doesn't do (only the gaps close).
-- **T-C, four on the left beside the other war tabs:** about 86 px over. Does not fit.
-- **T-D, Settings folded into the Warpath tab, "Battlegrounds" in full on the right:** fits easily. Costs: undoes the approved five-tab structure and gives Warpath two jobs.
+Placements:
 
-**Recommended: T-A** (Claude's call). It's the only option that fits without changing an approved tab. A sixth tab also needs its own chosen-tab art piece in `chrome.tga` (`A.tab.on` has one per tab).
+- **R1, a block on the left page** (`r2_2A_rep_R1_block.png`). Under the bests: the faction as a sub-heading, the standing ("Honored"), points in the tier, a bar, and the estimator line with its basis ("300 a match, of late").
+  - Favours: always seen, beside this battleground's own record, with room for the estimate's basis.
+  - Costs: the left page is full, with rows at 23 px. A battleground with a longer objective block (Alterac Valley's four figures) loses a best or tightens further.
+- **R2, a band across the foot of the spread** (`r2_2A_rep_R2_band.png`). One framed band over both pages, above the footer: the standing left of the spine, the estimator right.
+  - Favours: every figure keeps its room, and the band reads as "this field's standing".
+  - Costs: the match sheet loses about 4 rows, and the band crosses the spine, as G4 does. It's also one more framed thing on the page.
+- **R3, a line under the heading** (`r2_2A_rep_R3_heading.png`). A second kicker, "SILVERWING SENTINELS · HONORED", with a thin bar; the estimate is in its tooltip.
+  - Favours: costs no figures and no rows.
+  - Costs: easy to miss, and the estimator, the part Joe asked for, needs a hover.
+
+**Recommended: R1, plus the thin bar on 1B's cards** (Claude's call). The estimator is the point of the feature, so it has to be on the page, not in a tooltip (that rules out R3). R1 keeps reputation with the battleground it belongs to. R2 crosses the spine and costs the match list, the part of the spread that grows. If Alterac Valley's left page overflows in the real layout, its bests drop to two rows rather than the block moving.
+
+## Last spread: the guild
+
+All four options keep every guildmate who fought: none is dropped by a cap (a missing row reads as a lost feature). Overflow scrolls inside a framed sheet, never onto more pages.
+
+- **G1, nested framed tabs: Joe's idea** (`r2_guild_G1_nested_tabs.png`). Each page holds one framed sheet with small paper index tabs on its top edge.
+  - **Left:** the guild for All or one battleground. Columns: matches, won, KB and that battleground's own figure; you pinned on top.
+  - **Right:** Beside you / Records / Bests. Beside you shows matches with a guildmate, won together, the best group, then each guildmate with matches together, won and last.
+  - **At once:** one table and one panel. **One click:** another battleground or panel. Row tooltips carry the rest.
+  - **10 guildmates:** fits. **50:** the sheet scrolls. **200:** the sheet scrolls; only those who have fought are listed, and the kicker says how many ("10 of 42 have fought").
+  - **Tab states:** the chosen index tab is the sheet itself, paper-coloured and joined to it with no edge between. The others sit behind it, darker, with faded labels. Hover darkens the label only. Nothing is raised or lit, so the chosen tab can't read as a lit button (Joe's toggle rule). Small paper tabs fixed to a sheet inside the page can't pass for the book's bookmarks above the cover.
+  - **Costs:** a second tier of tabs inside a tabbed book. Two sets of tabs on one spread is the most "web page" of the four, and each page's tab row costs about 24 px.
+- **G2, one guildmate chosen** (`r2_guild_G2_chosen_guildmate.png`), as Grudges and My Lands do it.
+  - **Left:** every guildmate who fought, with matches and won %, and a pointer on the chosen one.
+  - **Right:** that guildmate's page: beside you, their battlegrounds in a small table, their bests.
+  - **At once:** everyone's headline and one person in full. **One click:** another person.
+  - **Size:** 10, 50 or 200 just scroll the list; the right page never grows.
+  - **Favours:** an interaction Joe already approved, and it scales best.
+  - **Costs:** comparing guildmates on any figure but the list's two is impossible without clicking through them.
+- **G3, folding sections** (`r2_guild_G3_folding.png`), as Deeds does on Campaigns.
+  - **Left:** a section per battleground. One is open, the rest folded to a heading with a summary ("6 guildmates · won 49%").
+  - **Right:** Beside you, Records and Bests, folding the same way.
+  - **At once:** every heading's summary and one open section per page. **One click:** unfold another.
+  - **Size:** 10 fits open; at 50 or 200 the open section scrolls inside the sheet while the folded headings stay put.
+  - **Costs:** one section open at a time (Claude's call), so it shows less at once than G1. Folding a list into headings also hides rows, which Joe has read as lost before.
+- **G4, one wide table across the spine** (`r2_guild_G4_wide_table.png`). A single sheet over both pages: a row per guildmate, matches and won % for each battleground, killing blows, and matches beside you. Column heads sort.
+  - **At once:** everything, comparable. **One click:** nothing (detail is in tooltips).
+  - **Size:** 10, 50 or 200 scroll.
+  - **Costs:** a table through the gutter reads as a spreadsheet, not a book. There's no room for each battleground's own figure. A fifth battleground doesn't fit.
+
+**Recommended: G1, nested framed tabs** (Claude's call), drawn as above. It's the only option that shows a real comparison (everyone, by battleground) and a second view (beside you, records, bests) at the same time, in two pages. It also keeps every row. G2 is the fallback if Joe finds two rows of tabs too busy in a render: it's calmer and already approved in the book, but it gives up comparison. G4 fails the "a book from Azeroth" rule.
+
+### G1 on day one and when empty
+
+`r2_guild_G1_dayone_empty.png`.
+
+**Works on day one,** from your own scoreboards and the guild roster:
+- the Beside you panel;
+- in the left table, "together" and "won together" for each guildmate who fought beside you.
+
+**Waits for guild sync:**
+- the left table's "their own" figures, shown as a dash until then;
+- the Records and Bests panels. Their tabs are there from the start. Chosen, each says in the chronicler's voice: "Guildmates' own battles reach Lethality once guild sharing carries them."
+
+**Empty states** keep the frames and column heads, with one line each:
+- no match beside a guildmate yet: "Lethality has not yet fought beside a guildmate.";
+- no guild: "Lethality rides with no guild.";
+- no match at all: every spread shows "none yet", as on the Ledger.
+
+So the guild spread can ship with 3.9.0. It's thinner until the sync lands, but nothing on it is broken.
+
+## The tab strip
+
+`r2_tabs.png`. Measured spans: the right tabs must fit 675–1041 (366 px), and a tab is at least 110 px. Widths are estimated at about 8.4 px a character, plus 12% for the client's wider Friz, plus 19 px padding each side.
+
+- **"Battlegrounds"** in full, first right of the plate: about 391 px for the right group, roughly 25 px over. `LayTabs` only closes gaps (to 4 px), and that still leaves it over.
+- **"BGs"**: fits easily (about 349 px).
+
+**Recommended:** measure "Battlegrounds" in game with `GetStringWidth`; the estimate is close enough that it could fit. Use "Battlegrounds" if it fits, else "BGs" (Joe's wording). Either way the sixth tab needs its own chosen-tab art piece in `chrome.tga` (`A.tab.on`).
 
 ## Moving between spreads
 
-As on the Ledger: the game's page-turn arrows at the foot with the next spread's name beside each ("Contents", "Warsong Gulch", … "The Guild"), "page N of 5", no wrap. The first spread's cards (1B) jump straight to a battleground or the guild; every other spread's left arrow eventually returns to Contents. Mouse wheel scrolls the sheet under the cursor and never turns pages. The tab reopens on the spread you left until a `/reload` (memory only, as the Ledger). The character / All characters control (T1) sits in the footer on spreads 1 to 4; on the guild spread "All characters" is disabled.
+As on the Ledger:
+- the game's page-turn arrows at the foot, with the next spread's name beside each, and "page N of M";
+- the pages don't wrap;
+- the mouse wheel scrolls the sheet under the cursor and never turns pages;
+- the tab reopens on the spread you left, until a `/reload`.
+
+Spread 1's cards jump straight to a battleground or the guild. M is 2 plus the number of battlegrounds fought.
+
+The character / All characters control (the Ledger's segmented T1) is on spreads 1 to the last battleground. On the guild spread "All characters" is disabled: characters can be in different guilds.
 
 ## Before any match is recorded
 
-Every spread exists from the first install, with its frames, so page numbers never shift and nothing looks lost. Values read "none yet" as on the Ledger; sheets are empty with their column heads; spread 1's cards say "no matches yet". One chronicler line on spread 1 (for example: "Lethality has not yet taken the field of battle."). Battlegrounds the character has never entered get their spread anyway (Claude's call: fixed pages and fixed page numbers; the alternative, adding spreads as you play, moves "The Guild" around).
-
-## Pushback on the structure
-
-1. **The contents spread is thin with three battlegrounds.** A table of contents earns a page when there's a lot to find. Here there are four destinations, and the arrows already reach them in at most four turns. A bare list would leave most of the left page blank, so it has to carry figures, and then it's really 1B. Keep the idea (choose a battleground from the first spread), drop the "contents page" as a separate thing.
-2. **The guild spread can't show real figures until two unbuilt things land.** Guildmates' battleground figures have to leave the battleground as messages, and today guild messages from inside battlegrounds don't reach anyone (the open investigation in `open-items.md`). They also need a new "match" event in the planned guild log (`guild-sync-plan.md`, only kills and deaths today). Until both exist, spread 5 shows its empty state to everyone, so as built today it would read as broken. Recommendation: design it now, and in the build either ship 3.9.0 without spread 5 or hold the whole tab until the sync is in. Joe's call, below.
-3. **Match history on the battleground spread will grow without end.** One row a match for years is fine in a scrolling sheet, but saved data matters (Lethality's saved data is already about 3 MB). Recommendation: keep every match's summary row (a few numbers), keep replays for the last few only (as the backlog says), and fold matches older than a year into totals if size becomes a problem.
-4. **"Win rate" needs the winner,** which the backlog lists as unverified on this client (`GetBattlefieldWinner`, `PVP_MATCH_COMPLETE`). If it can't be read, every "won" figure on these wireframes goes. The data session should settle this before any render.
-5. **Overlap with the Ledger.** Battlegrounds record nothing today, so the Ledger's Tally won't double-count. But once matches are recorded, decide whether the Ledger's figures ever include battleground killing blows (recommendation: no; honourable kills especially would swamp it, as the backlog's risks note).
+- Spread 1 shows the record with "none yet", every battleground's card faded "not yet fought", and the Guild card.
+- One chronicler line: "Lethality has not yet taken the field of battle."
+- No battleground spreads yet, so the book has two spreads: the contents and the guild (in its empty state).
 
 ## Open questions for Joe (with recommendations)
 
-1. **Is the first spread's contents list worth half a page, or should it be cards or a strip?** Recommend cards (1B).
-2. **Per character or account-wide?** Recommend per character by default, with the Ledger's T1 control for "All characters" on spreads 1 to 4. Battleground records are personal, and the control already exists.
-3. **Does match history belong on the battleground spread or on its own?** Recommend on the battleground spread (2A), as a scrolling sheet with tooltips. A separate match page would bring back pagination, which the one-spread rule avoids.
-4. **Where does match replay live?** Recommend on the world map, started from a match row, not drawn inside the book (2B's cost).
-5. **The guild spread before sync works:** ship without it, ship with the empty state, or hold the tab? Recommend shipping the battleground spreads first and adding spread 5 with the guild sync.
-6. **Tab name and place:** "Battles" right of the plate (T-A)? Recommend yes, after measuring "Battlegrounds" in game; if it fits, use the full word.
-7. **Battlegrounds you've never played:** a spread anyway (fixed pages), or only once you've played one? Recommend always (Claude's call above).
-8. **Does Alterac Valley get its own bests** ("longest life" over "fastest win")? Recommend yes, picked per battleground once the data note says what's readable.
-9. **Others you sync with:** Joe said "guild or others you are syncing with". Friends aren't built (the guild sync plan's "circles" allow them later). Recommend the spread is titled for the guild now and grows a circle choice when friends exist.
+1. **Reputation placement:** R1, R2 or R3? Recommend R1, plus the thin bar on 1B's cards.
+2. **The estimator's basis:** last 10 matches in that battleground, nothing shown before 3? Recommend yes. A rate over all time would lag behind gear and team changes.
+3. **Guild layout:** G1 (your nested tabs), or G2 if two tab rows read busy? Recommend G1; judge it again at render stage.
+4. **A spread for a battleground never fought?** Recommend no: a faded card on spread 1 and no spread until the first match. This reverses my round-1 call.
+5. **Five or more battlegrounds on spread 1:** the cards scroll in a framed sheet at a fixed size? Recommend yes.
+6. **"Battlegrounds" or "BGs":** measure in game first? Recommend measuring, using the full word if it fits.
+7. **Healing and damage among the bests,** both ❓: keep both, or one? Recommend both if the scoreboard gives them, since healers otherwise have nothing on the page.
+8. **Per character or account-wide:** per character by default, with the Ledger's toggle? Recommend yes (unchanged from round 1).
+9. **The guild spread's Records and Bests before the sync:** ship them with the waiting line, or hide the tabs until the sync is built? Recommend shipping with the line. Hiding them now and adding them later moves the tab row.
 
 ## Decision log (Claude's calls, for Joe's veto)
 
-- 2026-11-29: recommended 1B, 2A, 3A, T-A, as above.
-- 2026-11-29: every battleground has a spread from the first install, so page numbers never shift.
-- 2026-11-29: replay from a match row plays on the world map, not inside the book.
-- 2026-11-29: five spreads assumed (three battlegrounds); the count follows the data note.
+- 2026-11-29, round 1: recommended 1B, 2A (both picked), 3A and T-A (superseded).
+- 2026-11-29, round 2:
+  - R1 for reputation, with the thin bar on 1B's cards and no separate standing summary on spread 1.
+  - The estimator's basis: the last 10 matches in that battleground, nothing shown before 3.
+  - G1 for the guild spread.
+  - No spread for a battleground never fought (replaces round 1's "every battleground gets a spread").
+  - Cards scroll in a framed sheet from five battlegrounds.
+  - G3 opens one section at a time.
