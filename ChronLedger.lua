@@ -195,21 +195,39 @@ function Sub:SetShown(on) self.caps:SetShown(on) self.rule:SetShown(on and self.
 local Kicker = {}
 Kicker.__index = Kicker
 function LG.Kicker(parent, px)
-    return setmetatable({ caps = Book.Caps(parent, "friz", px, FADED, { track = 1.2 }),
+    return setmetatable({ px = px, caps = Book.Caps(parent, "friz", px, FADED, { track = 1.2 }),
+        caps2 = Book.Caps(parent, "friz", px, FADED, { track = 1.2 }),
         rules = { Book.Rule(parent, 0, 1, 0, RUBRIC, 0.55), Book.Rule(parent, 0, 1, 0, RUBRIC, 0.55) } }, Kicker)
 end
+LG.KICK = { lead = 15, minRule = 6 }
 -- rules: each rule's length, cut so neither passes lo / hi (render px) when
--- given: the measured text in game is wider than the design's
+-- given: the measured text in game is wider than the design's. When the
+-- line with its rules can't fit between lo and hi (3.8.5-test7 in game:
+-- "THE WAR OF ALL THREE CHARACTERS . SINCE NOVEMBER 16" ran past the page
+-- and onto the figures), it splits at its " . " into two lines centred on
+-- y, the rules beside the first. Returns the number of lines.
 function Kicker:Set(text, cx, y, rules, lo, hi)
-    local w = self.caps:Set(text:upper(), cx, y, "m")
+    text = text:upper()
+    local one, two = text, nil
+    local w = self.caps:Set(one, cx, y, "m")
+    local room = (lo and hi) and (hi - lo) or math.huge
+    if w + 2 * (12 + LG.KICK.minRule) > room then
+        local a, b = text:match("^(.-)%s*\194\183%s*(.+)$")
+        if a then one, two = a, b end
+    end
+    self.caps2:SetShown(two ~= nil)
+    local y1 = two and math.floor(y - LG.KICK.lead / 2 + 0.5) or y
+    w = self.caps:Set(one, cx, y1, "m")
+    if two then self.caps2:Set(two, cx, y1 + LG.KICK.lead, "m") end
     local a, b = math.floor(cx - w / 2 - 12), math.floor(cx + w / 2 + 12)
     local l = math.min(rules, lo and a - lo or rules, hi and hi - b or rules)
-    for i, r in ipairs(self.rules) do r:SetShown(l >= 6) end
-    if l >= 6 then
-        Book.Box(self.rules[1], a - l, y - 4, a, y - 3)
-        Book.Box(self.rules[2], b, y - 4, b + l, y - 3)
+    for _, r in ipairs(self.rules) do r:SetShown(l >= LG.KICK.minRule) end
+    if l >= LG.KICK.minRule then
+        Book.Box(self.rules[1], a - l, y1 - 4, a, y1 - 3)
+        Book.Box(self.rules[2], b, y1 - 4, b + l, y1 - 3)
     end
-    self.width = w
+    self.width, self.lines = w, two and 2 or 1
+    return self.lines
 end
 
 -- Column heads: Friz capitals, letterspaced 1.0.
@@ -314,8 +332,10 @@ function Row:Set(label, value, x0, x1, y, quiet, col)
         vw = Wpx(self.value) + 1
     end
     if self.ruled then
+        -- a quiet italic value keeps more air from its rule ("this character
+        -- only" sat on it in game)
         local lx = math.floor(x0 + Wpx(self.label) + 10)
-        local rx = math.floor(x1 - vw - 10)
+        local rx = math.floor(x1 - vw - (quiet and 16 or 10))
         self.rule:SetAlpha(quiet and 0.25 / 0.38 or 1)
         Book.Box(self.rule, lx, y - 1, math.max(lx + 0.01, rx), y, o[1], o[2], o[3])
         self.rule:SetShown(rx > lx)
@@ -411,18 +431,22 @@ end
 function Nm:Hide() self.name:Hide() self.level:Hide() end
 
 -- Centred italic lines wrapped to a width: Set returns the baseline after
--- the last line.
+-- the last line. text: a string, or a table of paragraphs, each starting a
+-- new line and each wrapped (3.8.5-test7: a table was set as given, and in
+-- game "The wilds take all three characters most often..." ran from the
+-- spine to the fray). width: default, the page's column.
 local Lines = {}
 Lines.__index = Lines
+LG.LINE_W = 380
 function LG.Lines(parent, px, col, rel, ox, oy)
     return setmetatable({ parent = parent, px = px, col = col or FADED, strs = {}, rel = rel, ox = ox, oy = oy }, Lines)
 end
 function Lines:Set(text, cx, y, width, lh, align)
-    local lines, line = {}, ""
-    if type(text) == "table" then
-        lines = text
-    else
-        for word in (text or ""):gmatch("%S+") do
+    width = width or LG.LINE_W
+    local lines = {}
+    for _, para in ipairs(type(text) == "table" and text or { text or "" }) do
+        local line = ""
+        for word in para:gmatch("%S+") do
             local cand = line == "" and word or (line .. " " .. word)
             if line ~= "" and Book.Measure("gari", self.px, cand) > width then
                 lines[#lines + 1] = line

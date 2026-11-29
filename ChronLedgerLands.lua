@@ -35,7 +35,7 @@ local G = {
     -- labels stay this far inside the picture's edge
     inset = 4,
     mark = { col = { 150, 26, 14 }, w = 3, kpx = 16, dpx = 15, label = { 58, 32, 10 }, labelPx = 15, ring = 7,
-             chosenPx = 12, tick = 9, hover = 5 },
+             chosenPx = 12, tick = 9, hover = 5, labelH = 16, air = 2 },
     key = 646,
     list = { sheet = { 592, 104, 1002, 300 }, win = { 594, 108, 1000, 296 }, cord = { 993, 114, 290 },
              heads = 122, first = 146, step = 25, name = 606, kills = 940, deaths = 978, px = 17,
@@ -221,58 +221,86 @@ local function Mark(i)
     return m
 end
 
-local function Overlap(a, b)
-    local w = math.min(a[3], b[3]) - math.max(a[1], b[1])
-    local h = math.min(a[4], b[4]) - math.max(a[2], b[2])
+-- How much two boxes overlap, each grown by m px (the air every name,
+-- mark and figure keeps from the others: 3.8.5-test7 in game had names
+-- touching figures and each other).
+local function Overlap(a, b, m)
+    m = m or G.mark.air
+    local w = math.min(a[3], b[3]) - math.max(a[1], b[1]) + 2 * m
+    local h = math.min(a[4], b[4]) - math.max(a[2], b[2]) + 2 * m
     return (w > 0 and h > 0) and w * h or 0
 end
 
+-- The first try that keeps its air from everything taken, inside the
+-- picture; else the one that overlaps least. tries: { x, top }; box(t)
+-- the box a try gives.
+local function Best(tries, box, taken, inside)
+    local best, bestCost
+    for _, t in ipairs(tries) do
+        local b = box(t)
+        if inside(b) then
+            local cost = 0
+            for _, o in ipairs(taken) do cost = cost + Overlap(b, o) end
+            if cost == 0 then return t, b end
+            if not bestCost or cost < bestCost then best, bestCost = { t, b }, cost end
+        end
+    end
+    if best then return best[1], best[2] end
+end
+
 -- A label's place near its mark (Claude's call on the order): below, above,
--- left, right of its figures, the four corners, then further below and
--- above; slid sideways to stay inside the picture; the first that touches
--- no mark, ring, figures or other label, else the one that overlaps least.
+-- left, right of its figures, the four corners, at three distances out;
+-- slid sideways to stay inside the picture. A label's box is the italic's
+-- real height (ascenders to descenders: the test7 boxes were 14 px for a
+-- 16 px line, and in game names sat on figures).
 local function PlaceLabel(p, w, taken, pic)
-    local h, x, y, r = 14, p.x, p.y, p.r
-    local tries = { { x - w / 2, y + r + 4 }, { x - w / 2, y - r - 18 }, { x - r - 6 - w, y - 8 }, { p.right + 6, y - 8 },
-        { x - w - 2, y + r + 2 }, { x + 2, y + r + 2 }, { x - w - 2, y - r - 16 }, { x + 2, y - r - 16 },
-        { x - w / 2, y + r + 18 }, { x - w / 2, y - r - 32 }, { x - w - 10, y - r - 26 }, { x + 10, y - r - 26 },
-        { x - w - 10, y + r + 12 }, { x + 10, y + r + 12 } }
+    local h, x, y, r = G.mark.labelH, p.x, p.y, p.r
+    w = w + 2                                   -- the italic's overhang
+    local tries = {}
+    for _, d in ipairs({ 3, 11, 21 }) do
+        local add = function(tx, ty) tries[#tries + 1] = { tx, ty } end
+        add(x - w / 2, y + r + d)
+        add(x - w / 2, y - r - d - h)
+        add(x - r - d - 3 - w, y - h / 2)
+        add(p.right + d + 3, y - h / 2)
+        add(x - w - d, y + r + d - 3)
+        add(x + d, y + r + d - 3)
+        add(x - w - d, y - r - d - h + 3)
+        add(x + d, y - r - d - h + 3)
+    end
     local inset = G.inset
     local x0, x1 = pic[1] + inset, pic[1] + pic[3] - inset
     local y0, y1 = pic[2] + inset, pic[2] + pic[4] - inset
-    local best, bestCost
-    for _, t in ipairs(tries) do
+    local function Box(t)
         local bx = math.max(x0, math.min(x1 - w, t[1]))
-        local box = { bx, t[2], bx + w, t[2] + h }
-        if box[2] >= y0 and box[4] <= y1 then
-            local cost = 0
-            for _, o in ipairs(taken) do cost = cost + Overlap(box, o) end
-            if cost == 0 then return box end
-            if not bestCost or cost < bestCost then best, bestCost = box, cost end
-        end
+        return { bx, t[2], bx + w, t[2] + h }
     end
-    return best or { math.max(x0, math.min(x1 - w, x - w / 2)), y + r + 4, math.max(x0, math.min(x1 - w, x - w / 2)) + w, y + r + 18 }
+    local _, box = Best(tries, Box, taken, function(b) return b[2] >= y0 and b[4] <= y1 end)
+    return box or Box({ x - w / 2, y + r + 3 })
 end
 
--- Where a land's figures go: (x, baseline) and their box.
+-- Where a land's figures go: (x, baseline) and their box (the figures' cap
+-- height; digits have no descenders).
 local function FigureSpot(p, fw, taken, pic)
-    local x, y = p.x, p.y
-    local r = p.r
-    local tries = { { x + r + 5, y + 5 }, { x - r - 5 - fw, y + 5 }, { x - fw / 2, y - r - 6 }, { x - fw / 2, y + r + 16 },
-        { x + r + 2, y - r - 4 }, { x + r + 2, y + r + 14 }, { x - r - 2 - fw, y - r - 4 }, { x - r - 2 - fw, y + r + 14 } }
-    local inset = G.inset
-    local best, bestCost
-    for _, t in ipairs(tries) do
-        local box = { t[1] - 1, t[2] - 12, t[1] + fw + 1, t[2] + 4 }   -- figures' cap height, no descenders
-        if box[1] >= pic[1] + inset and box[3] <= pic[1] + pic[3] - inset and box[2] >= pic[2] + inset
-            and box[4] <= pic[2] + pic[4] - inset then
-            local cost = 0
-            for _, o in ipairs(taken) do cost = cost + Overlap(box, o) end
-            if cost == 0 then return t[1], t[2], box end
-            if not bestCost or cost < bestCost then best, bestCost = { t[1], t[2], box }, cost end
-        end
+    local x, y, r = p.x, p.y, p.r
+    local tries = {}
+    for _, d in ipairs({ 5, 13 }) do
+        local add = function(tx, ty) tries[#tries + 1] = { tx, ty } end
+        add(x + r + d, y + 5)
+        add(x - r - d - fw, y + 5)
+        add(x - fw / 2, y - r - d - 1)
+        add(x - fw / 2, y + r + d + 11)
+        add(x + r + d - 3, y - r - d + 1)
+        add(x + r + d - 3, y + r + d + 9)
+        add(x - r - d + 3 - fw, y - r - d + 1)
+        add(x - r - d + 3 - fw, y + r + d + 9)
     end
-    if best then return best[1], best[2], best[3] end
+    local inset = G.inset
+    local function Box(t) return { t[1] - 1, t[2] - 12, t[1] + fw + 1, t[2] + 4 } end
+    local t, box = Best(tries, Box, taken, function(b)
+        return b[1] >= pic[1] + inset and b[3] <= pic[1] + pic[3] - inset and b[2] >= pic[2] + inset
+            and b[4] <= pic[2] + pic[4] - inset end)
+    if t then return t[1], t[2], box end
     return x + r + 5, y + 5, { x + r + 4, y - 7, x + r + 6 + fw, y + 9 }
 end
 
@@ -286,6 +314,9 @@ local function Tick(i, p, box)
     local dx, dy = p.x - nx, p.y - ny
     local d = math.sqrt(dx * dx + dy * dy)
     if d < p.r + G.mark.tick then return i end
+    -- a name right beside its own figures needs no tick (it would cross them)
+    local f = p.fig
+    if f and Overlap(box, f, 8) > 0 then return i end
     local ux, uy = dx / d, dy / d
     t:SetColorTexture(Book.RGB(INK))
     t:SetAlpha(0.55)
@@ -334,7 +365,10 @@ local function LayMarks(cont, pic)
             chosenBox = { nx - w / 2 - 2, ny - 11, nx + w / 2 + 2, ny + 3 }
         end
     end
-    P.chosenName:SetShown(chosenBox ~= nil)
+    -- only ever hidden here: Caps:SetShown(true) would show every letter
+    -- it has held, and a longer name's letters came back under a shorter
+    -- one (EASTERN PLAGUELANDS' under FELWOOD); :Set shows what it uses
+    if not chosenBox then P.chosenName:SetShown(false) end
     for n, p in ipairs(placed) do
         local m = Mark(n)
         if p.id == state.land then
@@ -380,7 +414,7 @@ local function LayMarks(cont, pic)
             local box = PlaceLabel(p, Book.Measure("gari", G.mark.labelPx, name), taken, pic)
             taken[#taken + 1] = box
             labels[#labels + 1] = box
-            Put(m.label, box[1], box[2] + 12, "l")
+            Put(m.label, box[1] + 1, box[2] + 12, "l")
             m.label:Show()
             ti = Tick(ti, p, box)
             Book.Box(m.hotLabel, box[1], box[2], box[3], box[4])
@@ -429,7 +463,9 @@ local function BuildRight(R)
     Set(P.topLabel, "Slain most here")
     P.topName = LG.NameStr(R, 17)
     P.topCount = Book.Bold(Str(R, "garb", 17, RUBRIC))
-    P.topNone = Str(R, "gari", 16, FADED)
+    -- no foe to name ("none yet", the account view's "this character
+    -- only"): a row like the others, the words as its value, right-aligned
+    P.topRow = LG.Row(R, 16, 17, nil, nil, nil, true)
     P.topHot = LG.Hot(R, function(self) if not self.f then return false end LG.FoeTip(self.f, self.e) end,
         function(self) if self.f and ns.Grudge.Get(self.f) then LG.OpenGrudge(self.f) end end)
 end
@@ -535,12 +571,13 @@ local function LayLand(ctx)
         y = y + h.step
     end
     y = y + h.top
-    Put(P.topLabel, h.x0, y, "l")
     local x = h.x0 + Wpx(P.topLabel) + 12
     local top = not ctx.account and l and l.top
-    P.topNone:SetShown(not top)
+    P.topLabel:SetShown(top and true or false)
     LG.Show(P.topCount, top and true or false)
     if top then
+        P.topRow:Hide()
+        Put(P.topLabel, h.x0, y, "l")
         local e = TopFoe(id, top)
         local w = P.topName:Set(LG.Name(top.f) or top.n or "Unknown", e.c, nil, x, y, h.x1 - x - 40)
         Set(P.topCount, "\195\151" .. top.count)
@@ -551,8 +588,7 @@ local function LayLand(ctx)
     else
         P.topName:Hide()
         P.topHot:Hide()
-        Set(P.topNone, ctx.account and "this character only" or "none yet")
-        Put(P.topNone, x, y, "l")
+        P.topRow:Set("Slain most here", ctx.account and "this character only" or "none yet", h.x0, h.x1, y, true)
     end
 end
 

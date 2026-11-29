@@ -291,7 +291,12 @@ function Caps:Set(text, x, y, align, rel, ox, oy)
             end
             w = w + Book.RunWidth(self.face, r.px, r.text) + (r.n - 1) * self.track
         else
-            place[#place + 1] = { r.px, r.text, w }
+            -- a run's leading spaces are measured, not drawn: the client
+            -- drops a string's leading space ("NOVEMBER24" in 3.8.5-test7's
+            -- calendar heading), so the run's text starts after them
+            local lead = r.text:match("^ +") or ""
+            local dx = lead ~= "" and Book.RunWidth(self.face, r.px, lead) or 0
+            place[#place + 1] = { r.px, r.text:sub(#lead + 1), w + dx }
             w = w + Book.RunWidth(self.face, r.px, r.text)
         end
     end

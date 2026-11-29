@@ -21,7 +21,7 @@ local G = {
     kicker = { y = 154, px = 12, rules = 40 },
     great = { y = 205, px = 46, cap = 226, capPx = 11, rule = { 176, 231 } },
     rows = { x0 = 106, x1 = 486, y = 252, step = 19, gap = 6, lpx = 16, vpx = 18, groups = { 3, 1, 4, 3 } },
-    tiers = { after = 27, how = 14, medal = 34, name = 62, lh = 12, namePx = 13, next = 87, x0 = 84, x1 = 502 },
+    tiers = { after = 27, how = 14, medal = 34, name = 62, lh = 12, namePx = 13, next = 87, x0 = 86, x1 = 498 },
     rec = { head = 120, y = 162, x0 = 600, x1 = 1000, lpx = 17, vpx = 19, dx = 612, dy = 18, dpx = 13,
             step = 44, plain = 30, bottom = 640, empty = 180 },
 }
@@ -134,16 +134,28 @@ end
 -- A row of medals across the column, each with its name under it (two
 -- lines for the Legend). The how-line ("2 kills", "3 in a row") went into
 -- the tooltip, as the mock drops it from the page.
+-- 3.8.5-test7 in game: equal fifths left "Warmonger", "Unstoppable" and
+-- "Legend of the Warpath" touching, the last running toward the spine (Friz
+-- is wider in game). Each column is now as wide as its name, as measured,
+-- and the room left over is shared out between them, so every name keeps
+-- the same space either side (Claude's call: no shrinking, no second row).
 local function LayTiers(cols, list, counts, last, y)
-    local n = #list
     local t = G.tiers
-    local step = (t.x1 - t.x0) / n
+    local names, widths, total = {}, {}, 0
+    for i, tier in ipairs(list) do
+        names[i] = tier[1]:find("^Legend of") and { "Legend of", "the Warpath" } or { tier[1] }
+        local w = 2 * LG.MEDAL.r
+        for _, s in ipairs(names[i]) do w = math.max(w, Book.Measure("friz", t.namePx, s)) end
+        widths[i], total = w, total + w
+    end
+    local gap = math.max(0, (t.x1 - t.x0 - total) / #list)
+    local x = t.x0 + gap / 2
     for i, tier in ipairs(list) do
         local c = cols[i]
-        local cx = math.floor(t.x0 + step * (i - 1) + step / 2 + 0.5)
+        local cx = math.floor(x + widths[i] / 2 + 0.5)
         local v = counts[tier[2]] or 0
         c.medal:Set(v, cx, y + t.medal)
-        local lines = tier[1]:find("^Legend of") and { "Legend of", "the Warpath" } or { tier[1] }
+        local lines = names[i]
         local yy = y + t.name
         for k = 1, 2 do
             local fs = c.names[k]
@@ -157,7 +169,8 @@ local function LayTiers(cols, list, counts, last, y)
             end
         end
         c.hot.title, c.hot.how, c.hot.n, c.hot.last = tier[1], tier[3], v, last[tier[2]]
-        Book.Box(c.hot, cx - step / 2 + 2, y + t.medal - 17, cx + step / 2 - 2, yy - 8)
+        Book.Box(c.hot, x - gap / 2 + 1, y + t.medal - 17, x + widths[i] + gap / 2 - 1, yy - 8)
+        x = x + widths[i] + gap
     end
 end
 

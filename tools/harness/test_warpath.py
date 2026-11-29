@@ -3103,6 +3103,182 @@ class BookSafe(unittest.TestCase):
                 with self.subTest(pending=(entry[0], entry[1], entry[2])):
                     self.assertIn(i, used, "fixed: take it off BookSafe.PENDING")
 
+    # -- the Ledger at the game's widths, both views ------------------------------
+    # 3.8.5-test7 in game (Joe's shots 2026-11-28, Derelect, All characters):
+    # the Tally's kicker over its figures and past the page, the streak names
+    # touching, the Wilds' and the Calendar's lines past the safe edge, My
+    # Lands' names on marks. The renders had passed: the stand-in faces are
+    # narrower than the game's and Lethality's name is shorter than "all
+    # three characters". So the Ledger is checked here with the game's widths
+    # (--fonts game) and an account wording longer than any real one.
+    LONG_WHO = "all seventeen characters"
+
+    def ledger_text(self, wow, painter):
+        """The Ledger's page strings as drawn: [(text, ink box, obj)]."""
+        book = wow.lua.globals()["WarpathChronicle"]
+        holders = {book["ledger"][s]["__seq"] for s in ("L", "R")}
+        out = []
+        for r in painter.records:
+            if r["kind"] != "text" or not r.get("ink") or not str(r.get("text") or "").strip():
+                continue
+            w = r["obj"]
+            while w is not None and w["__seq"] not in holders:
+                w = w["__parent"]
+            if w is None or painter.tree.alpha(r["obj"]) < 0.02:
+                continue
+            box = r["ink"]
+            if r.get("clip"):
+                cl = r["clip"]
+                box = (max(box[0], cl[0]), max(box[1], cl[1]), min(box[2], cl[2]), min(box[3], cl[3]))
+                if box[2] - box[0] < 0.5 or box[3] - box[1] < 0.5:
+                    continue
+            out.append((r["text"], box, r["obj"]))
+        return out
+
+    @staticmethod
+    def touching(a, b, gap=1.0):
+        """Two ink boxes closer than `gap` px on both axes (overlapping or touching)."""
+        return min(a[2], b[2]) - max(a[0], b[0]) > -gap and min(a[3], b[3]) - max(a[1], b[1]) > 0.5
+
+    def text_collisions(self, items):
+        """Pairs of page strings whose ink touches: not a faux-bold twin (the
+        same text a px over) nor two letters of one small-caps line."""
+        bad = []
+        for i in range(len(items)):
+            ta, a, oa = items[i]
+            for j in range(i + 1, len(items)):
+                tb, b, ob = items[j]
+                if ta == tb and abs(a[0] - b[0]) <= 1.6 and abs(a[1] - b[1]) <= 0.6:
+                    continue                    # Book.Bold's twin
+                if len(ta) <= 2 and len(tb) <= 2 and abs(a[3] - b[3]) < 4:
+                    continue                    # letters of one Book.Caps line
+                # on one line (a Caps line's runs, a figure after its label):
+                # only a real overlap; across lines, touching counts too
+                same = abs(a[3] - b[3]) < 5 and abs(a[1] - b[1]) < 7
+                gap = -0.5 if same else (0.0 if (len(ta) <= 2 or len(tb) <= 2) else 1.0)
+                if self.touching(a, b, gap):
+                    bad.append((ta, tuple(round(v) for v in a), tb, tuple(round(v) for v in b)))
+        return bad
+
+    def lands_collisions(self, wow):
+        """My Lands: every name, mark and figure box against every other
+        (a name may sit by its own mark, never on it)."""
+        P = "ns.ChronLedger.LANDS.P"
+        ev = wow.eval
+        n = ev(f"{P}.crosses") or 0
+        box = lambda t: tuple(ev(f"{t}[{k}]") for k in range(1, 5))
+        items = [("cross %d" % i, box(f"{P}.crossBoxes[{i}]")) for i in range(1, n + 1)]
+        items += [("figures %d" % i, box(f"{P}.figBoxes[{i}]")) for i in range(1, n + 1) if ev(f"{P}.figBoxes[{i}]")]
+        items += [("name %d" % i, box(f"{P}.labelBoxes[{i}]")) for i in range(1, (ev(f"#{P}.labelBoxes") or 0) + 1)]
+        bad = []
+        for i in range(len(items)):
+            for j in range(i + 1, len(items)):
+                a, b = items[i][1], items[j][1]
+                if min(a[2], b[2]) - max(a[0], b[0]) > 0 and min(a[3], b[3]) - max(a[1], b[1]) > 0:
+                    bad.append((items[i][0], items[j][0]))
+        return bad
+
+    def check_ledger(self, wow, typ, who):
+        long = (f"local C = ns.ChronLedger.Context ns.ChronLedger.Context = function(s, a) local c = C(s, a) "
+                f"if a then c.who = '{self.LONG_WHO}' c.poss = c.who .. \"'\" c.plural = true c.only = nil end "
+                f"return c end")
+        wow.run(long)
+        wow.run("ns.Chronicle.Open(false, 'ledger')")
+        S = self.safe(wow)
+        for acct in ("false", "true"):
+            for p in range(1, 8):
+                conts = (1414, 1415) if p == 4 else (None,)
+                for cont in conts:
+                    pick = f"ns.ChronLedger.state.cont = {cont} ns.ChronLedger.state.land = nil " if cont else ""
+                    wow.run(f"ns.ChronLedger.state.account = {acct} ns.ChronLedger.state.page = {p} {pick}"
+                            "ns.ChronLedger.Invalidate() ns.Chron.Render()")
+                    _, painter = self.B.render_book(wow, typ)
+                    view = dict(book=who, account=acct, page=p, continent=cont)
+                    with self.subTest(check="safe rects", **view):
+                        self.assertIsNone(wow.H.errors)
+                        self.assertEqual(self.offenders(wow, painter), [], "inside the safe rects")
+                    with self.subTest(check="text on text", **view):
+                        self.assertEqual(self.text_collisions(self.ledger_text(wow, painter)), [], "no text on text")
+                    if p == 4:
+                        with self.subTest(check="map", **view):
+                            self.assertEqual(self.lands_collisions(wow), [], "no name on a mark, figures or name")
+                    with self.subTest(check="page", **view):
+                        self.ledger_extras(wow, painter, p, acct == "true")
+
+    def ledger_extras(self, wow, painter, p, account):
+        """What the in-game shots showed beyond overruns and overlaps."""
+        ev = wow.eval
+        recs = {r["obj"]["__seq"]: r for r in painter.records}
+        rec = lambda lua: recs.get(ev(lua + ".__seq"))
+        if p == 1:
+            # the medal names keep clear air between them, inside the column
+            for tiers in ("multi", "streaks"):
+                boxes = []
+                for i in range(1, ev(f"#ns.ChronLedger.TALLY.P.{tiers}") + 1):
+                    ink = [rec(f"ns.ChronLedger.TALLY.P.{tiers}[{i}].names[{k}]") for k in (1, 2)]
+                    ink = [r["ink"] for r in ink if r and r.get("ink") and r.get("text")]
+                    boxes.append((min(b[0] for b in ink), max(b[2] for b in ink)))
+                for a, b in zip(boxes, boxes[1:]):
+                    self.assertGreaterEqual(b[0] - a[1], 8, f"{tiers} names {a} and {b} kept apart")
+                self.assertLessEqual(boxes[-1][1], 498.5, f"the last of the {tiers} off the spine")
+        elif p == 4 and account:
+            # "this character only": the value, right-aligned with the others
+            P = "ns.ChronLedger.LANDS.P"
+            for row in (f"{P}.reck[1]", f"{P}.topRow"):
+                q = rec(f"{row}.quiet")
+                self.assertIsNotNone(q, row)
+                self.assertEqual(q["text"], "this character only")
+                self.assertAlmostEqual(q["ink"][2], ev("ns.ChronLedger.LANDS.land.x1"), delta=2.5, msg=f"{row} right-aligned")
+                rule = rec(f"{row}.rule")
+                if rule and ev(f"{row}.rule:IsShown()"):
+                    self.assertGreaterEqual(q["ink"][0] - rule["box"][2], 10, f"{row}: air between the rule and the value")
+        elif p in (6, 7):
+            # a fitted frame shows no scroll bar while its rows fit it
+            fs = "ns.ChronLedger.WILDS." + ("P6.causes" if p == 6 else "P7.roster")
+            if ev(f"{fs}.cur"):
+                g = "ns.ChronLedger.WILDS." + ("wilds" if p == 6 else "guild")
+                rows = (ev(f"#ns.ChronLedger.Data({'true' if account else 'false'}).wilds.causes")
+                        + (1 if ev(f"(ns.ChronLedger.Data({'true' if account else 'false'}).wilds.unrecorded or 0) > 0") else 0)
+                        if p == 6 else ev("#(ns.ChronLedger.Data(false).guild.mates or {})"))
+                if p == 7 and not ev("ns.ChronLedger.WILDS.P7.inner[1]:IsShown()"):
+                    return
+                self.assertEqual(bool(ev(f"{fs}.cur.bar:IsShown()")), rows > ev(f"{g}.max"),
+                                 f"the bar with {rows} rows")
+
+    def test_a_small_caps_run_never_starts_with_a_space(self):
+        # the client drops a string's leading space: 3.8.5-test7's calendar
+        # heading read "TUESDAY, NOVEMBER24" in game, while renders kept it
+        wow, _ = self.B.boot(fonts="game")
+        wow.run("__C = ns.Book.Caps(UIParent, 'morph', 16, ns.Book.RUBRIC, { ratio = 0.76, track = 0.6 }) "
+                "__W = __C:Set('Tuesday, November 24', 600, 300, 'l')")
+        texts = [wow.eval(f"__C.letters[{i}]:GetText()") for i in range(1, wow.eval("#__C.letters") + 1)]
+        self.assertIn("24", texts)
+        self.assertEqual([t for t in texts if t and t[:1] == " "], [], texts)
+        # and the space is still kept, as room before the run
+        four = wow.eval("(function() for _, l in ipairs(__C.letters) do if l:GetText() == '24' then return l.bx end end end)()")
+        ember = wow.eval("(function() for _, l in ipairs(__C.letters) do if l:GetText() == 'OVEMBER' then "
+                         "return l.bx + ns.Book.RunWidth('morph', l.bpx, 'OVEMBER') end end end)()")
+        self.assertGreater(four - ember, 2, "a space's width before the 24")
+
+    def test_the_ledger_at_the_games_widths_in_both_views(self):
+        wow, typ = self.B.boot(name="Lethality", fonts="game")
+        wow.run(LEDGER_SEED)
+        # a recorded cause beside the unrecorded ones: two rows in What
+        # killed, as Derelect's in game (which showed a scroll bar)
+        wow.run("table.insert(WarpathDB.maps[1431].marks, { 0.5, 0.5, time({ year = 2026, month = 11, day = 26, "
+                "hour = 8 }), 'death', how = 'beast', cause = 'Voidwalker Minion', ct = 'Demon' })")
+        self.check_ledger(wow, typ, "seeded")
+
+    def test_every_real_characters_ledger_at_the_games_widths(self):
+        root = os.environ.get("WARPATH_WTF")
+        if not root:
+            self.skipTest("set WARPATH_WTF to check real characters' Ledgers")
+        account = Path(root) / "SavedVariables" / "Warpath.lua"
+        for path in sorted(Path(root).glob("*/*/SavedVariables/Warpath.lua")):
+            wow, typ = self.B.boot(path, account if account.exists() else None, path.parents[1].name.split("-")[0],
+                                   path.stat().st_mtime, fonts="game")
+            self.check_ledger(wow, typ, path.parents[1].name)
+
     def test_the_check_catches_a_frame_on_the_fray_and_text_in_the_spine(self):
         # proof that the check can fail: a sheet's printed frame pulled onto
         # the right page's frayed edge, a string moved into the spine's
@@ -6901,21 +7077,23 @@ class LedgerPages(unittest.TestCase):
         cell = self.rec(f"{P}.cells[16].{'num' if quiet else 'small'}")
         if quiet:
             self.near((cell["box"][0] + cell["box"][2]) / 2, 598 + cw / 2, "a quiet day centred in its cell", 1.5)
-            self.near(cell["baseline"], 205 + 3 * 47 + 25, "the 16th's row")
+            self.near(cell["baseline"], 205 + 3 * 45 + 25, "the 16th's row")
         else:
             self.near(cell["box"][0], 598 + 3, "Monday's cell")
-            self.near(cell["baseline"], 205 + 3 * 47 + 13, "the 16th's row")
+            self.near(cell["baseline"], 205 + 3 * 45 + 13, "the 16th's row")
         # the 24th: three slain, a red seal at its cell's centre, chosen (the
         # month's bloodiest) and ringed
         seal = self.rec(f"{P}.cells[24].kill.fill")
         self.near((seal["box"][0] + seal["box"][2]) / 2, 598 + cw + cw / 2, "the seal centred", 1)
-        self.near((seal["box"][1] + seal["box"][3]) / 2, 205 + 4 * 47 + 32, "the seal's row", 1)
+        self.near((seal["box"][1] + seal["box"][3]) / 2, 205 + 4 * 45 + 31, "the seal's row", 1)
         self.assertEqual(ev(f"{P}.cells[24].kill.fig:GetText()"), "3")
         self.assertEqual(ev("ns.ChronLedger.state.calDay"), "2026-11-24")
         ring = self.rec(f"{P}.chosen.tex[1]")
         self.assertTrue(ev(f"{P}.chosen.tex[1]:IsShown()"))
-        texts = self.texts()
-        self.assertIn("Red seal: the day's kills. Black: its deaths. A dash: in the field, no blood.", texts)
+        key = " ".join(ev(f"{P}.key.strs[{i}]:GetText()") for i in range(1, ev(f"{P}.key.n") + 1))
+        self.assertTrue(key.startswith("Red seal: the day's kills. Black: its deaths. A dash: in the field, no blood."), key)
+        for i in range(1, ev(f"{P}.key.n") + 1):
+            self.assertLessEqual(self.rec(f"{P}.key.strs[{i}]")["ink"][2], 1012, "the legend wraps inside the page")
         self.near(self.rec(f"{P}.dayHead.caps.letters[1]")["baseline"], 567, "the chosen day's heading")
         self.assertEqual(ev(f"{P}.figs[1].fig:GetText()"), "3", "the chosen day's slain")
         self.near(self.rec(f"{P}.figs[1].fig")["baseline"], 614, "the chosen day's figures")

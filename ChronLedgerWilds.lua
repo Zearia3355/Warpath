@@ -22,14 +22,14 @@ local G = {
               note = 22, noteLh = 18, notePx = 15 },
     where = { sheet = { 592, 146, 1002, 452 }, win = { 594, 150, 1000, 448 }, cord = { 993, 156, 442 },
               head = 160, first = 186, step = 24, name = 606, leader = 952, count = 978,
-              sub = 490, strip = { 606, 990, 580, 56 }, line = 630 },
+              sub = 486, strip = { 612, 990, 572, 56 }, line = 614 },
     guild = { kicker = 156, sheet = { 92, 172, 498 }, win = { 94, 176, 496 }, cord = 489,
               head = 188, first = 216, step = 46, pad = 30, max = 8, tile = 106, name = 136, slain = 424,
               fallen = 482, band = { 96, 486 }, none = 200 },
     glands = { sheet = { 592, 146, 1002, 430 }, win = { 594, 150, 1000, 426 }, cord = { 993, 156, 420 },
                head = 160, first = 186, step = 24, name = 606, slain = 940, fallen = 978,
-               sub = 466, strip = { 606, 990, 560, 56 }, line = 612 },
-    emblem = { foot = 650, air = 16, h = 192 },
+               sub = 466, strip = { 612, 990, 556, 56 }, line = 600 },
+    emblem = { foot = 650, air = 8, h = 192 },
 }
 LG.WILDS = G
 
@@ -211,7 +211,9 @@ local function LayCauses(wilds)
         y = y + w.step
     end
     for i = k + 1, #(sheet.rows or {}) do sheet.rows[i].frame:Hide() end
-    sheet:SetContent(k > 0 and (y - w.head + 12) or 0)
+    -- the content: from the window's top to just under the last row (no
+    -- bar while the rows fit: two rows showed one in 3.8.5-test7)
+    sheet:SetContent(k > 0 and (y - w.step + 8 - win[2]) or 0)
     return rect[4]
 end
 
@@ -290,9 +292,10 @@ local function Render6(F, ctx)
     LayWhere(wilds)
     local busiest = P6.strip:Set(wilds.hours or {})
     if busiest then
-        P6.line:Set({ "The wilds take " .. ctx.who .. " most often at " .. LG.HourWords(busiest) .. "." }, RCX, g.line)
+        P6.line:Set("The wilds take " .. ctx.who .. " most often at " .. LG.HourWords(busiest) .. ".", RCX, g.line,
+            LG.LINE_W, 18)
     else
-        P6.line:Set({ "The wilds have not taken " .. ctx.who .. " yet." }, RCX, g.line)
+        P6.line:Set("The wilds have not taken " .. ctx.who .. " yet.", RCX, g.line, LG.LINE_W, 18)
     end
 end
 
@@ -398,7 +401,7 @@ local function LayMates(guild)
         y = y + g.step
     end
     for i = #mates + 1, #(sheet.rows or {}) do sheet.rows[i].frame:Hide() end
-    sheet:SetContent(y - g.head + 12 - g.step + 24)
+    sheet:SetContent(#mates > 0 and (y - g.step + 26 - win[2]) or 0)
     return rect[4]
 end
 
@@ -446,7 +449,7 @@ local function Render7(F, ctx)
     PlaceEmblem(P7.blades, CX, foot)
     LayGuildLands(guild)
     P7.strip:Set(guild.hours or {})
-    P7.line:Set({ "Only what reached " .. ctx.who .. " while in the field is written here." }, RCX, gl.line)
+    P7.line:Set("Only what reached " .. ctx.who .. " while in the field is written here.", RCX, gl.line, LG.LINE_W, 18)
 end
 
 LG.spreads[7] = { Build = Build7, Render = Render7 }

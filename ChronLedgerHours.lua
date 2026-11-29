@@ -18,13 +18,14 @@ local G = {
               fill = { 140, 40, 20 }, edge = { 90, 20, 10 }, rings = { 0.55, 0.25, 0.45 } },
     week = { head = 478, names = 508, figs = 532, px = 19, inset = 40, under = 5 },
     line = { 590, 612, px = 17 },
-    -- the month: six week rows `ch` apart from `top`; a quiet day's number
+    -- the month: six week rows `ch` apart from `top` (45: a six-week month
+    -- leaves room for the legend wrapped to three lines above the panel); a quiet day's number
     -- centred at top + `quiet`; a marked day's small number at its cell's
     -- top-left (top + `small`) over its seal (centre top + `seal`)
     cal = { title = 163, titlePx = 19, arrowY = 147, left = 44, right = 17, names = 193,
-            top = 205, ch = 47, quiet = 25, small = 13, seal = 32, dpx = 16, spx = 14,
+            top = 205, ch = 45, quiet = 25, small = 13, seal = 31, dpx = 16, spx = 14,
             kill = 13, death = 10, alone = 11, beside = { 14, 8 }, ring = 5, fig = 15,
-            dash = 31, key = 30, keyLh = 20, day = { 182, 146, 104, 78, 46 } },
+            dash = 31, key = 28, keyLh = 18, day = { 182, 146, 104, 78, 46 } },
     -- the chosen day's account, fixed under the month
     panel = { head = 567, link = 1000, figs = 614, figPx = 30, caps = 637, rule = { 592, 641 } },
 }
@@ -169,9 +170,11 @@ local function LayLeft(ctx)
     end
     if busiest then
         local blade = ctx.plural and (ctx.poss .. " blades are") or (ctx.poss .. " blade is")
-        P.line:Set({ LG.Cap(blade) .. " busiest at " .. LG.HourWords(busiest) .. ",",
-            "with " .. ns.NumberWord(top) .. " slain in that hour, and on " .. ns.DayName(dbest % 7 + 1) .. "s." },
-            CX, G.line[1], nil, G.line[2] - G.line[1])
+        -- one sentence wrapped to the column (two fixed lines ran wide with
+        -- the account's "all three characters' blades")
+        P.line:Set(LG.Cap(blade) .. " busiest at " .. LG.HourWords(busiest) .. ", with " .. ns.NumberWord(top)
+            .. " slain in that hour, and on " .. ns.DayName(dbest % 7 + 1) .. "s.",
+            CX, G.line[1], LG.LINE_W, G.line[2] - G.line[1])
     else
         P.line:Set({ LG.Cap(ctx.who) .. (ctx.plural and " have" or " has") .. " drawn no blood yet." }, CX, G.line[1])
     end
@@ -482,7 +485,7 @@ local function LayRight(ctx)
         sum = "No fights in " .. mname .. "."
     end
     P.key:Set({ "Red seal: the day's kills. Black: its deaths. A dash: in the field, no blood.", sum },
-        RCX, y, nil, c.keyLh)
+        RCX, y, RR - R0 - 10, c.keyLh)
     LayPanel(ctx, pick and cal[pick] or nil, pickT)
 end
 
