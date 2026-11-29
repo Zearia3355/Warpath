@@ -215,12 +215,20 @@ end
 
 -- A horizontal 3-slice of p (caps `cap` px) over (x, y, w), p.h tall: the
 -- middle cropped from the piece's centre when narrower, stretched past it.
-local function Slice3(ts, p, cap, x, y, w, rel)
+-- seam: the middle runs `seam` px under each cap (ts[2] on a lower
+-- sublevel), its texcoords half a texel in, so no screen pixel at a seam
+-- is left uncovered (3.8.5-test8: a 1 px dark line through Grudges' "G").
+local function Slice3(ts, p, cap, x, y, w, rel, seam)
+    if seam then x, w = math.floor(x + 0.5), math.floor(w + 0.5) end
     local mid, pm = math.max(0, w - 2 * cap), p.w - 2 * cap
     Sub(ts[1], p, 0, 0, cap, p.h)
     Book.Box(ts[1], x, y, x + cap, y + p.h, rel)
-    if mid <= pm then Sub(ts[2], p, cap + (pm - mid) / 2, 0, mid, p.h) else Sub(ts[2], p, cap, 0, pm, p.h) end
-    Book.Box(ts[2], x + cap, y, x + cap + mid, y + p.h, rel)
+    local s = seam or 0
+    local sx, sw = cap + (pm - mid) / 2, mid
+    if mid > pm then sx, sw = cap, pm end
+    if s > 0 then sx, sw = sx - s + 0.5, sw + 2 * s - 1 end
+    Sub(ts[2], p, sx, 0, sw, p.h)
+    Book.Box(ts[2], x + cap - s, y, x + cap + mid + s, y + p.h, rel)
     Sub(ts[3], p, p.w - cap, 0, cap, p.h)
     Book.Box(ts[3], x + cap + mid, y, x + w, y + p.h, rel)
 end
@@ -361,7 +369,7 @@ function Book.Tab(book, spec, onClick)
     for k, v in pairs(Tab) do t[k] = v end
     t.book, t.key, t.x0, t.x1 = book, spec[2], spec[3], spec[4]
     t.base = t.x1 - t.x0
-    t.art = { t:CreateTexture(nil, "ARTWORK"), t:CreateTexture(nil, "ARTWORK"), t:CreateTexture(nil, "ARTWORK") }
+    t.art = { t:CreateTexture(nil, "ARTWORK", nil, 1), t:CreateTexture(nil, "ARTWORK"), t:CreateTexture(nil, "ARTWORK", nil, 1) }
     t.text = Book.Bold(Book.Str(t, "friz", 17, A.tab.off.label))
     Book.Set(t.text, spec[1])
     t:SetScript("OnClick", function() onClick(t.key) end)
@@ -428,7 +436,7 @@ function Tab:Lay(state)
     -- corners' gold and the plate (Book.Corners)
     local lv = book:GetFrameLevel()
     self:SetFrameLevel(lv + (state == "on" and 2 or 1))
-    Slice3(self.art, piece, T.cap, self.x0 + piece.at[1], piece.at[2], piece.w + grow, book)
+    Slice3(self.art, piece, T.cap, self.x0 + piece.at[1], piece.at[2], piece.w + grow, book, 1)
     Book.Color(self.text, S.label)
     if S.shadow then Book.Shadow(self.text, S.shadow) else self.text:SetShadowOffset(0, 0) end
     self.text.twin:SetShadowOffset(0, 0)

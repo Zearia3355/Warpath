@@ -3373,10 +3373,12 @@ class BookTabs(unittest.TestCase):
                         self.assertGreaterEqual(ink[0] - x0, self.PAD, f"{label}: ink {ink[0]:.1f} by edge {x0}")
                         self.assertGreaterEqual(x1 - ink[2], self.PAD, f"{label}: ink {ink[2]:.1f} by edge {x1}")
                         self.assertAlmostEqual((ink[0] + ink[2]) / 2, (x0 + x1) / 2, delta=1.5, msg="centred")
-                        # the art: three pieces end to end, 4 px left of the edge to the shadow 9 px right
+                        # the art: 4 px left of the edge to the shadow 9 px right, on whole
+                        # px; the middle 1 px under each cap (test8: a seam showed through)
                         self.assertAlmostEqual(art[0][0], x0 - 4, delta=0.01)
-                        self.assertAlmostEqual(art[0][2], art[1][0], delta=0.01)
-                        self.assertAlmostEqual(art[1][2], art[2][0], delta=0.01)
+                        self.assertTrue(all(abs(v - round(v)) < 1e-6 for a in art for v in (a[0], a[2])), art)
+                        self.assertAlmostEqual(art[1][0], art[0][2] - 1, delta=0.01)
+                        self.assertAlmostEqual(art[1][2], art[2][0] + 1, delta=0.01)
                         self.assertAlmostEqual(art[2][2], x1 + 9, delta=0.01)
                 with self.subTest(fonts=who, open=tab, state=state, check="row"):
                     for (a0, a1), (b0, b1) in zip(spans, spans[1:]):
