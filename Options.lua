@@ -66,7 +66,7 @@ local NEW_IN = {
   } },
   { "3.8.5", {
     "## The chronicle",
-    "The chronicle is a new book: crimson leather, gold corners and a stack of worn pages.",
+    "The chronicle is a new book: crimson leather, gold and worn pages.",
     "Bookmark tabs, printed frames round every list, and darker, larger text.",
     "Each campaign is written up by a chronicler, with a route map.",
     "Deeds fold by zone and scroll inside the page.",
