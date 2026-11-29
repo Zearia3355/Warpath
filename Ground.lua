@@ -58,7 +58,23 @@ local function Tally(mapID, x, y, skipAfter)
             end
         end
     end
-    if cfg.share then
+    -- 3.8.6: guildmates' part from the guild war log (LogView.Near: log
+    -- events, relayed ones included, plus the pins of guildmates with no
+    -- log; each event once, shared kills and off-roster pins left out).
+    local list
+    if cfg.share and ns.LogView and ns.Log and ns.Log.Active() then
+        local ok, l = pcall(ns.LogView.Near, mapID, x, y, RADIUS)
+        if ok and type(l) == "table" then list = l end
+    end
+    if list then
+        for _, g in ipairs(list) do
+            if g.kind == "K" then
+                if not (skipAfter and (g.t or 0) >= skipAfter) then gk = gk + 1 end
+            elseif g.kind == "D" then
+                gd = gd + 1
+            end
+        end
+    elseif cfg.share then -- no log open (no guild yet, or it failed): pins, as before
         for _, g in ipairs(z.gmarks or {}) do
             if g.x and g.y and Near(g.x, g.y) then
                 if g.kind == "K" then

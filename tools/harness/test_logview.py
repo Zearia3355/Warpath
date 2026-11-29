@@ -226,6 +226,21 @@ class Near(unittest.TestCase):
         self.w.run("ns.cfg.share = false")
         self.assertEqual(self.near(), (0, 0, 0))
 
+    def test_ground_warnings_count_relayed_deaths_from_the_log(self):
+        # Your one kill here, and haze enough to speak: hunting ground.
+        self.w.run("""
+            ns.cfg.groundAfter = 2
+            local z = ns.ZoneData(1448)
+            z.marks[#z.marks + 1] = { 0.5, 0.5, time() - 7200, "kill" }
+            ns.AddBattle(1448, 0.5, 0.5, 3)
+            ns.Ground.Forget()""")
+        self.assertEqual(self.w.eval("ns.Ground.ToneAt(1448, 0.5, 0.5)"), "hunting")
+        # Three deaths of Bob's that only ever reached you through the log
+        # (no pin): the ground is dangerous now.
+        put(self.w, "Bob Smith", "abc", NOW - 5000, [ev(i, NOW - 4000 + i, kind="D", x=0.5, y=0.5) for i in (1, 2, 3)])
+        self.w.run("ns.Ground.Forget()")
+        self.assertEqual(self.w.eval("ns.Ground.ToneAt(1448, 0.5, 0.5)"), "danger")
+
     def test_forgotten_and_own_events_dont_count(self):
         put(self.w, "Tester", "other-pc", NOW - 900, [ev(1, NOW - 600, x=0.5, y=0.5)])
         put(self.w, "Cid Roe", "c1", NOW - 900, [ev(1, NOW - 600, x=0.5, y=0.5)])
