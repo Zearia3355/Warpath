@@ -6,8 +6,8 @@ Joe's structure, 2026-11-29: "first spread: table of contents, overall stats; se
 
 ## Where the work is
 
-- Scripts (committed): `tools/design/battlegrounds/wireframes5.py` draws round 5 and reuses `wireframes4.py`'s and `wireframes.py`'s helpers; `wireframes4.py` draws round 4. `python tools/design/battlegrounds/wireframes.py` draws round 3, and `--round 2` draws round 2. Round 1 is in git history (`affedd3`).
-- Output: `tools/out/design/battlegrounds/` (git-ignored). Round 5 files start `r5_`, and `r5_contact_sheet.png` has them all. Rounds 1 to 4 are in `round1/` to `round4/`.
+- Scripts (committed): `tools/design/battlegrounds/wireframes6.py` draws round 6 and reuses the helpers in `wireframes5.py`, `wireframes4.py` and `wireframes.py`, which draw rounds 5, 4 and 3. `python tools/design/battlegrounds/wireframes.py` draws round 3, and `--round 2` draws round 2. Round 1 is in git history (`affedd3`).
+- Output: `tools/out/design/battlegrounds/` (git-ignored). Round 6 files start `r6_`, and `r6_contact_sheet.png` has them all. Rounds 1 to 5 are in `round1/` to `round5/`.
 - Geometry is the book's own, in render px on the 1092 × 748 design canvas: pages 71–1021 across and 77–699 down, spine at 546, safe content rects 81–502 and 590–1012, the footer row as on the Ledger.
 
 ## Joe's decisions (2026-11-29, his words)
@@ -21,6 +21,13 @@ Joe's structure, 2026-11-29: "first spread: table of contents, overall stats; se
 - Round 3's answer: **"I don't think the prose fits in the battleground ledger. I do like the laurels idea - let's expand it if we can. This should also have a share button like the campaigns do, I think. The icons for recent win/loss streak I don't think are needed - let's do something else with that space. I like the rep bar chosen. I feel like there should be images or art on these pages as well, they're just so plain. What can we do for each battleground spread to make it feel unique to that battleground?"**
 
 - Round 4's answer: **"That's much better. Maps are cool. Can we take a pass at making some stats that might be more interesting too? Like in arathi, how many times have I capped each base, for example."**
+- Round 5's answer:
+  - **"I think the "how it goes for you" thing isnt a good use of space"**
+  - **"the mouseover tooltip makes no sense"**
+  - **"I really liked the idea of win %s with XYZ"**
+  - **"AV Map is probably most interesting"**
+
+  He also agreed to a probe test build for the in-game checks (another session).
 
 **Locked:**
 - 1B for the first spread.
@@ -29,6 +36,11 @@ Joe's structure, 2026-11-29: "first spread: table of contents, overall stats; se
 - Laurels, to be expanded.
 - A Share control, as Campaigns has.
 - Art (round 4): the battleground's own map as a plate, with the objective's marks on it (round 4's recommended mix). Joe hasn't ruled on L1 against L2 for laurels: both stay open.
+- Win rates "with X" (round 6), near-circular ones included for Joe to judge.
+
+**Out** (round 6):
+- the "how it goes for you" sentence lines under the plate;
+- the hover tooltip listing a place's figures. No other popup replaces it: anything a place needs is on the page.
 
 **Out** (round 4):
 - the chronicler's paragraphs (F1) on every spread, and the written line under a chosen match;
@@ -43,7 +55,90 @@ Old acquaintances and matches of note stay on spread 1. F4's war-band prose goes
 - Round 4: A (the painted band) and C (the map full-bleed under the page) as directions; B (the objective drawn in ink) stays only as the fallback if battleground maps give no art tiles.
 - Round 3: F1's prose, S2's form seals, F5's epithets (never picked; round 4 doesn't bring them back). S1 and S3 card summaries are superseded: the seals' space now holds art and laurels.
 
-## Round 5: the stats live on the map plate
+## Round 6: "won with", and Alterac's map leads
+
+### "Won with": conditional win rates
+
+**Each row:**
+- the condition;
+- "won N of M";
+- the percentage: rubric if it beats your own rate, ink if not;
+- a small bar, with a tick at your own rate.
+
+**Rules for the rows:**
+- **Minimum sample:** a rate shows only from ten matches with a winner read. Under ten, the condition is faded with "N so far, shows at 10", so a short list doesn't read as lost.
+- **"weak":** a near-circular condition carries a quiet "weak" after its name, shown for Joe to judge, not hidden. These are:
+  - your side holding a base at the end;
+  - scoring first;
+  - a tower burning;
+  - a bonus weekend, not yet known to be detectable.
+- **No named person on the losing side:** never "without" a named person; "with no guildmate" only.
+
+The row is drawn and labelled in `r6_won_with_catalogue.png`.
+
+**The candidates** (all ❓). The catalogue shows them grouped as the box scrolls:
+
+| Kind | Conditions |
+|---|---|
+| By place | when you took this base; when it was your first move; when your side held it at the end (weak). Alterac: when this tower burned (weak), when your side took this graveyard; as an attacker or a defender (where you spent most of the match). Warsong: when you carried their flag, brought one home, returned one in the middle; when your side capped first (weak) |
+| By company | with each guildmate beside you; with any guildmate; with five or more; with no guildmate |
+| By circumstance | when your side scores first (weak); by hour and weekday; by match length; the first match of a sitting against later ones; on a bonus weekend (weak: only if the client says when one is on) |
+| By opponent | against the enemies you meet most; against a side with a grudge on it |
+
+**Sources:**
+- the winner (check 16) for every row;
+- names (check 9) for company and opponents;
+- the landmarks (11) and your cast and position (6) for places;
+- the clock for circumstance, which needs no check.
+
+**Three presentations:**
+
+| | What | Images |
+|---|---|---|
+| **(a) The Won lens and a box** (recommended) | The lens gains **Won**. At each place it shows your win rate in matches where you took it (Alterac: where it burned, or your side took it); under ten, a dash and "N so far". Under the plate, where the sentence lines were, a framed **Won with** box: your own rate on its head line, then the **three strongest contrasts** of any kind, at least one below your rate. The rest scroll inside, strongest first. | `r6_AB_won_lens.png`, `r6_WSG_won_lens.png`, `r6_AV_B_valley_page_lens_won.png` |
+| **(b) A compact table, no lens** | The plate keeps two figures per place with no control (taken · saved, "fell N"). A small table under it carries every condition, place ones included: condition, matches, rate, a bar against your rate. Four rows, the rest scroll. | `r6_AB_two_table.png`, `r6_WSG_two_table.png` |
+| **(c) The first spread** | The Record's kicker carries the totals; under it a **Won with** box across every battleground: the four strongest contrasts (a battleground, a guildmate, an hour, the first match of a sitting), the rest scrolling. It replaces round 5's three figures. | `r6_first_spread.png` |
+
+**Not a spreadsheet:**
+- three or four rows show, chosen by contrast with your own rate;
+- the rest are inside a framed box that scrolls;
+- one bar per row, no columns of percentages side by side.
+
+### Alterac's map leads
+
+The valley is tall, and its 17 places are what makes it interesting. Three variants:
+
+| | Layout | Image |
+|---|---|---|
+| **B. The valley fills the left page** (recommended) | The plate takes the whole left page (408 × 478). Each place is marked on the map where it stands: icon, figure, then its name on the open side, so no side list. The lens is under it (Taken, Saved, Deaths, Won). "Furthest pushed" is one small pennant at the place you've reached deepest (the data note's Alterac #4). The right page becomes **The Record**: R1 compacted to three lines, the shelf as one strip, the Won with box, then the matches in a shorter sheet that scrolls. | `r6_AV_B_valley_page_lens_won.png` |
+| **A. The valley full height, a side strip** | The plate takes the left page's full height but 280 px of its width. Beside it, a narrow strip holds: the shelf as a column (name beside each medallion), R1 stacked small, and the two strongest Won with rows. The right page stays as round 5. Everything fits, but the strip is cramped and the names crowd the plate's edge. | `r6_AV_A_valley_and_strip.png` |
+| **C. The valley fills the page, two figures, no control** | As B with taken · saved beside every name. Mines show a dash (never credited to you). Deaths have no room on the map, so without the lens they're gone. | `r6_AV_C_valley_page_two.png` |
+
+**What Warsong and Arathi borrow from it:**
+- **Names and figures on the map itself:** no lists beside it, no popups.
+- **One mark for your furthest or best:**
+  - Warsong's best lost run is drawn as a gauge along the gulch ("four fifths home"), the data note's own idea;
+  - Arathi could mark the base where you spend most of your time.
+- **R1 compacted to three lines and the shelf as one strip:** these free room for the Won with box on the left page (`r6_AB_won_lens.png`, `r6_WSG_won_lens.png`).
+- **Not the full page:**
+  - Warsong's map is a gulch with three places, and a full page would be mostly empty paper;
+  - Arathi's five bases fill a wide plate well.
+
+  Their plates stay at 408 × 210. If Joe wants them as large as Alterac's, Arathi could take the full page with the Won with box on the right page, as Alterac B.
+
+### The lens or no control
+
+The lens (now with Won) is drawn on (a) and Alterac B. Two figures per place, with no control, is drawn on (b) and Alterac C. Without the tooltip, the two-figure plate has nowhere for deaths, time there or the win rate per place. It carries taken · saved and "fell N" (Arathi, Warsong); Alterac has room for taken · saved only.
+
+### Recommended (Claude's call)
+
+- **"Won with":** (a) the Won lens on the plate, plus a framed box of the three strongest contrasts under it, the rest scrolling. On the first spread, (c) four rows.
+- **Alterac:** B, the valley filling the left page with every place named on the map, and the right page holding R1, the shelf, the Won with box and the matches.
+- **Warsong and Arathi:** (a) on their round 5 plates, with R1 and the shelf compacted. Warsong gains the best-lost-run gauge.
+
+## Round 5: the stats live on the map plate (for reference)
+
+Superseded in part by round 6: the "how it goes for you" lines and the place tooltip are out.
 
 Joe liked the plates and asked for figures worth reading, "how many times have I capped each base" his example. This round makes the plate the place those figures live, puts "how it goes for you" lines under it and gives the first spread three cross-battleground figures in place of its plain totals. Everything else is round 4's.
 
@@ -374,9 +469,10 @@ Every element replaces one round 2 had, so the pages are no fuller. A battlegrou
   - the crest and heading;
   - the kicker carries the totals (matches, won, lost, killing blows, deaths);
   - the battleground's map plate with its places and one figure each, chosen by the lens (round 5); the plate's foot gives the objective's totals (whatever columns the scoreboard lists: Warsong's flags, Arathi's bases, Alterac's towers and graveyards, Darkspear Islands' unknown);
-  - "how it goes for you": three lines (round 5);
-  - the laurel shelf (L1);
-  - then R1. No paragraph.
+  - the "Won with" box: the three strongest contrasts, the rest scrolling (round 6);
+  - the laurel shelf as a strip (L1);
+  - then R1, compacted to three lines. No paragraph.
+  - **Alterac** (round 6, recommended B): the valley takes the whole left page; R1, the shelf and the Won with box move to the right page above the matches.
 - **R1, worded as in the data note's section 6:**
   - The faction as a sub-heading, the standing ("Honored", "4,200 / 12,000"), a bar, and "about 14 matches to Revered". On hover: "9 if you win them all, 22 if you lose them all, from your last 17".
   - Before 3 finished matches: "an estimate after 3 matches". Over 20: rounded to the nearest 5. Exalted: "Exalted" and no bar. Nothing gained lately: "Your recent matches gave no reputation here".
@@ -433,29 +529,31 @@ A battleground's plate prints with its places' names and no figures (round 5). S
 
 ## Open questions for Joe (with recommendations)
 
-1. **Figures on the plate:**
-   - the lens (one figure per place, chosen under the plate);
-   - two figures at once with no control;
-   - notes on the plate?
+1. **"Won with" presentation:**
+   - (a) the Won lens on the plate plus a box of the strongest three;
+   - (b) a compact table with no lens;
+   - neither on the battleground spreads, only (c) on the first spread?
 
-   Recommend the lens.
-2. **The lens's look:** Settings' plaques or the footer's red segmented control? Recommend the plaques.
-3. **The lens's default:** the objective (Taken; Flags on Warsong), or Deaths? Recommend the objective, since that's what you asked about.
-4. **"Taken", "held", "saved"** (the data note's words for Arathi and Alterac) rather than the scoreboard's "assaulted" and "defended"? Recommend them: "held" is what "capped" means in play.
-5. **"How it goes" lines:** three chosen from a short list per battleground, once ten matches are behind them, or always the same three? Recommend chosen.
-6. **Time there:** worth a lens choice? It costs a position read every 2 s, which the replay would take anyway. Recommend yes if the replay is built, otherwise drop it.
-7. **The first spread's three figures:** best field, the guildmate beside you, your hour. Keep these three, or swap one (your first move, a favourite base)?
-8. **Laurels** (still open from round 4): the shelf per battleground (L1), The Laurels spread (L2), or both? Recommend both.
-9. **Unearned laurels:** earned only, or the next one or two in reach shown faint with progress? Recommend in reach, standing laurels only.
-10. **Share on spread 1** (the whole record)? Recommend yes.
-11. **Crests,** if the faction crest exists only as a small item icon: recommend trying it in game.
+   Recommend (a) plus (c).
+2. **The weak ones:** keep the near-circular rates (held a base at the end, scored first, a tower burned), marked "weak", or drop them? Recommend keeping them, marked; drop them if they always top the box.
+3. **The minimum sample:** ten matches? Recommend ten. Five shows rates sooner but they swing.
+4. **"With no guildmate":** it compares you with yourself, not with a person, so recommend keeping it. Never "without" a named guildmate.
+5. **Alterac's layout:** B (the valley fills the left page; R1, shelf and Won with on the right), A (full height with a side strip), or C (B with no control)? Recommend B.
+6. **Arathi and Warsong at full page too,** as Alterac B? Recommend no for Warsong (a gulch with three places), and maybe for Arathi.
+7. **The lens or no control:** the lens is still not picked. Without the tooltip, no control means deaths, time there and Won lose their place on the plate. Recommend the lens: Taken, Saved, Deaths, Won (Warsong: Flags, Deaths, Won).
+8. **Time there** left the lens to make room for Won. Bring it back as a fifth choice? Recommend not until the replay is built.
+9. **Other figures that lived in tooltips** (left early, damage, healing, your share of your side's killing blows): with no popups, put them in the kicker, in Won with rows, or drop them? Recommend the kicker for left early; drop the rest from the battleground spreads.
+10. **R1's estimate on hover** ("9 if you win them all…"): another popup. Keep it or drop it? Recommend keeping it: it's R1's own detail, not a list of unrelated figures.
+11. **Laurels** (still open): the shelf per battleground (L1), The Laurels spread (L2), or both? Recommend both.
 12. **Still open, unchanged:**
-    - The faction emblem and the guild's tabard prints: keep both.
-    - Members before the sync: a faded tab.
-    - Old acquaintances: drop them if names can't be matched.
-    - "Battlegrounds" or "BGs": measure first.
-    - Healing and damage: keep both, now in the kicker's tooltip.
-13. **G1's "won without them" row** (Together): section 11 would drop "without" figures as blame. It is the guild as a whole, not one person, so recommend keeping it; say if it should go.
+    - unearned laurels in reach;
+    - Share on spread 1;
+    - crests;
+    - the emblem and tabard prints;
+    - Members before the sync;
+    - old acquaintances;
+    - "Battlegrounds" or "BGs";
+    - G1's "won without them" row.
 
 ## Decision log (Claude's calls, for Joe's veto)
 
@@ -491,3 +589,11 @@ A battleground's plate prints with its places' names and no figures (round 5). S
   - Alterac's column at even rows, not at each place's exact height: 17 places don't fit otherwise.
   - The first spread's plain rows became the kicker plus three figures: best field, the guildmate you win most beside, your hour.
   - If the client's wider font overflows, Alterac drops a line first.
+- 2026-11-29, round 6:
+  - "Won with" rows: won N of M, the rate in rubric above your own rate and ink below, and a bar with a tick at your rate. Nothing under ten matches, which shows as "N so far".
+  - Near-circular conditions are shown and marked "weak" rather than cut, for Joe to judge (reverses the data note's cut, at his asking).
+  - The box shows the three strongest contrasts, at least one below your rate; the rest scroll. The first spread shows four.
+  - The lens gains Won; Time there leaves it.
+  - No popup replaces the place tooltip.
+  - Recommended Alterac B: the valley fills the left page with the places named on the map; R1 compacted, the shelf as a strip and the Won with box move to the right page above a shorter match sheet, headed "The Record".
+  - Warsong gains the best-lost-run gauge on its plate. Arathi and Warsong keep their plate size.
