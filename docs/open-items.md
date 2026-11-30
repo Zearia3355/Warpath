@@ -11,7 +11,7 @@ Not seen in game before release, to check when they come up:
 - The book on an ultrawide screen (nothing reads the screen's shape; untested), and at a large UI scale (the book has no size setting).
 - Small Morpheus sub-heads ("Layers", "Slain most") are thin at their size: a look question, not sent for fixing.
 
-## 3.8.6 "The guild's war log": ready on `main`, not tagged
+## 3.8.6 "The guild's war log": released 2026-11-29 (tag `3.8.6` on `5d71c50`; CI run 46337760891 uploaded to CurseForge, "Success!", and GitHub Releases)
 
 Built on branch `guild-sync` (the ground warnings came from `chronicle`), tested as 3.8.6-test1 and test2 (2026-11-29). What's built and what was measured in game is in `how-it-works.md` (The guild war log).
 
