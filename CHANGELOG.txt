@@ -1,7 +1,7 @@
 Warpath changelog
 
 =====================================================================
-3.8.6 "The guild's war log"   (test builds only so far)
+3.8.6 "The guild's war log"
 =====================================================================
 
 Guild sharing

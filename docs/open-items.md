@@ -11,25 +11,29 @@ Not seen in game before release, to check when they come up:
 - The book on an ultrawide screen (nothing reads the screen's shape; untested), and at a large UI scale (the book has no size setting).
 - Small Morpheus sub-heads ("Layers", "Slain most") are thin at their size: a look question, not sent for fixing.
 
-Next: the guild pages' sync (`docs/design/guild-sync-plan.md`, not built).
+## 3.8.6 "The guild's war log": ready on `main`, not tagged
 
----
+Built on branch `guild-sync` (the ground warnings came from `chronicle`), tested as 3.8.6-test1 and test2 (2026-11-29). What's built and what was measured in game is in `how-it-works.md` (The guild war log).
 
-## Next release (3.8.6): collecting, not installed
+Confirmed in game (Joe, 2026-11-29, test2):
+- Phase 0: bytes, send rate and server time, alone and with one guildmate.
+- The seed and its carry-over to full names: Lethality 28 kills and 28 deaths, one originator, saved across logout.
+- The exchange between two clients: the guildmate's Guild's War page shows Lethality at 28 and 28.
+- The Guild's War page reading from the log (class icon, rank and level on your row).
 
-Built on branch `guild-sync` (the ground warnings came from `chronicle`). `NEW_IN` and a changelog draft are written; the version is 3.8.6-test1.
+Shipped unconfirmed; check on the release:
+- A catch-up watched live: log off, a guildmate gets a kill, log back in while they're online; their pin appears with no chat line and `/warpath share status` shows the last sync.
+- A relay through a third guildmate, and the catch-up on leaving a battleground or dungeon.
+- A caught-up pin beside a live one: same look, fade and tooltip, nothing doubled.
+- `/warpath share forget <name>` and `undo`.
+- `/warpath share bytetest` in combat (chat lockdown).
+- Ground warnings: the guild wording, and whether 7–12 s is long enough and not in the way.
+- "As it reached you" rows differ between your own characters until each guildmate updates (expected; in the backlog if it becomes a nuisance).
 
-- **The guild war log** (`docs/design/guild-sync-plan.md`; what's built is in `how-it-works.md`, Guild sharing). Not seen in game. To check in game, with one guildmate on the same build and sharing on:
-  - Phase 0, which decides the wire encoding and send rate: `/warpath share bytetest`, `/warpath share bytetest <guildmate>` (once in combat too), `/warpath share ratetest`, `/warpath share timetest <guildmate>`. Results are in `/warpath share status` and `WarpathGlobal.syncProbe`.
-  - A catch-up: log off, the guildmate gets a kill, log back in while they're online; their pin appears with no chat line and `share status` shows the last sync.
-  - A caught-up pin beside a live one: same look, fade and tooltip, nothing doubled.
-  - The guild pages on each character: the same figures; "as it reached you" rows, the kicker and the foot line fit the frame.
-  - `/warpath share forget <name>` and `undo`.
-  - Open: saved size at a large guild (1.75 MB for 30 days of 100 players in the harness); the plan's open decisions; the haze sync's cost in a large guild; a 3.8.5 guildmate answers each hello reply with its haze.
-
-- **Ground warnings use the guild's fighting** (Joe, 2026-11-29): the tone counts your kills and deaths and guildmates' (their pins), equally, while guild sharing is on; guild haze can set a warning off; guild wording when guildmates are in the counts. Tests `GroundWarnings` (6 new; each fails with its part reverted: own field only, no guild pins, following the map's guild-haze switch, ignoring sharing) and `SharingOff`. Check in game: the wording reads well, and a guild-only warning on ground you've never fought on isn't too chatty.
-- **Ground warnings stay up 7–12 s** (was 4–6.5 s). Tests `Overlay`. Check in game that it's long enough and not in the way.
-- Needs a full restart (new files: `Log.lua`, `LogPack.lua`, `LogSeed.lua`, `Exchange.lua`, `LogView.lua`).
+Open:
+- Saved size at a large guild (1.75 MB for 30 days of 100 players in the harness).
+- The plan's open decisions (`docs/design/guild-sync-plan.md`), built with Claude's picks.
+- The haze sync's cost in a large guild; a 3.8.5 guildmate answers each hello reply with its haze.
 
 Only open things live here: work in progress and checks waiting on Joe. Close items when Joe confirms them; move shipped work to `how-it-works.md` and `CHANGELOG.txt`. Ideas and bugs nobody is working on yet go in `backlog.md`.
 

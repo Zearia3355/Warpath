@@ -2,7 +2,7 @@
 
 Written 2026-11-29 from a design conversation with Joe. It replaces the 2026-11-28 snapshot plan (each player sending their own totals), which Joe questioned: "Is that really the best way to maintain a common ledger of data in WoW?"
 
-**Revised 2026-11-29 after a review** of this plan against `Share.lua`, `Sync.lua` and Joe's real saved data. The review changed: how events are identified, what "Have" carries, who may send what, the hello, the relay, storage, and the folds. It added: sizing for a large guild, faults in today's sending code, and an upgrade plan. Changes that are Claude's proposals are marked "Claude's call" and listed under open decisions. Nothing here is built.
+**Revised 2026-11-29 after a review** of this plan against `Share.lua`, `Sync.lua` and Joe's real saved data. The review changed: how events are identified, what "Have" carries, who may send what, the hello, the relay, storage, and the folds. It added: sizing for a large guild, faults in today's sending code, and an upgrade plan. Changes that are Claude's proposals are marked "Claude's call" and listed under open decisions. **Built as 3.8.6** (2026-11-29; tested in game as 3.8.6-test1 and test2). What was built, where it departs from this plan and what was measured in game are in `docs/how-it-works.md` (The guild war log). The open decisions below were built with Claude's picks and are still Joe's to change.
 
 It covers two backlog entries with one mechanism:
 - "Catch up on guildmates' kills and deaths missed while offline" (the map).
