@@ -218,6 +218,8 @@ The harness's first real catch: a garbled guild message with the grudge wording 
 
 **Road fading** (`RoadFading` tests, 3.7.12) extends that rule to roads: play-days pass with nothing walked, and no road ink may appear or get more opaque from one day to the next. Simulate play-days by setting `ns.db.play.days` *and* nudging `wow.H.now` by a second: `PlayNow()` caches per second, so without the nudge the clock silently doesn't move. Any rule that looks at neighbours (joins, scraps, loops, threads, smoothing) can break only-fade even when each piece fades correctly; the 3.7.12 prototype did exactly that and only a time-lapse showed it. `Roads` tests cover snapping, the lane merge, gap joins and loop folding.
 
+**`math.random` differs between Windows and Linux** (C `rand()`), so a seeded test can pass locally and fail on CI. 3.8.6's first release run stopped on two exchange tests for this; nothing was published. `test_sync_exchange.py` now installs one Lua generator, and `WARPATH_SEED=<n>` reruns it on other sequences: run a dozen seeds before trusting a test that depends on timing draws.
+
 Lessons from the 3.7.12 road work, worth keeping:
 - **Prove each new test can fail** by briefly reintroducing the bug. Three road tests passed against the bug on their first version (a test compared against its own setting; one never reached the state it checked; one was masked by another rule).
 - **Measure on drawn lines, not pixels.** A pixel-brightness check counted gold fading to silver as "brightening", because silver is paler.

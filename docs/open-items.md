@@ -34,6 +34,7 @@ Open:
 - Saved size at a large guild (1.75 MB for 30 days of 100 players in the harness).
 - The plan's open decisions (`docs/design/guild-sync-plan.md`), built with Claude's picks.
 - The haze sync's cost in a large guild; a 3.8.5 guildmate answers each hello reply with its haze.
+- A round with a second-choice relayer ends partial (found tracing a test, 2026-11-29): when the guildmate holding most is busy, you take the next replier, who may be a guildmate still catching up themselves, and the round ends with what they had. The rest comes at your next hello (login, or leaving a battleground). Nothing is lost; a fix would be going back to the busy one later.
 
 Only open things live here: work in progress and checks waiting on Joe. Close items when Joe confirms them; move shipped work to `how-it-works.md` and `CHANGELOG.txt`. Ideas and bugs nobody is working on yet go in `backlog.md`.
 
