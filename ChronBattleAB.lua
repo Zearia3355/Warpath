@@ -438,8 +438,8 @@ local function Row(i)
         BG.state.pick[KEY] = P.chosen and P.chosen.at or nil
         ns.Chron.Render()
     end)
-    r = { frame = f, band = Book.Solid(f, "BACKGROUND", BG.BAND, 0.55), pick = Book.Solid(f, "BACKGROUND", BG.PICK, 1, 1),
-        edge = Book.Solid(f, "BORDER", RUBRIC, 0.8), rule = Book.Solid(f, "BORDER", BG.LINE, 1),
+    r = { frame = f, band = Book.Solid(f, "BACKGROUND", BG.BAND, BG.BANDA), pick = Book.Solid(f, "BACKGROUND", BG.PICK, BG.PICKA, 1),
+        edge = Book.Solid(f, "BORDER", RUBRIC, 0.8), rule = Book.Solid(f, "BORDER", BG.LINE, BG.LINEA),
         date = Str(f, "friz", 13, INK), res = Str(f, "friz", 13, INK), resB = Book.Bold(Str(f, "friz", 13, RUBRIC)),
         len = Str(f, "friz", 13, INK), kbd = Str(f, "friz", 13, INK), bases = Str(f, "friz", 13, INK),
         lname = Str(f, "friz", 11, RUBRIC), medal = BG.Medal(f, ch, ox, oy) }

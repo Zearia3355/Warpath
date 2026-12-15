@@ -30,9 +30,10 @@ ns.ChronBattle = BG
 BG.DIM = { 150, 128, 96 }          -- a battleground still to come
 BG.BAR = { 120, 96, 66 }           -- a rate below your own
 BG.REP = { 70, 110, 60 }           -- the standing bar's fill
-BG.BAND = { 226, 198, 140 }        -- a match row that earned a laurel
-BG.PICK = { 226, 204, 160 }        -- the chosen row
-BG.LINE = { 225, 205, 168 }        -- a sheet's row rules
+BG.BAND, BG.BANDA = { 150, 34, 16 }, 0.08   -- a banded row (a laurel's, every other won-with row): the Ledger's band, fainter
+BG.PICK, BG.PICKA = { 150, 34, 16 }, 0.18   -- the chosen row: the Ledger's band (LG.BAND)
+BG.TRACK, BG.TRACKA = { 77, 56, 31 }, 0.16  -- a bar's empty track: faded ink, not cream
+BG.LINE, BG.LINEA = { 77, 56, 31 }, 0.28    -- a sheet's row rules: faded ink
 
 -- The spreads in order: the Record, then each battleground whose page is
 -- built (Battle.FIELDS' `live`). The guild's spread comes later.
@@ -218,11 +219,19 @@ end
 -- 3.8.5 and unused until now) down and right. Hover lifts it: the shadow
 -- falls further and the edge turns rubric. Not for anything that can't be
 -- pressed or scrolled: a page to come keeps the flat printed frame.
-BG.RAISED = { face = { 240, 218, 172 }, faceA = 0.5, edge = { 96, 62, 26 }, edgeA = 0.75, lip = { 255, 244, 214 }, lipA = 0.55,
-    low = { 120, 80, 36 }, lowA = 0.35, shadow = { 2, 3 }, lift = { 4, 6 }, margin = 16, cut = 26, size = 64 }
+-- The look as data, so renders can set options side by side (Joe,
+-- 2026-12-15: the first colours, cream, "not great, at all... should feel
+-- part of the book"). The face is the book's own paper (Book.Parchment, the
+-- same pixels as the page under it), toned by `tone`: nil (the page itself,
+-- lifted only by the shadow and edge), ADD (warmer by saturation, never
+-- toward white) or MOD (a heavier, darker card stock). Edge and lip in the
+-- book's inks and gilt.
+BG.RAISED = { style = "toned", add = { 34, 18, 0 }, mod = { 226, 206, 178 },
+    edge = { 77, 46, 18 }, edgeA = 0.85, lip = Book.GILT, lipA = 0.7, low = { 70, 40, 8 }, lowA = 0.45,
+    shadow = { 2, 3 }, lift = { 4, 6 }, margin = 16, cut = 26, size = 64 }
 local Raised = {}
 Raised.__index = Raised
-function BG.Raised(parent, layer)
+function BG.Raised(parent)
     local r = setmetatable({ sh = {}, edge = {} }, Raised)
     for i = 1, 9 do
         local t = parent:CreateTexture(nil, "BACKGROUND", nil, 1)
@@ -230,7 +239,8 @@ function BG.Raised(parent, layer)
         r.sh[i] = t
     end
     local R = BG.RAISED
-    r.face = Book.Solid(parent, "BACKGROUND", R.face, R.faceA, 2)
+    r.face = parent:CreateTexture(nil, "BACKGROUND", nil, 2)
+    r.tone = Book.Solid(parent, "BACKGROUND", R.add, 1, 3)
     for i = 1, 4 do r.edge[i] = Book.Solid(parent, "BORDER", R.edge, R.edgeA, 3) end
     r.lipT, r.lipL = Book.Solid(parent, "BORDER", R.lip, R.lipA, 2), Book.Solid(parent, "BORDER", R.lip, R.lipA, 2)
     r.lowB, r.lowR = Book.Solid(parent, "BORDER", R.low, R.lowA, 2), Book.Solid(parent, "BORDER", R.low, R.lowA, 2)
@@ -252,7 +262,19 @@ function Raised:Set(x0, y0, x1, y1, lifted)
             t:Show()
         end
     end
+    -- the face: the page's own paper over the shadow, then its tone
+    Book.Parchment(self.face, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
     Book.Box(self.face, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
+    local style = R.style
+    if style == "warm" or style == "toned" then
+        local c = style == "warm" and R.add or R.mod
+        self.tone:SetColorTexture(c[1] / 255, c[2] / 255, c[3] / 255, 1)
+        self.tone:SetBlendMode(style == "warm" and "ADD" or "MOD")
+        Book.Box(self.tone, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
+        self.tone:Show()
+    else
+        self.tone:Hide()
+    end
     local e = self.edge
     Book.Box(e[1], x0 + 1, y0, x1 - 1, y0 + 1)
     Book.Box(e[2], x0 + 1, y1 - 1, x1 - 1, y1)
@@ -263,13 +285,18 @@ function Raised:Set(x0, y0, x1, y1, lifted)
     Book.Box(self.lowB, x0 + 2, y1 - 2, x1 - 1, y1 - 1)
     Book.Box(self.lowR, x1 - 2, y0 + 2, x1 - 1, y1 - 2)
     local col = lifted and RUBRIC or R.edge
-    for _, t in ipairs(e) do t:SetColorTexture(col[1] / 255, col[2] / 255, col[3] / 255, lifted and 0.9 or R.edgeA) end
-    self:SetShown(true)
+    for _, t in ipairs(e) do t:SetColorTexture(col[1] / 255, col[2] / 255, col[3] / 255, lifted and 0.95 or R.edgeA) end
+    local lip, low = R.lip, R.low
+    for _, t in ipairs({ self.lipT, self.lipL }) do t:SetColorTexture(lip[1] / 255, lip[2] / 255, lip[3] / 255, R.lipA) end
+    for _, t in ipairs({ self.lowB, self.lowR }) do t:SetColorTexture(low[1] / 255, low[2] / 255, low[3] / 255, R.lowA) end
+    for _, t in ipairs(e) do t:Show() end
+    for _, t in ipairs({ self.face, self.lipT, self.lipL, self.lowB, self.lowR }) do t:Show() end
 end
 function Raised:SetShown(on)
     for _, t in ipairs(self.sh) do t:SetShown(on) end
     for _, t in ipairs(self.edge) do t:SetShown(on) end
     for _, t in ipairs({ self.face, self.lipT, self.lipL, self.lowB, self.lowR }) do t:SetShown(on) end
+    if not on then self.tone:Hide() end
 end
 function Raised:Lift(on) if self.rect then self:Set(self.rect[1], self.rect[2], self.rect[3], self.rect[4], on) end end
 
@@ -297,7 +324,7 @@ SBar.__index = SBar
 function BG.StandBar(parent)
     local b = setmetatable({}, SBar)
     b.edge = Book.Solid(parent, "ARTWORK", FADED, 0.55)
-    b.track = Book.Solid(parent, "ARTWORK", { 236, 216, 176 }, 0.9, 1)
+    b.track = Book.Solid(parent, "ARTWORK", BG.TRACK, BG.TRACKA, 1)
     b.fill = Book.Solid(parent, "ARTWORK", BG.REP, 1, 2)
     return b
 end
@@ -341,9 +368,9 @@ local function WonRow(w, i)
     local f = CreateFrame("Frame", nil, w.o[1])
     r = { frame = f, label = Str(f, "friz", 13, INK), weak = Str(f, "gari", 12, FADED), of = Str(f, "friz", 12, FADED),
         rate = Book.Bold(Str(f, "garb", 15, RUBRIC)), so = Str(f, "gari", 12, BG.DIM),
-        edge = Book.Solid(f, "ARTWORK", FADED, 0.5), track = Book.Solid(f, "ARTWORK", { 236, 216, 176 }, 0.9, 1),
+        edge = Book.Solid(f, "ARTWORK", FADED, 0.5), track = Book.Solid(f, "ARTWORK", BG.TRACK, BG.TRACKA, 1),
         fill = Book.Solid(f, "ARTWORK", RUBRIC, 1, 2), tick = Book.Solid(f, "ARTWORK", INK, 1, 3),
-        band = Book.Solid(f, "BACKGROUND", BG.BAND, 0.45), rule = Book.Solid(f, "BORDER", BG.LINE, 1) }
+        band = Book.Solid(f, "BACKGROUND", BG.BAND, BG.BANDA), rule = Book.Solid(f, "BORDER", BG.LINE, BG.LINEA) }
     w.rows[i] = r
     return r
 end
