@@ -637,6 +637,8 @@ local LIST = {
     { nil,         "share bytetest [name]",         "test which bytes survive the guild channel (and a whisper)", "Troubleshooting" },
     { nil,         "share ratetest",                "measure how fast the game lets addon messages out", "Troubleshooting" },
     { nil,         "share timetest [name]",         "compare server time with yours (and a guildmate's)", "Troubleshooting" },
+    -- test builds only (3.8.6-probe1 on): never in a release's .toc
+    { "bgprobe",   "bgprobe [log|art|clear]",      "battleground probe: what the client lets Warpath read in a match (test builds only)", "Troubleshooting", false, function(arg) if ns.BgProbe then ns.BgProbe.Command(arg) end end },
 }
 local GROUPS = { "Stats", "Map", "Grudges", "Kill screenshots", "Guild sharing", "Alerts", "Settings", "Data", "Troubleshooting" }
 

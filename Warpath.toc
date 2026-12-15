@@ -54,5 +54,6 @@ ChronWarpath.lua
 ChronBattle.lua
 ChronBattleAB.lua
 Options.lua
+BgProbe.lua
 Commands.lua
 Events.lua

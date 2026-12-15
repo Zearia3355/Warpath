@@ -15,6 +15,8 @@ Not seen in game before release, to check when they come up:
 
 Joe, 2026-12-15: "start working on implementing the battleground update, starting with Arathi Basin… on the table of contents page… have those grayed out and unclickable, and have Arathi Basin be the only active one." The design is `docs/design/battlegrounds-ux.md` and `battlegrounds-data.md`; what the client allows is `docs/design/battlegrounds-probe.md`. What's built: `docs/how-it-works.md` (Battleground matches; the chronicle's Battlegrounds tab).
 
+**The battleground probe rides along in the test builds** (Joe, 2026-12-15: "Add the probe back"): `BgProbe.lua` and `/warpath bgprobe`, unchanged from 3.8.6-probe3, so Warsong and Alterac matches gather what their pages need. **Before 3.9.0 is released, take `BgProbe.lua` out of `Warpath.toc` and its row out of `Commands.lua`'s LIST** (the file can stay in the repo; the release must not load it). Wanted from it: one Warsong Gulch and one Alterac Valley match, a base defended in Arathi.
+
 To check in game (needs a full restart: four new files):
 - The tab's label: "Battlegrounds" or "BGs" (measured in game).
 - One Arathi match from the gates: the record afterwards (`/warpath bg`), a base you claim, a base you assault, one you **defend** (never seen in a probe for Joe himself), dying at a base; `/warpath bg debug` mid-match shows the counts.

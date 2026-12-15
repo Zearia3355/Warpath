@@ -25,6 +25,8 @@ The chronicle's Battlegrounds tab
   about bases, the score, and the scoreboard when the match ends. It
   sends nothing and draws nothing on the battleground's map.
 - /warpath bg opens the tab.
+- Test builds only: the battleground probe (/warpath bgprobe) keeps
+  recording, as in 3.8.6-probe3. It is taken out before release.
 
 Your saved data: everything you had is kept. Battleground matches are
 recorded from this version on (nothing before it can be recovered).
