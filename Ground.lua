@@ -76,7 +76,7 @@ local function Tally(mapID, x, y, skipAfter)
         end
     elseif cfg.share then -- no log open (no guild yet, or it failed): pins, as before
         for _, g in ipairs(z.gmarks or {}) do
-            if g.x and g.y and Near(g.x, g.y) then
+            if g.x and g.y and Near(g.x, g.y) and (not ns.FromGuild or ns.FromGuild(g)) then
                 if g.kind == "K" then
                     if not (skipAfter and (g.t or 0) >= skipAfter) then gk = gk + 1 end
                 elseif g.kind == "D" then

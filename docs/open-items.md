@@ -1,5 +1,13 @@
 # Warpath open items
 
+## 3.8.7-test1 (allies step 1): built on branch `friends`, not in the game yet
+
+What it is: `docs/design/allies.md` (step 1) and `how-it-works.md` (The guild war log, 3.8.7). To check in game on Lethality:
+- The Guild spread: EcIipse's page without Thundertotem's people; "Former guilds" under the roster lists Thundertotem Waterhole (10 riders, November 16 to December 14); its arrow opens Thundertotem's page with "Back to EcIipse", and back.
+- Rows on Thundertotem's page have no class icons (its log never saved them); EcIipse's do, and keep them from now on.
+- `/reload` after a kill: no "your own war log" line in chat; the kill is still on EcIipse's page.
+- Game text runs ~11% wider: the former guild's name and its riders line must stay left of the arrow.
+
 ## 3.8.5 "The chronicle": released 2026-11-28
 
 Tag `3.8.5` on `main` (`746f36d`); CI run 46237941729 uploaded to CurseForge ("Success!") and GitHub Releases; listed on the CurseForge files page (Joe, 2026-11-28: "It's listed"). What changed and who decided it: `docs/how-it-works.md` (Chronicle, and the 2026-11-28 rows of the decision log).

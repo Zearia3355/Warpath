@@ -912,7 +912,10 @@ end
 Chron.pages.ledger = {
     Build = Build,
     Render = Render,
-    Open = function() LG.Invalidate() AskRoster() end,
+    Open = function()
+        LG.Invalidate() AskRoster()
+        if LG.WILDS.P7 then LG.WILDS.P7.open, LG.WILDS.P7.foff = nil, nil end -- the book opens on your own guild
+    end,
     Refresh = function() LG.Invalidate() end,
 }
 

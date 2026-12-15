@@ -30,13 +30,21 @@ local G = {
                head = 160, first = 186, step = 24, name = 606, slain = 940, fallen = 978,
                sub = 466, strip = { 612, 990, 556, 56 }, line = 600 },
     emblem = { foot = 650, air = 8, h = 192 },
+    -- 3.8.7: former guilds under the roster (tools/design/allies/mock.py's
+    -- `former`): the sub-head `head` below the frame's foot, each guild's
+    -- name `name` below it and `step` apart, its riders and dates `detail`
+    -- under the name, the arrow's square at `arrow`. With former guilds the
+    -- roster shows at most `roster` rows (it scrolls), so one always fits;
+    -- more than fit go a page at a time.
+    former = { head = 46, name = 30, detail = 18, step = 50, x = 106, arrow = 468, foot = 646, roster = 7,
+               back = 24, backX = 94 },
 }
 LG.WILDS = G
 
 -- A fitted frame's rect, window and bar for n rows (more than `max`
 -- scroll). g: the table's geometry (sheet/win x0, y0, x1; cord's x).
-local function Fitted(g, n)
-    local rows = math.max(1, math.min(n, g.max))
+local function Fitted(g, n, max)
+    local rows = math.max(1, math.min(n, max or g.max))
     local y1 = math.max(g.sheet[2] + 80, g.first + (rows - 1) * g.step + g.pad)
     local rect = { g.sheet[1], g.sheet[2], g.sheet[3], y1 }
     local win = { g.win[1], g.win[2], g.win[3], y1 - 4 }
@@ -355,6 +363,18 @@ local function Build7(F)
     LG.Sub(IR):Set("The guild's hours", R0, gl.sub, RR)
     P7.strip = LG.Strip(IR, gl.strip[1], gl.strip[2], gl.strip[3], gl.strip[4], "slain by the guild")
     P7.line = LG.Lines(IR, 15, Book.FADED2)
+    -- former guilds and the way back: on the page itself, so they show
+    -- with no guild too
+    local fb = CreateFrame("Frame", nil, L)
+    fb:SetAllPoints(L)
+    P7.fb, P7.frows = fb, {}
+    P7.fhead = LG.Sub(fb)
+    P7.fcount = Str(fb, "gari", 14, Book.FADED2)
+    local function Page(d) P7.foff = math.max(0, (P7.foff or 0) + d * (P7.fper or 1)) LG.Render() end
+    P7.fprev = LG.Arrow(fb, true, function() Page(-1) end)
+    P7.fnext = LG.Arrow(fb, false, function() Page(1) end)
+    P7.back = LG.Arrow(fb, true, function() P7.open = nil LG.Render() end)
+    P7.backText = Str(fb, "friz", 16, INK)
 end
 
 local function MateRow(sheet, win, i)
@@ -369,10 +389,10 @@ local function MateRow(sheet, win, i)
 end
 
 -- The roster in a frame fitted to it; returns the frame's foot.
-local function LayMates(guild)
+local function LayMates(guild, max)
     local g = G.guild
     local mates = guild.mates or {}
-    local rect, win, cord = Fitted(g, #mates)
+    local rect, win, cord = Fitted(g, #mates, max)
     local sheet = P7.roster:For(rect, win, cord)
     local ch, ox, oy = sheet.child, win[1], win[2]
     sheet:Clear()
@@ -440,32 +460,121 @@ local function LayGuildLands(guild)
     sheet:SetContent(#list > 0 and (y - gl.head + 12) or 0)
 end
 
+local function HideFormers()
+    P7.fhead:SetShown(false)
+    for _, x in ipairs({ P7.fcount, P7.fprev, P7.fnext, P7.back, P7.backText }) do x:Hide() end
+    for _, r in ipairs(P7.frows) do r.name:Hide() r.detail:Hide() r.arrow:Hide() end
+end
+
+local function FormerRow(i)
+    return Pool(P7.frows, i, function()
+        local r = { name = Str(P7.fb, "friz", 18, INK), detail = Str(P7.fb, "gari", 14, Book.FADED2) }
+        r.arrow = LG.Arrow(P7.fb, false, function() P7.open = r.id LG.Render() end)
+        return r
+    end)
+end
+
+-- The guilds this character was in, under y0 (the roster's foot, or the
+-- "no guild" line): as many as fit above the page's foot, the rest a page
+-- at a time. Returns the block's foot.
+local function LayFormers(list, y0)
+    local F = G.former
+    local n = #list
+    if n == 0 then return y0 end
+    local head = y0 + F.head
+    local fits = math.max(1, math.floor((F.foot - head - F.name - F.detail) / F.step) + 1)
+    local per = math.min(n, fits)
+    local off = P7.foff or 0
+    if off >= n then off = 0 end
+    off = off - off % per
+    P7.foff, P7.fper = off, per
+    local paging = n > per
+    local x1 = LR - 4
+    if paging then
+        Set(P7.fcount, (off + 1) .. "\226\128\147" .. math.min(n, off + per) .. " of " .. n)
+        Put(P7.fcount, F.arrow - 44, head, "r")
+        P7.fcount:Show()
+        LG.PlaceArrow(P7.fprev, true, F.arrow - 36, head - 18)
+        LG.PlaceArrow(P7.fnext, false, F.arrow, head - 18)
+        P7.fprev:SetShown(off > 0)
+        P7.fnext:SetShown(off + per < n)
+        x1 = F.arrow - 54 - Wpx(P7.fcount)
+    end
+    P7.fhead:Set("Former guilds", L0, head, x1)
+    P7.fhead:SetShown(true)
+    local y = head + F.name
+    for k = 1, per do
+        local e = list[off + k]
+        local r = FormerRow(k)
+        local text = e.name or "?"
+        while #text > 2 and Book.Measure("friz", 18, text) > F.arrow - 14 - F.x do text = LG.Shorten(text) end
+        Set(r.name, text)
+        Put(r.name, F.x, y, "l")
+        local d = e.riders .. (e.riders == 1 and " rider" or " riders")
+        if e.first and e.last then
+            local a, b = LG.Day(e.first, "short"), LG.Day(e.last, "short")
+            d = d .. " \194\183 " .. (a == b and a or (a .. " to " .. b))
+        end
+        Set(r.detail, d)
+        Put(r.detail, F.x, y + F.detail, "l")
+        r.id = e.id
+        LG.PlaceArrow(r.arrow, false, F.arrow, y - 14)
+        r.name:Show() r.detail:Show() r.arrow:Show()
+        y = y + F.step
+    end
+    return y - F.step + F.detail + 8
+end
+
+-- Under a former guild's roster: the arrow back to the page you came from.
+local function LayBack(foot)
+    local F = G.former
+    local id = ns.Log and ns.Log.GuildId and ns.Log.GuildId()
+    local name = id and id:match("^guild:[^:]*:(.+)$")
+    local text = name and ("Back to " .. name) or "Back"
+    while #text > 10 and Book.Measure("friz", 16, text) > LR - F.backX - 40 do text = LG.Shorten(text) end
+    LG.PlaceArrow(P7.back, true, F.backX, foot + F.back)
+    Set(P7.backText, text)
+    Put(P7.backText, F.backX + 32, foot + F.back + 18, "l")
+    P7.back:Show() P7.backText:Show()
+    return foot + F.back + 34
+end
+
 local function Render7(F, ctx)
-    local guild = ctx.s.guild or { mates = {}, lands = {}, hours = {} }
-    local inGuild = guild.inGuild or #(guild.mates or {}) > 1
+    HideFormers()
+    local formers = ns.Ledger.Formers and ns.Ledger.Formers() or {}
+    local here = ctx.s.guild or { mates = {}, lands = {}, hours = {} }
+    local open, guild = nil, here
+    for _, f in ipairs(formers) do if f.id == P7.open then open = f end end
+    if open then guild = ns.Ledger.Former(open.id) or here end
+    if guild == here then open, P7.open = nil, nil end
+    local inGuild = open or here.inGuild or #(here.mates or {}) > 1
     for _, f in ipairs(P7.inner) do f:SetShown(inGuild and true or false) end
     P7.none:SetShown(not inGuild)
     if not inGuild then
         Set(P7.none, ctx.who .. " rides with no guild.")
         Put(P7.none, CX, G.guild.none, "m")
+        LayFormers(formers, G.guild.none)
         return
     end
     local g, gl = G.guild, G.glands
     local since = guild.first and ("  \194\183  since " .. LG.Day(guild.first, "short")) or ""
     -- from the guild's war log (guild sync), the same on every character;
-    -- before it, only what reached this one
-    P7.kicker:Set((guild.log and "The guild's war log" or ("As it reached " .. ctx.who)) .. since,
+    -- before it, only what reached this one; a former guild by its name
+    P7.kicker:Set(open and (open.name .. " \194\183 a former guild")
+        or ((guild.log and "The guild's war log" or ("As it reached " .. ctx.who)) .. since),
         CX, g.kicker, 28, L0 - 6, LR + 4)
     -- the heads are laid out at each draw, with the faces as they measure now
     LG.HeadPair(P7.landHeads[1], "SLAIN", gl.slain, P7.landHeads[2], "FALLEN", gl.fallen, gl.head,
         P7.lands.child, gl.win[1], gl.win[2])
-    local foot = LayMates(guild)
+    local foot = LayMates(guild, (open or #formers > 0) and G.former.roster or nil)
+    foot = open and LayBack(foot) or LayFormers(formers, foot)
     PlaceEmblem(P7.blades, CX, foot)
     LayGuildLands(guild)
     P7.strip:Set(guild.hours or {})
     local mixed = false
     for _, e in ipairs(guild.mates or {}) do if e.pins then mixed = true break end end
-    P7.line:Set(not guild.log and ("Only what reached " .. ctx.who .. " while in the field is written here.")
+    P7.line:Set(open and "Every guildmate's war, as the guild's log held it."
+        or not guild.log and ("Only what reached " .. ctx.who .. " while in the field is written here.")
         or mixed and "Rows marked \226\128\156as it reached you\226\128\157 count only the pins that reached you."
         or "Every guildmate's war, as the guild's log holds it.", RCX, gl.line, LG.LINE_W, 18)
 end

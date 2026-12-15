@@ -772,7 +772,8 @@ function Receive(prefix, text, channel, sender, replay)
         local g = { kind = kind, x = x, y = y, t = time(), from = from, full = full, id = liveId }
         -- guild sync: from a group member who isn't on the guild roster (or
         -- before the roster loaded): pinned, never filed as the guild's
-        if not Roster.FromGuild(channel, sender) then g.ng = true diag.notGuild = (diag.notGuild or 0) + 1 end
+        if not Roster.FromGuild(channel, sender) then g.ng = true diag.notGuild = (diag.notGuild or 0) + 1
+        else g.gc = ns.Log and ns.Log.GuildId and ns.Log.GuildId() or nil end -- 3.8.7: whose guild it was
         -- 3.8.5: the victim's name and class on a kill pin, for the Ledger.
         -- A sender before 3.8.5 sends no class; before 3.7, no name.
         if kind == "K" then
@@ -863,5 +864,15 @@ ns.Share = Share
 ns.shareStats = shareStats
 ns.Wire = Wire
 ns.Roster = Roster
--- Was this pin filed from the guild (not a group member outside it)?
-ns.FromGuild = function(g) return type(g) == "table" and not g.ng end
+-- Is this pin the guild's you're in now? Not from a group member outside
+-- it (g.ng); from 3.8.7 stamped with the guild it came in (g.gc), and one
+-- from before, unstamped, only when its sender is on today's roster: 3.8.6
+-- counted an old guild's pins as the new one's. The map draws every pin,
+-- whatever this says, until it fades. onRoster: a set of roster names
+-- (Roster.Key) to judge by, in place of the client's roster.
+ns.FromGuild = function(g, onRoster)
+    if type(g) ~= "table" or g.ng then return false end
+    if g.gc then return g.gc == (ns.Log and ns.Log.GuildId and ns.Log.GuildId()) end
+    if onRoster then return onRoster[NameKey(g.full or g.from)] == true or onRoster[NameKey(g.from)] == true end
+    return Roster.Known(g.full or g.from) == true
+end

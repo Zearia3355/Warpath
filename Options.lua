@@ -95,6 +95,13 @@ local NEW_IN = {
     "Ground warnings count the guild's fighting with yours.",
     "They stay on screen longer.",
   } },
+  { "3.8.7", {
+    "A guild you leave no longer shows on your new guild's page.",
+    "The Guild page lists your former guilds; open one to see it.",
+    "Your own war log is kept with or without a guild.",
+    "Fixed: changing guild while logged in left gaps.",
+    "Fixed: a small guild's log could follow you to a new guild.",
+  } },
 }
 
 local Older = ns.VersionOlder

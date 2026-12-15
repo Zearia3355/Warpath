@@ -513,12 +513,15 @@ class Circles(unittest.TestCase):
         self.assertEqual(w.eval("({ns.Log.Me()})[4]"), 1)  # filed now, numbered 1
         self.assertIn("tester=1/0/0", tally(w))
 
-    def test_no_guild_files_nothing(self):
+    def test_no_guild_files_nothing_in_a_guild_circle(self):
+        # 3.8.7: only in your own circle (Allies tests), never a guild's
         w = boot(guild=None, roster=[], settle=20)
         self.assertTrue(w.eval("ns.Log.Status().decided"))
         mint(w, n=2)
         self.assertIsNone(w.eval("ns.Log.Circle()"))
-        self.assertIsNone(w.eval("next(WarpathGlobal.log.circles)"))
+        w.fire("PLAYER_LOGOUT")
+        self.assertEqual(w.eval("(function() local o = {} for id in pairs(WarpathGlobal.log.circles) do o[#o + 1] = id end return table.concat(o, ',') end)()"),
+                         "allies:Horde")
 
     def test_leaving_hides_and_rejoining_picks_it_up(self):
         w = boot()
@@ -931,6 +934,478 @@ class LargeGuild(unittest.TestCase):
               f"WarpathGlobal {size / 1024:.0f} KB ({size / total:.1f} bytes an event), {consts} distinct constants "
               f"({consts / 262144:.2%} of the limit), {days} day strings; {timing}", file=sys.stderr)
         self.__class__.measured = (size, consts, days)
+
+
+# ---------------------------------------------------------------------------
+# 3.8.7, docs/design/allies.md step 1: the three faults, your own circle,
+# former guilds, class and level. tools/harness/mutate_log.py puts each bug
+# back and checks these fail.
+
+
+def switch(w, guild, roster=None, settle=8):
+    """The player changes guild (None: leaves) without logging out."""
+    w.H.player.guild = guild
+    if roster is not None:
+        w.run(roster_lua(roster))
+    w.fire("PLAYER_GUILD_UPDATE")
+    w.fire("GUILD_ROSTER_UPDATE")
+    w.advance(settle)
+
+
+def own_rows(w, which="own", key=None):
+    """Your events in a circle as "session:num:victim:x" (x to 1 place), sorted."""
+    c = "ns.Log.OwnCircle()" if which == "own" else "ns.Log.Mem()"
+    k = lua_str(key) if key else "ns.Log.Key(ns.Log.Me())"
+    return w.eval(f"""(function() local c = {c} if not c then return "" end
+        local o = c.byKey[{k}] if not o then return "" end
+        local out = {{}}
+        for s, recs in pairs(o.sess) do for n, rec in pairs(recs) do
+            local e = ns.LogPack.Unpack(rec, s)
+            local p = e.person and o.pmap[e.person] and ns.LogPack.ReadPerson(c.people[o.pmap[e.person]])
+            out[#out + 1] = string.format("%d:%d:%s:%.1f", s, n, p and p.name or "-", e.x)
+        end end
+        table.sort(out) return table.concat(out, " ") end)()""")
+
+
+def mates(w, expr="ns.Ledger.Stats(ns.db, ns.gdb).guild"):
+    return w.eval(f"""(function() local g = {expr} local out = {{}}
+        for _, e in ipairs(g.mates) do out[#out + 1] = e.name .. "=" .. e.kills .. "/" .. e.deaths end
+        table.sort(out) return table.concat(out, " ") end)()""")
+
+
+def strip_387(path):
+    """A 3.8.7 account file in 3.8.6's shape: no own circle, no guild record,
+    no class or level."""
+    w = Wow(saved_global=path, **({"addon_dir": ADDON_DIR} if ADDON_DIR else {}))
+    w.run("""local L = WarpathGlobal.log
+        for id in pairs(L.circles) do if id:match("^allies:") then L.circles[id] = nil end end
+        for _, ch in pairs(L.chars) do ch.guilds = nil end
+        for _, sv in pairs(L.circles) do for _, so in ipairs(sv.o or {}) do so.k, so.l = nil, nil end end""")
+    text, _ = serialise(w, "WarpathGlobal")
+    out = TMP / f"386-{random.randrange(1 << 30)}.lua"
+    out.write_text("WarpathGlobal = " + text + "\n", encoding="utf-8")
+    return out
+
+
+def guild_pin(w, sender, victim="Thrall", x=0.4, y=0.6):
+    msg = f"1|K|1448|{x:.2f}|{y:.2f}|" + "|".join(["", "1", "1", "", "", "", "", "", victim])
+    w.run(f"ns.OnComm('WARPATH', {lua_str(msg)}, 'GUILD', {lua_str(sender)})")
+    w.advance(3)
+
+
+class OldGuildPins(unittest.TestCase):
+    """Fault 1: saved guild pins didn't say whose guild they came from."""
+
+    def test_an_old_guilds_pins_leave_the_new_guilds_counts_but_stay_on_the_map(self):
+        w = boot(roster=ROSTER + ["Old Mate"])
+        guild_pin(w, "Old Mate", victim="Garrosh", x=0.3)
+        self.assertEqual(w.eval("ns.db.maps[1448].gmarks[1].gc"), CIRCLE)
+        self.assertIn("Old Mate=1/0", mates(w))
+        # an unstamped pin from 3.8.6: counted while its sender is on the roster
+        w.run("table.insert(ns.db.maps[1448].gmarks, { kind = 'K', x = 0.5, y = 0.6, t = time(), from = 'Bob Smith', full = 'Bob Smith' })")
+        w.run("table.insert(ns.db.maps[1448].gmarks, { kind = 'K', x = 0.5, y = 0.6, t = time(), from = 'Gone Guy', full = 'Gone Guy' })")
+        self.assertIn("Bob Smith=1/0", mates(w))
+        self.assertNotIn("Gone Guy", mates(w))
+        switch(w, "Other Guild", ["Tester", "Zed"])
+        self.assertEqual(w.eval("ns.Log.Circle()"), "guild:Horde:Other Guild")
+        rows = mates(w)
+        for name in ("Old Mate", "Bob Smith", "Gone Guy"):
+            self.assertNotIn(name, rows)
+        self.assertEqual(w.eval("ns.Ledger.Stats(ns.db, ns.gdb).lands[1448].gkills"), 0)
+        self.assertEqual(w.eval("select(2, ns.LogView.Near(1448, 0.4, 0.6, 50))"), 0)  # ground warnings
+        self.assertEqual(w.eval("#ns.db.maps[1448].gmarks"), 3)  # nothing deleted: the map draws them till they fade
+        guild_pin(w, "Zed", victim="Vol'jin", x=0.6)
+        self.assertIn("Zed=1/0", mates(w))
+        self.assertEqual(w.eval("ns.Ledger.Stats(ns.db, ns.gdb).lands[1448].gkills"), 1)
+
+
+class GuildChangeSessions(unittest.TestCase):
+    """Fault 2: a guild change mid-session went on counting the session."""
+
+    def test_a_guild_change_starts_a_new_session_with_no_holes(self):
+        w = boot(roster=ROSTER + ["Zed"])
+        mint(w, n=3)
+        _, inst, s1, n1 = w.eval("{ ns.Log.Me() }").values()
+        self.assertEqual(n1, 3)
+        w.H.now += 30
+        switch(w, "Other Guild", ["Tester", "Zed"])
+        mint(w, n=2, victim="Garrosh")
+        _, _, s2, n2 = w.eval("{ ns.Log.Me() }").values()
+        self.assertGreater(s2, s1)
+        self.assertEqual(n2, 2)
+        # the old guild's copy of the first session was closed as you left
+        self.assertTrue(w.eval(f"""(function() for _, so in ipairs(WarpathGlobal.log.circles[{lua_str(CIRCLE)}].o) do
+            if so.id == {lua_str(inst)} then return so.c ~= nil end end end)()"""))
+        self.assertEqual(status(w, "holes"), 0)
+        self.assertNotIn(f"{s1}:", own_rows(w, "guild"))           # the old session isn't the new guild's
+        self.assertEqual(own_rows(w, "guild").count(f"{s2}:"), 2)  # 1 and 2
+        self.assertEqual(w.eval("ns.Log.MyClosed()"), 0)  # nothing of yours closed in this guild
+        # and back, in the same second: a third session, never an id reused
+        switch(w, "Test Guild", ROSTER, settle=3)
+        _, _, s3, n3 = w.eval("{ ns.Log.Me() }").values()
+        self.assertGreater(s3, s2)
+        self.assertEqual(n3, 0)
+        key = "tester@" + inst
+        self.assertEqual(w.eval(f"ns.Log.Closed({lua_str(key)}, {s1})"), 3)  # the first guild's session ended at 3
+        self.assertEqual(list(w.eval("{ ns.Log.MyClosed() }").values()), [s1, 3])
+        mint(w, n=1)
+        self.assertEqual(status(w, "holes"), 0)
+        self.assertEqual(w.eval(f"ns.Log.Closed({lua_str(key)}, {s3})"), None)  # this session stays open
+        # your own circle holds all three, the finished ones closed
+        rows = own_rows(w)
+        self.assertEqual([rows.count(f"{s}:") for s in (s1, s2, s3)], [3, 2, 1])
+        self.assertEqual(w.eval(f"ns.Log.OwnCircle().byKey[{lua_str(key)}].closed[{s2}]"), 2)
+
+
+class SmallGuildCarry(unittest.TestCase):
+    """Fault 3: a small guild's log followed you into the next guild."""
+
+    def old_log(self, others):
+        a = boot(guild="Old Name", roster=["Tester"] + others)
+        old = "guild:Horde:Old Name"
+        mint(a, n=2)  # you are in the old log
+        for i, o in enumerate(others):
+            file(a, o, f"i{i}", a.H.now, pack_events(a, kills(a, 1, a.H.now - 100), a.H.now), circle=old)
+        path, _, _ = save_global(a, "small")
+        return a, path
+
+    def test_you_and_one_other_never_carry(self):
+        a, path = self.old_log(["Bob Smith"])
+        b = boot(guild="New Name", roster=["Tester", "Zed"], saved_global=path, now=a.H.now + 600)
+        self.assertNotIn("bobsmith", tally(b))
+        b2 = boot(guild="New Name", roster=["Tester", "Bob Smith"], saved_global=path, now=a.H.now + 600)
+        self.assertNotIn("bobsmith", tally(b2))  # one other alone: unsure, so nothing carries
+
+    def test_two_others_of_two_on_the_roster_still_carry(self):
+        a, path = self.old_log(["Bob Smith", "Ann Lee"])
+        b = boot(guild="New Name", roster=["Tester", "Bob Smith", "Ann Lee"], saved_global=path, now=a.H.now + 600)
+        self.assertIn("bobsmith=1/0/0", tally(b))
+        c = boot(guild="New Name", roster=["Tester", "Zed"], saved_global=path, now=a.H.now + 600)
+        self.assertNotIn("bobsmith", tally(c))
+
+
+class OwnCircle(unittest.TestCase):
+    """Your own events in allies:<faction>, in any guild or none."""
+
+    def test_your_events_go_to_both_circles_with_one_identity(self):
+        w = boot()
+        mint(w, n=3)
+        self.assertEqual(w.eval("ns.Log.OwnCircle().id"), "allies:Horde")
+        self.assertEqual(own_rows(w), own_rows(w, "guild"))
+        self.assertEqual(own_rows(w).count(":Thrall:"), 1)
+
+    def test_with_no_guild_your_events_are_still_kept(self):
+        w = boot(guild=None, roster=[], settle=20)
+        mint(w, n=2)
+        self.assertEqual(own_rows(w).count(":"), 2 * 3)
+        path, _, _ = save_global(w, "noguild")
+        w2 = boot(guild=None, roster=[], saved_global=path, now=w.H.now + 60, settle=20)
+        self.assertEqual(own_rows(w2).count(" ") + 1, 2)
+        self.assertIsNone(w2.eval("ns.Log.Circle()"))
+        self.assertIsNone(w2.eval("ns.Log.Tally()"))
+
+    def test_sharing_off_keeps_nothing(self):
+        w = boot()
+        w.run("ns.cfg.share = false")
+        mint(w, n=2)
+        self.assertEqual(own_rows(w), "")
+
+    def test_a_character_with_no_guild_is_seeded_into_it(self):
+        w = boot(guild=None, roster=[], db=SEED_DB, settle=20)
+        self.assertEqual(w.eval("WarpathGlobal.log.chars.tester.seed"), 0)  # no guild seed (decision 3)
+        f = w.eval("ns.Log.OwnCircle().byKey['tester@seed'].fold")
+        self.assertEqual((f.kills, f.deaths), (37, 8))
+
+    def test_a_guild_seed_is_copied_not_rebuilt(self):
+        w = boot(db=SEED_DB)
+        a = w.eval("ns.Log.OwnCircle().byKey['tester@seed'].foldRaw")
+        self.assertEqual(a, w.eval("ns.Log.Mem().byKey['tester@seed'].foldRaw"))
+
+    def test_first_run_fills_from_every_guild_of_the_faction_and_nothing_else(self):
+        a = boot(guild="Old Guild", roster=["Tester", "Bob Smith"], db=SEED_DB)
+        mint(a, n=1, victim="Alpha", x=0.1)
+        file(a, "Bob Smith", "bob1", a.H.now, pack_events(a, kills(a, 2, a.H.now - 100), a.H.now), circle="guild:Horde:Old Guild")
+        p1, _, _ = save_global(a, "fill1")
+        b = boot(name="Derelect", guild="Other Guild", roster=["Derelect", "Zed"], saved_global=p1, now=a.H.now + 60)
+        mint(b, n=1, victim="Beta", x=0.9)
+        file(b, "Zed", "zed1", b.H.now, pack_events(b, kills(b, 1, b.H.now - 50), b.H.now), circle="guild:Horde:Other Guild")
+        p2, _, _ = save_global(b, "fill2")
+        c = boot(name="Allyx", guild="Alliance Guild", faction="Alliance", roster=["Allyx"], saved_global=p2, now=b.H.now + 60)
+        mint(c, n=1, victim="Gamma")
+        p3 = strip_387(save_global(c, "fill3")[0])  # as 3.8.6 left it: no own circle yet
+        w = boot(guild="Old Guild", roster=["Tester", "Bob Smith"], db=SEED_DB, saved_global=p3, now=c.H.now + 60)
+        names = w.eval("""(function() local o = {} for _, x in ipairs(ns.Log.OwnCircle().origins) do o[#o + 1] = x.key:gsub("@.*", "@") .. (x.install == "seed" and "seed" or "") end
+            table.sort(o) return table.concat(o, " ") end)()""")
+        self.assertEqual(names, "derelect@ tester@ tester@seed")  # yours from both guilds; no Bob, no Zed, no Alliance
+        self.assertIn("Alpha", own_rows(w))
+        self.assertIn("Beta", own_rows(w, key="derelect@" + w.eval("WarpathGlobal.log.install")))
+        self.assertIsNone(w.eval("WarpathGlobal.log.circles['allies:Alliance']"))
+        # the guild logs are untouched by it
+        self.assertNotIn("derelect", tally(w))
+
+    def test_remapped_people_keep_their_names(self):
+        a = boot(guild="Guild A", roster=["Tester"])
+        mint(a, n=1, victim="Alpha", x=0.1)
+        p1, _, _ = save_global(a, "remap1")
+        b = boot(guild="Guild B", roster=["Tester"], saved_global=p1, now=a.H.now + 600)
+        mint(b, n=1, victim="Beta", x=0.9)
+        mint(b, n=1, victim="Alpha", x=0.2)
+        p2 = strip_387(save_global(b, "remap2")[0])
+        w = boot(guild="Guild B", roster=["Tester"], saved_global=p2, now=b.H.now + 600)
+        rows = own_rows(w).split(" ")
+        self.assertEqual(len(rows), 3)
+        for r in rows:
+            name, x = r.split(":")[2], float(r.split(":")[3])
+            self.assertEqual(name, "Alpha" if x < 0.5 else "Beta", rows)
+
+    def test_an_unchanged_record_repacks_to_the_same_bytes(self):
+        w = boot()
+        recs = pack_events(w, [dict(num=1, t=w.H.now + 5, kind="K", map=1448, x=0.1234, y=0.987, person=3, lv=61, tier=2, feat="clutch"),
+                               dict(num=2, t=w.H.now - 7, kind="D", pvp="true", map=1440, x=0.5, y=0.5, person=1, lv=-1, streak=4)], w.H.now)
+        same = w.eval(f"""(function() local out = {{}} for _, r in ipairs(ns.LogPack.Split({lua_str(recs)})) do
+            out[#out + 1] = ns.LogPack.Pack(ns.LogPack.Unpack(r, {w.H.now}), {w.H.now}) end return table.concat(out) end)()""")
+        self.assertEqual(same, recs)
+
+    def test_an_error_in_your_circle_leaves_the_guilds_alone(self):
+        w = Wow(player={"name": "Tester", "guild": "Test Guild", "faction": "Horde"}, **({"addon_dir": ADDON_DIR} if ADDON_DIR else {}))
+        w.run(roster_lua(ROSTER))
+        w.run("WarpathGlobal = { log = { v = 1, install = 'abcdefgh', chars = {}, circles = { ['allies:Horde'] = { v = 1, people = '\\255\\255', o = {}, days = {} } } } }")
+        w.login()
+        self.assertEqual(len([l for l in w.chat if "your own war log" in l]), 1, w.chat)
+        self.assertIsNone(w.eval("ns.Log.OwnCircle()"))
+        mint(w, n=2)
+        self.assertIn("tester=2/0/0", tally(w))
+        w.fire("PLAYER_LOGOUT")
+        self.assertTrue(w.eval("WarpathGlobal.log.circles['allies:Horde'].people == '\\255\\255'"))  # left as it was
+
+    def test_nothing_of_your_own_circle_is_ever_sent(self):
+        import test_sync_exchange as X
+        old = boot(name="Ann", last="Lee", guild="Old Guild", roster=["Ann Lee", "Bob Smith"])
+        mint(old, n=4, victim="Zmarkold")
+        path = strip_387(save_global(old, "nothing-sent")[0])  # as 3.8.6 left it: the first run fills
+        g = X.Guild(["Ann Lee", "Cid Roe"], now=old.H.now + 600)
+        ann = g.join("Ann Lee", saved_global=path)
+        self.assertIn("Zmarkold", own_rows(ann))         # your own circle has the old guild's events
+        X.kill(ann, "Freshkill")
+        cid = g.join("Cid Roe")
+        g.step(240)
+        ann_key = "annlee@" + ann.eval("WarpathGlobal.log.install")
+        self.assertGreater(X.held(cid, "Ann Lee"), 0)     # the exchange ran
+        self.assertIn("Freshkill", own_rows(cid, "guild", key=ann_key))
+        self.assertNotIn("Zmarkold", own_rows(cid, "guild", key=ann_key))
+        self.assertEqual(ann.eval("ns.Log.Fingerprint()"), cid.eval("ns.Log.Fingerprint()"))
+        for _, _, _, raw in g.sent(sender="Ann Lee"):
+            self.assertNotIn(b"Zmarkold", raw)
+            self.assertNotIn(b"allies", raw)
+
+
+class Upgrade386(unittest.TestCase):
+    """3.8.6's saved log upgrades with nothing lost; 3.8.6 still loads 3.8.7's."""
+
+    def make(self):
+        a = boot(db=SEED_DB)
+        mint(a, n=3)
+        file(a, "Bob Smith", "abc", a.H.now, pack_events(a, kills(a, 2, a.H.now - 100), a.H.now), people(a, {1: ("Thrall", "SHAMAN")}))
+        return a, strip_387(save_global(a, "u386")[0])
+
+    def test_a_386_file_upgrades_and_reloads(self):
+        a, p386 = self.make()
+        db = save_char(a, "u386")
+        before = (tally(a), a.eval("ns.Log.Fingerprint()"))
+        w = boot(db=None, saved=db, saved_global=p386, now=a.H.now + 60)
+        self.assertEqual((tally(w), w.eval("ns.Log.Fingerprint()")), before)
+        own = own_rows(w)
+        self.assertEqual(own.count(":"), 3 * 3)
+        path, _, _ = save_global(w, "u387")
+        self.assertTrue(w.eval("WarpathGlobal.log.circles['allies:Horde'].filled"))
+        w2 = boot(saved=db, saved_global=path, now=w.H.now + 60)
+        self.assertEqual((tally(w2), w2.eval("ns.Log.Fingerprint()")), before)
+        self.assertEqual(own_rows(w2), own)
+        self.assertIsNotNone(w2.eval("ns.Log.OwnCircle().byKey['tester@seed']"))
+        self.assertEqual(w2.eval("WarpathGlobal.log.v"), 1)
+
+    def test_386_still_reads_a_387_file(self):
+        import subprocess
+        d = TMP / "addon-3.8.6"
+        if not d.exists():
+            repo = Path(__file__).resolve().parents[2]
+            try:
+                tar = subprocess.run(["git", "-C", str(repo), "archive", "--format=tar", "3.8.6"], capture_output=True, check=True).stdout
+            except (subprocess.CalledProcessError, FileNotFoundError):
+                self.skipTest("tag 3.8.6 isn't here")
+            import io, tarfile
+            tarfile.open(fileobj=io.BytesIO(tar)).extractall(d)
+        a = boot(db=SEED_DB)
+        mint(a, n=2)
+        before = tally(a)
+        path, _, _ = save_global(a, "for386")
+        w = Wow(saved_global=path, player={"name": "Tester", "guild": "Test Guild", "faction": "Horde"}, addon_dir=d)
+        w.run(roster_lua(ROSTER))
+        w.H.now = a.H.now + 60
+        w.login(settle=10)
+        self.assertIsNone(w.H.errors)
+        self.assertEqual(tally(w), before)
+
+
+class ClassAndLevel(unittest.TestCase):
+    def test_saved_per_originator_from_the_client_and_the_roster(self):
+        w = boot()
+        w.H.player["class"], w.H.player.level = "WARRIOR", 58
+        w.run('__H.roster[2][3] = 44 __H.roster[2][4] = "ROGUE"')
+        mint(w, n=1)
+        file(w, "Bob Smith", "abc", w.H.now, pack_events(w, kills(w, 1, w.H.now - 100), w.H.now))
+        w.run("ns.Log.NoteRoster()")
+        path, _, _ = save_global(w, "looks")
+        text = path.read_text(encoding="utf-8")
+        self.assertIn('["k"] = "ROGUE"', text)
+        self.assertIn('["l"] = 44', text)
+        self.assertIn('["k"] = "WARRIOR"', text)
+        # in another guild, the old one's rows keep them
+        w2 = boot(guild="Other Guild", roster=["Tester"], saved_global=path, now=w.H.now + 60)
+        f = w2.eval("ns.Log.Formers()[1].id")
+        row = w2.eval(f"""(function() for _, e in ipairs(ns.Ledger.Former({lua_str(f)}).mates) do
+            if e.name == "Bob Smith" then return e.class .. "/" .. e.level end end end)()""")
+        self.assertEqual(row, "ROGUE/44")
+
+
+class FormerGuilds(unittest.TestCase):
+    def two_guilds(self):
+        a = boot(guild="Old Guild", roster=["Tester", "Bob Smith"])
+        mint(a, n=2)
+        file(a, "Bob Smith", "abc", a.H.now - 3 * DAY, pack_events(a, kills(a, 3, a.H.now - 3 * DAY + 10), a.H.now - 3 * DAY),
+             circle="guild:Horde:Old Guild")
+        path, _, _ = save_global(a, "former")
+        return a, path
+
+    def test_listed_read_only_and_opened_without_changing_the_guild(self):
+        a, path = self.two_guilds()
+        w = boot(saved_global=path, now=a.H.now + 600)
+        before = serialise(w, "WarpathGlobal.log.circles['guild:Horde:Old Guild']")[0]
+        f = w.eval("ns.Log.Formers()")
+        self.assertEqual(len(f), 1)
+        e = f[1]
+        self.assertEqual((e.id, e.name, e.riders), ("guild:Horde:Old Guild", "Old Guild", 2))
+        self.assertEqual(e.first, a.H.now - 3 * DAY + 10)
+        sent = w.eval("#__H.sent")
+        g = w.eval("ns.Ledger.Former('guild:Horde:Old Guild')")
+        self.assertEqual(mates(w, "ns.Ledger.Former('guild:Horde:Old Guild')"), "Bob Smith=3/0 Tester=2/0")
+        self.assertEqual(w.eval("ns.Log.Circle()"), CIRCLE)
+        self.assertEqual(serialise(w, "WarpathGlobal.log.circles['guild:Horde:Old Guild']")[0], before)
+        w.fire("PLAYER_LOGOUT")
+        self.assertEqual(serialise(w, "WarpathGlobal.log.circles['guild:Horde:Old Guild']")[0], before)
+        self.assertEqual(w.eval("#__H.sent"), sent)
+        self.assertTrue(g)
+
+    def test_from_386_data_with_no_guild_and_never_another_faction(self):
+        a, path = self.two_guilds()
+        p386 = strip_387(path)  # chars.tester has last = the old guild, no guilds record
+        w = boot(guild=None, roster=[], saved_global=p386, now=a.H.now + 600, settle=20)
+        self.assertEqual([x.name for x in w.eval("ns.Log.Formers()").values()], ["Old Guild"])
+        h = boot(name="Tester", faction="Alliance", guild="Old Guild", saved_global=p386, now=a.H.now + 600)
+        self.assertEqual(len(h.eval("ns.Log.Formers()")), 0)
+
+    def test_the_guild_youre_in_is_never_a_former_one(self):
+        a, path = self.two_guilds()
+        w = boot(guild="Old Guild", roster=["Tester", "Bob Smith"], saved_global=path, now=a.H.now + 600)
+        self.assertEqual(len(w.eval("ns.Log.Formers()")), 0)
+
+
+def book(guild="Test Guild", roster=ROSTER, saved_global=None, now=None, name="Tester"):
+    """A client with real text metrics (book_render), for page geometry."""
+    import book_render as B
+    typ = B.Type("repo")
+    w = Wow(saved_global=saved_global, player={"name": name, "guild": guild, "faction": "Horde"},
+            **({"addon_dir": ADDON_DIR} if ADDON_DIR else {}))
+    if now:
+        w.H.now = now
+    w.H.measure = lambda path, size, text: typ.width(path, size, text)
+    w.H.lines = lambda path, size, text, width, wrap: len(typ.lines(path, size, text, width, wrap))
+    w.H.height = lambda n, size, spacing: typ.height(n, size, spacing)
+    if roster is not None:
+        w.run(roster_lua(roster))
+    w.login(settle=20)
+    w.run("ns.Chronicle.Open(false, 'ledger') ns.ChronLedger.state.page = 7 ns.ChronLedger.Invalidate() ns.Chron.Render()")
+    return w, B, typ
+
+
+class FormerGuildsPage(unittest.TestCase):
+    """Spread 7: former guilds under the roster, opened on the same spread."""
+
+    def accounts(self, n_old, mates_now):
+        path = None
+        t = 1795400000
+        for i in range(n_old):
+            a = boot(guild=f"Old Guild {i + 1}", roster=["Tester", "Bob Smith"], saved_global=path, now=t)
+            mint(a, n=1)
+            path, _, _ = save_global(a, f"page{i}")
+            t += 600
+        w, B, typ = book(roster=["Tester"] + mates_now, saved_global=path, now=t)
+        for i, m in enumerate(mates_now):
+            file(w, m, f"m{i}", t, pack_events(w, kills(w, 1, t - 100), t))
+        w.run("ns.ChronLedger.Invalidate() ns.Chron.Render()")
+        return w, B, typ
+
+    def paint(self, w, B, typ):
+        img, painter = B.render_book(w, typ)
+        return [r for r in painter.records if r["kind"] == "text"]
+
+    def boxes(self, recs, words):
+        return [r["box"] for r in recs if any(x in r["text"] for x in words)]
+
+    def test_listed_under_the_roster_opened_and_back(self):
+        w, B, typ = self.accounts(1, ["Bob Smith"])
+        recs = self.paint(w, B, typ)
+        texts = [r["text"] for r in recs]
+        self.assertIn("Old Guild 1", texts)
+        self.assertTrue(any("1 rider" in t for t in texts), texts)
+        P7 = "ns.ChronLedger.WILDS.P7"
+        self.assertTrue(w.eval(f"{P7}.frows[1].arrow:IsShown()"))
+        w.run(f"{P7}.frows[1].arrow:GetScript('OnClick')({P7}.frows[1].arrow)")
+        recs = self.paint(w, B, typ)
+        texts = " ".join(r["text"] for r in recs)
+        self.assertIn("OLDGUILD1·AFORMERGUILD", texts.upper().replace(" ", "").replace("\ufffd", "·"))  # the kicker names it
+        self.assertIn("Back to Test Guild", texts)
+        self.assertEqual(w.eval("ns.Log.Circle()"), CIRCLE)
+        w.run(f"{P7}.back:GetScript('OnClick')({P7}.back)")
+        texts = " ".join(r["text"] for r in self.paint(w, B, typ))
+        self.assertIn("1 rider", texts)
+        self.assertNotIn("Back to", texts)
+        self.assertIsNone(w.H.errors)
+
+    def test_a_full_roster_and_many_former_guilds_never_overlap(self):
+        w, B, typ = self.accounts(4, [f"Mate {c}" for c in "ABCDEFGHIJ"])
+        recs = self.paint(w, B, typ)
+        olds = self.boxes(recs, ["Old Guild"])
+        self.assertGreaterEqual(len(olds), 1)
+        self.assertLess(len(olds), 4)  # a page at a time
+        self.assertTrue(any("of 4" in r["text"] for r in recs))
+        rows = [r["box"] for r in recs if r["text"].startswith("Mate ") or r["text"].startswith("Tester")]
+        head = self.boxes(recs, ["FORMER", "Former"])
+        for b in olds + head + self.boxes(recs, ["rider"]):
+            self.assertLessEqual(b[3], 652, b)  # above the page's foot
+            for rb in rows:
+                self.assertTrue(b[1] >= rb[3] or b[3] <= rb[1] or rb[1] > 560, (b, rb))  # under the roster
+        frame_foot = w.eval("(function() local P = ns.ChronLedger.WILDS.P7 return P.fhead.width and 1 end)()")
+        self.assertTrue(frame_foot)
+        # paging shows the rest
+        P7 = "ns.ChronLedger.WILDS.P7"
+        seen = set(r["text"] for r in recs if "Old Guild" in r["text"])
+        for _ in range(4):
+            if not w.eval(f"{P7}.fnext:IsShown()"):
+                break
+            w.run(f"{P7}.fnext:GetScript('OnClick')({P7}.fnext)")
+            seen |= set(r["text"] for r in self.paint(w, B, typ) if "Old Guild" in r["text"])
+        self.assertEqual(len(seen), 4)
+        self.assertIsNone(w.H.errors)
+
+    def test_with_no_guild_the_page_still_lists_them(self):
+        a = boot(guild="Old Guild", roster=["Tester", "Bob Smith"])
+        mint(a, n=1)
+        path, _, _ = save_global(a, "page-none")
+        w, B, typ = book(guild=None, roster=[], saved_global=path, now=a.H.now + 600)
+        texts = [r["text"] for r in self.paint(w, B, typ)]
+        self.assertTrue(any("rides with no guild" in t for t in texts))
+        self.assertIn("Old Guild", texts)
 
 
 class RealSeed(unittest.TestCase):

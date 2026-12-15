@@ -1,6 +1,34 @@
 Warpath changelog
 
 =====================================================================
+3.8.7
+=====================================================================
+
+Includes 3.8.6.
+
+Guild sharing
+- A guild you've left no longer counts on your new guild's page. Its
+  pins stay on your map until they fade.
+- The Guild page lists the guilds this character was in before, with
+  how many rode in each and when. Open one to read its war again.
+- Your own kills and deaths are now kept in a log of your own as well,
+  in a guild or not, so your record outlives any guild. Nothing in it
+  is sent to anyone yet.
+- The log now keeps each guildmate's class and level, so a former
+  guild's page shows them from now on.
+- Fixed: changing guild while logged in left gaps in the new guild's
+  log, so guildmates waited for kills that never came.
+- Fixed: after leaving a small guild, its other members' kills could be
+  copied into your new guild's log.
+
+- Your saved data: a log of your own is added, filled the first time
+  from your own kills and deaths in your guild logs. Nothing you have
+  is changed or removed. Going back to 3.8.6 is safe; it ignores the
+  new parts (and drops the saved classes and levels).
+- /reload is enough (no new files); the version shown updates after a
+  restart.
+
+=====================================================================
 3.8.6 "The guild's war log"
 =====================================================================
 

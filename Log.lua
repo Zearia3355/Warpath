@@ -14,12 +14,22 @@
 -- name@"seed", session = the seed version, so a second run is identical.
 --
 -- Saved: WarpathGlobal.log = { v, install, chars = { [name] = { last,
--- seed, seedCircle } }, circles = { [id] = { kind, faction, name, v,
+-- seed, seedCircle, guilds = { [circle id] = { first seen, last seen } }
+-- (3.8.7) } }, circles = { [id] = { kind, faction, name, v,
 -- people = "entries", o = { { n = name, id = install, p = "person map",
--- f = "fold" } }, days = { [UTC day] = "one string for the whole circle" },
+-- f = "fold", k = class token, l = level (3.8.7, optional) } },
+-- days = { [UTC day] = "one string for the whole circle" },
 -- bad = { [day] = "a day string this release couldn't read, kept as is" },
--- forgot = { [name] = true } } } }. Per-character data is never read for
--- writing: the log only adds this table.
+-- forgot = { [name] = true }, filled = true (allies: the first-run fill
+-- ran) } } }. Per-character data is never read for writing: the log only
+-- adds this table.
+--
+-- 3.8.7 (docs/design/allies.md, step 1): besides the guild's circle, your
+-- own events are filed in a circle of their own, "allies:<faction>", with
+-- the same session and number, in any guild or none. It is never sent,
+-- answered for or counted by the exchange: everything the exchange uses
+-- (Circle, Mem, Have, Digest, Fingerprint, Events, Tally...) means the
+-- guild. A former guild's log can be read (Former), never written.
 local ADDON, ns = ...
 local P = ns.LogPack
 local U, floor, concat = P.U, math.floor, table.concat
@@ -48,11 +58,13 @@ local function WeekOf(session) return floor(session / Log.WEEK) end
 Log.Norm, Log.Now, Log.Key, Log.WeekOf = Norm, Now, Key, WeekOf
 
 local store   -- WarpathGlobal.log
-local cur     -- the circle open now, in memory; nil outside a guild
+local cur     -- the guild circle open now, in memory; nil outside a guild
+local allies  -- your own events' circle (allies:<faction>), in memory; never the exchange's
+local formers = {} -- [id] = { T = tally, name } or false: former guilds read, never written
 local state = { decided = false, noGuild = 0, loginAt = nil, session = Now(), num = 0, pending = {},
     broken = {}, tooNew = false, lastRoster = -1000 }
 local stats = { filed = 0, dup = 0, ahead = 0, capped = 0, stranger = 0, corrupt = 0, forgotten = 0,
-    circle = 0, off = 0 }
+    circle = 0, off = 0, unmapped = 0 }
 Log.stats, Log.state = stats, state
 
 local function Print(msg) if ns.Print then ns.Print(msg) else print(msg) end end
@@ -231,6 +243,8 @@ local function Load(id)
     for idx, so in ipairs(sv.o or {}) do
         local o = Origin(c, so.n, so.id)
         c.savedIdx[idx] = o
+        if type(so.k) == "string" then o.cls = so.k end
+        if type(so.l) == "number" then o.lvl = so.l end
         local p, k = so.p or "", 1
         while k <= #p do
             local n, pi
@@ -248,6 +262,7 @@ local function Load(id)
         end
     end
     for name, v in pairs(sv.forgot or {}) do c.forgot[name] = v end
+    c.filled = sv.filled
     for day, raw in pairs(sv.bad or {}) do c.bad[day] = raw end
     for day, str in pairs(sv.days or {}) do
         local ok, err = pcall(ParseDay, c, str)
@@ -283,13 +298,12 @@ local function PackDay(list)
     return concat(out)
 end
 
-function Log.Save()
-    local c = cur
+local function SaveCircle(c)
     if not (c and store) or state.broken[c.id] then return end
     local sv = store.circles[c.id]
     if not sv then
-        local kind, faction, name = c.id:match("^(%w+):([^:]*):(.*)$")
-        sv = { kind = kind, faction = faction, name = name, days = {} }
+        local kind, faction, name = c.id:match("^(%w+):([^:]*):?(.*)$")
+        sv = { kind = kind, faction = faction, name = name ~= "" and name or nil, days = {} }
         store.circles[c.id] = sv
         c.meta = true
     end
@@ -308,7 +322,8 @@ function Log.Save()
             for s in pairs(o.closed) do ss[#ss + 1] = s end
             table.sort(ss)
             for _, s in ipairs(ss) do cl[#cl + 1] = U(s) .. U(o.closed[s]) end
-            sv.o[i] = { n = o.name, id = o.install, p = concat(pm), f = o.foldRaw, c = #cl > 0 and concat(cl) or nil }
+            sv.o[i] = { n = o.name, id = o.install, p = concat(pm), f = o.foldRaw, c = #cl > 0 and concat(cl) or nil,
+                k = o.cls, l = o.lvl }
         end
     end
     if next(c.days) then
@@ -327,7 +342,21 @@ function Log.Save()
     end
     sv.bad = next(c.bad) and c.bad or nil
     sv.forgot = next(c.forgot) and c.forgot or nil
+    sv.filled = c.filled
     c.days, c.meta = {}, false
+end
+
+local NoteGuild -- below
+-- The guild's circle, then yours (an error in yours is one line and
+-- never stops the guild's).
+function Log.Save()
+    local ok, err = pcall(SaveCircle, cur)
+    if allies then
+        local okA, errA = pcall(SaveCircle, allies)
+        if not okA then Print("couldn't save your own war log: " .. tostring(errA)) end
+    end
+    if NoteGuild then pcall(NoteGuild, state.circleId) end
+    if not ok then error(err, 0) end
 end
 
 ---------------------------------------------------------------------------
@@ -435,38 +464,87 @@ local function Own(c)
     return Origin(c, MyName(), store.install)
 end
 
--- Copy every event of circle src into dst (a renamed guild).
-local function Merge(src, dst)
+-- Yours: an originator of this account's install (any of your characters)
+-- or the seed of one of your characters.
+local function Mine(o)
+    return o.install == store.install or (o.install == "seed" and store.chars[o.norm] ~= nil)
+end
+Log.Mine = function(o) return store ~= nil and Mine(o) end
+
+-- A record with its person number changed; nil when it can't be read (a
+-- version this release doesn't know can't be renumbered).
+local function Renumber(rec, session, person)
+    local e = P.Unpack(rec, session)
+    if not e or e.unknown then return nil end
+    e.person = person
+    return P.Pack(e, session)
+end
+
+-- Copy every event of circle src into dst (those of originators keep(o)
+-- accepts, when given), each identity once. Person numbers are per
+-- originator per circle: where dst already numbers this originator's
+-- people otherwise (your events from two guilds' logs), the records are
+-- renumbered to dst's, so no enemy takes another's name.
+local function Merge(src, dst, keep)
     for _, so in ipairs(src.origins) do
-        local o = Origin(dst, so.name, so.install)
-        for n, pi in pairs(so.pmap) do
-            if not o.pmap[n] then SetPerson(o, n, Intern(dst, src.people[pi])) end
-        end
-        if so.foldRaw and not o.foldRaw then SetFold(dst, o, so.foldRaw) end
-        for session, last in pairs(so.closed) do o.closed[session] = math.max(o.closed[session] or 0, last) end
-        for session, recs in pairs(so.sess) do
-            for num, rec in pairs(recs) do
-                if not Held(o, session, num) then Put(dst, o, session, num, rec, so.times[session][num]) end
+        if not keep or keep(so) then
+            local o = Origin(dst, so.name, so.install)
+            local map, same = {}, true
+            local ns_ = {}
+            for n in pairs(so.pmap) do ns_[#ns_ + 1] = n end
+            table.sort(ns_)
+            for _, n in ipairs(ns_) do
+                local dpi = Intern(dst, src.people[so.pmap[n]])
+                local m = (o.pmap[n] == dpi and n) or o.rev[dpi]
+                if not m then
+                    m = o.pmap[n] and o.maxPerson + 1 or n
+                    SetPerson(o, m, dpi)
+                end
+                map[n] = m
+                if m ~= n then same = false end
             end
+            if so.foldRaw and not o.foldRaw then SetFold(dst, o, so.foldRaw) end
+            for session, last in pairs(so.closed) do
+                if (o.closed[session] or 0) < last then o.closed[session], dst.meta = last, true end
+            end
+            for session, recs in pairs(so.sess) do
+                for num, rec in pairs(recs) do
+                    if not Held(o, session, num) then
+                        if not same then
+                            -- renumbered only when it names someone; unreadable ones stay behind
+                            local e = P.Unpack(rec, session)
+                            if not e or e.unknown then rec = nil stats.unmapped = stats.unmapped + 1
+                            elseif e.person and map[e.person] ~= e.person then rec = Renumber(rec, session, map[e.person] or 0) end
+                        end
+                        if rec then Put(dst, o, session, num, rec, so.times[session][num]) end
+                    end
+                end
+            end
+            o.cls, o.lvl = o.cls or so.cls, o.lvl or so.lvl
         end
     end
 end
+Log.Merge = Merge
 
--- A renamed guild: the old log carries over when at least RENAME_SHARE of
--- its originators (by name) are on the new roster. The old one is copied,
--- not moved: it stays as it was.
+-- A renamed guild: the old log carries over when at least two others
+-- (not you, nor any character of this account) are in it and at least
+-- RENAME_SHARE of them are on the new roster. 3.8.6 counted you too, so
+-- you and one other in a small guild's log read as "renamed" and the
+-- other's events crossed into your new guild. When unsure, nothing carries.
+-- The old one is copied, not moved: it stays as it was.
 local function MaybeCarry(old)
     local ok, src = pcall(Load, old)
     if not ok then return end
     local names, on, total = {}, 0, 0
-    local roster = Roster()
+    local roster, me = Roster(), Norm(MyName())
     for _, o in ipairs(src.origins) do
-        if not names[o.norm] and not src.forgot[o.norm] then
+        if not names[o.norm] and not src.forgot[o.norm] and o.norm ~= me and not Mine(o)
+            and store.chars[o.norm] == nil then
             names[o.norm], total = true, total + 1
             if roster[o.norm] then on = on + 1 end
         end
     end
-    if total > 0 and on >= Log.RENAME_SHARE * total then
+    if total >= 2 and on >= Log.RENAME_SHARE * total then
         Merge(src, cur)
         store.circles[old].carried = cur.id
         return true
@@ -506,7 +584,7 @@ local function CloseOwn(c)
         end
     end
 end
-Log.CloseOwn = function() if cur then CloseOwn(cur) end end
+Log.CloseOwn = function() if cur then CloseOwn(cur) end if allies then pcall(CloseOwn, allies) end end
 
 -- A closure heard from a guildmate (Have, Events).
 function Log.Close(key, session, last)
@@ -527,11 +605,38 @@ local function MyClosed()
     return best, last
 end
 
-local function MintNow(f)
-    local c = cur
+-- Your class and level on your own originator (3.8.7), from the client.
+local function Looks(c, o)
+    local _, _, cls = pcall(UnitClass or function() end, "player")
+    local okL, lv = pcall(UnitLevel or function() end, "player")
+    if type(cls) == "string" and cls ~= "" and not Secret(cls) and o.cls ~= cls then o.cls, c.meta = cls, true end
+    if okL and type(lv) == "number" and lv > 0 and not Secret(lv) and o.lvl ~= lv then o.lvl, c.meta = lv, true end
+end
+
+-- Guildmates' class and level from the roster (3.8.7), so a former guild's
+-- rows keep them. Every originator of that name (their seed too).
+function Log.NoteRoster()
+    if not (cur and ns.Ledger and ns.Ledger.Roster) then return end
+    local info = {}
+    for _, r in ipairs(ns.Ledger.Roster()) do if r[1] then info[Norm(r[1])] = r end end
+    for _, o in ipairs(cur.origins) do
+        local r = info[o.norm]
+        if r then
+            if type(r[4]) == "string" and r[4] ~= "" and o.cls ~= r[4] then o.cls, cur.meta = r[4], true end
+            if type(r[3]) == "number" and r[3] > 0 and o.lvl ~= r[3] then o.lvl, cur.meta = r[3], true end
+        end
+    end
+end
+
+local function OwnCapped(c, day)
+    local o = c and c.byKey[Key(MyName(), store.install)]
+    return o ~= nil and (o.perDay[day] or 0) >= Log.DAY_CAP
+end
+
+-- One of your events filed in circle c under session, num: the person is
+-- numbered in c (numbers are per originator per circle).
+local function FileOwn(c, f, session, num)
     local o = Own(c)
-    local day = P.DayOf(f.t)
-    if (o.perDay[day] or 0) >= Log.DAY_CAP then stats.capped = stats.capped + 1 return end
     local person = 0
     local p = f.person
     if p and (p.name or p.class) then
@@ -539,21 +644,127 @@ local function MintNow(f)
         person = o.rev[pi]
         if not person then person = o.maxPerson + 1 SetPerson(o, person, pi) end
     end
-    state.num = state.num + 1
-    local e = { num = state.num, t = f.t, kind = f.kind, shared = f.shared, pvp = f.pvp, person = person,
+    local e = { num = num, t = f.t, kind = f.kind, shared = f.shared, pvp = f.pvp, person = person,
         map = f.map, x = f.x, y = f.y, lv = f.lv, tier = f.tier, feat = f.feat, streak = f.streak }
-    Put(c, o, state.session, state.num, P.Pack(e, state.session), f.t)
-    return state.session, state.num
+    Put(c, o, session, num, P.Pack(e, session), f.t)
+    Looks(c, o)
+end
+
+local function AlliesFailed(err)
+    if allies then state.broken[allies.id] = true end
+    allies = nil
+    Print("your own war log stopped for this session; the guild's goes on: " .. tostring(err))
+end
+
+-- Filed in every open circle with the same session and number; when any of
+-- them is at the day's cap, in none (so no circle has a gap).
+local function MintNow(f)
+    local day = P.DayOf(f.t)
+    if OwnCapped(cur, day) or OwnCapped(allies, day) then stats.capped = stats.capped + 1 return end
+    state.num = state.num + 1
+    local session, num = state.session, state.num
+    if cur then FileOwn(cur, f, session, num) end
+    if allies then
+        local ok, err = pcall(FileOwn, allies, f, session, num)
+        if not ok then AlliesFailed(err) end
+    end
+    return session, num
+end
+
+-- Raise s past every session of yours (this character, this install) that
+-- circle c holds or has folded or closed: an id is never used twice.
+local function PastMine(c, s)
+    if not c then return s end
+    local me = Norm(MyName())
+    for _, o in ipairs(c.origins) do
+        if o.norm == me and o.install == store.install then
+            for _, t in ipairs({ o.sess, o.closed, o.foldTo }) do
+                for x in pairs(t) do if x >= s then s = x + 1 end end
+            end
+        end
+    end
+    return s
+end
+
+-- Your session's share in circle c ends now: closed at its newest number.
+local function EndHere(c)
+    local o = c and c.byKey[Key(MyName(), store.install)]
+    local recs = o and o.sess[state.session]
+    if not recs then return end
+    local top = 0
+    for num in pairs(recs) do if num > top then top = num end end
+    Close(c, o, state.session, top)
+end
+
+-- The first run of your own circle: your events from every guild log of
+-- this faction on the account (and the open one, when given in place of
+-- its saved copy), each identity once.
+local function Fill(a, faction, open)
+    for id, sv in pairs(store.circles) do
+        if type(sv) == "table" and sv.kind == "guild" and sv.faction == faction and not state.broken[id]
+            and id ~= (open and open.id) then
+            local ok, src = pcall(Load, id)
+            if ok then Merge(src, a, Mine) end
+        end
+    end
+    a.filled = true
+end
+
+-- Your seed, into your own circle, for a character that has none anywhere
+-- and no events yet (with events, a seed would count them twice).
+local function SeedMine(a)
+    if not (ns.cfg and ns.cfg.share and ns.LogSeed) then return end
+    local me = MyName()
+    if a.byKey[Key(me, "seed")] then return end
+    local o = a.byKey[Key(me, store.install)]
+    if o and (next(o.sess) or o.foldRaw) then return end
+    ns.LogSeed.Run(a)
+end
+
+local function OpenAllies()
+    if allies then return end
+    local faction = (UnitFactionGroup and UnitFactionGroup("player")) or "Neutral"
+    local id = "allies:" .. faction
+    if state.broken[id] then return end
+    local ok, a = pcall(Load, id)
+    if not ok then
+        state.broken[id] = true
+        Print("your own war log couldn't be read; it's left as it was: " .. tostring(a))
+        return
+    end
+    if not a.filled then
+        local okF, err = pcall(Fill, a, faction, cur)
+        if not okF then state.broken[id] = true Print("your own war log couldn't be filled: " .. tostring(err)) return end
+    end
+    allies = a
+end
+
+-- Guilds this character has been in (3.8.7): first and last seen.
+function NoteGuild(id)
+    if not (id and store) then return end
+    local ch = CharEntry()
+    ch.guilds = type(ch.guilds) == "table" and ch.guilds or {}
+    local g = type(ch.guilds[id]) == "table" and ch.guilds[id] or {}
+    local now = Now()
+    g[1], g[2] = g[1] or now, now
+    ch.guilds[id] = g
 end
 
 local function SetCircle(id)
     if state.decided and state.circleId == id then return end
+    local was = state.decided
+    -- a new guild, or none, mid-session: this session's share of the old one ends
+    if was and cur then pcall(EndHere, cur) end
     state.circleId = id
     if cur then pcall(Log.Save) end
-    cur = nil
+    cur, formers = nil, {}
     local okC, errC = pcall(CarryShortNames)
     if not okC then Print("the guild log couldn't move your old entries to your full name: " .. tostring(errC)) end
     local ch = CharEntry()
+    if type(ch.last) == "string" and ch.last ~= id then -- the guild you were in before 3.8.7 kept a record
+        ch.guilds = type(ch.guilds) == "table" and ch.guilds or {}
+        ch.guilds[ch.last] = ch.guilds[ch.last] or {}
+    end
     if id and not state.broken[id] then
         local ok, c = pcall(Load, id)
         if ok then
@@ -563,20 +774,27 @@ local function SetCircle(id)
             Print("the guild log couldn't be read; it's left as it was and starts empty this session: " .. tostring(c))
         end
     end
+    OpenAllies()
+    -- the circles your events go to have changed: a new session, numbered
+    -- from 1, so neither circle has a gap (3.8.6 went on counting)
+    if was then
+        if allies then pcall(EndHere, allies) end
+        state.session, state.num = math.max(Now(), state.session + 1), 0
+    end
     if cur then
         local last = ch.last
         if type(last) == "string" and last ~= id and store.circles[last] and not store.circles[last].carried
             and last:match("^(%w+:[^:]*):") == id:match("^(%w+:[^:]*):") then
             MaybeCarry(last)
         end
-        -- a session already in this log (a clock gone back): never reuse it
-        if state.num == 0 then
-            for _, o in ipairs(cur.origins) do
-                if o.norm == Norm(MyName()) and o.install == store.install then
-                    for s in pairs(o.sess) do if s >= state.session then state.session = s + 1 end end
-                end
-            end
-        end
+    end
+    -- a session already in a log (a clock gone back): never reuse it
+    if state.num == 0 then
+        state.session = PastMine(cur, state.session)
+        local okP, s = pcall(PastMine, allies, state.session)
+        if okP then state.session = s end
+    end
+    if cur then
         if ch.seed == nil and ns.cfg and ns.cfg.share and ns.LogSeed then
             local okS, err = pcall(ns.LogSeed.Run, cur)
             if okS then
@@ -587,14 +805,26 @@ local function SetCircle(id)
             end
         end
         CloseOwn(cur)
+        pcall(Log.NoteRoster)
+        local own = cur.byKey[Key(MyName(), store.install)]
+        if own then pcall(Looks, cur, own) end
     elseif not id and ch.seed == nil then
         ch.seed = 0 -- no guild at first run: nothing to seed (decision 3)
     end
+    if allies then
+        local okA, err = pcall(function()
+            if cur then Merge(cur, allies, Mine) end
+            SeedMine(allies)
+            CloseOwn(allies)
+        end)
+        if not okA then AlliesFailed(err) end
+    end
     if id or ch.last ~= nil then ch.last = id or false end
+    NoteGuild(id)
     state.decided = true
     local pending = state.pending
     state.pending = {}
-    if cur then for _, f in ipairs(pending) do MintNow(f) end end
+    if cur or allies then for _, f in ipairs(pending) do MintNow(f) end end
 end
 Log.SetCircle = SetCircle
 
@@ -622,7 +852,8 @@ end
 ---------------------------------------------------------------------------
 -- Minting your own events (Record.lua). Only with sharing on and outside
 -- instances; before the guild is known they wait, unnumbered, and are
--- numbered when filed (dropped if there turns out to be no guild).
+-- numbered when filed: in the guild's circle and your own (3.8.7: in your
+-- own alone when there's no guild).
 -- f: { map, x, y, t (server time; default now), person = { name, class,
 -- race, guild }, lv, shared, pvp, tier, feat, streak }
 ---------------------------------------------------------------------------
@@ -635,7 +866,7 @@ function Log.Mint(kind, f)
         if #state.pending < 200 then state.pending[#state.pending + 1] = f end
         return
     end
-    if cur then return MintNow(f) end
+    if cur or allies then return MintNow(f) end
 end
 
 ---------------------------------------------------------------------------
@@ -1057,7 +1288,7 @@ end
 -- One originator's figures, cached until it changes.
 local function OriginTally(c, o)
     if o.tally and o.tallyAt == o.changes then return o.tally end
-    local t = { kills = 0, deaths = 0, ks = 0, victims = {}, lands = {}, hours = {}, first = nil }
+    local t = { kills = 0, deaths = 0, ks = 0, victims = {}, lands = {}, hours = {}, first = nil, last = nil }
     for h = 0, 23 do t.hours[h] = 0 end
     local f = o.fold
     if f then
@@ -1070,6 +1301,7 @@ local function OriginTally(c, o)
             local e = P.Unpack(rec, session)
             if e and not e.unknown then
                 if not t.first or e.t < t.first then t.first = e.t end
+                if not t.last or e.t > t.last then t.last = e.t end
                 local land = e.map and (t.lands[e.map] or { kills = 0, deaths = 0 })
                 if land then t.lands[e.map] = land end
                 if e.kind == "K" then
@@ -1097,24 +1329,25 @@ local function OriginTally(c, o)
     return t
 end
 
--- The guild pages' figures from the log: names = { [norm] = { name,
--- kills (every kill credited, shared ones too), deaths, ks, victims } },
--- lands = { [map] = { kills, deaths } } and hours = { [UTC hour] = kills },
--- both without shared-marked kills; first = the earliest event. nil when
--- the log is off or there's no circle.
-function Log.Tally()
-    if not Log.Active() then return nil end
-    local T = { names = {}, lands = {}, hours = {}, first = nil }
+-- A circle's figures for the pages: names = { [norm] = { name, kills
+-- (every kill credited, shared ones too), deaths, ks, victims, class,
+-- level (3.8.7, from the log) } }, lands = { [map] = { kills, deaths } }
+-- and hours = { [UTC hour] = kills }, both without shared-marked kills;
+-- first and last = the earliest and newest event.
+local function TallyOf(c)
+    local T = { names = {}, lands = {}, hours = {}, first = nil, last = nil }
     for h = 0, 23 do T.hours[h] = 0 end
-    for _, o in ipairs(cur.origins) do
-        if Visible(o) then
-            local t = OriginTally(cur, o)
+    for _, o in ipairs(c.origins) do
+        if not c.forgot[o.norm] then
+            local t = OriginTally(c, o)
             local r = T.names[o.norm]
             if not r then
                 r = { name = o.name, kills = 0, deaths = 0, ks = 0, victims = {} }
                 T.names[o.norm] = r
             end
             r.kills, r.deaths, r.ks = r.kills + t.kills, r.deaths + t.deaths, r.ks + t.ks
+            r.class, r.level = r.class or o.cls, math.max(r.level or 0, o.lvl or 0)
+            if r.level == 0 then r.level = nil end
             for _, v in ipairs(t.victims) do r.victims[#r.victims + 1] = v end
             for m, land in pairs(t.lands) do
                 local L = T.lands[m] or { kills = 0, deaths = 0 }
@@ -1123,6 +1356,7 @@ function Log.Tally()
             end
             for h = 0, 23 do T.hours[h] = T.hours[h] + t.hours[h] end
             if t.first and (not T.first or t.first < T.first) then T.first = t.first end
+            if t.last and (not T.last or t.last > T.last) then T.last = t.last end
         end
     end
     for _, r in pairs(T.names) do
@@ -1131,6 +1365,73 @@ function Log.Tally()
     end
     return T
 end
+
+-- The guild pages' figures: the open guild's; nil when the log is off or
+-- there's no circle.
+function Log.Tally()
+    if not Log.Active() then return nil end
+    return TallyOf(cur)
+end
+
+-- A former guild's figures, read from its saved log and never written,
+-- sent or opened (3.8.7): { T = TallyOf, name }, or nil. Read once while
+-- the circle stays closed.
+function Log.Former(id)
+    if not (Root() and type(id) == "string") or id == state.circleId then return nil end
+    local sv = store.circles[id]
+    if type(sv) ~= "table" or sv.kind ~= "guild" then return nil end
+    local f = formers[id]
+    if f == nil then
+        local ok, c = pcall(Load, id)
+        f = ok and { T = TallyOf(c), name = sv.name, id = id } or false
+        formers[id] = f
+    end
+    return f or nil
+end
+
+-- The guilds of your faction this character was in and isn't now, with a
+-- log on the account, newest first: { id, name, riders, first, last }.
+-- From its record (guilds, seedCircle, last) and from the logs that hold
+-- this character's own events. A renamed guild (carried) is the same one.
+function Log.Formers()
+    local out = {}
+    if not Root() then return out end
+    local faction = (UnitFactionGroup and UnitFactionGroup("player")) or "Neutral"
+    local me = Norm(MyName())
+    local ch, ids = store.chars[me], {}
+    if type(ch) == "table" then
+        for id in pairs(type(ch.guilds) == "table" and ch.guilds or {}) do ids[id] = true end
+        for _, id in ipairs({ ch.seedCircle or false, ch.last or false }) do if type(id) == "string" then ids[id] = true end end
+    end
+    for id, sv in pairs(store.circles) do
+        for _, so in ipairs(type(sv) == "table" and type(sv.o) == "table" and sv.o or {}) do
+            if type(so) == "table" and Norm(so.n) == me and (so.id == store.install or so.id == "seed") then ids[id] = true break end
+        end
+    end
+    local here = state.circleId
+    for id in pairs(ids) do
+        local sv = store.circles[id]
+        if type(sv) == "table" and sv.kind == "guild" and sv.faction == faction -- Former: never the one you're in
+            and not (here and sv.carried == here) then
+            local f = Log.Former(id)
+            if f then
+                local n = 0
+                for _ in pairs(f.T.names) do n = n + 1 end
+                out[#out + 1] = { id = id, name = sv.name or id, riders = n, first = f.T.first, last = f.T.last }
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if (a.last or 0) ~= (b.last or 0) then return (a.last or 0) > (b.last or 0) end
+        return a.id < b.id
+    end)
+    return out
+end
+
+-- The guild you're in, as a circle id ("guild:<faction>:<name>"), once
+-- decided, even when its log couldn't be read; nil with no guild. Guild
+-- pins are stamped with it (3.8.7).
+function Log.GuildId() return state.decided and state.circleId or nil end
 
 ---------------------------------------------------------------------------
 -- Folding past the detail window (phase 3; tested, nothing calls it yet).
@@ -1217,6 +1518,9 @@ end
 
 -- For tests and the seed: the open circle in memory.
 function Log.Mem() return cur end
+-- For tests: your own circle in memory. Nothing else may use it in this
+-- step: it is never sent, answered for or counted by the exchange.
+function Log.OwnCircle() return allies end
 Log.Put, Log.Origin, Log.Intern, Log.SetPerson, Log.SetFold, Log.Held = Put, Origin, Intern, SetPerson, SetFold, Held
 
 ---------------------------------------------------------------------------
@@ -1238,6 +1542,10 @@ frame:SetScript("OnEvent", function(_, event)
         if not ok then Print("couldn't save the guild log: " .. tostring(err)) end
     elseif state.loginAt then
         pcall(Log.Decide)
+        if event == "GUILD_ROSTER_UPDATE" and GetTime() - (state.noted or -1000) > 60 then
+            state.noted = GetTime()
+            pcall(Log.NoteRoster)
+        end
     end
 end)
 

@@ -190,12 +190,20 @@ class Overlay(unittest.TestCase):
         self.assertFalse(self.shown_after(wow2, 2.0))
 
 
+def in_guild(guild="Test Guild", roster=("Tester", "Bob Smith")):
+    """A logged-in client in a guild with Bob Smith on its roster: from 3.8.7
+    a guildmate's pins count for the guild you're in (ns.FromGuild)."""
+    wow = Wow(player={"guild": guild})
+    wow.run("__H.roster = {" + ",".join('{"%s","Member",60,"MAGE",""}' % n for n in roster) + "}")
+    return wow.login()
+
+
 class GroundWarnings(unittest.TestCase):
     """3.8.3: any fighting here sets it off, not only your deaths (Joe:
     "an 'activity here' tag to fire hunting/contested/dangerous")."""
 
     def walk_onto(self, kills, deaths, after=2, gkills=0, gdeaths=0, share=True, guild_haze=True):
-        wow = Wow().login()
+        wow = in_guild()  # 3.8.7: a guildmate's pins count for the guild you're in
         wow.advance(10)
         # Guildmates' fights arrive as real guild messages at your spot: their
         # pins and their haze. Kills carry victim names so none fold together.
@@ -5805,7 +5813,7 @@ class SharingOff(unittest.TestCase):
 
     def test_ground_warnings_leave_out_guild_deaths_while_off(self):
         def chat(share):
-            wow = Wow().login()
+            wow = in_guild()
             wow.advance(10)
             wow.run(f"""
                 ns.cfg.share = {str(share).lower()}
@@ -7029,6 +7037,8 @@ db.campaigns = { { start = T(24, 21, 0), stop = T(25, 1, 0), kills = 3, deaths =
     sightings = 40, zones = {}, kl = {}, dl = {} } }
 __H.roster = { { "Plains Stomper", "Guild Master", 60, "DRUID", "John", "secret officer words" },
     { "Lethality", "Officer", 60, "ROGUE", "Joe" } }
+-- 3.8.7: the pins count for the guild Lethality is in (ns.FromGuild)
+__H.player.guild = "Test Guild"
 """
 
 
