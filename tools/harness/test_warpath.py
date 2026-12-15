@@ -8722,6 +8722,24 @@ class Battlegrounds(unittest.TestCase):
         self.assertNotEqual(p0, wow.eval(at))                            # the shadow falls further
         self.assertIsNone(wow.H.errors)
 
+    def test_the_tables_repaint_with_their_look(self):
+        # a look set after the page is built reaches the tables (the first
+        # renders of the options didn't: the sheets were painted once)
+        wow = self.match(self.boot())
+        self.book(wow)
+        wow.run("ns.ChronBattle.Turn(2)")
+        red = "ns.ChronBattle.PAB.won.sheet.raised.tone.__color[1]"
+        wow.run("ns.ChronBattle.RAISED.sheetStock = 1 ns.Chron.Render()")
+        full = wow.eval(red)
+        wow.run("ns.ChronBattle.RAISED.sheetStock = 0.25 ns.Chron.Render()")
+        quarter = wow.eval(red)
+        self.assertGreater(quarter, full)            # a quarter of the stock: nearer white, which MOD leaves alone
+        self.assertAlmostEqual(full, 226 / 255, places=3)
+        self.assertAlmostEqual(quarter, (255 - 29 * 0.25) / 255, places=3)
+        card = wow.eval("ns.ChronBattle.P1.cards[2].card.tone.__color[1]") if wow.eval("ns.ChronBattle.P1") else None
+        wow.run("ns.ChronBattle.RAISED.sheetStock = 0.5 ns.Chron.Render()")
+        self.assertIsNone(wow.H.errors)
+
     def test_a_match_shares_as_one_plain_line(self):
         wow = self.match(self.boot(), defend="Lumber Mill")
         line = wow.eval("ns.ChronBattle.MatchLine(ns.Battle.Store().matches[1])")

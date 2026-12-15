@@ -455,6 +455,7 @@ local function LayMatches(matches)
         { "BASES", c.bases, "l" }, { "LAUREL", x1 - 18, "r" } }
     for i, h in ipairs(heads) do P.heads[i]:Set(h[1], h[2], s[2] + 18, h[3]) end
     local sheet = P.sheet
+    sheet:Repaint()
     sheet:Clear()
     local pickAt = BG.state.pick[KEY]
     P.chosen = nil

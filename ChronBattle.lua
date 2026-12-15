@@ -226,7 +226,7 @@ end
 -- lifted only by the shadow and edge), ADD (warmer by saturation, never
 -- toward white) or MOD (a heavier, darker card stock). Edge and lip in the
 -- book's inks and gilt.
-BG.RAISED = { style = "toned", add = { 34, 18, 0 }, mod = { 226, 206, 178 }, warmth = 0.4, sheet = "page", sheetWarmth = 0.4,
+BG.RAISED = { style = "toned", add = { 34, 18, 0 }, mod = { 226, 206, 178 }, warmth = 0.4, sheet = "toned", sheetWarmth = 0.4, sheetStock = 0.5,
     edge = { 77, 46, 18 }, edgeA = 0.85, lip = Book.GILT, lipA = 0.7, low = { 70, 40, 8 }, lowA = 0.45,
     shadow = { 2, 3 }, lift = { 4, 6 }, margin = 16, cut = 26, size = 64 }
 local Raised = {}
@@ -272,6 +272,13 @@ function Raised:Set(x0, y0, x1, y1, lifted)
     local style = self.kind == "sheet" and R.sheet or R.style
     if style == "warm" or style == "toned" then
         local c = style == "warm" and R.add or R.mod
+        -- a table's stock at part strength (Joe: "make the cardstock a bit
+        -- more transparent... for the tables"): the MOD colour drawn toward
+        -- white, which MOD leaves as it is
+        if self.kind == "sheet" and style == "toned" then
+            local k = R.sheetStock or 1
+            c = { 255 - (255 - c[1]) * k, 255 - (255 - c[2]) * k, 255 - (255 - c[3]) * k }
+        end
         self.tone:SetColorTexture(c[1] / 255, c[2] / 255, c[3] / 255, 1)
         self.tone:SetBlendMode(style == "warm" and "ADD" or "MOD")
         Book.Box(self.tone, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
@@ -332,6 +339,8 @@ function BG.RaisedSheet(parent, rect, win, cord)
     s.over = CreateFrame("Frame", nil, parent)
     s.over:SetAllPoints(parent)
     s.over:SetFrameLevel(holder:GetFrameLevel() + 3)
+    -- painted again on every draw, so a change to BG.RAISED shows
+    function s:Repaint() self.raised:Set(self.rect[1], self.rect[2], self.rect[3] + 1, self.rect[4] + 1) end
     return s
 end
 
@@ -392,6 +401,7 @@ local function WonRow(w, i)
     return r
 end
 function WonBox:Set(own, rows)
+    self.sheet:Repaint()
     local x0, y0, x1 = self.rect[1], self.rect[2], self.rect[3]
     self.head:Set("WON WITH", x0 + 10, y0 + 17, "l")
     Set(self.rate, own.n > 0 and ("your rate %s, %d of %d"):format(BG.Pct(own.rate), own.won, own.n) or "no match decided yet")
