@@ -8673,6 +8673,55 @@ class Battlegrounds(unittest.TestCase):
         self.assertIsNone(wow.eval("WarpathGlobal.bookErrors"))
         self.assertIsNone(wow.H.errors)
 
+    def test_overview_first_then_the_lens_and_the_times(self):
+        wow = self.boot()
+        self.match(wow, defend="Lumber Mill")
+        self.match(wow, won=False)
+        self.book(wow)
+        wow.run("ns.ChronBattle.Turn(2)")
+        P = "ns.ChronBattle.PAB"
+        self.assertTrue(wow.eval(f"{P}.lens[1]:IsShown()"))             # from the first match
+        self.assertEqual(wow.eval(f"{P}.lens[1].value"), "o")
+        self.assertTrue(wow.eval(f"{P}.lens[1]:GetChecked()"))          # Overview by default
+        fa = wow.eval(f"{P}.bases.FA.fig")
+        self.assertEqual(wow.call(fa.GetText, fa), "2 \u00b7 0")       # taken · saved
+        lm = wow.eval(f"{P}.bases.LM.fig")
+        self.assertEqual(wow.call(lm.GetText, lm), "0 \u00b7 1")
+        # the times: two matches of 26 and 25 minutes or so
+        figs = [wow.eval(f"{P}.times[{i}].fig") for i in (1, 2, 3)]
+        texts = [wow.call(f.GetText, f) for f in figs]
+        self.assertTrue(all(t.endswith("m") for t in texts), texts)
+        # a lens choice shows one figure
+        b = wow.eval(f"{P}.lens[2]")
+        wow.call(b.GetScript(b, "OnClick"), b)
+        self.assertEqual(wow.call(fa.GetText, fa), "2")
+        self.assertIsNone(wow.H.errors)
+
+    def test_base_positions_come_from_the_games_landmarks(self):
+        wow = self.boot()
+        wow.run("C_AreaPoiInfo = { GetAreaPOIForMap = function() return { 1, 2 } end, "
+                "GetAreaPOIInfo = function(m, id) return ({ { name = 'Farm', position = { x = 0.6, y = 0.62 } }, "
+                "{ name = 'Stables', position = { GetXY = function() return 0.37, 0.3 end } } })[id] end }")
+        self.enter(wow, "Farm")
+        wow.fire("AREA_POIS_UPDATED")
+        self.assertEqual(list(wow.eval("{ ns.Battle.PlaceAt('AB', 'FA') }").values()), [0.6, 0.62, True])
+        self.assertEqual(list(wow.eval("{ ns.Battle.PlaceAt('AB', 'ST') }").values()), [0.37, 0.3, True])
+        self.assertFalse(wow.eval("({ ns.Battle.PlaceAt('AB', 'BS') })[3]"))   # not seen yet: the built-in guess
+        self.assertIsNone(wow.H.errors)
+
+    def test_an_open_card_sits_raised_and_lifts_on_hover(self):
+        wow = self.match(self.boot())
+        self.book(wow)
+        c = "ns.ChronBattle.P1.cards"
+        self.assertTrue(wow.eval(f"{c}[2].card.face:IsShown()"))       # Arathi: raised
+        self.assertFalse(wow.eval(f"{c}[1].card.face:IsShown()"))      # Warsong: printed, faint
+        hot = wow.eval(f"{c}[2].hot")
+        at = f"(function() local t = {c}[2].card.sh[1] local _, _, _, x, y = t:GetPoint() return x .. ',' .. y end)()"
+        p0 = wow.eval(at)
+        wow.call(hot.GetScript(hot, "OnEnter"), hot)
+        self.assertNotEqual(p0, wow.eval(at))                            # the shadow falls further
+        self.assertIsNone(wow.H.errors)
+
     def test_a_match_shares_as_one_plain_line(self):
         wow = self.match(self.boot(), defend="Lumber Mill")
         line = wow.eval("ns.ChronBattle.MatchLine(ns.Battle.Store().matches[1])")

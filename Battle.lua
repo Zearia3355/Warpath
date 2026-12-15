@@ -73,6 +73,51 @@ Battle.PLACES = {
         { key = "FA", name = "Farm", word = "farm", x = 0.560, y = 0.601 },
     },
 }
+-- Each base's landmark icon on the game's map (Interface\Minimap\POIIcons,
+-- textureIndex as probe3 read them): the base's index + 0 neutral, + 1 the
+-- Alliance assaulting, + 2 held by the Alliance, + 3 the Horde assaulting,
+-- + 4 held by the Horde.
+Battle.POI = { AB = { GM = 16, LM = 21, BS = 26, FA = 31, ST = 36 } }
+
+-- Where a base stands on its map: learned from the game's own landmarks the
+-- first time you're inside (WarpathGlobal.bgPlaces), else the built-in guess.
+function Battle.PlaceAt(bg, key)
+    local learned = gdb and type(gdb.bgPlaces) == "table" and gdb.bgPlaces[bg] and gdb.bgPlaces[bg][key]
+    if learned and learned[1] and learned[2] then return learned[1], learned[2], true end
+    local p = Battle.PlaceBy(bg, "key", key)
+    if p then return p.x, p.y, false end
+end
+
+-- AREA_POIS_UPDATED inside a battleground with places: each base's landmark
+-- position, kept account-wide.
+function Battle.LearnPlaces()
+    local bg = Battle.Here and Battle.Here()
+    local f = bg and Battle.BY[bg]
+    if not (f and f.map and Battle.PLACES[bg] and C_AreaPoiInfo and C_AreaPoiInfo.GetAreaPOIForMap) then return end
+    local ok, ids = pcall(C_AreaPoiInfo.GetAreaPOIForMap, f.map)
+    if not ok or type(ids) ~= "table" or ns.Secret(ids) then return end
+    for _, id in ipairs(ids) do
+        local ok2, info = pcall(C_AreaPoiInfo.GetAreaPOIInfo, f.map, id)
+        if ok2 and type(info) == "table" and not ns.Secret(info) and type(info.name) == "string" and not ns.Secret(info.name) then
+            local p = Battle.PlaceBy(bg, "name", info.name)
+            local pos = info.position
+            local x, y
+            if type(pos) == "table" then
+                if pos.GetXY then
+                    local ok3, a, b = pcall(pos.GetXY, pos)
+                    if ok3 then x, y = a, b end
+                end
+                x, y = x or pos.x, y or pos.y
+            end
+            if p and type(x) == "number" and type(y) == "number" and not ns.Secret(x) and x > 0 and y > 0 then
+                gdb.bgPlaces = type(gdb.bgPlaces) == "table" and gdb.bgPlaces or {}
+                gdb.bgPlaces[bg] = gdb.bgPlaces[bg] or {}
+                gdb.bgPlaces[bg][p.key] = { math.floor(x * 10000 + 0.5) / 10000, math.floor(y * 10000 + 0.5) / 10000 }
+            end
+        end
+    end
+end
+
 Battle.TURN = 60          -- seconds an Arathi base stays contested before it turns
 Battle.ASSAULTED, Battle.DEFENDED = 122, 123   -- Arathi's scoreboard columns (pvpStatID)
 
@@ -626,6 +671,7 @@ end
 
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "PVP_MATCH_STATE_CHANGED", "PVP_MATCH_COMPLETE",
+    "AREA_POIS_UPDATED",
     "CHAT_MSG_BG_SYSTEM_ALLIANCE", "CHAT_MSG_BG_SYSTEM_HORDE", "CHAT_MSG_BG_SYSTEM_NEUTRAL", "PLAYER_DEAD" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
@@ -639,6 +685,7 @@ ev:SetScript("OnEvent", function(_, event, a1)
             local st = Num(Safe(C_PvP and C_PvP.GetActiveMatchState))
             if live and st == 3 and not live.gates then live.gates = Now() end
         elseif event == "PLAYER_DEAD" then Battle.Died()
+        elseif event == "AREA_POIS_UPDATED" then if live then Battle.LearnPlaces() end
         elseif event == "CHAT_MSG_BG_SYSTEM_ALLIANCE" then Battle.Message(a1, "Alliance")
         elseif event == "CHAT_MSG_BG_SYSTEM_HORDE" then Battle.Message(a1, "Horde")
         elseif event == "CHAT_MSG_BG_SYSTEM_NEUTRAL" then Battle.Message(a1, nil) end

@@ -185,6 +185,10 @@ function H.battlegrounds(arg)
             if P then Print(("  %s: taken %d, held %d, saved %d, fell %d, %d s"):format(p.name, P.t, P.h, P.s, P.f, P.secs)) end
         end
         if L.score then Print(("  score %s to %s"):format(tostring(L.score[1]), tostring(L.score[2]))) end
+        for _, p in ipairs(ns.Battle.PLACES[L.bg] or {}) do
+            local x, y, learned = ns.Battle.PlaceAt(L.bg, p.key)
+            Print(("  %s at %.3f, %.3f (%s)"):format(p.name, x or 0, y or 0, learned and "from the game's landmark" or "a guess"))
+        end
         return
     end
     Chronicle.Open(false, "battlegrounds")

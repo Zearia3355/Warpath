@@ -21,7 +21,8 @@ To check in game (needs a full restart: four new files):
 - The tab's label: "Battlegrounds" or "BGs" (measured in game).
 - Both pages against the mocks (`tools/out/bg-3.9.0-test1/compare_*.png`), in game.
 - One Arathi match from the gates: the record afterwards (`/warpath bg`), a base you claim, a base you assault, one you **defend** (never seen in a probe for Joe himself), dying at a base; `/warpath bg debug` mid-match shows the counts.
-- The plate: does map 1461 print, and do the five diamonds sit on the bases? (positions are a built-in guess)
+- The plate: does map 1461 print, do the base symbols (POIIcons) draw as the blacksmith, farm and so on, and do they sit on the bases once a match has taught Warpath where they are (`/warpath bg debug` inside)?
+- The raised cards and sheets: do they read as sitting on the page, and does an Arathi card lift on hover?
 - The score in the detail line (left = Alliance assumed from probe3's single match).
 - A `/reload` mid-match: "partly recorded", counts kept.
 - Click Leave right at the end: the match still has your figures.

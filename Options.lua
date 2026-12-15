@@ -99,7 +99,7 @@ local NEW_IN = {
     "The chronicle has a Battlegrounds tab.",
     "Each match you fight is written in when it ends.",
     "Arathi Basin has its own page: your bases on its map.",
-    "Bases you take, save and fall at, and your matches.",
+    "Bases you take, save and fall at; your fastest and longest.",
     "Win rates with guildmates, laurels and your standing.",
     "Other battlegrounds' pages come in later updates.",
     "Their matches are kept for them from now on.",

@@ -25,11 +25,13 @@ local G = {
     head = 124,
     -- the plate and the map's fractions it shows (the basin's five bases
     -- inside it, with room for a name above and a figure below each)
-    plate = { x0 = 92, y0 = 142, x1 = 500, y1 = 352, crop = { 0.185, 0.215, 0.765, 0.662 } },
-    lens = { x = 150, y = 358 },
-    won = { 96, 386, 496, 498 },
-    shelf = { x0 = 106, y = 520, xs = { 30, 128, 222, 316 } },
-    rep = { x0 = 106, x1 = 486, y = 604 },
+    plate = { x0 = 92, y0 = 142, x1 = 500, y1 = 352, crop = { 0.185, 0.235, 0.765, 0.682 } },
+    lens = { x = 106, y = 358 },
+    -- fastest, average and longest match, at a glance (Joe, 2026-12-15)
+    times = { y = 402, xs = { 169, 296, 423 } },
+    won = { 96, 412, 496, 520 },
+    shelf = { x0 = 106, y = 536, xs = { 30, 128, 222, 316 } },
+    rep = { x0 = 106, x1 = 486, y = 616 },
     -- right: the matches
     sheet = { 596, 156, 1006, 640 },
     col = { date = 606, res = 652, len = 708, kbd = 760, bases = 820 },
@@ -37,8 +39,12 @@ local G = {
 }
 BG.ABGEO = G
 
-local LENS = { { "t", "Taken" }, { "s", "Saved" }, { "f", "Deaths" }, { "w", "Won" } }
-local lens = "t"
+-- Overview first and by default (Joe, 2026-12-15: "the default when I come
+-- to the Arathi Basin page should be my overall stats... if I want to see
+-- the specifics, I can start adjusting"): each base's taken and saved, and
+-- the falls there. The lens shows from the first match.
+local LENS = { { "o", "Overview" }, { "t", "Taken" }, { "s", "Saved" }, { "f", "Deaths" }, { "w", "Won" } }
+local lens = "o"
 
 local P
 
@@ -63,26 +69,43 @@ BG.ABAt = At
 -- Build
 ---------------------------------------------------------------------------
 
--- A base's banner mark (wireframes5 base_mark): a square stood on its
--- corner, paper with an ink edge and a rubric heart, each turned a little
--- (set by hand, never stamped).
-local TURN = { ST = 0.08, GM = -0.06, BS = 0.03, LM = -0.1, FA = 0.05 }
+-- A base's mark: the game's own map symbol for it (the landmark icons on
+-- Arathi's map: Interface\Minimap\POIIcons; Joe, 2026-12-15: "the symbol
+-- for blacksmith, the symbol for farm, instead of just a generic icon"), in
+-- your side's held colour. The icon's place on the sheet comes from the
+-- client (C_Minimap.GetPOITextureCoords) where it answers; else the old
+-- 14-column, 18 px grid (Claude's call; to be checked in game).
 -- Where each base's name goes: above its mark (the mocks'), except the
 -- Lumber Mill's, set to its left, clear of the Blacksmith's figure below
 -- it on the real map (Claude's call).
-local NAME_AT = { LM = { -12, 5, "r" } }
-local function Mark(parent, x, y, turn)
-    local m = {}
-    for i, spec in ipairs({ { INK, 10 }, { { 236, 216, 176 }, 9 }, { RUBRIC, 5 } }) do
-        local t = Book.Solid(parent, "OVERLAY", spec[1], 1, i)
-        local s = spec[2] * math.sqrt(2) / 1.2
-        t:SetSize(s, s)
-        t:ClearAllPoints()
-        t:SetPoint("CENTER", parent, "TOPLEFT", Book.X(x), Book.Y(y))
-        pcall(t.SetRotation, t, math.pi / 4 + turn)
-        m[i] = t
+local NAME_AT = { LM = { -14, 5, "r" } }
+-- And each base's figure: under its mark, except the Farm's, to its right,
+-- clear of the plate's foot (Claude's call).
+local FIG_AT = { FA = { 14, 6, "l" } }
+
+local POI_FILE = "Interface\\Minimap\\POIIcons"
+local function POICoords(index)
+    if C_Minimap and C_Minimap.GetPOITextureCoords then
+        local ok, a, b, c, d = pcall(C_Minimap.GetPOITextureCoords, index)
+        if ok and type(a) == "number" and type(d) == "number" then return a, b, c, d end
     end
-    return m
+    local inc = 18 / 256
+    local x, y = index % 14, math.floor(index / 14)
+    return x * inc, (x + 1) * inc, y * inc, (y + 1) * inc
+end
+BG.POICoords = POICoords
+local function Mark(parent)
+    local t = parent:CreateTexture(nil, "OVERLAY", nil, 2)
+    t:SetTexture(POI_FILE)
+    return t
+end
+local function SetMark(t, key, x, y)
+    local base = Battle.POI[KEY] and Battle.POI[KEY][key]
+    if not base then t:Hide() return end
+    local i = base + (ns.faction == "Alliance" and 2 or 4)
+    t:SetTexCoord(POICoords(i))
+    Book.Box(t, x - 11, y - 11, x + 11, y + 11)
+    t:Show()
 end
 
 -- A small headstone for the Deaths lens: a rounded top over a block.
@@ -104,16 +127,15 @@ local function BuildLeft(L)
     P.marks:SetFrameLevel(P.map:GetFrameLevel() + 2)
     P.bases = {}
     for _, p in ipairs(Battle.PLACES[KEY]) do
-        local x, y = At(p.x, p.y)
         P.bases[p.key] = {
-            mark = Mark(P.marks, x, y, TURN[p.key] or 0),
+            mark = Mark(P.marks),
             ring = LG.Ring(P.marks, 28, "OVERLAY"),
             name = Str(P.marks, "gari", 15, INK, "OVERLAY"),
             fig = Book.Bold(Str(P.marks, "garb", 18, RUBRIC, "OVERLAY")),
             word = Str(P.marks, "friz", 11, FADED, "OVERLAY"),
             fell = Str(P.marks, "friz", 11, FADED, "OVERLAY"),
             grave = Grave(P.marks),
-            x = x, y = y, p = p,
+            p = p,
         }
     end
     P.foot = Str(P.marks, "friz", 12, INK, "OVERLAY")
@@ -129,6 +151,8 @@ local function BuildLeft(L)
         end)
         P.lens[i] = b
     end
+    P.times = {}
+    for i = 1, 3 do P.times[i] = { label = LG.Head(L, 10, FADED), fig = Book.Bold(Str(L, "garb", 17, INK)) } end
     P.won = BG.WonBox(L, G.won, 3)
     P.shelfHead = LG.Head(L, 10, FADED)
     P.medals, P.medalNames, P.medalHot = {}, {}, {}
@@ -162,10 +186,10 @@ local function BuildRight(R)
     end, function() return P.chosen and "Share this match" or "Share Arathi Basin" end)
     local s = G.sheet
     P.win = { s[1] + 4, s[2] + 28, s[3] - 16, s[4] - 4 }
-    P.sheet = Book.Sheet(R, s, P.win, { s[3] - 10, s[2] + 8, s[4] - 8 })
+    P.sheet = BG.RaisedSheet(R, s, P.win, { s[3] - 10, s[2] + 8, s[4] - 8 })
     P.sheet.step = G.step
     P.heads = {}
-    for i = 1, 6 do P.heads[i] = LG.Head(R, 10, FADED) end
+    for i = 1, 6 do P.heads[i] = LG.Head(P.sheet.over, 10, FADED) end
     local ch = P.sheet.child
     P.o = { ch, P.win[1], P.win[2] }
     P.rows = {}
@@ -206,14 +230,17 @@ local function LayPlate(t, matches, own)
     local i = Book.WorldPrint(Art, 1, p.crop, p.x0, p.y0, p.x1 - p.x0, p.y1 - p.y0, P.map, { map = 1461, frac = true })
     for k = i, #P.art do P.art[k]:Hide() end
     local n = t and t.n or 0
-    local useLens = n >= Stats.MIN
-    local mode = useLens and lens or "two"
+    local useLens = n > 0
+    local mode = lens == "o" and "two" or lens
     local won = WonAt(matches)
     -- the base you spend most time at: a gilt ring round its mark
     local most, mostSecs = nil, 0
     for k, T in pairs(t and t.place or {}) do if (T.secs or 0) > mostSecs then most, mostSecs = k, T.secs end end
     local sums = { t = 0, s = 0, f = 0 }
     for key, b in pairs(P.bases) do
+        -- where the base stands: the game's own landmark once learned
+        b.x, b.y = At(Battle.PlaceAt(KEY, key))
+        SetMark(b.mark, key, b.x, b.y)
         local T = t and t.place[key] or {}
         for k in pairs(sums) do sums[k] = sums[k] + (T[k] or 0) end
         Set(b.name, b.p.name)
@@ -222,16 +249,27 @@ local function LayPlate(t, matches, own)
         b.name:Show()
         LG.Show(b.fig, false) b.word:Hide() b.fell:Hide() b.grave.top:Hide() b.grave.body:Hide()
         local fy = b.y + 28
+        local fa = FIG_AT[key]
+        -- a figure set under the mark (centred) or beside it (left-aligned),
+        -- and its word after it
+        local function PutFig()
+            if fa then Put(b.fig, b.x + fa[1], b.y + fa[2], "l") else Put(b.fig, b.x, fy, "m") end
+            LG.Show(b.fig, true)
+        end
+        local function After()
+            if fa then return b.x + fa[1] + Wpx(b.fig) + 4, b.y + fa[2] end
+            return b.x + Wpx(b.fig) / 2 + 3, fy
+        end
         if n == 0 then
             -- before any match: the names alone
         elseif mode == "two" then
+            -- the overview: taken · saved, and the falls there, on one line
             Set(b.fig, (T.t or 0) .. " \194\183 " .. (T.s or 0))
             Book.Color(b.fig, RUBRIC)
-            Put(b.fig, b.x, b.y + 27, "m")
-            LG.Show(b.fig, true)
-            SetGrave(b.grave, b.x - 10, b.y + 45)
+            PutFig()
+            local ax, ay = After()
             Set(b.fell, "fell " .. (T.f or 0))
-            Put(b.fell, b.x - 3, b.y + 45, "l")
+            Put(b.fell, ax, ay, "l")
             b.fell:Show()
         elseif mode == "w" then
             local e = won[key]
@@ -245,24 +283,22 @@ local function LayPlate(t, matches, own)
                 Book.Color(b.fig, FADED)
                 Set(b.word, (e and e.n or 0) .. " so far")
             end
-            Put(b.fig, b.x, fy, "m")
-            LG.Show(b.fig, true)
-            Put(b.word, b.x + Wpx(b.fig) / 2 + 3, fy, "l")
+            PutFig()
+            Put(b.word, After())
             b.word:Show()
         elseif mode == "f" then
             Set(b.fig, tostring(T.f or 0))
             Book.Color(b.fig, INK)
-            Put(b.fig, b.x + 4, fy, "m")
-            LG.Show(b.fig, true)
-            SetGrave(b.grave, b.x + 4 - Wpx(b.fig) / 2 - 7, fy - 2)
+            PutFig()
+            local ax, ay = After()
+            SetGrave(b.grave, ax + 3, ay - 1)
         else
             local v = T[mode] or 0
             Set(b.fig, tostring(v))
             Book.Color(b.fig, RUBRIC)
-            Put(b.fig, b.x, fy, "m")
-            LG.Show(b.fig, true)
+            PutFig()
             Set(b.word, mode == "t" and "taken" or "saved")
-            Put(b.word, b.x + Wpx(b.fig) / 2 + 3, fy, "l")
+            Put(b.word, After())
             b.word:Show()
         end
         b.ring:SetShown(key == most)
@@ -275,7 +311,7 @@ local function LayPlate(t, matches, own)
     if n == 0 then
         text, align = "your figures are written in after your first match", "r"
     elseif mode == "two" then
-        text, align = ("taken \194\183 saved  %d \194\183 %d%s"):format(sums.t, sums.s, unText), "l"
+        text, align = ("taken \194\183 saved  %d \194\183 %d, fell %d, all matches%s"):format(sums.t, sums.s, sums.f, unText), "r"
     elseif mode == "w" then
         text, align = ("won, in matches where you took it \194\183 your rate %s"):format(BG.Pct(own.rate)), "r"
     elseif mode == "f" then
@@ -295,7 +331,7 @@ local function LayPlate(t, matches, own)
         local h = ns.Plaque.G.h
         Put(P.show, G.lens.x, G.lens.y + h - 6, "l")
         for _, b in ipairs(P.lens) do b:SetChecked(b.value == lens) end
-        ns.Plaque.Lay(P.lens, ns.Plaque.G, G.lens.x + Wpx(P.show) + 8, CX + 200, G.lens.y + h - 5)
+        ns.Plaque.Lay(P.lens, ns.Plaque.G, G.lens.x + Wpx(P.show) + 8, CX + 190, G.lens.y + h - 5)
         for _, b in ipairs(P.lens) do b:Paint(b) end
     end
 end
@@ -493,6 +529,26 @@ end
 -- Render
 ---------------------------------------------------------------------------
 
+-- Fastest, average and longest match (matches played to the end).
+local function LayTimes(matches)
+    local lo, hi, sum, n = nil, nil, 0, 0
+    for _, m in ipairs(matches) do
+        if m.len and m.len > 0 and (m.res == "won" or m.res == "lost") then
+            lo, hi = math.min(lo or m.len, m.len), math.max(hi or m.len, m.len)
+            sum, n = sum + m.len, n + 1
+        end
+    end
+    local vals = { { "FASTEST", lo }, { "AVERAGE", n > 0 and sum / n or nil }, { "LONGEST", hi } }
+    for i, v in ipairs(vals) do
+        local x, e = G.times.xs[i], P.times[i]
+        local lw = e.label:Set(v[1], x - 4, G.times.y, "r")
+        Set(e.fig, v[2] and BG.Mins(v[2]) or "\226\128\147")
+        Book.Color(e.fig, v[2] and INK or FADED)
+        Put(e.fig, x + 4, G.times.y + 2, "l")
+        LG.Show(e.fig, true)
+    end
+end
+
 local function Render(F)
     local t = Stats.Total(KEY)
     local matches = Stats.Matches(KEY)
@@ -506,6 +562,7 @@ local function Render(F)
     P.head:Set("Arathi Basin", kick, ns.faction)
     local own, rows = Stats.WonWith(KEY)
     LayPlate(t, matches, own)
+    LayTimes(matches)
     P.won:Set(own, rows)
     LayShelf()
     LayRep()

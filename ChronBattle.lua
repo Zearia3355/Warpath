@@ -210,6 +210,87 @@ function Medal:Hide()
     LG.Show(self.count, false)
 end
 
+-- A raised card (Joe, 2026-12-15: the cards should look "like they're
+-- sitting on top of the page a bit more, so they look distinct and
+-- clickable"; the won-with box and the match list too): a face a shade
+-- paler than the page with a dark edge and a light lip at its top and left,
+-- casting the book's sheet shadow (Art/book/sheet-shadow.tga, shipped since
+-- 3.8.5 and unused until now) down and right. Hover lifts it: the shadow
+-- falls further and the edge turns rubric. Not for anything that can't be
+-- pressed or scrolled: a page to come keeps the flat printed frame.
+BG.RAISED = { face = { 240, 218, 172 }, faceA = 0.5, edge = { 96, 62, 26 }, edgeA = 0.75, lip = { 255, 244, 214 }, lipA = 0.55,
+    low = { 120, 80, 36 }, lowA = 0.35, shadow = { 2, 3 }, lift = { 4, 6 }, margin = 16, cut = 26, size = 64 }
+local Raised = {}
+Raised.__index = Raised
+function BG.Raised(parent, layer)
+    local r = setmetatable({ sh = {}, edge = {} }, Raised)
+    for i = 1, 9 do
+        local t = parent:CreateTexture(nil, "BACKGROUND", nil, 1)
+        t:SetTexture(Book.ART .. "sheet-shadow")
+        r.sh[i] = t
+    end
+    local R = BG.RAISED
+    r.face = Book.Solid(parent, "BACKGROUND", R.face, R.faceA, 2)
+    for i = 1, 4 do r.edge[i] = Book.Solid(parent, "BORDER", R.edge, R.edgeA, 3) end
+    r.lipT, r.lipL = Book.Solid(parent, "BORDER", R.lip, R.lipA, 2), Book.Solid(parent, "BORDER", R.lip, R.lipA, 2)
+    r.lowB, r.lowR = Book.Solid(parent, "BORDER", R.low, R.lowA, 2), Book.Solid(parent, "BORDER", R.low, R.lowA, 2)
+    return r
+end
+function Raised:Set(x0, y0, x1, y1, lifted)
+    local R = BG.RAISED
+    self.rect = { x0, y0, x1, y1 }
+    local d = lifted and R.lift or R.shadow
+    local m, cut, n = R.margin, R.cut, R.size
+    local sx0, sy0, sx1, sy1 = x0 + d[1] - m, y0 + d[2] - m, x1 + d[1] + m, y1 + d[2] + m
+    local xs, ys = { sx0, sx0 + cut, sx1 - cut, sx1 }, { sy0, sy0 + cut, sy1 - cut, sy1 }
+    local ts = { 0, cut / n, 1 - cut / n, 1 }
+    for j = 1, 3 do
+        for i = 1, 3 do
+            local t = self.sh[(j - 1) * 3 + i]
+            t:SetTexCoord(ts[i], ts[i + 1], ts[j], ts[j + 1])
+            Book.Box(t, xs[i], ys[j], math.max(xs[i] + 0.01, xs[i + 1]), math.max(ys[j] + 0.01, ys[j + 1]))
+            t:Show()
+        end
+    end
+    Book.Box(self.face, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
+    local e = self.edge
+    Book.Box(e[1], x0 + 1, y0, x1 - 1, y0 + 1)
+    Book.Box(e[2], x0 + 1, y1 - 1, x1 - 1, y1)
+    Book.Box(e[3], x0, y0 + 1, x0 + 1, y1 - 1)
+    Book.Box(e[4], x1 - 1, y0 + 1, x1, y1 - 1)
+    Book.Box(self.lipT, x0 + 1, y0 + 1, x1 - 2, y0 + 2)
+    Book.Box(self.lipL, x0 + 1, y0 + 2, x0 + 2, y1 - 2)
+    Book.Box(self.lowB, x0 + 2, y1 - 2, x1 - 1, y1 - 1)
+    Book.Box(self.lowR, x1 - 2, y0 + 2, x1 - 1, y1 - 2)
+    local col = lifted and RUBRIC or R.edge
+    for _, t in ipairs(e) do t:SetColorTexture(col[1] / 255, col[2] / 255, col[3] / 255, lifted and 0.9 or R.edgeA) end
+    self:SetShown(true)
+end
+function Raised:SetShown(on)
+    for _, t in ipairs(self.sh) do t:SetShown(on) end
+    for _, t in ipairs(self.edge) do t:SetShown(on) end
+    for _, t in ipairs({ self.face, self.lipT, self.lipL, self.lowB, self.lowR }) do t:SetShown(on) end
+end
+function Raised:Lift(on) if self.rect then self:Set(self.rect[1], self.rect[2], self.rect[3], self.rect[4], on) end end
+
+-- A Book.Sheet raised instead of printed: its printed frame hidden, the
+-- raised card under its rows. Rows banded and ruled as the match list's.
+-- s.over: a frame above the card for what's printed on it outside the
+-- scrolling rows (a box's head line, a list's column heads).
+function BG.RaisedSheet(parent, rect, win, cord)
+    local holder = CreateFrame("Frame", nil, parent)
+    holder:SetAllPoints(parent)
+    local card = BG.Raised(holder)
+    local s = Book.Sheet(parent, rect, win, cord)
+    s.print:SetShown(false)
+    s.raised = card
+    card:Set(s.rect[1], s.rect[2], s.rect[3] + 1, s.rect[4] + 1)
+    s.over = CreateFrame("Frame", nil, parent)
+    s.over:SetAllPoints(parent)
+    s.over:SetFrameLevel(holder:GetFrameLevel() + 3)
+    return s
+end
+
 -- The standing bar (the mocks' R1): a framed track, the standing in green.
 local SBar = {}
 SBar.__index = SBar
@@ -244,10 +325,10 @@ function BG.WonBox(parent, rect, show, step)
     local w = setmetatable({ rect = rect, show = show, step = step or 22, rows = {} }, WonBox)
     local x0, y0, x1, y1 = rect[1], rect[2], rect[3], rect[4]
     w.win = { x0 + 6, y0 + 24, x1 - 16, y1 - 4 }
-    w.sheet = Book.Sheet(parent, rect, w.win, { x1 - 9, y0 + 8, y1 - 8 })
+    w.sheet = BG.RaisedSheet(parent, rect, w.win, { x1 - 9, y0 + 8, y1 - 8 })
     w.sheet.step = w.step
-    w.head = LG.Head(parent, 10, FADED)
-    w.rate = Str(parent, "friz", 11, FADED)
+    w.head = LG.Head(w.sheet.over, 10, FADED)
+    w.rate = Str(w.sheet.over, "friz", 11, FADED)
     local ch = w.sheet.child
     w.o = { ch, w.win[1], w.win[2] }
     w.more = Str(ch, "gari", 13, FADED)
@@ -261,7 +342,8 @@ local function WonRow(w, i)
     r = { frame = f, label = Str(f, "friz", 13, INK), weak = Str(f, "gari", 12, FADED), of = Str(f, "friz", 12, FADED),
         rate = Book.Bold(Str(f, "garb", 15, RUBRIC)), so = Str(f, "gari", 12, BG.DIM),
         edge = Book.Solid(f, "ARTWORK", FADED, 0.5), track = Book.Solid(f, "ARTWORK", { 236, 216, 176 }, 0.9, 1),
-        fill = Book.Solid(f, "ARTWORK", RUBRIC, 1, 2), tick = Book.Solid(f, "ARTWORK", INK, 1, 3) }
+        fill = Book.Solid(f, "ARTWORK", RUBRIC, 1, 2), tick = Book.Solid(f, "ARTWORK", INK, 1, 3),
+        band = Book.Solid(f, "BACKGROUND", BG.BAND, 0.45), rule = Book.Solid(f, "BORDER", BG.LINE, 1) }
     w.rows[i] = r
     return r
 end
@@ -319,6 +401,11 @@ function WonBox:Set(own, rows)
             Set(r.so, c.n .. " so far, shows at " .. Stats.MIN)
             Put(r.so, rx, y, "r", o[1], o[2], o[3])
         end
+        -- banded and ruled as the match list's rows (Joe: the same pop)
+        Book.Box(r.band, win[1] - 2, y - 16, win[3], y + 6, o[1], o[2], o[3])
+        r.band:SetShown(i % 2 == 1 and full)
+        Book.Box(r.rule, win[1] + 2, y + 6, win[3] - 2, y + 7, o[1], o[2], o[3])
+        r.rule:Show()
         Book.Box(r.frame, win[1], y - 16, win[3], y + 6, o[1], o[2], o[3])
         sheet:Add(r.frame, y - 16 - win[2], y + 6 - win[2])
         r.frame:Show()
@@ -506,9 +593,16 @@ local function Card(i)
     if c then return c end
     local R = P1.artFrame
     local hot = LG.Hot(R, nil, function(self) if self.key then BG.Open(self.key) end end)
-    hot:SetScript("OnEnter", function(self) if self.key then Book.Color(self.c.name, RUBRIC) end end)
-    hot:SetScript("OnLeave", function(self) if self.key then Book.Color(self.c.name, INK) end end)
-    c = { hot = hot, frame = Book.Frame(R), name = Book.Bold(Str(R, "friz", 16, INK)), wl = Str(R, "friz", 13, FADED),
+    hot:SetScript("OnEnter", function(self)
+        if self.key then Book.Color(self.c.name, RUBRIC) self.c.card:Lift(true) end
+    end)
+    hot:SetScript("OnLeave", function(self)
+        if self.key then Book.Color(self.c.name, INK) self.c.card:Lift(false) end
+    end)
+    local under = CreateFrame("Frame", nil, R)
+    under:SetAllPoints(R)
+    under:SetFrameLevel(math.max(0, R:GetFrameLevel() - 1))
+    c = { hot = hot, frame = Book.Frame(R), card = BG.Raised(under), name = Book.Bold(Str(R, "friz", 16, INK)), wl = Str(R, "friz", 13, FADED),
         latest = Str(R, "friz", 13, INK), tag = Str(R, "gari", 13, FADED), count = Str(R, "friz", 13, RUBRIC),
         soon = Str(R, "gari", 15, BG.DIM), rep = Str(R, "friz", 12, FADED), bar = BG.StandBar(R),
         go = Book.Bold(Str(R, "friz", 16, RUBRIC)), medal = BG.Medal(R), well = Book.Solid(R, "BORDER", FADED, 0.1) }
@@ -520,8 +614,15 @@ end
 local function LayCard(c, f, y0, ch, ti)
     local g = G1.cards
     local y1 = y0 + ch
-    c.frame:Set(g.x0, y0, g.x1, y1)
     local open = f.live
+    -- a page you can open sits on the paper; one to come is printed into it
+    if open then
+        c.frame:SetShown(false)
+        c.card:Set(g.x0, y0, g.x1, y1)
+    else
+        c.card:SetShown(false)
+        c.frame:Set(g.x0, y0, g.x1, y1)
+    end
     local dim = not open
     local t = f.key ~= "guild" and Stats.Total(f.key) or nil
     -- the thumbnail: the battleground's map, printed (faint for one to come)
@@ -736,7 +837,7 @@ local function Render1(F)
     for k, f in ipairs(list) do ti = LayCard(Card(k), f, cg.top + (k - 1) * (ch + cg.gap), ch, ti) end
     for i = #list + 1, #P1.cards do
         local c = P1.cards[i]
-        c.hot:Hide() c.frame:SetShown(false)
+        c.hot:Hide() c.frame:SetShown(false) c.card:SetShown(false)
     end
     for i = ti, #P1.art do P1.art[i]:Hide() end
 end
