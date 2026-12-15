@@ -10,15 +10,30 @@ Future work that nobody is building yet: reported bugs, enhancements to existing
 - **When an idea is declined or dropped**, move it to "Declined and dropped" with the date and the reason, so it isn't rediscovered.
 - `From` says who raised it: Joe, a guildmate (by character name), the test harness, or Claude ("offered, not asked for").
 
+- **Keep it honest.** Status must say what exists, not what was true when the entry was written. Starting any work on an entry (a design doc, a branch or worktree, a probe or test build) updates its Status, and the "In progress" table, in the same turn. Work on a branch is invisible to `main`, so the table is the only place it shows here. Before reporting the backlog, check `git branch`, `git worktree list` and `docs/design/` against it.
+
+Status values: **not started** (nothing exists) · **needs a design** (wanted, no design yet) · **designing** (a design doc or wireframes exist; name them) · **building** (code on a branch; name it and the latest test build) · **needs a test in game** (blocked on a check only Joe can do) · **only if it becomes a problem** (parked).
+
 Template:
 
 ```
 ### Short title
 - From: Joe, 2026-11-24
-- Status: new | wanted | needs a test in game | needs a design
+- Status: one of the values above; for designing or building, add the branch and the doc
 - What: one or two plain sentences: what happens (bugs: what you expected instead, and where).
 - Notes: anything known so far (cause, constraints, first step). Optional.
 ```
+
+---
+
+## In progress
+
+Last checked against branches, worktrees and design docs: **2026-12-15**. Everything not listed here is not started. Details of what's built, and the checks for the game, live in `open-items.md` on the branch.
+
+| Item | State | Where |
+|---|---|---|
+| Battleground mode (Feature requests) | **building.** 3.9.0-test1 built and passing in the harness, not installed; the game has the probe build 3.8.6-probe3. Arathi Basin first, the other battlegrounds' cards greyed out | branch `battlegrounds` (worktree `.claude/worktrees/battlegrounds`, work still uncommitted); `docs/design/battlegrounds-ux.md`, `-data.md`, `-probe.md` |
+| Share with friends outside the guild (Feature requests) | **designing.** Now called "Allies": a war log that outlives the guild. Decisions with Joe started 2026-12-15; nothing built | branch `friends` (worktree `.claude/worktrees/friends`); `docs/design/allies.md` (uncommitted) |
 
 ---
 
@@ -76,7 +91,7 @@ _No open bugs. The guild-sharing-in-battlegrounds problem is an open investigati
 
 ### Share with friends outside the guild
 - From: Joe, 2026-11-29 ("What if in the future I want a "Friends list" feature where this addon can be used with people outside of the guild I'm in?")
-- Status: new. Not built; the guild sync plan is shaped for it.
+- Status: designing. Branch `friends`, `docs/design/allies.md` (2026-12-15); nothing built. See "In progress".
 - What: share kills, deaths and the war log with chosen players who aren't in your guild.
 - Notes:
   - `docs/design/guild-sync-plan.md` builds the guild sync on "circles": a guild is one circle; friends would be another kind, with its own log. Nothing crosses between circles.
@@ -87,7 +102,7 @@ _No open bugs. The guild-sharing-in-battlegrounds problem is an open investigati
 
 ### Battleground mode (3.9.x main feature)
 - From: Joe, 2026-11-26 ("we are not done tinkering with 3.8.x, but let's begin planning")
-- Status: needs a design. First step: one in-game session to see what the client gives inside a match (below).
+- Status: building. Branch `battlegrounds`, 3.9.0-test1, Arathi Basin first; designs in `docs/design/battlegrounds-*.md`; the in-game probe is done (3.8.6-probe3). The design there supersedes the lists below where they differ. See "In progress".
 - What: Warpath does something useful in battlegrounds instead of resting. Today it records and sends nothing in any instance and draws nothing on the instance's own map (`Events.lua` `InsideMatch`; other maps draw from 3.8.3).
 - Research (2026-11-26), what other addons do: objective timers (Capping, Capped), enemy frames (BattleGroundEnemies, Gladius, sArena), flag carriers (Warsong Flag Carrier, Zurk Maps), incoming calls (BG Defender), enemy detection (Spy), healer marks (Healers Have To Die), honour standing (HonorSpy), match history (REFlex, now retail-only; PVPHistoryClassic+, BG Historian, small on Classic). Nothing remembers a player's battlegrounds over time. Joe's picks from these (2026-11-26): match history, grudges, objective timers, flag carrier tracking, healer marks. Not picked: enemy frames, enemy detection, incoming calls, honour tracking.
 - Targets (Joe, 2026-11-26):
