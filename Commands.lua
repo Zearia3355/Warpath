@@ -173,6 +173,23 @@ function H.grudge(arg)
     Print("target a player, or use /warpath grudge <name>.")
 end
 
+-- 3.9.0: the chronicle's Battlegrounds tab; "debug": the match being recorded.
+function H.battlegrounds(arg)
+    if arg:lower() == "debug" then
+        local L = ns.Battle.State()
+        if not L then Print("no battleground match is being recorded.") return end
+        Print(("recording %s: since %s, side %s%s%s%s."):format(L.bg, date("%H:%M", L.at), L.side,
+            L.gates and ", gates seen" or "", L.late and ", joined late" or "", L.partial and ", partly recorded" or ""))
+        for _, p in ipairs(ns.Battle.PLACES[L.bg] or {}) do
+            local P = L.place and L.place[p.key]
+            if P then Print(("  %s: taken %d, held %d, saved %d, fell %d, %d s"):format(p.name, P.t, P.h, P.s, P.f, P.secs)) end
+        end
+        if L.score then Print(("  score %s to %s"):format(tostring(L.score[1]), tostring(L.score[2]))) end
+        return
+    end
+    Chronicle.Open(false, "battlegrounds")
+end
+
 function H.grudges(arg)
     if arg:lower() ~= "chat" then Chronicle.Open(false, "grudges") return end
     local list = Grudge.List()
@@ -593,6 +610,8 @@ local LIST = {
     { "grudge",    "grudge [name]",                 "hold a grudge (default: your target)", "Grudges", true, H.grudge },
     { nil,         "grudge forgive [name]",         "forgive a grudge and strike the name off", "Grudges" },
     { "grudges",   "grudges [chat]",                "your grudges (book, or chat)",       "Grudges", false, H.grudges },
+    { "bg",        "bg",                            "your battlegrounds (the chronicle's tab)", "Stats", false, H.battlegrounds },
+    { nil,         "bg debug",                      "the battleground match being recorded", "Troubleshooting" },
     { "shot",      "shot [on|off]",                 "take kill screenshots",              "Kill screenshots", false, H.shot },
     { nil,         "shot all|notable",              "every kill, or notable kills only",  "Kill screenshots" },
     { nil,         "shot caption text|strip|none",  "the caption in the picture",         "Kill screenshots" },

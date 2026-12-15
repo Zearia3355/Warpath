@@ -518,7 +518,11 @@ C_GuildInfo = { GuildRoster = function() H.rosterAsked = (H.rosterAsked or 0) + 
 GetNormalizedRealmName = function() return "" end   -- WoW Forever: empty
 GetRealmName = function() return "" end
 IsInInstance = function() if H.instance then return true, "pvp" end return false, "none" end
-GetInstanceInfo = function() if H.instance then return "Alterac Valley", "pvp" end return "Kalimdor", "none" end
+-- H.instanceName / H.instanceMap (GetInstanceInfo's 8th) for a battleground
+GetInstanceInfo = function()
+    if H.instance then return H.instanceName or "Alterac Valley", "pvp", 0, "", 0, 0, false, H.instanceMap or 30 end
+    return "Kalimdor", "none"
+end
 IsInGroup = function() return false end
 IsInRaid = function() return false end
 GetNumGroupMembers = function() return 0 end

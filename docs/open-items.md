@@ -11,6 +11,24 @@ Not seen in game before release, to check when they come up:
 - The book on an ultrawide screen (nothing reads the screen's shape; untested), and at a large UI scale (the book has no size setting).
 - Small Morpheus sub-heads ("Layers", "Slain most") are thin at their size: a look question, not sent for fixing.
 
+## 3.9.0 "Battlegrounds": 3.9.0-test1 built on branch `battlegrounds` (2026-12-15), not installed
+
+Joe, 2026-12-15: "start working on implementing the battleground update, starting with Arathi Basin… on the table of contents page… have those grayed out and unclickable, and have Arathi Basin be the only active one." The design is `docs/design/battlegrounds-ux.md` and `battlegrounds-data.md`; what the client allows is `docs/design/battlegrounds-probe.md`. What's built: `docs/how-it-works.md` (Battleground matches; the chronicle's Battlegrounds tab).
+
+To check in game (needs a full restart: four new files):
+- The tab's label: "Battlegrounds" or "BGs" (measured in game).
+- One Arathi match from the gates: the record afterwards (`/warpath bg`), a base you claim, a base you assault, one you **defend** (never seen in a probe for Joe himself), dying at a base; `/warpath bg debug` mid-match shows the counts.
+- The plate: does map 1461 print, and do the five diamonds sit on the bases? (positions are a built-in guess)
+- The score in the detail line (left = Alliance assumed from probe3's single match).
+- A `/reload` mid-match: "partly recorded", counts kept.
+- Click Leave right at the end: the match still has your figures.
+- Reputation gained per match, and the estimate after three.
+- Font fit on both spreads (Friz runs ~12% wider than the renders).
+
+Not built yet (later 3.9.x): Warsong, Darkspear and Alterac pages; the guild spread; the Laurels spread (L2); the All characters switch; crests, tabards and paintings; the replay.
+
+Evidence for the open investigation below: probe3's 26-minute Arathi match received **no** GUILD addon message of any addon's while inside (23 on INSTANCE_CHAT, 2 GUILD at the moment of leaving). Points to hypothesis (a), not proven (nobody may have sent one).
+
 ## 3.8.6 "The guild's war log": released 2026-11-29 (tag `3.8.6` on `5d71c50`; CI run 46337760891 uploaded to CurseForge, "Success!", and GitHub Releases; listed on the files page)
 
 Built on branch `guild-sync` (the ground warnings came from `chronicle`), tested as 3.8.6-test1 and test2 (2026-11-29). What's built and what was measured in game is in `how-it-works.md` (The guild war log).

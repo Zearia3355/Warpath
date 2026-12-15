@@ -382,6 +382,8 @@ local function Clip(text)
     return text
 end
 
+Campaign.Clip = Clip
+
 function Campaign.ShareLines(c)
     local s = Campaign.Summary(c)
     local one = ("[Warpath] %s%s%s, best streak %d, %.1f miles."):format(s.title, DASH, s.tally, s.best, s.miles)
@@ -398,6 +400,14 @@ end
 -- where: guild | party | say | whisper; target: whisper name.
 function Campaign.Share(c, where, target)
     if not c then Print("no campaign to share yet.") return end
+    local one, two = Campaign.ShareLines(c)
+    Campaign.Send({ one, two }, where, target)
+end
+
+-- Plain chat lines (each under 255 bytes) to a channel, at most once every
+-- few seconds and never from inside an instance. The Battlegrounds tab
+-- shares through this too (3.9.0).
+function Campaign.Send(lines, where, target)
     if S.inInstance then Print("sharing is off in battlegrounds and arenas.") return end
     where = (where == nil or where == "") and "guild" or where:lower()
     local channel
@@ -421,9 +431,9 @@ function Campaign.Share(c, where, target)
         return
     end
     lastShare = GetTime()
-    local one, two = Campaign.ShareLines(c)
-    SendChatMessage(one, channel, nil, channel == "WHISPER" and target or nil)
-    if two then SendChatMessage(two, channel, nil, channel == "WHISPER" and target or nil) end
+    for _, line in ipairs(lines) do
+        if line then SendChatMessage(line, channel, nil, channel == "WHISPER" and target or nil) end
+    end
 end
 
 -- Sample data for /warpath chronicle preview.

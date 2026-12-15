@@ -95,6 +95,15 @@ local NEW_IN = {
     "Ground warnings count the guild's fighting with yours.",
     "They stay on screen longer.",
   } },
+  { "3.9.0", title = "Battlegrounds", {
+    "The chronicle has a Battlegrounds tab.",
+    "Each match you fight is written in when it ends.",
+    "Arathi Basin has its own page: your bases on its map.",
+    "Bases you take, save and fall at, and your matches.",
+    "Win rates with guildmates, laurels and your standing.",
+    "Other battlegrounds' pages come in later updates.",
+    "Their matches are kept for them from now on.",
+  } },
 }
 
 local Older = ns.VersionOlder
@@ -1091,6 +1100,11 @@ function ShowSetup(_, section)
     if section and SPEC[section] then P.section = section end
     ns.Chronicle.Open(false, "settings")
 end
+
+-- The plaques, for other pages' choice rows (the Battlegrounds tab's lens,
+-- 3.9.0): New(panel, g, value, text), Place(b, x, y, w, h), Lay(buttons, g,
+-- x, x1, y); b:SetChecked(on) then b:Paint(b) to redraw.
+ns.Plaque = { New = NewPlaque, Place = PlacePlaque, Lay = LayPlaques, G = G.plaque }
 
 ns.Settings = { Build = Build, Render = function() P.Render() end, Refresh = function() P.Refresh() end,
     Restore = function() P.Restore() end, Sections = SECTIONS, GEOMETRY = G, PREVIEW = PREVIEW,

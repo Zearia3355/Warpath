@@ -47,8 +47,13 @@ end
 -- The five tabs (ledger/lbase.py TABS_A): 92 units wide, render px.
 local TABS = {
     { "Campaigns", "campaigns", 65, 175 }, { "Grudges", "grudges", 183, 293 }, { "Ledger", "ledger", 301, 411 },
+    { "Battlegrounds", "battlegrounds", 695, 805 },
     { "Settings", "settings", 813, 923 }, { "Warpath", "warpath", 931, 1041 },
 }
+-- 3.9.0: the sixth tab says "Battlegrounds" when the right group fits it,
+-- else "BGs" (Joe, 2026-11-29: "Battlegrounds", "BGs" if it won't fit),
+-- measured as the client draws it.
+Chron.BG_SHORT = "BGs"
 Chron.TABS = TABS
 
 -- 3.8.5-test7: bookmarks drawn by Warpath (Book.Tab, BookChrome.lua), the
@@ -59,6 +64,21 @@ local function PickTab(key)
         UISound("IG_ABILITY_PAGE_TURN", 836)
         Render()
     end
+end
+
+-- The right group's span holds its tabs at the closest gap, or the long
+-- label gives way to the short one.
+function Chron.FitTabs(tabs)
+    local T = Book.ARTS.tab
+    local sum, n, bg = 0, 0, nil
+    for _, t in ipairs(tabs) do
+        if t.key == "battlegrounds" then bg = t Book.Set(t.text, "Battlegrounds") end
+    end
+    for _, t in ipairs(tabs) do
+        if (t.x0 + t.x1) / 2 >= Book.ARTS.book.spine then sum, n = sum + t:Need(), n + 1 end
+    end
+    if bg and sum + (n - 1) * T.minGap > T.right[2] - T.right[1] then Book.Set(bg.text, Chron.BG_SHORT) end
+    Book.LayTabs(tabs)
 end
 
 local function BuildBook()
@@ -105,7 +125,7 @@ local function BuildBook()
 
     f.tabs = {}
     for i, spec in ipairs(TABS) do f.tabs[i] = Book.Tab(f, spec, PickTab) end
-    Book.LayTabs(f.tabs)
+    Chron.FitTabs(f.tabs)
     return f
 end
 
@@ -136,7 +156,8 @@ Chron.pages.settings = {
 ---------------------------------------------------------------------------
 
 -- Each page's frames: the pairs Build left in book[key] ({ L, R }).
-local HOLDS = { campaigns = "camp", grudges = "gr", warpath = "news", settings = "set", ledger = "ledger" }
+local HOLDS = { campaigns = "camp", grudges = "gr", warpath = "news", settings = "set", ledger = "ledger",
+    battlegrounds = "bg" }
 
 function Render()
     local book = Chron.book
@@ -150,6 +171,8 @@ function Render()
             if pages.R then pages.R:SetShown(sec == key) end
         end
     end
+    -- the tabs again: an addon font may have settled since they were laid
+    Chron.FitTabs(book.tabs)
     for _, t in ipairs(book.tabs) do t:Lay(t.key == sec and "on" or "off") end
     local page = Chron.pages[sec] or Chron.pages.warpath
     if page.broken then return end
@@ -186,7 +209,7 @@ local function Popups()
     }
 end
 
-local ORDER = { "campaigns", "grudges", "warpath", "settings", "ledger" }
+local ORDER = { "campaigns", "grudges", "warpath", "settings", "ledger", "battlegrounds" }
 
 -- One page that fails to build or draw doesn't take the book down with it
 -- (3.8.5-test1 lost every tab to one font error): one chat line, the rest
@@ -226,7 +249,7 @@ end
 
 local Chronicle = {}
 
--- section: "campaigns" (default), "grudges", "ledger", "settings" or "warpath".
+-- section: "campaigns" (default), "grudges", "ledger", "battlegrounds", "settings" or "warpath".
 function Chronicle.Open(preview, section)
     -- 3.8.3: opens by hand inside a battleground too (it only reads). It
     -- still closes on the way in and never opens there by itself.

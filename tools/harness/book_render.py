@@ -643,6 +643,8 @@ def world_tile(tex):
     if im is None:
         return None
     _, mid, i = str(tex).split(":")
+    if int(mid) in (1459, 1460, 1461):
+        return None   # a battleground's own map: only the client has its art
     i = int(i) - 1
     c, r = i % 4, i // 4
     W, H = WORLD_CANVAS[2] - WORLD_CANVAS[0], WORLD_CANVAS[3] - WORLD_CANVAS[1]
@@ -1103,7 +1105,7 @@ def gradient(orient, lo, hi, size):
 
 
 # ---------------------------------------------------------------------------- driving the addon
-TABS = ("campaigns", "grudges", "ledger", "settings", "warpath")
+TABS = ("campaigns", "grudges", "ledger", "battlegrounds", "settings", "warpath")
 
 
 def boot(saved=None, account=None, name="Tester", at=None, fonts="standin", addon_dir=REPO, faction=None):

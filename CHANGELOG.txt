@@ -1,6 +1,36 @@
 Warpath changelog
 
 =====================================================================
+3.9.0-test1 "Battlegrounds" (test build, not released)
+=====================================================================
+
+The chronicle's Battlegrounds tab
+- A new tab in the chronicle: Battlegrounds (or "BGs" if the long
+  name doesn't fit). Its first page is your record across every
+  battleground: matches, wins and losses, win rates by company and
+  time of day, enemies you keep meeting and your matches of note, with
+  a card for each battleground.
+- Arathi Basin has its own page. Its map is printed with the five
+  bases, and on each one how many times you took it, saved it or fell
+  there, and where you spend most of your time. After ten matches you
+  can switch between them, and see your win rate when you took each
+  base. Beside it: win rates with guildmates, the laurels you've
+  earned, your standing with the League of Arathor or the Defilers
+  with an estimate of the matches to the next rank, and every match in
+  a list you can scroll and share.
+- Warsong Gulch, Darkspear Islands, Alterac Valley and the guild's
+  page show as "coming in a later update". Their matches are recorded
+  from now on, so their pages will have your history when they arrive.
+- Warpath only reads inside a battleground: what the game says in chat
+  about bases, the score, and the scoreboard when the match ends. It
+  sends nothing and draws nothing on the battleground's map.
+- /warpath bg opens the tab.
+
+Your saved data: everything you had is kept. Battleground matches are
+recorded from this version on (nothing before it can be recovered).
+They are saved per character; enemies met are kept account-wide.
+
+=====================================================================
 3.8.6 "The guild's war log"
 =====================================================================
 

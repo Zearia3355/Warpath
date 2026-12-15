@@ -2829,9 +2829,11 @@ class BookRender(unittest.TestCase):
         def art(tab, i):
             a = [self.of(tab, f"WarpathChronicle.tabs[{i}].art[{k}]")["box"] for k in (1, 3)]
             return (a[0][0], a[0][1], a[1][2], a[1][3])
-        for i, x0, x1 in ((1, 65, 175), (2, 183, 293), (3, 301, 411), (4, 813, 923), (5, 931, 1041)):
+        # 3.9.0: a sixth, Battlegrounds ("BGs" where the long name won't fit),
+        # right of the plate before Settings
+        for i, x0, x1 in ((1, 65, 175), (2, 183, 293), (3, 301, 411), (4, 695, 805), (5, 813, 923), (6, 931, 1041)):
             with self.subTest(tab=i):
-                on = i == 5
+                on = i == 6
                 if i >= 4:   # the right pair's labels fit the art: in place
                     self.assertBox(art("warpath", i), (x0 - 4, 3 if on else 15, x0 + 119, 78 if on else 45))
                 else:
@@ -3458,7 +3460,7 @@ class BookTabs(unittest.TestCase):
                         self.assertGreaterEqual(b0 - a1, 4, "tabs stay apart")
                     left = [s for s in spans if s[1] < 546]
                     right = [s for s in spans if s[0] > 546]
-                    self.assertEqual((len(left), len(right)), (3, 2))
+                    self.assertEqual((len(left), len(right)), (3, 3))
                     self.assertGreaterEqual(left[0][0], 36, "clear of the book's corner")
                     self.assertLessEqual(left[-1][1] + 8, self.PLATE[0], "clear of the title plate")
                     self.assertGreaterEqual(right[0][0] - 8, self.PLATE[1], "clear of the title plate")
@@ -3493,8 +3495,9 @@ class BookTabs(unittest.TestCase):
         wow, typ = self.B.boot(fonts="repo")
         got = self.measure(wow, typ, "warpath", "off")
         self.assertEqual({k: v[2] - v[1] for k, v in got.items() if k != "Campaigns"},
-                         {"Grudges": 110, "Ledger": 110, "Settings": 110, "Warpath": 110})
-        self.assertEqual([(got[k][1], got[k][2]) for k in ("Settings", "Warpath")], [(813, 923), (931, 1041)])
+                         {"Grudges": 110, "Ledger": 110, "BGs": 110, "Settings": 110, "Warpath": 110})
+        self.assertEqual([(got[k][1], got[k][2]) for k in ("BGs", "Settings", "Warpath")],
+                         [(695, 805), (813, 923), (931, 1041)])
         self.assertGreater(got["Campaigns"][2] - got["Campaigns"][1], 110)
 
 
@@ -7719,6 +7722,350 @@ class LedgerPages(unittest.TestCase):
 def lua_str(s):
     s = str(s)
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+
+# A stand-in Arathi Basin for the 3.9 recorder (Battle.lua): what probe2
+# and probe3 read on this client (docs/design/battlegrounds-probe.md). The
+# scoreboard's figures stay hidden until __AB.ended; then every row reads.
+AB_STUBS = """
+SECRET = setmetatable({}, {})
+issecretvalue = function(v) return rawequal(v, SECRET) end
+__AB = { state = 2, ended = false, winner = nil, A = 0, Hd = 0, rows = nil, len = 1553, rep = 180 }
+local function Row(name, faction, class, kb, d, dmg, heal, a, df)
+    return { name = name, faction = faction, classToken = class, killingBlows = kb, deaths = d, honorableKills = 30,
+        damageDone = dmg, healingDone = heal, stats = { { pvpStatID = 122, pvpStatValue = a }, { pvpStatID = 123, pvpStatValue = df } } }
+end
+__AB.Row = Row
+GetNumBattlefieldScores = function() return __AB.rows and #__AB.rows or 0 end
+GetBattlefieldWinner = function() return __AB.ended and __AB.winner or nil end
+GetBattlefieldInstanceRunTime = function() return (__AB.runtime or 0) end
+C_PvP = {
+    GetScoreInfo = function(i)
+        local r = __AB.rows and __AB.rows[i]
+        if not r then return nil end
+        if __AB.ended then return r end
+        return { name = r.name, faction = r.faction, classToken = r.classToken, killingBlows = SECRET, deaths = SECRET,
+            damageDone = SECRET, healingDone = SECRET, stats = SECRET }
+    end,
+    GetMatchPVPStatColumns = function() return { { pvpStatID = 122, name = "Bases Assaulted" }, { pvpStatID = 123, name = "Bases Defended" } } end,
+    GetActiveMatchWinner = function() return __AB.ended and __AB.winner or nil end,
+    GetActiveMatchState = function() return __AB.state end,
+    GetActiveMatchDuration = function() return __AB.ended and __AB.len or 0 end,
+    GetBattlegroundInfo = function(i)
+        return ({ { mapID = 489, name = "Warsong Gulch" }, { mapID = 529, name = "Arathi Basin" },
+            { mapID = 2997, name = "Darkspear Islands" } })[i]
+    end,
+}
+C_UIWidgetManager = {
+    GetTopCenterWidgetSetID = function() return 1 end,
+    GetAllWidgetsBySetID = function() return { { widgetID = 1645 }, { widgetID = 7467 } } end,
+    GetDoubleStatusBarWidgetVisualizationInfo = function(id)
+        if id == 7467 then return { leftBarValue = __AB.A, leftBarMax = 2000, rightBarValue = __AB.Hd, rightBarMax = 2000 } end
+    end,
+}
+C_Reputation = { GetFactionDataByID = function(id)
+    if id == 510 then return { name = "The Defilers", reaction = 4, currentStanding = __AB.rep, currentReactionThreshold = 0, nextReactionThreshold = 3000 } end
+    if id == 509 then return { name = "The League of Arathor", reaction = 1, currentStanding = -42000, currentReactionThreshold = -42000, nextReactionThreshold = -6000 } end
+end }
+"""
+
+
+class Battlegrounds(unittest.TestCase):
+    """3.9.0: Arathi Basin matches recorded from what the probes proved
+    (Battle.lua), the laurels and figures read from them (BattleStats.lua),
+    and the chronicle's Battlegrounds tab (ChronBattle*.lua)."""
+
+    def boot(self, wow=None):
+        if wow is None:
+            wow = Wow(player={"name": "Lethality", "realm": "Starunner", "faction": "Horde"})
+        wow.run(AB_STUBS)
+        wow.H.player.guild = "Warpath"
+        wow.H.roster = wow.lua.table_from([wow.lua.table_from(["Ag Rowe", "Member", 60, "WARRIOR", "", ""])])
+        wow.login()
+        wow.fire("GUILD_ROSTER_UPDATE")
+        return wow
+
+    def enter(self, wow, sub="Defiler's Den"):
+        H = wow.H
+        H.instance, H.instanceName, H.instanceMap, H.subzone = True, "Arathi Basin", 529, sub
+        wow.fire("PLAYER_ENTERING_WORLD", False, False)
+
+    def msg(self, wow, side, text):
+        wow.fire("CHAT_MSG_BG_SYSTEM_" + side.upper(), text, "", "", "", "")
+
+    def match(self, wow, won=True, me_takes=("Farm",), defend=None, die_at=("Blacksmith",), score=None,
+              rows_extra=(), a=None, d=None, leave_early=False):
+        """One Arathi match on Lethality (Horde), in the probe3 log's own words."""
+        self.enter(wow)
+        wow.advance(30)
+        wow.run("__AB.state = 3")
+        self.msg(wow, "neutral", "The Battle for Arathi Basin has begun!")
+        wow.fire("PVP_MATCH_STATE_CHANGED")
+        wow.advance(20)
+        words = {"Farm": "farm", "Stables": "stables", "Gold Mine": "mine", "Blacksmith": "blacksmith",
+                 "Lumber Mill": "lumber mill"}
+        for base in me_takes:
+            wow.H.subzone = base
+            wow.advance(10)
+            self.msg(wow, "horde", f"Lethality Starunner claims the {words[base]}!")
+            wow.advance(60)
+            self.msg(wow, "horde", f"The Horde has taken the {words[base]}!")
+        if defend:
+            wow.H.subzone = defend
+            self.msg(wow, "alliance", f"Napkin Noper has assaulted the {words[defend]}!")
+            wow.advance(53)
+            self.msg(wow, "horde", f"Lethality Starunner has defended the {words[defend]}!")
+            self.msg(wow, "horde", f"The Horde has taken the {words[defend]}!")
+        # someone else's take is never yours
+        self.msg(wow, "alliance", "Retnuh Mage claims the stables!")
+        wow.H.subzone = "Farm"
+        wow.advance(120)
+        for base in die_at:
+            wow.H.subzone = base
+            wow.fire("PLAYER_DEAD")
+            wow.advance(30)
+        wow.run(f"__AB.A, __AB.Hd = 900, 400")
+        wow.advance(10)
+        mine, theirs = score or ((2000, 1740) if won else (1740, 2000))
+        wow.run(f"__AB.A, __AB.Hd = {theirs}, {mine}")   # left: the Alliance; Lethality is Horde
+        if a is None:
+            a = len(me_takes)
+        if d is None:
+            d = 1 if defend else 0
+        rows = [f"__AB.Row('Lethality Starunner', 0, 'DRUID', 1, {len(die_at)}, 23265, 6953, {a}, {d})",
+                "__AB.Row('Ag Rowe', 0, 'WARRIOR', 4, 2, 40000, 100, 1, 1)",
+                "__AB.Row('Kubus Puchatek', 0, 'HUNTER', 2, 2, 30000, 0, 0, 0)",
+                "__AB.Row('Gordo Maraias', 1, 'PALADIN', 23, 5, 105520, 32430, 0, 0)",
+                "__AB.Row('Bluey Hammer', 1, 'ROGUE', 6, 3, 50000, 0, 0, 0)"] + list(rows_extra)
+        wow.run("__AB.rows = { " + ", ".join(rows) + " }")
+        if leave_early:
+            wow.fire("PLAYER_LEAVING_WORLD")
+        else:
+            wow.run(f"__AB.ended, __AB.winner, __AB.state = true, {0 if won else 1}, 5")
+            wow.fire("PVP_MATCH_COMPLETE")
+            wow.advance(5)
+            wow.fire("PLAYER_LEAVING_WORLD")
+        wow.run("__AB.rep = __AB.rep + 90")
+        wow.H.instance, wow.H.subzone = False, "Royal Quarter"
+        wow.fire("PLAYER_ENTERING_WORLD", False, False)
+        wow.advance(8)
+        wow.run("__AB.ended, __AB.winner, __AB.state, __AB.rows, __AB.A, __AB.Hd = false, nil, 2, nil, 0, 0")
+        return wow
+
+    def last(self, wow):
+        return wow.eval("WarpathDB.bg.matches[#WarpathDB.bg.matches]")
+
+    # -- recording -------------------------------------------------------------
+    def test_a_match_is_recorded_with_its_bases(self):
+        wow = self.match(self.boot(), defend="Lumber Mill")
+        self.assertIsNone(wow.H.errors)
+        self.assertIsNone(wow.eval("WarpathDB.bg.live"))
+        m = self.last(wow)
+        self.assertEqual(m.bg, "AB")
+        self.assertEqual(m.res, "won")
+        self.assertEqual((m.kb, m.d, m.dmg, m.heal), (1, 1, 23265, 6953))
+        self.assertEqual((m.score[1], m.score[2]), (2000, 1740))
+        self.assertEqual(m.place.FA.t, 1)
+        self.assertEqual(m.place.FA.h, 1)
+        self.assertEqual(m.place.LM.s, 1)
+        self.assertEqual(m.place.BS.f, 1)
+        self.assertIsNone(m.place.ST)           # Retnuh Mage's claim isn't Lethality's
+        self.assertEqual(m.spareAt, "LM")
+        self.assertEqual(m.spare, 7)            # assaulted, defended 53 s later: 7 s to spare
+        self.assertEqual(m.rep, 90)
+        self.assertEqual(m.team[1], "Ag Rowe")          # every teammate kept by name
+        self.assertEqual(wow.eval("ns.BattleStats.Mates(WarpathDB.bg.matches[1])[1]"), "Ag Rowe")
+        self.assertGreater(m.place.FA.secs, 100)
+        self.assertEqual(m.first, "LM")         # where Lethality stood two minutes after the gates (defending)
+        t = wow.eval("WarpathDB.bg.totals.AB")
+        self.assertEqual((t.n, t.w, t.l), (1, 1, 0))
+        foes = wow.eval("WarpathGlobal.bgFoes")
+        self.assertEqual(foes.gordomaraias.met, 1)
+        self.assertIsNone(foes.agrowe)          # a teammate isn't a foe
+        self.assertEqual(m.team[2], "Kubus Puchatek")   # not a guildmate, kept all the same
+        self.assertEqual(wow.eval("#ns.BattleStats.Mates(WarpathDB.bg.matches[1])"), 1)
+
+    def test_a_loss_and_a_match_left_early(self):
+        wow = self.boot()
+        self.match(wow, won=False)
+        self.assertEqual(self.last(wow).res, "lost")
+        self.match(wow, leave_early=True)
+        m = self.last(wow)
+        self.assertEqual(m.res, "left")
+        self.assertIsNone(m.rep)                # a match left early doesn't feed the estimate
+        t = wow.eval("WarpathDB.bg.totals.AB")
+        self.assertEqual((t.n, t.w, t.l, t.left), (2, 0, 1, 1))
+
+    def test_per_base_figures_that_disagree_with_the_scoreboard_are_dropped(self):
+        wow = self.match(self.boot(), me_takes=("Farm", "Stables"), a=1)
+        m = self.last(wow)
+        self.assertTrue(m.placeDropped)
+        self.assertIsNone(m.place)
+        wow = self.match(self.boot(), me_takes=("Farm",), a=3)
+        m = self.last(wow)
+        self.assertEqual(m.unplaced, 2)
+
+    DUMP = """function(name, v)
+        local out = {}
+        local function dump(x)
+            local t = type(x)
+            if t == "table" then
+                out[#out + 1] = "{"
+                for k, val in pairs(x) do
+                    out[#out + 1] = "[" .. (type(k) == "string" and ("%q"):format(k) or tostring(k)) .. "]="
+                    dump(val)
+                    out[#out + 1] = ","
+                end
+                out[#out + 1] = "}"
+            elseif t == "string" then out[#out + 1] = ("%q"):format(x)
+            else out[#out + 1] = tostring(x) end
+        end
+        dump(v)
+        return name .. " = " .. table.concat(out)
+    end"""
+
+    def test_a_reload_inside_carries_the_match_on(self):
+        import tempfile
+        wow = self.boot()
+        self.enter(wow, "Farm")
+        wow.advance(30)
+        self.msg(wow, "horde", "Lethality Starunner claims the farm!")
+        # /reload: the game writes the saved data; a fresh session reads it
+        text = wow.lua.eval(self.DUMP)("WarpathDB", wow.eval("WarpathDB"))
+        with tempfile.NamedTemporaryFile("w", suffix=".lua", delete=False, encoding="utf-8") as fh:
+            fh.write(text)
+            path = fh.name
+        try:
+            wow2 = Wow(saved=path, player={"name": "Lethality", "realm": "Starunner", "faction": "Horde"})
+        finally:
+            os.unlink(path)
+        wow2.run(AB_STUBS)
+        wow2.H.instance, wow2.H.instanceName, wow2.H.instanceMap, wow2.H.subzone = True, "Arathi Basin", 529, "Farm"
+        wow2.H.now = wow.H.now + 20
+        wow2.login()
+        self.assertTrue(wow2.eval("ns.Battle.State().partial"))
+        self.assertEqual(wow2.eval("ns.Battle.State().place.FA.t"), 1)
+        self.assertIsNone(wow2.H.errors)
+
+    def test_other_battlegrounds_are_recorded_without_places(self):
+        wow = self.boot()
+        H = wow.H
+        H.instance, H.instanceName, H.instanceMap = True, "Warsong Gulch", 489
+        wow.fire("PLAYER_ENTERING_WORLD", False, False)
+        wow.advance(60)
+        wow.run("__AB.rows = { __AB.Row('Lethality Starunner', 0, 'DRUID', 3, 1, 1, 1, 0, 0) } "
+                "__AB.ended, __AB.winner = true, 0")
+        wow.fire("PVP_MATCH_COMPLETE")
+        wow.advance(5)
+        H.instance = False
+        wow.fire("PLAYER_ENTERING_WORLD", False, False)
+        wow.advance(8)
+        m = self.last(wow)
+        self.assertEqual((m.bg, m.res, m.kb), ("WSG", "won", 3))
+        self.assertIsNone(m.place)
+        self.assertIsNone(wow.H.errors)
+
+    # -- laurels and figures ---------------------------------------------------
+    def test_laurels_are_earned_and_counted(self):
+        wow = self.boot()
+        self.match(wow, defend="Lumber Mill")
+        laurels = wow.eval("WarpathDB.bg.laurels")
+        for key in ("AB:banner", "AB:sword", "AB:nick", "AB:firstwin"):
+            self.assertIsNotNone(laurels[key], key)
+        self.assertIsNone(laurels["AB:unfallen"])     # Lethality died
+        self.assertIsNone(laurels["AB:tireless"])
+        self.match(wow, defend="Lumber Mill")
+        self.assertEqual(wow.eval("WarpathDB.bg.laurels['AB:banner'].n"), 2)
+        self.assertEqual(wow.eval("WarpathDB.bg.laurels['AB:firstwin'].n"), 1)
+        m = self.last(wow)
+        self.assertEqual(m.laurels[1], "nick")       # the rarest first
+
+    def won_with(self, wow):
+        t = wow.eval("{ ns.BattleStats.WonWith('AB') }")
+        return t[1], t[2]
+
+    def test_won_with_needs_ten_matches(self):
+        wow = self.boot()
+        for i in range(4):
+            self.match(wow, won=i % 2 == 0)
+        own, rows = self.won_with(wow)
+        self.assertEqual((own.won, own.n), (2, 4))
+        self.assertTrue(all(rows[i].short for i in range(1, len(rows) + 1)))
+        for i in range(8):
+            self.match(wow, won=True, me_takes=("Farm",) if i % 2 else ("Stables",))
+        own, rows = self.won_with(wow)
+        labels = {rows[i].label: rows[i] for i in range(1, len(rows) + 1)}
+        self.assertFalse(labels["With a guildmate beside you"].short)
+        self.assertEqual(labels["With a guildmate beside you"].n, 12)
+
+    def test_the_reputation_estimate(self):
+        wow = self.boot()
+        self.match(wow)
+        r = wow.eval("ns.BattleStats.RepEstimate('AB')")
+        self.assertEqual(r.est, "few")
+        self.match(wow)
+        self.match(wow, won=False)
+        r = wow.eval("ns.BattleStats.RepEstimate('AB')")
+        # 270 of 3000 after three matches of 90: 2730 left, 31 matches -> rounded to 30
+        self.assertEqual(r.est.n, 30)
+
+    # -- the chronicle tab -----------------------------------------------------
+    def book(self, wow):
+        import book_render as B
+        wow.H.measure = lambda path, size, text: len(text) * size * 0.5
+        wow.run("ns.Chronicle.Open(false, 'battlegrounds')")
+        return B
+
+    def test_the_tab_draws_both_spreads_empty_and_full(self):
+        wow = self.boot()
+        self.book(wow)
+        self.assertEqual(wow.eval("ns.Chronicle.Shown()"), "battlegrounds")
+        wow.run("ns.ChronBattle.Turn(2)")
+        self.assertIsNone(wow.eval("WarpathGlobal.bookErrors"))
+        wow.run("ns.Chronicle.Hide()")
+        self.match(wow, defend="Lumber Mill")
+        for _ in range(11):
+            self.match(wow)
+        wow.run("ns.Chronicle.Open(false, 'battlegrounds') ns.ChronBattle.state.page = 1 ns.Chron.Render()")
+        wow.run("ns.ChronBattle.Turn(2)")
+        self.assertIsNone(wow.eval("WarpathGlobal.bookErrors"))
+        self.assertIsNone(wow.H.errors)
+        self.assertTrue(wow.eval("ns.ChronBattle.PAB.lens[1]:IsShown()"))   # twelve matches: the lens
+
+    def test_only_arathi_opens_the_rest_are_faint(self):
+        wow = self.boot()
+        self.book(wow)
+        cards = wow.eval("ns.ChronBattle.P1.cards")
+        keys = [cards[i].hot.key for i in range(1, len(cards) + 1)]
+        self.assertEqual(keys, [None, "AB", None, None, None])     # WSG, AB, DI, AV, the guild
+        self.assertEqual(wow.eval("#ns.ChronBattle.Pages()"), 2)
+        hot = wow.eval("ns.ChronBattle.P1.cards[2].hot")
+        wow.call(hot.GetScript(hot, "OnClick"), hot)
+        self.assertEqual(wow.eval("ns.ChronBattle.state.page"), 2)
+        wow.run("ns.ChronBattle.state.page = 1 ns.Chron.Render()")
+        hot = wow.eval("ns.ChronBattle.P1.cards[1].hot")
+        self.assertFalse(wow.call(hot.IsMouseEnabled, hot))
+
+    def test_the_tab_label_gives_way_when_it_wont_fit(self):
+        wow = self.boot()
+        wow.H.measure = lambda path, size, text: len(text) * size * 0.7
+        wow.run("ns.Chronicle.Open(false, 'battlegrounds')")
+        tab = wow.eval("WarpathChronicle.tabs[4]")
+        self.assertEqual(tab.key, "battlegrounds")
+        self.assertEqual(wow.call(tab.text.GetText, tab.text), "BGs")
+        wow.H.measure = lambda path, size, text: len(text) * size * 0.3
+        wow.run("ns.Chron.Render()")
+        self.assertEqual(wow.call(tab.text.GetText, tab.text), "Battlegrounds")
+
+    def test_a_match_shares_as_one_plain_line(self):
+        wow = self.match(self.boot(), defend="Lumber Mill")
+        line = wow.eval("ns.ChronBattle.MatchLine(WarpathDB.bg.matches[1])")
+        self.assertIn("[Warpath] Arathi Basin", line)
+        self.assertIn("victory", line)
+        self.assertIn("2000 to 1740", line)
+        self.assertIn("1 base assaulted, 1 defended", line)
+        self.assertIn("Laurel: In the nick of time", line)
+        self.assertLess(len(line.encode()), 255)
 
 
 if __name__ == "__main__":

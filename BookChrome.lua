@@ -85,6 +85,10 @@ A.tab = {
         campaigns = C(241, 2, 123, 75, -4, 3), grudges = C(368, 2, 123, 75, -4, 3), ledger = C(2, 123, 123, 75, -4, 3),
         settings = C(129, 123, 123, 75, -4, 3), warpath = C(256, 123, 123, 75, -4, 3) },
 }
+-- 3.9.0: the Battlegrounds tab reuses the Settings tab's piece: the paper
+-- under it (206,148,75 at x 750) is within 5/255 of Settings' (201,145,73),
+-- so no new piece (and no repacking of chrome.tga) was needed (Claude's call).
+A.tab.on.battlegrounds = A.tab.on.settings
 -- The book's top corner pieces, drawn over a chosen tab (anchor: the canvas).
 A.cornerTL = C(2, 2, 116, 117, 19, 41)
 A.cornerTR = C(122, 2, 115, 117, 959, 41)
