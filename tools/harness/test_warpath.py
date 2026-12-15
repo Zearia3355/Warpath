@@ -8447,13 +8447,13 @@ class Battlegrounds(unittest.TestCase):
         return wow
 
     def last(self, wow):
-        return wow.eval("WarpathDB.bg.matches[#WarpathDB.bg.matches]")
+        return wow.eval("(function() local m = ns.Battle.Store().matches return m[#m] end)()")
 
     # -- recording -------------------------------------------------------------
     def test_a_match_is_recorded_with_its_bases(self):
         wow = self.match(self.boot(), defend="Lumber Mill")
         self.assertIsNone(wow.H.errors)
-        self.assertIsNone(wow.eval("WarpathDB.bg.live"))
+        self.assertIsNone(wow.eval("ns.Battle.Store().live"))
         m = self.last(wow)
         self.assertEqual(m.bg, "AB")
         self.assertEqual(m.res, "won")
@@ -8468,16 +8468,16 @@ class Battlegrounds(unittest.TestCase):
         self.assertEqual(m.spare, 7)            # assaulted, defended 53 s later: 7 s to spare
         self.assertEqual(m.rep, 90)
         self.assertEqual(m.team[1], "Ag Rowe")          # every teammate kept by name
-        self.assertEqual(wow.eval("ns.BattleStats.Mates(WarpathDB.bg.matches[1])[1]"), "Ag Rowe")
+        self.assertEqual(wow.eval("ns.BattleStats.Mates(ns.Battle.Store().matches[1])[1]"), "Ag Rowe")
         self.assertGreater(m.place.FA.secs, 100)
         self.assertEqual(m.first, "LM")         # where Lethality stood two minutes after the gates (defending)
-        t = wow.eval("WarpathDB.bg.totals.AB")
+        t = wow.eval("ns.Battle.Store().totals.AB")
         self.assertEqual((t.n, t.w, t.l), (1, 1, 0))
         foes = wow.eval("WarpathGlobal.bgFoes")
         self.assertEqual(foes.gordomaraias.met, 1)
         self.assertIsNone(foes.agrowe)          # a teammate isn't a foe
         self.assertEqual(m.team[2], "Kubus Puchatek")   # not a guildmate, kept all the same
-        self.assertEqual(wow.eval("#ns.BattleStats.Mates(WarpathDB.bg.matches[1])"), 1)
+        self.assertEqual(wow.eval("#ns.BattleStats.Mates(ns.Battle.Store().matches[1])"), 1)
 
     def test_a_loss_and_a_match_left_early(self):
         wow = self.boot()
@@ -8487,7 +8487,7 @@ class Battlegrounds(unittest.TestCase):
         m = self.last(wow)
         self.assertEqual(m.res, "left")
         self.assertIsNone(m.rep)                # a match left early doesn't feed the estimate
-        t = wow.eval("WarpathDB.bg.totals.AB")
+        t = wow.eval("ns.Battle.Store().totals.AB")
         self.assertEqual((t.n, t.w, t.l, t.left), (2, 0, 1, 1))
 
     def test_per_base_figures_that_disagree_with_the_scoreboard_are_dropped(self):
@@ -8525,12 +8525,12 @@ class Battlegrounds(unittest.TestCase):
         wow.advance(30)
         self.msg(wow, "horde", "Lethality Starunner claims the farm!")
         # /reload: the game writes the saved data; a fresh session reads it
-        text = wow.lua.eval(self.DUMP)("WarpathDB", wow.eval("WarpathDB"))
+        text = wow.lua.eval(self.DUMP)("WarpathGlobal", wow.eval("WarpathGlobal"))
         with tempfile.NamedTemporaryFile("w", suffix=".lua", delete=False, encoding="utf-8") as fh:
             fh.write(text)
             path = fh.name
         try:
-            wow2 = Wow(saved=path, player={"name": "Lethality", "realm": "Starunner", "faction": "Horde"})
+            wow2 = Wow(saved_global=path, player={"name": "Lethality", "realm": "Starunner", "faction": "Horde"})
         finally:
             os.unlink(path)
         wow2.run(AB_STUBS)
@@ -8563,14 +8563,14 @@ class Battlegrounds(unittest.TestCase):
     def test_laurels_are_earned_and_counted(self):
         wow = self.boot()
         self.match(wow, defend="Lumber Mill")
-        laurels = wow.eval("WarpathDB.bg.laurels")
+        laurels = wow.eval("ns.Battle.Store().laurels")
         for key in ("AB:banner", "AB:sword", "AB:nick", "AB:firstwin"):
             self.assertIsNotNone(laurels[key], key)
         self.assertIsNone(laurels["AB:unfallen"])     # Lethality died
         self.assertIsNone(laurels["AB:tireless"])
         self.match(wow, defend="Lumber Mill")
-        self.assertEqual(wow.eval("WarpathDB.bg.laurels['AB:banner'].n"), 2)
-        self.assertEqual(wow.eval("WarpathDB.bg.laurels['AB:firstwin'].n"), 1)
+        self.assertEqual(wow.eval("ns.Battle.Store().laurels['AB:banner'].n"), 2)
+        self.assertEqual(wow.eval("ns.Battle.Store().laurels['AB:firstwin'].n"), 1)
         m = self.last(wow)
         self.assertEqual(m.laurels[1], "nick")       # the rarest first
 
@@ -8651,9 +8651,31 @@ class Battlegrounds(unittest.TestCase):
         wow.run("ns.Chron.Render()")
         self.assertEqual(wow.call(tab.text.GetText, tab.text), "Battlegrounds")
 
+    def test_all_characters_adds_up_every_characters_battles(self):
+        wow = self.match(self.boot(), defend="Lumber Mill")
+        # another character's battles, as their own store keeps them
+        wow.run("WarpathGlobal.bgChars['Dabank-Dabonk'] = { matches = { { bg = 'AB', at = 1000, res = 'lost', kb = 4, d = 2 } }, "
+                "totals = { AB = { n = 1, w = 0, l = 1, left = 0, kb = 4, d = 2, hk = 0, dmg = 0, heal = 0, secs = 600, rep = 0, "
+                "cols = { [122] = 2 }, place = {}, unplaced = 0, streak = 0, best = 0, first = 1000, last = 1000 } }, "
+                "laurels = { ['AB:banner'] = { first = 1000, last = 1000, n = 1 } }, rep = {} }")
+        self.assertEqual(wow.eval("ns.BattleStats.Total('AB').n"), 1)
+        wow.run("ns.BattleStats.all = true")
+        t = wow.eval("ns.BattleStats.Total('AB')")
+        self.assertEqual((t.n, t.w, t.l, t.kb), (2, 1, 1, 5))
+        self.assertEqual(t.cols[122], 3)
+        self.assertEqual(wow.eval("#ns.BattleStats.Matches('AB')"), 2)
+        self.assertEqual(wow.eval("ns.BattleStats.LaurelMap()['AB:banner'].n"), 2)
+        # standing stays this character's: the other's matches don't feed the estimate
+        self.assertEqual(wow.eval("#ns.BattleStats.Matches('AB', false)"), 1)
+        wow.run("ns.BattleStats.all = false")
+        self.book(wow)
+        wow.run("ns.ChronBattle.SetAll(true)")
+        self.assertIsNone(wow.eval("WarpathGlobal.bookErrors"))
+        self.assertIsNone(wow.H.errors)
+
     def test_a_match_shares_as_one_plain_line(self):
         wow = self.match(self.boot(), defend="Lumber Mill")
-        line = wow.eval("ns.ChronBattle.MatchLine(WarpathDB.bg.matches[1])")
+        line = wow.eval("ns.ChronBattle.MatchLine(ns.Battle.Store().matches[1])")
         self.assertIn("[Warpath] Arathi Basin", line)
         self.assertIn("victory", line)
         self.assertIn("2000 to 1740", line)

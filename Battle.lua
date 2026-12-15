@@ -20,10 +20,12 @@
 -- Basin keeps figures per place (Battle.PLACES). Nothing here sends a thing,
 -- and nothing is drawn on any map.
 --
--- Saved: WarpathDB.bg (per character): matches (the last 50 a battleground),
--- totals (never lowered by trimming), laurels, rep (the last standings read)
--- and live (the match in progress, so a /reload inside carries on).
--- WarpathGlobal.bgFoes: enemies met, account-wide (old acquaintances).
+-- Saved: WarpathGlobal.bgChars[<your "First-Last">], one per character, so
+-- the tab's "All characters" can add them up (Claude's call; the Ledger keeps
+-- a summary per character for the same reason): matches (the last 50 a
+-- battleground), totals (never lowered by trimming), laurels, rep (the last
+-- standings read) and live (the match in progress, so a /reload inside
+-- carries on). WarpathGlobal.bgFoes: enemies met (old acquaintances).
 local ADDON, ns = ...
 local Secret = ns.Secret
 
@@ -41,11 +43,20 @@ ns.Battle = Battle
 -- (Battle.List). inst: the instance's map ID (GetInstanceInfo's 8th);
 -- map: its world map; rep: each side's faction. `live`: its page is built.
 Battle.FIELDS = {
-    { key = "WSG", name = "Warsong Gulch", inst = 489, map = 1460, rep = { Alliance = 890, Horde = 889 } },
-    { key = "AB", name = "Arathi Basin", inst = 529, map = 1461, rep = { Alliance = 509, Horde = 510 }, live = true },
-    { key = "DI", name = "Darkspear Islands", inst = 2997, rep = { Alliance = 2799, Horde = 2798 } },
-    { key = "AV", name = "Alterac Valley", inst = 30, map = 1459, rep = { Alliance = 730, Horde = 729 } },
+    { key = "WSG", name = "Warsong Gulch", inst = 489, map = 1460, rep = { Alliance = 890, Horde = 889 },
+        repName = { Alliance = "Silverwing Sentinels", Horde = "Warsong Outriders" } },
+    { key = "AB", name = "Arathi Basin", inst = 529, map = 1461, rep = { Alliance = 509, Horde = 510 }, live = true,
+        repName = { Alliance = "The League of Arathor", Horde = "The Defilers" } },
+    { key = "DI", name = "Darkspear Islands", inst = 2997, rep = { Alliance = 2799, Horde = 2798 },
+        repName = { Alliance = "Theramore Expeditionary Force", Horde = "Darkspear Raiders" } },
+    { key = "AV", name = "Alterac Valley", inst = 30, map = 1459, rep = { Alliance = 730, Horde = 729 },
+        repName = { Alliance = "Stormpike Guard", Horde = "Frostwolf Clan" } },
 }
+-- Your side's faction's name for a battleground (before the client has named it).
+function Battle.RepName(bg)
+    local f = Battle.BY and Battle.BY[bg]
+    return f and f.repName and f.repName[faction == "Alliance" and "Alliance" or "Horde"]
+end
 local BY = {}
 for _, f in ipairs(Battle.FIELDS) do BY[f.key] = f end
 Battle.BY = BY
@@ -146,14 +157,15 @@ local function RepRead(id)
         lo = Num(d.currentReactionThreshold) or 0, hi = Num(d.nextReactionThreshold) or cur, at = time() }
 end
 
--- Your side's faction for a battleground: read now, kept in db.bg.rep.
+-- Your side's faction for a battleground: read now, kept in the store's rep.
 function Battle.Rep(bg)
     local f = BY[bg]
     local id = f and f.rep and f.rep[Side()]
     if not id then return nil end
     local r = RepRead(id)
-    if r and db and db.bg then db.bg.rep[id] = r end
-    return r or (db and db.bg and db.bg.rep[id]), id
+    local b = Battle.Store and Battle.Store()
+    if r and b then b.rep[id] = r end
+    return r or (b and b.rep[id]), id
 end
 
 -- The score widget: { Alliance = n, Horde = n, max = n } or nil.
@@ -226,10 +238,18 @@ local function RunTime() return Num(Safe(GetBattlefieldInstanceRunTime)) end
 -- The store
 ---------------------------------------------------------------------------
 
+local function MyKey() return ns.myFull or ns.myName end
+Battle.MyKey = MyKey
+
 local function Store()
-    if not db then return nil end
-    local b = db.bg
-    if type(b) ~= "table" then b = { v = Battle.VERSION } db.bg = b end
+    if not (db and gdb) then return nil end
+    local key = MyKey()
+    if not key then return nil end
+    gdb.bgChars = type(gdb.bgChars) == "table" and gdb.bgChars or {}
+    local b = gdb.bgChars[key]
+    if type(b) ~= "table" then b = { v = Battle.VERSION } gdb.bgChars[key] = b end
+    local ok, _, class = pcall(UnitClass, "player")
+    b.class, b.faction = (ok and type(class) == "string") and class or b.class, faction or b.faction
     b.matches, b.totals, b.laurels, b.rep = b.matches or {}, b.totals or {}, b.laurels or {}, b.rep or {}
     return b
 end
@@ -248,10 +268,10 @@ end
 Battle.Total = Total
 
 ---------------------------------------------------------------------------
--- The match in progress (db.bg.live)
+-- The match in progress (the store's live)
 ---------------------------------------------------------------------------
 
-local live   -- db.bg.live while a match is open
+local live   -- the store's live while a match is open
 local ticker
 
 local function PlaceState(bg)
@@ -403,7 +423,7 @@ local function Grudged(name)
     return ns.Grudge and ns.Grudge.Get and ns.Grudge.Get(name) and true or false
 end
 
--- live -> the match record kept in db.bg.matches
+-- live -> the match record kept in the store's matches
 local function Record(L)
     local m = { bg = L.bg, at = L.at, side = L.side, late = L.late, partial = L.partial,
         len = L.len or ((L.complete or L.left or L.seen or L.at) - (L.gates or L.at)) }
@@ -595,7 +615,7 @@ end
 function Battle.State() return live end
 
 function Battle.Reset()
-    if db then db.bg = nil end
+    if gdb and gdb.bgChars and MyKey() then gdb.bgChars[MyKey()] = nil end
     live = nil
     StopTicker()
 end

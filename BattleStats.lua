@@ -23,6 +23,80 @@ local function Won(m) return m.res == "won" end
 local function Margin(m) return m.score and m.score[1] and m.score[2] and (m.score[1] - m.score[2]) end
 
 ---------------------------------------------------------------------------
+-- Whose matches: this character's, or every character's added together
+-- (the tab's footer switch). Standing is always this character's.
+---------------------------------------------------------------------------
+
+Stats.all = false
+
+-- The stores in scope: { store, ... }.
+function Stats.Stores(all)
+    if all == nil then all = Stats.all end
+    local mine = Battle.Store()
+    if not all then return { mine } end
+    local out = {}
+    for _, b in pairs(ns.gdb and type(ns.gdb.bgChars) == "table" and ns.gdb.bgChars or {}) do
+        if type(b) == "table" then out[#out + 1] = b end
+    end
+    if #out == 0 and mine then out[1] = mine end
+    return out
+end
+
+-- Characters with any match on record (for "Only X has fought since 3.9").
+function Stats.Fighters()
+    local out = {}
+    for key, b in pairs(ns.gdb and type(ns.gdb.bgChars) == "table" and ns.gdb.bgChars or {}) do
+        if type(b) == "table" and b.matches and #b.matches > 0 then out[#out + 1] = key end
+    end
+    table.sort(out)
+    return out
+end
+
+-- A battleground's totals in scope (added up), or nil.
+function Stats.Total(bg)
+    local out
+    for _, b in ipairs(Stats.Stores()) do
+        local t = b and b.totals and b.totals[bg]
+        if t then
+            if not out then
+                out = { cols = {}, place = {}, best = 0, streak = 0 }
+            end
+            for k, v in pairs(t) do
+                if type(v) == "number" then
+                    if k == "best" then out.best = math.max(out.best, v)
+                    elseif k == "first" then out.first = math.min(out.first or v, v)
+                    elseif k == "last" then out.last = math.max(out.last or v, v)
+                    else out[k] = (out[k] or 0) + v end
+                end
+            end
+            for id, v in pairs(t.cols or {}) do out.cols[id] = (out.cols[id] or 0) + v end
+            for key, P in pairs(t.place or {}) do
+                local T = out.place[key] or {}
+                out.place[key] = T
+                for f, v in pairs(P) do T[f] = (T[f] or 0) + v end
+            end
+        end
+    end
+    return out
+end
+
+-- Laurels in scope: { [slot] = { first, last, n, step } }, added up.
+function Stats.LaurelMap()
+    local out = {}
+    for _, b in ipairs(Stats.Stores()) do
+        for slot, e in pairs(b and b.laurels or {}) do
+            local o = out[slot]
+            if not o then o = { n = 0 } out[slot] = o end
+            o.n = o.n + (e.n or 0)
+            o.first = math.min(o.first or e.first or 0, e.first or o.first or 0)
+            o.last = math.max(o.last or 0, e.last or 0)
+            if e.step then o.step = math.max(o.step or 0, e.step) end
+        end
+    end
+    return out
+end
+
+---------------------------------------------------------------------------
 -- Laurels
 ---------------------------------------------------------------------------
 
@@ -168,10 +242,10 @@ end
 -- Earned laurels at a battleground: { l, e, tier, step }, rarest first,
 -- then the latest.
 function Laurels.Earned(bg)
-    local b = Battle.Store()
+    local map = Stats.LaurelMap()
     local out = {}
     for _, l in ipairs(Laurels.For(bg)) do
-        local e = b and b.laurels[Slot(bg, l.key)]
+        local e = map[Slot(bg, l.key)]
         if e then out[#out + 1] = { l = l, e = e, step = e.step, tier = Laurels.Tier(l, e.step) } end
     end
     table.sort(out, function(x, y)
@@ -185,7 +259,7 @@ end
 -- The next standing laurel in reach: the one nearest its next step, by
 -- share of the way. { l, v, goal, step } or nil.
 function Laurels.Next(bg)
-    local t = Battle.Store() and Battle.Store().totals[bg]
+    local t = Stats.Total(bg)
     if not t then return nil end
     local best
     for _, l in ipairs(Laurels.For(bg)) do
@@ -202,9 +276,8 @@ end
 
 -- Every battleground's laurels: count and the latest { l, e, bg }.
 function Laurels.Summary()
-    local b = Battle.Store()
     local n, latest = 0, nil
-    for slot, e in pairs(b and b.laurels or {}) do
+    for slot, e in pairs(Stats.LaurelMap()) do
         local bg, key = slot:match("^(.-):(.+)$")
         local l = BYKEY[key]
         if l then
@@ -220,23 +293,25 @@ end
 ---------------------------------------------------------------------------
 
 -- Matches at a battleground (or all with bg nil), newest first.
-function Stats.Matches(bg)
-    local b = Battle.Store()
+function Stats.Matches(bg, all)
     local out = {}
-    for i = #(b and b.matches or {}), 1, -1 do
-        local m = b.matches[i]
-        if not bg or m.bg == bg then out[#out + 1] = m end
+    for _, b in ipairs(Stats.Stores(all)) do
+        for _, m in ipairs(b and b.matches or {}) do
+            if not bg or m.bg == bg then out[#out + 1] = m end
+        end
     end
+    table.sort(out, function(a, b) return a.at > b.at end)
     return out
 end
 
 -- Every battleground's totals together.
 function Stats.All()
-    local b = Battle.Store()
     local s = { n = 0, w = 0, l = 0, left = 0, kb = 0, d = 0, secs = 0 }
-    for _, t in pairs(b and b.totals or {}) do
-        for k in pairs(s) do s[k] = s[k] + (t[k] or 0) end
-        if t.first and (not s.first or t.first < s.first) then s.first = t.first end
+    for _, b in ipairs(Stats.Stores()) do
+        for _, t in pairs(b and b.totals or {}) do
+            for k in pairs(s) do s[k] = s[k] + (t[k] or 0) end
+            if t.first and (not s.first or t.first < s.first) then s.first = t.first end
+        end
     end
     return s
 end
@@ -360,7 +435,7 @@ function Stats.RepEstimate(bg)
     if not rep then return out end
     if (rep.reaction or 0) >= 8 then out.est = "exalted" return out end
     local wins, losses, n20, w20 = {}, {}, 0, 0
-    for _, m in ipairs(Stats.Matches(bg)) do
+    for _, m in ipairs(Stats.Matches(bg, false)) do   -- standing is this character's
         if m.rep and (m.res == "won" or m.res == "lost") then
             if m.res == "won" and #wins < 10 then wins[#wins + 1] = m.rep end
             if m.res == "lost" and #losses < 10 then losses[#losses + 1] = m.rep end

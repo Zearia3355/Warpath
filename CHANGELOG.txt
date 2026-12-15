@@ -9,7 +9,8 @@ The chronicle's Battlegrounds tab
   name doesn't fit). Its first page is your record across every
   battleground: matches, wins and losses, win rates by company and
   time of day, enemies you keep meeting and your matches of note, with
-  a card for each battleground.
+  a card for each battleground. Switch to "All characters" to add up
+  every character's battles.
 - Arathi Basin has its own page. Its map is printed with the five
   bases, and on each one how many times you took it, saved it or fell
   there, and where you spend most of your time. After ten matches you
