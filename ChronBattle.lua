@@ -226,7 +226,7 @@ end
 -- lifted only by the shadow and edge), ADD (warmer by saturation, never
 -- toward white) or MOD (a heavier, darker card stock). Edge and lip in the
 -- book's inks and gilt.
-BG.RAISED = { style = "toned", add = { 34, 18, 0 }, mod = { 226, 206, 178 },
+BG.RAISED = { style = "toned", add = { 34, 18, 0 }, mod = { 226, 206, 178 }, warmth = 0.4,
     edge = { 77, 46, 18 }, edgeA = 0.85, lip = Book.GILT, lipA = 0.7, low = { 70, 40, 8 }, lowA = 0.45,
     shadow = { 2, 3 }, lift = { 4, 6 }, margin = 16, cut = 26, size = 64 }
 local Raised = {}
@@ -241,6 +241,7 @@ function BG.Raised(parent)
     local R = BG.RAISED
     r.face = parent:CreateTexture(nil, "BACKGROUND", nil, 2)
     r.tone = Book.Solid(parent, "BACKGROUND", R.add, 1, 3)
+    r.warm = Book.Solid(parent, "BACKGROUND", R.add, 1, 4)
     for i = 1, 4 do r.edge[i] = Book.Solid(parent, "BORDER", R.edge, R.edgeA, 3) end
     r.lipT, r.lipL = Book.Solid(parent, "BORDER", R.lip, R.lipA, 2), Book.Solid(parent, "BORDER", R.lip, R.lipA, 2)
     r.lowB, r.lowR = Book.Solid(parent, "BORDER", R.low, R.lowA, 2), Book.Solid(parent, "BORDER", R.low, R.lowA, 2)
@@ -275,6 +276,18 @@ function Raised:Set(x0, y0, x1, y1, lifted)
     else
         self.tone:Hide()
     end
+    -- Joe's pick (2026-12-15): C, "with a little warming... not as much as
+    -- B": the card stock, then B's warmth at `warmth` of its strength (ADD)
+    local w = style == "toned" and (R.warmth or 0) or 0
+    if w > 0 then
+        local c = R.add
+        self.warm:SetColorTexture(c[1] * w / 255, c[2] * w / 255, c[3] * w / 255, 1)
+        self.warm:SetBlendMode("ADD")
+        Book.Box(self.warm, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
+        self.warm:Show()
+    else
+        self.warm:Hide()
+    end
     local e = self.edge
     Book.Box(e[1], x0 + 1, y0, x1 - 1, y0 + 1)
     Book.Box(e[2], x0 + 1, y1 - 1, x1 - 1, y1)
@@ -296,7 +309,7 @@ function Raised:SetShown(on)
     for _, t in ipairs(self.sh) do t:SetShown(on) end
     for _, t in ipairs(self.edge) do t:SetShown(on) end
     for _, t in ipairs({ self.face, self.lipT, self.lipL, self.lowB, self.lowR }) do t:SetShown(on) end
-    if not on then self.tone:Hide() end
+    if not on then self.tone:Hide() self.warm:Hide() end
 end
 function Raised:Lift(on) if self.rect then self:Set(self.rect[1], self.rect[2], self.rect[3], self.rect[4], on) end end
 
