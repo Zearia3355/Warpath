@@ -226,13 +226,16 @@ end
 -- lifted only by the shadow and edge), ADD (warmer by saturation, never
 -- toward white) or MOD (a heavier, darker card stock). Edge and lip in the
 -- book's inks and gilt.
-BG.RAISED = { style = "toned", add = { 34, 18, 0 }, mod = { 226, 206, 178 }, warmth = 0.4,
+BG.RAISED = { style = "toned", add = { 34, 18, 0 }, mod = { 226, 206, 178 }, warmth = 0.4, sheet = "page", sheetWarmth = 0.4,
     edge = { 77, 46, 18 }, edgeA = 0.85, lip = Book.GILT, lipA = 0.7, low = { 70, 40, 8 }, lowA = 0.45,
     shadow = { 2, 3 }, lift = { 4, 6 }, margin = 16, cut = 26, size = 64 }
 local Raised = {}
 Raised.__index = Raised
-function BG.Raised(parent)
-    local r = setmetatable({ sh = {}, edge = {} }, Raised)
+-- kind: "card" (default: BG.RAISED.style, Joe's C warmed) or "sheet" (a
+-- box or list: BG.RAISED.sheet, lighter, Joe 2026-12-15: "the tables look
+-- darker? The Arathi Basin card is good though").
+function BG.Raised(parent, kind)
+    local r = setmetatable({ sh = {}, edge = {}, kind = kind or "card" }, Raised)
     for i = 1, 9 do
         local t = parent:CreateTexture(nil, "BACKGROUND", nil, 1)
         t:SetTexture(Book.ART .. "sheet-shadow")
@@ -266,7 +269,7 @@ function Raised:Set(x0, y0, x1, y1, lifted)
     -- the face: the page's own paper over the shadow, then its tone
     Book.Parchment(self.face, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
     Book.Box(self.face, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
-    local style = R.style
+    local style = self.kind == "sheet" and R.sheet or R.style
     if style == "warm" or style == "toned" then
         local c = style == "warm" and R.add or R.mod
         self.tone:SetColorTexture(c[1] / 255, c[2] / 255, c[3] / 255, 1)
@@ -278,7 +281,8 @@ function Raised:Set(x0, y0, x1, y1, lifted)
     end
     -- Joe's pick (2026-12-15): C, "with a little warming... not as much as
     -- B": the card stock, then B's warmth at `warmth` of its strength (ADD)
-    local w = style == "toned" and (R.warmth or 0) or 0
+    local w = (style == "toned" or (self.kind == "sheet" and style == "page")) and
+        (self.kind == "sheet" and (R.sheetWarmth or 0) or (R.warmth or 0)) or 0
     if w > 0 then
         local c = R.add
         self.warm:SetColorTexture(c[1] * w / 255, c[2] * w / 255, c[3] * w / 255, 1)
@@ -320,7 +324,7 @@ function Raised:Lift(on) if self.rect then self:Set(self.rect[1], self.rect[2], 
 function BG.RaisedSheet(parent, rect, win, cord)
     local holder = CreateFrame("Frame", nil, parent)
     holder:SetAllPoints(parent)
-    local card = BG.Raised(holder)
+    local card = BG.Raised(holder, "sheet")
     local s = Book.Sheet(parent, rect, win, cord)
     s.print:SetShown(false)
     s.raised = card
