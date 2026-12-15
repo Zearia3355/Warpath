@@ -24,13 +24,7 @@ Template:
 
 ## Bugs
 
-_The guild-sharing-in-battlegrounds problem is an open investigation in `open-items.md`._
-
-### The Ledger's guild pages may not be syncing
-- From: Joe, 2026-11-28 (after 3.8.5 was listed: "I'm not entirely sure the syncing for the guild pages is working")
-- Status: needs a design
-- What: The Guild's War and The Guild's Lands show different figures on each of Joe's characters (Lethality: Plains Stomper 39 slain; Derelect: Plains Stomper 2). What Joe expected is not yet known.
-- Notes: By design the spread is not synced. `Ledger.lua` `Guild()` counts the guild pins (`z.gmarks`) this one character received while online with sharing on, capped at 300 a zone (`GMARK_CAP`), never inside instances, and only from guildmates running Warpath. The "you" row is your all-time total, a different scope from the mates' rows. "All characters" is greyed on this spread. Options: pool the pins across the account's characters; or a real roster sync (a new guild message carrying each mate's totals; older versions would ignore it). Plan: `docs/design/guild-sync-plan.md` (2026-11-29: a shared, numbered war log per guild, replacing the snapshot plan; not built; decisions open for Joe). One mechanism with "Catch up on guildmates' kills and deaths missed while offline".
+_No open bugs. The guild-sharing-in-battlegrounds problem is an open investigation in `open-items.md`._
 
 ---
 
@@ -53,16 +47,6 @@ _The guild-sharing-in-battlegrounds problem is an open investigation in `open-it
 - Status: not started
 - What: rows are sorted by kills, then fewest deaths, then name, so your own row can sit far down a long list. It's highlighted, but nothing scrolls to it or keeps it in view. Pin it (top or foot of the frame) or open the list scrolled to it.
 
-### Filter chronicle campaigns by activity
-- From: Joe, 2026-11-26 ("I'm imagining by default we don't show campaigns with little or no activity, but you COULD adjust the filter to show everything too")
-- Status: wanted, needs a design
-- What: the Campaigns tab hides quiet campaigns by default, with a filter in the book to show everything. Joe thought this was already backlogged; no earlier record of it was found.
-- Notes:
-  - Today a campaign with no kills, deaths or sightings is never saved (`Campaign.lua`, line 25), so "no activity" is already gone. The new rule is about "little" activity: a Patrol (0 fights, sightings only) or a Clash (1–2 kills plus deaths) are the obvious thresholds, matching the headline words.
-  - Hiding over deleting: the filter only changes what the book pages through; all 30 saved campaigns stay. Earlier/Later step over hidden ones; the page number should say so (e.g. "3 of 12, 18 quiet hidden").
-  - Control: a small toggle on the book's left page or by the tab (Blizzard checkbox or dropdown), remembered per account. The most recent campaign might always show, even if quiet, so the book never opens on nothing.
-  - Open questions for Joe: the threshold (Patrol only, or Clash too), and whether "Last 30 per character" should count only the shown ones so quiet patrols don't push real battles out of the 30.
-
 ### Record flight legs as whole routes (3.9)
 - From: Joe, 2026-11-26 (Kalimdor's continent flights around Thunder Bluff and the Crossroads: "I just don't get what the heck is happening in this region visually")
 - Status: wanted, needs a design; changes saved data, so Joe agrees the upgrade before it's built
@@ -74,18 +58,6 @@ _The guild-sharing-in-battlegrounds problem is an open investigation in `open-it
 - Status: wanted, needs a design
 - What: `/warpath replay [hours]` has animated your last hours of trail on the map since 3.0.0 (20 s, up to 24 h, `Map.lua` `StartReplay`), but it's listed only in `/warpath help all`, so nobody finds it. Joe wants it **fleshed out** and **advertised on the world map, next to Warpath's map button** (crossed swords, top-right of the map; Claude's reading of "near the mini map toggle", confirm with Joe). Fleshing out is open: candidates are play/pause and speed, a time scrubber, a clock showing the time reached, kills and deaths appearing as the line reaches them, choosing the window (1 h, 6 h, today).
 - Notes: replay draws the march "as one line" (`DrawReplay`) and predates the 3.8 lingering areas, trail-gives-way-to-roads and flight legs. Check in game and in a render that it still looks right with them before advertising it. It's also the base for match replay in battleground mode (Feature requests).
-
-### Rework the settings panel, and first-install defaults
-- From: Joe, 2026-11-25
-- Status: built in the working copy for 3.8.3 (2026-11-26), not installed yet; see `docs/open-items.md`
-- What: redo the options window: its layout, which settings it offers, and the panel as a whole. At the same time, re-evaluate the defaults a new install starts with.
-- Direction (Joe, 2026-11-26): "make the chronicle the main way to interact with everything - including settings now". Settings become a **Settings tab in the chronicle** (right of the title plate, beside Warpath), replacing the separate window. Claude's proposal, not yet agreed: left page a contents list of the five sections (General, Map, Screenshots, Chronicle & zones, Grudges) in the 3.8.3 "C" style; right page that section's controls under small-caps headings; `/warpath setup`, the minimap right-click and the Warpath tab's Settings button all open it. Controls need ink-coloured labels to read on parchment. Mocked 2026-11-26 (General and Map sections). Joe then asked for a review of every setting's wording, need, gaps and controls: `docs/settings-review.md`. He agreed to all of it except one length for runs and flights (he wants them separate). Built as six sections (Alerts, Map, Guild, Screenshots, Zones & panels, Grudges).
-- Notes:
-  - Today: a tabbed window (`Options.lua`, Warpath's own tabs because the client's tab template is missing). The General tab is full (near `BODY_H` 330, radio rows fit about six short choices), which is why new settings have had to squeeze in beside old ones.
-  - Start from an inventory: every setting, its default, where it lives (tab, map button menu, slash command), and whether anyone changes it. Some settings exist in two or three places.
-  - Defaults to look at: guild sharing is off by default (`cfg.share`), so the guild features, the version check included, do nothing until someone finds the switch; kill screenshots default to every kill; trail length 12 h; which map layers start on.
-  - Changing defaults affects only new installs; existing players keep their settings (preserve saved data). Any reset for existing players is called out first, as 3.8.0's map reset was.
-  - The update box left this window in 3.8.3 (it's the chronicle's Warpath tab now), so the window no longer opens by itself.
 
 ### A clown icon for deaths to mobs
 - From: feedback passed on by Joe, 2026-11-24
@@ -147,17 +119,6 @@ _The guild-sharing-in-battlegrounds problem is an open investigation in `open-it
   - Areas are pruned after 24 h, so the stats would go with them. Decide whether anything rolls up into the zone's lifetime totals (the zone-entry chat line, the chronicle).
   - Saved-data size: a few numbers per visit is small, item lists aren't; prefer counts.
   - Keep the tooltip short: a few lines, zeros left out, like the zone-entry line.
-
-### Catch up on guildmates' kills and deaths missed while offline
-- From: Joe, 2026-11-24
-- Status: designed, not built: `docs/design/guild-sync-plan.md` (2026-11-29), together with the Ledger's guild pages. Joe said on 2026-11-24 to debug the battleground problem in `open-items.md` first; whether to build before that is the plan's open decision 1.
-- What: when you log in, get the kill and death pins guildmates made while you were offline, and send yours to guildmates who were offline when you made them.
-- Notes:
-  - Today the login sync (`Sync.lua`) catches up only **battle haze** cells. Kills and deaths go out once, live over GUILD, so anyone offline never gets them.
-  - Natural fit: on the login hello, each guildmate whispers back their own kill/death pins newer than what you last got from them (a per-sender "last seen" time, like `db.syncSent`), trickled behind live traffic like the haze sync.
-  - Open question: only the person who made the pin sends it, or guildmates also relay pins they received from others? Own-only is simple, but you miss everything from guildmates who are offline when you log in. Relaying needs a pin id (sender + time) to drop duplicates, and never relays pins back to whoever made them.
-  - Same mechanism as the "catch-up on exit" fix for battlegrounds (see `open-items.md`, open investigation): leaving a battleground could send the same hello. Design them together.
-  - Guildmates need the new version for it to work both ways; older versions must keep ignoring the new message. Limits: how far back (days), how many pins per guildmate, and whether caught-up pins show differently from live ones.
 
 ### Victory pose in kill screenshots
 - From: Joe (deferred backlog)
