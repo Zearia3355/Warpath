@@ -58,6 +58,12 @@ AS.MineToSend = MineToSend
 local function Theirs(p, name, install, c)
     if type(install) ~= "string" or type(name) ~= "string" then return false end
     local inst = type(p.inst) == "table" and p.inst or {}
+    -- never under your name, one of your characters' or another ally's
+    local root, key = Log.Root(), Key(name)
+    if Log.IsMine(name) or (root and root.chars[key]) then return false end
+    local q = A().Find(name)
+    if q and q ~= p then return false end
+    if install ~= "seed" and A().Taken(install, p) then return false end
     if inst[install] then return true end
     if install ~= "seed" then return false end
     local norm = Key(name)
@@ -67,6 +73,8 @@ local function Theirs(p, name, install, c)
     end
     return false
 end
+
+AS.Theirs = Theirs
 
 local function TheirKeep(p)
     local c = Log.Mem()

@@ -269,7 +269,7 @@ function CA.Foot(P7, ctx, foot)
     Put(ui.addText, a.cx, y0 + a.h / 2 + 5, "m", ui.L)
     local any = false
     for _, p in ipairs(ns.Allies.List()) do any = true break end
-    Set(ui.help, any and "Click a name to whisper, hide or remove them." or "Both of you need Warpath 3.8.7 or later.")
+    Set(ui.help, any and "Click a name to whisper, hide or remove them." or "Both of you need the newest Warpath.")
     Put(ui.help, a.cx, foot + G.help.dy, "m")
     ui.add:Show() ui.addText:Show() ui.help:Show()
     return true

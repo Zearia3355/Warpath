@@ -14,7 +14,8 @@
 --   at = when asked or accepted, hide = true (hidden from your pages),
 --   inst = { [install id] = true } (theirs, from greetings; at most 4),
 --   chars = { [name key] = { n = "First Last", k = class, l = level,
---             at = last heard } } (at most 12) } } } }. Account-wide, per
+--             at = last heard } } (at most 12) } },
+--   declined = { [name key] = when } (at most 100) } }. Account-wide, per
 -- faction; additive: nothing else in WarpathGlobal changes.
 --
 -- Messages (proto 1, whispers only, never relayed):
@@ -38,6 +39,7 @@ local A = {
     CHARS = 12,      -- characters kept per ally
     NAME_MAX = 40,
     GREET_AFTER = 8, -- seconds after your own log is open
+    ASK_FOR = 14 * 86400, -- an unanswered request goes out again at login for two weeks
     FRESH = 5,       -- "No player named" within this long of our whisper is ours
 }
 local stats = { sent = 0, got = 0, dropped = 0, refused = 0, code = nil, hidden = 0, greeted = 0,
@@ -152,7 +154,7 @@ end
 
 -- The proof is bound to the sender's name: what one ally sends can't be
 -- replayed under another name.
-local proofs = {}
+local proofs, proofN = {}, 0 -- cached; emptied at 500, so strangers' names can't fill it
 local function Proof(key, who)
     if type(key) ~= "string" then return nil end
     local s = key .. "@" .. Key(who)
@@ -173,7 +175,8 @@ local function Proof(key, who)
         end
     end
     p = table.concat(out)
-    proofs[s] = p
+    if proofN >= 500 then proofs, proofN = {}, 0 end
+    proofs[s], proofN = p, proofN + 1
     return p
 end
 A.Proof = Proof
@@ -363,7 +366,7 @@ A.Greet = Greet
 -- What you do: add, accept, decline, remove, hide
 ---------------------------------------------------------------------------
 
-local Accept
+local Accept, Declined
 -- Add a name: ask them, or (they asked you) accept. Returns a line to say.
 function A.Add(name)
     name = Clean(name)
@@ -377,10 +380,11 @@ function A.Add(name)
     if Count() >= A.MAX then return false, "you have " .. A.MAX .. " allies, the most there can be." end
     p = { st = "asked", main = Key(name), at = time(), chars = {}, inst = {} }
     Note(p, name)
+    Declined(Key(name), false)
     table.insert(List(), p)
     SendRequest(name)
     Changed()
-    return true, name .. " has been asked. Both of you need Warpath 3.8.7 or later; they'll see your request and can accept it."
+    return true, name .. " has been asked. Both of you need the newest Warpath; they'll see your request and can accept it."
 end
 
 local function NameOf(p)
@@ -403,10 +407,27 @@ function Accept(p)
 end
 A.Accept = Accept
 
-local declined = {}
+-- Whom you declined, kept: their Warpath asks again at each login, and you
+-- aren't told again. Adding them yourself clears it.
+local DECLINED_MAX = 100
+function Declined(k, v)
+    local r = Root()
+    if not r then return nil end
+    if type(r.declined) ~= "table" then r.declined = {} end
+    local d = r.declined
+    if v == nil then return d[k] ~= nil end
+    d[k] = v or nil
+    local n, oldK, oldT = 0, nil, nil
+    for x, t in pairs(d) do
+        n = n + 1
+        if not oldT or t < oldT then oldK, oldT = x, t end
+    end
+    if n > DECLINED_MAX then d[oldK] = nil end
+end
+
 function A.Decline(p)
     if p.st ~= "req" then return end
-    for k in pairs(p.chars) do declined[k] = true end
+    for k in pairs(p.chars) do Declined(k, time()) end
     Remove(p)
     Changed()
 end
@@ -427,6 +448,16 @@ function A.WhisperTo(name)
     if type(name) ~= "string" then return end
     if ChatFrame_SendTell then pcall(ChatFrame_SendTell, name)
     elseif ChatFrame_OpenChat then pcall(ChatFrame_OpenChat, "/w " .. name .. " ") end
+end
+
+-- An install that can't be ally p's: yours, or another ally's already.
+-- Otherwise an ally could send events as you or as someone else.
+function A.Taken(inst, p)
+    if inst == Install() then return true end
+    for _, q in ipairs(List()) do
+        if q ~= p and type(q.inst) == "table" and q.inst[inst] then return true end
+    end
+    return false
 end
 
 -- For the pages and other files ------------------------------------------
@@ -485,7 +516,7 @@ local function OnRequest(sender, f)
         end
         return
     end
-    if not (ns.cfg and ns.cfg.allyAsk ~= false) or declined[k] or said[k] then stats.dropped = stats.dropped + 1 return end
+    if not (ns.cfg and ns.cfg.allyAsk ~= false) or Declined(k) or said[k] then stats.dropped = stats.dropped + 1 return end
     if Count("req") >= A.WAITING or Count() >= A.MAX then stats.dropped = stats.dropped + 1 return end
     p = { st = "req", main = k, at = time(), chars = {}, inst = {} }
     Note(p, sender, f[5], f[6])
@@ -503,14 +534,25 @@ local function OnKey(sender, f)
         stats.strangers = stats.strangers + 1
         return
     end
-    if p.st == "req" and not p.key then -- they accepted while their own request to you waited
-        p.st = "ok"
-    end
+    -- a key counts only when you asked them or they're already your ally:
+    -- one from someone whose request still waits is never an answer, or
+    -- they could accept themselves
+    if p.st ~= "asked" and p.st ~= "ok" then stats.dropped = stats.dropped + 1 return end
     local mine = pending[k]
     if mine and GetTime() - mine.at < 120 and mine.key < key then key = mine.key end -- both sent one: the smaller
     pending[k] = nil
     p.st, p.key, p.at = "ok", key, p.at or time()
     Note(p, sender, f[6], f[7])
+    -- two characters of one player added apart: their Warpath answers both
+    -- with the one pair key, so they're one ally
+    for _, q in ipairs(List()) do
+        if q ~= p and q.st == "ok" and q.key == key then
+            for x, c in pairs(p.chars) do q.chars[x] = q.chars[x] or c end
+            Remove(p)
+            p = q
+            break
+        end
+    end
     Heard(sender)
     Greet(p, sender)
     Changed()
@@ -539,7 +581,7 @@ local function OnGreeting(sender, f, reply)
     else
         Note(p, sender, cls, lvl)
     end
-    if type(inst) == "string" and inst:match("^%w+$") and #inst <= 16 then
+    if type(inst) == "string" and inst:match("^%w+$") and #inst <= 16 and not A.Taken(inst, p) then
         p.inst = type(p.inst) == "table" and p.inst or {}
         if not p.inst[inst] then
             local n = 0
@@ -602,7 +644,7 @@ function A.GreetAll()
             for k, c in pairs(p.chars) do
                 if not greeted[k] and type(c.n) == "string" and Reach(c.n) then Greet(p, c.n) end
             end
-        elseif p.st == "asked" then
+        elseif p.st == "asked" and time() - (p.at or 0) < A.ASK_FOR then
             local name = NameOf(p)
             if name and not asked[Key(name)] and Reach(name) then SendRequest(name) end
         end
@@ -740,7 +782,7 @@ end)
 -- For tests.
 function A.Reset()
     heard, gone, whispered, typed, asked, greeted, pending, rekeys = {}, {}, {}, {}, {}, {}, {}, {}
-    lines, said, declined, spare = {}, {}, {}, 1
+    lines, said, spare = {}, {}, 1
     for k, v in pairs(stats) do stats[k] = type(v) == "number" and 0 or nil end
 end
 function A.State() return { filterOn = filterOn, hookOn = hookOn, greeted = greeted, asked = asked, lines = lines } end

@@ -200,6 +200,63 @@ class Pairing(unittest.TestCase):
         self.assertTrue(a.eval(f"ns.Allies.Known('{FEN}')"))
         self.assertIsNone(f.H.errors)
 
+    def test_nobody_can_accept_their_own_request(self):
+        g, (a, b) = net(ANN, ROW)
+        Guild.deliver(b, "1|J|R|3.8.7|MAGE|60".encode().hex(), "WHISPER", ANN)
+        since = len(g.log)
+        Guild.deliver(b, "1|J|A|AAAABBBBCCCCDDDD|3.8.7|MAGE|60".encode().hex(), "WHISPER", ANN)
+        g.step(6)
+        self.assertEqual(entry(b, ANN), "req", "still waiting for your answer")
+        self.assertIsNone(entry(b, ANN, "key"))
+        self.assertEqual(whispers(g, since, sender=ROW), [], "and nothing went to them")
+
+    def test_declined_stays_declined_after_a_login(self):
+        g, (a, b) = net(ANN, ROW)
+        ask = "1|J|R|3.8.7|MAGE|60".encode().hex()
+        Guild.deliver(b, ask, "WHISPER", ANN)
+        b.run(f"ns.Allies.Decline(ns.Allies.Find('{ANN}')) ns.Allies.Reset()")  # Reset: the next session
+        Guild.deliver(b, ask, "WHISPER", ANN)
+        self.assertIsNone(entry(b, ANN))
+        b.run(f"ns.Allies.Add('{ANN}')")  # your own change of mind
+        Guild.deliver(b, ask, "WHISPER", ANN)
+        self.assertEqual(entry(b, ANN), "ok")
+
+    def test_an_unanswered_request_stops_after_two_weeks(self):
+        g, (a, b) = net(ANN, ROW)
+        a.run(f"ns.Allies.Add('{ROW}')")
+        g.step(3)
+        for days, n in ((1, 1), (20, 0)):
+            a.run(f"ns.Allies.Find('{ROW}').at = time() - {days} * 86400 ns.Allies.Reset()")
+            since = len(g.log)
+            a.run("ns.Allies.GreetAll()")
+            g.step(3)
+            self.assertEqual(len([r for r in whispers(g, since, sender=ANN) if r[3].startswith(b"1|J|R")]), n)
+
+    def test_two_characters_of_one_player_added_apart_are_one_ally(self):
+        g, (a, b) = net(ANN, ROW)
+        pair(g, a, b)
+        k = entry(a, ROW, "key")
+        a.run(f"ns.Allies.Add('{FEN}')")
+        Guild.deliver(a, f"1|J|A|{k}|3.8.7|MAGE|41".encode().hex(), "WHISPER", FEN)
+        self.assertEqual(int(a.eval("#ns.Allies.List()")), 1)
+        self.assertEqual(a.eval(f"ns.Allies.Find('{FEN}') == ns.Allies.Find('{ROW}')"), True)
+
+    def test_an_ally_cant_claim_your_install_or_anothers(self):
+        g, (a, b, c) = net(ANN, ROW, CID)
+        pair(g, a, b)
+        pair(g, a, c, bn=CID)
+        mineI = a.eval("ns.Log.Root().install")
+        cidI = c.eval("ns.Log.Root().install")
+        proof = a.eval(f"ns.Allies.Proof(ns.Allies.Find('{ROW}').key, '{ROW}')")
+        for claim in (mineI, cidI):
+            Guild.deliver(a, f"1|J|g|{proof}|3.8.7|MAGE|60|0|{claim}".encode().hex(), "WHISPER", ROW)
+            self.assertFalse(a.eval(f"ns.Allies.Find('{ROW}').inst['{claim}'] == true"), claim)
+        # nor send under your name or another ally's from their own install
+        own = b.eval("ns.Log.Root().install")
+        for name in (ANN, CID):
+            self.assertFalse(a.eval(f"ns.AlliesSync.Theirs(ns.Allies.Find('{ROW}'), '{name}', '{own}')"), name)
+        self.assertTrue(a.eval(f"ns.AlliesSync.Theirs(ns.Allies.Find('{ROW}'), '{ROW}', '{own}')"))
+
     def test_a_stranger_gets_nothing(self):
         g, (a, b, c) = net(ANN, ROW, CID)
         pair(g, a, b)
