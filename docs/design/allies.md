@@ -1,4 +1,4 @@
-# Allies: a war log that outlives the guild (design, not built)
+# Allies: a war log that outlives the guild (step 1 built, the rest in progress for 3.9.0)
 
 Started 2026-12-15 with Joe: "having like a separate sort of friends list or tracking or syncing mechanism so that the Chronicle can still work even if you leave the guild and join a different one ... there should still definitely be like a guild mode. But there also should be a separate friends list." Open then: combine guild and allies, or keep them apart.
 
@@ -15,7 +15,10 @@ It builds on the guild war log (`guild-sync-plan.md`, released in 3.8.6). Everyt
 | Allies see your other characters; by default every character has its own row | "Yes, but the default should be separated characters" |
 | A new ally gets your whole record | "whole record" |
 | The Wilds gets Guild / Allies / All too | "I want the guild allies all switch states for this as well" |
+| A death to the wilds carries its spot and named place, for lines like "died five times in the same cave" | "I want to know the spot of the death too" |
+| No map pins for guildmates' deaths to the wilds yet; later, a pin of their own, unlike a PvP death's | "Don't add pins for this yet ... it's going to have a unique pin different from a PvP death" |
 | Every spread gets Guild / Allies / All in one release with the Wilds | "All in one release" |
+| The Ledger's switch: two rows stacked in the footer at 75% (yours above, Guild / Allies / All below), My Lands' key and the Hours note moved up | "Go with C at 75%" |
 | Everything saved and sent is used in the Ledger | "make sure we're actually using all the data that we're saving in the ledger" |
 
 Claude's reading of the third: your other characters are shared by default, and "separated" is about the rows. "One row for each player" is an option, off by default.
@@ -76,6 +79,8 @@ Limits: one request per name per session, at most ten waiting, a switch to refus
 
 The Allies page is the list: Ledger, last spread, Allies. Requests come first, then everyone by kills, then those who haven't answered. Clicking a name offers Whisper, Hide from my pages, and Remove ally. It's the Ledger's seventh spread, so there are shortcuts: `/warpath allies`, "Open my allies" in Settings > Sharing, and clicking the request's chat line.
 
+**Accept and Decline go on the row's second line**, right-aligned beside the italic detail; the name has the top line to itself. The mock-ups put them beside the name, where long names run into them ("Boomshakala Bonedaddy" ends at about x 350 and Accept starts at 338). Joe spotted the same fault on the grudge offers (2026-12-15). Use `Book.RowButton` (`BookChrome.lua`, branch `grudge-refresh`), the book's one row button, and check the longest detail wording fits beside them.
+
 ### An ally is a player, not a character
 
 The pair key identifies the player. When an ally logs in on another character of the same faction, that character proves itself with the key and gets its own row ("Rowena's other character"), or joins theirs with "One row for each player" on. Removing an ally removes the player, every character. Sharing reveals your alts to allies, so it has its own switch. If a key is lost (a restored backup, a new PC), two players who already list each other by name make a new one without asking.
@@ -134,7 +139,7 @@ Joe, 2026-12-15: "the capability in the ledger to look at mob deaths for ... not
 
 **The proposal (Claude's, not agreed):**
 
-- **The event:** time, map, cause (the mob's name, or fall, drowning, fatigue), its kind (normal, elite, rare...), your level. **No x and y:** the page names zones, and a guildmate's death to a boar is nobody's business beyond the zone.
+- **The event:** time, map, cause (the mob's name, or fall, drowning, fatigue), its kind (normal, elite, rare...), your level, **the spot (x and y, as kills and deaths carry them) and the named place** the game shows over the minimap (`GetSubZoneText`, already read on Forever by `Record.lua`'s neutral-town check), e.g. "Fargodeep Mine". Joe, 2026-12-15: "I want to know the spot of the death too. Can be like 'so and so died five times in the same cave lol' kind of thing." Your own death marks gain the named place too (one short string per death). Older deaths have a spot but no name.
 - **It only travels in the log,** caught up in the exchange like any event, never live: no chat line, no pin and no ground warning for a guildmate's death to the wilds. The map is for war.
 - **Seed:** your past deaths with a cause go with your seed, so a new guildmate or ally gets your whole record (as decided). Deaths before 3.8.5 have no cause and go as a count.
 - **One switch, five parts, on the Wilds:** your character · All characters · Guild · Allies · All. Other spreads show only the parts they can answer, the rest greyed, as All characters is greyed on The Guild's War today: spreads 1 to 5 have the first two, The Guild's War the last three. Five parts with a character name may not fit the footer at the game's font widths, so the fix is a row of short labels, decided on a render before building.
@@ -158,7 +163,18 @@ Joe, 2026-12-15, on the proposal: "I want the guild allies all switch states for
 | D: split, "Guild / Allies / All" from the spine on the right page | **Collides** with "page 6 of 7" |
 | D2: split, "Guild / Allies / All" centred on the right page, no page count | **Fits** on every spread. Costs "page N of 7"; the spread names by the arrows still say where you are |
 
-In D2 the five are one choice across two switches: choosing Guild leaves both of yours raised, and the other way round. Rendered with your character chosen and the mouse over Allies (`D2_yours_hover.png`). Claude's pick: D2. Joe picks.
+In D2 the five are one choice across two switches: choosing Guild leaves both of yours raised, and the other way round. Rendered with your character chosen and the mouse over Allies (`D2_yours_hover.png`). Claude's pick then: D2.
+
+**Round 2 (Joe: "I like C, but I would want to make sure this doesn't actually collide with anything on all the other pages"; "even A might be okay if it was scaled down ... the switches could be different sizes").** `collide.py [lift] [scale]` checks a raised row against everything each Ledger spread draws (BookSafe's measure: text by its ink, textures by their rect, scroll windows by what shows), on spreads 1 to 7, this character and All characters, for every character on the account and the sample book, at game font widths, with 4 px clear. `mock.py round2|round3|final` renders.
+
+| Try | Result |
+|---|---|
+| C as first rendered (full size, upper row raised 32 px) | **Collides on spreads 1 to 5**, every character: Tally's last streak medals, the chronicler lines at the foot of Hours, Classes and Foes, My Lands' print and key reach y 644 to 652; the row starts at 629 |
+| A scaled (one row of five) at 100, 90, 85, 80, 75, 70% | **Never fits.** Room beside the longest spread name to 34 px short of the spine: 297 px. At 70% (12 px labels) it's 308. It would take about 65%, labels near 11 px |
+| C, both rows scaled and stacked inside the footer row, the lower ending at the fray (697) | 80%: collides (Tally medals, My Lands' key, the account note). 75% and 70%: only My Lands' key (1 px) and the account note on Hours (2 px over), so smaller doesn't help |
+| **Picked (Joe, 2026-12-15): C stacked at 75%, My Lands' key 5 px higher (the continent print 5 px shorter, the 20 px gap kept), the Hours account note 6 px higher** | **No collisions** anywhere. `sheet_final.png`: every spread, Guild chosen, and your character chosen with the mouse over Allies |
+
+The 75% switch: labels Friz 13 (the footer's spread names are 18), rows 22.5 px with 2 px between, upper row y 650 to 672.5, lower 674.5 to 697, centred at x 343 as today. The moves to My Lands and Hours are page changes the build makes (`ChronLedgerLands.lua` `G.map.maxh` 446 → 441, `G.key` 646 → 641; `ChronLedgerHours.lua` `only` 648 → 642). Not checked: how small Friz 13 reads in game, and the right page (untouched). The `BookSafe` and `SettingsTab`-style tests would need a check that the footer's two rows clear every spread, from `collide.py`.
 
 ## Every field the log carries is used on a page (Joe's rule, 2026-12-15)
 
@@ -184,7 +200,9 @@ Joe: "we just need to make sure we're actually using all the data that we're sav
 
 So the switch isn't only for the Wilds and The Guild's War. **Spreads 1 to 6 can all take Guild, Allies and All** from what the log already has, without sending anything new. Only what the log doesn't carry stays your own: yards walked, sightings, flights, corpse runs, screenshots, and the records built from those or from things never sent (closest call by health, odds, level gap, the longest night).
 
-**What this means for the wilds event above:** each field has its place: time → At what hour, zone → Where the Wilds Strike, cause and kind → the causes list, level → a line or rows for "at what level the wilds take us" (or the level is left out of the event). Whoever builds it adds the page part in the same step as the field.
+**What this means for the wilds event above:** each field has its place: time → At what hour, zone → Where the Wilds Strike, cause and kind → the causes list, spot and named place → the deadliest spot (below), level → a line or rows for "at what level the wilds take us" (or the level is left out of the event). Whoever builds it adds the page part in the same step as the field.
+
+**The deadliest spot** (Claude's proposal; the line's place on the page needs a render). Deaths to the wilds are grouped by named place, and by spot (within about 50 yards) where there's no name, such as a road or an older death. At three or more in one place, a chronicler line names it, in the book's voice: numbers in words, third person. For one character: "Lethality has fallen to the wilds four times in Jasperlode Mine." For a circle, the player with the most deaths in one place: "Grukk has fallen to the wilds five times in Fargodeep Mine." Older deaths with no name: "five times at one spot in Elwynn Forest". The joke is in the fact; the voice stays dry. Hovering the line could list the next few spots. No map pins for guildmates' deaths to the wilds yet (Joe, 2026-12-15: "Don't add pins for this yet. I think we will at some point, though, and it's going to have a unique pin different from a PvP death"). The event carries the spot, so pins can come later with no change to what's sent; backlog, "A pin for deaths to the wilds". No chat lines either (Claude's call, open to veto).
 
 **How a page reads a circle:** one function per spread that takes the circle's tally, like `Ledger.Stats` takes a character's. `TallyOf` grows from kills, deaths, lands and kill hours to the full set above, including the folds. Each spread says which parts of the switch it can answer; the rest are greyed.
 
@@ -205,6 +223,8 @@ Step 1 stands alone and needs no allies. Step 1b needs step 1 (circles kept apar
 
 ## Open decisions (Joe)
 
+Settled 2026-12-15 for 3.9.0: the release (everything ships in 3.9.0 except the other battleground pages), and step 2, the whisper test, skipped ("I will skip test step 2. Do your best."). So whispers to allies ship unproven and must fail quietly.
+
 1. **Sightings to allies:** Claude's pick: not at first.
-2. **Release:** step 1 soon as a 3.8.x fix; allies in 3.8.x, or a planned minor?
-3. **The Wilds for guild and allies** (above; Guild, Allies and All decided): the switch, from the renders (only D2 fits; it drops the page count)? No pins or chat for guildmates' wilds deaths? Zone only, no position? Guild's Wilds before allies, or with them?
+2. **Where the deadliest-spot line goes** on the Wilds (a render), and no chat lines for others' wilds deaths.
+3. The switch's label size (Friz 13), checked in the first test build.
