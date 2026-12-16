@@ -6,7 +6,7 @@ local C, S = ns.C, ns.S
 local MapName, PlayerPos, Print, Secret, VERSION, Waypoint = ns.MapName, ns.PlayerPos, ns.Print, ns.Secret, ns.VERSION, ns.Waypoint
 local cur, shared, Foes, FlushShare, Share = ns.cur, ns.shared, ns.Foes, ns.FlushShare, ns.Share
 local shareStats, TakeKillShot, Grudge, FullName = ns.shareStats, ns.TakeKillShot, ns.Grudge, ns.FullName
-local Redraw, StartReplay, StopReplay, replay = ns.Redraw, ns.StartReplay, ns.StopReplay, ns.replay
+local Redraw = ns.Redraw
 local Stats, UpdateHUD, ShowSetup = ns.Stats, ns.UpdateHUD, ns.ShowSetup
 local Campaign, Zone, Chronicle = ns.Campaign, ns.Zone, ns.Chronicle
 
@@ -106,9 +106,8 @@ function H.layer(arg)
     Redraw()
 end
 
-function H.replay(arg)
-    if replay.active then StopReplay() else StartReplay(tonumber(arg)) end
-end
+-- the replay plays in the map window (Replay.lua); again to close it
+function H.replay(arg) ns.Replay.Command(arg) end
 
 function H.waypoint(arg)
     arg = arg:lower()
@@ -483,7 +482,9 @@ function H.clear(arg)
     elseif arg == "trail" then
         -- 3.8: today's trail and lingering areas, on every map, including the
         -- stroke being recorded (clearing z.strokes by hand left it orphaned,
-        -- so nothing drew until a /reload). Roads, marks and runs are kept.
+        -- so nothing drew until a /reload). Roads, marks and runs are kept,
+        -- and so is each campaign's own path (Path.lua), for replays.
+        pcall(ns.Path.Flush)
         for _, z in pairs(db.maps) do
             if z.strokes then z.strokes = {} end
             if z.areas then z.areas = {} end
@@ -582,7 +583,7 @@ local LIST = {
     { nil,         "chronicle share [guild|party|say|whisper <name>]", "share a campaign", "Stats" },
     { "map",       "map [on|off]",                  "show / hide everything Warpath draws", "Map", true, H.map },
     { "layer",     "layer <name> [on|off]",         "battle, roads, trail, runs, flights, spirits, marks, sightings, guild", "Map", false, H.layer },
-    { "replay",    "replay [hours]",                "replay your recent march (up to 24)", "Map", false, H.replay },
+    { "replay",    "replay [hours]",                "replay your latest campaign on the map, or the last hours (up to 24)", "Map", true, H.replay },
     { "waypoint",  "waypoint death|kill",           "waypoint to your last death or kill", "Map", false, H.waypoint },
     { "table",     "table [on|off]",                "the war table",                      "Map", false, H.table },
     { "minimap",   "minimap [on|off]",              "the minimap button",                 "Map", false, H.minimap },

@@ -11,11 +11,11 @@ ns.OnBind(function()
     db, gdb, cfg, faction, foe = ns.db, ns.gdb, ns.cfg, ns.faction, ns.foe
 end)
 
-local overlay, head
+local overlay
 local lines, dots, glows, pins, labels, steps, rims, glints = {}, {}, {}, {}, {}, {}, {}, {}
 local tags, activeTags = {}, 0   -- time labels on lingering areas (3.8)
 local TagAnchor                  -- defined with the tags, used when pins rescale
-local replay = { active = false }
+local replay = { active = false } -- set while a replay plays (Replay.lua)
 local shimmer, twinkle = {}, {}   -- rebuilt on every draw, animated while the map is open
 
 ---------------------------------------------------------------------------
@@ -78,26 +78,11 @@ local function Proj(scene, mapID)
     return p
 end
 
--- since: only for replay; collects strokes (and runs) after that time, oldest first.
-local function BuildScene(viewed, since)
-    local scene = { viewed = viewed, proj = {}, zones = {}, since = since }
+local function BuildScene(viewed)
+    local scene = { viewed = viewed, proj = {}, zones = {} }
     for mapID, z in pairs(db.maps) do
         local p = Proj(scene, mapID)
         if p then scene.zones[#scene.zones + 1] = { z = z, p = p } end
-    end
-    if since then
-        scene.strokes, scene.points = {}, 0
-        for _, e in ipairs(scene.zones) do
-            for _, list in ipairs({ e.z.strokes, e.z.runs }) do
-                for _, s in ipairs(list) do
-                    if s.e >= since and #s >= 4 then
-                        scene.strokes[#scene.strokes + 1] = { s = s, p = e.p }
-                        scene.points = scene.points + #s / 2
-                    end
-                end
-            end
-        end
-        table.sort(scene.strokes, function(a, b) return a.s.t < b.s.t end)
     end
     return scene
 end
@@ -2221,31 +2206,6 @@ local function DrawRuns(D, scene)
     FlushAir(D, queue)
 end
 
--- Replay: the march so far, as one line; returns the head and the time reached.
-local function DrawReplay(D, scene, limit)
-    local w, h = D.w, D.h
-    local remaining, hx, hy, upTo = limit, nil, nil, scene.since
-    for _, e in ipairs(scene.strokes) do
-        if remaining <= 0 then break end
-        local s, p = e.s, e.p
-        local n = #s / 2
-        local upto = math.min(n, math.ceil(remaining))
-        local r, g, b, a, weight = TrailColor(s)
-        local thick = (p.far and w * 0.0012 or w * 0.0022) * weight
-        local sx, sy, ox, oy = p.sx * w, p.sy * h, p.ox * w, p.oy * h
-        for i = 1, upto - 1 do
-            if D.nl >= C.LINE_BUDGET then break end
-            D.nl = D.nl + 1
-            PutLine(D.nl, 7, "BLEND", thick, r, g, b, a, ox + s[2 * i - 1] * sx, -(oy + s[2 * i] * sy),
-                ox + s[2 * i + 1] * sx, -(oy + s[2 * i + 2] * sy))
-        end
-        hx, hy = ox + s[2 * upto - 1] * sx, -(oy + s[2 * upto] * sy)
-        upTo = PointTime(s, upto) or (s.t + (s.e - s.t) * (upto / n))
-        remaining = remaining - n
-    end
-    return hx, hy, upTo
-end
-
 -- Crowded pins on continent and world views (3.8.3). Every pin is still
 -- drawn, but kills (yours and guildmates') within a pin's width of each other
 -- chain into one group, and so do deaths; a group of C.CROWD_MIN or more is
@@ -2359,7 +2319,7 @@ local function Score(D, x, y, k, d, big)
     f:Show()
 end
 
-local function DrawMarks(D, scene, from, upTo)
+local function DrawMarks(D, scene)
     local L, w, h, now = cfg.layers, D.w, D.h, D.now
     local base = PIN_PX * (cfg.iconScale or 100) / 100   -- interface pixels
     local k = MapScale()
@@ -2401,9 +2361,9 @@ local function DrawMarks(D, scene, from, upTo)
     if L.marks then
         for _, e in ipairs(scene.zones) do
             for _, m in ipairs(e.z.marks) do
-                -- faded pins are hidden, not deleted (a replay shows them all)
-                local f = D.replay and 1 or ns.MarkFade(m, now)
-                if f >= 0.03 and m[3] >= from and m[3] <= upTo then
+                -- faded pins are hidden, not deleted
+                local f = ns.MarkFade(m, now)
+                if f >= 0.03 then
                     if m[4] == "kill" then
                         Pin("kill", m, e.p, m[1], m[2], (Look.Pin("kill")), base, 1, 1, 1, f)
                     elseif not m.pvp then -- mobs and falls: a small grey cross, not a skull (3.7.5)
@@ -2417,7 +2377,6 @@ local function DrawMarks(D, scene, from, upTo)
             end
         end
     end
-    if D.replay then return Crowd(D, Pin, reach) end
     if L.sightings then
         for _, s in ipairs(recentSight) do
             local p = Proj(scene, s.mapID)
@@ -2534,9 +2493,8 @@ end
 
 local EMPTY = { proj = {}, zones = {} }
 
--- limit: number of trail points to draw (replay); nil = live view.
-local function Draw(scene, limit)
-    local D = { w = overlay:GetWidth(), h = overlay:GetHeight(), now = time(), replay = limit and true,
+local function Draw(scene)
+    local D = { w = overlay:GetWidth(), h = overlay:GetHeight(), now = time(),
         nl = 0, nd = 0, ng = 0, np = 0, nb = 0, ns = 0, nr = 0, ngl = 0, nrun = 0, ndash = 0, ntag = 0, nair = 0 }
     D.put = MapPut(D)
     local L = cfg.layers
@@ -2545,19 +2503,12 @@ local function Draw(scene, limit)
     for i = #twinkle, 1, -1 do twinkle[i] = nil end
 
     DrawHaze(D, scene)
-    local hx, hy
-    local from, upTo = 0, math.huge -- time window for marks
-    if limit then
-        hx, hy, upTo = DrawReplay(D, scene, limit)
-        from = scene.since
-    else
-        if L.roads then DrawGround(D, scene) end
-        if L.runs or L.flights then DrawRuns(D, scene) end
-        if L.recent then DrawToday(D, scene) end
-    end
-    DrawMarks(D, scene, from, upTo)
+    if L.roads then DrawGround(D, scene) end
+    if L.runs or L.flights then DrawRuns(D, scene) end
+    if L.recent then DrawToday(D, scene) end
+    DrawMarks(D, scene)
     -- spirit healers, a layer of their own (3.8.5); zone maps only
-    ns.Spirits.Draw(overlay, (not limit and L.spirits) and scene.viewed or nil, MapScale())
+    ns.Spirits.Draw(overlay, L.spirits and scene.viewed or nil, MapScale())
     if ns.ZoneStanding then ns.ZoneStanding(D.standing) end
 
     for i = D.nl + 1, #lines do lines[i]:Hide() end
@@ -2573,15 +2524,6 @@ local function Draw(scene, limit)
     for i = D.ngl + 1, #glints do glints[i]:Hide() end
     overlay:SetScript("OnUpdate", (#shimmer > 0 or #twinkle > 0) and Animate or nil)
     UpdateTail()
-
-    if hx then
-        head:SetSize(D.w * 0.035, D.w * 0.035)
-        head:ClearAllPoints()
-        head:SetPoint("CENTER", overlay, "TOPLEFT", hx, hy)
-        head:Show()
-    else
-        head:Hide()
-    end
     return D
 end
 
@@ -2597,6 +2539,7 @@ end
 
 local function Redraw()
     if ns.MapButtonRefresh then ns.MapButtonRefresh() end
+    if ns.Replay then ns.Replay.RefreshButton() end
     if not overlay or not WorldMapFrame:IsShown() or replay.active then return end
     S.dirty, S.lastDraw = false, GetTime()
     local viewed = WorldMapFrame:GetMapID()
@@ -2605,61 +2548,6 @@ local function Redraw()
     else
         return Draw(EMPTY)
     end
-end
-
----------------------------------------------------------------------------
--- Replay
----------------------------------------------------------------------------
-
-local driver = CreateFrame("Frame")
-
-local function StopReplay()
-    replay.active = false
-    driver:SetScript("OnUpdate", nil)
-    Redraw()
-end
-
-local function ReplayFrame(_, elapsed)
-    if not WorldMapFrame:IsShown() then return StopReplay() end
-    replay.clock = replay.clock + elapsed
-    replay.acc = replay.acc + elapsed
-    if replay.acc < 0.04 then return end
-    replay.acc = 0
-    local viewed = WorldMapFrame:GetMapID()
-    if viewed ~= replay.viewed then
-        replay.viewed = viewed
-        replay.scene = viewed and BuildScene(viewed, replay.since) or nil
-    end
-    local progress = replay.clock / C.REPLAY_SECONDS
-    if progress >= 1 + 3 / C.REPLAY_SECONDS then return StopReplay() end -- hold the last frame 3s
-    if replay.scene and replay.scene.points >= 2 then
-        Draw(replay.scene, math.max(1, math.min(1, progress) * replay.scene.points))
-    else
-        Draw(EMPTY)
-    end
-end
-
-local function StartReplay(hours)
-    if not overlay then return end
-    hours = math.min(C.KEEP_HOURS, math.max(1, hours or 6))
-    local mapID = C_Map.GetBestMapForUnit("player")
-    if not WorldMapFrame:IsShown() then
-        if InCombatLockdown() then Print("open your map first; I can't do that for you in combat.") return end
-        ToggleWorldMap()
-    end
-    if mapID and not Secret(mapID) and not InCombatLockdown() then WorldMapFrame:SetMapID(mapID) end
-    if cur.stroke then Simplify(cur.stroke) end
-
-    replay.since = time() - hours * 3600
-    replay.viewed = WorldMapFrame:GetMapID()
-    replay.scene = replay.viewed and BuildScene(replay.viewed, replay.since) or nil
-    if not replay.scene or replay.scene.points < 2 then
-        Print(("nothing recorded on this map in the last %d hours."):format(hours))
-        return
-    end
-    Print(("replaying the last %d hours. Zoom out to follow it across zones."):format(hours))
-    replay.active, replay.clock, replay.acc = true, 0, 1
-    driver:SetScript("OnUpdate", ReplayFrame)
 end
 
 ---------------------------------------------------------------------------
@@ -2673,11 +2561,6 @@ local function SetupMap()
     overlay:SetAllPoints(canvas)
     overlay:SetFrameLevel(canvas:GetFrameLevel() + 2500)
     overlay:SetScript("OnSizeChanged", function() S.dirty = true end)
-    head = overlay:CreateTexture(nil, "OVERLAY")
-    head:SetTexture(C.TEX_GLOW)
-    head:SetBlendMode("ADD")
-    head:SetVertexColor(1, 0.9, 0.5)
-    head:Hide()
     tail.line = overlay:CreateLine(nil, "ARTWORK")
     tail.line:SetDrawLayer("ARTWORK", 7)
     tail.line:Hide()
@@ -2696,6 +2579,7 @@ local function SetupMap()
     WorldMapFrame:HookScript("OnShow", Redraw)
     hooksecurefunc(WorldMapFrame, "OnMapChanged", Redraw)
     if ns.SetupMapButton then ns.SetupMapButton() end
+    if ns.Replay then ns.Replay.SetupButton() end
 end
 
 -- Shared with the other files.
@@ -2703,6 +2587,4 @@ ns.Redraw = Redraw
 ns.UpdateTail = UpdateTail
 ns.RescalePins = RescalePins
 ns.SetupMap = SetupMap
-ns.StartReplay = StartReplay
-ns.StopReplay = StopReplay
 ns.replay = replay

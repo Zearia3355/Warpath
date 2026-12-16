@@ -33,6 +33,7 @@ end
 local function CloseStroke()
     local s = cur.stroke
     if not s then return end
+    if cur.map then pcall(ns.Path.Closed, s, cur.map) end -- the campaign's own copy, for replays
     Simplify(s)
     if s.k == "f" and cur.map and ns.Flights then ns.Flights.Add(cur.map, s) end
     cur.stroke = nil
@@ -907,6 +908,7 @@ local function OnDeath()
         if m then
             local ok, cause, how, kind = pcall(Foes.Cause)
             if ok then m.cause, m.how, m.ct = cause, how, kind end
+            pcall(ns.Path.Other, m, mapID)
         end
     end
     body = m and { mapID = mapID, x = m[1], y = m[2] } or nil

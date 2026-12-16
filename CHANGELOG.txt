@@ -1,6 +1,45 @@
 Warpath changelog
 
 =====================================================================
+3.8.7 "Replays" (in testing as 3.8.7-test1; not released)
+=====================================================================
+
+Replays
+- A Replay button sits beside Warpath's crossed swords on the world
+  map, wherever there is something to play. It plays your latest
+  campaign inside the map window itself: it starts from the map you
+  were looking at and ends on a whole zone's map, so it feels like
+  part of the game's map.
+- On a zone's map it plays your latest fight there and stays in that
+  zone. On a continent it follows you across zones, by zeppelin, boat,
+  hearthstone, portal and flight. A "Follow me" box switches between
+  the two without losing your place.
+- The camera moves like a film: it slows for fights, skips standing
+  still, and frames where you have been and where you are going.
+- Kills and deaths land: a flash, slashes, blood that stays on the
+  map, the name slamming in, a running streak. Dying drains the colour
+  until you are back on your feet. Falls are shown but not counted.
+- The game's own sounds, grim and few: an axe for a kill, a bell when
+  you die. A volume slider sits on the replay's bar, and Warpath's
+  sound setting turns them off.
+- The bar: play and pause, previous and next fight, a timeline you can
+  drag (with your kills, deaths and the zones you were in), speed
+  (half to four times) and close. Clicking the picture pauses.
+- A running count of slain and fallen, your streak, how long this life
+  has lasted and how far you went, and the names of everyone you
+  killed or who killed you, newest first. An end card with the totals.
+- /warpath replay plays your latest campaign the same way, opening the
+  map if it is closed. /warpath replay 3 plays the last 3 hours (up to
+  24). The old 20-second replay is gone.
+- Entering combat, closing the map or changing it ends a replay at once.
+
+- Your saved data: from now on each campaign keeps its own copy of the
+  way you went, kept as long as the campaign (a few KB each). Nothing
+  you have is changed or removed. Campaigns from before this update
+  can only be replayed if they are under a day old when you log in.
+- Needs a full game restart (new files), not just /reload.
+
+=====================================================================
 3.8.6 "The guild's war log"
 =====================================================================
 

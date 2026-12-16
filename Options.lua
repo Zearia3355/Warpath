@@ -95,6 +95,15 @@ local NEW_IN = {
     "Ground warnings count the guild's fighting with yours.",
     "They stay on screen longer.",
   } },
+  { "3.8.7", title = "Replays", {
+    "A Replay button on the map plays your latest campaign.",
+    "On a zone's map it stays there; elsewhere it follows you.",
+    "Kills and deaths land hard, with the game's own sounds.",
+    "Pause, drag to any moment, skip fights, change speed.",
+    "A volume slider on the replay's bar.",
+    "/warpath replay plays your latest; add hours for the last few.",
+    "Every campaign now keeps its own way, to replay at any age.",
+  } },
 }
 
 local Older = ns.VersionOlder

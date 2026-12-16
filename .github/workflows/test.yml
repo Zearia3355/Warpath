@@ -39,3 +39,6 @@ jobs:
           python tools/harness/test_sync_transport.py
           python tools/harness/test_sync_exchange.py
           python tools/harness/test_logview.py
+          python tools/harness/test_path.py
+          python tools/harness/test_replay_plan.py
+          python tools/harness/test_replay.py

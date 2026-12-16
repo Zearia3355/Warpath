@@ -1,5 +1,22 @@
 # Warpath open items
 
+## Replay in the map window (3.8.7-test1): built on branch `replay`, not committed, not installed
+
+What's built: `how-it-works.md` (Replay); how and what's left: `docs/design/replay-build.md`. Planned to ship with 3.9.0 (backlog, Joe 2026-12-15), so the version label is provisional: the `friends` branch has also used 3.8.7-test1.
+
+Seen outside the game: renders beside the mock at six moments (first blood, the sixth kill, Bainekx striking back, the zeppelin crossing, the teleport, the end card) and the first and last frames beside the game's own maps, from Lethality's 26 November (`tools/harness/replay_render.py`, backup `savedvars-backup-2026-11-27-3.8.4-probe1`). Suite: `test_replay.py` 24, each proven by `mutate_replay.py` (27 caught).
+
+To check in game, in this order:
+- Is it smooth? About 40 tiles and up to 2,000 trail lines move each frame; worst tick seen in the harness is about 4,000 widget calls (re-thickening the old trail during a zoom). If it stutters: thinner re-thickening, then whole zones without a camera (`replay.md`).
+- Any visible jump at the start (from a zone, from a continent, from the world map, which only fades) or at the end, when the real map takes over?
+- Do the sounds play, obey the slider and Warpath's sound setting? `volumeOverride` is untested. Kits: 46, 956, 3090, 6595, 362252, 3226.
+- Explored areas on the replay's maps: same as the game's (unexplored parts dark)?
+- Entering combat, closing the map and changing it end it cleanly; the real map is usable after.
+- The bar: buttons, dragging the timeline, the volume slider (its thumb is the game's slider art), the check box; the Replay button beside the crossed swords, and after shift-dragging them.
+- Windowed and full-size map, and a Leatrix map: it fills the picture.
+- Fonts: Friz with a thick outline for the words that land; the end card's title in Morpheus.
+- Effects have no switch on the bar (`cfg.replay.fx` exists, default on).
+
 ## 3.8.5 "The chronicle": released 2026-11-28
 
 Tag `3.8.5` on `main` (`746f36d`); CI run 46237941729 uploaded to CurseForge ("Success!") and GitHub Releases; listed on the CurseForge files page (Joe, 2026-11-28: "It's listed"). What changed and who decided it: `docs/how-it-works.md` (Chronicle, and the 2026-11-28 rows of the decision log).

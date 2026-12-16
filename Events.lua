@@ -230,6 +230,7 @@ f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         local newCampaign = Campaign.Begin()
         pcall(C_ChatInfo.RegisterAddonMessagePrefix, C.COMM)
         RefreshInstance()
+        pcall(ns.Path.Backfill) -- before the trail it reads is pruned
         Prune()
         SetupMap()
         CreateHUD()
@@ -330,6 +331,7 @@ f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     elseif event == "MIRROR_TIMER_START" or event == "MIRROR_TIMER_STOP" then
         Foes.OnMirror(event, arg1, arg2, arg3, arg4)
     elseif event == "PLAYER_LOGOUT" then
+        if db then pcall(ns.Path.Flush) end
         if db and ns.myFull then ns.Ledger.Summarize() end
     elseif event == "SCREENSHOT_SUCCEEDED" then
         FinishShot(true)
