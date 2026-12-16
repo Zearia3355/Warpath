@@ -61,10 +61,12 @@ end
 Ambiguate = function(name, _) return (name:gsub("%-.*$", "")) end
 
 -- Time -------------------------------------------------------------------------
-time = function(t) if t then return os.time(t) end return H.now end
+-- whole seconds, as in the client: timers with random delays move H.now off
+-- the second, and a fractional time() made fractional session ids
+time = function(t) if t then return os.time(t) end return math.floor(H.now) end
 date = function(fmt, t) return os.date(fmt, t or H.now) end
 GetTime = function() return H.gt end
-GetServerTime = function() return H.now end
+GetServerTime = function() return math.floor(H.now) end
 
 C_Timer = {}
 local function queue(delay, fn, interval, iterations)
