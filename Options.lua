@@ -393,14 +393,14 @@ local G = {
     -- choices as plaques printed into the paper (review 2, sett.py): one
     -- width a row (the widest label + 14, at least 38), 4 apart; a label
     -- before them takes at least `col` px
-    plaque = { px = 15, h = 21, pad = 14, min = 38, gap = 4, labelPx = 15, col = 98, labelGap = 10, after = 30, clear = 3 },
-    subPlaque = { px = 14, h = 18, pad = 14, min = 38, gap = 4, labelPx = 15, col = 72, labelGap = 10, after = 23 },
+    plaque = { px = 13, h = 21, k = 0.62, pad = 36, min = 38, gap = 8, labelPx = 15, col = 98, labelGap = 10, after = 30, clear = 3 },
+    subPlaque = { px = 12, h = 18, k = 0.58, pad = 34, min = 38, gap = 8, labelPx = 15, col = 72, labelGap = 10, after = 23 },
     pair = { second = 190 },
     slider = { pad = 6, t0 = 140, t1 = 330, dy = -7, h = 20, value = 14, valuePx = 19, after = 30 },
     note = { px = 16, lead = 17, after = 24, inkPx = 17, inkAfter = 28 },
     shots = {
         choice = 22, choicePx = 17, hint = 18, hintPx = 15, lead = 16, after = 26, plain = 30,
-        preview = { gap = 14, dx = 2, w = 375, h = 114 },
+        preview = { gap = 21, dx = 2, w = 375, h = 114 },   -- 3.9.0: 8 px under the chosen tab (was 14 under plaques)
         ledger = { y = 628, px = 17 },
     },
 }
@@ -562,39 +562,25 @@ end
 -- down and right. All solids (BLEND), so nothing depends on MOD in game;
 -- the fills are the mock's multiplied tones as alpha over the v4 paper.
 -- A CheckButton with no template, so Bind drives it like a radio.
-local PLAQUE = {
-    fill = { 110, 70, 30, 0.18 }, hover = { 110, 70, 30, 0.28 }, well = { 112, 50, 10, 0.42 },
-    edge = { 96, 64, 30 }, edgeOff = { 150, 130, 100 },
-    shade = { { 78, 48, 20 }, { 98, 62, 28 } }, lip = { { 250, 226, 180 }, { 244, 216, 168 } },
-}
+-- 3.9.0 (Joe, 2026-12-16: every switch becomes the view tabs): a choice
+-- is a small tab hung from a printed rule, the Book's view tab at the
+-- row's height (Book.HangTab): chosen, the page-coloured tab joined to the
+-- rule; the others the red tab; hover lit; disabled greyed. They replaced
+-- the tan plaques pressed into the paper.
 local function Paint(b)
+    if not b.box then return end
     local on, chosen = b:IsEnabled(), b:GetChecked() and true or false
-    local f = chosen and PLAQUE.well or (b.hovered and on) and PLAQUE.hover or PLAQUE.fill
-    local r, g, bb = Book.RGB(f)
-    b.fill:SetColorTexture(r, g, bb, f[4])
-    r, g, bb = Book.RGB(on and PLAQUE.edge or PLAQUE.edgeOff)
-    for _, t in ipairs(b.edge) do t:SetColorTexture(r, g, bb, 1) end
-    for i = 1, 2 do
-        b.shade[i]:SetShown(chosen)
-        b.lip[i]:SetShown(chosen)
-    end
-    if b.at then
-        local d = chosen and 1 or 0
-        Put(b.text2, b.at[1] + d, b.at[2] + d, "m")
-    end
+    local how = not on and "dead" or chosen and "on" or b.hovered and "hover" or "off"
+    local x, top, x1 = b.box[1], b.box[2], b.box[3]
+    Book.HangTab(b.tab, b.text2, how, x, top, x1 - x, b:GetParent(), b.g.k, true)
+    b:SetFrameLevel(b:GetParent():GetFrameLevel() + (chosen and 3 or 2))
 end
 
 local function NewPlaque(panel, g, value, text)
     local b = CreateFrame("CheckButton", nil, panel)
     b.value, b.g, b.plaque = value, g, true
-    b.fill = b:CreateTexture(nil, "BACKGROUND")
-    b.edge, b.shade, b.lip = {}, {}, {}
-    for i = 1, 4 do b.edge[i] = b:CreateTexture(nil, "BORDER") end
-    for i = 1, 2 do
-        b.shade[i] = Book.Solid(b, "BORDER", PLAQUE.shade[i], 1)
-        b.lip[i] = Book.Solid(b, "BORDER", PLAQUE.lip[i], 1)
-    end
-    b.text2 = Book.Bold(Str(panel, "friz", g.px, INK))
+    b.tab = { b:CreateTexture(nil, "ARTWORK", nil, 1), b:CreateTexture(nil, "ARTWORK"), b:CreateTexture(nil, "ARTWORK", nil, 1) }
+    b.text2 = Book.Bold(Str(b, "friz", g.px, INK, "OVERLAY"))
     Set(b.text2, text)
     b.Paint = Paint
     b:SetScript("OnEnter", function(self) self.hovered = true Paint(self) if self.onEnter then self.onEnter() end end)
@@ -602,20 +588,15 @@ local function NewPlaque(panel, g, value, text)
     return b
 end
 
--- A plaque w x h with its label's baseline at y (the box from y-h+5).
+-- A tab w wide hung from the rule at y-h+5 (its label's baseline was y in
+-- the plaques' day; the row keeps that spacing).
 local function PlacePlaque(b, x, y, w, h)
-    local top, p = y - h + 5, b:GetParent()
-    Book.Box(b, x, top, x + w, top + h)
-    Book.Box(b.fill, x + 1, top + 1, x + w - 1, top + h - 1, p)
-    Book.Box(b.edge[1], x + 1, top, x + w - 1, top + 1, p)             -- the corners left open: rounded
-    Book.Box(b.edge[2], x + 1, top + h - 1, x + w - 1, top + h, p)
-    Book.Box(b.edge[3], x, top + 1, x + 1, top + h - 1, p)
-    Book.Box(b.edge[4], x + w - 1, top + 1, x + w, top + h - 1, p)
-    Book.Box(b.shade[1], x + 2, top + 1, x + w - 2, top + 2, p)
-    Book.Box(b.shade[2], x + 1, top + 2, x + 2, top + h - 2, p)
-    Book.Box(b.lip[1], x + 3, top + h, x + w - 1, top + h + 1, p)
-    Book.Box(b.lip[2], x + w, top + 3, x + w + 1, top + h, p)
-    b.at, b.box = { x + w / 2, y }, { x, top, x + w, top + h }
+    -- the tab's label on the row's baseline y, beside the row's own label
+    local k = b.g.k
+    local top = math.floor(y - Book.ARTS.vtab.off.pageBase * k + 0.5)
+    local foot = top + math.floor(26 * k + 0.5)
+    Book.Box(b, x, top, x + w, foot)
+    b.at, b.box = { x + w / 2, y }, { x, top, x + w, foot }
     Paint(b)
     return x + w
 end
@@ -627,7 +608,15 @@ local function LayPlaques(buttons, g, x, x1, y)
     for _, b in ipairs(buttons) do w = math.max(w, math.ceil(Wpx(b.text2) + g.pad)) end
     local n = #buttons
     if w * n + g.gap * (n - 1) > x1 - x then w = math.floor((x1 - x - g.gap * (n - 1)) / n) end
+    local first = buttons[1]
     for _, b in ipairs(buttons) do x = PlacePlaque(b, x, y, w, g.h) + g.gap end
+    if first then
+        -- the printed rule the tabs hang from, 10 px past both ends
+        local p = first:GetParent()
+        first.rule = first.rule or Book.Solid(p, "ARTWORK", Book.FADED, 0.45)
+        Book.Box(first.rule, first.box[1] - 10, first.box[2] - 1, x - g.gap + 10, first.box[2], p)
+        first.rule:Show()
+    end
     return x - g.gap
 end
 

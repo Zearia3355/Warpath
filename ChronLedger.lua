@@ -40,11 +40,6 @@ local G = {
     foot = { y = 694, navY = 692, prev = 106, next = 990, page = 801,
              arrowL = { 70.9, 671.6, 705.2 }, arrowR = 1026.1 },
     toggle = { x = 250, y = 675, w = 240, h = 26, px = 14 },   -- one segmented control (T1)
-    -- 3.9.0 (Joe's pick, "C at 75%"): two switches stacked in the control
-    -- slot, yours above (your character / All characters), the circles
-    -- below (Guild / Allies / All), one choice across both; art and labels
-    -- at 75% (Friz 13), rows 22.5 px, 2 apart, the lower ending at the fray
-    stack = { k = 0.75, upper = 650, lower = 674.5 },
     -- "Only {Name} has opened the chronicle since 3.8.5.": once a spread,
     -- where that spread leaves room (its `only` = { x, y }); at the top of the
     -- pages it ran into the page's edge and the Tally's kicker (3.8.5-test4)
@@ -915,8 +910,7 @@ end
 LG.SetCircle = SetCircle
 
 -- The footer row (Book.Footer): the neighbouring spreads at the outer
--- corners, the character switch in the control slot, "page N of M" on the
--- right page.
+-- corners, the view tabs under the book, "page N of M" on the right page.
 local function BuildFooter(L)
     local ft = Book.Footer(L)
     P.foot = ft
@@ -927,29 +921,30 @@ local function BuildFooter(L)
     P.toc = LG.Hot(ft.frame, nil, function() Turn(0) end)
     P.toc:SetScript("OnEnter", function(self) self.hover = true LG.LayCount(state.page) end)
     P.toc:SetScript("OnLeave", function(self) self.hover = nil LG.LayCount(state.page) end)
-    P.toggle = ft:Switch(function(i) SetAccount(i == 2) end, { nil, function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    -- 3.9.0 (Joe's pick "A", 2026-12-16): one row of view tabs under the
+    -- book, yours (your character, All characters) then the circles (Guild,
+    -- Allies, All), one choice across them all; it replaced the two
+    -- switches stacked in the control slot
+    local CTIPS = { "The guild's war log: every guildmate's kills, deaths and deaths to the wilds.",
+        "Your allies' war, and your own characters'.", "The guild and your allies together, each fight once." }
+    local tips = { nil, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         Tip("All characters")
         Tip("Every character's ledger added together.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
-    end })
-    local CTIPS = { "The guild's war log: every guildmate's kills, deaths and deaths to the wilds.",
-        "Your allies' war, and your own characters'.", "The guild and your allies together, each fight once." }
-    local tips = {}
+    end }
     for i = 1, 3 do
-        tips[i] = function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        tips[2 + i] = function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
             Tip(LG.CIRCLE_LABELS[i])
             Tip(CTIPS[i], 0.8, 0.8, 0.8, true)
             GameTooltip:Show()
         end
     end
-    P.circles = ft:Switch(SetCircle, tips, 3)
-    local st = G.stack
-    P.toggle.k, P.toggle.y0 = st.k, st.upper
-    P.circles.k, P.circles.y0 = st.k, st.lower
-    P.toggle.frame.bstack, P.circles.frame.bstack = true, true -- BookSafe: the approved stack reaches y 650
-    P.me, P.all = P.toggle.halves[1], P.toggle.halves[2]
+    P.views = ft:Switch(function(i)
+        if i == 1 then SetAccount(false) elseif i == 2 then SetAccount(true) else SetCircle(i - 2) end
+    end, tips, 5)
+    P.me, P.all = P.views.halves[1], P.views.halves[2]
     P.only = Str(L, "gari", G.only.px, FADED)
     P.failed = Str(L, "gari", 18, FADED)
     Set(P.failed, "The Ledger couldn't be read.")
@@ -1010,14 +1005,16 @@ local function LayFooter(n)
     if n < #names then P.next:Set(names[n + 1]) else P.next:Hide() end
     LG.LayCount(n)
     local view = View(n)
-    P.toggle:Set({ Me(), "All characters" }, view == "me" and 1 or view == "account" and 2 or nil,
-        { [1] = not Can(n, "me") or nil, [2] = not Can(n, "account") or nil })
-    local chosen, dead = nil, {}
+    local labels, dead = { Me(), "All characters" }, {}
+    local chosen = view == "me" and 1 or view == "account" and 2 or nil
+    if not Can(n, "me") then dead[1] = true end
+    if not Can(n, "account") then dead[2] = true end
     for i, v in ipairs(LG.CIRCLES) do
-        if v == view then chosen = i end
-        if not Can(n, v) then dead[i] = true end
+        labels[2 + i] = LG.CIRCLE_LABELS[i]
+        if v == view then chosen = 2 + i end
+        if not Can(n, v) then dead[2 + i] = true end
     end
-    P.circles:Set(LG.CIRCLE_LABELS, chosen, dead)
+    P.views:Set(labels, chosen, dead, { [2] = true })
     P.foot:Lay()
 end
 

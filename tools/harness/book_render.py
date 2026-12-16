@@ -53,7 +53,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont
 from harness import REPO, Wow
 
 SCALE = 1.2                      # render px per UI unit
-CANVAS = (1092, 748)             # the design renders' canvas
+CANVAS = (1092, 788)             # the design renders' canvas, and 40 px under the book for the view tabs (3.9.0)
 ORIGINS = {"shot": (20.5, 40.4), "canon": (22.4, 44.4)}
 BACKGROUND = (34, 28, 24)        # behind the book (the game world in Joe's shot)
 STRATA = ["WORLD", "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP"]

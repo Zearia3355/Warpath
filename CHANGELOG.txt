@@ -125,6 +125,8 @@ The chronicle
 - Chronicle: wider page margins, table headings clear of their cards'
   edges, card shadows at the foot, the Battlegrounds tab on the same
   cardstock, and My Lands' dark band and '5 1' figure fixed.
+- Switches are now bookmark tabs (under the book, and hung from a
+  rule on pages and in Settings).
 
 The Ledger and the guild
 - The Ledger opens on a contents page: a card for each chapter,

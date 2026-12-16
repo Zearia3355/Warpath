@@ -2817,7 +2817,7 @@ class BookRender(unittest.TestCase):
     def test_every_tab_renders_without_errors(self):
         for tab, (img, painter) in self.renders.items():
             with self.subTest(tab=tab):
-                self.assertEqual(img.size, (1092, 748))
+                self.assertEqual(img.size, (1092, 788))   # 3.9.0: 40 px under the book for the view tabs
                 self.assertEqual(self.wow.eval("ns.Chronicle.Shown()") and True, True)
                 self.assertIsNone(self.wow.H.errors)
                 self.assertGreater(len([r for r in painter.records if r["kind"] == "text"]), 6)
@@ -3051,6 +3051,9 @@ class BookSafe(unittest.TestCase):
             while w is not None:
                 if w["bstack"]:
                     stack = True
+                if w["btabs"]:
+                    where = "tabs"
+                    break
                 if w["bmark"]:     # a bookmark meant to hang past its card's edge, by this many px
                     mark = w["bmark"]
                 if w["bsoft"]:     # a card's soft shadow (Book.Raised clips it itself)
@@ -3086,7 +3089,10 @@ class BookSafe(unittest.TestCase):
             # the Ledger's stacked switch (3.8.7, Joe's pick: C at 75%) starts
             # at y 650, above the row: LedgerSwitchClear proves it clears the pages
             foot = (S["FOOT"][0], 650, S["FOOT"][2], S["FOOT"][3]) if stack else S["FOOT"]
-            rects = [foot] if where == "foot" else [S["FL"], S["FR"]] if o["bframe"] else [S["L"], S["R"]]
+            # the view tabs (3.9.0, Joe's pick "A") hang under the book: the
+            # pages' width, from the cover's paper edge to 40 px below the book
+            tabs = (S["L"][0], 712, S["R"][2], 772)
+            rects = [tabs] if where == "tabs" else [foot] if where == "foot" else [S["FL"], S["FR"]] if o["bframe"] else [S["L"], S["R"]]
             if mark:
                 box = (box[0] + mark, box[1], box[2], box[3])
             if not any(box[0] >= s[0] - tol and box[1] >= s[1] - tol and box[2] <= s[2] + tol and box[3] <= s[3] + tol
@@ -6154,41 +6160,41 @@ class SettingsPage(unittest.TestCase):
                  for i in range(1, 7)]
         boxes = [tuple(float(v) for v in b.split(",")) for b in boxes]
         self.near(boxes[0][0], x0 + 26 + 72, "the first plaque after the label's column")
-        self.near(boxes[0][3] - boxes[0][1], 18, "a sub plaque 18 tall")
-        self.near(boxes[0][3], trail + 25 + 5, "its foot 5 below the baseline")
+        self.near(boxes[0][3] - boxes[0][1], 15, "3.9.0: a sub choice tab 15 tall (58%)")
+        self.near(boxes[0][3], trail + 25 + 6, "its foot 6 below the baseline (its label on the row's baseline)")
         self.assertEqual(len({round(b[2] - b[0], 3) for b in boxes}), 1, "one width")
         for a_, b_ in zip(boxes, boxes[1:]):
-            self.near(b_[0] - a_[2], 4, "4 apart")
+            self.near(b_[0] - a_[2], 8, "3.9.0: tabs 8 apart")
         self.assertLessEqual(boxes[-1][2], x1, "inside the column")
-        fill = self.rec(kept + ".grp.buttons[1].fill")["box"]
-        self.near(fill[0], boxes[0][0] + 1, "the fill drawn where the plaque is")
+        art = self.rec(kept + ".grp.buttons[1].tab[1]")["box"]
+        self.near(art[0], boxes[0][0], "the tab drawn where the choice is")
         self.near(self.rec(self.item("map", 8) + ".cb.label")["baseline"], trail + 25 + 23, "Corpse runs after kept for")
         icons = self.rec(self.item("map", 17) + ".label")["baseline"]
         self.near(self.wow.eval("ns.Settings.Bottom('map')"), icons + 30, "Map ends 30 below Map icon size", 0.5)
         self.assertLessEqual(self.wow.eval("ns.Settings.Bottom('map')"), 654, "inside the frame")
 
-    def test_a_chosen_plaque_is_pressed_in_never_lit(self):
-        # Joe: the chosen half is a dark pressed well, never a lit button
+    def test_a_chosen_choice_is_the_tab_joined_to_its_rule(self):
+        # 3.9.0 (Joe: every switch becomes the tabs): a choice is a small tab
+        # hung from a printed rule; the chosen one the page-coloured tab
+        # joined to the rule, the others the red tab; hover lights a red tab
         kept = self.item("map", 7)
         self.wow.run("ns.cfg.trailMin = 720 ns.Settings.Refresh()")
         chosen = [i for i in range(1, 7) if self.wow.eval(f"{kept}.grp.buttons[{i}]:GetChecked()")]
         self.assertEqual(len(chosen), 1)
         c, o = f"{kept}.grp.buttons[{chosen[0]}]", f"{kept}.grp.buttons[{1 if chosen[0] != 1 else 2}]"
-        lum = lambda b: self.wow.eval(f"(function() local c = {b}.fill.__color return (c[1] + c[2] + c[3]) / 3 end)()")
-        self.assertLess(lum(c), lum(o) + 1e-9, "the well no lighter than the rest")
-        self.assertTrue(self.wow.eval(f"{c}.shade[1]:IsShown() and {c}.lip[1]:IsShown()"), "shadowed top, lit lip below")
-        self.assertFalse(self.wow.eval(f"{o}.shade[1]:IsShown()"))
-        self.assertEqual(self.colour(c + ".text2"), self.RUBRIC)
-        self.assertEqual(self.colour(o + ".text2"), self.INK)
-        lbl = lambda b: self.wow.eval(f"{b}.text2.bx") - self.wow.eval(f"{b}.at[1]")
-        self.near(lbl(c), 1, "pressed: the label a pixel right", 0.01)
-        self.near(lbl(o), 0, "raised: centred", 0.01)
-        # hover lifts nothing: a little darker, never lighter
-        before = self.wow.eval(f"{o}.fill.__color[4]")
+        row = lambda b: round(self.wow.eval(f"{b}.tab[2].__texcoord[4]") * 512)
+        self.assertEqual(row(c), self.wow.eval("ns.Book.ARTS.tab.on.settings.y"), "the chosen piece")
+        self.assertEqual(row(o), self.wow.eval("ns.Book.ARTS.tab.off.y"), "the red tab")
+        rule = self.rec(f"{kept}.grp.buttons[1].rule")["box"]
+        self.near(rule[3], self.wow.eval(f"{c}.box[2]"), "the rule along the tabs' tops")
+        self.assertEqual(self.colour(c + ".text2"), (40, 22, 8))
+        self.assertEqual(self.colour(o + ".text2"), (232, 184, 96))
+        self.assertTrue(self.wow.eval(f"{c}.text2.twin:IsShown()"), "the chosen label bold")
         self.hover(o)
-        self.assertGreater(self.wow.eval(f"{o}.fill.__color[4]"), before)
+        self.assertEqual(self.colour(o + ".text2"), (255, 238, 160))
+        self.assertEqual(row(o), self.wow.eval("ns.Book.ARTS.tab.hover.y"))
         self.hover(o, "OnLeave")
-        self.assertEqual(self.wow.eval(f"{o}.fill.__color[4]"), before)
+        self.assertEqual(self.colour(o + ".text2"), (232, 184, 96))
 
     def test_sub_settings_are_smaller_than_main_rows(self):
         bpx = lambda lua: self.wow.eval(lua + ".bpx")
@@ -6208,14 +6214,15 @@ class SettingsPage(unittest.TestCase):
         big = self.item("alerts", 3)
         self.wow.run("ns.cfg.announce = true ns.cfg.overlaySize = 'medium' ns.Settings.Refresh()")
         self.assertTrue(self.wow.eval(big + ".grp.buttons[2]:IsEnabled()"))
-        self.assertEqual(self.colour(big + ".grp.buttons[2].text2"), self.RUBRIC, "the chosen choice is rubric")
+        # 3.9.0: the choices are tabs; the chosen one's ink label, as up top
+        self.assertEqual(self.colour(big + ".grp.buttons[2].text2"), (40, 22, 8), "the chosen tab's label")
         self.assertTrue(self.wow.eval(big + ".grp.buttons[2].text2.twin:IsShown()"), "and faux bold")
-        self.assertEqual(self.colour(big + ".grp.buttons[1].text2"), self.INK)
+        self.assertEqual(self.colour(big + ".grp.buttons[1].text2"), (232, 184, 96), "a red tab's gold label")
         self.assertFalse(self.wow.eval(big + ".grp.buttons[1].text2.twin:IsShown()"))
         self.wow.run("ns.cfg.announce = false ns.Settings.Refresh()")
         self.assertFalse(self.wow.eval(big + ".grp.buttons[2]:IsEnabled()"))
         for i in (1, 2, 3):
-            self.assertEqual(self.colour(f"{big}.grp.buttons[{i}].text2"), self.GREY)
+            self.assertEqual(self.colour(f"{big}.grp.buttons[{i}].text2"), (92, 86, 78), "a greyed tab's label")
         self.assertEqual(self.colour(big + ".grp.label"), self.GREY)
         self.assertFalse(self.wow.eval(big + ".grp.buttons[2].text2.twin:IsShown()"), "greyed: no bold")
         self.open("guild")
@@ -6279,11 +6286,13 @@ class SettingsPage(unittest.TestCase):
         self.near(pv[2] - pv[0], 375, "preview 375 wide")
         self.near(pv[3] - pv[1], 114, "preview 114 tall")
         name1 = self.rec(captions + ".grp.buttons[1].text2")
-        self.near(pv[1] - name1["baseline"], 14, "preview 14 below the names")
+        # 3.9.0: the names are tabs; the preview 8 under the chosen tab's foot
+        foot = max(r["box"][3] for r in (self.rec(f"{captions}.grp.buttons[{k}].tab[2]") for k in (1, 2, 3)))
+        self.near(pv[1] - foot, 8, "preview 8 below the tabs", 1)
         b1, b2 = ([self.wow.eval(f"{captions}.grp.buttons[{k}].box[{i}]") for i in range(1, 5)] for k in (1, 2))
         self.near(b1[0], 606, "the names as plaques from x0")
-        self.near(b1[3] - b1[1], 21, "main plaques 21 tall")
-        self.near(b2[0] - b1[2], 4, "4 apart")
+        self.near(b1[3] - b1[1], 16, "3.9.0: main choice tabs 16 tall (62%)")
+        self.near(b2[0] - b1[2], 8, "8 apart")
         lab = self.rec(ledger + ".reckon.label")
         self.near(lab["baseline"], 628, "Pictures taken at the sheet's foot")
         self.assertEqual(self.wow.eval(ledger + ".reckon.label.bpx"), 17)
@@ -6327,9 +6336,8 @@ class SettingsPage(unittest.TestCase):
         self.assertEqual(self.wow.eval(pv + ".kind"), "text")
         self.assertTrue(self.wow.eval(card + ":IsShown()"))
         self.assertFalse(self.wow.eval(cap + ".grp.buttons[2].hovered"))
-        well = self.wow.eval(cap + ".grp.buttons[1].fill.__color[4]")
         self.hover(cap + ".grp.buttons[1]")
-        self.assertEqual(self.wow.eval(cap + ".grp.buttons[1].fill.__color[4]"), well, "the chosen one keeps its well")
+        self.assertEqual(self.wow.eval(cap + ".grp.buttons[1].text2.twin:IsShown()"), True, "the chosen one stays the chosen tab")
         self.hover(cap + ".grp.buttons[3]")
         self.assertFalse(self.wow.eval(card + ":IsShown()"), "None: the picture alone")
         self.assertFalse(self.wow.eval(pv + ".holder.warpathCards.strip:IsShown()"))
@@ -6349,7 +6357,7 @@ class SettingsPage(unittest.TestCase):
         cap = self.item("shots", 5)
         self.wow.run("ns.cfg.shot.on = false ns.Settings.Refresh()")
         for i in (1, 2, 3):
-            self.assertEqual(self.colour(f"{cap}.grp.buttons[{i}].text2"), self.GREY)
+            self.assertEqual(self.colour(f"{cap}.grp.buttons[{i}].text2"), (92, 86, 78), "a greyed tab's label")
             self.assertFalse(self.wow.eval(f"{cap}.grp.buttons[{i}]:IsEnabled()"))
         self.assertEqual(self.colour(self.item("shots", 3) + ".grp.hints[2].fs[1]"), self.GREY)
 
@@ -7198,17 +7206,23 @@ class LedgerPages(unittest.TestCase):
         # 3.9.0: "Contents" after the count, a link back to the contents
         self.assertIn("page 2 of 7", self.wow.eval(f"{F}.count:GetText()"))
         self.assertIn("Contents", self.wow.eval(f"{F}.count:GetText()"))
-        # 3.8.7 (Joe's pick, C at 75%): two switches stacked in the control
-        # slot, yours above, the circles below, ending at the fray
-        for sw, top, foot in (("toggle", 650, 672.5), ("circles", 674.5, 697)):
-            tl, br = self.rec(f"{F}.{sw}.rim[1]")["box"], self.rec(f"{F}.{sw}.rim[8]")["box"]
-            bez = (tl[0], tl[1], br[2], br[3])      # the frame's 9-slice, corner to corner
-            self.near((bez[0] + bez[2]) / 2, 343, f"the {sw} switch centred in the control slot", 1)
-            self.near(bez[1], top, f"{sw} switch top")
-            self.near(bez[3], foot, f"{sw} switch foot")
-        self.assertEqual(self.wow.eval(f"{F}.circles.halves[1].label:GetText()"), "Guild")
-        self.assertEqual(round(self.wow.eval(f"select(2, {F}.toggle.halves[1].label:GetFont())") * 1.2), 13,
-                         "Friz 13 render px at 75%")
+        # 3.9.0 (Joe's pick "A", 2026-12-16): one row of view tabs hung under
+        # the book from x 100: yours, a wider gap, then the circles
+        V = "ns.Book.ARTS.vtab"
+        labels = [self.wow.eval(f"{F}.views.halves[{i}].label:GetText()") for i in range(1, 6)]
+        self.assertEqual(labels[1:], ["All characters", "Guild", "Allies", "All"])
+        xs = [(self.wow.eval(f"{F}.views.halves[{i}].x0"), self.wow.eval(f"{F}.views.halves[{i}].w")) for i in range(1, 6)]
+        self.near(xs[0][0], 100, "the first tab under the left page")
+        gaps = [b_[0] - (a_[0] + a_[1]) for a_, b_ in zip(xs, xs[1:])]
+        self.assertEqual(gaps, [8, 24, 8, 8], "8 apart, 24 between yours and the circles")
+        for i in range(1, 6):
+            h = f"{F}.views.halves[{i}]"
+            ink = self.rec(f"{h}.label")["ink"]
+            x0, w = xs[i - 1]
+            self.assertGreaterEqual(ink[0] - x0, 10 + 8, f"tab {i}'s label clear of its art's left side")
+            self.assertGreaterEqual(x0 + w - ink[2], 10 + 8, f"tab {i}'s label clear of its art's right side")
+            self.assertGreaterEqual(self.rec(f"{h}.art[2]")["box"][1], 714 - 0.5, "nothing above the cover's paper edge")
+        self.assertEqual(round(self.wow.eval(f"select(2, {F}.views.halves[2].label:GetFont())") * 1.2), 17)
         self.assertNotIn("Share", self.texts())
 
     def test_turning_pages_and_the_ends(self):
@@ -7269,53 +7283,64 @@ class LedgerPages(unittest.TestCase):
             out.append((r, tuple(sum(c[k] for c in px) / len(px) for k in range(3))))
         return out
 
-    def test_the_footer_switch_chosen_half_is_a_pressed_well(self):
-        # 3.8.5-test7 (chrome round 5, T1): the chosen half a dark well pressed
-        # in, never a lit button; the other a raised pillow of Warpath's own
+    def tabtop(self, h):
+        """Where a tab's art starts (render px) and the atlas row it's cut from."""
+        r = self.rec(f"{h}.art[2]")
+        return r["box"][1], round(self.wow.eval(f"{h}.art[2].__texcoord[4]") * 512)
+
+    def test_the_view_tabs_chosen_tab_joins_the_book(self):
+        # 3.9.0 (Joe's pick "A"): the chosen tab is the top tabs' chosen piece
+        # turned over, run up over the cover to the pages; the others the
+        # red tab, tucked under the cover's edge
         ev, run = self.wow.eval, self.wow.run
         self.page(1)
-        S = "ns.ChronLedger.Frames().toggle"
+        S = "ns.ChronLedger.Frames().views"
         me, al = f"{S}.halves[1]", f"{S}.halves[2]"
         self.assertEqual((ev(f"{me}.how"), ev(f"{al}.how")), ("on", "off"))
-        (r1, c1), (r2, c2) = self.fhalves(S)
-        self.assertLess(sum(c1), sum(c2) - 80, "the chosen half is dark, pressed in")
-        well = self.wow.eval("ns.Book.ARTS.switch.well.y")
-        self.assertEqual(ev(f"math.floor({me}.fill.__texcoord[3] * 512 + 0.5)"), well, "drawn from the well")
+        y_on, row_on = self.tabtop(me)
+        y_off, row_off = self.tabtop(al)
+        self.near(y_on, 714, "the chosen tab from the pages' edge", 0.6)
+        self.near(y_off, 729, "the others from under the cover", 0.6)
+        self.assertEqual(row_on, ev("ns.Book.ARTS.tab.on.settings.y"), "the chosen piece, upside down")
+        self.assertEqual(row_off, ev("ns.Book.ARTS.tab.off.y"), "the red tab, upside down")
         self.assertFalse(ev(f"{me}:IsMouseEnabled()"), "nothing to press")
-        self.assertTrue(ev(f"{al}:IsMouseEnabled()") and ev(f"{al}:IsEnabled()"), "the other is a live button")
-        right1, left2 = self.rec(f"{me}.art[3]")["box"][2], self.rec(f"{al}.art[1]")["box"][0]
-        self.near(left2 - right1, 2, "the halves 2 px apart in one frame", 0.6)
+        self.assertTrue(ev(f"{al}:IsMouseEnabled()") and ev(f"{al}:IsEnabled()"), "the other is a live tab")
         run(f"{me}:GetScript('OnClick')({me})")
-        self.assertFalse(ev("ns.ChronLedger.state.account"), "a click on the chosen half does nothing")
+        self.assertFalse(ev("ns.ChronLedger.state.account"), "a click on the chosen tab does nothing")
+        col = lambda h: [round(v * 255) for v in ev(f"{{{h}.label:GetTextColor()}}").values()][:3]
+        self.assertEqual(col(me), [40, 22, 8], "the chosen tab's ink label, as up top")
         run(f"{al}:GetScript('OnEnter')({al})")
-        self.assertEqual([round(v * 255) for v in ev(f"{{{al}.label:GetTextColor()}}").values()][:3], [246, 206, 118])
+        self.assertEqual(col(al), [255, 238, 160])
         run(f"{al}:GetScript('OnLeave')({al})")
-        self.assertEqual([round(v * 255) for v in ev(f"{{{al}.label:GetTextColor()}}").values()][:3], [206, 164, 96])
+        self.assertEqual(col(al), [232, 184, 96])
+        run(f"{al}:GetScript('OnClick')({al})")
+        self.assertTrue(ev("ns.ChronLedger.state.account"))
+        self.assertEqual(ev(f"{al}.how"), "on")
+        run("ns.ChronLedger.state.account = false ns.Chron.Render()")
 
-    def test_the_continent_switch_is_the_kits_with_a_pressed_well(self):
-        # 3.8.5-test7: My Lands' Kalimdor / Eastern Kingdoms is the footer's
-        # switch (chosen half a dark pressed well, never a lit button), laid
-        # centred under the heading
+    def test_the_continents_are_tabs_hung_from_a_rule(self):
+        # 3.9.0 (Joe: every switch becomes the tabs): My Lands' Kalimdor /
+        # Eastern Kingdoms hang from a printed rule under the heading, at 85%
         ev, run = self.wow.eval, self.wow.run
         self.page(4)
         S = "ns.ChronLedger.LANDS.P.conts"
-        chosen = ev(f"{S}.chosen")
-        self.assertEqual(chosen, 1, "Kalimdor, where Felwood is")
-        (r1, c1), (r2, c2) = self.fhalves(S)
-        self.assertLess(sum(c1), sum(c2) - 80, "the chosen half is dark, pressed in")
-        well = ev("ns.Book.ARTS.switch.well.y")
-        self.assertEqual(ev(f"math.floor({S}.halves[1].fill.__texcoord[3] * 512 + 0.5)"), well, "drawn from the well")
-        tl, br = self.rec(f"{S}.rim[1]")["box"], self.rec(f"{S}.rim[8]")["box"]
-        self.near((tl[0] + br[2]) / 2, 296, "the switch centred on the page", 1)
-        self.near((tl[1] + br[3]) / 2, 155, "under the heading", 1)
+        self.assertEqual(ev(f"{S}.chosen"), 1, "Kalimdor, where Felwood is")
+        rule = self.rec(f"{S}.rule")["box"]
+        self.near(rule[1], 145, "the rule under the heading")
+        sp = [ev(f"{S}.span[{i}]") for i in range(1, 5)]
+        self.near((sp[0] + sp[1]) / 2, 296, "centred on the page", 1)
+        self.near(rule[0], sp[0] - 10, "the rule 10 past the tabs")
         h, o = f"{S}.halves[1]", f"{S}.halves[2]"
+        y_on, row_on = self.tabtop(h)
+        self.assertEqual(row_on, ev("ns.Book.ARTS.tab.on.settings.y"))
+        self.assertLessEqual(y_on, 145, "the chosen tab starts over the rule: joined, no line")
         self.assertFalse(ev(f"{h}:IsMouseEnabled()"), "nothing to press")
         before = ev("ns.ChronLedger.state.cont")
         run(f"{h}:GetScript('OnClick')({h})")
-        self.assertEqual(ev("ns.ChronLedger.state.cont"), before, "a click on the chosen half does nothing")
-        self.assertTrue(ev(f"{o}:IsMouseEnabled()") and ev(f"{o}:IsEnabled()"), "the other is a live button")
+        self.assertEqual(ev("ns.ChronLedger.state.cont"), before, "a click on the chosen tab does nothing")
+        self.assertTrue(ev(f"{o}:IsMouseEnabled()") and ev(f"{o}:IsEnabled()"), "the other is a live tab")
         run(f"{o}:GetScript('OnEnter')({o})")
-        self.assertEqual([round(v * 255) for v in ev(f"{{{o}.label:GetTextColor()}}").values()][:3], [246, 206, 118])
+        self.assertEqual([round(v * 255) for v in ev(f"{{{o}.label:GetTextColor()}}").values()][:3], [255, 238, 160])
         run(f"{o}:GetScript('OnLeave')({o})")
         run(f"{o}:GetScript('OnClick')({o})")
         self.assertEqual(ev("ns.ChronLedger.state.cont"), 1415)
@@ -7336,12 +7361,8 @@ class LedgerPages(unittest.TestCase):
         # 3.8.7: the spread answers the circles only: your character is
         # greyed too, and Guild is the one pressed in
         self.assertEqual(ev(f"{me}.how"), "dead")
-        g = f"{F}.circles.halves[1]"
-        self.assertEqual(ev(f"{g}.how"), "on")
-        r = self.rec(f"{g}.fill")
-        x0, y0, x1, y1 = r["box"]
-        px = list(self.img.crop((round(x0 + 6), round(y0 + 3), round(x1 - 6), round(y0 + 5))).convert("RGB").getdata())
-        self.assertLess(sum(sum(c[:3]) for c in px) / len(px), 200, "Guild pressed in, dark")
+        g = f"{F}.views.halves[3]"
+        self.assertEqual(ev(f"{g}.how"), "on", "Guild is the chosen tab")
         self.assertTrue(ev("ns.ChronLedger.state.account"), "the account view is kept for the other spreads")
         self.assertIsNone(self.wow.H.errors)
 
@@ -8095,7 +8116,9 @@ class LedgerContents(unittest.TestCase):
 
 
 class LedgerSwitchClear(unittest.TestCase):
-    """3.8.7 (Joe: "make sure this doesn't actually collide with anything on
+    """3.9.0: the view tabs under the book (they replaced the stacked
+    switch); they must clear every spread's page content, as it did.
+    3.8.7 (Joe: "make sure this doesn't actually collide with anything on
     all the other pages"; collide.py made a test): both rows of the stacked
     switch clear everything every Ledger spread draws, 4 px round, in every
     switch state, at the game's font widths, with long names (Boomshakala
@@ -8153,11 +8176,12 @@ class LedgerSwitchClear(unittest.TestCase):
                     set_view(wow, view, p)
                     _, painter = B.render_book(wow, typ, "shot")
                     self.assertIsNone(wow.H.errors)
-                    spans = [tuple(wow.eval(f"ns.ChronLedger.Frames().{sw}.span[{i}]") for i in range(1, 5))
-                             for sw in ("toggle", "circles")]
+                    # 3.9.0 (Joe's pick "A"): one row of view tabs under the book
+                    spans = [tuple(wow.eval(f"ns.ChronLedger.Frames().views.span[{i}]") for i in range(1, 5))]
                     for x0, x1, y0, y1 in spans:
                         self.assertGreaterEqual(x0, 81)
-                        self.assertLessEqual(x1, 502, "the switch stays on the left page")
+                        self.assertLessEqual(x1, 1012, "the tabs stay under the pages")
+                        self.assertGreaterEqual(y0, 731, "the tabs hang under the book")
                     for what, b in self.page_boxes(wow, painter, B):
                         for x0, x1, y0, y1 in spans:
                             if b[2] > x0 - self.CLEAR and b[0] < x1 + self.CLEAR and b[3] > y0 - self.CLEAR and b[1] < y1 + self.CLEAR:
@@ -8280,18 +8304,18 @@ class LedgerCircles(unittest.TestCase):
         w, ev = self.wow, self.ev
         set_view(w, "guild", 3)
         F = "ns.ChronLedger.Frames()"
-        self.assertEqual(ev(f"{F}.circles.halves[1].how"), "on")
+        self.assertEqual(ev(f"{F}.views.halves[3].how"), "on")
         self.assertEqual((ev(f"{F}.me.how"), ev(f"{F}.all.how")), ("off", "off"), "yours raised: one choice")
-        self.assertEqual((ev(f"{F}.circles.halves[2].how"), ev(f"{F}.circles.halves[3].how")), ("off", "off"),
+        self.assertEqual((ev(f"{F}.views.halves[4].how"), ev(f"{F}.views.halves[5].how")), ("off", "off"),
                          "3.8.7: Allies and All raised, ready to choose")
         w.run(f"{F}.next:GetScript('OnClick')({F}.next)")
         self.assertEqual(ev("ns.ChronLedger.View(ns.ChronLedger.state.page)"), "guild")
         w.run(f"{F}.me:GetScript('OnClick')({F}.me)")
         self.assertEqual(ev("ns.ChronLedger.View(ns.ChronLedger.state.page)"), "me")
-        self.assertEqual(ev(f"{F}.circles.halves[1].how"), "off")
+        self.assertEqual(ev(f"{F}.views.halves[3].how"), "off")
         w.run("ns.cfg.share = false ns.cfg.allyShare = false ns.ChronLedger.Invalidate() ns.Chron.Render()")
-        self.assertEqual(ev(f"{F}.circles.halves[3].how"), "dead", "with both switches off, All is greyed")
-        w.run(f"local h = {F}.circles.halves[3] h:GetScript('OnClick')(h)")
+        self.assertEqual(ev(f"{F}.views.halves[5].how"), "dead", "with both switches off, All is greyed")
+        w.run(f"local h = {F}.views.halves[5] h:GetScript('OnClick')(h)")
         self.assertEqual(ev("ns.ChronLedger.View(ns.ChronLedger.state.page)"), "me", "a greyed part does nothing")
         w.run("ns.cfg.share = true ns.cfg.allyShare = true ns.ChronLedger.Invalidate() ns.Chron.Render()")
         set_view(w, "me", 7)

@@ -95,6 +95,8 @@ local function BuildBook()
     f:EnableMouse(true)
     f:SetMovable(true)
     f:SetClampedToScreen(true)
+    -- 3.9.0: the view tabs hang ~36 render px under the book; keep them on screen
+    f:SetClampRectInsets(0, 0, 0, -30)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", f.StopMovingOrSizing)

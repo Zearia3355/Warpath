@@ -17,7 +17,7 @@ ns.OnBind(function() db, myFull = ns.db, ns.myFull end)
 
 local G = {
     -- the continent switch: the kit's (as the footer's), centred here
-    switch = { cx = 296, cy = 155, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
+    switch = { cx = 296, cy = 155, top = 146, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
     -- the picture ends 20 px above the key's baseline
     -- 3.9.0: the print 5 px shorter and the key 5 px higher (446, 646 before),
     -- clear of the stacked switch, the 20 px between them kept
@@ -104,24 +104,22 @@ end
 -- Left: the continent and its marks
 ---------------------------------------------------------------------------
 
--- The kit's switch is the footer's (Book.Footer:Switch lays itself at the
--- row's control slot); here it's made on a frame shifted by the difference,
--- so it draws centred at (cx, cy) with the footer's art and behaviour.
-local function PageSwitch(L, cx, cy, onPick)
+-- The continents as the kit's view tabs (3.9.0, Joe: every switch becomes
+-- tabs), hung from a printed rule under the heading: centred on cx, the
+-- rule at y `top`, at 85%.
+local function PageSwitch(L, cx, top, onPick)
     local foot = LG.Frames().foot
-    local row = Book.Row()
-    local dx, dy = (cx - row.ctl) / 1.2, -(cy - row.cy) / 1.2
-    local hold = CreateFrame("Frame", nil, L)
-    hold:SetPoint("TOPLEFT", L, "TOPLEFT", dx, dy)
-    hold:SetPoint("BOTTOMRIGHT", L, "BOTTOMRIGHT", dx, dy)
-    local fake = setmetatable({ frame = hold, parent = L, buttons = {} }, getmetatable(foot))
-    return fake:Switch(onPick)
+    local fake = setmetatable({ frame = L, parent = L, buttons = {} }, getmetatable(foot))
+    local sw = fake:Switch(onPick)
+    sw.at, sw.k = { cx, top, L }, 0.85
+    sw.frame.btabs = nil   -- on the page: the page's safe rect applies (BookSafe)
+    return sw
 end
 
 local function BuildLeft(L)
     P.head = LG.Heading(L, "My Lands", CX, LG.G.head.y)
     local sw = G.switch
-    P.conts = PageSwitch(L, sw.cx, sw.cy, function(i)
+    P.conts = PageSwitch(L, sw.cx, sw.top, function(i)
         local id = sw.conts[i][1]
         if state.cont ~= id then
             local cont = P.s.continents[id]
