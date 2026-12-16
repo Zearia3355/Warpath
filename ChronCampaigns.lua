@@ -345,27 +345,38 @@ end
 
 local function LayHead(camp, w)
     local d = w.date
-    local text = (d.weekday .. ", " .. d.month .. " " .. d.day .. "  \194\183  " .. d.tag .. Status(camp)):upper()
-    -- a long date ("WEDNESDAY, DECEMBER 16 · A PATROL · IN PROGRESS") a
-    -- pixel smaller at a time until it fits inside the page's margins (the
-    -- narrower side of CX), as the title does
-    local room = 2 * math.min(G.CX - G.L0, G.LR - G.CX) - 4
-    P.date.px = G.date.px
-    local dw = P.date:Set(text, G.CX, G.date.y, "m")
-    while dw > room and P.date.px > G.date.px - 3 do
-        P.date.px = P.date.px - 1
-        dw = P.date:Set(text, G.CX, G.date.y, "m")
-    end
+    -- 3.9.0 (art direction, 2026-12-16): the date never shrinks (fixed
+    -- sizes) and its rules show as a pair or not at all. A long date (Joe's
+    -- "WEDNESDAY, DECEMBER 16 \194\183 A PATROL \194\183 IN PROGRESS") fits by
+    -- structure, in this order: both rules go; then the weekday; then the
+    -- middle part (the campaign's kind).
     local g = G.date
-    local y = G.date.y + g.dy
-    -- the rules shorten rather than run onto the frayed edge (a long date)
-    local s = Book.SAFE.L
-    local a0, a1 = math.max(s[1], math.floor(G.CX - dw / 2 - g.gap - g.rule)), math.floor(G.CX - dw / 2 - g.gap)
-    local b0, b1 = math.floor(G.CX + dw / 2 + g.gap), math.min(s[3], math.floor(G.CX + dw / 2 + g.gap + g.rule))
-    Book.Box(P.dateRules[1], a0, y, math.max(a0 + 0.01, a1), y + 1)
-    Book.Box(P.dateRules[2], b0, y, math.max(b0 + 0.01, b1), y + 1)
-    P.dateRules[1]:SetShown(a1 - a0 >= 8)
-    P.dateRules[2]:SetShown(b1 - b0 >= 8)
+    local room = 2 * math.min(G.CX - G.L0, G.LR - G.CX) - 4
+    local sep, status, day = "  \194\183  ", Status(camp), d.month .. " " .. d.day
+    local forms = {
+        d.weekday .. ", " .. day .. sep .. d.tag .. status,
+        day .. sep .. d.tag .. status,
+        day .. status,
+    }
+    P.date.px = g.px
+    local dw, rules
+    for i, form in ipairs(forms) do
+        dw = P.date:Set(form:upper(), G.CX, g.y, "m")
+        -- the rules as an even pair: each as long as both sides allow, up to
+        -- g.rule; under 8 px they both go (Claude's call: shortening the pair
+        -- together keeps the approved head's rules on long dates)
+        rules = i == 1 and math.min(g.rule, math.floor((room - dw) / 2 - g.gap)) or 0
+        rules = rules >= 8 and rules or nil
+        P.dateForm = i                     -- for tests: which form fitted
+        if dw <= room or i == #forms then break end
+    end
+    local y = g.y + g.dy
+    local a1, b0 = math.floor(G.CX - dw / 2 - g.gap), math.floor(G.CX + dw / 2 + g.gap)
+    local len = rules or g.rule
+    Book.Box(P.dateRules[1], a1 - len, y, a1, y + 1)
+    Book.Box(P.dateRules[2], b0, y, b0 + len, y + 1)
+    P.dateRules[1]:SetShown(rules and true or false)
+    P.dateRules[2]:SetShown(rules and true or false)
     local ty = G.title.y
     for i = 1, 2 do
         local line = w.title[i]

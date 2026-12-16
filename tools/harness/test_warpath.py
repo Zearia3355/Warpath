@@ -3874,6 +3874,43 @@ class CampaignsPage(unittest.TestCase):
         finally:
             w.run("ns.ChronCampaigns.GEOMETRY.map.top = 470 ns.ChronCampaigns.GEOMETRY.map.limit = 502 ns.Chron.Render()")
 
+    def test_a_long_date_fits_by_structure_never_by_size(self):
+        """3.9.0 (art direction, 2026-12-16): the date keeps its size; its rules
+        show as a pair or not at all; a narrower page drops the rules, then the
+        weekday, then the campaign's kind."""
+        w, P = self.wow, self.P
+        px = self.G("date.px")
+        seen = []
+        try:
+            for half in range(210, 56, -4):
+                w.run(f"local G = ns.ChronCampaigns.GEOMETRY G.L0 = G.CX - {half} G.LR = G.CX + {half} ns.Chron.Render()")
+                self.paint()
+                with self.subTest(half=half):
+                    self.assertEqual(w.eval(f"{P}.date.px"), px, "never shrunk")
+                    r1, r2 = w.eval(f"{P}.dateRules[1]:IsShown()"), w.eval(f"{P}.dateRules[2]:IsShown()")
+                    self.assertEqual(bool(r1), bool(r2), "the rules show as a pair or not at all")
+                    if r1:
+                        b1, b2 = (self.rec(f"{P}.dateRules[{k}]")["box"] for k in (1, 2))
+                        self.assertAlmostEqual(b1[2] - b1[0], b2[2] - b2[0], delta=1.0, msg="an even pair")
+                        self.assertGreaterEqual(b1[2] - b1[0], 8 - 0.5)
+                        self.assertGreaterEqual(b1[0], w.eval("ns.ChronCampaigns.GEOMETRY.CX") - half + 2 - 0.5, "inside the margins")
+                    form = w.eval(f"{P}.dateForm")
+                    text = self.date_text()
+                    if form >= 2:
+                        self.assertFalse(text.startswith("WEDNESDAY"), "the weekday goes second")
+                        self.assertFalse(r1, "no rules once the wording shortens")
+                    if form == 3:
+                        self.assertNotIn("SKIRMISH", text, "the kind goes last")
+                    if form < 3:
+                        self.assertLessEqual(w.eval(f"{P}.date.width"), 2 * half - 4 + 0.5, "it fits")
+                    seen.append((form, bool(r1)))
+        finally:
+            w.run("local G = ns.ChronCampaigns.GEOMETRY G.L0 = 96 G.LR = 502 ns.Chron.Render()")
+        self.assertEqual(seen, sorted(seen, key=lambda f: (f[0], not f[1])), f"in order: {seen}")
+        self.assertEqual({f for f, _ in seen}, {1, 2, 3}, f"every step reached: {seen}")
+        self.assertIn((1, True), seen)
+        self.assertIn((1, False), seen)
+
     # -- words ----------------------------------------------------------------
     def date_text(self):
         w = self.wow
