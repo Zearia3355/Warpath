@@ -151,7 +151,7 @@ local function OriginOf(key)
 end
 
 -- Queue one originator's events session..from..to to a player, at most
--- budget messages. Returns the messages queued. env (3.8.7, AlliesSync):
+-- budget messages. Returns the messages queued. env (3.9.0, AlliesSync):
 -- { events = fn(o, session, closed) -> the header, fold = fn(o) -> the
 -- header, send = fn(msg, to) } in place of the guild's E and F and Send,
 -- for the allies' envelope.

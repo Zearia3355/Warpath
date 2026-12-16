@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Warpath replay mock</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--gold:#ffd100;--dim:#a8926a;--ink:#efe2c2}
+*{box-sizing:border-box}
+body{margin:0;background:#15110d;color:var(--ink);font:15px/1.45 Georgia,"Times New Roman",serif}
+main{max-width:min(1010px,max(720px,calc((100vh - 215px)*1.5)));margin:0 auto;padding:16px 16px 28px}
+h1{font-size:21px;margin:0 0 8px;color:var(--gold);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px 26px;align-items:center;margin:0 0 9px}
+fieldset{border:0;margin:0;padding:0;display:flex;gap:14px;align-items:center}
+legend{float:left;padding:0;margin-right:12px;color:var(--dim)}
+label{cursor:pointer}label:hover{color:#fff}
+input[type=radio],input[type=checkbox]{accent-color:#c99a1e;margin:0 5px 0 0;vertical-align:-1px}
+#bar{display:flex;align-items:center;gap:10px;padding:8px 12px;background:linear-gradient(#2c2318,#1a140d);border:3px solid #6f5730;border-bottom:0;border-radius:4px 4px 0 0;position:sticky;top:0;z-index:2}
+#frame{border:3px solid #6f5730;border-radius:0 0 4px 4px;background:#0c0a08;overflow:hidden;position:relative}
+#map{display:block;width:100%;height:auto;cursor:pointer}
+button{flex:none;white-space:nowrap;font:inherit;color:var(--gold);background:linear-gradient(#6b1a12,#3d0d08);border:1px solid #8d6a2c;border-radius:4px;height:32px;min-width:36px;padding:0 10px;cursor:pointer}
+button:hover{background:linear-gradient(#8a251a,#51120b)}
+button:focus-visible,input:focus-visible,#line:focus-visible{outline:2px solid #ffe58a;outline-offset:2px}
+#big{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:auto;padding:14px 30px 14px 24px;font-size:24px;display:flex;align-items:center;gap:14px;box-shadow:0 3px 18px rgba(0,0,0,.6)}
+#big span{border-left:20px solid var(--gold);border-top:13px solid transparent;border-bottom:13px solid transparent}
+#big[hidden]{display:none}
+#line{flex:1;height:46px;min-width:120px;cursor:pointer;touch-action:none}
+#clock{flex:none;min-width:50px;text-align:right;font-variant-numeric:tabular-nums;color:#fff}
+#note{font-size:13.5px;color:var(--dim);margin:9px 0 0;max-width:80ch}
+</style></head><body><main>
+<h1>Warpath replay, playable mock</h1>
+<div class="row"><fieldset><legend>Watch</legend>
+  <label><input type="radio" name="src" value="night" checked>26 November</label>
+  <label><input type="radio" name="src" value="zone">13 December</label>
+  <label><input type="radio" name="src" value="arathi">Arathi Basin</label></fieldset>
+ <fieldset><legend>Effects</legend>
+  <label><input type="checkbox" id="impact" checked>Impact</label>
+  <label>Sound <input type="range" id="vol" min="0" max="100" value="60" aria-label="Sound volume"></label></fieldset></div>
+<div class="row" id="worldset"><fieldset><legend>Map</legend>
+  <label><input type="radio" name="scope" value="follow" checked>Follow me across zones</label>
+  <label><input type="radio" name="scope" value="stay">Stay in one zone</label></fieldset>
+ </div>
+<div id="bar">
+ <button id="play" aria-label="Play or pause">Play</button>
+ <button id="prev" title="Previous fight" aria-label="Previous fight">&#8249;</button>
+ <button id="next" title="Next fight" aria-label="Next fight">&#8250;</button>
+ <canvas id="line" tabindex="0" role="slider" aria-label="Timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
+ <button id="speed" title="Speed" aria-label="Speed">1&times;</button><span id="clock"></span></div>
+<div id="frame"><canvas id="map" width="1002" height="668" aria-label="Replay map"></canvas>
+<button id="big" aria-label="Play the replay"><span></span>Play</button></div>
+<p id="note"></p></main>
+<script>const DATA=/*DATA*/null;</script>
+<script>/*STAGE*/</script>
+<script>/*PAINT*/</script>
+<script>
+/* sound: the game's own, by file number; Warpath would ask the client to play the same ones */
+let ac,buf={};const loud=()=>($('#vol').value/60)**1.5;
+async function wake(){if(ac)return ac.resume();ac=new(window.AudioContext||window.webkitAudioContext)();for(const n in DATA.sounds){const raw=Uint8Array.from(atob(DATA.sounds[n].split(',')[1]),c=>c.charCodeAt(0));ac.decodeAudioData(raw.buffer).then(b=>buf[n]=b,()=>0)}}
+function play(n,v=1,wait=0,speed=1){if(!buf[n])return;const s=ac.createBufferSource(),a=ac.createGain();s.buffer=buf[n];s.playbackRate.value=speed;a.gain.value=v*loud();s.connect(a).connect(ac.destination);const t=ac.currentTime+wait,cap=CAP[n];if(cap)a.gain.setTargetAtTime(0,t+cap,.3);s.start(t);if(cap)s.stop(t+cap+2)}
+const CAP={wardrum:1.3,bellscourge:3.2,bellhorde:2,winally:6,zephorn:2.4};
+const sfx={kill(e){play('axe',1);play('mace',.5,.02,.8);if(e.run>=3)play('thunder',.35+.08*Math.min(5,e.run),.1,.8)},death(){play('mace',.9,0,.75);play('bellhorde',.8,.15,.8)},fall(){play('mace',.8,0,.9)},
+  zeppelin(){play('zephorn',.4)},hearthstone(){play('teleport',.5,.5)},teleport(){play('teleport',.5,.5)}};
+let quiet=-9;
+function listen(){
+  if(!playing||!ac||u<heard||u-heard>.6){if(u<heard)quiet=-9;heard=u;return}
+  const hit=v=>v>heard&&v<=u;
+  if(show.kind=='bg'){/* few and low: your deaths, the end, and now and then a flag */
+    for(const e of show.big)if(hit(e.u)){if(e.kind=='death')sfx.death();else if(e.kind=='hold'&&u-quiet>5){quiet=u;play(e.side=='HORDE'?'flaghorde':'flagally',.28)}}
+    if(hit(show.fin.u))play('winally',.5)}
+  else{for(const e of show.ev)if(hit(e.u))sfx[e.kind](e);for(const h of show.hops)if(hit(h.u0))sfx[h.kind]?.()}
+  heard=u}
+function load(keep){
+  const v=opt('src'),stay=opt('scope')=='stay',t=keep&&show?.kind=='world'?now():null,z=t?mapAt(t).z:null;
+  show=v=='arathi'?arathi():world(stay,z||DATA[v].home);
+  if(t)u=at(t);else{u=0;playing=false}heard=u;for(const k in seen)delete seen[k];
+  $('#worldset').style.display=v=='arathi'?'none':'';
+  $('#note').textContent=v=='arathi'?'A real match at one steady speed, 18 times life. Damage and healing totals are real, but how they climb is an example; damage taken was never recorded. You are the gold arrow, at the base you were in.'
+   :'Real trail, kills, deaths and trips, on the game’s own maps and with its own sounds, read from your install.'}
+/* timeline and controls */
+const ln=$('#line'),lg=ln.getContext('2d'),marks=()=>show.kind=='bg'?show.big:show.ev;
+function drawLine(){const w=ln.clientWidth,h=46,r=devicePixelRatio||1;if(ln.width!=Math.round(w*r)){ln.width=Math.round(w*r);ln.height=h*r}lg.setTransform(r,0,0,r,0,0);lg.clearRect(0,0,w,h);
+  const x=v=>7+(w-14)*v/show.len;lg.fillStyle='#0c0805';lg.fillRect(7,13,w-14,6);lg.fillStyle='#a3291d';lg.fillRect(7,13,x(u)-7,6);
+  for(const e of marks()){const q=x(e.u),big=e.kind=='death'||e.kind=='kill';lg.fillStyle=e.kind=='kill'?'#ffd100':e.kind=='death'?'#fff':e.kind=='fall'?'#8d8778':SIDE[e.side];lg.fillRect(q-1.5,big?5:9,3,big?22:14)}
+  if(show.kind=='world')show.maps.forEach((m,i)=>{const a=x(at(m.t)),b=i+1<show.maps.length?x(at(show.maps[i+1].t)):w-7,me=mapAt(now())==m;lg.fillStyle=me?'#7a5a22':i%2?'#33291b':'#261e14';lg.fillRect(a,30,Math.max(1,b-a-1),15);lg.font='11px Georgia,serif';lg.textAlign='left';const n=NAMES[m.z];for(const s of[n,n.split(' ')[n.startsWith('The ')?1:0]])if(lg.measureText(s).width<b-a-7){lg.fillStyle=me?'#fff':'#c6b58e';lg.fillText(s,a+4,41);break}});
+  lg.beginPath();lg.arc(x(u),16,7,0,TAU);lg.fillStyle='#ffd100';lg.strokeStyle='#1d1206';lg.lineWidth=2;lg.fill();lg.stroke();ln.setAttribute('aria-valuenow',Math.round(u/show.len*100))}
+let drag=false;const seek=e=>{const b=ln.getBoundingClientRect();u=clamp((e.clientX-b.left-7)/(b.width-14))*show.len;heard=u};
+ln.onpointerdown=e=>{drag=true;ln.setPointerCapture(e.pointerId);seek(e)};ln.onpointermove=e=>drag&&seek(e);ln.onpointerup=()=>drag=false;
+function jump(dir){const l=marks().map(e=>Math.max(0,e.u-1.2));u=dir>0?(l.find(a=>a>u+.15)??show.len):(l.filter(a=>a<u-.8).at(-1)??0);heard=u}
+$('#map').onclick=$('#big').onclick=()=>$('#play').click();
+$('#play').onclick=()=>{wake();if(u>=show.len){u=0;playing=true}else playing=!playing;heard=u};
+$('#prev').onclick=()=>jump(-1);$('#next').onclick=()=>jump(1);$('#speed').onclick=()=>{rate={.5:1,1:2,2:4,4:.5}[rate];$('#speed').textContent=rate+'×'};
+document.querySelectorAll('input[name=src]').forEach(i=>i.onchange=()=>load());$('#vol').onchange=async()=>{await wake();setTimeout(()=>sfx.kill({run:1}),buf.axe?0:400)};document.querySelectorAll('input[name=scope]').forEach(i=>i.onchange=()=>load(u>0));
+addEventListener('keydown',e=>{if(e.target.matches('input,button'))return;if(e.key==' '){e.preventDefault();$('#play').click()}if(e.key=='ArrowRight')jump(1);if(e.key=='ArrowLeft')jump(-1)});
+function paint(){g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;show.kind=='bg'?drawBG():drawWorld();drawLine()}
+function frame(n){const dt=Math.min(.1,(n-last)/1000||0);last=n;if(playing&&!drag)u=Math.min(show.len,u+dt*rate);if(u>=show.len)playing=false;
+  $('#big').hidden=playing||u>0;$('#play').textContent=u>=show.len?'Again':playing?'Pause':'Play';listen();paint();requestAnimationFrame(frame)}
+load();loaded.then(()=>requestAnimationFrame(frame));
+</script></body></html>

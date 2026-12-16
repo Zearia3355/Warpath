@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Break the replay's window one way at a time; test_replay.py must notice each."""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+MUTANTS = [
+    ("it starts from the middle of nowhere", "Replay.lua", "    R.from = RealView()\n", "    R.from = nil\n"),
+    ("the real map isn't handed back", "Replay.lua", "pcall(WorldMapFrame.SetMapID, WorldMapFrame, R.outZone)", "local _ = 0"),
+    ("its own map change stops it", "Replay.lua", "                R.ourChange = true\n", ""),
+    ("combat doesn't stop it", "Replay.lua", 'ev:RegisterEvent("PLAYER_REGEN_DISABLED")', ""),
+    ("closing the map doesn't stop it", "Replay.lua", 'WorldMapFrame:HookScript("OnHide", R.Stop)', ""),
+    ("the opening cuts", "Replay.lua", "cam = Blend(R.from, Shot(0), Ease(R.a / into))", "cam = Shot(0)"),
+    ("the ending cuts", "Replay.lua", "cam = Blend(R.outFrom, R.outTo, f)", "cam = R.outTo"),
+    ("a long way is as quick as a short one", "Replay.lua", "return Clamp(0.6 + 0.45 * far, least, 3)", "return least"),
+    ("the end card stays as it hands over", "Replay.lua",
+     'R.phase == "outro" and 1 - Ease(R.a / ((R.outT or OUTRO) * 0.7)) or 1)', "1)"),
+    ("it never ends by itself", "Replay.lua", "if R.idle >= HOLD then R.Close() end", ""),
+    ("a jump plays its sounds", "Replay.lua", ["or u - R.heard > 0.6 then", "    R.heard, R.idle = R.u, 0\n"],
+     ["or u - R.heard > 1e9 then", "    R.idle = 0\n"]),
+    ("volume ignored", "Replay.lua", "local v = (cfg.replay.vol or 60) / 100 * share", "local v = share"),
+    ("sound setting ignored", "Replay.lua", "    if not cfg.sound then return end\n    local v", "    local v"),
+    ("a kill isn't the axe", "Replay.lua", "Play(46, 1)\n        Play(956", "Play(956, 1)\n        Play(956"),
+    ("no thunder for a streak", "Replay.lua", "if (e.run or 0) >= 3 then", "if false then"),
+    ("no horn", "Replay.lua", "zeppelin = function() Play(362252, 0.4) end,", ""),
+    ("the button shows anywhere", "Replay.lua", "and Pick(id, true) or false", "and true or false"),
+    ("a fight there doesn't come first", "Replay.lua", "{ FoughtIn, HasPath }", "{ HasPath, FoughtIn }"),
+    ("following loses the moment", "Replay.lua", "    Use(S, t)\nend", "    Use(S)\nend"),
+    ("next fight goes nowhere", "Replay.lua", "if dir > 0 and a > u + 0.15 then to = a break end", ""),
+    ("seeking back leaves the trail", "ReplayDraw.lua", "while n > 0 and list[n].u + delay > u do", "while false do"),
+    ("no grey on a death", "ReplayDraw.lua", "local drain = fx and D.Drain(S, u, e0, age) or 0", "local drain = 0"),
+    ("the grey never lifts", "ReplayDraw.lua", "if abs(s.grey - v) < 0.02 and not (v == 0 and s.grey ~= 0) then return end",
+     "if v < s.grey then return end"),
+    ("effects off still bleeds", "ReplayDraw.lua", 'if fx and e.kind ~= "fall" then', 'if e.kind ~= "fall" then'),
+    ("effects off still shakes", "ReplayDraw.lua", "    if fx and e0 then\n        local run", "    if e0 then\n        local run"),
+    ("no torn border at the seam", "ReplayDraw.lua", "                Bare(s, w[3] or 0)\n", ""),
+    ("long names spill out", "ReplayHud.lua", "Clamp(W * 0.96 / max(1, Width(s, size, face)), 1, 2.6)", "2.6"),
+]
+
+
+def main():
+    missed = 0
+    for name, file, a, b in MUTANTS:
+        with tempfile.TemporaryDirectory() as tmp:
+            at = Path(tmp) / "Warpath"
+            shutil.copytree(REPO, at, ignore=shutil.ignore_patterns(".git", ".claude", "tools", "docs", "Art"))
+            src = (at / file).read_text(encoding="utf-8")
+            for x, y in zip(*((a, b) if isinstance(a, list) else ([a], [b]))):
+                assert src.count(x) == 1, (name, src.count(x))
+                src = src.replace(x, y)
+            (at / file).write_text(src, encoding="utf-8", newline="\n")
+            run = subprocess.run([sys.executable, str(HERE / "test_replay.py")], capture_output=True, text=True,
+                                 env={**os.environ, "WARPATH_ADDON": str(at)})
+            caught = run.returncode != 0
+            missed += not caught
+            print("caught" if caught else "MISSED", "-", name)
+    sys.exit(1 if missed else 0)
+
+
+main()

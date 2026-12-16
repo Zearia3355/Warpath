@@ -1,0 +1,732 @@
+-- Warpath: Replay
+-- The replay, inside the game's own map window (docs/design/replay.md,
+-- replay-build.md): a frame of Warpath's laid over the map picture, which
+-- starts where the real map is looking and ends showing the zone the real
+-- map is then set to, so there's no visible jump either way. This file is
+-- the window: which campaign, the clock, the bar, the sounds, the map's
+-- Replay button and /warpath replay. ReplayDraw.lua draws the map,
+-- ReplayHud.lua the words and panels; ReplayPlan.lua decides what happens
+-- when.
+local ADDON, ns = ...
+local C = ns.C
+local Plan, D, H, Path = ns.ReplayPlan, ns.ReplayDraw, ns.ReplayHud, ns.Path
+local Print = ns.Print
+
+local db, cfg
+ns.OnBind(function()
+    db, cfg = ns.db, ns.cfg
+    if not cfg then return end
+    cfg.replay = type(cfg.replay) == "table" and cfg.replay or {}
+    local r = cfg.replay
+    if r.vol == nil then r.vol = 60 end
+    if r.fx == nil then r.fx = true end
+    if r.speed == nil then r.speed = 1 end
+end)
+
+local R = { active = false, u = 0, rate = 1, phase = "off" }
+ns.Replay = R
+
+local W, ART = D.W, D.ART
+local min, max, exp, log, abs, floor = math.min, math.max, math.exp, math.log, math.abs, math.floor
+local Ease, Mix, Clamp = Plan.Ease, Plan.Mix, Plan.Clamp
+local INTRO, OUTRO, FADE, HOLD = 1.3, 1.0, 0.3, 6
+local SPEEDS = { [0.5] = 1, [1] = 2, [2] = 4, [4] = 0.5 }
+local BAR = 44
+
+---------------------------------------------------------------------------
+-- What there is to play
+---------------------------------------------------------------------------
+
+-- Campaigns newest first, the open one included.
+local function Campaigns()
+    local list = {}
+    if db.campaign then list[1] = db.campaign end
+    for _, c in ipairs(db.campaigns or {}) do list[#list + 1] = c end
+    table.sort(list, function(a, b) return (a.start or 0) > (b.start or 0) end)
+    return list
+end
+
+-- The maps a campaign's path touches (cached until the path grows).
+local pathMaps = setmetatable({}, { __mode = "k" })
+local function PathMaps(c)
+    local n = c.path and #c.path or 0
+    local open = c == db.campaign and ns.cur.map or nil
+    local hit = pathMaps[c]
+    if not hit or hit.n ~= n then
+        hit = { n = n, maps = {} }
+        if Path.Has(c) then
+            for _, rec in ipairs(c.path) do
+                local s = Path.Unpack(rec, c.start)
+                if s then hit.maps[s.map] = true end
+            end
+        end
+        pathMaps[c] = hit
+    end
+    return hit.maps, open
+end
+
+local function HasPath(c, z)
+    local maps, open = PathMaps(c)
+    if z == nil then return next(maps) ~= nil or open ~= nil end
+    return maps[z] or open == z or false
+end
+
+local function FoughtIn(c, z)
+    for _, list in ipairs({ c.kl or {}, c.dl or {} }) do
+        for _, k in ipairs(list) do if k.z == z then return true end end
+    end
+    return false
+end
+
+local function IsZone(mapID)
+    local ok, info = pcall(C_Map.GetMapInfo, mapID)
+    return ok and info and info.mapType == 3 and not Plan.Rect(mapID).alone
+end
+
+-- What the Replay button on map mapID would play: { src, stay } or nil.
+-- check: only say whether there's something, don't plan it.
+local function Pick(mapID, check)
+    local list = Campaigns()
+    local zone = mapID and IsZone(mapID)
+    local tests = zone and { FoughtIn, HasPath } or { function(c) return HasPath(c) end }
+    for _, test in ipairs(tests) do
+        for _, c in ipairs(list) do
+            if test(c, mapID) and HasPath(c, zone and mapID or nil) then
+                if check then return true end
+                local src = Plan.FromCampaign(c)
+                local S = Plan.Build(src, zone and mapID or nil)
+                if S then return { src = src, S = S, stay = zone and mapID or nil, c = c } end
+            end
+        end
+    end
+end
+R.Pick = Pick
+
+---------------------------------------------------------------------------
+-- Sound: the game's own, grim and few
+---------------------------------------------------------------------------
+
+local function Play(kit, share, wait)
+    if not cfg.sound then return end
+    local v = (cfg.replay.vol or 60) / 100 * share
+    if v <= 0.001 then return end
+    local function Go()
+        if C_Sound and C_Sound.PlaySoundWithOptions then
+            local ok = pcall(C_Sound.PlaySoundWithOptions, { soundKitID = kit, volumeOverride = v })
+            if ok then return end
+        end
+        if PlaySound then pcall(PlaySound, kit) end
+    end
+    if wait and wait > 0 then C_Timer.After(wait, Go) else Go() end
+end
+R.PlayKit = Play
+
+local SFX = {
+    kill = function(e)
+        Play(46, 1)
+        Play(956, 0.5, 0.02)
+        if (e.run or 0) >= 3 then Play(3090, 0.25 + 0.05 * min(5, e.run), 0.1) end
+    end,
+    death = function() Play(956, 0.9) Play(6595, 0.8, 0.15) end,
+    fall = function() Play(956, 0.8) end,
+    zeppelin = function() Play(362252, 0.4) end,
+    hearth = function() Play(3226, 0.5, 0.5) end,
+    teleport = function() Play(3226, 0.5, 0.5) end,
+}
+
+-- What happened between the last tick and this one, while playing forward
+-- at ordinary speed; a jump or a drag is silent.
+local function Listen(u)
+    local S = R.S
+    if R.phase ~= "play" or not R.playing or u < R.heard or u - R.heard > 0.6 then
+        R.heard = u
+        return
+    end
+    for _, e in ipairs(S.ev) do
+        if e.u > R.heard and e.u <= u and SFX[e.kind] then SFX[e.kind](e) end
+    end
+    for _, h in ipairs(S.hops) do
+        if h.u0 > R.heard and h.u0 <= u and SFX[h.kind] then SFX[h.kind](h) end
+    end
+    R.heard = u
+end
+
+---------------------------------------------------------------------------
+-- The bar: play, previous and next fight, the timeline, speed, follow,
+-- volume, close
+---------------------------------------------------------------------------
+
+local B = {}
+R.bar = B
+
+local function Tip(f, text)
+    f:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(text, 1, 0.82, 0)
+        GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", GameTooltip_Hide)
+end
+
+local function Button(parent, w, h, x, tip)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(w, h)
+    b:SetPoint("LEFT", parent, "LEFT", x, 0)
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    Tip(b, tip)
+    return b
+end
+
+-- u at a point of the timeline, from the cursor
+local function CursorU()
+    local f = B.line
+    local x = GetCursorPosition()
+    local s = f:GetEffectiveScale()
+    local left, w = f:GetLeft(), f:GetWidth()
+    if not (x and s and left and w and w > 14) then return R.u end
+    return Clamp((x / s - left - 7) / (w - 14), 0, 1) * R.S.len
+end
+
+local function BuildBar(stage, L)
+    local bar = CreateFrame("Frame", nil, stage)
+    bar:SetFrameLevel(L + 30)
+    bar:SetSize(W, BAR)
+    bar:EnableMouse(true)
+    B.frame = bar
+    local bg = bar:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(bar)
+    bg:SetColorTexture(0.1, 0.078, 0.05, 0.94)
+    local edge = bar:CreateTexture(nil, "BORDER")
+    edge:SetPoint("TOPLEFT", bar, "TOPLEFT")
+    edge:SetPoint("TOPRIGHT", bar, "TOPRIGHT")
+    edge:SetHeight(2)
+    edge:SetColorTexture(0.435, 0.341, 0.188, 1)
+
+    -- play and pause
+    local play = Button(bar, 30, 30, 8, "Play or pause")
+    play.tri = play:CreateTexture(nil, "ARTWORK")
+    play.tri:SetTexture(ART .. "play")
+    play.tri:SetSize(26, 26)
+    play.tri:SetPoint("CENTER", play, "CENTER", 2, 0)
+    play.bars = {}
+    for i = 1, 2 do
+        local t = play:CreateTexture(nil, "ARTWORK")
+        t:SetColorTexture(1, 0.82, 0, 1)
+        t:SetSize(6, 18)
+        t:SetPoint("CENTER", play, "CENTER", i == 1 and -5 or 5, 0)
+        play.bars[i] = t
+    end
+    play:SetScript("OnClick", function() R.Toggle() end)
+    B.play = play
+
+    for i, dir in ipairs({ -1, 1 }) do
+        local b = Button(bar, 28, 28, 42 + (i - 1) * 30, dir < 0 and "Previous fight" or "Next fight")
+        local side = dir < 0 and "Prev" or "Next"
+        b:SetNormalTexture("Interface\\Buttons\\UI-SpellbookIcon-" .. side .. "Page-Up")
+        b:SetPushedTexture("Interface\\Buttons\\UI-SpellbookIcon-" .. side .. "Page-Down")
+        b:SetScript("OnClick", function() R.Jump(dir) end)
+    end
+
+    -- the timeline: marks for kills, deaths and falls, the zones under it
+    local line = CreateFrame("Frame", nil, bar)
+    line:SetPoint("LEFT", bar, "LEFT", 106, 0)
+    line:SetSize(W - 106 - 364, 40)
+    line:EnableMouse(true)
+    B.line, B.lineW = line, W - 106 - 364
+    local track = line:CreateTexture(nil, "BACKGROUND")
+    track:SetColorTexture(0.047, 0.031, 0.02, 1)
+    track:SetPoint("TOPLEFT", line, "TOPLEFT", 7, -7)
+    track:SetSize(B.lineW - 14, 6)
+    B.fill = line:CreateTexture(nil, "BORDER")
+    B.fill:SetColorTexture(0.64, 0.16, 0.11, 1)
+    B.fill:SetPoint("TOPLEFT", line, "TOPLEFT", 7, -7)
+    B.fill:SetHeight(6)
+    B.knob = line:CreateTexture(nil, "OVERLAY", nil, 1)
+    B.knob:SetTexture(C.TEX_STEP)
+    B.knob:SetVertexColor(1, 0.82, 0, 1)
+    B.knob:SetSize(13, 13)
+    B.knobRim = line:CreateTexture(nil, "OVERLAY", nil, 0)
+    B.knobRim:SetTexture(C.TEX_STEP)
+    B.knobRim:SetVertexColor(0.11, 0.07, 0.02, 1)
+    B.knobRim:SetSize(17, 17)
+    B.marks = D.Pool(line, "tex", "ARTWORK")
+    B.zones = D.Pool(line, "tex", "BACKGROUND", 1)
+    B.names = {}
+    line:SetScript("OnMouseDown", function()
+        R.drag = true
+        R.Seek(CursorU())
+    end)
+    line:SetScript("OnMouseUp", function() R.drag = false end)
+    Tip(line, "Drag to any moment")
+
+    local right = W - 364 + 6
+    B.clock = bar:CreateFontString(nil, "OVERLAY")
+    B.clock:SetFont("Fonts\\FRIZQT__.TTF", 14, "OUTLINE")
+    B.clock:SetPoint("LEFT", bar, "LEFT", right, 0)
+    B.clock:SetTextColor(1, 1, 1, 1)
+
+    local speed = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+    speed:SetSize(46, 24)
+    speed:SetPoint("LEFT", bar, "LEFT", right + 54, 0)
+    speed:SetScript("OnClick", function()
+        R.rate = SPEEDS[R.rate] or 1
+        cfg.replay.speed = R.rate
+        R.ShowSpeed()
+    end)
+    Tip(speed, "Speed")
+    B.speed = speed
+
+    local follow = CreateFrame("CheckButton", nil, bar, "UICheckButtonTemplate")
+    follow:SetSize(24, 24)
+    follow:SetPoint("LEFT", bar, "LEFT", right + 108, 0)
+    local label = follow.Text or follow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetFontObject("GameFontNormalSmall")
+    label:ClearAllPoints()
+    label:SetPoint("LEFT", follow, "RIGHT", 0, 1)
+    label:SetText("Follow me")
+    follow:SetScript("OnClick", function(self) R.SetFollow(self:GetChecked()) end)
+    Tip(follow, "Follow you across zones, or stay in one")
+    B.follow = follow
+
+    -- volume: the game's slider art, its own little track
+    local vlabel = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    vlabel:SetPoint("LEFT", bar, "LEFT", right + 196, 0)
+    vlabel:SetText("Sound")
+    local vol = CreateFrame("Slider", nil, bar)
+    vol:SetOrientation("HORIZONTAL")
+    vol:EnableMouse(true)
+    vol:SetSize(74, 16)
+    vol:SetPoint("LEFT", bar, "LEFT", right + 238, 0)
+    vol:SetMinMaxValues(0, 100)
+    vol:SetValueStep(5)
+    if vol.SetObeyStepOnDrag then vol:SetObeyStepOnDrag(true) end
+    vol:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+    local groove = vol:CreateTexture(nil, "BACKGROUND")
+    groove:SetColorTexture(0.047, 0.031, 0.02, 1)
+    groove:SetPoint("LEFT", vol, "LEFT", 0, 0)
+    groove:SetSize(74, 5)
+    B.volFill = vol:CreateTexture(nil, "BORDER")
+    B.volFill:SetColorTexture(0.64, 0.16, 0.11, 1)
+    B.volFill:SetPoint("LEFT", vol, "LEFT", 0, 0)
+    B.volFill:SetHeight(5)
+    vol:SetScript("OnValueChanged", function(_, v)
+        v = floor(v / 5 + 0.5) * 5
+        B.volFill:SetWidth(max(0.5, 74 * v / 100))
+        if B.loading or cfg.replay.vol == v then return end
+        cfg.replay.vol = v
+        if R.active then
+            if B.testAt then B.testAt:Cancel() end
+            B.testAt = C_Timer.NewTimer(0.25, function() B.testAt = nil Play(46, 1) end)
+        end
+    end)
+    Tip(vol, "Sound volume")
+    B.vol = vol
+
+    local close = CreateFrame("Button", nil, bar, "UIPanelCloseButton")
+    close:SetSize(28, 28)
+    close:SetPoint("RIGHT", bar, "RIGHT", -6, 0)
+    close:SetScript("OnClick", function() R.Close() end)
+    B.close = close
+end
+
+function R.ShowSpeed()
+    B.speed:SetText((R.rate == 0.5 and "0.5" or tostring(R.rate)) .. "x")
+end
+
+local function UX(u) return 7 + (B.lineW - 14) * Clamp(u / R.S.len, 0, 1) end
+
+-- marks and zones, for a new plan
+local function Marks()
+    local S = R.S
+    B.marks.n = 0
+    for _, e in ipairs(S.ev) do
+        local t = D.Take(B.marks)
+        local big = e.kind ~= "fall"
+        if e.kind == "kill" then t:SetColorTexture(1, 0.82, 0, 1)
+        elseif e.kind == "death" then t:SetColorTexture(1, 1, 1, 1)
+        else t:SetColorTexture(0.55, 0.53, 0.47, 1) end
+        t:ClearAllPoints()
+        t:SetPoint("CENTER", B.line, "TOPLEFT", UX(e.u), -(big and 10 or 10))
+        t:SetSize(3, big and 18 or 11)
+    end
+    D.Done(B.marks)
+    B.zones.n = 0
+    for _, fs in ipairs(B.names) do fs:Hide() end
+    for i, m in ipairs(S.maps) do
+        local a = UX(m.u)
+        local b = S.maps[i + 1] and UX(S.maps[i + 1].u) or B.lineW - 7
+        local t = D.Take(B.zones)
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT", B.line, "TOPLEFT", a, -23)
+        t:SetSize(max(1, b - a - 1), 14)
+        m.bar = t
+        local fs = B.names[i]
+        if not fs then
+            fs = B.line:CreateFontString(nil, "ARTWORK")
+            fs:SetFont("Fonts\\FRIZQT__.TTF", 10, "")
+            B.names[i] = fs
+        end
+        local name = ns.MapName(m.z)
+        local short = name:gsub("^The ", "")
+        fs:ClearAllPoints()
+        fs:SetPoint("LEFT", B.line, "TOPLEFT", a + 4, -30)
+        fs:SetText(name)
+        if (fs:GetStringWidth() or 0) > b - a - 7 then fs:SetText(short) end
+        if (fs:GetStringWidth() or 0) > b - a - 7 then fs:SetText("") end
+        fs:Show()
+        m.label = fs
+    end
+    D.Done(B.zones)
+    B.lastMap = nil
+end
+
+local function UpdateBar(u, t)
+    local x = UX(u)
+    B.fill:SetWidth(max(0.5, x - 7))
+    B.knob:ClearAllPoints()
+    B.knob:SetPoint("CENTER", B.line, "TOPLEFT", x, -10)
+    B.knobRim:ClearAllPoints()
+    B.knobRim:SetPoint("CENTER", B.line, "TOPLEFT", x, -10)
+    local playing = R.playing and u < R.S.len
+    B.play.tri:SetShown(not playing)
+    for _, t2 in ipairs(B.play.bars) do t2:SetShown(playing) end
+    B.clock:SetText(date("%H:%M", t))
+    local m = Plan.MapAt(R.S, u)
+    if B.lastMap ~= m then
+        for i, z in ipairs(R.S.maps) do
+            local me = z == m
+            if z.bar then
+                if me then z.bar:SetColorTexture(0.48, 0.35, 0.13, 1)
+                else z.bar:SetColorTexture(i % 2 == 0 and 0.2 or 0.149, i % 2 == 0 and 0.161 or 0.118, i % 2 == 0 and 0.106 or 0.078, 1) end
+            end
+            if z.label then
+                if me then z.label:SetTextColor(1, 1, 1, 1) else z.label:SetTextColor(0.78, 0.71, 0.56, 1) end
+            end
+        end
+        B.lastMap = m
+    end
+end
+
+---------------------------------------------------------------------------
+-- The window
+---------------------------------------------------------------------------
+
+local root
+
+local function Host() return WorldMapFrame and (WorldMapFrame.ScrollContainer or WorldMapFrame) end
+
+-- Where the real map is looking, on the replay's plane: middle and width.
+-- nil when the open map isn't on it (the world map).
+local function RealView()
+    local sc = WorldMapFrame.ScrollContainer
+    local id = WorldMapFrame:GetMapID()
+    if not (sc and id) then return end
+    local r = Plan.Rect(id)
+    if r.alone then return end
+    local ok, nx, ny, scale = pcall(function()
+        return sc:GetNormalizedHorizontalScroll(), sc:GetNormalizedVerticalScroll(), sc:GetCanvasScale()
+    end)
+    if not ok or not nx or not ny or not scale or scale <= 0 then return end
+    local cw, childW = sc:GetWidth(), sc.Child and sc.Child:GetWidth()
+    if not (cw and childW and childW > 0) then return end
+    return { x = r.x + nx * r.w, y = r.y + ny * r.h, w = cw / (childW * scale) * r.w, f = 0 }
+end
+
+-- The view the real map gives zone z when it's set to it: all of it.
+local function ZoneView(z)
+    local r = Plan.Rect(z)
+    local cw, ch = Host():GetSize()
+    local fit = (cw and ch and ch > 0) and max(1, (cw / ch) / (W / 668)) or 1
+    return { x = r.x + r.w / 2, y = r.y + r.h / 2, w = r.w * fit, f = 0 }
+end
+
+local function Blend(a, b, f)
+    if not a then return b end
+    return { x = Mix(a.x, b.x, f), y = Mix(a.y, b.y, f), w = exp(Mix(log(a.w), log(b.w), f)), f = Mix(a.f or 0, b.f or 0, f) }
+end
+
+local function Shot(u)
+    local x, y, w, f = Plan.Shot(R.S, u)
+    return { x = x, y = y, w = w, f = f }
+end
+
+-- How long the camera takes from view a to b: longer the further it goes
+-- (in widths and in zoom), so a long way is never a lurch.
+local function Travel(a, b, least)
+    if not a then return least end
+    local far = abs(log(a.w / b.w)) + math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) / min(a.w, b.w)
+    return Clamp(0.6 + 0.45 * far, least, 3)
+end
+
+local function Finish()
+    R.active, R.phase, R.playing = false, "off", false
+    ns.replay.active = false
+    if root then
+        root:SetScript("OnUpdate", nil)
+        root:Hide()
+    end
+    D.Clear()
+    H.Clear()
+    if ns.Redraw then ns.Redraw() end
+end
+
+-- At once: the map closed, a fight began, the map was changed.
+function R.Stop()
+    if R.active then Finish() end
+end
+
+-- Ease to the whole zone, show the real map there, fade.
+function R.Close()
+    if not R.active then return end
+    if R.phase == "outro" then return end
+    local z = R.S.stay or Plan.MapAt(R.S, R.u).z
+    R.outFrom = R.cam or Shot(R.u)
+    R.outTo = ZoneView(z)
+    R.outZone = z
+    R.outT = Travel(R.outFrom, R.outTo, OUTRO)
+    R.phase, R.a, R.playing = "outro", 0, false
+end
+
+function R.Toggle()
+    if not R.active or R.phase == "outro" then return end
+    R.idle = 0
+    if R.u >= R.S.len then
+        R.Seek(0)
+        R.playing = true
+    else
+        R.playing = not R.playing
+    end
+    R.heard = R.u
+end
+
+function R.Seek(u)
+    if not R.active then return end
+    R.u = Clamp(u, 0, R.S.len)
+    R.heard, R.idle = R.u, 0
+    if R.phase == "intro" then R.phase = "play" end
+end
+
+-- to the moment before the next (or previous) fight
+function R.Jump(dir)
+    if not R.active then return end
+    local u, to = R.u, nil
+    for _, e in ipairs(R.S.ev) do
+        local a = max(0, e.u - 1.2)
+        if dir > 0 and a > u + 0.15 then to = a break end
+        if dir < 0 and a < u - 0.8 then to = a end
+    end
+    R.Seek(to or (dir > 0 and R.S.len or 0))
+end
+
+-- Load plan S at real time t (or the start).
+local function Use(S, t)
+    R.S = S
+    D.Load(S)
+    H.Reset()
+    R.u = t and Plan.When(S, t) or 0
+    R.heard = R.u
+    Marks()
+    B.follow:SetChecked(not S.stay)
+end
+
+-- Follow you across zones, or stay in the zone you're in: the same moment.
+function R.SetFollow(on)
+    if not R.active then return end
+    local t = Plan.Time(R.S, R.u)
+    local stay = nil
+    if not on then stay = R.home or Plan.MapAt(R.S, R.u).z end
+    local S = Plan.Build(R.src, stay)
+    if not S then
+        B.follow:SetChecked(not R.S.stay)
+        return
+    end
+    Use(S, t)
+end
+
+local function Tick(_, dt)
+    dt = min(dt or 0, 0.1)
+    if not D.Layout() then return end
+    local S = R.S
+    R.a = R.a + dt
+    local cam
+    if R.phase == "intro" then
+        root:SetAlpha(Ease(R.a / FADE))
+        local into = R.into or INTRO
+        cam = Blend(R.from, Shot(0), Ease(R.a / into))
+        -- the map you were looking at stays under the camera as it leaves
+        if R.fromMap then cam.extra = { z = R.fromMap, a = 1 - Ease(R.a / into) } end
+        if R.a >= into then R.phase = "play" end
+    elseif R.phase == "play" then
+        root:SetAlpha(1)
+        if R.playing and not R.drag then R.u = min(S.len, R.u + dt * R.rate) end
+        if R.drag then R.u = Clamp(CursorU(), 0, S.len) R.heard = R.u end
+        if R.u >= S.len and not R.drag then
+            R.playing = false
+            R.idle = (R.idle or 0) + dt
+            if R.idle >= HOLD then R.Close() end
+        end
+        cam = Shot(R.u)
+    else
+        local out = R.outT or OUTRO
+        local f = Ease(R.a / out)
+        cam = Blend(R.outFrom, R.outTo, f)
+        cam.extra = { z = R.outZone, a = f }
+        if R.a >= out and not R.mapSet then
+            R.mapSet = true
+            if not InCombatLockdown() and WorldMapFrame:GetMapID() ~= R.outZone then
+                R.ourChange = true
+                pcall(WorldMapFrame.SetMapID, WorldMapFrame, R.outZone)
+                R.ourChange = false
+            end
+        end
+        root:SetAlpha(1 - Ease((R.a - out) / FADE))
+        if R.a >= out + FADE then return Finish() end
+    end
+    R.cam = cam
+    Listen(R.u)
+    local o = D.Frame(R.u, cam)
+    H.Frame(S, R.u, o, cam.f or 0, S.stay, R.phase == "outro" and 1 - Ease(R.a / ((R.outT or OUTRO) * 0.7)) or 1)
+    -- the bar slides up as it starts, and down as it ends
+    local slide = R.phase == "intro" and 1 - Ease(R.a / 0.5) or R.phase == "outro" and Ease(R.a / 0.6) or 0
+    B.frame:ClearAllPoints()
+    B.frame:SetPoint("TOPLEFT", D.V.stage, "TOPLEFT", 0, -(D.V.SH - BAR + slide * BAR))
+    UpdateBar(R.u, o.me.t)
+end
+
+local hooked
+local function Hook()
+    if hooked then return end
+    hooked = true
+    WorldMapFrame:HookScript("OnHide", R.Stop)
+    hooksecurefunc(WorldMapFrame, "OnMapChanged", function()
+        if R.active and not R.ourChange then R.Stop() end
+    end)
+    local ev = CreateFrame("Frame")
+    ev:RegisterEvent("PLAYER_REGEN_DISABLED")
+    ev:SetScript("OnEvent", R.Stop)
+end
+
+local function Setup()
+    if root then return true end
+    local host = Host()
+    if not host then return false end
+    local L = host:GetFrameLevel() + 3010
+    root = CreateFrame("Frame", "WarpathReplay", host)
+    root:SetAllPoints(host)
+    root:SetFrameStrata("HIGH")
+    root:SetFrameLevel(L)
+    if root.SetClipsChildren then root:SetClipsChildren(true) end
+    root:EnableMouse(true)
+    if root.EnableMouseWheel then root:EnableMouseWheel(true) end
+    root:SetScript("OnMouseWheel", function() end)
+    root:SetScript("OnMouseDown", function() R.Toggle() end)
+    local bg = root:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(root)
+    bg:SetColorTexture(0.5, 0.545, 0.51, 1)
+    root:Hide()
+    R.root = root
+    D.Build(root, L)
+    H.Build(D.V.stage, L)
+    BuildBar(D.V.stage, L)
+    Hook()
+    return true
+end
+
+-- Play pick { src, S, stay } in the map window.
+function R.Play(pick)
+    if not Setup() then return end
+    if R.active then Finish() end
+    R.src, R.home = pick.src, pick.stay
+    R.active, R.phase, R.a, R.drag, R.idle, R.mapSet = true, "intro", 0, false, 0, false
+    ns.replay.active = true
+    R.rate = cfg.replay.speed or 1
+    R.playing = true
+    R.from = RealView()
+    R.fromMap = R.from and WorldMapFrame:GetMapID() or nil
+    D.Layout()
+    Use(pick.S)
+    R.into = Travel(R.from, Shot(0), INTRO)
+    R.ShowSpeed()
+    B.loading = true
+    B.vol:SetValue(cfg.replay.vol or 60)
+    B.volFill:SetWidth(max(0.5, 74 * (cfg.replay.vol or 60) / 100))
+    B.loading = false
+    root:SetAlpha(0)
+    root:Show()
+    root:SetScript("OnUpdate", Tick)
+    if R.button then R.button:Hide() end
+    Tick(root, 0)
+end
+
+---------------------------------------------------------------------------
+-- Starting one
+---------------------------------------------------------------------------
+
+-- /warpath replay [hours]
+function R.Command(arg)
+    if R.active then return R.Close() end
+    local hours = tonumber(arg)
+    if not WorldMapFrame:IsShown() then
+        if InCombatLockdown() then Print("open your map first; I can't do that for you in combat.") return end
+        ToggleWorldMap()
+    end
+    local pick
+    if hours then
+        hours = min(24, max(1, hours))
+        local src = Plan.FromRecent(hours)
+        local S = Plan.Build(src)
+        if S then pick = { src = src, S = S } end
+        if not pick then Print(("nothing to replay in the last %d hours."):format(hours)) return end
+    else
+        pick = Pick(nil)
+        if not pick then Print("nothing to replay yet: your campaigns keep their way from now on.") return end
+    end
+    R.Play(pick)
+end
+
+-- The Replay button, beside the crossed swords on the map.
+local function ButtonTip(self)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:AddLine("Replay", 1, 0.82, 0)
+    local id = WorldMapFrame:GetMapID()
+    GameTooltip:AddLine(id and IsZone(id) and "Your latest campaign in this zone"
+        or "Your latest campaign, following you across zones", 1, 1, 1)
+    GameTooltip:Show()
+end
+
+function R.SetupButton()
+    if R.button or not WorldMapFrame then return end
+    local host = Host()
+    local b = CreateFrame("Button", "WarpathReplayButton", host)
+    b:SetSize(31, 31)
+    b:SetFrameStrata("HIGH")
+    b:SetFrameLevel(host:GetFrameLevel() + 3000)
+    ns.MapButtonArt(b, 1)
+    b.icon:SetTexture(ART .. "play")
+    b.icon:SetTexCoord(0, 1, 0, 1)
+    b.icon:SetSize(17, 17)
+    b.icon:ClearAllPoints()
+    b.icon:SetPoint("CENTER", 1, 1)
+    b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD")
+    local swords = _G.WarpathMapButton
+    if swords then b:SetPoint("TOPRIGHT", swords, "TOPLEFT", -2, 0) else b:SetPoint("TOPRIGHT", host, "TOPRIGHT", -40, -6) end
+    b:SetScript("OnClick", function()
+        GameTooltip:Hide()
+        local pick = Pick(WorldMapFrame:GetMapID())
+        if pick then R.Play(pick) else Print("nothing to replay on this map.") end
+    end)
+    b:SetScript("OnEnter", ButtonTip)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    b:Hide()
+    R.button = b
+end
+
+-- Shown only when Warpath is shown on the map and there's something to
+-- play there.
+function R.RefreshButton()
+    local b = R.button
+    if not b then return end
+    local id = WorldMapFrame:GetMapID()
+    local show = cfg.shown and not R.active and id and not ns.Secret(id) and Pick(id, true) or false
+    b:SetShown(show and true or false)
+end

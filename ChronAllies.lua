@@ -1,4 +1,4 @@
--- Warpath: the Allies page (3.8.7, docs/design/allies.md, "Where the list
+-- Warpath: the Allies page (3.9.0, docs/design/allies.md, "Where the list
 -- is"): the Ledger's last spread in Allies is the allies list. Requests
 -- first, with Accept and Decline on the row's second line (Book.RowButton,
 -- beside the italic detail: the name has the top line to itself), then

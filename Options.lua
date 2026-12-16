@@ -98,27 +98,24 @@ local NEW_IN = {
   { "3.9.0", title = "Battlegrounds", {
     "The chronicle has a Battlegrounds tab.",
     "Each match you fight is written in when it ends.",
-    "Arathi Basin has its own page: your bases on its map.",
-    "Bases you take, save and fall at; your fastest and longest.",
-    "Win rates with guildmates, laurels and your standing.",
-    "Other battlegrounds' pages come in later updates.",
-    "Their matches are kept for them from now on.",
-    } },
-  { "3.8.7", {
-    "A guild you leave no longer shows on your new guild's page.",
-    "The Guild page lists your former guilds; open one to see it.",
-    "Your own war log is kept with or without a guild.",
-    "Fixed: changing guild while logged in left gaps.",
-    "Fixed: a small guild's log could follow you to a new guild.",
-    "Every Ledger page can show your guild's war: choose Guild.",
-    "The Wilds for your guild, and the deadliest spot.",
-    "Deaths to creatures go in the guild's log, never on the map.",
+    "Arathi Basin has its own page; the others come later.",
+    "## Replays",
+    "A Replay button on the map plays your latest campaign.",
+    "Pause, skip fights, change speed, set the volume.",
+    "/warpath replay plays it too; add hours for the last few.",
     "## Allies",
     "Allies share your war in any guild or none.",
     "Target a player and type /warpath ally to ask them.",
-    "Both of you need this version; they accept on their Allies page.",
-    "Their kills and deaths show on your map, yours on theirs.",
-    "/warpath allies opens the list. Settings: Guild is now Sharing.",
+    "Both of you need this version.",
+    "## Grudges",
+    "Warnings for grudges on your own side too.",
+    "Anyone who kills you is offered, on the war table.",
+    "Warpath fills in why; your own note replaces it.",
+    "Your grudge settings were reset: warnings and sounds are on.",
+    "## The Ledger",
+    "Every page can show your guild, your allies or all.",
+    "The Wilds for everyone, and the deadliest spot.",
+    "The Guild page lists your former guilds.",
   } },
 }
 
@@ -204,7 +201,7 @@ end
 
 local function On(path) return function() return Path(cfg, path) and true or false end end
 
--- 3.8.7: sharing with allies, its characters and rows: the pages and the
+-- 3.9.0: sharing with allies, its characters and rows: the pages and the
 -- map redraw; your events start a new session when a switch they go by
 -- changes (Log.SwitchChanged), so no circle has a gap.
 local function AlliesChanged()
@@ -261,7 +258,7 @@ local SPEC = {
         { "layer", "layers.guildSights", "with guildmates' sightings", indent = 24, when = Both(Shared, On("layers.sightings")) },
         { "icons" },
     },
-    -- 3.8.7: Guild became Sharing (docs/design/allies.md, the approved
+    -- 3.9.0: Guild became Sharing (docs/design/allies.md, the approved
     -- mock 6_sharing): your guild, your allies, and what comes from both
     guild = {
         { "topic", "Your guild" },

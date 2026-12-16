@@ -15,16 +15,16 @@
 --
 -- Saved: WarpathGlobal.log = { v, install, chars = { [name] = { last,
 -- seed, seedCircle, guilds = { [circle id] = { first seen, last seen } }
--- (3.8.7) } }, circles = { [id] = { kind, faction, name, v,
+-- (3.9.0) } }, circles = { [id] = { kind, faction, name, v,
 -- people = "entries", o = { { n = name, id = install, p = "person map",
--- f = "fold", k = class token, l = level (3.8.7, optional) } },
+-- f = "fold", k = class token, l = level (3.9.0, optional) } },
 -- days = { [UTC day] = "one string for the whole circle" },
 -- bad = { [day] = "a day string this release couldn't read, kept as is" },
 -- forgot = { [name] = true }, filled = true (allies: the first-run fill
 -- ran) } } }. Per-character data is never read for writing: the log only
 -- adds this table.
 --
--- 3.8.7 (docs/design/allies.md, step 1): besides the guild's circle, your
+-- 3.9.0 (docs/design/allies.md, step 1): besides the guild's circle, your
 -- own events are filed in a circle of their own, "allies:<faction>", with
 -- the same session and number, in any guild or none. It is never sent,
 -- answered for or counted by the exchange: everything the exchange uses
@@ -38,7 +38,7 @@ local Log = {
     VERSION = 1,       -- WarpathGlobal.log's own version
     DAYFMT = 1,        -- day string format
     SEED = 1,          -- seed version (LogSeed.lua)
-    WILDS_SEED = 2,    -- the wilds seed's session under the seed originator (3.8.7)
+    WILDS_SEED = 2,    -- the wilds seed's session under the seed originator (3.9.0)
     WINDOW_DAYS = 30,  -- detail window; older whole sessions fold (decision 2, Claude's pick)
     DAY_CAP = 500,     -- events per originator per day (decision 13)
     AHEAD = 600,       -- refuse events dated more than this many seconds ahead
@@ -606,7 +606,7 @@ local function MyClosed()
     return best, last
 end
 
--- Your class and level on your own originator (3.8.7), from the client.
+-- Your class and level on your own originator (3.9.0), from the client.
 local function Looks(c, o)
     local _, _, cls = pcall(UnitClass or function() end, "player")
     local okL, lv = pcall(UnitLevel or function() end, "player")
@@ -614,7 +614,7 @@ local function Looks(c, o)
     if okL and type(lv) == "number" and lv > 0 and not Secret(lv) and o.lvl ~= lv then o.lvl, c.meta = lv, true end
 end
 
--- Guildmates' class and level from the roster (3.8.7), so a former guild's
+-- Guildmates' class and level from the roster (3.9.0), so a former guild's
 -- rows keep them. Every originator of that name (their seed too).
 function Log.NoteRoster()
     if not (cur and ns.Ledger and ns.Ledger.Roster) then return end
@@ -652,7 +652,7 @@ local function FileOwn(c, f, session, num)
     Looks(c, o)
 end
 
--- Your own log runs with either switch on (3.8.7): guild sharing, or
+-- Your own log runs with either switch on (3.9.0): guild sharing, or
 -- sharing with allies. The guild's circle is written only with the first.
 local function AlliesOn() return ns.cfg ~= nil and ns.cfg.allyShare ~= false end
 local function LogOn() return ns.cfg ~= nil and (ns.cfg.share or AlliesOn()) and true or false end
@@ -730,7 +730,7 @@ local function SeedMine(a)
     ns.LogSeed.Run(a)
 end
 
--- Your past deaths to the wilds, into circle c once (3.8.7): the cutoff
+-- Your past deaths to the wilds, into circle c once (3.9.0): the cutoff
 -- is the session's start at the first run, saved (chars[name].wseed = { at, c = { [circle id]
 -- = true } }), so every circle gets the same events under the same ids.
 local function SeedWilds(c)
@@ -763,7 +763,7 @@ local function OpenAllies()
     allies = a
 end
 
--- Guilds this character has been in (3.8.7): first and last seen.
+-- Guilds this character has been in (3.9.0): first and last seen.
 function NoteGuild(id)
     if not (id and store) then return end
     local ch = CharEntry()
@@ -785,7 +785,7 @@ local function SetCircle(id)
     local okC, errC = pcall(CarryShortNames)
     if not okC then Print("the guild log couldn't move your old entries to your full name: " .. tostring(errC)) end
     local ch = CharEntry()
-    if type(ch.last) == "string" and ch.last ~= id then -- the guild you were in before 3.8.7 kept a record
+    if type(ch.last) == "string" and ch.last ~= id then -- the guild you were in before 3.9.0 kept a record
         ch.guilds = type(ch.guilds) == "table" and ch.guilds or {}
         ch.guilds[ch.last] = ch.guilds[ch.last] or {}
     end
@@ -879,10 +879,10 @@ end
 ---------------------------------------------------------------------------
 -- Minting your own events (Record.lua). Only with sharing on and outside
 -- instances; before the guild is known they wait, unnumbered, and are
--- numbered when filed: in the guild's circle and your own (3.8.7: in your
+-- numbered when filed: in the guild's circle and your own (3.9.0: in your
 -- own alone when there's no guild).
 -- f: { map, x, y, t (server time; default now), person = { name, class,
--- race, guild }, lv, shared, pvp, tier, feat, streak }. kind "W" (3.8.7):
+-- race, guild }, lv, shared, pvp, tier, feat, streak }. kind "W" (3.9.0):
 -- a death to the wilds, f: { map, x, y, lv (yours), how, cause, ckind,
 -- place }, filed like the rest and never sent live.
 ---------------------------------------------------------------------------
@@ -1363,7 +1363,7 @@ end
 
 -- A circle's figures for the pages: names = { [norm] = { name, kills
 -- (every kill credited, shared ones too), deaths, ks, victims, class,
--- level (3.8.7, from the log) } }, lands = { [map] = { kills, deaths } }
+-- level (3.9.0, from the log) } }, lands = { [map] = { kills, deaths } }
 -- and hours = { [UTC hour] = kills }, both without shared-marked kills;
 -- first and last = the earliest and newest event.
 local function TallyOf(c)
@@ -1406,7 +1406,7 @@ function Log.Tally()
 end
 
 -- A former guild's figures, read from its saved log and never written,
--- sent or opened (3.8.7): { T = TallyOf, name }, or nil. Read once while
+-- sent or opened (3.9.0): { T = TallyOf, name }, or nil. Read once while
 -- the circle stays closed.
 function Log.Former(id)
     if not (Root() and type(id) == "string") or id == state.circleId then return nil end
@@ -1462,7 +1462,7 @@ end
 
 -- The guild you're in, as a circle id ("guild:<faction>:<name>"), once
 -- decided, even when its log couldn't be read; nil with no guild. Guild
--- pins are stamped with it (3.8.7).
+-- pins are stamped with it (3.9.0).
 function Log.GuildId() return state.decided and state.circleId or nil end
 
 ---------------------------------------------------------------------------
@@ -1550,7 +1550,7 @@ end
 
 -- For tests and the seed: the open circle in memory.
 function Log.Mem() return cur end
--- The circles a Ledger view reads (3.8.7, LedgerCircle.lua), in memory,
+-- The circles a Ledger view reads (3.9.0, LedgerCircle.lua), in memory,
 -- never written: "guild" the open guild's, "allies" your own circle
 -- (your characters, and allies from step 4), "all" both. Empty when the
 -- log is off.
@@ -1563,7 +1563,7 @@ function Log.Circles(view)
 end
 
 -- Run fn(...) with your own circle (allies:<faction>) as the one the
--- exchange's functions mean (3.8.7, AlliesSync.lua): Events, Have,
+-- exchange's functions mean (3.9.0, AlliesSync.lua): Events, Have,
 -- Missing, Lacking, File, Fold, Close... then the guild's again. File
 -- admits any originator here: the caller has checked the sender is an
 -- accepted ally and the originator theirs. Returns fn's results, or nil
@@ -1616,7 +1616,7 @@ end
 
 -- A switch your events go by changed (guild sharing, sharing with
 -- allies): this session's share ends in both circles and a new session
--- starts, numbered from 1, so neither circle ever has a gap (3.8.7).
+-- starts, numbered from 1, so neither circle ever has a gap (3.9.0).
 function Log.SwitchChanged()
     if not (state.decided and store) then return end
     if cur then pcall(EndHere, cur) end

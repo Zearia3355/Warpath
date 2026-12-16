@@ -45,7 +45,7 @@ class Boot(unittest.TestCase):
         for cmd in ("", "help", "help all", "zone", "zone test", "share status", "debug",
                     "debug kills", "debug haze", "map", "map", "history", "history",
                     "trail 90", "trail 1h", "memory 14", "roads 2.5", "icons 100",
-                    "overlay test", "grudges", "chronicle chat", "nonsense"):
+                    "overlay test", "grudges", "chronicle chat", "replay", "replay", "replay 3", "nonsense"):
             with self.subTest(cmd=cmd):
                 wow.run(f'SlashCmdList.WARPATH({cmd!r:s})'.replace("'", '"'))
 

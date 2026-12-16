@@ -144,7 +144,7 @@ function Seed.Run(c)
 end
 
 ---------------------------------------------------------------------------
--- The wilds seed (3.8.7): this character's past deaths to the wilds as
+-- The wilds seed (3.9.0): this character's past deaths to the wilds as
 -- wilds events (LogPack version 2), so a circle's Wilds page has them. A
 -- seed of its own beside the first one, which it never touches: the same
 -- originator (name@"seed"), session Log.WILDS_SEED, numbered by time, and

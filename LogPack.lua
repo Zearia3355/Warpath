@@ -19,7 +19,7 @@
 -- at most 62), then tier (multi-kill) and extra (kill: feat; death: the
 -- streak it ended).
 --
--- Version 2 (3.8.7, P.WILDS): a death to the wilds (a creature, a fall,
+-- Version 2 (3.9.0, P.WILDS): a death to the wilds (a creature, a fall,
 -- drowning, fatigue), yours alone: map, x and y as version 1, your level
 -- as one digit as version 1, then how ("beast", "fall", "drown",
 -- "fatigue" or "" when not recorded), the cause (the creature's name),
@@ -39,7 +39,7 @@ local MAXV = 2 ^ 40
 local floor, concat, byte, sub = math.floor, table.concat, string.byte, string.sub
 
 P.EV, P.PEOPLE, P.FOLD = 1, 1, 1 -- format versions written by this release
-P.WILDS = 2                        -- the wilds event's version (3.8.7)
+P.WILDS = 2                        -- the wilds event's version (3.9.0)
 P.TOP = 50                         -- exact per-enemy counts kept in a fold
 P.CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 P.FEATS = { "grudge", "nemesis", "payback", "guardian", "clutch", "outnum", "underdog", "comeback",

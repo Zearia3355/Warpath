@@ -1,5 +1,5 @@
 -- Warpath: AlliesSync
--- What allies exchange once paired (3.8.7, docs/design/allies.md, "What is
+-- What allies exchange once paired (3.9.0, docs/design/allies.md, "What is
 -- sent", "How it travels"): each side's own events, both ways, by
 -- whisper, never passed on. Your whole record goes (detail, folds, the
 -- seed, deaths to the wilds), as ranges against what the ally says they

@@ -1,5 +1,5 @@
 -- Warpath: LedgerCircle
--- The Ledger's figures for a circle (3.8.7, docs/design/allies.md, "Every
+-- The Ledger's figures for a circle (3.9.0, docs/design/allies.md, "Every
 -- field the log carries is used on a page"): the guild's, your allies'
 -- or both together, from the war log (Log.lua), in the shape Ledger.Stats
 -- gives a character, so every spread draws a circle with its own code.
@@ -323,7 +323,7 @@ function LC.Build(circles)
     local by, order = {}, {}
     for _, c in ipairs(circles) do
         for _, o in ipairs(c.origins) do
-            -- 3.8.7: in your own circle, only yours and accepted allies'
+            -- 3.9.0: in your own circle, only yours and accepted allies'
             -- not hidden from your pages (AlliesSync.Shown)
             if not c.forgot[o.norm] and (not ns.AlliesSync or ns.AlliesSync.Shown(c, o, true)) then
                 local b = by[o.key]

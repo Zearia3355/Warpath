@@ -47,10 +47,10 @@
 --                "unknown"), races (or "unknown"), guilds (or "none")
 --   s.wilds      total, unrecorded, causes = { { cause, how, kind, n } } (most
 --                first), lands = { [mapID] = n }, hours = { [h] = n },
---                spots = { { n, place, map, who } } (3.8.7: the deadliest
+--                spots = { { n, place, map, who } } (3.9.0: the deadliest
 --                spots, most first: deaths in one named place, or within
 --                SPOT_YARDS of each other where there's no name; who is
---                the character's key in the account view), takers (3.8.7,
+--                the character's key in the account view), takers (3.9.0,
 --                circles only: { { name, n } }, most first)
 --   s.guild      first (earliest pin), mates = { { name, full, kills,
 --                deaths, victims = { { n, c, t } }, level, class, rank, note,
@@ -324,8 +324,8 @@ local function TopTen(counts, info)
     return list
 end
 
--- The deadliest spots (3.8.7): deaths grouped by who and named place, or
--- where there's no name (a road, a death before 3.8.7) by who, map and a
+-- The deadliest spots (3.9.0): deaths grouped by who and named place, or
+-- where there's no name (a road, a death before 3.9.0) by who, map and a
 -- spot within SPOT_YARDS of the group's first death. list: { { map, x, y,
 -- place, t, who } }. Returns the groups, most deaths first (then the
 -- newest), at most five.
@@ -437,7 +437,7 @@ end
 -- their old pins are left out, so nothing counts twice. Guild lands and
 -- hours leave out kills marked shared; each row counts them.
 -- Pins from a group member who isn't on the guild roster (g.ng, guild
--- sync) are on the map but never the guild's, nor (3.8.7) pins from a
+-- sync) are on the map but never the guild's, nor (3.9.0) pins from a
 -- guild you were in before (ns.FromGuild).
 -- former: a former guild's figures (Log.Former's T), read only: its log
 -- alone, no pins, no roster; class and level as the log saved them.
@@ -518,7 +518,7 @@ local function Guild(db, me, roster, former)
     return g
 end
 
--- A former guild's page (3.8.7): its saved log, read only. nil when it
+-- A former guild's page (3.9.0): its saved log, read only. nil when it
 -- can't be read.
 function Ledger.Former(id)
     local f = ns.Log and ns.Log.Former and ns.Log.Former(id)

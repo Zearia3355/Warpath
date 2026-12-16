@@ -20,7 +20,7 @@ local G = {
               sheet = { 92, 278, 498 }, win = { 94, 282, 496 }, cord = 489,
               head = 300, first = 326, step = 25, pad = 22, max = 6, name = 108, count = 482,
               note = 22, noteLh = 18, notePx = 15,
-              -- 3.8.7: under the causes (and the note), who the wilds take
+              -- 3.9.0: under the causes (and the note), who the wilds take
               -- most (circles) and the deadliest spot, `gap` px apart
               gap = 6 },
     where = { sheet = { 592, 146, 1002, 452 }, win = { 594, 150, 1000, 448 }, cord = { 993, 156, 442 },
@@ -33,7 +33,7 @@ local G = {
                head = 160, first = 186, step = 24, name = 606, slain = 940, fallen = 978,
                sub = 466, strip = { 612, 990, 556, 56 }, line = 600 },
     emblem = { foot = 650, air = 8, h = 192 },
-    -- 3.8.7: former guilds under the roster (tools/design/allies/mock.py's
+    -- 3.9.0: former guilds under the roster (tools/design/allies/mock.py's
     -- `former`): the sub-head `head` below the frame's foot, each guild's
     -- name `name` below it and `step` apart, its riders and dates `detail`
     -- under the name, the arrow's square at `arrow`. With former guilds the
@@ -468,7 +468,7 @@ local function LayMates(guild, max)
         if e.me then r.pointer:Set(false, g.band[1] + 1, y - 2) end
         LG.SetTile(r.tile, e.class, g.tile, y - 17, 22)
         local w = r.name:Set(LG.Name(e.name) or e.name, e.class, e.level, g.name, y, g.slain - 40 - g.name - 40)
-        -- 3.8.7: "(you)" in rubric, or a row's tag ("ally" on All) faded
+        -- 3.9.0: "(you)" in rubric, or a row's tag ("ally" on All) faded
         r.you:SetShown((e.me or e.tag) and true or false)
         if e.me or e.tag then
             Set(r.you, e.me and "(you)" or ("(" .. e.tag .. ")"))
@@ -485,7 +485,7 @@ local function LayMates(guild, max)
             Set(r.detail, detail)
             if Wpx(r.detail) > win[3] - 8 - g.name then detail = REACHED end
         end
-        if e.detail then detail = e.detail end -- the Allies page's own (3.8.7)
+        if e.detail then detail = e.detail end -- the Allies page's own (3.9.0)
         Set(r.detail, detail)
         Put(r.detail, g.name, y + 17, "l", ch, ox, oy)
         if e.ask or e.wait then
@@ -610,11 +610,11 @@ local function LayBack(foot)
     return foot + F.back + 34
 end
 
--- 3.8.7: the spread's words in each circle (Claude's call on the wording;
+-- 3.9.0: the spread's words in each circle (Claude's call on the wording;
 -- Allies and All are greyed until allies exist).
 local CIRCLE7 = {
     guild = { "The Guild's War", "The Guild's Lands", "The guild's hours", "No word from the guild yet." },
-    -- 3.8.7, the approved mocks' words (tools/design/allies/mock.py)
+    -- 3.9.0, the approved mocks' words (tools/design/allies/mock.py)
     allies = { "Allies at War", "Allied Lands", "Allied hours", "No word from allies yet.",
         "Your allies' war log", "Each ally's war, as they sent it." },
     all = { "All at War", "All Our Lands", "All our hours", "No word yet.",

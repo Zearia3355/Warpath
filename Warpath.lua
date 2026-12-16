@@ -54,7 +54,7 @@ local C = {
     STROKE_MAX      = 300,     -- points per walking stroke
     RUN_MAX         = 1200,    -- points per corpse run or flight
     SIMPLIFY_TOL    = 0.0015,  -- map units; trail simplification tolerance
-    KEEP_HOURS      = 24,      -- trail history kept (replay window)
+    KEEP_HOURS      = 24,      -- trail history kept on the map (campaigns keep their own: Path.lua)
     GW = 96, GH = 64,  -- travel heat grid
     SW = 48, SH = 32,  -- sighting heat grid
     ROAD_COOLDOWN   = 300,     -- seconds before the same stretch counts another pass
@@ -121,7 +121,6 @@ local C = {
     AVENGE_WINDOW   = 300,
     AVENGE_RADIUS   = 0.10,
     GRUDGE_COOLDOWN = 60,
-    REPLAY_SECONDS  = 20,
     AIR_STEP        = 30,      -- yards between the points of a flight leg (3.8)
     AIR_SNAP        = 100,     -- a flight this close to a leg flies that leg
     AIR_SHOW        = 2,       -- a leg is fully etched once flown on about two days...
@@ -198,7 +197,7 @@ local C = {
         iconScale = 100, overlaySize = "medium",
         groundScreen = true, groundChat = true, groundAfter = 2,
         guildHaze = true, shareHistory = true, selfChat = true, trailMin = 720, -- 3.8: trail 12 h (was 1 h)
-        allyShare = true, allyAlts = true, allyOne = false, allyAsk = true }, -- 3.8.7: allies
+        allyShare = true, allyAlts = true, allyOne = false, allyAsk = true }, -- 3.9.0: allies
     GRUDGE_DEFAULTS = { alert = true, again = 1, map = true, plates = true, auto = "offer", after = 1 },
     SHOT_DEFAULTS = { on = true, mode = "all", card = "text", delay = 0.5, combat = true },
 }

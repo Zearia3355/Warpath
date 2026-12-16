@@ -1,24 +1,24 @@
 # Warpath open items
 
-## 3.8.7-test1 (allies step 1): built on branch `friends`, not in the game yet
+## 3.9.0-test3 (allies step 1): built on branch `friends`, merged into 3.9.0-test3, not in the game yet
 
-What it is: `docs/design/allies.md` (step 1) and `how-it-works.md` (The guild war log, 3.8.7). To check in game on Lethality:
+What it is: `docs/design/allies.md` (step 1) and `how-it-works.md` (The guild war log, 3.9.0). To check in game on Lethality:
 - The Guild spread: EcIipse's page without Thundertotem's people; "Former guilds" under the roster lists Thundertotem Waterhole (10 riders, November 16 to December 14); its arrow opens Thundertotem's page with "Back to EcIipse", and back.
 - Rows on Thundertotem's page have no class icons (its log never saved them); EcIipse's do, and keep them from now on.
 - `/reload` after a kill: no "your own war log" line in chat; the kill is still on EcIipse's page.
 - Game text runs ~11% wider: the former guild's name and its riders line must stay left of the arrow.
 
-### Step 1b, the Ledger in circles: built on branch `friends`, not in the game yet
+### Step 1b, the Ledger in circles: built on branch `friends`, merged into 3.9.0-test3, not in the game yet
 
-What it is: `docs/design/allies.md` (step 1b) and `how-it-works.md` (3.8.7 allies step 1b). Renders from Lethality's real data: `tools/design/allies/render1b.py` (`tools/out/design/allies/1b_*.png`, `1b_sheet.png`). Needs a full restart (new file `LedgerCircle.lua`). To check in game:
+What it is: `docs/design/allies.md` (step 1b) and `how-it-works.md` (3.9.0 allies step 1b). Renders from Lethality's real data: `tools/design/allies/render1b.py` (`tools/out/design/allies/1b_*.png`, `1b_sheet.png`). Needs a full restart (new file `LedgerCircle.lua`). To check in game:
 - The switch's two rows at Friz 13 (75%): readable? Guild pressed in reads as chosen, not lit.
 - Every spread in Guild on Lethality (EcIipse's log is small; Thundertotem's is the rich one, but it's a former guild now): no row says "none" for something the guild can't know; the gaps close.
-- A death to a creature with a guildmate on 3.8.7: nothing in chat, no pin, no ground warning; it shows on their Wilds in Guild. With a guildmate on 3.8.6: their Guild's War deaths don't change.
+- A death to a creature with a guildmate on 3.9.0: nothing in chat, no pin, no ground warning; it shows on their Wilds in Guild. With a guildmate on 3.8.6: their Guild's War deaths don't change.
 - Your past deaths to the wilds in the guild's Wilds after the first login (Lethality: 37, 34 of them not recorded).
 - Open for Joe: where the deadliest-spot line sits (left page under the causes), and its wording; the real log has no spot with three deaths yet, so the renders use made-up ones (`1b_6_*_madeup.png`).
 - Not built in 1b: the Allies page and pairing (step 3), allies' exchange (step 4, which turns `CIRCLES_ON` on).
 
-### Steps 3 and 4, allies: built on branch `friends`, not in the game yet
+### Steps 3 and 4, allies: built on branch `friends`, merged into 3.9.0-test3, not in the game yet
 
 What it is: `docs/design/allies.md` (steps 3 and 4) and `how-it-works.md` (Allies). Renders: `tools/design/allies/render_built.py`. Needs a full restart (new files `Allies.lua`, `AlliesSync.lua`, `ChronAllies.lua`). Whispers outside the guild have never been tried; the first time Joe tries an ally (both on this build, the ally not in EcIipse):
 - `/warpath allies status` on both before starting: "the offline line is hidden" or not (whether the chat filter registered).
@@ -28,6 +28,22 @@ What it is: `docs/design/allies.md` (steps 3 and 4) and `how-it-works.md` (Allie
 - Log out one of them, then `/reload` the other: no "No player named ..." line in chat for the greeting. Whisper that name yourself: the line shows.
 - Status after a session: "last refusal" (a code other than none means the client refused an ally whisper: tell Claude the code).
 - Long names: Accept and Decline clear the italic line; the Add button clears the switch.
+## Replay in the map window (3.9.0-test3): built on branch `replay`, not installed
+
+What's built: `how-it-works.md` (Replay); how and what's left: `docs/design/replay-build.md`. Planned to ship with 3.9.0 (backlog, Joe 2026-12-15), so the version label is provisional: the `friends` branch has also used 3.9.0-test3.
+
+Seen outside the game: renders beside the mock at six moments (first blood, the sixth kill, Bainekx striking back, the zeppelin crossing, the teleport, the end card) and the first and last frames beside the game's own maps, from Lethality's 26 November (`tools/harness/replay_render.py`, backup `savedvars-backup-2026-11-27-3.8.4-probe1`). Suite: `test_replay.py` 24, each proven by `mutate_replay.py` (27 caught).
+
+To check in game, in this order:
+- Is it smooth? About 40 tiles and up to 2,000 trail lines move each frame; worst tick seen in the harness is about 4,000 widget calls (re-thickening the old trail during a zoom). If it stutters: thinner re-thickening, then whole zones without a camera (`replay.md`).
+- Any visible jump at the start (from a zone, from a continent, from the world map, which only fades) or at the end, when the real map takes over?
+- Do the sounds play, obey the slider and Warpath's sound setting? `volumeOverride` is untested. Kits: 46, 956, 3090, 6595, 362252, 3226.
+- Explored areas on the replay's maps: same as the game's (unexplored parts dark)?
+- Entering combat, closing the map and changing it end it cleanly; the real map is usable after.
+- The bar: buttons, dragging the timeline, the volume slider (its thumb is the game's slider art), the check box; the Replay button beside the crossed swords, and after shift-dragging them.
+- Windowed and full-size map, and a Leatrix map: it fills the picture.
+- Fonts: Friz with a thick outline for the words that land; the end card's title in Morpheus.
+- Effects have no switch on the bar (`cfg.replay.fx` exists, default on).
 
 ## 3.8.5 "The chronicle": released 2026-11-28
 

@@ -19,7 +19,7 @@ local G = {
     -- the continent switch: the kit's (as the footer's), centred here
     switch = { cx = 296, cy = 155, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
     -- the picture ends 20 px above the key's baseline
-    -- 3.8.7: the print 5 px shorter and the key 5 px higher (446, 646 before),
+    -- 3.9.0: the print 5 px shorter and the key 5 px higher (446, 646 before),
     -- clear of the stacked switch, the 20 px between them kept
     map = { maxw = 410, maxh = 441, top = 180, cx = 296 },
     -- the landmass: the client's own rects of the continent's zones on it,
@@ -546,7 +546,7 @@ local function LayLand(ctx)
     P.title:Set(shown and (ns.MapName(id) or "?") or "", RCX, h.head, "m")
     local figs = { { l and l.kills or 0, "SLAIN HERE" }, { l and l.deaths or 0, "FALLEN HERE" }, { l and l.best or 0, "BEST STREAK" } }
     -- a circle knows only the streaks a death ended: no "0 best streak"
-    -- under kills; the other two close the gap (3.8.7)
+    -- under kills; the other two close the gap (3.9.0)
     if ctx.circle and (l and l.best or 0) <= 0 then figs[3] = nil end
     local third = (RR - R0) / #figs
     for i = 1, 3 do

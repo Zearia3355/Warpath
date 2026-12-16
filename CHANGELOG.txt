@@ -1,8 +1,10 @@
 Warpath changelog
 
 =====================================================================
-3.9.0-test1 "Battlegrounds" (test build, not released)
+3.9.0-test3 "Battlegrounds" (test build, not released)
 =====================================================================
+
+Includes 3.8.6.
 
 The chronicle's Battlegrounds tab
 - A new tab in the chronicle: Battlegrounds (or "BGs" if the long
@@ -29,42 +31,34 @@ The chronicle's Battlegrounds tab
 - Test builds only: the battleground probe (/warpath bgprobe) keeps
   recording, as in 3.8.6-probe3. It is taken out before release.
 
-Your saved data: everything you had is kept. Battleground matches are
-recorded from this version on (nothing before it can be recovered).
-They are saved per character; enemies met are kept account-wide.
-3.8.7
-=====================================================================
-
-Includes 3.8.6.
-
-Guild sharing
-- A guild you've left no longer counts on your new guild's page. Its
-  pins stay on your map until they fade.
-- The Guild page lists the guilds this character was in before, with
-  how many rode in each and when. Open one to read its war again.
-- Your own kills and deaths are now kept in a log of your own as well,
-  in a guild or not, so your record outlives any guild. Nothing in it
-  is sent to anyone yet.
-- The log now keeps each guildmate's class and level, so a former
-  guild's page shows them from now on.
-- Fixed: changing guild while logged in left gaps in the new guild's
-  log, so guildmates waited for kills that never came.
-- Fixed: after leaving a small guild, its other members' kills could be
-  copied into your new guild's log.
-
-The Ledger
-- Every Ledger page can now show your guild's war, not only yours. The
-  switch at the foot of the page has two rows: your character or all
-  your characters above, Guild below (Allies and All are greyed until
-  allies come). What the guild's log doesn't hold, like miles walked or
-  screenshots, isn't shown for the guild.
-- The Wilds for your guild: what killed your guildmates, where and at
-  what hour, and who the wilds take most.
-- A line for the deadliest spot: three deaths or more in one cave or
-  place ("fallen to the wilds four times in Jasperlode Mine").
-- Your deaths to creatures, falls and drowning now go in the guild's
-  log, with where they happened. They are never announced, never put on
-  the map and never counted as PvP deaths. Your past ones go in once.
+Replays
+- A Replay button sits beside Warpath's crossed swords on the world
+  map, wherever there is something to play. It plays your latest
+  campaign inside the map window itself: it starts from the map you
+  were looking at and ends on a whole zone's map, so it feels like
+  part of the game's map.
+- On a zone's map it plays your latest fight there and stays in that
+  zone. On a continent it follows you across zones, by zeppelin, boat,
+  hearthstone, portal and flight. A "Follow me" box switches between
+  the two without losing your place.
+- The camera moves like a film: it slows for fights, skips standing
+  still, and frames where you have been and where you are going.
+- Kills and deaths land: a flash, slashes, blood that stays on the
+  map, the name slamming in, a running streak. Dying drains the colour
+  until you are back on your feet. Falls are shown but not counted.
+- The game's own sounds, grim and few: an axe for a kill, a bell when
+  you die. A volume slider sits on the replay's bar, and Warpath's
+  sound setting turns them off.
+- The bar: play and pause, previous and next fight, a timeline you can
+  drag (with your kills, deaths and the zones you were in), speed
+  (half to four times) and close. Clicking the picture pauses.
+- A running count of slain and fallen, your streak, how long this life
+  has lasted and how far you went, and the names of everyone you
+  killed or who killed you, newest first. An end card with the totals.
+- /warpath replay plays your latest campaign the same way, opening the
+  map if it is closed. /warpath replay 3 plays the last 3 hours (up to
+  24). The old 20-second replay is gone.
+- Entering combat, closing the map or changing it ends a replay at once.
 
 Allies
 - Allies are players you share your war with in any guild or none.
@@ -72,7 +66,7 @@ Allies
   ally Name), or use "Add an ally..." on the Allies page. They see one
   line in chat and answer on their Allies page; once both agree, each
   gets the other's whole record, and kills and deaths from then on show
-  on your maps and in chat, as guildmates' do. Both of you need 3.8.7.
+  on your maps and in chat, as guildmates' do. Both of you need 3.9.0.
 - The Allies page is the Ledger's last page with Allies chosen
   (/warpath allies, or "Open my allies" in Settings). Requests wait at
   the top; click a name to whisper them, hide them from your pages or
@@ -81,28 +75,64 @@ Allies
   or grudges. Your other characters' are included unless you switch
   that off. Nothing is passed on: an ally of yours gets nothing of your
   guild's or your other allies'.
-- Every Ledger page can show Allies or All (guild and allies, each
-  fight counted once). Ground warnings count your allies' fighting.
-- Settings: Guild is now Sharing, with switches for your guild, your
-  allies, and "Let other players ask".
 - Whispers to players outside the guild haven't been tried in this game
   yet. If they don't get through, allies simply show "no answer yet";
   guild sharing works as before.
 
-- Fixed: My Lands no longer shows "0 best streak" for the guild.
-- A name's level no longer touches a long name.
+Grudges
+- Two pages: the enemy, and your own side. Switch at the foot.
+- You are warned, with a banner and a sound, when you see a grudge on
+  either side, and when one joins your group. With friendly nameplates
+  off, someone on your own side is noticed only when you target them or
+  put the mouse over them.
+- Anyone who kills you is offered as a grudge, from the first death.
+  The offer waits under the war table until you hold it or let it go.
+- Warpath fills in why you hold a grudge: killed you, won a roll, beat
+  you in a duel. Write your own note to replace it.
+- Fixed: names you typed in never matched the player. Now they do.
 
-- Your saved data: a log of your own is added, filled the first time
-  from your own kills and deaths in your guild logs. Deaths now also
-  save the name of the place you died in. Your past deaths to the wilds
-  are added to your guild's log once. Nothing you have is changed or
-  removed. Going back to 3.8.6 is safe; it ignores the new parts (and
-  drops the saved classes and levels).
-- Your allies list is added, kept for all your characters of a faction.
-  Nothing else is changed.
-- Guildmates need 3.8.7 to see deaths to the wilds; 3.8.6 keeps and
-  passes them on without counting them. Allies both need 3.8.7.
-- Needs a full restart (a new file).
+The Ledger and the guild
+- Every Ledger page can now show your guild, your allies, or all of
+  them (each fight counted once), not only you. The switch at the foot
+  of the page has two rows. What the log doesn't hold, like miles
+  walked or screenshots, shows only for you.
+- The Wilds for your guild and allies: what killed them, where and at
+  what hour, and who the wilds take most. Deaths to creatures, falls
+  and drowning go in the log with where they happened. They are never
+  announced, put on the map or counted as PvP deaths.
+- A line for the deadliest spot: three deaths or more in one place
+  ("fallen to the wilds four times in Jasperlode Mine").
+- A guild you've left no longer counts on your new guild's page. The
+  Guild page lists your former guilds; open one to read its war again.
+- Your own kills and deaths are kept in a log of your own as well, in a
+  guild or not, so your record outlives any guild.
+- The log now keeps each guildmate's class and level.
+- Ground warnings count your allies' fighting too.
+- Settings: Guild is now Sharing, with switches for your guild, your
+  allies, and "Let other players ask".
+- Fixed: changing guild while logged in left gaps in the new guild's
+  log, so guildmates waited for kills that never came.
+- Fixed: after leaving a small guild, its other members' kills could be
+  copied into your new guild's log.
+- Fixed: My Lands no longer shows "0 best streak" for the guild.
+
+Your saved data: your history, grudges and notes are all kept. Your
+grudge settings were put back to their defaults once (warnings and
+sounds on, offers from the first death); change them in Settings,
+Grudges. New from this version on:
+- battleground matches (nothing before it can be recovered), saved per
+  character, with enemies met kept account-wide;
+- each campaign's own copy of the way you went, a few KB each.
+  Campaigns from before this update can only be replayed if they are
+  under a day old when you log in;
+- a war log of your own, filled the first time from your own kills and
+  deaths in your guild logs, and your allies list;
+- the name of the place you died in. Your past deaths to the wilds are
+  added to the log once.
+Guildmates need 3.9.0 to see deaths to the wilds; 3.8.6 keeps and
+passes them on without counting them.
+
+Needs a full game restart (new files), not just /reload.
 
 =====================================================================
 3.8.6 "The guild's war log"

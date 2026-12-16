@@ -41,3 +41,6 @@ jobs:
           python tools/harness/test_logview.py
           python tools/harness/test_allies.py
           python tools/harness/test_grudges.py
+          python tools/harness/test_path.py
+          python tools/harness/test_replay_plan.py
+          python tools/harness/test_replay.py

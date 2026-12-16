@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Break ReplayPlan.lua one way at a time; test_replay_plan.py must notice each."""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+MUTANTS = [
+    ("fights aren't held", "Hold(HOLD[e.kind] * brisk, max(t, e.t))", "Hold(0, max(t, e.t))"),
+    ("many fights drag", "min(1, 14 / max(1, #ev)) ^ 0.6", "1"),
+    ("waiting isn't skipped", "elseif h.gap > 240 and not CITY[b.z] then", "elseif false then"),
+    ("towers are unknown", "{ zeppelin = TOWERS, boat = DOCKS }", "{ boat = DOCKS }"),
+    ("casts are ignored", "local spell = Cast(trips, A[3], B[3])", "local spell = nil"),
+    ("no graveyard flight", 'elseif b.k == "g" and Dist(A, B) > 80 then', "elseif false then"),
+    ("the camera isn't smoothed", "X, Y = Blur(X, 0.7, cuts), Blur(Y, 0.7, cuts)", ""),
+    ("a teleport isn't a cut", "for _, j in ipairs(jumps) do if u >= j then c = c + 1 end end", ""),
+    ("a stay leaves the zone", "local stay = S.stay and Plan.Rect(S.stay)", "local stay = nil"),
+    ("fights are no closer", "* 1.7 + 1150", "* 1.7 + 6000"),
+    ("names don't move up", "for i, o in ipairs(list) do if o == v then table.remove(list, i) break end end", "goto_ = nil"),
+]
+
+
+def main():
+    missed = 0
+    for name, a, b in MUTANTS:
+        with tempfile.TemporaryDirectory() as tmp:
+            at = Path(tmp) / "Warpath"
+            shutil.copytree(REPO, at, ignore=shutil.ignore_patterns(".git", ".claude", "tools", "docs"))
+            src = (at / "ReplayPlan.lua").read_text(encoding="utf-8")
+            assert src.count(a) == 1, (name, src.count(a))
+            (at / "ReplayPlan.lua").write_text(src.replace(a, b), encoding="utf-8", newline="\n")
+            run = subprocess.run([sys.executable, str(HERE / "test_replay_plan.py")], capture_output=True, text=True,
+                                 env={**os.environ, "WARPATH_ADDON": str(at), "WARPATH_NIGHT": ""})
+            caught = run.returncode != 0
+            missed += not caught
+            print("caught" if caught else "MISSED", "-", name)
+    sys.exit(1 if missed else 0)
+
+
+main()

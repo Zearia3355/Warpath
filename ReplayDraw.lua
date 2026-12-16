@@ -1,0 +1,826 @@
+-- Warpath: ReplayDraw
+-- The replay's map (docs/design/replay-build.md, The window): the game's own
+-- map art moved by the planned camera, the trail, blood and pins, you, and
+-- the impact effects. The words and panels over it are ReplayHud.lua; the
+-- window, the bar and the sound are Replay.lua.
+--
+-- Everything is laid out in stage units: 1002 across the map picture, as in
+-- the mock (tools/design/replay/paint.js), whatever the window's size. The
+-- camera gives the middle and the width in yards; k = 1002 / width turns
+-- yards into stage units.
+local ADDON, ns = ...
+local C = ns.C
+local Plan = ns.ReplayPlan
+
+local cfg
+ns.OnBind(function() cfg = ns.cfg end)
+
+local D = { W = 1002, ART = "Interface\\AddOns\\" .. ADDON .. "\\Art\\replay\\" }
+ns.ReplayDraw = D
+local W, ART = D.W, D.ART
+local floor, ceil, sin, cos, exp, abs = math.floor, math.ceil, math.sin, math.cos, math.exp, math.abs
+local min, max, sqrt, atan2 = math.min, math.max, math.sqrt, math.atan2
+local Clamp, Ease, Mix = Plan.Clamp, Plan.Ease, Plan.Mix
+
+local function C01(v) return v < 0 and 0 or v > 1 and 1 or v end
+-- A colour as the world is when the colour has drained out of it (a death):
+-- towards its own grey by V.drain.
+local V
+local function Tone(r, g, b)
+    local d = V.drain or 0
+    if d <= 0 then return r, g, b end
+    local l = 0.3 * r + 0.59 * g + 0.11 * b
+    return r + (l - r) * d, g + (l - g) * d, b + (l - b) * d
+end
+local function Rnd(i) local x = sin(i * 127.1 + 11.7) * 43758.5453 return x - floor(x) end
+local function Hex(s) return tonumber(s:sub(2, 3), 16) / 255, tonumber(s:sub(4, 5), 16) / 255, tonumber(s:sub(6, 7), 16) / 255 end
+D.C01, D.Rnd, D.Hex = C01, Rnd, Hex
+
+local UNIT = 8           -- yards in one unit of the old trail's frame
+local FRESH = 3.2        -- replay seconds a piece of trail stays bright
+local DASH, GAP = 50, 40 -- yards: flights and rides
+D.FRESH = FRESH
+
+-- Everything this file keeps: the frames, the pools, the plan being shown.
+V = { sheets = {}, free = {}, me = {} }
+D.V = V
+
+---------------------------------------------------------------------------
+-- Pools: textures, lines and words made once and reused each tick
+---------------------------------------------------------------------------
+
+local function Pool(frame, kind, layer, sub, blend)
+    return { f = frame, kind = kind, layer = layer or "ARTWORK", sub = sub or 0, blend = blend, n = 0, last = 0, list = {} }
+end
+D.Pool = Pool
+
+local function Take(p)
+    local n = p.n + 1
+    p.n = n
+    local o = p.list[n]
+    if not o then
+        if p.kind == "line" then
+            o = p.f:CreateLine(nil, p.layer, nil, p.sub)
+        elseif p.make then
+            o = p.make(p.f)
+        else
+            o = p.f:CreateTexture(nil, p.layer, nil, p.sub)
+        end
+        if p.blend then o:SetBlendMode(p.blend) end
+        p.list[n] = o
+    end
+    if n > p.last then o:Show() end
+    return o
+end
+D.Take = Take
+
+local function Done(p)
+    for i = p.n + 1, p.last do p.list[i]:Hide() end
+    p.last, p.n = p.n, 0
+end
+D.Done = Done
+
+-- A region centred on (x, y), w by h, in its frame's units, y down.
+local function Box(t, f, x, y, w, h)
+    t:ClearAllPoints()
+    t:SetPoint("CENTER", f, "TOPLEFT", x, -y)
+    t:SetSize(max(0.01, w), max(0.01, h))
+end
+D.Box = Box
+
+local function Seg(l, f, x1, y1, x2, y2, thick, r, g, b)
+    l:SetStartPoint("TOPLEFT", f, x1, -y1)
+    l:SetEndPoint("TOPLEFT", f, x2, -y2)
+    l:SetThickness(thick)
+    l:SetColorTexture(r, g, b, 1)
+end
+-- the same, in the world's colours of the moment
+local function Ink(l, f, x1, y1, x2, y2, thick, r, g, b)
+    r, g, b = Tone(r, g, b)
+    Seg(l, f, x1, y1, x2, y2, thick, r, g, b)
+end
+
+---------------------------------------------------------------------------
+-- Frames
+---------------------------------------------------------------------------
+
+-- root: the frame over the map picture; L: its frame level. Order, bottom
+-- to top: maps, old trail, blood, new trail, pins, you, effects. The
+-- screen layers (ReplayHud) sit above, from L + 20.
+function D.Build(root, L)
+    local stage = CreateFrame("Frame", nil, root)
+    stage:SetPoint("TOPLEFT", root, "TOPLEFT")
+    stage:SetFrameLevel(L + 1)
+    local world = CreateFrame("Frame", nil, stage)
+    world:SetFrameLevel(L + 2)
+    V.root, V.stage, V.world, V.L, V.SH = root, stage, world, L, 668
+    local function Layer(lv)
+        local f = CreateFrame("Frame", nil, world)
+        f:SetAllPoints(world)
+        f:SetFrameLevel(L + lv)
+        return f
+    end
+    V.plane = CreateFrame("Frame", nil, world)
+    V.plane:SetSize(1, 1)
+    V.plane:SetFrameLevel(L + 12)
+    V.blood = Pool(Layer(13), "tex")
+    local fresh = Layer(14)
+    V.case = Pool(fresh, "line", "ARTWORK", 0)
+    V.ink = Pool(fresh, "line", "ARTWORK", 1)
+    V.cross = Pool(fresh, "line", "OVERLAY", 0)
+    V.crossInk = Pool(fresh, "line", "OVERLAY", 1)
+    V.pins = Pool(Layer(15), "tex")
+    local you = Layer(16)
+    V.you = you
+    V.glow = you:CreateTexture(nil, "BACKGROUND")
+    V.glow:SetTexture(C.TEX_DOT)
+    V.glow:SetBlendMode("ADD")
+    V.arrow = you:CreateTexture(nil, "ARTWORK")
+    V.arrow:SetTexture(ART .. "arrow")
+    V.ride = you:CreateTexture(nil, "ARTWORK", nil, 1)
+    V.wings = you:CreateTexture(nil, "ARTWORK", nil, 2)
+    V.wings:SetTexture(ART .. "wings")
+    local fx = Layer(17)
+    V.fx = Pool(fx, "tex", "ARTWORK", 0)
+    V.add = Pool(fx, "tex", "OVERLAY", 0, "ADD")
+end
+
+function D.Layout()
+    local rw, rh = V.root:GetSize()
+    if not rw or rw < 10 or not rh or rh < 10 then return false end
+    V.SH = W * rh / rw
+    V.stage:SetScale(rw / W)
+    V.stage:SetSize(W, V.SH)
+    V.world:SetSize(W, V.SH)
+    return true
+end
+
+---------------------------------------------------------------------------
+-- The maps: one frame a map, its tiles at fixed places; the camera sets the
+-- frame's scale and one anchor
+---------------------------------------------------------------------------
+
+-- The game's explored areas, laid out as Blizzard's MapExplorationDataProvider
+-- does: a row's last tile is cut, its file the next power of two from 16.
+local function Explored(f, mapID, tw, th, mask, out)
+    if not (C_MapExplorationInfo and C_MapExplorationInfo.GetExploredMapTextures) then return end
+    local ok, list = pcall(C_MapExplorationInfo.GetExploredMapTextures, mapID)
+    if not ok or type(list) ~= "table" then return end
+    local function Part(size, tile, last)
+        if not last then return tile, tile end
+        local px = size % tile
+        if px == 0 then px = tile end
+        local file = 16
+        while file < px do file = file * 2 end
+        return px, file
+    end
+    for _, e in ipairs(list) do
+        if not e.isShownByMouseOver and e.fileDataIDs then
+            local wide, tall = ceil(e.textureWidth / tw), ceil(e.textureHeight / th)
+            for j = 1, tall do
+                local ph, fh = Part(e.textureHeight, th, j == tall)
+                for i = 1, wide do
+                    local pw, fw = Part(e.textureWidth, tw, i == wide)
+                    local file = e.fileDataIDs[(j - 1) * wide + i]
+                    if file then
+                        local t = f:CreateTexture(nil, "ARTWORK", nil, e.isDrawOnTopLayer and 1 or 0)
+                        t:SetSize(pw, ph)
+                        t:SetTexCoord(0, pw / fw, 0, ph / fh)
+                        t:SetPoint("TOPLEFT", f, "TOPLEFT", e.offsetX + tw * (i - 1), -(e.offsetY + th * (j - 1)))
+                        t:SetTexture(file, nil, nil, "TRILINEAR")
+                        t:AddMaskTexture(mask)
+                        out[#out + 1] = t
+                    end
+                end
+            end
+        end
+    end
+end
+
+local SOFT = { [1414] = "soft-west", [1415] = "soft-east" }
+
+local function Sheet(z)
+    local s = V.sheets[z]
+    if s ~= nil then return s or nil end
+    local files = C_Map.GetMapArtLayerTextures and C_Map.GetMapArtLayerTextures(z, 1)
+    local layers = C_Map.GetMapArtLayers and C_Map.GetMapArtLayers(z)
+    local L1 = layers and layers[1]
+    if not (files and L1 and #files > 0) then
+        V.sheets[z] = false
+        return nil
+    end
+    local LW, LH = L1.layerWidth or 1002, L1.layerHeight or 668
+    local tw, th = L1.tileWidth or 256, L1.tileHeight or 256
+    local f = CreateFrame("Frame", nil, V.world)
+    f:SetSize(LW, LH)
+    -- a soft edge: hides the map's torn border and lets a zone melt into
+    -- its continent; the continents' maps overlap in open sea
+    local mask = f:CreateMaskTexture()
+    mask:SetTexture(ART .. (SOFT[z] or "soft"), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(f)
+    local tiles, cols = {}, ceil(LW / tw)
+    for k, file in ipairs(files) do
+        local c, r = (k - 1) % cols, floor((k - 1) / cols)
+        local w, h = min(tw, LW - c * tw), min(th, LH - r * th)
+        if w > 0 and h > 0 then
+            local t = f:CreateTexture(nil, "BACKGROUND")
+            t:SetTexture(file, nil, nil, "TRILINEAR")
+            t:SetTexCoord(0, w / tw, 0, h / th)
+            t:SetSize(w, h)
+            t:SetPoint("TOPLEFT", f, "TOPLEFT", c * tw, -r * th)
+            t:AddMaskTexture(mask)
+            tiles[#tiles + 1] = t
+        end
+    end
+    Explored(f, z, tw, th, mask, tiles)
+    s = { f = f, z = z, tiles = tiles, r = Plan.Rect(z), LW = LW, grey = 0, files = files, tw = tw, th = th, LH = LH }
+    f:Hide()
+    s.shown = false
+    V.sheets[z] = s
+    return s
+end
+D.Sheet = Sheet
+
+-- The map as the game's window shows it, torn border and all: the same
+-- tiles with no soft edge, over the soft ones. Only for the seam: the map
+-- you started on, and the one the real map is set to as it ends.
+local function Bare(s, a)
+    if a <= 0.01 and not s.bareOn then return end
+    if not s.bare then
+        s.bare = {}
+        local cols = ceil(s.LW / s.tw)
+        for k, file in ipairs(s.files) do
+            local c, r = (k - 1) % cols, floor((k - 1) / cols)
+            local w, h = min(s.tw, s.LW - c * s.tw), min(s.th, s.LH - r * s.th)
+            if w > 0 and h > 0 then
+                local t = s.f:CreateTexture(nil, "BACKGROUND", nil, 1)
+                t:SetTexture(file, nil, nil, "TRILINEAR")
+                t:SetTexCoord(0, w / s.tw, 0, h / s.th)
+                t:SetSize(w, h)
+                t:SetPoint("TOPLEFT", s.f, "TOPLEFT", c * s.tw, -r * s.th)
+                s.bare[#s.bare + 1] = t
+                s.tiles[#s.tiles + 1] = t -- greys with the rest
+            end
+        end
+    end
+    for _, t in ipairs(s.bare) do
+        t:SetAlpha(a)
+        t:SetShown(a > 0.01)
+    end
+    s.bareOn = a > 0.01
+end
+
+local function Grey(s, v)
+    if abs(s.grey - v) < 0.02 and not (v == 0 and s.grey ~= 0) then return end
+    s.grey = v
+    for _, t in ipairs(s.tiles) do
+        if t.SetDesaturation then t:SetDesaturation(v) else t:SetDesaturated(v > 0.5) end
+    end
+end
+
+-- Which maps show, and how strongly: both continents (or a stay's one), the
+-- zone you're in fading in over the one before, a city's zone under it.
+local function Maps(S, u, cw, out, extra)
+    for i = #out, 1, -1 do out[i] = nil end
+    local m, prev = Plan.MapAt(S, u)
+    if S.stay then
+        local on = Plan.Rect(S.stay).on
+        if on ~= S.stay then out[#out + 1] = { on, 1 } end
+    else
+        out[#out + 1] = { 1414, 1 }
+        out[#out + 1] = { 1415, 1 }
+    end
+    local close = S.stay and 1 or Ease((21000 - cw) / 9000)
+    local came = prev and Ease((u - m.u) / 0.7) or 1
+    local function Add(z, a, bare)
+        if a <= 0.01 then return end
+        if Plan.CITY[z] then out[#out + 1] = { Plan.CITY[z], a } end
+        out[#out + 1] = { z, a, bare }
+    end
+    if prev and came < 1 then Add(prev.z, close) end
+    Add(m.z, close * came)
+    -- the seam: the map the replay began on (or hands over to) as the
+    -- game's window shows it, while the camera leaves it (or arrives)
+    if extra and extra.a > 0.01 then
+        -- on top of the rest, as the game's window shows it alone
+        for i = #out, 1, -1 do
+            local w = out[i]
+            if w[1] == extra.z then
+                table.remove(out, i)
+                out[#out + 1] = { w[1], w[2], extra.a }
+                return m
+            end
+        end
+        Add(extra.z, extra.a, 1)
+    end
+    return m
+end
+local wanted = {}
+
+local function DrawMaps(S, u, cam, k, X0, Y0, grey)
+    local m = Maps(S, u, cam.w, wanted, cam.extra)
+    local seen = {}
+    for i, w in ipairs(wanted) do
+        local s = Sheet(w[1])
+        if s then
+            local r = s.r
+            local x0, y0, ww, hh = X0 + r.x * k, Y0 + r.y * k, r.w * k, r.h * k
+            if x0 < W and y0 < V.SH and x0 + ww > 0 and y0 + hh > 0 and ww > 12 then
+                local sc = ww / s.LW
+                s.f:SetScale(sc)
+                s.f:ClearAllPoints()
+                s.f:SetPoint("TOPLEFT", V.world, "TOPLEFT", x0 / sc, -y0 / sc)
+                if s.level ~= i then s.f:SetFrameLevel(V.L + 2 + i) s.level = i end
+                s.f:SetAlpha(w[2])
+                if not s.shown then s.f:Show() s.shown = true end
+                Bare(s, w[3] or 0)
+                Grey(s, grey)
+                seen[s] = true
+            end
+        end
+    end
+    for _, s in pairs(V.sheets) do
+        if s and s.shown and not seen[s] then s.f:Hide() s.shown = false end
+    end
+    return m
+end
+
+---------------------------------------------------------------------------
+-- The trail
+---------------------------------------------------------------------------
+
+-- Each piece of the way, in the order it's walked: its ends (yards), when
+-- its end is reached (u), and how it's drawn (w on foot, g a ghost, f a
+-- flight, d on deck). Flights and rides are cut into dashes by distance.
+local function Cut(S)
+    local walk, dash = {}, {}
+    for _, s in ipairs(S.st) do
+        local p, k0 = s.p, s.k == "f" and "f" or s.k == "g" and "g" or "w"
+        local run = 0
+        for i = 2, #p do
+            local A, B = p[i - 1], p[i]
+            local kind = (k0 == "w" and Plan.Aboard(s, i)) and "d" or k0
+            local seg = { A = A, B = B, s = s, kind = kind, u = Plan.When(S, B[3]) }
+            local len = sqrt((B[1] - A[1]) ^ 2 + (B[2] - A[2]) ^ 2)
+            if kind == "f" or kind == "d" then
+                seg.run = run
+                local bits, d = {}, 0
+                while d < len do
+                    local at = (run + d) % (DASH + GAP)
+                    local stop = at < DASH and min(len, d + DASH - at) or nil
+                    if stop then
+                        bits[#bits + 1] = { d / len, stop / len }
+                        d = stop + 0.01
+                    else
+                        d = d + (DASH + GAP - at)
+                    end
+                end
+                seg.bits = bits
+                run = run + len
+                dash[#dash + 1] = seg
+            else
+                walk[#walk + 1] = seg
+            end
+        end
+    end
+    for _, list in ipairs({ walk, dash }) do
+        for i, seg in ipairs(list) do seg.n = i end
+        table.sort(list, function(a, b) if a.u ~= b.u then return a.u < b.u end return a.n < b.n end)
+    end
+    return walk, dash
+end
+
+local OLD = { w = { 0.37, 0.11, 0.06 }, g = { 0.50, 0.58, 0.60 } }
+local BLUE, GOLD, CASE = { Hex("#4a78e0") }, { Hex("#e0b04a") }, { Hex("#2c1a0c") }
+
+local function Width(cw) return Clamp(2.6 + 1440 / cw, 2.6, 5.2) end
+
+local function Line()
+    local l = table.remove(V.free)
+    if not l then l = V.plane:CreateLine(nil, "ARTWORK") end
+    l:Show()
+    return l
+end
+
+-- An old piece: thin and quiet, in the trail's own frame (UNIT yards a unit)
+local function ShowOld(seg)
+    local A, B, ps = seg.A, seg.B, V.ps
+    if seg.kind == "w" or seg.kind == "g" then
+        local l = Line()
+        l:SetDrawLayer("ARTWORK", 2)
+        local c = OLD[seg.kind]
+        Ink(l, V.plane, A[1] / UNIT, A[2] / UNIT, B[1] / UNIT, B[2] / UNIT, 2.6 / ps, c[1], c[2], c[3])
+        seg.lines = { l }
+    else
+        local lw, c = V.lw * 0.8, seg.kind == "f" and BLUE or GOLD
+        local lines = {}
+        for _, b in ipairs(seg.bits) do
+            local x1, y1 = Mix(A[1], B[1], b[1]) / UNIT, Mix(A[2], B[2], b[1]) / UNIT
+            local x2, y2 = Mix(A[1], B[1], b[2]) / UNIT, Mix(A[2], B[2], b[2]) / UNIT
+            local cl, il = Line(), Line()
+            cl:SetDrawLayer("ARTWORK", 0)
+            il:SetDrawLayer("ARTWORK", 1)
+            Ink(cl, V.plane, x1, y1, x2, y2, (lw + 3) / ps, CASE[1], CASE[2], CASE[3])
+            Ink(il, V.plane, x1, y1, x2, y2, lw / ps, c[1], c[2], c[3])
+            lines[#lines + 1] = cl
+            lines[#lines + 1] = il
+        end
+        seg.lines = lines
+    end
+end
+
+local function HideOld(seg)
+    for _, l in ipairs(seg.lines or {}) do
+        l:Hide()
+        V.free[#V.free + 1] = l
+    end
+    seg.lines = nil
+end
+
+-- Line thickness is in the frame's units: set again when the zoom has moved.
+local function Rethick()
+    local ps, lw = V.ps, V.lw * 0.8
+    for _, list in ipairs({ V.walk, V.dash }) do
+        local n = list == V.walk and V.wp or V.dp
+        for i = 1, n do
+            local seg = list[i]
+            local lines = seg.lines
+            if lines then
+                if seg.kind == "w" or seg.kind == "g" then
+                    lines[1]:SetThickness(2.6 / ps)
+                else
+                    for j = 1, #lines, 2 do
+                        lines[j]:SetThickness((lw + 3) / ps)
+                        lines[j + 1]:SetThickness(lw / ps)
+                    end
+                end
+            end
+        end
+    end
+    V.psSet = ps
+end
+
+-- The old trail greys with the world (a death), in steps.
+local function Retone()
+    for _, list in ipairs({ V.walk, V.dash }) do
+        local n = list == V.walk and V.wp or V.dp
+        for i = 1, n do
+            local seg = list[i]
+            local lines = seg.lines
+            if lines then
+                if seg.kind == "w" or seg.kind == "g" then
+                    local c = OLD[seg.kind]
+                    lines[1]:SetColorTexture(Tone(c[1], c[2], c[3]))
+                else
+                    local c = seg.kind == "f" and BLUE or GOLD
+                    for j = 1, #lines, 2 do
+                        lines[j]:SetColorTexture(Tone(CASE[1], CASE[2], CASE[3]))
+                        lines[j + 1]:SetColorTexture(Tone(c[1], c[2], c[3]))
+                    end
+                end
+            end
+        end
+    end
+    V.toneSet = V.drain
+end
+
+-- Old pieces show once they're FRESH seconds old (flights and rides at
+-- once: they're dashed, not bright); seeking back hides them again.
+local function Pass(list, key, delay, u)
+    local n = V[key]
+    while list[n + 1] and list[n + 1].u + delay <= u do
+        n = n + 1
+        ShowOld(list[n])
+    end
+    while n > 0 and list[n].u + delay > u do
+        HideOld(list[n])
+        n = n - 1
+    end
+    V[key] = n
+end
+
+-- The newest trail, redrawn each tick: a dark casing and a bright line
+-- that cools as it ages, the last piece reaching you.
+local function DrawFresh(u, t, me, k, X0, Y0, heat)
+    local lw = V.lw
+    local walk = V.walk
+    local drawn = 0
+    for j = V.wp + 1, #walk do
+        local seg = walk[j]
+        local A, B = seg.A, seg.B
+        if A[3] > t or drawn > 260 then break end
+        local bx, by
+        if B[3] <= t then
+            bx, by = B[1], B[2]
+        elseif me.s == seg.s and not me.h then
+            bx, by = me.x, me.y
+        else
+            local f = C01((t - A[3]) / max(0.01, B[3] - A[3]))
+            bx, by = Mix(A[1], B[1], f), Mix(A[2], B[2], f)
+        end
+        local fr = seg.u > u and 1 or Ease(1 - (u - seg.u) / FRESH)
+        local x1, y1, x2, y2 = X0 + A[1] * k, Y0 + A[2] * k, X0 + bx * k, Y0 + by * k
+        if not ((x1 < -20 and x2 < -20) or (x1 > W + 20 and x2 > W + 20) or (y1 < -20 and y2 < -20)
+            or (y1 > V.SH + 20 and y2 > V.SH + 20)) then
+            local w = Mix(1.7, lw + 2, fr)
+            local cr, cg, cb, r, g, b
+            if seg.kind == "g" then
+                cr, cg, cb = 0.275, 0.33, 0.353
+                if fr > 0.05 then r, g, b = 0.847, 0.925, 0.96 else r, g, b = 0.624, 0.694, 0.702 end
+            else
+                cr, cg, cb = (70 - fr * 30) / 255, (40 - fr * 22) / 255, (20 - fr * 10) / 255
+                r, g, b = (122 + fr * 118) / 255, (30 + fr * (34 + heat * 14)) / 255, (20 + fr * 4) / 255
+            end
+            Ink(Take(V.case), V.world, x1, y1, x2, y2, w + Mix(1.8, 3.2, fr), cr, cg, cb)
+            Ink(Take(V.ink), V.world, x1, y1, x2, y2, w, r, g, b)
+            drawn = drawn + 1
+        end
+    end
+    -- a flight or ride under way: its dashes up to you
+    local seg = V.dash[V.dp + 1]
+    if seg and seg.A[3] <= t and seg.B[3] > t and not me.h then
+        local A, B = seg.A, seg.B
+        local f = C01((t - A[3]) / max(0.01, B[3] - A[3]))
+        local c = seg.kind == "f" and BLUE or GOLD
+        for _, b in ipairs(seg.bits) do
+            if b[1] < f then
+                local e = min(b[2], f)
+                local x1, y1 = X0 + Mix(A[1], B[1], b[1]) * k, Y0 + Mix(A[2], B[2], b[1]) * k
+                local x2, y2 = X0 + Mix(A[1], B[1], e) * k, Y0 + Mix(A[2], B[2], e) * k
+                Ink(Take(V.case), V.world, x1, y1, x2, y2, lw * 0.8 + 3, CASE[1], CASE[2], CASE[3])
+                Ink(Take(V.ink), V.world, x1, y1, x2, y2, lw * 0.8, c[1], c[2], c[3])
+            end
+        end
+    end
+end
+
+-- Crossings stay on the map as a dashed gold line.
+local function DrawCrossings(S, u, k, X0, Y0)
+    for _, h in ipairs(S.hops) do
+        if (h.kind == "zeppelin" or h.kind == "boat") and u >= h.u0 then
+            local f = Ease((u - h.u0) / max(0.01, h.u1 - h.u0))
+            local ax, ay = X0 + h.A[1] * k, Y0 + h.A[2] * k
+            local bx, by = X0 + Mix(h.A[1], h.B[1], f) * k, Y0 + Mix(h.A[2], h.B[2], f) * k
+            local len = sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
+            local n = floor(len / 17)
+            for i = 0, min(n, 160) do
+                local a, b = i * 17 / max(len, 1), min(1, (i * 17 + 9) / max(len, 1))
+                local x1, y1, x2, y2 = Mix(ax, bx, a), Mix(ay, by, a), Mix(ax, bx, b), Mix(ay, by, b)
+                if not ((x1 < 0 and x2 < 0) or (x1 > W and x2 > W) or (y1 < 0 and y2 < 0) or (y1 > V.SH and y2 > V.SH)) then
+                    Ink(Take(V.cross), V.world, x1, y1, x2, y2, 6, CASE[1], CASE[2], CASE[3])
+                    Ink(Take(V.crossInk), V.world, x1, y1, x2, y2, 3, GOLD[1], GOLD[2], GOLD[3])
+                end
+            end
+        end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Pins, blood and you
+---------------------------------------------------------------------------
+
+local SPLAT = { "splat1", "splat2", "splat3" }
+
+-- a pin drops in: big, then settles with a small bounce
+local function Drop(a, from, fx)
+    if not fx then return 1 end
+    if a < 0.1 then return Mix(from, 1, (a / 0.1) ^ 2) end
+    return 1 + 0.35 * exp(-(a - 0.1) * 7) * sin((a - 0.1) * 26)
+end
+
+local function DrawMarks(S, u, k, X0, Y0, e0, fx)
+    for i = 1, V.evN do
+        local e = S.ev[i]
+        local x, y, a = X0 + e.px * k, Y0 + e.py * k, u - e.u
+        if x > -60 and x < W + 60 and y > -60 and y < V.SH + 60 then
+            if fx and e.kind ~= "fall" then
+                local t = Take(V.blood)
+                t:SetTexture(ART .. SPLAT[floor(e.t) % 3 + 1])
+                local s = (e.kind == "kill" and 70 or 96) * C01(a / 0.07)
+                Box(t, V.blood.f, x, y, s, s)
+                t:SetRotation((e.t % 997) / 997 * 6.283)
+                local r, g, b = Tone(Hex(e.kind == "kill" and "#7c0f0a" or "#3c0806"))
+                t:SetVertexColor(r, g, b, Mix(0.8, 0.42, Ease(a / 3)))
+            end
+            local t = Take(V.pins)
+            local s = (e == e0 and a < 2 and 15 or 11) * 1.75 * Drop(a, 5, fx)
+            if e.kind == "kill" then
+                t:SetTexture(C.TEX_BLADES)
+                t:SetTexCoord(0, 1, 0, 1)
+                t:SetVertexColor(1, 1, 1, fx and C01(a / 0.05) or 1)
+            elseif e.kind == "death" then
+                t:SetTexture(C.TEX_SKULL)
+                t:SetTexCoord(0, 1, 0, 1)
+                t:SetVertexColor(1, 1, 1, fx and C01(a / 0.05) or 1)
+            else
+                t:SetTexture(C.TEX_RAID)
+                t:SetTexCoord(0.5, 0.75, 0.25, 0.5)
+                t:SetVertexColor(0.72, 0.72, 0.72, fx and C01(a / 0.05) or 1)
+                s = s * 0.75
+            end
+            Box(t, V.pins.f, x, y, s, s)
+        end
+    end
+end
+
+local function DrawYou(u, me, k, X0, Y0, e0, age, heat)
+    local x, y = X0 + me.x * k, Y0 + me.y * k
+    local h, port = me.h, me.h and (me.h.kind == "hearth" or me.h.kind == "teleport")
+    local arrow, ride, wings, glow = V.arrow, V.ride, V.wings, V.glow
+    arrow:Hide() ride:Hide() wings:Hide() glow:Hide()
+    if (h and (h.kind == "zeppelin" or h.kind == "boat")) or me.deck then
+        local s = me.deck and 0.75 or 1.15
+        ride:SetTexture(ART .. ((h and h.kind == "boat") and "boat" or (not h and V.rideKind) or "zeppelin"))
+        if cos(me.a) < 0 then ride:SetTexCoord(1, 0, 0, 1) else ride:SetTexCoord(0, 1, 0, 1) end
+        Box(ride, V.you, x, y - 20 + sin(u * 3) * 3, 84 * s, 84 * s)
+        ride:Show()
+    elseif me.s and me.s.k == "f" then
+        Box(wings, V.you, x, y, 48, 48 * (0.75 + 0.25 * sin(u * 14)))
+        wings:SetRotation(-me.a)
+        wings:Show()
+    elseif h and h.kind == "spirit" then
+        glow:SetVertexColor(0.92, 0.96, 1, 1)
+        Box(glow, V.you, x, y, 64, 64)
+        glow:Show()
+    elseif not (e0 and e0.kind ~= "kill" and age < 0.9) and not (port and abs(me.f - 0.5) < 0.12) then
+        Box(arrow, V.you, x, y, 30, 30)
+        arrow:SetRotation(-me.a)
+        arrow:SetAlpha(me.s and me.s.k == "g" and 0.6 or 1)
+        arrow:Show()
+        if heat > 0 then
+            local r = 12 * (2 + heat * 0.35) * 2.4
+            glow:SetVertexColor(1, 0.59, 0.12, 0.3 + heat * 0.08)
+            Box(glow, V.you, x, y, r, r)
+            glow:Show()
+        end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Impact: a: seconds since it landed
+---------------------------------------------------------------------------
+
+local function Slash(x, y, a, s, ang)
+    if a < 0 or a > 0.5 then return end
+    local f = C01(a / 0.1)
+    local mid = -s + s * f
+    local t = Take(V.add)
+    t:SetTexture(ART .. "slash")
+    Box(t, V.add.f, x + cos(ang) * mid, y + sin(ang) * mid, max(1, 2 * s * f), s * 0.13)
+    t:SetRotation(-ang)
+    t:SetVertexColor(1, 0.95, 0.82, 1 - C01((a - 0.12) / 0.38))
+end
+
+local function Ring(x, y, a, reach, color, dur)
+    dur = dur or 0.7
+    if a < 0 or a > dur then return end
+    local t = Take(V.fx)
+    t:SetTexture(ART .. "ring")
+    local r = 8 + reach * (1 - exp(-a * 6))
+    Box(t, V.fx.f, x, y, r * 2.1, r * 2.1)
+    t:SetRotation(0)
+    local cr, cg, cb = Tone(Hex(color))
+    t:SetVertexColor(cr, cg, cb, 1 - a / dur)
+end
+
+local function Sparks(x, y, a, n, color, seed, reach)
+    if a < 0 or a > 0.8 then return end
+    local cr, cg, cb = Tone(Hex(color))
+    for i = 0, n - 1 do
+        local q = Rnd(seed + i) * 6.283
+        local v = reach * (0.35 + Rnd(seed + i + 9))
+        local r = v * (1 - exp(-a * 6))
+        local l = v * 0.22 * (1 - a / 0.8)
+        local t = Take(V.add)
+        t:SetTexture(ART .. "spark")
+        local mx, my = x + cos(q) * (r + l / 2), y + sin(q) * (r + l / 2) + a * a * 60
+        Box(t, V.add.f, mx, my, max(2, l * 1.6), 3 + Rnd(i) * 4)
+        t:SetRotation(-q)
+        t:SetVertexColor(cr, cg, cb, 1 - a / 0.8)
+    end
+end
+
+local function DrawImpact(e0, age, k, X0, Y0)
+    local x, y, q = X0 + e0.px * k, Y0 + e0.py * k, floor(e0.t) % 91
+    if e0.kind == "kill" then
+        local s = 250 + e0.run * 18
+        Slash(x, y, age, s, -0.62)
+        Slash(x, y, age - 0.09, s, 0.7)
+        Ring(x, y, age, 150 + e0.run * 22, "#ffd100")
+        Sparks(x, y, age, 18 + e0.run * 5, "#ffcf5a", q, 190)
+    elseif e0.kind == "death" then
+        Ring(x, y, age, 260, "#c01812", 0.9)
+        Ring(x, y, age - 0.12, 180, "#5d0a07", 0.9)
+        Sparks(x, y, age, 20, "#a3150f", q, 170)
+    else
+        Ring(x, y, age, 90, "#d9d2c2")
+        Sparks(x, y, age, 12, "#b9a583", q, 90)
+    end
+end
+
+-- the screen jolts, then settles
+local function Shake(a, s, f)
+    if a < 0 or a > 1.2 then return 0, 0 end
+    local o = s * exp(-a * 6.5)
+    return sin(a * f * 1.3 + 1) * o, cos(a * f) * o
+end
+
+---------------------------------------------------------------------------
+-- A plan, and a tick
+---------------------------------------------------------------------------
+
+-- Show plan S from the start: the trail's pieces are worked out once.
+function D.Load(S)
+    for _, list in ipairs({ V.walk or {}, V.dash or {} }) do
+        for _, seg in ipairs(list) do if seg.lines then HideOld(seg) end end
+    end
+    V.S, V.wp, V.dp, V.evN = S, 0, 0, 0
+    V.walk, V.dash = Cut(S)
+    V.psSet = nil
+    V.rideKind = "zeppelin"
+    for _, h in ipairs(S.hops) do if h.kind == "boat" then V.rideKind = "boat" end end
+    for _, s in pairs(V.sheets) do if s and s.shown then s.f:Hide() s.shown = false end end
+end
+
+-- The latest event at u (its index), found from the last one.
+local function EventsTo(S, u)
+    local n, ev = V.evN, S.ev
+    while ev[n + 1] and ev[n + 1].u <= u do n = n + 1 end
+    while n > 0 and ev[n].u > u do n = n - 1 end
+    V.evN = n
+    return ev[n]
+end
+D.EventsTo = EventsTo
+
+-- How grey the world is: from a death until you're back on your feet.
+function D.Drain(S, u, e0, age)
+    if not e0 or e0.kind == "kill" then return 0 end
+    local untilU = e0.u + 2.6
+    for _, s in ipairs(S.st) do
+        if s.k ~= "g" and s.p[1][3] > e0.t + 3 then
+            untilU = min(Plan.When(S, s.p[1][3]), e0.u + 5.5)
+            break
+        end
+    end
+    return Ease(age / 0.18) * Ease((untilU - u) / 0.5 + 0.02) * (e0.kind == "fall" and 0.75 or 1)
+end
+
+-- Draw the map at u through camera cam { x, y, w } (yards). Returns what
+-- the screen layers need: you, the latest event and its age, the zone.
+function D.Frame(u, cam)
+    local S = V.S
+    local fx = cfg.replay.fx ~= false
+    local me = Plan.You(S, u, V.me)
+    local t = me.t
+    local e0 = EventsTo(S, u)
+    local age = e0 and u - e0.u or 99
+    local push = (e0 and age < 1.6 and fx) and 1 + 0.05 * Ease(age / 1.6) * Ease((1.6 - age) * 3) or 1
+    local k = W / cam.w * push
+    local X0, Y0 = W / 2 - cam.x * k, V.SH / 2 - cam.y * k
+    local sx, sy = 0, 0
+    if fx and e0 then
+        local run = e0.run or 0
+        sx, sy = Shake(age, e0.kind == "kill" and 13 + min(5, run) * 2.5 or e0.kind == "death" and 24 or 9,
+            e0.kind == "death" and 22 or 36)
+    end
+    V.world:ClearAllPoints()
+    V.world:SetPoint("TOPLEFT", V.stage, "TOPLEFT", sx, -sy)
+    local drain = fx and D.Drain(S, u, e0, age) or 0
+    V.drain = drain
+    local m = DrawMaps(S, u, cam, k, X0, Y0, drain)
+    -- the old trail's frame: UNIT yards a unit, its origin the plane's
+    local ps = k * UNIT
+    V.ps, V.lw = ps, Width(cam.w)
+    V.plane:SetScale(ps)
+    V.plane:ClearAllPoints()
+    V.plane:SetPoint("TOPLEFT", V.world, "TOPLEFT", X0 / ps, -Y0 / ps)
+    Pass(V.walk, "wp", FRESH, u)
+    Pass(V.dash, "dp", 0, u)
+    if not V.psSet or abs(ps / V.psSet - 1) > 0.03 then Rethick() end
+    if abs(drain - (V.toneSet or 0)) > 0.08 or (drain == 0 and (V.toneSet or 0) ~= 0) then Retone() end
+    local heat = (fx and e0) and min(6, e0.run or 0) or 0
+    DrawFresh(u, t, me, k, X0, Y0, heat)
+    DrawCrossings(S, u, k, X0, Y0)
+    Done(V.case) Done(V.ink) Done(V.cross) Done(V.crossInk)
+    DrawMarks(S, u, k, X0, Y0, e0, fx)
+    Done(V.blood) Done(V.pins)
+    DrawYou(u, me, k, X0, Y0, e0, age, heat)
+    if fx and e0 and age < 1.2 then DrawImpact(e0, age, k, X0, Y0) end
+    Done(V.fx) Done(V.add)
+    local o = V.out or {}
+    V.out = o
+    o.me, o.e0, o.age, o.map, o.drain, o.heat, o.k, o.X0, o.Y0, o.fx = me, e0, age, m, drain, heat, k, X0, Y0, fx
+    return o
+end
+
+-- Forget the drawing (the replay ended): hide what was shown.
+function D.Clear()
+    for _, list in ipairs({ V.walk or {}, V.dash or {} }) do
+        for _, seg in ipairs(list) do if seg.lines then HideOld(seg) end end
+    end
+    V.wp, V.dp = 0, 0
+    for _, p in ipairs({ V.case, V.ink, V.cross, V.crossInk, V.blood, V.pins, V.fx, V.add }) do
+        if p then p.n = 0 Done(p) end
+    end
+    for _, s in pairs(V.sheets) do if s and s.shown then s.f:Hide() s.shown = false end end
+end

@@ -303,7 +303,7 @@ end
 --   Wire.Pump()            -> send what the rate allows (every tick)
 ---------------------------------------------------------------------------
 Wire.LIVE, Wire.NORMAL, Wire.BULK = 1, 2, 3
--- 3.8.7: allies' whispers (Allies.lua) wait behind every guild message, and
+-- 3.9.0: allies' whispers (Allies.lua) wait behind every guild message, and
 -- one the client refuses is tried again only while it's the rate (3, 8),
 -- three times at most, then dropped: they're unproven in this game, and
 -- guild sharing must go on the same if every one of them fails.
@@ -416,7 +416,7 @@ function Wire.Items(name)
     end)
     return out
 end
--- An ally's whispers waiting (3.8.7): dropped, their other messages kept.
+-- An ally's whispers waiting (3.9.0): dropped, their other messages kept.
 function Wire.DropAlly(name, why)
     local key = NameKey(name)
     return Remove(function(item) return item.ally and item.target and NameKey(item.target) == key end, why or "dropped")
@@ -685,7 +685,7 @@ function Wire.Split(header, payload, max)
 end
 
 -- A kill, death, sighting or test ping that passed: pinned, said and
--- counted. ally (3.8.7): a live kill or death an ally whispered (Allies
+-- counted. ally (3.9.0): a live kill or death an ally whispered (Allies
 -- Sync): pinned and said like a guildmate's, never the guild's (ng), no
 -- haze. liveId: the event's identity; a pin with the same identity
 -- already here (the same event heard from both circles) is the one pin.
@@ -732,7 +732,7 @@ local function Land(text, channel, sender, liveId, ally)
         return
     end
 
-    -- 3.8.7: one event, one pin, whichever circle brought it first
+    -- 3.9.0: one event, one pin, whichever circle brought it first
     if liveId and (kind == "K" or kind == "D") then
         local z = db.maps[mapID]
         for _, g in ipairs(z and z.gmarks or {}) do
@@ -763,9 +763,9 @@ local function Land(text, channel, sender, liveId, ally)
         local g = { kind = kind, x = x, y = y, t = time(), from = from, full = full, id = liveId }
         -- guild sync: from a group member who isn't on the guild roster (or
         -- before the roster loaded): pinned, never filed as the guild's
-        if ally then g.ng, g.al = true, true -- an ally's (3.8.7): never the guild's
+        if ally then g.ng, g.al = true, true -- an ally's (3.9.0): never the guild's
         elseif not Roster.FromGuild(channel, sender) then g.ng = true diag.notGuild = (diag.notGuild or 0) + 1
-        else g.gc = ns.Log and ns.Log.GuildId and ns.Log.GuildId() or nil end -- 3.8.7: whose guild it was
+        else g.gc = ns.Log and ns.Log.GuildId and ns.Log.GuildId() or nil end -- 3.9.0: whose guild it was
         -- 3.8.5: the victim's name and class on a kill pin, for the Ledger.
         -- A sender before 3.8.5 sends no class; before 3.7, no name.
         if kind == "K" then
@@ -825,7 +825,7 @@ function Receive(prefix, text, channel, sender, replay)
         diag.ours = diag.ours + 1
         if inside then diag.oursInside = diag.oursInside + 1 end
     end
-    -- 3.8.7: allies' handshake (J) and envelope (W), whispers only: no
+    -- 3.9.0: allies' handshake (J) and envelope (W), whispers only: no
     -- roster gate (an ally is anyone); Allies.lua checks the sender itself
     if type(text) == "string" and not Secret(text) and (text:sub(1, 4) == C.PROTO .. "|J|" or text:sub(1, 4) == C.PROTO .. "|W|") then
         if channel == "WHISPER" and type(sender) == "string" and not Secret(sender) and ns.Allies then
@@ -936,7 +936,7 @@ ns.shareStats = shareStats
 ns.Wire = Wire
 ns.Roster = Roster
 -- Is this pin the guild's you're in now? Not from a group member outside
--- it (g.ng); from 3.8.7 stamped with the guild it came in (g.gc), and one
+-- it (g.ng); from 3.9.0 stamped with the guild it came in (g.gc), and one
 -- from before, unstamped, only when its sender is on today's roster: 3.8.6
 -- counted an old guild's pins as the new one's. The map draws every pin,
 -- whatever this says, until it fades. onRoster: a set of roster names

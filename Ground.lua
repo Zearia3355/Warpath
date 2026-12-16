@@ -61,7 +61,7 @@ local function Tally(mapID, x, y, skipAfter)
     -- 3.8.6: guildmates' part from the guild war log (LogView.Near: log
     -- events, relayed ones included, plus the pins of guildmates with no
     -- log; each event once, shared kills and off-roster pins left out).
-    -- 3.8.7: accepted allies' too (LogView reads your own circle for them),
+    -- 3.9.0: accepted allies' too (LogView reads your own circle for them),
     -- each event once; who: "guild", "allies" or "both", for the wording
     local list, guildN, allyN = nil, 0, 0
     local allied = ns.Allies and ns.Allies.On()
@@ -201,7 +201,7 @@ local turn = { danger = 0, contested = 0, hunting = 0 }
 
 local function Count(n, one, many) return n .. " " .. (n == 1 and one or many) end
 
--- 3.8.7: with allies' fighting in the counts, the same lines never call
+-- 3.9.0: with allies' fighting in the counts, the same lines never call
 -- them "the guild": "your allies", or "your guild and allies" with
 -- guildmates' too (Claude's call on the words).
 local WHO = {
@@ -213,7 +213,7 @@ local WHO = {
 local ALLY_TITLES = { danger = "DANGEROUS GROUND", contested = "CONTESTED GROUND", hunting = "ALLIED HUNTING GROUND" }
 
 -- k, d: yours; gk, gd: guildmates' (nil or 0: the line is yours alone, as
--- before 3.8.6). who (3.8.7): nil or "guild", "allies", "both", whose
+-- before 3.8.6). who (3.9.0): nil or "guild", "allies", "both", whose
 -- fighting gk and gd are. Separate turns per wording set, so each keeps rotating.
 local guildTurn = { danger = 0, contested = 0, hunting = 0 }
 function Ground.Text(tone, k, d, gk, gd, who)

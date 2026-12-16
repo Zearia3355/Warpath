@@ -38,7 +38,7 @@ local G = {
     foot = { y = 694, navY = 692, prev = 106, next = 990, page = 801,
              arrowL = { 70.9, 671.6, 705.2 }, arrowR = 1026.1 },
     toggle = { x = 250, y = 675, w = 240, h = 26, px = 14 },   -- one segmented control (T1)
-    -- 3.8.7 (Joe's pick, "C at 75%"): two switches stacked in the control
+    -- 3.9.0 (Joe's pick, "C at 75%"): two switches stacked in the control
     -- slot, yours above (your character / All characters), the circles
     -- below (Guild / Allies / All), one choice across both; art and labels
     -- at 75% (Friz 13), rows 22.5 px, 2 apart, the lower ending at the fray
@@ -51,7 +51,7 @@ local G = {
 LG.G = G
 LG.NAMES = { "The Tally", "The Hours", "The Classes", "My Lands", "The Foes", "The Wilds", "The Guild" }
 LG.GUILD = 7       -- the spread the account view doesn't apply to
--- The circles' switch (3.8.7, docs/design/allies.md): Guild / Allies /
+-- The circles' switch (3.9.0, docs/design/allies.md): Guild / Allies /
 -- All, on every spread that can answer them (step 4 turned it on).
 LG.CIRCLES = { "guild", "allies", "all" }
 LG.CIRCLE_LABELS = { "Guild", "Allies", "All" }
@@ -451,7 +451,7 @@ end
 -- pt smaller in the level colour. An unknown class: faded, no shadow.
 local Nm = {}
 Nm.__index = Nm
--- The room between a name and its level, render px (3.8.7: 5 touched a
+-- The room between a name and its level, render px (3.9.0: 5 touched a
 -- long name in game, where Friz draws wider than it measures)
 LG.LEVEL_GAP = 9
 function LG.NameStr(parent, px, rel, ox, oy)
@@ -825,7 +825,7 @@ function LG.OpenCampaign(start)
     Chron.Render()
 end
 
--- Open the Allies page: the Ledger's last spread, Allies (3.8.7:
+-- Open the Allies page: the Ledger's last spread, Allies (3.9.0:
 -- /warpath allies, Settings > Sharing, a request's chat line).
 function LG.OpenAllies()
     state.page, state.circle, state.account = LG.GUILD, "allies", false
@@ -869,7 +869,7 @@ LG.Turn = Turn
 -- Can spread n answer view ("me", "account", "guild", "allies", "all")?
 local function Can(n, view)
     if view == "me" or view == "account" then return n ~= LG.GUILD end
-    -- the Allies page is the allies list: always there, sharing or not (3.8.7)
+    -- the Allies page is the allies list: always there, sharing or not (3.9.0)
     if n == LG.GUILD and view == "allies" then return true end
     if not ns.cfg or ns.cfg.share == false then
         if not (ns.Log and ns.Log.On and ns.Log.On()) or view == "guild" then return n == LG.GUILD and view == "guild" end
@@ -1003,7 +1003,7 @@ function Render()
     -- that reached you, former guilds); every other circle view is the log's
     if circle and not (n == LG.GUILD and circle == "guild") then s = LG.CircleData(circle)
     else s = LG.Data(account) end
-    -- the Allies page is the list even with no log to count from (3.8.7)
+    -- the Allies page is the list even with no log to count from (3.9.0)
     if not s and circle == "allies" and n == LG.GUILD then
         s = { circle = true, answers = {}, guild = { mates = {}, lands = {}, hours = {}, circle = "allies" } }
     end

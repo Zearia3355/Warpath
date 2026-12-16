@@ -28,10 +28,12 @@ Overlay.lua
 Feats.lua
 Ground.lua
 Record.lua
+Path.lua
 Linger.lua
 Flights.lua
 Spirits.lua
 Campaign.lua
+ReplayPlan.lua
 Chronicler.lua
 Ledger.lua
 Battle.lua
@@ -40,6 +42,9 @@ LedgerCircle.lua
 Zone.lua
 Map.lua
 MapButton.lua
+ReplayDraw.lua
+ReplayHud.lua
+Replay.lua
 Minimap.lua
 Hud.lua
 Book.lua

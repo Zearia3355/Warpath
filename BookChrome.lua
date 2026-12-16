@@ -631,7 +631,7 @@ end
 -- set { [i] = true }). Two parts or more. onPick(i) when a raised part is
 -- clicked; tips[i](owner) its tooltip. sw.k scales art and label (1 =
 -- the approved size); sw.y0 puts the row's top there (default: centred
--- on the footer row). 3.8.7: the Ledger stacks two at 0.75.
+-- on the footer row). 3.9.0: the Ledger stacks two at 0.75.
 local Switch = {}
 Switch.__index = Switch
 local function Half(sw, f, i, onPick, tips)

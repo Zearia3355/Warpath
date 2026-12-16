@@ -354,7 +354,9 @@ function Widget:GetThickness() return self.__thick or 1 end
 function Widget:SetRotation(r) self.__rotation = r end
 function Widget:GetRotation() return self.__rotation or 0 end
 function Widget:GetTexCoord() return unpack(self.__texcoord or { 0, 1, 0, 1 }) end
-function Widget:SetDesaturated(on) self.__desat = not not on end
+function Widget:SetDesaturated(on) self.__desat = not not on self.__desatAmount = nil end
+function Widget:SetDesaturation(v) self.__desatAmount = v end
+function Widget:GetDesaturation() return self.__desatAmount or (self.__desat and 1 or 0) end
 function Widget:IsDesaturated() return self.__desat or false end
 function Widget:SetAtlas(name) self.__texture = "atlas:" .. tostring(name) end
 -- SetGradient(orientation, minColor, maxColor) with CreateColor objects: the
@@ -473,7 +475,22 @@ WorldMapFrame.__shown = false
 function WorldMapFrame:GetMapID() return H.mapShown or H.player.mapID end
 function WorldMapFrame:GetCanvas() return self.ScrollContainer.Child end
 function WorldMapFrame:GetCanvasContainer() return self.ScrollContainer end
-function WorldMapFrame.ScrollContainer:GetCanvasScale() return 1 end
+function WorldMapFrame.ScrollContainer:GetCanvasScale() return H.canvasScale or 1 end
+-- where the map is looking: the middle, as fractions of the map (the client's
+-- MapCanvasScrollControllerMixin); tests set H.scroll = { x, y }
+function WorldMapFrame.ScrollContainer:GetNormalizedHorizontalScroll() return H.scroll and H.scroll[1] or 0.5 end
+function WorldMapFrame.ScrollContainer:GetNormalizedVerticalScroll() return H.scroll and H.scroll[2] or 0.5 end
+-- the map shown: SetMapID changes it and runs OnMapChanged, as the client does
+function WorldMapFrame:SetMapID(id)
+    H.mapShown = id
+    H.mapSets = (H.mapSets or 0) + 1
+    if self.OnMapChanged then self:OnMapChanged() end
+end
+function WorldMapFrame:OnMapChanged() end
+ToggleWorldMap = function()
+    if WorldMapFrame.__shown then WorldMapFrame:Hide() else WorldMapFrame:Show() end
+end
+GameTooltip_Hide = function() GameTooltip:Hide() end
 function WorldMapFrame:AddDataProvider() end
 function WorldMapFrame:RemoveDataProvider() end
 
@@ -725,6 +742,14 @@ IsAddOnLoaded = C_AddOns.IsAddOnLoaded
 
 -- Sound, screenshots, misc ------------------------------------------------------------------
 PlaySound = function(id) H.sounds = H.sounds or {} H.sounds[#H.sounds + 1] = id end
+-- C_Sound (Forever 1.60.1's docs): kits with a volume. H.kits records { kit, volume }.
+C_Sound = {
+    PlaySoundWithOptions = function(o)
+        H.kits = H.kits or {}
+        H.kits[#H.kits + 1] = { o.soundKitID, o.volumeOverride }
+        return true, #H.kits
+    end,
+}
 PlaySoundFile = function(f) H.sounds = H.sounds or {} H.sounds[#H.sounds + 1] = f end
 Screenshot = function() H.shots = (H.shots or 0) + 1 end
 SOUNDKIT = setmetatable({}, { __index = function(_, k) return k end })

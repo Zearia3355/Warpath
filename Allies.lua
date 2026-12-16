@@ -1,5 +1,5 @@
 -- Warpath: Allies
--- Your allies (3.8.7, docs/design/allies.md, "Allies"): players you've
+-- Your allies (3.9.0, docs/design/allies.md, "Allies"): players you've
 -- added, in any guild or none, who share their war with you by whisper
 -- and you yours with them. This file is the list and the handshake:
 -- asking, accepting, declining (silent), removing, the pair key, a

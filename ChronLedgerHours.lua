@@ -503,5 +503,5 @@ local function Render(F, ctx)
     LayRight(ctx)
 end
 
--- 3.8.7: the account note 6 px higher (642, was 648), clear of the stacked switch
+-- 3.9.0: the account note 6 px higher (642, was 648), clear of the stacked switch
 LG.spreads[2] = { Build = Build, Render = Render, only = { 296, 642 } }
