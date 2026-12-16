@@ -793,3 +793,167 @@ function Foot:Lay()
         end
     end
 end
+
+---------------------------------------------------------------------------
+-- The raised card (cardstock)
+---------------------------------------------------------------------------
+
+-- A raised card (Joe, 2026-12-15: the cards should look "like they're
+-- sitting on top of the page a bit more, so they look distinct and
+-- clickable"; the won-with box and the match list too): a face a shade
+-- paler than the page with a dark edge and a light lip at its top and left,
+-- casting the book's sheet shadow (Art/book/sheet-shadow.tga, shipped since
+-- 3.8.5 and unused until now) down and right. Hover lifts it: the shadow
+-- falls further and the edge turns rubric. Not for anything that can't be
+-- pressed or scrolled: a page to come keeps the flat printed frame.
+-- 3.9.0 (Joe, 2026-12-16: "the same Battleground sort of cardstock ...
+-- everywhere else in the Chronicle"): moved here from ChronBattle.lua so
+-- every page can use it; Book.Sheet lays it under every table.
+-- The look as data, so renders can set options side by side (Joe,
+-- 2026-12-15: the first colours, cream, "not great, at all... should feel
+-- part of the book"). The face is the book's own paper (Book.Parchment, the
+-- same pixels as the page under it), toned by `tone`: nil (the page itself,
+-- lifted only by the shadow and edge), ADD (warmer by saturation, never
+-- toward white) or MOD (a heavier, darker card stock). Edge and lip in the
+-- book's inks and gilt.
+-- The Chronicle's look (Joe, 2026-12-16): the page's own colour ("the
+-- color's better"), the printed frame's double rule kept on the card ("we've
+-- lost some of the royalness to the border"), and `grain` samples the paper
+-- that many px higher so the card's fibres differ from the page under it
+-- ("a slightly different texture on the card stock"); upside down read as a
+-- gradient on the tall Grudges list. The Battlegrounds tab
+-- keeps its own approved look (BG.RAISED) until 3.9.1.
+Book.RAISED = { style = "page", add = { 34, 18, 0 }, mod = { 226, 206, 178 }, warmth = 0, sheet = "page", sheetWarmth = 0, sheetStock = 0,
+    frame = true, grain = 40, sheen = 0.06, clip = true,
+    edge = { 77, 46, 18 }, edgeA = 0.85, lip = Book.GILT, lipA = 0.7, low = { 70, 40, 8 }, lowA = 0.45,
+    shadow = { 2, 3 }, lift = { 4, 6 }, margin = 16, cut = 26, size = 64 }
+local Raised = {}
+Raised.__index = Raised
+-- kind: "card" (default: Book.RAISED.style, Joe's C warmed) or "sheet" (a
+-- box or list: Book.RAISED.sheet, lighter, Joe 2026-12-15: "the tables look
+-- darker? The Arathi Basin card is good though").
+function Book.Raised(parent, kind, look)
+    local r = setmetatable({ sh = {}, edge = {}, kind = kind or "card", R = look }, Raised)
+    for i = 1, 9 do
+        local t = parent:CreateTexture(nil, "BACKGROUND", nil, 1)
+        t:SetTexture(Book.ART .. "sheet-shadow")
+        r.sh[i] = t
+    end
+    local R = look or Book.RAISED
+    r.face = parent:CreateTexture(nil, "BACKGROUND", nil, 2)
+    r.tone = Book.Solid(parent, "BACKGROUND", R.add, 1, 3)
+    r.warm = Book.Solid(parent, "BACKGROUND", R.add, 1, 4)
+    r.sheen = Book.Solid(parent, "BACKGROUND", { 255, 255, 255 }, 1, 5)
+    for i = 1, 4 do r.edge[i] = Book.Solid(parent, "BORDER", R.edge, R.edgeA, 3) end
+    r.lipT, r.lipL = Book.Solid(parent, "BORDER", R.lip, R.lipA, 2), Book.Solid(parent, "BORDER", R.lip, R.lipA, 2)
+    r.lowB, r.lowR = Book.Solid(parent, "BORDER", R.low, R.lowA, 2), Book.Solid(parent, "BORDER", R.low, R.lowA, 2)
+    return r
+end
+function Raised:Set(x0, y0, x1, y1, lifted)
+    local R = self.R or Book.RAISED
+    self.rect = { x0, y0, x1, y1 }
+    local d = lifted and R.lift or R.shadow
+    local m, cut, n = R.margin, R.cut, R.size
+    local sx0, sy0, sx1, sy1 = x0 + d[1] - m, y0 + d[2] - m, x1 + d[1] + m, y1 + d[2] + m
+    local xs, ys = { sx0, sx0 + cut, sx1 - cut, sx1 }, { sy0, sy0 + cut, sy1 - cut, sy1 }
+    local ts = { 0, cut / n, 1 - cut / n, 1 }
+    for j = 1, 3 do
+        for i = 1, 3 do
+            local t = self.sh[(j - 1) * 3 + i]
+            local a0, b0, a1, b1 = xs[i], ys[j], math.max(xs[i] + 0.01, xs[i + 1]), math.max(ys[j] + 0.01, ys[j + 1])
+            local u0, v0, u1, v1 = ts[i], ts[j], ts[i + 1], ts[j + 1]
+            -- R.clip: the shadow stops at the page's safe rect (the frayed
+            -- edge, the spine's shadow, the footer row), its texcoords cut
+            -- to match
+            if R.clip then
+                local s = Book.SAFE[(x0 + x1) / 2 < G.spine and "L" or "R"]
+                local c0, d0, c1, d1 = math.max(a0, s[1]), math.max(b0, s[2]), math.min(a1, s[3]), math.min(b1, s[4])
+                if c1 - c0 < 0.01 or d1 - d0 < 0.01 then
+                    a0 = nil
+                else
+                    u0, u1 = u0 + (u1 - u0) * (c0 - a0) / (a1 - a0), u0 + (u1 - u0) * (c1 - a0) / (a1 - a0)
+                    v0, v1 = v0 + (v1 - v0) * (d0 - b0) / (b1 - b0), v0 + (v1 - v0) * (d1 - b0) / (b1 - b0)
+                    a0, b0, a1, b1 = c0, d0, c1, d1
+                end
+            end
+            if a0 then
+                t:SetTexCoord(u0, u1, v0, v1)
+                Book.Box(t, a0, b0, a1, b1)
+                t:Show()
+                t.cut = nil
+            else
+                t:Hide()
+                t.cut = true
+            end
+        end
+    end
+    -- the face: the page's own paper over the shadow, then its tone
+    Book.Parchment(self.face, x0 + 1, y0 + 1, x1 - 1, y1 - 1, R.grain)
+    Book.Box(self.face, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
+    local style = self.kind == "sheet" and R.sheet or R.style
+    if style == "warm" or style == "toned" then
+        local c = style == "warm" and R.add or R.mod
+        -- a table's stock at part strength (Joe: "make the cardstock a bit
+        -- more transparent... for the tables"): the MOD colour drawn toward
+        -- white, which MOD leaves as it is
+        if self.kind == "sheet" and style == "toned" then
+            local k = R.sheetStock or 1
+            c = { 255 - (255 - c[1]) * k, 255 - (255 - c[2]) * k, 255 - (255 - c[3]) * k }
+        end
+        self.tone:SetColorTexture(c[1] / 255, c[2] / 255, c[3] / 255, 1)
+        self.tone:SetBlendMode(style == "warm" and "ADD" or "MOD")
+        Book.Box(self.tone, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
+        self.tone:Show()
+    else
+        self.tone:Hide()
+    end
+    -- Joe's pick (2026-12-15): C, "with a little warming... not as much as
+    -- B": the card stock, then B's warmth at `warmth` of its strength (ADD)
+    local w = (style == "toned" or (self.kind == "sheet" and style == "page")) and
+        (self.kind == "sheet" and (R.sheetWarmth or 0) or (R.warmth or 0)) or 0
+    if w > 0 then
+        local c = R.add
+        self.warm:SetColorTexture(c[1] * w / 255, c[2] * w / 255, c[3] * w / 255, 1)
+        self.warm:SetBlendMode("ADD")
+        Book.Box(self.warm, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
+        self.warm:Show()
+    else
+        self.warm:Hide()
+    end
+    -- the sheen (Joe, 2026-12-16: "the highlight on top"): light added at
+    -- the card's top, fading to nothing at its foot
+    local sh = R.sheen or 0
+    if sh > 0 then
+        self.sheen:SetColorTexture(1, 1, 1, 1)
+        self.sheen:SetBlendMode("ADD")
+        self.sheen:SetGradient("VERTICAL", CreateColor(0, 0, 0, 1), CreateColor(sh, sh * 0.8, sh * 0.5, 1))
+        Book.Box(self.sheen, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
+        self.sheen:Show()
+    else
+        self.sheen:Hide()
+    end
+    local e = self.edge
+    Book.Box(e[1], x0 + 1, y0, x1 - 1, y0 + 1)
+    Book.Box(e[2], x0 + 1, y1 - 1, x1 - 1, y1)
+    Book.Box(e[3], x0, y0 + 1, x0 + 1, y1 - 1)
+    Book.Box(e[4], x1 - 1, y0 + 1, x1, y1 - 1)
+    Book.Box(self.lipT, x0 + 1, y0 + 1, x1 - 2, y0 + 2)
+    Book.Box(self.lipL, x0 + 1, y0 + 2, x0 + 2, y1 - 2)
+    Book.Box(self.lowB, x0 + 2, y1 - 2, x1 - 1, y1 - 1)
+    Book.Box(self.lowR, x1 - 2, y0 + 2, x1 - 1, y1 - 2)
+    local col = lifted and Book.RUBRIC or R.edge
+    for _, t in ipairs(e) do t:SetColorTexture(col[1] / 255, col[2] / 255, col[3] / 255, lifted and 0.95 or R.edgeA) end
+    local lip, low = R.lip, R.low
+    for _, t in ipairs({ self.lipT, self.lipL }) do t:SetColorTexture(lip[1] / 255, lip[2] / 255, lip[3] / 255, R.lipA) end
+    for _, t in ipairs({ self.lowB, self.lowR }) do t:SetColorTexture(low[1] / 255, low[2] / 255, low[3] / 255, R.lowA) end
+    for _, t in ipairs(e) do t:Show() end
+    for _, t in ipairs({ self.face, self.lipT, self.lipL, self.lowB, self.lowR }) do t:Show() end
+end
+function Raised:SetShown(on)
+    for _, t in ipairs(self.sh) do t:SetShown(on and not t.cut) end
+    for _, t in ipairs(self.edge) do t:SetShown(on) end
+    for _, t in ipairs({ self.face, self.lipT, self.lipL, self.lowB, self.lowR }) do t:SetShown(on) end
+    if not on then self.tone:Hide() self.warm:Hide() self.sheen:Hide() end
+end
+function Raised:Lift(on) if self.rect then self:Set(self.rect[1], self.rect[2], self.rect[3], self.rect[4], on) end end
+

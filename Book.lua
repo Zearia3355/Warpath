@@ -690,7 +690,13 @@ Book.NineSlice = NineSlice
 -- shadow or the footer row (Joe: "the in-page frames shouldn't overlap with
 -- the page leaf fraying"). A rect that reaches past it is pulled in, and the
 -- window's right and foot and the bar move with the edge they sit by.
-function Book.Sheet(parent, rect, win, cord)
+-- 3.9.0 (Joe, 2026-12-16): every sheet is raised cardstock (Book.Raised,
+-- the Battlegrounds tab's look) unless `look` (or Book.SHEET_LOOK) says
+-- "printed". The card is drawn on the parent's BACKGROUND layer, under
+-- anything printed on the parent; s:Repaint() lays it again after a change
+-- to Book.RAISED.
+Book.SHEET_LOOK = "raised"
+function Book.Sheet(parent, rect, win, cord, look)
     local fit = Book.Fit({ rect[1], rect[2], rect[3] + 1, rect[4] + 1 }, nil, true)
     local d = { fit[1] - rect[1], fit[2] - rect[2], fit[3] - 1 - rect[3], fit[4] - 1 - rect[4] }
     rect = { fit[1], fit[2], fit[3] - 1, fit[4] - 1 }
@@ -701,6 +707,14 @@ function Book.Sheet(parent, rect, win, cord)
     local s = setmetatable({ rect = rect, win = win, cord = cord, scroll = 0, content = 0, items = {} }, Sheet)
     s.print = Book.Frame(parent)
     s.print:Set(rect[1], rect[2], rect[3] + 1, rect[4] + 1)
+    -- look: "raised", "printed", or a look table (the Battlegrounds tab's BG.RAISED)
+    look = look or Book.SHEET_LOOK
+    if look ~= "printed" then
+        local L = type(look) == "table" and look or Book.RAISED
+        s.print:SetShown(L.frame and true or false)
+        s.raised = Book.Raised(parent, "sheet", L)
+        s:Repaint()
+    end
     -- the window and its scroll child, whose top-left is the window's at scroll 0
     local sf = CreateFrame("ScrollFrame", nil, parent)
     Book.Box(sf, win[1], win[2], win[3], win[4])
@@ -736,6 +750,10 @@ function Book.Sheet(parent, rect, win, cord)
     end)
     s.thumb:SetScript("OnDragStop", function(self) s.drag = nil self:SetScript("OnUpdate", nil) end)
     return s
+end
+
+function Sheet:Repaint()
+    if self.raised then self.raised:Set(self.rect[1], self.rect[2], self.rect[3] + 1, self.rect[4] + 1) end
 end
 
 function Sheet:Height() return self.win[4] - self.win[2] end
@@ -957,11 +975,15 @@ local SUB_MOD, SUB_ADD, SUB_EDGE = -4, -3, 6
 
 -- The parchment under render px [x0,x1) x [y0,y1): the book art's own
 -- pixels there (book.tga's main piece, the art's top-left at 18, 40).
-function Book.Parchment(t, x0, y0, x1, y1)
+-- shift: sample the paper this many px higher (the raised card's own
+-- grain: the page's light falls the same way, only the fibres differ)
+function Book.Parchment(t, x0, y0, x1, y1, shift)
     local A = Book.ARTS.book
     local ox, oy, n = A.at[1], A.at[2], A.texel
     t:SetTexture(A.file)
-    t:SetTexCoord((x0 - ox) / n, (x1 - ox) / n, (y0 - oy) / n, (y1 - oy) / n)
+    local d = shift or 0
+    local v0, v1 = (y0 - d - oy) / n, (y1 - d - oy) / n
+    t:SetTexCoord((x0 - ox) / n, (x1 - ox) / n, v0, v1)
 end
 
 -- A texture from the caller's pool, unmasked, at a sublevel of its layer.
