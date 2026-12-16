@@ -46,6 +46,7 @@ Map fixes after Joe's first look (2026-12-16, "Full fix"; committed on `release-
 - A zoom in from a whole continent makes about 20 zone sheets: any hitch the first time?
 - Where a zone fills its map and nothing lies beyond (Eastern Plaguelands' north coast), a soft rectangle remains: acceptable?
 - The wings: blue reads as a flight, distinct from the arrow.
+- test6: the map's Replay button shows on every map, swords on or off; greyed with "Nothing to replay on this map yet." where there's nothing; "Replay button" in the swords' right-click menu hides it.
 - The Replay button on each campaign's page (Claude's call: top left of the right page, Share's twin): Lethality's two newest campaigns play, older ones are greyed out with "recorded before replays existed" on hover (renders `tools/out/design/replay-button/`). Does the greyed button still show its tooltip in game?
 
 To check in game, in this order:

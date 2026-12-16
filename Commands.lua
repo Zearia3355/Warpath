@@ -30,6 +30,7 @@ local function State(v) return v and "|cff40ff40on|r" or "|cffff4030off|r" end
 local LAYER_KEYS = { battle = "battle", heat = "battle", haze = "battle", roads = "roads", trail = "recent", recent = "recent", runs = "runs",
     flights = "flights", spirits = "spirits", healers = "spirits",
     marks = "marks", pins = "marks", sightings = "sightings", guildpins = "guildMarks", guildsightings = "guildSights",
+    replay = "replay",
     guild = { "guildMarks", "guildSights" }, shared = { "guildMarks", "guildSights" } }
 
 ---------------------------------------------------------------------------

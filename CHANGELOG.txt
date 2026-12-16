@@ -60,6 +60,9 @@ Replays
   24). The old 20-second replay is gone.
 - Entering combat, closing the map or changing it ends a replay at once.
 - Up close, each zone shows its own map, cut along its real borders.
+- The Replay button is always on the map, greyed where there is
+  nothing to play. Right-click the crossed swords to hide it (it is a
+  layer), or switch it off in Settings, Zones & panels.
   Flights are drawn with blue wings.
 
 Sharing a campaign

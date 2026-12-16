@@ -109,7 +109,7 @@ A bar at the foot of the picture, about 44 high: play or pause, previous and nex
 
 Remembered in `cfg.replay`: `vol` (60), `fx` (true), `speed` (1). Follow or stay isn't: where you started decides.
 
-**The Replay button:** beside the crossed swords on the map, `Art/replay/play` in the same ring (`ns.MapButtonArt`). Shown only when Warpath is shown on the map and there's something to play there. It moves with the swords if Joe has dragged them.
+**The Replay button:** beside the crossed swords on the map, `Art/replay/play` in the same ring (`ns.MapButtonArt`). 3.9.0-test6 (Joe, 2026-12-16: "perma on by default"): always there, a layer (`cfg.layers.replay`, "Replay button" in the swords' right-click menu, `/warpath layer replay`, and Settings, Zones & panels) turns it off. New, so on for everyone: a missing layer fills in on at login. Greyed (desaturated, "Nothing to replay on this map yet.") where there's nothing to play; hidden while one plays and on secret maps. Claude's calls: it stays when Warpath's marks are hidden with the swords (test4 hid it then, which is why Joe, with the swords off, never saw it), and its Settings row sits under Panels and buttons because the Map section was full. It moves with the swords if Joe has dragged them.
 
 ## Sound
 

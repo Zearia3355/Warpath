@@ -104,6 +104,7 @@ local NEW_IN = {
     "Pause, skip fights, change speed, set the volume.",
     "/warpath replay plays it too; add hours for the last few.",
     "Up close, each zone shows its own map.",
+    "The map's Replay button stays; hide it as a layer.",
     "## Sharing a campaign",
     "Share now posts a link: friends with Warpath click it to get it.",
     "The whole campaign comes, its replay included.",
@@ -301,6 +302,9 @@ local SPEC = {
         { "topic", "Panels and buttons" },
         { "check", "hudShown", "War table", "A small panel: enemies seen lately, dangerous ground nearby, and the skull for making a grudge. A grudge offered shows here even with it off." },
         { "check", "minimap", "Minimap button", "Click opens this book; right-click opens Settings." },
+        -- 3.9.0: the map's Replay button, a layer of the swords' menu too
+        -- (Claude's call: the Map section has no room left)
+        { "check", "layers.replay", "Replay button on the map", "Beside the crossed swords; right-click them to hide it.", after = function() if ns.Redraw then ns.Redraw() end end },
         { "topic", "This book" },
         { "check", "chronLogin", "Last campaign's headline in chat at login" },
         { "check", "chronOpen", "Open this book at login" },

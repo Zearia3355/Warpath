@@ -181,14 +181,17 @@ local C = {
     -- before), and guildmates' marks two, under pins and sightings (one,
     -- "shared", before; still saved, untouched, for older builds to read).
     LAYERS = { "battle", "roads", "recent", "runs", "flights", "spirits", "marks", "guildMarks",
-        "sightings", "guildSights" },
+        "sightings", "guildSights", "replay" },
     LAYER_NAMES = { battle = "battle", roads = "roads", recent = "trail", runs = "runs",
         flights = "flights", spirits = "spirits", marks = "marks", guildMarks = "guildpins",
-        sightings = "sightings", guildSights = "guildsightings" },
+        sightings = "sightings", guildSights = "guildsightings", replay = "replay" },
     LAYER_LABELS = { battle = "Battle haze", roads = "Roads", recent = "Today's trail",
         runs = "Corpse runs", flights = "Flights", spirits = "Spirit healers",
         marks = "Kill and death pins", guildMarks = "Guildmates' kills and deaths",
-        sightings = "Enemy sightings", guildSights = "Guildmates' sightings" },
+        sightings = "Enemy sightings", guildSights = "Guildmates' sightings",
+        -- 3.9.0 (Joe, 2026-12-16): the map's Replay button, always there
+        -- unless this is off; new, so on for everyone (a missing layer fills in on)
+        replay = "Replay button" },
     -- 3.8.3: "announce" replaces quiet mode and the big-text switch;
     -- sharing is on for new installs (Joe), existing accounts keep theirs.
     CFG_DEFAULTS = { sound = true, hudShown = true, announce = true, share = true, guildChat = true, shown = true,

@@ -737,8 +737,13 @@ local function ButtonTip(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:AddLine("Replay", 1, 0.82, 0)
     local id = WorldMapFrame:GetMapID()
-    GameTooltip:AddLine(id and IsZone(id) and "Your latest campaign in this zone"
-        or "Your latest campaign, following you across zones", 1, 1, 1)
+    if not self.can then
+        GameTooltip:AddLine("Nothing to replay on this map yet.", 0.8, 0.8, 0.8)
+    else
+        GameTooltip:AddLine(id and IsZone(id) and "Your latest campaign in this zone"
+            or "Your latest campaign, following you across zones", 1, 1, 1)
+    end
+    GameTooltip:AddLine("Right-click the crossed swords to hide this button.", 0.6, 0.6, 0.6, true)
     GameTooltip:Show()
 end
 
@@ -769,12 +774,18 @@ function R.SetupButton()
     R.button = b
 end
 
--- Shown only when Warpath is shown on the map and there's something to
--- play there.
+-- 3.9.0 (Joe, 2026-12-16: "perma on by default"): always on the map, a
+-- layer (cfg.layers.replay) turns it off; greyed where there's nothing to
+-- play. Claude's call: it stays when Warpath's marks are hidden (the swords),
+-- since a replay doesn't draw them; hidden while one plays.
 function R.RefreshButton()
     local b = R.button
     if not b then return end
     local id = WorldMapFrame:GetMapID()
-    local show = cfg.shown and not R.active and id and not ns.Secret(id) and Pick(id, true) or false
+    local show = cfg.layers and cfg.layers.replay ~= false and not R.active and id and not ns.Secret(id)
     b:SetShown(show and true or false)
+    if not show then return end
+    b.can = Pick(id, true) and true or false
+    if b.icon.SetDesaturated then b.icon:SetDesaturated(not b.can) end
+    b.icon:SetVertexColor(b.can and 1 or 0.6, b.can and 1 or 0.6, b.can and 1 or 0.6)
 end

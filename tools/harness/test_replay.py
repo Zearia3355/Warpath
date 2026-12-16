@@ -315,12 +315,30 @@ class Button(Base):
         self.w.run("ns.Replay.RefreshButton()")
         return self.w.eval("WarpathReplayButton:IsShown()")
 
-    def test_shown_only_where_there_is_something_to_play(self):
-        self.assertTrue(self.shown_on(DUSKWOOD))
-        self.assertTrue(self.shown_on(EK), "a continent: your latest campaign")
-        self.assertFalse(self.shown_on(ASHENVALE), "nothing there")
+    def test_always_there_greyed_where_there_is_nothing_to_play(self):
+        """3.9.0 (Joe, 2026-12-16): "perma on by default"."""
+        for mapid, can in ((DUSKWOOD, True), (EK, True), (ASHENVALE, False)):
+            with self.subTest(map=mapid):
+                self.assertTrue(self.shown_on(mapid))
+                self.assertEqual(self.w.eval("WarpathReplayButton.can"), can)
+                self.assertEqual(bool(self.w.eval("WarpathReplayButton.icon.__desat")), not can)
         self.w.run("ns.cfg.shown = false")
-        self.assertFalse(self.shown_on(DUSKWOOD), "Warpath hidden on the map")
+        self.assertTrue(self.shown_on(DUSKWOOD), "stays when Warpath's marks are hidden")
+        self.w.H.mapShown = ASHENVALE
+        self.w.run("WarpathReplayButton.__scripts.OnClick(WarpathReplayButton)")
+        self.assertFalse(self.w.eval("ns.Replay.active"))
+        self.assertIn("nothing to replay on this map", self.w.chat[-1])
+
+    def test_a_layer_in_the_swords_menu_hides_it(self):
+        self.assertTrue(self.w.eval("ns.cfg.layers.replay"), "on for a new install")
+        self.w.run("""for _, it in ipairs(ns.LayerItems()) do
+            if it.key == 'replay' then __H.item = it.text it.func() end end""")
+        self.assertEqual(self.w.eval("__H.item"), "Replay button")
+        self.assertFalse(self.w.eval("ns.cfg.layers.replay"))
+        self.assertFalse(self.shown_on(DUSKWOOD))
+        self.w.run("SlashCmdList.WARPATH('layer replay on')")
+        self.assertTrue(self.shown_on(DUSKWOOD))
+
 
     def test_a_zone_plays_its_latest_fight_and_stays_there(self):
         self.w.H.mapShown = DUSKWOOD
@@ -335,6 +353,17 @@ class Button(Base):
         self.w.run("WarpathReplayButton.__scripts.OnClick(WarpathReplayButton)")
         self.assertIsNone(self.w.eval("ns.Replay.S.stay"))
         self.assertEqual(self.w.eval("#ns.Replay.S.ev"), 0, "the newest campaign")
+
+
+class ReplayLayerUpgrade(unittest.TestCase):
+    def test_an_account_from_before_gets_the_button_on(self):
+        w = Wow(addon_dir=ADDON_DIR)
+        w.run("""WarpathGlobal = { installed = "3.9.0-test3", seenVersion = "3.9.0-test3", cfg = { mapReset = "3.8",
+            layers = { battle = false, roads = true, recent = true, runs = true, flights = true, spirits = true,
+                       marks = true, guildMarks = true, sightings = true, guildSights = true } } }""")
+        w.login()
+        self.assertTrue(w.eval("ns.cfg.layers.replay"))
+        self.assertFalse(w.eval("ns.cfg.layers.battle"), "the player's own choices are kept")
 
 
 class ChronicleButton(Base):
