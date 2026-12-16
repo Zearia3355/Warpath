@@ -384,6 +384,7 @@ class Exchange(unittest.TestCase):
         self.assertEqual(mine(b, CID), 0, "a guildmate's events never go to an ally")
         self.assertEqual(held(c, ROW) + mine(c, ROW), 0, "nor an ally's to a guildmate")
         to_b = [r for r in whispers(g, target=ROW) if r[3][:4] != b"1|J|" and r[3][:4] != b"1|W|"]
+        to_b = [m for m in to_b if not m[3].startswith(b"t|")]  # test builds' probe whispers itself (WPPROBE)
         self.assertEqual(to_b, [], "nothing but J and W to an ally")
         self.assertFalse(any(r[3][:4] == b"1|H|" for r in whispers(g, target=ROW)), "never a plain hello")
 
@@ -638,7 +639,8 @@ class Quiet(unittest.TestCase):
         self.assertFalse(x.eval("ns.Allies.FilterOn()"))
         x.advance(30)
         targets = sorted({x.eval(f"__H.sent[{i}].target") for i in range(1, int(x.eval("#__H.sent")) + 1)
-                          if x.eval(f"__H.sent[{i}].channel") == "WHISPER"})
+                          if x.eval(f"__H.sent[{i}].channel") == "WHISPER"
+                          and x.eval(f"__H.sent[{i}].prefix") != "WPPROBE"})  # test builds' probe whispers itself
         self.assertIn("Cal Two", targets, "a friend online is greeted")
         self.assertEqual(len(targets), 2, "and one more at most: " + repr(targets))
 
