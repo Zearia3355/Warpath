@@ -18,6 +18,17 @@ What it is: `docs/design/allies.md` (step 1b) and `how-it-works.md` (3.8.7 allie
 - Open for Joe: where the deadliest-spot line sits (left page under the causes), and its wording; the real log has no spot with three deaths yet, so the renders use made-up ones (`1b_6_*_madeup.png`).
 - Not built in 1b: the Allies page and pairing (step 3), allies' exchange (step 4, which turns `CIRCLES_ON` on).
 
+### Steps 3 and 4, allies: built on branch `friends`, not in the game yet
+
+What it is: `docs/design/allies.md` (steps 3 and 4) and `how-it-works.md` (Allies). Renders: `tools/design/allies/render_built.py`. Needs a full restart (new files `Allies.lua`, `AlliesSync.lua`, `ChronAllies.lua`). Whispers outside the guild have never been tried; the first time Joe tries an ally (both on this build, the ally not in EcIipse):
+- `/warpath allies status` on both before starting: "the offline line is hidden" or not (whether the chat filter registered).
+- Target them, `/warpath ally`: their chat line "... asks to be your ally"; does clicking "[Open my allies]" open the page (or does the line name `/warpath allies`)?
+- Accept on their Allies page: within a few seconds both lists say the other is an ally ("online now"), and each other's past kills show on Allies at War (a catch-up; status shows "Last catch-up").
+- A kill of yours while they're online elsewhere: a pin on their map with "(ally)" in the tooltip, and one chat line.
+- Log out one of them, then `/reload` the other: no "No player named ..." line in chat for the greeting. Whisper that name yourself: the line shows.
+- Status after a session: "last refusal" (a code other than none means the client refused an ally whisper: tell Claude the code).
+- Long names: Accept and Decline clear the italic line; the Add button clears the switch.
+
 ## 3.8.5 "The chronicle": released 2026-11-28
 
 Tag `3.8.5` on `main` (`746f36d`); CI run 46237941729 uploaded to CurseForge ("Success!") and GitHub Releases; listed on the CurseForge files page (Joe, 2026-11-28: "It's listed"). What changed and who decided it: `docs/how-it-works.md` (Chronicle, and the 2026-11-28 rows of the decision log).

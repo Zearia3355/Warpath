@@ -35,14 +35,42 @@ The Ledger
   log, with where they happened. They are never announced, never put on
   the map and never counted as PvP deaths. Your past ones go in once.
 
+Allies
+- Allies are players you share your war with in any guild or none.
+  Target a player of your faction and type /warpath ally (or /warpath
+  ally Name), or use "Add an ally..." on the Allies page. They see one
+  line in chat and answer on their Allies page; once both agree, each
+  gets the other's whole record, and kills and deaths from then on show
+  on your maps and in chat, as guildmates' do. Both of you need 3.8.7.
+- The Allies page is the Ledger's last page with Allies chosen
+  (/warpath allies, or "Open my allies" in Settings). Requests wait at
+  the top; click a name to whisper them, hide them from your pages or
+  remove them. Declining or removing tells them nothing.
+- Allies get your kills and deaths, never your trail, sightings, haze
+  or grudges. Your other characters' are included unless you switch
+  that off. Nothing is passed on: an ally of yours gets nothing of your
+  guild's or your other allies'.
+- Every Ledger page can show Allies or All (guild and allies, each
+  fight counted once). Ground warnings count your allies' fighting.
+- Settings: Guild is now Sharing, with switches for your guild, your
+  allies, and "Let other players ask".
+- Whispers to players outside the guild haven't been tried in this game
+  yet. If they don't get through, allies simply show "no answer yet";
+  guild sharing works as before.
+
+- Fixed: My Lands no longer shows "0 best streak" for the guild.
+- A name's level no longer touches a long name.
+
 - Your saved data: a log of your own is added, filled the first time
   from your own kills and deaths in your guild logs. Deaths now also
   save the name of the place you died in. Your past deaths to the wilds
   are added to your guild's log once. Nothing you have is changed or
   removed. Going back to 3.8.6 is safe; it ignores the new parts (and
   drops the saved classes and levels).
+- Your allies list is added, kept for all your characters of a faction.
+  Nothing else is changed.
 - Guildmates need 3.8.7 to see deaths to the wilds; 3.8.6 keeps and
-  passes them on without counting them.
+  passes them on without counting them. Allies both need 3.8.7.
 - Needs a full restart (a new file).
 
 =====================================================================

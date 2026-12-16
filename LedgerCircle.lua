@@ -323,7 +323,9 @@ function LC.Build(circles)
     local by, order = {}, {}
     for _, c in ipairs(circles) do
         for _, o in ipairs(c.origins) do
-            if not c.forgot[o.norm] then
+            -- 3.8.7: in your own circle, only yours and accepted allies'
+            -- not hidden from your pages (AlliesSync.Shown)
+            if not c.forgot[o.norm] and (not ns.AlliesSync or ns.AlliesSync.Shown(c, o, true)) then
                 local b = by[o.key]
                 if not b then b = { o = o, list = {} } by[o.key] = b order[#order + 1] = b end
                 b.list[#b.list + 1] = { c, o }

@@ -104,6 +104,12 @@ local NEW_IN = {
     "Every Ledger page can show your guild's war: choose Guild.",
     "The Wilds for your guild, and the deadliest spot.",
     "Deaths to creatures go in the guild's log, never on the map.",
+    "## Allies",
+    "Allies share your war in any guild or none.",
+    "Target a player and type /warpath ally to ask them.",
+    "Both of you need this version; they accept on their Allies page.",
+    "Their kills and deaths show on your map, yours on theirs.",
+    "/warpath allies opens the list. Settings: Guild is now Sharing.",
   } },
 }
 

@@ -76,7 +76,7 @@ _No open bugs. The guild-sharing-in-battlegrounds problem is an open investigati
 
 ### Share with friends outside the guild
 - From: Joe, 2026-11-29 ("What if in the future I want a "Friends list" feature where this addon can be used with people outside of the guild I'm in?")
-- Status: in progress as "allies", branch `friends` (worktree `.claude/worktrees/friends`), design `docs/design/allies.md`: steps 1 and 1b built (3.8.7-test1, and the Ledger in circles), steps 3 and 4 to come, for 3.9.0.
+- Status: in progress as "allies", branch `friends` (worktree `.claude/worktrees/friends`), design `docs/design/allies.md`: steps 1, 1b, 3 and 4 built (3.8.7-test1, the Ledger in circles, pairing and the Allies page, the allies' exchange), not in the game yet; step 2 (the whisper probe) skipped by Joe; for 3.9.0.
 - What: share kills, deaths and the war log with chosen players who aren't in your guild.
 - Notes:
   - `docs/design/guild-sync-plan.md` builds the guild sync on "circles": a guild is one circle; friends would be another kind, with its own log. Nothing crosses between circles.

@@ -242,10 +242,11 @@ local function PinEnter(self)
         GameTooltip:AddLine("Zoom in to see each one", 0.6, 0.6, 0.6)
     elseif self.kind == "skill" then
         local with = type(d.with) == "table" and #d.with > 0 and (" with " .. ns.JoinNames(d.with)) or ""
-        GameTooltip:AddLine(d.from .. " scored a kill here" .. with, 0.6, 0.8, 1, true)
+        local ally = (d.ally or d.al) and " (ally)" or "" -- 3.8.7
+        GameTooltip:AddLine(d.from .. ally .. " scored a kill here" .. with, 0.6, 0.8, 1, true)
         GameTooltip:AddLine(Ago(d.t), 0.8, 0.8, 0.8)
     else -- shared death
-        GameTooltip:AddLine(d.from .. " was killed here", 1, 0.5, 0.4)
+        GameTooltip:AddLine(d.from .. ((d.ally or d.al) and " (ally)" or "") .. " was killed here", 1, 0.5, 0.4)
         GameTooltip:AddLine(Ago(d.t), 0.8, 0.8, 0.8)
     end
     GameTooltip:Show()
@@ -2447,7 +2448,9 @@ local function DrawMarks(D, scene, from, upTo)
     -- (guild sync) and those caught up from the guild's war log, drawn the
     -- same way; a live pin the log also holds is drawn once, at the earlier
     -- of its two times, so it can only fade when the other copy arrives
-    if guild and L.marks and L.guildMarks and scene.viewed then
+    -- 3.8.7: allies' too, the same pins, while sharing with allies is on
+    local allied = ns.Allies and ns.Allies.On()
+    if (guild or allied) and L.marks and L.guildMarks and scene.viewed then
         local LV = ns.LogView
         for _, mapID in ipairs(LV.Maps(db.maps)) do
             local p, gm = Proj(scene, mapID), db.maps[mapID] and db.maps[mapID].gmarks or {}
@@ -2456,6 +2459,7 @@ local function DrawMarks(D, scene, from, upTo)
                 local g = gm[i] or logged[i - #gm]
                 local t = g.id and not g.log and LV.Time(g.id)
                 local f = ns.GuildFade((t and t < (g.t or now)) and { t = t } or g, now)
+                if not (g.log or (g.al and allied) or (not g.al and guild)) then f = 0 end
                 if f >= 0.03 then
                     if g.kind == "K" then
                         Pin("skill", g, p, g.x, g.y, C.TEX_BLADES, base * 1.15, 0.55, 0.8, 1, f)

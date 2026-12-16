@@ -1,4 +1,4 @@
-# Allies: a war log that outlives the guild (steps 1 and 1b built, the rest in progress for 3.9.0)
+# Allies: a war log that outlives the guild (steps 1, 1b, 3 and 4 built on branch `friends`; step 2 skipped; for 3.9.0)
 
 Started 2026-12-15 with Joe: "having like a separate sort of friends list or tracking or syncing mechanism so that the Chronicle can still work even if you leave the guild and join a different one ... there should still definitely be like a guild mode. But there also should be a separate friends list." Open then: combine guild and allies, or keep them apart.
 
@@ -215,8 +215,8 @@ So the switch isn't only for the Wilds and The Guild's War. **Spreads 1 to 6 can
 | 1 | The three faults; former guilds; your own events filed with or without a guild; class and level saved | EcIipse's page without Thundertotem's people, and Thundertotem's page back |
 | 1b | The Ledger in circles: `TallyOf` grows to every field above (folds included), each spread's circle view, the five-part switch, the wilds event and its seed. Allies and All are greyed until step 4. **Built** (branch `friends`): `LedgerCircle.lua` (the tally, for every view), `ChronLedger.CIRCLES_ON` (step 4 flips it), renders `tools/design/allies/render1b.py` | every Ledger spread in Guild, with the Wilds' guild deaths |
 | 2 | Probe, with one ally outside the guild: whispers both ways, the offline line hidden, what an offline whisper returns | a short test |
-| 3 | Pairing, the Allies page, the Sharing settings | adding an ally |
-| 4 | Allies' exchange, live kills, map pins, ground warnings | an ally's kills on your map |
+| 3 | Pairing, the Allies page, the Sharing settings. **Built** (branch `friends`): `Allies.lua`, `ChronAllies.lua`; what's built is in `how-it-works.md` (Allies) | adding an ally |
+| 4 | Allies' exchange, live kills, map pins, ground warnings. **Built** (branch `friends`): `AlliesSync.lua`; tests `test_allies.py`; renders `render_built.py` | an ally's kills on your map |
 | 5 | Battleground results in the log, after 3.9's records settle | Members for guild and allies |
 
 Step 1 stands alone and needs no allies. Step 1b needs step 1 (circles kept apart) and ships whole: all spreads together. Tests, each proven able to fail: nothing crosses circles (two guilds and an ally on one account, every message captured); a stranger gets nothing but a request; a removed ally gets nothing more; one event held in two circles is drawn once; guild changes mid-session leave no holes; a 3.8.5 and a 3.8.6 client stay quiet when asked.

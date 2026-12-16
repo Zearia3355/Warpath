@@ -52,11 +52,10 @@ LG.G = G
 LG.NAMES = { "The Tally", "The Hours", "The Classes", "My Lands", "The Foes", "The Wilds", "The Guild" }
 LG.GUILD = 7       -- the spread the account view doesn't apply to
 -- The circles' switch (3.8.7, docs/design/allies.md): Guild / Allies /
--- All. Allies and All are built and drawn but greyed everywhere until
--- allies exist (step 4 turns this on).
+-- All, on every spread that can answer them (step 4 turned it on).
 LG.CIRCLES = { "guild", "allies", "all" }
 LG.CIRCLE_LABELS = { "Guild", "Allies", "All" }
-LG.CIRCLES_ON = false
+LG.CIRCLES_ON = true
 
 -- Memory only: the spread you left, the toggle (account: All characters;
 -- circle: "guild", "allies", "all" or nil, one choice across both rows),

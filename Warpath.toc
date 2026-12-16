@@ -21,6 +21,7 @@ Log.lua
 LogSeed.lua
 Exchange.lua
 Allies.lua
+AlliesSync.lua
 LogView.lua
 Grudge.lua
 Overlay.lua

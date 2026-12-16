@@ -350,7 +350,13 @@ function Wire.Send(msg, channel, target, prio, done, tag)
         q = q[key]
     end
     if #q >= Wire.CAP[prio] then Drop(item, "queue full") return false end
-    q[#q + 1] = item
+    if prio == Wire.ALLY and tag == "AL" then -- an ally's live kill goes before their catch-up
+        local at = 1
+        while q[at] and q[at].tag == "AL" do at = at + 1 end
+        table.insert(q, at, item)
+    else
+        q[#q + 1] = item
+    end
     Wire.Pump()
     return true
 end
@@ -399,6 +405,21 @@ function Wire.DropTarget(name, why)
     local key = NameKey(name)
     if key == "" then return 0 end
     return Remove(function(item) return item.target and NameKey(item.target) == key end, why or "went offline")
+end
+-- Messages waiting for one recipient (the items themselves, read only).
+function Wire.Items(name)
+    local key, out = NameKey(name), {}
+    Each(function(list)
+        for _, item in ipairs(list) do
+            if item.target and NameKey(item.target) == key then out[#out + 1] = item end
+        end
+    end)
+    return out
+end
+-- An ally's whispers waiting (3.8.7): dropped, their other messages kept.
+function Wire.DropAlly(name, why)
+    local key = NameKey(name)
+    return Remove(function(item) return item.ally and item.target and NameKey(item.target) == key end, why or "dropped")
 end
 function Wire.DropTag(tag, why) return Remove(function(item) return item.tag == tag end, why or "dropped") end
 function Wire.Clear(why) return Remove(function() return true end, why or "cleared") end
@@ -461,6 +482,9 @@ function Wire.Pump()
         local a, b, c = Wire.Counts()
         if a + b + c > 0 then Wire.Clear("sharing off") end
         return
+    end
+    if not cfg.share and Wire.Pending() > #queues[4] then -- guild sharing off, allies on: the guild's go
+        Remove(function(item) return not item.ally end, "sharing off")
     end
     if S.inInstance or Wire.held then return end
     local now = GetTime()

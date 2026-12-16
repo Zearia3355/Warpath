@@ -473,7 +473,7 @@ local function LayMates(guild, max)
         if e.me or e.tag then
             Set(r.you, e.me and "(you)" or ("(" .. e.tag .. ")"))
             Book.Color(r.you, e.me and RUBRIC or FADED)
-            Put(r.you, g.name + w + 6, y, "l", ch, ox, oy)
+            Put(r.you, g.name + w + (e.level and 6 or LG.LEVEL_GAP), y, "l", ch, ox, oy)
         end
         local note = e.note and e.note ~= "" and ("\194\183 \226\128\156" .. e.note .. "\226\128\157") or nil
         local detail = e.rank and (e.rank .. (note and (" " .. note) or "")) or (note and note:sub(4)) or ""

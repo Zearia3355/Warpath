@@ -1594,6 +1594,26 @@ function Log.HaveOf(keep)
     return have
 end
 
+-- "count.sum1.sum2" over the originators keep(o) accepts in circle cur
+-- (detail, folds and seed bases), as Log.Fingerprint: for an ally, what
+-- you'd send them, or what you hold of theirs (AlliesSync.lua).
+function Log.FingerprintOf(keep)
+    local a, b, n = 0, 0, 0
+    if not cur then return "0" end
+    for _, o in ipairs(cur.origins) do
+        if Visible(o) and keep(o) then
+            local function Add(s, num)
+                local x, y = IdHash(o, s, num)
+                a, b, n = (a + x) % P1, (b + y) % P2, n + 1
+            end
+            for s, recs in pairs(o.sess) do for num in pairs(recs) do Add(s, num) end end
+            for s, top in pairs(o.foldTo) do for num = 1, top do Add(s, num) end end
+            if o.seedBase then Add(0, 0) end
+        end
+    end
+    return U(n) .. "." .. U(a) .. "." .. U(b)
+end
+
 -- A switch your events go by changed (guild sharing, sharing with
 -- allies): this session's share ends in both circles and a new session
 -- starts, numbered from 1, so neither circle ever has a gap (3.8.7).

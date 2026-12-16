@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_sync_exchange import Guild, key, held, kill, lua_str, HEX  # noqa: E402
+from test_sync_exchange import Guild, key, held, kill, lua_str, HEX, KF  # noqa: E402
 from test_log import save_global  # noqa: E402
 
 ANN, ROW, CID, FEN = "Ann Lee", "Rowena Ashby", "Cid Roe", "Fennick Ashby"
@@ -25,9 +25,11 @@ def net(*names, guilds=None):
     unless guilds says otherwise (None: no guild)."""
     g = Guild([n for n in names])
     out = []
+    gn = {n: (guilds or {}).get(n, "Guild of " + n) for n in names}
     for n in names:
-        gname = (guilds or {}).get(n, "Guild of " + n)
-        out.append(g.join(n, guild=gname))
+        # each client's roster is its own guild's: an ally elsewhere isn't on it
+        g.roster = [m for m in names if gn[m] == gn[n] and gn[n]] or [n]
+        out.append(g.join(n, guild=gn[n]))
     return g, out
 
 
@@ -40,6 +42,43 @@ def pair(g, a, b, an=ANN, bn=ROW):
     g.step(3)
     b.run(f"ns.Allies.Accept(ns.Allies.Find({lua_str(an)}))")
     g.step(6)
+
+
+def akill(w, victim, x=0.4, y=0.6, kind="K"):
+    """A kill (or PvP death) as Record.lua sends it: minted, shared with the
+    guild with its identity, then to allies (AlliesSync.LiveShare)."""
+    if kind == "K":
+        w.run(f"""local s, n = ns.Log.Mint("K", {{ map = 1448, x = {x}, y = {y}, lv = 60,
+                person = {{ name = {lua_str(victim)}, class = "MAGE", guild = "Blood Oath" }} }})
+            local f = "{KF.format(victim)}"
+            ns.Share("K", 1448, {x}, {y}, nil, f .. ns.Exchange.LiveFields(s, n))
+            ns.AlliesSync.LiveShare("K", 1448, {x}, {y}, f, s, n)""")
+    else:
+        w.run(f"""local s, n = ns.Log.Mint("D", {{ map = 1448, x = {x}, y = {y}, lv = 60, pvp = true, streak = 0,
+                person = {{ name = {lua_str(victim)}, class = "MAGE" }} }})
+            local f = "{victim}|0|1|"
+            ns.Share("D", 1448, {x}, {y}, nil, f .. ns.Exchange.LiveFields(s, n))
+            ns.AlliesSync.LiveShare("D", 1448, {x}, {y}, f, s, n)""")
+
+
+def mine(w, name):
+    """Events w's own circle (allies:<faction>) holds of an originator, by name."""
+    return int(w.eval(f"""(function() local c = ns.Log.InAllies(ns.Log.Mem) local n = 0
+        if not c then return 0 end
+        for _, o in ipairs(c.origins) do if o.norm == {lua_str(key(name))} then
+            for _, r in pairs(o.sess) do for _ in pairs(r) do n = n + 1 end end
+            for _, top in pairs(o.foldTo) do n = n + top end end end
+        return n end)()"""))
+
+
+def wild(w, n=1):
+    for _ in range(n):
+        w.run("""ns.Log.Mint("W", { map = 1429, x = 0.3, y = 0.5, lv = 12, how = "beast", cause = "Kobold Tunneler",
+            ckind = "Humanoid", place = "Fargodeep Mine" })""")
+
+
+def gmarks(w, mapid=1448):
+    return int(w.eval(f"#(ns.db.maps[{mapid}] and ns.db.maps[{mapid}].gmarks or {{}})"))
 
 
 def whispers(g, since=0, sender=None, target=None):
@@ -167,8 +206,9 @@ class Pairing(unittest.TestCase):
         since = len(g.log)
         # the proof Rowena sends, replayed under another name
         proof = a.eval(f"ns.Allies.Proof(ns.Allies.Find('{ROW}').key, '{ROW}')")
+        have = a.eval("ns.Wire.Encode(ns.Log.PackHave({}))")
         for msg in (f"1|J|G|{proof}|3.8.7|MAGE|60|0|abc", "1|J|G|XXXXXXXXXX|3.8.7|MAGE|60|0|abc", "1|J|A|abcdefghijklmnop|3|MAGE|60",
-                    f"1|W|{proof}|O|abc", "1|J|Z|x"):
+                    f"1|W|{proof}|O|abc", "1|J|Z|x", f"1|W|{proof}|V|01|01|{have}"):
             Guild.deliver(a, msg.encode().hex(), "WHISPER", CID)
         g.step(5)
         self.assertEqual(whispers(g, since, sender=ANN, target=CID), [])
@@ -191,10 +231,291 @@ class Pairing(unittest.TestCase):
         since = len(g.log)
         b.run("ns.Allies.Reset() ns.Allies.GreetAll()")
         g.step(10)
-        kill(a, "Thrall")
+        akill(a, "Thrall")
         g.step(5)
         self.assertEqual(whispers(g, since, sender=ANN, target=ROW), [])
         self.assertIsNone(entry(a, ROW))
+        self.assertEqual(mine(b, ANN), 0)
+
+
+class Exchange(unittest.TestCase):
+    def test_each_gets_the_others_whole_record(self):
+        g, (a, b) = net(ANN, ROW)
+        for i in range(4):
+            akill(a, f"Foe{i}")
+        wild(a, 2)
+        akill(b, "Thrall")
+        akill(b, "Garona", kind="D")
+        g.step(3)
+        pair(g, a, b)
+        g.step(40)
+        self.assertEqual(mine(b, ANN), 6, "kills and deaths to the wilds")
+        self.assertEqual(mine(a, ROW), 2)
+        n = len(g.log)
+        g.step(30)
+        self.assertEqual(len(g.log), n, "then quiet")
+        self.assertEqual(held(b, ANN), 0, "never in the guild's circle")
+        self.assertIsNone(a.H.errors)
+        self.assertIsNone(b.H.errors)
+
+    def test_a_live_kill_reaches_an_ally_pinned_and_said_once(self):
+        g, (a, b) = net(ANN, ROW)
+        pair(g, a, b)
+        g.step(10)
+        akill(a, "Thrall")
+        g.step(4)
+        self.assertEqual(gmarks(b), 1)
+        self.assertTrue(b.eval("ns.db.maps[1448].gmarks[1].al"))
+        self.assertTrue(b.eval("ns.db.maps[1448].gmarks[1].ng"), "never the guild's")
+        self.assertEqual(sum("scored a kill" in l for l in b.chat), 1)
+        self.assertEqual(mine(b, ANN), 1)
+        self.assertEqual(len(b.eval("ns.LogView.Pins(1448)") or []), 0, "the log's copy isn't pinned again")
+
+    def test_an_ally_who_hears_the_guild_gets_no_whisper(self):
+        g, (a, b) = net(ANN, ROW, guilds={ANN: "Red", ROW: "Red"})
+        pair(g, a, b)
+        g.step(10)
+        since = len(g.log)
+        akill(a, "Thrall")
+        g.step(4)
+        self.assertEqual([r for r in whispers(g, since, sender=ANN) if r[3][:4] == b"1|W|"], [])
+        self.assertEqual(gmarks(b), 1, "the guild's message pinned it")
+
+    def test_several_waiting_go_as_one(self):
+        g, (a, b) = net(ANN, ROW)
+        pair(g, a, b)
+        g.step(10)
+        since = len(g.log)
+        a.run("ns.Wire.Hold(true)")
+        akill(a, "First")
+        for i in range(5):
+            akill(a, f"Foe{i}", x=0.1 + i / 10)
+        a.advance(1)
+        a.run("ns.Wire.Hold(false)")
+        g.step(6)
+        ws = [r for r in whispers(g, since, sender=ANN, target=ROW) if r[3][:4] == b"1|W|"]
+        self.assertLessEqual(len(ws), 3, [r[3][:24] for r in ws])
+        self.assertEqual(mine(b, ANN), 6)
+
+    def test_other_characters_only_with_the_switch(self):
+        for alts, want in ((True, 2), (False, 0)):
+            g, (a, b) = net(ANN, ROW)
+            a.run(f"ns.cfg.allyAlts = {'true' if alts else 'false'}")
+            a.run("""ns.Log.InAllies(function()
+                local c, P = ns.Log.Mem(), ns.LogPack
+                local o = ns.Log.Origin(c, "Ann Alt", select(2, ns.Log.Me()))
+                for i = 1, 2 do ns.Log.Put(c, o, 1795300000, i, P.Pack({ num = i, t = 1795300000 + i, kind = "K", map = 1448,
+                    x = 0.5, y = 0.5, lv = 60, pvp = true }, 1795300000), 1795300000 + i) end
+                ns.Log.Close(o.key, 1795300000, 2) end)""")
+            pair(g, a, b)
+            g.step(40)
+            self.assertEqual(mine(b, "Ann Alt"), want, f"alts {alts}")
+
+    def test_nothing_crosses_guild_and_allies(self):
+        g, (a, b, c) = net(ANN, ROW, CID, guilds={ANN: "Red", CID: "Red", ROW: "Blue"})
+        akill(c, "Guildmate Kill")
+        akill(b, "Ally Kill")
+        g.step(4)
+        pair(g, a, b)
+        g.step(40)
+        akill(c, "Later Guild Kill")
+        akill(b, "Later Ally Kill")
+        g.step(10)
+        self.assertEqual(held(a, CID), 2, "the guild's circle has the guildmate")
+        self.assertEqual(held(a, ROW), 0, "and never the ally")
+        self.assertEqual(mine(a, ROW), 2, "your own circle has the ally")
+        self.assertEqual(mine(b, CID), 0, "a guildmate's events never go to an ally")
+        self.assertEqual(held(c, ROW) + mine(c, ROW), 0, "nor an ally's to a guildmate")
+        to_b = [r for r in whispers(g, target=ROW) if r[3][:4] != b"1|J|" and r[3][:4] != b"1|W|"]
+        self.assertEqual(to_b, [], "nothing but J and W to an ally")
+        self.assertFalse(any(r[3][:4] == b"1|H|" for r in whispers(g, target=ROW)), "never a plain hello")
+
+    def test_an_event_in_two_circles_counts_and_pins_once(self):
+        g, (a, b) = net(ANN, ROW, guilds={ANN: "Red", ROW: "Red"})
+        pair(g, a, b)
+        g.step(10)
+        # the live copies never reach Rowena: both circles fill by catch-up
+        g.drop = lambda s, ch, tg, raw, to: raw[:4] in (b"1|K|", b"1|D|")
+        for i in range(3):
+            akill(a, f"Foe{i}", x=0.2 + i / 10)
+        g.step(5)
+        b.run("ns.AlliesSync.Reset() ns.Allies.Reset() ns.Allies.GreetAll()")
+        a.run("ns.AlliesSync.Reset() ns.Allies.Reset() ns.Sync.Hello(false)")
+        g.step(40)
+        self.assertEqual(held(b, ANN), 3, "the guild's circle")
+        self.assertEqual(mine(b, ANN), 3, "and your own")
+        all_kills = b.eval("ns.LedgerCircle.Data('all').T.names['annlee'].kills")
+        self.assertEqual(all_kills, 3, "All counts each once")
+        self.assertEqual(gmarks(b) + len(b.eval("ns.LogView.Pins(1448)") or []), 3, "one pin each")
+
+
+    def test_never_relayed(self):
+        # Ann is allied with Rowena and with Cid, who aren't each other's
+        g, (a, b, c) = net(ANN, ROW, CID)
+        pair(g, a, b)
+        pair(g, a, c, an=ANN, bn=CID)
+        akill(c, "Cid's Kill")
+        g.step(4)
+        # Rowena misses Ann's live kill: it comes at catch-up, where Cid's mustn't
+        g.drop = lambda s_, ch, tg, raw, to: to == ROW and raw[:4] == b"1|W|"
+        akill(a, "Ann's Kill")
+        g.step(4)
+        g.drop = None
+        a.run("ns.AlliesSync.Reset() ns.Allies.Reset()")
+        b.run("ns.AlliesSync.Reset() ns.Allies.Reset() ns.Allies.GreetAll()")
+        c.run("ns.AlliesSync.Reset() ns.Allies.Reset() ns.Allies.GreetAll()")
+        g.step(60)
+        self.assertEqual(mine(a, CID), 1)
+        self.assertEqual(mine(b, ANN), 1)
+        self.assertEqual(mine(b, CID), 0, "an ally's events go no further")
+        sent = [r[3] for r in whispers(g, sender=ANN, target=ROW)]
+        self.assertFalse(any(b"|E|Cid Roe|" in m or b"|F|Cid Roe|" in m for m in sent), "not even sent")
+
+    def test_an_ally_cant_send_someone_elses_events(self):
+        g, (a, b) = net(ANN, ROW)
+        pair(g, a, b)
+        g.step(10)
+        proof = b.eval(f"ns.Allies.MyProof(ns.Allies.Find('{ANN}'))")
+        body = b.eval("""ns.Wire.Encode(ns.LogPack.Str('') .. ns.LogPack.Pack({ num = 1, t = 1795400100, kind = 'K', map = 1448,
+            x = 0.5, y = 0.5, lv = 60, pvp = true }, 1795400000))""")
+        for name, inst in ((CID, "otherinst"), (CID, "seed")):
+            Guild.deliver(a, f"1|W|{proof}|E|{name}|{inst}|1795400000|0|{body}".encode().hex(), "WHISPER", ROW)
+        self.assertEqual(mine(a, CID), 0)
+        Guild.deliver(a, f"1|W|{proof}|E|{ROW}|{b.eval('select(2, ns.Log.Me())')}|1795400000|0|{body}".encode().hex(), "WHISPER", ROW)
+        self.assertEqual(mine(a, ROW), 1, "their own is filed")
+
+    def test_a_guildmate_ally_heard_both_ways_pins_once(self):
+        # Ann's roster hasn't got Rowena yet, so she whispers too; Rowena
+        # hears the guild's copy as well
+        g, (a, b) = net(ANN, ROW, guilds={ANN: "Red", ROW: "Red"})
+        pair(g, a, b)
+        g.step(10)
+        a.run("local known = ns.Roster.Known ns.Roster.Known = function(n) if ns.Roster.Key(n) == 'rowenaashby' then return false end return known(n) end")
+        since = len(g.log)
+        akill(a, "Thrall")
+        g.step(4)
+        self.assertTrue(any(r[3][:4] == b"1|W|" for r in whispers(g, since, sender=ANN)))
+        self.assertEqual(gmarks(b), 1)
+        self.assertEqual(sum("scored a kill" in l for l in b.chat), 1)
+
+
+class GroundWords(unittest.TestCase):
+    def test_allies_are_never_called_the_guild(self):
+        g, (a,) = net(ANN)
+        t = lambda who: a.eval(f"ns.Ground.Text('hunting', 1, 0, 3, 1, {lua_str(who) if who else 'nil'})")
+        self.assertIn("guild", t(None))
+        self.assertNotIn("guild", t("allies"))
+        self.assertIn("your allies", t("allies").lower())
+        self.assertIn("your guild and allies", t("both").lower())
+        d = a.eval("ns.Ground.Text('danger', 0, 1, 0, 4, 'allies')")
+        self.assertTrue(d.startswith("Dangerous ground: your allies have"), d)
+
+    def test_an_allys_kill_counts_in_the_warning(self):
+        g, (a, b) = net(ANN, ROW)
+        pair(g, a, b)
+        g.step(10)
+        akill(a, "Thrall", x=0.5, y=0.5)
+        g.step(4)
+        n = b.eval("(function() local l = ns.LogView.Near(1448, 0.5, 0.5, 2.5) return #l end)()")
+        ally = b.eval("(function() local l = ns.LogView.Near(1448, 0.5, 0.5, 2.5) return l[1] and l[1].ally end)()")
+        self.assertEqual((n, ally), (1, True))
+
+
+class Failing(unittest.TestCase):
+    def run_guild(self, with_ally):
+        g, (a, c, b) = net(ANN, CID, ROW, guilds={ANN: "Red", CID: "Red", ROW: "Blue"})
+        if with_ally:
+            pair(g, a, b)
+            # from now on every whisper to or from the ally fails in the client
+            a.run(f"""local send = C_ChatInfo.SendAddonMessage
+                C_ChatInfo.SendAddonMessage = function(p, m, ch, t)
+                    if ch == 'WHISPER' and t == '{ROW}' then
+                        __H.allyFails = (__H.allyFails or 0) + 1
+                        __H.allyMsgs = __H.allyMsgs or {{}}
+                        if not __H.allyMsgs[m] then __H.allyMsgs[m] = true __H.allyDistinct = (__H.allyDistinct or 0) + 1 end
+                        return 9
+                    end
+                    return send(p, m, ch, t)
+                end""")
+            a.run("ns.Allies.Reset() ns.Allies.GreetAll()")
+        g.step(5)
+        for i in range(4):
+            akill(a, f"Foe{i}", x=0.1 + i / 10)
+            akill(c, f"Bar{i}", x=0.1 + i / 10)
+        g.step(60)
+        guild = [(s, raw) for s, ch, tg, raw in g.log if ch == "GUILD" and raw[:4] in (b"1|K|", b"1|D|")]
+        return g, a, c, guild
+
+    def test_every_ally_whisper_failing_leaves_guild_sharing_the_same(self):
+        _, a0, c0, plain = self.run_guild(False)
+        g, a, c, failing = self.run_guild(True)
+        self.assertEqual(len(plain), len(failing))
+        self.assertEqual(held(c, ANN), held(c0, ANN))
+        self.assertEqual(held(a, CID), held(a0, CID))
+        self.assertGreater(int(a.eval("__H.allyFails or 0")), 0)
+        n = int(a.eval("__H.allyFails"))
+        g.step(120)
+        self.assertEqual(int(a.eval("__H.allyFails")), n, "no retry loop")
+        self.assertEqual(n, int(a.eval("__H.allyDistinct")), "each refused whisper tried once, the guild's queue not paused")
+        self.assertEqual(entry(a, ROW), "ok")
+        self.assertIsNone(a.H.errors)
+
+    def test_inside_an_instance_nothing_goes_to_allies(self):
+        g, (a, b) = net(ANN, ROW)
+        pair(g, a, b)
+        g.step(10)
+        since = len(g.log)
+        a.run("ns.S.inInstance = true")
+        akill(a, "Thrall")
+        g.step(5)
+        self.assertEqual(whispers(g, since, sender=ANN), [])
+
+    def test_hostile_live_text_is_dropped(self):
+        g, (a, b) = net(ANN, ROW)
+        pair(g, a, b)
+        g.step(10)
+        proof = a.eval(f"ns.Allies.MyProof(ns.Allies.Find('{ROW}'))")
+        inst = a.eval("select(2, ns.Log.Me())")
+        for body in ("1|K|1448|0.5|0.5||1|1||||||" + "X" * 80 + "|MAGE", "1|K|1448|0.5|0.5||1|1||||||Ok|MAGE"):
+            msg = f"1|W|{proof}|L|{inst}|1795400000|||{body}"
+            Guild.deliver(b, msg.encode().hex(), "WHISPER", ANN)
+        self.assertEqual(gmarks(b), 1, "the long one dropped, the plain one pinned")
+        self.assertFalse(any("XXXX" in l for l in b.chat))
+
+
+class OldClients(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from render import addon_from_ref
+        cls.dirs = {}
+        for ref in ("3.8.6", "3.8.5"):
+            try:
+                cls.dirs[ref] = addon_from_ref(ref)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def test_3_8_6_and_3_8_5_stay_quiet_and_unharmed(self):
+        self.assertEqual(sorted(self.dirs), ["3.8.5", "3.8.6"], "both tags are here")
+        for ref, d in self.dirs.items():
+            with self.subTest(ref=ref):
+                g = Guild([ANN, "Old Timer"])
+                g.roster = [ANN]
+                a = g.join(ANN, guild="Red")
+                g.roster = ["Old Timer"]
+                o = g.join("Old Timer", guild="Blue", addon_dir=d)
+                since = len(g.log)
+                a.run("ns.Allies.Add('Old Timer')")
+                g.step(10)
+                # an ally greeting and an envelope too, as if they'd been paired
+                Guild.deliver(o, b"1|J|G|abcdefghij|3.8.7|MAGE|60|0|abc".hex(), "WHISPER", ANN)
+                Guild.deliver(o, b"1|W|abcdefghij|V|01|01|AAAA".hex(), "WHISPER", ANN)
+                g.step(70)
+                self.assertEqual(whispers(g, since, sender="Old Timer"), [], f"{ref} says nothing back")
+                self.assertIsNone(o.H.errors)
+                n = len(o.chat)
+                o.run("ns.DiagStatus()")
+                self.assertIn("0 errors", " ".join(o.chat[n:]))
+                self.assertEqual(entry(a, "Old Timer"), "asked", "no answer yet")
 
 
 class Quiet(unittest.TestCase):
@@ -209,6 +530,19 @@ class Quiet(unittest.TestCase):
         a.run(f"ns.Allies.Remove(ns.Allies.Find('{ROW}')) ns.Allies.Add('{ROW}')")
         g.step(3)
         self.assertEqual(whispers(g, since, sender=ANN), [])
+
+    def test_guild_sharing_off_allies_on_sends_only_to_allies(self):
+        g, (a, b) = net(ANN, ROW)
+        pair(g, a, b)
+        g.step(10)
+        a.run("ns.Wire.Hold(true) ns.Wire.Send('1|S|1448|0.5|0.5', 'GUILD', nil, ns.Wire.NORMAL, nil, 'S')")
+        a.run("ns.cfg.share = false ns.Wire.Hold(false)")
+        since = len(g.log)
+        akill(a, "Thrall")
+        g.step(4)
+        self.assertEqual([r for r in g.sent(since, sender=ANN) if r[1] == "GUILD"], [], "nothing to the guild")
+        self.assertTrue(any(r[3][:4] == b"1|W|" for r in whispers(g, since, sender=ANN)), "the ally still gets it")
+        self.assertEqual(mine(b, ANN), 1)
 
     def test_the_offline_line_is_hidden_only_for_our_own(self):
         g, (a, b) = net(ANN, ROW)
@@ -250,6 +584,20 @@ class Quiet(unittest.TestCase):
                           if x.eval(f"__H.sent[{i}].channel") == "WHISPER"})
         self.assertIn("Cal Two", targets, "a friend online is greeted")
         self.assertEqual(len(targets), 2, "and one more at most: " + repr(targets))
+
+
+class Status(unittest.TestCase):
+    def test_allies_status_says_the_figures(self):
+        g, (a, b) = net(ANN, ROW)
+        pair(g, a, b)
+        g.step(30)
+        n = len(a.chat)
+        a.run("ns.Dispatch('allies status')")
+        out = " ".join(a.chat[n:])
+        self.assertIn("allies: 1 (1 online)", out)
+        self.assertRegex(out, r"whispers: \d+ sent, \d+ received, 0 dropped")
+        self.assertIn("hidden for Warpath's own whispers", out)
+        self.assertIn("Last catch-up", out)
 
 
 class Pages(unittest.TestCase):

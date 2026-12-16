@@ -35,7 +35,7 @@ local list = A.Root().list
 for i = #list, 1, -1 do list[i] = nil end
 local now = time()
 local function Entry(st, chars, extra)
-    local e = { st = st, main = ns.Roster.Key(chars[1][1]), at = now - 3 * 86400, chars = {}, inst = {} }
+    local e = { st = st, main = ns.Roster.Key(chars[1][1]), at = now - 3 * 86400, chars = {}, inst = {} } -- inst: their installs (greetings)
     for _, c in ipairs(chars) do e.chars[ns.Roster.Key(c[1])] = { n = c[1], k = c[2], l = c[3], at = c[4] } end
     for k, v in pairs(extra or {}) do e[k] = v end
     if st == "ok" then e.key = "madeupkey" .. #list end
@@ -43,9 +43,9 @@ local function Entry(st, chars, extra)
     return e
 end
 Entry("req", { { "Bramwick Stone", "WARRIOR", 52 } })
-Entry("ok", { { "Rowena Ashby", "HUNTER", 60, now - 600 }, { "Fennick Ashby", "MAGE", 41, now - 86400 } })
-Entry("ok", { { "Torvald Grimm", "ROGUE", 58, now - 86400 } })
-Entry("ok", { { "Maximilianus Thunderbrewington", "PALADIN", 60, now - 3 * 86400 } })
+Entry("ok", { { "Rowena Ashby", "HUNTER", 60, now - 600 }, { "Fennick Ashby", "MAGE", 41, now - 86400 } }, { inst = { madeup1 = true } })
+Entry("ok", { { "Torvald Grimm", "ROGUE", 58, now - 86400 } }, { inst = { madeup2 = true } })
+Entry("ok", { { "Maximilianus Thunderbrewington", "PALADIN", 60, now - 3 * 86400 } }, { inst = { madeup3 = true } })
 Entry("asked", { { "Cassia Thorne" } }, { at = now - 3 * 86400 })
 A.Heard("Rowena Ashby")
 -- their events, as their whispers would file them in your own circle

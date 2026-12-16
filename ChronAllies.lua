@@ -158,7 +158,12 @@ function CA.Rows(ctx, guild)
     if ctx.circle == "all" and ns.Allies then
         for _, e in ipairs(guild.mates or {}) do
             local k = Norm(e.name)
-            if not e.me and ns.Allies.Player(k) and not (ns.Roster and ns.Roster.Known(e.name)) then e.tag = "ally" end
+            local p = not e.me and ns.Allies.Player(k)
+            if p and not (ns.Roster and ns.Roster.Known(e.name)) then
+                local c = p.chars[k]
+                e.tag, e.detail = "ally", CharDetail(p, k, c)
+                e.class, e.level = e.class or c.k, e.level or c.l
+            end
         end
     end
     return nil

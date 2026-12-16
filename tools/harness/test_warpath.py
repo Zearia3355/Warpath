@@ -7987,15 +7987,18 @@ class LedgerCircles(unittest.TestCase):
         F = "ns.ChronLedger.Frames()"
         self.assertEqual(ev(f"{F}.circles.halves[1].how"), "on")
         self.assertEqual((ev(f"{F}.me.how"), ev(f"{F}.all.how")), ("off", "off"), "yours raised: one choice")
-        self.assertEqual((ev(f"{F}.circles.halves[2].how"), ev(f"{F}.circles.halves[3].how")), ("dead", "dead"),
-                         "Allies and All greyed until allies exist")
+        self.assertEqual((ev(f"{F}.circles.halves[2].how"), ev(f"{F}.circles.halves[3].how")), ("off", "off"),
+                         "3.8.7: Allies and All raised, ready to choose")
         w.run(f"{F}.next:GetScript('OnClick')({F}.next)")
         self.assertEqual(ev("ns.ChronLedger.View(ns.ChronLedger.state.page)"), "guild")
         w.run(f"{F}.me:GetScript('OnClick')({F}.me)")
         self.assertEqual(ev("ns.ChronLedger.View(ns.ChronLedger.state.page)"), "me")
         self.assertEqual(ev(f"{F}.circles.halves[1].how"), "off")
-        w.run(f"local h = {F}.circles.halves[2] h:GetScript('OnClick')(h)")
+        w.run("ns.cfg.share = false ns.cfg.allyShare = false ns.ChronLedger.Invalidate() ns.Chron.Render()")
+        self.assertEqual(ev(f"{F}.circles.halves[3].how"), "dead", "with both switches off, All is greyed")
+        w.run(f"local h = {F}.circles.halves[3] h:GetScript('OnClick')(h)")
         self.assertEqual(ev("ns.ChronLedger.View(ns.ChronLedger.state.page)"), "me", "a greyed part does nothing")
+        w.run("ns.cfg.share = true ns.cfg.allyShare = true ns.ChronLedger.Invalidate() ns.Chron.Render()")
         set_view(w, "me", 7)
         self.assertEqual(ev("ns.ChronLedger.View(7)"), "guild", "The Guild shows Guild")
         self.assertEqual(ev("ns.ChronLedger.state.circle"), None, "and the choice is kept for the next spread")
