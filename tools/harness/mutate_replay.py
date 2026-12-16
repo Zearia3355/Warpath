@@ -40,6 +40,15 @@ MUTANTS = [
     ("effects off still bleeds", "ReplayDraw.lua", 'if fx and e.kind ~= "fall" then', 'if e.kind ~= "fall" then'),
     ("effects off still shakes", "ReplayDraw.lua", "    if fx and e0 then\n        local run", "    if e0 then\n        local run"),
     ("no torn border at the seam", "ReplayDraw.lua", "                Bare(s, w[3] or 0)\n", ""),
+    ("no neighbouring zones up close", "ReplayDraw.lua", "    if close > 0.01 then\n        local on", "    if false then\n        local on"),
+    ("neighbours out of view drawn too", "ReplayDraw.lua",
+     "if r.x < cam.x + hw and r.x + r.w > cam.x - hw and r.y < cam.y + hh and r.y + r.h > cam.y - hh then", "if true then"),
+    ("a zone fades in again over itself", "ReplayDraw.lua", "Add(m.z, close * (near[m.z] and 1 or came))", "Add(m.z, close * came)"),
+    ("zones are boxes", "ReplayDraw.lua", 'OUTLINE[z] and ART .. "zone\\\\" .. z or ', ""),
+    ("the map snaps to pixels", "ReplayDraw.lua", "    if t.SetSnapToPixelGrid then\n", "    if false then\n"),
+    ("tiles filter in past their edge", "ReplayDraw.lua",
+     "t:SetTexCoord(0.5 / tw, (w - 0.5) / tw, 0.5 / th, (h - 0.5) / th)", "t:SetTexCoord(0, w / tw, 0, h / th)"),
+    ("neighbours climb over the trail", "ReplayDraw.lua", "local lv = min(w[4] or i, 9)", "local lv = i"),
     ("long names spill out", "ReplayHud.lua", "Clamp(W * 0.96 / max(1, Width(s, size, face)), 1, 2.6)", "2.6"),
 ]
 

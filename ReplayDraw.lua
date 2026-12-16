@@ -160,6 +160,32 @@ end
 -- frame's scale and one anchor
 ---------------------------------------------------------------------------
 
+-- Map art is magnified up to ten times up close. The client's pixel and
+-- texel snapping draw that as blocks with a line at tile edges; Blizzard's
+-- MapCanvas turns both off on its tiles, and so do we.
+local function NoSnap(t)
+    if t.SetSnapToPixelGrid then
+        t:SetSnapToPixelGrid(false)
+        t:SetTexelSnappingBias(0)
+    end
+    return t
+end
+D.NoSnap = NoSnap
+
+-- One tile of a map's art at column c, row r: the last of a row or column is
+-- cut. Its texture coordinates stop half a texel short of each edge, so a
+-- magnified tile never filters in what lies past its edge (a seam).
+local function Tile(f, file, c, r, tw, th, LW, LH, sub)
+    local w, h = min(tw, LW - c * tw), min(th, LH - r * th)
+    if w <= 0 or h <= 0 then return end
+    local t = NoSnap(f:CreateTexture(nil, "BACKGROUND", nil, sub or 0))
+    t:SetTexture(file, nil, nil, "TRILINEAR")
+    t:SetTexCoord(0.5 / tw, (w - 0.5) / tw, 0.5 / th, (h - 0.5) / th)
+    t:SetSize(w, h)
+    t:SetPoint("TOPLEFT", f, "TOPLEFT", c * tw, -r * th)
+    return t
+end
+
 -- The game's explored areas, laid out as Blizzard's MapExplorationDataProvider
 -- does: a row's last tile is cut, its file the next power of two from 16.
 local function Explored(f, mapID, tw, th, mask, out)
@@ -183,7 +209,7 @@ local function Explored(f, mapID, tw, th, mask, out)
                     local pw, fw = Part(e.textureWidth, tw, i == wide)
                     local file = e.fileDataIDs[(j - 1) * wide + i]
                     if file then
-                        local t = f:CreateTexture(nil, "ARTWORK", nil, e.isDrawOnTopLayer and 1 or 0)
+                        local t = NoSnap(f:CreateTexture(nil, "ARTWORK", nil, e.isDrawOnTopLayer and 1 or 0))
                         t:SetSize(pw, ph)
                         t:SetTexCoord(0, pw / fw, 0, ph / fh)
                         t:SetPoint("TOPLEFT", f, "TOPLEFT", e.offsetX + tw * (i - 1), -(e.offsetY + th * (j - 1)))
@@ -198,6 +224,21 @@ local function Explored(f, mapID, tw, th, mask, out)
 end
 
 local SOFT = { [1414] = "soft-west", [1415] = "soft-east" }
+-- Zones with their own outline (Art/replay/zone/<id>, tools/art/zone_masks.py):
+-- the zone's land, feathered, so a zone melts into its continent along its
+-- real border instead of showing as a box. The rest (cities) keep "soft".
+local OUTLINE = { [1411] = true, [1412] = true, [1413] = true, [1416] = true, [1417] = true, [1418] = true,
+    [1419] = true, [1420] = true, [1421] = true, [1422] = true, [1423] = true, [1424] = true, [1425] = true,
+    [1426] = true, [1427] = true, [1428] = true, [1429] = true, [1430] = true, [1431] = true, [1432] = true,
+    [1433] = true, [1434] = true, [1435] = true, [1436] = true, [1437] = true, [1438] = true, [1439] = true,
+    [1440] = true, [1441] = true, [1442] = true, [1443] = true, [1444] = true, [1445] = true, [1446] = true,
+    [1447] = true, [1448] = true, [1449] = true, [1450] = true, [1451] = true, [1452] = true, [2482] = true,
+    [2548] = true, [2652] = true }
+D.OUTLINE = OUTLINE
+local function MaskArt(z)
+    return SOFT[z] and ART .. SOFT[z] or OUTLINE[z] and ART .. "zone\\" .. z or ART .. "soft"
+end
+D.MaskArt = MaskArt
 
 local function Sheet(z)
     local s = V.sheets[z]
@@ -215,19 +256,13 @@ local function Sheet(z)
     f:SetSize(LW, LH)
     -- a soft edge: hides the map's torn border and lets a zone melt into
     -- its continent; the continents' maps overlap in open sea
-    local mask = f:CreateMaskTexture()
-    mask:SetTexture(ART .. (SOFT[z] or "soft"), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    local mask = NoSnap(f:CreateMaskTexture())
+    mask:SetTexture(MaskArt(z), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     mask:SetAllPoints(f)
     local tiles, cols = {}, ceil(LW / tw)
     for k, file in ipairs(files) do
-        local c, r = (k - 1) % cols, floor((k - 1) / cols)
-        local w, h = min(tw, LW - c * tw), min(th, LH - r * th)
-        if w > 0 and h > 0 then
-            local t = f:CreateTexture(nil, "BACKGROUND")
-            t:SetTexture(file, nil, nil, "TRILINEAR")
-            t:SetTexCoord(0, w / tw, 0, h / th)
-            t:SetSize(w, h)
-            t:SetPoint("TOPLEFT", f, "TOPLEFT", c * tw, -r * th)
+        local t = Tile(f, file, (k - 1) % cols, floor((k - 1) / cols), tw, th, LW, LH)
+        if t then
             t:AddMaskTexture(mask)
             tiles[#tiles + 1] = t
         end
@@ -250,14 +285,8 @@ local function Bare(s, a)
         s.bare = {}
         local cols = ceil(s.LW / s.tw)
         for k, file in ipairs(s.files) do
-            local c, r = (k - 1) % cols, floor((k - 1) / cols)
-            local w, h = min(s.tw, s.LW - c * s.tw), min(s.th, s.LH - r * s.th)
-            if w > 0 and h > 0 then
-                local t = s.f:CreateTexture(nil, "BACKGROUND", nil, 1)
-                t:SetTexture(file, nil, nil, "TRILINEAR")
-                t:SetTexCoord(0, w / s.tw, 0, h / s.th)
-                t:SetSize(w, h)
-                t:SetPoint("TOPLEFT", s.f, "TOPLEFT", c * s.tw, -r * s.th)
+            local t = Tile(s.f, file, (k - 1) % cols, floor((k - 1) / cols), s.tw, s.th, s.LW, s.LH, 1)
+            if t then
                 s.bare[#s.bare + 1] = t
                 s.tiles[#s.tiles + 1] = t -- greys with the rest
             end
@@ -278,27 +307,72 @@ local function Grey(s, v)
     end
 end
 
--- Which maps show, and how strongly: both continents (or a stay's one), the
--- zone you're in fading in over the one before, a city's zone under it.
-local function Maps(S, u, cw, out, extra)
+-- The zones with an outline on a continent, found once.
+local onCont = {}
+local function ZonesOn(on)
+    local list = onCont[on]
+    if list then return list end
+    list = {}
+    for z in pairs(OUTLINE) do
+        local r = Plan.Rect(z)
+        if r.on == on and r.on ~= z and not r.alone then list[#list + 1] = { z = z, r = r } end
+    end
+    table.sort(list, function(a, b) return a.z < b.z end)
+    onCont[on] = list
+    return list
+end
+D.ZonesOn = ZonesOn
+
+-- Which maps show, and how strongly, bottom first: both continents (or a
+-- stay's one); up close, every zone in view on your continent, so all the
+-- land you see is a zone's art and not the continent's, magnified; a city's
+-- zone; the zone you were in; the zone you're in, on top. Each entry is
+-- { map, alpha, bare (the seam), slot }: entries of one slot share a frame
+-- level (neighbours only meet at their feathered edges).
+local NEAR = 3
+local near, order = {}, {}
+local function Maps(S, u, cam, out, extra)
     for i = #out, 1, -1 do out[i] = nil end
     local m, prev = Plan.MapAt(S, u)
+    local cw = cam.w
     if S.stay then
         local on = Plan.Rect(S.stay).on
-        if on ~= S.stay then out[#out + 1] = { on, 1 } end
+        if on ~= S.stay then out[#out + 1] = { on, 1, nil, 1 } end
     else
-        out[#out + 1] = { 1414, 1 }
-        out[#out + 1] = { 1415, 1 }
+        out[#out + 1] = { 1414, 1, nil, 1 }
+        out[#out + 1] = { 1415, 1, nil, 2 }
     end
     local close = S.stay and 1 or Ease((21000 - cw) / 9000)
     local came = prev and Ease((u - m.u) / 0.7) or 1
+    for z in pairs(near) do near[z] = nil end
+    for i = #order, 1, -1 do order[i] = nil end
+    if close > 0.01 then
+        local on = Plan.Rect(m.z).on
+        local hw, hh = cw / 2, cw * V.SH / W / 2
+        for _, n in ipairs(ZonesOn(on)) do
+            local r = n.r
+            if r.x < cam.x + hw and r.x + r.w > cam.x - hw and r.y < cam.y + hh and r.y + r.h > cam.y - hh then
+                near[n.z] = true
+                order[#order + 1] = n.z
+            end
+        end
+    end
+    local slot = NEAR
     local function Add(z, a, bare)
         if a <= 0.01 then return end
-        if Plan.CITY[z] then out[#out + 1] = { Plan.CITY[z], a } end
-        out[#out + 1] = { z, a, bare }
+        if Plan.CITY[z] and not near[Plan.CITY[z]] then
+            slot = slot + 1
+            out[#out + 1] = { Plan.CITY[z], a, nil, slot }
+        end
+        slot = slot + 1
+        out[#out + 1] = { z, a, bare, slot }
+    end
+    for _, z in ipairs(order) do
+        if z ~= m.z and not (prev and came < 1 and z == prev.z) then out[#out + 1] = { z, close, nil, NEAR } end
     end
     if prev and came < 1 then Add(prev.z, close) end
-    Add(m.z, close * came)
+    -- a zone already showing as a neighbour is there: no fading in again
+    Add(m.z, close * (near[m.z] and 1 or came))
     -- the seam: the map the replay began on (or hands over to) as the
     -- game's window shows it, while the camera leaves it (or arrives)
     if extra and extra.a > 0.01 then
@@ -307,7 +381,7 @@ local function Maps(S, u, cw, out, extra)
             local w = out[i]
             if w[1] == extra.z then
                 table.remove(out, i)
-                out[#out + 1] = { w[1], w[2], extra.a }
+                out[#out + 1] = { w[1], w[2], extra.a, slot + 1 }
                 return m
             end
         end
@@ -318,7 +392,7 @@ end
 local wanted = {}
 
 local function DrawMaps(S, u, cam, k, X0, Y0, grey)
-    local m = Maps(S, u, cam.w, wanted, cam.extra)
+    local m = Maps(S, u, cam, wanted, cam.extra)
     local seen = {}
     for i, w in ipairs(wanted) do
         local s = Sheet(w[1])
@@ -330,7 +404,9 @@ local function DrawMaps(S, u, cam, k, X0, Y0, grey)
                 s.f:SetScale(sc)
                 s.f:ClearAllPoints()
                 s.f:SetPoint("TOPLEFT", V.world, "TOPLEFT", x0 / sc, -y0 / sc)
-                if s.level ~= i then s.f:SetFrameLevel(V.L + 2 + i) s.level = i end
+                -- slots 1 to 9: under the old trail's frame (L + 12)
+                local lv = min(w[4] or i, 9)
+                if s.level ~= lv then s.f:SetFrameLevel(V.L + 2 + lv) s.level = lv end
                 s.f:SetAlpha(w[2])
                 if not s.shown then s.f:Show() s.shown = true end
                 Bare(s, w[3] or 0)

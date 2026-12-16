@@ -347,6 +347,12 @@ function Widget:SetColorTexture(r, g, b, a) self.__color = { r, g, b, a or 1 } s
 function Widget:SetVertexColor(r, g, b, a) self.__vertex = { r, g, b, a or 1 } self.__gradient = nil end
 function Widget:GetVertexColor() local v = self.__vertex or { 1, 1, 1, 1 } return unpack(v) end
 function Widget:SetTexCoord(...) self.__texcoord = { ... } end
+-- Pixel and texel snapping (on by default in the client): recorded, so a
+-- test can see the replay's magnified map turn them off.
+function Widget:SetSnapToPixelGrid(v) self.__snap = v end
+function Widget:IsSnappingToPixelGrid() return self.__snap ~= false end
+function Widget:SetTexelSnappingBias(v) self.__texelBias = v end
+function Widget:GetTexelSnappingBias() return self.__texelBias or 0.5 end
 function Widget:SetStartPoint(rel, frame, x, y) self.__start = { x or 0, y or 0 } end
 function Widget:SetEndPoint(rel, frame, x, y) self.__end = { x or 0, y or 0 } end
 function Widget:SetThickness(t) self.__thick = t end

@@ -49,10 +49,25 @@ MOMENTS = ["first-blood", "sixth-kill", "strikes-back", "crossing", "teleport", 
 
 
 # ---------------------------------------------------------------------------- the game
+def zone_rects(w):
+    """Zones the in-game capture (map_rects.lua) never covered, placed on
+    their continent from the game's own data (zone_rects.lua), so a render
+    shows every neighbouring zone the game would. The capture wins."""
+    fx = w._exec((Path(__file__).resolve().parent / "zone_rects.lua").read_text(encoding="utf-8"), "@zone_rects.lua")
+    w.call(w.lua.eval("""function(fx)
+        for _, r in ipairs(fx) do
+            __H.rects[r[1]] = __H.rects[r[1]] or {}
+            if not __H.rects[r[1]][r[2]] then __H.rects[r[1]][r[2]] = { r[3], r[4], r[5], r[6] } end
+            __H.rectsKnown[r[1]] = true
+        end
+    end"""), fx)
+
+
 def boot(night, start):
     typ = BR.Type("game")
     w = Wow()
     w.H.measure = lambda path, size, text: typ.width(path, size, text)
+    zone_rects(w)
     w.run(Path(night).read_text(encoding="utf-8", errors="replace"))
     w.H.now = int(w.eval("(function() local t = 0 for _, z in pairs(WarpathDB.maps) do for _, s in ipairs(z.strokes or {}) "
                          "do t = math.max(t, s.e) end end return t end)()")) + 60
@@ -388,7 +403,8 @@ def seam(w, typ, which):
             local f = WarpathReplay.__scripts.OnUpdate
             f(WarpathReplay, 0)
             R.Close()
-            while R.a < 1.0 - 1e-6 do f(WarpathReplay, math.min(1 / 30, 1.0 - R.a)) end""")
+            local T = R.outT or 1   -- the closing move's own length (1.3 to 3 s)
+            while R.a < T - 1e-6 do f(WarpathReplay, math.min(1 / 30, T - R.a)) end""")
         z = int(w.eval("ns.Replay.outZone"))
     else:
         z = int(w.eval("WorldMapFrame:GetMapID()"))

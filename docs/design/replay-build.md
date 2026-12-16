@@ -2,7 +2,7 @@
 
 Handover, 2026-12-15. Joe approved the mock ("we're in a really good spot with the replay feature now") and said "Build it", then asked for the rest to be done in a fresh session. What it should do and why: `replay.md`. This file is how, and what's left.
 
-Everything is on branch `replay`, in the worktree `.claude/worktrees/replay`, **uncommitted**. Nothing is installed. The window was built on 2026-12-15 (Left, below).
+Everything is on branch `replay`, in the worktree `.claude/worktrees/replay`: committed as `a89e66c` (2026-12-15) and in Joe's game inside the combined build 3.9.0-test3 (its `ReplayDraw.lua` is `a89e66c`'s). The map fixes after Joe's first look (2026-12-16, below) are committed on `release-3.9`, not installed. The window was built on 2026-12-15 (Left, below).
 
 ## Done
 
@@ -38,6 +38,19 @@ Where the build differs from these notes, and why (all in the decision log):
 - The teleport's eye is a round hole (`iris.tga`) with dark lids round it, not a plain veil.
 - Death greys the trail, blood and effects by colour, as well as the tiles by `SetDesaturation`.
 
+## Map fixes after Joe's first look (2026-12-16)
+
+Joe, from game (3.9.0-test3): blurring when zoomed in, zones popping in as boxes with hard edges (Winterspring and Azshara, Searing Gorge, Loch Modan), and the flight icon the same gold as the arrow. He picked "Full fix": neighbouring zone maps up close, each zone fading out along its real outline, no pixel snapping, blue wings.
+
+- **Neighbours and no snapping:** in The window, Sheets, above.
+- **Outlines:** `tools/art/zone_masks.py` (needs `WOW_DIR`, the folder with `.build.info`) reads each zone's explored-area overlays (WorldMapOverlay, its tiles) from the installed game and unions their alpha: between them they cover the zone's own land and none of its neighbours. Gaps are closed (15 px), holes filled, the outline pushed out 24 px so neighbours overlap instead of leaving continent between them, feathered (Gaussian 14 px, on the 1002 x 668 map), multiplied by a soft rectangle (fades 5% to 14% in from each edge, to hide the torn border), and saved as a 128 x 128 white TGA with that alpha: 43 zones, 627 KB. Cities (1453 to 1458) have no overlays and keep `soft`. The script prints the `OUTLINE` table for `ReplayDraw.lua`, and writes `tools/harness/zone_rects.lua` (every zone's rect on its continent from UiMapAssignment; it matches the in-game capture exactly where both have a zone), which `replay_render.py` uses for zones the capture never covered.
+  - Rejected: the continent's hover highlights (`Interface/WorldMap/<Zone>/<Zone>Highlight`, 128 x 128). They exist, but their placement isn't in any table the reader finds (no UiMapLink in this client), and stretched over the zone's rect they don't line up (Winterspring's sits off in the top right).
+  - What it can't fix: where a zone's land fills its map to the edge and nothing lies beyond (Eastern Plaguelands' north, the sea), the zone ends in a soft rectangle; and land that's in no zone (the mountains north of Searing Gorge) is still the continent's art, magnified.
+- **Wings:** `replay_art.py` `wings()` in the flight trail's blue (body `#8fb4ff`, under side `#4a78e0`, the same dark ink outline); `python tools/art/replay_art.py wings` rewrites only that file. The arrow stays gold.
+- **Cost:** a sheet is made the first time its zone is in view up close and kept. Zooming in from a whole continent makes every zone's sheet on the way (about 20, each ~12 tiles plus explored areas), as the game's own map would on browsing. Watch it in game.
+- **Renders:** Joe's night of 15 December, `tools/out/design/replay/renders/fix-*.png` (before and after at the Badlands, the Hinterlands on a flight and the Eastern Plaguelands; the teleport out of Feralas; both seams). `--seam end` now waits for the closing move's real length (`R.outT`); it rendered the middle of the move before.
+- **Tests** (`test_replay.py`, `Maps` and `Art`): every outlined zone in view drawn and no other; only continents from far away; walking over a border, the next zone doesn't fade in again; each zone's mask is its outline, continents and cities keep theirs; every outline ships and is listed; no snapping on tiles, masks and the seam's bare tiles, texcoords inset; only zones in view are made; the maps stay under the trail while a dozen zones are in view; the wings blue and the arrow gold. Seven new mutants in `mutate_replay.py`.
+
 ## The plan's API
 
 ```lua
@@ -68,8 +81,10 @@ Checked in the Forever client's UI source (`Gethe/wow-ui-source`, branch `foreve
 - **Sheets:** one frame per map, 1002 x 668, holding its tiles at fixed places. To move the camera, set the sheet's scale and one anchor: about six frames a tick, not forty tiles. With `k = 1002 / view width`: `scale = rect.w * k / 1002`, and the anchor's offsets are divided by that scale.
   - Tiles: `C_Map.GetMapArtLayers(id)[1]` and `GetMapArtLayerTextures(id, 1)`, laid out as `Book.lua` `WorldPrint` reads them.
   - Explored areas: `C_MapExplorationInfo.GetExploredMapTextures(id)`. Copy the size and texcoord arithmetic from Blizzard's `MapExplorationDataProvider.lua` (the last tile of a row is cut, its file the next power of two from 16). Skip `isShownByMouseOver`.
-  - A mask with `Art/replay/soft` on every tile hides the torn border and lets a zone melt into its continent. Kalimdor (1414) uses `soft-west`, the Eastern Kingdoms (1415) `soft-east`; their maps overlap in open sea.
-  - Show both continents, the current zone (fading in over 0.7 s) over the previous one, and a city's surrounding zone under it (`Plan.CITY`). Zones fade out as the view passes about 12,000 to 21,000 yards wide. In a stay, only that zone and its continent.
+  - A mask on every tile. A zone's is its own outline, `Art/replay/zone/<uiMapID>` (below); a city's, and any map without one, `Art/replay/soft`, which hides the torn border. Kalimdor (1414) uses `soft-west`, the Eastern Kingdoms (1415) `soft-east`; their maps overlap in open sea.
+  - Pixel and texel snapping off on every tile and mask (`NoSnap`: `SetSnapToPixelGrid(false)`, `SetTexelSnappingBias(0)`, guarded), as Blizzard's MapCanvas does. Up close the art is magnified up to ten times, and with snapping on the client drew it as blocks with a line at tile edges (Joe's screenshots, 2026-12-16). Tile texture coordinates stop half a texel short of each edge, so a magnified tile never filters in what lies past it.
+  - Show both continents; up close, every outlined zone on your continent whose rect meets the view (`ZonesOn`, `Maps`), at the same strength as the current zone, so all the land in view is a zone's own art and not the continent's ~1002 px sheet magnified; a city's surrounding zone (`Plan.CITY`); the previous zone; the current zone on top (fading in over 0.7 s only if it wasn't already showing as a neighbour). Zones fade out as the view passes about 12,000 to 21,000 yards wide. A stay shows its zone's continent and the zones in view the same way.
+  - Frame levels by slot: continents 1 and 2, all neighbours 3 (they meet only at feathered edges), then city zone, previous, current, the seam's map: at most `L + 11`, under the old trail's `L + 12` however many zones are in view.
 - **Trail:** `Line`s, always opaque (see-through ones bead at each joint).
   - Walked more than 3.2 s ago: one thin dark red line a segment (about 2.6 px, 0.37/0.11/0.06), in a frame per zone with the sheet's transform. Made once, shown as `u` passes them, hidden again when seeking back. Their thickness is in the frame's units, so reset it only when the zone's scale has changed by more than 3%.
   - Newer than that: a small pool in stage space, a dark casing and a bright line, redrawn each tick, the last piece reaching the arrow. Colours and widths: `trail()` in `paint.js`.

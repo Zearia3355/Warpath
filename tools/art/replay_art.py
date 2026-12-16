@@ -3,6 +3,7 @@
 
     python tools/art/replay_art.py            # writes Art/replay/*.tga
     python tools/art/replay_art.py --sheet    # and a contact sheet in tools/out/art/
+    python tools/art/replay_art.py wings      # only the pieces named
 
 White art is tinted in game (SetVertexColor); the coloured pieces aren't.
 Everything is a power of two on each side, as the client wants.
@@ -139,9 +140,10 @@ def arrow():
 
 
 def wings():
-    """In flight, pointing along +x."""
+    """In flight, pointing along +x. Blue like the flight trail, so it can't
+    be taken for the replay's gold arrow (Joe, 2026-12-16)."""
     def paint(d, s):
-        ink, gold, deep = (29, 18, 6, 255), (255, 209, 0, 255), (222, 160, 0, 255)
+        ink, gold, deep = (29, 18, 6, 255), (143, 180, 255, 255), (74, 120, 224, 255)
 
         def shape(grow, fill, m):
             pts = []
@@ -226,7 +228,10 @@ ART = {
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     made = {}
+    only = [a for a in sys.argv[1:] if not a.startswith("--")]   # e.g. "wings": just those
     for name, make in ART.items():
+        if only and name not in only:
+            continue
         made[name] = make()
         made[name].save(OUT / f"{name}.tga", compression="tga_rle")
     total = sum(p.stat().st_size for p in OUT.glob("*.tga"))

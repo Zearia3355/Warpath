@@ -411,5 +411,172 @@ class Look(Base):
         self.assertGreater(widest, 1002 * 0.8, "it opens big")
         self.assertLessEqual(widest, 1002 * 0.96 + 1, "but inside the picture")
 
+ELWYNN = 1429
+ART = Path(__file__).resolve().parents[2] / "Art" / "replay"
+
+# Duskwood, then over its northern edge into Elwynn: the two maps overlap
+# there (Duskwood 0.10 down is Elwynn 0.85 down, on the Eastern Kingdoms).
+BORDER = lua_src(
+    [(DUSKWOOD, None, line(0.5, 0.5, 0.51, 0.10, 0, 400, 60)),
+     (ELWYNN, None, line(0.60, 0.847, 0.6, 0.6, 402, 700, 40))])
+
+
+def shown(w):
+    """The maps drawn now: {map: alpha}."""
+    flat = w.run("""local o = {}
+        for z, s in pairs(ns.ReplayDraw.V.sheets) do
+            if s and s.shown then o[#o + 1] = z .. '=' .. s.f:GetAlpha() end
+        end
+        return table.concat(o, ';')""")
+    return {int(z): float(a) for z, a in (x.split("=") for x in filter(None, (flat or "").split(";")))}
+
+
+class Maps(Base):
+    """Up close every bit of land is a zone's own art (not the continent's,
+    magnified ten times), each zone melts in along its real outline, and
+    nothing snaps to pixels."""
+
+    def view(self):
+        cx, cy, cw = (float(self.w.eval(f"ns.Replay.cam.{k}")) for k in "xyw")
+        ch = cw * float(self.w.eval("ns.ReplayDraw.V.SH")) / 1002
+        return cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2, cw
+
+    def in_view(self, cont):
+        x0, y0, x1, y1, _ = self.view()
+        n = int(self.w.eval(f"#ns.ReplayDraw.ZonesOn({cont})"))
+        out = set()
+        for i in range(1, n + 1):
+            z = int(self.w.eval(f"ns.ReplayDraw.ZonesOn({cont})[{i}].z"))
+            rx, ry, rw, rh = (float(self.w.eval(f"ns.ReplayPlan.Rect({z}).{k}")) for k in "xywh")
+            if rx < x1 and rx + rw > x0 and ry < y1 and ry + rh > y0:
+                out.add(z)
+        return out
+
+    def test_up_close_every_zone_in_view_is_drawn_and_no_other(self):
+        start(self.w, NIGHT)
+        ready(self.w)
+        tick(self.w, 1)
+        self.assertLess(self.view()[4], 12000, "the camera is close")
+        want = self.in_view(EK)
+        self.assertIn(DUSKWOOD, want)
+        self.assertIn(ELWYNN, want)
+        self.assertGreaterEqual(len(want), 3, "Duskwood has neighbours in view")
+        got = shown(self.w)
+        for z in want:
+            self.assertIn(z, got, f"zone {z} is in view")
+            self.assertGreater(got[z], 0.95, f"zone {z} up close at full strength")
+        self.assertIn(EK, got)
+        self.assertLessEqual(set(got) - want, {1414, 1415}, "only the continents besides")
+
+    def test_from_far_away_only_the_continents(self):
+        start(self.w, NIGHT, opened=EK)
+        tick(self.w, 1 / 30)
+        self.assertGreater(self.view()[4], 21000)
+        got = {z for z, a in shown(self.w).items() if a > 0.01}
+        self.assertIn(EK, got)
+        self.assertLessEqual(got, {1414, 1415})
+
+    def test_walking_into_a_neighbour_it_doesnt_fade_in_again(self):
+        start(self.w, BORDER)
+        ready(self.w)
+        change = float(self.w.eval(f"(function() for _, m in ipairs(ns.Replay.S.maps) do if m.z == {ELWYNN} then return m.u end end end)()"))
+        self.w.run(f"ns.Replay.Seek({change - 1.5}) WarpathReplay.__scripts.OnUpdate(WarpathReplay, 0)")
+        self.w.run("ns.Replay.playing = true")
+        seen = []
+        for _ in range(90):
+            tick(self.w, 1 / 30)
+            seen.append((float(self.w.eval("ns.Replay.u")), shown(self.w).get(ELWYNN, 0)))
+        self.assertGreater(seen[-1][0], change + 0.7, "past the change and its fade")
+        self.assertGreater(min(a for _, a in seen), 0.95, "Elwynn was there all along and stays")
+
+    def test_each_zone_melts_in_along_its_own_outline(self):
+        start(self.w, NIGHT)
+        ready(self.w)
+        tick(self.w, 1)
+        mask = lambda z: str(self.w.eval(f"ns.ReplayDraw.V.sheets[{z}].tiles[1].__masks[1].__texture"))
+        self.assertTrue(mask(DUSKWOOD).endswith("Art\\replay\\zone\\%d" % DUSKWOOD), mask(DUSKWOOD))
+        self.assertTrue(mask(ELWYNN).endswith("zone\\%d" % ELWYNN))
+        self.assertTrue(mask(EK).endswith("Art\\replay\\soft-east"), "the continents keep their soft edge")
+        self.assertTrue(str(self.w.eval("ns.ReplayDraw.MaskArt(1458)")).endswith("Art\\replay\\soft"),
+                        "a city has no outline of its own")
+
+    def test_every_outline_ships_and_every_shipped_outline_is_used(self):
+        listed = set()
+        self.w.run("OUT = {} for z in pairs(ns.ReplayDraw.OUTLINE) do OUT[#OUT + 1] = z end")
+        for i in range(1, int(self.w.eval("#OUT")) + 1):
+            listed.add(int(self.w.eval(f"OUT[{i}]")))
+        files = {int(f.stem) for f in (ART / "zone").glob("*.tga")}
+        self.assertEqual(listed, files)
+        self.assertGreater(len(files), 40)
+
+    def test_nothing_snaps_to_pixels_and_tiles_stop_short_of_their_edge(self):
+        start(self.w, NIGHT, opened=DUSKWOOD)
+        tick(self.w, 1 / 30)
+        rows = self.w.run(f"""local o = {{}}
+            for z, s in pairs(ns.ReplayDraw.V.sheets) do
+                if s then
+                    for _, t in ipairs(s.tiles) do
+                        local m = t.__masks and t.__masks[1]
+                        o[#o + 1] = tostring(t.__snap) .. ' ' .. tostring(t.__texelBias) .. ' '
+                            .. tostring(m and m.__snap) .. ' ' .. tostring(m and m.__texelBias)
+                    end
+                end
+            end
+            return table.concat(o, ';')""").split(";")
+        self.assertGreater(len(rows), 20)
+        for r in rows:
+            snap, bias, msnap, mbias = r.split(" ")
+            self.assertEqual((snap, bias), ("false", "0"), "a map tile snaps")
+            self.assertIn(msnap, ("false", "nil"), "a mask snaps")
+        self.assertTrue(self.w.eval(f"ns.ReplayDraw.V.sheets[{DUSKWOOD}].bare[1].__snap") is False,
+                        "the seam's bare tiles too")
+        tc = [float(self.w.eval(f"ns.ReplayDraw.V.sheets[{DUSKWOOD}].tiles[1].__texcoord[{i}]")) for i in range(1, 5)]
+        self.assertAlmostEqual(tc[0], 0.5 / 256)
+        self.assertAlmostEqual(tc[1], 255.5 / 256)
+        self.assertAlmostEqual(tc[2], 0.5 / 256)
+        self.assertAlmostEqual(tc[3], 255.5 / 256)
+
+    def test_only_the_zones_in_view_are_ever_made(self):
+        # opened on Duskwood, so the camera is never wide
+        start(self.w, NIGHT, opened=DUSKWOOD)
+        ready(self.w)
+        tick(self.w, 1)
+        made = self.w.run("local o = {} for z, s in pairs(ns.ReplayDraw.V.sheets) do if s then o[#o + 1] = z end end "
+                          "return table.concat(o, ' ')").split()
+        self.assertNotIn("1423", made, "the Eastern Plaguelands are nowhere near Duskwood")
+        self.assertLessEqual(len(made), 10)
+
+    def test_the_maps_stay_under_the_trail_however_many(self):
+        # zooming in from the whole continent: a dozen zones in view at once
+        start(self.w, BORDER, opened=EK)
+        trail = int(self.w.eval("ns.ReplayDraw.V.plane:GetFrameLevel()"))
+        most = 0
+        while self.w.eval("ns.Replay.phase") == "intro":
+            tick(self.w, 1 / 30)
+            got = shown(self.w)
+            most = max(most, len(got))
+            for z in got:
+                self.assertLess(int(self.w.eval(f"ns.ReplayDraw.V.sheets[{z}].f:GetFrameLevel()")), trail, f"map {z}")
+        self.assertGreaterEqual(most, 8)
+        tick(self.w, 1)
+        cur = int(self.w.eval(f"ns.ReplayDraw.V.sheets[{DUSKWOOD}].f:GetFrameLevel()"))
+        self.assertGreater(cur, int(self.w.eval(f"ns.ReplayDraw.V.sheets[{ELWYNN}].f:GetFrameLevel()")),
+                           "the zone you're in on top")
+
+
+class Art(unittest.TestCase):
+    def test_the_flight_wings_are_blue_not_the_arrows_gold(self):
+        from PIL import Image
+        def body(name):
+            im = Image.open(ART / f"{name}.tga").convert("RGBA")
+            data = im.get_flattened_data() if hasattr(im, "get_flattened_data") else im.getdata()
+            px = [p for p in data if p[3] > 250 and sum(p[:3]) > 200]
+            return tuple(sum(p[i] for p in px) / len(px) for i in range(3))
+        r, g, b = body("wings")
+        self.assertGreater(b, r + 60, "wings blue like the flight trail")
+        ar, ag, ab = body("arrow")
+        self.assertGreater(ar, ab + 100, "the arrow stays gold")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -28,11 +28,18 @@ What it is: `docs/design/allies.md` (steps 3 and 4) and `how-it-works.md` (Allie
 - Log out one of them, then `/reload` the other: no "No player named ..." line in chat for the greeting. Whisper that name yourself: the line shows.
 - Status after a session: "last refusal" (a code other than none means the client refused an ally whisper: tell Claude the code).
 - Long names: Accept and Decline clear the italic line; the Add button clears the switch.
-## Replay in the map window (3.9.0-test3): built on branch `replay`, not installed
+## Replay in the map window (3.9.0-test3): in the game in 3.9.0-test3; map fixes (2026-12-16) on `release-3.9`, not in the game yet
 
 What's built: `how-it-works.md` (Replay); how and what's left: `docs/design/replay-build.md`. Planned to ship with 3.9.0 (backlog, Joe 2026-12-15), so the version label is provisional: the `friends` branch has also used 3.9.0-test3.
 
 Seen outside the game: renders beside the mock at six moments (first blood, the sixth kill, Bainekx striking back, the zeppelin crossing, the teleport, the end card) and the first and last frames beside the game's own maps, from Lethality's 26 November (`tools/harness/replay_render.py`, backup `savedvars-backup-2026-11-27-3.8.4-probe1`). Suite: `test_replay.py` 24, each proven by `mutate_replay.py` (27 caught).
+
+Map fixes after Joe's first look (2026-12-16, "Full fix"; committed on `release-3.9`, not in his game yet; `docs/design/replay-build.md`, Map fixes): neighbouring zones' own maps up close, each zone masked by its real outline, no pixel snapping, blue wings. `test_replay.py` 40, `mutate_replay.py` 34 caught. To check in game once it's in a build:
+- Up close (Badlands, Searing Gorge, Loch Modan, Winterspring and Azshara): no blocks, no line down the middle of a tile, no zone showing as a box; neighbours meet without a strip of blurry continent between them.
+- `SetSnapToPixelGrid` and `SetTexelSnappingBias` exist on this client's textures and masks (guarded; if missing, nothing changes and the blocks stay).
+- A zoom in from a whole continent makes about 20 zone sheets: any hitch the first time?
+- Where a zone fills its map and nothing lies beyond (Eastern Plaguelands' north coast), a soft rectangle remains: acceptable?
+- The wings: blue reads as a flight, distinct from the arrow.
 
 To check in game, in this order:
 - Is it smooth? About 40 tiles and up to 2,000 trail lines move each frame; worst tick seen in the harness is about 4,000 widget calls (re-thickening the old trail during a zoom). If it stutters: thinner re-thickening, then whole zones without a camera (`replay.md`).
