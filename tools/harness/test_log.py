@@ -1394,8 +1394,9 @@ class WildsEvent(unittest.TestCase):
         self.assertEqual(first, 1, "the first seed is there as before")
         self.assertEqual(a.eval("ns.LedgerCircle.Data('guild').wilds.unrecorded"), 1)
         self.assertEqual(a.eval("ns.LedgerCircle.Data('all').wilds.total"), 2, "once in All")
-        # a wilds death after the cutoff is minted, never seeded again
+        # a wilds death after the cutoff is minted (and marked), never seeded again
         wilds(a, 1)
+        a.run('table.insert(WarpathDB.maps[1448].marks, { 0.6, 0.6, 1795400000 + 30, "death", how = "fall" })')
         path, _, _ = save_global(a, "wseed")
         dbp = save_char(a, "wseed")
         b = boot(guild="New Guild", roster=["Tester"], db=None, now=1795400000 + 600)

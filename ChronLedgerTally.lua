@@ -347,8 +347,10 @@ local function LayRecords(ctx)
             local r = recs[spec[1]]
             if r then
                 local value, detail, start, shot = spec[5](r)
-                if (ctx.circle or ctx.account and ctx.plural) and r.char and detail then
-                    detail = detail .. "  \194\183  " .. ((LG.Name(r.char) or r.char):match("^%S+"))
+                if (ctx.circle or ctx.account and ctx.plural) and r.char then
+                    -- whose it is; alone when the record has no where or when (a fold's best streak)
+                    local who = (LG.Name(r.char) or r.char):match("^%S+")
+                    detail = detail and (detail .. "  \194\183  " .. who) or who
                 end
                 -- a campaign opens only from this character's own book
                 if start and ctx.account and r.char ~= myFull then start = nil end

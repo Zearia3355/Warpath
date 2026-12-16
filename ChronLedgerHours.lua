@@ -484,7 +484,9 @@ local function LayRight(ctx)
     else
         sum = "No fights in " .. mname .. "."
     end
-    P.key:Set({ "Red seal: the day's kills. Black: its deaths. A dash: in the field, no blood.", sum },
+    -- a circle has no campaigns, so no days in the field
+    P.key:Set({ ctx.circle and "Red seal: the day's kills. Black: its deaths."
+        or "Red seal: the day's kills. Black: its deaths. A dash: in the field, no blood.", sum },
         RCX, y, RR - R0 - 10, c.keyLh)
     LayPanel(ctx, pick and cal[pick] or nil, pickT)
 end
