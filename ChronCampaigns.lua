@@ -55,6 +55,7 @@ local G = {
         tall = 0.84, world = 180, edge = 22, edgeY = 15 },
     head = { x = 801, y = 120, px = 25, orn = 133, half = 110 },
     share = { 942, 99, 1019, 120 },
+    replay = { 590, 99, 667, 120 },     -- Share's twin at the left of the right page
     -- the printed frame (Book.FRAME's right page: 590 to 1003), fixed size
     sheet = { 590, 143, 1002, 441 },
     win = { 597, 152, 996, 424 },   -- the clip 10 px inside the frame's foot (test8: a half row drew across it)
@@ -165,6 +166,29 @@ local function BuildRight(R)
     end)
     share:SetScript("OnLeave", GameTooltip_Hide)
     P.share = share
+
+    -- Replay (Joe, 2026-12-16): on every campaign, greyed out with the
+    -- reason when there's nothing to play. Claude's call: Share's twin at
+    -- the right page's other top corner, so the heading stays centred.
+    local replay = CreateFrame("Button", nil, R, "UIPanelButtonTemplate")
+    Book.Box(replay, G.replay[1], G.replay[2], G.replay[3], G.replay[4])
+    replay:SetText("Replay")
+    if replay.SetMotionScriptsWhileDisabled then replay:SetMotionScriptsWhileDisabled(true) end
+    replay:SetScript("OnClick", function()
+        if P.camp and ns.Replay then ns.Replay.PlayCampaign(P.camp) end
+    end)
+    replay:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Replay")
+        if self.why then
+            GameTooltip:AddLine(self.why, 0.8, 0.8, 0.8, true)
+        else
+            GameTooltip:AddLine("Play this campaign on the map.", 0.8, 0.8, 0.8, true)
+        end
+        GameTooltip:Show()
+    end)
+    replay:SetScript("OnLeave", GameTooltip_Hide)
+    P.replay = replay
 
     P.sheet = Book.Sheet(R, G.sheet, G.win, G.cord)
     P.sheet.step = G.row                 -- a notch of the wheel: one row
@@ -1204,6 +1228,11 @@ local function Render()
     LayReckoning(camp)
     LayFooter()
     if view.preview then P.share:Disable() else P.share:Enable() end
+    -- Replay: always there; greyed out, with the reason, when there's nothing
+    local pick, why
+    if ns.Replay and not view.preview then pick, why = ns.Replay.ForCampaign(camp) end
+    P.replay.why = not pick and (why or "Nothing to replay yet.") or nil
+    if pick then P.replay:Enable() else P.replay:Disable() end
 end
 
 Chron.pages.campaigns = {

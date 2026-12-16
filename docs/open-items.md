@@ -40,6 +40,7 @@ Map fixes after Joe's first look (2026-12-16, "Full fix"; committed on `release-
 - A zoom in from a whole continent makes about 20 zone sheets: any hitch the first time?
 - Where a zone fills its map and nothing lies beyond (Eastern Plaguelands' north coast), a soft rectangle remains: acceptable?
 - The wings: blue reads as a flight, distinct from the arrow.
+- The Replay button on each campaign's page (Claude's call: top left of the right page, Share's twin): Lethality's two newest campaigns play, older ones are greyed out with "recorded before replays existed" on hover (renders `tools/out/design/replay-button/`). Does the greyed button still show its tooltip in game?
 
 To check in game, in this order:
 - Is it smooth? About 40 tiles and up to 2,000 trail lines move each frame; worst tick seen in the harness is about 4,000 widget calls (re-thickening the old trail during a zoom). If it stutters: thinner re-thickening, then whole zones without a camera (`replay.md`).

@@ -337,6 +337,63 @@ class Button(Base):
         self.assertEqual(self.w.eval("#ns.Replay.S.ev"), 0, "the newest campaign")
 
 
+class ChronicleButton(Base):
+    """Replay on every campaign's page (Joe, 2026-12-16): greyed out, with
+    the reason, when there's nothing to play."""
+
+    def setUp(self):
+        super().setUp()
+        now = int(self.w.H.now)
+        walk = [(0.2 + i * 0.01, 0.5, i * 20) for i in range(30)]
+        campaign(self.w, now - 90000, [(DUSKWOOD, walk)], [(300, DUSKWOOD, 0.3, 0.5, "Thrall")])
+        # from before paths were kept: no path, ended before db.pathFrom
+        self.w.run(f"""ns.db.pathFrom = {now - 80000}
+            table.insert(ns.db.campaigns, {{ start = {now - 200000}, stop = {now - 196000},
+                kl = {{ {{ t = {now - 199000}, z = {DUSKWOOD}, x = 0.3, y = 0.5, n = 'Jaina' }} }}, dl = {{}} }})
+            ns.cfg.chronQuiet = true
+            WorldMapFrame:Hide()
+            ns.Chronicle.Open(false, 'campaigns')""")
+
+    def show(self, start):
+        """Turn to the campaign that started at `start`; the button's state."""
+        self.w.run(f"""local v = ns.Chron.view
+            for i, c in ipairs(v.list) do if c.start == {start} then v.page = i end end
+            ns.Chron.Render()""")
+        P = "ns.ChronCampaigns.Frames().replay"
+        return self.w.eval(f"{P}:IsShown()"), self.w.eval(f"{P}:IsEnabled()"), self.w.eval(f"{P}.why")
+
+    def test_a_campaign_with_its_way_kept_plays_from_the_book(self):
+        start = int(self.w.H.now) - 90000
+        shown, on, why = self.show(start)
+        self.assertTrue(shown)
+        self.assertTrue(on)
+        self.assertIsNone(why)
+        self.w.run("ns.ChronCampaigns.Frames().replay.__scripts.OnClick(ns.ChronCampaigns.Frames().replay)")
+        self.assertFalse(self.w.eval("ns.Chron.book:IsShown()"), "the book closes")
+        self.assertTrue(self.w.eval("WorldMapFrame:IsShown()"), "the map opens")
+        self.assertTrue(self.w.eval("ns.Replay.active"))
+        self.assertEqual(self.w.eval("#ns.Replay.S.ev"), 1, "this campaign's own kill")
+
+    def test_an_old_campaign_shows_it_greyed_out_and_says_why(self):
+        shown, on, why = self.show(int(self.w.H.now) - 200000)
+        self.assertTrue(shown, "always there")
+        self.assertFalse(on)
+        self.assertIn("recorded before replays existed", why)
+        self.w.run("ns.Replay.PlayCampaign(ns.Chron.view.list[ns.Chron.view.page])")
+        self.assertFalse(self.w.eval("ns.Replay.active"))
+        self.assertIn("recorded before replays existed", self.w.chat[-1])
+
+    def test_a_new_campaign_with_nothing_walked_says_nothing_yet(self):
+        now = int(self.w.H.now)
+        self.w.run(f"""table.insert(ns.db.campaigns, 1, {{ start = {now - 40000}, stop = {now - 39000},
+            kl = {{ {{ t = {now - 39500}, z = {DUSKWOOD}, x = 0.3, y = 0.5, n = 'Ann' }} }}, dl = {{}} }})
+            ns.Chronicle.Hide() ns.Chronicle.Open(false, 'campaigns')""")
+        shown, on, why = self.show(now - 40000)
+        self.assertTrue(shown)
+        self.assertFalse(on)
+        self.assertEqual(why, "Nothing to replay yet.")
+
+
 class Command(Base):
     def test_it_opens_the_map_and_plays_the_latest(self):
         now = int(self.w.H.now)

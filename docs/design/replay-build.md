@@ -26,10 +26,11 @@ Built 2026-12-15 (second session), uncommitted, not installed:
 | Words, panels, end card | `ReplayHud.lua` | the same; renders |
 | The bar, volume, sound kits | `Replay.lua` | the same |
 | The Replay button, `/warpath replay [hours]`; the old replay taken out of `Map.lua`, `Commands.lua`, `Warpath.lua` | | `test_replay.py` Button, Command |
+| The Replay button on every campaign's page in the chronicle (Joe, 2026-12-16), greyed out with the reason when there's nothing to play ("recorded before replays existed", "Nothing to replay yet."); it closes the book, opens the map and plays that campaign. Claude's call: Share's twin at the right page's top left, so the heading stays centred | `ChronCampaigns.lua`, `Replay.lua` (`R.ForCampaign`, `R.PlayCampaign`) | `test_replay.py` ChronicleButton (3) |
 | Seeing it | `tools/harness/replay_render.py` (`--moments`, `--seam start|end`) | `tools/out/design/replay/renders/` |
 | A round eye for teleports | `Art/replay/iris.tga` (`replay_art.py`) | contact sheet |
 
-Still left: the game. `open-items.md` lists the checks. Not in this build: the Replay button on a campaign in the Chronicle, Arathi, sharing, an effects switch on the bar.
+Still left: the game. `open-items.md` lists the checks. Not in this build: Arathi, sharing, an effects switch on the bar.
 
 Where the build differs from these notes, and why (all in the decision log):
 - The seam keeps the map's torn border: the map you start on is drawn bare over its soft-edged copy and fades as the camera leaves; the zone it ends on gets its border back before the hand-over. With only the soft edge, the edges visibly changed at both ends.

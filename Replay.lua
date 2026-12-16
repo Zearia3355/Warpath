@@ -684,6 +684,50 @@ function R.Command(arg)
     R.Play(pick)
 end
 
+-- One campaign's own replay, for its page in the chronicle (Joe,
+-- 2026-12-16: the button always there, greyed out when there's nothing):
+-- { src, S, c } or nil and why, in a line for the button's tooltip. Planned
+-- once per campaign until its path grows.
+local planned = setmetatable({}, { __mode = "k" })
+function R.ForCampaign(c)
+    if not c then return nil, "Nothing to replay yet." end
+    local n = c.path and #c.path or 0
+    local hit = planned[c]
+    if hit and hit.n == n and c ~= db.campaign then return hit.pick, hit.why end
+    local pick, why
+    if not Path.Has(c) and not (c == db.campaign and HasPath(c)) then
+        -- campaigns from before paths were kept (db.pathFrom: the first
+        -- login with Path.lua) never got one
+        local from = db.pathFrom
+        if c ~= db.campaign and (not from or (c.stop or c.start or 0) < from) then
+            why = "No replay: this campaign was recorded before replays existed."
+        else
+            why = "Nothing to replay yet."
+        end
+    else
+        local src = Plan.FromCampaign(c)
+        local S = Plan.Build(src)
+        if S then pick = { src = src, S = S, c = c } else why = "Nothing to replay yet." end
+    end
+    planned[c] = { n = n, pick = pick, why = why }
+    return pick, why
+end
+
+-- The chronicle's Replay button: the book closes, the map opens, it plays.
+function R.PlayCampaign(c)
+    local pick, why = R.ForCampaign(c)
+    if not pick then Print(why:lower():gsub("^no replay: ", ""):gsub("%.$", "") .. ".") return end
+    if not WorldMapFrame:IsShown() then
+        if InCombatLockdown() then Print("open your map first; I can't do that for you in combat.") return end
+        if ns.Chronicle and ns.Chronicle.Hide then ns.Chronicle.Hide() end
+        ToggleWorldMap()
+    elseif ns.Chronicle and ns.Chronicle.Hide then
+        ns.Chronicle.Hide()
+    end
+    if R.active then Finish() end
+    R.Play(pick)
+end
+
 -- The Replay button, beside the crossed swords on the map.
 local function ButtonTip(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
