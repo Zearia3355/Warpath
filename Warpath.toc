@@ -67,5 +67,6 @@ ChronBattleAB.lua
 ChronShared.lua
 Options.lua
 BgProbe.lua
+DeedProbe.lua
 Commands.lua
 Events.lua
