@@ -1,0 +1,217 @@
+"""Deeds.lua: the PvE recorder (dungeon runs, bosses, rolls, gear, quests, levels, coin, creatures)."""
+import sys, unittest
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import harness
+
+def harness_H(w):
+    return w.H
+
+STUBS = r'''
+local H = ...
+COMBATLOG_XPGAIN_FIRSTPERSON = "%s dies, you gain %d experience."
+H.dg = nil
+local base = GetInstanceInfo
+GetInstanceInfo = function()
+    if H.dg then return H.dg, "party", 1, "Normal", 5, 0, false, 289 end
+    return base()
+end
+H.gear = {}
+H.ilvl = {}
+GetInventoryItemID = function(u, slot) return H.gear[slot] end
+GetInventoryItemLink = function(u, slot) local id = H.gear[slot] return id and ("|cff1eff00|Hitem:" .. id .. "::|h[Item " .. id .. "]|h|r") end
+GetItemInfoInstant = function(id) return id, "Armor", "Cloth", "INVTYPE_CHEST", 1, 4, 1 end
+C_Item = C_Item or {}
+C_Item.GetDetailedItemLevelInfo = function(link) local id = tonumber(link:match("item:(%d+)")) return H.ilvl[id] or 50 end
+C_Item.GetItemQualityByID = function(id) return 3 end
+H.money = 100
+GetMoney = function() return H.money end
+C_QuestLog = C_QuestLog or {}
+C_QuestLog.GetTitleForQuestID = function(id) return "Quest " .. id end
+H.drops = {}
+C_LootHistory = { GetSortedInfoForDrop = function(e, k) return H.drops[k] end }
+H.party = {}
+local baseName = UnitName
+UnitName = function(u) local p = H.party[u] if p then return p end return baseName(u) end
+'''
+
+
+class Deeds(unittest.TestCase):
+    def setUp(self):
+        self.w = harness.Wow()
+        self.w.lua.execute(STUBS, harness_H(self.w))
+        self.w.login()
+        self.H = self.w.H
+
+    def ev(self, *a):
+        self.w.fire(*a)
+
+    def db(self, expr):
+        return self.w.eval("ns.db." + expr)
+
+    def rec(self, expr):
+        return self.w.eval("ns.Deeds.Rec()." + expr)
+
+    def enter(self, name="Scholomance"):
+        self.H.dg = name
+        self.ev("ZONE_CHANGED_NEW_AREA")
+
+    def leave(self):
+        self.H.dg = None
+        self.ev("ZONE_CHANGED_NEW_AREA")
+
+    def test_run_bosses_kills_and_mates(self):
+        self.H.party["party1"] = "Morgrath"
+        self.enter()
+        for _ in range(3):
+            self.ev("PARTY_KILL", "secret", "secret")
+        self.ev("ENCOUNTER_END", 2801, "Darkmaster Gandling", 1, 5, 0)   # a wipe
+        self.ev("ENCOUNTER_END", 2801, "Darkmaster Gandling", 1, 5, 1)
+        self.ev("PLAYER_DEAD")
+        self.w.advance(1800)
+        self.leave()
+        d = self.rec("dg[289]")
+        self.assertEqual((d.runs, d.kills, d.deaths, d.name), (1, 3, 1, "Scholomance"))
+        self.assertEqual(d.bosses["Darkmaster Gandling"], 1)
+        self.assertTrue(1790 <= d.best <= 1830, d.best)
+        self.assertEqual(self.rec("mates.Morgrath.n"), 1)
+        kinds = [self.db(f"deeds[{i}].k") for i in range(1, self.w.eval("#ns.db.deeds") + 1)]
+        self.assertEqual(kinds, ["run", "boss"])
+        run = self.db("deeds[1]")
+        self.assertEqual((run.kind, run.bosses, run.last, run.kills), ("run", 1, "Darkmaster Gandling", 3))
+        self.assertIsNone(self.db("run"))
+        self.assertEqual(self.rec("notes.fast.dg"), 289)
+        self.assertEqual(self.rec("notes.hard.deaths"), 1)
+        self.assertEqual(self.w.eval("ns.db.campaign.pve.runs"), 1)
+
+    def test_short_visit_without_boss_is_a_peek(self):
+        self.enter()
+        self.w.advance(60)
+        self.leave()
+        self.assertEqual(self.rec("dg[289]").runs, 0)
+        self.assertEqual(self.db("deeds[1]").kind, "peek")
+
+    def test_logged_out_inside_ends_at_last_seen(self):
+        self.enter()
+        self.w.advance(600)
+        seen = self.db("run.seen")
+        self.H.now += 3 * 3600
+        self.H.dg = None
+        self.ev("PLAYER_ENTERING_WORLD", True, False)
+        self.assertEqual(self.db("deeds[1]").stop, seen)
+
+    def test_reload_inside_keeps_the_run(self):
+        self.enter()
+        t = self.db("run.t")
+        self.ev("PLAYER_ENTERING_WORLD", False, True)
+        self.assertEqual(self.db("run.t"), t)
+        self.assertEqual(self.w.eval("#ns.db.deeds"), 1)
+
+    def test_rolls(self):
+        self.enter()
+        drop = lambda k, mine, state, win, top: self.w.lua.execute(f'''
+            local H = ...
+            H.drops[{k}] = {{ itemHyperlink = "|cffa335ee|Hitem:{k}::|h[Witchblade]|h|r",
+              winner = {{}}, rollInfos = {{
+                {{ isSelf = true, roll = {mine}, state = {state}, isWinner = {str(win).lower()} }},
+                {{ isSelf = false, roll = {top}, state = 0, isWinner = {str(not win).lower()} }} }} }}''', self.H)
+        drop(13964, 80, 0, True, 40)
+        self.ev("LOOT_HISTORY_UPDATE_DROP", 2801, 13964)
+        self.ev("LOOT_HISTORY_UPDATE_DROP", 2801, 13964)   # counted once
+        drop(12843, 96, 3, False, 98)
+        self.ev("LOOT_HISTORY_UPDATE_DROP", 2801, 12843)
+        drop(5, 50, 5, False, 98)                           # a pass: not counted
+        self.ev("LOOT_HISTORY_UPDATE_DROP", 2801, 5)
+        r = self.rec("rolls")
+        self.assertEqual((r.need.n, r.need.sum, r.need.won), (1, 80, 1))
+        self.assertEqual((r.greed.n, r.greed.won), (1, 0))
+        self.assertEqual((r.best.roll, r.cruel.roll, r.cruel.beat), (80, 96, 98))
+        self.assertEqual(self.w.eval("ns.Deeds.Average('need')"), 80)
+        self.assertEqual(self.rec("loot[13964]").dg, 289)
+        self.assertEqual(self.db("deeds[2]").k, "roll")
+        # still rolling: nothing yet
+        self.w.lua.execute('local H = ... H.drops[7] = { rollInfos = { { isSelf = true, roll = 10, state = 0 } } }', self.H)
+        self.ev("LOOT_HISTORY_UPDATE_DROP", 2801, 7)
+        self.assertEqual(self.rec("rolls.need.n"), 1)
+
+    def test_gear_kept_on_for_half_an_hour(self):
+        self.H.gear[5] = 100; self.H.ilvl[100] = 50
+        self.ev("PLAYER_ENTERING_WORLD", False, True)
+        self.H.gear[5] = 13964; self.H.ilvl[13964] = 60
+        self.ev("PLAYER_EQUIPMENT_CHANGED", 5, True)
+        self.w.advance(20 * 60)
+        self.assertEqual(self.w.eval("#ns.db.deeds"), 0)
+        self.w.advance(11 * 60)
+        g = self.db("deeds[1]")
+        self.assertEqual((g.k, g.slot, g.id, g.ilvl, g.oldIlvl), ("gear", 5, 13964, 60, 50))
+
+    def test_gear_won_in_a_dungeon_is_kept_from_it(self):
+        self.H.gear[5] = 100; self.H.ilvl[100] = 50
+        self.ev("PLAYER_ENTERING_WORLD", False, True)
+        self.enter()
+        self.w.lua.execute('''local H = ...
+            H.drops[1] = { itemHyperlink = "|cffa335ee|Hitem:13964::|h[Witchblade]|h|r", winner = {},
+              rollInfos = { { isSelf = true, roll = 80, state = 0, isWinner = true } } }''', self.H)
+        self.ev("LOOT_HISTORY_UPDATE_DROP", 2801, 1)
+        self.H.gear[5] = 13964; self.H.ilvl[13964] = 60
+        self.ev("PLAYER_EQUIPMENT_CHANGED", 5, True)
+        self.w.advance(31 * 60)
+        self.assertEqual(self.rec("kept[1].dg"), 289)
+        self.assertEqual(self.w.eval("ns.db.deeds[#ns.db.deeds].dg"), 289)
+
+    def test_gear_swapped_back_is_not_a_deed(self):
+        self.H.gear[5] = 100; self.H.ilvl[100] = 50
+        self.ev("PLAYER_ENTERING_WORLD", False, True)
+        self.H.gear[5] = 200; self.H.ilvl[200] = 60
+        self.ev("PLAYER_EQUIPMENT_CHANGED", 5, True)
+        self.w.advance(60)
+        self.H.gear[5] = 100
+        self.ev("PLAYER_EQUIPMENT_CHANGED", 5, True)
+        self.w.advance(40 * 60)
+        self.assertEqual(self.w.eval("#ns.db.deeds"), 0)
+
+    def test_worse_gear_and_shirts_are_ignored(self):
+        self.H.gear[5] = 100; self.H.ilvl[100] = 60; self.H.gear[4] = 1
+        self.ev("PLAYER_ENTERING_WORLD", False, True)
+        self.H.gear[5] = 200; self.H.ilvl[200] = 40
+        self.ev("PLAYER_EQUIPMENT_CHANGED", 5, True)
+        self.H.gear[4] = 2
+        self.ev("PLAYER_EQUIPMENT_CHANGED", 4, True)
+        self.w.advance(40 * 60)
+        self.assertEqual(self.w.eval("#ns.db.deeds"), 0)
+
+    def test_outdoor_kills_quests_levels_and_gold(self):
+        z = self.w.eval("C_Map.GetBestMapForUnit('player')")
+        self.ev("CHAT_MSG_COMBAT_XP_GAIN", "Scarlet Monk dies, you gain 120 experience. (+60 exp Rested bonus)")
+        self.ev("CHAT_MSG_COMBAT_XP_GAIN", "Scarlet Monk dies, you gain 120 experience.")
+        self.ev("CHAT_MSG_COMBAT_XP_GAIN", "You gain 500 experience.")   # a quest's XP: no kill
+        self.ev("QUEST_TURNED_IN", 5051, 500, 0)
+        self.ev("PLAYER_LEVEL_UP", 42)
+        self.ev("LOOT_OPENED"); self.H.money = 150; self.ev("PLAYER_MONEY"); self.ev("LOOT_CLOSED")
+        self.w.advance(5)
+        self.H.money = 1150; self.ev("PLAYER_MONEY")                        # a sale: not loot
+        s = self.db(f"zstat[{z}]")
+        self.assertEqual((s.mobs, s.xp, s.quests, s.lvls, s.gold), (2, 240, 1, 1, 50))
+        self.assertEqual(s.foes["Scarlet Monk"], 2)
+        q = self.db("deeds[1]")
+        self.assertEqual((q.k, q.name, q.z), ("quest", "Quest 5051", z))
+        self.assertEqual(self.db("deeds[2]").lvl, 42)
+        self.assertEqual(self.w.eval("ns.db.campaign.pve.mobs"), 2)
+
+    def test_foes_keep_the_ten_most_slain(self):
+        for i in range(12):
+            self.ev("CHAT_MSG_COMBAT_XP_GAIN", f"Mob {i} dies, you gain 10 experience.")
+        z = self.w.eval("C_Map.GetBestMapForUnit('player')")
+        n = self.w.eval(f"(function() local n=0 for _ in pairs(ns.db.zstat[{z}].foes) do n=n+1 end return n end)()")
+        self.assertEqual(n, 10)
+
+    def test_campaign_with_only_deeds_is_kept(self):
+        self.ev("PLAYER_LEVEL_UP", 42)
+        self.w.run("ns.Campaign.Save()")
+        self.H.now += 5 * 3600
+        kept = self.w.run("return ns.Campaign.Begin()")
+        self.assertTrue(kept)
+        self.assertEqual(self.w.eval("#ns.db.campaigns"), 1)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

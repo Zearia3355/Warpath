@@ -33,6 +33,7 @@ Linger.lua
 Flights.lua
 Spirits.lua
 Campaign.lua
+Deeds.lua
 ReplayPlan.lua
 Chronicler.lua
 CampShare.lua

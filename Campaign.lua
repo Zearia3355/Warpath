@@ -21,8 +21,11 @@ local function New()
         grudges = 0, zones = {}, kl = {}, dl = {} }
 end
 
+-- 3.9.0: or anything else worth keeping (a dungeon run, a level, a quest...)
 local function HadFighting(c)
-    return c and ((c.kills or 0) + (c.deaths or 0) + (c.sightings or 0)) > 0
+    if not c then return false end
+    if ((c.kills or 0) + (c.deaths or 0) + (c.sightings or 0)) > 0 then return true end
+    return ns.Deeds and ns.Deeds.Any(c.start or 0, c.stop or 0) or false
 end
 
 -- A real zone, not a continent or world view (flying can report those).
