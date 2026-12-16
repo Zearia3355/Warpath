@@ -19,7 +19,9 @@ local G = {
     -- the continent switch: the kit's (as the footer's), centred here
     switch = { cx = 296, cy = 155, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
     -- the picture ends 20 px above the key's baseline
-    map = { maxw = 410, maxh = 446, top = 180, cx = 296 },
+    -- 3.8.7: the print 5 px shorter and the key 5 px higher (446, 646 before),
+    -- clear of the stacked switch, the 20 px between them kept
+    map = { maxw = 410, maxh = 441, top = 180, cx = 296 },
     -- the landmass: the client's own rects of the continent's zones on it,
     -- added together, with a margin (a share of the larger side); the crop
     -- read off the design's world map cut the Eastern Kingdoms' west coast
@@ -36,7 +38,7 @@ local G = {
     inset = 4,
     mark = { col = { 150, 26, 14 }, w = 3, kpx = 16, dpx = 15, label = { 58, 32, 10 }, labelPx = 15, ring = 7,
              chosenPx = 12, tick = 9, hover = 5, labelH = 16, air = 2 },
-    key = 646,
+    key = 641,
     list = { sheet = { 592, 104, 1002, 300 }, win = { 594, 108, 1000, 296 }, cord = { 993, 114, 290 },
              heads = 122, first = 146, step = 25, name = 606, kills = 940, deaths = 978, px = 17,
              band = { 596, 986 } },
@@ -117,7 +119,7 @@ local function PageSwitch(L, cx, cy, onPick)
 end
 
 local function BuildLeft(L)
-    LG.Heading(L, "My Lands", CX, LG.G.head.y)
+    P.head = LG.Heading(L, "My Lands", CX, LG.G.head.y)
     local sw = G.switch
     P.conts = PageSwitch(L, sw.cx, sw.cy, function(i)
         local id = sw.conts[i][1]
@@ -527,6 +529,7 @@ end
 
 -- This character's foe slain most here, with class and level from the marks.
 local function TopFoe(id, top)
+    if top.circle then return { c = top.c, lv = top.lv, ra = top.ra, gu = top.gu, n = top.n } end
     local z = db and db.maps and db.maps[id]
     for _, m in ipairs(z and z.marks or {}) do
         if m[4] == "kill" and ((top.f and m.f == top.f) or (not top.f and m.n == top.n)) then
@@ -541,38 +544,53 @@ local function LayLand(ctx)
     local l = id and P.s.lands[id]
     local shown = l ~= nil
     P.title:Set(shown and (ns.MapName(id) or "?") or "", RCX, h.head, "m")
-    local third = (RR - R0) / 3
     local figs = { { l and l.kills or 0, "SLAIN HERE" }, { l and l.deaths or 0, "FALLEN HERE" }, { l and l.best or 0, "BEST STREAK" } }
-    for i, f in ipairs(figs) do
-        local cx = R0 + third * (i - 1) + third / 2
-        Set(P.figs[i], tostring(f[1]))
-        Put(P.figs[i], cx, h.figs, "m")
-        P.caps[i]:Set(f[2], cx, h.caps, "m")
+    -- a circle knows only the streaks a death ended: no "0 best streak"
+    -- under kills; the other two close the gap (3.8.7)
+    if ctx.circle and (l and l.best or 0) <= 0 then figs[3] = nil end
+    local third = (RR - R0) / #figs
+    for i = 1, 3 do
+        local f = figs[i]
+        P.figs[i]:SetShown(f ~= nil)
+        P.caps[i]:SetShown(f ~= nil)
+        if f then
+            local cx = R0 + third * (i - 1) + third / 2
+            Set(P.figs[i], tostring(f[1]))
+            Put(P.figs[i], cx, h.figs, "m")
+            P.caps[i]:Set(f[2], cx, h.caps, "m")
+        end
     end
     local function V(v, fmt)
         if not v or v == 0 then return "none", true end
         return fmt and fmt:format(v) or LG.Comma(v), false
     end
     local rows = {
-        { "Different foes slain here", l and l.foes },
-        { "Fell to the wilds here", l and l.wilds },
-        { "Miles travelled here", l and l.yards and l.yards / 1760 or 0, "%.1f" },
-        { "Enemies sighted here", l and l.sightings },
-        { "Guildmates' kills here", l and l.gkills },
-        { "Corpse runs here", l and l.runs, nil, "none yet" },
+        { "Different foes slain here", l and l.foes, nil, nil, "foes" },
+        { "Fell to the wilds here", l and l.wilds, nil, nil, "wilds" },
+        { "Miles travelled here", l and l.yards and l.yards / 1760 or 0, "%.1f", nil, "yards" },
+        { "Enemies sighted here", l and l.sightings, nil, nil, "sightings" },
+        { "Guildmates' kills here", l and l.gkills, nil, nil, "gkills" },
+        { "Corpse runs here", l and l.runs, nil, "none yet", "runs" },
     }
+    -- a circle's log answers only some rows: the rest are left out and
+    -- what follows moves up
     local y = h.rows
     for i, r in ipairs(rows) do
-        local v, quiet = V(r[2], r[3])
-        if i == 3 and l and l.yards and l.yards > 0 and l.yards / 1760 < 0.05 then v, quiet = "none", true end
-        if quiet and r[4] then v = r[4] end
-        if i == 1 and ctx.account then v, quiet = "this character only", true end
-        P.reck[i]:Set(r[1], v, h.x0, h.x1, y, quiet)
-        y = y + h.step
+        if LG.Answers(P.s, "land", r[5]) then
+            local v, quiet = V(r[2], r[3])
+            if i == 3 and l and l.yards and l.yards > 0 and l.yards / 1760 < 0.05 then v, quiet = "none", true end
+            if quiet and r[4] then v = r[4] end
+            if i == 1 and ctx.account then v, quiet = "this character only", true end
+            P.reck[i]:Set(r[1], v, h.x0, h.x1, y, quiet)
+            y = y + h.step
+        else
+            P.reck[i]:Hide()
+        end
     end
     y = y + h.top
     local x = h.x0 + Wpx(P.topLabel) + 12
     local top = not ctx.account and l and l.top
+    if top and ctx.circle then top.circle = true end
     P.topLabel:SetShown(top and true or false)
     LG.Show(P.topCount, top and true or false)
     if top then
@@ -627,6 +645,8 @@ end
 
 local function Render(F, ctx)
     P.s = ctx.s
+    -- a circle's lands are everyone's (Claude's call: "Our Lands")
+    P.head:Set(ctx.circle and "Our Lands" or "My Lands", CX, LG.G.head.y, "m")
     -- the account view and this character's share a choice only while the
     -- land exists in both
     Pick(ctx.s)

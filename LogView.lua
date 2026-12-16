@@ -64,7 +64,8 @@ LV.Peek = Peek
 
 local function Decode(o, session, num, rec, t)
     local e = Peek(rec, session)
-    if not e or e.unknown or not e.map then return { t = t, bad = true } end
+    -- a death to the wilds (3.8.7) is never a pin or a ground warning
+    if not e or e.unknown or not e.map or (e.kind ~= "K" and e.kind ~= "D") then return { t = t, bad = true } end
     return { kind = e.kind, x = e.x, y = e.y, t = e.t, map = e.map, shared = e.shared, person = e.person, o = o,
         from = Short(o.name), full = o.name, id = o.key .. ":" .. session .. ":" .. num, norm = o.norm, log = true }
 end
@@ -92,18 +93,39 @@ local function Prune()
     end
 end
 
--- Every visible guildmate's events at or after cutoff, by map. Rebuilt
--- only when the log changes (or the cutoff moves back past what's held).
+-- The circles pins and warnings read (3.8.7): the guild's (guild sharing
+-- on), then your own for allies' events (sharing with allies on), and a
+-- key that changes when either does.
+local function Circles()
+    local Log, out, sig = ns.Log, {}, {}
+    if not Log then return out, "" end
+    if Log.Active() and Log.Mem then out[#out + 1] = Log.Mem() end
+    local AS = ns.AlliesSync
+    if AS and ns.Allies and ns.Allies.On() and Log.InAllies then
+        local ok, a = pcall(Log.InAllies, Log.Mem)
+        if ok and a then out[#out + 1] = a end
+    end
+    for _, c in ipairs(out) do sig[#sig + 1] = c.id .. "#" .. c.changes end
+    return out, table.concat(sig, "|")
+end
+
+-- Every visible guildmate's (and accepted ally's) events at or after
+-- cutoff, by map, each event once whichever circle holds it (the guild's
+-- first). Rebuilt only when a circle changes (or the cutoff moves back
+-- past what's held).
 local function Scan(name, cutoff)
     local Log = ns.Log
-    local c = Log and Log.Active() and Log.Mem and Log.Mem()
-    if not c then return nil end
+    local circles, sig = Circles()
+    if #circles == 0 then return nil end
     local me = Norm((Log.Me()))
     local s = scans[name]
-    if s and s.changes == c.changes and s.circle == c.id and s.me == me and s.cutoff <= cutoff then return s end
-    s = { changes = c.changes, circle = c.id, me = me, cutoff = cutoff, byMap = {}, byId = {}, names = {} }
+    if s and s.sig == sig and s.me == me and s.cutoff <= cutoff then return s end
+    s = { sig = sig, me = me, cutoff = cutoff, byMap = {}, byId = {}, names = {} }
+    local AS = ns.AlliesSync
+    for _, c in ipairs(circles) do
+    local ally = c.id:match("^allies:") ~= nil
     for _, o in ipairs(c.origins) do
-        if not c.forgot[o.norm] then
+        if not c.forgot[o.norm] and not (ally and (Log.Mine(o) or not (AS and AS.Shown(c, o)))) then
             s.names[o.norm] = true
             if o.norm ~= me then
                 local mo = memo[o.key]
@@ -115,11 +137,13 @@ local function Scan(name, cutoff)
                             if not ms then ms = {} mo[session] = ms end
                             local d = ms[num]
                             if not d then d = Decode(o, session, num, recs[num], t) ms[num] = d end
-                            if not d.bad and not d.shared then
+                            if not d.bad and not d.shared and not s.byId[d.id] then
                                 local list = s.byMap[d.map]
                                 if not list then list = {} s.byMap[d.map] = list end
                                 list[#list + 1] = d
                                 s.byId[d.id] = d
+                                d.ally = ally or nil
+                                d.c = c
                             end
                         end
                     end
@@ -127,8 +151,9 @@ local function Scan(name, cutoff)
             end
         end
     end
+    end
     for other, os in pairs(scans) do
-        if os.changes ~= c.changes or os.circle ~= c.id then scans[other] = nil end
+        if os.sig ~= sig then scans[other] = nil end
     end
     scans[name] = s
     Prune()
@@ -155,7 +180,7 @@ function LV.Pins(mapID)
     local gm = z and z.gmarks or {}
     local p = picks[mapID]
     if p and p.scan == s and p.n == #gm and p.last == gm[#gm] then return p.list end
-    local list, c = {}, ns.Log.Mem()
+    local list = {}
     local all = s.byMap[mapID]
     if all then
         local ids, plain = {}, {}
@@ -166,7 +191,7 @@ function LV.Pins(mapID)
             if not ids[d.id] then
                 local live = false
                 for _, g in ipairs(plain) do if SameAsLive(d, g) then live = true break end end
-                if not live then Victim(c, d) list[#list + 1] = d end
+                if not live then Victim(d.c, d) list[#list + 1] = d end
             end
         end
         table.sort(list, function(a, b) if a.t ~= b.t then return a.t < b.t end return a.id < b.id end)
@@ -216,7 +241,7 @@ function LV.Near(mapID, x, y, radius, since)
         for _, e in ipairs(s.byMap[mapID] or {}) do if e.t >= since then Add(e) end end
     end
     local z = ns.db and ns.db.maps and ns.db.maps[mapID]
-    if ns.cfg and ns.cfg.share and z then
+    if ns.cfg and ns.cfg.share and z and ns.Log.Active() then
         local forgot = ns.Log and ns.Log.Mem and ns.Log.Mem()
         forgot = forgot and forgot.forgot or {}
         for _, g in ipairs(z.gmarks or {}) do

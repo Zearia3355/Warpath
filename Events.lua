@@ -61,6 +61,7 @@ local function RefreshInstance()
             -- guild sync: the hello again on leaving, so whatever didn't
             -- arrive inside comes in through the exchange (once a leaving)
             if was == true and ns.Exchange then ns.Exchange.OnLeaveInstance() end
+            if was == true and ns.Allies then ns.Allies.OnLeaveInstance() end
             if S.ready then C_Timer.After(3, MaybeShowSetup) end
         end
         S.dirty = true

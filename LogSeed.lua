@@ -143,4 +143,56 @@ function Seed.Run(c)
     return #b.events
 end
 
+---------------------------------------------------------------------------
+-- The wilds seed (3.8.7): this character's past deaths to the wilds as
+-- wilds events (LogPack version 2), so a circle's Wilds page has them. A
+-- seed of its own beside the first one, which it never touches: the same
+-- originator (name@"seed"), session Log.WILDS_SEED, numbered by time, and
+-- only deaths before `cutoff` (the time it first ran, saved), so a second
+-- run, or a run into a circle opened later, makes the same bytes. Deaths
+-- before 3.8.5 have no cause: they go with how "" and the page counts
+-- them as not recorded.
+---------------------------------------------------------------------------
+
+function Seed.BuildWilds(db, cutoff)
+    local all = {}
+    for mapID, z in pairs(db.maps or {}) do
+        for idx, m in ipairs(z.marks or {}) do
+            local t = m[3]
+            if type(t) == "number" and t < cutoff and m[4] == "death" and not m.pvp then
+                all[#all + 1] = { m = m, map = mapID, idx = idx, t = t }
+            end
+        end
+    end
+    table.sort(all, function(a, b)
+        if a.t ~= b.t then return a.t < b.t end
+        if a.map ~= b.map then return a.map < b.map end
+        return a.idx < b.idx
+    end)
+    local out = {}
+    for i, r in ipairs(all) do
+        local m = r.m
+        out[i] = { num = i, t = r.t, kind = "W", map = r.map, x = m[1], y = m[2], lv = m.my,
+            how = m.how, cause = m.cause, ckind = m.ct, place = m.pl }
+    end
+    return out
+end
+
+-- Seed circle c; returns how many were filed.
+function Seed.RunWilds(c, cutoff)
+    local Log = ns.Log
+    local list = Seed.BuildWilds(ns.db or {}, cutoff)
+    if #list == 0 then return 0 end
+    local o = Log.Origin(c, Log.MyName(), "seed")
+    local session, n = Log.WILDS_SEED, 0
+    for _, e in ipairs(list) do
+        local day = P.DayOf(e.t)
+        if not Log.Held(o, session, e.num) and (o.perDay[day] or 0) < Log.DAY_CAP then
+            Log.Put(c, o, session, e.num, P.PackWilds(e, session), e.t)
+            n = n + 1
+        end
+    end
+    return n
+end
+
 ns.LogSeed = Seed

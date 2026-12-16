@@ -129,6 +129,8 @@ A.scroll = { groove = C(383, 123, 8, 66, -4, -1, { cap = 10 }), thumb = C(395, 1
 -- The game's red push button (UIPanelButtonTemplate; disabled is its grey).
 -- px: its width is measured as the mock's, from a 17 px label.
 A.button = { template = "UIPanelButtonTemplate", h = 23, min = 90, pad = 40, px = 17, gap = 8 }
+-- The same button at row size, for an answer inside a list (Book.RowButton).
+A.rowButton = { h = 20, pad = 18, min = 46, px = 13, gap = 4, rise = 15 }
 -- print.tga: printed tone on tone, each piece a MOD layer and an ADD layer
 -- (page x MOD + ADD), no alpha. The frame a 9-slice cut 40, min 80 x 80.
 A.frame = { mod = M(830, 198, 128, 128), add = M(698, 198, 128, 128), cut = 40, min = 80 }
@@ -480,6 +482,36 @@ function Book.Close(parent, book, onClick)
 end
 
 ---------------------------------------------------------------------------
+-- The row button: the game's red button at row size, for a yes or no inside
+-- a list (a grudge offered, an ally asking). Joe, 2026-12-15: one button for
+-- this everywhere. b:Set(label, x1, y) puts its right edge at x1 on
+-- baseline y, and returns its left edge. Put it on the row's
+-- second line: a name can be as wide as the row (17 of 69 real names ran into
+-- buttons set beside them), a place can't.
+---------------------------------------------------------------------------
+
+function Book.RowButton(parent, onClick, rel, ox, oy)
+    local R = A.rowButton
+    local b = CreateFrame("Button", nil, parent, A.button.template)
+    local over = CreateFrame("Frame", nil, b)
+    over:SetAllPoints(b)
+    over:SetFrameLevel(b:GetFrameLevel() + 2)
+    b.label = Book.Str(over, "friz", R.px, { 255, 209, 0 })
+    Book.Shadow(b.label)
+    b:SetScript("OnClick", function(self) onClick(self) end)
+    function b:Set(label, x1, y)
+        Book.Set(self.label, label)
+        local w = math.max(R.min, math.ceil(Book.Wpx(self.label) + R.pad))
+        local x0, y0 = x1 - w, y - R.rise
+        Book.Box(self, x0, y0, x1, y0 + R.h, rel, ox, oy)
+        Book.Put(self.label, x0 + w / 2, y0 + R.h / 2 + 5, "m", rel, ox, oy)
+        self:Show()
+        return x0
+    end
+    return b
+end
+
+---------------------------------------------------------------------------
 -- The footer row
 ---------------------------------------------------------------------------
 
@@ -594,69 +626,119 @@ function Check:Set(label, checked)
 end
 
 -- The character switch (T1) in the control slot: sw:Set(labels, chosen,
--- dead) with chosen 1 or 2 and dead the half that doesn't apply (or nil).
--- onPick(i) when the unchosen half is clicked; tips[i](owner) its tooltip.
+-- dead) with chosen the part pressed in (or nil: none, when the choice is
+-- on another switch) and dead the part that doesn't apply (a number, or a
+-- set { [i] = true }). Two parts or more. onPick(i) when a raised part is
+-- clicked; tips[i](owner) its tooltip. sw.k scales art and label (1 =
+-- the approved size); sw.y0 puts the row's top there (default: centred
+-- on the footer row). 3.8.7: the Ledger stacks two at 0.75.
 local Switch = {}
 Switch.__index = Switch
-function Foot:Switch(onPick, tips)
-    local sw = setmetatable({ foot = self, halves = {}, rim = {} }, Switch)
+local function Half(sw, f, i, onPick, tips)
+    local h = CreateFrame("Button", nil, f)
+    h.i = i
+    h.art = { Book.Tex(h, "ARTWORK"), Book.Tex(h, "ARTWORK"), Book.Tex(h, "ARTWORK") }
+    h.fill = h.art[2]
+    h.label = Book.Str(h, "friz", 17, A.switch.label.off, "OVERLAY")
+    Book.Shadow(h.label, A.switch.shadow)
+    h:SetScript("OnClick", function() if h.how == "off" and onPick then onPick(i) end end)
+    h:SetScript("OnEnter", function(self)
+        if h.how ~= "off" then return end
+        sw:Paint(h, "hover")
+        if tips and tips[i] then tips[i](self) end
+    end)
+    h:SetScript("OnLeave", function()
+        if h.how == "off" then sw:Paint(h, "off") end
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    sw.halves[i] = h
+    return h
+end
+function Foot:Switch(onPick, tips, n)
+    local sw = setmetatable({ foot = self, halves = {}, rim = {}, onPick = onPick, tips = tips }, Switch)
     local f = CreateFrame("Frame", nil, self.frame)
     sw.frame = f
     for i = 1, 9 do sw.rim[i] = Book.Tex(f, "BORDER") end
-    for i = 1, 2 do
-        local h = CreateFrame("Button", nil, f)
-        h.i = i
-        h.art = { Book.Tex(h, "ARTWORK"), Book.Tex(h, "ARTWORK"), Book.Tex(h, "ARTWORK") }
-        h.fill = h.art[2]
-        h.label = Book.Str(h, "friz", 17, A.switch.label.off, "OVERLAY")
-        Book.Shadow(h.label, A.switch.shadow)
-        h:SetScript("OnClick", function() if h.how == "off" and onPick then onPick(i) end end)
-        h:SetScript("OnEnter", function(self)
-            if h.how ~= "off" then return end
-            sw:Paint(h, "hover")
-            if tips and tips[i] then tips[i](self) end
-        end)
-        h:SetScript("OnLeave", function()
-            if h.how == "off" then sw:Paint(h, "off") end
-            if GameTooltip then GameTooltip:Hide() end
-        end)
-        sw.halves[i] = h
-    end
-    self.control = sw
+    for i = 1, n or 2 do Half(sw, f, i, onPick, tips) end
+    self.control = self.control or sw
     return sw
+end
+
+-- Scaled slices (the switch at sw.k): the art keeps its source slices,
+-- drawn smaller.
+local function Slice3K(ts, p, cap, x, y, w, rel, k)
+    local sc, sh = cap * k, p.h * k
+    local mid, pm = math.max(0, w - 2 * sc), p.w - 2 * cap
+    Sub(ts[1], p, 0, 0, cap, p.h)
+    Book.Box(ts[1], x, y, x + sc, y + sh, rel)
+    local smid = math.min(pm, mid / k)
+    Sub(ts[2], p, cap + (pm - smid) / 2, 0, smid, p.h)
+    Book.Box(ts[2], x + sc, y, x + sc + mid, y + sh, rel)
+    Sub(ts[3], p, p.w - cap, 0, cap, p.h)
+    Book.Box(ts[3], x + sc + mid, y, x + w, y + sh, rel)
+end
+local function Slice9K(ts, p, cut, x0, y0, x1, y1, rel, k)
+    local c = cut * k
+    local xs, ys = { x0, x0 + c, x1 - c, x1 }, { y0, y0 + c, y1 - c, y1 }
+    local us, vs = { 0, cut, p.w - cut, p.w }, { 0, cut, p.h - cut, p.h }
+    local n = 0
+    for j = 1, 3 do
+        for i = 1, 3 do
+            local centre = i == 2 and j == 2
+            local t = centre and ts[9] or ts[n + 1]
+            if not centre then n = n + 1 end
+            if t then
+                Sub(t, p, us[i], vs[j], us[i + 1] - us[i], vs[j + 1] - vs[j])
+                Book.Box(t, xs[i], ys[j], xs[i + 1], ys[j + 1], rel)
+            end
+        end
+    end
 end
 
 -- A half's look: "on" (the well), "off", "hover" or "dead" (a pillow).
 function Switch:Paint(h, how)
-    local W = A.switch
+    local W, k = A.switch, self.k or 1
     local p = how == "on" and W.well or how == "hover" and W.pillowHover or W.pillow
-    Slice3(h.art, p, p.cap, h.x0, h.y0, h.w, self.foot.frame)
+    if k == 1 then Slice3(h.art, p, p.cap, h.x0, h.y0, h.w, self.foot.frame)
+    else Slice3K(h.art, p, p.cap, h.x0, h.y0, h.w, self.foot.frame, k) end
     local c = how == "dead" and W.dead or { 1, 1, 1 }
     for _, t in ipairs(h.art) do t:SetVertexColor(c[1], c[2], c[3], 1) end
     Book.Color(h.label, W.label[how])
     local d = how == "on" and 1 or 0             -- pressed in: a pixel lower and right
-    Book.Put(h.label, h.x0 + h.w / 2 + d, h.y0 + p.h - p.base + d, "m", self.foot.frame)
+    Book.Put(h.label, h.x0 + h.w / 2 + d, h.y0 + (p.h - p.base) * k + d, "m", self.foot.frame)
 end
 
 function Switch:Set(labels, chosen, dead)
-    local W, row = A.switch, Book.Row()
-    local ws = {}
-    for i = 1, 2 do ws[i] = math.floor(Book.Measure("friz", 17, labels[i]) + 26) end
-    local tw = ws[1] + ws[2] + 2 * W.pad + W.gap
-    local x, y = math.floor(row.ctl - tw / 2), row.cy - W.h / 2
+    local W, row, k = A.switch, Book.Row(), self.k or 1
+    local px = math.floor(17 * k + 0.5)
+    local pad, gap, H = W.pad * k, W.gap * k, W.h * k
+    local ws, tw = {}, 2 * pad - gap
+    for i = 1, #labels do
+        ws[i] = math.floor(Book.Measure("friz", px, labels[i]) + 26 * k)
+        tw = tw + ws[i] + gap
+    end
+    local x, y = math.floor(row.ctl - tw / 2), self.y0 or (row.cy - H / 2)
     local fr = self.foot.frame
-    Book.Box(self.frame, x, y, x + tw, y + W.h, fr)
-    Slice9(self.rim, W.frame, W.frame.cut, x, y, x + tw, y + W.h, fr)
-    local xx = x + W.pad
-    for i, h in ipairs(self.halves) do
-        local how = i == dead and "dead" or (i == chosen and "on" or "off")
-        h.how, h.x0, h.y0, h.w = how, xx, y + W.pad, ws[i]
-        Book.Box(h, xx, y + W.pad, xx + ws[i], y + W.pad + W.well.h, fr)
-        Book.Set(h.label, labels[i])
-        self:Paint(h, how)
-        h:EnableMouse(how == "off")
-        if how == "dead" then h:Disable() else h:Enable() end
-        xx = xx + ws[i] + W.gap
+    self.span = { x, x + tw, y, y + H }
+    Book.Box(self.frame, x, y, x + tw, y + H, fr)
+    if k == 1 then Slice9(self.rim, W.frame, W.frame.cut, x, y, x + tw, y + H, fr)
+    else Slice9K(self.rim, W.frame, W.frame.cut, x, y, x + tw, y + H, fr, k) end
+    local deadSet = type(dead) == "table" and dead or { [dead or 0] = true }
+    local xx = x + pad
+    for i = 1, math.max(#labels, #self.halves) do
+        local h = self.halves[i] or Half(self, self.frame, i, self.onPick, self.tips)
+        h:SetShown(labels[i] ~= nil)
+        if labels[i] then
+            local how = deadSet[i] and "dead" or (i == chosen and "on" or "off")
+            h.how, h.x0, h.y0, h.w = how, xx, y + pad, ws[i]
+            Book.Box(h, xx, y + pad, xx + ws[i], y + pad + W.well.h * k, fr)
+            if k ~= 1 then Book.Face(h.label, "friz", px) end
+            Book.Set(h.label, labels[i])
+            self:Paint(h, how)
+            h:EnableMouse(how == "off")
+            if how == "dead" then h:Disable() else h:Enable() end
+            xx = xx + ws[i] + gap
+        end
     end
     self.frame:Show()
     self.chosen, self.dead = chosen, dead

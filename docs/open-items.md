@@ -1,5 +1,34 @@
 # Warpath open items
 
+## 3.8.7-test1 (allies step 1): built on branch `friends`, not in the game yet
+
+What it is: `docs/design/allies.md` (step 1) and `how-it-works.md` (The guild war log, 3.8.7). To check in game on Lethality:
+- The Guild spread: EcIipse's page without Thundertotem's people; "Former guilds" under the roster lists Thundertotem Waterhole (10 riders, November 16 to December 14); its arrow opens Thundertotem's page with "Back to EcIipse", and back.
+- Rows on Thundertotem's page have no class icons (its log never saved them); EcIipse's do, and keep them from now on.
+- `/reload` after a kill: no "your own war log" line in chat; the kill is still on EcIipse's page.
+- Game text runs ~11% wider: the former guild's name and its riders line must stay left of the arrow.
+
+### Step 1b, the Ledger in circles: built on branch `friends`, not in the game yet
+
+What it is: `docs/design/allies.md` (step 1b) and `how-it-works.md` (3.8.7 allies step 1b). Renders from Lethality's real data: `tools/design/allies/render1b.py` (`tools/out/design/allies/1b_*.png`, `1b_sheet.png`). Needs a full restart (new file `LedgerCircle.lua`). To check in game:
+- The switch's two rows at Friz 13 (75%): readable? Guild pressed in reads as chosen, not lit.
+- Every spread in Guild on Lethality (EcIipse's log is small; Thundertotem's is the rich one, but it's a former guild now): no row says "none" for something the guild can't know; the gaps close.
+- A death to a creature with a guildmate on 3.8.7: nothing in chat, no pin, no ground warning; it shows on their Wilds in Guild. With a guildmate on 3.8.6: their Guild's War deaths don't change.
+- Your past deaths to the wilds in the guild's Wilds after the first login (Lethality: 37, 34 of them not recorded).
+- Open for Joe: where the deadliest-spot line sits (left page under the causes), and its wording; the real log has no spot with three deaths yet, so the renders use made-up ones (`1b_6_*_madeup.png`).
+- Not built in 1b: the Allies page and pairing (step 3), allies' exchange (step 4, which turns `CIRCLES_ON` on).
+
+### Steps 3 and 4, allies: built on branch `friends`, not in the game yet
+
+What it is: `docs/design/allies.md` (steps 3 and 4) and `how-it-works.md` (Allies). Renders: `tools/design/allies/render_built.py`. Needs a full restart (new files `Allies.lua`, `AlliesSync.lua`, `ChronAllies.lua`). Whispers outside the guild have never been tried; the first time Joe tries an ally (both on this build, the ally not in EcIipse):
+- `/warpath allies status` on both before starting: "the offline line is hidden" or not (whether the chat filter registered).
+- Target them, `/warpath ally`: their chat line "... asks to be your ally"; does clicking "[Open my allies]" open the page (or does the line name `/warpath allies`)?
+- Accept on their Allies page: within a few seconds both lists say the other is an ally ("online now"), and each other's past kills show on Allies at War (a catch-up; status shows "Last catch-up").
+- A kill of yours while they're online elsewhere: a pin on their map with "(ally)" in the tooltip, and one chat line.
+- Log out one of them, then `/reload` the other: no "No player named ..." line in chat for the greeting. Whisper that name yourself: the line shows.
+- Status after a session: "last refusal" (a code other than none means the client refused an ally whisper: tell Claude the code).
+- Long names: Accept and Decline clear the italic line; the Add button clears the switch.
+
 ## 3.8.5 "The chronicle": released 2026-11-28
 
 Tag `3.8.5` on `main` (`746f36d`); CI run 46237941729 uploaded to CurseForge ("Success!") and GitHub Releases; listed on the CurseForge files page (Joe, 2026-11-28: "It's listed"). What changed and who decided it: `docs/how-it-works.md` (Chronicle, and the 2026-11-28 rows of the decision log).

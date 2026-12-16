@@ -19,6 +19,14 @@
 -- at most 62), then tier (multi-kill) and extra (kill: feat; death: the
 -- streak it ended).
 --
+-- Version 2 (3.8.7, P.WILDS): a death to the wilds (a creature, a fall,
+-- drowning, fatigue), yours alone: map, x and y as version 1, your level
+-- as one digit as version 1, then how ("beast", "fall", "drown",
+-- "fatigue" or "" when not recorded), the cause (the creature's name),
+-- its kind (creature type) and the named place you died in (the minimap's
+-- subzone), each a string ("" unknown). 3.8.6 keeps, relays and leaves it
+-- out of its counts, as every version it doesn't know.
+--
 -- A people entry: ver, name, class (0 unknown), race, guild.
 -- A fold: len, fold version, then the totals (P.PackFold).
 local ADDON, ns = ...
@@ -31,6 +39,7 @@ local MAXV = 2 ^ 40
 local floor, concat, byte, sub = math.floor, table.concat, string.byte, string.sub
 
 P.EV, P.PEOPLE, P.FOLD = 1, 1, 1 -- format versions written by this release
+P.WILDS = 2                        -- the wilds event's version (3.8.7)
 P.TOP = 50                         -- exact per-enemy counts kept in a fold
 P.CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 P.FEATS = { "grudge", "nemesis", "payback", "guardian", "clutch", "outnum", "underdog", "comeback",
@@ -120,6 +129,35 @@ function P.Pack(e, session)
     return P.U(#body) .. body
 end
 
+-- A death to the wilds (version 2). e: { num, t, map, x, y, lv, how,
+-- cause, ckind, place }.
+function P.PackWilds(e, session)
+    local body = P.U(P.WILDS) .. P.U(e.num) .. P.S((e.t or session) - session) .. P.U(e.map or 0)
+        .. P.F2(Coord(e.x)) .. P.F2(Coord(e.y)) .. P.F1(Lv(e.lv))
+        .. P.Str(e.how) .. P.Str(e.cause) .. P.Str(e.ckind) .. P.Str(e.place)
+    return P.U(#body) .. body
+end
+
+local function UnpackWilds(rec, k, e)
+    local map, x, y, lv
+    map, k = P.RU(rec, k) if not map then return nil end
+    x, k = P.RF(rec, k, 2) if not x then return nil end
+    y, k = P.RF(rec, k, 2) if not y then return nil end
+    lv, k = P.RF(rec, k, 1) if not lv then return nil end
+    local str = {}
+    for n = 1, 4 do
+        str[n], k = P.RStr(rec, k)
+        if not str[n] then return nil end
+    end
+    if k ~= #rec + 1 then return nil end
+    e.kind, e.map = "W", map > 0 and map or nil
+    e.x, e.y = (x + 0.5) / 4096, (y + 0.5) / 4096
+    e.lv = lv == 1 and -1 or (lv > 1 and lv - 1 or nil)
+    local function O(v) return v ~= "" and v or nil end
+    e.how, e.cause, e.ckind, e.place = O(str[1]), O(str[2]), O(str[3]), O(str[4])
+    return e
+end
+
 -- The record starting at s[i]: its text, ver, num, dt and the next
 -- position, or nil when it's cut or malformed.
 function P.Head(s, i)
@@ -142,6 +180,7 @@ function P.Unpack(rec, session)
     local text, ver, num, dt, nxt, k = P.Head(rec, 1)
     if not text or nxt ~= #rec + 1 then return nil end
     local e = { num = num, t = session + dt, ver = ver }
+    if ver == P.WILDS then return UnpackWilds(rec, k, e) end
     if ver ~= 1 then e.unknown = true return e end
     local f = {}
     for n = 1, 8 do
@@ -263,8 +302,9 @@ end
 P.Cut = Cut
 
 -- Add decoded events into a fold (a new one by default). person(n) gives
--- the event's person entry, decoded, or nil. Events of unknown versions are
--- never folded: the caller leaves them in detail.
+-- the event's person entry, decoded, or nil. Only version 1 events fold:
+-- unknown versions, and the wilds (version 2, which a 3.8.6 fold would
+-- count as deaths), are never folded; the caller leaves them in detail.
 function P.FoldEvents(events, person, base)
     local f = base and P.MergeFold(base, P.EmptyFold()) or P.EmptyFold()
     local foes, guilds = {}, {}
@@ -272,7 +312,7 @@ function P.FoldEvents(events, person, base)
     for _, e in ipairs(f.guilds) do guilds[e[1]] = { e[2] } end
     local seen = {}
     for _, e in ipairs(events) do
-        if not e.unknown then
+        if not e.unknown and (e.ver or 1) == 1 then
             local sh = e.shared and 1 or 0
             local m = e.map or 0
             local mt = f.maps[m] or { 0, 0, 0 }

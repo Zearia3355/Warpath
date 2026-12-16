@@ -151,20 +151,26 @@ local function OriginOf(key)
 end
 
 -- Queue one originator's events session..from..to to a player, at most
--- budget messages. Returns the messages queued.
-local function SendEvents(to, key, session, from, last, budget)
+-- budget messages. Returns the messages queued. env (3.8.7, AlliesSync):
+-- { events = fn(o, session, closed) -> the header, fold = fn(o) -> the
+-- header, send = fn(msg, to) } in place of the guild's E and F and Send,
+-- for the allies' envelope.
+local function SendEvents(to, key, session, from, last, budget, env)
     local o = OriginOf(key)
     if not o or budget < 1 then return 0 end
     local recs, ppl = Log.Events(key, session, from, last)
     local list = recs and P.Split(recs)
     if not list or #list == 0 then return 0 end
     local people = P.SplitPeople(ppl or "") or {}
-    local head = ("%s|E|%s|%s|%s|%d|%d|"):format(C.PROTO, MyTag(), o.name, o.install, session, Log.Closed(key, session) or 0)
+    local closed = Log.Closed(key, session) or 0
+    local head = env and env.events(o, session, closed)
+        or ("%s|E|%s|%s|%s|%d|%d|"):format(C.PROTO, MyTag(), o.name, o.install, session, closed)
+    local send = env and env.send or Send
     local n, cur, curP = 0, {}, {}
     local function Build(rs, pp) return Wire().Encode(P.Str(P.PackPeople(pp)) .. concat(rs)) end
     local function Flush()
         if #cur == 0 then return end
-        Send(head .. Build(cur, curP), to)
+        send(head .. Build(cur, curP), to)
         n, cur, curP = n + 1, {}, {}
     end
     for _, rec in ipairs(list) do
@@ -193,25 +199,26 @@ end
 
 Ex.SendEvents = SendEvents
 
-local function SendFold(to, key)
+local function SendFold(to, key, env)
     local o = OriginOf(key)
     local raw = Log.Fold(key)
     if not o or not raw then return 0 end
-    local list = Pieces(("%s|F|%s|%s|%s|"):format(C.PROTO, MyTag(), o.name, o.install), raw)
-    for _, m in ipairs(list or {}) do Send(m, to) end
+    local list = Pieces(env and env.fold(o) or ("%s|F|%s|%s|%s|"):format(C.PROTO, MyTag(), o.name, o.install), raw)
+    for _, m in ipairs(list or {}) do (env and env.send or Send)(m, to) end
     return list and #list or 0
 end
 
 -- Give: entries of Log.Missing's give (or wants served), newest first.
-local function Serve(to, list, budget)
+local function Serve(to, list, budget, env)
     local used = 0
     for _, g in ipairs(list) do
         if used >= budget then return used, true end
-        if g.fold then used = used + SendFold(to, g.key)
-        else used = used + SendEvents(to, g.key, g.session, g.from, g.to, budget - used) end
+        if g.fold then used = used + SendFold(to, g.key, env)
+        else used = used + SendEvents(to, g.key, g.session, g.from, g.to, budget - used, env) end
     end
     return used, used >= budget
 end
+Ex.Serve, Ex.Pieces, Ex.Collect = Serve, Pieces, Collect
 
 ---------------------------------------------------------------------------
 -- The hello: fields, replies, own events, lost sessions

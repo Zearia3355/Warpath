@@ -61,22 +61,27 @@ local function Tally(mapID, x, y, skipAfter)
     -- 3.8.6: guildmates' part from the guild war log (LogView.Near: log
     -- events, relayed ones included, plus the pins of guildmates with no
     -- log; each event once, shared kills and off-roster pins left out).
-    local list
-    if cfg.share and ns.LogView and ns.Log and ns.Log.Active() then
+    -- 3.8.7: accepted allies' too (LogView reads your own circle for them),
+    -- each event once; who: "guild", "allies" or "both", for the wording
+    local list, guildN, allyN = nil, 0, 0
+    local allied = ns.Allies and ns.Allies.On()
+    if ns.LogView and ns.Log and ((cfg.share and ns.Log.Active()) or allied) then
         local ok, l = pcall(ns.LogView.Near, mapID, x, y, RADIUS)
         if ok and type(l) == "table" then list = l end
     end
     if list then
         for _, g in ipairs(list) do
+            local counted = false
             if g.kind == "K" then
-                if not (skipAfter and (g.t or 0) >= skipAfter) then gk = gk + 1 end
+                if not (skipAfter and (g.t or 0) >= skipAfter) then gk, counted = gk + 1, true end
             elseif g.kind == "D" then
-                gd = gd + 1
+                gd, counted = gd + 1, true
             end
+            if counted then if g.ally then allyN = allyN + 1 else guildN = guildN + 1 end end
         end
     elseif cfg.share then -- no log open (no guild yet, or it failed): pins, as before
         for _, g in ipairs(z.gmarks or {}) do
-            if g.x and g.y and Near(g.x, g.y) then
+            if g.x and g.y and Near(g.x, g.y) and (not ns.FromGuild or ns.FromGuild(g)) then
                 if g.kind == "K" then
                     if not (skipAfter and (g.t or 0) >= skipAfter) then gk = gk + 1 end
                 elseif g.kind == "D" then
@@ -85,7 +90,8 @@ local function Tally(mapID, x, y, skipAfter)
             end
         end
     end
-    return k, d, gk, gd
+    local who = allyN > 0 and (guildN > 0 and "both" or "allies") or nil
+    return k, d, gk, gd, who
 end
 
 local function Totals(mapID, x, y, skipAfter)
@@ -195,15 +201,30 @@ local turn = { danger = 0, contested = 0, hunting = 0 }
 
 local function Count(n, one, many) return n .. " " .. (n == 1 and one or many) end
 
+-- 3.8.7: with allies' fighting in the counts, the same lines never call
+-- them "the guild": "your allies", or "your guild and allies" with
+-- guildmates' too (Claude's call on the words).
+local WHO = {
+    allies = { ["the guild has"] = "your allies have", ["the guild's"] = "your allies'", ["The guild's"] = "Your allies'",
+        ["for the guild"] = "for your allies" },
+    both = { ["the guild has"] = "your guild and allies have", ["the guild's"] = "your guild and allies'",
+        ["The guild's"] = "Your guild and allies'", ["for the guild"] = "for your guild and allies" },
+}
+local ALLY_TITLES = { danger = "DANGEROUS GROUND", contested = "CONTESTED GROUND", hunting = "ALLIED HUNTING GROUND" }
+
 -- k, d: yours; gk, gd: guildmates' (nil or 0: the line is yours alone, as
--- before 3.8.6). Separate turns per wording set, so each keeps rotating.
+-- before 3.8.6). who (3.8.7): nil or "guild", "allies", "both", whose
+-- fighting gk and gd are. Separate turns per wording set, so each keeps rotating.
 local guildTurn = { danger = 0, contested = 0, hunting = 0 }
-function Ground.Text(tone, k, d, gk, gd)
+function Ground.Text(tone, k, d, gk, gd, who)
     gk, gd = gk or 0, gd or 0
     local guild = gk + gd > 0
     local lines, t = guild and GUILD_LINES or LINES, guild and guildTurn or turn
     t[tone] = t[tone] % #lines[tone] + 1
     local fmt = lines[tone][t[tone]]
+    if guild and WHO[who or ""] then
+        for a, b in pairs(WHO[who]) do fmt = fmt:gsub(a:gsub("%p", "%%%0"), b) end
+    end
     local K, D = k + gk, d + gd
     local text = tone == "danger" and fmt:format(TimesText(D), K == 0 and "never" or TimesText(K))
         or fmt:format(K, D)
@@ -228,14 +249,14 @@ function Ground.Check()
     if ns.Overlay.Busy() then return end -- a kill overlay is up: wait for it
     local cx, cy = c % C.SW, math.floor(c / C.SW)
     for dy = -2, 2 do for dx = -2, 2 do warned[mapID .. ":" .. ((cy + dy) * C.SW + cx + dx)] = true end end
-    local k, d, gk, gd = Tally(mapID, x, y)
+    local k, d, gk, gd, who = Tally(mapID, x, y)
     if k + d + gk + gd == 0 then return end -- haze spread from further off: no kill or death right here
     local tone = Tone(k + gk, d + gd)
-    local text = Ground.Text(tone, k, d, gk, gd)
+    local text = Ground.Text(tone, k, d, gk, gd, who)
     if cfg.groundScreen and cfg.announce then
         local col = COLORS[tone]
         local sub = text:gsub("^[^:]+: ", ""):gsub("^Dangerous ground%. ", "")
-        local title = (gk + gd > 0 and GUILD_TITLES or TITLES)[tone]
+        local title = (gk + gd > 0 and (who and ALLY_TITLES or GUILD_TITLES) or TITLES)[tone]
         ns.Overlay.Show({ title = title, sub = sub, r = col[1], g = col[2], b = col[3], small = true,
             hold = ns.Overlay.ReadHold(sub), sound = tone ~= "hunting" and tone or nil })
     end

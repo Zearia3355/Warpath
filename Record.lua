@@ -733,6 +733,7 @@ local function OnKill(full, short, class)
             tier = m.mk, feat = k.feat, person = { name = full or short, class = class, race = info.ra, guild = info.gu } })
         -- guild sync: the kill goes out with its identity in the war log
         Share("K", mapID, m[1], m[2], nil, kfields .. ns.Exchange.LiveFields(ls, ln))
+        if ns.AlliesSync then ns.AlliesSync.LiveShare("K", mapID, m[1], m[2], kfields, ls, ln) end -- 3.8.7
     elseif line then ns.Print(line) end
     if k.grudge then ns.Grudge.OnKill(full, mapID, true) end
 
@@ -860,9 +861,12 @@ local function OnDeath()
     -- The killer: the enemy you were fighting (the game hides who landed the blow).
     local killer = pvp and recentFoe or nil
     local ki = killer and Foes.info[killer.full] or {}
+    -- 3.8.7: the named place over the minimap ("Fargodeep Mine"), on every death mark
+    local place = GetSubZoneText and Foes.Safe(GetSubZoneText)
+    if type(place) ~= "string" or place == "" then place = nil end
     local m, mapID, z = AddMark("death", { pvp = pvp and true or nil,
         kn = killer and killer.short, kc = killer and killer.class, kf = killer and killer.full,
-        lv = ki.lv, ra = ki.ra, gu = ki.gu })
+        lv = ki.lv, ra = ki.ra, gu = ki.gu, pl = place })
     if pvp then
         local streak = session.streak
         session.deaths = session.deaths + 1
@@ -900,6 +904,7 @@ local function OnDeath()
             local ls, ln = ns.Log.Mint("D", { map = mapID, x = m[1], y = m[2], lv = ki.lv, pvp = true, streak = streak,
                 person = killer and { name = killer.full or killer.short, class = killer.class, race = ki.ra, guild = ki.gu } })
             Share("D", mapID, m[1], m[2], nil, fields .. ns.Exchange.LiveFields(ls, ln))
+            if ns.AlliesSync then ns.AlliesSync.LiveShare("D", mapID, m[1], m[2], fields, ls, ln) end -- 3.8.7
         end
     else
         Feats.OnDied(false)
@@ -907,6 +912,10 @@ local function OnDeath()
         if m then
             local ok, cause, how, kind = pcall(Foes.Cause)
             if ok then m.cause, m.how, m.ct = cause, how, kind end
+            -- 3.8.7: into the war log's circles, never sent live: no chat
+            -- line, pin or ground warning for anyone (docs/design/allies.md)
+            ns.Log.Mint("W", { map = mapID, x = m[1], y = m[2], lv = m.my, how = m.how, cause = m.cause,
+                ckind = m.ct, place = m.pl })
         end
     end
     body = m and { mapID = mapID, x = m[1], y = m[2] } or nil

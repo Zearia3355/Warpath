@@ -38,6 +38,11 @@ local G = {
     foot = { y = 694, navY = 692, prev = 106, next = 990, page = 801,
              arrowL = { 70.9, 671.6, 705.2 }, arrowR = 1026.1 },
     toggle = { x = 250, y = 675, w = 240, h = 26, px = 14 },   -- one segmented control (T1)
+    -- 3.8.7 (Joe's pick, "C at 75%"): two switches stacked in the control
+    -- slot, yours above (your character / All characters), the circles
+    -- below (Guild / Allies / All), one choice across both; art and labels
+    -- at 75% (Friz 13), rows 22.5 px, 2 apart, the lower ending at the fray
+    stack = { k = 0.75, upper = 650, lower = 674.5 },
     -- "Only {Name} has opened the chronicle since 3.8.5.": once a spread,
     -- where that spread leaves room (its `only` = { x, y }); at the top of the
     -- pages it ran into the page's edge and the Tally's kicker (3.8.5-test4)
@@ -46,10 +51,17 @@ local G = {
 LG.G = G
 LG.NAMES = { "The Tally", "The Hours", "The Classes", "My Lands", "The Foes", "The Wilds", "The Guild" }
 LG.GUILD = 7       -- the spread the account view doesn't apply to
+-- The circles' switch (3.8.7, docs/design/allies.md): Guild / Allies /
+-- All, on every spread that can answer them (step 4 turned it on).
+LG.CIRCLES = { "guild", "allies", "all" }
+LG.CIRCLE_LABELS = { "Guild", "Allies", "All" }
+LG.CIRCLES_ON = true
 
--- Memory only: the spread you left, the toggle, each spread's choices
--- (month, continent, land, folds). Gone at a /reload (Claude's call).
-local state = { page = 1, account = false }
+-- Memory only: the spread you left, the toggle (account: All characters;
+-- circle: "guild", "allies", "all" or nil, one choice across both rows),
+-- each spread's choices (month, continent, land, folds). Gone at a
+-- /reload (Claude's call).
+local state = { page = 1, account = false, circle = nil }
 LG.state = state
 
 ---------------------------------------------------------------------------
@@ -112,7 +124,10 @@ function LG.Name(key) return key and (ns.DisplayName(key) or key) or nil end
 
 local cache = {}
 
-function LG.Invalidate() cache = {} end
+function LG.Invalidate()
+    cache = {}
+    if ns.LedgerCircle then ns.LedgerCircle.Invalidate() end
+end
 
 -- account: Ledger.Account; otherwise Ledger.Stats. Inside pcall: on an
 -- error the page says the Ledger couldn't be read.
@@ -126,6 +141,48 @@ function LG.Data(account)
         cache[k] = ok and s or false
     end
     return cache[k] or nil
+end
+
+-- A circle's figures (LedgerCircle), with its spread 7 rows; nil when the
+-- log doesn't hold that circle (sharing off, no guild).
+function LG.CircleData(view)
+    local LC = ns.LedgerCircle
+    if not LC then return nil end
+    local ok, s = pcall(LC.Data, view)
+    if not ok then
+        ns.Print("couldn't read the Ledger: " .. tostring(s))
+        return nil
+    end
+    if s and not s.guild then
+        local me = ns.Log and ns.Log.MyName and ns.Log.MyName() or myName
+        local okG, g = pcall(ns.Ledger.Guild, {}, me, view == "allies" and {} or ns.Ledger.Roster(), s.T)
+        if okG then
+            g.inGuild, g.log, g.circle = true, true, view
+            s.guild = g
+        else
+            ns.Print("couldn't read the Ledger's rows: " .. tostring(g))
+        end
+    end
+    return s
+end
+
+-- A circle's words (Claude's call on the wording): "the guild" and its
+-- verbs singular, "your allies" and "the guild and allies" plural.
+local CIRCLE_WHO = {
+    guild = { "the guild", "the guild's", " has", "The guild's war" },
+    allies = { "your allies", "your allies'", " have", "Your allies' war" },
+    all = { "the guild and allies", "the guild and allies'", " have", "The war together" },
+}
+-- war: the Tally's kicker, short enough for one line with "since ..."
+function LG.CircleContext(s, view)
+    local w = CIRCLE_WHO[view]
+    return { s = s, circle = view, me = Me(), who = w[1], poss = w[2], has = w[3], war = w[4], plural = true }
+end
+
+-- Whether a spread draws a part of the answer: LG.Answers(s, "tally",
+-- "yards") is false for a circle, whose log doesn't carry yards.
+function LG.Answers(s, kind, key)
+    return not (s and s.answers) or (s.answers[kind] and s.answers[kind][key]) or false
 end
 
 -- Whose ledger it is, for the chronicler's lines: who ("Lethality", or "all
@@ -394,6 +451,9 @@ end
 -- pt smaller in the level colour. An unknown class: faded, no shadow.
 local Nm = {}
 Nm.__index = Nm
+-- The room between a name and its level, render px (3.8.7: 5 touched a
+-- long name in game, where Friz draws wider than it measures)
+LG.LEVEL_GAP = 9
 function LG.NameStr(parent, px, rel, ox, oy)
     local n = setmetatable({ px = px, rel = rel, ox = ox, oy = oy }, Nm)
     n.name = Str(parent, "friz", px, INK)
@@ -407,7 +467,7 @@ function Nm:Set(text, class, lv, x, y, maxw)
     text = text or ""
     if maxw then
         local lvw = (type(lv) == "number" and (lv == -1 or lv > 0)) and
-            (5 + Book.Measure("gari", self.px - 2, lv == -1 and "??" or tostring(lv))) or 0
+            (LG.LEVEL_GAP + Book.Measure("gari", self.px - 2, lv == -1 and "??" or tostring(lv))) or 0
         while #text > 2 and Book.Measure("friz", self.px, text) + lvw > maxw do text = LG.Shorten(text) end
     end
     self.text = text
@@ -422,8 +482,8 @@ function Nm:Set(text, class, lv, x, y, maxw)
     self.level:SetShown(lv_ ~= nil)
     if lv_ then
         Set(self.level, lv_)
-        Put(self.level, x + w + 5, y, "l", self.rel, self.ox, self.oy)
-        w = w + 5 + Wpx(self.level)
+        Put(self.level, x + w + LG.LEVEL_GAP, y, "l", self.rel, self.ox, self.oy)
+        w = w + LG.LEVEL_GAP + Wpx(self.level)
     end
     self.w = w
     return w
@@ -765,6 +825,18 @@ function LG.OpenCampaign(start)
     Chron.Render()
 end
 
+-- Open the Allies page: the Ledger's last spread, Allies (3.8.7:
+-- /warpath allies, Settings > Sharing, a request's chat line).
+function LG.OpenAllies()
+    state.page, state.circle, state.account = LG.GUILD, "allies", false
+    if not (Chron.book and Chron.book:IsShown() and view.section == "ledger") then
+        ns.Chronicle.Open(false, "ledger")
+        state.page, state.circle = LG.GUILD, "allies"
+    end
+    LG.Invalidate()
+    Chron.Render()
+end
+
 -- Open a grudge on the Grudges tab (the page's own hook when it has one).
 function LG.OpenGrudge(f)
     if view.preview or not f then return end
@@ -794,12 +866,47 @@ local function Turn(to)
 end
 LG.Turn = Turn
 
+-- Can spread n answer view ("me", "account", "guild", "allies", "all")?
+local function Can(n, view)
+    if view == "me" or view == "account" then return n ~= LG.GUILD end
+    -- the Allies page is the allies list: always there, sharing or not (3.8.7)
+    if n == LG.GUILD and view == "allies" then return true end
+    if not ns.cfg or ns.cfg.share == false then
+        if not (ns.Log and ns.Log.On and ns.Log.On()) or view == "guild" then return n == LG.GUILD and view == "guild" end
+    end
+    if view ~= "guild" and not LG.CIRCLES_ON then return false end
+    if n == LG.GUILD then return view == "guild" or LG.CircleData(view) ~= nil end
+    return LG.CircleData(view) ~= nil
+end
+LG.Can = Can
+
+-- The view a spread shows: the choice, where the spread can answer it;
+-- else the spread's own (The Guild: Guild; the rest: yours). The choice
+-- is kept for the next spread.
+local function View(n)
+    local v = state.circle or (state.account and "account" or "me")
+    if Can(n, v) then return v end
+    if n == LG.GUILD then return "guild" end
+    return state.account and "account" or "me"
+end
+LG.View = View
+
 local function SetAccount(on)
-    if state.page == LG.GUILD or state.account == on then return end
-    state.account = on
+    local v = on and "account" or "me"
+    if not Can(state.page, v) or View(state.page) == v then return end
+    state.account, state.circle = on, nil
     UISound(on and "IG_MAINMENU_OPTION_CHECKBOX_ON" or "IG_MAINMENU_OPTION_CHECKBOX_OFF", 856)
     Chron.Render()
 end
+
+local function SetCircle(i)
+    local v = LG.CIRCLES[i]
+    if not v or not Can(state.page, v) or View(state.page) == v then return end
+    state.circle = v
+    UISound("IG_MAINMENU_OPTION_CHECKBOX_ON", 856)
+    Chron.Render()
+end
+LG.SetCircle = SetCircle
 
 -- The footer row (Book.Footer): the neighbouring spreads at the outer
 -- corners, the character switch in the control slot, "page N of M" on the
@@ -816,6 +923,22 @@ local function BuildFooter(L)
         Tip("Every character's ledger added together.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end })
+    local CTIPS = { "The guild's war log: every guildmate's kills, deaths and deaths to the wilds.",
+        "Your allies' war, and your own characters'.", "The guild and your allies together, each fight once." }
+    local tips = {}
+    for i = 1, 3 do
+        tips[i] = function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            Tip(LG.CIRCLE_LABELS[i])
+            Tip(CTIPS[i], 0.8, 0.8, 0.8, true)
+            GameTooltip:Show()
+        end
+    end
+    P.circles = ft:Switch(SetCircle, tips, 3)
+    local st = G.stack
+    P.toggle.k, P.toggle.y0 = st.k, st.upper
+    P.circles.k, P.circles.y0 = st.k, st.lower
+    P.toggle.frame.bstack, P.circles.frame.bstack = true, true -- BookSafe: the approved stack reaches y 650
     P.me, P.all = P.toggle.halves[1], P.toggle.halves[2]
     P.only = Str(L, "gari", G.only.px, FADED)
     P.failed = Str(L, "gari", 18, FADED)
@@ -854,9 +977,15 @@ local function LayFooter(n)
     if n > 1 then P.prev:Set(names[n - 1]) else P.prev:Hide() end
     if n < #names then P.next:Set(names[n + 1]) else P.next:Hide() end
     P.foot:Count("page " .. n .. " of " .. #names)
-    local guild = n == LG.GUILD
-    local account = state.account and not guild
-    P.toggle:Set({ Me(), "All characters" }, account and 2 or 1, guild and 2 or nil)
+    local view = View(n)
+    P.toggle:Set({ Me(), "All characters" }, view == "me" and 1 or view == "account" and 2 or nil,
+        { [1] = not Can(n, "me") or nil, [2] = not Can(n, "account") or nil })
+    local chosen, dead = nil, {}
+    for i, v in ipairs(LG.CIRCLES) do
+        if v == view then chosen = i end
+        if not Can(n, v) then dead[i] = true end
+    end
+    P.circles:Set(LG.CIRCLE_LABELS, chosen, dead)
     P.foot:Lay()
 end
 
@@ -866,15 +995,24 @@ function Render()
     book.left.number:SetText("")
     book.right.number:SetText("")
     local n = state.page
-    local guild = n == LG.GUILD
-    local account = state.account and not guild
-    local s = LG.Data(account)
+    local view = View(n)
+    local circle = (view == "guild" or view == "allies" or view == "all") and view or nil
+    local account = view == "account"
+    local s
+    -- The Guild in Guild is the guild page as before (the roster, pins
+    -- that reached you, former guilds); every other circle view is the log's
+    if circle and not (n == LG.GUILD and circle == "guild") then s = LG.CircleData(circle)
+    else s = LG.Data(account) end
+    -- the Allies page is the list even with no log to count from (3.8.7)
+    if not s and circle == "allies" and n == LG.GUILD then
+        s = { circle = true, answers = {}, guild = { mates = {}, lands = {}, hours = {}, circle = "allies" } }
+    end
     for k, F in pairs(P.built) do
         F.L:SetShown(k == n and s ~= nil)
         F.R:SetShown(k == n and s ~= nil)
     end
     P.failed:SetShown(s == nil)
-    local ctx = s and LG.Context(s, account)
+    local ctx = s and (s.circle and LG.CircleContext(s, circle) or LG.Context(s, account))
     local F = s and Spread(n)
     if F then
         F.L:Show()
@@ -912,7 +1050,10 @@ end
 Chron.pages.ledger = {
     Build = Build,
     Render = Render,
-    Open = function() LG.Invalidate() AskRoster() end,
+    Open = function()
+        LG.Invalidate() AskRoster()
+        if LG.WILDS.P7 then LG.WILDS.P7.open, LG.WILDS.P7.foff = nil, nil end -- the book opens on your own guild
+    end,
     Refresh = function() LG.Invalidate() end,
 }
 

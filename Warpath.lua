@@ -1,5 +1,5 @@
 
--- Warpath 3.9.0-test1
+-- Warpath 3.9.0-test3
 -- Your war, inked on the map.
 --
 -- Map layers (/warpath layer <name> [on|off], or right-click the map button):
@@ -195,7 +195,8 @@ local C = {
         runHours = 24, flightHours = 24, fieldAlert = true,
         iconScale = 100, overlaySize = "medium",
         groundScreen = true, groundChat = true, groundAfter = 2,
-        guildHaze = true, shareHistory = true, selfChat = true, trailMin = 720 }, -- 3.8: trail 12 h (was 1 h)
+        guildHaze = true, shareHistory = true, selfChat = true, trailMin = 720, -- 3.8: trail 12 h (was 1 h)
+        allyShare = true, allyAlts = true, allyOne = false, allyAsk = true }, -- 3.8.7: allies
     GRUDGE_DEFAULTS = { alert = true, again = 1, map = true, plates = true, auto = "off", after = 3 },
     SHOT_DEFAULTS = { on = true, mode = "all", card = "text", delay = 0.5, combat = true },
 }
