@@ -8,6 +8,16 @@ What it is: `docs/design/allies.md` (step 1) and `how-it-works.md` (The guild wa
 - `/reload` after a kill: no "your own war log" line in chat; the kill is still on EcIipse's page.
 - Game text runs ~11% wider: the former guild's name and its riders line must stay left of the arrow.
 
+### Step 1b, the Ledger in circles: built on branch `friends`, not in the game yet
+
+What it is: `docs/design/allies.md` (step 1b) and `how-it-works.md` (3.8.7 allies step 1b). Renders from Lethality's real data: `tools/design/allies/render1b.py` (`tools/out/design/allies/1b_*.png`, `1b_sheet.png`). Needs a full restart (new file `LedgerCircle.lua`). To check in game:
+- The switch's two rows at Friz 13 (75%): readable? Guild pressed in reads as chosen, not lit.
+- Every spread in Guild on Lethality (EcIipse's log is small; Thundertotem's is the rich one, but it's a former guild now): no row says "none" for something the guild can't know; the gaps close.
+- A death to a creature with a guildmate on 3.8.7: nothing in chat, no pin, no ground warning; it shows on their Wilds in Guild. With a guildmate on 3.8.6: their Guild's War deaths don't change.
+- Your past deaths to the wilds in the guild's Wilds after the first login (Lethality: 37, 34 of them not recorded).
+- Open for Joe: where the deadliest-spot line sits (left page under the causes), and its wording; the real log has no spot with three deaths yet, so the renders use made-up ones (`1b_6_*_madeup.png`).
+- Not built in 1b: the Allies page and pairing (step 3), allies' exchange (step 4, which turns `CIRCLES_ON` on).
+
 ## 3.8.5 "The chronicle": released 2026-11-28
 
 Tag `3.8.5` on `main` (`746f36d`); CI run 46237941729 uploaded to CurseForge ("Success!") and GitHub Releases; listed on the CurseForge files page (Joe, 2026-11-28: "It's listed"). What changed and who decided it: `docs/how-it-works.md` (Chronicle, and the 2026-11-28 rows of the decision log).

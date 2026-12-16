@@ -21,12 +21,29 @@ Guild sharing
 - Fixed: after leaving a small guild, its other members' kills could be
   copied into your new guild's log.
 
+The Ledger
+- Every Ledger page can now show your guild's war, not only yours. The
+  switch at the foot of the page has two rows: your character or all
+  your characters above, Guild below (Allies and All are greyed until
+  allies come). What the guild's log doesn't hold, like miles walked or
+  screenshots, isn't shown for the guild.
+- The Wilds for your guild: what killed your guildmates, where and at
+  what hour, and who the wilds take most.
+- A line for the deadliest spot: three deaths or more in one cave or
+  place ("fallen to the wilds four times in Jasperlode Mine").
+- Your deaths to creatures, falls and drowning now go in the guild's
+  log, with where they happened. They are never announced, never put on
+  the map and never counted as PvP deaths. Your past ones go in once.
+
 - Your saved data: a log of your own is added, filled the first time
-  from your own kills and deaths in your guild logs. Nothing you have
-  is changed or removed. Going back to 3.8.6 is safe; it ignores the
-  new parts (and drops the saved classes and levels).
-- /reload is enough (no new files); the version shown updates after a
-  restart.
+  from your own kills and deaths in your guild logs. Deaths now also
+  save the name of the place you died in. Your past deaths to the wilds
+  are added to your guild's log once. Nothing you have is changed or
+  removed. Going back to 3.8.6 is safe; it ignores the new parts (and
+  drops the saved classes and levels).
+- Guildmates need 3.8.7 to see deaths to the wilds; 3.8.6 keeps and
+  passes them on without counting them.
+- Needs a full restart (a new file).
 
 =====================================================================
 3.8.6 "The guild's war log"

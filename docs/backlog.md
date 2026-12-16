@@ -76,7 +76,7 @@ _No open bugs. The guild-sharing-in-battlegrounds problem is an open investigati
 
 ### Share with friends outside the guild
 - From: Joe, 2026-11-29 ("What if in the future I want a "Friends list" feature where this addon can be used with people outside of the guild I'm in?")
-- Status: new. Not built; the guild sync plan is shaped for it.
+- Status: in progress as "allies", branch `friends` (worktree `.claude/worktrees/friends`), design `docs/design/allies.md`: steps 1 and 1b built (3.8.7-test1, and the Ledger in circles), steps 3 and 4 to come, for 3.9.0.
 - What: share kills, deaths and the war log with chosen players who aren't in your guild.
 - Notes:
   - `docs/design/guild-sync-plan.md` builds the guild sync on "circles": a guild is one circle; friends would be another kind, with its own log. Nothing crosses between circles.
@@ -84,6 +84,11 @@ _No open bugs. The guild-sharing-in-battlegrounds problem is an open investigati
   - Both sides must add each other, or anyone could add you and receive your positions.
   - Friendships aren't shared groups (Ann and Bob may both be your friends and not each other's), so friends sync directly only, never relayed: a friend you never overlap with stays behind. An invite-only named group (a "warband") with one agreed member list could relay safely.
   - Same faction only: the game blocks most cross-faction messages, and sharing positions across factions would be spying. Battle.net game data (cross-realm and faction elsewhere) is unchecked on Forever.
+
+### A pin for deaths to the wilds
+- From: Joe, 2026-12-15 ("Don't add pins for this yet. I think we will at some point, though, and it's going to have a unique pin different from a PvP death")
+- Status: new. The wilds event (3.8.7) already carries the spot, so nothing sent needs to change.
+- What: guildmates' and allies' deaths to the wilds as a map pin of their own, unlike a PvP death's.
 
 ### Battleground mode (3.9.x main feature)
 - From: Joe, 2026-11-26 ("we are not done tinkering with 3.8.x, but let's begin planning")

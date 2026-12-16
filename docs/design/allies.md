@@ -1,4 +1,4 @@
-# Allies: a war log that outlives the guild (step 1 built, the rest in progress for 3.9.0)
+# Allies: a war log that outlives the guild (steps 1 and 1b built, the rest in progress for 3.9.0)
 
 Started 2026-12-15 with Joe: "having like a separate sort of friends list or tracking or syncing mechanism so that the Chronicle can still work even if you leave the guild and join a different one ... there should still definitely be like a guild mode. But there also should be a separate friends list." Open then: combine guild and allies, or keep them apart.
 
@@ -213,7 +213,7 @@ So the switch isn't only for the Wilds and The Guild's War. **Spreads 1 to 6 can
 | Step | What | Joe sees |
 |---|---|---|
 | 1 | The three faults; former guilds; your own events filed with or without a guild; class and level saved | EcIipse's page without Thundertotem's people, and Thundertotem's page back |
-| 1b | The Ledger in circles: `TallyOf` grows to every field above (folds included), each spread's circle view, the five-part switch, the wilds event and its seed. Allies and All are greyed until step 4 | every Ledger spread in Guild, with the Wilds' guild deaths |
+| 1b | The Ledger in circles: `TallyOf` grows to every field above (folds included), each spread's circle view, the five-part switch, the wilds event and its seed. Allies and All are greyed until step 4. **Built** (branch `friends`): `LedgerCircle.lua` (the tally, for every view), `ChronLedger.CIRCLES_ON` (step 4 flips it), renders `tools/design/allies/render1b.py` | every Ledger spread in Guild, with the Wilds' guild deaths |
 | 2 | Probe, with one ally outside the guild: whispers both ways, the offline line hidden, what an offline whisper returns | a short test |
 | 3 | Pairing, the Allies page, the Sharing settings | adding an ally |
 | 4 | Allies' exchange, live kills, map pins, ground warnings | an ally's kills on your map |
@@ -226,5 +226,5 @@ Step 1 stands alone and needs no allies. Step 1b needs step 1 (circles kept apar
 Settled 2026-12-15 for 3.9.0: the release (everything ships in 3.9.0 except the other battleground pages), and step 2, the whisper test, skipped ("I will skip test step 2. Do your best."). So whispers to allies ship unproven and must fail quietly.
 
 1. **Sightings to allies:** Claude's pick: not at first.
-2. **Where the deadliest-spot line goes** on the Wilds (a render), and no chat lines for others' wilds deaths.
+2. **Where the deadliest-spot line goes** on the Wilds, and no chat lines for others' wilds deaths. Built on the left page under the causes, below "who the wilds take most" (`1b_6_guild_madeup.png`, `1b_6_wilds_me_madeup.png`): it fits in every state with about 40 px to spare above the switch.
 3. The switch's label size (Friz 13), checked in the first test build.

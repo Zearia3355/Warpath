@@ -101,6 +101,9 @@ local NEW_IN = {
     "Your own war log is kept with or without a guild.",
     "Fixed: changing guild while logged in left gaps.",
     "Fixed: a small guild's log could follow you to a new guild.",
+    "Every Ledger page can show your guild's war: choose Guild.",
+    "The Wilds for your guild, and the deadliest spot.",
+    "Deaths to creatures go in the guild's log, never on the map.",
   } },
 }
 
