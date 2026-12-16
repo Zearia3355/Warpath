@@ -3108,6 +3108,8 @@ class BookSafe(unittest.TestCase):
         """Open every view of the book in turn; yields a name for each."""
         B = self.B
         for tab in B.TABS:
+            if not self.wanted(tab):
+                continue
             if tab == "settings":
                 keys = wow.eval("(function() local t = {} for _, s in ipairs(ns.Settings.Sections) do "
                                 "t[#t + 1] = s[1] end return table.concat(t, ',') end)()").split(",")
@@ -3131,6 +3133,14 @@ class BookSafe(unittest.TestCase):
             else:
                 yield tab
 
+    # WARPATH_TABS=ledger,settings: render only those tabs (tools/harness/affected.py sets it for a
+    # change that can only move those pages). The full suite never sets it, and a filtered run skips
+    # the "fixed: take it off PENDING" checks, which need every view.
+    TABS_ONLY = tuple(t for t in os.environ.get("WARPATH_TABS", "").split(",") if t)
+
+    def wanted(self, tab):
+        return not self.TABS_ONLY or tab in self.TABS_ONLY
+
     def check_book(self, wow, typ, preview, who, used=None):
         seen, used = 0, used if used is not None else set()
         for name in self.views(wow, preview):
@@ -3140,7 +3150,7 @@ class BookSafe(unittest.TestCase):
                 self.assertIsNone(wow.H.errors)
                 S = self.safe(wow)
                 self.assertEqual([o for o in self.offenders(wow, painter) if not self.pending(name, o, used, S)], [])
-        self.assertGreater(seen, 10)
+        self.assertGreater(seen, 0 if self.TABS_ONLY else 10)
         return used
 
     # -- the tests ------------------------------------------------------------
@@ -3160,7 +3170,7 @@ class BookSafe(unittest.TestCase):
     def test_the_sample_book_stays_inside(self):
         wow, typ = self.B.boot(fonts="repo")
         used = self.check_book(wow, typ, True, "samples")
-        for i, entry in enumerate(self.PENDING):
+        for i, entry in enumerate(() if self.TABS_ONLY else self.PENDING):
             if entry[-1] == "real":
                 continue
             with self.subTest(pending=(entry[0], entry[1], entry[2])):
@@ -3176,7 +3186,7 @@ class BookSafe(unittest.TestCase):
             wow, typ = self.B.boot(path, account if account.exists() else None, path.parents[1].name.split("-")[0],
                                    path.stat().st_mtime, fonts="repo")
             self.check_book(wow, typ, False, path.parents[1].name, used)
-        for i, entry in enumerate(self.PENDING):
+        for i, entry in enumerate(() if self.TABS_ONLY else self.PENDING):
             if entry[-1] == "real":
                 with self.subTest(pending=(entry[0], entry[1], entry[2])):
                     self.assertIn(i, used, "fixed: take it off BookSafe.PENDING")
@@ -3345,6 +3355,8 @@ class BookSafe(unittest.TestCase):
         self.assertGreater(four - ember, 2, "a space's width before the 24")
 
     def test_the_ledger_at_the_games_widths_in_both_views(self):
+        if not self.wanted("ledger"):
+            self.skipTest('WARPATH_TABS leaves out the Ledger')
         wow, typ = self.B.boot(name="Lethality", fonts="game")
         wow.run(LEDGER_SEED)
         # a recorded cause beside the unrecorded ones: two rows in What
@@ -3354,6 +3366,8 @@ class BookSafe(unittest.TestCase):
         self.check_ledger(wow, typ, "seeded")
 
     def test_the_tallys_medal_names_hold_with_friz_a_fifth_wider(self):
+        if not self.wanted("ledger"):
+            self.skipTest('WARPATH_TABS leaves out the Ledger')
         # 3.8.5-test8 in game: the streak names ran together again, 2-4 px
         # apart, wider than the harness's game widths. The layout must hold
         # with Friz 20% wider still.
@@ -3373,6 +3387,8 @@ class BookSafe(unittest.TestCase):
             self.B.GAME_WIDTH["frizqt__.ttf"] = friz
 
     def test_every_real_characters_ledger_at_the_games_widths(self):
+        if not self.wanted("ledger"):
+            self.skipTest('WARPATH_TABS leaves out the Ledger')
         root = os.environ.get("WARPATH_WTF")
         if not root:
             self.skipTest("set WARPATH_WTF to check real characters' Ledgers")
@@ -3383,6 +3399,8 @@ class BookSafe(unittest.TestCase):
             self.check_ledger(wow, typ, path.parents[1].name)
 
     def test_the_check_catches_a_frame_on_the_fray_and_text_in_the_spine(self):
+        if self.TABS_ONLY:
+            self.skipTest("the check's own self-test runs unfiltered (full suite, or a change to BookSafe)")
         # proof that the check can fail: a sheet's printed frame pulled onto
         # the right page's frayed edge, a string moved into the spine's
         # shadow, the footer's count dropped onto the frayed foot. Each must

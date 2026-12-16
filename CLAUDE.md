@@ -102,7 +102,7 @@ Moving a hand-copied install to the CurseForge app: saved data lives in `WTF`, n
 
 ### Release checklist
 1. Read this file and `docs/how-it-works.md`.
-2. Build; run `python tools/harness/check.py` and `python tools/harness/test_warpath.py` (with `WARPATH_WTF` set, so real characters boot too). CI runs both on every push and the release workflow won't publish unless they pass.
+2. Build; run `WARPATH_WTF=... python tools/harness/run_full.py` (with `WARPATH_WTF` set, so real characters boot too): `check.py` and every test file and mutation script, once. CI runs the suite on every push and the release workflow won't publish unless it passes.
 3. In one pass: update `docs/how-it-works.md` (feature state + decision log), `CHANGELOG.txt`, the release's `NEW_IN` entry in `Options.lua` (plain, one line per change, for players), and `docs/open-items.md` (close checks Joe has confirmed, add new ones).
 4. Bump `## Version:` in `Warpath.toc`, and the comment at the top of `Warpath.lua` to match.
 5. Release summary for Joe: files changed, saved-data impact, whether `/reload` is enough or a restart is needed, and any calls you made yourself.
@@ -168,13 +168,25 @@ Prefix-based addon messages (`WARPATH`, proto `1`). Old versions safely ignore u
 | `python tools/harness/render.py --wtf <account dir> --char Name-Realm [--map ID] [--ref A --ref B] [--layers roads,trail] [--backdrop shot.png --canvas x1,y1,x2,y2]` | Renders the map from real saved data with the addon's own `Map.lua`. Repeated `--ref` renders each git ref side by side: the before/after Joe picks from. `--ref work` is the uncommitted working copy. Defaults to the zone with most roads, as of the character's last logout. `--backdrop` draws over an in-game screenshot of the same map (`--canvas` cuts out the map's canvas), at its in-game size. |
 | `python tools/harness/render.py --book campaigns\|grudges\|settings\|warpath [--char Name-Realm] [--page N] [--section map] [--beside design.png \| --onion design.png] [--scale 1.175] [--fonts standin\|game\|repo] [--origin shot\|canon\|x,y]` | Renders the chronicle from the real `Chronicle.lua`/`Options.lua` (`book_render.py`): anchors, levels, layers, textures (addon `.tga` real, game art as labelled stand-ins), text in the design renders' stand-in faces, on the design canvas (1092×748, 1.2 px a unit, book at 20.5, 40.4 as in Joe's screenshot). `--beside`/`--onion` set it against a design render; `--fonts game` sizes faces to the widths the probe measured in game. Pinned by the `BookRender` tests. |
 
-**When to run what** (Joe, 2026-11-28: "tell them to skip the full suite"). The full suite is slow: 397 tests took 644 s alone and 760 to 910 s while other sessions ran theirs (about 2 s a test). On the day test7 was built it ran in full at least ten times, once per session per commit, which cost roughly two hours.
+**When to run what** (Joe, 2026-12-16: "only ever run the full test suite right before we build a whole new beta to install").
 
-- **While working on one page or feature:** `check.py` plus your own test classes only, e.g. `python tools/harness/test_warpath.py BookSafe WarpathPage`. That is enough to commit on a session branch.
-- **The full suite runs once, at the merge** (the orchestrator, or whoever combines the branches), and in CI on every push. A release still needs it green.
-- **Sessions in parallel must not each run the full suite:** they slow each other, and a page change cannot break road fading or the upgrade matrix.
-- **A test build may be installed before the full suite finishes** if Joe says so (test7 and test8); still run it afterwards and report the result.
-- Where the time goes has not been profiled. Suspects: booting the three real characters (Lethality's saved data is 3 MB), rendering whole book pages for `BookSafe` and the page tests, the upgrade matrix over 21 tags, and the simulated-play time-lapses. Profile with `python tools/harness/test_warpath.py --durations 20` before splitting off a slow tier.
+| Moment | Run | Not |
+|---|---|---|
+| Iterating on a fix | Only the failing test(s), by name: `test_warpath.py Class.test_name` | The whole targeted set each round |
+| Ready to hand over or commit a piece | Once: `python tools/harness/affected.py --run` (sandbox: `--patch your.diff`) | The full suite. BookSafe on tabs you didn't touch |
+| Landing a sandbox-tested patch on the PC | `affected.py --patch X --real-only` with WARPATH_WTF (the real characters the sandbox lacks), plus `check.py` | The same targeted set the sandbox already passed on the same baseline |
+| Docs, CHANGELOG, NEW_IN, version bump only | Nothing (the beta's full run covers them) | Any re-run |
+| A mock (`mock.py`) | Its spacing check is the test | BookSafe or page tests for a mock that isn't landing |
+| **Cutting a beta to install, or a release** | **Once, on the combined commit:** `WARPATH_WTF=... python tools/harness/run_full.py` (every test file and mutation script) | A second full run by any other session |
+
+- Only the landing thread ("Smooth out map replay transitions") runs the full suite, once per beta. Other sessions never do.
+- A test that passed on unchanged files isn't re-run. Say "passed at HH:MM, no files changed since" instead.
+- Mutation scripts (`mutate_replay.py`) run when their module or its tests change, and in the beta's full run.
+- Real-character tests fail while Joe is playing (checksums). Re-run that one test alone before believing it.
+- A test build may still be installed before the full run finishes if Joe says so. Report the result afterwards.
+- CI still runs everything on every push, and the release workflow won't publish unless it's green.
+
+Why (measured 2026-12-16, a cloud run of 487 tests): `test_warpath.py` takes about 21 min serially, half of it in ten book-rendering tests (BookSafe alone 206 s). `affected.py` maps changed files to the test classes that cover them, and `WARPATH_TABS` limits BookSafe to the tabs a change can move (206 s to 7 to 15 s). `run_full.py` runs every class and test file in parallel (about 6.5 min on 4 cores) and writes its logs to `tools/out/full-run/`.
 
 **A green suite did not mean the book fit in game** (3.8.5-test7). Every test passed while, in Joe's screenshots, a kicker sat on the Tally's figures, a Settings section overflowed its frame and three lines ran off the page. Two causes: the harness measured text with its stand-in fonts, and the client's Friz is about 12% wider; and the tests used one character's wording, while the account view's is longer ("all three characters" against "Lethality"). Layout checks must measure at the game's font widths and with the longest wording a view can show.
 
