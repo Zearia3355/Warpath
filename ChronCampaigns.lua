@@ -346,7 +346,16 @@ end
 local function LayHead(camp, w)
     local d = w.date
     local text = (d.weekday .. ", " .. d.month .. " " .. d.day .. "  \194\183  " .. d.tag .. Status(camp)):upper()
+    -- a long date ("WEDNESDAY, DECEMBER 16 · A PATROL · IN PROGRESS") a
+    -- pixel smaller at a time until it fits inside the page's margins (the
+    -- narrower side of CX), as the title does
+    local room = 2 * math.min(G.CX - G.L0, G.LR - G.CX) - 4
+    P.date.px = G.date.px
     local dw = P.date:Set(text, G.CX, G.date.y, "m")
+    while dw > room and P.date.px > G.date.px - 3 do
+        P.date.px = P.date.px - 1
+        dw = P.date:Set(text, G.CX, G.date.y, "m")
+    end
     local g = G.date
     local y = G.date.y + g.dy
     -- the rules shorten rather than run onto the frayed edge (a long date)
