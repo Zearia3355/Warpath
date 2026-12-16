@@ -272,6 +272,59 @@ local function KillMark(s, m, mapID, land, here, info, times, chains)
     end
 end
 
+-- 3.9.0: what a cause's hover tells (ChronLedgerWilds): where it struck
+-- (at["map|place"] = n), first and last, your level then (lo, hi), the
+-- creature's level and rank at its latest recorded death (clv, ccl, from
+-- 3.9.0 on), and whom it took (whos[key] = n; circles and the account).
+-- d: { map, place, t, lv, clv, ccl, who, n (default 1) }.
+function Ledger.NoteCause(e, d)
+    local n = d.n or 1
+    if d.map or d.place then
+        e.at = e.at or {}
+        local k = (d.map or 0) .. "|" .. (d.place or "")
+        e.at[k] = (e.at[k] or 0) + n
+    end
+    if d.t then
+        if not e.first or d.t < e.first then e.first = d.t end
+        if not e.last or d.t >= e.last then e.last, e.lastWho = d.t, d.who end
+    end
+    if type(d.lv) == "number" and d.lv > 0 then
+        e.lo, e.hi = math.min(e.lo or d.lv, d.lv), math.max(e.hi or d.lv, d.lv)
+    end
+    if d.clv and (not e.clvAt or (d.t or 0) >= e.clvAt) then e.clv, e.ccl, e.clvAt = d.clv, d.ccl, d.t or 0 end
+    if d.who then
+        e.whos = e.whos or {}
+        e.whos[d.who] = (e.whos[d.who] or 0) + n
+    end
+end
+
+-- A cause's details into lists, most first: where = { { map, place, n } }
+-- (at most 4), takers = { { name, n } } (at most 5).
+local function FinishCause(e)
+    if e.at then
+        local where = {}
+        for k, n in pairs(e.at) do
+            local map, place = k:match("^(%d+)|(.*)$")
+            where[#where + 1] = { map = tonumber(map) ~= 0 and tonumber(map) or nil, place = place ~= "" and place or nil, n = n }
+        end
+        table.sort(where, function(a, b)
+            if a.n ~= b.n then return a.n > b.n end
+            return ((a.map or 0) .. (a.place or "")) < ((b.map or 0) .. (b.place or ""))
+        end)
+        for i = #where, 5, -1 do where[i] = nil end
+        e.where, e.at = where, nil
+    end
+    if e.whos then
+        local list = {}
+        for name, n in pairs(e.whos) do list[#list + 1] = { name = name, n = n } end
+        table.sort(list, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.name < b.name end)
+        for i = #list, 6, -1 do list[i] = nil end
+        e.takers, e.whos = list, nil
+    end
+    e.clvAt = nil
+end
+Ledger.FinishCause = FinishCause
+
 local function DeathMark(s, m, mapID, land, struckInfo)
     local t = m[3]
     if m.pvp then
@@ -303,6 +356,7 @@ local function DeathMark(s, m, mapID, land, struckInfo)
             w.byKey[key] = e
         end
         e.n = e.n + 1
+        Ledger.NoteCause(e, { map = mapID, place = m.pl, t = t, lv = m.my, clv = m.clv, ccl = m.ccl })
     else
         w.unrecorded = w.unrecorded + 1
     end
@@ -383,7 +437,10 @@ local function Finish(s)
     local w = s.wilds
     if w.byKey then
         local list = {}
-        for _, e in pairs(w.byKey) do list[#list + 1] = e end
+        for _, e in pairs(w.byKey) do
+            FinishCause(e)
+            list[#list + 1] = e
+        end
         table.sort(list, function(a, b)
             if a.n ~= b.n then return a.n > b.n end
             return (a.how .. (a.cause or "")) < (b.how .. (b.cause or ""))
@@ -721,6 +778,13 @@ function Ledger.Account(gdb)
                 local o = w.byKey[k]
                 if not o then o = { cause = e.cause, how = e.how, kind = e.kind, n = 0 } w.byKey[k] = o end
                 o.n = o.n + e.n
+                o.kind = o.kind or e.kind
+                -- 3.9.0: the hover's details (a summary from before has none)
+                for _, at in ipairs(e.where or {}) do
+                    Ledger.NoteCause(o, { map = at.map, place = at.place, n = at.n })
+                end
+                Ledger.NoteCause(o, { t = e.first, lv = e.lo, who = key, n = e.n })
+                Ledger.NoteCause(o, { t = e.last, lv = e.hi, clv = e.clv, ccl = e.ccl, who = key, n = 0 })
             end
             for rk, r in pairs(s.records or {}) do
                 local copy = {}

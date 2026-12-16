@@ -168,12 +168,107 @@ local function Build6(F)
     P6.line = LG.Lines(R, 16, Book.FADED2)
 end
 
+-- Whose a spot or a taker is: in a circle the player's whole name, in the
+-- account view the character's name, else the page's own.
+local function WhoOf(ctx, who)
+    if not who then return LG.Cap(ctx.who) end
+    local name = LG.Name(who) or who
+    return ctx.circle and name or (name:match("^%S+") or name)
+end
+
+-- The hover on a cause (Joe, 2026-12-16: "who is Chol'aruk and where is
+-- he?"): what it is, whom it killed and how often, where, when, and the
+-- level then. Only what the client showed at the death: no lore.
+local WORLD = { fall = "Falling, from too great a height", drown = "Out of breath, underwater",
+    fatigue = "Fatigue, swimming too far out" }
+local RANK = { elite = "elite", rare = "rare", rareelite = "rare elite", worldboss = "boss" }
+
+-- "Saturday, December 12, 2026, 7:14 pm"
+local function When(t)
+    local d = date("*t", t)
+    local h = d.hour % 12
+    return LG.Day(t) .. ", " .. d.year .. ", " .. (h == 0 and 12 or h) .. (":%02d "):format(d.min)
+        .. (d.hour < 12 and "am" or "pm")
+end
+
+-- "Jaedenar, Felwood"; without a place, the land alone
+local function Where(at)
+    local land = at.map and ns.MapName(at.map)
+    if at.place and land and at.place ~= land then return at.place .. ", " .. land end
+    return at.place or land or "somewhere unnamed"
+end
+
+-- "Level 52 elite humanoid", "Boss demon", "Humanoid"; nil with nothing known
+local function What(e)
+    local kind = e.kind and e.kind:lower()
+    local rank = e.ccl and RANK[e.ccl]
+    local parts = {}
+    if e.clv == -1 then parts[#parts + 1] = rank == "boss" and "Boss" or "Level ??"
+    elseif e.clv then parts[#parts + 1] = "Level " .. e.clv end
+    if rank and not (e.clv == -1 and rank == "boss") then parts[#parts + 1] = rank end
+    parts[#parts + 1] = kind
+    local s = table.concat(parts, " ")
+    return s ~= "" and LG.Cap(s) or nil
+end
+
+local function CauseTip(self)
+    local e, ctx = self.e, self.ctx
+    if not (e and ctx) then return false end
+    local GREY = 0.8
+    if e.none then
+        LG.Tip("Not recorded")
+        LG.Tip("Warpath began noting what struck each blow in 3.8.5; deaths before that have no cause.",
+            GREY, GREY, GREY, true)
+        return
+    end
+    LG.Tip(e.how == "beast" and (e.cause or "A creature") or CAUSE[e.how] or e.cause or "?")
+    local what = e.how == "beast" and What(e) or WORLD[e.how]
+    if what then LG.Tip(what, GREY, GREY, GREY) end
+    LG.Tip("Killed " .. ctx.who .. " " .. LG.Times(e.n), 1, 0.82, 0)
+    local many = e.takers and (ctx.circle or ctx.plural) and #e.takers > 0
+    if many then
+        LG.Tip(" ")
+        for _, t in ipairs(e.takers) do
+            GameTooltip:AddDoubleLine(WhoOf(ctx, t.name), tostring(t.n), 1, 1, 1, GREY, GREY, GREY)
+        end
+    end
+    local where = e.where or {}
+    if #where > 0 then
+        LG.Tip(" ")
+        if #where == 1 then
+            LG.Tip("In " .. Where(where[1]), GREY, GREY, GREY)
+        else
+            LG.Tip("Where", 1, 1, 1)
+            for _, at in ipairs(where) do
+                GameTooltip:AddDoubleLine(Where(at), tostring(at.n), GREY, GREY, GREY, GREY, GREY, GREY)
+            end
+        end
+    end
+    if e.last then
+        if #where ~= 1 then LG.Tip(" ") end
+        if e.n == 1 or not e.first or e.first == e.last then
+            LG.Tip(When(e.last), GREY, GREY, GREY)
+        else
+            local y0, y1 = date("*t", e.first).year, date("*t", e.last).year
+            LG.Tip("First " .. LG.Day(e.first, "short") .. (y0 ~= y1 and (", " .. y0) or "") .. ", last "
+                .. LG.Day(e.last, "short") .. ", " .. y1, GREY, GREY, GREY)
+        end
+        if many and e.lastWho and e.n > 1 then
+            LG.Tip("Last: " .. WhoOf(ctx, e.lastWho), GREY, GREY, GREY)
+        end
+    end
+    if e.lo and not many then
+        local lv = e.lo == e.hi and ("level " .. e.lo) or ("level " .. e.lo .. " to " .. e.hi)
+        LG.Tip(LG.Cap(ctx.who) .. " " .. (ctx.plural and "were " or "was ") .. lv, GREY, GREY, GREY)
+    end
+end
+
 local function CauseRow(sheet, i)
     sheet.rows = sheet.rows or {}
     return Pool(sheet.rows, i, function()
         local w = G.wilds
         local ch, ox, oy = sheet.child, w.win[1], w.win[2]
-        local f = CreateFrame("Frame", nil, ch)
+        local f = LG.Hot(ch, CauseTip)
         return { frame = f, name = Str(f, "friz", 17, INK), kind = Str(f, "gari", 14, Book.FADED2),
             quiet = Str(f, "gari", 16, Book.FADED2), quiet17 = Str(f, "gari", 17, Book.FADED2),
             num = LG.Num(f, 18, INK, ch, ox, oy), o = { ch, ox, oy } }
@@ -181,7 +276,7 @@ local function CauseRow(sheet, i)
 end
 
 -- The causes in a frame fitted to them; returns the frame's foot.
-local function LayCauses(wilds)
+local function LayCauses(ctx, wilds)
     local w = G.wilds
     local causes = wilds.causes or {}
     local n = #causes + ((wilds.unrecorded or 0) > 0 and 1 or 0)
@@ -198,7 +293,10 @@ local function LayCauses(wilds)
         Set(r.name, c.how == "beast" and (c.cause or "A creature") or CAUSE[c.how] or c.cause or "?")
         Put(r.name, w.name, y, "l", ch, ox, oy)
         r.name:Show()
-        Set(r.kind, c.how == "beast" and "beast" or "the world")
+        -- 3.9.0: the creature's own type ("humanoid", "demon"); every
+        -- creature read "beast" before
+        Set(r.kind, c.how == "beast" and (c.kind and c.kind:lower() or "creature") or "the world")
+        r.frame.e, r.frame.ctx = c, ctx
         Put(r.kind, w.name + 6 + Wpx(r.name), y, "l", ch, ox, oy)
         r.kind:Show()
         r.quiet:Hide()
@@ -222,6 +320,7 @@ local function LayCauses(wilds)
         r.name:Hide()
         r.kind:Hide()
         r.num:Set(wilds.unrecorded, w.count, y, "r", Book.FADED2)
+        r.frame.e, r.frame.ctx = { none = true }, ctx
         Book.Box(r.frame, win[1], y - 18, win[3], y + 6, ch, ox, oy)
         sheet:Add(r.frame, y - 18 - oy, y + 6 - oy)
         r.frame:Show()
@@ -287,14 +386,6 @@ local function LayWhere(wilds)
     sheet:SetContent(#list > 0 and (y - g.head + 12) or 0)
 end
 
--- Whose a spot or a taker is: in a circle the player's whole name, in the
--- account view the character's name, else the page's own.
-local function WhoOf(ctx, who)
-    if not who then return LG.Cap(ctx.who) end
-    local name = LG.Name(who) or who
-    return ctx.circle and name or (name:match("^%S+") or name)
-end
-
 local function SpotText(ctx, g)
     local times = LG.Times(g.n)
     if g.place then return WhoOf(ctx, g.who) .. " has fallen to the wilds " .. times .. " in " .. g.place .. "." end
@@ -340,7 +431,7 @@ local function Render6(F, ctx)
     Set(P6.fig, tostring(wilds.total or 0))
     Put(P6.fig, CX, w.fig, "m")
     P6.sub:Set("What killed " .. ctx.who, L0, w.sub, LR)
-    local foot = LayCauses(wilds)
+    local foot = LayCauses(ctx, wilds)
     -- why most rows say "Not recorded" (the mock's note): only while some are
     local un = wilds.unrecorded or 0
     local y = foot + w.note

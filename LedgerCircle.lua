@@ -231,6 +231,7 @@ local function Wilds(A, e, who)
         local c = w.byKey[key]
         if not c then c = { cause = e.cause, how = e.how, kind = e.ckind, n = 0 } w.byKey[key] = c end
         c.n = c.n + 1
+        Ledger.NoteCause(c, { map = e.map, place = e.place, t = t, lv = e.lv, who = who })
     else
         w.unrecorded = w.unrecorded + 1
     end

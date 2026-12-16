@@ -171,7 +171,13 @@ function Foes.NoteCreature(unit)
     local name = Safe(UnitName, unit)
     if type(name) ~= "string" or name == "" then return end
     local kind = UnitCreatureType and Safe(UnitCreatureType, unit)
-    Foes.creature = { name = name, kind = type(kind) == "string" and kind ~= "" and kind or nil, at = GetTime() }
+    -- 3.9.0: its level (-1: too high to read, "??") and rank, for the
+    -- Wilds' hover (Joe, 2026-12-16)
+    local lv = UnitLevel and Safe(UnitLevel, unit)
+    local rank = UnitClassification and Safe(UnitClassification, unit)
+    Foes.creature = { name = name, kind = type(kind) == "string" and kind ~= "" and kind or nil, at = GetTime(),
+        lv = type(lv) == "number" and lv ~= 0 and lv or nil,
+        rank = type(rank) == "string" and rank ~= "" and rank ~= "normal" and rank or nil }
 end
 
 -- A creature on a nameplate that has you targeted.
@@ -204,7 +210,8 @@ function Foes.OnMirror(event, name, value, _, scale)
 end
 
 -- At a death outside PvP: cause (a creature's name or nil), how ("fall",
--- "drown", "fatigue", "beast" for any creature), the creature's type. A
+-- "drown", "fatigue", "beast" for any creature), the creature's type,
+-- level and rank (3.9.0). A
 -- timer that ran out comes first; one still running counts only when no
 -- creature explains the death (a murloc kills you underwater, not the water).
 function Foes.Cause()
@@ -229,7 +236,7 @@ function Foes.Cause()
         end
     end
     local c = Foes.creature
-    if c and now - c.at <= 10 then return c.name, "beast", c.kind end
+    if c and now - c.at <= 10 then return c.name, "beast", c.kind, c.lv, c.rank end
     if running then return nil, running end
 end
 

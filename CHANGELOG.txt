@@ -133,6 +133,11 @@ The Ledger and the guild
   announced, put on the map or counted as PvP deaths.
 - A line for the deadliest spot: three deaths or more in one place
   ("fallen to the wilds four times in Jasperlode Mine").
+- Hover over anything in "What killed" on The Wilds to see what it
+  is (level, elite or rare, humanoid, demon...), where it got you,
+  when, and your level then. For the guild and allies it lists who
+  it took. Creatures now show their real type instead of "beast".
+  Their level and rank are recorded from this version on.
 - A guild you've left no longer counts on your new guild's page. The
   Guild page lists your former guilds; open one to read its war again.
 - Your own kills and deaths are kept in a log of your own as well, in a

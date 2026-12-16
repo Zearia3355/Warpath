@@ -914,8 +914,8 @@ local function OnDeath()
         Feats.OnDied(false)
         -- 3.8.5: what killed you, as far as the client can tell
         if m then
-            local ok, cause, how, kind = pcall(Foes.Cause)
-            if ok then m.cause, m.how, m.ct = cause, how, kind end
+            local ok, cause, how, kind, clv, ccl = pcall(Foes.Cause)
+            if ok then m.cause, m.how, m.ct, m.clv, m.ccl = cause, how, kind, clv, ccl end
             -- 3.9.0: into the war log's circles, never sent live: no chat
             -- line, pin or ground warning for anyone (docs/design/allies.md)
             ns.Log.Mint("W", { map = mapID, x = m[1], y = m[2], lv = m.my, how = m.how, cause = m.cause,

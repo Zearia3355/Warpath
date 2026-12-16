@@ -6735,6 +6735,75 @@ class Ledger(unittest.TestCase):
                          ("Deadwood Ursa", "beast", "Beast", 1))
         self.assertEqual(w.eval("__L.wilds.unrecorded"), 1)
 
+    # -- 3.9.0: the hover on a cause (Joe, 2026-12-16: "who is Chol'aruk and where is he?")
+    def elite(self):
+        self.wow.run("UnitLevel = function(u) if u == 'target' then return 52 end return __H.player.level end; "
+                     "UnitClassification = function(u) return u == 'target' and 'elite' or 'normal' end")
+
+    def test_a_creature_keeps_its_level_and_rank(self):
+        self.elite()
+        self.creature("Chol'aruk", "Humanoid")
+        self.die()
+        self.assertEqual((self.last_mark("clv"), self.last_mark("ccl")), (52, "elite"))
+
+    def test_a_plain_creature_keeps_no_rank(self):
+        self.creature()
+        self.die()
+        self.assertIsNone(self.last_mark("ccl"))
+        self.assertIsNone(self.last_mark("clv"), "the stub's 0: no level read")
+
+    def twice(self):
+        w = self.wow
+        self.elite()
+        self.creature("Chol'aruk", "Humanoid")
+        self.die()
+        w.run("__H.dead = false; ns.Foes.dead = false")
+        w.advance(30)
+        self.creature("Chol'aruk", "Humanoid")
+        self.die()
+
+    def test_a_cause_knows_where_when_and_your_level(self):
+        w = self.wow
+        self.twice()
+        w.run("__L = ns.Ledger.Stats(WarpathDB, WarpathGlobal)")
+        c = "__L.wilds.causes[1]"
+        self.assertEqual((w.eval(f"{c}.cause"), w.eval(f"{c}.n")), ("Chol'aruk", 2))
+        self.assertEqual((w.eval(f"#{c}.where"), w.eval(f"{c}.where[1].map"), w.eval(f"{c}.where[1].n")), (1, 1448, 2))
+        self.assertLess(w.eval(f"{c}.first"), w.eval(f"{c}.last"))
+        lv = w.eval("__H.player.level")
+        self.assertEqual((w.eval(f"{c}.lo"), w.eval(f"{c}.hi")), (lv, lv))
+        self.assertEqual((w.eval(f"{c}.clv"), w.eval(f"{c}.ccl")), (52, "elite"))
+        self.assertIsNone(w.eval(f"{c}.at"), "the working table is gone")
+
+    def test_the_account_adds_a_causes_details_and_names_the_characters(self):
+        w = self.wow
+        self.twice()
+        w.run("ns.Ledger.Summarize()")
+        w.run("""local function copy(t) local c = {} for k, v in pairs(t) do c[k] = type(v) == 'table' and copy(v) or v end return c end
+                 local other = copy(ns.gdb.chars[ns.myFull])
+                 other.stats.wilds.causes[1].n = 1
+                 other.stats.wilds.causes[1].where[1].n = 1
+                 other.stats.wilds.causes[1].last = other.stats.wilds.causes[1].last + 1000
+                 ns.gdb.chars['Alt-Realm'] = other
+                 __A = ns.Ledger.Account(ns.gdb)""")
+        c = "__A.wilds.causes[1]"
+        self.assertEqual(w.eval(f"{c}.n"), 3)
+        self.assertEqual(w.eval(f"{c}.where[1].n"), 3)
+        self.assertEqual((w.eval(f"{c}.takers[1].name"), w.eval(f"{c}.takers[1].n")), (w.eval("ns.myFull"), 2))
+        self.assertEqual(w.eval(f"{c}.takers[2].name"), "Alt-Realm")
+        self.assertEqual(w.eval(f"{c}.lastWho"), "Alt-Realm")
+        self.assertEqual(w.eval(f"{c}.clv"), 52)
+
+    def test_a_summary_from_before_still_adds_up(self):
+        w = self.wow
+        self.twice()
+        w.run("ns.Ledger.Summarize()")
+        w.run("""local e = ns.gdb.chars[ns.myFull].stats.wilds.causes[1]
+                 e.where, e.first, e.last, e.lo, e.hi, e.clv, e.ccl = nil
+                 __A = ns.Ledger.Account(ns.gdb)""")
+        self.assertEqual(w.eval("__A.wilds.causes[1].n"), 2)
+        self.assertIsNone(w.eval("__A.wilds.causes[1].where"))
+
     def test_the_guild_war_names_victims_and_joins_the_roster(self):
         self.receive("1|K|1448|0.40|0.60|k|1|1||||||Thrall|SHAMAN")
         self.receive("1|D|1448|0.40|0.60|Garrosh-R|0|1|")
@@ -7452,6 +7521,35 @@ class LedgerPages(unittest.TestCase):
         self.paint()
         self.near(self.rec(f"{P}.secs[2].caps.letters[1]")["baseline"], 164 + 26, "folding moves the next section up")
 
+    def cause_tip(self, row):
+        w = self.wow
+        w.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, t) end "
+              "GameTooltip.AddDoubleLine = function(self, a, b) table.insert(__H.tip, a .. '|' .. b) end")
+        w.run(f"local r = ns.ChronLedger.WILDS.P6.causes.cur.rows[{row}].frame r:GetScript('OnEnter')(r)")
+        return [w.eval(f"__H.tip[{i}]") for i in range(1, w.eval("#__H.tip") + 1)]
+
+    def test_hovering_a_cause_says_what_where_when(self):
+        # Joe, 2026-12-16: "who is Chol'aruk and where is he?"
+        w = self.wow
+        w.run("local t = time({ year = 2026, month = 12, day = 12, hour = 19, min = 14 }) "
+              "table.insert(WarpathDB.maps[1448].marks, { 0.5, 0.5, t, 'death', how = 'beast', cause = \"Chol'aruk\", "
+              "ct = 'Humanoid', clv = 52, ccl = 'elite', pl = 'Jaedenar', my = 51 }) ns.ChronLedger.Invalidate()")
+        self.page(6)
+        self.assertIn("humanoid", self.texts(), "the creature's own type, not 'beast'")
+        tip = self.cause_tip(1)
+        self.assertEqual(tip[0], "Chol'aruk")
+        self.assertEqual(tip[1], "Level 52 elite humanoid")
+        self.assertEqual(tip[2], "Killed Lethality once")
+        self.assertIn("In Jaedenar, Felwood", tip)
+        self.assertIn("Saturday, December 12, 2026, 7:14 pm", tip)
+        self.assertEqual(tip[-1], "Lethality was level 51")
+
+    def test_hovering_not_recorded_says_why(self):
+        self.page(6)
+        tip = self.cause_tip(1)
+        self.assertEqual(tip[0], "Not recorded")
+        self.assertIn("3.8.5", tip[1])
+
     def test_spread_6_and_7_geometry(self):
         self.page(6)
         P = "ns.ChronLedger.WILDS.P6"
@@ -8093,6 +8191,14 @@ class LedgerCircles(unittest.TestCase):
     def flat(texts):
         """Page text with spacing and case gone (caps are drawn a letter at a time)."""
         return re.sub(r"\s+", "", " ".join(texts)).upper().replace("’", "'")
+
+    def test_a_circles_causes_know_whom_they_took(self):
+        ok = self.data("guild", """(function()
+            for _, c in ipairs(s.wilds.causes) do
+                if not (c.takers and c.takers[1] and c.where and c.where[1] and c.last) then return false end
+            end
+            return #s.wilds.causes > 0 end)()""")
+        self.assertTrue(ok)
 
     def test_the_guilds_figures_from_the_log(self):
         self.assertEqual(self.data("guild", "s.tally.kills"), 3)
