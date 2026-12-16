@@ -1,7 +1,7 @@
 Warpath changelog
 
 =====================================================================
-3.9.0-test5 "Battlegrounds" (test build, not released)
+3.9.0-test6 "Battlegrounds" (test build, not released)
 =====================================================================
 
 Includes 3.8.6.
