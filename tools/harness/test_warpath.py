@@ -6222,7 +6222,7 @@ class SettingsPage(unittest.TestCase):
         self.wow.run("ns.cfg.announce = false ns.Settings.Refresh()")
         self.assertFalse(self.wow.eval(big + ".grp.buttons[2]:IsEnabled()"))
         for i in (1, 2, 3):
-            self.assertEqual(self.colour(f"{big}.grp.buttons[{i}].text2"), (92, 86, 78), "a greyed tab's label")
+            self.assertEqual(self.colour(f"{big}.grp.buttons[{i}].text2"), (120, 106, 82), "a greyed tab's label (lifted, test9 review)")
         self.assertEqual(self.colour(big + ".grp.label"), self.GREY)
         self.assertFalse(self.wow.eval(big + ".grp.buttons[2].text2.twin:IsShown()"), "greyed: no bold")
         self.open("guild")
@@ -6357,7 +6357,7 @@ class SettingsPage(unittest.TestCase):
         cap = self.item("shots", 5)
         self.wow.run("ns.cfg.shot.on = false ns.Settings.Refresh()")
         for i in (1, 2, 3):
-            self.assertEqual(self.colour(f"{cap}.grp.buttons[{i}].text2"), (92, 86, 78), "a greyed tab's label")
+            self.assertEqual(self.colour(f"{cap}.grp.buttons[{i}].text2"), (120, 106, 82), "a greyed tab's label (lifted, test9 review)")
             self.assertFalse(self.wow.eval(f"{cap}.grp.buttons[{i}]:IsEnabled()"))
         self.assertEqual(self.colour(self.item("shots", 3) + ".grp.hints[2].fs[1]"), self.GREY)
 
@@ -7207,22 +7207,31 @@ class LedgerPages(unittest.TestCase):
         self.assertIn("page 2 of 7", self.wow.eval(f"{F}.count:GetText()"))
         self.assertIn("Contents", self.wow.eval(f"{F}.count:GetText()"))
         # 3.9.0 (Joe's pick "A", 2026-12-16): one row of view tabs hung under
-        # the book from x 100: yours, a wider gap, then the circles
+        # the book: yours left of the spine, the circles right of it;
+        # each group's tabs one width (test9: word-sized tabs looked awkward)
         V = "ns.Book.ARTS.vtab"
         labels = [self.wow.eval(f"{F}.views.halves[{i}].label:GetText()") for i in range(1, 6)]
         self.assertEqual(labels[1:], ["All characters", "Guild", "Allies", "All"])
         xs = [(self.wow.eval(f"{F}.views.halves[{i}].x0"), self.wow.eval(f"{F}.views.halves[{i}].w")) for i in range(1, 6)]
-        self.near(xs[0][0], 100, "the first tab under the left page")
+        # split by the spine: the gap between yours and the circles centred
+        # on it (Joe, test9)
+        self.near((xs[1][0] + xs[1][1] + xs[2][0]) / 2, 546, "the gap centred on the spine", 1)
+        self.assertEqual(xs[0][1], xs[1][1], "yours: one width")
+        self.assertEqual(xs[2][1], xs[3][1], "the circles: one width")
+        self.assertEqual(xs[3][1], xs[4][1], "the circles: one width")
         gaps = [b_[0] - (a_[0] + a_[1]) for a_, b_ in zip(xs, xs[1:])]
-        self.assertEqual(gaps, [8, 24, 8, 8], "8 apart, 24 between yours and the circles")
+        # drawn at footK (70%: Joe, test9) so they read apart from the chapter tabs
+        k = self.wow.eval(f"{V}.footK")
+        self.assertEqual([gaps[0], gaps[2], gaps[3]], [int(8 * k)] * 3, "8 apart within a group, at k")
+        self.assertEqual(gaps[1], 2 * int(24 * k / 2), "the group gap")
         for i in range(1, 6):
             h = f"{F}.views.halves[{i}]"
             ink = self.rec(f"{h}.label")["ink"]
             x0, w = xs[i - 1]
-            self.assertGreaterEqual(ink[0] - x0, 10 + 8, f"tab {i}'s label clear of its art's left side")
-            self.assertGreaterEqual(x0 + w - ink[2], 10 + 8, f"tab {i}'s label clear of its art's right side")
+            self.assertGreaterEqual(ink[0] - x0, (10 + 8) * k, f"tab {i}'s label clear of its art's left side")
+            self.assertGreaterEqual(x0 + w - ink[2], (10 + 8) * k, f"tab {i}'s label clear of its art's right side")
             self.assertGreaterEqual(self.rec(f"{h}.art[2]")["box"][1], 714 - 0.5, "nothing above the cover's paper edge")
-        self.assertEqual(round(self.wow.eval(f"select(2, {F}.views.halves[2].label:GetFont())") * 1.2), 17)
+        self.assertEqual(round(self.wow.eval(f"select(2, {F}.views.halves[2].label:GetFont())") * 1.2), round(17 * k))
         self.assertNotIn("Share", self.texts())
 
     def test_turning_pages_and_the_ends(self):
@@ -7290,8 +7299,9 @@ class LedgerPages(unittest.TestCase):
 
     def test_the_view_tabs_chosen_tab_joins_the_book(self):
         # 3.9.0 (Joe's pick "A"): the chosen tab is the top tabs' chosen piece
-        # turned over, run up over the cover to the pages; the others the
-        # red tab, tucked under the cover's edge
+        # turned over, the others the red tab; all hang from the cover's edge
+        # (test9 review: the chosen one stands ~8 px proud, its face not
+        # stretched up to the pages)
         ev, run = self.wow.eval, self.wow.run
         self.page(1)
         S = "ns.ChronLedger.Frames().views"
@@ -7299,8 +7309,13 @@ class LedgerPages(unittest.TestCase):
         self.assertEqual((ev(f"{me}.how"), ev(f"{al}.how")), ("on", "off"))
         y_on, row_on = self.tabtop(me)
         y_off, row_off = self.tabtop(al)
-        self.near(y_on, 714, "the chosen tab from the pages' edge", 0.6)
-        self.near(y_off, 729, "the others from under the cover", 0.6)
+        k = ev("ns.Book.ARTS.vtab.footK")
+        tuck = ev("ns.Book.ARTS.vtab.shade.tuck")   # tucked behind the cover's redrawn edge
+        self.near(y_on, 731 - 2 * k - tuck, "the chosen tab from under the cover", 0.6)
+        self.near(y_off, 731 - 2 * k - tuck, "the others from under the cover", 0.6)
+        on_h = ev("ns.Book.ARTS.vtab.on.rows") * k
+        off_h = ev("ns.Book.ARTS.tab.off.h") * k
+        self.assertTrue(4 <= on_h - off_h <= 10, f"the chosen tab a little proud: {on_h - off_h:.1f}")
         self.assertEqual(row_on, ev("ns.Book.ARTS.tab.on.settings.y"), "the chosen piece, upside down")
         self.assertEqual(row_off, ev("ns.Book.ARTS.tab.off.y"), "the red tab, upside down")
         self.assertFalse(ev(f"{me}:IsMouseEnabled()"), "nothing to press")
@@ -7355,7 +7370,7 @@ class LedgerPages(unittest.TestCase):
         self.assertFalse(ev(f"{a}:IsEnabled()"), "greyed")
         self.assertFalse(ev(f"{a}:IsMouseEnabled()"), "no hover, no click")
         self.assertEqual(ev(f"{a}.how"), "dead", "not drawn pressed")
-        self.assertEqual([round(v * 255) for v in ev(f"{{{a}.label:GetTextColor()}}").values()][:3], [92, 86, 78])
+        self.assertEqual([round(v * 255) for v in ev(f"{{{a}.label:GetTextColor()}}").values()][:3], [120, 106, 82])
         run(f"{a}:GetScript('OnClick')({a})")
         self.assertEqual(ev(f"{a}.how"), "dead")
         # 3.8.7: the spread answers the circles only: your character is

@@ -580,6 +580,7 @@ local function NewPlaque(panel, g, value, text)
     local b = CreateFrame("CheckButton", nil, panel)
     b.value, b.g, b.plaque = value, g, true
     b.tab = { b:CreateTexture(nil, "ARTWORK", nil, 1), b:CreateTexture(nil, "ARTWORK"), b:CreateTexture(nil, "ARTWORK", nil, 1) }
+    b.tab.shade, b.tab.lip = b:CreateTexture(nil, "ARTWORK", nil, 2), b:CreateTexture(nil, "ARTWORK", nil, 3)
     b.text2 = Book.Bold(Str(b, "friz", g.px, INK, "OVERLAY"))
     Set(b.text2, text)
     b.Paint = Paint

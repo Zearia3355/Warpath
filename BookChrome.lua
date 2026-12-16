@@ -639,24 +639,30 @@ end
 -- the tab that's up (or nil), dead the tabs that don't apply (a number, or
 -- a set { [i] = true }) and breaks a set of indices a wider gap follows
 -- ({ [2] = true }: two groups). onPick(i) when another tab is clicked;
--- tips[i](owner) its tooltip. The row starts at A.vtab.x under the left
--- page; sw.at = { x, top, rel } hangs it from a rule on a page instead
+-- tips[i](owner) its tooltip. Under the book the row is centred on
+-- A.vtab.cx (the spine); with two groups, the gap between them is; sw.at = { x, top, rel } hangs it from a rule on a page instead
 -- (x its centre). ctl is kept for callers and no longer used.
--- Every tab is as wide as its bold label plus `pad` each side, so the row
--- doesn't shift when the choice changes (Joe: the label needs room in its tab).
+-- Every tab in a group is as wide as the group's widest bold label plus
+-- `pad` each side, so the row doesn't shift when the choice changes and keeps
+-- the chapter tabs' even rhythm (Joe: the label needs room in its tab; test9:
+-- word-sized tabs made the spacing feel awkward).
 A.vtab = {
-    x = 100, top = 731, pad = 22, min = 70, gap = 8, group = 24, px = 17, ruleOut = 10,
+    cx = 546, top = 731, pad = 22, min = 70, gap = 8, group = 24, px = 17, ruleOut = 10, bleed = 6, footK = 0.7,
+    shade = { col = { 0.04, 0.01, 0 }, alpha = 0.85, onAlpha = 0.55, h = 7, tuck = 3 },
+    pageShade = { col = { 0.04, 0.01, 0 }, alpha = 0.85, onAlpha = 0, h = 5, tuck = 2 }, ruleAlpha = 0.45,
     off = { piece = A.tab.off, dy = -2, base = 17, pageDy = 0, pageBase = 15 },
     hover = { piece = A.tab.hover, dy = -2, base = 19, pageDy = 0, pageBase = 16 },
-    on = { piece = A.tab.on.settings, rows = 55, dy = -17, base = 15, pageRows = 36, pageDy = -2, pageBase = 15 },
-    dead = { 0.55, 0.52, 0.5 }, deadLabel = { 92, 86, 78 },
+    -- under the book the chosen tab hangs from the cover's lip like the rest
+    -- and stands about 8 px proud of them, as the chapter tabs do
+    on = { piece = A.tab.on.settings, rows = 40, dy = -2, base = 19, pageRows = 36, pageDy = -2, pageBase = 15 },
+    dead = { 0.55, 0.52, 0.5 }, deadLabel = { 120, 106, 82 },
 }
 local Switch = {}
 Switch.__index = Switch
 
 -- Slice3 of p turned upside down, only rows 0..rows of the piece, drawn at
 -- scale k (caps and height k times the art's).
-local function Slice3Flip(ts, p, cap, x, y, w, rows, rel, k, room)
+local function Slice3Flip(ts, p, cap, x, y, w, rows, rel, k, room, extra)
     k = k or 1
     x, w = math.floor(x + 0.5), math.floor(w + 0.5)
     -- room: in a narrow tab (a row of six in Settings) the caps are drawn
@@ -667,7 +673,7 @@ local function Slice3Flip(ts, p, cap, x, y, w, rows, rel, k, room)
         t:SetTexture(p.file)
         t:SetTexCoord((p.x + sx) / p.sw, (p.x + sx + sw) / p.sw, (p.y + h) / p.sh, (p.y) / p.sh)
         t:SetBlendMode("BLEND")
-        Book.Box(t, x0, y, x1, y + h * k, rel)
+        Book.Box(t, x0, y, x1, y + h * k + (extra or 0), rel)
     end
     local sw = math.min(pm - 1, mid / k)
     Cut(ts[1], 0, cap, x, x + c)
@@ -688,9 +694,48 @@ function Book.HangTab(ts, label, how, x, top, w, rel, k, onPage)
     -- starts over it, so the rule runs into its face with no line between
     local dy = onPage and S.pageDy or S.dy
     local rows = (onPage and how == "on") and V.on.pageRows or S.rows
-    Slice3Flip(ts, S.piece, A.tab.cap, x, top + dy * k, w, rows, rel, k, Book.Wpx(label) + 8)
+    -- under the book the art is drawn V.bleed wider than the box each side,
+    -- over its clear margin, so tabs V.gap apart look as close as the chapter
+    -- tabs (Joe, test9). On a page the small tabs keep the approved spacing.
+    local o = onPage and 0 or math.floor(V.bleed * k + 0.5)
+    local tuck = ts.shade and (onPage and V.pageShade or V.shade).tuck or 0
+    if onPage and how == "on" then tuck = 0 end   -- the chosen one already starts over the rule
+    -- (drawn `tuck` px taller, so its foot and label stay where they were)
+    Slice3Flip(ts, S.piece, A.tab.cap, x - o, top + dy * k - tuck, w + 2 * o, rows, rel, k, Book.Wpx(label) + 8 + 2 * o,
+        tuck)
     local c = how == "dead" and V.dead or { 1, 1, 1 }
     for _, t in ipairs(ts) do t:SetVertexColor(c[1], c[2], c[3], 1) end
+    -- every hanging tab starts a few px up, behind what it hangs from, which
+    -- is drawn back over its top and shades it, so it reads as coming out
+    -- from under it, as the chapter tabs go in under the cover's top edge
+    -- (Joe, test9: the flat cut where the rim met the book looked pasted on;
+    -- "apply fix to all tabs"). Under the book that's the cover's own edge
+    -- (its art, Book.Parchment); on a page, the printed rule, which the
+    -- chosen tab still joins with no line between.
+    local sh, lip = ts.shade, ts.lip
+    if sh then
+        local S2 = onPage and V.pageShade or V.shade
+        local x0, x1 = x - o, x + w + o
+        if onPage then
+            lip:SetShown(how ~= "on")
+            lip:SetColorTexture(Book.RGB(Book.FADED))
+            lip:SetAlpha(V.ruleAlpha)
+            Book.Box(lip, x0, top - 1, x1, top, rel)
+        else
+            lip:Show()
+            lip:SetAlpha(1)
+            lip:SetVertexColor(1, 1, 1, 1)
+            Book.Parchment(lip, x0, top - S2.tuck - 2, x1, top)
+            Book.Box(lip, x0, top - S2.tuck - 2, x1, top, rel)
+        end
+        local a = how == "on" and S2.onAlpha or S2.alpha
+        sh:SetShown(a > 0)
+        sh:SetColorTexture(1, 1, 1, 1)
+        sh:SetGradient("VERTICAL", CreateColor(S2.col[1], S2.col[2], S2.col[3], 0),
+            CreateColor(S2.col[1], S2.col[2], S2.col[3], a))
+        Book.Box(sh, x0, top, x1, top + S2.h, rel)
+        sh.bsoft, lip.bsoft = true, true   -- the edge it hangs from and a soft shadow: no overlap
+    end
     local T = how == "on" and A.tab.on or A.tab[how == "dead" and "off" or how]
     Book.Color(label, how == "dead" and V.deadLabel or T.label)
     if T.shadow and how ~= "dead" then Book.Shadow(label, T.shadow) else label:SetShadowOffset(0, 0) end
@@ -707,6 +752,8 @@ local function Half(sw, f, i, onPick, tips)
     local h = CreateFrame("Button", nil, f)
     h.i = i
     h.art = { Book.Tex(h, "ARTWORK", 1), Book.Tex(h, "ARTWORK"), Book.Tex(h, "ARTWORK", 1) }
+    h.art.shade = Book.Tex(h, "ARTWORK", 2)
+    h.art.lip = Book.Tex(h, "ARTWORK", 3)
     h.label = Book.Bold(Book.Str(h, "friz", A.vtab.px, A.tab.off.label, "OVERLAY"))
     h:SetScript("OnClick", function() if h.how == "off" and onPick then onPick(i) end end)
     h:SetScript("OnEnter", function(self)
@@ -723,7 +770,9 @@ local function Half(sw, f, i, onPick, tips)
 end
 -- n: tabs to make now. ctl: unused (the T1 switch's slot centre).
 function Foot:Switch(onPick, tips, n, ctl)
-    local sw = setmetatable({ foot = self, halves = {}, onPick = onPick, tips = tips }, Switch)
+    -- k: under the book the tabs are drawn smaller than the chapter tabs, so
+    -- they read as a view of the chapter, not as more chapters (Joe, test9)
+    local sw = setmetatable({ foot = self, halves = {}, onPick = onPick, tips = tips, k = A.vtab.footK }, Switch)
     local f = CreateFrame("Frame", nil, self.frame)
     f:SetAllPoints(self.frame)
     f.btabs = true
@@ -746,12 +795,51 @@ function Switch:Set(labels, chosen, dead, breaks)
     local px = math.floor(V.px * k + 0.5)
     local deadSet = type(dead) == "table" and dead or { [dead or 0] = true }
     breaks = breaks or {}
-    local ws, total = {}, 0
+    -- the tabs of a group (between breaks) are one width, as the chapter tabs
+    -- are (Joe, test9: tabs sized to their words made the row's rhythm
+    -- awkward): the group's widest label plus pad each side, at least V.min.
+    -- Per group, not per row, so short words don't become empty slabs.
+    local ws, total, first = {}, 0, 1
     for i = 1, #labels do
-        ws[i] = math.max(math.floor(V.min * k), math.ceil(Book.Measure("friz", px, labels[i]) + 2 + 2 * V.pad * k))
+        if breaks[i] or i == #labels then
+            local wide = math.floor(V.min * k)
+            for j = first, i do
+                wide = math.max(wide, math.ceil(Book.Measure("friz", px, labels[j]) + 2 + 2 * V.pad * k))
+            end
+            for j = first, i do ws[j] = wide end
+            first = i + 1
+        end
+    end
+    -- each tab's left edge: the row centred on cx; under the book a row of
+    -- two groups is split by the spine instead, one group each
+    -- side, the gap between them centred on it (Joe, test9: the binding
+    -- splits yours from the circles)
+    local groups, g = { { first = 1, w = 0 } }, nil
+    for i = 1, #labels do
+        g = groups[#groups]
+        g.w = g.w + ws[i] + ((i < #labels and not breaks[i]) and math.floor(V.gap * k) or 0)
+        if breaks[i] and i < #labels then groups[#groups + 1] = { first = i + 1, w = 0 } end
+    end
+    for i = 1, #labels do
         total = total + ws[i] + (i < #labels and math.floor((breaks[i] and V.group or V.gap) * k) or 0)
     end
-    local x = self.at and math.floor(self.at[1] - total / 2) or V.x
+    local xs = {}
+    local split = not self.at and #groups == 2
+    local x = math.floor((self.at and self.at[1] or V.cx) - total / 2)
+    for gi, G in ipairs(groups) do
+        -- split: the gap between the groups centred on the spine
+        if split then
+            local half = math.floor(V.group * k / 2)
+            x = gi == 1 and V.cx - half - G.w or V.cx + half
+        end
+        local last = groups[gi + 1] and groups[gi + 1].first - 1 or #labels
+        for i = G.first, last do
+            xs[i] = x
+            x = x + ws[i] + math.floor((i == last and V.group or V.gap) * k)
+        end
+    end
+    x = xs[1]
+    total = xs[#labels] + ws[#labels] - x
     local top = self.at and self.at[2] or V.top
     local rel = self.at and self.at[3] or self.foot.frame
     self.span = { x, x + total, top, top + 28 * k }
@@ -765,6 +853,7 @@ function Switch:Set(labels, chosen, dead, breaks)
         h:SetShown(labels[i] ~= nil)
         if labels[i] then
             local how = deadSet[i] and "dead" or (i == chosen and "on" or "off")
+            x = xs[i]
             h.how, h.x0, h.w = how, x, ws[i]
             -- the button: the tab's face below the edge it hangs from
             Book.Box(h, x, top, x + ws[i], top + 28 * k, rel)
@@ -776,7 +865,6 @@ function Switch:Set(labels, chosen, dead, breaks)
             self:Paint(h, how)
             h:EnableMouse(how == "off")
             if how == "dead" then h:Disable() else h:Enable() end
-            x = x + ws[i] + math.floor((breaks[i] and V.group or V.gap) * k)
         end
     end
     self.frame:Show()
