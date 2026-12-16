@@ -46,7 +46,12 @@
 --   s.who        levels ("60", "51-59", "41-50", "31-40", "21-30", "1-20",
 --                "unknown"), races (or "unknown"), guilds (or "none")
 --   s.wilds      total, unrecorded, causes = { { cause, how, kind, n } } (most
---                first), lands = { [mapID] = n }, hours = { [h] = n }
+--                first), lands = { [mapID] = n }, hours = { [h] = n },
+--                spots = { { n, place, map, who } } (3.8.7: the deadliest
+--                spots, most first: deaths in one named place, or within
+--                SPOT_YARDS of each other where there's no name; who is
+--                the character's key in the account view), takers (3.8.7,
+--                circles only: { { name, n } }, most first)
 --   s.guild      first (earliest pin), mates = { { name, full, kills,
 --                deaths, victims = { { n, c, t } }, level, class, rank, note,
 --                me } } by kills, lands = { [mapID] = { kills, deaths } },
@@ -284,6 +289,8 @@ local function DeathMark(s, m, mapID, land, struckInfo)
     s.tally.wilds = s.tally.wilds + 1
     land.wilds = land.wilds + 1
     local w = s.wilds
+    w.raw = w.raw or {}
+    w.raw[#w.raw + 1] = { map = mapID, x = m[1], y = m[2], place = m.pl, t = t }
     w.total = w.total + 1
     Add(w.lands, mapID)
     Add(w.hours, Hour(t))
@@ -317,6 +324,56 @@ local function TopTen(counts, info)
     return list
 end
 
+-- The deadliest spots (3.8.7): deaths grouped by who and named place, or
+-- where there's no name (a road, a death before 3.8.7) by who, map and a
+-- spot within SPOT_YARDS of the group's first death. list: { { map, x, y,
+-- place, t, who } }. Returns the groups, most deaths first (then the
+-- newest), at most five.
+local SPOT_YARDS = 50
+Ledger.SPOT_YARDS = SPOT_YARDS
+local function Yards(map, x, y)
+    local ax, ay
+    if ns.WorldXY then ax, ay = ns.WorldXY(map, x or 0, y or 0) end
+    if ax and ay then return ax, ay end
+    local yd = ns.Linger and ns.Linger.MapYards and ns.Linger.MapYards(map) or 4000
+    return (x or 0) * yd, (y or 0) * yd * 2 / 3
+end
+function Ledger.Spots(list)
+    table.sort(list, function(a, b) return (a.t or 0) < (b.t or 0) end)
+    local named, loose, out = {}, {}, {}
+    for _, d in ipairs(list) do
+        local who = d.who or ""
+        if d.place then
+            local key = who .. "\0" .. d.place
+            local g = named[key]
+            if not g then g = { n = 0, place = d.place, map = d.map, who = d.who } named[key] = g out[#out + 1] = g end
+            g.n, g.last = g.n + 1, d.t
+        elseif d.map and d.x then
+            local wx, wy = Yards(d.map, d.x, d.y)
+            local key = who .. "\0" .. d.map
+            loose[key] = loose[key] or {}
+            local hit
+            for _, g in ipairs(loose[key]) do
+                if (g.wx - wx) ^ 2 + (g.wy - wy) ^ 2 <= SPOT_YARDS * SPOT_YARDS then hit = g break end
+            end
+            if not hit then
+                hit = { n = 0, map = d.map, who = d.who, wx = wx, wy = wy }
+                loose[key][#loose[key] + 1] = hit
+                out[#out + 1] = hit
+            end
+            hit.n, hit.last = hit.n + 1, d.t
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.n ~= b.n then return a.n > b.n end
+        if (a.last or 0) ~= (b.last or 0) then return (a.last or 0) > (b.last or 0) end
+        return (a.place or "") < (b.place or "")
+    end)
+    for i = #out, 6, -1 do out[i] = nil end
+    for _, g in ipairs(out) do g.wx, g.wy = nil, nil end
+    return out
+end
+
 -- Figures worked out from the rest: kill-death ratio, the multi-kill
 -- tiers, wilds causes in order, continents. Run on one character and on
 -- the account's sum.
@@ -333,6 +390,7 @@ local function Finish(s)
         end)
         w.causes, w.byKey = list, nil
     end
+    if w.raw then w.spots, w.raw = Ledger.Spots(w.raw), nil end
     local conts = {}
     for id, land in pairs(s.lands) do
         local cont = ContinentOf(id)
@@ -654,6 +712,10 @@ function Ledger.Account(gdb)
             w.total, w.unrecorded = w.total + (sw.total or 0), w.unrecorded + (sw.unrecorded or 0)
             Sum(w.lands, sw.lands or {})
             Sum(w.hours, sw.hours or {})
+            for _, g in ipairs(sw.spots or {}) do
+                w.spotsAll = w.spotsAll or {}
+                w.spotsAll[#w.spotsAll + 1] = { n = g.n, place = g.place, map = g.map, who = key, last = g.last }
+            end
             for _, e in ipairs(sw.causes or {}) do
                 local k = e.how .. "|" .. (e.cause or "")
                 local o = w.byKey[k]
@@ -678,7 +740,20 @@ function Ledger.Account(gdb)
     end
     out.foes.slain = MergeFoes(slain, "sum")
     out.foes.struck = MergeFoes(struck, "sum")
+    local spots = out.wilds.spotsAll or {}
+    table.sort(spots, function(a, b)
+        if a.n ~= b.n then return a.n > b.n end
+        if (a.last or 0) ~= (b.last or 0) then return (a.last or 0) > (b.last or 0) end
+        return a.who < b.who
+    end)
+    for i = #spots, 6, -1 do spots[i] = nil end
+    out.wilds.spots, out.wilds.spotsAll = spots, nil
     return Finish(out)
 end
+
+-- For the circles' figures (LedgerCircle.lua): the same counting.
+Ledger.Empty, Ledger.Finish, Ledger.TopTen, Ledger.Offer, Ledger.Band = Empty, Finish, TopTen, Offer, Band
+Ledger.LocalHour, Ledger.IsLand, Ledger.StreakTier, Ledger.Guild = LocalHour, IsLand, StreakTier, Guild
+Ledger.Hour, Ledger.Weekday, Ledger.Day, Ledger.CalDay = Hour, Weekday, Day, CalDay
 
 ns.Ledger = Ledger

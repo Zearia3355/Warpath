@@ -32,6 +32,7 @@ Spirits.lua
 Campaign.lua
 Chronicler.lua
 Ledger.lua
+LedgerCircle.lua
 Zone.lua
 Map.lua
 MapButton.lua
