@@ -250,7 +250,12 @@ The page-by-page designs are in `docs/design/chronicle*.md` (canon in `chronicle
 - Add: `/warpath grudge [name]` (default target), the war table's **skull button** (left: target or last offered; right: opens ledger), "Inscribe a name..." in the book.
 - **Only removed by Forgive** (button, or `/warpath grudge forgive <name>`). Joe's rule. Killing one marks it settled.
 - Grudge sighted: banner with zone and history, crest + name on map 15 min, skull on nameplate and target frame.
-- Auto-offer after 2/3/5 deaths to one player, or auto-add: **off by default**. Offer = plain chat line, accept within 10 min with the skull or `/warpath grudge` (Claude's call).
+- **Grudge refresh (built on `grudge-refresh`, not released; `docs/design/grudge-refresh.md`):**
+  - Offered from the first death by default (1/2/3/5, or add, or nothing); every account is reset to that once. An offer is saved until you take it or let it go, in a panel under the war table and at the top of the Grudges tab.
+  - The tab has an Alliance / Horde switch. Your own side can be held too, with the same banner and sound when you see one (target, mouseover, nameplate) or when one joins your group; no map crest, and no offers for them. Every grudge setting goes back to its default once per account.
+  - Warpath fills in why (killed you, won an item, beat you in a duel, was in your group); your note replaces it.
+  - Names match however they were typed (`Grudge.Plain`).
+  - The killer can also be an enemy whose nameplate had you targeted, when you targeted nobody.
 - `/warpath grudges` (ledger), `/warpath grudges chat`. Own realm not shown on grudges.
 
 ## Zone-entry stats (3.4.0)

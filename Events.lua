@@ -49,6 +49,7 @@ local function RefreshInstance()
     if was ~= S.inInstance and ns.Minimap then ns.Minimap.Refresh() end
     if was ~= S.inInstance and db then
         if S.hud then S.hud:SetShown(cfg.hudShown and not S.inInstance) end
+        if ns.GrudgeOfferRefresh then ns.GrudgeOfferRefresh() end
         if S.inInstance then
             -- guild sync: kills, deaths and history wait to go out on leaving;
             -- only sightings are dropped (until 3.8.5 everything was)
@@ -75,7 +76,7 @@ for _, ev in ipairs({
     "NAME_PLATE_UNIT_REMOVED",
     "CHAT_MSG_ADDON", "PLAYER_REGEN_ENABLED", "SCREENSHOT_SUCCEEDED", "SCREENSHOT_FAILED",
     "PLAYER_ALIVE", "PLAYER_UNGHOST", "PVP_MATCH_ACTIVE", "PVP_MATCH_COMPLETE", "CHAT_MSG_SYSTEM",
-    "MIRROR_TIMER_START", "MIRROR_TIMER_STOP", "PLAYER_LOGOUT", "GUILD_ROSTER_UPDATE", "PLAYER_GUILD_UPDATE",
+    "MIRROR_TIMER_START", "MIRROR_TIMER_STOP", "PLAYER_LOGOUT", "GROUP_ROSTER_UPDATE", "CHAT_MSG_LOOT", "GUILD_ROSTER_UPDATE", "PLAYER_GUILD_UPDATE",
 }) do f:RegisterEvent(ev) end
 
 -- "No player named '%s' is currently playing." as a pattern.
@@ -199,6 +200,14 @@ f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
             for k, v in pairs(C.GRUDGE_DEFAULTS) do
                 if cfg.grudge[k] == nil then cfg.grudge[k] = v end
             end
+            -- Grudge refresh: every grudge setting back to its default, once per
+            -- account: offered from the first death, warnings with a sound (Joe:
+            -- "reset the settings for everyone ... then they can go and turn it
+            -- off later"). Settings only; no grudge is touched.
+            if cfg.grudge.reset == nil then
+                for k, v in pairs(C.GRUDGE_DEFAULTS) do cfg.grudge[k] = v end
+                cfg.grudge.reset = 1
+            end
             cfg.shot = cfg.shot or {}
             for k, v in pairs(C.SHOT_DEFAULTS) do
                 if cfg.shot[k] == nil then cfg.shot[k] = v end
@@ -244,7 +253,7 @@ f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
             if tick % 2 == 0 then Foes.Track() Foes.NoteCreature("target") end
             if UnitAffectingCombat("player") or GetTime() - S.lastCombatEnd < 10 then Foes.ScanDead() end
             if Foes.dead and not UnitIsDeadOrGhost("player") then Foes.dead = false ns.Feats.OnAlive() end
-            if tick % 10 == 0 then RefreshInstance() UpdateHUD() end
+            if tick % 10 == 0 then RefreshInstance() UpdateHUD() ns.Grudge.Watch() end
             ns.Wire.Pump() -- the send queue, at the rate the client allows (Share.lua)
             if tick % 1200 == 0 then Prune() end
             if S.dirty and GetTime() - S.lastDraw > 2 then Redraw() end
@@ -254,6 +263,7 @@ f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
             S.ready = true
             Foes.hk = Foes.ReadHK() -- the honorable-kill counter we count from
             Foes.dead = UnitIsDeadOrGhost("player") and true or false
+            ns.Grudge.OnGroup()
             ns.Roster.Refresh()
             ns.Roster.Ask()
             ns.Sync.Start()
@@ -318,6 +328,11 @@ f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     elseif event == "CHAT_MSG_SYSTEM" then
         local who = NotFoundName(arg1)
         if who and ns.Sync then ns.Sync.Unreachable(who) end
+        if db then ns.Grudge.OnSystem(arg1) end
+    elseif event == "GROUP_ROSTER_UPDATE" then
+        if db and S.ready then ns.Grudge.OnGroup() end
+    elseif event == "CHAT_MSG_LOOT" then
+        if db then ns.Grudge.OnLoot(arg1) end
     elseif event == "GUILD_ROSTER_UPDATE" then
         if db then ns.Roster.Refresh() end
     elseif event == "PLAYER_GUILD_UPDATE" then

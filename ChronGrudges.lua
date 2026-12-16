@@ -41,6 +41,10 @@ local G = {
     legend = { y = 200, px = 14 },
     row = { h = 46, pad = 3, tail = 10, x0 = 104, x1 = 474, over = 6, tdy = 9, size = 26, name = 142, ndy = 22,
         gap = 6, sdy = 39, side = 6, rdy = 45, wash = 44, out = 6, outR = 4 },
+    -- group headings: a crest and a name over a rule; the crest on a tile's corner
+    group = { h = 26, x = 104, crest = 22, text = 132, px = 15, ty = 17, rule = 12, badge = { 17, 13, 18 } },
+    -- the Alliance / Horde switch, clear of "Inscribe a name..."
+    switch = 366,
     ribbon = { x = 90, dy0 = 4, dy1 = 40, low = 30 },
     howto = { dy = 40, px = 16, lh = 20, w = 368, orn = 66, half = 40, room = 560 },
     -- the right page: the foe's name on the page title's baseline
@@ -62,6 +66,7 @@ Page.GEOMETRY = G
 local WASH = { 70, 50, 44 }            -- the chosen wash: 14% toward it (hover 7%)
 local BAND_COL, BAND_A = { 206, 152, 70 }, 95 / 255   -- the calm paper's gilt (pbase.honour_band)
 local NOTE_RULE = { 120, 84, 44 }
+local ALLIANCE = { 28, 58, 132 }       -- the Alliance's heading; the Horde's is RUBRIC
 local NEAR = 3600                      -- a sighting under an hour old: the sub-line in rubric
 local WEEK = 7 * 86400
 
@@ -104,6 +109,11 @@ end
 local function Zone(z) return z and Cap(MapName(z) or "") or "" end
 
 local function LastSeen(r)
+    if Grudge.Own(r) then
+        local met
+        for _, e in ipairs(r.log or {}) do if e.k == "p" and (not met or e.t > met) then met = e.t end end
+        if met and met >= (r.seen and r.seen.t or 0) then return "in your group " .. AgoWords(met) end
+    end
     if r.seen then return Zone(r.seen.z) .. ", " .. AgoWords(r.seen.t) end
     return "not seen since " .. ShortDate(r.added or time())
 end
@@ -130,11 +140,16 @@ end
 Page.SettledLately = SettledLately
 
 -- The how-to's last sentence follows the auto-grudge setting (offer, add, off).
-local function HowTo(lead)
+local function HowTo(lead, own)
+    if own then
+        return lead .. " target a player on your side and click the skull on the war table, or inscribe a name below."
+            .. " You'll be told when you see them."
+    end
     local auto = cfg and cfg.grudge and cfg.grudge.auto or "offer"
     local s = lead .. " target an enemy and click the skull on the war table, or inscribe a name below."
-    if auto == "add" then return s .. " One who kills you again and again is added for you." end
-    if auto ~= "off" then return s .. " One who kills you again and again may be offered to you." end
+    local who = (cfg and cfg.grudge and cfg.grudge.after or 1) > 1 and " One who kills you again and again" or " One who kills you"
+    if auto == "add" then return s .. who .. " is added for you." end
+    if auto ~= "off" then return s .. who .. " is offered to you." end
     return s
 end
 Page.HowTo = HowTo
@@ -175,16 +190,34 @@ Page.FitZone = FitZone
 
 local Samples
 
+-- Which side the page shows: false the enemy (and what's offered), true your own.
+local ownSide = false
+local tops, heads = {}, {}      -- each row's top in the list, and the group headings
+
+-- The offers as list items: not grudges yet, so no history and no log.
+local function OfferItems(list)
+    for i, o in ipairs(Grudge.Offers()) do
+        local info = { class = o.class, lv = o.lv, added = o.t, kills = 0, deaths = o.n or 1, settled = 0, log = {},
+            side = ns.faction.foe }
+        info.why = Grudge.Reason(o.full, info, o)
+        table.insert(list, i, { full = o.full, r = info, offer = o })
+    end
+    return list
+end
+
 local function GrudgeList()
-    if view.preview then return Samples(time()) end
-    local list = Grudge.List()
+    if view.preview then ownSide = false return Samples(time()) end
+    local list = {}
+    for _, it in ipairs(Grudge.List()) do
+        if Grudge.Own(it.r) == ownSide then list[#list + 1] = it end
+    end
     table.sort(list, function(a, b)
         local ta = a.r.seen and a.r.seen.t or a.r.added or 0
         local tb = b.r.seen and b.r.seen.t or b.r.added or 0
         if ta ~= tb then return ta > tb end
         return a.full < b.full
     end)
-    return list
+    return ownSide and list or OfferItems(list)
 end
 Page.List = GrudgeList
 
@@ -194,7 +227,7 @@ Page.List = GrudgeList
 local function GlobalLog(list)
     local ev = {}
     for i, item in ipairs(list) do
-        local r, has = item.r, false
+        local r, has = item.r, item.offer ~= nil     -- an offer isn't inscribed
         for j, e in ipairs(r.log or {}) do
             if e.k == "g" or e.k == "a" then has = true end
             ev[#ev + 1] = { t = e.t or 0, k = e.k, z = e.z, item = item, i = i, j = j }
@@ -461,14 +494,16 @@ local function Tip(owner, item, coords)
     if r.class then cr, cg, cb = ns.ClassColor(r.class) end
     GameTooltip:AddLine(ns.DisplayName(item.full), cr, cg, cb)
     GameTooltip:AddLine(WhoLine(r), 1, 1, 1)
-    GameTooltip:AddLine(("Slain %s \194\183 fell %s \194\183 settled %s"):format(Times(r.kills or 0), Times(r.deaths or 0),
-        Times(r.settled or 0)), 1, 0.82, 0)
+    if not Grudge.Own(r) then GameTooltip:AddLine(("Slain %s \194\183 fell %s \194\183 settled %s"):format(Times(r.kills or 0), Times(r.deaths or 0),
+        Times(r.settled or 0)), 1, 0.82, 0) end
     local seen = "Last seen: " .. LastSeen(r)
     if coords and r.seen and r.seen.x and r.seen.y then
         seen = seen .. (" (%.1f, %.1f)"):format(r.seen.x * 100, r.seen.y * 100)
     end
     GameTooltip:AddLine(seen, 0.8, 0.8, 0.8)
+    local why = Grudge.Why(r)
     if r.note then GameTooltip:AddLine("\226\128\156" .. r.note .. "\226\128\157", 1, 1, 1, true) end
+    if why then GameTooltip:AddLine(why, 0.8, 0.8, 0.8, true) end
     GameTooltip:Show()
 end
 Page.Tip = Tip
@@ -477,9 +512,10 @@ local Render
 -- Scroll the list so row i is in view.
 local function ScrollTo(i)
     local g, s = G.row, P.lsheet
-    local top = g.pad + (i - 1) * g.h
+    local top = tops[i] or g.pad
     local h = s:Height()
-    if top - g.pad < s.scroll then s.scroll = top - g.pad
+    local over = i == 1 and G.group.h or 0       -- the first row brings its heading
+    if top - g.pad - over < s.scroll then s.scroll = math.max(0, top - g.pad - over)
     elseif top + g.h + g.tail > s.scroll + h then s.scroll = top + g.h + g.tail - h end
 end
 
@@ -497,6 +533,8 @@ Page.Choose = Choose
 -- page keeps its choice by key, so the key is what's set.
 function Chron.OpenGrudge(key)
     view.section = "grudges"
+    local r = Grudge.Get(key)
+    if r then ownSide = Grudge.Own(r) end
     if P then P.pickKey = key end
     Chron.Render()
     for i, it in ipairs(view.grudges or {}) do
@@ -519,7 +557,7 @@ local function BuildLeft(L)
     P.lsheet.step = g.h
     P.legend = Str(F, "gari", G.legend.px, FADED2)
     Set(P.legend, "slew \194\183 fell")
-    P.rows = {}
+    P.rows, P.heads = {}, {}
     local rf = CreateFrame("Frame", nil, F)
     rf:SetAllPoints(F)
     rf:SetFrameLevel(P.lsheet.frame:GetFrameLevel() + 3)
@@ -540,6 +578,14 @@ local function BuildLeft(L)
     -- the footer row's buttons (Book.Footer): each under the page it acts on
     P.inscribe = P.foot:Button("Inscribe a name...",
         function() if not view.preview then StaticPopup_Show("WARPATH_GRUDGE_NAME") end end, "left")
+    P.sides = P.foot:Switch(function(i)
+        if view.preview then return end
+        ownSide = i == 2
+        P.pickKey, P.lsheet.scroll, P.log.scroll = nil, 0, 0
+        view.pick = 1
+        UISound("IG_MAINMENU_OPTION_CHECKBOX_ON", 856)
+        Render()
+    end, nil, G.switch)
 end
 
 local function BuildNote(E)
@@ -613,6 +659,15 @@ local function BuildEntry(R)
     P.seenHit:SetScript("OnLeave", GameTooltip_Hide)
     BuildNote(E)
 
+    -- a typed name's side is a guess until you meet them: yours to correct
+    P.move = P.foot:Button("Move to Alliance", function()
+        if P.item and not P.item.offer and not view.preview then
+            local r = P.item.r
+            r.side = Grudge.Own(r) and ns.faction.foe or Grudge.MySide()
+            ownSide = Grudge.Own(r)
+            Grudge.Changed()
+        end
+    end, "right")
     P.way = P.foot:Button("Waypoint to last sighting", function()
         local s = P.item and P.item.r.seen
         if s and not view.preview then Waypoint(s.z, s.x, s.y, "where you last saw " .. ns.DisplayName(P.item.full)) end
@@ -689,6 +744,12 @@ local function ListRow(i)
         r.wash = Book.Solid(r, "BACKGROUND", WASH, 0.14, 3)
         r.hair = { Book.Solid(r, "BORDER", RUBRIC, 0.7), Book.Solid(r, "BORDER", RUBRIC, 0.7) }
         r.tile = NewTile(r, ch, ox, oy)
+        -- over the tile's own layers
+        local cf = CreateFrame("Frame", nil, r)
+        cf:SetAllPoints(r)
+        cf:SetFrameLevel(r:GetFrameLevel() + 3)
+        r.crest = cf:CreateTexture(nil, "OVERLAY")
+        r.crest:SetTexCoord(0, 0.62, 0, 0.62)
         r.name = Str(r, "friz", 18, INK)
         r.level = Str(r, "friz", 14, Book.LEVEL2)
         r.sub = Str(r, "gari", 15, FADED2)
@@ -710,14 +771,84 @@ local function ListRow(i)
         hit:SetScript("OnLeave", function() Over(false) GameTooltip_Hide() end)
         hit:SetScript("OnClick", function() Choose(r.index) end)
         r.hit = hit
+        r.hold = Book.RowButton(r, function()
+            local it = r.item
+            if it and it.offer and not view.preview then
+                P.pickKey = it.full
+                Grudge.Add(it.full, it.offer.class)
+            end
+        end, ch, ox, oy)
+        r.letgo = Book.RowButton(r, function()
+            local it = r.item
+            if it and it.offer and not view.preview then Grudge.Decline(it.full) end
+        end, ch, ox, oy)
         return r
     end)
 end
 
+-- Where each row and heading sits: a heading over each group, then its rows.
+local function Measure(list)
+    tops, heads = {}, {}
+    local y, last = G.row.pad, nil
+    for i, item in ipairs(list) do
+        local kind = item.offer and "offer" or "held"
+        if kind ~= last then
+            heads[#heads + 1] = { y = y, offer = item.offer ~= nil }
+            y, last = y + G.group.h, kind
+        end
+        tops[i] = y
+        y = y + G.row.h
+    end
+    return y
+end
+
+local function SideCrest(tex, side)
+    tex:SetTexture((ns.C.FACTION[side] or ns.C.FACTION.Neutral).crest)
+end
+
+local function LayHeads()
+    local g, ch, ox, oy = G.group, P.lsheet.child, P.lsheet.win[1], P.lsheet.win[2]
+    for j, hd in ipairs(heads) do
+        local f = Pooled(P.heads, j, function()
+            local f = CreateFrame("Frame", nil, ch)
+            f.crest = f:CreateTexture(nil, "ARTWORK")
+            f.crest:SetTexCoord(0, 0.62, 0, 0.62)
+            f.text = Str(f, "friz", g.px, RUBRIC)
+            f.rule = Book.Solid(f, "ARTWORK", RUBRIC, 0.45)
+            return f
+        end)
+        local top = oy + hd.y
+        Book.Box(f, G.row.x0 - G.row.out, top, P.x1, top + g.h, ch, ox, oy)
+        local side = ownSide and Grudge.MySide() or ns.faction.foe
+        local x = hd.offer and g.x or g.text
+        f.crest:SetShown(not hd.offer)
+        if not hd.offer then
+            SideCrest(f.crest, side)
+            Book.Box(f.crest, g.x, top + 1, g.x + g.crest, top + 1 + g.crest, ch, ox, oy)
+        end
+        Set(f.text, hd.offer and "Killed you lately. Hold a grudge?"
+            or ("The " .. tostring(side) .. (ownSide and ", your own side" or "")))
+        Book.Color(f.text, not hd.offer and side == "Alliance" and ALLIANCE or RUBRIC)
+        Put(f.text, x, top + g.ty, "l", ch, ox, oy)
+        Book.Box(f.rule, x + Wpx(f.text) + 10, top + g.rule, P.x1, top + g.rule + 1, ch, ox, oy)
+        f:Show()
+    end
+    for j = #heads + 1, #P.heads do P.heads[j]:Hide() end
+end
+
+-- An offer's line: where, and how often ("Burning Steppes, twice").
+local function OfferLine(o)
+    local n = o.n or 1
+    local often = n == 1 and "" or n == 2 and "twice" or (n .. " times")
+    local zone = Zone(o.z)
+    return zone .. (zone ~= "" and often ~= "" and ", " or "") .. often
+end
+
 local function LayTally(r, rr, x, y)
     local ch, ox, oy = P.lsheet.child, P.lsheet.win[1], P.lsheet.win[2]
-    local blood = (rr.kills or 0) + (rr.deaths or 0) > 0
-    r.none:SetShown(not blood)
+    local quiet = r.item.offer ~= nil or Grudge.Own(rr)      -- an offer has buttons; your own side no tally
+    local blood = not quiet and (rr.kills or 0) + (rr.deaths or 0) > 0
+    r.none:SetShown(not blood and not quiet)
     r.kills:SetShown(blood) r.kills.twin:SetShown(blood)
     r.deaths:SetShown(blood) r.deaths.twin:SetShown(blood)
     r.dot:SetShown(blood)
@@ -736,7 +867,7 @@ end
 
 local function LayRow(r, i, item, n)
     local g, ch, ox, oy = G.row, P.lsheet.child, P.lsheet.win[1], P.lsheet.win[2]
-    local top = oy + g.pad + (i - 1) * g.h
+    local top = oy + (tops[i] or g.pad)
     local x1 = P.x1
     local rr = item.r
     r.index, r.item = i, item
@@ -762,10 +893,20 @@ local function LayRow(r, i, item, n)
     Put(r.name, g.name, top + g.ndy, "l", ch, ox, oy)
     Set(r.level, rr.lv and (rr.lv == -1 and "??" or tostring(rr.lv)) or "")
     Put(r.level, g.name + Wpx(r.name) + g.gap, top + g.ndy, "l", ch, ox, oy)
-    Set(r.sub, LastSeen(rr) .. (rr.auto and "  \194\183  added automatically" or ""))
+    local b = G.group.badge
+    SideCrest(r.crest, Grudge.Side(rr))
+    Book.Box(r.crest, g.x0 + b[1], top + g.tdy + b[2], g.x0 + b[1] + b[3], top + g.tdy + b[2] + b[3], ch, ox, oy)
+    Set(r.sub, item.offer and OfferLine(item.offer) or LastSeen(rr) .. (rr.auto and "  \194\183  added automatically" or ""))
     Book.Color(r.sub, rr.seen and time() - rr.seen.t < NEAR and RUBRIC or FADED2)
     Put(r.sub, g.name, top + g.sdy, "l", ch, ox, oy)
     LayTally(r, rr, x1, top + g.ndy)
+    if item.offer then
+        local x = r.letgo:Set("Let go", x1, top + g.sdy)
+        r.hold:Set("Hold", x - Book.ARTS.rowButton.gap, top + g.sdy)
+    else
+        r.hold:Hide()
+        r.letgo:Hide()
+    end
     Book.Box(r.rule, g.name, top + g.rdy, x1, top + g.rdy + 1, ch, ox, oy)
     r.rule:SetShown(i < n)
     r:Show()
@@ -777,7 +918,7 @@ function LayRows(scroll)
     s:Clear()
     local h, k = s:Height(), 0
     for i, item in ipairs(list) do
-        local top = g.pad + (i - 1) * g.h
+        local top = tops[i]
         if top + g.h > scroll - g.h and top < scroll + h + g.h then
             k = k + 1
             local r = ListRow(k)
@@ -786,8 +927,9 @@ function LayRows(scroll)
         end
     end
     for j = k + 1, #P.rows do P.rows[j]:Hide() end
+    LayHeads()
     P.ribbon:Begin(P.listF, Book.OX, Book.OY)
-    local y = s.win[2] + g.pad + (view.pick - 1) * g.h - scroll
+    local y = s.win[2] + (tops[view.pick] or g.pad) - scroll
     local rb = G.ribbon
     if list[view.pick] and y + rb.dy0 >= s.win[2] and y < s.win[4] - rb.low then
         Ribbon(P.ribbon, rb.x, y + rb.dy0, y + rb.dy1)
@@ -803,19 +945,20 @@ local function LayList(list)
     P.list = list
     P.gilt = {}
     for i, item in ipairs(list) do P.gilt[i] = SettledLately(item.r) end
-    local bot = math.min(l.max, l.top + l.head + #list * g.h + l.foot)
+    local bot = math.min(l.max, l.top + l.head + Measure(list) - g.pad + l.foot)
     s.print:Set(l.x0, l.top, l.x1, bot)
     s.rect = { l.x0, l.top, l.x1 - 1, bot - 1 }
     s.win[4] = bot - l.winFoot
     Book.Box(s.frame, s.win[1], s.win[2], s.win[3], s.win[4])
     P.listBot = bot
-    local content = #list * g.h + g.pad + g.tail
+    local content = Measure(list) + g.tail
     P.x1 = content > s.win[4] - s.win[2] and g.x1 - g.over or g.x1
     Put(P.legend, P.x1, G.legend.y, "r")
+    P.legend:SetShown(not ownSide)
     s:SetContent(content)
     local h = G.howto
     local short = bot < h.room
-    local lines = short and Wrap("gari", h.px, HowTo("To hold a grudge,"), h.w) or {}
+    local lines = short and Wrap("gari", h.px, HowTo("To hold a grudge,", ownSide), h.w) or {}
     Lines(P.howto, P.listF, h.px, lines, G.CX, bot + h.dy, h.lh)
     if short and P.howtoAt ~= bot then
         P.howtoOrn:Hide()
@@ -832,23 +975,25 @@ end
 ---------------------------------------------------------------------------
 
 local function Summary(list)
-    local now, week = time(), 0
+    local now, week, n = time(), 0, 0
     for _, item in ipairs(list) do
+        if not item.offer then n = n + 1 end
         for _, e in ipairs(item.r.log or {}) do
             if e.k == "k" and now - (e.t or 0) < WEEK then week = week + 1 end
         end
     end
-    if #list == 0 then return "No grudges held", week end
-    local held = #list == 1 and "One grudge" or (Cap(ns.NumberWord(#list)) .. " grudges")
+    if n == 0 then return "No grudges held", week end
+    local held = n == 1 and "One grudge" or (Cap(ns.NumberWord(n)) .. " grudges")
+    if ownSide then return held .. " held on your own side", week end
     return held .. " held  \194\183  " .. (week == 0 and "none settled this week" or ("settled " .. Times(week) .. " this week")), week
 end
 Page.Summary = Summary
 
 local function LayEmpty()
     local e = G.empty
-    Set(P.holds, Me() .. " holds no grudge.")
+    Set(P.holds, Me() .. " holds no grudge" .. (ownSide and " on your own side." or "."))
     Put(P.holds, G.CX, e.line, "m", P.emptyL)
-    Lines(P.emptyHow, P.emptyL, e.hpx, Wrap("gari", e.hpx, HowTo("To hold one,"), e.hw), G.CX, e.howto, e.hlh)
+    Lines(P.emptyHow, P.emptyL, e.hpx, Wrap("gari", e.hpx, HowTo("To hold one,", ownSide), e.hw), G.CX, e.howto, e.hlh)
 end
 
 ---------------------------------------------------------------------------
@@ -873,9 +1018,20 @@ local function LayAccount(r)
     local function V(n) return (n or 0) == 0 and "none" or tostring(n) end
     local rows = { { me .. " slew them", V(r.kills) }, { "They slew " .. me, V(r.deaths) }, { "Settled", V(r.settled) },
         { "Last seen", (LastSeen(r):gsub("^not seen since", "not since")) } }
-    for i, row in ipairs(rows) do
-        local o, y = P.acct[i], a.y + (i - 1) * a.lh
-        Set(o.label, row[1])
+    if Grudge.Own(r) then       -- nobody slays their own side: what you know of them instead
+        local n = 0
+        for _, e in ipairs(r.log or {}) do if e.k == "p" then n = n + 1 end end
+        rows = { { "Joined your group", n == 0 and "never" or Times(n) }, false, false, { "Last seen", (LastSeen(r):gsub("^not seen since", "not since")) } }
+    end
+    local y = a.y - a.lh
+    for i = 1, 4 do
+        local o, row = P.acct[i], rows[i]
+        Set(o.label, row and row[1] or "")
+        Set(o.value, row and row[2] or "")
+        o.dots:Begin(P.entry)
+        o.dots:End()
+        if row then
+        y = y + a.lh
         Put(o.label, a.x0, y, "l")
         Set(o.value, row[2])
         local italic = i == 4
@@ -884,16 +1040,19 @@ local function LayAccount(r)
         o.dots:Begin(P.entry)
         o.dots:Dots(a.x0 + Wpx(o.label) + 10 - 4, a.x1 - vw - 10 + 4, y, italic and 0.5 or 0.75)
         o.dots:End()
+        end
     end
-    local y = a.y + 3 * a.lh
     Book.Box(P.seenHit, a.x1 - Wpx(P.acct[4].value), y - 18, a.x1, y + 5)
 end
 
 local function LayNote(r)
     local n = G.note
     local editing = P.noteBox:IsShown()
-    local has = (r.note or "") ~= ""
-    local lines = has and Wrap("gari", n.px, "\226\128\156" .. r.note .. "\226\128\157", n.x1 - n.text) or {}
+    local noted = (r.note or "") ~= ""
+    -- your words in ink and quotes; else what Warpath knows, faded: click to write over it
+    local told = noted and ("\226\128\156" .. r.note .. "\226\128\157") or Grudge.Why(r)
+    local has = told ~= nil
+    local lines = has and Wrap("gari", n.px, told, n.x1 - n.text) or {}
     if #lines > 2 then      -- a long note: the second line ends "...", the tooltip has it all (Claude's call)
         local words = {}
         for w in table.concat(lines, " ", 2):gmatch("%S+") do words[#words + 1] = w end
@@ -907,6 +1066,7 @@ local function LayNote(r)
         local fs = P.noteText[k]
         Set(fs, lines[k] or "")
         Put(fs, n.text, n.y + (k - 1) * n.lh, "l")
+        Book.Color(fs, noted and INK or FADED2)
         fs:SetShown(lines[k] ~= nil and not editing)
     end
     P.noteHint:SetShown(not has and not editing)
@@ -932,12 +1092,15 @@ local function LayEntry(item)
     end
     Set(P.who, WhoLine(r))
     Put(P.who, G.RCX, G.who.y, "m")
-    SetKicker(P.since, "Held since " .. LongDate(r.added or time()) .. (r.auto and ", added automatically" or ""),
+    local offer = item.offer
+    SetKicker(P.since, offer and "Killed you lately" or "Held since " .. LongDate(r.added or time()) .. (r.auto and ", added automatically" or ""),
         G.RCX, G.since.y, G.since.rule)
     LayAccount(r)
     LayNote(r)
     if r.seen and not view.preview then P.way:Enable() else P.way:Disable() end
-    if view.preview then P.forgive:Disable() else P.forgive:Enable() end
+    if view.preview or offer then P.forgive:Disable() else P.forgive:Enable() end
+    if view.preview or offer then P.move:Disable() else P.move:Enable() end
+    if offer then P.noteHit:Disable() end
 end
 
 ---------------------------------------------------------------------------
@@ -945,7 +1108,7 @@ end
 ---------------------------------------------------------------------------
 
 local VERB = { g = { "Inscribed ", "" }, a = { "", " added automatically" }, s = { "", " sighted" },
-    k = { "", "" }, d = { "Fell to ", "" } }
+    k = { "", "" }, d = { "Fell to ", "" }, p = { "", " joined you" } }
 Page.VERB = VERB
 
 local function LogLine(i)
@@ -1110,6 +1273,12 @@ function Render()
     if view.preview then P.inscribe:Disable() else P.inscribe:Enable() end
     P.way:SetShown(not empty)
     P.forgive:SetShown(not empty)
+    -- Waypoint needs a sighting; without one its place holds the side's correction
+    local seen = P.item and P.item.r.seen
+    P.way:SetShown(not empty and (seen ~= nil or P.item.offer ~= nil))
+    P.move:SetShown(not empty and not P.way:IsShown())
+    P.move:SetText("Move to " .. (ownSide and ns.faction.foe or Grudge.MySide() or ns.faction.foe))
+    P.sides:Set({ ns.faction.foe, Grudge.MySide() or ns.faction.foe }, ownSide and 2 or 1)
     P.foot:Lay()
 end
 
@@ -1163,6 +1332,7 @@ function Samples(now)
     local out = {}
     for i, s in ipairs(BUSY) do
         local r = { class = s[2], lv = s[3], ra = s[4], gu = s[5], kills = s[6], deaths = s[7], settled = s[8],
+            side = ns.faction.foe,
             added = now - s[9] * 86400, note = s[11], auto = s[12], log = {} }
         for j, e in ipairs(s[13]) do
             r.log[j] = { t = now - e[1], k = e[2], z = e[3] }

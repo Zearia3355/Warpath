@@ -130,6 +130,8 @@ local C = {
     TRAIL_CHOICES   = { 2, 4, 7, 12, 24 }, -- hours a stretch walked once stays
     GRUDGE_SEEN     = 900,     -- a grudge sighting stays named on the map this long
     GRUDGE_LOG      = 30,      -- encounters kept per grudge
+    GRUDGE_OFFERS   = 12,      -- offered grudges kept waiting for an answer
+    GRUDGE_COMPANY  = 7200,    -- people you grouped with are remembered this long (this session)
     BATTLE_MIN      = 0.6,     -- battle heat (spread, below) under this isn't drawn:
                                -- one kill shows faintly, a lone sighting doesn't
     BATTLE_FULL     = 4,       -- ...and is darkest from here (was 6 before 3.6.4)
@@ -196,7 +198,7 @@ local C = {
         iconScale = 100, overlaySize = "medium",
         groundScreen = true, groundChat = true, groundAfter = 2,
         guildHaze = true, shareHistory = true, selfChat = true, trailMin = 720 }, -- 3.8: trail 12 h (was 1 h)
-    GRUDGE_DEFAULTS = { alert = true, again = 1, map = true, plates = true, auto = "off", after = 3 },
+    GRUDGE_DEFAULTS = { alert = true, again = 1, map = true, plates = true, auto = "offer", after = 1 },
     SHOT_DEFAULTS = { on = true, mode = "all", card = "text", delay = 0.5, combat = true },
 }
 C.PREFIX = C.GOLD .. "Warpath|r: "

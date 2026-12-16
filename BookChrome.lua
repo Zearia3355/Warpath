@@ -125,6 +125,8 @@ A.scroll = { groove = C(383, 123, 8, 66, -4, -1, { cap = 10 }), thumb = C(395, 1
 -- The game's red push button (UIPanelButtonTemplate; disabled is its grey).
 -- px: its width is measured as the mock's, from a 17 px label.
 A.button = { template = "UIPanelButtonTemplate", h = 23, min = 90, pad = 40, px = 17, gap = 8 }
+-- The same button at row size, for an answer inside a list (Book.RowButton).
+A.rowButton = { h = 20, pad = 18, min = 46, px = 13, gap = 4, rise = 15 }
 -- print.tga: printed tone on tone, each piece a MOD layer and an ADD layer
 -- (page x MOD + ADD), no alpha. The frame a 9-slice cut 40, min 80 x 80.
 A.frame = { mod = M(830, 198, 128, 128), add = M(698, 198, 128, 128), cut = 40, min = 80 }
@@ -476,6 +478,36 @@ function Book.Close(parent, book, onClick)
 end
 
 ---------------------------------------------------------------------------
+-- The row button: the game's red button at row size, for a yes or no inside
+-- a list (a grudge offered, an ally asking). Joe, 2026-12-15: one button for
+-- this everywhere. b:Set(label, x1, y) puts its right edge at x1 on
+-- baseline y, and returns its left edge. Put it on the row's
+-- second line: a name can be as wide as the row (17 of 69 real names ran into
+-- buttons set beside them), a place can't.
+---------------------------------------------------------------------------
+
+function Book.RowButton(parent, onClick, rel, ox, oy)
+    local R = A.rowButton
+    local b = CreateFrame("Button", nil, parent, A.button.template)
+    local over = CreateFrame("Frame", nil, b)
+    over:SetAllPoints(b)
+    over:SetFrameLevel(b:GetFrameLevel() + 2)
+    b.label = Book.Str(over, "friz", R.px, { 255, 209, 0 })
+    Book.Shadow(b.label)
+    b:SetScript("OnClick", function(self) onClick(self) end)
+    function b:Set(label, x1, y)
+        Book.Set(self.label, label)
+        local w = math.max(R.min, math.ceil(Book.Wpx(self.label) + R.pad))
+        local x0, y0 = x1 - w, y - R.rise
+        Book.Box(self, x0, y0, x1, y0 + R.h, rel, ox, oy)
+        Book.Put(self.label, x0 + w / 2, y0 + R.h / 2 + 5, "m", rel, ox, oy)
+        self:Show()
+        return x0
+    end
+    return b
+end
+
+---------------------------------------------------------------------------
 -- The footer row
 ---------------------------------------------------------------------------
 
@@ -594,8 +626,9 @@ end
 -- onPick(i) when the unchosen half is clicked; tips[i](owner) its tooltip.
 local Switch = {}
 Switch.__index = Switch
-function Foot:Switch(onPick, tips)
-    local sw = setmetatable({ foot = self, halves = {}, rim = {} }, Switch)
+-- ctl: where its centre goes, if not the control slot.
+function Foot:Switch(onPick, tips, ctl)
+    local sw = setmetatable({ foot = self, ctl = ctl, halves = {}, rim = {} }, Switch)
     local f = CreateFrame("Frame", nil, self.frame)
     sw.frame = f
     for i = 1, 9 do sw.rim[i] = Book.Tex(f, "BORDER") end
@@ -639,7 +672,7 @@ function Switch:Set(labels, chosen, dead)
     local ws = {}
     for i = 1, 2 do ws[i] = math.floor(Book.Measure("friz", 17, labels[i]) + 26) end
     local tw = ws[1] + ws[2] + 2 * W.pad + W.gap
-    local x, y = math.floor(row.ctl - tw / 2), row.cy - W.h / 2
+    local x, y = math.floor((self.ctl or row.ctl) - tw / 2), row.cy - W.h / 2
     local fr = self.foot.frame
     Book.Box(self.frame, x, y, x + tw, y + W.h, fr)
     Slice9(self.rim, W.frame, W.frame.cut, x, y, x + tw, y + W.h, fr)
