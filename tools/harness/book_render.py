@@ -89,6 +89,12 @@ GAME_WIDTH = {"frizqt__.ttf": 385 / 342.0, "arialn.ttf": 359 / 325.0, "morpheus.
 # Two sessions measured this independently from different shots (1.10 from
 # Settings' hint lines, 1.11 from the Calendar and Wilds lines); the wider is kept.
 GAME_WIDTH.update({"ebgaramond-italic.ttf": 1.11, "ebgaramond-bold.ttf": 1.11})
+# --fonts game where the stand-in face isn't installed (Linux, CI): EB Garamond
+# Bold drawn at the game's width instead. Measured on Joe's in-game shot of
+# 2026-12-16 (Campaigns, the book at 1:1): the Reckoning's Friz 18 labels
+# 1.11-1.21 and "Earlier" 1.04 times EB Garamond Bold's width, so 1.15; the
+# Morpheus title "A Patrol" 0.87 times its small caps.
+FALLBACK_WIDTH = {"frizqt__.ttf": 1.15, "morpheus.ttf": 0.87}
 # Where the client puts the baseline in a line, as a share of the font's
 # height down from the line's top. Friz and Morpheus: measured on Joe's
 # screenshot (shot.webp), ten single-line strings, +-0.5 px. Arial Narrow:
@@ -136,6 +142,8 @@ class Type:
         if self.mode != "game":
             return 1.0
         base = str(path or "").replace("/", "\\").lower().rsplit("\\", 1)[-1]
+        if base in FALLBACK_WIDTH and self.face(path)[0] == REPO_FACE:
+            return FALLBACK_WIDTH[base]      # no stand-in installed (Linux, CI)
         return GAME_WIDTH.get(base, 1.0)
 
     def font(self, file, px):

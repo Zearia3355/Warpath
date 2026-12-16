@@ -1,0 +1,476 @@
+#!/usr/bin/env python3
+"""BookSpacing: the Chronicle's spacing rules, checked on every view.
+
+Joe, 2026-12-16 ("The Reckoning" heading on the card above it, "show 22
+quiet" running into "campaign 29 of 29", text too near the page's edge):
+"Is there a UX ruleset we can develop to avoid this in the future and
+correct existing spacing problems?" The rules are the visual language's
+section 3a (docs/visual-language.md); this file checks the ones a render
+can measure. BookSafe (test_warpath.py) already keeps everything inside the
+pages' safe rects; this checks what sits next to what:
+
+  S1 text on text      no two strings' ink overlaps; on one line separate
+                       strings keep 4 px (runs of one sentence may abut, up
+                       to 3 px of ink overhang, or a word space off: same
+                       face and size, or a run with its space); across
+                       lines their line boxes don't overlap; a drop cap sits
+                       in its prose
+  S2 text by a box     a string outside a card, sheet or printed frame keeps
+                       12 px from its edge (the card's shadow is 3 px plus
+                       its blur, and the game's faces sit up to 3 px off the
+                       render's)
+                       (16 px for a heading under a box: a new section)
+  S3 text in a box     a string inside a box keeps 10 px from its edge
+                       (rows a scrolling list cuts at its window are let be)
+  S4 box by box        two boxes keep 8 px apart (the card gap)
+  S5 the footer row    footer strings keep 16 px apart
+  S6 art               art (an emblem, crest, ornament, icon, picture)
+                       keeps 4 px from any string and doesn't overlap other art;
+                       in the book: any region with bart = true, and the
+                       game's POIIcons (map marks)
+  S7 button labels     a red button's (UIPanelButtonTemplate) label ink keeps
+                       8 px from each side of the button
+  S8 column heads      a column head (text, or a head icon) sits on its
+                       cells' axis within 1 px: right edges for a
+                       right-justified column, centres for a centred one.
+                       Opt in: bcolhead = <key> on the head, bcol = <key> on
+                       each cell (or on the frame it's drawn on)
+
+Text is measured with the game's widths (--fonts game: Friz about 12% wider
+than the stand-in, EB Garamond 11%), since that's where the collisions show.
+
+Checked on the sample book (every tab, every Ledger spread, every Settings
+section) and, with WARPATH_WTF, every real character's book.
+
+    python tools/harness/test_spacing.py                  # the tests
+    python tools/harness/test_spacing.py --audit [--wtf DIR]   # list every violation
+    python tools/harness/test_spacing.py --layout mock.json   # check a mockup's boxes
+
+A mockup (a Pillow composite, a design render) is checked by its element
+boxes, as check() takes them, in a JSON file:
+    {"text": [{"name": "The Reckoning", "box": [719, 447, 883, 469], "kind": "heading"}],
+     "boxes": [[590, 143, 1003, 442]],
+     "foot": [{"name": "show 22 quiet", "box": [606, 670, 706, 686]}],
+     "art": [{"name": "crest", "box": [760, 470, 842, 486]}]}
+or from Python: `from test_spacing import check`. Measure a string's box
+at the game's width (Friz about 1.15x EB Garamond Bold, see book_render's
+FALLBACK_WIDTH) when the mock doesn't draw it with the game's face.
+"""
+
+import os
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+try:                     # the book's renderer; a mockup's check() needs nothing
+    import book_render as B  # noqa: E402
+except ImportError:
+    B = None
+
+# the rules (render px), as docs/visual-language.md section 3a gives them
+OUTSIDE = 12           # S2: a string from a box it isn't in
+HEADING = 16           # S2: a heading (Morpheus) from a box it isn't in: a section break
+INSIDE = 10            # S3: a string from the edge of the box it's in (the guide's inner padding)
+BOXES = 8              # S4: box from box
+FOOT = 16              # S5: footer strings
+ART = 4                # S6: art (emblem, crest, ornament, icon) from any string
+APART = 4              # S1: separate strings on one line
+ACROSS = 0             # S1: strings on different lines: their line boxes (ascender to descender) don't overlap
+PAD = 8                # S7: a red button's label from each side of the button
+AXIS = 1               # S8: a column head on its cells' axis
+RUN = 3                # S1: runs on one line may overlap this much (ink past the measured width)
+TOL = 0.5              # measuring slack: a gap reported as the minimum passes
+DROP_CAP = 40          # a string this size or more is a drop cap: it sits in its prose
+
+HOLDS = ("camp", "gr", "news", "set", "ledger", "bg")
+
+# Known violations, each its page's to fix: (view regex, rule, text regex).
+# An entry nothing matches fails, so the list only shrinks.
+PENDING = (
+    # the Battlegrounds tab, first scanned 2026-12-16: its pages thread
+    # ("Polish the Battlegrounds Chronicle pages") fixes these
+    (r"battlegrounds", "S3", r"not met|no match decided yet"),
+    (r"battlegrounds", "S2", r"OLDACQUAINTANCES"),
+)
+
+
+def gap(a, b):
+    """(dx, dy): the clear space between two boxes on each axis (negative:
+    they overlap on that axis)."""
+    return max(a[0], b[0]) - min(a[2], b[2]), max(a[1], b[1]) - min(a[3], b[3])
+
+
+def inside(box, r, tol=0.5):
+    return box[0] >= r[0] - tol and box[1] >= r[1] - tol and box[2] <= r[2] + tol and box[3] <= r[3] + tol
+
+
+def centre_in(box, r):
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    return r[0] <= cx <= r[2] and r[1] <= cy <= r[3]
+
+
+class Scan:
+    """What one render shows: page strings, footer strings and boxes."""
+
+    def __init__(self, wow, painter):
+        self.wow, self.painter = wow, painter
+        book = wow.lua.globals()["WarpathChronicle"]
+        holders = set()
+        for k in HOLDS:
+            h = book[k]
+            for side in ("L", "R"):
+                if h is not None and h[side] is not None:
+                    holders.add(h[side]["__seq"])
+        self.text, self.foot, self.boxes, self.art = [], [], [], []
+        caps, seen_boxes, buttons, self.labels = {}, set(), {}, []
+        self.columns = {}
+        tree = painter.tree
+        for r in painter.records:
+            o = r["obj"]
+            if r["kind"] == "furniture" and "UIPanelButtonTemplate" in str(o["__template"] or "") and tree.alpha(o) >= 0.02:
+                buttons[o["__seq"]] = {"name": str(o["__name"] or o["__text"] or "button"), "box": tuple(r["box"])}
+                continue
+            if r["kind"] not in ("text", "texture") or tree.alpha(o) < 0.02:
+                continue
+            where, w = None, o
+            while w is not None:
+                if w["bfoot"]:
+                    where = "foot"
+                    break
+                if w["__seq"] in holders:
+                    where = "page"
+                    break
+                w = w["__parent"]
+            if where is None:
+                continue
+            col = mark(o, "bcol")
+            head = mark(o, "bcolhead")
+            box0 = r.get("ink") if r["kind"] == "text" else r.get("box")
+            if box0 and (col is not None or head is not None):
+                c = self.columns.setdefault(str(head if head is not None else col), {"head": None, "cells": []})
+                if head is not None:
+                    c["head"] = (str(r.get("text") or "").strip() or "head icon", tuple(box0))
+                else:
+                    c["cells"].append(tuple(box0))
+            par = o["__parent"]
+            if r["kind"] == "text" and par is not None and par["__seq"] in buttons and r.get("ink"):
+                b = buttons[par["__seq"]]
+                self.labels.append({"name": b["name"], "box": b["box"],
+                                    "label": {"name": str(r.get("text") or "").strip(), "box": tuple(r["ink"])}})
+            if r["kind"] == "texture":
+                path = str(r.get("path") or o["__texture"] or "")
+                if where == "page" and (o["bart"] or "poiicons" in path.lower()) and r.get("box"):
+                    self.art.append({"name": _short(path) or "art", "box": tuple(r["box"])})
+                box = o["bbox"]
+                if box is not None and box["rect"] is not None and where == "page":
+                    rect = tuple(float(box["rect"][i]) for i in range(1, 5))
+                    key = tuple(round(v) for v in rect)
+                    if key not in seen_boxes and not any(
+                            all(abs(a - b) <= 2 for a, b in zip(key, k)) for k in seen_boxes):
+                        seen_boxes.add(key)
+                        self.boxes.append(rect)
+                continue
+            raw = str(r.get("text") or "")
+            text = raw.strip()
+            # a run that carries on a sentence: starts with a space or
+            # punctuation, or the run before it ends with a space
+            run = raw[:1] == " " or raw[:1] in ",.;:!?)" or raw[-1:] == " "
+            ink = r.get("ink")
+            if not text or not ink or o["btwin"]:
+                continue
+            box, cut = tuple(ink), False
+            if r.get("clip"):
+                cl = r["clip"]
+                clipped = (max(box[0], cl[0]), max(box[1], cl[1]), min(box[2], cl[2]), min(box[3], cl[3]))
+                if clipped[2] - clipped[0] < 0.5 or clipped[3] - clipped[1] < 0.5:
+                    continue
+                cut = any(abs(a - b) > 0.5 for a, b in zip(box, clipped))
+                box = clipped
+                # a row the window cuts: scrolled content, not laid out
+            face = str(o["bface"] or "")
+            grp = o["bgroup"] if o["bgroup"] is not None else (o["__parent"]["bgroup"] if o["__parent"] is not None else None)
+            grp = str(grp) if grp is not None else None
+            group = o["bcaps"]
+            if group is not None:                 # a small-caps line: one string
+                k = str(group)
+                if k in caps:
+                    item = caps[k]
+                    b = item[1]
+                    item[1] = (min(b[0], box[0]), min(b[1], box[1]), max(b[2], box[2]), max(b[3], box[3]))
+                    item[0] += text
+                    continue
+                item = [text, box, where, k, 0, face, cut, grp, False]
+                caps[k] = item
+                (self.foot if where == "foot" else self.text).append(item)
+                continue
+            px = float(o["bpx"] or (o["__fontSize"] or 0) * 1.2)
+            # a hanging tab's label (btab on it or its frame): the tab art is its box, not the card it hangs from
+            if o["btab"] or (o["__parent"] is not None and o["__parent"]["btab"]):
+                self.tabs = getattr(self, "tabs", set()); self.tabs.add(o["__seq"])
+            (self.foot if where == "foot" else self.text).append([text, box, where, o["__seq"], px, face, cut, grp, run])
+
+    # -- the rules ------------------------------------------------------------
+    def violations(self):
+        text = [{"name": t, "box": b, "id": k, "px": px, "kind": "heading" if face == "morph" else "text", "cut": cut,
+                 "group": grp, "run": run, "face": face} for t, b, _, k, px, face, cut, grp, run in self.text]
+        for t in text:
+            t["tab"] = t["id"] in getattr(self, "tabs", set())
+        foot = [{"name": t, "box": b} for t, b, *_ in self.foot]
+        return check(text, self.boxes, foot, self.art, self.labels, self.columns)
+
+
+def mark(o, key):
+    """A spacing mark on a region or the frame it's drawn on."""
+    v = o[key]
+    if v is None and o["__parent"] is not None:
+        v = o["__parent"][key]
+    return v
+
+
+def check(text, boxes=(), foot=(), art=(), buttons=(), columns=None):
+    """The rules on any layout, the book's or a mock's. Every box is
+    (x0, y0, x1, y1) in render px, y down; a string's box is its ink (cap or
+    ascender top to descender, its drawn width).
+      text: [{"name", "box", "kind": "text" | "heading", "id"?: strings with
+             one id are one string (words of a paragraph), "px"?: size,
+             "cut"?: a row a scrolling window cuts, "group"?: lines of one
+             label (may stack closer), "run"?: carries on the sentence of the
+             string beside it (", " or " sighted"), so may sit a word space off,
+             "face"?: its face; two strings in one face and size on one line
+             are words of one sentence (a word space apart is fine)}]
+      boxes: [(x0, y0, x1, y1)]: cards, sheets, printed frames
+      foot: [{"name", "box"}]: the footer row's strings
+      art: [{"name", "box"}]: emblems, crests, ornaments, icons, pictures
+      buttons: [{"name", "box", "label": {"name", "box"}}]: the game's red
+             buttons and their labels' ink
+      columns: {key: {"head": (name, box), "cells": [box, ...]}}: a column
+             head (text or a head icon) and its cells
+    Returns [(rule, what)]."""
+    out = []
+    boxes = [tuple(r) for r in boxes]
+    T = [(t["name"], tuple(t["box"]), t.get("id", i), t.get("px", 0), t.get("group"), t.get("run"),
+          (t.get("face"), t.get("px", 0)) if t.get("face") else None) for i, t in enumerate(text)]
+    for i in range(len(T)):
+        ta, a, ka, pa, ga, ra, fa = T[i]
+        for j in range(i + 1, len(T)):
+            tb, b, kb, pb, gb, rb, fb = T[j]
+            if ka == kb or max(pa, pb) >= DROP_CAP:
+                continue        # words of one string; a drop cap sits in its prose
+            dx, dy = gap(a, b)
+            same = abs(a[3] - b[3]) <= 2 and abs(a[1] - b[1]) <= 4
+            if same:
+                # runs of one sentence on one line (a coloured name, then ", "
+                # or " sighted") abut: the client's ink can reach a px or two
+                # past a run's measured width. Apart, they need clear air.
+                if dy < -0.5 and dx < -RUN:
+                    out.append(("S1", f"{ta!r} and {tb!r} overlap"))
+                # words of one sentence set one string each (the prose, the
+                # Warpath tab) sit a Friz space apart, 2-3 px at game width:
+                # same face and size on one line is one sentence
+                elif dy < -0.5 and 1 < dx < APART - TOL and not (ra or rb) and not (fa and fa == fb):
+                    out.append(("S1", f"{ta!r} and {tb!r} {dx:.0f} px apart on one line (want {APART}, or abut as one sentence)"))
+            elif dx < -0.5:
+                # stacked: one label's lines (a shared bgroup) may sit close;
+                # separate strings keep ACROSS px (Joe: a map name 4 px over
+                # its figure touched in game)
+                want = 0 if (ga is not None and ga == gb) else ACROSS
+                if dy < want - TOL:
+                    out.append(("S1", f"{ta!r} and {tb!r} {dy:.0f} px apart across lines (want {want})"
+                                if dy >= -0.5 else f"{ta!r} and {tb!r} overlap"))
+    for t in text:
+        name, a, cut = t["name"], tuple(t["box"]), t.get("cut")
+        if t.get("tab"):          # hanging-tab labels: S2/S3 don't apply against the card they hang from
+            continue
+        for r in boxes:
+            if centre_in(a, r):
+                room = min(a[0] - r[0], a[1] - r[1], r[2] - a[2], r[3] - a[3])
+                # a string inside a box whose own box is inside it too
+                # (a card on a sheet) is that inner box's to judge
+                if room < INSIDE - TOL and not cut and not any(
+                        q is not r and inside(q, r) and centre_in(a, q) for q in boxes):
+                    out.append(("S3", f"{name!r} {room:.0f} px from the edge of the box {fmt(r)} it's in (want {INSIDE})"))
+            else:
+                dx, dy = gap(a, r)
+                # a heading after a box starts a section: more air above it
+                want = HEADING if t.get("kind") == "heading" and r[3] <= a[1] else OUTSIDE
+                if max(dx, dy) < want - TOL and not any(centre_in(a, q) for q in boxes):
+                    out.append(("S2", f"{name!r} {max(dx, dy):.0f} px from the box {fmt(r)} (want {want})"))
+    for i in range(len(boxes)):
+        for j in range(i + 1, len(boxes)):
+            a, b = boxes[i], boxes[j]
+            if inside(a, b) or inside(b, a):
+                continue
+            dx, dy = gap(a, b)
+            if max(dx, dy) < BOXES - TOL:
+                out.append(("S4", f"boxes {fmt(a)} and {fmt(b)} {max(dx, dy):.0f} px apart (want {BOXES})"))
+    F = [(t["name"], tuple(t["box"])) for t in foot]
+    for i in range(len(F)):
+        for j in range(i + 1, len(F)):
+            (ta, a), (tb, b) = F[i], F[j]
+            dx, dy = gap(a, b)
+            if dy < 0 and dx < FOOT - TOL:
+                out.append(("S5", f"footer {ta!r} and {tb!r} {dx:.0f} px apart (want {FOOT})"))
+    for b in buttons:
+        r, lab = tuple(b["box"]), b["label"]
+        a = tuple(lab["box"])
+        room = min(a[0] - r[0], r[2] - a[2])
+        if room < PAD - TOL:
+            out.append(("S7", f"button {b['name']!r}: its label {lab['name']!r} {room:.0f} px from the button's side (want {PAD})"))
+    for key, c in (columns or {}).items():
+        if not c.get("head") or not c.get("cells"):
+            continue
+        name, h = c["head"][0], tuple(c["head"][1])
+        cells = [tuple(x) for x in c["cells"]]
+        rights, mids, lefts = [x[2] for x in cells], [(x[0] + x[2]) / 2 for x in cells], [x[0] for x in cells]
+        spread = lambda v: max(v) - min(v)
+        if spread(rights) <= AXIS:
+            how, want, got = "right", sum(rights) / len(rights), h[2]
+        elif spread(mids) <= AXIS:
+            how, want, got = "centre", sum(mids) / len(mids), (h[0] + h[2]) / 2
+        elif spread(lefts) <= AXIS:
+            how, want, got = "left", sum(lefts) / len(lefts), h[0]
+        else:
+            out.append(("S8", f"column {key!r}: its cells share no axis (right, centre or left) to put {name!r} on"))
+            continue
+        if abs(got - want) > AXIS + TOL:
+            out.append(("S8", f"column {key!r}: head {name!r}'s {how} at {got:.0f}, its cells' at {want:.0f} (want within {AXIS})"))
+    for g in art:
+        a = tuple(g["box"])
+        for t in list(text) + list(foot):
+            dx, dy = gap(a, tuple(t["box"]))
+            if max(dx, dy) < ART - TOL:
+                out.append(("S6", f"art {g['name']!r} {max(dx, dy):.0f} px from {t['name']!r} (want {ART})"))
+        for h in art:
+            if h is not g and id(h) > id(g):
+                dx, dy = gap(a, tuple(h["box"]))
+                if dx < 0 and dy < 0:
+                    out.append(("S6", f"art {g['name']!r} and {h['name']!r} overlap"))
+    return out
+
+
+def _short(path):
+    return str(path).replace("/", "\\").rsplit("\\", 1)[-1]
+
+
+def fmt(r):
+    return "(" + ", ".join(str(round(v)) for v in r) + ")"
+
+
+def views(wow, preview):
+    """Every view of the book, as BookSafe opens them."""
+    for tab in B.TABS:
+        if tab == "settings":
+            keys = wow.eval("(function() local t = {} for _, s in ipairs(ns.Settings.Sections) do "
+                            "t[#t + 1] = s[1] end return table.concat(t, ',') end)()").split(",")
+            for key in keys:
+                B.open_book(wow, "settings", section=key)
+                yield f"settings {key}"
+            continue
+        B.open_book(wow, tab, preview=preview)
+        if tab == "ledger":
+            n = wow.eval("#ns.ChronLedger.NAMES")
+            for p in range(1, n + 1):
+                wow.run(f"ns.ChronLedger.state.page = {p} ns.Chron.Render()")
+                yield f"ledger {p}"
+            wow.run("ns.ChronLedger.state.page = 1 ns.Chron.Render()")
+        elif tab == "campaigns":
+            for p in range(3):
+                yield f"campaigns {p + 1}"
+                if not wow.eval("WarpathChronicle.camp.earlier:IsEnabled()"):
+                    break
+                wow.run("local b = WarpathChronicle.camp.earlier b:GetScript('OnClick')(b)")
+        else:
+            yield tab
+
+
+def books(wtf=None):
+    """(who, wow, typ, preview) for the sample book and each real character."""
+    yield ("samples",) + B.boot(fonts="game") + (True,)
+    root = wtf or os.environ.get("WARPATH_WTF")
+    if not root:
+        return
+    account = Path(root) / "SavedVariables" / "Warpath.lua"
+    for path in sorted(Path(root).glob("*/*/SavedVariables/Warpath.lua")):
+        wow, typ = B.boot(path, account if account.exists() else None, path.parents[1].name.split("-")[0],
+                          path.stat().st_mtime, fonts="game")
+        yield (path.parents[1].name, wow, typ, False)
+
+
+def audit(wtf=None, chars=None):
+    """{(who, view): [(rule, what)]} for every view of every book."""
+    out = {}
+    for who, wow, typ, preview in books(wtf):
+        if chars and who != "samples" and who not in chars:
+            continue
+        for name in views(wow, preview):
+            _, painter = B.render_book(wow, typ)
+            v = Scan(wow, painter).violations()
+            if v:
+                out[(who, name)] = v
+    return out
+
+
+def pending(view, rule, what, used):
+    import re
+    for i, (v, r, t) in enumerate(PENDING):
+        if r == rule and re.search(v, view) and re.search(t, what):
+            used.add(i)
+            return True
+    return False
+
+
+class BookSpacing(unittest.TestCase):
+    def check(self, who, wow, typ, preview, used):
+        seen = 0
+        for name in views(wow, preview):
+            _, painter = B.render_book(wow, typ)
+            seen += 1
+            with self.subTest(book=who, view=name):
+                self.assertIsNone(wow.H.errors)
+                bad = [v for v in Scan(wow, painter).violations() if not pending(name, v[0], v[1], used)]
+                self.assertEqual(bad, [])
+        self.assertGreater(seen, 10)
+
+    def test_the_sample_book_keeps_its_spacing(self):
+        used = set()
+        who, wow, typ, preview = next(books(None))
+        self.check(who, wow, typ, preview, used)
+        for i, entry in enumerate(PENDING):
+            with self.subTest(pending=entry):
+                self.assertIn(i, used, "fixed: take it off PENDING")
+
+    def test_every_real_characters_book_keeps_its_spacing(self):
+        if not os.environ.get("WARPATH_WTF"):
+            self.skipTest("set WARPATH_WTF to check real characters' books")
+        used = set()
+        for i, (who, wow, typ, preview) in enumerate(books()):
+            if i:
+                self.check(who, wow, typ, preview, used)
+
+
+if __name__ == "__main__":
+    if "--layout" in sys.argv:
+        import json
+        L = json.loads(Path(sys.argv[sys.argv.index("--layout") + 1]).read_text(encoding="utf-8"))
+        found = check(L.get("text", []), L.get("boxes", []), L.get("foot", []), L.get("art", []),
+                      L.get("buttons", []), L.get("columns"))
+        for rule, what in found:
+            print(f"  {rule}  {what}")
+        print(f"{len(found)} violations")
+        sys.exit(1 if found else 0)
+    if "--audit" in sys.argv:
+        args = sys.argv[sys.argv.index("--audit") + 1:]
+        wtf = args[args.index("--wtf") + 1] if "--wtf" in args else None
+        chars = args[args.index("--char") + 1].split(",") if "--char" in args else None
+        found = audit(wtf, chars)
+        n = 0
+        for (who, view), vs in found.items():
+            print(f"\n{who} / {view}")
+            for rule, what in vs:
+                print(f"  {rule}  {what}")
+                n += 1
+        print(f"\n{n} violations in {len(found)} views")
+    else:
+        unittest.main()

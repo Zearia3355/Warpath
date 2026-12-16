@@ -281,6 +281,7 @@ function Book.Frame(parent)
         fr.add[i] = Book.Tex(parent, "BORDER", 2)
         fr.mod[i].bframe, fr.add[i].bframe = true, true
     end
+    fr.mod[1].bbox = fr         -- a box for the spacing check (BookSpacing): its .rect
     return fr
 end
 
@@ -906,7 +907,13 @@ function Foot:Button(label, onClick, page, tip)
     return b
 end
 
--- Lays out the shown buttons. Call after setting the row's pieces.
+-- The air between two pieces of the row (docs/visual-language.md 3a):
+-- 3.9.0, Joe's shot 2026-12-16: "show 22 quiet" ran into "campaign 29 of 29"
+-- (Friz is wider in game than in the renders).
+A.row.air = 16
+
+-- Lays out the shown buttons, then keeps the count clear of whatever shares
+-- the right page with it. Call after setting the row's pieces.
 function Foot:Lay()
     local row, B = Book.Row(), A.button
     local x = { left = row.btnL, right = row.btnR }
@@ -917,6 +924,20 @@ function Foot:Lay()
             Book.Box(b, at, y0, at + b.bw, y0 + B.h, self.frame)
             x[b.page] = at + b.bw + B.gap
         end
+    end
+    -- the count: centred on the right page unless that runs it into a
+    -- control or the buttons there; then it moves right, keeping the air
+    local fs = self.count
+    if fs and fs:IsShown() then
+        local w, air = Book.Wpx(fs), A.row.air
+        local left = x.right > row.btnR and (x.right - B.gap) or nil
+        local q = self.control
+        if q and q:IsShown() and q.bx and q.bx > G.spine then
+            left = math.max(left or 0, q.bx + 26 + Book.Wpx(q.label))
+        end
+        local cx = row.count
+        if left and cx - w / 2 < left + air then cx = math.ceil(left + air + w / 2) end
+        Book.Put(fs, cx, row.base, "m", self.frame)
     end
 end
 
@@ -968,6 +989,7 @@ function Book.Raised(parent, kind, look)
     end
     local R = look or Book.RAISED
     r.face = parent:CreateTexture(nil, "BACKGROUND", nil, 2)
+    r.face.bbox = r             -- a box for the spacing check (BookSpacing): its .rect
     r.tone = Book.Solid(parent, "BACKGROUND", R.add, 1, 3)
     r.warm = Book.Solid(parent, "BACKGROUND", R.add, 1, 4)
     r.sheen = Book.Solid(parent, "BACKGROUND", { 255, 255, 255 }, 1, 5)

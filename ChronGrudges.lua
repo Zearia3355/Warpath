@@ -40,7 +40,7 @@ local G = {
         bar = 480, barIn = 16 },
     legend = { y = 200, px = 14 },
     row = { h = 46, pad = 3, tail = 10, x0 = 108, x1 = 474, over = 6, tdy = 9, size = 26, name = 146, ndy = 22,
-        gap = 6, sdy = 39, side = 6, rdy = 45, wash = 44, out = 6, outR = 4 },
+        gap = 10, sdy = 39, side = 6, rdy = 45, wash = 44, out = 6, outR = 4 },   -- gap 10 (was 6): a name and its level keep the spacing rules' 4 px at game widths
     -- group headings: a crest and a name over a rule; the crest on a tile's corner
     group = { h = 26, x = 108, crest = 22, text = 136, px = 15, ty = 17, rule = 12, badge = { 17, 13, 18 } },
     -- the Alliance / Horde switch, clear of "Inscribe a name..."

@@ -56,14 +56,17 @@ local G = {
     head = { x = 801, y = 120, px = 25, orn = 133, half = 110 },
     share = { 936, 99, 1013, 120 },
     replay = { 590, 99, 667, 120 },     -- Share's twin at the left of the right page
-    -- the printed frame (Book.FRAME's right page: 590 to 1003), fixed size
-    sheet = { 590, 143, 995, 441 },
-    win = { 597, 152, 989, 424 },   -- the clip 10 px inside the frame's foot (test8: a half row drew across it)
-    cord = { 980, 168, 416 },
+    -- the printed frame (Book.FRAME's right page: 590 to 1003), fixed size.
+    -- 3.9.0 (Joe, 2026-12-16: "The Reckoning" ran into the card above it in
+    -- game): 6 px shorter and the Reckoning 6 px lower, so its heading keeps
+    -- the spacing rules' 16 px under the card (docs/visual-language.md 3a)
+    sheet = { 590, 143, 995, 435 },
+    win = { 597, 152, 989, 418 },   -- the clip 10 px inside the frame's foot (test8: a half row drew across it)
+    cord = { 980, 168, 410 },
     col = { 602, 969 },
     first = 168, row = 26, zone = 21, after = 18, folded = 30, tail = 10,
     empty = { emblem = 262, line = 384 },
-    reck = { head = 464, px = 23, orn = 477, half = 100, x0 = 616, x1 = 987, y = 504, lh = 26, dots = 6 },
+    reck = { head = 470, px = 23, orn = 483, half = 100, x0 = 616, x1 = 987, y = 510, lh = 26, dots = 6 },
 }
 Page.GEOMETRY = G
 
@@ -1129,13 +1132,13 @@ local function LayRow(r, it, y, prevHonour, nextHonour)
     Put(r.name, nx, y, "l", ch, ox, oy)
     local lv = e.n and e.lv and (e.lv == -1 and "??" or tostring(e.lv)) or ""
     Set(r.level, lv)
-    Put(r.level, nx + Wpx(r.name) + 6, y, "l", ch, ox, oy)
+    Put(r.level, nx + Wpx(r.name) + 10, y, "l", ch, ox, oy)   -- 10 (was 6): name and level keep the spacing rules' 4 px with Friz's in-game ink
     local x, py = x1, y
     r.tipTag = #it.raised > 0 and #it.plain > 0 and table.concat(it.plain, ", ") or nil
     local plain = table.concat(it.plain, ", ")
     r.raised2:Set("", x1, y, "r", ch, ox, oy)
     if #it.raised > 0 then
-        local nameEnd = nx + Wpx(r.name) + (lv ~= "" and 6 + Wpx(r.level) or 0)
+        local nameEnd = nx + Wpx(r.name) + (lv ~= "" and 10 + Wpx(r.level) or 0)
         local rw = r.raised:Set(table.concat(it.raised, " 9483 "):upper(), x1, y, "r", ch, ox, oy)
         local lead, dy = rw, 0
         -- a row with a raised tag shows only that; its plain tag ("first

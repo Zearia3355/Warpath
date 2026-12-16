@@ -10,7 +10,7 @@ Joe approved `review2/pages/combined_grudges.png` (2026-11-28). Its generator, `
 
 - **Left page:** "Grudges" and its kicker as before (y 120, 158).
   - The list's printed frame (`Book.Sheet`): x 96–502 from y 176, as tall as its rows: 24 px head, 46 px a row, 34 px foot, at most to y 652. The window is 11 px inside it, from y 206 to 12 px above its foot; the bar's groove at x 480.
-  - Rows: tile (26 px) at x 106, 9 px below the row's top; name Friz 18 at x 142, baseline 22 below the top; level 6 px after it; the sub-line italic 15 at 39; tally or "no blood yet" right at x 474 (468 while the bar shows). The first row's top is y 209. The chosen row: the wash and two rubric hairlines from x 98, 44 px tall, and the ribbon across the frame's left edge (x 81–95).
+  - Rows: tile (26 px) at x 106, 9 px below the row's top; name Friz 18 at x 142, baseline 22 below the top; level 10 px after it; the sub-line italic 15 at 39; tally or "no blood yet" right at x 474 (468 while the bar shows). The first row's top is y 209. The chosen row: the wash and two rubric hairlines from x 98, 44 px tall, and the ribbon across the frame's left edge (x 81–95).
   - An unknown class: the blind-tooled tile with a faded "?" (mock `unknown_tile` "blind").
   - Under a short list (frame foot above y 560): the how-to in italic 16, centred, 40 px under the frame, 20 px a line, wrapped at 368; the ornament 66 px under its first line.
 - **Right page:** the foe's name in red Morpheus small caps on the page title's baseline, y 124 (31 down to 25 until it fits 361 px); a known class's tile (30 px) 40 px before the name, none for an unknown one. Ornament y 141; who line y 167; "Held since" kicker y 190.
@@ -133,7 +133,7 @@ The tab strip has five tabs, each 92 game units wide: Campaigns, Grudges and Led
 | Row | 46 px tall; the first row's top is at y 213 when unscrolled | see below, relative to the row's top `y` |
 | Class tile | 26 px: red tile, a 1 px dark edge (60,30,10), a gold rim (176,128,52), red ground (110,16,10), the class icon inset 2 px. **Bevelled gold tile** when settled lately. Unknown class: an empty red tile with a gilt "?" in Morpheus | x 84, top y+8 |
 | Name | Friz 18, N2 | x 120, y+22 |
-| Level | Friz 15, Level colour | 6 px after the name, y+22 |
+| Level | Friz 15, Level colour | 10 px after the name, y+22 |
 | Sub-line: last seen ("Hillsbrad Foothills, 20 minutes ago" / "not seen since Nov 19"), plus "· added automatically" when auto | EB Garamond Italic 15, faded; **rubric** when the sighting is under an hour old | x 120, y+39 |
 | Tally | slew in **EB Garamond Bold 19, ink, faux bold**; "·" in Garamond Italic 17, faded, 6 px either side; fell in Garamond Bold 19, **rubric**, faux bold. "no blood yet" in Garamond Italic 15, faded, when both are 0 | right-aligned at x 494, y+22 |
 | Row rule | 1 px, faded at 16% | x 120–494, y+45; none under the last row |

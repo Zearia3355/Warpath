@@ -149,6 +149,7 @@ function Book.Bold(fs)
     twin:SetTextColor(fs:GetTextColor())
     twin:SetShadowOffset(0, 0)
     twin:SetWordWrap(false)
+    twin.btwin = true           -- the faux bold's second pass, not a string of its own
     fs.twin = twin
     return fs
 end
@@ -242,6 +243,7 @@ function Caps:Str(i, px)
         if l then l:Hide() end
         l = Book.Str(self.parent, self.face, px, self.col, self.layer)
         if self.shadow then Book.Shadow(l, self.shadow) end
+        l.bcaps = self          -- one line for the spacing check (BookSpacing)
         self.letters[i] = l
     end
     return l

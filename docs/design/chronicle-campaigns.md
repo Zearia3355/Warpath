@@ -82,15 +82,15 @@ The prose's words are measured with `GetStringWidth` and broken where the next w
 |---|---|---|
 | Heading "Deeds and Losses" | Morpheus small caps 25, rubric, shadow; ornament half-width 110 | centred on x 801, y 120; ornament y 133 |
 | Share | the game's red button, where the approved mock (chrome `r3.share`) has it | x 942-1019, y 99-120 |
-| Printed frame (`Book.Sheet`, 3.8.5-test7) | the kit's frame printed tone on tone; the same size on a full, a short and an empty night | x 590-996, y 143-442 |
-| Window | the rows scroll inside it; its foot 10 px inside the frame's, so a row cut by the clip never reaches the printed border (test8) | x 597-989, y 152-424 |
+| Printed frame (`Book.Sheet`, 3.8.5-test7) | the kit's frame printed tone on tone; the same size on a full, a short and an empty night | x 590-996, y 143-436 (3.9.0: was 442; the spacing rules' 16 px over The Reckoning) |
+| Window | the rows scroll inside it; its foot 10 px inside the frame's, so a row cut by the clip never reaches the printed border (test8) | x 597-989, y 152-418 |
 | Row fades | 16 px at an edge, **only while more lies beyond that edge** (the design always faded the foot; with nothing below there's nothing to fade, so it looks the same) | |
 | Content column | x0 = 602, x1 = 975 | first zone line y 168 when unscrolled |
 | Zone line | see below | baseline y |
 | Rows | 26 px apart, the first 21 below its zone line; the next zone line 18 below a zone's last row's step; a folded zone's next line is 30 below it; the content ends 10 px past the last row's step | |
 | Scroll bar | cord: 1 px of (110,30,18) at 40%, x 1016, y 152–410. Thumb: rounded, x 1013–1020, at least 22 tall, its length the window's share of the content of 258; edge (46,6,4), fill (146,24,14) 1 px in, a lit line (206,72,48) at x 1015 from 3 px below its top to 4 above its foot. **Only while the content overflows** (Claude's call, from the plan's tests; the design always drew it) | |
-| Heading "The Reckoning" | Morpheus small caps 23, rubric, shadow; ornament half-width 100 | centred on RCX, y 464; ornament y 477 |
-| Reckoning rows | label Friz 18, ink; leader: dots 2 px, one every 6 px on the page's grid, centred on the baseline, faded2 at 75% (50% before "none"), each a touch different; value EB Garamond Bold 21, **ink**, faux bold, or "none" in EB Garamond Italic 18, faded2 | labels x 616; values right at x 987 (986 + the 1 px bold); y 504, 530, 556, 582, 608, 634 |
+| Heading "The Reckoning" | Morpheus small caps 23, rubric, shadow; ornament half-width 100 | centred on RCX, y 470; ornament y 483 (3.9.0: 6 px lower) |
+| Reckoning rows | label Friz 18, ink; leader: dots 2 px, one every 6 px on the page's grid, centred on the baseline, faded2 at 75% (50% before "none"), each a touch different; value EB Garamond Bold 21, **ink**, faux bold, or "none" in EB Garamond Italic 18, faded2 | labels x 616; values right at x 987 (986 + the 1 px bold); y 510, 536, 562, 588, 614, 640 |
 
 **Zone line** (`combo.py` `zones`), baseline y:
 
@@ -110,7 +110,7 @@ The prose's words are measured with `GetStringWidth` and broken where the next w
 | Class icon | `Interface\Icons\ClassIcon_<CLASS>` (Claude's call after the probe). Unknown class: no icon, a "?" in Morpheus 15, gilt, centred | |
 | Time | EB Garamond Italic 16, faded2, "17:35" | x 634 |
 | Name | Friz 18, class ink, no shadow: the foe's first name (`Chronicler`'s `NameRun.text`); "someone unseen" in EB Garamond Italic 17, faded2 | x 680 |
-| Level | Friz 14, level2; "??" for -1; none if unknown | 6 px after the name |
+| Level | Friz 14, level2; "??" for -1; none if unknown | 10 px after the name |
 | Tag, raised part | Friz 12 capitals letterspaced 1.4, rubric, parts joined with " · " (`pbase.honour`); led by a gilt diamond (radius 3) 9 px before it, centred 4 px above the baseline | right at x 975; when two or more parts would run into the name and level (Friz is wider in game), the first goes 6 px up and the rest 6 px down, the diamond by the first (**Claude's call**: a wrap, nothing shrinks) |
 | Tag, plain part | EB Garamond Italic 16, faded2; right at x 975, only on a row with nothing raised. A row with a raised part shows only that; its plain part goes to the row's tooltip (test9: beside the raised part or stacked under it, the two crowded) | |
 

@@ -19,7 +19,7 @@ local G = {
     wilds = { fig = 200, figPx = 50, cap = 222, sub = 262,
               sheet = { 96, 278, 498 }, win = { 98, 282, 496 }, cord = 489,
               head = 300, first = 326, step = 25, pad = 22, max = 6, name = 108, count = 482,
-              note = 22, noteLh = 18, notePx = 15,
+              note = 24, noteLh = 18, notePx = 15,   -- 3.9.0: 24 (was 22), the note 12 px under its sheet (spacing rules)
               -- 3.9.0: under the causes (and the note), who the wilds take
               -- most (circles) and the deadliest spot, `gap` px apart
               gap = 6 },
