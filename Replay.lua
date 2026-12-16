@@ -714,9 +714,12 @@ function R.ForCampaign(c)
 end
 
 -- The chronicle's Replay button: the book closes, the map opens, it plays.
-function R.PlayCampaign(c)
+-- who: a friend's first name, for a campaign they sent (3.9.0), on the end
+-- card. True when it plays.
+function R.PlayCampaign(c, who)
     local pick, why = R.ForCampaign(c)
     if not pick then Print(why:lower():gsub("^no replay: ", ""):gsub("%.$", "") .. ".") return end
+    if who then pick.src.title = ("%s's campaign of %s"):format(who, pick.src.day) end
     if not WorldMapFrame:IsShown() then
         if InCombatLockdown() then Print("open your map first; I can't do that for you in combat.") return end
         if ns.Chronicle and ns.Chronicle.Hide then ns.Chronicle.Hide() end
@@ -726,6 +729,7 @@ function R.PlayCampaign(c)
     end
     if R.active then Finish() end
     R.Play(pick)
+    return true
 end
 
 -- The Replay button, beside the crossed swords on the map.

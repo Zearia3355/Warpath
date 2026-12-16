@@ -246,6 +246,7 @@ f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         CreateHUD()
         UpdateHUD()
         pcall(ns.Minimap.Setup)
+        if ns.CampShare then pcall(ns.CampShare.Setup) end -- campaign links in chat (3.9.0)
         ns.Ledger.Summarize() -- this character's line in the Ledger's "All characters" (3.8.5)
         C_Timer.NewTicker(C.SAMPLE_INTERVAL, function()
             tick = tick + 1

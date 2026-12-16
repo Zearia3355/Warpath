@@ -222,6 +222,8 @@ Reuse: `Wire.Send`, `Wire.Encode`, `Wire.Split`, `LogPack`'s packing. New: a mes
 
 **It conflicts with a standing rule.** `CLAUDE.md`: "Never share the player's trail." A replay is the trail. Claude's proposal: the rule becomes "never automatically". Nothing is sent unless you press Send on one finished campaign, and Send offers **fights only**: the path for two minutes either side of each kill and death, so hideouts and farming routes stay private. Joe's call.
 
+**Decided and built (Joe, 2026-12-16; 3.9.0, `CampShare.lua`, `ChronShared.lua`).** The whole campaign goes, route included: the rule is now "never share the trail automatically". The existing Share button sends it (its first line becomes the `[Warpath: ...]` link); a friend with Warpath clicks the link and pulls the campaign by whisper (`1|C|...`, CLAUDE.md). Joe called the button **Replay**, never Watch. Received and sent campaigns live on Campaigns, footer switch **Your campaigns | Shared**: a folding list (Received > friend > campaigns, Sent > guild, group, nearby or a player > campaigns), the chosen one on the right (route print, Reckoning, Replay / Read it / Remove); Read it opens it as a guest page (Remove in Share's place, "from X · i of n"). Joe approved round 2 of the mocks; mocks and the plan are in the Warpath project's files (`campaign-sharing/`). Joe skipped the two-player test before release and tests it live. Kept per faction in the account (`WarpathGlobal.shared[faction].recv`, 20 newest); never mixed into your own campaigns, totals, roads or grudges.
+
 ## Build order
 
 | Step | What | Joe sees |
@@ -241,5 +243,5 @@ To test in game: the map's pictures moving every frame inside the map window; ea
 
 ## Open decisions (Joe)
 
-2. Sending a replay: change the trail rule as above, or not at all.
+2. ~~Sending a replay: change the trail rule as above, or not at all.~~ Decided 2026-12-16: the whole campaign, "never automatically"; built in 3.9.0 (see Sending a campaign).
 3. Whether step 1 goes into the Arathi build before it's installed. Claude's pick: yes.

@@ -69,12 +69,14 @@ function H.chronicle(arg)
             c = (db.campaign and (db.campaign.kills + db.campaign.deaths > 0)) and db.campaign or db.campaigns[1] or db.campaign
         end
         Campaign.Share(c, where, who)
+    elseif sub == "get" then
+        ns.CampShare.GetFrom(rest)
     elseif sub == "preview" then
         Chronicle.Open(true)
     elseif sub == "" then
         Chronicle.Toggle()
     else
-        Print("usage: /warpath chronicle [chat | share [guild|party|say|whisper <name>] | preview]")
+        Print("usage: /warpath chronicle [chat | share [guild|party|say|whisper <name>] | get <name> | preview]")
     end
 end
 

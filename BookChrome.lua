@@ -613,13 +613,14 @@ function Check:Paint(hover)
     Book.Color(self.label, hover and Book.RUBRIC or Book.INK)
 end
 
-function Check:Set(label, checked)
+-- x0: the box's left edge, when the control slot holds something else
+function Check:Set(label, checked, x0)
     Book.Set(self.label, label or "")
     self.check:SetShown(checked and true or false)
     self:Show()
     local row, s = Book.Row(), A.check.size
     local w = Book.Wpx(self.label) + 26
-    local x = math.floor(row.ctl - w / 2)
+    local x = x0 or math.floor(row.ctl - w / 2)
     self.bx, self.by = x, row.cy - s / 2
     Book.Box(self, x, row.cy - 15, x + w, row.cy + 15, self.foot.frame)
     self:Paint(false)

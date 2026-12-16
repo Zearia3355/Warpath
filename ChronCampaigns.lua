@@ -125,6 +125,17 @@ end
 local P   -- the page's frames and pools, once built
 
 local function Turn(delta)
+    if view.guest then
+        -- a friend's campaign: back to Shared, or the same friend's next one
+        local list, at = ns.ChronShared.FromSame(view.guest)
+        if delta == 1 then view.guest = nil
+        elseif list[at + 1] then view.guest = list[at + 1] ns.ChronShared.Pick(view.guest)
+        else return end
+        P.folded, P.sheet.scroll = {}, 0
+        UISound("IG_ABILITY_PAGE_TURN", 836)
+        Chron.Render()
+        return
+    end
     local n = #view.list
     local to = view.page + delta
     if to < 1 or to > n then return end
@@ -148,6 +159,24 @@ local function BuildLeft(L)
     P.map:SetAllPoints(L)
 end
 
+-- 3.9.0: Replay plays the campaign on the map; on a friend's campaign
+-- Share becomes Remove (CampShare.lua).
+local function ReplayClick()
+    if view.preview then return end
+    local r = view.guest
+    if r then ns.CampShare.Replay(r) Chron.Render() return end
+    if P.camp and ns.Replay then ns.Replay.PlayCampaign(P.camp) end
+end
+
+local function ShareClick(self)
+    local r = view.guest
+    if r then
+        if ns.ChronShared then ns.ChronShared.AskRemove(r) end
+        return
+    end
+    ns.ChronicleShareMenu(self)
+end
+
 local function BuildRight(R)
     local h = Book.Caps(R, "morph", G.head.px, RUBRIC, { ratio = 0.78, track = 0.6, shadow = SHADOW })
     h:Set("Deeds and Losses", G.head.x, G.head.y, "m")
@@ -157,11 +186,16 @@ local function BuildRight(R)
     local share = CreateFrame("Button", nil, R, "UIPanelButtonTemplate")
     Book.Box(share, G.share[1], G.share[2], G.share[3], G.share[4])
     share:SetText("Share")
-    share:SetScript("OnClick", function(self) ns.ChronicleShareMenu(self) end)
+    share:SetScript("OnClick", ShareClick)
     share:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:AddLine("Share this campaign")
-        GameTooltip:AddLine("Two lines in guild, party, say or a whisper.", 0.8, 0.8, 0.8)
+        if view.guest then
+            GameTooltip:AddLine("Remove this campaign")
+            GameTooltip:AddLine("From your Shared campaigns. Ask them to share it again to get it back.", 0.8, 0.8, 0.8, true)
+        else
+            GameTooltip:AddLine("Share this campaign")
+            GameTooltip:AddLine("Two lines in guild, party, say or a whisper. Friends with Warpath can click the first to get the whole campaign, its replay included.", 0.8, 0.8, 0.8, true)
+        end
         GameTooltip:Show()
     end)
     share:SetScript("OnLeave", GameTooltip_Hide)
@@ -170,13 +204,12 @@ local function BuildRight(R)
     -- Replay (Joe, 2026-12-16): on every campaign, greyed out with the
     -- reason when there's nothing to play. Claude's call: Share's twin at
     -- the right page's other top corner, so the heading stays centred.
+    -- 3.9.0: a friend's campaign too (CampShare.Replay tells them).
     local replay = CreateFrame("Button", nil, R, "UIPanelButtonTemplate")
     Book.Box(replay, G.replay[1], G.replay[2], G.replay[3], G.replay[4])
     replay:SetText("Replay")
     if replay.SetMotionScriptsWhileDisabled then replay:SetMotionScriptsWhileDisabled(true) end
-    replay:SetScript("OnClick", function()
-        if P.camp and ns.Replay then ns.Replay.PlayCampaign(P.camp) end
-    end)
+    replay:SetScript("OnClick", ReplayClick)
     replay:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Replay")
@@ -218,6 +251,24 @@ local function BuildFooter(L)
     P.foot = ft
     P.earlier = ft:Arrow("prev", function() Turn(1) end)
     P.later = ft:Arrow("next", function() Turn(-1) end)
+    -- 3.9.0: Your campaigns | Shared (Joe's approved round 2 mock) takes
+    -- the control slot; the quiet box stays (Joe), on the right page by
+    -- the spine
+    P.switch = ft:Switch(function(i)
+        if view.preview then return end
+        view.campMode = i == 2 and "shared" or nil
+        view.guest = nil
+        UISound("IG_ABILITY_PAGE_TURN", 836)
+        Chron.Render()
+    end, {
+        nil,
+        function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine("Shared campaigns")
+            GameTooltip:AddLine("Campaigns friends sent you, and the ones you shared.", 0.8, 0.8, 0.8, true)
+            GameTooltip:Show()
+        end,
+    }, 2)
     P.quiet = ft:Check(function()
         if view.preview or not cfg then return end
         cfg.chronQuiet = not cfg.chronQuiet or nil
@@ -234,6 +285,8 @@ local function BuildFooter(L)
     P.count = ft:Count("")
 end
 
+-- 3.9.0: the campaign's spread sits in its own pair (CL, CR) so the Shared
+-- spread (ChronShared.lua) can take its place under the same footer.
 local function Build(book)
     local L = CreateFrame("Frame", nil, book)
     L:SetAllPoints(book)
@@ -241,9 +294,14 @@ local function Build(book)
     R:SetAllPoints(book)
     P = { L = L, R = R, folded = {} }
     book.camp = P
-    BuildLeft(L)
-    BuildRight(R)
+    P.CL = CreateFrame("Frame", nil, L)
+    P.CL:SetAllPoints(L)
+    P.CR = CreateFrame("Frame", nil, R)
+    P.CR:SetAllPoints(R)
+    BuildLeft(P.CL)
+    BuildRight(P.CR)
     BuildFooter(L)
+    if ns.ChronShared then ns.ChronShared.Build(P, L, R) end
 end
 
 ---------------------------------------------------------------------------
@@ -257,12 +315,12 @@ local function Pooled(list, i, make)
 end
 
 local function ProseStr(i)
-    return Pooled(P.lines, i, function() return Str(P.L, "friz", G.prose.px, INK) end)
+    return Pooled(P.lines, i, function() return Str(P.CL, "friz", G.prose.px, INK) end)
 end
 
 local function Hover(i)
     return Pooled(P.hovers, i, function()
-        local b = CreateFrame("Button", nil, P.L)
+        local b = CreateFrame("Button", nil, P.CL)
         b:SetScript("OnEnter", function(self) if not view.preview then Book.FoeTooltip(self, self.who, P.me) end end)
         b:SetScript("OnLeave", GameTooltip_Hide)
         return b
@@ -275,6 +333,11 @@ end
 
 local function Status(camp)
     if view.preview then return "  \194\183  sample pages" end
+    if view.guest then return "  \194\183  from " .. ns.CampShare.Short(view.guest.from) end
+    if camp.sent and camp.sent[1] then
+        local n = ns.CampShare.Count(camp.seen)
+        return n > 0 and ("  \194\183  shared \194\183  replayed by " .. n) or "  \194\183  shared"
+    end
     if Campaign.IsOpen(camp) then return "  \194\183  in progress" end
     if camp.old then return "  \194\183  before 3.4: totals only" end
     return ""
@@ -304,7 +367,7 @@ local function LayHead(camp, w)
     P.orns = P.orns or {}
     for at, f in pairs(P.orns) do f:SetShown(at == orn) end
     if not P.orns[orn] then
-        local f = CreateFrame("Frame", nil, P.L)
+        local f = CreateFrame("Frame", nil, P.CL)
         f:SetAllPoints(P.L)
         Book.Ornament(f, G.CX, orn, G.orn.half)
         P.orns[orn] = f
@@ -1130,6 +1193,7 @@ end
 ---------------------------------------------------------------------------
 
 local function Me()
+    if view.guest then return ns.CampShare.Short(view.guest.from) end
     local me = ns.DisplayName and ns.DisplayName(myName or "") or myName or "You"
     return (me and me:match("^%S+")) or "You"
 end
@@ -1142,7 +1206,7 @@ local function Dots(r, x0, x1, y, a)
     while x < x1 - 3 + 4 do
         n = n + 1
         local d = r.dots[n]
-        if not d then d = Book.Solid(P.R, "ARTWORK", FADED2, 1) r.dots[n] = d end
+        if not d then d = Book.Solid(P.CR, "ARTWORK", FADED2, 1) r.dots[n] = d end
         local v = 0.8 + 0.2 * (((x * 7 + y * 13) % 11) / 10)
         d:SetAlpha(a * v)
         Book.Box(d, x - 1, y - 1, x + 1, y + 1)
@@ -1154,7 +1218,8 @@ end
 
 local function LayReckoning(camp)
     local s = Campaign.Summary(camp)
-    local foe = ns.faction and ns.faction.foe
+    local guest = view.guest and view.guest.c == camp and view.guest
+    local foe = guest and guest.foe or (ns.faction and ns.faction.foe)
     foe = (foe == "Alliance" or foe == "Horde") and foe or "Foes"
     local shots = "none"
     if s.shotLo then shots = s.shotLo == s.shotHi and ("#" .. s.shotLo) or ("#" .. s.shotLo .. "\226\128\147#" .. s.shotHi) end
@@ -1166,6 +1231,8 @@ local function LayReckoning(camp)
         { "In the field", Campaign.Duration(s.played) },
         { "Screenshots", shots },
     }
+    -- their screenshots stay on their computer: what they saw instead
+    if guest then rows[6] = { "Enemies sighted", (camp.sightings or 0) == 0 and "none" or tostring(camp.sightings) } end
     local R = G.reck
     for i, r in ipairs(P.reck) do
         local label, value = rows[i][1], rows[i][2]
@@ -1192,12 +1259,24 @@ local function LayReckoning(camp)
 end
 
 local function LayFooter()
+    P.switch:Set({ "Your campaigns", "Shared" }, view.campMode == "shared" and 2 or 1, view.preview and 2 or nil)
+    if view.guest then
+        local list, at = ns.ChronShared.FromSame(view.guest)
+        P.foot:Count("from " .. ns.CampShare.Short(view.guest.from) .. " \194\183 " .. at .. " of " .. #list)
+        P.quiet:Hide()
+        P.earlier:Set("Shared", true)
+        P.earlier:Show()
+        P.later:Set("Next", at < #list)
+        P.later:SetShown(at < #list)
+        P.foot:Lay()
+        return
+    end
     local n = #view.list
     local number = n - view.page + 1        -- 1 = the oldest shown
     P.foot:Count("campaign " .. number .. " of " .. n)
     local quietN = view.quietN or 0
     if quietN > 0 and not view.preview then
-        P.quiet:Set("show " .. quietN .. " quiet", cfg and cfg.chronQuiet)
+        P.quiet:Set("show " .. quietN .. " quiet", cfg and cfg.chronQuiet, Book.Row().btnR)
     else
         P.quiet:Hide()
     end
@@ -1215,10 +1294,25 @@ end
 ---------------------------------------------------------------------------
 
 local function Render()
-    local camp = view.list[view.page]
+    local shared = view.campMode == "shared" and not view.guest and not view.preview
+    P.CL:SetShown(not shared)
+    P.CR:SetShown(not shared)
+    if ns.ChronShared then ns.ChronShared.Show(shared) end
+    if shared then
+        ns.ChronShared.Render()
+        P.switch:Set({ "Your campaigns", "Shared" }, 2)
+        P.quiet:Hide()
+        P.earlier:Hide()
+        P.later:Hide()
+        P.foot:Count("")
+        P.foot:Lay()
+        return
+    end
+    local guest = view.guest
+    local camp = guest and guest.c or view.list[view.page]
     if not camp then return end
     P.me, P.camp = Me(), camp
-    local w = ns.Chronicler.Write(camp, myName)
+    local w = ns.Chronicler.Write(camp, guest and guest.from or myName, guest and guest.foe)
     P.written = w
     local top = LayHead(camp, w)
     local after, nLines, dropped = LayFitted(w, top)
@@ -1227,6 +1321,7 @@ local function Render()
     LayDeeds(camp)
     LayReckoning(camp)
     LayFooter()
+    P.share:SetText(guest and "Remove" or "Share")
     if view.preview then P.share:Disable() else P.share:Enable() end
     -- Replay: always there; greyed out, with the reason, when there's nothing
     local pick, why
@@ -1238,7 +1333,7 @@ end
 Chron.pages.campaigns = {
     Build = Build,
     Render = Render,
-    Open = function(preview) Load(preview) end,
+    Open = function(preview) Load(preview) view.campMode, view.guest = nil, nil end,
     Reset = function() if P then P.folded = {} P.sheet.scroll = 0 end end,
     Refresh = function() Load(false, true) end,
 }

@@ -58,7 +58,16 @@ local function Close(c)
     c.played, c.cur = Played(c), 0
     if not HadFighting(c) then return end
     table.insert(db.campaigns, 1, c)
-    while #db.campaigns > C.CAMPAIGN_KEEP do table.remove(db.campaigns) end
+    -- 3.9.0: a campaign you shared stays, so its link keeps working and its
+    -- row on the Shared page with it (at most 20 more than the limit)
+    while #db.campaigns > C.CAMPAIGN_KEEP do
+        local drop = #db.campaigns
+        if #db.campaigns <= C.CAMPAIGN_KEEP + 20 then
+            while drop > 0 and db.campaigns[drop].sent do drop = drop - 1 end
+        end
+        if drop == 0 then break end
+        table.remove(db.campaigns, drop)
+    end
     return true
 end
 
@@ -386,7 +395,10 @@ Campaign.Clip = Clip
 
 function Campaign.ShareLines(c)
     local s = Campaign.Summary(c)
-    local one = ("[Warpath] %s%s%s, best streak %d, %.1f miles."):format(s.title, DASH, s.tally, s.best, s.miles)
+    -- 3.9.0: the campaign's link, which a Warpath reader can click to get
+    -- the whole campaign with its replay (CampShare.lua); plain text to anyone else
+    local link = ns.CampShare and not c.sample and ns.CampShare.Link(c) or "[Warpath] " .. s.title .. DASH
+    local one = ("%s %s, best streak %d, %.1f miles."):format(link, s.tally, s.best, s.miles)
     local bits = {}
     if s.nemesis then bits[#bits + 1] = "Nemesis: " .. s.nemesis .. "." end
     if s.victim then bits[#bits + 1] = "Favourite victim: " .. s.victim .. "." end
@@ -401,7 +413,8 @@ end
 function Campaign.Share(c, where, target)
     if not c then Print("no campaign to share yet.") return end
     local one, two = Campaign.ShareLines(c)
-    Campaign.Send({ one, two }, where, target)
+    local ok, how = Campaign.Send({ one, two }, where, target)
+    if ok and ns.CampShare then ns.CampShare.Offered(c, how, target) end
 end
 
 -- Plain chat lines (each under 255 bytes) to a channel, at most once every
@@ -434,6 +447,8 @@ function Campaign.Send(lines, where, target)
     for _, line in ipairs(lines) do
         if line then SendChatMessage(line, channel, nil, channel == "WHISPER" and target or nil) end
     end
+    -- what it went to, for CampShare: guild, party, say or whisper
+    return true, (channel == "GUILD" and "guild") or (channel == "WHISPER" and "whisper") or (channel == "SAY" and "say") or "party"
 end
 
 -- Sample data for /warpath chronicle preview.

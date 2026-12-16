@@ -151,7 +151,8 @@ Prefix-based addon messages (`WARPATH`, proto `1`). Old versions safely ignore u
 - Sync hello: `1|H|full|version` (GUILD; the version from 3.8.1. Older versions read only `full`. A receiver on an older release prints one chat line per session, again only for an even newer one; test builds never count. Only between guildmates with sharing on.)
 - Battle history: `1|B|map|b/d|clear|cells` (whisper)
 - Inside instances (`S.inInstance`: battlegrounds, arenas, dungeons, raids): sending is off, own recording is off, **receiving is on** (3.7.8) — but see the open investigation.
-- **Never share the player's trail.**
+- **Never share the player's trail automatically.** The one exception (Joe, 2026-12-16): a campaign the player shares on purpose (Share, then a friend clicks the link) carries that campaign's whole route, for its replay (`CampShare.lua`). Nothing else ever sends it.
+- Campaign sharing: `1|C|R|link` (ask), `1|C|N|link|why` (refused), `1|C|H|id|n|bytes|link` then `1|C|P|id|nnn|data` (the campaign, BULK whispers), `1|C|G|link` (got it), `1|C|Y|link` (replayed). Whispers only; routed before the sharing and roster gates, answered only to players the campaign was shared with, and only with guild sharing on.
 - Guildmates on older versions must keep working. When a change is receiver-side, say in the patch notes that guildmates need the new version too.
 
 ## Testing outside the game

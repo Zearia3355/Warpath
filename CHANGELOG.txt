@@ -60,6 +60,24 @@ Replays
   24). The old 20-second replay is gone.
 - Entering combat, closing the map or changing it ends a replay at once.
 
+Sharing a campaign
+- Share now starts with a link: [Warpath: Name - The Skirmish in
+  Felwood, Dec 14]. Friends with Warpath click it and get the whole
+  campaign, its route and replay included. Without Warpath it is
+  plain text.
+- Only those you shared it with can get it: the guild, your group,
+  players nearby (say) or the player you whispered. Guild sharing
+  must be on for both of you.
+- Campaigns has a switch, Your campaigns | Shared. Shared lists
+  what friends sent you, by friend, and what you shared, with who
+  received and replayed it. Pick one to see its lands and
+  reckoning; Replay plays it, Read it opens its pages, Remove
+  deletes it.
+- Every campaign page has a Replay button.
+- Your trail is never sent except inside a campaign you share.
+- Both of you need this version. /warpath chronicle get <name> asks
+  without a link.
+
 Allies
 - Allies are players you share your war with in any guild or none.
   Target a player of your faction and type /warpath ally (or /warpath

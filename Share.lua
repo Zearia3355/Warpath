@@ -833,6 +833,15 @@ function Receive(prefix, text, channel, sender, replay)
         end
         return
     end
+    -- 3.9.0: a campaign asked for and sent (CampShare.lua), whispers only:
+    -- no roster gate (an ally or a stranger nearby may ask); CampShare checks
+    -- each request against who the campaign was shared with
+    if type(text) == "string" and not Secret(text) and text:sub(1, 4) == C.PROTO .. "|C|" then
+        if channel == "WHISPER" and type(sender) == "string" and not Secret(sender) and ns.CampShare then
+            ns.CampShare.OnMessage(text, FullSender(sender))
+        end
+        return
+    end
     if not cfg.share then diag.off = diag.off + 1 return end
     if Secret(text) or Secret(sender) or Secret(channel) or type(text) ~= "string" or type(sender) ~= "string" then
         diag.unreadable = diag.unreadable + 1

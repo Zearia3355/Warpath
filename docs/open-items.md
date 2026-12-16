@@ -28,6 +28,12 @@ What it is: `docs/design/allies.md` (steps 3 and 4) and `how-it-works.md` (Allie
 - Log out one of them, then `/reload` the other: no "No player named ..." line in chat for the greeting. Whisper that name yourself: the line shows.
 - Status after a session: "last refusal" (a code other than none means the client refused an ally whisper: tell Claude the code).
 - Long names: Accept and Decline clear the italic line; the Add button clears the switch.
+## Sending a campaign (3.9.0): built 2026-12-16 for 3.9.0-test4, not in the game yet
+
+- Share posts a link; a friend with Warpath clicks it and gets the whole campaign with its replay; Campaigns has a Shared view (folding list of received and sent) and Replay on every campaign. Design and decisions: `docs/design/replay.md`, Sending a campaign.
+- Tested outside the game: `tools/harness/test_campshare.py` (packing, hostile data, who may ask, a transfer between two clients, lost pieces, sharing off, a stranger refused); CampaignsPage, BookSafe, BookTabs, Share, SharingOff, SettingsPage, test_replay.
+- **Not tried in the game** (Joe tests it live, no two-player test before release): the chat link (`addon:` hyperlink and `SetItemRef`) on this client, whisper speed for the pieces, whispers to players outside the guild (say and whisper offers), and the Shared page at the game's font widths.
+
 ## Replay in the map window (3.9.0-test3): in the game in 3.9.0-test3; map fixes (2026-12-16) on `release-3.9`, not in the game yet
 
 What's built: `how-it-works.md` (Replay); how and what's left: `docs/design/replay-build.md`. Planned to ship with 3.9.0 (backlog, Joe 2026-12-15), so the version label is provisional: the `friends` branch has also used 3.9.0-test3.
