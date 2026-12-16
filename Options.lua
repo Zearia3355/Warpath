@@ -365,17 +365,17 @@ local G = {
     -- the right page's controls sit 16 px inside the printed frame, which
     -- Book.FRAME.R holds to x 590-1003 (the mock's 576-1009 crossed the
     -- leaf's fraying), so the column is x 606-985 (the mock's 594-989)
-    L0 = 82, LR = 502, CX = 296, R0 = 586, RR = 1017, RCX = 801,
+    L0 = 96, LR = 502, CX = 296, R0 = 586, RR = 1017, RCX = 801,
     head = { y = 120, px = 25, orn = 133, half = 110 },
     subline = { y = 164, px = 17 },
     -- desc 26 (was 22), 3.8.5-test7 in game (Joe's shot 210830): the game
     -- sets EB Garamond Italic ~4 px higher than Book.ASC.gari places it, so
     -- the description's ascenders touched the open section's underline;
     -- this puts them ~5 px under it in game (Claude's call)
-    rows = { y = 228, step = 70, x = 100, px = 21, desc = 26, descPx = 16 },
-    open = { x0 = 81, x1 = 502, top = 28, bottom = 32, a = 0.12, fade = 60 },
+    rows = { y = 228, step = 70, x = 112, px = 21, desc = 26, descPx = 16 },
+    open = { x0 = 96, x1 = 502, top = 28, bottom = 32, a = 0.12, fade = 60 },
     hover = { top = 26, bottom = 32, a = 0.08 },
-    chevron = { x = 86, dy = -7, w = 8, h = 12 },
+    chevron = { x = 100, dy = -7, w = 8, h = 12 },
     bar = { dy = 4, h = 3, a = 0.9, past = 6, diamond = 12, ddy = 5, r = 4 },
     rule = { dy = 34, a = 0.85 },
     -- 3.8.5-test7, after Joe's shot of Alerts in game (EB Garamond Italic
@@ -383,8 +383,8 @@ local G = {
     -- the frame): the frame 6 px higher, rows from 172, topics 27 and check
     -- rows 27 apart, notes 24 after (were 152, 180, 30, 29, 26). Text sizes
     -- unchanged.
-    sheet = { 590, 146, 1002, 653 },
-    x0 = 606, x1 = 985, first = 172,
+    sheet = { 590, 146, 995, 653 },
+    x0 = 606, x1 = 979, first = 172,
     topic = { px = 15, gap = 6, pad = 6, after = 27 },
     check = { box = 24, label = 32, px = 17, hint = 19, hintPx = 15, lead = 16, after = 27 },
     layer = { box = 22, label = 30, px = 17, hintPx = 15, hintGap = 8, after = 25 },

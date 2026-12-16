@@ -39,11 +39,11 @@ local G = {
     mark = { col = { 150, 26, 14 }, w = 3, kpx = 16, dpx = 15, label = { 58, 32, 10 }, labelPx = 15, ring = 7,
              chosenPx = 12, tick = 9, hover = 5, labelH = 16, air = 2 },
     key = 641,
-    list = { sheet = { 592, 104, 1002, 300 }, win = { 594, 108, 1000, 296 }, cord = { 993, 114, 290 },
-             heads = 122, first = 146, step = 25, name = 606, kills = 940, deaths = 978, px = 17,
-             band = { 596, 986 } },
+    list = { sheet = { 592, 104, 995, 300 }, win = { 594, 108, 993, 296 }, cord = { 986, 114, 290 },
+             heads = 126, first = 150, step = 25, name = 606, kills = 934, deaths = 972, px = 17,
+             band = { 596, 980 } },
     land = { head = 340, px = 23, figs = 404, figPx = 38, caps = 424, rule = { 376, 430 }, rows = 460, step = 24,
-             x0 = 610, x1 = 993, top = 10 },
+             x0 = 610, x1 = 987, top = 10 },
 }
 LG.LANDS = G
 
@@ -448,16 +448,12 @@ local function BuildRight(R)
     local h = G.land
     P.title = Book.Caps(R, "morph", h.px, RUBRIC, { ratio = 0.78, track = 0.6, shadow = SHADOW })
     Book.Ornament(R, RCX, h.head + 13, 100)
-    P.figs, P.caps = {}, {}
-    local third = (RR - R0) / 3
+    P.figs, P.caps, P.dividers = {}, {}, {}
     for i = 1, 3 do
         local fs = Book.Bold(Str(R, "garb", h.figPx, RUBRIC))
         Book.Shadow(fs, SHADOW)
         P.figs[i], P.caps[i] = fs, LG.Head(R, 11, FADED)
-        if i > 1 then
-            local x = math.floor(R0 + third * (i - 1))
-            Book.Rect(R, "ARTWORK", RUBRIC, 0.35, x, h.rule[1], x + 1, h.rule[2])
-        end
+        if i > 1 then P.dividers[i - 1] = Book.Rect(R, "ARTWORK", RUBRIC, 0.35, 0, h.rule[1], 1, h.rule[2]) end
     end
     P.reck = {}
     for i = 1, 6 do P.reck[i] = LG.Row(R, 17, 19, nil, nil, nil, true) end
@@ -549,9 +545,20 @@ local function LayLand(ctx)
     -- under kills; the other two close the gap (3.9.0)
     if ctx.circle and (l and l.best or 0) <= 0 then figs[3] = nil end
     local third = (RR - R0) / #figs
+    -- the rules between the figures follow their count (two in a circle
+    -- view, test4: a rule at the old third cut "SLAIN HERE"), and a hidden
+    -- figure takes its faux-bold twin with it (test4: "5 1", a streak's
+    -- figure left from the view before)
+    for i, rule in ipairs(P.dividers) do
+        rule:SetShown(i < #figs)
+        if i < #figs then
+            local x = math.floor(R0 + third * i)
+            Book.Box(rule, x, h.rule[1], x + 1, h.rule[2])
+        end
+    end
     for i = 1, 3 do
         local f = figs[i]
-        P.figs[i]:SetShown(f ~= nil)
+        LG.Show(P.figs[i], f ~= nil)
         P.caps[i]:SetShown(f ~= nil)
         if f then
             local cx = R0 + third * (i - 1) + third / 2

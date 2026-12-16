@@ -20,7 +20,7 @@ The canon's. Positions are **render px** on the 1092×748 design canvas, 1.2 px 
 - Left page: game x = (render x − 42.1) / 1.2. Right page: game x = (render x − 548.1) / 1.2.
 - Both pages: game y = (render y − 62) / 1.2, down from the page's top.
 
-Text columns (3.8.5-test7, inside `Book.SAFE` on the v4 art: L 81-502, R 590-1012, down to 654): left page L0 = 82 to LR = 502, centre CX = 292; right page centre RCX = 801, the deeds' column x 602-975 inside the printed frame, The Reckoning x 616-987. The approved mocks (`review2/pages/combined_campaigns.png`, `combined_patrol.png`, drawn by `camp.py` and `combined.py`) set the right page 14 px further left; the frame and its rows moved in to the safe rect, nothing shrank.
+Text columns (3.8.5-test7, inside `Book.SAFE`: L 96-502, R 590-996 since 3.9.0's wider margins, down to 654): left page L0 = 96 to LR = 502, centre CX = 292; right page centre RCX = 801, the deeds' column x 602-969 inside the printed frame, The Reckoning x 616-987. The approved mocks (`review2/pages/combined_campaigns.png`, `combined_patrol.png`, drawn by `camp.py` and `combined.py`) set the right page 14 px further left; the frame and its rows moved in to the safe rect, nothing shrank.
 
 Every y is a **text baseline** unless it says "top". "Right at x" means right-aligned with its right edge at x. Sizes are render px (divide by 1.2 for the game's font size).
 
@@ -52,11 +52,11 @@ Tabs (five, 92 units each, `ledger/lbase.py` `TABS_A`), Campaigns raised: Campai
 | Element | Face, size, colour | Position (render px) |
 |---|---|---|
 | Date line: "WEDNESDAY, NOVEMBER 25 · A SKIRMISH" (two spaces either side of the dot) | Friz 12, letterspaced capitals (+1.2 px), faded | centred on CX, y 107 |
-| Date rules | 1 px, rubric at 55% | 40 px long, 12 px from the text each side, y 103; cut short at the safe rect's sides (81, 502) on a long date, hidden under 8 px |
+| Date rules | 1 px, rubric at 55% | 40 px long, 12 px from the text each side, y 103; cut short at the safe rect's sides (96, 502) on a long date, hidden under 8 px |
 | Title, two lines: "From Searing Gorge" / "to Dustwallow Marsh" (`Chronicler.Write().title`; one line when the title has one) | Morpheus small caps 31 (lower case 24), rubric, rubric shadow | centred on CX, y 150 and 185 |
 | Ornament | rules: 1 px rubric at 55% (y −1) and 30% (y +2), from 16 to 120 px either side of centre; diamonds: rubric, radius 5 at the centre, radius 2 at ±11 | centred on CX, y 202 (the last title line + 17) |
 | Prose | **Friz 16, ink, 20 px leading** (Joe, 2026-11-28, "B"; the design drew 18 on 22), wrapped by hand to the column L0–LR (420 px), one string per word | first baseline y 242 (ornament + 40) |
-| Drop cap | the prose's first letter, Morpheus, rubric, rubric shadow, sized so its ink is two leadings plus the body's cap height tall: **72** at 16 on 20 (80 at the design's 18 on 22) | baseline on the third line (y 282), left edge x 81 |
+| Drop cap | the prose's first letter, Morpheus, rubric, rubric shadow, sized so its ink is two leadings plus the body's cap height tall: **72** at 16 on 20 (80 at the design's 18 on 22) | baseline on the third line (y 282), left edge x 96 |
 | Tuck | lines 1–2 start at the letter's stem + 5, line 3 clears its foot + 6, both from the cap's measured width (x 112 and x 131 for "L" at 72; the design's 115 and 136 at 80) | |
 | Names in the prose (N2) | Friz 18, N2 colour, black shadow; punctuation after a name is ink | in the line, hover: GameTooltip |
 | Route map | 372 wide, the world map's art printed in sepia (below), a soft edge, cropped round the route | centred on CX; top 4 px under the prose but never above y 470; foot y 652, clear of the footer row (from 661) |
@@ -82,8 +82,8 @@ The prose's words are measured with `GetStringWidth` and broken where the next w
 |---|---|---|
 | Heading "Deeds and Losses" | Morpheus small caps 25, rubric, shadow; ornament half-width 110 | centred on x 801, y 120; ornament y 133 |
 | Share | the game's red button, where the approved mock (chrome `r3.share`) has it | x 942-1019, y 99-120 |
-| Printed frame (`Book.Sheet`, 3.8.5-test7) | the kit's frame printed tone on tone; the same size on a full, a short and an empty night | x 590-1003, y 143-442 |
-| Window | the rows scroll inside it; its foot 10 px inside the frame's, so a row cut by the clip never reaches the printed border (test8) | x 597-996, y 152-424 |
+| Printed frame (`Book.Sheet`, 3.8.5-test7) | the kit's frame printed tone on tone; the same size on a full, a short and an empty night | x 590-996, y 143-442 |
+| Window | the rows scroll inside it; its foot 10 px inside the frame's, so a row cut by the clip never reaches the printed border (test8) | x 597-989, y 152-424 |
 | Row fades | 16 px at an edge, **only while more lies beyond that edge** (the design always faded the foot; with nothing below there's nothing to fade, so it looks the same) | |
 | Content column | x0 = 602, x1 = 975 | first zone line y 168 when unscrolled |
 | Zone line | see below | baseline y |

@@ -12,10 +12,10 @@ local G = {
                 zero = 10, px = 20, foot = 12, footPx = 17, footLh = 21 },
     -- 3.8.5-test7: inside Book.SAFE / Book.FRAME (the tile at 84, the
     -- counts ending at 494; the sheet's frame 592-1002, its foot at 650)
-    foes = { y = 162, heads = 24, rows = 24, step = 26, gap = 22, tile = 84, name = 116, guild = 290, last = 462,
+    foes = { y = 162, heads = 24, rows = 24, step = 26, gap = 22, tile = 98, name = 130, guild = 290, last = 462,
              count = 494, guildRoom = 92, namePx = 17, px = 19, max = 6, nameGap = 8 },
-    who = { sheet = { 592, 146, 1002, 650 }, win = { 594, 150, 1000, 646 }, cord = { 993, 156, 640 },
-            first = 164, x0 = 602, x1 = 980, inset = 14, section = 26, lh = 24, after = 8,
+    who = { sheet = { 592, 146, 995, 650 }, win = { 594, 150, 993, 640 }, cord = { 986, 156, 634 },
+            first = 170, x0 = 602, x1 = 974, inset = 14, section = 26, lh = 24, after = 8,
             labw = { 90, 180, 180 }, guildless = 190 },
 }
 LG.CLASSES = G

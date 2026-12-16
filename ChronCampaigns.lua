@@ -34,7 +34,7 @@ ns.ChronCampaigns = Page
 -- baselines unless named top). Code and spec are compared by a test.
 -- Columns sit inside Book.SAFE (L 81-502, R 590-1012, down to 654).
 local G = {
-    L0 = 82, LR = 502, CX = 292, RCX = 801,
+    L0 = 96, LR = 502, CX = 292, RCX = 801,
     date = { y = 107, px = 12, track = 1.2, rule = 40, gap = 12, dy = -4 },
     title = { y = 150, lh = 35, px = 31, ratio = 0.78, track = 0.6 },
     orn = { below = 17, half = 120 },
@@ -42,7 +42,7 @@ local G = {
     -- ran a long night's map over the footer, Friz being wider in game);
     -- the cap is still two leadings and a cap height tall: 72 (was 80)
     prose = { gap = 40, px = 16, lh = 20 },
-    cap = { lines = 3, px = 72, x = 81, stem = 5, foot = 6 },
+    cap = { lines = 3, px = 72, x = 96, stem = 5, foot = 6 },
     -- the route map (camp.py map_region): 372 wide, from 4 px under the
     -- prose but never above y 470, down to 652; a crop of the world map
     -- round the route (a margin of 44 layer px, 66 up and down, at least
@@ -54,13 +54,13 @@ local G = {
     map = { w = 372, top = 470, limit = 502, gap = 4, quiet = 10, bottom = 652, cx = 292, margin = 44, minW = 240, wide = 316,
         tall = 0.84, world = 180, edge = 22, edgeY = 15 },
     head = { x = 801, y = 120, px = 25, orn = 133, half = 110 },
-    share = { 942, 99, 1019, 120 },
+    share = { 936, 99, 1013, 120 },
     replay = { 590, 99, 667, 120 },     -- Share's twin at the left of the right page
     -- the printed frame (Book.FRAME's right page: 590 to 1003), fixed size
-    sheet = { 590, 143, 1002, 441 },
-    win = { 597, 152, 996, 424 },   -- the clip 10 px inside the frame's foot (test8: a half row drew across it)
-    cord = { 987, 168, 416 },
-    col = { 602, 975 },
+    sheet = { 590, 143, 995, 441 },
+    win = { 597, 152, 989, 424 },   -- the clip 10 px inside the frame's foot (test8: a half row drew across it)
+    cord = { 980, 168, 416 },
+    col = { 602, 969 },
     first = 168, row = 26, zone = 21, after = 18, folded = 30, tail = 10,
     empty = { emblem = 262, line = 384 },
     reck = { head = 464, px = 23, orn = 477, half = 100, x0 = 616, x1 = 987, y = 504, lh = 26, dots = 6 },
@@ -360,7 +360,15 @@ local function LayHead(camp, w)
     local ty = G.title.y
     for i = 1, 2 do
         local line = w.title[i]
-        P.title[i]:Set(line or "", G.CX, ty, "m")
+        -- a long zone's line ("In the Eastern Plaguelands") shrinks to fit
+        -- the page's margins (Joe, 2026-12-16: text too near the edge)
+        local t, room = P.title[i], 2 * math.min(G.CX - G.L0, G.LR - G.CX) - 4
+        t.px = G.title.px
+        local tw = t:Set(line or "", G.CX, ty, "m")
+        if tw > room then
+            t.px = math.floor(G.title.px * room / tw)
+            t:Set(line, G.CX, ty, "m")
+        end
         if line then ty = ty + G.title.lh end
     end
     local orn = ty - G.title.lh + G.orn.below

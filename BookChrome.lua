@@ -174,15 +174,19 @@ Book.GEO = G
 -- call: the approved layout kept). FRAME: where a printed frame's
 -- edge may go, 9 px further in at the outer side and the head, so it stays
 -- off the book's own printed border (manifest).
+-- 3.9.0 (Joe, 2026-12-16: "the text is too close to the edge of the page
+-- throughout the book"): the outer side moves in to the Battlegrounds
+-- tab's own edges, 96 and 996 (was the manifest's 81 and 1012), for text,
+-- cards, drop caps and icons alike. The spine side is unchanged.
 local SAFE = {
-    L = { 81, 87, 502, P[4] - 45 },
-    R = { 590, 87, 1012, P[4] - 45 },
+    L = { 96, 87, 502, P[4] - 45 },
+    R = { 590, 87, 996, P[4] - 45 },
     FOOT = { P[1] + 2, P[4] - 38, P[3] + 1, P[4] - 2 },
 }
 Book.SAFE = SAFE
 Book.FRAME = {
-    L = { SAFE.L[1] + 9, SAFE.L[2] + 9, SAFE.L[3], SAFE.L[4] },
-    R = { SAFE.R[1], SAFE.R[2] + 9, SAFE.R[3] - 9, SAFE.R[4] },
+    L = { SAFE.L[1], SAFE.L[2] + 9, SAFE.L[3], SAFE.L[4] },
+    R = { SAFE.R[1], SAFE.R[2] + 9, SAFE.R[3], SAFE.R[4] },
 }
 
 -- r = { x0, y0, x1, y1 } (half-open): a copy pulled inside the safe rect of
@@ -825,7 +829,7 @@ end
 -- that many px higher so the card's fibres differ from the page under it
 -- ("a slightly different texture on the card stock"); upside down read as a
 -- gradient on the tall Grudges list. The Battlegrounds tab
--- keeps its own approved look (BG.RAISED) until 3.9.1.
+-- shares it (BG.RAISED is this table, Joe 2026-12-16).
 Book.RAISED = { style = "page", add = { 34, 18, 0 }, mod = { 226, 206, 178 }, warmth = 0, sheet = "page", sheetWarmth = 0, sheetStock = 0,
     frame = true, grain = 40, sheen = 0.06, clip = true,
     edge = { 77, 46, 18 }, edgeA = 0.85, lip = Book.GILT, lipA = 0.7, low = { 70, 40, 8 }, lowA = 0.45,
@@ -840,6 +844,7 @@ function Book.Raised(parent, kind, look)
     for i = 1, 9 do
         local t = parent:CreateTexture(nil, "BACKGROUND", nil, 1)
         t:SetTexture(Book.ART .. "sheet-shadow")
+        t.bsoft = true   -- a soft shadow: the page-margin check passes over it
         r.sh[i] = t
     end
     local R = look or Book.RAISED
@@ -866,11 +871,13 @@ function Raised:Set(x0, y0, x1, y1, lifted)
             local a0, b0, a1, b1 = xs[i], ys[j], math.max(xs[i] + 0.01, xs[i + 1]), math.max(ys[j] + 0.01, ys[j + 1])
             local u0, v0, u1, v1 = ts[i], ts[j], ts[i + 1], ts[j + 1]
             -- R.clip: the shadow stops at the page's safe rect (the frayed
-            -- edge, the spine's shadow, the footer row), its texcoords cut
-            -- to match
+            -- edge, the spine's shadow), its texcoords cut to match; at the
+            -- foot it runs on to the footer row, so a card that ends at the
+            -- safe rect's foot still shows its shadow (Joe, 2026-12-16:
+            -- Settings' card looked flat)
             if R.clip then
                 local s = Book.SAFE[(x0 + x1) / 2 < G.spine and "L" or "R"]
-                local c0, d0, c1, d1 = math.max(a0, s[1]), math.max(b0, s[2]), math.min(a1, s[3]), math.min(b1, s[4])
+                local c0, d0, c1, d1 = math.max(a0, s[1]), math.max(b0, s[2]), math.min(a1, s[3]), math.min(b1, Book.SAFE.FOOT[2])
                 if c1 - c0 < 0.01 or d1 - d0 < 0.01 then
                     a0 = nil
                 else
@@ -891,7 +898,18 @@ function Raised:Set(x0, y0, x1, y1, lifted)
         end
     end
     -- the face: the page's own paper over the shadow, then its tone
-    Book.Parchment(self.face, x0 + 1, y0 + 1, x1 - 1, y1 - 1, R.grain)
+    -- the grain: paper sampled R.grain px higher, or lower near the page's
+    -- head, never past the book's printed border (y 92 to 684, inner rule
+    -- 4 px in) or the frayed edge: test4 sampled the cover above the My
+    -- Lands list (Joe, 2026-12-16: "weird text placement")
+    local d = R.grain or 0
+    if d ~= 0 then
+        local top, foot = 100, 680
+        if y0 + 1 - d < top then
+            if y1 - 1 + d <= foot then d = -d else d = math.max(0, y0 + 1 - top) end
+        end
+    end
+    Book.Parchment(self.face, x0 + 1, y0 + 1, x1 - 1, y1 - 1, d)
     Book.Box(self.face, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
     local style = self.kind == "sheet" and R.sheet or R.style
     if style == "warm" or style == "toned" then

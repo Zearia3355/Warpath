@@ -53,13 +53,13 @@ Positions are in render pixels on the 1092 × 748 book, the same frame as the Ca
 |---|---|---|
 | Kicker | Friz capitals 12, letterspaced 1.2, faded, between short rubric rules (the canon's date line) | centred at (296, 107) |
 | Title | Morpheus small caps 31, rubric, 1 px dark-red shadow (70,12,6), then the ornament (half-width 120) | centred at (296, 150); ornament at y 167 |
-| Welcome | Friz 18 on 22, ink. Sunk Morpheus initial, three lines tall; the lines tuck against its stem. Version numbers in EB Garamond Bold 20, rubric, faux-bold | from (82, 210), 420 wide, 3 lines, ending by y 254 (3.8.5-test7) |
+| Welcome | Friz 18 on 22, ink. Sunk Morpheus initial, three lines tall; the lines tuck against its stem. Version numbers in EB Garamond Bold 20, rubric, faux-bold | from (96, 210), 406 wide, 3 lines, ending by y 254 (3.8.5-test7) |
 | Map picture | inked world map with Warpath's marks (below) | 322 × 116, centred, top y 272 (3.8.5-test7) |
 | Key (3.8.5-test7, K2) | a legend plate between two rules ((120,84,44), 45%, x 92–492): four columns across x 82–502, the line marks in row 1 and the pins in row 2, each mark in a 40 × 26 cell above its name in Friz 14 ink, centred, two lines (14 apart) when longer than the column less 8, broken where the halves balance; no gloss | rules at y 395 and 527; row centres y 425 and 487; names at cell centre + 16 |
-| Map button line | the button's icon at 24 px, then Friz 16 ink | icon centre (95, 539); text at (120, 544) |
-| Book line | Friz 16 ink | (120, 564) |
-| Guild sharing | the game's check button, 18 px, with the yellow tick (`UICheckButtonTemplate`); "Guild sharing" in Friz 18 ink; its state ("on"/"off") in EB Garamond Bold 19, rubric, faux-bold | box top-left (82, 575); label (110, 590) |
-| Sharing hint | EB Garamond Italic 16, faded, 19 leading, wraps | from (110, 612), 392 wide, 2 lines (3 in game), ending by y 654 |
+| Map button line | the button's icon at 24 px, then Friz 16 ink | icon centre (108, 539); text at (124, 544) |
+| Book line | Friz 16 ink | (124, 564) |
+| Guild sharing | the game's check button, 18 px, with the yellow tick (`UICheckButtonTemplate`); "Guild sharing" in Friz 18 ink; its state ("on"/"off") in EB Garamond Bold 19, rubric, faux-bold | box top-left (96, 575); label (124, 590) |
+| Sharing hint | EB Garamond Italic 16, faded, 19 leading, wraps | from (124, 612), 372 wide, 2 lines (3 in game), ending by y 654 |
 | Folio | none from 3.8.5-test7 | |
 
 ### The three states
@@ -120,7 +120,7 @@ A flight you take often          Where you fought
 **The two how-to lines:**
 ```
 On the world map, top right: choose what Warpath shows.
-This book: the minimap button, or /warpath chronicle.
+This book: the minimap button or /warpath chronicle.
 ```
 "Everything else is on the Settings tab" goes, because the tab sits beside this one.
 
@@ -160,7 +160,7 @@ The picture is a fixed teaching scene, the same for every player, not their own 
 | Element | Face, size, colour | Position |
 |---|---|---|
 | Heading | Morpheus small caps 25, rubric, shadow, ornament (half-width 110) | "What's New" centred at (801, 120); ornament at y 133 |
-| Sheet (3.8.5-test7) | the kit's printed frame (`Book.Sheet`), inside `Book.FRAME.R`; the window 11 px inside it | frame (590, 150)–(1003, 654); window (601, 161)–(975, 643) |
+| Sheet (3.8.5-test7) | the kit's printed frame (`Book.Sheet`), inside `Book.FRAME.R`; the window 11 px inside it | frame (590, 150)–(996, 654); window (601, 161)–(975, 643) |
 | Text column | inside the frame | x 604–969; first heading at window top + 33 |
 | Release heading | "Version 3.8.4" in Morpheus small caps 21, rubric, shadow, centred; rubric hairlines (50%) from the column's edges to 12 px short of the words, at baseline −6 | notes start 4 below; 22 with a title; each release 30 below the last one's end |
 | Release title | EB Garamond Italic 17, faded, centred | heading baseline + 20 |

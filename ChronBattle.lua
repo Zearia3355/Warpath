@@ -213,11 +213,9 @@ end
 
 -- The raised card lives in BookChrome.lua (Book.Raised) since every page
 -- uses it; these names stay for this tab's code.
--- This tab keeps its approved look (Joe, 2026-12-15) until 3.9.1 (Joe,
--- 2026-12-16: "keep the BG cards as approved for now").
-BG.RAISED = { style = "toned", add = { 34, 18, 0 }, mod = { 226, 206, 178 }, warmth = 0.4, sheet = "toned", sheetWarmth = 0.4, sheetStock = 0.5,
-    edge = { 77, 46, 18 }, edgeA = 0.85, lip = Book.GILT, lipA = 0.7, low = { 70, 40, 8 }, lowA = 0.45,
-    shadow = { 2, 3 }, lift = { 4, 6 }, margin = 16, cut = 26, size = 64 }
+-- 3.9.0 (Joe, 2026-12-16: "I like how the cardstyle ended up looking.
+-- Let's apply it to BGs now"): this tab uses the Chronicle's own look.
+BG.RAISED = Book.RAISED
 function BG.Raised(parent, kind) return Book.Raised(parent, kind, BG.RAISED) end
 
 -- A Book.Sheet raised instead of printed: its printed frame hidden, the

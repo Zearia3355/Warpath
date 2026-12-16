@@ -122,6 +122,9 @@ Grudges
 The chronicle
 - Lists and tables in the chronicle sit on raised cards, like the
   Battlegrounds tab's, a little lifted off the page.
+- Chronicle: wider page margins, table headings clear of their cards'
+  edges, card shadows at the foot, the Battlegrounds tab on the same
+  cardstock, and My Lands' dark band and '5 1' figure fixed.
 
 The Ledger and the guild
 - The Ledger opens on a contents page: a card for each chapter,

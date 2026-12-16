@@ -21,11 +21,11 @@ local G = {
     kicker = { y = 154, px = 12, rules = 40 },
     great = { y = 205, px = 46, cap = 226, capPx = 11, rule = { 176, 231 } },
     rows = { x0 = 106, x1 = 486, y = 252, step = 19, gap = 6, lpx = 16, vpx = 18, groups = { 3, 1, 4, 3 } },
-    tiers = { after = 27, how = 14, medal = 34, name = 62, lh = 12, namePx = 13, next = 87, x0 = 86, x1 = 498 },
+    tiers = { after = 27, how = 14, medal = 34, name = 62, lh = 12, namePx = 13, next = 87, x0 = 96, x1 = 498 },
     -- the streaks' grid: three columns, medal centres `first` and
     -- `first + pitch` below the sub-heading, names `gap` px right of a medal
     grid = { cols = 3, first = 28, pitch = 30, gap = 7 },
-    rec = { head = 120, y = 162, x0 = 600, x1 = 1000, lpx = 17, vpx = 19, dx = 612, dy = 18, dpx = 13,
+    rec = { head = 120, y = 162, x0 = 600, x1 = 992, lpx = 17, vpx = 19, dx = 612, dy = 18, dpx = 13,
             step = 44, plain = 30, bottom = 640, empty = 180 },
 }
 LG.TALLY = G
@@ -237,7 +237,7 @@ local function LayTally(ctx)
     local s = ctx.s
     local t = s.tally
     local since = s.first and ("  \194\183  since " .. LG.Day(s.first, "short")) or ""
-    P.kicker:Set((ctx.war or ("The war of " .. ctx.who)) .. since, CX, G.kicker.y, G.kicker.rules, L0 - 6, LR + 4)
+    P.kicker:Set((ctx.war or ("The war of " .. ctx.who)) .. since, CX, G.kicker.y, G.kicker.rules, L0, LR + 4)
     local third = (LR - L0) / 3
     local figs = { { t.kills, Faction(ctx) .. " slain" }, { t.deaths, "times fallen" }, { t.best, "best streak" } }
     for i, f in ipairs(figs) do

@@ -28,11 +28,11 @@ ns.ChronWarpath = Page
 local G = {
     -- 3.8.5-test7 (review 2, wpt.py on book v4): everything inside
     -- Book.SAFE (left page x 81-502, right 590-1012, both to y 654)
-    L0 = 82, LR = 502, CX = 296, R0 = 586, RR = 1017, RCX = 801,
+    L0 = 96, LR = 502, CX = 296, R0 = 586, RR = 1017, RCX = 801,
     kicker = { y = 107, px = 12, track = 1.2, rule = 40, gap = 12, dy = -4 },
     title = { y = 150, px = 31, ratio = 0.78, track = 0.6, orn = 167, half = 120 },
-    welcome = { top = 210, px = 18, lh = 22, fig = 20, width = 420, lines = 3 },  -- 3 lines: ends by y 254
-    cap = { lines = 3, px = 80, x = 81, stem = 5, foot = 6 },
+    welcome = { top = 210, px = 18, lh = 22, fig = 20, width = 406, lines = 3 },  -- 3 lines: ends by y 254
+    cap = { lines = 3, px = 80, x = 96, stem = 5, foot = 6 },
     -- 3.8.5-test7 in game (Joe's shot 210827): the sharing hint took three
     -- lines, the last by the footer row; the picture 4 px and the key's foot
     -- 10 px higher give it room (Claude's call; wording and sizes kept)
@@ -40,15 +40,15 @@ local G = {
     -- the key as a legend plate (K2): four columns, the lines in the first
     -- row and the pins in the second, each mark above its name (two lines
     -- when long, broken where the halves balance), between two rules
-    key = { top = 395, x0 = 82, x1 = 502, rule = { 10, { 120, 84, 44 }, 0.45 }, row1 = 30, pitch = 62, foot = 132,
+    key = { top = 395, x0 = 96, x1 = 502, rule = { 10, { 120, 84, 44 }, 0.45 }, row1 = 30, pitch = 62, foot = 132,
         sw = 40, sh = 26, px = 14, lh = 14, label = 16, pins = { kill = 28, death = 24, sight = 28 }, pinDy = -9 },
-    button = { cx = 95, cy = 539, size = 24, x = 120, y = 544, px = 16, lh = 20, right = 502, last = 564 },
-    share = { box = { 82, 575 }, size = 18, x = 110, y = 590, px = 18, state = 19, gap = 10,
-        hint = { y = 612, px = 16, lh = 19, width = 392 } },  -- three lines end by 654
+    button = { cx = 108, cy = 539, size = 24, x = 124, y = 544, px = 16, lh = 20, right = 502, last = 564 },
+    share = { box = { 96, 575 }, size = 18, x = 124, y = 590, px = 18, state = 19, gap = 10,
+        hint = { y = 612, px = 16, lh = 19, width = 372 } },  -- three lines end by 654
     head = { y = 120, px = 25, orn = 133, half = 110 },
     -- the printed frame (Book.Sheet pulls it inside Book.FRAME.R), the
     -- window 11 px inside it, the bar 22 px in from its right
-    sheet = { 590, 150, 1002, 653 },
+    sheet = { 590, 150, 995, 653 },
     win = { 601, 161, 975, 643 },
     cord = { 981, 180, 624 },
     col = { 604, 969 },
@@ -73,7 +73,7 @@ local MARK_INK = { 160, 70, 46 }          -- the notes' diamonds (wpt.py)
 -- the gutter in game (3.8.5-test4); the shorter one is Claude's call.
 local HOWTO = {
     "World map, top right: choose Warpath's marks.",
-    "This book: the minimap button, or~/warpath~chronicle.",
+    "This book: the minimap button or~/warpath~chronicle.",
 }
 -- One string a sentence, each wrapping on its own, so the last line is
 -- never a lone word (3.8.5-test8: the client wrapped "on." alone).

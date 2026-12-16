@@ -36,28 +36,28 @@ local G = {
     -- the list's frame: from y 176, as tall as its rows (24 head + 46 a row
     -- + 34 foot), at most to 652; the window 11 px in, from y 206 to 12 px
     -- above the frame's foot; the bar's groove at x 480
-    list = { x0 = 90, x1 = 502, top = 176, max = 652, head = 24, foot = 34, win = 206, inset = 11, winFoot = 12,
+    list = { x0 = 96, x1 = 502, top = 176, max = 652, head = 24, foot = 34, win = 206, inset = 11, winFoot = 12,
         bar = 480, barIn = 16 },
     legend = { y = 200, px = 14 },
-    row = { h = 46, pad = 3, tail = 10, x0 = 104, x1 = 474, over = 6, tdy = 9, size = 26, name = 142, ndy = 22,
+    row = { h = 46, pad = 3, tail = 10, x0 = 108, x1 = 474, over = 6, tdy = 9, size = 26, name = 146, ndy = 22,
         gap = 6, sdy = 39, side = 6, rdy = 45, wash = 44, out = 6, outR = 4 },
     -- group headings: a crest and a name over a rule; the crest on a tile's corner
-    group = { h = 26, x = 104, crest = 22, text = 132, px = 15, ty = 17, rule = 12, badge = { 17, 13, 18 } },
+    group = { h = 26, x = 108, crest = 22, text = 136, px = 15, ty = 17, rule = 12, badge = { 17, 13, 18 } },
     -- the Alliance / Horde switch, clear of "Inscribe a name..."
     switch = 366,
-    ribbon = { x = 90, dy0 = 4, dy1 = 40, low = 30 },
+    ribbon = { x = 96, dy0 = 4, dy1 = 40, low = 30 },
     howto = { dy = 40, px = 16, lh = 20, w = 368, orn = 66, half = 40, room = 560 },
     -- the right page: the foe's name on the page title's baseline
     name = { y = 124, px = 31, min = 25, fit = 361, tile = 40, tdy = -27, size = 30 },
     orn = { y = 141, half = 120 },
     who = { y = 167, px = 18 },
     since = { y = 190, rule = 24 },
-    acct = { x0 = 616, x1 = 987, y = 220, lh = 26, dot = 6 },
-    note = { x0 = 616, x1 = 987, y = 332, lh = 22, rule = 4, rx = 640, text = 644, px = 17, quill = 24 },
+    acct = { x0 = 616, x1 = 981, y = 220, lh = 26, dot = 6 },
+    note = { x0 = 616, x1 = 981, y = 332, lh = 22, rule = 4, rx = 640, text = 644, px = 17, quill = 24 },
     enc = { y = 416, px = 21, orn = 13, half = 90 },
-    log = { frame = { 590, 438, 1003, 654 }, win = { 601, 447, 992, 643 }, bar = 981, barIn = 16,
-        x0 = 612, x1 = 969, line = 23, pad = 3, tail = 18, time = 664, glyph = 712, gdy = -5, text = 724,
-        slewGap = 5, band = { 606, 973, -17, 6 }, rule = -19 },
+    log = { frame = { 590, 438, 995, 654 }, win = { 601, 447, 984, 643 }, bar = 973, barIn = 16,
+        x0 = 612, x1 = 962, line = 23, pad = 3, tail = 18, time = 664, glyph = 712, gdy = -5, text = 724,
+        slewGap = 5, band = { 606, 966, -17, 6 }, rule = -19 },
     empty = { emblem = { 296, 272 }, line = 380, px = 18, howto = 412, hpx = 17, hlh = 21, hw = 358,
         right = { 300, 324 }, rpx = 19, gem = 348 },
 }
@@ -561,6 +561,9 @@ local function BuildLeft(L)
     local rf = CreateFrame("Frame", nil, F)
     rf:SetAllPoints(F)
     rf:SetFrameLevel(P.lsheet.frame:GetFrameLevel() + 3)
+    -- the bookmark is meant to hang past the card's left edge (9 px), so
+    -- the page-margin check lets it cross the margin by that much
+    rf.bmark = 9
     P.ribbon = NewSpans(rf, "OVERLAY")
     P.howto = {}
     P.howtoOrn = CreateFrame("Frame", nil, F)

@@ -17,21 +17,21 @@ local L0, LR, CX, R0, RR, RCX = LG.G.L0, LG.G.LR, LG.G.CX, LG.G.R0, LG.G.RR, LG.
 local G = {
     strip = { labels = 15, figure = 5 },
     wilds = { fig = 200, figPx = 50, cap = 222, sub = 262,
-              sheet = { 92, 278, 498 }, win = { 94, 282, 496 }, cord = 489,
+              sheet = { 96, 278, 498 }, win = { 98, 282, 496 }, cord = 489,
               head = 300, first = 326, step = 25, pad = 22, max = 6, name = 108, count = 482,
               note = 22, noteLh = 18, notePx = 15,
               -- 3.9.0: under the causes (and the note), who the wilds take
               -- most (circles) and the deadliest spot, `gap` px apart
               gap = 6 },
-    where = { sheet = { 592, 146, 1002, 452 }, win = { 594, 150, 1000, 448 }, cord = { 993, 156, 442 },
-              head = 160, first = 186, step = 24, name = 606, leader = 952, count = 978,
-              sub = 486, strip = { 612, 990, 572, 56 }, line = 614 },
-    guild = { kicker = 156, sheet = { 92, 172, 498 }, win = { 94, 176, 496 }, cord = 489,
-              head = 188, first = 216, step = 46, pad = 30, max = 8, tile = 106, name = 136, slain = 424,
-              fallen = 482, band = { 96, 486 }, none = 200 },
-    glands = { sheet = { 592, 146, 1002, 430 }, win = { 594, 150, 1000, 426 }, cord = { 993, 156, 420 },
-               head = 160, first = 186, step = 24, name = 606, slain = 940, fallen = 978,
-               sub = 466, strip = { 612, 990, 556, 56 }, line = 600 },
+    where = { sheet = { 592, 146, 995, 452 }, win = { 594, 150, 993, 448 }, cord = { 986, 156, 442 },
+              head = 166, first = 192, step = 24, name = 606, leader = 946, count = 972,
+              sub = 486, strip = { 612, 984, 572, 56 }, line = 614 },
+    guild = { kicker = 156, sheet = { 96, 172, 498 }, win = { 98, 176, 496 }, cord = 489,
+              head = 190, first = 218, step = 46, pad = 30, max = 8, tile = 106, name = 136, slain = 424,
+              fallen = 482, band = { 100, 486 }, none = 200 },
+    glands = { sheet = { 592, 146, 995, 430 }, win = { 594, 150, 993, 426 }, cord = { 986, 156, 420 },
+               head = 166, first = 192, step = 24, name = 606, slain = 934, fallen = 972,
+               sub = 466, strip = { 612, 984, 556, 56 }, line = 600 },
     emblem = { foot = 650, air = 8, h = 192 },
     -- 3.9.0: former guilds under the roster (tools/design/allies/mock.py's
     -- `former`): the sub-head `head` below the frame's foot, each guild's
@@ -40,7 +40,7 @@ local G = {
     -- roster shows at most `roster` rows (it scrolls), so one always fits;
     -- more than fit go a page at a time.
     former = { head = 46, name = 30, detail = 18, step = 50, x = 106, arrow = 468, foot = 646, roster = 7,
-               back = 24, backX = 94 },
+               back = 24, backX = 100 },
 }
 LG.WILDS = G
 
@@ -731,7 +731,7 @@ local function Render7(F, ctx)
         if CA then CA.Prepare(P7, ctx, guild) end
         local kick = CA and CA.Kicker(ctx, guild)
         if kick then words = { words[1], words[2], words[3], words[4], kick, words[6] } since = "" end
-        P7.kicker:Set(words[5] .. since, CX, G.guild.kicker, 28, L0 - 6, LR + 4)
+        P7.kicker:Set(words[5] .. since, CX, G.guild.kicker, 28, L0, LR + 4)
         local gl = G.glands
         LG.HeadPair(P7.landHeads[1], "SLAIN", gl.slain, P7.landHeads[2], "FALLEN", gl.fallen, gl.head,
             P7.lands.child, gl.win[1], gl.win[2])
@@ -764,7 +764,7 @@ local function Render7(F, ctx)
     -- before it, only what reached this one; a former guild by its name
     P7.kicker:Set(open and (open.name .. " \194\183 a former guild")
         or ((guild.log and "The guild's war log" or ("As it reached " .. ctx.who)) .. since),
-        CX, g.kicker, 28, L0 - 6, LR + 4)
+        CX, g.kicker, 28, L0, LR + 4)
     -- the heads are laid out at each draw, with the faces as they measure now
     LG.HeadPair(P7.landHeads[1], "SLAIN", gl.slain, P7.landHeads[2], "FALLEN", gl.fallen, gl.head,
         P7.lands.child, gl.win[1], gl.win[2])

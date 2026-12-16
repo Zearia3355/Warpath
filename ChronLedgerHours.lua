@@ -27,7 +27,7 @@ local G = {
             kill = 13, death = 10, alone = 11, beside = { 14, 8 }, ring = 5, fig = 15,
             dash = 31, key = 28, keyLh = 18, day = { 182, 146, 104, 78, 46 } },
     -- the chosen day's account, fixed under the month
-    panel = { head = 567, link = 1000, figs = 614, figPx = 30, caps = 637, rule = { 592, 641 } },
+    panel = { head = 567, link = 992, figs = 614, figPx = 30, caps = 637, rule = { 592, 641 } },
 }
 LG.HOURS = G
 local DAYNUM = { 104, 78, 46 }       -- every day number in one strength (round 8)
