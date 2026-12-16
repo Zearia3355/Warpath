@@ -17,7 +17,7 @@ ns.OnBind(function() db, myFull = ns.db, ns.myFull end)
 
 local G = {
     -- the continent switch: the kit's (as the footer's), centred here
-    switch = { cx = 296, cy = 155, top = 146, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
+    switch = { cx = 296, cy = 155, top = 146, y = 162, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
     -- the picture ends 20 px above the key's baseline
     -- 3.9.0: the print 5 px shorter and the key 5 px higher (446, 646 before),
     -- clear of the stacked switch, the 20 px between them kept
@@ -104,22 +104,41 @@ end
 -- Left: the continent and its marks
 ---------------------------------------------------------------------------
 
--- The continents as the kit's view tabs (3.9.0, Joe: every switch becomes
--- tabs), hung from a printed rule under the heading: centred on cx, the
--- rule at y `top`, at 85%.
-local function PageSwitch(L, cx, top, onPick)
-    local foot = LG.Frames().foot
-    local fake = setmetatable({ frame = L, parent = L, buttons = {} }, getmetatable(foot))
-    local sw = fake:Switch(onPick)
-    sw.at, sw.k = { cx, top, L }, 0.85
-    sw.frame.btabs = nil   -- on the page: the page's safe rect applies (BookSafe)
+-- The continents: a row of the game's buttons (ns.Plaque, as Settings'
+-- choices), centred on cx under the heading, their labels' baseline at y
+-- (3.9.0, Joe, test11: a tab only hangs from the book or from the table it
+-- switches; standing free on the page, a choice is a button). The same
+-- :Set(labels, chosen) and .halves as the view tabs they replaced.
+local function PageSwitch(L, cx, y, onPick)
+    local sw = { halves = {} }
+    function sw:Set(labels, chosen)
+        local g = ns.Plaque.G
+        for i, label in ipairs(labels) do
+            local b = self.halves[i]
+            if not b then
+                b = ns.Plaque.New(L, g, i, label)
+                b:SetScript("OnClick", function() if not b.chosen then onPick(i) end end)
+                self.halves[i] = b
+            end
+            Book.Set(b.text2, label)
+            b.chosen = i == chosen
+            b:SetChecked(b.chosen)
+        end
+        local w = g.min
+        for _, b in ipairs(self.halves) do w = math.max(w, math.ceil(Book.Wpx(b.text2) + g.pad)) end
+        local total = w * #labels + g.gap * (#labels - 1)
+        local x0 = math.floor(cx - total / 2)
+        local x1 = ns.Plaque.Lay(self.halves, g, x0, x0 + total, y)
+        self.span = { x0, x1, y - g.rise, y - g.rise + g.h }
+        self.chosen = chosen
+    end
     return sw
 end
 
 local function BuildLeft(L)
     P.head = LG.Heading(L, "My Lands", CX, LG.G.head.y)
     local sw = G.switch
-    P.conts = PageSwitch(L, sw.cx, sw.top, function(i)
+    P.conts = PageSwitch(L, sw.cx, sw.y, function(i)
         local id = sw.conts[i][1]
         if state.cont ~= id then
             local cont = P.s.continents[id]

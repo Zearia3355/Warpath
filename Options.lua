@@ -393,14 +393,17 @@ local G = {
     -- choices as plaques printed into the paper (review 2, sett.py): one
     -- width a row (the widest label + 14, at least 38), 4 apart; a label
     -- before them takes at least `col` px
-    plaque = { px = 13, h = 21, k = 0.62, pad = 36, min = 38, gap = 8, labelPx = 15, col = 98, labelGap = 10, after = 30, clear = 3 },
-    subPlaque = { px = 12, h = 18, k = 0.58, pad = 34, min = 38, gap = 8, labelPx = 15, col = 72, labelGap = 10, after = 23 },
+    -- choices as the game's buttons (Joe, test11): one width a row (the
+    -- widest label + pad), 8 apart; rise: the button's top above the
+    -- label's baseline; a label before them takes at least `col` px
+    plaque = { px = 13, h = 22, rise = 15, pad = 28, min = 60, gap = 8, labelPx = 15, col = 98, labelGap = 10, after = 30, clear = 3 },
+    subPlaque = { px = 12, h = 20, rise = 14, pad = 26, min = 56, gap = 8, labelPx = 15, col = 72, labelGap = 10, after = 23 },
     pair = { second = 190 },
     slider = { pad = 6, t0 = 140, t1 = 330, dy = -7, h = 20, value = 14, valuePx = 19, after = 30 },
     note = { px = 16, lead = 17, after = 24, inkPx = 17, inkAfter = 28 },
     shots = {
         choice = 22, choicePx = 17, hint = 18, hintPx = 15, lead = 16, after = 26, plain = 30,
-        preview = { gap = 21, dx = 2, w = 375, h = 114 },   -- 3.9.0: 8 px under the chosen tab (was 14 under plaques)
+        preview = { gap = 15, dx = 2, w = 375, h = 114 },   -- 3.9.0: 8 px under the buttons
         ledger = { y = 628, px = 17 },
     },
 }
@@ -555,69 +558,74 @@ local function PlaceRadio(rb, x, y, text)
     return x + text + Wpx(rb.text2)
 end
 
--- A choice as a plaque printed into the paper (review 2, sett.py; Joe's
--- pick): a shade darker than the page with an ink edge; the chosen one
--- pressed in, never lit: a deeper well, shadow along its top and left
--- inside edge, a lit lip below and right, its label rubric and a pixel
--- down and right. All solids (BLEND), so nothing depends on MOD in game;
--- the fills are the mock's multiplied tones as alpha over the v4 paper.
--- A CheckButton with no template, so Bind drives it like a radio.
--- 3.9.0 (Joe, 2026-12-16: every switch becomes the view tabs): a choice
--- is a small tab hung from a printed rule, the Book's view tab at the
--- row's height (Book.HangTab): chosen, the page-coloured tab joined to the
--- rule; the others the red tab; hover lit; disabled greyed. They replaced
--- the tan plaques pressed into the paper.
+-- A choice: the game's red button, one per option (3.9.0, Joe, test11:
+-- "tabs don't free float. That's what a button's for"; a tab only hangs from
+-- the book's edge or from the edge of the table it switches, style guide
+-- 6c). The chosen one is the plain red button with its gold label; the
+-- others wear the game's own disabled art and grey label (Joe: "doesn't WoW
+-- literally have a greyed out button design already?", like the LFG
+-- window's Back) while staying enabled: hover puts the red art back, and a
+-- click chooses. A disabled row is truly disabled (the template's own look).
+-- A CheckButton on UIPanelButtonTemplate, so Bind drives it like a radio.
+-- ns.Plaque keeps its name: the Arathi lens and My Lands' continents use it.
+local CHOICE = { label = { 255, 209, 0 }, off = { 128, 128, 128 },
+    up = "Interface\\Buttons\\UI-Panel-Button-Up", grey = "Interface\\Buttons\\UI-Panel-Button-Disabled" }
 local function Paint(b)
     if not b.box then return end
     local on, chosen = b:IsEnabled(), b:GetChecked() and true or false
-    local how = not on and "dead" or chosen and "on" or b.hovered and "hover" or "off"
-    local x, top, x1 = b.box[1], b.box[2], b.box[3]
-    Book.HangTab(b.tab, b.text2, how, x, top, x1 - x, b:GetParent(), b.g.k, true)
-    b:SetFrameLevel(b:GetParent():GetFrameLevel() + (chosen and 3 or 2))
+    local lit = on and (chosen or b.hovered)
+    Book.Color(b.text2, lit and CHOICE.label or CHOICE.off)
+    if b.text2.twin then b.text2.twin:SetShown(chosen and on) end
+    -- the template's three pieces (Left, Middle, Right): an unchosen choice
+    -- wears the disabled art though it's live; a disabled one the template
+    -- sets itself
+    b.lookOff = on and not lit
+    local L, M, R = rawget(b, "Left"), rawget(b, "Middle"), rawget(b, "Right")
+    if on and type(L) == "table" and type(M) == "table" and type(R) == "table" and L.SetTexture then
+        local file = lit and CHOICE.up or CHOICE.grey
+        L:SetTexture(file) M:SetTexture(file) R:SetTexture(file)
+    end
 end
 
 local function NewPlaque(panel, g, value, text)
-    local b = CreateFrame("CheckButton", nil, panel)
+    local b = CreateFrame("CheckButton", nil, panel, Book.ARTS.button.template)
     b.value, b.g, b.plaque = value, g, true
-    b.tab = { b:CreateTexture(nil, "ARTWORK", nil, 1), b:CreateTexture(nil, "ARTWORK"), b:CreateTexture(nil, "ARTWORK", nil, 1) }
-    b.tab.shade, b.tab.lip = b:CreateTexture(nil, "ARTWORK", nil, 2), b:CreateTexture(nil, "ARTWORK", nil, 3)
-    b.text2 = Book.Bold(Str(b, "friz", g.px, INK, "OVERLAY"))
+    -- the label over the button's art
+    local over = CreateFrame("Frame", nil, b)
+    over:SetAllPoints(b)
+    over:SetFrameLevel(b:GetFrameLevel() + 2)
+    b.text2 = Book.Bold(Str(over, "friz", g.px, CHOICE.label, "OVERLAY"))
+    Book.Shadow(b.text2)
+    if b.text2.twin then b.text2.twin.btwin = true b.text2.twin:SetShadowOffset(0, 0) end
     Set(b.text2, text)
     b.Paint = Paint
     b:SetScript("OnEnter", function(self) self.hovered = true Paint(self) if self.onEnter then self.onEnter() end end)
     b:SetScript("OnLeave", function(self) self.hovered = false Paint(self) if self.onLeave then self.onLeave() end end)
+    -- the template puts its Up art back on mouse up and enable: paint again
+    b:HookScript("OnMouseUp", Paint)
+    b:HookScript("OnEnable", Paint)
     return b
 end
 
--- A tab w wide hung from the rule at y-h+5 (its label's baseline was y in
--- the plaques' day; the row keeps that spacing).
+-- A button w wide whose label sits on the row's baseline y (beside the
+-- row's own label).
 local function PlacePlaque(b, x, y, w, h)
-    -- the tab's label on the row's baseline y, beside the row's own label
-    local k = b.g.k
-    local top = math.floor(y - Book.ARTS.vtab.off.pageBase * k + 0.5)
-    local foot = top + math.floor(26 * k + 0.5)
-    Book.Box(b, x, top, x + w, foot)
-    b.at, b.box = { x + w / 2, y }, { x, top, x + w, foot }
+    local top = y - b.g.rise
+    Book.Box(b, x, top, x + w, top + h)
+    b.at, b.box = { x + w / 2, y }, { x, top, x + w, top + h }
+    Put(b.text2, x + w / 2, y, "m", b:GetParent())
     Paint(b)
     return x + w
 end
 
--- A row of plaques from x to x1, all one width (the widest label + pad, at
+-- A row of buttons from x to x1, all one width (the widest label + pad, at
 -- least min; narrower only if they'd pass x1). Returns the last one's right.
 local function LayPlaques(buttons, g, x, x1, y)
     local w = g.min
     for _, b in ipairs(buttons) do w = math.max(w, math.ceil(Wpx(b.text2) + g.pad)) end
     local n = #buttons
     if w * n + g.gap * (n - 1) > x1 - x then w = math.floor((x1 - x - g.gap * (n - 1)) / n) end
-    local first = buttons[1]
     for _, b in ipairs(buttons) do x = PlacePlaque(b, x, y, w, g.h) + g.gap end
-    if first then
-        -- the printed rule the tabs hang from, 10 px past both ends
-        local p = first:GetParent()
-        first.rule = first.rule or Book.Solid(p, "ARTWORK", Book.FADED, 0.45)
-        Book.Box(first.rule, first.box[1] - 10, first.box[2] - 1, x - g.gap + 10, first.box[2], p)
-        first.rule:Show()
-    end
     return x - g.gap
 end
 

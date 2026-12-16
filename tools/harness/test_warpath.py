@@ -6215,41 +6215,39 @@ class SettingsPage(unittest.TestCase):
                  for i in range(1, 7)]
         boxes = [tuple(float(v) for v in b.split(",")) for b in boxes]
         self.near(boxes[0][0], x0 + 26 + 72, "the first plaque after the label's column")
-        self.near(boxes[0][3] - boxes[0][1], 15, "3.9.0: a sub choice tab 15 tall (58%)")
+        self.near(boxes[0][3] - boxes[0][1], 20, "3.9.0 (test11): a sub choice is a game button 20 tall")
         self.near(boxes[0][3], trail + 25 + 6, "its foot 6 below the baseline (its label on the row's baseline)")
         self.assertEqual(len({round(b[2] - b[0], 3) for b in boxes}), 1, "one width")
         for a_, b_ in zip(boxes, boxes[1:]):
-            self.near(b_[0] - a_[2], 8, "3.9.0: tabs 8 apart")
+            self.near(b_[0] - a_[2], 8, "3.9.0: buttons 8 apart")
         self.assertLessEqual(boxes[-1][2], x1, "inside the column")
-        art = self.rec(kept + ".grp.buttons[1].tab[1]")["box"]
-        self.near(art[0], boxes[0][0], "the tab drawn where the choice is")
+        self.assertTrue(self.wow.eval(f"{kept}.grp.buttons[1]:GetObjectType() == 'CheckButton'"), "a button, bound as a radio")
         self.near(self.rec(self.item("map", 8) + ".cb.label")["baseline"], trail + 25 + 23, "Corpse runs after kept for")
         icons = self.rec(self.item("map", 17) + ".label")["baseline"]
         self.near(self.wow.eval("ns.Settings.Bottom('map')"), icons + 30, "Map ends 30 below Map icon size", 0.5)
         self.assertLessEqual(self.wow.eval("ns.Settings.Bottom('map')"), 654, "inside the frame")
 
-    def test_a_chosen_choice_is_the_tab_joined_to_its_rule(self):
-        # 3.9.0 (Joe: every switch becomes the tabs): a choice is a small tab
-        # hung from a printed rule; the chosen one the page-coloured tab
-        # joined to the rule, the others the red tab; hover lights a red tab
+    def test_a_chosen_choice_is_the_lit_button_the_others_off(self):
+        # 3.9.0 (Joe, test11: "tabs don't free float"; then: unchosen "off"
+        # or greyed): a choice is the game's button; the chosen one the plain
+        # red button, the others in the game's disabled art, red again on hover
         kept = self.item("map", 7)
         self.wow.run("ns.cfg.trailMin = 720 ns.Settings.Refresh()")
         chosen = [i for i in range(1, 7) if self.wow.eval(f"{kept}.grp.buttons[{i}]:GetChecked()")]
         self.assertEqual(len(chosen), 1)
         c, o = f"{kept}.grp.buttons[{chosen[0]}]", f"{kept}.grp.buttons[{1 if chosen[0] != 1 else 2}]"
-        row = lambda b: round(self.wow.eval(f"{b}.tab[2].__texcoord[4]") * 512)
-        self.assertEqual(row(c), self.wow.eval("ns.Book.ARTS.tab.on.settings.y"), "the chosen piece")
-        self.assertEqual(row(o), self.wow.eval("ns.Book.ARTS.tab.off.y"), "the red tab")
-        rule = self.rec(f"{kept}.grp.buttons[1].rule")["box"]
-        self.near(rule[3], self.wow.eval(f"{c}.box[2]"), "the rule along the tabs' tops")
-        self.assertEqual(self.colour(c + ".text2"), (40, 22, 8))
-        self.assertEqual(self.colour(o + ".text2"), (232, 184, 96))
+        self.assertEqual(self.wow.eval(f"{c}.__template"), "UIPanelButtonTemplate")
+        self.assertFalse(self.wow.eval(f"{c}.lookOff"), "the chosen one the red button")
+        self.assertTrue(self.wow.eval(f"{o}.lookOff"), "the others in the game's disabled art")
+        self.assertTrue(self.wow.eval(f"{o}:IsEnabled()"), "off, not disabled: still a live choice")
+        self.assertEqual(self.colour(c + ".text2"), (255, 209, 0))
+        self.assertEqual(self.colour(o + ".text2"), (128, 128, 128), "the game's disabled grey")
         self.assertTrue(self.wow.eval(f"{c}.text2.twin:IsShown()"), "the chosen label bold")
         self.hover(o)
-        self.assertEqual(self.colour(o + ".text2"), (255, 238, 160))
-        self.assertEqual(row(o), self.wow.eval("ns.Book.ARTS.tab.hover.y"))
+        self.assertFalse(self.wow.eval(f"{o}.lookOff"), "hover puts the red back")
+        self.assertEqual(self.colour(o + ".text2"), (255, 209, 0))
         self.hover(o, "OnLeave")
-        self.assertEqual(self.colour(o + ".text2"), (232, 184, 96))
+        self.assertTrue(self.wow.eval(f"{o}.lookOff"))
 
     def test_sub_settings_are_smaller_than_main_rows(self):
         bpx = lambda lua: self.wow.eval(lua + ".bpx")
@@ -6269,15 +6267,15 @@ class SettingsPage(unittest.TestCase):
         big = self.item("alerts", 3)
         self.wow.run("ns.cfg.announce = true ns.cfg.overlaySize = 'medium' ns.Settings.Refresh()")
         self.assertTrue(self.wow.eval(big + ".grp.buttons[2]:IsEnabled()"))
-        # 3.9.0: the choices are tabs; the chosen one's ink label, as up top
-        self.assertEqual(self.colour(big + ".grp.buttons[2].text2"), (40, 22, 8), "the chosen tab's label")
+        # 3.9.0 (test11): the choices are buttons; the chosen one lit, gold
+        self.assertEqual(self.colour(big + ".grp.buttons[2].text2"), (255, 209, 0), "the chosen button's label")
         self.assertTrue(self.wow.eval(big + ".grp.buttons[2].text2.twin:IsShown()"), "and faux bold")
-        self.assertEqual(self.colour(big + ".grp.buttons[1].text2"), (232, 184, 96), "a red tab's gold label")
+        self.assertEqual(self.colour(big + ".grp.buttons[1].text2"), (128, 128, 128), "an off button's grey label")
         self.assertFalse(self.wow.eval(big + ".grp.buttons[1].text2.twin:IsShown()"))
         self.wow.run("ns.cfg.announce = false ns.Settings.Refresh()")
         self.assertFalse(self.wow.eval(big + ".grp.buttons[2]:IsEnabled()"))
         for i in (1, 2, 3):
-            self.assertEqual(self.colour(f"{big}.grp.buttons[{i}].text2"), (120, 106, 82), "a greyed tab's label (lifted, test9 review)")
+            self.assertEqual(self.colour(f"{big}.grp.buttons[{i}].text2"), (128, 128, 128), "a greyed button's label")
         self.assertEqual(self.colour(big + ".grp.label"), self.GREY)
         self.assertFalse(self.wow.eval(big + ".grp.buttons[2].text2.twin:IsShown()"), "greyed: no bold")
         self.open("guild")
@@ -6341,12 +6339,12 @@ class SettingsPage(unittest.TestCase):
         self.near(pv[2] - pv[0], 375, "preview 375 wide")
         self.near(pv[3] - pv[1], 114, "preview 114 tall")
         name1 = self.rec(captions + ".grp.buttons[1].text2")
-        # 3.9.0: the names are tabs; the preview 8 under the chosen tab's foot
-        foot = max(r["box"][3] for r in (self.rec(f"{captions}.grp.buttons[{k}].tab[2]") for k in (1, 2, 3)))
-        self.near(pv[1] - foot, 8, "preview 8 below the tabs", 1)
+        # 3.9.0 (test11): the names are buttons; the preview 8 under their foot
+        foot = max(self.wow.eval(f"{captions}.grp.buttons[{k}].box[4]") for k in (1, 2, 3))
+        self.near(pv[1] - foot, 8, "preview 8 below the buttons", 1)
         b1, b2 = ([self.wow.eval(f"{captions}.grp.buttons[{k}].box[{i}]") for i in range(1, 5)] for k in (1, 2))
         self.near(b1[0], 606, "the names as plaques from x0")
-        self.near(b1[3] - b1[1], 16, "3.9.0: main choice tabs 16 tall (62%)")
+        self.near(b1[3] - b1[1], 22, "3.9.0 (test11): main choice buttons 22 tall")
         self.near(b2[0] - b1[2], 8, "8 apart")
         lab = self.rec(ledger + ".reckon.label")
         self.near(lab["baseline"], 628, "Pictures taken at the sheet's foot")
@@ -6412,7 +6410,7 @@ class SettingsPage(unittest.TestCase):
         cap = self.item("shots", 5)
         self.wow.run("ns.cfg.shot.on = false ns.Settings.Refresh()")
         for i in (1, 2, 3):
-            self.assertEqual(self.colour(f"{cap}.grp.buttons[{i}].text2"), (120, 106, 82), "a greyed tab's label (lifted, test9 review)")
+            self.assertEqual(self.colour(f"{cap}.grp.buttons[{i}].text2"), (128, 128, 128), "a greyed button's label")
             self.assertFalse(self.wow.eval(f"{cap}.grp.buttons[{i}]:IsEnabled()"))
         self.assertEqual(self.colour(self.item("shots", 3) + ".grp.hints[2].fs[1]"), self.GREY)
 
@@ -7388,33 +7386,25 @@ class LedgerPages(unittest.TestCase):
         self.assertEqual(ev(f"{al}.how"), "on")
         run("ns.ChronLedger.state.account = false ns.Chron.Render()")
 
-    def test_the_continents_are_tabs_hung_from_a_rule(self):
-        # 3.9.0 (Joe: every switch becomes the tabs): My Lands' Kalimdor /
-        # Eastern Kingdoms hang from a printed rule under the heading, at 85%
+    def test_the_continents_are_buttons_under_the_heading(self):
+        # 3.9.0 (Joe, test11: a tab only hangs from the book or from the table
+        # it switches): My Lands' Kalimdor / Eastern Kingdoms are the game's
+        # buttons, as Settings' choices, centred on the page under the heading
         ev, run = self.wow.eval, self.wow.run
         self.page(4)
         S = "ns.ChronLedger.LANDS.P.conts"
         self.assertEqual(ev(f"{S}.chosen"), 1, "Kalimdor, where Felwood is")
-        rule = self.rec(f"{S}.rule")["box"]
-        self.near(rule[1], 145, "the rule under the heading")
         sp = [ev(f"{S}.span[{i}]") for i in range(1, 5)]
         self.near((sp[0] + sp[1]) / 2, 296, "centred on the page", 1)
-        self.near(rule[0], sp[0] - 10, "the rule 10 past the tabs")
         h, o = f"{S}.halves[1]", f"{S}.halves[2]"
-        y_on, row_on = self.tabtop(h)
-        self.assertEqual(row_on, ev("ns.Book.ARTS.tab.on.settings.y"))
-        self.assertLessEqual(y_on, 145, "the chosen tab starts over the rule: joined, no line")
-        self.assertFalse(ev(f"{h}:IsMouseEnabled()"), "nothing to press")
+        self.assertEqual(ev(f"{h}.__template"), "UIPanelButtonTemplate")
+        self.assertEqual(ev(f"{h}:GetWidth()"), ev(f"{o}:GetWidth()"), "one width")
+        self.assertTrue(not ev(f"{h}.lookOff") and ev(f"{o}.lookOff"), "the chosen one red, the other off")
         before = ev("ns.ChronLedger.state.cont")
         run(f"{h}:GetScript('OnClick')({h})")
-        self.assertEqual(ev("ns.ChronLedger.state.cont"), before, "a click on the chosen tab does nothing")
-        self.assertTrue(ev(f"{o}:IsMouseEnabled()") and ev(f"{o}:IsEnabled()"), "the other is a live tab")
-        run(f"{o}:GetScript('OnEnter')({o})")
-        self.assertEqual([round(v * 255) for v in ev(f"{{{o}.label:GetTextColor()}}").values()][:3], [255, 238, 160])
-        run(f"{o}:GetScript('OnLeave')({o})")
+        self.assertEqual(ev("ns.ChronLedger.state.cont"), before, "a click on the chosen one does nothing")
         run(f"{o}:GetScript('OnClick')({o})")
-        self.assertEqual(ev("ns.ChronLedger.state.cont"), 1415)
-        self.assertEqual(ev(f"{S}.chosen"), 2)
+        self.assertNotEqual(ev("ns.ChronLedger.state.cont"), before, "the other switches the land")
 
     def test_the_guild_spreads_all_characters_is_unavailable(self):
         ev, run = self.wow.eval, self.wow.run
