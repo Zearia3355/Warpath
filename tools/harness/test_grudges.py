@@ -115,6 +115,113 @@ class Grudges(unittest.TestCase):
                  ns.Foes.NoteAttacker("nameplate1") ns.OnDeath()""")
         self.assertEqual(self.offers(w), ["Bobby-Smooth"])
 
+    # -- everyone on you (3.9.0: Joe died to two and was offered one) -----
+    def two_on_you(self, w, plate_first="Vexalla", plate_last="Shade", plate_class="WARLOCK"):
+        """You fight Radax (your target) while a second enemy's nameplate has you targeted; then you die."""
+        w.run(f"""__H.units.target = {{ first = "Radax", last = "Luxar", class = "ROGUE", foe = true }}
+                 ns.Foes.Track() __H.units.target = nil
+                 __H.units.nameplate1 = {{ first = "{plate_first}", last = "{plate_last}", class = "{plate_class}", foe = true }}
+                 __H.units.nameplate1target = {{ first = "T", last = "T", is = "player" }}
+                 C_NamePlate.GetNamePlates = function() return {{ {{ namePlateUnitToken = "nameplate1" }} }} end
+                 ns.OnDeath()""")
+
+    def test_everyone_on_you_is_offered_the_killer_first(self):
+        w = boot()
+        self.two_on_you(w)
+        self.assertEqual(self.offers(w), ["Radax-Luxar", "Vexalla-Shade"])
+        self.assertEqual(w.eval("ns.Grudge.Offers()[1].g"), w.eval("ns.Grudge.Offers()[2].g"), "one death")
+        self.assertIsNotNone(w.eval("ns.Grudge.Offers()[1].g"))
+        line = [c for c in w.chat if "Answer on the war table" in c]
+        self.assertEqual(len(line), 1, "one chat line for the death")
+        self.assertIn("Radax Luxar killed you", line[0])
+        self.assertIn("with Vexalla Shade", line[0])
+        self.assertIn("to hold grudges", line[0])
+        self.assertEqual(w.eval('WarpathGlobal.killers["Vexalla-Shade"]'), 1, "each counts the death")
+
+    def test_one_enemy_alone_is_offered_as_before(self):
+        w = boot()
+        w.run("""__H.units.target = { first = "Radax", last = "Luxar", class = "ROGUE", foe = true }
+                 ns.Foes.Track() __H.units.target = nil ns.OnDeath()""")
+        self.assertEqual(self.offers(w), ["Radax-Luxar"])
+        self.assertIsNone(w.eval("ns.Grudge.Offers()[1].g"))
+        self.assertIsNone(w.eval("ns.Grudge.Offers()[1].with"))
+
+    def test_an_enemy_fought_long_before_the_death_is_left_out(self):
+        w = boot()
+        w.run("""__H.units.target = { first = "Old", last = "Foe", class = "MAGE", foe = true }
+                 ns.Foes.Track() __H.units.target = nil""")
+        w.advance(15)
+        self.two_on_you(w)
+        self.assertNotIn("Old-Foe", self.offers(w))
+
+    def test_at_most_four_are_offered_for_one_death(self):
+        w = boot()
+        for i in range(6):
+            w.run(f"""__H.units.target = {{ first = "Foe{i}", last = "Many", class = "MAGE", foe = true }}
+                      ns.Foes.Track() __H.units.target = nil""")
+            w.advance(1)
+        w.run("ns.OnDeath()")
+        self.assertEqual(len(self.offers(w)), 4)
+        self.assertEqual(self.offers(w)[0], "Foe5-Many", "the one you were fighting first")
+
+    def test_a_grudge_you_hold_counts_the_death_and_shows_as_held(self):
+        w = boot()
+        w.run('ns.Grudge.Add("Vexalla-Shade", "WARLOCK")')
+        self.two_on_you(w)
+        self.assertEqual(self.offers(w), ["Radax-Luxar"])
+        self.assertEqual(w.eval('ns.Grudge.Get("Vexalla-Shade").deaths'), 1)
+        box = "ns.GrudgeOffer"
+        self.assertEqual(w.eval(f"{box}.title:GetText()"), "Two of them killed you")
+        self.assertEqual(w.eval(f"{box}.rows[2].tag:GetText()"), "already held")
+        self.assertFalse(w.eval(f"{box}.rows[2].check:IsShown() and true or false"))
+        self.assertEqual(w.eval(f"{box}.hold:GetText()"), "Hold 1 grudge")
+
+    def test_the_war_table_holds_everyone_ticked_and_lets_the_rest_go(self):
+        w = boot()
+        self.two_on_you(w)
+        box = "ns.GrudgeOffer"
+        self.assertEqual(w.eval(f"{box}.title:GetText()"), "Two of them killed you")
+        self.assertEqual([w.eval(f"{box}.rows[{i}].name:GetText()") for i in (1, 2)], ["Radax Luxar", "Vexalla Shade"])
+        self.assertEqual(w.eval(f"{box}.rows[1].tag:GetText()"), "60 Rogue")
+        self.assertTrue(w.eval(f"{box}.rows[2].check:GetChecked()"), "everyone ticked (Joe's pick)")
+        self.assertEqual(w.eval(f"{box}.hold:GetText()"), "Hold 2 grudges")
+        self.assertEqual(w.eval(f"{box}.letgo:GetText()"), "Let them go")
+        w.run(f"local c = {box}.rows[2].check c:SetChecked(false) c:GetScript('OnClick')(c)")
+        self.assertEqual(w.eval(f"{box}.hold:GetText()"), "Hold 1 grudge")
+        w.run(f'{box}.hold:GetScript("OnClick")({box}.hold)')
+        self.assertIsNotNone(w.eval('ns.Grudge.Get("Radax-Luxar")'))
+        self.assertIsNone(w.eval('ns.Grudge.Get("Vexalla-Shade")'))
+        self.assertEqual(self.offers(w), [], "answered")
+        self.assertFalse(w.eval(f"{box}:IsShown() and true or false"))
+        self.assertIn("with Vexalla Shade", w.eval('ns.Grudge.Why(ns.Grudge.Get("Radax-Luxar"))'))
+
+    def test_hold_takes_them_all_and_an_older_death_waits_its_turn(self):
+        w = boot()
+        w.run('__H.die("Boomshakala-Bonedaddy", "PRIEST")')
+        w.advance(30)
+        self.two_on_you(w)
+        box = "ns.GrudgeOffer"
+        self.assertIn("+1 more", w.eval(f"{box}.sub:GetText()"))
+        w.run(f'{box}.hold:GetScript("OnClick")({box}.hold)')
+        self.assertIsNotNone(w.eval('ns.Grudge.Get("Radax-Luxar")'))
+        self.assertIsNotNone(w.eval('ns.Grudge.Get("Vexalla-Shade")'))
+        self.assertEqual(w.eval(f"{box}.name:GetText()"), "Boomshakala Bonedaddy", "back to the one-name panel")
+        self.assertFalse(w.eval(f"{box}.title:IsShown() and true or false"))
+        self.assertEqual(w.eval(f"{box}.hold:GetText()"), "Hold a grudge")
+
+    def test_let_them_go_answers_the_whole_death(self):
+        w = boot()
+        self.two_on_you(w)
+        w.run('ns.GrudgeOffer.letgo:GetScript("OnClick")(ns.GrudgeOffer.letgo)')
+        self.assertEqual(self.offers(w), [])
+        self.assertEqual(w.eval("ns.Grudge.Count()"), 0)
+
+    def test_auto_add_holds_everyone_on_you(self):
+        w = boot()
+        w.run('ns.cfg.grudge.auto = "add"')
+        self.two_on_you(w)
+        self.assertEqual(w.eval("ns.Grudge.Count()"), 2)
+
     # -- your own side ----------------------------------------------------
     def test_the_loot_they_won_is_the_reason(self):
         for line in (f"Garroshi Hellscreami won: {ITEM}",

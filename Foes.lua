@@ -19,6 +19,7 @@ local Foes = { known = {}, last = nil, miss = nil,
     dead = false,                                    -- dead now; PLAYER_DEAD can repeat
     near = {}, allies = {},                          -- full -> when last seen, hostile / friendly players
     dying = {},                                      -- full -> { short, class, at }: enemies seen dead (3.7)
+    fought = {},                                     -- full -> { full, short, class, at }: enemies on you (3.9.0)
     log = {} }                                       -- the last honorable-kill credits, for /warpath debug kills
 
 function Foes.Safe(fn, ...)
@@ -98,7 +99,52 @@ function Foes.Track()
     local full, short, class, hostile = Foes.Read("target")
     if full and hostile == true and Foes.Safe(UnitIsDeadOrGhost, "target") ~= true then
         Foes.last = { full = full, short = short, class = class, at = GetTime() }
+        Foes.Fought(full, short, class)
     end
+end
+
+---------------------------------------------------------------------------
+-- Everyone you were fighting (3.9.0). Joe died to two players and was
+-- offered a grudge on one: the game hides who landed the blow, so Warpath
+-- named only the enemy you were fighting. Now every enemy player you
+-- targeted, or whose nameplate had you targeted, is remembered for a
+-- minute, and a death names all who were on you in its last seconds.
+---------------------------------------------------------------------------
+
+function Foes.Fought(full, short, class)
+    local e = Foes.fought[full]
+    if not e then
+        e = { full = full, short = short }
+        Foes.fought[full] = e
+    end
+    e.class = class or e.class
+    e.at = GetTime()
+end
+
+-- The others on you when you fell: every enemy player fought in the last
+-- C.ASSAIL_WINDOW seconds but `first` (the one named the killer), newest
+-- first, so that with `first` there are at most C.GRUDGE_ASSAILANTS.
+function Foes.Assailants(first)
+    local ok, plates = pcall(C_NamePlate.GetNamePlates)
+    if ok and type(plates) == "table" then          -- who has you targeted right now
+        for _, plate in ipairs(plates) do
+            local unit = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
+            if unit then Foes.NoteAttacker(unit) end
+        end
+    end
+    local now, list = GetTime(), {}
+    local skip = first and ns.Grudge.Plain(first.full)
+    for full, e in pairs(Foes.fought) do
+        if now - e.at <= C.ASSAIL_WINDOW and ns.Grudge.Plain(full) ~= skip and e.short ~= myName then
+            list[#list + 1] = e
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.at ~= b.at then return a.at > b.at end
+        return a.full < b.full
+    end)
+    while #list > C.GRUDGE_ASSAILANTS - 1 do table.remove(list) end
+    return list
 end
 
 local function Victim()
@@ -139,6 +185,7 @@ function Foes.ScanDead()
     for full, d in pairs(Foes.dying) do if now - d.at > 30 then Foes.dying[full] = nil end end
     for full, t in pairs(Foes.near) do if now - t > 60 then Foes.near[full] = nil end end
     for full, t in pairs(Foes.allies) do if now - t > 60 then Foes.allies[full] = nil end end
+    for full, e in pairs(Foes.fought) do if now - e.at > 60 then Foes.fought[full] = nil end end
     local ok, plates = pcall(C_NamePlate.GetNamePlates)
     if not ok or type(plates) ~= "table" then return end
     for _, plate in ipairs(plates) do
@@ -185,7 +232,10 @@ function Foes.NoteAttacker(unit)
     local player = Foes.Safe(UnitIsPlayer, unit)
     if player == true and Foes.Safe(UnitIsUnit, unit .. "target", "player") == true then
         local full, short, class, hostile = Foes.Read(unit)
-        if full and hostile == true then Foes.hunter = { full = full, short = short, class = class, at = GetTime() } end
+        if full and hostile == true then
+            Foes.hunter = { full = full, short = short, class = class, at = GetTime() }
+            Foes.Fought(full, short, class)
+        end
     end
     if player ~= false then return end
     if Foes.Safe(UnitIsUnit, unit .. "target", "player") == true then Foes.NoteCreature(unit) end

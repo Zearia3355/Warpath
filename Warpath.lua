@@ -130,6 +130,8 @@ local C = {
     GRUDGE_SEEN     = 900,     -- a grudge sighting stays named on the map this long
     GRUDGE_LOG      = 30,      -- encounters kept per grudge
     GRUDGE_OFFERS   = 12,      -- offered grudges kept waiting for an answer
+    GRUDGE_ASSAILANTS = 4,     -- most enemies offered for one death (3.9.0)
+    ASSAIL_WINDOW   = 10,      -- an enemy on you this recently shares your death (3.9.0)
     GRUDGE_COMPANY  = 7200,    -- people you grouped with are remembered this long (this session)
     BATTLE_MIN      = 0.6,     -- battle heat (spread, below) under this isn't drawn:
                                -- one kill shows faintly, a lone sighting doesn't

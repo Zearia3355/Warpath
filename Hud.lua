@@ -118,6 +118,10 @@ end
 
 local offerBox
 local OFFER_H = 84
+-- 3.9.0: several enemies on one death (Joe's pick, 2026-12-16): a ticked
+-- row each, answered together. Mock: project files grudge-all-attackers.
+local GROUP_W, HEAD_H, ROW_H = 232, 48, 22
+local COUNT = { "One", "Two", "Three", "Four", "Five", "Six" }
 
 local function CreateOffer(hud)
     local f = CreateFrame("Button", "WarpathGrudgeOffer", UIParent, "BackdropTemplate")
@@ -133,15 +137,15 @@ local function CreateOffer(hud)
     f.skull = f:CreateTexture(nil, "ARTWORK")
     f.skull:SetTexture(C.TEX_SKULL)
     f.skull:SetSize(22, 22)
-    f.skull:SetPoint("TOPLEFT", 10, -9)
-    local function Text(template, x, y, w)
-        local fs = f:CreateFontString(nil, "ARTWORK", template)
+    local function Text(template, x, y, w, parent)
+        local fs = (parent or f):CreateFontString(nil, "ARTWORK", template)
         fs:SetPoint("TOPLEFT", x, y)
         fs:SetWidth(w)
         fs:SetJustifyH("LEFT")
         fs:SetWordWrap(false)
         return fs
     end
+    -- one enemy
     f.name = Text("GameFontNormal", 38, -8, 164)      -- the whole line: names run long
     f.what = Text("GameFontHighlightSmall", 38, -23, 110)
     f.where = Text("GameFontHighlightSmall", 12, -38, 186)
@@ -149,6 +153,41 @@ local function CreateOffer(hud)
     f.more:SetPoint("TOPRIGHT", -12, -23)
     f.where:SetTextColor(0.63, 0.63, 0.63)
     f.more:SetTextColor(0.63, 0.63, 0.63)
+    -- several
+    f.title = Text("GameFontNormal", 40, -11, GROUP_W - 52)
+    f.sub = Text("GameFontHighlightSmall", 40, -28, GROUP_W - 52)
+    f.sub:SetTextColor(0.63, 0.63, 0.63)
+    f.ticked = {}           -- full -> false when you untick them
+    f.rows = {}
+    for i = 1, C.GRUDGE_ASSAILANTS do
+        local row = CreateFrame("Frame", nil, f)
+        row:SetSize(GROUP_W - 24, 18)
+        row:SetPoint("TOPLEFT", 12, -(HEAD_H + (i - 1) * ROW_H))
+        row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+        row.check:SetSize(22, 22)
+        row.check:SetPoint("LEFT", -3, 0)
+        row.check:SetScript("OnClick", function(self)
+            if row.offer then f.ticked[row.offer.full] = self:GetChecked() and true or false end
+            f.Count()
+        end)
+        row.name = Text("GameFontNormal", 24, -2, 112, row)
+        row.tag = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        row.tag:SetPoint("TOPRIGHT", 0, -3)
+        row.tag:SetJustifyH("RIGHT")
+        row.tag:SetTextColor(0.63, 0.63, 0.63)
+        row:EnableMouse(true)
+        row:SetScript("OnEnter", function(self)
+            local o = self.offer
+            if not o then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(ns.DisplayName(o.full), 1, 0.3, 0.2)
+            GameTooltip:AddLine(ns.Grudge.Why({ why = ns.Grudge.Reason(o.full, {}, o), deaths = o.n }) or "", 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", GameTooltip_Hide)
+        row:Hide()
+        f.rows[i] = row
+    end
     local function Answer(label, w, point, x, fn)
         local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
         b:SetSize(w, 20)
@@ -157,22 +196,64 @@ local function CreateOffer(hud)
         b:SetScript("OnClick", function() if f.offer then fn(f.offer) end end)
         return b
     end
-    f.hold = Answer("Hold a grudge", 112, "BOTTOMLEFT", 10, function(o) ns.Grudge.Add(o.full, o.class) end)
-    f.letgo = Answer("Let it go", 74, "BOTTOMRIGHT", -10, function(o) ns.Grudge.Decline(o.full) end)
+    -- Hold: every ticked one; the unticked are let go, so the panel is answered.
+    f.hold = Answer("Hold a grudge", 112, "BOTTOMLEFT", 10, function()
+        local group, ticked = f.group, f.ticked     -- each answer redraws the panel
+        for _, o in ipairs(group) do
+            if ticked[o.full] ~= false then ns.Grudge.Add(o.full, o.class) else ns.Grudge.Decline(o.full) end
+        end
+    end)
+    f.letgo = Answer("Let it go", 74, "BOTTOMRIGHT", -10, function()
+        local group = f.group
+        for _, o in ipairs(group) do ns.Grudge.Decline(o.full) end
+    end)
+    -- the Hold button counts what's ticked
+    function f.Count()
+        if not f.several then return end
+        local n = 0
+        for _, o in ipairs(f.group) do if f.ticked[o.full] ~= false then n = n + 1 end end
+        f.hold:SetText(n == 0 and "Hold none" or ("Hold " .. n .. (n == 1 and " grudge" or " grudges")))
+        f.hold:SetEnabled(n > 0)
+    end
     f:SetScript("OnClick", function() ns.Chronicle.Open(false, "grudges") end)
     f:SetScript("OnEnter", function(self)
         local o = self.offer
         if not o then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(ns.DisplayName(o.full), 1, 0.3, 0.2)
-        GameTooltip:AddLine(ns.Grudge.Why({ why = ns.Grudge.Reason(o.full, {}, o), deaths = o.n }) or "", 1, 1, 1, true)
+        if #self.group > 1 then
+            GameTooltip:AddLine(self.title:GetText(), 1, 0.3, 0.2)
+        else
+            GameTooltip:AddLine(ns.DisplayName(o.full), 1, 0.3, 0.2)
+            GameTooltip:AddLine(ns.Grudge.Why({ why = ns.Grudge.Reason(o.full, {}, o), deaths = o.n }) or "", 1, 1, 1, true)
+        end
         GameTooltip:AddLine("Click: open your grudges", 0.8, 0.8, 0.8)
         GameTooltip:Show()
     end)
     f:SetScript("OnLeave", GameTooltip_Hide)
+    f.group = {}
     f:Hide()
     offerBox = f
     ns.GrudgeOffer = f
+end
+
+local function Layout(f, several)
+    f.several = several
+    for _, fs in ipairs({ f.name, f.what, f.where, f.more }) do fs:SetShown(not several) end
+    f.title:SetShown(several)
+    f.sub:SetShown(several)
+    f.skull:ClearAllPoints()
+    f.skull:SetPoint("TOPLEFT", several and 12 or 10, several and -11 or -9)
+    f.hold:SetWidth(several and 124 or 112)
+    f.letgo:SetWidth(several and 80 or 74)
+    f.hold:ClearAllPoints()
+    f.hold:SetPoint("BOTTOMLEFT", several and 12 or 10, several and 12 or 9)
+    f.letgo:ClearAllPoints()
+    f.letgo:SetPoint("BOTTOMRIGHT", several and -12 or -10, several and 12 or 9)
+    f.letgo:SetText(several and "Let them go" or "Let it go")
+    if not several then
+        f.hold:SetText("Hold a grudge")
+        f.hold:SetEnabled(true)
+    end
 end
 
 function OfferRefresh()
@@ -180,16 +261,62 @@ function OfferRefresh()
     if not f then return end
     local list = ns.Grudge.Offers()
     local o = not S.inInstance and list[1] or nil
+    if not o or not f.offer or o.g ~= f.offer.g or (not o.g and o.full ~= f.offer.full) then f.ticked = {} end
     f.offer = o
     f:SetShown(o ~= nil)
-    if not o then return end
+    if not o then f.group = {} return end
+    f.group = ns.Grudge.Together(o, list)
+    -- those of the same death you already hold a grudge against
+    local held = {}
+    if o.g then
+        local mine = {}
+        for _, x in ipairs(f.group) do mine[ns.Grudge.Plain(x.full)] = true end
+        for _, e in ipairs(o.with or {}) do
+            if not mine[ns.Grudge.Plain(e.full)] and ns.Grudge.Get(e.full) then held[#held + 1] = e end
+        end
+    end
+    local several = #f.group + #held > 1
+    Layout(f, several)
+    local nrows = math.min(#f.group + #held, C.GRUDGE_ASSAILANTS)
+    local h = several and (HEAD_H + nrows * ROW_H + 8 + 20 + 12) or OFFER_H
+    f:SetSize(several and GROUP_W or 210, h)
     -- under the table; over it when there's no room below
     local bottom = S.hud:GetBottom()
     f:ClearAllPoints()
-    if bottom and bottom < OFFER_H + 6 then
+    if bottom and bottom < h + 6 then
         f:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3)
     else
         f:SetPoint("TOPLEFT", S.hud, "BOTTOMLEFT", 0, -3)
+    end
+    local where = (o.z and (MapName(o.z) .. ", ") or "") .. ns.Ago(o.t)
+    for i, row in ipairs(f.rows) do
+        local x = f.group[i] or (several and held[i - #f.group]) or nil
+        row:SetShown(several and x ~= nil)
+        row.offer = nil
+        if several and x then
+            local r, g, b = 1, 0.82, 0
+            if x.class then r, g, b = ns.ClassColor(x.class) end
+            row.name:SetText(ns.DisplayName(x.full))
+            if f.group[i] then
+                row.offer = x
+                row.check:Show()
+                row.check:SetChecked(f.ticked[x.full] ~= false)
+                row.name:SetTextColor(r, g, b)
+                row.tag:SetText(ns.Foes.Describe(x.lv, nil, x.class))
+            else
+                row.check:Hide()
+                row.name:SetTextColor(r * 0.6, g * 0.6, b * 0.6)
+                row.tag:SetText("already held")
+            end
+        end
+    end
+    if several then
+        f.title:SetText((COUNT[#f.group + #held] or tostring(#f.group + #held)) .. " of them killed you")
+        f.sub:SetText(where)
+        f.Count()
+        local rest = #list - #f.group
+        if rest > 0 then f.sub:SetText(where .. "  \194\183  +" .. rest .. " more") end
+        return
     end
     f.name:SetText(ns.DisplayName(o.full))
     local r, g, b = 1, 0.82, 0
@@ -197,7 +324,7 @@ function OfferRefresh()
     f.name:SetTextColor(r, g, b)
     local n = o.n or 1
     f.what:SetText(n == 1 and "killed you" or n == 2 and "killed you twice" or ("killed you " .. n .. " times"))
-    f.where:SetText((o.z and (MapName(o.z) .. ", ") or "") .. ns.Ago(o.t))
+    f.where:SetText(where)
     f.more:SetText(#list > 1 and ("+" .. (#list - 1) .. " more") or "")
 end
 ns.GrudgeOfferRefresh = function() OfferRefresh() end

@@ -110,6 +110,11 @@ Grudges
   put the mouse over them.
 - Anyone who kills you is offered as a grudge, from the first death.
   The offer waits under the war table until you hold it or let it go.
+- Killed by several at once: everyone who was on you in your last ten
+  seconds is offered, not just the one you were fighting (up to four).
+  They share one panel, each with a tick box, all ticked: Hold takes
+  everyone ticked, Let them go answers the lot. An enemy you already
+  hold a grudge on shows as already held, and the death counts for them.
 - Warpath fills in why you hold a grudge: killed you, won a roll, beat
   you in a duel. Write your own note to replace it.
 - Fixed: names you typed in never matched the player. Now they do.

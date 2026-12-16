@@ -266,9 +266,9 @@ function Grudge.OnKill(full, mapID, silent)
     Grudge.Changed()
 end
 
--- killer: the enemy you were fighting when you fell (full name), if known.
-function Grudge.OnDeath(full, class, mapID, streak)
-    if not full then return end
+-- One enemy's share of your death: counted, logged on a grudge you hold, or
+-- offered (waiting at the front of gdb.offers). The offer, when one was made.
+local function Fell(full, class, mapID, streak, with, g)
     local kkey, n = Lookup(gdb.killers, full)
     n = (n or 0) + 1
     gdb.killers[kkey or full] = n
@@ -279,25 +279,62 @@ function Grudge.OnDeath(full, class, mapID, streak)
         local info = Foes.info[full]
         if info then r.lv, r.ra, r.gu = info.lv or r.lv, info.ra or r.ra, info.gu or r.gu end
         Log(r, "d", mapID)
-        Grudge.Changed()
         return
     end
-    local g = cfg.grudge
-    if g.auto == "off" then return end
+    local g_ = cfg.grudge
+    if g_.auto == "off" then return end
     local my = Foes.Safe(UnitLevel, "player")
     local offer = { full = full, class = class, t = time(), z = mapID, n = n, streak = streak and streak >= 3 and streak or nil,
-        lv = (Foes.info[full] or {}).lv, my = type(my) == "number" and my > 0 and my or nil }
-    if n < (g.after or 1) then return end
+        lv = (Foes.info[full] or {}).lv, my = type(my) == "number" and my > 0 and my or nil,
+        g = g, with = with }
+    if n < (g_.after or 1) then return end
     Grudge.TakeOffer(full)      -- a newer death replaces the older offer
     table.insert(gdb.offers, 1, offer)
     while #gdb.offers > C.GRUDGE_OFFERS do table.remove(gdb.offers) end
-    if g.auto == "add" then
+    if g_.auto == "add" then
         Grudge.Add(full, class, "auto")
         return
     end
-    Print(("%s Answer on the war table, or type %s/warpath grudge|r, to hold a grudge.")
-        :format(Grudge.Why({ why = Grudge.Reason(full, { deaths = n }, offer), deaths = n }, ns.DisplayName(full)), C.GOLD))
+    return offer
+end
+
+-- killer: the enemy you were fighting when you fell (full name), if known.
+-- others (3.9.0): the rest who were on you, { full, class } each
+-- (Foes.Assailants); each shares the death and is offered with the killer.
+function Grudge.OnDeath(full, class, mapID, streak, others)
+    if not full then return end
+    local all = { { full = full, class = class } }
+    for _, e in ipairs(others or {}) do all[#all + 1] = { full = e.full, class = e.class } end
+    -- one death: its offers answered together on the war table
+    local g = #all > 1 and (time() .. ":" .. Plain(full)) or nil
+    local made = {}
+    for i = #all, 1, -1 do      -- the killer last, so their offer is in front
+        local with
+        if g then
+            with = {}
+            for j, e in ipairs(all) do
+                if j ~= i then with[#with + 1] = { full = e.full, class = e.class } end
+            end
+        end
+        local o = Fell(all[i].full, all[i].class, mapID, streak, with, g)
+        if o then table.insert(made, 1, o) end
+    end
     Grudge.Changed()
+    local o = made[1]
+    if not o then return end
+    Print(("%s Answer on the war table, or type %s/warpath grudge|r, to hold %s.")
+        :format(Grudge.Why({ why = Grudge.Reason(o.full, { deaths = o.n }, o), deaths = o.n }, ns.DisplayName(o.full)),
+            C.GOLD, #made > 1 and "grudges" or "a grudge"))
+end
+
+-- The offers made for the same death as o, o's first, in the order they wait.
+function Grudge.Together(o, list)
+    if not o.g then return { o } end
+    local group = {}
+    for _, x in ipairs(list or Grudge.Offers()) do
+        if x.g == o.g then group[#group + 1] = x end
+    end
+    return group
 end
 
 ---------------------------------------------------------------------------
@@ -495,7 +532,8 @@ end
 -- k: "kill" (they killed you), "won" (loot), "duel", "group", or nil: nothing known.
 function Grudge.Reason(full, r, offer)
     if offer then
-        return { k = "kill", t = offer.t, z = offer.z, lv = offer.lv, my = offer.my, streak = offer.streak }
+        return { k = "kill", t = offer.t, z = offer.z, lv = offer.lv, my = offer.my, streak = offer.streak,
+            with = offer.with }
     end
     local e = Grudge.Company(full)
     if e then
@@ -527,6 +565,12 @@ function Grudge.Why(r, who)
     local at = place and (" in " .. place) or ""
     if w.k == "kill" then
         s = "killed you" .. at
+        if w.with and #w.with > 0 then      -- 3.9.0: "with Vexalla and Grimgor"
+            local names = {}
+            for _, e in ipairs(w.with) do names[#names + 1] = ns.DisplayName(e.full) end
+            local last = table.remove(names)
+            s = s .. " with " .. (#names > 0 and (table.concat(names, ", ") .. " and ") or "") .. last
+        end
         if (r.deaths or 0) > 1 then s = s .. ", " .. r.deaths .. " times now" end
         if w.streak then s = s .. ", ending a streak of " .. w.streak end
         if w.lv == -1 then s = s .. ", far above your level"

@@ -889,7 +889,8 @@ local function OnDeath()
         end
         ns.CampaignDeath({ n = killer and killer.short, c = killer and killer.class, f = killer and killer.full,
             lv = ki.lv, ra = ki.ra, gu = ki.gu, z = mapID, x = m and m[1], y = m and m[2], t = time() }, streak)
-        if killer then ns.Grudge.OnDeath(killer.full, killer.class, mapID, streak) end
+        -- 3.9.0: and everyone else who was on you (Joe: killed by two, offered one)
+        if killer then ns.Grudge.OnDeath(killer.full, killer.class, mapID, streak, Foes.Assailants(killer)) end
         local fields = Feats.DeathFields(killer and killer.full, streak)
         -- your own death in chat, worded as your guild sees it (3.7.6)
         if cfg.selfChat then
