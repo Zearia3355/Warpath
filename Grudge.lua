@@ -12,28 +12,51 @@ ns.OnBind(function() db, gdb, cfg = ns.db, ns.gdb, ns.cfg end)
 
 local Grudge = {}
 local alerted = {}      -- full -> GetTime() of the last sighting alert
-local offered = {}      -- full -> true once offered this session
-local pending           -- { full, class, at }: the last grudge offered in chat
 local live = {}         -- full -> { full, short, class, mapID, x, y, t } recent sightings, for the map
 
 local function Short(full) return (full:gsub("%-.*$", "")) end
 Grudge.Short = Short
 
--- Case-insensitive lookup; returns the stored key and the record.
-local function Find(full)
-    if not full or not gdb then return end
-    local r = gdb.kos[full]
-    if r then return full, r end
-    local low = full:lower()
-    for k, v in pairs(gdb.kos) do
-        if k:lower() == low then return k, v end
+-- The same player comes in several spellings: the game's units say
+-- "Savage-Druiduser", a typed name was stored as "Xaryu Forever-" (so a
+-- sighting never matched it), chat says "Xaryu Forever", and a realm id can
+-- follow. One form to compare by: "xaryu forever". Saved keys stay as they are.
+local plain = {}        -- any spelling -> that form
+local function Plain(full)
+    local p = plain[full]
+    if not p then
+        p = (ns.DisplayName(full) or full):lower()
+        plain[full] = p
     end
+    return p
+end
+Grudge.Plain = Plain
+
+-- The entry of t under any spelling of the name; the stored key and value.
+local function Lookup(t, full)
+    if not full or not t then return end
+    if t[full] ~= nil then return full, t[full] end
+    local p = Plain(full)
+    for k, v in pairs(t) do
+        if Plain(k) == p then return k, v end
+    end
+end
+
+local function Find(full)
+    if gdb then return Lookup(gdb.kos, full) end
+end
+
+-- The game's own spelling of a typed name: "Xaryu Forever" -> "Xaryu-Forever".
+local function UnitForm(full)
+    local first, last = (ns.DisplayName(full) or full):match("^(%S+)%s+(%S+)$")
+    return first and (first .. "-" .. last) or full
 end
 
 -- 3.5: a grudge was just the time it was added; now it's a record.
 function Grudge.Upgrade()
     gdb.kos = gdb.kos or {}
     gdb.killers = gdb.killers or {}
+    gdb.offers = gdb.offers or {}
     for k, v in pairs(gdb.kos) do
         if type(v) ~= "table" then
             gdb.kos[k] = { added = tonumber(v) or time(), kills = 0, deaths = 0, settled = 0, log = {} }
@@ -83,19 +106,27 @@ end
 function Grudge.Add(full, class, how)
     local key, r = Find(full)
     if r then
-        Print("you already hold a grudge against " .. Short(key) .. ".")
+        Print("you already hold a grudge against " .. ns.DisplayName(key) .. ".")
         return r
     end
+    full = UnitForm(full)
+    local offer = Grudge.TakeOffer(full)
+    local seen = Grudge.Company(full)
+    class = class or (offer and offer.class) or (seen and seen.class)
     if type(class) ~= "string" then class = type(Foes.known[full]) == "string" and Foes.known[full] or nil end
-    local info = Foes.info[full] or {}
+    local info = Foes.info[full] or seen or {}
+    local _, kills = Lookup(db.victims, full)
+    local _, deaths = Lookup(gdb.killers, full)
     r = { added = time(), class = class, lv = info.lv, ra = info.ra, gu = info.gu,
-        kills = (db.victims and db.victims[full]) or 0,
-        deaths = gdb.killers[full] or 0, settled = 0, log = {}, auto = how == "auto" or nil }
+        kills = kills or 0, deaths = deaths or 0, settled = 0, log = {}, auto = how == "auto" or nil }
+    r.side = Grudge.IsOwn(full) and Grudge.MySide() or offer and ns.faction.foe or Grudge.SideOfRace(info.ra)
+    r.why = Grudge.Reason(full, r, offer)
     gdb.kos[full] = r
     Log(r, how == "auto" and "a" or "g")
-    if pending and pending.full == full then pending = nil end
-    Print(("%s %s%s|r. You'll be told when you see them.")
-        :format(how == "auto" and "grudge added automatically against" or "you now hold a grudge against", C.GOLD, Short(full)))
+    local why = Grudge.Why(r)
+    Print(("%s %s%s|r.%s You'll be told when you see them.")
+        :format(how == "auto" and "grudge added automatically against" or "you now hold a grudge against", C.GOLD,
+            ns.DisplayName(full), why and (" " .. why) or ""))
     Grudge.Changed()
     return r
 end
@@ -103,12 +134,12 @@ end
 function Grudge.Forgive(full)
     local key = Find(full)
     if not key then
-        Print("no grudge against " .. Short(full) .. " to forgive.")
+        Print("no grudge against " .. ns.DisplayName(full) .. " to forgive.")
         return
     end
     gdb.kos[key] = nil
     live[key] = nil
-    Print("you forgive " .. Short(key) .. ". Their name is struck off.")
+    Print("you forgive " .. ns.DisplayName(key) .. ". Their name is struck off.")
     Grudge.Changed()
 end
 
@@ -126,6 +157,7 @@ end
 function Grudge.OnSighted(full, short, class)
     local key, r = Find(full)
     if not r then return end
+    r.side = ns.faction.foe ~= "Neutral" and ns.faction.foe or r.side    -- the game says they're an enemy, whatever we thought
     if class and not r.class then r.class = class end
     local info = Foes.info[full]
     if info then r.lv, r.ra, r.gu = info.lv or r.lv, info.ra or r.ra, info.gu or r.gu end
@@ -142,9 +174,82 @@ function Grudge.OnSighted(full, short, class)
     if g.alert and (not alerted[key] or GetTime() - alerted[key] > (g.again or 1) * 60) then
         alerted[key] = GetTime()
         local hist = Grudge.History(r)
-        Notice("Grudge sighted: " .. (short or Short(key)) .. (mapID and (" \226\128\148 " .. MapName(mapID)) or "")
+        Notice("Grudge sighted: " .. ns.DisplayName(key) .. (mapID and (" \226\128\148 " .. MapName(mapID)) or "")
             .. (hist ~= "" and (" \194\183 " .. hist) or ""), 1, 0.5, 0)
         Sound("READY_CHECK", 8960)
+    end
+end
+
+-- Your own side, seen on a target, a mouseover or a nameplate: the same
+-- banner and sound as an enemy (Joe, 2026-12-15), but a friend stands about
+-- in town, so "Again after" counts from when they were last seen, not last
+-- told. The game says nothing while nobody points at them and friendly
+-- nameplates are off, so if you're still where you last saw them, it takes
+-- ten minutes before it counts as a new meeting. No map crest.
+local around = {}       -- key -> { at, map, x, y }: the last time one was seen or grouped
+local HERE_YARDS, HERE_TIME = 60, 600
+
+local function Moved(a, mapID, x, y)
+    if not a.map or not mapID then return false end
+    if a.map ~= mapID then return true end
+    local ax, ay = ns.WorldXY(a.map, a.x, a.y)
+    local bx, by = ns.WorldXY(mapID, x, y)
+    if ax and bx then return (ax - bx) ^ 2 + (ay - by) ^ 2 > HERE_YARDS * HERE_YARDS end
+    return (a.x - x) ^ 2 + (a.y - y) ^ 2 > 0.02 * 0.02
+end
+
+-- Notes them as here now; true if they were already around.
+local function StillAround(key)
+    local a, now = around[key], GetTime()
+    local mapID, x, y = PlayerPos()
+    around[key] = { at = now, map = mapID, x = x, y = y }
+    if not a then return false end
+    local again = (cfg.grudge.again or 1) * 60
+    if not Moved(a, mapID, x, y) then again = math.max(again, HERE_TIME) end
+    return now - a.at <= again
+end
+
+local grouped = {}      -- Plain name -> their full name: in the group now, so an arrival is told once
+
+function Grudge.OnFriend(full, class)
+    local key, r = Find(full)
+    if not r then return end
+    r.side = Grudge.MySide() or r.side
+    if class and not r.class then r.class = class end
+    local info = Foes.info[full]
+    if info then r.lv, r.ra, r.gu = info.lv or r.lv, info.ra or r.ra, info.gu or r.gu end
+    local mapID, x, y = PlayerPos()
+    if mapID then r.seen = { t = time(), z = mapID, x = x, y = y } end
+    if StillAround(key) or grouped[Plain(full)] then return end
+    local last = r.log[#r.log]
+    if not (last and last.k == "s" and time() - last.t < 600) then Log(r, "s", mapID) end
+    if cfg.grudge.alert then
+        Notice("Grudge sighted: " .. ns.DisplayName(key) .. (mapID and (" \226\128\148 " .. MapName(mapID)) or "")
+            .. " \194\183 your own side", 1, 0.5, 0)
+        Sound("READY_CHECK", 8960)
+    end
+end
+
+-- Any unit the game shows: is it a grudge on your own side?
+function Grudge.SeeFriend(unit)
+    local full = Foes.Safe(UnitIsPlayer, unit) and FullName(unit)
+    if not full or not Find(full) or not Grudge.OwnSide(unit) then return false end
+    local ok, _, class = pcall(UnitClass, unit)
+    Foes.Note(unit, full)
+    Grudge.OnFriend(full, ok and type(class) == "string" and not ns.Secret(class) and class or nil)
+    return true
+end
+
+-- Every few seconds: whoever is still in view is still around (no event says so).
+function Grudge.Watch()
+    if S.inInstance or not S.ready or not next(gdb.kos) then return end
+    Grudge.SeeFriend("target")
+    Grudge.SeeFriend("mouseover")
+    local ok, plates = pcall(C_NamePlate.GetNamePlates)
+    if not ok or type(plates) ~= "table" then return end
+    for _, plate in ipairs(plates) do
+        local unit = plate.namePlateUnitToken or (type(plate.UnitFrame) == "table" and plate.UnitFrame.unit)
+        if unit then Grudge.SeeFriend(unit) end
     end
 end
 
@@ -155,17 +260,18 @@ function Grudge.OnKill(full, mapID, silent)
     r.kills, r.settled = r.kills + 1, r.settled + 1
     Log(r, "k", mapID)
     if not silent then
-        Print(("grudge against %s settled%s."):format(Short(key),
+        Print(("grudge against %s settled%s."):format(ns.DisplayName(key),
             r.settled > 1 and (" (" .. r.settled .. " times now)") or ""))
     end
     Grudge.Changed()
 end
 
 -- killer: the enemy you were fighting when you fell (full name), if known.
-function Grudge.OnDeath(full, class, mapID)
+function Grudge.OnDeath(full, class, mapID, streak)
     if not full then return end
-    local n = (gdb.killers[full] or 0) + 1
-    gdb.killers[full] = n
+    local kkey, n = Lookup(gdb.killers, full)
+    n = (n or 0) + 1
+    gdb.killers[kkey or full] = n
     local key, r = Find(full)
     if r then
         r.deaths = r.deaths + 1
@@ -177,21 +283,270 @@ function Grudge.OnDeath(full, class, mapID)
         return
     end
     local g = cfg.grudge
-    if g.auto == "off" or n < (g.after or 3) then return end
+    if g.auto == "off" then return end
+    local my = Foes.Safe(UnitLevel, "player")
+    local offer = { full = full, class = class, t = time(), z = mapID, n = n, streak = streak and streak >= 3 and streak or nil,
+        lv = (Foes.info[full] or {}).lv, my = type(my) == "number" and my > 0 and my or nil }
+    if n < (g.after or 1) then return end
+    Grudge.TakeOffer(full)      -- a newer death replaces the older offer
+    table.insert(gdb.offers, 1, offer)
+    while #gdb.offers > C.GRUDGE_OFFERS do table.remove(gdb.offers) end
     if g.auto == "add" then
         Grudge.Add(full, class, "auto")
-    elseif not offered[full] then
-        offered[full] = true
-        pending = { full = full, class = class, at = GetTime() }
-        Print(("%s has killed you %d times. Click the skull on the war table, or type %s/warpath grudge|r, to hold a grudge against them.")
-            :format(Short(full), n, C.GOLD))
-        if ns.GrudgeButtonRefresh then ns.GrudgeButtonRefresh() end
+        return
+    end
+    Print(("%s Answer on the war table, or type %s/warpath grudge|r, to hold a grudge.")
+        :format(Grudge.Why({ why = Grudge.Reason(full, { deaths = n }, offer), deaths = n }, ns.DisplayName(full)), C.GOLD))
+    Grudge.Changed()
+end
+
+---------------------------------------------------------------------------
+-- Offers: enemies who killed you and whom you hold nothing against yet.
+-- Saved (gdb.offers, newest first), so one waits until you take it or let
+-- it go; until 3.8.6 it was one chat line, good for ten minutes.
+---------------------------------------------------------------------------
+
+function Grudge.TakeOffer(full)
+    local p = Plain(full)
+    for i, o in ipairs(gdb.offers) do
+        if Plain(o.full) == p then return table.remove(gdb.offers, i) end
     end
 end
 
--- The grudge last offered in chat, if it's still recent (10 minutes).
-function Grudge.Pending()
-    if pending and GetTime() - pending.at < 600 and not Find(pending.full) then return pending end
+-- Let one go: not offered again until they kill you again.
+function Grudge.Decline(full)
+    if Grudge.TakeOffer(full) then Grudge.Changed() end
+end
+
+-- What's waiting, newest first.
+function Grudge.Offers()
+    local list = {}
+    if cfg.grudge.auto == "offer" then
+        for _, o in ipairs(gdb.offers) do
+            if not Find(o.full) then list[#list + 1] = o end
+        end
+    end
+    return list
+end
+
+function Grudge.Pending() return Grudge.Offers()[1] end
+
+---------------------------------------------------------------------------
+-- Your own side: who you were grouped with, what they won, who beat you in
+-- a duel. Memory only, for the reason a grudge starts with.
+---------------------------------------------------------------------------
+
+local company = {}      -- Plain name -> { full, class, lv, ra, gu, t, place, inside, won = { item, choice }, duel }
+
+function Grudge.Company(full)
+    local e = company[Plain(full)]
+    if e and time() - e.t <= C.GRUDGE_COMPANY then return e end
+end
+
+local function Meet(full)
+    local e = company[Plain(full)]
+    if not e then
+        e = { full = full }
+        company[Plain(full)] = e
+    end
+    e.t = time()
+    return e
+end
+
+-- The faction a grudge belongs to is saved by name (r.side), never as "my
+-- own": the list is shared by all your characters, who may be on both sides.
+function Grudge.MySide()
+    local side = Foes.Safe(UnitFactionGroup, "player")
+    return side ~= "Neutral" and side or nil
+end
+
+local RACES = { Human = "Alliance", Dwarf = "Alliance", ["Night Elf"] = "Alliance", Gnome = "Alliance",
+    Orc = "Horde", Undead = "Horde", Scourge = "Horde", Tauren = "Horde", Troll = "Horde" }
+function Grudge.SideOfRace(race) return race and RACES[race] end
+
+-- "Horde" or "Alliance". A name nobody has met yet counts as an enemy, as
+-- every grudge did before; the first meeting corrects it.
+function Grudge.Side(r)
+    return r.side or Grudge.SideOfRace(r.ra) or ns.faction.foe
+end
+
+function Grudge.Own(r) return Grudge.Side(r) == Grudge.MySide() end
+
+-- Same faction as you: by the unit if we have one, by having grouped or duelled.
+function Grudge.IsOwn(full)
+    if Grudge.Company(full) then return true end
+    local unit = "target"
+    local t = Foes.Safe(UnitExists, unit) and FullName(unit)
+    if not t or Plain(t) ~= Plain(full) then return false end
+    return Grudge.OwnSide(unit)
+end
+
+-- A duel makes a friend attackable, so this asks the faction, not "can I hit them".
+function Grudge.OwnSide(unit)
+    local theirs = Foes.Safe(UnitFactionGroup, unit)
+    return theirs ~= nil and theirs == Foes.Safe(UnitFactionGroup, "player")
+end
+
+-- The group changed, or you walked into an instance with it.
+function Grudge.OnGroup()
+    local n = GetNumGroupMembers and Foes.Safe(GetNumGroupMembers) or 0
+    local raid = IsInRaid and Foes.Safe(IsInRaid)
+    local now = {}
+    local place = Foes.Safe(GetRealZoneText or GetZoneText)
+    for i = 1, raid and n or n - 1 do
+        local unit = (raid and "raid" or "party") .. i
+        local full = Foes.Safe(UnitExists, unit) and not Foes.Safe(UnitIsUnit, unit, "player") and FullName(unit)
+        if full then
+            local p = Plain(full)
+            now[p] = full
+            local e = Meet(full)
+            local ok, _, class = pcall(UnitClass, unit)
+            if ok and type(class) == "string" and not ns.Secret(class) then e.class = class end
+            Foes.Note(unit, full)
+            local info = Foes.info[full] or {}
+            e.lv, e.ra, e.gu = info.lv, info.ra, info.gu
+            if type(place) == "string" and place ~= "" then
+                if S.inInstance or not e.inside then e.place, e.inside = place, S.inInstance or nil end
+            end
+            local key, r = Find(full)
+            if r and not grouped[p] then Grudge.OnJoined(key, r) end
+        end
+    end
+    -- someone who just left is still around, not a new sighting
+    for p, full in pairs(grouped) do
+        local key = not now[p] and Find(full)
+        if key then StillAround(key) end
+    end
+    grouped = now
+end
+
+function Grudge.OnJoined(key, r)
+    r.side = Grudge.MySide()
+    local seen = StillAround(key)
+    local last = r.log[#r.log]
+    if not (last and last.k == "p" and time() - last.t < 600) then Log(r, "p", (PlayerPos())) end
+    if cfg.grudge.alert then
+        local name, why = ns.DisplayName(key), Grudge.Told(r)
+        Print(("%s%s|r is in your group. You hold a grudge against them%s"):format(C.GOLD, name, why and (": " .. why) or "."))
+        if not seen then        -- a sighting just now already sounded
+            if cfg.announce then Notice("A grudge in your group: " .. name, 1, 0.5, 0) end
+            Sound("READY_CHECK", 8960)
+        end
+    end
+    Grudge.Changed()
+end
+
+-- The client's own wording as a pattern, its names and numbers captured
+-- ("%s won: %s"). Nil when this client hasn't the string.
+local function Pattern(fmt)
+    if type(fmt) ~= "string" or fmt == "" then return end
+    fmt = fmt:gsub("|HlootHistory:.-|h.-|h:?%s*", "")
+    fmt = fmt:gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0")
+    fmt = fmt:gsub("%%%%?%d*%%?%$?s", "(.-)"):gsub("%%%%?%d*%%?%$?d", "(%%d+)")
+    return "^" .. fmt .. "$"
+end
+
+local WON = { { "LOOT_ROLL_WON_NO_SPAM_NEED", "Need" }, { "LOOT_ROLL_WON_NO_SPAM_GREED", "Greed" }, { "LOOT_ROLL_WON" } }
+local wonPat
+
+-- "Garroshi won: [Robe]": remembered, newest only.
+function Grudge.OnLoot(text)
+    if type(text) ~= "string" or ns.Secret(text) then return end
+    if not wonPat then
+        wonPat = {}
+        for _, w in ipairs(WON) do
+            local p = Pattern(_G[w[1]])
+            if p then wonPat[#wonPat + 1] = { p, w[2] } end
+        end
+    end
+    local bare = text:gsub("|HlootHistory:[^|]*|h.-|h:?%s*", "")
+    local item = bare:match("|Hitem:.-|h(%[.-%])|h")
+    if not item then return end
+    for _, w in ipairs(wonPat) do
+        for _, cap in ipairs({ bare:match(w[1]) }) do
+            local who = not cap:find("|Hitem:", 1, true) and cap:gsub("|Hplayer:.-|h%[?(.-)%]?|h", "%1")
+            local e = who and company[Plain(who)]
+            if e then
+                e.t, e.won = time(), { item = item, choice = w[2] }
+                return
+            end
+        end
+    end
+end
+
+local duelPat
+
+-- "Bob Smith has defeated You in a duel" (the game prints both names).
+function Grudge.OnSystem(text)
+    if type(text) ~= "string" or ns.Secret(text) then return end
+    duelPat = duelPat or Pattern(DUEL_WINNER_KNOCKOUT) or false
+    if not duelPat then return end
+    local winner, loser = text:match(duelPat)
+    if not loser then return end
+    local me = Plain(ns.myFull or "")
+    if Plain(loser) == me or loser == ns.myName then Meet(UnitForm(winner)).duel = true end
+end
+
+---------------------------------------------------------------------------
+-- Why: what Warpath knew when the grudge was made. Kept as facts (r.why)
+-- and worded here; a note of yours is said instead (Grudge.Told).
+---------------------------------------------------------------------------
+
+-- k: "kill" (they killed you), "won" (loot), "duel", "group", or nil: nothing known.
+function Grudge.Reason(full, r, offer)
+    if offer then
+        return { k = "kill", t = offer.t, z = offer.z, lv = offer.lv, my = offer.my, streak = offer.streak }
+    end
+    local e = Grudge.Company(full)
+    if e then
+        local w = { k = e.won and "won" or e.duel and "duel" or "group", t = e.t, place = e.place }
+        if e.won then w.item, w.choice = e.won.item, e.won.choice end
+        return w
+    end
+    -- killed by them before: the last death on this character's map that names them
+    if (r.deaths or 0) > 0 then
+        local best
+        for mapID, z in pairs(db.maps) do
+            for _, m in ipairs(z.marks or {}) do
+                if m[4] == "death" and m.kf and Plain(m.kf) == Plain(full) and (not best or m[3] > best.t) then
+                    best = { k = "kill", t = m[3], z = mapID, lv = m.lv, my = m.my }
+                end
+            end
+        end
+        return best or { k = "kill" }
+    end
+end
+
+-- The reason in words, or nil. who: their name in front ("Radax Luxar
+-- killed you..."), else it starts with the verb ("Killed you...").
+function Grudge.Why(r, who)
+    local w = r.why
+    if not w then return end
+    local s
+    local place = w.place or (w.z and MapName(w.z))
+    local at = place and (" in " .. place) or ""
+    if w.k == "kill" then
+        s = "killed you" .. at
+        if (r.deaths or 0) > 1 then s = s .. ", " .. r.deaths .. " times now" end
+        if w.streak then s = s .. ", ending a streak of " .. w.streak end
+        if w.lv == -1 then s = s .. ", far above your level"
+        elseif w.lv and w.my and w.lv - w.my >= 5 then s = s .. ", " .. (w.lv - w.my) .. " levels above you" end
+    elseif w.k == "won" then
+        s = "won " .. (w.item or "loot") .. (w.choice and (" on " .. w.choice) or "") .. at
+    elseif w.k == "duel" then
+        s = "beat you in a duel"
+    elseif w.k == "group" then
+        s = "was in your group" .. at
+    else
+        return
+    end
+    return (who and (who .. " " .. s) or (s:gsub("^%l", string.upper))) .. "."
+end
+
+-- What to say about them: your note if you wrote one, else what Warpath knows.
+function Grudge.Told(r)
+    if r.note and r.note ~= "" then return r.note end
+    return Grudge.Why(r)
 end
 
 -- Recent grudge sightings, for the map.

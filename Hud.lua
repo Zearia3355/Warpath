@@ -99,7 +99,9 @@ local function GrudgeAction()
     if offer then return "add", offer.full, ns.Grudge.Short(offer.full) end
 end
 
+local OfferRefresh
 local function GrudgeButtonRefresh()
+    OfferRefresh()
     if not gbtn then return end
     local action = GrudgeAction()
     gbtn.icon:SetDesaturated(action == nil)
@@ -108,7 +110,100 @@ local function GrudgeButtonRefresh()
     if gbtn:IsMouseOver() and gbtn:GetScript("OnEnter") then gbtn:GetScript("OnEnter")(gbtn) end
 end
 
+---------------------------------------------------------------------------
+-- An offered grudge, in a panel under the war table until you answer it
+-- (Joe's pick, 2026-12-15; before, it was one chat line). It shows where the
+-- war table is even with the table switched off, so it can't be missed.
+---------------------------------------------------------------------------
+
+local offerBox
+local OFFER_H = 84
+
+local function CreateOffer(hud)
+    local f = CreateFrame("Button", "WarpathGrudgeOffer", UIParent, "BackdropTemplate")
+    f:SetSize(210, OFFER_H)
+    f:SetBackdrop({
+        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true, tileSize = 16, edgeSize = 16,
+        insets = { left = 4, right = 4, top = 4, bottom = 4 },
+    })
+    f:SetBackdropColor(0.05, 0.03, 0.02, 0.85)
+    f:SetBackdropBorderColor(1, 0.82, 0, 0.9)
+    f.skull = f:CreateTexture(nil, "ARTWORK")
+    f.skull:SetTexture(C.TEX_SKULL)
+    f.skull:SetSize(22, 22)
+    f.skull:SetPoint("TOPLEFT", 10, -9)
+    local function Text(template, x, y, w)
+        local fs = f:CreateFontString(nil, "ARTWORK", template)
+        fs:SetPoint("TOPLEFT", x, y)
+        fs:SetWidth(w)
+        fs:SetJustifyH("LEFT")
+        fs:SetWordWrap(false)
+        return fs
+    end
+    f.name = Text("GameFontNormal", 38, -8, 164)      -- the whole line: names run long
+    f.what = Text("GameFontHighlightSmall", 38, -23, 110)
+    f.where = Text("GameFontHighlightSmall", 12, -38, 186)
+    f.more = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    f.more:SetPoint("TOPRIGHT", -12, -23)
+    f.where:SetTextColor(0.63, 0.63, 0.63)
+    f.more:SetTextColor(0.63, 0.63, 0.63)
+    local function Answer(label, w, point, x, fn)
+        local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        b:SetSize(w, 20)
+        b:SetPoint(point, x, 9)
+        b:SetText(label)
+        b:SetScript("OnClick", function() if f.offer then fn(f.offer) end end)
+        return b
+    end
+    f.hold = Answer("Hold a grudge", 112, "BOTTOMLEFT", 10, function(o) ns.Grudge.Add(o.full, o.class) end)
+    f.letgo = Answer("Let it go", 74, "BOTTOMRIGHT", -10, function(o) ns.Grudge.Decline(o.full) end)
+    f:SetScript("OnClick", function() ns.Chronicle.Open(false, "grudges") end)
+    f:SetScript("OnEnter", function(self)
+        local o = self.offer
+        if not o then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(ns.DisplayName(o.full), 1, 0.3, 0.2)
+        GameTooltip:AddLine(ns.Grudge.Why({ why = ns.Grudge.Reason(o.full, {}, o), deaths = o.n }) or "", 1, 1, 1, true)
+        GameTooltip:AddLine("Click: open your grudges", 0.8, 0.8, 0.8)
+        GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", GameTooltip_Hide)
+    f:Hide()
+    offerBox = f
+    ns.GrudgeOffer = f
+end
+
+function OfferRefresh()
+    local f = offerBox
+    if not f then return end
+    local list = ns.Grudge.Offers()
+    local o = not S.inInstance and list[1] or nil
+    f.offer = o
+    f:SetShown(o ~= nil)
+    if not o then return end
+    -- under the table; over it when there's no room below
+    local bottom = S.hud:GetBottom()
+    f:ClearAllPoints()
+    if bottom and bottom < OFFER_H + 6 then
+        f:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3)
+    else
+        f:SetPoint("TOPLEFT", S.hud, "BOTTOMLEFT", 0, -3)
+    end
+    f.name:SetText(ns.DisplayName(o.full))
+    local r, g, b = 1, 0.82, 0
+    if o.class then r, g, b = ns.ClassColor(o.class) end
+    f.name:SetTextColor(r, g, b)
+    local n = o.n or 1
+    f.what:SetText(n == 1 and "killed you" or n == 2 and "killed you twice" or ("killed you " .. n .. " times"))
+    f.where:SetText((o.z and (MapName(o.z) .. ", ") or "") .. ns.Ago(o.t))
+    f.more:SetText(#list > 1 and ("+" .. (#list - 1) .. " more") or "")
+end
+ns.GrudgeOfferRefresh = function() OfferRefresh() end
+
 function ns.CreateGrudgeButton(hud)
+    CreateOffer(hud)
     gbtn = CreateFrame("Button", nil, hud)
     gbtn:SetSize(24, 24)
     gbtn:SetPoint("BOTTOMRIGHT", -9, 9)
@@ -161,6 +256,7 @@ ns.GrudgeButtonRefresh = GrudgeButtonRefresh
 
 function UpdateHUD()
     Campaign.Save()
+    OfferRefresh()      -- "4 min ago" moves on, also with the table hidden
     if not S.hud or not S.hud:IsShown() then return end
     S.hud.rows[1]:SetText(("Kills |cff40ff40%d|r   Deaths |cffff4030%d|r"):format(session.kills, session.deaths))
     S.hud.rows[2]:SetText(("Streak %s%d|r   Best %s%d|r"):format(C.GOLD, session.streak, C.GOLD, db.bestStreak))

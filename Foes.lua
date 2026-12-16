@@ -158,6 +158,7 @@ end
 -- you targeted). Lava, fire and spells can't be told apart: no cause.
 ---------------------------------------------------------------------------
 
+Foes.hunter = nil    -- { full, short, class, at }: the last enemy player seen with you targeted
 Foes.creature = nil  -- { name, kind, at }: the last hostile creature you fought
 Foes.fellAt = -1000  -- the last time you were seen falling
 Foes.mirror = {}     -- "BREATH" / "EXHAUSTION" -> { ends, stopped }
@@ -175,7 +176,12 @@ end
 
 -- A creature on a nameplate that has you targeted.
 function Foes.NoteAttacker(unit)
-    if Foes.Safe(UnitIsPlayer, unit) ~= false then return end
+    local player = Foes.Safe(UnitIsPlayer, unit)
+    if player == true and Foes.Safe(UnitIsUnit, unit .. "target", "player") == true then
+        local full, short, class, hostile = Foes.Read(unit)
+        if full and hostile == true then Foes.hunter = { full = full, short = short, class = class, at = GetTime() } end
+    end
+    if player ~= false then return end
     if Foes.Safe(UnitIsUnit, unit .. "target", "player") == true then Foes.NoteCreature(unit) end
 end
 

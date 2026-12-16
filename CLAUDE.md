@@ -4,7 +4,7 @@ Warpath is a World of Warcraft addon for **WoW Forever** (open-world PvP, Interf
 
 Originally named **Wake** (1.0).
 
-Feature-by-feature behaviour is in `docs/how-it-works.md`; work in progress is in `docs/open-items.md`. Read both before changing a feature. Future work (bugs, enhancements, feature requests, and ideas already declined) is in `docs/backlog.md`: when Joe reports a bug or asks for something that isn't being built now, add it there. Machine-specific paths and character names are in `CLAUDE.local.md`, which is deliberately untracked.
+Feature-by-feature behaviour is in `docs/how-it-works.md`; work in progress is in `docs/open-items.md`. Read both before changing a feature. Future work (bugs, enhancements, feature requests, and ideas already declined) is in `docs/backlog.md`: when Joe reports a bug or asks for something that isn't being built now, add it there. **Keep it honest** (Joe, 2026-12-15): the backlog's "In progress" table and each entry's `Status` must match what exists. Work on a backlog item (a design doc, a branch or worktree, a probe or test build) updates its status in the same turn it starts, naming the branch and the doc; finishing or abandoning it updates or removes the entry. Before reporting the backlog, check `git branch`, `git worktree list` and `docs/design/` against it, because work on a branch is invisible to `main`'s docs. Machine-specific paths and character names are in `CLAUDE.local.md`, which is deliberately untracked.
 
 Migrated from a claude.ai Project on 2026-11-23. Everything before that is in `CHANGELOG.txt` and in the imported release history (see below).
 

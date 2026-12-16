@@ -185,16 +185,16 @@ local function Popups()
     if not StaticPopupDialogs or StaticPopupDialogs.WARPATH_GRUDGE_NAME then return end
     local function EditBoxOf(self) return self.editBox or self.EditBox end
     StaticPopupDialogs.WARPATH_GRUDGE_NAME = {
-        text = "Inscribe a grudge against whom?\n(Name, or Name-Realm)",
+        text = "Inscribe a grudge against whom?\n(First and last name)",
         button1 = "Inscribe", button2 = CANCEL or "Cancel",
         hasEditBox = true, maxLetters = 60,
         OnAccept = function(self)
-            local name = EditBoxOf(self):GetText():gsub("%s", "")
+            local name = EditBoxOf(self):GetText():match("^%s*(.-)%s*$")
             if name ~= "" then ns.Dispatch("grudge " .. name) end
         end,
         EditBoxOnEnterPressed = function(self)
             local parent = self:GetParent()
-            local name = self:GetText():gsub("%s", "")
+            local name = self:GetText():match("^%s*(.-)%s*$")
             if name ~= "" then ns.Dispatch("grudge " .. name) end
             parent:Hide()
         end,

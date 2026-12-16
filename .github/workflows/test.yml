@@ -40,3 +40,4 @@ jobs:
           python tools/harness/test_sync_exchange.py
           python tools/harness/test_logview.py
           python tools/harness/test_allies.py
+          python tools/harness/test_grudges.py

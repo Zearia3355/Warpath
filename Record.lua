@@ -351,6 +351,7 @@ local function See(unit)
     if S.inInstance or not S.ready then return end
     if Foes.Safe(UnitIsDeadOrGhost, unit) == true then return end
     local full, short, class, hostile = Foes.Read(unit)
+    local friend = ns.Grudge.SeeFriend(unit)     -- by faction: a duel makes a friend attackable
     local now = GetTime()
     if hostile == nil and Foes.Safe(UnitIsPlayer, unit) and not UnitInParty(unit) and not UnitInRaid(unit) then
         -- The game won't say whether this player is hostile. For "did a
@@ -363,7 +364,7 @@ local function See(unit)
     lastHostile = now
     if not full then return end
 
-    ns.Grudge.OnSighted(full, short, class)
+    if not friend then ns.Grudge.OnSighted(full, short, class) end
     if InNeutralTown() then return end
 
     if sightSeen[full] and now - sightSeen[full] < C.SIGHT_DEDUPE then return end
@@ -857,6 +858,8 @@ end
 local function OnDeath()
     if S.inInstance then return end
     local recentFoe = Foes.last and GetTime() - Foes.last.at < C.PVP_WINDOW and Foes.last or nil
+    -- never targeted anyone: an enemy whose nameplate had you targeted
+    if not recentFoe and Foes.hunter and GetTime() - Foes.hunter.at < C.PVP_WINDOW then recentFoe = Foes.hunter end
     local pvp = GetTime() - lastHostile < C.PVP_WINDOW or recentFoe or Foes.PlayerNearby()
     -- The killer: the enemy you were fighting (the game hides who landed the blow).
     local killer = pvp and recentFoe or nil
@@ -885,7 +888,7 @@ local function OnDeath()
         end
         ns.CampaignDeath({ n = killer and killer.short, c = killer and killer.class, f = killer and killer.full,
             lv = ki.lv, ra = ki.ra, gu = ki.gu, z = mapID, x = m and m[1], y = m and m[2], t = time() }, streak)
-        if killer then ns.Grudge.OnDeath(killer.full, killer.class, mapID) end
+        if killer then ns.Grudge.OnDeath(killer.full, killer.class, mapID, streak) end
         local fields = Feats.DeathFields(killer and killer.full, streak)
         -- your own death in chat, worded as your guild sees it (3.7.6)
         if cfg.selfChat then

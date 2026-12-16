@@ -654,8 +654,9 @@ local function Half(sw, f, i, onPick, tips)
     sw.halves[i] = h
     return h
 end
-function Foot:Switch(onPick, tips, n)
-    local sw = setmetatable({ foot = self, halves = {}, rim = {}, onPick = onPick, tips = tips }, Switch)
+-- n: parts to make now. ctl: where its centre goes, if not the control slot.
+function Foot:Switch(onPick, tips, n, ctl)
+    local sw = setmetatable({ foot = self, ctl = ctl, halves = {}, rim = {}, onPick = onPick, tips = tips }, Switch)
     local f = CreateFrame("Frame", nil, self.frame)
     sw.frame = f
     for i = 1, 9 do sw.rim[i] = Book.Tex(f, "BORDER") end
@@ -717,7 +718,7 @@ function Switch:Set(labels, chosen, dead)
         ws[i] = math.floor(Book.Measure("friz", px, labels[i]) + 26 * k)
         tw = tw + ws[i] + gap
     end
-    local x, y = math.floor(row.ctl - tw / 2), self.y0 or (row.cy - H / 2)
+    local x, y = math.floor((self.ctl or row.ctl) - tw / 2), self.y0 or (row.cy - H / 2)
     local fr = self.foot.frame
     self.span = { x, x + tw, y, y + H }
     Book.Box(self.frame, x, y, x + tw, y + H, fr)
