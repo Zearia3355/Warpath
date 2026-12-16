@@ -138,7 +138,7 @@ for i, m in ipairs(C.TRAIL_MIN_CHOICES) do TRAIL[i] = { m, m < 60 and (m .. "m")
 local SECTIONS = {
     { "alerts",  "Alerts",         "What happens when you kill, die, or walk where you've fought" },
     { "map",     "Map",            "What the world map shows, and for how long" },
-    { "guild",   "Guild",          "Your war shared with guildmates, and theirs with you" },
+    { "guild",   "Sharing",        "Your war shared with your guild and your allies" },
     { "shots",   "Screenshots",    "Kill screenshots and their captions" },
     { "zones",   "Zones & panels", "Zone stats, the war table, the minimap button, this book" },
     { "grudges", "Grudges",        "Grudge alerts, and making grudges" },
@@ -180,6 +180,7 @@ end
 -- Off hides guildmates' marks and stops their deaths counting toward
 -- dangerous ground (3.8.5); their saved data is kept for when it's back on.
 local function ShareChanged()
+    if ns.Log and ns.Log.SwitchChanged then pcall(ns.Log.SwitchChanged) end
     if ns.Ground then ns.Ground.Forget() end
     if cfg.share then return end
     for i = #ns.shared, 1, -1 do ns.shared[i] = nil end
@@ -187,6 +188,20 @@ local function ShareChanged()
 end
 
 local function On(path) return function() return Path(cfg, path) and true or false end end
+
+-- 3.8.7: sharing with allies, its characters and rows: the pages and the
+-- map redraw; your events start a new session when a switch they go by
+-- changes (Log.SwitchChanged), so no circle has a gap.
+local function AlliesChanged()
+    if ns.Log and ns.Log.SwitchChanged then pcall(ns.Log.SwitchChanged) end
+    if cfg.allyShare == false and ns.Wire then
+        for _, tag in ipairs({ "AJ", "AB", "AL" }) do ns.Wire.DropTag(tag, "allies off") end
+    end
+    if ns.Allies then ns.Allies.Changed() end
+    if ns.Ground then ns.Ground.Forget() end
+    S.dirty = true
+end
+local Allied = On("allyShare")
 
 -- Kinds: topic, note, check, pair (two checks on a row), radios, layer (a
 -- compact check with an inline hint), icons; for Screenshots, stacked (one
@@ -231,10 +246,20 @@ local SPEC = {
         { "layer", "layers.guildSights", "with guildmates' sightings", indent = 24, when = Both(Shared, On("layers.sightings")) },
         { "icons" },
     },
+    -- 3.8.7: Guild became Sharing (docs/design/allies.md, the approved
+    -- mock 6_sharing): your guild, your allies, and what comes from both
     guild = {
-        { "check", "share", "Guild sharing", "Works both ways: guildmates' kills, deaths and enemy sightings on your map, and yours on theirs. Only between guildmates who have it on. Never your trail. Off: theirs are hidden from your map, not deleted.", after = ShareChanged },
-        { "check", "shareHistory", "Share my battle haze", "Sent to guildmates at login and when they ask, so their maps show where you've fought.", indent = 24, when = Shared },
-        { "check", "guildChat", "Guildmates' kills and deaths in chat", "One line each. Their pins stay on the map either way.", indent = 24, when = Shared },
+        { "topic", "Your guild" },
+        { "check", "share", "Share with my guild", "Kills, deaths and enemy sightings, both ways. Never your trail. Off: theirs are hidden, not deleted.", after = ShareChanged },
+        { "check", "shareHistory", "Share my battle haze", nil, indent = 24, when = Shared },
+        { "topic", "Allies" },
+        { "check", "allyShare", "Share with allies", "Players you've added, in any guild or none. Kills and deaths, both ways, once you've both agreed. Never your trail.", after = AlliesChanged },
+        { "check", "allyAlts", "Include my other characters", nil, indent = 24, when = Allied, after = AlliesChanged },
+        { "check", "allyOne", "One row for each player", "Off: every character has its own row.", indent = 24, after = AlliesChanged },
+        { "check", "allyAsk", "Let other players ask", nil, indent = 24, when = Allied },
+        { "topic", "From both" },
+        { "check", "guildChat", "Their kills and deaths in chat" },
+        { "button", "Open my allies", function() if ns.Allies then ns.Allies.Open() end end },
     },
     -- Screenshots has its own layout (Joe: S2, then "One large preview"):
     -- stacked choices, the caption names over a preview of the caption, and
@@ -905,7 +930,28 @@ local function LedgerRow(panel, item, spec)
     end
 end
 
-local ROWS = { topic = TopicRow, note = NoteRow, check = CheckRow, layer = LayerRow, pair = PairRow,
+-- A push button under the section ("Open my allies"), the game's red
+-- button at spec.y (default near the frame's foot); it doesn't move what's above.
+local function ButtonRow(panel, item, spec)
+    local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    b:SetScript("OnClick", function() if spec[3] then spec[3]() end end)
+    local over = CreateFrame("Frame", nil, b)
+    over:SetAllPoints(b)
+    over:SetFrameLevel(b:GetFrameLevel() + 2)
+    local label = Str(over, "friz", 15, { 255, 209, 0 })
+    Book.Shadow(label)
+    Set(label, spec[2])
+    item.button = b
+    function item.lay(y)
+        local w, h, top, cx = 170, 26, spec.y or 612, 801
+        Book.Box(b, cx - w / 2, top, cx + w / 2, top + h)
+        Put(label, cx, top + h / 2 + 5, "m", panel)
+        item.y = top
+        return y
+    end
+end
+
+local ROWS = { button = ButtonRow, topic = TopicRow, note = NoteRow, check = CheckRow, layer = LayerRow, pair = PairRow,
     radios = RadiosRow, icons = IconsRow, stacked = StackedRow, captions = CaptionsRow, ledger = LedgerRow }
 
 local function BuildSection(R, key)

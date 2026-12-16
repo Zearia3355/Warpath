@@ -566,9 +566,9 @@ class SettingsTab(unittest.TestCase):
     def test_rows_grey_out_when_they_do_nothing(self):
         wow = self.opened("guild")
         wow.run("ns.cfg.share = true ns.Settings.Refresh()")
-        enabled = self.FIND + """ local cb = Find("Guildmates' kills and deaths in chat") return cb:IsEnabled() """
+        enabled = self.FIND + """ local cb = Find("Share my battle haze") return cb:IsEnabled() """
         self.assertTrue(wow.eval(f"(function() {enabled} end)()"))
-        self.click(wow, "Guild sharing")
+        self.click(wow, "Share with my guild")
         self.assertFalse(wow.eval("ns.cfg.share"))
         self.assertFalse(wow.eval(f"(function() {enabled} end)()"))
 
@@ -6174,8 +6174,8 @@ class SettingsPage(unittest.TestCase):
         self.assertLess(bpx(self.item("map", 4) + ".cb.label"), bpx(self.item("map", 3) + ".cb.label"))
         self.assertLess(self.wow.eval(self.item("map", 4) + ".cb:GetWidth()"),
                         self.wow.eval(self.item("map", 3) + ".cb:GetWidth()"))
-        self.open("guild")
-        self.assertLess(bpx(self.item("guild", 2) + ".cb.label"), bpx(self.item("guild", 1) + ".cb.label"))
+        self.open("guild")  # 3.8.7: Sharing, a topic first
+        self.assertLess(bpx(self.item("guild", 3) + ".cb.label"), bpx(self.item("guild", 2) + ".cb.label"))
         self.open("alerts")
         sub_r = bpx(self.item("alerts", 3) + ".grp.buttons[1].text2")
         self.open("grudges")
@@ -6198,14 +6198,20 @@ class SettingsPage(unittest.TestCase):
         self.assertEqual(self.colour(big + ".grp.label"), self.GREY)
         self.assertFalse(self.wow.eval(big + ".grp.buttons[2].text2.twin:IsShown()"), "greyed: no bold")
         self.open("guild")
-        row = self.item("guild", 2)
+        # 3.8.7, Sharing: the battle haze under the guild's switch, and with
+        # a hint, sharing with allies' (One row for each player has none)
+        row = self.item("guild", 3)
         self.wow.run("ns.cfg.share = false ns.Settings.Refresh()")
         self.assertFalse(self.wow.eval(row + ".cb:IsEnabled()"))
         self.assertEqual(self.colour(row + ".cb.label"), self.GREY)
-        self.assertEqual(self.colour(row + ".cb.hint.fs[1]"), self.GREY)
         self.wow.run("ns.cfg.share = true ns.Settings.Refresh()")
         self.assertEqual(self.colour(row + ".cb.label"), self.INK)
-        self.assertEqual(self.colour(row + ".cb.hint.fs[1]"), self.FADED)
+        alts = self.item("guild", 6)
+        self.wow.run("ns.cfg.allyShare = false ns.Settings.Refresh()")
+        self.assertFalse(self.wow.eval(alts + ".cb:IsEnabled()"))
+        self.assertEqual(self.colour(alts + ".cb.label"), self.GREY)
+        self.wow.run("ns.cfg.allyShare = true ns.Settings.Refresh()")
+        self.assertEqual(self.colour(alts + ".cb.label"), self.INK)
 
     def test_the_whole_label_is_the_click_area(self):
         for lua in (self.item("map", 1) + ".cb", self.item("map", 3) + ".cb", self.item("map", 4) + ".cb"):

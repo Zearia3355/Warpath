@@ -602,6 +602,10 @@ local LIST = {
     { nil,         "share history [on|off]",        "share your battle haze with guildmates", "Guild sharing" },
     { nil,         "share sync",                    "ask guildmates for their battle history again", "Guild sharing" },
     { nil,         "share forget <name> [undo]",    "hide a guildmate's kills and deaths (undo brings them back)", "Guild sharing" },
+    { "ally",      "ally [name]",                   "ask a player to be your ally (your target when no name)", "Allies", false, function(a) ns.Allies.Command(a) end },
+    { nil,         "ally remove <name>",            "remove an ally (accept and decline <name> answer a request)", "Allies" },
+    { "allies",    "allies",                        "open your allies list", "Allies", false, function(a) ns.Allies.AlliesCommand(a) end },
+    { nil,         "allies status",                 "allies online, whispers sent, received and dropped", "Allies" },
     { "quiet",     "quiet [on|off]",                "no on-screen announcements (chat instead) and no sounds", "Alerts", false, H.quiet },
     { "sound",     "sound [on|off]",                "sounds only",                        "Alerts", false, H.sound },
     { "overlay",   "overlay test",                  "a sample of the big text for multi-kills", "Alerts", false, H.overlay },
@@ -619,7 +623,7 @@ local LIST = {
     { nil,         "share ratetest",                "measure how fast the game lets addon messages out", "Troubleshooting" },
     { nil,         "share timetest [name]",         "compare server time with yours (and a guildmate's)", "Troubleshooting" },
 }
-local GROUPS = { "Stats", "Map", "Grudges", "Kill screenshots", "Guild sharing", "Alerts", "Settings", "Data", "Troubleshooting" }
+local GROUPS = { "Stats", "Map", "Grudges", "Kill screenshots", "Guild sharing", "Allies", "Alerts", "Settings", "Data", "Troubleshooting" }
 
 -- Old names keep working. Value: the new command line.
 local ALIASES = {

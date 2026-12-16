@@ -461,16 +461,18 @@ local function LayMates(guild, max)
     local y = g.first
     for i, e in ipairs(mates) do
         local r = MateRow(sheet, win, i)
-        r.frame.e, r.frame.log = e, guild.log
+        r.frame.e, r.frame.log, r.frame.click = e, guild.log, e.click
         Book.Box(r.frame, win[1], y - 22, win[3], y + 24, ch, ox, oy)
         if e.me then r.band:Set(g.band[1], g.band[2], y - 21, y + 23, true, true) else r.band:Hide() end
         r.pointer:SetShown(e.me and true or false)
         if e.me then r.pointer:Set(false, g.band[1] + 1, y - 2) end
         LG.SetTile(r.tile, e.class, g.tile, y - 17, 22)
         local w = r.name:Set(LG.Name(e.name) or e.name, e.class, e.level, g.name, y, g.slain - 40 - g.name - 40)
-        r.you:SetShown(e.me and true or false)
-        if e.me then
-            Set(r.you, "(you)")
+        -- 3.8.7: "(you)" in rubric, or a row's tag ("ally" on All) faded
+        r.you:SetShown((e.me or e.tag) and true or false)
+        if e.me or e.tag then
+            Set(r.you, e.me and "(you)" or ("(" .. e.tag .. ")"))
+            Book.Color(r.you, e.me and RUBRIC or FADED)
             Put(r.you, g.name + w + 6, y, "l", ch, ox, oy)
         end
         local note = e.note and e.note ~= "" and ("\194\183 \226\128\156" .. e.note .. "\226\128\157") or nil
@@ -483,18 +485,27 @@ local function LayMates(guild, max)
             Set(r.detail, detail)
             if Wpx(r.detail) > win[3] - 8 - g.name then detail = REACHED end
         end
+        if e.detail then detail = e.detail end -- the Allies page's own (3.8.7)
         Set(r.detail, detail)
         Put(r.detail, g.name, y + 17, "l", ch, ox, oy)
-        r.k:Set(e.kills, g.slain, y, "r")
-        r.d:Set(e.deaths, g.fallen, y, "r")
+        if e.ask or e.wait then
+            r.k:Hide() r.d:Hide() -- a request or one not answered yet: no figures
+        else
+            r.k:Set(e.kills, g.slain, y, "r")
+            r.d:Set(e.deaths, g.fallen, y, "r")
+        end
+        if P7.rowHook then P7.rowHook(r, e, y, sheet, win, i) end
         sheet:Add(r.frame, y - 22 - oy, y + 24 - oy)
         r.frame:Show()
         y = y + g.step
     end
     for i = #mates + 1, #(sheet.rows or {}) do sheet.rows[i].frame:Hide() end
+    if P7.rowHook then P7.rowHook(nil, nil, nil, sheet, win, #mates + 1) end -- the rest's buttons hide
     sheet:SetContent(#mates > 0 and (y - g.step + 26 - win[2]) or 0)
     return rect[4]
 end
+LG.WILDS.LayMates = function(guild, max) return LayMates(guild, max) end
+LG.WILDS.PlaceEmblem = function(cx, y0) return PlaceEmblem(P7.blades, cx, y0) end
 
 local function LayGuildLands(guild)
     local gl = G.glands
@@ -603,14 +614,17 @@ end
 -- Allies and All are greyed until allies exist).
 local CIRCLE7 = {
     guild = { "The Guild's War", "The Guild's Lands", "The guild's hours", "No word from the guild yet." },
-    allies = { "The Allies' War", "The Allies' Lands", "The allies' hours", "No word from your allies yet.",
-        "Your allies' war log", "Every ally's war, and your own characters', as your log holds it." },
-    all = { "The War Together", "The Lands Together", "The hours together", "No word yet.",
-        "Both war logs together", "The guild and your allies together, each fight once." },
+    -- 3.8.7, the approved mocks' words (tools/design/allies/mock.py)
+    allies = { "Allies at War", "Allied Lands", "Allied hours", "No word from allies yet.",
+        "Your allies' war log", "Each ally's war, as they sent it." },
+    all = { "All at War", "All Our Lands", "All our hours", "No word yet.",
+        "Your guild and your allies", "Guildmates and allies together, each counted once." },
 }
 
 local function Render7(F, ctx)
     HideFormers()
+    P7.rowHook = nil
+    if ns.ChronAllies then ns.ChronAllies.Hide(P7) end
     local words = CIRCLE7[ctx.circle or "guild"]
     P7.headL:Set(words[1], CX, LG.G.head.y, "m")
     P7.headR:Set(words[2], RCX, LG.G.head.y, "m")
@@ -622,11 +636,17 @@ local function Render7(F, ctx)
         for _, f in ipairs(P7.inner) do f:Show() end
         P7.none:Hide()
         local since = guild.first and ("  \194\183  since " .. LG.Day(guild.first, "short")) or ""
+        local CA = ns.ChronAllies
+        if CA then CA.Prepare(P7, ctx, guild) end
+        local kick = CA and CA.Kicker(ctx, guild)
+        if kick then words = { words[1], words[2], words[3], words[4], kick, words[6] } since = "" end
         P7.kicker:Set(words[5] .. since, CX, G.guild.kicker, 28, L0 - 6, LR + 4)
         local gl = G.glands
         LG.HeadPair(P7.landHeads[1], "SLAIN", gl.slain, P7.landHeads[2], "FALLEN", gl.fallen, gl.head,
             P7.lands.child, gl.win[1], gl.win[2])
-        PlaceEmblem(P7.blades, CX, LayMates(guild))
+        local rows = CA and CA.Rows(ctx, guild)
+        local foot = LayMates(rows and { mates = rows, log = guild.log } or guild, rows and G.guild.max or nil)
+        if CA and CA.Foot(P7, ctx, foot) then P7.blades:SetShown(false) else PlaceEmblem(P7.blades, CX, foot) end
         LayGuildLands(guild)
         P7.strip:Set(guild.hours or {})
         P7.line:Set(words[6], RCX, gl.line, LG.LINE_W, 18)

@@ -303,13 +303,18 @@ end
 --   Wire.Pump()            -> send what the rate allows (every tick)
 ---------------------------------------------------------------------------
 Wire.LIVE, Wire.NORMAL, Wire.BULK = 1, 2, 3
+-- 3.8.7: allies' whispers (Allies.lua) wait behind every guild message, and
+-- one the client refuses is tried again only while it's the rate (3, 8),
+-- three times at most, then dropped: they're unproven in this game, and
+-- guild sharing must go on the same if every one of them fails.
+Wire.ALLY = 4
 Wire.RATE, Wire.BURST, Wire.RESERVE = 1, 10, 3       -- messages a second, burst, kept for live
 Wire.MAX_LEN = 255                                   -- bytes in one addon message
-Wire.CAP = { 200, 100, 400 }                         -- waiting per priority (bulk: per recipient)
+Wire.CAP = { 200, 100, 400, 300 }                    -- waiting per priority (bulk: per recipient)
 Wire.MAX_TRIES, Wire.MAX_PAUSE = 30, 30
 Wire.stats = { sent = 0, refused = 0, dropped = 0, why = {}, codes = {} }
 
-local queues = { {}, {}, {} } -- [3] is bulk: target key -> list, in turn by `order`
+local queues = { {}, {}, {}, {} } -- [3] is bulk: target key -> list, in turn by `order`; [4] allies
 local order, turn = {}, 0
 local tokens, filled, pauseUntil, pause = Wire.BURST, nil, 0, 0
 
@@ -331,7 +336,8 @@ end
 
 function Wire.Send(msg, channel, target, prio, done, tag)
     prio = prio or Wire.NORMAL
-    local item = { msg = msg, channel = channel, target = target, prio = prio, done = done, tag = tag, tries = 0 }
+    local item = { msg = msg, channel = channel, target = target, prio = prio, done = done, tag = tag, tries = 0,
+        ally = prio == Wire.ALLY or nil }
     if type(msg) ~= "string" or #msg == 0 or #msg > Wire.MAX_LEN then Drop(item, "too long") return false end
     if channel == "WHISPER" and (type(target) ~= "string" or ns.IsMe(target)) then
         if done then pcall(done, false, "to yourself") end
@@ -352,6 +358,7 @@ end
 local function Each(fn) -- fn(list) for every waiting list
     fn(queues[1]) fn(queues[2])
     for _, key in ipairs(order) do fn(queues[3][key]) end
+    fn(queues[4])
 end
 
 function Wire.Pending(target)
@@ -427,6 +434,7 @@ local function Next()
         table.remove(order, turn)
         turn = turn - 1
     end
+    if queues[4][1] then return queues[4] end
 end
 
 -- The client's answer: "sent", "retry" or a reason to give up.
@@ -437,6 +445,7 @@ local function Attempt(item)
     if not ok then return "error" end
     if res == nil or res == true or res == 0 or Secret(res) then return "sent" end
     local code = tostring(res)
+    item.code = res
     local st = Wire.stats
     st.refused = st.refused + 1
     st.codes[code] = (st.codes[code] or 0) + 1
@@ -445,8 +454,10 @@ local function Attempt(item)
     return GIVE_UP[res] or "retry"
 end
 
+local THROTTLE = { [3] = true, [8] = true, [11] = true } -- the client's rate or lockdown: everyone waits
+local function AlliesOn() return ns.Allies ~= nil and ns.Allies.On() end
 function Wire.Pump()
-    if not cfg or not cfg.share then
+    if not cfg or not (cfg.share or AlliesOn()) then
         local a, b, c = Wire.Counts()
         if a + b + c > 0 then Wire.Clear("sharing off") end
         return
@@ -463,9 +474,13 @@ function Wire.Pump()
         if not list then return end
         local item = list[1]
         local r = Attempt(item)
-        if r == "retry" then
+        if item.ally and ns.Allies then ns.Allies.Tried(item, r) end
+        if r == "retry" and item.ally and not THROTTLE[item.code] then
+            r = "refused" -- an ally's whisper the client won't take: dropped below, no pause
+        elseif r == "retry" then
             item.tries = item.tries + 1
-            if item.tries >= Wire.MAX_TRIES then table.remove(list, 1) Drop(item, "refused too often") end
+            local most = item.ally and 3 or Wire.MAX_TRIES
+            if item.tries >= most then table.remove(list, 1) Drop(item, "refused too often") end
             pause = math.min(Wire.MAX_PAUSE, pause > 0 and pause * 2 or 1)
             pauseUntil = now + pause
             return
@@ -645,67 +660,12 @@ function Wire.Split(header, payload, max)
     return out
 end
 
--- 3.7.8: guildmates' messages are received everywhere, battlegrounds,
--- arenas, dungeons and raids included, so you hear about their open-world
--- kills and deaths while you're inside and their pins are waiting on your
--- map when you come out. Inside, Warpath still sends nothing and records
--- nothing of yours.
--- replay: a whisper held until the roster loaded, already counted once.
-function Receive(prefix, text, channel, sender, replay)
-    local inside = S.inInstance
-    if not replay then
-        diag.all = diag.all + 1
-        if inside then diag.allInside = diag.allInside + 1 end
-        if Lockdown() then diag.lockdownSeen = diag.lockdownSeen + 1 end
-    end
-    if Secret(prefix) then diag.secretPrefix = diag.secretPrefix + 1 return end
-    if inside and not replay and type(channel) == "string" and not Secret(channel) then
-        diag.channels[channel] = (diag.channels[channel] or 0) + 1
-    end
-    if prefix ~= C.COMM then return end
-    if not replay then
-        diag.ours = diag.ours + 1
-        if inside then diag.oursInside = diag.oursInside + 1 end
-    end
-    if not cfg.share then diag.off = diag.off + 1 return end
-    if Secret(text) or Secret(sender) or Secret(channel) or type(text) ~= "string" or type(sender) ~= "string" then
-        diag.unreadable = diag.unreadable + 1
-        if inside then diag.unreadableInside = diag.unreadableInside + 1 end
-        return
-    end
-    -- guild sync: a whisper only from someone on the guild roster
-    local verdict = Roster.Accept(channel, sender)
-    if verdict == "hold" then Hold(prefix, text, channel, sender) return end
-    if verdict == "drop" then Roster.Dropped(sender) return end
-    local head = text:sub(1, 4)
-    local isMe = sender == myFull or Ambiguate(sender, "short") == myName or ns.IsMe(sender) or ns.IsEcho(text, sender)
-    -- phase 0's tests (Sync.lua): your own guild echo is their answer
-    if head == C.PROTO .. "|P|" then
-        if ns.Probe then ns.Probe.OnMessage(text, FullSender(sender), channel, isMe) end
-        return
-    end
-    if isMe then
-        diag.own = diag.own + 1
-        return
-    end
-    -- battle-haze sync (3.7): hellos and history
-    if head == C.PROTO .. "|H|" or head == C.PROTO .. "|B|" then
-        if ns.Sync then ns.Sync.OnMessage(text, FullSender(sender), channel) end
-        return
-    end
-    -- guild sync: the war log's exchange (Exchange.lua), whispers only
-    local Ex = ns.Exchange
-    if Ex and text:sub(1, 2) == C.PROTO .. "|" and Ex.KINDS[text:sub(3, 3)] and text:sub(4, 4) == "|" then
-        Ex.OnMessage(text, FullSender(sender), channel)
-        return
-    end
-    -- guild sync: a live kill or death with its identity goes in the war
-    -- log first (before the duplicate check, so a copy that came on PARTY
-    -- first doesn't keep the GUILD one out); liveId stamps its pin
-    local liveId
-    if Ex and (head == C.PROTO .. "|K|" or head == C.PROTO .. "|D|") then
-        liveId = Ex.FileLive({ strsplit("|", text) }, text:sub(3, 3), channel, FullSender(sender))
-    end
+-- A kill, death, sighting or test ping that passed: pinned, said and
+-- counted. ally (3.8.7): a live kill or death an ally whispered (Allies
+-- Sync): pinned and said like a guildmate's, never the guild's (ng), no
+-- haze. liveId: the event's identity; a pin with the same identity
+-- already here (the same event heard from both circles) is the one pin.
+local function Land(text, channel, sender, liveId, ally)
     local now = GetTime()
     -- The same message arrives twice from a guildmate who is also in your
     -- group (GUILD and PARTY/RAID): keep the first copy.
@@ -748,6 +708,13 @@ function Receive(prefix, text, channel, sender, replay)
         return
     end
 
+    -- 3.8.7: one event, one pin, whichever circle brought it first
+    if liveId and (kind == "K" or kind == "D") then
+        local z = db.maps[mapID]
+        for _, g in ipairs(z and z.gmarks or {}) do
+            if g.id == liveId then diag.dup = diag.dup + 1 return end
+        end
+    end
     local full = FullSender(sender)
     local zone = MapName(mapID)
     local say = cfg.guildChat ~= false
@@ -756,7 +723,7 @@ function Receive(prefix, text, channel, sender, replay)
     if said then
         -- someone already said this kill: their haze only, no pin, no line
         diag.folded = diag.folded + 1
-        ns.AddHeat(ns.GuildLayer(mapID, "guildBattle", full), Cell(x, y, C.SW, C.SH), 1)
+        if not ally then ns.AddHeat(ns.GuildLayer(mapID, "guildBattle", full), Cell(x, y, C.SW, C.SH), 1) end
         S.dirty = true
         return
     end
@@ -772,7 +739,8 @@ function Receive(prefix, text, channel, sender, replay)
         local g = { kind = kind, x = x, y = y, t = time(), from = from, full = full, id = liveId }
         -- guild sync: from a group member who isn't on the guild roster (or
         -- before the roster loaded): pinned, never filed as the guild's
-        if not Roster.FromGuild(channel, sender) then g.ng = true diag.notGuild = (diag.notGuild or 0) + 1
+        if ally then g.ng, g.al = true, true -- an ally's (3.8.7): never the guild's
+        elseif not Roster.FromGuild(channel, sender) then g.ng = true diag.notGuild = (diag.notGuild or 0) + 1
         else g.gc = ns.Log and ns.Log.GuildId and ns.Log.GuildId() or nil end -- 3.8.7: whose guild it was
         -- 3.8.5: the victim's name and class on a kill pin, for the Ledger.
         -- A sender before 3.8.5 sends no class; before 3.7, no name.
@@ -788,9 +756,11 @@ function Receive(prefix, text, channel, sender, replay)
     -- A guildmate's kills and deaths go into their own layer of the haze
     -- (3.7), never into yours; deaths also into their dangerous ground.
     local c = Cell(x, y, C.SW, C.SH)
-    if kind == "K" or kind == "D" then
+    if (kind == "K" or kind == "D") and not ally then
         ns.AddHeat(ns.GuildLayer(mapID, "guildBattle", full), c, 1)
         if kind == "D" then ns.AddHeat(ns.GuildLayer(mapID, "guildDeaths", full), c, 1) end
+    end
+    if kind == "K" or kind == "D" then
         if ns.Ground then ns.Ground.Forget(mapID) end
     end
     -- Kills and deaths get one chat line wherever they happen, unless that's
@@ -807,6 +777,83 @@ function Receive(prefix, text, channel, sender, replay)
         shareStats.lastEvent = ("%s %s in %s, %s"):format(from, kind == "K" and "kill" or "death", zone, date("%H:%M"))
     end
 end
+
+
+-- 3.7.8: guildmates' messages are received everywhere, battlegrounds,
+-- arenas, dungeons and raids included, so you hear about their open-world
+-- kills and deaths while you're inside and their pins are waiting on your
+-- map when you come out. Inside, Warpath still sends nothing and records
+-- nothing of yours.
+-- replay: a whisper held until the roster loaded, already counted once.
+function Receive(prefix, text, channel, sender, replay)
+    local inside = S.inInstance
+    if not replay then
+        diag.all = diag.all + 1
+        if inside then diag.allInside = diag.allInside + 1 end
+        if Lockdown() then diag.lockdownSeen = diag.lockdownSeen + 1 end
+    end
+    if Secret(prefix) then diag.secretPrefix = diag.secretPrefix + 1 return end
+    if inside and not replay and type(channel) == "string" and not Secret(channel) then
+        diag.channels[channel] = (diag.channels[channel] or 0) + 1
+    end
+    if prefix ~= C.COMM then return end
+    if not replay then
+        diag.ours = diag.ours + 1
+        if inside then diag.oursInside = diag.oursInside + 1 end
+    end
+    -- 3.8.7: allies' handshake (J) and envelope (W), whispers only: no
+    -- roster gate (an ally is anyone); Allies.lua checks the sender itself
+    if type(text) == "string" and not Secret(text) and (text:sub(1, 4) == C.PROTO .. "|J|" or text:sub(1, 4) == C.PROTO .. "|W|") then
+        if channel == "WHISPER" and type(sender) == "string" and not Secret(sender) and ns.Allies then
+            ns.Allies.OnMessage(text, FullSender(sender))
+        end
+        return
+    end
+    if not cfg.share then diag.off = diag.off + 1 return end
+    if Secret(text) or Secret(sender) or Secret(channel) or type(text) ~= "string" or type(sender) ~= "string" then
+        diag.unreadable = diag.unreadable + 1
+        if inside then diag.unreadableInside = diag.unreadableInside + 1 end
+        return
+    end
+    -- guild sync: a whisper only from someone on the guild roster
+    local verdict = Roster.Accept(channel, sender)
+    if verdict == "hold" then Hold(prefix, text, channel, sender) return end
+    if verdict == "drop" then Roster.Dropped(sender) return end
+    local head = text:sub(1, 4)
+    local isMe = sender == myFull or Ambiguate(sender, "short") == myName or ns.IsMe(sender) or ns.IsEcho(text, sender)
+    -- phase 0's tests (Sync.lua): your own guild echo is their answer
+    if head == C.PROTO .. "|P|" then
+        if ns.Probe then ns.Probe.OnMessage(text, FullSender(sender), channel, isMe) end
+        return
+    end
+    if isMe then
+        diag.own = diag.own + 1
+        return
+    end
+    -- battle-haze sync (3.7): hellos and history
+    if head == C.PROTO .. "|H|" or head == C.PROTO .. "|B|" then
+        if ns.Sync then ns.Sync.OnMessage(text, FullSender(sender), channel) end
+        return
+    end
+    -- guild sync: the war log's exchange (Exchange.lua), whispers only
+    local Ex = ns.Exchange
+    if Ex and text:sub(1, 2) == C.PROTO .. "|" and Ex.KINDS[text:sub(3, 3)] and text:sub(4, 4) == "|" then
+        Ex.OnMessage(text, FullSender(sender), channel)
+        return
+    end
+    -- guild sync: a live kill or death with its identity goes in the war
+    -- log first (before the duplicate check, so a copy that came on PARTY
+    -- first doesn't keep the GUILD one out); liveId stamps its pin
+    local liveId
+    if Ex and (head == C.PROTO .. "|K|" or head == C.PROTO .. "|D|") then
+        liveId = Ex.FileLive({ strsplit("|", text) }, text:sub(3, 3), channel, FullSender(sender))
+    end
+    Land(text, channel, sender, liveId)
+end
+
+-- An ally's live kill or death (AlliesSync.lua): text is the guild's K or D
+-- message as they'd send it, already checked; liveId as above.
+ns.LandAlly = function(text, sender, liveId) return Land(text, "WHISPER", sender, liveId, true) end
 
 -- Errors are counted, not raised, so a bad message can't stop the next one.
 local function OnComm(...)

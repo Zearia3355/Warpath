@@ -826,6 +826,18 @@ function LG.OpenCampaign(start)
     Chron.Render()
 end
 
+-- Open the Allies page: the Ledger's last spread, Allies (3.8.7:
+-- /warpath allies, Settings > Sharing, a request's chat line).
+function LG.OpenAllies()
+    state.page, state.circle, state.account = LG.GUILD, "allies", false
+    if not (Chron.book and Chron.book:IsShown() and view.section == "ledger") then
+        ns.Chronicle.Open(false, "ledger")
+        state.page, state.circle = LG.GUILD, "allies"
+    end
+    LG.Invalidate()
+    Chron.Render()
+end
+
 -- Open a grudge on the Grudges tab (the page's own hook when it has one).
 function LG.OpenGrudge(f)
     if view.preview or not f then return end
@@ -858,7 +870,11 @@ LG.Turn = Turn
 -- Can spread n answer view ("me", "account", "guild", "allies", "all")?
 local function Can(n, view)
     if view == "me" or view == "account" then return n ~= LG.GUILD end
-    if not ns.cfg or ns.cfg.share == false then return n == LG.GUILD and view == "guild" end
+    -- the Allies page is the allies list: always there, sharing or not (3.8.7)
+    if n == LG.GUILD and view == "allies" then return true end
+    if not ns.cfg or ns.cfg.share == false then
+        if not (ns.Log and ns.Log.On and ns.Log.On()) or view == "guild" then return n == LG.GUILD and view == "guild" end
+    end
     if view ~= "guild" and not LG.CIRCLES_ON then return false end
     if n == LG.GUILD then return view == "guild" or LG.CircleData(view) ~= nil end
     return LG.CircleData(view) ~= nil
@@ -988,6 +1004,10 @@ function Render()
     -- that reached you, former guilds); every other circle view is the log's
     if circle and not (n == LG.GUILD and circle == "guild") then s = LG.CircleData(circle)
     else s = LG.Data(account) end
+    -- the Allies page is the list even with no log to count from (3.8.7)
+    if not s and circle == "allies" and n == LG.GUILD then
+        s = { circle = true, answers = {}, guild = { mates = {}, lands = {}, hours = {}, circle = "allies" } }
+    end
     for k, F in pairs(P.built) do
         F.L:SetShown(k == n and s ~= nil)
         F.R:SetShown(k == n and s ~= nil)

@@ -33,9 +33,10 @@ jobs:
         # tests skip here; run them locally with WARPATH_WTF set.
         run: python tools/harness/test_warpath.py
 
-      - name: Guild sync tests (log, transport, exchange, readers)
+      - name: Guild sync and allies tests (log, transport, exchange, readers, allies)
         run: |
           python tools/harness/test_log.py
           python tools/harness/test_sync_transport.py
           python tools/harness/test_sync_exchange.py
           python tools/harness/test_logview.py
+          python tools/harness/test_allies.py

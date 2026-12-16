@@ -652,6 +652,12 @@ local function FileOwn(c, f, session, num)
     Looks(c, o)
 end
 
+-- Your own log runs with either switch on (3.8.7): guild sharing, or
+-- sharing with allies. The guild's circle is written only with the first.
+local function AlliesOn() return ns.cfg ~= nil and ns.cfg.allyShare ~= false end
+local function LogOn() return ns.cfg ~= nil and (ns.cfg.share or AlliesOn()) and true or false end
+Log.AlliesOn, Log.On = AlliesOn, LogOn
+
 local function AlliesFailed(err)
     if allies then state.broken[allies.id] = true end
     allies = nil
@@ -662,10 +668,11 @@ end
 -- them is at the day's cap, in none (so no circle has a gap).
 local function MintNow(f)
     local day = P.DayOf(f.t)
-    if OwnCapped(cur, day) or OwnCapped(allies, day) then stats.capped = stats.capped + 1 return end
+    local guild = ns.cfg and ns.cfg.share and cur or nil
+    if OwnCapped(guild, day) or OwnCapped(allies, day) then stats.capped = stats.capped + 1 return end
     state.num = state.num + 1
     local session, num = state.session, state.num
-    if cur then FileOwn(cur, f, session, num) end
+    if guild then FileOwn(guild, f, session, num) end
     if allies then
         local ok, err = pcall(FileOwn, allies, f, session, num)
         if not ok then AlliesFailed(err) end
@@ -715,7 +722,7 @@ end
 -- Your seed, into your own circle, for a character that has none anywhere
 -- and no events yet (with events, a seed would count them twice).
 local function SeedMine(a)
-    if not (ns.cfg and ns.cfg.share and ns.LogSeed) then return end
+    if not (LogOn() and ns.LogSeed) then return end
     local me = MyName()
     if a.byKey[Key(me, "seed")] then return end
     local o = a.byKey[Key(me, store.install)]
@@ -727,7 +734,7 @@ end
 -- is the session's start at the first run, saved (chars[name].wseed = { at, c = { [circle id]
 -- = true } }), so every circle gets the same events under the same ids.
 local function SeedWilds(c)
-    if not (c and ns.cfg and ns.cfg.share and ns.LogSeed and ns.LogSeed.RunWilds) then return end
+    if not (c and LogOn() and ns.LogSeed and ns.LogSeed.RunWilds) then return end
     local ch = CharEntry()
     local w = type(ch.wseed) == "table" and ch.wseed or nil
     -- the session's start: this session's deaths are minted (pending or live), never seeded
@@ -882,7 +889,7 @@ end
 
 function Log.Mint(kind, f)
     local cfg, S = ns.cfg, ns.S
-    if not (cfg and cfg.share) or (S and S.inInstance) or not Root() then return end
+    if not LogOn() or (S and S.inInstance) or not Root() then return end
     f.kind, f.t = kind, f.t or Now()
     if not state.decided then
         if #state.pending < 200 then state.pending[#state.pending + 1] = f end
@@ -896,6 +903,7 @@ end
 ---------------------------------------------------------------------------
 
 function Log.Active()
+    if state.trust then return cur ~= nil and AlliesOn() end -- inside InAllies
     return cur ~= nil and ns.cfg ~= nil and ns.cfg.share and true or false
 end
 function Log.Circle() return cur and cur.id or nil end
@@ -922,7 +930,7 @@ function Log.Admit(circle, name, install, from)
     local norm, key = Norm(name), Key(name, install)
     if cur.forgot[norm] then stats.forgotten = stats.forgotten + 1 return nil, "forgotten" end
     local o = cur.byKey[key]
-    if not o and Norm(from) ~= norm then
+    if not o and Norm(from) ~= norm and not state.trust then -- allies: AlliesSync checked the sender
         local known = false
         for _, x in ipairs(cur.origins) do if x.norm == norm then known = true break end end
         if not known and not Roster()[norm] then stats.stranger = stats.stranger + 1 return nil, "stranger" end
@@ -1548,10 +1556,52 @@ function Log.Mem() return cur end
 -- log is off.
 function Log.Circles(view)
     local out = {}
-    if not (ns.cfg and ns.cfg.share) then return out end
-    if (view == "guild" or view == "all") and cur then out[#out + 1] = cur end
+    if not LogOn() then return out end
+    if (view == "guild" or view == "all") and cur and ns.cfg.share then out[#out + 1] = cur end
     if (view == "allies" or view == "all") and allies then out[#out + 1] = allies end
     return out
+end
+
+-- Run fn(...) with your own circle (allies:<faction>) as the one the
+-- exchange's functions mean (3.8.7, AlliesSync.lua): Events, Have,
+-- Missing, Lacking, File, Fold, Close... then the guild's again. File
+-- admits any originator here: the caller has checked the sender is an
+-- accepted ally and the originator theirs. Returns fn's results, or nil
+-- when your circle isn't open; an error is raised after the guild's
+-- circle is back.
+function Log.InAllies(fn, ...)
+    if not allies then return nil end
+    local was, trusted = cur, state.trust
+    cur, state.trust = allies, true
+    local res = { pcall(fn, ...) }
+    cur, state.trust = was, trusted
+    if not res[1] then error(res[2], 0) end
+    return unpack(res, 2, table.maxn(res))
+end
+
+-- What circle cur holds of the originators keep(o) accepts, as Have
+-- (Log.Have's shape, every bucket): for an ally, what you hold of theirs.
+function Log.HaveOf(keep)
+    local have = {}
+    if not cur then return have end
+    for _, o in ipairs(cur.origins) do
+        if Visible(o) and keep(o) then
+            local e = { n = o.name, id = o.install, f = FoldMark(o), s = {}, c = {} }
+            for session, recs in pairs(o.sess) do e.s[session], e.c[session] = Runs(recs), o.closed[session] end
+            have[o.key] = e
+        end
+    end
+    return have
+end
+
+-- A switch your events go by changed (guild sharing, sharing with
+-- allies): this session's share ends in both circles and a new session
+-- starts, numbered from 1, so neither circle ever has a gap (3.8.7).
+function Log.SwitchChanged()
+    if not (state.decided and store) then return end
+    if cur then pcall(EndHere, cur) end
+    if allies then pcall(EndHere, allies) end
+    if state.num > 0 then state.session, state.num = math.max(Now(), state.session + 1), 0 end
 end
 Log.PersonOf = PersonOf
 -- For tests: your own circle in memory. Nothing else may use it in this

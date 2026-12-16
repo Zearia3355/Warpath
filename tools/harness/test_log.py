@@ -1105,10 +1105,21 @@ class OwnCircle(unittest.TestCase):
         self.assertIsNone(w2.eval("ns.Log.Tally()"))
 
     def test_sharing_off_keeps_nothing(self):
+        # 3.8.7: both switches off (guild sharing, sharing with allies)
         w = boot()
-        w.run("ns.cfg.share = false")
+        w.run("ns.cfg.share = false ns.cfg.allyShare = false")
         mint(w, n=2)
         self.assertEqual(own_rows(w), "")
+        self.assertEqual(own_rows(w, "guild"), "")
+
+    def test_guild_sharing_off_keeps_your_own_circle_only(self):
+        # 3.8.7: with sharing with allies on, your own circle goes on; the
+        # guild's is written only with guild sharing on
+        w = boot()
+        w.run("ns.cfg.share = false ns.cfg.allyShare = true")
+        mint(w, n=2)
+        self.assertNotEqual(own_rows(w), "")
+        self.assertEqual(own_rows(w, "guild"), "")
 
     def test_a_character_with_no_guild_is_seeded_into_it(self):
         w = boot(guild=None, roster=[], db=SEED_DB, settle=20)

@@ -753,6 +753,21 @@ end
 SlashCmdList = {}
 hash_SlashCmdList = {}
 StaticPopupDialogs = {}
+-- Chat message filters (ChatFrame_AddMessageEventFilter): H.chatFilters[event]
+-- = { fn, ... }; H.system(msg) runs a CHAT_MSG_SYSTEM line through them
+-- and returns whether it would show.
+H.chatFilters = {}
+ChatFrame_AddMessageEventFilter = function(event, fn)
+    H.chatFilters[event] = H.chatFilters[event] or {}
+    table.insert(H.chatFilters[event], fn)
+end
+H.system = function(msg)
+    for _, fn in ipairs(H.chatFilters.CHAT_MSG_SYSTEM or {}) do
+        if fn(nil, "CHAT_MSG_SYSTEM", msg) then return false end
+    end
+    return true
+end
+ERR_CHAT_PLAYER_NOT_FOUND_S = "No player named '%s' is currently playing."
 H.popups = {}
 StaticPopup_Show = function(which, a, b)   -- recorded, for tests that something asks first
     H.popups[#H.popups + 1] = { which = which, text1 = a, text2 = b }
