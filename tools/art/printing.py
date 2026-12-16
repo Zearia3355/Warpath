@@ -1,4 +1,4 @@
-"""Printed tone-on-tone art for the chronicle (3.8.5-test7): the in-page frame and the four emblems.
+"""Printed tone-on-tone art for the chronicle (3.8.5-test7): the in-page frame and the five emblems.
 
 Ported from the design sessions' scripts (review2/pages/paint.py: the pen, the frame, the horn and the banner
 devices; review2/ledger/kit.py: the ink kit, the skull and the crossed blades). Drawn here, MIT, as the addon.
@@ -523,6 +523,52 @@ def skull(p, cx, cy, size=1.0, col=IRON, alpha=0.82):
     ink.lay(p.im, col, alpha, seed=12)
 
 
+def shield(p, cx, cy, size=1.0, col=IRON, alpha=0.82):
+    """The Classes (3.9.0, the Ledger's contents): a quartered heater shield, two quarters hatched, a boss where
+    the lines cross, over a crossed staff and spear: every kind of fighter. Ink box 128 x 96 a unit, as blades."""
+    s = size
+    ink = Ink(cx - 64 * s, cy - 48 * s, 128 * s, 96 * s)
+    # behind: a staff (knobbed head) and a spear, crossed
+    for sgn, kind in ((-1, "staff"), (1, "spear")):
+        a = (cx - sgn * 50 * s, cy + 40 * s); b = (cx + sgn * 46 * s, cy - 40 * s)
+        ink.pen([a, b], 3.2 * s, 2.6 * s, shade=1.6)
+        if kind == "staff":
+            ink.dot(b[0], b[1], 5.0 * s); ink.dot(b[0], b[1], 2.0 * s, v=0)
+            for k in (0.30, 0.36):
+                x, y = a[0] + (b[0] - a[0]) * (1 - k), a[1] + (b[1] - a[1]) * (1 - k)
+                ink.dot(x, y, 2.6 * s)
+        else:
+            ux, uy = (b[0] - a[0]), (b[1] - a[1]); L = math.hypot(ux, uy); ux, uy = ux / L, uy / L
+            nx, ny = -uy, ux
+            tip = (b[0] + ux * 12 * s, b[1] + uy * 12 * s)
+            head = [(b[0] + nx * 4.5 * s, b[1] + ny * 4.5 * s), tip, (b[0] - nx * 4.5 * s, b[1] - ny * 4.5 * s)]
+            ink.poly(head)
+            ink.pen([(b[0] + nx * 5 * s, b[1] + ny * 5 * s), (b[0] - nx * 5 * s, b[1] - ny * 5 * s)], 2.0 * s)
+    # the shield: a heater, knocked out over the shafts, then drawn
+    top, bot, hw = cy - 30 * s, cy + 34 * s, 24 * s
+    def edge(t):  # t 0..1 down one side
+        y = top + (bot - top) * t
+        w = hw if t < 0.45 else hw * math.cos((t - 0.45) / 0.55 * math.pi / 2) ** 0.8
+        return w, y
+    right = [(cx + edge(i / 24)[0], edge(i / 24)[1]) for i in range(25)]
+    left = [(2 * cx - x, y) for x, y in reversed(right)]
+    outline = [(cx - hw, top), (cx + hw, top)] + right + left
+    ink.poly(outline, v=0)
+    ink.pen(outline + [outline[0]], 1.8 * s, 1.8 * s, shade=1.9)
+    # quartered: a pale and a fess, two quarters hatched
+    midy = top + (bot - top) * 0.42
+    ink.pen([(cx, top + 1 * s), (cx, bot - 1 * s)], 1.2 * s)
+    ink.pen([(cx - hw + 1 * s, midy), (cx + hw - 1 * s, midy)], 1.2 * s)
+    def inside(x, y):
+        if y < top or y > bot: return False
+        t = (y - top) / (bot - top)
+        return abs(x - cx) < edge(t)[0] - 2 * s
+    _hatch(ink, cx - hw, top, cx - 1 * s, midy - 1 * s, inside, step=2.4 * s, ang=-0.8, w=0.6 * s)
+    _hatch(ink, cx + 1 * s, midy + 1 * s, cx + hw, bot, inside, step=2.4 * s, ang=-0.8, w=0.6 * s)
+    # a small boss where the lines cross
+    ink.dot(cx, midy, 4.0 * s); ink.dot(cx, midy, 1.6 * s, v=0)
+    ink.lay(p.im, col, alpha, seed=13)
+
 
 # ================================================================== as shipped: MOD and ADD layers
 def _mul(a, b):
@@ -590,11 +636,11 @@ Ink.lay = _capture
 
 
 def ledger_emblem(kind, size, alpha):
-    """The ledger's printed skull (Ink box 92 x 80 a unit) or crossed blades (128 x 96), as MOD and ADD."""
-    bw, bh = {"skull": (92, 80), "blades": (128, 96)}[kind]
+    """The ledger's printed skull (Ink box 92 x 80 a unit), crossed blades or shield (128 x 96), as MOD and ADD."""
+    bw, bh = {"skull": (92, 80), "blades": (128, 96), "shield": (128, 96)}[kind]
     cx, cy = bw * size / 2, bh * size / 2
     _CAPT.clear()
-    {"skull": skull, "blades": blades}[kind](_P, cx, cy, size, IRON, alpha)
+    {"skull": skull, "blades": blades, "shield": shield}[kind](_P, cx, cy, size, IRON, alpha)
     mk, a = _CAPT[-1]
     return ledger_print(mk, alpha)
 

@@ -92,6 +92,10 @@ Grudges
 - Fixed: names you typed in never matched the player. Now they do.
 
 The Ledger and the guild
+- The Ledger opens on a contents page: a card for each chapter,
+  showing what it holds. Click one to go straight there. "Contents"
+  at the foot of every page brings you back, and so does clicking the
+  Ledger's bookmark again.
 - Every Ledger page can now show your guild, your allies, or all of
   them (each fight counted once), not only you. The switch at the foot
   of the page has two rows. What the log doesn't hold, like miles

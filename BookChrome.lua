@@ -139,6 +139,8 @@ A.emblem = {
     blades = { mod = M(262, 2, 256, 192), add = M(2, 2, 256, 192) },
     horn = { mod = M(524, 198, 170, 170), add = M(350, 198, 170, 170) },
     banner = { mod = M(176, 198, 170, 170), add = M(2, 198, 170, 170) },
+    -- 3.9.0: The Classes' card on the Ledger's contents (a quartered shield)
+    shield = { mod = M(159, 372, 153, 115), add = M(2, 372, 153, 115) },
 }
 
 -- The parchment's tone for the printed pictures (Book.WorldPrint).

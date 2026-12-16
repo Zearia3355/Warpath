@@ -6,7 +6,9 @@
 -- and the drawing pieces every spread uses. Each spread is its own file
 -- (ChronLedgerTally, ChronLedgerHours, ChronLedgerClasses, ChronLedgerLands,
 -- ChronLedgerWilds), registers in ChronLedger.spreads[n] and is built the
--- first time it's turned to.
+-- first time it's turned to. Page 0 is the contents (3.9.0,
+-- ChronLedgerContents): front matter, unnumbered, so the chapters keep
+-- "page N of 7".
 --
 -- Every position is the spec's, in render px on the 1092x748 design canvas
 -- (Book.X/Y convert); each spread keeps its numbers as data (GEOMETRY),
@@ -57,11 +59,12 @@ LG.CIRCLES = { "guild", "allies", "all" }
 LG.CIRCLE_LABELS = { "Guild", "Allies", "All" }
 LG.CIRCLES_ON = true
 
--- Memory only: the spread you left, the toggle (account: All characters;
+-- Memory only: the spread you left (0, the contents, until you choose
+-- one: 3.9.0), the toggle (account: All characters;
 -- circle: "guild", "allies", "all" or nil, one choice across both rows),
 -- each spread's choices (month, continent, land, folds). Gone at a
 -- /reload (Claude's call).
-local state = { page = 1, account = false, circle = nil }
+local state = { page = 0, account = false, circle = nil }
 LG.state = state
 
 ---------------------------------------------------------------------------
@@ -859,7 +862,7 @@ local P   -- the tab's frames, once built
 local Render
 
 local function Turn(to)
-    if to < 1 or to > #LG.NAMES or to == state.page then return end
+    if to < 0 or to > #LG.NAMES or to == state.page then return end
     state.page = to
     UISound("IG_ABILITY_PAGE_TURN", 836)
     Chron.Render()
@@ -868,6 +871,9 @@ LG.Turn = Turn
 
 -- Can spread n answer view ("me", "account", "guild", "allies", "all")?
 local function Can(n, view)
+    -- the contents answer your character or all of them; a circle's choice
+    -- is kept for the chapter you open
+    if n == 0 then return view == "me" or view == "account" end
     if view == "me" or view == "account" then return n ~= LG.GUILD end
     -- the Allies page is the allies list: always there, sharing or not (3.9.0)
     if n == LG.GUILD and view == "allies" then return true end
@@ -917,6 +923,10 @@ local function BuildFooter(L)
     P.prev = ft:Arrow("prev", function() Turn(state.page - 1) end)
     P.next = ft:Arrow("next", function() Turn(state.page + 1) end)
     P.count = ft:Count("")
+    -- "Contents" after the count (3.9.0): back to page 0 from any chapter
+    P.toc = LG.Hot(ft.frame, nil, function() Turn(0) end)
+    P.toc:SetScript("OnEnter", function(self) self.hover = true LG.LayCount(state.page) end)
+    P.toc:SetScript("OnLeave", function(self) self.hover = nil LG.LayCount(state.page) end)
     P.toggle = ft:Switch(function(i) SetAccount(i == 2) end, { nil, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         Tip("All characters")
@@ -972,11 +982,33 @@ local function Spread(n)
 end
 LG.Spread = function(n) return P and Spread(n) end
 
+-- "page N of 7 · Contents", the last word a link (rubric; ink on hover).
+-- The contents' own page shows no count.
+LG.TOC_WORD = "Contents"
+local function Hex(c) return ("%02x%02x%02x"):format(c[1], c[2], c[3]) end
+function LG.LayCount(n)
+    if not P then return end
+    if n == 0 then
+        P.foot:Count("")
+        P.toc:Hide()
+        return
+    end
+    local fs = P.foot:Count(LG.TOC_WORD)
+    local ww = Wpx(fs)
+    local col = P.toc.hover and INK or RUBRIC
+    fs = P.foot:Count("page " .. n .. " of " .. #LG.NAMES .. "  \194\183  |cff" .. Hex(col) .. LG.TOC_WORD .. "|r")
+    local w = Wpx(fs)
+    local row = Book.Row()
+    local x1 = row.count + w / 2
+    Book.Box(P.toc, x1 - ww - 2, row.base - 16, x1 + 2, row.base + 5, P.foot.frame)
+    P.toc:Show()
+end
+
 local function LayFooter(n)
     local names = LG.NAMES
-    if n > 1 then P.prev:Set(names[n - 1]) else P.prev:Hide() end
+    if n > 1 then P.prev:Set(names[n - 1]) elseif n == 1 then P.prev:Set(LG.TOC_WORD) else P.prev:Hide() end
     if n < #names then P.next:Set(names[n + 1]) else P.next:Hide() end
-    P.foot:Count("page " .. n .. " of " .. #names)
+    LG.LayCount(n)
     local view = View(n)
     P.toggle:Set({ Me(), "All characters" }, view == "me" and 1 or view == "account" and 2 or nil,
         { [1] = not Can(n, "me") or nil, [2] = not Can(n, "account") or nil })
@@ -1050,6 +1082,8 @@ end
 Chron.pages.ledger = {
     Build = Build,
     Render = Render,
+    -- the Ledger's bookmark pressed while the Ledger is open: the contents (3.9.0)
+    Home = function() Turn(0) end,
     Open = function()
         LG.Invalidate() AskRoster()
         if LG.WILDS.P7 then LG.WILDS.P7.open, LG.WILDS.P7.foff = nil, nil end -- the book opens on your own guild

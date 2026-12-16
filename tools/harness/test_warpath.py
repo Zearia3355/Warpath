@@ -7111,7 +7111,9 @@ class LedgerPages(unittest.TestCase):
         count = self.rec(f"{F}.count")
         self.near((count["ink"][0] + count["ink"][2]) / 2, 783.5, "page N of 7 centred on the right page")
         self.near(count["baseline"], 682, "page N of 7")
-        self.assertEqual(self.wow.eval(f"{F}.count:GetText()"), "page 2 of 7")
+        # 3.9.0: "Contents" after the count, a link back to the contents
+        self.assertIn("page 2 of 7", self.wow.eval(f"{F}.count:GetText()"))
+        self.assertIn("Contents", self.wow.eval(f"{F}.count:GetText()"))
         # 3.8.7 (Joe's pick, C at 75%): two switches stacked in the control
         # slot, yours above, the circles below, ending at the fray
         for sw, top, foot in (("toggle", 650, 672.5), ("circles", 674.5, 697)):
@@ -7128,7 +7130,8 @@ class LedgerPages(unittest.TestCase):
     def test_turning_pages_and_the_ends(self):
         F = "ns.ChronLedger.Frames()"
         ev = self.wow.eval
-        self.assertFalse(ev(f"{F}.prev:IsShown()"), "page 1 has no left arrow")
+        # 3.9.0: page 1's left arrow turns back to the contents (page 0)
+        self.assertEqual(ev(f"{F}.prev.label:GetText()"), "Contents", "page 1's left arrow names the contents")
         for n in range(2, 8):
             self.wow.run(f"{F}.next:GetScript('OnClick')({F}.next)")
             self.assertEqual(ev("ns.ChronLedger.state.page"), n)
@@ -7811,6 +7814,130 @@ def set_view(wow, view, page):
     wow.run(f"ns.ChronLedger.state.account = {'true' if view == 'account' else 'false'} "
             f"ns.ChronLedger.state.circle = {circle} ns.ChronLedger.state.page = {page} "
             "ns.ChronLedger.Invalidate() ns.Chron.Render()")
+
+
+class LedgerContents(unittest.TestCase):
+    """The Ledger's contents (3.9.0, ChronLedgerContents.lua): page 0, the
+    seven chapters as raised cards (Joe's layout B, 2026-12-16), and the
+    three ways back: the count's "Contents" link, page 1's left arrow and
+    the Ledger's bookmark."""
+
+    def setUp(self):
+        import book_render as B
+        self.B = B
+        self.wow, self.typ = B.boot(name="Lethality", fonts="repo")
+        self.wow.run(LEDGER_SEED)
+        self.wow.run("ns.ChronLedger.state.page = 0 ns.ChronLedger.state.account = false ns.ChronLedger.state.circle = nil")
+        self.wow.run("ns.Chronicle.Open(false, 'ledger')")
+        self.paint()
+
+    def paint(self):
+        self.img, self.painter = self.B.render_book(self.wow, self.typ)
+        self.recs = {}
+        for r in self.painter.records:
+            self.recs.setdefault(r["obj"]["__seq"], r)
+
+    def rec(self, lua):
+        seq = self.wow.eval(lua + ".__seq")
+        self.assertIn(seq, self.recs, f"{lua} not drawn")
+        return self.recs[seq]
+
+    def texts(self):
+        return [r["text"] for r in self.painter.records if r["kind"] == "text"]
+
+    def test_the_ledger_opens_on_the_contents(self):
+        ev = self.wow.eval
+        F = "ns.ChronLedger.Frames()"
+        self.assertEqual(ev("ns.ChronLedger.state.page"), 0)
+        texts = self.texts()
+        for want in ("The Tally", "The Hours", "The Classes", "My Lands", "The Foes", "The Wilds", "The Guild and Allies"):
+            self.assertIn(want, texts)
+        # the headings are set in caps, a string a letter (Book.TitleCaps)
+        joined = "".join(texts).upper()
+        self.assertIn("YOURWAR", joined)
+        self.assertIn("FOESANDFELLOWS", joined)
+        # front matter: no count, no left arrow, the right arrow names The Tally
+        self.assertFalse(ev(f"{F}.count:IsShown()"))
+        self.assertFalse(ev(f"{F}.prev:IsShown()"))
+        self.assertEqual(ev(f"{F}.next.label:GetText()"), "The Tally")
+        self.assertIsNone(self.wow.H.errors)
+
+    def test_the_cards_sit_where_the_geometry_says(self):
+        C = "ns.ChronLedger.CONTENTS"
+        rects = self.wow.eval(f"{C}.Rects()")
+        for i in range(1, 8):
+            want = [rects[i][k] for k in range(1, 5)]
+            face = self.rec(f"{C}.P.cards[{i}].card.face")["box"]
+            for got, w, what in zip(face, (want[0] + 1, want[1] + 1, want[2] - 1, want[3] - 1), "x0 y0 x1 y1".split()):
+                self.assertAlmostEqual(got, w, delta=1.2, msg=f"card {i} face {what}")
+            # left page four, right page three, every card inside its page's safe column
+            left = i <= 4
+            self.assertTrue((want[2] <= 498) if left else (want[0] >= 598), f"card {i} on its page")
+            # the card's words stay inside it, clear of its ">"
+            for part in ("name", "pages", "line"):
+                box = self.rec(f"{C}.P.cards[{i}].{part}")["ink"]
+                self.assertLess(box[2], want[2] - 20, f"card {i}'s {part} runs into its >")
+
+    def test_each_card_has_its_art(self):
+        ev = self.wow.eval
+        C = "ns.ChronLedger.CONTENTS.P.cards"
+        drawn = [ev(f"{C}[{i}].drawn") for i in range(1, 8)]
+        self.assertEqual(drawn[0:3], ["blades", "horn", "shield"])
+        self.assertTrue(drawn[3].startswith("map:") and drawn[5].startswith("map:"))
+        self.assertEqual((drawn[4], drawn[6]), ("skull", "banner"))
+        # the shield is packed in print.tga's spare space, clear of every other piece
+        E = "ns.Book.ARTS.emblem"
+        boxes = {}
+        for name in ("skull", "blades", "horn", "banner", "shield"):
+            for k in ("mod", "add"):
+                boxes[name + k] = tuple(ev(f"{E}.{name}.{k}.{f}") for f in ("x", "y", "w", "h"))
+        fr = tuple(ev(f"ns.Book.ARTS.frame.mod.{f}") for f in ("x", "y", "w", "h"))
+        boxes["framemod"] = fr
+        boxes["frameadd"] = tuple(ev(f"ns.Book.ARTS.frame.add.{f}") for f in ("x", "y", "w", "h"))
+        for a in ("shieldmod", "shieldadd"):
+            ax, ay, aw, ah = boxes[a]
+            self.assertLessEqual(ay + ah, 512)
+            for b, (bx, by, bw, bh) in boxes.items():
+                if b == a:
+                    continue
+                self.assertTrue(ax + aw <= bx or bx + bw <= ax or ay + ah <= by or by + bh <= ay, f"{a} overlaps {b}")
+
+    def test_a_card_opens_its_chapter_and_hover_lifts_it(self):
+        ev, run = self.wow.eval, self.wow.run
+        C = "ns.ChronLedger.CONTENTS.P.cards"
+        run(f"{C}[2].hot:GetScript('OnEnter')({C}[2].hot)")
+        self.assertTrue(ev(f"{C}[2].hovered"))
+        self.assertTrue(ev(f"{C}[2].rim[1]:IsShown()"), "the gilt rim shows on hover")
+        run(f"{C}[2].hot:GetScript('OnLeave')({C}[2].hot)")
+        self.assertFalse(ev(f"{C}[2].rim[1]:IsShown()"))
+        run(f"{C}[5].hot:GetScript('OnClick')({C}[5].hot)")
+        self.assertEqual(ev("ns.ChronLedger.state.page"), 5)
+        self.assertIsNone(self.wow.H.errors)
+
+    def test_three_ways_back(self):
+        ev, run = self.wow.eval, self.wow.run
+        F = "ns.ChronLedger.Frames()"
+        # the count's link
+        run("ns.ChronLedger.Turn(4)")
+        self.assertTrue(ev(f"{F}.toc:IsShown()"))
+        run(f"{F}.toc:GetScript('OnClick')({F}.toc)")
+        self.assertEqual(ev("ns.ChronLedger.state.page"), 0)
+        # page 1's left arrow
+        run("ns.ChronLedger.Turn(1)")
+        run(f"{F}.prev:GetScript('OnClick')({F}.prev)")
+        self.assertEqual(ev("ns.ChronLedger.state.page"), 0)
+        # the Ledger's bookmark, pressed while the Ledger is open
+        run("ns.ChronLedger.Turn(6)")
+        run("ns.Chron.pages.ledger.Home()")
+        self.assertEqual(ev("ns.ChronLedger.state.page"), 0)
+        self.assertIsNone(self.wow.H.errors)
+
+    def test_a_circle_choice_is_kept_for_the_chapter_you_open(self):
+        ev, run = self.wow.eval, self.wow.run
+        run("ns.ChronLedger.state.circle = 'guild' ns.Chron.Render()")
+        self.assertEqual(ev("ns.ChronLedger.View(0)"), "me", "the contents answer your own war")
+        self.assertEqual(ev("ns.ChronLedger.state.circle"), "guild")
+        self.assertIsNone(self.wow.H.errors)
 
 
 class LedgerSwitchClear(unittest.TestCase):

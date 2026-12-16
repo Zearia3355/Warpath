@@ -57,6 +57,7 @@ ChronLedgerHours.lua
 ChronLedgerClasses.lua
 ChronLedgerLands.lua
 ChronLedgerWilds.lua
+ChronLedgerContents.lua
 ChronAllies.lua
 ChronGrudges.lua
 ChronWarpath.lua

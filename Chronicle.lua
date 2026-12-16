@@ -63,6 +63,11 @@ local function PickTab(key)
         view.section = key
         UISound("IG_ABILITY_PAGE_TURN", 836)
         Render()
+    else
+        -- the open tab's bookmark again: its first page, where a tab has one
+        -- (the Ledger's contents, 3.9.0)
+        local p = Chron.pages[key]
+        if p and p.Home then p.Home() end
     end
 end
 

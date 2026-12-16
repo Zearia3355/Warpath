@@ -19,8 +19,8 @@ Repo-only: `.pkgmeta` and `tools/install.ps1` leave this file out of the addon.
 | `sheet-shadow.tga` | 64 x 64 | 5484 | the old inset sheet's shadow, 9-slice (unchanged; the approved pages use the printed frame instead) |
 | `map-mask.tga` | 128 x 128 | 30992 | the map pictures' soft mask (unchanged) |
 | `chrome.tga` | 512 x 512 | 220231 | tabs, top corners as overlays, close, page arrows, checkbox, switch, scroll bar (32-bit RLE, BLEND) |
-| `print.tga` | 1024 x 512 | 245401 | the printed in-page frame and the four emblems, each as a MOD layer and an ADD layer |
-| **total** | | **3260675** | test6's `Art/book/` was 2,506,385 bytes |
+| `print.tga` | 1024 x 512 | 282616 | the printed in-page frame and the five emblems, each as a MOD layer and an ADD layer |
+| **total** | | **3297890** | test6's `Art/book/` was 2,506,385 bytes |
 
 All are 32-bit RLE TGA with power-of-two sides, the format the probe proved Forever loads.
 
@@ -116,9 +116,11 @@ Printed things are the paper a shade darker with a lit lip, which per channel is
 | horn-add | 350, 198, 170, 170 | 0.341797, 0.507812, 0.386719, 0.718750 | 141.67 x 141.67 | Campaigns, a night with no blood (the Patrol), right page: centred on x 801, y 268 |
 | banner-mod | 176, 198, 170, 170 | 0.171875, 0.337891, 0.386719, 0.718750 | 141.67 x 141.67 | Grudges with none held, left page: centred on x 296, y 272 |
 | banner-add | 2, 198, 170, 170 | 0.001953, 0.167969, 0.386719, 0.718750 | 141.67 x 141.67 | Grudges with none held, left page: centred on x 296, y 272 |
+| shield-mod | 159, 372, 153, 115 | 0.155273, 0.304688, 0.726562, 0.951172 | 127.50 x 95.83 | The Ledger's contents, The Classes card: fitted into its well (3.9.0) |
+| shield-add | 2, 372, 153, 115 | 0.001953, 0.151367, 0.726562, 0.951172 | 127.50 x 95.83 | The Ledger's contents, The Classes card: fitted into its well (3.9.0) |
 
 - **The printed in-page frame** (`frame-*`): the pages session's printed frame with plain corners (the book prints its own medallions): an outer pen rule 2 px in from the frame's edge, an inner rule 6 px in, a pale band between, and at each corner the rules crossing with a small lozenge. 9-slice both layers the same way, cut at 40 px. Its edge **is** the rect you pass: keep that rect inside the page's safe rect. Smallest frame: 80 x 80 px. A heading set in a gap of the top rule (Encounters) is two top-edge middle pieces with the gap between them; their ends are cut square (the mock tapers them: not reproduced).
-- **Emblems**: centred where the table says (the approved mocks' places). Drawn 1:1; never scale them up.
+- **Emblems**: centred where the table says (the approved mocks' places). Drawn 1:1; never scale them up. The Ledger's contents (3.9.0) draws every emblem scaled down to fit its card's well.
 
 ## Not in this folder
 

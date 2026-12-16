@@ -108,7 +108,8 @@ Positions are render pixels on the 1092 × 748 book, the frame of the Campaigns 
 
 ### Navigation
 
-- The Ledger opens on page 1 the first time in a session.
+- The Ledger opens on its contents page (3.9.0, `ChronLedgerContents.lua`) the first time in a session: seven chapter cards, each opening its spread.
+- The way back to the contents: "Contents" beside the page count, the left arrow from The Tally, and the Ledger's bookmark clicked again.
 - It reopens on the spread you left until a `/reload`. That's memory only (Claude's call).
 - The mouse wheel scrolls the sheet under the cursor and never turns pages.
 

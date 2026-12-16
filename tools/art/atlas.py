@@ -113,6 +113,8 @@ EMBLEMS = {   # name: (how it is drawn, where the mocks put it)
     "horn": (dict(kind="pages", size=170), "Campaigns, a night with no blood (the Patrol), right page: centred on "
                                             "x 801, y 268"),
     "banner": (dict(kind="pages", size=170), "Grudges with none held, left page: centred on x 296, y 272"),
+    # 3.9.0: sized to fit the third shelf, so nothing packed before it moves
+    "shield": (dict(kind="ledger", size=1.2, alpha=0.8), "The Ledger's contents, The Classes card: fitted into its well"),
 }
 
 

@@ -113,6 +113,8 @@ local NEW_IN = {
     "Warpath fills in why; your own note replaces it.",
     "Your grudge settings were reset: warnings and sounds are on.",
     "## The Ledger",
+    "A contents page opens the Ledger: pick any chapter.",
+    "\"Contents\" at the foot of every page brings you back.",
     "Every page can show your guild, your allies or all.",
     "The Wilds for everyone, and the deadliest spot.",
     "The Guild page lists your former guilds.",
