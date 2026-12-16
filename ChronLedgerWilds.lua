@@ -19,7 +19,10 @@ local G = {
     wilds = { fig = 200, figPx = 50, cap = 222, sub = 262,
               sheet = { 92, 278, 498 }, win = { 94, 282, 496 }, cord = 489,
               head = 300, first = 326, step = 25, pad = 22, max = 6, name = 108, count = 482,
-              note = 22, noteLh = 18, notePx = 15 },
+              note = 22, noteLh = 18, notePx = 15,
+              -- 3.8.7: under the causes (and the note), who the wilds take
+              -- most (circles) and the deadliest spot, `gap` px apart
+              gap = 6 },
     where = { sheet = { 592, 146, 1002, 452 }, win = { 594, 150, 1000, 448 }, cord = { 993, 156, 442 },
               head = 160, first = 186, step = 24, name = 606, leader = 952, count = 978,
               sub = 486, strip = { 612, 990, 572, 56 }, line = 614 },
@@ -149,6 +152,12 @@ local function Build6(F)
     P6.sub = LG.Sub(L)
     P6.causes = LG.FitSheet(L)
     P6.note = LG.Lines(L, w.notePx, Book.FADED2)
+    P6.takers = LG.Lines(L, w.notePx, Book.FADED2)
+    P6.spot = LG.Lines(L, w.notePx, Book.FADED2)
+    P6.spotHot = LG.Hot(L, function(self)
+        LG.Tip("The deadliest spots")
+        for _, line in ipairs(self.lines or {}) do LG.Tip(line, 0.8, 0.8, 0.8, true) end
+    end)
     P6.skull = Book.Emblem(L, "skull")
     LG.Heading(R, "Where the Wilds Strike", RCX, LG.G.head.y)
     P6.lands = Book.Sheet(R, g.sheet, g.win, g.cord)
@@ -278,6 +287,53 @@ local function LayWhere(wilds)
     sheet:SetContent(#list > 0 and (y - g.head + 12) or 0)
 end
 
+-- Whose a spot or a taker is: in a circle the player's whole name, in the
+-- account view the character's name, else the page's own.
+local function WhoOf(ctx, who)
+    if not who then return LG.Cap(ctx.who) end
+    local name = LG.Name(who) or who
+    return ctx.circle and name or (name:match("^%S+") or name)
+end
+
+local function SpotText(ctx, g)
+    local times = LG.Times(g.n)
+    if g.place then return WhoOf(ctx, g.who) .. " has fallen to the wilds " .. times .. " in " .. g.place .. "." end
+    return WhoOf(ctx, g.who) .. " has fallen to the wilds " .. times .. " at one spot in "
+        .. (ns.MapName(g.map) or "the wilds") .. "."
+end
+LG.SpotText = SpotText
+
+-- The deadliest spot (docs/design/allies.md): three deaths or more in one
+-- place, in the book's voice; hovering lists the next spots. Returns the
+-- next baseline.
+local function LaySpot(ctx, wilds, y)
+    local w = G.wilds
+    local spots = wilds.spots or {}
+    local top = spots[1]
+    if not (top and top.n >= 3) then
+        P6.spot:Hide()
+        P6.spotHot:Hide()
+        return y
+    end
+    local y1 = P6.spot:Set(SpotText(ctx, top), CX, y, LR - L0 - 60, w.noteLh)
+    local lines = {}
+    for i = 2, #spots do
+        if spots[i].n >= 2 then lines[#lines + 1] = SpotText(ctx, spots[i]) end
+    end
+    P6.spotHot.lines = lines
+    P6.spotHot:SetShown(#lines > 0)
+    Book.Box(P6.spotHot, L0, y - 15, LR, y1 - w.noteLh + 5)
+    return y1
+end
+
+-- Who the wilds take most, in a circle with two or more taken.
+local function LayTakers(ctx, wilds, y)
+    local t = wilds.takers or {}
+    if not (ctx.circle and #t >= 2) then P6.takers:Hide() return y end
+    return P6.takers:Set(WhoOf(ctx, t[1].name) .. " has died to the wilds " .. LG.Times(t[1].n) .. ", the most of "
+        .. ctx.who .. ".", CX, y, LR - L0 - 60, G.wilds.noteLh)
+end
+
 local function Render6(F, ctx)
     local wilds = ctx.s.wilds or {}
     local w, g = G.wilds, G.where
@@ -292,10 +348,13 @@ local function Render6(F, ctx)
         local before = un == 1 and "the one before it went unrecorded" or
             ("the " .. ns.NumberWord(un) .. " before it went unrecorded")
         y = P6.note:Set("What struck each blow is written from this version on; " .. before .. ".", CX, y,
-            LR - L0 - 60, w.noteLh)
+            LR - L0 - 60, w.noteLh) + w.gap
     else
         P6.note:Hide()
     end
+    y = LayTakers(ctx, wilds, y)
+    if P6.takers.n and P6.takers.n > 0 and P6.takers.strs[1]:IsShown() then y = y + w.gap end
+    y = LaySpot(ctx, wilds, y)
     PlaceEmblem(P6.skull, CX, y)
     LayWhere(wilds)
     local busiest = P6.strip:Set(wilds.hours or {})
@@ -344,8 +403,8 @@ local function Build7(F)
     local gl = G.glands
     P7 = {}
     LG.WILDS.P7 = P7
-    LG.Heading(L, "The Guild's War", CX, LG.G.head.y)
-    LG.Heading(R, "The Guild's Lands", RCX, LG.G.head.y)
+    P7.headL = LG.Heading(L, "The Guild's War", CX, LG.G.head.y)
+    P7.headR = LG.Heading(R, "The Guild's Lands", RCX, LG.G.head.y)
     P7.none = Str(L, "gari", 17, FADED)
     P7.inner = { CreateFrame("Frame", nil, L), CreateFrame("Frame", nil, R) }
     for _, f in ipairs(P7.inner) do f:SetAllPoints(f:GetParent()) end
@@ -360,7 +419,8 @@ local function Build7(F)
     P7.noWord = Str(lc, "gari", 16, FADED)
     Set(P7.noWord, "No word from the guild yet.")
     Put(P7.noWord, gl.name, gl.first, "l", lc, gl.win[1], gl.win[2])
-    LG.Sub(IR):Set("The guild's hours", R0, gl.sub, RR)
+    P7.hoursSub = LG.Sub(IR)
+    P7.hoursSub:Set("The guild's hours", R0, gl.sub, RR)
     P7.strip = LG.Strip(IR, gl.strip[1], gl.strip[2], gl.strip[3], gl.strip[4], "slain by the guild")
     P7.line = LG.Lines(IR, 15, Book.FADED2)
     -- former guilds and the way back: on the page itself, so they show
@@ -539,8 +599,39 @@ local function LayBack(foot)
     return foot + F.back + 34
 end
 
+-- 3.8.7: the spread's words in each circle (Claude's call on the wording;
+-- Allies and All are greyed until allies exist).
+local CIRCLE7 = {
+    guild = { "The Guild's War", "The Guild's Lands", "The guild's hours", "No word from the guild yet." },
+    allies = { "The Allies' War", "The Allies' Lands", "The allies' hours", "No word from your allies yet.",
+        "Your allies' war log", "Every ally's war, and your own characters', as your log holds it." },
+    all = { "The War Together", "The Lands Together", "The hours together", "No word yet.",
+        "Both war logs together", "The guild and your allies together, each fight once." },
+}
+
 local function Render7(F, ctx)
     HideFormers()
+    local words = CIRCLE7[ctx.circle or "guild"]
+    P7.headL:Set(words[1], CX, LG.G.head.y, "m")
+    P7.headR:Set(words[2], RCX, LG.G.head.y, "m")
+    P7.hoursSub:Set(words[3], R0, G.glands.sub, RR)
+    Set(P7.noWord, words[4])
+    if ctx.circle then
+        -- a circle's own rows from the log: no pins, no former guilds
+        local guild = ctx.s.guild or { mates = {}, lands = {}, hours = {} }
+        for _, f in ipairs(P7.inner) do f:Show() end
+        P7.none:Hide()
+        local since = guild.first and ("  \194\183  since " .. LG.Day(guild.first, "short")) or ""
+        P7.kicker:Set(words[5] .. since, CX, G.guild.kicker, 28, L0 - 6, LR + 4)
+        local gl = G.glands
+        LG.HeadPair(P7.landHeads[1], "SLAIN", gl.slain, P7.landHeads[2], "FALLEN", gl.fallen, gl.head,
+            P7.lands.child, gl.win[1], gl.win[2])
+        PlaceEmblem(P7.blades, CX, LayMates(guild))
+        LayGuildLands(guild)
+        P7.strip:Set(guild.hours or {})
+        P7.line:Set(words[6], RCX, gl.line, LG.LINE_W, 18)
+        return
+    end
     local formers = ns.Ledger.Formers and ns.Ledger.Formers() or {}
     local here = ctx.s.guild or { mates = {}, lands = {}, hours = {} }
     local open, guild = nil, here

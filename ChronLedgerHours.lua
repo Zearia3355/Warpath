@@ -176,7 +176,7 @@ local function LayLeft(ctx)
             .. " slain in that hour, and on " .. ns.DayName(dbest % 7 + 1) .. "s.",
             CX, G.line[1], LG.LINE_W, G.line[2] - G.line[1])
     else
-        P.line:Set({ LG.Cap(ctx.who) .. (ctx.plural and " have" or " has") .. " drawn no blood yet." }, CX, G.line[1])
+        P.line:Set({ LG.Cap(ctx.who) .. (ctx.has or (ctx.plural and " have" or " has")) .. " drawn no blood yet." }, CX, G.line[1])
     end
 end
 
@@ -375,7 +375,7 @@ local function LayPanel(ctx, info, t)
     end
     -- this character's campaign that day (its best streak, and the link);
     -- the account view adds every character's day and has neither
-    local camp = not ctx.account and CampaignOn(t) or nil
+    local camp = not ctx.account and not ctx.circle and CampaignOn(t) or nil
     local lx = p.link
     P.open:SetShown(camp ~= nil)
     P.openArrow:SetShown(camp ~= nil)
@@ -501,4 +501,5 @@ local function Render(F, ctx)
     LayRight(ctx)
 end
 
-LG.spreads[2] = { Build = Build, Render = Render, only = { 296, 648 } }
+-- 3.8.7: the account note 6 px higher (642, was 648), clear of the stacked switch
+LG.spreads[2] = { Build = Build, Render = Render, only = { 296, 642 } }

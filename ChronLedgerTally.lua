@@ -46,20 +46,28 @@ local function TallyRows(s)
     -- (was an em dash)
     local kd = t.deaths > 0 and ("%.2f"):format(t.kills / t.deaths) or nil
     local kdQuiet = t.deaths == 0 and t.kills > 0 and "no deaths yet" or nil
-    return {
-        { "Kill-death ratio", kd, "Kills for each PvP death.", nil, kdQuiet },
-        { "Different foes slain", N(t.foes), "How many different enemies you've slain." },
-        { "Kills avenged", N(t.avenged), "Kills that avenged your own fresh death." },
-        { "Fell to the wilds", N(t.wilds), "Deaths not counted as PvP: to creatures, falls and the world." },
-        { "Miles travelled", t.yards >= 1760 * 0.05 and LG.Comma(t.yards / 1760, 1) or nil, "Walked, ridden and flown." },
-        { "Flights taken", N(t.flights), "Flights started at a flight master.", true },
-        { "Enemies sighted", N(t.sightings), "Enemy players seen." },
-        { "Screenshots taken", N(t.shots), "Kill screenshots, on every character." },
-        { "Corpse runs", N(t.runs), "Walks back to your body.", true },
-        { "Released at a spirit healer", N(t.spirit), "Resurrections taken at a spirit healer.", true },
-        { "Miles walked as a ghost", t.ghostYards >= 1760 * 0.05 and LG.Comma(t.ghostYards / 1760, 1) or nil,
-          "The length of your corpse runs.", true },
+    -- [6] the figure's key (a circle's log answers only some: LG.Answers)
+    local yards, ghost = t.yards or 0, t.ghostYards or 0
+    local rows = {
+        { "Kill-death ratio", kd, "Kills for each PvP death.", nil, kdQuiet, "kd" },
+        { "Different foes slain", N(t.foes), "How many different enemies you've slain.", nil, nil, "foes" },
+        { "Kills avenged", N(t.avenged), "Kills that avenged your own fresh death.", nil, nil, "avenged" },
+        { "Fell to the wilds", N(t.wilds), "Deaths not counted as PvP: to creatures, falls and the world.", nil, nil, "wilds" },
+        { "Miles travelled", yards >= 1760 * 0.05 and LG.Comma(yards / 1760, 1) or nil, "Walked, ridden and flown.", nil, nil, "yards" },
+        { "Flights taken", N(t.flights or 0), "Flights started at a flight master.", true, nil, "flights" },
+        { "Enemies sighted", N(t.sightings or 0), "Enemy players seen.", nil, nil, "sightings" },
+        { "Screenshots taken", N(t.shots or 0), "Kill screenshots, on every character.", nil, nil, "shots" },
+        { "Corpse runs", N(t.runs or 0), "Walks back to your body.", true, nil, "runs" },
+        { "Released at a spirit healer", N(t.spirit or 0), "Resurrections taken at a spirit healer.", true, nil, "spirit" },
+        { "Miles walked as a ghost", ghost >= 1760 * 0.05 and LG.Comma(ghost / 1760, 1) or nil,
+          "The length of your corpse runs.", true, nil, "ghostYards" },
     }
+    -- a circle's definitions speak of the circle, not of you
+    if s.circle then
+        rows[2][3] = "How many different enemies were slain."
+        rows[3][3] = "Kills that avenged the killer's own fresh death."
+    end
+    return rows
 end
 
 local P
@@ -229,7 +237,7 @@ local function LayTally(ctx)
     local s = ctx.s
     local t = s.tally
     local since = s.first and ("  \194\183  since " .. LG.Day(s.first, "short")) or ""
-    P.kicker:Set("The war of " .. ctx.who .. since, CX, G.kicker.y, G.kicker.rules, L0 - 6, LR + 4)
+    P.kicker:Set((ctx.war or ("The war of " .. ctx.who)) .. since, CX, G.kicker.y, G.kicker.rules, L0 - 6, LR + 4)
     local third = (LR - L0) / 3
     local figs = { { t.kills, Faction(ctx) .. " slain" }, { t.deaths, "times fallen" }, { t.best, "best streak" } }
     for i, f in ipairs(figs) do
@@ -239,20 +247,28 @@ local function LayTally(ctx)
         P.caps[i]:Set(f[2]:upper(), cx, G.great.cap, "m")
     end
     local r = G.rows
-    local y, i = r.y, 0
+    local y, i, shown, lastGroup = r.y, 0, 0, nil
     local rows = TallyRows(s)
+    -- the rows a circle's log can't answer are left out, the groups closed up
     for gi, n in ipairs(r.groups) do
         for _ = 1, n do
             i = i + 1
             local row = rows[i]
-            local value = row[2] or row[5] or (row[4] and "none yet" or "none")
-            P.rows[i]:Set(row[1], value, r.x0, r.x1, y, row[2] == nil)
-            local hot = P.rowHot[i]
-            hot.label, hot.def = row[1], row[3]
-            Book.Box(hot, r.x0, y - 15, r.x1, y + 4)
-            y = y + r.step
+            local on = LG.Answers(s, "tally", row[6])
+            P.rowHot[i]:SetShown(on)
+            if on then
+                if lastGroup and lastGroup ~= gi then y = y + r.gap end
+                lastGroup, shown = gi, shown + 1
+                local value = row[2] or row[5] or (row[4] and "none yet" or "none")
+                P.rows[i]:Set(row[1], value, r.x0, r.x1, y, row[2] == nil)
+                local hot = P.rowHot[i]
+                hot.label, hot.def = row[1], row[3]
+                Book.Box(hot, r.x0, y - 15, r.x1, y + 4)
+                y = y + r.step
+            else
+                P.rows[i]:Hide()
+            end
         end
-        if gi < #r.groups then y = y + r.gap end
     end
     local sy = y - r.step + G.tiers.after       -- the last row's baseline, then the gap
     LayTierHead(P.multiHead, "Multi-kills", "each within two minutes of the last", sy)
@@ -331,13 +347,13 @@ local function LayRecords(ctx)
             local r = recs[spec[1]]
             if r then
                 local value, detail, start, shot = spec[5](r)
-                if ctx.account and ctx.plural and r.char and detail then
+                if (ctx.circle or ctx.account and ctx.plural) and r.char and detail then
                     detail = detail .. "  \194\183  " .. ((LG.Name(r.char) or r.char):match("^%S+"))
                 end
                 -- a campaign opens only from this character's own book
                 if start and ctx.account and r.char ~= myFull then start = nil end
                 list[#list + 1] = { spec[2], value, detail, spec[4], start, shot }
-            elseif spec[3] then
+            elseif spec[3] and LG.Answers(ctx.s, "records", spec[1]) then
                 list[#list + 1] = { spec[2], "none yet", nil, spec[4] }
             end
         end

@@ -3045,8 +3045,10 @@ class BookSafe(unittest.TestCase):
         for r in painter.records:
             if r["kind"] not in ("text", "texture"):
                 continue
-            o, w, where = r["obj"], r["obj"], None
+            o, w, where, stack = r["obj"], r["obj"], None, False
             while w is not None:
+                if w["bstack"]:
+                    stack = True
                 if w["bfoot"]:
                     where = "foot"
                     break
@@ -3074,7 +3076,10 @@ class BookSafe(unittest.TestCase):
             if box[2] - box[0] < 0.5 or box[3] - box[1] < 0.5:
                 continue
             # a printed frame or emblem: inside the frame rects (off the book's own border)
-            rects = [S["FOOT"]] if where == "foot" else [S["FL"], S["FR"]] if o["bframe"] else [S["L"], S["R"]]
+            # the Ledger's stacked switch (3.8.7, Joe's pick: C at 75%) starts
+            # at y 650, above the row: LedgerSwitchClear proves it clears the pages
+            foot = (S["FOOT"][0], 650, S["FOOT"][2], S["FOOT"][3]) if stack else S["FOOT"]
+            rects = [foot] if where == "foot" else [S["FL"], S["FR"]] if o["bframe"] else [S["L"], S["R"]]
             if not any(box[0] >= s[0] - tol and box[1] >= s[1] - tol and box[2] <= s[2] + tol and box[3] <= s[3] + tol
                        for s in rects):
                 off = (where, r.get("text") or r.get("path"), tuple(round(v, 1) for v in box))
@@ -7095,11 +7100,17 @@ class LedgerPages(unittest.TestCase):
         self.near((count["ink"][0] + count["ink"][2]) / 2, 783.5, "page N of 7 centred on the right page")
         self.near(count["baseline"], 682, "page N of 7")
         self.assertEqual(self.wow.eval(f"{F}.count:GetText()"), "page 2 of 7")
-        tl, br = self.rec(f"{F}.toggle.rim[1]")["box"], self.rec(f"{F}.toggle.rim[8]")["box"]
-        bez = (tl[0], tl[1], br[2], br[3])      # the frame's 9-slice, corner to corner
-        self.near((bez[0] + bez[2]) / 2, 343, "the switch centred in the control slot", 1)
-        self.near(bez[1], 661, "switch top")
-        self.near(bez[3], 691, "switch foot")
+        # 3.8.7 (Joe's pick, C at 75%): two switches stacked in the control
+        # slot, yours above, the circles below, ending at the fray
+        for sw, top, foot in (("toggle", 650, 672.5), ("circles", 674.5, 697)):
+            tl, br = self.rec(f"{F}.{sw}.rim[1]")["box"], self.rec(f"{F}.{sw}.rim[8]")["box"]
+            bez = (tl[0], tl[1], br[2], br[3])      # the frame's 9-slice, corner to corner
+            self.near((bez[0] + bez[2]) / 2, 343, f"the {sw} switch centred in the control slot", 1)
+            self.near(bez[1], top, f"{sw} switch top")
+            self.near(bez[3], foot, f"{sw} switch foot")
+        self.assertEqual(self.wow.eval(f"{F}.circles.halves[1].label:GetText()"), "Guild")
+        self.assertEqual(round(self.wow.eval(f"select(2, {F}.toggle.halves[1].label:GetFont())") * 1.2), 13,
+                         "Friz 13 render px at 75%")
         self.assertNotIn("Share", self.texts())
 
     def test_turning_pages_and_the_ends(self):
@@ -7223,10 +7234,15 @@ class LedgerPages(unittest.TestCase):
         self.assertEqual([round(v * 255) for v in ev(f"{{{a}.label:GetTextColor()}}").values()][:3], [92, 86, 78])
         run(f"{a}:GetScript('OnClick')({a})")
         self.assertEqual(ev(f"{a}.how"), "dead")
-        # the character's half is the chosen one, pressed in, and the page is the character's
-        self.assertEqual(ev(f"{me}.how"), "on")
-        (_, cme), (_, call) = self.fhalves(f"{F}.toggle")
-        self.assertLess(sum(cme), 200, "the character's half pressed in, dark")
+        # 3.8.7: the spread answers the circles only: your character is
+        # greyed too, and Guild is the one pressed in
+        self.assertEqual(ev(f"{me}.how"), "dead")
+        g = f"{F}.circles.halves[1]"
+        self.assertEqual(ev(f"{g}.how"), "on")
+        r = self.rec(f"{g}.fill")
+        x0, y0, x1, y1 = r["box"]
+        px = list(self.img.crop((round(x0 + 6), round(y0 + 3), round(x1 - 6), round(y0 + 5))).convert("RGB").getdata())
+        self.assertLess(sum(sum(c[:3]) for c in px) / len(px), 200, "Guild pressed in, dark")
         self.assertTrue(ev("ns.ChronLedger.state.account"), "the account view is kept for the other spreads")
         self.assertIsNone(self.wow.H.errors)
 
@@ -7724,6 +7740,282 @@ class LedgerPages(unittest.TestCase):
         self.assertEqual(ev(f"{Q}.L.rows[1].num.fig:GetText()"), "8")
         self.assertEqual(ev(f"{Q}.R.rows[1].num.fig:GetText()"), "17")
         self.assertIsNone(wow.H.errors)
+
+
+# ---------------------------------------------------------------------------
+# 3.8.7: the Ledger in circles (docs/design/allies.md, step 1b)
+# ---------------------------------------------------------------------------
+
+CIRCLE_NAMES = {"me": "Boomshakala Bonedaddy", "mate": "Grukk Skullsplitter", "guild": "Thundertotem Waterhole"}
+VIEWS = ("me", "account", "guild", "allies", "all")
+
+
+def circle_book(fonts="game", rich=True, now=1795400000):
+    """A book in a guild with long names (Boomshakala Bonedaddy of
+    Thundertotem Waterhole): with rich, a log of kills, deaths and deaths to
+    the wilds from you and a guildmate, many causes and a deadly mine; else
+    an empty circle (no events, no character data)."""
+    import book_render as B
+    typ = B.Type(fonts)
+    me, last = CIRCLE_NAMES["me"].split()
+    wow = Wow(player={"name": me, "realm": last, "guild": CIRCLE_NAMES["guild"], "faction": "Horde"})
+    wow.H.now = now
+    wow.H.measure = lambda path, size, text: typ.width(path, size, text)
+    wow.H.lines = lambda path, size, text, width, wrap: len(typ.lines(path, size, text, width, wrap))
+    wow.H.height = lambda n, size, spacing: typ.height(n, size, spacing)
+    wow.run("__H.roster = {" + ",".join('{"%s","Officer of the Long Night",60,"WARRIOR","A note long enough to wrap"}' % n
+                                        for n in (CIRCLE_NAMES["me"], CIRCLE_NAMES["mate"])) + "}")
+    wow.login(settle=20)
+    wow.run("ns.cfg.share = true")
+    if rich:
+        wow.run(LEDGER_SEED)
+        wow.run(r"""
+            local causes = { "Defias Pillager", "Murloc Tidecaller of the Deep", "Kobold Tunneler", "Young Forest Bear",
+                "Riverpaw Gnoll", "Mottled Boar", "Ragged Young Wolf" }
+            for i = 1, 3 do
+                ns.Log.Mint("K", { map = 1448, x = 0.4, y = 0.4, lv = 58, tier = i + 1,
+                    person = { name = "Shadowmeldington Nightwhisper" .. i, class = "ROGUE", race = "Night Elf", guild = "Absurdly Long Guild Name" } })
+            end
+            ns.Log.Mint("D", { map = 1448, x = 0.4, y = 0.4, lv = 60, pvp = true, streak = 12,
+                person = { name = "Plains Stomper", class = "DRUID" } })
+            for i, c in ipairs(causes) do
+                ns.Log.Mint("W", { map = 1429, x = 0.5, y = 0.5, lv = 12, how = "beast", cause = c, ckind = "Humanoid",
+                    place = "The Jasperlode Mine of Northshire Valley" })
+            end
+            ns.Log.Mint("W", { map = 1429, x = 0.2, y = 0.2, lv = 12 })
+            local o = ns.Log.Origin(ns.Log.Mem(), "Grukk Skullsplitter", "grukk")
+            local P = ns.LogPack
+            for i = 1, 5 do
+                ns.Log.Put(ns.Log.Mem(), o, 1795300000, i, P.PackWilds({ num = i, t = 1795300000 + i * 60, map = 1429,
+                    x = 0.6, y = 0.6, lv = 20, how = "fall", place = "Fargodeep Mine" }, 1795300000), 1795300000 + i * 60)
+            end
+        """)
+    wow.run("ns.Chronicle.Open(false, 'ledger') ns.ChronLedger.Invalidate() ns.Chron.Render()")
+    return wow, typ, B
+
+
+def set_view(wow, view, page):
+    circle = "nil" if view in ("me", "account") else repr(view).replace("'", '"')
+    wow.run(f"ns.ChronLedger.state.account = {'true' if view == 'account' else 'false'} "
+            f"ns.ChronLedger.state.circle = {circle} ns.ChronLedger.state.page = {page} "
+            "ns.ChronLedger.Invalidate() ns.Chron.Render()")
+
+
+class LedgerSwitchClear(unittest.TestCase):
+    """3.8.7 (Joe: "make sure this doesn't actually collide with anything on
+    all the other pages"; collide.py made a test): both rows of the stacked
+    switch clear everything every Ledger spread draws, 4 px round, in every
+    switch state, at the game's font widths, with long names (Boomshakala
+    Bonedaddy of Thundertotem Waterhole), with an empty circle and on the
+    sample book. Allies and All are drawn as they will be when allies come
+    (CIRCLES_ON for the test)."""
+
+    CLEAR = 4
+
+    def page_boxes(self, wow, painter, B):
+        book = wow.lua.globals()["WarpathChronicle"]
+        h = book["ledger"]
+        holders = {h[s]["__seq"] for s in ("L", "R")}
+        out = []
+        for r in painter.records:
+            if r["kind"] not in ("text", "texture"):
+                continue
+            o = w = r["obj"]
+            where = None
+            while w is not None:
+                if w["bfoot"]:
+                    break
+                if w["__seq"] in holders:
+                    where = "page"
+                    break
+                w = w["__parent"]
+            if where is None:
+                continue
+            c = o["__color"]
+            if c is not None and o["__texture"] == "color" and (c[4] if c[4] is not None else 1) < 0.01:
+                continue
+            if painter.tree.alpha(o) < 0.02:
+                continue
+            box = r.get("ink") if r["kind"] == "text" else r["box"]
+            if box is None:
+                continue
+            vis = B.VISIBLE.get(B._short(r.get("path") or "").lower())
+            if vis:
+                bw, bh = box[2] - box[0], box[3] - box[1]
+                box = (box[0] + vis[0] * bw, box[1] + vis[1] * bh, box[0] + vis[2] * bw, box[1] + vis[3] * bh)
+            if r.get("clip"):
+                cl = r["clip"]
+                box = (max(box[0], cl[0]), max(box[1], cl[1]), min(box[2], cl[2]), min(box[3], cl[3]))
+            if box[2] - box[0] < 0.5 or box[3] - box[1] < 0.5:
+                continue
+            out.append((str(r.get("text") or r.get("path"))[:40], box))
+        return out
+
+    def check(self, wow, typ, B, label, views=VIEWS, preview=False):
+        hits = []
+        wow.run("ns.ChronLedger.CIRCLES_ON = true")
+        try:
+            for view in views:
+                for p in range(1, 8):
+                    set_view(wow, view, p)
+                    _, painter = B.render_book(wow, typ, "shot")
+                    self.assertIsNone(wow.H.errors)
+                    spans = [tuple(wow.eval(f"ns.ChronLedger.Frames().{sw}.span[{i}]") for i in range(1, 5))
+                             for sw in ("toggle", "circles")]
+                    for x0, x1, y0, y1 in spans:
+                        self.assertGreaterEqual(x0, 81)
+                        self.assertLessEqual(x1, 502, "the switch stays on the left page")
+                    for what, b in self.page_boxes(wow, painter, B):
+                        for x0, x1, y0, y1 in spans:
+                            if b[2] > x0 - self.CLEAR and b[0] < x1 + self.CLEAR and b[3] > y0 - self.CLEAR and b[1] < y1 + self.CLEAR:
+                                hits.append((label, view, p, what, tuple(round(v) for v in b)))
+        finally:
+            wow.run("ns.ChronLedger.CIRCLES_ON = false")
+        return hits
+
+    def test_long_names_in_every_state(self):
+        wow, typ, B = circle_book()
+        self.assertEqual(self.check(wow, typ, B, "long names"), [])
+
+    def test_an_empty_circle_in_every_state(self):
+        wow, typ, B = circle_book(rich=False)
+        self.assertEqual(self.check(wow, typ, B, "empty"), [])
+
+    def test_the_sample_book(self):
+        import book_render as B
+        wow, typ = B.boot(fonts="game")
+        B.open_book(wow, "ledger", preview=True)
+        self.assertEqual(self.check(wow, typ, B, "samples", views=("me", "account")), [])
+
+
+class LedgerCircles(unittest.TestCase):
+    """3.8.7: every Ledger spread in Guild, Allies and All, from the war
+    log (LedgerCircle.lua): what the log carries counted once by identity,
+    shared kills on the player's row but out of the circle's totals, what it
+    doesn't carry left out (no zeros), group wording, the switch's states."""
+
+    def setUp(self):
+        self.wow, self.typ, self.B = circle_book(fonts="repo")
+
+    def ev(self, lua):
+        return self.wow.eval(lua)
+
+    def data(self, view, expr):
+        return self.ev(f"(function() local s = ns.LedgerCircle.Data({lua_str(view)}) return {expr} end)()")
+
+    def texts(self, view, page):
+        set_view(self.wow, view, page)
+        _, painter = self.B.render_book(self.wow, self.typ)
+        self.assertIsNone(self.wow.H.errors)
+        return [r["text"] for r in painter.records if r["kind"] == "text"]
+
+    @staticmethod
+    def flat(texts):
+        """Page text with spacing and case gone (caps are drawn a letter at a time)."""
+        return re.sub(r"\s+", "", " ".join(texts)).upper().replace("’", "'")
+
+    def test_the_guilds_figures_from_the_log(self):
+        self.assertEqual(self.data("guild", "s.tally.kills"), 3)
+        self.assertEqual(self.data("guild", "s.tally.deaths"), 1)
+        self.assertEqual(self.data("guild", "s.tally.best"), 12)
+        self.assertEqual(self.data("guild", "s.tally.wilds"), 13)
+        self.assertEqual(self.data("guild", "s.wilds.unrecorded"), 1)
+        self.assertEqual(self.data("guild", "#s.wilds.causes"), 8)
+        self.assertEqual(self.data("guild", "s.slain.ROGUE"), 3)
+        self.assertEqual(self.data("guild", "s.slew.DRUID"), 1)
+        self.assertEqual(self.data("guild", "s.streaks[3] .. s.streaks[5] .. s.streaks[10]"), "111")
+        self.assertEqual(self.data("guild", "s.multi[2] .. s.multi[3] .. s.multi[4]"), "001")
+        self.assertEqual(self.data("guild", "s.who.races['Night Elf']"), 3)
+        self.assertEqual(self.data("guild", "s.foes.struck[1].f"), "Plains Stomper")
+        self.assertEqual(self.data("guild", "s.wilds.takers[1].name .. '=' .. s.wilds.takers[1].n"), "Boomshakala Bonedaddy=8")
+        self.assertEqual(self.data("guild", "s.wilds.spots[1].place .. '=' .. s.wilds.spots[1].n"),
+                         "The Jasperlode Mine of Northshire Valley=7")
+
+    def test_all_counts_each_event_once(self):
+        # your events are in the guild's circle and your own: All has them once
+        self.assertEqual(self.data("allies", "s.tally.kills"), 3)
+        self.assertEqual(self.data("all", "s.tally.kills"), 3)
+        self.assertEqual(self.data("all", "s.tally.wilds"), 13, "yours once, Grukk's once")
+        self.assertEqual(self.data("allies", "s.tally.wilds"), 8, "your own circle has only yours")
+
+    def test_shared_kills_count_on_the_row_not_in_the_totals(self):
+        self.wow.run("""ns.Log.Mint("K", { map = 1448, x = 0.4, y = 0.4, lv = 58, shared = true,
+            person = { name = "Shared Victim", class = "MAGE" } })""")
+        self.assertEqual(self.data("guild", "s.tally.kills"), 3)
+        self.assertEqual(self.data("guild", "s.T.names['boomshakalabonedaddy'].kills"), 4)
+        self.assertEqual(self.data("guild", "s.slain.MAGE or 0"), 0)
+
+    def test_wilds_deaths_never_count_as_pvp(self):
+        self.assertEqual(self.data("guild", "s.T.names['grukkskullsplitter'].deaths"), 0)
+        self.assertEqual(self.ev("ns.Log.Tally().names['grukkskullsplitter'].deaths"), 0, "the 3.8.6 guild rows too")
+        lands = self.ev("(function() local n = 0 for _, l in pairs(ns.Log.Tally().lands) do n = n + l.deaths end return n end)()")
+        self.assertEqual(lands, 1)
+
+    def test_what_the_log_doesnt_carry_is_left_out(self):
+        F = self.flat
+        texts = F(self.texts("guild", 1))
+        for gone in ("Miles travelled", "Flights taken", "Enemies sighted", "Screenshots", "Corpse runs", "spirit healer",
+                     "Bloodiest night", "Longest night", "Farthest ridden", "Closest call", "Worst night"):
+            self.assertNotIn(F([gone]), texts)
+        for kept in ("Kill-death ratio", "Fell to the wilds", "First blood", "Longest streak", "Smallest prey",
+                     "The guild's war"):
+            self.assertIn(F([kept]), texts)
+        texts = F(self.texts("guild", 4))
+        for gone in ("Miles travelled here", "Enemies sighted here", "Guildmates' kills here", "Corpse runs here"):
+            self.assertNotIn(F([gone]), texts)
+        self.assertIn("OURLANDS", texts)
+        self.assertIn(F(["Fell to the wilds here"]), texts)
+
+    def test_group_wording_on_the_wilds(self):
+        raw = self.texts("guild", 6)
+        self.assertIn(self.flat(["What killed the guild"]), self.flat(raw))
+        texts = " ".join(raw)
+        self.assertIn("Boomshakala Bonedaddy has died to the wilds eight times, the most of the guild.", texts)
+        self.assertIn("Boomshakala Bonedaddy has fallen to the wilds seven times in The Jasperlode Mine of Northshire Valley.",
+                      texts)
+        self.assertNotIn("Boomshakala has", texts)
+
+    def test_the_switch_keeps_the_choice_where_it_can(self):
+        w, ev = self.wow, self.ev
+        set_view(w, "guild", 3)
+        F = "ns.ChronLedger.Frames()"
+        self.assertEqual(ev(f"{F}.circles.halves[1].how"), "on")
+        self.assertEqual((ev(f"{F}.me.how"), ev(f"{F}.all.how")), ("off", "off"), "yours raised: one choice")
+        self.assertEqual((ev(f"{F}.circles.halves[2].how"), ev(f"{F}.circles.halves[3].how")), ("dead", "dead"),
+                         "Allies and All greyed until allies exist")
+        w.run(f"{F}.next:GetScript('OnClick')({F}.next)")
+        self.assertEqual(ev("ns.ChronLedger.View(ns.ChronLedger.state.page)"), "guild")
+        w.run(f"{F}.me:GetScript('OnClick')({F}.me)")
+        self.assertEqual(ev("ns.ChronLedger.View(ns.ChronLedger.state.page)"), "me")
+        self.assertEqual(ev(f"{F}.circles.halves[1].how"), "off")
+        w.run(f"local h = {F}.circles.halves[2] h:GetScript('OnClick')(h)")
+        self.assertEqual(ev("ns.ChronLedger.View(ns.ChronLedger.state.page)"), "me", "a greyed part does nothing")
+        set_view(w, "me", 7)
+        self.assertEqual(ev("ns.ChronLedger.View(7)"), "guild", "The Guild shows Guild")
+        self.assertEqual(ev("ns.ChronLedger.state.circle"), None, "and the choice is kept for the next spread")
+        self.assertIsNone(w.H.errors)
+
+    def test_page_turns_stay_fast_on_a_large_log(self):
+        import time as _t
+        w = self.wow
+        w.run("""local P = ns.LogPack
+            for k = 1, 100 do
+                local o = ns.Log.Origin(ns.Log.Mem(), "Mate Number" .. k, "i" .. k)
+                for i = 1, 60 do
+                    ns.Log.Put(ns.Log.Mem(), o, 1795000000, i, P.Pack({ num = i, t = 1795000000 + i * 600, kind = i % 5 == 0 and "D" or "K",
+                        map = 1448, x = 0.5, y = 0.5, lv = 60, pvp = true }, 1795000000), 1795000000 + i * 600)
+                end
+            end""")
+        t0 = _t.perf_counter()
+        set_view(w, "guild", 1)
+        first = _t.perf_counter() - t0
+        t0 = _t.perf_counter()
+        for p in range(2, 7):
+            w.run(f"ns.ChronLedger.state.page = {p} ns.Chron.Render()")
+        turns = (_t.perf_counter() - t0) / 5
+        self.assertEqual(self.data("guild", "s.tally.kills"), 3 + 100 * 48)
+        self.assertLess(turns, first, "turning a page reuses the circle's figures")
+        self.assertLess(turns, 0.5)
 
 
 def lua_str(s):
