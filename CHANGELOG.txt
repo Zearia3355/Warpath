@@ -1,7 +1,7 @@
 Warpath changelog
 
 =====================================================================
-3.9.0-test3 "Battlegrounds" (test build, not released)
+3.9.0-test4 "Battlegrounds" (test build, not released)
 =====================================================================
 
 Includes 3.8.6.
@@ -59,6 +59,8 @@ Replays
   map if it is closed. /warpath replay 3 plays the last 3 hours (up to
   24). The old 20-second replay is gone.
 - Entering combat, closing the map or changing it ends a replay at once.
+- Up close, each zone shows its own map, cut along its real borders.
+  Flights are drawn with blue wings.
 
 Sharing a campaign
 - Share now starts with a link: [Warpath: Name - The Skirmish in
@@ -108,6 +110,10 @@ Grudges
 - Warpath fills in why you hold a grudge: killed you, won a roll, beat
   you in a duel. Write your own note to replace it.
 - Fixed: names you typed in never matched the player. Now they do.
+
+The chronicle
+- Lists and tables in the chronicle sit on raised cards, like the
+  Battlegrounds tab's, a little lifted off the page.
 
 The Ledger and the guild
 - The Ledger opens on a contents page: a card for each chapter,
