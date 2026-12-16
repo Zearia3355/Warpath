@@ -7845,6 +7845,47 @@ class LedgerContents(unittest.TestCase):
     def texts(self):
         return [r["text"] for r in self.painter.records if r["kind"] == "text"]
 
+    def test_every_cards_words_stay_inside_it_at_the_games_widths(self):
+        # 3.9.0-test4 in game (Joe's shot): the Hours, Foes and Wilds lines ran
+        # past their cards, Friz drawing far wider than here. Each line now
+        # takes the first wording that fits, then a size down, then trims: so
+        # at the game's widths, and with Friz half as wide again, nothing may
+        # pass the space left of the ">".
+        friz = self.B.GAME_WIDTH["frizqt__.ttf"]
+        try:
+            for k in (1.0, 1.25, 1.6):
+                self.B.GAME_WIDTH["frizqt__.ttf"] = friz * k
+                wow, typ = self.B.boot(name="Lethality", fonts="game")
+                wow.run(LEDGER_SEED)
+                wow.run("ns.ChronLedger.state.page = 0 ns.ChronLedger.state.account = false")
+                wow.run("ns.Chronicle.Open(false, 'ledger')")
+                self.B.render_book(wow, typ)
+                for i in range(1, 8):
+                    c = f"ns.ChronLedger.CONTENTS.P.cards[{i}]"
+                    for part in ("name", "pages", "line"):
+                        fs = f"{c}.{part}"
+                        with self.subTest(width=k, card=i, part=part, text=wow.eval(f"{fs}:GetText()")):
+                            self.assertTrue(wow.eval(f"{fs}:IsShown()"))
+                            self.assertNotEqual(wow.eval(f"{fs}:GetText()"), "")
+                            right = wow.eval(f"{fs}.bx + ns.Book.Wpx({fs})")
+                            self.assertLessEqual(right, wow.eval(f"{c}.rect[3] - ns.ChronLedger.CONTENTS.go - ns.ChronLedger.CONTENTS.room") + 0.5)
+        finally:
+            self.B.GAME_WIDTH["frizqt__.ttf"] = friz
+
+    def test_a_line_takes_its_longest_wording_that_fits(self):
+        ev = self.wow.eval
+        self.wow.run("_fs = ns.ChronLedger.CONTENTS.P.cards[2].line")
+        fit = "ns.ChronLedger.CONTENTS.Fit(_fs, {'busiest at 7 pm and then some more words', 'busiest at 7 pm'}, %d, 'friz', 13, 11)"
+        self.assertEqual(ev(fit % 2000), "busiest at 7 pm and then some more words")
+        short = ev("ns.Book.Measure('friz', 13, 'busiest at 7 pm')")
+        self.assertEqual(ev(fit % int(short + 2)), "busiest at 7 pm")
+        self.assertEqual(ev("_fs.bpx"), 13)
+        # nothing fits at full size: a size down, then trimmed with an ellipsis
+        tiny = ev(fit % 40)
+        self.assertTrue(tiny.endswith("\u2026"), tiny)
+        self.assertEqual(ev("_fs.bpx"), 11)
+        self.assertLessEqual(ev("ns.Book.Wpx(_fs)"), 40.5)
+
     def test_the_ledger_opens_on_the_contents(self):
         ev = self.wow.eval
         F = "ns.ChronLedger.Frames()"

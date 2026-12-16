@@ -24,7 +24,7 @@ local G = {
     well = { inset = 14, w = 128, pad = 9 },       -- the art's well, from the card's left edge
     text = 14,                                    -- the words, right of the well
     name = -14, pages = 8, line = 30,             -- baselines from the card's middle
-    go = 20,                                      -- the ">" in from the right edge, clear of the printed rule
+    go = 20, room = 14,                           -- the ">" in from the right edge, clear of the printed rule; text stops `room` short of it
     note = { y = 580, w = 340, lh = 20 },         -- how to come back, under the right page's cards
     -- hover (Joe, 2026-12-16: "a magnification and slight like border
     -- highlight"): the card grows `grow` px a side, lifts, and is edged in gilt
@@ -68,15 +68,20 @@ local function ClassName(c)
     return loc or (c:sub(1, 1) .. c:sub(2):lower())
 end
 
+-- Each returns its wordings, longest first: the card shows the first that
+-- fits its width in the face the client actually draws (Friz runs much wider
+-- in game than here: 3.9.0-test4 overflowed), then a size smaller, then trims.
 local LINES = {
     function(s)
         local t = s.tally
-        return ("%d slain%s%d fallen%sbest streak %d"):format(t.kills or 0, DOT, t.deaths or 0, DOT, t.best or 0)
+        local a = ("%d slain%s%d fallen"):format(t.kills or 0, DOT, t.deaths or 0)
+        return { a .. DOT .. "best streak " .. (t.best or 0), a .. DOT .. "streak " .. (t.best or 0), a }
     end,
     function(s)
         local h, n = Top(s.hours)
         if not h then return "no fight yet" end
-        return "busiest at " .. Hour(h) .. DOT .. n .. (n == 1 and " fight" or " fights") .. " in that hour"
+        local f = n .. (n == 1 and " fight" or " fights")
+        return { "busiest at " .. Hour(h) .. DOT .. f .. " in that hour", "busiest at " .. Hour(h) .. DOT .. f, "busiest at " .. Hour(h) }
     end,
     function(s)
         local c, n = Top(s.slain)
@@ -91,20 +96,26 @@ local LINES = {
         end
         if n == 0 then return "no land fought in yet" end
         local lands = n == 1 and "1 land" or (n .. " lands")
-        return best and ("most kills in " .. (ns.MapName(best) or "?")) or lands
+        if not best then return lands end
+        local m = ns.MapName(best) or "?"
+        return { "most kills in " .. m, m }
     end,
     function(s)
         local e = s.foes and s.foes.slain and s.foes.slain[1]
         local n = s.tally.foes or 0
         if n == 0 then return "no foe slain yet" end
         local who = e and ((LG.Name(e.f) or e.n or ""):match("^%S+"))
-        return (n == 1 and "1 foe" or (n .. " different foes")) .. (who and who ~= "" and (DOT .. "most slain: " .. who) or "")
+        local foes = n == 1 and "1 foe" or (n .. " different foes")
+        if not who or who == "" then return foes end
+        return { foes .. DOT .. "most slain: " .. who, (n == 1 and "1 foe" or (n .. " foes")) .. DOT .. "most slain: " .. who, foes }
     end,
     function(s)
         local n = s.tally.wilds or 0
         if n == 0 then return "the wilds have not taken you yet" end
         local h = Top((s.wilds or {}).hours)
-        return (n == 1 and "1 death" or (n .. " deaths")) .. " to the wilds" .. (h and (DOT .. "most at " .. Hour(h)) or "")
+        local d = (n == 1 and "1 death" or (n .. " deaths")) .. " to the wilds"
+        if not h then return d end
+        return { d .. DOT .. "most at " .. Hour(h), (n == 1 and "1 death" or (n .. " deaths")) .. DOT .. "most at " .. Hour(h), d }
     end,
     function(s)
         local g = s.guild or {}
@@ -117,10 +128,30 @@ local LINES = {
             end
         end
         local allies = ok == 0 and "no allies yet" or (ok == 1 and "1 ally" or (ok .. " allies"))
-        return mates .. DOT .. allies .. (req > 0 and (DOT .. (req == 1 and "1 request" or (req .. " requests"))) or "")
+        local both = mates .. DOT .. allies
+        if req == 0 then return both end
+        return { both .. DOT .. (req == 1 and "1 request" or (req .. " requests")), both }
     end,
 }
 LG.CONTENTS.LINES = LINES
+
+-- Show the first wording that fits `room` render px; else the last a size
+-- smaller (down to `min` px); else that, trimmed with an ellipsis.
+local function FitText(fs, words, room, face, px, min)
+    if type(words) ~= "table" then words = { words } end
+    for size = px, min, -1 do
+        Book.Face(fs, face, size)
+        if fs.twin then Book.Face(fs.twin, face, size) end
+        for k = (size == px and 1 or #words), #words do
+            Set(fs, words[k])
+            if Book.Wpx(fs) <= room then return words[k] end
+        end
+    end
+    local t = words[#words]
+    while #t > 1 and Book.Wpx(fs) > room do t = LG.Shorten(t) Set(fs, t) end
+    return t
+end
+LG.CONTENTS.Fit = FitText
 
 -- The continent holding the most kills (or deaths to the wilds); Eastern
 -- Kingdoms when nothing is fought yet.
@@ -233,14 +264,16 @@ function Card:Lay(s, x0, y0, x1, y1)
     self.well:Show()
     self:Art(ch, s, wx0, wy0, wx1, wy1)
     local tx, mid = wx1 + G.text, (y0 + y1) / 2
-    Set(self.name, ch.name)
+    local room = x1 - G.go - G.room - tx
+    self.room = room
+    FitText(self.name, ch.name, room, "friz", 18, 15)
     Put(self.name, tx, mid + G.name, "l")
     LG.Show(self.name, true)
-    Set(self.pages, ch.pages)
+    FitText(self.pages, ch.pages, room, "gari", 13, 11)
     Put(self.pages, tx, mid + G.pages, "l")
     self.pages:Show()
     local ok, line = pcall(LINES[self.i], s)
-    Set(self.line, ok and line or "")
+    FitText(self.line, ok and line or "", room, "friz", 13, 11)
     Put(self.line, tx, mid + G.line, "l")
     self.line:Show()
     Set(self.go, ">")
