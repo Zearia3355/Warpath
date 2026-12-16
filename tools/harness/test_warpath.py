@@ -4747,16 +4747,23 @@ class GrudgesRealData(unittest.TestCase):
                                   fonts="repo")
                 before = wow.eval(keys)
                 wow.run("ns.Chronicle.Open(false, 'grudges')")
-                n = wow.eval("#ns.Chron.view.grudges")
-                self.assertEqual(n, wow.eval("ns.Grudge.Count()"))
-                B.render_book(wow, typ)
-                self.assertIsNone(wow.H.errors)
-                for i in range(1, n + 1):
-                    wow.run(f"ns.ChronGrudges.Choose({i}, true) local P = ns.ChronGrudges.Frames() "
-                            "P.lsheet:SetScroll(9999) P.log:SetScroll(9999)")
+                # each side's page lists its own grudges; the enemy's adds what's offered
+                # (a grudge on your own side made Count() one more than the enemy page)
+                own = wow.eval("(function() local n = 0 for _, it in ipairs(ns.Grudge.List()) do "
+                               "if ns.Grudge.Own(it.r) then n = n + 1 end end return n end)()")
+                expect = {1: wow.eval("ns.Grudge.Count()") - own + wow.eval("#ns.Grudge.Offers()"), 2: own}
+                for half in (1, 2):
+                    wow.run(f"local h = ns.ChronGrudges.Frames().sides.halves[{half}] h:GetScript('OnClick')(h)")
+                    n = wow.eval("#ns.Chron.view.grudges")
+                    self.assertEqual(n, expect[half], "enemy page" if half == 1 else "own side's page")
                     B.render_book(wow, typ)
-                    self.assertIsNone(wow.H.errors, f"grudge {i}")
-                    self.assertEqual(wow.eval("ns.Chron.view.pick"), i)
+                    self.assertIsNone(wow.H.errors)
+                    for i in range(1, n + 1):
+                        wow.run(f"ns.ChronGrudges.Choose({i}, true) local P = ns.ChronGrudges.Frames() "
+                                "P.lsheet:SetScroll(9999) P.log:SetScroll(9999)")
+                        B.render_book(wow, typ)
+                        self.assertIsNone(wow.H.errors, f"side {half} grudge {i}")
+                        self.assertEqual(wow.eval("ns.Chron.view.pick"), i)
                 self.assertEqual(wow.eval(keys), before)
 
 
