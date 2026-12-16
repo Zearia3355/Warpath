@@ -1,7 +1,7 @@
 Warpath changelog
 
 =====================================================================
-3.9.0-test11 "Battlegrounds" (test build, not released)
+3.9.0-test12 "Battlegrounds" (test build, not released)
 =====================================================================
 
 Includes 3.8.6.
@@ -119,14 +119,23 @@ Grudges
   you in a duel. Write your own note to replace it.
 - Fixed: names you typed in never matched the player. Now they do.
 
+Arathi Basin on screen
+- In Arathi Basin, a battle panel like the war table: the forecast,
+  each base with its capture timer (hover a row for Inc and Help
+  buttons that post to the battleground's chat), the team's grudges
+  and a spirit healer bar while you're dead. Every block drags and
+  fades on its own; right-click hides it for the match. Switch it off
+  in Settings, Zones & panels, or with /warpath bg off.
+
 The chronicle
 - Lists and tables in the chronicle sit on raised cards, like the
   Battlegrounds tab's, a little lifted off the page.
 - Chronicle: wider page margins, table headings clear of their cards'
   edges, card shadows at the foot, the Battlegrounds tab on the same
   cardstock, and My Lands' dark band and '5 1' figure fixed.
-- Switches are now bookmark tabs (under the book, and hung from a
-  rule on pages and in Settings).
+- The Ledger's view switch is a row of bookmark tabs under the book.
+  Choices on the pages and in Settings are the game's own buttons:
+  the chosen one red, the others greyed.
 
 The Ledger and the guild
 - The Ledger opens on a contents page: a card for each chapter,

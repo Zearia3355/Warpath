@@ -97,6 +97,7 @@ local NEW_IN = {
   } },
   { "3.9.0", title = "Battlegrounds", {
     "The chronicle has a Battlegrounds tab.",
+    "In Arathi Basin, a battle panel: forecast, bases, cap timers.",
     "Each match you fight is written in when it ends.",
     "Arathi Basin has its own page; the others come later.",
     "## Replays",
@@ -121,6 +122,7 @@ local NEW_IN = {
     "Your grudge settings were reset: warnings and sounds are on.",
     "## The chronicle",
     "Lists and tables sit on raised cards.",
+    "Choices are the game's buttons: the chosen one red.",
     "## The Ledger",
     "A contents page opens the Ledger: pick any chapter.",
     "\"Contents\" at the foot of every page brings you back.",
