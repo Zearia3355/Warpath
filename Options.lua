@@ -300,7 +300,8 @@ local SPEC = {
         { "check", "zoneChat", "A line in chat with my history there", "Kills, deaths, miles, sightings, avenged deaths, best streak, and how it ranks among your zones." },
         { "check", "zoneText", "A line under the zone's name" },
         { "topic", "Panels and buttons" },
-        { "check", "hudShown", "War table", "A small panel: enemies seen lately, dangerous ground nearby, and the skull for making a grudge. A grudge offered shows here even with it off." },
+        { "check", "hudShown", "War table", "Enemies seen lately, dangerous ground nearby, and the grudge skull. Grudge offers show even with it off." },
+        { "check", "bgHud", "Battleground HUD", nil, after = function() if ns.HudBattle and ns.HudBattle.Relayout then ns.HudBattle.Relayout() end end },
         { "check", "minimap", "Minimap button", "Click opens this book; right-click opens Settings." },
         -- 3.9.0: the map's Replay button, a layer of the swords' menu too
         -- (Claude's call: the Map section has no room left)

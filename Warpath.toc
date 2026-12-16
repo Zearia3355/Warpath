@@ -65,6 +65,7 @@ ChronGrudges.lua
 ChronWarpath.lua
 ChronBattle.lua
 ChronBattleAB.lua
+HudBattle.lua
 ChronShared.lua
 Options.lua
 BgProbe.lua

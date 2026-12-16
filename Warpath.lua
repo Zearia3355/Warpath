@@ -196,7 +196,7 @@ local C = {
         replay = "Replay button" },
     -- 3.8.3: "announce" replaces quiet mode and the big-text switch;
     -- sharing is on for new installs (Joe), existing accounts keep theirs.
-    CFG_DEFAULTS = { sound = true, hudShown = true, announce = true, share = true, guildChat = true, shown = true,
+    CFG_DEFAULTS = { sound = true, hudShown = true, bgHud = true, announce = true, share = true, guildChat = true, shown = true,
         zoneChat = true, zoneText = true, chronLogin = true, chronOpen = false, shimmer = true,
         runHours = 24, flightHours = 24, fieldAlert = true,
         iconScale = 100, overlaySize = "medium",

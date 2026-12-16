@@ -177,7 +177,17 @@ end
 
 -- 3.9.0: the chronicle's Battlegrounds tab; "debug": the match being recorded.
 function H.battlegrounds(arg)
-    if arg:lower() == "debug" then
+    -- 3.9.0: "bg on" / "bg off" switch the battleground HUD (apart from the
+    -- war table); "bg" alone still opens the chronicle's tab
+    local w = arg:lower()
+    if w == "on" or w == "off" then
+        cfg.bgHud = w == "on"
+        local B = ns.HudBattle
+        if B then B.hiddenFor = nil if B.Relayout then B.Relayout() end end
+        Print("battleground HUD " .. State(cfg.bgHud) .. ".")
+        return
+    end
+    if w == "debug" then
         local L = ns.Battle.State()
         if not L then Print("no battleground match is being recorded.") return end
         Print(("recording %s: since %s, side %s%s%s%s."):format(L.bg, date("%H:%M", L.at), L.side,
@@ -619,6 +629,7 @@ local LIST = {
     { nil,         "grudge forgive [name]",         "forgive a grudge and strike the name off", "Grudges" },
     { "grudges",   "grudges [chat]",                "your grudges (book, or chat)",       "Grudges", false, H.grudges },
     { "bg",        "bg",                            "your battlegrounds (the chronicle's tab)", "Stats", false, H.battlegrounds },
+    { nil,         "bg on|off",                     "the battleground HUD",               "Map" },
     { nil,         "bg debug",                      "the battleground match being recorded", "Troubleshooting" },
     { "shot",      "shot [on|off]",                 "take kill screenshots",              "Kill screenshots", false, H.shot },
     { nil,         "shot all|notable",              "every kill, or notable kills only",  "Kill screenshots" },
