@@ -1247,6 +1247,171 @@ class Upgrade386(unittest.TestCase):
         self.assertEqual(tally(w), before)
 
 
+def addon_386():
+    """Tag 3.8.6's addon files, extracted once (None when the tag isn't here)."""
+    import io
+    import subprocess
+    import tarfile
+    d = TMP / "addon-3.8.6"
+    if not d.exists():
+        repo = Path(__file__).resolve().parents[2]
+        try:
+            tar = subprocess.run(["git", "-C", str(repo), "archive", "--format=tar", "3.8.6"], capture_output=True, check=True).stdout
+        except (subprocess.CalledProcessError, FileNotFoundError):
+            return None
+        tarfile.open(fileobj=io.BytesIO(tar)).extractall(d)
+    return d
+
+
+def wilds(w, n=1, place="Fargodeep Mine", how="beast", cause="Kobold Tunneler", x=0.3):
+    for _ in range(n):
+        w.run(f"""ns.Log.Mint("W", {{ map = 1429, x = {x}, y = 0.5, lv = 12, how = {lua_str(how) if how else 'nil'},
+            cause = {lua_str(cause) if cause else 'nil'}, ckind = "Humanoid", place = {lua_str(place) if place else 'nil'} }})""")
+
+
+def own_records(w, circle="Mem"):
+    return w.eval(f"""(function() local o = ns.Log.{circle}().byKey['tester@' .. WarpathGlobal.log.install]
+        local out = {{}}
+        for s, recs in pairs(o and o.sess or {{}}) do for n, r in pairs(recs) do out[#out + 1] = s .. ":" .. n .. ":" .. r end end
+        table.sort(out) return table.concat(out, "\\n") end)()""")
+
+
+class WildsEvent(unittest.TestCase):
+    """3.8.7 (docs/design/allies.md, step 1b): a death to the wilds is a new
+    event version, filed in every open circle, never sent live, never a PvP
+    death anywhere; 3.8.6 keeps it, relays it and leaves it out of its counts.
+    Past deaths go in once as a seed of their own."""
+
+    def test_it_packs_and_reads_back(self):
+        w = boot()
+        for e in ({"how": "beast", "cause": "Hogger", "ckind": "Humanoid", "place": "Forest's Edge", "lv": 11},
+                  {"how": "fall", "lv": -1}, {}):
+            fields = ", ".join(f"{k} = {lua_str(v) if isinstance(v, str) else v}" for k, v in e.items())
+            got = w.eval(f"""(function() local P = ns.LogPack
+                local rec = P.PackWilds({{ num = 7, t = 1795400100, map = 1429, x = 0.25, y = 0.75, {fields} }}, 1795400000)
+                local e = P.Unpack(rec, 1795400000)
+                return {{ e.kind, e.ver, e.num, e.t, e.map, math.floor(e.x * 100 + 0.5), math.floor(e.y * 100 + 0.5),
+                    tostring(e.lv), tostring(e.how), tostring(e.cause), tostring(e.ckind), tostring(e.place) }} end)()""")
+            want = ["W", 2, 7, 1795400100, 1429, 25, 75, str(e.get("lv", "nil")), *(str(e.get(k, "nil")) for k in ("how", "cause", "ckind", "place"))]
+            self.assertEqual([got[i] for i in range(1, 13)], want)
+        self.assertIsNone(w.H.errors)
+
+    def test_filed_in_every_open_circle_and_never_a_pvp_death(self):
+        w = boot()
+        mint(w, n=2)
+        wilds(w, 3)
+        self.assertEqual(tally(w), "testerbonedaddy=2/0/0 | lands 2/0".replace("testerbonedaddy", "tester"))
+        mine = own_records(w)
+        self.assertEqual(len(mine.split("\n")), 5)
+        self.assertEqual(own_records(w, "OwnCircle"), mine, "the same identities in your own circle")
+        self.assertEqual(w.eval("ns.LedgerCircle.Data('guild').tally.deaths"), 0)
+        self.assertEqual(w.eval("ns.LedgerCircle.Data('guild').wilds.total"), 3)
+
+    def test_a_death_to_the_wilds_is_minted_with_its_place_and_never_sent(self):
+        w = boot()
+        w.H.subzone = "Jasperlode Mine"
+        w.run("ns.Foes.creature = { name = 'Kobold Tunneler', kind = 'Humanoid', at = GetTime() }")
+        before = len(w.sent)
+        w.fire("PLAYER_DEAD")
+        w.advance(5)
+        live = [m["msg"] for m in w.sent[before:] if m.get("msg", "").split("|")[1:2] not in (["H"], ["O"], ["E"], ["F"])]
+        self.assertEqual(live, [], "nothing sent live (the hello and the exchange may run)")
+        self.assertFalse(any("Kobold" in m.get("msg", "") or "Jasperlode" in m.get("msg", "") for m in w.sent[before:]))
+        mark = w.eval("""(function() for _, z in pairs(WarpathDB.maps) do for _, m in ipairs(z.marks) do
+            if m[4] == "death" then return { m.pl, m.cause, tostring(m.pvp) } end end end end)()""")
+        self.assertEqual([mark[1], mark[2], mark[3]], ["Jasperlode Mine", "Kobold Tunneler", "nil"])
+        e = w.eval("""(function() local o = ns.Log.Mem().byKey['tester@' .. WarpathGlobal.log.install]
+            for s, recs in pairs(o.sess) do for _, r in pairs(recs) do local e = ns.LogPack.Unpack(r, s)
+                return { e.kind, e.place, e.cause, e.how } end end end)()""")
+        self.assertEqual([e[1], e[2], e[3], e[4]], ["W", "Jasperlode Mine", "Kobold Tunneler", "beast"])
+        self.assertEqual(w.eval("ns.Log.Tally().names.tester.deaths"), 0)
+        # a guildmate's: never a pin, never in a ground warning's count
+        t = int(w.H.now)
+        rec = w.eval(f"ns.LogPack.PackWilds({{ num = 1, t = {t - 60}, map = 1448, x = 0.5, y = 0.5, how = 'fall' }}, {t - 100})")
+        rec += w.eval(f"ns.LogPack.Pack({{ num = 2, t = {t - 50}, kind = 'D', pvp = true, map = 1448, x = 0.5, y = 0.5 }}, {t - 100})")
+        self.assertEqual(file(w, "Bob Smith", "abc", t - 100, rec), (2, None))
+        self.assertEqual(w.eval("#ns.LogView.Pins(1448)"), 1, "the PvP death only")
+        self.assertEqual(w.eval("select(3, ns.LogView.Near(1448, 0.5, 0.5, 3))"), 1)
+
+    def test_386_keeps_relays_and_doesnt_count_it(self):
+        d = addon_386()
+        if not d:
+            self.skipTest("tag 3.8.6 isn't here")
+        a = boot()
+        mint(a, n=2)
+        mint(a, kind="D", pvp="true", streak=3)
+        before = tally(a)
+        wilds(a, 4)
+        self.assertEqual(tally(a), before, "this version's guild rows don't count it either")
+        recs = own_records(a)
+        path, _, _ = save_global(a, "wild386")
+        w = Wow(saved_global=path, player={"name": "Tester", "guild": "Test Guild", "faction": "Horde"}, addon_dir=d)
+        w.run(roster_lua(ROSTER))
+        w.H.now = a.H.now + 60
+        w.login(settle=10)
+        self.assertIsNone(w.H.errors)
+        self.assertEqual(tally(w), before, "3.8.6 counts the same: the wilds aren't deaths")
+        self.assertEqual(own_records(w), recs, "kept as they were")
+        key = w.eval("'tester@' .. WarpathGlobal.log.install")
+        session = int(recs.split(":")[0])
+        relayed, _ = w.eval(f"{{ ns.Log.Events({lua_str(key)}, {session}) }}").values()
+        self.assertEqual(relayed, "".join(r.split(":", 2)[2] for r in recs.split("\n")), "relayed unchanged")
+        # and 3.8.6 files one from a guildmate, keeps it, doesn't count it
+        rec = a.eval("ns.LogPack.PackWilds({ num = 1, t = 1795400000, map = 1429, x = 0.5, y = 0.5, how = 'fall' }, 1795400000)")
+        self.assertEqual(file(w, "Bob Smith", "abc", 1795400000, rec), (1, None))
+        self.assertEqual(w.eval("ns.Log.Tally().names.bobsmith.deaths"), 0)
+
+    def test_a_week_with_one_never_folds_and_nothing_is_dropped(self):
+        w = boot()
+        t = 1795400000 - 40 * DAY
+        recs = pack_events(w, kills(w, 3, t), t)
+        recs += w.eval(f"ns.LogPack.PackWilds({{ num = 4, t = {t + 500}, map = 1429, x = 0.5, y = 0.5, how = 'fall' }}, {t})")
+        self.assertEqual(file(w, "Bob Smith", "abc", t, recs), (4, None))
+        close(w, "bobsmith@abc", t, 4)
+        t2 = t + 8 * DAY
+        file(w, "Bob Smith", "abc", t2, pack_events(w, kills(w, 2, t2), t2))
+        close(w, "bobsmith@abc", t2, 2)
+        fp = w.eval("ns.Log.Fingerprint()")
+        self.assertEqual(w.eval("ns.Log.FoldBefore()"), 0, "the week with a wilds death stays in detail, and stops the rest")
+        self.assertEqual(status(w, "events"), 6)
+        self.assertEqual(w.eval("ns.Log.Fingerprint()"), fp)
+        # the fold itself never counts one (only version 1 events fold)
+        n = w.eval(f"""(function() local P = ns.LogPack
+            local f = P.FoldEvents({{ P.Unpack(P.PackWilds({{ num = 1, t = {t}, map = 1 }}, {t}), {t}) }})
+            return f.deaths + f.kills end)()""")
+        self.assertEqual(n, 0)
+
+    def test_past_deaths_are_seeded_once_with_a_fixed_identity(self):
+        db = SEED_DB.replace('{ 0.4, 0.4, 1795400000 - 2 * 86400, "death" },',
+                             '{ 0.4, 0.4, 1795400000 - 2 * 86400, "death" },\n'
+                             '      { 0.5, 0.5, 1795400000 - 1 * 86400, "death", how = "beast", cause = "Hogger", ct = "Humanoid", my = 10 },')
+        a = boot(db=db, now=1795400000)
+        seeded = a.eval("""(function() local o = ns.Log.Mem().byKey['tester@seed'] local out = {}
+            for n, r in pairs(o.sess[2] or {}) do local e = ns.LogPack.Unpack(r, 2) out[#out + 1] = n .. "=" .. tostring(e.how) .. "/" .. tostring(e.cause) end
+            table.sort(out) return table.concat(out, " ") end)()""")
+        self.assertEqual(seeded, "1=nil/nil 2=beast/Hogger", "the old death unrecorded, the new with its cause")
+        first = a.eval("ns.Log.Mem().byKey['tester@seed'].fold and 1")
+        self.assertEqual(first, 1, "the first seed is there as before")
+        self.assertEqual(a.eval("ns.LedgerCircle.Data('guild').wilds.unrecorded"), 1)
+        self.assertEqual(a.eval("ns.LedgerCircle.Data('all').wilds.total"), 2, "once in All")
+        # a wilds death after the cutoff is minted, never seeded again
+        wilds(a, 1)
+        path, _, _ = save_global(a, "wseed")
+        dbp = save_char(a, "wseed")
+        b = boot(guild="New Guild", roster=["Tester"], db=None, now=1795400000 + 600)
+        b = Wow(saved=dbp, saved_global=path, player={"name": "Tester", "guild": "New Guild", "faction": "Horde"},
+                **({"addon_dir": ADDON_DIR} if ADDON_DIR else {}))
+        b.run(roster_lua(["Tester"]))
+        b.H.now = 1795400000 + 600
+        b.login(settle=10)
+        again = b.eval("""(function() local o = ns.Log.Mem().byKey['tester@seed'] local n = 0
+            for _ in pairs(o and o.sess[2] or {}) do n = n + 1 end return n end)()""")
+        self.assertEqual(again, 2, "a circle opened later gets the same two, and not the one minted since")
+        rec = lambda w: w.eval("ns.Log.Mem().byKey['tester@seed'].sess[2][2]")
+        self.assertEqual(rec(b), rec(a), "the same bytes")
+        self.assertIsNone(b.H.errors)
+
+
 class ClassAndLevel(unittest.TestCase):
     def test_saved_per_originator_from_the_client_and_the_roster(self):
         w = boot()

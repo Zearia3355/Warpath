@@ -38,6 +38,7 @@ local Log = {
     VERSION = 1,       -- WarpathGlobal.log's own version
     DAYFMT = 1,        -- day string format
     SEED = 1,          -- seed version (LogSeed.lua)
+    WILDS_SEED = 2,    -- the wilds seed's session under the seed originator (3.8.7)
     WINDOW_DAYS = 30,  -- detail window; older whole sessions fold (decision 2, Claude's pick)
     DAY_CAP = 500,     -- events per originator per day (decision 13)
     AHEAD = 600,       -- refuse events dated more than this many seconds ahead
@@ -645,8 +646,9 @@ local function FileOwn(c, f, session, num)
         if not person then person = o.maxPerson + 1 SetPerson(o, person, pi) end
     end
     local e = { num = num, t = f.t, kind = f.kind, shared = f.shared, pvp = f.pvp, person = person,
-        map = f.map, x = f.x, y = f.y, lv = f.lv, tier = f.tier, feat = f.feat, streak = f.streak }
-    Put(c, o, session, num, P.Pack(e, session), f.t)
+        map = f.map, x = f.x, y = f.y, lv = f.lv, tier = f.tier, feat = f.feat, streak = f.streak,
+        how = f.how, cause = f.cause, ckind = f.ckind, place = f.place }
+    Put(c, o, session, num, f.kind == "W" and P.PackWilds(e, session) or P.Pack(e, session), f.t)
     Looks(c, o)
 end
 
@@ -719,6 +721,21 @@ local function SeedMine(a)
     local o = a.byKey[Key(me, store.install)]
     if o and (next(o.sess) or o.foldRaw) then return end
     ns.LogSeed.Run(a)
+end
+
+-- Your past deaths to the wilds, into circle c once (3.8.7): the cutoff
+-- is the session's start at the first run, saved (chars[name].wseed = { at, c = { [circle id]
+-- = true } }), so every circle gets the same events under the same ids.
+local function SeedWilds(c)
+    if not (c and ns.cfg and ns.cfg.share and ns.LogSeed and ns.LogSeed.RunWilds) then return end
+    local ch = CharEntry()
+    local w = type(ch.wseed) == "table" and ch.wseed or nil
+    -- the session's start: this session's deaths are minted (pending or live), never seeded
+    if not w then w = { at = state.session, c = {} } ch.wseed = w end
+    w.c = type(w.c) == "table" and w.c or {}
+    if w.c[c.id] then return end
+    ns.LogSeed.RunWilds(c, w.at)
+    w.c[c.id] = true
 end
 
 local function OpenAllies()
@@ -804,6 +821,8 @@ local function SetCircle(id)
                 ch.seed = false
             end
         end
+        local okW, errW = pcall(SeedWilds, cur)
+        if not okW then Print("the guild log couldn't add your past deaths to the wilds: " .. tostring(errW)) end
         CloseOwn(cur)
         pcall(Log.NoteRoster)
         local own = cur.byKey[Key(MyName(), store.install)]
@@ -815,6 +834,7 @@ local function SetCircle(id)
         local okA, err = pcall(function()
             if cur then Merge(cur, allies, Mine) end
             SeedMine(allies)
+            SeedWilds(allies)
             CloseOwn(allies)
         end)
         if not okA then AlliesFailed(err) end
@@ -855,7 +875,9 @@ end
 -- numbered when filed: in the guild's circle and your own (3.8.7: in your
 -- own alone when there's no guild).
 -- f: { map, x, y, t (server time; default now), person = { name, class,
--- race, guild }, lv, shared, pvp, tier, feat, streak }
+-- race, guild }, lv, shared, pvp, tier, feat, streak }. kind "W" (3.8.7):
+-- a death to the wilds, f: { map, x, y, lv (yours), how, cause, ckind,
+-- place }, filed like the rest and never sent live.
 ---------------------------------------------------------------------------
 
 function Log.Mint(kind, f)
@@ -920,7 +942,9 @@ function Log.File(circle, name, install, session, records, people, from)
     if not recs or not ppl then stats.corrupt = stats.corrupt + 1 return nil, "corrupt" end
     for _, rec in ipairs(recs) do
         local text, ver = P.Head(rec, 1)
-        if ver == P.EV and not P.Unpack(text, session) then stats.corrupt = stats.corrupt + 1 return nil, "corrupt" end
+        if (ver == P.EV or ver == P.WILDS) and not P.Unpack(text, session) then
+            stats.corrupt = stats.corrupt + 1 return nil, "corrupt"
+        end
     end
     o = o or Origin(cur, name, install)
     for n, entry in pairs(ppl) do
@@ -1316,7 +1340,7 @@ local function OriginTally(c, o)
                     if p then
                         t.victims[#t.victims + 1] = { n = p.name and (p.name:gsub("%-.*$", "")), f = p.name, c = p.class, t = e.t }
                     end
-                else
+                elseif e.kind == "D" then
                     t.deaths = t.deaths + 1
                     if land then land.deaths = land.deaths + 1 end
                 end
@@ -1455,7 +1479,7 @@ local function WeekReady(o, sessions)
             n = n + 1
             if num > last then return nil end
             local e = P.Unpack(rec, s)
-            if not e or e.unknown then return nil end
+            if not e or e.unknown or e.ver ~= P.EV then return nil end -- a wilds death: the week stays in detail
             e.session = s
             events[#events + 1] = e
         end
@@ -1518,6 +1542,18 @@ end
 
 -- For tests and the seed: the open circle in memory.
 function Log.Mem() return cur end
+-- The circles a Ledger view reads (3.8.7, LedgerCircle.lua), in memory,
+-- never written: "guild" the open guild's, "allies" your own circle
+-- (your characters, and allies from step 4), "all" both. Empty when the
+-- log is off.
+function Log.Circles(view)
+    local out = {}
+    if not (ns.cfg and ns.cfg.share) then return out end
+    if (view == "guild" or view == "all") and cur then out[#out + 1] = cur end
+    if (view == "allies" or view == "all") and allies then out[#out + 1] = allies end
+    return out
+end
+Log.PersonOf = PersonOf
 -- For tests: your own circle in memory. Nothing else may use it in this
 -- step: it is never sent, answered for or counted by the exchange.
 function Log.OwnCircle() return allies end

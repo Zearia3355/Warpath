@@ -64,7 +64,8 @@ LV.Peek = Peek
 
 local function Decode(o, session, num, rec, t)
     local e = Peek(rec, session)
-    if not e or e.unknown or not e.map then return { t = t, bad = true } end
+    -- a death to the wilds (3.8.7) is never a pin or a ground warning
+    if not e or e.unknown or not e.map or (e.kind ~= "K" and e.kind ~= "D") then return { t = t, bad = true } end
     return { kind = e.kind, x = e.x, y = e.y, t = e.t, map = e.map, shared = e.shared, person = e.person, o = o,
         from = Short(o.name), full = o.name, id = o.key .. ":" .. session .. ":" .. num, norm = o.norm, log = true }
 end

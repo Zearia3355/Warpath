@@ -860,9 +860,12 @@ local function OnDeath()
     -- The killer: the enemy you were fighting (the game hides who landed the blow).
     local killer = pvp and recentFoe or nil
     local ki = killer and Foes.info[killer.full] or {}
+    -- 3.8.7: the named place over the minimap ("Fargodeep Mine"), on every death mark
+    local place = GetSubZoneText and Foes.Safe(GetSubZoneText)
+    if type(place) ~= "string" or place == "" then place = nil end
     local m, mapID, z = AddMark("death", { pvp = pvp and true or nil,
         kn = killer and killer.short, kc = killer and killer.class, kf = killer and killer.full,
-        lv = ki.lv, ra = ki.ra, gu = ki.gu })
+        lv = ki.lv, ra = ki.ra, gu = ki.gu, pl = place })
     if pvp then
         local streak = session.streak
         session.deaths = session.deaths + 1
@@ -907,6 +910,10 @@ local function OnDeath()
         if m then
             local ok, cause, how, kind = pcall(Foes.Cause)
             if ok then m.cause, m.how, m.ct = cause, how, kind end
+            -- 3.8.7: into the war log's circles, never sent live: no chat
+            -- line, pin or ground warning for anyone (docs/design/allies.md)
+            ns.Log.Mint("W", { map = mapID, x = m[1], y = m[2], lv = m.my, how = m.how, cause = m.cause,
+                ckind = m.ct, place = m.pl })
         end
     end
     body = m and { mapID = mapID, x = m[1], y = m[2] } or nil
