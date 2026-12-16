@@ -7995,6 +7995,31 @@ class LedgerCircles(unittest.TestCase):
         self.assertEqual(ev("ns.ChronLedger.state.circle"), None, "and the choice is kept for the next spread")
         self.assertIsNone(w.H.errors)
 
+    def test_my_lands_leaves_out_an_unknown_best_streak(self):
+        # a circle knows only the streaks a death ended: a zone with kills
+        # and no such streak shows no "0 best streak"; the two figures close up
+        self.wow.run("""ns.Log.Mint("K", { map = 1440, x = 0.4, y = 0.4, lv = 58, person = { name = "Lone Victim", class = "MAGE" } })
+            ns.ChronLedger.Invalidate()""")
+        land = self.ev("(function() for id, l in pairs(ns.LedgerCircle.Data('guild').lands) do if l.kills > 0 and (l.best or 0) == 0 then return id end end end)()")
+        self.assertIsNotNone(land, "the test needs a zone with kills and no known streak")
+        self.wow.run(f"ns.ChronLedger.state.land, ns.ChronLedger.state.cont = {land}, 1414 ns.Chron.Render()")
+        texts = self.flat(self.texts("guild", 4))
+        self.assertIn("SLAINHERE", texts)
+        self.assertNotIn("BESTSTREAK", texts)
+        set_view(self.wow, "me", 4)
+        self.wow.run(f"ns.ChronLedger.state.land, ns.ChronLedger.state.cont = {land}, 1414 ns.Chron.Render()")
+        self.assertIn("BESTSTREAK", self.flat(self.texts("me", 4)), "your own page keeps it")
+
+    def test_the_level_keeps_its_gap_after_a_long_name(self):
+        set_view(self.wow, "guild", 7)
+        _, painter = self.B.render_book(self.wow, self.typ)
+        recs = [r for r in painter.records if r["kind"] == "text"]
+        name = [r for r in recs if r["text"].startswith("Boomshakala")][0]
+        lv = [r for r in recs if r["text"] == "60" and abs(r["box"][3] - name["box"][3]) < 8 and r["box"][0] > name["box"][0]]
+        self.assertTrue(lv, "the level beside the name")
+        gap = lv[0]["box"][0] - name["box"][2]
+        self.assertGreaterEqual(gap, 7, "a small fixed gap, measured at game widths")
+
     def test_page_turns_stay_fast_on_a_large_log(self):
         import time as _t
         w = self.wow

@@ -452,6 +452,9 @@ end
 -- pt smaller in the level colour. An unknown class: faded, no shadow.
 local Nm = {}
 Nm.__index = Nm
+-- The room between a name and its level, render px (3.8.7: 5 touched a
+-- long name in game, where Friz draws wider than it measures)
+LG.LEVEL_GAP = 9
 function LG.NameStr(parent, px, rel, ox, oy)
     local n = setmetatable({ px = px, rel = rel, ox = ox, oy = oy }, Nm)
     n.name = Str(parent, "friz", px, INK)
@@ -465,7 +468,7 @@ function Nm:Set(text, class, lv, x, y, maxw)
     text = text or ""
     if maxw then
         local lvw = (type(lv) == "number" and (lv == -1 or lv > 0)) and
-            (5 + Book.Measure("gari", self.px - 2, lv == -1 and "??" or tostring(lv))) or 0
+            (LG.LEVEL_GAP + Book.Measure("gari", self.px - 2, lv == -1 and "??" or tostring(lv))) or 0
         while #text > 2 and Book.Measure("friz", self.px, text) + lvw > maxw do text = LG.Shorten(text) end
     end
     self.text = text
@@ -480,8 +483,8 @@ function Nm:Set(text, class, lv, x, y, maxw)
     self.level:SetShown(lv_ ~= nil)
     if lv_ then
         Set(self.level, lv_)
-        Put(self.level, x + w + 5, y, "l", self.rel, self.ox, self.oy)
-        w = w + 5 + Wpx(self.level)
+        Put(self.level, x + w + LG.LEVEL_GAP, y, "l", self.rel, self.ox, self.oy)
+        w = w + LG.LEVEL_GAP + Wpx(self.level)
     end
     self.w = w
     return w

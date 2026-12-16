@@ -544,13 +544,21 @@ local function LayLand(ctx)
     local l = id and P.s.lands[id]
     local shown = l ~= nil
     P.title:Set(shown and (ns.MapName(id) or "?") or "", RCX, h.head, "m")
-    local third = (RR - R0) / 3
     local figs = { { l and l.kills or 0, "SLAIN HERE" }, { l and l.deaths or 0, "FALLEN HERE" }, { l and l.best or 0, "BEST STREAK" } }
-    for i, f in ipairs(figs) do
-        local cx = R0 + third * (i - 1) + third / 2
-        Set(P.figs[i], tostring(f[1]))
-        Put(P.figs[i], cx, h.figs, "m")
-        P.caps[i]:Set(f[2], cx, h.caps, "m")
+    -- a circle knows only the streaks a death ended: no "0 best streak"
+    -- under kills; the other two close the gap (3.8.7)
+    if ctx.circle and (l and l.best or 0) <= 0 then figs[3] = nil end
+    local third = (RR - R0) / #figs
+    for i = 1, 3 do
+        local f = figs[i]
+        P.figs[i]:SetShown(f ~= nil)
+        P.caps[i]:SetShown(f ~= nil)
+        if f then
+            local cx = R0 + third * (i - 1) + third / 2
+            Set(P.figs[i], tostring(f[1]))
+            Put(P.figs[i], cx, h.figs, "m")
+            P.caps[i]:Set(f[2], cx, h.caps, "m")
+        end
     end
     local function V(v, fmt)
         if not v or v == 0 then return "none", true end
