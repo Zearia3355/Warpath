@@ -979,6 +979,7 @@ function Log.File(circle, name, install, session, records, people, from)
         else
             Put(cur, o, session, num, rec, t)
             filed = filed + 1
+            if Log.onPut then Log.onPut(session, rec, t) end -- 3.9.0: AlliesSync's haze
         end
     end
     stats.filed = stats.filed + filed

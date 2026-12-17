@@ -191,7 +191,7 @@ local C = {
     LAYER_LABELS = { battle = "Battle haze", atlas = "Atlas of your travels", recent = "Today's trail",
         runs = "Corpse runs", flights = "Flights", spirits = "Spirit healers",
         marks = "Kill and death pins", guildMarks = "Guildmates' and allies' kills and deaths",
-        sightings = "Enemy sightings", guildSights = "Guildmates' sightings",
+        sightings = "Enemy sightings", guildSights = "Guildmates' and allies' sightings",
         -- 3.9.0 (Joe, 2026-12-16): the map's Replay button, always there
         -- unless this is off; new, so on for everyone (a missing layer fills in on)
         replay = "Replay button" },
@@ -621,12 +621,52 @@ end
 -- The haze as drawn: your heat plus the guild part (when shown), spread.
 -- guild: nil = follow the setting, false = yours only, "always" = with the
 -- guild part whenever sharing is on, whatever the map shows (ground warnings).
+-- 3.9.0 (Joe 2026-12-17): allies' fighting is part of it, the same way,
+-- while sharing with allies is on; guildmates and allies are one crowd, so
+-- one strongest-plus-the-rest cap covers both.
 local function BattleField(z, guild)
     local town = z.town or {}
     local raw = Own(z.battle, town)
     local withGuild = guild == "always" or (guild ~= false and cfg.guildHaze)
-    if withGuild and cfg.share then GuildPart(z.guildBattle, raw, town) end
+    if withGuild then
+        local allied = z.allyBattle and ns.Allies and ns.Allies.On()
+        if cfg.share and allied then
+            local both = {}
+            for who, cells in pairs(z.guildBattle or {}) do both[who] = cells end
+            for who, cells in pairs(z.allyBattle) do both["\001" .. who] = cells end
+            GuildPart(both, raw, town)
+        elseif cfg.share then
+            GuildPart(z.guildBattle, raw, town)
+        elseif allied then
+            GuildPart(z.allyBattle, raw, town)
+        end
+    end
     return Spread(raw)
+end
+
+-- 3.9.0: an ally's kill or death (AlliesSync.lua) in their own layer of the
+-- haze, z.allyBattle[name], faded by its age (t, real time) as long memory
+-- fades. Never sent on: Sync.lua sends only z.guildBattle.
+local function AllyHeat(mapID, x, y, name, t, death)
+    if not (mapID and x and y and type(name) == "string") then return end
+    if not C_Map.GetMapInfo(mapID) then return end
+    local age = math.max(0, time() - (tonumber(t) or time()))
+    local w = math.exp(-C.LN2 * age / (db.longDays * C.DAY))
+    if w < 0.05 then return end
+    local who = ns.Log and ns.Log.Norm(name) or name
+    AddHeat(GuildLayer(mapID, "allyBattle", who), Cell(x, y, C.SW, C.SH), w)
+end
+
+-- A removed ally's part of the haze goes with them.
+local function DropAllyHeat(name)
+    local who = ns.Log and ns.Log.Norm(name) or name
+    for _, z in pairs(db.maps) do
+        if z.allyBattle then
+            z.allyBattle[who] = nil
+            if next(z.allyBattle) == nil then z.allyBattle = nil end
+        end
+    end
+    S.dirty = true
 end
 
 -- Your deaths, and guildmates' deaths (half weight, capped like the haze), spread.
@@ -687,7 +727,7 @@ local function Prune()
         for c, e in pairs(z.deaths) do
             if Long(e) < 0.05 then z.deaths[c] = nil end
         end
-        for _, key in ipairs({ "guildBattle", "guildDeaths" }) do
+        for _, key in ipairs({ "guildBattle", "guildDeaths", "allyBattle" }) do -- 3.9.0: allies'
             for sender, cells in pairs(z[key] or {}) do
                 for c, e in pairs(cells) do
                     if Long(e) < 0.05 then cells[c] = nil end
@@ -983,6 +1023,7 @@ ns.AddHeat = AddHeat
 ns.BattleField = BattleField
 ns.DeathField = DeathField
 ns.GuildLayer = GuildLayer
+ns.AllyHeat, ns.DropAllyHeat = AllyHeat, DropAllyHeat
 ns.Spread = Spread
 ns.Ago = Ago
 ns.Cell = Cell

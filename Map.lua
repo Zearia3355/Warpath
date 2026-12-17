@@ -213,7 +213,7 @@ local function PinEnter(self)
         if r and r.note then GameTooltip:AddLine('"' .. r.note .. '"', 1, 1, 1, true) end
     elseif self.kind == "sight" then
         GameTooltip:AddLine("Enemy sighted", foe.r, foe.g, foe.b)
-        GameTooltip:AddLine((d.from and ("Reported by " .. d.from .. ", ") or "By you, ") .. Ago(d.t), 0.8, 0.8, 0.8)
+        GameTooltip:AddLine((d.from and ("Reported by " .. d.from .. (d.al and " (ally)" or "") .. ", ") or "By you, ") .. Ago(d.t), 0.8, 0.8, 0.8)
     elseif self.kind == "many" then
         local kills = d.kind == "kill"
         if kills then
@@ -2394,11 +2394,13 @@ local function DrawMarks(D, scene)
     end
     -- Guildmates' marks: each under its own layer (3.8.5), and only while
     -- guild sharing is on. Off, they're hidden, not deleted (Joe).
+    -- 3.9.0: allies' sightings too, while sharing with allies is on
     local guild = cfg.share
-    if guild and L.sightings and L.guildSights then
+    local allied = ns.Allies and ns.Allies.On()
+    if (guild or allied) and L.sightings and L.guildSights then
         for _, s in ipairs(shared) do
             local p = Proj(scene, s.mapID)
-            if p and s.expire >= now and s.kind == "S" then
+            if p and s.expire >= now and s.kind == "S" and ((s.al and allied) or (not s.al and guild)) then
                 Pin("sight", s, p, s.x, s.y, foe.crest, base * 1.3, 1, 1, 1, 0.85 - 0.45 * math.min(1, (now - s.t) / C.SIGHT_LIVE))
             end
         end
@@ -2408,7 +2410,6 @@ local function DrawMarks(D, scene)
     -- same way; a live pin the log also holds is drawn once, at the earlier
     -- of its two times, so it can only fade when the other copy arrives
     -- 3.9.0: allies' too, the same pins, while sharing with allies is on
-    local allied = ns.Allies and ns.Allies.On()
     if (guild or allied) and L.marks and L.guildMarks and scene.viewed then
         local LV = ns.LogView
         for _, mapID in ipairs(LV.Maps(db.maps)) do

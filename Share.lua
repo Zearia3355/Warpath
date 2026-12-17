@@ -438,7 +438,10 @@ end
 
 -- Entering an instance: sightings go (stale by the time you're out);
 -- kills, deaths and history wait for leaving.
-function Wire.EnterInstance() return Wire.DropTag("S", "entered an instance") end
+function Wire.EnterInstance()
+    local n = Wire.DropTag("S", "entered an instance")
+    return n + (Wire.DropTag("AS", "entered an instance") or 0) -- 3.9.0: allies' sightings
+end
 
 -- The next list to send from: live, then normal, then bulk recipients in
 -- turn (only while RESERVE of the burst is left for live).
@@ -754,7 +757,7 @@ local function Land(text, channel, sender, liveId, ally)
     if kind == "S" then
         if #shared >= 200 then table.remove(shared, 1) end
         shared[#shared + 1] = { kind = kind, mapID = mapID, x = x, y = y, t = time(), from = from,
-            expire = time() + C.SIGHT_LIVE }
+            expire = time() + C.SIGHT_LIVE, al = ally or nil } -- 3.9.0: an ally's, shown with allies on
     else
         -- Kills and deaths are saved (3.7.4), so they can fade over 3 days
         -- instead of vanishing at logout. 300 per zone, oldest dropped.
@@ -889,8 +892,8 @@ function Receive(prefix, text, channel, sender, replay)
     Land(text, channel, sender, liveId)
 end
 
--- An ally's live kill or death (AlliesSync.lua): text is the guild's K or D
--- message as they'd send it, already checked; liveId as above.
+-- An ally's live kill, death or (3.9.0) sighting (AlliesSync.lua): text is
+-- the guild's K, D or S message as they'd send it, already checked; liveId as above.
 ns.LandAlly = function(text, sender, liveId) return Land(text, "WHISPER", sender, liveId, true) end
 
 -- Errors are counted, not raised, so a bad message can't stop the next one.

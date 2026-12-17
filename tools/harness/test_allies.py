@@ -457,6 +457,135 @@ class Exchange(unittest.TestCase):
         self.assertEqual(sum("scored a kill" in l for l in b.chat), 1)
 
 
+def ally_sights(w):
+    return int(w.eval("(function() local n = 0 for _, s in ipairs(ns.shared) do if s.kind == 'S' and s.al then n = n + 1 end end return n end)()"))
+
+
+def ally_heat(w, name, mapid=1448):
+    return float(w.eval(f"""(function() local z = ns.db.maps[{mapid}]
+        local t = z and z.allyBattle and z.allyBattle[{lua_str(key(name))}]
+        local v = 0 for _, e in pairs(t or {{}}) do v = v + e.l end return v end)()"""))
+
+
+def haze(w, mapid=1448):
+    """The battle haze as drawn on mapid's map: the sum of its cells."""
+    return float(w.eval(f"""(function() local v = 0
+        for _, n in pairs(ns.BattleField(ns.ZoneData({mapid}))) do v = v + n end return v end)()"""))
+
+
+def sight_wire(g, since, sender):
+    return [r for r in whispers(g, since, sender=sender) if r[3][:4] == b"1|W|" and b"|S|1|S|" in r[3]]
+
+
+class AlliesSightsAndHaze(unittest.TestCase):
+    """3.9.0 (Joe 2026-12-17: "Allies should feed those"): allies' enemy
+    sightings show with guildmates' sightings, and allies' kills and deaths
+    build the battle haze with guildmates' fighting."""
+
+    def paired(self, **kw):
+        g, (a, b) = net(ANN, ROW, **kw)
+        pair(g, a, b)
+        g.step(10)
+        return g, a, b
+
+    def test_a_sighting_reaches_an_ally(self):
+        g, a, b = self.paired()
+        since = len(g.log)
+        a.run("ns.AlliesSync.LiveSight(1448, 0.5, 0.5)")
+        g.step(4)
+        self.assertEqual(len(sight_wire(g, since, ANN)), 1)
+        self.assertEqual(ally_sights(b), 1)
+        self.assertEqual(mine(b, ANN), 0, "a sighting is never filed")
+        self.assertIsNone(b.H.errors)
+
+    def test_one_sighting_a_cell_a_minute(self):
+        g, a, b = self.paired()
+        since = len(g.log)
+        a.run("ns.AlliesSync.LiveSight(1448, 0.5, 0.5) ns.AlliesSync.LiveSight(1448, 0.5, 0.5)")
+        g.step(4)
+        self.assertEqual(len(sight_wire(g, since, ANN)), 1)
+
+    def test_an_ally_who_hears_the_guild_gets_no_sighting_whisper(self):
+        g, a, b = self.paired(guilds={ANN: "Red", ROW: "Red"})
+        a.run("ns.cfg.share = true")
+        since = len(g.log)
+        a.run("ns.AlliesSync.LiveSight(1448, 0.5, 0.5)")
+        g.step(4)
+        self.assertEqual(sight_wire(g, since, ANN), [])
+
+    def test_guild_sharing_off_the_group_still_gets_whispers(self):
+        g, a, b = self.paired()
+        a.run(f"ns.cfg.share = false ns.Allies.InGroup = function() return true end")
+        since = len(g.log)
+        a.run("ns.AlliesSync.LiveSight(1448, 0.5, 0.5)")
+        g.step(4)
+        self.assertEqual(len(sight_wire(g, since, ANN)), 1, "with guild sharing off nothing goes to the group")
+
+    def test_hostile_sighting_text_is_dropped(self):
+        g, a, b = self.paired()
+        head = a.eval(f"ns.AlliesSync.Head(ns.Allies.Find({lua_str(ROW)}))")
+        for bad in ("1|S|1448|0.5|0.5|extra", "1|K|1448|0.5|0.5", "1|S|abc|0.5|0.5", "1|S|1448|" + "9" * 40 + "|0.5"):
+            a.run(f"ns.Allies.Whisper({lua_str(ROW)}, {lua_str(head + 'S|' + bad)}, false, 'AS')")
+        g.step(4)
+        self.assertEqual(ally_sights(b), 0)
+        self.assertIsNone(b.H.errors)
+
+    def test_a_live_kill_builds_the_haze(self):
+        g, a, b = self.paired()
+        b.run("ns.cfg.share = false ns.cfg.guildHaze = true")
+        before = haze(b)
+        akill(a, "Thrall")
+        g.step(4)
+        self.assertAlmostEqual(ally_heat(b, ANN), 1.0, places=2)
+        self.assertGreater(haze(b), before)
+        b.run("ns.cfg.guildHaze = false")
+        self.assertEqual(haze(b), before, "with guildmates' and allies' fighting off")
+        b.run("ns.cfg.share = true ns.cfg.guildHaze = true")
+        self.assertGreater(haze(b), before, "guild sharing on as well: still there")
+        b.run("ns.cfg.guildHaze = true ns.cfg.allyShare = false")
+        self.assertEqual(haze(b), before, "with sharing with allies off")
+
+    def test_a_death_builds_it_too_and_once(self):
+        g, a, b = self.paired()
+        akill(a, "Garona", kind="D")
+        g.step(4)
+        a.run("ns.Allies.Reset() ns.Allies.GreetAll()")
+        g.step(30)
+        self.assertAlmostEqual(ally_heat(b, ANN), 1.0, places=2, msg="a catch-up of the same event adds nothing")
+
+    def test_kills_from_before_come_in_with_the_catch_up(self):
+        g, (a, b) = net(ANN, ROW)
+        for i in range(3):
+            akill(a, f"Foe{i}", x=0.2 + i / 10)
+        g.step(3)
+        pair(g, a, b)
+        g.step(40)
+        self.assertAlmostEqual(ally_heat(b, ANN), 3.0, places=1)
+
+    def test_old_kills_count_for_less(self):
+        g, a, b = self.paired()
+        b.run(f"ns.AllyHeat(1448, 0.3, 0.3, {lua_str(ANN)}, time() - 14 * 86400 * ns.db.longDays / 14)")
+        self.assertAlmostEqual(ally_heat(b, ANN), 0.5, places=2)
+
+    def test_the_guild_and_allies_share_one_cap(self):
+        g, a, b = self.paired()
+        b.run("ns.cfg.share = true ns.cfg.guildHaze = true")
+        b.run("local z = ns.ZoneData(1448) local c = ns.Cell(0.5, 0.5, ns.C.SW, ns.C.SH)"
+              " ns.AddHeat(ns.GuildLayer(1448, 'guildBattle', 'Bob Smith'), c, 40)")
+        guild_only = haze(b)
+        b.run(f"ns.AllyHeat(1448, 0.5, 0.5, {lua_str(ANN)}, time())")
+        self.assertLessEqual(haze(b), guild_only + 1e-6, "already at the cap")
+
+    def test_a_removed_allys_haze_goes(self):
+        g, a, b = self.paired()
+        akill(a, "Thrall")
+        g.step(4)
+        self.assertGreater(ally_heat(b, ANN), 0)
+        b.run(f"ns.Allies.Remove(ns.Allies.Find({lua_str(ANN)}))")
+        self.assertEqual(ally_heat(b, ANN), 0)
+        self.assertIsNone(b.eval("ns.db.maps[1448].allyBattle"))
+
+
 class GroundWords(unittest.TestCase):
     def test_allies_are_never_called_the_guild(self):
         g, (a,) = net(ANN)

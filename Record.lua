@@ -379,6 +379,7 @@ local function See(unit)
     if #recentSight >= 100 then table.remove(recentSight, 1) end
     recentSight[#recentSight + 1] = { mapID = mapID, x = x, y = y, t = time() }
     Share("S", mapID, x, y)
+    if ns.AlliesSync then pcall(ns.AlliesSync.LiveSight, mapID, x, y) end -- 3.9.0: allies see it too
     S.dirty = true
 end
 

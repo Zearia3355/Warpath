@@ -20,6 +20,13 @@
 --   L|install|session|record|people|<the guild's K or D message>
 --                    a live kill or death; record and people may be empty
 --                    (too long for one message: pinned, filed at catch-up)
+--   S|<the guild's S message>   an enemy sighting (3.9.0, Joe 2026-12-17):
+--                    shown with guildmates' sightings, never saved or filed
+--
+-- Allies' kills and deaths also build the battle haze (3.9.0, Joe
+-- 2026-12-17): each one filed here, live or at catch-up, adds to
+-- z.allyBattle[their name], faded by its age. It is never sent on (Sync.lua
+-- sends only the guild's layers).
 local ADDON, ns = ...
 local C, S = ns.C, ns.S
 local Log, P = ns.Log, ns.LogPack
@@ -158,8 +165,11 @@ end
 local waiting = {} -- ally character's name -> { p, list = { { msg, session, num } } }
 
 local function Hears(name)
-    -- the guild channel (a guildmate online, with sharing on) or your group
-    if ns.cfg and ns.cfg.share and ns.Roster and ns.Roster.Known(name) == true then return true end
+    -- the guild channel (a guildmate online, with sharing on) or your group;
+    -- 3.9.0: the group hears only while guild sharing is on (Share.lua sends
+    -- nothing anywhere with it off)
+    if not (ns.cfg and ns.cfg.share) then return false end
+    if ns.Roster and ns.Roster.Known(name) == true then return true end
     return A().InGroup(name)
 end
 
@@ -249,6 +259,34 @@ function AS.LiveRecord(session, num)
     return sent
 end
 
+-- Your enemy sighting (Record.lua), 3.9.0: to every ally character online
+-- who can't hear it on the guild channel or in your group. As the guild's:
+-- one per map cell a minute, and at most 10 waiting; dropped, not kept,
+-- when the queue is full (a sighting is only news for 15 minutes).
+local sightSent = {}
+AS.SIGHT_WAIT = 10
+function AS.LiveSight(mapID, x, y)
+    if not On() or not (mapID and x and y) then return 0 end
+    if A().Lockdown() then return 0 end
+    local key = mapID .. ":" .. ns.Cell(x, y, C.SW, C.SH)
+    local now = GetTime()
+    if sightSent[key] and now - sightSent[key] < 60 then return 0 end
+    sightSent[key] = now
+    local msg = ("%s|S|%d|%.4f|%.4f"):format(C.PROTO, mapID, x, y)
+    local sent = 0
+    for _, p in ipairs(A().List()) do
+        if p.st == "ok" and p.key then
+            for _, c in pairs(p.chars) do
+                if type(c.n) == "string" and A().HeardAt(c.n) and A().Online(c.n) and not Hears(c.n)
+                        and Wire().Count("AS") < AS.SIGHT_WAIT then
+                    if A().Whisper(c.n, Head(p) .. "S|" .. msg, false, "AS") then sent = sent + 1 end
+                end
+            end
+        end
+    end
+    return sent
+end
+
 -- As Share.lua's Share builds the guild's message (Record.lua calls it
 -- after its own Share): extra is the kill's or death's fields, without
 -- the guild log's.
@@ -263,9 +301,30 @@ end
 -- What comes in (already from an accepted ally, proven)
 ---------------------------------------------------------------------------
 
+-- 3.9.0: an ally's kill or death, newly filed, into the haze (Warpath.lua's
+-- AllyHeat), faded by its age as your own long memory fades
+local function Haze(name, filed)
+    if not (ns.AllyHeat and ns.LogView) then return end
+    for _, f in ipairs(filed) do
+        local e = ns.LogView.Peek(f.rec, f.session)
+        if e and not e.unknown and e.map and e.x and e.y and (e.kind == "K" or e.kind == "D") then
+            ns.AllyHeat(e.map, e.x, e.y, name, f.t, e.kind == "D")
+        end
+    end
+end
+
 local function File(p, sender, name, inst, s, recs, ppl)
     if not Theirs(p, name, inst, Log.InAllies(Log.Mem)) then stats.dropped = stats.dropped + 1 return nil end
-    local ok, n = pcall(Log.InAllies, function() return Log.File(Log.Circle(), name, inst, s, recs, ppl, sender) end)
+    local filed = {}
+    local ok, n = pcall(Log.InAllies, function()
+        Log.onPut = function(session, rec, t) filed[#filed + 1] = { session = session, rec = rec, t = t } end
+        local okF, res = pcall(Log.File, Log.Circle(), name, inst, s, recs, ppl, sender)
+        Log.onPut = nil
+        if not okF then error(res, 0) end
+        return res
+    end)
+    Log.onPut = nil
+    if ok and #filed > 0 then pcall(Haze, name, filed) end
     if ok and n then stats.filed = stats.filed + n stats.last = time() end
     if ok and n and n > 0 then A().Changed() end
     return ok and n or nil
@@ -325,6 +384,13 @@ function AS.OnMessage(text, sender, p)
         end
     elseif kind == "L" then
         OnLive(p, sender, rest)
+    elseif kind == "S" then
+        -- 3.9.0: an ally's sighting: exactly the guild's S message, nothing more
+        if #rest <= 40 and rest:match("^%d|S|%d+|[%d.]+|[%d.]+$") and ns.LandAlly then
+            ns.LandAlly(rest, sender)
+        else
+            stats.dropped = stats.dropped + 1
+        end
     elseif kind == "U" then
         if ns.DgShare then ns.DgShare.FromAlly(rest, sender) end
     else
@@ -338,6 +404,7 @@ function AS.Forget(p)
         if type(c.n) == "string" then
             waiting[c.n] = nil
             if Wire().DropAlly then Wire().DropAlly(c.n, "removed") end
+            if ns.DropAllyHeat then ns.DropAllyHeat(c.n) end -- 3.9.0: their part of the haze
         end
     end
 end
@@ -361,7 +428,7 @@ C_Timer.NewTicker(AS.TICK, function()
 end)
 
 function AS.Reset()
-    rounds, asked, waiting, partial = {}, {}, {}, {}
+    rounds, asked, waiting, partial, sightSent = {}, {}, {}, {}, {}
     for key, v in pairs(stats) do stats[key] = type(v) == "number" and 0 or nil end
 end
 

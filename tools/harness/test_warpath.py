@@ -6336,9 +6336,10 @@ class MapReset39(unittest.TestCase):
             for _, it in ipairs(ns.LayerItems()) do t[#t + 1] = it.text end
             return table.concat(t, "|") end)()""")
         self.assertIn("with guildmates' and allies' kills and deaths", texts)
-        # allies send no sightings and stay out of the haze, so those rows still say guildmates
-        self.assertIn("with guildmates' sightings", texts)
-        self.assertIn("with guildmates' fighting", texts)
+        # Joe 20:17Z: allies feed the sightings and the haze too
+        self.assertIn("with guildmates' and allies' sightings", texts)
+        self.assertIn("with guildmates' and allies' fighting", texts)
+        self.assertEqual(wow.eval("ns.C.LAYER_LABELS.guildSights"), "Guildmates' and allies' sightings")
 
 
 class SharingOff(unittest.TestCase):
@@ -6466,16 +6467,18 @@ class SettingsGreying(unittest.TestCase):
                 self.assertFalse(self.row_on(wow, path))
                 wow.run("ns.cfg.share = true")
 
-    def test_the_pins_row_stays_lit_while_sharing_with_allies(self):
-        # 3.9.0: allies' kills and deaths show with the guild's (Map.lua), so
-        # that row greys only when both kinds of sharing are off
+    def test_the_guild_rows_stay_lit_while_sharing_with_allies(self):
+        # 3.9.0: allies' kills, deaths, sightings and fighting show with the
+        # guild's, so those rows grey only when both kinds of sharing are off
         wow = self.opened()
         wow.run("ns.cfg.share = false; ns.cfg.allyShare = true")
-        self.assertTrue(self.row_on(wow, "layers.guildMarks"))
-        self.assertFalse(self.row_on(wow, "layers.guildSights"), "allies send no sightings")
-        self.assertFalse(self.row_on(wow, "guildHaze"), "allies stay out of the haze")
+        for path in ("guildHaze", "layers.guildMarks", "layers.guildSights"):
+            with self.subTest(row=path):
+                self.assertTrue(self.row_on(wow, path))
         wow.run("ns.cfg.allyShare = false")
-        self.assertFalse(self.row_on(wow, "layers.guildMarks"))
+        for path in ("guildHaze", "layers.guildMarks", "layers.guildSights"):
+            with self.subTest(row=path):
+                self.assertFalse(self.row_on(wow, path))
 
     def test_the_atlas_has_no_row(self):
         wow = self.opened()
@@ -6486,12 +6489,12 @@ class SettingsGreying(unittest.TestCase):
 
     def test_greyed_rows_are_disabled_on_the_page(self):
         wow = self.opened()
-        wow.run("ns.cfg.share = false; ns.Settings.Refresh()")
+        wow.run("ns.cfg.share = false; ns.cfg.allyShare = false; ns.Settings.Refresh()")
         self.assertFalse(wow.eval(f"""(function() {SettingsTab.FIND}
-            return Find("with guildmates' sightings"):IsEnabled() end)()"""))
+            return Find("with guildmates' and allies' sightings"):IsEnabled() end)()"""))
         wow.run("ns.cfg.share = true; ns.Settings.Refresh()")
         self.assertTrue(wow.eval(f"""(function() {SettingsTab.FIND}
-            return Find("with guildmates' sightings"):IsEnabled() end)()"""))
+            return Find("with guildmates' and allies' sightings"):IsEnabled() end)()"""))
 
 
 class KillCards(unittest.TestCase):

@@ -244,7 +244,7 @@ local function On(path) return function() return Path(cfg, path) and true or fal
 local function AlliesChanged()
     if ns.Log and ns.Log.SwitchChanged then pcall(ns.Log.SwitchChanged) end
     if cfg.allyShare == false and ns.Wire then
-        for _, tag in ipairs({ "AJ", "AB", "AL" }) do ns.Wire.DropTag(tag, "allies off") end
+        for _, tag in ipairs({ "AJ", "AB", "AL", "AS" }) do ns.Wire.DropTag(tag, "allies off") end
     end
     if ns.Allies then ns.Allies.Changed() end
     if ns.Ground then ns.Ground.Forget() end
@@ -259,6 +259,8 @@ local Allied = On("allyShare")
 -- sub-setting (smaller, indented). gap: px above a topic (default 6).
 local function Both(a, b) return function() return a() and b() end end
 local Shared = On("share")
+-- 3.9.0: guildmates' and allies' rows light while either sharing is on
+local function SharedOrAllied() return Shared() or Allied() end
 local SPEC = {
     alerts = {
         { "topic", "Your kills and deaths" },
@@ -280,7 +282,8 @@ local SPEC = {
         { "check", "shown", "Show Warpath on the world map", "Same as the crossed swords on the map. Warpath records either way." },
         { "topic", "Layers" },
         { "layer", "layers.battle", nil, "where fighting happened" },
-        { "layer", "guildHaze", "with guildmates' fighting", indent = 24, when = Both(Shared, On("layers.battle")) },
+        { "layer", "guildHaze", "with guildmates' and allies' fighting", indent = 24,
+            when = Both(SharedOrAllied, On("layers.battle")) },
         -- 3.9.0: the Atlas (layers.atlas) has no switch until 3.10 (C.LAYER_HIDDEN)
         { "layer", "layers.recent" },
         { "radios", "trailMin", "kept for", TRAIL, indent = 24, when = On("layers.recent") },
@@ -291,9 +294,10 @@ local SPEC = {
         { "layer", "layers.spirits", nil, "on their own zone's map" },
         { "layer", "layers.marks" },
         { "layer", "layers.guildMarks", "with guildmates' and allies' kills and deaths", indent = 24,
-            when = Both(function() return Shared() or Allied() end, On("layers.marks")) },
+            when = Both(SharedOrAllied, On("layers.marks")) },
         { "layer", "layers.sightings", nil, "the last 15 minutes" },
-        { "layer", "layers.guildSights", "with guildmates' sightings", indent = 24, when = Both(Shared, On("layers.sightings")) },
+        { "layer", "layers.guildSights", "with guildmates' and allies' sightings", indent = 24,
+            when = Both(SharedOrAllied, On("layers.sightings")) },
         { "icons" },
     },
     -- 3.9.0: Guild became Sharing (docs/design/allies.md, the approved
@@ -303,7 +307,7 @@ local SPEC = {
         { "check", "share", "Share with my guild", "Kills, deaths and enemy sightings, both ways. Your trail only in a campaign you share. Off: theirs are hidden, not deleted.", after = ShareChanged },
         { "check", "shareHistory", "Share my battle haze", nil, indent = 24, when = Shared },
         { "topic", "Allies" },
-        { "check", "allyShare", "Share with allies", "Players you've added, in any guild or none. Kills and deaths, both ways, once you've both agreed. Your trail only in a campaign you share.", after = AlliesChanged },
+        { "check", "allyShare", "Share with allies", "Players you've added, in any guild or none. Kills, deaths and enemy sightings, both ways, once you've both agreed. Your trail only in a campaign you share.", after = AlliesChanged },
         { "check", "allyAlts", "Include my other characters", nil, indent = 24, when = Allied, after = AlliesChanged },
         { "check", "allyOne", "One row for each player", "Off: every character has its own row.", indent = 24, after = AlliesChanged },
         { "check", "allyAsk", "Let other players ask", nil, indent = 24, when = Allied },
