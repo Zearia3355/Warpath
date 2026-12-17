@@ -1043,7 +1043,7 @@ function Sheet:Update()
 end
 
 ---------------------------------------------------------------------------
--- Reckoning rows: label, hairline leader, value (EB Garamond Bold, rubric,
+-- Reckoning rows: label, dotted leader, value (EB Garamond Bold, rubric,
 -- faux bold)
 ---------------------------------------------------------------------------
 
@@ -1055,7 +1055,8 @@ function Book.Reckon(parent, px)
     local r = setmetatable({}, Reckon)
     r.label = Book.Str(parent, "friz", px or 18, Book.INK)
     r.value = Book.Bold(Book.Str(parent, "garb", 21, Book.RUBRIC))
-    r.rule = Book.Solid(parent, "ARTWORK", Book.INK, 0.38)
+    -- 3.9.0 (test13): dotted, as every leader row (style guide 7, type kit ink_dots)
+    r.parent, r.dots = parent, {}
     return r
 end
 
@@ -1067,8 +1068,17 @@ function Reckon:Set(label, value, x0, x1, y)
     Book.Put(self.value, x1 - 1, y, "r")
     local lx = math.floor(x0 + Book.Wpx(self.label) + 10)
     local rx = math.floor(x1 - (Book.Wpx(self.value) + 1) - 10)
-    Book.Box(self.rule, lx, y - 1, math.max(lx + 0.01, rx), y)
-    self.rule:SetShown(rx > lx)
+    -- a 2 px dot every 6 px on the page's grid, on the baseline
+    local x, n = math.ceil(lx / 6) * 6, 0
+    while x < rx do
+        n = n + 1
+        local d = self.dots[n]
+        if not d then d = Book.Solid(self.parent, "ARTWORK", Book.FADED2, 1) self.dots[n] = d end
+        Book.Box(d, x - 1, y - 2, x + 1, y)
+        d:Show()
+        x = x + 6
+    end
+    for k = n + 1, #self.dots do self.dots[k]:Hide() end
 end
 
 ---------------------------------------------------------------------------

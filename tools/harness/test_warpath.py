@@ -6429,14 +6429,17 @@ class SettingsPage(unittest.TestCase):
     def test_screenshots_lands_where_the_spec_says(self):
         self.open("shots")
         stacked, captions, ledger = self.item("shots", 3), self.item("shots", 5), self.item("shots", 6)
-        every = self.rec(stacked + ".grp.buttons[1].text2")
-        rb = self.rec(stacked + ".grp.buttons[1]")["box"]
-        self.near(rb[2] - rb[0], 16, "a main radio, 16 px")
-        self.near(every["box"][0], 606 + 22, "choice name at x0 + 22")
-        notable = self.rec(stacked + ".grp.buttons[2].text2")
-        self.near(notable["baseline"] - every["baseline"], 30, "30 px between choices without a hint")
+        # 3.9.0 (test13): choice buttons, as every other Settings choice (the
+        # game's radio art read backwards in game); the notable kinds under them
+        b1, b2 = ([self.wow.eval(f"{stacked}.grp.buttons[{k}].box[{i}]") for i in range(1, 5)] for k in (1, 2))
+        self.near(b1[0], 606, "the choices as buttons from x0")
+        self.near(b1[3] - b1[1], 22, "main choice buttons 22 tall")
+        self.near(b2[0] - b1[2], 8, "8 apart")
+        self.near(b2[1], b1[1], "on one row")
         hint = self.rec(stacked + ".grp.hints[2].fs[1]")
-        self.near(hint["baseline"] - notable["baseline"], 18, "the explanation under its choice")
+        self.near(hint["box"][0], 606, "the explanation from x0")
+        self.assertGreaterEqual(hint["ink"][1] - b1[3], 6, "the explanation clear of the buttons (S7b)")
+        self.assertTrue(self.wow.eval(f"{stacked}.grp.hints[2].fs[1]:GetText()").startswith("Notable:"))
         pv = self.rec(captions + ".preview.art")["box"]
         # 3.8.5-test7: as wide as the column less 4 (sett.py), the crop's shape kept
         self.near(pv[0], 608, "preview from x0 + 2")

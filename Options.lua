@@ -309,7 +309,7 @@ local SPEC = {
     shots = {
         { "check", "shot.on", "Screenshot my kills", "Saved to the game's Screenshots folder, one picture per burst of kills. /warpath shot test takes a test picture." },
         { "topic", "Which kills" },
-        { "stacked", "shot.mode", { { "all", "Every kill" }, { "notable", "Notable only", "A first kill of a player, grudges, avenged deaths, multi-kills and feats, streaks of 3, 5 and every 10, and anyone you've killed 5 or more times." } }, when = On("shot.on") },
+        { "stacked", "shot.mode", { { "all", "Every kill" }, { "notable", "Notable only", "Notable: a first kill of a player, grudges, avenged deaths, multi-kills and feats, streaks of 3, 5 and every 10, and anyone you've killed 5 or more times." } }, when = On("shot.on") },
         { "topic", "Caption", gap = 2 },
         { "captions", "shot.card", { { "text", "Floating text" }, { "strip", "Caption strip" }, { "none", "None" } }, when = On("shot.on") },
         { "ledger", "Pictures taken" },
@@ -880,24 +880,25 @@ end
 ---------------------------------------------------------------------------
 
 local function StackedRow(panel, item, spec)
+    -- 3.9.0 (test13): the game's radio art read backwards in game (the
+    -- chosen one a gold ring, the other a dark dot), so these are the page's
+    -- choice buttons, as every other choice in Settings, with the notable
+    -- kinds spelled out under them
     local g = G.shots
     local grp = { buttons = {}, hints = {} }
     for i, opt in ipairs(spec[3]) do
-        grp.buttons[i] = NewRadio(panel, { r = G.radios.r, px = g.choicePx }, opt[1], opt[2])
+        grp.buttons[i] = NewPlaque(panel, G.plaque, opt[1], opt[2])
         if opt[3] then grp.hints[i] = NewLines(panel, "gari", g.hintPx, FADED, opt[3]) end
     end
     Bind(item, grp, spec[2], spec.after)
     item.grp = grp
     function item.lay(y)
         item.y = y
-        for i, rb in ipairs(grp.buttons) do
-            PlaceRadio(rb, x0, y, g.choice)
+        LayPlaques(grp.buttons, G.plaque, x0, x1, y)
+        y = y + g.hint + 6
+        for i in ipairs(grp.buttons) do
             local h = grp.hints[i]
-            if h then
-                y = h:Lay(x0 + g.choice, y + g.hint, x1 - x0 - g.choice, g.lead) + g.after
-            else
-                y = y + g.plain
-            end
+            if h then y = h:Lay(x0, y, x1 - x0, g.lead) + g.after - 6 end
         end
         return y
     end
