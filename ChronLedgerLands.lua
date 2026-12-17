@@ -434,21 +434,40 @@ local function LayMarks(cont, pic)
     -- Hyjal); then each land's figures (none for the chosen land: they're
     -- the right page's); then the labels
     local crosses, figs = {}, {}
-    local ring, chosenBox = false, nil
+    local ring, chosenBox, chosen = false, nil, nil
     for _, p in ipairs(placed) do
         local rr = p.id == state.land and p.r + G.mark.ring + 1 or p.r + 2
         crosses[#crosses + 1] = { p.x - rr, p.y - rr, p.x + rr, p.y + rr }
+        p.cross = crosses[#crosses]
         if p.id == state.land then
             P.ring:Set(p.x, p.y, p.r + G.mark.ring, RUBRIC, 1, 2, P.L)
             ring = true
-            -- its name in capitals under the ring, kept inside the picture
-            local ny = p.y + p.r + G.mark.ring + 16
-            local name = (ns.MapName(p.id) or "?"):upper()
-            local w = Book.Measure("friz", G.mark.chosenPx, name) * 1.15
-            local lo, hi = pic[1] + G.inset + w / 2, pic[1] + pic[3] - G.inset - w / 2
-            local nx = math.max(lo, math.min(hi, p.x))
-            w = P.chosenName:Set(name, nx, ny, "m", P.L)
-            chosenBox = { nx - w / 2 - 2, ny - 11, nx + w / 2 + 2, ny + 3 }
+            chosen = p
+        end
+    end
+    -- the chosen land's name in capitals under its ring (else over it, else slid sideways), kept inside
+    -- the picture. 3.9.0-test17 (Joe's data, Eastern Plaguelands / The Hinterlands chosen): set under
+    -- the ring alone it ran over a neighbour's cross; it now keeps clear of every other cross, and when
+    -- no spot is clear it is left out (the right page's head names the chosen land)
+    if chosen then
+        local p = chosen
+        local name = (ns.MapName(p.id) or "?"):upper()
+        local w = Book.Measure("friz", G.mark.chosenPx, name) * 1.15
+        local lo, hi = pic[1] + G.inset + w / 2, pic[1] + pic[3] - G.inset - w / 2
+        local y0, y1 = pic[2] + G.inset, pic[2] + pic[4] - G.inset
+        local tries = {}
+        for _, ny in ipairs({ p.y + p.r + G.mark.ring + 16, p.y - p.r - G.mark.ring - 6 }) do
+            for _, dx in ipairs({ 0, -w / 3, w / 3, -w / 2, w / 2, -2 * w / 3, 2 * w / 3 }) do
+                tries[#tries + 1] = { math.max(lo, math.min(hi, p.x + dx)), ny }
+            end
+        end
+        local others = {}
+        for _, b in ipairs(crosses) do if b ~= chosen.cross then others[#others + 1] = b end end
+        local t, _, cost = Best(tries, function(t) return { t[1] - w / 2 - 2, t[2] - 11, t[1] + w / 2 + 2, t[2] + 3 } end,
+            others, function(b) return b[2] >= y0 and b[4] <= y1 end)
+        if t and cost < 1000 then
+            w = P.chosenName:Set(name, t[1], t[2], "m", P.L)
+            chosenBox = { t[1] - w / 2 - 2, t[2] - 11, t[1] + w / 2 + 2, t[2] + 3 }
         end
     end
     -- only ever hidden here: Caps:SetShown(true) would show every letter
@@ -521,9 +540,13 @@ local function LayMarks(cont, pic)
         m.hot:Show()
         if p.id == state.land then
             m.label:Hide()
-            labels[#labels + 1] = chosenBox
-            Book.Box(m.hotLabel, chosenBox[1], chosenBox[2], chosenBox[3], chosenBox[4])
-            m.hotLabel:Show()
+            if chosenBox then
+                labels[#labels + 1] = chosenBox
+                Book.Box(m.hotLabel, chosenBox[1], chosenBox[2], chosenBox[3], chosenBox[4])
+                m.hotLabel:Show()
+            else
+                m.hotLabel:Hide()
+            end
         else
             local name = ns.MapName(p.id) or "?"
             Set(m.label, name)

@@ -8618,6 +8618,34 @@ class LedgerPages(unittest.TestCase):
             return c end)()""")
         self.assertGreaterEqual(cost, 1000, "a real overlap, however thin, is turned away")
 
+    def test_the_chosen_lands_name_keeps_off_other_crosses(self):
+        # 3.9.0-test17, Joe's data on the PC (BookSafe 'map', 5 account views and Derelect's): the chosen
+        # land's name in capitals was set under its ring alone, and ran over a neighbour's cross
+        # (EASTERN PLAGUELANDS over Tirisfal's, THE HINTERLANDS over the Hinterlands' neighbour's)
+        self.wow, self.typ = self.B.boot(name="Lethality", fonts="game")
+        self.wow.run(LEDGER_SEED)
+        self.wow.run("ns.ChronLedger.state.account = false ns.Chronicle.Open(false, 'ledger')")
+        self.wow.run("""for id = 1416, 1437 do WarpathDB.maps[id] = { kills = 1 + id % 7, pdeaths = 1 + id % 5, marks = {} } end
+            ns.ChronLedger.Invalidate()""")
+        P = "ns.ChronLedger.LANDS.P"
+        ev = self.wow.eval
+        checked = 0
+        for land in range(1416, 1438):
+            self.wow.run(f"ns.ChronLedger.state.cont = 1415 ns.ChronLedger.state.land = {land}")
+            self.page(4)
+            n, crosses, figs, labels = self.lands_boxes(P)
+            chosen = next((i for i in range(n) if ev(f"{P}.placed[{i + 1}].id") == land), None)
+            if chosen is None:
+                continue
+            checked += 1
+            for name in (b for b in labels if b):
+                for i, c in enumerate(crosses):
+                    if i != chosen:
+                        self.assertFalse(min(name[2], c[2]) - max(name[0], c[0]) > 0 and
+                                         min(name[3], c[3]) - max(name[1], c[1]) > 0,
+                                         f"land {land} chosen: name {name} on cross {i + 1} {c}")
+        self.assertGreaterEqual(checked, 15)
+
     def test_a_crowded_eastern_kingdoms_keeps_names_figures_and_crosses_apart(self):
         # 3.9.0-test14, Joe's newest data on the PC (BookSafe, all 6 characters): with most of the Eastern
         # Kingdoms fought, the last names and figures found no free spot and fell back onto others
