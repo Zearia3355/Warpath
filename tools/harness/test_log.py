@@ -1501,7 +1501,7 @@ def book(guild="Test Guild", roster=ROSTER, saved_global=None, now=None, name="T
     if roster is not None:
         w.run(roster_lua(roster))
     w.login(settle=20)
-    w.run("ns.Chronicle.Open(false, 'ledger') ns.ChronLedger.state.page = 7 ns.ChronLedger.Invalidate() ns.Chron.Render()")
+    w.run("ns.Chronicle.Open(false, 'ledger') ns.ChronLedger.state.page = (function() for _, c in ipairs(ns.ChronLedger.CHAPTERS) do if c.name:find([[^The Guild]]) then return c.n end end end)() ns.ChronLedger.Invalidate() ns.Chron.Render()")
     return w, B, typ
 
 

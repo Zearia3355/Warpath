@@ -684,7 +684,7 @@ class Pages(unittest.TestCase):
             E('asked', {lua_str(long_name + 'x')}, nil)
             for i = 1, {n} do E('ok', {lua_str(long_name[:28])} .. string.char(96 + i), 'MAGE') end""")
         B.open_book(w, "ledger")
-        w.run('ns.ChronLedger.state.page = 7 ns.ChronLedger.state.circle = "allies" ns.ChronLedger.Invalidate() ns.Chron.Render()')
+        w.run('ns.ChronLedger.state.page = (function() for _, c in ipairs(ns.ChronLedger.CHAPTERS) do if c.name:find([[^The Guild]]) then return c.n end end end)() ns.ChronLedger.state.circle = "allies" ns.ChronLedger.Invalidate() ns.Chron.Render()')
         return w, typ, B
 
     def test_long_names_clear_the_buttons(self):

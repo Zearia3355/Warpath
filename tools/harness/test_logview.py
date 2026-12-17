@@ -296,7 +296,7 @@ class GuildPages(unittest.TestCase):
         w = self.guild_page()
         put(w, "Bob Smith", "abc", NOW - 900, [ev(1, NOW - 600)])
         gmark(w, "K", 0.4, 0.4, NOW - 60, "Dan Old")
-        w.run("ns.Chronicle.Open(false, 'ledger') ns.ChronLedger.state.page = 7 ns.Chron.Render()")
+        w.run("ns.Chronicle.Open(false, 'ledger') ns.ChronLedger.state.page = (function() for _, c in ipairs(ns.ChronLedger.CHAPTERS) do if c.name:find([[^The Guild]]) then return c.n end end end)() ns.Chron.Render()")
         self.assertEqual(self.detail(w, "Dan Old")[0], "Member · as it reached you")
         self.assertNotIn("as it reached", self.detail(w, "Bob Smith")[0])
         line = " ".join(w.eval(f"ns.ChronLedger.WILDS.P7.line.strs[{i}]:GetText()")
@@ -307,7 +307,7 @@ class GuildPages(unittest.TestCase):
         w = self.guild_page(roster_rank="Grand Marshal of the Eastern Kingdoms and Keeper of the Western Watch")
         put(w, "Bob Smith", "abc", NOW - 900, [ev(1, NOW - 600)])
         gmark(w, "K", 0.4, 0.4, NOW - 60, "Dan Old")
-        w.run("ns.Chronicle.Open(false, 'ledger') ns.ChronLedger.state.page = 7 ns.Chron.Render()")
+        w.run("ns.Chronicle.Open(false, 'ledger') ns.ChronLedger.state.page = (function() for _, c in ipairs(ns.ChronLedger.CHAPTERS) do if c.name:find([[^The Guild]]) then return c.n end end end)() ns.Chron.Render()")
         text, width = self.detail(w, "Dan Old")
         self.assertEqual(text, "as it reached you")
         self.assertLess(width, 496 - 8 - 136, "inside the roster's frame")
@@ -316,7 +316,7 @@ class GuildPages(unittest.TestCase):
         w = self.guild_page()
         w.run("ns.cfg.share = false")
         gmark(w, "K", 0.4, 0.4, NOW - 60, "Dan Old")
-        w.run("ns.Chronicle.Open(false, 'ledger') ns.ChronLedger.state.page = 7 ns.Chron.Render()")
+        w.run("ns.Chronicle.Open(false, 'ledger') ns.ChronLedger.state.page = (function() for _, c in ipairs(ns.ChronLedger.CHAPTERS) do if c.name:find([[^The Guild]]) then return c.n end end end)() ns.Chron.Render()")
         self.assertNotIn("as it reached", self.detail(w, "Dan Old")[0])
 
 
