@@ -134,6 +134,12 @@ Printed things are the paper a shade darker with a lit lip, which per channel is
 
 All BLEND, drawn 1:1 on the book frame between the paper and the spine columns. Clear paper is book.tga itself laid back over the print (Book.Parchment), so no per-page art exists: Etch.lua reads each page's strings, rules, ornaments, cards and emblems and lays it by rule.
 
+## Dungeon pages: hero plates and feat marks (3.9.x, stylist 2026-12-17)
+
+- `hero-frame.tga` 512x512: laurel medallion frame (0,0 256), banner (256,0 92x234; mirrored for the right), ribbon (0,256 208x28), rod (0,288 406x16).
+- `hero-scenes-1..3.tga` 1024x512: one engraved roundel per dungeon, 192 px cells. Generator tools/art/hero/.
+- `feat-marks.tga` 512x128: the feat wells' marks, 64 px cells, earned row over unearned row.
+
 ## Not in this folder
 
 - The title plate and the red push buttons are the game's own (UIPanelButtonTemplate and today's plate): no art here.

@@ -758,7 +758,7 @@ local function Render()
         if rec.runs > 0 then
             kick = (rec.top and ("most run: " .. rec.top.name .. D) or "") .. "since " .. Day(rec.since or time())
         else
-            kick = "kept since 3.9.0"
+            kick = "begins with your first dungeon"
         end
         P.head:Set("The Record", kick)
         local shared = state.who == "guild" or state.who == "allies" or state.who == "circles"

@@ -7240,7 +7240,10 @@ class ArtTextures(unittest.TestCase):
             "medal.tga": (512, 128), "laurels.tga": (1024, 512), "medal-arc.tga": (1024, 512), "fields.tga": (1024, 256),
             # the Dungeons tab (3.9.0): emblem atlas, tile and card tints, the feats' ring well
             "dungeons.tga": (256, 256), "dungeon-tiles.tga": (512, 512), "dungeon-cards.tga": (1024, 512),
-            "feat-ring.tga": (128, 64)}
+            "feat-ring.tga": (128, 64),
+            # the dungeon pages' hero plates (stylist, Joe 2026-12-17) and the feat wells' marks
+            "hero-frame.tga": (512, 512), "hero-scenes-1.tga": (1024, 512), "hero-scenes-2.tga": (1024, 512),
+            "hero-scenes-3.tga": (1024, 512), "feat-marks.tga": (512, 128)}
     # repo-only: the kit's build sheet, left out by .pkgmeta and tools/install.ps1
     DOCS = {"MANIFEST.md"}
     # 3.9.0 Settings section emblems (stylist, st-* MOD + ADD pairs): 24-bit, RLE, 128 px with the art in the top-left 96

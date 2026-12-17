@@ -16,13 +16,18 @@ local DG = ns.ChronDungeons
 
 -- render px
 local G = {
-    -- the head on the page-top rule (Book.TOP): 6 px lower than it was, the
-    -- emblem and what's under it 4 px (the emblem's ink keeps 8 px from the
-    -- ornament and 4 px from the figures' sheet)
-    head = Book.TOP.title, emblem = 193, size = 92,
-    -- the figures: tiles on one raised sheet (label above, figure under)
-    figs = { sheet = { 96, 240, 502, 348 }, x = { 116, 216, 316, 416 }, y = { 258, 304 } },
-    feats = { sub = 376, top = 406, w = 189, h = 46, gapX = 8, gapY = 6, x = 106, ring = 30 },
+    -- the head on the page-top rule (Book.TOP)
+    head = Book.TOP.title,
+    -- the hero plate (Joe 05:57Z "FLEX it", picked B + side banners 06:24Z):
+    -- an engraved roundel in a laurel medallion, centred on the page axis,
+    -- gilt arms springing from its sides, a banner hung from each carrying the figures.
+    -- Art is 1:1 (tools/art/hero.py); boxes are render px.
+    hero = { top = 182, cy = 298, arm = 222, banTop = 234, banW = 92, banH = 194, banL = 98, banR = 408,
+        figTop = 263, figStep = 38, ribbon = 384, tag = 401 },
+    -- the feats: a gallery of wells, four to a row, the name under each
+    -- (up to two lines, centred: fit by structure, never "..."), the goal
+    -- and lore on hover
+    feats = { sub = 450, top = 474, x = 106, w = 97, h = 78, well = 40, name = 58, nameW = 90, line = 14 },
     right = { 594, 160, 992, 604, head = 22, rule = 30, first = 52, step = 21 },
     -- History: at most `rows` runs in the table, then the run-time strip
     -- (one stem per run) and its tiles, fixed to the card's foot
@@ -34,6 +39,42 @@ DG.PAGE = G
 local TOPICS = { { key = "runs", name = "History" }, { key = "bosses", name = "Bosses" }, { key = "loot", name = "Loot" },
     { key = "with", name = "Party" } }
 local RING = "Interface\\AddOns\\" .. ADDON .. "\\Art\\book\\feat-ring"
+local ART = "Interface\\AddOns\\" .. ADDON .. "\\Art\\book\\"
+-- hero-frame.tga (512 x 512): the shared pieces
+local HF = { frame = { 0, 0, 256, 256 }, banner = { 256, 0, 92, 194 }, ribbon = { 0, 256, 208, 28 }, arch = { 0, 288, 404, 40 } }
+-- hero-scenes-N.tga: 192 px cells, 5 x 2 per 1024 x 512 sheet, in this order
+-- (tools/art/hero.py ORDER; never reorder)
+local SCENES = { "scholomance", "stratholme", "brd", "diremaul", "deadmines", "zulfarrak", "wailing", "shadowfang", "ragefire",
+    "blackfathom", "stockade", "gnomeregan", "kraul", "scarlet", "downs", "uldaman", "maraudon", "sunken", "lbrs",
+    "dalaran", "forever", "thanes", "lordaeron", "excavation", "kroldok", "alcaz", "blackmaw", "shaper", "drowned" }
+local SCENE = {}
+for i, k in ipairs(SCENES) do SCENE[k] = i end
+-- Forever's own, known by name before their IDs are seen
+local BYNAME = { ["Hall of Thanes"] = "thanes", ["Ruins of Lordaeron"] = "lordaeron", ["Excavation Site: Wetlands"] = "excavation",
+    ["Krol'dok Stronghold"] = "kroldok", ["Alcaz Prison"] = "alcaz", ["Blackmaw Hold"] = "blackmaw", ["Shaper's Terrace"] = "shaper",
+    ["The Drowned City"] = "drowned" }
+-- the ribbon's caption: what the place is, in plain words (style guide 1b)
+DG.TAG = { scholomance = "The school of the dead", stratholme = "The burning city", brd = "The mountain forge",
+    diremaul = "The ruined elven city", deadmines = "The outlaws' mine", zulfarrak = "The desert troll city",
+    wailing = "The caves of bad dreams", shadowfang = "The cursed keep", ragefire = "The fire under the city",
+    blackfathom = "The drowned temple", stockade = "The city jail", gnomeregan = "The fallen gnome city",
+    kraul = "The thorn warrens", scarlet = "The zealots' abbey", downs = "The barrows of the dead",
+    uldaman = "The buried vault", maraudon = "The crystal caves", sunken = "The sunken temple",
+    lbrs = "The dragon spire", dalaran = "The city of mages", forever = "A deep of the Forever lands",
+    thanes = "The hall of the dwarf lords", lordaeron = "The ruined capital", excavation = "The dig site",
+    kroldok = "The ogre stronghold", alcaz = "The island prison", blackmaw = "The furbolg hold",
+    shaper = "The terrace of giants", drowned = "The drowned troll city" }
+function DG.HeroKey(o)
+    local k = o and (BYNAME[o.name or ""] or o.art)
+    if k == "ubrs" then k = "lbrs" end
+    return SCENE[k] and k or "forever"
+end
+local function Cell(t, file, sw, sh, r, flip)
+    t:SetTexture(ART .. file)
+    local x0, x1 = r[1] / sw, (r[1] + r[3]) / sw
+    if flip then x0, x1 = x1, x0 end
+    t:SetTexCoord(x0, x1, r[2] / sh, (r[2] + r[4]) / sh)
+end
 local P            -- frames
 local topic = "runs"
 
@@ -126,19 +167,26 @@ function DG.BuildPage(L, R, foot)
     local DR = CreateFrame("Frame", nil, R) DR:SetAllPoints(R)
     P.DL, P.DR = DL, DR
     P.head = BG.Head(DL, CX, G.head)
-    P.card = Book.Tex(DL, "ARTWORK", 1)
-    P.figSheet = Stock(DL)
+    -- the hero plate: rod, banners, roundel, medallion, ribbon (drawn in that order)
+    P.hero = { rod = Book.Tex(DL, "ARTWORK", 0), banL = Book.Tex(DL, "ARTWORK", 1), banR = Book.Tex(DL, "ARTWORK", 1),
+        scene = Book.Tex(DL, "ARTWORK", 2), frame = Book.Tex(DL, "ARTWORK", 3), ribbon = Book.Tex(DL, "ARTWORK", 4) }
+    local over = CreateFrame("Frame", nil, DL) over:SetAllPoints(DL) over:SetFrameLevel(DL:GetFrameLevel() + 2)
+    P.hero.tag = Str(over, "gari", 13, INK)
+    P.hero.tag:SetTextColor(0.98, 0.91, 0.77)   -- paper-light on the rubric ribbon
+    P.hero.hot = LG.Hot(DL, function() if P.hero.tip then return P.hero.tip() end return false end)
     P.figs = {}
-    for i = 1, 8 do P.figs[i] = { label = LG.Head(DL, 10, FADED), value = Book.Bold(Str(DL, "garb", 18, INK)) } end
+    for i = 1, 8 do P.figs[i] = { label = LG.Head(over, 9, FADED), value = Book.Bold(Str(over, "garb", 16, INK)) } end
+    -- before a first run: one quiet line on each banner, as the BG not-yet cards
+    P.hero.none = { Str(over, "gari", 14, FADED), Str(over, "gari", 14, FADED) }
     P.note = Str(DL, "gari", 15, FADED)
     -- the feats: small printed cards, read-only (6h: flat, so not clickable);
     -- the lore on hover
     P.featSub = LG.Sub(DL)
     P.featBox = Stock(DL)
     P.feats = {}
-    for i = 1, 10 do
-        local c = { rule = Book.Solid(DL, "BORDER", BG.LINE, BG.LINEA), ring = Book.Tex(DL, "ARTWORK", 1), name = Book.Bold(Str(DL, "friz", 13, INK)),
-            goal = Str(DL, "gari", 13, FADED) }
+    for i = 1, 8 do
+        local c = { ring = Book.Tex(DL, "ARTWORK", 1), mark = Book.Tex(DL, "ARTWORK", 2), name = Book.Bold(Str(DL, "friz", 12, INK)),
+            name2 = Book.Bold(Str(DL, "friz", 12, INK)) }
         c.hot = LG.Hot(DL, function() if c.f then return c.tip() end return false end)
         P.feats[i] = c
     end
@@ -613,58 +661,143 @@ local function Right(o, v)
 end
 
 -- The feats: two columns of small printed cards.
+-- each feat's mark in its well (feat-marks.tga: 64 px cells, earned row
+-- tinted, unearned row a faint outline): slay one foe, the final foe, a set
+-- in one run, against the clock, every wing over time, a clean sweep, no
+-- deaths, and the place's own story
+local MARKS = { slay = 0, crown = 1, set = 2, clock = 3, wings = 4, sweep = 5, shield = 6, story = 7 }
+DG.FEATMARK = { sweep = "sweep", untouched = "shield", wings = "wings", ysida = "clock", emperor60 = "clock",
+    fanglords = "set", whitemane = "set", bar = "set", barov = "set", faculty = "set", city = "set", loosemagic = "set", seven = "set",
+    vancleef = "crown", emperor = "crown", drakkisath = "crown", hakkar = "crown", thermaplugg = "crown", archaedas = "crown",
+    amnennar = "crown", theradras = "crown", arugal = "crown", akumai = "crown", charlga = "crown", naralex = "crown",
+    taragaman = "crown", riot = "crown", kirtonos = "slay", shade = "crown", rend = "crown",
+    tribute = "story", postmaster = "story", ring = "story", gong = "story", statues = "story", cookie = "story", stairs = "story" }
+local function Mark(t, f)
+    local k = MARKS[DG.FEATMARK[f.key] or "slay"] or 0
+    t:SetTexture(ART .. "feat-marks")
+    t:SetTexCoord(k * 64 / 512, (k + 1) * 64 / 512, f.got and 0 or 0.5, f.got and 0.5 or 1)
+end
+
+-- A name on one line if it fits, else split in two between the words
+-- where the longer line is shortest (fs measures; it is left holding line 1).
+function DG.SplitName(fs, text, width)
+    Set(fs, text)
+    if Wpx(fs) <= width then return text, nil end
+    local words = {}
+    for w in text:gmatch("%S+") do words[#words + 1] = w end
+    local best, bw
+    for k = 1, #words - 1 do
+        local a, b = table.concat(words, " ", 1, k), table.concat(words, " ", k + 1)
+        Set(fs, a) local wa = Wpx(fs)
+        Set(fs, b) local wb = Wpx(fs)
+        local m = math.max(wa, wb)
+        if not bw or m < bw then best, bw = k, m end
+    end
+    if not best then Set(fs, text) return text, nil end
+    local a = table.concat(words, " ", 1, best)
+    Set(fs, a)
+    return a, table.concat(words, " ", best + 1), bw
+end
+
+-- The feats: a gallery of wells, four to a row, each name under its well.
 local function Feats(o, v)
     local u = U()
     local F = G.feats
     P.featSub:Set("Feats", 96, F.sub, 492) P.featSub:SetShown(#v.feats > 0)
-    local nrows = math.ceil(#v.feats / 2)
+    local n = math.min(#v.feats, #P.feats)
+    local nrows = math.ceil(n / 4)
     if nrows > 0 then
-        P.featBox:Set(F.x - 10, F.top - 10, F.x + 2 * F.w + F.gapX + 10, F.top + nrows * (F.h + F.gapY) - F.gapY + 10)
+        P.featBox:Set(F.x - 10, F.top - 8, F.x + 4 * F.w + 10, F.top + nrows * F.h + 8)
+    else
+        P.featBox:Hide()
     end
-    if nrows == 0 then P.featBox:Hide() end
     for i, c in ipairs(P.feats) do
-        local f = v.feats[i]
+        local f = i <= n and v.feats[i]
         c.f = f
         if f then
-            local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
-            local x0 = F.x + col * (F.w + F.gapX)
-            local y0 = F.top + row * (F.h + F.gapY)
-            if row > 0 then Book.Box(c.rule, x0 + 4, y0 - F.gapY / 2, x0 + F.w - 4, y0 - F.gapY / 2 + 1) c.rule:Show() else c.rule:Hide() end
-            local cy, r = y0 + F.h / 2, F.ring / 2
+            -- a short last row sits centred under the full one
+            local row = math.floor((i - 1) / 4)
+            local inRow = math.min(4, n - row * 4)
+            local col = (i - 1) % 4
+            local x0 = F.x + col * F.w + (4 - inRow) * F.w / 2
+            local y0 = F.top + row * F.h
+            local cx, r = x0 + F.w / 2, F.well / 2
             c.ring:SetTexture(RING) c.ring:SetTexCoord(f.got and 0.5 or 0, f.got and 1 or 0.5, 0, 1)
-            Book.Box(c.ring, x0 + 8, cy - r, x0 + 8 + F.ring, cy + r) c.ring:Show()
-            local tx = x0 + 8 + F.ring + 8
-            Set(c.name, f.name) Book.Color(c.name, f.got and RUBRIC or FADED) Put(c.name, tx, y0 + 20, "l")
-            local nroom = F.w - (tx - x0) - 6
-            if Wpx(c.name) > nroom then
-                local cut = f.name
-                while #cut > 1 and Wpx(c.name) > nroom do cut = cut:sub(1, -2) Set(c.name, cut .. "\226\128\166") end
+            Book.Box(c.ring, cx - r, y0 + 2, cx + r, y0 + 2 + F.well) c.ring:Show()
+            Mark(c.mark, f)
+            Book.Box(c.mark, cx - r + 4, y0 + 6, cx + r - 4, y0 + F.well - 2) c.mark:Show()
+            -- the name: one line, or two split between words where the
+            -- longer line is shortest, centred
+            local line, rest = DG.SplitName(c.name, f.name, F.nameW)
+            Set(c.name, line)
+            local col_ = f.got and RUBRIC or FADED
+            Book.Color(c.name, col_) Put(c.name, cx, y0 + F.name - (rest and 0 or 0), "m")
+            LG.Show(c.name, f.got and true or false) if not f.got then c.name:Show() end
+            if rest then
+                Set(c.name2, rest) Book.Color(c.name2, col_) Put(c.name2, cx, y0 + F.name + F.line, "m")
+                LG.Show(c.name2, f.got and true or false) if not f.got then c.name2:Show() end
+            else
+                LG.Show(c.name2, false)
             end
-            LG.Show(c.name, f.got and true or false)
-            if not f.got then c.name:Show() end
-            local goal
-            if f.got and f.got.career then goal = "earned"
-            elseif f.got then goal = f.got.n > 1 and ("earned " .. u.Times(f.got.n)) or ("earned " .. u.Day(f.got.first))
-            else goal = f.short or f.how end
-            Set(c.goal, goal)
-            local room = F.w - (tx - x0) - 8
-            if Wpx(c.goal) > room then
-                local cut = goal
-                while #cut > 1 and Wpx(c.goal) > room do cut = cut:sub(1, -2) Set(c.goal, cut .. "\226\128\166") end
-            end
-            Book.Color(c.goal, f.got and FADED or FADED2) Put(c.goal, tx, y0 + 38, "l") c.goal:Show()
             c.tip = function()
                 LG.Tip(f.name)
                 if f.about then LG.Tip(f.about, 0.8, 0.8, 0.8, true) end
                 LG.Tip(f.how, 1, 1, 1, true)
-                if f.got and not f.got.career then
-                    LG.Tip("Earned " .. u.Times(f.got.n) .. D .. "first " .. u.Day(f.got.first), 0.9, 0.82, 0.5)
-                end
+                if f.got and f.got.career then LG.Tip("Earned", 0.9, 0.82, 0.5)
+                elseif f.got then LG.Tip("Earned " .. u.Times(f.got.n) .. D .. "first " .. u.Day(f.got.first), 0.9, 0.82, 0.5)
+                else LG.Tip("Not earned yet", 0.6, 0.6, 0.6) end
                 return true
             end
-            Book.Box(c.hot, x0, y0, x0 + F.w, y0 + F.h) c.hot:Show()
+            Book.Box(c.hot, x0 + 2, y0, x0 + F.w - 2, y0 + F.h - 4) c.hot:Show()
         else
-            c.rule:Hide() c.ring:Hide() LG.Show(c.name, false) c.goal:Hide() c.hot:Hide()
+            c.ring:Hide() c.mark:Hide() LG.Show(c.name, false) LG.Show(c.name2, false) c.hot:Hide()
+        end
+    end
+end
+
+-- The hero plate and the figures on its banners (dashes until a first run).
+local function Hero(o, figs)
+    local H, h = G.hero, P.hero
+    local key = DG.HeroKey(o)
+    local i = SCENE[key] - 1
+    local sheet, at = math.floor(i / 10) + 1, i % 10
+    Cell(h.scene, "hero-scenes-" .. sheet, 1024, 512, { (at % 5) * 192, math.floor(at / 5) * 192, 192, 192 })
+    Book.Box(h.scene, CX - 96, H.cy - 96, CX + 96, H.cy + 96) h.scene:Show()
+    Cell(h.frame, "hero-frame", 512, 512, HF.frame)
+    Book.Box(h.frame, CX - 128, H.cy - 128, CX + 128, H.cy + 128) h.frame:Show()
+    Cell(h.rod, "hero-frame", 512, 512, HF.arch)    -- arms off the wreath; the ring's top half is the arch
+    Book.Box(h.rod, CX - 202, H.arm - 14, CX + 202, H.arm + 26) h.rod:Show()
+    Cell(h.banL, "hero-frame", 512, 512, HF.banner)
+    Book.Box(h.banL, H.banL, H.banTop, H.banL + H.banW, H.banTop + H.banH) h.banL:Show()
+    Cell(h.banR, "hero-frame", 512, 512, HF.banner, true)
+    Book.Box(h.banR, H.banR, H.banTop, H.banR + H.banW, H.banTop + H.banH) h.banR:Show()
+    Cell(h.ribbon, "hero-frame", 512, 512, HF.ribbon)
+    Book.Box(h.ribbon, CX - 104, H.ribbon, CX + 104, H.ribbon + 28) h.ribbon:Show()
+    for _, t in pairs({ h.scene, h.frame, h.rod, h.banL, h.banR, h.ribbon }) do t:SetBlendMode("BLEND") t:SetAlpha(1) end
+    Set(h.tag, DG.TAG[key] or "") Put(h.tag, CX, H.tag, "m") h.tag:Show()
+    local info = ns.DungeonLore and ns.DungeonLore.Adopt(o.id, o.name)
+    h.tip = function()
+        LG.Tip(o.name or "?")
+        if info and info.place then LG.Tip(info.place, 0.8, 0.8, 0.8) end
+        if info and info.levels then LG.Tip("Levels " .. info.levels, 0.8, 0.8, 0.8) end
+        return true
+    end
+    Book.Box(h.hot, CX - 92, H.cy - 92, CX + 92, H.cy + 92) h.hot:Show()
+    for k, n in ipairs(h.none) do
+        if figs then n:Hide() else
+            Set(n, "Not run yet") Put(n, (k == 1 and H.banL or H.banR) + H.banW / 2, H.figTop + 1.5 * H.figStep + 6, "m") n:Show()
+        end
+    end
+    for k, f in ipairs(P.figs) do
+        local e = figs and figs[k]
+        if e then
+            local x = (k <= 4 and H.banL or H.banR) + H.banW / 2
+            local y = H.figTop + ((k - 1) % 4) * H.figStep
+            f.label:Set(e[1]:upper(), x, y, "m") f.label:SetShown(true)
+            Set(f.value, e[2] or "\226\128\147") Book.Color(f.value, e[2] and INK or FADED)
+            Put(f.value, x, y + 19, "m") LG.Show(f.value, true)
+        else
+            f.label:SetShown(false) LG.Show(f.value, false)
         end
     end
 end
@@ -676,17 +809,8 @@ function DG.RenderPage(rec, o)
     local v = Look(o)
     local info = v.info
     P.head:Set(o.name or "?", (info and info.place or "") .. (o.entered and (D .. u.Plural(o.runs, "run")) or ""))
-    local C = DG.CARD[o.art or ""]
-    if C then
-        Book.Sub(P.card, C) P.card:SetBlendMode("BLEND") P.card:SetAlpha(o.entered and 1 or 0.45)
-        local h = G.size / 2
-        Book.Box(P.card, CX - h, G.emblem - h, CX + h, G.emblem + h) P.card:Show()
-    else
-        P.card:Hide()
-    end
     if not o.entered then
-        for _, f in ipairs(P.figs) do NoFig(f) end
-        P.figSheet:Hide()
+        Hero(o, nil)
         P.note:Hide()
         Feats(o, v)
         -- the right page: nothing to show yet, and it says so plainly (Joe
@@ -702,7 +826,6 @@ function DG.RenderPage(rec, o)
     end
     P.note:Hide()
     local r = o.rolls
-    local F = G.figs
     local rs = RollStats(v)
     local slow
     for _, run in ipairs(o.log) do if run.len and run.len > 0 and (not slow or run.len > slow) then slow = run.len end end
@@ -712,11 +835,7 @@ function DG.RenderPage(rec, o)
         { "Flawless", tostring(v.flawless) }, { "Wipes", tostring(o.wipes) }, { "Deaths", tostring(o.deaths or 0) },
         { "Rolls won", rs.n > 0 and Pct(rs.won, rs.n) or nil },
     }
-    P.figSheet:Set(F.sheet[1], F.sheet[2], F.sheet[3], F.sheet[4])
-    for i, f in ipairs(P.figs) do
-        local e = figs[i]
-        Fig(f, e[1], e[2], F.x[(i - 1) % 4 + 1], F.y[math.floor((i - 1) / 4) + 1])
-    end
+    Hero(o, figs)
     Feats(o, v)
     Right(o, v)
 end
