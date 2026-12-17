@@ -3690,10 +3690,14 @@ class CampaignsPage(unittest.TestCase):
         self.near(fr["box"][3], 282 + self.G("cap.gfoot"), "initial's foot under the third line (242 + 2 x 20)")
         line1 = self.rec(f"{P}.lines[1]")
         self.near(line1["baseline"], 242, "the prose's first line")
-        after = self.G("cap.x") + self.G("cap.gw") + self.G("cap.ggap")
+        # the panel widens to its letter (cap.gw at least, 46 at most) and the
+        # lines start cap.ggap after its real edge
+        self.assertGreaterEqual(fr["box"][2] - fr["box"][0], self.G("cap.gw") - 1.2, "the panel is cap.gw wide at least")
+        self.assertLessEqual(fr["box"][2] - fr["box"][0], 46 + 1.2, "the panel is 46 wide at most")
+        after = fr["box"][2] + self.G("cap.ggap")
         self.near(line1["box"][0], after, "line 1 starts after the initial")
         third = [r for r in self.painter.records if r["kind"] == "text" and abs((r.get("baseline") or 0) - 282) < 0.5
-                 and 100 < r["box"][0] < 200]
+                 and fr["box"][2] < r["box"][0] < 220]   # the gilt letter stands on this baseline too
         self.near(min(r["box"][0] for r in third), after, "line 3 clears the initial")
         # 3.8.5-test7 (camp.py map_region): 372 wide, centred on CX, from 4 px
         # under the prose but never above 470, down to 652; this night spans
@@ -4952,7 +4956,7 @@ class WarpathPage(unittest.TestCase):
         self.near(fr["box"][3], 216 + 5, "the initial's foot under the third line")
         w1 = self.rec(f"{P}.words[1]")
         self.near(w1["baseline"], 172, "the welcome's first line")
-        self.near(w1["box"][0], 96 + 30 + 6, "line 1 starts after the initial")
+        self.near(w1["box"][0], fr["box"][2] + 4, "line 1 starts 4 px after the initial's real edge (it widens to a W)")
         self.assertLessEqual(self.wow.eval(f"{P}.welcomeEnd"), 216, "the welcome ends by y 216: three lines")
         fig = self.rec(f"{P}.figs[1]")
         self.assertEqual(self.wow.eval(f"{P}.figs[1]:GetText()"), "3.8.2")

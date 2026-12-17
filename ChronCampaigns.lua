@@ -43,7 +43,7 @@ local G = {
     -- the cap is still two leadings and a cap height tall: 72 (was 80)
     prose = { gap = 40, px = 16, lh = 20 },
     cap = { lines = 3, px = 72, x = 96, stem = 5, foot = 6,
-        gw = 30, gtop = 14, gfoot = 5, ggap = 6 },  -- the gilt initial's panel (6k)
+        gw = 26, gtop = 14, gfoot = 5, ggap = 4 },  -- the gilt initial's panel (6k; at least gw wide, ggap to its word)
     -- the route map (camp.py map_region): 372 wide, from 4 px under the
     -- prose but never above y 470, down to 652; a crop of the world map
     -- round the route (a margin of 44 layer px, 66 up and down, at least
@@ -531,12 +531,13 @@ local function LayChronicle(w, top, maxLines, runs)
         local c = G.cap
         local x1 = c.x + c.gw
         if letter ~= "" then
-            P.initial:Set(letter, c.x, top - c.gtop, x1, top + (c.lines - 1) * lh + c.gfoot, nil, P.L)
+            -- the panel widens to a wide capital (D, M, W): the lines start after its real edge
+            x1 = P.initial:Set(letter, c.x, top - c.gtop, x1, top + (c.lines - 1) * lh + c.gfoot, nil, P.L)
         else
             P.initial:Hide()
         end
         local indents = {}
-        for i = 1, c.lines do indents[i] = letter ~= "" and (c.gw + c.ggap) or 0 end
+        for i = 1, c.lines do indents[i] = letter ~= "" and (x1 - c.x + c.ggap) or 0 end
         return LayProse(runs, top, indents, maxLines)
     end
     P.initial:Hide()

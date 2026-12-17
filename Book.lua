@@ -377,6 +377,7 @@ function Caps:Set(text, x, y, align, rel, ox, oy)
         Book.Put(l, left + p[3], y, "l", rel, ox, oy)
     end
     for i = #place + 1, #self.letters do self.letters[i]:Hide() end
+    self.n = #place
     -- the text as given, for tests and tooltips: the drawn strings leave
     -- out a run's leading spaces
     self.width, self.x0, self.text = w, left, text
@@ -384,7 +385,10 @@ function Caps:Set(text, x, y, align, rel, ox, oy)
 end
 
 function Caps:SetShown(on)
-    for _, l in ipairs(self.letters) do l:SetShown(on and l:GetText() ~= nil) end
+    -- only the strings the last Set placed: a longer earlier text leaves its
+    -- tail letters behind, and showing them garbled the next title (3.9.0
+    -- beta: "A Clash" read "A Pa'lash" with a gilt title's stale copies)
+    for i, l in ipairs(self.letters) do l:SetShown(on and i <= (self.n or #self.letters) and l:GetText() ~= nil) end
 end
 
 ---------------------------------------------------------------------------
@@ -1448,19 +1452,34 @@ local LEAF_KEY = { { 2, 2 }, { 2, 1 }, { 1, 2 } }
 local GT, GROUND_GREY = 512, 0.70
 local GILT_CELL = { sq = { ground = 0, frame = 128, w = 128 }, tall = { ground = 256, frame = 320, w = 64 } }
 Book.GILT_CAP = 0.66      -- Morpheus' capital height as a share of its px
+-- the prose drop cap's panel: the capital's height as a share of the panel's,
+-- the clear paper (ground) each side of it, and the widest the panel grows
+Book.GILT_TALL = { fill = 0.92, pad = 4, most = 46, foot = 5 }
 
 local GiltCaps = {}
 GiltCaps.__index = GiltCaps
 function Book.GiltCaps(parent, px, ratio, track)
     local g = setmetatable({ ring = {}, key = {}, px = px }, GiltCaps)
-    local function C(col, sub, deco, shadow)
-        return Book.Caps(parent, "morph", px, col, { ratio = ratio or 0.78, track = track or 0.6,
+    -- The keyline, the leaf and the rubric face each get a sheet of their own,
+    -- stacked by frame level. The client draws a frame's text in the order
+    -- it was made and ignores a FontString's sublevel, and the face's letters
+    -- are made first (on the first Set), so in the 3.9.0 beta the leaf copies
+    -- covered the red and the titles read flat gold and brown.
+    local function Sheet(n)
+        local f = CreateFrame("Frame", nil, parent)
+        f:SetAllPoints(parent)
+        f:SetFrameLevel(parent:GetFrameLevel() + n)
+        return f
+    end
+    local keyS, ringS, faceS = Sheet(1), Sheet(2), Sheet(3)
+    local function C(host, col, sub, deco, shadow)
+        return Book.Caps(host, "morph", px, col, { ratio = ratio or 0.78, track = track or 0.6,
             layer = "OVERLAY", sub = sub, deco = deco, shadow = shadow })
     end
-    for i = 1, #LEAF_KEY do g.key[i] = C(Book.SHADOW, 1, true) end
-    for i, r in ipairs(LEAF_RING) do g.ring[i] = C(Book.LEAF[r[3]], 2, true) end
-    g.face = C(Book.RUBRIC, 3)
-    g.plain = C(Book.RUBRIC, 3, false, Book.SHADOW)   -- Book.FX.gilt off: the plain title
+    for i = 1, #LEAF_KEY do g.key[i] = C(keyS, Book.SHADOW, 1, true) end
+    for i, r in ipairs(LEAF_RING) do g.ring[i] = C(ringS, Book.LEAF[r[3]], 2, true) end
+    g.face = C(faceS, Book.RUBRIC, 3)
+    g.plain = C(faceS, Book.RUBRIC, 3, false, Book.SHADOW)   -- Book.FX.gilt off: the plain title
     g.letters = g.face.letters
     return g
 end
@@ -1516,16 +1535,37 @@ end
 function Initial:Set(letter, x0, y0, x1, y1, ground, rel, baseline)
     local col = Book.GILT_GROUND[ground or "house"] or Book.GILT_GROUND.house
     local r, g, b = Book.RGB(col)
+    local w, h = x1 - x0, y1 - y0
+    local capH, px
+    if self.form == "tall" then
+        -- the prose drop cap fills its panel: the capital stands 3/4 of the
+        -- panel's height, and the panel widens to the letter (x0..x1 is its
+        -- narrowest), so a W is as big as an L. 3.9.0 beta: the panel was a
+        -- fixed 30 px and a W shrank to a lost 14 px mark in it.
+        capH = (h - Book.GILT_TALL.foot) * Book.GILT_TALL.fill
+        px = math.floor(capH / Book.GILT_CAP + 0.5)
+        local most = Book.GILT_TALL.most - 2 * Book.GILT_TALL.pad
+        while px > 8 and Book.Measure("morph", px, letter:upper()) > most do px = px - 1 end
+        x1 = math.max(x1, x0 + math.ceil(Book.Measure("morph", px, letter:upper()) + 2 * Book.GILT_TALL.pad))
+        w = x1 - x0
+        -- a square-ish panel takes the title's square ground and fillet
+        local c = GILT_CELL[w > h * 0.8 and "sq" or "tall"]
+        self.ground:SetTexCoord(c.ground / GT, (c.ground + c.w) / GT, 0, 1)
+        self.frame:SetTexCoord(c.frame / GT, (c.frame + c.w) / GT, 0, 1)
+    else
+        capH = baseline and (baseline - y0 - 3) or math.min(h, w) * 0.60
+        px = math.floor(capH / Book.GILT_CAP + 0.5)
+        -- a wide capital (T, M, W) keeps inside the fillet: 78% of the box at most
+        while px > 8 and Book.Measure("morph", px, letter:upper()) > w * 0.78 do px = px - 1 end
+    end
     Book.Box(self.ground, x0, y0, x1, y1, rel)
     self.ground:SetVertexColor(math.min(1, r / GROUND_GREY), math.min(1, g / GROUND_GREY), math.min(1, b / GROUND_GREY), 1)
     Book.Box(self.frame, x0, y0, x1, y1, rel)
-    local w, h = x1 - x0, y1 - y0
-    local capH = self.form == "tall" and math.min(h, w * 1.6) * 0.62 or (baseline and (baseline - y0 - 3) or math.min(h, w) * 0.60)
-    local px = math.floor(capH / Book.GILT_CAP + 0.5)
-    -- a wide capital (T, M, W) keeps inside the fillet: 78% of the box at most
-    while px > 8 and Book.Measure("morph", px, letter:upper()) > w * 0.78 do px = px - 1 end
     capH = px * Book.GILT_CAP
-    local base = baseline or (y0 + (h + capH) / 2)
+    -- the prose drop cap stands on the baseline of the last line beside it
+    -- (the panel's foot is that baseline plus GILT_TALL.foot), so it reads as
+    -- the first letter of its word, not a tile floating beside it
+    local base = baseline or (self.form == "tall" and (y1 - Book.GILT_TALL.foot)) or (y0 + (h + capH) / 2)
     for _, s in ipairs(self.str) do
         Book.Face(s.fs, "morph", px)
         s.fs:SetText(letter:upper())
@@ -1533,6 +1573,7 @@ function Initial:Set(letter, x0, y0, x1, y1, ground, rel, baseline)
     end
     self.letter, self.x0, self.x1 = letter, x0, x1
     self:SetShown(true)
+    return x1
 end
 function Initial:SetShown(on)
     self.ground:SetShown(on) self.frame:SetShown(on)

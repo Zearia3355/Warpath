@@ -36,7 +36,7 @@ local G = {
     title = { y = 128, px = 25, ratio = 0.78, track = 0.6, orn = 141, half = 110 },
     welcome = { top = 172, px = 18, lh = 22, fig = 20, width = 406, lines = 3 },  -- 3 lines: ends by y 216
     cap = { lines = 3, px = 80, x = 96, stem = 5, foot = 6,
-        gw = 30, gtop = 14, gfoot = 5, ggap = 6 },  -- the gilt initial's panel (6k)
+        gw = 26, gtop = 14, gfoot = 5, ggap = 4 },  -- the gilt initial's panel (6k; at least gw wide, ggap to its word)
     -- 3.8.5-test7 in game (Joe's shot 210827): the sharing hint took three
     -- lines, the last by the footer row; the picture 4 px and the key's foot
     -- 10 px higher give it room (Claude's call; wording and sizes kept)
@@ -566,8 +566,9 @@ local function LayOne(text)
     local ind = {}
     if Book.FX.gilt then
         P.cap:Hide()
-        P.initial:Set(letter, cg.x, wg.top - cg.gtop, cg.x + cg.gw, wg.top + (cg.lines - 1) * wg.lh + cg.gfoot)
-        for i = 1, cg.lines do ind[i] = cg.gw + cg.ggap end
+        -- the panel widens to a wide capital (W): the lines start after its real edge
+        local x1 = P.initial:Set(letter, cg.x, wg.top - cg.gtop, cg.x + cg.gw, wg.top + (cg.lines - 1) * wg.lh + cg.gfoot)
+        for i = 1, cg.lines do ind[i] = x1 - cg.x + cg.ggap end
     else
         P.initial:Hide()
         P.cap:Show()
