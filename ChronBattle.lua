@@ -1211,6 +1211,14 @@ local function Build(book)
     P.prev = ft:Arrow("prev", function() Turn(state.page - 1) end)
     P.next = ft:Arrow("next", function() Turn(state.page + 1) end)
     P.count = ft:Count("")
+    -- back to the index, The Record (Foot:Home; Joe 2026-12-17: "no easy
+    -- way to jump back to the BG index page")
+    P.home = ft:Home(BG.Pages()[1].name, function() Turn(1) end, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        LG.Tip(BG.Pages()[1].name)
+        LG.Tip("Back to the battlegrounds' index.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
     -- whose battles, as the Ledger's row: yours, all your characters |
     -- the guild's, your allies', both (3.9.0: matches shared through the
     -- war log, BattleShare.lua; greyed when that circle isn't open)
@@ -1286,6 +1294,7 @@ local function Render()
     if n > 1 then P.prev:Set(pages[n - 1].name) else P.prev:Hide() end
     if n < #pages then P.next:Set(pages[n + 1].name) else P.next:Hide() end
     P.foot:Count("page " .. n .. " of " .. #pages)
+    P.home:SetShown(n > 1)
     local labels, dead = { BG.Me(), "All characters" }, {}
     local chosen = state.all and 2 or 1
     for i, view in ipairs(BG.CIRCLES) do

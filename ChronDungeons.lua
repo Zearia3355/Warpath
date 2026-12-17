@@ -432,6 +432,14 @@ local function Build(book)
     end)
     P.next = ft:Arrow("next", function() DG.Turn(state.page + 1) end)
     P.count = ft:Count("")
+    -- back to the index from a dungeon's page (Foot:Home; Joe 2026-12-17:
+    -- "no easy way to get to the index from the dungeon pages")
+    P.home = ft:Home("The Dungeons", function() DG.Open(nil) end, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("The Dungeons", 1, 1, 1)
+        GameTooltip:AddLine("Back to the dungeons' index.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
     P.toggle = ft:Switch(function(i)
         local who = DG.WHO[i]
         if state.who == who then return end
@@ -728,6 +736,7 @@ local function Render()
         DG.RenderPage(rec, o)
         P.prev:Set("The Dungeons", true)
         P.foot:Count("")
+        P.home:Show()
     else
         local kick
         if rec.runs > 0 then
@@ -756,6 +765,7 @@ local function Render()
         end
         -- every row counts: the Classic list plus any other dungeon this realm
         -- has that you've entered (Forever's own, as City of Dalaran)
+        P.home:Hide()
         P.halls:Set("The Dungeons", rec.entered .. " of " .. #rec.rows .. " entered")
         local pages = Tiles(rec)
         if state.page > 1 then P.prev:Set("Earlier", true) else P.prev:Hide() end

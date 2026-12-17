@@ -1064,6 +1064,18 @@ function Foot:Button(label, onClick, page, tip)
     return b
 end
 
+-- The way home (3.9.x, Joe 2026-12-17: the Ledger's red italic "Contents"
+-- after the count didn't read as a way back, and the BG pages had none):
+-- a deep page of a chapter with an index carries the game's red button,
+-- named for that index, first on the right page. The count keeps the row's
+-- air from it (:Lay). Shown on every page but the index, even where the
+-- left arrow goes home too (Joe: "< The Dungeons" alone wasn't enough).
+function Foot:Home(label, onClick, tip)
+    local b = self:Button(label, onClick, "right", tip)
+    self.home = b
+    return b
+end
+
 -- The air between two pieces of the row (docs/visual-language.md 3a):
 -- 3.9.0, Joe's shot 2026-12-16: "show 22 quiet" ran into "campaign 29 of 29"
 -- (Friz is wider in game than in the renders).
@@ -1129,7 +1141,7 @@ function Foot:Lay()
         -- 4 px over the air, as for the next arrow: the measured advance runs short of the ink at the game's
         -- Friz ("show 22 quiet rides" sat 13 px from the count)
         if left and cx - w / 2 < left + air + 4 then cx = math.ceil(left + air + 4 + w / 2) end
-        -- 3.9.0: centred on the 793 axis, a long count ("page 1 of 7 · Contents") can reach the next arrow's
+        -- 3.9.0: centred on the 793 axis, a long count ("page 1 of 8") can reach the next arrow's
         -- label, which the 6d inset moved toward the spine; then it moves left, keeping the air (S5)
         local n = self.next
         if n and n:IsShown() and (n.label:GetText() or "") ~= "" then

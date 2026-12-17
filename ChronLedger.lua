@@ -945,9 +945,13 @@ local function BuildFooter(L)
     P.next = ft:Arrow("next", function() Turn(state.page + 1) end)
     P.count = ft:Count("")
     -- "Contents" after the count (3.9.0): back to page 0 from any chapter
-    P.toc = LG.Hot(ft.frame, nil, function() LG.TurnLeaf(-1, 0) end)
-    P.toc:SetScript("OnEnter", function(self) self.hover = true LG.LayCount(state.page) end)
-    P.toc:SetScript("OnLeave", function(self) self.hover = nil LG.LayCount(state.page) end)
+    -- back to the contents (page 0): the red button (Foot:Home)
+    P.toc = ft:Home(LG.TOC_WORD, function() LG.TurnLeaf(-1, 0) end, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        Tip("Contents")
+        Tip("Back to the Ledger's contents.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
     -- 3.9.0 (Joe's pick "A", 2026-12-16): one row of view tabs under the
     -- book, yours (your character, All characters) then the circles (Guild,
     -- Allies, All), one choice across them all; it replaced the two
@@ -1004,26 +1008,14 @@ local function Spread(n)
 end
 LG.Spread = function(n) return P and Spread(n) end
 
--- "page N of 7 · Contents", the last word a link (rubric; ink on hover).
--- The contents' own page shows no count.
+-- "page N of 8"; the way back to the contents is the red button (P.toc)
+-- on every chapter, page 1 too: the left arrow alone wasn't enough (Joe,
+-- the Dungeons' "< The Dungeons"). The contents' own page shows neither.
 LG.TOC_WORD = "Contents"
-local function Hex(c) return ("%02x%02x%02x"):format(c[1], c[2], c[3]) end
 function LG.LayCount(n)
     if not P then return end
-    if n == 0 then
-        P.foot:Count("")
-        P.toc:Hide()
-        return
-    end
-    local fs = P.foot:Count(LG.TOC_WORD)
-    local ww = Wpx(fs)
-    local col = P.toc.hover and INK or RUBRIC
-    fs = P.foot:Count("page " .. n .. " of " .. #LG.NAMES .. "  \194\183  |cff" .. Hex(col) .. LG.TOC_WORD .. "|r")
-    local w = Wpx(fs)
-    local row = Book.Row()
-    local x1 = row.count + w / 2
-    Book.Box(P.toc, x1 - ww - 2, row.base - 16, x1 + 2, row.base + 5, P.foot.frame)
-    P.toc:Show()
+    P.toc:SetShown(n > 0)
+    P.foot:Count(n == 0 and "" or ("page " .. n .. " of " .. #LG.NAMES))
 end
 
 local function LayFooter(n)

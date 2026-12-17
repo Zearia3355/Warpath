@@ -7403,9 +7403,13 @@ class LedgerPages(unittest.TestCase):
         self.near((count["ink"][0] + count["ink"][2]) / 2, 793, "page N of 8 on the page axis", tol=12)
         self.assertGreaterEqual(nxt["box"][0] - count["ink"][2], 16, "the count keeps the footer's air (S5) from the next arrow's name")
         self.near(count["baseline"], 682, "page N of 8")
-        # 3.9.0: "Contents" after the count, a link back to the contents
-        self.assertIn("page 2 of 8", self.wow.eval(f"{F}.count:GetText()"))
-        self.assertIn("Contents", self.wow.eval(f"{F}.count:GetText()"))
+        # 3.9.x (Joe: the italic link didn't read as a way back): the count is
+        # the count alone, and the red button "Contents" goes home (Foot:Home)
+        self.assertEqual(self.wow.eval(f"{F}.count:GetText()"), "page 2 of 8")
+        self.assertTrue(self.wow.eval(f"{F}.toc:IsShown()"))
+        self.assertEqual(self.wow.eval(f"{F}.toc:GetText()"), "Contents")
+        toc = self.rec(f"{F}.toc")
+        self.assertGreaterEqual(count["ink"][0] - toc["box"][2], 8, "the count keeps clear of the Contents button")
         # 3.9.0 (Joe's pick "A", 2026-12-16): one row of view tabs hung under
         # the book: yours left of the spine, the circles right of it;
         # each group's tabs one width (test9: word-sized tabs looked awkward)
@@ -7439,6 +7443,7 @@ class LedgerPages(unittest.TestCase):
         ev = self.wow.eval
         # 3.9.0: page 1's left arrow turns back to the contents (page 0)
         self.assertEqual(ev(f"{F}.prev.label:GetText()"), "Contents", "page 1's left arrow names the contents")
+        self.assertTrue(ev(f"{F}.toc:IsShown()"), "page 1 has the Contents button too")
         for n in range(2, 9):
             self.wow.run(f"{F}.next:GetScript('OnClick')({F}.next)")
             self.assertEqual(ev("ns.ChronLedger.state.page"), n)
@@ -8167,7 +8172,7 @@ def set_view(wow, view, page):
 class LedgerContents(unittest.TestCase):
     """The Ledger's contents (3.9.0, ChronLedgerContents.lua): page 0, the
     seven chapters as raised cards (Joe's layout B, 2026-12-16), and the
-    three ways back: the count's "Contents" link, page 1's left arrow and
+    three ways back: the red "Contents" button, page 1's left arrow and
     the Ledger's bookmark."""
 
     def setUp(self):
