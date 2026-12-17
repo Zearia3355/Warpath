@@ -650,7 +650,7 @@ function BG.Head(parent, cx, y, crest, gilt)
     local h = setmetatable({ cx = cx, y = y, gilt = gilt }, Head)
     h.kick = Book.Caps(parent, "friz", 11, FADED, { track = 1.0 })
     h.title = gilt and Book.GiltTitle(parent, 25) or Book.TitleCaps(parent, 25)
-    Book.Ornament(parent, cx, y + 13, 110)
+    h.orn = Book.Ornament(parent, cx, y + 13, 110)
     if crest then h.crest = BG.Crest(parent) end
     return h
 end
@@ -659,9 +659,10 @@ function Head:Set(title, kick, side)
     local w = self.gilt and self.title:Set(title, self.cx, self.y, nil, nil, { tight = kick ~= nil })
         or self.title:Set(title, self.cx, self.y, "m")
     for _, l in ipairs(self.kick.letters) do l:Hide() end
-    -- 3.9.0 (Joe, 2026-12-16): at y - 30 the kicker sat on the page's printed border line (y 92), which read
-    -- as a line running through the words; y - 24 clears it, as the Campaigns date line does
-    if kick then self.kick:Set(kick:upper(), self.cx, self.y - 24, "m") end
+    -- the kicker as far above the title as Book.TOP has it (12 px under the etched line on a page top)
+    if kick then self.kick:Set(kick:upper(), self.cx, self.y - (Book.TOP.title - Book.TOP.kicker), "m") end
+    -- no title, no ornament: a swell under nothing reads as a stray mark (test13 C7)
+    Book.OrnamentShown(self.orn, (title or "") ~= "")
     if self.crest then BG.SetCrest(self.crest, side, self.cx - w / 2 - 20, self.y - 8, 22) end
 end
 
@@ -670,7 +671,7 @@ end
 ---------------------------------------------------------------------------
 
 local G1 = {
-    head = 128, won = { 96, 154, 502, 288 }, wonShow = 4,
+    head = Book.TOP.title, won = { 96, 154, 502, 288 }, wonShow = 4,
     -- every battleground at a glance (Joe, test11, replacing the "won with"
     -- box here: its conditions weren't what he wants first on the index)
     -- on cardstock like the Fields (Joe, test11: the Record beside the

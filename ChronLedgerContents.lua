@@ -20,8 +20,8 @@ local INK, FADED, RUBRIC = Book.INK, Book.FADED, Book.RUBRIC
 local CX, RCX = LG.G.CX, LG.G.RCX
 
 local G = {
-    head = 128,                                   -- as the BGs tab's headings (ChronBattle G1.head)
-    top = 158, bottom = 636, gap = 16,            -- four cards a page; the right page's three keep that pitch. 16: 8 (S4) clear of a hovered neighbour grown 4 a side
+    head = Book.TOP.title,                        -- the page-top rule, as the BGs tab's headings
+    top = Book.TOP.body, bottom = 636, gap = 16,            -- four cards a page; the right page's three keep that pitch. 16: 8 (S4) clear of a hovered neighbour grown 4 a side
     left = { 96, 502 }, right = { 590, 996 },     -- centred on the etched axis, 299 and 793 (style guide 6i, A1)
     well = { inset = 14, w = 128, pad = 9 },       -- the art's well, from the card's left edge
     text = 14,                                    -- the words, right of the well

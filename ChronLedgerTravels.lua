@@ -20,6 +20,9 @@ ns.OnBind(function() db, myFull = ns.db, ns.myFull end)
 local Atlas = ns.Atlas
 local CITY = Atlas.CITY
 
+-- the spread's body line: where the first content under the Ledger's title
+-- starts (146, the switch's top), and where an untitled page starts (A2)
+local BODY = LG.G.head.y + 26
 local G = {
     -- the continent switch: the kit's (as the footer's), centred here
     switch = { cx = 299, cy = 155, top = 146, y = 162, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
@@ -48,10 +51,14 @@ local G = {
     key = 641,
     -- 3.9.0 (Joe, 2026-12-17): TIME (time spent there) replaces RUNS beside
     -- MILES; its "12h 05m" needs the room, so both columns moved
-    list = { sheet = { 592, 104, 995, 289 }, win = { 594, 108, 993, 285 }, cord = { 986, 114, 279 },
-             heads = 126, first = 150, step = 25, name = 606, kills = 872, deaths = 964, px = 17,
+    -- the right page has no title: the list starts at the spread's body line,
+    -- level with the left page's first content (the switch), never in the
+    -- top margin (Book.TOP rule, test13 A2); the land below 36 px lower, its
+    -- gap under the list 6 px shorter
+    list = { sheet = { 592, BODY, 995, BODY + 185 }, win = { 594, BODY + 4, 993, BODY + 181 }, cord = { 986, BODY + 10, BODY + 175 },
+             heads = BODY + 22, first = BODY + 46, step = 25, name = 606, kills = 872, deaths = 964, px = 17,
              band = { 596, 980 } },
-    land = { head = 340, px = 23, figs = 404, figPx = 38, caps = 424, rule = { 376, 430 }, rows = 460, step = 24,
+    land = { head = 376, px = 23, figs = 440, figPx = 38, caps = 460, rule = { 412, 466 }, rows = 496, step = 24,
              x0 = 610, x1 = 987, top = 10 },
 }
 LG.TRAVELS = G

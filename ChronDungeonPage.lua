@@ -16,10 +16,13 @@ local DG = ns.ChronDungeons
 
 -- render px
 local G = {
-    head = 128, emblem = 189, size = 92,
+    -- the head on the page-top rule (Book.TOP): 6 px lower than it was, the
+    -- emblem and what's under it 4 px (the emblem's ink keeps 8 px from the
+    -- ornament and 4 px from the figures' sheet)
+    head = Book.TOP.title, emblem = 193, size = 92,
     -- the figures: tiles on one raised sheet (label above, figure under)
-    figs = { sheet = { 96, 236, 502, 344 }, x = { 116, 216, 316, 416 }, y = { 254, 300 } },
-    feats = { sub = 372, top = 402, w = 189, h = 46, gapX = 8, gapY = 6, x = 106, ring = 30 },
+    figs = { sheet = { 96, 240, 502, 348 }, x = { 116, 216, 316, 416 }, y = { 258, 304 } },
+    feats = { sub = 376, top = 406, w = 189, h = 46, gapX = 8, gapY = 6, x = 106, ring = 30 },
     right = { 594, 160, 992, 604, head = 22, rule = 30, first = 52, step = 21 },
     -- History: at most `rows` runs in the table, then the run-time strip
     -- (one stem per run) and its tiles, fixed to the card's foot

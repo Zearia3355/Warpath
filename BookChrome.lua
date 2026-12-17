@@ -235,6 +235,18 @@ Book.FRAME = {
     R = { SAFE.R[1], SAFE.R[2] + 9, SAFE.R[3], SAFE.R[4] },
 }
 
+-- Page tops (3.9.0, test13 A1/A2, art director's brief): one rule for every
+-- spread's head, so titles stop jumping between spreads. y are render px.
+--   kicker  baseline: its capitals keep 12 px of paper under the etched top
+--           line (Book.ETCH.TOP 90, ink from 102); was 6 px, "crammed"
+--   title   one baseline, kicker or not: the kicker takes the room above
+--           it and never pushes it up (the gilt initial keeps its 6 px)
+--   body    where the first content under the title's ornament starts (the
+--           BGs tab's, the lead reference), and where a page with no title
+--           starts its content: never in the top margin
+local ETOP = (Book.ETCH and Book.ETCH.TOP) or 90
+Book.TOP = { kicker = ETOP + 20, title = ETOP + 44, body = ETOP + 68 }
+
 -- The head corner buttons (Share at the right page's top right, its Replay
 -- twin at the top left): the same 77 x 21 red button, its outer side on
 -- the content margin so it stays inside the etched line (style guide 6d;

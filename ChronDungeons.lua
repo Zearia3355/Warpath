@@ -21,11 +21,12 @@ ns.OnBind(function() gdb = ns.gdb end)
 
 -- Geometry, render px.
 local G = {
-    head = 128, x0 = 106, x1 = 492, nameX = 110, step = 21,
-    stats = { 96, 154, 502, 290, col = { 110, 310 }, valX = { 288, 488 }, y = 204, lh = 24 },
+    -- the head on the page-top rule (Book.TOP); what follows starts at its body line
+    head = Book.TOP.title, x0 = 106, x1 = 492, nameX = 110, step = 21,
+    stats = { 96, Book.TOP.body, 502, 294, col = { 110, 310 }, valX = { 288, 488 }, y = 208, lh = 24 },
     -- the contents: two columns of tiles, the emblem large beside the name (Joe:
     -- "I really like the icons"); a tile opens the dungeon's own page
-    tiles = { x = { 596, 798 }, w = 194, top = 156, pitch = 48, h = 40, icon = 34, rows = 10 },
+    tiles = { x = { 596, 798 }, w = 194, top = Book.TOP.body, pitch = 48, h = 40, icon = 34, rows = 10 },
     hover = { 176, 120, 24 },
     empty = { left = 200 },
     mates = 3, kept = 3, minRuns = 2,

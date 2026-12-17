@@ -22,10 +22,13 @@ local CX, RCX = LG.G.CX, LG.G.RCX
 local KEY = "AB"
 
 local G = {
-    head = 124,
+    -- the head on the book's page-top rule (Book.TOP, test13 A1): the title
+    -- 10 px lower than it was, so every left page below moves 8 px down and
+    -- the section buttons start at the body line (their box 158..180)
+    head = Book.TOP.title,
     -- Summary | Tally | Laurels under the heading (Joe, test11: the
     -- overall summary first, the deeper figures a page on)
-    sections = { y = 166 },
+    sections = { y = 174 },
     -- the plate: the basin's map, printed light (Joe, test11: "the map just
     -- looks noisy"), the names and marks alone; under it every overall
     -- figure on cardstock (Joe, test11: matches, won, bases taken, saved
@@ -33,13 +36,13 @@ local G = {
     -- did at each base is a level down, in the Tally.
     -- Joe, test11: "what is the map conveying?" Under each base, your win
     -- rate in the matches your side held it; the key says so under the plate
-    plate = { x0 = 96, y0 = 186, x1 = 502, y1 = 384, crop = { 0.2, 0.2, 0.75, 0.66 }, lighten = 0.4 },
-    key = 401,
-    glance = { top = 416, x0 = 112, w = 94, step = 44 },   -- columns: BG.G1.glance.xs (test13 B1)
+    plate = { x0 = 96, y0 = 194, x1 = 502, y1 = 392, crop = { 0.2, 0.2, 0.75, 0.66 }, lighten = 0.4 },
+    key = 409,
+    glance = { top = 424, x0 = 112, w = 94, step = 44 },   -- columns: BG.G1.glance.xs (test13 B1)
     -- right: Replay | The Matches | Share, the matches, the chosen one's
     -- figures, the laurels, the standing
     replay = Book.HeadCorner("left"),   -- Share's twin, as Campaigns (style guide 6d)
-    sheet = { 590, 150, 1006, 334 },
+    sheet = { 590, Book.TOP.body, 1006, 342 },
     -- (test13 B2: "DAMAGEHEALING", "Dec 16Won" in game) each column the width of
     -- its head or widest entry at the game's widths, 6 px apart
     col = { date = 606, res = 656, len = 709, kbd = 765, dmg = 807, heal = 868, laurel = 953 },
@@ -47,10 +50,10 @@ local G = {
     -- chosen match's figures)
     -- (no room for the LAUREL head here: the medallions speak for themselves)
     colC = { who = 606, whoW = 56, date = 674, res = 724, kbd = 777, dmg = 819, heal = 880, laurel = 966, noLaurelHead = true },
-    first = 196, step = 28,
-    one = { y = 364, rows = { 396, 424, 452 }, xs = { 606, 736, 872 } },
-    shelf = { x0 = 606, y = 484, xs = { 30, 128, 222, 316 } },
-    rep = { x0 = 606, x1 = 996, y = 584 },
+    first = 204, step = 28,
+    one = { y = 372, rows = { 404, 432, 460 }, xs = { 606, 736, 872 } },
+    shelf = { x0 = 606, y = 492, xs = { 30, 128, 222, 316 } },
+    rep = { x0 = 606, x1 = 996, y = 592 },
 }
 BG.ABGEO = G
 
@@ -187,7 +190,7 @@ local function BuildLeft(L)
 end
 
 local function BuildRight(R)
-    P.mhead = BG.Head(R, RCX, G.head + 2)
+    P.mhead = BG.Head(R, RCX, G.head)
     P.share = BG.ShareButton(R, function(self)
         local m = P.chosen
         if m then BG.ShareMenu(self, "Share this match", BG.MatchLine(m))
@@ -739,12 +742,12 @@ end
 
 -- Joe, test11: the tabs stick out of the bottom of the table they switch.
 -- Every view's card runs top..rule; the tabs hang from its foot.
-local GT = { top = 186, rule = 604 }
+local GT = { top = 194, rule = 612 }
 -- The right page (test13 B3, B8; style guide 6i/6l): a page heading at the
 -- left's height, and under it the charts on a plate (Book.Plate) from the
 -- Fields' top line to its foot; everything on it sits RT lower than it did
 -- on bare paper (where "Match by match" sat in the top margin)
-local RT, RPLATE = 82, { 158, 636 }
+local RT, RPLATE = 82, { Book.TOP.body, 636 }
 -- the basin's own inks (research notes: farmland, timber, forge, ore,
 -- leather), one a base, for the Tally's charts
 local BASE_INK = { ST = { 150, 66, 40 }, GM = { 168, 118, 18 }, BS = { 70, 74, 86 }, LM = { 86, 58, 34 }, FA = { 222, 198, 128 } }
@@ -918,7 +921,7 @@ V.basin = {
         local first, last
         for _, m in ipairs(list) do first, last = math.min(first or m.at, m.at), math.max(last or m.at, m.at) end
         BG.Tiles(v.tiles, { { "FIRST MATCH", first and BG.Day(first) or nil }, { "LATEST", last and BG.Day(last) or nil },
-            { "TIME HERE", BG.Hours(t.secs) } }, 112, 482, 3, 128, 44)
+            { "TIME HERE", BG.Hours(t.secs) } }, 112, 490, 3, 128, 44)
         -- (test13 B6) a match whose scoreboard wasn't read counts in Matches
         -- and Won, not in the figures: say so under them
         if not (unread > 0 and read > 0) then v.readNote:Hide() end
@@ -942,8 +945,8 @@ V.basin = {
         while #order > #v.wk do table.remove(order, 1) end
         local wmax = 1
         for _, k in ipairs(order) do wmax = math.max(wmax, weeks[k].w + weeks[k].l) end
-        v.wkHead:Set("WEEK BY WEEK", 112, 532, "l")
-        local by, hh, cw = 574, 30, math.min(52, math.floor(370 / math.max(1, #order)))
+        v.wkHead:Set("WEEK BY WEEK", 112, 540, "l")
+        local by, hh, cw = 582, 30, math.min(52, math.floor(370 / math.max(1, #order)))
         Book.Box(v.wkBase, 112, by, 482, by + 1)
         for i, e in ipairs(v.wk) do
             local k = order[i]
@@ -962,7 +965,7 @@ V.basin = {
             if lbl then Put(e.fs, 112 + (i - 1) * cw, by + 16, "l") end
         end
         local fw, lw = order[1] and weeks[order[1]], order[#order] and weeks[order[#order]]
-        Set(v.wkL[1], "green won, red lost") Put(v.wkL[1], 482, 532, "r")
+        Set(v.wkL[1], "green won, red lost") Put(v.wkL[1], 482, 540, "r")
         v.wkL[2]:Hide()
         -- right: the latest 30, oldest at the left, one column a match
         local ms = {}
@@ -1226,7 +1229,7 @@ V.win = {
     Lay = function(v)
         local kind = state.winKind or 1
         v.card:Set(96, GT.top, 502, GT.rule)
-        v.kinds:Set(kind, CX, 212, 96, 502)
+        v.kinds:Set(kind, CX, 220, 96, 502)
         local own, rows = Stats.WonWith(KEY)
         local out, short = {}, {}
         for _, c in ipairs(rows) do
@@ -1236,7 +1239,7 @@ V.win = {
         table.sort(short, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.key < b.key end)
         -- the card: each condition against your rate, highest first
         local y = v.note:Set(("A bar runs from your rate, %s (the upright line), to your rate when that was true."):format(
-            own.rate and BG.Pct(own.rate) or "\226\128\147"), 112, 250, 370, 17, "l")
+            own.rate and BG.Pct(own.rate) or "\226\128\147"), 112, 258, 370, 17, "l")
         local mid, half = 410, 50
         local top = y + 18
         local k, dmax = 0, 0.1
@@ -1323,8 +1326,8 @@ V.times = {
             { "LONGEST", hi and BG.Mins(hi) or nil } }, 112, GT.top + 196, 3, 128, 44)
         Set(v.note, "Matches played to the end. Green: the ones you won.")
         Put(v.note, 112, GT.top + 262, "l")
-        v.wlHead:Set("WON BY LENGTH", 112, 486, "l")
-        local by, hh, cw = 572, 46, 74
+        v.wlHead:Set("WON BY LENGTH", 112, 494, "l")
+        local by, hh, cw = 580, 46, 74
         Book.Box(v.wlBase, 112, by, 482, by + 1)
         local mid = by - math.floor(hh * 0.5)
         Book.Box(v.wlMid, 112, mid, 482, mid + 1)
@@ -1654,7 +1657,7 @@ BG.spreads.ABT = { Build = BuildT, Render = RenderT }
 
 -- Joe, test11: no "Arathi's own / Every field" toggle (the other fields
 -- aren't drawn yet): every laurel the basin can give, in one case of 5 x 5
-local GL = { intro = 198, xs = { 136, 216, 296, 376, 456 }, first = 264, step = 80, r = 15, name = 28, w = 78 }
+local GL = { intro = 206, xs = { 136, 216, 296, 376, 456 }, first = 272, step = 80, r = 15, name = 28, w = 78 }
 BG.ABLGEO = GL
 
 local LP

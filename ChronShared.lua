@@ -23,10 +23,11 @@ ns.ChronShared = SH
 
 -- render px, the mock's
 local G = {
-    CX = 299, RCX = 793, head = 128,
-    sheet = { 96, 152, 500, 628 }, win = { 102, 158, 486, 620 }, cord = { 491, 172, 606 },
-    x0 = 104, x1 = 484, first = 178, row = 26, gap = 10,
-    map = { 612, 156, 990, 336 }, reck = { sub = 376, y = 410, lh = 26, x0 = 616, x1 = 987 },
+    -- the head on the page-top rule (Book.TOP); both pages' content starts at its body line
+    CX = 299, RCX = 793, head = Book.TOP.title,
+    sheet = { 96, Book.TOP.body, 500, 628 }, win = { 102, 164, 486, 620 }, cord = { 491, 178, 606 },
+    x0 = 104, x1 = 484, first = 184, row = 26, gap = 10,
+    map = { 612, Book.TOP.body, 990, 338 }, reck = { sub = 378, y = 412, lh = 26, x0 = 616, x1 = 987 },
     empty = { 299, 300 }, pickNone = { 793, 380 }, how = 200, howLh = 24,
 }
 SH.GEOMETRY = G

@@ -473,6 +473,13 @@ function Book.Ornament(parent, cx, y, half)
         d0 = Book.Diamond(parent, cx, y, 5), d1 = Book.Diamond(parent, cx - 11, y, 2), d2 = Book.Diamond(parent, cx + 11, y, 2) }
 end
 
+-- Show or hide a Book.Ornament whole: its swell and its three lozenges.
+function Book.OrnamentShown(o, on)
+    if not o then return end
+    o.flourish:SetShown(on)
+    for _, d in ipairs({ o.d0, o.d1, o.d2 }) do Book.ShowDiamond(d, on) end
+end
+
 ---------------------------------------------------------------------------
 -- Horde and Alliance flavour (3.9.0 proposal, stylist round 2: Joe picked
 -- all three concepts, 2026-12-16). Each part has one job:
