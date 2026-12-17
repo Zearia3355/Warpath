@@ -288,16 +288,21 @@ local NEAR = 900       -- yards from a tower or dock
 local FAR = 2500       -- yards: more than this between strokes is a trip
 local HEARTH = 8690
 
-local function Nearest(p, list, late)
-    local best, at = 1e9, 1
+local RIDE = 300       -- seconds: a ride is boarded in the last minutes before the jump and left in the first after
+
+-- The point of p nearest a tower or dock, only among points timed t0..t1: which point, and which tower.
+local function Nearest(p, list, late, t0, t1)
+    local best, at, which = 1e9, 1, nil
     for i, q in ipairs(p) do
-        for _, d in ipairs(list) do
-            local x, y = Put(d[1], d[2], d[3])
-            local v = sqrt((q[1] - x) ^ 2 + (q[2] - y) ^ 2)
-            if v < best or (late and v == best) then best, at = v, i end
+        if q[3] >= t0 and q[3] <= t1 then
+            for k, d in ipairs(list) do
+                local x, y = Put(d[1], d[2], d[3])
+                local v = sqrt((q[1] - x) ^ 2 + (q[2] - y) ^ 2)
+                if v < best or (late and v == best) then best, at, which = v, i, k end
+            end
         end
     end
-    return best, at
+    return best, at, which
 end
 
 local function Cast(trips, from, to)
@@ -327,9 +332,11 @@ local function Hop(a, b, trips, stay, inside)
             h.kind = spell == HEARTH and "hearth" or "teleport"
         elseif h.gap < 60 then
             for kind, list in pairs({ zeppelin = TOWERS, boat = DOCKS }) do
-                local da, ia = Nearest(a.p, list, true)
-                local db_, ib = Nearest(b.p, list)
-                if da < NEAR and db_ < NEAR and not h.kind then
+                -- boarded near the end of a, left near the start of b, at another tower: a stroke
+                -- that only passed a tower long before (or after) the jump is no ride
+                local da, ia, ka = Nearest(a.p, list, true, A[3] - RIDE, A[3])
+                local db_, ib, kb = Nearest(b.p, list, false, B[3], B[3] + RIDE)
+                if da < NEAR and db_ < NEAR and ka ~= kb and not h.kind then
                     h.kind = kind
                     a.deck, b.deck = { ia, #a.p }, { 1, ib }
                 end

@@ -127,6 +127,13 @@ class Trips(Base):
         self.assertGreater(max(r[6] for r in rows), 12000, "the view opens to the crossing")
         self.steady(rows)
 
+    def test_a_tower_passed_long_before_the_jump_is_no_zeppelin(self):
+        # 3.9.0-test14: "By zeppelin, Eastern Plaguelands to Moonglade". The first stroke walked past the
+        # Tirisfal tower an hour before the jump, the second flew past the Orgrimmar one long after landing
+        night(self.w, [(TIRISFAL, None, line(0.615, 0.64, 0.9, 0.5, 0, 3600)),
+                       (DUROTAR, None, line(0.9, 0.9, 0.50, 0.135, 3620, 7200))])
+        self.assertEqual(self.kinds(), "teleport")
+
     def test_a_hearthstone_is_named_by_its_cast(self):
         walks = [(HILLSBRAD, None, line(0.3, 0.3, 0.5, 0.5, 0, 600)), (DUROTAR, None, line(0.52, 0.42, 0.6, 0.5, 620, 900))]
         night(self.w, walks, trips=[(611, 8690)])
