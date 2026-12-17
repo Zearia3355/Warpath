@@ -6206,13 +6206,13 @@ class SettingsPage(unittest.TestCase):
         for i, key in enumerate(keys, 1):
             y0 = 180 + 66 * (i - 1)
             with self.subTest(row=key):
-                self.assertEqual([self.wow.eval(f"{P}.rows[{i}].rect[{k}]") for k in range(1, 5)], [96, y0, 486, y0 + 58])
-                self.assertEqual([self.wow.eval(f"{P}.rows[{i}].card.rect[{k}]") for k in range(1, 5)], [96, y0, 486, y0 + 58])
+                self.assertEqual([self.wow.eval(f"{P}.rows[{i}].rect[{k}]") for k in range(1, 5)], [96, y0, 502, y0 + 58])
+                self.assertEqual([self.wow.eval(f"{P}.rows[{i}].card.rect[{k}]") for k in range(1, 5)], [96, y0, 502, y0 + 58])
                 name = self.rec(f"{P}.rows[{i}].{'lit' if key == 'map' else 'name'}")
                 self.near(name["baseline"], y0 + 26, "name")
                 self.near(name["box"][0], 166, "name x: the well (10 in, 48 wide) and 12 px")
                 arrow = self.rec(f"{P}.rows[{i}].arrow")
-                self.near(arrow["box"][2], 468, "the > 18 px in from the card's right")
+                self.near(arrow["box"][2], 484, "the > 18 px in from the card's right")
                 self.assertEqual(self.wow.eval(f"{P}.rows[{i}].open:IsShown()"), key == "map", "only the open card is washed")
                 self.assertTrue(self.wow.eval(f"{P}.rows[{i}].mod:IsShown()"), "its emblem printed")
         self.assertEqual(self.wow.eval(f"{P}.rows[1].go"), "warpath")
@@ -6234,7 +6234,7 @@ class SettingsPage(unittest.TestCase):
         P = self.P
         self.hover(f"{P}.rows[4].button")
         self.assertTrue(self.wow.eval(f"{P}.rows[4].rim[1]:IsShown()"))
-        self.assertEqual([self.wow.eval(f"{P}.rows[4].card.rect[{k}]") for k in range(1, 5)], [93, 375, 489, 439])
+        self.assertEqual([self.wow.eval(f"{P}.rows[4].card.rect[{k}]") for k in range(1, 5)], [93, 375, 505, 439])
         self.hover(f"{P}.rows[4].button", "OnLeave")
         self.hover(f"{P}.rows[3].button")
         self.assertFalse(self.wow.eval(f"{P}.rows[3].rim[1]:IsShown()"), "the open section gets no hover")
@@ -8218,7 +8218,8 @@ class LedgerContents(unittest.TestCase):
                 self.assertAlmostEqual(got, w, delta=1.2, msg=f"card {i} face {what}")
             # left page four, right page three, every card inside its page's safe column
             left = i <= 4
-            self.assertTrue((want[2] <= 498) if left else (want[0] >= 598), f"card {i} on its page")
+            # centred on the etched axis (style guide 6i, A1): 96-502 and 590-996
+            self.assertEqual((want[0], want[2]), (96, 502) if left else (590, 996), f"card {i} on its page's axis")
             # the card's words stay inside it, clear of its ">"
             for part in ("name", "pages", "line"):
                 box = self.rec(f"{C}.P.cards[{i}].{part}")["ink"]

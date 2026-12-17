@@ -382,7 +382,8 @@ local G = {
     -- 3.9.0 (Joe, 2026-12-16: cardstock and the current look on Settings):
     -- the sections as raised cards, as the Ledger's contents, one line of
     -- description each (two were shortened to fit it: Claude's proposal)
-    cards = { x0 = 96, x1 = 486, top = 180, bottom = 636, gap = 8,
+    -- x 96-502: centred on the etched axis, 299 (style guide 6i, A1)
+    cards = { x0 = 96, x1 = 502, top = 180, bottom = 636, gap = 8,
         well = { inset = 10, w = 48, pad = 9 }, text = 12, go = 18, room = 12,
         namePx = 16, descPx = 14, lh = 16, one = { -3, 15 }, two = { 21, 39 },
         grow = 3, rim = 2, gilt = { 176, 120, 24 }, pick = 0.12 },

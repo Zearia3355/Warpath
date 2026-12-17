@@ -20,7 +20,7 @@ local CX, RCX = LG.G.CX, LG.G.RCX
 local G = {
     head = 128,                                   -- as the BGs tab's headings (ChronBattle G1.head)
     top = 158, bottom = 636, gap = 10,            -- four cards a page; the right page's three keep that pitch
-    left = { 96, 486 }, right = { 606, 996 },
+    left = { 96, 502 }, right = { 590, 996 },     -- centred on the etched axis, 299 and 793 (style guide 6i, A1)
     well = { inset = 14, w = 128, pad = 9 },       -- the art's well, from the card's left edge
     text = 14,                                    -- the words, right of the well
     name = -14, pages = 8, line = 30,             -- baselines from the card's middle
