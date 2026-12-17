@@ -185,6 +185,7 @@ end
 -- bgk: the battleground ("*" for every field); tier; (cx, cy); r: its face's
 -- radius (default the tier's); opt.key: the laurel (its own emblem; without
 -- one, the battleground's); opt.count: a count beside it past 1;
+-- opt.clear: keep the count right of this radius (a picked laurel's ring);
 -- opt.reach: not yet earned, with opt.progress (0 to 1). Returns the radius
 -- it took, wreath included.
 function Medal:Set(bgk, tier, cx, cy, r, opt)
@@ -216,7 +217,7 @@ function Medal:Set(bgk, tier, cx, cy, r, opt)
     LG.Show(self.count, n > 1 and not reach)
     if n > 1 and not reach then
         Set(self.count, "\195\151" .. n)
-        Put(self.count, cx + took + 2, cy + r - 1, "l", o[1], o[2], o[3])
+        Put(self.count, cx + math.max(took + 2, opt.clear and opt.clear + 4 or 0), cy + r - 1, "l", o[1], o[2], o[3])
     end
     return took
 end

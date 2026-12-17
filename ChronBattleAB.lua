@@ -1648,14 +1648,19 @@ local function RenderL(F)
             local e, step, v, goal = Where(l)
             local earned = e ~= nil
             local tier = Laurels.Tier(l, earned and e.step or (step and step + 1) or nil)
+            local on = l == chosen
             c.medal:Set(l.bg == "*" and "*" or KEY, tier, cx, cy, GL.r, { key = (not l.hidden or earned) and l.key or nil, reach = not earned,
-                progress = (not earned and goal and v) and (v / goal) or nil, count = earned and l.f and e.n or nil })
+                progress = (not earned and goal and v) and (v / goal) or nil, count = earned and l.f and e.n or nil,
+                clear = on and GL.r + 5 or nil })
             local hidden = l.hidden and not earned
             c.name:Set(hidden and "Hidden" or l.name, cx, cy + GL.name, GL.w, 15)
-            for _, fs in ipairs(c.name.strs) do Book.Color(fs, earned and INK or FADED) end
-            local on = l == chosen
+            -- the one being read: a rubric ring and its name in rubric, as the Tally's picked
+            -- base, so it never reads as an earned laurel's gilt (Joe, beta b9); round an
+            -- earned red seal the ring is gilt, since rubric would vanish on the wax
+            for _, fs in ipairs(c.name.strs) do Book.Color(fs, on and RUBRIC or earned and INK or FADED) end
             for _, t in ipairs(c.ring.tex) do t:SetShown(on) end
-            if on then c.ring:Set(cx, cy, GL.r + 6, Book.GILT, 0.95, 1.6) end
+            local seal = earned and tier == "uncommon"
+            if on then c.ring:Set(cx, cy, GL.r + 4, seal and Book.GILT or RUBRIC, 0.95, 2.2) end
             c.hot.key = l.key
             Book.Box(c.hot, cx - 39, cy - GL.r - 6, cx + 39, cy + GL.name + 18)
             c.hot:Show()
