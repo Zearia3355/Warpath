@@ -550,7 +550,8 @@ class SettingsTab(unittest.TestCase):
         wow, _ = B.boot(fonts="game")
         B.open_book(wow, "settings")
         floor = 654
-        for key in wow.eval("(function() local t = {} for _, s in ipairs(ns.Settings.Sections) do t[#t + 1] = s[1] end return table.concat(t, ',') end)()").split(","):
+        # 3.9.0: What's New's card opens the Warpath page, so it has no section
+        for key in wow.eval("(function() local t = {} for _, s in ipairs(ns.Settings.Sections) do if not s.go then t[#t + 1] = s[1] end end return table.concat(t, ',') end)()").split(","):
             with self.subTest(section=key):
                 self.assertLessEqual(wow.eval(f"ns.Settings.Bottom({lua_str(key)})"), floor)
 
@@ -4923,49 +4924,58 @@ class WarpathPage(unittest.TestCase):
         self.boot("update")
         self.paint()
         P, cx = self.P, 299
+        # 3.9.0 (Joe, 2026-12-16: the current look): the heading as every
+        # other page's, title 25 px on y 128 and the kicker 30 above it, the
+        # welcome 38 px higher, the picture and key on one raised plate
         k = self.rec(f"{P}.kicker.letters[1]")
-        self.near(k["baseline"], 107, "kicker")
+        self.near(k["baseline"], 98, "kicker")
         self.near(k["box"][0] + self.wow.eval(f"{P}.kicker.width") / 2, cx, "kicker centred")
         rule = self.rec(f"{P}.kickerRules[2]")
-        self.near(rule["box"][1], 103, "kicker rule y")
+        self.near(rule["box"][1], 94, "kicker rule y")
         t = self.rec(f"{P}.title.letters[1]")
-        self.near(t["baseline"], 150, "title")
+        self.near(t["baseline"], 128, "title")
         self.near(t["box"][0] + self.wow.eval(f"{P}.title.width") / 2, cx, "title centred")
         cap = self.rec(f"{P}.cap")
-        self.near(cap["baseline"], 254, "the initial sunk three lines")
+        self.near(cap["baseline"], 216, "the initial sunk three lines")
         self.near(cap["box"][0], 96, "the initial's left")
         w1 = self.rec(f"{P}.words[1]")
-        self.near(w1["baseline"], 210, "the welcome's first line")
+        self.near(w1["baseline"], 172, "the welcome's first line")
         capw = self.wow.eval(f"{P}.cap:GetStringWidth()") * 1.2
         self.near(w1["box"][0], 96 + 1.0 * capw + 5, "line 1 tucked to the W's stem")
-        self.assertLessEqual(self.wow.eval(f"{P}.welcomeEnd"), 254, "the welcome ends by y 254: three lines")
+        self.assertLessEqual(self.wow.eval(f"{P}.welcomeEnd"), 216, "the welcome ends by y 216: three lines")
         fig = self.rec(f"{P}.figs[1]")
         self.assertEqual(self.wow.eval(f"{P}.figs[1]:GetText()"), "3.8.2")
-        self.near(fig["baseline"], 210, "a figure sits on its line")
-        self.assertEqual([self.wow.eval(f"{P}.picRect[{i}]") for i in range(1, 5)], [138, 272, 460, 388])   # 3.9.0: centred on 299
+        self.near(fig["baseline"], 172, "a figure sits on its line")
+        self.assertEqual([self.wow.eval(f"{P}.picRect[{i}]") for i in range(1, 5)], [138, 258, 460, 374])   # 3.9.0: centred on 299
+        self.assertEqual([self.wow.eval(f"{P}.plate.rect[{i}]") for i in range(1, 5)], [96, 246, 502, 520],
+                         "the plate under the picture and its key")
         # 3.8.5-test7 (K2): a legend plate, four columns of 105 px across 82-502,
         # lines in row 1 (y 429), pins in row 2 (491), names 16 under the mark
         for i in range(1, 9):
             lab = self.rec(f"{P}.keyLabels[{i}][1]")
             col, row = (i - 1) // 2, (i - 1) % 2
-            self.near(lab["baseline"], 425 + 62 * row + 16, f"key name {i}")
-            self.near((lab["ink"][0] + lab["ink"][2]) / 2, 96 + 101.5 * col + 50.75, f"key name {i} centred", 1.5)
-        for k in (1, 2):
-            r = self.rec(f"{P}.keyRules[{k}]")["box"]
-            self.near(r[1], (395, 527)[k - 1], f"key rule {k}")
-            self.near(r[0], 106, "key rule from x 106")
-            self.near(r[2], 492, "key rule to x 492")
+            self.near(lab["baseline"], 412 + 62 * row + 16, f"key name {i}")
+            self.near((lab["ink"][0] + lab["ink"][2]) / 2, 106 + 96.5 * col + 48.25, f"key name {i} centred", 1.5)
+        r = self.rec(f"{P}.keyRules[1]")["box"]
+        self.near(r[1], 382, "key rule")
+        self.near(r[0], 116, "key rule from x 116")
+        self.near(r[2], 482, "key rule to x 482")
+        self.assertFalse(self.wow.eval(f"{P}.keyRules[2]:IsShown()"), "the plate's edge ends the key")
         self.assertIsNone(self.wow.eval(f"{P}.keyGloss"), "no gloss in the plate")
         btn = self.rec(f"{P}.mapButton.bg")
         self.near((btn["box"][0] + btn["box"][2]) / 2, 109, "map button centre x")
         self.near((btn["box"][1] + btn["box"][3]) / 2, 539, "map button centre y")
-        for lua, x, y in ((f"{P}.mapLine", 124, 544), (f"{P}.bookLine", 124, 564), (f"{P}.share.label", 124, 590),
+        # 3.9.0 (art director, S6): the how-to hangs 4 px past the button's ring
+        for lua, x, y in ((f"{P}.mapLine", 141, 544), (f"{P}.bookLine", 141, 564), (f"{P}.share.label", 124, 590),
                           (f"{P}.share.hint[1]", 124, 612), (f"{P}.share.hint[2]", 124, 631)):
             r = self.rec(lua)
             self.near(r["box"][0], x, lua + " x")
             self.near(r["baseline"], y, lua + " baseline")
         self.near(self.rec(f"{P}.share.state")["box"][0], self.rec(f"{P}.share.label")["box"][2] + 10, "state", 1.5)
         self.assertIsNone(self.wow.eval(f"{P}.folioL"), "no folios (3.8.5-test7)")
+        # 3.9.0: the page opens from Settings' What's New card; the way back
+        self.assertEqual(self.wow.eval(f"{P}.back.label:GetText()"), "Settings")
+        self.assertTrue(self.wow.eval(f"{P}.back:IsShown()"))
 
     def test_no_key_mark_touches_a_name(self):
         # 3.8.5-test7: Joe saw the enemy-seen crest overlap "Where you
@@ -4995,6 +5005,8 @@ class WarpathPage(unittest.TestCase):
                         continue                    # its own mark, above it
                     if box[2] - box[0] > 300:
                         continue                    # the plate's rules
+                    if "print" in (r.get("path") or "").lower():
+                        continue                    # 3.9.0: the plate's printed frame
                     clear = box[2] <= nb[0] or box[0] >= nb[2] or box[3] <= nb[1] - 1 or box[1] >= nb[3] + 1
                     with self.subTest(wider=k, name=i):
                         self.assertTrue(clear, f"a mark at {box} touches name {i} at {nb}")
@@ -5115,9 +5127,10 @@ class WarpathPage(unittest.TestCase):
                 shown = [i for i in range(1, n + 1) if w.eval(f"{self.P}.howTo[{i}]:IsShown()")]
                 for i in shown:
                     fs = f"{self.P}.howTo[{i}]"
-                    self.near(self.rec(fs)["box"][0], 124, f"line {i} x")
+                    # 3.9.0 (art director, S6): hung 4 px past the button's ring
+                    self.near(self.rec(fs)["box"][0], 141, f"line {i} x")
                     # its width as the page measured it (the painter doesn't widen)
-                    right = 124 + w.eval(f"{fs}:GetStringWidth()") * 1.2
+                    right = 141 + w.eval(f"{fs}:GetStringWidth()") * 1.2
                     self.assertLessEqual(right, 502 + 0.5, f"line {i} past the column")
                 self.assertLessEqual(w.eval(f"{self.P}.howToEnd"), 564, "clear of Guild sharing")
                 if k == 1.0:
@@ -5165,19 +5178,19 @@ class WarpathPage(unittest.TestCase):
         self.paint()
         P = self.P
         h = self.rec(f"{P}.head.letters[1]")
-        self.near(h["baseline"], 120, "What's New")
+        self.near(h["baseline"], 128, "What's New (3.9.0: the kit's heading line)")
         self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 793, "heading centred (3.9.0 axis)")
         # 3.8.5-test7: pulled inside the right page's frame rect (Book.FRAME: 590-1003, to 654)
-        for got, want, what in zip(sheet_box(self.wow, f"{P}.sheet"), (590, 150, 996, 654), ("left", "top", "right", "bottom")):
+        for got, want, what in zip(sheet_box(self.wow, f"{P}.sheet"), (590, 156, 996, 654), ("left", "top", "right", "bottom")):
             self.near(got, want, "sheet " + what)
         v1 = self.rec(f"{P}.heads[1].caps.letters[1]")
-        self.near(v1["baseline"], 194, "the first release's heading")
+        self.near(v1["baseline"], 200, "the first release's heading")
         self.near(v1["box"][0] + self.wow.eval(f"{P}.heads[1].caps.width") / 2, 786.5, "heading centred on the column")
         n1 = self.rec(f"{P}.notes[1].lines[1]")
         self.near(n1["box"][0], 618, "note text x")
-        self.near(n1["baseline"], 194 + 4 + 21, "3.8.4 has no title: its first note 25 below")
+        self.near(n1["baseline"], 200 + 4 + 21, "3.8.4 has no title: its first note 25 below")
         self.near(self.wow.eval(f"{P}.notes[1].mark.x"), 608, "note mark centre")
-        self.near(self.wow.eval(f"{P}.notes[1].mark.y"), 194 + 4 + 21 - 5, "note mark 5 above the baseline")
+        self.near(self.wow.eval(f"{P}.notes[1].mark.y"), 200 + 4 + 21 - 5, "note mark 5 above the baseline")
         # 3.8.5-test7: the count is the kit's footer row's, centred on the right page
         foot = self.rec(f"{P}.footer")
         self.near((foot["ink"][0] + foot["ink"][2]) / 2, 793, "footer centred on the page axis (793)")
@@ -5196,21 +5209,22 @@ class WarpathPage(unittest.TestCase):
     def test_the_geometry_table_is_the_specs(self):
         self.boot("settled")
         spec = (Path(__file__).resolve().parents[2] / "docs" / "design" / "chronicle-warpath.md").read_text(encoding="utf-8")
-        for text in ("centred at (299, 107)", "centred at (299, 150); ornament at y 167", "from (96, 210), 406 wide, 3 lines",
-                     "322 × 116, centred, top y 272", "rules at y 395 and 527; row centres y 425 and 487",
-                     "icon centre (108, 539); text at (124, 544)", "(124, 564)", "box top-left (96, 575); label (124, 590)",
-                     "from (124, 612), 372 wide", "frame (590, 150)–(996, 654); window (601, 161)–(975, 643)",
+        for text in ("centred at (299, 98)", "centred at (299, 128); ornament at y 141", "from (96, 172), 406 wide, 3 lines",
+                     "322 × 116, centred, top y 258", "one rule at y 382 (x 116–482)", "row centres y 412 and 474",
+                     "icon centre (108, 539); text at (141, 544)", "(141, 564)", "box top-left (96, 575); label (124, 590)",
+                     "from (124, 612), 372 wide", "frame (590, 156)–(996, 654); window (601, 167)–(975, 643)",
                      "x 604–969; first heading at window top + 33", "mark at x 608, baseline − 5; text at x 618",
-                     "the kit's bar at x 981, y 180–624", "centred on the right page, baseline 682"):
+                     "the kit's bar at x 981, y 186–624", "centred on the right page, baseline 682", "(96, 246)–(502, 520)"):
             with self.subTest(text=text):
                 self.assertIn(text, spec)
-        self.assertEqual([self.G(f"sheet[{i}]") for i in range(1, 5)], [590, 150, 995, 653])
-        self.assertEqual([self.G(f"win[{i}]") for i in range(1, 5)], [601, 161, 975, 643])
+        self.assertEqual([self.G(f"sheet[{i}]") for i in range(1, 5)], [590, 156, 995, 653])
+        self.assertEqual([self.G(f"win[{i}]") for i in range(1, 5)], [601, 167, 975, 643])
         self.assertEqual([self.G(f"col[{i}]") for i in range(1, 3)], [604, 969])
-        self.assertEqual(self.G("win[2]") + self.G("first"), 161 + 33)
+        self.assertEqual(self.G("win[2]") + self.G("first"), 167 + 33)
         self.assertEqual((self.G("note.mark"), self.G("note.x"), self.G("cord[1]")), (608, 618, 981))
-        self.assertEqual((self.G("pic.w"), self.G("pic.h"), self.G("pic.top")), (322, 116, 272))
-        self.assertEqual((self.G("key.top"), self.G("key.row1"), self.G("key.pitch"), self.G("key.foot")), (395, 30, 62, 132))
+        self.assertEqual((self.G("pic.w"), self.G("pic.h"), self.G("pic.top")), (322, 116, 258))
+        self.assertEqual((self.G("key.top"), self.G("key.row1"), self.G("key.pitch"), self.G("key.foot")), (382, 30, 62, 132))
+        self.assertEqual([self.G(f"plate[{i}]") for i in range(1, 5)], [96, 246, 502, 520])
 
     # -- What's New -----------------------------------------------------------
     def test_every_release_is_on_the_sheet_newest_first(self):
@@ -6182,51 +6196,26 @@ class SettingsPage(unittest.TestCase):
         self.near(t["baseline"], 120, "heading")
         self.near(t["box"][0] + self.wow.eval(f"{P}.title.width") / 2, 299, "heading centred (3.9.0 axis)")
         self.near(self.rec(f"{P}.subline")["baseline"], 164, "subline")
-        for i in range(1, 7):
-            y = 228 + 70 * (i - 1)
-            with self.subTest(row=i):
-                caps = "lit" if i == 2 else "ink"
-                first = self.rec(f"{P}.rows[{i}].{caps}.letters[1]")
-                self.near(first["baseline"], y, "name")
-                self.near(first["box"][0], 112, "name x")
-                d = self.rec(f"{P}.rows[{i}].desc")
-                self.near(d["baseline"], y + 26, "description (3.8.5-test7: 26, was 22)")
-                self.near(d["box"][0], 112, "description x")
-        # the open section (Map, row 2): wash, chevron, bar and diamond, rule
-        y = 298
-        w = self.wow.eval(f"{P}.rows[2].width")
-        left, mid, right = (self.rec(f"{P}.rows[2].open.t[{k}]")["box"] for k in (1, 2, 3))
-        # 3.8.5-test7: inside Book.SAFE.L (81-502)
-        self.near(left[0], 96, "wash from x 96")
-        self.near(right[2], 502, "wash to x 502")
-        self.near(mid[0] - left[0], 60, "wash fades over 60 px")
-        self.near(mid[1], y - 28, "wash top")
-        self.near(mid[3], y + 32, "wash bottom")
-        chev = [self.rec(f"{P}.rows[2].chevron.rows[{j}]")["box"] for j in range(1, 13)]
-        self.near(min(b[0] for b in chev), 97, "chevron's left")
-        self.near(max(b[2] for b in chev), 105, "chevron 8 wide", 0.8)
-        self.near(chev[0][1], y - 13, "chevron's top")
-        self.near(chev[-1][3], y - 1, "chevron 12 tall")
-        bar = self.rec(f"{P}.rows[2].bar")["box"]
-        self.near(bar[0], 112, "bar from the name")
-        self.near(bar[2], 112 + w + 6, "bar to the name's end + 6")
-        self.near(bar[1], y + 4, "bar's top")
-        self.near(bar[3], y + 7, "bar 3 px")
-        self.near(self.wow.eval(f"{P}.rows[2].diamond.x"), 112 + w + 12, "diamond x")
-        self.near(self.wow.eval(f"{P}.rows[2].diamond.y"), y + 5, "diamond y")
-        for k, dy in ((1, 34), (2, 35)):
-            r = self.rec(f"{P}.rows[2].rule[{k}]")["box"]
-            self.near(r[1], y + dy, f"rule {k}")
-            self.near(r[0], 112, "rule from x 112")
-            self.near(r[2], 502, "rule to LR")
-        # 3.8.5-test7 (Joe's shot 210830): the underline touched the description's
-        # ascenders. The game sets EB Garamond Italic ~4 px higher than the
-        # renderer does (measured: 18 px under the name, asked for 22), so the
-        # gap here less those 4 px must still be 3 px or more
-        desc = self.rec(f"{P}.rows[2].desc")["ink"]
-        self.assertGreaterEqual(desc[1] - 4 - bar[3], 3, "the description clear of the underline in game")
-        self.assertFalse(self.wow.eval(f"{P}.rows[1].bar:IsShown()"), "only the open section has them")
-        self.assertFalse(self.wow.eval(f"{P}.rows[1].open.shown"))
+        # 3.9.0 (Joe, 2026-12-16: Settings in the current look): the sections
+        # are raised cards, What's New first (it opens the Warpath page), 58
+        # px each and 8 apart from y 180, x 96-486; a printed emblem in the
+        # well, the name (bold Friz 16) and its line 12 px after the well, the
+        # rubric ">" 18 in from the right on every card; the open one washed
+        keys = ["news", "alerts", "map", "guild", "shots", "zones", "grudges"]
+        self.assertEqual([self.wow.eval(f"{P}.rows[{i}].key") for i in range(1, 8)], keys)
+        for i, key in enumerate(keys, 1):
+            y0 = 180 + 66 * (i - 1)
+            with self.subTest(row=key):
+                self.assertEqual([self.wow.eval(f"{P}.rows[{i}].rect[{k}]") for k in range(1, 5)], [96, y0, 486, y0 + 58])
+                self.assertEqual([self.wow.eval(f"{P}.rows[{i}].card.rect[{k}]") for k in range(1, 5)], [96, y0, 486, y0 + 58])
+                name = self.rec(f"{P}.rows[{i}].{'lit' if key == 'map' else 'name'}")
+                self.near(name["baseline"], y0 + 26, "name")
+                self.near(name["box"][0], 166, "name x: the well (10 in, 48 wide) and 12 px")
+                arrow = self.rec(f"{P}.rows[{i}].arrow")
+                self.near(arrow["box"][2], 468, "the > 18 px in from the card's right")
+                self.assertEqual(self.wow.eval(f"{P}.rows[{i}].open:IsShown()"), key == "map", "only the open card is washed")
+                self.assertTrue(self.wow.eval(f"{P}.rows[{i}].mod:IsShown()"), "its emblem printed")
+        self.assertEqual(self.wow.eval(f"{P}.rows[1].go"), "warpath")
         # 3.8.5-test7: the footer row (Book.Footer): the help line is its note,
         # centred on the right page; Restore defaults the game's red button
         # from the left page's left; no folios
@@ -6239,16 +6228,24 @@ class SettingsPage(unittest.TestCase):
         self.near(restore["box"][1], 665, "Restore defaults' top")
 
     def test_hovering_a_closed_section_washes_it_and_a_click_turns_to_it(self):
+        # 3.9.0: hover grows the card 3 px, lifts it, and rims it in gilt; the
+        # open card doesn't; a click turns to the section, and What's New's
+        # card opens the Warpath page instead
         P = self.P
+        self.hover(f"{P}.rows[4].button")
+        self.assertTrue(self.wow.eval(f"{P}.rows[4].rim[1]:IsShown()"))
+        self.assertEqual([self.wow.eval(f"{P}.rows[4].card.rect[{k}]") for k in range(1, 5)], [93, 375, 489, 439])
+        self.hover(f"{P}.rows[4].button", "OnLeave")
         self.hover(f"{P}.rows[3].button")
-        self.assertTrue(self.wow.eval(f"{P}.rows[3].hover.shown"))
-        self.hover(f"{P}.rows[2].button")
-        self.assertFalse(self.wow.eval(f"{P}.rows[2].hover.shown"), "the open section gets no hover wash")
-        self.hover(f"{P}.rows[3].button", "OnClick")
+        self.assertFalse(self.wow.eval(f"{P}.rows[3].rim[1]:IsShown()"), "the open section gets no hover")
+        self.hover(f"{P}.rows[4].button", "OnClick")
         self.assertEqual(self.wow.eval(f"{P}.section"), "guild")
-        self.assertTrue(self.wow.eval(f"{P}.rows[3].open.shown"))
-        self.assertFalse(self.wow.eval(f"{P}.rows[3].hover.shown"))
-        self.assertFalse(self.wow.eval(f"{P}.rows[2].open.shown"))
+        self.assertTrue(self.wow.eval(f"{P}.rows[4].open:IsShown()"))
+        self.assertFalse(self.wow.eval(f"{P}.rows[3].open:IsShown()"))
+        self.wow.run("ns.Chron.Go = function(k) ns.__went = k end")
+        self.hover(f"{P}.rows[1].button", "OnClick")
+        self.assertEqual(self.wow.eval("ns.__went"), "warpath")
+        self.assertEqual(self.wow.eval(f"{P}.section"), "guild")
 
     # -- the right page --------------------------------------------------------
     def test_the_right_page_lands_where_the_spec_says(self):
@@ -7203,13 +7200,16 @@ class ArtTextures(unittest.TestCase):
             "feat-ring.tga": (128, 64)}
     # repo-only: the kit's build sheet, left out by .pkgmeta and tools/install.ps1
     DOCS = {"MANIFEST.md"}
+    # 3.9.0 Settings section emblems (stylist, st-* MOD + ADD pairs): 24-bit, RLE, 128 px with the art in the top-left 96
+    PRINTED = {"st-%s-%s.tga" % (k, m): (128, 128) for k in ("whatsnew", "alerts", "map", "sharing", "screenshots",
+                                                                "zones", "grudges") for m in ("mod", "add")}
     FILE_BUDGET = 3 * 1024 * 1024
     # Joe raised the budget for the 3.9.0 art (2026-12-17)
     TOTAL_BUDGET = 6 * 1024 * 1024
 
     def test_every_book_texture_is_there_and_nothing_else(self):
         folder = REPO / "Art" / "book"
-        self.assertEqual(sorted(p.name for p in folder.iterdir()), sorted(set(self.BOOK) | self.DOCS))
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), sorted(set(self.BOOK) | set(self.PRINTED) | self.DOCS))
 
     def test_each_is_a_valid_tga_of_the_expected_size(self):
         for name, size in self.BOOK.items():
@@ -7227,7 +7227,7 @@ class ArtTextures(unittest.TestCase):
                 self.assertTrue(w and h and w & (w - 1) == 0 and h & (h - 1) == 0, (w, h))
 
     def test_sizes_stay_under_budget(self):
-        sizes = {n: (REPO / "Art" / "book" / n).stat().st_size for n in self.BOOK}
+        sizes = {n: (REPO / "Art" / "book" / n).stat().st_size for n in list(self.BOOK) + list(self.PRINTED)}
         for n, b in sizes.items():
             with self.subTest(name=n):
                 self.assertLessEqual(b, self.FILE_BUDGET)

@@ -161,11 +161,14 @@ for i, m in ipairs(C.TRAIL_MIN_CHOICES) do TRAIL[i] = { m, m < 60 and (m .. "m")
 ---------------------------------------------------------------------------
 
 local SECTIONS = {
-    { "alerts",  "Alerts",         "What happens when you kill, die, or walk where you've fought" },
+    -- 3.9.0 (Joe, 2026-12-16): What's New is a card of its own above Alerts;
+    -- it turns to the Warpath page (welcome, the map's key, the notes)
+    { "news",    "What's New",     "Release notes, and the key to the map's marks", go = "warpath" },
+    { "alerts",  "Alerts",         "When you kill, die, or walk where you've fought" },
     { "map",     "Map",            "What the world map shows, and for how long" },
     { "guild",   "Sharing",        "Your war shared with your guild and your allies" },
     { "shots",   "Screenshots",    "Kill screenshots and their captions" },
-    { "zones",   "Zones & panels", "Zone stats, the war table, the minimap button, this book" },
+    { "zones",   "Zones & panels", "Zone stats, the war table, the minimap button" },
     { "grudges", "Grudges",        "Grudge alerts, and making grudges" },
 }
 local OLD_TABS = { "alerts", "map", "shots", "zones", "grudges" } -- the options window's tab numbers
@@ -376,6 +379,15 @@ local G = {
     -- the description's ascenders touched the open section's underline;
     -- this puts them ~5 px under it in game (Claude's call)
     rows = { y = 228, step = 70, x = 112, px = 21, desc = 26, descPx = 16 },
+    -- 3.9.0 (Joe, 2026-12-16: cardstock and the current look on Settings):
+    -- the sections as raised cards, as the Ledger's contents, one line of
+    -- description each (two were shortened to fit it: Claude's proposal)
+    cards = { x0 = 96, x1 = 486, top = 180, bottom = 636, gap = 8,
+        well = { inset = 10, w = 48, pad = 9 }, text = 12, go = 18, room = 12,
+        namePx = 16, descPx = 14, lh = 16, one = { -3, 15 }, two = { 21, 39 },
+        grow = 3, rim = 2, gilt = { 176, 120, 24 }, pick = 0.12 },
+    -- each card's printed art (Book.ARTS.emblem, or a continent's uiMapID)
+    art = { news = "st_whatsnew", alerts = "st_alerts", map = "st_map", guild = "st_sharing", shots = "st_screenshots", zones = "st_zones", grudges = "st_grudges" },
     open = { x0 = 96, x1 = 502, top = 28, bottom = 32, a = 0.12, fade = 60 },
     hover = { top = 26, bottom = 32, a = 0.08 },
     chevron = { x = 100, dy = -7, w = 8, h = 12 },
@@ -1058,61 +1070,127 @@ local function Chevron(parent)
     return c
 end
 
+-- A section's card (3.9.0): the Ledger contents' card, smaller. Under it
+-- the raised stock and the printed double rule; a well with the section's
+-- printed art; the name in bold Friz, the description in italic (one line,
+-- or two); a rubric ">" where it opens. The open section's card carries a
+-- rubric wash and its name in rubric; a hovered card grows, lifts and is
+-- edged in gilt (the contents' hover).
+local LayRow
+local function Fit(aw, ah, x0, y0, x1, y1)
+    local k = math.min((x1 - x0) / aw, (y1 - y0) / ah)
+    local w, h = aw * k, ah * k
+    local cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    return cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2
+end
+
 local function SectionRow(L, i, sec)
-    local g = G.rows
-    local row = { key = sec[1], y = g.y + (i - 1) * g.step }
-    local y = row.y
-    row.open = NewWash(L, RUBRIC, G.open.a, G.open.fade)
-    row.open:Set(G.open.x0, G.open.x1, y - G.open.top, y + G.open.bottom)
-    row.hover = NewWash(L, HOVER, G.hover.a, G.open.fade)
-    row.hover:Set(G.open.x0, G.open.x1, y - G.hover.top, y + G.hover.bottom)
-    row.hover:SetShown(false)
-    row.chevron = Chevron(L)
-    row.chevron.Place(G.chevron.x, y + G.chevron.dy)
-    row.ink = Caps(L, g.px, INK)
-    row.lit = Caps(L, g.px, RUBRIC, SHADOW)
-    row.desc = Str(L, "gari", g.descPx, FADED)
-    Set(row.desc, sec[3])
-    Put(row.desc, g.x, y + g.desc, "l")
-    row.bar = Book.Solid(L, "ARTWORK", RUBRIC, G.bar.a)
-    row.diamond = Book.Diamond(L, 0, 0, G.bar.r, RUBRIC)
-    row.rule = { Book.Solid(L, "ARTWORK", RUBRIC, G.rule.a), Book.Solid(L, "ARTWORK", RUBRIC, G.rule.a) }
-    -- the click area: the band the washes cover
+    local g = G.cards
+    local under = CreateFrame("Frame", nil, L)
+    under:SetAllPoints(L)
+    under:SetFrameLevel(math.max(0, L:GetFrameLevel() - 1))
+    local art = CreateFrame("Frame", nil, L)
+    art:SetAllPoints(L)
+    local row = { key = sec[1], go = sec.go, i = i, card = Book.Raised(under, "card"), print = Book.Frame(under), art = art,
+        well = Book.Solid(L, "BORDER", FADED, 0.1), mod = Book.Tex(art, "ARTWORK", 1), add = Book.Tex(art, "ARTWORK", 2),
+        maps = {}, rim = {},
+        name = Book.Bold(Str(L, "friz", g.namePx, INK)), lit = Book.Bold(Str(L, "friz", g.namePx, RUBRIC)),
+        desc = NewLines(L, "gari", g.descPx, FADED, sec[3]), arrow = Book.Bold(Str(L, "friz", 16, RUBRIC)),
+        open = Book.Solid(L, "BORDER", RUBRIC, g.pick) }
+    for k = 1, 4 do row.rim[k] = Book.Solid(L, "BORDER", g.gilt, 1, 7) row.rim[k]:Hide() end
+    Set(row.name, sec[2]) Set(row.lit, sec[2]) Set(row.arrow, ">")
     row.button = CreateFrame("Button", nil, L)
-    Book.Box(row.button, G.open.x0, y - G.open.top, G.open.x1, y + G.open.bottom)
     row.button:SetScript("OnClick", function()
-        if P.section ~= row.key then
+        if row.go then
+            if ns.Chron and ns.Chron.Go then ns.Chron.Go(row.go) end
+        elseif P.section ~= row.key then
             P.section = row.key
-            row.hover:SetShown(false)
             UISound("IG_ABILITY_PAGE_TURN", 836)
             P.Render()
         end
     end)
-    row.button:SetScript("OnEnter", function() row.hover:SetShown(P.section ~= row.key) end)
-    row.button:SetScript("OnLeave", function() row.hover:SetShown(false) end)
+    row.button:SetScript("OnEnter", function() row.hot = true LayRow(row) end)
+    row.button:SetScript("OnLeave", function() row.hot = nil LayRow(row) end)
     return row
 end
 
-local function LayRow(row)
-    local on = row.key == P.section
-    local g, y = G.rows, row.y
-    local name = SectionName(row.key)
-    local w = (on and row.lit or row.ink):Set(name, g.x, y, "l")
-    row.ink:SetShown(not on)
-    row.lit:SetShown(on)
+-- The card's art in its well: a printed emblem, or a printed continent.
+-- 3.9.0: Settings' own print emblems (stylist), 96 px in a 128 px file
+-- each, page x MOD + ADD, like the Dungeons tab's
+for _, key in ipairs({ "whatsnew", "alerts", "map", "sharing", "screenshots", "zones", "grudges" }) do
+    local f = "Interface\\AddOns\\" .. ADDON .. "\\Art\\book\\st-" .. key .. "-"
+    local function P(k) return { file = f .. k, sw = 128, sh = 128, x = 0, y = 0, w = 96, h = 96 } end
+    Book.ARTS.emblem["st_" .. key] = { mod = P("mod"), add = P("add") }
+end
+
+local function CardArt(row, x0, y0, x1, y1)
+    local a = G.art[row.key]
+    row.mod:Hide() row.add:Hide()
+    for _, t in ipairs(row.maps) do t:Hide() end
+    if type(a) == "string" then
+        local E = Book.ARTS.emblem[a]
+        local a0, b0, a1, b1 = Fit(E.mod.w, E.mod.h, x0 + 2, y0 + 2, x1 - 2, y1 - 2)
+        for key, t in pairs({ mod = row.mod, add = row.add }) do
+            Book.Sub(t, E[key])
+            t:SetBlendMode(key == "mod" and "MOD" or "ADD")
+            Book.Box(t, a0, b0, a1, b1)
+            t:Show()
+        end
+    elseif a then
+        local function Get(i, blend)
+            local t = row.maps[i]
+            if not t then t = row.art:CreateTexture(nil, "ARTWORK", nil, 1) row.maps[i] = t end
+            t:SetBlendMode(blend)
+            t:SetDesaturated(false)
+            t:SetVertexColor(1, 1, 1, 1)
+            t:SetAlpha(1)
+            t:Show()
+            return t
+        end
+        local crop = { 0.12, 0.05, 0.88, 0.95 }
+        local a0, b0, a1, b1 = Fit((crop[3] - crop[1]) * 1002, (crop[4] - crop[2]) * 668, x0 + 2, y0 + 2, x1 - 2, y1 - 2)
+        Book.WorldPrint(Get, 1, crop, a0, b0, a1 - a0, b1 - b0, row.art, { map = a, frac = true })
+    end
+end
+
+function LayRow(row)
+    local g = G.cards
+    local h = math.floor((g.bottom - g.top - g.gap * (#SECTIONS - 1)) / #SECTIONS)
+    local x0, y0 = g.x0, g.top + (row.i - 1) * (h + g.gap)
+    local x1, y1 = g.x1, y0 + h
+    local on, hot = row.key == P.section, row.hot and row.key ~= P.section
+    local k = hot and g.grow or 0
+    local c0, d0, c1, d1 = x0 - k, y0 - k, x1 + k, y1 + k
+    row.card:Set(c0, d0, c1, d1, hot)
+    -- the printed double rule needs 80 px (Book.Frame's least height): these
+    -- cards are shorter, so they go without it, as the BGs tab's cards do
+    if Book.RAISED.frame and d1 - d0 >= 80 then row.print:Set(c0, d0, c1, d1) else row.print:SetShown(false) end
+    Book.Box(row.rim[1], c0, d0, c1, d0 + g.rim)
+    Book.Box(row.rim[2], c0, d1 - g.rim, c1, d1)
+    Book.Box(row.rim[3], c0, d0, c0 + g.rim, d1)
+    Book.Box(row.rim[4], c1 - g.rim, d0, c1, d1)
+    for i = 1, 4 do row.rim[i]:SetShown(hot) end
+    Book.Box(row.open, x0 + 4, y0 + 4, x1 - 4, y1 - 4)
     row.open:SetShown(on)
-    row.chevron.SetShown(on)
-    if on then row.hover:SetShown(false) end
-    local b = G.bar
-    Book.Box(row.bar, g.x, y + b.dy, g.x + w + b.past, y + b.dy + b.h)
-    Book.MoveDiamond(row.diamond, g.x + w + b.diamond, y + b.ddy)
-    Line(row.rule[1], g.x, G.LR, y + G.rule.dy)
-    Line(row.rule[2], g.x, G.LR, y + G.rule.dy + 1)
-    row.bar:SetShown(on)
-    Book.ShowDiamond(row.diamond, on)
-    row.rule[1]:SetShown(on)
-    row.rule[2]:SetShown(on)
-    row.width = w
+    local w = g.well
+    local wx0, wy0, wx1, wy1 = x0 + w.inset, y0 + w.pad, x0 + w.inset + w.w, y1 - w.pad
+    Book.Box(row.well, wx0, wy0, wx1, wy1)
+    CardArt(row, wx0, wy0, wx1, wy1)
+    local tx = wx1 + g.text
+    local room = x1 - g.go - g.room - tx
+    local lines = #Wrap("gari", g.descPx, row.desc.text, room)
+    local at = lines > 1 and { y0 + g.two[1], y0 + g.two[2] } or { (y0 + y1) / 2 + g.one[1], (y0 + y1) / 2 + g.one[2] }
+    local lit = on or hot
+    Put(row.name, tx, at[1], "l") Put(row.lit, tx, at[1], "l")
+    row.name:SetShown(not lit) row.name.twin:SetShown(not lit)
+    row.lit:SetShown(lit) row.lit.twin:SetShown(lit)
+    Put(row.name.twin, tx + 1, at[1], "l") Put(row.lit.twin, tx + 1, at[1], "l")
+    row.desc:Lay(tx, at[2], room, g.lh)
+    local opens = true   -- the chosen card keeps its ">" too, so the column holds (art director)
+    Put(row.arrow, x1 - g.go, (y0 + y1) / 2 + 6, "r") Put(row.arrow.twin, x1 - g.go + 1, (y0 + y1) / 2 + 6, "r")
+    row.arrow:SetShown(opens) row.arrow.twin:SetShown(opens)
+    Book.Box(row.button, x0, y0, x1, y1)
+    row.rect = { x0, y0, x1, y1 }
 end
 
 -- Restore defaults: the footer row's button on the left page (Book.Footer),
@@ -1152,7 +1230,7 @@ local function Build(L, R)
     local s = G.sheet
     P.sheet = Book.Sheet(R, s, { s[1] + 2, s[2] + 2, s[3] - 1, s[4] - 1 }, { s[3] - 8, s[2] + 10, s[4] - 10 })
     P.sheet:SetContent(0)   -- nothing scrolls here: no bar
-    for _, sec in ipairs(SECTIONS) do BuildSection(R, sec[1]) end
+    for _, sec in ipairs(SECTIONS) do if not sec.go then BuildSection(R, sec[1]) end end
 end
 
 function P.Render()

@@ -29,28 +29,34 @@ local G = {
     -- 3.8.5-test7 (review 2, wpt.py on book v4): everything inside
     -- Book.SAFE (left page x 81-502, right 590-1012, both to y 654)
     L0 = 96, LR = 502, CX = 299, R0 = 586, RR = 1017, RCX = 793,
-    kicker = { y = 107, px = 12, track = 1.2, rule = 40, gap = 12, dy = -4 },
-    title = { y = 150, px = 31, ratio = 0.78, track = 0.6, orn = 167, half = 120 },
-    welcome = { top = 210, px = 18, lh = 22, fig = 20, width = 406, lines = 3 },  -- 3 lines: ends by y 254
+    -- 3.9.0 (Joe, 2026-12-16: the current look on the Warpath page): the
+    -- heading as every other page's (title 25 px on y 128, the kicker 30
+    -- above it), which lifts the welcome 38 px and leaves room for a plate
+    kicker = { y = 98, px = 12, track = 1.2, rule = 40, gap = 12, dy = -4 },
+    title = { y = 128, px = 25, ratio = 0.78, track = 0.6, orn = 141, half = 110 },
+    welcome = { top = 172, px = 18, lh = 22, fig = 20, width = 406, lines = 3 },  -- 3 lines: ends by y 216
     cap = { lines = 3, px = 80, x = 96, stem = 5, foot = 6 },
     -- 3.8.5-test7 in game (Joe's shot 210827): the sharing hint took three
     -- lines, the last by the footer row; the picture 4 px and the key's foot
     -- 10 px higher give it room (Claude's call; wording and sizes kept)
-    pic = { w = 322, h = 116, top = 272, cx = 299 },
+    pic = { w = 322, h = 116, top = 258, cx = 299 },
+    -- 3.9.0: the picture and its key on one raised plate (cardstock, the
+    -- printed double rule): the key's top rule parts them, its foot rule goes
+    plate = { 96, 246, 502, 520 },
     -- the key as a legend plate (K2): four columns, the lines in the first
     -- row and the pins in the second, each mark above its name (two lines
     -- when long, broken where the halves balance), between two rules
-    key = { top = 395, x0 = 96, x1 = 502, rule = { 10, { 120, 84, 44 }, 0.45 }, row1 = 30, pitch = 62, foot = 132,
+    key = { top = 382, x0 = 106, x1 = 492, rule = { 10, { 120, 84, 44 }, 0.45 }, row1 = 30, pitch = 62, foot = 132,
         sw = 40, sh = 26, px = 14, lh = 14, label = 16, pins = { kill = 28, death = 24, sight = 28 }, pinDy = -9 },
-    button = { cx = 108, cy = 539, size = 24, x = 124, y = 544, px = 16, lh = 20, right = 502, last = 564 },
+    button = { cx = 108, cy = 539, size = 24, x = 141, y = 544, px = 16, lh = 20, right = 502, last = 564 },
     share = { box = { 96, 575 }, size = 18, x = 124, y = 590, px = 18, state = 19, gap = 10,
         hint = { y = 612, px = 16, lh = 19, width = 372 } },  -- three lines end by 654
-    head = { y = 120, px = 25, orn = 133, half = 110 },
+    head = { y = 128, px = 25, orn = 141, half = 110 },
     -- the printed frame (Book.Sheet pulls it inside Book.FRAME.R), the
     -- window 11 px inside it, the bar 22 px in from its right
-    sheet = { 590, 150, 995, 653 },
-    win = { 601, 161, 975, 643 },
-    cord = { 981, 180, 624 },
+    sheet = { 590, 156, 995, 653 },
+    win = { 601, 167, 975, 643 },
+    cord = { 981, 186, 624 },
     col = { 604, 969 },
     first = 33,                                  -- the first heading's baseline below the window's top
     rel = { px = 21, after = 4, titled = 22, title = 20, rule = 12, dy = -6, dia = 22, before = 30 },
@@ -73,7 +79,7 @@ local MARK_INK = { 160, 70, 46 }          -- the notes' diamonds (wpt.py)
 -- the gutter in game (3.8.5-test4); the shorter one is Claude's call.
 local HOWTO = {
     "World map, top right: choose Warpath's marks.",
-    "This book: the minimap button or~/warpath~chronicle.",
+    "This book: minimap button or~/warpath~chronicle.",   -- 3.9.0: "the" went, so it fits at Friz 16 after the hang
 }
 -- One string a sentence, each wrapping on its own, so the last line is
 -- never a lone word (3.8.5-test8: the client wrapped "on." alone).
@@ -369,6 +375,12 @@ local function BuildLeft(L)
     Book.Shadow(P.cap, SHADOW)
     P.words, P.figs = {}, {}
 
+    -- the plate under the picture and its key (3.9.0)
+    local under = CreateFrame("Frame", nil, L)
+    under:SetAllPoints(L)
+    under:SetFrameLevel(math.max(0, L:GetFrameLevel() - 1))
+    P.plate, P.platePrint = Book.Raised(under, "sheet"), Book.Frame(under)
+
     -- the picture: its own frame, masked
     local pg = G.pic
     local x0 = pg.cx - pg.w / 2
@@ -396,11 +408,17 @@ local function BuildLeft(L)
     P.mapButton = CreateFrame("Frame", nil, L)
     Book.Box(P.mapButton, bt.cx - half, bt.cy - half, bt.cx + half, bt.cy + half, L)
     ns.MapButtonArt(P.mapButton, bt.size / 1.2 / 31)
+    -- art, for the spacing check: the tracking ring's texture runs 41 px
+    -- from the box's corner, so the line hangs 4 px past it (S6)
+    P.mapButton.border.bart = true
     P.howTo = {}
 
     P.share = ShareCheck(L)
     -- the footer row (Book.Footer): only the count, on the right page
     P.foot = Book.Footer(L)
+    -- 3.9.0: this page opens from Settings' What's New card (its bookmark
+    -- went to Dungeons): the way back
+    P.back = P.foot:Arrow("prev", function() if ns.Chron and ns.Chron.Go then ns.Chron.Go("settings") end end)
     P.footer = P.foot:Count("")
 end
 
@@ -667,8 +685,12 @@ end
 local function LayKey()
     local pen, k, fac = P.keyPen, G.key, ns.faction
     local inset = k.rule[1]
+    local pl = G.plate
+    P.plate:Set(pl[1], pl[2], pl[3], pl[4])
+    if Book.RAISED.frame then P.platePrint:Set(pl[1], pl[2], pl[3], pl[4]) else P.platePrint:SetShown(false) end
     Book.Box(P.keyRules[1], k.x0 + inset, k.top, k.x1 - inset, k.top + 1)
     Book.Box(P.keyRules[2], k.x0 + inset, k.top + k.foot, k.x1 - inset, k.top + k.foot + 1)
+    P.keyRules[2]:Hide()      -- the plate's edge ends the key
     pen.reset()
     P.keyPins, P.trailColor = {}, nil
     for i, row in ipairs(KEY) do
@@ -939,6 +961,7 @@ end
 
 local function LayNews(list, state, new)
     local Older = ns.NewIn and ns.NewIn.Older
+    if P.back then P.back:Set("Settings", true) end
     local sheet = P.sheet
     sheet:Clear()
     local y = G.win[2] + G.first - G.rel.before
