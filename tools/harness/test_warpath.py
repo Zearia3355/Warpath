@@ -7368,6 +7368,46 @@ class BookFonts(unittest.TestCase):
             self.assertAlmostEqual(wow.eval("ns.Book.Px1(UIParent)") * k * h / 768, 1.0, places=6, msg=(h, k))
         wow.run("GetPhysicalScreenSize = nil UIParent:SetScale(1)")
 
+    def test_faux_bold_twin_is_one_screen_pixel_over_without_a_strings_scale(self):
+        """test14: chosen tabs still shimmered by turns ("Basin" doubled,
+        "People" clean): the twin had kept its old 1/1.2 offset. A client whose
+        font strings don't answer GetEffectiveScale must still get one screen
+        pixel, from the string's frame."""
+        wow = self.opened()
+        wow.run("GetPhysicalScreenSize = function() return 2560, 1440 end UIParent:SetScale(0.64) "
+                "WPX_FS = { GetParent = function() return UIParent end }")
+        self.assertAlmostEqual(wow.eval("ns.Book.Px1(WPX_FS)") * 0.64 * 1440 / 768, 1.0, places=6)
+        # a string whose own answer errors: its frame still answers
+        wow.run("WPX_FS.GetEffectiveScale = function() error('no') end")
+        self.assertAlmostEqual(wow.eval("ns.Book.Px1(WPX_FS)") * 0.64 * 1440 / 768, 1.0, places=6)
+        wow.run("GetPhysicalScreenSize = nil UIParent:SetScale(1) WPX_FS = nil")
+
+    def test_choice_button_labels_twin_one_screen_pixel_over(self):
+        """Joe, test14: My Lands' chosen "Kalimdor" button read doubled as the
+        tabs did. The red choice buttons (ns.Plaque) set their bold through
+        Book.Put, so their twin sits one screen pixel over too."""
+        wow = self.opened()
+        wow.run("GetPhysicalScreenSize = function() return 2560, 1440 end UIParent:SetScale(0.64) "
+                "WPX_B = ns.Plaque.New(UIParent, ns.Plaque.G, 1, 'Kalimdor') "
+                "ns.Plaque.Lay({ WPX_B }, ns.Plaque.G, 100, 300, 200)")
+        lx = wow.eval("WPX_B.text2.__points[1][4]")
+        tx = wow.eval("WPX_B.text2.twin.__points[1][4]")
+        self.assertAlmostEqual((tx - lx) * 0.64 * 1440 / 768, 1.0, places=6)
+        wow.run("GetPhysicalScreenSize = nil UIParent:SetScale(1) WPX_B = nil")
+
+    def test_no_bold_twin_is_placed_by_hand(self):
+        """test14: Settings placed its cards' twins itself, 1 render px over
+        (the old offset), after Book.Put had placed them one screen pixel over.
+        Book.Put places a bold string's twin; nothing else may."""
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+        bad = []
+        for f in sorted(os.listdir(root)):
+            if f.endswith(".lua"):
+                for n, line in enumerate(open(os.path.join(root, f), encoding="utf-8"), 1):
+                    if re.search(r"\bPut\([^)]*\.twin\b", line):
+                        bad.append(f"{f}:{n}")
+        self.assertEqual(bad, [])
+
     def test_addon_fonts_take_once_loaded(self):
         wow = self.opened()
         wow.advance(5)  # the book settles: faces that hadn't taken are set again
@@ -9957,6 +9997,31 @@ class Battlegrounds(unittest.TestCase):
         wow.run("ns.ChronBattle.state.page = 1 ns.Chron.Render()")
         hot = wow.eval("ns.ChronBattle.P1.cards[1].hot")
         self.assertFalse(wow.call(hot.IsMouseEnabled, hot))
+
+    def test_card_tabs_keep_clear_of_the_cards_right_edge(self):
+        """Joe, test14: the Tally's "People" tab ran onto its card's right
+        border (the game's Friz is wider than the design's). A row hung from a
+        card keeps V.card.inset clear of both its edges, the tabs giving up
+        padding, never below their label plus minPad."""
+        wow = self.boot()
+        self.book(wow)
+        V = "ns.Book.ARTS.vtab"
+        for wide in (0.5, 0.62, 0.7):
+            wow.H.measure = lambda path, size, text, w=wide: len(text) * size * w
+            wow.run("ns.ChronBattle.state.tally = 'people' ns.ChronBattle.Open('ABT') ns.Chron.Render()")
+            sp = [wow.eval(f"ns.ChronBattle.PABT.tabs.span[{i}]") for i in (1, 2)]
+            at = [wow.eval(f"ns.ChronBattle.PABT.tabs.at[{i}]") for i in (1, 4)]
+            inset = wow.eval(V + ".card.inset")
+            right = 2 * at[0] - at[1]
+            with self.subTest(wide=wide):
+                self.assertEqual(sp[0], at[1] + inset, "the row starts inset from the card's left")
+                self.assertLessEqual(sp[1], right - inset, "and ends inset from its right")
+                k, px = 0.7, round(wow.eval(V + ".px") * 0.7)
+                for i in range(1, 6):
+                    h = f"ns.ChronBattle.PABT.tabs.halves[{i}]"
+                    lw = wow.eval(f"ns.Book.Measure('friz', {px}, {h}.label:GetText())")
+                    self.assertGreaterEqual(wow.eval(h + ".w"), lw + 2 + 2 * wow.eval(V + ".card.minPad") * k - 1, i)
+        self.assertIsNone(wow.H.errors)
 
     def test_arathi_tally_and_laurels_pages(self):
         # Joe, test11: an overall summary, the deeper figures a page on, and

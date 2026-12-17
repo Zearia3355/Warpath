@@ -196,11 +196,23 @@ local function ScreenH()
         if h then return h end
     end
 end
+-- The scale a string is drawn at. Not every client gives a font string
+-- GetEffectiveScale (test14: chosen tabs still shimmered by turns, as if the
+-- twin had kept its old 1/1.2 offset), so it's asked of the string's frame,
+-- which always answers and which the string is drawn at.
+local function Scale(fs)
+    for _, o in ipairs({ fs, fs and fs.GetParent and fs:GetParent() }) do
+        if o and o.GetEffectiveScale then
+            local ok, k = pcall(o.GetEffectiveScale, o)
+            if ok and type(k) == "number" and k > 0 then return k end
+        end
+    end
+end
 function Book.Px1(fs)
     local ok, h = pcall(ScreenH)
-    h = ok and h or nil
-    local k = fs and fs.GetEffectiveScale and fs:GetEffectiveScale()
-    if not h or h <= 0 or not k or k <= 0 then return 1 / 1.2 end
+    h = ok and tonumber(h) or nil
+    local k = Scale(fs)
+    if not h or h <= 0 or not k then return 1 / 1.2 end
     return 768 / h / k
 end
 

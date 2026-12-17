@@ -890,7 +890,7 @@ end
 -- under the card's foot; the unchosen tabs' shadow from it (6a: 85%, gone
 -- 7 px down); field, where the chosen art's face starts inside its rim, in
 -- art px; join, how far up into the card the chosen tab's paper starts.
-A.vtab.card = { tuck = 3, col = { 0.04, 0.01, 0 }, alpha = 0.85, onAlpha = 0, h = 7, field = 16, join = 6, inset = 16, offTint = { 0.80, 0.58, 0.52 } }
+A.vtab.card = { tuck = 3, col = { 0.04, 0.01, 0 }, alpha = 0.85, onAlpha = 0, h = 7, field = 16, join = 6, inset = 16, offTint = { 0.80, 0.58, 0.52 }, minPad = 10 }  -- minPad: the least air each side of a squeezed label (unscaled px)
 
 local function Half(sw, f, i, onPick, tips)
     local h = CreateFrame("Button", nil, f)
@@ -965,14 +965,32 @@ function Switch:Set(labels, chosen, dead, breaks)
     -- awkward): the group's widest label plus pad each side, at least V.min.
     -- Per group, not per row, so short words don't become empty slabs.
     local ws, total, first = {}, 0, 1
+    local least = {}   -- a group's widest label with V.card.minPad each side
     for i = 1, #labels do
         if breaks[i] or i == #labels then
-            local wide = math.floor(V.min * k)
+            local wide, lw = math.floor(V.min * k), 0
             for j = first, i do
-                wide = math.max(wide, math.ceil(Book.Measure("friz", px, labels[j]) + 2 + 2 * V.pad * k))
+                lw = math.max(lw, Book.Measure("friz", px, labels[j]))
+                wide = math.max(wide, math.ceil(lw + 2 + 2 * V.pad * k))
             end
-            for j = first, i do ws[j] = wide end
+            for j = first, i do ws[j], least[j] = wide, math.ceil(lw + 2 + 2 * V.card.minPad * k) end
             first = i + 1
+        end
+    end
+    -- hung from a card, the row keeps V.card.inset clear of the card's right
+    -- edge as well as its left (6g). Joe, test14: with the game's Friz the
+    -- Tally's "People" ran onto the card's right border. Too wide, the tabs
+    -- give up padding evenly, never below their label plus V.card.minPad.
+    -- The card's right edge: sw.at[5], else the card is centred on sw.at[1].
+    if self.at and self.at[4] then
+        local right = self.at[5] or (2 * self.at[1] - self.at[4])
+        local room, span = right - self.at[4] - 2 * V.card.inset, 0
+        for i = 1, #labels do
+            span = span + ws[i] + (i < #labels and math.floor((breaks[i] and V.group or V.gap) * k) or 0)
+        end
+        if span > room then
+            local cut = math.ceil((span - room) / #labels)
+            for i = 1, #labels do ws[i] = math.max(least[i], ws[i] - cut) end
         end
     end
     -- each tab's left edge: the row centred on cx; under the book a row of
