@@ -4485,6 +4485,67 @@ class SmallCaps(unittest.TestCase):
         for (t, quirky, _), (_, clean, _) in zip(got, self.strings("__H.spaced")):
             self.assertAlmostEqual(quirky, clean, places=6, msg=f"{t} moved by a lone letter's width")
 
+class GiltInitial(unittest.TestCase):
+    """The illuminated initial (6k) must back its gold letter (3.9.0 test14 fix,
+    Joe 2026-12-17: the "T" of THE RECORD and the "G" of GRUDGES broke out of
+    their red boxes at the top and left, and the boxes' edges were soft).
+    Sized by the harness stand-in's capitals (0.66 of px), the letter stood a
+    fifth taller in game, where Morpheus' capitals are 0.80 of px and its
+    tallest ink (the T's flag serif) 0.87, measured on Joe's shots. And the
+    box was 128 px art shrunk to ~28 px, which the client blurs. Now every
+    piece is a solid colour on whole render px, and the letter is sized by
+    the game's ink, so its top stays inside the fillet at every size."""
+
+    def setUp(self):
+        import book_render as B
+        self.wow, _ = B.boot(fonts="repo")
+        self.wow.run('__H.f = CreateFrame("Frame", nil, UIParent)')
+
+    def pieces(self, obj):
+        n = self.wow.eval(f"(function() local i = {obj} local t = {{ i.frame, i.ground, i.lit[1], i.lit[2] }} "
+                          f"__H.pcs = t return #t end)()")
+        return [f"__H.pcs[{k}]" for k in range(1, n + 1)]
+
+    def check(self, obj, what):
+        ev = self.wow.eval
+        R = lambda k: ev(f"ns.Book.GILT_RING.{k}")
+        y0, y1, x0, x1 = ev(f"{obj}.y0"), ev(f"{obj}.y1"), ev(f"{obj}.x0"), ev(f"{obj}.x1")
+        for v in (x0, y0, x1, y1):
+            self.assertEqual(v, int(v), f"{what}: the box sits on whole render px")
+        for pc in self.pieces(obj):
+            self.assertEqual(ev(f"{pc}.__texture"), "color", f"{what}: every piece of the box is a solid colour (crisp), no scaled art")
+        px, base = ev(f"{obj}.px"), ev(f"{obj}.base")
+        ring = R("edge") + R("lit")
+        top = base - px * ev("ns.Book.GILT_INK")    # the letter's tallest ink, at the game's measure
+        self.assertGreaterEqual(top, y0 + ring, f"{what}: the gold letter's top ({top:.1f}) inside the edge and lit line (box top {y0})")
+        self.assertLessEqual(base, y1 - ring, f"{what}: the letter's foot inside the box")
+        w = ev(f'ns.Book.Measure("morph", {px}, string.upper({obj}.letter))')
+        cx = (x0 + x1) / 2
+        self.assertGreaterEqual(cx - w / 2, x0 + ring - 0.5, f"{what}: the letter clears the left edge")
+        self.assertLessEqual(cx + w / 2, x1 - ring + 0.5, f"{what}: the letter clears the right edge")
+
+    def test_a_titles_initial_backs_its_letter_at_every_size(self):
+        self.wow.run("__H.t = {}")
+        for px in (16, 19, 22, 25, 28):
+            for tight in ("false", "true"):
+                for word in ("The Record", "Grudges", "Warpath", "Moonglade", "Ledger"):
+                    with self.subTest(px=px, tight=tight, word=word):
+                        self.wow.run(f'__H.g = ns.Book.GiltTitle(__H.f, {px}) __H.g:Set("{word}", 300, 134, nil, nil, {{ tight = {tight} }})')
+                        self.check("__H.g.init", f"{word} at {px}{' (tight)' if tight == 'true' else ''}")
+
+    def test_the_prose_drop_caps_panel_backs_its_letter(self):
+        for h in (60, 70, 79):
+            for letter in ("L", "T", "W", "G", "I"):
+                with self.subTest(h=h, letter=letter):
+                    self.wow.run(f'__H.i = ns.Book.Initial(__H.f, "tall") __H.i:Set("{letter}", 96, 200, 126, {200 + h})')
+                    self.check("__H.i", f"drop cap {letter}, {h} px")
+
+    def test_the_side_colours_the_ground(self):
+        self.wow.run('__H.g = ns.Book.GiltTitle(__H.f, 25) __H.g:Set("Horde", 300, 134, "Horde")')
+        got = [round(self.wow.eval(f"__H.g.init.ground.__color[{k}]") * 255) for k in (1, 2, 3)]
+        self.assertEqual(got, [128, 22, 14])
+
+
 class WorldPrint(unittest.TestCase):
     """The sepia map print (Book.WorldPrint), drawn by the client's rules as
     Joe's 3.8.5-test4 screenshots showed them: a mask can't soften MOD, and an

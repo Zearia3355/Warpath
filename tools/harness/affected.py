@@ -25,7 +25,7 @@ SETTINGS = "Settings AlertSettings SettingsTab SettingsPage SettingsGreying NewI
 LEDGER = "Ledger LedgerSnapshot LedgerPages LedgerContents LedgerSwitchClear LedgerCircles"
 # The book's shared kit: every page draws with it, so every page's tests run (but not the map,
 # sharing or probe tests, which never touch the book).
-BOOK = ("BookRender BookSafe BookTabs SmallCaps BookFonts ArtTextures CampaignsPage WorldPrint CampaignsRealData "
+BOOK = ("BookRender BookSafe BookTabs SmallCaps GiltInitial BookFonts ArtTextures CampaignsPage WorldPrint CampaignsRealData "
         "GrudgesPage GrudgesRealData WarpathPage SettingsPage SettingsTab " + LEDGER + " Battlegrounds")
 ALL = None  # every class in test_warpath.py (the fast way is still one tier below the full suite: no WTF)
 

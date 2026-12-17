@@ -1813,11 +1813,18 @@ Book.GILT_GROUND = { house = { 122, 31, 15 }, Alliance = { 30, 52, 116 }, Horde 
 local LEAF_RING = { { -1, -1, "light" }, { 0, -1, "light" }, { 1, -1, "face" }, { -1, 0, "light" },
     { 1, 0, "deep" }, { -1, 1, "face" }, { 0, 1, "deep" }, { 1, 1, "deep" } }
 local LEAF_KEY = { { 2, 2 }, { 2, 1 }, { 1, 2 } }
--- Art/book/gilt.tga (512 x 128, tools/art/gilt.py): the initial's ground
--- (grey 0.70, penwork lighter; tinted by vertex colour) and its frame
-local GT, GROUND_GREY = 512, 0.70
-local GILT_CELL = { sq = { ground = 0, frame = 128, w = 128 }, tall = { ground = 256, frame = 320, w = 64 } }
-Book.GILT_CAP = 0.66      -- Morpheus' capital height as a share of its px
+-- Morpheus' capitals as a share of its px, measured IN GAME (Joe's test14
+-- shots, 2026-12-17: the BGs "T" and the Grudges "G" at px 30). CAP is a
+-- flat capital's height, INK the tallest letter's (the T's flag serif, the
+-- G's round top). 3.9.0 test14 sized the initial by 0.66, the harness
+-- stand-in's (Palatino small caps), so in game the letter stood a fifth
+-- taller than planned and broke out of its box at the top and left.
+Book.GILT_CAP, Book.GILT_INK = 0.80, 0.87
+-- the box, drawn in solid colour so its edges stay crisp at any size (test14:
+-- the 128 px art shrunk to a 28 px box came out soft and fading). The
+-- approved look's weight (art director, 2026-12-17): the red field, a 1 px
+-- dark die edge, and one 1 px lit line along the top and left, no gold band.
+Book.GILT_RING = { edge = 1, lit = 1, edgeA = 0.85, litCol = { 222, 176, 80 }, litA = 0.85 }
 -- the prose drop cap's panel: the capital's height as a share of the panel's,
 -- the clear paper (ground) each side of it, and the widest the panel grows
 Book.GILT_TALL = { fill = 0.92, pad = 4, most = 46, foot = 5 }
@@ -1880,13 +1887,13 @@ local Initial = {}
 Initial.__index = Initial
 function Book.Initial(parent, form)
     local i = setmetatable({ form = form or "sq", parent = parent }, Initial)
-    local c = GILT_CELL[i.form]
-    i.ground = parent:CreateTexture(nil, "ARTWORK", nil, 5)
-    i.ground:SetTexture(Book.ART .. "gilt")
-    i.ground:SetTexCoord(c.ground / GT, (c.ground + c.w) / GT, 0, 1)
-    i.frame = parent:CreateTexture(nil, "ARTWORK", nil, 6)
-    i.frame:SetTexture(Book.ART .. "gilt")
-    i.frame:SetTexCoord(c.frame / GT, (c.frame + c.w) / GT, 0, 1)
+    -- stacked, back to front: the die edge (the whole box: .frame), the
+    -- ground, the lit line on its top and left
+    local function Solid(sub, col, a) return Book.Solid(parent, "ARTWORK", col, a, sub) end
+    local R = Book.GILT_RING
+    i.frame = Solid(2, Book.LEAF.edge, R.edgeA)
+    i.ground = Solid(3, Book.GILT_GROUND.house)
+    i.lit = { Solid(4, R.litCol, R.litA), Solid(4, R.litCol, R.litA) }
     -- the gilt letter: its dark edge, a lit rim, the leaf
     i.str = {}
     for k, s in ipairs({ { Book.LEAF.edge, 1, 1 }, { Book.LEAF.light, -1, -1 }, { Book.LEAF.face, 0, 0 } }) do
@@ -1896,38 +1903,43 @@ function Book.Initial(parent, form)
     end
     return i
 end
+-- the box's pieces over whole render px [x0, x1) x [y0, y1)
+function Initial:Ring(x0, y0, x1, y1, ground, rel)
+    local R = Book.GILT_RING
+    x0, y0, x1, y1 = math.floor(x0 + 0.5), math.floor(y0 + 0.5), math.floor(x1 + 0.5), math.floor(y1 + 0.5)
+    Book.Box(self.frame, x0, y0, x1, y1, rel)
+    local e, f = R.edge, R.edge + R.lit
+    self.ground:SetColorTexture(Book.RGB(Book.GILT_GROUND[ground or "house"] or Book.GILT_GROUND.house))
+    Book.Box(self.ground, x0 + e, y0 + e, x1 - e, y1 - e, rel)
+    Book.Box(self.lit[1], x0 + e, y0 + e, x1 - e, y0 + f, rel)   -- top
+    Book.Box(self.lit[2], x0 + e, y0 + f, x0 + f, y1 - e, rel)   -- left
+    return x0, y0, x1, y1
+end
 -- baseline: set the letter on it (a title's versal shares the title's baseline);
 -- nil centres it in the box (the prose initial).
 function Initial:Set(letter, x0, y0, x1, y1, ground, rel, baseline)
-    local col = Book.GILT_GROUND[ground or "house"] or Book.GILT_GROUND.house
-    local r, g, b = Book.RGB(col)
     local w, h = x1 - x0, y1 - y0
-    local capH, px
+    local px
     if self.form == "tall" then
-        -- the prose drop cap fills its panel: the capital stands 3/4 of the
-        -- panel's height, and the panel widens to the letter (x0..x1 is its
+        -- the prose drop cap fills its panel: its tallest letter stands GILT_TALL.fill
+        -- of the panel over the foot, and the panel widens to the letter (x0..x1 is its
         -- narrowest), so a W is as big as an L. 3.9.0 beta: the panel was a
         -- fixed 30 px and a W shrank to a lost 14 px mark in it.
-        capH = (h - Book.GILT_TALL.foot) * Book.GILT_TALL.fill
-        px = math.floor(capH / Book.GILT_CAP + 0.5)
+        px = math.floor((h - Book.GILT_TALL.foot) * Book.GILT_TALL.fill / Book.GILT_INK)
         local most = Book.GILT_TALL.most - 2 * Book.GILT_TALL.pad
         while px > 8 and Book.Measure("morph", px, letter:upper()) > most do px = px - 1 end
         x1 = math.max(x1, x0 + math.ceil(Book.Measure("morph", px, letter:upper()) + 2 * Book.GILT_TALL.pad))
         w = x1 - x0
-        -- a square-ish panel takes the title's square ground and fillet
-        local c = GILT_CELL[w > h * 0.8 and "sq" or "tall"]
-        self.ground:SetTexCoord(c.ground / GT, (c.ground + c.w) / GT, 0, 1)
-        self.frame:SetTexCoord(c.frame / GT, (c.frame + c.w) / GT, 0, 1)
     else
-        capH = baseline and (baseline - y0 - 3) or math.min(h, w) * 0.60
-        px = math.floor(capH / Book.GILT_CAP + 0.5)
-        -- a wide capital (T, M, W) keeps inside the fillet: 78% of the box at most
+        -- the versal's tallest ink stops 4 px under the box's top (inside the
+        -- edge and lit line), its foot on the title's baseline
+        local room = baseline and (baseline - y0 - 4) or math.min(h, w) * 0.60
+        px = math.floor(room / Book.GILT_INK)
+        -- a wide capital (T, M, W) keeps inside the box: 78% of the box at most
         while px > 8 and Book.Measure("morph", px, letter:upper()) > w * 0.78 do px = px - 1 end
     end
-    Book.Box(self.ground, x0, y0, x1, y1, rel)
-    self.ground:SetVertexColor(math.min(1, r / GROUND_GREY), math.min(1, g / GROUND_GREY), math.min(1, b / GROUND_GREY), 1)
-    Book.Box(self.frame, x0, y0, x1, y1, rel)
-    capH = px * Book.GILT_CAP
+    x0, y0, x1, y1 = self:Ring(x0, y0, x1, y1, ground, rel)
+    local capH = px * Book.GILT_CAP
     -- the prose drop cap stands on the baseline of the last line beside it
     -- (the panel's foot is that baseline plus GILT_TALL.foot), so it reads as
     -- the first letter of its word, not a tile floating beside it
@@ -1937,12 +1949,12 @@ function Initial:Set(letter, x0, y0, x1, y1, ground, rel, baseline)
         s.fs:SetText(letter:upper())
         Book.Put(s.fs, (x0 + x1) / 2 + s.dx, base + s.dy, "m", rel)
     end
-    self.letter, self.x0, self.x1 = letter, x0, x1
+    self.letter, self.x0, self.x1, self.px, self.y0, self.y1, self.base = letter, x0, x1, px, y0, y1, base
     self:SetShown(true)
     return x1
 end
 function Initial:SetShown(on)
-    self.ground:SetShown(on) self.frame:SetShown(on)
+    for _, t in ipairs({ self.frame, self.ground, self.lit[1], self.lit[2] }) do t:SetShown(on) end
     for _, s in ipairs(self.str) do s.fs:SetShown(on) end
 end
 function Initial:Hide() self:SetShown(false) end
