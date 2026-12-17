@@ -545,7 +545,11 @@ local function LayChronicle(w, top, maxLines, runs)
     local indents = {}
     for i = 1, G.cap.lines - 1 do indents[i] = stem + G.cap.stem end
     indents[G.cap.lines] = cw + G.cap.foot
-    return LayProse(runs, top, indents, maxLines)
+    local after, n = LayProse(runs, top, indents, maxLines)
+    -- 3.9.0: a short chronicle (one or two lines) still has the drop cap three lines deep; what
+    -- follows (a quiet night's map plate) keeps clear of the cap, not just of the last line (S2)
+    if letter ~= "" then after = math.max(after, top + G.cap.lines * lh) end
+    return after, n
 end
 
 -- The chronicle in sentences (lists of runs), split where a plain run has
@@ -1338,7 +1342,8 @@ local function LayReckoning(camp)
         r.none:SetShown(none)
         r.value:SetShown(not none)
         if r.value.twin then r.value.twin:SetShown(not none) end
-        Dots(r, lx - 4, R.x1 - vw - 10 + 4, y, none and 0.5 or 0.75)
+        -- 3.9.0: from 8 px after the label's advance (was 6): a wide label's ink overhangs it at the game's width
+        Dots(r, lx - 2, R.x1 - vw - 10 + 4, y, none and 0.5 or 0.75)
         -- the foe's row: its leader printed in the side's ink
         for _, d in ipairs(r.dots) do d:SetColorTexture(Book.RGB(r.ink or FADED2)) end
     end

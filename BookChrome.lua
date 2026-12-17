@@ -1114,7 +1114,8 @@ function Foot:Lay()
         local n = self.next
         if n and n:IsShown() and (n.label:GetText() or "") ~= "" then
             local right = row.next - A.row.dx - Book.Wpx(n.label)
-            if cx + w / 2 > right - air then cx = math.floor(right - air - w / 2) end
+            -- 4 px over the air: the measured advance runs short of the ink at the game's Friz (PC run, 14 px)
+            if cx + w / 2 > right - air - 4 then cx = math.floor(right - air - 4 - w / 2) end
         end
         Book.Put(fs, cx, row.base, "m", self.frame)
     end

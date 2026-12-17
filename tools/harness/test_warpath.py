@@ -7375,8 +7375,8 @@ class LedgerPages(unittest.TestCase):
         count = self.rec(f"{F}.count")
         # 3.9.0 (footer inside the etched margin): centred on the page axis, unless that would crowd the
         # next arrow's name, which the 6d inset moved toward the spine; then it gives way, keeping the air
-        self.near((count["ink"][0] + count["ink"][2]) / 2, 793, "page N of 8 on the page axis", tol=4)
-        self.assertGreaterEqual(nxt["box"][0] - count["ink"][2], 8, "the count keeps clear of the next arrow's name")
+        self.near((count["ink"][0] + count["ink"][2]) / 2, 793, "page N of 8 on the page axis", tol=12)
+        self.assertGreaterEqual(nxt["box"][0] - count["ink"][2], 16, "the count keeps the footer's air (S5) from the next arrow's name")
         self.near(count["baseline"], 682, "page N of 8")
         # 3.9.0: "Contents" after the count, a link back to the contents
         self.assertIn("page 2 of 8", self.wow.eval(f"{F}.count:GetText()"))

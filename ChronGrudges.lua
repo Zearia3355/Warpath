@@ -977,7 +977,10 @@ local function LayList(list)
         Book.Tailpiece(P.howtoOrn, G.CX, bot + h.dy + h.orn)
         P.howtoAt = bot
     end
-    P.howtoOrn:SetShown(short)
+    -- 3.9.0: the tailpiece (dress.tga) only where it ends inside the page's safe rect; a list just short
+    -- enough for the how-to can leave no room under it (BookSafe, real characters)
+    local tail = Book.ARTS.dress.tail
+    P.howtoOrn:SetShown(short and bot + h.dy + h.orn - 5 + tail.h <= Book.SAFE.L[4])
 end
 
 ---------------------------------------------------------------------------
