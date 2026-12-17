@@ -7190,7 +7190,9 @@ class ArtTextures(unittest.TestCase):
             **{"etch-fade-%s.tga" % k: (32, 32) for k in ("t", "b", "l", "r", "tl", "tr", "bl", "br")},
             **{"etch-emb-%s.tga" % k: (256, 256) for k in ("skull", "blades", "horn", "banner", "shield")},
             # 3.9.0 Horde and Alliance flavour (sigils, title strips)
-            "faction.tga": (512, 512)}
+            "faction.tga": (512, 512),
+            # 3.9.0 Battlegrounds pages (medals, laurels, field emblems)
+            "medal.tga": (512, 128), "laurels.tga": (1024, 512), "fields.tga": (1024, 256)}
     # repo-only: the kit's build sheet, left out by .pkgmeta and tools/install.ps1
     DOCS = {"MANIFEST.md"}
     FILE_BUDGET = 3 * 1024 * 1024
@@ -9464,7 +9466,8 @@ class Battlegrounds(unittest.TestCase):
         wow.run("ns.ChronBattle.Turn(2)")
         self.assertIsNone(wow.eval("WarpathGlobal.bookErrors"))
         self.assertIsNone(wow.H.errors)
-        self.assertTrue(wow.eval("ns.ChronBattle.PAB.brows[1].name:IsShown()"))   # twelve matches: the bases
+        f = wow.eval("ns.ChronBattle.PAB.glance[1].fig")
+        self.assertEqual(wow.call(f.GetText, f), "12")                         # twelve matches, overall
 
     def test_only_arathi_opens_the_rest_are_faint(self):
         wow = self.boot()
@@ -9472,13 +9475,59 @@ class Battlegrounds(unittest.TestCase):
         cards = wow.eval("ns.ChronBattle.P1.cards")
         keys = [cards[i].hot.key for i in range(1, len(cards) + 1)]
         self.assertEqual(keys, [None, "AB", None, None, None])     # WSG, AB, DI, AV, the guild
-        self.assertEqual(wow.eval("#ns.ChronBattle.Pages()"), 2)
+        # the Record, then Arathi's summary, tally and laurels (Joe, test11)
+        self.assertEqual(wow.eval("#ns.ChronBattle.Pages()"), 4)
         hot = wow.eval("ns.ChronBattle.P1.cards[2].hot")
         wow.call(hot.GetScript(hot, "OnClick"), hot)
         self.assertEqual(wow.eval("ns.ChronBattle.state.page"), 2)
         wow.run("ns.ChronBattle.state.page = 1 ns.Chron.Render()")
         hot = wow.eval("ns.ChronBattle.P1.cards[1].hot")
         self.assertFalse(wow.call(hot.IsMouseEnabled, hot))
+
+    def test_arathi_tally_and_laurels_pages(self):
+        # Joe, test11: an overall summary, the deeper figures a page on, and
+        # one place for every laurel; Summary | Tally | Laurels buttons
+        wow = self.boot()
+        self.book(wow)
+        wow.run("ns.ChronBattle.Open('ABT')")
+        self.assertIsNone(wow.eval("WarpathGlobal.bookErrors"))
+        self.assertIsNone(wow.H.errors)
+        T = "ns.ChronBattle.PABT"
+        self.assertEqual(wow.eval(T + ".views.basin.rows[1].name:GetText()"), "Matches")
+        # tabs hung from the table (Joe, test11: "table tab controls") pick both pages
+        for key in ("bases", "win", "times", "people", "basin"):
+            wow.run(f"ns.ChronBattle.TallyPick('{key}')")
+            self.assertIsNone(wow.H.errors, key)
+            self.assertTrue(wow.eval(f"{T}.views.{key}.fl:IsShown()"), key)
+        h = wow.eval(T + ".tabs.halves[2]")
+        wow.call(h.GetScript(h, "OnClick"), h)
+        self.assertEqual(wow.eval("ns.ChronBattle.state.tally"), "bases")
+        wow.run("ns.ChronBattle.TallyPick('win') ns.ChronBattle.state.winKind = 2 ns.ChronBattle.state.winSort = 3 ns.Chron.Render()")
+        self.assertIsNone(wow.H.errors)
+        self.assertTrue(wow.eval(T + ".sections.b[2]:GetChecked()"))
+        # the Laurels button turns to the laurels page
+        b = wow.eval(T + ".sections.b[3]")
+        wow.call(b.GetScript(b, "OnClick"), b)
+        pages = wow.eval("ns.ChronBattle.Pages()")
+        page = wow.eval("ns.ChronBattle.state.page")
+        self.assertEqual(pages[page].key, "ABL")
+        self.assertIsNone(wow.H.errors)
+        n = wow.eval("#ns.ChronBattle.PABL.cells")
+        shown = [wow.eval("ns.ChronBattle.PABL.cells[%d].hot:IsShown()" % i) for i in range(1, n + 1)]
+        self.assertEqual(sum(1 for x in shown if x), 24)    # every laurel the basin gives, one case
+        # a medallion picked: its meaning on the right
+        wow.run("ns.ChronBattle.state.laurel = 'every' ns.Chron.Render()")
+        self.assertIn("All five bases", wow.eval("ns.ChronBattle.PABL.about.strs[1]:GetText()"))
+        self.assertIsNone(wow.H.errors)
+
+    def test_the_tally_counts_grudges_on_either_side_and_honour(self):
+        wow = self.boot()
+        t = wow.eval("ns.ChronBattle.Tally({ { res = 'won', len = 900, kb = 2, d = 1, hk = 9, dmg = 10, heal = 5, honor = 300,"
+                     " at = 100, grudges = { 'Foe-A' } }, { res = 'lost', len = 1200, at = 200, grudgeMates = { 'Foe-A' } } })")
+        self.assertEqual(t.grudged, 2)
+        self.assertEqual(t.honor, 300)
+        g = t.grudges["Foe-A"]
+        self.assertEqual((g.n, g.foe, g.mate), (2, 1, 1))
 
     def test_the_tab_label_gives_way_when_it_wont_fit(self):
         wow = self.boot()
@@ -9524,20 +9573,27 @@ class Battlegrounds(unittest.TestCase):
         wow.run("ns.ChronBattle.Turn(2)")
         P = "ns.ChronBattle.PAB"
         self.assertIsNone(wow.eval(f"{P}.lens"))
-        rows = {wow.eval(f"{P}.brows[{i}].key"): i for i in range(1, 6)}
-        def cells(key):
-            return [wow.call(c.GetText, c) for c in wow.eval(f"{P}.brows[{rows[key]}].cells").values()]
-        self.assertEqual(cells("FA")[1:4], ["2", "0", "0"])       # taken, saved, fell
-        self.assertEqual(cells("LM")[1:4], ["0", "1", "0"])
-        self.assertEqual(cells("BS")[3], "2")
-        self.assertEqual(cells("FA")[4], "\u2013")              # won: from ten matches
+        # each base's figures: a level down, in the Tally (Joe, test11)
+        wow.run("ns.ChronBattle.state.tally = 'bases' ns.ChronBattle.Open('ABT') ns.Chron.Render()")
+        order = [p.key for p in wow.eval("ns.Battle.PLACES.AB").values()]
+        def row(key):     # taken, saved, fell
+            r = order.index(key) + 1
+            return [wow.eval(f"ns.ChronBattle.PABT.views.bases.rows[{r}].cells[{k}]:GetText()") for k in (5, 6, 7)]
+        self.assertEqual(row("FA"), ["2", "0", "0"])
+        self.assertEqual(row("LM"), ["0", "1", "0"])
+        self.assertEqual(row("BS")[2], "2")
+        self.assertIsNone(wow.H.errors)
+        wow.run("ns.ChronBattle.Open('AB')")
         # the marks: the base's neutral symbol, in ink, whichever side you are
         mk = wow.eval(f"{P}.bases.FA.mark")
         self.assertTrue(wow.call(mk.IsDesaturated, mk))
-        # the times: two matches of 26 and 25 minutes or so
-        figs = [wow.eval(f"{P}.times[{i}].fig") for i in (1, 2, 3)]
+        # the basin overall (Joe, test11): matches, won, lost read across;
+        # the times moved to the Tally
+        figs = [wow.eval(f"{P}.glance[{i}].fig") for i in (1, 2, 3)]
         texts = [wow.call(f.GetText, f) for f in figs]
-        self.assertTrue(all(t.endswith("m") for t in texts), texts)
+        self.assertEqual(texts[0], "2")
+        a = wow.eval(f"{P}.glance[16].fig")
+        self.assertTrue(wow.call(a.GetText, a).endswith("m"))       # in battle: about 50 minutes
         # the latest match's own figures on the right, and Replay greyed with its reason
         kb = wow.eval(f"{P}.one[1].fig")
         self.assertEqual(wow.call(kb.GetText, kb), "1")
@@ -9576,8 +9632,8 @@ class Battlegrounds(unittest.TestCase):
         # renders of the options didn't: the sheets were painted once)
         wow = self.match(self.boot())
         self.book(wow)
-        wow.run("ns.ChronBattle.Turn(2)")
-        red = "ns.ChronBattle.PAB.won.sheet.raised.tone.__color[1]"
+        wow.run("ns.ChronBattle.Open('ABT')")
+        red = "ns.ChronBattle.PABT.views.basin.sheet.raised.tone.__color[1]"
         # 3.9.0: the tab shares the Chronicle's look (Book.RAISED), whose
         # sheets are the page's own paper; a toned sheet is set to test it
         wow.run("ns.ChronBattle.RAISED.sheet = 'toned' ns.ChronBattle.RAISED.sheetStock = 1 ns.Chron.Render()")

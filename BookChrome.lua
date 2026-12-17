@@ -758,6 +758,9 @@ end
 -- (the chosen tab starts at the rule, not over the book's cover).
 function Book.HangTab(ts, label, how, x, top, w, rel, k, onPage)
     local V = A.vtab
+    -- a hanging tab's label: the spacing check judges it on its tab (S7),
+    -- not on the card or book edge it hangs from
+    label.btab = true
     k = k or 1
     local S = V[how == "dead" and "off" or how]
     -- on a page every tab hangs from just under the rule; the chosen one

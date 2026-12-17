@@ -32,6 +32,15 @@ BG.BAR = { 120, 96, 66 }           -- a rate below your own
 BG.REP = { 70, 110, 60 }           -- the standing bar's fill
 BG.BAND, BG.BANDA = { 150, 34, 16 }, 0.08   -- a banded row (a laurel's, every other won-with row): the Ledger's band, fainter
 BG.PICK, BG.PICKA = { 150, 34, 16 }, 0.18   -- the chosen row: the Ledger's band (LG.BAND)
+-- good and bad (Joe, test11: "won should be a good thing, lost a bad
+-- thing"): verdigris and rubric, the book's own inks (style guide 6e)
+-- Joe, test11: a true green, darker, not turquoise
+BG.GOOD, BG.BAD = { 34, 80, 26 }, Book.RUBRIC
+-- each field's own ink for its card (Joe, test11: "Arathi Basin in my mind
+-- is a purple battleground"; the Defilers fly Forsaken purple): the name
+-- and the won/lost line take it
+BG.THEME = { AB = { 92, 46, 112 }, WSG = { 40, 78, 50 }, AV = { 46, 82, 128 }, DI = { 24, 96, 100 } }
+function BG.RateCol(r) return r and (r >= 0.5 and BG.GOOD or BG.BAD) or nil end
 BG.TRACK, BG.TRACKA = { 77, 56, 31 }, 0.16  -- a bar's empty track: faded ink, not cream
 BG.LINE, BG.LINEA = { 77, 56, 31 }, 0.28    -- a sheet's row rules: faded ink
 
@@ -40,13 +49,22 @@ BG.LINE, BG.LINEA = { 77, 56, 31 }, 0.28    -- a sheet's row rules: faded ink
 function BG.Pages()
     local list = { { key = "record", name = "The Record" } }
     for _, f in ipairs(Battle.FIELDS) do
-        if f.live then list[#list + 1] = { key = f.key, name = f.name } end
+        if f.live then
+            list[#list + 1] = { key = f.key, name = f.name }
+            -- a battleground's chapter: its summary, then the deeper tally
+            -- and every laurel (Joe, test11: "an overall summary, and then
+            -- ... those deeper metrics still overall")
+            for _, sub in ipairs(BG.SUBPAGES[f.key] or {}) do
+                if BG.spreads[sub.key] then list[#list + 1] = { key = sub.key, name = sub.name, of = f.key } end
+            end
+        end
     end
     return list
 end
 
 -- Memory only, as the Ledger's: the spread you left, the chosen match, the switch.
 local state = { page = 1, pick = {}, all = false }
+BG.SUBPAGES = { AB = { { key = "ABT", name = "Arathi tally" }, { key = "ABL", name = "Arathi laurels" } } }
 BG.state = state
 
 ---------------------------------------------------------------------------
@@ -61,6 +79,13 @@ end
 function BG.Mins(s)
     if not s or s <= 0 then return nil end
     return math.max(1, math.floor(s / 60 + 0.5)) .. "m"
+end
+-- A long span: 608 minutes -> 10h 8m (under an hour, as Mins).
+function BG.Hours(s)
+    if not s or s <= 0 then return nil end
+    if s < 3600 then return BG.Mins(s) end
+    local m = math.floor(s / 60 + 0.5)
+    return ("%dh %dm"):format(math.floor(m / 60), m % 60)
 end
 function BG.Minutes(s)
     local m = math.max(1, math.floor((s or 0) / 60 + 0.5))
@@ -98,116 +123,79 @@ function BG.SetCrest(t, side, cx, cy, s, rel, ox, oy)
     t:Show()
 end
 
--- A laurel's medallion (round 4): it carries its battleground's emblem
--- (Arathi: five bases in a ring; every battleground: crossed blades). Three
--- tiers by size and material: common printed in ink, tone on tone;
--- uncommon struck in rubric; rare gilt inside a ring of leaves. Not yet
--- earned: a faint broken ring, the emblem faint, an arc for progress.
+-- A laurel's medallion (round 6): the bare medallion per tier (Art/book/
+-- medal.tga: common struck in ink; uncommon a rubric wax seal; rare gilt in
+-- a laurel wreath; not yet earned a faint ring, with an arc for progress)
+-- and over it the laurel's own emblem (Art/book/laurels.tga, one per laurel,
+-- white, tinted here by tier). tools/art/laurels.py draws both.
 BG.TIER_R = { common = 10, uncommon = 12, rare = 15 }
-local MED = {
-    common = { rim = { 77, 56, 31 }, ra = 0.85, fill = { 130, 98, 58 }, fa = 0.35, glyph = INK, ga = 0.85 },
-    uncommon = { rim = { 64, 18, 8 }, ra = 1, fill = { 132, 34, 16 }, fa = 1, glyph = { 246, 226, 186 }, ga = 1,
-        inner = { 190, 80, 50 } },
-    rare = { rim = { 70, 40, 8 }, ra = 1, fill = { 196, 150, 64 }, fa = 1, glyph = { 70, 40, 8 }, ga = 1,
-        inner = { 222, 182, 100 }, leaf = { 176, 128, 52 } },
+local MED_COL = { common = 0, uncommon = 1, rare = 2, reach = 3 }
+local MED_FACE, MED_WREATH = 42, 60   -- px in the 128 px cell: the face's radius, the wreath's reach
+-- laurels.tga's cells, 8 across, in this order; "AB", "*" and "any" stand in
+-- for a laurel with no emblem of its own
+local EMB = { "banner", "raiser", "tireless", "unmoved", "sword", "handful", "runaway", "odds",
+    "every", "nick", "raisers", "holder", "round", "AB", "*", "any",
+    "unfallen", "blade", "mender", "hand", "ten", "dear", "feud", "bitter",
+    "firstwin", "veteran", "unbroken" }
+local EMB_AT = {}
+for i, k in ipairs(EMB) do EMB_AT[k] = i - 1 end
+BG.LAUREL_ART = EMB_AT
+local EMB_TINT = {   -- the emblem's ink on each medallion
+    common = { 46, 28, 10, 0.95 }, uncommon = { 240, 196, 168, 1 }, rare = { 92, 58, 14, 0.95 },
+    reach = { 77, 56, 31, 0.9 },   -- "not yet", never missing (art director, round 3)
 }
-BG.MED = MED
 local Medal = {}
 Medal.__index = Medal
 function BG.Medal(parent, rel, ox, oy)
     local m = setmetatable({ parent = parent, rel = rel, ox = ox, oy = oy }, Medal)
-    m.rim = LG.Disc(parent, MED.common.rim, 1, "ARTWORK", 2)
-    m.fill = LG.Disc(parent, MED.common.fill, 1, "ARTWORK", 3)
-    m.inner = LG.Ring(parent, 24, "ARTWORK", 4)
-    m.dash = LG.Ring(parent, 24, "ARTWORK", 2)
+    m.tex = parent:CreateTexture(nil, "ARTWORK", nil, 3)
+    m.tex:SetTexture(Book.ART .. "medal")
+    m.em = parent:CreateTexture(nil, "ARTWORK", nil, 4)
+    m.em:SetTexture(Book.ART .. "laurels")
     m.arc = LG.Ring(parent, 32, "ARTWORK", 2)
-    m.leaves = {}
-    for i = 1, 14 do m.leaves[i] = Book.Solid(parent, "ARTWORK", MED.rare.leaf, 1, 1) end
-    m.glyph = {}
-    for i = 1, 5 do m.glyph[i] = Book.Solid(parent, "OVERLAY", INK, 1, 1) end
     m.count = Book.Bold(Str(parent, "garb", 13, RUBRIC, "OVERLAY"))
     return m
 end
-function Medal:Glyph(bgk, cx, cy, s, col, a)
-    local r, g, b = Book.RGB(col)
-    local o = { self.rel, self.ox, self.oy }
-    for _, t in ipairs(self.glyph) do t:SetColorTexture(r, g, b, a) t:Hide() end
-    if bgk == "AB" then
-        for i = 1, 5 do
-            local ang = (i - 1) * 2 * math.pi / 5 - math.pi / 2
-            local x, y = cx + s * 0.62 * math.cos(ang), cy + s * 0.62 * math.sin(ang)
-            local h = math.max(1, s * 0.17)
-            local t = self.glyph[i]
-            t:SetRotation(0)
-            Book.Box(t, x - h, y - h, x + h, y + h, o[1], o[2], o[3])
-            t:Show()
-        end
-    else   -- crossed blades
-        local w = math.max(1.5, s * 0.22)
-        LG.Line(self.glyph[1], cx - s * 0.7, cy + s * 0.7, cx + s * 0.7, cy - s * 0.7, w, o[1], o[2], o[3])
-        LG.Line(self.glyph[2], cx - s * 0.7, cy - s * 0.7, cx + s * 0.7, cy + s * 0.7, w, o[1], o[2], o[3])
-    end
-end
--- bgk: the emblem; tier; (cx, cy); r: its radius (default the tier's);
--- opt.count: a count beside it past 1; opt.reach: faint, with opt.progress
--- (0 to 1). Returns the radius it took, leaves included.
+-- bgk: the battleground ("*" for every field); tier; (cx, cy); r: its face's
+-- radius (default the tier's); opt.key: the laurel (its own emblem; without
+-- one, the battleground's); opt.count: a count beside it past 1;
+-- opt.reach: not yet earned, with opt.progress (0 to 1). Returns the radius
+-- it took, wreath included.
 function Medal:Set(bgk, tier, cx, cy, r, opt)
     opt = opt or {}
-    local T = MED[tier] or MED.common
     r = r or BG.TIER_R[tier] or 10
     local o = { self.rel, self.ox, self.oy }
-    local function Tint(t, col, a) local cr, cg, cb = Book.RGB(col) t:SetVertexColor(cr, cg, cb, a) end
     local reach = opt.reach and true or false
-    self.rim:SetShown(not reach)
-    self.fill:SetShown(not reach)
-    self.inner:SetShown(not reach and T.inner ~= nil)
-    self.dash:SetShown(reach)
+    local col = reach and MED_COL.reach or MED_COL[tier] or 0
+    local half = 64 * r / MED_FACE
+    self.tex:SetTexCoord(col / 4, (col + 1) / 4, 0, 1)
+    Book.Box(self.tex, cx - half, cy - half, cx + half, cy + half, o[1], o[2], o[3])
+    self.tex:Show()
+    local at = EMB_AT[opt.key] or EMB_AT[bgk] or EMB_AT.any
+    local ex, ey = at % 8, math.floor(at / 8)
+    self.em:SetTexCoord(ex / 8, (ex + 1) / 8, ey / 4, (ey + 1) / 4)
+    local tint = EMB_TINT[reach and "reach" or tier] or EMB_TINT.common
+    self.em:SetVertexColor(tint[1] / 255, tint[2] / 255, tint[3] / 255, tint[4])
+    Book.Box(self.em, cx - half, cy - half, cx + half, cy + half, o[1], o[2], o[3])
+    self.em:Show()
     self.arc:SetShown(reach and (opt.progress or 0) > 0)
-    local leaves = not reach and T.leaf ~= nil and r >= 12
-    for _, l in ipairs(self.leaves) do l:SetShown(leaves) end
-    if reach then
-        self.dash:Set(cx, cy, r, BG.DIM, 0.9, 1, o[1], o[2], o[3])
-        for i, t in ipairs(self.dash.tex) do t:SetShown(i % 2 == 1) end
-        if (opt.progress or 0) > 0 then
-            self.arc:Set(cx, cy, r + 3, FADED, 0.9, 2, o[1], o[2], o[3])
-            local k = math.floor(#self.arc.tex * math.min(1, opt.progress) + 0.5)
-            for i, t in ipairs(self.arc.tex) do t:SetShown(i <= k) end
-        end
-        self:Glyph(bgk, cx, cy, r * 0.5, BG.DIM, 0.9)
-    else
-        Tint(self.rim, T.rim, T.ra)
-        Tint(self.fill, T.fill, T.fa)
-        LG.SetDisc(self.rim, cx, cy, r + (tier == "rare" and 2 or 0), o[1], o[2], o[3])
-        LG.SetDisc(self.fill, cx, cy, r - (tier == "common" and 1 or 0), o[1], o[2], o[3])
-        if T.inner then self.inner:Set(cx, cy, r - 4, T.inner, 0.8, 1, o[1], o[2], o[3]) end
-        if leaves then
-            local lr, lg, lb = Book.RGB(T.leaf)
-            for side = 1, 2 do
-                for k = 1, 7 do
-                    local ang = side == 1 and math.rad(110 + (k - 1) * 22) or math.rad(70 - (k - 1) * 22)
-                    local lx, ly = cx + (r + 6) * math.cos(ang), cy + (r + 6) * math.sin(ang)
-                    local t = self.leaves[(side - 1) * 7 + k]
-                    t:SetColorTexture(lr, lg, lb, 1)
-                    LG.Line(t, lx - 4 * math.sin(ang), ly + 4 * math.cos(ang), lx + 4 * math.sin(ang), ly - 4 * math.cos(ang),
-                        4, o[1], o[2], o[3])
-                end
-            end
-        end
-        self:Glyph(bgk, cx, cy, r * 0.5, T.glyph, T.ga)
+    if reach and (opt.progress or 0) > 0 then
+        self.arc:Set(cx, cy, r + 3, FADED, 0.9, 2, o[1], o[2], o[3])
+        local k = math.floor(#self.arc.tex * math.min(1, opt.progress) + 0.5)
+        for i, t in ipairs(self.arc.tex) do t:SetShown(i <= k) end
     end
+    local wreath = not reach and col == MED_COL.rare
+    local took = wreath and math.floor(r * MED_WREATH / MED_FACE + 0.5) or r
     local n = opt.count or 0
     LG.Show(self.count, n > 1 and not reach)
     if n > 1 and not reach then
         Set(self.count, "\195\151" .. n)
-        Put(self.count, cx + r + (leaves and 6 or 2), cy + r - 1, "l", o[1], o[2], o[3])
+        Put(self.count, cx + took + 2, cy + r - 1, "l", o[1], o[2], o[3])
     end
-    return r + (leaves and 10 or 0)
+    return took
 end
 function Medal:Hide()
-    self.rim:Hide() self.fill:Hide()
-    self.inner:SetShown(false) self.dash:SetShown(false) self.arc:SetShown(false)
-    for _, l in ipairs(self.leaves) do l:Hide() end
-    for _, g in ipairs(self.glyph) do g:Hide() end
+    self.tex:Hide() self.em:Hide() self.arc:SetShown(false)
     LG.Show(self.count, false)
 end
 
@@ -289,7 +277,7 @@ end
 function WonBox:Set(own, rows)
     self.sheet:Repaint()
     local x0, y0, x1 = self.rect[1], self.rect[2], self.rect[3]
-    self.head:Set("WON WITH", x0 + 10, y0 + 17, "l")
+    self.head:Set(self.title or "WON WITH", x0 + 10, y0 + 17, "l")
     Set(self.rate, own.n > 0 and ("your rate %s, %d of %d"):format(BG.Pct(own.rate), own.won, own.n) or "no match decided yet")
     Put(self.rate, x1 - 16, y0 + 18, "r")
     local o, win = self.o, self.win
@@ -340,7 +328,7 @@ function WonBox:Set(own, rows)
             local tx = math.floor(bx0 + bw * base)
             Book.Box(r.tick, tx, y - 11, tx + 2, y + 1, o[1], o[2], o[3])
         else
-            Set(r.so, c.n .. " so far, shows at " .. Stats.MIN)
+            Set(r.so, ("%d of %d matches"):format(c.n, Stats.MIN))
             Put(r.so, rx, y, "r", o[1], o[2], o[3])
         end
         -- banded and ruled as the match list's rows (Joe: the same pop)
@@ -378,6 +366,150 @@ function WonBox:Set(own, rows)
         y = y + self.step
     end
     sheet:SetContent(y - self.step + 8 - win[2])
+end
+
+-- Totals of a list of matches: n, w, l, left, kb, hk, d, dmg, heal, secs,
+-- assaulted, defended, grudged (matches with a grudge on the other side),
+-- and each figure's best in one match (best.kb, ...), with that match (bestM).
+function BG.Tally(list)
+    local t = { n = 0, w = 0, l = 0, left = 0, kb = 0, hk = 0, d = 0, dmg = 0, heal = 0, secs = 0, a = 0, df = 0,
+        grudged = 0, read = 0, best = {}, bestM = {}, grudges = {} }
+    for _, m in ipairs(list) do
+        t.n = t.n + 1
+        if m.res == "won" then t.w = t.w + 1 elseif m.res == "lost" then t.l = t.l + 1 else t.left = t.left + 1 end
+        t.secs = t.secs + (m.len or 0)
+        if m.kb then t.read = t.read + 1 end
+        local a, df = m.cols and m.cols[Battle.ASSAULTED], m.cols and m.cols[Battle.DEFENDED]
+        local v = { kb = m.kb, hk = m.hk, d = m.d, dmg = m.dmg, heal = m.heal, a = a, df = df }
+        for k, x in pairs(v) do
+            t[k] = t[k] + x
+            if k ~= "d" and (not t.best[k] or x > t.best[k]) then t.best[k], t.bestM[k] = x, m end
+        end
+        if m.honor then t.honor = (t.honor or 0) + m.honor end
+        -- grudges met: on the other side or your own (Joe, test11: a
+        -- grudge can stand on either), counted once a match
+        if m.grudges or m.grudgeMates then
+            t.grudged = t.grudged + 1
+            for _, name in ipairs(m.grudges or {}) do
+                local g = t.grudges[name] or { n = 0, foe = 0, mate = 0, last = 0 }
+                t.grudges[name] = g
+                g.n, g.foe, g.last = g.n + 1, g.foe + 1, math.max(g.last, m.at or 0)
+                if m.res == "won" then g.won = (g.won or 0) + 1 end
+            end
+            for _, name in ipairs(m.grudgeMates or {}) do
+                local g = t.grudges[name] or { n = 0, foe = 0, mate = 0, last = 0 }
+                t.grudges[name] = g
+                g.n, g.mate, g.last = g.n + 1, g.mate + 1, math.max(g.last, m.at or 0)
+                if m.res == "won" then g.won = (g.won or 0) + 1 end
+            end
+        end
+    end
+    return t
+end
+
+-- A big figure the scribe's way: 12,249 -> 12.2K; 116,597 -> 117K.
+function BG.K(v)
+    if not v then return "\226\128\147" end
+    if v >= 1000000 then return ("%.1fM"):format(v / 1000000) end
+    if v >= 100000 then return ("%dK"):format(math.floor(v / 1000 + 0.5)) end
+    if v >= 1000 then return ("%.1fK"):format(v / 1000) end
+    return tostring(math.floor(v + 0.5))
+end
+
+-- Label and figure pairs read across (Friz caps label, Garb figure).
+function BG.Pair(parent)
+    return { label = LG.Head(parent, 10, FADED), fig = Book.Bold(Str(parent, "garb", 17, INK)) }
+end
+function BG.SetPair(e, label, v, x, y, col)
+    local lw = e.label:Set(label, x, y, "l")
+    Set(e.fig, v or "\226\128\147")
+    Book.Color(e.fig, v and (col or INK) or FADED)
+    Put(e.fig, x + lw + 6, y + 2, "l")
+    LG.Show(e.fig, true)
+end
+function BG.HidePair(e) e.label:Set("", 0, 0, "l") LG.Show(e.fig, false) end
+
+-- A tile: its label in small caps above, its figure under it, both from the
+-- tile's left edge, so a grid of them lines up in columns (Joe, test11: the
+-- label-and-figure rows "doesn't read pleasantly").
+function BG.Tile(parent)
+    return { label = LG.Head(parent, 10, FADED), fig = Book.Bold(Str(parent, "garb", 18, INK)) }
+end
+function BG.SetTile(e, label, v, x, y, col)
+    e.label:Set(label, x, y, "l")
+    Set(e.fig, v or "\226\128\147")
+    Book.Color(e.fig, v and (col or INK) or FADED)
+    Put(e.fig, x, y + 22, "l")
+    LG.Show(e.fig, true)
+end
+-- A grid of tiles: cells = { { label, value }, ... }, cols across from x0,
+-- `w` apart, rows `step` apart from y0.
+function BG.Tiles(tiles, cells, x0, y0, cols, w, step)
+    for i, e in ipairs(tiles) do
+        local c = cells[i]
+        if c then
+            BG.SetTile(e, c[1], c[2], x0 + ((i - 1) % cols) * w, y0 + math.floor((i - 1) / cols) * step, c[3])
+        else
+            e.label:Set("", 0, 0, "l") LG.Show(e.fig, false)
+        end
+    end
+end
+
+-- Killing blows for every death: "1.75" (no deaths: the blows alone, "5.0").
+function BG.KD(kb, d)
+    if not kb then return nil end
+    return ("%.2f"):format(kb / math.max(1, d or 0))
+end
+
+-- A class's name ink (the kit's, fitted to the paper), else ink.
+function BG.ClassCol(token) return (token and Book.CLASS_INK[tostring(token):upper()]) or INK end
+
+-- A battleground's chapter: Summary | Tally | Laurels, a row of the game's
+-- buttons under the heading (ns.Plaque, Settings' choices: the chosen one
+-- ringed in gilt). The footer's arrows turn the same pages.
+BG.SECTIONS = { AB = { { "AB", "Summary" }, { "ABT", "Tally" }, { "ABL", "Laurels" } } }
+function BG.Sections(parent)
+    local s = { parent = parent, b = {} }
+    function s:Set(of, key, cx, y)
+        local g = ns.Plaque.G
+        local list = BG.SECTIONS[of]
+        for i, e in ipairs(list) do
+            local b = self.b[i]
+            if not b then
+                b = ns.Plaque.New(self.parent, g, e[1], e[2])
+                b:SetScript("OnClick", function(btn)
+                    if btn.chosen then btn:SetChecked(true) return end
+                    BG.Open(btn.value)
+                end)
+                self.b[i] = b
+            end
+            b.chosen = e[1] == key
+            b:SetChecked(b.chosen)
+            b:Show()
+        end
+        local w = g.min
+        for _, b in ipairs(self.b) do w = math.max(w, math.ceil(Wpx(b.text2) + g.pad)) end
+        local total = w * #list + g.gap * (#list - 1)
+        local x0 = math.floor(cx - total / 2)
+        ns.Plaque.Lay(self.b, g, x0, x0 + total, y)
+    end
+    return s
+end
+
+-- A rubric link: words that turn to another page ("All laurels >").
+function BG.Link(parent)
+    local e = { fs = Str(parent, "friz", 12, RUBRIC) }
+    e.hot = LG.Hot(parent, nil, function(self) if self.to then BG.Open(self.to) end end)
+    function e:Set(text, to, x, y, align)
+        Set(self.fs, text .. "  >")
+        Put(self.fs, x, y, align or "r")
+        local x0 = (align or "r") == "r" and x - Wpx(self.fs) or x
+        self.hot.to = to
+        Book.Box(self.hot, x0 - 2, y - 12, x0 + Wpx(self.fs) + 2, y + 4)
+        self.fs:Show() self.hot:Show()
+    end
+    function e:Hide() self.fs:Hide() self.hot:Hide() end
+    return e
 end
 
 ---------------------------------------------------------------------------
@@ -484,7 +616,12 @@ end
 
 local G1 = {
     head = 128, won = { 96, 154, 496, 288 }, wonShow = 4,
-    x0 = 106, x1 = 486, nameX = 110, noteX = 210, step = 21,
+    -- every battleground at a glance (Joe, test11, replacing the "won with"
+    -- box here: its conditions weren't what he wants first on the index)
+    -- on cardstock like the Fields (Joe, test11: the Record beside the
+    -- cards looked "not quite right"): one card a section, 96..496
+    glance = { top = 158, x0 = 112, w = 94, step = 44 },
+    x0 = 106, x1 = 486, nameX = 110, noteX = 210, step = 21, cx0 = 96, cx1 = 496,
     emblem = { 299, 465 },
     cards = { top = 158, bottom = 636, gap = 8, x0 = 606, x1 = 996 },
 }
@@ -503,23 +640,71 @@ local function Thumb(i, blend)
     return t
 end
 
+-- A section on cardstock: a raised card with its title set as the Fields'
+-- card names (Friz 16, bold). :Set(title, x, y) opens it at y (its top);
+-- :Close(y1) sets its foot.
+function BG.Card(parent)
+    local under = CreateFrame("Frame", nil, parent)
+    under:SetAllPoints(parent)
+    under:SetFrameLevel(math.max(0, parent:GetFrameLevel() - 1))
+    -- its head the book's section head (rubric small caps and a rule), as
+    -- every other section (art director, round 3)
+    local c = { card = BG.Raised(under), title = LG.Sub(parent) }
+    function c:Set(text, y0)
+        self.y0 = y0
+        self.title:Set(text or "", G1.cx0 + 14, y0 + 26, text and (G1.cx1 - 14) or nil)
+    end
+    function c:Close(y1) self.card:Set(G1.cx0, self.y0, G1.cx1, y1) end
+    return c
+end
+
 local function Build1(F)
     local L, R = F.L, F.R
     P1 = { art = {}, cards = {}, acq = {}, notes = {} }
     BG.P1 = P1
     P1.emblem = Book.Emblem(L, "blades")
     P1.head = BG.Head(L, CX, G1.head)
-    P1.won = BG.WonBox(L, G1.won, G1.wonShow)
-    P1.acqSub, P1.noteSub, P1.lauSub = LG.Sub(L), LG.Sub(L), LG.Sub(L)
+    P1.glance, P1.bests = {}, {}
+    for i = 1, 12 do P1.glance[i] = BG.Tile(L) end
+    P1.bestCtx = {}
+    for i = 1, 4 do
+        P1.bests[i] = BG.Tile(L)
+        local hot = LG.Hot(L, nil, function(self) if self.m then BG.OpenMatch(self.m) end end)
+        hot:Hide()
+        P1.bestCtx[i] = { fs = Str(L, "friz", 11, FADED), hot = hot }
+    end
+    P1.lauRows = {}
+    for i = 1, 2 do
+        local hot = LG.Hot(L, nil, function(self) if self.to then BG.Open(self.to) end end)
+        P1.lauRows[i] = { name = Str(L, "friz", 13, INK), count = Str(L, "friz", 13, RUBRIC), hot = hot, medal = BG.Medal(L) }
+    end
+    P1.bestCard = BG.Card(L)
+    P1.acqSub, P1.noteSub, P1.lauSub = BG.Card(L), BG.Card(L), BG.Card(L)
+    P1.glanceCard = BG.Card(L)
     for i = 1, 3 do
-        P1.acq[i] = { name = Book.Bold(Str(L, "friz", 13, INK)), what = Str(L, "gari", 14, FADED), line = Str(L, "friz", 13, INK) }
+        P1.acq[i] = { name = Book.Bold(Str(L, "friz", 13, INK)), what = Str(L, "gari", 14, FADED), line = Str(L, "gari", 13, FADED),
+            side = Str(L, "friz", 12, FADED) }
         local hot = LG.Hot(L, nil, function(self) if self.m then BG.OpenMatch(self.m) end end)
         P1.notes[i] = { hot = hot, label = Book.Bold(Str(L, "friz", 13, INK)), line = Str(L, "gari", 14, INK) }
     end
     P1.acqNone = Str(L, "gari", 14, FADED)
+    -- Joe, test11: one tab per side, hung from the card's foot (style 6c)
+    do
+        local foot = BG.Frames().foot
+        local fake = setmetatable({ frame = L, parent = L, buttons = {} }, getmetatable(foot))
+        P1.acqTabs = fake:Switch(function(i)
+            local want = i == 1 and "Alliance" or "Horde"
+            if state.acqSide == want then return end
+            state.acqSide = want
+            ns.Chron.Render()
+        end, nil, 2)
+        P1.acqTabs.k = 0.7
+        P1.acqTabs.frame.btabs = nil
+    end
     P1.noteNone = Str(L, "gari", 14, FADED)
     P1.medal = BG.Medal(L)
     P1.laurel = Str(L, "friz", 13, INK)
+    P1.lauLink = BG.Link(L)
 
     P1.fields = BG.Head(R, RCX, G1.head)
     P1.share = BG.ShareButton(R, function(self) BG.ShareMenu(self, "Share your record", BG.RecordLine()) end,
@@ -542,7 +727,7 @@ local function Card(i)
         if self.key then Book.Color(self.c.name, RUBRIC) self.c.card:Lift(true) end
     end)
     hot:SetScript("OnLeave", function(self)
-        if self.key then Book.Color(self.c.name, INK) self.c.card:Lift(false) end
+        if self.key then Book.Color(self.c.name, self.theme or INK) self.c.card:Lift(false) end
     end)
     local under = CreateFrame("Frame", nil, R)
     under:SetAllPoints(R)
@@ -550,11 +735,15 @@ local function Card(i)
     c = { hot = hot, frame = Book.Frame(R), card = BG.Raised(under), name = Book.Bold(Str(R, "friz", 16, INK)), wl = Str(R, "friz", 13, FADED),
         latest = Str(R, "friz", 13, INK), tag = Str(R, "gari", 13, FADED), count = Str(R, "friz", 13, RUBRIC),
         soon = Str(R, "gari", 15, BG.DIM), rep = Str(R, "friz", 12, FADED), bar = BG.StandBar(R),
-        go = Book.Bold(Str(R, "friz", 16, RUBRIC)), medal = BG.Medal(R), well = Book.Solid(R, "BORDER", FADED, 0.1) }
+        go = Book.Bold(Str(R, "friz", 16, RUBRIC)), medal = BG.Medal(R), well = Book.Solid(R, "BORDER", FADED, 0.1), em = R:CreateTexture(nil, "ARTWORK", nil, 2) }
+    c.em:SetTexture(Book.ART .. "fields")
     hot.c = c
     P1.cards[i] = c
     return c
 end
+
+-- fields.tga's columns (128 px cells, 8 across; row 0 tinted, row 1 faint) and the size drawn in the well
+local FIELD_EM = { AB = 0, WSG = 1, AV = 2, DI = 3, guild = 4, size = 56 }
 
 local function LayCard(c, f, y0, ch, ti)
     local g = G1.cards
@@ -570,24 +759,29 @@ local function LayCard(c, f, y0, ch, ti)
     end
     local dim = not open
     local t = f.key ~= "guild" and Stats.Total(f.key) or nil
-    -- the thumbnail: the battleground's map, printed (faint for one to come)
+    -- the well: the battleground's lore emblem (Art/book/fields.tga, stylist/bg-emblems), hand-tinted
+    -- for a field you can open, its faint printed outline for one still to come
     local tx0, ty0, tx1, ty1 = 618, y0 + 10, 686, y1 - 10
     Book.Box(c.well, tx0, ty0, tx1, ty1)
     c.well:Show()
-    local before = ti
-    -- a page to come: its well left empty, its words faded, no standing bar,
-    -- so the open battleground is the only card printed in full (art director, round 1)
-    if f.map and open then
-        ti = Book.WorldPrint(Thumb, ti, { 0.2, 0.12, 0.8, 0.88 }, tx0, ty0, tx1 - tx0, ty1 - ty0, P1.artFrame,
-            { map = f.map, frac = true, lighten = dim and 0.55 or 0 })
+    local col = FIELD_EM[f.key]
+    if col then
+        local cx, cy, h = (tx0 + tx1) / 2, (ty0 + ty1) / 2, FIELD_EM.size / 2
+        c.em:SetTexCoord(col / 8, (col + 1) / 8, dim and 0.5 or 0, dim and 1 or 0.5)
+        Book.Box(c.em, cx - h, cy - h, cx + h, cy + h)
+        c.em:Show()
+    else
+        c.em:Hide()
     end
-    for k = before, ti - 1 do if P1.art[k] then P1.art[k]:SetAlpha(dim and 0.55 or 1) end end
     local x = 698
     Set(c.name, f.name)
     -- a page to come reads as printed, not as greyed out (Joe, test11: the
     -- light grey text "doesn't make sense"): its words in faded ink, its
     -- picture and frame faint
-    Book.Color(c.name, dim and FADED or INK)
+    local theme = BG.THEME[f.key]
+    c.hot.theme = theme
+    Book.Color(c.name, dim and FADED or theme or INK)
+    c.name:SetAlpha(dim and 0.7 or 1)
     Put(c.name, x, y0 + 26, "l")
     LG.Show(c.name, true)
     if c.name.twin then c.name.twin:SetShown(not dim) end   -- to come: not set in bold
@@ -603,6 +797,7 @@ local function LayCard(c, f, y0, ch, ti)
     local n = t and t.n or 0
     local rep = f.rep and Battle.Rep(f.key)
     -- the foot: the faction and its standing (a battleground to come too)
+    if c.est and (f.key == "guild" or not (rep and rep.name)) then c.est:Hide() end
     if f.key == "guild" then
         c.rep:Hide() c.bar:Hide()
     elseif rep and rep.name then
@@ -611,7 +806,17 @@ local function LayCard(c, f, y0, ch, ti)
         Put(c.rep, x, y1 - 13, "l")
         c.rep:Show()
         local share = (rep.hi > rep.lo) and (rep.cur - rep.lo) / (rep.hi - rep.lo) or 1
-        if dim then c.bar:Hide() else c.bar:Set(878, 972, y1 - 19, share, 5) end
+        -- the next standing at a glance (Joe, test11: "I need X amount of
+        -- matches to rep up"), the Arathi page's estimate; else the bar
+        local r = (not dim) and Stats.RepEstimate and Stats.RepEstimate(f.key)
+        local est = r and type(r.est) == "table" and r.est
+        c.est = c.est or Str(P1.artFrame, "friz", 12, INK)
+        c.est:SetShown(est and true or false)
+        if est then
+            c.bar:Hide()
+            Set(c.est, ("%d matches to %s"):format(est.n, Stats.StandingName((rep.reaction or 4) + 1)))
+            Put(c.est, 972, y1 - 13, "r")
+        elseif dim then c.bar:Hide() else c.bar:Set(878, 972, y1 - 19, share, 5) end
     else
         Set(c.rep, (Battle.RepName(f.key) or "its faction") .. " \194\183 not met")
         Book.Color(c.rep, Book.FADED2)
@@ -628,7 +833,7 @@ local function LayCard(c, f, y0, ch, ti)
         local latest
         for _, e in ipairs(earned) do if not latest or (e.e.last or 0) > (latest.e.last or 0) then latest = e end end
         if latest then
-            c.medal:Set(latest.l.bg == "*" and "*" or f.key, latest.tier, x + 10, y0 + 47, 8)
+            c.medal:Set(latest.l.bg == "*" and "*" or f.key, latest.tier, x + 10, y0 + 47, 8, { key = latest.l.key })
             Set(c.latest, latest.l.name)
             Put(c.latest, x + 26, y0 + 52, "l")
             c.latest:Show()
@@ -699,90 +904,138 @@ local function Render1(F)
         hours >= 1 and Plural(hours, "hour", "hours") or BG.Minutes(all.secs), BG.Day(all.first))
     P1.head:Set("The Record", kick)
     P1.emblem:SetShown(false)
-    local own, rows = Stats.WonWith(nil)
-    P1.won:Set(own, rows)
-    -- old acquaintances: enemies met in three matches, a grudge in rubric
-    local y = G1.won[4] + 21   -- the heading 16 px clear of the box above (S2)
-    P1.acqSub:Set("Old acquaintances", G1.x0, y + 8, G1.x1)
-    y = y + 32
-    local acq = Stats.Acquaintances(3)
+    -- every battleground's figures, a grid of tiles (Joe, test11: honour,
+    -- honour kills, K/D "and stuff like that"; the matches of note gave way
+    -- to the bests)
+    local T = BG.Tally(Stats.Matches())
+    local n0, r0 = T.n > 0, T.read > 0
+    local dec = T.w + T.l
+    local function K_(v, ok) return ok and BG.K(v) or nil end
+    local gl = G1.glance
+    P1.glanceCard:Set(nil, gl.top)
+    BG.Tiles(P1.glance, {
+        { "MATCHES", K_(T.n, n0) }, { "WON", K_(T.w, n0), BG.GOOD }, { "LOST", K_(T.l, n0), BG.BAD },
+        { "WIN RATE", dec > 0 and BG.Pct(T.w / dec) or nil, BG.RateCol(dec > 0 and T.w / dec) },
+        { "KILLING BLOWS", K_(T.kb, r0) }, { "HONOUR KILLS", K_(T.hk, r0) }, { "DEATHS", K_(T.d, n0) }, { "K/D", r0 and BG.KD(T.kb, T.d) or nil },
+        { "DAMAGE", K_(T.dmg, r0) }, { "HEALING", K_(T.heal, r0) }, { "HONOUR", T.honor and BG.K(T.honor) or nil },
+        -- Joe, test11: "time spent in battlegrounds collectively"
+        { "TIME IN BGS", BG.Hours(T.secs) },
+    }, gl.x0, gl.top + 24, 4, gl.w, gl.step)
+    local y = gl.top + 24 + 2 * gl.step + 36
+    P1.glanceCard:Close(y)
+    -- your best single match at each
+    y = y + 8
+    P1.bestCard:Set("Your best matches", y)
+    local longM
+    for _, m in ipairs(Stats.Matches()) do if m.len and m.res ~= "left" and (not longM or m.len > longM.len) then longM = m end end
+    local bm = T.bestM
+    local bests = {
+        { "BLOWS", T.best.kb and tostring(T.best.kb) or nil, nil, bm.kb },
+        { "DAMAGE", T.best.dmg and BG.K(T.best.dmg) or nil, nil, bm.dmg },
+        { "HEALING", T.best.heal and BG.K(T.best.heal) or nil, nil, bm.heal },
+        { "LONGEST", longM and BG.Mins(longM.len) or nil, nil, longM },
+    }
+    BG.Tiles(P1.bests, bests, gl.x0, y + 52, 4, gl.w, gl.step)
+    -- each best: where and when, and a click to that match (Joe, test11:
+    -- "what battleground was that in?")
+    for i, e in ipairs(P1.bestCtx) do
+        local m = bests[i][4]
+        e.fs:SetShown(m ~= nil) e.hot:Hide()
+        if m then
+            local f = Battle.BY[m.bg]
+            Set(e.fs, ("%s \194\183 %s"):format(f and f.short or m.bg, BG.Day(m.at)))
+            local x, yy = gl.x0 + (i - 1) * gl.w, y + 52 + 42
+            Put(e.fs, x, yy, "l")
+            e.hot.m = m
+            Book.Box(e.hot, x - 2, yy - 12, x + Wpx(e.fs) + 2, yy + 4)
+        end
+    end
+    y = y + 52 + 56
+    P1.bestCard:Close(y)
+    y = y + 8
+    -- laurels: each battleground's count, a click to its case (Joe, test11)
+    P1.lauSub:Set("Laurels", y)
+    y = y + 50
+    local map = Stats.LaurelMap()
+    local rows = {}
+    for _, f in ipairs(Battle.List()) do
+        if f.live and BG.spreads[f.key .. "L"] ~= nil or (f.key == "AB" and BG.spreads.ABL) then
+            local got, latest = 0, nil
+            local list = Laurels.For(f.key)
+            for _, l in ipairs(list) do
+                local e = map[f.key .. ":" .. l.key]
+                if e then got = got + 1 if not latest or (e.last or 0) > (latest.e.last or 0) then latest = { l = l, e = e } end end
+            end
+            rows[#rows + 1] = { f = f, got = got, all = #list, latest = latest }
+        end
+    end
+    for i, r in ipairs(P1.lauRows) do
+        local e = rows[i]
+        r.name:SetShown(e ~= nil) r.count:SetShown(e ~= nil) r.hot:SetShown(e ~= nil)
+        if not e then r.medal:Hide() else
+            local yy = y + (i - 1) * 24
+            if e.latest then
+                r.medal:Set(e.latest.l.bg == "*" and "*" or e.f.key, Laurels.Tier(e.latest.l, e.latest.e.step), 126, yy - 4, 10, { key = e.latest.l.key })
+            else r.medal:Hide() end
+            Set(r.name, e.f.name) Put(r.name, 146, yy, "l")
+            Set(r.count, ("%d of %d earned  >"):format(e.got, e.all)) Put(r.count, G1.x1, yy, "r")
+            r.hot.to = e.f.key .. "L"
+            Book.Box(r.hot, 112, yy - 14, G1.x1 + 2, yy + 6)
+        end
+    end
+    y = y + math.max(1, #rows) * 24 - 24
+    P1.laurel:Hide()
+    P1.medal:Hide() P1.lauLink:Hide()
+    P1.lauSub:Close(y + 14)
+    y = y + 14 + 8
+    -- old acquaintances, last (Joe, test11): enemies met in three matches
+    P1.acqSub:Set("Old acquaintances", y)
+    y = y + 50
+    local mine = (UnitFactionGroup and UnitFactionGroup("player")) or ns.faction
+    state.acqSide = state.acqSide or (mine == "Alliance" and "Horde" or "Alliance")
+    local acq = Stats.Acquaintances(3, state.acqSide)
     for i, r in ipairs(P1.acq) do
         local e = acq[i]
         if e then
-            local name = (ns.DisplayName and ns.DisplayName(e.n)) or e.n
+            local name = e.n
             local grudge = ns.Grudge and ns.Grudge.Get and ns.Grudge.Get(e.n)
             Set(r.name, name)
-            Book.Color(r.name, grudge and RUBRIC or INK)
+            Book.Color(r.name, BG.ClassCol(e.c))
             Put(r.name, G1.nameX, y, "l")
             LG.Show(r.name, true)
-            local cls = e.c and ((LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[e.c]) or e.c) or ""
-            Set(r.what, cls:lower() .. (grudge and " \194\183 grudge" or ""))
-            Book.Color(r.what, grudge and RUBRIC or FADED)
+            Set(r.what, grudge and "grudge" or "")
+            Book.Color(r.what, RUBRIC)
             Put(r.what, G1.nameX + Wpx(r.name) + 6, y, "l")
-            r.what:Show()
-            Set(r.line, i == 1 and ("met in %d \194\183 your side won %d"):format(e.met, e.won) or ("met in %d \194\183 won %d"):format(e.met, e.won))
-            Put(r.line, G1.x1, y, "r")
+            r.what:SetShown(grudge ~= nil)
+            -- Joe, test11: say plainly how often and on which side
+            local side = e.side or state.acqSide
+            local cls = e.c and ((LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[e.c]) or tostring(e.c))
+            Set(r.side, cls and (side .. " " .. cls:lower()) or side)
+            Put(r.side, G1.nameX + Wpx(r.name) + 6 + (grudge and (Wpx(r.what) + 6) or 0), y, "l")
+            r.side:Show()
+            -- under the name, in plain words (Joe, test11: "met in 8" took
+            -- reading twice)
+            Set(r.line, ("Fought against you in %s. Your side won %d."):format(Plural(e.met, "match", "matches"), e.won))
+            Put(r.line, G1.nameX, y + 17, "l")
             r.line:Show()
-            y = y + G1.step
+            y = y + 38
         else
-            LG.Show(r.name, false) r.what:Hide() r.line:Hide()
+            LG.Show(r.name, false) r.what:Hide() r.line:Hide() r.side:Hide()
         end
     end
     P1.acqNone:SetShown(#acq == 0)
     if #acq == 0 then
-        Set(P1.acqNone, "Enemies you meet in three matches are written here.")
+        Set(P1.acqNone, ("%s players you meet in three matches are written here."):format(state.acqSide))
         Put(P1.acqNone, G1.nameX, y, "l")
         y = y + G1.step
     end
-    -- matches of note
-    P1.noteSub:Set("Matches of note", G1.x0, y + 8, G1.x1)
-    y = y + 32
-    local notes = Notes()
-    for i, r in ipairs(P1.notes) do
-        local e = notes[i]
-        if e then
-            Set(r.label, e[1])
-            Put(r.label, G1.nameX, y, "l")
-            LG.Show(r.label, true)
-            Set(r.line, e[2])
-            Put(r.line, G1.noteX, y, "l")
-            r.line:Show()
-            local m = e[3]
-            r.hot.m = m and Battle.BY[m.bg] and Battle.BY[m.bg].live and m or nil
-            Book.Box(r.hot, G1.x0, y - 16, G1.x1, y + 5)
-            r.hot:SetShown(r.hot.m ~= nil)
-            y = y + G1.step
-        else
-            LG.Show(r.label, false) r.line:Hide() r.hot:Hide()
-        end
-    end
-    P1.noteNone:SetShown(#notes == 0)
-    if #notes == 0 then
-        Set(P1.noteNone, "The longest match, the best day and the most blows, once fought.")
-        Put(P1.noteNone, G1.nameX, y, "l")
-        y = y + G1.step
-    end
-    -- laurels
-    P1.lauSub:Set("Laurels", G1.x0, y + 8, G1.x1)
-    y = y + 34
-    local n, latest = Laurels.Summary()
-    if latest then
-        P1.medal:Set(latest.l.bg == "*" and "*" or latest.bg, Laurels.Tier(latest.l, latest.e.step), 124, y - 4, 12)
-        Set(P1.laurel, ("%d earned \194\183 latest %s, %s"):format(n, latest.l.name, BG.Day(latest.e.last)))
-        Book.Color(P1.laurel, INK)
-        Put(P1.laurel, 152, y + 1, "l")
-    else
-        P1.medal:Hide()
-        Set(P1.laurel, "Laurels are earned in battle.")
-        Book.Color(P1.laurel, FADED)
-        Put(P1.laurel, G1.nameX, y + 1, "l")
-    end
-    P1.laurel:Show()
-    -- the page's emblem (3.9.0, Joe: the swords sat among the writing): it takes the open paper under the
-    -- last line, centred between it and the footer row; with less room than it needs, the page goes without
-    local top, foot = y + 24, Book.GEO.row - 22
-    P1.emblem:SetShown(foot - top >= 150)
-    if foot - top >= 150 then P1.emblem:Set(G1.emblem[1], math.floor((top + foot) / 2)) end
+    local acqEnd = y - (#acq > 0 and 38 or G1.step) + (#acq > 0 and 31 or 14)
+    P1.acqSub:Close(acqEnd)
+    P1.acqTabs.at = { CX, acqEnd, P1.acqNone:GetParent(), 96 }
+    P1.acqTabs:Set({ "Alliance", "Horde" }, state.acqSide == "Alliance" and 1 or 2)
+    for _, r in ipairs(P1.notes) do LG.Show(r.label, false) r.line:Hide() r.hot:Hide() end
+    P1.noteNone:Hide()
+    P1.emblem:SetShown(false)
     -- the fields: every battleground the game lists, then the guild's
     P1.fields:Set("The Fields")
     local list = {}
@@ -847,12 +1100,23 @@ local function Build(book)
     P.prev = ft:Arrow("prev", function() Turn(state.page - 1) end)
     P.next = ft:Arrow("next", function() Turn(state.page + 1) end)
     P.count = ft:Count("")
-    P.toggle = ft:Switch(function(i) SetAll(i == 2) end, { nil, function(self)
+    -- whose battles: yours, all your characters | your guild's, your
+    -- allies' (as the Ledger's row; Joe, test11: shown now, greyed, until
+    -- guild and allies share their matches)
+    local function Later(name)
+        return function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            LG.Tip(name)
+            LG.Tip("Battles your " .. name:lower() .. " shared with you. Coming in a later update.", 0.8, 0.8, 0.8, true)
+            GameTooltip:Show()
+        end
+    end
+    P.toggle = ft:Switch(function(i) if i <= 2 then SetAll(i == 2) end end, { nil, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         LG.Tip("All characters")
         LG.Tip("Every character's battles added together. Standing stays this character's.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
-    end })
+    end, Later("Guild"), Later("Allies") }, 4)
     P.only = Str(L, "gari", 15, FADED)
 end
 
@@ -890,7 +1154,7 @@ local function Render()
     if n > 1 then P.prev:Set(pages[n - 1].name) else P.prev:Hide() end
     if n < #pages then P.next:Set(pages[n + 1].name) else P.next:Hide() end
     P.foot:Count("page " .. n .. " of " .. #pages)
-    P.toggle:Set({ BG.Me(), "All characters" }, state.all and 2 or 1)
+    P.toggle:Set({ BG.Me(), "All characters", "Guild", "Allies" }, state.all and 2 or 1, { [3] = true, [4] = true }, { [2] = true })
     -- All characters with one character's battles: say so, as the Ledger does
     local who = Stats.Fighters()
     local only = state.all and #who <= 1

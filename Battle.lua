@@ -43,13 +43,13 @@ ns.Battle = Battle
 -- (Battle.List). inst: the instance's map ID (GetInstanceInfo's 8th);
 -- map: its world map; rep: each side's faction. `live`: its page is built.
 Battle.FIELDS = {
-    { key = "WSG", name = "Warsong Gulch", inst = 489, map = 1460, rep = { Alliance = 890, Horde = 889 },
+    { key = "WSG", name = "Warsong Gulch", short = "Warsong", inst = 489, map = 1460, rep = { Alliance = 890, Horde = 889 },
         repName = { Alliance = "Silverwing Sentinels", Horde = "Warsong Outriders" } },
-    { key = "AB", name = "Arathi Basin", inst = 529, map = 1461, rep = { Alliance = 509, Horde = 510 }, live = true,
+    { key = "AB", name = "Arathi Basin", short = "Arathi", inst = 529, map = 1461, rep = { Alliance = 509, Horde = 510 }, live = true,
         repName = { Alliance = "The League of Arathor", Horde = "The Defilers" } },
-    { key = "DI", name = "Darkspear Islands", inst = 2997, rep = { Alliance = 2799, Horde = 2798 },
+    { key = "DI", name = "Darkspear Islands", short = "Darkspear", inst = 2997, rep = { Alliance = 2799, Horde = 2798 },
         repName = { Alliance = "Theramore Expeditionary Force", Horde = "Darkspear Raiders" } },
-    { key = "AV", name = "Alterac Valley", inst = 30, map = 1459, rep = { Alliance = 730, Horde = 729 },
+    { key = "AV", name = "Alterac Valley", short = "Alterac", inst = 30, map = 1459, rep = { Alliance = 730, Horde = 729 },
         repName = { Alliance = "Stormpike Guard", Horde = "Frostwolf Clan" } },
 }
 -- Your side's faction's name for a battleground (before the client has named it).
@@ -248,7 +248,8 @@ local function ScoreRow(r)
     local f = Num(r.faction)
     return { name = r.name, side = f == 0 and "Horde" or f == 1 and "Alliance" or nil,
         class = Str(r.classToken), kb = Num(r.killingBlows), d = Num(r.deaths), hk = Num(r.honorableKills),
-        dmg = Num(r.damageDone), heal = Num(r.healingDone), cols = cols, me = IsMe(r.name) or nil }
+        dmg = Num(r.damageDone), heal = Num(r.healingDone), honor = Num(r.honorGained), cols = cols,
+        me = IsMe(r.name) or nil }
 end
 
 local function Rows()
@@ -355,7 +356,7 @@ local ticker
 
 local function PlaceState(bg)
     local s = {}
-    for _, p in ipairs(Places(bg) or {}) do s[p.key] = { t = 0, h = 0, s = 0, f = 0, secs = 0 } end
+    for _, p in ipairs(Places(bg) or {}) do s[p.key] = { t = 0, h = 0, s = 0, f = 0, secs = 0, held = 0 } end
     return s
 end
 
@@ -366,7 +367,12 @@ local function Tick()
     if rt then live.runtime = rt end
     local sub = Str(Safe(GetSubZoneText))
     local p = sub and PlaceBy(live.bg, "name", sub)
-    if p and live.place then live.place[p.key].secs = live.place[p.key].secs + 5 end
+    if p and live.place then live.place[p.key].secs = live.place[p.key].secs + 5
+    elseif live.place then
+        -- between the bases: the roads (shared with the HUD's "Where you've been")
+        live.road = live.road or { secs = 0, f = 0 }
+        live.road.secs = live.road.secs + 5
+    end
     -- your first move: where you are two minutes after the gates
     if live.gates and not live.first and Now() - live.gates >= 120 then live.first = p and p.key or "-" end
     local sc = Score()
@@ -450,6 +456,9 @@ function Battle.Message(text, side)
         b.owner, b.cont, b.contAt = side, nil, nil
     elseif took then
         if b.mine and took == mine then P.h = P.h + 1 end
+        -- your side took it, whoever raised the banner (the Summary's map:
+        -- your win rate in the matches your side held each base)
+        if took == mine then P.held = (P.held or 0) + 1 end
         b.mine, b.owner, b.cont, b.contAt = nil, took, nil, nil
     end
 end
@@ -459,7 +468,11 @@ function Battle.Died()
     live.deaths = (live.deaths or 0) + 1
     local sub = Str(Safe(GetSubZoneText))
     local p = sub and PlaceBy(live.bg, "name", sub)
-    if p and live.place then live.place[p.key].f = live.place[p.key].f + 1 end
+    if p and live.place then live.place[p.key].f = live.place[p.key].f + 1
+    elseif live.place then
+        live.road = live.road or { secs = 0, f = 0 }
+        live.road.f = live.road.f + 1
+    end
 end
 
 -- The end: the winner, the length and every row. Read twice (1 s and 4 s
@@ -507,13 +520,16 @@ end
 -- live -> the match record kept in the store's matches
 local function Record(L)
     local m = { bg = L.bg, at = L.at, side = L.side, late = L.late, partial = L.partial,
-        len = L.len or ((L.complete or L.left or L.seen or L.at) - (L.gates or L.at)) }
+        len = L.len or ((L.complete or L.left or L.seen or L.at) - (L.gates or L.at)),
+        -- when it ended or you left (the replay's span is at .. over)
+        over = L.complete or L.left or L.seen }
     if L.winner then m.res = L.winner == L.side and "won" or "lost" elseif not L.ended then m.res = "left" end
     local own
     for _, r in ipairs(L.rows or {}) do if r.me then own = r end end
     if own then
         m.kb, m.d, m.hk, m.dmg, m.heal = own.kb, own.d or L.deaths, own.hk, own.dmg, own.heal
         m.cols = next(own.cols) and own.cols or nil
+        if (own.honor or 0) > 0 then m.honor = own.honor end
     else
         m.d = L.deaths
     end
@@ -521,11 +537,16 @@ local function Record(L)
     local best = { kb = 0, heal = 0, dmg = 0 }
     -- every teammate by name: which circle they're in (guild, friends) is
     -- decided when they're shown, not here (BattleStats.Mates)
-    local team, grudges, foes = {}, {}, {}
+    local team, grudges, foes, mates, teamC = {}, {}, {}, {}, {}
     for _, r in ipairs(L.rows or {}) do
         if r.side == L.side then
             for k in pairs(best) do if (r[k] or 0) > best[k] then best[k] = r[k] end end
-            if not r.me then team[#team + 1] = r.name end
+            if not r.me then
+                team[#team + 1] = r.name
+                if r.class then teamC[r.name] = r.class end
+                -- a grudge can stand on your own side too (Joe, test11)
+                if Grudged(r.name) then mates[#mates + 1] = r.name end
+            end
         elseif r.side then
             foes[#foes + 1] = r
             if Grudged(r.name) then grudges[#grudges + 1] = r.name end
@@ -537,7 +558,11 @@ local function Record(L)
         if not next(m.top) then m.top = nil end
     end
     if #team > 0 then m.team = team end
+    -- their classes, for class-coloured names (Joe, test11: who you fought beside)
+    if next(teamC) then m.teamC = teamC end
     if #grudges > 0 then m.grudges = grudges end
+    if #mates > 0 then m.grudgeMates = mates end
+    if L.road and (L.road.secs > 0 or L.road.f > 0) then m.road = { secs = L.road.secs, f = L.road.f } end
     m.foes = foes
     if L.score then m.score = { L.score[1], L.score[2] } end
     if (L.behind or 0) > 0 then m.behind = L.behind end
@@ -547,7 +572,7 @@ local function Record(L)
         local t, s, any = 0, 0, false
         for _, P in pairs(L.place) do
             t, s = t + P.t, s + P.s
-            if P.t + P.s + P.f + P.secs > 0 then any = true end
+            if P.t + P.s + P.f + P.secs + (P.held or 0) > 0 then any = true end
         end
         local ca = m.cols and m.cols[Battle.ASSAULTED]
         local cd = m.cols and m.cols[Battle.DEFENDED]
@@ -556,7 +581,9 @@ local function Record(L)
         elseif any then
             m.place = {}
             for k, P in pairs(L.place) do
-                if P.t + P.s + P.f + P.secs > 0 then m.place[k] = { t = P.t, h = P.h, s = P.s, f = P.f, secs = P.secs } end
+                if P.t + P.s + P.f + P.secs + (P.held or 0) > 0 then
+                    m.place[k] = { t = P.t, h = P.h, s = P.s, f = P.f, secs = P.secs, held = (P.held or 0) > 0 and P.held or nil }
+                end
             end
             m.unplaced = ((ca or t) - t) + ((cd or s) - s)
             if m.unplaced == 0 then m.unplaced = nil end
@@ -577,6 +604,11 @@ local function AddFoes(m)
             local e = F[k]
             if not e then e = { n = r.name, met = 0, won = 0, first = m.at } F[k] = e end
             e.c = r.class or e.c
+            -- their side (Joe, test11: Horde and Alliance apart): the row's
+            -- faction when the scoreboard gives it, else the other side's
+            local mine = UnitFactionGroup and UnitFactionGroup("player")
+            e.side = (r.faction == 0 and "Horde") or (r.faction == 1 and "Alliance")
+                or e.side or (mine == "Horde" and "Alliance" or mine == "Alliance" and "Horde" or nil)
             e.met, e.last = e.met + 1, m.at
             if m.res == "won" then e.won = e.won + 1 end
         end
@@ -603,6 +635,11 @@ local function AddTotals(m)
     for _, k in ipairs({ "kb", "d", "hk", "dmg", "heal" }) do t[k] = t[k] + (m[k] or 0) end
     t.secs = t.secs + (m.len or 0)
     t.rep = t.rep + (m.rep or 0)
+    if m.honor then t.honor = (t.honor or 0) + m.honor end
+    if m.road then
+        t.road = t.road or { secs = 0, f = 0 }
+        t.road.secs, t.road.f = t.road.secs + m.road.secs, t.road.f + m.road.f
+    end
     for id, v in pairs(m.cols or {}) do t.cols[id] = (t.cols[id] or 0) + v end
     for k, P in pairs(m.place or {}) do
         local T = t.place[k] or { t = 0, h = 0, s = 0, f = 0, secs = 0 }

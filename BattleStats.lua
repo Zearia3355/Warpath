@@ -70,6 +70,10 @@ function Stats.Total(bg)
                 end
             end
             for id, v in pairs(t.cols or {}) do out.cols[id] = (out.cols[id] or 0) + v end
+            if t.road then
+                out.road = out.road or { secs = 0, f = 0 }
+                out.road.secs, out.road.f = out.road.secs + (t.road.secs or 0), out.road.f + (t.road.f or 0)
+            end
             for key, P in pairs(t.place or {}) do
                 local T = out.place[key] or {}
                 out.place[key] = T
@@ -166,6 +170,35 @@ Laurels.LIST = {
     { key = "unbroken", bg = "*", name = "Unbroken", rule = "Wins running", steps = { 3, 5, 10 },
         s = function(t) return t.best end },
 }
+-- What each laurel means, in plain words (Joe, test11: "I don't know what
+-- the laurels mean"): shown on the Laurels page.
+local ABOUT = {
+    banner = "You planted your side's banner on a base: the first step of every capture.",
+    raiser = "Three banners raised in one match: you kept moving from base to base.",
+    tireless = "Five assaults in one match. You carried the fight across the whole basin.",
+    unmoved = "Three times in one match you threw attackers off a base you were guarding.",
+    sword = "You took a base and defended one in the same match: attack and guard both.",
+    handful = "A win by under 100 resources, decided in the last ticks.",
+    runaway = "A win where the other side finished with under half your score.",
+    odds = "A win after your side trailed by 300 or more: a comeback.",
+    every = "All five bases taken by your own hand in one match: Stables, Gold Mine, Blacksmith, Lumber Mill and Farm.",
+    nick = "You saved a base with under 10 seconds left before it fell.",
+    raisers = "Every base you've ever assaulted here, counted up over all your matches.",
+    holder = "Every defence you've ever made here, counted up over all your matches.",
+    round = "You've taken each of the five bases at least once, over any number of matches.",
+    unfallen = "A win in which you never died.",
+    blade = "More killing blows than anyone else on your side.",
+    mender = "More healing than anyone else on your side.",
+    hand = "More damage than anyone else on your side.",
+    ten = "Ten killing blows or more in one match.",
+    dear = "At least five killing blows, and three for every death you took.",
+    feud = "Someone you hold a grudge against fought on the other side.",
+    bitter = "You stayed to the end of a match your side lost, rather than leaving.",
+    firstwin = "Your first win on this battleground.",
+    veteran = "Matches fought here, counted up.",
+    unbroken = "Wins in a row on this battleground.",
+}
+for _, l in ipairs(Laurels.LIST) do l.about = ABOUT[l.key] end
 local BYKEY = {}
 for _, l in ipairs(Laurels.LIST) do BYKEY[l.key] = l end
 Laurels.BY = BYKEY
@@ -379,8 +412,10 @@ function Stats.WonWith(bg)
         if m.grudges then Add("grudge", "With a grudge on the other side", m) end
         if bg and Battle.PLACES[bg] then
             for _, p in ipairs(Battle.PLACES[bg]) do
-                if m.place and m.place[p.key] and m.place[p.key].t > 0 then
-                    Add("took:" .. p.key, "When you took the " .. p.name, m)
+                -- Joe, test11: the win rate when your side held the base,
+                -- not when you took it yourself
+                if m.place and m.place[p.key] and (m.place[p.key].held or 0) > 0 then
+                    Add("held:" .. p.key, "Your side held the " .. p.name, m)
                 end
                 if m.first == p.key then Add("first:" .. p.key, "When your first move was the " .. p.name, m) end
             end
@@ -472,10 +507,14 @@ end
 ---------------------------------------------------------------------------
 
 -- Enemies met three times or more, most met first: { n, c, met, won, last }.
-function Stats.Acquaintances(max)
+-- side: "Horde" or "Alliance" for those of one side (an entry kept before
+-- 3.9.0 has no side: it counts as the other side's from this character).
+function Stats.Acquaintances(max, side)
     local out = {}
+    local mine = UnitFactionGroup and UnitFactionGroup("player")
+    local other = mine == "Horde" and "Alliance" or "Horde"
     for _, e in pairs(gdb and type(gdb.bgFoes) == "table" and gdb.bgFoes or {}) do
-        if (e.met or 0) >= 3 then out[#out + 1] = e end
+        if (e.met or 0) >= 3 and (not side or (e.side or other) == side) then out[#out + 1] = e end
     end
     table.sort(out, function(a, b)
         if a.met ~= b.met then return a.met > b.met end
