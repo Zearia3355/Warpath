@@ -8177,8 +8177,9 @@ class LedgerPages(unittest.TestCase):
         self.near((seal["box"][1] + seal["box"][3]) / 2, 229 + 4 * 42 + 31, "the seal's row", 1)
         self.assertEqual(ev(f"{P}.cells[24].kill.fig:GetText()"), "3")
         self.assertEqual(ev("ns.ChronLedger.state.calDay"), "2026-11-24")
-        ring = self.rec(f"{P}.chosen.tex[1]")
-        self.assertTrue(ev(f"{P}.chosen.tex[1]:IsShown()"))
+        # 3.9.0 (art director): the chosen day's seals wear a 2 px gilt rim; the ring is only for a day without
+        self.assertTrue(ev(f"{P}.cells[24].kill.chosen"), "the chosen day's seal is gilt-rimmed")
+        self.assertFalse(ev(f"{P}.chosen.tex[1]:IsShown()"), "no ring round a day with seals")
         key = " ".join(ev(f"{P}.key.strs[{i}]:GetText()") for i in range(1, ev(f"{P}.key.n") + 1))
         self.assertTrue(key.startswith("A red seal for the day's kills, a black for its deaths, a dash for a day afield without blood."), key)
         for i in range(1, ev(f"{P}.key.n") + 1):
@@ -8218,6 +8219,25 @@ class LedgerPages(unittest.TestCase):
         for part in ("kill.rim", "death.rim"):
             b = self.rec(f"{P}.cells[24].{part}")["box"]
             self.assertTrue(cell[0] - 1 <= b[0] and b[2] <= cell[1] + 1, f"{part} inside the 24th's cell: {b} {cell}")
+
+    def test_the_chosen_day_is_marked_by_gilt_rims_not_a_ring(self):
+        # 3.9.0-test16 (art director): the ring round the chosen day's seal ran onto the black seal beside
+        # it and the date below. Its seals (both, in a pair) wear the book's 2 px gilt rim instead
+        self.wow.run("""local S = ns.Ledger.Stats
+            ns.Ledger.Stats = function(...) local s = S(...) s.calendar['2026-11-24'] = { k = 10, d = 14, zones = {} } return s end
+            ns.ChronLedger.Invalidate() ns.ChronLedger.state.calDay = '2026-11-24'""")
+        self.page(2)
+        P = "ns.ChronLedger.HOURS.P"
+        ev = self.wow.eval
+        self.assertEqual(ev("ns.ChronLedger.state.calDay"), "2026-11-24")
+        self.assertFalse(ev(f"{P}.chosen.tex[1]:IsShown()") or ev(f"{P}.chosenIn.tex[1]:IsShown()"), "no ring")
+        for s_ in ("kill", "death"):
+            self.assertTrue(ev(f"{P}.cells[24].{s_}.chosen"), f"the {s_} seal is gilt-rimmed")
+            rim, fill = (self.rec(f"{P}.cells[24].{s_}.{part}")["box"] for part in ("rim", "fill"))
+            self.near((fill[0] - rim[0]), 2, f"{s_}: a 2 px rim", 0.3)
+        others = [d for d in range(1, 31) if d != 24 and ev(f"{P}.cells[{d}].kill.fill:IsShown()")]
+        for d in others:
+            self.assertFalse(ev(f"{P}.cells[{d}].kill.chosen"), f"the {d}th isn't chosen")
 
     def test_spread_3_geometry(self):
         self.page(3)

@@ -655,13 +655,16 @@ function LG.Seal(parent, px, sub, rel, ox, oy)
     s.fig = Book.Bold(Str(parent, "garb", px, LG.SEAL.fig, "OVERLAY"))
     return s
 end
-function Seal:Set(n, cx, cy, rad, col, rim)
-    local r, g, b = Book.RGB(rim)
+-- chosen: the book's chosen mark on a seal, a 2 px gilt rim (art director, 3.9.0: the calendar's
+-- chosen day, replacing the ring that ran onto its neighbours)
+function Seal:Set(n, cx, cy, rad, col, rim, chosen)
+    local r, g, b = Book.RGB(chosen and Book.LEAF.face or rim)
     self.rim:SetVertexColor(r, g, b, 1)
     r, g, b = Book.RGB(col)
     self.fill:SetVertexColor(r, g, b, 1)
+    self.chosen = chosen and true or nil
     LG.SetDisc(self.rim, cx, cy, rad, self.rel, self.ox, self.oy)
-    LG.SetDisc(self.fill, cx, cy, rad - 1.5, self.rel, self.ox, self.oy)
+    LG.SetDisc(self.fill, cx, cy, rad - (chosen and 2 or 1.5), self.rel, self.ox, self.oy)
     Set(self.fig, tostring(n))
     Put(self.fig, cx, cy + math.floor(self.px * 0.36 + 0.5), "m", self.rel, self.ox, self.oy)
     LG.Show(self.fig, true)

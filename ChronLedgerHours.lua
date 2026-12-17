@@ -329,7 +329,7 @@ end
 
 -- One day: its number, and its seals when there was blood. Returns the
 -- centre and radius of what the chosen ring goes round.
-local function LayCell(cell, x0, y0, cw, day, info, key)
+local function LayCell(cell, x0, y0, cw, day, info, key, chosen)
     local c = G.cal
     local k, d = info and info.k or 0, info and info.d or 0
     local fought = k + d > 0
@@ -360,7 +360,7 @@ local function LayCell(cell, x0, y0, cw, day, info, key)
         bx = kx + dx
     end
     if k > 0 then
-        cell.kill:Set(k, kx, sy, c.kill, LG.SEAL.kill, LG.SEAL.killRim)
+        cell.kill:Set(k, kx, sy, c.kill, LG.SEAL.kill, LG.SEAL.killRim, chosen)
         ring = { kx, sy, c.kill }
     else
         cell.kill:Hide()
@@ -369,7 +369,7 @@ local function LayCell(cell, x0, y0, cw, day, info, key)
         local alone = k == 0
         local dx, dy = alone and 0 or bx - cx, alone and 0 or by
         local rad = alone and c.alone or drad
-        cell.death:Set(d, cx + dx, sy + dy, rad, LG.SEAL.death, LG.SEAL.deathRim)
+        cell.death:Set(d, cx + dx, sy + dy, rad, LG.SEAL.death, LG.SEAL.deathRim, chosen)
         if alone then ring = { cx, sy, rad } end
     else
         cell.death:Hide()
@@ -377,7 +377,8 @@ local function LayCell(cell, x0, y0, cw, day, info, key)
     cell.hot.cell, cell.hot.key = info, key
     Book.Box(cell.hot, x0, y0, x0 + cw, y0 + c.ch)
     cell.hot:Show()
-    return ring or { cx, y0 + c.quiet - 6, 12 }
+    -- a day with seals is marked by their gilt rims; only a day without wears the ring
+    return ring or { cx, y0 + c.quiet - 6, 12 }, ring ~= nil
 end
 
 -- The default chosen day: the month's bloodiest (the latest on a tie),
@@ -497,8 +498,8 @@ local function LayRight(ctx)
             local x0, y0 = g0 + (i % 7) * cw, c.top + math.floor(i / 7) * c.ch
             local k = Key(year, month, d)
             cell.hot.t = time({ year = year, month = month, day = d, hour = 12 })
-            local at = LayCell(cell, x0, y0, cw, d, cal[k], k)
-            if k == pick then ringAt, pickT = at, cell.hot.t end
+            local at, sealed = LayCell(cell, x0, y0, cw, d, cal[k], k, k == pick)
+            if k == pick then ringAt, pickT = not sealed and at or nil, cell.hot.t end
         else
             cell.num:Hide() cell.small:Hide() cell.kill:Hide() cell.death:Hide() cell.dash:Hide() cell.hot:Hide()
         end
