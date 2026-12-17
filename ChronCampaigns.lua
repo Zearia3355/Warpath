@@ -482,6 +482,7 @@ local function LayProse(runs, top, indents, maxLines)
                 Set(fs, piece[1])
                 if piece[2] then
                     Book.NameColor(fs, piece[2].class)
+                    Book.HoverName(fs, nil)          -- the foe's own hover below
                     nh = nh + 1
                     local hv = Hover(nh)
                     hv.who = piece[2]
@@ -495,6 +496,10 @@ local function LayProse(runs, top, indents, maxLines)
                     Book.Color(fs, INK)
                     if class then Set(fs, lead .. Book.Inked(core, class) .. trail) end
                     fs:SetShadowOffset(0, 0)
+                    -- your own name can be hovered too (1c), even when the drop cap took its letter
+                    local nm = (piece[3] or piece[1]):match("^[^%w]*(.-)[^%w]*$")
+                    nm = nm:match("^(.-)'s$") or nm
+                    Book.HoverName(fs, (class and Book.ClassOf(nm, P.meWho)) and Book.WhoIs(nm, class) or nil)
                 end
                 Put(fs, x, y, "l", P.L)
                 fs:Show()
@@ -544,6 +549,23 @@ local function LayChronicle(w, top, maxLines, runs)
         else
             P.initial:Hide()
         end
+        -- the drop cap is a name's first letter (the reader's, or a foe's): it hovers as the name does (1c)
+        P.capHot = P.capHot or (function()
+            local b = CreateFrame("Button", nil, P.CL)
+            b:SetScript("OnEnter", function(self) if self.who and not view.preview then Book.FoeTooltip(self, self.who, P.me) end end)
+            b:SetScript("OnLeave", GameTooltip_Hide)
+            return b
+        end)()
+        local head = runs[1] and runs[1].name and runs[1] or nil
+        if not head and letter ~= "" then
+            local nm = (first:match("^%S+") or ""):match("^[^%w]*(.-)[^%w]*$")
+            nm = nm:match("^(.-)'s$") or nm
+            local cls = Book.ClassOf(nm, P.meWho)
+            head = cls and Book.WhoIs(nm, cls) or nil
+        end
+        P.capHot.who = letter ~= "" and head or nil
+        Book.Box(P.capHot, c.x, top - c.gtop, x1, top + (c.lines - 1) * lh + c.gfoot, P.L)
+        P.capHot:SetShown(P.capHot.who ~= nil)
         local indents = {}
         for i = 1, c.lines do indents[i] = letter ~= "" and (x1 - c.x + c.ggap) or 0 end
         local after, n = LayProse(runs, top, indents, maxLines)
@@ -554,6 +576,7 @@ local function LayChronicle(w, top, maxLines, runs)
         return after, n
     end
     P.initial:Hide()
+    if P.capHot then P.capHot:Hide() end
     Set(P.cap, letter:upper())
     Put(P.cap, G.cap.x, top + (G.cap.lines - 1) * lh, "l", P.L)
     P.cap:SetShown(letter ~= "")
@@ -1495,6 +1518,7 @@ local function LayReckoning(camp)
         local y = R.y + (i - 1) * R.lh
         Set(r.label, Book.InkWords(label, P.meWho))
         Put(r.label, R.x0, y, "l")
+        Book.HoverInked(r.label, P.meWho)
         local lx = R.x0 + Wpx(r.label) + 10
         r.ink = i == 1 and side and Book.SideInk(side) or nil
         local none = value == "none"

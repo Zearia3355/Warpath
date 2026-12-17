@@ -218,6 +218,7 @@ function Render()
     local _, cls = pcall(UnitClass, "player")
     if myName and type(cls) == "string" then who = Book.GameInked(who, cls) end
     book.title:SetText("Chronicle of " .. who)
+    if Book.HoverInked then Book.HoverInked(book.title) end
     local sec = view.section
     book.dress:Set(sec)
     for key, hold in pairs(HOLDS) do

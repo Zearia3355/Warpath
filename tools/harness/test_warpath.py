@@ -3649,6 +3649,180 @@ class BookTabs(unittest.TestCase):
         self.assertGreater(got["Campaigns"][2] - got["Campaigns"][1], 110)
 
 
+class NameHovers(unittest.TestCase):
+    """Joe, 2026-12-17: "if it's a class colored name, it should be able to be
+    moused over to get a tooltip for them" (style guide 1c). Every name the
+    book draws in class ink, the reader's own included, has a hover: a whole
+    string in class ink lies under a shown mouse frame with an OnEnter, and a
+    name inked inside a line (Book.InkWords, Inked, InkPiece) has its own
+    Book.HoverInked hover. Class words ("Warriors") are not people and need
+    none. Checked on every view of the sample book and, with WARPATH_WTF,
+    every real character's book."""
+
+    views = BookSafe.views
+    wanted = BookSafe.wanted
+    TABS_ONLY = BookSafe.TABS_ONLY
+
+    @classmethod
+    def setUpClass(cls):
+        import book_render as B
+        cls.B = B
+
+    def inks(self, wow):
+        out = set()
+        for t in ("ns.Book.CLASS_INK", "RAID_CLASS_COLORS"):
+            got = wow.eval(f"""(function() local o = {{}} for _, c in pairs({t} or {{}}) do
+                if c.r then o[#o + 1] = ("%d,%d,%d"):format(c.r * 255 + 0.5, c.g * 255 + 0.5, c.b * 255 + 0.5)
+                else o[#o + 1] = c[1] .. "," .. c[2] .. "," .. c[3] end end return table.concat(o, ";") end)()""")
+            out |= {tuple(int(v) for v in s.split(",")) for s in (got or "").split(";") if s}
+        out.discard((255, 255, 255))     # the game's priest white is any white text on dark chrome
+        return out
+
+    def hovers(self, wow, painter):
+        """Canvas boxes of every shown, row-sized frame with an OnEnter."""
+        root = wow.lua.globals()["WarpathChronicle"]
+        tree, out, todo = painter.tree, [], [root]
+        while todo:
+            f = todo.pop()
+            kids = f["__children"]
+            if kids is not None:
+                todo.extend(kids[i] for i in range(1, len(kids) + 1))
+            if f["__kind"] in ("Button", "Frame", "CheckButton") and f["__scripts"]["OnEnter"] is not None \
+                    and tree.visible(f):
+                r = tree.rect(f)
+                if r:
+                    box = tuple(v / painter.ss for v in painter.px_box(r))
+                    if box[3] - box[1] <= 60:
+                        out.append(box)
+        return out
+
+    def gaps(self, wow, painter):
+        self.color = wow.eval("function(fs) if not fs.GetTextColor then return '-1,-1,-1' end local r, g, b = fs:GetTextColor() "
+                              "return ('%d,%d,%d'):format(r * 255 + 0.5, g * 255 + 0.5, b * 255 + 0.5) end")
+        self.classWord = wow.eval("ns.Book.ClassWord")
+        inks = self.inks(wow)
+        boxes = self.hovers(wow, painter)
+        out, self.checked = [], 0
+        for r in painter.records:
+            o = r["obj"]
+            if r["kind"] != "text" or o["btwin"] or painter.tree.alpha(o) < 0.02:
+                continue
+            raw = o["__text"] or ""
+            for hexc, run in re.findall(r"\|c[0-9a-fA-F]{2}([0-9a-fA-F]{6})(.*?)\|r", raw):
+                rgb = tuple(int(hexc[i:i + 2], 16) for i in (0, 2, 4))
+                name = re.sub(r"'s$", "", run.strip(" ,.;:!?"))
+                if rgb not in inks or not re.search(r"[A-Za-z]", name) or self.classWord(name):
+                    continue
+                self.checked += 1
+                hl = o["nameHots"]
+                hots = [hl[i] for i in range(1, len(hl) + 1)] if hl is not None else []
+                # (a hover's name may be longer: the drop cap took the first letter)
+                if not any(h["who"] is not None and str(h["who"]["name"]).endswith(name) and painter.tree.visible(h)
+                           for h in hots):
+                    out.append(("inked", name, raw))
+            if "|c" in raw:
+                continue
+            rgb = tuple(int(v) for v in self.color(o).split(","))
+            text = (r.get("text") or "").strip()
+            if rgb not in inks or not re.search(r"[A-Za-z]", text) or self.classWord(text):
+                continue
+            self.checked += 1
+            box = r.get("ink") or r["box"]
+            cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+            if not any(b[0] <= cx <= b[2] and b[1] <= cy <= b[3] for b in boxes):
+                out.append(("name", text, tuple(round(v) for v in box)))
+        return out
+
+    def test_names_in_every_battleground_circle_can_be_hovered(self):
+        wow = Battlegrounds("boot").boot()
+        wow.run("ns.cfg.share = true")
+        wow.run(SHARE_SAMPLE)
+        typ = self.B.Type("repo")
+        wow.run("ns.Chronicle.Open(false, 'battlegrounds')")
+        checked = 0
+        for view, page in (("guild", "nil"), ("allies", "nil"), ("all", "'ABT'"), ("guild", "'AB'"), ("guild", "'ABL'"),
+                           ("all", "nil")):
+            wow.run(f"ns.ChronBattle.SetCircle('{view}') ns.ChronBattle.state.tally = 'people' "
+                    f"if {page} then ns.ChronBattle.Open({page}) else ns.ChronBattle.Turn(1) end ns.Chron.Render()")
+            _, painter = self.B.render_book(wow, typ)
+            with self.subTest(view=view, page=page):
+                self.assertEqual(self.gaps(wow, painter), [])
+            checked += self.checked
+        self.assertGreater(checked, 10, "the circles' name lists were drawn")
+
+    def test_names_on_a_dungeon_page_can_be_hovered(self):
+        wow, typ = self.B.boot(name="Lethality", fonts="repo")
+        wow.run(r"""local me = ns.myFull or ns.myName
+            ns.gdb.dgChars = { [me] = { class = "WARRIOR",
+              dg = { [289] = { name = "Scholomance", runs = 2, secs = 4200, best = 2000, kills = 260, deaths = 1, first = 100, last = 200,
+                bosses = { ["Darkmaster Gandling"] = 2 },
+                log = { { t = 200, len = 2000, party = { { name = "Iheal More", class = "PRIEST", guild = "Dryads" } },
+                          drops = { { item = "Tombstone Breastplate", q = 4, boss = "Rattlegore", winner = "Iheal More",
+                                      wclass = "PRIEST", wroll = 88, wkind = "need", roll = 40, kind = "need" } } },
+                        { t = 100, len = 2200, party = { { name = "Iheal More", class = "PRIEST", guild = "Dryads" } }, drops = {} } } } },
+              mates = { ["Iheal More"] = { n = 2, class = "PRIEST", guild = "Dryads" } } } }""")
+        wow.run("ns.Chronicle.Open(false, 'dungeons') ns.Chron.Render()")
+        checked = 0
+        for topic in ("runs", "loot", "with"):
+            wow.run(f"ns.ChronDungeons.Open(289) ns.ChronDungeons.Topic('{topic}') ns.Chron.Render()")
+            _, painter = self.B.render_book(wow, typ)
+            with self.subTest(topic=topic):
+                self.assertIsNone(wow.H.errors)
+                self.assertEqual(self.gaps(wow, painter), [])
+            checked += self.checked
+        self.assertGreater(checked, 0, "the party and loot names were drawn")
+
+    def test_a_name_inked_in_a_line_gets_its_own_hover(self):
+        wow, _ = self.B.boot(name="Lethality", fonts="repo")
+        wow.run("""H = {} local f = CreateFrame("Frame", nil, UIParent)
+            H.under = CreateFrame("Button", nil, f) H.clicks, H.entered = 0, 0
+            H.under:SetScript("OnClick", function() H.clicks = H.clicks + 1 end)
+            H.under:SetScript("OnEnter", function() H.entered = H.entered + 1 end)
+            H.fs = ns.Book.Str(f, "friz", 16, ns.Book.INK)
+            ns.Book.Set(H.fs, ns.Book.InkWords("The warrior Wreckless slew Lethality twice", { { name = "Wreckless", class = "WARRIOR" } }))
+            H.n = ns.Book.HoverInked(H.fs, { { name = "Wreckless", class = "WARRIOR", level = 31 } }, H.under)""")
+        self.assertEqual(wow.eval("H.n"), 2, "Wreckless and the reader; not the class word")
+        lead = wow.eval("(function() local m = ns.Book.Str(UIParent, 'friz', 16) m:SetText('The warrior ') return m:GetStringWidth() end)()")
+        self.assertAlmostEqual(wow.eval("H.fs.nameHots[1].__points[1][4]"), lead, places=3, msg="the hover starts at the name")
+        wow.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, t) end")
+        wow.run("local h = H.fs.nameHots[1] h:GetScript('OnEnter')(h)")
+        self.assertEqual(wow.eval("__H.tip[1]"), "Wreckless")
+        self.assertEqual(wow.eval("__H.tip[2]"), "Level 31 Warrior")
+        self.assertEqual(wow.eval("H.entered"), 1, "the row under the name keeps its highlight")
+        wow.run("__H.tip = {} local h = H.fs.nameHots[2] h:GetScript('OnEnter')(h) h:GetScript('OnClick')(h, 'LeftButton')")
+        self.assertEqual(wow.eval("__H.tip[1]"), "Lethality")
+        self.assertIn("You", [wow.eval(f"__H.tip[{i}]") for i in range(1, 5)])
+        self.assertEqual(wow.eval("H.clicks"), 1, "and its click")
+        wow.run("H.fs:Hide()")
+        self.assertFalse(wow.eval("H.fs.nameHots[1]:IsShown()"), "a hidden name takes its hover with it")
+        wow.run("ns.Book.Set(H.fs, 'nobody here') ns.Book.HoverInked(H.fs) H.fs:Show()")
+        self.assertFalse(wow.eval("H.fs.nameHots[1]:IsShown()"), "and a line with no name has none")
+
+
+    def check_book(self, wow, typ, preview, who):
+        seen = 0
+        for name in self.views(wow, preview):
+            img, painter = self.B.render_book(wow, typ)
+            seen += 1
+            with self.subTest(book=who, view=name):
+                self.assertEqual(self.gaps(wow, painter), [])
+        self.assertGreater(seen, 0 if self.TABS_ONLY else 10)
+
+    def test_every_name_in_the_sample_book_can_be_hovered(self):
+        wow, typ = self.B.boot(name="Lethality", fonts="repo")
+        self.check_book(wow, typ, True, "samples")
+
+    def test_every_name_in_real_books_can_be_hovered(self):
+        root = os.environ.get("WARPATH_WTF")
+        if not root:
+            self.skipTest("set WARPATH_WTF to check real characters' books")
+        account = Path(root) / "SavedVariables" / "Warpath.lua"
+        for path in sorted(Path(root).glob("*/*/SavedVariables/Warpath.lua")):
+            wow, typ = self.B.boot(path, account if account.exists() else None, path.parents[1].name.split("-")[0],
+                                   path.stat().st_mtime, fonts="repo")
+            self.check_book(wow, typ, False, path.parents[1].name)
+
+
 class CampaignsPage(unittest.TestCase):
     """The Campaigns page (3.8.5, ChronCampaigns.lua) against its spec,
     docs/design/chronicle-campaigns.md, whose geometry table is the page's
@@ -4082,6 +4256,17 @@ class CampaignsPage(unittest.TestCase):
         r, g, b, x = (float(v) for v in found.split(","))
         self.assertEqual(x, 0, "a name has no shadow")
         self.assertEqual(tuple(round(v * 255) for v in (r, g, b)), (94, 80, 0), "a rogue's ink (palette warm, lifted 2026-12-17)")
+
+    def test_your_own_name_and_its_drop_cap_can_be_hovered(self):
+        # Joe, 2026-12-17: every class-coloured name can be moused over, his own included (style guide 1c)
+        w = self.wow
+        w.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, t) end")
+        w.run(f"local h = {self.P}.lines[1].nameHots[1] h:GetScript('OnEnter')(h)")
+        self.assertEqual(w.eval("__H.tip[1]"), "Lethality", "the prose's 'ethality' is the reader")
+        self.assertIn("You", [w.eval(f"__H.tip[{i}]") for i in range(1, 5)])
+        self.assertTrue(w.eval(f"{self.P}.capHot:IsShown()"), "the drop cap is the name's first letter")
+        w.run(f"__H.tip = {{}} local h = {self.P}.capHot h:GetScript('OnEnter')(h)")
+        self.assertEqual(w.eval("__H.tip[1]"), "Lethality")
 
     def test_tags_raise_only_the_rare_part(self):
         rows = self.wow.eval(f"""(function() local out = {{}}

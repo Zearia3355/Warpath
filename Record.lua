@@ -554,6 +554,14 @@ local function ShowCard(kind, k, parent, scale)
         spec.fill(f, k)
         f:ClearAllPoints()
         f:SetPoint("TOP", parent, "TOP", 0, 0)
+        -- the Settings preview sits in the book: its class-coloured name can be hovered (style guide 1c)
+        -- (hung on the holder, so the card stays exactly the screenshot's own)
+        local Book = ns.Book
+        if Book and Book.HoverName then
+            for _, fs in ipairs({ f.name or false, f.text or false }) do if fs then fs.hoverHost = parent end end
+            if kind == "text" then Book.HoverName(f.name, k.class and Book.WhoIs(k.name, k.class) or nil)
+            else Book.HoverInked(f.text, { { name = k.name, class = k.class } }) end
+        end
     else
         f = shown[kind]
         if not f then

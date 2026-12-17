@@ -607,6 +607,7 @@ local function LayOne(text)
         Set(fs, (class and not pc[2]) and (lead .. Book.Inked(core, class) .. trail) or pc[1])
         Put(fs, x, y, "l")
         fs:Show()
+        Book.HoverInked(fs)
         if fs.twin then fs.twin:Show() end
         fs.line = n
         x = x + Wide(pc)

@@ -389,6 +389,7 @@ local function LayRecords(ctx)
                 end
                 Set(d, Book.InkWords(text, e[7]))
                 Put(d, g.dx, y + g.dy, "l")
+                Book.HoverInked(d, e[7], hot)
             end
             hot.label, hot.def, hot.start, hot.shot = e[1], e[4], e[5], e[6]
             Book.Box(hot, g.x0, y - 17, g.x1, y + (e[3] and g.dy + 5 or 5))

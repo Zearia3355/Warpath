@@ -647,6 +647,7 @@ local function Lists(rec)
             if m then
                 Set(row.name, m.name:match("^[^%-]+")) Book.Color(row.name, Book.ClassInk(m.class) or INK)
                 Put(row.name, G.nameX, y, "l") LG.Show(row.name, true)
+                Book.HoverName(row.name, m.class and Book.WhoIs(row.name:GetText(), m.class, { key = m.name, guild = m.guild }) or nil)
                 local what = m.guild and ("<" .. m.guild .. ">") or (m.class and m.class:lower() or "")
                 Set(row.what, Book.InkWords(what)) Put(row.what, G.nameX + Wpx(row.name) + 6, y, "l") row.what:Show()
                 Set(row.line, Plural(m.n, "run") .. " together") Put(row.line, G.x1, y, "r") LG.Show(row.line, true)

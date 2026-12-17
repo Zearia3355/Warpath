@@ -931,6 +931,8 @@ function Book.FoeTooltip(owner, who, me)
     GameTooltip:AddLine(name, r, g, b)
     local desc = ns.Foes and ns.Foes.Describe and ns.Foes.Describe(who.level, who.race, who.class, who.guild) or ""
     if desc ~= "" then GameTooltip:AddLine((who.level and "Level " or "") .. desc, 1, 1, 1) end
+    if who.me then GameTooltip:AddLine("You", 0.8, 0.8, 0.8)
+    elseif who.mine then GameTooltip:AddLine("One of your characters", 0.8, 0.8, 0.8) end
     local function Times(n) return n == 1 and "once" or n == 2 and "twice" or (ns.NumberWord(n) .. " times") end
     if (who.slain or 0) > 0 then GameTooltip:AddLine("Slain " .. Times(who.slain) .. " this campaign", 1, 0.82, 0) end
     if (who.slew or 0) > 0 then GameTooltip:AddLine("Slew " .. (me or "you") .. " " .. Times(who.slew), 1, 0.5, 0.4) end
@@ -940,6 +942,173 @@ function Book.FoeTooltip(owner, who, me)
     if who.shot then GameTooltip:AddLine(("Screenshot #%d"):format(who.shot), 1, 1, 1) end
     if who.waypoint then GameTooltip:AddLine("Click to set a waypoint here", 0.1, 1, 0.1) end
     GameTooltip:Show()
+end
+
+---------------------------------------------------------------------------
+-- Every name in class ink can be hovered (Joe, 2026-12-17: "if it's a class
+-- colored name, it should be able to be moused over to get a tooltip";
+-- style guide 1c). A page that inks a name hangs a hover on it with
+-- HoverName (the whole string is the name) or HoverInked (names inked inside
+-- a line). Class words ("warrior", "Druids") are not people: no hover.
+---------------------------------------------------------------------------
+
+local function Plain(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+
+-- What the book knows of a name: the reader, the account's characters, a
+-- grudge, someone read this session. more: what the page knows already
+-- (key, level, race, guild, slain, slew, ...), which wins.
+function Book.WhoIs(name, class, more)
+    local who = {}
+    for k, v in pairs(more or {}) do who[k] = v end
+    who.name = who.name or name
+    who.class = who.class or class
+    name = who.name
+    if type(name) ~= "string" or name == "" then return who end
+    local full = ns.myFull or ns.myName
+    local me = { full, ns.myName, full and ns.DisplayName and ns.DisplayName(full), full and full:match("^%S+") }
+    for i = 1, 4 do if me[i] and me[i] == name then who.me = true end end
+    if who.me then
+        local ok, _, cls = pcall(UnitClass, "player")
+        if ok and type(cls) == "string" then who.class = who.class or cls end
+        local lok, lv = pcall(UnitLevel, "player")
+        if lok and type(lv) == "number" and lv > 0 then who.level = who.level or lv end
+        local rok, race = pcall(UnitRace, "player")
+        if rok and type(race) == "string" then who.race = who.race or race end
+        local gok, guild = pcall(GetGuildInfo, "player")
+        if gok and type(guild) == "string" and guild ~= "" then who.guild = who.guild or guild end
+        return who
+    end
+    for key, c in pairs(ns.gdb and ns.gdb.chars or {}) do
+        local n = type(c) == "table" and (ns.DisplayName and ns.DisplayName(key) or key:match("^[^%-]+"))
+        if n and (n == name or n:match("^%S+") == name) then
+            who.mine, who.key = true, who.key or key
+            who.class, who.level = who.class or c.class, who.level or c.level
+            return who
+        end
+    end
+    local key = who.key or name
+    local r = ns.Grudge and ns.Grudge.Get and ns.Grudge.Get(key)
+    if type(r) == "table" then
+        who.class, who.level, who.race, who.guild = who.class or r.class, who.level or r.lv, who.race or r.ra, who.guild or r.gu
+    end
+    local i = ns.Foes and ns.Foes.info and ns.Foes.info[key]
+    if type(i) == "table" then
+        who.level, who.race, who.guild = who.level or i.lv, who.race or i.ra, who.guild or i.gu
+    end
+    return who
+end
+
+-- The hover over a name: the player tooltip (FoeTooltip). under: the row or
+-- card beneath the name, which keeps its highlight and its click.
+local function Under(self, script, ...)
+    local u = self.under
+    if u and u:IsVisible() then
+        local f = u:GetScript(script)
+        if f then f(u, ...) end
+    end
+end
+
+local function NameHot(fs, i)
+    fs.nameHots = fs.nameHots or {}
+    local h = fs.nameHots[i]
+    if h then return h end
+    h = CreateFrame("Button", nil, fs.hoverHost or fs:GetParent())   -- hoverHost: a frame to hang it on instead
+    h:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    h:SetScript("OnEnter", function(self)
+        Under(self, "OnEnter")
+        if self.who then Book.FoeTooltip(self, self.who) end
+    end)
+    h:SetScript("OnLeave", function(self)
+        GameTooltip_Hide()
+        local u = self.under
+        if not (u and u.IsMouseOver and u:IsMouseOver()) then Under(self, "OnLeave") end
+    end)
+    h:SetScript("OnClick", function(self, button) Under(self, "OnClick", button) end)
+    h:Hide()
+    if i == 1 then
+        -- the hovers come and go with their string
+        local function Follow()
+            local on = fs:IsShown()
+            for _, x in ipairs(fs.nameHots) do x:SetShown(on and x.who ~= nil) end
+        end
+        hooksecurefunc(fs, "Show", Follow)
+        hooksecurefunc(fs, "Hide", Follow)
+        hooksecurefunc(fs, "SetShown", Follow)
+    end
+    fs.nameHots[i] = h
+    return h
+end
+
+-- Where fs's text starts inside its own box (a sized, centred string).
+local function Lead(fs)
+    local j = fs.GetJustifyH and fs:GetJustifyH()
+    local spare = (fs:GetWidth() or 0) - (fs:GetStringWidth() or 0)
+    if spare <= 0 or j == "LEFT" then return 0 end
+    return j == "RIGHT" and spare or spare / 2
+end
+
+-- Width in UI units of plain text in fs's own font (fs keeps its text).
+local function Span(fs, text)
+    if text == "" then return 0 end
+    local was = fs:GetText()
+    fs:SetText(text)
+    local w = fs:GetStringWidth() or 0
+    fs:SetText(was)
+    return w
+end
+
+local function Hang(fs, i, who, under, x, w)
+    local h = NameHot(fs, i)
+    h.who, h.under = who, under
+    h:ClearAllPoints()
+    h:SetPoint("TOPLEFT", fs, "TOPLEFT", x, 0)
+    h:SetPoint("BOTTOMRIGHT", fs, "BOTTOMLEFT", x + w, 0)
+    local base = (under and under:GetFrameLevel()) or fs:GetParent():GetFrameLevel()
+    if fs.hoverHost then base = math.max(base, fs.hoverHost:GetFrameLevel()) end
+    h:SetFrameLevel(base + 2)
+    h:SetShown(fs:IsShown())
+end
+
+local function Clear(fs, from)
+    for k = from, #(fs.nameHots or {}) do
+        local h = fs.nameHots[k]
+        h.who, h.under = nil, nil
+        h:Hide()
+    end
+end
+
+-- fs is one name: who is Book.WhoIs's table, or a name's string (class: its
+-- class), or nil for none (the hover goes).
+function Book.HoverName(fs, who, under, class)
+    if type(who) == "string" then who = who ~= "" and Book.WhoIs(who, class) or nil end
+    local text = fs:GetText()
+    if not who or not text or text == "" then Clear(fs, 1) return end
+    Hang(fs, 1, who, under, Lead(fs), fs:GetStringWidth() or 0)
+    Clear(fs, 2)
+end
+
+-- fs is a line with names inked in it (Book.InkWords, Inked, InkPiece): a
+-- hover over each inked run that is a known name (the reader, the account,
+-- who: { name =, class =, ... } as InkWords takes). Returns how many.
+function Book.HoverInked(fs, who, under)
+    local text = fs:GetText() or ""
+    local n, pos, lead = 0, 1, nil
+    while true do
+        local a, b, run = text:find("|c%x%x%x%x%x%x%x%x(.-)|r", pos)
+        if not a then break end
+        local name = run:match("^(.-)'s$") or run
+        local class = Book.ClassOf(name, who)
+        if class then
+            local more
+            for _, e in ipairs(who or {}) do if e.name == name then more = e break end end
+            lead = lead or Lead(fs)
+            n = n + 1
+            Hang(fs, n, Book.WhoIs(name, class, more), under, lead + Span(fs, Plain(text:sub(1, a - 1))), Span(fs, name))
+        end
+        pos = b + 1
+    end
+    Clear(fs, n + 1)
+    return n
 end
 
 ---------------------------------------------------------------------------

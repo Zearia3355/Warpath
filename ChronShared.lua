@@ -319,6 +319,7 @@ local function LayRow(r, n, y)
         Set(r.name, n.text)
         Book.Color(r.name, n.class and Book.ClassInk(n.class) or INK)
         Put(r.name, tx, y, "l", ch, ox, oy) r.name:Show()
+        Book.HoverName(r.name, n.class and Book.WhoIs(n.text, n.class, { key = n.key }) or nil, r)
         local after = tx + Wpx(r.name) + 6
         if n.new then r.new:Set("NEW", after + 2, y - 1, "l", ch, ox, oy) end
         Set(r.right, n.right) Put(r.right, x1, y, "r", ch, ox, oy) r.right:Show()

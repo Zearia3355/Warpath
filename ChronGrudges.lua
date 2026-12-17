@@ -1061,6 +1061,7 @@ local function LayAccount(r)
     for i = 1, 4 do
         local o, row = P.acct[i], rows[i]
         Set(o.label, row and Book.InkWords(row[1]) or "")
+        Book.HoverInked(o.label)
         Set(o.value, row and row[2] or "")
         o.dots:Begin(P.entry)
         o.dots:End()
@@ -1135,6 +1136,7 @@ local function LayEntry(item)
     end
     Set(P.who, Book.InkWords(WhoLine(r)))
     Put(P.who, G.RCX, G.who.y, "m")
+    Book.HoverInked(P.who)
     local offer = item.offer
     local heldWord = (not offer and not Grudge.Own(r)) and Book.Voice("held", "Held since ") or "Held since "
     SetKicker(P.since, offer and "Killed you lately" or heldWord .. LongDate(r.added or time()) .. (r.auto and ", added automatically" or ""),

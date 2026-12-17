@@ -540,6 +540,7 @@ function Lines:Set(text, cx, y, width, lh, align)
         Set(fs, inked[i])
         Put(fs, cx, y, align or "m", self.rel, self.ox, self.oy)
         fs:Show()
+        Book.HoverInked(fs, self.who)
         y = y + (lh or 21)
     end
     for i = #lines + 1, #self.strs do self.strs[i]:Hide() end

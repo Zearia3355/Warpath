@@ -138,6 +138,7 @@ local function Fill(t, y0, data, max)
                 Book.Color(fs, (e.colors and e.colors[c]) or (e.faded and FADED) or INK)
                 Put(fs, col[2], y, col[3])
                 if c == 1 then LG.Show(fs, true) else fs:Show() end
+                Book.HoverName(fs, e.who and e.who[c], row.hot)    -- a name in class ink can be hovered (1c)
             end
             row.tip = e.tip
             Book.Box(row.hot, x0 + 6, y - 16, x1 - 6, y + 5) row.hot:SetShown(e.tip ~= nil)
@@ -589,6 +590,7 @@ local function RollsHere(v, st)
         Set(K.line, "Beat you most here:") Put(K.line, x0, y, "l") K.line:Show()
         Set(K.name, top:match("^[^%-]+") .. "  \194\183  " .. u.Times(tn.n)) Book.Color(K.name, Book.ClassInk(tn.class) or INK)
         Put(K.name, x0 + Wpx(K.line) + 8, y, "l") LG.Show(K.name, true)
+        Book.HoverName(K.name, tn.class and Book.WhoIs(top:match("^[^%-]+"), tn.class, { key = top, guild = tn.guild }) or nil)
     else
         K.line:Hide() LG.Show(K.name, false)
     end
@@ -647,6 +649,7 @@ local function Right(o, v)
             data[#data + 1] = { cells = { u.ItemName(d.item), who, d.wroll and ((d.wkind or "") .. " " .. d.wroll) or "\226\128\147", yours },
                 colors = { [1] = DG.QUALITY[d.q] or INK, [2] = d.me and RUBRIC or (Book.ClassInk(d.wclass) or INK),
                     [4] = (d.kind == "pass" or not d.roll) and FADED or INK },
+                who = { [2] = (not d.me and d.winner and d.wclass) and Book.WhoIs(who, d.wclass, { key = d.winner }) or nil },
                 tip = function() DG.RollTip(d) end }
         end
         if #data == 0 then Empty(P.loot, "Nothing rolled for here yet.") else
@@ -661,7 +664,8 @@ local function Right(o, v)
         local data = {}
         for _, m in ipairs(v.mateList) do
             data[#data + 1] = { cells = { m.name:match("^[^%-]+"), m.guild and ("<" .. m.guild .. ">") or "", tostring(m.n) },
-                colors = { [1] = Book.ClassInk(m.class) or INK, [2] = FADED } }
+                colors = { [1] = Book.ClassInk(m.class) or INK, [2] = FADED },
+                who = { [1] = m.class and Book.WhoIs(m.name:match("^[^%-]+"), m.class, { key = m.name, guild = m.guild }) or nil } }
         end
         if #data == 0 then Empty(P.with, "Your party is written down with each run.") else Fill(P.with, R2[2], data) end
     end
