@@ -63,7 +63,10 @@ local function RefreshInstance()
             -- arrive inside comes in through the exchange (once a leaving)
             -- a battleground's summary first, so the hello carries it (BattleShare.lua)
             if was == true and ns.BattleShare then pcall(ns.BattleShare.Flush) end
-            if was == true and ns.Exchange then ns.Exchange.OnLeaveInstance() end
+            -- leaving a battleground with its match still open, the hello waits for
+            -- the match's end (Battle.lua), so there's one hello and it carries the summary
+            local open = ns.Battle and ns.Battle.State and ns.Battle.State()
+            if was == true and ns.Exchange and not open then ns.Exchange.OnLeaveInstance() end
             if was == true and ns.Allies then ns.Allies.OnLeaveInstance() end
             if S.ready then C_Timer.After(3, MaybeShowSetup) end
         end

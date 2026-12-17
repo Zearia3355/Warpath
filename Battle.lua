@@ -714,7 +714,14 @@ function Battle.Entered()
             if leaving then leaving.dead = true end
             local token = {}
             leaving = token
-            C_Timer.After(5, function() if not token.dead and leaving == token then leaving = nil Finish() end end)
+            C_Timer.After(5, function()
+                if token.dead or leaving ~= token then return end
+                leaving = nil
+                local ok, err = pcall(Finish)
+                if not ok then ns.Print("couldn't close that match: " .. tostring(err)) end
+                -- the exit hello Events.lua held back for this match (once a leaving)
+                if ns.Exchange then pcall(ns.Exchange.OnLeaveInstance) end
+            end)
         end
         return
     end

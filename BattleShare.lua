@@ -16,8 +16,9 @@
 -- stays within one message (LogPack.MATCH_MAX); the log's caps (500 a day
 -- per player, the days ahead check) and its strict decoding apply to it
 -- as to every event, and a 3.8.6 guildmate keeps and relays it unread.
--- After a match: a hello to the guild (at most once a minute) so
--- guildmates catch up now, and the record whispered to allies online.
+-- After a match: the record whispered to allies online; the guild hears
+-- of it through the one exit hello, which waits for the match's end when
+-- you leave a battleground (Battle.lua, Events.lua), so it carries it.
 --
 -- What comes in is copied out of the log into WarpathGlobal.bgShared
 -- (BS.Harvest, when the tab opens), because the log keeps detail 30 days
@@ -33,7 +34,6 @@ local Battle = ns.Battle
 local BS = {
     KEEP = 50,        -- a member's matches kept per battleground, as your own (Battle.KEEP)
     MEMBERS = 150,    -- members kept; the longest unheard go first
-    HELLO_GAP = 60,   -- a hello after a match at most this often
     OUT = 8,          -- summaries waiting to leave an instance
 }
 ns.BattleShare = BS
@@ -94,14 +94,6 @@ function BS.Summary(m, foes)
         laurels = m.laurels, cls = ok and type(cls) == "string" and cls or nil, foes = Foes(foes) }
 end
 
-local lastHello = -1000
-local function Hello()
-    if not (ns.Sync and Log().Active and Log().Active()) then return end
-    if GetTime() - lastHello < BS.HELLO_GAP then return end
-    lastHello = GetTime()
-    pcall(ns.Sync.Hello, false)
-end
-
 -- Everything waiting, minted into the log once out of an instance.
 function BS.Flush()
     local out = gdb and gdb.bgOut
@@ -120,7 +112,6 @@ function BS.Flush()
             end
         end
     end
-    if n > 0 then Hello() end
     return n
 end
 
@@ -259,6 +250,6 @@ function BS.Open(view)
 end
 
 function BS.Reset()
-    lastHello, seen = -1000, {}
+    seen = {}
     for k in pairs(stats) do stats[k] = 0 end
 end
