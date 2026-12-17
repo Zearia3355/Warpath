@@ -49,7 +49,8 @@ local G = {
     howto = { dy = 40, px = 16, lh = 20, w = 368, orn = 66, half = 40, room = 560 },
     -- the right page: the foe's name on the page title's baseline
     name = { y = 124, px = 31, min = 25, fit = 361, tile = 40, tdy = -27, size = 30 },
-    orn = { y = 141, half = 120 },
+    -- test13 G2: the pennant (art, S6) keeps 4 px from the name above and the who line below: 16 px, hung from y 135
+    orn = { y = 141, half = 120, pennant = 16, top = 135 },
     who = { y = 171, px = 18 },   -- 3.9.0 (Joe, 2026-12-17): 4 px more under the side strip's pennant
     since = { y = 190, rule = 24 },
     acct = { x0 = 616, x1 = 981, y = 220, lh = 26, dot = 6 },
@@ -222,29 +223,35 @@ local function GrudgeList()
 end
 Page.List = GrudgeList
 
--- Every grudge's encounters, newest first (ties keep the list's order). A
--- grudge whose log has no inscription (from before the log, 3.5) gets one
--- line, dated when it was added (Claude's call).
-local function GlobalLog(list)
+-- The chosen foe's encounters, newest first (test13 G1: the page is about
+-- one foe, so its log is too). A grudge whose log has no inscription (from
+-- before the log, 3.5) gets one line, dated when it was added (Claude's call).
+-- A death that made the grudge (its reason) and isn't in the log (an offer,
+-- or a grudge taken from one before 3.9.0 logged it) gets its line too.
+local function FoeLog(item)
     local ev = {}
-    for i, item in ipairs(list) do
-        local r, has = item.r, item.offer ~= nil     -- an offer isn't inscribed
-        for j, e in ipairs(r.log or {}) do
-            if e.k == "g" or e.k == "a" then has = true end
-            ev[#ev + 1] = { t = e.t or 0, k = e.k, z = e.z, item = item, i = i, j = j }
-        end
-        if not has then
-            ev[#ev + 1] = { t = r.added or 0, k = r.auto and "a" or "g", item = item, i = i, j = math.huge }
-        end
+    if not item then return ev end
+    local r = item.r
+    local has, fell = item.offer ~= nil, false     -- an offer isn't inscribed
+    for j, e in ipairs(r.log or {}) do
+        if e.k == "g" or e.k == "a" then has = true end
+        if e.k == "d" then fell = true end
+        ev[#ev + 1] = { t = e.t or 0, k = e.k, z = e.z, item = item, j = j }
+    end
+    local w = r.why
+    if not fell and w and w.k == "kill" and w.t then
+        ev[#ev + 1] = { t = w.t, k = "d", z = w.z, item = item, j = 0 }
+    end
+    if not has then
+        ev[#ev + 1] = { t = r.added or 0, k = r.auto and "a" or "g", item = item, j = math.huge }
     end
     table.sort(ev, function(a, b)
         if a.t ~= b.t then return a.t > b.t end
-        if a.i ~= b.i then return a.i < b.i end
-        return a.j < b.j
+        return a.j > b.j
     end)
     return ev
 end
-Page.GlobalLog = GlobalLog
+Page.FoeLog = FoeLog
 
 -- The log as rows, one 23 px line each, with its baseline (render px,
 -- unscrolled); the day ("Today", "Nov 21") sits in the gutter of a day's
@@ -708,6 +715,8 @@ local function BuildRight(R)
     local f, w = L.frame, L.win
     P.log = Book.Sheet(F, { f[1], f[2], f[3] - 1, f[4] - 1 }, w, { L.bar, w[2] + L.barIn, w[4] - L.barIn })
     P.log.step = L.line
+    -- the frame's fitted foot and the window's inset above it, for sizing to the rows (G3)
+    P.logFoot = { P.log.rect[4] + 1, P.log.rect[4] + 1 - P.log.win[4] }
     P.lines = {}
 end
 
@@ -1127,7 +1136,7 @@ local function LayEntry(item)
         G.RCX, G.since.y, G.since.rule)
     -- Horde and Alliance flavour: the page is about one side
     local side = not offer and Grudge.Side(r) or nil
-    Book.OrnamentSide(P.orn, side, nil, true)   -- the Alliance fleurs drop toward the who line: their tight span
+    Book.OrnamentSide(P.orn, side, G.orn.pennant, true, G.orn.top)   -- the Alliance fleurs drop toward the who line: their tight span
     local ink = side and Book.SideInk(side)
     Book.CapsColor(P.since.caps, ink or FADED)
     local cr, cg, cb = Book.RGB(ink or RUBRIC)
@@ -1179,15 +1188,12 @@ local function LogLine(i)
     end)
 end
 
--- The right column: where, or for an inscription (no place) the grudge's
--- standing now, only where it clears the name.
+-- The right column: where it happened.
 local function Right(e, x)
-    local L = G.log
-    if e.k ~= "g" and e.k ~= "a" then return FitZone(Zone(e.z), L.x1 - x - 12) end
-    local r = e.item.r
-    local k, d = r.kills or 0, r.deaths or 0
-    local st = k + d == 0 and Book.Voice("owed", "still owed") or (k .. " \194\183 " .. d)
-    return x + 12 + Book.Measure("gari", 15, st) <= L.x1 and st or ""
+    -- (test13 G1: one foe's log; the account above holds the standing, so an
+    -- inscription's line ends with its name)
+    if e.k ~= "g" and e.k ~= "a" then return FitZone(Zone(e.z), G.log.x1 - x - 12) end
+    return ""
 end
 
 local function LayLine(l, row)
@@ -1198,7 +1204,7 @@ local function LayLine(l, row)
     l.e, l.row = e, row
     Book.Box(l, P.log.win[1], y + b[3], P.log.win[3], y + b[4], ch, ox, oy)
     if e.k == "k" then l.band:Set(b[1], b[2], y + b[3], y + b[4], true, true) else l.band:Hide() end
-    local chosen = item == P.item
+    local chosen = false        -- every line is the chosen foe's (G1): no wash
     Book.Box(l.wash, b[1], y + b[3], b[2], y + b[4], ch, ox, oy)
     Book.Box(l.hair[1], b[1], y + b[3], b[2], y + b[3] + 1, ch, ox, oy)
     Book.Box(l.hair[2], b[1], y + b[4] - 1, b[2], y + b[4], ch, ox, oy)
@@ -1255,11 +1261,23 @@ function LayLines(scroll)
     for j = nl + 1, #P.lines do P.lines[j]:Hide() end
 end
 
-local function LayLog(list)
-    local rows, content = LogRows(GlobalLog(list))
+-- The sheet as tall as its rows (test13 G3), at most to its frame's foot.
+local function LayLog(item)
+    local s = P.log
+    local rows, content = LogRows(FoeLog(item))
     P.logRows = rows
-    P.log:SetContent(content)
+    local max, inset = P.logFoot[1], P.logFoot[2]
+    local bot = math.min(max, s.win[2] + content + inset)
+    s.print:Set(s.rect[1], s.rect[2], s.rect[3] + 1, bot)
+    s.rect[4] = bot - 1
+    s.win[4] = bot - inset
+    Book.Box(s.frame, s.win[1], s.win[2], s.win[3], s.win[4])
+    s:Repaint()
+    local key = item and item.full
+    if key ~= P.logFor then s.scroll, P.logFor = 0, key end     -- a new foe's log opens at its newest
+    s:SetContent(content)
 end
+Page.LayLog = LayLog
 
 ---------------------------------------------------------------------------
 -- Rendering
@@ -1306,7 +1324,7 @@ function Render()
         LayList(list)
         LayEntry(list[view.pick])
     end
-    LayLog(list)
+    LayLog(P.item)
     if view.preview then P.inscribe:Disable() else P.inscribe:Enable() end
     P.way:SetShown(not empty)
     P.forgive:SetShown(not empty)

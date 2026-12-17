@@ -4562,7 +4562,9 @@ class GrudgesPage(unittest.TestCase):
         self.near(tm["box"][0], 664, "time x")
         self.near(self.rec(f"{P}.lines[2].time")["baseline"], 496, "23 px a line")
         self.near(self.rec(f"{P}.lines[1].name")["box"][0], 724, "text x")
-        self.near(self.rec(f"{P}.lines[6].zone")["box"][2], 962, "zone right")
+        zl = next(i for i in range(1, self.wow.eval(f"#{P}.lines") + 1)
+                  if self.shown(f"{P}.lines[{i}]") and self.wow.eval(f"{P}.lines[{i}].zone:GetText()"))
+        self.near(self.rec(f"{P}.lines[{zl}].zone")["box"][2], 962, "zone right")
         self.near(self.rec(f"{P}.lines[3].slew.letters[1]")["box"][0], 724, "SLEW at the text's x")
         self.near(self.rec(f"{P}.lines[3].name")["box"][0], 724 + self.wow.eval(f"{P}.lines[3].slew.width") + 5,
                   "name 5 px after SLEW")
@@ -4602,18 +4604,22 @@ class GrudgesPage(unittest.TestCase):
         n = self.wow.eval(f"#{self.P}.logRows")
         return [(self.wow.eval(f"{self.P}.logRows[{i}].e.t"), self.wow.eval(f"{self.P}.logRows[{i}].e.k"),
                  self.wow.eval(f"{self.P}.logRows[{i}].e.item.full")) for i in range(1, n + 1)]
-    def test_the_log_merges_every_grudge_newest_first(self):
-        rows = self.entries()
-        times = [r[0] for r in rows]
-        self.assertEqual(times, sorted(times, reverse=True))
-        self.assertEqual(len({r[2] for r in rows}), 11, "every grudge has a line")
-        # every saved entry, plus one "Inscribed" line for each of the five
-        # grudges whose log is empty (from before the log)
-        saved = self.wow.eval("(function() local n = 0 for _, r in pairs(WarpathGlobal.kos) do n = n + #r.log end return n end)()")
-        self.assertEqual(len(rows), saved + 5)
-        hask = [r for r in rows if r[2] == "Hask-Stonebeard"]
-        self.assertEqual([r[1] for r in hask], ["g"])
-        self.assertEqual(hask[0][0], self.wow.eval("WarpathGlobal.kos['Hask-Stonebeard'].added"))
+    def test_the_log_is_the_chosen_foes_newest_first(self):
+        # test13 G1 (was: every grudge's log merged): each foe's page lists its own
+        # entries, plus one "Inscribed" line where its log is empty (from before the log)
+        w = self.wow
+        for i in range(1, w.eval("#ns.Chron.view.grudges") + 1):
+            w.run(f"ns.ChronGrudges.Choose({i})")
+            key = w.eval(f"ns.Chron.view.grudges[{i}].full")
+            rows = self.entries()
+            times = [r[0] for r in rows]
+            self.assertEqual(times, sorted(times, reverse=True), key)
+            self.assertEqual({r[2] for r in rows}, {key})
+            saved = w.eval(f"#ns.Chron.view.grudges[{i}].r.log")
+            self.assertEqual(len(rows), saved or 1, key)
+            if key == "Hask-Stonebeard":
+                self.assertEqual([r[1] for r in rows], ["g"])
+                self.assertEqual(rows[0][0], w.eval(f"ns.Chron.view.grudges[{i}].r.added"))
     def test_the_day_sits_in_the_gutter_of_its_first_line(self):
         rows = self.log()
         self.assertEqual(rows[0][2:], ("Today", False))
@@ -4631,25 +4637,27 @@ class GrudgesPage(unittest.TestCase):
             return "".join(w.eval(f"{P}.lines[{i}].{k}:GetText() or ''") for k in ("pre", "name", "post"))
         self.assertEqual(text(1), "Wreckless Dawnmere sighted")
         self.assertEqual(text(2), "Fell to Wreckless Dawnmere")
-        self.assertEqual(text(3), "Thornhelm Ironjaw")
+        self.assertEqual(text(3), "Wreckless Dawnmere")      # SLEW, then the name (G1: Wreckless's own log)
         self.assertTrue(self.shown(f"{P}.lines[3].slew.letters[1]"))
         self.assertEqual(w.eval(f"{P}.lines[1].slew.width or 0"), 0)
         # the place, shortened or left out where the line is full
-        self.assertEqual(w.eval(f"{P}.lines[6].zone:GetText()"), "Ashenvale")
+        self.assertEqual(w.eval(f"{P}.lines[7].zone:GetText()"), "Arathi")      # Arathi Highlands, shortened
         self.assertEqual(w.eval("ns.ChronGrudges.FitZone('Hillsbrad Foothills', 60)"), "Hillsbrad")
         self.assertEqual(w.eval("ns.ChronGrudges.FitZone('Hillsbrad Foothills', 20)"), "")
         self.assertEqual(w.eval("ns.ChronGrudges.FitZone('Felwood', 20)"), "")
-        texts, standing = set(), set()
-        for sc in range(0, w.eval(f"{P}.log:Range()") + 150, 150):
-            w.run(f"{P}.log:SetScroll({sc})")
+        # test13 G1: the log is the chosen foe's; an inscription line ends with
+        # the name (the standing is the account's, above)
+        def lines():
+            out = []
             for i in range(1, w.eval(f"#{P}.lines") + 1):
                 if self.shown(f"{P}.lines[{i}]"):
-                    texts.add(text(i))
-                    if w.eval(f"{P}.lines[{i}].e.k") == "g":
-                        standing.add(w.eval(f"{P}.lines[{i}].zone:GetText()"))
-        self.assertIn("Inscribed Vexa Thorne", texts)
-        self.assertIn("Elowen Starfall added automatically", texts)
-        self.assertIn("1 \u00b7 0", standing)
+                    out.append((text(i), w.eval(f"{P}.lines[{i}].e.k"), w.eval(f"{P}.lines[{i}].zone:GetText()")))
+            return out
+        for key, want in (("Vexa-Thorne", "Inscribed Vexa Thorne"), ("Elowen-Starfall", "Elowen Starfall added automatically")):
+            w.run(f'ns.ChronGrudges.Choose((function() for i, it in ipairs(ns.Chron.view.grudges) do if it.full == "{key}" then return i end end end)())')
+            got = lines()
+            self.assertIn(want, [g[0] for g in got])
+            self.assertEqual({g[2] for g in got if g[1] in ("g", "a")}, {""}, "no standing on an inscription")
     def test_gilt_marks_only_settlings_within_seven_days(self):
         w, P = self.wow, self.P
         self.assertEqual(w.eval("ns.ChronGrudges.SettledLately({ log = { { t = time() - 6.9 * 86400, k = 'k' } } })"), True)
@@ -4675,22 +4683,22 @@ class GrudgesPage(unittest.TestCase):
         w.run("ns.ChronGrudges.Choose(2)")
         self.assertEqual([self.shown(f"{P}.rows[{i}].wash") for i in range(1, 5)], [False, True, False, False])
         self.assertEqual(w.eval(f"{P}.ribbonY"), 235 + 46)
-        washed = [w.eval(f"{P}.lines[{i}].e.item.full") for i in range(1, w.eval(f"#{P}.lines") + 1)
-                  if self.shown(f"{P}.lines[{i}]") and self.shown(f"{P}.lines[{i}].wash")]
-        self.assertTrue(washed)
-        self.assertEqual(set(washed), {"Thornhelm-Ironjaw"})
+        # test13 G1: the log is all the chosen foe's, so no line is washed
+        shown = [i for i in range(1, w.eval(f"#{P}.lines") + 1) if self.shown(f"{P}.lines[{i}]")]
+        self.assertTrue(shown)
+        self.assertEqual({w.eval(f"{P}.lines[{i}].e.item.full") for i in shown}, {"Thornhelm-Ironjaw"})
+        self.assertFalse(any(self.shown(f"{P}.lines[{i}].wash") for i in shown))
         # (a grudge with a class tile takes no gilt initial: 6k)
         self.assertEqual(w.eval(f"{P}.title.letters[1]:GetText()"), "T")
 
-    def test_a_name_in_the_log_chooses_that_grudge_and_scrolls_the_list(self):
+    def test_a_name_in_the_log_keeps_its_foe_chosen(self):
+        # test13 G1: every line is the chosen foe's (was: a name chose its grudge
+        # from the merged log; Ledger -> OpenGrudge below covers the scroll)
         w, P = self.wow, self.P
-        w.run(f"{P}.log:SetScroll(9999)")
-        i = next(i for i in range(1, w.eval(f"#{P}.lines") + 1) if self.shown(f"{P}.lines[{i}]")
-                 and w.eval(f"{P}.lines[{i}].e.item.full") == "Vexa-Thorne")
-        w.run(f"local h = {P}.lines[{i}].hit h:GetScript('OnClick')(h)")
-        self.assertEqual(w.eval("ns.Chron.view.grudges[ns.Chron.view.pick].full"), "Vexa-Thorne")
-        self.assertGreater(w.eval(f"{P}.lsheet.scroll"), 0, "the list scrolled to it")
-        self.assertTrue(202 <= w.eval(f"{P}.ribbonY") < 610, "its ribbon is in view")
+        w.run("ns.ChronGrudges.Choose(2)")
+        key = w.eval("ns.Chron.view.grudges[2].full")
+        w.run(f"local h = {P}.lines[1].hit h:GetScript('OnClick')(h)")
+        self.assertEqual(w.eval("ns.Chron.view.grudges[ns.Chron.view.pick].full"), key)
 
     def test_another_page_opens_a_grudge_chosen_and_in_view(self):
         # the Ledger's foes open their grudge here (Chron.OpenGrudge, by key);

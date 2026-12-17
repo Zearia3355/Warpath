@@ -185,7 +185,7 @@ The tab strip has five tabs, each 92 game units wide: Campaigns, Grudges and Led
   - The top edge fades only once scrolled; the bottom edge fades only while more lies below.
   - The sheets never change size ("No shrinking").
   - A list that fits shows no scroll bar.
-- **The global log:** every grudge's `r.log` entries, merged and sorted newest first under day headings.
+- **The foe's log** (3.9.0, test13 G1; was every grudge's log merged): the chosen grudge's `r.log` entries, newest first under day headings, with the death that made the grudge when the log lacks it. The sheet is as tall as its rows (G3), up to y 654.
   - Each grudge keeps 30 entries, so the log holds up to 30 × the grudges held.
   - A grudge with no `g` or `a` entry (from before the log existed in 3.5) gets one "Inscribed" line, dated `r.added` (Claude's call; Lethality's Dizz Zz and Charkoalz Rogue need it).
 - **Note:** a click puts the text in an EditBox (`SetMaxLetters(120)`). Enter or losing focus keeps it; Esc cancels. Its hint shows only while it's empty (today's behaviour).

@@ -491,8 +491,48 @@ class Page(unittest.TestCase):
 
     def test_an_offer_is_not_counted_or_logged_as_held(self):
         self.assertTrue(self.w.eval("ns.ChronGrudges.Summary(ns.Chron.view.grudges)").startswith("One grudge held"))
-        n = self.w.eval("#ns.ChronGrudges.GlobalLog(ns.Chron.view.grudges)")
-        self.assertEqual(n, 1)
+        log = "ns.ChronGrudges.FoeLog(ns.Chron.view.grudges[1])"
+        self.assertEqual(self.w.eval(f"#{log}"), 1, "the offer: its death, no inscription")
+        self.assertEqual(self.w.eval(f"{log}[1].k"), "d")
+
+    def lines(self):
+        out = []
+        for i in range(1, self.w.eval(f"#{self.P}.lines") + 1):
+            l = f"{self.P}.lines[{i}]"
+            if self.shown(l):
+                out.append("".join(self.w.eval(f"{l}.{p}:GetText()") or "" for p in ("pre", "name", "post")))
+        return out
+
+    def test_encounters_are_the_chosen_foes_own(self):
+        # test13 G1: the log is the chosen foe's, not every grudge's inscription
+        self.w.run("ns.ChronGrudges.Choose(2)")
+        self.assertEqual(self.keys()[1], "Enemy-One")
+        self.assertEqual(self.lines(), ["Inscribed Enemy One"])
+        self.w.run("ns.ChronGrudges.Choose(1)")
+        self.assertEqual(self.lines(), ["Fell to Boomshakala Bonedaddy"])
+
+    def test_taking_an_offer_logs_the_death_that_made_it(self):
+        self.w.run('ns.Grudge.Add("Boomshakala-Bonedaddy") ns.Chron.OpenGrudge("Boomshakala-Bonedaddy")')
+        ks = [self.w.eval(f'ns.Grudge.Get("Boomshakala-Bonedaddy").log[{i}].k') for i in (1, 2)]
+        self.assertEqual(ks, ["d", "g"])
+        self.assertEqual(self.lines(), ["Inscribed Boomshakala Bonedaddy", "Fell to Boomshakala Bonedaddy"])
+
+    def test_a_grudge_taken_before_the_death_was_logged_still_shows_it(self):
+        # Joe's Thunderfx Nzd: taken from an offer in test13, so his log is only the inscription
+        self.w.run("""local r = ns.Grudge.Get("Enemy-One") r.why = { k = "kill", t = r.added - 60, z = 1424 }
+            ns.Chron.OpenGrudge("Enemy-One")""")
+        self.assertEqual(self.lines(), ["Inscribed Enemy One", "Fell to Enemy One"])
+
+    def test_the_encounters_sheet_is_as_tall_as_its_rows(self):
+        # test13 G3: one line, a short sheet; it grows with the log, to its old foot at most
+        self.w.run('ns.Chron.OpenGrudge("Enemy-One")')
+        short = self.w.eval(f"{self.P}.log.rect[4]")
+        self.assertLess(short, 520)
+        self.w.run("""local r = ns.Grudge.Get("Enemy-One")
+            for i = 1, 20 do r.log[#r.log + 1] = { t = r.added + i, k = "s", z = 1424 } end
+            ns.Chronicle.Refresh()""")
+        self.assertEqual(self.w.eval(f"{self.P}.log.rect[4]") + 1, self.w.eval(f"{self.P}.logFoot[1]"))
+        self.assertTrue(self.shown(f"{self.P}.log.bar"), "a long log scrolls")
 
     def test_the_reason_shows_until_you_write_your_own(self):
         self.side(2)

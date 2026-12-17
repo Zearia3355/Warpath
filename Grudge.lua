@@ -66,8 +66,8 @@ function Grudge.Upgrade()
     end
 end
 
-local function Log(r, kind, mapID)
-    r.log[#r.log + 1] = { t = time(), k = kind, z = mapID }
+local function Log(r, kind, mapID, t)
+    r.log[#r.log + 1] = { t = t or time(), k = kind, z = mapID }
     while #r.log > C.GRUDGE_LOG do table.remove(r.log, 1) end
 end
 
@@ -125,6 +125,8 @@ function Grudge.Add(full, class, how)
         or (Grudge.TabSide and Grudge.TabSide())
     r.why = Grudge.Reason(full, r, offer)
     gdb.kos[full] = r
+    -- the death that made the offer is the grudge's first encounter (test13 G1)
+    if offer and offer.t then Log(r, "d", offer.z, offer.t) end
     Log(r, how == "auto" and "a" or "g")
     local why = Grudge.Why(r)
     Print(("%s %s%s|r.%s You'll be told when you see them.")

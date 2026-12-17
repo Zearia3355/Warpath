@@ -551,9 +551,12 @@ end
 -- the strips' inked extents in their 512 x 64 cells (faction.tga): the
 -- Alliance fleur terminals reach rows 10..53, its rules 14..42
 -- { col0, col1, row0, row1 } for the left terminal, the rules, the right terminal
+-- (test13 G2: the rules in two pieces either side of the art's empty centre,
+-- cols 225..288 / 226..286, where the pennant hangs: the pennant is art too,
+-- and the check sees it sit in that gap, not on the rules)
 local HAND_INK = {
-    Alliance = { { 0, 64, 10, 54 }, { 64, 448, 14, 43 }, { 448, 512, 10, 54 } },
-    Horde = { { 0, 64, 14, 39 }, { 64, 448, 23, 42 }, { 448, 512, 14, 39 } },
+    Alliance = { { 0, 64, 10, 54 }, { 64, 225, 14, 43 }, { 288, 448, 14, 43 }, { 448, 512, 10, 54 } },
+    Horde = { { 0, 64, 14, 39 }, { 64, 226, 23, 42 }, { 286, 448, 23, 42 }, { 448, 512, 14, 39 } },
 }
 -- size 0, a tight heading (the Reckoning: 22 px between its title and first
 -- row): each side's strip at the largest span whose ink keeps 4 px (S6) to both.
@@ -561,7 +564,8 @@ local HAND_INK = {
 Book.HAND_TIGHT = { Alliance = { hw = 80, dy = 3 }, Horde = { hw = 120, dy = 5 } }
 -- tight: draw the strip at its HAND_TIGHT span even where the pennant shows (Grudges: a long who line
 -- under the Alliance fleurs, S6 on b9)
-function Book.OrnamentSide(o, side, size, tight)
+-- top (Grudges): the pennant's top edge, where the page needs it clear of the title above
+function Book.OrnamentSide(o, side, size, tight, top)
     if not o then return end
     local hand = Book.FX.hand and SIG[side] ~= nil
     -- size 0: no pennant (a tight heading like the Reckoning's, where 22 px
@@ -573,9 +577,11 @@ function Book.OrnamentSide(o, side, size, tight)
         o.hand = o.parent:CreateTexture(nil, "ARTWORK", nil, 3)
         o.handL = o.parent:CreateTexture(nil, "ARTWORK", nil, 3)
         o.handR = o.parent:CreateTexture(nil, "ARTWORK", nil, 3)
-        o.handL.bsoft, o.handR.bsoft = true, true
+        o.handM = o.parent:CreateTexture(nil, "ARTWORK", nil, 3)
+        o.handL.bsoft, o.handR.bsoft, o.handM.bsoft = true, true, true
         o.sig = o.parent:CreateTexture(nil, "ARTWORK", nil, 5)
         o.knock.bsoft, o.sig.bsoft, o.hand.bsoft = true, true, true
+        o.sig.bart = true       -- the pennant is art: the spacing check (S6) holds the who line 4 px off it (G2)
     end
     o.flourish:SetShown(not hand)
     Book.ShowDiamond(o.d0, not head)
@@ -596,22 +602,24 @@ function Book.OrnamentSide(o, side, size, tight)
         local hh = math.floor(hw / 8 + 0.5)
         -- 5 px below the swell's line (the pennant is placed on its own): the fleurs keep 4 px (S6) under the
         -- title and its illuminated initial
-        local top = math.floor(o.y - hh) + (tight and tight.dy or 5)
+        local htop = math.floor(o.y - hh) + (tight and tight.dy or 5)
         local k = 2 * hh / 64
         local x0 = math.floor(o.cx - hw)
         local kx = 2 * hw / FT
-        for i, t in ipairs({ o.handL, o.hand, o.handR }) do
-            local c0, c1, r0, r1 = unpack(HAND_INK[side][i])
+        local ink = HAND_INK[side]
+        for i, t in ipairs({ o.handL, o.hand, o.handM, o.handR }) do
+            local c0, c1, r0, r1 = unpack(ink[i])
+            local abut = ink[i + 1] and ink[i + 1][1] == c1
             t:SetTexture(Book.ART .. "faction")
             t:SetTexCoord(c0 / FT, c1 / FT, v0 + r0 / FT, v0 + r1 / FT)
             -- exact edges (the box is the ink); a piece stops 0.01 px short of the
             -- next, so the three abut and never count as overlapping art
-            Book.Box(t, x0 + c0 * kx, top + r0 * k, x0 + c1 * kx - (i < 3 and 0.01 or 0), top + r1 * k, o.parent)
+            Book.Box(t, x0 + c0 * kx, htop + r0 * k, x0 + c1 * kx - (abut and 0.01 or 0), htop + r1 * k, o.parent)
             t.bart = true
             t:Show()
         end
     else
-        o.hand:Hide(); o.handL:Hide(); o.handR:Hide()
+        o.hand:Hide(); o.handL:Hide(); o.handM:Hide(); o.handR:Hide()
     end
     -- on the plain swell the standard needs paper knocked out under it
     o.knock:SetShown(head and not hand)
@@ -622,7 +630,7 @@ function Book.OrnamentSide(o, side, size, tight)
             Book.Box(o.knock, x0, y0, x0 + s + 6, y0 + s + 2, o.parent)
         end
         Book.SetSigil(o.sig, side, "row")
-        local x0, y0 = math.floor(o.cx - s / 2), math.floor(o.y - s / 2 + (hand and 1 or -1))
+        local x0, y0 = math.floor(o.cx - s / 2), top or math.floor(o.y - s / 2 + (hand and 1 or -1))
         Book.Box(o.sig, x0, y0, x0 + s, y0 + s, o.parent)
     else
         o.sig:Hide()
