@@ -1,10 +1,38 @@
 Warpath changelog
 
 =====================================================================
-3.9.0-test13 "Battlegrounds" (the 3.9.0 beta, a test build, not released)
+3.9.0-test14 "Battlegrounds" (test build, not released)
 =====================================================================
 
 Includes 3.8.6.
+
+New since the beta (3.9.0-test13)
+- Names and class words are written in their class colours, all
+  through the book.
+- Pages turn like a book's, and the book has its own sounds for
+  opening, turning and choosing.
+- The Reckoning is printed in your own side's colour.
+- The chronicler's wording is plainer, and Horde and Alliance each
+  speak for their own side.
+- Dungeons: City of Dalaran and Forever's own dungeons are listed.
+  Each dungeon's page has its own picture, with the run's figures on
+  banners and a gallery of its feats. Runs recorded by the test12
+  build show their history.
+- A kill in a replay shows who it was: level, race, class and guild.
+  Hover the names box for more, and the score.
+- Laurels you've earned turn gold by tier; the one you chose has a red
+  ring.
+- A red button on every deep page of the Ledger, Battlegrounds and
+  Dungeons takes you back to the index.
+- My Travels shows the time you spent in each land instead of runs,
+  and its figures agree with your campaigns.
+- Foes of Note has a level column. Grudges you type in by name are
+  filed under the tab you are on when their side isn't known.
+- The view tabs under the book read "My characters" and "Everyone".
+- Fixed: "map nil" in a campaign's deeds; gold-leaf titles as they
+  draw in game; tab labels shimmering; crowded or clipped text on
+  Campaigns, Grudges, the Ledger, Battlegrounds and Settings; the
+  hover flourish missing on Settings and Dungeons cards.
 
 The chronicle's Battlegrounds tab
 - A new tab in the chronicle: Battlegrounds (or "BGs" if the long
