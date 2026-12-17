@@ -130,6 +130,7 @@ local SFX = {
     death = function() Play(956, 0.9) Play(6595, 0.8, 0.15) end,
     fall = function() Play(956, 0.8) end,
     zeppelin = function() Play(362252, 0.4) end,
+    lvl = function() Play(888, 0.6) end,
     hearth = function() Play(3226, 0.5, 0.5) end,
     teleport = function() Play(3226, 0.5, 0.5) end,
 }
@@ -147,6 +148,9 @@ local function Listen(u)
     end
     for _, h in ipairs(S.hops) do
         if h.u0 > R.heard and h.u0 <= u and SFX[h.kind] then SFX[h.kind](h) end
+    end
+    for _, e in ipairs(S.deeds or {}) do
+        if e.u > R.heard and e.u <= u and SFX[e.kind] then SFX[e.kind](e) end
     end
     R.heard = u
 end
@@ -348,6 +352,19 @@ local function Marks()
         t:ClearAllPoints()
         t:SetPoint("CENTER", B.line, "TOPLEFT", UX(e.u), -(big and 10 or 10))
         t:SetSize(3, big and 18 or 11)
+    end
+    -- deeds that stop the clock: a run or match spans its card, the rest a tick
+    for _, e in ipairs(S.deeds or {}) do
+        if not e.quiet then
+            local t = D.Take(B.marks)
+            t:SetColorTexture(0.85, 0.62, 0.2, 1)
+            t:ClearAllPoints()
+            local inside = e.kind == "run" or e.kind == "bg"
+            local a = UX(e.u)
+            local w = inside and max(3, UX(e.u1 or e.u) - a) or 3
+            t:SetPoint("LEFT", B.line, "TOPLEFT", a - 1, -10)
+            t:SetSize(w, inside and 8 or 12)
+        end
     end
     D.Done(B.marks)
     B.zones.n = 0

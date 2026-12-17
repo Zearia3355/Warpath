@@ -95,24 +95,104 @@ local function AddEvents(out, c, since)
     end
 end
 
+-- What you did besides fight players (3.9.0): dungeon runs and their
+-- bosses, battleground matches, levels, gear kept on, rolls won, quests
+-- turned in. Deeds carry no spot on the map, only a time and the zone
+-- (Deeds.lua), so Build puts each where the trail was at that time. A run
+-- or a match is an "inside" span: one card for its whole time, in place of
+-- a jump in the trail. Peeks (a look through a door) are left out.
+local function Own(c)
+    if c == db.campaign then return true end
+    for _, o in ipairs(db.campaigns or {}) do if o == c then return true end end
+    return false
+end
+
+local function ItemName(link)
+    return type(link) == "string" and (link:match("%[(.-)%]") or link) or nil
+end
+Plan.ItemName = ItemName
+
+local function AddDeeds(src, t0, t1, list)
+    local runs = {}
+    for _, d in ipairs(list or {}) do
+        if type(d) == "table" and d.t and d.t >= t0 and d.t <= t1 then
+            local o
+            if d.k == "run" and d.kind ~= "peek" then
+                o = { kind = "run", t = d.t, stop = math.max(d.t, d.stop or d.t), z = d.z, n = d.name, dg = d.dg,
+                    count = d.bosses or 0, last = d.last, deaths = d.deaths or 0, bosses = {} }
+                src.inside[#src.inside + 1] = o
+                runs[#runs + 1] = o
+            elseif d.k == "lvl" and d.lvl then
+                o = { kind = "lvl", t = d.t, z = d.z, lvl = d.lvl }
+            elseif d.k == "gear" and d.item then
+                o = { kind = "gear", t = d.t, z = d.z, n = ItemName(d.item), link = d.item, q = d.q, slot = d.slot,
+                    ilvl = d.ilvl, was = d.oldIlvl, id = d.id }
+            elseif d.k == "roll" and d.item then
+                o = { kind = "roll", t = d.t, z = d.z, n = ItemName(d.item), link = d.item, roll = d.roll, how = d.kind, dg = d.dg, q = d.q, id = d.id }
+            elseif d.k == "quest" then
+                o = { kind = "quest", t = d.t, z = d.z, n = d.name, quiet = true }
+            end
+            if o then src.deeds[#src.deeds + 1] = o end
+        end
+    end
+    -- a boss goes on its run's card, in the order they fell
+    for _, d in ipairs(list or {}) do
+        if type(d) == "table" and d.k == "boss" and d.t then
+            for _, r in ipairs(runs) do
+                if d.t >= r.t and d.t <= r.stop + 5 and (not d.dg or d.dg == r.dg) then
+                    r.bosses[#r.bosses + 1] = { n = d.name, t = d.t }
+                    break
+                end
+            end
+        end
+    end
+end
+
+-- Battleground matches (Battle.lua's store): from entry to the end.
+local function AddMatches(src, t0, t1)
+    local b = ns.Battle and ns.Battle.Store and ns.Battle.Store()
+    for _, m in ipairs(b and b.matches or {}) do
+        if type(m) == "table" and m.at and m.at >= t0 and m.at <= t1 then
+            local f = ns.Battle.BY and ns.Battle.BY[m.bg]
+            local stop = m.over or (m.at + (m.len or 0) + 120)
+            local o = { kind = "bg", t = m.at, stop = math.max(m.at, stop), n = f and f.name or "A battleground",
+                bg = m.bg, res = m.res, honor = m.honor, score = m.score, len = m.len, tl = m.tl }
+            src.inside[#src.inside + 1] = o
+            src.deeds[#src.deeds + 1] = o
+        end
+    end
+end
+
+local function Deeds(src, c, t0, t1)
+    if c and c.deeds then -- a campaign that brought its own (sent by a friend)
+        AddDeeds(src, t0, t1, c.deeds)
+        return
+    end
+    if c and not Own(c) then return end
+    AddDeeds(src, t0, t1, ns.Deeds and ns.Deeds.Between and ns.Deeds.Between(t0, t1))
+    AddMatches(src, t0, t1)
+end
+
 local function Day(t) return (date("%d %B", t):gsub("^0", "")) end
 
 -- A campaign's own path.
 function Plan.FromCampaign(c)
-    local src = { strokes = {}, events = {}, trips = c.trips or {}, title = "The campaign of " .. Day(c.start), day = Day(c.start) }
+    local src = { strokes = {}, events = {}, deeds = {}, inside = {}, trips = c.trips or {},
+        title = "The campaign of " .. Day(c.start), day = Day(c.start) }
     for _, s in ipairs(Path.Read(c)) do
         local p = {}
         for i = 1, #s.pts, 3 do p[#p + 1] = { s.pts[i], s.pts[i + 1], s.pts[i + 2] } end
         src.strokes[#src.strokes + 1] = { z = s.map, k = s.k, p = p }
     end
     AddEvents(src.events, c, 0)
+    Deeds(src, c, c.start or 0, c.stop or time())
     return src
 end
 
 -- The last hours, across campaigns, from the trail (24 hours at most).
 function Plan.FromRecent(hours)
     local since = time() - hours * 3600
-    local src = { strokes = {}, events = {}, trips = {}, day = Day(time()),
+    local src = { strokes = {}, events = {}, deeds = {}, inside = {}, trips = {}, day = Day(time()),
         title = hours == 1 and "The last hour" or ("The last %d hours"):format(hours) }
     for mapID, z in pairs(db.maps) do
         for _, list in ipairs({ z.strokes or {}, z.runs or {} }) do
@@ -134,6 +214,7 @@ function Plan.FromRecent(hours)
         AddEvents(src.events, c, since)
         for _, trip in ipairs(c.trips or {}) do if trip[1] >= since then src.trips[#src.trips + 1] = trip end end
     end
+    Deeds(src, nil, since, time())
     return src
 end
 
@@ -225,9 +306,19 @@ end
 
 -- Between stroke a and the next, b: what happened. kind is nil for an
 -- ordinary join. A ride marks the part of each stroke spent on deck.
-local function Hop(a, b, trips, stay)
+-- The inside span (a run or a match) begun in the gap between two strokes.
+local function Within(inside, t0, t1)
+    for _, r in ipairs(inside or {}) do
+        if r.t >= t0 - 30 and r.t <= t1 then return r end
+    end
+end
+
+local function Hop(a, b, trips, stay, inside)
     local A, B = a.p[#a.p], b.p[1]
     local h = { A = A, B = B, gap = B[3] - A[3], from = a.z, to = b.z }
+    h.inside = Within(inside, A[3], B[3])
+    -- the run's or match's card covers the gap; out by hearth is still a jump
+    if h.inside and not (Dist(A, B) > FAR and not stay) then return h end
     if Dist(A, B) > FAR and not stay then
         local spell = Cast(trips, A[3], B[3])
         if spell then
@@ -274,7 +365,14 @@ function Plan.Time(S, u) return Find(S.K, u, 1, 2) end
 function Plan.When(S, t) return Find(S.K, t, 2, 1) end
 
 local LONG = { zeppelin = 3.4, boat = 3.4, hearth = 2.2, teleport = 2.2, spirit = 0.9, later = 1.15 }
-local HOLD = { kill = 1.25, death = 1.7, fall = 0.95 }
+local HOLD = { kill = 1.25, death = 1.7, fall = 0.95, lvl = 1.7, gear = 1.5, roll = 1.4, bg = 3.2 }
+Plan.HOLD = HOLD
+-- a run's card stays longer for each boss it names
+local function Hold1(e)
+    if e.kind == "run" then return 2.6 + 0.55 * min(5, #e.bosses) end
+    return HOLD[e.kind] or 0
+end
+Plan.Hold1 = Hold1
 
 -- src: from FromCampaign / FromRecent. stay: a map to stay on, or nil to
 -- follow. Returns the plan, or nil when there's nothing to show.
@@ -309,12 +407,46 @@ function Plan.Build(src, stay)
     end
     table.sort(S.ev, function(a, b) return a.t < b.t end)
     local ev, st = S.ev, S.st
+    -- deeds, where the trail was when they happened (a run or match: the
+    -- door you went in by, the last step before it)
+    S.deeds = {}
+    for _, e in ipairs(src.deeds or {}) do
+        if (not stay or e.z == stay) and e.t >= S.st[1].p[1][3] - 60 then
+            local o = { deed = true }
+            for k, v in pairs(e) do o[k] = v end
+            S.deeds[#S.deeds + 1] = o
+        end
+    end
+    table.sort(S.deeds, function(a, b) return a.t < b.t end)
     -- open as you set out, not on an evening's shopping
     if not stay then
         local first
+        local soon = math.min(ev[1] and ev[1].t or 1e12, S.deeds[1] and S.deeds[1].t or 1e12)
         for i, s in ipairs(st) do if #s.p > 4 and not CITY[s.z] then first = i break end end
-        while first and first > 2 and not (ev[1] and ev[1].t < st[2].p[1][3]) do table.remove(st, 1) first = first - 1 end
+        while first and first > 2 and not (soon < st[2].p[1][3]) do table.remove(st, 1) first = first - 1 end
     end
+    for _, e in ipairs(S.deeds) do
+        local q, o = st[1].p[1], nil
+        for _, s in ipairs(st) do
+            if s.p[1][3] > e.t then break end
+            for _, r in ipairs(s.p) do
+                if r[3] > e.t then break end
+                if r[1] ~= q[1] or r[2] ~= q[2] then o = q end
+                q = r
+            end
+        end
+        e.px, e.py = q[1], q[2]
+        -- the way the trail ran there: medallions close together fan out along it
+        local dx, dy = o and q[1] - o[1] or 1, o and q[2] - o[2] or 0
+        local l = sqrt(dx * dx + dy * dy)
+        if l < 1e-6 then dx, dy, l = 1, 0, 1 end
+        e.dx, e.dy = dx / l, dy / l
+    end
+    -- what stops the clock: fights, and the deeds that aren't quiet
+    local stops = {}
+    for _, e in ipairs(ev) do stops[#stops + 1] = e end
+    for _, e in ipairs(S.deeds) do if not e.quiet then stops[#stops + 1] = e end end
+    table.sort(stops, function(a, b) if a.t ~= b.t then return a.t < b.t end return (a.deed and 1 or 0) < (b.deed and 1 or 0) end)
 
     local foot = 0
     for _, s in ipairs(st) do
@@ -347,21 +479,24 @@ function Plan.Build(src, stay)
     end
     local function Hold(sec, t) u = u + sec K[#K + 1] = { u, t } end
     local nextEv = 1
-    local function Fire(untilT)
-        while ev[nextEv] and ev[nextEv].t <= untilT do
-            local e = ev[nextEv]
+    local function Fire(untilT, gap)
+        while stops[nextEv] and stops[nextEv].t <= untilT do
+            local e = stops[nextEv]
             nextEv = nextEv + 1
             local t = K[#K][2]
-            if e.t > t then Go(t, e.t, 60) end
+            -- a deed off the trail (inside a run, between strokes): no
+            -- walking pace across the gap, the clock jumps to it
+            if e.t > t then if e.deed and gap then Hold(0.12, e.t) else Go(t, e.t, 60) end end
             e.u = u
-            Hold(HOLD[e.kind] * brisk, max(t, e.t))
+            Hold(e.deed and Hold1(e) or HOLD[e.kind] * brisk, max(t, e.t))
+            e.u1 = u
         end
     end
     -- the trips first: a ride is only known once both its strokes have been
     -- looked at, and it sets the pace of each
     for i, s in ipairs(st) do
         if i > 1 then
-            local h = Hop(st[i - 1], s, src.trips, stay)
+            local h = Hop(st[i - 1], s, src.trips, stay, src.inside)
             if h.kind then S.hops[#S.hops + 1] = h end
         end
         s.home = not stay and s.p[1][3] > lastFight + 240 -- the quiet way home goes quicker
@@ -372,7 +507,7 @@ function Plan.Build(src, stay)
         local t0, t1 = s.p[1][3], s.p[#s.p][3]
         if i > 1 then
             local h = hops[s.p[1]]
-            Fire(t0)
+            Fire(t0, true)
             local from = u
             if h then
                 Hold(LONG[h.kind], max(t0, K[#K][2]))
@@ -387,18 +522,21 @@ function Plan.Build(src, stay)
             top = function(t) return t >= r0 and t <= r1 and 70 or usual end
         end
         local t = max(t0, K[#K][2])
-        while ev[nextEv] and ev[nextEv].t <= t1 do
-            local e = ev[nextEv]
+        while stops[nextEv] and stops[nextEv].t <= t1 do
+            local e = stops[nextEv]
             if e.t > t then Go(t, e.t, top) end
             Fire(e.t)
             t = max(t, e.t)
         end
         if t1 > t then Go(t, t1, top) end
     end
-    Fire(1e12)
+    Fire(1e12, true)
     S.over = u               -- the story ends; the end card follows
     Hold(3.2, K[#K][2])
     S.K, S.len = K, u
+    for _, e in ipairs(S.deeds) do
+        if not e.u then e.u = Plan.When(S, e.t) e.u1 = e.u end
+    end
 
     -- the score, the streak, and who you keep meeting
     local k, d, run, fell, vs = 0, 0, 0, 0, {}
@@ -562,8 +700,14 @@ function Plan.Film(S)
             shots[#shots + 1] = { a = a, b = b, lx = e.px, ly = e.py, x0 = e.px, x1 = e.px, y0 = e.py, y1 = e.py }
         end
     end
+    -- a deed's card: the camera comes in on the spot and holds there (no
+    -- letterbox; that's for fights)
+    local looks = {}
+    for _, e in ipairs(S.deeds or {}) do
+        if not e.quiet then looks[#looks + 1] = { a = e.u - 0.9, b = e.u1, x = e.px, y = e.py, w = (e.kind == "run" or e.kind == "bg") and 1300 or 1800 } end
+    end
     local stay = S.stay and Plan.Rect(S.stay)
-    local at = 1
+    local at, lk = 1, 1
     for i = 1, n do
         local u, p = (i - 1) * STEP, P[i]
         local x0, x1, y0, y1 = p.x, p.x, p.y, p.y
@@ -587,6 +731,9 @@ function Plan.Film(S)
             F[i] = 1
         else
             F[i] = 0
+            while looks[lk] and looks[lk].b < u do lk = lk + 1 end
+            local o = looks[lk]
+            if o and u >= o.a then x, y, w = o.x, o.y, o.w end
         end
         if stay then
             w = min(w, stay.w * 0.94)

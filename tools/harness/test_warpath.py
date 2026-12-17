@@ -4072,19 +4072,20 @@ class CampaignsPage(unittest.TestCase):
     def test_the_sheet_scrolls_fades_and_keeps_its_size(self):
         w, P = self.wow, self.P
         S = f"{P}.sheet"
-        # six rows in four zones: 320 px of content in a 272 px window
+        # six rows in four zones: 320 px of content in a 214 px window
         self.assertEqual(w.eval(f"{S}.content"), 320)
-        self.assertEqual(w.eval(f"{S}:Range()"), 54)   # 3.9.0: the window 6 px shorter (spacing rules)
+        # 3.9.0: the window 6 px shorter (spacing rules), then 52 more for the deeds' 8-row Reckoning
+        self.assertEqual(w.eval(f"{S}:Range()"), 106)
         self.assertTrue(w.eval(f"{S}.bar:IsShown()"), "the bar shows while the deeds overflow")
         self.assertEqual(w.eval(f"{P}.zones[1]:GetAlpha()"), 1, "no fade at the top before scrolling")
-        for _ in range(3):          # 3 x 26 px: past the end, held there
+        for _ in range(5):          # 5 x 26 px: past the end, held there
             w.run(f"{S}.frame:GetScript('OnMouseWheel')({S}.frame, -1)")
-        self.assertEqual(w.eval(f"{S}.scroll"), 54, "the wheel scrolls, never past the end")
+        self.assertEqual(w.eval(f"{S}.scroll"), 106, "the wheel scrolls, never past the end")
         self.assertLess(w.eval(f"{P}.zones[1]:GetAlpha()"), 1, "scrolled: the top fades")
         self.assertEqual(w.eval(f"{P}.rows[6]:GetAlpha()"), 1, "at the end: nothing below to fade into")
         self.paint()
         paper = sheet_box(self.wow, S)
-        self.assertAlmostEqual(paper[3] - paper[1], 293, delta=0.5, msg="the frame never changes size")
+        self.assertAlmostEqual(paper[3] - paper[1], 241, delta=0.5, msg="the frame never changes size")   # 3.9.0 deeds: 52 px shorter
         # a short night: no bar, no fades, same sheet
         w.run("for i = 2, 6 do __H.ref.kl[i] = nil end ns.Chron.Render()")
         self.assertFalse(w.eval(f"{S}.bar:IsShown()"))
@@ -7203,6 +7204,9 @@ class ArtTextures(unittest.TestCase):
             **{"etch-emb-%s.tga" % k: (256, 256) for k in ("skull", "blades", "horn", "banner", "shield")},
             # 3.9.0 Horde and Alliance flavour (sigils, title strips)
             "faction.tga": (512, 512),
+            # 3.9.0 campaign deeds: the ink glyphs on a campaign page's deed rows
+            **{"deed-%s.tga" % k: (32, 32) for k in ("gate", "gear", "level", "banner")},
+            "compass.tga": (64, 64),     # 3.9.0 the Atlas map's compass rose (Atlas and My Travels)
             "gilt.tga": (512, 128),         # 3.9.0 gold-leaf titles: the initial's ground and frame (6k)
             "corner.tga": (512, 256),       # 3.9.0 hover flourish at a lifted card's corners (tools/art/corners.py)
             # 3.9.0 Battlegrounds pages (medals, laurels, field emblems)

@@ -173,6 +173,18 @@ function H.Build(stage, L)
     -- the words that land, over everything
     local panels = Layer(23)
     V.stats, V.roll = Panel(panels), Panel(panels)
+    V.bosses = Panel(panels) -- a run's bosses, beside the door (art director: a plate so they read over any map)
+    V.pileLayer = panels
+    V.pileBtns = {}
+    V.toast = Panel(panels) -- a gear or roll moment: the game's loot-won toast
+    -- a moment's art (Joe, round 2: a dungeon's emblem, the field's, a quest's
+    -- "?", the loot toast's icon): glow under, plate, emblem, light over
+    local moments = Layer(24)
+    V.mGlow = Pool(moments, "tex", "BACKGROUND", 0, "ADD")
+    V.mBack = Pool(moments, "tex", "BORDER", 0)
+    V.mArt = Pool(moments, "tex", "ARTWORK", 0)
+    V.mTop = Pool(moments, "tex", "ARTWORK", 2)
+    V.mShine = Pool(moments, "tex", "OVERLAY", 0, "ADD")
     local marks = Layer(25)
     V.marks = Pool(marks, "tex", "OVERLAY")
     V.rows = Pool(marks, "tex", "ARTWORK")
@@ -307,6 +319,415 @@ local function Trip(me, u, X, Y, SH)
     V.white = max(V.white, 1 - abs(f - 0.5) * 14)
     V.whiteCol = hearth and "#c9ffe6" or "#ead6ff"
     Card(hearth and "HEARTHSTONE" or "TELEPORTED", trip)
+end
+
+-- A deed while the clock stands for it (3.9.0): a card at the foot, as a
+-- trip's is, and for a dungeon run its bosses beside the door, one by one.
+local SLOT = { [1] = "head", [2] = "neck", [3] = "shoulders", [5] = "chest", [6] = "waist", [7] = "legs",
+    [8] = "feet", [9] = "wrists", [10] = "hands", [11] = "ring", [12] = "ring", [13] = "trinket", [14] = "trinket",
+    [15] = "back", [16] = "main hand", [17] = "off hand", [18] = "ranged" }
+local function HM(s) s = max(0, floor(s / 60 + 0.5)) return ("%d:%02d"):format(floor(s / 60), s % 60) end
+local function LinkHex(link)
+    local c = type(link) == "string" and link:match("|c%x%x(%x%x%x%x%x%x)")
+    return c and ("#" .. c:lower()) or "#ffd100"
+end
+local function Joined(bits) return table.concat(bits, DOT) end
+H.HM, H.LinkHex = HM, LinkHex
+
+-- The card's two lines for a deed: big, its colour, small.
+function H.DeedWords(e)
+    local bits = {}
+    if e.kind == "run" then
+        bits[1] = Span(max(60, e.stop - e.t)) .. " inside"
+        local n = #e.bosses > 0 and #e.bosses or e.count or 0
+        if n > 0 then bits[#bits + 1] = n == 1 and "1 boss" or (n .. " bosses") end
+        local last = e.bosses[#e.bosses] and e.bosses[#e.bosses].n or e.last
+        if last then bits[#bits + 1] = last .. " slain" end
+        if (e.deaths or 0) > 0 then bits[#bits + 1] = e.deaths == 1 and "1 fall" or (e.deaths .. " falls") end
+        return (e.n or "A dungeon"):upper(), "#ffd100", Joined(bits)
+    elseif e.kind == "bg" then
+        local sc = type(e.score) == "table" and e.score[1] and e.score[2] and (" " .. e.score[1] .. " to " .. e.score[2]) or ""
+        bits[1] = e.res == "won" and ("Won" .. sc) or e.res == "lost" and ("Lost" .. sc) or "Left early"
+        if (e.len or 0) > 0 then bits[#bits + 1] = Span(max(60, e.len)) end
+        if (e.honor or 0) > 0 then bits[#bits + 1] = floor(e.honor + 0.5) .. " honour" end
+        return (e.n or "A battleground"):upper(), "#ffd100", Joined(bits)
+    elseif e.kind == "lvl" then
+        return "LEVEL " .. e.lvl, "#ffd100", "Reached in " .. Name(e.z)
+    elseif e.kind == "gear" then
+        bits[1] = "Kept on"
+        if SLOT[e.slot] then bits[#bits + 1] = SLOT[e.slot] end
+        if e.ilvl then bits[#bits + 1] = "item level " .. e.ilvl .. (e.was and (", was " .. e.was) or "") end
+        return e.n or "New gear", LinkHex(e.link), Joined(bits)
+    elseif e.kind == "roll" then
+        local how = e.how == "greed" and "greed" or "need"
+        return e.n or "Loot", LinkHex(e.link), e.roll and ("Won on a " .. how .. " roll of " .. e.roll) or "Won on a roll"
+    end
+end
+
+-- More than four deeds on one spot show as one medallion with a count
+-- (ReplayDraw's declutter); hovering it lists them all.
+local Emblem, Toast, Quests
+
+local function PileTip(self)
+    local list = self.list
+    if not list then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(#list .. " here", 1, 0.82, 0)
+    for _, m in ipairs(list) do
+        local e = m.e
+        if e.quiet then
+            GameTooltip:AddLine("Quest turned in: " .. (e.n or "a quest"), 0.9, 0.85, 0.75)
+        else
+            local big, _, small = H.DeedWords(e)
+            if big then GameTooltip:AddDoubleLine(big, small or "", 1, 1, 1, 0.75, 0.72, 0.65) end
+        end
+    end
+    GameTooltip:Show()
+end
+
+local function Piles()
+    local piles = D.piles or {}
+    for i, pile in ipairs(piles) do
+        local b = V.pileBtns[i]
+        if not b then
+            b = CreateFrame("Button", nil, V.pileLayer)
+            b:SetScript("OnEnter", PileTip)
+            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            V.pileBtns[i] = b
+        end
+        b.list = pile.list
+        Place(b, pile.x - pile.s / 2, pile.y - pile.s / 2, pile.s, pile.s)
+        Say("+" .. pile.n, pile.x + pile.s * 0.5 + 2, pile.y + pile.s * 0.45, 14, "#ffd100", 1, 1, "l")
+    end
+    for i = #piles + 1, #V.pileBtns do V.pileBtns[i]:Hide() end
+end
+H._Piles = Piles
+
+
+---------------------------------------------------------------------------
+-- Moments (Joe, round 2): each deed pops with art of its own
+---------------------------------------------------------------------------
+
+local GOLD = "#ffd100"
+-- a spring: 0 at a = 0, past 1, settling on 1
+local function Pop(a, fx)
+    if not fx then return 1 end
+    if a <= 0 then return 0 end
+    return 1 - exp(-a * 9) * cos(a * 15)
+end
+local function Tex(pool, file, x, y, w, h, r, g, b, al, l, rr, t, bb)
+    local t0 = Take(pool)
+    if file == "color" then
+        t0:SetColorTexture(r, g, b, C01(al or 1))
+        t0:SetVertexColor(1, 1, 1, 1)
+    else
+        t0:SetTexture(file)
+        t0:SetVertexColor(r or 1, g or 1, b or 1, C01(al or 1))
+    end
+    t0:SetTexCoord(l or 0, rr or 1, t or 0, bb or 1)
+    t0:SetRotation(0)
+    Box(t0, pool.f, x, y, w, h)
+    return t0
+end
+H._Pop = Pop
+
+-- light: a soft gold glow, and a ring that runs out from it, at a
+local function Burst(x, y, a, reach, al, r0, g0, b0)
+    if a < 0 or a > 0.9 then return end
+    r0, g0, b0 = r0 or 1, g0 or 0.8, b0 or 0.3
+    local r = reach * (0.35 + 0.65 * (1 - exp(-a * 5)))
+    Tex(V.mShine, ART .. "ring", x, y, r * 2, r * 2, r0, min(1, g0 + 0.06), min(1, b0 + 0.1), al * (1 - a / 0.9))
+    Tex(V.mGlow, C.TEX_DOT, x, y, reach * 2.2, reach * 2.2, r0, g0, b0, al * 0.9 * (1 - a / 0.9))
+end
+-- Dungeons read green, battlegrounds red (Joe, round 2): a green-enamel
+-- roundel and a red-enamel war shield, each with light of its colour
+local PLATE = {
+    run = { art = "plate-dg", glow = { 0.35, 1, 0.5 }, dy = 0 },
+    bg = { art = "plate-bg", glow = { 1, 0.3, 0.2 }, dy = -8 },
+}
+
+-- What each emblem is: a dungeon's own (Dungeons tab art, style guide 6e),
+-- a battleground's lore emblem (the Fields cards'), on its plate.
+local FIELD = { AB = 0, WSG = 1, AV = 2, DI = 3 }
+local function DungeonArt(dg)
+    local DG = ns.ChronDungeons
+    if not (DG and DG.LIST and DG.CARD) then return end
+    for _, d in ipairs(DG.LIST) do
+        if d.id == dg then return DG.CARD[d.art] end
+    end
+end
+H._DungeonArt = DungeonArt
+
+local function Side()
+    local s = UnitFactionGroup and UnitFactionGroup("player")
+    return s == "Alliance" and "Alliance" or "Horde"
+end
+
+-- The emblem above a run's or a match's card: it springs up as you go in,
+-- and flares again as the last boss falls (a run) or as a match is won.
+Emblem = function(e, a, al, cx, cy, fx)
+    local R = 128
+    local s = Pop(a, fx)
+    local pl = PLATE[e.kind]
+    local gr, gg, gb = pl.glow[1], pl.glow[2], pl.glow[3]
+    if fx then Burst(cx, cy, a, 150, al, gr, gg, gb) end
+    Tex(V.mGlow, C.TEX_DOT, cx, cy, R * 2.2, R * 2.2, gr, gg, gb, al * 0.45)
+    local flare
+    if e.kind == "run" then
+        local n = #e.bosses
+        flare = n > 0 and (0.35 + (min(5, n) - 1) * 0.5) or nil
+    else
+        flare = e.res == "won" and 0.6 or nil
+    end
+    if fx and flare then Burst(cx, cy, a - flare, 190, al, gr, gg, gb) end
+    if e.kind == "bg" then
+        -- the two sides' banners either side: the winner's up, the loser's faint
+        local me = Side()
+        local them = me == "Horde" and "Alliance" or "Horde"
+        local win = e.res == "won" and me or e.res == "lost" and them or nil
+        for i, side in ipairs({ me, them }) do
+            local up = side == win or not win
+            local bs = (up and 112 or 92) * s
+            local bx = cx + (i == 1 and -1 or 1) * (R * 0.5 + 62)
+            local t = Take(V.mBack)
+            if ns.Book and ns.Book.SetSigil(t, side) then
+                local v = up and 1 or 0.5 -- the loser's hangs dimmed
+                t:SetVertexColor(v, v, v, al * (up and 1 or 0.85))
+                t:SetRotation(0)
+                Box(t, V.mBack.f, bx, cy + (up and -6 or 8), bs, bs)
+            end
+        end
+    end
+    local r = R * s
+    Tex(V.mArt, ART .. pl.art, cx, cy, r, r, 1, 1, 1, al)
+    cy = cy + pl.dy * s
+    local em = r * 0.58
+    if e.kind == "run" then
+        local c = DungeonArt(e.dg)
+        if c then
+            Tex(V.mTop, c.file, cx, cy, em, em, 1, 1, 1, al, c.x / c.sw, (c.x + c.w) / c.sw, c.y / c.sh, (c.y + c.h) / c.sh)
+        else
+            Tex(V.mTop, ART .. "deeds", cx, cy, em, em, 1, 1, 1, al, 0, 1 / 8, 0, 1)
+        end
+    else
+        local col = FIELD[e.bg]
+        if col then
+            Tex(V.mTop, ns.Book.ART .. "fields", cx, cy, em * 1.1, em * 1.1, 1, 1, 1, al, col / 8, (col + 1) / 8, 0, 0.5)
+        else
+            Tex(V.mTop, ART .. "deeds", cx, cy, em, em, 1, 1, 1, al, 1 / 8, 2 / 8, 0, 1)
+        end
+    end
+end
+
+-- Gear kept or a roll won: the game's loot-won toast. A dark plate, the
+-- item's icon in its quality's colour, what happened over its name.
+local QUALITY = { [0] = "#9d9d9d", "#ffffff", "#1eff00", "#0070dd", "#a335ee", "#ff8000" }
+local function Icon(e)
+    local id = e.id
+    local f = id and ((C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)) or (GetItemIcon and GetItemIcon(id)))
+    return f or "Interface\\Icons\\INV_Misc_QuestionMark"
+end
+Toast = function(e, a, al, SH, fx)
+    local slide = fx and (1 - Ease(a * 4)) * 26 or 0
+    local col = e.q and QUALITY[e.q] or LinkHex(e.link)
+    local head, foot
+    if e.kind == "roll" then
+        head = "YOU WON"
+        foot = e.roll and ((e.how == "greed" and "Greed" or "Need") .. " roll of " .. e.roll) or "Won on a roll"
+    else
+        head = "NEW GEAR" .. (SLOT[e.slot] and (DOT .. SLOT[e.slot]:upper()) or "")
+        foot = e.ilvl and ("Item level " .. e.ilvl .. (e.was and (", was " .. e.was) or "")) or "Kept"
+    end
+    local name = e.n or "Loot"
+    local w = max(300, Width(name, 18) + 120, Width(head, 12) + 120)
+    local h = 76
+    local x0, y0 = W / 2 - w / 2, SH - 150 + slide
+    Place(V.toast, x0, y0, w, h)
+    V.toast:SetAlpha(al)
+    -- the icon: a square in the quality's colour, the item's picture in it
+    local ix, iy, is = x0 + 14 + 26, y0 + h / 2, 52
+    local r, g, b = Hex(col)
+    Tex(V.mGlow, C.TEX_DOT, ix, iy, is * 2.4, is * 2.4, r, g, b, al * (fx and (0.35 + 0.5 * exp(-a * 2.5)) or 0.35))
+    Tex(V.mBack, "color", ix, iy, is + 4, is + 4, r, g, b, al)
+    local t = Take(V.mArt)
+    t:SetTexture(Icon(e))
+    t:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    t:SetVertexColor(1, 1, 1, C01(al))
+    t:SetRotation(0)
+    Box(t, V.mArt.f, ix, iy, is, is)
+    local tx = ix + is / 2 + 14
+    Say(head, tx, y0 + 20, 12, GOLD, al, 1, "l")
+    Say(name, tx, y0 + 41, 18, col, al, 1, "l")
+    Say(foot, tx, y0 + 61, 13, "#efe2c2", al, 1, "l")
+    -- the shine runs across it once, as it lands
+    if fx and a > 0.15 and a < 0.8 then
+        local p = (a - 0.15) / 0.65
+        Tex(V.mShine, ART .. "soft", x0 + w * p, y0 + h / 2, 70, h * 1.3, 1, 0.92, 0.65, al * 0.55 * sin(p * 3.1416))
+    end
+end
+
+-- A quest turned in: the game's gold "?" springs up over its seal, the
+-- quest's name under it, then it drops into the seal.
+local QUEST_FOR = 1.5
+local QGAP, QLINES = 0.4, 3
+-- Quests in quick succession (Joe, round 4): each still gets its own pop
+-- and its own line, like the game's scrolling combat text. A quest that comes
+-- while one is showing waits its turn, QGAP behind it; the lines stack, the
+-- newest at the bottom, the oldest sliding up and out past QLINES.
+local function Chains(S)
+    if V.qFor == S then return V.qChains end
+    local chains, chain, last = {}, nil, nil
+    for _, e in ipairs(S.deeds or {}) do
+        if e.quiet then
+            local su = e.u
+            if last and e.u < last + QUEST_FOR then
+                su = max(e.u, last + QGAP)
+            else
+                chain = {}
+                chains[#chains + 1] = chain
+            end
+            chain[#chain + 1] = { e = e, su = su }
+            last = su
+        end
+    end
+    -- one moment at a time: a louder deed cuts a run of quests short
+    for _, c in ipairs(chains) do
+        c.lim = c[#c].su + QUEST_FOR
+        for _, d in ipairs(S.deeds) do
+            if not d.quiet and d.u >= c[1].e.u then c.lim = min(c.lim, d.u) break end
+        end
+    end
+    V.qFor, V.qChains = S, chains
+    return chains
+end
+H._Chains = Chains
+
+Quests = function(S, u, X, Y, SH, fx)
+    local chain
+    for _, c in ipairs(Chains(S)) do
+        if c[1].su <= u and u < c.lim then chain = c break end
+    end
+    if not chain then return end
+    local shown, newest = {}, nil
+    for _, q in ipairs(chain) do
+        if q.su <= u and u < q.su + QUEST_FOR then shown[#shown + 1] = q end
+        if q.su <= u then newest = q end
+    end
+    if not newest then return end
+    -- over the spot where it was handed in (you were there), not its fanned seal
+    local pos = { x = X + newest.e.px * V.k, y = Y + newest.e.py * V.k - 14 }
+    local out = C01((chain.lim - u) / 0.25)
+    local a = u - newest.su
+    -- the "?": pops again for each quest, and drops into its seal after the last
+    local last = newest == chain[#chain] and #shown <= 1
+    local into = (last and chain.lim >= newest.su + QUEST_FOR) and C01((a - (QUEST_FOR - 0.3)) / 0.3) or 0
+    local s = Pop(a, fx) * (1 - 0.8 * into)
+    -- the "?" lifts as the stack under it grows, so the lines stay clear of
+    -- it and of you (art director)
+    local from = max(1, #shown - QLINES + 1)
+    local rows = #shown - from + 1 + (from > 1 and 1 or 0)
+    -- (it eases up over the new line's first 0.12 s, with the lines' slide)
+    local lift = 22 * max(0, rows - 1) - ((fx and rows > 1 and #shown <= QLINES) and 22 * (1 - Ease(a * 8)) or 0)
+    -- the whole stack stands above the seal (and you): its last line 30 px over it
+    local x, y = pos.x, pos.y - (92 + lift) * (1 - into)
+    -- one "?" for each quest on show, side by side, never on top of each
+    -- other (Joe): the newest pops in on the right, the others move over
+    -- for it and settle smaller
+    local nq = #shown - from + 1
+    local step = 58
+    local glide = fx and step / 2 * (1 - Ease(a * 7)) or 0
+    for k = from, #shown do
+        local q = shown[k]
+        local i = k - from -- 0 .. nq - 1
+        local qx = Clamp(x, 170, W - 170) + (i - (nq - 1) / 2) * step + (nq > 1 and glide or 0)
+        if q == newest then
+            if fx then Burst(qx, y, a, 46, 0.8 * out) end
+            Tex(V.mTop, ART .. "quest", qx, y, 64 * s, 64 * s, 1, 1, 1, (1 - into * 0.7) * out)
+        else
+            local qa = u - q.su
+            local fade = Ease((QUEST_FOR - qa) * 4)
+            -- it steps down to its smaller size as the new one comes, with the glide
+            local just = (fx and k == #shown - 1) and (1 - Ease(a * 7)) or 0
+            local qs = 48 + 16 * just
+            Tex(V.mTop, ART .. "quest", qx, y + 4 * (1 - just), qs, qs, 1, 1, 1, (0.8 + 0.2 * just) * fade * out)
+        end
+    end
+    -- the lines, under the "?": the newest lands big and snaps to size
+    local tx = Clamp(x, 170, W - 170)
+    local more = from - 1
+    local slide = (#shown > QLINES and fx) and 22 * (1 - Ease(a * 8)) or 0
+    local row = 0
+    if more > 0 then
+        Say("+" .. more .. " more", tx, y + 62 + slide, 14, "#efe2c2", out, 1, "c", nil, "THICKOUTLINE")
+        row = 1
+    end
+    for k = from, #shown do
+        local q = shown[k]
+        local qa = u - q.su
+        -- an older line keeps its full outline; it dims by its colour, and
+        -- only goes in its last moment (art director: faded text vanished on light maps)
+        local wa = Ease(qa * 6) * Ease((QUEST_FOR - qa) * 8) * out
+        local crit = (fx and q == newest) and (1 + 1.1 * exp(-qa * 11)) or 1
+        local ly = y + 62 + row * 22 + slide
+        Say("Quest complete: " .. (q.e.n or "a quest"), tx, ly, q == newest and 20 or 16,
+            q == newest and GOLD or "#d8c27e", wa, crit, "c", nil, "THICKOUTLINE")
+        row = row + 1
+    end
+end
+
+local function Deed(S, u, X, Y, SH, fx)
+    V.toast:Hide()
+    Quests(S, u, X, Y, SH, fx)
+    local e
+    for _, d in ipairs(S.deeds or {}) do
+        if d.u > u then break end
+        if not d.quiet and u < (d.u1 or d.u) then e = d end
+    end
+    if not (e and e.kind == "run" and #e.bosses > 0) then V.bosses:Hide() end
+    if not e then return end
+    local a, dur = u - e.u, e.u1 - e.u
+    local cardA = Ease(a * 5) * Ease((dur - a) * 4)
+    if e.kind == "gear" or e.kind == "roll" then
+        Toast(e, a, cardA, SH, fx)
+        return
+    end
+    -- the moment happens where you are (Joe, round 3): its emblem over your
+    -- spot, its words with it, and they land like the game's crit text, big
+    -- then snapping to size
+    local ax, ay = X + e.px * V.k, Y + e.py * V.k
+    local crit = fx and (1 + 1.3 * exp(-a * 11)) or 1
+    local big, col, small = H.DeedWords(e)
+    if e.kind == "lvl" then
+        -- under the ding, rising a little as it lands
+        local ty = ay + 46 - (fx and 8 * Ease(a * 2) or 8)
+        Say(big, ax, ty, 34, col, cardA, crit, "c")
+        Say(small, ax, ty + 30, 17, "#efe2c2", cardA * Ease((a - 0.15) * 5), 1, "c", nil, "THICKOUTLINE")
+        return
+    end
+    local cx = Clamp(ax, 196, W - 196)
+    local cy = Clamp(ay - 30, 96, SH - 240)
+    Emblem(e, a, cardA, cx, cy, fx)
+    Say(big, cx, cy + 92, 30, col, cardA, crit, "c")
+    Say(small, cx, cy + 122, 18, "#efe2c2", cardA * Ease((a - 0.15) * 5), 1, "c", nil, "THICKOUTLINE")
+    if e.kind == "run" and #e.bosses > 0 then
+        local n = min(5, #e.bosses)
+        local wide = 0
+        for i = 1, n do wide = max(wide, Width(e.bosses[i].n, 15)) end
+        local pw = 44 + wide + 22
+        -- beside the emblem, on whichever side has room
+        local x, y = cx + 64 + 18, cy - (n - 1) * 11
+        if x + pw > W - 8 then x = cx - 64 - 18 - pw end
+        x = x + 10
+        Place(V.bosses, x - 10, y - 19, pw, n * 22 + 12)
+        V.bosses:SetAlpha(cardA)
+        for i, b in ipairs(e.bosses) do
+            if i > 5 then break end
+            local ba = Ease((a - 0.35 - (i - 1) * 0.5) * 4) * Ease((dur - a) * 4)
+            local q = y + (i - 1) * 22
+            Say(HM(b.t - e.t), x + 34, q, 15, "#efe2c2", ba, 1, "r")
+            Say(b.n, x + 44, q, 15, i == #e.bosses and "#ffd100" or "#ffffff", ba, 1, "l")
+        end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -479,6 +900,8 @@ function H.Frame(S, u, o, f, stay, show)
         V.top:Hide() V.bottom:Hide()
     end
     Trip(me, u, o.X0, o.Y0, SH)
+    Deed(S, u, o.X0, o.Y0, SH, fx)
+    Piles()
     if e0 then Tell(e0, age, SH) end
     -- the zone's name as you arrive (following only)
     local m = o.map
@@ -504,15 +927,17 @@ function H.Frame(S, u, o, f, stay, show)
     -- the end's dark covers the panels too, under its own words
     V.endVeil:SetColorTexture(0.031, 0.02, 0.012, C01(V.dark))
     Done(V.motes) Done(V.bands) Done(V.marks) Done(V.rows) Done(V.pwords) Done(V.words)
+    for _, p in ipairs({ V.mGlow, V.mBack, V.mArt, V.mTop, V.mShine }) do Done(p) end
 end
 
 function H.Reset()
-    V.seen, V.names, V.namesAt = {}, nil, nil
+    V.seen, V.names, V.namesAt, V.qFor = {}, nil, nil, nil
 end
 
 function H.Clear()
-    for _, p in ipairs({ V.motes, V.bands, V.marks, V.rows, V.pwords, V.words }) do
+    for _, p in ipairs({ V.motes, V.bands, V.marks, V.rows, V.pwords, V.words, V.mGlow, V.mBack, V.mArt, V.mTop, V.mShine }) do
         if p then p.n = 0 Done(p) end
     end
-    if V.stats then V.stats:Hide() V.roll:Hide() end
+    if V.stats then V.stats:Hide() V.roll:Hide() V.bosses:Hide() V.toast:Hide() end
+    for _, b in ipairs(V.pileBtns or {}) do b:Hide() end
 end

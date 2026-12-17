@@ -11,7 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 MUTANTS = [
-    ("fights aren't held", "Hold(HOLD[e.kind] * brisk, max(t, e.t))", "Hold(0, max(t, e.t))"),
+    ("fights aren't held", "Hold(e.deed and Hold1(e) or HOLD[e.kind] * brisk, max(t, e.t))", "Hold(e.deed and Hold1(e) or 0, max(t, e.t))"),
     ("many fights drag", "min(1, 14 / max(1, #ev)) ^ 0.6", "1"),
     ("waiting isn't skipped", "elseif h.gap > 240 and not CITY[b.z] then", "elseif false then"),
     ("towers are unknown", "{ zeppelin = TOWERS, boat = DOCKS }", "{ boat = DOCKS }"),

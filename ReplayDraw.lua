@@ -699,6 +699,116 @@ local function DrawMarks(S, u, k, X0, Y0, e0, fx)
     end
 end
 
+-- Deeds (3.9.0): a gold-rimmed medallion where it happened, its glyph
+-- from Art/replay/deeds (a strip of 8 cells: run, bg, lvl, gear, roll,
+-- quest, boss, spare): tinted engravings on a gilt rim (style guide 6e).
+-- A quest is quiet: a small red wax seal, no rim, no drop, so a night of
+-- quests reads as a trail of seals.
+local CELL = { run = 0, bg = 1, lvl = 2, gear = 3, roll = 4, quest = 5, boss = 6 }
+D.CELL = CELL
+-- Declutter (art director, S6 "art never on other art"): deeds whose marks
+-- would touch (closer than their size) fan out along the trail with 4 px
+-- between them; more than 4 on one spot collapse into the newest, with a
+-- count ("+3") and the list on hover (ReplayHud). Seals follow the same rule.
+local GAP, PILE = 4, 4
+D.piles = {}
+local function DrawDeeds(S, u, k, X0, Y0, fx)
+    -- the marks showing at u, each at its anchor: a medallion stands 26 px
+    -- above its spot (so you, back at the door, don't cover it), a seal 14 px
+    local marks = {}
+    for _, e in ipairs(S.deeds or {}) do
+        if e.u > u then break end
+        local a = u - e.u
+        local s
+        if e.quiet then s = 18
+        else s = (u <= (e.u1 or e.u) + 0.4) and 40 or 26 end
+        marks[#marks + 1] = { e = e, a = a, s = s, x = X0 + e.px * k, y = Y0 + e.py * k - (e.quiet and 14 or 26) }
+    end
+    -- group marks whose anchors are closer than their size
+    local groups = {}
+    for _, m in ipairs(marks) do
+        local hit
+        for _, g in ipairs(groups) do
+            if g.quiet == (m.e.quiet or false) and abs(g.x - m.x) < max(g.s, m.s) and abs(g.y - m.y) < max(g.s, m.s) then hit = g break end
+        end
+        if hit then
+            hit.list[#hit.list + 1] = m
+            hit.s = max(hit.s, m.s)
+        else
+            groups[#groups + 1] = { x = m.x, y = m.y, s = m.s, quiet = m.e.quiet or false, list = { m } }
+        end
+    end
+    local piles, np = D.piles, 0
+    local done = {}
+    for _, g in ipairs(groups) do
+        local list = g.list
+        local first = list[1].e
+        if #list > PILE then
+            -- one medallion, the newest, and the rest behind a count
+            local m = list[#list]
+            m.x, m.y = g.x, g.y
+            done[#done + 1] = m
+            np = np + 1
+            local pile = piles[np] or {}
+            piles[np] = pile
+            pile.x, pile.y, pile.s, pile.n, pile.list = m.x, m.y, m.s, #list - 1, list
+        else
+            -- fan out along the trail, centred on the spot
+            local step = g.s + GAP
+            for i, m in ipairs(list) do
+                local off = (i - (#list + 1) / 2) * step
+                m.x, m.y = g.x + first.dx * off, g.y + first.dy * off
+                done[#done + 1] = m
+            end
+        end
+    end
+    for i = np + 1, #piles do piles[i] = nil end
+    -- groups next to each other: medallions first, then seals; a mark that
+    -- would touch one already placed takes the nearest clear place along the
+    -- trail, either way
+    table.sort(done, function(p, q)
+        if (p.e.quiet or false) ~= (q.e.quiet or false) then return not p.e.quiet end
+        return p.e.u < q.e.u
+    end)
+    local function Clash(m, x, y, upto)
+        for j = 1, upto do
+            local q = done[j]
+            local need = (m.s + q.s) / 2 + GAP
+            if abs(q.x - x) < need and abs(q.y - y) < need then return true end
+        end
+    end
+    for i, m in ipairs(done) do
+        local dx, dy = m.e.dx or 1, m.e.dy or 0
+        local step = m.s / 2 + GAP
+        local x0, y0 = m.x, m.y
+        for n = 0, 16 do
+            local off = (n % 2 == 1 and 1 or -1) * math.ceil(n / 2) * step
+            local x, y = x0 + dx * off, y0 + dy * off
+            if not Clash(m, x, y, i - 1) then m.x, m.y = x, y break end
+        end
+    end
+    D.marks = done
+    for _, m in ipairs(done) do
+        local e, x, y, a = m.e, m.x, m.y, m.a
+        if x > -40 and x < W + 40 and y > -40 and y < V.SH + 40 then
+            local t = Take(V.pins)
+            local c = CELL[e.kind] or 7
+            t:SetTexture(ART .. "deeds")
+            t:SetTexCoord(c / 8, (c + 1) / 8, 0, 1)
+            local s = m.s
+            if e.quiet then
+                -- a quest: a small red wax seal, quieter than the medallions
+                t:SetVertexColor(1, 1, 1, 0.7 * (fx and C01(a / 0.3) or 1))
+            else
+                s = s * Drop(a, 2.2, fx)
+                t:SetVertexColor(1, 1, 1, fx and C01(a / 0.06) or 1)
+            end
+            Box(t, V.pins.f, x, y, s, s)
+        end
+    end
+end
+D._DrawDeeds = DrawDeeds -- tests
+
 local function DrawYou(u, me, k, X0, Y0, e0, age, heat)
     local x, y = X0 + me.x * k, Y0 + me.y * k
     local h, port = me.h, me.h and (me.h.kind == "hearth" or me.h.kind == "teleport")
@@ -775,6 +885,56 @@ local function Sparks(x, y, a, n, color, seed, reach)
         t:SetVertexColor(cr, cg, cb, 1 - a / 0.8)
     end
 end
+
+-- A level gained: the game's "ding". A column of gold light goes up from
+-- you, rings run out at your feet and motes rise through it (Joe, round 2).
+local DING = 1.7
+local function DrawDing(S, u, me, k, X0, Y0, fx)
+    for _, e in ipairs(S.deeds or {}) do
+        if e.u > u then break end
+        local a = u - e.u
+        if e.kind == "lvl" and a < DING then
+            local x, y = X0 + me.x * k, Y0 + me.y * k
+            local al = fx and C01(a / 0.12) * C01((DING - a) / 0.5) or 1
+            local pulse = fx and (1 + 0.12 * sin(a * 12)) or 1
+            local H = 240 * (fx and Ease(a / 0.25) or 1)
+            -- the column, its core brighter (beam.tga: soft sides, fading up); it
+            -- rises from above you, so your arrow stays clear (art director)
+            local t = Take(V.add)
+            t:SetTexture(ART .. "beam")
+            t:SetRotation(0)
+            t:SetVertexColor(1, 0.72, 0.25, 0.6 * al)
+            Box(t, V.add.f, x, y - 44 - H / 2, 90 * pulse, H)
+            t = Take(V.add)
+            t:SetTexture(ART .. "beam")
+            t:SetRotation(0)
+            t:SetVertexColor(1, 0.86, 0.5, 0.5 * al)
+            Box(t, V.add.f, x, y - 44 - H * 0.45, 24 * pulse, H * 0.9)
+            -- the glow at your feet
+            t = Take(V.add)
+            t:SetTexture(C.TEX_DOT)
+            t:SetRotation(0)
+            t:SetVertexColor(0.9, 0.6, 0.18, 0.3 * al)
+            Box(t, V.add.f, x, y, 100 * pulse, 100 * pulse)
+            if fx then
+                Ring(x, y, a, 120, "#ffd100", 0.9)
+                Ring(x, y, a - 0.3, 90, "#fff1b0", 0.9)
+            end
+            -- motes rising through the light
+            for i = 0, 15 do
+                local ph = (a * (0.7 + Rnd(i + 3) * 0.6) + Rnd(i)) % 1
+                local mx = x + (Rnd(i + 17) - 0.5) * 46
+                local my = y - ph * H
+                local m = Take(V.add)
+                m:SetTexture(ART .. "spark")
+                m:SetRotation(1.5708)
+                m:SetVertexColor(1, 0.9, 0.55, al * sin(ph * 3.1416))
+                Box(m, V.add.f, mx, my, 12, 4)
+            end
+        end
+    end
+end
+D._DrawDing = DrawDing
 
 local function DrawImpact(e0, age, k, X0, Y0)
     local x, y, q = X0 + e0.px * k, Y0 + e0.py * k, floor(e0.t) % 91
@@ -879,9 +1039,18 @@ function D.Frame(u, cam)
     DrawCrossings(S, u, k, X0, Y0)
     Done(V.case) Done(V.ink) Done(V.cross) Done(V.crossInk)
     DrawMarks(S, u, k, X0, Y0, e0, fx)
+    DrawDeeds(S, u, k, X0, Y0, fx)
     Done(V.blood) Done(V.pins)
-    DrawYou(u, me, k, X0, Y0, e0, age, heat)
+    -- inside a dungeon or a match: you're behind the door, its medallion shows instead
+    local inside = false
+    for _, e in ipairs(S.deeds or {}) do
+        if e.u > u then break end
+        if (e.kind == "run" or e.kind == "bg") and u < e.u1 then inside = true end
+    end
+    if inside then V.arrow:Hide() V.ride:Hide() V.wings:Hide() V.glow:Hide()
+    else DrawYou(u, me, k, X0, Y0, e0, age, heat) end
     if fx and e0 and age < 1.2 then DrawImpact(e0, age, k, X0, Y0) end
+    if not inside then DrawDing(S, u, me, k, X0, Y0, fx) end
     Done(V.fx) Done(V.add)
     local o = V.out or {}
     V.out = o

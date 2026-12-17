@@ -61,13 +61,16 @@ local G = {
     -- 3.9.0 (Joe, 2026-12-16: "The Reckoning" ran into the card above it in
     -- game): 6 px shorter and the Reckoning 6 px lower, so its heading keeps
     -- the spacing rules' 16 px under the card (docs/visual-language.md 3a)
-    sheet = { 590, 143, 995, 435 },
-    win = { 597, 152, 989, 418 },   -- the clip 10 px inside the frame's foot (test8: a half row drew across it)
-    cord = { 980, 168, 410 },
+    -- 3.9.0 deeds (Joe approved the round 3 mock, 2026-12-16): the Reckoning
+    -- has 8 rows, so the frame is two rows (52 px) shorter and the
+    -- Reckoning 52 px higher; its last row stays at y 640
+    sheet = { 590, 143, 995, 383 },
+    win = { 597, 152, 989, 366 },   -- the clip 10 px inside the frame's foot (test8: a half row drew across it)
+    cord = { 980, 168, 358 },
     col = { 602, 969 },
     first = 168, row = 26, zone = 21, after = 18, folded = 30, tail = 10,
-    empty = { emblem = 262, line = 384 },
-    reck = { head = 470, px = 23, orn = 483, half = 100, x0 = 616, x1 = 987, y = 510, lh = 26, dots = 6 },
+    empty = { emblem = 262, line = 358 },
+    reck = { head = 418, px = 23, orn = 431, half = 100, x0 = 616, x1 = 987, y = 458, lh = 26, dots = 6 },
 }
 Page.GEOMETRY = G
 
@@ -241,7 +244,7 @@ local function BuildRight(R)
     P.reckHead = rh
     P.reckOrn = Book.Ornament(R, G.RCX, G.reck.orn, G.reck.half)
     P.reck = {}
-    for i = 1, 6 do
+    for i = 1, 8 do
         -- label (Friz 18 ink), dotted leader, figure (EB Garamond Bold 21
         -- in ink, faux bold) or "none" (EB Garamond Italic 18, faded)
         local r = { label = Str(R, "friz", 18, INK), value = Book.Bold(Str(R, "garb", 21, INK)),
@@ -1017,6 +1020,8 @@ end
 -- (spec, "What a deed's tag says").
 local function Tags(item)
     local e = item.e
+    -- a deed (Deeds.lua): its own words
+    if item.deed then return { item.e.what }, {} end
     if not item.kill then return { "fell" }, {} end
     local plain, raised = {}, {}
     if e.tag == "first" then plain[#plain + 1] = TAGS.first
@@ -1032,25 +1037,98 @@ local function Tags(item)
 end
 Page.Tags = Tags
 
+-- What you did besides fight players (3.9.0, Deeds.lua): dungeon runs,
+-- levels, gear kept on, battleground matches. Quests and rolls are only
+-- counted (the Reckoning; the replay shows each). Your own campaigns read
+-- the record; a friend's brings its own (camp.deeds) or has none.
+local SLOT = { [1] = "head", [2] = "neck", [3] = "shoulders", [5] = "chest", [6] = "waist", [7] = "legs",
+    [8] = "feet", [9] = "wrists", [10] = "hands", [11] = "ring", [12] = "ring", [13] = "trinket", [14] = "trinket",
+    [15] = "back", [16] = "main hand", [17] = "off hand", [18] = "ranged" }
+local DOT = " \194\183 "
+local function Short(s)
+    s = math.max(60, s or 0)
+    if s < 3600 then return math.floor(s / 60 + 0.5) .. " min" end
+    return ("%dh %02dm"):format(math.floor(s / 3600), math.floor(s % 3600 / 60))
+end
+local function Own(camp)
+    local db = ns.db
+    if camp == db.campaign then return true end
+    for _, c in ipairs(db.campaigns or {}) do if c == camp then return true end end
+    return false
+end
+local function Item(link) return type(link) == "string" and (link:match("%[(.-)%]") or link) or "An item" end
+
+function Page.Deeds(camp)
+    if camp.deeds then return camp.deeds end
+    if not (Own(camp) and ns.Deeds and ns.Deeds.Between) then return {} end
+    local t0, t1 = camp.start or 0, camp.stop or time()
+    local out, rolls = {}, {}
+    local list = ns.Deeds.Between(t0, t1)
+    for _, d in ipairs(list) do
+        if d.k == "roll" and d.id and d.roll then rolls[d.id] = d.roll end
+    end
+    for _, d in ipairs(list) do
+        if d.k == "run" and d.kind ~= "peek" then
+            local what = Short((d.stop or d.t) - d.t)
+            if d.last then what = what .. DOT .. d.last .. " slain" end
+            out[#out + 1] = { k = "run", t = d.t, z = d.z, n = d.name or "A dungeon", what = what, icon = "gate", boss = d.last }
+        elseif d.k == "lvl" and d.lvl then
+            out[#out + 1] = { k = "lvl", t = d.t, z = d.z, n = "Level " .. d.lvl, what = "", icon = "level" }
+        elseif d.k == "gear" and d.item then
+            local bits = {}
+            bits[#bits + 1] = SLOT[d.slot]
+            bits[#bits + 1] = rolls[d.id] and ("won on " .. rolls[d.id]) or (d.ilvl and ("item level " .. d.ilvl))
+            out[#out + 1] = { k = "gear", t = d.t, z = d.z, n = Item(d.item), q = d.q, what = table.concat(bits, DOT), icon = "gear",
+                slot = d.slot }
+        end
+    end
+    local b = ns.Battle and ns.Battle.Store and ns.Battle.Store()
+    for _, m in ipairs(b and b.matches or {}) do
+        if type(m) == "table" and m.at and m.at >= t0 and m.at <= t1 then
+            local f = ns.Battle.BY and ns.Battle.BY[m.bg]
+            local sc = type(m.score) == "table" and m.score[1] and m.score[2] and (" " .. m.score[1] .. " to " .. m.score[2]) or ""
+            local what = m.res == "won" and ("won" .. sc) or m.res == "lost" and ("lost" .. sc) or "left early"
+            out[#out + 1] = { k = "bg", t = m.at, n = f and f.name or "A battleground", what = what, icon = "banner", res = m.res,
+                score = sc ~= "" and m.score or nil }
+        end
+    end
+    return out
+end
+
+-- Coin as the game writes it, short: 41g 12s, 8s 40c.
+local function Coin(c)
+    c = math.floor(c or 0)
+    local g, s, k = math.floor(c / 10000), math.floor(c % 10000 / 100), c % 100
+    if g > 0 then return s > 0 and ("%dg %ds"):format(g, s) or (g .. "g") end
+    if s > 0 then return k > 0 and ("%ds %dc"):format(s, k) or (s .. "s") end
+    return c > 0 and (k .. "c") or "none"
+end
+Page.Coin = Coin
+
 -- The deeds in order, grouped under the zone they happened in (a new
 -- group each time the zone changes, so the night still reads in order).
 local function Groups(camp)
     local ev = {}
     for _, k in ipairs(camp.kl or {}) do ev[#ev + 1] = { e = k, kill = true } end
     for _, d in ipairs(camp.dl or {}) do ev[#ev + 1] = { e = d } end
+    for _, d in ipairs(Page.Deeds(camp)) do ev[#ev + 1] = { e = d, deed = true } end
     table.sort(ev, function(a, b) return (a.e.t or 0) < (b.e.t or 0) end)
     local groups, last = {}, false
     for _, it in ipairs(ev) do
-        if it.e.z ~= last or #groups == 0 then
-            groups[#groups + 1] = { z = it.e.z, items = {}, slain = 0, fell = 0, honours = 0 }
-            last = it.e.z
+        -- a match has no zone of its own: it goes under the one you queued in
+        local z = it.e.z
+        if z == nil and it.deed and #groups > 0 then z = last end
+        if z ~= last or #groups == 0 then
+            groups[#groups + 1] = { z = z, items = {}, slain = 0, fell = 0, honours = 0 }
+            last = z
         end
         local g = groups[#groups]
         local plain, raised = Tags(it)
         it.plain, it.raised = plain, raised
         it.honour = #raised > 0
         g.items[#g.items + 1] = it
-        if it.kill then g.slain = g.slain + 1 else g.fell = g.fell + 1 end
+        if it.deed then if it.e.k == "run" then g.runs = (g.runs or 0) + 1 end
+        elseif it.kill then g.slain = g.slain + 1 else g.fell = g.fell + 1 end
         if it.honour then g.honours = g.honours + 1 end
     end
     return groups
@@ -1087,6 +1165,7 @@ local function Row(i)
         local r = CreateFrame("Button", nil, ch)
         r.band = Book.Band(r, o[1], o[2], o[3])
         r.tile = Book.Tile(r, o[1], o[2], o[3])
+        r.glyph = r:CreateTexture(nil, "ARTWORK", nil, 3)
         r.time = Str(r, "gari", 16, FADED2)
         r.name = Str(r, "friz", 18, INK)
         r.level = Str(r, "friz", 14, LEVEL2)
@@ -1132,6 +1211,7 @@ local function LayZoneLine(z, g, y, open)
     local tally = {}
     if g.slain > 0 then tally[#tally + 1] = g.slain .. " slain" end
     if g.fell > 0 then tally[#tally + 1] = g.fell .. " fell" end
+    if (g.runs or 0) > 0 then tally[#tally + 1] = g.runs .. (g.runs == 1 and " dungeon" or " dungeons") end
     Set(z.tally, table.concat(tally, ", "))
     Put(z.tally, x1, y, "r", ch, ox, oy)
     local rx = x1 - Wpx(z.tally) - 10
@@ -1165,11 +1245,27 @@ local function LayRow(r, it, y, prevHonour, nextHonour)
     else
         r.band:Hide()
     end
-    r.tile:Set(not it.kill and "dark" or (it.honour and e.c and "gold" or "red"), e.c, x0 + 2, y - 17, 22)
+    if it.deed then
+        -- a deed: a small printed glyph in ink, no tile
+        r.tile:Hide()
+        r.glyph:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\Art\\book\\deed-" .. e.icon)
+        r.glyph:SetBlendMode("MOD")
+        Book.Box(r.glyph, x0 + 5, y - 16, x0 + 23, y + 2, ch, ox, oy)
+        r.glyph:Show()
+    else
+        r.glyph:Hide()
+        r.tile:Set(not it.kill and "dark" or (it.honour and e.c and "gold" or "red"), e.c, x0 + 2, y - 17, 22)
+    end
     Set(r.time, Clock(e.t))
     Put(r.time, x0 + 32, y, "l", ch, ox, oy)
     local nx = x0 + 78
-    if e.n then
+    if it.deed then
+        Set(r.name, e.n)
+        Book.Face(r.name, "friz", 18)
+        r.name.bface, r.name.bpx = "friz", 18
+        Book.Color(r.name, e.q == 4 and { 88, 40, 120 } or e.q == 3 and { 24, 60, 120 } or INK)   -- print-safe qualities
+        r.name:SetShadowOffset(0, 0)
+    elseif e.n then
         Set(r.name, e.n:match("^[^%-]+"))
         Book.Face(r.name, "friz", 18)
         r.name.bface, r.name.bpx = "friz", 18
@@ -1182,7 +1278,7 @@ local function LayRow(r, it, y, prevHonour, nextHonour)
         r.name:SetShadowOffset(0, 0)
     end
     Put(r.name, nx, y, "l", ch, ox, oy)
-    local lv = e.n and e.lv and (e.lv == -1 and "??" or tostring(e.lv)) or ""
+    local lv = (not it.deed) and e.n and e.lv and (e.lv == -1 and "??" or tostring(e.lv)) or ""
     Set(r.level, lv)
     Put(r.level, nx + Wpx(r.name) + 10, y, "l", ch, ox, oy)   -- 10 (was 6): name and level keep the spacing rules' 4 px with Friz's in-game ink
     local x, py = x1, y
@@ -1216,7 +1312,13 @@ local function LayRow(r, it, y, prevHonour, nextHonour)
         r.wrapped = false
     end
     Set(r.plain, plain)
-    Book.Color(r.plain, it.kill and FADED2 or RUBRIC)
+    -- a deed's words too long to clear its name: the first part shows,
+    -- all of it on hover
+    if it.deed and plain:find(DOT, 1, true) and x1 - Wpx(r.plain) < nx + Wpx(r.name) + 20 then
+        r.tipTag = plain
+        Set(r.plain, plain:sub(1, plain:find(DOT, 1, true) - 1))
+    end
+    Book.Color(r.plain, (it.kill or it.deed) and FADED2 or RUBRIC)
     Put(r.plain, x, py, "r", ch, ox, oy)
     r:Show()
 end
@@ -1315,14 +1417,32 @@ local function LayReckoning(camp)
         { "In the field", Campaign.Duration(s.played) },
         { "Screenshots", shots },
     }
+    -- 3.9.0: a night the deed recorder saw (camp.pve): creatures, runs,
+    -- quests and gold join in, in place of the best streak and screenshots
+    local pve = type(camp.pve) == "table" and camp.pve
+    if pve then
+        local runs = pve.runs or 0
+        rows = { rows[1], rows[2], { "Creatures slain", (pve.mobs or 0) == 0 and "none" or tostring(pve.mobs) },
+            { "Dungeons", runs == 0 and "none" or runs == 1 and "1 run" or (runs .. " runs") },
+            { "Quests turned in", (pve.quests or 0) == 0 and "none" or tostring(pve.quests) },
+            { "Gold looted", Coin(pve.gold) }, rows[4], rows[5] }
+    end
     -- their screenshots stay on their computer: what they saw instead
-    if guest then rows[6] = { "Enemies sighted", (camp.sightings or 0) == 0 and "none" or tostring(camp.sightings) } end
+    if guest and not pve then rows[6] = { "Enemies sighted", (camp.sightings or 0) == 0 and "none" or tostring(camp.sightings) } end
     local R = G.reck
     -- Horde and Alliance flavour: the Reckoning is a tally against one side
     local side = Book.IsSide(foe) and foe or nil
     Book.OrnamentSide(P.reckOrn, side, 0)   -- the side's strip; no pennant in so tight a heading
-    for i, r in ipairs(P.reck) do
+    for i = #rows + 1, #P.reck do
+        local r = P.reck[i]
+        r.label:Hide() r.value:Hide() r.none:Hide()
+        if r.value.twin then r.value.twin:Hide() end
+        for _, d in ipairs(r.dots) do d:Hide() end
+    end
+    for i = 1, #rows do
+        local r = P.reck[i]
         local label, value = rows[i][1], rows[i][2]
+        r.label:Show()
         local y = R.y + (i - 1) * R.lh
         Set(r.label, label)
         Put(r.label, R.x0, y, "l")

@@ -470,6 +470,39 @@ local function Reckoning(w, ev, out)
     end
 end
 
+-- What else the night held (3.9.0, Deeds.lua): dungeon runs, a match,
+-- a level. The campaign page's own list (ChronCampaigns.Deeds) is the source.
+local WEAPON = { [16] = true, [17] = true, [18] = true }
+local function Pve(w, out)
+    local list = ns.ChronCampaigns and ns.ChronCampaigns.Deeds and ns.ChronCampaigns.Deeds(w.c) or {}
+    local me = w.me
+    local runs, bgs, lvl, gear = {}, {}, nil, nil
+    for _, d in ipairs(list) do
+        if d.k == "run" then runs[#runs + 1] = d
+        elseif d.k == "bg" then bgs[#bgs + 1] = d
+        elseif d.k == "lvl" then lvl = d
+        elseif d.k == "gear" and runs[1] then gear = d end
+    end
+    if #runs > 0 then
+        local names, seen = {}, {}
+        for _, r in ipairs(runs) do
+            if not seen[r.n] then names[#names + 1] = r.n seen[r.n] = true end
+        end
+        local s = ((w.c.kills or 0) + (w.c.deaths or 0) > 0 and "Between fights, " or "Between patrols, ")
+            .. me .. " went down into " .. Plain(Flatten(Join(names)))
+        local boss = runs[#runs].boss
+        if boss then s = s .. ", saw " .. boss .. " fall" end
+        if gear then s = s .. (boss and "," or "") .. " and came out " .. (WEAPON[gear.slot] and "with a new weapon" or "in new armour") end
+        out[#out + 1] = { s .. "." }
+    end
+    for _, b in ipairs(bgs) do
+        local sc = b.score and (", " .. b.score[1] .. " to " .. b.score[2]) or ""
+        out[#out + 1] = { b.res == "won" and (b.n .. " was won" .. sc .. ".") or b.res == "lost" and (b.n .. " was lost" .. sc .. ".")
+            or ("A match in " .. b.n .. " was left before the end.") }
+    end
+    if lvl then out[#out + 1] = { "Along the way came " .. lvl.n:lower() .. "." } end
+end
+
 -- The page's words for campaign c, written about the character me (a name in
 -- any stored form; the first name is used). foe: "Alliance" or "Horde"
 -- (defaults to the other faction). Returns:
@@ -498,6 +531,7 @@ function Chronicler.Write(c, me, foe)
     SettingOut(w, sentences)
     Fighting(w, ev, sentences)
     Reckoning(w, ev, sentences)
+    Pve(w, sentences)
 
     local all = {}
     for i, s in ipairs(sentences) do
