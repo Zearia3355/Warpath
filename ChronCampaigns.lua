@@ -768,24 +768,15 @@ local function HitAny(a, list)
 end
 
 -- A name on the map: Friz 14 in the map's label ink (test6's, the page's
--- ink multiplied by the paper), no knock-out (a pale one read as a white
--- outline at normal size).
-local LABEL_PAPER = { 238, 222, 186 }   -- the Atlas's halo paper (AtlasMap PAPER)
+-- ink multiplied by the paper), straight on the print: no knock-out and no
+-- paper halo (Joe, 3.9.0 test14: the pale oval behind "Burning Steppes" read
+-- as white haze; style guide 10a). Placement keeps it clear of the marks and
+-- the road.
 local function Label(k)
     local m = P.mapPool
     local l = m.labels[k]
     if not l then
         l = { fs = Str(P.map, "friz", 14, MAP_LABEL, "OVERLAY", 2) }
-        -- 3.9.0 (test13, art director): the Atlas's paper halo (style guide
-        -- 10a), a soft oval that fades, never a box: over the print, under the
-        -- route's marks, so a name reads over the map's own lettering (the
-        -- continents' names grow with a one-zone route's zoom)
-        l.halo = P.map:CreateTexture(nil, "ARTWORK", nil, 0)
-        l.halo:SetTexture(ns.C.TEX_DOT)
-        l.halo:SetVertexColor(LABEL_PAPER[1] / 255, LABEL_PAPER[2] / 255, LABEL_PAPER[3] / 255)
-        l.halo:SetAlpha(0.95)
-        l.halo:AddMaskTexture(m.mask)
-        l.halo.bsoft = true
         m.labels[k] = l
     end
     return l
@@ -1031,11 +1022,6 @@ local function LayMap(camp, after)
             local lx, ly = PlaceName(text, p, w, h, boxes, road, pts)
             Set(l.fs, text)
             Put(l.fs, x0 + lx, y0 + ly, "l", P.L)
-            local tw = Book.Measure("friz", 14, text)
-            l.halo:ClearAllPoints()
-            l.halo:SetPoint("CENTER", P.L, "TOPLEFT", Book.X(x0 + lx + tw / 2), Book.Y(y0 + ly - 5))
-            l.halo:SetSize((tw + 20) / 1.2, 30 / 1.2)
-            l.halo:Show()
             P.mapStops[nl] = { name = text, x = x0 + p.x, y = y0 + p.y }
             P.mapLabelAt[nl] = { x0 + lx, y0 + ly }
             l.fs:Show()
@@ -1043,7 +1029,6 @@ local function LayMap(camp, after)
     end
     for q = nl + 1, #m.labels do
         m.labels[q].fs:Hide()
-        m.labels[q].halo:Hide()
     end
     P.mapRect = { x0, y0, x0 + w, y0 + h }
     P.mapCrop = crop

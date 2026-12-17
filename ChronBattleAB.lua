@@ -107,7 +107,6 @@ end
 -- by default?" They were your side's held colour.)
 local MARK_INK = { 0.42, 0.30, 0.17 }
 local SEPIA = { 74, 46, 20 }        -- the print's darkest ink
-local PAPER = { 218, 164, 90 }      -- the page's tone where the plate is printed
 local function SetMark(t, key, x, y)
     local base = Battle.POI[KEY] and Battle.POI[KEY][key]
     if not base then t:Hide() return end
@@ -135,9 +134,9 @@ local function NewPlate(L, S)
             mark = Mark(S.marks),
             ring = LG.Ring(S.marks, 28, "OVERLAY"),
             -- the printed-map label (style guide 10a): italic in the print's
-            -- sepia, cut through the road ink with a 5 px paper gap
+            -- sepia, straight on the print (3.9.0 test14, Joe: no paper
+            -- gap or halo behind map names, it read as white haze)
             name = Str(S.marks, "gari", 15, SEPIA, "OVERLAY"),
-            gap = LG.Disc(S.marks, PAPER, 0.92, "ARTWORK", 1),
             p = p,
         }
     end
@@ -166,8 +165,6 @@ local function LayPlate(S, pg, ringKey, picked)
         local nx, ny = NAME_LEFT[key] and (b.x - 16 - w / 2) or b.x, NAME_LEFT[key] and (b.y + 5) or (b.y - 17)
         Put(b.name, nx, ny, "m")
         b.name:Show()
-        Book.Box(b.gap, nx - w / 2 - 9, ny - 16, nx + w / 2 + 9, ny + 6)
-        b.gap:Show()
         b.ring:SetShown(key == ringKey)
         -- the Tally's picked base: a rubric ring, its name in rubric
         if key == ringKey then b.ring:Set(b.x, b.y, picked and 14 or 13, picked and RUBRIC or Book.GILT, 0.95, picked and 2.4 or 1.6) end
@@ -184,7 +181,7 @@ local function BuildLeft(L)
     P.key = Str(L, "gari", 13, FADED)
     P.figs = {}
     for _, p in ipairs(Battle.PLACES[KEY]) do
-        P.figs[p.key] = { fs = Book.Bold(Str(P.marks, "friz", 12, INK, "OVERLAY")), gap = LG.Disc(P.marks, PAPER, 0.92, "ARTWORK", 1) }
+        P.figs[p.key] = { fs = Book.Bold(Str(P.marks, "friz", 12, INK, "OVERLAY")) }
     end
     P.sections = BG.Sections(L)
 end
@@ -581,16 +578,14 @@ local function LayHeld(matches)
         end
         local b = P.bases[key]
         local show = n > 0
-        LG.Show(f.fs, show) f.gap:SetShown(show)
+        LG.Show(f.fs, show)
         if show then
             -- Joe, test11: plain words, "60% won when held"
             Set(f.fs, ("%s won when held"):format(BG.Pct(w / n)))
             Book.Color(f.fs, BG.RateCol(w / n))
-            local w_ = Wpx(f.fs)
             local x, y = b.x, b.y + 25
             if key == "FA" then x = b.x - 4 end
             Put(f.fs, x, y, "m")
-            Book.Box(f.gap, x - w_ / 2 - 8, y - 14, x + w_ / 2 + 8, y + 5)
         end
     end
     local W = BG.Words()
@@ -1073,7 +1068,7 @@ V.bases = {
         NewPlate(v.sheet.over, v.plate)
         v.figs = {}
         for _, p in ipairs(Battle.PLACES[KEY]) do
-            v.figs[p.key] = { fs = Book.Bold(Str(v.plate.marks, "friz", 12, INK, "OVERLAY")), gap = LG.Disc(v.plate.marks, PAPER, 0.92, "ARTWORK", 1) }
+            v.figs[p.key] = { fs = Book.Bold(Str(v.plate.marks, "friz", 12, INK, "OVERLAY")) }
         end
         v.s1, v.s2 = LG.Sub(R), LG.Sub(R)
         v.seg, v.rowsR, v.won = {}, {}, {}
@@ -1131,13 +1126,11 @@ V.bases = {
             local f, b = v.figs[p.key], v.plate.bases[p.key]
             if f then
                 local show = p.secs >= 30
-                LG.Show(f.fs, show) f.gap:SetShown(show)
+                LG.Show(f.fs, show)
                 if show then
                     Set(f.fs, BG.Hours(p.secs))
-                    local w_ = Wpx(f.fs)
                     local x, y = b.x, b.y + 25
                     Put(f.fs, x, y, "m")
-                    Book.Box(f.gap, x - w_ / 2 - 8, y - 14, x + w_ / 2 + 8, y + 5)
                 end
             end
         end

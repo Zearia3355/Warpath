@@ -3852,6 +3852,17 @@ class CampaignsPage(unittest.TestCase):
         w.run(f"local r = {P}.rows[1] r:GetScript('OnEnter')(r)")
         self.assertNotIn("First blood", [w.eval(f"__H.tip[{i}]") for i in range(1, 10)], "shown on the row already")
 
+    def test_map_names_stand_on_the_print_with_no_halo(self):
+        # 3.9.0 test14 (Joe, "Burning Steppes"): the pale paper oval behind
+        # each route-map name read as white haze. The names stand straight
+        # on the print; nothing pale is drawn under them.
+        w, P = self.wow, self.P
+        n = w.eval(f"#{P}.mapStops")
+        self.assertGreater(n, 0, "the reference night names its lands")
+        for j in range(1, n + 1):
+            self.assertTrue(w.eval(f"{P}.mapPool.labels[{j}].fs:IsShown()"))
+            self.assertIsNone(w.eval(f"{P}.mapPool.labels[{j}].halo"), "no halo behind a map name")
+
     def test_map_names_clear_the_road_at_wider_font_widths(self):
         # test9: in game "Desolace" lay on its road to Winterspring (25 Nov,
         # this sample night); the game's Friz widths vary (the old placement
@@ -8752,8 +8763,9 @@ class LedgerTravels(unittest.TestCase):
 
     def test_names_cut_through_the_road_ink(self):
         # test13 T3: names sat on the inked routes. Every stroke through a
-        # name's box is knocked out (the whole stretch, not five samples),
-        # and each name has the Atlas's paper halo over the ink.
+        # name's box is knocked out (the whole stretch, not five samples).
+        # 3.9.0 test14 (Joe): no paper halo behind the names, it read as
+        # white haze; they stand straight on the print.
         ev, P = self.wow.eval, "ns.ChronLedger.TRAVELS.P"
         X = "ns.ChronLedger.TRAVELS.Crosses"
         self.assertTrue(ev(f"{X}(0, 0, 100, 100, 40, 40, 60, 60)"))
@@ -8767,10 +8779,8 @@ class LedgerTravels(unittest.TestCase):
                 for n in range(a, b + 1):
                     self.assertFalse(ev(f"{P}.strokes[{n}]:IsShown()"), "a stroke through a name")
         for i in range(1, ev(f"#{P}.placed") + 1):
-            m = f"{P}.marks[{i}]"
-            if ev(f"{m}.label:IsShown()"):
-                self.assertTrue(ev(f"{m}.halo:IsShown()"), "every name on its halo")
-        self.assertTrue(ev(f"{P}.chosenHalo:IsShown()"))
+            self.assertIsNone(ev(f"{P}.marks[{i}].halo"), "no halo behind a name")
+        self.assertIsNone(ev(f"{P}.chosenHalo"), "no halo behind the chosen name")
 
     def test_the_chosen_name_clears_its_ring(self):
         # test13 T3 (S6): the chosen land's capitals touched its ring
@@ -8900,6 +8910,28 @@ class AtlasMapMode(unittest.TestCase):
         self.assertIn("a road you ride often", texts)
         self.assertIn("14 runs", texts)
         self.assertTrue(any(t.endswith("miles in Kalimdor") for t in texts), texts)
+        self.assertIsNone(self.wow.H.errors)
+
+    def test_dungeon_names_cut_the_road_ink_with_no_halo(self):
+        # 3.9.0 test14 (Joe): no white haze behind map names. A dungeon's
+        # name stands on the print; the road strokes through it are hidden.
+        ev, X = self.wow.eval, "ns.AtlasMap.Crosses"
+        self.assertTrue(ev(f"{X}(0, 50, 100, 50, 40, 40, 60, 60)"))
+        self.assertFalse(ev(f"{X}(0, 0, 30, 30, 40, 40, 60, 60)"))
+        self.wow.run("ns.cfg.layers.atlas = true")
+        self.draw()
+        D = "ns.AtlasMap.last"
+        boxes = [[ev(f"{D}.doors[{i}].box[{k}]") for k in (1, 2, 3, 4)] for i in range(1, ev(f"#{D}.doors") + 1)]
+        self.assertEqual(len(boxes), 2)
+        hit = 0
+        for i in range(1, ev(f"#{D}.roads") + 1):
+            r = f"{D}.roads[{i}]"
+            ax, ay, bx, by = [ev(f"{r}[{k}]") for k in (2, 3, 4, 5)]
+            if any(ev(f"{X}({ax}, {ay}, {bx}, {by}, {b[0]}, {b[1]}, {b[2]}, {b[3]})") for b in boxes):
+                hit += 1
+                self.assertFalse(ev(f"{r}[1]:IsShown()"), "a road stroke through a dungeon's name")
+            elif not ev(f"{r}.out"):
+                self.assertTrue(ev(f"{r}[1]:IsShown()"), "roads clear of the names stay inked")
         self.assertIsNone(self.wow.H.errors)
 
     def test_the_rest_steps_aside(self):
@@ -10185,6 +10217,35 @@ class Battlegrounds(unittest.TestCase):
         wow.run("ns.ChronBattle.state.laurel = 'every' ns.Chron.Render()")
         self.assertIn("All five bases", wow.eval("ns.ChronBattle.PABL.about.strs[1]:GetText()"))
         self.assertIsNone(wow.H.errors)
+
+    def test_basin_map_names_have_no_paper_gap(self):
+        # 3.9.0 test14 (Joe): no white haze or halo behind map names; the
+        # basin's names and "won when held" figures stand on the print.
+        wow = self.boot()
+        self.book(wow)
+        self.match(wow, defend="Lumber Mill")
+        wow.run("ns.Chronicle.Open(false, 'battlegrounds') ns.ChronBattle.state.page = 1 ns.Chron.Render()")
+        wow.run("ns.ChronBattle.Turn(2)")
+        self.assertIsNone(wow.eval("WarpathGlobal.bookErrors"))
+        keys = wow.eval("(function() local t = {} for k in pairs(ns.ChronBattle.PAB.bases) do t[#t + 1] = k end return t end)()")
+        self.assertEqual(len(keys), 5)
+        for k in keys.values():
+            b = f"ns.ChronBattle.PAB.bases.{k}"
+            self.assertTrue(wow.eval(f"{b}.name:IsShown()"), k)
+            self.assertIsNone(wow.eval(f"{b}.gap"), k)
+            self.assertIsNone(wow.eval(f"ns.ChronBattle.PAB.figs.{k}.gap"), k)
+
+    def test_no_map_draws_a_pale_halo_behind_its_names(self):
+        # 3.9.0 test14 (Joe, "white haze ... behind the Burning Steppes";
+        # style guide 10a): every printed map in the book and the Atlas
+        # keeps its names straight on the print. No halo or paper-gap
+        # texture may come back under another page's hand.
+        from harness import REPO
+        root = Path(REPO)
+        for f in ("ChronCampaigns.lua", "ChronLedgerTravels.lua", "ChronBattleAB.lua", "AtlasMap.lua"):
+            with self.subTest(f):
+                code = "\n".join(l.split("--", 1)[0] for l in (root / f).read_text(encoding="utf-8").splitlines())
+                self.assertIsNone(re.search(r"\bhalo\b|Halo\(|\bgap\s*=\s*LG\.Disc", code, re.I))
 
     def test_the_tally_counts_grudges_on_either_side_and_honour(self):
         wow = self.boot()

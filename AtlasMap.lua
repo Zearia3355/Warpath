@@ -123,7 +123,8 @@ local function Dotted(D, thick, a, x1, y1, x2, y2)
     local d = 0
     while d < len and D.nl < D.budget do
         local e = math.min(len, d + dash)
-        Line(D, thick, SEPIA, a, x1 + dx * d / len, y1 + dy * d / len, x1 + dx * e / len, y1 + dy * e / len)
+        local ax, ay, bx, by = x1 + dx * d / len, y1 + dy * d / len, x1 + dx * e / len, y1 + dy * e / len
+        D.roads[#D.roads + 1] = { Line(D, thick, SEPIA, a, ax, ay, bx, by), ax, ay, bx, by }
         d = e + gap
     end
 end
@@ -140,7 +141,7 @@ local function Roads(D, scene)
                 local wd, al = A.Weight(L)
                 local x1, y1, x2, y2 = ox + ax * sx, oy + ay * sy, ox + bx * sx, oy + by * sy
                 if L < A.LESSER then Dotted(D, wd * K, al, x1, y1, x2, y2)
-                else Line(D, wd * K, SEPIA, al, x1, y1, x2, y2) end
+                else D.roads[#D.roads + 1] = { Line(D, wd * K, SEPIA, al, x1, y1, x2, y2), x1, y1, x2, y2 } end
             end)
         end
     end
@@ -309,14 +310,9 @@ local function Doors(D, scene, taken)
                 name:SetPoint("TOPLEFT", overlay, "TOPLEFT", at[1], -(at[2] - lh * 0.82))
                 runs:ClearAllPoints()
                 runs:SetPoint("TOPLEFT", overlay, "TOPLEFT", at[1] + wn + 4 * K, -(at[2] - g.runs * K * 0.82))
-                -- a paper halo under the words: they knock out the road ink
-                -- (art director: a soft paper oval that fades, never a box)
-                local halo = Tex("ARTWORK", 6)
-                halo:SetTexture(ns.C.TEX_DOT)
-                halo:SetVertexColor(C255(PAPER))
-                halo:SetAlpha(0.9)
-                halo:SetPoint("CENTER", overlay, "TOPLEFT", (box[1] + box[3]) / 2, -(box[2] + box[4]) / 2)
-                halo:SetSize(box[3] - box[1] + 22 * K, (box[4] - box[2]) * 2.2)
+                -- the words stand straight on the print, no paper halo
+                -- (Joe, 3.9.0 test14: it read as white haze; style guide
+                -- 10a): the road ink through them is knocked out (KnockOut)
                 Hot(d, math.min(x - r, box[1]), math.min(y - r, box[2]), math.max(x + r, box[3]), math.max(y + r, box[4]))
                 D.doors[#D.doors + 1] = { name = d.name, runs = d.runs, x = x, y = y, box = box }
             end
@@ -441,6 +437,39 @@ end
 
 ---------------------------------------------------------------------------
 
+-- Does the stretch a-b pass through the box (Liang-Barsky clipping)?
+local function Crosses(ax, ay, bx, by, x0, y0, x1, y1)
+    local t0, t1, dx, dy = 0, 1, bx - ax, by - ay
+    for _, e in ipairs({ { -dx, ax - x0 }, { dx, x1 - ax }, { -dy, ay - y0 }, { dy, y1 - ay } }) do
+        local pp, q = e[1], e[2]
+        if pp == 0 then
+            if q < 0 then return false end
+        else
+            local r = q / pp
+            if pp < 0 then if r > t1 then return false elseif r > t0 then t0 = r end
+            else if r < t0 then return false elseif r < t1 then t1 = r end end
+        end
+    end
+    return true
+end
+AM.Crosses = Crosses
+
+-- A dungeon's name cuts through the road ink: every road stroke through its
+-- box (2 px round it) is hidden, as My Travels does. No paper fill.
+local function KnockOut(D)
+    local pad = 2 * K
+    for _, r in ipairs(D.roads) do
+        for _, d in ipairs(D.doors or {}) do
+            local b = d.box
+            if r[1] and Crosses(r[2], r[3], r[4], r[5], b[1] - pad, b[2] - pad, b[3] + pad, b[4] + pad) then
+                r[1]:Hide()
+                r.out = true
+                break
+            end
+        end
+    end
+end
+
 -- Draw the Atlas into the map's overlay; D is Map.lua's draw state (its
 -- line pool and counts). D nil: hide what the Atlas drew.
 function AM.Draw(ov, D, scene)
@@ -450,11 +479,13 @@ function AM.Draw(ov, D, scene)
         K = D.w / 1002
         D.budget = (ns.C.LINE_BUDGET or 5000) - 200
         local taken = {}
+        D.roads = {}
         Wash(D, scene)
         Roads(D, scene)
         Title(D, scene, taken)
         Key(D, taken)
         Doors(D, scene, taken)
+        KnockOut(D)
         AM.last = D
     end
     for i = texN + 1, #tex do tex[i]:Hide() end

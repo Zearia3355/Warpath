@@ -73,13 +73,11 @@ local SEPIA = { 60, 40, 18 }
 local DOOR = { 58, 32, 10 }
 local CHOSEN = { 150, 34, 16 }
 -- The map's layers (test13 T3): the road ink just over the print (ARTWORK
--- 6), the names' paper halos over it (ARTWORK 7; style guide 10a: names cut
--- through the road ink), then on OVERLAY the doors (2 to 4), the chosen
--- land's ring and lozenge (5) and the words (6).
-local LAYER = { road = 6, halo = 7, mark = 5, words = 6 }
--- the halo's paper: the print's own light tone, so it reads as clear map,
--- not a pale patch (the Atlas's 238,222,186 showed as a smudge here)
-local HALO_PAPER = { 228, 208, 166 }
+-- 6), then on OVERLAY the doors (2 to 4), the chosen land's ring and
+-- lozenge (5) and the words (6). Names stand straight on the print, with no
+-- paper halo (Joe, 3.9.0 test14: it read as white haze; style guide 10a);
+-- the road strokes through a name's box are knocked out instead.
+local LAYER = { road = 6, mark = 5, words = 6 }
 
 -- Does the stretch a-b pass through the box (Liang-Barsky clipping)?
 local function Crosses(ax, ay, bx, by, x0, y0, x1, y1)
@@ -98,24 +96,6 @@ local function Crosses(ax, ay, bx, by, x0, y0, x1, y1)
 end
 G.Crosses = Crosses
 
--- A name's paper halo (the Atlas's, style guide 10a): a soft oval of paper
--- that fades, never a box, over the road ink and under the marks and words
-local function Halo()
-    local t = P.map:CreateTexture(nil, "ARTWORK", nil, LAYER.halo)
-    t:SetTexture(ns.C.TEX_DOT)
-    t:SetVertexColor(HALO_PAPER[1] / 255, HALO_PAPER[2] / 255, HALO_PAPER[3] / 255)
-    t:SetAlpha(0.75)
-    t.bsoft = true
-    t:Hide()
-    return t
-end
--- the oval: the name's box plus 11 px each side, `tall` times its height
-local function SetHalo(t, box, tall)
-    local cx, cy = (box[1] + box[3]) / 2, (box[2] + box[4]) / 2
-    local w, h = box[3] - box[1] + 22, (box[4] - box[2]) * (tall or 1.9)
-    Book.Box(t, cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, P.L)
-    t:Show()
-end
 local function OnPic(id, cont, pic, x, y)
     local ok, l, r, t, b = pcall(C_Map.GetMapRectOnMap, id, cont)
     if not (ok and l and r and r - l > 0) then return end
@@ -126,8 +106,8 @@ end
 local function Ink(i, ax, ay, bx, by, w, a, col)
     local t = P.strokes[i]
     if not t then t = P.map:CreateTexture(nil, "OVERLAY") P.strokes[i] = t end
-    -- roads under the names' paper halos (sublevel 0); the chosen land's
-    -- lozenge over them (test13 T3)
+    -- roads just over the print; the chosen land's lozenge over the
+    -- names' layer (test13 T3)
     if col then t:SetDrawLayer("OVERLAY", LAYER.mark) else t:SetDrawLayer("ARTWORK", LAYER.road) end
     local r, g, b = Book.RGB(col or SEPIA)
     t:SetColorTexture(r, g, b, a)
@@ -362,7 +342,6 @@ local function BuildLeft(L)
     P.hoverRing = LG.Ring(P.map, 28, "OVERLAY", LAYER.mark)
     P.hoverRing:SetShown(false)
     P.chosenName = Book.Caps(P.map, "friz", G.mark.chosenPx, RUBRIC, { track = 1.2, layer = "OVERLAY", sub = LAYER.words })
-    P.chosenHalo = Halo()
     local key = Str(L, "gari", 15, Book.FADED2)
     Set(key, "Inked: the ways you travel, darker with use. Doors: dungeons run.")
     Put(key, CX, G.key, "m")
@@ -436,7 +415,6 @@ local function Mark(i)
         m = { k = Book.Bold(Str(P.map, "garb", G.mark.kpx, INK, "OVERLAY", LAYER.words)),
               d = Str(P.map, "garb", G.mark.dpx, Book.FADED2, "OVERLAY", LAYER.words),
               label = Str(P.map, "gari", G.mark.labelPx, G.mark.label, "OVERLAY", LAYER.words),
-              halo = Halo(),
               hot = HotLand(P.map), hotLabel = HotLand(P.map) }
         P.marks[i] = m
     end
@@ -500,7 +478,7 @@ local function PlaceLabel(p, w, taken, pic)
     local function Inside(b) return b[2] >= y0 and b[4] <= y1 end
     -- test13 T3: names sat on the inked routes. Of the places clear of
     -- every mark and name, take the first that no road crosses, else the
-    -- one fewest cross (the knock-out and halo clear what's left)
+    -- one fewest cross (the knock-out clears what's left)
     local clear, fewest
     for _, t in ipairs(tries) do
         local b = Box(t)
@@ -620,14 +598,12 @@ local function LayMarks(cont, pic)
             local nx = math.max(lo, math.min(hi, p.x))
             w = P.chosenName:Set(name, nx, ny, "m", P.L)
             chosenBox = { nx - w / 2 - 2, ny - 11, nx + w / 2 + 2, ny + 3 }
-            -- a flatter halo: it stops short of the ring above it
-            SetHalo(P.chosenHalo, chosenBox, 1.5)
         end
     end
     -- only ever hidden here: Caps:SetShown(true) would show every letter
     -- it has held, and a longer name's letters came back under a shorter
     -- one (EASTERN PLAGUELANDS' under FELWOOD); :Set shows what it uses
-    if not chosenBox then P.chosenName:SetShown(false) P.chosenHalo:Hide() end
+    if not chosenBox then P.chosenName:SetShown(false) end
     for n, p in ipairs(placed) do
         local m = Mark(n)
         if p.id == state.land then
@@ -664,7 +640,6 @@ local function LayMarks(cont, pic)
         m.hot:Show()
         if p.id == state.land then
             m.label:Hide()
-            m.halo:Hide()
             labels[#labels + 1] = chosenBox
             Book.Box(m.hotLabel, chosenBox[1], chosenBox[2], chosenBox[3], chosenBox[4])
             m.hotLabel:Show()
@@ -676,7 +651,6 @@ local function LayMarks(cont, pic)
             labels[#labels + 1] = box
             Put(m.label, box[1] + 1, box[2] + 12, "l")
             m.label:Show()
-            SetHalo(m.halo, box)
             ti = Tick(ti, p, box)
             Book.Box(m.hotLabel, box[1], box[2], box[3], box[4])
             m.hotLabel:Show()
@@ -688,7 +662,7 @@ local function LayMarks(cont, pic)
     P.crossBoxes, P.figBoxes, P.labelBoxes, P.crosses = crosses, figs, labels, #placed
     for n = #placed + 1, #P.marks do
         local m = P.marks[n]
-        LG.Show(m.k, false) m.d:Hide() m.label:Hide() m.halo:Hide() m.hot:Hide() m.hotLabel:Hide()
+        LG.Show(m.k, false) m.d:Hide() m.label:Hide() m.hot:Hide() m.hotLabel:Hide()
     end
     P.ring:SetShown(ring)
     P.placed = placed
