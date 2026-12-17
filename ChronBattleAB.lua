@@ -612,15 +612,18 @@ local function LayGlance(matches)
     local function K_(v, ok) return ok and BG.K(v) or nil end
     local g = G.glance
     P.card:Set(nil, g.top)
+    -- (labels at game widths: KILLING BLOWS 97, HONOUR KILLS 94, GRUDGES MET 89, BASES TAKEN 86, BEST STREAK 82 px;
+    -- the long ones go in the two wide columns, the short ones in the narrow third and fourth)
     BG.Tiles(P.glance, {
         { "MATCHES", K_(T.n, n0) }, { "WON", K_(T.w, n0), BG.GOOD }, { "LOST", K_(T.l, n0), BG.BAD },
         { "WIN RATE", decided > 0 and BG.Pct(T.w / decided) or nil, BG.RateCol(decided > 0 and T.w / decided) },
-        { "BASES TAKEN", K_(T.a, r0) }, { "SAVED", K_(T.df, r0) },
+        { "BASES TAKEN", K_(T.a, r0) },
         BG.Words() and { "TOGETHER", K_(Stats.TogetherCount(KEY), n0) } or { "GRUDGES MET", K_(T.grudged, n0) },
-        { "BEST STREAK", total and (total.best or 0) > 0 and tostring(total.best) or nil },
+        { "SAVED", K_(T.df, r0) }, { "TIME HERE", BG.Hours(T.secs) },
         { "KILLING BLOWS", K_(T.kb, r0) }, { "HONOUR KILLS", K_(T.hk, r0) }, { "DEATHS", K_(T.d, r0) }, { "K/D", r0 and BG.KD(T.kb, T.d) or nil },
-        { "DAMAGE", K_(T.dmg, r0) }, { "HEALING", K_(T.heal, r0) }, { "HONOUR", (T.honor or 0) > 0 and BG.K(T.honor) or nil }, { "TIME HERE", BG.Hours(T.secs) },
-    }, g.x0, g.top + 24, 4, BG.G1.glance.xs, g.step)
+        { "BEST STREAK", total and (total.best or 0) > 0 and tostring(total.best) or nil },
+        { "DAMAGE", K_(T.dmg, r0) }, { "HEALING", K_(T.heal, r0) }, { "HONOUR", (T.honor or 0) > 0 and BG.K(T.honor) or nil },
+    }, g.x0, g.top + 24, 4, { 0, 110, 220, 298 }, g.step)
     P.card:Close(g.top + 24 + 3 * g.step + 36)
 end
 
@@ -649,8 +652,9 @@ local function Render(F)
     LayMatches(rows)
     LayOne(P.chosen or rows[1])
     local m = P.shown
-    P.mhead:Set("The Matches", m and not (m.tl and #m.tl > 0) and (m.shared and not m.mine and "a shared match has no replay"
-        or "replays begin with this version") or nil)
+    -- (S7: the longer kickers ran under Replay and Share; the greyed Replay says why on hover)
+    P.mhead:Set("The Matches", m and not (m.tl and #m.tl > 0) and (m.shared and not m.mine and "shared, no replay"
+        or "no replay kept") or nil)
     LayShelf()
     LayRep()
 end

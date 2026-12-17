@@ -9958,7 +9958,7 @@ class Battlegrounds(unittest.TestCase):
         figs = [wow.eval(f"{P}.glance[{i}].fig") for i in (1, 2, 3)]
         texts = [wow.call(f.GetText, f) for f in figs]
         self.assertEqual(texts[0], "2")
-        a = wow.eval(f"{P}.glance[16].fig")
+        a = wow.eval(f"{P}.glance[8].fig")   # TIME HERE: second row since the column fix
         self.assertTrue(wow.call(a.GetText, a).endswith("m"))       # in battle: about 50 minutes
         # the latest match's own figures on the right, and Replay greyed with its reason
         kb = wow.eval(f"{P}.one[1].fig")
