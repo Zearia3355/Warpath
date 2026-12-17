@@ -119,7 +119,10 @@ function Grudge.Add(full, class, how)
     local _, deaths = Lookup(gdb.killers, full)
     r = { added = time(), class = class, lv = info.lv, ra = info.ra, gu = info.gu,
         kills = kills or 0, deaths = deaths or 0, settled = 0, log = {}, auto = how == "auto" or nil }
+    -- 3.9.0 (Joe, 2026-12-17): a name the game can't place, typed while the
+    -- Grudges page is open, goes on the tab you're reading
     r.side = Grudge.IsOwn(full) and Grudge.MySide() or offer and ns.faction.foe or Grudge.SideOfRace(info.ra)
+        or (Grudge.TabSide and Grudge.TabSide())
     r.why = Grudge.Reason(full, r, offer)
     gdb.kos[full] = r
     Log(r, how == "auto" and "a" or "g")

@@ -410,6 +410,26 @@ class Grudges(unittest.TestCase):
         self.assertIsNotNone(w.eval('WarpathGlobal.kos["Xaryu-Forever"]'))
 
 
+    def test_a_typed_name_the_game_cant_place_goes_on_the_tab_being_read(self):
+        """Joe, 2026-12-17: Inscribe on your own side's tab files them there."""
+        w = boot()
+        accept = """local d = StaticPopupDialogs.WARPATH_GRUDGE_NAME
+            d.OnAccept({ editBox = { GetText = function() return "%s" end } })"""
+        w.run("ns.Chronicle.Open(false, 'grudges')" + accept % "Enemy Typed")
+        self.assertFalse(w.eval('ns.Grudge.Own(ns.Grudge.Get("Enemy-Typed"))'))
+        w.run("local h = ns.ChronGrudges.Frames().sides.halves[2] h:GetScript('OnClick')(h)")
+        w.run(accept % "Friend Typed")
+        self.assertTrue(w.eval('ns.Grudge.Own(ns.Grudge.Get("Friend-Typed"))'))
+        w.run('SlashCmdList.WARPATH("grudge Slash Typed")')
+        self.assertTrue(w.eval('ns.Grudge.Own(ns.Grudge.Get("Slash-Typed"))'), "slash, page open")
+        w.run("ns.Chronicle.Toggle() SlashCmdList.WARPATH('grudge Closed Typed')")
+        self.assertFalse(w.eval('ns.Grudge.Own(ns.Grudge.Get("Closed-Typed"))'), "book closed: enemy, as before")
+        # a race the game read still wins over the tab
+        w.run("ns.Chronicle.Open(false, 'grudges') local h = ns.ChronGrudges.Frames().sides.halves[1] h:GetScript('OnClick')(h)")
+        w.run('ns.Foes.info["Orc-Seen"] = { ra = "Orc" } SlashCmdList.WARPATH("grudge Orc Seen")')
+        self.assertEqual(w.eval('ns.Grudge.Side(ns.Grudge.Get("Orc-Seen"))'), "Horde")
+
+
 class Page(unittest.TestCase):
     """The Grudges tab, measured at the widths the game draws."""
 

@@ -1320,6 +1320,13 @@ function Render()
     P.foot:Lay()
 end
 
+-- The side of the tab being read, while this page is open (not the preview):
+-- where a typed name goes when the game can't tell its side (Joe, 2026-12-17).
+function Grudge.TabSide()
+    if not P or view.preview or not ns.Chronicle or ns.Chronicle.Shown() ~= "grudges" then return end
+    return ownSide and Grudge.MySide() or ns.faction.foe
+end
+
 Chron.pages.grudges = {
     Build = Build,
     Render = function() Render() end,
