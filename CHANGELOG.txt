@@ -1,10 +1,14 @@
 Warpath changelog
 
 =====================================================================
-3.9.0-test15 "Battlegrounds" (test build, not released)
+3.9.0-test16 "Battlegrounds" (test build, not released)
 =====================================================================
 
 Includes 3.8.6.
+
+New in 3.9.0-test16 (fixes)
+- My Lands: crowded names on the Eastern Kingdoms map keep clear of
+  each other's figures.
 
 New in 3.9.0-test15 (fixes)
 - Page turns and the book's other motion are off for now (they come
