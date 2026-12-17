@@ -29,7 +29,8 @@ pages' safe rects; this checks what sits next to what:
                        in the book: any region with bart = true, and the
                        game's POIIcons (map marks)
   S7 button labels     a red button's (UIPanelButtonTemplate) label ink keeps
-                       8 px from each side of the button
+                       8 px from each side of the button; any other string
+                       keeps 6 px from a button
   S8 column heads      a column head (text, or a head icon) sits on its
                        cells' axis within 1 px: right edges for a
                        right-justified column, centres for a centred one.
@@ -79,6 +80,7 @@ ART = 4                # S6: art (emblem, crest, ornament, icon) from any string
 APART = 4              # S1: separate strings on one line
 ACROSS = 0             # S1: strings on different lines: their line boxes (ascender to descender) don't overlap
 PAD = 8                # S7: a red button's label from each side of the button
+BUTTON = 6             # S7: any other string from a game button (Settings rows stack 7 px apart)
 AXIS = 1               # S8: a column head on its cells' axis
 RUN = 3                # S1: runs on one line may overlap this much (ink past the measured width)
 TOL = 0.5              # measuring slack: a gap reported as the minimum passes
@@ -293,6 +295,22 @@ def check(text, boxes=(), foot=(), art=(), buttons=(), columns=None):
                 want = HEADING if t.get("kind") == "heading" and r[3] <= a[1] else OUTSIDE
                 if max(dx, dy) < want - TOL and not any(centre_in(a, q) for q in boxes):
                     out.append(("S2", f"{name!r} {max(dx, dy):.0f} px from the box {fmt(r)} (want {want})"))
+    # S7 around the game's buttons: a page string that isn't a button's own
+    # label keeps BUTTON px from it (the stylist's "Victories and
+    # Losses" ran under the Replay and Share head buttons and passed)
+    seen = set()
+    for b in buttons:
+        r = tuple(b["box"])
+        if r in seen:
+            continue
+        seen.add(r)
+        for t in text:
+            name, a = t["name"], tuple(t["box"])
+            if centre_in(a, r):
+                continue
+            dx, dy = gap(a, r)
+            if max(dx, dy) < BUTTON - TOL:
+                out.append(("S7", f"{name!r} {max(dx, dy):.0f} px from the button {b['name']!r} {fmt(r)} (want {BUTTON})"))
     for i in range(len(boxes)):
         for j in range(i + 1, len(boxes)):
             a, b = boxes[i], boxes[j]
