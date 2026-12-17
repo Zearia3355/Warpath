@@ -226,5 +226,129 @@ class Stranger(unittest.TestCase):
         self.assertIn("didn't share", "\n".join(cid.chat))
 
 
+# Joe, 2026-12-17 19:49Z: whisper a share to anyone by name, with no target
+# and wherever they are. The menu's rows, the name box, and a whole
+# campaign whispered to a stranger in another guild, nowhere near.
+MENU = """__H.menu = nil
+ns.Menu = function(_, title, items)
+    __H.menu = { title = title }
+    for i, it in ipairs(items) do __H.menu[i] = it.text end
+    __H.items = items
+    return true
+end"""
+
+
+def menu(w):
+    return [w.eval(f"__H.menu[{i}]") for i in range(1, int(w.eval("#__H.menu")) + 1)]
+
+
+class WhisperAnyone(unittest.TestCase):
+    def setUp(self):
+        self.w = boot()
+        self.w.run(CAMPAIGN)
+        self.w.run(MENU)
+
+    def target(self, name):
+        first, last = name.split(" ")
+        self.w.run(f"""__H.units = {{ target = {{ name = {lua_str(first)} }} }}
+            local isP, full, fac = UnitIsPlayer, UnitFullName, UnitFactionGroup
+            UnitIsPlayer = function(u) return u == "target" or isP(u) end
+            UnitFullName = function(u) if u == "target" then return {lua_str(first)}, {lua_str(last)} end return full(u) end
+            UnitFactionGroup = function(u) if u == "target" then return "Horde" end return fac(u) end""")
+
+    def open_menu(self):
+        self.w.run("ns.Chronicle.Open() ns.Chron.view.list = { ns.db.campaigns[1] } ns.Chron.view.page = 1 "
+                   "ns.Chron.view.preview = false ns.ChronicleShareMenu(nil)")
+
+    def test_no_target_still_offers_a_whisper(self):
+        self.open_menu()
+        self.assertEqual(menu(self.w), ["Guild", "Party / raid", "Say", "Whisper someone..."])
+
+    def test_a_target_gets_their_own_row_and_the_name_box_too(self):
+        self.target("Cid Roe")
+        self.open_menu()
+        self.assertEqual(menu(self.w)[3:], ["Whisper Cid Roe", "Whisper someone else..."])
+
+    def test_the_name_box_whispers_both_lines_and_offers_the_campaign(self):
+        self.open_menu()
+        self.w.run("__H.said = {} __H.items[4].func()")
+        self.assertEqual(self.w.eval("__H.popups[#__H.popups].which"), "WARPATH_SHARE_WHISPER")
+        self.assertIn("campaign", self.w.eval("__H.popups[#__H.popups].text1"))
+        self.w.run("""local d = StaticPopupDialogs.WARPATH_SHARE_WHISPER
+            local box = { GetText = function() return "  Cid   Roe " end, GetParent = function() return { Hide = function() end } end }
+            d.EditBoxOnEnterPressed(box)""")
+        self.assertEqual(self.w.eval("#__H.said"), 2)
+        for i in (1, 2):
+            self.assertEqual(self.w.eval(f"__H.said[{i}].channel"), "WHISPER")
+            self.assertEqual(self.w.eval(f"__H.said[{i}].target"), "Cid Roe")
+        self.assertIn("[Warpath: ", self.w.eval("__H.said[1].msg"))
+        o = "ns.db.campaigns[1].sent[1]"
+        self.assertEqual(self.w.eval(f"{o}.w"), "whisper")
+        self.assertEqual(self.w.eval(f"{o}.to"), "Cid Roe")
+
+    def test_an_empty_name_sends_nothing(self):
+        self.open_menu()
+        self.w.run("__H.said = {} __H.items[4].func()")
+        self.w.run("StaticPopupDialogs.WARPATH_SHARE_WHISPER.OnAccept({ editBox = { GetText = function() return '  ' end } })")
+        self.assertEqual(self.w.eval("#__H.said"), 0)
+        self.assertIsNone(self.w.eval("ns.db.campaigns[1].sent"))
+
+    def test_the_box_starts_with_the_target(self):
+        self.target("Cid Roe")
+        self.w.run("""__H.box = { SetText = function(_, t) __H.boxText = t end, HighlightText = function() end }
+            ns.Campaign.AskWhisper("Whisper this campaign to whom?", function() end)
+            StaticPopupDialogs.WARPATH_SHARE_WHISPER.OnShow({ editBox = __H.box })""")
+        self.assertEqual(self.w.eval("__H.boxText"), "Cid Roe")
+
+    def test_slash_whisper_with_no_name_uses_the_target(self):
+        self.target("Cid Roe")
+        self.w.run("__H.said = {} ns.Campaign.Share(ns.db.campaigns[1], 'whisper', '')")
+        self.assertEqual(self.w.eval("__H.said[1].target"), "Cid Roe")
+        self.assertEqual(self.w.eval("ns.db.campaigns[1].sent[1].to"), "Cid Roe")
+
+    def test_battlegrounds_share_menu_has_it_too(self):
+        self.w.run("ns.ChronBattle.ShareMenu(nil, 'Share your record', 'a line')")
+        self.assertEqual(menu(self.w)[-1], "Whisper someone...")
+
+
+class WhisperFarAway(unittest.TestCase):
+    """Ann whispers a share to Cid by name: another guild, no group, no
+    target, nowhere near. Cid clicks it and the whole campaign comes."""
+
+    def test_the_campaign_reaches_a_stranger_by_whisper(self):
+        g = Guild([ANN, CID])
+        g.roster = [ANN]
+        ann = g.join(ANN)
+        g.roster = [CID]
+        cid = g.join(CID, guild="Other Guild")
+        ann.run(CAMPAIGN)
+        ann.run("__H.said = {} ns.Campaign.Share(ns.db.campaigns[1], 'whisper', 'Cid Roe')")
+        line = ann.eval("__H.said[1].msg")
+        self.assertEqual(ann.eval("__H.said[1].target"), "Cid Roe")
+        text = ann.eval("ns.CampShare.LinkText(ns.db.campaigns[1])")
+        self.assertIn(text, line)
+        cid.run(f"ns.CampShare.Fetch({lua_str(ANN)}, {lua_str(text)})")
+        g.step(60)
+        self.assertEqual(recv(cid), 1)
+        self.assertEqual(cid.eval("ns.CampShare.Store().recv[1].c.kills"), 3)
+        self.assertEqual(ann.eval("ns.CampShare.Count(ns.db.campaigns[1].got)"), 1)
+        # and every piece went by whisper to Cid, nothing on the guild channel
+        pieces = [r for r in g.log if r[0] == ANN and r[3][:4] == b"1|C|"]
+        self.assertTrue(pieces)
+        self.assertTrue(all(r[1] == "WHISPER" and key(r[2]) == key(CID) for r in pieces))
+
+    def test_someone_else_still_cant_ask(self):
+        g = Guild([ANN, ROW, CID])
+        ann = g.join(ANN)
+        row = g.join(ROW)
+        ann.run(CAMPAIGN)
+        ann.run("ns.Campaign.Share(ns.db.campaigns[1], 'whisper', 'Cid Roe')")
+        text = ann.eval("ns.CampShare.LinkText(ns.db.campaigns[1])")
+        row.run(f"ns.CampShare.Fetch({lua_str(ANN)}, {lua_str(text)})")
+        g.step(30)
+        self.assertEqual(recv(row), 0)
+        self.assertIn("didn't share", "\n".join(row.chat))
+
+
 if __name__ == "__main__":
     unittest.main()

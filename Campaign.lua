@@ -416,8 +416,8 @@ end
 function Campaign.Share(c, where, target)
     if not c then Print("no campaign to share yet.") return end
     local one, two = Campaign.ShareLines(c)
-    local ok, how = Campaign.Send({ one, two }, where, target)
-    if ok and ns.CampShare then ns.CampShare.Offered(c, how, target) end
+    local ok, how, to = Campaign.Send({ one, two }, where, target)
+    if ok and ns.CampShare then ns.CampShare.Offered(c, how, to) end
 end
 
 -- Plain chat lines (each under 255 bytes) to a channel, at most once every
@@ -436,7 +436,8 @@ function Campaign.Send(lines, where, target)
     elseif where == "say" or where == "s" then
         channel = "SAY"
     elseif where == "whisper" or where == "w" then
-        if not target or target == "" then Print("usage: /warpath chronicle share whisper <name>") return end
+        target = Campaign.WhisperName(target) or Campaign.TargetName()
+        if not target then Print("usage: /warpath chronicle share whisper <name> (or target them first)") return end
         channel = "WHISPER"
     else
         Print("usage: /warpath chronicle share [guild|party|say|whisper <name>]")
@@ -451,7 +452,77 @@ function Campaign.Send(lines, where, target)
         if line then SendChatMessage(line, channel, nil, channel == "WHISPER" and target or nil) end
     end
     -- what it went to, for CampShare: guild, party, say or whisper
-    return true, (channel == "GUILD" and "guild") or (channel == "WHISPER" and "whisper") or (channel == "SAY" and "say") or "party"
+    return true, (channel == "GUILD" and "guild") or (channel == "WHISPER" and "whisper") or (channel == "SAY" and "say") or "party",
+        channel == "WHISPER" and target or nil
+end
+
+-- 3.9.0 (Joe 19:49Z Dec 17): whisper a share to anyone by name, with no
+-- target and wherever they are. A whisper reaches any player online on
+-- the realm, and so does the addon whisper the campaign comes back by.
+local whisperSend, lastWhisper
+
+-- Your player target's name, or nil.
+function Campaign.TargetName()
+    -- Allies' reading: same faction only, and the full "First Last"
+    if ns.Allies and ns.Allies.TargetName then return ns.Allies.TargetName() end
+    if not (UnitExists and UnitExists("target") and UnitIsPlayer and UnitIsPlayer("target")) then return nil end
+    local n = UnitName("target")
+    if type(n) ~= "string" or ns.Secret(n) or n == myName then return nil end
+    return n
+end
+
+-- A name as typed: trimmed, spaces folded; nil if there's nothing to whisper.
+function Campaign.WhisperName(s)
+    if type(s) ~= "string" or ns.Secret(s) then return nil end
+    s = s:gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " ")
+    if #s < 2 or #s > 60 or s:find("[%c]") then return nil end
+    return s
+end
+
+local function WhisperTo(text)
+    local name, send = Campaign.WhisperName(text), whisperSend
+    if not send then return end
+    if not name then Print("type the name of the player to whisper.") return end
+    if ns.IsMe and ns.IsMe(name) then Print("that's you.") return end
+    whisperSend, lastWhisper = nil, name
+    send(name)
+end
+Campaign.WhisperTo = WhisperTo
+
+local function WhisperPopup()
+    if not StaticPopupDialogs or StaticPopupDialogs.WARPATH_SHARE_WHISPER then return end
+    local function EditBoxOf(self) return self.editBox or self.EditBox end
+    StaticPopupDialogs.WARPATH_SHARE_WHISPER = {
+        text = "%s\n(First and last name)",
+        button1 = "Whisper", button2 = CANCEL or "Cancel",
+        hasEditBox = true, maxLetters = 60,
+        OnShow = function(self)
+            local e = EditBoxOf(self)
+            if e then e:SetText(Campaign.TargetName() or lastWhisper or "") e:HighlightText() end
+        end,
+        OnAccept = function(self) WhisperTo(EditBoxOf(self):GetText()) end,
+        EditBoxOnEnterPressed = function(self) WhisperTo(self:GetText()) self:GetParent():Hide() end,
+        EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+        OnHide = function() whisperSend = nil end,
+        timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+    }
+end
+
+-- Ask for a name, then send(name). question: the box's first line.
+function Campaign.AskWhisper(question, send)
+    WhisperPopup()
+    whisperSend = send
+    if StaticPopup_Show then StaticPopup_Show("WARPATH_SHARE_WHISPER", question) end
+end
+
+-- A share menu's whisper rows: "Whisper <target>" when a player is
+-- targeted, and always "Whisper someone..." (a name box).
+function Campaign.WhisperItems(items, question, send)
+    local target = Campaign.TargetName()
+    if target then items[#items + 1] = { text = "Whisper " .. target, func = function() send(target) end } end
+    items[#items + 1] = { text = target and "Whisper someone else..." or "Whisper someone...",
+        func = function() Campaign.AskWhisper(question, send) end }
+    return items
 end
 
 -- Sample data for /warpath chronicle preview.

@@ -391,10 +391,7 @@ function ns.ChronicleShareMenu(owner)
         { text = "Party / raid", func = To("party") },
         { text = "Say", func = To("say") },
     }
-    local target = UnitExists("target") and UnitIsPlayer("target") and UnitName("target")
-    if target and target ~= myName then
-        items[#items + 1] = { text = "Whisper " .. target, func = To("whisper", target) }
-    end
+    Campaign.WhisperItems(items, "Whisper this campaign to whom?", function(name) Campaign.Share(c, "whisper", name) end)
     if not ns.Menu(owner, "Share this campaign", items) then Campaign.Share(c, "guild") end
 end
 

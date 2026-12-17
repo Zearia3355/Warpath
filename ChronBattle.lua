@@ -618,8 +618,7 @@ function BG.ShareMenu(owner, title, line)
     local function To(where, who) return function() ns.Campaign.Send({ line }, where, who) end end
     local items = { { text = "Guild", func = To("guild") }, { text = "Party / raid", func = To("party") },
         { text = "Say", func = To("say") } }
-    local target = UnitExists("target") and UnitIsPlayer("target") and UnitName("target")
-    if target and target ~= myName then items[#items + 1] = { text = "Whisper " .. target, func = To("whisper", target) } end
+    ns.Campaign.WhisperItems(items, "Whisper this to whom?", function(name) ns.Campaign.Send({ line }, "whisper", name) end)
     if not ns.Menu(owner, title, items) then ns.Campaign.Send({ line }, "guild") end
 end
 
