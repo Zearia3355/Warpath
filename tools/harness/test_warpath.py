@@ -3807,7 +3807,9 @@ class CampaignsPage(unittest.TestCase):
         self.near((box[1] + box[3]) / 2, 262, "the horn at y 262", 1.5)
         self.assertTrue(full[0] < box[0] and box[2] < full[2] and full[1] < box[1] and box[3] < full[3], "inside the frame")
         line = self.rec(f"{P}.empty")
-        self.assertEqual(w.eval(f"{P}.empty:GetText()"), "No blood has been spilled yet.")
+        # test13 C8: "yet" only while the campaign is still riding
+        still = w.eval("ns.Campaign.IsOpen(__H.ref) and true or false")
+        self.assertEqual(w.eval(f"{P}.empty:GetText()"), "No fights yet on this ride." if still else "No fights on this ride.")
         self.near(line["baseline"], 358, "the line (3.9.0 deeds: the frame is 52 px shorter)")
         self.near((line["ink"][0] + line["ink"][2]) / 2, 793, "the line centred (3.9.0 axis)")
         self.near(self.rec(f"{P}.reckHead.letters[1]")["baseline"], 418, "The Reckoning stays in its place")
@@ -4185,6 +4187,15 @@ class SmallCaps(unittest.TestCase):
             out.append((self.wow.eval(f"{obj}.letters[{i}]:GetText()"), self.wow.eval(f"{obj}.letters[{i}].bx"),
                         self.wow.eval(f"{obj}.letters[{i}].bpx")))
         return out
+
+    def test_a_shorter_text_never_brings_back_the_last_ones_tail(self):
+        # test13 C1/C2: GiltCaps re-showed every pooled string after :Set,
+        # so "A Patrol" after "The Skirmish" read "A Skirmish", and an empty
+        # second line showed the last zone
+        self.wow.run('__H.caps:Set("The Skirmish", 300, 100, "l") __H.caps:Set("A Patrol", 300, 100, "l") __H.caps:SetShown(true)')
+        self.assertEqual("".join(t for t, _, _ in self.strings("__H.caps")), "A PATROL")
+        self.wow.run('__H.caps:Set("", 300, 100, "l") __H.caps:SetShown(true)')
+        self.assertEqual(self.strings("__H.caps"), [])
 
     def test_a_heading_is_one_string_a_run(self):
         w = self.wow.eval('__H.caps:Set("Grudges", 300, 100, "l")')

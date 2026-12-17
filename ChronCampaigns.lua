@@ -1409,7 +1409,10 @@ local function LayDeeds(camp)
     for k = nr + 1, #P.rows do P.rows[k]:Hide() end
     local empty = #groups == 0
     if empty then
-        Set(P.empty, camp.old and "Before 3.4 the scribe kept only the totals." or "No blood has been spilled yet.")
+        -- "yet" only while the campaign is still riding (test13 C8: a
+        -- finished campaign can't spill blood later)
+        Set(P.empty, camp.old and "Before 3.4 the scribe kept only the totals."
+            or Campaign.IsOpen(camp) and "No fights yet on this ride." or "No fights on this ride.")
         Put(P.empty, G.RCX, G.empty.line, "m")
         P.emblem:Set(G.RCX, G.empty.emblem)
     end
@@ -1458,7 +1461,8 @@ local function LayReckoning(camp)
     if s.shotLo then shots = s.shotLo == s.shotHi and ("#" .. s.shotLo) or ("#" .. s.shotLo .. "\226\128\147#" .. s.shotHi) end
     local rows = {
         -- concept C: the reader's scribe names the foe's dead in its own words
-        { (Book.Reader() and foe ~= Book.Reader() and Book.IsSide(foe)) and Book.Voice("slain", foe .. " slain") or (foe .. " slain"), tostring(s.kills) },
+        { (Book.Reader() and foe ~= Book.Reader() and Book.IsSide(foe)) and Book.Voice("slain", foe .. " slain") or (foe .. " slain"),
+            s.kills == 0 and "none" or tostring(s.kills) },     -- like every other empty row (test13 C8)
         { P.me .. " fell", s.deaths == 0 and "none" or tostring(s.deaths) },
         { "Best streak", s.best == 0 and "none" or tostring(s.best) },
         { "Miles ridden", ("%.1f"):format(s.miles or 0) },

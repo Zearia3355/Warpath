@@ -27,11 +27,21 @@ local G = {
     sheet = { 96, 152, 500, 628 }, win = { 102, 158, 486, 620 }, cord = { 491, 172, 606 },
     x0 = 104, x1 = 484, first = 178, row = 26, gap = 10,
     map = { 612, 156, 990, 336 }, reck = { sub = 376, y = 410, lh = 26, x0 = 616, x1 = 987 },
-    empty = { 299, 300 }, pickNone = { 793, 380 },
+    empty = { 299, 300 }, pickNone = { 793, 380 }, how = 200, howLh = 24,
 }
 SH.GEOMETRY = G
 
 local CS = function() return ns.CampShare end
+
+-- The right page when nothing has been shared either way (test13 C7: it
+-- showed a bare ornament and "Choose a campaign" with none to choose)
+local HOW = {
+    "Open one of your campaigns and press Share.",
+    "It puts a link in chat. Friends who have",
+    "Warpath can click it to keep your campaign",
+    "and replay it on their map.",
+}
+local NOTHING = "Nothing has been shared yet."
 local P, S       -- the campaign page's frames; this spread's
 
 ---------------------------------------------------------------------------
@@ -143,6 +153,9 @@ function SH.Build(camp, L, R)
     end
     S.note = Str(S.R, "gari", 15, FADED2)
     S.none = Str(S.R, "gari", 16, FADED2)
+    -- nothing shared yet: the right page says how (test13 C7)
+    S.how = {}
+    for i = 1, #HOW do S.how[i] = Str(S.R, "gari", 16, FADED2) end
     S.rEmblem = Book.Emblem(S.R, "horn")
 
     local ft = P.foot
@@ -153,7 +166,13 @@ function SH.Build(camp, L, R)
         GameTooltip:Show()
     end)
     if S.replay.SetMotionScriptsWhileDisabled then S.replay:SetMotionScriptsWhileDisabled(true) end
-    S.read = ft:Button("Read it", function() SH.Act("read") end, "right")
+    S.read = ft:Button("Read it", function() SH.Act("read") end, "right", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Read it")
+        GameTooltip:AddLine(self.why or "Open its page in the book.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    if S.read.SetMotionScriptsWhileDisabled then S.read:SetMotionScriptsWhileDisabled(true) end
     S.remove = ft:Button("Remove", function() SH.Act("remove") end, "right")
     SH.Show(false)
 end
@@ -355,14 +374,12 @@ local function LayList()
     for k = #nodes + 1, #S.rows do S.rows[k]:Hide() end
     local empty = #nodes == 0
     S.empty:SetShown(empty)
-    S.empty2:SetShown(empty)
+    S.empty2:SetShown(false)   -- its line moved to the right page (HOW)
     S.emblem:SetShown(empty)
     if empty then
         Set(S.empty, "When a friend sends you a campaign, it is kept here.")
         Put(S.empty, G.empty[1], G.empty[2], "m")
-        Set(S.empty2, "Share one of yours: friends with Warpath can click it.")
-        Put(S.empty2, G.empty[1], G.empty[2] + 22, "m")
-        S.emblem:Set(G.empty[1], G.empty[2] + 120)
+        S.emblem:Set(G.empty[1], G.empty[2] + 100)
     end
     sheet:SetContent(empty and 0 or (y - G.row + 12 - G.win[2]))
     SH.Ribbon()
@@ -493,7 +510,7 @@ local function LayPick(p)
     S.sub:SetShown(true)
     local foe = (r and r.foe) or (ns.faction and ns.faction.foe)
     foe = (foe == "Alliance" or foe == "Horde") and foe or "Foes"
-    local rows = { { foe .. " slain", tostring(s.kills) }, { who .. " fell", s.deaths == 0 and "none" or tostring(s.deaths) },
+    local rows = { { foe .. " slain", s.kills == 0 and "none" or tostring(s.kills) }, { who .. " fell", s.deaths == 0 and "none" or tostring(s.deaths) },
         { "Best streak", s.best == 0 and "none" or tostring(s.best) }, { Book.Voice("afield", "In the saddle"), ns.Campaign.Duration(s.played) } }
     for i, row in ipairs(S.reck) do
         local y = G.reck.y + (i - 1) * G.reck.lh
@@ -519,16 +536,18 @@ local function LayPick(p)
     Put(S.note, G.RCX, G.reck.y + 4 * G.reck.lh + 22, "m")
     S.note:Show()
     S.none:Hide()
+    for _, l in ipairs(S.how) do l:Hide() end
     S.rEmblem:SetShown(false)
     local pick, why = ns.Replay.ForCampaign(c)
     S.replay.why = not pick and why or nil
     if pick then S.replay:Enable() else S.replay:Disable() end
+    S.read.why = nil
     S.read:Enable()
     S.remove:SetShown(r ~= nil)
 end
 
 local function LayNone()
-    S.title:Set("", nil)
+    S.title:Set("Share a Campaign", nil)
     for _, t in ipairs(S.arts) do t:Hide() end
     for _, m in ipairs(S.marks) do m:Hide() end
     S.place:Hide()
@@ -538,12 +557,17 @@ local function LayNone()
         for _, d in ipairs(row.dots) do d:Hide() end
     end
     S.note:Hide()
-    Set(S.none, "Choose a campaign to see it here.")
-    Put(S.none, G.pickNone[1], G.pickNone[2], "m")
-    S.none:Show()
-    S.rEmblem:Set(G.pickNone[1], G.pickNone[2] - 110)
-    S.replay.why = nil
+    S.none:Hide()
+    S.rEmblem:SetShown(false)   -- one horn on the spread: the left page's
+    for i, l in ipairs(S.how) do
+        Set(l, HOW[i])
+        Put(l, G.RCX, G.how + (i - 1) * G.howLh, "m")
+        l:Show()
+    end
+    -- greyed, with the reason on hover (style guide 1a #11; test13 C9)
+    S.replay.why = NOTHING .. " When a friend sends you one, replay it from here."
     S.replay:Disable()
+    S.read.why = NOTHING .. " When a friend sends you one, read it from here."
     S.read:Disable()
     S.remove:Hide()
 end
@@ -567,7 +591,8 @@ function SH.Render()
     if not S then return end
     local p = CheckPick()
     local nr, ns_ = #Received(), #CS().Sent()
-    S.head:Set("Shared Campaigns", Plural(nr, "received", "received") .. " \194\183 " .. Plural(ns_, "sent", "sent"))
+    -- no "0 received · 0 sent" kicker over an empty list (test13 C7)
+    S.head:Set("Shared Campaigns", (nr + ns_ > 0) and (Plural(nr, "received", "received") .. " \194\183 " .. Plural(ns_, "sent", "sent")) or nil)
     LayList()
     if p then LayPick(p) else LayNone() end
 end
