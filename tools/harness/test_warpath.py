@@ -3698,11 +3698,11 @@ class CampaignsPage(unittest.TestCase):
         # 3.8.5-test7 (camp.py map_region): 372 wide, centred on CX, from 4 px
         # under the prose but never above 470, down to 652; this night spans
         # both continents, so it's the whole world, 180 tall at most
-        self.near(self.wow.eval(f"{P}.mapRect[1]"), 110, "map left (3.9.0: inside its cardstock plate)")
-        self.near(self.wow.eval(f"{P}.mapRect[2]"), max(470, self.wow.eval(f"{P}.after") + 4) + 7, "map top (inside its plate, 7 px)")
+        self.near(self.wow.eval(f"{P}.mapRect[1]"), 115, "map left (3.9.0: inside its cardstock plate, inset 12 inside the double rule)")
+        self.near(self.wow.eval(f"{P}.mapRect[2]"), max(470, self.wow.eval(f"{P}.after") + 4) + 12, "map top (inside its plate, 12 px)")
         masked = self.rec(f"{P}.mapPool.tex[1]")
         self.assertIsNotNone(masked)
-        self.near(self.wow.eval(f"{P}.mapRect[3]") - self.wow.eval(f"{P}.mapRect[1]"), 378, "map width (392 plate, 7 px in)")
+        self.near(self.wow.eval(f"{P}.mapRect[3]") - self.wow.eval(f"{P}.mapRect[1]"), 368, "map width (392 plate, 12 px in, inside the double rule)")
         self.assertLessEqual(self.wow.eval(f"{P}.mapRect[4]"), 652, "map foot, clear of the footer row")
 
     def test_the_right_page_lands_where_the_spec_says(self):
@@ -3916,7 +3916,7 @@ class CampaignsPage(unittest.TestCase):
         self.assertLess(crop[2] - crop[0], 400, "a region, not the world")
         self.assertGreaterEqual(crop[2] - crop[0], 240 - 0.01, "at least 240 layer px wide")
         rect = [w.eval(f"{P}.mapRect[{i}]") for i in range(1, 5)]
-        self.near(rect[3], 645, "down to 645 (the plate's foot keeps 7 px)")
+        self.near(rect[3], 640, "down to 640 (the plate's foot keeps its 12 px inset)")
         self.assertAlmostEqual((crop[2] - crop[0]) / (crop[3] - crop[1]), (rect[2] - rect[0]) / (rect[3] - rect[1]), places=6)
         self.paint()
         lab = self.rec(f"{P}.mapPool.labels[1].fs")
@@ -3933,7 +3933,7 @@ class CampaignsPage(unittest.TestCase):
         w, P = self.wow, self.P
         w.run("__H.ref.kl = {} __H.ref.zones = { [1427] = { k = 0, d = 0 }, [1452] = { k = 0, d = 0 } } ns.Chron.Render()")
         after = w.eval(f"{P}.after")
-        self.near(w.eval(f"{P}.mapRect[2]"), after + 19, "the map rises under the prose (plate edge + inset)")
+        self.near(w.eval(f"{P}.mapRect[2]"), after + 12 + w.eval("ns.ChronCampaigns.GEOMETRY.map.inset"), "the map rises under the prose (plate edge + inset)")
         self.assertLessEqual(w.eval(f"{P}.mapRect[4]"), 652)
         shown = w.eval(f"(function() local n = 0 for _, l in ipairs({P}.mapPool.labels) do if l.fs:IsShown() then n = n + 1 end end return n end)()")
         self.assertEqual(shown, 0, "no names: nothing says which land came first")
@@ -3976,7 +3976,7 @@ class CampaignsPage(unittest.TestCase):
             self.assertGreater(w.eval(f"{P}.dropped"), 0, "the guard dropped sentences")
             bottom = max(r["baseline"] for r in self.prose_records())
             self.assertLessEqual(bottom + 20 + 4, 380, "the prose ends above the map")
-            self.near(w.eval(f"{P}.mapRect[2]"), 387, "the map keeps its place (inside its plate)")
+            self.near(w.eval(f"{P}.mapRect[2]"), 392, "the map keeps its place (inside its plate, inset 12)")
             self.assertTrue(self.prose_records()[-1]["text"].endswith("did."), "it still ends on the reckoning")
             self.assertIn("The first to fall was the", " ".join(r["text"] for r in self.prose_records()),
                           "the opening stays")
@@ -7677,16 +7677,19 @@ class LedgerPages(unittest.TestCase):
         self.assertEqual(ev(f"{P}.topName.name:GetText()"), "Bainekx Execute")
         # the mark sits at the land's rect centre on the continent, inside the picture
         pic = [ev(f"{P}.pic[{i}]") for i in range(1, 5)]
-        self.near(pic[1], 180, "picture top")
-        self.assertLessEqual(pic[1] + pic[3], 626 + 0.01)
-        self.assertLessEqual(pic[2], 410 + 0.01)
+        # 3.9.0 (6i): the print on its plate (194..605 inside, 382 wide), centred in it
+        self.near(pic[1], 194 + (411 - pic[3]) / 2, "picture top")
+        self.assertLessEqual(pic[1] + pic[3], 605 + 0.01)
+        self.assertLessEqual(pic[2], 382 + 0.01)
+        self.assertEqual([ev(f"{P}.plate.rect[{i}]") for i in range(1, 5)], [96, 182, 502, 617], "the map's plate")
         self.near(pic[0] + pic[2] / 2, 299, "picture centred")
         x, y = ev(f"{P}.placed[1].x"), ev(f"{P}.placed[1].y")
         self.assertTrue(pic[0] < x < pic[0] + pic[2] and pic[1] < y < pic[1] + pic[3])
         # exactly the rect's centre, carried through the landmass crop
         land = ev(f"{P}.placed[1].id")
         l, r, t, b = (ev(f"select({i}, C_Map.GetMapRectOnMap({land}, 1415))") for i in (1, 2, 3, 4))
-        crop = [ev(f"ns.ChronLedger.LANDS.Crop(1415)[{i}]") for i in range(1, 5)]
+        # 3.9.0 (6i): the crop as laid (the landmass widened to the plate's shape)
+        crop = [ev(f"{P}.pic[5][{i}]") for i in range(1, 5)]
         self.near(x, pic[0] + ((l + r) / 2 - crop[0]) / (crop[1] - crop[0]) * pic[2], "mark x", 0.01)
         self.near(y, pic[1] + ((t + b) / 2 - crop[2]) / (crop[3] - crop[2]) * pic[3], "mark y", 0.01)
         # the chosen land: its name in capitals under its ring, no figures on the map
@@ -7822,7 +7825,7 @@ class LedgerPages(unittest.TestCase):
         ev = self.wow.eval
         rect = lambda path: [ev(f"ns.ChronLedger.{path}[{i}]") for i in range(1, 5)]
         fr = {k: [ev(f"ns.Book.FRAME.{k}[{i}]") for i in range(1, 5)] for k in ("L", "R")}
-        self.assertEqual([ev(f"ns.ChronLedger.HOURS.wheel.{k}") for k in ("cx", "cy", "r")], [299, 296, 108])
+        self.assertEqual([ev(f"ns.ChronLedger.HOURS.wheel.{k}") for k in ("cx", "cy", "r")], [299, 302, 108])
         for path in ("LANDS.list.sheet", "CLASSES.who.sheet", "WILDS.where.sheet", "WILDS.glands.sheet"):
             r = rect(path)
             with self.subTest(sheet=path):
