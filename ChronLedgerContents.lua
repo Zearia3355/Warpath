@@ -209,7 +209,7 @@ function Card.New(parent, i)
         name = Book.Bold(Str(parent, "friz", 18, RUBRIC)), pages = Str(parent, "gari", 13, FADED),
         line = Str(parent, "friz", 13, INK), go = Book.Bold(Str(parent, "friz", 16, RUBRIC)) }, Card)
     for k = 1, 4 do c.rim[k] = Book.Solid(parent, "BORDER", G.hover.col, 1, 7) c.rim[k]:Hide() end
-    c.hot = LG.Hot(parent, nil, function() LG.Turn(LG.CHAPTERS[i].n, "card") end)
+    c.hot = LG.Hot(parent, nil, function() LG.TurnLeaf(1, LG.CHAPTERS[i].n, "card") end)
     c.hot:SetScript("OnEnter", function() c:Hover(true) Book.Sound("hover", c) end)
     c.hot:SetScript("OnLeave", function() c:Hover(false) end)
     return c

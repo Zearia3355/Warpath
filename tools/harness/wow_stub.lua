@@ -749,6 +749,9 @@ GetAddOnMetadata = C_AddOns.GetAddOnMetadata
 IsAddOnLoaded = C_AddOns.IsAddOnLoaded
 
 -- Sound, screenshots, misc ------------------------------------------------------------------
+-- The harness drives no OnUpdate: the book's motion stays still (every
+-- change at once) unless a test clears this and steps Book.Motion itself.
+WARPATH_STILL = true
 PlaySound = function(id) H.sounds = H.sounds or {} H.sounds[#H.sounds + 1] = id end
 -- C_Sound (Forever 1.60.1's docs): kits with a volume. H.kits records { kit, volume }.
 C_Sound = {

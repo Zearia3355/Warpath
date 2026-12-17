@@ -62,17 +62,32 @@ Chron.TABS = TABS
 
 -- 3.8.5-test7: bookmarks drawn by Warpath (Book.Tab, BookChrome.lua), the
 -- open one taller in the paper's colour and joined to the page.
+-- A chapter changes with a riffle of leaves (Book.Motion), forward when
+-- its bookmark stands right of the open one, back when left.
+local function Riffle(key)
+    local from, to
+    for i, t in ipairs(TABS) do
+        if t[2] == (Chron.UNDER[view.section] or view.section) then from = i end
+        if t[2] == key then to = i end
+    end
+    local dir = (from and to and to < from) and -1 or 1
+    view.section = key
+    Book.Sound("chapter")
+    if Book.Motion and Chron.book then
+        Book.Motion.Turn(Chron.book, dir, Render, Book.Motion.T.leaves)
+    else
+        Render()
+    end
+end
+Chron.Riffle = Riffle
+
 local function PickTab(key)
     if Chron.UNDER[view.section] == key then
-        view.section = key
-        Book.Sound("chapter")
-        Render()
+        Riffle(key)
         return
     end
     if view.section ~= key then
-        view.section = key
-        Book.Sound("chapter")
-        Render()
+        Riffle(key)
     else
         -- the open tab's bookmark again: its first page, where a tab has one
         -- (the Ledger's contents, 3.9.0)
@@ -113,6 +128,8 @@ local function BuildBook()
     tinsert(UISpecialFrames, "WarpathChronicle")
     f:SetScript("OnHide", function()
         Book.Sound("close")
+        -- closing is instant: any leaf or fade ends where it would
+        if Book.Motion then Book.Motion.FinishAll() end
         -- opened by an update: closing the book, however, marks it seen
         if view.newsPending then
             view.newsPending = nil
@@ -206,9 +223,7 @@ Chron.Render = Render
 -- open another section of the open book, as its bookmark does
 function Chron.Go(key)
     if view.section == key then return end
-    view.section = key
-    Book.Sound("chapter")
-    Render()
+    Riffle(key)
 end
 
 local function Popups()
@@ -304,8 +319,10 @@ function Chronicle.Open(preview, section)
     end
     Render()
     -- a new frame starts shown, so the first open counts as opening too
-    if first or not book:IsShown() then Book.Sound("open") end
+    local opening = first or not book:IsShown()
+    if opening then Book.Sound("open") end
     book:Show()
+    if opening and Book.Motion then Book.Motion.Open(book) end
     -- an addon font may apply only after the first draw: lay out again if
     -- what the faces measure changes
     Book.Settle(function() if book:IsShown() then Render() end end)

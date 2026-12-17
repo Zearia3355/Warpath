@@ -671,6 +671,12 @@ function Fit:For(rect, win, cord)
 end
 
 -- A frame that shows a tooltip and answers a click.
+-- Turn to spread n with the turning leaf (Book.Motion): dir 1 forward, -1 back.
+function LG.TurnLeaf(dir, n, moment)
+    local book = ns.Chron and ns.Chron.book
+    if Book.Motion and book then Book.Motion.Turn(book, dir, function() return LG.Turn(n, moment) end) else LG.Turn(n, moment) end
+end
+
 function LG.Hot(parent, tip, click)
     local b = CreateFrame("Button", nil, parent)
     b.tip, b.click = tip, click
@@ -865,10 +871,11 @@ local Render
 -- moment: the sound, when it isn't a page turn ("card" from the contents);
 -- page 0, the contents, is always "back"
 local function Turn(to, moment)
-    if to < 0 or to > #LG.NAMES or to == state.page then return end
+    if to < 0 or to > #LG.NAMES or to == state.page then return false end
     state.page = to
     Book.Sound(to == 0 and "back" or moment or "turn")
     Chron.Render()
+    return true
 end
 LG.Turn = Turn
 
@@ -929,7 +936,7 @@ local function BuildFooter(L)
     P.next = ft:Arrow("next", function() Turn(state.page + 1) end)
     P.count = ft:Count("")
     -- "Contents" after the count (3.9.0): back to page 0 from any chapter
-    P.toc = LG.Hot(ft.frame, nil, function() Turn(0) end)
+    P.toc = LG.Hot(ft.frame, nil, function() LG.TurnLeaf(-1, 0) end)
     P.toc:SetScript("OnEnter", function(self) self.hover = true LG.LayCount(state.page) end)
     P.toc:SetScript("OnLeave", function(self) self.hover = nil LG.LayCount(state.page) end)
     -- 3.9.0 (Joe's pick "A", 2026-12-16): one row of view tabs under the

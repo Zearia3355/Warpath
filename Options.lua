@@ -326,9 +326,9 @@ local SPEC = {
         -- (Claude's call: the Map section has no room left)
         { "check", "layers.replay", "Replay button on the map", "Beside the crossed swords; right-click them to hide it.", after = function() if ns.Redraw then ns.Redraw() end end },
         { "topic", "This book" },
-        { "check", "chronLogin", "Last campaign's headline in chat at login" },
-        { "check", "chronOpen", "Open this book at login" },
-        { "note", "Both only when a new campaign starts (after two hours or more away) and the last one had fighting." },
+        { "note", "At login, after two hours or more away:" },
+        { "pair", { "chronLogin", "Headline in chat" }, { "chronOpen", "Open this book" } },
+        { "check", "animate", "Turn pages and lift cards" },
     },
     grudges = {
         { "topic", "When I see a grudge" },

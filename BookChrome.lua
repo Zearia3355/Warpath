@@ -627,7 +627,16 @@ function Foot:Arrow(side, onClick)
     b.side, b.foot = side, self
     b.arrow = Book.Tex(b, "ARTWORK")
     b.label = Book.Text(b, "label")
-    b:SetScript("OnClick", function(self) if self.on and onClick then onClick(self) end end)
+    -- a page turn: the leaf passes over the new page (Book.Motion)
+    b:SetScript("OnClick", function(self)
+        if not (self.on and onClick) then return end
+        local book = ns.Chron and ns.Chron.book
+        if book and Book.Motion then
+            Book.Motion.Turn(book, self.side == "next" and 1 or -1, function() onClick(self) end)
+        else
+            onClick(self)
+        end
+    end)
     b:SetScript("OnEnter", function(self) if self.on then self:Paint("hover") end end)
     b:SetScript("OnLeave", function(self) self:Paint(self.on and "normal" or "disabled") end)
     self[side] = b
@@ -1196,7 +1205,7 @@ function Book.Raised(parent, kind, look)
 end
 
 -- The hover flourish (A.fitting) at the corners of a lifted card.
-function Raised:Fit(on)
+function Raised:Fit(on, k)
     local C, r = A.fitting, self.rect
     local x0, y0, x1, y1 = r[1], r[2], r[3], r[4]
     local side = math.min(x1 - x0, y1 - y0)
@@ -1211,15 +1220,37 @@ function Raised:Fit(on)
             local u0, v0 = (i - 1) * 2 * n / C.w, row * 2 * n / C.h
             t:SetTexCoord(u0, u0 + 2 * n / C.w, v0, v0 + 2 * n / C.h)
             Book.Box(t, at[i][1], at[i][2], at[i][1] + n, at[i][2] + n)
+            t:SetAlpha(k or 1)
         end
         t:SetShown(on and true or false)
     end
     self.fitOn = on and true or nil
 end
+-- A card's pose: where it lies and whether it's lifted. With motion on, a
+-- card that rises or settles in place eases there (lift 80 ms, settle 60 ms)
+-- instead of jumping (Joe picked B, 2026-12-17 05:03Z).
 function Raised:Set(x0, y0, x1, y1, lifted)
+    local M, was = Book.Motion, self.pose
+    lifted = lifted and true or false
+    self.pose = { x0, y0, x1, y1, lifted }
+    if M and was and was[5] ~= lifted and M.On()
+        and math.abs((was[1] + was[3]) - (x0 + x1)) < 24 and math.abs((was[2] + was[4]) - (y0 + y1)) < 24 then
+        M.Run(self, lifted and M.T.lift or M.T.drop, function(p)
+            if p >= 1 then self:Draw(x0, y0, x1, y1, lifted, lifted and 1 or 0) return end
+            local e = M.Out(p)
+            local function L(a, b) return a + (b - a) * e end
+            self:Draw(L(was[1], x0), L(was[2], y0), L(was[3], x1), L(was[4], y1), lifted, lifted and e or 1 - e)
+        end)
+    else
+        if M then M.Finish(self) end
+        self:Draw(x0, y0, x1, y1, lifted, lifted and 1 or 0)
+    end
+end
+-- k: how far lifted, 0 to 1 (the shadow's drop and the fleurons' ink)
+function Raised:Draw(x0, y0, x1, y1, lifted, k)
     local R = self.R or Book.RAISED
     self.rect = { x0, y0, x1, y1 }
-    local d = lifted and R.lift or R.shadow
+    local d = { R.shadow[1] + (R.lift[1] - R.shadow[1]) * k, R.shadow[2] + (R.lift[2] - R.shadow[2]) * k }
     local m, cut, n = R.margin, R.cut, R.size
     local sx0, sy0, sx1, sy1 = x0 + d[1] - m, y0 + d[2] - m, x1 + d[1] + m, y1 + d[2] + m
     local xs, ys = { sx0, sx0 + cut, sx1 - cut, sx1 }, { sy0, sy0 + cut, sy1 - cut, sy1 }
@@ -1328,18 +1359,22 @@ function Raised:Set(x0, y0, x1, y1, lifted)
     for _, t in ipairs({ self.lowB, self.lowR }) do t:SetColorTexture(low[1] / 255, low[2] / 255, low[3] / 255, R.lowA) end
     for _, t in ipairs(e) do t:Show() end
     for _, t in ipairs({ self.face, self.lipT, self.lipL, self.lowB, self.lowR }) do t:Show() end
-    self:Fit(lifted)
+    self:Fit(lifted, k)
     -- the page etching runs on under it (Etch.lua)
     if Book.EtchMark then Book.EtchMark(self, "raised", self.rect, self.face) end
 end
 function Raised:SetShown(on)
+    if not on and Book.Motion then Book.Motion.jobs[self] = nil end
     for _, t in ipairs(self.sh) do t:SetShown(on and not t.cut) end
     for _, t in ipairs(self.edge) do t:SetShown(on) end
     for _, t in ipairs({ self.face, self.lipT, self.lipL, self.lowB, self.lowR }) do t:SetShown(on) end
     if not on then self.tone:Hide() self.warm:Hide() self.sheen:Hide() end
     for _, t in ipairs(self.fit) do t:SetShown(on and self.fitOn and true or false) end
 end
-function Raised:Lift(on) if self.rect then self:Set(self.rect[1], self.rect[2], self.rect[3], self.rect[4], on) end end
+function Raised:Lift(on)
+    local r = self.pose or self.rect
+    if r then self:Set(r[1], r[2], r[3], r[4], on) end
+end
 
 ---------------------------------------------------------------------------
 -- The plate: the one mount for a chart, a map or a key (style guide 6i)
@@ -1395,3 +1430,170 @@ function Plate:SetShown(on)
     self.print:SetShown(on and L.frame and true or false)
 end
 
+
+---------------------------------------------------------------------------
+-- The book's motion (3.9.x; Joe picked B, "the turning leaf", at real
+-- speed, 2026-12-17 05:03Z). A blank leaf of the book's own paper turns over
+-- the spine when a page changes; a chapter tab riffles three leaves; a card
+-- lifts smoothly under the mouse. Never in the reader's way: the new page is
+-- drawn at once, under the leaf, and a click while a leaf is turning ends it
+-- there and turns the next (Joe 05:03Z: "spam clicking pages"). Off in
+-- Settings ("Animate the book"), everything changes at once, as before.
+---------------------------------------------------------------------------
+
+local M = {
+    T = { leaf = 0.22, riffle = 0.16, gap = 0.04, leaves = 3, lift = 0.08, drop = 0.06, open = 0.15 },
+    jobs = {},
+}
+Book.Motion = M
+
+-- WARPATH_STILL: the test harness holds the book still (it drives no
+-- OnUpdate); motion tests clear it and step the clock themselves.
+function M.On() return not WARPATH_STILL and not (ns.cfg and ns.cfg.animate == false) end
+function M.Out(p) return 1 - (1 - p) ^ 3 end
+function M.InOut(p) return 0.5 - 0.5 * math.cos(math.pi * p) end
+
+local driver
+local function Drive()
+    if not driver then
+        driver = CreateFrame("Frame")
+        driver:SetScript("OnUpdate", function() M.Step(GetTime()) end)
+    end
+    driver:Show()
+end
+
+-- Run fn(p) for p from 0 to 1 over dur seconds, under `key`; a new run on
+-- the same key ends the old one first (fn(1)). Off: fn(1) at once.
+function M.Run(key, dur, fn)
+    M.Finish(key)
+    if not M.On() or dur <= 0 then fn(1) return end
+    M.jobs[key] = { t0 = GetTime(), dur = dur, fn = fn }
+    fn(0)
+    Drive()
+end
+function M.Finish(key)
+    local j = M.jobs[key]
+    if j then M.jobs[key] = nil j.fn(1) end
+end
+function M.FinishAll()
+    local keys = {}
+    for k in pairs(M.jobs) do keys[#keys + 1] = k end
+    for _, k in ipairs(keys) do M.Finish(k) end
+end
+function M.Busy(key) return M.jobs[key] ~= nil end
+function M.Count() local n = 0 for _ in pairs(M.jobs) do n = n + 1 end return n end
+function M.Step(t)
+    local due, live = {}, {}
+    for k, j in pairs(M.jobs) do
+        local p = (t - j.t0) / j.dur
+        if p >= 1 then due[#due + 1] = k else live[#live + 1] = { j, p } end
+    end
+    for _, k in ipairs(due) do M.Finish(k) end
+    for _, l in ipairs(live) do l[1].fn(l[2]) end
+    if driver and not next(M.jobs) then driver:Hide() end
+end
+
+-- The leaves: on a frame over the pages (over every page's frames), with
+-- the book's top corners drawn again on top so the gold is never shaded
+-- (art director, 6a). The leaf is the book's own paper (book.tga), cut from
+-- the page it lifts off, then from the page it lands on.
+local function Leaves(book)
+    if book.leaves then return book.leaves end
+    local f = CreateFrame("Frame", nil, book)
+    f:SetAllPoints(book)
+    f:SetFrameLevel(book:GetFrameLevel() + 60)
+    local L = { frame = f }
+    for i = 1, M.T.leaves do
+        local l = {
+            cast = Book.Solid(f, "BORDER", { 255, 255, 255 }, 1, 1),
+            paper = f:CreateTexture(nil, "ARTWORK", nil, 1),
+            shade = Book.Solid(f, "ARTWORK", { 255, 255, 255 }, 1, 2),
+            edge = Book.Solid(f, "ARTWORK", { 90, 56, 22 }, 0.9, 3),
+        }
+        l.paper:SetTexture(A.book.file)
+        L[i] = l
+    end
+    for _, k in ipairs({ "cornerTL", "cornerTR" }) do
+        Book.Place(Book.Tex(f, "OVERLAY"), A[k], 0, 0, book)
+    end
+    f:Hide()
+    book.leaves = L
+    return L
+end
+
+local function Hide(l) l.cast:Hide() l.paper:Hide() l.shade:Hide() l.edge:Hide() end
+
+-- One leaf at p (0 flat where it starts, 1 flat where it lands); dir 1 turns
+-- right to left (forward), -1 left to right (back).
+local function Pose(l, p, dir, book)
+    if p <= 0 or p >= 1 then Hide(l) return end
+    local B, S = A.book, A.book.spine
+    local x0, y0, x1, y1 = B.page[1], B.page[2], B.page[3], B.page[4]
+    local ang = math.pi * p
+    local s, c = math.sin(ang), math.cos(ang)
+    local half = dir > 0 and (x1 - S) or (S - x0)
+    local ex = S + dir * half * c          -- the free edge
+    local a, b = math.min(S, ex), math.max(S, ex)
+    if b - a < 1 then Hide(l) return end
+    -- which page's paper shows: the one it lifts off, then the one it lands on
+    local right = (dir > 0) == (p < 0.5)
+    local ox, oy, n = B.at[1], B.at[2], B.texel
+    local u0, u1 = right and (S - ox) / n or (x0 - ox) / n, right and (x1 - ox) / n or (S - ox) / n
+    l.paper:SetTexCoord(u0, u1, (y0 - oy) / n, (y1 - oy) / n)
+    Book.Box(l.paper, a, y0, b, y1, book)
+    l.paper:Show()
+    -- shade: darker toward the free edge, more as the leaf stands up
+    local dark, lite = CreateColor(0.24, 0.13, 0.05, 0.1 + 0.45 * s), CreateColor(0.24, 0.13, 0.05, 0.08)
+    l.shade:SetColorTexture(1, 1, 1, 1)
+    if ex < S then l.shade:SetGradient("HORIZONTAL", dark, lite) else l.shade:SetGradient("HORIZONTAL", lite, dark) end
+    Book.Box(l.shade, a, y0, b, y1, book)
+    l.shade:Show()
+    Book.Box(l.edge, ex - 1, y0, ex + 1, y1, book)
+    l.edge:Show()
+    -- its shadow on the page beyond the free edge, kept on the page block
+    local w = 22 * s
+    local c0, c1 = ex < S and math.max(x0, ex - w) or ex, ex < S and ex or math.min(x1, ex + w)
+    if c1 - c0 >= 1 then
+        local deep, none = CreateColor(0.16, 0.09, 0.03, 0.35 * s), CreateColor(0.16, 0.09, 0.03, 0)
+        l.cast:SetColorTexture(1, 1, 1, 1)
+        if ex < S then l.cast:SetGradient("HORIZONTAL", none, deep) else l.cast:SetGradient("HORIZONTAL", deep, none) end
+        Book.Box(l.cast, c0, y0, c1, y1, book)
+        l.cast:Show()
+    else
+        l.cast:Hide()
+    end
+end
+M.Pose = Pose
+
+-- Turn the page: swap() draws the new page now; then `leaves` leaves (1, or
+-- M.T.leaves for a chapter) pass over it. dir 1 forward, -1 back.
+function M.Turn(book, dir, swap, leaves)
+    M.Finish("turn")
+    -- swap() returns false when nothing turned (already on that page)
+    if swap() == false or not (book and book:IsShown()) then return end
+    local L = Leaves(book)
+    leaves = leaves or 1
+    local each = leaves > 1 and M.T.riffle or M.T.leaf
+    local total = each + (leaves - 1) * M.T.gap
+    M.Run("turn", total, function(p)
+        if p >= 1 then
+            for i = 1, M.T.leaves do Hide(L[i]) end
+            L.frame:Hide()
+            return
+        end
+        L.frame:Show()
+        for i = 1, M.T.leaves do
+            if i <= leaves then
+                local q = (p * total - (i - 1) * M.T.gap) / each
+                Pose(L[i], M.InOut(math.max(0, math.min(1, q))), dir, book)
+            else
+                Hide(L[i])
+            end
+        end
+    end)
+end
+
+-- Opening: the book fades up (0.15 s); it takes clicks at once.
+function M.Open(book)
+    M.Run("open", M.T.open, function(p) book:SetAlpha(p >= 1 and 1 or M.Out(p)) end)
+end
