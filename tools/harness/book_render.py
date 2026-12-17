@@ -1129,7 +1129,7 @@ def gradient(orient, lo, hi, size):
 
 
 # ---------------------------------------------------------------------------- driving the addon
-TABS = ("campaigns", "grudges", "ledger", "battlegrounds", "settings", "warpath")
+TABS = ("campaigns", "grudges", "ledger", "battlegrounds", "settings", "warpath", "dungeons")
 
 
 def boot(saved=None, account=None, name="Tester", at=None, fonts="standin", addon_dir=REPO, faction=None):

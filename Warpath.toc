@@ -22,6 +22,7 @@ LogSeed.lua
 Exchange.lua
 Allies.lua
 AlliesSync.lua
+DgShare.lua
 LogView.lua
 Grudge.lua
 Overlay.lua
@@ -33,6 +34,7 @@ Linger.lua
 Flights.lua
 Spirits.lua
 Campaign.lua
+DungeonLore.lua
 Deeds.lua
 ReplayPlan.lua
 Chronicler.lua
@@ -66,6 +68,8 @@ ChronGrudges.lua
 ChronWarpath.lua
 ChronBattle.lua
 ChronBattleAB.lua
+ChronDungeons.lua
+ChronDungeonPage.lua
 HudBattle.lua
 ChronShared.lua
 Options.lua

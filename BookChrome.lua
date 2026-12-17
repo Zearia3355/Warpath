@@ -89,6 +89,9 @@ A.tab = {
 -- under it (206,148,75 at x 750) is within 5/255 of Settings' (201,145,73),
 -- so no new piece (and no repacking of chrome.tga) was needed (Claude's call).
 A.tab.on.battlegrounds = A.tab.on.settings
+-- 3.9.0: Dungeons took Settings' place and Settings the Warpath tab's, so
+-- each chosen bookmark keeps the piece cut for the paper at its place
+A.tab.on.dungeons, A.tab.on.settings = A.tab.on.settings, A.tab.on.warpath
 -- The book's top corner pieces, drawn over a chosen tab (anchor: the canvas).
 A.cornerTL = C(2, 2, 116, 117, 19, 41)
 A.cornerTR = C(122, 2, 115, 117, 959, 41)
@@ -715,7 +718,7 @@ A.vtab = {
     hover = { piece = A.tab.hover, dy = -2, base = 19, pageDy = 0, pageBase = 16 },
     -- under the book the chosen tab hangs from the cover's lip like the rest
     -- and stands about 8 px proud of them, as the chapter tabs do
-    on = { piece = A.tab.on.settings, rows = 40, dy = -2, base = 19, pageRows = 36, pageDy = -2, pageBase = 15 },
+    on = { piece = A.tab.on.dungeons, rows = 40, dy = -2, base = 19, pageRows = 36, pageDy = -2, pageBase = 15 },
     dead = { 0.55, 0.52, 0.5 }, deadLabel = { 120, 106, 82 },
 }
 -- side tabs (stylist, Joe 2026-12-16): each side's tab dyed in its faction's

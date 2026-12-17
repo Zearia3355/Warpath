@@ -83,6 +83,14 @@ class Deeds(unittest.TestCase):
         self.assertEqual(self.rec("notes.hard.deaths"), 1)
         self.assertEqual(self.w.eval("ns.db.campaign.pve.runs"), 1)
 
+    def test_no_boss_no_companions(self):
+        self.H.party["party1"] = "Pug"
+        self.enter()
+        self.w.advance(1800)
+        self.leave()
+        self.assertEqual(self.rec("dg[289]").runs, 1)
+        self.assertIsNone(self.w.eval("ns.Deeds.Rec().mates.Pug"))
+
     def test_short_visit_without_boss_is_a_peek(self):
         self.enter()
         self.w.advance(60)
@@ -105,6 +113,55 @@ class Deeds(unittest.TestCase):
         self.ev("PLAYER_ENTERING_WORLD", False, True)
         self.assertEqual(self.db("run.t"), t)
         self.assertEqual(self.w.eval("#ns.db.deeds"), 1)
+
+    def test_wipes_kill_times_and_feats(self):
+        self.enter()
+        self.ev("ENCOUNTER_START", 2801, "Jandice Barov", 1, 5)
+        self.ev("ENCOUNTER_END", 2801, "Jandice Barov", 1, 5, 0)        # a wipe
+        self.ev("ENCOUNTER_START", 2801, "Jandice Barov", 1, 5)
+        self.w.advance(90)
+        self.ev("ENCOUNTER_END", 2801, "Jandice Barov", 1, 5, 1)
+        for b in ("Lord Alexei Barov", "Lady Illucia Barov"):
+            self.ev("ENCOUNTER_END", 2802, b, 1, 5, 1)
+        self.w.advance(1800)
+        self.leave()
+        d = self.rec("dg[289]")
+        self.assertEqual((d.wipes, d.bwipes["Jandice Barov"]), (1, 1))
+        self.assertTrue(85 <= d.bfast["Jandice Barov"] <= 95, d.bfast["Jandice Barov"])
+        self.assertEqual(d.feats.barov.n, 1)
+        self.assertEqual(d.feats.untouched.n, 1)
+        self.assertIsNone(d.feats.sweep)
+        self.assertEqual(d.log[1].wipes, 1)
+
+    def test_strat_45(self):
+        self.H.dg = "Stratholme"
+        self.w.run("local b = GetInstanceInfo GetInstanceInfo = function() local r = { b() } if r[1] == 'Stratholme' then r[8] = 329 end return unpack(r) end")
+        self.ev("ZONE_CHANGED_NEW_AREA")
+        self.w.advance(40 * 60)
+        self.ev("ENCOUNTER_END", 9, "Baron Rivendare", 1, 5, 1)
+        self.leave()
+        self.assertEqual(self.rec("dg[329]").feats.ysida.n, 1)
+
+    def test_roll_stats(self):
+        self.enter()
+        def drop(k, mine, win, top, who="Goonie Guuguu"):
+            self.w.lua.execute(f'''
+                local H = ...
+                H.drops[{k}] = {{ itemHyperlink = "|cffa335ee|Hitem:{k}::|h[Thing]|h|r", winner = {{}}, rollInfos = {{
+                    {{ isSelf = true, roll = {mine}, state = 3, isWinner = {str(win).lower()} }},
+                    {{ isSelf = false, playerName = "{who}", playerClass = "ROGUE", roll = {top}, state = 3, isWinner = {str(not win).lower()} }} }} }}''', self.H)
+            self.ev("LOOT_HISTORY_UPDATE_DROP", 2801, k)
+        drop(1, 1, False, 40)
+        drop(2, 60, False, 61)
+        drop(3, 30, False, 90)
+        drop(4, 12, True, 10)
+        r = self.rec("rolls")
+        self.assertEqual((r.ones, r.hairLost, r.hairWon, r.dry, r.streak), (1, 1, 1, 3, 0))
+        self.assertEqual((r.robbery.roll, r.robbery.beat), (12, 10))
+        self.assertEqual(r.nemesis["Goonie Guuguu"].n, 3)
+        self.w.advance(1800)
+        self.leave()
+        self.assertEqual((self.rec("dg[289]").rolls.n, self.rec("dg[289]").rolls.won), (4, 1))
 
     def test_rolls(self):
         self.enter()
@@ -150,12 +207,20 @@ class Deeds(unittest.TestCase):
         self.enter()
         self.w.lua.execute('''local H = ...
             H.drops[1] = { itemHyperlink = "|cffa335ee|Hitem:13964::|h[Witchblade]|h|r", winner = {},
-              rollInfos = { { isSelf = true, roll = 80, state = 0, isWinner = true } } }''', self.H)
+              rollInfos = { { isSelf = true, roll = 80, state = 0, isWinner = true },
+                            { isSelf = false, playerName = "Morgrath", playerClass = "WARRIOR", roll = 61, state = 0 },
+                            { isSelf = false, playerName = "Shazzra", playerClass = "PRIEST", state = 5 } } }''', self.H)
         self.ev("LOOT_HISTORY_UPDATE_DROP", 2801, 1)
+        self.assertEqual(self.rec("loot[13964].rivals[1].roll"), 61)
+        self.assertEqual(self.rec("loot[13964].rivals[2].kind"), "pass")
+        # everyone's roll is kept on the run's drop, for the item's tooltip
+        self.assertEqual(self.w.eval("ns.db.run.drops[1].all[1]"), "Morgrath;WARRIOR;61;need")
+        self.assertEqual(self.w.eval("ns.db.run.drops[1].all[2]"), "Shazzra;PRIEST;;pass")
         self.H.gear[5] = 13964; self.H.ilvl[13964] = 60
         self.ev("PLAYER_EQUIPMENT_CHANGED", 5, True)
         self.w.advance(31 * 60)
         self.assertEqual(self.rec("kept[1].dg"), 289)
+        self.assertEqual((self.rec("kept[1].roll"), self.rec("kept[1].kind")), (80, "need"))
         self.assertEqual(self.w.eval("ns.db.deeds[#ns.db.deeds].dg"), 289)
 
     def test_gear_swapped_back_is_not_a_deed(self):

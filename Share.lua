@@ -863,6 +863,11 @@ function Receive(prefix, text, channel, sender, replay)
         diag.own = diag.own + 1
         return
     end
+    -- 3.9.0: dungeon records (DgShare.lua), on GUILD or whispered back
+    if head == C.PROTO .. "|U|" then
+        if ns.DgShare then ns.DgShare.OnMessage(text, FullSender(sender), channel) end
+        return
+    end
     -- battle-haze sync (3.7): hellos and history
     if head == C.PROTO .. "|H|" or head == C.PROTO .. "|B|" then
         if ns.Sync then ns.Sync.OnMessage(text, FullSender(sender), channel) end

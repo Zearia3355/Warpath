@@ -1,0 +1,700 @@
+-- Warpath: the chronicle's Dungeons tab (3.9.0)
+-- Left: the Record. A sheet of totals, then your loot rolls, the friends you
+-- ran with most, and the gear you won in a dungeon and kept on (hover: the
+-- roll that won it). Right: every dungeon of the world as a contents list,
+-- the ones not yet entered faint; hover a row for its bosses and best time.
+-- Joe, 2026-12-16 review of the first build: a fixed contents list instead
+-- of big cards for only the run ones; totals instead of runs of note;
+-- companions class-coloured with their guild, two runs or more; kept gear
+-- tells where it dropped and the roll. The numbers are Deeds.lua's,
+-- WarpathGlobal.dgChars, this character's or every character's.
+local ADDON, ns = ...
+local Book, Chron, LG, BG = ns.Book, ns.Chron, ns.ChronLedger, ns.ChronBattle
+local Put, Set, Str, Wpx = Book.Put, Book.Set, Book.Str, Book.Wpx
+local UISound = ns.UISound
+local INK, FADED, RUBRIC = Book.INK, Book.FADED, Book.RUBRIC
+local CX, RCX = LG.G.CX, LG.G.RCX
+local D = " \194\183 "
+
+local gdb
+ns.OnBind(function() gdb = ns.gdb end)
+
+-- Geometry, render px.
+local G = {
+    head = 128, x0 = 106, x1 = 492, nameX = 110, step = 21,
+    stats = { 96, 154, 502, 290, col = { 110, 310 }, valX = { 288, 488 }, y = 204, lh = 24 },
+    -- the contents: two columns of tiles, the emblem large beside the name (Joe:
+    -- "I really like the icons"); a tile opens the dungeon's own page
+    tiles = { x = { 596, 798 }, w = 194, top = 156, pitch = 48, h = 40, icon = 34, rows = 10 },
+    hover = { 176, 120, 24 },
+    empty = { left = 200 },
+    mates = 3, kept = 3, minRuns = 2,
+    -- a dungeon's own page
+    page = { emblem = 210, size = 120, sheet = { 96, 280, 496, 412 }, y = 330, bosses = 452,
+        loot = { 598, 238, 996, 466, head = 22, rule = 184 + 42, first = 248, step = 21, rows = 8 },
+        party = 172, earlier = 490 },
+}
+local DG = { G = G }
+ns.ChronDungeons = DG
+-- who: "me", "all" (every character), "guild" or "allies" (what they shared);
+-- open: the instanceID of the dungeon whose page is open, or nil for the contents
+local state = { who = "me", page = 1 }
+DG.WHO = { "me", "all", "guild", "allies" }
+DG.state = state
+
+-- Print-safe item qualities (the game's, darkened to read on the page).
+DG.QUALITY = { [2] = { 30, 90, 20 }, [3] = { 24, 60, 120 }, [4] = { 88, 40, 120 } }
+
+-- Every dungeon, in the order a character meets them (the contents).
+-- id: GetInstanceInfo's instanceID; art: its emblem in Art/book/dungeons.tga
+-- (the stylist's tinted set, style guide 6e: 32 px, run and not-yet-run).
+DG.LIST = {
+    { id = 389, name = "Ragefire Chasm", art = "ragefire" }, { id = 43, name = "Wailing Caverns", art = "wailing" },
+    { id = 36, name = "The Deadmines", art = "deadmines" }, { id = 33, name = "Shadowfang Keep", art = "shadowfang" },
+    { id = 48, name = "Blackfathom Deeps", art = "blackfathom" }, { id = 34, name = "The Stockade", art = "stockade" },
+    { id = 90, name = "Gnomeregan", art = "gnomeregan" }, { id = 47, name = "Razorfen Kraul", art = "kraul" },
+    { id = 189, name = "Scarlet Monastery", art = "scarlet" }, { id = 129, name = "Razorfen Downs", art = "downs" },
+    { id = 70, name = "Uldaman", art = "uldaman" }, { id = 209, name = "Zul'Farrak", art = "zulfarrak" },
+    { id = 349, name = "Maraudon", art = "maraudon" }, { id = 109, name = "Sunken Temple", art = "sunken" },
+    { id = 230, name = "Blackrock Depths", art = "brd" }, { id = 229, name = "Blackrock Spire", art = "lbrs" },
+    { id = 429, name = "Dire Maul", art = "diremaul" }, { id = 289, name = "Scholomance", art = "scholomance" },
+    { id = 329, name = "Stratholme", art = "stratholme" },
+}
+-- The atlas's cells, packed by tools (notable-events build/art/pack_rows.py): 8 a row.
+local PACK = { "ragefire", "wailing", "deadmines", "shadowfang", "blackfathom", "stockade", "gnomeregan", "kraul",
+    "scarlet", "downs", "uldaman", "zulfarrak", "maraudon", "sunken", "brd", "lbrs", "ubrs", "diremaul",
+    "scholomance", "stratholme" }
+local ATLAS = "Interface\\AddOns\\" .. ADDON .. "\\Art\\book\\dungeons"
+local TILES, CARDS = ATLAS:gsub("dungeons$", "dungeon-tiles"), ATLAS:gsub("dungeons$", "dungeon-cards")
+DG.ICON, DG.TILE, DG.CARD = {}, {}, {}
+for i, key in ipairs(PACK) do
+    local function Cell(file, size, sw, sh, j)
+        local c = (i - 1) * 2 + j
+        return { file = file, sw = sw, sh = sh, x = (c % 8) * size, y = math.floor(c / 8) * size, w = size, h = size }
+    end
+    DG.ICON[key] = { run = Cell(ATLAS, 32, 256, 256, 0), unrun = Cell(ATLAS, 32, 256, 256, 1) }
+    DG.TILE[key] = { run = Cell(TILES, 64, 512, 512, 0), unrun = Cell(TILES, 64, 512, 512, 1) }
+    local c = i - 1
+    DG.CARD[key] = { file = CARDS, sw = 1024, sh = 512, x = (c % 8) * 128, y = math.floor(c / 8) * 128, w = 128, h = 128 }
+end
+
+local SLOT = { "head", "neck", "shoulders", nil, "chest", "waist", "legs", "feet", "wrist", "hands",
+    "finger", "finger", "trinket", "trinket", "back", "main hand", "off hand", "ranged" }
+
+---------------------------------------------------------------- words
+
+local function Day(t) return (date("%b %d", t):gsub(" 0", " ")) end
+
+local function Dur(s, long)
+    s = math.floor((s or 0) / 60 + 0.5)
+    if s < 60 then return s .. (long and (s == 1 and " minute" or " minutes") or "m") end
+    return ("%dh %02dm"):format(math.floor(s / 60), s % 60)
+end
+
+local function Rim(rim, x0, y0, x1, y1)
+    Book.Box(rim[1], x0, y0, x1, y0 + 2) Book.Box(rim[2], x0, y1 - 2, x1, y1)
+    Book.Box(rim[3], x0, y0, x0 + 2, y1) Book.Box(rim[4], x1 - 2, y0, x1, y1)
+end
+
+local function Times(n) return n == 1 and "once" or n == 2 and "twice" or (n .. " times") end
+-- "an 80", "an 11", "a 96"
+local function An(n) n = tonumber(n) or 0 return (n == 8 or n == 11 or n == 18 or (n >= 80 and n <= 89)) and "an" or "a" end
+local function Plural(n, one, many) return n .. " " .. (n == 1 and one or (many or one .. "s")) end
+local function ItemName(link) return link and link:match("%[(.-)%]") or "an item" end
+
+---------------------------------------------------------------- the data
+
+-- One record from this character's (or every character's) dgChars.
+local function Gather()
+    -- me / all: this account's characters; guild / allies: what they shared
+    -- (WarpathGlobal.dgShared[who][their name] = a record of the same shape)
+    local who = state.who
+    local chars
+    if who == "guild" or who == "allies" then
+        chars = ns.DgShare and ns.DgShare.Records(who) or {}
+    else
+        chars = gdb and type(gdb.dgChars) == "table" and gdb.dgChars or {}
+    end
+    local me = ns.myFull or ns.myName
+    local mine = who == "me"
+    local out = { dg = {}, need = { n = 0, sum = 0, won = 0 }, greed = { n = 0, sum = 0, won = 0 },
+        mates = {}, kept = {}, nemesis = {}, ones = 0, hairWon = 0, hairLost = 0, dry = 0, hot = 0, hundreds = 0, runs = 0, secs = 0, bosses = 0, kills = 0, deaths = 0, gold = 0 }
+    for key, r in pairs(chars) do
+        if type(r) == "table" and (not mine or key == me) then
+            for id, d in pairs(r.dg or {}) do
+                local o = out.dg[id]
+                if not o then
+                    o = { id = id, name = d.name, runs = 0, secs = 0, bosses = {}, log = {}, kills = 0, deaths = 0, gold = 0,
+                        wipes = 0, bwipes = {}, bfast = {}, feats = {}, rolls = { n = 0, won = 0, sum = 0 } }
+                    out.dg[id] = o
+                end
+                o.runs, o.secs = o.runs + (d.runs or 0), o.secs + (d.secs or 0)
+                o.entered = true
+                o.kills, o.deaths, o.gold = o.kills + (d.kills or 0), o.deaths + (d.deaths or 0), o.gold + (d.gold or 0)
+                for _, run in ipairs(d.log or {}) do o.log[#o.log + 1] = run end
+                o.wipes = o.wipes + (d.wipes or 0)
+                for b, n in pairs(d.bwipes or {}) do o.bwipes[b] = (o.bwipes[b] or 0) + n end
+                for b, s in pairs(d.bfast or {}) do if not o.bfast[b] or s < o.bfast[b] then o.bfast[b] = s end end
+                for k, e in pairs(d.feats or {}) do
+                    local m = o.feats[k] or { n = 0 }
+                    m.n = m.n + (e.n or 0)
+                    if e.first and (not m.first or e.first < m.first) then m.first = e.first end
+                    if e.last and (not m.last or e.last > m.last) then m.last = e.last end
+                    o.feats[k] = m
+                end
+                if d.rolls then
+                    o.rolls.n, o.rolls.won, o.rolls.sum = o.rolls.n + (d.rolls.n or 0), o.rolls.won + (d.rolls.won or 0), o.rolls.sum + (d.rolls.sum or 0)
+                end
+                if not o.first or (d.first and d.first < o.first) then o.first = d.first end
+                if d.best and (not o.best or d.best < o.best) then o.best = d.best end
+                for b, n in pairs(d.bosses or {}) do
+                    o.bosses[b] = (o.bosses[b] or 0) + n
+                    out.bosses = out.bosses + n
+                end
+                out.runs, out.secs = out.runs + (d.runs or 0), out.secs + (d.secs or 0)
+                out.kills, out.deaths, out.gold = out.kills + (d.kills or 0), out.deaths + (d.deaths or 0), out.gold + (d.gold or 0)
+                if d.first and (not out.since or d.first < out.since) then out.since = d.first end
+            end
+            local rl = r.rolls or {}
+            for _, k in ipairs({ "need", "greed" }) do
+                local b = rl[k]
+                if b then
+                    out[k].n, out[k].sum, out[k].won = out[k].n + b.n, out[k].sum + b.sum, out[k].won + b.won
+                end
+            end
+            if rl.best and (not out.best or rl.best.roll > out.best.roll) then out.best = rl.best end
+            if rl.cruel and (not out.cruel or rl.cruel.roll > out.cruel.roll) then out.cruel = rl.cruel end
+            if rl.robbery and (not out.robbery or rl.robbery.roll < out.robbery.roll) then out.robbery = rl.robbery end
+            out.ones, out.hairWon, out.hairLost = out.ones + (rl.ones or 0), out.hairWon + (rl.hairWon or 0), out.hairLost + (rl.hairLost or 0)
+            if (rl.dry or 0) > out.dry then out.dry = rl.dry end
+            if (rl.hot or 0) > out.hot then out.hot = rl.hot end
+            out.hundreds = out.hundreds + (rl.hundreds or 0)
+            for who, e in pairs(rl.nemesis or {}) do
+                local m = out.nemesis[who] or { n = 0, items = {} }
+                m.n, m.class, m.guild = m.n + (e.n or 0), e.class or m.class, e.guild or m.guild
+                if e.t and (not m.t or e.t > m.t) then m.t = e.t end
+                for _, it in ipairs(e.items or {}) do if #m.items < 3 then m.items[#m.items + 1] = it end end
+                out.nemesis[who] = m
+            end
+            for name, m in pairs(r.mates or {}) do
+                local o = out.mates[name] or { name = name, n = 0 }
+                o.n, o.class, o.guild = o.n + (m.n or 0), m.class or o.class, m.guild or o.guild
+                out.mates[name] = o
+            end
+            for _, k in ipairs(r.kept or {}) do out.kept[#out.kept + 1] = k end
+        end
+    end
+    -- the contents: every dungeon, then any the list doesn't know
+    local rows, known, entered, top = {}, {}, 0, nil
+    for _, e in ipairs(DG.LIST) do
+        local o = out.dg[e.id] or { id = e.id, runs = 0, secs = 0, bosses = {}, log = {}, kills = 0, deaths = 0, gold = 0,
+            wipes = 0, bwipes = {}, bfast = {}, feats = {}, rolls = { n = 0, won = 0, sum = 0 } }
+        o.name, o.art = e.name, e.art
+        rows[#rows + 1] = o
+        known[e.id] = true
+    end
+    for id, o in pairs(out.dg) do if not known[id] then rows[#rows + 1] = o end end
+    for _, o in ipairs(rows) do
+        if o.entered then entered = entered + 1 end
+        if o.runs > 0 and (not top or o.runs > top.runs) then top = o end
+    end
+    for _, o in ipairs(rows) do table.sort(o.log, function(a, b) return a.t > b.t end) end
+    out.rows, out.entered, out.top = rows, entered, top
+    local mates = {}
+    for _, m in pairs(out.mates) do if m.n >= G.minRuns then mates[#mates + 1] = m end end
+    table.sort(mates, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.name < b.name end)
+    out.mateList = mates
+    table.sort(out.kept, function(a, b) return a.t > b.t end)
+    return out
+end
+DG.Gather = Gather
+
+local function NameOf(rec, id)
+    for _, e in ipairs(DG.LIST) do if e.id == id then return e.name end end
+    local d = rec.dg[id]
+    return d and d.name or "a dungeon"
+end
+
+local function Gold(c)
+    c = math.floor(c or 0)
+    local g, s = math.floor(c / 10000), math.floor(c / 100) % 100
+    if g > 0 then return g .. "g " .. s .. "s" end
+    if c <= 0 then return "none" end
+    return s .. "s " .. (c % 100) .. "c"
+end
+
+local function Hex(rgb) return ("|cff%02x%02x%02x"):format(rgb[1], rgb[2], rgb[3]) end
+local function ClassHex(class)
+    if class and ns.ClassColor then
+        local r, g, b = ns.ClassColor(class)
+        if r then return ("|cff%02x%02x%02x"):format(r * 255, g * 255, b * 255) end
+    end
+    return "|cffcccccc"
+end
+
+---------------------------------------------------------------- tooltips
+
+local function DungeonTip(o)
+    LG.Tip(o.name or "?")
+    if not o.entered then
+        LG.Tip(state.all and "Not yet entered on any character." or "Not yet entered on this character.", 0.8, 0.8, 0.8, true)
+        return
+    end
+    LG.Tip(Plural(o.runs, "run") .. (o.secs > 0 and (D .. Dur(o.secs) .. " inside") or ""), 0.8, 0.8, 0.8)
+    if o.runs > 0 and o.secs > 0 then LG.Tip("Average run " .. Dur(o.secs / o.runs), 0.8, 0.8, 0.8) end
+    if o.best then LG.Tip("Fastest " .. Dur(o.best), 0.8, 0.8, 0.8) end
+    local list = {}
+    for b, n in pairs(o.bosses) do list[#list + 1] = { b, n } end
+    table.sort(list, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
+    if #list > 0 then
+        LG.Tip(" ")
+        for _, e in ipairs(list) do GameTooltip:AddDoubleLine(e[1], "slain " .. Times(e[2]), 1, 0.82, 0, 1, 1, 1) end
+    end
+    LG.Tip(" ")
+    LG.Tip("Click to open its page.", 0.5, 0.8, 1)
+end
+
+local function KeptTip(k, rec)
+    GameTooltip:AddLine(ItemName(k.item), 1, 1, 1)
+    if k.item and GameTooltip.SetHyperlink then
+        local ok = pcall(GameTooltip.SetHyperlink, GameTooltip, k.item)
+        if ok then GameTooltip:AddLine(" ") end
+    end
+    LG.Tip(NameOf(rec, k.dg) .. (k.boss and (D .. k.boss) or "") .. D .. Day(k.t), 0.8, 0.8, 0.8)
+    if k.roll then
+        LG.Tip(("You won it on a %s of %d"):format(k.kind or "roll", k.roll), 1, 0.82, 0)
+        for _, r in ipairs(k.rivals or {}) do
+            local what = r.kind == "pass" and "passed" or ((r.kind or "") .. " " .. (r.roll or "?"))
+            GameTooltip:AddDoubleLine(ClassHex(r.class) .. (r.name or "?") .. "|r", what, 1, 1, 1, 0.8, 0.8, 0.8)
+        end
+    end
+end
+
+---------------------------------------------------------------- build
+
+local P
+
+local function Build(book)
+    local L = CreateFrame("Frame", nil, book) L:SetAllPoints(book)
+    local R = CreateFrame("Frame", nil, book) R:SetAllPoints(book)
+    P = { L = L, R = R }
+    book.dg = P
+    -- the contents' left page: the Record
+    local I = CreateFrame("Frame", nil, L) I:SetAllPoints(L)
+    local IR = CreateFrame("Frame", nil, R) IR:SetAllPoints(R)
+    P.I, P.IR = I, IR
+    P.head = BG.Head(I, CX, G.head)
+    local s = G.stats
+    P.sheet = Book.Sheet(I, s, { s[1] + 6, s[2] + 30, s[3] - 16, s[4] - 4 }, { s[3] - 9, s[2] + 8, s[4] - 8 })
+    P.sheet:SetContent(0)
+    local o = CreateFrame("Frame", nil, I)
+    o:SetAllPoints(I)
+    o:SetFrameLevel(P.sheet.frame:GetFrameLevel() + 1)
+    P.shead = LG.Head(o, 10, FADED)
+    P.stats = {}
+    for i = 1, 8 do
+        P.stats[i] = { label = Str(o, "gari", 15, FADED), value = Book.Bold(Str(o, "friz", 14, INK)),
+            band = Book.Solid(o, "BACKGROUND", BG.BAND, BG.BANDA) }
+    end
+    P.subs = { LG.Sub(I), LG.Sub(I), LG.Sub(I) }
+    P.rolls = {}
+    for i = 1, 7 do
+        P.rolls[i] = { label = Book.Bold(Str(I, "friz", 13, INK)), of = Str(I, "gari", 14, FADED),
+            avg = Book.Bold(Str(I, "garb", 15, RUBRIC)), line = Str(I, "gari", 14, INK),
+            edge = Book.Solid(I, "ARTWORK", FADED, 0.5), track = Book.Solid(I, "ARTWORK", BG.TRACK, BG.TRACKA, 1),
+            fill = Book.Solid(I, "ARTWORK", RUBRIC, 1, 2), tick = Book.Solid(I, "ARTWORK", INK, 1, 3) }
+        local row = P.rolls[i]
+        row.hot = LG.Hot(I, function() if row.k then return row.k() end return false end)
+        row.hot:Hide()
+    end
+    P.with, P.kept = {}, {}
+    for i = 1, G.mates do
+        P.with[i] = { name = Book.Bold(Str(I, "friz", 13, INK)), what = Str(I, "gari", 14, FADED), line = Str(I, "friz", 13, INK) }
+    end
+    for i = 1, G.kept do
+        local row = { name = Book.Bold(Str(I, "friz", 13, INK)), what = Str(I, "gari", 14, FADED), line = Str(I, "gari", 14, INK) }
+        row.hot = LG.Hot(I, function() if row.k then KeptTip(row.k, P.rec) return true end return false end)
+        P.kept[i] = row
+    end
+    P.leftNote = { Str(I, "gari", 15, FADED), Str(I, "gari", 15, FADED) }
+    -- the contents: tiles
+    P.halls = BG.Head(IR, RCX, G.head)
+    P.tiles = {}
+    for i = 1, G.tiles.rows * 2 do
+        local t = { card = Book.Raised(IR, "card"), icon = Book.Tex(IR, "ARTWORK", 1),
+            name = Book.Bold(Str(IR, "friz", 13, RUBRIC)), line = Str(IR, "gari", 13, FADED), rim = {},
+            go = Book.Bold(Str(IR, "friz", 14, RUBRIC)) }
+        for k = 1, 4 do t.rim[k] = Book.Solid(IR, "BORDER", G.hover, 1, 7) t.rim[k]:Hide() end
+        t.hot = LG.Hot(IR, function() if t.o then DungeonTip(t.o) return true end return false end,
+            function() if t.o then DG.Open(t.o.id) end end)
+        -- 6h, as the Ledger's contents: the card grows and lifts, edged in gilt
+        local function Hover(on)
+            local r = t.rect
+            if not r then return end
+            local g = on and 2 or 0
+            local x0, y0, x1, y1 = r[1] - g, r[2] - g, r[3] + g, r[4] + g
+            t.card:Set(x0, y0, x1, y1, on)
+            Rim(t.rim, x0, y0, x1, y1)
+            for k = 1, 4 do t.rim[k]:SetShown(on) end
+        end
+        t.hot:HookScript("OnEnter", function() if t.o then Hover(true) end end)
+        t.hot:HookScript("OnLeave", function() Hover(false) end)
+        P.tiles[i] = t
+    end
+    P.empty = Str(IR, "gari", 15, FADED)
+
+    local ft = Book.Footer(L)
+    P.foot = ft
+    -- a dungeon's own pages (ChronDungeonPage.lua)
+    DG.BuildPage(L, R, ft)
+    P.prev = ft:Arrow("prev", function()
+        if state.open then DG.Open(nil) else DG.Turn(state.page - 1) end
+    end)
+    P.next = ft:Arrow("next", function() DG.Turn(state.page + 1) end)
+    P.count = ft:Count("")
+    P.toggle = ft:Switch(function(i)
+        local who = DG.WHO[i]
+        if state.who == who then return end
+        state.who, state.page = who, 1
+        UISound("IG_MAINMENU_OPTION_CHECKBOX_ON", 856)
+        Chron.Render()
+    end, { nil, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        LG.Tip("All characters")
+        LG.Tip("Every character's dungeon runs and loot rolls added together.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        LG.Tip("Guild")
+        LG.Tip("The dungeon records your guildmates with Warpath have shared.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        LG.Tip("Allies")
+        LG.Tip("The dungeon records your allies have shared.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end }, 4)
+end
+
+---------------------------------------------------------------- draw
+local function HideRow(row)
+    for k, v in pairs(row) do
+        if k ~= "o" and k ~= "k" and type(v) == "table" and v.Hide then LG.Show(v, false) end
+    end
+end
+
+-- Centred lines, one font string each (book text doesn't wrap); no text hides them.
+local function Lines(list, text, x, y, step)
+    for i, fs in ipairs(list) do
+        if text and text[i] then
+            Set(fs, text[i]) Put(fs, x, y + (i - 1) * step, "m") fs:Show()
+        else
+            fs:Hide()
+        end
+    end
+end
+
+local function Stats(rec)
+    local s = G.stats
+    P.sheet:Repaint()
+    P.shead:Set("TOTALS", s[1] + 12, s[2] + 22, "l")
+    local won = rec.need.won + rec.greed.won
+    local list = {
+        -- every run counts (five Deadmines runs are five), and the average run
+        { "Runs", tostring(rec.runs) }, { "Average run", rec.runs > 0 and Dur(rec.secs / rec.runs) or "none" },
+        { "Time inside", rec.secs > 0 and Dur(rec.secs) or "none" }, { "Bosses slain", tostring(rec.bosses) },
+        { "Mobs slain", tostring(rec.kills) }, { state.who == "me" and "Your deaths" or "Deaths", tostring(rec.deaths) },
+        { "Rolls won", (rec.need.n + rec.greed.n) > 0 and (math.floor(won / (rec.need.n + rec.greed.n) * 100 + 0.5) .. "%") or "none" }, { "Gold looted", Gold(rec.gold) },
+    }
+    for i, row in ipairs(P.stats) do
+        local col = (i - 1) % 2 + 1
+        local line = math.floor((i - 1) / 2)
+        local y = s.y + line * s.lh
+        local e = list[i]
+        Set(row.label, e[1]) Put(row.label, s.col[col], y, "l") row.label:Show()
+        Set(row.value, e[2]) Put(row.value, s.valX[col], y, "r") LG.Show(row.value, true)
+        if col == 1 then
+            Book.Box(row.band, s[1] + 6, y - 17, s[3] - 16, y + 6) row.band:SetShown(line % 2 == 0)
+        else
+            row.band:Hide()
+        end
+    end
+end
+
+-- The three lists under the sheet; a list with nothing in it is left out.
+local function Lists(rec)
+    local y = G.stats[4] + 21
+    local sub = 0
+    local function Head(text)
+        sub = sub + 1
+        P.subs[sub]:Set(text, G.x0, y + 8, G.x1)
+        P.subs[sub]:SetShown(true)
+        y = y + 30
+    end
+    for _, s in ipairs(P.subs) do s:SetShown(false) end
+    for _, t in ipairs({ P.rolls, P.with, P.kept }) do for _, row in ipairs(t) do HideRow(row) row.k = nil end end
+    -- loot rolls
+    local lines = {}
+    for _, k in ipairs({ "need", "greed" }) do
+        local b = rec[k]
+        if b.n > 0 then
+            lines[#lines + 1] = { bar = true, label = k == "need" and "Need" or "Greed",
+                of = b.n .. " rolled, won " .. b.won, avg = math.floor(b.sum / b.n + 0.5) }
+        end
+    end
+    -- the fun ones, in plain words (Joe, 22:57Z: "below average IQ friends
+    -- are going to struggle"); the best roll ends at 100 for everyone
+    if rec.cruel then
+        lines[#lines + 1] = { label = "Cruellest loss",
+            line = ("your %d lost to %s %d"):format(rec.cruel.roll, An(rec.cruel.beat or 100), rec.cruel.beat or 100) }
+    end
+    if rec.robbery then
+        lines[#lines + 1] = { label = "Luckiest win",
+            line = ("your %d beat %s %d"):format(rec.robbery.roll, An(rec.robbery.beat or 0), rec.robbery.beat or 0) }
+    end
+    local nem, nn = nil, 0
+    for who, e in pairs(rec.nemesis) do if e.n > nn or (e.n == nn and nem and who < nem) then nem, nn = who, e.n end end
+    if nem and nn >= 2 then
+        local e = rec.nemesis[nem]
+        lines[#lines + 1] = { label = "Nemesis", name = nem, ink = Book.ClassInk(e.class), line = "beat you " .. Times(nn),
+            tip = function()
+                LG.Tip(nem)
+                LG.Tip((e.class and (e.class:sub(1, 1) .. e.class:sub(2):lower()) or "") .. (e.guild and (D .. "<" .. e.guild .. ">") or ""), 0.8, 0.8, 0.8)
+                LG.Tip("Beat you on " .. Plural(nn, "roll") .. (e.t and (D .. "last " .. Day(e.t)) or ""), 1, 1, 1)
+                for _, it in ipairs(e.items or {}) do LG.Tip("Took " .. it, 0.8, 0.8, 0.8) end
+                return true
+            end }
+    end
+    if rec.hot >= 2 or rec.hundreds > 0 then
+        local bits = {}
+        if rec.hot >= 2 then bits[#bits + 1] = "won " .. rec.hot .. " in a row" end
+        if rec.hundreds > 0 then bits[#bits + 1] = "rolled 100 " .. Times(rec.hundreds) end
+        lines[#lines + 1] = { label = "Good luck", line = table.concat(bits, D) }
+    end
+    if rec.dry >= 3 or rec.ones > 0 then
+        local bits = {}
+        if rec.dry >= 3 then bits[#bits + 1] = "lost " .. rec.dry .. " in a row" end
+        if rec.ones > 0 then bits[#bits + 1] = "rolled 1 " .. Times(rec.ones) end
+        lines[#lines + 1] = { label = "Bad luck", line = table.concat(bits, D) }
+    end
+    if #lines > 0 then
+        Head("Loot rolls")
+        local lx, rx = G.nameX, G.x1
+        for i, e in ipairs(lines) do
+            local row = P.rolls[i]
+            Set(row.label, e.label) Put(row.label, lx, y, "l") LG.Show(row.label, true)
+            if e.bar then
+                Set(row.of, e.of) Put(row.of, lx + 58, y, "l") row.of:Show()
+                local bx0, bx1 = rx - 100, rx
+                Set(row.avg, "average " .. e.avg) Put(row.avg, bx0 - 12, y, "r") LG.Show(row.avg, true)
+                Book.Box(row.edge, bx0, y - 11, bx1, y - 1) Book.Box(row.track, bx0 + 1, y - 10, bx1 - 1, y - 2)
+                Book.Box(row.fill, bx0 + 1, y - 10, bx0 + 1 + math.floor(98 * e.avg / 100), y - 2)
+                Book.Box(row.tick, bx0 + 50, y - 14, bx0 + 51, y + 2)
+                row.edge:Show() row.track:Show() row.fill:Show() row.tick:Show()
+            else
+                local lx2 = lx + 104
+                row.k = nil
+                if e.name then
+                    -- a name you can hover: who they are, what they took
+                    Set(row.of, e.name) Book.Color(row.of, e.ink or INK) Put(row.of, lx2, y, "l") row.of:Show()
+                    lx2 = lx2 + Wpx(row.of) + 6
+                    row.k = e.tip
+                    Book.Box(row.hot, lx + 100, y - 16, lx2, y + 5) row.hot:Show()
+                end
+                Set(row.line, e.line) Book.Color(row.line, FADED) Put(row.line, lx2, y, "l") row.line:Show()
+            end
+            y = y + G.step
+        end
+    end
+    -- companions: two runs together or more, most first, the top few
+    local function Note(row, text)
+        Set(row.what, text) Book.Color(row.what, FADED) Put(row.what, G.nameX, y, "l") row.what:Show()
+        y = y + G.step
+    end
+    if #rec.mateList == 0 then
+        Head("Companions")
+        Note(P.with[1], "Anyone you clear a boss with twice is named here.")
+    else
+        Head("Companions")
+        for i, row in ipairs(P.with) do
+            local m = rec.mateList[i]
+            if m then
+                Set(row.name, m.name:match("^[^%-]+")) Book.Color(row.name, Book.ClassInk(m.class) or INK)
+                Put(row.name, G.nameX, y, "l") LG.Show(row.name, true)
+                local what = m.guild and ("<" .. m.guild .. ">") or (m.class and m.class:lower() or "")
+                Set(row.what, what) Put(row.what, G.nameX + Wpx(row.name) + 6, y, "l") row.what:Show()
+                Set(row.line, Plural(m.n, "run") .. " together") Put(row.line, G.x1, y, "r") LG.Show(row.line, true)
+                y = y + G.step
+            end
+        end
+    end
+    -- kept from the dungeons: the latest few; hover for the roll
+    if #rec.kept == 0 then
+        Head("Kept from the dungeons")
+        Note(P.kept[1], "Gear you win and wear for half an hour is listed here.")
+    else
+        Head("Kept from the dungeons")
+        for i, row in ipairs(P.kept) do
+            local k = rec.kept[i]
+            if k then
+                row.k = k
+                Set(row.name, ItemName(k.item)) Book.Color(row.name, DG.QUALITY[k.q] or INK)
+                Put(row.name, G.nameX, y, "l") LG.Show(row.name, true)
+                Set(row.what, SLOT[k.slot] or "") Put(row.what, G.nameX + Wpx(row.name) + 6, y, "l") row.what:Show()
+                Set(row.line, NameOf(rec, k.dg) .. ", " .. Day(k.t)) Put(row.line, G.x1, y, "r") row.line:Show()
+                Book.Box(row.hot, G.nameX - 4, y - 16, G.x1 + 4, y + 5) row.hot:Show()
+                y = y + G.step
+            end
+        end
+    end
+end
+
+
+-- Show or hide a Book.Raised card (it has no SetShown of its own).
+local function RaisedShown(r, on)
+    for _, x in ipairs(r.sh) do x:SetShown(on) end
+    for _, x in ipairs(r.edge) do x:SetShown(on) end
+    for _, k in ipairs({ "face", "tone", "warm", "sheen", "lipT", "lipL", "lowB", "lowR" }) do
+        if r[k] then r[k]:SetShown(on) end
+    end
+end
+
+-- A gilt rim round a box (the hover).
+
+local function Tiles(rec)
+    local T = G.tiles
+    local per = #P.tiles
+    local pages = math.max(1, math.ceil(#rec.rows / per))
+    state.page = math.max(1, math.min(state.page, pages))
+    local first = (state.page - 1) * per
+    for i, t in ipairs(P.tiles) do
+        -- down the left column, then the right: the contents read in order
+        local col = i <= T.rows and 1 or 2
+        local r = (i - 1) % T.rows
+        local o = rec.rows[first + i]
+        t.o = o
+        if o then
+            local x0, y0 = T.x[col], T.top + r * T.pitch
+            local x1, y1 = x0 + T.w, y0 + T.h
+            -- every tile opens its dungeon, so every tile is a raised card
+            -- (6h); the ones not yet entered print faded
+            RaisedShown(t.card, true)
+            t.card:Set(x0, y0, x1, y1)
+            t.rect = { x0, y0, x1, y1 }
+            for k = 1, 4 do t.rim[k]:Hide() end
+            Set(t.go, ">") Book.Color(t.go, o.entered and RUBRIC or FADED) Put(t.go, x1 - 11, (y0 + y1) / 2 + 6, "r") LG.Show(t.go, true)
+            local E = DG.TILE[o.art or ""]
+            if E then
+                local cy = (y0 + y1) / 2
+                Book.Sub(t.icon, o.entered and E.run or E.unrun)
+                t.icon:SetBlendMode("BLEND")
+                Book.Box(t.icon, x0 + 4, cy - T.icon / 2, x0 + 4 + T.icon, cy + T.icon / 2)
+                t.icon:Show()
+            else
+                t.icon:Hide()
+            end
+            local tx = x0 + T.icon + 10
+            Set(t.name, o.name or "?") Book.Color(t.name, o.entered and RUBRIC or FADED)
+            t.name:SetAlpha(o.entered and 1 or 0.75)
+            -- one line: the name, centred on the tile (runs and times are on
+            -- its page and in its tooltip); entered in rubric, not yet faded
+            local my = math.floor((y0 + y1) / 2 + 5)
+            Put(t.name, tx, my, "l")
+            if o.entered then LG.Show(t.name, true) else t.name:Show() if t.name.twin then t.name.twin:Hide() end end
+            t.line:Hide()
+            Book.Box(t.hot, x0, y0, x1, y1) t.hot:Show()
+        else
+            RaisedShown(t.card, false) t.icon:Hide() LG.Show(t.name, false) t.line:Hide() t.hot:Hide() LG.Show(t.go, false)
+            t.rect = nil
+            for k = 1, 4 do t.rim[k]:Hide() end
+        end
+    end
+    return pages
+end
+
+local function Find(rec, id)
+    for _, o in ipairs(rec.rows) do if o.id == id then return o end end
+end
+
+-- A dungeon's own page: its emblem and figures, the bosses; the last run.
+local function SheetShown(sh, on)
+    for _, part in ipairs({ "frame", "raised" }) do if sh[part] then sh[part]:SetShown(on) end end
+    if sh.print then sh.print:SetShown(on and Book.RAISED.frame and true or false) end
+end
+
+local function Render()
+    local book = Chron.book
+    book.left.number:SetText("") book.right.number:SetText("")
+    local rec = Gather()
+    P.rec = rec
+    local o = state.open and Find(rec, state.open)
+    if state.open and not o then state.open = nil end
+    P.I:SetShown(not o) P.IR:SetShown(not o)
+    if not o then DG.HidePage() end
+    P.next:Hide()
+    if o then
+        DG.RenderPage(rec, o)
+        P.prev:Set("The Dungeons", true)
+        P.foot:Count("")
+    else
+        local kick
+        if rec.runs > 0 then
+            kick = (rec.top and ("most run: " .. rec.top.name .. D) or "") .. "since " .. Day(rec.since or time())
+        else
+            kick = "counted from 3.9.0"
+        end
+        P.head:Set("The Record", kick)
+        local shared = state.who == "guild" or state.who == "allies"
+        if rec.runs == 0 and rec.need.n + rec.greed.n == 0 then
+            for _, row in ipairs(P.stats) do HideRow(row) end
+            P.shead:SetShown(false)
+            for _, part in ipairs({ "frame", "raised" }) do if P.sheet[part] then P.sheet[part]:SetShown(false) end end
+            if P.sheet.print then P.sheet.print:SetShown(false) end
+            for _, s in ipairs(P.subs) do s:SetShown(false) end
+            for _, t in ipairs({ P.rolls, P.with, P.kept }) do for _, row in ipairs(t) do HideRow(row) end end
+            Lines(P.leftNote, shared and { "Nothing shared yet. Their dungeon records", "arrive when they're online with Warpath." }
+                or { "Your totals, loot rolls and the friends", "you run with most are kept here." }, CX, G.empty.left, 20)
+        else
+            Lines(P.leftNote)
+            for _, part in ipairs({ "frame", "raised" }) do if P.sheet[part] then P.sheet[part]:SetShown(true) end end
+            if P.sheet.print then P.sheet.print:SetShown(Book.RAISED.frame and true or false) end
+            P.shead:SetShown(true)
+            Stats(rec)
+            Lists(rec)
+        end
+        P.halls:Set("The Dungeons", rec.entered .. " of " .. #DG.LIST .. " entered")
+        local pages = Tiles(rec)
+        if state.page > 1 then P.prev:Set("Earlier", true) else P.prev:Hide() end
+        if state.page < pages then P.next:Set("More", true) end
+        P.foot:Count(pages > 1 and ("page " .. state.page .. " of " .. pages) or "")
+        P.empty:Hide()
+    end
+    local chosen = 1
+    for i, w in ipairs(DG.WHO) do if w == state.who then chosen = i end end
+    P.toggle:Set({ BG.Me(), "All characters", "Guild", "Allies" }, chosen, nil, { [2] = true })
+    P.foot:Lay()
+end
+
+-- Page the contents (the Record stays).
+function DG.Turn(n)
+    if n == state.page then return end
+    state.page = n
+    UISound("IG_ABILITY_PAGE_TURN", 836)
+    Chron.Render()
+end
+
+-- Open a dungeon's own page (nil: back to the contents).
+function DG.Open(id)
+    if id ~= state.open then DG.Topic("runs") end
+    state.open = id
+    UISound("IG_ABILITY_PAGE_TURN", 836)
+    Chron.Render()
+end
+
+Chron.pages.dungeons = { Build = Build, Render = Render,
+    Home = function() if state.open or state.page ~= 1 then state.open, state.page = nil, 1 Chron.Render() end end }
+
+-- for ChronDungeonPage.lua
+local function Clock(s) s = math.floor(s + 0.5) return ("%d:%02d"):format(math.floor(s / 60), s % 60) end
+DG.U = { Dur = Dur, Day = Day, Plural = Plural, Gold = Gold, ItemName = ItemName, ClassHex = ClassHex, Times = Times,
+    Clock = Clock, RaisedShown = RaisedShown }

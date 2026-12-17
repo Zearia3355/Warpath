@@ -92,6 +92,7 @@ end
 ---------------------------------------------------------------------------
 
 local function Head(p) return ("%s|W|%s|"):format(C.PROTO, A().MyProof(p)) end
+AS.Head = Head
 
 local function Env(p, to)
     local head = Head(p)
@@ -124,6 +125,8 @@ function AS.OnGreeting(p, sender, fp)
     if not On() then return end
     local ok, held = pcall(Log.InAllies, function() return Log.FingerprintOf(TheirKeep(p)) end)
     if ok and held and held ~= fp then Ask(p, sender) end
+    -- 3.9.0: your dungeon record, once a session (DgShare.lua)
+    if ns.DgShare then pcall(ns.DgShare.ToAlly, p, sender) end
 end
 
 -- Their Have of yours: send what they lack of your own, newest first.
@@ -296,6 +299,8 @@ function AS.OnMessage(text, sender, p)
         end
     elseif kind == "L" then
         OnLive(p, sender, rest)
+    elseif kind == "U" then
+        if ns.DgShare then ns.DgShare.FromAlly(rest, sender) end
     else
         stats.dropped = stats.dropped + 1
     end

@@ -26,19 +26,25 @@
 --              counters (its deeds are the db.deeds between start and stop)
 -- Saved account-wide, so the Dungeons tab can show every character
 -- (as the BGs tab does): WarpathGlobal.dgChars[<"First-Last">] = {
---   class, dg = { [instanceID] = { name, runs, best, bestAt, bosses = { [name] = n },
---                 kills, deaths, first, last } },
+--   class, dg = { [instanceID] = { name, runs, secs, best, bestAt, bosses = { [name] = n },
+--                 kills, deaths, gold, first, last,
+--                 log = { { t, len, bosses = { name... }, kills, deaths, gold,
+--                           party = { { name, class, guild } },
+--                           drops = { { item, q, boss, winner, wclass, wroll, wkind, roll, kind, all = { "name;class;roll;kind" } } } } } } },
+--                 the last RUNS_KEEP runs, newest last (the dungeon's own page)
 --   rolls = { need = { n, sum, won }, greed = { n, sum, won },
 --             best = { roll, item, t, kind }, cruel = { roll, beat, item, t, kind } },
---   mates = { [name] = { n, class, last } }      party members at the end of a run
---   loot  = { [itemID] = { dg, t } }             items you won in a run
---   kept  = { { t, item, q, slot, dg } ... }     gear from a dungeon you kept on, newest last
+--   mates = { [name] = { n, class, guild, last } }   party members when a run with a boss ends
+--   loot  = { [itemID] = { dg, t, boss, roll, kind, rivals = { { name, class, roll, kind } } } }
+--                                                items you won in a run, and the roll that won them
+--   kept  = { { t, item, q, slot, dg, boss, roll, kind, rivals } ... }
+--                                                gear won in a dungeon you kept on, newest last
 --   notes = { fast, long, hard = { t, dg, len, deaths } } }
 -- Nothing here is sent to anyone.
 local ADDON, ns = ...
 local Secret = ns.Secret
 
-local DEEDS_KEEP, FOES_KEEP, LOOT_KEEP, SEEN_KEEP = 3000, 10, 300, 200
+local DEEDS_KEEP, FOES_KEEP, LOOT_KEEP, SEEN_KEEP, RUNS_KEEP = 3000, 10, 300, 200, 10
 local GEAR_HOLD = 30 * 60        -- played seconds a new piece must stay on
 local PEEK = 10 * 60             -- a run under this with no boss is a peek
 local SKIP_SLOT = { [0] = true, [4] = true, [19] = true, [20] = true, [21] = true, [22] = true, [23] = true }
@@ -165,7 +171,9 @@ local function Mates()
         local name = Get(UnitName, "party" .. i)
         if type(name) == "string" and name ~= "" and name ~= UNKNOWNOBJECT then
             local _, class = pcall(UnitClass, "party" .. i)
-            list[#list + 1] = { name = name, class = (not Secret(class)) and class or nil }
+            local guild = Get(GetGuildInfo, "party" .. i)
+            list[#list + 1] = { name = name, class = (not Secret(class)) and class or nil,
+                guild = type(guild) == "string" and guild ~= "" and guild or nil }
         end
     end
     return list
@@ -188,16 +196,46 @@ local function CloseRun()
         R.dg[r.id] = d
     end
     d.name, d.last = r.name, r.t
-    d.kills, d.deaths = d.kills + r.kills, d.deaths + r.deaths
-    for _, b in ipairs(r.bosses) do d.bosses[b.name] = (d.bosses[b.name] or 0) + 1 end
+    d.kills, d.deaths, d.gold = d.kills + r.kills, d.deaths + r.deaths, (d.gold or 0) + (r.gold or 0)
+    d.wipes = (d.wipes or 0) + (r.wipes or 0)
+    if r.rolls then
+        d.rolls = d.rolls or { n = 0, won = 0, sum = 0 }
+        d.rolls.n, d.rolls.sum, d.rolls.won = d.rolls.n + r.rolls.n, d.rolls.sum + r.rolls.sum, d.rolls.won + r.rolls.won
+    end
+    d.bwipes, d.bfast = d.bwipes or {}, d.bfast or {}
+    for b, n in pairs(r.wiped or {}) do d.bwipes[b] = (d.bwipes[b] or 0) + n end
+    for _, b in ipairs(r.bosses) do
+        d.bosses[b.name] = (d.bosses[b.name] or 0) + 1
+        if b.dur and b.dur > 0 and (not d.bfast[b.name] or b.dur < d.bfast[b.name]) then d.bfast[b.name] = b.dur end
+    end
     if r.kind == "run" then
-        d.runs = d.runs + 1
+        d.runs, d.secs = d.runs + 1, (d.secs or 0) + len
+        -- the run itself, for the dungeon's page
+        local names = {}
+        for _, b in ipairs(r.bosses) do names[#names + 1] = b.name end
+        d.log = d.log or {}
+        -- the dungeon's own feats (DungeonLore.lua): what this run earned
+        local feats = ns.DungeonLore and ns.DungeonLore.Earned(r.id, { t = r.t, len = len, bosses = r.bosses,
+            deaths = r.deaths, wipes = r.wipes or 0 }, d) or {}
+        d.feats = d.feats or {}
+        for _, k in ipairs(feats) do
+            local e = d.feats[k] or { n = 0, first = r.t }
+            e.n, e.last = e.n + 1, r.t
+            d.feats[k] = e
+        end
+        d.log[#d.log + 1] = { t = r.t, len = len, bosses = names, kills = r.kills, deaths = r.deaths,
+            wipes = r.wipes or 0, gold = r.gold, party = r.party or Mates(), drops = r.drops,
+            feats = #feats > 0 and feats or nil }
+        while #d.log > RUNS_KEEP do table.remove(d.log, 1) end
         if bosses > 0 and (not d.best or len < d.best) then d.best, d.bestAt = len, r.t end
         Add("runs", 1, r.z)
-        for _, m in ipairs(Mates()) do
-            local e = R.mates[m.name] or { n = 0 }
-            e.n, e.class, e.last = e.n + 1, m.class or e.class, r.t
-            R.mates[m.name] = e
+        -- companions: only a run that killed a boss counts
+        if bosses > 0 then
+            for _, m in ipairs(Mates()) do
+                local e = R.mates[m.name] or { n = 0 }
+                e.n, e.class, e.guild, e.last = e.n + 1, m.class or e.class, m.guild or e.guild, r.t
+                R.mates[m.name] = e
+            end
         end
         -- runs of note: fastest (with a boss), longest, hardest (most falls)
         local note = { t = r.t, dg = r.id, len = len, deaths = r.deaths }
@@ -206,6 +244,8 @@ local function CloseRun()
         if not N.long or len > N.long.len then N.long = note end
         if r.deaths > 0 and (not N.hard or r.deaths > N.hard.deaths) then N.hard = note end
     end
+    -- guildmates and allies hear of it once you're out (DgShare.lua)
+    if r.kind == "run" and ns.DgShare then ns.DgShare.Announce(5) end
     -- the run's deed was written at the door; fill it in now
     local deed
     for i = #db.deeds, 1, -1 do
@@ -287,7 +327,8 @@ local function CheckGear()
             local R = Rec()
             local src = R and R.loot[p.id]
             if src and R then
-                R.kept[#R.kept + 1] = { t = p.t, item = p.link, q = p.q, slot = slot, dg = src.dg }
+                R.kept[#R.kept + 1] = { t = p.t, item = p.link, q = p.q, slot = slot, dg = src.dg,
+                    boss = src.boss, roll = src.roll, kind = src.kind, rivals = src.rivals }
                 while #R.kept > 20 do table.remove(R.kept, 1) end
             end
             Deed({ k = "gear", t = p.t, z = p.z, slot = slot, item = p.link, id = p.id, ilvl = p.ilvl,
@@ -317,12 +358,50 @@ local function OnDrop(encounterID, key)
     if not ok or type(drop) ~= "table" or Secret(drop) then return end
     if not drop.winner and not drop.allPassed then return end   -- still rolling
     Remember(tag)
+    -- every drop of the run, for the dungeon's page: who won it, on what
+    local w = type(drop.winner) == "table" and drop.winner or nil
+    local function Boss()
+        if not run then return nil end
+        for _, b in ipairs(run.bosses) do if b.enc == encounterID then return b.name end end
+        local last = run.bosses[#run.bosses]
+        return last and last.name
+    end
     local mine, top
     for _, r in ipairs(drop.rollInfos or {}) do
         if type(r) == "table" then
             if r.isSelf then mine = r end
             if r.isWinner then top = r end
         end
+    end
+    if run then
+        local item = Str(drop.itemHyperlink)
+        local q = item and tonumber(item:match("|cnIQ(%d)")) or nil
+        if not q and item and C_Item then
+            local id = tonumber(item:match("item:(%d+)"))
+            q = id and Get(C_Item.GetItemQualityByID, id)
+        end
+        run.drops = run.drops or {}
+        local e = { item = item, q = q, boss = Boss() }
+        if w and not Secret(w.playerName) then
+            e.winner, e.wclass, e.wroll, e.wkind = Str(w.playerName), Str(w.playerClass),
+                type(w.roll) == "number" and w.roll or nil, NEED[w.state]
+            e.me = w.isSelf and true or nil
+        end
+        if mine then e.roll, e.kind = type(mine.roll) == "number" and mine.roll or nil, NEED[mine.state] or "pass" end
+        -- everyone's roll, for the item's tooltip (Joe 23:30Z): "name;class;roll;kind" strings, kept short
+        local all = {}
+        for _, r in ipairs(drop.rollInfos or {}) do
+            if type(r) == "table" and not Secret(r.playerName) and r.playerName then
+                local k = NEED[r.state] or (r.state == 5 and "pass") or nil
+                if k then
+                    all[#all + 1] = table.concat({ Str(r.playerName) or "?", Str(r.playerClass) or "",
+                        type(r.roll) == "number" and tostring(r.roll) or "", k }, ";")
+                end
+            end
+        end
+        if #all > 0 then e.all = all end
+        run.drops[#run.drops + 1] = e
+        while #run.drops > 40 do table.remove(run.drops, 1) end
     end
     if not mine or type(mine.roll) ~= "number" then return end
     local kind = NEED[mine.state]
@@ -332,6 +411,52 @@ local function OnDrop(encounterID, key)
     local bucket = R.rolls[kind]
     bucket.n, bucket.sum = bucket.n + 1, bucket.sum + mine.roll
     local won = mine.isWinner and true or false
+    local RL = R.rolls
+    -- the fun ones: 1s rolled, the narrowest margins, who beats you most,
+    -- the longest run of losses, the lowest roll that still won
+    if mine.roll == 1 then RL.ones = (RL.ones or 0) + 1 end
+    if mine.roll == 100 then RL.hundreds = (RL.hundreds or 0) + 1 end
+    local second
+    for _, r in ipairs(drop.rollInfos or {}) do
+        if type(r) == "table" and not r.isWinner and type(r.roll) == "number" and NEED[r.state] == NEED[(top or mine).state]
+            and (not second or r.roll > second) then second = r.roll end
+    end
+    if won and second and mine.roll - second <= 2 then RL.hairWon = (RL.hairWon or 0) + 1 end
+    if not won and top and type(top.roll) == "number" and NEED[top.state] == kind and top.roll - mine.roll <= 2 then
+        RL.hairLost = (RL.hairLost or 0) + 1
+    end
+    if won then
+        RL.streak = 0
+        RL.wstreak = (RL.wstreak or 0) + 1
+        if RL.wstreak > (RL.hot or 0) then RL.hot = RL.wstreak end
+        if second and (not RL.robbery or mine.roll < RL.robbery.roll) then
+            RL.robbery = { roll = mine.roll, beat = second, item = Str(drop.itemHyperlink), t = time(), kind = kind }
+        end
+    else
+        RL.streak, RL.wstreak = (RL.streak or 0) + 1, 0
+        if RL.streak > (RL.dry or 0) then RL.dry = RL.streak end
+        local who = top and not top.isSelf and Str(top.playerName)
+        if who then
+            RL.nemesis = RL.nemesis or {}
+            local e = RL.nemesis[who] or { n = 0 }
+            e.n, e.class, e.t = e.n + 1, Str(top.playerClass) or e.class, time()
+            for _, m in ipairs(Mates()) do if m.name == who and m.guild then e.guild = m.guild end end
+            -- the last few things they took from you
+            e.items = e.items or {}
+            local name = item and item:match("%[(.-)%]")
+            if name then
+                table.insert(e.items, 1, name)
+                while #e.items > 3 do table.remove(e.items) end
+            end
+            RL.nemesis[who] = e
+        end
+    end
+    -- and per dungeon
+    if run then
+        local b = run.rolls or { n = 0, won = 0, sum = 0 }
+        b.n, b.sum, b.won = b.n + 1, b.sum + mine.roll, b.won + (won and 1 or 0)
+        run.rolls = b
+    end
     if won then
         bucket.won = bucket.won + 1
         local best = R.rolls.best
@@ -340,7 +465,15 @@ local function OnDrop(encounterID, key)
         end
         local id = item and tonumber(item:match("item:(%d+)"))
         if id and run then
-            R.loot[id] = { dg = run.id, t = time() }
+            local rivals = {}
+            for _, r in ipairs(drop.rollInfos or {}) do
+                if type(r) == "table" and not r.isSelf and not Secret(r.playerName) then
+                    rivals[#rivals + 1] = { name = Str(r.playerName), class = Str(r.playerClass),
+                        roll = type(r.roll) == "number" and r.roll or nil, kind = NEED[r.state] or "pass" }
+                end
+            end
+            local last = run.bosses[#run.bosses]
+            R.loot[id] = { dg = run.id, t = time(), boss = last and last.name, roll = mine.roll, kind = kind, rivals = rivals }
             local n = 0
             for _ in pairs(R.loot) do n = n + 1 end
             if n > LOOT_KEEP then
@@ -392,7 +525,10 @@ local function OnMoney()
     local was = money
     money = now
     if not was or now <= was then return end
-    if looting or GetTime() <= moneyUntil then Add("gold", now - was, run and run.z) end
+    if looting or GetTime() <= moneyUntil then
+        Add("gold", now - was, run and run.z)
+        if run then run.gold = (run.gold or 0) + now - was end
+    end
 end
 
 ---------------------------------------------------------------- quests and levels
@@ -414,7 +550,7 @@ end
 
 local frame = CreateFrame("Frame")
 local EVENTS = {
-    "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ENCOUNTER_END", "PARTY_KILL", "PLAYER_DEAD",
+    "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ENCOUNTER_START", "ENCOUNTER_END", "PARTY_KILL", "PLAYER_DEAD",
     "CHAT_MSG_COMBAT_XP_GAIN", "CHAT_MSG_MONEY", "PLAYER_MONEY", "LOOT_OPENED", "LOOT_CLOSED",
     "PLAYER_LEVEL_UP", "PLAYER_EQUIPMENT_CHANGED", "LOOT_HISTORY_UPDATE_DROP", "QUEST_TURNED_IN",
 }
@@ -431,12 +567,29 @@ local HANDLERS = {
         Snapshot()
     end,
     ZONE_CHANGED_NEW_AREA = Where,
+    ENCOUNTER_START = function(id, name)
+        if not run then return end
+        name = Str(name)
+        if name then run.pull = run.pull or {} run.pull[name] = time() end
+    end,
     ENCOUNTER_END = function(id, name, _, _, success)
-        if not run or Secret(success) or success ~= 1 then return end
+        if not run or Secret(success) then return end
         name = Str(name)
         if not name then return end
+        local pulled = run.pull and run.pull[name]
+        if run.pull then run.pull[name] = nil end
+        -- a fight that ends without a kill: a wipe on that boss
+        if success ~= 1 then
+            run.wipes = (run.wipes or 0) + 1
+            run.wiped = run.wiped or {}
+            run.wiped[name] = (run.wiped[name] or 0) + 1
+            return
+        end
         local list = run.bosses
-        list[#list + 1] = { name = name, t = time() }
+        list[#list + 1] = { name = name, t = time(), enc = (not Secret(id)) and id or nil,
+            dur = pulled and time() - pulled or nil }
+        local party = Mates()
+        if #party > 0 then run.party = party end
         Deed({ k = "boss", z = run.z, dg = run.id, name = name, enc = (not Secret(id)) and id or nil })
     end,
     PARTY_KILL = function()

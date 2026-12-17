@@ -2838,11 +2838,14 @@ class BookRender(unittest.TestCase):
             a = [self.of(tab, f"WarpathChronicle.tabs[{i}].art[{k}]")["box"] for k in (1, 3)]
             return (a[0][0], a[0][1], a[1][2], a[1][3])
         # 3.9.0: a sixth, Battlegrounds ("BGs" where the long name won't fit),
-        # right of the plate before Settings
+        # right of the plate, then Dungeons and Settings
         for i, x0, x1 in ((1, 65, 175), (2, 183, 293), (3, 301, 411), (4, 695, 805), (5, 813, 923), (6, 931, 1041)):
             with self.subTest(tab=i):
                 on = i == 6
-                if i >= 4:   # the right pair's labels fit the art: in place
+                # 3.9.0: Settings (the Warpath page's bookmark, so chosen here) stays
+                # in place; Dungeons may grow for its label, like Campaigns, and
+                # BGs moves over with it
+                if i == 6:
                     self.assertBox(art("warpath", i), (x0 - 4, 3 if on else 15, x0 + 119, 78 if on else 45))
                 else:
                     t0, t1 = (self.wow.eval(f"WarpathChronicle.tabs[{i}].{k}") for k in ("x0", "x1"))
@@ -3536,7 +3539,7 @@ class BookTabs(unittest.TestCase):
     fit, stay apart, and keep between the corners and the title plate."""
 
     PAD = 16           # ink to the tab's edge, px: inside the gold rim with room
-    SHOT = {"Campaigns": 94, "Grudges": 71, "Ledger": 57, "Warpath": 70}   # in-game ink widths (the shot)
+    SHOT = {"Campaigns": 94, "Grudges": 71, "Ledger": 57}   # in-game ink widths (the shot; 3.9.0: no Warpath tab)
     PLATE = (427, 663)  # the title plate's visible rim, px (the shot)
 
     @classmethod
@@ -3561,7 +3564,7 @@ class BookTabs(unittest.TestCase):
         return out
 
     def check(self, wow, typ, who):
-        for tab in ("campaigns", "settings", "warpath"):
+        for tab in ("campaigns", "settings", "dungeons"):
             for state in ("off", "hover"):
                 got = self.measure(wow, typ, tab, state)
                 spans = sorted((x0, x1) for _, x0, x1, _, _ in got.values())
@@ -3615,11 +3618,13 @@ class BookTabs(unittest.TestCase):
         # only a label that needs it grows its tab; the rest keep the art's
         # 110 px (ledger/lbase.py TABS_A), and the right pair its place
         wow, typ = self.B.boot(fonts="repo")
+        # 3.9.0: Dungeons took the Warpath tab's bookmark (its page now turns
+        # from Settings), and like Campaigns it may grow a little for its label
         got = self.measure(wow, typ, "warpath", "off")
-        self.assertEqual({k: v[2] - v[1] for k, v in got.items() if k != "Campaigns"},
-                         {"Grudges": 110, "Ledger": 110, "BGs": 110, "Settings": 110, "Warpath": 110})
-        self.assertEqual([(got[k][1], got[k][2]) for k in ("BGs", "Settings", "Warpath")],
-                         [(695, 805), (813, 923), (931, 1041)])
+        self.assertEqual({k: v[2] - v[1] for k, v in got.items() if k not in ("Campaigns", "Dungeons")},
+                         {"Grudges": 110, "Ledger": 110, "BGs": 110, "Settings": 110})
+        self.assertGreaterEqual(got["Dungeons"][2] - got["Dungeons"][1], 110)
+        self.assertEqual((got["Settings"][1], got["Settings"][2]), (931, 1041))
         self.assertGreater(got["Campaigns"][2] - got["Campaigns"][1], 110)
 
 
@@ -7192,7 +7197,10 @@ class ArtTextures(unittest.TestCase):
             # 3.9.0 Horde and Alliance flavour (sigils, title strips)
             "faction.tga": (512, 512),
             # 3.9.0 Battlegrounds pages (medals, laurels, field emblems)
-            "medal.tga": (512, 128), "laurels.tga": (1024, 512), "fields.tga": (1024, 256)}
+            "medal.tga": (512, 128), "laurels.tga": (1024, 512), "fields.tga": (1024, 256),
+            # the Dungeons tab (3.9.0): emblem atlas, tile and card tints, the feats' ring well
+            "dungeons.tga": (256, 256), "dungeon-tiles.tga": (512, 512), "dungeon-cards.tga": (1024, 512),
+            "feat-ring.tga": (128, 64)}
     # repo-only: the kit's build sheet, left out by .pkgmeta and tools/install.ps1
     DOCS = {"MANIFEST.md"}
     FILE_BUDGET = 3 * 1024 * 1024

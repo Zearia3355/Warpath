@@ -48,8 +48,12 @@ end
 local TABS = {
     { "Campaigns", "campaigns", 65, 175 }, { "Grudges", "grudges", 183, 293 }, { "Ledger", "ledger", 301, 411 },
     { "Battlegrounds", "battlegrounds", 695, 805 },
-    { "Settings", "settings", 813, 923 }, { "Warpath", "warpath", 931, 1041 },
+    { "Dungeons", "dungeons", 813, 923 }, { "Settings", "settings", 931, 1041 },
 }
+-- 3.9.0: the Warpath page (welcome, map key, What's New) gave its bookmark
+-- to Dungeons (Joe, 2026-12-16) and is now the page after Settings: the
+-- Settings footer turns to it, and its bookmark is Settings'.
+Chron.UNDER = { warpath = "settings" }
 -- 3.9.0: the sixth tab says "Battlegrounds" when the right group fits it,
 -- else "BGs" (Joe, 2026-11-29: "Battlegrounds", "BGs" if it won't fit),
 -- measured as the client draws it.
@@ -59,6 +63,12 @@ Chron.TABS = TABS
 -- 3.8.5-test7: bookmarks drawn by Warpath (Book.Tab, BookChrome.lua), the
 -- open one taller in the paper's colour and joined to the page.
 local function PickTab(key)
+    if Chron.UNDER[view.section] == key then
+        view.section = key
+        UISound("IG_ABILITY_PAGE_TURN", 836)
+        Render()
+        return
+    end
     if view.section ~= key then
         view.section = key
         UISound("IG_ABILITY_PAGE_TURN", 836)
@@ -166,7 +176,7 @@ Chron.pages.settings = {
 
 -- Each page's frames: the pairs Build left in book[key] ({ L, R }).
 local HOLDS = { campaigns = "camp", grudges = "gr", warpath = "news", settings = "set", ledger = "ledger",
-    battlegrounds = "bg" }
+    battlegrounds = "bg", dungeons = "dg" }
 
 function Render()
     local book = Chron.book
@@ -183,7 +193,8 @@ function Render()
     end
     -- the tabs again: an addon font may have settled since they were laid
     Chron.FitTabs(book.tabs)
-    for _, t in ipairs(book.tabs) do t:Lay(t.key == sec and "on" or "off") end
+    local mark = Chron.UNDER[sec] or sec
+    for _, t in ipairs(book.tabs) do t:Lay(t.key == mark and "on" or "off") end
     local page = Chron.pages[sec] or Chron.pages.warpath
     if page.broken then return end
     local ok, err, stack = Chron.Try(page.Render)
@@ -192,6 +203,13 @@ function Render()
     Chron.Try(Book.EtchLay)
 end
 Chron.Render = Render
+-- open another section of the open book, as its bookmark does
+function Chron.Go(key)
+    if view.section == key then return end
+    view.section = key
+    UISound("IG_ABILITY_PAGE_TURN", 836)
+    Render()
+end
 
 local function Popups()
     if not StaticPopupDialogs or StaticPopupDialogs.WARPATH_GRUDGE_NAME then return end
@@ -221,7 +239,7 @@ local function Popups()
     }
 end
 
-local ORDER = { "campaigns", "grudges", "warpath", "settings", "ledger", "battlegrounds" }
+local ORDER = { "campaigns", "grudges", "warpath", "settings", "ledger", "battlegrounds", "dungeons" }
 
 -- One page that fails to build or draw doesn't take the book down with it
 -- (3.8.5-test1 lost every tab to one font error): one chat line, the rest
@@ -261,7 +279,7 @@ end
 
 local Chronicle = {}
 
--- section: "campaigns" (default), "grudges", "ledger", "battlegrounds", "settings" or "warpath".
+-- section: "campaigns" (default), "grudges", "ledger", "battlegrounds", "dungeons", "settings" or "warpath".
 function Chronicle.Open(preview, section)
     -- 3.8.3: opens by hand inside a battleground too (it only reads). It
     -- still closes on the way in and never opens there by itself.

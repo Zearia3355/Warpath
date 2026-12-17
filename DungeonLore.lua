@@ -1,0 +1,235 @@
+-- Warpath: DungeonLore (3.9.0)
+-- What each dungeon holds and the feats it's known for, for the Dungeons
+-- tab's dungeon pages and the recorder (Deeds.lua). Joe, 2026-12-16: each
+-- dungeon should have "interesting things related to just" it, from the
+-- community's own runs (Strat 45, the tribute run, the Emperor run...).
+-- Only what the client lets us see counts: bosses killed (ENCOUNTER_END),
+-- when, how long the run took, your deaths, wipes. So a feat is a test on
+-- one run (stored when the run ends) or on everything you've done (career,
+-- worked out on the page).
+-- Boss names are ENCOUNTER_END's; any boss the list doesn't know still
+-- shows on the page from what was recorded.
+local ADDON, ns = ...
+
+local DL = {}
+ns.DungeonLore = DL
+
+-- run: { t, len, bosses = { { name, t, dur } }, deaths, wipes }
+local function Has(run, name)
+    for _, b in ipairs(run.bosses) do if b.name == name then return b end end
+end
+local function All(run, list)
+    for _, n in ipairs(list) do if not Has(run, n) then return false end end
+    return true
+end
+local function None(run, list)
+    for _, n in ipairs(list) do if Has(run, n) then return false end end
+    return true
+end
+local function Within(run, name, secs)
+    local b = Has(run, name)
+    return b and b.t and run.t and b.t - run.t <= secs
+end
+-- career: rec.dg[id].bosses over every character in view
+local function Ever(rec, id, list)
+    local d = rec.dg[id]
+    if not d then return false end
+    for _, n in ipairs(list) do if not (d.bosses[n] and d.bosses[n] > 0) then return false end end
+    return true
+end
+local function Kill(name) return function(run) return Has(run, name) ~= nil end end
+
+DL.BY = {
+    [389] = { name = "Ragefire Chasm", place = "Orgrimmar",
+        bosses = { "Oggleflint", "Taragaman the Hungerer", "Jergosh the Invoker", "Bazzalan" },
+        feats = { { key = "taragaman", name = "Hunger sated", how = "Kill Taragaman the Hungerer.", test = Kill("Taragaman the Hungerer") } } },
+    [43] = { name = "Wailing Caverns", place = "the Barrens",
+        bosses = { "Lady Anacondra", "Lord Cobrahn", "Kresh", "Lord Pythas", "Skum", "Lord Serpentis", "Verdan the Everliving", "Mutanus the Devourer" },
+        feats = { { key = "naralex", name = "The Dreamer wakes", about = "Mutanus falls and Naralex wakes from his nightmare.",
+            how = "Kill Mutanus the Devourer.", test = Kill("Mutanus the Devourer") },
+            { key = "fanglords", name = "Fanglords undone", about = "All four Druids of the Fang in one run.",
+              how = "Kill Anacondra, Cobrahn, Pythas and Serpentis in one run.",
+              test = function(r) return All(r, { "Lady Anacondra", "Lord Cobrahn", "Lord Pythas", "Lord Serpentis" }) end } } },
+    [36] = { name = "The Deadmines", place = "Westfall",
+        bosses = { "Rhahk'Zor", "Sneed's Shredder", "Gilnid", "Mr. Smite", "Captain Greenskin", "Edwin VanCleef", "Cookie" },
+        feats = { { key = "vancleef", name = "The Brotherhood broken", how = "Kill Edwin VanCleef.", test = Kill("Edwin VanCleef") },
+            { key = "cookie", name = "Kitchen closed", about = "The Defias cook, the one everyone forgets.", how = "Kill Cookie.", test = Kill("Cookie") } } },
+    [33] = { name = "Shadowfang Keep", place = "Silverpine Forest",
+        bosses = { "Rethilgore", "Razorclaw the Butcher", "Baron Silverlaine", "Commander Springvale", "Odo the Blindwatcher",
+            "Fenrus the Devourer", "Wolf Master Nandos", "Archmage Arugal" },
+        feats = { { key = "arugal", name = "The worgen's master", how = "Kill Archmage Arugal.", test = Kill("Archmage Arugal") } } },
+    [48] = { name = "Blackfathom Deeps", place = "Ashenvale",
+        bosses = { "Ghamoo-ra", "Lady Sarevess", "Gelihast", "Lorgus Jett", "Baron Aquanis", "Twilight Lord Kelris", "Old Serra'kis", "Aku'mai" },
+        feats = { { key = "akumai", name = "From the depths", how = "Kill Aku'mai.", test = Kill("Aku'mai") } } },
+    [34] = { name = "The Stockade", place = "Stormwind",
+        bosses = { "Targorr the Dread", "Kam Deepfury", "Hamhock", "Bazil Thredd", "Dextren Ward" },
+        feats = { { key = "riot", name = "Riot put down", how = "Kill Bazil Thredd.", test = Kill("Bazil Thredd") } } },
+    [90] = { name = "Gnomeregan", place = "Dun Morogh",
+        bosses = { "Grubbis", "Viscous Fallout", "Electrocutioner 6000", "Crowd Pummeler 9-60", "Mekgineer Thermaplugg" },
+        feats = { { key = "thermaplugg", name = "Gnomeregan reclaimed", how = "Kill Mekgineer Thermaplugg.", test = Kill("Mekgineer Thermaplugg") } } },
+    [47] = { name = "Razorfen Kraul", place = "the Barrens",
+        bosses = { "Roogug", "Aggem Thorncurse", "Death Speaker Jargba", "Overlord Ramtusk", "Agathelos the Raging", "Charlga Razorflank" },
+        feats = { { key = "charlga", name = "The crone's end", how = "Kill Charlga Razorflank.", test = Kill("Charlga Razorflank") } } },
+    [189] = { name = "Scarlet Monastery", place = "Tirisfal Glades",
+        bosses = { "Interrogator Vishas", "Bloodmage Thalnos", "Houndmaster Loksey", "Arcanist Doan", "Herod",
+            "High Inquisitor Fairbanks", "Scarlet Commander Mograine", "High Inquisitor Whitemane" },
+        feats = { { key = "whitemane", name = "Her last prayer", about = "Whitemane raises Mograine; you put them both down.",
+            how = "Kill Mograine and Whitemane in one run.",
+            test = function(r) return All(r, { "Scarlet Commander Mograine", "High Inquisitor Whitemane" }) end },
+            { key = "herod", name = "The Scarlet Champion", how = "Kill Herod in the Armory.", test = Kill("Herod") },
+            { key = "wings", name = "Every wing", about = "The Graveyard, Library, Armory and Cathedral.",
+              how = "Kill Thalnos, Doan, Herod and Whitemane, over any runs.",
+              career = function(rec) return Ever(rec, 189, { "Bloodmage Thalnos", "Arcanist Doan", "Herod", "High Inquisitor Whitemane" }) end } } },
+    [129] = { name = "Razorfen Downs", place = "the Barrens",
+        bosses = { "Tuten'kash", "Mordresh Fire Eye", "Glutton", "Amnennar the Coldbringer" },
+        feats = { { key = "amnennar", name = "The Coldbringer", how = "Kill Amnennar the Coldbringer.", test = Kill("Amnennar the Coldbringer") } } },
+    [70] = { name = "Uldaman", place = "the Badlands",
+        bosses = { "Revelosh", "The Lost Dwarves", "Ironaya", "Obsidian Sentinel", "Ancient Stone Keeper", "Galgann Firehammer", "Grimlok", "Archaedas" },
+        feats = { { key = "archaedas", name = "The Titans' keeper", how = "Kill Archaedas.", test = Kill("Archaedas") } } },
+    [209] = { name = "Zul'Farrak", place = "Tanaris",
+        bosses = { "Antu'sul", "Theka the Martyr", "Witch Doctor Zum'rah", "Nekrum Gutchewer", "Shadowpriest Sezz'ziz",
+            "Sergeant Bly", "Hydromancer Velratha", "Gahz'rilla", "Chief Ukorz Sandscalp" },
+        feats = { { key = "stairs", name = "The pyramid stairs", about = "The troll waves on the stairs, then Bly's crew turns on you.",
+            how = "Kill Sergeant Bly.", test = Kill("Sergeant Bly") },
+            { key = "gong", name = "Ring the gong", about = "Gahz'rilla only comes when the gong is struck with the Mallet of Zul'Farrak.",
+              how = "Kill Gahz'rilla.", test = Kill("Gahz'rilla") } } },
+    [349] = { name = "Maraudon", place = "Desolace",
+        bosses = { "Noxxion", "Razorlash", "Lord Vyletongue", "Celebras the Cursed", "Landslide", "Tinkerer Gizlock", "Rotgrip", "Princess Theradras" },
+        feats = { { key = "theradras", name = "Earth Mother's daughter", how = "Kill Princess Theradras.", test = Kill("Princess Theradras") },
+            { key = "celebras", name = "Celebras redeemed", how = "Kill Celebras the Cursed.", test = Kill("Celebras the Cursed") } } },
+    [109] = { name = "Sunken Temple", place = "the Swamp of Sorrows",
+        bosses = { "Atal'alarion", "Dreamscythe", "Weaver", "Jammal'an the Prophet", "Ogom the Wretched", "Morphaz", "Hazzas",
+            "Shade of Eranikus", "Avatar of Hakkar" },
+        feats = { { key = "hakkar", name = "The Soulflayer's avatar", how = "Kill the Avatar of Hakkar.", test = Kill("Avatar of Hakkar") },
+            { key = "statues", name = "The statue puzzle", about = "Atal'alarion rises only when the six statues are lit in order.",
+              how = "Kill Atal'alarion.", test = Kill("Atal'alarion") } } },
+    [230] = { name = "Blackrock Depths", place = "Blackrock Mountain", group = "mountain",
+        bosses = { "High Interrogator Gerstahn", "Lord Roccor", "Houndmaster Grebmar", "Ring of Law", "Pyromancer Loregrain",
+            "Lord Incendius", "Warder Stilgiss", "Fineous Darkvire", "Bael'Gar", "General Angerforge", "Golem Lord Argelmach",
+            "Hurley Blackbreath", "Phalanx", "Ribbly Screwspigot", "Plugger Spazzring", "Ambassador Flamelash", "The Seven",
+            "Magmus", "Emperor Dagran Thaurissan" },
+        feats = { { key = "emperor", name = "The Emperor's fall", about = "The Emperor run: the long road to Thaurissan's throne.",
+            how = "Kill Emperor Dagran Thaurissan.", test = Kill("Emperor Dagran Thaurissan") },
+            { key = "emperor60", name = "Within the hour", how = "Kill the Emperor within an hour of entering.",
+              test = function(r) return Within(r, "Emperor Dagran Thaurissan", 3600) end },
+            { key = "ring", name = "Justice in the Ring", how = "Win the Ring of Law.", test = Kill("Ring of Law") },
+            { key = "seven", name = "The Seven at rest", how = "Defeat the Seven.", test = Kill("The Seven") },
+            { key = "bar", name = "Last call", about = "Closing time at the Grim Guzzler.",
+              how = "Kill Hurley, Ribbly and Plugger in one run.",
+              test = function(r) return All(r, { "Hurley Blackbreath", "Ribbly Screwspigot", "Plugger Spazzring" }) end } } },
+    [229] = { name = "Blackrock Spire", place = "Blackrock Mountain", group = "mountain",
+        bosses = { "Highlord Omokk", "Shadow Hunter Vosh'gajin", "War Master Voone", "Mother Smolderweb", "Urok Doomhowl",
+            "Quartermaster Zigris", "Halycon", "Gizrul the Slavener", "Overlord Wyrmthalak", "Pyroguard Emberseer",
+            "Solakar Flamewreath", "Goraluk Anvilcrack", "Warchief Rend Blackhand", "The Beast", "General Drakkisath" },
+        feats = { { key = "wyrmthalak", name = "Lower Spire", how = "Kill Overlord Wyrmthalak.", test = Kill("Overlord Wyrmthalak") },
+            { key = "rend", name = "Rend's fall", about = "Gyth brings Rend down to the stadium floor.", how = "Kill Warchief Rend Blackhand.",
+              test = Kill("Warchief Rend Blackhand") },
+            { key = "drakkisath", name = "The General's hall", how = "Kill General Drakkisath.", test = Kill("General Drakkisath") } } },
+    [429] = { name = "Dire Maul", place = "Feralas",
+        bosses = { "Zevrim Thornhoof", "Hydrospawn", "Lethtendris", "Alzzin the Wildshaper", "Tendris Warpwood", "Illyanna Ravenoak",
+            "Magister Kalendris", "Immol'thar", "Prince Tortheldrin", "Guard Mol'dar", "Stomper Kreeg", "Guard Fengus",
+            "Guard Slip'kik", "Captain Kromcrush", "King Gordok" },
+        feats = { { key = "tribute", name = "The tribute run", about = "Gordok's guards spared, the king slain: the ogres crown you and pay tribute.",
+            how = "Kill King Gordok without killing Mol'dar, Kreeg, Fengus, Slip'kik or Kromcrush.",
+            test = function(r) return Has(r, "King Gordok") ~= nil and None(r, { "Guard Mol'dar", "Stomper Kreeg", "Guard Fengus",
+                "Guard Slip'kik", "Captain Kromcrush" }) end },
+            { key = "immolthar", name = "Immol'thar unbound", about = "The five pylons down, the demon free.", how = "Kill Immol'thar.",
+              test = Kill("Immol'thar") },
+            { key = "wings", name = "East, West and North", how = "Kill Alzzin, Prince Tortheldrin and King Gordok, over any runs.",
+              career = function(rec) return Ever(rec, 429, { "Alzzin the Wildshaper", "Prince Tortheldrin", "King Gordok" }) end } } },
+    [289] = { name = "Scholomance", place = "Caer Darrow",
+        bosses = { "Kirtonos the Herald", "Jandice Barov", "Rattlegore", "Marduk Blackpool", "Vectus", "Ras Frostwhisper",
+            "Instructor Malicia", "Doctor Theolen Krastinov", "Lorekeeper Polkelt", "The Ravenian", "Lord Alexei Barov",
+            "Lady Illucia Barov", "Darkmaster Gandling" },
+        feats = { { key = "barov", name = "End of the Barov line", about = "Jandice, Alexei and Illucia: the family that sold Caer Darrow.",
+            how = "Kill all three Barovs in one run.",
+            test = function(r) return All(r, { "Jandice Barov", "Lord Alexei Barov", "Lady Illucia Barov" }) end },
+            { key = "kirtonos", name = "The Herald answers", about = "Only the Blood of Innocents at the brazier calls him down.",
+              how = "Kill Kirtonos the Herald.", test = Kill("Kirtonos the Herald") },
+            { key = "faculty", name = "Faculty dismissed", about = "The teachers of the Viewing Room's wing.",
+              how = "Kill Malicia, Krastinov, Polkelt and the Ravenian in one run.",
+              test = function(r) return All(r, { "Instructor Malicia", "Doctor Theolen Krastinov", "Lorekeeper Polkelt", "The Ravenian" }) end } } },
+    [329] = { name = "Stratholme", place = "the Eastern Plaguelands",
+        bosses = { "The Unforgiven", "Timmy the Cruel", "Cannon Master Willey", "Archivist Galford", "Balnazzar",
+            "Magistrate Barthilas", "Nerub'enkan", "Baroness Anastari", "Maleki the Pallid", "Ramstein the Gorger",
+            "Baron Rivendare", "Postmaster Malown" },
+        feats = { { key = "ysida", name = "Ysida saved", about = "Strat 45: the Baron dead inside 45 minutes, before Ysida is executed.",
+            how = "Kill Baron Rivendare within 45 minutes of entering.",
+            test = function(r) return Within(r, "Baron Rivendare", 2700) end },
+            { key = "balnazzar", name = "The Crusade unmasked", about = "Grand Crusader Dathrohan was Balnazzar all along.",
+              how = "Kill Balnazzar.", test = Kill("Balnazzar") },
+            { key = "city", name = "Both halves of the city", how = "Kill Balnazzar and Baron Rivendare in one run.",
+              test = function(r) return All(r, { "Balnazzar", "Baron Rivendare" }) end },
+            { key = "postmaster", name = "Special delivery", about = "Three postboxes opened, the Postmaster comes to see why.",
+              how = "Kill Postmaster Malown.", test = Kill("Postmaster Malown") } } },
+}
+
+-- Every dungeon's own two: all its bosses in one run; and none of your deaths.
+DL.ALWAYS = {
+    { key = "sweep", name = "Clean sweep", how = "Kill every boss here in one run.",
+      test = function(r, info) return info and #info.bosses > 0 and All(r, info.bosses) end },
+    { key = "untouched", name = "Untouched", how = "Kill a boss here and never die in the run.",
+      test = function(r) return #r.bosses > 0 and (r.deaths or 0) == 0 end },
+}
+
+-- Blackrock Mountain as one: Depths and Spire.
+DL.GROUPS = {
+    mountain = { name = "Mountain master", how = "Kill the Emperor, Wyrmthalak, Rend and Drakkisath, over any runs.",
+        career = function(rec) return Ever(rec, 230, { "Emperor Dagran Thaurissan" }) and
+            Ever(rec, 229, { "Overlord Wyrmthalak", "Warchief Rend Blackhand", "General Drakkisath" }) end },
+}
+
+-- A dungeon's feats in order: its own, then the two every dungeon has.
+-- One-line goals for the feat cards (about 24 letters); the full rule is
+-- the card's tooltip. A feat with none shows its rule, cut to fit.
+DL.SHORT = {
+    fanglords = "All four Fanglords", tribute = "Gordok, guards alive",
+    wings = "Every wing, any runs", barov = "All three Barovs",
+    faculty = "The four teachers", ysida = "Baron inside 45 minutes",
+    city = "Balnazzar and the Baron", emperor60 = "Emperor inside an hour",
+    bar = "Hurley, Ribbly, Plugger", emperor = "Kill the Emperor",
+    sweep = "Every boss, one run", untouched = "A boss, no deaths",
+    whitemane = "Mograine and Whitemane", ["group-mountain"] = "All four mountain lords",
+}
+
+-- "Kill Taragaman the Hungerer." -> "Kill Taragaman": a boss's titles and
+-- epithet are for the tooltip
+local TITLES = { "the ", "Emperor ", "Overlord ", "Warchief ", "General ", "King ", "Princess ", "Prince ", "Archmage ",
+    "Sergeant ", "Postmaster ", "Mekgineer " }
+local function Short(how)
+    if not how then return nil end
+    local who = how:match("^Kill ([^,]+)%.$")
+    if not who or #how <= 22 then return (how:gsub("%.$", "")) end
+    for _, w in ipairs(TITLES) do if who:sub(1, #w) == w then who = who:sub(#w + 1) end end
+    who = who:gsub(" the .*$", ""):gsub(" in .*$", "")
+    return "Kill " .. who
+end
+
+function DL.Feats(id)
+    local info = DL.BY[id]
+    local out = {}
+    for _, f in ipairs(info and info.feats or {}) do out[#out + 1] = f end
+    if info and info.group and DL.GROUPS[info.group] then
+        local g = DL.GROUPS[info.group]
+        out[#out + 1] = { key = "group-" .. info.group, name = g.name, how = g.how, career = g.career, group = true }
+    end
+    for _, f in ipairs(DL.ALWAYS) do out[#out + 1] = f end
+    for _, f in ipairs(out) do f.short = f.short or DL.SHORT[f.key] or Short(f.how) end
+    return out
+end
+
+-- The feats one finished run earned (keys), for Deeds.lua.
+-- run.bosses here: { { name, t, dur } } or plain names.
+function DL.Earned(id, run, d)
+    local r = { t = run.t, len = run.len, deaths = run.deaths, wipes = run.wipes, bosses = {} }
+    for _, b in ipairs(run.bosses or {}) do r.bosses[#r.bosses + 1] = type(b) == "table" and b or { name = b } end
+    local info = DL.BY[id]
+    local out = {}
+    for _, f in ipairs(DL.Feats(id)) do
+        if f.test then
+            local ok, yes = pcall(f.test, r, info)
+            if ok and yes then out[#out + 1] = f.key end
+        end
+    end
+    return out
+end
