@@ -455,6 +455,19 @@ Book.VOICE = {
     held = { Horde = "Owed blood since ", Alliance = "Under oath since " },
     met = { Horde = "Alliance faces met thrice in the field are written here.",
         Alliance = "Horde faces met thrice in the field are written here." },
+    -- the scribe's voice (Joe 2026-12-17 04:06Z): side words only where the book takes a side
+    afield = { Horde = "On the warpath", Alliance = "On campaign" },
+    gHeld = { Horde = "held", Alliance = "sworn" },
+    gPaid = { Horde = "avenged", Alliance = "avenged" },
+    settledRow = { Horde = "Avenged", Alliance = "Avenged" },
+    owed = { Horde = "blood owed", Alliance = "unanswered" },
+    seen = { Horde = "gone since ", Alliance = "last seen " },
+    howMark = { Horde = "Mark an enemy with the skull on the war table, or inscribe a name below.",
+        Alliance = "Mark a foe with the skull on the war table, or inscribe a name below." },
+    howWho = { Horde = " Any who kill you", Alliance = " Any who slay you" },
+    howWhoAgain = { Horde = " Any who kill you again and again", Alliance = " Any who slay you again and again" },
+    howAdd = { Horde = " are added for you.", Alliance = " are added for you." },
+    howOffer = { Horde = " are offered here.", Alliance = " are offered here." },
 }
 function Book.Reader()
     local s = UnitFactionGroup and UnitFactionGroup("player")
@@ -1559,7 +1572,7 @@ function O.Ink(r, g, b)
 end
 
 function O.Colored(name, class)
-    if not name then return "|cff4d3a20someone unseen|r" end
+    if not name then return "|cff4d3a20a hand unseen|r" end
     local r, g, b = O.INK[1], O.INK[2], O.INK[3]
     if class then r, g, b = O.Ink(ns.ClassColor(class)) end
     return ("|cff%02x%02x%02x%s|r"):format(r * 255, g * 255, b * 255, name)

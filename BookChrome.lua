@@ -1116,7 +1116,9 @@ function Foot:Lay()
             left = math.max(left or 0, q.bx + 26 + Book.Wpx(q.label))
         end
         local cx = row.count
-        if left and cx - w / 2 < left + air then cx = math.ceil(left + air + w / 2) end
+        -- 4 px over the air, as for the next arrow: the measured advance runs short of the ink at the game's
+        -- Friz ("show 22 quiet rides" sat 13 px from the count)
+        if left and cx - w / 2 < left + air + 4 then cx = math.ceil(left + air + 4 + w / 2) end
         -- 3.9.0: centred on the 793 axis, a long count ("page 1 of 7 · Contents") can reach the next arrow's
         -- label, which the 6d inset moved toward the spine; then it moves left, keeping the air (S5)
         local n = self.next
@@ -1125,6 +1127,8 @@ function Foot:Lay()
             -- 4 px over the air: the measured advance runs short of the ink at the game's Friz (PC run, 14 px)
             if cx + w / 2 > right - air - 4 then cx = math.floor(right - air - 4 - w / 2) end
         end
+        -- squeezed from both sides: the page can swap a shorter control label and lay again (:Crowded())
+        self.crowded = left ~= nil and cx - w / 2 < left + air + 4
         Book.Put(fs, cx, row.base, "m", self.frame)
     end
 end

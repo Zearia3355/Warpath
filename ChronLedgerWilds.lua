@@ -489,7 +489,7 @@ local function MateTip(self)
         LG.Tip("Slew:", 1, 1, 1)
         for i = 1, math.min(10, #e.victims) do
             local v = e.victims[i]
-            local name = LG.Name(v.n) or "someone unseen"
+            local name = LG.Name(v.n) or "a hand unseen"
             if v.c and ns.ClassName then name = name .. " (" .. ns.ClassName(v.c) .. ")" end
             LG.Tip("  " .. name, 0.8, 0.8, 0.8)
         end

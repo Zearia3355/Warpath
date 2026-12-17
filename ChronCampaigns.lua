@@ -347,7 +347,7 @@ local function Status(camp)
         local n = ns.CampShare.Count(camp.seen)
         return n > 0 and ("  \194\183  shared \194\183  replayed by " .. n) or "  \194\183  shared"
     end
-    if Campaign.IsOpen(camp) then return "  \194\183  in progress" end
+    if Campaign.IsOpen(camp) then return "  \194\183  still riding" end
     if camp.old then return "  \194\183  before 3.4: totals only" end
     return ""
 end
@@ -1271,7 +1271,7 @@ local function LayRow(r, it, y, prevHonour, nextHonour)
         r.name.bface, r.name.bpx = "friz", 18
         Book.NameColor(r.name, e.c)
     else
-        Set(r.name, "someone unseen")
+        Set(r.name, "a hand unseen")
         Book.Face(r.name, "gari", 17)
         r.name.bface, r.name.bpx = "gari", 17
         Book.Color(r.name, FADED2)
@@ -1361,7 +1361,7 @@ local function LayDeeds(camp)
     for k = nr + 1, #P.rows do P.rows[k]:Hide() end
     local empty = #groups == 0
     if empty then
-        Set(P.empty, camp.old and "Kills and deaths weren't listed before 3.4." or "No blood spilled yet.")
+        Set(P.empty, camp.old and "Before 3.4 the scribe kept only the totals." or "No blood has been spilled yet.")
         Put(P.empty, G.RCX, G.empty.line, "m")
         P.emblem:Set(G.RCX, G.empty.emblem)
     end
@@ -1414,7 +1414,7 @@ local function LayReckoning(camp)
         { P.me .. " fell", s.deaths == 0 and "none" or tostring(s.deaths) },
         { "Best streak", s.best == 0 and "none" or tostring(s.best) },
         { "Miles ridden", ("%.1f"):format(s.miles or 0) },
-        { "In the field", Campaign.Duration(s.played) },
+        { Book.Voice("afield", "In the saddle"), Campaign.Duration(s.played) },
         { "Screenshots", shots },
     }
     -- 3.9.0: a night the deed recorder saw (camp.pve): creatures, runs,
@@ -1491,7 +1491,7 @@ local function LayFooter()
     P.foot:Count("campaign " .. number .. " of " .. n)
     local quietN = view.quietN or 0
     if quietN > 0 and not view.preview then
-        P.quiet:Set("show " .. quietN .. " quiet", cfg and cfg.chronQuiet, Book.Row().btnR)
+        P.quiet:Set("show " .. quietN .. " quiet rides", cfg and cfg.chronQuiet, Book.Row().btnR)
     else
         P.quiet:Hide()
     end
@@ -1502,6 +1502,12 @@ local function LayFooter()
     P.later:Set("Later", view.page > 1)
     P.later:SetShown(view.page > 1)
     P.foot:Lay()
+    -- the scribe's "quiet rides" where the row has room; the plain "quiet" when the count, the box and
+    -- Later can't all keep their air (S5, Lethality's 22 quiet rides at the game's width)
+    if P.foot.crowded and P.quiet:IsShown() then
+        P.quiet:Set("show " .. quietN .. " quiet", cfg and cfg.chronQuiet, Book.Row().btnR)
+        P.foot:Lay()
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -1546,7 +1552,7 @@ local function Render()
     -- Replay: always there; greyed out, with the reason, when there's nothing
     local pick, why
     if ns.Replay and not view.preview then pick, why = ns.Replay.ForCampaign(camp) end
-    P.replay.why = not pick and (why or "Nothing to replay yet.") or nil
+    P.replay.why = not pick and (why or "No road to replay yet.") or nil
     if pick then P.replay:Enable() else P.replay:Disable() end
 end
 

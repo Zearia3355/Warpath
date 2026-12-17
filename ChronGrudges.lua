@@ -115,7 +115,7 @@ local function LastSeen(r)
         if met and met >= (r.seen and r.seen.t or 0) then return "in your group " .. AgoWords(met) end
     end
     if r.seen then return Zone(r.seen.z) .. ", " .. AgoWords(r.seen.t) end
-    return "not seen since " .. ShortDate(r.added or time())
+    return Book.Voice("seen", "unseen since ") .. ShortDate(r.added or time())
 end
 Page.LastSeen = LastSeen
 
@@ -146,10 +146,11 @@ local function HowTo(lead, own)
             .. " You'll be told when you see them."
     end
     local auto = cfg and cfg.grudge and cfg.grudge.auto or "offer"
-    local s = lead .. " target an enemy and click the skull on the war table, or inscribe a name below."
-    local who = (cfg and cfg.grudge and cfg.grudge.after or 1) > 1 and " One who kills you again and again" or " One who kills you"
-    if auto == "add" then return s .. who .. " is added for you." end
-    if auto ~= "off" then return s .. who .. " is offered to you." end
+    local s = Book.Voice("howMark", lead .. " mark an enemy with the skull on the war table, or set a name down below.")
+    local again = (cfg and cfg.grudge and cfg.grudge.after or 1) > 1
+    local who = Book.Voice(again and "howWhoAgain" or "howWho", again and " Whoever slays you again and again" or " Whoever slays you")
+    if auto == "add" then return s .. who .. Book.Voice("howAdd", " is written in for you.") end
+    if auto ~= "off" then return s .. who .. Book.Voice("howOffer", " is offered here.") end
     return s
 end
 Page.HowTo = HowTo
@@ -762,7 +763,7 @@ local function ListRow(i)
         Set(r.dot, "\194\183")
         r.deaths = Book.Bold(Str(r, "garb", 19, RUBRIC))
         r.none = Str(r, "gari", 15, FADED2)
-        Set(r.none, "no blood yet")
+        Set(r.none, Book.Voice("owed", "still owed"))
         r.rule = Book.Solid(r, "ARTWORK", FADED, 0.16)
         local function Over(on) r.hover:SetShown(on and not r.chosen) end
         r:SetScript("OnEnter", function() Over(true) end)
@@ -998,7 +999,8 @@ local function Summary(list)
     if n == 0 then return "No grudges held", week end
     local held = n == 1 and "One grudge" or (Cap(ns.NumberWord(n)) .. " grudges")
     if ownSide then return held .. " held on your own side", week end
-    return held .. " held  \194\183  " .. (week == 0 and "none settled this week" or ("settled " .. Times(week) .. " this week")), week
+    local sworn, paid = Book.Voice("gHeld", "held"), Book.Voice("gPaid", "settled")
+    return held .. " " .. sworn .. "  \194\183  " .. (week == 0 and ("none " .. paid .. " this week") or (paid .. " " .. Times(week) .. " this week")), week
 end
 Page.Summary = Summary
 
@@ -1031,12 +1033,12 @@ Page.TitleSize = TitleSize
 local function LayAccount(r)
     local a, me = G.acct, P.me
     local function V(n) return (n or 0) == 0 and "none" or tostring(n) end
-    local rows = { { me .. " slew them", V(r.kills) }, { "They slew " .. me, V(r.deaths) }, { "Settled", V(r.settled) },
-        { "Last seen", (LastSeen(r):gsub("^not seen since", "not since")) } }
+    local rows = { { me .. " slew them", V(r.kills) }, { "They slew " .. me, V(r.deaths) }, { Book.Voice("settledRow", "Settled"), V(r.settled) },
+        { "Last seen", (LastSeen(r):gsub("^unseen since", "not since"):gsub("^gone since", "not since"):gsub("^last seen ", "")) } }
     if Grudge.Own(r) then       -- nobody slays their own side: what you know of them instead
         local n = 0
         for _, e in ipairs(r.log or {}) do if e.k == "p" then n = n + 1 end end
-        rows = { { "Joined your group", n == 0 and "never" or Times(n) }, false, false, { "Last seen", (LastSeen(r):gsub("^not seen since", "not since")) } }
+        rows = { { "Joined your group", n == 0 and "never" or Times(n) }, false, false, { "Last seen", (LastSeen(r):gsub("^unseen since", "not since"):gsub("^gone since", "not since"):gsub("^last seen ", "")) } }
     end
     local y = a.y - a.lh
     for i = 1, 4 do
@@ -1181,7 +1183,7 @@ local function Right(e, x)
     if e.k ~= "g" and e.k ~= "a" then return FitZone(Zone(e.z), L.x1 - x - 12) end
     local r = e.item.r
     local k, d = r.kills or 0, r.deaths or 0
-    local st = k + d == 0 and "no blood yet" or (k .. " \194\183 " .. d)
+    local st = k + d == 0 and Book.Voice("owed", "still owed") or (k .. " \194\183 " .. d)
     return x + 12 + Book.Measure("gari", 15, st) <= L.x1 and st or ""
 end
 

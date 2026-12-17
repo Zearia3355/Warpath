@@ -707,7 +707,7 @@ end
 -- once per campaign until its path grows.
 local planned = setmetatable({}, { __mode = "k" })
 function R.ForCampaign(c)
-    if not c then return nil, "Nothing to replay yet." end
+    if not c then return nil, "No road to replay yet." end
     local n = c.path and #c.path or 0
     local hit = planned[c]
     if hit and hit.n == n and c ~= db.campaign then return hit.pick, hit.why end
@@ -719,12 +719,12 @@ function R.ForCampaign(c)
         if c ~= db.campaign and (not from or (c.stop or c.start or 0) < from) then
             why = "No replay: this campaign was recorded before replays existed."
         else
-            why = "Nothing to replay yet."
+            why = "No road to replay yet."
         end
     else
         local src = Plan.FromCampaign(c)
         local S = Plan.Build(src)
-        if S then pick = { src = src, S = S, c = c } else why = "Nothing to replay yet." end
+        if S then pick = { src = src, S = S, c = c } else why = "No road to replay yet." end
     end
     planned[c] = { n = n, pick = pick, why = why }
     return pick, why

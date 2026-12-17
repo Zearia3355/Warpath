@@ -531,7 +531,7 @@ local function Lists(rec)
     -- kept from the dungeons: the latest few; hover for the roll
     if #rec.kept == 0 then
         Head("Kept from the dungeons")
-        Note(P.kept[1], "Gear you win and wear for half an hour is listed here.")
+        Note(P.kept[1], "Gear you win and wear for half an hour is written here.")
     else
         Head("Kept from the dungeons")
         for i, row in ipairs(P.kept) do
@@ -641,7 +641,7 @@ local function Render()
         if rec.runs > 0 then
             kick = (rec.top and ("most run: " .. rec.top.name .. D) or "") .. "since " .. Day(rec.since or time())
         else
-            kick = "counted from 3.9.0"
+            kick = "kept since 3.9.0"
         end
         P.head:Set("The Record", kick)
         local shared = state.who == "guild" or state.who == "allies"
@@ -653,7 +653,7 @@ local function Render()
             for _, s in ipairs(P.subs) do s:SetShown(false) end
             for _, t in ipairs({ P.rolls, P.with, P.kept }) do for _, row in ipairs(t) do HideRow(row) end end
             Lines(P.leftNote, shared and { "Nothing shared yet. Their dungeon records", "arrive when they're online with Warpath." }
-                or { "Your totals, loot rolls and the friends", "you run with most are kept here." }, CX, G.empty.left, 20)
+                or { "The first dungeon you enter begins this record:", "your totals, loot rolls and the friends at your side." }, CX, G.empty.left, 20)
         else
             Lines(P.leftNote)
             for _, part in ipairs({ "frame", "raised" }) do if P.sheet[part] then P.sheet[part]:SetShown(true) end end

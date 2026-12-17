@@ -180,8 +180,10 @@ local function LayLeft(ctx)
         local blade = ctx.plural and (ctx.poss .. " blades are") or (ctx.poss .. " blade is")
         -- one sentence wrapped to the column (two fixed lines ran wide with
         -- the account's "all three characters' blades")
-        P.line:Set(LG.Cap(blade) .. " busiest at " .. LG.HourWords(busiest) .. ", with " .. ns.NumberWord(top)
-            .. " slain in that hour, and on " .. ns.DayName(dbest % 7 + 1) .. "s.",
+        local wakes = ctx.plural and (ctx.poss .. " blades wake") or (ctx.poss .. " blade wakes")
+        P.line:Set(LG.Cap(wakes) .. " at " .. LG.HourWords(busiest) .. ", when " .. ns.NumberWord(top)
+            .. " have fallen to " .. (ctx.plural and "them" or "it") .. ", and " .. (ctx.plural and "are" or "is")
+            .. " keenest on " .. ns.DayName(dbest % 7 + 1) .. "s.",
             CX, G.line[1], LG.LINE_W, G.line[2] - G.line[1])
     else
         P.line:Set({ LG.Cap(ctx.who) .. (ctx.has or (ctx.plural and " have" or " has")) .. " drawn no blood yet." }, CX, G.line[1])
@@ -499,13 +501,13 @@ local function LayRight(ctx)
     local sum
     if days > 0 then
         sum = LG.Cap(ns.NumberWord(days)) .. (days == 1 and " day" or " days") .. " of war in " .. mname .. ": "
-            .. kills .. " slain, " .. deaths .. " fallen."
+            .. ns.NumberWord(kills) .. " slain, " .. ns.NumberWord(deaths) .. " fallen."
     else
-        sum = "No fights in " .. mname .. "."
+        sum = "No blood in " .. mname .. "."
     end
     -- a circle has no campaigns, so no days in the field
-    P.key:Set({ ctx.circle and "Red seal: the day's kills. Black: its deaths."
-        or "Red seal: the day's kills. Black: its deaths. A dash: in the field, no blood.", sum },
+    P.key:Set({ ctx.circle and "A red seal for the day's kills, a black for its deaths."
+        or "A red seal for the day's kills, a black for its deaths, a dash for a day afield without blood.", sum },
         RCX, y, RR - R0 - 10, c.keyLh)
     LayPanel(ctx, pick and cal[pick] or nil, pickT)
 end

@@ -3803,7 +3803,7 @@ class CampaignsPage(unittest.TestCase):
         self.near((box[1] + box[3]) / 2, 262, "the horn at y 262", 1.5)
         self.assertTrue(full[0] < box[0] and box[2] < full[2] and full[1] < box[1] and box[3] < full[3], "inside the frame")
         line = self.rec(f"{P}.empty")
-        self.assertEqual(w.eval(f"{P}.empty:GetText()"), "No blood spilled yet.")
+        self.assertEqual(w.eval(f"{P}.empty:GetText()"), "No blood has been spilled yet.")
         self.near(line["baseline"], 358, "the line (3.9.0 deeds: the frame is 52 px shorter)")
         self.near((line["ink"][0] + line["ink"][2]) / 2, 793, "the line centred (3.9.0 axis)")
         self.near(self.rec(f"{P}.reckHead.letters[1]")["baseline"], 418, "The Reckoning stays in its place")
@@ -4128,7 +4128,7 @@ class CampaignsPage(unittest.TestCase):
         self.quiet_list()
         self.assertEqual(w.eval("#ns.Chron.view.list"), 3, "the newest (quiet) stays, two quiet ones hide")
         self.assertEqual(w.eval("ns.Chron.view.quietN"), 2)
-        self.assertEqual(w.eval(f"{P}.quiet.label:GetText()"), "show 2 quiet")
+        self.assertEqual(w.eval(f"{P}.quiet.label:GetText()"), "show 2 quiet rides")
         self.assertEqual(w.eval(f"{P}.count:GetText()"), "campaign 3 of 3")
         w.run(f"local b = {P}.earlier b:GetScript('OnClick')(b)")
         self.assertEqual(w.eval("ns.Chron.view.list[ns.Chron.view.page] == __H.ref"), True)
@@ -4504,7 +4504,7 @@ class GrudgesPage(unittest.TestCase):
         first = self.rec(f"{P}.howto[1]")
         self.near(first["baseline"], 444 + 40, "how-to")
         self.near((first["box"][0] + first["box"][2]) / 2, 299, "how-to centred", 2)
-        self.assertTrue(w.eval(f"{P}.howto[1]:GetText()").startswith("To hold a grudge, target an enemy"))
+        self.assertTrue(w.eval(f"{P}.howto[1]:GetText()").startswith("Mark an enemy with the skull"))
         self.assertTrue(self.shown(f"{P}.howtoOrn"))
         self.assertEqual(w.eval(f"{P}.howtoAt"), 444)
         k = self.rec(f"{P}.kicker.caps.letters[1]")
@@ -4664,7 +4664,7 @@ class GrudgesPage(unittest.TestCase):
                 band = w.eval(f"{P}.lines[{i}].band.strips[1] ~= nil and {P}.lines[{i}].band.strips[1][1]:IsShown() or false")
                 self.assertEqual(band, k == "k", f"line {i} ({k})")
         self.assertEqual(w.eval("ns.ChronGrudges.Summary(ns.Chron.view.grudges)"),
-                         "Eleven grudges held  ·  settled six times this week")
+                         "Eleven grudges held  ·  avenged six times this week")
 
     def test_the_chosen_grudge_is_washed_in_the_list_and_the_log(self):
         w, P = self.wow, self.P
@@ -4783,7 +4783,7 @@ class GrudgesPage(unittest.TestCase):
         self.assertTrue(self.shown(f"{P}.rows[2].none"))
         self.assertEqual([w.eval(f"{P}.acct[{i}].value:GetText()") for i in range(1, 4)], ["none"] * 3)
         self.assertTrue(w.eval(f"{P}.acct[4].value:GetText()").startswith("not since "))
-        self.assertTrue(w.eval(f"{P}.rows[2].sub:GetText()").startswith("not seen since "))
+        self.assertTrue(w.eval(f"{P}.rows[2].sub:GetText()").startswith("gone since "))
         self.assertFalse(w.eval(f"{P}.way:IsEnabled() and true or false"))
         self.assertTrue(w.eval(f"{P}.forgive:IsEnabled() and true or false"))
     def test_the_empty_page_and_its_how_to_follows_the_setting(self):
@@ -4807,15 +4807,15 @@ class GrudgesPage(unittest.TestCase):
         def how():
             return " ".join(w.eval(f"{P}.emptyHow[{i}]:GetText()") for i in range(1, w.eval(f"#{P}.emptyHow") + 1)
                             if self.shown(f"{P}.emptyHow[{i}]"))
-        for auto, last in (("offer", "is offered to you."), ("add", "is added for you."), ("off", None)):
+        for auto, last in (("offer", "are offered here."), ("add", "are added for you."), ("off", None)):
             with self.subTest(auto=auto):
                 w.run(f"ns.cfg.grudge.auto = '{auto}' ns.Chronicle.Refresh()")
                 text = how()
-                self.assertTrue(text.startswith("To hold one, target an enemy and click the skull on the war table"))
+                self.assertTrue(text.startswith("Mark an enemy with the skull on the war table, or inscribe a name below."), text)
                 if last:
-                    self.assertTrue(text.endswith("One who kills you " + last), text)
+                    self.assertTrue(text.endswith("Any who kill you " + last), text)
                     w.run("ns.cfg.grudge.after = 3 ns.Chronicle.Refresh()")
-                    self.assertTrue(how().endswith("One who kills you again and again " + last), how())
+                    self.assertTrue(how().endswith("Any who kill you again and again " + last), how())
                     w.run("ns.cfg.grudge.after = 1")
                 else:
                     self.assertTrue(text.endswith("inscribe a name below."), text)
@@ -7636,7 +7636,7 @@ class LedgerPages(unittest.TestCase):
         ring = self.rec(f"{P}.chosen.tex[1]")
         self.assertTrue(ev(f"{P}.chosen.tex[1]:IsShown()"))
         key = " ".join(ev(f"{P}.key.strs[{i}]:GetText()") for i in range(1, ev(f"{P}.key.n") + 1))
-        self.assertTrue(key.startswith("Red seal: the day's kills. Black: its deaths. A dash: in the field, no blood."), key)
+        self.assertTrue(key.startswith("A red seal for the day's kills, a black for its deaths, a dash for a day afield without blood."), key)
         for i in range(1, ev(f"{P}.key.n") + 1):
             self.assertLessEqual(self.rec(f"{P}.key.strs[{i}]")["ink"][2], 1012, "the legend wraps inside the page")
         self.near(self.rec(f"{P}.dayHead.caps.letters[1]")["baseline"], 567, "the chosen day's heading")

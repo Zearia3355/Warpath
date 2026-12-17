@@ -358,7 +358,7 @@ local function LayList()
     S.empty2:SetShown(empty)
     S.emblem:SetShown(empty)
     if empty then
-        Set(S.empty, "Campaigns friends send you are kept here.")
+        Set(S.empty, "When a friend sends you a campaign, it is kept here.")
         Put(S.empty, G.empty[1], G.empty[2], "m")
         Set(S.empty2, "Share one of yours: friends with Warpath can click it.")
         Put(S.empty2, G.empty[1], G.empty[2] + 22, "m")
@@ -494,7 +494,7 @@ local function LayPick(p)
     local foe = (r and r.foe) or (ns.faction and ns.faction.foe)
     foe = (foe == "Alliance" or foe == "Horde") and foe or "Foes"
     local rows = { { foe .. " slain", tostring(s.kills) }, { who .. " fell", s.deaths == 0 and "none" or tostring(s.deaths) },
-        { "Best streak", s.best == 0 and "none" or tostring(s.best) }, { "In the field", ns.Campaign.Duration(s.played) } }
+        { "Best streak", s.best == 0 and "none" or tostring(s.best) }, { Book.Voice("afield", "In the saddle"), ns.Campaign.Duration(s.played) } }
     for i, row in ipairs(S.reck) do
         local y = G.reck.y + (i - 1) * G.reck.lh
         Set(row.label, rows[i][1]) Put(row.label, G.reck.x0, y, "l") row.label:Show()

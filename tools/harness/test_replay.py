@@ -420,7 +420,7 @@ class ChronicleButton(Base):
         shown, on, why = self.show(now - 40000)
         self.assertTrue(shown)
         self.assertFalse(on)
-        self.assertEqual(why, "Nothing to replay yet.")
+        self.assertEqual(why, "No road to replay yet.")
 
 
 class Command(Base):
