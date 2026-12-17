@@ -13,7 +13,8 @@ local G = {
     -- 3.8.5-test7: inside Book.SAFE / Book.FRAME (the tile at 84, the
     -- counts ending at 494; the sheet's frame 592-1002, its foot at 650)
     foes = { y = 162, heads = 24, rows = 24, step = 26, gap = 22, tile = 98, name = 130, guild = 290, last = 462,
-             count = 494, guildRoom = 92, namePx = 17, px = 19, max = 6, nameGap = 8 },
+             count = 494, guildRoom = 92, namePx = 17, px = 19, max = 6, nameGap = 8,
+             lvl = 278 },  -- 3.9.0: the level column's right edge (GUILD at 290)
     who = { sheet = { 592, 146, 995, 650 }, win = { 594, 150, 993, 640 }, cord = { 986, 156, 634 },
             first = 170, x0 = 602, x1 = 974, inset = 14, section = 26, lh = 24, after = 8,
             labw = { 90, 180, 180 }, guildless = 190 },
@@ -158,7 +159,7 @@ local P5
 local function Block(L)
     local b = { sub = LG.Sub(L), heads = {}, rows = {}, none = Str(L, "gari", 16, FADED) }
     Set(b.none, "None yet.")
-    for i = 1, 4 do b.heads[i] = LG.Head(L, 10, FADED) end
+    for i = 1, 5 do b.heads[i] = LG.Head(L, 10, FADED) end
     for i = 1, G.foes.max do
         local hot = LG.Hot(L, function(self) LG.FoeTip(self.f, self.e) end,
             function(self) if self.f and ns.Grudge.Get(self.f) then LG.OpenGrudge(self.f) end end)
@@ -183,6 +184,7 @@ local function LayBlock(b, y, title, list, col, head)
     y = y + g.heads
     b.heads[1]:Set("FOE", g.name, y, "l")
     b.heads[2]:Set("GUILD", g.guild, y, "l")
+    b.heads[5]:Set("LVL", g.lvl, y, "r")
     LG.HeadPair(b.heads[3], "LAST", g.last, b.heads[4], head, g.count, y)
     y = y + g.rows
     b.none:SetShown(#list == 0)
@@ -192,7 +194,7 @@ local function LayBlock(b, y, title, list, col, head)
         if e then
             LG.SetTile(r.tile, e.c, g.tile, y - 17, 22)
             r.name:Set(LG.Name(e.f) or e.n or "Unknown", e.c ~= "unknown" and e.c or nil, e.lv, g.name, y,
-                g.guild - g.name - g.nameGap)
+                nil, g.lvl)
             r.guild:SetShown(e.gu ~= nil)
             if e.gu then
                 Fit(r.guild, e.gu, "gari", 15, LR - g.guildRoom - g.guild)

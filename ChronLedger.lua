@@ -462,10 +462,14 @@ end
 -- maxw: the room for name and level together; a longer name is cut with an
 -- ellipsis, its level kept (3.8.5-test5: "Xylanthian Warcaster 49" ran over
 -- its guild)
-function Nm:Set(text, class, lv, x, y, maxw)
+-- lvx (3.9.0): the right edge of a level column. The level is right-aligned
+-- there instead of trailing the name, so levels line up down a table, and
+-- the name is cut to end LEVEL_GAP before the widest level ("60").
+function Nm:Set(text, class, lv, x, y, maxw, lvx)
     text = text or ""
+    if lvx then maxw = lvx - Book.Measure("gari", self.px - 2, "60") - LG.LEVEL_GAP - x end
     if maxw then
-        local lvw = (type(lv) == "number" and (lv == -1 or lv > 0)) and
+        local lvw = (not lvx and type(lv) == "number" and (lv == -1 or lv > 0)) and
             (LG.LEVEL_GAP + Book.Measure("gari", self.px - 2, lv == -1 and "??" or tostring(lv))) or 0
         while #text > 2 and Book.Measure("friz", self.px, text) + lvw > maxw do text = LG.Shorten(text) end
     end
@@ -481,8 +485,13 @@ function Nm:Set(text, class, lv, x, y, maxw)
     self.level:SetShown(lv_ ~= nil)
     if lv_ then
         Set(self.level, lv_)
-        Put(self.level, x + w + LG.LEVEL_GAP, y, "l", self.rel, self.ox, self.oy)
-        w = w + LG.LEVEL_GAP + Wpx(self.level)
+        if lvx then
+            Put(self.level, lvx, y, "r", self.rel, self.ox, self.oy)
+            w = lvx - x
+        else
+            Put(self.level, x + w + LG.LEVEL_GAP, y, "l", self.rel, self.ox, self.oy)
+            w = w + LG.LEVEL_GAP + Wpx(self.level)
+        end
     end
     self.w = w
     return w
