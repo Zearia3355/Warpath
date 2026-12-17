@@ -95,6 +95,12 @@ GAME_WIDTH.update({"ebgaramond-italic.ttf": 1.11, "ebgaramond-bold.ttf": 1.11})
 # 1.11-1.21 and "Earlier" 1.04 times EB Garamond Bold's width, so 1.15; the
 # Morpheus title "A Patrol" 0.87 times its small caps.
 FALLBACK_WIDTH = {"frizqt__.ttf": 1.15, "morpheus.ttf": 0.87}
+# Friz in capitals only (LG.Head and every Book.Caps label in Friz) draws
+# wider again than the mixed-case calibration above gives: Joe's test13 shot
+# (BGs Record, 2026-12-17) has "KILLING BLOWS" (Friz 10, track 1) 97 px wide
+# against 88 here, 12 px of it the tracking, so the letters are 1.12 times
+# as wide. Applied, in --fonts game, to Friz strings with no lower case.
+FRIZ_CAPS = 1.12
 # Where the client puts the baseline in a line, as a share of the font's
 # height down from the line's top. Friz and Morpheus: measured on Joe's
 # screenshot (shot.webp), ten single-line strings, +-0.5 px. Arial Narrow:
@@ -146,6 +152,16 @@ class Type:
             return FALLBACK_WIDTH[base]      # no stand-in installed (Linux, CI)
         return GAME_WIDTH.get(base, 1.0)
 
+    def caps_k(self, path, s):
+        """FRIZ_CAPS for a Friz string in capitals only (--fonts game), else 1."""
+        if self.mode != "game" or not s:
+            return 1.0
+        base = str(path or "").replace("/", "\\").lower().rsplit("\\", 1)[-1]
+        t = plain(s)
+        if base == "frizqt__.ttf" and any(c.isalpha() for c in t) and not any(c.islower() for c in t):
+            return FRIZ_CAPS
+        return 1.0
+
     def font(self, file, px):
         key = (str(file), round(px * 20) / 20)
         if key not in self._fonts:
@@ -174,7 +190,7 @@ class Type:
         """GetStringWidth: UI units, widest line, colour codes ignored."""
         file, caps, label = self.face(path)
         self.used[label] = True
-        px = size * SCALE * self.em(path)
+        px = size * SCALE * self.em(path) * self.caps_k(path, s)
         return max(self.text_px(file, caps, px, plain(line)) for line in plain(s).split("\n")) / SCALE
 
     def ascent(self, path, line_px):
@@ -203,7 +219,7 @@ class Type:
         limit); without word wrap a long line is cut with '...'. Returns lines
         of runs [(text, colour or None)]."""
         file, caps, _ = self.face(path)
-        px = size * SCALE * self.em(path)
+        px = size * SCALE * self.em(path) * self.caps_k(path, text)
 
         def w_of(runs_):
             return self.text_px(file, caps, px, "".join(t for t, _ in runs_)) / SCALE
@@ -900,7 +916,7 @@ class Painter:
         sp = (o["__spacing"] or 0)
         lines, block = tree.text_block(o, (r[2] - r[0]) / k)
         file, caps, _ = typ.face(path)
-        px = size * k * SCALE * ss * typ.em(path)       # glyphs
+        px = size * k * SCALE * ss * typ.em(path) * typ.caps_k(path, text or "")       # glyphs
         lpx = size * k * SCALE * ss                       # the line's height
         base = color or tree.text_color(o)
         a = tree.alpha(o) * (base[3] if len(base) > 3 else 1)
