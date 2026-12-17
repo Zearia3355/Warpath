@@ -4503,8 +4503,13 @@ class GrudgesPage(unittest.TestCase):
         self.near(self.wow.eval(f"{P}.head.x0") + self.wow.eval(f"{P}.head.width") / 2, 299, "heading centred (3.9.0 axis)")
         k = self.rec(f"{P}.kicker.caps.letters[1]")
         self.near(k["baseline"], 172, "kicker")
-        # this kicker is too wide for its rules inside the page: they go
-        self.assertFalse(self.shown(f"{P}.kicker.rules[1]"))
+        # this kicker is too wide for its rules inside the page: they go, or (at the PC's
+        # wider Friz capitals) it keeps its first part and they come back, inside the page
+        if self.shown(f"{P}.kicker.rules[1]"):
+            for i in (1, 2):
+                box = self.rec(f"{P}.kicker.rules[{i}]")["box"]
+                self.assertGreaterEqual(box[0], 96 - 0.5)
+                self.assertLessEqual(box[2], 502 + 0.5)
         # 3.8.5-test7: the printed frame inside Book.FRAME (90-502); eleven
         # rows overflow, so it runs to its most (652) and the bar shows
         for got, want, what in zip(sheet_box(self.wow, f"{P}.lsheet"), (96, 190, 502, 652), ("left", "top", "right", "bottom")):

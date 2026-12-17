@@ -549,7 +549,8 @@ local function LayChronicle(w, top, maxLines, runs)
         local after, n = LayProse(runs, top, indents, maxLines)
         -- a short chronicle still has the initial's panel three lines deep: what follows
         -- (the map plate, which since test13 C6 rises to the prose) keeps clear of the panel (S2)
-        if letter ~= "" then after = math.max(after, top + (c.lines - 1) * lh + c.gfoot) end
+        -- (+10: the capital's own ink hangs below the panel's foot at the game's width, test13 PC run)
+        if letter ~= "" then after = math.max(after, top + (c.lines - 1) * lh + c.gfoot + 10) end
         return after, n
     end
     P.initial:Hide()

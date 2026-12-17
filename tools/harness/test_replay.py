@@ -129,6 +129,20 @@ class Playing(Base):
         self.assertFalse(self.w.eval("ns.replay.active"))
         self.assertEqual(self.w.H.mapShown, STV, "the real map is set to the last zone")
 
+    def test_a_kill_and_a_named_death_with_class_colours_play_through(self):
+        # test13 next build: ClassHex kept only GameColor's first value, so the
+        # first kill a replay showed (and a death to a named foe) raised a Lua error
+        src = lua_src([(DUSKWOOD, None, line(0.15, 0.5, 0.5, 0.5, 0, 1000, 120))],
+                      [("kill", 600, DUSKWOOD, 0.36, 0.5, "Aldren"), ("death", 900, DUSKWOOD, 0.45, 0.5, "Thrall")])
+        src = src.replace("n = 'Aldren',", "n = 'Aldren', c = 'WARLOCK',").replace("n = 'Thrall',", "n = 'Thrall', c = 'SHAMAN',")
+        self.assertIn("c = 'WARLOCK'", src)
+        start(self.w, src)
+        ready(self.w)
+        for i in (1, 2):
+            self.w.run(f"ns.Replay.Seek({self.ev(i) + 0.01}) WarpathReplay.__scripts.OnUpdate(WarpathReplay, 0)")
+            tick(self.w, 1)
+        self.assertTrue(self.w.eval("ns.Replay.active"), "still playing after both moments")
+
     def test_it_starts_where_the_map_is_looking(self):
         self.w.H.scroll = self.w.lua.table_from([0.3, 0.6])
         self.w.H.canvasScale = 2

@@ -212,7 +212,8 @@ local FALL = { "A LONG WAY DOWN", "GRAVITY AGAIN", "GRAVITY WINS, THREE NIL" }
 -- the game's class colour on the dark map: the book's one class-colour rule
 -- (Book.GameColor, style guide 1c)
 local function ClassHex(c)
-    local r, g, b = ns.Book and ns.Book.GameColor(c)
+    local r, g, b
+    if ns.Book then r, g, b = ns.Book.GameColor(c) end
     if not r then return "#ffffff" end
     return ("#%02x%02x%02x"):format(floor(r * 255 + 0.5), floor(g * 255 + 0.5), floor(b * 255 + 0.5))
 end

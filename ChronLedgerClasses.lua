@@ -153,10 +153,21 @@ end
 local function Render3(F, ctx)
     local s = ctx.s
     local g = G.classes
+    -- the summary under each table; one that would run past the page's foot
+    -- (Book.SAFE, test13 PC run: an account view's long list of names at the
+    -- game's width) takes the column's full width to save a line
+    local function Foot(t, text, cx, y0, w, side)
+        local foot = Book.SAFE[side][4]
+        local last = t:Set(text, cx, y0, w - 30, g.footLh) - g.footLh
+        if last + 5 > foot then last = t:Set(text, cx, y0, w - 4, g.footLh) - g.footLh end
+        -- still past it: it rises, keeping 6 px under its table
+        local over = last + 5 - foot
+        if over > 0 then t:Set(text, cx, y0 - math.min(over, g.foot - 6), w - 4, g.footLh) end
+    end
     local rows, y = LayTable(P3.L, s.slain or {})
-    P3.L.foot:Set(SlainLine(ctx, rows), CX, y + g.foot, LR - L0 - 30, g.footLh)
+    Foot(P3.L.foot, SlainLine(ctx, rows), CX, y + g.foot, LR - L0, "L")
     rows, y = LayTable(P3.R, s.slew or {})
-    P3.R.foot:Set(SlewLine(ctx, rows, (s.slew or {}).unknown or 0), RCX, y + g.foot, RR - R0 - 30, g.footLh)
+    Foot(P3.R.foot, SlewLine(ctx, rows, (s.slew or {}).unknown or 0), RCX, y + g.foot, RR - R0, "R")
 end
 
 LG.spreads[3] = { Build = Build3, Render = Render3, only = { 793, 664 } }
