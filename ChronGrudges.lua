@@ -1122,7 +1122,7 @@ local function LayEntry(item)
         G.RCX, G.since.y, G.since.rule)
     -- Horde and Alliance flavour: the page is about one side
     local side = not offer and Grudge.Side(r) or nil
-    Book.OrnamentSide(P.orn, side)
+    Book.OrnamentSide(P.orn, side, nil, true)   -- the Alliance fleurs drop toward the who line: their tight span
     local ink = side and Book.SideInk(side)
     Book.CapsColor(P.since.caps, ink or FADED)
     local cr, cg, cb = Book.RGB(ink or RUBRIC)

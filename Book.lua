@@ -467,7 +467,20 @@ end
 -- The ornament of a page about one side: the side's hand in place of the
 -- printer's swell, its pennant (row form, 22 px) in the gap at the centre.
 -- side nil (or both off): the plain ornament.
-function Book.OrnamentSide(o, side, size)
+-- the strips' inked extents in their 512 x 64 cells (faction.tga): the
+-- Alliance fleur terminals reach rows 10..53, its rules 14..42
+-- { col0, col1, row0, row1 } for the left terminal, the rules, the right terminal
+local HAND_INK = {
+    Alliance = { { 0, 64, 10, 54 }, { 64, 448, 14, 43 }, { 448, 512, 10, 54 } },
+    Horde = { { 0, 64, 14, 39 }, { 64, 448, 23, 42 }, { 448, 512, 14, 39 } },
+}
+-- size 0, a tight heading (the Reckoning: 22 px between its title and first
+-- row): each side's strip at the largest span whose ink keeps 4 px (S6) to both.
+-- The Alliance fleurs stand 44 rows tall, so its strip is drawn smaller.
+Book.HAND_TIGHT = { Alliance = { hw = 80, dy = 3 }, Horde = { hw = 120, dy = 5 } }
+-- tight: draw the strip at its HAND_TIGHT span even where the pennant shows (Grudges: a long who line
+-- under the Alliance fleurs, S6 on b9)
+function Book.OrnamentSide(o, side, size, tight)
     if not o then return end
     local hand = Book.FX.hand and SIG[side] ~= nil
     -- size 0: no pennant (a tight heading like the Reckoning's, where 22 px
@@ -477,6 +490,9 @@ function Book.OrnamentSide(o, side, size)
     if not o.sig then
         o.knock = o.parent:CreateTexture(nil, "ARTWORK", nil, 4)
         o.hand = o.parent:CreateTexture(nil, "ARTWORK", nil, 3)
+        o.handL = o.parent:CreateTexture(nil, "ARTWORK", nil, 3)
+        o.handR = o.parent:CreateTexture(nil, "ARTWORK", nil, 3)
+        o.handL.bsoft, o.handR.bsoft = true, true
         o.sig = o.parent:CreateTexture(nil, "ARTWORK", nil, 5)
         o.knock.bsoft, o.sig.bsoft, o.hand.bsoft = true, true, true
     end
@@ -488,16 +504,33 @@ function Book.OrnamentSide(o, side, size)
     Book.ShowDiamond(o.d2, not hand)
     if hand then
         o.hand:SetTexture(Book.ART .. "faction")
+        -- the strip is drawn in three pieces (terminal, rules, terminal), each
+        -- cut to its own inked rows, so the spacing check (S6) sees the art's
+        -- real extent: the Alliance fleurs drop lower than the rules
         local v0 = (256 + 64 * SIG[side]) / FT
-        o.hand:SetTexCoord(0, 1, v0, v0 + 64 / FT)
         -- the swell's own span (half each side) plus its scrolls, 8:1 like the art
         local hw = math.floor(math.min(120, (o.half or 100) + 20))
+        tight = (size == 0 or tight) and Book.HAND_TIGHT[side]
+        if tight then hw = math.min(hw, tight.hw) end
         local hh = math.floor(hw / 8 + 0.5)
-        -- 3 px below the swell's line: the pennant's top keeps 4 px (S6) under the title (art director)
-        Book.Box(o.hand, math.floor(o.cx - hw), math.floor(o.y - hh) + 3, math.floor(o.cx + hw), math.floor(o.y + hh) + 3, o.parent)
-        o.hand:Show()
+        -- 5 px below the swell's line (the pennant is placed on its own): the fleurs keep 4 px (S6) under the
+        -- title and its illuminated initial
+        local top = math.floor(o.y - hh) + (tight and tight.dy or 5)
+        local k = 2 * hh / 64
+        local x0 = math.floor(o.cx - hw)
+        local kx = 2 * hw / FT
+        for i, t in ipairs({ o.handL, o.hand, o.handR }) do
+            local c0, c1, r0, r1 = unpack(HAND_INK[side][i])
+            t:SetTexture(Book.ART .. "faction")
+            t:SetTexCoord(c0 / FT, c1 / FT, v0 + r0 / FT, v0 + r1 / FT)
+            -- exact edges (the box is the ink); a piece stops 0.01 px short of the
+            -- next, so the three abut and never count as overlapping art
+            Book.Box(t, x0 + c0 * kx, top + r0 * k, x0 + c1 * kx - (i < 3 and 0.01 or 0), top + r1 * k, o.parent)
+            t.bart = true
+            t:Show()
+        end
     else
-        o.hand:Hide()
+        o.hand:Hide(); o.handL:Hide(); o.handR:Hide()
     end
     -- on the plain swell the standard needs paper knocked out under it
     o.knock:SetShown(head and not hand)

@@ -1430,8 +1430,10 @@ local function LayReckoning(camp)
     -- their screenshots stay on their computer: what they saw instead
     if guest and not pve then rows[6] = { "Enemies sighted", (camp.sightings or 0) == 0 and "none" or tostring(camp.sightings) } end
     local R = G.reck
-    -- Horde and Alliance flavour: the Reckoning is a tally against one side
-    local side = Book.IsSide(foe) and foe or nil
+    -- Horde and Alliance flavour: the Reckoning is the reader's own tally, so
+    -- it wears the reader's side, never the foe's (Joe 03:18Z, style guide 6j:
+    -- "it's my reckoning and I'm Horde"). Unknown reader: the house ornament.
+    local side = Book.Reader()
     Book.OrnamentSide(P.reckOrn, side, 0)   -- the side's strip; no pennant in so tight a heading
     for i = #rows + 1, #P.reck do
         local r = P.reck[i]
