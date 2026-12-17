@@ -699,33 +699,66 @@ function Book.HangTab(ts, label, how, x, top, w, rel, k, onPage)
     -- over its clear margin, so tabs V.gap apart look as close as the chapter
     -- tabs (Joe, test9). On a page the small tabs keep the approved spacing.
     local o = onPage and 0 or math.floor(V.bleed * k + 0.5)
-    local tuck = ts.shade and (onPage and V.pageShade or V.shade).tuck or 0
-    if onPage and how == "on" then tuck = 0 end   -- the chosen one already starts over the rule
-    -- (drawn `tuck` px taller, so its foot and label stay where they were)
-    Slice3Flip(ts, S.piece, A.tab.cap, x - o, top + dy * k - tuck, w + 2 * o, rows, rel, k, Book.Wpx(label) + 8 + 2 * o,
-        tuck)
-    local c = how == "dead" and V.dead or { 1, 1, 1 }
-    for _, t in ipairs(ts) do t:SetVertexColor(c[1], c[2], c[3], 1) end
     -- every hanging tab starts a few px up, behind what it hangs from, which
     -- is drawn back over its top and shades it, so it reads as coming out
     -- from under it, as the chapter tabs go in under the cover's top edge
     -- (Joe, test9: the flat cut where the rim met the book looked pasted on;
-    -- "apply fix to all tabs"). Under the book that's the cover's own edge
-    -- (its art, Book.Parchment); on a page, the printed rule, which the
-    -- chosen tab still joins with no line between.
+    -- "apply fix to all tabs"; style guide 6a). Under the book that's the
+    -- cover's own edge (its art, Book.Parchment). On a page a tab hangs only
+    -- from the foot of the table card it switches (6c, 6g): the card's own
+    -- foot (its paper, low line and edge) is drawn back over the unchosen
+    -- tabs' tops; the chosen tab's face is the card's own paper, run down
+    -- from inside the card, so the two are one sheet (Joe, 23:30Z: "don't
+    -- look like they naturally feed into the table", "the fill color seems
+    -- to be brown").
+    local CD = V.card
+    local S2 = onPage and CD or V.shade
+    local tuck = ts.shade and S2.tuck or 0
+    local y0 = onPage and top - tuck or top + dy * k - tuck
+    -- (drawn `tuck` px taller, so its foot and label stay where they were)
+    -- on a card the unchosen tabs wear the lit (hover) art toned down: the
+    -- plain art, flipped and shaded by the card, read near black against
+    -- the paper (Joe, 23:54Z: "make them slightly more red")
+    local piece, ink = S.piece, how == "dead" and V.dead or { 1, 1, 1 }
+    if onPage and (how == "off" or how == "dead") then
+        piece, rows = A.tab.hover, A.tab.off.h
+        local t = V.card.offTint
+        ink = { ink[1] * t[1], ink[2] * t[2], ink[3] * t[3] }
+    end
+    Slice3Flip(ts, piece, A.tab.cap, x - o, y0, w + 2 * o, rows, rel, k, Book.Wpx(label) + 8 + 2 * o, tuck)
+    local c = ink
+    for _, t in ipairs(ts) do t:SetVertexColor(c[1], c[2], c[3], 1) end
     local sh, lip = ts.shade, ts.lip
     if sh then
-        local S2 = onPage and V.pageShade or V.shade
         local x0, x1 = x - o, x + w + o
-        if onPage then
-            lip:SetShown(how ~= "on")
-            lip:SetColorTexture(Book.RGB(Book.FADED))
-            lip:SetAlpha(V.ruleAlpha)
-            Book.Box(lip, x0, top - 1, x1, top, rel)
+        if onPage and not ts.low then
+            local p = ts[1]:GetParent()
+            ts.low = p:CreateTexture(nil, "ARTWORK", nil, 4)
+            ts.edge = p:CreateTexture(nil, "ARTWORK", nil, 4)
+        end
+        if ts.low then ts.low:SetShown(onPage and how ~= "on") ts.edge:SetShown(onPage and how ~= "on") end
+        lip:Show()
+        lip:SetAlpha(1)
+        lip:SetVertexColor(1, 1, 1, 1)
+        if onPage and how == "on" then
+            -- the chosen tab: the card's paper from inside the card down
+            -- over the tab's field, inside its rim (the art's field starts
+            -- CD.field px in from its sides and its rounded end)
+            local f = CD.field * k
+            local fy1 = y0 + rows * k + tuck - f
+            Book.Parchment(lip, x0 + f, top - CD.join, x1 - f, fy1, (Book.RAISED.grain or 0))
+            Book.Box(lip, x0 + f, top - CD.join, x1 - f, fy1, rel)
+        elseif onPage then
+            -- the card's foot over the tab's top: its paper, low line, edge
+            local R = Book.RAISED
+            Book.Parchment(lip, x0, top - tuck, x1, top, (R.grain or 0))
+            Book.Box(lip, x0, top - tuck, x1, top, rel)
+            ts.low:SetColorTexture(R.low[1] / 255, R.low[2] / 255, R.low[3] / 255, R.lowA)
+            Book.Box(ts.low, x0, top - 2, x1, top - 1, rel)
+            ts.edge:SetColorTexture(R.edge[1] / 255, R.edge[2] / 255, R.edge[3] / 255, R.edgeA)
+            Book.Box(ts.edge, x0, top - 1, x1, top, rel)
+            ts.low.bsoft, ts.edge.bsoft = true, true
         else
-            lip:Show()
-            lip:SetAlpha(1)
-            lip:SetVertexColor(1, 1, 1, 1)
             Book.Parchment(lip, x0, top - S2.tuck - 2, x1, top)
             Book.Box(lip, x0, top - S2.tuck - 2, x1, top, rel)
         end
@@ -748,6 +781,11 @@ function Book.HangTab(ts, label, how, x, top, w, rel, k, onPage)
     local base = onPage and S.pageBase or S.base
     Book.Put(label, x + w / 2, top + base * k, "m", rel)
 end
+-- A tab hung from a table card's foot (6c, 6g): tuck, its top that far up
+-- under the card's foot; the unchosen tabs' shadow from it (6a: 85%, gone
+-- 7 px down); field, where the chosen art's face starts inside its rim, in
+-- art px; join, how far up into the card the chosen tab's paper starts.
+A.vtab.card = { tuck = 3, col = { 0.04, 0.01, 0 }, alpha = 0.85, onAlpha = 0, h = 7, field = 16, join = 6, inset = 16, offTint = { 0.80, 0.58, 0.52 } }
 
 local function Half(sw, f, i, onPick, tips)
     local h = CreateFrame("Button", nil, f)
@@ -827,6 +865,10 @@ function Switch:Set(labels, chosen, dead, breaks)
     local xs = {}
     local split = not self.at and #groups == 2
     local x = math.floor((self.at and self.at[1] or V.cx) - total / 2)
+    -- hung from a card (sw.at[4]: the card's left edge), the row starts
+    -- V.card.inset px in from it, as the chapter tabs start in from the
+    -- cover's corner (art director, 6g), rather than centred
+    if self.at and self.at[4] then x = self.at[4] + V.card.inset end
     for gi, G in ipairs(groups) do
         -- split: the gap between the groups centred on the spine
         if split then
@@ -845,9 +887,8 @@ function Switch:Set(labels, chosen, dead, breaks)
     local rel = self.at and self.at[3] or self.foot.frame
     self.span = { x, x + total, top, top + 28 * k }
     if self.at then
-        -- the printed rule the tabs hang from, a little past both ends
-        self.rule = self.rule or Book.Solid(self.frame, "BACKGROUND", Book.FADED, 0.45)
-        Book.Box(self.rule, x - V.ruleOut, top - 1, x + total + V.ruleOut, top, rel)
+        -- (no printed rule: on a page tabs hang only from a card's foot, 6g)
+        if self.rule then self.rule:Hide() end
     end
     for i = 1, math.max(#labels, #self.halves) do
         local h = self.halves[i] or Half(self, self.frame, i, self.onPick, self.tips)
