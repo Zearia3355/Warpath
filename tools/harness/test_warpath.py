@@ -8342,6 +8342,7 @@ local road = {}
 for c = 0, 5 do road[(20 * 96 + 30 + c) * 10000 + (20 * 96 + 31 + c)] = { l = 4 } end
 road[(30 * 96 + 40) * 10000 + (30 * 96 + 70)] = { l = 1 }
 db.maps[1413] = { kills = 0, pdeaths = 0, yards = 1760 * 140, road = road, marks = {}, runs = {}, strokes = {},
+    secs = 5 * 3600 + 2 * 60,
     areas = { { v = { { s = T(10, 12, 0), e = T(10, 13, 0) }, { s = T(11, 12, 0), e = T(11, 12, 30) } } } } }
 -- Winterspring: travelled at 60, no names read
 db.maps[1452] = { kills = 0, pdeaths = 0, yards = 1760 * 30, marks = {}, runs = {}, strokes = {} }
@@ -8450,6 +8451,52 @@ class LedgerTravels(unittest.TestCase):
         shown = [ev(f"{P}.rows[{i}].land") for i in range(1, ev(f"#{P}.rows") + 1) if ev(f"{P}.rows[{i}]:IsShown()")]
         self.assertEqual(shown[:2], [1413, 1452])
         self.assertNotIn(1454, shown)
+
+    def test_the_list_pairs_miles_with_time_spent(self):
+        # Joe, 2026-12-17: TIME (time spent there) replaces RUNS beside MILES
+        heads = "".join(self.texts())   # the heads are drawn a capital at a time
+        self.assertIn("TIMEMILES", heads)
+        self.assertNotIn("RUNSMILES", heads)
+        ev = self.wow.eval
+        P = "ns.ChronLedger.TRAVELS.P"
+        rows = {ev(f"{P}.rows[{i}].land"): i for i in range(1, ev(f"#{P}.rows") + 1) if ev(f"{P}.rows[{i}]:IsShown()")}
+        r = f"{P}.rows[{rows[1413]}].d"
+        self.assertEqual(ev(f"{r}.fig:GetText()"), "5h 02m")
+        self.assertTrue(ev(f"{r}.fig:IsShown()"))
+        self.assertTrue(ev(f"{P}.rows[{rows[1452]}].d.dash:IsShown()"), "no time recorded: a dash")
+        self.assertEqual([ev(f"ns.Atlas.Time({v})") for v in (0, 20, 42 * 60, 18120, 101 * 3600)],
+                         [None, None, "42m", "5h 02m", "101h"])
+        self.assertIsNone(self.wow.H.errors)
+
+    def test_time_and_days_are_kept_while_you_are_in_a_land(self):
+        w, ev = self.wow, self.wow.eval
+        w.run("__H.pos = 1452 ns.PlayerPos = function() return __H.pos, 0.5, 0.5 end "
+              "__H.afk = false UnitIsAFK = function() return __H.afk end "
+              "local z = WarpathDB.maps[1452] z.secs, z.days, z.dday = 0, 0, nil")
+        w.run("ns.Atlas.Tick(100) ns.Atlas.Tick(101) ns.Atlas.Tick(102)")
+        self.assertEqual(ev("WarpathDB.maps[1452].secs"), 2)
+        self.assertEqual(ev("WarpathDB.maps[1452].days"), 1, "today, once")
+        w.run("ns.Atlas.Tick(160)")   # a loading screen: not counted
+        w.run("__H.afk = true ns.Atlas.Tick(161) __H.afk = false")
+        w.run("__H.pos = nil ns.Atlas.Tick(162)")   # inside an instance
+        self.assertEqual(ev("WarpathDB.maps[1452].secs"), 2)
+        self.assertEqual(ev("ns.Atlas.Days(1452)"), 1)
+
+    def test_a_land_ridden_through_days_ago_still_has_its_days(self):
+        # Joe, 2026-12-17: Eastern Plaguelands read "100 miles here" and "0
+        # days here": lingering visits go after 24 hours, deeds are rare.
+        # The campaigns that went through a land keep its days.
+        w, ev = self.wow, self.wow.eval
+        w.run("local function T(d) return time({ year = 2026, month = 12, day = d, hour = 20 }) end "
+              "local db = WarpathDB db.maps[1423] = { yards = 1760 * 100, marks = {}, runs = {}, strokes = {}, areas = {} } "
+              "db.campaigns = { { start = T(9), zones = { [1423] = { k = 0, d = 1 } } }, "
+              "  { start = T(9), zones = { [1423] = { k = 0, d = 0 } } }, { start = T(11), zones = { [1423] = { k = 0, d = 0 } } }, "
+              "  { start = T(12), zones = { [1452] = { k = 0, d = 0 } } } } "
+              "db.daysFrom = nil ns.Atlas.Backfill()")
+        self.assertEqual(ev("ns.Atlas.Days(1423)"), 2)
+        self.assertEqual(ev("WarpathDB.maps[1423].days"), 2, "kept, so it survives the campaigns being trimmed")
+        w.run("WarpathDB.campaigns = {}")
+        self.assertEqual(ev("ns.Atlas.Days(1423)"), 2)
 
     def test_this_character_only(self):
         ev, F = self.wow.eval, "ns.ChronLedger.Frames()"

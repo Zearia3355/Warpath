@@ -46,8 +46,10 @@ local G = {
     mark = { col = { 150, 26, 14 }, w = 3, kpx = 16, dpx = 15, label = { 58, 32, 10 }, labelPx = 15, ring = 7,
              chosenPx = 12, tick = 9, hover = 5, labelH = 16, air = 2 },
     key = 641,
+    -- 3.9.0 (Joe, 2026-12-17): TIME (time spent there) replaces RUNS beside
+    -- MILES; its "12h 05m" needs the room, so both columns moved
     list = { sheet = { 592, 104, 995, 289 }, win = { 594, 108, 993, 285 }, cord = { 986, 114, 279 },
-             heads = 126, first = 150, step = 25, name = 606, kills = 914, deaths = 952, px = 17,
+             heads = 126, first = 150, step = 25, name = 606, kills = 872, deaths = 964, px = 17,
              band = { 596, 980 } },
     land = { head = 340, px = 23, figs = 404, figPx = 38, caps = 424, rule = { 376, 430 }, rows = 460, step = 24,
              x0 = 610, x1 = 987, top = 10 },
@@ -201,6 +203,8 @@ local function LandTip(self)
     if not l then return end
     local miles, st = Atlas.Miles(self.land), Atlas.Stat(self.land)
     LG.Tip(miles .. (miles == 1 and " mile" or " miles") .. " travelled", 1, 0.82, 0)
+    local spent = Atlas.Time(Atlas.Secs(self.land))
+    LG.Tip(spent and (spent .. " spent here") or "Time here: counted from 3.9.0", 0.8, 0.8, 0.8)
     local runs = st and st.runs or 0
     if runs > 0 then LG.Tip(runs .. (runs == 1 and " dungeon run" or " dungeon runs") .. " from here", 0.8, 0.8, 0.8) end
     if self.land ~= state.land then LG.Tip("Click to open its account", 0.1, 1, 0.1) end
@@ -652,7 +656,7 @@ local function LayList(cont)
     local s, sheet = P.s, P.sheet
     local ch, ox, oy = sheet.child, g.win[1], g.win[2]
     sheet:Clear()
-    LG.HeadPair(P.heads[1], "MILES", g.kills, P.heads[2], "RUNS", g.deaths, g.heads, ch, ox, oy)
+    LG.HeadPair(P.heads[1], "MILES", g.kills, P.heads[2], "TIME", g.deaths, g.heads, ch, ox, oy)
     local c = s.continents[cont]
     local y = g.first
     local lands = {}
@@ -677,8 +681,7 @@ local function LayList(cont)
         Put(r.pick, g.name, y, "l", ch, ox, oy)
         Put(r.name, g.name, y, "l", ch, ox, oy)
         r.k:Set(math.floor((l.yards or 0) / 1760 + 0.5), g.kills, y, "r")
-        local st = Atlas.Stat(id)
-        r.d:Set(st and st.runs or 0, g.deaths, y, "r")
+        r.d:Set(Atlas.Time(Atlas.Secs(id)), g.deaths, y, "r")
         sheet:Add(r, y - 19 - oy, y + 6 - oy)
         r:Show()
         y = y + g.step
@@ -733,7 +736,7 @@ local function LayLand()
     local l = id and P.s.lands[id]
     P.title:Set(l and (ns.MapName(id) or "?") or "", RCX, h.head, "m")
     local st = id and Atlas.Stat(id)
-    local figs = { { id and Atlas.Miles(id) or 0, "MILES HERE" }, { id and Atlas.Days(id) or 0, "DAYS HERE" },
+    local figs = { { id and Atlas.Miles(id) or 0, "MILES HERE" }, { id and Atlas.Days(id) or 0, "DAYS VISITED" },
                    { st and st.runs or 0, "DUNGEON RUNS" } }
     local third = (RR - R0) / #figs
     for i, rule in ipairs(P.dividers) do

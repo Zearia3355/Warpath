@@ -1,7 +1,8 @@
 -- Warpath: the Atlas (3.9.0). Your travel, read for two places: the world
 -- map's Atlas mode (Map.lua, off by default) and the Ledger's My Travels
--- spread (ChronLedgerTravels.lua). Nothing new is recorded here: roads come
--- from db.maps (Record.lua), dungeon runs and per-zone deeds from Deeds.lua.
+-- spread (ChronLedgerTravels.lua). Roads come from db.maps (Record.lua),
+-- dungeon runs and per-zone deeds from Deeds.lua. The one thing kept here is
+-- time in each land and the days you were there (Atlas.Tick, below).
 -- Joe's brief (2026-12-16): your actual travel etched into the map, a view
 -- you open; which lands you travel through and which dungeons you run, not
 -- standing in a city. Look: docs/visual-language.md, section 10a.
@@ -72,22 +73,100 @@ end
 -- A zone's counters from Deeds (nil before any).
 function Atlas.Stat(id) return db and db.zstat and db.zstat[id] end
 
--- Days you were in a land: the calendar days of its lingering visits and of
--- its deeds.
-function Atlas.Days(id)
-    local seen, n = {}, 0
+-- The days seen in a land from what is saved: its lingering visits (kept 24
+-- hours), its deeds, and the start of each campaign that went through it.
+-- Returns the set ({ [yyyymmdd] = true }), its size and the latest day.
+local function DaySet(id)
+    local seen, n, top = {}, 0, 0
     local function Add(t)
         if type(t) ~= "number" or t <= 0 then return end
-        local k = date("%Y%m%d", t)
+        local k = tonumber(date("%Y%m%d", t))
         if not seen[k] then seen[k], n = true, n + 1 end
+        if k > top then top = k end
     end
     local z = db and db.maps and db.maps[id]
     for _, a in ipairs(z and z.areas or {}) do
         for _, v in ipairs(a.v or {}) do Add(v.s) end
     end
     for _, d in ipairs(db and db.deeds or {}) do if d.z == id then Add(d.t) end end
-    return n
+    local all = { db and db.campaign }
+    for _, c in ipairs(db and db.campaigns or {}) do all[#all + 1] = c end
+    for _, c in ipairs(all) do
+        if c and c.zones and c.zones[id] then Add(c.start) end
+    end
+    return seen, n, top
 end
+
+-- Days you were in a land. Up to 3.9.0's first beta this counted only the
+-- lingering visits and deeds, and lingering is dropped after 24 hours, so a
+-- land you rode through days ago read "0 days" beside its miles (Joe,
+-- Eastern Plaguelands, 2026-12-17). Now each land keeps its own count
+-- (z.days, the latest in z.dday), filled once from what was saved
+-- (Atlas.Backfill) and kept by Atlas.Tick.
+function Atlas.Days(id)
+    local z = db and db.maps and db.maps[id]
+    local _, n = DaySet(id)
+    return math.max(n, z and z.days or 0)
+end
+
+-- Seconds you spent in a land (z.secs). Nothing kept this before 3.9.0
+-- (Joe, 2026-12-17: time spent pairs with miles on My Travels), so it counts
+-- from the first login with this build.
+function Atlas.Secs(id)
+    local z = db and db.maps and db.maps[id]
+    return z and z.secs or 0
+end
+
+-- "5h 02m", "42m"; nil under half a minute (the list shows a dash)
+function Atlas.Time(s)
+    local m = math.floor((s or 0) / 60 + 0.5)
+    if m < 1 then return nil end
+    if m < 60 then return m .. "m" end
+    if m >= 100 * 60 then return math.floor(m / 60) .. "h" end
+    return ("%dh %02dm"):format(math.floor(m / 60), m % 60)
+end
+
+-- Once per character: each land's days from what was saved before the count.
+function Atlas.Backfill()
+    if not db or not db.maps or db.daysFrom then return end
+    db.daysFrom = time()
+    for id, z in pairs(db.maps) do
+        local _, n, top = DaySet(id)
+        if n > (z.days or 0) then z.days, z.dday = n, top end
+    end
+end
+
+-- Every second: the land you're in gets the time since the last tick (gaps
+-- over 5 s, a loading screen or a stall, are not counted) and today as a
+-- day there. Not inside instances (no map position there), not while AFK.
+local GAP = 5
+local last
+function Atlas.Tick(now)
+    now = now or GetTime()
+    local dt = last and now - last or 0
+    last = now
+    if not db or not db.maps or not ns.PlayerPos then return end
+    local ok, afk = pcall(function() return UnitIsAFK and UnitIsAFK("player") == true end)
+    if ok and afk then return end
+    local id = ns.PlayerPos()
+    local z = id and db.maps[id]
+    if not z then return end -- Record.lua makes the land on its first sample
+    if dt > 0 and dt <= GAP then z.secs = (z.secs or 0) + dt end
+    local today = tonumber(date("%Y%m%d"))
+    if z.dday ~= today then
+        z.days, z.dday = (z.days or 0) + 1, today
+    end
+end
+
+local ticking
+ns.OnBind(function()
+    if not db then return end
+    pcall(Atlas.Backfill) -- at login, before the lingering it reads is pruned
+    if not ticking and C_Timer and C_Timer.NewTicker then
+        ticking = true
+        C_Timer.NewTicker(1, function() Atlas.Tick() end)
+    end
+end)
 
 -- The gear you found in a land and kept on: newest first.
 function Atlas.Gear(id)
