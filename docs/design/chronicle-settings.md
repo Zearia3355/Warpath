@@ -327,3 +327,7 @@ The tables above give 3.8.5's first build; where they differ, this section and `
 
 - **Alerts ran past its frame in game** ("Warn after" drawn across the frame's foot): the game draws EB Garamond Italic ~10% wider than the harness did, so hints took more lines. `book_render.GAME_WIDTH` now models it, and the fit tests (`SettingsTab`, `SettingsPage`) measure at game widths and check that nothing drawn reaches within 8 px of the frame's foot; at those widths Alerts ended at 679 before the fix. Fit by spacing, no text shrunk (Claude's call): the frame 6 px higher (y 146), rows from 172 (was 180), topics and check rows 27 apart (were 30 and 29), notes 24 after (were 26). At game widths Alerts now ends at 652, Map at 641.
 - **The open section's underline touched its description.** In game EB Garamond Italic sits ~4 px higher than `Book.ASC.gari` (1.01) places it: the description landed 18 px under the name, not 22. The description is now asked for at +26 (Claude's call), about 5 px under the underline in game. `Book.ASC.gari` itself (about 0.78 by this shot) is the kit's to correct.
+
+## 3.9.0: section cards on the etched frame
+
+- The section cards are 55 px tall, 14 apart. That leaves 8 px (S4) clear of a hovered neighbour, which grows on hover, and the hover is kept (Joe, 2026-12-17 03:49Z: "Wider gaps (keep the hover)"). The cards are centred on the etched frame's axis, the same as the Ledger contents cards (96 to 502 and 590 to 996).

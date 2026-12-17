@@ -47,6 +47,12 @@ _No open bugs. The guild-sharing-in-battlegrounds problem is an open investigati
 
 ## Enhancements
 
+### A better bar chart style, and a timescale control
+- From: Joe, 2026-12-17 03:46Z, approving the etching rule for charts: "add backlog to improve bar chart style and add a timescale control"
+- Status: needs a design
+- What: the Chronicle's bar charts (the Ledger's and the Battlegrounds Tally) get a better style, plus a control for the time span they cover.
+- Notes: 3.9.0 ships the current bars on cardstock plates, with the etching kept clear of them (style guide 6l).
+
 ### The Guild's War list in a large guild
 - From: Claude, 2026-11-29, after Joe asked whether the list gets a scroll bar; Joe: "add both to the backlog, not important now"
 - Status: not started
