@@ -38,6 +38,10 @@ Use these to judge a design before Joe sees it. Where he gave no reason, the rea
 12. **Data tells a story.** Show what was interesting about the player's time (dungeon runs, kills, levels, loot), not bookkeeping (miles alone). Travel is an opt-in Atlas of zones and dungeons, with no cities.
 13. **Process.** Mock before building, render only the few pages that matter, render from the current approved design (12a), and write his feedback into this file as he gives it.
 
+### 1b. Plain to a newcomer (Joe, 2026-12-17 04:09Z, applies to everything)
+- Every string, label and picture must be understood at once by a player who doesn't know Warcraft lore or racial language. Flavour is welcome, but never at the cost of meaning: no lore names, racial terms or in-jokes that carry the meaning on their own. When a side word is used (6j), the plain meaning must still be obvious from the line.
+- Review test: would someone new to WoW know what this line means on first read? If not, plain it.
+
 ## 2. Settled by Joe (don't reopen these)
 
 - The book art: crimson leather, gold corners, seven-leaf stack, the burn. "The book is done."
@@ -170,10 +174,15 @@ A card that stands for a place in the book (an index entry, a battleground) carr
 
 ### 6i. One cardstock, everywhere (Joe, 2026-12-16 23:30Z)
 - Every table, sheet and panel on a page is the same raised sheet with the printed double rule (Book.Sheet on Book.Raised). There's no plainer variant beside a fancier one. Joe saw the border flair on some cards and not on others on the same spread, and called it inconsistent.
+- Charts, maps, map keys and legends too (Joe approved 2026-12-17 03:13Z): they sit on `Book.Plate`, the raised sheet with the double rule. `:Around` wraps the content with 12 px clear, symmetric on the axis. `:Column` spans the frame's width. A page never places a plate by hand. Full-page reading lists with bars (Classes) stay printed rows (art director).
 - Boxes on a page centre on the etched frame's axis: x 299 on the left page (96..502) and 793 on the right (594..992). The art director measures this on every review.
 
+### 6l. Charts and the etching (Joe, 2026-12-17 03:11Z: "is this a chart rule?")
+- Every chart, map or strip sits on a Book.Plate (6i), which covers the etching.
+- Backstop in Etch.lua: any chart drawn on paper counts as content. The ground calms behind it as it does behind writing, and the page fleuron is never placed under or within 12 px of a chart. A fleuron never covers more than about a third of a page's open area. If there isn't room, it's left out.
+
 ### 6j. Faction dress (Joe, 2026-12-16 23:38-23:57Z)
-- On one-side pages (a grudge, the Campaigns Reckoning), the title ornament takes the side's hand. Alliance: lancet tracery, fleurs and lozenges, the drawn element **all in Alliance blue**, with no red, around a small pennant with a crown. Horde: a laced strip with tusk terminals, in Horde red, around a pennant with rising tusks. The heading text stays rubric. Pages about both sides keep the house ornament.
+- On one-side pages, the title ornament takes a side's hand. A grudge page takes the foe's side. The Campaigns Reckoning takes the reader's own side, because it's their tally (Joe, 03:18Z: "it's my reckoning and I'm Horde"). Alliance blue never appears there for a Horde reader, and Horde red never does for an Alliance reader. Alliance: lancet tracery, fleurs and lozenges, the drawn element **all in Alliance blue**, with no red, around a small pennant with a crown. Horde: a laced strip with tusk terminals, in Horde red, around a pennant with rising tusks. The heading text stays rubric. Pages about both sides keep the house ornament.
 - Final inks (Joe approved 00:03Z, Alliance a little darker): Alliance strip line 30,52,116, light 88,112,170, deep 18,30,74. Tab dye: Alliance 0.08/0.29/0.70, Horde 0.50/0.05/0.05, both at 0.7 chosen and 0.45 unchosen. On a tight band (the Reckoning) the strip drops the pennant for a centre lozenge. Files are in stylist/faction-final/.
 - Side tabs carry no badge or pennant (too noisy). They take the side's colour like the game's own Battleground faction tabs, pitched halfway between that look and the Chronicle tab look, so they still belong to the book.
 - Voice: the scribe takes the reader's side ("Owed blood since...", "Alliance put to the axe"). A campaign won in blood ends with the side's war-cry in rubric small caps in place of the end-mark. Never on BG pages.
@@ -290,6 +299,7 @@ The map has its own language, over Blizzard's yellow-gold parchment map art. The
 
 - Titles and labels use the player's words, never our design vocabulary. "Spreads", "cards", "sheets", "kit" stay in docs and code (Joe, 2026-12-16: "The Spreads" is design language).
 - Playing a campaign on the map is **"Replay"**, never "Watch" (Joe, 2026-12-16).
+- **The scribe's voice** (Joe, 2026-12-17 04:06Z, picked concept "B with C's side words"; stylist/voice-concepts/): the book's words read as a measured scribe of the reader's side writing the record. Plain words, one simple image per line at most ("blade wakes", "still owed", "at your side"), numbers in words. Side-specific wording (Horde war-band, Alliance dispatch) goes only where 6j already takes a side (Reckoning, grudges), through Book.Voice. Never judge what the book can't know ("an unseen blade", not "a coward"). Empty states say what will appear and when. A line never grows past its box.
 - A left page beside a contents or index page should make sense next to it; don't pair unrelated stats with navigation just to fill the page.
 
 ## 12. How a new look gets made
@@ -389,3 +399,8 @@ Mocks kept being rendered from old designs: approved changes sat as unlanded pat
 - 2026-12-17 00:07Z (Joe): the "won/good" ink is a dark true green, BG.GOOD {34,80,26}. Earlier greens read turquoise or too bright. Lost/bad stays rubric. A win rate is good at 50% or above.
 - 2026-12-17 00:19Z (Joe, gold-leaf titles): A+B combo, with the red kept. Illuminated initial + rubric titles edged in gilt, chapter openers only. Section 6k.
 - 2026-12-17 00:23Z: Joe gave the style guide's open questions to its owner. Section 9 is settled from his recorded decisions. Rubric on a figure now means lost/bad, and green means won/good.
+- 2026-12-17 03:11Z (Joe): the page fleuron sat behind the AB Tally charts. Made a rule (6l): charts sit on plates, and the etching treats charts as content.
+- 2026-12-17 03:18Z (Joe): the Reckoning's strip is in the reader's own side colour, not the foe's (6j).
+- 2026-12-17 03:31Z (Joe, replay moments): dungeons read green and battlegrounds red. Dungeon moments sit on a green-enamel roundel, BG moments on a red-enamel war shield (shape and colour both differ). Item moments show the item's real in-game icon (GetItemIcon), never a generic one.
+- 2026-12-17 03:40Z (Joe, corner fittings): corner flourishes are a HOVER effect only. The red-and-gilt fleurons appear on a hoverable card while the mouse is over it, alongside the 4 px lift and the gilt border. Nothing at rest, and never on sheets, plates, the Calendar or Grudges. Built into Book.Raised's lifted state.
+- 2026-12-17 04:09Z (Joe): every string stays quick to understand for players new to Warcraft lore. Standing rule, section 1b.
