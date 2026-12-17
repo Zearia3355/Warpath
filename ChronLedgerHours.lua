@@ -506,9 +506,13 @@ local function LayRight(ctx)
         sum = "No blood in " .. mname .. "."
     end
     -- a circle has no campaigns, so no days in the field
-    P.key:Set({ ctx.circle and "A red seal for the day's kills, a black for its deaths."
-        or "A red seal for the day's kills, a black for its deaths, a dash for a day afield without blood.", sum },
-        RCX, y, RR - R0 - 10, c.keyLh)
+    local key = { ctx.circle and "A red seal for the day's kills, a black for its deaths."
+        or "A red seal for the day's kills, a black for its deaths, a dash for a day afield without blood.", sum }
+    local last = P.key:Set(key, RCX, y, RR - R0 - 10, c.keyLh) - c.keyLh
+    -- a legend wrapped to four lines (the account view's long sum at the game's
+    -- width, test13 PC run) rises to keep 20 px over the panel's head
+    local limit = G.panel.head - 20
+    if last > limit then P.key:Set(key, RCX, y - (last - limit), RR - R0 - 10, c.keyLh) end
     LayPanel(ctx, pick and cal[pick] or nil, pickT)
 end
 

@@ -4690,7 +4690,15 @@ class GrudgesPage(unittest.TestCase):
         self.assertTrue(self.shown(f"{P}.lines[3].slew.letters[1]"))
         self.assertEqual(w.eval(f"{P}.lines[1].slew.width or 0"), 0)
         # the place, shortened or left out where the line is full
-        self.assertEqual(w.eval(f"{P}.lines[7].zone:GetText()"), "Arathi")      # Arathi Highlands, shortened
+        # Arathi Highlands never fits beside "Fell to Wreckless Dawnmere"; whether its short form
+        # "Arathi" does is within a px at these widths (the PC's font build drops it), so the line
+        # must say what FitZone says for the room it leaves (test13 PC run)
+        z7 = w.eval(f"{P}.lines[7].zone:GetText()")
+        self.assertNotEqual(z7, "Arathi Highlands")
+        self.assertEqual(z7, w.eval(f"ns.ChronGrudges.FitZone('Arathi Highlands', ns.ChronGrudges.GEOMETRY.log.x1 - 12 - "
+                                    f"(ns.ChronGrudges.GEOMETRY.log.text + ns.Book.Measure('friz', 16, 'Fell to ') "
+                                    f"+ ns.Book.Measure('friz', 16, 'Wreckless Dawnmere')))"))
+        self.assertIn(z7, ("Arathi", ""))
         self.assertEqual(w.eval("ns.ChronGrudges.FitZone('Hillsbrad Foothills', 60)"), "Hillsbrad")
         self.assertEqual(w.eval("ns.ChronGrudges.FitZone('Hillsbrad Foothills', 20)"), "")
         self.assertEqual(w.eval("ns.ChronGrudges.FitZone('Felwood', 20)"), "")

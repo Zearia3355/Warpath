@@ -546,7 +546,11 @@ local function LayChronicle(w, top, maxLines, runs)
         end
         local indents = {}
         for i = 1, c.lines do indents[i] = letter ~= "" and (x1 - c.x + c.ggap) or 0 end
-        return LayProse(runs, top, indents, maxLines)
+        local after, n = LayProse(runs, top, indents, maxLines)
+        -- a short chronicle still has the initial's panel three lines deep: what follows
+        -- (the map plate, which since test13 C6 rises to the prose) keeps clear of the panel (S2)
+        if letter ~= "" then after = math.max(after, top + (c.lines - 1) * lh + c.gfoot) end
+        return after, n
     end
     P.initial:Hide()
     Set(P.cap, letter:upper())

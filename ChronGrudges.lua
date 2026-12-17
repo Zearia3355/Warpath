@@ -472,10 +472,14 @@ local function Kicker(parent)
 end
 
 local function SetKicker(k, text, cx, y, half)
+    local s = Book.SAFE[cx < Book.GEO.spine and "L" or "R"]
     local w = k.caps:Set(text:upper(), cx, y, "m")
+    -- a kicker wider than the page (Friz capitals at the game's width, test13
+    -- PC run) keeps its first part: "Eleven grudges held"
+    local first = text:match("^(.-)%s*\194\183")
+    if w > s[3] - s[1] and first then w = k.caps:Set(first:upper(), cx, y, "m") end
     local g, ry = G.kicker, y + G.kicker.dy
     -- both rules shorten alike to stay on the page (Book.SAFE; Claude's call)
-    local s = Book.SAFE[cx < Book.GEO.spine and "L" or "R"]
     half = math.max(0, math.min(half, s[3] - math.ceil(cx + w / 2 + g.gap), math.floor(cx - w / 2 - g.gap) - s[1]))
     for _, r in ipairs(k.rules) do r:SetShown(half > 0) end
     Book.Box(k.rules[1], math.floor(cx - w / 2 - g.gap - half), ry, math.floor(cx - w / 2 - g.gap), ry + 1)
