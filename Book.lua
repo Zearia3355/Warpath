@@ -18,6 +18,47 @@ local C = ns.C
 local Book = {}
 ns.Book = Book
 
+-- The book's sounds (3.9.0, Joe 2026-12-17: direction C, "the scribe's
+-- desk"): the client's own interface kits, one per action, never two at
+-- once. Each moment is { kit, volume }; the volume needs Forever's
+-- C_Sound.PlaySoundWithOptions. A soft sound plays only at its own volume:
+-- where the client can't lower it, it stays silent rather than loud.
+-- Nothing plays with "Play sounds" (cfg.sound) off. The palette is this
+-- table and nothing else, so a swap is one line.
+Book.SOUNDS = {
+    open = { 829, 1 },              -- IG_SPELLBOOK_OPEN: the book opens
+    close = { 830, 1 },             -- IG_SPELLBOOK_CLOSE
+    turn = { 836, 1 },              -- IG_ABILITY_PAGE_TURN: next/previous spread
+    chapter = { 841, 0.8 },         -- IG_CHARACTER_INFO_TAB: a chapter's bookmark
+    view = { 852, 0.6 },            -- IG_MAINMENU_OPTION: a view tab (Me/All, Guild, a table's tab)
+    card = { 875, 1 },              -- IG_QUEST_LIST_OPEN: a card opens its page
+    back = { 876, 1 },              -- IG_QUEST_LIST_CLOSE: back to the contents
+    pick = { 877, 0.8 },            -- IG_QUEST_LIST_SELECT: an entry chosen, it stays lit
+    hover = { 1115, 0.3, soft = true }, -- U_CHAT_SCROLL_BUTTON: a soft tick under the mouse
+}
+-- Hover never chatters: one tick per HOVER_GAP seconds, and the same card
+-- again (its name and its row, say) within HOVER_SAME is the same hover.
+Book.HOVER_GAP, Book.HOVER_SAME = 0.12, 0.6
+local hoverWho, hoverAt = nil, -1
+function Book.Sound(moment, who)
+    local cfg = ns.cfg
+    if not (cfg and cfg.sound) then return end
+    local s = Book.SOUNDS[moment]
+    if not s then return end
+    if moment == "hover" then
+        local now = GetTime and GetTime() or 0
+        if who ~= nil and who == hoverWho and now - hoverAt < Book.HOVER_SAME then return end
+        if now - hoverAt < Book.HOVER_GAP then return end
+        hoverWho, hoverAt = who, now
+    end
+    if s[2] < 1 and C_Sound and C_Sound.PlaySoundWithOptions then
+        local ok, will = pcall(C_Sound.PlaySoundWithOptions, { soundKitID = s[1], volumeOverride = s[2] })
+        if ok and will ~= false then return end
+    end
+    if s.soft then return end
+    if PlaySound then pcall(PlaySound, s[1]) end
+end
+
 Book.PX = 1.2                         -- render px a UI unit (Joe's screen)
 Book.OX, Book.OY = 20.5, 40.4         -- the book's top-left on the design canvas
 Book.W, Book.H = 880, 580             -- the book frame, in units

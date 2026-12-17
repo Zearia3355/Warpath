@@ -65,13 +65,13 @@ Chron.TABS = TABS
 local function PickTab(key)
     if Chron.UNDER[view.section] == key then
         view.section = key
-        UISound("IG_ABILITY_PAGE_TURN", 836)
+        Book.Sound("chapter")
         Render()
         return
     end
     if view.section ~= key then
         view.section = key
-        UISound("IG_ABILITY_PAGE_TURN", 836)
+        Book.Sound("chapter")
         Render()
     else
         -- the open tab's bookmark again: its first page, where a tab has one
@@ -112,7 +112,7 @@ local function BuildBook()
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
     tinsert(UISpecialFrames, "WarpathChronicle")
     f:SetScript("OnHide", function()
-        UISound("IG_QUEST_LOG_CLOSE", 845)
+        Book.Sound("close")
         -- opened by an update: closing the book, however, marks it seen
         if view.newsPending then
             view.newsPending = nil
@@ -207,7 +207,7 @@ Chron.Render = Render
 function Chron.Go(key)
     if view.section == key then return end
     view.section = key
-    UISound("IG_ABILITY_PAGE_TURN", 836)
+    Book.Sound("chapter")
     Render()
 end
 
@@ -303,7 +303,8 @@ function Chronicle.Open(preview, section)
         end
     end
     Render()
-    if not book:IsShown() then UISound("IG_QUEST_LOG_OPEN", 844) end
+    -- a new frame starts shown, so the first open counts as opening too
+    if first or not book:IsShown() then Book.Sound("open") end
     book:Show()
     -- an addon font may apply only after the first draw: lay out again if
     -- what the faces measure changes

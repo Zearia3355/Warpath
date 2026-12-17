@@ -337,7 +337,7 @@ local function Build(book)
             Rim(t.rim, x0, y0, x1, y1)
             for k = 1, 4 do t.rim[k]:SetShown(on) end
         end
-        t.hot:HookScript("OnEnter", function() if t.o then Hover(true) end end)
+        t.hot:HookScript("OnEnter", function() if t.o then Hover(true) Book.Sound("hover", t) end end)
         t.hot:HookScript("OnLeave", function() Hover(false) end)
         P.tiles[i] = t
     end
@@ -356,7 +356,7 @@ local function Build(book)
         local who = DG.WHO[i]
         if state.who == who then return end
         state.who, state.page = who, 1
-        UISound("IG_MAINMENU_OPTION_CHECKBOX_ON", 856)
+        Book.Sound("view")
         Chron.Render()
     end, { nil, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -679,7 +679,7 @@ end
 function DG.Turn(n)
     if n == state.page then return end
     state.page = n
-    UISound("IG_ABILITY_PAGE_TURN", 836)
+    Book.Sound("turn")
     Chron.Render()
 end
 
@@ -687,7 +687,7 @@ end
 function DG.Open(id)
     if id ~= state.open then DG.Topic("runs") end
     state.open = id
-    UISound("IG_ABILITY_PAGE_TURN", 836)
+    Book.Sound(id and "card" or "back")
     Chron.Render()
 end
 

@@ -766,7 +766,7 @@ local function Card(i)
     local R = P1.artFrame
     local hot = LG.Hot(R, nil, function(self) if self.key then BG.Open(self.key) end end)
     hot:SetScript("OnEnter", function(self)
-        if self.key then Book.Color(self.c.name, RUBRIC) self.c.card:Lift(true) end
+        if self.key then Book.Color(self.c.name, RUBRIC) self.c.card:Lift(true) Book.Sound("hover", self) end
     end)
     hot:SetScript("OnLeave", function(self)
         if self.key then Book.Color(self.c.name, self.theme or INK) self.c.card:Lift(false) end
@@ -1139,18 +1139,18 @@ BG.spreads.record = { Build = Build1, Render = Render1 }
 
 local P
 
-local function Turn(to)
+local function Turn(to, moment)
     local pages = BG.Pages()
     if to < 1 or to > #pages or to == state.page then return end
     state.page = to
-    UISound("IG_ABILITY_PAGE_TURN", 836)
+    Book.Sound(moment or "turn")
     Chron.Render()
 end
 BG.Turn = Turn
 
 -- Open a battleground's spread (a card's click).
 function BG.Open(key)
-    for i, p in ipairs(BG.Pages()) do if p.key == key then Turn(i) return true end end
+    for i, p in ipairs(BG.Pages()) do if p.key == key then Turn(i, "card") return true end end
 end
 
 -- Open the spread a match belongs to with that match chosen.
@@ -1162,7 +1162,7 @@ end
 local function SetAll(on)
     if state.all == on and not state.circle then return end
     state.all, state.circle = on, nil
-    UISound(on and "IG_MAINMENU_OPTION_CHECKBOX_ON" or "IG_MAINMENU_OPTION_CHECKBOX_OFF", 856)
+    Book.Sound("view")
     Chron.Render()
 end
 BG.SetAll = SetAll
@@ -1173,7 +1173,7 @@ local function SetCircle(view)
     if state.circle == view then return end
     if view and ns.BattleShare and not ns.BattleShare.Open(view) then return end
     state.circle = view
-    UISound("IG_MAINMENU_OPTION_CHECKBOX_ON", 856)
+    Book.Sound("view")
     Chron.Render()
 end
 BG.SetCircle = SetCircle

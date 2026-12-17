@@ -139,7 +139,7 @@ local function Turn(delta)
         elseif list[at + 1] then view.guest = list[at + 1] ns.ChronShared.Pick(view.guest)
         else return end
         P.folded, P.sheet.scroll = {}, 0
-        UISound("IG_ABILITY_PAGE_TURN", 836)
+        Book.Sound("turn")
         Chron.Render()
         return
     end
@@ -148,7 +148,7 @@ local function Turn(delta)
     if to < 1 or to > n then return end
     view.page = to
     P.folded, P.sheet.scroll = {}, 0
-    UISound("IG_ABILITY_PAGE_TURN", 836)
+    Book.Sound("turn")
     Chron.Render()
 end
 
@@ -267,7 +267,7 @@ local function BuildFooter(L)
         if view.preview then return end
         view.campMode = i == 2 and "shared" or nil
         view.guest = nil
-        UISound("IG_ABILITY_PAGE_TURN", 836)
+        Book.Sound("view")
         Chron.Render()
     end, {
         nil,
@@ -1151,7 +1151,7 @@ local function ZoneLine(i)
         z.dia = {}
         z:SetScript("OnClick", function(self)
             P.folded[self.index] = not P.folded[self.index] or nil
-            UISound("IG_MAINMENU_OPTION_CHECKBOX_ON", 856)
+            Book.Sound("pick")
             Chron.Render()
         end)
         return z

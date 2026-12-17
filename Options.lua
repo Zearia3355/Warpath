@@ -1120,11 +1120,11 @@ local function SectionRow(L, i, sec)
             if ns.Chron and ns.Chron.Go then ns.Chron.Go(row.go) end
         elseif P.section ~= row.key then
             P.section = row.key
-            UISound("IG_ABILITY_PAGE_TURN", 836)
+            Book.Sound("pick")
             P.Render()
         end
     end)
-    row.button:SetScript("OnEnter", function() row.hot = true LayRow(row) end)
+    row.button:SetScript("OnEnter", function() row.hot = true LayRow(row) Book.Sound("hover", row) end)
     row.button:SetScript("OnLeave", function() row.hot = nil LayRow(row) end)
     return row
 end

@@ -525,7 +525,7 @@ local function Choose(i, scrollList)
     if not item then return end
     view.pick, P.pickKey = i, item.full
     if scrollList then ScrollTo(i) end
-    UISound("IG_MAINMENU_OPTION_CHECKBOX_ON", 856)
+    Book.Sound("pick")
     Render()
 end
 Page.Choose = Choose
@@ -588,7 +588,7 @@ local function BuildLeft(L)
         ownSide = i == 2
         P.pickKey, P.lsheet.scroll, P.log.scroll = nil, 0, 0
         view.pick = 1
-        UISound("IG_MAINMENU_OPTION_CHECKBOX_ON", 856)
+        Book.Sound("view")
         Render()
     end, nil, 2, G.switch)
 end
@@ -765,7 +765,10 @@ local function ListRow(i)
         r.none = Str(r, "gari", 15, FADED2)
         Set(r.none, Book.Voice("owed", "still owed"))
         r.rule = Book.Solid(r, "ARTWORK", FADED, 0.16)
-        local function Over(on) r.hover:SetShown(on and not r.chosen) end
+        local function Over(on)
+            r.hover:SetShown(on and not r.chosen)
+            if on and not r.chosen then Book.Sound("hover", r) end
+        end
         r:SetScript("OnEnter", function() Over(true) end)
         r:SetScript("OnLeave", function() Over(false) end)
         r:SetScript("OnClick", function(self) Choose(self.index) end)

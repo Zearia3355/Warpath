@@ -242,7 +242,7 @@ local function BuildWho(R)
         f:SetScript("OnClick", function(self)
             state.whoFolded = state.whoFolded or {}
             state.whoFolded[self.index] = not state.whoFolded[self.index] or nil
-            ns.UISound("IG_MAINMENU_OPTION_CHECKBOX_ON", 856)
+            Book.Sound("pick")
             Chron.Render()
         end)
         P5.secs[i] = f

@@ -222,14 +222,14 @@ local function TurnMonth(by)
     local y, m = Shift(state.month[1], state.month[2], by)
     if y * 12 + m < lo or y * 12 + m > hi then return end
     state.month = { y, m }
-    ns.UISound("IG_ABILITY_PAGE_TURN", 836)
+    Book.Sound("turn")
     Chron.Render()
 end
 
 local function ChooseDay(key)
     if not key or state.calDay == key then return end
     state.calDay = key
-    ns.UISound("IG_MAINMENU_OPTION_CHECKBOX_ON", 856)
+    Book.Sound("pick")
     Chron.Render()
 end
 

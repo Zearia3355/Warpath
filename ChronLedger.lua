@@ -825,7 +825,7 @@ function LG.OpenCampaign(start)
     if camp and camp.Open then camp.Open(false) end
     if camp and camp.Reset then camp.Reset(Chron.book) end
     for i, c in ipairs(view.list or {}) do if c.start == start then view.page = i end end
-    UISound("IG_ABILITY_PAGE_TURN", 836)
+    Book.Sound("card")
     Chron.Render()
 end
 
@@ -846,7 +846,7 @@ function LG.OpenGrudge(f)
     if view.preview or not f then return end
     local key = ns.Grudge.Key(f)
     if not key then return end
-    UISound("IG_ABILITY_PAGE_TURN", 836)
+    Book.Sound("card")
     if Chron.OpenGrudge then return Chron.OpenGrudge(key) end
     view.section = "grudges"
     Chron.Render()
@@ -862,10 +862,12 @@ local P   -- the tab's frames, once built
 
 local Render
 
-local function Turn(to)
+-- moment: the sound, when it isn't a page turn ("card" from the contents);
+-- page 0, the contents, is always "back"
+local function Turn(to, moment)
     if to < 0 or to > #LG.NAMES or to == state.page then return end
     state.page = to
-    UISound("IG_ABILITY_PAGE_TURN", 836)
+    Book.Sound(to == 0 and "back" or moment or "turn")
     Chron.Render()
 end
 LG.Turn = Turn
@@ -905,7 +907,7 @@ local function SetAccount(on)
     local v = on and "account" or "me"
     if not Can(state.page, v) or View(state.page) == v then return end
     state.account, state.circle = on, nil
-    UISound(on and "IG_MAINMENU_OPTION_CHECKBOX_ON" or "IG_MAINMENU_OPTION_CHECKBOX_OFF", 856)
+    Book.Sound("view")
     Chron.Render()
 end
 
@@ -913,7 +915,7 @@ local function SetCircle(i)
     local v = LG.CIRCLES[i]
     if not v or not Can(state.page, v) or View(state.page) == v then return end
     state.circle = v
-    UISound("IG_MAINMENU_OPTION_CHECKBOX_ON", 856)
+    Book.Sound("view")
     Chron.Render()
 end
 LG.SetCircle = SetCircle

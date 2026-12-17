@@ -190,7 +190,7 @@ local function Row(i)
         r.right = Str(r, "gari", 15, FADED2)
         r.fig = Str(r, "garb", 14, INK)
         r:SetScript("OnClick", function(self) SH.Click(self.node) end)
-        r:SetScript("OnEnter", function(self) if self.node and self.node.kind ~= "top" and not self.node.picked then self.band:Show() end end)
+        r:SetScript("OnEnter", function(self) if self.node and self.node.kind ~= "top" and not self.node.picked then self.band:Show() Book.Sound("hover", self) end end)
         r:SetScript("OnLeave", function(self) self.band:Hide() end)
         return r
     end)
@@ -377,7 +377,7 @@ function SH.Click(n)
     else
         view.sharedOpen[n.key] = not n.open
     end
-    UISound("IG_MAINMENU_OPTION_CHECKBOX_ON", 856)
+    Book.Sound("pick")
     Chron.Render()
 end
 
@@ -589,7 +589,7 @@ function SH.Act(what)
             view.campMode = nil
             for i, c in ipairs(view.list) do if c == p.c then view.page = i end end
         end
-        UISound("IG_ABILITY_PAGE_TURN", 836)
+        Book.Sound("card")
         Chron.Render()
     elseif what == "remove" and p.r then
         SH.AskRemove(p.r)

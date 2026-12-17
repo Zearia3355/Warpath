@@ -737,7 +737,7 @@ local TABS = { { "basin", "Basin" }, { "bases", "Bases" }, { "win", "Wins" }, { 
 local function Pick(key)
     if state.tally == key then return end
     state.tally = key
-    if PlaySound and SOUNDKIT and SOUNDKIT.IG_ABILITY_PAGE_TURN then pcall(PlaySound, SOUNDKIT.IG_ABILITY_PAGE_TURN) end
+    Book.Sound("view")
     ns.Chron.Render()
 end
 BG.TallyPick = Pick

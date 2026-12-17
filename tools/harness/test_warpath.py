@@ -10077,5 +10077,95 @@ class BattleShare(unittest.TestCase):
         self.assertEqual(wow.eval("tostring(ns.ChronBattle.Circle())"), "nil")
 
 
+class BookSounds(unittest.TestCase):
+    """The book's sounds (3.9.0, Joe 2026-12-17: direction C, the scribe's
+    desk): every moment plays its own kit from Book.SOUNDS through
+    Book.Sound, one per action; nothing with "Play sounds" off; the hover
+    tick is soft (only at its own volume) and never chatters."""
+
+    def setUp(self):
+        self.wow = Wow().login()
+        self.wow.run(LEDGER_SEED)
+        self.wow.run("ns.ChronLedger.state.page = 0 ns.ChronLedger.state.account = false ns.ChronLedger.state.circle = nil")
+
+    def played(self, lua):
+        """Kits played by lua, by either path: PlaySound or C_Sound."""
+        self.wow.run("__H.sounds, __H.kits = {}, {}")
+        self.wow.run(lua)
+        ids = [self.wow.eval(f"__H.sounds[{i}]") for i in range(1, lua_count(self.wow, "__H.sounds") + 1)]
+        ids += [self.wow.eval(f"__H.kits[{i}][1]") for i in range(1, lua_count(self.wow, "__H.kits") + 1)]
+        return ids
+
+    def kit(self, moment):
+        return self.wow.eval(f"ns.Book.SOUNDS.{moment}[1]")
+
+    def test_the_palette_is_direction_c(self):
+        want = {"open": 829, "close": 830, "turn": 836, "chapter": 841, "view": 852,
+                "card": 875, "back": 876, "pick": 877, "hover": 1115}
+        for m, k in want.items():
+            with self.subTest(moment=m):
+                self.assertEqual(self.kit(m), k)
+
+    def test_opening_and_closing_the_book(self):
+        # a fresh login opens the book on What's New: close it first
+        self.wow.run("if ns.Chron.book then ns.Chron.book:Hide() end")
+        self.assertEqual(self.played("ns.Chronicle.Open(false, 'ledger')"), [829])
+        self.assertEqual(self.played("ns.Chronicle.Open(false, 'grudges')"), [], "already open: no second open")
+        self.assertEqual(self.played("ns.Chron.book:Hide()"), [830])
+
+    def test_each_moment_plays_its_own_kit_once(self):
+        self.wow.run("ns.Chronicle.Open(false, 'ledger')")
+        cases = [
+            ("a contents card opens its chapter", "ns.ChronLedger.CONTENTS.P.cards[1].hot:GetScript('OnClick')(ns.ChronLedger.CONTENTS.P.cards[1].hot)", "card"),
+            ("the next spread", "ns.ChronLedger.Turn(ns.ChronLedger.state.page + 1)", "turn"),
+            ("back to the contents", "ns.ChronLedger.Turn(0)", "back"),
+            ("a chapter's bookmark", "ns.Chron.Go('grudges')", "chapter"),
+        ]
+        for name, lua, moment in cases:
+            with self.subTest(name):
+                self.assertEqual(self.played(lua), [self.kit(moment)])
+
+    def test_nothing_plays_with_sound_off(self):
+        self.wow.run("ns.cfg.sound = false if ns.Chron.book then ns.Chron.book:Hide() end")
+        self.assertEqual(self.played("ns.Chronicle.Open(false, 'ledger')"), [])
+        for m in ("turn", "chapter", "view", "card", "back", "pick", "hover"):
+            with self.subTest(moment=m):
+                self.assertEqual(self.played(f"__H.gt = (__H.gt or 0) + 5 ns.Book.Sound('{m}', {{}})"), [])
+        self.assertEqual(self.played("ns.Chron.book:Hide()"), [])
+
+    def test_the_two_pages_that_ignored_the_setting_now_keep_it(self):
+        # ChronBattleAB's tally tabs and a dungeon page's tabs called PlaySound
+        # directly before 3.9.0 and played with sounds off.
+        for f in ("ChronBattleAB.lua", "ChronDungeonPage.lua"):
+            with self.subTest(f):
+                src = (self.wow.addon_dir / f).read_text(encoding="utf-8")
+                self.assertNotIn("PlaySound", src)
+
+    def test_quiet_sounds_go_through_the_volume_and_hover_is_soft(self):
+        self.wow.run("__H.gt = 100")
+        self.wow.run("__H.kits = {} ns.Book.Sound('hover', 1)")
+        self.assertEqual(self.wow.eval("__H.kits[1][1]"), 1115)
+        self.assertAlmostEqual(self.wow.eval("__H.kits[1][2]"), 0.3)
+        # where the client has no volume, the tick stays silent, a view tab falls back
+        self.wow.run("_CS = C_Sound C_Sound = nil __H.gt = 200")
+        self.assertEqual(self.played("ns.Book.Sound('hover', 2)"), [])
+        self.assertEqual(self.played("ns.Book.Sound('view')"), [852])
+        self.wow.run("C_Sound = _CS")
+
+    def test_hover_never_chatters(self):
+        self.wow.run("__H.gt = 100")
+        self.assertEqual(self.played("ns.Book.Sound('hover', 'a')"), [1115])
+        # sweeping a list faster than the gap: one tick
+        self.assertEqual(self.played("__H.gt = 100.05 ns.Book.Sound('hover', 'b')"), [])
+        self.assertEqual(self.played("__H.gt = 100.3 ns.Book.Sound('hover', 'c')"), [1115])
+        # the same card again (its row, then its name) is the same hover
+        self.assertEqual(self.played("__H.gt = 100.5 ns.Book.Sound('hover', 'c')"), [])
+        self.assertEqual(self.played("__H.gt = 102 ns.Book.Sound('hover', 'c')"), [1115])
+
+    def test_a_contents_card_ticks_on_hover(self):
+        self.wow.run("ns.Chronicle.Open(false, 'ledger') __H.gt = 500")
+        hot = "ns.ChronLedger.CONTENTS.P.cards[2].hot"
+        self.assertEqual(self.played(f"{hot}:GetScript('OnEnter')({hot})"), [1115])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -191,7 +191,7 @@ function DG.BuildPage(L, R, foot)
         local key = TOPICS[i].key
         if topic == key then return end
         topic = key
-        if PlaySound and SOUNDKIT and SOUNDKIT.IG_ABILITY_PAGE_TURN then pcall(PlaySound, SOUNDKIT.IG_ABILITY_PAGE_TURN) end
+        Book.Sound("view")
         ns.Chron.Render()
     end, nil, #TOPICS)
     P.tabs.at, P.tabs.k = { RCX, R2[4], DR, R2[1] }, 0.7   -- the row starts 16 px in from the card's left (card-tabs)

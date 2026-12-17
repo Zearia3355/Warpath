@@ -191,7 +191,7 @@ end
 
 local function Choose(cont, land)
     state.cont, state.land = cont, land
-    ns.UISound("IG_MAINMENU_OPTION_CHECKBOX_ON", 856)
+    Book.Sound("pick")
     Chron.Render()
 end
 
