@@ -65,7 +65,7 @@ MAP = [
     (r"^Hud\.lua$|^Linger\.lua$", "Boot " + MAPS, "", []),
     # 3.9.0: the Dungeons tab and its lore, Deeds and its sharing, the Atlas and My Travels
     (r"^(ChronDungeons|ChronDungeonPage|DungeonLore)\.lua$", "BookTabs BookSafe LedgerTravels", "dungeons",
-     ["test_dungeon_hero.py", "test_dungeon_lore.py", "test_dgshare.py"]),
+     ["test_dungeon_hero.py", "test_dungeon_lore.py", "test_dgshare.py", "test_dungeon_rolls.py"]),
     (r"^Deeds\.lua$", "Boot CampaignsPage LedgerTravels", "campaigns ledger dungeons",
      ["test_deeds.py", "test_replay_deeds.py", "test_dgshare.py"]),
     (r"^DgShare\.lua$", "Boot", "dungeons", ["test_deeds.py", "test_dgshare.py"]),

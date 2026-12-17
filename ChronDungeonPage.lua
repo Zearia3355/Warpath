@@ -196,7 +196,10 @@ function DG.BuildPage(L, R, foot)
     P.runs = Table(DR, { { "DATE", R2[1] + 14, "l" }, { "TIME", 720, "r" }, { "BOSSES", 782, "r" }, { "DEATHS", 842, "r" },
         { "WIPES", 896, "r" }, { "GOLD", R2[3] - 14, "r" } }, 19)
     P.bosses = Table(DR, { { "BOSS", R2[1] + 14, "l" }, { "KILLS", 858, "r" }, { "WIPES", 916, "r" }, { "FASTEST", R2[3] - 14, "r" } }, 20)
-    P.loot = Table(DR, { { "ITEM", R2[1] + 14, "l", 136 }, { "WON BY", 756, "l", 114 }, { "ROLL", 930, "r" }, { "YOURS", R2[3] - 14, "r" } }, 19)
+    -- ROLL sits 10 px clear of YOURS, and WON BY narrows to stay clear of
+    -- the widest roll, "greed 100" (3.9.0-test14: the heads touched)
+    DG.LOOTCOLS = { { "ITEM", R2[1] + 14, "l", 136 }, { "WON BY", 754, "l", 100 }, { "ROLL", 924, "r" }, { "YOURS", R2[3] - 14, "r" } }
+    P.loot = Table(DR, DG.LOOTCOLS, 19)
     P.with = Table(DR, { { "NAME", R2[1] + 14, "l" }, { "GUILD", 786, "l" }, { "RUNS HERE", R2[3] - 14, "r" } }, 19)
     -- History's run-time strip and tiles
     local over = CreateFrame("Frame", nil, DR) over:SetAllPoints(DR) over:SetFrameLevel(DR:GetFrameLevel() + 3)
@@ -226,6 +229,7 @@ function DG.BuildPage(L, R, foot)
             LG.Tip(ru.name .. " rolls here")
             LG.Tip("The bar fills to your average; the tick is 50.", 0.8, 0.8, 0.8, true)
             LG.Tip("Each mark under it is one roll: green you won, red you lost.", 0.8, 0.8, 0.8, true)
+            LG.Tip("Cruellest loss: your highest roll that still lost. Luckiest win: your lowest roll that still won.", 0.8, 0.8, 0.8, true)
             return true
         end)
         for k = 1, 40 do
@@ -504,13 +508,6 @@ local function RollStats(v)
         n = need.n + greed.n, won = need.won + greed.won, sum = need.sum + greed.sum }
 end
 
--- "an 8", "an 11", "an 18", "an 80"; "a 12"
-local function An(n)
-    local lead = tostring(n)
-    local vowel = lead:sub(1, 1) == "8" or n == 11 or n == 18
-    return (vowel and "an " or "a ") .. lead
-end
-
 local function RollsHere(v, st)
     local u, H, K = U(), G.hist, P.rollsHere
     local need, greed, cruel, lucky, rivals = st.need, st.greed, st.cruel, st.lucky, st.rivals
@@ -521,6 +518,15 @@ local function RollsHere(v, st)
     -- average, the ink tick at 50), the average's figure over the fill's
     -- end; every roll a short mark under the bar (won in rubric)
     local x0, tx0, tx1 = H.tileX, H.tileX + 52, H.tileX + 244
+    -- each bar's note ("100% won · 1 rolled") sits right of it, inside the
+    -- margin: when a note is too wide, both bars end sooner (3.9.0-test14:
+    -- the note ran to the page's edge)
+    local notes = {}
+    for i, t in ipairs({ need, greed }) do
+        notes[i] = t.n > 0 and (Pct(t.won, t.n) .. " won" .. D .. t.n .. " rolled") or "no rolls yet"
+        Set(K.rulers[i].what, notes[i])
+        tx1 = math.min(tx1, H.x1 - 12 - math.ceil(Wpx(K.rulers[i].what)))
+    end
     local function X(roll) return tx0 + 1 + (tx1 - tx0 - 2) * math.max(0, math.min(100, roll)) / 100 end
     for i, ru in ipairs(K.rulers) do
         local t, name = i == 1 and need or greed, i == 1 and "Need" or "Greed"
@@ -549,24 +555,30 @@ local function RollsHere(v, st)
             local a = t.sum / t.n
             Book.Box(ru.avg, tx0 + 1, y - 10, X(a), y - 2) ru.avg:Show()
             Set(ru.avgL, "avg " .. math.floor(a + 0.5)) Put(ru.avgL, X(a), y - 15, "m") LG.Show(ru.avgL, true)
-            Set(ru.what, Pct(t.won, t.n) .. " won" .. D .. t.n .. " rolled")
         else
             ru.avg:Hide() LG.Show(ru.avgL, false)
-            Set(ru.what, "no rolls yet")
         end
+        Set(ru.what, notes[i])
         -- centred on the bar's height
         Put(ru.what, tx1 + 12, y - 1, "l") ru.what:Show()
         ru.won:Hide()
-        -- this kind's cruellest loss and luckiest win, under its bar
+        -- this kind's cruellest loss and luckiest win, under its bar: the
+        -- loss from the left, the win ending on the margin (3.9.0-test14:
+        -- "won on an 80" ran off the page; the roll alone, its meaning on
+        -- the bar's hover)
         local pairs_ = { { "Cruellest loss", t.cruel and (t.cruel.roll .. " lost to " .. t.cruel.beat) },
-            { "Luckiest win", t.lucky and ("won on " .. An(t.lucky.roll)) } }
-        local px = x0
+            { "Luckiest win", t.lucky and tostring(t.lucky.roll) } }
         for k, p in ipairs(ru.pair) do
             local e = pairs_[k]
-            local w = p.label:Set(e[1]:upper(), px, y + 26, "l") p.label:SetShown(true)
             Set(p.value, e[2] or "\226\128\147") Book.Color(p.value, e[2] and INK or FADED)
-            Put(p.value, px + (w or Wpx(p.label)) + 6, y + 26, "l") LG.Show(p.value, true)
-            px = x0 + 200
+            if k == 1 then
+                local w = p.label:Set(e[1]:upper(), x0, y + 26, "l")
+                Put(p.value, x0 + (w or Wpx(p.label)) + 6, y + 26, "l")
+            else
+                Put(p.value, H.x1, y + 26, "r")
+                p.label:Set(e[1]:upper(), H.x1 - Wpx(p.value) - 6, y + 26, "r")
+            end
+            p.label:SetShown(true) LG.Show(p.value, true)
         end
     end
     for _, fs in ipairs(K.scale) do fs:Hide() end
