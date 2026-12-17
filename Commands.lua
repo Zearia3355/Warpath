@@ -676,6 +676,8 @@ local HANDLERS = {}
 for _, row in ipairs(LIST) do
     if row[1] and row[6] then HANDLERS[row[1]] = row[6] end
 end
+-- debug, not listed in help: the etching's reading of the open pages
+HANDLERS.etchdump = function(arg) if ns.Book and ns.Book.EtchDump then ns.Book.EtchDump(arg == "all") end end
 
 -- Chat uses a proportional font, so columns can't line up; a clear gap instead.
 local function Line(usage, desc)

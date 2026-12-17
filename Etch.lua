@@ -571,6 +571,34 @@ function Etch:Lay()
     self.dirty = nil
 end
 
+-- /warpath etchdump (debug, not in help): what the etching reads as content
+-- on each page, and where the fleuron goes, so an in-game layout can be
+-- compared with the harness's (test13: Campaigns fleuron off its axis).
+-- "/warpath etchdump all" adds every string it reads, with its alpha.
+function Book.EtchDump(all)
+    local S = Read()
+    local function R(r) return ("%d,%d,%d,%d"):format(r[1], r[2], r[3], r[4]) end
+    for _, side in ipairs({ "L", "R" }) do
+        local P = S[side]
+        for _, k in ipairs({ "raised", "emblems", "charts", "blocks" }) do
+            for _, r in ipairs(P[k]) do print(("Warpath etch %s %s %s"):format(side, k, R(r))) end
+        end
+        for fs in pairs(all and strings or {}) do
+            local r = TextRect(fs)
+            if r then
+                local cx = (r[1] + r[3]) / 2
+                if (cx < Book.GEO.spine) == (side == "L") then
+                    print(("Warpath etch %s text %s a%.2f %q"):format(side, R(r), fs:GetEffectiveAlpha() or 1, (fs:GetText() or ""):sub(1, 24)))
+                end
+            end
+        end
+        if #P.emblems == 0 then
+            local x, y, r = Bare(P, side)
+            print(("Warpath etch %s fleuron %s"):format(side, x and ("%d,%d r%d"):format(x, y, r) or "none"))
+        end
+    end
+end
+
 -- :SetShown(on): the whole etching (a test compares the bare paper with it)
 function Etch:SetShown(on)
     self.hidden = not on
