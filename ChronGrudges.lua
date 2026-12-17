@@ -1359,6 +1359,13 @@ Chron.pages.grudges = {
         P.lsheet.scroll, P.log.scroll = 0, 0
         if P.noteBox:IsShown() then P.noteBox.cancel = true P.noteBox:ClearFocus() P.noteBox:Hide() end
     end,
+    -- the top bookmark: the list from its top, the first grudge picked
+    First = function()
+        view.pick = 1
+        if not P then return end
+        P.pickKey, P.order = nil, nil
+        P.lsheet.scroll, P.log.scroll = 0, 0
+    end,
 }
 
 function Page.Frames() return P end

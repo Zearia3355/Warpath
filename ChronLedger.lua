@@ -1109,6 +1109,8 @@ Chron.pages.ledger = {
     Render = Render,
     -- the Ledger's bookmark pressed while the Ledger is open: the contents (3.9.0)
     Home = function() Turn(0) end,
+    -- the top bookmark from another chapter: the contents
+    First = function() state.page = 0 end,
     Open = function()
         LG.Invalidate() AskRoster()
         if LG.WILDS.P7 then LG.WILDS.P7.open, LG.WILDS.P7.foff = nil, nil end -- the book opens on your own guild

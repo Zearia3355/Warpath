@@ -1298,6 +1298,13 @@ ns.Plaque = { New = NewPlaque, Place = PlacePlaque, Lay = LayPlaques, G = G.plaq
 ns.Settings = { Build = Build, Render = function() P.Render() end, Refresh = function() P.Refresh() end,
     Restore = function() P.Restore() end, Sections = SECTIONS, GEOMETRY = G, PREVIEW = PREVIEW,
     Open = function(key) if SPEC[key] then P.section = key end end,
+    -- the Settings bookmark: the first section with its own page (What's
+    -- New turns to the Warpath page instead)
+    First = function()
+        for _, s in ipairs(SECTIONS) do
+            if SPEC[s[1]] and not s.go then P.section = s[1] return end
+        end
+    end,
     -- where a section's content ends (render px; the sheet's foot is 650)
     Bottom = function(key) return P.items[key] and Lay(key) end,
     Frames = function() return P end,

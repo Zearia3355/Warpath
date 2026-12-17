@@ -1331,6 +1331,8 @@ Chron.pages.battlegrounds = {
     Build = Build,
     Render = Render,
     Open = function() if Battle.Store then Battle.Store() end end,
+    -- the top bookmark: the index, The Record
+    First = function() state.page = 1 end,
 }
 
 function BG.Frames() return P end

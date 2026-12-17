@@ -81,19 +81,31 @@ local function Riffle(key)
 end
 Chron.Riffle = Riffle
 
+-- A chapter's first page (its index, contents or newest), set without
+-- drawing: each page's First puts its own page state back (3.9.0 hotfix,
+-- Joe 2026-12-17: "if I click a tab on the top it should take me to the
+-- first page of that tab, not the last page I was on in that tab").
+-- Choices that filter (Me/Guild/Allies, Your campaigns/Shared) are kept.
+local function First(key)
+    local p = Chron.pages[key]
+    if p and p.First and not p.broken then
+        local ok, err, stack = Chron.Try(p.First)
+        if not ok then Chron.Fail(key, "open", err, stack) end
+    end
+end
+Chron.First = First
+
+-- Only the top bookmarks go to a chapter's first page. Chron.Go (a row or
+-- arrow inside a page) and reopening the book keep their own ways.
 local function PickTab(key)
-    if Chron.UNDER[view.section] == key then
+    if view.section ~= key or Chron.UNDER[view.section] == key then
+        First(key)
         Riffle(key)
         return
     end
-    if view.section ~= key then
-        Riffle(key)
-    else
-        -- the open tab's bookmark again: its first page, where a tab has one
-        -- (the Ledger's contents, 3.9.0)
-        local p = Chron.pages[key]
-        if p and p.Home then p.Home() end
-    end
+    -- the open tab's bookmark again: its first page too
+    local p = Chron.pages[key]
+    if p and p.Home then p.Home() else First(key) Render() end
 end
 
 -- The right group's span holds its tabs at the closest gap, or the long
@@ -185,6 +197,8 @@ Chron.pages.settings = {
         Chron.book.right.number:SetText("")
         if ns.Settings then ns.Settings.Render() end
     end,
+    -- the top bookmark: the first section (Alerts)
+    First = function() if ns.Settings and ns.Settings.First then ns.Settings.First() end end,
 }
 
 ---------------------------------------------------------------------------

@@ -10792,5 +10792,82 @@ class BookMotion(unittest.TestCase):
         self.assertEqual(self.wow.eval("ns.Chron.book:GetAlpha()"), 1)
 
 
+class TopTabsOpenFirstPage(unittest.TestCase):
+    """A top bookmark opens its chapter's first page: its index, contents or
+    newest page, not the last page you read there (3.9.0 hotfix, Joe
+    2026-12-17 19:45Z). Filters (Me/Guild/Allies, Your campaigns/Shared)
+    are kept; Chron.Go from inside a page keeps the page it remembers."""
+
+    def setUp(self):
+        self.wow = Wow().login()
+        self.wow.run(LEDGER_SEED)
+        self.wow.run("ns.ChronLedger.state.page = 0 ns.ChronLedger.state.account = false ns.ChronLedger.state.circle = nil")
+        self.wow.run("ns.Chronicle.Open(false, 'ledger')")
+
+    def click(self, key):
+        self.wow.run(f"for _, t in ipairs(WarpathChronicle.tabs) do if t.key == '{key}' then t:GetScript('OnClick')(t) end end")
+        self.assertEqual(self.wow.eval("ns.Chronicle.Shown()"), key)
+
+    def test_each_tab_opens_on_its_first_page(self):
+        ev, run = self.wow.eval, self.wow.run
+        # read a later page in every chapter, then leave it
+        run("ns.ChronLedger.Turn(4)")
+        self.click("battlegrounds")
+        npages = ev("#ns.ChronBattle.Pages()")
+        self.assertGreater(npages, 1, "the Battlegrounds tab has pages past its index")
+        run("ns.ChronBattle.Turn(2)")
+        self.assertEqual(ev("ns.ChronBattle.state.page"), 2)
+        self.click("dungeons")
+        run("ns.ChronDungeons.state.page = 2 ns.ChronDungeons.state.open = 'x'")
+        self.click("settings")
+        run("ns.Settings.Frames().section = 'grudges' ns.Chron.Render()")
+        self.click("grudges")
+        run("ns.Chron.view.pick = 3")
+        self.click("campaigns")
+        run("ns.Chron.view.page = #ns.Chron.view.list")
+        # back to each by its bookmark: the first page
+        self.click("ledger")
+        self.assertEqual(ev("ns.ChronLedger.state.page"), 0, "the Ledger's contents")
+        self.click("battlegrounds")
+        self.assertEqual(ev("ns.ChronBattle.state.page"), 1, "The Record, the index")
+        self.click("dungeons")
+        self.assertIsNone(ev("ns.ChronDungeons.state.open"))
+        self.assertEqual(ev("ns.ChronDungeons.state.page"), 1)
+        self.click("settings")
+        self.assertEqual(ev("ns.Settings.Frames().section"), "alerts", "the first section")
+        self.click("grudges")
+        self.assertEqual(ev("ns.Chron.view.pick"), 1, "the list's first grudge")
+        self.click("campaigns")
+        self.assertEqual(ev("ns.Chron.view.page"), 1, "the newest campaign")
+        self.assertIsNone(self.wow.H.errors)
+
+    def test_the_open_tab_again_and_the_warpath_page(self):
+        ev, run = self.wow.eval, self.wow.run
+        self.click("battlegrounds")
+        run("ns.ChronBattle.Turn(2)")
+        self.click("battlegrounds")
+        self.assertEqual(ev("ns.ChronBattle.state.page"), 1, "its own bookmark again: the index")
+        # the Warpath page sits under Settings: its bookmark opens Settings' first section
+        self.click("settings")
+        run("ns.Settings.Frames().section = 'grudges' ns.Chron.Go('warpath')")
+        self.assertEqual(ev("ns.Chronicle.Shown()"), "warpath")
+        self.click("settings")
+        self.assertEqual(ev("ns.Settings.Frames().section"), "alerts")
+        self.assertIsNone(self.wow.H.errors)
+
+    def test_filters_and_go_keep_what_they_remember(self):
+        ev, run = self.wow.eval, self.wow.run
+        run("ns.ChronLedger.state.circle = 'guild' ns.ChronLedger.Turn(4)")
+        self.click("grudges")
+        # Chron.Go (a row or arrow inside a page) is not a bookmark: it keeps the page
+        run("ns.Chron.Go('ledger')")
+        self.assertEqual(ev("ns.ChronLedger.state.page"), 4)
+        self.click("grudges")
+        self.click("ledger")
+        self.assertEqual(ev("ns.ChronLedger.state.page"), 0)
+        self.assertEqual(ev("ns.ChronLedger.state.circle"), "guild", "the view's choice is kept")
+        self.assertIsNone(self.wow.H.errors)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

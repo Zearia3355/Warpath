@@ -1625,6 +1625,11 @@ Chron.pages.campaigns = {
     Open = function(preview) Load(preview) view.campMode, view.guest = nil, nil end,
     Reset = function() if P then P.folded = {} P.sheet.scroll = 0 end end,
     Refresh = function() Load(false, true) end,
+    -- the top bookmark: the newest campaign (or the Shared list), at its top
+    First = function()
+        view.page, view.guest = 1, nil
+        if P then P.folded = {} P.sheet.scroll = 0 end
+    end,
 }
 
 function Page.Frames() return P end

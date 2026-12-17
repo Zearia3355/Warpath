@@ -834,7 +834,9 @@ function DG.Open(id)
 end
 
 Chron.pages.dungeons = { Build = Build, Render = Render,
-    Home = function() if state.open or state.page ~= 1 then state.open, state.page = nil, 1 Chron.Render() end end }
+    Home = function() if state.open or state.page ~= 1 then state.open, state.page = nil, 1 Chron.Render() end end,
+    -- the top bookmark from another chapter: the contents
+    First = function() state.open, state.page = nil, 1 end }
 
 -- for ChronDungeonPage.lua
 local function Clock(s) s = math.floor(s + 0.5) return ("%d:%02d"):format(math.floor(s / 60), s % 60) end
