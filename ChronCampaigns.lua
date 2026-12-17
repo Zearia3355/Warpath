@@ -1106,6 +1106,16 @@ local function Coin(c)
 end
 Page.Coin = Coin
 
+-- Where the trail was at time t: the zone you queued in for a match that
+-- starts the page. nil with no trail.
+local function ZoneAt(camp, t)
+    local z
+    for _, s in ipairs(ns.Path and ns.Path.Read(camp) or {}) do
+        if s.t <= t then z = s.map elseif z == nil then return s.map else break end
+    end
+    return z
+end
+
 -- The deeds in order, grouped under the zone they happened in (a new
 -- group each time the zone changes, so the night still reads in order).
 local function Groups(camp)
@@ -1118,7 +1128,7 @@ local function Groups(camp)
     for _, it in ipairs(ev) do
         -- a match has no zone of its own: it goes under the one you queued in
         local z = it.e.z
-        if z == nil and it.deed and #groups > 0 then z = last end
+        if z == nil and it.deed then z = #groups > 0 and last or ZoneAt(camp, it.e.t or 0) end
         if z ~= last or #groups == 0 then
             groups[#groups + 1] = { z = z, items = {}, slain = 0, fell = 0, honours = 0 }
             last = z
@@ -1202,12 +1212,23 @@ local function Row(i)
     end)
 end
 
+-- A group's heading. No zone (matches with no trail before them) reads
+-- "Battlegrounds", never "map nil".
+function Page.ZoneName(g)
+    local name = g.z and MapName(g.z)
+    if name then return name end
+    for _, it in ipairs(g.items) do
+        if not (it.deed and it.e.k == "bg") then return "Somewhere unknown" end
+    end
+    return "Battlegrounds"
+end
+
 local function LayZoneLine(z, g, y, open)
     local x0, x1 = G.col[1], G.col[2]
     local ch, ox, oy = P.sheet.child, G.win[1], G.win[2]
     Book.Box(z, G.win[1], y - 16, G.win[3], y + 6, ch, ox, oy)
     z.chev:Set(open, x0, y)
-    Set(z.name, MapName(g.z) or "Somewhere unknown")
+    Set(z.name, Page.ZoneName(g))
     Put(z.name, x0 + 14, y, "l", ch, ox, oy)
     local tally = {}
     if g.slain > 0 then tally[#tally + 1] = g.slain .. " slain" end

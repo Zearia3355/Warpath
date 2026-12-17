@@ -285,6 +285,33 @@ H.prose = ns.Chronicler.Write(H.c, "Lethality", "Alliance").text
         # a friend's campaign: none of yours
         self.assertEqual(self.lua("#ns.ChronCampaigns.Deeds({ start = H.T, stop = H.T + 9000 })"), 0)
 
+    def test_match_first_on_the_page_has_a_zone(self):
+        # Joe's 16 Dec campaign: two Arathi Basin matches and nothing else
+        # read "map nil" over them. The heading is the zone you queued in.
+        w = self.w
+        w.run(r'''
+local T = H.T
+ns.db.deeds = {}
+ns.Battle.Store().matches = { { at = T + 600, len = 1500, bg = "AB", res = "won", score = { 2000, 1390 } },
+    { at = T + 6000, len = 1100, bg = "AB", res = "won", score = { 2000, 950 } } }
+local Page = ns.ChronCampaigns
+local function heads(c)
+    local out = {}
+    for _, g in ipairs(Page.Groups(c)) do out[#out + 1] = tostring(g.z) .. "=" .. Page.ZoneName(g) .. "/" .. #g.items end
+    return table.concat(out, " ")
+end
+local stroke = function(map, t0, t1) return ns.Path.Pack({ 0.4, 0.4, 0.5, 0.5, t = t0, e = t1, ts = { 0, t1 - t0 }, k = "w" }, map, T) end
+H.trail = { start = T, stop = T + 9000, kl = {}, dl = {}, kills = 0, deaths = 0,
+    path = { v = ns.Path.VERSION, stroke(1458, T + 60, T + 500), stroke(1420, T + 3000, T + 5000) } }
+H.bare = { start = T, stop = T + 9000, kl = {}, dl = {}, kills = 0, deaths = 0 }
+ns.db.campaigns = ns.db.campaigns or {}
+table.insert(ns.db.campaigns, H.trail)
+table.insert(ns.db.campaigns, H.bare)
+H.a, H.b = heads(H.trail), heads(H.bare)
+''')
+        self.assertEqual(self.lua("H.a"), "1458=" + self.lua("ns.MapName(1458)") + "/2")
+        self.assertEqual(self.lua("H.b"), "nil=Battlegrounds/2")
+
     def pile_test(self, n):
         self.build("")
         w = self.w
