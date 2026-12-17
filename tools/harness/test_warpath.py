@@ -10449,7 +10449,7 @@ class BookMotion(unittest.TestCase):
         self.wow = Wow().login()
         self.wow.run(LEDGER_SEED)
         self.wow.run("ns.ChronLedger.state.page = 0 ns.ChronLedger.state.account = false ns.ChronLedger.state.circle = nil")
-        self.wow.run("ns.Chronicle.Open(false, 'ledger') WARPATH_STILL = nil")
+        self.wow.run("ns.Chronicle.Open(false, 'ledger') WARPATH_STILL = nil ns.Book.Motion.LIVE = true")
 
     def step(self, dt):
         self.wow.run(f"__H.gt = __H.gt + {dt} ns.Book.Motion.Step(GetTime())")
@@ -10532,6 +10532,21 @@ class BookMotion(unittest.TestCase):
         self.wow.run(f"{C}:Hover(false)")
         self.step(0.1)
         self.assertEqual(self.wow.eval(f"{C}.card.rect[1]"), rest)
+
+    def test_3_9_0_ships_still(self):
+        # Joe 2026-12-17 19:33Z: the motion is 3.10 work. Off in 3.9.0 whatever the setting, and the
+        # setting isn't offered; the page-turn sounds still play
+        self.wow.run("ns.Book.Motion.LIVE = nil")
+        self.assertFalse(self.wow.eval("ns.Book.Motion.On()"))
+        self.wow.run("ns.cfg.animate = true ns.ChronLedger.Turn(1)")
+        before = self.wow.eval("(__H.kits and #__H.kits or 0) + (__H.sounds and #__H.sounds or 0)")
+        self.click_next()
+        self.assertEqual(self.wow.eval("ns.Book.Motion.Count()"), 0)
+        self.assertEqual(self.leaves_shown(), 0)
+        self.assertGreater(self.wow.eval("(__H.kits and #__H.kits or 0) + (__H.sounds and #__H.sounds or 0)"), before,
+                           "the page turn still sounds")
+        src = (REPO / "Options.lua").read_text(encoding="utf-8")
+        self.assertNotIn('{ "check", "animate"', src.replace('-- 3.10: { "check", "animate"', ""))
 
     def test_off_in_settings_every_change_is_instant(self):
         self.wow.run("ns.cfg.animate = false")

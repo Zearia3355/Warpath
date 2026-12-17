@@ -1476,7 +1476,10 @@ Book.Motion = M
 
 -- WARPATH_STILL: the test harness holds the book still (it drives no
 -- OnUpdate); motion tests clear it and step the clock themselves.
-function M.On() return not WARPATH_STILL and not (ns.cfg and ns.cfg.animate == false) end
+-- 3.9.0 ships without the motion: Joe develops it in 3.10 (2026-12-17 19:33Z). The code stays;
+-- LIVE turns it back on (and the "Turn pages and lift cards" setting with it). Sounds are not motion.
+M.LIVE = false
+function M.On() return M.LIVE and not WARPATH_STILL and not (ns.cfg and ns.cfg.animate == false) end
 function M.Out(p) return 1 - (1 - p) ^ 3 end
 function M.InOut(p) return 0.5 - 0.5 * math.cos(math.pi * p) end
 
