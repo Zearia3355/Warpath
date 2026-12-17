@@ -50,7 +50,7 @@ local G = {
     -- the right page: the foe's name on the page title's baseline
     name = { y = 124, px = 31, min = 25, fit = 361, tile = 40, tdy = -27, size = 30 },
     orn = { y = 141, half = 120 },
-    who = { y = 167, px = 18 },
+    who = { y = 171, px = 18 },   -- 3.9.0 (Joe, 2026-12-17): 4 px more under the side strip's pennant
     since = { y = 190, rule = 24 },
     acct = { x0 = 616, x1 = 981, y = 220, lh = 26, dot = 6 },
     note = { x0 = 616, x1 = 981, y = 332, lh = 22, rule = 4, rx = 640, text = 644, px = 17, quill = 24 },
@@ -544,7 +544,8 @@ end
 
 local function BuildLeft(L)
     local l, g = G.list, G.row
-    P.head = Book.Heading(L, "Grudges", G.CX, G.head.y, G.head.px, G.head.orn - G.head.y, G.head.half)
+    -- a chapter opener: gold-leaf title (style guide 6k)
+    P.head = Book.GiltHeading(L, "Grudges", G.CX, G.head.y, G.head.px, G.head.orn - G.head.y, G.head.half)
     P.kicker = Kicker(L)
 
     -- the list, in its frame (hidden with it when nothing is held)
@@ -1010,14 +1011,16 @@ end
 ---------------------------------------------------------------------------
 
 local function Title(px)
-    return Pooled(P.titles, px, function() return Book.TitleCaps(P.entry, px) end)
+    return Pooled(P.titles, px, function() return Book.GiltTitle(P.entry, px) end)
 end
 
 -- The name's size: 31 down to 25 until it fits (Claude's call).
-local function TitleSize(name)
+local function TitleSize(name, bare)
     local n = G.name
     local px = n.px
-    while px > n.min and Book.Measure("morph", px, name) * 1.05 > n.fit do px = px - 1 end
+    -- the gilt initial's box is about 12 px wider than the capital it stands for
+    local extra = (Book.FX.gilt and not bare) and 10 or 0
+    while px > n.min and Book.Measure("morph", px, name) * 1.05 + extra > n.fit do px = px - 1 end
     return px
 end
 Page.TitleSize = TitleSize
@@ -1086,15 +1089,19 @@ local function LayEntry(item)
     local r = item.r
     P.item = item
     local name = ns.DisplayName(item.full)
-    local px = TitleSize(name)
+    local px = TitleSize(name, r.class ~= nil)
     for size, caps in pairs(P.titles) do if size ~= px then caps:SetShown(false) end end
     local t = Title(px)
     local n = G.name
     -- 3.9.0 (axis 793): a long name with its class tile in front would push the tile past the right page's safe
     -- edge (its frame sits 4 px outside x); the name then moves right just enough to keep the tile inside (mockup keeper, BookSafe on p2)
-    local w = t:Set(name, G.RCX, n.y, "m")
+    -- a one-side page's initial takes the side's ground (style guide 6k)
+    -- (art director: with a class tile in front, the tile is the title's mark, so no initial)
+    local ground = not item.offer and Grudge.Side(r) or nil
+    local opt = { bare = r.class ~= nil }
+    local w = t:Set(name, G.RCX, n.y, ground, nil, opt)
     if r.class and G.RCX - w / 2 - n.tile < Book.SAFE.R[1] + 4 then
-        w = t:Set(name, Book.SAFE.R[1] + 4 + n.tile + math.ceil(w / 2), n.y, "m")
+        w = t:Set(name, Book.SAFE.R[1] + 4 + n.tile + math.ceil(w / 2), n.y, ground, nil, opt)
     end
     P.title, P.titlePx = t, px
     if r.class then

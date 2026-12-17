@@ -35,7 +35,8 @@ local G = {
     kicker = { y = 98, px = 12, track = 1.2, rule = 40, gap = 12, dy = -4 },
     title = { y = 128, px = 25, ratio = 0.78, track = 0.6, orn = 141, half = 110 },
     welcome = { top = 172, px = 18, lh = 22, fig = 20, width = 406, lines = 3 },  -- 3 lines: ends by y 216
-    cap = { lines = 3, px = 80, x = 96, stem = 5, foot = 6 },
+    cap = { lines = 3, px = 80, x = 96, stem = 5, foot = 6,
+        gw = 30, gtop = 14, gfoot = 5, ggap = 6 },  -- the gilt initial's panel (6k)
     -- 3.8.5-test7 in game (Joe's shot 210827): the sharing hint took three
     -- lines, the last by the footer row; the picture 4 px and the key's foot
     -- 10 px higher give it room (Claude's call; wording and sizes kept)
@@ -369,10 +370,12 @@ end
 local function BuildLeft(L)
     P.kicker = Book.Caps(L, "friz", G.kicker.px, FADED, { track = G.kicker.track })
     P.kickerRules = { Book.Rule(L, 0, 1, 0, RUBRIC, 0.55), Book.Rule(L, 0, 1, 0, RUBRIC, 0.55) }
-    P.title = Book.Caps(L, "morph", G.title.px, RUBRIC, { ratio = G.title.ratio, track = G.title.track, shadow = SHADOW })
+    -- the tab's opener: gilt-edged title, the welcome under an illuminated initial (6k)
+    P.title = Book.GiltCaps(L, G.title.px, G.title.ratio, G.title.track)
     Book.Ornament(L, G.CX, G.title.orn, G.title.half)
     P.cap = Str(L, "morph", G.cap.px, RUBRIC)
     Book.Shadow(P.cap, SHADOW)
+    P.initial = Book.Initial(L, "tall")
     P.words, P.figs = {}, {}
 
     -- the plate under the picture and its key (3.9.0)
@@ -560,12 +563,20 @@ end
 local function LayOne(text)
     local wg, cg = G.welcome, G.cap
     local letter = text:sub(1, 1)
-    Set(P.cap, letter:upper())
-    Put(P.cap, cg.x, wg.top + (cg.lines - 1) * wg.lh, "l")
-    local cw = Wpx(P.cap)
     local ind = {}
-    for i = 1, cg.lines - 1 do ind[i] = (Book.STEM[letter:upper()] or 1) * cw + cg.stem end
-    ind[cg.lines] = cw + cg.foot
+    if Book.FX.gilt then
+        P.cap:Hide()
+        P.initial:Set(letter, cg.x, wg.top - cg.gtop, cg.x + cg.gw, wg.top + (cg.lines - 1) * wg.lh + cg.gfoot)
+        for i = 1, cg.lines do ind[i] = cg.gw + cg.ggap end
+    else
+        P.initial:Hide()
+        P.cap:Show()
+        Set(P.cap, letter:upper())
+        Put(P.cap, cg.x, wg.top + (cg.lines - 1) * wg.lh, "l")
+        local cw = Wpx(P.cap)
+        for i = 1, cg.lines - 1 do ind[i] = (Book.STEM[letter:upper()] or 1) * cw + cg.stem end
+        ind[cg.lines] = cw + cg.foot
+    end
     local function Wide(pc) return pc[2] and Measure("garb", wg.fig, pc[1]) + 1 or Measure("friz", wg.px, pc[1]) end
     local sp = Measure("friz", wg.px, " ")
     local x1 = G.L0 + wg.width

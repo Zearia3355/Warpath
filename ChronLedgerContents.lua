@@ -326,7 +326,7 @@ local function Build(F)
     P = { cards = {} }
     LG.CONTENTS.P = P
     local Head = ns.ChronBattle.Head     -- the BGs tab's heading: kicker above, title, ornament
-    P.headL = Head(F.L, CX, G.head)
+    P.headL = Head(F.L, CX, G.head, nil, true)    -- the Ledger's opener: gold leaf (6k)
     P.headR = Head(F.R, RCX, G.head)
     for i = 1, #LG.CHAPTERS do P.cards[i] = Card.New(i <= 4 and F.L or F.R, i) end
 end

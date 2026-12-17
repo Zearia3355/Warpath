@@ -42,7 +42,8 @@ local G = {
     -- ran a long night's map over the footer, Friz being wider in game);
     -- the cap is still two leadings and a cap height tall: 72 (was 80)
     prose = { gap = 40, px = 16, lh = 20 },
-    cap = { lines = 3, px = 72, x = 96, stem = 5, foot = 6 },
+    cap = { lines = 3, px = 72, x = 96, stem = 5, foot = 6,
+        gw = 30, gtop = 14, gfoot = 5, ggap = 6 },  -- the gilt initial's panel (6k)
     -- the route map (camp.py map_region): 372 wide, from 4 px under the
     -- prose but never above y 470, down to 652; a crop of the world map
     -- round the route (a margin of 44 layer px, 66 up and down, at least
@@ -153,10 +154,12 @@ local function BuildLeft(L)
     P.dateRules = { Book.Rule(L, 0, 1, 0, RUBRIC, 0.55), Book.Rule(L, 0, 1, 0, RUBRIC, 0.55) }
     P.title = {}
     for i = 1, 2 do
-        P.title[i] = Book.Caps(L, "morph", G.title.px, RUBRIC, { ratio = G.title.ratio, track = G.title.track, shadow = SHADOW })
+        -- a campaign's title is a chapter opener: gilt-edged rubric (style guide 6k)
+        P.title[i] = Book.GiltCaps(L, G.title.px, G.title.ratio, G.title.track)
     end
     P.cap = Str(L, "morph", G.cap.px, RUBRIC)
     Book.Shadow(P.cap, SHADOW)
+    P.initial = Book.Initial(L, "tall")     -- the illuminated drop cap (6k)
     P.lines, P.hovers = {}, {}
     P.map = CreateFrame("Frame", nil, L)
     P.map:SetAllPoints(L)
@@ -518,6 +521,22 @@ local function LayChronicle(w, top, maxLines, runs)
     local first = runs[1] and runs[1].text or ""
     local letter = first:sub(1, 1)
     local lh = G.prose.lh
+    if Book.FX.gilt then
+        -- the illuminated initial: a panel from the first line's capitals to
+        -- under the last line it sits beside; those lines start after it
+        P.cap:Hide()
+        local c = G.cap
+        local x1 = c.x + c.gw
+        if letter ~= "" then
+            P.initial:Set(letter, c.x, top - c.gtop, x1, top + (c.lines - 1) * lh + c.gfoot, nil, P.L)
+        else
+            P.initial:Hide()
+        end
+        local indents = {}
+        for i = 1, c.lines do indents[i] = letter ~= "" and (c.gw + c.ggap) or 0 end
+        return LayProse(runs, top, indents, maxLines)
+    end
+    P.initial:Hide()
     Set(P.cap, letter:upper())
     Put(P.cap, G.cap.x, top + (G.cap.lines - 1) * lh, "l", P.L)
     P.cap:SetShown(letter ~= "")

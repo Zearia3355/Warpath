@@ -619,16 +619,19 @@ end
 -- its left when given.
 local Head = {}
 Head.__index = Head
-function BG.Head(parent, cx, y, crest)
-    local h = setmetatable({ cx = cx, y = y }, Head)
+-- gilt: a chapter opener (the tab's first title), in gold leaf (6k)
+function BG.Head(parent, cx, y, crest, gilt)
+    local h = setmetatable({ cx = cx, y = y, gilt = gilt }, Head)
     h.kick = Book.Caps(parent, "friz", 11, FADED, { track = 1.0 })
-    h.title = Book.TitleCaps(parent, 25)
+    h.title = gilt and Book.GiltTitle(parent, 25) or Book.TitleCaps(parent, 25)
     Book.Ornament(parent, cx, y + 13, 110)
     if crest then h.crest = BG.Crest(parent) end
     return h
 end
 function Head:Set(title, kick, side)
-    local w = self.title:Set(title, self.cx, self.y, "m")
+    -- under a kicker the gilt initial is 4 px smaller, to keep clear of its line at y - 24
+    local w = self.gilt and self.title:Set(title, self.cx, self.y, nil, nil, { tight = kick ~= nil })
+        or self.title:Set(title, self.cx, self.y, "m")
     for _, l in ipairs(self.kick.letters) do l:Hide() end
     -- 3.9.0 (Joe, 2026-12-16): at y - 30 the kicker sat on the page's printed border line (y 92), which read
     -- as a line running through the words; y - 24 clears it, as the Campaigns date line does
@@ -702,7 +705,7 @@ local function Build1(F)
     P1 = { art = {}, cards = {}, acq = {}, notes = {} }
     BG.P1 = P1
     P1.emblem = Book.Emblem(L, "blades")
-    P1.head = BG.Head(L, CX, G1.head)
+    P1.head = BG.Head(L, CX, G1.head, nil, true)    -- the tab's opener: gold leaf (6k)
     P1.glance, P1.bests = {}, {}
     for i = 1, 12 do P1.glance[i] = BG.Tile(L) end
     P1.bestCtx = {}

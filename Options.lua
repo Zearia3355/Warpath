@@ -1219,7 +1219,7 @@ end
 -- top-left is the book's, as Book.X/Y expect).
 local function Build(L, R)
     P.L, P.R = L, R
-    P.title = Caps(L, G.head.px, RUBRIC, SHADOW)
+    P.title = Book.GiltTitle(L, G.head.px, 0.78, 0.028 * G.head.px)    -- the tab's opener: gold leaf (6k)
     Book.Ornament(L, G.CX, G.head.orn, G.head.half)
     P.subline = Str(L, "gari", G.subline.px, FADED)
     Set(P.subline, "Shared by all your characters. Changes apply at once.")
@@ -1240,7 +1240,7 @@ end
 
 function P.Render()
     if not P.rows then return end
-    P.title:Set("Settings", G.CX, G.head.y, "m")
+    P.title:Set("Settings", G.CX, G.head.y)
     Put(P.subline, G.CX, G.subline.y, "m")
     for _, row in ipairs(P.rows) do LayRow(row) end
     P.head:Set(SectionName(P.section) or "", G.RCX, G.head.y, "m")

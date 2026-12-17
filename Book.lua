@@ -234,15 +234,17 @@ Caps.__index = Caps
 function Book.Caps(parent, face, px, col, opt)
     opt = opt or {}
     return setmetatable({ parent = parent, face = face, px = px, col = col, letters = {},
-        ratio = opt.ratio or 1, track = opt.track or 0, shadow = opt.shadow, layer = opt.layer }, Caps)
+        ratio = opt.ratio or 1, track = opt.track or 0, shadow = opt.shadow, layer = opt.layer,
+        sub = opt.sub, deco = opt.deco }, Caps)
 end
 
 function Caps:Str(i, px)
     local l = self.letters[i]
     if not l or l.bpx ~= px then
         if l then l:Hide() end
-        l = Book.Str(self.parent, self.face, px, self.col, self.layer)
+        l = Book.Str(self.parent, self.face, px, self.col, self.layer, self.sub)
         if self.shadow then Book.Shadow(l, self.shadow) end
+        if self.deco then l.btwin = true end   -- a gilt edge's copy: not text of its own
         l.bcaps = self          -- one line for the spacing check (BookSpacing)
         self.letters[i] = l
     end
@@ -1302,6 +1304,177 @@ end
 Book.STEM = { A = 0.758, B = 0.887, C = 0.966, D = 0.955, E = 0.917, F = 0.933, G = 0.881, H = 0.970, I = 0.903,
     J = 0.935, K = 0.952, L = 0.583, M = 0.975, N = 0.970, O = 0.940, P = 0.959, Q = 0.940, R = 0.842, S = 0.878,
     T = 0.981, U = 0.984, V = 0.984, W = 1, X = 0.981, Y = 1, Z = 0.943 }
+
+
+---------------------------------------------------------------------------
+-- Gold-leaf titles (3.9.0, style guide 6k; Joe picked concept A+B, variant
+-- 2, 2026-12-17). Only chapter openers carry gold: each tab's first title,
+-- a campaign's title and a one-side page's name. The first letter is an
+-- illuminated initial (a gilt letter on a tinted ground inside a gilt
+-- fillet; the ground is rubric, or the side's colour on a page about one
+-- side). The rest stays rubric small caps, edged with gilt leaf. Every
+-- other heading stays plain rubric.
+---------------------------------------------------------------------------
+if Book.FX.gilt == nil then Book.FX.gilt = true end
+Book.LEAF = { light = { 240, 204, 112 }, face = { 206, 156, 58 }, deep = { 120, 76, 16 }, edge = { 70, 40, 8 } }
+Book.GILT_GROUND = { house = { 122, 31, 15 }, Alliance = { 30, 52, 116 }, Horde = { 128, 22, 14 } }
+-- the gilt edge: copies of the title one px round the rubric face, lit from
+-- the top left, and a dark-red keyline under them where the shadow was
+local LEAF_RING = { { -1, -1, "light" }, { 0, -1, "light" }, { 1, -1, "face" }, { -1, 0, "light" },
+    { 1, 0, "deep" }, { -1, 1, "face" }, { 0, 1, "deep" }, { 1, 1, "deep" } }
+local LEAF_KEY = { { 2, 2 }, { 2, 1 }, { 1, 2 } }
+-- Art/book/gilt.tga (512 x 128, tools/art/gilt.py): the initial's ground
+-- (grey 0.70, penwork lighter; tinted by vertex colour) and its frame
+local GT, GROUND_GREY = 512, 0.70
+local GILT_CELL = { sq = { ground = 0, frame = 128, w = 128 }, tall = { ground = 256, frame = 320, w = 64 } }
+Book.GILT_CAP = 0.66      -- Morpheus' capital height as a share of its px
+
+local GiltCaps = {}
+GiltCaps.__index = GiltCaps
+function Book.GiltCaps(parent, px, ratio, track)
+    local g = setmetatable({ ring = {}, key = {}, px = px }, GiltCaps)
+    local function C(col, sub, deco, shadow)
+        return Book.Caps(parent, "morph", px, col, { ratio = ratio or 0.78, track = track or 0.6,
+            layer = "OVERLAY", sub = sub, deco = deco, shadow = shadow })
+    end
+    for i = 1, #LEAF_KEY do g.key[i] = C(Book.SHADOW, 1, true) end
+    for i, r in ipairs(LEAF_RING) do g.ring[i] = C(Book.LEAF[r[3]], 2, true) end
+    g.face = C(Book.RUBRIC, 3)
+    g.plain = C(Book.RUBRIC, 3, false, Book.SHADOW)   -- Book.FX.gilt off: the plain title
+    g.letters = g.face.letters
+    return g
+end
+function GiltCaps:Set(text, x, y, align, rel, ox, oy)
+    local on = Book.FX.gilt
+    -- a caller may shrink the title (.px), as Campaigns does a long zone's line
+    for _, c in ipairs(self.key) do c.px = self.px end
+    for _, c in ipairs(self.ring) do c.px = self.px end
+    self.face.px, self.plain.px = self.px, self.px
+    local w = (on and self.face or self.plain):Set(text, x, y, align, rel, ox, oy)
+    for i, k in ipairs(LEAF_KEY) do self.key[i]:Set(text, x + k[1], y + k[2], align, rel, ox, oy) self.key[i]:SetShown(on) end
+    for i, r in ipairs(LEAF_RING) do self.ring[i]:Set(text, x + r[1], y + r[2], align, rel, ox, oy) self.ring[i]:SetShown(on) end
+    self.face:SetShown(on)
+    self.plain:SetShown(not on)
+    self.letters = (on and self.face or self.plain).letters
+    self.width, self.x0, self.text = w, (on and self.face or self.plain).x0, text
+    return w
+end
+function GiltCaps:SetShown(on)
+    local g = Book.FX.gilt
+    for _, c in ipairs(self.key) do c:SetShown(on and g) end
+    for _, c in ipairs(self.ring) do c:SetShown(on and g) end
+    self.face:SetShown(on and g)
+    self.plain:SetShown(on and not g)
+end
+function GiltCaps:Hide() self:SetShown(false) end
+function GiltCaps:Show() self:SetShown(true) end
+
+-- The illuminated initial. form "sq" (a title's) or "tall" (the Campaigns
+-- prose drop cap). :Set(letter, x0, y0, x1, y1, ground, rel) fills the box.
+local Initial = {}
+Initial.__index = Initial
+function Book.Initial(parent, form)
+    local i = setmetatable({ form = form or "sq", parent = parent }, Initial)
+    local c = GILT_CELL[i.form]
+    i.ground = parent:CreateTexture(nil, "ARTWORK", nil, 5)
+    i.ground:SetTexture(Book.ART .. "gilt")
+    i.ground:SetTexCoord(c.ground / GT, (c.ground + c.w) / GT, 0, 1)
+    i.frame = parent:CreateTexture(nil, "ARTWORK", nil, 6)
+    i.frame:SetTexture(Book.ART .. "gilt")
+    i.frame:SetTexCoord(c.frame / GT, (c.frame + c.w) / GT, 0, 1)
+    -- the gilt letter: its dark edge, a lit rim, the leaf
+    i.str = {}
+    for k, s in ipairs({ { Book.LEAF.edge, 1, 1 }, { Book.LEAF.light, -1, -1 }, { Book.LEAF.face, 0, 0 } }) do
+        local fs = Book.Str(parent, "morph", 20, s[1], "OVERLAY", 4 + k)
+        fs.btwin = k < 3 or nil
+        i.str[k] = { fs = fs, dx = s[2], dy = s[3] }
+    end
+    return i
+end
+-- baseline: set the letter on it (a title's versal shares the title's baseline);
+-- nil centres it in the box (the prose initial).
+function Initial:Set(letter, x0, y0, x1, y1, ground, rel, baseline)
+    local col = Book.GILT_GROUND[ground or "house"] or Book.GILT_GROUND.house
+    local r, g, b = Book.RGB(col)
+    Book.Box(self.ground, x0, y0, x1, y1, rel)
+    self.ground:SetVertexColor(math.min(1, r / GROUND_GREY), math.min(1, g / GROUND_GREY), math.min(1, b / GROUND_GREY), 1)
+    Book.Box(self.frame, x0, y0, x1, y1, rel)
+    local w, h = x1 - x0, y1 - y0
+    local capH = self.form == "tall" and math.min(h, w * 1.6) * 0.62 or (baseline and (baseline - y0 - 3) or math.min(h, w) * 0.60)
+    local px = math.floor(capH / Book.GILT_CAP + 0.5)
+    -- a wide capital (T, M, W) keeps inside the fillet: 78% of the box at most
+    while px > 8 and Book.Measure("morph", px, letter:upper()) > w * 0.78 do px = px - 1 end
+    capH = px * Book.GILT_CAP
+    local base = baseline or (y0 + (h + capH) / 2)
+    for _, s in ipairs(self.str) do
+        Book.Face(s.fs, "morph", px)
+        s.fs:SetText(letter:upper())
+        Book.Put(s.fs, (x0 + x1) / 2 + s.dx, base + s.dy, "m", rel)
+    end
+    self.letter, self.x0, self.x1 = letter, x0, x1
+    self:SetShown(true)
+end
+function Initial:SetShown(on)
+    self.ground:SetShown(on) self.frame:SetShown(on)
+    for _, s in ipairs(self.str) do s.fs:SetShown(on) end
+end
+function Initial:Hide() self:SetShown(false) end
+
+-- A chapter opener's title: the initial, then the rest in gilt-edged rubric,
+-- centred as a whole on cx, baseline y. The initial's box is px + 3 square,
+-- its foot 5 px under the baseline (at 25 px its top, y - 23, clears the
+-- book's printed border at y 92). ground: nil (rubric) or a side name.
+-- Returns the whole width; .x0 is its left edge. With Book.FX.gilt off it
+-- is the plain rubric title.
+local Title = {}
+Title.__index = Title
+Book.GILT_GAP, Book.GILT_FOOT = 2, 5
+function Book.GiltTitle(parent, px, ratio, track)
+    -- the initial first, so the title's strings read in order (tests, tooltips)
+    local init = Book.Initial(parent, "sq")
+    local t = setmetatable({ px = px, init = init, caps = Book.GiltCaps(parent, px, ratio, track) }, Title)
+    t.letters = t.caps.letters
+    return t
+end
+-- opt.tight: under a kicker (its line at y - 24), a px - 1 box whose top keeps
+-- 5 px of clear paper under it. opt.bare: no initial, only the gilt edge (a
+-- grudge whose class tile already marks the title).
+function Title:Set(text, cx, y, ground, rel, opt)
+    text = text or ""
+    opt = opt or {}
+    if not Book.FX.gilt or opt.bare or text == "" then
+        self.init:Hide()
+        local w = self.caps:Set(text, cx, y, "m", rel)
+        self.letters, self.width, self.x0, self.text = self.caps.letters, w, self.caps.x0, text
+        return w
+    end
+    local first, rest = text:match("^([%z\1-\127\194-\244][\128-\191]*)(.*)$")
+    -- the versal: it shares the title's baseline, rises above its capitals
+    -- and drops 5 px under the line; the rest of the word tucks in 2 px after it
+    local side = math.floor(self.px + (opt.tight and -1 or 3))
+    local foot, gap = Book.GILT_FOOT, Book.GILT_GAP
+    local rw = self.caps:Set(rest, 0, y, "l", rel)
+    local w = side + gap + rw
+    local left = math.floor(cx - w / 2 + 0.5)
+    self.init:Set(first, left, y + foot - side, left + side, y + foot, ground, rel, y)
+    self.caps:Set(rest, left + side + gap, y, "l", rel)
+    self.letters, self.width, self.x0, self.text = self.caps.letters, w, left, text
+    return w
+end
+function Title:SetShown(on)
+    self.caps:SetShown(on)
+    if on and Book.FX.gilt then self.init:SetShown(true) else self.init:Hide() end
+end
+function Title:Hide() self:SetShown(false) end
+function Title:Show() self:SetShown(true) end
+
+-- Book.Heading for a chapter opener: the gilt title and the ornament.
+function Book.GiltHeading(parent, text, cx, y, px, orn, half, ground)
+    local h = Book.GiltTitle(parent, px)
+    h:Set(text, cx, y, ground)
+    h.orn = Book.Ornament(parent, cx, y + (orn or 13), half or 100)
+    return h
+end
 
 ---------------------------------------------------------------------------
 -- Words

@@ -283,7 +283,7 @@ local function Build(book)
     local I = CreateFrame("Frame", nil, L) I:SetAllPoints(L)
     local IR = CreateFrame("Frame", nil, R) IR:SetAllPoints(R)
     P.I, P.IR = I, IR
-    P.head = BG.Head(I, CX, G.head)
+    P.head = BG.Head(I, CX, G.head, nil, true)    -- the tab's opener: gold leaf (6k)
     local s = G.stats
     P.sheet = Book.Sheet(I, s, { s[1] + 6, s[2] + 30, s[3] - 16, s[4] - 4 }, { s[3] - 9, s[2] + 8, s[4] - 8 })
     P.sheet:SetContent(0)

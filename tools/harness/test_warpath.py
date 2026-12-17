@@ -3683,16 +3683,18 @@ class CampaignsPage(unittest.TestCase):
             r = self.rec(f"{P}.title[{i}].letters[1]")
             self.near(r["baseline"], y, f"title line {i}")
             self.near(r["box"][0] + self.wow.eval(f"{P}.title[{i}].width") / 2, cx, f"title line {i} centred")
-        cap = self.rec(f"{P}.cap")
-        self.near(cap["baseline"], 282, "drop cap on the third line (242 + 2 x 20)")
-        self.near(cap["box"][0], self.G("cap.x"), "drop cap's left")
+        # 3.9.0 (gold-leaf titles, 6k): the drop cap is an illuminated initial, a
+        # panel from cap.x running to 5 px under the third line; all three lines start after it
+        fr = self.rec(f"{P}.initial.frame")
+        self.near(fr["box"][0], self.G("cap.x"), "initial's left")
+        self.near(fr["box"][3], 282 + self.G("cap.gfoot"), "initial's foot under the third line (242 + 2 x 20)")
         line1 = self.rec(f"{P}.lines[1]")
         self.near(line1["baseline"], 242, "the prose's first line")
-        capw = self.wow.eval(f"{P}.cap:GetStringWidth()") * 1.2
-        self.near(line1["box"][0], 96 + 0.583 * capw + 5, "line 1 tucked to the L's stem")
+        after = self.G("cap.x") + self.G("cap.gw") + self.G("cap.ggap")
+        self.near(line1["box"][0], after, "line 1 starts after the initial")
         third = [r for r in self.painter.records if r["kind"] == "text" and abs((r.get("baseline") or 0) - 282) < 0.5
                  and 100 < r["box"][0] < 200]
-        self.near(min(r["box"][0] for r in third), 96 + capw + 6, "line 3 clears the foot")
+        self.near(min(r["box"][0] for r in third), after, "line 3 clears the initial")
         # 3.8.5-test7 (camp.py map_region): 372 wide, centred on CX, from 4 px
         # under the prose but never above 470, down to 652; this night spans
         # both continents, so it's the whole world, 180 tall at most
@@ -3957,9 +3959,10 @@ class CampaignsPage(unittest.TestCase):
         self.assertEqual(baselines[0], 242)
         for a, b in zip(baselines, baselines[1:]):
             self.assertAlmostEqual(b - a, 20, places=3)
-        # the sunk cap: two leadings and a cap height, so three lines tall
-        self.assertEqual(self.wow.eval(f"{P}.cap.bpx"), 72)
-        self.near(self.rec(f"{P}.cap")["baseline"], 242 + 2 * 20, "the cap's foot on the third line")
+        # 3.9.0 (gold-leaf titles, style guide 6k): the illuminated initial's panel
+        # runs from the first line's capitals to 5 px under the third line
+        self.assertEqual(self.wow.eval(f"{P}.initial.letter"), "L")
+        self.near(self.rec(f"{P}.initial.frame")["box"][3], 242 + 2 * 20 + 5, "the panel's foot under the third line")
 
     def test_a_night_too_long_keeps_the_map_in_place_and_clear(self):
         # The chronicler sums up a long night itself ("There was more
@@ -4032,7 +4035,7 @@ class CampaignsPage(unittest.TestCase):
         self.assertEqual(w.eval(f"{self.P}.written.title[1]"), "From Searing Gorge")
         self.assertEqual(w.eval(f"{self.P}.written.title[2]"), "to Dustwallow Marsh")
         self.assertTrue(self.date_text().startswith("WEDNESDAY, NOVEMBER 25  ·  A SKIRMISH"), self.date_text())
-        self.assertEqual(w.eval(f"{self.P}.cap:GetText()"), "L")
+        self.assertEqual(w.eval(f"{self.P}.initial.letter"), "L")    # the illuminated initial (6k)
         self.assertEqual(w.eval(f"{self.P}.lines[1]:GetText()"), "ethality", "the cap's letter leaves the prose")
         # names are their own strings, in their class's ink with no shadow (3.8.5-test7)
         found = w.eval(f"""(function() for _, fs in ipairs({self.P}.lines) do
@@ -4441,7 +4444,8 @@ class GrudgesPage(unittest.TestCase):
         P = self.P
         h = self.rec(f"{P}.head.letters[1]")
         self.near(h["baseline"], 120, "Grudges")
-        self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 299, "heading centred (3.9.0 axis)")
+        # 3.9.0 (6k): the gilt initial and the rest centre as a whole (.x0 is the initial's left)
+        self.near(self.wow.eval(f"{P}.head.x0") + self.wow.eval(f"{P}.head.width") / 2, 299, "heading centred (3.9.0 axis)")
         k = self.rec(f"{P}.kicker.caps.letters[1]")
         self.near(k["baseline"], 158, "kicker")
         # this kicker is too wide for its rules inside the page: they go
@@ -4524,7 +4528,7 @@ class GrudgesPage(unittest.TestCase):
         self.near(port["box"][0], max(594, int(793 - width / 2 - 40)) - 3, "tile 40 px before the name, kept inside the safe edge", 1.5)
         self.near(port["box"][1], 124 - 27 - 3, "tile top")
         who = self.rec(f"{P}.who")
-        self.near(who["baseline"], 167, "who")
+        self.near(who["baseline"], 171, "who (4 px more under the side strip, Joe 2026-12-17)")
         self.near((who["box"][0] + who["box"][2]) / 2, 793, "who centred (3.9.0 axis)")
         self.near(self.rec(f"{P}.since.caps.letters[1]")["baseline"], 190, "held since")
         for i in range(1, 5):
@@ -4669,6 +4673,7 @@ class GrudgesPage(unittest.TestCase):
                   if self.shown(f"{P}.lines[{i}]") and self.shown(f"{P}.lines[{i}].wash")]
         self.assertTrue(washed)
         self.assertEqual(set(washed), {"Thornhelm-Ironjaw"})
+        # (a grudge with a class tile takes no gilt initial: 6k)
         self.assertEqual(w.eval(f"{P}.title.letters[1]:GetText()"), "T")
 
     def test_a_name_in_the_log_chooses_that_grudge_and_scrolls_the_list(self):
@@ -4939,13 +4944,13 @@ class WarpathPage(unittest.TestCase):
         t = self.rec(f"{P}.title.letters[1]")
         self.near(t["baseline"], 128, "title")
         self.near(t["box"][0] + self.wow.eval(f"{P}.title.width") / 2, cx, "title centred")
-        cap = self.rec(f"{P}.cap")
-        self.near(cap["baseline"], 216, "the initial sunk three lines")
-        self.near(cap["box"][0], 96, "the initial's left")
+        # 3.9.0 (6k): the initial is illuminated, a panel the welcome's lines start after
+        fr = self.rec(f"{P}.initial.frame")
+        self.near(fr["box"][0], 96, "the initial's left")
+        self.near(fr["box"][3], 216 + 5, "the initial's foot under the third line")
         w1 = self.rec(f"{P}.words[1]")
         self.near(w1["baseline"], 172, "the welcome's first line")
-        capw = self.wow.eval(f"{P}.cap:GetStringWidth()") * 1.2
-        self.near(w1["box"][0], 96 + 1.0 * capw + 5, "line 1 tucked to the W's stem")
+        self.near(w1["box"][0], 96 + 30 + 6, "line 1 starts after the initial")
         self.assertLessEqual(self.wow.eval(f"{P}.welcomeEnd"), 216, "the welcome ends by y 216: three lines")
         fig = self.rec(f"{P}.figs[1]")
         self.assertEqual(self.wow.eval(f"{P}.figs[1]:GetText()"), "3.8.2")
@@ -5320,7 +5325,7 @@ class WarpathPage(unittest.TestCase):
         self.assertEqual(self.kicker(), f"VERSION {v.upper()}")
         self.assertEqual(w.eval(f"{self.P}.welcome"), "This is the chronicle of Lethality, kept by Warpath. On the world "
                          "map it draws the war as it is fought, in these marks.")
-        self.assertEqual(w.eval(f"{self.P}.cap:GetText()"), "T")
+        self.assertEqual(w.eval(f"{self.P}.initial.letter"), "T")    # the illuminated initial (6k)
         self.assertEqual(w.eval(f"{self.P}.words[1]:GetText()"), "his", "the initial's letter leaves the words")
 
     def test_one_new_release_is_singular(self):
@@ -6198,7 +6203,8 @@ class SettingsPage(unittest.TestCase):
         P = self.P
         t = self.rec(f"{P}.title.letters[1]")
         self.near(t["baseline"], 120, "heading")
-        self.near(t["box"][0] + self.wow.eval(f"{P}.title.width") / 2, 299, "heading centred (3.9.0 axis)")
+        # 3.9.0 (6k): the gilt initial and the rest centre as a whole (.x0 is the initial's left)
+        self.near(self.wow.eval(f"{P}.title.x0") + self.wow.eval(f"{P}.title.width") / 2, 299, "heading centred (3.9.0 axis)")
         self.near(self.rec(f"{P}.subline")["baseline"], 164, "subline")
         # 3.9.0 (Joe, 2026-12-16: Settings in the current look): the sections
         # are raised cards, What's New first (it opens the Warpath page), 58
@@ -7197,6 +7203,7 @@ class ArtTextures(unittest.TestCase):
             **{"etch-emb-%s.tga" % k: (256, 256) for k in ("skull", "blades", "horn", "banner", "shield")},
             # 3.9.0 Horde and Alliance flavour (sigils, title strips)
             "faction.tga": (512, 512),
+            "gilt.tga": (512, 128),         # 3.9.0 gold-leaf titles: the initial's ground and frame (6k)
             # 3.9.0 Battlegrounds pages (medals, laurels, field emblems)
             "medal.tga": (512, 128), "laurels.tga": (1024, 512), "fields.tga": (1024, 256),
             # the Dungeons tab (3.9.0): emblem atlas, tile and card tints, the feats' ring well
@@ -8208,7 +8215,10 @@ class LedgerContents(unittest.TestCase):
             self.assertIn(want, texts)
         # the headings are set in caps, a string a letter (Book.TitleCaps)
         joined = "".join(texts).upper()
-        self.assertIn("YOURWAR", joined)
+        # 3.9.0 (gold-leaf titles, 6k): the opener's first letter is its gilt initial,
+        # its own string drawn over the rest; the right page's title stays plain
+        self.assertIn("OURWAR", joined)
+        self.assertEqual(ev("ns.ChronLedger.CONTENTS.P.headL.title.init.letter"), "Y")
         self.assertIn("FOESANDFELLOWS", joined)
         # front matter: no count, no left arrow, the right arrow names The Tally
         self.assertFalse(ev(f"{F}.count:IsShown()"))
