@@ -1,5 +1,5 @@
 
--- Warpath 3.9.0-test17
+-- Warpath 3.9.0-test18
 -- Your war, inked on the map.
 --
 -- Map layers (/warpath layer <name> [on|off], or right-click the map button):
