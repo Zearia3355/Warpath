@@ -44,16 +44,16 @@ local G = {
     prose = { gap = 40, px = 16, lh = 20 },
     cap = { lines = 3, px = 72, x = 96, stem = 5, foot = 6,
         gw = 26, gtop = 14, gfoot = 5, ggap = 4 },  -- the gilt initial's panel (6k; at least gw wide, ggap to its word)
-    -- the route map (camp.py map_region): 372 wide, from 4 px under the
-    -- prose but never above y 470, down to 652; a crop of the world map
-    -- round the route (a margin of 44 layer px, 66 up and down, at least
-    -- 240 wide), or the whole world when the route spans more than 316.
-    -- A night without blood (the patrol): its lands from 10 px under the
-    -- prose, 0.84 as wide as tall (the mock's continent print).
-    -- A long night pushes the map down, its top never below 502 (so at
-    -- least 150 tall); past that the guard drops sentences.
-    map = { w = 392, top = 470, limit = 502, gap = 12, quiet = 12, bottom = 652, cx = 299, inset = 12, margin = 44, minW = 240, wide = 316,
-        tall = 0.84, world = 196, edge = 22, edgeY = 15 },
+    -- the route map: a crop of the world map round the route (a margin of
+    -- 44 layer px, 66 up and down, at least 240 wide). A long night pushes
+    -- the map down, its top never below 502 (so at least 150 tall); past
+    -- that the guard drops sentences.
+    -- 3.9.0 (Joe, 2026-12-16 23:57Z; test13 C6, style guide 6j): every
+    -- night's plate stands on y 652 and rises to 12 px under the prose
+    -- (top 0: no other cap), the crop zoomed to the route; only the world
+    -- print's own height stops it, and the paper above keeps the etching.
+    map = { w = 392, top = 0, limit = 502, gap = 12, quiet = 12, bottom = 652, cx = 299, inset = 12, margin = 44, minW = 240,
+        edge = 22, edgeY = 15 },
     head = { x = 793, y = 120, px = 25, orn = 133, half = 110 },
     share = Book.HeadCorner("right"),   -- inside the etched margin (style guide 6d)
     replay = Book.HeadCorner("left"),   -- Share's twin at the left of the right page
@@ -70,7 +70,10 @@ local G = {
     col = { 602, 969 },
     first = 168, row = 26, zone = 21, after = 18, folded = 30, tail = 10,
     empty = { emblem = 262, line = 358 },
-    reck = { head = 418, px = 23, orn = 431, half = 100, x0 = 616, x1 = 987, y = 458, lh = 26, dots = 6 },
+    -- 3.9.0 (test13 C4: the side's strip all but touched "Alliance put to the
+    -- axe" at the game's font): the swell 2 px higher and the rows 2 px lower,
+    -- so the strip's ink keeps 8 px over the first row; its last row at y 642
+    reck = { head = 418, px = 23, orn = 429, half = 100, x0 = 616, x1 = 987, y = 460, lh = 26, dots = 6 },
 }
 Page.GEOMETRY = G
 
@@ -668,14 +671,6 @@ Page.Route = Route
 -- margin, grown to the picture's shape and a least width, slid inside the
 -- layer (camp.py crop_around); the whole world (the design's crop, cut to
 -- the shape) when the route is too wide or there's nothing to place.
-local function WorldCrop(w, h)
-    local cw = CROP[3] - CROP[1]
-    local ch = cw * h / w
-    local cy = (CROP[2] + CROP[4]) / 2
-    local y0 = math.max(0, math.min(cy - ch / 2, LH - ch))
-    return { CROP[1], y0, CROP[3], y0 + ch }
-end
-
 local function Spread(pts)
     if #pts == 0 then return end
     local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
@@ -686,14 +681,26 @@ local function Spread(pts)
     return x0, y0, x1, y1
 end
 
-local function CropFor(pts, w, h)
+-- The land a route needs, in layer px: its stops and a margin round them
+-- (44 each side, 66 up and down, at least 240 wide), or the world print
+-- (CROP) for a night with no stops. 3.9.0 (test13 C5/C6): a route over both
+-- continents is zoomed to its stops too, not shown as the whole world.
+local function Need(pts)
     local M = G.map
     local x0, y0, x1, y1 = Spread(pts)
-    if not x0 or x1 - x0 > M.wide then return WorldCrop(w, h) end
-    local cw, ch = math.max(x1 - x0 + 2 * M.margin, M.minW), y1 - y0 + 3 * M.margin
+    if not x0 then
+        return CROP[3] - CROP[1], CROP[4] - CROP[2], (CROP[1] + CROP[3]) / 2, (CROP[2] + CROP[4]) / 2
+    end
+    return math.min(math.max(x1 - x0 + 2 * M.margin, M.minW), LW), math.min(y1 - y0 + 3 * M.margin, LH),
+        (x0 + x1) / 2, (y0 + y1) / 2
+end
+
+local function CropFor(pts, w, h)
+    local cw, ch, cx, cy = Need(pts)
     if cw / ch < w / h then cw = ch * w / h else ch = cw * h / w end
-    if cw > LW or ch > LH then return WorldCrop(w, h) end
-    local cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    -- never past the layer (MapSlot keeps the box's height inside it)
+    local f = math.min(1, LW / cw, LH / ch)
+    cw, ch = cw * f, ch * f
     local l = math.max(0, math.min(cx - cw / 2, LW - cw))
     local t = math.max(0, math.min(cy - ch / 2, LH - ch))
     return { l, t, l + cw, t + ch }
@@ -753,11 +760,22 @@ end
 -- A name on the map: Friz 14 in the map's label ink (test6's, the page's
 -- ink multiplied by the paper), no knock-out (a pale one read as a white
 -- outline at normal size).
+local LABEL_PAPER = { 238, 222, 186 }   -- the Atlas's halo paper (AtlasMap PAPER)
 local function Label(k)
     local m = P.mapPool
     local l = m.labels[k]
     if not l then
         l = { fs = Str(P.map, "friz", 14, MAP_LABEL, "OVERLAY", 2) }
+        -- 3.9.0 (test13, art director): the Atlas's paper halo (style guide
+        -- 10a), a soft oval that fades, never a box: over the print, under the
+        -- route's marks, so a name reads over the map's own lettering (the
+        -- continents' names grow with a one-zone route's zoom)
+        l.halo = P.map:CreateTexture(nil, "ARTWORK", nil, 0)
+        l.halo:SetTexture(ns.C.TEX_DOT)
+        l.halo:SetVertexColor(LABEL_PAPER[1] / 255, LABEL_PAPER[2] / 255, LABEL_PAPER[3] / 255)
+        l.halo:SetAlpha(0.95)
+        l.halo:AddMaskTexture(m.mask)
+        l.halo.bsoft = true
         m.labels[k] = l
     end
     return l
@@ -768,7 +786,7 @@ end
 -- left, above, below, then the diagonals, a step further out each round;
 -- else the place that breaks those least (test8: names sat on their own
 -- ring and on the road).
-local CLEAR = 3
+local CLEAR = 4         -- 3.9.0 (test13 C5): S6's 4 px, was 3
 local function NearRoad(bb, road)
     local r = CLEAR + 1           -- the dash is 2 px wide
     local a0, b0, a1, b1 = bb[1] - r, bb[2] - r, bb[3] + r, bb[4] + r
@@ -804,7 +822,7 @@ local function PlaceName(text, p, w, h, boxes, road, stops)
         end
     end
     local best, score
-    for _, gap in ipairs({ 13, 17, 22, 28, 35, 44, 54 }) do
+    for _, gap in ipairs({ 14, 17, 22, 28, 35, 44, 54 }) do
         local d = gap * 0.8
         local cands = { { p.x + gap, p.y + th / 2 }, { p.x - gap - tw, p.y + th / 2 }, { p.x - tw / 2, p.y - gap + 3 },
             { p.x - tw / 2, p.y + gap + th - 3 }, { p.x + d, p.y + d + th * 0.6 }, { p.x - d - tw, p.y + d + th * 0.6 },
@@ -847,20 +865,20 @@ end
 
 -- The picture's place: a fight's map from 4 px under the prose (never
 -- above 470), a quiet night's from 10 px under it; down to 652.
+-- 3.9.0 (test13 C6, style guide 6j: a picture grows to fill the open space
+-- down to the footer): the plate always stands on M.bottom and rises to
+-- 12 px under the prose; it stops only where the route's crop, zoomed to
+-- fit the box, would run off the world print (a wide route over both
+-- continents), and then the open paper is above it, under the prose.
 local function MapSlot(pts, after)
     local M = G.map
-    local x0, _, x1 = Spread(pts)
-    local world = not x0 or x1 - x0 > M.wide
-    -- a quiet night's picture rises to sit under its prose (the patrol mock;
-    -- Claude's call: the whole world too, when its lands span both)
-    local top = pts.fights and math.max(M.top, after + M.gap) or (after + M.quiet)
-    local w, h = M.w, M.bottom - top
-    if world then
-        h = math.min(h, M.world)
-    elseif not pts.fights then
-        w = math.min(M.w, math.floor(h * M.tall))
-    end
-    return top, w, h
+    local top = math.max(M.top, after + (pts.fights and M.gap or M.quiet))
+    local w = M.w
+    local inner = w - 2 * M.inset
+    local cw = Need(pts)
+    local most = math.floor(inner * LH / cw) + 2 * M.inset
+    local h = math.min(M.bottom - top, most)
+    return M.bottom - h, w, h
 end
 Page.MapSlot = MapSlot
 
@@ -928,7 +946,7 @@ local function LayMap(camp, after)
         if p.k + p.d > 0 then
             i = Stroke(i, p.x - 7, p.y - 7, p.x + 7, p.y + 7, 2.6, RED, x0, y0)
             i = Stroke(i, p.x - 7, p.y + 7, p.x + 7, p.y - 7, 2.6, RED, x0, y0)
-            boxes[#boxes + 1] = { p.x - 8, p.y - 8, p.x + 8, p.y + 8 }
+            boxes[#boxes + 1] = { p.x - 9, p.y - 9, p.x + 9, p.y + 9 }   -- the strokes' ink to 8.3
         else
             i = Dot(i, p.x, p.y, 2.4, RED, x0, y0)
             boxes[#boxes + 1] = { p.x - 3, p.y - 3, p.x + 3, p.y + 3 }
@@ -946,7 +964,9 @@ local function LayMap(camp, after)
         boxes[#boxes + 1] = { s.x - 12, s.y - 12, s.x + 12, s.y + 12 }
         local e = pts[#pts]
         local side = (#pts < 2 or pts[#pts - 1].x <= e.x) and 1 or -1
-        local fx = e.x + side * 9
+        -- 3.9.0 (test13 C5: the flag sat on Alterac's X): the pole stands
+        -- 4 px clear of the cross's ink (8.3 px out), 6 clear of a dot
+        local fx = e.x + side * ((e.k + e.d > 0) and 14 or 9)
         i = Stroke(i, fx, e.y + 2, fx, e.y - 22, 1.6, MAP_INK, x0, y0)
         for r = 0, 8 do       -- the pennant: (fx, y-22), (fx + 13 side, y-17.5), (fx, y-13)
             local d = 13 * (1 - math.abs(r + 0.5 - 4.5) / 4.5)
@@ -1001,6 +1021,11 @@ local function LayMap(camp, after)
             local lx, ly = PlaceName(text, p, w, h, boxes, road, pts)
             Set(l.fs, text)
             Put(l.fs, x0 + lx, y0 + ly, "l", P.L)
+            local tw = Book.Measure("friz", 14, text)
+            l.halo:ClearAllPoints()
+            l.halo:SetPoint("CENTER", P.L, "TOPLEFT", Book.X(x0 + lx + tw / 2), Book.Y(y0 + ly - 5))
+            l.halo:SetSize((tw + 20) / 1.2, 30 / 1.2)
+            l.halo:Show()
             P.mapStops[nl] = { name = text, x = x0 + p.x, y = y0 + p.y }
             P.mapLabelAt[nl] = { x0 + lx, y0 + ly }
             l.fs:Show()
@@ -1008,6 +1033,7 @@ local function LayMap(camp, after)
     end
     for q = nl + 1, #m.labels do
         m.labels[q].fs:Hide()
+        m.labels[q].halo:Hide()
     end
     P.mapRect = { x0, y0, x0 + w, y0 + h }
     P.mapCrop = crop

@@ -3700,10 +3700,10 @@ class CampaignsPage(unittest.TestCase):
                  and fr["box"][2] < r["box"][0] < 220]   # the gilt letter stands on this baseline too
         self.near(min(r["box"][0] for r in third), after, "line 3 clears the initial")
         # 3.8.5-test7 (camp.py map_region): 372 wide, centred on CX, from 4 px
-        # under the prose but never above 470, down to 652; this night spans
-        # both continents, so it's the whole world, 180 tall at most
+        # under the prose, down to 652 (test13 C6: it rises to 12 px under the prose)
+        # and its crop is zoomed to the route, both continents included
         self.near(self.wow.eval(f"{P}.mapRect[1]"), 115, "map left (3.9.0: inside its cardstock plate, inset 12 inside the double rule)")
-        self.near(self.wow.eval(f"{P}.mapRect[2]"), max(470, self.wow.eval(f"{P}.after") + 4) + 12, "map top (inside its plate, 12 px)")
+        self.near(self.wow.eval(f"{P}.mapRect[2]"), self.wow.eval(f"{P}.after") + 12 + 12, "map top: 12 px under the prose (test13 C6), inside its plate (12 px)")
         masked = self.rec(f"{P}.mapPool.tex[1]")
         self.assertIsNotNone(masked)
         self.near(self.wow.eval(f"{P}.mapRect[3]") - self.wow.eval(f"{P}.mapRect[1]"), 368, "map width (392 plate, 12 px in, inside the double rule)")
@@ -3737,7 +3737,7 @@ class CampaignsPage(unittest.TestCase):
         self.near(rh["baseline"], 418, "The Reckoning (3.9.0 deeds: two rows higher)")
         for i in range(1, 7):
             lab = self.rec(f"{P}.reck[{i}].label")
-            self.near(lab["baseline"], 458 + 26 * (i - 1), f"reckoning row {i}")
+            self.near(lab["baseline"], 460 + 26 * (i - 1), f"reckoning row {i}")
             self.near(lab["box"][0], 616, "reckoning label x")
             if self.wow.eval(f"{P}.reck[{i}].value:IsShown()"):
                 self.near(self.rec(f"{P}.reck[{i}].value.twin")["box"][2], 987, "value right edge (bold copy)")
@@ -3778,7 +3778,7 @@ class CampaignsPage(unittest.TestCase):
         # the spec's numbers, so a change to one has to be made in both
         spec = (Path(__file__).resolve().parents[2] / "docs" / "design" / "chronicle-campaigns.md").read_text(encoding="utf-8")
         for text in ("x 590-996, y 143-384", "x 597-989, y 152-366", "first zone line y 168",
-                     "y 458, 484, 510, 536, 562, 588, 614, 640", "never above y 470; foot y 652", "centred on CX, y 107",
+                     "y 460, 486, 512, 538, 564, 590, 616, 642", "from 12 px under the prose; foot y 652", "centred on CX, y 107",
                      "y 120; ornament y 133", "centred on CX, y 202", "first baseline y 242", "L0 = 96 to LR = 502, centre CX = 299"):
             with self.subTest(text=text):
                 self.assertIn(text, spec)
@@ -3787,7 +3787,7 @@ class CampaignsPage(unittest.TestCase):
         self.assertEqual([self.G(f"win[{i}]") for i in range(1, 5)], [597, 152, 989, 366])
         self.assertEqual((self.G("first"), self.G("date.y"), self.G("head.y"), self.G("head.orn")), (168, 107, 120, 133))
         self.assertEqual((self.G("map.w"), self.G("map.top"), self.G("map.bottom"), self.G("reck.y"), self.G("reck.lh")),
-                         (392, 470, 652, 458, 26))
+                         (392, 0, 652, 460, 26))
         self.assertEqual((self.G("L0"), self.G("LR"), self.G("CX")), (96, 502, 299))
         self.assertEqual((self.G("row"), self.G("zone"), self.G("after"), self.G("folded")), (26, 21, 18, 30))
 
@@ -3986,7 +3986,7 @@ class CampaignsPage(unittest.TestCase):
             self.assertIn("The first to fall was the", " ".join(r["text"] for r in self.prose_records()),
                           "the opening stays")
         finally:
-            w.run("ns.ChronCampaigns.GEOMETRY.map.top = 470 ns.ChronCampaigns.GEOMETRY.map.limit = 502 ns.Chron.Render()")
+            w.run("ns.ChronCampaigns.GEOMETRY.map.top = 0 ns.ChronCampaigns.GEOMETRY.map.limit = 502 ns.Chron.Render()")
 
     def test_a_long_date_fits_by_structure_never_by_size(self):
         """3.9.0 (art direction, 2026-12-16): the date keeps its size; its rules
@@ -4325,13 +4325,13 @@ class CampaignsRealData(unittest.TestCase):
         n, dropped, top, bottom, who, i = max(found)
         self.assertEqual(dropped, 0, f"{who} campaign {i}: real nights fit without dropping a word")
         self.assertLessEqual(242 + n * 20 + 4, top, f"{who} campaign {i} ({n} lines) ends above the map")
-        self.assertGreaterEqual(top, 470)
+        self.assertGreaterEqual(top, 242 + n * 20 + 4, "the map rises no higher than under the prose")
         self.assertLessEqual(bottom, 652, "the map clears the footer row")
 
 
     def test_map_names_clear_marks_counts_and_the_road_at_the_games_width(self):
         # test8: names sat on their own ring and on the road. Every name's
-        # ink keeps 3 px off every mark, count, other name and road dash.
+        # ink keeps 4 px (S6; test13 C5, was 3) off every mark, count, other name and road dash.
         root = os.environ.get("WARPATH_WTF")
         if not root:
             self.skipTest("set WARPATH_WTF to lay out real characters' maps")
@@ -4363,7 +4363,7 @@ class CampaignsRealData(unittest.TestCase):
                 # marks hold the names placed so far too: drop the boxes that are names
                 nmarks = wow.eval(f"{P}.nMarks") or len(marks)
                 marks = marks[:nmarks]
-                def clear(a, b, c=3):
+                def clear(a, b, c=4):
                     return a[2] + c <= b[0] or b[2] + c <= a[0] or a[3] + c <= b[1] or b[3] + c <= a[1]
                 for t, ink in names:
                     for m in marks:
