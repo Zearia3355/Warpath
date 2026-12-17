@@ -855,7 +855,6 @@ local function LayCard(c, f, y0, ch, ti)
     c.name:SetAlpha(dim and 0.7 or 1)
     Put(c.name, x, y0 + 26, "l")
     LG.Show(c.name, true)
-    if c.name.twin then c.name.twin:SetShown(not dim) end   -- to come: not set in bold
     c.hot.key = open and f.key or nil
     c.hot:EnableMouse(open and true or false)
     Book.Box(c.hot, g.x0, y0, g.x1, y1)
@@ -1034,7 +1033,7 @@ local function Render1(F)
     for i, e in ipairs(P1.bestCtx) do
         local m = bests[i][4]
         e.fs:SetShown(m ~= nil) e.hot:Hide()
-        -- with its bold twin: from a circle back to yours, the twin stayed (beta b9)
+        -- from a circle back to yours, the name stayed (beta b9)
         LG.Show(e.who, m ~= nil and W ~= nil)
         if m then
             local f = Battle.BY[m.bg]

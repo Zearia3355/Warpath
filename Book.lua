@@ -178,57 +178,20 @@ function Book.Shadow(fs, col)
     if col then r, g, b = RGB(col) end
     fs:SetShadowColor(r, g, b, 1)
     fs:SetShadowOffset(1 / 1.2, -1 / 1.2)
-    if fs.twin then Book.Shadow(fs.twin, col) end
 end
 
--- One screen pixel in fs's own units: the faux-bold twin's offset. The book
--- is drawn as if a UI unit were 1.2 px; on a real screen it rarely is (Joe's
--- 3.9.0 beta: at about 1.5 to 2 px a unit, the twin sat 1 to 2 screen px off
--- by turns, so thin strokes doubled, "Small" read "Smalll", and chosen labels
--- shimmered). Exactly one screen pixel thickens the strokes instead. Where
--- the screen size can't be read (the harness), the design's 1 px at 1.2.
-local function ScreenH()
-    if GetPhysicalScreenSize then return select(2, GetPhysicalScreenSize()) end
-    -- older clients: the chosen resolution, "2560x1440"
-    if GetCurrentResolution and GetScreenResolutions then
-        local r = select(GetCurrentResolution() or 0, GetScreenResolutions())
-        local h = type(r) == "string" and tonumber(r:match("%d+x(%d+)"))
-        if h then return h end
-    end
-end
--- The scale a string is drawn at. Not every client gives a font string
--- GetEffectiveScale (test14: chosen tabs still shimmered by turns, as if the
--- twin had kept its old 1/1.2 offset), so it's asked of the string's frame,
--- which always answers and which the string is drawn at.
-local function Scale(fs)
-    for _, o in ipairs({ fs, fs and fs.GetParent and fs:GetParent() }) do
-        if o and o.GetEffectiveScale then
-            local ok, k = pcall(o.GetEffectiveScale, o)
-            if ok and type(k) == "number" and k > 0 then return k end
-        end
-    end
-end
-function Book.Px1(fs)
-    local ok, h = pcall(ScreenH)
-    h = ok and tonumber(h) or nil
-    local k = Scale(fs)
-    if not h or h <= 0 or not k then return 1 / 1.2 end
-    return 768 / h / k
-end
-
--- Faux bold: the same string again 1 screen px to the right.
+-- Bold: a string that reads as bold. Until 3.9.0 this drew the string a
+-- second time ("the twin") one screen pixel to the right, a faux bold. In
+-- game the client snaps each copy to the pixel grid on its own, so the twin
+-- landed 1 or 2 screen px over by turns, whatever offset we asked for
+-- (test13 to test16: "Smalll", "Kalimdor", "Medium", "Knight falls" doubled
+-- with a gap; three offset fixes in a row, none held). There is no second
+-- copy any more: a Friz string marked bold draws once, in its own weight,
+-- and the figures and names that want weight use EB Garamond Bold (garb),
+-- a real bold face. Nothing in the book may draw a string twice to thicken
+-- it (BookFonts.test_no_string_is_drawn_twice guards it).
 function Book.Bold(fs)
-    -- GetDrawLayer returns the layer and its sublevel: passing both straight
-    -- on put the sublevel where the template goes ('inherited node "0"',
-    -- which broke 3.8.5-test1's Campaigns page in game)
-    local layer, sub = fs:GetDrawLayer()
-    local twin = fs:GetParent():CreateFontString(nil, layer, nil, sub)
-    Book.Face(twin, fs.bface, fs.bpx)
-    twin:SetTextColor(fs:GetTextColor())
-    twin:SetShadowOffset(0, 0)
-    twin:SetWordWrap(false)
-    twin.btwin = true           -- the faux bold's second pass, not a string of its own
-    fs.twin = twin
+    fs.bbold = true
     return fs
 end
 
@@ -241,13 +204,11 @@ end
 
 function Book.Set(fs, text)
     fs:SetText(text)
-    if fs.twin then fs.twin:SetText(text) end
 end
 
 function Book.Color(fs, col)
     local r, g, b = RGB(col)
     fs:SetTextColor(r, g, b)
-    if fs.twin then fs.twin:SetTextColor(r, g, b) end
 end
 
 -- Width in render px, as the client measures it.
@@ -268,11 +229,6 @@ function Book.Put(fs, x, y, align, rel, ox, oy)
     fs:SetPoint(POINT[align], rel, "TOPLEFT", Book.X(x, ox), Book.Y(top, oy))
     fs:SetJustifyH(JUST[align])
     fs.bx, fs.by = x, y
-    if fs.twin then
-        fs.twin:ClearAllPoints()
-        fs.twin:SetPoint(POINT[align], rel, "TOPLEFT", Book.X(x, ox) + Book.Px1(fs), Book.Y(top, oy))
-        fs.twin:SetJustifyH(JUST[align])
-    end
 end
 
 -- Measuring in a face without a visible string: one hidden string per face
@@ -749,7 +705,6 @@ Book.N2 = Book.ClassInk      -- the old name, for pages not yet moved over
 function Book.NameColor(fs, class)
     Book.Color(fs, Book.ClassInk(class) or Book.INK)
     fs:SetShadowOffset(0, 0)
-    if fs.twin then fs.twin:SetShadowOffset(0, 0) end
 end
 
 -- Names and class words in class ink, everywhere in the book (Joe,

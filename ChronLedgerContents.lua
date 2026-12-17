@@ -162,7 +162,6 @@ local function FitText(fs, words, room, face, px, min)
     if type(words) ~= "table" then words = { words } end
     for size = px, min, -1 do
         Book.Face(fs, face, size)
-        if fs.twin then Book.Face(fs.twin, face, size) end
         for k = (size == px and 1 or #words), #words do
             Set(fs, Book.InkWords(words[k]))     -- the reader and class words in class ink (1c)
             if Book.Wpx(fs) <= room then return words[k] end

@@ -652,8 +652,8 @@ local function BuildNote(E)
     box:SetScript("OnEditFocusLost", Done)
 end
 
--- An account row: label, leader dots, value (EB Garamond Bold ink, bold
--- twin; the last-seen row's value italic).
+-- An account row: label, leader dots, value (EB Garamond Bold ink; the
+-- last-seen row's value italic).
 local function AcctRow(E, italic)
     local a = { label = Str(E, "friz", 18, INK), dots = NewSpans(E, "ARTWORK") }
     a.value = italic and Str(E, "gari", 18, INK) or Book.Bold(Str(E, "garb", 21, INK))
@@ -877,8 +877,8 @@ local function LayTally(r, rr, x, y)
     local quiet = r.item.offer ~= nil or Grudge.Own(rr)      -- an offer has buttons; your own side no tally
     local blood = not quiet and (rr.kills or 0) + (rr.deaths or 0) > 0
     r.none:SetShown(not blood and not quiet)
-    r.kills:SetShown(blood) r.kills.twin:SetShown(blood)
-    r.deaths:SetShown(blood) r.deaths.twin:SetShown(blood)
+    r.kills:SetShown(blood)
+    r.deaths:SetShown(blood)
     r.dot:SetShown(blood)
     if not blood then
         Put(r.none, x, y, "r", ch, ox, oy)

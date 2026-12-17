@@ -739,7 +739,7 @@ local function Tiles(rec)
                 end
             end
             Put(t.name, tx, my, "l")
-            if o.entered then LG.Show(t.name, true) else t.name:Show() if t.name.twin then t.name.twin:Hide() end end
+            if o.entered then LG.Show(t.name, true) else t.name:Show() end
             t.line:Hide()
             Book.Box(t.hot, x0, y0, x1, y1) t.hot:Show()
         else

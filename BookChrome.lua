@@ -529,8 +529,6 @@ function Tab:Lay(state)
     Slice3(self.art, piece, T.cap, self.x0 + piece.at[1], piece.at[2], piece.w + grow, book, 1)
     Book.Color(self.text, S.label)
     if S.shadow then Book.Shadow(self.text, S.shadow) else self.text:SetShadowOffset(0, 0) end
-    self.text.twin:SetShadowOffset(0, 0)
-    self.text.twin:SetShown(S.bold and true or false)
     Book.Put(self.text, (self.x0 + self.x1) / 2, S.base, "m", book)
 end
 
@@ -878,11 +876,6 @@ function Book.HangTab(ts, label, how, x, top, w, rel, k, onPage)
     local T = how == "on" and A.tab.on or A.tab[how == "dead" and "off" or how]
     Book.Color(label, how == "dead" and V.deadLabel or T.label)
     if T.shadow and how ~= "dead" then Book.Shadow(label, T.shadow) else label:SetShadowOffset(0, 0) end
-    if label.twin then
-        label.twin.btwin = true   -- the faux-bold twin: one string for checks (spacing)
-        label.twin:SetShadowOffset(0, 0)
-        label.twin:SetShown(how == "on")
-    end
     local base = onPage and S.pageBase or S.base
     Book.Put(label, x + w / 2, top + base * k, "m", rel)
 end
@@ -1045,7 +1038,6 @@ function Switch:Set(labels, chosen, dead, breaks)
             Book.Box(h, x, top, x + ws[i], top + 28 * k, rel)
             if k ~= 1 then
                 Book.Face(h.label, "friz", px)
-                Book.Face(h.label.twin, "friz", px)
             end
             Book.Set(h.label, labels[i])
             h.side = (self.sides and Book.IsSide(labels[i])) and labels[i] or nil

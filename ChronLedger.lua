@@ -214,7 +214,6 @@ end
 
 local function Show(fs, on)
     fs:SetShown(on)
-    if fs.twin then fs.twin:SetShown(on) end
 end
 LG.Show = Show
 

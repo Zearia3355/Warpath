@@ -3174,8 +3174,29 @@ class BookSafe(unittest.TestCase):
                 self.assertIsNone(wow.H.errors)
                 S = self.safe(wow)
                 self.assertEqual([o for o in self.offenders(wow, painter) if not self.pending(name, o, used, S)], [])
+                self.assertEqual(self.doubled(painter), [], "a string drawn twice, a few px apart (faux bold)")
         self.assertGreater(seen, 0 if self.TABS_ONLY else 10)
         return used
+
+    @staticmethod
+    def doubled(painter):
+        """Shown strings drawn twice over themselves: the same text, the same
+        size, a few px apart. Book.Bold's old twin did this, and in game the
+        client snapped the two copies 1 or 2 screen px apart by turns, so
+        labels read doubled ("Kalimdor", "Knight falls", test13 to test16).
+        Only the gilt initial's edge copies (marked btwin) may."""
+        seen, bad = {}, []
+        for r in painter.records:
+            o = r["obj"]
+            text = str(r.get("text") or "").strip()
+            if r["kind"] != "text" or not text or not r.get("ink") or o["btwin"] or painter.tree.alpha(o) < 0.02:
+                continue
+            a = r["ink"]
+            for b in seen.get(text, ()):
+                if abs(a[0] - b[0]) <= 3 and abs(a[1] - b[1]) <= 3 and abs((a[2] - a[0]) - (b[2] - b[0])) <= 1:
+                    bad.append((text, tuple(round(v, 1) for v in a), tuple(round(v, 1) for v in b)))
+            seen.setdefault(text, []).append(a)
+        return bad
 
     # -- the tests ------------------------------------------------------------
     def test_the_safe_rects_are_the_approved_books(self):
@@ -3253,15 +3274,13 @@ class BookSafe(unittest.TestCase):
         return min(a[2], b[2]) - max(a[0], b[0]) > -gap and min(a[3], b[3]) - max(a[1], b[1]) > 0.5
 
     def text_collisions(self, items):
-        """Pairs of page strings whose ink touches: not a faux-bold twin (the
-        same text a px over) nor two letters of one small-caps line."""
+        """Pairs of page strings whose ink touches, but for two letters of one
+        small-caps line. (No faux-bold twin is exempt: there is none, 3.9.0.)"""
         bad = []
         for i in range(len(items)):
             ta, a, oa = items[i]
             for j in range(i + 1, len(items)):
                 tb, b, ob = items[j]
-                if ta == tb and abs(a[0] - b[0]) <= 1.6 and abs(a[1] - b[1]) <= 0.6:
-                    continue                    # Book.Bold's twin
                 if len(ta) <= 2 and len(tb) <= 2 and abs(a[3] - b[3]) < 4:
                     continue                    # letters of one Book.Caps line
                 # on one line (a Caps line's runs, a figure after its label):
@@ -3930,7 +3949,7 @@ class CampaignsPage(unittest.TestCase):
             self.near(lab["baseline"], 460 + 26 * (i - 1), f"reckoning row {i}")
             self.near(lab["box"][0], 616, "reckoning label x")
             if self.wow.eval(f"{P}.reck[{i}].value:IsShown()"):
-                self.near(self.rec(f"{P}.reck[{i}].value.twin")["box"][2], 987, "value right edge (bold copy)")
+                self.near(self.rec(f"{P}.reck[{i}].value")["box"][2], 987, "value right edge")
             else:
                 self.near(self.rec(f"{P}.reck[{i}].none")["box"][2], 987, "\"none\" right edge")
         share = self.rec(f"{P}.share")
@@ -4804,7 +4823,7 @@ class GrudgesPage(unittest.TestCase):
         self.near(tile["box"][0], 110, "tile x")
         self.near(tile["box"][1], 249 + 2 * 46 + 9, "tile top")
         self.near(tile["box"][2] - tile["box"][0], 27, "tile 26 px inclusive")
-        self.near(self.rec(f"{P}.rows[1].deaths.twin")["box"][2], 468, "tally right (bold copy)")
+        self.near(self.rec(f"{P}.rows[1].deaths")["box"][2], 468, "tally right")
         self.near(self.rec(f"{P}.rows[1].rule")["box"][1], 294, "row rule")
         wash = self.rec(f"{P}.rows[1].wash")["box"]
         self.near(wash[0], 102, "wash from 6 px before the tile")
@@ -4870,7 +4889,7 @@ class GrudgesPage(unittest.TestCase):
             self.near(lab["box"][0], 616, "label x")
             self.assertGreater(self.wow.eval(f"{P}.acct[{i}].dots.n"), 3, f"row {i}'s leader dots")
         for i in range(1, 4):
-            self.near(self.rec(f"{P}.acct[{i}].value.twin")["box"][2], 981, "value right (bold copy)")
+            self.near(self.rec(f"{P}.acct[{i}].value")["box"][2], 981, "value right")
         self.near(self.rec(f"{P}.acct[4].value")["box"][2], 981, "Last seen value right")
         note = self.rec(f"{P}.noteText[1]")
         self.near(note["baseline"], 342, "note")
@@ -5670,7 +5689,7 @@ class WarpathPage(unittest.TestCase):
             "Warpath was updated from {3.8.2} to {" + v + "}. What changed is marked new "
             "on the facing page; on the world map, these marks."))
         self.assertEqual(w.eval(f"{self.P}.figs[2]:GetText()"), v)
-        self.assertTrue(w.eval(f"{self.P}.figs[1].twin ~= nil"), "figures are faux bold")
+        self.assertEqual(w.eval(f"{self.P}.figs[1].bface"), "garb", "figures in EB Garamond Bold")
         w = self.boot("first")
         self.assertEqual(self.kicker(), f"VERSION {v.upper()}  ·  A NEW CHRONICLE")
         # 3.8.5-test7: three lines; the dated wording takes four, so it names you without the day
@@ -6820,7 +6839,6 @@ class SettingsPage(unittest.TestCase):
         self.assertTrue(self.wow.eval(f"{o}:IsEnabled()"), "off, not disabled: still a live choice")
         self.assertEqual(self.colour(c + ".text2"), (255, 209, 0))
         self.assertEqual(self.colour(o + ".text2"), (128, 128, 128), "the game's disabled grey")
-        self.assertTrue(self.wow.eval(f"{c}.text2.twin:IsShown()"), "the chosen label bold")
         self.hover(o)
         self.assertFalse(self.wow.eval(f"{o}.lookOff"), "hover puts the red back")
         self.assertEqual(self.colour(o + ".text2"), (255, 209, 0))
@@ -6847,15 +6865,12 @@ class SettingsPage(unittest.TestCase):
         self.assertTrue(self.wow.eval(big + ".grp.buttons[2]:IsEnabled()"))
         # 3.9.0 (test11): the choices are buttons; the chosen one lit, gold
         self.assertEqual(self.colour(big + ".grp.buttons[2].text2"), (255, 209, 0), "the chosen button's label")
-        self.assertTrue(self.wow.eval(big + ".grp.buttons[2].text2.twin:IsShown()"), "and faux bold")
         self.assertEqual(self.colour(big + ".grp.buttons[1].text2"), (128, 128, 128), "an off button's grey label")
-        self.assertFalse(self.wow.eval(big + ".grp.buttons[1].text2.twin:IsShown()"))
         self.wow.run("ns.cfg.announce = false ns.Settings.Refresh()")
         self.assertFalse(self.wow.eval(big + ".grp.buttons[2]:IsEnabled()"))
         for i in (1, 2, 3):
             self.assertEqual(self.colour(f"{big}.grp.buttons[{i}].text2"), (128, 128, 128), "a greyed button's label")
         self.assertEqual(self.colour(big + ".grp.label"), self.GREY)
-        self.assertFalse(self.wow.eval(big + ".grp.buttons[2].text2.twin:IsShown()"), "greyed: no bold")
         self.open("guild")
         # 3.8.7, Sharing: the battle haze under the guild's switch, and with
         # a hint, sharing with allies' (One row for each player has none)
@@ -6971,7 +6986,7 @@ class SettingsPage(unittest.TestCase):
         self.assertTrue(self.wow.eval(card + ":IsShown()"))
         self.assertFalse(self.wow.eval(cap + ".grp.buttons[2].hovered"))
         self.hover(cap + ".grp.buttons[1]")
-        self.assertEqual(self.wow.eval(cap + ".grp.buttons[1].text2.twin:IsShown()"), True, "the chosen one stays the chosen tab")
+        self.assertEqual(self.wow.eval(cap + ".grp.buttons[1]:GetChecked()"), True, "the chosen one stays the chosen tab")
         self.hover(cap + ".grp.buttons[3]")
         self.assertFalse(self.wow.eval(card + ":IsShown()"), "None: the picture alone")
         self.assertFalse(self.wow.eval(pv + ".holder.warpathCards.strip:IsShown()"))
@@ -7750,56 +7765,29 @@ class BookFonts(unittest.TestCase):
         for key in ("campaigns", "grudges", "warpath", "settings", "ledger"):
             self.assertFalse(wow.eval(f'ns.Chron.pages["{key}"].broken == true'), key)
 
-    def test_faux_bold_twin_is_one_screen_pixel_over(self):
-        """Joe, 3.9.0 beta: chosen labels shimmered and "Small" read "Smalll".
-        The twin sat 1/1.2 UI units over, which on his screen is 1 to 2 screen
-        px by turns. It is exactly one screen pixel now, whatever the scale;
-        with no screen size to read (the harness) it keeps the design's 1/1.2."""
+    def test_no_string_is_drawn_twice(self):
+        """Joe, test13 to test16: chosen labels "shimmered" ("Smalll",
+        "Kalimdor", "Medium", "Knight falls"). Book.Bold drew each bold string
+        a second time a screen pixel over, and the client snapped the two
+        copies 1 or 2 px apart by turns; three offset fixes didn't hold. No
+        string is drawn twice now: Book.Bold makes no second string, and no
+        code keeps one (.twin). BookSafe also checks every rendered view for a
+        string drawn twice over itself."""
         wow = self.opened()
-        self.assertAlmostEqual(wow.eval("ns.Book.Px1(UIParent)"), 1 / 1.2, places=6)
-        for h, k in ((1440, 1.0), (1440, 0.64), (1080, 0.71), (2160, 1.0)):
-            wow.run(f"GetPhysicalScreenSize = function() return 9999, {h} end UIParent:SetScale({k})")
-            self.assertAlmostEqual(wow.eval("ns.Book.Px1(UIParent)") * k * h / 768, 1.0, places=6, msg=(h, k))
-        wow.run("GetPhysicalScreenSize = nil UIParent:SetScale(1)")
-
-    def test_faux_bold_twin_is_one_screen_pixel_over_without_a_strings_scale(self):
-        """test14: chosen tabs still shimmered by turns ("Basin" doubled,
-        "People" clean): the twin had kept its old 1/1.2 offset. A client whose
-        font strings don't answer GetEffectiveScale must still get one screen
-        pixel, from the string's frame."""
-        wow = self.opened()
-        wow.run("GetPhysicalScreenSize = function() return 2560, 1440 end UIParent:SetScale(0.64) "
-                "WPX_FS = { GetParent = function() return UIParent end }")
-        self.assertAlmostEqual(wow.eval("ns.Book.Px1(WPX_FS)") * 0.64 * 1440 / 768, 1.0, places=6)
-        # a string whose own answer errors: its frame still answers
-        wow.run("WPX_FS.GetEffectiveScale = function() error('no') end")
-        self.assertAlmostEqual(wow.eval("ns.Book.Px1(WPX_FS)") * 0.64 * 1440 / 768, 1.0, places=6)
-        wow.run("GetPhysicalScreenSize = nil UIParent:SetScale(1) WPX_FS = nil")
-
-    def test_choice_button_labels_twin_one_screen_pixel_over(self):
-        """Joe, test14: My Lands' chosen "Kalimdor" button read doubled as the
-        tabs did. The red choice buttons (ns.Plaque) set their bold through
-        Book.Put, so their twin sits one screen pixel over too."""
-        wow = self.opened()
-        wow.run("GetPhysicalScreenSize = function() return 2560, 1440 end UIParent:SetScale(0.64) "
-                "WPX_B = ns.Plaque.New(UIParent, ns.Plaque.G, 1, 'Kalimdor') "
-                "ns.Plaque.Lay({ WPX_B }, ns.Plaque.G, 100, 300, 200)")
-        lx = wow.eval("WPX_B.text2.__points[1][4]")
-        tx = wow.eval("WPX_B.text2.twin.__points[1][4]")
-        self.assertAlmostEqual((tx - lx) * 0.64 * 1440 / 768, 1.0, places=6)
-        wow.run("GetPhysicalScreenSize = nil UIParent:SetScale(1) WPX_B = nil")
-
-    def test_no_bold_twin_is_placed_by_hand(self):
-        """test14: Settings placed its cards' twins itself, 1 render px over
-        (the old offset), after Book.Put had placed them one screen pixel over.
-        Book.Put places a bold string's twin; nothing else may."""
+        n = wow.eval("""(function() local f = CreateFrame("Frame", nil, UIParent)
+            local fs = ns.Book.Str(f, "friz", 13) local made = 0 local real = f.CreateFontString
+            f.CreateFontString = function(...) made = made + 1 return real(...) end
+            local b = ns.Book.Bold(fs)
+            return made .. " " .. tostring(b == fs) .. " " .. tostring(fs.twin) end)()""")
+        self.assertEqual(n, "0 true nil", "Book.Bold adds no string")
         root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
         bad = []
         for f in sorted(os.listdir(root)):
             if f.endswith(".lua"):
-                for n, line in enumerate(open(os.path.join(root, f), encoding="utf-8"), 1):
-                    if re.search(r"\bPut\([^)]*\.twin\b", line):
-                        bad.append(f"{f}:{n}")
+                for k, line in enumerate(open(os.path.join(root, f), encoding="utf-8"), 1):
+                    code = line.split("--", 1)[0]
+                    if re.search(r"\.twin\b|\bPx1\b", code):
+                        bad.append(f"{f}:{k}: {line.strip()}")
         self.assertEqual(bad, [])
 
     def test_addon_fonts_take_once_loaded(self):
@@ -8124,7 +8112,7 @@ class LedgerPages(unittest.TestCase):
             self.assertTrue(set(dots["text"]) == {"."}, "a dotted leader")
             self.assertGreater(dots["box"][0], lab["box"][2], "the dots start after the label")
         self.assertEqual(ev(f"{P}.rows[3].quiet:GetText()"), "none", "a row with no value yet is kept")
-        self.near(self.rec(f"{P}.rows[1].value.twin")["box"][2], 486, "tally value right edge")
+        self.near(self.rec(f"{P}.rows[1].value")["box"][2], 486, "tally value right edge")
         self.near(self.rec(f"{P}.multiHead.sub.caps.letters[1]")["baseline"], 501, "Multi-kills")
         self.near(self.rec(f"{P}.streakHead.sub.caps.letters[1]")["baseline"], 582, "Streaks")
         # a medal reached: a filled disc with its count; not yet: rings only
@@ -8141,7 +8129,7 @@ class LedgerPages(unittest.TestCase):
         self.near(self.rec(f"{P}.details[1]")["box"][0], 612, "record detail x")
         self.near(self.rec(f"{P}.details[1]")["baseline"], 192, "record detail y")
         self.near(self.rec(f"{P}.recs[2].label")["baseline"], 218, "records 44 apart")
-        self.assertLessEqual(self.rec(f"{P}.recs[1].value.twin")["box"][2], 1000.5, "record values end at 1000")
+        self.assertLessEqual(self.rec(f"{P}.recs[1].value")["box"][2], 1000.5, "record values end at 1000")
 
     def test_spread_2_geometry(self):
         self.wow.H.now = self.wow.eval("time({ year = 2026, month = 11, day = 27, hour = 12 })")
@@ -8349,7 +8337,7 @@ class LedgerPages(unittest.TestCase):
         self.assertLessEqual(self.rec(f"{P}.slain.rows[1].tile.parts[2]")["box"][2], 140 - 6, "the tile clear of the name")
         self.near(self.rec(f"{P}.slain.rows[1].guild")["box"][0], 310, "guild x")
         self.near(self.rec(f"{P}.slain.rows[1].last")["box"][2], 458, "date right edge")
-        self.near(self.rec(f"{P}.slain.rows[1].count.fig.twin")["box"][2], 490, "count right edge")
+        self.near(self.rec(f"{P}.slain.rows[1].count.fig")["box"][2], 490, "count right edge")
         self.near(self.rec(f"{P}.struck.sub.caps.letters[1]")["baseline"], 234 + 3 * 26 + 22, "Struck down")
         self.near(self.rec(f"{P}.secs[1].caps.letters[1]")["baseline"], 184, "Their levels")
         self.near(self.rec(f"{P}.secs[1].caps.letters[1]")["box"][0], 616, "section title x")
@@ -10968,13 +10956,13 @@ class BattleShare(unittest.TestCase):
 
     def test_back_from_a_circle_no_name_or_title_is_left_behind(self):
         """Beta b9: from the Guild view back to All characters, the bests'
-        names (their bold twins) and the longer title's letters stayed."""
+        names and the longer title's letters stayed."""
         wow = self.shared_book()
         wow.run("ns.Chronicle.Open(false, 'battlegrounds') ns.ChronBattle.SetCircle('guild') ns.Chron.Render()")
         wow.run("ns.ChronBattle.SetAll(true) ns.Chron.Render()")
         r = wow.eval("""(function() local n = 0
             for _, e in ipairs(ns.ChronBattle.P1.bestCtx) do
-                if e.who:IsShown() or (e.who.twin and e.who.twin:IsShown()) then n = n + 1 end
+                if e.who:IsShown() then n = n + 1 end
             end
             local t = ns.ChronBattle.P1.head.title
             local shown = 0

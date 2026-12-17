@@ -608,12 +608,11 @@ local function LayOne(text)
         Put(fs, x, y, "l")
         fs:Show()
         Book.HoverInked(fs)
-        if fs.twin then fs.twin:Show() end
         fs.line = n
         x = x + Wide(pc)
     end
     for k = nw + 1, #P.words do P.words[k]:Hide() end
-    for k = nf + 1, #P.figs do P.figs[k]:Hide() P.figs[k].twin:Hide() end
+    for k = nf + 1, #P.figs do P.figs[k]:Hide() end
     P.welcomeLines, P.welcomeEnd = n, y
     return n <= wg.lines
 end

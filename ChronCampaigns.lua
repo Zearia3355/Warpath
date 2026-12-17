@@ -1508,7 +1508,6 @@ local function LayReckoning(camp)
     for i = #rows + 1, #P.reck do
         local r = P.reck[i]
         r.label:Hide() r.value:Hide() r.none:Hide()
-        if r.value.twin then r.value.twin:Hide() end
         for _, d in ipairs(r.dots) do d:Hide() end
     end
     for i = 1, #rows do
@@ -1534,7 +1533,6 @@ local function LayReckoning(camp)
         end
         r.none:SetShown(none)
         r.value:SetShown(not none)
-        if r.value.twin then r.value.twin:SetShown(not none) end
         -- 3.9.0: from 8 px after the label's advance (was 6): a wide label's ink overhangs it at the game's width
         Dots(r, lx - 2, R.x1 - vw - 10 + 4, y, none and 0.5 or 0.75)
         -- the foe's row: its leader printed in the side's ink

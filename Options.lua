@@ -622,7 +622,6 @@ local function Paint(b)
     local on, chosen = b:IsEnabled(), b:GetChecked() and true or false
     local lit = on and (chosen or b.hovered)
     Book.Color(b.text2, lit and CHOICE.label or CHOICE.off)
-    if b.text2.twin then b.text2.twin:SetShown(chosen and on) end
     -- the template's three pieces (Left, Middle, Right): an unchosen choice
     -- wears the disabled art though it's live; a disabled one the template
     -- sets itself
@@ -643,7 +642,6 @@ local function NewPlaque(panel, g, value, text)
     over:SetFrameLevel(b:GetFrameLevel() + 2)
     b.text2 = Book.Bold(Str(over, "friz", g.px, CHOICE.label, "OVERLAY"))
     Book.Shadow(b.text2)
-    if b.text2.twin then b.text2.twin.btwin = true b.text2.twin:SetShadowOffset(0, 0) end
     Set(b.text2, text)
     b.Paint = Paint
     b:SetScript("OnEnter", function(self) self.hovered = true Paint(self) if self.onEnter then self.onEnter() end end)
@@ -698,7 +696,6 @@ local function Bind(item, widget, path, after)
                 rb:SetChecked(chosen)
                 if on then rb:Enable() else rb:Disable() end
                 Book.Color(rb.text2, (not on and GREY) or (chosen and RUBRIC) or INK)
-                rb.text2.twin:SetShown(chosen and on)
                 if rb.Paint then rb:Paint() end
             end
             if widget.label then Book.Color(widget.label, on and FADED or GREY) end
@@ -1226,12 +1223,12 @@ function LayRow(row)
     local at = lines > 1 and { y0 + g.two[1], y0 + g.two[2] } or { (y0 + y1) / 2 + g.one[1], (y0 + y1) / 2 + g.one[2] }
     local lit = on or hot
     Put(row.name, tx, at[1], "l") Put(row.lit, tx, at[1], "l")
-    row.name:SetShown(not lit) row.name.twin:SetShown(not lit)
-    row.lit:SetShown(lit) row.lit.twin:SetShown(lit)
+    row.name:SetShown(not lit)
+    row.lit:SetShown(lit)
     row.desc:Lay(tx, at[2], room, g.lh)
     local opens = true   -- the chosen card keeps its ">" too, so the column holds (art director)
-    Put(row.arrow, x1 - g.go, (y0 + y1) / 2 + 6, "r")   -- Put places the bold twin (Book.Px1)
-    row.arrow:SetShown(opens) row.arrow.twin:SetShown(opens)
+    Put(row.arrow, x1 - g.go, (y0 + y1) / 2 + 6, "r")
+    row.arrow:SetShown(opens)
     Book.Box(row.button, x0, y0, x1, y1)
     row.rect = { x0, y0, x1, y1 }
 end
