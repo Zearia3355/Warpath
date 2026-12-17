@@ -345,12 +345,34 @@ local function DungeonTip(o)
     LG.Tip("Click to open its page.", 0.5, 0.8, 1)
 end
 
-local function KeptTip(k, rec)
-    GameTooltip:AddLine(ItemName(k.item), 1, 1, 1)
-    if k.item and GameTooltip.SetHyperlink then
-        local ok = pcall(GameTooltip.SetHyperlink, GameTooltip, k.item)
-        if ok then GameTooltip:AddLine(" ") end
+-- The game's own tooltip for an item, at the top of ours; false (and the
+-- item's name instead) when the game can't show it. 3.9.0-test14: given the
+-- whole coloured link, the client's lookup failed and hid the tooltip, which
+-- also dropped its owner, so every line after it went nowhere (no tooltip at
+-- all on the Loot rows). So: the link's own "item:..." part first, then the
+-- bare item id, and after any miss the tooltip is owned again.
+function DG.ItemTip(link)
+    local tip = GameTooltip
+    local owner, anchor = tip:GetOwner(), tip.GetAnchorType and tip:GetAnchorType() or "ANCHOR_RIGHT"
+    local function Lines() return (tip.NumLines and tip:NumLines()) or 0 end
+    local function Reown() if owner and not tip:GetOwner() then tip:SetOwner(owner, anchor) end end
+    local id = type(link) == "string" and link:match("item:(%d+)")
+    if id and tip.SetHyperlink then
+        local tries = { link:match("|H(item:[^|]+)|h"), "item:" .. id }
+        for _, h in ipairs(tries) do
+            local ok = pcall(tip.SetHyperlink, tip, h)
+            if ok and Lines() > 0 and tip:GetOwner() then return true end
+            Reown()
+            tip:ClearLines()
+        end
     end
+    Reown()
+    tip:AddLine(ItemName(link), 1, 1, 1)
+    return false
+end
+
+local function KeptTip(k, rec)
+    if DG.ItemTip(k.item) then GameTooltip:AddLine(" ") end
     LG.Tip(NameOf(rec, k.dg) .. (k.boss and (D .. k.boss) or "") .. D .. Day(k.t), 0.8, 0.8, 0.8)
     if k.roll then
         LG.Tip(("You won it on a %s of %d"):format(k.kind or "roll", k.roll), 1, 0.82, 0)

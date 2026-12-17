@@ -384,8 +384,7 @@ end
 function DG.RollTip(d)
     local u = U()
     -- the game's own item tooltip first (Joe 23:54Z), then who rolled what
-    local shown = d.item and GameTooltip.SetHyperlink and pcall(GameTooltip.SetHyperlink, GameTooltip, d.item)
-    if shown then GameTooltip:AddLine(" ") else LG.Tip(u.ItemName(d.item)) end
+    if DG.ItemTip(d.item) then GameTooltip:AddLine(" ") end
     if d.boss then LG.Tip("Dropped by " .. d.boss, 0.8, 0.8, 0.8) end
     local rows = {}
     for _, s in ipairs(d.all or {}) do
