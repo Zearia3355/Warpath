@@ -85,13 +85,14 @@ end
 
 -- Guildmates' layers sit under the layer they belong to, as in Settings
 -- (3.8.5); they show only while guild sharing is on.
-local SUB = { guildMarks = "    with guildmates' kills and deaths", guildSights = "    with guildmates' sightings" }
+-- 3.9.0: allies' kills and deaths show with the guild's (Map.lua).
+local SUB = { guildMarks = "    with guildmates' and allies' kills and deaths", guildSights = "    with guildmates' sightings" }
 local function LayerItems()
     local items = {}
     for _, key in ipairs(C.LAYERS) do
-        items[#items + 1] = { text = SUB[key] or C.LAYER_LABELS[key], key = key,
+        if not (C.LAYER_HIDDEN and C.LAYER_HIDDEN[key]) then items[#items + 1] = { text = SUB[key] or C.LAYER_LABELS[key], key = key,
             checked = function() return cfg.layers[key] end,
-            func = function() SetLayer(key, not cfg.layers[key]) end }
+            func = function() SetLayer(key, not cfg.layers[key]) end } end
     end
     items[#items + 1] = { text = "Show all history (faded pins too)",
         checked = function() return S.showAll end,

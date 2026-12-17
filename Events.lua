@@ -204,6 +204,24 @@ f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
                 if not ok then Print("couldn't reset the map settings for 3.8: " .. tostring(err)) end
                 cfg.mapReset = "3.8"
             end
+            -- 3.9.0 (Joe 2026-12-17): every account's map layers back to the
+            -- new defaults, once: the battle haze with guildmates' fighting,
+            -- spirit healers, kill and death pins and enemy sightings (each
+            -- with guildmates' and allies'), and the Replay button on; the
+            -- trail, corpse runs, flights and the Atlas off. Lengths, icon
+            -- size and the map switch are kept. Settings only.
+            if cfg.mapReset ~= C.MAP_RESET then
+                local ok, err = pcall(function()
+                    for _, name in ipairs(C.LAYERS) do
+                        cfg.layers[name] = not (C.LAYER_OFF and C.LAYER_OFF[name])
+                    end
+                    cfg.guildHaze = true
+                end)
+                if not ok then Print("couldn't reset the map settings for 3.9: " .. tostring(err)) end
+                cfg.mapReset = C.MAP_RESET
+            end
+            -- 3.9.0: a layer with no switch stays off (the Atlas, until 3.10)
+            for name in pairs(C.LAYER_HIDDEN or {}) do cfg.layers[name] = false end
             if type(cfg.minimap) ~= "table" then cfg.minimap = { hide = false } end
             cfg.grudge = cfg.grudge or {}
             for k, v in pairs(C.GRUDGE_DEFAULTS) do

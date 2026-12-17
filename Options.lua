@@ -281,7 +281,7 @@ local SPEC = {
         { "topic", "Layers" },
         { "layer", "layers.battle", nil, "where fighting happened" },
         { "layer", "guildHaze", "with guildmates' fighting", indent = 24, when = Both(Shared, On("layers.battle")) },
-        { "layer", "layers.atlas", nil, "your travel, etched in ink" },
+        -- 3.9.0: the Atlas (layers.atlas) has no switch until 3.10 (C.LAYER_HIDDEN)
         { "layer", "layers.recent" },
         { "radios", "trailMin", "kept for", TRAIL, indent = 24, when = On("layers.recent") },
         { "layer", "layers.runs" },
@@ -290,7 +290,8 @@ local SPEC = {
         { "radios", "flightHours", "kept for", HOURS, indent = 24, when = On("layers.flights") },
         { "layer", "layers.spirits", nil, "on their own zone's map" },
         { "layer", "layers.marks" },
-        { "layer", "layers.guildMarks", "with guildmates' kills and deaths", indent = 24, when = Both(Shared, On("layers.marks")) },
+        { "layer", "layers.guildMarks", "with guildmates' and allies' kills and deaths", indent = 24,
+            when = Both(function() return Shared() or Allied() end, On("layers.marks")) },
         { "layer", "layers.sightings", nil, "the last 15 minutes" },
         { "layer", "layers.guildSights", "with guildmates' sightings", indent = 24, when = Both(Shared, On("layers.sightings")) },
         { "icons" },

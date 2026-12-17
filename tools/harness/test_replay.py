@@ -372,7 +372,7 @@ class Button(Base):
 class ReplayLayerUpgrade(unittest.TestCase):
     def test_an_account_from_before_gets_the_button_on(self):
         w = Wow(addon_dir=ADDON_DIR)
-        w.run("""WarpathGlobal = { installed = "3.9.0-test3", seenVersion = "3.9.0-test3", cfg = { mapReset = "3.8",
+        w.run("""WarpathGlobal = { installed = "3.9.0-test3", seenVersion = "3.9.0-test3", cfg = { mapReset = "3.9",
             layers = { battle = false, roads = true, recent = true, runs = true, flights = true, spirits = true,
                        marks = true, guildMarks = true, sightings = true, guildSights = true } } }""")
         w.login()

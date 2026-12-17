@@ -11,7 +11,7 @@
 --     battle     where fighting happens: your kills and PvP deaths, plus your
 --                guildmates' (theirs count for less, and never more than
 --                yours). One red that deepens with use. Sightings don't count.
---     atlas      (3.9.0, off until you open it) your travel etched in ink:
+--     atlas      (3.9.0, hidden until 3.10: no switch, always off) your travel etched in ink:
 --                stretches you travel THROUGH, darker with use, the dungeons
 --                you run, the lands you travel most; the rest steps aside.
 --                It replaced the gilt roads (still recorded, as before).
@@ -190,13 +190,20 @@ local C = {
         sightings = "sightings", guildSights = "guildsightings", replay = "replay" },
     LAYER_LABELS = { battle = "Battle haze", atlas = "Atlas of your travels", recent = "Today's trail",
         runs = "Corpse runs", flights = "Flights", spirits = "Spirit healers",
-        marks = "Kill and death pins", guildMarks = "Guildmates' kills and deaths",
+        marks = "Kill and death pins", guildMarks = "Guildmates' and allies' kills and deaths",
         sightings = "Enemy sightings", guildSights = "Guildmates' sightings",
         -- 3.9.0 (Joe, 2026-12-16): the map's Replay button, always there
         -- unless this is off; new, so on for everyone (a missing layer fills in on)
         replay = "Replay button" },
-    -- 3.9.0: layers that start off (Joe: the Atlas is a view you open)
-    LAYER_OFF = { atlas = true },
+    -- 3.9.0: layers that start off (Joe 2026-12-17: the trail, corpse runs
+    -- and flights start off; the Atlas is a view you open)
+    LAYER_OFF = { atlas = true, recent = true, runs = true, flights = true },
+    -- 3.9.0 (Joe 2026-12-17): layers with no switch anywhere (map menu,
+    -- Settings, /warpath layer), kept off at every load. The Atlas is
+    -- redone in 3.10; its code stays.
+    LAYER_HIDDEN = { atlas = true },
+    -- 3.9.0: map layer settings come back to these once (Events.lua)
+    MAP_RESET = "3.9",
     -- 3.8.3: "announce" replaces quiet mode and the big-text switch;
     -- sharing is on for new installs (Joe), existing accounts keep theirs.
     CFG_DEFAULTS = { sound = true, hudShown = true, bgHud = true, announce = true, share = true, guildChat = true, shown = true,

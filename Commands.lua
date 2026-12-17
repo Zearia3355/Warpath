@@ -91,9 +91,12 @@ end
 function H.layer(arg)
     local name, val = arg:lower():match("^(%S*)%s*(.-)$")
     local key = LAYER_KEYS[name]
+    if type(key) == "string" and C.LAYER_HIDDEN and C.LAYER_HIDDEN[key] then key = nil end -- 3.9.0: the Atlas, until 3.10
     if not key then
         local names = {}
-        for _, k in ipairs(C.LAYERS) do names[#names + 1] = C.LAYER_NAMES[k] end
+        for _, k in ipairs(C.LAYERS) do
+            if not (C.LAYER_HIDDEN and C.LAYER_HIDDEN[k]) then names[#names + 1] = C.LAYER_NAMES[k] end
+        end
         Print("layers: " .. table.concat(names, ", ") .. ". Usage: /warpath layer <name> [on|off]")
         return
     end
