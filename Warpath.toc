@@ -51,6 +51,7 @@ Minimap.lua
 Hud.lua
 Book.lua
 BookChrome.lua
+Etch.lua
 Chronicle.lua
 ChronCampaigns.lua
 ChronLedger.lua

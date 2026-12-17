@@ -14,7 +14,7 @@ local Book, LG = ns.Book, ns.ChronLedger
 local Set, Put, Wpx = Book.Set, Book.Put, Book.Wpx
 
 local CA = {}
-local G = { add = { w = 170, h = 26, px = 15, cx = 296, dy = 18 }, help = { dy = 66, px = 16 }, gap = 8 }
+local G = { add = { w = 170, h = 26, px = 15, cx = 299, dy = 18 }, help = { dy = 66, px = 16 }, gap = 8 }
 CA.G = G
 
 local made = {}       -- every row button made, to hide them all at once

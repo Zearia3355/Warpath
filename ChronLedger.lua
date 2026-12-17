@@ -35,15 +35,15 @@ LG.TOP_FIG = { 120, 80, 20 }                          -- an hours strip's busies
 local G = {
     -- 3.8.5-test7: the columns inside Book.SAFE (L 81-502, R 590-1012), with
     -- a few px to spare for Friz, which runs wider in game than in renders
-    L0 = 96, LR = 498, CX = 296, R0 = 598, RR = 992, RCX = 801,
+    L0 = 96, LR = 498, CX = 299, R0 = 598, RR = 992, RCX = 793,
     head = { y = 120, px = 25, orn = 13, half = 110 },
-    foot = { y = 694, navY = 692, prev = 106, next = 990, page = 801,
+    foot = { y = 694, navY = 692, prev = 106, next = 990, page = 793,
              arrowL = { 70.9, 671.6, 705.2 }, arrowR = 1026.1 },
     toggle = { x = 250, y = 675, w = 240, h = 26, px = 14 },   -- one segmented control (T1)
     -- "Only {Name} has opened the chronicle since 3.8.5.": once a spread,
     -- where that spread leaves room (its `only` = { x, y }); at the top of the
     -- pages it ran into the page's edge and the Tally's kicker (3.8.5-test4)
-    only = { px = 16, at = { 801, 664 } },
+    only = { px = 16, at = { 793, 664 } },
 }
 LG.G = G
 LG.NAMES = { "The Tally", "The Hours", "The Classes", "My Lands", "The Foes", "The Wilds", "The Guild" }

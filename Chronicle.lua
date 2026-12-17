@@ -112,6 +112,8 @@ local function BuildBook()
     end)
 
     f.shadow = Book.Art(f)
+    f.dress = Book.Dress(f)
+    f.etch = Book.Etch(f)
     f.left, f.right = Page(f, true), Page(f, false)
 
     -- the title plate (the game's, Book.ARTS.plate) and the close button,
@@ -171,6 +173,7 @@ function Render()
     if not book then return end
     book.title:SetText("Chronicle of " .. (myName or "you"))
     local sec = view.section
+    book.dress:Set(sec)
     for key, hold in pairs(HOLDS) do
         local pages = book[hold]
         if pages then
@@ -185,6 +188,8 @@ function Render()
     if page.broken then return end
     local ok, err, stack = Chron.Try(page.Render)
     if not ok then Chron.Fail(sec, "draw", err, stack) end
+    -- the etching grows from what the page now holds (Etch.lua)
+    Chron.Try(Book.EtchLay)
 end
 Chron.Render = Render
 

@@ -3610,18 +3610,18 @@ class CampaignsPage(unittest.TestCase):
         # 3.8.5-test7 (camp.py map_region): 372 wide, centred on CX, from 4 px
         # under the prose but never above 470, down to 652; this night spans
         # both continents, so it's the whole world, 180 tall at most
-        self.near(self.wow.eval(f"{P}.mapRect[1]"), 106, "map left")
-        self.near(self.wow.eval(f"{P}.mapRect[2]"), max(470, self.wow.eval(f"{P}.after") + 4), "map top")
+        self.near(self.wow.eval(f"{P}.mapRect[1]"), 110, "map left (3.9.0: inside its cardstock plate)")
+        self.near(self.wow.eval(f"{P}.mapRect[2]"), max(470, self.wow.eval(f"{P}.after") + 4) + 7, "map top (inside its plate, 7 px)")
         masked = self.rec(f"{P}.mapPool.tex[1]")
         self.assertIsNotNone(masked)
-        self.near(self.wow.eval(f"{P}.mapRect[3]") - self.wow.eval(f"{P}.mapRect[1]"), 372, "map width")
+        self.near(self.wow.eval(f"{P}.mapRect[3]") - self.wow.eval(f"{P}.mapRect[1]"), 378, "map width (392 plate, 7 px in)")
         self.assertLessEqual(self.wow.eval(f"{P}.mapRect[4]"), 652, "map foot, clear of the footer row")
 
     def test_the_right_page_lands_where_the_spec_says(self):
         P = self.P
         h = self.rec(f"{P}.head.letters[1]")
         self.near(h["baseline"], 120, "Deeds and Losses")
-        self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 801, "heading centred")
+        self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 793, "heading centred (3.9.0 axis)")
         # 3.8.5-test7: the printed frame (combined_campaigns: y 143 to 442),
         # inside Book.FRAME (590 to 1003, the v4 art's manifest)
         for got, want, what in zip(sheet_box(self.wow, f"{P}.sheet"), (590, 143, 996, 436), ("left", "top", "right", "bottom")):
@@ -3684,7 +3684,7 @@ class CampaignsPage(unittest.TestCase):
         spec = (Path(__file__).resolve().parents[2] / "docs" / "design" / "chronicle-campaigns.md").read_text(encoding="utf-8")
         for text in ("x 590-996, y 143-436", "x 597-989, y 152-418", "first zone line y 168",
                      "y 510, 536, 562, 588, 614, 640", "never above y 470; foot y 652", "centred on CX, y 107",
-                     "y 120; ornament y 133", "centred on CX, y 202", "first baseline y 242", "L0 = 96 to LR = 502, centre CX = 292"):
+                     "y 120; ornament y 133", "centred on CX, y 202", "first baseline y 242", "L0 = 96 to LR = 502, centre CX = 299"):
             with self.subTest(text=text):
                 self.assertIn(text, spec)
         # the frame's rect inclusive (Book.Sheet adds the 1)
@@ -3692,8 +3692,8 @@ class CampaignsPage(unittest.TestCase):
         self.assertEqual([self.G(f"win[{i}]") for i in range(1, 5)], [597, 152, 989, 418])
         self.assertEqual((self.G("first"), self.G("date.y"), self.G("head.y"), self.G("head.orn")), (168, 107, 120, 133))
         self.assertEqual((self.G("map.w"), self.G("map.top"), self.G("map.bottom"), self.G("reck.y"), self.G("reck.lh")),
-                         (372, 470, 652, 510, 26))
-        self.assertEqual((self.G("L0"), self.G("LR"), self.G("CX")), (96, 502, 292))
+                         (392, 470, 652, 510, 26))
+        self.assertEqual((self.G("L0"), self.G("LR"), self.G("CX")), (96, 502, 299))
         self.assertEqual((self.G("row"), self.G("zone"), self.G("after"), self.G("folded")), (26, 21, 18, 30))
 
 
@@ -3708,13 +3708,13 @@ class CampaignsPage(unittest.TestCase):
         self.assertTrue(w.eval(f"{P}.emblem.mod:IsShown()") and w.eval(f"{P}.emblem.add:IsShown()"))
         self.assertEqual(w.eval(f"{P}.emblem.name"), "horn")
         box = self.rec(f"{P}.emblem.mod")["box"]
-        self.near((box[0] + box[2]) / 2, 801, "the horn centred on the page", 1.5)
+        self.near((box[0] + box[2]) / 2, 793, "the horn centred on the page axis", 1.5)
         self.near((box[1] + box[3]) / 2, 262, "the horn at y 262", 1.5)
         self.assertTrue(full[0] < box[0] and box[2] < full[2] and full[1] < box[1] and box[3] < full[3], "inside the frame")
         line = self.rec(f"{P}.empty")
         self.assertEqual(w.eval(f"{P}.empty:GetText()"), "No blood spilled yet.")
         self.near(line["baseline"], 384, "the line")
-        self.near((line["ink"][0] + line["ink"][2]) / 2, 801, "the line centred")
+        self.near((line["ink"][0] + line["ink"][2]) / 2, 793, "the line centred (3.9.0 axis)")
         self.near(self.rec(f"{P}.reckHead.letters[1]")["baseline"], 470, "The Reckoning stays in its place")
         # and a full night again: no horn
         w.run("ns.Chronicle.Hide() ns.Chronicle.Open(false, 'campaigns')")
@@ -3826,7 +3826,7 @@ class CampaignsPage(unittest.TestCase):
         self.assertLess(crop[2] - crop[0], 400, "a region, not the world")
         self.assertGreaterEqual(crop[2] - crop[0], 240 - 0.01, "at least 240 layer px wide")
         rect = [w.eval(f"{P}.mapRect[{i}]") for i in range(1, 5)]
-        self.near(rect[3], 652, "down to 652")
+        self.near(rect[3], 645, "down to 645 (the plate's foot keeps 7 px)")
         self.assertAlmostEqual((crop[2] - crop[0]) / (crop[3] - crop[1]), (rect[2] - rect[0]) / (rect[3] - rect[1]), places=6)
         self.paint()
         lab = self.rec(f"{P}.mapPool.labels[1].fs")
@@ -3843,7 +3843,7 @@ class CampaignsPage(unittest.TestCase):
         w, P = self.wow, self.P
         w.run("__H.ref.kl = {} __H.ref.zones = { [1427] = { k = 0, d = 0 }, [1452] = { k = 0, d = 0 } } ns.Chron.Render()")
         after = w.eval(f"{P}.after")
-        self.near(w.eval(f"{P}.mapRect[2]"), after + 10, "the map rises under the prose")
+        self.near(w.eval(f"{P}.mapRect[2]"), after + 19, "the map rises under the prose (plate edge + inset)")
         self.assertLessEqual(w.eval(f"{P}.mapRect[4]"), 652)
         shown = w.eval(f"(function() local n = 0 for _, l in ipairs({P}.mapPool.labels) do if l.fs:IsShown() then n = n + 1 end end return n end)()")
         self.assertEqual(shown, 0, "no names: nothing says which land came first")
@@ -3885,7 +3885,7 @@ class CampaignsPage(unittest.TestCase):
             self.assertGreater(w.eval(f"{P}.dropped"), 0, "the guard dropped sentences")
             bottom = max(r["baseline"] for r in self.prose_records())
             self.assertLessEqual(bottom + 20 + 4, 380, "the prose ends above the map")
-            self.near(w.eval(f"{P}.mapRect[2]"), 380, "the map keeps its place")
+            self.near(w.eval(f"{P}.mapRect[2]"), 387, "the map keeps its place (inside its plate)")
             self.assertTrue(self.prose_records()[-1]["text"].endswith("did."), "it still ends on the reckoning")
             self.assertIn("The first to fall was the", " ".join(r["text"] for r in self.prose_records()),
                           "the opening stays")
@@ -4168,6 +4168,9 @@ class WorldPrint(unittest.TestCase):
         # (a + b x grey), so the bound scales with it: 185 x 213 / 226)
         self.assertGreater(mid[0], 174, f"the print is dark: {mid}")
         self.assertGreater(mid[0] - mid[2], 110, "and sepia, not grey")
+        # 3.9.0: against the bare paper; the page etching (Etch.lua) runs in the margin beside the map
+        self.wow.run("if ns.Book.etch then ns.Book.etch:SetShown(false) end")
+        self.img, _ = self.B.render_book(self.wow, self.typ)
         page = avg(x - 30, y + 60, x - 10, y + 120)
         edge = avg(x + 1, y + 60, x + 4, y + 120)
         for got, want in zip(edge, page):
@@ -4350,7 +4353,7 @@ class GrudgesPage(unittest.TestCase):
         P = self.P
         h = self.rec(f"{P}.head.letters[1]")
         self.near(h["baseline"], 120, "Grudges")
-        self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 296, "heading centred")
+        self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 299, "heading centred (3.9.0 axis)")
         k = self.rec(f"{P}.kicker.caps.letters[1]")
         self.near(k["baseline"], 158, "kicker")
         # this kicker is too wide for its rules inside the page: they go
@@ -4406,7 +4409,7 @@ class GrudgesPage(unittest.TestCase):
         self.assertEqual(w.eval(f"{P}.x1"), 474)
         first = self.rec(f"{P}.howto[1]")
         self.near(first["baseline"], 444 + 40, "how-to")
-        self.near((first["box"][0] + first["box"][2]) / 2, 296, "how-to centred", 2)
+        self.near((first["box"][0] + first["box"][2]) / 2, 299, "how-to centred", 2)
         self.assertTrue(w.eval(f"{P}.howto[1]:GetText()").startswith("To hold a grudge, target an enemy"))
         self.assertTrue(self.shown(f"{P}.howtoOrn"))
         self.assertEqual(w.eval(f"{P}.howtoAt"), 444)
@@ -4426,14 +4429,15 @@ class GrudgesPage(unittest.TestCase):
         t = self.rec(f"{P}.title.letters[1]")
         self.near(t["baseline"], 124, "name on the page title's baseline")
         width = self.wow.eval(f"{P}.title.width")
-        self.near(t["box"][0] + width / 2, 801, "name centred")
+        self.near(t["box"][0] + width / 2,
+                  max(793, 590 + 4 + 40 + __import__("math").ceil(width / 2)), "name centred on 793, or right of the class tile kept inside the safe edge")
         self.assertEqual(self.wow.eval(f"{P}.titlePx"), 31)
         port = self.rec(f"{P}.tile.known.parts[2]")     # Wreckless: gold, light rim 3 px out
-        self.near(port["box"][0], int(801 - width / 2 - 40) - 3, "tile 40 px before the name", 1.5)
+        self.near(port["box"][0], max(594, int(793 - width / 2 - 40)) - 3, "tile 40 px before the name, kept inside the safe edge", 1.5)
         self.near(port["box"][1], 124 - 27 - 3, "tile top")
         who = self.rec(f"{P}.who")
         self.near(who["baseline"], 167, "who")
-        self.near((who["box"][0] + who["box"][2]) / 2, 801, "who centred")
+        self.near((who["box"][0] + who["box"][2]) / 2, 793, "who centred (3.9.0 axis)")
         self.near(self.rec(f"{P}.since.caps.letters[1]")["baseline"], 190, "held since")
         for i in range(1, 5):
             lab = self.rec(f"{P}.acct[{i}].label")
@@ -4475,7 +4479,7 @@ class GrudgesPage(unittest.TestCase):
         spec = (Path(__file__).resolve().parents[2] / "docs" / "design" / "chronicle-grudges.md").read_text(encoding="utf-8")
         for text in ("x 96–502 from y 176", "24 px head, 46 px a row, 34 px foot, at most to y 652",
                      "y 220, 246, 272, 298", "x 590–996, y 438–654", "23 px a line",
-                     "y 332, rules y 336 and 358", "centred on x 296, y 272", "Encounters, y 416"):
+                     "y 332, rules y 336 and 358", "centred on x 299, y 272", "Encounters, y 416"):
             with self.subTest(text=text):
                 self.assertIn(text, spec)
         self.assertEqual([self.G(f"list.{k}") for k in ("x0", "x1", "top", "max", "head", "foot")],
@@ -4483,7 +4487,7 @@ class GrudgesPage(unittest.TestCase):
         self.assertEqual([self.G(f"log.frame[{i}]") for i in range(1, 5)], [590, 438, 995, 654])
         self.assertEqual((self.G("row.h"), self.G("acct.y"), self.G("acct.lh")), (46, 220, 26))
         self.assertEqual((self.G("log.line"), self.G("note.y"), self.G("enc.y")), (23, 332, 416))
-        self.assertEqual((self.G("empty.emblem[1]"), self.G("empty.emblem[2]")), (296, 272))
+        self.assertEqual((self.G("empty.emblem[1]"), self.G("empty.emblem[2]")), (299, 272))
     # -- the log ----------------------------------------------------------------
     def log(self):
         """[(index, baseline, day or None, ruled)] of the log's rows."""
@@ -4697,7 +4701,7 @@ class GrudgesPage(unittest.TestCase):
         self.assertFalse(self.shown(f"{P}.encF"), "no Encounters with nothing held")
         self.assertTrue(self.shown(f"{P}.emptyR"))
         mod = self.rec(f"{P}.banner.mod")["box"]
-        self.near((mod[0] + mod[2]) / 2, 296, "banner centred", 1)
+        self.near((mod[0] + mod[2]) / 2, 299, "banner centred", 1)
         self.near((mod[1] + mod[3]) / 2, 272, "banner at y 272", 1)
         self.assertEqual(w.eval(f"{P}.holds:GetText()"), "Lethality holds no grudge.")
         self.near(self.rec(f"{P}.holds")["baseline"], 380, "the line")
@@ -4835,7 +4839,7 @@ class WarpathPage(unittest.TestCase):
     def test_the_left_page_lands_where_the_spec_says(self):
         self.boot("update")
         self.paint()
-        P, cx = self.P, 296
+        P, cx = self.P, 299
         k = self.rec(f"{P}.kicker.letters[1]")
         self.near(k["baseline"], 107, "kicker")
         self.near(k["box"][0] + self.wow.eval(f"{P}.kicker.width") / 2, cx, "kicker centred")
@@ -4855,7 +4859,7 @@ class WarpathPage(unittest.TestCase):
         fig = self.rec(f"{P}.figs[1]")
         self.assertEqual(self.wow.eval(f"{P}.figs[1]:GetText()"), "3.8.2")
         self.near(fig["baseline"], 210, "a figure sits on its line")
-        self.assertEqual([self.wow.eval(f"{P}.picRect[{i}]") for i in range(1, 5)], [135, 272, 457, 388])
+        self.assertEqual([self.wow.eval(f"{P}.picRect[{i}]") for i in range(1, 5)], [138, 272, 460, 388])   # 3.9.0: centred on 299
         # 3.8.5-test7 (K2): a legend plate, four columns of 105 px across 82-502,
         # lines in row 1 (y 429), pins in row 2 (491), names 16 under the mark
         for i in range(1, 9):
@@ -4897,7 +4901,8 @@ class WarpathPage(unittest.TestCase):
                     if w.eval(f"{P}.keyLabels[{i}][{j}]:IsShown()"):
                         names.append((i, self.rec(f"{P}.keyLabels[{i}][{j}]")["ink"]))
             marks = [(r["box"], r) for r in self.painter.records
-                     if r["kind"] == "texture" and 380 < r["box"][1] < 560 and 80 < r["box"][0] < 505]
+                     if r["kind"] == "texture" and 380 < r["box"][1] < 560 and 80 < r["box"][0] < 505
+                     and not r["obj"]["betch"]]       # 3.9.0: the etching's paper patches are the page's, not marks
             self.assertTrue(marks)
             for i, nb in names:
                 cx, cy, cw = (w.eval(f"select({n}, ns.ChronWarpath.KeyCell({i}))") for n in (1, 2, 3))
@@ -5078,7 +5083,7 @@ class WarpathPage(unittest.TestCase):
         P = self.P
         h = self.rec(f"{P}.head.letters[1]")
         self.near(h["baseline"], 120, "What's New")
-        self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 801, "heading centred")
+        self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 793, "heading centred (3.9.0 axis)")
         # 3.8.5-test7: pulled inside the right page's frame rect (Book.FRAME: 590-1003, to 654)
         for got, want, what in zip(sheet_box(self.wow, f"{P}.sheet"), (590, 150, 996, 654), ("left", "top", "right", "bottom")):
             self.near(got, want, "sheet " + what)
@@ -5108,7 +5113,7 @@ class WarpathPage(unittest.TestCase):
     def test_the_geometry_table_is_the_specs(self):
         self.boot("settled")
         spec = (Path(__file__).resolve().parents[2] / "docs" / "design" / "chronicle-warpath.md").read_text(encoding="utf-8")
-        for text in ("centred at (296, 107)", "centred at (296, 150); ornament at y 167", "from (96, 210), 406 wide, 3 lines",
+        for text in ("centred at (299, 107)", "centred at (299, 150); ornament at y 167", "from (96, 210), 406 wide, 3 lines",
                      "322 × 116, centred, top y 272", "rules at y 395 and 527; row centres y 425 and 487",
                      "icon centre (108, 539); text at (124, 544)", "(124, 564)", "box top-left (96, 575); label (124, 590)",
                      "from (124, 612), 372 wide", "frame (590, 150)–(996, 654); window (601, 161)–(975, 643)",
@@ -6092,7 +6097,7 @@ class SettingsPage(unittest.TestCase):
         P = self.P
         t = self.rec(f"{P}.title.letters[1]")
         self.near(t["baseline"], 120, "heading")
-        self.near(t["box"][0] + self.wow.eval(f"{P}.title.width") / 2, 296, "heading centred")
+        self.near(t["box"][0] + self.wow.eval(f"{P}.title.width") / 2, 299, "heading centred (3.9.0 axis)")
         self.near(self.rec(f"{P}.subline")["baseline"], 164, "subline")
         for i in range(1, 7):
             y = 228 + 70 * (i - 1)
@@ -6167,7 +6172,7 @@ class SettingsPage(unittest.TestCase):
         P = self.P
         h = self.rec(f"{P}.head.letters[1]")
         self.near(h["baseline"], 120, "section heading")
-        self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 801, "heading centred on RCX")
+        self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 793, "heading centred on RCX")
         paper = sheet_box(self.wow, f"{P}.sheet")
         # 3.8.5-test7: the printed frame inside Book.FRAME.R (590-1003, to 654);
         # the column 16 px inside it, x 606-985 (sett.py's 594-989 on a 576 frame)
@@ -6438,6 +6443,7 @@ class SettingsPage(unittest.TestCase):
                     # foot (654), clear of its printed rules
                     low = [(r.get("text") or r["kind"], round(r["box"][3], 1)) for r in painter.records
                            if r["kind"] in ("text", "texture") and "print" not in str(r.get("path") or "")
+                           and not r["obj"]["betch"]      # 3.9.0: the page etching is the paper's, not content
                            and "sheet-shadow" not in str(r.get("path") or "") and r["box"][0] > 600 and 170 < r["box"][1] < 654
                            and r["box"][2] < 990 and r["box"][3] > 646 and r["box"][3] - r["box"][1] < 150]
                     self.assertEqual(low, [], "content clear of the frame's foot")
@@ -7100,7 +7106,11 @@ class ArtTextures(unittest.TestCase):
     # name: (width, height). Anything else in Art/book is a stray file that would ship.
     BOOK = {"book.tga": (1024, 1024), "book-shadow.tga": (256, 256),
             "sheet-shadow.tga": (64, 64), "map-mask.tga": (128, 128),
-            "chrome.tga": (512, 512), "print.tga": (1024, 512)}
+            "chrome.tga": (512, 512), "print.tga": (1024, 512), "dress.tga": (1024, 1024),
+            # 3.9.0, the page etching (tools/art/etch.py, Etch.lua)
+            "etch.tga": (1024, 1024), "etch-run.tga": (1024, 1024), "etch-hole.tga": (128, 128),
+            **{"etch-fade-%s.tga" % k: (32, 32) for k in ("t", "b", "l", "r", "tl", "tr", "bl", "br")},
+            **{"etch-emb-%s.tga" % k: (256, 256) for k in ("skull", "blades", "horn", "banner", "shield")}}
     # repo-only: the kit's build sheet, left out by .pkgmeta and tools/install.ps1
     DOCS = {"MANIFEST.md"}
     FILE_BUDGET = 3 * 1024 * 1024
@@ -7402,7 +7412,7 @@ class LedgerPages(unittest.TestCase):
         S = "ns.ChronLedger.LANDS.P.conts"
         self.assertEqual(ev(f"{S}.chosen"), 1, "Kalimdor, where Felwood is")
         sp = [ev(f"{S}.span[{i}]") for i in range(1, 5)]
-        self.near((sp[0] + sp[1]) / 2, 296, "centred on the page", 1)
+        self.near((sp[0] + sp[1]) / 2, 299, "centred on the page axis (3.9.0: 299, the etched frame's centre)", 1)
         h, o = f"{S}.halves[1]", f"{S}.halves[2]"
         self.assertEqual(ev(f"{h}.__template"), "UIPanelButtonTemplate")
         self.assertEqual(ev(f"{h}:GetWidth()"), ev(f"{o}:GetWidth()"), "one width")
@@ -7562,7 +7572,7 @@ class LedgerPages(unittest.TestCase):
         self.near(pic[1], 180, "picture top")
         self.assertLessEqual(pic[1] + pic[3], 626 + 0.01)
         self.assertLessEqual(pic[2], 410 + 0.01)
-        self.near(pic[0] + pic[2] / 2, 296, "picture centred")
+        self.near(pic[0] + pic[2] / 2, 299, "picture centred")
         x, y = ev(f"{P}.placed[1].x"), ev(f"{P}.placed[1].y")
         self.assertTrue(pic[0] < x < pic[0] + pic[2] and pic[1] < y < pic[1] + pic[3])
         # exactly the rect's centre, carried through the landmass crop
@@ -7704,7 +7714,7 @@ class LedgerPages(unittest.TestCase):
         ev = self.wow.eval
         rect = lambda path: [ev(f"ns.ChronLedger.{path}[{i}]") for i in range(1, 5)]
         fr = {k: [ev(f"ns.Book.FRAME.{k}[{i}]") for i in range(1, 5)] for k in ("L", "R")}
-        self.assertEqual([ev(f"ns.ChronLedger.HOURS.wheel.{k}") for k in ("cx", "cy", "r")], [296, 296, 108])
+        self.assertEqual([ev(f"ns.ChronLedger.HOURS.wheel.{k}") for k in ("cx", "cy", "r")], [299, 296, 108])
         for path in ("LANDS.list.sheet", "CLASSES.who.sheet", "WILDS.where.sheet", "WILDS.glands.sheet"):
             r = rect(path)
             with self.subTest(sheet=path):

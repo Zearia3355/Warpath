@@ -471,7 +471,9 @@ end
 function Head:Set(title, kick, side)
     local w = self.title:Set(title, self.cx, self.y, "m")
     for _, l in ipairs(self.kick.letters) do l:Hide() end
-    if kick then self.kick:Set(kick:upper(), self.cx, self.y - 30, "m") end
+    -- 3.9.0 (Joe, 2026-12-16): at y - 30 the kicker sat on the page's printed border line (y 92), which read
+    -- as a line running through the words; y - 24 clears it, as the Campaigns date line does
+    if kick then self.kick:Set(kick:upper(), self.cx, self.y - 24, "m") end
     if self.crest then BG.SetCrest(self.crest, side, self.cx - w / 2 - 20, self.y - 8, 22) end
 end
 
@@ -482,7 +484,7 @@ end
 local G1 = {
     head = 128, won = { 96, 154, 496, 288 }, wonShow = 4,
     x0 = 106, x1 = 486, nameX = 110, noteX = 210, step = 21,
-    emblem = { 296, 465 },
+    emblem = { 299, 465 },
     cards = { top = 158, bottom = 636, gap = 8, x0 = 606, x1 = 996 },
 }
 BG.G1 = G1
@@ -775,11 +777,11 @@ local function Render1(F)
         Put(P1.laurel, G1.nameX, y + 1, "l")
     end
     P1.laurel:Show()
-    -- the blades: printed in the page's empty foot, clear of the last line
-    -- (Joe, test11: they sat across the laurels' line); none when there's no room
-    local ey = math.max(G1.emblem[2], y + 96)
-    P1.emblem:SetShown(ey <= 600)
-    if ey <= 600 then P1.emblem:Set(G1.emblem[1], ey) end
+    -- the page's emblem (3.9.0, Joe: the swords sat among the writing): it takes the open paper under the
+    -- last line, centred between it and the footer row; with less room than it needs, the page goes without
+    local top, foot = y + 24, Book.GEO.row - 22
+    P1.emblem:SetShown(foot - top >= 150)
+    if foot - top >= 150 then P1.emblem:Set(G1.emblem[1], math.floor((top + foot) / 2)) end
     -- the fields: every battleground the game lists, then the guild's
     P1.fields:Set("The Fields")
     local list = {}

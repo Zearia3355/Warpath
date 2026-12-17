@@ -143,6 +143,24 @@ A.emblem = {
     shield = { mod = M(159, 372, 153, 115), add = M(2, 372, 153, 115) },
 }
 
+-- dress.tga (3.9.0, page dressing): small repeated ornament printed on the
+-- paper, BLEND (RGB the ink, alpha its strength), drawn 1:1. pattern: the
+-- faint sigil diaper under each page; col: the fleuron columns down each
+-- side of the spine (the strip outside both safe rects); corner: the outer
+-- top corner piece (the right page's mirrored); flourish: the heading
+-- ornament's scrolls (white, tinted rubric).
+local function DR(...) return Pc(ART .. "dress", 1024, 1024, ...) end
+A.dress = {
+    pattern = DR(0, 0, 475, 622), patternAt = { { 71, 77 }, { 546, 77 } },
+    colL = DR(488, 0, 24, 560), colR = DR(520, 0, 24, 560), colAt = { { 501, 92 }, { 568, 92 } },
+    corner = DR(560, 32, 96, 96), cornerAt = { { 77, 83 }, { 919, 83 } },
+    hedera = DR(672, 32, 24, 16), tail = DR(704, 32, 176, 32),
+    -- pages whose outer top corner holds a control or a heading of any length
+    -- (a grudge's name): no corner piece there
+    noCorner = { campaigns = { false, true }, grudges = { false, true } },
+    flourish = DR(560, 0, 256, 24), flourishHalf = 113, flourishA = 0.85,
+}
+
 -- The parchment's tone for the printed pictures (Book.WorldPrint).
 Book.PAGE_TONE = { A.book.tone[1] / 255, A.book.tone[2] / 255, A.book.tone[3] / 255 }
 
@@ -297,6 +315,7 @@ function Frm:Set(x0, y0, x1, y1)
     self.rect = { x0, y0, x1, y1 }
     self.inner = { x0 + 10, y0 + 10, x1 - 10, y1 - 10 }
     self:SetShown(true)
+    if Book.EtchMark then Book.EtchMark(self, "raised", self.rect, self.mod[1]) end
 end
 
 function Frm:SetShown(on)
@@ -322,6 +341,12 @@ function Emb:Set(cx, cy)
             math.floor(cy - p.h / 2) + p.h)
     end
     self:SetShown(true)
+    -- a page's printed emblem is where its etched sketch grows from (Etch.lua)
+    local p = E.mod
+    if Book.EtchMark then
+        Book.EtchMark(self, "emblem", { math.floor(cx - p.w / 2), math.floor(cy - p.h / 2),
+            math.floor(cx - p.w / 2) + p.w, math.floor(cy - p.h / 2) + p.h }, self.mod, self.name)
+    end
 end
 function Emb:SetShown(on) self.mod:SetShown(on) self.add:SetShown(on) end
 
@@ -1151,6 +1176,8 @@ function Raised:Set(x0, y0, x1, y1, lifted)
     for _, t in ipairs({ self.lowB, self.lowR }) do t:SetColorTexture(low[1] / 255, low[2] / 255, low[3] / 255, R.lowA) end
     for _, t in ipairs(e) do t:Show() end
     for _, t in ipairs({ self.face, self.lipT, self.lipL, self.lowB, self.lowR }) do t:Show() end
+    -- the page etching runs on under it (Etch.lua)
+    if Book.EtchMark then Book.EtchMark(self, "raised", self.rect, self.face) end
 end
 function Raised:SetShown(on)
     for _, t in ipairs(self.sh) do t:SetShown(on and not t.cut) end

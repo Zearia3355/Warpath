@@ -402,4 +402,4 @@ local function Render(F, ctx)
     LayRecords(ctx)
 end
 
-LG.spreads[1] = { Build = Build, Render = Render, only = { 801, 640 } }
+LG.spreads[1] = { Build = Build, Render = Render, only = { 793, 640 } }

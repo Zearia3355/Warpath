@@ -368,7 +368,7 @@ local G = {
     -- the right page's controls sit 16 px inside the printed frame, which
     -- Book.FRAME.R holds to x 590-1003 (the mock's 576-1009 crossed the
     -- leaf's fraying), so the column is x 606-985 (the mock's 594-989)
-    L0 = 96, LR = 502, CX = 296, R0 = 586, RR = 1017, RCX = 801,
+    L0 = 96, LR = 502, CX = 299, R0 = 586, RR = 1017, RCX = 793,
     head = { y = 120, px = 25, orn = 133, half = 110 },
     subline = { y = 164, px = 17 },
     -- desc 26 (was 22), 3.8.5-test7 in game (Joe's shot 210830): the game
@@ -970,7 +970,7 @@ local function ButtonRow(panel, item, spec)
     Set(label, spec[2])
     item.button = b
     function item.lay(y)
-        local w, h, top, cx = 170, 26, spec.y or 612, 801
+        local w, h, top, cx = 170, 26, spec.y or 612, 793
         Book.Box(b, cx - w / 2, top, cx + w / 2, top + h)
         Put(label, cx, top + h / 2 + 5, "m", panel)
         item.y = top

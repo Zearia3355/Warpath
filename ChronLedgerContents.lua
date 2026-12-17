@@ -319,4 +319,4 @@ local function Render(F, ctx)
         RCX, G.note.y, G.note.w, G.note.lh, "m")
 end
 
-LG.spreads[0] = { Build = Build, Render = Render, only = { 801, 640 } }
+LG.spreads[0] = { Build = Build, Render = Render, only = { 793, 640 } }

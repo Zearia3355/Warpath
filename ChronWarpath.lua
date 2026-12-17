@@ -28,7 +28,7 @@ ns.ChronWarpath = Page
 local G = {
     -- 3.8.5-test7 (review 2, wpt.py on book v4): everything inside
     -- Book.SAFE (left page x 81-502, right 590-1012, both to y 654)
-    L0 = 96, LR = 502, CX = 296, R0 = 586, RR = 1017, RCX = 801,
+    L0 = 96, LR = 502, CX = 299, R0 = 586, RR = 1017, RCX = 793,
     kicker = { y = 107, px = 12, track = 1.2, rule = 40, gap = 12, dy = -4 },
     title = { y = 150, px = 31, ratio = 0.78, track = 0.6, orn = 167, half = 120 },
     welcome = { top = 210, px = 18, lh = 22, fig = 20, width = 406, lines = 3 },  -- 3 lines: ends by y 254
@@ -36,7 +36,7 @@ local G = {
     -- 3.8.5-test7 in game (Joe's shot 210827): the sharing hint took three
     -- lines, the last by the footer row; the picture 4 px and the key's foot
     -- 10 px higher give it room (Claude's call; wording and sizes kept)
-    pic = { w = 322, h = 116, top = 272, cx = 296 },
+    pic = { w = 322, h = 116, top = 272, cx = 299 },
     -- the key as a legend plate (K2): four columns, the lines in the first
     -- row and the pins in the second, each mark above its name (two lines
     -- when long, broken where the halves balance), between two rules

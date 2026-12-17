@@ -17,11 +17,11 @@ ns.OnBind(function() db, myFull = ns.db, ns.myFull end)
 
 local G = {
     -- the continent switch: the kit's (as the footer's), centred here
-    switch = { cx = 296, cy = 155, top = 146, y = 162, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
+    switch = { cx = 299, cy = 155, top = 146, y = 162, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
     -- the picture ends 20 px above the key's baseline
     -- 3.9.0: the print 5 px shorter and the key 5 px higher (446, 646 before),
     -- clear of the stacked switch, the 20 px between them kept
-    map = { maxw = 410, maxh = 441, top = 180, cx = 296 },
+    map = { maxw = 410, maxh = 441, top = 180, cx = 299 },
     -- the landmass: the client's own rects of the continent's zones on it,
     -- added together, with a margin (a share of the larger side); the crop
     -- read off the design's world map cut the Eastern Kingdoms' west coast
@@ -684,5 +684,5 @@ local function Render(F, ctx)
     Hover(P.hoverId, P.hoverId ~= nil)
 end
 
-LG.spreads[4] = { Build = Build, Render = Render, only = { 801, 640 } }
+LG.spreads[4] = { Build = Build, Render = Render, only = { 793, 640 } }
 LG.LANDS.Hover = Hover

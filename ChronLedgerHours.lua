@@ -14,7 +14,7 @@ local db, myFull
 ns.OnBind(function() db, myFull = ns.db, ns.myFull end)
 
 local G = {
-    wheel = { cx = 296, cy = 296, r = 108, inner = 0.42, slice = 4,
+    wheel = { cx = 299, cy = 296, r = 108, inner = 0.42, slice = 4,
               fill = { 140, 40, 20 }, edge = { 90, 20, 10 }, rings = { 0.55, 0.25, 0.45 } },
     week = { head = 478, names = 508, figs = 532, px = 19, inset = 40, under = 5 },
     line = { 590, 612, px = 17 },
@@ -504,4 +504,4 @@ local function Render(F, ctx)
 end
 
 -- 3.9.0: the account note 6 px higher (642, was 648), clear of the stacked switch
-LG.spreads[2] = { Build = Build, Render = Render, only = { 296, 642 } }
+LG.spreads[2] = { Build = Build, Render = Render, only = { 299, 642 } }

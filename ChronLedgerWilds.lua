@@ -457,7 +457,7 @@ local function Render6(F, ctx)
     end
 end
 
-LG.spreads[6] = { Build = Build6, Render = Render6, only = { 801, 648 } }
+LG.spreads[6] = { Build = Build6, Render = Render6, only = { 793, 648 } }
 
 ---------------------------------------------------------------------------
 -- Spread 7: The Guild's War | The Guild's Lands (this character only)

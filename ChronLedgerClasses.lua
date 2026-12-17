@@ -147,7 +147,7 @@ local function Render3(F, ctx)
     P3.R.foot:Set(SlewLine(ctx, rows, (s.slew or {}).unknown or 0), RCX, y + g.foot, RR - R0 - 30, g.footLh)
 end
 
-LG.spreads[3] = { Build = Build3, Render = Render3, only = { 801, 664 } }
+LG.spreads[3] = { Build = Build3, Render = Render3, only = { 793, 664 } }
 
 ---------------------------------------------------------------------------
 -- Spread 5, left: Foes of Note
@@ -371,4 +371,4 @@ local function Render5(F, ctx)
     LayWho(ctx)
 end
 
-LG.spreads[5] = { Build = Build5, Render = Render5, only = { 296, 640 } }
+LG.spreads[5] = { Build = Build5, Render = Render5, only = { 299, 640 } }

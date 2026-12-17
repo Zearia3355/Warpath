@@ -386,14 +386,21 @@ end
 -- The canon's ornament: two rules each side of a rubric diamond, with small
 -- diamonds at +-11 (mock4.ornament): the upper rule at 55%, the lower at 30%.
 function Book.Ornament(parent, cx, y, half)
-    for _, dy in ipairs({ -1, 2 }) do
-        local a = dy < 0 and 0.55 or 0.3
-        Book.Rule(parent, cx - half, cx - 16, y + dy, Book.RUBRIC, a)
-        Book.Rule(parent, cx + 16, cx + half, y + dy, Book.RUBRIC, a)
-    end
+    -- 3.9.0 (page dressing): the printer's swell and its scrolls (dress.tga's
+    -- flourish, tinted rubric) in place of the double rule, scaled to half
+    local F = Book.ARTS.dress
+    local p, k = F.flourish, half / F.flourishHalf
+    local t = parent:CreateTexture(nil, "ARTWORK")
+    t:SetTexture(p.file)
+    t:SetTexCoord(p.x / p.sw, (p.x + p.w) / p.sw, p.y / p.sh, (p.y + p.h) / p.sh)
+    local r, g, b = Book.RGB(Book.RUBRIC)
+    t:SetVertexColor(r, g, b, F.flourishA)
+    local hw = p.w / 2 * k
+    Book.Box(t, cx - hw, y - p.h / 2 + 1, cx + hw, y + p.h / 2 + 1)
     Book.Diamond(parent, cx, y, 5)
     Book.Diamond(parent, cx - 11, y, 2)
     Book.Diamond(parent, cx + 11, y, 2)
+    return t
 end
 
 -- The heading family (test6's, kept by Joe): Morpheus small caps in rubric
@@ -1018,9 +1025,111 @@ local function Edges(get, i, x0, y0, w, h, rel)
             -- VERTICAL runs from the bottom (min) to the top (max)
             t:SetGradient(orient, CreateColor(1, 1, 1, lo), CreateColor(1, 1, 1, hi))
             Book.Box(t, bx0, by0, bx1, by1, rel)
+            i = Book.PrintOver(get, i, bx0, by0, bx1, by1, orient, lo, hi, rel)
         end
     end
     return i
+end
+
+---------------------------------------------------------------------------
+-- The page dressing (3.9.0, Book.ARTS.dress, dress.tga): a faint diaper of
+-- small sigils over the paper, a fleuron column down each side of the spine
+-- and a corner piece at each page's outer top corner, printed in the book's
+-- ink. Drawn on the book itself, under every page's frames, so cards and
+-- sheets lying on the page cover it (their faces are the bare paper). Where
+-- a picture's edge lays the parchment back (Edges), the print is laid back
+-- with it at the same strength, so it runs on unbroken into the picture.
+---------------------------------------------------------------------------
+
+local prints = {}   -- the pieces shown: { file, x0, y0, x1, y1, u0, v0, u1, v1 }
+function Book.Dress(f)
+    local A = Book.ARTS.dress
+    wipe(prints)
+    local function Lay(p, x, y, flip)
+        -- 3.9.0: over the page etching (Etch.lua, sublevels -5 to 0)
+        local t = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+        t:SetBlendMode("BLEND")
+        t:SetTexture(p.file)
+        local u0, v0, u1, v1 = p.x / p.sw, p.y / p.sh, (p.x + p.w) / p.sw, (p.y + p.h) / p.sh
+        if flip then u0, u1 = u1, u0 end
+        t:SetTexCoord(u0, u1, v0, v1)
+        Book.Box(t, x, y, x + p.w, y + p.h, f)
+        prints[#prints + 1] = { p.file, x, y, x + p.w, y + p.h, u0, v0, u1, v1 }
+        return t
+    end
+    -- 3.9.0 (page etching, Joe 2026-12-16): the ground and the corner pieces
+    -- are the etching's now (Book.Etch: all eight corners, always shown,
+    -- controls on top); the dressing keeps the spine columns
+    for side = 1, 2 do
+        Lay(side == 1 and A.colL or A.colR, A.colAt[side][1], A.colAt[side][2])
+    end
+    return { Set = function() end }
+end
+
+-- The print over a strip of laid-back parchment [x0,x1) x [y0,y1), faded as
+-- the strip is (orient, lo, hi as its SetGradient). Returns the next index.
+function Book.PrintOver(get, i, x0, y0, x1, y1, orient, lo, hi, rel)
+    for _, s in ipairs(prints) do
+        local cx0, cy0, cx1, cy1 = math.max(x0, s[2]), math.max(y0, s[3]), math.min(x1, s[4]), math.min(y1, s[5])
+        if cx1 - cx0 > 0.5 and cy1 - cy0 > 0.5 then
+            local t = get(i, "BLEND")
+            i = i + 1
+            for k = (t.GetNumMaskTextures and t:GetNumMaskTextures() or 0), 1, -1 do
+                t:RemoveMaskTexture(t:GetMaskTexture(k))
+            end
+            t:SetDrawLayer((t:GetDrawLayer()), 7)
+            t:SetBlendMode("BLEND")
+            t:SetTexture(s[1])
+            local fu, fv = (s[8] - s[6]) / (s[4] - s[2]), (s[9] - s[7]) / (s[5] - s[3])
+            t:SetTexCoord(s[6] + (cx0 - s[2]) * fu, s[6] + (cx1 - s[2]) * fu, s[7] + (cy0 - s[3]) * fv, s[7] + (cy1 - s[3]) * fv)
+            local a, b
+            if orient == "HORIZONTAL" then
+                a = lo + (hi - lo) * (cx0 - x0) / (x1 - x0)
+                b = lo + (hi - lo) * (cx1 - x0) / (x1 - x0)
+            else   -- VERTICAL: min at the bottom (y1), max at the top (y0)
+                a = lo + (hi - lo) * (y1 - cy1) / (y1 - y0)
+                b = lo + (hi - lo) * (y1 - cy0) / (y1 - y0)
+            end
+            t:SetGradient(orient, CreateColor(1, 1, 1, a), CreateColor(1, 1, 1, b))
+            Book.Box(t, cx0, cy0, cx1, cy1, rel)
+        end
+    end
+    return i
+end
+
+-- A white piece of dress.tga tinted (col, a) on parent at render px (x, y)
+-- for its top-left.
+local function Tinted(parent, p, col, a, layer)
+    local t = parent:CreateTexture(nil, layer or "ARTWORK")
+    t:SetTexture(p.file)
+    t:SetTexCoord(p.x / p.sw, (p.x + p.w) / p.sw, p.y / p.sh, (p.y + p.h) / p.sh)
+    local r, g, b = Book.RGB(col)
+    t:SetVertexColor(r, g, b, a)
+    return t
+end
+
+-- The tailpiece under a page's closing note: two swells narrowing to the
+-- ivy leaf, centred on cx, its top swell on y (where Book.Ornament's rule
+-- would sit).
+function Book.Tailpiece(parent, cx, y)
+    local p = Book.ARTS.dress.tail
+    local t = Tinted(parent, p, Book.RUBRIC, 0.9)
+    Book.Box(t, math.floor(cx - p.w / 2), y - 5, math.floor(cx - p.w / 2) + p.w, y - 5 + p.h)
+    return t
+end
+
+-- The ivy leaf that ends a chronicle's prose: :Put(x, baseline) sets it
+-- after the last word (x: that word's end), :Hide().
+function Book.EndMark(parent)
+    local p = Book.ARTS.dress.hedera
+    local t = Tinted(parent, p, Book.RUBRIC, 0.9)
+    local m = { t = t, w = p.w + 6 }
+    function m:Put(x, base, rel)
+        Book.Box(t, x + 6, base - 12, x + 6 + p.w, base - 12 + p.h, rel)
+        t:Show()
+    end
+    function m:Hide() t:Hide() end
+    return m
 end
 
 -- get(i, blend): the i-th texture of the caller's pool, shown, with its

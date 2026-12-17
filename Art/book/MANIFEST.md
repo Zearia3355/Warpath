@@ -122,6 +122,18 @@ Printed things are the paper a shade darker with a lit lip, which per channel is
 - **The printed in-page frame** (`frame-*`): the pages session's printed frame with plain corners (the book prints its own medallions): an outer pen rule 2 px in from the frame's edge, an inner rule 6 px in, a pale band between, and at each corner the rules crossing with a small lozenge. 9-slice both layers the same way, cut at 40 px. Its edge **is** the rect you pass: keep that rect inside the page's safe rect. Smallest frame: 80 x 80 px. A heading set in a gap of the top rule (Encounters) is two top-edge middle pieces with the gap between them; their ends are cut square (the mock tapers them: not reproduced).
 - **Emblems**: centred where the table says (the approved mocks' places). Drawn 1:1; never scale them up. The Ledger's contents (3.9.0) draws every emblem scaled down to fit its card's well.
 
+## The page etching (3.9.0, tools/art/etch.py, drawn by Etch.lua)
+
+| file | size | what |
+|---|---|---|
+| etch.tga | 1024 x 1024 | ground 0,0,475,622 (one page's scrollwork at 0.5); corner 480,0,96,96 (top-left way round, flipped into all 8 corners); sprites at y 624, 336 x 400 each: vigL 0, vigR 336, ray 672 (drawn for R 92, scaled down) |
+| etch-run.tga | 1024 x 1024 | the edge runners of the whole spread, 950 x 622 at 0,0 = canvas 71,77 |
+| etch-fade-{t,b,l,r,tl,tr,bl,br}.tga | 32 x 32 | masks: the soft edge of a clear-paper patch (smoothstep) |
+| etch-hole.tga | 128 x 128 | mask: the ground's round clearing under a page sketch (clear to 0.9 R, full at 1.6 R; box 3.2 R) |
+| etch-emb-{skull,blades,horn,banner,shield}.tga | 256 x 256 | masks: each printed emblem's own ink, 3 px wider, at the top-left (the sketch never crosses its emblem) |
+
+All BLEND, drawn 1:1 on the book frame between the paper and the spine columns. Clear paper is book.tga itself laid back over the print (Book.Parchment), so no per-page art exists: Etch.lua reads each page's strings, rules, ornaments, cards and emblems and lays it by rule.
+
 ## Not in this folder
 
 - The title plate and the red push buttons are the game's own (UIPanelButtonTemplate and today's plate): no art here.

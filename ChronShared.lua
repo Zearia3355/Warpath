@@ -23,11 +23,11 @@ ns.ChronShared = SH
 
 -- render px, the mock's
 local G = {
-    CX = 296, RCX = 801, head = 128,
+    CX = 299, RCX = 793, head = 128,
     sheet = { 96, 152, 500, 628 }, win = { 102, 158, 486, 620 }, cord = { 491, 172, 606 },
     x0 = 104, x1 = 484, first = 178, row = 26, gap = 10,
     map = { 612, 156, 990, 336 }, reck = { sub = 376, y = 410, lh = 26, x0 = 616, x1 = 987 },
-    empty = { 296, 300 }, pickNone = { 801, 380 },
+    empty = { 299, 300 }, pickNone = { 793, 380 },
 }
 SH.GEOMETRY = G
 

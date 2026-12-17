@@ -30,7 +30,7 @@ ns.ChronGrudges = Page
 -- The mock's geometry (render px; y are baselines unless named top).
 -- Frames are half-open { x0, y0, x1, y1 }; windows likewise.
 local G = {
-    CX = 296, RCX = 801,
+    CX = 299, RCX = 793,
     head = { y = 120, px = 25, orn = 133, half = 110 },
     kicker = { y = 158, px = 12, track = 1.2, rule = 18, gap = 12, dy = -4, empty = 40 },
     -- the list's frame: from y 176, as tall as its rows (24 head + 46 a row
@@ -58,7 +58,7 @@ local G = {
     log = { frame = { 590, 438, 995, 654 }, win = { 601, 447, 984, 643 }, bar = 973, barIn = 16,
         x0 = 612, x1 = 962, line = 23, pad = 3, tail = 18, time = 664, glyph = 712, gdy = -5, text = 724,
         slewGap = 5, band = { 606, 966, -17, 6 }, rule = -19 },
-    empty = { emblem = { 296, 272 }, line = 380, px = 18, howto = 412, hpx = 17, hlh = 21, hw = 358,
+    empty = { emblem = { 299, 272 }, line = 380, px = 18, howto = 412, hpx = 17, hlh = 21, hw = 358,
         right = { 300, 324 }, rpx = 19, gem = 348 },
 }
 Page.GEOMETRY = G
@@ -967,7 +967,7 @@ local function LayList(list)
         P.howtoOrn:Hide()
         P.howtoOrn = CreateFrame("Frame", nil, P.listF)
         P.howtoOrn:SetAllPoints(P.listF)
-        Book.Ornament(P.howtoOrn, G.CX, bot + h.dy + h.orn, h.half)
+        Book.Tailpiece(P.howtoOrn, G.CX, bot + h.dy + h.orn)
         P.howtoAt = bot
     end
     P.howtoOrn:SetShown(short)
@@ -1084,11 +1084,16 @@ local function LayEntry(item)
     for size, caps in pairs(P.titles) do if size ~= px then caps:SetShown(false) end end
     local t = Title(px)
     local n = G.name
+    -- 3.9.0 (axis 793): a long name with its class tile in front would push the tile past the right page's safe
+    -- edge (its frame sits 4 px outside x); the name then moves right just enough to keep the tile inside (mockup keeper, BookSafe on p2)
     local w = t:Set(name, G.RCX, n.y, "m")
+    if r.class and G.RCX - w / 2 - n.tile < Book.SAFE.R[1] + 4 then
+        w = t:Set(name, Book.SAFE.R[1] + 4 + n.tile + math.ceil(w / 2), n.y, "m")
+    end
     P.title, P.titlePx = t, px
     if r.class then
         P.tile.blind:Hide()
-        P.tile.known:Set(SettledLately(r) and "gold" or "red", r.class, math.floor(G.RCX - w / 2 - n.tile),
+        P.tile.known:Set(SettledLately(r) and "gold" or "red", r.class, math.max(Book.SAFE.R[1] + 4, math.floor(G.RCX - w / 2 - n.tile)),
             n.y + n.tdy, n.size)
     else
         HideTile(P.tile)        -- nothing known: no tile, the name leads

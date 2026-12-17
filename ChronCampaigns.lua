@@ -34,7 +34,7 @@ ns.ChronCampaigns = Page
 -- baselines unless named top). Code and spec are compared by a test.
 -- Columns sit inside Book.SAFE (L 81-502, R 590-1012, down to 654).
 local G = {
-    L0 = 96, LR = 502, CX = 292, RCX = 801,
+    L0 = 96, LR = 502, CX = 299, RCX = 793,
     date = { y = 107, px = 12, track = 1.2, rule = 40, gap = 12, dy = -4 },
     title = { y = 150, lh = 35, px = 31, ratio = 0.78, track = 0.6 },
     orn = { below = 17, half = 120 },
@@ -51,9 +51,9 @@ local G = {
     -- prose, 0.84 as wide as tall (the mock's continent print).
     -- A long night pushes the map down, its top never below 502 (so at
     -- least 150 tall); past that the guard drops sentences.
-    map = { w = 372, top = 470, limit = 502, gap = 4, quiet = 10, bottom = 652, cx = 292, margin = 44, minW = 240, wide = 316,
-        tall = 0.84, world = 180, edge = 22, edgeY = 15 },
-    head = { x = 801, y = 120, px = 25, orn = 133, half = 110 },
+    map = { w = 392, top = 470, limit = 502, gap = 12, quiet = 12, bottom = 652, cx = 299, inset = 7, margin = 44, minW = 240, wide = 316,
+        tall = 0.84, world = 196, edge = 22, edgeY = 15 },
+    head = { x = 793, y = 120, px = 25, orn = 133, half = 110 },
     share = { 936, 99, 1013, 120 },
     replay = { 590, 99, 667, 120 },     -- Share's twin at the left of the right page
     -- the printed frame (Book.FRAME's right page: 590 to 1003), fixed size.
@@ -461,6 +461,7 @@ local function LayProse(runs, top, indents, maxLines)
     -- word's measured width, then a space's
     local space = Book.Measure("friz", G.prose.px, " ")
     local ns_, nh, y = 0, 0, top
+    local endX, endY
     for _, ln in ipairs(lines) do
         local x = x0 + ln[1]
         for _, wd in ipairs(ln[2]) do
@@ -487,7 +488,16 @@ local function LayProse(runs, top, indents, maxLines)
             end
             x = x + space
         end
+        endX, endY = x - space, y
         y = y + lh
+    end
+    -- the ivy leaf after the last word, when the whole text was laid and
+    -- the line has room for it (3.9.0, page dressing)
+    P.endMark = P.endMark or Book.EndMark(P.L)
+    if endX and #lines == wanted and endX + P.endMark.w <= x0 + width then
+        P.endMark:Put(endX, endY, P.L)
+    else
+        P.endMark:Hide()
     end
     for i = ns_ + 1, #P.lines do P.lines[i]:Hide() end
     for i = nh + 1, #P.hovers do P.hovers[i]:Hide() end
@@ -831,6 +841,13 @@ local function LayMap(camp, after)
     local pts = Route(camp)
     local top, w, h = MapSlot(pts, after)
     local x0, y0 = math.floor(G.map.cx - w / 2), top
+    -- 3.9.0 (Joe, 2026-12-16: the map "doesn't look centred", its etched border too like the sketching):
+    -- the picture is mounted on a cardstock plate, centred on the page axis (299; the etched frame is centred on it too), inset by G.map.inset
+    if not m.plate then m.plate = Book.Raised(P.map) end
+    m.plate:Set(x0, y0, x0 + w, y0 + h)
+    m.plate:SetShown(true)
+    local k_ = G.map.inset
+    x0, y0, w, h = x0 + k_, y0 + k_, w - 2 * k_, h - 2 * k_
     local crop = CropFor(pts, w, h)
     local k = w / (crop[3] - crop[1])
     -- a place off the picture (the whole world's crop leaves out the far
@@ -919,7 +936,9 @@ local function LayMap(camp, after)
             for _, gx in ipairs({ 8, 13 }) do
                 for _, c in ipairs({ { p.x + gx, p.y - 4 }, { p.x - gx - tw, p.y - 4 }, { p.x + gx, p.y + 12 }, { p.x - gx - tw, p.y + 12 } }) do
                     local bb = { c[1] - 1, c[2] - 10, c[1] + tw + 1, c[2] + 1 }
-                    if not pick and not HitAny(bb, boxes) then pick = { c, bb } end
+                    -- 3.9.0 map plate: a count keeps 10 px from the plate's edge (S3), 3 px inside the map
+                    local inside = bb[1] >= 3 and bb[2] >= 3 and bb[3] <= w - 3 and bb[4] <= h - 3
+                    if not pick and inside and not HitAny(bb, boxes) then pick = { c, bb } end
                 end
             end
             pick = pick or { { p.x + 8, p.y - 4 }, { p.x + 7, p.y - 14, p.x + 9 + tw, p.y - 3 } }
