@@ -7228,8 +7228,8 @@ class ArtTextures(unittest.TestCase):
     PRINTED = {"st-%s-%s.tga" % (k, m): (128, 128) for k in ("whatsnew", "alerts", "map", "sharing", "screenshots",
                                                                 "zones", "grudges") for m in ("mod", "add")}
     FILE_BUDGET = 3 * 1024 * 1024
-    # Joe raised the budget for the 3.9.0 art (2026-12-17)
-    TOTAL_BUDGET = 6 * 1024 * 1024
+    # Joe raised the budget for the 3.9.0 art (2026-12-17: 6 MB, then 06:25Z ~14 MB, no BLP compression)
+    TOTAL_BUDGET = 14 * 1024 * 1024
 
     def test_every_book_texture_is_there_and_nothing_else(self):
         folder = REPO / "Art" / "book"
