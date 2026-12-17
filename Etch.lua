@@ -66,6 +66,7 @@ local E = {
     -- the fleuron's ink round its centre, per unit of R (etch.tga vigL/vigR: x 46..289, y 71..310 of 336 x 400 at R 92)
     vigInk = { -1.33, -1.41, 1.32, 1.20 },
     chart = { keep = 12, share = 1 / 3, min = 3 },  -- 6l: 12 px clear of a chart; at most a third of the open paper
+    hoverGrow = 8,                              -- a card grown this much in place on hover keeps its mark
 }
 
 ---------------------------------------------------------------------------
@@ -78,7 +79,22 @@ local marks = setmetatable({}, { __mode = "k" })    -- key -> { kind, rect, prob
 -- kind: "raised" (a card, sheet or plate: covers the etching), "emblem" (a
 -- printed picture a page sketch grows from); rect {x0, y0, x1, y1} on the
 -- canvas; probe: a region that is visible when the thing is.
+-- 3.9.0-test14 (Joe: hovering cards "feels laggy... like it's growing
+-- twice"): a mark that comes back unchanged, or a card grown in place on
+-- hover (the same centre, every edge out by the same 1 to E.hoverGrow px:
+-- the Contents cards, the Dungeons tiles), lays nothing. Each hover used to
+-- lay the whole page's etching again on the next frame (~60 ms), which both
+-- stalled the hover and moved the etching's edge round the card a frame
+-- after the card had grown.
+local function Grown(r, q)
+    if not (r and q) then return false end
+    local g = r[1] - q[1]
+    if g < 0 or g > E.hoverGrow then return false end
+    return r[2] - q[2] == g and q[3] - r[3] == g and q[4] - r[4] == g
+end
 function Book.EtchMark(key, kind, rect, probe, name)
+    local m = marks[key]
+    if m and m[1] == kind and m[3] == probe and m[4] == name and Grown(m[2], rect) then return end
     marks[key] = { kind, rect, probe, name }
     Book.EtchDirty()
 end
@@ -400,37 +416,79 @@ end
 -- The page sketch: where it goes
 ---------------------------------------------------------------------------
 
-local function DistToRect(x, y, r)
-    local dx = math.max(r[1] - x, 0, x - r[3])
-    local dy = math.max(r[2] - y, 0, y - r[4])
-    return math.sqrt(dx * dx + dy * dy), dx == 0 and dy == 0
-end
-
 -- The biggest bare circle on a side: clear of cards, writing and its calm
 -- paper (plus `keep`), inside the open rect, leaning to the page's axis.
+-- The first point (row by row) with the best score, on a V.step grid.
+-- 3.9.0-test14: this search was most of a page's ~60 ms lay (Joe: "the book
+-- in general is getting kind of laggy"), so it now finds the same point
+-- with far less work: the score can climb at most `reach` within a 4 x 4
+-- block of grid points, so a block whose centre's score plus `reach` can't
+-- beat the best so far is passed over, and the best starts from the
+-- blocks' corners. Same answer as walking every point (EtchBare test).
 local function Bare(P, side)
     local O, V = E.open[side], E.vig
     local obs = {}
     for _, r in ipairs(P.raised) do obs[#obs + 1] = Grow(r, V.keep) end
     for _, r in ipairs(P.blocks) do obs[#obs + 1] = Grow(r, E.calm.dx + V.keep, E.calm.dy + V.keep) end
-    local best, bx, by, br = -1e9, nil, nil, 0
-    for y = O[2], O[4], V.step do
-        for x = O[1], O[3], V.step do
-            local d = math.min(x - O[1], O[3] - x, y - O[2], O[4] - y)
-            for _, r in ipairs(obs) do
-                local q, inside = DistToRect(x, y, r)
-                if inside then d = -1 break end
-                if q < d then d = q end
-                if d <= 0 then break end
-            end
+    local n, axis, lean, step = #obs, E.axis[side], V.lean, V.step
+    -- clear distance at (x, y): to the open rect's edge or the nearest
+    -- obstacle; `inside` if it's in one (DistToRect inline, in squares)
+    local function Free(x, y, inside)
+        local d = math.min(x - O[1], O[3] - x, y - O[2], O[4] - y)
+        if d <= 0 then return d end
+        local d2 = d * d
+        for i = 1, n do
+            local r = obs[i]
+            local dx = math.max(r[1] - x, 0, x - r[3])
+            local dy = math.max(r[2] - y, 0, y - r[4])
+            if dx == 0 and dy == 0 then return inside end
+            local q2 = dx * dx + dy * dy
+            if q2 < d2 then d2 = q2 end
+        end
+        return math.sqrt(d2)
+    end
+    local B = 4 * step                          -- a block: 4 x 4 grid points
+    local half = (B - step) / 2                 -- its centre to its farthest point, across and down
+    local reach = half * math.sqrt(2) + lean * half + 0.01
+    local best = -1e9
+    for y = O[2], O[4], B do
+        for x = O[1], O[3], B do
+            local d = Free(x, y, -1)
             if d > 0 then
-                local s = d - V.lean * math.abs(x - E.axis[side])
-                if s > best then best, bx, by, br = s, x, y, d end
+                local s = d - lean * math.abs(x - axis)
+                if s > best then best = s end
             end
         end
     end
+    if best > -1e9 then best = best - 1e-6 end  -- that point itself still wins the walk below
+    local cap, cols = {}, math.floor((O[3] - O[1]) / B) + 1
+    local bx, by, br = nil, nil, 0
+    local j = 0
+    for y = O[2], O[4], step do
+        local row = math.floor(j / 4) * cols
+        local i = 0
+        for x = O[1], O[3], step do
+            local k = row + math.floor(i / 4)
+            local c = cap[k]
+            if not c then
+                local cx, cy = O[1] + (k - row) * B + half, O[2] + math.floor(j / 4) * B + half
+                c = Free(cx, cy, 0) - lean * math.abs(cx - axis) + reach
+                cap[k] = c
+            end
+            if c > best then
+                local d = Free(x, y, -1)
+                if d > 0 then
+                    local s = d - lean * math.abs(x - axis)
+                    if s > best then best, bx, by, br = s, x, y, d end
+                end
+            end
+            i = i + 1
+        end
+        j = j + 1
+    end
     return bx, by, br
 end
+Book.EtchBare = Bare  -- for the test that walks every point
 
 -- The page's open paper (px²): the open rect less its cards and the calm
 -- paper round its writing and charts.
@@ -519,8 +577,32 @@ function Book.Etch(f)
     return e
 end
 
+-- What a layout lays: every rect it reads (Lay draws from these alone)
+local function Sig(S)
+    local out = {}
+    for _, side in ipairs({ "L", "R" }) do
+        local P = S[side]
+        for _, k in ipairs({ "raised", "emblems", "charts", "lines", "blocks" }) do
+            out[#out + 1] = side .. k
+            for _, r in ipairs(P[k]) do
+                out[#out + 1] = ("%.17g,%.17g,%.17g,%.17g,%s"):format(r[1], r[2], r[3], r[4], tostring(r.name))
+            end
+        end
+    end
+    return table.concat(out, ";")
+end
+
 function Etch:Lay()
     local S = Read()
+    -- 3.9.0-test14: the same layout as last time (a hover that relaid a
+    -- row's words where they were, a page drawn again unchanged) draws
+    -- nothing again
+    local sig = Sig(S)
+    if sig == self.sig then
+        if self.hidden then self:SetShown(false) end
+        self.dirty = nil
+        return
+    end
     for _, p in ipairs({ self.gclear, self.rclear, self.wclear }) do p:Reset() end
     self.runs.n = self.fixedRuns
     for _, side in ipairs({ "L", "R" }) do
@@ -569,6 +651,7 @@ function Etch:Lay()
     for _, p in ipairs({ self.gclear, self.runs, self.rclear, self.wclear }) do p:Done() end
     if self.hidden then self:SetShown(false) end
     self.dirty = nil
+    self.sig = sig
 end
 
 -- /warpath etchdump (debug, not in help): what the etching reads as content
