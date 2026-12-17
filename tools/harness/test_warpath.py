@@ -10133,13 +10133,41 @@ class BattleShare(unittest.TestCase):
         end)()""")
         self.assertEqual(r, "true 1")
 
+    def test_back_from_a_circle_no_name_or_title_is_left_behind(self):
+        """Beta b9: from the Guild view back to All characters, the bests'
+        names (their bold twins) and the longer title's letters stayed."""
+        wow = self.shared_book()
+        wow.run("ns.Chronicle.Open(false, 'battlegrounds') ns.ChronBattle.SetCircle('guild') ns.Chron.Render()")
+        wow.run("ns.ChronBattle.SetAll(true) ns.Chron.Render()")
+        r = wow.eval("""(function() local n = 0
+            for _, e in ipairs(ns.ChronBattle.P1.bestCtx) do
+                if e.who:IsShown() or (e.who.twin and e.who.twin:IsShown()) then n = n + 1 end
+            end
+            local t = ns.ChronBattle.P1.head.title
+            local shown = 0
+            for _, l in ipairs(t.letters) do if l:IsShown() then shown = shown + 1 end end
+            return n .. " " .. tostring(shown <= #t.text) end)()""")
+        self.assertEqual(r, "0 true")
+
+    def test_a_match_without_figures_counts_in_matches_not_in_the_figures(self):
+        """test13 B6: a stray death count on a match whose scoreboard wasn't
+        read made K/D 3 / 6; its figures stay out, and the Tally says so."""
+        b = self.bg().boot()
+        b.run("""local at = 1797400000
+            ns.gdb.bgChars = { [ns.Battle.MyKey()] = { v = 1, matches = {
+                { bg = "AB", at = at, res = "won", len = 1380, kb = 3, d = 0, hk = 88, dmg = 78300, heal = 15500 },
+                { bg = "AB", at = at + 2400, res = "won", len = 1080, d = 6 } }, totals = {}, laurels = {}, rep = {} } }""")
+        r = b.eval("""(function() local T = ns.ChronBattle.Tally(ns.BattleStats.Matches('AB'))
+            return T.n .. " " .. T.read .. " " .. T.d .. " " .. ns.ChronBattle.KD(T.kb, T.d) end)()""")
+        self.assertEqual(r, "2 1 0 3.00")
+
     def test_the_views_render_and_their_tabs_are_live(self):
         import book_render as B
         wow = self.shared_book()
         typ = B.Type("repo")
         wow.run("ns.Chronicle.Open(false, 'battlegrounds')")
         for view, page, name in (("guild", "nil", "Thrandor"), ("allies", "nil", "Velishka"), ("all", "'ABT'", "Brannoc"),
-                                 ("guild", "'AB'", "Thrandor"), ("guild", "'ABL'", None)):
+                                 ("guild", "'AB'", "Thrand"), ("guild", "'ABL'", None)):
             wow.run(f"ns.ChronBattle.SetCircle('{view}') ns.ChronBattle.state.tally = 'people' "
                     f"if {page} then ns.ChronBattle.Open({page}) else ns.ChronBattle.Turn(1) end ns.Chron.Render()")
             _, painter = B.render_book(wow, typ)

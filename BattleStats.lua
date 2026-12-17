@@ -367,7 +367,8 @@ Laurels.LIST = {
         s = function(t) return t.best end },
 }
 -- What each laurel means, in plain words (Joe, test11: "I don't know what
--- the laurels mean"): shown on the Laurels page.
+-- the laurels mean"): shown on the Laurels page, above "How to earn it", so
+-- never the rule again in other words (test13 B14: Runaway said it twice).
 local ABOUT = {
     banner = "You planted your side's banner on a base: the first step of every capture.",
     raiser = "Three banners raised in one match: you kept moving from base to base.",
@@ -375,7 +376,7 @@ local ABOUT = {
     unmoved = "Three times in one match you threw attackers off a base you were guarding.",
     sword = "You took a base and defended one in the same match: attack and guard both.",
     handful = "A win by under 100 resources, decided in the last ticks.",
-    runaway = "A win where the other side finished with under half your score.",
+    runaway = "A rout: the other side never found its feet, and ended the match short of half your score.",
     odds = "A win after your side trailed by 300 or more: a comeback.",
     every = "All five bases taken by your own hand in one match: Stables, Gold Mine, Blacksmith, Lumber Mill and Farm.",
     nick = "You saved a base with under 10 seconds left before it fell.",
@@ -383,16 +384,16 @@ local ABOUT = {
     holder = "Every defence you've ever made here, counted up over all your matches.",
     round = "You've taken each of the five bases at least once, over any number of matches.",
     unfallen = "A win in which you never died.",
-    blade = "More killing blows than anyone else on your side.",
-    mender = "More healing than anyone else on your side.",
-    hand = "More damage than anyone else on your side.",
-    ten = "Ten killing blows or more in one match.",
+    blade = "When the scoreboard closed, no one on your side had finished off more enemies than you.",
+    mender = "When the scoreboard closed, no one on your side had healed more than you: you kept them standing.",
+    hand = "When the scoreboard closed, no one on your side had dealt more damage than you.",
+    ten = "Ten times in one match yours was the blow that finished an enemy.",
     dear = "At least five killing blows, and three for every death you took.",
     feud = "Someone you hold a grudge against fought on the other side.",
     bitter = "You stayed to the end of a match your side lost, rather than leaving.",
-    firstwin = "Your first win on this battleground.",
-    veteran = "Matches fought here, counted up.",
-    unbroken = "Wins in a row on this battleground.",
+    firstwin = "Where your record here begins: the first time your side won with you in the fight.",
+    veteran = "Every match you fight here adds to it, won or lost, and it grows in steps.",
+    unbroken = "Your side won match after match with you in it, without a loss between.",
 }
 for _, l in ipairs(Laurels.LIST) do l.about = ABOUT[l.key] end
 local BYKEY = {}

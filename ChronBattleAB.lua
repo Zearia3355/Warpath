@@ -35,15 +35,18 @@ local G = {
     -- rate in the matches your side held it; the key says so under the plate
     plate = { x0 = 96, y0 = 186, x1 = 502, y1 = 384, crop = { 0.2, 0.2, 0.75, 0.66 }, lighten = 0.4 },
     key = 401,
-    glance = { top = 416, x0 = 112, w = 94, step = 44 },
+    glance = { top = 416, x0 = 112, w = 94, step = 44 },   -- columns: BG.G1.glance.xs (test13 B1)
     -- right: Replay | The Matches | Share, the matches, the chosen one's
     -- figures, the laurels, the standing
     replay = Book.HeadCorner("left"),   -- Share's twin, as Campaigns (style guide 6d)
     sheet = { 590, 150, 1006, 334 },
-    col = { date = 606, res = 654, len = 706, kbd = 762, dmg = 814, heal = 870, laurel = 954 },
+    -- (test13 B2: "DAMAGEHEALING", "Dec 16Won" in game) each column the width of
+    -- its head or widest entry at the game's widths, 6 px apart
+    col = { date = 606, res = 656, len = 709, kbd = 765, dmg = 807, heal = 868, laurel = 953 },
     -- in a circle (3.9.0): whose first, the length gives way (it's in the
     -- chosen match's figures)
-    colC = { who = 606, whoW = 64, date = 678, res = 722, kbd = 770, dmg = 816, heal = 874, laurel = 956 },
+    -- (no room for the LAUREL head here: the medallions speak for themselves)
+    colC = { who = 606, whoW = 56, date = 674, res = 724, kbd = 777, dmg = 819, heal = 880, laurel = 966, noLaurelHead = true },
     first = 196, step = 28,
     one = { y = 364, rows = { 396, 424, 452 }, xs = { 606, 736, 872 } },
     shelf = { x0 = 606, y = 484, xs = { 30, 128, 222, 316 } },
@@ -308,6 +311,9 @@ local function LayOne(m)
             { "DAMAGE", m.dmg and K(m.dmg), top.dmg }, { "HEALING", m.heal and K(m.heal), top.heal }, { "K/D", m.kb and BG.KD(m.kb, m.d or 0) },
             { "BASES TAKEN", a }, { "BASES SAVED", a and (d or 0) },
         }
+        -- no figures read: the rows of dashes give way to the reason (it
+        -- overlapped them, test13), the bases stay
+        if not m.kb then for i = 1, 6 do list[i] = false end end
     end
     P.oneSub:SetShown(m ~= nil)
     for i, e in ipairs(P.one) do
@@ -332,7 +338,7 @@ local function LayOne(m)
     P.oneNote:SetShown(note ~= nil)
     if note then
         Set(P.oneNote, note)
-        Put(P.oneNote, g.xs[1], g.rows[2] + 26, "l")
+        Put(P.oneNote, g.xs[1], g.rows[1], "l")
     end
     -- Replay: there, greyed with the reason when the match has no timeline
     local ok = m and m.tl and #m.tl > 0
@@ -353,7 +359,9 @@ local function LayShelf()
     -- laurels, not times earned: the same count as the Record and the
     -- Laurels page ("17 of 24 earned")
     local total = #earned
-    P.shelfHead:Set(("LAURELS \194\183 %d EARNED"):format(total), s.x0, s.y, "l")
+    local nxHead = #earned < 4 and not BG.Words() and Laurels.Next(KEY)
+    -- (test13 B5: "3 EARNED" over four medallions) the faint one is the next in reach
+    P.shelfHead:Set(("LAURELS \194\183 %d EARNED%s"):format(total, nxHead and " \194\183 1 IN REACH" or ""), s.x0, s.y, "l")
     -- every laurel, earned or still to earn, a page on (Joe, test11: "where
     -- do I look at my laurels?")
     P.allLaurels:Set("All laurels", "ABL", G.rep.x1, s.y)
@@ -420,9 +428,9 @@ local function LayRep()
     local nextName = Stats.StandingName((rep.reaction or 4) + 1)
     local est = r.est
     local text
-    if ex then text = "Exalted: there is no higher standing"
-    elseif est == "few" then text = "matches to " .. nextName .. ": an estimate comes after three matches"
-    elseif est == "none" then text = "your recent matches here gave no reputation"
+    if ex then text = "Exalted: there is no higher standing."
+    elseif est == "few" then text = "The matches to " .. nextName .. " are estimated after three matches here."
+    elseif est == "none" then text = "Your recent matches here gave no reputation."
     elseif type(est) == "table" then
         text = est.only and ("about %d matches to %s if you keep %s"):format(est.n, nextName, est.only)
             or ("about %d matches to %s"):format(est.n, nextName)
@@ -467,6 +475,7 @@ local function LayMatches(matches)
     local heads = { { "DATE", c.date, "l" }, { "RESULT", c.res, "l" }, { "LENGTH", c.len, "l" }, { "KB / D", c.kbd, "l" },
         { "DAMAGE", c.dmg, "l" }, { "HEALING", c.heal, "l" }, { "LAUREL", c.laurel, "m" } }
     if W then heads[3] = { "WHO", c.who, "l" } end
+    if c.noLaurelHead then heads[7] = { "", c.laurel, "m" } end
     for i, h in ipairs(heads) do P.heads[i]:Set(h[1], h[2], s[2] + 18, h[3]) end
     local sheet = P.sheet
     sheet:Repaint()
@@ -582,7 +591,12 @@ local function LayHeld(matches)
         end
     end
     local W = BG.Words()
-    Set(P.key, W and ("Under each base: how often %s won when holding it."):format(W.who)
+    local any = false
+    for _, f in pairs(P.figs) do if f.fs:IsShown() then any = true end end
+    -- (test13 B7: the key promised figures no base had) before any match
+    -- recorded which bases were held, the key says so instead
+    Set(P.key, not any and "Which bases your side held is written in from this version on."
+        or W and ("Under each base: how often %s won when holding it."):format(W.who)
         or "Under each base: how often you won when your side held it.")
     Put(P.key, CX, G.key, "m")
 end
@@ -601,9 +615,9 @@ local function LayGlance(matches)
         { "BASES TAKEN", K_(T.a, r0) }, { "SAVED", K_(T.df, r0) },
         BG.Words() and { "TOGETHER", K_(Stats.TogetherCount(KEY), n0) } or { "GRUDGES MET", K_(T.grudged, n0) },
         { "BEST STREAK", total and (total.best or 0) > 0 and tostring(total.best) or nil },
-        { "KILLING BLOWS", K_(T.kb, r0) }, { "HONOUR KILLS", K_(T.hk, r0) }, { "DEATHS", K_(T.d, n0) }, { "K/D", r0 and BG.KD(T.kb, T.d) or nil },
-        { "DAMAGE", K_(T.dmg, r0) }, { "HEALING", K_(T.heal, r0) }, { "HONOUR", T.honor and BG.K(T.honor) or nil }, { "TIME HERE", BG.Hours(T.secs) },
-    }, g.x0, g.top + 24, 4, g.w, g.step)
+        { "KILLING BLOWS", K_(T.kb, r0) }, { "HONOUR KILLS", K_(T.hk, r0) }, { "DEATHS", K_(T.d, r0) }, { "K/D", r0 and BG.KD(T.kb, T.d) or nil },
+        { "DAMAGE", K_(T.dmg, r0) }, { "HEALING", K_(T.heal, r0) }, { "HONOUR", (T.honor or 0) > 0 and BG.K(T.honor) or nil }, { "TIME HERE", BG.Hours(T.secs) },
+    }, g.x0, g.top + 24, 4, BG.G1.glance.xs, g.step)
     P.card:Close(g.top + 24 + 3 * g.step + 36)
 end
 
@@ -631,6 +645,9 @@ local function Render(F)
     local rows = W and Stats.Matches(KEY, nil, true) or matches
     LayMatches(rows)
     LayOne(P.chosen or rows[1])
+    local m = P.shown
+    P.mhead:Set("The Matches", m and not (m.tl and #m.tl > 0) and (m.shared and not m.mine and "a shared match has no replay"
+        or "replays begin with this version") or nil)
     LayShelf()
     LayRep()
 end
@@ -685,7 +702,8 @@ local function Bar(parent)
         track = Book.Solid(parent, "ARTWORK", BG.TRACK, BG.TRACKA, 1), fill = Book.Solid(parent, "ARTWORK", FADED, 0.75, 2),
         won = Book.Solid(parent, "ARTWORK", BG.GOOD, 0.95, 3) }
 end
-local BAR = { x0 = 716, x1 = 900, h = 9, count = 996 }
+-- the right page's bars end 10 px inside its plate (986)
+local BAR = { x0 = 716, x1 = 900, h = 9, count = 986 }
 local function SetBar(e, label, n, won, max, y, ox)
     ox = ox or 0
     Set(e.label, label)
@@ -698,7 +716,7 @@ local function SetBar(e, label, n, won, max, y, ox)
     if won > 0 then Book.Box(e.won, BAR.x0 + ox, y - 9, BAR.x0 + ox + math.floor(w * won / n + 0.5), y - 9 + BAR.h) end
     Set(e.count, n > 0 and ("%d \194\183 %d won"):format(n, won) or "\226\128\147")
     Book.Color(e.count, n > 0 and INK or FADED)
-    Put(e.count, BAR.count + ox - (ox ~= 0 and 16 or 0), y, "r")
+    Put(e.count, BAR.count + ox - (ox ~= 0 and 6 or 0), y, "r")
 end
 
 local function Rate(won, n) return n > 0 and BG.Pct(won / n) or "\226\128\147" end
@@ -722,6 +740,11 @@ end
 -- Joe, test11: the tabs stick out of the bottom of the table they switch.
 -- Every view's card runs top..rule; the tabs hang from its foot.
 local GT = { top = 186, rule = 604 }
+-- The right page (test13 B3, B8; style guide 6i/6l): a page heading at the
+-- left's height, and under it the charts on a plate (Book.Plate) from the
+-- Fields' top line to its foot; everything on it sits RT lower than it did
+-- on bare paper (where "Match by match" sat in the top margin)
+local RT, RPLATE = 82, { 158, 636 }
 -- the basin's own inks (research notes: farmland, timber, forge, ore,
 -- leather), one a base, for the Tally's charts
 local BASE_INK = { ST = { 150, 66, 40 }, GM = { 168, 118, 18 }, BS = { 70, 74, 86 }, LM = { 86, 58, 34 }, FA = { 222, 198, 128 } }
@@ -760,9 +783,10 @@ local function Trend(R)
         avg = Solid(R, INK, 0.35, 1), avgL = Str(R, "friz", 11, FADED) }
     for i = 1, 30 do t.stems[i] = Solid(R, FADED, 0.55, 2) t.dots[i] = Solid(R, RUBRIC, 1, 3) end
     function t:Set(title, ms, key, fmt, X, y, h, r)
-        self.sub:Set(title, 606, y, 996)
+        self.sub:SetShown(true) self.base:Show() self.max:Show()
+        self.sub:Set(title, 606, y, 986)
         local y1 = y + 24 + h
-        Book.Box(self.base, 606, y1, 996, y1 + 1)
+        Book.Box(self.base, 606, y1, 986, y1 + 1)
         local mx, sum, n = 0, 0, 0
         for _, m in ipairs(ms) do if m[key] then mx = math.max(mx, m[key]) sum = sum + m[key] n = n + 1 end end
         for i = 1, #self.stems do
@@ -779,14 +803,20 @@ local function Trend(R)
                 Book.Box(self.dots[i], x - r + 0.5, yy - r, x + r + 0.5, yy + r)
             end
         end
-        Set(self.max, mx > 0 and ("best " .. fmt(mx)) or "") Put(self.max, 996, y + 18, "r")
-        self.avg:SetShown(n > 0) self.avgL:SetShown(n > 0)
+        -- the best and the average together over the chart (test13 B3: the
+        -- average under the baseline read as the next chart's)
+        Set(self.max, mx > 0 and ("best %s \194\183 average %s"):format(fmt(mx), fmt(math.floor(sum / math.max(1, n) + 0.5))) or "")
+        Put(self.max, 986, y + 18, "r")
+        self.avgL:Hide()
+        self.avg:SetShown(n > 0)
         if n > 0 then
             local ay = y1 - math.floor(h * (sum / n) / mx)
-            Book.Box(self.avg, 606, ay, 996, ay + 1)
-            Set(self.avgL, "average " .. fmt(math.floor(sum / n + 0.5)))
-            Put(self.avgL, 996, y1 + 14, "r")
+            Book.Box(self.avg, 606, ay, 986, ay + 1)
         end
+    end
+    function t:Hide()
+        self.sub:SetShown(false) self.base:Hide() self.max:Hide() self.avg:Hide() self.avgL:Hide()
+        for i = 1, #self.stems do self.stems[i]:Hide() self.dots[i]:Hide() end
     end
     return t
 end
@@ -830,8 +860,11 @@ V.basin = {
         v.days = {}
         for i = 1, 12 do v.days[i] = { rule = Solid(R, FADED, 0.7, 1), fs = Str(R, "friz", 11, FADED) } end
         v.note = Str(R, "gari", 13, FADED)
+        v.few = LG.Lines(R, 14, FADED)
+        v.readNote = LG.Lines(v.sheet.over, 12, FADED)
         return v
     end,
+    title = "Match by match",
     Lay = function(v, list)
         local t = BG.Tally(list)
         -- in a circle a best is one player's (from each player's own rows)
@@ -861,14 +894,18 @@ V.basin = {
             { "Bases saved", In(t.df), Avg(t.df), Best("df") },
             { "Killing blows", In(t.kb), Avg(t.kb), Best("kb") },
             { "Honour kills", In(t.hk), Avg(t.hk), Best("hk") },
-            { "Deaths", t.n > 0 and BG.K(t.d) or nil, Avg(t.d, t.n) },
+            { "Deaths", In(t.d), Avg(t.d) },
             { "K/D", read > 0 and BG.KD(t.kb, t.d) or nil },
             { "Damage", In(t.dmg), Avg(t.dmg), Best("dmg") },
             { "Healing", In(t.heal), Avg(t.heal), Best("heal") },
-            { "Honour", t.honor and BG.K(t.honor) or nil, t.honor and Avg(t.honor) or nil },
+            -- no honour read (none, or 0 from a client that gave none) reads as a dash, not 0
+            { "Honour", (t.honor or 0) > 0 and BG.K(t.honor) or nil, (t.honor or 0) > 0 and Avg(t.honor) or nil },
         }
+        -- a line under the rows when some matches had no figures (2 px a row for it)
+        local unread = t.n - read
+        local rstep = (unread > 0 and read > 0) and 20 or 22
         for i, r in ipairs(rows) do
-            local e, y = v.rows[i], GT.top + 46 + (i - 1) * 22
+            local e, y = v.rows[i], GT.top + 46 + (i - 1) * rstep
             Set(e.name, r[1]) Put(e.name, c.name, y, "l")
             for _, x in ipairs({ { e.all, c.all, r[2] }, { e.avg, c.avg, r[3] }, { e.best, c.best, r[4] } }) do
                 Set(x[1], x[3] or "\226\128\147")
@@ -882,6 +919,14 @@ V.basin = {
         for _, m in ipairs(list) do first, last = math.min(first or m.at, m.at), math.max(last or m.at, m.at) end
         BG.Tiles(v.tiles, { { "FIRST MATCH", first and BG.Day(first) or nil }, { "LATEST", last and BG.Day(last) or nil },
             { "TIME HERE", BG.Hours(t.secs) } }, 112, 482, 3, 128, 44)
+        -- (test13 B6) a match whose scoreboard wasn't read counts in Matches
+        -- and Won, not in the figures: say so under them
+        if not (unread > 0 and read > 0) then v.readNote:Hide() end
+        if unread > 0 and read > 0 then
+            v.readNote:Set(("Figures from the %s %s whose scoreboard was read; %s had none."):format(ns.NumberWord(read),
+                read == 1 and "match" or "matches", unread == 1 and (t.n == 2 and "the other" or "one") or ns.NumberWord(unread)),
+                112, GT.top + 46 + 10 * rstep + 22, 370, 15, "l")
+        end
         -- week by week (art director: fill the card)
         local weeks, order = {}, {}
         for _, m in ipairs(list) do
@@ -923,11 +968,11 @@ V.basin = {
         local ms = {}
         for i = math.min(#list, 30), 1, -1 do ms[#ms + 1] = list[i] end
         local n = #ms
-        local x0, x1 = 606, 996
+        local x0, x1 = 606, 986
         local step = (x1 - x0) / math.max(n, 12)
         local function X(i) return math.floor(x0 + (i - 1) * step + step / 2) end
         -- 1. results: a square a match, won in the good ink
-        v.s1:Set("Match by match", 606, 100, 996)
+        v.s1:Set("Results", 606, 100 + RT, 986)
         for i, e in ipairs(v.cells) do
             local m = ms[i]
             e:SetShown(m ~= nil)
@@ -936,12 +981,12 @@ V.basin = {
                 e:SetColorTexture(col[1] / 255, col[2] / 255, col[3] / 255, m.res == "left" and 0.4 or 0.9)
                 local x = X(i)
                 local w = math.max(4, math.floor(step) - 4)
-                Book.Box(e, x - w / 2, 116, x + w / 2, 134)
+                Book.Box(e, x - w / 2, 116 + RT, x + w / 2, 134 + RT)
             end
         end
-        local lx = SetLegend(v.lg[1], BG.GOOD, 0.9, "won", 606, 156)
-        lx = SetLegend(v.lg[2], BG.BAD, 0.9, "lost", lx, 156)
-        SetLegend(v.lg[3], BG.TRACK, 0.4, "left early", lx, 156)
+        local lx = SetLegend(v.lg[1], BG.GOOD, 0.9, "won", 606, 156 + RT)
+        lx = SetLegend(v.lg[2], BG.BAD, 0.9, "lost", lx, 156 + RT)
+        SetLegend(v.lg[3], BG.TRACK, 0.4, "left early", lx, 156 + RT)
         -- 2-4. damage, healing, killing blows: a stem a match, its dot in the
         -- result's ink; the same columns as the squares above
         local series = {
@@ -949,12 +994,29 @@ V.basin = {
             { "Healing", "heal", function(x) return BG.K(x) end },
             { "Killing blows", "kb", function(x) return tostring(x) end },
         }
-        local top = 190
+        local top, gap = 190 + RT, 106
+        -- (test13 B3) one or two matches with figures make no chart: a dot on
+        -- an empty axis read as broken. Until three, the page says so.
+        local withFig = 0
+        for _, m in ipairs(ms) do if m.kb then withFig = withFig + 1 end end
+        local charted = withFig >= 3
+        if charted then v.few:Hide() end
         for k, sr in ipairs(series) do
-            v.trends[k]:Set(sr[1], ms, sr[2], sr[3], X, top + (k - 1) * 112, 66, math.max(2, math.min(4, math.floor(step / 4))))
+            if charted then
+                v.trends[k]:Set(sr[1], ms, sr[2], sr[3], X, top + (k - 1) * gap, 66, math.max(2, math.min(4, math.floor(step / 4))))
+            else v.trends[k]:Hide() end
+        end
+        if not charted then
+            v.few:Set(("Damage, healing and killing blows are charted here match by match once three matches have the scoreboard's figures. So far: %s."):format(
+                withFig == 0 and "none" or ns.NumberWord(withFig)), 606, top, 380, 18, "l")
+            for _, e in ipairs(v.days) do e.rule:Hide() e.fs:Hide() end
+            Set(v.note, (BG.Words() and "The latest %s, all players added, oldest at the left." or "Your latest %s, oldest at the left."):format(
+                BG.Plural(n, "match", "matches")))
+            Put(v.note, 606, top + 64, "l")
+            return top + 64 + 18   -- the plate ends under the note
         end
         -- the days under the columns: a faint rule where a new day starts
-        local yb = top + 2 * 112 + 24 + 66 + 1
+        local yb = top + 2 * gap + 24 + 66 + 1
         local d, last = 0, nil
         local lastLabelX = -999
         for i, m in ipairs(ms) do
@@ -979,6 +1041,7 @@ V.basin = {
         Set(v.note, W and ("The latest %s, all players added, oldest at the left."):format(BG.Plural(n, "match", "matches"))
             or ("Your latest %s, oldest at the left. A tick where a new day starts."):format(BG.Plural(n, "match", "matches")))
         Put(v.note, 606, yb + 46, "l")
+        return yb + 46 + 18
     end,
 }
 
@@ -1072,29 +1135,29 @@ V.bases = {
             end
         end
         -- right 1: where your time went
-        v.s1:Set("Where your time went", 606, 100, 996)
+        v.s1:Set("Where your time went", 606, 100 + RT, 986)
         local tot = 0
         for _, p in ipairs(places) do tot = tot + p.secs end
         local x = 606
         local shades = { 1, 0.82, 0.66, 0.52, 0.4, 0.22 }
         for i, p in ipairs(places) do
-            local w = tot > 0 and math.floor(390 * p.secs / tot + 0.5) or 0
+            local w = tot > 0 and math.floor(380 * p.secs / tot + 0.5) or 0
             local col = BASE_INK[p.key] or FADED
             local a = BASE_INK[p.key] and 0.95 or 0.4
             v.seg[i]:SetColorTexture(col[1] / 255, col[2] / 255, col[3] / 255, a)
             v.seg[i]:SetShown(w > 0)
-            if w > 0 then Book.Box(v.seg[i], x, 118, math.min(996, x + w - 1), 136) x = x + w end
+            if w > 0 then Book.Box(v.seg[i], x, 118 + RT, math.min(986, x + w - 1), 136 + RT) x = x + w end
             local r = v.rowsR[i]
             r.sw:SetColorTexture(col[1] / 255, col[2] / 255, col[3] / 255, a)
-            local y = 166 + (i - 1) * 22
+            local y = 166 + RT + (i - 1) * 22
             Book.Box(r.sw, 606, y - 10, 618, y + 1)
             r.sw:Show()
             Set(r.name, p.name) Put(r.name, 626, y, "l")
             Set(r.fig, (tot > 0 and p.secs >= 30) and ("%s \194\183 %s"):format(BG.Hours(p.secs), BG.Pct(p.secs / tot)) or dash)
-            Put(r.fig, 996, y, "r")
+            Put(r.fig, 986, y, "r")
         end
         -- right 2: won when your side held it, against your rate
-        v.s2:Set("Won when your side held it", 606, 324, 996)
+        v.s2:Set("Won when your side held it", 606, 324 + RT, 986)
         local W, N = 0, 0
         for _, m in ipairs(list) do if Decided(m) then N = N + 1 if m.res == "won" then W = W + 1 end end end
         for i, b in ipairs(v.won) do
@@ -1102,23 +1165,25 @@ V.bases = {
             local show = p and not p.road
             b.label:SetShown(show) b.count:SetShown(show) b.track:SetShown(show and p.held > 0)
             if not show then b.fill:Hide() b.won:Hide() else
-                local y = 352 + (i - 1) * 24
+                local y = 352 + RT + (i - 1) * 24
                 SetBar(b, p.name, 100, p.held > 0 and math.floor(100 * p.hw / p.held + 0.5) or 0, 100, y)
                 b.fill:Hide()
                 local ink = BASE_INK[p.key] or RUBRIC
                 b.won:SetColorTexture(ink[1] / 255, ink[2] / 255, ink[3] / 255, 0.95)
                 Set(b.count, p.held > 0 and ("%s of %d"):format(BG.Pct(p.hw / p.held), p.held) or dash)
-                Put(b.count, 996, y, "r")
+                Put(b.count, 986, y, "r")
             end
         end
         local lx = BAR.x0 + math.floor((BAR.x1 - BAR.x0) * (N > 0 and W / N or 0) + 0.5)
         local anyHeld = false
         for _, p in ipairs(places) do if not p.road and p.held > 0 then anyHeld = true end end
         v.line:SetShown(N > 0 and anyHeld)
-        Book.Box(v.line, lx - 1, 340, lx + 1, 352 + 4 * 24 + 4)
+        Book.Box(v.line, lx - 1, 340 + RT, lx + 1, 352 + RT + 4 * 24 + 4)
         Set(v.note, not anyHeld and "Recorded from this version on: which bases your side held." or N > 0 and ("The upright line: your rate in all matches, %s."):format(BG.Pct(W / N)) or "")
-        Put(v.note, 606, 486, "l")
+        Put(v.note, 606, 486 + RT, "l")
+        return 486 + RT + 18
     end,
+    title = "The bases",
 }
 
 -- Win rates: every condition, filtered and sorted; on the right, each
@@ -1153,7 +1218,7 @@ V.win = {
         v.s1 = LG.Sub(R)
         v.tiles = {}
         for i = 1, 3 do v.tiles[i] = BG.Tile(R) end
-        v.box = BG.WonBox(R, { 600, 214, 990, 330 }, 99)
+        v.box = BG.WonBox(R, { 602, 214 + RT, 984, 330 + RT }, 99)   -- centred on 793 (A1)
         v.box.title = "STILL COUNTING"
         v.note2 = LG.Lines(R, 13, FADED)
         return v
@@ -1201,13 +1266,14 @@ V.win = {
         v.none:SetShown(k == 0)
         if k == 0 then Set(v.none, ("No condition here has %d matches yet."):format(Stats.MIN)) Put(v.none, 112, top, "l") end
         -- right: where you stand, what's still counting
-        v.s1:Set("Where you stand", 606, 100, 996)
+        v.s1:Set("Where you stand", 606, 100 + RT, 986)
         BG.Tiles(v.tiles, { { "YOUR RATE", own.rate and BG.Pct(own.rate) or nil, BG.RateCol(own.rate) },
-            { "COUNTED", tostring(#out) }, { "STILL COUNTING", tostring(#short) } }, 606, 130, 3, 130, 44)
+            { "COUNTED", tostring(#out) }, { "STILL COUNTING", tostring(#short) } }, 606, 130 + RT, 3, 130, 44)
         v.box:Set(own, short)
         v.note2:Set(("A condition is counted once %d matches share it. Until then it waits here with how many it has."):format(Stats.MIN),
-            606, 354, 390, 18, "l")
+            606, 354 + RT, 380, 18, "l")
     end,
+    title = "Win rates", plate = false,
 }
 
 -- Times: how long they ran (left), when you fought (right).
@@ -1278,7 +1344,7 @@ V.times = {
             Put(e.pct, x + cw / 2 - 2, by - math.floor(hh * (r or 0)) - 6, "m")
             Set(e.lbl, short[i]) Put(e.lbl, x + cw / 2 - 2, by + 16, "m")
         end
-        v.s3:Set("The day", 606, 272, 996)
+        v.s3:Set("The day", 606, 272 + RT, 986)
         counts, max = {}, 0
         for i = 1, 7 do
             local n, w = 0, 0
@@ -1289,8 +1355,8 @@ V.times = {
             counts[i] = { n, w }
             max = math.max(max, n)
         end
-        for i = 1, 7 do SetBar(v.days[i], DAYS[i], counts[i][1], counts[i][2], max, 302 + (i - 1) * 24) end
-        v.s4:Set("Hour by hour", 606, 100, 996)
+        for i = 1, 7 do SetBar(v.days[i], DAYS[i], counts[i][1], counts[i][2], max, 302 + RT + (i - 1) * 24) end
+        v.s4:Set("Hour by hour", 606, 100 + RT, 986)
         local hn, hw, hm = {}, {}, 1
         for h = 0, 23 do hn[h], hw[h] = 0, 0 end
         for _, m in ipairs(list) do
@@ -1301,7 +1367,7 @@ V.times = {
                 hm = math.max(hm, hn[h])
             end
         end
-        local cy1, ch, cw = 206, 80, 16
+        local cy1, ch, cw = 206 + RT, 80, 15
         Book.Box(v.base, 606, cy1, 606 + 24 * cw - 2, cy1 + 1)
         for h = 0, 23 do
             local x = 606 + h * cw
@@ -1317,8 +1383,10 @@ V.times = {
             if i == 1 then Put(v.ticks[i], 606, cy1 + 18, "l") elseif i == 5 then Put(v.ticks[i], 606 + 24 * cw - 3, cy1 + 18, "r") end
         end
         Set(v.note2, "By your own clock. Green: the matches you won.")
-        Put(v.note2, 606, 486, "l")
+        Put(v.note2, 606, 486 + RT, "l")
+        return 486 + RT + 18
     end,
+    title = "When you fight",
 }
 
 -- A bare bar (no label, no count): track x0..x1, the matches, the won part.
@@ -1340,10 +1408,12 @@ V.people = {
     Build = function(L, R)
         local v = { mates = {}, foes = {}, gr = {} }
         v.card = RCard(L)
-        v.s1, v.s2, v.s3 = LG.Sub(L), LG.Sub(L), LG.Sub(R)
-        for i = 1, 8 do v.mates[i] = { name = Str(L, "friz", 13, INK), tag = Str(L, "friz", 11, RUBRIC), n = Str(L, "friz", 12, INK), bar = Bar(L) } end
-        for i = 1, 5 do v.foes[i] = { name = Str(L, "friz", 13, INK), n = Str(L, "friz", 12, INK), bar = Bar(L) } end
-        v.none1, v.none2 = Str(L, "gari", 14, FADED), Str(L, "gari", 14, FADED)
+        -- (test13 B12: the right page held one line) beside you on the left,
+        -- against you on the right: faced most, then grudges met
+        v.s1, v.s2, v.s3 = LG.Sub(L), LG.Sub(R), LG.Sub(R)
+        for i = 1, 12 do v.mates[i] = { name = Str(L, "friz", 13, INK), tag = Str(L, "friz", 11, RUBRIC), n = Str(L, "friz", 12, INK), bar = Bar(L) } end
+        for i = 1, 5 do v.foes[i] = { name = Str(R, "friz", 13, INK), n = Str(R, "friz", 12, INK), bar = Bar(R) } end
+        v.none1, v.none2 = Str(L, "gari", 14, FADED), Str(R, "gari", 14, FADED)
         v.k1 = Str(L, "gari", 13, FADED)
         v.note = LG.Lines(R, 13, FADED)
         for i = 1, 8 do v.gr[i] = { name = Str(R, "friz", 13, INK), side = Str(R, "friz", 12, FADED), n = Str(R, "friz", 12, INK),
@@ -1407,10 +1477,27 @@ V.people = {
         local rows = {}
         for name, e in pairs(t.grudges) do rows[#rows + 1] = { name = name, e = e } end
         table.sort(rows, function(a, b) if a.e.n ~= b.e.n then return a.e.n > b.e.n end return a.e.last > b.e.last end)
-        v.s3:Set("Grudges met", 606, 100, 996)
+        -- faced most (right page, first)
+        local fy = 100 + RT
+        v.s2:Set("Faced most", 606, fy, 986)
+        local foes = Stats.Acquaintances(5)
+        for i, r in ipairs(v.foes) do
+            local e = foes[i]
+            r.name:SetShown(e ~= nil) r.n:SetShown(e ~= nil)
+            if e then
+                local yy = fy + 28 + (i - 1) * 22
+                Set(r.name, Name(e.n)) Book.Color(r.name, BG.ClassCol(e.c)) Put(r.name, 606, yy, "l")
+                Set(r.n, ("against you %d \194\183 won %d"):format(e.met, e.won)) Put(r.n, 986, yy, "r")
+                MiniBar(r.bar, e.met, e.won, foes[1].met, 766, 830, yy)
+            else NoBar(r.bar) end
+        end
+        v.none2:SetShown(#foes == 0)
+        if #foes == 0 then Set(v.none2, "Enemies you meet in three matches or more are written here.") Put(v.none2, 606, fy + 28, "l") end
+        local gy = fy + 28 + math.max(1, #foes) * 22 + 30
+        v.s3:Set("Grudges met", 606, gy, 986)
         local y = v.note:Set(#rows == 0 and "No one you hold a grudge against has fought here with you."
             or ("In %d of %s. A grudge can be on either side: against you, or on your own team."):format(t.grudged,
-                BG.Plural(t.n, "match", "matches")), 606, 126, 390, 18, "l")
+                BG.Plural(t.n, "match", "matches")), 606, gy + 26, 380, 18, "l")
         for i, r in ipairs(v.gr) do
             local e = rows[i]
             r.name:SetShown(e ~= nil) r.side:SetShown(e ~= nil) r.n:SetShown(e ~= nil) r.rule:SetShown(e ~= nil and i < #rows)
@@ -1423,27 +1510,14 @@ V.people = {
                 if e.e.foe > 0 then bits[#bits + 1] = ("against you %d"):format(e.e.foe) end
                 if e.e.mate > 0 then bits[#bits + 1] = ("with you %d"):format(e.e.mate) end
                 Set(r.side, table.concat(bits, " \194\183 ")) Put(r.side, 900, yy, "r")
-                Set(r.n, ("won %d"):format(e.e.won or 0)) Put(r.n, 996, yy, "r")
-                Book.Box(r.rule, 604, yy + 8, 988, yy + 9)
+                Set(r.n, ("won %d"):format(e.e.won or 0)) Put(r.n, 986, yy, "r")
+                Book.Box(r.rule, 604, yy + 8, 978, yy + 9)
             end
         end
-        local fy = GT.top + 54 + math.max(1, math.min(#mates, #v.mates)) * 22 + 48
-        -- faced most
-        v.s2:Set("Faced most", 112, fy, 482)
-        local foes = Stats.Acquaintances(5)
-        for i, r in ipairs(v.foes) do
-            local e = foes[i]
-            r.name:SetShown(e ~= nil) r.n:SetShown(e ~= nil)
-            if e then
-                local y = fy + 28 + (i - 1) * 22
-                Set(r.name, Name(e.n)) Book.Color(r.name, BG.ClassCol(e.c)) Put(r.name, 112, y, "l")
-                Set(r.n, ("against you %d \194\183 won %d"):format(e.met, e.won)) Put(r.n, 482, y, "r")
-                MiniBar(r.bar, e.met, e.won, foes[1].met, 272, 336, y)
-            else NoBar(r.bar) end
-        end
-        v.none2:SetShown(#foes == 0)
-        if #foes == 0 then Set(v.none2, "Enemies you meet in three matches.") Put(v.none2, 112, fy + 28, "l") end
+        local shown = math.min(#rows, #v.gr)
+        return shown > 0 and (y + 14 + (shown - 1) * 24 + 22) or y + 4
     end,
+    title = "Against you",
 }
 
 -- People in a circle: the players, most matches first (yours tagged),
@@ -1534,6 +1608,12 @@ local function BuildT(F)
     T.head = BG.Head(L, CX, G.head, true)
     T.sections = BG.Sections(L)
     T.tabs = Tabs(L, function(i) Pick(TABS[i][1]) end)
+    -- the right page's heading, and the plate its charts sit on (test13 B3, B8)
+    T.rhead = BG.Head(R, RCX, G.head)
+    local under = CreateFrame("Frame", nil, R)
+    under:SetAllPoints(R)
+    under:SetFrameLevel(math.max(0, R:GetFrameLevel() - 1))
+    T.rplate = Book.Plate(under, BG.RAISED)
     for _, tb in ipairs(TABS) do
         local fl, fr = CreateFrame("Frame", nil, L), CreateFrame("Frame", nil, R)
         fl:SetAllPoints(L) fr:SetAllPoints(R)
@@ -1554,7 +1634,13 @@ local function RenderT(F)
     for i, tb in ipairs(TABS) do labels[i] = tb[2] if tb[1] == key then chosen = i end end
     T.tabs:Set(labels, chosen)
     for name, v in pairs(T.views) do v.fl:SetShown(name == key) v.fr:SetShown(name == key) end
-    V[key].Lay(T.views[key], list)
+    -- a circle's People page is its leaders' boards, cards of their own
+    local circlePeople = key == "people" and W
+    T.rhead:Set(circlePeople and "The leaders" or V[key].title or "")
+    local plate = V[key].plate ~= false and not circlePeople
+    local foot = V[key].Lay(T.views[key], list)
+    T.rplate:SetShown(plate)
+    if plate then T.rplate:Column(RPLATE[1], foot and math.min(RPLATE[2], foot) or RPLATE[2], "R") end
 end
 
 BG.spreads.ABT = { Build = BuildT, Render = RenderT }

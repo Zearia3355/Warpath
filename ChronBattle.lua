@@ -427,7 +427,9 @@ function BG.Tally(list)
         t.secs = t.secs + (m.len or 0)
         if m.kb then t.read = t.read + 1 end
         local a, df = m.cols and m.cols[Battle.ASSAULTED], m.cols and m.cols[Battle.DEFENDED]
-        local v = { kb = m.kb, hk = m.hk, d = m.d, dmg = m.dmg, heal = m.heal, a = a, df = df }
+        -- the scoreboard's figures only from a match where it was read: a
+        -- stray death count beside no blows made K/D 3 / 6 (beta b9, B6)
+        local v = m.kb and { kb = m.kb, hk = m.hk, d = m.d, dmg = m.dmg, heal = m.heal, a = a, df = df } or { a = a, df = df }
         for k, x in pairs(v) do
             t[k] = t[k] + x
             if k ~= "d" and (not t.best[k] or x > t.best[k]) then t.best[k], t.bestM[k] = x, m end
@@ -491,11 +493,14 @@ function BG.SetTile(e, label, v, x, y, col)
 end
 -- A grid of tiles: cells = { { label, value }, ... }, cols across from x0,
 -- `w` apart, rows `step` apart from y0.
+-- w: a column's width, or each column's left from x0 (BG.TILE_XS: Friz caps
+-- labels draw about a tenth wider in game than measured here, beta b9)
 function BG.Tiles(tiles, cells, x0, y0, cols, w, step)
     for i, e in ipairs(tiles) do
         local c = cells[i]
         if c then
-            BG.SetTile(e, c[1], c[2], x0 + ((i - 1) % cols) * w, y0 + math.floor((i - 1) / cols) * step, c[3])
+            local k = (i - 1) % cols
+            BG.SetTile(e, c[1], c[2], x0 + (type(w) == "table" and w[k + 1] or k * w), y0 + math.floor((i - 1) / cols) * step, c[3])
         else
             e.label:Set("", 0, 0, "l") LG.Show(e.fig, false)
         end
@@ -670,7 +675,9 @@ local G1 = {
     -- box here: its conditions weren't what he wants first on the index)
     -- on cardstock like the Fields (Joe, test11: the Record beside the
     -- cards looked "not quite right"): one card a section, 96..496
-    glance = { top = 158, x0 = 112, w = 94, step = 44 },
+    -- the label columns: KILLING BLOWS and HONOUR KILLS ran into their
+    -- neighbours in game (beta b9, test13 B1), so the first two are wider
+    glance = { top = 158, x0 = 112, w = 94, step = 44, xs = { 0, 106, 206, 298 } },
     -- the cards span Book.SAFE, 96..502, so the block centres on the
     -- etched frame's axis, 299 (look check A1, mockup keeper 23:45Z)
     x0 = 106, x1 = 486, nameX = 110, noteX = 210, step = 21, cx0 = 96, cx1 = 502,
@@ -806,7 +813,8 @@ local function Card(i)
 end
 
 -- fields.tga's columns (128 px cells, 8 across; row 0 tinted, row 1 faint) and the size drawn in the well
-local FIELD_EM = { AB = 0, WSG = 1, AV = 2, DI = 3, guild = 4, size = 56 }
+-- (Joe, beta b9: "the emblems can be more prominent": 56 -> 72 in a wider well, the faint ones darker)
+local FIELD_EM = { AB = 0, WSG = 1, AV = 2, DI = 3, guild = 4, size = 72 }
 
 local function LayCard(c, f, y0, ch, ti)
     local g = G1.cards
@@ -822,13 +830,15 @@ local function LayCard(c, f, y0, ch, ti)
     local t = f.key ~= "guild" and Stats.Total(f.key) or nil
     -- the well: the battleground's lore emblem (Art/book/fields.tga, stylist/bg-emblems), hand-tinted
     -- for a field you can open, its faint printed outline for one still to come
-    local tx0, ty0, tx1, ty1 = 610, y0 + 10, 678, y1 - 10
+    local tx0, ty0, tx1, ty1 = 604, y0 + 6, 682, y1 - 6
     Book.Box(c.well, tx0, ty0, tx1, ty1)
     c.well:Show()
     local col = FIELD_EM[f.key]
     if col then
         local cx, cy, h = (tx0 + tx1) / 2, (ty0 + ty1) / 2, FIELD_EM.size / 2
         c.em:SetTexCoord(col / 8, (col + 1) / 8, dim and 0.5 or 0, dim and 1 or 0.5)
+        local k = dim and 0.7 or 1
+        c.em:SetVertexColor(k, k, k, 1)
         Book.Box(c.em, cx - h, cy - h, cx + h, cy + h)
         c.em:Show()
     else
@@ -976,11 +986,10 @@ end
 
 local function Render1(F)
     local all = Stats.All()
-    local hours = math.floor(all.secs / 3600 + 0.5)
     local kick = all.n == 0 and "no match on record yet" or ("%s \194\183 won %d \194\183 lost %d \194\183 %s \194\183 since %s"):format(
         Plural(all.n, "match", "matches"), all.w, all.l,
         -- under an hour in all: minutes, never "0 hours" (Joe's first match, test11)
-        hours >= 1 and Plural(hours, "hour", "hours") or BG.Minutes(all.secs), BG.Day(all.first))
+        all.secs >= 3600 and Plural(math.floor(all.secs / 3600), "hour", "hours") or BG.Minutes(all.secs), BG.Day(all.first))
     local W = BG.Words()
     if W and all.n == 0 then kick = "no match shared yet" end
     P1.head:Set(W and W.title or "The Record", kick)
@@ -1001,10 +1010,10 @@ local function Render1(F)
         { "MATCHES", K_(T.n, n0) }, { "WON", K_(T.w, n0), BG.GOOD }, { "LOST", K_(T.l, n0), BG.BAD },
         { "WIN RATE", dec > 0 and BG.Pct(T.w / dec) or nil, BG.RateCol(dec > 0 and T.w / dec) },
         { "KILLING BLOWS", K_(T.kb, r0) }, { "HONOUR KILLS", K_(T.hk, r0) }, { "DEATHS", K_(T.d, n0) }, { "K/D", r0 and BG.KD(T.kb, T.d) or nil },
-        { "DAMAGE", K_(T.dmg, r0) }, { "HEALING", K_(T.heal, r0) }, { "HONOUR", T.honor and BG.K(T.honor) or nil },
+        { "DAMAGE", K_(T.dmg, r0) }, { "HEALING", K_(T.heal, r0) }, { "HONOUR", (T.honor or 0) > 0 and BG.K(T.honor) or nil },
         -- Joe, test11: "time spent in battlegrounds collectively"
         { "TIME IN BGS", BG.Hours(T.secs) },
-    }, gl.x0, gl.top + 24, 4, gl.w, gl.step)
+    }, gl.x0, gl.top + 24, 4, gl.xs, gl.step)
     local y = gl.top + 24 + 2 * gl.step + 36
     P1.glanceCard:Close(y)
     -- your best single match at each
@@ -1019,17 +1028,18 @@ local function Render1(F)
         { "HEALING", TB.best.heal and BG.K(TB.best.heal) or nil, nil, bm.heal },
         { "LONGEST", longM and BG.Mins(longM.len) or nil, nil, longM },
     }
-    BG.Tiles(P1.bests, bests, gl.x0, y + 52, 4, gl.w, gl.step)
+    BG.Tiles(P1.bests, bests, gl.x0, y + 52, 4, gl.xs, gl.step)
     -- each best: where and when, and a click to that match (Joe, test11:
     -- "what battleground was that in?")
     for i, e in ipairs(P1.bestCtx) do
         local m = bests[i][4]
         e.fs:SetShown(m ~= nil) e.hot:Hide()
-        e.who:SetShown(m ~= nil and W ~= nil)
+        -- with its bold twin: from a circle back to yours, the twin stayed (beta b9)
+        LG.Show(e.who, m ~= nil and W ~= nil)
         if m then
             local f = Battle.BY[m.bg]
             Set(e.fs, ("%s \194\183 %s"):format(f and f.short or m.bg, BG.Day(m.at)))
-            local x, yy = gl.x0 + (i - 1) * gl.w, y + 52 + 42
+            local x, yy = gl.x0 + gl.xs[i], y + 52 + 42
             Put(e.fs, x, yy, "l")
             -- whose (Joe: lists name whose they were): the first name in the
             -- class's ink, under where and when
