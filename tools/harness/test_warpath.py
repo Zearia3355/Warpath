@@ -6208,18 +6208,18 @@ class SettingsPage(unittest.TestCase):
         self.near(self.rec(f"{P}.subline")["baseline"], 164, "subline")
         # 3.9.0 (Joe, 2026-12-16: Settings in the current look): the sections
         # are raised cards, What's New first (it opens the Warpath page), 58
-        # px each and 8 apart from y 180, x 96-486; a printed emblem in the
+        # px each and 8 apart from y 180, x 96-486 (b8 hover fix: 55 tall, 14 apart, x 96-502); a printed emblem in the
         # well, the name (bold Friz 16) and its line 12 px after the well, the
         # rubric ">" 18 in from the right on every card; the open one washed
         keys = ["news", "alerts", "map", "guild", "shots", "zones", "grudges"]
         self.assertEqual([self.wow.eval(f"{P}.rows[{i}].key") for i in range(1, 8)], keys)
         for i, key in enumerate(keys, 1):
-            y0 = 180 + 66 * (i - 1)
+            y0 = 180 + 69 * (i - 1)   # 55 tall, 14 apart: 8 (S4) clear of a hovered neighbour grown 3
             with self.subTest(row=key):
-                self.assertEqual([self.wow.eval(f"{P}.rows[{i}].rect[{k}]") for k in range(1, 5)], [96, y0, 502, y0 + 58])
-                self.assertEqual([self.wow.eval(f"{P}.rows[{i}].card.rect[{k}]") for k in range(1, 5)], [96, y0, 502, y0 + 58])
+                self.assertEqual([self.wow.eval(f"{P}.rows[{i}].rect[{k}]") for k in range(1, 5)], [96, y0, 502, y0 + 55])
+                self.assertEqual([self.wow.eval(f"{P}.rows[{i}].card.rect[{k}]") for k in range(1, 5)], [96, y0, 502, y0 + 55])
                 name = self.rec(f"{P}.rows[{i}].{'lit' if key == 'map' else 'name'}")
-                self.near(name["baseline"], y0 + 26, "name")
+                self.near(name["baseline"], y0 + 23.5, "name")
                 self.near(name["box"][0], 166, "name x: the well (10 in, 48 wide) and 12 px")
                 arrow = self.rec(f"{P}.rows[{i}].arrow")
                 self.near(arrow["box"][2], 484, "the > 18 px in from the card's right")
@@ -6244,7 +6244,7 @@ class SettingsPage(unittest.TestCase):
         P = self.P
         self.hover(f"{P}.rows[4].button")
         self.assertTrue(self.wow.eval(f"{P}.rows[4].rim[1]:IsShown()"))
-        self.assertEqual([self.wow.eval(f"{P}.rows[4].card.rect[{k}]") for k in range(1, 5)], [93, 375, 505, 439])
+        self.assertEqual([self.wow.eval(f"{P}.rows[4].card.rect[{k}]") for k in range(1, 5)], [93, 384, 505, 445])
         self.hover(f"{P}.rows[4].button", "OnLeave")
         self.hover(f"{P}.rows[3].button")
         self.assertFalse(self.wow.eval(f"{P}.rows[3].rim[1]:IsShown()"), "the open section gets no hover")

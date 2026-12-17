@@ -387,9 +387,9 @@ local G = {
     -- the sections as raised cards, as the Ledger's contents, one line of
     -- description each (two were shortened to fit it: Claude's proposal)
     -- x 96-502: centred on the etched axis, 299 (style guide 6i, A1)
-    cards = { x0 = 96, x1 = 502, top = 180, bottom = 636, gap = 8,
+    cards = { x0 = 96, x1 = 502, top = 180, bottom = 650, gap = 14,   -- 14: 8 (S4) clear of a hovered neighbour grown 3 a side
         well = { inset = 10, w = 48, pad = 9 }, text = 12, go = 18, room = 12,
-        namePx = 16, descPx = 14, lh = 16, one = { -3, 15 }, two = { 21, 39 },
+        namePx = 16, descPx = 14, lh = 16, one = { -4, 14 }, two = { 21, 39 },
         grow = 3, rim = 2, gilt = { 176, 120, 24 }, pick = 0.12 },
     -- each card's printed art (Book.ARTS.emblem, or a continent's uiMapID)
     art = { news = "st_whatsnew", alerts = "st_alerts", map = "st_map", guild = "st_sharing", shots = "st_screenshots", zones = "st_zones", grudges = "st_grudges" },
