@@ -38,7 +38,7 @@ local G = {
     won = { 96, 520, 496, 620 },
     -- right: Replay | The Matches | Share, the matches, the chosen one's
     -- figures, the laurels, the standing
-    replay = { 590, 99, 667, 120 },
+    replay = Book.HeadCorner("left"),   -- Share's twin, as Campaigns (style guide 6d)
     sheet = { 596, 150, 1006, 334 },
     col = { date = 606, res = 654, len = 706, kbd = 764, dmg = 820, heal = 878 },
     first = 196, step = 28,

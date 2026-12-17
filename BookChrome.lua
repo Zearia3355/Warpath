@@ -128,7 +128,10 @@ A.scroll = { groove = C(383, 123, 8, 66, -4, -1, { cap = 10 }), thumb = C(395, 1
     bands = { 0, 8, 18, 26, 37, 47 }, native = 40, min = 26 }
 -- The game's red push button (UIPanelButtonTemplate; disabled is its grey).
 -- px: its width is measured as the mock's, from a 17 px label.
-A.button = { template = "UIPanelButtonTemplate", h = 23, min = 90, pad = 40, px = 17, gap = 8 }
+-- inset: the least room a label keeps each side when a row is squeezed to
+-- stay inside the margin; spineMin: how near the spine a right-page row may
+-- slide back (style guide 6d)
+A.button = { template = "UIPanelButtonTemplate", h = 23, min = 90, pad = 40, px = 17, gap = 8, inset = 10, spineMin = 22 }
 -- The same button at row size, for an answer inside a list (Book.RowButton).
 A.rowButton = { h = 20, pad = 18, min = 46, px = 13, gap = 4, rise = 15 }
 -- print.tga: printed tone on tone, each piece a MOD layer and an ADD layer
@@ -170,9 +173,17 @@ Book.PAGE_TONE = { A.book.tone[1] / 255, A.book.tone[2] / 255, A.book.tone[3] / 
 
 -- The footer row (chrome round 5): centred `up` px above the page's foot;
 -- the control slot centred at `ctl`; labels `dx` from their arrow's centre,
--- baselines `base` below the row's centre; buttons start `btnL` in from the
--- left page's edge and `btnR` right of the spine.
-A.row = { up = 23, ctl = 343, dx = 17, base = 6, btnL = 8, btnR = 34, arrowIn = 18 }
+-- baselines `base` below the row's centre. `disc`: the page-turn roundel's radius (its art, not
+-- its cast shadow).
+-- 3.9.0 (style guide 6d, Joe 2026-12-16: "Inscribe a name..." crossed the
+-- page's etched margin line): nothing in the row crosses that line. Its
+-- outer ends (roundels, buttons) stop at the content margin, Book.SAFE's
+-- outer sides (96 / 996), about 11 px inside the line (Book.ETCH, 85 / 1006),
+-- the same edge the page's text and cards keep to. One rule, applied by
+-- Book.Row and Foot:Lay; no page places its own.
+-- `pad`: the row's outer ends sit this far inside the content margin (Joe,
+-- 2026-12-16: "slightly more padding"), about 19 px from the etched line.
+A.row = { up = 23, ctl = 343, dx = 17, base = 6, disc = 12, pad = 8 }
 
 local P = A.book.page
 local G = {
@@ -196,16 +207,33 @@ Book.GEO = G
 -- throughout the book"): the outer side moves in to the Battlegrounds
 -- tab's own edges, 96 and 996 (was the manifest's 81 and 1012), for text,
 -- cards, drop caps and icons alike. The spine side is unchanged.
+-- The etched margin line (the page etching; Book.ETCH when the etching's
+-- build defines it): x of the left page's outer line and the right page's.
+-- FOOT ends at those lines (3.9.0, style guide 6d): the row's pieces, their
+-- roundels' shadow included, never cross them.
+local ETCH = Book.ETCH or { L = 85, R = 1006 }
 local SAFE = {
     L = { 96, 87, 502, P[4] - 45 },
     R = { 590, 87, 996, P[4] - 45 },
-    FOOT = { P[1] + 2, P[4] - 38, P[3] + 1, P[4] - 2 },
+    FOOT = { ETCH.L, P[4] - 38, ETCH.R, P[4] - 2 },
 }
 Book.SAFE = SAFE
 Book.FRAME = {
     L = { SAFE.L[1], SAFE.L[2] + 9, SAFE.L[3], SAFE.L[4] },
     R = { SAFE.R[1], SAFE.R[2] + 9, SAFE.R[3], SAFE.R[4] },
 }
+
+-- The head corner buttons (Share at the right page's top right, its Replay
+-- twin at the top left): the same 77 x 21 red button, its outer side on
+-- the content margin so it stays inside the etched line (style guide 6d;
+-- Share was at 936-1013 on Campaigns, 942-1019 on the Battlegrounds pages,
+-- across the line at 1006). corner "right" or "left" (the right page's).
+A.corner = { y0 = 99, y1 = 120, w = 77 }
+function Book.HeadCorner(corner)
+    local C, pad = A.corner, A.row.pad   -- the footer's padding, both corners alike (symmetric on 793)
+    if corner == "left" then return { SAFE.R[1] + pad, C.y0, SAFE.R[1] + pad + C.w, C.y1 } end
+    return { SAFE.R[3] - pad - C.w, C.y0, SAFE.R[3] - pad, C.y1 }
+end
 
 -- r = { x0, y0, x1, y1 } (half-open): a copy pulled inside the safe rect of
 -- the page its centre is on (side "L" or "R" to choose); frame: the frame
@@ -565,10 +593,17 @@ end
 
 -- The row's numbers, for pages and tests: centre y, arrows' x, the control
 -- slot, the right page's centre, where buttons start.
+-- The row's outer ends sit on the content margin (style guide 6d): the
+-- roundels' discs touch SAFE's outer sides, the left page's buttons start
+-- there, and the right page's end there at most (btnEnd). The right page's
+-- buttons start on its cards' edge (SAFE.R[1], 590) and the count centres
+-- on the page axis (793), which the etching is centred on (art director).
+
 function Book.Row()
     local R = A.row
-    return { cy = G.row, prev = P[1] + R.arrowIn, next = P[3] - R.arrowIn, ctl = R.ctl, count = G.rightCX,
-        base = G.row + R.base, btnL = P[1] + R.btnL, btnR = G.spine + R.btnR }
+    local l, r = SAFE.L[1] + R.pad, SAFE.R[3] - R.pad
+    return { cy = G.row, prev = l + R.disc, next = r - R.disc, ctl = R.ctl, count = (SAFE.R[1] + SAFE.R[3]) / 2,
+        base = G.row + R.base, btnL = l, btnR = SAFE.R[1], btnEndL = SAFE.L[3], btnEnd = r }
 end
 
 -- A page-turn roundel and its destination: side "prev" (the left page's
@@ -963,7 +998,8 @@ function Foot:Button(label, onClick, page, tip)
     local b = CreateFrame("Button", nil, self.frame, B.template)
     b:SetText(label)
     b.page = page or "left"
-    b.bw = math.max(B.min, math.floor(Book.Measure("friz", B.px, label) + B.pad))
+    b.lw = Book.Measure("friz", B.px, label)
+    b.bw = math.max(B.min, math.floor(b.lw + B.pad))
     b:SetScript("OnClick", function(self) if onClick then onClick(self) end end)
     if tip then
         b:SetScript("OnEnter", function(self) tip(self) end)
@@ -984,11 +1020,44 @@ function Foot:Lay()
     local row, B = Book.Row(), A.button
     local x = { left = row.btnL, right = row.btnR }
     local y0 = row.cy - math.floor(B.h / 2)
+    -- each page's shown buttons, and how wide they'd run at their own widths
+    local on, w = { left = {}, right = {} }, { left = 0, right = 0 }
     for _, b in ipairs(self.buttons) do
         if b:IsShown() then
-            local at = x[b.page]
-            Book.Box(b, at, y0, at + b.bw, y0 + B.h, self.frame)
-            x[b.page] = at + b.bw + B.gap
+            -- measured from the label it has now (pages relabel: Move to
+            -- Horde / Alliance, Share / Remove)
+            b.lw = Book.Measure("friz", B.px, b:GetText() or "")
+            b.bw = math.max(B.min, math.floor(b.lw + B.pad))
+            local g = on[b.page]
+            g[#g + 1] = b
+            w[b.page] = w[b.page] + b.bw + (#g > 1 and B.gap or 0)
+        end
+    end
+    -- style guide 6d: a page's buttons end inside the etched margin. A row
+    -- that would run past its end first slides back toward the spine (the
+    -- right page) or gives up padding, never below the label plus `B.inset`
+    -- a side (spacing S7).
+    local stop = { left = row.btnEndL, right = row.btnEnd }
+    for page, g in pairs(on) do
+        local over = x[page] + w[page] - stop[page]
+        if over > 0 and page == "right" then
+            local back = math.min(over, row.btnR - (G.spine + B.spineMin))
+            x[page], over = x[page] - back, over - back
+        end
+        local squeeze = {}
+        if over > 0 then
+            local slack = 0
+            for i, b in ipairs(g) do
+                squeeze[i] = math.max(0, b.bw - (b.lw + 2 * B.inset))
+                slack = slack + squeeze[i]
+            end
+            local k = slack > 0 and math.min(1, over / slack) or 0
+            for i in ipairs(g) do squeeze[i] = math.ceil(squeeze[i] * k) end
+        end
+        for i, b in ipairs(g) do
+            local at, bw = x[page], b.bw - (squeeze[i] or 0)
+            Book.Box(b, at, y0, at + bw, y0 + B.h, self.frame)
+            x[page] = at + bw + B.gap
         end
     end
     -- the count: centred on the right page unless that runs it into a
@@ -1003,6 +1072,13 @@ function Foot:Lay()
         end
         local cx = row.count
         if left and cx - w / 2 < left + air then cx = math.ceil(left + air + w / 2) end
+        -- 3.9.0: centred on the 793 axis, a long count ("page 1 of 7 · Contents") can reach the next arrow's
+        -- label, which the 6d inset moved toward the spine; then it moves left, keeping the air (S5)
+        local n = self.next
+        if n and n:IsShown() and (n.label:GetText() or "") ~= "" then
+            local right = row.next - A.row.dx - Book.Wpx(n.label)
+            if cx + w / 2 > right - air then cx = math.floor(right - air - w / 2) end
+        end
         Book.Put(fs, cx, row.base, "m", self.frame)
     end
 end

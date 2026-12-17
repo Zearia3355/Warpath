@@ -54,8 +54,8 @@ local G = {
     map = { w = 392, top = 470, limit = 502, gap = 12, quiet = 12, bottom = 652, cx = 299, inset = 7, margin = 44, minW = 240, wide = 316,
         tall = 0.84, world = 196, edge = 22, edgeY = 15 },
     head = { x = 793, y = 120, px = 25, orn = 133, half = 110 },
-    share = { 936, 99, 1013, 120 },
-    replay = { 590, 99, 667, 120 },     -- Share's twin at the left of the right page
+    share = Book.HeadCorner("right"),   -- inside the etched margin (style guide 6d)
+    replay = Book.HeadCorner("left"),   -- Share's twin at the left of the right page
     -- the printed frame (Book.FRAME's right page: 590 to 1003), fixed size.
     -- 3.9.0 (Joe, 2026-12-16: "The Reckoning" ran into the card above it in
     -- game): 6 px shorter and the Reckoning 6 px lower, so its heading keeps

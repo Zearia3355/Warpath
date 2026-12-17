@@ -3162,7 +3162,7 @@ class BookSafe(unittest.TestCase):
         # "the text is too close to the edge of the page throughout the book")
         self.assertEqual(S["L"], (96, 87, 502, 654))
         self.assertEqual(S["R"], (590, 87, 996, 654))
-        self.assertEqual(S["FOOT"], (73, 661, 1022, 697), "the approved row, its roundels' shadow, to the fray")
+        self.assertEqual(S["FOOT"], (85, 661, 1006, 697), "the row, to the fray, inside the etched margin line (6d)")
         F = {k: tuple(wow.eval(f"ns.Book.FRAME.{k}[{i}]") for i in range(1, 5)) for k in ("L", "R")}
         self.assertEqual(F["L"], (96, 96, 502, 654), "frames 9 px further down, off the book's printed border")
         self.assertEqual(F["R"], (590, 96, 996, 654))
@@ -3451,6 +3451,82 @@ WarpathDB.campaign = { start = time(), stop = time(), played = 0, cur = 0, kills
 """
 
 
+class FooterMargin(unittest.TestCase):
+    """3.9.0 (style guide 6d; Joe, 2026-12-16: "Inscribe a name..." crossed
+    the page's etched margin line): the footer row's red buttons end on the
+    content margin, Book.SAFE's outer sides (96 / 996), inside the etched
+    line, and each stays on its own page. The row's roundels and labels are
+    held inside the line by BookSafe (FOOT); the game's buttons are furniture
+    BookSafe doesn't measure, so they're checked here, on every view. So
+    are the head corner buttons (Book.HeadCorner)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import book_render as B
+        cls.B = B
+
+    wanted = BookSafe.wanted
+    TABS_ONLY = BookSafe.TABS_ONLY
+
+    def buttons(self, painter, foot_only=True):
+        """[(label, box)] of the footer's (or the whole book's) shown red buttons."""
+        out = []
+        for r in painter.records:
+            o = r["obj"]
+            if r["kind"] != "furniture" or "UIPanelButtonTemplate" not in str(o["__template"] or ""):
+                continue
+            if painter.tree.alpha(o) < 0.02:
+                continue
+            w = o
+            while w is not None and not w["bfoot"]:
+                w = w["__parent"]
+            if w is not None or not foot_only:
+                out.append((str(o["__text"] or "button"), tuple(r["box"])))
+        return out
+
+    def test_no_red_button_on_a_page_crosses_the_margin(self):
+        """Not just the footer: Share and its Replay twin at the right
+        page's head (Campaigns, the Battlegrounds pages) too."""
+        wow, typ = self.B.boot(fonts="game")
+        l, r = wow.eval("ns.Book.SAFE.L[1]"), wow.eval("ns.Book.SAFE.R[3]")
+        for name in BookSafe.views(self, wow, True):
+            _, painter = self.B.render_book(wow, typ)
+            for label, box in self.buttons(painter, False):
+                with self.subTest(view=name, button=label):
+                    self.assertGreaterEqual(box[0], l - 0.5)
+                    self.assertLessEqual(box[2], r + 0.5)
+
+    def test_footer_buttons_stay_inside_the_margin(self):
+        wow, typ = self.B.boot(fonts="game")
+        l, r = wow.eval("ns.Book.SAFE.L[1]"), wow.eval("ns.Book.SAFE.R[3]")
+        spine = wow.eval("ns.Book.GEO.spine")
+        seen = 0
+        for name in BookSafe.views(self, wow, True):
+            _, painter = self.B.render_book(wow, typ)
+            for label, box in self.buttons(painter):
+                seen += 1
+                with self.subTest(view=name, button=label):
+                    if (box[0] + box[2]) / 2 < spine:
+                        self.assertGreaterEqual(box[0], l - 0.5)
+                        self.assertLessEqual(box[2], spine - 8)
+                    else:
+                        self.assertGreaterEqual(box[0], spine + 8)
+                        self.assertLessEqual(box[2], r + 0.5)
+        self.assertGreater(seen, 0 if self.TABS_ONLY else 2)
+
+    def test_a_crowded_right_row_slides_back_and_tightens(self):
+        wow, typ = self.B.boot(fonts="game")
+        self.B.open_book(wow, "grudges", preview=True)
+        # not a state the page shows (Move and Waypoint share a place): the
+        # widest right row there is, plus one
+        wow.run("local P = WarpathChronicle.gr P.way:Show() P.forgive:Show() P.move:Hide() "
+                "P.way:SetText('Waypoint to last sighting, far away') P.foot:Lay()")
+        _, painter = self.B.render_book(wow, typ)
+        right = [b for _, b in self.buttons(painter) if b[0] > wow.eval("ns.Book.GEO.spine")]
+        self.assertEqual(len(right), 2)
+        self.assertLessEqual(max(b[2] for b in right), wow.eval("ns.Book.SAFE.R[3]") + 0.5)
+
+
 class BookTabs(unittest.TestCase):
     """3.8.5-test7 in game (Joe's shot WoWScrnShot_112826_210830): the
     unchosen "Campaigns" label filled its tab edge to edge, because the
@@ -3651,8 +3727,10 @@ class CampaignsPage(unittest.TestCase):
             else:
                 self.near(self.rec(f"{P}.reck[{i}].none")["box"][2], 987, "\"none\" right edge")
         share = self.rec(f"{P}.share")
-        for got, want in zip(share["box"], (936, 99, 1013, 120)):
+        # 3.9.0 (style guide 6d, Joe 23:40Z): Share sits in the head corner, inside the etched margin
+        for got, want in zip(share["box"], [self.wow.eval(f"ns.Book.HeadCorner('right')[{i}]") for i in range(1, 5)]):
             self.near(got, want, "Share")
+        self.assertLessEqual(share["box"][2], 996, "Share ends inside the content margin")
 
     def test_the_footer_lands_where_the_spec_says(self):
         # 3.8.5-test7: the kit's footer row (chrome round 5): one row on the
@@ -3670,13 +3748,13 @@ class CampaignsPage(unittest.TestCase):
         self.paint()
         e = self.rec(f"{P}.earlier.label")
         self.near(e["baseline"], 682, "Earlier")
-        self.near(e["box"][0], 106, "Earlier x: 17 px right of the arrow at 89")
+        self.near(e["box"][0], 133, "Earlier x: 17 px right of the arrow at 116 (6d: its disc 8 px inside the margin, 96)")
         later = self.rec(f"{P}.later.label")
         self.near(later["baseline"], 682, "Later")
-        self.near(later["box"][2], 986, "Later right edge: 17 px left of the arrow at 1003")
+        self.near(later["box"][2], 959, "Later right edge: 17 px left of the arrow at 976 (6d)")
         c = self.rec(f"{P}.count")
         self.near(c["baseline"], 682, "count")
-        self.near((c["ink"][0] + c["ink"][2]) / 2, 783.5, "count centred on the right page")
+        self.near((c["ink"][0] + c["ink"][2]) / 2, 793, "count centred on the page axis (793)")
         self.assertIsNone(self.wow.eval(f"{P}.folioL"), "no folios")
 
     def test_the_geometry_table_is_the_specs(self):
@@ -4390,7 +4468,7 @@ class GrudgesPage(unittest.TestCase):
         # the footer row's buttons fill from the left of the page they act on
         # (Book.Footer), centred on y 676, 23 px tall
         ins = self.rec(f"{P}.inscribe")
-        self.near(ins["box"][0], 79, "Inscribe from the left page's left")
+        self.near(ins["box"][0], 104, "Inscribe 8 px inside the margin, inside the etched line (6d)")
         self.near(ins["box"][1], 665, "Inscribe top")
         self.near(ins["box"][3], 688, "Inscribe foot")
 
@@ -4468,9 +4546,9 @@ class GrudgesPage(unittest.TestCase):
         self.near(self.rec(f"{P}.lines[3].slew.letters[1]")["box"][0], 724, "SLEW at the text's x")
         self.near(self.rec(f"{P}.lines[3].name")["box"][0], 724 + self.wow.eval(f"{P}.lines[3].slew.width") + 5,
                   "name 5 px after SLEW")
-        # both act on the right page, so they fill from x 580, 8 px apart
+        # both act on the right page, so they fill from its cards' edge, x 590, 8 px apart
         way, forgive = self.rec(f"{P}.way")["box"], self.rec(f"{P}.forgive")["box"]
-        self.near(way[0], 580, "way from the right page's left")
+        self.near(way[0], 590, "way from the right page's cards' edge")
         self.near(forgive[0], way[2] + 8, "forgive 8 px after it")
         for b in (way, forgive):
             self.near(b[1], 665, "top")
@@ -5097,7 +5175,7 @@ class WarpathPage(unittest.TestCase):
         self.near(self.wow.eval(f"{P}.notes[1].mark.y"), 194 + 4 + 21 - 5, "note mark 5 above the baseline")
         # 3.8.5-test7: the count is the kit's footer row's, centred on the right page
         foot = self.rec(f"{P}.footer")
-        self.near((foot["ink"][0] + foot["ink"][2]) / 2, 783.5, "footer centred on the right page")
+        self.near((foot["ink"][0] + foot["ink"][2]) / 2, 793, "footer centred on the page axis (793)")
         self.near(foot["baseline"], 682, "footer baseline")
         self.assertIsNone(self.wow.eval(f"{P}.folioR"), "no folios")
 
@@ -6149,10 +6227,10 @@ class SettingsPage(unittest.TestCase):
         # from the left page's left; no folios
         help = self.rec(f"{P}.help")
         self.near(help["baseline"], 682, "help line")
-        self.near((help["ink"][0] + help["ink"][2]) / 2, 783.5, "help line centred on the right page")
+        self.near((help["ink"][0] + help["ink"][2]) / 2, 793, "help line centred on the page axis (793)")
         self.assertIsNone(self.wow.eval(f"{P}.folioL"))
         restore = self.rec(f"{P}.restore")
-        self.near(restore["box"][0], 79, "Restore defaults from the left page's left")
+        self.near(restore["box"][0], 104, "Restore defaults 8 px inside the margin (6d)")
         self.near(restore["box"][1], 665, "Restore defaults' top")
 
     def test_hovering_a_closed_section_washes_it_and_a_click_turns_to_it(self):
@@ -7265,13 +7343,16 @@ class LedgerPages(unittest.TestCase):
         F = "ns.ChronLedger.Frames()"
         prev = self.rec(f"{F}.prev.label")
         self.near(prev["baseline"], 682, "left arrow's name")
-        self.near(prev["box"][0], 106, "left arrow's name x")
+        self.near(prev["box"][0], 133, "left arrow's name x")
         self.assertEqual(self.wow.eval(f"{F}.prev.label:GetText()"), "The Tally")
         nxt = self.rec(f"{F}.next.label")
-        self.near(nxt["box"][2], 986, "right arrow's name right edge")
+        self.near(nxt["box"][2], 959, "right arrow's name right edge")
         self.assertEqual(self.wow.eval(f"{F}.next.label:GetText()"), "The Classes")
         count = self.rec(f"{F}.count")
-        self.near((count["ink"][0] + count["ink"][2]) / 2, 783.5, "page N of 7 centred on the right page")
+        # 3.9.0 (footer inside the etched margin): centred on the page axis, unless that would crowd the
+        # next arrow's name, which the 6d inset moved toward the spine; then it gives way, keeping the air
+        self.near((count["ink"][0] + count["ink"][2]) / 2, 793, "page N of 7 on the page axis", tol=4)
+        self.assertGreaterEqual(nxt["box"][0] - count["ink"][2], 8, "the count keeps clear of the next arrow's name")
         self.near(count["baseline"], 682, "page N of 7")
         # 3.9.0: "Contents" after the count, a link back to the contents
         self.assertIn("page 2 of 7", self.wow.eval(f"{F}.count:GetText()"))

@@ -442,7 +442,8 @@ end
 -- The game's red push button, where Campaigns has it.
 function BG.ShareButton(parent, onClick, tip)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    Book.Box(b, 942, 99, 1019, 120)
+    local c = Book.HeadCorner("right")   -- inside the etched margin (style guide 6d)
+    Book.Box(b, c[1], c[2], c[3], c[4])
     b:SetText("Share")
     b:SetScript("OnClick", onClick)
     b:SetScript("OnEnter", function(self)
