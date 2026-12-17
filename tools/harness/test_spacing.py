@@ -89,10 +89,6 @@ HOLDS = ("camp", "gr", "news", "set", "ledger", "bg")
 # Known violations, each its page's to fix: (view regex, rule, text regex).
 # An entry nothing matches fails, so the list only shrinks.
 PENDING = (
-    # the Battlegrounds tab, first scanned 2026-12-16: its pages thread
-    # ("Polish the Battlegrounds Chronicle pages") fixes these
-    (r"battlegrounds", "S3", r"not met|no match decided yet"),
-    (r"battlegrounds", "S2", r"OLDACQUAINTANCES"),
 )
 
 

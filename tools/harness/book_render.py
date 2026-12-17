@@ -624,6 +624,11 @@ def load_addon_texture(path):
     """An addon texture from this repo, or None."""
     p = str(path).replace("/", "\\")
     if not p.lower().startswith("interface\\addons\\warpath\\"):
+        # a client texture cut from Joe's screenshots, where one is kept
+        # (tools/harness/client/<path, lower case, "\\" as "_">.png)
+        c = Path(__file__).with_name("client") / (p.lower().replace("\\", "_") + ".png")
+        if c.exists():
+            return Image.open(c).convert("RGBA")
         return None
     rel = REPO.joinpath(*p.split("\\")[3:])
     for cand in (rel, rel.with_name(rel.name + ".tga"), rel.with_name(rel.name + ".png"), rel.with_name(rel.name + ".blp")):
@@ -651,7 +656,18 @@ def world_tile(tex):
     if im is None:
         return None
     _, mid, i = str(tex).split(":")
-    if int(mid) in (1459, 1460, 1461):
+    if int(mid) == 1461:
+        # Arathi Basin: cut from Joe's world map screenshot of it (overlay
+        # tools/harness/client/arathi-map.png, the map canvas at the client's 1002 x 668)
+        ab = Path(__file__).with_name("client") / "arathi-map.png"
+        if not ab.exists():
+            return None
+        if "ab" not in _world:
+            _world["ab"] = Image.open(ab).convert("RGBA")
+        i = int(i) - 1
+        c, r = i % 4, i // 4
+        return _world["ab"].crop((c * 256, r * 256, c * 256 + 256, r * 256 + 256))
+    if int(mid) in (1459, 1460):
         return None   # a battleground's own map: only the client has its art
     i = int(i) - 1
     c, r = i % 4, i // 4

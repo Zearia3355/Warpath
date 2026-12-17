@@ -9061,6 +9061,16 @@ C_PvP = {
             damageDone = SECRET, healingDone = SECRET, stats = SECRET }
     end,
     GetMatchPVPStatColumns = function() return { { pvpStatID = 122, name = "Bases Assaulted" }, { pvpStatID = 123, name = "Bases Defended" } } end,
+    -- your own row by GUID, whichever side the scoreboard shows (__AB.all:
+    -- every row, when the list holds one side)
+    GetScoreInfoByPlayerGuid = function(g)
+        for _, r in ipairs(__AB.all or __AB.rows or {}) do
+            if r.name == "Lethality Starunner" then
+                if __AB.ended then return r end
+                return { name = r.name, faction = r.faction, classToken = r.classToken, killingBlows = SECRET }
+            end
+        end
+    end,
     GetActiveMatchWinner = function() return __AB.ended and __AB.winner or nil end,
     GetActiveMatchState = function() return __AB.state end,
     GetActiveMatchDuration = function() return __AB.ended and __AB.len or 0 end,
@@ -9107,7 +9117,7 @@ class Battlegrounds(unittest.TestCase):
         wow.fire("CHAT_MSG_BG_SYSTEM_" + side.upper(), text, "", "", "", "")
 
     def match(self, wow, won=True, me_takes=("Farm",), defend=None, die_at=("Blacksmith",), score=None,
-              rows_extra=(), a=None, d=None, leave_early=False):
+              rows_extra=(), a=None, d=None, leave_early=False, shown_side=None):
         """One Arathi match on Lethality (Horde), in the probe3 log's own words."""
         self.enter(wow)
         wow.advance(30)
@@ -9151,6 +9161,10 @@ class Battlegrounds(unittest.TestCase):
                 "__AB.Row('Gordo Maraias', 1, 'PALADIN', 23, 5, 105520, 32430, 0, 0)",
                 "__AB.Row('Bluey Hammer', 1, 'ROGUE', 6, 3, 50000, 0, 0, 0)"] + list(rows_extra)
         wow.run("__AB.rows = { " + ", ".join(rows) + " }")
+        if shown_side is not None:
+            # the scoreboard on one side's tab: the list holds that side alone
+            wow.run(f"__AB.all = __AB.rows local t = {{}} for _, r in ipairs(__AB.all) do "
+                    f"if r.faction == {shown_side} then t[#t + 1] = r end end __AB.rows = t")
         if leave_early:
             wow.fire("PLAYER_LEAVING_WORLD")
         else:
@@ -9162,7 +9176,7 @@ class Battlegrounds(unittest.TestCase):
         wow.H.instance, wow.H.subzone = False, "Royal Quarter"
         wow.fire("PLAYER_ENTERING_WORLD", False, False)
         wow.advance(8)
-        wow.run("__AB.ended, __AB.winner, __AB.state, __AB.rows, __AB.A, __AB.Hd = false, nil, 2, nil, 0, 0")
+        wow.run("__AB.ended, __AB.winner, __AB.state, __AB.rows, __AB.all, __AB.A, __AB.Hd = false, nil, 2, nil, nil, 0, 0")
         return wow
 
     def last(self, wow):
@@ -9197,6 +9211,19 @@ class Battlegrounds(unittest.TestCase):
         self.assertIsNone(foes.agrowe)          # a teammate isn't a foe
         self.assertEqual(m.team[2], "Kubus Puchatek")   # not a guildmate, kept all the same
         self.assertEqual(wow.eval("#ns.BattleStats.Mates(ns.Battle.Store().matches[1])"), 1)
+
+    def test_your_figures_when_the_scoreboard_shows_the_other_side(self):
+        # Joe's first Arathi win (test11): the scoreboard ended on the
+        # Alliance tab, the list held their fifteen rows alone, and his own
+        # killing blows, damage and healing were lost. His row comes by GUID.
+        wow = self.match(self.boot(), shown_side=1)
+        self.assertIsNone(wow.H.errors)
+        m = self.last(wow)
+        self.assertEqual((m.kb, m.d, m.dmg, m.heal), (1, 1, 23265, 6953))
+        self.assertEqual(m.cols[122], 1)
+        t = wow.eval("ns.Battle.Store().totals.AB")
+        self.assertEqual(t.kb, 1)
+        self.assertEqual(m.foesN, 2)            # the side on show: still every foe
 
     def test_a_loss_and_a_match_left_early(self):
         wow = self.boot()
@@ -9343,7 +9370,7 @@ class Battlegrounds(unittest.TestCase):
         wow.run("ns.ChronBattle.Turn(2)")
         self.assertIsNone(wow.eval("WarpathGlobal.bookErrors"))
         self.assertIsNone(wow.H.errors)
-        self.assertTrue(wow.eval("ns.ChronBattle.PAB.lens[1]:IsShown()"))   # twelve matches: the lens
+        self.assertTrue(wow.eval("ns.ChronBattle.PAB.brows[1].name:IsShown()"))   # twelve matches: the bases
 
     def test_only_arathi_opens_the_rest_are_faint(self):
         wow = self.boot()
@@ -9392,28 +9419,37 @@ class Battlegrounds(unittest.TestCase):
         self.assertIsNone(wow.eval("WarpathGlobal.bookErrors"))
         self.assertIsNone(wow.H.errors)
 
-    def test_overview_first_then_the_lens_and_the_times(self):
+    def test_the_bases_table_and_the_times(self):
+        # test11 (Joe: the "Show" tabs read as tabs dropped in the middle of
+        # the page, the figures crowded the map): the map carries names and
+        # marks; each base's figures are a row of the table under it
         wow = self.boot()
         self.match(wow, defend="Lumber Mill")
         self.match(wow, won=False)
         self.book(wow)
         wow.run("ns.ChronBattle.Turn(2)")
         P = "ns.ChronBattle.PAB"
-        self.assertTrue(wow.eval(f"{P}.lens[1]:IsShown()"))             # from the first match
-        self.assertEqual(wow.eval(f"{P}.lens[1].value"), "o")
-        self.assertTrue(wow.eval(f"{P}.lens[1]:GetChecked()"))          # Overview by default
-        fa = wow.eval(f"{P}.bases.FA.fig")
-        self.assertEqual(wow.call(fa.GetText, fa), "2 \u00b7 0")       # taken · saved
-        lm = wow.eval(f"{P}.bases.LM.fig")
-        self.assertEqual(wow.call(lm.GetText, lm), "0 \u00b7 1")
+        self.assertIsNone(wow.eval(f"{P}.lens"))
+        rows = {wow.eval(f"{P}.brows[{i}].key"): i for i in range(1, 6)}
+        def cells(key):
+            return [wow.call(c.GetText, c) for c in wow.eval(f"{P}.brows[{rows[key]}].cells").values()]
+        self.assertEqual(cells("FA")[1:4], ["2", "0", "0"])       # taken, saved, fell
+        self.assertEqual(cells("LM")[1:4], ["0", "1", "0"])
+        self.assertEqual(cells("BS")[3], "2")
+        self.assertEqual(cells("FA")[4], "\u2013")              # won: from ten matches
+        # the marks: the base's neutral symbol, in ink, whichever side you are
+        mk = wow.eval(f"{P}.bases.FA.mark")
+        self.assertTrue(wow.call(mk.IsDesaturated, mk))
         # the times: two matches of 26 and 25 minutes or so
         figs = [wow.eval(f"{P}.times[{i}].fig") for i in (1, 2, 3)]
         texts = [wow.call(f.GetText, f) for f in figs]
         self.assertTrue(all(t.endswith("m") for t in texts), texts)
-        # a lens choice shows one figure
-        b = wow.eval(f"{P}.lens[2]")
-        wow.call(b.GetScript(b, "OnClick"), b)
-        self.assertEqual(wow.call(fa.GetText, fa), "2")
+        # the latest match's own figures on the right, and Replay greyed with its reason
+        kb = wow.eval(f"{P}.one[1].fig")
+        self.assertEqual(wow.call(kb.GetText, kb), "1")
+        rp = wow.eval(f"{P}.replay")
+        self.assertFalse(wow.call(rp.IsEnabled, rp))
+        self.assertIn("before replays", wow.eval(f"{P}.replay.why"))
         self.assertIsNone(wow.H.errors)
 
     def test_base_positions_come_from_the_games_landmarks(self):

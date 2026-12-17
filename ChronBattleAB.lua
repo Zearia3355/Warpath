@@ -24,27 +24,29 @@ local KEY = "AB"
 local G = {
     head = 124,
     -- the plate and the map's fractions it shows (the basin's five bases
-    -- inside it, with room for a name above and a figure below each)
-    plate = { x0 = 92, y0 = 142, x1 = 500, y1 = 352, crop = { 0.185, 0.235, 0.765, 0.682 } },
-    lens = { x = 106, y = 358 },
+    -- inside it, with room for a name above each). The map is printed
+    -- lighter than the world's (Joe, test11: "the map just looks noisy",
+    -- the names "hard to read") and carries the names and marks alone: the
+    -- figures moved to the bases table under it.
+    plate = { x0 = 96, y0 = 150, x1 = 496, y1 = 322, crop = { 0.2, 0.225, 0.75, 0.66 }, lighten = 0.4 },
+    -- the bases, one row each (Joe, test11: the "Show" tabs read as tabs
+    -- dropped in the middle of the page; every lens is now a column)
+    bases = { 96, 334, 496, 474, step = 20, first = 374 },
+    bcol = { name = 106, time = 290, t = 342, s = 394, f = 438, w = 484 },
     -- fastest, average and longest match, at a glance (Joe, 2026-12-15)
-    times = { y = 402, xs = { 169, 296, 423 } },
-    won = { 96, 412, 496, 520 },
-    shelf = { x0 = 106, y = 536, xs = { 30, 128, 222, 316 } },
-    rep = { x0 = 106, x1 = 486, y = 616 },
-    -- right: the matches
-    sheet = { 596, 156, 1006, 640 },
-    col = { date = 606, res = 652, len = 708, kbd = 760, bases = 820 },
-    first = 202, step = 28,
+    times = { y = 500, xs = { 169, 296, 423 } },
+    won = { 96, 520, 496, 620 },
+    -- right: Replay | The Matches | Share, the matches, the chosen one's
+    -- figures, the laurels, the standing
+    replay = { 590, 99, 667, 120 },
+    sheet = { 596, 150, 1006, 334 },
+    col = { date = 606, res = 654, len = 706, kbd = 764, dmg = 820, heal = 878 },
+    first = 196, step = 28,
+    one = { y = 364, rows = { 396, 424 }, xs = { 606, 736, 872 } },
+    shelf = { x0 = 606, y = 458, xs = { 30, 128, 222, 316 } },
+    rep = { x0 = 606, x1 = 996, y = 562 },
 }
 BG.ABGEO = G
-
--- Overview first and by default (Joe, 2026-12-15: "the default when I come
--- to the Arathi Basin page should be my overall stats... if I want to see
--- the specifics, I can start adjusting"): each base's taken and saved, and
--- the falls there. The lens shows from the first match.
-local LENS = { { "o", "Overview" }, { "t", "Taken" }, { "s", "Saved" }, { "f", "Deaths" }, { "w", "Won" } }
-local lens = "o"
 
 local P
 
@@ -99,23 +101,21 @@ local function Mark(parent)
     t:SetTexture(POI_FILE)
     return t
 end
+-- The mark is the base's neutral symbol printed in ink: a record of past
+-- matches has no side holding the base (Joe, test11: "why are they all red
+-- by default?" They were your side's held colour.)
+local MARK_INK = { 0.42, 0.30, 0.17 }
+local SEPIA = { 74, 46, 20 }        -- the print's darkest ink
+local PAPER = { 218, 164, 90 }      -- the page's tone where the plate is printed
 local function SetMark(t, key, x, y)
     local base = Battle.POI[KEY] and Battle.POI[KEY][key]
     if not base then t:Hide() return end
-    local i = base + (ns.faction == "Alliance" and 2 or 4)
-    t:SetTexCoord(POICoords(i))
-    Book.Box(t, x - 11, y - 11, x + 11, y + 11)
+    t:SetTexCoord(POICoords(base))
+    t:SetDesaturated(true)
+    t:SetVertexColor(MARK_INK[1], MARK_INK[2], MARK_INK[3], 1)
+    t.bart = "base mark"
+    Book.Box(t, x - 10, y - 10, x + 10, y + 10)
     t:Show()
-end
-
--- A small headstone for the Deaths lens: a rounded top over a block.
-local function Grave(parent)
-    return { top = LG.Disc(parent, FADED, 0.9, "OVERLAY", 1), body = Book.Solid(parent, "OVERLAY", FADED, 0.9, 1) }
-end
-local function SetGrave(g, x, y)
-    LG.SetDisc(g.top, x, y - 7, 3)
-    Book.Box(g.body, x - 3, y - 7, x + 3, y)
-    g.top:Show() g.body:Show()
 end
 
 local function BuildLeft(L)
@@ -130,51 +130,32 @@ local function BuildLeft(L)
         P.bases[p.key] = {
             mark = Mark(P.marks),
             ring = LG.Ring(P.marks, 28, "OVERLAY"),
-            name = Str(P.marks, "gari", 15, INK, "OVERLAY"),
-            fig = Book.Bold(Str(P.marks, "garb", 18, RUBRIC, "OVERLAY")),
-            word = Str(P.marks, "friz", 11, FADED, "OVERLAY"),
-            fell = Str(P.marks, "friz", 11, FADED, "OVERLAY"),
-            grave = Grave(P.marks),
+            -- the printed-map label (style guide 10a): italic in the print's
+            -- sepia, cut through the road ink with a 5 px paper gap (Joe,
+            -- test11: the names were hard to read over the map)
+            name = Str(P.marks, "gari", 15, SEPIA, "OVERLAY"),
+            gap = LG.Disc(P.marks, PAPER, 0.92, "ARTWORK", 1),
             p = p,
         }
     end
-    P.foot = Str(P.marks, "friz", 12, INK, "OVERLAY")
-    P.show = Str(L, "gari", 15, FADED)
-    P.lens = {}
-    for i, l in ipairs(LENS) do
-        local b = ns.Plaque.New(L, ns.Plaque.G, l[1], l[2])
-        b:SetScript("OnClick", function(self)
-            if lens == self.value then self:SetChecked(true) self:Paint(self) return end
-            lens = self.value
-            ns.UISound("IG_MAINMENU_OPTION_CHECKBOX_ON", 856)
-            ns.Chron.Render()
-        end)
-        P.lens[i] = b
+    -- the bases table: a sheet under the plate
+    local b = G.bases
+    P.bsheet = BG.RaisedSheet(L, { b[1], b[2], b[3], b[4] }, { b[1] + 4, b[2] + 28, b[3] - 4, b[4] - 4 },
+        { b[3] - 10, b[2] + 8, b[4] - 8 })
+    P.bheads = {}
+    for i = 1, 6 do P.bheads[i] = LG.Head(P.bsheet.over, 10, FADED) end
+    P.brows = {}
+    for i, p in ipairs(Battle.PLACES[KEY]) do
+        local f = P.bsheet.over
+        local r = { name = Str(f, "friz", 13, INK), cells = {}, rule = Book.Solid(f, "ARTWORK", BG.LINE, BG.LINEA),
+            band = Book.Solid(P.bsheet.over, "BACKGROUND", BG.BAND, BG.BANDA), key = p.key }
+        for k = 1, 5 do r.cells[k] = Str(f, "friz", 13, INK) end
+        r.most = Book.Bold(Str(f, "friz", 13, INK))
+        P.brows[i] = r
     end
     P.times = {}
     for i = 1, 3 do P.times[i] = { label = LG.Head(L, 10, FADED), fig = Book.Bold(Str(L, "garb", 17, INK)) } end
     P.won = BG.WonBox(L, G.won, 3)
-    P.shelfHead = LG.Head(L, 10, FADED)
-    P.medals, P.medalNames, P.medalHot = {}, {}, {}
-    for i = 1, 4 do
-        P.medals[i] = BG.Medal(L)
-        P.medalNames[i] = Str(L, "friz", 11, INK)
-        P.medalHot[i] = LG.Hot(L, function(self)
-            local e = self.e
-            if not e then return false end
-            LG.Tip(e.l.name .. (e.step and e.l.steps and (" " .. Book.Roman(e.step):upper()) or ""), 1, 0.82, 0)
-            local goal = e.l.steps and e.l.steps[e.step or 1]
-            LG.Tip(e.l.rule .. (goal and (": " .. goal) or "") .. ".", 0.9, 0.9, 0.9, true)
-            if e.reach then LG.Tip(("%d of %d"):format(e.v, e.goal), 0.8, 0.8, 0.8)
-            else LG.Tip(("Earned %s, the latest %s"):format(e.e.n > 1 and LG.Times(e.e.n) or "once", BG.Day(e.e.last)), 0.8, 0.8, 0.8) end
-        end)
-    end
-    P.shelfNone = Str(L, "gari", 14, FADED)
-    P.repCrest = BG.Crest(L)
-    P.repName = Book.Bold(Str(L, "friz", 13, RUBRIC))
-    P.repStand = Str(L, "friz", 12, FADED)
-    P.repBar = BG.StandBar(L)
-    P.repEst = Str(L, "friz", 12, FADED)
 end
 
 local function BuildRight(R)
@@ -184,16 +165,62 @@ local function BuildRight(R)
         if m then BG.ShareMenu(self, "Share this match", BG.MatchLine(m))
         else BG.ShareMenu(self, "Share Arathi Basin", BG.FieldLine(KEY)) end
     end, function() return P.chosen and "Share this match" or "Share Arathi Basin" end)
+    -- Replay, Share's twin at the left of the right page, as Campaigns has it
+    -- (Joe, test11: "why isn't there a replay button on this page like there
+    -- is for campaigns?"). It plays the chosen match's bases changing hands,
+    -- both scores and where you fell; greyed, with the reason, when the
+    -- match has no timeline (every match kept before the timeline recording).
+    local rp = CreateFrame("Button", nil, R, "UIPanelButtonTemplate")
+    Book.Box(rp, G.replay[1], G.replay[2], G.replay[3], G.replay[4])
+    rp:SetText("Replay")
+    if rp.SetMotionScriptsWhileDisabled then rp:SetMotionScriptsWhileDisabled(true) end
+    rp:SetScript("OnClick", function() local m = P.shown if m and BG.PlayMatch then BG.PlayMatch(m) end end)
+    rp:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Replay")
+        GameTooltip:AddLine(self.why or "The match on the basin's map: the bases changing hands, both scores, and where you fell.",
+            0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    rp:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    P.replay = rp
     local s = G.sheet
     P.win = { s[1] + 4, s[2] + 28, s[3] - 16, s[4] - 4 }
     P.sheet = BG.RaisedSheet(R, s, P.win, { s[3] - 10, s[2] + 8, s[4] - 8 })
     P.sheet.step = G.step
     P.heads = {}
-    for i = 1, 6 do P.heads[i] = LG.Head(P.sheet.over, 10, FADED) end
+    for i = 1, 7 do P.heads[i] = LG.Head(P.sheet.over, 10, FADED) end
     local ch = P.sheet.child
     P.o = { ch, P.win[1], P.win[2] }
     P.rows = {}
     P.none = Str(ch, "gari", 15, FADED)
+    -- the chosen match (the latest until you pick one): its own figures
+    P.oneSub = LG.Sub(R)
+    P.one = {}
+    for i = 1, 6 do P.one[i] = { label = LG.Head(R, 10, FADED), fig = Book.Bold(Str(R, "garb", 17, INK)) } end
+    P.oneNote = Str(R, "gari", 14, Book.FADED2)
+    -- the laurels and the standing
+    P.shelfHead = LG.Head(R, 10, FADED)
+    P.medals, P.medalNames, P.medalHot = {}, {}, {}
+    for i = 1, 4 do
+        P.medals[i] = BG.Medal(R)
+        P.medalNames[i] = Str(R, "friz", 11, INK)
+        P.medalHot[i] = LG.Hot(R, function(self)
+            local e = self.e
+            if not e then return false end
+            LG.Tip(e.l.name .. (e.step and e.l.steps and (" " .. Book.Roman(e.step):upper()) or ""), 1, 0.82, 0)
+            local goal = e.l.steps and e.l.steps[e.step or 1]
+            LG.Tip(e.l.rule .. (goal and (": " .. goal) or "") .. ".", 0.9, 0.9, 0.9, true)
+            if e.reach then LG.Tip(("%d of %d"):format(e.v, e.goal), 0.8, 0.8, 0.8)
+            else LG.Tip(("Earned %s, the latest %s"):format(e.e.n > 1 and LG.Times(e.e.n) or "once", BG.Day(e.e.last)), 0.8, 0.8, 0.8) end
+        end)
+    end
+    P.shelfNone = Str(R, "gari", 14, FADED)
+    P.repCrest = BG.Crest(R)
+    P.repName = Book.Bold(Str(R, "friz", 13, RUBRIC))
+    P.repStand = Str(R, "friz", 12, FADED)
+    P.repBar = BG.StandBar(R)
+    P.repEst = Str(R, "friz", 12, FADED)
 end
 
 local function Build(F)
@@ -204,7 +231,7 @@ local function Build(F)
 end
 
 ---------------------------------------------------------------------------
--- The plate
+-- The plate and the bases
 ---------------------------------------------------------------------------
 
 -- Your win rate in matches where you took a base: { won, n } per base.
@@ -225,120 +252,139 @@ local function WonAt(matches)
     return out
 end
 
-local function LayPlate(t, matches, own)
+-- Where each base's name goes: above its mark, except the Lumber Mill's,
+-- set to its left (the Blacksmith's mark sits above it on the real map).
+local NAME_LEFT = { LM = true }
+
+local function LayPlate(t)
     local p = G.plate
-    local i = Book.WorldPrint(Art, 1, p.crop, p.x0, p.y0, p.x1 - p.x0, p.y1 - p.y0, P.map, { map = 1461, frac = true })
+    local i = Book.WorldPrint(Art, 1, p.crop, p.x0, p.y0, p.x1 - p.x0, p.y1 - p.y0, P.map,
+        { map = 1461, frac = true, lighten = p.lighten })
     for k = i, #P.art do P.art[k]:Hide() end
-    local n = t and t.n or 0
-    local useLens = n > 0
-    local mode = lens == "o" and "two" or lens
-    local won = WonAt(matches)
-    -- the base you spend most time at: a gilt ring round its mark
+    -- the base you spent most time at: a gilt ring round its mark
     local most, mostSecs = nil, 0
     for k, T in pairs(t and t.place or {}) do if (T.secs or 0) > mostSecs then most, mostSecs = k, T.secs end end
-    local sums = { t = 0, s = 0, f = 0 }
+    P.most = most
     for key, b in pairs(P.bases) do
-        -- where the base stands: the game's own landmark once learned
         b.x, b.y = At(Battle.PlaceAt(KEY, key))
         SetMark(b.mark, key, b.x, b.y)
-        local T = t and t.place[key] or {}
-        for k in pairs(sums) do sums[k] = sums[k] + (T[k] or 0) end
         Set(b.name, b.p.name)
-        local na = NAME_AT[key]
-        if na then Put(b.name, b.x + na[1], b.y + na[2], na[3]) else Put(b.name, b.x, b.y - 15, "m") end
+        local w = Wpx(b.name)
+        local nx, ny = NAME_LEFT[key] and (b.x - 16 - w / 2) or b.x, NAME_LEFT[key] and (b.y + 5) or (b.y - 17)
+        Put(b.name, nx, ny, "m")
         b.name:Show()
-        LG.Show(b.fig, false) b.word:Hide() b.fell:Hide() b.grave.top:Hide() b.grave.body:Hide()
-        local fy = b.y + 28
-        local fa = FIG_AT[key]
-        -- a figure set under the mark (centred) or beside it (left-aligned),
-        -- and its word after it
-        local function PutFig()
-            if fa then Put(b.fig, b.x + fa[1], b.y + fa[2], "l") else Put(b.fig, b.x, fy, "m") end
-            LG.Show(b.fig, true)
-        end
-        local function After()
-            if fa then return b.x + fa[1] + Wpx(b.fig) + 4, b.y + fa[2] end
-            return b.x + Wpx(b.fig) / 2 + 3, fy
-        end
-        if n == 0 then
-            -- before any match: the names alone
-        elseif mode == "two" then
-            -- the overview: taken · saved, and the falls there, on one line
-            Set(b.fig, (T.t or 0) .. " \194\183 " .. (T.s or 0))
-            Book.Color(b.fig, RUBRIC)
-            PutFig()
-            local ax, ay = After()
-            Set(b.fell, "fell " .. (T.f or 0))
-            Put(b.fell, ax, ay, "l")
-            b.fell:Show()
-        elseif mode == "w" then
-            local e = won[key]
-            if e and e.n >= Stats.MIN then
-                local r = e.won / e.n
-                Set(b.fig, BG.Pct(r))
-                Book.Color(b.fig, r >= (own.rate or 0) and RUBRIC or INK)
-                Set(b.word, "of " .. e.n)
-            else
-                Set(b.fig, "\226\128\147")
-                Book.Color(b.fig, FADED)
-                Set(b.word, (e and e.n or 0) .. " so far")
-            end
-            PutFig()
-            Put(b.word, After())
-            b.word:Show()
-        elseif mode == "f" then
-            Set(b.fig, tostring(T.f or 0))
-            Book.Color(b.fig, INK)
-            PutFig()
-            local ax, ay = After()
-            SetGrave(b.grave, ax + 3, ay - 1)
-        else
-            local v = T[mode] or 0
-            Set(b.fig, tostring(v))
-            Book.Color(b.fig, RUBRIC)
-            PutFig()
-            Set(b.word, mode == "t" and "taken" or "saved")
-            Put(b.word, After())
-            b.word:Show()
-        end
+        -- the paper gap: an oval of the page's own tone, 5 px round the ink
+        Book.Box(b.gap, nx - w / 2 - 9, ny - 16, nx + w / 2 + 9, ny + 6)
+        b.gap:Show()
         b.ring:SetShown(key == most)
         if key == most then b.ring:Set(b.x, b.y, 13, Book.GILT, 0.95, 1.6) end
     end
-    -- the plate's foot
-    local un = t and t.unplaced or 0
-    local unText = un > 0 and ("  (" .. un .. " unplaced)") or ""
-    local text, align
-    if n == 0 then
-        text, align = "your figures are written in after your first match", "r"
-    elseif mode == "two" then
-        text, align = ("taken \194\183 saved  %d \194\183 %d, fell %d, all matches%s"):format(sums.t, sums.s, sums.f, unText), "r"
-    elseif mode == "w" then
-        text, align = ("won, in matches where you took it \194\183 your rate %s"):format(BG.Pct(own.rate)), "r"
-    elseif mode == "f" then
-        text, align = ("%d deaths, at the base you stood in"):format(sums.f), "r"
-    else
-        text, align = ("%d %s, all matches%s"):format(sums[mode], mode == "t" and "taken" or "saved",
-            mode == "t" and unText or ""), "r"
-    end
-    Set(P.foot, text)
-    Put(P.foot, align == "l" and p.x0 + 10 or p.x1 - 10, p.y1 - 9, align)
-    P.foot:Show()
-    -- the lens: Settings' plaques, from ten matches
-    P.show:SetShown(useLens)
-    for _, b in ipairs(P.lens) do b:SetShown(useLens) end
-    if useLens then
-        Set(P.show, "Show")
-        local h = ns.Plaque.G.h
-        Put(P.show, G.lens.x, G.lens.y + h - 6, "l")
-        for _, b in ipairs(P.lens) do b:SetChecked(b.value == lens) end
-        ns.Plaque.Lay(P.lens, ns.Plaque.G, G.lens.x + Wpx(P.show) + 8, CX + 190, G.lens.y + h - 5)
-        for _, b in ipairs(P.lens) do b:Paint(b) end
+end
+
+local function Mins0(s) return (s and s >= 30) and BG.Mins(s) or "\226\128\147" end
+
+local function LayBases(t, matches, own)
+    local b, c = G.bases, G.bcol
+    P.bsheet:Repaint()
+    local heads = { { "BASE", c.name, "l" }, { "TIME", c.time, "r" }, { "TAKEN", c.t, "r" }, { "SAVED", c.s, "r" },
+        { "FELL", c.f, "r" }, { "WON", c.w, "r" } }
+    for i, h in ipairs(heads) do P.bheads[i]:Set(h[1], h[2], b[2] + 18, h[3]) end
+    local won = WonAt(matches)
+    local n = t and t.n or 0
+    local y = b.first
+    for i, r in ipairs(P.brows) do
+        local T = t and t.place[r.key] or {}
+        local isMost = r.key == P.most
+        Set(r.name, Battle.PlaceBy(KEY, "key", r.key).name)
+        Put(r.name, c.name, y, "l")
+        r.name:SetShown(not isMost)
+        LG.Show(r.most, isMost)
+        if isMost then
+            Set(r.most, Battle.PlaceBy(KEY, "key", r.key).name)
+            Put(r.most, c.name, y, "l")
+        end
+        local e = won[r.key]
+        local wtext, wcol = "\226\128\147", FADED
+        if e and e.n >= Stats.MIN then
+            wtext, wcol = BG.Pct(e.won / e.n), (e.won / e.n >= (own.rate or 0)) and RUBRIC or INK
+        end
+        local vals = {
+            { n > 0 and Mins0(T.secs) or "\226\128\147", c.time, INK },
+            { tostring(T.t or 0), c.t, (T.t or 0) > 0 and RUBRIC or FADED },
+            { tostring(T.s or 0), c.s, (T.s or 0) > 0 and RUBRIC or FADED },
+            { tostring(T.f or 0), c.f, (T.f or 0) > 0 and LG.DEATH or FADED },
+            { wtext, c.w, wcol },
+        }
+        for k, v in ipairs(vals) do
+            Set(r.cells[k], n > 0 and v[1] or "\226\128\147")
+            Book.Color(r.cells[k], n > 0 and v[3] or FADED)
+            Put(r.cells[k], v[2], y, "r")
+            r.cells[k]:Show()
+        end
+        r.band:SetShown(isMost)
+        Book.Box(r.band, b[1] + 3, y - 14, b[3] - 3, y + 6)
+        Book.Box(r.rule, b[1] + 8, y + 6, b[3] - 8, y + 7)
+        r.rule:SetShown(i < #P.brows)
+        y = y + b.step
     end
 end
 
 ---------------------------------------------------------------------------
--- The laurels strip and the standing
+-- The chosen match, the laurels, the standing (right page)
 ---------------------------------------------------------------------------
+
+local function K(v)
+    if not v then return "\226\128\147" end
+    if v >= 1000 then return (v >= 100000 and ("%dK"):format(math.floor(v / 1000 + 0.5)) or ("%.1fK"):format(v / 1000)) end
+    return tostring(v)
+end
+
+local function LayOne(m)
+    local g = G.one
+    P.shown = m
+    local list = {}
+    if m then
+        local score = m.score and m.score[1] and (", %s to %s"):format(LG.Comma(m.score[1]), LG.Comma(m.score[2])) or ""
+        P.oneSub:Set(("%s \194\183 %s%s"):format(BG.Day(m.at), BG.Res(m), score), G.sheet[1] + 10, g.y, G.sheet[3] - 10)
+        local top = m.top or {}
+        local a, d = m.cols and m.cols[Battle.ASSAULTED], m.cols and m.cols[Battle.DEFENDED]
+        list = {
+            { "KILLING BLOWS", m.kb, top.kb }, { "KILLS", m.hk }, { "DEATHS", m.d },
+            { "DAMAGE", m.dmg and K(m.dmg), top.dmg }, { "HEALING", m.heal and K(m.heal), top.heal },
+            { "BASES", a and (a .. " / " .. (d or 0)) },
+        }
+    end
+    P.oneSub:SetShown(m ~= nil)
+    for i, e in ipairs(P.one) do
+        local v = list[i]
+        if v then
+            local x, y = g.xs[(i - 1) % 3 + 1], g.rows[math.floor((i - 1) / 3) + 1]
+            local lw = e.label:Set(v[1], x, y, "l")
+            Set(e.fig, v[2] and tostring(v[2]) or "\226\128\147")
+            Book.Color(e.fig, v[2] and (v[3] and RUBRIC or INK) or FADED)
+            Put(e.fig, x + lw + 6, y + 2, "l")
+            LG.Show(e.fig, true)
+        else
+            e.label:Set("", 0, 0, "l")
+            LG.Show(e.fig, false)
+        end
+    end
+    -- what the rubric means, when anything is rubric; or why the figures are missing
+    local note
+    if m and not m.kb then
+        note = "The scoreboard's figures weren't read at this match's end."
+    end
+    P.oneNote:SetShown(note ~= nil)
+    if note then
+        Set(P.oneNote, note)
+        Put(P.oneNote, g.xs[1], g.rows[2] + 26, "l")
+    end
+    -- Replay: there, greyed with the reason when the match has no timeline
+    local ok = m and m.tl and #m.tl > 0
+    P.replay.why = not ok and (m and "This match was kept before replays were recorded. Matches from now on can be replayed."
+        or "No match to replay yet.") or nil
+    if ok then P.replay:Enable() else P.replay:Disable() end
+end
 
 -- Up to four medallions, biggest first, each a little off the line (set by
 -- hand, never an even row), its name under it. If fewer than four are
@@ -366,7 +412,9 @@ local function LayShelf()
                 progress = e.reach and (e.v / e.goal) or nil })
             local name = e.l.name .. (e.l.steps and e.step and (" " .. Book.Roman(e.step):upper()) or "")
             Set(nm, name)
-            Book.Color(nm, e.reach and BG.DIM or INK)
+            -- one still to earn: faded, never the pale "to come" tone on words
+            -- (Joe, test11: the light grey text "doesn't make sense")
+            Book.Color(nm, e.reach and Book.FADED2 or INK)
             Put(nm, cx, s.y + 60, "m")
             nm:Show()
             hot.e = e
@@ -379,7 +427,7 @@ local function LayShelf()
     P.shelfNone:SetShown(#list == 0)
     if #list == 0 then
         Set(P.shelfNone, "Laurels are earned in battle.")
-        Put(P.shelfNone, CX, s.y + 32, "m")
+        Put(P.shelfNone, s.x0, s.y + 32, "l")
     end
 end
 
@@ -388,6 +436,7 @@ local function LayRep()
     local rep = r.rep
     local g = G.rep
     BG.SetCrest(P.repCrest, ns.faction, g.x0 + 8, g.y - 5, 16)
+    P.repCrest.bart = "crest"
     if not rep then
         Set(P.repName, "Your side's faction here")
         Put(P.repName, g.x0 + 22, g.y, "l")
@@ -406,12 +455,12 @@ local function LayRep()
     Set(P.repStand, ex and stand or ("%s \194\183 %s / %s"):format(stand, LG.Comma(rep.cur - rep.lo), LG.Comma(rep.hi - rep.lo)))
     Put(P.repStand, g.x1, g.y, "r")
     P.repStand:Show()
-    P.repBar:Set(g.x0, g.x1, g.y + 7, ex and 1 or ((rep.hi > rep.lo) and (rep.cur - rep.lo) / (rep.hi - rep.lo) or 1), 6)
+    P.repBar:Set(g.x0, g.x1, g.y + 8, ex and 1 or ((rep.hi > rep.lo) and (rep.cur - rep.lo) / (rep.hi - rep.lo) or 1), 6)
     local nextName = Stats.StandingName((rep.reaction or 4) + 1)
     local est = r.est
     local text
     if ex then text = "Exalted: there is no higher standing"
-    elseif est == "few" then text = "an estimate of the matches to " .. nextName .. " after 3 matches"
+    elseif est == "few" then text = "matches to " .. nextName .. ": an estimate comes after three matches"
     elseif est == "none" then text = "your recent matches here gave no reputation"
     elseif type(est) == "table" then
         text = est.only and ("about %d matches to %s if you keep %s"):format(est.n, nextName, est.only)
@@ -420,7 +469,7 @@ local function LayRep()
     P.repEst:SetShown(text ~= nil)
     if text then
         Set(P.repEst, text)
-        Put(P.repEst, g.x0, g.y + 29, "l")
+        Put(P.repEst, g.x0, g.y + 30, "l")
     end
 end
 
@@ -441,8 +490,8 @@ local function Row(i)
     r = { frame = f, band = Book.Solid(f, "BACKGROUND", BG.BAND, BG.BANDA), pick = Book.Solid(f, "BACKGROUND", BG.PICK, BG.PICKA, 1),
         edge = Book.Solid(f, "BORDER", RUBRIC, 0.8), rule = Book.Solid(f, "BORDER", BG.LINE, BG.LINEA),
         date = Str(f, "friz", 13, INK), res = Str(f, "friz", 13, INK), resB = Book.Bold(Str(f, "friz", 13, RUBRIC)),
-        len = Str(f, "friz", 13, INK), kbd = Str(f, "friz", 13, INK), bases = Str(f, "friz", 13, INK),
-        lname = Str(f, "friz", 11, RUBRIC), medal = BG.Medal(f, ch, ox, oy) }
+        len = Str(f, "friz", 13, INK), kbd = Str(f, "friz", 13, INK), dmg = Str(f, "friz", 13, INK),
+        heal = Str(f, "friz", 13, INK), medal = BG.Medal(f, ch, ox, oy) }
     P.rows[i] = r
     return r
 end
@@ -452,7 +501,7 @@ local function LayMatches(matches)
     local c, s = G.col, G.sheet
     local x1 = s[3]
     local heads = { { "DATE", c.date, "l" }, { "RESULT", c.res, "l" }, { "LENGTH", c.len, "l" }, { "KB / D", c.kbd, "l" },
-        { "BASES", c.bases, "l" }, { "LAUREL", x1 - 18, "r" } }
+        { "DAMAGE", c.dmg, "l" }, { "HEALING", c.heal, "l" }, { "LAUREL", x1 - 26, "r" } }
     for i, h in ipairs(heads) do P.heads[i]:Set(h[1], h[2], s[2] + 18, h[3]) end
     local sheet = P.sheet
     sheet:Repaint()
@@ -482,25 +531,25 @@ local function LayMatches(matches)
         Put(r.len, c.len, y, "l", ch, ox, oy)
         Set(r.kbd, m.kb and (m.kb .. " / " .. (m.d or 0)) or "\226\128\147")
         Put(r.kbd, c.kbd, y, "l", ch, ox, oy)
-        local a, d = m.cols and m.cols[Battle.ASSAULTED], m.cols and m.cols[Battle.DEFENDED]
-        Set(r.bases, a and (a .. " / " .. (d or 0)) or "\226\128\147")
-        Put(r.bases, c.bases, y, "l", ch, ox, oy)
-        for _, fs in ipairs({ r.date, r.len, r.kbd, r.bases }) do fs:Show() end
+        Set(r.dmg, K(m.dmg))
+        Book.Color(r.dmg, m.top and m.top.dmg and RUBRIC or INK)
+        Put(r.dmg, c.dmg, y, "l", ch, ox, oy)
+        Set(r.heal, K(m.heal))
+        Book.Color(r.heal, m.top and m.top.heal and RUBRIC or INK)
+        Put(r.heal, c.heal, y, "l", ch, ox, oy)
+        for _, fs in ipairs({ r.date, r.len, r.kbd, r.dmg, r.heal }) do fs:Show() end
+        -- the laurel: its medallion alone (its name is the medallion's tip
+        -- and the laurels below); the row banded
         local lk = m.laurels and m.laurels[1]
         local l = lk and Laurels.BY[lk]
         r.band:SetShown(l ~= nil)
         if l then
             local e = laurelMap[KEY .. ":" .. lk]
             local tier = Laurels.Tier(l, e and e.step)
-            r.medal:Set(l.bg == "*" and "*" or KEY, tier, x1 - 30, y - 5, 7)
-            Set(r.lname, l.name)
-            Book.Color(r.lname, tier ~= "common" and RUBRIC or INK)
-            Put(r.lname, x1 - 50, y, "r", ch, ox, oy)
-            r.lname:Show()
+            r.medal:Set(l.bg == "*" and "*" or KEY, tier, x1 - 44, y - 5, 7)
             Book.Box(r.band, s[1] + 2, y - 18, x1 - 14, y + 9, ch, ox, oy)
         else
             r.medal:Hide()
-            r.lname:Hide()
         end
         Book.Box(r.rule, s[1] + 8, y + 9, x1 - 16, y + 10, ch, ox, oy)
         r.rule:Show()
@@ -542,7 +591,7 @@ local function LayTimes(matches)
     local vals = { { "FASTEST", lo }, { "AVERAGE", n > 0 and sum / n or nil }, { "LONGEST", hi } }
     for i, v in ipairs(vals) do
         local x, e = G.times.xs[i], P.times[i]
-        local lw = e.label:Set(v[1], x - 4, G.times.y, "r")
+        e.label:Set(v[1], x - 4, G.times.y, "r")
         Set(e.fig, v[2] and BG.Mins(v[2]) or "\226\128\147")
         Book.Color(e.fig, v[2] and INK or FADED)
         Put(e.fig, x + 4, G.times.y + 2, "l")
@@ -562,13 +611,15 @@ local function Render(F)
     end
     P.head:Set("Arathi Basin", kick, ns.faction)
     local own, rows = Stats.WonWith(KEY)
-    LayPlate(t, matches, own)
+    LayPlate(t)
+    LayBases(t, matches, own)
     LayTimes(matches)
     P.won:Set(own, rows)
-    LayShelf()
-    LayRep()
     P.mhead:Set("The Matches")
     LayMatches(matches)
+    LayOne(P.chosen or matches[1])
+    LayShelf()
+    LayRep()
 end
 
 BG.spreads[KEY] = { Build = Build, Render = Render }

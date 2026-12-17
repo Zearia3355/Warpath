@@ -279,7 +279,7 @@ local function WonRow(w, i)
     if r then return r end
     local f = CreateFrame("Frame", nil, w.o[1])
     r = { frame = f, label = Str(f, "friz", 13, INK), weak = Str(f, "gari", 12, FADED), of = Str(f, "friz", 12, FADED),
-        rate = Book.Bold(Str(f, "garb", 15, RUBRIC)), so = Str(f, "gari", 12, BG.DIM),
+        rate = Book.Bold(Str(f, "garb", 15, RUBRIC)), so = Str(f, "gari", 13, Book.FADED2),
         edge = Book.Solid(f, "ARTWORK", FADED, 0.5), track = Book.Solid(f, "ARTWORK", BG.TRACK, BG.TRACKA, 1),
         fill = Book.Solid(f, "ARTWORK", RUBRIC, 1, 2), tick = Book.Solid(f, "ARTWORK", INK, 1, 3),
         band = Book.Solid(f, "BACKGROUND", BG.BAND, BG.BANDA), rule = Book.Solid(f, "BORDER", BG.LINE, BG.LINEA) }
@@ -291,7 +291,7 @@ function WonBox:Set(own, rows)
     local x0, y0, x1 = self.rect[1], self.rect[2], self.rect[3]
     self.head:Set("WON WITH", x0 + 10, y0 + 17, "l")
     Set(self.rate, own.n > 0 and ("your rate %s, %d of %d"):format(BG.Pct(own.rate), own.won, own.n) or "no match decided yet")
-    Put(self.rate, x1 - 16, y0 + 17, "r")
+    Put(self.rate, x1 - 16, y0 + 18, "r")
     local o, win = self.o, self.win
     local lx, rx = x0 + 10, x1 - 16
     local bw = 64
@@ -306,7 +306,9 @@ function WonBox:Set(own, rows)
         local room = (c.short and rx - 130 or bx0 - 92) - lx - (c.weak and 34 or 0)
         while #label > 4 and Book.Measure("friz", 13, label) > room do label = LG.Shorten(label) end
         Set(r.label, label)
-        Book.Color(r.label, c.short and BG.DIM or INK)
+        -- a condition still short of ten matches: faded ink, never the pale
+        -- "to come" tone (Joe, test11: "why is it so light and gray?")
+        Book.Color(r.label, c.short and FADED or INK)
         Put(r.label, lx, y, "l", o[1], o[2], o[3])
         r.label:Show()
         local full = not c.short
@@ -570,16 +572,22 @@ local function LayCard(c, f, y0, ch, ti)
     Book.Box(c.well, tx0, ty0, tx1, ty1)
     c.well:Show()
     local before = ti
-    if f.map then
+    -- a page to come: its well left empty, its words faded, no standing bar,
+    -- so the open battleground is the only card printed in full (art director, round 1)
+    if f.map and open then
         ti = Book.WorldPrint(Thumb, ti, { 0.2, 0.12, 0.8, 0.88 }, tx0, ty0, tx1 - tx0, ty1 - ty0, P1.artFrame,
             { map = f.map, frac = true, lighten = dim and 0.55 or 0 })
     end
     for k = before, ti - 1 do if P1.art[k] then P1.art[k]:SetAlpha(dim and 0.55 or 1) end end
     local x = 698
     Set(c.name, f.name)
-    Book.Color(c.name, dim and BG.DIM or INK)
+    -- a page to come reads as printed, not as greyed out (Joe, test11: the
+    -- light grey text "doesn't make sense"): its words in faded ink, its
+    -- picture and frame faint
+    Book.Color(c.name, dim and FADED or INK)
     Put(c.name, x, y0 + 26, "l")
     LG.Show(c.name, true)
+    if c.name.twin then c.name.twin:SetShown(not dim) end   -- to come: not set in bold
     c.hot.key = open and f.key or nil
     c.hot:EnableMouse(open and true or false)
     Book.Box(c.hot, g.x0, y0, g.x1, y1)
@@ -596,15 +604,15 @@ local function LayCard(c, f, y0, ch, ti)
         c.rep:Hide() c.bar:Hide()
     elseif rep and rep.name then
         Set(c.rep, rep.name .. " \194\183 " .. Stats.StandingName(rep.reaction))
-        Book.Color(c.rep, dim and BG.DIM or FADED)
-        Put(c.rep, x, y1 - 12, "l")
+        Book.Color(c.rep, dim and Book.FADED2 or FADED)
+        Put(c.rep, x, y1 - 13, "l")
         c.rep:Show()
         local share = (rep.hi > rep.lo) and (rep.cur - rep.lo) / (rep.hi - rep.lo) or 1
-        c.bar:Set(878, 972, y1 - 19, share, 5, dim)
+        if dim then c.bar:Hide() else c.bar:Set(878, 972, y1 - 19, share, 5) end
     else
         Set(c.rep, (Battle.RepName(f.key) or "its faction") .. " \194\183 not met")
-        Book.Color(c.rep, BG.DIM)
-        Put(c.rep, x, y1 - 12, "l")
+        Book.Color(c.rep, Book.FADED2)
+        Put(c.rep, x, y1 - 13, "l")
         c.rep:Show()
         c.bar:Hide()
     end
@@ -625,7 +633,7 @@ local function LayCard(c, f, y0, ch, ti)
             Put(c.tag, x + 32 + Wpx(c.latest), y0 + 52, "l")
             c.tag:Show()
             Set(c.count, Plural(#earned, "laurel", "laurels"))
-            Put(c.count, 972, y0 + 52, "r")
+            Put(c.count, 968, y0 + 52, "r")   -- 4 px clear of the ">"
             c.count:Show()
         else
             c.medal:Hide() c.latest:Hide() c.tag:Hide() c.count:Hide()
@@ -638,7 +646,7 @@ local function LayCard(c, f, y0, ch, ti)
         else text = n > 0 and ("coming in a later update \194\183 " .. Plural(n, "match", "matches") .. " kept")
             or "coming in a later update" end
         Set(c.soon, text)
-        Book.Color(c.soon, open and FADED or BG.DIM)
+        Book.Color(c.soon, Book.FADED2)
         Put(c.soon, x, y0 + 52, "l")
         c.soon:Show()
     end
@@ -673,8 +681,8 @@ local function Notes()
         out[#out + 1] = { "Best day", ("%s: %s won of %s"):format(BG.Day(best.at), ns.NumberWord(best.w), ns.NumberWord(best.n)) }
     end
     if blows then
-        out[#out + 1] = { "Most blows", ("%s, %s: %d, %s"):format(BG.Day(blows.at), Short(blows.bg), blows.kb,
-            (blows.d or 0) == 0 and "none fell" or Plural(blows.d, "fall", "falls")), blows }
+        out[#out + 1] = { "Most blows", ("%s, %s: %s, %s"):format(BG.Day(blows.at), Short(blows.bg),
+            Plural(blows.kb, "killing blow", "killing blows"), (blows.d or 0) == 0 and "no deaths" or Plural(blows.d, "death", "deaths")), blows }
     end
     return out
 end
@@ -683,14 +691,15 @@ local function Render1(F)
     local all = Stats.All()
     local hours = math.floor(all.secs / 3600 + 0.5)
     local kick = all.n == 0 and "no match on record yet" or ("%s \194\183 won %d \194\183 lost %d \194\183 %s \194\183 since %s"):format(
-        Plural(all.n, "match", "matches"), all.w, all.l, Plural(hours, "hour", "hours"), BG.Day(all.first))
+        Plural(all.n, "match", "matches"), all.w, all.l,
+        -- under an hour in all: minutes, never "0 hours" (Joe's first match, test11)
+        hours >= 1 and Plural(hours, "hour", "hours") or BG.Minutes(all.secs), BG.Day(all.first))
     P1.head:Set("The Record", kick)
-    P1.emblem:Set(G1.emblem[1], G1.emblem[2])
-    P1.emblem:SetShown(true)
+    P1.emblem:SetShown(false)
     local own, rows = Stats.WonWith(nil)
     P1.won:Set(own, rows)
     -- old acquaintances: enemies met in three matches, a grudge in rubric
-    local y = G1.won[4] + 12
+    local y = G1.won[4] + 21   -- the heading 16 px clear of the box above (S2)
     P1.acqSub:Set("Old acquaintances", G1.x0, y + 8, G1.x1)
     y = y + 32
     local acq = Stats.Acquaintances(3)
@@ -766,6 +775,11 @@ local function Render1(F)
         Put(P1.laurel, G1.nameX, y + 1, "l")
     end
     P1.laurel:Show()
+    -- the blades: printed in the page's empty foot, clear of the last line
+    -- (Joe, test11: they sat across the laurels' line); none when there's no room
+    local ey = math.max(G1.emblem[2], y + 96)
+    P1.emblem:SetShown(ey <= 600)
+    if ey <= 600 then P1.emblem:Set(G1.emblem[1], ey) end
     -- the fields: every battleground the game lists, then the guild's
     P1.fields:Set("The Fields")
     local list = {}

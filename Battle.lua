@@ -237,27 +237,61 @@ end
 Battle.Score = Score
 
 -- Every scoreboard row: { name, side, class, kb, d, hk, dmg, heal, cols }.
+local function ScoreRow(r)
+    if type(r) ~= "table" or not Str(r.name) then return nil end
+    local cols = {}
+    if type(r.stats) == "table" and not Secret(r.stats) then
+        for _, s in ipairs(r.stats) do
+            if type(s) == "table" and Num(s.pvpStatID) and Num(s.pvpStatValue) then cols[s.pvpStatID] = s.pvpStatValue end
+        end
+    end
+    local f = Num(r.faction)
+    return { name = r.name, side = f == 0 and "Horde" or f == 1 and "Alliance" or nil,
+        class = Str(r.classToken), kb = Num(r.killingBlows), d = Num(r.deaths), hk = Num(r.honorableKills),
+        dmg = Num(r.damageDone), heal = Num(r.healingDone), cols = cols, me = IsMe(r.name) or nil }
+end
+
 local function Rows()
     local n = Num(Safe(GetNumBattlefieldScores))
     local out = {}
     if not (n and C_PvP and C_PvP.GetScoreInfo) then return out end
     for i = 1, math.min(n, 100) do
-        local r = Safe(C_PvP.GetScoreInfo, i)
-        if type(r) == "table" and Str(r.name) then
-            local cols = {}
-            if type(r.stats) == "table" and not Secret(r.stats) then
-                for _, s in ipairs(r.stats) do
-                    if type(s) == "table" and Num(s.pvpStatID) and Num(s.pvpStatValue) then cols[s.pvpStatID] = s.pvpStatValue end
-                end
-            end
-            local f = Num(r.faction)
-            out[#out + 1] = { name = r.name, side = f == 0 and "Horde" or f == 1 and "Alliance" or nil,
-                class = Str(r.classToken), kb = Num(r.killingBlows), d = Num(r.deaths), hk = Num(r.honorableKills),
-                dmg = Num(r.damageDone), heal = Num(r.healingDone), cols = cols, me = IsMe(r.name) or nil }
-        end
+        local row = ScoreRow(Safe(C_PvP.GetScoreInfo, i))
+        if row then out[#out + 1] = row end
     end
     return out
 end
+
+-- Your own row, asked for by your GUID. The list above only holds the side
+-- the scoreboard is showing: Joe's first Arathi win (test11) ended with it
+-- on the Alliance tab, so his row, and with it his killing blows, damage
+-- and healing, wasn't in it (BgProbe read them by GUID: 5, 116,597, 12,249).
+local function OwnRow()
+    if not (C_PvP and C_PvP.GetScoreInfoByPlayerGuid) then return nil end
+    local g = Safe(UnitGUID, "player")
+    if not g or Secret(g) then return nil end
+    local row = ScoreRow(Safe(C_PvP.GetScoreInfoByPlayerGuid, g))
+    if row then row.me = true end
+    return row
+end
+Battle.OwnRow = OwnRow
+
+-- The rows read now, with yours added when the list left it out, and anyone
+-- an earlier read had that this one doesn't (the other side, when the
+-- scoreboard shows one side): the newer row wins for a name in both.
+local function MergeRows(old, new)
+    local have, mine = {}, false
+    for _, r in ipairs(new) do have[r.name] = true if r.me then mine = true end end
+    if not mine then
+        local own = OwnRow()
+        if own and not have[own.name] then new[#new + 1] = own have[own.name] = true end
+    end
+    for _, r in ipairs(old or {}) do
+        if not have[r.name] then new[#new + 1] = r have[r.name] = true end
+    end
+    return new
+end
+Battle.MergeRows = MergeRows
 Battle.Rows = Rows
 
 local function Columns()
@@ -435,7 +469,7 @@ local function ReadEnd()
     live.winner = live.winner or Winner()
     live.len = live.len or Num(Safe(C_PvP and C_PvP.GetActiveMatchDuration))
     if live.len == 0 then live.len = nil end
-    local rows = Rows()
+    local rows = MergeRows(live.rows, Rows())
     if #rows > 0 then live.rows = rows end
     local cols = Columns()
     if next(cols) then live.colNames = cols end
@@ -455,8 +489,10 @@ end
 function Battle.Leaving()
     if not live then return end
     live.left = Now()
-    local rows = Rows()
-    if #rows > 0 and not live.rows then live.rows = rows end
+    if not live.ended then
+        local rows = MergeRows(live.rows, Rows())
+        if #rows > 0 then live.rows = rows end
+    end
     if not live.winner then live.winner = Winner() end
 end
 
@@ -476,7 +512,7 @@ local function Record(L)
     local own
     for _, r in ipairs(L.rows or {}) do if r.me then own = r end end
     if own then
-        m.kb, m.d, m.hk, m.dmg, m.heal = own.kb, own.d, own.hk, own.dmg, own.heal
+        m.kb, m.d, m.hk, m.dmg, m.heal = own.kb, own.d or L.deaths, own.hk, own.dmg, own.heal
         m.cols = next(own.cols) and own.cols or nil
     else
         m.d = L.deaths
