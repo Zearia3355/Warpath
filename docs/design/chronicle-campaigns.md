@@ -82,15 +82,15 @@ The prose's words are measured with `GetStringWidth` and broken where the next w
 |---|---|---|
 | Heading "Deeds and Losses" | Morpheus small caps 25, rubric, shadow; ornament half-width 110 | centred on x 801, y 120; ornament y 133 |
 | Share | the game's red button, where the approved mock (chrome `r3.share`) has it | x 942-1019, y 99-120 |
-| Printed frame (`Book.Sheet`, 3.8.5-test7) | the kit's frame printed tone on tone; the same size on a full, a short and an empty night | x 590-996, y 143-436 (3.9.0: was 442; the spacing rules' 16 px over The Reckoning) |
-| Window | the rows scroll inside it; its foot 10 px inside the frame's, so a row cut by the clip never reaches the printed border (test8) | x 597-989, y 152-418 |
+| Printed frame (`Book.Sheet`, 3.8.5-test7) | the kit's frame printed tone on tone; the same size on a full, a short and an empty night | x 590-996, y 143-384 (3.9.0: was 442, then 436 for the spacing rules' 16 px over The Reckoning; 384 since the deeds' 8-row Reckoning, 52 px higher) |
+| Window | the rows scroll inside it; its foot 10 px inside the frame's, so a row cut by the clip never reaches the printed border (test8) | x 597-989, y 152-366 |
 | Row fades | 16 px at an edge, **only while more lies beyond that edge** (the design always faded the foot; with nothing below there's nothing to fade, so it looks the same) | |
 | Content column | x0 = 602, x1 = 975 | first zone line y 168 when unscrolled |
 | Zone line | see below | baseline y |
 | Rows | 26 px apart, the first 21 below its zone line; the next zone line 18 below a zone's last row's step; a folded zone's next line is 30 below it; the content ends 10 px past the last row's step | |
 | Scroll bar | cord: 1 px of (110,30,18) at 40%, x 1016, y 152–410. Thumb: rounded, x 1013–1020, at least 22 tall, its length the window's share of the content of 258; edge (46,6,4), fill (146,24,14) 1 px in, a lit line (206,72,48) at x 1015 from 3 px below its top to 4 above its foot. **Only while the content overflows** (Claude's call, from the plan's tests; the design always drew it) | |
-| Heading "The Reckoning" | Morpheus small caps 23, rubric, shadow; ornament half-width 100 | centred on RCX, y 470; ornament y 483 (3.9.0: 6 px lower) |
-| Reckoning rows | label Friz 18, ink; leader: dots 2 px, one every 6 px on the page's grid, centred on the baseline, faded2 at 75% (50% before "none"), each a touch different; value EB Garamond Bold 21, **ink**, faux bold, or "none" in EB Garamond Italic 18, faded2 | labels x 616; values right at x 987 (986 + the 1 px bold); y 510, 536, 562, 588, 614, 640 |
+| Heading "The Reckoning" | Morpheus small caps 23, rubric, shadow; ornament half-width 100 | centred on RCX, y 418; ornament y 431 (3.9.0 deeds: two rows higher) |
+| Reckoning rows | label Friz 18, ink; leader: dots 2 px, one every 6 px on the page's grid, centred on the baseline, faded2 at 75% (50% before "none"), each a touch different; value EB Garamond Bold 21, **ink**, faux bold, or "none" in EB Garamond Italic 18, faded2 | labels x 616; values right at x 987 (986 + the 1 px bold); y 458, 484, 510, 536, 562, 588, 614, 640 (8 rows on a night the deed recorder saw; 6 before it, from y 458) |
 
 **Zone line** (`combo.py` `zones`), baseline y:
 
@@ -138,7 +138,7 @@ One row on the paper, centred on y 676, labels on baseline 682, no folios: Earli
 ## States
 
 - **Open campaign:** as above; the date line's tag is the campaign's scale ("a skirmish"); an open campaign adds " · in progress" after it (Claude's call: today's status words kept, in the same letterspaced capitals).
-- **Nothing yet** (the patrol mock, `patrol_right` mode "frame"): the frame keeps its size and holds the printed horn (`Book.Emblem`, centred on RCX, y 262) and "No blood spilled yet." in EB Garamond Italic 19, ink, centred on RCX, y 384. The Reckoning stays in its place.
+- **Nothing yet** (the patrol mock, `patrol_right` mode "frame"): the frame keeps its size and holds the printed horn (`Book.Emblem`, centred on RCX, y 262) and "No blood spilled yet." in EB Garamond Italic 19, ink, centred on RCX, y 358. The Reckoning stays in its place.
 - **Before 3.4 (`camp.old`):** totals only; the same, with "Kills and deaths weren't listed before 3.4." for the line.
 - **Preview** (`/warpath chronicle preview`): `Campaign.Sample()`, " · sample pages" after the date, Share disabled, no tooltips or waypoints, the quiet filter not applied.
 - **Folded zone:** its rows hidden, its line 26 px tall. Fold state belongs to the open page and resets when you turn to another campaign (Claude's call). All open by default (Joe).

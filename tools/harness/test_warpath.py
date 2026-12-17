@@ -3712,7 +3712,8 @@ class CampaignsPage(unittest.TestCase):
         self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 793, "heading centred (3.9.0 axis)")
         # 3.8.5-test7: the printed frame (combined_campaigns: y 143 to 442),
         # inside Book.FRAME (590 to 1003, the v4 art's manifest)
-        for got, want, what in zip(sheet_box(self.wow, f"{P}.sheet"), (590, 143, 996, 436), ("left", "top", "right", "bottom")):
+        # 3.9.0 deeds: 52 px shorter, for the Reckoning's 8 rows
+        for got, want, what in zip(sheet_box(self.wow, f"{P}.sheet"), (590, 143, 996, 384), ("left", "top", "right", "bottom")):
             self.near(got, want, "frame " + what)
         zone = self.rec(f"{P}.zones[1].name")
         self.near(zone["baseline"], self.G("first"), "first zone line")
@@ -3729,10 +3730,10 @@ class CampaignsPage(unittest.TestCase):
         self.near(tile["box"][1], 172, "tile top")
         self.near(tile["box"][2] - tile["box"][0], 23, "tile rim, 22 px inclusive")
         rh = self.rec(f"{P}.reckHead.letters[1]")
-        self.near(rh["baseline"], 470, "The Reckoning")
+        self.near(rh["baseline"], 418, "The Reckoning (3.9.0 deeds: two rows higher)")
         for i in range(1, 7):
             lab = self.rec(f"{P}.reck[{i}].label")
-            self.near(lab["baseline"], 510 + 26 * (i - 1), f"reckoning row {i}")
+            self.near(lab["baseline"], 458 + 26 * (i - 1), f"reckoning row {i}")
             self.near(lab["box"][0], 616, "reckoning label x")
             if self.wow.eval(f"{P}.reck[{i}].value:IsShown()"):
                 self.near(self.rec(f"{P}.reck[{i}].value.twin")["box"][2], 987, "value right edge (bold copy)")
@@ -3772,17 +3773,17 @@ class CampaignsPage(unittest.TestCase):
     def test_the_geometry_table_is_the_specs(self):
         # the spec's numbers, so a change to one has to be made in both
         spec = (Path(__file__).resolve().parents[2] / "docs" / "design" / "chronicle-campaigns.md").read_text(encoding="utf-8")
-        for text in ("x 590-996, y 143-436", "x 597-989, y 152-418", "first zone line y 168",
-                     "y 510, 536, 562, 588, 614, 640", "never above y 470; foot y 652", "centred on CX, y 107",
+        for text in ("x 590-996, y 143-384", "x 597-989, y 152-366", "first zone line y 168",
+                     "y 458, 484, 510, 536, 562, 588, 614, 640", "never above y 470; foot y 652", "centred on CX, y 107",
                      "y 120; ornament y 133", "centred on CX, y 202", "first baseline y 242", "L0 = 96 to LR = 502, centre CX = 299"):
             with self.subTest(text=text):
                 self.assertIn(text, spec)
         # the frame's rect inclusive (Book.Sheet adds the 1)
-        self.assertEqual([self.G(f"sheet[{i}]") for i in range(1, 5)], [590, 143, 995, 435])
-        self.assertEqual([self.G(f"win[{i}]") for i in range(1, 5)], [597, 152, 989, 418])
+        self.assertEqual([self.G(f"sheet[{i}]") for i in range(1, 5)], [590, 143, 995, 383])
+        self.assertEqual([self.G(f"win[{i}]") for i in range(1, 5)], [597, 152, 989, 366])
         self.assertEqual((self.G("first"), self.G("date.y"), self.G("head.y"), self.G("head.orn")), (168, 107, 120, 133))
         self.assertEqual((self.G("map.w"), self.G("map.top"), self.G("map.bottom"), self.G("reck.y"), self.G("reck.lh")),
-                         (392, 470, 652, 510, 26))
+                         (392, 470, 652, 458, 26))
         self.assertEqual((self.G("L0"), self.G("LR"), self.G("CX")), (96, 502, 299))
         self.assertEqual((self.G("row"), self.G("zone"), self.G("after"), self.G("folded")), (26, 21, 18, 30))
 
@@ -3803,9 +3804,9 @@ class CampaignsPage(unittest.TestCase):
         self.assertTrue(full[0] < box[0] and box[2] < full[2] and full[1] < box[1] and box[3] < full[3], "inside the frame")
         line = self.rec(f"{P}.empty")
         self.assertEqual(w.eval(f"{P}.empty:GetText()"), "No blood spilled yet.")
-        self.near(line["baseline"], 384, "the line")
+        self.near(line["baseline"], 358, "the line (3.9.0 deeds: the frame is 52 px shorter)")
         self.near((line["ink"][0] + line["ink"][2]) / 2, 793, "the line centred (3.9.0 axis)")
-        self.near(self.rec(f"{P}.reckHead.letters[1]")["baseline"], 470, "The Reckoning stays in its place")
+        self.near(self.rec(f"{P}.reckHead.letters[1]")["baseline"], 418, "The Reckoning stays in its place")
         # and a full night again: no horn
         w.run("ns.Chronicle.Hide() ns.Chronicle.Open(false, 'campaigns')")
         w.run("__H.ref.kl = { { z = 1427, t = __H.ref.start + 60, n = 'Bluey', c = 'ROGUE', lv = 57, tag = 'first' } } ns.Chron.Render()")
