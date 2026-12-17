@@ -285,7 +285,9 @@ local function Best(tries, box, taken, inside)
         local b = box(t)
         if inside(b) then
             local cost = 0
-            for _, o in ipairs(taken) do cost = cost + Overlap(b, o) end
+            -- 3.9.0: a real overlap costs far more than a short air, so when nothing keeps its full air the
+            -- fallback still never lays a name on figures (Kalimdor's north at the game's width: 1 px over)
+            for _, o in ipairs(taken) do cost = cost + Overlap(b, o) + 1000 * Overlap(b, o, 0) end
             if cost == 0 then return t, b end
             if not bestCost or cost < bestCost then best, bestCost = { t, b }, cost end
         end
@@ -329,7 +331,9 @@ end
 local function FigureSpot(p, fw, taken, pic)
     local x, y, r = p.x, p.y, p.r
     local tries = {}
-    for _, d in ipairs({ 5, 13 }) do
+    -- 3.9.0: 21 and 29 too: at the game's width Kalimdor's north (Felwood, Mount Hyjal, Winterspring) had no
+    -- free spot within 13, and one land's figures fell back onto another's
+    for _, d in ipairs({ 5, 13, 21, 29 }) do
         local add = function(tx, ty) tries[#tries + 1] = { tx, ty } end
         add(x + r + d, y + 5)
         add(x - r - d - fw, y + 5)
