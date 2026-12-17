@@ -40,7 +40,7 @@ local G = {
     -- labels stay this far inside the picture's edge
     inset = 4,
     mark = { col = { 150, 26, 14 }, w = 3, kpx = 16, dpx = 15, label = { 58, 32, 10 }, labelPx = 15, ring = 7,
-             chosenPx = 12, tick = 9, hover = 5, labelH = 16, air = 2 },
+             chosenPx = 12, tick = 9, hover = 5, labelH = 16, air = 2, labelGap = 7 },
     key = 641,
     -- the right page has no title: the list starts on the body line (Book.TOP,
     -- test13 A2), never in the top margin, as My Travels (five rows show, it scrolls);
@@ -296,11 +296,11 @@ local function Best(tries, box, taken, inside)
             -- 3.9.0: a real overlap costs far more than a short air, so when nothing keeps its full air the
             -- fallback still never lays a name on figures (Kalimdor's north at the game's width: 1 px over)
             for _, o in ipairs(taken) do cost = cost + Overlap(b, o) + 1000 * Overlap(b, o, 0) end
-            if cost == 0 then return t, b end
+            if cost == 0 then return t, b, 0 end
             if not bestCost or cost < bestCost then best, bestCost = { t, b }, cost end
         end
     end
-    if best then return best[1], best[2] end
+    if best then return best[1], best[2], bestCost end
 end
 
 -- A label's place near its mark (Claude's call on the order): below, above,
@@ -312,7 +312,8 @@ local function PlaceLabel(p, w, taken, pic)
     local h, x, y, r = G.mark.labelH, p.x, p.y, p.r
     w = w + 2                                   -- the italic's overhang
     local tries = {}
-    for _, d in ipairs({ 3, 11, 21 }) do
+    -- 3.9.0-test14: 31 and 43 too (a leader tick finds its cross), for a crowded continent
+    for _, d in ipairs({ 3, 11, 21, 31, 43 }) do
         local add = function(tx, ty) tries[#tries + 1] = { tx, ty } end
         add(x - w / 2, y + r + d)
         add(x - w / 2, y - r - d - h)
@@ -330,8 +331,11 @@ local function PlaceLabel(p, w, taken, pic)
         local bx = math.max(x0, math.min(x1 - w, t[1]))
         return { bx, t[2], bx + w, t[2] + h }
     end
-    local _, box = Best(tries, Box, taken, function(b) return b[2] >= y0 and b[4] <= y1 end)
-    return box or Box({ x - w / 2, y + r + 3 })
+    local _, box, cost = Best(tries, Box, taken, function(b) return b[2] >= y0 and b[4] <= y1 end)
+    -- 3.9.0-test14 (Joe's newest data, every character): when every spot lies on another name,
+    -- figures or cross, the name is left out; the land's hover still names it
+    if not box or cost >= 1000 then return nil end
+    return box
 end
 
 -- Where a land's figures go: (x, baseline) and their box (the figures' cap
@@ -341,7 +345,7 @@ local function FigureSpot(p, fw, taken, pic)
     local tries = {}
     -- 3.9.0: 21 and 29 too: at the game's width Kalimdor's north (Felwood, Mount Hyjal, Winterspring) had no
     -- free spot within 13, and one land's figures fell back onto another's
-    for _, d in ipairs({ 5, 13, 21, 29 }) do
+    for _, d in ipairs({ 5, 13, 21, 29, 37 }) do
         local add = function(tx, ty) tries[#tries + 1] = { tx, ty } end
         add(x + r + d, y + 5)
         add(x - r - d - fw, y + 5)
@@ -354,18 +358,26 @@ local function FigureSpot(p, fw, taken, pic)
     end
     local inset = G.inset
     local function Box(t) return { t[1] - 1, t[2] - 12, t[1] + fw + 1, t[2] + 4 } end
-    local t, box = Best(tries, Box, taken, function(b)
+    local t, box, cost = Best(tries, Box, taken, function(b)
         return b[1] >= pic[1] + inset and b[3] <= pic[1] + pic[3] - inset and b[2] >= pic[2] + inset
             and b[4] <= pic[2] + pic[4] - inset end)
-    if t then return t[1], t[2], box end
-    return x + r + 5, y + 5, { x + r + 4, y - 7, x + r + 6 + fw, y + 9 }
+    -- 3.9.0-test14: figures that can only lie on another land's are left out (its hover gives them)
+    if t and cost < 1000 then return t[1], t[2], box end
 end
 
 -- A leader tick from a label set apart from its cross (the mock's Mount
 -- Hyjal): from the label's nearest edge toward the cross, stopping short.
-local function Tick(i, p, box)
-    local t = P.ticks[i]
-    if not t then t = P.map:CreateTexture(nil, "OVERLAY") P.ticks[i] = t end
+-- 3.9.0 (lands-crowd): a tick never strikes through another name, figures or cross. Given what's
+-- taken (obst), a tick that would returns i, nil, true: the caller leaves that name or figures to the
+-- land's hover. A tick drawn also returns its line, as small boxes for later names to keep clear of.
+local function Through(ax, ay, bx, by, b)
+    local n = math.max(1, math.ceil(math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2) / 2))
+    for k = 0, n do
+        local x, y = ax + (bx - ax) * k / n, ay + (by - ay) * k / n
+        if x > b[1] - 1 and x < b[3] + 1 and y > b[2] - 1 and y < b[4] + 1 then return true end
+    end
+end
+local function Tick(i, p, box, figures, obst)
     local nx = math.max(box[1], math.min(p.x, box[3]))
     local ny = math.max(box[2], math.min(p.y, box[4]))
     local dx, dy = p.x - nx, p.y - ny
@@ -373,12 +385,24 @@ local function Tick(i, p, box)
     if d < p.r + G.mark.tick then return i end
     -- a name right beside its own figures needs no tick (it would cross them)
     local f = p.fig
-    if f and Overlap(box, f, 8) > 0 then return i end
+    if not figures and f and Overlap(box, f, 8) > 0 then return i end
     local ux, uy = dx / d, dy / d
+    local ax, ay, bx, by = nx + ux * 2, ny + uy * 2, p.x - ux * (p.r + 3), p.y - uy * (p.r + 3)
+    for _, o in ipairs(obst or {}) do
+        local own = o == box or o == f or (p.x >= o[1] and p.x <= o[3] and p.y >= o[2] and p.y <= o[4])
+        if not own and Through(ax, ay, bx, by, o) then return i, nil, true end
+    end
+    local t = P.ticks[i]
+    if not t then t = P.map:CreateTexture(nil, "OVERLAY") P.ticks[i] = t end
     t:SetColorTexture(Book.RGB(INK))
     t:SetAlpha(0.55)
-    LG.Line(t, nx + ux * 2, ny + uy * 2, p.x - ux * (p.r + 3), p.y - uy * (p.r + 3), 1, P.L)
-    return i + 1
+    LG.Line(t, ax, ay, bx, by, 1, P.L)
+    local line, n = {}, math.max(1, math.ceil(d / 6))
+    for k = 0, n do
+        local x, y = ax + (bx - ax) * k / n, ay + (by - ay) * k / n
+        line[#line + 1] = { x - 1, y - 1, x + 1, y + 1 }
+    end
+    return i + 1, line
 end
 
 local function LayMarks(cont, pic)
@@ -440,21 +464,51 @@ local function LayMarks(cont, pic)
             for k, o in ipairs(crosses) do if k ~= n then others[#others + 1] = o end end
             for _, o in pairs(figs) do others[#others + 1] = o end
             local fx, by, box = FigureSpot(p, fw, others, pic)
-            Set(m.k, ks)
-            Put(m.k, fx, by, "l")
-            LG.Show(m.k, true)
-            Set(m.d, ds)
-            Put(m.d, fx + 1 + kw, by, "l")
-            m.d:Show()
-            p.right = math.max(p.x + p.r, box[3])
+            if fx then
+                Set(m.k, ks)
+                Put(m.k, fx, by, "l")
+                LG.Show(m.k, true)
+                Set(m.d, ds)
+                Put(m.d, fx + 1 + kw, by, "l")
+                m.d:Show()
+                p.right = math.max(p.x + p.r, box[3])
+            else
+                LG.Show(m.k, false)
+                m.d:Hide()
+                p.right = p.x + p.r
+            end
             p.fig = box
             figs[n] = box
         end
     end
+    -- 3.9.0 (art director, lands-crowd): figures set out on a far ring get the same leader tick
+    -- to their cross that a name set apart gets (Tick draws none for figures beside their cross);
+    -- figures whose tick would strike through another land's are left to the land's hover
+    local ti, figTicks, lines = 1, 0, {}
+    for n, p in ipairs(placed) do
+        if p.fig then
+            local obst = { chosenBox }
+            for _, b in ipairs(crosses) do obst[#obst + 1] = b end
+            for k, b in pairs(figs) do if k ~= n then obst[#obst + 1] = b end end
+            local was, line, blocked = ti, nil, nil
+            ti, line, blocked = Tick(ti, p, p.fig, true, obst)
+            if blocked then
+                local m = Mark(n)
+                LG.Show(m.k, false)
+                m.d:Hide()
+                p.fig, figs[n], p.right = nil, nil, p.x + p.r
+            elseif ti > was then
+                figTicks = figTicks + 1
+                for _, b in ipairs(line) do lines[#lines + 1] = b end
+            end
+        end
+    end
+    P.figTicks = figTicks                       -- for tests
     local taken = { chosenBox }
     for _, b in ipairs(crosses) do taken[#taken + 1] = b end
     for _, b in pairs(figs) do taken[#taken + 1] = b end
-    local labels, ti = {}, 1
+    for _, b in ipairs(lines) do taken[#taken + 1] = b end
+    local labels = {}
     for n, p in ipairs(placed) do
         local m = Mark(n)
         m.hot.land, m.hotLabel.land = p.id, p.id
@@ -469,13 +523,22 @@ local function LayMarks(cont, pic)
             local name = ns.MapName(p.id) or "?"
             Set(m.label, name)
             local box = PlaceLabel(p, Book.Measure("gari", G.mark.labelPx, name), taken, pic)
-            taken[#taken + 1] = box
-            labels[#labels + 1] = box
-            Put(m.label, box[1] + 1, box[2] + 12, "l")
-            m.label:Show()
-            ti = Tick(ti, p, box)
-            Book.Box(m.hotLabel, box[1], box[2], box[3], box[4])
-            m.hotLabel:Show()
+            local line, blocked
+            if box then ti, line, blocked = Tick(ti, p, box, false, taken) end
+            if box and not blocked then
+                -- two names stacked one under the other keep a line's gap (art director: "The
+                -- Hinterlands" over "Wetlands" read as one name); the box taken is a line taller
+                taken[#taken + 1] = { box[1], box[2] - G.mark.labelGap, box[3], box[4] + G.mark.labelGap }
+                for _, b in ipairs(line or {}) do taken[#taken + 1] = b end
+                labels[#labels + 1] = box
+                Put(m.label, box[1] + 1, box[2] + 12, "l")
+                m.label:Show()
+                Book.Box(m.hotLabel, box[1], box[2], box[3], box[4])
+                m.hotLabel:Show()
+            else
+                m.label:Hide()
+                m.hotLabel:Hide()
+            end
         end
     end
     for n = ti, #P.ticks do P.ticks[n]:Hide() end

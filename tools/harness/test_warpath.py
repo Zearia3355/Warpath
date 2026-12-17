@@ -8561,6 +8561,56 @@ class LedgerPages(unittest.TestCase):
             self.assertFalse(self.overlap(b, crosses[chosen]), f"label {b} across the chosen ring")
         self.assertIsNone(self.wow.H.errors)
 
+    def test_a_crowded_eastern_kingdoms_keeps_names_figures_and_crosses_apart(self):
+        # 3.9.0-test14, Joe's newest data on the PC (BookSafe, all 6 characters): with most of the Eastern
+        # Kingdoms fought, the last names and figures found no free spot and fell back onto others
+        # (" . 1" over "The Hinterlands", "10" on "14", crosses under names). Every land fought here,
+        # two-digit figures, at the game's widths: whatever can't keep clear is left to the land's hover
+        self.wow, self.typ = self.B.boot(name="Lethality", fonts="game")
+        self.wow.run(LEDGER_SEED)
+        self.wow.run("ns.ChronLedger.state.account = false ns.Chronicle.Open(false, 'ledger')")
+        self.wow.run("""for id = 1416, 1437 do WarpathDB.maps[id] = { kills = 10 + id % 7, pdeaths = 10 + id % 5, marks = {} } end
+            ns.ChronLedger.Invalidate()""")
+        self.wow.run("ns.ChronLedger.state.cont = 1415 ns.ChronLedger.state.land = nil")
+        self.page(4)
+        P = "ns.ChronLedger.LANDS.P"
+        n, crosses, figs, labels = self.lands_boxes(P)
+        self.assertGreaterEqual(n, 15, "most of the continent fought")
+        things = [("cross", i, b) for i, b in enumerate(crosses)] + \
+                 [("figures", i, b) for i, b in enumerate(figs) if b] + [("name", i, b) for i, b in enumerate(labels) if b]
+        for a in range(len(things)):
+            for b in range(a + 1, len(things)):
+                ka, ia, ba = things[a]
+                kb, ib, bb = things[b]
+                if ka == kb == "cross":
+                    continue                    # crosses sit where the lands are
+                if {ka, kb} == {"cross", "figures"} and ia == ib:
+                    continue                    # a land's figures beside its own cross
+                self.assertFalse(self.overlap(ba, bb), f"{ka} {ia + 1} on {kb} {ib + 1}: {ba} {bb}")
+        shown = sum(1 for b in labels if b)
+        self.assertGreaterEqual(shown, n // 2, "most names still show")
+        # two names one above the other keep a line's gap, or they read as one name (art director)
+        for a in range(len(labels)):
+            for b in range(a + 1, len(labels)):
+                la, lb = labels[a], labels[b]
+                if min(la[2], lb[2]) - max(la[0], lb[0]) > 0.5:
+                    gap = max(la[1], lb[1]) - min(la[3], lb[3])
+                    self.assertGreaterEqual(gap, 7, f"names {a + 1} and {b + 1} stacked {gap:.1f} px apart")
+        # figures set out on a far ring are led to their cross, as a name set apart is
+        ev = self.wow.eval
+        far = 0
+        for i in range(n):
+            f = figs[i]
+            if not f:
+                continue
+            x, y, r = (ev(f"{P}.placed[{i + 1}].{k}") for k in ("x", "y", "r"))
+            nx, ny = max(f[0], min(x, f[2])), max(f[1], min(y, f[3]))
+            if ((x - nx) ** 2 + (y - ny) ** 2) ** 0.5 >= r + ev("ns.ChronLedger.LANDS.mark.tick"):
+                far += 1
+        self.assertEqual(ev(f"{P}.figTicks"), far, "every far figure has its tick, a near one none")
+        self.assertGreater(far, 0, "the crowd sends some figures out")
+        self.assertIsNone(self.wow.H.errors)
+
     def test_my_lands_map_clears_the_key_and_its_labels_clear_everything(self):
         self.page(4)
         P = "ns.ChronLedger.LANDS.P"
