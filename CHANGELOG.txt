@@ -1,10 +1,14 @@
 Warpath changelog
 
 =====================================================================
-3.9.0-test16 "Battlegrounds" (test build, not released)
+3.9.0-test17 "Battlegrounds" (test build, not released)
 =====================================================================
 
 Includes 3.8.6.
+
+New in 3.9.0-test17 (fixes)
+- The Ledger's calendar no longer sets a day's kills and deaths on top
+  of each other. More room for crowded names on My Lands.
 
 New in 3.9.0-test16 (fixes)
 - My Lands: crowded names on the Eastern Kingdoms map keep clear of
