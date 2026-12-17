@@ -63,6 +63,11 @@ MAP = [
     (r"^(Replay|ReplayDraw|ReplayHud|ReplayPlan)\.lua$|^Art/replay/", "Boot", "",
      ["test_replay.py", "test_replay_plan.py", "mutate_replay.py"]),
     (r"^Hud\.lua$|^Linger\.lua$", "Boot " + MAPS, "", []),
+    # 3.9.0: the Dungeons tab and its lore, the Atlas and My Travels
+    (r"^(ChronDungeons|ChronDungeonPage|DungeonLore)\.lua$", "BookTabs BookSafe", "dungeons",
+     ["test_dungeon_hero.py", "test_dungeon_lore.py", "test_dgshare.py"]),
+    (r"^(Deeds|DgShare)\.lua$", "Boot", "dungeons", ["test_deeds.py", "test_dgshare.py"]),
+    (r"^(Atlas|AtlasMap|ChronLedgerTravels)\.lua$", "LedgerTravels AtlasMapMode BookSafe " + MAPS, "ledger", []),
     (r"^(glow\.tga|Art/)", "ArtTextures", "", []),
 ]
 
