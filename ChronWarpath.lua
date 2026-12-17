@@ -601,7 +601,8 @@ local function LayOne(text)
             nw = nw + 1
             fs = Pooled(P.words, nw, function() return Str(P.L, "friz", wg.px, INK) end)
         end
-        Set(fs, pc[1])
+        local class, lead, core, trail = Book.InkPiece(pc[1])     -- your name in your class's ink (1c)
+        Set(fs, (class and not pc[2]) and (lead .. Book.Inked(core, class) .. trail) or pc[1])
         Put(fs, x, y, "l")
         fs:Show()
         if fs.twin then fs.twin:Show() end

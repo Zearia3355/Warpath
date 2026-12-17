@@ -421,6 +421,7 @@ local function Words(runs, skip)
     local words, cur = {}, nil
     for ri, run in ipairs(runs) do
         local text = run.text
+        local whole = text
         if ri == 1 and skip then text = text:sub(skip + 1) end
         local pos = 1
         while pos <= #text do
@@ -428,7 +429,8 @@ local function Words(runs, skip)
             local piece = text:sub(pos, (sp or #text + 1) - 1)
             if piece ~= "" then
                 if not cur then cur = {} words[#words + 1] = cur end
-                cur[#cur + 1] = { piece, run.name and run or nil }
+                -- [3]: the word as written, when the drop cap took its letter
+                cur[#cur + 1] = { piece, run.name and run or nil, ri == 1 and skip and pos == 1 and whole:match("^%S+") or nil }
             end
             if sp then cur = nil pos = sp + 1 else pos = #text + 1 end
         end
@@ -488,7 +490,10 @@ local function LayProse(runs, top, indents, maxLines)
                     hv:SetPoint("BOTTOMRIGHT", fs, "BOTTOMRIGHT")
                     hv:Show()
                 else
+                    -- a known name or a class word takes its class ink (style guide 1c)
+                    local class, lead, core, trail = Book.InkPiece(piece[1], P.meWho, piece[3])
                     Book.Color(fs, INK)
+                    if class then Set(fs, lead .. Book.Inked(core, class) .. trail) end
                     fs:SetShadowOffset(0, 0)
                 end
                 Put(fs, x, y, "l", P.L)
@@ -1498,7 +1503,7 @@ local function LayReckoning(camp)
         local label, value = rows[i][1], rows[i][2]
         r.label:Show()
         local y = R.y + (i - 1) * R.lh
-        Set(r.label, label)
+        Set(r.label, Book.InkWords(label, P.meWho))
         Put(r.label, R.x0, y, "l")
         local lx = R.x0 + Wpx(r.label) + 10
         r.ink = i == 1 and side and Book.SideInk(side) or nil
@@ -1585,6 +1590,7 @@ local function Render()
     local camp = guest and guest.c or view.list[view.page]
     if not camp then return end
     P.me, P.camp = Me(), camp
+    P.meWho = guest and { { name = P.me, class = guest.class } } or nil   -- a friend's campaign: their name, their class
     local w = ns.Chronicler.Write(camp, guest and guest.from or myName, guest and guest.foe)
     P.written = w
     local top = LayHead(camp, w)

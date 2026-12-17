@@ -626,7 +626,7 @@ local function Lists(rec)
                 Set(row.name, m.name:match("^[^%-]+")) Book.Color(row.name, Book.ClassInk(m.class) or INK)
                 Put(row.name, G.nameX, y, "l") LG.Show(row.name, true)
                 local what = m.guild and ("<" .. m.guild .. ">") or (m.class and m.class:lower() or "")
-                Set(row.what, what) Put(row.what, G.nameX + Wpx(row.name) + 6, y, "l") row.what:Show()
+                Set(row.what, Book.InkWords(what)) Put(row.what, G.nameX + Wpx(row.name) + 6, y, "l") row.what:Show()
                 Set(row.line, Plural(m.n, "run") .. " together") Put(row.line, G.x1, y, "r") LG.Show(row.line, true)
                 y = y + G.step
             end

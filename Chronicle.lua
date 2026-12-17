@@ -198,7 +198,12 @@ local HOLDS = { campaigns = "camp", grudges = "gr", warpath = "news", settings =
 function Render()
     local book = Chron.book
     if not book then return end
-    book.title:SetText("Chronicle of " .. (myName or "you"))
+    -- the reader's name in the game's own class colour: the header sits on the
+    -- client's dark plate, not on paper (style guide 1c)
+    local who = myName or "you"
+    local _, cls = pcall(UnitClass, "player")
+    if myName and type(cls) == "string" then who = Book.GameInked(who, cls) end
+    book.title:SetText("Chronicle of " .. who)
     local sec = view.section
     book.dress:Set(sec)
     for key, hold in pairs(HOLDS) do

@@ -529,10 +529,14 @@ function Lines:Set(text, cx, y, width, lh, align)
         end
         if line ~= "" then lines[#lines + 1] = line end
     end
+    -- names and class words in class ink (style guide 1c), carried across a wrap
+    local inked = {}
+    for i, s in ipairs(lines) do inked[i] = Book.InkWords(s, self.who) end
+    Book.CarryInk(inked)
     for i, s in ipairs(lines) do
         local fs = self.strs[i]
         if not fs then fs = Str(self.parent, "gari", self.px, self.col) self.strs[i] = fs end
-        Set(fs, s)
+        Set(fs, inked[i])
         Put(fs, cx, y, align or "m", self.rel, self.ox, self.oy)
         fs:Show()
         y = y + (lh or 21)

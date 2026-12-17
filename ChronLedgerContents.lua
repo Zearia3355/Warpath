@@ -127,6 +127,7 @@ local LINES = {
         local who = e and ((LG.Name(e.f) or e.n or ""):match("^%S+"))
         local foes = n == 1 and "1 foe" or (n .. " different foes")
         if not who or who == "" then return foes end
+        who = Book.Inked(who, e.c ~= "unknown" and e.c or nil)
         return { foes .. DOT .. "most slain: " .. who, (n == 1 and "1 foe" or (n .. " foes")) .. DOT .. "most slain: " .. who, foes }
     end,
     function(s)
@@ -163,7 +164,7 @@ local function FitText(fs, words, room, face, px, min)
         Book.Face(fs, face, size)
         if fs.twin then Book.Face(fs.twin, face, size) end
         for k = (size == px and 1 or #words), #words do
-            Set(fs, words[k])
+            Set(fs, Book.InkWords(words[k]))     -- the reader and class words in class ink (1c)
             if Book.Wpx(fs) <= room then return words[k] end
         end
     end

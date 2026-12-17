@@ -90,7 +90,7 @@ local function LayTable(t, counts)
         local row, c, n = t.rows[i], r[1], r[2]
         LG.SetTile(row.tile, c, t.x0 + 2, y - 23, g.tile)
         Set(row.name, Plural(c))
-        if n > 0 and c ~= "unknown" then
+        if c ~= "unknown" then      -- a class word is in its ink even at none (style guide 1c)
             Book.NameColor(row.name, c)
         else
             Book.Color(row.name, FADED)

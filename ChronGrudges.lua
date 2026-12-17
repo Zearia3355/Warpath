@@ -1055,7 +1055,7 @@ local function LayAccount(r)
     local y = a.y - a.lh
     for i = 1, 4 do
         local o, row = P.acct[i], rows[i]
-        Set(o.label, row and row[1] or "")
+        Set(o.label, row and Book.InkWords(row[1]) or "")
         Set(o.value, row and row[2] or "")
         o.dots:Begin(P.entry)
         o.dots:End()
@@ -1128,7 +1128,7 @@ local function LayEntry(item)
     else
         HideTile(P.tile)        -- nothing known: no tile, the name leads
     end
-    Set(P.who, WhoLine(r))
+    Set(P.who, Book.InkWords(WhoLine(r)))
     Put(P.who, G.RCX, G.who.y, "m")
     local offer = item.offer
     local heldWord = (not offer and not Grudge.Own(r)) and Book.Voice("held", "Held since ") or "Held since "

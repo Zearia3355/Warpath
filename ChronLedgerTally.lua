@@ -354,7 +354,9 @@ local function LayRecords(ctx)
                 end
                 -- a campaign opens only from this character's own book
                 if start and ctx.account and r.char ~= myFull then start = nil end
-                list[#list + 1] = { spec[2], value, detail, spec[4], start, shot }
+                local foe = Short(r.f or (type(r.n) == "string" and r.n or nil))   -- the foe a detail names: its class ink (1c)
+                list[#list + 1] = { spec[2], value, detail, spec[4], start, shot,
+                    foe and { { name = foe, class = r.c ~= "unknown" and r.c or nil } } or nil }
             elseif spec[3] and LG.Answers(ctx.s, "records", spec[1]) then
                 list[#list + 1] = { spec[2], "none yet", nil, spec[4] }
             end
@@ -383,6 +385,7 @@ local function LayRecords(ctx)
                     text = LG.Shorten(text)
                     Set(d, text)
                 end
+                Set(d, Book.InkWords(text, e[7]))
                 Put(d, g.dx, y + g.dy, "l")
             end
             hot.label, hot.def, hot.start, hot.shot = e[1], e[4], e[5], e[6]

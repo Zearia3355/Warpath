@@ -77,11 +77,13 @@ Book.GILT, Book.GILT_EDGE = { 176, 128, 52 }, { 70, 40, 8 }
 Book.FADED2, Book.LEVEL2, Book.COUNT = { 62, 44, 24 }, { 88, 64, 36 }, { 64, 44, 20 }
 Book.BODY = Book.INK
 -- Names in each class's own ink (review2/type/palette.py, the "warm" set,
--- fitted to the warm paper: contrast 4.5 each), drawn with no shadow.
+-- fitted to the warm paper: contrast 4.5 each), drawn with no shadow. 2026-12-17
+-- (style guide 1c, art director): Warrior, Rogue and Druid lifted toward the
+-- game's hue so none sits close to body ink (contrast about 3.2 to 3.4).
 Book.CLASS_INK = {
-    WARRIOR = { 94, 55, 19 }, PALADIN = { 120, 24, 75 }, HUNTER = { 35, 73, 11 }, ROGUE = { 77, 63, 0 },
+    WARRIOR = { 116, 66, 22 }, PALADIN = { 120, 24, 75 }, HUNTER = { 35, 73, 11 }, ROGUE = { 94, 80, 0 },
     PRIEST = { 59, 64, 78 }, SHAMAN = { 0, 61, 139 }, MAGE = { 0, 70, 95 }, WARLOCK = { 76, 47, 131 },
-    DRUID = { 112, 43, 0 },
+    DRUID = { 138, 54, 0 },
 }
 -- The kit's text styles: face, size in render px, colour. Pages make their
 -- strings with Book.Text(parent, style) so a style changes in one place.
@@ -736,6 +738,174 @@ function Book.NameColor(fs, class)
     Book.Color(fs, Book.ClassInk(class) or Book.INK)
     fs:SetShadowOffset(0, 0)
     if fs.twin then fs.twin:SetShadowOffset(0, 0) end
+end
+
+-- Names and class words in class ink, everywhere in the book (Joe,
+-- 2026-12-17 05:55Z; style guide 1c). Every character's name, the reader's
+-- own included, and every class word ("Druid", "paladins") is drawn in its
+-- class's ink. Pages pass their strings through these instead of
+-- colouring by hand. A name of unknown class stays in the line's ink.
+
+-- "|cffRRGGBB" for a class's ink (Book.CLASS_INK), or nil.
+function Book.ClassHex(class)
+    local c = Book.ClassInk(class)
+    return c and ("|cff%02x%02x%02x"):format(c[1], c[2], c[3]) or nil
+end
+
+-- On the client's dark chrome (the book's header plate, the map replay) a
+-- name takes the game's own bright class colour, not the paper's ink:
+-- r, g, b in 0..1, or nil for an unknown class.
+function Book.GameColor(class)
+    local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[tostring(class):upper()]
+    if c then return c.r, c.g, c.b end
+end
+
+-- text in the game's class colour (dark chrome), or as it is.
+function Book.GameInked(text, class)
+    local r, g, b = Book.GameColor(class)
+    return r and ("|cff%02x%02x%02x%s|r"):format(r * 255 + 0.5, g * 255 + 0.5, b * 255 + 0.5, text) or text
+end
+
+-- text wrapped in its class's ink, or as it is for an unknown class.
+function Book.Inked(text, class)
+    local hex = Book.ClassHex(class)
+    return hex and (hex .. text .. "|r") or text
+end
+
+local classWord   -- "druid", "druids" (and the client's names) -> token
+local function ClassWords()
+    if classWord then return classWord end
+    classWord = {}
+    for token in pairs(Book.CLASS_INK) do
+        local names = { token, ns.ClassName and ns.ClassName(token) }
+        for _, t in ipairs({ LOCALIZED_CLASS_NAMES_MALE, LOCALIZED_CLASS_NAMES_FEMALE }) do
+            if type(t) == "table" and rawget(t, token) then names[#names + 1] = rawget(t, token) end
+        end
+        for _, n in ipairs(names) do
+            if type(n) == "string" and n ~= "" then
+                n = n:lower()
+                classWord[n], classWord[n .. "s"] = token, token
+            end
+        end
+    end
+    return classWord
+end
+
+-- The class a word names ("Druid", "paladins"), or nil.
+function Book.ClassWord(word)
+    return word and ClassWords()[word:lower()] or nil
+end
+
+-- The reader's names (full and first word) with their class, then the
+-- account's other characters: who the book can always ink without being told.
+local function Known()
+    local out = {}
+    local _, me = pcall(UnitClass, "player")
+    me = type(me) == "string" and me or nil
+    local full = ns.myFull or ns.myName
+    for _, n in ipairs(me and { full, ns.myName, ns.DisplayName and full and ns.DisplayName(full) } or {}) do
+        if type(n) == "string" and n ~= "" then
+            out[#out + 1] = { name = n, class = me }
+            out[#out + 1] = { name = n:match("^%S+"), class = me }
+        end
+    end
+    for key, c in pairs(ns.gdb and ns.gdb.chars or {}) do
+        if type(c) == "table" and c.class then
+            local n = ns.DisplayName and ns.DisplayName(key) or key:match("^[^%-]+")
+            if n then
+                out[#out + 1] = { name = n, class = c.class }
+                out[#out + 1] = { name = n:match("^%S+"), class = c.class }
+            end
+        end
+    end
+    return out
+end
+
+-- The class of a name the book knows (the reader, the account's characters,
+-- or who: a list of { name =, class = }), or nil.
+function Book.ClassOf(name, who)
+    if not name then return end
+    for _, list in ipairs({ who or {}, Known() }) do
+        for _, w in ipairs(list) do if w.name == name and w.class then return w.class end end
+    end
+end
+
+local function Esc(s) return (s:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")) end
+
+-- A plain string with every known name (the reader, the account, who) and
+-- every class word inked. Parts already coloured (|c...|r) are left alone,
+-- and a class word inside a name ("Charkoalz Rogue") stays the name's, so
+-- pass the names a line carries in who, even those of unknown class.
+function Book.InkWords(text, who)
+    if type(text) ~= "string" or text == "" then return text end
+    local names, seen = {}, {}
+    for _, list in ipairs({ who or {}, Known() }) do      -- the first word for a name wins
+        for _, w in ipairs(list) do
+            if type(w.name) == "string" and w.name ~= "" and not seen[w.name] then seen[w.name] = true names[#names + 1] = w end
+        end
+    end
+    table.sort(names, function(a, b) return #a.name > #b.name end)   -- "Biggie Drood" before "Biggie"
+    local out = {}
+    local pos = 1
+    while pos <= #text do
+        local a, b = text:find("|c%x%x%x%x%x%x%x%x.-|r", pos)
+        local plain = text:sub(pos, (a or #text + 1) - 1)
+        -- names first, held as \1n\2 so their letters aren't read again
+        local held = {}
+        plain = plain:gsub("<[^>]*>", function(m)     -- a guild's name is its own
+            held[#held + 1] = m
+            return "\1" .. #held .. "\2"
+        end)
+        for _, w in ipairs(names) do
+            plain = plain:gsub("%f[%w]" .. Esc(w.name) .. "%f[^%w]", function(m)
+                held[#held + 1] = w.class and Book.Inked(m, w.class) or m
+                return "\1" .. #held .. "\2"
+            end)
+        end
+        plain = plain:gsub("%f[%a](%a+)%f[%A]", function(word)
+            local token = Book.ClassWord(word)
+            return token and Book.Inked(word, token) or word
+        end)
+        plain = plain:gsub("\1(%d+)\2", function(i) return held[tonumber(i)] end)
+        out[#out + 1] = plain
+        if not a then break end
+        out[#out + 1] = text:sub(a, b)
+        pos = b + 1
+    end
+    return table.concat(out)
+end
+
+-- Lines cut from one inked string: a colour left open at a line's end is
+-- closed there and opened again on the next line.
+function Book.CarryInk(lines)
+    local open
+    for i, s in ipairs(lines) do
+        if open then s = open .. s end
+        open = nil
+        local last
+        for code in s:gmatch("|c%x%x%x%x%x%x%x%x") do last = code end
+        if last then
+            local tail = s:match(".*(|c%x%x%x%x%x%x%x%x.*)$")
+            if tail and not tail:find("|r", 1, true) then open = last s = s .. "|r" end
+        end
+        lines[i] = s
+    end
+    return lines
+end
+
+-- One word of prose laid as its own string: its class when the core of it is
+-- a known name or a class word, and the punctuation around the core
+-- (lead, core, trail) so only the word takes the ink. full: the word as
+-- written when the page shows less of it (the drop cap took its letter).
+function Book.InkPiece(word, who, full)
+    local lead, core, trail = word:match("^([^%w]*)(.-)([^%w]*)$")
+    local check = core
+    if full then check = full:match("^[^%w]*(.-)[^%w]*$") end
+    local poss = check:match("^(.-)'s$")
+    local class = Book.ClassOf(check, who) or (poss and Book.ClassOf(poss, who)) or Book.ClassWord(check)
+    if not class then return nil end
+    if poss and core:sub(-2) == "'s" then core, trail = core:sub(1, -3), "'s" .. trail end
+    return class, lead, core, trail
 end
 
 -- What a foe's tooltip says (prose and rows alike). who: Chronicler's

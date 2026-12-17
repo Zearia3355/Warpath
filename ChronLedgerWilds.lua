@@ -565,7 +565,8 @@ local function LayMates(guild, max)
         r.pointer:SetShown(e.me and true or false)
         if e.me then r.pointer:Set(false, g.band[1] + 1, y - 2) end
         LG.SetTile(r.tile, e.class, g.tile, y - 17, 22)
-        local w = r.name:Set(LG.Name(e.name) or e.name, e.class, e.level, g.name, y, g.slain - 40 - g.name - 40)
+        local nm = LG.Name(e.name) or e.name
+        local w = r.name:Set(nm, e.class or Book.ClassOf(nm), e.level, g.name, y, g.slain - 40 - g.name - 40)
         -- 3.9.0: "(you)" in rubric, or a row's tag ("ally" on All) faded
         r.you:SetShown((e.me or e.tag) and true or false)
         if e.me or e.tag then

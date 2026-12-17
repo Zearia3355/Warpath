@@ -4043,7 +4043,10 @@ class CampaignsPage(unittest.TestCase):
         self.assertEqual(w.eval(f"{self.P}.written.title[2]"), "to Dustwallow Marsh")
         self.assertTrue(self.date_text().startswith("WEDNESDAY, NOVEMBER 25  ·  A SKIRMISH"), self.date_text())
         self.assertEqual(w.eval(f"{self.P}.initial.letter"), "L")    # the illuminated initial (6k)
-        self.assertEqual(w.eval(f"{self.P}.lines[1]:GetText()"), "ethality", "the cap's letter leaves the prose")
+        first = w.eval(f"{self.P}.lines[1]:GetText()")
+        self.assertEqual(re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", first), "ethality", "the cap's letter leaves the prose")
+        # the reader's name, drop cap or not, is in the reader's class ink (style guide 1c)
+        self.assertTrue(first.startswith(w.eval("ns.Book.ClassHex(select(2, UnitClass('player')))") or "|c"), first)
         # names are their own strings, in their class's ink with no shadow (3.8.5-test7)
         found = w.eval(f"""(function() for _, fs in ipairs({self.P}.lines) do
             if fs:IsShown() and fs:GetText() == "Bluey" then local r, g, b = fs:GetTextColor()
@@ -4051,7 +4054,7 @@ class CampaignsPage(unittest.TestCase):
         self.assertIsNotNone(found)
         r, g, b, x = (float(v) for v in found.split(","))
         self.assertEqual(x, 0, "a name has no shadow")
-        self.assertEqual(tuple(round(v * 255) for v in (r, g, b)), (77, 63, 0), "a rogue's ink (palette warm)")
+        self.assertEqual(tuple(round(v * 255) for v in (r, g, b)), (94, 80, 0), "a rogue's ink (palette warm, lifted 2026-12-17)")
 
     def test_tags_raise_only_the_rare_part(self):
         rows = self.wow.eval(f"""(function() local out = {{}}
@@ -4156,6 +4159,41 @@ class CampaignsPage(unittest.TestCase):
         self.assertTrue(w.eval(f"not {self.P}.share:IsEnabled()"))
         self.assertFalse(w.eval(f"{self.P}.quiet:IsShown()"))
         self.assertIn("SAMPLE PAGES", self.date_text())
+
+
+class ClassInkRule(unittest.TestCase):
+    """Style guide 1c (Joe, 2026-12-17 05:55Z): every name and class word in
+    its class's ink, through one helper (Book.InkWords / Book.InkPiece)."""
+
+    def setUp(self):
+        import book_render as B
+        self.wow, _ = B.boot(fonts="repo")
+        self.wow.run("__H.player.class = 'DRUID'")
+
+    def ink(self, text, who="nil"):
+        return self.wow.eval(f"ns.Book.InkWords({text!r}, {who})")
+
+    def hexof(self, cls):
+        return self.wow.eval(f"ns.Book.ClassHex('{cls}')")
+
+    def test_the_reader_and_class_words_take_class_ink(self):
+        me = self.wow.eval("ns.myName")
+        out = self.ink(f"They slew {me}, a druid of the paladins")
+        self.assertIn(self.hexof("DRUID") + me + "|r", out)
+        self.assertIn(self.hexof("DRUID") + "druid|r", out)
+        self.assertIn(self.hexof("PALADIN") + "paladins|r", out)
+
+    def test_a_class_word_inside_a_name_or_guild_stays_put(self):
+        out = self.ink("Inscribed Charkoalz Rogue <Rogue Squad>", "{ { name = 'Charkoalz Rogue' } }")
+        self.assertEqual(out, "Inscribed Charkoalz Rogue <Rogue Squad>")
+
+    def test_coloured_text_is_left_alone(self):
+        self.assertEqual(self.ink("|cff112233Mage|r"), "|cff112233Mage|r")
+
+    def test_a_drop_capped_word_is_read_whole(self):
+        me = self.wow.eval("ns.myName")
+        cls = self.wow.eval(f"(ns.Book.InkPiece({me[1:] + ','!r}, nil, {me + ','!r}))")
+        self.assertEqual(cls, "DRUID")
 
 
 class SmallCaps(unittest.TestCase):
