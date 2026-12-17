@@ -53,6 +53,7 @@ DG.LIST = {
     { id = 36, name = "The Deadmines", art = "deadmines" }, { id = 33, name = "Shadowfang Keep", art = "shadowfang" },
     { id = 48, name = "Blackfathom Deeps", art = "blackfathom" }, { id = 34, name = "The Stockade", art = "stockade" },
     { id = 90, name = "Gnomeregan", art = "gnomeregan" }, { id = 47, name = "Razorfen Kraul", art = "kraul" },
+    { id = 2959, name = "City of Dalaran", art = "dalaran" },
     { id = 189, name = "Scarlet Monastery", art = "scarlet" }, { id = 129, name = "Razorfen Downs", art = "downs" },
     { id = 70, name = "Uldaman", art = "uldaman" }, { id = 209, name = "Zul'Farrak", art = "zulfarrak" },
     { id = 349, name = "Maraudon", art = "maraudon" }, { id = 109, name = "Sunken Temple", art = "sunken" },
@@ -63,7 +64,7 @@ DG.LIST = {
 -- The atlas's cells, packed by tools (notable-events build/art/pack_rows.py): 8 a row.
 local PACK = { "ragefire", "wailing", "deadmines", "shadowfang", "blackfathom", "stockade", "gnomeregan", "kraul",
     "scarlet", "downs", "uldaman", "zulfarrak", "maraudon", "sunken", "brd", "lbrs", "ubrs", "diremaul",
-    "scholomance", "stratholme" }
+    "scholomance", "stratholme", "dalaran", "forever" }
 local ATLAS = "Interface\\AddOns\\" .. ADDON .. "\\Art\\book\\dungeons"
 local TILES, CARDS = ATLAS:gsub("dungeons$", "dungeon-tiles"), ATLAS:gsub("dungeons$", "dungeon-cards")
 DG.ICON, DG.TILE, DG.CARD = {}, {}, {}
@@ -94,6 +95,66 @@ end
 local function Rim(rim, x0, y0, x1, y1)
     Book.Box(rim[1], x0, y0, x1, y0 + 2) Book.Box(rim[2], x0, y1 - 2, x1, y1)
     Book.Box(rim[3], x0, y0, x0 + 2, y1) Book.Box(rim[4], x1 - 2, y0, x1, y1)
+end
+
+-- Time spent in a dungeon. Runs saved before 3.9.0's recorder kept it
+-- (test12) have no secs: then the runs' own lengths, else the one run's
+-- length (its best), else the fastest times the runs (a floor).
+local function Secs(d)
+    if d.secs then return d.secs end
+    local s = 0
+    for _, run in ipairs(d.log or {}) do s = s + (run.len or 0) end
+    if s > 0 then return s end
+    if d.best and (d.runs or 0) > 0 then return d.best * d.runs end
+    return 0
+end
+DG.Secs = Secs
+
+-- A run saved before 3.9.0's recorder kept each run (test12): only the
+-- dungeon's totals, its fastest time and when. With one run those totals
+-- are that run, so it comes back as a history row, with the party and the
+-- loot the character's own records place inside it (items won, the best
+-- winning and cruellest losing rolls). Its drops are marked early: they're
+-- only the ones that were kept, so they don't count toward rolls won.
+local function Early(id, d, r)
+    local t0 = d.bestAt or d.last or d.first
+    if not t0 then return nil end
+    local t1 = t0 + d.best + 300
+    local function In(t) return type(t) == "number" and t >= t0 - 60 and t <= t1 end
+    local names = {}
+    for b, n in pairs(d.bosses or {}) do if n > 0 then names[#names + 1] = b end end
+    table.sort(names)
+    local run = { t = t0, len = d.best, bosses = names, kills = d.kills, deaths = d.deaths, early = true, party = {}, drops = {} }
+    for name, m in pairs(r.mates or {}) do
+        if type(m) == "table" and In(m.last) then run.party[#run.party + 1] = { name = name, class = m.class, guild = m.guild } end
+    end
+    table.sort(run.party, function(a, b) return a.name < b.name end)
+    local function Q(link) return link and tonumber(link:match("|cnIQ(%d)")) end
+    local function ItemID(link) return link and tonumber(link:match("item:(%d+)")) end
+    local rl, got = r.rolls or {}, {}
+    local function Won(e)
+        if type(e) ~= "table" or not In(e.t) or not e.item then return end
+        local id = ItemID(e.item)
+        if id then got[id] = true end
+        run.drops[#run.drops + 1] = { item = e.item, q = Q(e.item), me = true, winner = r.key, wclass = r.class,
+            wroll = e.roll, wkind = e.kind, roll = e.roll, kind = e.kind, t = e.t, early = true }
+    end
+    Won(rl.best)
+    if rl.robbery and ItemID(rl.robbery.item) ~= ItemID(rl.best and rl.best.item) then Won(rl.robbery) end
+    for id, e in pairs(r.loot or {}) do
+        if type(e) == "table" and not got[id] and In(e.t) and (not e.dg or e.dg == id) then
+            local link = GetItemInfo and select(2, GetItemInfo(id)) or nil
+            run.drops[#run.drops + 1] = { item = link or ("item:" .. id), q = Q(link), me = true, roll = e.roll, kind = e.kind,
+                wroll = e.roll, wkind = e.kind, t = e.t, early = true }
+        end
+    end
+    local c = rl.cruel
+    if type(c) == "table" and In(c.t) and c.item then
+        run.drops[#run.drops + 1] = { item = c.item, q = Q(c.item), roll = c.roll, kind = c.kind, wroll = c.beat, wkind = c.kind,
+            winner = "someone else", t = c.t, early = true }
+    end
+    table.sort(run.drops, function(a, b) return a.t < b.t end)
+    return run
 end
 
 local function Times(n) return n == 1 and "once" or n == 2 and "twice" or (n .. " times") end
@@ -128,10 +189,29 @@ local function Gather()
                         wipes = 0, bwipes = {}, bfast = {}, feats = {}, rolls = { n = 0, won = 0, sum = 0 } }
                     out.dg[id] = o
                 end
-                o.runs, o.secs = o.runs + (d.runs or 0), o.secs + (d.secs or 0)
+                local secs = Secs(d)
+                o.runs, o.secs = o.runs + (d.runs or 0), o.secs + secs
                 o.entered = true
                 o.kills, o.deaths, o.gold = o.kills + (d.kills or 0), o.deaths + (d.deaths or 0), o.gold + (d.gold or 0)
                 for _, run in ipairs(d.log or {}) do o.log[#o.log + 1] = run end
+                -- a dungeon Forever added: its lore by name (Dalaran is known by ID)
+                if ns.DungeonLore and ns.DungeonLore.Adopt(id, d.name) and not o.art then
+                    o.art = ns.DungeonLore.BY[id].forever and "forever" or nil
+                end
+                local early = (not d.log or #d.log == 0) and (d.runs or 0) == 1 and d.best and Early(id, d, { key = key, class = r.class, mates = r.mates, rolls = r.rolls, loot = r.loot })
+                if early then
+                    o.log[#o.log + 1] = early
+                    -- its feats, worked out now (the old recorder kept none)
+                    if ns.DungeonLore then
+                        for _, k in ipairs(ns.DungeonLore.Earned(id, early, d)) do
+                            if not (d.feats and d.feats[k]) then
+                                local m = o.feats[k] or { n = 0 }
+                                m.n, m.first, m.last = m.n + 1, m.first or early.t, early.t
+                                o.feats[k] = m
+                            end
+                        end
+                    end
+                end
                 o.wipes = o.wipes + (d.wipes or 0)
                 for b, n in pairs(d.bwipes or {}) do o.bwipes[b] = (o.bwipes[b] or 0) + n end
                 for b, s in pairs(d.bfast or {}) do if not o.bfast[b] or s < o.bfast[b] then o.bfast[b] = s end end
@@ -151,7 +231,7 @@ local function Gather()
                     o.bosses[b] = (o.bosses[b] or 0) + n
                     out.bosses = out.bosses + n
                 end
-                out.runs, out.secs = out.runs + (d.runs or 0), out.secs + (d.secs or 0)
+                out.runs, out.secs = out.runs + (d.runs or 0), out.secs + secs
                 out.kills, out.deaths, out.gold = out.kills + (d.kills or 0), out.deaths + (d.deaths or 0), out.gold + (d.gold or 0)
                 if d.first and (not out.since or d.first < out.since) then out.since = d.first end
             end
@@ -599,6 +679,18 @@ local function Tiles(rec)
             -- one line: the name, centred on the tile (runs and times are on
             -- its page and in its tooltip); entered in rubric, not yet faded
             local my = math.floor((y0 + y1) / 2 + 5)
+            -- a long name keeps 6 px from its ">" (S1; "Blackfathom Deeps" at
+            -- the game's width, D4): nearer the emblem first, then cut
+            local room = (x1 - 11 - Book.Wpx(t.go) - 6) - tx
+            local over = Book.Wpx(t.name) - room
+            if over > 0 then
+                local pull = math.min(over, 4)
+                tx, room, over = tx - pull, room + pull, over - pull
+                if over > 0 then
+                    local cut = o.name or "?"
+                    while #cut > 1 and Book.Wpx(t.name) > room do cut = cut:sub(1, -2) Set(t.name, cut .. "\226\128\166") end
+                end
+            end
             Put(t.name, tx, my, "l")
             if o.entered then LG.Show(t.name, true) else t.name:Show() if t.name.twin then t.name.twin:Hide() end end
             t.line:Hide()
@@ -662,7 +754,9 @@ local function Render()
             Stats(rec)
             Lists(rec)
         end
-        P.halls:Set("The Dungeons", rec.entered .. " of " .. #DG.LIST .. " entered")
+        -- every row counts: the Classic list plus any other dungeon this realm
+        -- has that you've entered (Forever's own, as City of Dalaran)
+        P.halls:Set("The Dungeons", rec.entered .. " of " .. #rec.rows .. " entered")
         local pages = Tiles(rec)
         if state.page > 1 then P.prev:Set("Earlier", true) else P.prev:Hide() end
         if state.page < pages then P.next:Set("More", true) end

@@ -162,12 +162,95 @@ DL.BY = {
               test = function(r) return All(r, { "Balnazzar", "Baron Rivendare" }) end },
             { key = "postmaster", name = "Special delivery", about = "Three postboxes opened, the Postmaster comes to see why.",
               how = "Kill Postmaster Malown.", test = Kill("Postmaster Malown") } } },
+    -- Forever's own (not in Classic): the city under the Violet Citadel,
+    -- entered through the sewers by Lordamere Lake, levels 29 to 33. Boss
+    -- names as ENCOUNTER_END gives them (Joe's run, 2026-12-17): the Forever
+    -- Dungeon Journal's "Arcanic Enigma" ends as "Mana Elemental".
+    [2959] = { name = "City of Dalaran", place = "the Alterac Mountains", forever = true,
+        bosses = { "Atrexis the Grave Knight", "Arcane Anomaly", "Mana Elemental", "Unstable Sentinel", "Mana Devourer",
+            "Fel Ancient", "Shade of the Archmage" },
+        feats = { { key = "shade", name = "The Archmage at rest", about = "The last of the city's masters, still keeping its halls.",
+            how = "Kill the Shade of the Archmage.", test = Kill("Shade of the Archmage") },
+            { key = "graveknight", name = "The Grave Knight falls", how = "Kill Atrexis the Grave Knight.", test = Kill("Atrexis the Grave Knight") },
+            { key = "loosemagic", name = "Loose magic", about = "The Anomaly, the Elemental and the Devourer: the city's magic run wild.",
+              how = "Kill Arcane Anomaly, Mana Elemental and Mana Devourer in one run.",
+              test = function(r) return All(r, { "Arcane Anomaly", "Mana Elemental", "Mana Devourer" }) end } } },
 }
+
+
+-- Forever's other dungeons, known by name until their instanceIDs are seen
+-- (the Forever Dungeon Journal's lists, 2026-12-17; its order is by level).
+-- Gather and the recorder adopt one under its ID the first time it's run.
+local function F(place, levels, bosses) return { place = place, levels = levels, bosses = bosses, forever = true, feats = {} } end
+DL.BYNAME = {
+    ["Hall of Thanes"] = F("Ironforge", "16", { "Faldrim Anvilmar", "Magmatus", "Plunder", "Durgen Dirgehammer" }),
+    ["Ruins of Lordaeron"] = F("Tirisfal Glades", "17-20", { "The Baron", "Witherfang", "The Abandoned", "Bjork", "Viktor the Vile",
+        "Lordaeron Captain", "Rath'mael" }),
+    ["Excavation Site: Wetlands"] = F("the Wetlands", "28-31", { "Saltspine", "Shadetooth", "Relic Guardian" }),
+    ["Krol'dok Stronghold"] = F("the Riverglades", "41-45", { "Kroog", "Slavecrusher Grox", "Bossman Toof", "Twilight Commander Zarmok",
+        "War Handler Ashka", "Nar'gurk", "Overlord Mugg" }),
+    ["Alcaz Prison"] = F("Dustwallow Marsh", "50-53", { "Overseer Wrex", "Tidemistress Ca'zass", "The Questioner", "Katerina the Cleaner",
+        "Blazeroar" }),
+    ["Blackmaw Hold"] = F("Azshara", "55-60", { "Moontouched Wanderer", "Gortek the Apprentice", "Tunnelweb Matriarch",
+        "Impaan the Imprisoner", "Withermaw", "Bonesnout the Unbroken", "Elder Shaman Bloodmane", "Blackmaw Behemoth",
+        "Unbound Spirit", "Varrox Bleakhoof" }),
+    ["Shaper's Terrace"] = F("Un'Goro Crater", "61-62", { "Titanosaur", "Venomridge", "Thunderhoof", "Direhorn Matriarch", "Cinder",
+        "Izha'Rel and Tor'Rel", "Bolt", "Snowtalon", "Vitrix", "Nanaya" }),
+    ["The Drowned City"] = F("Stranglethorn Vale", nil, { "Zul'Alai", "Primeval Elemental", "Var'Taka", "Captain Dreadrise",
+        "Min'loth the Serpent" }),
+}
+for name, e in pairs(DL.BYNAME) do e.name = name end
+
+-- A dungeon's lore by ID, or by its name for one of Forever's own not yet
+-- seen under an ID (then kept under that ID).
+function DL.Adopt(id, name)
+    if id and DL.BY[id] then return DL.BY[id] end
+    local e = name and DL.BYNAME[name]
+    if e and id then DL.BY[id] = e end
+    return e
+end
+
+-- Bosses the Forever journal lists that are often rares or side fights: shown
+-- on the Bosses tab, never needed for a Clean sweep.
+local EXTRA = {
+    [33] = { "Deathsworn Captain" }, [34] = { "Bruegal Ironknuckle" }, [36] = { "Miner Johnson", "Sneed" },
+    [43] = { "Deviate Faerie Dragon" }, [47] = { "Blind Hunter", "Earthcaller Halmgar" }, [90] = { "Dark Iron Ambassador" },
+    [129] = { "Ragglesnout", "Plaguemaw the Rotting" }, [189] = { "Azshir the Sleepless", "Fallen Champion", "Ironspine" },
+    [209] = { "Zerillis", "Sandarr Dunereaver", "Dustwraith", "Ruuzlu" },
+    [109] = { "Gasher", "Loro", "Zolo", "Hukku", "Mijan", "Zul'Lor" }, [349] = { "Meshlok the Harvester" },
+    [230] = { "Gorosh the Dervish", "Grizzle", "Eviscerator", "Ok'thor the Breaker", "Anub'shiah", "Hedrum the Creeper",
+        "Panzor the Invincible", "Princess Moira Bronzebeard", "Theldren" },
+    [229] = { "Spirestone Butcher", "Spirestone Battle Lord", "Spirestone Lord Magus", "Crystal Fang", "Bannok Grimaxe",
+        "Ghok Bashguud", "Jed Runewatcher", "Gyth", "Lord Valthalak" },
+    [429] = { "Pusillin", "Tsu'zee", "Lord Hel'nurath", "Cho'Rush the Observer" },
+    [329] = { "Skul", "Hearthsinger Forresten", "Crimson Hammersmith", "Malor the Zealous", "Ezra Grimm", "Stonespine" },
+    [289] = { "Death Knight Darkreaver", "Kormok" },
+}
+for id, list in pairs(EXTRA) do if DL.BY[id] then DL.BY[id].extra = list end end
+
+-- Dungeons run a wing at a time: a Clean sweep is every boss of one wing.
+local WINGS = {
+    [189] = { { "Interrogator Vishas", "Bloodmage Thalnos" }, { "Houndmaster Loksey", "Arcanist Doan" }, { "Herod" },
+        { "High Inquisitor Fairbanks", "Scarlet Commander Mograine", "High Inquisitor Whitemane" } },
+    [429] = { { "Zevrim Thornhoof", "Hydrospawn", "Lethtendris", "Alzzin the Wildshaper" },
+        { "Tendris Warpwood", "Illyanna Ravenoak", "Magister Kalendris", "Immol'thar", "Prince Tortheldrin" },
+        { "Guard Mol'dar", "Stomper Kreeg", "Guard Fengus", "Guard Slip'kik", "Captain Kromcrush", "King Gordok" } },
+    [229] = { { "Highlord Omokk", "Shadow Hunter Vosh'gajin", "War Master Voone", "Mother Smolderweb", "Urok Doomhowl",
+            "Quartermaster Zigris", "Halycon", "Gizrul the Slavener", "Overlord Wyrmthalak" },
+        { "Pyroguard Emberseer", "Solakar Flamewreath", "Goraluk Anvilcrack", "Warchief Rend Blackhand", "The Beast", "General Drakkisath" } },
+    [329] = { { "The Unforgiven", "Timmy the Cruel", "Cannon Master Willey", "Archivist Galford", "Balnazzar" },
+        { "Magistrate Barthilas", "Nerub'enkan", "Baroness Anastari", "Maleki the Pallid", "Ramstein the Gorger", "Baron Rivendare" } },
+}
+for id, w in pairs(WINGS) do if DL.BY[id] then DL.BY[id].wings = w end end
 
 -- Every dungeon's own two: all its bosses in one run; and none of your deaths.
 DL.ALWAYS = {
     { key = "sweep", name = "Clean sweep", how = "Kill every boss here in one run.",
-      test = function(r, info) return info and #info.bosses > 0 and All(r, info.bosses) end },
+      test = function(r, info)
+          if not info then return false end
+          for _, w in ipairs(info.wings or {}) do if All(r, w) then return true end end
+          return not info.wings and #info.bosses > 0 and All(r, info.bosses)
+      end },
     { key = "untouched", name = "Untouched", how = "Kill a boss here and never die in the run.",
       test = function(r) return #r.bosses > 0 and (r.deaths or 0) == 0 end },
 }
@@ -213,7 +296,12 @@ function DL.Feats(id)
         local g = DL.GROUPS[info.group]
         out[#out + 1] = { key = "group-" .. info.group, name = g.name, how = g.how, career = g.career, group = true }
     end
-    for _, f in ipairs(DL.ALWAYS) do out[#out + 1] = f end
+    for _, f in ipairs(DL.ALWAYS) do
+        if f.key == "sweep" and info and info.wings then
+            f = { key = f.key, name = f.name, test = f.test, how = "Kill every boss of one wing in one run.", short = "A whole wing, one run" }
+        end
+        out[#out + 1] = f
+    end
     for _, f in ipairs(out) do f.short = f.short or DL.SHORT[f.key] or Short(f.how) end
     return out
 end
@@ -223,7 +311,7 @@ end
 function DL.Earned(id, run, d)
     local r = { t = run.t, len = run.len, deaths = run.deaths, wipes = run.wipes, bosses = {} }
     for _, b in ipairs(run.bosses or {}) do r.bosses[#r.bosses + 1] = type(b) == "table" and b or { name = b } end
-    local info = DL.BY[id]
+    local info = DL.Adopt(id, d and d.name)
     local out = {}
     for _, f in ipairs(DL.Feats(id)) do
         if f.test then

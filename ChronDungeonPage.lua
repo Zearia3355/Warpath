@@ -243,13 +243,22 @@ local function Pct(won, n) return n > 0 and (math.floor(won / n * 100 + 0.5) .. 
 -- Everything about one dungeon from its merged runs.
 local function Look(o)
     local u = U()
-    local info = ns.DungeonLore and ns.DungeonLore.BY[o.id]
-    local v = { bosses = {}, drops = {}, mates = {}, slain = 0, flawless = 0 }
-    -- bosses: the dungeon's own in order, then any it doesn't know
+    local info = ns.DungeonLore and ns.DungeonLore.Adopt(o.id, o.name)
+    local v = { bosses = {}, drops = {}, mates = {}, slain = 0, main = 0, flawless = 0 }
+    -- bosses: the dungeon's own in order, its side fights (Forever's extra
+    -- rares: listed, not counted in "N of M"), then any it doesn't know
     local seen = {}
     for _, b in ipairs(info and info.bosses or {}) do
         v.bosses[#v.bosses + 1] = { name = b, n = o.bosses[b] or 0, wipes = o.bwipes[b] or 0, fast = o.bfast[b] }
         seen[b] = true
+    end
+    -- (the table holds 20: unkilled side fights are left off when they won't fit)
+    local room = 20 - #v.bosses - #(info and info.extra or {}) >= 0
+    for _, b in ipairs(info and info.extra or {}) do
+        if not seen[b] and (room or (o.bosses[b] or 0) > 0) then
+            v.bosses[#v.bosses + 1] = { name = b, n = o.bosses[b] or 0, wipes = o.bwipes[b] or 0, fast = o.bfast[b], extra = true }
+            seen[b] = true
+        end
     end
     for b, n in pairs(o.bosses) do
         if not seen[b] then v.bosses[#v.bosses + 1] = { name = b, n = n, wipes = o.bwipes[b] or 0, fast = o.bfast[b] } end
@@ -257,11 +266,17 @@ local function Look(o)
     for b, n in pairs(o.bwipes) do
         if not seen[b] and not o.bosses[b] then v.bosses[#v.bosses + 1] = { name = b, n = 0, wipes = n } end
     end
-    for _, b in ipairs(v.bosses) do if b.n > 0 then v.slain = v.slain + 1 end end
+    v.main = 0
+    for _, b in ipairs(v.bosses) do
+        if not b.extra then
+            v.main = v.main + 1
+            if b.n > 0 then v.slain = v.slain + 1 end
+        end
+    end
     -- runs, drops, companions
     for _, run in ipairs(o.log) do
-        if (run.deaths or 0) == 0 and #(run.bosses or {}) > 0 then v.flawless = v.flawless + 1 end
-        for _, d in ipairs(run.drops or {}) do v.drops[#v.drops + 1] = d end
+        if run.deaths == 0 and #(run.bosses or {}) > 0 then v.flawless = v.flawless + 1 end
+        for _, d in ipairs(run.drops or {}) do v.drops[#v.drops + 1] = d if d.early then v.early = true end end
         for _, m in ipairs(run.party or {}) do
             local e = v.mates[m.name] or { name = m.name, class = m.class, guild = m.guild, n = 0 }
             e.n = e.n + 1
@@ -290,7 +305,10 @@ end
 local function RunTip(o, run)
     local u = U()
     LG.Tip(o.name .. D .. u.Day(run.t))
-    LG.Tip(u.Dur(run.len) .. D .. u.Plural(#(run.bosses or {}), "boss", "bosses") .. D .. u.Plural(run.kills or 0, "mob") .. " slain", 0.8, 0.8, 0.8)
+    LG.Tip((run.estimated and "about " or "") .. u.Dur(run.len) .. D .. u.Plural(#(run.bosses or {}), "boss", "bosses")
+        .. (run.kills and (D .. u.Plural(run.kills, "mob") .. " slain") or ""), 0.8, 0.8, 0.8)
+    if run.estimated then LG.Tip("Restored from an early test: its start and length are estimates.", 0.6, 0.6, 0.6, true)
+    elseif run.early then LG.Tip("Saved by an early test: only its totals were kept.", 0.6, 0.6, 0.6, true) end
     if run.party and #run.party > 0 then
         local names = {}
         for _, m in ipairs(run.party) do names[#names + 1] = u.ClassHex(m.class) .. (m.name:match("^[^%-]+")) .. "|r" end
@@ -408,7 +426,8 @@ local function RollStats(v)
     local need, greed = { n = 0, sum = 0, won = 0 }, { n = 0, sum = 0, won = 0 }
     local cruel, lucky, rivals = nil, nil, {}
     for _, d in ipairs(v.drops) do
-        local t = d.kind == "need" and need or d.kind == "greed" and greed or nil
+        -- a test12 run's drops are only the few that were kept: not counted
+        local t = not d.early and (d.kind == "need" and need or d.kind == "greed" and greed) or nil
         if t and d.roll then
             t.n, t.sum = t.n + 1, t.sum + d.roll
             t.list = t.list or {}
@@ -527,28 +546,37 @@ local function Right(o, v)
         P.rhead:Set("Run History", since and (u.Plural(#o.log, "run") .. " since " .. u.Day(since)) or nil)
         local data = {}
         for _, run in ipairs(o.log) do
-            data[#data + 1] = { cells = { u.Day(run.t), u.Dur(run.len), tostring(#(run.bosses or {})), tostring(run.deaths or 0),
-                tostring(run.wipes or 0), run.gold and u.Gold(run.gold) or "\226\128\147" }, tip = function() RunTip(o, run) end }
+            -- a restored run's time is an estimate ("~"); an early or restored
+            -- run may not know its deaths or wipes
+            local unsure = run.early or run.estimated
+            data[#data + 1] = { cells = { u.Day(run.t), (run.estimated and "~" or "") .. u.Dur(run.len), tostring(#(run.bosses or {})),
+                run.deaths and tostring(run.deaths) or (unsure and "\226\128\147" or "0"),
+                run.wipes and tostring(run.wipes) or (unsure and "\226\128\147" or "0"), run.gold and u.Gold(run.gold) or "\226\128\147" }, tip = function() RunTip(o, run) end }
         end
         if #data == 0 then Empty(P.runs, "No runs here yet.") else
             Fill(P.runs, R2[2], data, G.hist.rows)
             Strip(o)
-            Set(P.hint, #data > G.hist.rows and ("The latest " .. G.hist.rows .. " runs. Hover one for its party, loot and feats.")
+            local est = false
+            for _, run in ipairs(o.log) do if run.estimated then est = true end end
+            -- "~" alone means nothing to a newcomer (art director): say it
+            Set(P.hint, est and "~ about: an early run, its time restored. Hover a run for more."
+                or #data > G.hist.rows and ("The latest " .. G.hist.rows .. " runs. Hover one for its party, loot and feats.")
                 or "Hover a run for its party, loot and feats.")
             Put(P.hint, R2[1] + 14, G.hist.hint, "l") P.hint:Show()
         end
     elseif topic == "bosses" then
-        P.rhead:Set("The Bosses", v.slain .. " of " .. #v.bosses .. " slain")
+        P.rhead:Set("The Bosses", v.slain .. " of " .. v.main .. " slain")
         local data = {}
         for _, b in ipairs(v.bosses) do
-            data[#data + 1] = { cells = { b.name, b.n > 0 and tostring(b.n) or "-", b.wipes > 0 and tostring(b.wipes) or "-",
-                b.fast and u.Clock(b.fast) or "-" }, faded = b.n == 0 }
+            local none = "\226\128\147"   -- the en dash the figures use (D7)
+            data[#data + 1] = { cells = { b.name, b.n > 0 and tostring(b.n) or none, b.wipes > 0 and tostring(b.wipes) or none,
+                b.fast and u.Clock(b.fast) or none }, faded = b.n == 0 }
         end
         if #data == 0 then Empty(P.bosses, "No bosses known here.") else Fill(P.bosses, R2[2], data) end
     elseif topic == "loot" then
         local r = RollStats(v)
         P.rhead:Set("The Loot", r.n > 0 and (u.Plural(r.n, "roll") .. " here" .. D .. "won " .. Pct(r.won, r.n) .. D .. "average "
-            .. math.floor(r.sum / r.n + 0.5)) or (u.Plural(#v.drops, "drop") .. " seen"))
+            .. math.floor(r.sum / r.n + 0.5)) or (u.Plural(#v.drops, "drop") .. (v.early and " kept" or " seen")))
         local data = {}
         for _, d in ipairs(v.drops) do
             -- the full name in class ink, as the BG pages (realm dropped)
@@ -561,8 +589,10 @@ local function Right(o, v)
         end
         if #data == 0 then Empty(P.loot, "Nothing rolled for here yet.") else
             Fill(P.loot, R2[2], data, G.hist.rows)
-            RollsHere(v, r)
-            Set(P.hint, "Hover an item for everyone's rolls.") Put(P.hint, R2[1] + 14, G.hist.hint, "l") P.hint:Show()
+            -- an early run's few kept drops say nothing about your luck here
+            if r.n > 0 or not v.early then RollsHere(v, r) end
+            Set(P.hint, v.early and "An early run: only the rolls you won and your closest loss were kept."
+                or "Hover an item for everyone's rolls.") Put(P.hint, R2[1] + 14, G.hist.hint, "l") P.hint:Show()
         end
     elseif topic == "with" then
         P.rhead:Set("The Party", #v.mateList > 0 and ("who you ran " .. o.name .. " with") or nil)
