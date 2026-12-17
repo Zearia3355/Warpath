@@ -192,6 +192,21 @@ class Roll(Base):
         self.assertEqual(got, "Unnamed10 Ann21 Bob10")
         self.assertEqual(self.w.eval("S.ev[4].vk .. ':' .. S.ev[4].vd .. ' ended ' .. S.ev[4].ended"), "2:1 ended 3")
 
+    def test_a_foe_carries_who_they_were(self):
+        # Joe 2026-12-17: "THALION ENDS YOU" said nothing of who Thalion was. The
+        # campaign keeps level, race and guild; the replay must carry them through.
+        self.w.run("""local src = ns.ReplayPlan.FromCampaign({ start = 0, stop = 3000,
+            kl = { { n = 'Ann', f = 'Ann-Lee', c = 'ROGUE', lv = 34, ra = 'Night Elf', gu = 'Infinite', z = 1424, x = 0.3, y = 0.5, t = 500 } },
+            dl = { { n = 'Thalion', f = 'Thalion-Starfall', c = 'PRIEST', lv = 32, ra = 'Night Elf', z = 1424, x = 0.5, y = 0.5, t = 900 },
+                   { n = 'Bob', c = 'MAGE', lv = -1, z = 1424, x = 0.6, y = 0.5, t = 950 } } })
+            local p = {} for i = 0, 40 do p[#p + 1] = { 0.2 + i * 0.0125, 0.5, i * 75 } end
+            src.strokes = { { z = 1424, p = p } }
+            S = ns.ReplayPlan.Build(src)""")
+        got = self.w.run("""local o = {} for _, v in ipairs(ns.ReplayPlan.Names(S, 1e9)) do
+            o[#o + 1] = v.n .. '/' .. ns.ReplayHud.Who(v) end return table.concat(o, ' | ')""")
+        self.assertEqual(got, "Bob/Level ?? Mage | Thalion/Level 32 Night Elf Priest | Ann/Level 34 Night Elf Rogue <Infinite>")
+        self.assertEqual(self.w.eval("ns.ReplayHud.Who({ n = 'X' })"), "")
+
 
 @unittest.skipUnless(os.environ.get("WARPATH_NIGHT"), "WARPATH_NIGHT not set")
 class RealNight(unittest.TestCase):

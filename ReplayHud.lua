@@ -215,6 +215,16 @@ local function ClassHex(c)
     return ("#%02x%02x%02x"):format(floor(col.r * 255 + 0.5), floor(col.g * 255 + 0.5), floor(col.b * 255 + 0.5))
 end
 
+-- Who a foe was, from what the campaign kept when they fell or killed you:
+-- "Level 32 Night Elf Priest <Guild>", or "" when nothing was seen.
+local function Who(e)
+    local lv = type(e.lv) == "number" and e.lv ~= 0 and e.lv or nil
+    local d = ns.Foes and ns.Foes.Describe and ns.Foes.Describe(lv, e.ra, e.c, e.gu) or ""
+    if d == "" then return "" end
+    return (lv and "Level " or "") .. d
+end
+H.Who = Who
+
 -- The score with one foe, after this event (vk, vd: your kills of them,
 -- theirs of you).
 local function Score(e)
@@ -226,24 +236,31 @@ end
 
 local function Tell(e, a, SH)
     local y = SH - 112
+    -- who they were takes the line under the banner; a second line below
+    -- it lifts the whole banner so both stay clear of the bar
+    local who = e.kind ~= "fall" and e.n and Who(e) or ""
     if e.kind == "kill" then
         local again = (e.vk or 0) > 1
+        if who ~= "" and (again or e.tag == "first") then y = y - 26 end
         Band(y - 44, 62, again and "#6d1208" or e.run >= 5 and "#8a4a05" or "#3d0d08", a, 1.75)
         Slam((e.n or "An enemy"):upper() .. (again and " AGAIN" or " FALLS"), W / 2, y + 2, 44, ClassHex(e.c), a, 1.75)
+        Slam(who, W / 2, y + 36, 20, ClassHex(e.c), a - 0.16, 1.75)
         Slam(again and (Ord(e.vk) .. " tonight") or e.tag == "first" and "First blood on this player" or "",
-            W / 2, y + 36, 20, "#ffd98a", a - 0.16, 1.55)
+            W / 2, y + (who ~= "" and 62 or 36), 20, "#ffd98a", a - 0.16, 1.55)
         if e.run > 1 then
             Slam(e.run .. " IN A ROW", W / 2, 150, 30 + e.run * 4, e.run >= 5 and "#ff9a1f" or "#ffd100", a - 0.3, 1.35)
         end
     elseif e.kind == "death" then
         local back = e.n and (e.vk or 0) > 0
         local over = (e.ended or 0) > 2 and ("your streak of " .. e.ended .. " is over") or ""
+        local sub = back and (Score(e) .. (over ~= "" and (", but " .. over) or ""))
+            or (over ~= "" and (over:sub(1, 1):upper() .. over:sub(2)) or "")
+        if who ~= "" and sub ~= "" then y = y - 26 end
         Band(y - 44, 62, "#000000", a, 2.2)
         Slam(back and (e.n:upper() .. " STRIKES BACK") or e.n and (e.n:upper() .. " ENDS YOU") or "YOU FALL",
             W / 2, y + 2, 44, "#ff4a3a", a, 2.2)
-        local sub = back and (Score(e) .. (over ~= "" and (", but " .. over) or ""))
-            or (over ~= "" and (over:sub(1, 1):upper() .. over:sub(2)) or "")
-        Slam(sub, W / 2, y + 36, 20, "#ffb3a8", a - 0.2, 1.95)
+        Slam(who, W / 2, y + 36, 20, ClassHex(e.c), a - 0.2, 2.2)
+        Slam(sub, W / 2, y + (who ~= "" and 62 or 36), 20, "#ffb3a8", a - 0.2, 1.95)
     else
         Band(y - 40, 54, "#2b2620", a, 1.5)
         if e.fell then
@@ -780,6 +797,21 @@ end
 
 local ROWS = 8
 
+-- Hovering a name in the roll: who they were and the score so far.
+local function NameTip(self)
+    local v = self.v
+    if not v then return end
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    local r, g, b = Hex(v.unnamed and "#cfc6b4" or ClassHex(v.c))
+    GameTooltip:AddLine(v.n, r, g, b)
+    local who = Who(v)
+    if who ~= "" then GameTooltip:AddLine(who, 1, 1, 1) end
+    local function Times(n) return n == 1 and "once" or n == 2 and "twice" or (n .. " times") end
+    if v.k > 0 then GameTooltip:AddLine((v.unnamed and "Slain " or "You slew them ") .. Times(v.k), 1, 0.82, 0) end
+    if v.d > 0 then GameTooltip:AddLine("They slew you " .. Times(v.d), 1, 0.42, 0.36) end
+    GameTooltip:Show()
+end
+
 -- Fit a name into width w at size px, shortening it with an ellipsis.
 local function Fit(s, px, w)
     if Width(s, px) <= w then return s end
@@ -796,7 +828,12 @@ local function Roll(S, u, f, fx)
         V.fit = {}
     end
     local l = V.names
-    if #l == 0 then V.roll:Hide() return end
+    V.nameBtns = V.nameBtns or {}
+    if #l == 0 then
+        V.roll:Hide()
+        for _, b in ipairs(V.nameBtns) do b:Hide() end
+        return
+    end
     local w = 212
     local x, y = W - w - 14, 14 + 33 * Ease(f)
     local more, n = #l - ROWS, min(#l, ROWS)
@@ -821,7 +858,20 @@ local function Roll(S, u, f, fx)
         Say(V.fit[v], x + 12, q, 15, v.unnamed and "#cfc6b4" or ClassHex(v.c), alpha, hot, "l")
         if v.k > 0 then Say(tostring(v.k), x + w - 62, q, 15, "#ffd100", alpha, v.k > 1 and hot or 1) end
         if v.d > 0 then Say(tostring(v.d), x + w - 24, q, 15, "#ff6a5c", alpha) end
+        local b = V.nameBtns[i]
+        if not b then
+            b = CreateFrame("Button", nil, V.pileLayer)
+            b:SetScript("OnEnter", NameTip)
+            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            V.nameBtns[i] = b
+        end
+        local was = b.v
+        b.v = v
+        Place(b, x + 3, q - 16, w - 6, 22)
+        -- a new name slid under the pointer: say who it is now
+        if was ~= v and GameTooltip.IsOwned and GameTooltip:IsOwned(b) then NameTip(b) end
     end
+    for i = n + 1, #V.nameBtns do V.nameBtns[i]:Hide() end
     if more > 0 then Say(("and %d more"):format(more), x + 12, y + 44 + n * 23 + 2, 14, "#d9c79d", 1, 1, "l") end
 end
 

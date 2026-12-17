@@ -80,12 +80,14 @@ end
 local function AddEvents(out, c, since)
     for _, k in ipairs(c.kl or {}) do
         if k.t and k.x and k.y and k.z and k.t >= since then
-            out[#out + 1] = { kind = "kill", t = k.t, z = k.z, x = k.x, y = k.y, n = k.n, key = k.f or k.n, c = k.c, tag = k.tag }
+            out[#out + 1] = { kind = "kill", t = k.t, z = k.z, x = k.x, y = k.y, n = k.n, key = k.f or k.n, c = k.c, tag = k.tag,
+                lv = k.lv, ra = k.ra, gu = k.gu }
         end
     end
     for _, k in ipairs(c.dl or {}) do
         if k.t and k.x and k.y and k.z and k.t >= since then
-            out[#out + 1] = { kind = "death", t = k.t, z = k.z, x = k.x, y = k.y, n = k.n, key = k.f or k.n, c = k.c }
+            out[#out + 1] = { kind = "death", t = k.t, z = k.z, x = k.x, y = k.y, n = k.n, key = k.f or k.n, c = k.c,
+                lv = k.lv, ra = k.ra, gu = k.gu }
         end
     end
     for _, k in ipairs(c.other or {}) do
@@ -787,7 +789,7 @@ end
 ---------------------------------------------------------------------------
 
 -- Everyone you'd killed or been killed by at u, the latest first:
--- { n, c (class), k, d, u }. Kills the game gave no name for share a line.
+-- { n, c (class), lv, ra, gu (the latest seen), k, d, u }. Kills the game gave no name for share a line.
 function Plan.Names(S, u)
     local list, by = {}, {}
     for _, e in ipairs(S.ev) do
@@ -802,6 +804,7 @@ function Plan.Names(S, u)
                 by[key] = v
             end
             v.c = e.c or v.c
+            v.lv, v.ra, v.gu = e.lv or v.lv, e.ra or v.ra, e.gu or v.gu
             if e.kind == "kill" then v.k = v.k + 1 else v.d = v.d + 1 end
             v.u = e.u
             table.insert(list, 1, v)
