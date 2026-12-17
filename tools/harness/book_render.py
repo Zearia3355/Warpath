@@ -545,7 +545,10 @@ class Tree:
         for f in frames:
             regs = [c for c in lua_list(f["__children"])
                     if c["__kind"] in REGIONS and c["__shown"] is not False]
-            regs.sort(key=lambda r: (LAYERS.get(r["__drawLayer"] or "ARTWORK", 2), r["__sub"] or 0, self.key(r)))
+            # the client draws a frame's text in creation order within its layer: a
+            # FontString's sublevel orders nothing (3.9.0 beta, gold titles in game)
+            regs.sort(key=lambda r: (LAYERS.get(r["__drawLayer"] or "ARTWORK", 2),
+                                     0 if r["__kind"] == "FontString" else (r["__sub"] or 0), self.key(r)))
             out.append((f, regs))
         return out
 
