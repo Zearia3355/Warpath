@@ -1,7 +1,7 @@
 Warpath changelog
 
 =====================================================================
-3.9.0-test12 "Battlegrounds" (test build, not released)
+3.9.0-test13 "Battlegrounds" (the 3.9.0 beta, a test build, not released)
 =====================================================================
 
 Includes 3.8.6.
@@ -127,6 +127,44 @@ Arathi Basin on screen
   fades on its own; right-click hides it for the match. Switch it off
   in Settings, Zones & panels, or with /warpath bg off.
 
+Dungeons
+- A new tab in the chronicle: Dungeons. Its first page is your record:
+  totals, your loot rolls, the friends you ran with most and the gear
+  you won in a dungeon and kept. Beside it, every dungeon in the world,
+  the ones you haven't entered yet faint. Hover a row for its bosses
+  and your best time.
+- Each dungeon has its own pages: the dungeon at a glance with its
+  feats, then History, Bosses, Loot and Party.
+- Switch to Guild or Allies to see theirs. What goes to them is a
+  summary per dungeon (runs, time inside, fastest, deaths, bosses
+  slain, roll totals). Never your party, your drops or your gear.
+
+Battlegrounds for your guild and allies
+- The Battlegrounds tab can show your guild, your allies or all of
+  them, as the Ledger does. A match several of you fought together
+  counts once.
+- Each match you finish is shared with them as a short summary: the
+  battleground, the result and score, your killing blows, deaths,
+  damage, healing and honour. Never your team's names or your grudges.
+
+More in replays and campaigns
+- Replays show what else you did: a dungeon run with its bosses, a
+  battleground match, level-ups, gear you kept, rolls you won and
+  quests handed in. Small marks stay on the map afterwards.
+- Campaign pages list those deeds too, and the chronicler writes them
+  in.
+
+The look of the book
+- The pages are etched: a printed border and scrollwork that keep
+  clear of the writing, the charts and the buttons.
+- Page titles in gold leaf.
+- Horde and Alliance each get their own ornaments, Grudges tabs and a
+  chronicler who takes their side.
+- Raised cards on charts and maps, wider gaps between the Settings
+  cards, and a small flourish at a card's corners when you hover it.
+- Tabs on tables hang from their card. Footer buttons sit inside the
+  etched border.
+
 The chronicle
 - Lists and tables in the chronicle sit on raised cards, like the
   Battlegrounds tab's, a little lifted off the page.
@@ -184,8 +222,13 @@ Grudges. New from this version on:
   deaths in your guild logs, and your allies list;
 - the name of the place you died in. Your past deaths to the wilds are
   added to the log once.
-Guildmates need 3.9.0 to see deaths to the wilds; 3.8.6 keeps and
-passes them on without counting them.
+- your dungeon runs, rolls, level-ups and quests (from 3.9.0-test12 on),
+  kept account-wide;
+- the dungeon records and battleground matches your guildmates and
+  allies share with you.
+Guildmates need 3.9.0 to see deaths to the wilds, shared matches and
+shared dungeons. 3.8.6 keeps and passes on the deaths and matches
+without counting them, and ignores the dungeon records.
 
 Needs a full game restart (new files), not just /reload.
 
