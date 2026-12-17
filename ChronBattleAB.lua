@@ -1588,7 +1588,8 @@ local function BuildL(F)
     LP.sections = BG.Sections(L)
     LP.intro = LG.Lines(L, 14, FADED)
     for i = 1, 25 do
-        local c = { medal = BG.Medal(L), ring = LG.Ring(L, 28, "OVERLAY"), name = LG.Lines(L, 12, INK) }
+        local c = { medal = BG.Medal(L), ring = L:CreateTexture(nil, "OVERLAY"), name = LG.Lines(L, 12, INK) }
+        c.ring:SetTexture(Book.ART .. "medal-arc")
         c.hot = LG.Hot(L, nil, function(self) state.laurel = self.key ns.Chron.Render() end)
         LP.cells[i] = c
     end
@@ -1641,7 +1642,7 @@ local function RenderL(F)
     for i, c in ipairs(LP.cells) do
         local l = list[i]
         if not l then
-            c.medal:Hide() c.name:Hide() c.hot:Hide() for _, t in ipairs(c.ring.tex) do t:Hide() end
+            c.medal:Hide() c.name:Hide() c.hot:Hide() c.ring:Hide()
         else
             local cx = GL.xs[(i - 1) % 5 + 1]
             local cy = GL.first + math.floor((i - 1) / 5) * GL.step
@@ -1656,11 +1657,16 @@ local function RenderL(F)
             c.name:Set(hidden and "Hidden" or l.name, cx, cy + GL.name, GL.w, 15)
             -- the one being read: a rubric ring and its name in rubric, as the Tally's picked
             -- base, so it never reads as an earned laurel's gilt (Joe, beta b9); round an
-            -- earned red seal the ring is gilt, since rubric would vanish on the wax
+            -- earned red seal the ring is gilt, since rubric would vanish on the wax. The
+            -- ring is art (medal-arc.tga), not turned pieces, so it sits true in game.
             for _, fs in ipairs(c.name.strs) do Book.Color(fs, on and RUBRIC or earned and INK or FADED) end
-            for _, t in ipairs(c.ring.tex) do t:SetShown(on) end
-            local seal = earned and tier == "uncommon"
-            if on then c.ring:Set(cx, cy, GL.r + 4, seal and Book.GILT or RUBRIC, 0.95, 2.2) end
+            c.ring:SetShown(on)
+            if on then
+                local seal = earned and tier == "uncommon"
+                BG.ArcCell(c.ring, 0, false, cx, cy, GL.r)
+                local cr, cg, cb = Book.RGB(seal and Book.GILT or RUBRIC)
+                c.ring:SetVertexColor(cr, cg, cb, 0.95)
+            end
             c.hot.key = l.key
             Book.Box(c.hot, cx - 39, cy - GL.r - 6, cx + 39, cy + GL.name + 18)
             c.hot:Show()

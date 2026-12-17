@@ -151,7 +151,9 @@ end
 
 -- A laurel's medallion (round 6): the bare medallion per tier (Art/book/
 -- medal.tga: common struck in ink; uncommon a rubric wax seal; rare gilt in
--- a laurel wreath; not yet earned a faint ring, with an arc for progress)
+-- a laurel wreath; not yet earned a faint ring, its progress filling that
+-- ring from the top (beta b9), drawn
+-- from Art/book/medal-arc.tga in the medal's own box so it stays centred)
 -- and over it the laurel's own emblem (Art/book/laurels.tga, one per laurel,
 -- white, tinted here by tier). tools/art/laurels.py draws both.
 BG.TIER_R = { common = 10, uncommon = 12, rare = 15 }
@@ -170,6 +172,18 @@ local EMB_TINT = {   -- the emblem's ink on each medallion
     common = { 46, 28, 10, 0.95 }, uncommon = { 240, 196, 168, 1 }, rare = { 92, 58, 14, 0.95 },
     reach = { 77, 56, 31, 0.9 },   -- "not yet", never missing (art director, round 3)
 }
+-- Art/book/medal-arc.tga: 128 px cells, 8 across, in a medal cell's box. Set
+-- 0 (rows 0-1) for row-size medals, set 1 (rows 2-3) thinner for a big one;
+-- in each, cell k (1..15) is k/16 of the ring, cell 0 the chosen laurel's ring.
+BG.ARC_STEPS = 16
+function BG.ArcCell(t, k, big, cx, cy, r, rel, ox, oy)
+    local i = (big and BG.ARC_STEPS or 0) + k
+    local x, y = i % 8, math.floor(i / 8)
+    t:SetTexCoord(x / 8, (x + 1) / 8, y / 4, (y + 1) / 4)
+    local half = 64 * r / MED_FACE
+    Book.Box(t, cx - half, cy - half, cx + half, cy + half, rel, ox, oy)
+    t:Show()
+end
 local Medal = {}
 Medal.__index = Medal
 function BG.Medal(parent, rel, ox, oy)
@@ -178,7 +192,8 @@ function BG.Medal(parent, rel, ox, oy)
     m.tex:SetTexture(Book.ART .. "medal")
     m.em = parent:CreateTexture(nil, "ARTWORK", nil, 4)
     m.em:SetTexture(Book.ART .. "laurels")
-    m.arc = LG.Ring(parent, 32, "ARTWORK", 2)
+    m.arc = parent:CreateTexture(nil, "ARTWORK", nil, 4)
+    m.arc:SetTexture(Book.ART .. "medal-arc")
     m.count = Book.Bold(Str(parent, "garb", 13, RUBRIC, "OVERLAY"))
     return m
 end
@@ -205,11 +220,15 @@ function Medal:Set(bgk, tier, cx, cy, r, opt)
     self.em:SetVertexColor(tint[1] / 255, tint[2] / 255, tint[3] / 255, tint[4])
     Book.Box(self.em, cx - half, cy - half, cx + half, cy + half, o[1], o[2], o[3])
     self.em:Show()
-    self.arc:SetShown(reach and (opt.progress or 0) > 0)
-    if reach and (opt.progress or 0) > 0 then
-        self.arc:Set(cx, cy, r + 3, FADED, 0.9, 2, o[1], o[2], o[3])
-        local k = math.floor(#self.arc.tex * math.min(1, opt.progress) + 0.5)
-        for i, t in ipairs(self.arc.tex) do t:SetShown(i <= k) end
+    -- progress fills the faint ring itself (beta b9: an arc outside it read
+    -- off-centre and reached the name): sixteenths, at least one, never whole
+    local p = reach and (opt.progress or 0) or 0
+    self.arc:SetShown(p > 0)
+    if p > 0 then
+        local k = math.max(1, math.min(BG.ARC_STEPS - 1, math.floor(BG.ARC_STEPS * p + 0.5)))
+        BG.ArcCell(self.arc, k, r > 24, cx, cy, r, o[1], o[2], o[3])
+        local cr, cg, cb = Book.RGB(INK)   -- ink on the faded ring, so the part done reads
+        self.arc:SetVertexColor(cr, cg, cb, 0.85)
     end
     local wreath = not reach and col == MED_COL.rare
     local took = wreath and math.floor(r * MED_WREATH / MED_FACE + 0.5) or r
@@ -222,7 +241,7 @@ function Medal:Set(bgk, tier, cx, cy, r, opt)
     return took
 end
 function Medal:Hide()
-    self.tex:Hide() self.em:Hide() self.arc:SetShown(false)
+    self.tex:Hide() self.em:Hide() self.arc:Hide()
     LG.Show(self.count, false)
 end
 
