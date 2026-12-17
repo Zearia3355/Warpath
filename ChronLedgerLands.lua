@@ -123,7 +123,12 @@ local function PageSwitch(L, cx, y, onPick)
             local b = self.halves[i]
             if not b then
                 b = ns.Plaque.New(L, g, i, label)
-                b:SetScript("OnClick", function() if not b.chosen then onPick(i) end end)
+                -- a CheckButton checks itself off when clicked: the chosen continent
+                -- stays chosen (one is always picked; Joe, test14)
+                b:SetScript("OnClick", function()
+                    if b.chosen then b:SetChecked(true) b:Paint() return end
+                    onPick(i)
+                end)
                 self.halves[i] = b
             end
             Book.Set(b.text2, label)

@@ -679,7 +679,7 @@ local function Choices(parent, labels, onPick)
     for i, label in ipairs(labels) do
         local b = ns.Plaque.New(parent, ns.Plaque.G, i, label)
         b:SetScript("OnClick", function(btn)
-            if btn.chosen then btn:SetChecked(true) return end
+            if btn.chosen then btn:SetChecked(true) btn:Paint() return end
             onPick(i)
         end)
         c.b[i] = b

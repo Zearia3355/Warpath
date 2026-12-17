@@ -530,7 +530,7 @@ function BG.Sections(parent)
             if not b then
                 b = ns.Plaque.New(self.parent, g, e[1], e[2])
                 b:SetScript("OnClick", function(btn)
-                    if btn.chosen then btn:SetChecked(true) return end
+                    if btn.chosen then btn:SetChecked(true) btn:Paint() return end
                     BG.Open(btn.value)
                 end)
                 self.b[i] = b

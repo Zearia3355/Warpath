@@ -7427,6 +7427,12 @@ __H.player.guild = "Test Guild"
 """
 
 
+# A click as the client does it: a CheckButton flips its own check before
+# OnClick runs (test14: clicking the chosen continent left neither chosen).
+def client_click(wow, btn):
+    wow.run(f"local b = {btn} b:SetChecked(not b:GetChecked()) b:GetScript('OnClick')(b)")
+
+
 class LedgerPages(unittest.TestCase):
     """The Ledger tab's seven spreads (3.8.5, ChronLedger*.lua) against
     docs/design/chronicle-ledger.md: each spread's geometry as built (render
@@ -7765,6 +7771,20 @@ class LedgerPages(unittest.TestCase):
         bar = self.rec(f"{P}.L.rows[1].bar.body")
         self.near(bar["box"][0], 96 + 190, "bar start")
         self.near(bar["box"][2], 90 + 190 + (498 - 280 - 40), "the longest bar's end")
+
+    def test_the_chosen_continent_stays_chosen(self):
+        # Joe, test14: both continent buttons could be clicked off; one is always chosen
+        self.page(4)
+        P = "ns.ChronLedger.LANDS.P"
+        ev = self.wow.eval
+        for i in (1, 1, 2, 2):
+            client_click(self.wow, f"{P}.contBtns[{i}]")
+            self.paint()
+            self.assertEqual([bool(ev(f"{P}.contBtns[{j}]:GetChecked()")) for j in (1, 2)], [i == 1, i == 2])
+            self.assertEqual(ev("ns.ChronLedger.state.cont"), (1414, 1415)[i - 1])
+            self.assertFalse(ev(f"{P}.contBtns[{i}].lookOff"), "the chosen one keeps the red art")
+            self.assertTrue(ev(f"{P}.contBtns[{3 - i}].lookOff"), "the other keeps the greyed art")
+        self.assertIsNone(self.wow.H.errors)
 
     def test_spread_4_geometry(self):
         self.page(4)
@@ -8504,6 +8524,17 @@ class LedgerTravels(unittest.TestCase):
         ev = self.wow.eval
         quiet = ev(f"{R}.quiet:IsShown()")
         return ev(f"{R}.label:GetText()"), ev(f"{R}.{'quiet' if quiet else 'value'}:GetText()"), bool(quiet)
+
+    def test_the_chosen_continent_stays_chosen(self):
+        # Joe, test14 (My Lands): the same buttons here; one is always chosen
+        P = "ns.ChronLedger.TRAVELS.P"
+        ev = self.wow.eval
+        for i in (1, 1, 2, 2):
+            client_click(self.wow, f"{P}.contBtns[{i}]")
+            self.paint()
+            self.assertEqual([bool(ev(f"{P}.contBtns[{j}]:GetChecked()")) for j in (1, 2)], [i == 1, i == 2])
+            self.assertEqual(ev("ns.ChronLedger.TRAVELS.state.cont"), (1414, 1415)[i - 1])
+        self.assertIsNone(self.wow.H.errors)
 
     def test_the_chosen_land_is_the_most_travelled_and_its_deeds_are_real(self):
         ev = self.wow.eval
@@ -9948,6 +9979,10 @@ class Battlegrounds(unittest.TestCase):
         wow.run("ns.ChronBattle.TallyPick('win') ns.ChronBattle.state.winKind = 2 ns.ChronBattle.state.winSort = 3 ns.Chron.Render()")
         self.assertIsNone(wow.H.errors)
         self.assertTrue(wow.eval(T + ".sections.b[2]:GetChecked()"))
+        # clicking the chosen section keeps it chosen (test14, as My Lands' continents)
+        client_click(wow, T + ".sections.b[2]")
+        self.assertTrue(wow.eval(T + ".sections.b[2]:GetChecked()"))
+        self.assertFalse(wow.eval(T + ".sections.b[2].lookOff"))
         # the Laurels button turns to the laurels page
         b = wow.eval(T + ".sections.b[3]")
         wow.call(b.GetScript(b, "OnClick"), b)
