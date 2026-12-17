@@ -4618,7 +4618,13 @@ class GrudgesPage(unittest.TestCase):
         self.near(self.rec(f"{P}.lines[1].name")["box"][0], 724, "text x")
         zl = next(i for i in range(1, self.wow.eval(f"#{P}.lines") + 1)
                   if self.shown(f"{P}.lines[{i}]") and self.wow.eval(f"{P}.lines[{i}].zone:GetText()"))
-        self.near(self.rec(f"{P}.lines[{zl}].zone")["box"][2], 962, "zone right")
+        # the first line with a place can be below the window (the PC's font build drops line 7's
+        # "Arathi", leaving line 9's): a painted one is measured, else where it was put
+        if self.wow.eval(f"{P}.lines[{zl}].zone.__seq") in self.recs:
+            self.near(self.rec(f"{P}.lines[{zl}].zone")["box"][2], 962, "zone right")
+        else:
+            self.near(self.wow.eval(f"{P}.lines[{zl}].zone.bx"), 962, "zone put right at")
+            self.assertIn("RIGHT", str(self.wow.eval(f"({P}.lines[{zl}].zone:GetPoint(1))")))
         self.near(self.rec(f"{P}.lines[3].slew.letters[1]")["box"][0], 724, "SLEW at the text's x")
         self.near(self.rec(f"{P}.lines[3].name")["box"][0], 724 + self.wow.eval(f"{P}.lines[3].slew.width") + 5,
                   "name 5 px after SLEW")
