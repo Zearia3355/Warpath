@@ -7270,6 +7270,18 @@ class BookFonts(unittest.TestCase):
         for key in ("campaigns", "grudges", "warpath", "settings", "ledger"):
             self.assertFalse(wow.eval(f'ns.Chron.pages["{key}"].broken == true'), key)
 
+    def test_faux_bold_twin_is_one_screen_pixel_over(self):
+        """Joe, 3.9.0 beta: chosen labels shimmered and "Small" read "Smalll".
+        The twin sat 1/1.2 UI units over, which on his screen is 1 to 2 screen
+        px by turns. It is exactly one screen pixel now, whatever the scale;
+        with no screen size to read (the harness) it keeps the design's 1/1.2."""
+        wow = self.opened()
+        self.assertAlmostEqual(wow.eval("ns.Book.Px1(UIParent)"), 1 / 1.2, places=6)
+        for h, k in ((1440, 1.0), (1440, 0.64), (1080, 0.71), (2160, 1.0)):
+            wow.run(f"GetPhysicalScreenSize = function() return 9999, {h} end UIParent:SetScale({k})")
+            self.assertAlmostEqual(wow.eval("ns.Book.Px1(UIParent)") * k * h / 768, 1.0, places=6, msg=(h, k))
+        wow.run("GetPhysicalScreenSize = nil UIParent:SetScale(1)")
+
     def test_addon_fonts_take_once_loaded(self):
         wow = self.opened()
         wow.advance(5)  # the book settles: faces that hadn't taken are set again

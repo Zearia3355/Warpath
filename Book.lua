@@ -179,7 +179,30 @@ function Book.Shadow(fs, col)
     if fs.twin then Book.Shadow(fs.twin, col) end
 end
 
--- Faux bold: the same string again 1 px to the right.
+-- One screen pixel in fs's own units: the faux-bold twin's offset. The book
+-- is drawn as if a UI unit were 1.2 px; on a real screen it rarely is (Joe's
+-- 3.9.0 beta: at about 1.5 to 2 px a unit, the twin sat 1 to 2 screen px off
+-- by turns, so thin strokes doubled, "Small" read "Smalll", and chosen labels
+-- shimmered). Exactly one screen pixel thickens the strokes instead. Where
+-- the screen size can't be read (the harness), the design's 1 px at 1.2.
+local function ScreenH()
+    if GetPhysicalScreenSize then return select(2, GetPhysicalScreenSize()) end
+    -- older clients: the chosen resolution, "2560x1440"
+    if GetCurrentResolution and GetScreenResolutions then
+        local r = select(GetCurrentResolution() or 0, GetScreenResolutions())
+        local h = type(r) == "string" and tonumber(r:match("%d+x(%d+)"))
+        if h then return h end
+    end
+end
+function Book.Px1(fs)
+    local ok, h = pcall(ScreenH)
+    h = ok and h or nil
+    local k = fs and fs.GetEffectiveScale and fs:GetEffectiveScale()
+    if not h or h <= 0 or not k or k <= 0 then return 1 / 1.2 end
+    return 768 / h / k
+end
+
+-- Faux bold: the same string again 1 screen px to the right.
 function Book.Bold(fs)
     -- GetDrawLayer returns the layer and its sublevel: passing both straight
     -- on put the sublevel where the template goes ('inherited node "0"',
@@ -233,7 +256,7 @@ function Book.Put(fs, x, y, align, rel, ox, oy)
     fs.bx, fs.by = x, y
     if fs.twin then
         fs.twin:ClearAllPoints()
-        fs.twin:SetPoint(POINT[align], rel, "TOPLEFT", Book.X(x + 1, ox), Book.Y(top, oy))
+        fs.twin:SetPoint(POINT[align], rel, "TOPLEFT", Book.X(x, ox) + Book.Px1(fs), Book.Y(top, oy))
         fs.twin:SetJustifyH(JUST[align])
     end
 end
