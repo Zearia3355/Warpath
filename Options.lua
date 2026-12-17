@@ -335,11 +335,13 @@ local SPEC = {
         { "check", "grudge.alert", "Announce it, with a sound", "A banner and a sound for either side, and when one joins your group. Follows Announce on screen and Play sounds on the Alerts tab." },
         { "radios", "grudge.again", "Again after", { { 1, "1 min" }, { 5, "5 min" }, { 15, "15 min" } }, indent = 24, when = On("grudge.alert") },
         { "check", "grudge.map", "Show where on the map", "Enemies only: their crest and name, for 15 minutes." },
-        { "check", "grudge.plates", "Skull on their nameplate and target frame" },
+        { "check", "grudge.plates", "Skull on their nameplate", "And on their portrait when you target them." },
         { "topic", "Making grudges" },
         { "note", "When one player has killed my characters:", ink = true },
-        { "radios", "grudge.auto", nil, { { "off", "Do nothing" }, { "offer", "Offer a grudge" }, { "add", "Add one" } } },
-        { "radios", "grudge.after", "after", { { 1, "1 death" }, { 2, "2 deaths" }, { 3, "3 deaths" }, { 5, "5 deaths" } },
+        { "radios", "grudge.auto", nil, { { "off", "Do nothing" }, { "offer", "Ask me first" }, { "add", "Add a grudge" } } },
+        -- test13 K1: "2 deaths" x4 didn't fit beside "after" and the end caps
+        -- cut the labels; the count alone in the button, the word after it
+        { "radios", "grudge.after", "after", { { 1, "1" }, { 2, "2" }, { 3, "3" }, { 5, "5" } }, tail = "deaths", min = 44,
             when = function() return cfg.grudge.auto ~= "off" end },
         { "note", "Killing a grudge settles it. A name is struck off only when you forgive it, on the Grudges tab." },
     },
@@ -426,7 +428,7 @@ local G = {
     -- choices as the game's buttons (Joe, test11): one width a row (the
     -- widest label + pad), 8 apart; rise: the button's top above the
     -- label's baseline; a label before them takes at least `col` px
-    plaque = { px = 13, h = 22, rise = 15, pad = 28, min = 60, gap = 8, labelPx = 15, col = 98, labelGap = 10, after = 30, clear = 3 },
+    plaque = { px = 13, h = 22, rise = 15, pad = 28, min = 60, gap = 8, labelPx = 15, col = 98, labelGap = 10, after = 30, clear = 3, stack = 4 },
     subPlaque = { px = 12, h = 20, rise = 14, pad = 26, min = 56, gap = 8, labelPx = 15, col = 72, labelGap = 10, after = 23 },
     pair = { second = 190 },
     slider = { pad = 6, t0 = 140, t1 = 330, dy = -7, h = 20, value = 14, valuePx = 19, after = 30 },
@@ -685,6 +687,7 @@ local function Bind(item, widget, path, after)
                 if rb.Paint then rb:Paint() end
             end
             if widget.label then Book.Color(widget.label, on and FADED or GREY) end
+            if widget.tail then Book.Color(widget.tail, on and FADED or GREY) end
             if widget.hints then for _, h in pairs(widget.hints) do h:Color(on and FADED or GREY) end end
             if widget.chosen then widget.chosen(v) end
         end)
@@ -800,15 +803,22 @@ local function RadiosRow(panel, item, spec)
     local grp = { buttons = {} }
     if spec[3] then grp.label = Str(panel, "gari", g.labelPx, FADED) Set(grp.label, spec[3]) end
     for i, opt in ipairs(spec[4]) do grp.buttons[i] = NewPlaque(panel, g, opt[1], opt[2]) end
+    -- tail: a word after the buttons ("deaths"), in the row label's face
+    if spec.tail then grp.tail = Str(panel, "gari", g.labelPx, FADED) Set(grp.tail, spec.tail) end
     Bind(item, grp, spec[2], spec.after)
     item.grp = grp
     function item.lay(y)
         local x = sub and x0 + G.sub.indent or x0
         if grp.label then
             Put(grp.label, x, y, "l")
-            x = x + math.max(g.col, Wpx(grp.label) + g.labelGap)
+            -- a row that reads as one phrase ("after [1] [2] [3] [5] deaths")
+            -- keeps the buttons close to its words, not on the column
+            x = x + (grp.tail and Wpx(grp.label) + g.labelGap or math.max(g.col, Wpx(grp.label) + g.labelGap))
         end
-        LayPlaques(grp.buttons, g, x, x1, y)
+        local right = x1
+        if grp.tail then right = x1 - Wpx(grp.tail) - g.labelGap end
+        local r = LayPlaques(grp.buttons, spec.min and setmetatable({ min = spec.min }, { __index = g }) or g, x, right, y)
+        if grp.tail then Put(grp.tail, r + g.labelGap, y, "l") end
         item.y = y
         return y + g.after
     end
@@ -1034,6 +1044,9 @@ local function Lay(key)
         if item.spec[1] == "radios" and nxt and (nxt.spec[1] == "check" or nxt.spec[1] == "pair") then
             y = y + G.plaque.clear
         end
+        -- two rows of buttons: 12 px between them, not 8 (test13 K1: "Offer
+        -- a grudge" nearly met the row under it)
+        if item.spec[1] == "radios" and nxt and nxt.spec[1] == "radios" then y = y + G.plaque.stack end
     end
     P.panels[key].bottom = y
     return y

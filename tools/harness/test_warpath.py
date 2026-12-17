@@ -7415,7 +7415,8 @@ class LedgerPages(unittest.TestCase):
         # each group's tabs one width (test9: word-sized tabs looked awkward)
         V = "ns.Book.ARTS.vtab"
         labels = [self.wow.eval(f"{F}.views.halves[{i}].label:GetText()") for i in range(1, 6)]
-        self.assertEqual(labels[1:], ["All characters", "Guild", "Allies", "All"])
+        # test13 K2 (newcomer clarity): whose they are, and who the last holds
+        self.assertEqual(labels[1:], ["My characters", "Guild", "Allies", "Everyone"])
         xs = [(self.wow.eval(f"{F}.views.halves[{i}].x0"), self.wow.eval(f"{F}.views.halves[{i}].w")) for i in range(1, 6)]
         # split by the spine: the gap between yours and the circles centred
         # on it (Joe, test9)

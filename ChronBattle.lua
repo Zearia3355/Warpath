@@ -1225,7 +1225,7 @@ local function Build(book)
     local CTIPS = {
         "Every guildmate's battles who shares them, yours too. Matches you fought together count once.",
         "Your allies' battles and your own characters'. Matches fought together count once.",
-        "The guild and your allies together, each match once.",
+        "You, your guild and your allies together, each match once.",
     }
     local CDEAD = {
         "Turn on sharing with the guild (Settings) to see the guild's battles.",
@@ -1234,7 +1234,7 @@ local function Build(book)
     }
     local tips = { nil, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        LG.Tip("All characters")
+        LG.Tip(LG.MINE_LABEL)
         LG.Tip("Every character's battles added together. Standing stays this character's.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end }
@@ -1295,7 +1295,7 @@ local function Render()
     if n < #pages then P.next:Set(pages[n + 1].name) else P.next:Hide() end
     P.foot:Count("page " .. n .. " of " .. #pages)
     P.home:SetShown(n > 1)
-    local labels, dead = { BG.Me(), "All characters" }, {}
+    local labels, dead = { BG.Me(), LG.MINE_LABEL }, {}
     local chosen = state.all and 2 or 1
     for i, view in ipairs(BG.CIRCLES) do
         labels[2 + i] = LG.CIRCLE_LABELS[i]

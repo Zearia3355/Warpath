@@ -52,7 +52,11 @@ LG.GUILD = 8       -- the spread the account view doesn't apply to
 -- The circles' switch (3.9.0, docs/design/allies.md): Guild / Allies /
 -- All, on every spread that can answer them (step 4 turned it on).
 LG.CIRCLES = { "guild", "allies", "all" }
-LG.CIRCLE_LABELS = { "Guild", "Allies", "All" }
+-- the view tabs' words (3.9.0, test13 K2, newcomer clarity 1b): "All characters"
+-- beside "All" read as the same thing, so yours say whose they are and the
+-- last circle says who it holds
+LG.MINE_LABEL = "My characters"
+LG.CIRCLE_LABELS = { "Guild", "Allies", "Everyone" }
 LG.CIRCLES_ON = true
 
 -- Memory only: the spread you left (0, the contents, until you choose
@@ -957,10 +961,10 @@ local function BuildFooter(L)
     -- Allies, All), one choice across them all; it replaced the two
     -- switches stacked in the control slot
     local CTIPS = { "The guild's war log: every guildmate's kills, deaths and deaths to the wilds.",
-        "Your allies' war, and your own characters'.", "The guild and your allies together, each fight once." }
+        "Your allies' war, and your own characters'.", "You, your guild and your allies together, each fight once." }
     local tips = { nil, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        Tip("All characters")
+        Tip(LG.MINE_LABEL)
         Tip("Every character's ledger added together.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end }
@@ -1024,7 +1028,7 @@ local function LayFooter(n)
     if n < #names then P.next:Set(names[n + 1]) else P.next:Hide() end
     LG.LayCount(n)
     local view = View(n)
-    local labels, dead = { Me(), "All characters" }, {}
+    local labels, dead = { Me(), LG.MINE_LABEL }, {}
     local chosen = view == "me" and 1 or view == "account" and 2 or nil
     if not Can(n, "me") then dead[1] = true end
     if not Can(n, "account") then dead[2] = true end

@@ -36,10 +36,12 @@ local G = {
 }
 local DG = { G = G }
 ns.ChronDungeons = DG
--- who: "me", "all" (every character), "guild" or "allies" (what they shared);
+-- who: "me", "all" (every character), "guild" or "allies" (what they shared),
+-- "circles" (3.9.0, test13 D6/K2: yours, the guild's and your allies' together,
+-- each player once, like the Ledger's and BGs' last tab);
 -- open: the instanceID of the dungeon whose page is open, or nil for the contents
 local state = { who = "me", page = 1 }
-DG.WHO = { "me", "all", "guild", "allies" }
+DG.WHO = { "me", "all", "guild", "allies", "circles" }
 DG.state = state
 
 -- Print-safe item qualities (the game's, darkened to read on the page).
@@ -173,6 +175,14 @@ local function Gather()
     local chars
     if who == "guild" or who == "allies" then
         chars = ns.DgShare and ns.DgShare.Records(who) or {}
+    elseif who == "circles" then
+        -- every record once, keyed by player: your own characters win over
+        -- what was shared, and a guildmate who's also an ally counts once
+        chars = {}
+        for _, circle in ipairs({ "allies", "guild" }) do
+            for k, r in pairs(ns.DgShare and ns.DgShare.Records(circle) or {}) do chars[k] = r end
+        end
+        for k, r in pairs(gdb and type(gdb.dgChars) == "table" and gdb.dgChars or {}) do chars[k] = r end
     else
         chars = gdb and type(gdb.dgChars) == "table" and gdb.dgChars or {}
     end
@@ -448,7 +458,7 @@ local function Build(book)
         Chron.Render()
     end, { nil, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        LG.Tip("All characters")
+        LG.Tip(LG.MINE_LABEL)
         LG.Tip("Every character's dungeon runs and loot rolls added together.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end, function(self)
@@ -461,7 +471,12 @@ local function Build(book)
         LG.Tip("Allies")
         LG.Tip("The dungeon records your allies have shared.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
-    end }, 4)
+    end, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        LG.Tip(LG.CIRCLE_LABELS[3])
+        LG.Tip("Your characters, your guild and your allies together, each player once.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end }, 5)
 end
 
 ---------------------------------------------------------------- draw
@@ -745,7 +760,7 @@ local function Render()
             kick = "kept since 3.9.0"
         end
         P.head:Set("The Record", kick)
-        local shared = state.who == "guild" or state.who == "allies"
+        local shared = state.who == "guild" or state.who == "allies" or state.who == "circles"
         if rec.runs == 0 and rec.need.n + rec.greed.n == 0 then
             for _, row in ipairs(P.stats) do HideRow(row) end
             P.shead:SetShown(false)
@@ -775,7 +790,7 @@ local function Render()
     end
     local chosen = 1
     for i, w in ipairs(DG.WHO) do if w == state.who then chosen = i end end
-    P.toggle:Set({ BG.Me(), "All characters", "Guild", "Allies" }, chosen, nil, { [2] = true })
+    P.toggle:Set({ BG.Me(), LG.MINE_LABEL, LG.CIRCLE_LABELS[1], LG.CIRCLE_LABELS[2], LG.CIRCLE_LABELS[3] }, chosen, nil, { [2] = true })
     P.foot:Lay()
 end
 

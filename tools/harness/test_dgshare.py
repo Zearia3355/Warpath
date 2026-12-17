@@ -64,6 +64,23 @@ class DgShare(unittest.TestCase):
         """)
         self.assertEqual(self.w.eval("ns.DgShare.Records('guild')['Morgrath Ash'].dg[289].kills"), 260)
 
+    def test_everyone_view_merges_each_player_once(self):
+        # test13 D6/K2: the Dungeons tab's Everyone tab: your characters, the
+        # guild's and your allies' records together; a guildmate who's also an
+        # ally counts once, and your own record wins over a shared copy of it
+        self.w.run("""
+            local me = ns.myFull or ns.myName
+            local copy = function() return ns.DgShare.Unpack(ns.DgShare.Pack(ns.gdb.dgChars[me])) end
+            ns.gdb.dgShared = { guild = { ["Morgrath Ash"] = copy(), [me] = copy() },
+                                allies = { ["Morgrath Ash"] = copy(), ["Shazzra Vale"] = copy() } }
+            local DG = ns.ChronDungeons
+            DG.state.who = "circles" H_all = DG.Gather()
+            DG.state.who = "me" H_me = DG.Gather()
+        """)
+        self.assertEqual(self.w.eval("H_all.dg[289].runs"), 3 * self.w.eval("H_me.dg[289].runs"),
+                         "you, Morgrath once, Shazzra")
+        self.assertEqual(self.w.eval("ns.ChronDungeons.WHO[5]"), "circles")
+
     def test_announce_sends_on_guild(self):
         self.w.run("ns.cfg.share = true ns.DgShare.Announce()")
         self.assertEqual(self.w.eval("ns.DgShare.stats.sent"), 1)
