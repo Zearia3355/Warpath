@@ -3,9 +3,8 @@
   columns  common | uncommon | rare | reach (not yet earned)
   rows     0 an upright sword (any other battleground) | 1 Arathi (five keeps in a ring) |
            2 a war banner (the every-field laurels, "*")
-  common    struck into the page: an inked double rim, a milled band of ticks, the emblem cut in ink, the
-            face a shade darker than the paper (it reads as a stamp, tone on tone)
-  uncommon  a rubric wax seal: an irregular poured edge, a pressed ring, the emblem raised in paler wax
+  common    a plain gilt coin, milled rim (beta b9: every earned laurel is gilt)
+  uncommon  the gilt coin with a rubric wax seal poured on its face, the emblem raised in paler wax
   rare      a gilt medal in a laurel wreath tied with a rubric ribbon
   reach     a faint broken ring and the emblem in outline
 Every cell: centre (32, 32); the face's radius is 21 px (R in Lua: drawn size = 64 * r / 21); the rare
@@ -98,16 +97,36 @@ def sprigs(d, c, r, n=4, L=4.4, W=1.6):
                     pts.append((x + math.cos(la) * L * t + math.sin(la) * w * 0.2, y + math.sin(la) * L * t - math.cos(la) * w * 0.2))
                 poly(d, pts)
 
+def gilt_disc(out, c, r):
+    """A gilt coin: dark-gold body with a bevelled rim, the face lit from the top left, a struck inner line."""
+    m = mask(); d = ImageDraw.Draw(m); disc(d, c, c, r + 0.4); body = finish(m, 0.25)
+    layer(out, shift(body, 1, 1), (40, 24, 6), 0.45); layer(out, body, GOLD_D)
+    m = mask(); d = ImageDraw.Draw(m); disc(d, c, c, r - 1.6); face = finish(m, 0.25)
+    layer(out, face, GOLD)
+    g = Image.linear_gradient("L").rotate(45, resample=Image.BICUBIC, expand=False).resize((OUT, OUT))
+    layer(out, ImageChops.multiply(ImageChops.invert(g), face).point(lambda v: int(v * 0.55)), GOLD_L)
+    return body
+
+def keyline(out, c, r):
+    """A dark ink keyline round a gilt coin: gilt under ~10 px goes pale on warm paper without one."""
+    m = mask(); d = ImageDraw.Draw(m); ring(d, c, c, r + 0.3, 1.5); layer(out, finish(m, 0.25), INK, 0.95)
+
 def common(kind):
+    """Earned, common (laurel polish, beta b9 B9: every earned laurel is gilt): a plain gilt coin in a dark
+    keyline, its rim milled with dark struck ticks. No wreath (that is the rare's) and no wax (the uncommon's).
+    AD 06:10Z: the first pass read paler than the ink stamp it replaced, so the rim and emblem are dark ink."""
     out = Image.new("RGBA", (OUT, OUT), (0, 0, 0, 0)); c = 32
-    m = mask(); d = ImageDraw.Draw(m); disc(d, c, c, FACE - 1); layer(out, finish(m), PAPER_D, 0.3)   # the face, a shade down
+    gilt_disc(out, c, FACE)
     m = mask(); d = ImageDraw.Draw(m)
-    ring(d, c, c, FACE - 1, 1.8); ring(d, c, c, FACE - 4.2, 0.8)
-    sprigs(d, c, FACE + 0.5)
-    m = finish(m, 0.3)
-    layer(out, shift(m, 0, 1), (236, 206, 150), 0.35); layer(out, m, FADED, 0.95)
-    m = mask(); d = ImageDraw.Draw(m); emblem(d, kind, c, c, 0.95); em = finish(m, 0.3)
-    layer(out, shift(em, 0, 1), (236, 206, 150), 0.4); layer(out, em, INK, 0.95)
+    for i in range(36):                                           # the milled edge: dark ticks in the rim
+        a = i * 2 * math.pi / 36
+        line(d, (c + (FACE - 3.4) * math.cos(a), c + (FACE - 3.4) * math.sin(a)),
+             (c + (FACE - 0.2) * math.cos(a), c + (FACE - 0.2) * math.sin(a)), 0.9)
+    layer(out, finish(m, 0.2), GOLD_D, 0.95)
+    m = mask(); d = ImageDraw.Draw(m); ring(d, c, c, FACE - 3.8, 1.2); layer(out, finish(m), INK, 0.8)
+    keyline(out, c, FACE)
+    m = mask(); d = ImageDraw.Draw(m); emblem(d, kind, c, c, 0.86); em = finish(m, 0.3)
+    layer(out, shift(em, -1, -1), GOLD_L, 0.7); layer(out, em, INK, 0.95)
     return out
 
 def wax_edge(rr, c, r, n=120):
@@ -119,17 +138,21 @@ def wax_edge(rr, c, r, n=120):
     return pts
 
 def uncommon(kind):
+    """Earned, uncommon: the gilt coin with a rubric wax seal poured on its face (every earned laurel is
+    gilt; the wax marks the rarer deed, the wreath the rarest)."""
     rr = random.Random(5 + kind); out = Image.new("RGBA", (OUT, OUT), (0, 0, 0, 0)); c = 32
-    m = mask(); d = ImageDraw.Draw(m); poly(d, wax_edge(rr, c, FACE + 0.8)); body = finish(m, 0.25)
-    layer(out, shift(body, 1, 1), (40, 20, 8), 0.35)                       # its shadow on the page
+    gilt_disc(out, c, FACE)
+    keyline(out, c, FACE)
+    W = FACE - 4.2                                                 # the wax, leaving a gilt bezel
+    m = mask(); d = ImageDraw.Draw(m); poly(d, wax_edge(rr, c, W)); body = finish(m, 0.25)
+    layer(out, shift(body, 1, 1), (60, 30, 8), 0.45)
     layer(out, body, RUB)
-    m = mask(); d = ImageDraw.Draw(m); ring(d, c, c, FACE - 3.4, 1.6); pr = finish(m)
-    layer(out, shift(pr, 0, -1), RUB_D, 0.8); layer(out, shift(pr, 0, 1), RUB_L, 0.6)   # the pressed ring
-    # sheen: lighter towards the top left
+    m = mask(); d = ImageDraw.Draw(m); ring(d, c, c, W - 3.0, 1.3); pr = finish(m)
+    layer(out, shift(pr, 0, -1), RUB_D, 0.8); layer(out, shift(pr, 0, 1), RUB_L, 0.55)   # the pressed ring
     sh = Image.radial_gradient("L").resize((C * 2, C * 2)).crop((C // 2 + 10, C // 2 + 10, C // 2 + 10 + C, C // 2 + 10 + C)).resize((OUT, OUT))
     sh = ImageChops.multiply(ImageChops.invert(sh), body).point(lambda v: int(v * 0.35))
     layer(out, sh, (214, 110, 80))
-    m = mask(); d = ImageDraw.Draw(m); emblem(d, kind, c, c, 0.9); em = finish(m, 0.3)
+    m = mask(); d = ImageDraw.Draw(m); emblem(d, kind, c, c, 0.8); em = finish(m, 0.3)
     layer(out, shift(em, 1, 1), RUB_D, 0.9); layer(out, em, (226, 150, 112), 0.95); layer(out, shift(em, -1, -1), (246, 200, 170), 0.25)
     return out
 
@@ -162,13 +185,7 @@ def rare(kind):
     poly(d, [(c - 6, c + FACE + 2), (c + 6, c + FACE + 2), (c + 7.5, c + FACE + 7), (c + 4, c + FACE + 5.2), (c, c + FACE + 6.4),
              (c - 4, c + FACE + 5.2), (c - 7.5, c + FACE + 7)])
     layer(out, finish(m, 0.25), RUB)
-    # the disc: gilt with a bevelled rim, lit from the top left
-    m = mask(); d = ImageDraw.Draw(m); disc(d, c, c, FACE + 0.4); body = finish(m, 0.25)
-    layer(out, shift(body, 1, 1), (40, 24, 6), 0.45); layer(out, body, GOLD_D)
-    m = mask(); d = ImageDraw.Draw(m); disc(d, c, c, FACE - 1.6); face = finish(m, 0.25)
-    layer(out, face, GOLD)
-    g = Image.linear_gradient("L").rotate(45, resample=Image.BICUBIC, expand=False).resize((OUT, OUT))
-    layer(out, ImageChops.multiply(ImageChops.invert(g), face).point(lambda v: int(v * 0.55)), GOLD_L)
+    gilt_disc(out, c, FACE)                                         # the disc: gilt, lit from the top left
     m = mask(); d = ImageDraw.Draw(m); ring(d, c, c, FACE - 3.6, 0.7); layer(out, finish(m), GOLD_D, 0.8)
     m = mask(); d = ImageDraw.Draw(m); emblem(d, kind, c, c, 0.88); em = finish(m, 0.3)
     layer(out, shift(em, -1, -1), GOLD_L, 0.7); layer(out, em, (92, 58, 14), 0.95)

@@ -1656,15 +1656,14 @@ local function RenderL(F)
             local hidden = l.hidden and not earned
             c.name:Set(hidden and "Hidden" or l.name, cx, cy + GL.name, GL.w, 15)
             -- the one being read: a rubric ring and its name in rubric, as the Tally's picked
-            -- base, so it never reads as an earned laurel's gilt (Joe, beta b9); round an
-            -- earned red seal the ring is gilt, since rubric would vanish on the wax. The
+            -- base, so it never reads as an earned laurel's gilt (Joe, beta b9). Every earned
+            -- medal has a gilt rim and a dark keyline now, so rubric shows on all of them. The
             -- ring is art (medal-arc.tga), not turned pieces, so it sits true in game.
             for _, fs in ipairs(c.name.strs) do Book.Color(fs, on and RUBRIC or earned and INK or FADED) end
             c.ring:SetShown(on)
             if on then
-                local seal = earned and tier == "uncommon"
                 BG.ArcCell(c.ring, 0, false, cx, cy, GL.r)
-                local cr, cg, cb = Book.RGB(seal and Book.GILT or RUBRIC)
+                local cr, cg, cb = Book.RGB(RUBRIC)
                 c.ring:SetVertexColor(cr, cg, cb, 0.95)
             end
             c.hot.key = l.key

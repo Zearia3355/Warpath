@@ -150,9 +150,10 @@ function BG.SetCrest(t, side, cx, cy, s, rel, ox, oy)
 end
 
 -- A laurel's medallion (round 6): the bare medallion per tier (Art/book/
--- medal.tga: common struck in ink; uncommon a rubric wax seal; rare gilt in
--- a laurel wreath; not yet earned a faint ring, its progress filling that
--- ring from the top (beta b9), drawn
+-- medal.tga; every earned laurel is gilt (beta b9): common a plain gilt coin
+-- in a dark keyline; uncommon gilt with a rubric wax seal; rare gilt in a
+-- laurel wreath; not yet earned a faint ring, its progress filling that
+-- ring from the top, drawn
 -- from Art/book/medal-arc.tga in the medal's own box so it stays centred)
 -- and over it the laurel's own emblem (Art/book/laurels.tga, one per laurel,
 -- white, tinted here by tier). tools/art/laurels.py draws both.
