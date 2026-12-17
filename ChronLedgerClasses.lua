@@ -12,12 +12,23 @@ local G = {
                 zero = 10, px = 20, foot = 12, footPx = 17, footLh = 21 },
     -- 3.8.5-test7: inside Book.SAFE / Book.FRAME (the tile at 84, the
     -- counts ending at 494; the sheet's frame 592-1002, its foot at 650)
-    foes = { y = 162, heads = 24, rows = 24, step = 26, gap = 22, tile = 98, name = 130, guild = 290, last = 462,
-             count = 494, guildRoom = 92, namePx = 17, px = 19, max = 6, nameGap = 8,
-             lvl = 278 },  -- 3.9.0: the level column's right edge (GUILD at 290)
-    who = { sheet = { 592, 146, 995, 650 }, win = { 594, 150, 993, 640 }, cord = { 986, 156, 634 },
-            first = 170, x0 = 602, x1 = 974, inset = 14, section = 26, lh = 24, after = 8,
-            labw = { 90, 180, 180 }, guildless = 190 },
+    -- 3.9.0 (test13 L7): the tables sit on a raised plate the height of
+    -- Who They Were's sheet (146-650), so the spread has one cardstock; the
+    -- columns move 10 px in from the plate's edges (S3). guildGap: a guild
+    -- ends this far before its row's date (L3: room by structure).
+    -- (art director: a name matters more than its guild, so the inset comes
+    -- out of GUILD and the name keeps the level diff's room)
+    foes = { y = 174, heads = 24, rows = 24, step = 26, gap = 22, tile = 108, name = 140, guild = 310, last = 458,
+             count = 490, guildGap = 10, namePx = 17, px = 19, max = 6, nameGap = 8,
+             lvl = 298,   -- 3.9.0: the level column's right edge (GUILD at 310)
+             plate = { 146, 650 }, note = 610, notePx = 15 },
+    -- win: 10 px inside the sheet at the top (S3; test13 L5: a scrolled
+    -- row was cut against the sheet's top rule). labw: each section's
+    -- label column at least; a longer label widens it up to labMax (L1:
+    -- "Thundertotem Waterhole" ran into its bar). labGap: label to bar.
+    who = { sheet = { 592, 146, 995, 650 }, win = { 594, 156, 993, 640 }, cord = { 986, 156, 634 },
+            first = 172, x0 = 602, x1 = 974, inset = 14, section = 26, lh = 24, after = 8,
+            labw = { 90, 180, 180 }, labMax = 236, labGap = 14 },
 }
 LG.CLASSES = G
 
@@ -180,7 +191,7 @@ end
 
 local function LayBlock(b, y, title, list, col, head)
     local g = G.foes
-    b.sub:Set(title, g.tile, y, LR)
+    b.sub:Set(title, g.tile, y, g.count)
     y = y + g.heads
     b.heads[1]:Set("FOE", g.name, y, "l")
     b.heads[2]:Set("GUILD", g.guild, y, "l")
@@ -195,19 +206,23 @@ local function LayBlock(b, y, title, list, col, head)
             LG.SetTile(r.tile, e.c, g.tile, y - 17, 22)
             r.name:Set(LG.Name(e.f) or e.n or "Unknown", e.c ~= "unknown" and e.c or nil, e.lv, g.name, y,
                 nil, g.lvl)
+            local day = e.last and LG.Day(e.last, "abbr")
             r.guild:SetShown(e.gu ~= nil)
             if e.gu then
-                Fit(r.guild, e.gu, "gari", 15, LR - g.guildRoom - g.guild)
+                -- the guild runs up to its own row's date (cut names show
+                -- whole in the row's tooltip, LG.FoeTip)
+                local dw = day and Book.Measure("gari", 15, day) or 0
+                Fit(r.guild, e.gu, "gari", 15, g.last - dw - g.guildGap - g.guild)
                 Put(r.guild, g.guild, y, "l")
             end
             r.last:SetShown(e.last ~= nil)
             if e.last then
-                Set(r.last, LG.Day(e.last, "abbr"))
+                Set(r.last, day)
                 Put(r.last, g.last, y, "r")
             end
             r.count:Set(e.count, g.count, y, "r")
             r.hot.f, r.hot.e = e.f, e
-            Book.Box(r.hot, g.tile, y - 19, LR, y + 6)
+            Book.Box(r.hot, g.tile, y - 19, g.count, y + 6)
             r.hot:Show()
             y = y + g.step
         else
@@ -263,12 +278,20 @@ local function BarRow(i)
 end
 
 -- rows: { label, n }; extra: { label, n } as a faded figure-only row.
-local function LayBars(k, y, rows, extra, labw, nonePlain)
+local function LayBars(k, y, rows, extra, labw)
     local w = G.who
     local ch, ox, oy = P5.sheet.child, w.win[1], w.win[2]
     local x0 = w.x0 + w.inset
     local maxn = 1
     for _, r in ipairs(rows) do maxn = math.max(maxn, r[2]) end
+    -- the extra row ("No guild", "unknown") is a row like the others: a bar
+    -- to its figure (test13 L4: "No guild 2" looked like the smallest)
+    if extra and extra[2] > 0 then maxn = math.max(maxn, extra[2]) end
+    -- the label column fits the longest label (L1), up to labMax
+    for _, r in ipairs(rows) do
+        labw = math.max(labw, math.ceil(Book.Measure("friz", 16, r[1])) + w.labGap)
+    end
+    labw = math.min(labw, w.labMax)
     local span = w.x1 - x0 - labw - 34
     local function Place(r, f) Book.Box(f, w.x0, y - 18, w.x1, y + 6, ch, ox, oy) P5.sheet:Add(f, y - 18 - oy, y + 6 - oy) end
     local any = extra and extra[2] > 0
@@ -287,7 +310,7 @@ local function LayBars(k, y, rows, extra, labw, nonePlain)
     for _, row in ipairs(rows) do
         k = k + 1
         local r = BarRow(k)
-        Set(r.label, row[1])
+        Fit(r.label, row[1], "friz", 16, labw - w.labGap)
         Put(r.label, x0, y, "l", ch, ox, oy)
         r.label:Show()
         r.italic:Hide()
@@ -302,11 +325,13 @@ local function LayBars(k, y, rows, extra, labw, nonePlain)
     if extra and extra[2] > 0 then
         k = k + 1
         local r = BarRow(k)
-        r.label:Hide() r.bar:Hide() r.num:Hide()
+        r.label:Hide() r.faded:Hide()
         Set(r.italic, extra[1])
         Put(r.italic, x0, y, "l", ch, ox, oy)
         r.italic:Show()
-        r.faded:Set(extra[2], x0 + (nonePlain or (labw + 10)), y, "l")
+        local ex = x0 + labw + math.floor(span * extra[2] / maxn)
+        r.bar:Set(x0 + labw, ex, y - 3)
+        r.num:Set(extra[2], ex + 26, y, "r")
         Place(r, r.frame)
         r.frame:Show()
         y = y + w.lh
@@ -351,7 +376,7 @@ local function LayWho(ctx)
         y = y + w.section
         if open then
             local d = data[i]
-            k, y = LayBars(k, y, d[1], d[2], w.labw[i], i == 3 and w.guildless or nil)
+            k, y = LayBars(k, y, d[1], d[2], w.labw[i])
             y = y + w.after
         end
     end
@@ -360,16 +385,33 @@ local function LayWho(ctx)
 end
 
 local function Build5(F)
-    P5 = { slain = Block(F.L), struck = Block(F.L) }
+    P5 = { plate = Book.Plate(F.L), slain = Block(F.L), struck = Block(F.L) }
+    P5.note = LG.Lines(F.L, G.foes.notePx, FADED)
     LG.CLASSES.P5 = P5
     LG.Heading(F.L, "Foes of Note", CX, LG.G.head.y)
     BuildWho(F.R)
 end
 
+-- Whom the second table's foes struck down (test13 L6: "Struck all six
+-- characters down" read as one foe killing all six). The Allies circle
+-- always holds your own characters too (docs/design/allies.md).
+local STRUCK = { guild = "the guild", allies = "you and your allies", all = "the guild and allies" }
+local function Struck(ctx)
+    if ctx.circle then return STRUCK[ctx.circle] or ctx.who end
+    if ctx.plural then return "your characters" end
+    return ctx.who
+end
+
 local function Render5(F, ctx)
-    local foes = ctx.s.foes or {}
-    local y = LayBlock(P5.slain, G.foes.y, "Slain most", foes.slain or {}, RUBRIC, "SLAIN")
-    LayBlock(P5.struck, y + G.foes.gap, "Struck " .. ctx.who .. " down", foes.struck or {}, INK, "TIMES")
+    local foes, g = ctx.s.foes or {}, G.foes
+    P5.plate:Column(g.plate[1], g.plate[2], "L")
+    local y = LayBlock(P5.slain, g.y, "Slain most", foes.slain or {}, RUBRIC, "SLAIN")
+    LayBlock(P5.struck, y + g.gap, "Struck " .. Struck(ctx) .. " down", foes.struck or {}, INK, "KILLS")
+    -- test13 L2: with no ally's fights in the log yet, the Allies view is
+    -- your own characters' and matches All characters row for row: say so
+    local note = ctx.circle == "allies" and not ctx.s.othersFought
+    P5.note:Set(note and "No ally has shared a fight yet, so these are your own characters' foes." or "",
+        CX, g.note, g.count - g.tile - 20, 19)
     LayWho(ctx)
 end
 

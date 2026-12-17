@@ -339,7 +339,10 @@ function LC.Build(circles)
     for _, b in ipairs(order) do
         local row = Row(A, b.o)
         local who = b.o.name
-        if b.fold then Fold(A, b.fold, row) end
+        -- 3.9.0 (test13 L2): whether anyone but your own characters adds a
+        -- fight, so the Allies view can say when it only holds yours
+        local theirs = not (Log.Mine and Log.Mine(b.o))
+        if b.fold then Fold(A, b.fold, row) if theirs then A.s.othersFought = true end end
         local seen, cover = {}, b.foldTo or {}
         for _, co in ipairs(b.list) do
             Row(A, co[2])
@@ -348,6 +351,7 @@ function LC.Build(circles)
                 if not seen[id] and not (cover[e.session] and e.num <= cover[e.session]) then
                     seen[id] = true
                     if not A.s.first or e.t < A.s.first then A.s.first = e.t end
+                    if theirs and (e.kind == "K" or e.kind == "D") then A.s.othersFought = true end
                     if e.kind == "K" then Kill(A, e, who, row)
                     elseif e.kind == "D" then Death(A, e, who, row)
                     elseif e.kind == "W" then Wilds(A, e, who) end

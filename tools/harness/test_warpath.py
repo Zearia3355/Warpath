@@ -7764,25 +7764,50 @@ class LedgerPages(unittest.TestCase):
         self.assertIsNone(self.wow.H.errors)
 
     def test_spread_5_geometry(self):
+        # 3.9.0 (test13 L7): the left tables on a raised plate (146-650, as
+        # the right sheet), the columns 10 px inside it; the inset came out of
+        # GUILD, not the name (art director)
         self.page(6)
         P = "ns.ChronLedger.CLASSES.P5"
-        self.near(self.rec(f"{P}.slain.sub.caps.letters[1]")["baseline"], 162, "Slain most")
+        self.assertEqual([round(v) for v in self.wow.eval(f"{{ unpack({P}.plate.rect) }}").values()], [96, 146, 502, 650])
+        self.near(self.rec(f"{P}.slain.sub.caps.letters[1]")["baseline"], 174, "Slain most")
         n = self.rec(f"{P}.slain.rows[1].name.name")
-        self.near(n["baseline"], 210, "first foe")
-        self.near(n["box"][0], 130, "foe name x")
-        self.assertLessEqual(self.rec(f"{P}.slain.rows[1].tile.parts[2]")["box"][2], 130 - 6, "the tile clear of the name")
-        self.assertEqual(self.wow.eval(f"{P}.slain.rows[1].name.name:GetText()"), "Bainekx Execute")
-        self.near(self.rec(f"{P}.slain.rows[1].guild")["box"][0], 290, "guild x")
-        self.near(self.rec(f"{P}.slain.rows[1].last")["box"][2], 462, "date right edge")
-        self.near(self.rec(f"{P}.slain.rows[1].count.fig.twin")["box"][2], 494, "count right edge")
-        self.near(self.rec(f"{P}.struck.sub.caps.letters[1]")["baseline"], 210 + 3 * 26 + 22, "Struck down")
-        self.near(self.rec(f"{P}.secs[1].caps.letters[1]")["baseline"], 170, "Their levels")
+        self.near(n["baseline"], 222, "first foe")
+        self.near(n["box"][0], 140, "foe name x")
+        self.assertLessEqual(self.rec(f"{P}.slain.rows[1].tile.parts[2]")["box"][2], 140 - 6, "the tile clear of the name")
+        self.near(self.rec(f"{P}.slain.rows[1].guild")["box"][0], 310, "guild x")
+        self.near(self.rec(f"{P}.slain.rows[1].last")["box"][2], 458, "date right edge")
+        self.near(self.rec(f"{P}.slain.rows[1].count.fig.twin")["box"][2], 490, "count right edge")
+        self.near(self.rec(f"{P}.struck.sub.caps.letters[1]")["baseline"], 222 + 3 * 26 + 22, "Struck down")
+        self.near(self.rec(f"{P}.secs[1].caps.letters[1]")["baseline"], 172, "Their levels")
         self.near(self.rec(f"{P}.secs[1].caps.letters[1]")["box"][0], 616, "section title x")
-        self.near(self.rec(f"{P}.bars[1].label")["baseline"], 196, "first level row")
+        self.near(self.rec(f"{P}.bars[1].label")["baseline"], 198, "first level row")
         self.assertEqual(self.wow.eval(f"{P}.bars[1].label:GetText()"), "60")
+        # test13 L5: the window 10 px inside the sheet's top
+        self.assertGreaterEqual(self.wow.eval(f"{P}.sheet.win[2]") - self.wow.eval(f"{P}.sheet.rect[2]"), 10)
         self.wow.run(f"{P}.secs[1]:GetScript('OnClick')({P}.secs[1])")
         self.paint()
-        self.near(self.rec(f"{P}.secs[2].caps.letters[1]")["baseline"], 170 + 26, "folding moves the next section up")
+        self.near(self.rec(f"{P}.secs[2].caps.letters[1]")["baseline"], 172 + 26, "folding moves the next section up")
+
+    def test_who_they_were_labels_clear_their_bars_and_every_row_has_one(self):
+        # test13 L1: "Thundertotem Waterhole" ran into its bar; L4: "No guild 2"
+        # had no bar, its figure at the bar's start, so it looked the smallest
+        self.wow.run("ns.ChronLedger.Invalidate() local s = ns.ChronLedger.Data(false) "
+                     "s.who.guilds = { ['Thundertotem Waterhole'] = 11, ['IYKYK'] = 3, none = 7 }")
+        self.page(6)
+        P = "ns.ChronLedger.CLASSES.P5"
+        rows = {}
+        for i in range(1, self.wow.eval(f"#{P}.bars") + 1):
+            if not self.wow.eval(f"{P}.bars[{i}].frame:IsShown()"):
+                continue
+            lab = self.wow.eval(f"{P}.bars[{i}].label:IsShown() and {P}.bars[{i}].label:GetText() or {P}.bars[{i}].italic:GetText()")
+            rows[lab] = i
+        for name, face in (("Thundertotem Waterhole", "label"), ("No guild", "italic")):
+            i = rows[name]
+            self.assertTrue(self.wow.eval(f"{P}.bars[{i}].bar.body:IsShown()"), name + " has a bar")
+            text = self.rec(f"{P}.bars[{i}].{face}")["box"]
+            bar = self.rec(f"{P}.bars[{i}].bar.body")["box"]
+            self.assertGreaterEqual(bar[0] - text[2], 6, name + " clear of its bar")
 
     def cause_tip(self, row):
         w = self.wow
