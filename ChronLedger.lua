@@ -538,6 +538,11 @@ function LG.Line(t, ax, ay, bx, by, w, rel, ox, oy)
     t:SetPoint("CENTER", rel or t:GetParent(), "TOPLEFT", Book.X((ax + bx) / 2, ox), Book.Y((ay + by) / 2, oy))
     t:SetRotation(-math.atan2(by - ay, bx - ax))
     t:Show()
+    -- a chart's line is content to the etching (style guide 6l)
+    if Book.EtchInk then
+        local h = w / 2
+        Book.EtchInk(t, ox == nil and oy == nil and { math.min(ax, bx) - h, math.min(ay, by) - h, math.max(ax, bx) + h, math.max(ay, by) + h } or nil)
+    end
 end
 
 -- A circle of n short turned pieces.

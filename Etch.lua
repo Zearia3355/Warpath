@@ -17,6 +17,11 @@
 --   sketch    a page's printed emblem (the Record's blades) sends scrollwork
 --             out from itself; a page with none gets a fleuron in its biggest
 --             bare circle (r 56 or more), one arm strong, the rest fainter
+--   charts    a chart drawn on the paper (bars, lollipop stems and dots,
+--             strips, wheels) is content, as writing is (style guide 6l):
+--             the ground calms behind it, and the fleuron keeps 12 px clear
+--             of it and never covers more than a third of the page's open
+--             paper; where it can't, it is left out
 --
 -- The art is Art/book/etch.tga and etch-run.tga (tools/art/etch.py). Clear
 -- paper is the page's own paper (book.tga, Book.Parchment) laid back over the
@@ -58,6 +63,9 @@ local E = {
     card = { fade = 5 },                        -- the etching slips under a card's edge
     block = { gx = 61, gy = 45 },               -- lines closer than this are one block of writing
     vig = { min = 56, max = 92, lean = 0.35, step = 4, keep = 8 },
+    -- the fleuron's ink round its centre, per unit of R (etch.tga vigL/vigR: x 46..289, y 71..310 of 336 x 400 at R 92)
+    vigInk = { -1.33, -1.41, 1.32, 1.20 },
+    chart = { keep = 12, share = 1 / 3, min = 3 },  -- 6l: 12 px clear of a chart; at most a third of the open paper
 }
 
 ---------------------------------------------------------------------------
@@ -87,6 +95,25 @@ function Book.Put(fs, x, y, align, rel, ox, oy)
         strings[fs] = nil
     end
     Book.EtchDirty()
+end
+
+-- Everything else laid on the canvas (Book.Box with no offset): a texture
+-- that isn't the book's own print, a card's part or a mark is a chart's
+-- ink (a bar, a stem, a dot, a strip, a wheel), read at Lay time (6l).
+-- Book.EtchInk(t, rect) records a texture placed some other way (a turned
+-- line, LG.Line); rect nil forgets it.
+local boxed = setmetatable({}, { __mode = "k" })
+function Book.EtchInk(t, r)
+    if r and not t.betch and t.GetObjectType and t:GetObjectType() == "Texture" then
+        boxed[t] = r
+    else
+        boxed[t] = nil
+    end
+end
+local box = Book.Box
+function Book.Box(t, x0, y0, x1, y1, rel, ox, oy)
+    box(t, x0, y0, x1, y1, rel, ox, oy)
+    Book.EtchInk(t, ox == nil and oy == nil and { x0, y0, x1, y1 } or nil)
 end
 
 -- Rules and heading ornaments printed beside the writing belong to it
@@ -154,9 +181,41 @@ local function Merge(rs, gx, gy)
     return out
 end
 
+-- As Merge, for the many small pieces of a chart: pairs closer than gx
+-- across and gy down join one group (union-find), and the groups' boxes
+-- are joined again until none are that close.
+local function Group(rs, gx, gy)
+    local out = rs
+    while true do
+        local n, up = #out, {}
+        for i = 1, n do up[i] = i end
+        local function root(i) while up[i] ~= i do up[i] = up[up[i]] i = up[i] end return i end
+        local joined = false
+        for i = 1, n do
+            local a = out[i]
+            for j = i + 1, n do
+                local b = out[j]
+                if math.max(a[1] - b[3], b[1] - a[3], 0) < gx and math.max(a[2] - b[4], b[2] - a[4], 0) < gy then
+                    local ri, rj = root(i), root(j)
+                    if ri ~= rj then up[rj] = ri joined = true end
+                end
+            end
+        end
+        if not joined then return out end
+        local box, list = {}, {}
+        for i = 1, n do
+            local r, k = out[i], root(i)
+            local b = box[k]
+            if not b then b = { r[1], r[2], r[3], r[4] } box[k] = b list[#list + 1] = b
+            else b[1], b[2], b[3], b[4] = math.min(b[1], r[1]), math.min(b[2], r[2]), math.max(b[3], r[3]), math.max(b[4], r[4]) end
+        end
+        out = list
+    end
+end
+
 -- The page's layout, by side: { text = lines, blocks, raised, emblems }
 local function Read()
-    local S = { L = { text = {}, raised = {}, emblems = {} }, R = { text = {}, raised = {}, emblems = {} } }
+    local S = { L = { text = {}, raised = {}, emblems = {}, charts = {} }, R = { text = {}, raised = {}, emblems = {}, charts = {} } }
     local spine = Book.GEO.spine
     for _, m in pairs(marks) do
         if m[3]:IsVisible() and m[2] then
@@ -173,6 +232,20 @@ local function Read()
     end
     local inks = {}
     for fs in pairs(strings) do inks[#inks + 1] = TextRect(fs) end
+    -- chart ink: a texture drawn on a page frame above the paper (not the
+    -- book's own BACKGROUND print and cards, not a control's art), showing,
+    -- not a soft shadow, not a mark, and wholly on one page
+    local charts = {}
+    local C = E.chart
+    for t, r in pairs(boxed) do
+        local w, h = r[3] - r[1], r[4] - r[2]
+        if not marks[t] and not t.bsoft and not t.bbox and w >= 1 and h >= 1 and (w >= C.min or h >= C.min)
+                and t:GetDrawLayer() ~= "BACKGROUND" and t:IsVisible() and (t:GetAlpha() or 1) > 0.05 then
+            local p = t:GetParent()
+            local kind = p and p:GetObjectType()
+            if kind ~= "Button" and kind ~= "CheckButton" then charts[#charts + 1] = r end
+        end
+    end
     for _, m in pairs(marks) do
         if m[1] == "ink" and m[3]:IsVisible() then inks[#inks + 1] = m[2] end
     end
@@ -191,6 +264,28 @@ local function Read()
                 t[#t + 1] = Grow(r, E.word.pad)
             end
         end
+    end
+    for _, r in ipairs(charts) do
+        local cx, cy = (r[1] + r[3]) / 2, (r[2] + r[4]) / 2
+        local side = cx < spine and "L" or "R"
+        local covered = false
+        for _, k in ipairs({ "raised", "emblems" }) do
+            for _, q in ipairs(S[side][k]) do
+                if Inside(cx, cy, Grow(q, 2)) then covered = true break end
+            end
+        end
+        local pg = E.page[side]
+        if not covered and r[1] >= pg[1] and r[2] >= pg[2] and r[3] <= pg[3] and r[4] <= pg[4] then
+            local P = S[side]
+            P.charts[#P.charts + 1] = r
+        end
+    end
+    -- a chart's pieces into one block (its bars, stems and dots), which then
+    -- gets calm paper behind it as a block of writing does
+    for _, side in ipairs({ "L", "R" }) do
+        local P = S[side]
+        P.charts = Group(P.charts, E.block.gx, E.block.gy)
+        for _, r in ipairs(P.charts) do P.text[#P.text + 1] = Grow(r, E.word.pad) end
     end
     for _, side in ipairs({ "L", "R" }) do
         local P = S[side]
@@ -337,6 +432,54 @@ local function Bare(P, side)
     return bx, by, br
 end
 
+-- The page's open paper (px²): the open rect less its cards and the calm
+-- paper round its writing and charts.
+local function OpenArea(P, side)
+    local O, step = E.open[side], 8
+    local obs = {}
+    for _, r in ipairs(P.raised) do obs[#obs + 1] = r end
+    for _, r in ipairs(P.blocks) do obs[#obs + 1] = Grow(r, E.calm.dx, E.calm.dy) end
+    local n = 0
+    for y = O[2] + step / 2, O[4], step do
+        for x = O[1] + step / 2, O[3], step do
+            local free = true
+            for _, r in ipairs(obs) do if Inside(x, y, r) then free = false break end end
+            if free then n = n + 1 end
+        end
+    end
+    return n * step * step
+end
+
+-- The fleuron's ink box at (x, y), radius R
+local function VigInk(x, y, R)
+    local I = E.vigInk
+    return { x + I[1] * R, y + I[2] * R, x + I[3] * R, y + I[4] * R }
+end
+
+local function Meets(a, b)
+    return a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4]
+end
+
+-- Style guide 6l: the biggest R (from r down to vig.min) at which the
+-- fleuron's ink keeps 12 px clear of every chart and its body (the disc of
+-- radius R) covers no more than a third of the open paper; nil if none.
+local function VigFit(P, side, x, y, r)
+    local C, V = E.chart, E.vig
+    local open = OpenArea(P, side)
+    local R = math.min(r, V.max)
+    while R >= V.min do
+        local ink = VigInk(x, y, R)
+        local ok = true
+        for _, c in ipairs(P.charts) do
+            if Meets(ink, Grow(c, C.keep)) then ok = false break end
+        end
+        -- its body (the round clearing of radius R; the arms fade out past it)
+        if ok then ok = math.pi * R * R <= C.share * open end
+        if ok then return R end
+        R = R - V.step
+    end
+end
+
 ---------------------------------------------------------------------------
 -- The layers, on the book frame between the paper (sublevel -6) and the
 -- spine columns (Book.Dress, 1); cards, text and controls are all on the
@@ -412,8 +555,8 @@ function Etch:Lay()
             end
         else
             local x, y, r = Bare(P, side)
-            if x and r >= E.vig.min then
-                local R = math.min(r, E.vig.max)
+            local R = x and r >= E.vig.min and VigFit(P, side, x, y, r)
+            if R then
                 Hole(self.gclear, x, y, R)
                 local k, q = R / Sp.R, Sp[side == "L" and "vigL" or "vigR"]
                 Art(self.runs, E.file, q[1], q[2], Sp.w, Sp.h, x - Sp.w / 2 * k, y - Sp.h / 2 * k, false, false, k, E.page[side])
