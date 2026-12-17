@@ -5868,7 +5868,18 @@ class RealData(unittest.TestCase):
         wow = Wow(saved=path, saved_global=self.account, player={"name": path.parents[1].name.split("-")[0]})
         old = {k: wow.eval(f"WarpathGlobal.cfg and WarpathGlobal.cfg.layers and WarpathGlobal.cfg.layers.{k}")
                for k in ("runs", "shared", "flights", "guildMarks")}
+        reset = wow.eval("WarpathGlobal.cfg and WarpathGlobal.cfg.mapReset") != wow.eval("ns.C.MAP_RESET")
         wow.login(settle=5)
+        if reset:
+            # 3.9.0 (Joe 2026-12-17): an account that hasn't had the 3.9 reset gets every layer
+            # set to the new defaults once, so nothing is copied from the old split here
+            for name in wow.eval("(function() local o = {} for _, n in ipairs(ns.C.LAYERS) do o[#o + 1] = n end return table.concat(o, ' ') end)()").split():
+                want = not wow.eval(f"ns.C.LAYER_OFF and ns.C.LAYER_OFF.{name} or false")
+                if wow.eval(f"ns.C.LAYER_HIDDEN and ns.C.LAYER_HIDDEN.{name} or false"):
+                    want = False
+                self.assertIs(wow.eval(f"ns.cfg.layers.{name}"), want, name)
+            self.assertEqual(wow.eval("ns.cfg.mapReset"), wow.eval("ns.C.MAP_RESET"))
+            return
         if old["flights"] is None and old["runs"] is not None:
             self.assertIs(wow.eval("ns.cfg.layers.flights"), old["runs"])
             self.assertIs(wow.eval("ns.cfg.layers.spirits"), old["runs"])
