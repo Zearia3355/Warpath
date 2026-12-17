@@ -1,14 +1,14 @@
 -- Warpath: the chronicle's Ledger tab (3.8.5)
 -- Seven spreads, as docs/design/chronicle-ledger.md sets them. This file is
 -- the frame they share: the footer (the game's page-turn arrows with the
--- neighbouring spreads' names, "page N of 7", the account toggle), the
+-- neighbouring spreads' names, "page N of 8", the account toggle), the
 -- navigation and its memory, the figures (Ledger.Stats or Ledger.Account),
 -- and the drawing pieces every spread uses. Each spread is its own file
 -- (ChronLedgerTally, ChronLedgerHours, ChronLedgerClasses, ChronLedgerLands,
 -- ChronLedgerWilds), registers in ChronLedger.spreads[n] and is built the
 -- first time it's turned to. Page 0 is the contents (3.9.0,
 -- ChronLedgerContents): front matter, unnumbered, so the chapters keep
--- "page N of 7".
+-- "page N of 8".
 --
 -- Every position is the spec's, in render px on the 1092x748 design canvas
 -- (Book.X/Y convert); each spread keeps its numbers as data (GEOMETRY),
@@ -46,8 +46,9 @@ local G = {
     only = { px = 16, at = { 793, 664 } },
 }
 LG.G = G
-LG.NAMES = { "The Tally", "The Hours", "The Classes", "My Lands", "The Foes", "The Wilds", "The Guild" }
-LG.GUILD = 7       -- the spread the account view doesn't apply to
+LG.NAMES = { "The Tally", "The Hours", "The Classes", "My Lands", "My Travels", "The Foes", "The Wilds", "The Guild" }
+LG.TRAVELS_N = 5   -- My Travels: this character only
+LG.GUILD = 8       -- the spread the account view doesn't apply to
 -- The circles' switch (3.9.0, docs/design/allies.md): Guild / Allies /
 -- All, on every spread that can answer them (step 4 turned it on).
 LG.CIRCLES = { "guild", "allies", "all" }
@@ -869,6 +870,8 @@ local function Can(n, view)
     -- the contents answer your character or all of them; a circle's choice
     -- is kept for the chapter you open
     if n == 0 then return view == "me" or view == "account" end
+    -- My Travels is this character's roads and deeds only (3.9.0)
+    if n == LG.TRAVELS_N then return view == "me" end
     if view == "me" or view == "account" then return n ~= LG.GUILD end
     -- the Allies page is the allies list: always there, sharing or not (3.9.0)
     if n == LG.GUILD and view == "allies" then return true end
@@ -888,6 +891,7 @@ local function View(n)
     local v = state.circle or (state.account and "account" or "me")
     if Can(n, v) then return v end
     if n == LG.GUILD then return "guild" end
+    if n == LG.TRAVELS_N then return "me" end
     return state.account and "account" or "me"
 end
 LG.View = View

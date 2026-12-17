@@ -2506,13 +2506,21 @@ local function Draw(scene)
     for i = #shimmer, 1, -1 do shimmer[i] = nil end
     for i = #twinkle, 1, -1 do twinkle[i] = nil end
 
-    DrawHaze(D, scene)
-    if L.roads then DrawGround(D, scene) end
-    if L.runs or L.flights then DrawRuns(D, scene) end
-    if L.recent then DrawToday(D, scene) end
-    DrawMarks(D, scene)
+    -- 3.9.0: the Atlas (AtlasMap.lua), your travel in ink, is a mode you
+    -- open: while it's on, the trail, haze, pins and the rest step aside
+    local atlas = L.atlas and scene ~= EMPTY and ns.AtlasMap
+    if ns.AtlasMap then ns.AtlasMap.Draw(overlay, atlas and D or nil, scene) end
+    if not atlas then
+        DrawHaze(D, scene)
+        -- the gilt roads (3.7.12 to 3.8.x): retired by the Atlas in 3.9.0, off
+        -- for everyone (Events.lua); kept drawable for the tests until removed
+        if L.roads then DrawGround(D, scene) end
+        if L.runs or L.flights then DrawRuns(D, scene) end
+        if L.recent then DrawToday(D, scene) end
+        DrawMarks(D, scene)
+    end
     -- spirit healers, a layer of their own (3.8.5); zone maps only
-    ns.Spirits.Draw(overlay, L.spirits and scene.viewed or nil, MapScale())
+    ns.Spirits.Draw(overlay, (L.spirits and not atlas) and scene.viewed or nil, MapScale())
     if ns.ZoneStanding then ns.ZoneStanding(D.standing) end
 
     for i = D.nl + 1, #lines do lines[i]:Hide() end
@@ -2591,4 +2599,5 @@ ns.Redraw = Redraw
 ns.UpdateTail = UpdateTail
 ns.RescalePins = RescalePins
 ns.SetupMap = SetupMap
+ns.MapProj = Proj
 ns.replay = replay

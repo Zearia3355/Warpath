@@ -150,7 +150,7 @@ end
 LG.spreads[3] = { Build = Build3, Render = Render3, only = { 793, 664 } }
 
 ---------------------------------------------------------------------------
--- Spread 5, left: Foes of Note
+-- Spread 6, left: Foes of Note
 ---------------------------------------------------------------------------
 
 local P5
@@ -217,7 +217,7 @@ local function LayBlock(b, y, title, list, col, head)
 end
 
 ---------------------------------------------------------------------------
--- Spread 5, right: Who They Were, on a sheet with folding sections
+-- Spread 6, right: Who They Were, on a sheet with folding sections
 ---------------------------------------------------------------------------
 
 local SECTIONS = { "Their levels", "Their races", "Guilds humbled" }
@@ -371,4 +371,4 @@ local function Render5(F, ctx)
     LayWho(ctx)
 end
 
-LG.spreads[5] = { Build = Build5, Render = Render5, only = { 299, 640 } }
+LG.spreads[6] = { Build = Build5, Render = Render5, only = { 299, 640 } }

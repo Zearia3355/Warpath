@@ -36,6 +36,7 @@ Spirits.lua
 Campaign.lua
 DungeonLore.lua
 Deeds.lua
+Atlas.lua
 ReplayPlan.lua
 Chronicler.lua
 CampShare.lua
@@ -48,6 +49,7 @@ Zone.lua
 Map.lua
 MapButton.lua
 ReplayDraw.lua
+AtlasMap.lua
 ReplayHud.lua
 Replay.lua
 Minimap.lua
@@ -62,6 +64,7 @@ ChronLedgerTally.lua
 ChronLedgerHours.lua
 ChronLedgerClasses.lua
 ChronLedgerLands.lua
+ChronLedgerTravels.lua
 ChronLedgerWilds.lua
 ChronLedgerContents.lua
 ChronAllies.lua

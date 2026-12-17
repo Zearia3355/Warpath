@@ -106,6 +106,10 @@ local NEW_IN = {
     "/warpath replay plays it too; add hours for the last few.",
     "Up close, each zone shows its own map.",
     "The map's Replay button stays; hide it as a layer.",
+    "## The Atlas",
+    "The gilt roads are gone. The Atlas layer inks your travel instead.",
+    "It shows the dungeons you run and the lands you travel most.",
+    "The Ledger's My Travels: each land's miles, runs and deeds.",
     "## Sharing a campaign",
     "Share now posts a link: friends with Warpath click it to get it.",
     "The whole campaign comes, its replay included.",
@@ -193,7 +197,7 @@ end
 
 local function Defaults()
     local d = { layers = {}, shot = {}, grudge = {} }
-    for _, name in ipairs(C.LAYERS) do d.layers[name] = true end
+    for _, name in ipairs(C.LAYERS) do d.layers[name] = not (C.LAYER_OFF and C.LAYER_OFF[name]) end
     for k, v in pairs(C.SHOT_DEFAULTS) do d.shot[k] = v end
     for k, v in pairs(C.CFG_DEFAULTS) do d[k] = v end
     for k, v in pairs(C.GRUDGE_DEFAULTS) do d.grudge[k] = v end
@@ -260,7 +264,7 @@ local SPEC = {
         { "topic", "Layers" },
         { "layer", "layers.battle", nil, "where fighting happened" },
         { "layer", "guildHaze", "with guildmates' fighting", indent = 24, when = Both(Shared, On("layers.battle")) },
-        { "layer", "layers.roads", nil, "the ways you travel most" },
+        { "layer", "layers.atlas", nil, "your travel, etched in ink" },
         { "layer", "layers.recent" },
         { "radios", "trailMin", "kept for", TRAIL, indent = 24, when = On("layers.recent") },
         { "layer", "layers.runs" },

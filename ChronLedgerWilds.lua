@@ -1,4 +1,4 @@
--- Warpath: the Ledger's sixth and seventh spreads (3.8.5):
+-- Warpath: the Ledger's seventh and eighth spreads (3.8.5; one on since 3.9.0's My Travels):
 -- The Wilds | Where the Wilds Strike (F6), The Guild's War | The Guild's
 -- Lands (F7). docs/design/chronicle-ledger.md, spreads 6 and 7; restyled
 -- for 3.8.5-test7 to the approved mocks (review2 ledger rounds 12 and 13):
@@ -133,7 +133,7 @@ local function Pool(list, i, make)
 end
 
 ---------------------------------------------------------------------------
--- Spread 6: The Wilds | Where the Wilds Strike
+-- Spread 7: The Wilds | Where the Wilds Strike
 ---------------------------------------------------------------------------
 
 local P6
@@ -457,10 +457,10 @@ local function Render6(F, ctx)
     end
 end
 
-LG.spreads[6] = { Build = Build6, Render = Render6, only = { 793, 648 } }
+LG.spreads[7] = { Build = Build6, Render = Render6, only = { 793, 648 } }
 
 ---------------------------------------------------------------------------
--- Spread 7: The Guild's War | The Guild's Lands (this character only)
+-- Spread 8: The Guild's War | The Guild's Lands (this character only)
 ---------------------------------------------------------------------------
 
 local P7
@@ -781,4 +781,4 @@ local function Render7(F, ctx)
         or "Every guildmate's war, as the guild's log holds it.", RCX, gl.line, LG.LINE_W, 18)
 end
 
-LG.spreads[7] = { Build = Build7, Render = Render7 }
+LG.spreads[8] = { Build = Build7, Render = Render7 }

@@ -27,7 +27,7 @@ local function State(v) return v and "|cff40ff40on|r" or "|cffff4030off|r" end
 
 -- Typed layer names to saved keys. "guild" switches both guildmates' layers
 -- (one layer before 3.8.5).
-local LAYER_KEYS = { battle = "battle", heat = "battle", haze = "battle", roads = "roads", trail = "recent", recent = "recent", runs = "runs",
+local LAYER_KEYS = { battle = "battle", heat = "battle", haze = "battle", roads = "atlas", atlas = "atlas", travels = "atlas", trail = "recent", recent = "recent", runs = "runs",
     flights = "flights", spirits = "spirits", healers = "spirits",
     marks = "marks", pins = "marks", sightings = "sightings", guildpins = "guildMarks", guildsightings = "guildSights",
     replay = "replay",

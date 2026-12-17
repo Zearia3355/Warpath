@@ -154,8 +154,10 @@ f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
             end)
             if not okSplit then Print("couldn't split the map layers for 3.8.5: " .. tostring(errSplit)) end
             for _, name in ipairs(C.LAYERS) do
-                if cfg.layers[name] == nil then cfg.layers[name] = true end
+                if cfg.layers[name] == nil then cfg.layers[name] = not (C.LAYER_OFF and C.LAYER_OFF[name]) end
             end
+            -- 3.9.0: the gilt roads are retired; the Atlas replaces them
+            cfg.layers.roads = false
             -- 3.5: today's trail length, from this character's old half-life.
             if cfg.trailHours == nil then
                 local want, best = (db.recentHours or 3) * C.LOG2_5, 7
@@ -188,8 +190,9 @@ f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
                 local ok, err = pcall(function()
                     local changed = cfg.trailMin ~= C.CFG_DEFAULTS.trailMin or not cfg.guildHaze
                     for _, name in ipairs(C.LAYERS) do
-                        if not cfg.layers[name] then changed = true end
-                        cfg.layers[name] = true
+                        local on = not (C.LAYER_OFF and C.LAYER_OFF[name])
+                        if cfg.layers[name] ~= on then changed = true end
+                        cfg.layers[name] = on
                     end
                     cfg.guildHaze = true
                     cfg.trailMin = C.CFG_DEFAULTS.trailMin

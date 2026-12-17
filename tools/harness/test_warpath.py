@@ -73,9 +73,13 @@ class Settings(unittest.TestCase):
 
     def test_upgrade_turns_every_layer_on_and_sets_the_trail(self):
         wow = self.upgraded()
-        for name in ("battle", "roads", "recent", "runs", "marks", "sightings", "shared"):
+        for name in ("battle", "recent", "runs", "marks", "sightings", "shared"):
             with self.subTest(layer=name):
                 self.assertTrue(wow.eval(f"ns.cfg.layers.{name}"))
+        # 3.9.0: the gilt roads are retired, and the Atlas that replaced them
+        # is a view you open
+        self.assertFalse(wow.eval("ns.cfg.layers.roads"))
+        self.assertFalse(wow.eval("ns.cfg.layers.atlas"))
         self.assertTrue(wow.eval("ns.cfg.guildHaze"))
         self.assertEqual(wow.eval("ns.cfg.trailMin"), 720)
         self.assertTrue(wow.eval("ns.S.mapWasReset"))
@@ -561,8 +565,8 @@ class SettingsTab(unittest.TestCase):
         self.click(wow, "Announce on screen")
         self.assertFalse(wow.eval("ns.cfg.announce"))
         wow = self.opened("map")
-        self.click(wow, "Roads")
-        self.assertFalse(wow.eval("ns.cfg.layers.roads"))
+        self.click(wow, "Atlas of your travels")
+        self.assertTrue(wow.eval("ns.cfg.layers.atlas"), "3.9.0: the Atlas starts off")
 
     def test_rows_grey_out_when_they_do_nothing(self):
         wow = self.opened("guild")
@@ -575,11 +579,11 @@ class SettingsTab(unittest.TestCase):
 
     def test_restore_defaults_resets_only_the_open_section(self):
         wow = self.opened("map")
-        wow.run("ns.cfg.runHours = 6 ns.cfg.flightHours = 48 ns.cfg.layers.roads = false ns.cfg.sound = false")
+        wow.run("ns.cfg.runHours = 6 ns.cfg.flightHours = 48 ns.cfg.layers.atlas = true ns.cfg.sound = false")
         wow.run("ns.Settings.Restore()")
         self.assertEqual(wow.eval("ns.cfg.runHours"), 24)
         self.assertEqual(wow.eval("ns.cfg.flightHours"), 24)
-        self.assertTrue(wow.eval("ns.cfg.layers.roads"))
+        self.assertFalse(wow.eval("ns.cfg.layers.atlas"), "the Atlas is a view you open")
         self.assertFalse(wow.eval("ns.cfg.sound"), "sound is an Alerts setting")
 
     def test_the_minimap_right_click_opens_settings(self):
@@ -3278,7 +3282,7 @@ class BookSafe(unittest.TestCase):
         wow.run("ns.Chronicle.Open(false, 'ledger')")
         S = self.safe(wow)
         for acct in ("false", "true"):
-            for p in range(1, 8):
+            for p in range(1, 9):
                 conts = (1414, 1415) if p == 4 else (None,)
                 for cont in conts:
                     pick = f"ns.ChronLedger.state.cont = {cont} ns.ChronLedger.state.land = nil " if cont else ""
@@ -3330,15 +3334,15 @@ class BookSafe(unittest.TestCase):
                 rule = rec(f"{row}.rule")
                 if rule and ev(f"{row}.rule:IsShown()"):
                     self.assertGreaterEqual(q["ink"][0] - rule["box"][2], 10, f"{row}: air between the rule and the value")
-        elif p in (6, 7):
+        elif p in (7, 8):
             # a fitted frame shows no scroll bar while its rows fit it
-            fs = "ns.ChronLedger.WILDS." + ("P6.causes" if p == 6 else "P7.roster")
+            fs = "ns.ChronLedger.WILDS." + ("P6.causes" if p == 7 else "P7.roster")
             if ev(f"{fs}.cur"):
-                g = "ns.ChronLedger.WILDS." + ("wilds" if p == 6 else "guild")
+                g = "ns.ChronLedger.WILDS." + ("wilds" if p == 7 else "guild")
                 rows = (ev(f"#ns.ChronLedger.Data({'true' if account else 'false'}).wilds.causes")
                         + (1 if ev(f"(ns.ChronLedger.Data({'true' if account else 'false'}).wilds.unrecorded or 0) > 0") else 0)
-                        if p == 6 else ev("#(ns.ChronLedger.Data(false).guild.mates or {})"))
-                if p == 7 and not ev("ns.ChronLedger.WILDS.P7.inner[1]:IsShown()"):
+                        if p == 7 else ev("#(ns.ChronLedger.Data(false).guild.mates or {})"))
+                if p == 8 and not ev("ns.ChronLedger.WILDS.P7.inner[1]:IsShown()"):
                     return
                 self.assertEqual(bool(ev(f"{fs}.cur.bar:IsShown()")), rows > ev(f"{g}.max"),
                                  f"the bar with {rows} rows")
@@ -6402,14 +6406,14 @@ class SettingsPage(unittest.TestCase):
 
     def test_restore_defaults_asks_first(self):
         P = self.P
-        self.wow.run("ns.cfg.layers.roads = false")
+        self.wow.run("ns.cfg.layers.atlas = true")
         self.hover(f"{P}.restore", "OnClick")
         shown = self.wow.H.popups
         self.assertEqual(shown[len(shown)]["which"], "WARPATH_RESTORE")
         self.assertEqual(shown[len(shown)]["text1"], "Map")
-        self.assertFalse(self.wow.eval("ns.cfg.layers.roads"), "nothing reset before the answer")
+        self.assertTrue(self.wow.eval("ns.cfg.layers.atlas"), "nothing reset before the answer")
         self.wow.run("StaticPopupDialogs.WARPATH_RESTORE.OnAccept()")
-        self.assertTrue(self.wow.eval("ns.cfg.layers.roads"))
+        self.assertFalse(self.wow.eval("ns.cfg.layers.atlas"))
         # 3.8.5-test7: the game's red button (its own highlight on hover)
         self.assertEqual(self.wow.eval(f"{P}.restore:GetText()"), "Restore defaults")
 
@@ -7364,11 +7368,11 @@ class LedgerPages(unittest.TestCase):
         count = self.rec(f"{F}.count")
         # 3.9.0 (footer inside the etched margin): centred on the page axis, unless that would crowd the
         # next arrow's name, which the 6d inset moved toward the spine; then it gives way, keeping the air
-        self.near((count["ink"][0] + count["ink"][2]) / 2, 793, "page N of 7 on the page axis", tol=4)
+        self.near((count["ink"][0] + count["ink"][2]) / 2, 793, "page N of 8 on the page axis", tol=4)
         self.assertGreaterEqual(nxt["box"][0] - count["ink"][2], 8, "the count keeps clear of the next arrow's name")
-        self.near(count["baseline"], 682, "page N of 7")
+        self.near(count["baseline"], 682, "page N of 8")
         # 3.9.0: "Contents" after the count, a link back to the contents
-        self.assertIn("page 2 of 7", self.wow.eval(f"{F}.count:GetText()"))
+        self.assertIn("page 2 of 8", self.wow.eval(f"{F}.count:GetText()"))
         self.assertIn("Contents", self.wow.eval(f"{F}.count:GetText()"))
         # 3.9.0 (Joe's pick "A", 2026-12-16): one row of view tabs hung under
         # the book: yours left of the spine, the circles right of it;
@@ -7403,15 +7407,15 @@ class LedgerPages(unittest.TestCase):
         ev = self.wow.eval
         # 3.9.0: page 1's left arrow turns back to the contents (page 0)
         self.assertEqual(ev(f"{F}.prev.label:GetText()"), "Contents", "page 1's left arrow names the contents")
-        for n in range(2, 8):
+        for n in range(2, 9):
             self.wow.run(f"{F}.next:GetScript('OnClick')({F}.next)")
             self.assertEqual(ev("ns.ChronLedger.state.page"), n)
-        self.assertFalse(ev(f"{F}.next:IsShown()"), "page 7 has no right arrow")
+        self.assertFalse(ev(f"{F}.next:IsShown()"), "page 8 has no right arrow")
         self.wow.run(f"{F}.prev:GetScript('OnClick')({F}.prev)")
-        self.assertEqual(ev("ns.ChronLedger.state.page"), 6)
+        self.assertEqual(ev("ns.ChronLedger.state.page"), 7)
         # closing and opening again keeps the spread (memory only)
         self.wow.run("ns.Chronicle.Hide() ns.Chronicle.Open(false, 'ledger')")
-        self.assertEqual(ev("ns.ChronLedger.state.page"), 6)
+        self.assertEqual(ev("ns.ChronLedger.state.page"), 7)
         self.assertIsNone(self.wow.H.errors)
 
     def test_the_account_toggle_and_the_guild_spread(self):
@@ -7425,7 +7429,7 @@ class LedgerPages(unittest.TestCase):
         self.assertTrue(ev(f"{F}.only:IsShown()"))
         self.assertIn("Only Lethality has opened the chronicle since", ev(f"{F}.only:GetText()"))
         # the Guild spread is this character's own
-        self.page(7)
+        self.page(8)
         self.assertEqual(ev(f"{F}.all.how"), "dead")
         self.assertFalse(ev(f"{F}.only:IsShown()"))
         self.assertIn("Plains Stomper", self.texts())
@@ -7521,7 +7525,7 @@ class LedgerPages(unittest.TestCase):
         ev, run = self.wow.eval, self.wow.run
         F = "ns.ChronLedger.Frames()"
         run("ns.ChronLedger.state.account = true")
-        self.page(7)
+        self.page(8)
         a, me = f"{F}.all", f"{F}.me"
         self.assertFalse(ev(f"{a}:IsEnabled()"), "greyed")
         self.assertFalse(ev(f"{a}:IsMouseEnabled()"), "no hover, no click")
@@ -7708,7 +7712,7 @@ class LedgerPages(unittest.TestCase):
         self.assertIsNone(self.wow.H.errors)
 
     def test_spread_5_geometry(self):
-        self.page(5)
+        self.page(6)
         P = "ns.ChronLedger.CLASSES.P5"
         self.near(self.rec(f"{P}.slain.sub.caps.letters[1]")["baseline"], 162, "Slain most")
         n = self.rec(f"{P}.slain.rows[1].name.name")
@@ -7741,7 +7745,7 @@ class LedgerPages(unittest.TestCase):
         w.run("local t = time({ year = 2026, month = 12, day = 12, hour = 19, min = 14 }) "
               "table.insert(WarpathDB.maps[1448].marks, { 0.5, 0.5, t, 'death', how = 'beast', cause = \"Chol'aruk\", "
               "ct = 'Humanoid', clv = 52, ccl = 'elite', pl = 'Jaedenar', my = 51 }) ns.ChronLedger.Invalidate()")
-        self.page(6)
+        self.page(7)
         self.assertIn("humanoid", self.texts(), "the creature's own type, not 'beast'")
         tip = self.cause_tip(1)
         self.assertEqual(tip[0], "Chol'aruk")
@@ -7752,13 +7756,13 @@ class LedgerPages(unittest.TestCase):
         self.assertEqual(tip[-1], "Lethality was level 51")
 
     def test_hovering_not_recorded_says_why(self):
-        self.page(6)
+        self.page(7)
         tip = self.cause_tip(1)
         self.assertEqual(tip[0], "Not recorded")
         self.assertIn("3.8.5", tip[1])
 
     def test_spread_6_and_7_geometry(self):
-        self.page(6)
+        self.page(7)
         P = "ns.ChronLedger.WILDS.P6"
         ev = self.wow.eval
         self.near(self.rec(f"{P}.fig")["baseline"], 200, "the wilds' figure")
@@ -7783,7 +7787,7 @@ class LedgerPages(unittest.TestCase):
         self.assertLessEqual(fig["ink"][3], 222 - 8 - 2, "the caption clear of the 34")
         self.near(self.rec(f"{P}.landRows[1].name")["baseline"], 192, "first wilds land")
         self.assertIn("The wilds take Lethality most often at seven in the evening.", self.texts())
-        self.page(7)
+        self.page(8)
         P = "ns.ChronLedger.WILDS.P7"
         self.near(self.rec(f"{P}.kicker.caps.letters[1]")["baseline"], 156, "the guild's kicker")
         n = self.rec(f"{P}.roster.cur.rows[1].name.name")
@@ -7826,7 +7830,8 @@ class LedgerPages(unittest.TestCase):
     def test_the_only_line_clears_everything_on_every_spread(self):
         F = "ns.ChronLedger.Frames()"
         self.wow.run("ns.ChronLedger.state.account = true")
-        for n in range(1, 7):
+        # My Travels (5) is this character's own: no account view, no line
+        for n in (1, 2, 3, 4, 6, 7):
             with self.subTest(page=n):
                 self.page(n)
                 only = self.rec(f"{F}.only")
@@ -7842,9 +7847,9 @@ class LedgerPages(unittest.TestCase):
         wow.run(LEDGER_SEED)
         wow.run("ns.ChronLedger.state.page = 1 ns.ChronLedger.state.account = false ns.Chronicle.Open(false, 'ledger')")
         pairs = {4: [("ns.ChronLedger.LANDS.P.heads[1]", "ns.ChronLedger.LANDS.P.heads[2]")],
-                 5: [("ns.ChronLedger.CLASSES.P5.slain.heads[3]", "ns.ChronLedger.CLASSES.P5.slain.heads[4]"),
+                 6: [("ns.ChronLedger.CLASSES.P5.slain.heads[3]", "ns.ChronLedger.CLASSES.P5.slain.heads[4]"),
                      ("ns.ChronLedger.CLASSES.P5.struck.heads[3]", "ns.ChronLedger.CLASSES.P5.struck.heads[4]")],
-                 7: [("ns.ChronLedger.WILDS.P7.roster.cur.heads[1]", "ns.ChronLedger.WILDS.P7.roster.cur.heads[2]"),
+                 8: [("ns.ChronLedger.WILDS.P7.roster.cur.heads[1]", "ns.ChronLedger.WILDS.P7.roster.cur.heads[2]"),
                      ("ns.ChronLedger.WILDS.P7.landHeads[1]", "ns.ChronLedger.WILDS.P7.landHeads[2]")]}
         for n, ps in pairs.items():
             wow.run(f"ns.ChronLedger.state.page = {n} ns.Chron.Render()")
@@ -7860,7 +7865,7 @@ class LedgerPages(unittest.TestCase):
         # an alt: the account's killers (its main's) aren't its own
         self.wow.run("WarpathGlobal.killers['Someone-Else'] = 9")
         self.wow.run("ns.ChronLedger.Invalidate()")
-        self.page(5)
+        self.page(6)
         P = "ns.ChronLedger.CLASSES.P5.struck"
         ev = self.wow.eval
         self.assertEqual(ev(f"{P}.rows[1].name.name:GetText()"), "Plains Stomper")
@@ -7871,7 +7876,7 @@ class LedgerPages(unittest.TestCase):
 
     def test_an_empty_who_they_were_says_none_yet_in_each_section(self):
         wow, typ = self.B.boot(name="Derelect", fonts="repo")
-        wow.run("ns.ChronLedger.state.page = 5 ns.ChronLedger.state.account = false ns.ChronLedger.state.whoFolded = nil "
+        wow.run("ns.ChronLedger.state.page = 6 ns.ChronLedger.state.account = false ns.ChronLedger.state.whoFolded = nil "
                 "ns.Chronicle.Open(false, 'ledger')")
         img, painter = self.B.render_book(wow, typ)
         nones = [r for r in painter.records if r["kind"] == "text" and r["text"] == "None yet." and r["box"][0] > 560]
@@ -7882,7 +7887,7 @@ class LedgerPages(unittest.TestCase):
         # a second hour of wilds deaths: two bars, the busiest deep, the other plain
         self.wow.run("table.insert(WarpathDB.maps[1431].marks, { 0.5, 0.5, time({ year = 2026, month = 11, day = 26,"
                      " hour = 8, min = 0 }), 'death' }) ns.ChronLedger.Invalidate()")
-        self.page(6)
+        self.page(7)
         ev = self.wow.eval
         bars = "ns.ChronLedger.WILDS.P6.strip.bars"
         shown = [h for h in range(24) if ev(f"{bars}[{h}].bar:IsShown()")]
@@ -7898,7 +7903,7 @@ class LedgerPages(unittest.TestCase):
         wow.run("""WarpathDB.victims['Xylanthian-Warcaster'] = 5
             table.insert(WarpathDB.maps[1423].marks, { 0.5, 0.5, time({ year = 2026, month = 11, day = 25, hour = 23,
                 min = 29 }), 'kill', f = 'Xylanthian-Warcaster', n = 'Xylanthian', c = 'SHAMAN', lv = 49, gu = 'Bon Matin' })""")
-        wow.run("ns.ChronLedger.state.page = 5 ns.ChronLedger.state.account = false ns.Chronicle.Open(false, 'ledger')")
+        wow.run("ns.ChronLedger.state.page = 6 ns.ChronLedger.state.account = false ns.Chronicle.Open(false, 'ledger')")
         img, painter = self.B.render_book(wow, typ)
         recs = {r["obj"]["__seq"]: r for r in painter.records}
         R = "ns.ChronLedger.CLASSES.P5.slain.rows[1]"
@@ -7992,7 +7997,7 @@ class LedgerPages(unittest.TestCase):
         wow.run("__H.player.guild = nil")
         wow.run("ns.ChronLedger.state.page = 1 ns.ChronLedger.state.account = false ns.Chronicle.Open(false, 'ledger')")
         texts = {}
-        for n in range(1, 8):
+        for n in range(1, 9):
             wow.run(f"ns.ChronLedger.state.page = {n} ns.Chron.Render()")
             img, painter = self.B.render_book(wow, self.typ)
             texts[n] = " | ".join(r["text"] for r in painter.records if r["kind"] == "text")
@@ -8000,10 +8005,10 @@ class LedgerPages(unittest.TestCase):
         self.assertIn("No records yet. The first blood will be written here.", texts[1])
         self.assertIn("none", texts[1])
         self.assertIn("Dabank has drawn no blood yet.", texts[2])
-        self.assertIn("None yet.", texts[5])
-        self.assertIn("Dabank rides with no guild.", texts[7])
-        for n in range(1, 8):
-            self.assertIn(f"page {n} of 7", texts[n])
+        self.assertIn("None yet.", texts[6])
+        self.assertIn("Dabank rides with no guild.", texts[8])
+        for n in range(1, 9):
+            self.assertIn(f"page {n} of 8", texts[n])
 
     def test_figures_match_ledger_stats(self):
         ev = self.wow.eval
@@ -8028,7 +8033,7 @@ class LedgerPages(unittest.TestCase):
                                    path.stat().st_mtime, fonts="repo")
             for acct in ("false", "true"):
                 wow.run(f"ns.ChronLedger.state.account = {acct} ns.Chronicle.Open(false, 'ledger')")
-                for n in range(1, 8):
+                for n in range(1, 9):
                     with self.subTest(character=path.parents[1].name, page=n, account=acct):
                         wow.run(f"ns.ChronLedger.state.page = {n} ns.Chron.Render()")
                         self.B.render_book(wow, typ)
@@ -8165,7 +8170,7 @@ class LedgerContents(unittest.TestCase):
                 wow.run("ns.ChronLedger.state.page = 0 ns.ChronLedger.state.account = false")
                 wow.run("ns.Chronicle.Open(false, 'ledger')")
                 self.B.render_book(wow, typ)
-                for i in range(1, 8):
+                for i in range(1, 9):
                     c = f"ns.ChronLedger.CONTENTS.P.cards[{i}]"
                     for part in ("name", "pages", "line"):
                         fs = f"{c}.{part}"
@@ -8196,7 +8201,7 @@ class LedgerContents(unittest.TestCase):
         F = "ns.ChronLedger.Frames()"
         self.assertEqual(ev("ns.ChronLedger.state.page"), 0)
         texts = self.texts()
-        for want in ("The Tally", "The Hours", "The Classes", "My Lands", "The Foes", "The Wilds", "The Guild and Allies"):
+        for want in ("The Tally", "The Hours", "The Classes", "My Lands", "My Travels", "The Foes", "The Wilds", "The Guild and Allies"):
             self.assertIn(want, texts)
         # the headings are set in caps, a string a letter (Book.TitleCaps)
         joined = "".join(texts).upper()
@@ -8211,12 +8216,12 @@ class LedgerContents(unittest.TestCase):
     def test_the_cards_sit_where_the_geometry_says(self):
         C = "ns.ChronLedger.CONTENTS"
         rects = self.wow.eval(f"{C}.Rects()")
-        for i in range(1, 8):
+        for i in range(1, 9):
             want = [rects[i][k] for k in range(1, 5)]
             face = self.rec(f"{C}.P.cards[{i}].card.face")["box"]
             for got, w, what in zip(face, (want[0] + 1, want[1] + 1, want[2] - 1, want[3] - 1), "x0 y0 x1 y1".split()):
                 self.assertAlmostEqual(got, w, delta=1.2, msg=f"card {i} face {what}")
-            # left page four, right page three, every card inside its page's safe column
+            # four a page, every card inside its page's safe column
             left = i <= 4
             # centred on the etched axis (style guide 6i, A1): 96-502 and 590-996
             self.assertEqual((want[0], want[2]), (96, 502) if left else (590, 996), f"card {i} on its page's axis")
@@ -8228,10 +8233,10 @@ class LedgerContents(unittest.TestCase):
     def test_each_card_has_its_art(self):
         ev = self.wow.eval
         C = "ns.ChronLedger.CONTENTS.P.cards"
-        drawn = [ev(f"{C}[{i}].drawn") for i in range(1, 8)]
+        drawn = [ev(f"{C}[{i}].drawn") for i in range(1, 9)]
         self.assertEqual(drawn[0:3], ["blades", "horn", "shield"])
-        self.assertTrue(drawn[3].startswith("map:") and drawn[5].startswith("map:"))
-        self.assertEqual((drawn[4], drawn[6]), ("skull", "banner"))
+        self.assertTrue(all(drawn[k].startswith("map:") for k in (3, 6)))
+        self.assertEqual((drawn[4], drawn[5], drawn[7]), ("compass", "skull", "banner"))
         # the shield is packed in print.tga's spare space, clear of every other piece
         E = "ns.Book.ARTS.emblem"
         boxes = {}
@@ -8284,6 +8289,179 @@ class LedgerContents(unittest.TestCase):
         run("ns.ChronLedger.state.circle = 'guild' ns.Chron.Render()")
         self.assertEqual(ev("ns.ChronLedger.View(0)"), "me", "the contents answer your own war")
         self.assertEqual(ev("ns.ChronLedger.state.circle"), "guild")
+        self.assertIsNone(self.wow.H.errors)
+
+
+TRAVELS_SEED = r"""
+local function T(d, h, m) return time({ year = 2026, month = 12, day = d, hour = h, min = m }) end
+local db = WarpathDB
+db.maps = db.maps or {}
+-- The Barrens: 140 miles, a worn road (solid) and a lesser one (dotted)
+local road = {}
+for c = 0, 5 do road[(20 * 96 + 30 + c) * 10000 + (20 * 96 + 31 + c)] = { l = 4 } end
+road[(30 * 96 + 40) * 10000 + (30 * 96 + 70)] = { l = 1 }
+db.maps[1413] = { kills = 0, pdeaths = 0, yards = 1760 * 140, road = road, marks = {}, runs = {}, strokes = {},
+    areas = { { v = { { s = T(10, 12, 0), e = T(10, 13, 0) }, { s = T(11, 12, 0), e = T(11, 12, 30) } } } } }
+-- Winterspring: travelled at 60, no names read
+db.maps[1452] = { kills = 0, pdeaths = 0, yards = 1760 * 30, marks = {}, runs = {}, strokes = {} }
+db.zstat = { [1413] = { mobs = 1846, xp = 0, gold = 411700, quests = 63, lvls = 8, runs = 20, first = T(1, 1, 0),
+    foes = { ["Kolkar Marauder"] = 212, ["Razormane Hunter"] = 160, ["Savannah Prowler"] = 141 } },
+    [1452] = { mobs = 300, xp = 0, gold = 0, quests = 0, lvls = 0, runs = 0, foes = {} } }
+db.deeds = { { t = T(12, 9, 0), k = "gear", z = 1413, item = "|cff1eff00|Hitem:1:0|h[Kraul Gloves]|h|r", q = 2 },
+             { t = T(13, 21, 40), k = "gear", z = 1413, item = "|cff1eff00|Hitem:2:0|h[Barrens Boots]|h|r", q = 2 } }
+WarpathGlobal.dgChars = { [ns.myFull or ns.myName] = { dg = {
+    [43] = { name = "Wailing Caverns", runs = 14, best = 38 * 60, bestAt = T(9, 20, 0), last = T(13, 21, 40),
+             bosses = { Kresh = 14, Mutanus = 11 }, kills = 900, deaths = 4, first = T(1, 1, 0) },
+    [47] = { name = "Razorfen Kraul", runs = 6, bosses = {}, kills = 200, deaths = 0, first = T(2, 1, 0), last = T(3, 1, 0) },
+    [999] = { name = "Somewhere Unknown", runs = 2, bosses = {}, kills = 1, deaths = 0 } } } }
+ns.ChronLedger.Invalidate()
+"""
+
+
+class LedgerTravels(unittest.TestCase):
+    """3.9.0: My Travels, the Ledger's fifth spread (ChronLedgerTravels.lua,
+    Atlas.lua): ink roads from every land, a portcullis at each dungeon run,
+    the lands by miles, the chosen land's deeds (Deeds.lua). Joe approved
+    the mock 2026-12-16 (thread "Rethink the map roads feature")."""
+
+    def setUp(self):
+        import book_render as B
+        self.B = B
+        self.wow, self.typ = B.boot(name="Lethality", fonts="repo")
+        self.wow.run(LEDGER_SEED)
+        self.wow.run(TRAVELS_SEED)
+        self.wow.run("ns.ChronLedger.state.page = 5 ns.ChronLedger.state.account = false "
+                     "ns.ChronLedger.TRAVELS.state.cont = 1414 ns.ChronLedger.TRAVELS.state.land = nil")
+        self.wow.run("ns.Chronicle.Open(false, 'ledger')")
+        self.paint()
+
+    def paint(self):
+        self.img, self.painter = self.B.render_book(self.wow, self.typ)
+
+    def texts(self):
+        return [r["text"] for r in self.painter.records if r["kind"] == "text"]
+
+    def tip(self, hot):
+        w = self.wow
+        w.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, t) end")
+        w.run(f"local h = {hot} h:GetScript('OnEnter')(h)")
+        return [w.eval(f"__H.tip[{i}]") for i in range(1, w.eval("#__H.tip") + 1)]
+
+    def row(self, i):
+        R = f"ns.ChronLedger.TRAVELS.P.reck[{i}]"
+        ev = self.wow.eval
+        quiet = ev(f"{R}.quiet:IsShown()")
+        return ev(f"{R}.label:GetText()"), ev(f"{R}.{'quiet' if quiet else 'value'}:GetText()"), bool(quiet)
+
+    def test_the_chosen_land_is_the_most_travelled_and_its_deeds_are_real(self):
+        ev = self.wow.eval
+        self.assertEqual(ev("ns.ChronLedger.TRAVELS.state.land"), 1413)
+        P = "ns.ChronLedger.TRAVELS.P"
+        self.assertEqual([ev(f"{P}.figs[{i}]:GetText()") for i in (1, 2, 3)], ["140", "4", "20"],
+                         "miles; days (two lingering, two deeds); runs from here")
+        self.assertEqual([self.row(i) for i in range(1, 8)], [
+            ("Mobs slain here", "1,846", False),
+            ("Most hunted", "Kolkar Marauder \u00d7 212", False),
+            ("Times you levelled here", "8", False),
+            ("Quests turned in", "63", False),
+            ("Gold looted", "41g 17s", False),
+            ("Gear found here", "Barrens Boots, 1 more", False),
+            ("Most-run dungeon", "Wailing Caverns \u00d7 14", False)])
+        self.assertIsNone(self.wow.H.errors)
+
+    def test_at_the_cap_most_hunted_says_levelling_only(self):
+        self.wow.run("ns.ChronLedger.TRAVELS.state.land = 1452 ns.Chron.Render()")
+        self.paint()
+        self.assertEqual(self.row(2), ("Most hunted", "levelling only", True))
+        self.assertEqual(self.row(7), ("Most-run dungeon", "none yet", True))
+        tip = self.tip("ns.ChronLedger.TRAVELS.P.huntHot")
+        self.assertEqual(tip[0], "Hunted here while levelling")
+
+    def test_most_hunted_tip_lists_the_foes(self):
+        tip = self.tip("ns.ChronLedger.TRAVELS.P.huntHot")
+        self.assertEqual(tip[:4], ["Hunted here while levelling", "Kolkar Marauder \u00d7 212",
+                                   "Razormane Hunter \u00d7 160", "Savannah Prowler \u00d7 141"])
+
+    def test_a_door_for_each_dungeon_run_with_a_known_entrance(self):
+        ev = self.wow.eval
+        P = "ns.ChronLedger.TRAVELS.P"
+        names = sorted(ev(f"{P}.doors[{i}].name") for i in range(1, ev(f"#{P}.doors") + 1))
+        self.assertEqual(names, ["Razorfen Kraul", "Wailing Caverns"], "no door without a known entrance")
+        i = [k for k in (1, 2) if ev(f"{P}.doorHot[{k}].door.name") == "Wailing Caverns"][0]
+        tip = self.tip(f"{P}.doorHot[{i}]")
+        self.assertEqual(tip[0], "Wailing Caverns")
+        self.assertEqual(tip[1], "Dungeon, entered from The Barrens")
+        self.assertEqual(tip[2], "14 runs")
+        self.assertEqual(tip[3], "25 bosses felled, 4 deaths inside")
+        self.assertIn("Last run Sunday, December 13, 9:40 pm", tip)
+        self.assertIn("Fastest run 38 min", tip)
+
+    def test_lesser_roads_are_dotted(self):
+        ev = self.wow.eval
+        P = "ns.ChronLedger.TRAVELS.P"
+        segs = [(ev(f"{P}.roadSegs[{i}][1]"), ev(f"{P}.roadSegs[{i}][2]")) for i in range(1, ev(f"#{P}.roadSegs") + 1)]
+        self.assertTrue(any(b == a for a, b in segs), "a worn road is one stroke")
+        self.assertTrue(any(b > a for a, b in segs), "a lesser road is several dots")
+
+    def test_the_list_runs_by_miles_without_cities(self):
+        ev = self.wow.eval
+        P = "ns.ChronLedger.TRAVELS.P"
+        shown = [ev(f"{P}.rows[{i}].land") for i in range(1, ev(f"#{P}.rows") + 1) if ev(f"{P}.rows[{i}]:IsShown()")]
+        self.assertEqual(shown[:2], [1413, 1452])
+        self.assertNotIn(1454, shown)
+
+    def test_this_character_only(self):
+        ev, F = self.wow.eval, "ns.ChronLedger.Frames()"
+        self.wow.run("ns.ChronLedger.state.account = true ns.Chron.Render()")
+        self.assertEqual(ev("ns.ChronLedger.View(5)"), "me")
+        self.assertEqual(ev(f"{F}.all.how"), "dead")
+        self.assertIsNone(self.wow.H.errors)
+
+
+class AtlasMapMode(unittest.TestCase):
+    """3.9.0: the Atlas layer (AtlasMap.lua), off by default: your travel in
+    ink on the world map, the dungeons you ran, the lands you travel most, a
+    title cartouche and a key; the trail, haze and pins step aside."""
+
+    def setUp(self):
+        self.wow = Wow().login()
+        self.wow.run("ns.cfg.shown = true; WorldMapFrame.__shown = true; __H.mapShown = 1414")
+        self.wow.run(TRAVELS_SEED.replace("ns.ChronLedger.Invalidate()", ""))
+        self.wow.run("ns.OnComm('WARPATH', '1|K|1413|0.25|0.75', 'GUILD', 'Bob Smith')")
+
+    def draw(self):
+        return self.wow.eval("(function() local D = ns.Redraw() return D and D.nl or 0 end)()")
+
+    def test_off_by_default(self):
+        self.assertFalse(self.wow.eval("ns.cfg.layers.atlas"))
+        self.assertFalse(self.wow.eval("ns.cfg.layers.roads"), "the gilt roads are retired")
+
+    def test_on_it_inks_roads_doors_and_the_cards(self):
+        ev = self.wow.eval
+        self.wow.run("ns.cfg.layers.atlas = true")
+        lines = self.draw()
+        self.assertGreater(lines, 20, "roads, portcullises and the cards' rules")
+        names = sorted(ev(f"ns.AtlasMap.last.doors[{i}].name") for i in range(1, ev("#ns.AtlasMap.last.doors") + 1))
+        self.assertEqual(names, ["Razorfen Kraul", "Wailing Caverns"])
+        texts = [ev(f"(function() local t = {{}} for _, f in ipairs(ns.AtlasMap._fs()) do if f:IsShown() then t[#t+1] = f:GetText() end end return t end)()[{i}]")
+                 for i in range(1, 30)]
+        texts = [t for t in texts if t]
+        self.assertIn("THE TRAVELS OF", texts)
+        self.assertIn("a road you ride often", texts)
+        self.assertIn("14 runs", texts)
+        self.assertTrue(any(t.endswith("miles in Kalimdor") for t in texts), texts)
+        self.assertIsNone(self.wow.H.errors)
+
+    def test_the_rest_steps_aside(self):
+        ev = self.wow.eval
+        self.draw()
+        self.wow.run("ns.cfg.layers.atlas = true")
+        self.draw()
+        self.assertEqual(ev("(function() local n = 0 for _, f in ipairs(ns.AtlasMap._fs()) do if f:IsShown() then n = n + 1 end end return n end)()") > 0, True)
+        self.wow.run("ns.cfg.layers.atlas = false")
+        self.draw()
+        self.assertEqual(ev("(function() local n = 0 for _, f in ipairs(ns.AtlasMap._fs()) do if f:IsShown() then n = n + 1 end end return n end)()"), 0,
+                         "off again: nothing of the Atlas left")
         self.assertIsNone(self.wow.H.errors)
 
 
@@ -8464,7 +8642,7 @@ class LedgerCircles(unittest.TestCase):
         self.assertIn(F(["Fell to the wilds here"]), texts)
 
     def test_group_wording_on_the_wilds(self):
-        raw = self.texts("guild", 6)
+        raw = self.texts("guild", 7)
         self.assertIn(self.flat(["What killed the guild"]), self.flat(raw))
         texts = " ".join(raw)
         self.assertIn("Boomshakala Bonedaddy has died to the wilds eight times, the most of the guild.", texts)
@@ -8490,8 +8668,8 @@ class LedgerCircles(unittest.TestCase):
         w.run(f"local h = {F}.views.halves[5] h:GetScript('OnClick')(h)")
         self.assertEqual(ev("ns.ChronLedger.View(ns.ChronLedger.state.page)"), "me", "a greyed part does nothing")
         w.run("ns.cfg.share = true ns.cfg.allyShare = true ns.ChronLedger.Invalidate() ns.Chron.Render()")
-        set_view(w, "me", 7)
-        self.assertEqual(ev("ns.ChronLedger.View(7)"), "guild", "The Guild shows Guild")
+        set_view(w, "me", 8)
+        self.assertEqual(ev("ns.ChronLedger.View(8)"), "guild", "The Guild shows Guild")
         self.assertEqual(ev("ns.ChronLedger.state.circle"), None, "and the choice is kept for the next spread")
         self.assertIsNone(w.H.errors)
 
@@ -8511,7 +8689,7 @@ class LedgerCircles(unittest.TestCase):
         self.assertIn("BESTSTREAK", self.flat(self.texts("me", 4)), "your own page keeps it")
 
     def test_the_level_keeps_its_gap_after_a_long_name(self):
-        set_view(self.wow, "guild", 7)
+        set_view(self.wow, "guild", 8)
         _, painter = self.B.render_book(self.wow, self.typ)
         recs = [r for r in painter.records if r["kind"] == "text"]
         name = [r for r in recs if r["text"].startswith("Boomshakala")][0]

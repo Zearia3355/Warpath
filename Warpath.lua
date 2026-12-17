@@ -11,9 +11,10 @@
 --     battle     where fighting happens: your kills and PvP deaths, plus your
 --                guildmates' (theirs count for less, and never more than
 --                yours). One red that deepens with use. Sightings don't count.
---     roads      stretches you travel THROUGH. A route used on two separate
---                days turns silver, then gilds gradually towards gold; well
---                worn gold is burnished and shines.
+--     atlas      (3.9.0, off until you open it) your travel etched in ink:
+--                stretches you travel THROUGH, darker with use, the dungeons
+--                you run, the lands you travel most; the rest steps aside.
+--                It replaced the gilt roads (still recorded, as before).
 --   Short memory builds with every pass and fades on real time: a stretch
 --                walked once stays about 7 hours (2 to 24 in options).
 --     trail      today's footsteps in your faction's colour, vivid when fresh,
@@ -182,18 +183,20 @@ local C = {
     -- runs, flights and spirit healers became three layers (one, "runs",
     -- before), and guildmates' marks two, under pins and sightings (one,
     -- "shared", before; still saved, untouched, for older builds to read).
-    LAYERS = { "battle", "roads", "recent", "runs", "flights", "spirits", "marks", "guildMarks",
+    LAYERS = { "battle", "atlas", "recent", "runs", "flights", "spirits", "marks", "guildMarks",
         "sightings", "guildSights", "replay" },
-    LAYER_NAMES = { battle = "battle", roads = "roads", recent = "trail", runs = "runs",
+    LAYER_NAMES = { battle = "battle", atlas = "atlas", recent = "trail", runs = "runs",
         flights = "flights", spirits = "spirits", marks = "marks", guildMarks = "guildpins",
         sightings = "sightings", guildSights = "guildsightings", replay = "replay" },
-    LAYER_LABELS = { battle = "Battle haze", roads = "Roads", recent = "Today's trail",
+    LAYER_LABELS = { battle = "Battle haze", atlas = "Atlas of your travels", recent = "Today's trail",
         runs = "Corpse runs", flights = "Flights", spirits = "Spirit healers",
         marks = "Kill and death pins", guildMarks = "Guildmates' kills and deaths",
         sightings = "Enemy sightings", guildSights = "Guildmates' sightings",
         -- 3.9.0 (Joe, 2026-12-16): the map's Replay button, always there
         -- unless this is off; new, so on for everyone (a missing layer fills in on)
         replay = "Replay button" },
+    -- 3.9.0: layers that start off (Joe: the Atlas is a view you open)
+    LAYER_OFF = { atlas = true },
     -- 3.8.3: "announce" replaces quiet mode and the big-text switch;
     -- sharing is on for new installs (Joe), existing accounts keep theirs.
     CFG_DEFAULTS = { sound = true, hudShown = true, bgHud = true, announce = true, share = true, guildChat = true, shown = true,

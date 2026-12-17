@@ -2,10 +2,12 @@
 -- Joe, 2026-12-16: "it's kind of annoying to navigate through the ledger...
 -- you have to flip through the pages. You don't know what's in there.
 -- There's no go back to the table of contents button anywhere." The front
--- matter before The Tally, unnumbered as a book's is: the seven chapters as
+-- matter before The Tally, unnumbered as a book's is: the chapters as
 -- raised cards in the Battlegrounds tab's language (Joe's pick, layout B
 -- of the 2026-12-16 mocks): four on the left page (Your War), three on the
--- right (Foes and Fellows). Each card has the book's printed art in a well,
+-- right (Roads, Foes and Fellows). 3.9.0: My Travels made eight, four a page
+-- (Joe: its own chapter after My Lands), and the note under the right
+-- page's cards gave way to the fourth card. Each card has the book's printed art in a well,
 -- its name in rubric, what its two pages hold and one live line, and opens
 -- its chapter. The way back: "Contents" beside the page count, the left
 -- arrow from The Tally, and the Ledger's bookmark (ChronLedger.lua).
@@ -25,7 +27,6 @@ local G = {
     text = 14,                                    -- the words, right of the well
     name = -14, pages = 8, line = 30,             -- baselines from the card's middle
     go = 20, room = 14,                           -- the ">" in from the right edge, clear of the printed rule; text stops `room` short of it
-    note = { y = 580, w = 340, lh = 20 },         -- how to come back, under the right page's cards
     -- hover (Joe, 2026-12-16: "a magnification and slight like border
     -- highlight"): the card grows `grow` px a side, lifts, and is edged in gilt
     hover = { grow = 4, w = 2, col = { 176, 120, 24 } },
@@ -40,10 +41,11 @@ LG.CHAPTERS = {
     { n = 2, name = "The Hours", pages = "The Hours \194\183 The Calendar", emblem = "horn" },
     { n = 3, name = "The Classes", pages = "Classes Slain \194\183 Classes That Slew", emblem = "shield" },
     { n = 4, name = "My Lands", pages = "My Lands", map = "kills" },
-    { n = 5, name = "The Foes", pages = "Foes of Note \194\183 Who They Were", emblem = "skull" },
-    { n = 6, name = "The Wilds", pages = "The Wilds \194\183 Where the Wilds Strike", map = "wilds" },
+    { n = 5, name = "My Travels", pages = "The Roads \194\183 Each Land's Deeds", ink = "compass" },
+    { n = 6, name = "The Foes", pages = "Foes of Note \194\183 Who They Were", emblem = "skull" },
+    { n = 7, name = "The Wilds", pages = "The Wilds \194\183 Where the Wilds Strike", map = "wilds" },
     -- the Guild spread's switch also shows Allies (3.9.0): the card names both
-    { n = 7, name = "The Guild and Allies", pages = "The Guild's War \194\183 Your Allies", emblem = "banner" },
+    { n = 8, name = "The Guild and Allies", pages = "The Guild's War \194\183 Your Allies", emblem = "banner" },
 }
 
 ---------------------------------------------------------------------------
@@ -99,6 +101,24 @@ local LINES = {
         if not best then return lands end
         local m = ns.MapName(best) or "?"
         return { "most kills in " .. m, m }
+    end,
+    function(s)
+        -- this character's miles (the spread is this character's only)
+        local A, best, bm, total = ns.Atlas, nil, 0, 0
+        for id in pairs(ns.db and ns.db.maps or {}) do
+            if not A.CITY[id] then
+                local m = A.Miles(id)
+                total = total + m
+                if m > bm then best, bm = id, m end
+            end
+        end
+        if total == 0 then return "no road travelled yet" end
+        local miles = LG.Comma(total) .. (total == 1 and " mile" or " miles")
+        local runs = 0
+        for _, d in ipairs(A.Doors()) do runs = runs + d.runs end
+        local m = ns.MapName(best) or "?"
+        local r = runs > 0 and (DOT .. runs .. (runs == 1 and " dungeon run" or " dungeon runs")) or ""
+        return { miles .. DOT .. "most in " .. m .. r, miles .. DOT .. "most in " .. m, miles }
     end,
     function(s)
         local e = s.foes and s.foes.slain and s.foes.slain[1]
@@ -222,6 +242,7 @@ end
 -- The well's picture: an emblem scaled down to fit, or a printed continent.
 function Card:Art(ch, s, x0, y0, x1, y1)
     self.mod:Hide() self.add:Hide()
+    if self.ink then self.ink:Hide() end
     for _, t in ipairs(self.maps) do t:Hide() end
     if ch.emblem then
         local E = Book.ARTS.emblem[ch.emblem]
@@ -250,6 +271,20 @@ function Card:Art(ch, s, x0, y0, x1, y1)
         local a0, b0, a1, b1 = Fit((crop[3] - crop[1]) * 1002, (crop[4] - crop[2]) * 668, x0 + 2, y0 + 2, x1 - 2, y1 - 2)
         Book.WorldPrint(Get, 1, crop, a0, b0, a1 - a0, b1 - b0, art, { map = map, frac = true })
         self.drawn = "map:" .. map
+    elseif ch.ink then
+        -- a printed mark in ink (art director: My Travels' compass, the
+        -- Atlas cartouche's own, Art/book/<ink>.tga: white on alpha)
+        local t = self.ink
+        if not t then t = self.art:CreateTexture(nil, "ARTWORK", nil, 2) self.ink = t end
+        t:SetTexture(Book.ART .. ch.ink)
+        t:SetTexCoord(0, 1, 0, 1)
+        t:SetBlendMode("BLEND")
+        t:SetVertexColor(Book.RGB(INK))
+        t:SetAlpha(0.5)             -- printed tone, with the other emblems
+        local a0, b0, a1, b1 = Fit(1, 1, x0 + 6, y0 + 6, x1 - 6, y1 - 6)
+        Book.Box(t, a0, b0, a1, b1)
+        t:Show()
+        self.drawn = ch.ink
     end
 end
 
@@ -294,7 +329,6 @@ local function Build(F)
     P.headL = Head(F.L, CX, G.head)
     P.headR = Head(F.R, RCX, G.head)
     for i = 1, #LG.CHAPTERS do P.cards[i] = Card.New(i <= 4 and F.L or F.R, i) end
-    P.note = LG.Lines(F.R, 14, FADED)
 end
 
 -- The card rects, chapter by chapter (tests compare them with the frames).
@@ -313,10 +347,8 @@ end
 
 local function Render(F, ctx)
     P.headL:Set("Your War", "contents of the ledger")
-    P.headR:Set("Foes and Fellows", "the war around " .. ctx.who)
+    P.headR:Set("Roads, Foes and Fellows", "the war around " .. ctx.who)
     for i, r in ipairs(LG.CONTENTS.Rects()) do P.cards[i]:Lay(ctx.s, r[1], r[2], r[3], r[4]) end
-    P.note:Set("Choose a chapter to open it. \226\128\156Contents\226\128\157 at the foot of every page brings you back here.",
-        RCX, G.note.y, G.note.w, G.note.lh, "m")
 end
 
 LG.spreads[0] = { Build = Build, Render = Render, only = { 793, 640 } }
