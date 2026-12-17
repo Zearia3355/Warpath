@@ -223,6 +223,32 @@ function AS.Live(msg, session, num)
     end
 end
 
+-- A record just minted that has no live line (3.9.0: a battleground match
+-- summary, BattleShare.lua): as one E message to every ally character
+-- online, filed in their circle as a catch-up's would be. Returns how
+-- many messages went.
+function AS.LiveRecord(session, num)
+    if not On() or not (session and num) then return 0 end
+    if A().Lockdown() then return 0 end
+    local me, inst = Log.Me()
+    local sent = 0
+    for _, p in ipairs(A().List()) do
+        if p.st == "ok" and p.key then
+            for _, c in pairs(p.chars) do
+                if type(c.n) == "string" and A().HeardAt(c.n) and A().Online(c.n) then
+                    pcall(Log.InAllies, function()
+                        local env = Env(p, c.n)
+                        env.send = function(msg) return A().Whisper(c.n, msg, false, "AL") end
+                        sent = sent + (Ex().SendEvents(c.n, Log.Key(me, inst), session, num, num, 1, env) or 0)
+                    end)
+                end
+            end
+        end
+    end
+    stats.live = stats.live + sent
+    return sent
+end
+
 -- As Share.lua's Share builds the guild's message (Record.lua calls it
 -- after its own Share): extra is the kill's or death's fields, without
 -- the guild log's.

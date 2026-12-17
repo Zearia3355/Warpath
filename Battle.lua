@@ -17,8 +17,9 @@
 --
 -- Every battleground's match is recorded (result, your row, its columns,
 -- company, reputation), so its page has history when it ships. Only Arathi
--- Basin keeps figures per place (Battle.PLACES). Nothing here sends a thing,
--- and nothing is drawn on any map.
+-- Basin keeps figures per place (Battle.PLACES). Nothing here sends a thing
+-- (a finished match's summary goes from BattleShare.lua), and nothing is
+-- drawn on any map.
 --
 -- Saved: WarpathGlobal.bgChars[<your "First-Last">], one per character, so
 -- the tab's "All characters" can add them up (Claude's call; the Ledger keeps
@@ -685,6 +686,11 @@ local function Finish()
         if not ok2 then ns.Print("couldn't weigh that match's laurels: " .. tostring(err)) end
     end
     AddFoes({ foes = foes, at = m.at, res = m.res })
+    -- its summary to the guild and your allies, when sharing is on (BattleShare.lua)
+    if ns.BattleShare then
+        local ok3, err = pcall(ns.BattleShare.Queue, m, foes)
+        if not ok3 then ns.Print("couldn't share that match: " .. tostring(err)) end
+    end
     if ns.Chronicle and ns.Chronicle.Refresh then ns.Chronicle.Refresh() end
     return m
 end

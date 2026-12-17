@@ -42,6 +42,7 @@ CampShare.lua
 Ledger.lua
 Battle.lua
 BattleStats.lua
+BattleShare.lua
 LedgerCircle.lua
 Zone.lua
 Map.lua

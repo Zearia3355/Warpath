@@ -27,6 +27,19 @@
 -- subzone), each a string ("" unknown). 3.8.6 keeps, relays and leaves it
 -- out of its counts, as every version it doesn't know.
 --
+-- Version 3 (3.9.0, P.MATCH): a battleground match summary, yours alone
+-- (BattleShare.lua): dt is the match's start. Then the battleground's key
+-- (a string), flags (result 0 fought, 1 won, 2 lost, 3 left; + 4 x side,
+-- 0 unknown, 1 Alliance, 2 Horde; + 16 x most on your side: 1 blows,
+-- 2 healing, 4 damage), length in seconds, both scores and your killing
+-- blows, honour kills, deaths, damage, healing, honour, bases assaulted
+-- and defended (each + 1, 0 not read), the bases your side held (a
+-- string of two-letter keys), the laurels earned (keys, comma-joined),
+-- your class, then up to P.MATCH_FOES enemies (count, then each a name
+-- (realm left off when it's yours), class and side). A record stays
+-- within P.MATCH_MAX characters so one message carries it: enemies are
+-- left off to fit. 3.8.6 keeps, relays and leaves it out of its counts.
+--
 -- A people entry: ver, name, class (0 unknown), race, guild.
 -- A fold: len, fold version, then the totals (P.PackFold).
 local ADDON, ns = ...
@@ -40,6 +53,9 @@ local floor, concat, byte, sub = math.floor, table.concat, string.byte, string.s
 
 P.EV, P.PEOPLE, P.FOLD = 1, 1, 1 -- format versions written by this release
 P.WILDS = 2                        -- the wilds event's version (3.9.0)
+P.MATCH = 3                        -- a battleground match summary's version (3.9.0)
+P.MATCH_MAX = 140                  -- its most characters: one log message, base 64, carries it
+P.MATCH_FOES = 6                   -- enemies a summary names at most
 P.TOP = 50                         -- exact per-enemy counts kept in a fold
 P.CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 P.FEATS = { "grudge", "nemesis", "payback", "guardian", "clutch", "outnum", "underdog", "comeback",
@@ -158,6 +174,89 @@ local function UnpackWilds(rec, k, e)
     return e
 end
 
+-- A battleground match summary (version 3). e: { num, t (the match's
+-- start), bg, res ("won", "lost", "left" or nil), side ("Alliance",
+-- "Horde" or nil), top { kb, heal, dmg }, len, score { mine, theirs },
+-- kb, hk, d, dmg, heal, honor, a, df (nil: not read), held (base keys),
+-- laurels (keys), cls (class token), foes { { n, c, side } } }. nil when
+-- it can't be packed within P.MATCH_MAX even with no enemies.
+local RES_I = { won = 1, lost = 2, left = 3 }
+local RES_OF = { [0] = nil, "won", "lost", "left" }
+local SIDE_I = { Alliance = 1, Horde = 2 }
+local SIDE_OF = { "Alliance", "Horde" }
+local function N1(v) v = tonumber(v) return v and v >= 0 and P.U(math.min(floor(v), MAXV - 2) + 1) or P.U(0) end
+local function Keys(list, sep, pat, max)
+    local out = {}
+    for _, k in ipairs(type(list) == "table" and list or {}) do
+        if type(k) == "string" and k:match(pat) then out[#out + 1] = k end
+    end
+    local s = concat(out, sep)
+    return #s <= max and s or ""
+end
+function P.PackMatch(e, session)
+    local top = e.top or {}
+    local flags = (RES_I[e.res or ""] or 0) + 4 * (SIDE_I[e.side or ""] or 0)
+        + 16 * ((top.kb and 1 or 0) + (top.heal and 2 or 0) + (top.dmg and 4 or 0))
+    local sc = e.score or {}
+    local head = P.U(P.MATCH) .. P.U(e.num) .. P.S((e.t or session) - session) .. P.Str(e.bg) .. P.U(flags)
+        .. P.U(math.max(0, floor(e.len or 0))) .. N1(sc[1]) .. N1(sc[2])
+        .. N1(e.kb) .. N1(e.hk) .. N1(e.d) .. N1(e.dmg) .. N1(e.heal) .. N1(e.honor) .. N1(e.a) .. N1(e.df)
+        .. P.Str(Keys(e.held, "", "^%u%u$", 20)) .. P.Str(Keys(e.laurels, ",", "^%l+$", 60))
+        .. P.U(CLASS_I[e.cls or ""] or 0)
+    local foes = {}
+    for _, f in ipairs(e.foes or {}) do
+        if #foes >= P.MATCH_FOES then break end
+        if type(f.n) == "string" and #f.n <= 48 and not f.n:find("[|,]") then
+            local one = P.Str(f.n) .. P.U(CLASS_I[f.c or ""] or 0) .. P.U(SIDE_I[f.side or ""] or 0)
+            local try = head .. P.U(#foes + 1) .. concat(foes) .. one
+            if #P.U(#try) + #try > P.MATCH_MAX then break end
+            foes[#foes + 1] = one
+        end
+    end
+    local body = head .. P.U(#foes) .. concat(foes)
+    if #P.U(#body) + #body > P.MATCH_MAX then return nil end
+    return P.U(#body) .. body
+end
+
+local function UnpackMatch(rec, k, e)
+    local bg, flags, len
+    bg, k = P.RStr(rec, k) if not bg or not bg:match("^%u%u?%u?%u?$") then return nil end
+    flags, k = P.RU(rec, k) if not flags or flags > 127 then return nil end
+    len, k = P.RU(rec, k) if not len or len > 4 * 3600 then return nil end
+    local n = {}
+    for i = 1, 10 do
+        n[i], k = P.RU(rec, k)
+        if not n[i] then return nil end
+        n[i] = n[i] > 0 and n[i] - 1 or nil
+    end
+    local held, laurels, cls, nf
+    held, k = P.RStr(rec, k) if not held or #held > 20 or not held:match("^[%u]*$") or #held % 2 == 1 then return nil end
+    laurels, k = P.RStr(rec, k) if not laurels or #laurels > 60 or not laurels:match("^[%l,]*$") then return nil end
+    cls, k = P.RU(rec, k) if not cls or cls > #P.CLASSES then return nil end
+    nf, k = P.RU(rec, k) if not nf or nf > P.MATCH_FOES then return nil end
+    local foes = {}
+    for i = 1, nf do
+        local name, c, sd
+        name, k = P.RStr(rec, k) if not name or name == "" or #name > 48 or name:find("[|,]") then return nil end
+        c, k = P.RU(rec, k) if not c or c > #P.CLASSES then return nil end
+        sd, k = P.RU(rec, k) if not sd or sd > 2 then return nil end
+        foes[i] = { n = name, c = P.CLASSES[c], side = SIDE_OF[sd] }
+    end
+    if k ~= #rec + 1 then return nil end
+    e.kind, e.bg, e.len = "B", bg, len > 0 and len or nil
+    e.res, e.side = RES_OF[flags % 4], SIDE_OF[floor(flags / 4) % 4]
+    local tb = floor(flags / 16)
+    if tb > 0 then e.top = { kb = tb % 2 == 1 or nil, heal = floor(tb / 2) % 2 == 1 or nil, dmg = floor(tb / 4) % 2 == 1 or nil } end
+    if n[1] and n[2] then e.score = { n[1], n[2] } end
+    e.kb, e.hk, e.d, e.dmg, e.heal, e.honor, e.a, e.df = n[3], n[4], n[5], n[6], n[7], n[8], n[9], n[10]
+    e.held = {}
+    for i = 1, #held, 2 do e.held[#e.held + 1] = held:sub(i, i + 1) end
+    e.laurels = {}
+    for key in laurels:gmatch("[^,]+") do e.laurels[#e.laurels + 1] = key end
+    e.cls, e.foes = P.CLASSES[cls], foes
+    return e
+end
+
 -- The record starting at s[i]: its text, ver, num, dt and the next
 -- position, or nil when it's cut or malformed.
 function P.Head(s, i)
@@ -181,6 +280,7 @@ function P.Unpack(rec, session)
     if not text or nxt ~= #rec + 1 then return nil end
     local e = { num = num, t = session + dt, ver = ver }
     if ver == P.WILDS then return UnpackWilds(rec, k, e) end
+    if ver == P.MATCH then return UnpackMatch(rec, k, e) end
     if ver ~= 1 then e.unknown = true return e end
     local f = {}
     for n = 1, 8 do

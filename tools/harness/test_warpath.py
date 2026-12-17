@@ -9627,7 +9627,12 @@ class Battlegrounds(unittest.TestCase):
         self.book(wow)
         c = "ns.ChronBattle.P1.cards"
         self.assertTrue(wow.eval(f"{c}[2].card.face:IsShown()"))       # Arathi: raised
-        self.assertFalse(wow.eval(f"{c}[1].card.face:IsShown()"))      # Warsong: printed, faint
+        # Warsong, still to come: the same raised card, faded, no gilt lip (art
+        # director, r7: one cardstock covering the etching, style guide 6i)
+        self.assertTrue(wow.eval(f"{c}[1].card.face:IsShown()"))
+        self.assertLess(wow.eval(f"{c}[1].card.edge[1]:GetAlpha()"), 0.5)
+        self.assertEqual(wow.eval(f"{c}[1].card.lipT:GetAlpha()"), 0)
+        self.assertEqual(wow.eval(f"{c}[2].card.lipT:GetAlpha()"), 1)
         hot = wow.eval(f"{c}[2].hot")
         at = f"(function() local t = {c}[2].card.sh[1] local _, _, _, x, y = t:GetPoint() return x .. ',' .. y end)()"
         p0 = wow.eval(at)
@@ -9664,6 +9669,211 @@ class Battlegrounds(unittest.TestCase):
         self.assertIn("1 base assaulted, 1 defended", line)
         self.assertIn("Laurel: In the nick of time", line)
         self.assertLess(len(line.encode()), 255)
+
+
+SHARE_SAMPLE = "dofile(%s)(ns)" % lua_str(str(Path(__file__).resolve().parent / "bg_share_sample.lua"))
+
+
+class BattleShare(unittest.TestCase):
+    """3.9.0: a finished battleground match's summary shared through the war
+    log (LogPack version 3, BattleShare.lua): packed and read back strictly,
+    minted into the guild's circle and your own on the way out, copied out
+    of the log, and the BGs tab's Guild, Allies and All views over it, with
+    matches fought together counted once."""
+
+    def bg(self):
+        return Battlegrounds("boot")
+
+    def shared_book(self):
+        """A book with your matches and five players' shared summaries
+        (the round 7 sample, through the real codec and the log)."""
+        b = self.bg()
+        wow = b.boot()
+        wow.run("ns.cfg.share = true")
+        wow.run(SHARE_SAMPLE)
+        return wow
+
+    def test_a_summary_packs_and_reads_back(self):
+        wow = Wow()
+        r = wow.eval(r"""(function()
+            local P = ns.LogPack
+            local rec = P.PackMatch({ num = 4, t = 1000500, bg = "AB", res = "won", side = "Horde", top = { kb = true, dmg = true },
+                len = 1325, score = { 2000, 1460 }, kb = 7, hk = 31, d = 0, dmg = 88000, heal = 1200, honor = 412, a = 3, df = 1,
+                held = { "ST", "BS" }, laurels = { "raiser", "unfallen" }, cls = "DRUID",
+                foes = { { n = "Gordo", c = "PALADIN", side = "Alliance" }, { n = "Bluey-Other", c = "ROGUE" } } }, 1000000)
+            local e = P.Unpack(rec, 1000000)
+            return table.concat({ e.kind, e.bg, e.res, e.side, tostring(e.top.kb), tostring(e.top.heal), e.len, e.score[1], e.score[2],
+                e.kb, e.hk, e.d, e.dmg, e.heal, e.honor, e.a, e.df, table.concat(e.held, ","), table.concat(e.laurels, ","), e.cls,
+                e.foes[1].n, e.foes[1].c, e.foes[1].side, e.foes[2].n, tostring(e.foes[2].side), e.t, #rec <= P.MATCH_MAX and "fits" or "long" }, "|")
+        end)()""")
+        self.assertEqual(r, "B|AB|won|Horde|true|nil|1325|2000|1460|7|31|0|88000|1200|412|3|1|ST,BS|raiser,unfallen|DRUID"
+                            "|Gordo|PALADIN|Alliance|Bluey-Other|nil|1000500|fits")
+
+    def test_figures_not_read_stay_unread(self):
+        wow = Wow()
+        r = wow.eval(r"""(function()
+            local P = ns.LogPack
+            local e = P.Unpack(P.PackMatch({ num = 1, t = 50, bg = "WSG", res = nil }, 0), 0)
+            return tostring(e.res) .. tostring(e.kb) .. tostring(e.score) .. tostring(e.side) .. #e.held .. #e.foes
+        end)()""")
+        self.assertEqual(r, "nilnilnilnil00")
+
+    def test_enemies_are_left_off_to_fit_one_message(self):
+        wow = Wow()
+        r = wow.eval(r"""(function()
+            local P = ns.LogPack
+            local foes = {}
+            for i = 1, 6 do foes[i] = { n = "Averyveryverylongname" .. i .. "-Somefarawayrealm", c = "MAGE", side = "Alliance" } end
+            local rec = P.PackMatch({ num = 1, t = 10, bg = "AB", res = "lost", kb = 3, laurels = { "bitter" }, foes = foes }, 0)
+            local e = P.Unpack(rec, 0)
+            return #rec .. ":" .. #e.foes
+        end)()""")
+        n, foes = map(int, r.split(":"))
+        self.assertLessEqual(n, 140)
+        self.assertGreaterEqual(foes, 1)
+        self.assertLess(foes, 6)
+
+    def test_a_damaged_or_hostile_summary_is_refused(self):
+        wow = Wow()
+        r = wow.eval(r"""(function()
+            local P = ns.LogPack
+            local good = P.PackMatch({ num = 1, t = 10, bg = "AB", res = "won", laurels = { "banner" } }, 0)
+            local out = {}
+            -- one character more than its length says: refused
+            out[1] = tostring(P.Unpack(good .. "0", 0) == nil)
+            -- a battleground key that isn't capitals, a laurel with a pipe in it
+            local function Rec(bgk, lau)
+                local body = P.U(P.MATCH) .. P.U(1) .. P.S(0) .. P.Str(bgk) .. P.U(1) .. P.U(0)
+                for i = 1, 10 do body = body .. P.U(0) end
+                body = body .. P.Str("") .. P.Str(lau) .. P.U(0) .. P.U(0)
+                return P.U(#body) .. body
+            end
+            out[2] = tostring(P.Unpack(Rec("ab", ""), 0) == nil)
+            out[3] = tostring(P.Unpack(Rec("AB", "x|y"), 0) == nil)
+            out[4] = tostring(P.Unpack(Rec("AB", "banner"), 0) ~= nil)
+            return table.concat(out, " ")
+        end)()""")
+        self.assertEqual(r, "true true true true")
+
+    def test_a_finished_match_goes_into_the_guilds_log_and_yours(self):
+        b = self.bg()
+        wow = b.boot()
+        wow.run("ns.cfg.share = true ns.cfg.allyShare = true")
+        wow.advance(15)
+        b.match(wow, defend="Lumber Mill")
+        self.assertIsNone(wow.H.errors)
+        r = wow.eval(r"""(function()
+            local out = {}
+            for _, view in ipairs({ "guild", "allies" }) do
+                local n = 0
+                for _, c in ipairs(ns.Log.Circles(view)) do
+                    for _, o in ipairs(c.origins) do
+                        for _, e in ipairs(ns.LedgerCircle.Decoded(c, o)) do
+                            if e.kind == "B" then n = n + 1 out[#out + 1] = view .. ":" .. e.bg .. ":" .. tostring(e.res) .. ":" .. tostring(e.df) end
+                        end
+                    end
+                end
+            end
+            return table.concat(out, " ") .. " waiting=" .. tostring(ns.gdb.bgOut and #ns.gdb.bgOut or 0)
+        end)()""")
+        self.assertEqual(r, "guild:AB:won:1 allies:AB:won:1 waiting=0")
+
+    def test_nothing_is_kept_or_sent_with_sharing_off(self):
+        b = self.bg()
+        wow = b.boot()
+        wow.run("ns.cfg.share = false ns.cfg.allyShare = false")
+        b.match(wow)
+        self.assertIsNone(wow.H.errors)
+        self.assertEqual(wow.eval("ns.gdb.bgOut and #ns.gdb.bgOut or 0"), 0)
+        self.assertEqual(wow.eval("ns.BattleShare.stats.minted"), 0)
+
+    def test_a_match_waits_inside_an_instance(self):
+        b = self.bg()
+        wow = b.boot()
+        wow.run("ns.cfg.share = true")
+        wow.advance(15)
+        wow.run("ns.S.inInstance = true ns.BattleShare.Queue({ bg = 'AB', at = 1797000000, res = 'won', side = 'Horde' }, {})")
+        self.assertEqual(wow.eval("#ns.gdb.bgOut"), 1)
+        wow.run("ns.S.inInstance = false ns.BattleShare.Flush()")
+        self.assertEqual(wow.eval("ns.gdb.bgOut == nil and ns.BattleShare.stats.minted"), 1)
+
+    def test_the_guilds_figures_count_a_match_fought_together_once(self):
+        wow = self.shared_book()
+        self.assertIsNone(wow.H.errors)
+        g = wow.eval(r"""(function()
+            local S = ns.BattleStats
+            S.circle = "guild"
+            local t, each, together = S.Total("AB"), #S.Matches("AB", nil, true), S.TogetherCount("AB")
+            local mem = S.Members("AB")
+            S.circle = nil
+            return t.n .. " " .. each .. " " .. together .. " " .. #mem .. " " .. mem[1].who
+        end)()""")
+        n, each, together, members, top = g.split(" ")
+        # 26 yours + 38 shared rows; 9 of theirs beside you make 7 matches
+        self.assertEqual((int(each), int(together), int(members)), (64, 7, 4))
+        self.assertEqual(int(n), 64 - 9)
+        self.assertTrue(top.startswith("Lethality"))
+
+    def test_allies_and_all_each_hold_their_own(self):
+        wow = self.shared_book()
+        r = wow.eval(r"""(function()
+            local S, out = ns.BattleStats, {}
+            for _, v in ipairs({ "allies", "all" }) do
+                S.circle = v
+                out[#out + 1] = v .. "=" .. S.Total("AB").n .. "/" .. #S.Members("AB")
+            end
+            S.circle = nil
+            out[#out + 1] = "me=" .. S.Total("AB").n
+            return table.concat(out, " ")
+        end)()""")
+        # allies: yours 26 + 19 theirs, one beside you; all: 26 + 57 shared, 10 beside you in 8 matches
+        self.assertEqual(r, "allies=44/3 all=73/6 me=26")
+
+    def test_old_acquaintances_name_who_met_them_most(self):
+        wow = self.shared_book()
+        r = wow.eval(r"""(function()
+            local S = ns.BattleStats
+            S.circle = "guild"
+            local a = S.Acquaintances(3, "Alliance")
+            S.circle = nil
+            return #a .. " " .. tostring(a[1].most ~= nil) .. " " .. tostring(a[1].met >= a[#a].met)
+        end)()""")
+        self.assertEqual(r, "3 true true")
+
+    def test_a_player_no_circle_holds_any_more_leaves(self):
+        wow = self.shared_book()
+        r = wow.eval(r"""(function()
+            local c = ns.Log.Circles("allies")[1]
+            for i = #c.origins, 1, -1 do
+                if c.origins[i].name == "Brannoc-Dawnfire" then table.remove(c.origins, i) end
+            end
+            ns.BattleShare.Harvest()
+            return tostring(ns.gdb.bgShared[ns.BattleShare.Norm("Brannoc-Dawnfire")] == nil) .. " " .. #ns.BattleShare.Members("allies")
+        end)()""")
+        self.assertEqual(r, "true 1")
+
+    def test_the_views_render_and_their_tabs_are_live(self):
+        import book_render as B
+        wow = self.shared_book()
+        typ = B.Type("repo")
+        wow.run("ns.Chronicle.Open(false, 'battlegrounds')")
+        for view, page, name in (("guild", "nil", "Thrandor"), ("allies", "nil", "Velishka"), ("all", "'ABT'", "Brannoc"),
+                                 ("guild", "'AB'", "Thrandor"), ("guild", "'ABL'", None)):
+            wow.run(f"ns.ChronBattle.SetCircle('{view}') ns.ChronBattle.state.tally = 'people' "
+                    f"if {page} then ns.ChronBattle.Open({page}) else ns.ChronBattle.Turn(1) end ns.Chron.Render()")
+            _, painter = B.render_book(wow, typ)
+            self.assertIsNone(wow.H.errors, view)
+            texts = " ".join(r["text"] for r in painter.records if r["kind"] == "text")
+            if name:
+                self.assertIn(name, texts, view + " " + page)
+        dead = wow.eval("(function() local d = ns.ChronBattle.Frames().toggle.dead or {} return tostring(d[3]) .. tostring(d[4]) end)()")
+        self.assertNotIn("true", dead)
+
+    def test_circle_tabs_are_greyed_with_sharing_off(self):
+        wow = self.shared_book()
+        wow.run("ns.cfg.share = false ns.cfg.allyShare = false ns.ChronBattle.SetCircle('guild') ns.Chronicle.Open(false, 'battlegrounds') ns.Chron.Render()")
+        self.assertIsNone(wow.H.errors)
+        self.assertEqual(wow.eval("tostring(ns.ChronBattle.Circle())"), "nil")
 
 
 if __name__ == "__main__":

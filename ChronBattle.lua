@@ -63,7 +63,9 @@ function BG.Pages()
 end
 
 -- Memory only, as the Ledger's: the spread you left, the chosen match, the switch.
-local state = { page = 1, pick = {}, all = false }
+-- circle: "guild", "allies", "all" or nil (3.9.0: the footer's Guild,
+-- Allies and All, one choice across the row with Me and All characters).
+local state = { page = 1, pick = {}, all = false, circle = nil }
 BG.SUBPAGES = { AB = { { key = "ABT", name = "Arathi tally" }, { key = "ABL", name = "Arathi laurels" } } }
 BG.state = state
 
@@ -99,6 +101,30 @@ function BG.Res(m)
 end
 
 function BG.Day(t) return LG.Day(t, "abbr") end
+
+-- A circle's words, as the Ledger's (Claude's call): "the guild" and its
+-- verbs singular, "your allies" and "the guild and allies" plural.
+BG.CIRCLES = { "guild", "allies", "all" }
+BG.WHO = {
+    guild = { who = "the guild", Who = "The guild", poss = "the guild's", Poss = "The guild's", title = "The Guild's Record",
+        best = "The guild's best matches", side = "its side", matches = "the guild's matches" },
+    allies = { who = "your allies", Who = "Your allies", poss = "your allies'", Poss = "Your allies'", title = "Your Allies' Record",
+        best = "Your allies' best matches", side = "their side", matches = "your allies' matches" },
+    all = { who = "the guild and allies", Who = "The guild and allies", poss = "the guild's and allies'", Poss = "Together",
+        title = "The Record Together", best = "The best matches together", side = "their side", matches = "everyone's matches" },
+}
+function BG.Circle() return state.circle end
+function BG.Words() return state.circle and BG.WHO[state.circle] or nil end
+-- A player as the pages name them: Name-Realm (a name kept without its
+-- realm loses the dangling hyphen); First: the name alone.
+function BG.Who(name) return (tostring(name or ""):gsub("%-$", "")) end
+function BG.First(name) return (tostring(name or ""):match("^[^%s%-]+")) or tostring(name or "") end
+-- In running words: "you" for the character you're on, else the first name.
+function BG.Them(name)
+    local me = Battle.MyKey and Battle.MyKey()
+    if me and BG.Who(name) == BG.Who(me) then return "you" end
+    return BG.First(name)
+end
 
 local function Plural(n, one, many) return n .. " " .. (n == 1 and one or many) end
 BG.Plural = Plural
@@ -615,19 +641,32 @@ end
 ---------------------------------------------------------------------------
 
 local G1 = {
-    head = 128, won = { 96, 154, 496, 288 }, wonShow = 4,
+    head = 128, won = { 96, 154, 502, 288 }, wonShow = 4,
     -- every battleground at a glance (Joe, test11, replacing the "won with"
     -- box here: its conditions weren't what he wants first on the index)
     -- on cardstock like the Fields (Joe, test11: the Record beside the
     -- cards looked "not quite right"): one card a section, 96..496
     glance = { top = 158, x0 = 112, w = 94, step = 44 },
-    x0 = 106, x1 = 486, nameX = 110, noteX = 210, step = 21, cx0 = 96, cx1 = 496,
+    -- the cards span Book.SAFE, 96..502, so the block centres on the
+    -- etched frame's axis, 299 (look check A1, mockup keeper 23:45Z)
+    x0 = 106, x1 = 486, nameX = 110, noteX = 210, step = 21, cx0 = 96, cx1 = 502,
     emblem = { 299, 465 },
-    cards = { top = 158, bottom = 636, gap = 8, x0 = 606, x1 = 996 },
+    cards = { top = 158, bottom = 636, gap = 8, x0 = 598, x1 = 988 },
 }
 BG.G1 = G1
 
 local P1
+
+-- A raised card faded for a thing still to come: its shadow, edge and
+-- low side faint, no gilt lip; the face stays whole, so it still covers
+-- the page etching (style guide 6i).
+function BG.Fade(card, on)
+    local a = on and 0.4 or 1
+    for _, t in ipairs(card.sh) do t:SetAlpha(a) end
+    for _, t in ipairs(card.edge) do t:SetAlpha(a) end
+    for _, t in ipairs({ card.lowB, card.lowR }) do t:SetAlpha(a) end
+    for _, t in ipairs({ card.lipT, card.lipL }) do t:SetAlpha(on and 0 or 1) end
+end
 
 local function Thumb(i, blend)
     local t = P1.art[i]
@@ -671,7 +710,7 @@ local function Build1(F)
         P1.bests[i] = BG.Tile(L)
         local hot = LG.Hot(L, nil, function(self) if self.m then BG.OpenMatch(self.m) end end)
         hot:Hide()
-        P1.bestCtx[i] = { fs = Str(L, "friz", 11, FADED), hot = hot }
+        P1.bestCtx[i] = { fs = Str(L, "friz", 11, FADED), who = Book.Bold(Str(L, "friz", 11, INK)), hot = hot }
     end
     P1.lauRows = {}
     for i = 1, 2 do
@@ -749,19 +788,17 @@ local function LayCard(c, f, y0, ch, ti)
     local g = G1.cards
     local y1 = y0 + ch
     local open = f.live
-    -- a page you can open sits on the paper; one to come is printed into it
-    if open then
-        c.frame:SetShown(false)
-        c.card:Set(g.x0, y0, g.x1, y1)
-    else
-        c.card:SetShown(false)
-        c.frame:Set(g.x0, y0, g.x1, y1)
-    end
+    -- a page you can open is a raised card; one to come is the same card
+    -- faded (one cardstock, covering the etching: style guide 6i; art
+    -- director, r7)
+    c.frame:SetShown(false)
+    c.card:Set(g.x0, y0, g.x1, y1)
+    BG.Fade(c.card, not open)
     local dim = not open
     local t = f.key ~= "guild" and Stats.Total(f.key) or nil
     -- the well: the battleground's lore emblem (Art/book/fields.tga, stylist/bg-emblems), hand-tinted
     -- for a field you can open, its faint printed outline for one still to come
-    local tx0, ty0, tx1, ty1 = 618, y0 + 10, 686, y1 - 10
+    local tx0, ty0, tx1, ty1 = 610, y0 + 10, 678, y1 - 10
     Book.Box(c.well, tx0, ty0, tx1, ty1)
     c.well:Show()
     local col = FIELD_EM[f.key]
@@ -773,7 +810,7 @@ local function LayCard(c, f, y0, ch, ti)
     else
         c.em:Hide()
     end
-    local x = 698
+    local x = 690
     Set(c.name, f.name)
     -- a page to come reads as printed, not as greyed out (Joe, test11: the
     -- light grey text "doesn't make sense"): its words in faded ink, its
@@ -792,13 +829,31 @@ local function LayCard(c, f, y0, ch, ti)
     LG.Show(c.go, open and true or false)
     if open then
         Set(c.go, ">")
-        Put(c.go, 984, y0 + ch / 2 + 6, "r")
+        Put(c.go, 976, y0 + ch / 2 + 6, "r")
     end
     local n = t and t.n or 0
     local rep = f.rep and Battle.Rep(f.key)
-    -- the foot: the faction and its standing (a battleground to come too)
-    if c.est and (f.key == "guild" or not (rep and rep.name)) then c.est:Hide() end
-    if f.key == "guild" then
+    -- the foot: the faction and its standing (a battleground to come too);
+    -- in a circle, who of you plays it most (standing is yours alone)
+    local W = BG.Words()
+    if c.est and (W or f.key == "guild" or not (rep and rep.name)) then c.est:Hide() end
+    if W and f.key ~= "guild" then
+        local top = n > 0 and Stats.Members(f.key)[1]
+        c.bar:Hide()
+        if dim then
+            c.rep:Hide()
+        elseif top then
+            Set(c.rep, ("Played most by %s \194\183 %s"):format(BG.Who(top.who), Plural(top.n, "match", "matches")))
+            Book.Color(c.rep, dim and Book.FADED2 or FADED)
+        else
+            Set(c.rep, "No match shared here yet")
+            Book.Color(c.rep, Book.FADED2)
+        end
+        if not dim then
+            Put(c.rep, x, y1 - 13, "l")
+            c.rep:Show()
+        end
+    elseif f.key == "guild" then
         c.rep:Hide() c.bar:Hide()
     elseif rep and rep.name then
         Set(c.rep, rep.name .. " \194\183 " .. Stats.StandingName(rep.reaction))
@@ -815,8 +870,8 @@ local function LayCard(c, f, y0, ch, ti)
         if est then
             c.bar:Hide()
             Set(c.est, ("%d matches to %s"):format(est.n, Stats.StandingName((rep.reaction or 4) + 1)))
-            Put(c.est, 972, y1 - 13, "r")
-        elseif dim then c.bar:Hide() else c.bar:Set(878, 972, y1 - 19, share, 5) end
+            Put(c.est, 964, y1 - 13, "r")
+        elseif dim then c.bar:Hide() else c.bar:Set(870, 964, y1 - 19, share, 5) end
     else
         Set(c.rep, (Battle.RepName(f.key) or "its faction") .. " \194\183 not met")
         Book.Color(c.rep, Book.FADED2)
@@ -827,7 +882,7 @@ local function LayCard(c, f, y0, ch, ti)
     if open and n > 0 then
         c.soon:Hide()
         Set(c.wl, ("%d won \194\183 %d lost"):format(t.w, t.l))
-        Put(c.wl, 972, y0 + 26, "r")
+        Put(c.wl, 964, y0 + 26, "r")
         c.wl:Show()
         local earned = Laurels.Earned(f.key)
         local latest
@@ -841,7 +896,7 @@ local function LayCard(c, f, y0, ch, ti)
             Put(c.tag, x + 32 + Wpx(c.latest), y0 + 52, "l")
             c.tag:Show()
             Set(c.count, Plural(#earned, "laurel", "laurels"))
-            Put(c.count, 968, y0 + 52, "r")   -- 4 px clear of the ">"
+            Put(c.count, 960, y0 + 52, "r")   -- 4 px clear of the ">"
             c.count:Show()
         else
             c.medal:Hide() c.latest:Hide() c.tag:Hide() c.count:Hide()
@@ -849,7 +904,7 @@ local function LayCard(c, f, y0, ch, ti)
     else
         c.wl:Hide() c.medal:Hide() c.latest:Hide() c.tag:Hide() c.count:Hide()
         local text
-        if open then text = "not yet fought"
+        if open then text = W and "no match shared yet" or "not yet fought"
         elseif f.key == "guild" then text = "coming in a later update"
         else text = n > 0 and ("coming in a later update \194\183 " .. Plural(n, "match", "matches") .. " kept")
             or "coming in a later update" end
@@ -902,7 +957,9 @@ local function Render1(F)
         Plural(all.n, "match", "matches"), all.w, all.l,
         -- under an hour in all: minutes, never "0 hours" (Joe's first match, test11)
         hours >= 1 and Plural(hours, "hour", "hours") or BG.Minutes(all.secs), BG.Day(all.first))
-    P1.head:Set("The Record", kick)
+    local W = BG.Words()
+    if W and all.n == 0 then kick = "no match shared yet" end
+    P1.head:Set(W and W.title or "The Record", kick)
     P1.emblem:SetShown(false)
     -- every battleground's figures, a grid of tiles (Joe, test11: honour,
     -- honour kills, K/D "and stuff like that"; the matches of note gave way
@@ -910,6 +967,9 @@ local function Render1(F)
     local T = BG.Tally(Stats.Matches())
     local n0, r0 = T.n > 0, T.read > 0
     local dec = T.w + T.l
+    -- in a circle the bests are one player's, so from every player's own
+    -- matches (Stats.Matches' each), and named
+    local TB = W and BG.Tally(Stats.Matches(nil, nil, true)) or T
     local function K_(v, ok) return ok and BG.K(v) or nil end
     local gl = G1.glance
     P1.glanceCard:Set(nil, gl.top)
@@ -925,14 +985,14 @@ local function Render1(F)
     P1.glanceCard:Close(y)
     -- your best single match at each
     y = y + 8
-    P1.bestCard:Set("Your best matches", y)
+    P1.bestCard:Set(W and W.best or "Your best matches", y)
     local longM
     for _, m in ipairs(Stats.Matches()) do if m.len and m.res ~= "left" and (not longM or m.len > longM.len) then longM = m end end
-    local bm = T.bestM
+    local bm = TB.bestM
     local bests = {
-        { "BLOWS", T.best.kb and tostring(T.best.kb) or nil, nil, bm.kb },
-        { "DAMAGE", T.best.dmg and BG.K(T.best.dmg) or nil, nil, bm.dmg },
-        { "HEALING", T.best.heal and BG.K(T.best.heal) or nil, nil, bm.heal },
+        { "BLOWS", TB.best.kb and tostring(TB.best.kb) or nil, nil, bm.kb },
+        { "DAMAGE", TB.best.dmg and BG.K(TB.best.dmg) or nil, nil, bm.dmg },
+        { "HEALING", TB.best.heal and BG.K(TB.best.heal) or nil, nil, bm.heal },
         { "LONGEST", longM and BG.Mins(longM.len) or nil, nil, longM },
     }
     BG.Tiles(P1.bests, bests, gl.x0, y + 52, 4, gl.w, gl.step)
@@ -941,16 +1001,24 @@ local function Render1(F)
     for i, e in ipairs(P1.bestCtx) do
         local m = bests[i][4]
         e.fs:SetShown(m ~= nil) e.hot:Hide()
+        e.who:SetShown(m ~= nil and W ~= nil)
         if m then
             local f = Battle.BY[m.bg]
             Set(e.fs, ("%s \194\183 %s"):format(f and f.short or m.bg, BG.Day(m.at)))
             local x, yy = gl.x0 + (i - 1) * gl.w, y + 52 + 42
             Put(e.fs, x, yy, "l")
+            -- whose (Joe: lists name whose they were): the first name in the
+            -- class's ink, under where and when
+            if W then
+                Set(e.who, BG.First(m.who))
+                Book.Color(e.who, BG.ClassCol(m.whoC))
+                Put(e.who, x, yy + 16, "l")
+            end
             e.hot.m = m
-            Book.Box(e.hot, x - 2, yy - 12, x + Wpx(e.fs) + 2, yy + 4)
+            Book.Box(e.hot, x - 2, yy - 12, x + Wpx(e.fs) + 2, yy + (W and 20 or 4))
         end
     end
-    y = y + 52 + 56
+    y = y + 52 + 56 + (W and 16 or 0)
     P1.bestCard:Close(y)
     y = y + 8
     -- laurels: each battleground's count, a click to its case (Joe, test11)
@@ -1010,12 +1078,19 @@ local function Render1(F)
             -- Joe, test11: say plainly how often and on which side
             local side = e.side or state.acqSide
             local cls = e.c and ((LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[e.c]) or tostring(e.c))
-            Set(r.side, cls and (side .. " " .. cls:lower()) or side)
+            local sideText = cls and (side .. " " .. cls:lower()) or side
+            -- in a circle: who of you met them most
+            if W and e.most then sideText = sideText .. " \194\183 most against " .. BG.Them(e.most) end
+            Set(r.side, sideText)
             Put(r.side, G1.nameX + Wpx(r.name) + 6 + (grudge and (Wpx(r.what) + 6) or 0), y, "l")
             r.side:Show()
             -- under the name, in plain words (Joe, test11: "met in 8" took
             -- reading twice)
-            Set(r.line, ("Fought against you in %s. Your side won %d."):format(Plural(e.met, "match", "matches"), e.won))
+            if W then
+                Set(r.line, ("Fought %s in %s. %s won %d."):format(W.who, Plural(e.met, "match", "matches"), W.Who, e.won))
+            else
+                Set(r.line, ("Fought against you in %s. Your side won %d."):format(Plural(e.met, "match", "matches"), e.won))
+            end
             Put(r.line, G1.nameX, y + 17, "l")
             r.line:Show()
             y = y + 38
@@ -1025,7 +1100,8 @@ local function Render1(F)
     end
     P1.acqNone:SetShown(#acq == 0)
     if #acq == 0 then
-        Set(P1.acqNone, ("%s players you meet in three matches are written here."):format(state.acqSide))
+        Set(P1.acqNone, W and ("%s players met in three matches by %s are written here."):format(state.acqSide, W.who)
+            or ("%s players you meet in three matches are written here."):format(state.acqSide))
         Put(P1.acqNone, G1.nameX, y, "l")
         y = y + G1.step
     end
@@ -1081,12 +1157,23 @@ function BG.OpenMatch(m)
 end
 
 local function SetAll(on)
-    if state.all == on then return end
-    state.all = on
+    if state.all == on and not state.circle then return end
+    state.all, state.circle = on, nil
     UISound(on and "IG_MAINMENU_OPTION_CHECKBOX_ON" or "IG_MAINMENU_OPTION_CHECKBOX_OFF", 856)
     Chron.Render()
 end
 BG.SetAll = SetAll
+
+-- A circle's view: the same pages over the guild's, your allies' or both
+-- (BattleShare.lua, BattleStats' circle). Only when its log is open.
+local function SetCircle(view)
+    if state.circle == view then return end
+    if view and ns.BattleShare and not ns.BattleShare.Open(view) then return end
+    state.circle = view
+    UISound("IG_MAINMENU_OPTION_CHECKBOX_ON", 856)
+    Chron.Render()
+end
+BG.SetCircle = SetCircle
 
 local function Build(book)
     local L = CreateFrame("Frame", nil, book)
@@ -1100,23 +1187,37 @@ local function Build(book)
     P.prev = ft:Arrow("prev", function() Turn(state.page - 1) end)
     P.next = ft:Arrow("next", function() Turn(state.page + 1) end)
     P.count = ft:Count("")
-    -- whose battles: yours, all your characters | your guild's, your
-    -- allies' (as the Ledger's row; Joe, test11: shown now, greyed, until
-    -- guild and allies share their matches)
-    local function Later(name)
-        return function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            LG.Tip(name)
-            LG.Tip("Battles your " .. name:lower() .. " shared with you. Coming in a later update.", 0.8, 0.8, 0.8, true)
-            GameTooltip:Show()
-        end
-    end
-    P.toggle = ft:Switch(function(i) if i <= 2 then SetAll(i == 2) end end, { nil, function(self)
+    -- whose battles, as the Ledger's row: yours, all your characters |
+    -- the guild's, your allies', both (3.9.0: matches shared through the
+    -- war log, BattleShare.lua; greyed when that circle isn't open)
+    local CTIPS = {
+        "Every guildmate's battles who shares them, yours too. Matches you fought together count once.",
+        "Your allies' battles and your own characters'. Matches fought together count once.",
+        "The guild and your allies together, each match once.",
+    }
+    local CDEAD = {
+        "Turn on sharing with the guild (Settings) to see the guild's battles.",
+        "Turn on sharing with allies (Settings) to see your allies' battles.",
+        "Turn on sharing with the guild or allies (Settings) to see their battles.",
+    }
+    local tips = { nil, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         LG.Tip("All characters")
         LG.Tip("Every character's battles added together. Standing stays this character's.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
-    end, Later("Guild"), Later("Allies") }, 4)
+    end }
+    for i, view in ipairs(BG.CIRCLES) do
+        tips[2 + i] = function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            LG.Tip(LG.CIRCLE_LABELS[i])
+            local open = ns.BattleShare and ns.BattleShare.Open(view)
+            LG.Tip(open and CTIPS[i] or CDEAD[i], 0.8, 0.8, 0.8, true)
+            GameTooltip:Show()
+        end
+    end
+    P.toggle = ft:Switch(function(i)
+        if i <= 2 then SetAll(i == 2) else SetCircle(BG.CIRCLES[i - 2]) end
+    end, tips, 5)
     P.only = Str(L, "gari", 15, FADED)
 end
 
@@ -1140,7 +1241,14 @@ local function Render()
     local book = Chron.book
     book.left.number:SetText("")
     book.right.number:SetText("")
-    Stats.all = state.all
+    local BS = ns.BattleShare
+    if state.circle and not (BS and BS.Open(state.circle)) then state.circle = nil end
+    Stats.all = state.all and not state.circle
+    Stats.circle = state.circle
+    if state.circle then
+        local ok, err = pcall(BS.Harvest)
+        if not ok then ns.Print("couldn't read the shared battles: " .. tostring(err)) end
+    end
     local pages = BG.Pages()
     if state.page > #pages then state.page = 1 end
     local key = pages[state.page].key
@@ -1154,10 +1262,17 @@ local function Render()
     if n > 1 then P.prev:Set(pages[n - 1].name) else P.prev:Hide() end
     if n < #pages then P.next:Set(pages[n + 1].name) else P.next:Hide() end
     P.foot:Count("page " .. n .. " of " .. #pages)
-    P.toggle:Set({ BG.Me(), "All characters", "Guild", "Allies" }, state.all and 2 or 1, { [3] = true, [4] = true }, { [2] = true })
+    local labels, dead = { BG.Me(), "All characters" }, {}
+    local chosen = state.all and 2 or 1
+    for i, view in ipairs(BG.CIRCLES) do
+        labels[2 + i] = LG.CIRCLE_LABELS[i]
+        if view == state.circle then chosen = 2 + i end
+        if not (BS and BS.Open(view)) then dead[2 + i] = true end
+    end
+    P.toggle:Set(labels, chosen, dead, { [2] = true })
     -- All characters with one character's battles: say so, as the Ledger does
     local who = Stats.Fighters()
-    local only = state.all and #who <= 1
+    local only = state.all and not state.circle and #who <= 1
     P.only:SetShown(only)
     if only then
         local name = who[1] and (((ns.DisplayName and ns.DisplayName(who[1])) or who[1]):match("^[^%s%-]+")) or BG.Me()

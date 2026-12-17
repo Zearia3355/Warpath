@@ -52,8 +52,203 @@ function Stats.Fighters()
     return out
 end
 
+---------------------------------------------------------------------------
+-- The circles (3.9.0, the footer's Guild, Allies and All): the same pages
+-- over everyone who shares (BattleShare.lua). Stats.circle: "guild",
+-- "allies", "all" or nil. Your own characters' matches come from your own
+-- stores (every figure, every match); everyone else's from their
+-- summaries. Matches played together (the same battleground and side,
+-- starting within two minutes, the same result) count once in every
+-- total, with everyone's figures added; lists that name whose a match was
+-- (Stats.Matches(bg, nil, true)) keep a row for each player.
+---------------------------------------------------------------------------
+
+Stats.circle = nil
+Stats.TOGETHER = 120   -- seconds between two players' starts of one match
+
+-- A kept match seen as someone's: who (Name-Realm), whoC (class), mine;
+-- the kept table itself is never written (it's saved).
+local wraps = setmetatable({}, { __mode = "k" })
+local function As(m, who, c, mine)
+    local w = wraps[m]
+    if not w or w.who ~= who then
+        w = setmetatable({ who = who, whoC = c, mine = mine or nil, of = m }, { __index = m })
+        wraps[m] = w
+    end
+    return w
+end
+
+local function Norm(s) return (tostring(s or ""):gsub("[%s%-]", ""):lower()) end
+
+-- Your characters in a view: the one you're on, and in the guild's view
+-- your others the guild's log knows; in your allies' all of them (unless
+-- "Include my other characters" is off), as the allies are sent.
+local function OwnIn(view)
+    local chars = ns.gdb and type(ns.gdb.bgChars) == "table" and ns.gdb.bgChars or {}
+    local me = Battle.MyKey and Battle.MyKey() or ns.myName
+    local inGuild = {}
+    for _, c in ipairs(ns.Log and ns.Log.Circles and ns.Log.Circles("guild") or {}) do
+        for _, o in ipairs(c.origins) do if ns.Log.Mine(o) then inGuild[o.norm] = true end end
+    end
+    local alts = not (ns.cfg and ns.cfg.allyAlts == false)
+    local out = {}
+    for key, b in pairs(chars) do
+        if type(b) == "table" and type(b.matches) == "table" then
+            local ok = key == me
+            if not ok and (view == "guild" or view == "all") and inGuild[Norm(key)] then ok = true end
+            if not ok and (view == "allies" or view == "all") and alts then ok = true end
+            if ok then out[#out + 1] = { who = key, c = b.class, matches = b.matches, mine = true } end
+        end
+    end
+    return out
+end
+
+-- Everyone's stores in a view: { who, c, matches, mine }.
+function Stats.CircleStores(view)
+    view = view or Stats.circle
+    local out = OwnIn(view)
+    if ns.BattleShare then
+        for _, p in ipairs(ns.BattleShare.Members(view)) do out[#out + 1] = { who = p.n, c = p.c, matches = p.matches } end
+    end
+    return out
+end
+
+-- Every player's matches at a battleground (bg nil: all), newest first.
+local function Each(bg)
+    local out = {}
+    for _, st in ipairs(Stats.CircleStores()) do
+        for _, m in ipairs(st.matches) do
+            if not bg or m.bg == bg then out[#out + 1] = As(m, st.who, st.c, st.mine) end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.at ~= b.at then return a.at > b.at end
+        return a.who < b.who
+    end)
+    return out
+end
+
+local FIGS = { "kb", "hk", "d", "dmg", "heal", "honor" }
+
+-- One match played by several: the lead (most blows) names it, `with`
+-- the others, every figure added up.
+local function Merge(group)
+    table.sort(group, function(a, b)
+        if (a.kb or -1) ~= (b.kb or -1) then return (a.kb or -1) > (b.kb or -1) end
+        return a.who < b.who
+    end)
+    local lead = group[1]
+    local g = { who = lead.who, whoC = lead.whoC, with = {}, players = group, together = true, cols = {}, top = nil }
+    for _, k in ipairs(FIGS) do
+        local v
+        for _, m in ipairs(group) do if m[k] then v = (v or 0) + m[k] end end
+        g[k] = v
+    end
+    local place, laurels, seenL = nil, nil, {}
+    for i, m in ipairs(group) do
+        if i > 1 then g.with[#g.with + 1] = m end
+        if m.mine then g.mine = true if m.tl and not g.tl then g.tl = m.tl end end
+        for id, v in pairs(m.cols or {}) do g.cols[id] = (g.cols[id] or 0) + v end
+        for k, P in pairs(m.place or {}) do
+            place = place or {}
+            local T = place[k] or { t = 0, h = 0, s = 0, f = 0, secs = 0 }
+            place[k] = T
+            for f, v in pairs(P) do if f ~= "held" then T[f] = (T[f] or 0) + v end end
+            if (P.held or 0) > 0 then T.held = 1 end
+        end
+        for _, key in ipairs(m.laurels or {}) do
+            if not seenL[key] then seenL[key] = true laurels = laurels or {} laurels[#laurels + 1] = key end
+        end
+        if m.top then g.top = g.top or {} for k, v in pairs(m.top) do g.top[k] = g.top[k] or v end end
+    end
+    if not next(g.cols) then g.cols = nil end
+    g.place, g.laurels = place, laurels
+    return setmetatable(g, { __index = lead })
+end
+
+-- A list of every player's matches with those played together as one.
+local function Together(list)
+    local out, group = {}, nil
+    local function Close()
+        if group then out[#out + 1] = #group > 1 and Merge(group) or group[1] end
+        group = nil
+    end
+    for _, m in ipairs(list) do   -- newest first
+        local lead = group and group[1]
+        local same = lead and lead.bg == m.bg and lead.side == m.side and lead.res == m.res
+            and math.abs(lead.at - m.at) <= Stats.TOGETHER
+        if same then
+            for _, x in ipairs(group) do if x.who == m.who then same = false end end
+        end
+        if same then group[#group + 1] = m else Close() group = { m } end
+    end
+    Close()
+    return out
+end
+Stats.Together = Together
+
+-- Totals of a list of matches, in the shape of a store's totals.
+local function TotalOf(list)
+    if #list == 0 then return nil end
+    local t = { n = 0, w = 0, l = 0, left = 0, kb = 0, d = 0, hk = 0, dmg = 0, heal = 0, secs = 0, rep = 0,
+        cols = {}, place = {}, unplaced = 0, streak = 0, best = 0 }
+    for i = #list, 1, -1 do   -- oldest first: the streaks
+        local m = list[i]
+        t.n = t.n + 1
+        if m.res == "won" then t.w, t.streak = t.w + 1, t.streak + 1 t.best = math.max(t.best, t.streak)
+        elseif m.res == "lost" then t.l, t.streak = t.l + 1, 0
+        else t.left = t.left + 1 end
+        for _, k in ipairs({ "kb", "d", "hk", "dmg", "heal" }) do t[k] = t[k] + (m[k] or 0) end
+        if m.honor then t.honor = (t.honor or 0) + m.honor end
+        t.secs = t.secs + (m.len or 0)
+        for id, v in pairs(m.cols or {}) do t.cols[id] = (t.cols[id] or 0) + v end
+        for k, P in pairs(m.place or {}) do
+            local T = t.place[k] or { t = 0, h = 0, s = 0, f = 0, secs = 0 }
+            t.place[k] = T
+            for f, v in pairs(P) do T[f] = (T[f] or 0) + v end
+        end
+        t.first = t.first and math.min(t.first, m.at) or m.at
+        t.last = t.last and math.max(t.last, m.at) or m.at
+    end
+    return t
+end
+
+-- Each player in the view at a battleground (nil: all): { who, c, n, w,
+-- l, kb, d, hk, dmg, heal, honor, a, df, secs, mine }, most matches first.
+function Stats.Members(bg)
+    local by, out = {}, {}
+    for _, m in ipairs(Each(bg)) do
+        local e = by[m.who]
+        if not e then
+            e = { who = m.who, c = m.whoC, mine = m.mine, n = 0, w = 0, l = 0, kb = 0, d = 0, hk = 0, dmg = 0, heal = 0, honor = 0,
+                a = 0, df = 0, secs = 0 }
+            by[m.who] = e
+            out[#out + 1] = e
+        end
+        e.n = e.n + 1
+        if m.res == "won" then e.w = e.w + 1 elseif m.res == "lost" then e.l = e.l + 1 end
+        for _, k in ipairs(FIGS) do e[k] = e[k] + (m[k] or 0) end
+        e.a = e.a + (m.cols and m.cols[A] or 0)
+        e.df = e.df + (m.cols and m.cols[D] or 0)
+        e.secs = e.secs + (m.len or 0)
+    end
+    table.sort(out, function(x, y)
+        if x.n ~= y.n then return x.n > y.n end
+        return x.who < y.who
+    end)
+    return out
+end
+
+-- Matches with two or more of the view's players on one side.
+function Stats.TogetherCount(bg)
+    local n = 0
+    for _, m in ipairs(Together(Each(bg))) do if m.together then n = n + 1 end end
+    return n
+end
+
 -- A battleground's totals in scope (added up), or nil.
 function Stats.Total(bg)
+    if Stats.circle then return TotalOf(Stats.Matches(bg)) end
     local out
     for _, b in ipairs(Stats.Stores()) do
         local t = b and b.totals and b.totals[bg]
@@ -86,6 +281,7 @@ end
 
 -- Laurels in scope: { [slot] = { first, last, n, step } }, added up.
 function Stats.LaurelMap()
+    if Stats.circle then return Stats.CircleLaurels() end
     local out = {}
     for _, b in ipairs(Stats.Stores()) do
         for slot, e in pairs(b and b.laurels or {}) do
@@ -307,6 +503,27 @@ function Laurels.Next(bg)
     return best
 end
 
+-- A circle's laurels: as LaurelMap, from every player's matches. n: times
+-- earned; by: { [who] = n }; a standing laurel's step: the most steps one
+-- player has reached.
+function Stats.CircleLaurels()
+    local out = {}
+    for _, m in ipairs(Stats.Matches(nil, nil, true)) do
+        for _, key in ipairs(m.laurels or {}) do
+            local slot = m.bg .. ":" .. key
+            local o = out[slot]
+            if not o then o = { n = 0, by = {} } out[slot] = o end
+            o.n = o.n + 1
+            o.by[m.who] = (o.by[m.who] or 0) + 1
+            o.first = math.min(o.first or m.at, m.at)
+            o.last = math.max(o.last or 0, m.at)
+            local l = BYKEY[key]
+            if l and l.steps then o.step = math.min(#l.steps, math.max(o.step or 0, o.by[m.who])) end
+        end
+    end
+    return out
+end
+
 -- Every battleground's laurels: count and the latest { l, e, bg }.
 function Laurels.Summary()
     local n, latest = 0, nil
@@ -326,7 +543,13 @@ end
 ---------------------------------------------------------------------------
 
 -- Matches at a battleground (or all with bg nil), newest first.
-function Stats.Matches(bg, all)
+-- In a circle: each: a row for every player's match (who names it);
+-- else the matches played together as one.
+function Stats.Matches(bg, all, each)
+    if Stats.circle and all ~= false then
+        local list = Each(bg)
+        return each and list or Together(list)
+    end
     local out = {}
     for _, b in ipairs(Stats.Stores(all)) do
         for _, m in ipairs(b and b.matches or {}) do
@@ -340,6 +563,11 @@ end
 -- Every battleground's totals together.
 function Stats.All()
     local s = { n = 0, w = 0, l = 0, left = 0, kb = 0, d = 0, secs = 0 }
+    if Stats.circle then
+        local t = TotalOf(Stats.Matches())
+        if t then for k in pairs(s) do s[k] = t[k] or 0 end s.first = t.first end
+        return s
+    end
     for _, b in ipairs(Stats.Stores()) do
         for _, t in pairs(b and b.totals or {}) do
             for k in pairs(s) do s[k] = s[k] + (t[k] or 0) end
@@ -513,8 +741,56 @@ function Stats.Acquaintances(max, side)
     local out = {}
     local mine = UnitFactionGroup and UnitFactionGroup("player")
     local other = mine == "Horde" and "Alliance" or "Horde"
+    if Stats.circle then return Stats.CircleFoes(max, side) end
     for _, e in pairs(gdb and type(gdb.bgFoes) == "table" and gdb.bgFoes or {}) do
         if (e.met or 0) >= 3 and (not side or (e.side or other) == side) then out[#out + 1] = e end
+    end
+    table.sort(out, function(a, b)
+        if a.met ~= b.met then return a.met > b.met end
+        return (a.last or 0) > (b.last or 0)
+    end)
+    for i = #out, (max or 4) + 1, -1 do out[i] = nil end
+    return out
+end
+
+-- A circle's old acquaintances: your own (every character's) and those
+-- the others' summaries name, met in three matches or more, each match
+-- once: { n, c, met, won, last, side, by = { [who] = n }, most (who) }.
+function Stats.CircleFoes(max, side)
+    local mine = UnitFactionGroup and UnitFactionGroup("player")
+    local other = mine == "Horde" and "Alliance" or "Horde"
+    local F = {}
+    local me = Battle.MyKey and Battle.MyKey() or ns.myName
+    for k, e in pairs(gdb and type(gdb.bgFoes) == "table" and gdb.bgFoes or {}) do
+        F[k] = { n = e.n, c = e.c, side = e.side or other, met = e.met or 0, won = e.won or 0, last = e.last, by = { [me] = e.met or 0 }, seen = {} }
+    end
+    for _, m in ipairs(Stats.Matches(nil, nil, true)) do
+        if not m.mine then
+            for _, f in ipairs(m.foes or {}) do
+                local k = Battle.Key(f.n)
+                local e = F[k]
+                if not e then e = { n = f.n, c = f.c, met = 0, won = 0, by = {}, seen = {} } F[k] = e end
+                e.c = e.c or f.c
+                e.side = e.side or f.side or (m.side == "Horde" and "Alliance" or m.side == "Alliance" and "Horde" or other)
+                local id = m.bg .. (m.side or "") .. math.floor(m.at / Stats.TOGETHER)
+                e.by[m.who] = (e.by[m.who] or 0) + 1
+                if not e.seen[id] then
+                    e.seen[id] = true
+                    e.met = e.met + 1
+                    if m.res == "won" then e.won = e.won + 1 end
+                    e.last = math.max(e.last or 0, m.at)
+                end
+            end
+        end
+    end
+    local out = {}
+    for _, e in pairs(F) do
+        if e.met >= 3 and (not side or e.side == side) then
+            local best
+            for who, n in pairs(e.by) do if n > 0 and (not best or n > e.by[best] or (n == e.by[best] and who < best)) then best = who end end
+            e.most = best
+            out[#out + 1] = e
+        end
     end
     table.sort(out, function(a, b)
         if a.met ~= b.met then return a.met > b.met end
