@@ -347,16 +347,28 @@ local function LayCell(cell, x0, y0, cw, day, info, key)
     if not fought and field then Book.Box(cell.dash, cx - 6, y0 + c.dash, cx + 6, y0 + c.dash + 1) end
     local sy = y0 + c.seal
     local ring
+    -- 3.9.0-test15 (Derelect's account, "10" on "14"): the black seal tucks under the red one only
+    -- while both figures are single digits; with a two-digit figure in either, the two sit clear of
+    -- each other (2 px apart, the black one still lower right), the pair centred in the day's cell
+    -- (a two-digit death count gets the red seal's size, so its figure stays inside its disc)
+    local kx, bx, by, drad = cx, cx + c.beside[1], c.beside[2], c.death
+    if k > 0 and d > 0 and (k >= 10 or d >= 10) then
+        if d >= 10 then drad = c.kill end
+        local apart = c.kill + drad + 2
+        local dx = math.sqrt(apart * apart - by * by)
+        kx = cx - (dx + drad - c.kill) / 2
+        bx = kx + dx
+    end
     if k > 0 then
-        cell.kill:Set(k, cx, sy, c.kill, LG.SEAL.kill, LG.SEAL.killRim)
-        ring = { cx, sy, c.kill }
+        cell.kill:Set(k, kx, sy, c.kill, LG.SEAL.kill, LG.SEAL.killRim)
+        ring = { kx, sy, c.kill }
     else
         cell.kill:Hide()
     end
     if d > 0 then
         local alone = k == 0
-        local dx, dy = alone and 0 or c.beside[1], alone and 0 or c.beside[2]
-        local rad = alone and c.alone or c.death
+        local dx, dy = alone and 0 or bx - cx, alone and 0 or by
+        local rad = alone and c.alone or drad
         cell.death:Set(d, cx + dx, sy + dy, rad, LG.SEAL.death, LG.SEAL.deathRim)
         if alone then ring = { cx, sy, rad } end
     else

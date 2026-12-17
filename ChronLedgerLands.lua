@@ -294,14 +294,19 @@ local function Best(tries, box, taken, inside)
         if inside(b) then
             local cost = 0
             -- 3.9.0: a real overlap costs far more than a short air, so when nothing keeps its full air the
-            -- fallback still never lays a name on figures (Kalimdor's north at the game's width: 1 px over)
-            for _, o in ipairs(taken) do cost = cost + Overlap(b, o) + 1000 * Overlap(b, o, 0) end
+            -- fallback still never lays a name on figures (Kalimdor's north at the game's width: 1 px over).
+            -- test15: any real overlap at all, however thin, counts in full (a sliver of 0.3 x 0.3 px cost
+            -- under the 1000 the callers turn away, and a name sat on a cross)
+            for _, o in ipairs(taken) do
+                cost = cost + Overlap(b, o) + (Overlap(b, o, 0) > 0 and 1000 + Overlap(b, o, 0) or 0)
+            end
             if cost == 0 then return t, b, 0 end
             if not bestCost or cost < bestCost then best, bestCost = { t, b }, cost end
         end
     end
     if best then return best[1], best[2], bestCost end
 end
+LG.LANDS.Best = Best                            -- for tests
 
 -- A label's place near its mark (Claude's call on the order): below, above,
 -- left, right of its figures, the four corners, at three distances out;

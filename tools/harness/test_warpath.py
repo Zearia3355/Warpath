@@ -8192,6 +8192,33 @@ class LedgerPages(unittest.TestCase):
         self.wow.run(f"local h = {P}.cells[{other}].hot h:GetScript('OnClick')(h)")
         self.assertEqual(ev("ns.ChronLedger.state.calDay"), "2026-11-%02d" % other)
 
+    def test_two_digit_seals_keep_their_figures_apart(self):
+        # 3.9.0-test15 (Derelect's account): a day of 10 slain and 14 fallen, "10" lay on "14"; the pair of
+        # seals spreads so the figures keep clear of each other, inside the day's cell
+        self.wow.run("""local S = ns.Ledger.Stats
+            ns.Ledger.Stats = function(...) local s = S(...) s.calendar['2026-11-24'] = { k = 10, d = 14, zones = {} } return s end
+            ns.ChronLedger.Invalidate()""")
+        self.page(2)
+        P = "ns.ChronLedger.HOURS.P"
+        k, d = self.rec(f"{P}.cells[24].kill.fig")["ink"], self.rec(f"{P}.cells[24].death.fig")["ink"]
+        self.assertEqual((self.wow.eval(f"{P}.cells[24].kill.fig:GetText()"), self.wow.eval(f"{P}.cells[24].death.fig:GetText()")), ("10", "14"))
+        self.assertGreaterEqual(d[0] - k[2], 2, f"the figures keep apart: {k} {d}")
+        # and the seals themselves sit clear of each other, 2 px (art director)
+        kr, dr = (self.rec(f"{P}.cells[24].{s}.rim")["box"] for s in ("kill", "death"))
+        centre = lambda b: ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+        (kx, ky), (dx, dy) = centre(kr), centre(dr)
+        gap = ((dx - kx) ** 2 + (dy - ky) ** 2) ** 0.5 - (kr[2] - kr[0]) / 2 - (dr[2] - dr[0]) / 2
+        self.assertGreaterEqual(gap, 1.5, f"the seals {gap:.1f} px apart")
+        # and each figure inside its own disc
+        for s_ in ("kill", "death"):
+            f, r = self.rec(f"{P}.cells[24].{s_}.fig")["ink"], self.rec(f"{P}.cells[24].{s_}.rim")["box"]
+            self.assertTrue(r[0] + 1 <= f[0] and f[2] <= r[2] - 1, f"{s_} figure {f} inside its seal {r}")
+        x0, cw = 602, (984 - 602) / 7
+        cell = (x0 + cw, x0 + 2 * cw)
+        for part in ("kill.rim", "death.rim"):
+            b = self.rec(f"{P}.cells[24].{part}")["box"]
+            self.assertTrue(cell[0] - 1 <= b[0] and b[2] <= cell[1] + 1, f"{part} inside the 24th's cell: {b} {cell}")
+
     def test_spread_3_geometry(self):
         self.page(3)
         P = "ns.ChronLedger.CLASSES.P3"
@@ -8560,6 +8587,16 @@ class LedgerPages(unittest.TestCase):
         for b in labels:
             self.assertFalse(self.overlap(b, crosses[chosen]), f"label {b} across the chosen ring")
         self.assertIsNone(self.wow.H.errors)
+
+    def test_a_sliver_of_overlap_is_never_a_free_spot(self):
+        # 3.9.0-test15, Joe's data on the PC: a name sat a fraction of a pixel onto a cross. Its overlap
+        # (under 1 px square) cost less than the 1000 the placing turns away, so it passed as "only short of air"
+        cost = self.wow.eval("""(function()
+            local box = function(t) return { t[1], t[2], t[1] + 40, t[2] + 16 } end
+            local _, _, c = ns.ChronLedger.LANDS.Best({ { 100, 100 } }, box, { { 139.6, 115.6, 150, 130 } },
+                function() return true end)
+            return c end)()""")
+        self.assertGreaterEqual(cost, 1000, "a real overlap, however thin, is turned away")
 
     def test_a_crowded_eastern_kingdoms_keeps_names_figures_and_crosses_apart(self):
         # 3.9.0-test14, Joe's newest data on the PC (BookSafe, all 6 characters): with most of the Eastern
