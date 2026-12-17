@@ -140,6 +140,14 @@ A.rowButton = { h = 20, pad = 18, min = 46, px = 13, gap = 4, rise = 15 }
 -- print.tga: printed tone on tone, each piece a MOD layer and an ADD layer
 -- (page x MOD + ADD), no alpha. The frame a 9-slice cut 40, min 80 x 80.
 A.frame = { mod = M(830, 198, 128, 128), add = M(698, 198, 128, 128), cut = 40, min = 80 }
+-- corner.tga (tools/art/corners.py): the hover flourish, penwork fleurons in
+-- rubric with a gilt edge at a lifted card's four corners (Joe 2026-12-17:
+-- "the red flourishes pop up when I mouse over something"; nothing at rest).
+-- 40 px cells at 2 texels a px; row 1 long tendrils, row 2 short; columns tl,
+-- tr, bl, br. A cell's outer corner is the card's. A tendril runs at most
+-- `share` of its side (the middle of every side stays bare), so short sides
+-- take the short set; a card under `min` either way goes without.
+A.fitting = { file = ART .. "corner", px = 40, w = 512, h = 256, min = 72, reach = { 35, 27 }, share = 0.3 }
 A.emblem = {
     skull = { mod = M(746, 2, 220, 192), add = M(522, 2, 220, 192) },
     blades = { mod = M(262, 2, 256, 192), add = M(2, 2, 256, 192) },
@@ -1176,7 +1184,33 @@ function Book.Raised(parent, kind, look)
     for i = 1, 4 do r.edge[i] = Book.Solid(parent, "BORDER", R.edge, R.edgeA, 3) end
     r.lipT, r.lipL = Book.Solid(parent, "BORDER", R.lip, R.lipA, 2), Book.Solid(parent, "BORDER", R.lip, R.lipA, 2)
     r.lowB, r.lowR = Book.Solid(parent, "BORDER", R.low, R.lowA, 2), Book.Solid(parent, "BORDER", R.low, R.lowA, 2)
+    r.fit = {}
+    -- under the card's edge, its well and its art (art never sits on art): the
+    -- top of the card's own BACKGROUND, over the face, tone and sheen
+    for i = 1, 4 do r.fit[i] = Book.Tex(parent, "BACKGROUND", 7) r.fit[i].bframe = true end
     return r
+end
+
+-- The hover flourish (A.fitting) at the corners of a lifted card.
+function Raised:Fit(on)
+    local C, r = A.fitting, self.rect
+    local x0, y0, x1, y1 = r[1], r[2], r[3], r[4]
+    local side = math.min(x1 - x0, y1 - y0)
+    on = on and side >= C.min
+    local n, row = C.px, C.reach[1] > side * C.share and 1 or 0
+    local at = { { x0, y0 }, { x1 - n, y0 }, { x0, y1 - n }, { x1 - n, y1 - n } }
+    for i = 1, 4 do
+        local t = self.fit[i]
+        if on then
+            t:SetTexture(C.file)
+            t:SetBlendMode("BLEND")
+            local u0, v0 = (i - 1) * 2 * n / C.w, row * 2 * n / C.h
+            t:SetTexCoord(u0, u0 + 2 * n / C.w, v0, v0 + 2 * n / C.h)
+            Book.Box(t, at[i][1], at[i][2], at[i][1] + n, at[i][2] + n)
+        end
+        t:SetShown(on and true or false)
+    end
+    self.fitOn = on and true or nil
 end
 function Raised:Set(x0, y0, x1, y1, lifted)
     local R = self.R or Book.RAISED
@@ -1290,6 +1324,7 @@ function Raised:Set(x0, y0, x1, y1, lifted)
     for _, t in ipairs({ self.lowB, self.lowR }) do t:SetColorTexture(low[1] / 255, low[2] / 255, low[3] / 255, R.lowA) end
     for _, t in ipairs(e) do t:Show() end
     for _, t in ipairs({ self.face, self.lipT, self.lipL, self.lowB, self.lowR }) do t:Show() end
+    self:Fit(lifted)
     -- the page etching runs on under it (Etch.lua)
     if Book.EtchMark then Book.EtchMark(self, "raised", self.rect, self.face) end
 end
@@ -1298,6 +1333,7 @@ function Raised:SetShown(on)
     for _, t in ipairs(self.edge) do t:SetShown(on) end
     for _, t in ipairs({ self.face, self.lipT, self.lipL, self.lowB, self.lowR }) do t:SetShown(on) end
     if not on then self.tone:Hide() self.warm:Hide() self.sheen:Hide() end
+    for _, t in ipairs(self.fit) do t:SetShown(on and self.fitOn and true or false) end
 end
 function Raised:Lift(on) if self.rect then self:Set(self.rect[1], self.rect[2], self.rect[3], self.rect[4], on) end end
 

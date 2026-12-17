@@ -7204,6 +7204,7 @@ class ArtTextures(unittest.TestCase):
             # 3.9.0 Horde and Alliance flavour (sigils, title strips)
             "faction.tga": (512, 512),
             "gilt.tga": (512, 128),         # 3.9.0 gold-leaf titles: the initial's ground and frame (6k)
+            "corner.tga": (512, 256),       # 3.9.0 hover flourish at a lifted card's corners (tools/art/corners.py)
             # 3.9.0 Battlegrounds pages (medals, laurels, field emblems)
             "medal.tga": (512, 128), "laurels.tga": (1024, 512), "fields.tga": (1024, 256),
             # the Dungeons tab (3.9.0): emblem atlas, tile and card tints, the feats' ring well
