@@ -262,6 +262,26 @@ class Deeds(unittest.TestCase):
         self.assertEqual(self.db("deeds[2]").lvl, 42)
         self.assertEqual(self.w.eval("ns.db.campaign.pve.mobs"), 2)
 
+    def test_kills_and_coin_go_to_the_land_you_are_in_now(self):
+        # test13 T2: a zone change the recorder missed sent Hillsbrad's kills
+        # and coin to no land while the campaign counted them. The land is
+        # read at each count now.
+        self.H.player.mapID = 1424                    # no ZONE_CHANGED_NEW_AREA
+        self.ev("CHAT_MSG_COMBAT_XP_GAIN", "Hillsbrad Farmer dies, you gain 90 experience.")
+        self.ev("LOOT_OPENED"); self.H.money = 175; self.ev("PLAYER_MONEY"); self.ev("LOOT_CLOSED")
+        s = self.db("zstat[1424]")
+        self.assertEqual((s.mobs, s.gold), (1, 75))
+        self.assertEqual(s.foes["Hillsbrad Farmer"], 1)
+        self.assertEqual((self.w.eval("ns.db.campaign.pve.mobs"), self.w.eval("ns.db.campaign.pve.gold")), (1, 75))
+
+    def test_inside_a_run_counts_stay_with_its_entrance(self):
+        z = self.w.eval("C_Map.GetBestMapForUnit('player')")
+        self.enter()
+        self.H.player.mapID = 306                     # the dungeon's own map
+        self.ev("QUEST_TURNED_IN", 5051, 500, 0)
+        self.assertEqual(self.db(f"zstat[{z}].quests"), 1)
+        self.assertIsNone(self.w.eval("ns.db.zstat[306]"))
+
     def test_foes_keep_the_ten_most_slain(self):
         for i in range(12):
             self.ev("CHAT_MSG_COMBAT_XP_GAIN", f"Mob {i} dies, you gain 10 experience.")

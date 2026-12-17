@@ -8502,13 +8502,71 @@ class LedgerTravels(unittest.TestCase):
             ("Most-run dungeon", "Wailing Caverns \u00d7 14", False)])
         self.assertIsNone(self.wow.H.errors)
 
-    def test_at_the_cap_most_hunted_says_levelling_only(self):
+    def test_at_the_cap_most_hunted_says_so_plainly(self):
+        # test13 T4: "levelling only" was unclear (wording rule: plain words)
         self.wow.run("ns.ChronLedger.TRAVELS.state.land = 1452 ns.Chron.Render()")
         self.paint()
-        self.assertEqual(self.row(2), ("Most hunted", "levelling only", True))
+        self.assertEqual(self.row(2), ("Most hunted", "none yet", True))
         self.assertEqual(self.row(7), ("Most-run dungeon", "none yet", True))
         tip = self.tip("ns.ChronLedger.TRAVELS.P.huntHot")
         self.assertEqual(tip[0], "Hunted here while levelling")
+
+    def test_a_land_its_campaign_counted_never_says_none_yet(self):
+        # test13 T2: Hillsbrad read "none yet" for creatures and gold while
+        # its campaign counted 16 creatures and 15s 75c
+        w = self.wow
+        w.run("local c = WarpathDB.campaigns[1] c.zones = c.zones or {} "
+              "c.zones[1452] = { k = 0, d = 0 } "
+              "c.pve = { mobs = 16, gold = 1575, quests = 0, runs = 0, lvls = 0 } "
+              "WarpathDB.zstat[1452].mobs = 0 "
+              "ns.ChronLedger.Invalidate() ns.ChronLedger.TRAVELS.state.land = 1452 ns.Chron.Render()")
+        self.paint()
+        self.assertEqual(self.row(1), ("Mobs slain here", "not counted here", True))
+        self.assertEqual(self.row(2), ("Most hunted", "not counted here", True))
+        self.assertEqual(self.row(5), ("Gold looted", "not counted here", True))
+        tip = self.tip("ns.ChronLedger.TRAVELS.P.mobsHot")
+        self.assertEqual(tip[0], "Creatures slain here")
+        self.assertIn("counted 16 creatures, but not which land", tip[1])
+        tip = self.tip("ns.ChronLedger.TRAVELS.P.goldHot")
+        self.assertIn("counted 15s 75c, but not which land", tip[1])
+        # a land with its own count shows it, whatever the campaign says
+        w.run("WarpathDB.campaigns[1].zones[1413] = { k = 0, d = 0 } "
+              "ns.ChronLedger.TRAVELS.state.land = 1413 ns.Chron.Render()")
+        self.paint()
+        self.assertEqual(self.row(1), ("Mobs slain here", "1,846", False))
+        self.assertFalse(w.eval("ns.ChronLedger.TRAVELS.P.mobsHot:IsShown()"))
+        self.assertIsNone(w.H.errors)
+
+    def test_names_cut_through_the_road_ink(self):
+        # test13 T3: names sat on the inked routes. Every stroke through a
+        # name's box is knocked out (the whole stretch, not five samples),
+        # and each name has the Atlas's paper halo over the ink.
+        ev, P = self.wow.eval, "ns.ChronLedger.TRAVELS.P"
+        X = "ns.ChronLedger.TRAVELS.Crosses"
+        self.assertTrue(ev(f"{X}(0, 0, 100, 100, 40, 40, 60, 60)"))
+        self.assertTrue(ev(f"{X}(0, 50, 100, 50, 40, 40, 60, 60)"), "through, no end inside")
+        self.assertFalse(ev(f"{X}(0, 0, 30, 30, 40, 40, 60, 60)"))
+        self.assertFalse(ev(f"{X}(0, 100, 100, 90, 40, 40, 60, 60)"))
+        boxes = [[ev(f"{P}.labelBoxes[{i}][{k}]") for k in (1, 2, 3, 4)] for i in range(1, ev(f"#{P}.labelBoxes") + 1)]
+        for i in range(1, ev(f"#{P}.roadSegs") + 1):
+            a, b, ax, ay, bx, by = [ev(f"{P}.roadSegs[{i}][{k}]") for k in range(1, 7)]
+            if any(ev(f"{X}({ax}, {ay}, {bx}, {by}, {x0}, {y0}, {x1}, {y1})") for x0, y0, x1, y1 in boxes):
+                for n in range(a, b + 1):
+                    self.assertFalse(ev(f"{P}.strokes[{n}]:IsShown()"), "a stroke through a name")
+        for i in range(1, ev(f"#{P}.placed") + 1):
+            m = f"{P}.marks[{i}]"
+            if ev(f"{m}.label:IsShown()"):
+                self.assertTrue(ev(f"{m}.halo:IsShown()"), "every name on its halo")
+        self.assertTrue(ev(f"{P}.chosenHalo:IsShown()"))
+
+    def test_the_chosen_name_clears_its_ring(self):
+        # test13 T3 (S6): the chosen land's capitals touched its ring
+        ev, T = self.wow.eval, "ns.ChronLedger.TRAVELS"
+        P = T + ".P"
+        n = [i for i in range(1, ev(f"#{P}.placed") + 1) if ev(f"{P}.placed[{i}].id") == ev(f"{T}.state.land")][0]
+        p = f"{P}.placed[{n}]"
+        ring_out = ev(f"{p}.y") + ev(f"{p}.r") + ev(f"{T}.mark.ring") + 1   # the ring's 2 px stroke
+        self.assertGreaterEqual(ev(f"{P}.labelBoxes[{n}][2]") - ring_out, 6)
 
     def test_most_hunted_tip_lists_the_foes(self):
         tip = self.tip("ns.ChronLedger.TRAVELS.P.huntHot")

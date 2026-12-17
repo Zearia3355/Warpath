@@ -72,6 +72,50 @@ local TOP = {}
 local SEPIA = { 60, 40, 18 }
 local DOOR = { 58, 32, 10 }
 local CHOSEN = { 150, 34, 16 }
+-- The map's layers (test13 T3): the road ink just over the print (ARTWORK
+-- 6), the names' paper halos over it (ARTWORK 7; style guide 10a: names cut
+-- through the road ink), then on OVERLAY the doors (2 to 4), the chosen
+-- land's ring and lozenge (5) and the words (6).
+local LAYER = { road = 6, halo = 7, mark = 5, words = 6 }
+-- the halo's paper: the print's own light tone, so it reads as clear map,
+-- not a pale patch (the Atlas's 238,222,186 showed as a smudge here)
+local HALO_PAPER = { 228, 208, 166 }
+
+-- Does the stretch a-b pass through the box (Liang-Barsky clipping)?
+local function Crosses(ax, ay, bx, by, x0, y0, x1, y1)
+    local t0, t1, dx, dy = 0, 1, bx - ax, by - ay
+    for _, e in ipairs({ { -dx, ax - x0 }, { dx, x1 - ax }, { -dy, ay - y0 }, { dy, y1 - ay } }) do
+        local pp, q = e[1], e[2]
+        if pp == 0 then
+            if q < 0 then return false end
+        else
+            local r = q / pp
+            if pp < 0 then if r > t1 then return false elseif r > t0 then t0 = r end
+            else if r < t0 then return false elseif r < t1 then t1 = r end end
+        end
+    end
+    return true
+end
+G.Crosses = Crosses
+
+-- A name's paper halo (the Atlas's, style guide 10a): a soft oval of paper
+-- that fades, never a box, over the road ink and under the marks and words
+local function Halo()
+    local t = P.map:CreateTexture(nil, "ARTWORK", nil, LAYER.halo)
+    t:SetTexture(ns.C.TEX_DOT)
+    t:SetVertexColor(HALO_PAPER[1] / 255, HALO_PAPER[2] / 255, HALO_PAPER[3] / 255)
+    t:SetAlpha(0.75)
+    t.bsoft = true
+    t:Hide()
+    return t
+end
+-- the oval: the name's box plus 11 px each side, `tall` times its height
+local function SetHalo(t, box, tall)
+    local cx, cy = (box[1] + box[3]) / 2, (box[2] + box[4]) / 2
+    local w, h = box[3] - box[1] + 22, (box[4] - box[2]) * (tall or 1.9)
+    Book.Box(t, cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, P.L)
+    t:Show()
+end
 local function OnPic(id, cont, pic, x, y)
     local ok, l, r, t, b = pcall(C_Map.GetMapRectOnMap, id, cont)
     if not (ok and l and r and r - l > 0) then return end
@@ -82,6 +126,9 @@ end
 local function Ink(i, ax, ay, bx, by, w, a, col)
     local t = P.strokes[i]
     if not t then t = P.map:CreateTexture(nil, "OVERLAY") P.strokes[i] = t end
+    -- roads under the names' paper halos (sublevel 0); the chosen land's
+    -- lozenge over them (test13 T3)
+    if col then t:SetDrawLayer("OVERLAY", LAYER.mark) else t:SetDrawLayer("ARTWORK", LAYER.road) end
     local r, g, b = Book.RGB(col or SEPIA)
     t:SetColorTexture(r, g, b, a)
     LG.Line(t, ax, ay, bx, by, w, P.L)
@@ -306,10 +353,11 @@ local function BuildLeft(L)
     P.mask = P.map:CreateMaskTexture()
     P.mask:SetTexture(Book.ART .. "map-mask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     P.art, P.strokes, P.marks, P.ticks, P.doorHot, P.doorInk, P.doorDisc = {}, {}, {}, {}, {}, {}, {}
-    P.ring = LG.Ring(P.map, 32, "OVERLAY")
-    P.hoverRing = LG.Ring(P.map, 28, "OVERLAY")
+    P.ring = LG.Ring(P.map, 32, "OVERLAY", LAYER.mark)
+    P.hoverRing = LG.Ring(P.map, 28, "OVERLAY", LAYER.mark)
     P.hoverRing:SetShown(false)
-    P.chosenName = Book.Caps(P.map, "friz", G.mark.chosenPx, RUBRIC, { track = 1.2 })
+    P.chosenName = Book.Caps(P.map, "friz", G.mark.chosenPx, RUBRIC, { track = 1.2, layer = "OVERLAY", sub = LAYER.words })
+    P.chosenHalo = Halo()
     local key = Str(L, "gari", 15, Book.FADED2)
     Set(key, "Inked: the ways you travel, darker with use. Doors: dungeons run.")
     Put(key, CX, G.key, "m")
@@ -380,8 +428,10 @@ end
 local function Mark(i)
     local m = P.marks[i]
     if not m then
-        m = { k = Book.Bold(Str(P.map, "garb", G.mark.kpx, INK)), d = Str(P.map, "garb", G.mark.dpx, Book.FADED2),
-              label = Str(P.map, "gari", G.mark.labelPx, G.mark.label),
+        m = { k = Book.Bold(Str(P.map, "garb", G.mark.kpx, INK, "OVERLAY", LAYER.words)),
+              d = Str(P.map, "garb", G.mark.dpx, Book.FADED2, "OVERLAY", LAYER.words),
+              label = Str(P.map, "gari", G.mark.labelPx, G.mark.label, "OVERLAY", LAYER.words),
+              halo = Halo(),
               hot = HotLand(P.map), hotLabel = HotLand(P.map) }
         P.marks[i] = m
     end
@@ -442,7 +492,28 @@ local function PlaceLabel(p, w, taken, pic)
         local bx = math.max(x0, math.min(x1 - w, t[1]))
         return { bx, t[2], bx + w, t[2] + h }
     end
-    local _, box = Best(tries, Box, taken, function(b) return b[2] >= y0 and b[4] <= y1 end)
+    local function Inside(b) return b[2] >= y0 and b[4] <= y1 end
+    -- test13 T3: names sat on the inked routes. Of the places clear of
+    -- every mark and name, take the first that no road crosses, else the
+    -- one fewest cross (the knock-out and halo clear what's left)
+    local clear, fewest
+    for _, t in ipairs(tries) do
+        local b = Box(t)
+        if Inside(b) then
+            local hit = false
+            for _, o in ipairs(taken) do if o and Overlap(b, o) > 0 then hit = true break end end
+            if not hit then
+                local n = 0
+                for _, sg in ipairs(P.roadSegs or {}) do
+                    if Crosses(sg[3], sg[4], sg[5], sg[6], b[1] - 3, b[2] - 2, b[3] + 3, b[4] + 2) then n = n + 1 end
+                end
+                if n == 0 then return b end
+                if not fewest or n < fewest then clear, fewest = b, n end
+            end
+        end
+    end
+    if clear then return clear end
+    local _, box = Best(tries, Box, taken, Inside)
     return box or Box({ x - w / 2, y + r + 3 })
 end
 
@@ -475,7 +546,7 @@ end
 -- Hyjal): from the label's nearest edge toward the cross, stopping short.
 local function Tick(i, p, box)
     local t = P.ticks[i]
-    if not t then t = P.map:CreateTexture(nil, "OVERLAY") P.ticks[i] = t end
+    if not t then t = P.map:CreateTexture(nil, "OVERLAY", nil, LAYER.words) P.ticks[i] = t end
     local nx = math.max(box[1], math.min(p.x, box[3]))
     local ny = math.max(box[2], math.min(p.y, box[4]))
     local dx, dy = p.x - nx, p.y - ny
@@ -534,20 +605,24 @@ local function LayMarks(cont, pic)
                 si = Ink(si, p.x, p.y + d * 1.3, p.x - d, p.y, 1.4, 1, CHOSEN)
             end
             ring = true
-            -- its name in capitals under the ring, kept inside the picture
-            local ny = p.y + p.r + G.mark.ring + 16
+            -- its name in capitals under the ring, kept inside the picture;
+            -- 3.9.0 (test13 T3): 3 px lower, the caps 8 px clear of the
+            -- ring's outer edge (they read as touching in game)
+            local ny = p.y + p.r + G.mark.ring + 19
             local name = (ns.MapName(p.id) or "?"):upper()
             local w = Book.Measure("friz", G.mark.chosenPx, name) * 1.15
             local lo, hi = pic[1] + G.inset + w / 2, pic[1] + pic[3] - G.inset - w / 2
             local nx = math.max(lo, math.min(hi, p.x))
             w = P.chosenName:Set(name, nx, ny, "m", P.L)
             chosenBox = { nx - w / 2 - 2, ny - 11, nx + w / 2 + 2, ny + 3 }
+            -- a flatter halo: it stops short of the ring above it
+            SetHalo(P.chosenHalo, chosenBox, 1.5)
         end
     end
     -- only ever hidden here: Caps:SetShown(true) would show every letter
     -- it has held, and a longer name's letters came back under a shorter
     -- one (EASTERN PLAGUELANDS' under FELWOOD); :Set shows what it uses
-    if not chosenBox then P.chosenName:SetShown(false) end
+    if not chosenBox then P.chosenName:SetShown(false) P.chosenHalo:Hide() end
     for n, p in ipairs(placed) do
         local m = Mark(n)
         if p.id == state.land then
@@ -584,6 +659,7 @@ local function LayMarks(cont, pic)
         m.hot:Show()
         if p.id == state.land then
             m.label:Hide()
+            m.halo:Hide()
             labels[#labels + 1] = chosenBox
             Book.Box(m.hotLabel, chosenBox[1], chosenBox[2], chosenBox[3], chosenBox[4])
             m.hotLabel:Show()
@@ -595,6 +671,7 @@ local function LayMarks(cont, pic)
             labels[#labels + 1] = box
             Put(m.label, box[1] + 1, box[2] + 12, "l")
             m.label:Show()
+            SetHalo(m.halo, box)
             ti = Tick(ti, p, box)
             Book.Box(m.hotLabel, box[1], box[2], box[3], box[4])
             m.hotLabel:Show()
@@ -606,7 +683,7 @@ local function LayMarks(cont, pic)
     P.crossBoxes, P.figBoxes, P.labelBoxes, P.crosses = crosses, figs, labels, #placed
     for n = #placed + 1, #P.marks do
         local m = P.marks[n]
-        LG.Show(m.k, false) m.d:Hide() m.label:Hide() m.hot:Hide() m.hotLabel:Hide()
+        LG.Show(m.k, false) m.d:Hide() m.label:Hide() m.halo:Hide() m.hot:Hide() m.hotLabel:Hide()
     end
     P.ring:SetShown(ring)
     P.placed = placed
@@ -638,6 +715,10 @@ local function BuildRight(R)
     -- hovers: the foes hunted here, the gear kept
     P.huntHot = LG.Hot(R, function(self) return P.HuntTip(self) end)
     P.gearHot = LG.Hot(R, function(self) return P.GearTip(self) end)
+    -- test13 T2: "not counted here" rows say what the campaigns counted
+    P.mobsHot = LG.Hot(R, function(self) return P.MissTip(self) end)
+    P.goldHot = LG.Hot(R, function(self) return P.MissTip(self) end)
+    P.mobsHot.field, P.goldHot.field = "mobs", "gold"
 end
 
 local function ListRow(i)
@@ -698,11 +779,47 @@ local function LayList(cont)
 end
 
 -- The foes hunted in a land, most first: { name, n }
+local Missed
 local function Hunted(st)
     local out = {}
     for name, n in pairs(st and st.foes or {}) do out[#out + 1] = { name, n } end
     table.sort(out, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
     return out
+end
+
+-- test13 T2: what this land's campaigns counted that the land itself did
+-- not. Creatures and coin were only tied to a land from the deeds recorder
+-- on, and a zone change it missed sent some nowhere, while the open
+-- campaign still counted them. So Hillsbrad read "none yet" beside its
+-- campaign's 16 creatures. { mobs, gold, camps } summed over this
+-- character's campaigns that passed through the land.
+local function CampaignCounts(id)
+    local out = { mobs = 0, gold = 0, camps = 0 }
+    local ok, list = pcall(function() return ns.Campaign and ns.Campaign.List() end)
+    for _, c in ipairs(ok and list or {}) do
+        local pve = type(c.pve) == "table" and c.pve
+        if pve and c.zones and c.zones[id] then
+            out.mobs, out.gold = out.mobs + (pve.mobs or 0), out.gold + (pve.gold or 0)
+            out.camps = out.camps + 1
+        end
+    end
+    return out
+end
+G.CampaignCounts = CampaignCounts
+
+-- The tip line under a "not counted here" row: what the campaigns counted
+Missed = function(miss, field)
+    local what = field == "mobs" and (miss.mobs == 1 and "1 creature" or (LG.Comma(miss.mobs) .. " creatures"))
+        or Atlas.Coin(miss.gold)
+    return (miss.camps == 1 and "Your campaign here counted " or "Your campaigns here counted ") .. what
+        .. ", but not which land. Counts by land are complete from this version on."
+end
+
+local function MissTip(self)
+    local miss, field = P.missed, self.field
+    if not (miss and field and miss[field] > 0) then return false end
+    LG.Tip(field == "mobs" and "Creatures slain here" or "Gold looted here")
+    LG.Tip(Missed(miss, field), 0.8, 0.8, 0.8, true)
 end
 
 -- Creature names only come from XP lines (the kill event hides them), so
@@ -712,7 +829,12 @@ local function HuntTip()
     LG.Tip("Hunted here while levelling")
     local list = Hunted(Atlas.Stat(id))
     if #list == 0 then
-        LG.Tip("Names come from experience: none at the level cap.", 0.8, 0.8, 0.8, true)
+        -- test13 T4: plain words, for players who don't know the jargon
+        LG.Tip("A creature counts when it gives you experience, so none count at the top level.", 0.8, 0.8, 0.8, true)
+        local miss = P.missed
+        if miss and miss.mobs > 0 then
+            LG.Tip(Missed(miss, "mobs"), 0.8, 0.8, 0.8, true)
+        end
         return
     end
     for i, e in ipairs(list) do
@@ -760,15 +882,26 @@ local function LayLand()
         Put(P.figs[i], cx, h.figs, "m")
         P.caps[i]:Set(f[2], cx, h.caps, "m")
     end
+    -- test13 T2: never "none yet" beside a campaign's own count for this
+    -- land; say plainly that it wasn't counted here (the tip says more)
+    local miss = id and CampaignCounts(id) or { mobs = 0, gold = 0, camps = 0 }
+    local mobs, gold = st and st.mobs or 0, st and st.gold or 0
+    miss.mobs = mobs <= 0 and miss.mobs or 0
+    miss.gold = gold <= 0 and miss.gold or 0
+    P.missed = miss
     -- the most hunted: "Name × N", the count to the tip if it won't fit,
-    -- the name never cut; "levelling only" when no name was ever read
+    -- the name never cut. No name read (test13 T4, plain words, art
+    -- director): kills the land missed say so; otherwise "none yet" (a
+    -- kill is counted with its name, from the experience it gives)
     local hunted = Hunted(st)
     local hunt, huntQuiet
     if hunted[1] then
         hunt = hunted[1][1] .. " \195\151 " .. hunted[1][2]
         if not Fits("Most hunted", hunt, h.x0, h.x1) then hunt = hunted[1][1] end
+    elseif miss.mobs > 0 then
+        hunt, huntQuiet = "not counted here", true
     else
-        hunt, huntQuiet = "levelling only", true
+        hunt, huntQuiet = "none yet", true
     end
     -- gear kept: the newest piece's name, ", N more"
     local gear, gearQuiet = Atlas.Gear(id), false
@@ -791,12 +924,17 @@ local function LayLand()
         if not Fits("Most-run dungeon", dung, h.x0, h.x1) then dung = best.name end
     end
     local function N(v) if (v or 0) <= 0 then return "none yet", true end return LG.Comma(v), false end
+    local mobsText, mobsQuiet = N(mobs)
+    if miss.mobs > 0 then mobsText = "not counted here" end
+    local goldText, goldQuiet = "none yet", true
+    if gold > 0 then goldText, goldQuiet = Atlas.Coin(gold), false
+    elseif miss.gold > 0 then goldText = "not counted here" end
     local rows = {
-        { "Mobs slain here", N(st and st.mobs) },
+        { "Mobs slain here", mobsText, mobsQuiet },
         { "Most hunted", hunt, huntQuiet, INK },
         { "Times you levelled here", N(st and st.lvls) },
         { "Quests turned in", N(st and st.quests) },
-        { "Gold looted", (st and (st.gold or 0) > 0) and Atlas.Coin(st.gold) or "none yet", not (st and (st.gold or 0) > 0) },
+        { "Gold looted", goldText, goldQuiet },
         { "Gear found here", gearText, gearQuiet, INK },
         { "Most-run dungeon", dung, dungQuiet, INK },
     }
@@ -804,6 +942,14 @@ local function LayLand()
     for i, r in ipairs(rows) do
         P.reck[i]:Set(r[1], r[2], h.x0, h.x1, y, r[3], r[4])
         if i == 2 then Book.Box(P.huntHot, h.x0, y - 17, h.x1, y + 5) P.huntHot:Show() end
+        if i == 1 then
+            P.mobsHot:SetShown(miss.mobs > 0)
+            Book.Box(P.mobsHot, h.x0, y - 17, h.x1, y + 5)
+        end
+        if i == 5 then
+            P.goldHot:SetShown(miss.gold > 0)
+            Book.Box(P.goldHot, h.x0, y - 17, h.x1, y + 5)
+        end
         if i == 6 then
             P.gearHot:SetShown(not gearQuiet)
             Book.Box(P.gearHot, h.x0, y - 17, h.x1, y + 5)
@@ -847,7 +993,7 @@ end
 
 local function Build(F)
     P = { L = F.L }
-    P.HuntTip, P.GearTip = HuntTip, GearTip
+    P.HuntTip, P.GearTip, P.MissTip = HuntTip, GearTip, MissTip
     G.P = P
     BuildLeft(F.L)
     BuildRight(F.R)
@@ -861,6 +1007,7 @@ local function Listed(s, cont)
     end
     return set
 end
+
 
 local function Render(F, ctx)
     P.s = ctx.s
@@ -879,12 +1026,9 @@ local function Render(F, ctx)
     for _, b in ipairs(P.labelBoxes or {}) do if b then boxes[#boxes + 1] = b end end
     for _, sg in ipairs(P.roadSegs or {}) do
         for _, b in ipairs(boxes) do
-            local hit = false
-            for k = 0, 4 do
-                local x, y = sg[3] + (sg[5] - sg[3]) * k / 4, sg[4] + (sg[6] - sg[4]) * k / 4
-                if x > b[1] - 5 and x < b[3] + 5 and y > b[2] - 4 and y < b[4] + 4 then hit = true end
-            end
-            if hit then
+            -- the whole stretch against the box (test13 T3: five samples
+            -- along it let a stroke through a name between them)
+            if Crosses(sg[3], sg[4], sg[5], sg[6], b[1] - 5, b[2] - 4, b[3] + 5, b[4] + 4) then
                 for n = sg[1], sg[2] do P.strokes[n]:Hide() end
                 break
             end

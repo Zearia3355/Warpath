@@ -114,9 +114,21 @@ local function Pve()
     return c.pve
 end
 
+-- The land a count goes to (test13 T2): outdoors, read at the moment of the
+-- count, not only at the last zone change. A change missed (the map read
+-- hidden, or not ready at login) sent Hillsbrad's creatures and coin to no
+-- land, while the open campaign still counted them. In a run, the run's
+-- entrance zone stays.
+local Outdoor
+local function Here(mapID)
+    if mapID then return mapID end
+    if not run and Outdoor then Outdoor() end
+    return outside
+end
+
 local function Add(field, n, mapID)
     n = n or 1
-    local z = Zone(mapID or outside)
+    local z = Zone(Here(mapID))
     if z then z[field] = (z[field] or 0) + n end
     local p = Pve()
     if p and p[field] then p[field] = p[field] + n end
@@ -124,7 +136,7 @@ end
 
 local function Deed(d)
     d.t = d.t or time()
-    d.z = d.z or outside
+    d.z = d.z or Here()
     local list = db.deeds
     list[#list + 1] = d
     while #list > DEEDS_KEEP do table.remove(list, 1) end
@@ -158,7 +170,7 @@ local function Instance()
     end
 end
 
-local function Outdoor()
+Outdoor = function()
     local mapID = C_Map and Get(C_Map.GetBestMapForUnit, "player")
     if type(mapID) == "number" then outside = mapID end
 end
@@ -511,7 +523,7 @@ local function OnXP(text)
     if not text or not XP_KILL or run then return end
     local name, xp = text:match(XP_KILL)
     if not name then return end
-    local z = Zone(outside)
+    local z = Zone(Here())
     Add("mobs", 1)
     if z then
         z.xp = z.xp + (tonumber(xp) or 0)
