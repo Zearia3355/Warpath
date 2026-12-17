@@ -718,6 +718,15 @@ A.vtab = {
     on = { piece = A.tab.on.settings, rows = 40, dy = -2, base = 19, pageRows = 36, pageDy = -2, pageBase = 15 },
     dead = { 0.55, 0.52, 0.5 }, deadLabel = { 120, 106, 82 },
 }
+-- side tabs (stylist, Joe 2026-12-16): each side's tab dyed in its faction's
+-- colour over the tab's gilt, halfway between the game's battleground tabs
+-- and the Chronicle's own
+-- the game's battleground faction tab faces (Alliance blue, Horde red), laid
+-- over the tab's face at dyeMix; an unchosen tab's colour darkened like its art
+-- (art director: Alliance toward the game's blue, off violet; Horde a deeper
+-- blood red, so the pair matches in weight)
+A.vtab.dye = { Alliance = { 0.08, 0.29, 0.70 }, Horde = { 0.50, 0.05, 0.05 } }
+A.vtab.dyeMix, A.vtab.dyeOff, A.vtab.dyeInset = 0.7, 0.45, { 4, 1, 5 }   -- inset: sides, top, bottom (unscaled px)
 local Switch = {}
 Switch.__index = Switch
 
@@ -885,6 +894,27 @@ function Switch:Paint(h, how)
     local top = self.at and self.at[2] or A.vtab.top
     local rel = self.at and self.at[3] or self.foot.frame
     Book.HangTab(h.art, h.label, how, h.x0, top, h.w, rel, self.k, self.at ~= nil)
+    -- Horde and Alliance flavour (stylist, Joe 2026-12-16): a side's tab is
+    -- dyed in its faction's colour, as the game's battleground tabs are, but
+    -- kept in the Chronicle's own tab art (no badge: "too noisy")
+    -- (art director, 6j): half the game's faction colour blended into the
+    -- tab's face only; the gold rim and the label stay exactly as they are
+    local side = self.sides and h.side or nil
+    if h.dye then h.dye:SetShown(side ~= nil) end
+    if side then
+        local F = A.vtab.dye[side]
+        local lit = how == "on" or how == "hover"
+        local v = lit and 1 or A.vtab.dyeOff
+        h.dye = h.dye or h:CreateTexture(nil, "ARTWORK", nil, 1)
+        h.dye:SetColorTexture(F[1] * v, F[2] * v, F[3] * v, A.vtab.dyeMix)
+        local top = self.at and self.at[2] or A.vtab.top
+        local rel = self.at and self.at[3] or self.foot.frame
+        local I = A.vtab.dyeInset
+        local k = self.k or 1
+        Book.Box(h.dye, h.x0 + I[1], top + I[2] * k, h.x0 + h.w - I[1], top + (28 - I[3]) * k, rel)
+        h.dye.bsoft = true
+        h.dye:Show()
+    end
     -- the chosen tab over its neighbours and the book's edge
     h:SetFrameLevel(self.frame:GetFrameLevel() + (how == "on" and 2 or 1))
 end
@@ -964,6 +994,7 @@ function Switch:Set(labels, chosen, dead, breaks)
                 Book.Face(h.label.twin, "friz", px)
             end
             Book.Set(h.label, labels[i])
+            h.side = (self.sides and Book.IsSide(labels[i])) and labels[i] or nil
             self:Paint(h, how)
             h:EnableMouse(how == "off")
             if how == "dead" then h:Disable() else h:Enable() end

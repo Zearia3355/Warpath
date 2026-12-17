@@ -236,7 +236,7 @@ local function BuildRight(R)
     local rh = Book.Caps(R, "morph", G.reck.px, RUBRIC, { ratio = 0.78, track = 0.6, shadow = SHADOW })
     rh:Set("The Reckoning", G.RCX, G.reck.head, "m")
     P.reckHead = rh
-    Book.Ornament(R, G.RCX, G.reck.orn, G.reck.half)
+    P.reckOrn = Book.Ornament(R, G.RCX, G.reck.orn, G.reck.half)
     P.reck = {}
     for i = 1, 6 do
         -- label (Friz 18 ink), dotted leader, figure (EB Garamond Bold 21
@@ -494,7 +494,16 @@ local function LayProse(runs, top, indents, maxLines)
     -- the ivy leaf after the last word, when the whole text was laid and
     -- the line has room for it (3.9.0, page dressing)
     P.endMark = P.endMark or Book.EndMark(P.L)
-    if endX and #lines == wanted and endX + P.endMark.w <= x0 + width then
+    -- concept C (stylist round 2): after a campaign the reader's side won in
+    -- blood, the scribe ends on the side's war-cry in rubric capitals
+    P.cry = P.cry or Book.Caps(P.L, "friz", 12, RUBRIC, { track = 1.2 })
+    for _, l in ipairs(P.cry.letters) do l:Hide() end
+    local cry = P.cryText
+    local cw = cry and Book.RunWidth("friz", 12, cry:upper()) + 4 or 0
+    if cry and endX and #lines == wanted and endX + 10 + cw <= x0 + width then
+        P.endMark:Hide()
+        P.cry:Set(cry:upper(), endX + 10, endY, "l", P.L)
+    elseif endX and #lines == wanted and endX + P.endMark.w <= x0 + width then
         P.endMark:Put(endX, endY, P.L)
     else
         P.endMark:Hide()
@@ -1274,7 +1283,8 @@ local function LayReckoning(camp)
     local shots = "none"
     if s.shotLo then shots = s.shotLo == s.shotHi and ("#" .. s.shotLo) or ("#" .. s.shotLo .. "\226\128\147#" .. s.shotHi) end
     local rows = {
-        { foe .. " slain", tostring(s.kills) },
+        -- concept C: the reader's scribe names the foe's dead in its own words
+        { (Book.Reader() and foe ~= Book.Reader() and Book.IsSide(foe)) and Book.Voice("slain", foe .. " slain") or (foe .. " slain"), tostring(s.kills) },
         { P.me .. " fell", s.deaths == 0 and "none" or tostring(s.deaths) },
         { "Best streak", s.best == 0 and "none" or tostring(s.best) },
         { "Miles ridden", ("%.1f"):format(s.miles or 0) },
@@ -1284,12 +1294,16 @@ local function LayReckoning(camp)
     -- their screenshots stay on their computer: what they saw instead
     if guest then rows[6] = { "Enemies sighted", (camp.sightings or 0) == 0 and "none" or tostring(camp.sightings) } end
     local R = G.reck
+    -- Horde and Alliance flavour: the Reckoning is a tally against one side
+    local side = Book.IsSide(foe) and foe or nil
+    Book.OrnamentSide(P.reckOrn, side, 0)   -- the side's strip; no pennant in so tight a heading
     for i, r in ipairs(P.reck) do
         local label, value = rows[i][1], rows[i][2]
         local y = R.y + (i - 1) * R.lh
         Set(r.label, label)
         Put(r.label, R.x0, y, "l")
         local lx = R.x0 + Wpx(r.label) + 10
+        r.ink = i == 1 and side and Book.SideInk(side) or nil
         local none = value == "none"
         local vw
         if none then
@@ -1305,8 +1319,12 @@ local function LayReckoning(camp)
         r.value:SetShown(not none)
         if r.value.twin then r.value.twin:SetShown(not none) end
         Dots(r, lx - 4, R.x1 - vw - 10 + 4, y, none and 0.5 or 0.75)
+        -- the foe's row: its leader printed in the side's ink
+        for _, d in ipairs(r.dots) do d:SetColorTexture(Book.RGB(r.ink or FADED2)) end
     end
 end
+
+Page.Turn = function(d) Turn(d) end   -- for mocks: page through campaigns
 
 local function LayFooter()
     P.switch:Set({ "Your campaigns", "Shared" }, view.campMode == "shared" and 2 or 1, view.preview and 2 or nil)
@@ -1365,6 +1383,11 @@ local function Render()
     local w = ns.Chronicler.Write(camp, guest and guest.from or myName, guest and guest.foe)
     P.written = w
     local top = LayHead(camp, w)
+    -- concept C: the war-cry ends the prose of your own campaign won in blood
+    local sm = Campaign.Summary(camp)
+    local reader = Book.Reader()
+    P.cryText = (Book.FX.voice and not guest and reader and sm.kills > 0 and sm.kills >= sm.deaths)
+        and ns.C.FACTION[reader] and ns.C.FACTION[reader].cry or nil
     local after, nLines, dropped = LayFitted(w, top)
     P.nLines, P.dropped, P.after = nLines, dropped, after
     LayMap(camp, after)

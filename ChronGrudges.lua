@@ -652,7 +652,7 @@ local function BuildEntry(R)
     P.entry = E
     P.tile = NewTile(E, E, Book.OX, Book.OY)
     P.titles = {}
-    Book.Ornament(E, G.RCX, G.orn.y, G.orn.half)
+    P.orn = Book.Ornament(E, G.RCX, G.orn.y, G.orn.half)
     P.who = Str(E, "gari", G.who.px, FADED2)
     P.since = Kicker(E)
     P.acct = {}
@@ -806,7 +806,10 @@ local function Measure(list)
 end
 
 local function SideCrest(tex, side)
+    -- the book's own printed sigil (stylist round 1); the client's crest otherwise
+    if Book.FX.crest and Book.IsSide(side) then Book.SetSigil(tex, side, "row") return end
     tex:SetTexture((ns.C.FACTION[side] or ns.C.FACTION.Neutral).crest)
+    tex:SetTexCoord(0, 0.62, 0, 0.62)
 end
 
 local function LayHeads()
@@ -834,6 +837,9 @@ local function LayHeads()
         Book.Color(f.text, not hd.offer and side == "Alliance" and ALLIANCE or RUBRIC)
         Put(f.text, x, top + g.ty, "l", ch, ox, oy)
         Book.Box(f.rule, x + Wpx(f.text) + 10, top + g.rule, P.x1, top + g.rule + 1, ch, ox, oy)
+        local ink = not hd.offer and Book.SideInk(side) or nil
+        local cr, cg, cb = Book.RGB(ink or RUBRIC)
+        f.rule:SetColorTexture(cr, cg, cb, ink and 0.6 or 0.45)
         f:Show()
     end
     for j = #heads + 1, #P.heads do P.heads[j]:Hide() end
@@ -1101,8 +1107,16 @@ local function LayEntry(item)
     Set(P.who, WhoLine(r))
     Put(P.who, G.RCX, G.who.y, "m")
     local offer = item.offer
-    SetKicker(P.since, offer and "Killed you lately" or "Held since " .. LongDate(r.added or time()) .. (r.auto and ", added automatically" or ""),
+    local heldWord = (not offer and not Grudge.Own(r)) and Book.Voice("held", "Held since ") or "Held since "
+    SetKicker(P.since, offer and "Killed you lately" or heldWord .. LongDate(r.added or time()) .. (r.auto and ", added automatically" or ""),
         G.RCX, G.since.y, G.since.rule)
+    -- Horde and Alliance flavour: the page is about one side
+    local side = not offer and Grudge.Side(r) or nil
+    Book.OrnamentSide(P.orn, side)
+    local ink = side and Book.SideInk(side)
+    Book.CapsColor(P.since.caps, ink or FADED)
+    local cr, cg, cb = Book.RGB(ink or RUBRIC)
+    for _, rr in ipairs(P.since.rules) do rr:SetColorTexture(cr, cg, cb, ink and 0.7 or 0.55) end
     LayAccount(r)
     LayNote(r)
     if r.seen and not view.preview then P.way:Enable() else P.way:Disable() end
@@ -1286,6 +1300,7 @@ function Render()
     P.way:SetShown(not empty and (seen ~= nil or P.item.offer ~= nil))
     P.move:SetShown(not empty and not P.way:IsShown())
     P.move:SetText("Move to " .. (ownSide and ns.faction.foe or Grudge.MySide() or ns.faction.foe))
+    P.sides.sides = Book.FX.tabs
     P.sides:Set({ ns.faction.foe, Grudge.MySide() or ns.faction.foe }, ownSide and 2 or 1)
     P.foot:Lay()
 end

@@ -397,10 +397,125 @@ function Book.Ornament(parent, cx, y, half)
     t:SetVertexColor(r, g, b, F.flourishA)
     local hw = p.w / 2 * k
     Book.Box(t, cx - hw, y - p.h / 2 + 1, cx + hw, y + p.h / 2 + 1)
-    Book.Diamond(parent, cx, y, 5)
-    Book.Diamond(parent, cx - 11, y, 2)
-    Book.Diamond(parent, cx + 11, y, 2)
-    return t
+    -- returned so a page about one side can set its sigil in the centre (Book.OrnamentSide)
+    -- (3.9.0 etching: Book.Ornament's wrapper in Etch.lua reads .flourish)
+    return { parent = parent, cx = cx, y = y, half = half, flourish = t,
+        d0 = Book.Diamond(parent, cx, y, 5), d1 = Book.Diamond(parent, cx - 11, y, 2), d2 = Book.Diamond(parent, cx + 11, y, 2) }
+end
+
+---------------------------------------------------------------------------
+-- Horde and Alliance flavour (3.9.0 proposal, stylist round 2: Joe picked
+-- all three concepts, 2026-12-16). Each part has one job:
+--   hand  (concept B): a page about one side is ruled in that side's hand,
+--         its title ornament (Alliance: the book's rubric double rule with
+--         lancet tracery, gilt lozenges and fleurs-de-lis; Horde: a laced
+--         hide thong between bone tusks)
+--   head  (concept A): the side's pennant at the centre of that ornament
+--   tabs  (concept A): the side tabs under Grudges carry their pennant, dyed
+--   (art director, round 2: no standards in list rows or leader lines, plain
+--   kicker rules, and faction dress only on a page about one side)
+--   voice (concept C): the chronicler writes from the reader's side
+--   crest, ink: round 1's crest swap and side inks, off (art director: the
+--         client's crests beat ours; inks alone were too quiet)
+Book.FX = Book.FX or { hand = true, head = true, tabs = true, voice = true, crest = false, ink = false }
+Book.SIDE_INK = { Alliance = { 50, 64, 98 }, Horde = { 140, 58, 20 } }
+-- the centre lozenge on a side's strip when it carries no pennant (Alliance: its deep blue; Horde: rubric)
+Book.HAND_LOZENGE = { Alliance = { 18, 30, 74 }, Horde = { 122, 31, 15 } }
+-- Art/book/faction.tga, 512 x 512. y 0..127: standard cards (Alliance,
+-- Horde) then row forms; y 128..255 faint cards; y 256..319 the Alliance
+-- title strip, 320..383 the Horde one (each 512 x 64, a 28/240 gap in the
+-- middle for the pennant).
+local SIG = { Alliance = 0, Horde = 1 }
+local FT = 512
+function Book.IsSide(side) return SIG[side] ~= nil end
+function Book.SetSigil(t, side, form)
+    local i = SIG[side]
+    if not i then t:Hide() return false end
+    t:SetTexture(Book.ART .. "faction")
+    local u = (form == "row" and 2 or 0) + i
+    local v = form == "faint" and 1 or 0
+    t:SetTexCoord(u * 128 / FT, (u + 1) * 128 / FT, v * 128 / FT, (v + 1) * 128 / FT)
+    t:SetVertexColor(1, 1, 1, 1)
+    t:Show()
+    return true
+end
+function Book.CapsColor(caps, col)
+    caps.col = col
+    for _, l in ipairs(caps.letters) do Book.Color(l, col) end
+end
+function Book.SideInk(side, fallback)
+    return Book.FX.ink and Book.SIDE_INK[side] or fallback
+end
+-- The chronicler's side (concept C): the reader's own faction, and the words
+-- each side's scribe uses. key -> { Horde = ..., Alliance = ... } by READER.
+Book.VOICE = {
+    slain = { Horde = "Alliance put to the axe", Alliance = "Horde brought low" },
+    held = { Horde = "Owed blood since ", Alliance = "Under oath since " },
+    met = { Horde = "Alliance faces met thrice in the field are written here.",
+        Alliance = "Horde faces met thrice in the field are written here." },
+}
+function Book.Reader()
+    local s = UnitFactionGroup and UnitFactionGroup("player")
+    return (s == "Horde" or s == "Alliance") and s or nil
+end
+function Book.Voice(key, fallback)
+    local r = Book.FX.voice and Book.Reader()
+    return r and Book.VOICE[key] and Book.VOICE[key][r] or fallback
+end
+-- The ornament of a page about one side: the side's hand in place of the
+-- printer's swell, its pennant (row form, 22 px) in the gap at the centre.
+-- side nil (or both off): the plain ornament.
+function Book.OrnamentSide(o, side, size)
+    if not o then return end
+    local hand = Book.FX.hand and SIG[side] ~= nil
+    -- size 0: no pennant (a tight heading like the Reckoning's, where 22 px
+    -- can't keep 4 px from the title); the centre lozenge in the side's ink
+    local head = Book.FX.head and SIG[side] ~= nil and size ~= 0
+    local s = (size and size > 0) and size or 22
+    if not o.sig then
+        o.knock = o.parent:CreateTexture(nil, "ARTWORK", nil, 4)
+        o.hand = o.parent:CreateTexture(nil, "ARTWORK", nil, 3)
+        o.sig = o.parent:CreateTexture(nil, "ARTWORK", nil, 5)
+        o.knock.bsoft, o.sig.bsoft, o.hand.bsoft = true, true, true
+    end
+    o.flourish:SetShown(not hand)
+    Book.ShowDiamond(o.d0, not head)
+    local dc = hand and Book.HAND_LOZENGE[side] or Book.RUBRIC
+    o.d0.fill:SetColorTexture(Book.RGB(dc))
+    Book.ShowDiamond(o.d1, not hand)
+    Book.ShowDiamond(o.d2, not hand)
+    if hand then
+        o.hand:SetTexture(Book.ART .. "faction")
+        local v0 = (256 + 64 * SIG[side]) / FT
+        o.hand:SetTexCoord(0, 1, v0, v0 + 64 / FT)
+        -- the swell's own span (half each side) plus its scrolls, 8:1 like the art
+        local hw = math.floor(math.min(120, (o.half or 100) + 20))
+        local hh = math.floor(hw / 8 + 0.5)
+        -- 3 px below the swell's line: the pennant's top keeps 4 px (S6) under the title (art director)
+        Book.Box(o.hand, math.floor(o.cx - hw), math.floor(o.y - hh) + 3, math.floor(o.cx + hw), math.floor(o.y + hh) + 3, o.parent)
+        o.hand:Show()
+    else
+        o.hand:Hide()
+    end
+    -- on the plain swell the standard needs paper knocked out under it
+    o.knock:SetShown(head and not hand)
+    if head then
+        if not hand then
+            local x0, y0 = math.floor(o.cx - s / 2 - 3), math.floor(o.y - s / 2)
+            Book.Parchment(o.knock, x0, y0, x0 + s + 6, y0 + s + 2)
+            Book.Box(o.knock, x0, y0, x0 + s + 6, y0 + s + 2, o.parent)
+        end
+        Book.SetSigil(o.sig, side, "row")
+        local x0, y0 = math.floor(o.cx - s / 2), math.floor(o.y - s / 2 + (hand and 1 or -1))
+        Book.Box(o.sig, x0, y0, x0 + s, y0 + s, o.parent)
+    else
+        o.sig:Hide()
+    end
+    if not hand then
+        local dx = head and math.floor(s / 2 + 7) or 11
+        Book.MoveDiamond(o.d1, o.cx - dx, o.y)
+        Book.MoveDiamond(o.d2, o.cx + dx, o.y)
+    end
 end
 
 -- The heading family (test6's, kept by Joe): Morpheus small caps in rubric
@@ -416,7 +531,7 @@ end
 function Book.Heading(parent, text, cx, y, px, orn, half)
     local h = Book.TitleCaps(parent, px)
     h:Set(text, cx, y, "m")
-    Book.Ornament(parent, cx, y + (orn or 13), half or 100)
+    h.orn = Book.Ornament(parent, cx, y + (orn or 13), half or 100)
     return h
 end
 

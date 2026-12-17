@@ -7188,11 +7188,14 @@ class ArtTextures(unittest.TestCase):
             # 3.9.0, the page etching (tools/art/etch.py, Etch.lua)
             "etch.tga": (1024, 1024), "etch-run.tga": (1024, 1024), "etch-hole.tga": (128, 128),
             **{"etch-fade-%s.tga" % k: (32, 32) for k in ("t", "b", "l", "r", "tl", "tr", "bl", "br")},
-            **{"etch-emb-%s.tga" % k: (256, 256) for k in ("skull", "blades", "horn", "banner", "shield")}}
+            **{"etch-emb-%s.tga" % k: (256, 256) for k in ("skull", "blades", "horn", "banner", "shield")},
+            # 3.9.0 Horde and Alliance flavour (sigils, title strips)
+            "faction.tga": (512, 512)}
     # repo-only: the kit's build sheet, left out by .pkgmeta and tools/install.ps1
     DOCS = {"MANIFEST.md"}
     FILE_BUDGET = 3 * 1024 * 1024
-    TOTAL_BUDGET = 4 * 1024 * 1024
+    # Joe raised the budget for the 3.9.0 art (2026-12-17)
+    TOTAL_BUDGET = 6 * 1024 * 1024
 
     def test_every_book_texture_is_there_and_nothing_else(self):
         folder = REPO / "Art" / "book"

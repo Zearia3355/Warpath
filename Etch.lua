@@ -99,9 +99,11 @@ function Book.Rule(parent, x0, x1, y, col, a, layer, rel, ox, oy)
 end
 local ornament = Book.Ornament
 function Book.Ornament(parent, cx, y, half)
-    local t = ornament(parent, cx, y, half)
+    local o = ornament(parent, cx, y, half)
+    -- the ornament comes back as its parts (Horde and Alliance flavour, Book.OrnamentSide); its swell is the mark
+    local t = o and o.flourish or o
     if t then marks[t] = { "ink", { cx - half, y - 6, cx + half, y + 6 }, t } end
-    return t
+    return o
 end
 
 local function TextRect(fs)
