@@ -1,10 +1,29 @@
 Warpath changelog
 
 =====================================================================
-3.9.0-test14 "Battlegrounds" (test build, not released)
+3.9.0-test15 "Battlegrounds" (test build, not released)
 =====================================================================
 
 Includes 3.8.6.
+
+New in 3.9.0-test15 (fixes)
+- Page turns and the book's other motion are off for now (they come
+  in 3.10). The book's sounds stay.
+- The map starts with a cleaner set of layers, once: battle haze,
+  spirit healers, kill and death pins, enemy sightings and the Replay
+  button on; today's trail, corpse runs, flights and the Atlas off.
+  Turn any of them back on in Settings. Allies' fighting now shows in
+  the battle haze and sightings too.
+- Hover any player's name in the book for who they are.
+- Share menus have "Whisper someone..." to send a campaign to anyone.
+- The top tabs open each chapter on its first page.
+- Dungeon loot rows show the item when you hover them again.
+- Fixed: doubled bold labels on tabs and red buttons; a card hover
+  that seemed to grow twice and the book's lag on hover; your rolls
+  running past the margin on a dungeon page; clicking the chosen
+  continent unticking it; map names with a paper patch behind them;
+  gold title initials leaving their box; replays stopping at a
+  zeppelin's hop.
 
 New since the beta (3.9.0-test13)
 - Names and class words are written in their class colours, all
