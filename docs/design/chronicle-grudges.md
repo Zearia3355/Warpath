@@ -17,7 +17,7 @@ Joe approved `review2/pages/combined_grudges.png` (2026-11-28). Its generator, `
   - The account: x 616–987, y 220, 246, 272, 298; values in bold ink, joined by leader dots on a 6 px grid.
   - The note: a quill, then the hint or the note at x 644, y 332, rules y 336 and 358 (x 640–987); a long note keeps to two lines, the second ending "...".
   - Encounters, y 416: test6's heading (Morpheus 21 with the ornament 13 below, half 90) above its frame, x 590–996, y 438–654. Lines 23 px a line from baseline 473: the day ("Today", "Nov 21") in the gutter at x 612 on a day's first line, a faint rule above each new day; time at 664; glyph at 712; text at 724; the place (or for an inscription, the grudge's standing) right at 969, shortened or left out when the line is full.
-- **No grudge held:** the printed banner centred on x 296, y 272; "Lethality holds no grudge." y 380; the how-to from y 412 (italic 17, 21 px a line, wrapped at 358). The right page: "When a name is set down, / its account is kept here." (y 300, 324) over a small gilt diamond with rules (y 348). No Encounters.
+- **No grudge held:** the printed banner centred on x 299, y 272; "Lethality holds no grudge." y 380; the how-to from y 412 (italic 17, 21 px a line, wrapped at 358). The right page: "When a name is set down, / its account is kept here." (y 300, 324) over a small gilt diamond with rules (y 348). No Encounters.
 - **Footer:** Inscribe a name... alone from the left page's left; Waypoint to last sighting (disabled with no sighting) then Forgive from the right page's left. No count.
 
 ## Joe's picks

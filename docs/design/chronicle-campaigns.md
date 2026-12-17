@@ -20,7 +20,7 @@ The canon's. Positions are **render px** on the 1092×748 design canvas, 1.2 px 
 - Left page: game x = (render x − 42.1) / 1.2. Right page: game x = (render x − 548.1) / 1.2.
 - Both pages: game y = (render y − 62) / 1.2, down from the page's top.
 
-Text columns (3.8.5-test7, inside `Book.SAFE`: L 96-502, R 590-996 since 3.9.0's wider margins, down to 654): left page L0 = 96 to LR = 502, centre CX = 292; right page centre RCX = 801, the deeds' column x 602-969 inside the printed frame, The Reckoning x 616-987. The approved mocks (`review2/pages/combined_campaigns.png`, `combined_patrol.png`, drawn by `camp.py` and `combined.py`) set the right page 14 px further left; the frame and its rows moved in to the safe rect, nothing shrank.
+Text columns (3.8.5-test7, inside `Book.SAFE`: L 96-502, R 590-996 since 3.9.0's wider margins, down to 654): left page L0 = 96 to LR = 502, centre CX = 299; right page centre RCX = 801, the deeds' column x 602-969 inside the printed frame, The Reckoning x 616-987. The approved mocks (`review2/pages/combined_campaigns.png`, `combined_patrol.png`, drawn by `camp.py` and `combined.py`) set the right page 14 px further left; the frame and its rows moved in to the safe rect, nothing shrank.
 
 Every y is a **text baseline** unless it says "top". "Right at x" means right-aligned with its right edge at x. Sizes are render px (divide by 1.2 for the game's font size).
 
