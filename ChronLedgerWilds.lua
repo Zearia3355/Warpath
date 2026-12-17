@@ -15,7 +15,7 @@ local L0, LR, CX, R0, RR, RCX = LG.G.L0, LG.G.LR, LG.G.CX, LG.G.R0, LG.G.RR, LG.
 -- Book.Frame's 80 px tall; an emblem shows centred in the room below it
 -- when that room holds it with `air` to spare.
 local G = {
-    strip = { labels = 15, figure = 5 },
+    strip = { labels = 15, figure = 5, figH = 14, overhang = 18, under = 3 },
     wilds = { fig = 200, figPx = 50, cap = 222, sub = 262,
               sheet = { 96, 278, 498 }, win = { 98, 282, 496 }, cord = 489,
               head = 300, first = 326, step = 25, pad = 22, max = 6, name = 108, count = 482,
@@ -23,15 +23,17 @@ local G = {
               -- 3.9.0: under the causes (and the note), who the wilds take
               -- most (circles) and the deadliest spot, `gap` px apart
               gap = 6 },
-    where = { sheet = { 592, 146, 995, 452 }, win = { 594, 150, 993, 448 }, cord = { 986, 156, 442 },
+    -- 3.9.0 (6i): the hours strip on its plate; the sheet 20 px shorter (it
+    -- scrolls) to make room, the strip on the page's axis (624..962, 793)
+    where = { sheet = { 592, 146, 995, 432 }, win = { 594, 150, 993, 428 }, cord = { 986, 156, 422 },
               head = 166, first = 192, step = 24, name = 606, leader = 946, count = 972,
-              sub = 486, strip = { 612, 984, 572, 56 }, line = 614 },
+              sub = 466, strip = { 624, 962, 561, 48 }, line = 616 },
     guild = { kicker = 156, sheet = { 96, 172, 498 }, win = { 98, 176, 496 }, cord = 489,
               head = 190, first = 218, step = 46, pad = 30, max = 8, tile = 106, name = 136, slain = 424,
               fallen = 482, band = { 100, 486 }, none = 200 },
     glands = { sheet = { 592, 146, 995, 430 }, win = { 594, 150, 993, 426 }, cord = { 986, 156, 420 },
                head = 166, first = 192, step = 24, name = 606, slain = 934, fallen = 972,
-               sub = 466, strip = { 612, 984, 556, 56 }, line = 600 },
+               sub = 466, strip = { 624, 962, 561, 48 }, line = 616 },
     emblem = { foot = 650, air = 8, h = 192 },
     -- 3.9.0: former guilds under the roster (tools/design/allies/mock.py's
     -- `former`): the sub-head `head` below the frame's foot, each guild's
@@ -73,6 +75,11 @@ Strip.__index = Strip
 
 function LG.Strip(parent, x0, x1, base, hgt, what)
     local s = setmetatable({ x0 = x0, x1 = x1, base = base, hgt = hgt, bars = {}, what = what }, Strip)
+    -- 3.9.0 (6i): every hours strip sits on a plate round its bars, the
+    -- busiest figure above them and the hour names under them
+    local g = G.strip
+    s.plate = Book.Plate(parent)
+    s.plate:Around(x0 - g.overhang, base - hgt - g.figure - g.figH, x1 + g.overhang, base + g.labels + g.under)
     Book.Rect(parent, "ARTWORK", INK, 0.45, x0, base + 1, x1, base + 2)
     local step = (x1 - x0) / 24
     for h = 0, 23 do

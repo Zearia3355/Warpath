@@ -21,7 +21,10 @@ local G = {
     -- the picture ends 20 px above the key's baseline
     -- 3.9.0: the print 5 px shorter and the key 5 px higher (446, 646 before),
     -- clear of the stacked switch, the 20 px between them kept
-    map = { maxw = 410, maxh = 441, top = 180, cx = 299 },
+    -- 3.9.0 (6i): the print on a plate (Book.Plate), `pad` clear inside it,
+    -- so the picture is the frame's width less the pads (406 - 24) and ends
+    -- 12 px over the key's caps
+    map = { maxw = 382, maxh = 411, top = 194, cx = 299, pad = 12 },
     -- the landmass: the client's own rects of the continent's zones on it,
     -- added together, with a margin (a share of the larger side); the crop
     -- read off the design's world map cut the Eastern Kingdoms' west coast
@@ -200,10 +203,33 @@ LG.LANDS.Crop = Crop
 local function LayArt(cont)
     local crop = Crop(cont)
     local m = G.map
+    -- 3.9.0 (6i): the plate is the frame's width; the crop widens (or
+    -- deepens) round the landmass to the plate's shape, more sea either side
+    -- rather than bare plate, as the Campaigns map's crop adapts
+    P.plate = P.plate or Book.Plate(P.L)
+    local pr = P.plate:Column(m.top - m.pad, m.top + m.maxh + m.pad, "L")
+    local inner = P.plate:Inner(m.pad)
+    local aw, ah = inner[3] - inner[1], inner[4] - inner[2]
+    local function Widen(a, b, want)
+        local grow = (want - (b - a)) / 2
+        if grow <= 0 then return a, b end
+        a, b = a - grow, b + grow
+        if a < 0 then b, a = math.min(1, b - a), 0 end
+        if b > 1 then a, b = math.max(0, a - (b - 1)), 1 end
+        return a, b
+    end
     local lw, lh = 1002 * (crop[2] - crop[1]), 668 * (crop[4] - crop[3])
-    local k = math.min(m.maxw / lw, m.maxh / lh)
+    if lw / lh < aw / ah then
+        crop = { crop[1], crop[2], crop[3], crop[4] }
+        crop[1], crop[2] = Widen(crop[1], crop[2], lh * aw / ah / 1002)
+    else
+        crop = { crop[1], crop[2], crop[3], crop[4] }
+        crop[3], crop[4] = Widen(crop[3], crop[4], lw * ah / aw / 668)
+    end
+    lw, lh = 1002 * (crop[2] - crop[1]), 668 * (crop[4] - crop[3])
+    local k = math.min(aw / lw, ah / lh)
     local pw, ph = lw * k, lh * k
-    local x0, y0 = m.cx - pw / 2, m.top
+    local x0, y0 = m.cx - pw / 2, inner[2] + (ah - ph) / 2
     Book.Box(P.mask, x0, y0, x0 + pw, y0 + ph, P.L)
     local i = Book.WorldPrint(ArtTex, 1, { crop[1], crop[3], crop[2], crop[4] }, x0, y0, pw, ph, P.L,
         { map = cont, frac = true, lighten = 0.4 }) - 1

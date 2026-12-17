@@ -1300,3 +1300,57 @@ function Raised:SetShown(on)
 end
 function Raised:Lift(on) if self.rect then self:Set(self.rect[1], self.rect[2], self.rect[3], self.rect[4], on) end end
 
+---------------------------------------------------------------------------
+-- The plate: the one mount for a chart, a map or a key (style guide 6i)
+---------------------------------------------------------------------------
+
+-- 3.9.0 (Joe, 2026-12-16 23:30Z: one cardstock, everywhere): a chart, map,
+-- map key or legend is never printed on bare page paper. It sits on the same
+-- raised sheet as every table (Book.Raised, Book.RAISED) with the printed
+-- double rule (Book.Frame), as Book.Sheet lays it. The rule is in the kit:
+--   * :Around(x0, y0, x1, y1) mounts the plate round what it holds, `pad`
+--     clear on every side (Book.PLATE.pad, the 10 px of S3 plus the rule's
+--     2), widened to sit symmetric on its page's axis (299 / 793, the
+--     centres of Book.SAFE) and kept inside Book.FRAME.
+--   * :Column(y0, y1) is a plate the width of its page's frame, for a chart
+--     laid across the column; :Inner() is where its contents go.
+-- A page declares what it holds; it never places a plate by hand.
+Book.PLATE = { pad = 12 }
+local Plate = {}
+Plate.__index = Plate
+function Book.Plate(parent, look)
+    return setmetatable({ raised = Book.Raised(parent, "sheet", look), print = Book.Frame(parent), look = look }, Plate)
+end
+function Plate:Set(x0, y0, x1, y1)
+    local L = self.look or Book.RAISED
+    self.rect = { x0, y0, x1, y1 }
+    self.raised:Set(x0, y0, x1, y1)
+    self.print:Set(x0, y0, x1, y1)
+    self.print:SetShown(L.frame and true or false)
+    self.raised:SetShown(true)
+    return self.rect
+end
+function Plate:Around(x0, y0, x1, y1, pad, side)
+    pad = pad or Book.PLATE.pad
+    side = side or ((x0 + x1) / 2 < G.spine and "L" or "R")
+    local s = Book.FRAME[side]
+    local ax = (SAFE[side][1] + SAFE[side][3]) / 2
+    local half = math.ceil(math.max(ax - x0, x1 - ax) + pad)
+    half = math.min(half, ax - s[1], s[3] - ax)
+    return self:Set(ax - half, math.floor(y0 - pad), ax + half, math.ceil(y1 + pad))
+end
+function Plate:Column(y0, y1, side)
+    local s = Book.FRAME[side]
+    return self:Set(s[1], y0, s[3], y1)
+end
+function Plate:Inner(pad)
+    pad = pad or Book.PLATE.pad
+    local r = self.rect
+    return { r[1] + pad, r[2] + pad, r[3] - pad, r[4] - pad }
+end
+function Plate:SetShown(on)
+    local L = self.look or Book.RAISED
+    self.raised:SetShown(on)
+    self.print:SetShown(on and L.frame and true or false)
+end
+

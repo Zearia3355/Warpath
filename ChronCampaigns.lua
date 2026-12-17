@@ -51,7 +51,7 @@ local G = {
     -- prose, 0.84 as wide as tall (the mock's continent print).
     -- A long night pushes the map down, its top never below 502 (so at
     -- least 150 tall); past that the guard drops sentences.
-    map = { w = 392, top = 470, limit = 502, gap = 12, quiet = 12, bottom = 652, cx = 299, inset = 7, margin = 44, minW = 240, wide = 316,
+    map = { w = 392, top = 470, limit = 502, gap = 12, quiet = 12, bottom = 652, cx = 299, inset = 12, margin = 44, minW = 240, wide = 316,
         tall = 0.84, world = 196, edge = 22, edgeY = 15 },
     head = { x = 793, y = 120, px = 25, orn = 133, half = 110 },
     share = Book.HeadCorner("right"),   -- inside the etched margin (style guide 6d)
@@ -852,9 +852,10 @@ local function LayMap(camp, after)
     local x0, y0 = math.floor(G.map.cx - w / 2), top
     -- 3.9.0 (Joe, 2026-12-16: the map "doesn't look centred", its etched border too like the sketching):
     -- the picture is mounted on a cardstock plate, centred on the page axis (299; the etched frame is centred on it too), inset by G.map.inset
-    if not m.plate then m.plate = Book.Raised(P.map) end
+    -- 3.9.0 (6i, one cardstock): the kit's plate, with the printed double
+    -- rule every table and the Warpath key's map have; the picture inside it
+    if not m.plate then m.plate = Book.Plate(P.map) end
     m.plate:Set(x0, y0, x0 + w, y0 + h)
-    m.plate:SetShown(true)
     local k_ = G.map.inset
     x0, y0, w, h = x0 + k_, y0 + k_, w - 2 * k_, h - 2 * k_
     local crop = CropFor(pts, w, h)

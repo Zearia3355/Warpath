@@ -14,18 +14,21 @@ local db, myFull
 ns.OnBind(function() db, myFull = ns.db, ns.myFull end)
 
 local G = {
-    wheel = { cx = 299, cy = 296, r = 108, inner = 0.42, slice = 4,
+    wheel = { cx = 299, cy = 302, r = 108, reach = { 38, 28 }, inner = 0.42, slice = 4,
               fill = { 140, 40, 20 }, edge = { 90, 20, 10 }, rings = { 0.55, 0.25, 0.45 } },
     week = { head = 478, names = 508, figs = 532, px = 19, inset = 40, under = 5 },
     line = { 590, 612, px = 17 },
-    -- the month: six week rows `ch` apart from `top` (45: a six-week month
+    -- the month: six week rows `ch` apart from `top` (42: a six-week month
     -- leaves room for the legend wrapped to three lines above the panel); a quiet day's number
     -- centred at top + `quiet`; a marked day's small number at its cell's
     -- top-left (top + `small`) over its seal (centre top + `seal`)
-    cal = { title = 163, titlePx = 19, arrowY = 147, left = 44, right = 17, names = 193,
-            top = 205, ch = 45, quiet = 25, small = 13, seal = 31, dpx = 16, spx = 14,
+    cal = { title = 175, titlePx = 19, arrowY = 159, left = 44, right = 17, names = 205,
+            top = 217, plate = { 145, 20 }, ch = 42, quiet = 25, small = 13, seal = 31, dpx = 16, spx = 14,
             kill = 13, death = 10, alone = 11, beside = { 14, 8 }, ring = 5, fig = 15,
-            dash = 31, key = 28, keyLh = 18, day = { 182, 146, 104, 78, 46 } },
+            dash = 31, key = 34, keyLh = 18, day = { 182, 146, 104, 78, 46 } },
+    -- 3.9.0 (6i): the month and its arrows on a plate (`plate`: its top, and
+    -- its foot below the last row's seals), everything 12 px lower and the
+    -- rows 42 apart (45) so the legend keeps its three lines over the panel
     -- the chosen day's account, fixed under the month
     panel = { head = 567, link = 992, figs = 614, figPx = 30, caps = 637, rule = { 592, 641 } },
 }
@@ -120,6 +123,8 @@ end
 local function BuildLeft(L)
     LG.Heading(L, "The Hours", CX, LG.G.head.y)
     P.wheelFrame = L
+    -- 3.9.0 (6i): the wheel and its hour names on a plate, round what it holds
+    P.wheelPlate = Book.Plate(L)
     BuildWheel(L)
     local wk = G.week
     local head = LG.Head(L, 11, FADED)
@@ -139,6 +144,9 @@ end
 
 local function LayLeft(ctx)
     local s = ctx.s
+    local w = G.wheel
+    -- the frame's width, as the month's plate facing it, from the same top
+    P.wheelPlate:Column(G.cal.plate[1], w.cy + w.r + w.reach[2] + Book.PLATE.pad, "L")
     local hours, top, busiest = s.hours or {}, 0, nil
     for h = 0, 23 do
         local v = hours[h] or 0
@@ -261,18 +269,27 @@ local function CampaignOn(t)
     return best or spans
 end
 
+-- 3.9.0 (6i): the month on a plate the width of the page's frame; the
+-- grid's seven columns inside it, on the page's axis (793)
+local function GridX()
+    local f, pad = Book.FRAME.R, Book.PLATE.pad
+    return f[1] + pad, f[3] - pad
+end
+
 local function BuildRight(R)
     local c = G.cal
+    P.calPlate = Book.Plate(R)
     LG.Heading(R, "The Calendar", RCX, LG.G.head.y)
     P.title = Book.Caps(R, "morph", c.titlePx, INK, { ratio = 0.78, track = 0.6 })
     P.prevM = LG.Arrow(R, true, function() TurnMonth(-1) end)
     P.nextM = LG.Arrow(R, false, function() TurnMonth(1) end)
     P.prevName, P.nextName = Str(R, "gari", 15, Book.FADED2), Str(R, "gari", 15, Book.FADED2)
-    local cw = (RR - R0) / 7
+    local g0, g1 = GridX()
+    local cw = (g1 - g0) / 7
     for i, d in ipairs(DAYS) do
         local fs = Str(R, "gari", 15, Book.FADED2)
         Set(fs, d)
-        Put(fs, R0 + cw * (i - 1) + cw / 2, c.names, "m")
+        Put(fs, g0 + cw * (i - 1) + cw / 2, c.names, "m")
     end
     P.cells = {}
     for i = 1, 31 do
@@ -442,7 +459,9 @@ local function LayRight(ctx)
     local col0 = (date("*t", first).wday + 5) % 7
     local ndays = date("*t", time({ year = ny, month = nm, day = 1, hour = 12 }) - 86400).day
     local rows = math.floor((col0 + ndays + 6) / 7)
-    local cw = (RR - R0) / 7
+    local g0, g1 = GridX()
+    local cw = (g1 - g0) / 7
+    P.calPlate:Column(c.plate[1], c.top + (rows - 1) * c.ch + c.seal + c.plate[2], "R")
     local cal = s.calendar or {}
     local days, kills, deaths = 0, 0, 0
     for d = 1, ndays do
@@ -461,7 +480,7 @@ local function LayRight(ctx)
         local cell = P.cells[d]
         if d <= ndays then
             local i = col0 + d - 1
-            local x0, y0 = R0 + (i % 7) * cw, c.top + math.floor(i / 7) * c.ch
+            local x0, y0 = g0 + (i % 7) * cw, c.top + math.floor(i / 7) * c.ch
             local k = Key(year, month, d)
             cell.hot.t = time({ year = year, month = month, day = d, hour = 12 })
             local at = LayCell(cell, x0, y0, cw, d, cal[k], k)

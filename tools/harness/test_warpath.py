@@ -7597,24 +7597,27 @@ class LedgerPages(unittest.TestCase):
             f = self.rec(f"{P}.dayFigs[{i}].{part}")
             self.near(f["baseline"], 532, "weekday figure")
             self.near((f["box"][0] + f["box"][2]) / 2, 136 + step * (i - 1), f"weekday {i} centred", 1.5)
-        self.near(self.rec(f"{P}.title.letters[1]")["baseline"], 163, "month title")
+        self.near(self.rec(f"{P}.title.letters[1]")["baseline"], 175, "month title (3.9.0: on its plate)")
+        # 3.9.0 (6i): wheel and month on plates of the frame's width, one top
+        self.assertEqual(ev(f"{P}.calPlate.rect[1]"), 590) ; self.assertEqual(ev(f"{P}.calPlate.rect[3]"), 996)
+        self.assertEqual(ev(f"{P}.wheelPlate.rect[2]"), ev(f"{P}.calPlate.rect[2]"))
         # both month arrows always (disabled at the ends of the war)
         self.assertTrue(ev(f"{P}.prevM:IsShown()") and ev(f"{P}.nextM:IsShown()"))
-        cw = (992 - 598) / 7
+        x0, cw = 602, (984 - 602) / 7
         # November 2026 starts on a Sunday: the 16th is the first cell of the fourth row
         quiet = ev(f"{P}.cells[16].num:IsShown()")
         cell = self.rec(f"{P}.cells[16].{'num' if quiet else 'small'}")
         if quiet:
-            self.near((cell["box"][0] + cell["box"][2]) / 2, 598 + cw / 2, "a quiet day centred in its cell", 1.5)
-            self.near(cell["baseline"], 205 + 3 * 45 + 25, "the 16th's row")
+            self.near((cell["box"][0] + cell["box"][2]) / 2, x0 + cw / 2, "a quiet day centred in its cell", 1.5)
+            self.near(cell["baseline"], 217 + 3 * 42 + 25, "the 16th's row")
         else:
-            self.near(cell["box"][0], 598 + 3, "Monday's cell")
-            self.near(cell["baseline"], 205 + 3 * 45 + 13, "the 16th's row")
+            self.near(cell["box"][0], x0 + 3, "Monday's cell")
+            self.near(cell["baseline"], 217 + 3 * 42 + 13, "the 16th's row")
         # the 24th: three slain, a red seal at its cell's centre, chosen (the
         # month's bloodiest) and ringed
         seal = self.rec(f"{P}.cells[24].kill.fill")
-        self.near((seal["box"][0] + seal["box"][2]) / 2, 598 + cw + cw / 2, "the seal centred", 1)
-        self.near((seal["box"][1] + seal["box"][3]) / 2, 205 + 4 * 45 + 31, "the seal's row", 1)
+        self.near((seal["box"][0] + seal["box"][2]) / 2, x0 + cw + cw / 2, "the seal centred", 1)
+        self.near((seal["box"][1] + seal["box"][3]) / 2, 217 + 4 * 42 + 31, "the seal's row", 1)
         self.assertEqual(ev(f"{P}.cells[24].kill.fig:GetText()"), "3")
         self.assertEqual(ev("ns.ChronLedger.state.calDay"), "2026-11-24")
         ring = self.rec(f"{P}.chosen.tex[1]")
