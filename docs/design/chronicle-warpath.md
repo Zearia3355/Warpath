@@ -51,12 +51,12 @@ Positions are in render pixels on the 1092 × 748 book, the same frame as the Ca
 
 | Element | Face, size, colour | Position |
 |---|---|---|
-| Kicker | Friz capitals 12, letterspaced 1.2, faded, between short rubric rules (the canon's date line) | centred at (299, 98) (3.9.0) |
-| Title | Morpheus small caps 31, rubric, 1 px dark-red shadow (70,12,6), then the ornament (half-width 120) | centred at (299, 128); ornament at y 141 (3.9.0: the kit's heading line) |
-| Welcome | Friz 18 on 22, ink. Sunk Morpheus initial, three lines tall; the lines tuck against its stem. Version numbers in EB Garamond Bold 20, rubric, faux-bold | from (96, 172), 406 wide, 3 lines, ending by y 216 (3.9.0) |
-| Map picture | inked world map with Warpath's marks (below) | 322 × 116, centred, top y 258 (3.9.0, on the plate) |
+| Kicker | Friz capitals 12, letterspaced 1.2, faded, between short rubric rules (the canon's date line) | centred at (299, 110) (3.9.0) |
+| Title | Morpheus small caps 31, rubric, 1 px dark-red shadow (70,12,6), then the ornament (half-width 120) | centred at (299, 134); ornament at y 147 (3.9.0: the kit's heading line) |
+| Welcome | Friz 18 on 22, ink. Sunk Morpheus initial, three lines tall; the lines tuck against its stem. Version numbers in EB Garamond Bold 20, rubric, faux-bold | from (96, 178), 406 wide, 3 lines, ending by y 216 (3.9.0) |
+| Map picture | inked world map with Warpath's marks (below) | 322 × 110, centred, top y 264 (3.9.0, on the plate) |
 | Key (3.8.5-test7, K2) | a legend plate between two rules ((120,84,44), 45%, x 92–492): four columns across x 82–502, the line marks in row 1 and the pins in row 2, each mark in a 40 × 26 cell above its name in Friz 14 ink, centred, two lines (14 apart) when longer than the column less 8, broken where the halves balance; no gloss | one rule at y 382 (x 116–482) (3.9.0: the plate); row centres y 412 and 474; names at cell centre + 16 |
-| Plate (3.9.0, Settings/Warpath cardstock) | one raised plate under the map picture and its key | (96, 246)–(502, 520) |
+| Plate (3.9.0, Settings/Warpath cardstock) | one raised plate under the map picture and its key | (96, 252)–(502, 520) |
 | Map button line | the button's icon at 24 px, then Friz 16 ink | icon centre (108, 539); text at (141, 544) |
 | Book line | Friz 16 ink | (141, 564) |
 | Guild sharing | the game's check button, 18 px, with the yellow tick (`UICheckButtonTemplate`); "Guild sharing" in Friz 18 ink; its state ("on"/"off") in EB Garamond Bold 19, rubric, faux-bold | box top-left (96, 575); label (124, 590) |
@@ -161,7 +161,7 @@ The picture is a fixed teaching scene, the same for every player, not their own 
 | Element | Face, size, colour | Position |
 |---|---|---|
 | Heading | Morpheus small caps 25, rubric, shadow, ornament (half-width 110) | "What's New" centred at (801, 120); ornament at y 133 |
-| Sheet (3.8.5-test7) | the kit's printed frame (`Book.Sheet`), inside `Book.FRAME.R`; the window 11 px inside it | frame (590, 156)–(996, 654); window (601, 167)–(975, 643) |
+| Sheet (3.8.5-test7) | the kit's printed frame (`Book.Sheet`), inside `Book.FRAME.R`; the window 11 px inside it | frame (590, 158)–(996, 654); window (601, 169)–(975, 643) |
 | Text column | inside the frame | x 604–969; first heading at window top + 33 |
 | Release heading | "Version 3.8.4" in Morpheus small caps 21, rubric, shadow, centred; rubric hairlines (50%) from the column's edges to 12 px short of the words, at baseline −6 | notes start 4 below; 22 with a title; each release 30 below the last one's end |
 | Release title | EB Garamond Italic 17, faded, centred | heading baseline + 20 |
@@ -171,7 +171,7 @@ The picture is a fixed teaching scene, the same for every player, not their own 
 | Between releases | | +12 |
 | "Read before" divider (update only) | before the first release the account had already seen: the canon's gilt band (222,150,44, strength 150) across the column; "read before, at version 3.8.2" in EB Garamond Italic 17, rubric, centred; a gilt rule (176,128,52, 90%) under it | 24 below the last release's end; band from baseline −20 to +10; rule at +9; the next heading 40 below |
 | Read releases | heading in (150,80,56) without shadow; notes in (104,82,56); marks in (150,90,60) | |
-| Scroll | the canon's: crimson thumb (146,24,14), lit (206,72,48), edged (46,6,4), on a red-tinted cord inside the sheet's right edge; mouse wheel. Rows fade over 16 px at the bottom, and at the top only once scrolled | the kit's bar at x 981, y 186–624 |
+| Scroll | the canon's: crimson thumb (146,24,14), lit (206,72,48), edged (46,6,4), on a red-tinted cord inside the sheet's right edge; mouse wheel. Rows fade over 16 px at the bottom, and at the top only once scrolled | the kit's bar at x 981, y 188–624 |
 | Footer | the kit's footer row (`Foot:Count`): EB Garamond Italic, "5 releases · 2 new" (first install and otherwise: "5 releases") | centred on the right page, baseline 682 |
 | Folio | none from 3.8.5-test7 | |
 

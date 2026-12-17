@@ -4498,40 +4498,40 @@ class GrudgesPage(unittest.TestCase):
     def test_the_left_page_lands_where_the_spec_says(self):
         P = self.P
         h = self.rec(f"{P}.head.letters[1]")
-        self.near(h["baseline"], 120, "Grudges")
+        self.near(h["baseline"], 134, "Grudges")   # the page-top rule (Book.TOP)
         # 3.9.0 (6k): the gilt initial and the rest centre as a whole (.x0 is the initial's left)
         self.near(self.wow.eval(f"{P}.head.x0") + self.wow.eval(f"{P}.head.width") / 2, 299, "heading centred (3.9.0 axis)")
         k = self.rec(f"{P}.kicker.caps.letters[1]")
-        self.near(k["baseline"], 158, "kicker")
+        self.near(k["baseline"], 172, "kicker")
         # this kicker is too wide for its rules inside the page: they go
         self.assertFalse(self.shown(f"{P}.kicker.rules[1]"))
         # 3.8.5-test7: the printed frame inside Book.FRAME (90-502); eleven
         # rows overflow, so it runs to its most (652) and the bar shows
-        for got, want, what in zip(sheet_box(self.wow, f"{P}.lsheet"), (96, 176, 502, 652), ("left", "top", "right", "bottom")):
+        for got, want, what in zip(sheet_box(self.wow, f"{P}.lsheet"), (96, 190, 502, 652), ("left", "top", "right", "bottom")):
             self.near(got, want, "list frame " + what)
         self.assertTrue(self.shown(f"{P}.lsheet.bar"))
         self.assertEqual(self.wow.eval(f"{P}.x1"), 468, "the right column steps in 6 px for the bar")
         leg = self.rec(f"{P}.legend")
-        self.near(leg["baseline"], 200, "legend")
+        self.near(leg["baseline"], 214, "legend")
         self.near(leg["box"][2], 468, "legend right")
         name = self.rec(f"{P}.rows[1].name")
-        self.near(name["baseline"], 257, "first row's name (row top 235, under its side's heading)")
+        self.near(name["baseline"], 271, "first row's name (row top 249, under its side's heading)")
         self.near(name["box"][0], 146, "name x")
-        self.near(self.rec(f"{P}.rows[2].name")["baseline"], 303, "rows 46 px apart")
+        self.near(self.rec(f"{P}.rows[2].name")["baseline"], 317, "rows 46 px apart")
         self.near(self.rec(f"{P}.rows[1].level")["box"][0], name["box"][2] + 10, "level 10 px after the name")
-        self.near(self.rec(f"{P}.rows[1].sub")["baseline"], 274, "sub-line")
+        self.near(self.rec(f"{P}.rows[1].sub")["baseline"], 288, "sub-line")
         rim = self.rec(f"{P}.rows[2].tile.known.parts[2]")    # row 2 is gilt: the gold tile's light rim
         self.near(rim["box"][0], 110 - 3, "gold tile x")
         tile = self.rec(f"{P}.rows[3].tile.known.parts[2]")
         self.near(tile["box"][0], 110, "tile x")
-        self.near(tile["box"][1], 235 + 2 * 46 + 9, "tile top")
+        self.near(tile["box"][1], 249 + 2 * 46 + 9, "tile top")
         self.near(tile["box"][2] - tile["box"][0], 27, "tile 26 px inclusive")
         self.near(self.rec(f"{P}.rows[1].deaths.twin")["box"][2], 468, "tally right (bold copy)")
-        self.near(self.rec(f"{P}.rows[1].rule")["box"][1], 280, "row rule")
+        self.near(self.rec(f"{P}.rows[1].rule")["box"][1], 294, "row rule")
         wash = self.rec(f"{P}.rows[1].wash")["box"]
         self.near(wash[0], 102, "wash from 6 px before the tile")
-        self.near(wash[3], 235 + 44, "wash 44 px")
-        self.assertEqual(self.wow.eval(f"{P}.ribbonY"), 235)
+        self.near(wash[3], 249 + 44, "wash 44 px")
+        self.assertEqual(self.wow.eval(f"{P}.ribbonY"), 249)
         self.assertGreater(self.wow.eval(f"{P}.ribbon.n"), 20)
         self.assertFalse(self.shown(f"{P}.howtoOrn"), "no how-to under a full list")
         # the footer row's buttons fill from the left of the page they act on
@@ -4549,17 +4549,17 @@ class GrudgesPage(unittest.TestCase):
               "['Brask-Holloway'] = 1 } for k in pairs(WarpathGlobal.kos) do if not keep[k] then "
               "WarpathGlobal.kos[k] = nil end end ns.Chronicle.Refresh()")
         self.paint()
-        for got, want, what in zip(sheet_box(w, f"{P}.lsheet"), (96, 176, 502, 176 + 24 + 26 + 4 * 46 + 34),
+        for got, want, what in zip(sheet_box(w, f"{P}.lsheet"), (96, 190, 502, 190 + 24 + 26 + 4 * 46 + 34),
                                    ("left", "top", "right", "bottom")):
             self.near(got, want, "fitted frame " + what)
         self.assertFalse(self.shown(f"{P}.lsheet.bar"))
         self.assertEqual(w.eval(f"{P}.x1"), 474)
         first = self.rec(f"{P}.howto[1]")
-        self.near(first["baseline"], 444 + 40, "how-to")
+        self.near(first["baseline"], 458 + 40, "how-to")
         self.near((first["box"][0] + first["box"][2]) / 2, 299, "how-to centred", 2)
         self.assertTrue(w.eval(f"{P}.howto[1]:GetText()").startswith("Mark an enemy with the skull"))
         self.assertTrue(self.shown(f"{P}.howtoOrn"))
-        self.assertEqual(w.eval(f"{P}.howtoAt"), 444)
+        self.assertEqual(w.eval(f"{P}.howtoAt"), 458)
         k = self.rec(f"{P}.kicker.caps.letters[1]")
         if not self.shown(f"{P}.kicker.rules[1]"):
             # 3.9.0's wider margin (left edge 96): a kicker this long leaves
@@ -4574,42 +4574,42 @@ class GrudgesPage(unittest.TestCase):
     def test_the_right_page_lands_where_the_spec_says(self):
         P = self.P
         t = self.rec(f"{P}.title.letters[1]")
-        self.near(t["baseline"], 124, "name on the page title's baseline")
+        self.near(t["baseline"], 134, "name on the page title's baseline")
         width = self.wow.eval(f"{P}.title.width")
         self.near(t["box"][0] + width / 2,
                   max(793, 590 + 4 + 40 + __import__("math").ceil(width / 2)), "name centred on 793, or right of the class tile kept inside the safe edge")
         self.assertEqual(self.wow.eval(f"{P}.titlePx"), 31)
         port = self.rec(f"{P}.tile.known.parts[2]")     # Wreckless: gold, light rim 3 px out
         self.near(port["box"][0], max(594, int(793 - width / 2 - 40)) - 3, "tile 40 px before the name, kept inside the safe edge", 1.5)
-        self.near(port["box"][1], 124 - 27 - 3, "tile top")
+        self.near(port["box"][1], 134 - 27 - 3, "tile top")
         who = self.rec(f"{P}.who")
-        self.near(who["baseline"], 171, "who (4 px more under the side strip, Joe 2026-12-17)")
+        self.near(who["baseline"], 181, "who (4 px more under the side strip, Joe 2026-12-17)")
         self.near((who["box"][0] + who["box"][2]) / 2, 793, "who centred (3.9.0 axis)")
-        self.near(self.rec(f"{P}.since.caps.letters[1]")["baseline"], 190, "held since")
+        self.near(self.rec(f"{P}.since.caps.letters[1]")["baseline"], 200, "held since")
         for i in range(1, 5):
             lab = self.rec(f"{P}.acct[{i}].label")
-            self.near(lab["baseline"], 220 + 26 * (i - 1), f"account row {i}")
+            self.near(lab["baseline"], 230 + 26 * (i - 1), f"account row {i}")
             self.near(lab["box"][0], 616, "label x")
             self.assertGreater(self.wow.eval(f"{P}.acct[{i}].dots.n"), 3, f"row {i}'s leader dots")
         for i in range(1, 4):
             self.near(self.rec(f"{P}.acct[{i}].value.twin")["box"][2], 981, "value right (bold copy)")
         self.near(self.rec(f"{P}.acct[4].value")["box"][2], 981, "Last seen value right")
         note = self.rec(f"{P}.noteText[1]")
-        self.near(note["baseline"], 332, "note")
+        self.near(note["baseline"], 342, "note")
         self.near(note["box"][0], 644, "note x")
-        self.near(self.rec(f"{P}.noteRules[1]")["box"][1], 336, "note's first rule")
-        self.near(self.rec(f"{P}.noteRules[2]")["box"][1], 358, "note's second rule")
+        self.near(self.rec(f"{P}.noteRules[1]")["box"][1], 346, "note's first rule")
+        self.near(self.rec(f"{P}.noteRules[2]")["box"][1], 368, "note's second rule")
         self.assertGreater(self.wow.eval(f"{P}.quill.n"), 15, "the quill")
-        self.near(self.rec(f"{P}.enc.letters[1]")["baseline"], 416, "Encounters")
-        for got, want, what in zip(sheet_box(self.wow, f"{P}.log"), (590, 438, 996, 654), ("left", "top", "right", "bottom")):
+        self.near(self.rec(f"{P}.enc.letters[1]")["baseline"], 426, "Encounters")
+        for got, want, what in zip(sheet_box(self.wow, f"{P}.log"), (590, 448, 996, 654), ("left", "top", "right", "bottom")):
             self.near(got, want, "log frame " + what)
         day = self.rec(f"{P}.lines[1].day")
         self.assertEqual(day["text"], "Today")
-        self.near(day["baseline"], 473, "first line")
+        self.near(day["baseline"], 483, "first line")
         self.near(day["box"][0], 612, "day in the gutter, 22 px inside the frame")
         tm = self.rec(f"{P}.lines[1].time")
         self.near(tm["box"][0], 664, "time x")
-        self.near(self.rec(f"{P}.lines[2].time")["baseline"], 496, "23 px a line")
+        self.near(self.rec(f"{P}.lines[2].time")["baseline"], 506, "23 px a line")
         self.near(self.rec(f"{P}.lines[1].name")["box"][0], 724, "text x")
         zl = next(i for i in range(1, self.wow.eval(f"#{P}.lines") + 1)
                   if self.shown(f"{P}.lines[{i}]") and self.wow.eval(f"{P}.lines[{i}].zone:GetText()"))
@@ -4626,16 +4626,16 @@ class GrudgesPage(unittest.TestCase):
             self.near(b[3], 688, "foot")
     def test_the_geometry_table_is_the_specs(self):
         spec = (Path(__file__).resolve().parents[2] / "docs" / "design" / "chronicle-grudges.md").read_text(encoding="utf-8")
-        for text in ("x 96–502 from y 176", "24 px head, 46 px a row, 34 px foot, at most to y 652",
-                     "y 220, 246, 272, 298", "x 590–996, y 438–654", "23 px a line",
-                     "y 332, rules y 336 and 358", "centred on x 299, y 272", "Encounters, y 416"):
+        for text in ("x 96–502 from y 190", "24 px head, 46 px a row, 34 px foot, at most to y 652",
+                     "y 230, 256, 282, 308", "x 590–996, y 448–654", "23 px a line",
+                     "y 342, rules y 346 and 368", "centred on x 299, y 272", "Encounters, y 426"):
             with self.subTest(text=text):
                 self.assertIn(text, spec)
         self.assertEqual([self.G(f"list.{k}") for k in ("x0", "x1", "top", "max", "head", "foot")],
-                         [96, 502, 176, 652, 24, 34])
-        self.assertEqual([self.G(f"log.frame[{i}]") for i in range(1, 5)], [590, 438, 995, 654])
-        self.assertEqual((self.G("row.h"), self.G("acct.y"), self.G("acct.lh")), (46, 220, 26))
-        self.assertEqual((self.G("log.line"), self.G("note.y"), self.G("enc.y")), (23, 332, 416))
+                         [96, 502, 190, 652, 24, 34])
+        self.assertEqual([self.G(f"log.frame[{i}]") for i in range(1, 5)], [590, 448, 995, 654])
+        self.assertEqual((self.G("row.h"), self.G("acct.y"), self.G("acct.lh")), (46, 230, 26))
+        self.assertEqual((self.G("log.line"), self.G("note.y"), self.G("enc.y")), (23, 342, 426))
         self.assertEqual((self.G("empty.emblem[1]"), self.G("empty.emblem[2]")), (299, 272))
     # -- the log ----------------------------------------------------------------
     def log(self):
@@ -4673,7 +4673,7 @@ class GrudgesPage(unittest.TestCase):
         rows = self.log()
         self.assertEqual(rows[0][2:], ("Today", False))
         for k, r in enumerate(rows):
-            self.assertEqual(r[1], 473 + 23 * k, f"line {k}: one 23 px slot each")
+            self.assertEqual(r[1], 483 + 23 * k, f"line {k}: one 23 px slot each")
         days = [r for r in rows if r[2]]
         self.assertEqual(len(days), len({r[2] for r in days}), "the day once, on its first line")
         self.assertIn("Nov 26", [d[2] for d in days])
@@ -4718,7 +4718,7 @@ class GrudgesPage(unittest.TestCase):
             with self.subTest(row=i):
                 self.assertEqual(w.eval(f"{P}.rows[{i}].band.strips[1] ~= nil and {P}.rows[{i}].band.strips[1][1]:IsShown() or false"), g)
         # neighbouring gilt rows join: row 2's band starts at row 1's foot
-        self.near(self.rec(f"{P}.rows[2].band.strips[1][1]")["box"][1], 235 + 44, "joined band", 0.6)
+        self.near(self.rec(f"{P}.rows[2].band.strips[1][1]")["box"][1], 249 + 44, "joined band", 0.6)
         for i in range(1, w.eval(f"#{P}.lines") + 1):
             if self.shown(f"{P}.lines[{i}]"):
                 k = w.eval(f"{P}.lines[{i}].e.k")
@@ -4731,7 +4731,7 @@ class GrudgesPage(unittest.TestCase):
         w, P = self.wow, self.P
         w.run("ns.ChronGrudges.Choose(2)")
         self.assertEqual([self.shown(f"{P}.rows[{i}].wash") for i in range(1, 5)], [False, True, False, False])
-        self.assertEqual(w.eval(f"{P}.ribbonY"), 235 + 46)
+        self.assertEqual(w.eval(f"{P}.ribbonY"), 249 + 46)
         # test13 G1: the log is all the chosen foe's, so no line is washed
         shown = [i for i in range(1, w.eval(f"#{P}.lines") + 1) if self.shown(f"{P}.lines[{i}]")]
         self.assertTrue(shown)
@@ -5000,26 +5000,26 @@ class WarpathPage(unittest.TestCase):
         # other page's, title 25 px on y 128 and the kicker 30 above it, the
         # welcome 38 px higher, the picture and key on one raised plate
         k = self.rec(f"{P}.kicker.letters[1]")
-        self.near(k["baseline"], 98, "kicker")
+        self.near(k["baseline"], 110, "kicker")   # the page-top rule (Book.TOP)
         self.near(k["box"][0] + self.wow.eval(f"{P}.kicker.width") / 2, cx, "kicker centred")
         rule = self.rec(f"{P}.kickerRules[2]")
-        self.near(rule["box"][1], 94, "kicker rule y")
+        self.near(rule["box"][1], 106, "kicker rule y")
         t = self.rec(f"{P}.title.letters[1]")
-        self.near(t["baseline"], 128, "title")
+        self.near(t["baseline"], 134, "title")
         self.near(t["box"][0] + self.wow.eval(f"{P}.title.width") / 2, cx, "title centred")
         # 3.9.0 (6k): the initial is illuminated, a panel the welcome's lines start after
         fr = self.rec(f"{P}.initial.frame")
         self.near(fr["box"][0], 96, "the initial's left")
-        self.near(fr["box"][3], 216 + 5, "the initial's foot under the third line")
+        self.near(fr["box"][3], 222 + 5, "the initial's foot under the third line")
         w1 = self.rec(f"{P}.words[1]")
-        self.near(w1["baseline"], 172, "the welcome's first line")
+        self.near(w1["baseline"], 178, "the welcome's first line")
         self.near(w1["box"][0], fr["box"][2] + 4, "line 1 starts 4 px after the initial's real edge (it widens to a W)")
-        self.assertLessEqual(self.wow.eval(f"{P}.welcomeEnd"), 216, "the welcome ends by y 216: three lines")
+        self.assertLessEqual(self.wow.eval(f"{P}.welcomeEnd"), 222, "the welcome ends by y 222: three lines")
         fig = self.rec(f"{P}.figs[1]")
         self.assertEqual(self.wow.eval(f"{P}.figs[1]:GetText()"), "3.8.2")
-        self.near(fig["baseline"], 172, "a figure sits on its line")
-        self.assertEqual([self.wow.eval(f"{P}.picRect[{i}]") for i in range(1, 5)], [138, 258, 460, 374])   # 3.9.0: centred on 299
-        self.assertEqual([self.wow.eval(f"{P}.plate.rect[{i}]") for i in range(1, 5)], [96, 246, 502, 520],
+        self.near(fig["baseline"], 178, "a figure sits on its line")
+        self.assertEqual([self.wow.eval(f"{P}.picRect[{i}]") for i in range(1, 5)], [138, 264, 460, 374])   # 3.9.0: centred on 299
+        self.assertEqual([self.wow.eval(f"{P}.plate.rect[{i}]") for i in range(1, 5)], [96, 252, 502, 520],
                          "the plate under the picture and its key")
         # 3.8.5-test7 (K2): a legend plate, four columns of 105 px across 82-502,
         # lines in row 1 (y 429), pins in row 2 (491), names 16 under the mark
@@ -5250,19 +5250,19 @@ class WarpathPage(unittest.TestCase):
         self.paint()
         P = self.P
         h = self.rec(f"{P}.head.letters[1]")
-        self.near(h["baseline"], 128, "What's New (3.9.0: the kit's heading line)")
+        self.near(h["baseline"], 134, "What's New (the page-top rule, Book.TOP)")
         self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 793, "heading centred (3.9.0 axis)")
         # 3.8.5-test7: pulled inside the right page's frame rect (Book.FRAME: 590-1003, to 654)
-        for got, want, what in zip(sheet_box(self.wow, f"{P}.sheet"), (590, 156, 996, 654), ("left", "top", "right", "bottom")):
+        for got, want, what in zip(sheet_box(self.wow, f"{P}.sheet"), (590, 158, 996, 654), ("left", "top", "right", "bottom")):
             self.near(got, want, "sheet " + what)
         v1 = self.rec(f"{P}.heads[1].caps.letters[1]")
-        self.near(v1["baseline"], 200, "the first release's heading")
+        self.near(v1["baseline"], 202, "the first release's heading")
         self.near(v1["box"][0] + self.wow.eval(f"{P}.heads[1].caps.width") / 2, 786.5, "heading centred on the column")
         n1 = self.rec(f"{P}.notes[1].lines[1]")
         self.near(n1["box"][0], 618, "note text x")
-        self.near(n1["baseline"], 200 + 4 + 21, "3.8.4 has no title: its first note 25 below")
+        self.near(n1["baseline"], 202 + 4 + 21, "3.8.4 has no title: its first note 25 below")
         self.near(self.wow.eval(f"{P}.notes[1].mark.x"), 608, "note mark centre")
-        self.near(self.wow.eval(f"{P}.notes[1].mark.y"), 200 + 4 + 21 - 5, "note mark 5 above the baseline")
+        self.near(self.wow.eval(f"{P}.notes[1].mark.y"), 202 + 4 + 21 - 5, "note mark 5 above the baseline")
         # 3.8.5-test7: the count is the kit's footer row's, centred on the right page
         foot = self.rec(f"{P}.footer")
         self.near((foot["ink"][0] + foot["ink"][2]) / 2, 793, "footer centred on the page axis (793)")
@@ -5281,22 +5281,22 @@ class WarpathPage(unittest.TestCase):
     def test_the_geometry_table_is_the_specs(self):
         self.boot("settled")
         spec = (Path(__file__).resolve().parents[2] / "docs" / "design" / "chronicle-warpath.md").read_text(encoding="utf-8")
-        for text in ("centred at (299, 98)", "centred at (299, 128); ornament at y 141", "from (96, 172), 406 wide, 3 lines",
-                     "322 × 116, centred, top y 258", "one rule at y 382 (x 116–482)", "row centres y 412 and 474",
+        for text in ("centred at (299, 110)", "centred at (299, 134); ornament at y 147", "from (96, 178), 406 wide, 3 lines",
+                     "322 × 110, centred, top y 264", "one rule at y 382 (x 116–482)", "row centres y 412 and 474",
                      "icon centre (108, 539); text at (141, 544)", "(141, 564)", "box top-left (96, 575); label (124, 590)",
-                     "from (124, 612), 372 wide", "frame (590, 156)–(996, 654); window (601, 167)–(975, 643)",
+                     "from (124, 612), 372 wide", "frame (590, 158)–(996, 654); window (601, 169)–(975, 643)",
                      "x 604–969; first heading at window top + 33", "mark at x 608, baseline − 5; text at x 618",
-                     "the kit's bar at x 981, y 186–624", "centred on the right page, baseline 682", "(96, 246)–(502, 520)"):
+                     "the kit's bar at x 981, y 188–624", "centred on the right page, baseline 682", "(96, 252)–(502, 520)"):
             with self.subTest(text=text):
                 self.assertIn(text, spec)
-        self.assertEqual([self.G(f"sheet[{i}]") for i in range(1, 5)], [590, 156, 995, 653])
-        self.assertEqual([self.G(f"win[{i}]") for i in range(1, 5)], [601, 167, 975, 643])
+        self.assertEqual([self.G(f"sheet[{i}]") for i in range(1, 5)], [590, 158, 995, 653])
+        self.assertEqual([self.G(f"win[{i}]") for i in range(1, 5)], [601, 169, 975, 643])
         self.assertEqual([self.G(f"col[{i}]") for i in range(1, 3)], [604, 969])
-        self.assertEqual(self.G("win[2]") + self.G("first"), 167 + 33)
+        self.assertEqual(self.G("win[2]") + self.G("first"), 169 + 33)
         self.assertEqual((self.G("note.mark"), self.G("note.x"), self.G("cord[1]")), (608, 618, 981))
-        self.assertEqual((self.G("pic.w"), self.G("pic.h"), self.G("pic.top")), (322, 116, 258))
+        self.assertEqual((self.G("pic.w"), self.G("pic.h"), self.G("pic.top")), (322, 110, 264))
         self.assertEqual((self.G("key.top"), self.G("key.row1"), self.G("key.pitch"), self.G("key.foot")), (382, 30, 62, 132))
-        self.assertEqual([self.G(f"plate[{i}]") for i in range(1, 5)], [96, 246, 502, 520])
+        self.assertEqual([self.G(f"plate[{i}]") for i in range(1, 5)], [96, 252, 502, 520])
 
     # -- What's New -----------------------------------------------------------
     def test_every_release_is_on_the_sheet_newest_first(self):
@@ -6265,10 +6265,10 @@ class SettingsPage(unittest.TestCase):
     def test_the_left_page_lands_where_the_spec_says(self):
         P = self.P
         t = self.rec(f"{P}.title.letters[1]")
-        self.near(t["baseline"], 120, "heading")
+        self.near(t["baseline"], 134, "heading")   # the page-top rule (Book.TOP)
         # 3.9.0 (6k): the gilt initial and the rest centre as a whole (.x0 is the initial's left)
         self.near(self.wow.eval(f"{P}.title.x0") + self.wow.eval(f"{P}.title.width") / 2, 299, "heading centred (3.9.0 axis)")
-        self.near(self.rec(f"{P}.subline")["baseline"], 164, "subline")
+        self.near(self.rec(f"{P}.subline")["baseline"], 178, "subline")
         # 3.9.0 (Joe, 2026-12-16: Settings in the current look): the sections
         # are raised cards, What's New first (it opens the Warpath page), 58
         # px each and 8 apart from y 180, x 96-486 (b8 hover fix: 55 tall, 14 apart, x 96-502); a printed emblem in the
@@ -6277,12 +6277,12 @@ class SettingsPage(unittest.TestCase):
         keys = ["news", "alerts", "map", "guild", "shots", "zones", "grudges"]
         self.assertEqual([self.wow.eval(f"{P}.rows[{i}].key") for i in range(1, 8)], keys)
         for i, key in enumerate(keys, 1):
-            y0 = 180 + 69 * (i - 1)   # 55 tall, 14 apart: 8 (S4) clear of a hovered neighbour grown 3
+            y0 = 194 + 67 * (i - 1)   # 53 tall (page-top rule: from 194), 14 apart: 8 (S4) clear of a hovered neighbour grown 3
             with self.subTest(row=key):
-                self.assertEqual([self.wow.eval(f"{P}.rows[{i}].rect[{k}]") for k in range(1, 5)], [96, y0, 502, y0 + 55])
-                self.assertEqual([self.wow.eval(f"{P}.rows[{i}].card.rect[{k}]") for k in range(1, 5)], [96, y0, 502, y0 + 55])
+                self.assertEqual([self.wow.eval(f"{P}.rows[{i}].rect[{k}]") for k in range(1, 5)], [96, y0, 502, y0 + 53])
+                self.assertEqual([self.wow.eval(f"{P}.rows[{i}].card.rect[{k}]") for k in range(1, 5)], [96, y0, 502, y0 + 53])
                 name = self.rec(f"{P}.rows[{i}].{'lit' if key == 'map' else 'name'}")
-                self.near(name["baseline"], y0 + 23.5, "name")
+                self.near(name["baseline"], y0 + 21.5, "name")
                 self.near(name["box"][0], 166, "name x: the well (10 in, 48 wide) and 12 px")
                 arrow = self.rec(f"{P}.rows[{i}].arrow")
                 self.near(arrow["box"][2], 484, "the > 18 px in from the card's right")
@@ -6307,7 +6307,7 @@ class SettingsPage(unittest.TestCase):
         P = self.P
         self.hover(f"{P}.rows[4].button")
         self.assertTrue(self.wow.eval(f"{P}.rows[4].rim[1]:IsShown()"))
-        self.assertEqual([self.wow.eval(f"{P}.rows[4].card.rect[{k}]") for k in range(1, 5)], [93, 384, 505, 445])
+        self.assertEqual([self.wow.eval(f"{P}.rows[4].card.rect[{k}]") for k in range(1, 5)], [93, 392, 505, 451])
         self.hover(f"{P}.rows[4].button", "OnLeave")
         self.hover(f"{P}.rows[3].button")
         self.assertFalse(self.wow.eval(f"{P}.rows[3].rim[1]:IsShown()"), "the open section gets no hover")
@@ -6324,24 +6324,24 @@ class SettingsPage(unittest.TestCase):
     def test_the_right_page_lands_where_the_spec_says(self):
         P = self.P
         h = self.rec(f"{P}.head.letters[1]")
-        self.near(h["baseline"], 120, "section heading")
+        self.near(h["baseline"], 134, "section heading")
         self.near(h["box"][0] + self.wow.eval(f"{P}.head.width") / 2, 793, "heading centred on RCX")
         paper = sheet_box(self.wow, f"{P}.sheet")
         # 3.8.5-test7: the printed frame inside Book.FRAME.R (590-1003, to 654);
         # the column 16 px inside it, x 606-985 (sett.py's 594-989 on a 576 frame)
-        self.assertEqual(tuple(round(v) for v in paper), (590, 146, 996, 654), "the frame, x 590-995, y 146-653")
+        self.assertEqual(tuple(round(v) for v in paper), (590, 158, 996, 654), "the frame, x 590-995, y 158-653 (page-top rule)")
         x0, x1 = 606, 979
         check = self.item("map", 1) + ".cb"
-        self.assertEqual(tuple(round(v, 1) for v in self.rec(check)["box"]), (x0, 153, x0 + 24, 177),
+        self.assertEqual(tuple(round(v, 1) for v in self.rec(check)["box"]), (x0, 161, x0 + 24, 185),
                          "main check: 24 px, box to baseline + 5")
         lab = self.rec(check + ".label")
-        self.near(lab["baseline"], 172, "first row's baseline (sett.py: 180; 172 to fit game widths)")
+        self.near(lab["baseline"], 180, "first row's baseline (22 under the sheet's top, 158)")
         self.near(lab["box"][0], x0 + 32, "label 32 px after the box")
         hint = self.rec(check + ".hint.fs[1]")
-        self.near(hint["baseline"], 191, "hint at y + 19")
+        self.near(hint["baseline"], 199, "hint at y + 19")
         self.near(hint["box"][0], x0 + 32, "hint at the label's x")
         n = self.wow.eval(check + ".hint.n")
-        last = 191 + 16 * (n - 1)
+        last = 199 + 16 * (n - 1)
         # the generator's steps: a topic 6 + 6 past the row before, then 30;
         # layer rows 25; sub rows 23, lifted 2; sub plaques 23; the slider 6 + 30
         topic = self.item("map", 2)
@@ -6358,7 +6358,7 @@ class SettingsPage(unittest.TestCase):
         box = self.rec(layer)["box"]
         self.near(box[2] - box[0], 22, "layer check 22 px")
         ly = self.rec(layer + ".label")["baseline"]
-        self.near(ly, ty + 27, "Battle haze")
+        self.near(ly, ty + 25, "Battle haze")
         self.near(box[3], ly + 5, "layer box to baseline + 5")
         self.near(self.rec(layer + ".label")["box"][0], x0 + 30, "layer label 30 after the box")
         self.near(self.rec(layer + ".inline")["box"][0], self.rec(layer + ".label")["box"][2] + 8, "inline hint 8 px after")
@@ -7646,17 +7646,17 @@ class LedgerPages(unittest.TestCase):
         self.page(1)
         P = "ns.ChronLedger.TALLY.P"
         ev = self.wow.eval
-        self.near(self.rec(f"{P}.head.letters[1]")["baseline"], 120, "The Tally")
-        self.near(self.rec(f"{P}.kicker.caps.letters[1]")["baseline"], 154, "kicker under the title")
+        self.near(self.rec(f"{P}.head.letters[1]")["baseline"], 134, "The Tally")   # the page-top rule (Book.TOP)
+        self.near(self.rec(f"{P}.kicker.caps.letters[1]")["baseline"], 168, "kicker under the title")
         third = (498 - 96) / 3
         for i in range(1, 4):
             g = self.rec(f"{P}.great[{i}]")
-            self.near(g["baseline"], 205, f"great figure {i}")
+            self.near(g["baseline"], 219, f"great figure {i}")
             self.near((g["box"][0] + g["box"][2]) / 2, 96 + third * (i - 1) + third / 2, f"great figure {i} centred", 1.5)
             self.assertEqual([round(v * 255) for v in ev(f"{{{P}.great[{i}]:GetTextColor()}}").values()][:3],
                              [46, 28, 10], "in ink")
-            self.near(self.rec(f"{P}.caps[{i}].letters[1]")["baseline"], 226, "caption")
-        ys = [252, 271, 290, 315, 340, 359, 378, 397, 422, 441, 460]
+            self.near(self.rec(f"{P}.caps[{i}].letters[1]")["baseline"], 240, "caption")
+        ys = [266, 285, 304, 329, 354, 373, 392, 411, 436, 455, 474]   # page-top rule: 14 lower
         for i in range(1, 12):
             lab = self.rec(f"{P}.rows[{i}].label")
             self.near(lab["baseline"], ys[i - 1], f"tally row {i}")
@@ -7666,22 +7666,22 @@ class LedgerPages(unittest.TestCase):
             self.assertGreater(dots["box"][0], lab["box"][2], "the dots start after the label")
         self.assertEqual(ev(f"{P}.rows[3].quiet:GetText()"), "none", "a row with no value yet is kept")
         self.near(self.rec(f"{P}.rows[1].value.twin")["box"][2], 486, "tally value right edge")
-        self.near(self.rec(f"{P}.multiHead.sub.caps.letters[1]")["baseline"], 487, "Multi-kills")
-        self.near(self.rec(f"{P}.streakHead.sub.caps.letters[1]")["baseline"], 574, "Streaks")
+        self.near(self.rec(f"{P}.multiHead.sub.caps.letters[1]")["baseline"], 501, "Multi-kills")
+        self.near(self.rec(f"{P}.streakHead.sub.caps.letters[1]")["baseline"], 582, "Streaks")
         # a medal reached: a filled disc with its count; not yet: rings only
         won = self.rec(f"{P}.multi[1].medal.fill")
-        self.near((won["box"][1] + won["box"][3]) / 2, 521, "multi-kill medals")
+        self.near((won["box"][1] + won["box"][3]) / 2, 535, "multi-kill medals")
         self.assertTrue(ev(f"{P}.multi[1].medal.fig:IsShown()"))
         self.assertFalse(ev(f"{P}.multi[4].medal.fill:IsShown()"), "Bloodbath not reached: no disc")
         self.assertTrue(ev(f"{P}.multi[4].medal.outer.tex[1]:IsShown()"), "but its ring")
         bottom = max(self.rec(f"{P}.streaks[5].names[2]")["ink"][3], self.rec(f"{P}.streaks[1].names[1]")["ink"][3])
         self.assertLessEqual(bottom, 654, "the medals clear the footer row")
         r = self.rec(f"{P}.recs[1].label")
-        self.near(r["baseline"], 162, "first record")
+        self.near(r["baseline"], 174, "first record")
         self.near(r["box"][0], 600, "record label x")
         self.near(self.rec(f"{P}.details[1]")["box"][0], 612, "record detail x")
-        self.near(self.rec(f"{P}.details[1]")["baseline"], 180, "record detail y")
-        self.near(self.rec(f"{P}.recs[2].label")["baseline"], 206, "records 44 apart")
+        self.near(self.rec(f"{P}.details[1]")["baseline"], 192, "record detail y")
+        self.near(self.rec(f"{P}.recs[2].label")["baseline"], 218, "records 44 apart")
         self.assertLessEqual(self.rec(f"{P}.recs[1].value.twin")["box"][2], 1000.5, "record values end at 1000")
 
     def test_spread_2_geometry(self):
@@ -7693,9 +7693,9 @@ class LedgerPages(unittest.TestCase):
         for i in range(1, 8):
             part = "fig" if ev(f"{P}.dayFigs[{i}].fig:IsShown()") else "dash"
             f = self.rec(f"{P}.dayFigs[{i}].{part}")
-            self.near(f["baseline"], 532, "weekday figure")
+            self.near(f["baseline"], 544, "weekday figure")
             self.near((f["box"][0] + f["box"][2]) / 2, 136 + step * (i - 1), f"weekday {i} centred", 1.5)
-        self.near(self.rec(f"{P}.title.letters[1]")["baseline"], 175, "month title (3.9.0: on its plate)")
+        self.near(self.rec(f"{P}.title.letters[1]")["baseline"], 187, "month title (3.9.0: on its plate)")
         # 3.9.0 (6i): wheel and month on plates of the frame's width, one top
         self.assertEqual(ev(f"{P}.calPlate.rect[1]"), 590) ; self.assertEqual(ev(f"{P}.calPlate.rect[3]"), 996)
         self.assertEqual(ev(f"{P}.wheelPlate.rect[2]"), ev(f"{P}.calPlate.rect[2]"))
@@ -7707,15 +7707,15 @@ class LedgerPages(unittest.TestCase):
         cell = self.rec(f"{P}.cells[16].{'num' if quiet else 'small'}")
         if quiet:
             self.near((cell["box"][0] + cell["box"][2]) / 2, x0 + cw / 2, "a quiet day centred in its cell", 1.5)
-            self.near(cell["baseline"], 217 + 3 * 42 + 25, "the 16th's row")
+            self.near(cell["baseline"], 229 + 3 * 42 + 25, "the 16th's row")
         else:
             self.near(cell["box"][0], x0 + 3, "Monday's cell")
-            self.near(cell["baseline"], 217 + 3 * 42 + 13, "the 16th's row")
+            self.near(cell["baseline"], 229 + 3 * 42 + 13, "the 16th's row")
         # the 24th: three slain, a red seal at its cell's centre, chosen (the
         # month's bloodiest) and ringed
         seal = self.rec(f"{P}.cells[24].kill.fill")
         self.near((seal["box"][0] + seal["box"][2]) / 2, x0 + cw + cw / 2, "the seal centred", 1)
-        self.near((seal["box"][1] + seal["box"][3]) / 2, 217 + 4 * 42 + 31, "the seal's row", 1)
+        self.near((seal["box"][1] + seal["box"][3]) / 2, 229 + 4 * 42 + 31, "the seal's row", 1)
         self.assertEqual(ev(f"{P}.cells[24].kill.fig:GetText()"), "3")
         self.assertEqual(ev("ns.ChronLedger.state.calDay"), "2026-11-24")
         ring = self.rec(f"{P}.chosen.tex[1]")
@@ -7724,9 +7724,9 @@ class LedgerPages(unittest.TestCase):
         self.assertTrue(key.startswith("A red seal for the day's kills, a black for its deaths, a dash for a day afield without blood."), key)
         for i in range(1, ev(f"{P}.key.n") + 1):
             self.assertLessEqual(self.rec(f"{P}.key.strs[{i}]")["ink"][2], 1012, "the legend wraps inside the page")
-        self.near(self.rec(f"{P}.dayHead.caps.letters[1]")["baseline"], 567, "the chosen day's heading")
+        self.near(self.rec(f"{P}.dayHead.caps.letters[1]")["baseline"], 575, "the chosen day's heading")
         self.assertEqual(ev(f"{P}.figs[1].fig:GetText()"), "3", "the chosen day's slain")
-        self.near(self.rec(f"{P}.figs[1].fig")["baseline"], 614, "the chosen day's figures")
+        self.near(self.rec(f"{P}.figs[1].fig")["baseline"], 620, "the chosen day's figures")
         # clicking another day of blood chooses it
         days = [d for d in range(1, 31) if ev(f"{P}.cells[{d}].kill.fill:IsShown() or {P}.cells[{d}].death.fill:IsShown()")]
         other = [d for d in days if d != 24][0]
@@ -7740,7 +7740,7 @@ class LedgerPages(unittest.TestCase):
             for i in range(1, 11):
                 tile = self.rec(f"{P}.{side}.rows[{i}].tile.parts[2]")
                 self.near(tile["box"][0], x0 + 2, "tile x")
-                self.near(tile["box"][1], 170 + 42 * (i - 1) - 23, f"tile {i} top")
+                self.near(tile["box"][1], 182 + 42 * (i - 1) - 23, f"tile {i} top")
                 self.near(self.rec(f"{P}.{side}.rows[{i}].name")["box"][0], x0 + 42, "class name x")
         self.assertEqual(self.wow.eval(f"{P}.L.rows[1].name:GetText()"), "Paladins")
         bar = self.rec(f"{P}.L.rows[1].bar.body")
@@ -7757,22 +7757,22 @@ class LedgerPages(unittest.TestCase):
         self.assertEqual(ev("ns.ChronLedger.state.cont"), 1415)
         self.assertEqual(ev("ns.ChronLedger.state.land"), 1423, "the bloodiest land of the continent")
         row = self.rec(f"{P}.rows[1].pick")
-        self.near(row["baseline"], 150, "first land")
+        self.near(row["baseline"], 204, "first land")
         self.near(row["box"][0], 606, "land name x")
-        self.near(self.rec(f"{P}.title.letters[1]")["baseline"], 340, "land heading")
-        self.near(self.rec(f"{P}.figs[1]")["baseline"], 404, "land figures")
-        self.near(self.rec(f"{P}.reck[1].label")["baseline"], 460, "land rows")
+        self.near(self.rec(f"{P}.title.letters[1]")["baseline"], 352, "land heading")
+        self.near(self.rec(f"{P}.figs[1]")["baseline"], 416, "land figures")
+        self.near(self.rec(f"{P}.reck[1].label")["baseline"], 472, "land rows")
         self.near(self.rec(f"{P}.reck[1].label")["box"][0], 610, "land row x")
         self.assertTrue(ev(f"{P}.reck[1].rule:IsShown()"), "the account keeps test6's hairline leaders (the mock)")
-        self.near(self.rec(f"{P}.topLabel")["baseline"], 614, "slain most here")
+        self.near(self.rec(f"{P}.topLabel")["baseline"], 626, "slain most here")
         self.assertEqual(ev(f"{P}.topName.name:GetText()"), "Bainekx Execute")
         # the mark sits at the land's rect centre on the continent, inside the picture
         pic = [ev(f"{P}.pic[{i}]") for i in range(1, 5)]
-        # 3.9.0 (6i): the print on its plate (194..605 inside, 382 wide), centred in it
-        self.near(pic[1], 194 + (411 - pic[3]) / 2, "picture top")
+        # 3.9.0 (6i): the print on its plate (206..605 inside, 382 wide), centred in it
+        self.near(pic[1], 206 + (399 - pic[3]) / 2, "picture top")
         self.assertLessEqual(pic[1] + pic[3], 605 + 0.01)
         self.assertLessEqual(pic[2], 382 + 0.01)
-        self.assertEqual([ev(f"{P}.plate.rect[{i}]") for i in range(1, 5)], [96, 182, 502, 617], "the map's plate")
+        self.assertEqual([ev(f"{P}.plate.rect[{i}]") for i in range(1, 5)], [96, 194, 502, 617], "the map's plate")
         self.near(pic[0] + pic[2] / 2, 299, "picture centred")
         x, y = ev(f"{P}.placed[1].x"), ev(f"{P}.placed[1].y")
         self.assertTrue(pic[0] < x < pic[0] + pic[2] and pic[1] < y < pic[1] + pic[3])
@@ -7821,25 +7821,25 @@ class LedgerPages(unittest.TestCase):
         # GUILD, not the name (art director)
         self.page(6)
         P = "ns.ChronLedger.CLASSES.P5"
-        self.assertEqual([round(v) for v in self.wow.eval(f"{{ unpack({P}.plate.rect) }}").values()], [96, 146, 502, 650])
-        self.near(self.rec(f"{P}.slain.sub.caps.letters[1]")["baseline"], 174, "Slain most")
+        self.assertEqual([round(v) for v in self.wow.eval(f"{{ unpack({P}.plate.rect) }}").values()], [96, 158, 502, 650])
+        self.near(self.rec(f"{P}.slain.sub.caps.letters[1]")["baseline"], 186, "Slain most")
         n = self.rec(f"{P}.slain.rows[1].name.name")
-        self.near(n["baseline"], 222, "first foe")
+        self.near(n["baseline"], 234, "first foe")
         self.near(n["box"][0], 140, "foe name x")
         self.assertLessEqual(self.rec(f"{P}.slain.rows[1].tile.parts[2]")["box"][2], 140 - 6, "the tile clear of the name")
         self.near(self.rec(f"{P}.slain.rows[1].guild")["box"][0], 310, "guild x")
         self.near(self.rec(f"{P}.slain.rows[1].last")["box"][2], 458, "date right edge")
         self.near(self.rec(f"{P}.slain.rows[1].count.fig.twin")["box"][2], 490, "count right edge")
-        self.near(self.rec(f"{P}.struck.sub.caps.letters[1]")["baseline"], 222 + 3 * 26 + 22, "Struck down")
-        self.near(self.rec(f"{P}.secs[1].caps.letters[1]")["baseline"], 172, "Their levels")
+        self.near(self.rec(f"{P}.struck.sub.caps.letters[1]")["baseline"], 234 + 3 * 26 + 22, "Struck down")
+        self.near(self.rec(f"{P}.secs[1].caps.letters[1]")["baseline"], 184, "Their levels")
         self.near(self.rec(f"{P}.secs[1].caps.letters[1]")["box"][0], 616, "section title x")
-        self.near(self.rec(f"{P}.bars[1].label")["baseline"], 198, "first level row")
+        self.near(self.rec(f"{P}.bars[1].label")["baseline"], 210, "first level row")
         self.assertEqual(self.wow.eval(f"{P}.bars[1].label:GetText()"), "60")
         # test13 L5: the window 10 px inside the sheet's top
         self.assertGreaterEqual(self.wow.eval(f"{P}.sheet.win[2]") - self.wow.eval(f"{P}.sheet.rect[2]"), 10)
         self.wow.run(f"{P}.secs[1]:GetScript('OnClick')({P}.secs[1])")
         self.paint()
-        self.near(self.rec(f"{P}.secs[2].caps.letters[1]")["baseline"], 172 + 26, "folding moves the next section up")
+        self.near(self.rec(f"{P}.secs[2].caps.letters[1]")["baseline"], 184 + 26, "folding moves the next section up")
 
     def test_who_they_were_labels_clear_their_bars_and_every_row_has_one(self):
         # test13 L1: "Thundertotem Waterhole" ran into its bar; L4: "No guild 2"
@@ -7894,15 +7894,15 @@ class LedgerPages(unittest.TestCase):
         self.page(7)
         P = "ns.ChronLedger.WILDS.P6"
         ev = self.wow.eval
-        self.near(self.rec(f"{P}.fig")["baseline"], 200, "the wilds' figure")
+        self.near(self.rec(f"{P}.fig")["baseline"], 212, "the wilds' figure")
         self.assertEqual(ev(f"{P}.fig:GetText()"), "2")
-        self.near(self.rec(f"{P}.sub.caps.letters[1]")["baseline"], 262, "What killed")
-        self.near(self.rec(f"{P}.causes.cur.rows[1].quiet17")["baseline"], 326, "the first cause")
+        self.near(self.rec(f"{P}.sub.caps.letters[1]")["baseline"], 274, "What killed")
+        self.near(self.rec(f"{P}.causes.cur.rows[1].quiet17")["baseline"], 338, "the first cause")
         self.assertEqual(ev(f"{P}.causes.cur.rows[1].quiet17:GetText()"), "Not recorded")
         # the frame fitted to its one row (Book.Frame's least height), the
         # note under it and the printed skull below, clear of the 34's caption
         rect = [ev(f"{P}.causes.cur.rect[{i}]") for i in range(1, 5)]
-        self.assertEqual(rect, [96, 278, 498, 358], "fitted to one row (Book.Frame's least height)")
+        self.assertEqual(rect, [96, 290, 498, 370], "fitted to one row (Book.Frame's least height)")
         note = self.rec(f"{P}.note.strs[1]")
         self.assertGreater(note["box"][1], rect[3], "the note under the frame")
         note_text = " ".join(ev(f"{P}.note.strs[{i}]:GetText()") for i in range(1, ev(f"{P}.note.n") + 1))
@@ -7913,27 +7913,27 @@ class LedgerPages(unittest.TestCase):
         # nothing under or touching the 34 (Joe saw an overlap there): its
         # caption's capitals start below the figure's ink
         fig = self.rec(f"{P}.fig")
-        self.assertLessEqual(fig["ink"][3], 222 - 8 - 2, "the caption clear of the 34")
-        self.near(self.rec(f"{P}.landRows[1].name")["baseline"], 192, "first wilds land")
+        self.assertLessEqual(fig["ink"][3], 234 - 8 - 2, "the caption clear of the 34")
+        self.near(self.rec(f"{P}.landRows[1].name")["baseline"], 204, "first wilds land")
         self.assertIn("The wilds take Lethality most often at seven in the evening.", self.texts())
         self.page(8)
         P = "ns.ChronLedger.WILDS.P7"
-        self.near(self.rec(f"{P}.kicker.caps.letters[1]")["baseline"], 156, "the guild's kicker")
+        self.near(self.rec(f"{P}.kicker.caps.letters[1]")["baseline"], 170, "the guild's kicker")
         n = self.rec(f"{P}.roster.cur.rows[1].name.name")
-        self.near(n["baseline"], 218, "first guildmate")
+        self.near(n["baseline"], 232, "first guildmate")
         self.near(n["box"][0], 136, "guildmate x")
-        self.near(self.rec(f"{P}.roster.cur.rows[2].name.name")["baseline"], 264, "46 apart")
+        self.near(self.rec(f"{P}.roster.cur.rows[2].name.name")["baseline"], 278, "46 apart")
         me = [i for i in (1, 2) if ev(f"{P}.roster.cur.rows[{i}].frame.e.me")]
         self.assertEqual(len(me), 1)
         self.assertTrue(ev(f"{P}.roster.cur.rows[{me[0]}].you:IsShown()"))
         mates = ev(f"#ns.ChronLedger.Data(false).guild.mates")
-        self.assertEqual(ev(f"{P}.roster.cur.rect[4]"), max(172 + 80, 218 + (mates - 1) * 46 + 30), "fitted to the roster")
+        self.assertEqual(ev(f"{P}.roster.cur.rect[4]"), max(186 + 80, 232 + (mates - 1) * 46 + 30), "fitted to the roster")
         self.assertTrue(ev(f"{P}.blades.mod:IsShown()"), "the crossed blades below it")
         texts = " ".join(self.texts())
         self.assertIn("Guild Master", texts)
         self.assertIn("John", texts)
         self.assertNotIn("secret officer words", texts, "never the officer note")
-        self.near(self.rec(f"{P}.landRows[1].name")["baseline"], 192, "first guild land")
+        self.near(self.rec(f"{P}.landRows[1].name")["baseline"], 204, "first guild land")
 
     def test_the_geometry_tables_sit_inside_the_safe_rects(self):
         # 3.8.5-test7: the printed frames inside Book.FRAME (the spec's test6
@@ -7941,7 +7941,7 @@ class LedgerPages(unittest.TestCase):
         ev = self.wow.eval
         rect = lambda path: [ev(f"ns.ChronLedger.{path}[{i}]") for i in range(1, 5)]
         fr = {k: [ev(f"ns.Book.FRAME.{k}[{i}]") for i in range(1, 5)] for k in ("L", "R")}
-        self.assertEqual([ev(f"ns.ChronLedger.HOURS.wheel.{k}") for k in ("cx", "cy", "r")], [299, 302, 108])
+        self.assertEqual([ev(f"ns.ChronLedger.HOURS.wheel.{k}") for k in ("cx", "cy", "r")], [299, 314, 108])
         for path in ("LANDS.list.sheet", "CLASSES.who.sheet", "WILDS.where.sheet", "WILDS.glands.sheet"):
             r = rect(path)
             with self.subTest(sheet=path):

@@ -8,7 +8,7 @@ local INK, FADED, RUBRIC = Book.INK, Book.FADED, Book.RUBRIC
 local L0, LR, CX, R0, RR, RCX = LG.G.L0, LG.G.LR, LG.G.CX, LG.G.R0, LG.G.RR, LG.G.RCX
 
 local G = {
-    classes = { y = 170, step = 42, tile = 30, name = 42, namePx = 18, bar = 190, room = 40, after = 28,
+    classes = { y = 182, step = 42, tile = 30, name = 42, namePx = 18, bar = 190, room = 40, after = 28,
                 zero = 10, px = 20, foot = 12, footPx = 17, footLh = 21 },
     -- 3.8.5-test7: inside Book.SAFE / Book.FRAME (the tile at 84, the
     -- counts ending at 494; the sheet's frame 592-1002, its foot at 650)
@@ -18,16 +18,16 @@ local G = {
     -- ends this far before its row's date (L3: room by structure).
     -- (art director: a name matters more than its guild, so the inset comes
     -- out of GUILD and the name keeps the level diff's room)
-    foes = { y = 174, heads = 24, rows = 24, step = 26, gap = 22, tile = 108, name = 140, guild = 310, last = 458,
+    foes = { y = 186, heads = 24, rows = 24, step = 26, gap = 22, tile = 108, name = 140, guild = 310, last = 458,
              count = 490, guildGap = 10, namePx = 17, px = 19, max = 6, nameGap = 8,
              lvl = 298,   -- 3.9.0: the level column's right edge (GUILD at 310)
-             plate = { 146, 650 }, note = 610, notePx = 15 },
+             plate = { 158, 650 }, note = 610, notePx = 15 },
     -- win: 10 px inside the sheet at the top (S3; test13 L5: a scrolled
     -- row was cut against the sheet's top rule). labw: each section's
     -- label column at least; a longer label widens it up to labMax (L1:
     -- "Thundertotem Waterhole" ran into its bar). labGap: label to bar.
-    who = { sheet = { 592, 146, 995, 650 }, win = { 594, 156, 993, 640 }, cord = { 986, 156, 634 },
-            first = 172, x0 = 602, x1 = 974, inset = 14, section = 26, lh = 24, after = 8,
+    who = { sheet = { 592, 158, 995, 650 }, win = { 594, 168, 993, 640 }, cord = { 986, 168, 634 },
+            first = 184, x0 = 602, x1 = 974, inset = 14, section = 26, lh = 24, after = 8,
             labw = { 90, 180, 180 }, labMax = 236, labGap = 14 },
 }
 LG.CLASSES = G

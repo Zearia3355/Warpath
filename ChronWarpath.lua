@@ -32,18 +32,20 @@ local G = {
     -- 3.9.0 (Joe, 2026-12-16: the current look on the Warpath page): the
     -- heading as every other page's (title 25 px on y 128, the kicker 30
     -- above it), which lifts the welcome 38 px and leaves room for a plate
-    kicker = { y = 98, px = 12, track = 1.2, rule = 40, gap = 12, dy = -4 },
-    title = { y = 128, px = 25, ratio = 0.78, track = 0.6, orn = 141, half = 110 },
-    welcome = { top = 172, px = 18, lh = 22, fig = 20, width = 406, lines = 3 },  -- 3 lines: ends by y 216
+    -- 3.9.0 page-top rule (Book.TOP, test13 A1): the kicker out of the top margin
+    -- (110), the title on 134; the picture 6 px shorter keeps the key and all below where it was
+    kicker = { y = Book.TOP.kicker, px = 12, track = 1.2, rule = 40, gap = 12, dy = -4 },
+    title = { y = Book.TOP.title, px = 25, ratio = 0.78, track = 0.6, orn = Book.TOP.title + 13, half = 110 },
+    welcome = { top = 178, px = 18, lh = 22, fig = 20, width = 406, lines = 3 },  -- 3 lines: ends by y 216
     cap = { lines = 3, px = 80, x = 96, stem = 5, foot = 6,
         gw = 26, gtop = 14, gfoot = 5, ggap = 4 },  -- the gilt initial's panel (6k; at least gw wide, ggap to its word)
     -- 3.8.5-test7 in game (Joe's shot 210827): the sharing hint took three
     -- lines, the last by the footer row; the picture 4 px and the key's foot
     -- 10 px higher give it room (Claude's call; wording and sizes kept)
-    pic = { w = 322, h = 116, top = 258, cx = 299 },
+    pic = { w = 322, h = 110, top = 264, cx = 299 },
     -- 3.9.0: the picture and its key on one raised plate (cardstock, the
     -- printed double rule): the key's top rule parts them, its foot rule goes
-    plate = { 96, 246, 502, 520 },
+    plate = { 96, 252, 502, 520 },
     -- the key as a legend plate (K2): four columns, the lines in the first
     -- row and the pins in the second, each mark above its name (two lines
     -- when long, broken where the halves balance), between two rules
@@ -52,12 +54,12 @@ local G = {
     button = { cx = 108, cy = 539, size = 24, x = 141, y = 544, px = 16, lh = 20, right = 502, last = 564 },
     share = { box = { 96, 575 }, size = 18, x = 124, y = 590, px = 18, state = 19, gap = 10,
         hint = { y = 612, px = 16, lh = 19, width = 372 } },  -- three lines end by 654
-    head = { y = 128, px = 25, orn = 141, half = 110 },
+    head = { y = Book.TOP.title, px = 25, orn = Book.TOP.title + 13, half = 110 },
     -- the printed frame (Book.Sheet pulls it inside Book.FRAME.R), the
     -- window 11 px inside it, the bar 22 px in from its right
-    sheet = { 590, 156, 995, 653 },
-    win = { 601, 167, 975, 643 },
-    cord = { 981, 186, 624 },
+    sheet = { 590, Book.TOP.body, 995, 653 },
+    win = { 601, 169, 975, 643 },
+    cord = { 981, 188, 624 },
     col = { 604, 969 },
     first = 33,                                  -- the first heading's baseline below the window's top
     rel = { px = 21, after = 4, titled = 22, title = 20, rule = 12, dy = -6, dia = 22, before = 30 },

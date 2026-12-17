@@ -14,23 +14,23 @@ local db, myFull
 ns.OnBind(function() db, myFull = ns.db, ns.myFull end)
 
 local G = {
-    wheel = { cx = 299, cy = 302, r = 108, reach = { 38, 28 }, inner = 0.42, slice = 4,
+    wheel = { cx = 299, cy = 314, r = 108, reach = { 38, 28 }, inner = 0.42, slice = 4,
               fill = { 140, 40, 20 }, edge = { 90, 20, 10 }, rings = { 0.55, 0.25, 0.45 } },
-    week = { head = 478, names = 508, figs = 532, px = 19, inset = 40, under = 5 },
-    line = { 590, 612, px = 17 },
+    week = { head = 490, names = 520, figs = 544, px = 19, inset = 40, under = 5 },
+    line = { 602, 624, px = 17 },
     -- the month: six week rows `ch` apart from `top` (42: a six-week month
     -- leaves room for the legend wrapped to three lines above the panel); a quiet day's number
     -- centred at top + `quiet`; a marked day's small number at its cell's
     -- top-left (top + `small`) over its seal (centre top + `seal`)
-    cal = { title = 175, titlePx = 19, arrowY = 159, left = 44, right = 17, names = 205,
-            top = 217, plate = { 145, 20 }, ch = 42, quiet = 25, small = 13, seal = 31, dpx = 16, spx = 14,
+    cal = { title = 187, titlePx = 19, arrowY = 171, left = 44, right = 17, names = 217,
+            top = 229, plate = { 157, 20 }, ch = 42, quiet = 25, small = 13, seal = 31, dpx = 16, spx = 14,
             kill = 13, death = 10, alone = 11, beside = { 14, 8 }, ring = 5, fig = 15,
             dash = 31, key = 34, keyLh = 18, day = { 182, 146, 104, 78, 46 } },
     -- 3.9.0 (6i): the month and its arrows on a plate (`plate`: its top, and
     -- its foot below the last row's seals), everything 12 px lower and the
     -- rows 42 apart (45) so the legend keeps its three lines over the panel
     -- the chosen day's account, fixed under the month
-    panel = { head = 567, link = 992, figs = 614, figPx = 30, caps = 637, rule = { 592, 641 } },
+    panel = { head = 575, link = 992, figs = 620, figPx = 30, caps = 642, rule = { 598, 646 } },
 }
 LG.HOURS = G
 local DAYNUM = { 104, 78, 46 }       -- every day number in one strength (round 8)

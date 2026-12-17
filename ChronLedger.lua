@@ -36,7 +36,8 @@ local G = {
     -- 3.8.5-test7: the columns inside Book.SAFE (L 81-502, R 590-1012), with
     -- a few px to spare for Friz, which runs wider in game than in renders
     L0 = 96, LR = 498, CX = 299, R0 = 598, RR = 992, RCX = 793,
-    head = { y = 120, px = 25, orn = 13, half = 110 },
+    -- the page-top rule (Book.TOP, test13 A1): titles on 134, content from 158
+    head = { y = Book.TOP.title, px = 25, orn = 13, half = 110 },
     foot = { y = 694, navY = 692, prev = 106, next = 990, page = 793,
              arrowL = { 70.9, 671.6, 705.2 }, arrowR = 1026.1 },
     toggle = { x = 250, y = 675, w = 240, h = 26, px = 14 },   -- one segmented control (T1)

@@ -16,24 +16,24 @@ local L0, LR, CX, R0, RR, RCX = LG.G.L0, LG.G.LR, LG.G.CX, LG.G.R0, LG.G.RR, LG.
 -- when that room holds it with `air` to spare.
 local G = {
     strip = { labels = 15, figure = 5, figH = 14, overhang = 18, under = 3 },
-    wilds = { fig = 200, figPx = 50, cap = 222, sub = 262,
-              sheet = { 96, 278, 498 }, win = { 98, 282, 496 }, cord = 489,
-              head = 300, first = 326, step = 25, pad = 22, max = 6, name = 108, count = 482,
+    wilds = { fig = 212, figPx = 50, cap = 234, sub = 274,
+              sheet = { 96, 290, 498 }, win = { 98, 294, 496 }, cord = 489,
+              head = 312, first = 338, step = 25, pad = 22, max = 6, name = 108, count = 482,
               note = 24, noteLh = 18, notePx = 15,   -- 3.9.0: 24 (was 22), the note 12 px under its sheet (spacing rules)
               -- 3.9.0: under the causes (and the note), who the wilds take
               -- most (circles) and the deadliest spot, `gap` px apart
               gap = 6 },
     -- 3.9.0 (6i): the hours strip on its plate; the sheet 20 px shorter (it
     -- scrolls) to make room, the strip on the page's axis (624..962, 793)
-    where = { sheet = { 592, 146, 995, 432 }, win = { 594, 150, 993, 428 }, cord = { 986, 156, 422 },
-              head = 166, first = 192, step = 24, name = 606, leader = 946, count = 972,
-              sub = 466, strip = { 624, 962, 561, 48 }, line = 616 },
-    guild = { kicker = 156, sheet = { 96, 172, 498 }, win = { 98, 176, 496 }, cord = 489,
-              head = 190, first = 218, step = 46, pad = 30, max = 8, tile = 106, name = 136, slain = 424,
-              fallen = 482, band = { 100, 486 }, none = 200 },
-    glands = { sheet = { 592, 146, 995, 430 }, win = { 594, 150, 993, 426 }, cord = { 986, 156, 420 },
-               head = 166, first = 192, step = 24, name = 606, slain = 934, fallen = 972,
-               sub = 466, strip = { 624, 962, 561, 48 }, line = 616 },
+    where = { sheet = { 592, 158, 995, 444 }, win = { 594, 162, 993, 440 }, cord = { 986, 168, 434 },
+              head = 178, first = 204, step = 24, name = 606, leader = 946, count = 972,
+              sub = 478, strip = { 624, 962, 573, 48 }, line = 628 },
+    guild = { kicker = 170, sheet = { 96, 186, 498 }, win = { 98, 190, 496 }, cord = 489,
+              head = 204, first = 232, step = 46, pad = 30, max = 8, tile = 106, name = 136, slain = 424,
+              fallen = 482, band = { 100, 486 }, none = 214 },
+    glands = { sheet = { 592, 158, 995, 442 }, win = { 594, 162, 993, 438 }, cord = { 986, 168, 432 },
+               head = 178, first = 204, step = 24, name = 606, slain = 934, fallen = 972,
+               sub = 478, strip = { 624, 962, 573, 48 }, line = 628 },
     emblem = { foot = 650, air = 8, h = 192 },
     -- 3.9.0: former guilds under the roster (tools/design/allies/mock.py's
     -- `former`): the sub-head `head` below the frame's foot, each guild's

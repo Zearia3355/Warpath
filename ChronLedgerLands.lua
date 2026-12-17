@@ -17,14 +17,14 @@ ns.OnBind(function() db, myFull = ns.db, ns.myFull end)
 
 local G = {
     -- the continent switch: the kit's (as the footer's), centred here
-    switch = { cx = 299, cy = 155, top = 146, y = 162, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
+    switch = { cx = 299, cy = 167, top = 158, y = 174, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
     -- the picture ends 20 px above the key's baseline
     -- 3.9.0: the print 5 px shorter and the key 5 px higher (446, 646 before),
     -- clear of the stacked switch, the 20 px between them kept
     -- 3.9.0 (6i): the print on a plate (Book.Plate), `pad` clear inside it,
     -- so the picture is the frame's width less the pads (406 - 24) and ends
     -- 12 px over the key's caps
-    map = { maxw = 382, maxh = 411, top = 194, cx = 299, pad = 12 },
+    map = { maxw = 382, maxh = 399, top = 206, cx = 299, pad = 12 },
     -- the landmass: the client's own rects of the continent's zones on it,
     -- added together, with a margin (a share of the larger side); the crop
     -- read off the design's world map cut the Eastern Kingdoms' west coast
@@ -42,10 +42,13 @@ local G = {
     mark = { col = { 150, 26, 14 }, w = 3, kpx = 16, dpx = 15, label = { 58, 32, 10 }, labelPx = 15, ring = 7,
              chosenPx = 12, tick = 9, hover = 5, labelH = 16, air = 2 },
     key = 641,
-    list = { sheet = { 592, 104, 995, 300 }, win = { 594, 108, 993, 296 }, cord = { 986, 114, 290 },
-             heads = 126, first = 150, step = 25, name = 606, kills = 934, deaths = 972, px = 17,
+    -- the right page has no title: the list starts on the body line (Book.TOP,
+    -- test13 A2), never in the top margin, as My Travels (five rows show, it scrolls);
+    -- the land 12 px lower, so the 'only' line keeps its room under it
+    list = { sheet = { 592, 158, 995, 318 }, win = { 594, 162, 993, 314 }, cord = { 986, 168, 308 },
+             heads = 180, first = 204, step = 25, name = 606, kills = 934, deaths = 972, px = 17,
              band = { 596, 980 } },
-    land = { head = 340, px = 23, figs = 404, figPx = 38, caps = 424, rule = { 376, 430 }, rows = 460, step = 24,
+    land = { head = 352, px = 23, figs = 416, figPx = 38, caps = 436, rule = { 388, 442 }, rows = 472, step = 24,
              x0 = 610, x1 = 987, top = 10 },
 }
 LG.LANDS = G
@@ -714,5 +717,5 @@ local function Render(F, ctx)
     Hover(P.hoverId, P.hoverId ~= nil)
 end
 
-LG.spreads[4] = { Build = Build, Render = Render, only = { 793, 640 } }
+LG.spreads[4] = { Build = Build, Render = Render, only = { 793, 652 } }   -- 652: under the land, 12 px lower with it
 LG.LANDS.Hover = Hover

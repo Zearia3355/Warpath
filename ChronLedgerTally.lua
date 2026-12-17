@@ -18,14 +18,16 @@ ns.OnBind(function() myFull = ns.myFull end)
 -- (Claude's call). Tier names at the mock's 13 px, the medal rows spanning
 -- the safe rect: Friz in game is wider than the mock's stand-in.
 local G = {
-    kicker = { y = 154, px = 12, rules = 40 },
-    great = { y = 205, px = 46, cap = 226, capPx = 11, rule = { 176, 231 } },
-    rows = { x0 = 106, x1 = 486, y = 252, step = 19, gap = 6, lpx = 16, vpx = 18, groups = { 3, 1, 4, 3 } },
-    tiers = { after = 27, how = 14, medal = 34, name = 62, lh = 12, namePx = 13, next = 87, x0 = 96, x1 = 498 },
+    -- on the page-top rule (Book.TOP): 14 px lower with the title (rows keep
+    -- the book's 19 px rhythm, art director)
+    kicker = { y = 168, px = 12, rules = 40 },
+    great = { y = 219, px = 46, cap = 240, capPx = 11, rule = { 190, 245 } },
+    rows = { x0 = 106, x1 = 486, y = 266, step = 19, gap = 6, lpx = 16, vpx = 18, groups = { 3, 1, 4, 3 } },
+    tiers = { after = 27, how = 14, medal = 34, name = 62, lh = 12, namePx = 13, next = 81, x0 = 96, x1 = 498 },   -- 81 (was 87): the streaks keep their room over the footer, rows at 19
     -- the streaks' grid: three columns, medal centres `first` and
     -- `first + pitch` below the sub-heading, names `gap` px right of a medal
     grid = { cols = 3, first = 28, pitch = 30, gap = 7 },
-    rec = { head = 120, y = 162, x0 = 600, x1 = 992, lpx = 17, vpx = 19, dx = 612, dy = 18, dpx = 13,
+    rec = { head = Book.TOP.title, y = 174, x0 = 600, x1 = 992, lpx = 17, vpx = 19, dx = 612, dy = 18, dpx = 13,
             step = 44, plain = 30, bottom = 640, empty = 180 },
 }
 LG.TALLY = G

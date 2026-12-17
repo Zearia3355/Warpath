@@ -22,16 +22,16 @@ local CITY = Atlas.CITY
 
 -- the spread's body line: where the first content under the Ledger's title
 -- starts (146, the switch's top), and where an untitled page starts (A2)
-local BODY = LG.G.head.y + 26
+local BODY = Book.TOP.body
 local G = {
     -- the continent switch: the kit's (as the footer's), centred here
-    switch = { cx = 299, cy = 155, top = 146, y = 162, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
+    switch = { cx = 299, cy = 167, top = 158, y = 174, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
     -- the picture ends 20 px above the key's baseline
     -- 3.9.0: the print 5 px shorter and the key 5 px higher (446, 646 before),
     -- clear of the stacked switch, the 20 px between them kept
     -- 3.9.0 (art director): the map sits on a plate (style guide 6i/6l),
     -- 12 px clear all round, centred on the frame's axis (x 299)
-    map = { maxw = 380, maxh = 412, top = 192, cx = 299, plate = 12 },
+    map = { maxw = 380, maxh = 400, top = 204, cx = 299, plate = 12 },
     -- the landmass: the client's own rects of the continent's zones on it,
     -- added together, with a margin (a share of the larger side); the crop
     -- read off the design's world map cut the Eastern Kingdoms' west coast
@@ -55,7 +55,7 @@ local G = {
     -- level with the left page's first content (the switch), never in the
     -- top margin (Book.TOP rule, test13 A2); the land below 36 px lower, its
     -- gap under the list 6 px shorter
-    list = { sheet = { 592, BODY, 995, BODY + 185 }, win = { 594, BODY + 4, 993, BODY + 181 }, cord = { 986, BODY + 10, BODY + 175 },
+    list = { sheet = { 592, BODY, 995, BODY + 184 }, win = { 594, BODY + 4, 993, BODY + 180 }, cord = { 986, BODY + 10, BODY + 174 },
              heads = BODY + 22, first = BODY + 46, step = 25, name = 606, kills = 872, deaths = 964, px = 17,
              band = { 596, 980 } },
     land = { head = 376, px = 23, figs = 440, figPx = 38, caps = 460, rule = { 412, 466 }, rows = 496, step = 24,

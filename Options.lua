@@ -388,8 +388,9 @@ local G = {
     -- Book.FRAME.R holds to x 590-1003 (the mock's 576-1009 crossed the
     -- leaf's fraying), so the column is x 606-985 (the mock's 594-989)
     L0 = 96, LR = 502, CX = 299, R0 = 586, RR = 1017, RCX = 793,
-    head = { y = 120, px = 25, orn = 133, half = 110 },
-    subline = { y = 164, px = 17 },
+    -- the page-top rule (Book.TOP, test13 A1): titles on 134, the right page's sheet from 158
+    head = { y = Book.TOP.title, px = 25, orn = Book.TOP.title + 13, half = 110 },
+    subline = { y = 178, px = 17 },
     -- desc 26 (was 22), 3.8.5-test7 in game (Joe's shot 210830): the game
     -- sets EB Garamond Italic ~4 px higher than Book.ASC.gari places it, so
     -- the description's ascenders touched the open section's underline;
@@ -399,9 +400,9 @@ local G = {
     -- the sections as raised cards, as the Ledger's contents, one line of
     -- description each (two were shortened to fit it: Claude's proposal)
     -- x 96-502: centred on the etched axis, 299 (style guide 6i, A1)
-    cards = { x0 = 96, x1 = 502, top = 180, bottom = 650, gap = 14,   -- 14: 8 (S4) clear of a hovered neighbour grown 3 a side
+    cards = { x0 = 96, x1 = 502, top = 194, bottom = 650, gap = 14,   -- 14: 8 (S4) clear of a hovered neighbour grown 3 a side
         well = { inset = 10, w = 48, pad = 9 }, text = 12, go = 18, room = 12,
-        namePx = 16, descPx = 14, lh = 16, one = { -4, 14 }, two = { 21, 39 },
+        namePx = 16, descPx = 14, lh = 16, one = { -5, 13 }, two = { 21, 39 },
         grow = 3, rim = 2, gilt = { 176, 120, 24 }, pick = 0.12 },
     -- each card's printed art (Book.ARTS.emblem, or a continent's uiMapID)
     art = { news = "st_whatsnew", alerts = "st_alerts", map = "st_map", guild = "st_sharing", shots = "st_screenshots", zones = "st_zones", grudges = "st_grudges" },
@@ -415,9 +416,9 @@ local G = {
     -- the frame): the frame 6 px higher, rows from 172, topics 27 and check
     -- rows 27 apart, notes 24 after (were 152, 180, 30, 29, 26). Text sizes
     -- unchanged.
-    sheet = { 590, 146, 995, 653 },
-    x0 = 606, x1 = 979, first = 172,
-    topic = { px = 15, gap = 6, pad = 6, after = 27 },
+    sheet = { 590, Book.TOP.body, 995, 653 },
+    x0 = 606, x1 = 979, first = 180,   -- page-top rule: 22 under the sheet's top (was 26), so Alerts still fits in game faces
+    topic = { px = 15, gap = 6, pad = 6, after = 25 },   -- 25 (was 27): page-top rule, the sheet 12 px lower
     check = { box = 24, label = 32, px = 17, hint = 19, hintPx = 15, lead = 16, after = 27 },
     layer = { box = 22, label = 30, px = 17, hintPx = 15, hintGap = 8, after = 25 },
     sub = { indent = 26, lift = 2, box = 18, label = 24, px = 15, hint = 17, hintPx = 15, lead = 16, after = 25, layerAfter = 23 },

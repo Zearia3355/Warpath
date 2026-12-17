@@ -56,9 +56,9 @@ Five tabs, each 92 game units wide (110 render px). Campaigns, Grudges and Ledge
 
 | Element | Face, size, colour | Position |
 |---|---|---|
-| Heading "Settings" | Morpheus small caps 25, rubric, shadow | centred on CX, y 120 |
+| Heading "Settings" | Morpheus small caps 25, rubric, shadow | centred on CX, y 134 (`Book.TOP`, the page-top rule) |
 | Ornament | the canon's rubric ornament, half-width 110 | y 133 |
-| Subline "Shared by all your characters. Changes apply at once." | EB Garamond Italic 17, faded | centred, y 164 |
+| Subline "Shared by all your characters. Changes apply at once." | EB Garamond Italic 17, faded | centred, y 178 |
 | Six section rows | | first at y 228, every 70 |
 | Section name | Morpheus small caps 21: ink; rubric with shadow when open | x L0+18 = 100 |
 | Section description | EB Garamond Italic 16, faded, one line | x 100, y row+22 |
@@ -77,7 +77,7 @@ Five tabs, each 92 game units wide (110 render px). Campaigns, Grudges and Ledge
 
 | Element | Face, size, colour | Position |
 |---|---|---|
-| Heading (section name) | Morpheus small caps 25, rubric, shadow, then the ornament | centred on RCX, y 120; ornament at y 133 |
+| Heading (section name) | Morpheus small caps 25, rubric, shadow, then the ornament | centred on RCX, y 134; ornament at y 147 |
 | Inset sheet | the canon's pasted sheet: parchment blended 30% toward (240,208,146), soft shadow (60,30,10) offset 2,3 and blurred 3, a 1 px edge (130,84,40), no stack. Pulled in from the page stack (Joe) | x 576 to 1009, y 152 to 650 |
 | Controls column | | x0 = 586 to x1 = 999; first row at y 184 |
 | Topic | Morpheus small caps 17, rubric. A double rule runs from the text's end + 10 to x1: 1 px at 50% at y−6, and 1 px at 25% at y−3 | x0. 6 px extra above every topic but the first; the topic takes 30 |

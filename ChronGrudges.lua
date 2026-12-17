@@ -31,14 +31,15 @@ ns.ChronGrudges = Page
 -- Frames are half-open { x0, y0, x1, y1 }; windows likewise.
 local G = {
     CX = 299, RCX = 793,
-    head = { y = 120, px = 25, orn = 133, half = 110 },
-    kicker = { y = 158, px = 12, track = 1.2, rule = 18, gap = 12, dy = -4, empty = 40 },
+    -- the page-top rule (Book.TOP, test13 A1): the title on 134, all below it 14 px lower
+    head = { y = Book.TOP.title, px = 25, orn = Book.TOP.title + 13, half = 110 },
+    kicker = { y = 172, px = 12, track = 1.2, rule = 18, gap = 12, dy = -4, empty = 40 },
     -- the list's frame: from y 176, as tall as its rows (24 head + 46 a row
     -- + 34 foot), at most to 652; the window 11 px in, from y 206 to 12 px
     -- above the frame's foot; the bar's groove at x 480
-    list = { x0 = 96, x1 = 502, top = 176, max = 652, head = 24, foot = 34, win = 206, inset = 11, winFoot = 12,
+    list = { x0 = 96, x1 = 502, top = 190, max = 652, head = 24, foot = 34, win = 220, inset = 11, winFoot = 12,
         bar = 480, barIn = 16 },
-    legend = { y = 200, px = 14 },
+    legend = { y = 214, px = 14 },
     row = { h = 46, pad = 3, tail = 10, x0 = 108, x1 = 474, over = 6, tdy = 9, size = 26, name = 146, ndy = 22,
         gap = 10, sdy = 39, side = 6, rdy = 45, wash = 44, out = 6, outR = 4 },   -- gap 10 (was 6): a name and its level keep the spacing rules' 4 px at game widths
     -- group headings: a crest and a name over a rule; the crest on a tile's corner
@@ -48,15 +49,15 @@ local G = {
     ribbon = { x = 96, dy0 = 4, dy1 = 40, low = 30 },
     howto = { dy = 40, px = 16, lh = 20, w = 368, orn = 66, half = 40, room = 560 },
     -- the right page: the foe's name on the page title's baseline
-    name = { y = 124, px = 31, min = 25, fit = 361, tile = 40, tdy = -27, size = 30 },
+    name = { y = Book.TOP.title, px = 31, min = 25, fit = 361, tile = 40, tdy = -27, size = 30 },
     -- test13 G2: the pennant (art, S6) keeps 4 px from the name above and the who line below: 16 px, hung from y 135
-    orn = { y = 141, half = 120, pennant = 16, top = 135 },
-    who = { y = 171, px = 18 },   -- 3.9.0 (Joe, 2026-12-17): 4 px more under the side strip's pennant
-    since = { y = 190, rule = 24 },
-    acct = { x0 = 616, x1 = 981, y = 220, lh = 26, dot = 6 },
-    note = { x0 = 616, x1 = 981, y = 332, lh = 22, rule = 4, rx = 640, text = 644, px = 17, quill = 24 },
-    enc = { y = 416, px = 21, orn = 13, half = 90 },
-    log = { frame = { 590, 438, 995, 654 }, win = { 601, 447, 984, 643 }, bar = 973, barIn = 16,
+    orn = { y = 151, half = 120, pennant = 16, top = 145 },
+    who = { y = 181, px = 18 },   -- 3.9.0 (Joe, 2026-12-17): 4 px more under the side strip's pennant
+    since = { y = 200, rule = 24 },
+    acct = { x0 = 616, x1 = 981, y = 230, lh = 26, dot = 6 },
+    note = { x0 = 616, x1 = 981, y = 342, lh = 22, rule = 4, rx = 640, text = 644, px = 17, quill = 24 },
+    enc = { y = 426, px = 21, orn = 13, half = 90 },
+    log = { frame = { 590, 448, 995, 654 }, win = { 601, 457, 984, 643 }, bar = 973, barIn = 16,
         x0 = 612, x1 = 962, line = 23, pad = 3, tail = 18, time = 664, glyph = 712, gdy = -5, text = 724,
         slewGap = 5, band = { 606, 966, -17, 6 }, rule = -19 },
     empty = { emblem = { 299, 272 }, line = 380, px = 18, howto = 412, hpx = 17, hlh = 21, hw = 358,
