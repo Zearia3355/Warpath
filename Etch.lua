@@ -290,6 +290,14 @@ local function Read()
                 if Inside(cx, cy, Grow(q, 2)) then covered = true break end
             end
         end
+        -- 3.9.0-test16 (Joe: hovering a Settings row "will sometimes undraw
+        -- the etching"): a card's own hover dress (the gilt rim drawn round
+        -- the grown card, up to E.hoverGrow past the edge its mark keeps)
+        -- is the card's, not a chart beside it on the paper
+        for _, q in ipairs(S[side].raised) do
+            local g = E.hoverGrow + 1
+            if r[1] >= q[1] - g and r[2] >= q[2] - g and r[3] <= q[3] + g and r[4] <= q[4] + g then covered = true break end
+        end
         local pg = E.page[side]
         if not covered and r[1] >= pg[1] and r[2] >= pg[2] and r[3] <= pg[3] and r[4] <= pg[4] then
             local P = S[side]
@@ -556,6 +564,9 @@ function Book.Etch(f)
     e.corners = NewPool(f, -1)  -- the corner pieces
     e.wclear = NewPool(f, 0)    -- clear round the words, and a card's edge
     Book.etch = e
+    -- a lay asked for while the book was hidden happens as it shows, before
+    -- its first frame is drawn
+    f:HookScript("OnShow", function() if e.dirty then e:Lay() end end)
     -- the parts that never move
     local G, C = E.ground, E.corner
     for k, side in ipairs({ "L", "R" }) do
@@ -593,6 +604,17 @@ local function Sig(S)
 end
 
 function Etch:Lay()
+    -- 3.9.0-test16 (Joe: on opening the book "the page etching is drawn
+    -- behind the campaign text", gone a second later or after a page swap;
+    -- hovering a Settings row "undraws the etching"): the book lays its
+    -- pages before it shows itself, and a hidden page reads as empty (no
+    -- writing, no cards), so the etching was laid for a bare page and kept
+    -- until something laid it again (a hover, a font settling, a turn). A
+    -- hidden book lays nothing: it waits, and lays as it shows (OnShow).
+    if not self.f:IsVisible() then
+        self.dirty = true
+        return
+    end
     local S = Read()
     -- 3.9.0-test14: the same layout as last time (a hover that relaid a
     -- row's words where they were, a page drawn again unchanged) draws
@@ -695,7 +717,7 @@ function Book.EtchDirty()
     local e = Book.etch
     if not e or e.dirty then return end
     e.dirty = true
-    C_Timer.After(0, function() if e.dirty and e.f:IsShown() then e:Lay() end end)
+    C_Timer.After(0, function() if e.dirty and e.f:IsVisible() then e:Lay() end end)
 end
 
 function Book.EtchLay()

@@ -342,6 +342,9 @@ function Chronicle.Open(preview, section)
     local opening = first or not book:IsShown()
     if opening then Book.Sound("open") end
     book:Show()
+    -- the etching reads the page as it shows (Etch.lua: a hidden book lays
+    -- nothing); a client without OnShow on this path still gets it here
+    Chron.Try(Book.EtchLay)
     if opening and Book.Motion then Book.Motion.Open(book) end
     -- an addon font may apply only after the first draw: lay out again if
     -- what the faces measure changes

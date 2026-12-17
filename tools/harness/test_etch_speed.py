@@ -172,5 +172,74 @@ class EtchSpeed(unittest.TestCase):
         self.assertLess(tn, tr / 3, f"walk {tr:.3f}s, search {tn:.3f}s")
 
 
+class EtchOnShow(unittest.TestCase):
+    """3.9.0-test16 (Joe): on opening the book the etching was drawn behind the campaign text until a second later
+    or a page swap, and hovering a Settings row "undrew" it. The book laid its pages while still hidden, where every
+    string and card reads as not there, so the etching was laid for a bare page and kept. A hidden book lays
+    nothing; the lay happens as it shows."""
+
+    @classmethod
+    def setUpClass(cls):
+        from harness import Wow
+        cls.w = Wow().login()
+
+    def sig(self):
+        return self.w.eval("ns.Book.etch.sig or ''")
+
+    def reopen(self, tab):
+        self.w.run("ns.Chronicle.Hide()")
+        self.w.advance(0.5)
+        self.w.run(f"ns.Chronicle.Open(false, '{tab}')")
+
+    def test_reopening_lays_for_the_page_it_shows(self):
+        for tab in ("campaigns", "settings", "ledger"):
+            with self.subTest(tab=tab):
+                self.w.run(f"ns.Chronicle.Open(false, '{tab}')")
+                self.w.advance(0.5)
+                want = self.sig()
+                self.assertIn("Lblocks;", want)
+                self.reopen(tab)
+                self.assertEqual(self.sig(), want, "the first frame shown already has the page's own etching")
+                self.w.advance(0.5)
+                self.assertEqual(self.sig(), want)
+
+    def test_a_hidden_book_lays_nothing_and_lays_as_it_shows(self):
+        self.w.run("ns.Chronicle.Open(false, 'campaigns')")
+        self.w.advance(0.5)
+        want = self.sig()
+        self.w.run("ns.Chronicle.Hide()")
+        self.w.run("ns.Book.etch.sig = 'stale' ns.Book.EtchLay()")
+        self.assertEqual(self.sig(), "stale", "nothing is read from a hidden page")
+        self.assertTrue(self.w.eval("ns.Book.etch.dirty"))
+        # the client runs OnShow as the book shows
+        self.w.run("WarpathChronicle:Show() WarpathChronicle:GetScript('OnShow')(WarpathChronicle)")
+        self.assertEqual(self.sig(), want)
+
+    def hover_keeps(self, tab, target, setup=""):
+        self.reopen(tab)
+        self.w.advance(0.05)
+        if setup:
+            self.w.run(setup)
+        want = self.sig()
+        self.w.run(f"__h = {target}")
+        for ev in ("OnEnter", "OnLeave"):
+            self.w.run(f"__h:GetScript('{ev}')(__h)")
+            self.w.advance(0.05)
+            self.assertEqual(self.sig(), want, f"{tab}: {ev} must not change what the etching reads")
+
+    def test_hovering_a_settings_row_changes_nothing(self):
+        # rows 3 to 7 are not the open section, so they grow and take the gilt rim on hover
+        find = """__P = nil for i = 1, 80 do local k, v = debug.getupvalue(ns.Settings.Render, i)
+                  if k == nil then break end if k == 'P' then __P = v end end"""
+        for i in (1, 3, 5, 7):
+            with self.subTest(row=i):
+                self.hover_keeps("settings", f"__P.rows[{i}].button", find)
+
+    def test_hovering_a_contents_card_or_dungeon_tile_changes_nothing(self):
+        self.w.run("ns.ChronLedger.state.page = 0")
+        self.hover_keeps("ledger", "ns.ChronLedger.CONTENTS.P.cards[2].hot", "ns.ChronLedger.state.page = 0 ns.Chronicle.Open(false, 'ledger')")
+        self.hover_keeps("dungeons", "WarpathChronicle.dg.tiles[1].hot",
+                         "if not WarpathChronicle.dg.tiles[1].o then WarpathChronicle.dg.tiles[1].o = { id = 389, name = 'Ragefire Chasm' } end")
+
 if __name__ == "__main__":
     unittest.main()
