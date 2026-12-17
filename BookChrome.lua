@@ -146,8 +146,9 @@ A.frame = { mod = M(830, 198, 128, 128), add = M(698, 198, 128, 128), cut = 40, 
 -- 40 px cells at 2 texels a px; row 1 long tendrils, row 2 short; columns tl,
 -- tr, bl, br. A cell's outer corner is the card's. A tendril runs at most
 -- `share` of its side (the middle of every side stays bare), so short sides
--- take the short set; a card under `min` either way goes without.
-A.fitting = { file = ART .. "corner", px = 40, w = 512, h = 256, min = 72, reach = { 35, 27 }, share = 0.3 }
+-- take the short set, cards under `small` the small set (row 3), and a card
+-- under `min` either way goes without.
+A.fitting = { file = ART .. "corner", px = 40, w = 512, h = 256, min = 30, small = 72, reach = { 35, 27 }, share = 0.3 }
 A.emblem = {
     skull = { mod = M(746, 2, 220, 192), add = M(522, 2, 220, 192) },
     blades = { mod = M(262, 2, 256, 192), add = M(2, 2, 256, 192) },
@@ -1210,7 +1211,9 @@ function Raised:Fit(on, k)
     local x0, y0, x1, y1 = r[1], r[2], r[3], r[4]
     local side = math.min(x1 - x0, y1 - y0)
     on = on and side >= C.min
-    local n, row = C.px, C.reach[1] > side * C.share and 1 or 0
+    -- short cards (Settings, Dungeons tiles; Joe 2026-12-17: "isnt enabled on
+    -- settings pages cards") take the small set: trefoil and one curl
+    local n, row = C.px, side < C.small and 2 or C.reach[1] > side * C.share and 1 or 0
     local at = { { x0, y0 }, { x1 - n, y0 }, { x0, y1 - n }, { x1 - n, y1 - n } }
     for i = 1, 4 do
         local t = self.fit[i]
