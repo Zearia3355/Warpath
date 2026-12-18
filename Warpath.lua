@@ -201,7 +201,7 @@ local C = {
     -- 3.9.0 (Joe 2026-12-17): layers with no switch anywhere (map menu,
     -- Settings, /warpath layer), kept off at every load. The Atlas is
     -- redone in 3.10; its code stays.
-    LAYER_HIDDEN = { atlas = true },
+    LAYER_HIDDEN = {}, -- 3.10: the Atlas has its switch back (off by default)
     -- 3.9.0: map layer settings come back to these once (Events.lua)
     MAP_RESET = "3.9",
     -- 3.8.3: "announce" replaces quiet mode and the big-text switch;

@@ -93,7 +93,7 @@ def land(z, zm, rect, W, rng):
     px = TW / max(1.0, ((x1 - x0) * W + (y1 - y0) * W * 668 / 1002) / 2)   # sample px per continent map px
     fill = np.clip((zm - 0.5) * 2.2 * px + 0.5, 0, 1)
     inside = fill > 0.5
-    dm = ndi.distance_transform_edt(inside)
+    dm = ndi.distance_transform_edt(np.pad(inside, 1))[1:-1, 1:-1]   # the rect's edge is not land's middle
     ly, lx = np.unravel_index(np.argmax(dm), dm.shape)
     # a coarse map of the land (GRID x GRID cells, row by row, as hex) so
     # labels can check they sit on their own land

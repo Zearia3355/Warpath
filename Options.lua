@@ -292,7 +292,7 @@ local SPEC = {
         { "layer", "layers.battle", nil, "where fighting happened" },
         { "layer", "guildHaze", "with guildmates' and allies' fighting", indent = 24,
             when = Both(SharedOrAllied, On("layers.battle")) },
-        -- 3.9.0: the Atlas (layers.atlas) has no switch until 3.10 (C.LAYER_HIDDEN)
+        { "layer", "layers.atlas", nil, "your travel, etched in ink" },
         { "layer", "layers.recent" },
         { "radios", "trailMin", "kept for", TRAIL, indent = 24, when = On("layers.recent") },
         { "layer", "layers.runs" },
