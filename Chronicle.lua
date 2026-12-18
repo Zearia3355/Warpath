@@ -62,8 +62,7 @@ Chron.TABS = TABS
 
 -- 3.8.5-test7: bookmarks drawn by Warpath (Book.Tab, BookChrome.lua), the
 -- open one taller in the paper's colour and joined to the page.
--- A chapter changes with a riffle of leaves (Book.Motion), forward when
--- its bookmark stands right of the open one, back when left.
+-- A chapter changes at once (3.10, Joe 2026-12-18: no page turns in the book).
 local function Riffle(key)
     local from, to
     for i, t in ipairs(TABS) do
@@ -74,7 +73,7 @@ local function Riffle(key)
     view.section = key
     Book.Sound("chapter")
     if Book.Motion and Chron.book then
-        Book.Motion.Turn(Chron.book, dir, Render, Book.Motion.T.leaves)
+        Book.Motion.Turn(Chron.book, dir, Render)
     else
         Render()
     end

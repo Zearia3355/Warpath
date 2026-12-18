@@ -11571,9 +11571,9 @@ class BookSounds(unittest.TestCase):
 
 class BookMotion(unittest.TestCase):
     """The book's motion (Joe picked B, "the turning leaf", at real speed,
-    2026-12-17 05:03Z): a leaf of the book's own paper turns over the spine
-    on a page turn, a chapter tab riffles three leaves, a card eases into its
-    lift. Never in the way: the new page is drawn at 0 ms under the leaf, a
+    2026-12-17 05:03Z); 3.10 scraps every page turn (Joe 2026-12-18 01:08Z:
+    "its just jank"): pages and chapters change at once; the book fades in and a
+    card eases into its lift. Never in the way: the new page is drawn at 0 ms under the leaf, a
     click mid-turn ends the leaf there and turns the next (Joe 05:03Z: "spam
     clicking pages"), and "Turn pages and lift cards" off makes every change
     instant. The harness holds the book still (WARPATH_STILL); these tests
@@ -11593,68 +11593,25 @@ class BookMotion(unittest.TestCase):
     def step(self, dt):
         self.wow.run(f"__H.gt = __H.gt + {dt} ns.Book.Motion.Step(GetTime())")
 
-    def leaves_shown(self):
-        return self.wow.eval("""(function() local L = WarpathChronicle.leaves if not (L and L.frame:IsShown()) then return 0 end
-            local n = 0 for i = 1, 3 do if L[i].paper:IsShown() then n = n + 1 end end return n end)()""")
-
     def click_next(self):
         self.wow.run(f"local b = {self.NEXT} b:GetScript('OnClick')(b)")
 
     def test_every_motion_stays_under_a_quarter_second(self):
-        T = {k: self.wow.eval(f"ns.Book.Motion.T.{k}") for k in ("leaf", "riffle", "gap", "leaves", "lift", "drop", "open")}
-        self.assertLessEqual(T["leaf"], 0.25)
-        self.assertLessEqual(T["riffle"] + (T["leaves"] - 1) * T["gap"], 0.25)
         for k in ("lift", "drop", "open"):
-            self.assertLessEqual(T[k], 0.25, k)
+            self.assertLessEqual(self.wow.eval(f"ns.Book.Motion.T.{k}"), 0.25, k)
 
-    def test_a_page_turn_draws_the_new_page_at_once_and_the_leaf_passes_over_it(self):
+    def test_no_page_turns_anywhere_in_the_book(self):
+        # 3.10 (Joe, 2026-12-18 01:08Z): "scrap all page turning within the book"
         self.wow.run("ns.ChronLedger.Turn(1)")
         self.click_next()
-        self.assertEqual(self.wow.eval("ns.ChronLedger.state.page"), 2, "the page is there at 0 ms")
-        self.step(0.07)
-        self.assertEqual(self.leaves_shown(), 1)
-        self.step(0.2)
-        self.assertEqual(self.leaves_shown(), 0)
+        self.assertEqual(self.wow.eval("ns.ChronLedger.state.page"), 2, "the page is there at once")
         self.assertEqual(self.wow.eval("ns.Book.Motion.Count()"), 0)
-
-    def test_spam_clicking_never_waits_or_stacks_leaves(self):
-        self.wow.run("ns.ChronLedger.Turn(1)")
-        for k in range(5):
-            self.click_next()
-            self.step(0.03)
-            with self.subTest(click=k + 1):
-                self.assertEqual(self.wow.eval("ns.ChronLedger.state.page"), 2 + k, "each click turns at once")
-                self.assertEqual(self.wow.eval("ns.Book.Motion.Count()"), 1, "one turn running, never a queue")
-                self.assertLessEqual(self.leaves_shown(), 1)
-        self.step(0.3)
-        self.assertEqual(self.leaves_shown(), 0)
-
-    def test_a_chapter_tab_riffles_three_leaves_in_its_direction(self):
-        self.wow.run("for _, t in ipairs(WarpathChronicle.tabs) do if t.key == 'campaigns' then t:GetScript('OnClick')(t) end end")
-        self.assertEqual(self.wow.eval("ns.Chronicle.Shown()"), "campaigns")
-        self.step(0.10)
-        self.assertEqual(self.leaves_shown(), 3)
-        # Campaigns is left of the Ledger: the leaves turn back, left to right,
-        # so the first leaf's free edge is already on the right page
-        x = self.wow.eval("ns.Book.X(ns.Book.ARTS.book.spine)")
-        cx = self.wow.eval("select(4, WarpathChronicle.leaves[1].edge:GetPoint(1))")
-        self.assertGreater(cx, x, "turning back, the first leaf is landing on the right page")
-        self.step(0.3)
-        self.assertEqual(self.leaves_shown(), 0)
-
-    def test_the_leaf_and_its_shadow_stay_on_the_pages(self):
-        self.wow.run("ns.ChronLedger.Turn(1)")
-        self.click_next()
-        P = [self.wow.eval(f"ns.Book.ARTS.book.page[{i}]") for i in range(1, 5)]
-        for t in (0.03, 0.08, 0.14, 0.19):
-            self.step(0.03 if t > 0.03 else t)
-            for part in ("paper", "shade", "cast"):
-                with self.subTest(t=t, part=part):
-                    shown = self.wow.eval(f"WarpathChronicle.leaves[1].{part}:IsShown()")
-                    if not shown:
-                        continue
-                    w = self.wow.eval(f"WarpathChronicle.leaves[1].{part}:GetWidth()") * 1.2
-                    self.assertLessEqual(w, P[2] - P[0] + 0.5)
+        self.wow.run("ns.ChronLedger.TurnLeaf(-1, 0)")
+        self.assertEqual(self.wow.eval("ns.Book.Motion.Count()"), 0, "Contents: no turn")
+        self.wow.run("for _, t in ipairs(WarpathChronicle.tabs) do if t.key == 'battlegrounds' then t:GetScript('OnClick')(t) end end")
+        self.assertEqual(self.wow.eval("ns.Chronicle.Shown()"), "battlegrounds")
+        self.assertEqual(self.wow.eval("ns.Book.Motion.Count()"), 0, "a tab: no turn")
+        self.assertIsNone(self.wow.eval("WarpathChronicle.leaves"), "no leaf is ever made")
 
     def test_a_card_eases_into_its_lift_and_settles_back(self):
         self.wow.run("ns.ChronLedger.Turn(0)")
@@ -11672,34 +11629,19 @@ class BookMotion(unittest.TestCase):
         self.step(0.1)
         self.assertEqual(self.wow.eval(f"{C}.card.rect[1]"), rest)
 
-    def test_3_9_0_ships_still(self):
-        # Joe 2026-12-17 19:33Z: the motion is 3.10 work. Off in 3.9.0 whatever the setting, and the
-        # setting isn't offered; the page-turn sounds still play
-        self.wow.run("ns.Book.Motion.LIVE = nil")
-        self.assertFalse(self.wow.eval("ns.Book.Motion.On()"))
-        self.wow.run("ns.cfg.animate = true ns.ChronLedger.Turn(1)")
-        before = self.wow.eval("(__H.kits and #__H.kits or 0) + (__H.sounds and #__H.sounds or 0)")
-        self.click_next()
-        self.assertEqual(self.wow.eval("ns.Book.Motion.Count()"), 0)
-        self.assertEqual(self.leaves_shown(), 0)
-        self.assertGreater(self.wow.eval("(__H.kits and #__H.kits or 0) + (__H.sounds and #__H.sounds or 0)"), before,
-                           "the page turn still sounds")
+    def test_3_10_moves_and_offers_the_setting(self):
+        self.assertTrue(self.wow.eval("ns.Book.Motion.LIVE"))
         src = (REPO / "Options.lua").read_text(encoding="utf-8")
-        self.assertNotIn('{ "check", "animate"', src.replace('-- 3.10: { "check", "animate"', ""))
+        self.assertIn('{ "check", "animate"', src)
 
     def test_off_in_settings_every_change_is_instant(self):
         self.wow.run("ns.cfg.animate = false")
         self.wow.run("ns.ChronLedger.Turn(1)")
-        self.click_next()
-        self.assertEqual(self.wow.eval("ns.Book.Motion.Count()"), 0)
-        self.assertEqual(self.leaves_shown(), 0)
         C = "ns.ChronLedger.CONTENTS.P.cards[2]"
         self.wow.run(f"ns.ChronLedger.Turn(0) {C}:Hover(true)")
         self.assertEqual(self.wow.eval("ns.Book.Motion.Count()"), 0, "the lift is at once")
 
-    def test_closing_mid_turn_ends_everything_and_reopening_fades_in(self):
-        self.wow.run("ns.ChronLedger.Turn(1)")
-        self.click_next()
+    def test_closing_mid_fade_ends_everything_and_reopening_fades_in(self):
         self.wow.run("ns.Chron.book:Hide()")
         self.assertEqual(self.wow.eval("ns.Book.Motion.Count()"), 0)
         self.wow.run("ns.Chronicle.Open(false, 'ledger')")

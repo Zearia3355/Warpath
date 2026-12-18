@@ -638,15 +638,9 @@ function Foot:Arrow(side, onClick)
     b.side, b.foot = side, self
     b.arrow = Book.Tex(b, "ARTWORK")
     b.label = Book.Text(b, "label")
-    -- a page turn: the leaf passes over the new page (Book.Motion)
+    -- 3.10 (Joe, 2026-12-18 01:08Z): no page-turn animation anywhere in the book
     b:SetScript("OnClick", function(self)
-        if not (self.on and onClick) then return end
-        local book = ns.Chron and ns.Chron.book
-        if book and Book.Motion then
-            Book.Motion.Turn(book, self.side == "next" and 1 or -1, function() onClick(self) end)
-        else
-            onClick(self)
-        end
+        if self.on and onClick then onClick(self) end
     end)
     b:SetScript("OnEnter", function(self) if self.on then self:Paint("hover") end end)
     b:SetScript("OnLeave", function(self) self:Paint(self.on and "normal" or "disabled") end)
@@ -1492,7 +1486,7 @@ end
 ---------------------------------------------------------------------------
 
 local M = {
-    T = { leaf = 0.22, riffle = 0.16, gap = 0.04, leaves = 3, lift = 0.08, drop = 0.06, open = 0.15 },
+    T = { lift = 0.08, drop = 0.06, open = 0.15 },
     jobs = {},
 }
 Book.Motion = M
@@ -1501,7 +1495,7 @@ Book.Motion = M
 -- OnUpdate); motion tests clear it and step the clock themselves.
 -- 3.9.0 ships without the motion: Joe develops it in 3.10 (2026-12-17 19:33Z). The code stays;
 -- LIVE turns it back on (and the "Turn pages and lift cards" setting with it). Sounds are not motion.
-M.LIVE = false
+M.LIVE = true   -- 3.10: the opening fade and the card lift (no page turns)
 function M.On() return M.LIVE and not WARPATH_STILL and not (ns.cfg and ns.cfg.animate == false) end
 function M.Out(p) return 1 - (1 - p) ^ 3 end
 function M.InOut(p) return 0.5 - 0.5 * math.cos(math.pi * p) end
@@ -1546,104 +1540,13 @@ function M.Step(t)
     if driver and not next(M.jobs) then driver:Hide() end
 end
 
--- The leaves: on a frame over the pages (over every page's frames), with
--- the book's top corners drawn again on top so the gold is never shaded
--- (art director, 6a). The leaf is the book's own paper (book.tga), cut from
--- the page it lifts off, then from the page it lands on.
-local function Leaves(book)
-    if book.leaves then return book.leaves end
-    local f = CreateFrame("Frame", nil, book)
-    f:SetAllPoints(book)
-    f:SetFrameLevel(book:GetFrameLevel() + 60)
-    local L = { frame = f }
-    for i = 1, M.T.leaves do
-        local l = {
-            cast = Book.Solid(f, "BORDER", { 255, 255, 255 }, 1, 1),
-            paper = f:CreateTexture(nil, "ARTWORK", nil, 1),
-            shade = Book.Solid(f, "ARTWORK", { 255, 255, 255 }, 1, 2),
-            edge = Book.Solid(f, "ARTWORK", { 90, 56, 22 }, 0.9, 3),
-        }
-        l.paper:SetTexture(A.book.file)
-        L[i] = l
-    end
-    for _, k in ipairs({ "cornerTL", "cornerTR" }) do
-        Book.Place(Book.Tex(f, "OVERLAY"), A[k], 0, 0, book)
-    end
-    f:Hide()
-    book.leaves = L
-    return L
-end
 
-local function Hide(l) l.cast:Hide() l.paper:Hide() l.shade:Hide() l.edge:Hide() end
-
--- One leaf at p (0 flat where it starts, 1 flat where it lands); dir 1 turns
--- right to left (forward), -1 left to right (back).
-local function Pose(l, p, dir, book)
-    if p <= 0 or p >= 1 then Hide(l) return end
-    local B, S = A.book, A.book.spine
-    local x0, y0, x1, y1 = B.page[1], B.page[2], B.page[3], B.page[4]
-    local ang = math.pi * p
-    local s, c = math.sin(ang), math.cos(ang)
-    local half = dir > 0 and (x1 - S) or (S - x0)
-    local ex = S + dir * half * c          -- the free edge
-    local a, b = math.min(S, ex), math.max(S, ex)
-    if b - a < 1 then Hide(l) return end
-    -- which page's paper shows: the one it lifts off, then the one it lands on
-    local right = (dir > 0) == (p < 0.5)
-    local ox, oy, n = B.at[1], B.at[2], B.texel
-    local u0, u1 = right and (S - ox) / n or (x0 - ox) / n, right and (x1 - ox) / n or (S - ox) / n
-    l.paper:SetTexCoord(u0, u1, (y0 - oy) / n, (y1 - oy) / n)
-    Book.Box(l.paper, a, y0, b, y1, book)
-    l.paper:Show()
-    -- shade: darker toward the free edge, more as the leaf stands up
-    local dark, lite = CreateColor(0.24, 0.13, 0.05, 0.1 + 0.45 * s), CreateColor(0.24, 0.13, 0.05, 0.08)
-    l.shade:SetColorTexture(1, 1, 1, 1)
-    if ex < S then l.shade:SetGradient("HORIZONTAL", dark, lite) else l.shade:SetGradient("HORIZONTAL", lite, dark) end
-    Book.Box(l.shade, a, y0, b, y1, book)
-    l.shade:Show()
-    Book.Box(l.edge, ex - 1, y0, ex + 1, y1, book)
-    l.edge:Show()
-    -- its shadow on the page beyond the free edge, kept on the page block
-    local w = 22 * s
-    local c0, c1 = ex < S and math.max(x0, ex - w) or ex, ex < S and ex or math.min(x1, ex + w)
-    if c1 - c0 >= 1 then
-        local deep, none = CreateColor(0.16, 0.09, 0.03, 0.35 * s), CreateColor(0.16, 0.09, 0.03, 0)
-        l.cast:SetColorTexture(1, 1, 1, 1)
-        if ex < S then l.cast:SetGradient("HORIZONTAL", none, deep) else l.cast:SetGradient("HORIZONTAL", deep, none) end
-        Book.Box(l.cast, c0, y0, c1, y1, book)
-        l.cast:Show()
-    else
-        l.cast:Hide()
-    end
-end
-M.Pose = Pose
-
--- Turn the page: swap() draws the new page now; then `leaves` leaves (1, or
--- M.T.leaves for a chapter) pass over it. dir 1 forward, -1 back.
-function M.Turn(book, dir, swap, leaves)
+-- Turn the page: swap() draws the new page, at once. 3.10 (Joe, 2026-12-18
+-- 01:08Z: "scrap all page turning within the book, its just jank"): no leaf
+-- passes over it, between chapters or inside one; the book's opening stays.
+function M.Turn(book, dir, swap)
     M.Finish("turn")
-    -- swap() returns false when nothing turned (already on that page)
-    if swap() == false or not (book and book:IsShown()) then return end
-    local L = Leaves(book)
-    leaves = leaves or 1
-    local each = leaves > 1 and M.T.riffle or M.T.leaf
-    local total = each + (leaves - 1) * M.T.gap
-    M.Run("turn", total, function(p)
-        if p >= 1 then
-            for i = 1, M.T.leaves do Hide(L[i]) end
-            L.frame:Hide()
-            return
-        end
-        L.frame:Show()
-        for i = 1, M.T.leaves do
-            if i <= leaves then
-                local q = (p * total - (i - 1) * M.T.gap) / each
-                Pose(L[i], M.InOut(math.max(0, math.min(1, q))), dir, book)
-            else
-                Hide(L[i])
-            end
-        end
-    end)
+    swap()
 end
 
 -- Opening: the book fades up (0.15 s); it takes clicks at once.

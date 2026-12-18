@@ -348,7 +348,7 @@ local SPEC = {
         { "topic", "This book" },
         { "note", "At login, after two hours or more away:" },
         { "pair", { "chronLogin", "Headline in chat" }, { "chronOpen", "Open this book" } },
-        -- 3.10: { "check", "animate", "Turn pages and lift cards" }, (Book.Motion.LIVE is off in 3.9.0)
+        { "check", "animate", "Animate the book", "The book fades in; cards lift under the mouse." },
     },
     grudges = {
         { "topic", "When I see a grudge" },
