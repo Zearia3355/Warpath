@@ -180,6 +180,7 @@ local NEW_IN = {
     "The war table warns of a grudge in sight and enemies nearby.",
     "A kill banner stamps a blade for each kill.",
     "Ally requests pop up with Accept and Decline.",
+    "Raise a mug to your group, guild or allies at good moments.",
     "Settings options sit on plaques.",
     "New tabs greet you before they have anything to show.",
   } },

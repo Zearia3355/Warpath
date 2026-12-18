@@ -1,7 +1,7 @@
 Warpath changelog
 
 =====================================================================
-3.10.0-beta7 (test build, not released)
+3.10.0-beta8 (test build, not released)
 =====================================================================
 
 Includes 3.9.0 and 3.9.1.
@@ -56,6 +56,12 @@ On screen
 - The kill banner stamps a blade for each kill and says when a grudge
   is settled.
 - Ally requests pop up under the war table with Accept and Decline.
+- Raise a mug: at good moments with your group, guild or allies (a
+  level, a first, a run or a match won together), the war table
+  offers a mug; it lands on their screen if they have Warpath. The
+  counter keeps your all-time total. Switch it off in Settings >
+  Sharing ("Offer to raise a mug"). Guildmates need this version to
+  see mugs; older versions ignore them.
 
 Your saved data: everything is kept. Warpath now quietly keeps a
 small record of how each character spends its time (one row per
@@ -64,7 +70,7 @@ Chronicle; it shows and sends nothing. It now also keeps every
 campaign and dungeon run for good as one short line each, and small
 story details (deaths and their causes, fishing, the capitals you
 visit, your regular companions). Battleground queue waits are kept
-(the last 300 per character). Arathi matches keep their timeline (the newest five).
+(the last 300 per character). Mugs given and received are counted. Arathi matches keep their timeline (the newest five).
 
 Needs a full game restart (new files and art), not /reload.
 
@@ -84,6 +90,8 @@ beta6: no plate floating beside the closed cover.
 
 beta7: queue times, the reputation climb and records that keep. A
 full game restart is needed (new files).
+
+beta8: raise a mug. A full game restart is needed (new files and art).
 
 =====================================================================
 3.9.1-test3 (test build, not released)
