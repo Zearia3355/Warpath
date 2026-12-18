@@ -86,11 +86,17 @@ local marks = setmetatable({}, { __mode = "k" })    -- key -> { kind, rect, prob
 -- lay the whole page's etching again on the next frame (~60 ms), which both
 -- stalled the hover and moved the etching's edge round the card a frame
 -- after the card had grown.
+-- 3.10.0-beta1 (Joe: the "double grow" is back): with the card lift
+-- animating again (Book.Motion), each frame of the 80 ms lift passes a
+-- part-grown rect, whose edges differ from one another by float noise
+-- (1.00766782407334 vs ...337), so == read it as moved and the whole
+-- etching was laid on every frame of the lift. Edges match to within EPS.
+local EPS = 1e-3
 local function Grown(r, q)
     if not (r and q) then return false end
     local g = r[1] - q[1]
-    if g < 0 or g > E.hoverGrow then return false end
-    return r[2] - q[2] == g and q[3] - r[3] == g and q[4] - r[4] == g
+    if g < -EPS or g > E.hoverGrow + EPS then return false end
+    return math.abs(r[2] - q[2] - g) < EPS and math.abs(q[3] - r[3] - g) < EPS and math.abs(q[4] - r[4] - g) < EPS
 end
 function Book.EtchMark(key, kind, rect, probe, name)
     local m = marks[key]

@@ -241,5 +241,77 @@ class EtchOnShow(unittest.TestCase):
         self.hover_keeps("dungeons", "WarpathChronicle.dg.tiles[1].hot",
                          "if not WarpathChronicle.dg.tiles[1].o then WarpathChronicle.dg.tiles[1].o = { id = 389, name = 'Ragefire Chasm' } end")
 
+
+class EtchLiftMotion(unittest.TestCase):
+    """3.10.0-beta1 (Joe: "we've accidentally brought back the double grow on mouseover... clear phases instead of
+    a single snappy transition"). 3.10 turned the card lift back on (Book.Motion, 80 ms), which the harness holds
+    still (WARPATH_STILL), so the tests above never saw it: every frame of the lift passed a part-grown rect whose
+    edges differed by float noise, and the whole page's etching was laid again on each frame. Here the lift runs
+    frame by frame, as in the client, over every hover target in the book."""
+
+    TABS = ("warpath", "ledger", "battlegrounds", "campaigns", "grudges", "dungeons", "settings")
+
+    @classmethod
+    def setUpClass(cls):
+        from harness import Wow
+        from test_warpath import LEDGER_SEED
+        cls.w = Wow().login()
+        cls.w.run(LEDGER_SEED)
+        cls.w.run("ns.ChronLedger.state.page = 0 ns.ChronLedger.state.account = false ns.ChronLedger.state.circle = nil")
+        cls.w.run("ns.Chronicle.Open(false, 'ledger')")
+        cls.w.advance(0.05)
+        cls.w.run(REF)
+        # the recorder's tickers would sample LEDGER_SEED's hand-made zones (no road cells); this test only steps frames
+        cls.w.run("for _, t in ipairs(__H.timers) do if t.interval then t.cancelled = true end end")
+        cls.w.run("WARPATH_STILL = nil")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.w.run("WARPATH_STILL = true")
+
+    def frames(self, n=8):
+        for _ in range(n):
+            self.w.advance(1 / 60)
+            self.w.run("ns.Book.Motion.Step(GetTime())")
+
+    def go(self, tab):
+        self.w.run("ns.ShowSetup()" if tab == "settings" else f"ns.Chron.Go('{tab}')")
+        self.frames(10)
+
+    def test_the_lift_really_runs_over_frames(self):
+        self.assertTrue(self.w.eval("ns.Book.Motion.On()"), "3.10 lifts cards with motion; this guard needs it on")
+        self.go("ledger")
+        self.w.run("__h = ns.ChronLedger.CONTENTS.P.cards[2].hot __h:GetScript('OnEnter')(__h)")
+        self.assertEqual(self.w.eval("ns.Book.Motion.Count()"), 1, "the card eases up over a few frames")
+        self.frames()
+        self.assertEqual(self.w.eval("ns.Book.Motion.Count()"), 0)
+        self.w.run("__h:GetScript('OnLeave')(__h)")
+        self.frames()
+
+    def test_no_hover_in_the_book_lays_the_etching_while_it_lifts(self):
+        for tab in self.TABS:
+            self.go(tab)
+            n = self.w.eval("""(function() __T = {} for _, f in ipairs(__H.frames) do
+                if f:IsVisible() and f:GetScript('OnEnter') then
+                    local p = f while p and p ~= WarpathChronicle do p = p:GetParent() end
+                    if p then __T[#__T + 1] = f end
+                end end return #__T end)()""")
+            self.assertGreater(n, 3, tab)
+            laid = []
+            for i in range(1, n + 1):
+                if not self.w.eval(f"__T[{i}]:IsVisible()"):
+                    continue
+                self.w.run("__lays, __drawn = 0, 0")
+                self.w.run(f"__T[{i}]:GetScript('OnEnter')(__T[{i}])")
+                self.frames()
+                leave = self.w.eval(f"__T[{i}]:GetScript('OnLeave') ~= nil")
+                if leave:
+                    self.w.run(f"__T[{i}]:GetScript('OnLeave')(__T[{i}])")
+                self.frames()
+                if self.w.eval("__drawn") > 0:
+                    laid.append((i, self.w.eval("__lays"), self.w.eval("__drawn")))
+            with self.subTest(tab=tab):
+                self.assertEqual(laid, [], f"{tab}: hover target (index, lays, redrawn) re-etched the page mid-lift")
+
 if __name__ == "__main__":
     unittest.main()
