@@ -21,7 +21,9 @@ local CX, RCX = LG.G.CX, LG.G.RCX
 
 local G = {
     head = Book.TOP.title,                        -- the page-top rule, as the BGs tab's headings
-    top = Book.TOP.body, bottom = 636, gap = 16,            -- four cards a page; the right page's three keep that pitch. 16: 8 (S4) clear of a hovered neighbour grown 4 a side
+    -- 3.10: the gilt head drops Book.GILT_KICK under its kicker (B3), and the cards with it
+    -- (beta3, Joe's shot: undropped, the Y's box rose into CONTENTS OF THE LEDGER)
+    top = Book.TOP.body + Book.GILT_KICK, bottom = 636, gap = 16,            -- four cards a page; the right page's three keep that pitch. 16: 8 (S4) clear of a hovered neighbour grown 4 a side
     left = { 96, 502 }, right = { 590, 996 },     -- centred on the etched axis, 299 and 793 (style guide 6i, A1)
     well = { inset = 14, w = 128, pad = 9 },       -- the art's well, from the card's left edge
     text = 14,                                    -- the words, right of the well
@@ -327,8 +329,8 @@ local function Build(F)
     P = { cards = {} }
     LG.CONTENTS.P = P
     local Head = ns.ChronBattle.Head     -- the BGs tab's heading: kicker above, title, ornament
-    P.headL = Head(F.L, CX, G.head, nil, true)    -- the Ledger's opener: gold leaf (6k)
-    P.headR = Head(F.R, RCX, G.head)
+    P.headL = Head(F.L, CX, G.head, nil, true, Book.GILT_KICK)    -- the Ledger's opener: gold leaf (6k)
+    P.headR = Head(F.R, RCX, G.head, nil, nil, Book.GILT_KICK)   -- level with the left page's dropped title (3.10, B3)
     for i = 1, #LG.CHAPTERS do P.cards[i] = Card.New(i <= 4 and F.L or F.R, i) end
 end
 

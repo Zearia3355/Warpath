@@ -668,7 +668,7 @@ local function LayTitlePage()
             steps = { "Campaigns: each outing, and its replay.",
                 "Grudges: who killed you, and the score.",
                 "Ledger, BGs, Dungeons: your record.",
-                "Guild and allies: marks shared both ways." } })
+                "Guild and allies: shared map marks." } })   -- one line at the game's width (beta3: "...both ways." wrapped into the plate)
         LayMapPlate(foot)
         return
     end

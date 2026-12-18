@@ -4820,6 +4820,33 @@ class GiltInitial(unittest.TestCase):
         self.assertEqual(ev("ns.ChronBattle.P1.head.ty") - ev("ns.ChronBattle.P1.head.y"), kick)
 
 
+    def test_no_gilt_initial_rises_into_its_kicker(self):
+        """Every gilt head with a kicker over it drops Book.GILT_KICK, so the
+        initial's box starts 4 px (S6) under the kicker's baseline, and the
+        facing page's head drops with it. 3.10 beta3 (Joe's shot): the Ledger
+        contents' head didn't drop and the Y's box rose into CONTENTS OF THE LEDGER."""
+        w, ev = self.wow, self.wow.eval
+        w.run("""__H.heads = {} local H = ns.ChronBattle.Head
+            ns.ChronBattle.Head = function(...) local h = H(...) h.__n = #__H.heads + 1 __H.heads[h.__n] = h return h end""")
+        seen = 0
+        for tab, prep in (("battlegrounds", ""), ("dungeons", ""),
+                          ("ledger", "ns.ChronLedger.state.page = 0 ns.ChronLedger.state.account = false")):
+            w.run(prep)
+            w.run(f'ns.Chronicle.Open(false, "{tab}")')
+            for i in range(1, ev("#__H.heads") + 1):
+                h = f"__H.heads[{i}]"
+                if not (ev(f"{h}.gilt") and ev(f"{h}.title.init.frame:IsShown()")
+                        and ev(f"{h}.kick.letters[1] ~= nil and {h}.kick.letters[1]:IsShown()")):
+                    continue
+                seen += 1
+                with self.subTest(tab=tab, head=i):
+                    base = ev(f"{h}.kick.letters[1].by")
+                    self.assertGreaterEqual(ev(f"{h}.title.init.y0"), base + 4, "the initial's box clears the kicker")
+                    self.assertEqual(ev(f"{h}.ty") - ev(f"{h}.y"), ev("ns.Book.GILT_KICK"))
+        self.assertGreaterEqual(seen, 3, "the BGs Record, the Dungeons Record and the Ledger contents")
+        self.assertEqual(ev("ns.ChronLedger.CONTENTS.P.headL.ty"), ev("ns.ChronLedger.CONTENTS.P.headR.ty"))
+
+
 class WorldPrint(unittest.TestCase):
     """The sepia map print (Book.WorldPrint), drawn by the client's rules as
     Joe's 3.8.5-test4 screenshots showed them: a mask can't soften MOD, and an
@@ -5673,10 +5700,10 @@ class WarpathPage(unittest.TestCase):
 
     P = "ns.ChronWarpath.Frames()"
 
-    def boot(self, state="update", faction=None, name="Lethality"):
+    def boot(self, state="update", faction=None, name="Lethality", fonts="repo"):
         import book_render as B
         self.B = B
-        self.wow, self.typ = B.boot(name=name, fonts="repo", faction=faction)
+        self.wow, self.typ = B.boot(name=name, fonts=fonts, faction=faction)
         w = self.wow
         # the notes these tests were written on: releases up to 3.8.4, so the
         # counts hold whatever releases come after (3.8.5 added its own)
@@ -5771,6 +5798,31 @@ class WarpathPage(unittest.TestCase):
                     self.assertAlmostEqual(cxs[i] - cxs[i - 1], pitch, delta=0.5, msg="one pitch apart")
                 self.assertGreaterEqual(cxs[0] - cell / 2, lab[2] + 8, "the marks clear the label")
                 self.assertLessEqual(cxs[7] + cell / 2, 502 - 10, "the last mark inside the plate")
+
+    def test_what_it_keeps_stays_one_line_a_step_at_the_games_width(self):
+        # 3.10 beta3 (Joe's shot, 2026-12-18): step 4, "Guild and allies: marks
+        # shared both ways.", wrapped in game and its "ways." ran into the map
+        # plate. In that shot Friz 16 drew 1.07 times this renderer's game face
+        # (steps 1-3: 315/295, 318.5/298, 295/278 px), step 2 fitted and the old
+        # step 4 did not. So at that width every step is one line, and the block
+        # ends 12 px (S2) over the plate.
+        w = self.boot("update", fonts="game")
+        w.run("""local P = ns.ChronWarpath.Frames() local set = P.tpWel.Set
+            P.tpWel.Set = function(self, s) __H.steps = s.steps return set(self, s) end""")
+        m = self.B.Type.width
+        for k in (1.0, 1.07):
+            # Friz only: the intro line's EB Garamond is already at the game's width (GAME_WIDTH)
+            w.H.measure = lambda path, size, text, k=k: m(self.typ, path, size, text) * (k if "friz" in str(path).lower() else 1)
+            w.run("ns.Chron.Render()")
+            P = self.P
+            shown = [w.eval(f"{P}.tpWel.strs[{i}]:GetText()") for i in range(1, w.eval(f"{P}.tpWel.n") + 1)]
+            steps = [w.eval(f"__H.steps[{i}]") for i in range(1, w.eval("#__H.steps") + 1)]
+            with self.subTest(wider=k):
+                self.assertEqual(len(steps), 4)
+                for t in steps:
+                    self.assertIn(t, shown, f"'{t}' on one line")
+                self.assertLessEqual(w.eval(f"{P}.tpWel.bottom"), w.eval("ns.ChronWarpath.GEOMETRY.mp.top") - 12,
+                                     "the steps end 12 px over the map plate")
 
     # -- what the page holds whatever the words (3.8.5-test4, shot 4) --------------
     def widen(self, k):
