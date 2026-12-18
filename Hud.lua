@@ -329,8 +329,130 @@ function OfferRefresh()
 end
 ns.GrudgeOfferRefresh = function() OfferRefresh() end
 
+---------------------------------------------------------------------------
+-- 3.10: someone asks to be your ally. A panel in the same place as the
+-- grudge offer (under it when both show) until you answer. Like the
+-- request's chat line, it waits until you're out of combat and out of
+-- instances. Decline is silent, as on the Allies page.
+---------------------------------------------------------------------------
+
+local askBox
+local ASK_W, ASK_H = 210, 84
+
+local function Asking()
+    local out = {}
+    local A = ns.Allies
+    if not A or not A.List then return out end
+    for _, p in ipairs(A.List()) do if p.st == "req" then out[#out + 1] = p end end
+    table.sort(out, function(x, y) return (x.at or 0) < (y.at or 0) end)
+    return out
+end
+
+local function CreateAllyAsk()
+    local f = CreateFrame("Button", "WarpathAllyAsk", UIParent, "BackdropTemplate")
+    f:SetSize(ASK_W, ASK_H)
+    f:SetBackdrop({
+        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true, tileSize = 16, edgeSize = 16,
+        insets = { left = 4, right = 4, top = 4, bottom = 4 },
+    })
+    f:SetBackdropColor(0.05, 0.03, 0.02, 0.85)
+    f:SetBackdropBorderColor(1, 0.82, 0, 0.9)
+    -- a social mark (the client's friend-request icon); the grudge offer has the skull
+    f.icon = f:CreateTexture(nil, "ARTWORK")
+    f.icon:SetSize(24, 24)
+    f.icon:SetPoint("TOPLEFT", 9, -8)
+    if f.icon:SetTexture("Interface\\FriendsFrame\\UI-Toast-FriendRequestIcon") == false then
+        f.icon:SetTexture(faction.crest)
+        f.icon:SetTexCoord(0, 0.62, 0, 0.62)
+    end
+    local function Text(template, x, y, w)
+        local fs = f:CreateFontString(nil, "ARTWORK", template)
+        fs:SetPoint("TOPLEFT", x, y)
+        fs:SetWidth(w)
+        fs:SetJustifyH("LEFT")
+        fs:SetWordWrap(false)
+        return fs
+    end
+    f.name = Text("GameFontNormal", 38, -8, 164)
+    f.what = Text("GameFontHighlightSmall", 38, -23, 110)
+    f.what:SetText("asks to be your ally")
+    f.who = Text("GameFontHighlightSmall", 12, -38, 186)
+    f.who:SetTextColor(0.63, 0.63, 0.63)
+    f.more = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    f.more:SetPoint("TOPRIGHT", -12, -23)
+    f.more:SetTextColor(0.63, 0.63, 0.63)
+    -- the grudge offer's widths, so stacked pairs line up in a column
+    local function Answer(label, w, point, x, fn)
+        local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        b:SetSize(w, 20)
+        b:SetPoint(point, x, 9)
+        b:SetText(label)
+        b:SetScript("OnClick", function()
+            local p = f.p
+            if not p then return end
+            local name = ns.Allies.NameOf(p)
+            ns.Allies[fn](p)
+            if name then Print(name .. (fn == "Accept" and " is your ally now." or " was declined. They aren't told.")) end
+        end)
+        return b
+    end
+    f.accept = Answer("Accept", 112, "BOTTOMLEFT", 10, "Accept")
+    f.decline = Answer("Decline", 74, "BOTTOMRIGHT", -10, "Decline")
+    f:SetScript("OnClick", function() ns.Allies.Open() end)
+    f:SetScript("OnEnter", function(self)
+        local p = self.p
+        if not p then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine((ns.Allies.NameOf(p) or "?") .. " asks to be your ally", 1, 0.82, 0)
+        GameTooltip:AddLine("Allies share their kills, deaths and enemy sightings with each other.", 1, 1, 1, true)
+        GameTooltip:AddLine("Decline is silent: they aren't told.", 1, 1, 1, true)
+        GameTooltip:AddLine("Click: open your allies", 0.8, 0.8, 0.8)
+        GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", GameTooltip_Hide)
+    f:Hide()
+    askBox = f
+end
+
+local function AllyAskRefresh()
+    local f = askBox
+    if not f then return end
+    local list = Asking()
+    local busy = S.inInstance or (InCombatLockdown and InCombatLockdown())
+    local p = not busy and list[1] or nil
+    f.p = p
+    f:SetShown(p ~= nil)
+    if not p then return end
+    -- under the grudge offer when it shows, else under the table; over them when there's no room
+    local above = (offerBox and offerBox:IsShown()) and offerBox or S.hud
+    local bottom = above:GetBottom()
+    f:ClearAllPoints()
+    if bottom and bottom < ASK_H + 6 then
+        local top = (offerBox and offerBox:IsShown() and offerBox:GetTop() > S.hud:GetTop()) and offerBox or S.hud
+        f:SetPoint("BOTTOMLEFT", top, "TOPLEFT", 0, 3)
+    else
+        f:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -3)
+    end
+    local c = p.chars[p.main]
+    if not c then for _, x in pairs(p.chars) do c = x break end end
+    c = c or {}
+    f.name:SetText(c.n or "?")
+    local r, g, b = 1, 0.82, 0
+    if c.k then r, g, b = ns.ClassColor(c.k) end
+    f.name:SetTextColor(r, g, b)
+    local who = ns.Foes.Describe(c.l, nil, c.k)
+    local s = math.max(0, time() - (p.at or time()))
+    local when = s < 60 and "just now" or s < 5400 and (math.floor(s / 60 + 0.5) .. " min ago") or ns.Ago(p.at)
+    f.who:SetText((who ~= "" and (who .. ", ") or "") .. when)
+    f.more:SetText(#list > 1 and ("+" .. (#list - 1) .. " more") or "")
+end
+ns.AllyAskRefresh = AllyAskRefresh
+
 function ns.CreateGrudgeButton(hud)
     CreateOffer(hud)
+    CreateAllyAsk()
     gbtn = CreateFrame("Button", nil, hud)
     gbtn:SetSize(24, 24)
     gbtn:SetPoint("BOTTOMRIGHT", -9, 9)
@@ -384,6 +506,7 @@ ns.GrudgeButtonRefresh = GrudgeButtonRefresh
 function UpdateHUD()
     Campaign.Save()
     OfferRefresh()      -- "4 min ago" moves on, also with the table hidden
+    AllyAskRefresh()
     if not S.hud or not S.hud:IsShown() then return end
     S.hud.rows[1]:SetText(("Kills |cff40ff40%d|r   Deaths |cffff4030%d|r"):format(session.kills, session.deaths))
     S.hud.rows[2]:SetText(("Streak %s%d|r   Best %s%d|r"):format(C.GOLD, session.streak, C.GOLD, db.bestStreak))

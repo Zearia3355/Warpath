@@ -99,6 +99,7 @@ local function Changed()
     if ns.ChronLedger and ns.ChronLedger.Invalidate then pcall(ns.ChronLedger.Invalidate) end
     if ns.LedgerCircle then ns.LedgerCircle.Invalidate() end
     if ns.LogView then ns.LogView.Reset() end
+    if ns.AllyAskRefresh then ns.AllyAskRefresh() end -- the HUD's ally request panel (3.10)
     if ns.Chron and ns.Chron.Render and ns.Chron.book and ns.Chron.book:IsShown() then pcall(ns.Chron.Render) end
 end
 A.Changed = Changed
@@ -776,7 +777,7 @@ local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_LOGIN" then A.Start() else SayLines() end
+    if event == "PLAYER_LOGIN" then A.Start() else SayLines() if ns.AllyAskRefresh then ns.AllyAskRefresh() end end
 end)
 
 -- For tests.
