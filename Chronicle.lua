@@ -146,6 +146,7 @@ local function BuildBook()
         if view.newsPending then
             view.newsPending = nil
             gdb.seenVersion = ns.VERSION
+            gdb.newsWaiting = nil
             gdb.installed = gdb.installed or ns.VERSION
         end
     end)
@@ -316,6 +317,13 @@ local Chronicle = {}
 
 -- section: "campaigns" (default), "grudges", "ledger", "battlegrounds", "dungeons", "settings" or "warpath".
 function Chronicle.Open(preview, section)
+    -- 3.10: after an update or a first install the reader's own first plain
+    -- open (minimap, /warpath chronicle) goes to the closed cover and Welcome
+    -- Back; opens that ask for a page (a grudge alert, a shared campaign) go
+    -- there, and the welcome waits for the next plain open.
+    if not preview and not section and gdb and gdb.newsWaiting then
+        return Chronicle.News(gdb.newsWaiting.since)
+    end
     -- 3.8.3: opens by hand inside a battleground too (it only reads). It
     -- still closes on the way in and never opens there by itself.
     local first = not Chron.book
@@ -367,6 +375,24 @@ function Chronicle.News(since)
     if not (book and book:IsShown()) then return end
     view.newSince, view.newsPending = since, true
     Render()
+    -- 3.10 concept A: shut until the reader opens it
+    if Book.Cover then
+        -- the board swings open and lands straight on Welcome Back
+        -- (Book.Motion.CoverOpen); the open sound as it lifts
+        Book.Cover(book, function() Book.Sound("open") end)
+    end
+end
+
+-- 3.10 (Joe 2026-12-18): /warpath cover plays the cover opening again on
+-- demand: the book shuts, then opens on its Warpath page the same way it does
+-- after an update. It marks nothing seen.
+function Chronicle.PlayCover()
+    if not Book.Cover then return end
+    if Chron.book and Chron.book:IsShown() then Chronicle.Hide() end
+    Chronicle.Open(false, "warpath")
+    local book = Chron.book
+    if not (book and book:IsShown()) then return end
+    Book.Cover(book, function() Book.Sound("open") end)
 end
 
 function Chronicle.Shown() return Chron.book and Chron.book:IsShown() and view.section end

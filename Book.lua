@@ -1416,8 +1416,10 @@ end
 function Book.Art(f)
     local A = Book.ARTS.book
     local ox, oy, n = A.at[1], A.at[2], A.texel
+    f.artTex = {}
     for _, p in ipairs(A.pieces) do
         local t = f:CreateTexture(nil, "BACKGROUND", nil, -6)
+        f.artTex[#f.artTex + 1] = t
         t:SetTexture(A.file)
         local w, h = p[3] - p[1], p[4] - p[2]
         t:SetTexCoord(p[5] / n, (p[5] + w) / n, p[6] / n, (p[6] + h) / n)

@@ -1330,23 +1330,18 @@ ns.Settings = { Build = Build, Render = function() P.Render() end, Refresh = fun
     end }
 
 -- Once per account per release (every release since 3.8.1; before, only
--- feature releases), never in combat or a battleground: the chronicle on
--- its Warpath tab (3.8.3; the options window before). Closing the book
--- marks the release seen. Not for going back to an older one.
+-- feature releases): Welcome Back on the Warpath tab, shown behind the closed
+-- cover on the reader's own next open (3.10; until then it opened itself at
+-- login). Closing the book marks the release seen. Not for going back to an
+-- older one.
 function MaybeShowSetup()
     if gdb.seenVersion == VERSION then return end
     if gdb.seenVersion and not Older(gdb.seenVersion, VERSION) then return end
-    if S.inInstance or InCombatLockdown() or UnitAffectingCombat("player") then
-        S.setupWaiting = true
-        return
-    end
     S.setupWaiting = false
-    local ok, err = pcall(ns.Chronicle.News, gdb.seenVersion)
-    if not ok then
-        Print("the chronicle failed to open: " .. tostring(err))
-        Print("please send that line to whoever gave you Warpath. Your settings are unchanged.")
-        gdb.seenVersion = VERSION -- don't fail again on every login
-    end
+    -- 3.10 (Joe, 2026-12-17): nothing opens by itself at login any more. The
+    -- reader's own next open shows the closed cover, then Welcome Back
+    -- (Chronicle.Open); closing the book marks the release seen.
+    if not gdb.newsWaiting then gdb.newsWaiting = { since = gdb.seenVersion } end
 end
 
 end

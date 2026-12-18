@@ -79,7 +79,7 @@ A.plate = { file = "Interface\\DialogFrame\\UI-DialogBox-Header", w = 380, h = 6
 A.tab = {
     w = 111, hit = { 18, 45 }, pad = 19, cap = 30, gap = 8, minGap = 4,
     left = { 36, 415 }, right = { 675, 1041 },
-    off = C(353, 202, 123, 30, -4, 15, { label = { 232, 184, 96 }, shadow = { 10, 3, 0 }, base = 42 }),
+    off = C(353, 202, 123, 30, -4, 15, { label = { 232, 184, 96 }, shadow = { 1.00, 1.00, 1.00, dx = 2, dy = 2 }, base = 42 }),
     hover = C(158, 202, 123, 34, -4, 11, { label = { 255, 238, 160 }, shadow = { 10, 3, 0 }, base = 38 }),
     on = { label = { 40, 22, 8 }, bold = true, base = 33,
         campaigns = C(241, 2, 123, 75, -4, 3), grudges = C(368, 2, 123, 75, -4, 3), ledger = C(2, 123, 123, 75, -4, 3),
@@ -1636,4 +1636,559 @@ end
 -- Opening: the book fades up (0.15 s); it takes clicks at once.
 function M.Open(book)
     M.Run("open", M.T.open, function(p) book:SetAlpha(p >= 1 and 1 or M.Out(p)) end)
+end
+
+---------------------------------------------------------------------------
+-- The closed cover (3.10 concept A, round 2): the reader's own first open
+-- after an update or a first install shows the Chronicle shut, its front
+-- board (Art/book/cover.tga; r13: composited from Joe's target image by
+-- tools/composite.py, SOURCE/LICENCE PENDING, not for release until Joe confirms)
+-- corners, a wrapped strap clasp) with the reader's name on the gilt-edged
+-- label. It opens itself after one second (a click opens it at once), with
+-- the book's own fade, onto Welcome Back. Never on an ordinary open, and
+-- nothing opens by itself at login (Joe, 2026-12-17).
+---------------------------------------------------------------------------
+
+Book.COVER = {
+    -- round 3 (AD): the shut board lies exactly on the open book's right half
+    -- (546..1070 x 44..733), its spine against the gutter, so opening only
+    -- swings it left on that hinge. cover.tga is drawn at 600 render px wide and
+    -- squeezed to 512 texels; tex gives its drawn size, so u/v below are render px.
+    file = ART .. "cover", at = { 496, 38 }, size = { 600, 720 }, tex = { 600, 1024 },
+    face = 801,                                  -- r13: the target's plaque axis (composite.py: plaque_rule centre 305 + 496)
+    title = { y = 538.5, px = 16 }, of = { y = 555.5, px = 11 }, name = { y = 573, px = 15, fit = 121 },  -- r13: the target's rows; fit = inner frame 141 px less 10 px a side
+    hold = 1.5,                                  -- seconds shut before it opens itself (r7: cinematic, Joe 00:46Z)
+}
+
+function Book.Cover(book, onOpen)
+    local C = Book.COVER
+    local c = book.cover
+    if not c then
+        c = CreateFrame("Button", nil, book)
+        c:SetAllPoints(book)
+        c:SetFrameLevel(book:GetFrameLevel() + 60)
+        local t = c:CreateTexture(nil, "ARTWORK")
+        c.board = t
+        t:SetTexture(C.file)
+        t:SetTexCoord(0, C.size[1] / C.tex[1], 0, C.size[2] / C.tex[2])
+        Book.Box(t, C.at[1], C.at[2], C.at[1] + C.size[1], C.at[2] + C.size[2], c)
+        c.title = Book.Str(c, "morph", C.title.px, { 240, 198, 104 })
+        Book.Shadow(c.title)
+        c.title:SetText("THE CHRONICLE")
+        Book.Put(c.title, C.face, C.title.y, "m", c)
+        c.of = Book.Str(c, "gari", C.of.px, { 206, 158, 64 })
+        c.of:SetText("of")
+        Book.Put(c.of, C.face, C.of.y, "m", c)
+        c.name = Book.Str(c, "morph", C.name.px, { 236, 190, 92 })
+        Book.Shadow(c.name)
+        -- opening: the board swings open on its spine and lands as the left
+        -- cover, straight onto Welcome Back (M.CoverOpen; no riffle, Joe
+        -- 19:25Z); a click at any point (or "Animate the book" off) jumps to
+        -- the open book
+        local function Open()
+            if not c:IsShown() then return end
+            if M.Busy("cover") then M.Finish("cover") return end
+            if onOpen then onOpen() end
+            M.CoverOpen(book, c)
+        end
+        c:SetScript("OnClick", Open)
+        c.Open = Open
+        book.cover = c
+    end
+    local name = ns.myName or UnitName("player") or ""
+    local class = UnitClass and select(2, UnitClass("player"))
+    c.name:SetText(Book.GameInked(name, class))
+    -- r13 (AD): fit the name inside the plaque's inner frame with 10 px clear
+    -- each side; shrink, never below 75%, never cut a name short
+    local px = C.name.px
+    Book.Face(c.name, "morph", px)
+    while c.name:GetStringWidth() > C.name.fit and px > C.name.px * 0.75 do
+        px = math.max(C.name.px * 0.75, px - 0.5)
+        Book.Face(c.name, "morph", px)
+    end
+    Book.Put(c.name, C.face, C.name.y, "m", c)
+    -- the open book stays built underneath, out of sight until opened
+    c.hid = {}
+    for _, k in ipairs({ book:GetChildren() }) do
+        if k ~= c and k ~= (c.sw and c.sw.frame) and k ~= (book.leaves and book.leaves.frame) then
+            k:SetAlpha(0); c.hid[#c.hid + 1] = k
+        end
+    end
+    for _, t in ipairs(book.artTex or {}) do t:SetAlpha(0); c.hid[#c.hid + 1] = t end
+    -- round 5: the right half (its page, tabs and close) already lies under
+    -- the shut board, finished; the left half comes over with the board
+    c.splitL, c.splitR = nil, nil
+    if Book.CoverSplit then
+        local L, R = Book.CoverSplit(book, c)
+        for _, k in ipairs(L) do k:SetAlpha(0) end
+        for _, k in ipairs(R) do k:SetAlpha(1) end
+    end
+    c.board:Show()
+    for _, k in ipairs({ c.title, c.of, c.name }) do k:SetAlpha(1) end
+    c:Show()
+    -- never a wait: it opens itself after a second; a click opens it at once
+    if C_Timer then C_Timer.After(C.hold, c.Open) end
+    return c
+end
+
+---------------------------------------------------------------------------
+-- The cover swing (3.10, Joe 2026-12-17 19:08Z: "it would need to be a real
+-- animation"; 19:25Z: no flips after it, "open straight to the page we're
+-- intending it to land on"). Drawn in 2D the way the leaf
+-- is: the board's width follows cos(angle) about its spine, so it reads as a
+-- hinged board turning toward the reader and over, not a squash.
+--   0 .. swing      the board (cover.tga) lifts off the leaves, darkening and
+--                   showing its edge as it stands up; it lies on the open
+--                   book's right half and hinges on the gutter, so nothing
+--                   else moves (round 3, AD); past upright the
+--                   board's inside comes over: it is the open book's own
+--                   left half from book.tga (leather margin, corners, the
+--                   fanned leaves and the blank left page), so the page
+--                   rides the board and never appears from nothing (round 6,
+--                   Joe 20:09Z). The board's shadow sweeps the right page.
+--   swing .. +ink   flat: the left page's writing, the left tabs and the
+--                   title plate ink in.
+-- Total 1.10 s after the 1.5 s hold (r7). Off in Settings: the open book at once.
+---------------------------------------------------------------------------
+
+M.T.swing = 0.85                                 -- r7 (Joe 00:46Z): slower, cinematic; it plays once per release
+-- the swing's shape (r7): a slow lift as the clasp lets go, quicker through
+-- edge-on, down by M.T.land of the swing, then a small lift of M.T.bounce
+-- (share of the half turn, ~6 degrees) and a soft settle
+M.T.land, M.T.bounce = 0.86, 0.035
+function M.CoverEase(p)
+    p = math.max(0, math.min(1, p))
+    local L = M.T.land
+    if p < L then
+        local q = p / L
+        -- ease in harder than out: the board is heavy to lift, then falls
+        return (1 - math.cos(math.pi * q ^ 1.35)) / 2
+    end
+    local q = (p - L) / (1 - L)
+    return 1 - M.T.bounce * math.sin(math.pi * q) * (1 - q)
+end
+-- the closed board's face on screen (render px) and in cover.tga; where the
+-- open book's right half lands
+Book.COVER.swing = {
+    face0 = { 546, 44, 1070, 733 },              -- closed: hinge x, top, fore-edge, foot
+    face1 = { 546, 44, 1070, 733 },              -- open: the same (round 3: nothing moves but the board)
+    u = { 50, 600 }, v = { 6, 695 }, vfoot = 711, -- face + strap, board foot (thickness below)
+    spine = { 6, 50 }, face = 574,                -- the board's fore-edge in cover.tga
+}
+
+local function Lerp(a, b, p) return a + (b - a) * p end
+
+local function SwingParts(book, c)
+    if c.sw then return c.sw end
+    local f = CreateFrame("Frame", nil, book)
+    f:SetAllPoints(book)
+    f:SetFrameLevel(book:GetFrameLevel() + 59)
+    local B = A.book
+    local P = {
+        frame = f,
+        right = {},                                       -- the open book's right half, as art
+        left = {},                                        -- its left half, as art, on the landing board
+        cast = Book.Solid(f, "BORDER", { 255, 255, 255 }, 1, 2),
+        joint = Book.Solid(f, "BORDER", { 255, 255, 255 }, 1, 3),
+        spine = f:CreateTexture(nil, "ARTWORK", nil, 1),
+        board = f:CreateTexture(nil, "ARTWORK", nil, 2),
+        shade = Book.Solid(f, "ARTWORK", { 255, 255, 255 }, 1, 3),
+        edge = Book.Solid(f, "ARTWORK", { 52, 12, 6 }, 1, 4),
+        lip = Book.Solid(f, "ARTWORK", { 150, 60, 34 }, 0.9, 5),
+    }
+    for i, p in ipairs(B.pieces) do
+        -- round 5: both stand-in halves are drawn on the book frame, in the
+        -- book art's own layer, so the real pages' writing lies on top of
+        -- them from the first frame (Joe 19:52Z: no blank page that fills in)
+        local t = book:CreateTexture(nil, "BACKGROUND", nil, -5)
+        t:SetTexture(B.file)
+        P.right[i] = { tex = t, piece = p }
+        local l = book:CreateTexture(nil, "BACKGROUND", nil, -5)
+        l:SetTexture(B.file)
+        P.left[i] = { tex = l, piece = p }
+    end
+    P.board:SetTexture(Book.COVER.file)
+    P.spine:SetTexture(Book.COVER.file)
+    f:Hide()
+    c.sw = P
+    return P
+end
+
+-- The open book's right half (the art from the gutter out), mapped from its
+-- open rect onto r: the leaves the board lifts off.
+local function RightHalf(P, r, book)
+    local B, S = A.book, Book.COVER.swing
+    local ox, oy, n = B.at[1], B.at[2], B.texel
+    local f1 = S.face1
+    local sx, sy = (r[3] - r[1]) / (f1[3] - f1[1]), (r[4] - r[2]) / (f1[4] - f1[2])
+    for _, q in ipairs(P.right) do
+        local p = q.piece
+        local x0, x1 = math.max(ox + p[1], f1[1]), ox + p[3]
+        if x1 - x0 < 1 then q.tex:Hide() else
+            local u0 = p[5] + (x0 - ox - p[1])
+            q.tex:SetTexCoord(u0 / n, (p[5] + p[3] - p[1]) / n, p[6] / n, (p[6] + p[4] - p[2]) / n)
+            local y0, y1 = oy + p[2], oy + p[4]
+            Book.Box(q.tex, r[1] + (x0 - f1[1]) * sx, r[2] + (y0 - f1[2]) * sy,
+                r[1] + (x1 - f1[1]) * sx, r[2] + (y1 - f1[2]) * sy, book)
+            q.tex:Show()
+        end
+    end
+end
+
+-- The open book's left half (its art from the cover's outer edge to the
+-- gutter), squeezed onto the landing board's rect r, at alpha a: what the
+-- board's inside settles into as it comes down.
+local LEFT0 = 18                                         -- the art's left edge (render px)
+local function LeftHalf(P, r, a, book)
+    local B = A.book
+    local ox, oy, n = B.at[1], B.at[2], B.texel
+    local f1 = Book.COVER.swing.face1
+    local gut, h0, h1 = f1[1], f1[2], f1[4]
+    local sx = (r[3] - r[1]) / (gut - LEFT0)
+    local sy = (r[4] - r[2]) / (h1 - h0)
+    for _, q in ipairs(P.left) do
+        local p = q.piece
+        local x0, x1 = ox + p[1], math.min(ox + p[3], gut)
+        if a <= 0.01 or x1 - x0 < 1 then q.tex:Hide() else
+            q.tex:SetTexCoord(p[5] / n, (p[5] + (x1 - x0)) / n, p[6] / n, (p[6] + p[4] - p[2]) / n)
+            local y0, y1 = oy + p[2], oy + p[4]
+            Book.Box(q.tex, r[1] + (x0 - LEFT0) * sx, r[2] + (y0 - h0) * sy,
+                r[1] + (x1 - LEFT0) * sx, r[2] + (y1 - h0) * sy, book)
+            q.tex:SetAlpha(a)
+            q.tex:Show()
+        end
+    end
+end
+
+
+---------------------------------------------------------------------------
+-- Round 5 (Joe 19:52Z: "the page is blank and then it suddenly
+-- populates"): the open book is split by the gutter. What lies right of it
+-- (the right page's writing, the right tabs, close) is there, finished,
+-- under the shut board from the start, and the board lifts off it. What lies
+-- left of it (the left page, the left tabs, the title plate) comes over with
+-- the board and settles in with it as it lands. Full-book frames are walked
+-- into; anything else goes by its own anchor.
+---------------------------------------------------------------------------
+local GUT = (546 - 20.5) / 1.2                           -- the gutter, UI units from the book's left
+local function Kids(o)
+    local out, seen = {}, {}
+    local function add(...)
+        for i = 1, select("#", ...) do
+            local k = select(i, ...)
+            if k and not seen[k] then seen[k] = true; out[#out + 1] = k end
+        end
+    end
+    if o.GetChildren then add(o:GetChildren()) end
+    if o.GetRegions then add(o:GetRegions()) end
+    return out
+end
+-- The left and right x of a region, UI units from the book's left edge,
+-- following its anchor to the frame it hangs from (nil: it fills that frame).
+local function Span(o, book, depth)
+    depth = depth or 0
+    if o == book or depth > 8 then return 0, 2 * GUT end
+    local n = o.GetNumPoints and o:GetNumPoints() or 0
+    local w = (o.GetWidth and o:GetWidth()) or 0
+    if (w == 0) and o.GetStringWidth then w = o:GetStringWidth() or 0 end
+    local pt, rel, rp, x
+    if n > 0 then pt, rel, rp, x = o:GetPoint(1) end
+    if type(rel) == "number" then x, rp, rel = rel, pt, nil end   -- SetPoint(point, x, y)
+    if type(rel) == "string" then rp, rel = rel, nil end          -- SetPoint(point, relPoint, ...)
+    if type(rel) ~= "table" then rel = (o.GetParent and o:GetParent()) or book end
+    if n == 0 or pt == "ALL" or type(x) ~= "number" then
+        return Span(rel, book, depth + 1)                -- fills its frame
+    end
+    local r0, r1 = Span(rel, book, depth + 1)
+    local base = r0
+    if rp == "TOP" or rp == "CENTER" or rp == "BOTTOM" then base = (r0 + r1) / 2
+    elseif rp == "TOPRIGHT" or rp == "RIGHT" or rp == "BOTTOMRIGHT" then base = r1 end
+    local ax = base + x
+    if pt == "TOP" or pt == "CENTER" or pt == "BOTTOM" then return ax - w / 2, ax + w / 2
+    elseif pt == "TOPRIGHT" or pt == "RIGHT" or pt == "BOTTOMRIGHT" then return ax - w, ax end
+    return ax, ax + w
+end
+local function Side(o, book)
+    if o.GetObjectType and o:GetObjectType() == "MaskTexture" then return "skip" end
+    local x0, x1 = Span(o, book)
+    -- round 6: a texture that seems to fill the book may be one set by two
+    -- points (the etching's pieces): go by its real rect
+    if x1 - x0 >= GUT * 1.8 and o.GetObjectType and o:GetObjectType() == "Texture" then
+        local l, r, bl = o:GetLeft(), o:GetRight(), book:GetLeft()
+        if l and r and bl and r - l > 0 then x0, x1 = l - bl, r - bl end
+    end
+    local isFrame = o.GetChildren ~= nil and o:GetObjectType() ~= "Texture" and o:GetObjectType() ~= "FontString"
+    if x1 - x0 >= GUT * 1.8 then
+        if isFrame then return "walk" end
+        return "L", 0                                    -- a full-width piece: it settles in with the board
+    end
+    if x0 >= GUT - 2 then return "R", x0 end
+    return "L", x0                                       -- left, or across the gutter: comes with the board
+end
+function Book.CoverSplit(book, c)
+    local L, R = {}, {}
+    -- round 6: lay the etching now and hold it while the board swings, so
+    -- the split sees every piece and none is laid fresh (and lit) mid-swing
+    if Book.EtchLay then Book.EtchLay() end
+    if Book.etch then Book.etch.held, Book.etch.dirty = true, true end
+    local function walk(o, depth)
+        local s, x0 = Side(o, book)
+        if s == "skip" then return end
+        if s == "walk" and depth < 5 then
+            for _, k in ipairs(Kids(o)) do walk(k, depth + 1) end
+            return
+        end
+        if s == "R" then R[#R + 1] = o else L[#L + 1] = o; L[o] = x0 * 1.2 + 20.5 end
+        -- round 6: an etching texture printed across both pages (its
+        -- runners) can't be split by anchor; its right half gets a twin
+        -- that lies on the right page from the first frame (Twins)
+        if s ~= "R" and o.GetObjectType and o:GetObjectType() == "Texture"
+            and o.GetTexture and tostring(o:GetTexture()):find("etch", 1, true) then
+            c.spanners = c.spanners or {}
+            c.spanners[#c.spanners + 1] = o
+        end
+    end
+    for _, k in ipairs(c.hid or {}) do
+        local isArt = false
+        for _, t in ipairs(book.artTex or {}) do if t == k then isArt = true end end
+        if not isArt then
+            k:SetAlpha(1)                                -- containers stay lit; their parts carry the alpha
+            walk(k, 0)
+        end
+    end
+    c.splitL, c.splitR = L, R
+    -- round 6b (AD): the left tabs, the title plate and the left corners are
+    -- the book, not writing: they come with the board, each once the board's
+    -- outer edge has swept past it (CoverChrome); only the writing inks in
+    local over = book.plate and book.plate:GetParent()
+    local roots = {}
+    for _, t in ipairs(book.tabs or {}) do roots[t] = true end
+    if over then roots[over] = true end
+    c.chrome = {}
+    for _, o in ipairs(L) do
+        local q, d = o, 0
+        while q and d < 8 do
+            if roots[q] then c.chrome[o] = (q == over) and o or q break end
+            q = q.GetParent and q:GetParent() or nil
+            d = d + 1
+        end
+    end
+    -- one piece, one moment: a tab's parts go with the tab, and the plate's
+    -- name with the plate, at the leftmost x of the group
+    if book.title and book.plate then c.chrome[book.title] = c.chrome[book.title] and book.plate end
+    local at = {}
+    for o, g in pairs(c.chrome) do
+        local x = L[o] or 0
+        if not at[g] or x < at[g] then at[g] = x end
+    end
+    for o, g in pairs(c.chrome) do L[o] = at[g] end
+    return L, R
+end
+
+-- Round 6: the right halves of the etching's spread-wide pieces, read
+-- each pose, drawn over the right
+-- page at 1 - ink and handing over to the whole pieces as those ink in.
+local function Twins(book, c)
+    c.twins = c.twins or {}
+    local bl, bt = book:GetLeft(), book:GetTop()
+    local n = 0
+    for _, o in ipairs(c.spanners or {}) do
+        local l, r, t, b = o:GetLeft(), o:GetRight(), o:GetTop(), o:GetBottom()
+        if o:IsShown() and l and r and t and b and bl and l - bl < GUT - 2 and r - bl > GUT + 2 then
+            l, r = l - bl, r - bl
+            n = n + 1
+            local tw = c.twins[n]
+            if not tw then tw = book:CreateTexture(nil, "ARTWORK") c.twins[n] = tw end
+            local k = (GUT - l) / (r - l)
+            local tc = { o:GetTexCoord() }
+            if #tc == 4 then tc = { tc[1], tc[3], tc[1], tc[4], tc[2], tc[3], tc[2], tc[4] } end
+            local ulx, uly, llx, lly, urx, ury, lrx, lry = unpack(tc)
+            tw:SetDrawLayer(o:GetDrawLayer())
+            tw:SetTexture(o:GetTexture())
+            if o.GetBlendMode then tw:SetBlendMode(o:GetBlendMode()) end
+            tw:SetVertexColor(o:GetVertexColor())
+            tw:SetTexCoord(ulx + (urx - ulx) * k, uly + (ury - uly) * k, llx + (lrx - llx) * k, lly + (lry - lly) * k,
+                urx, ury, lrx, lry)
+            tw:ClearAllPoints()
+            tw:SetPoint("TOPLEFT", book, "TOPLEFT", GUT, t - bt)
+            tw:SetSize(r - GUT, t - b)
+            tw:SetAlpha(1 - (c.ink or 0))
+            tw:Show()
+        end
+    end
+    for i = n + 1, #c.twins do c.twins[i]:Hide() end
+end
+
+-- Pose the swing at p (0 shut .. 1 landed)
+function M.SwingPose(book, c, p)
+    local P = SwingParts(book, c)
+    local C, S = Book.COVER, Book.COVER.swing
+    if p >= 1 then P.frame:Hide() return end
+    P.frame:Show()
+    c.board:Hide()
+    local e = M.CoverEase(p)
+    local th = math.pi * e
+    local cs, sn = math.cos(th), math.sin(th)
+    -- the book under the board grows and slides into place over the swing
+    local g = M.InOut(math.min(1, p / 0.85))
+    local f0, f1 = S.face0, S.face1
+    local r = { Lerp(f0[1], f1[1], g), Lerp(f0[2], f1[2], g), Lerp(f0[3], f1[3], g), Lerp(f0[4], f1[4], g) }
+    local hx, w, h = r[1], r[3] - r[1], r[4] - r[2]
+    RightHalf(P, r, book)
+    -- perspective: the free edge comes toward the reader, so the board grows
+    -- a little taller as it stands up, about the hinge's middle
+    local grow = 1 + 0.07 * sn
+    local my = (r[2] + r[4]) / 2
+    local by0, by1 = my - h / 2 * grow, my + h / 2 * grow
+    local n = C.tex
+    -- the cover's text rides the board while it can be read, then goes
+    local tA = math.max(0, cs) ^ 3
+    for _, k in ipairs({ c.title, c.of, c.name }) do k:SetAlpha(tA) end
+    local fx = hx + (C.face - f0[1]) * (w / (f0[3] - f0[1])) * math.max(cs, 0)
+    Book.Put(c.title, fx, C.title.y, "m", c) Book.Put(c.of, fx, C.of.y, "m", c) Book.Put(c.name, fx, C.name.y, "m", c)
+    -- the spine turns under as the book opens
+    local sw = (S.spine[2] - S.spine[1]) * math.max(0, 1 - e * 3)   -- tucks into the gutter in the first third
+    if sw >= 1 then
+        P.spine:SetTexCoord(S.spine[1] / n[1], S.spine[2] / n[1], S.v[1] / n[2], S.v[2] / n[2])
+        Book.Box(P.spine, hx - sw, r[2], hx, r[4], book)
+        P.spine:SetVertexColor(1 - 0.4 * e, 1 - 0.4 * e, 1 - 0.4 * e)
+        P.spine:Show()
+    else P.spine:Hide() end
+    local fw = w * (S.u[2] - S.u[1]) / (S.face - S.u[1])           -- face + strap, scaled with the face
+    local ex = hx + w * cs                                        -- the free (fore-)edge
+    if cs > 0.004 then
+        c.sweepX = nil                                   -- nothing left of the gutter is swept yet
+        -- the front board, lit as it turns toward the light, darkening edge-on
+        LeftHalf(P, r, 0, book)
+        P.board:SetTexCoord(S.u[1] / n[1], S.u[2] / n[1], S.v[1] / n[2], S.v[2] / n[2])
+        Book.Box(P.board, hx, by0, hx + fw * cs, by1, book)
+        local lit = 1 + 0.10 * sn * cs - 0.30 * sn * sn
+        P.board:SetVertexColor(lit, lit, lit)
+        P.board:Show()
+        -- shading across the board: deeper toward the lifted edge
+        local a, b = CreateColor(0.10, 0.02, 0.01, 0.05 * sn), CreateColor(0.10, 0.02, 0.01, 0.5 * sn)
+        P.shade:SetColorTexture(1, 1, 1, 1)
+        P.shade:SetGradient("HORIZONTAL", a, b)
+        Book.Box(P.shade, hx, by0, ex, by1, book)
+        P.shade:Show()
+        -- its shadow on the leaves beyond the free edge
+        local cw = 70 * sn
+        if cw >= 1 and ex < r[3] then
+            P.cast:SetColorTexture(1, 1, 1, 1)
+            P.cast:SetGradient("HORIZONTAL", CreateColor(0.12, 0.06, 0.02, 0.55 * sn), CreateColor(0.12, 0.06, 0.02, 0))
+            Book.Box(P.cast, ex, r[2], math.min(r[3], ex + cw), r[4], book)
+            P.cast:Show()
+        else P.cast:Hide() end
+    else
+        -- over the top: the board's inside, landing as the left cover
+        P.board:Hide()
+        local lw = (r[3] - r[1]) * -cs
+        if lw >= 1 then
+            local lit = 0.55 + 0.45 * (-cs)
+            -- round 6 (Joe 20:09Z: "have a page, even if blank, attached to
+            -- it ... so the page just doesn't spawn"): the board's inside IS
+            -- the open book's own left half, straight from book.tga (leather
+            -- margin, corners, the fanned leaves, the blank left page with its
+            -- printed border), opaque and foreshortened as it comes over, so it
+            -- lands pixel for pixel as the open book's left half
+            -- the left half's art runs from the cover's outer edge to the
+            -- gutter, a little wider than the board's own face
+            local lw2 = lw * (S.face1[1] - LEFT0) / (S.face1[3] - S.face1[1])
+            LeftHalf(P, { hx - lw2, by0, hx, by1 }, 1, book)
+            c.sweepX = hx - lw2                          -- the board's outer edge: all left of the gutter from here on is swept
+            for _, q in ipairs(P.left) do q.tex:SetVertexColor(lit, lit, lit) end
+            P.shade:SetColorTexture(1, 1, 1, 1)
+            P.shade:SetGradient("HORIZONTAL", CreateColor(0.10, 0.04, 0.01, 0.45 * sn), CreateColor(0.10, 0.04, 0.01, 0.05 * sn))
+            Book.Box(P.shade, hx - lw, by0, hx, by1, book)
+            P.shade:Show()
+        else P.shade:Hide() LeftHalf(P, r, 0, book) c.sweepX = nil end
+        -- the standing board still shades the page by the gutter
+        local cw = 40 * sn
+        if cw >= 1 then
+            P.cast:SetColorTexture(1, 1, 1, 1)
+            P.cast:SetGradient("HORIZONTAL", CreateColor(0.12, 0.06, 0.02, 0.4 * sn), CreateColor(0.12, 0.06, 0.02, 0))
+            Book.Box(P.cast, hx, r[2], hx + cw, r[4], book)
+            P.cast:Show()
+        else P.cast:Hide() end
+    end
+    -- the board's thickness: a leather edge at the free edge while it stands
+    local tw = 8 * sn
+    if tw >= 1 then
+        local x0 = cs > 0 and ex - tw / 2 or ex - tw / 2
+        Book.Box(P.edge, x0, by0, x0 + tw, by1, book) P.edge:Show()
+        Book.Box(P.lip, cs > 0 and x0 or x0 + tw - 1, by0, (cs > 0 and x0 or x0 + tw - 1) + 1, by1, book) P.lip:Show()
+    else P.edge:Hide() P.lip:Hide() end
+    -- the joint: a soft dark line where the board hinges
+    P.joint:SetColorTexture(1, 1, 1, 1)
+    P.joint:SetGradient("HORIZONTAL", CreateColor(0.08, 0.03, 0.01, 0.0), CreateColor(0.08, 0.03, 0.01, 0.5 * sn))
+    Book.Box(P.joint, hx - 6, r[2], hx, r[4], book)
+    P.joint:Show()
+    -- the open book (tabs, plate, corners, both pages) comes up once the
+    -- board has passed over: it is drawn under the parts above
+    -- round 5: the right half is there, finished, from the first frame.
+    -- round 6: the left half's art rides the board's inside (LeftHalf); its
+    -- writing, the left tabs and the plate wait for the landing and then ink
+    -- in (c.ink, CoverPose), so nothing shows ahead of the board's edge
+    if not c.splitL then Book.CoverSplit(book, c) end
+    -- the right halves of the etching printed across both pages hand over
+    -- to the whole pieces as those ink in (first: it may lay the etching
+    -- again, which sets its pieces' alpha)
+    Twins(book, c)
+    for _, k in ipairs(c.splitR) do k:SetAlpha(1) end
+    for _, k in ipairs(c.splitL) do
+        if c.chrome and c.chrome[k] then
+            -- book chrome: shown once the board's outer edge has passed its left
+            -- side, so it is never ahead of the edge (at the latest: landed)
+            local x0 = c.splitL[k] or 0
+            k:SetAlpha(((c.ink and c.ink > 0) or (c.sweepX and c.sweepX <= x0 + 0.5)) and 1 or 0)
+        else
+            k:SetAlpha(c.ink or 0)
+        end
+    end
+    for _, t in ipairs(book.artTex or {}) do t:SetAlpha(0) end
+    for _, q in ipairs(P.right) do q.tex:SetAlpha(1) end
+end
+
+-- The whole opening: the swing alone, landing straight on Welcome Back
+-- (round 4, Joe 19:25Z: no leaves turning after it).
+local function Landed(book, c)
+    if c.sw then c.sw.frame:Hide() end
+    c:Hide()
+    for _, k in ipairs({ c.title, c.of, c.name }) do k:SetAlpha(1) end
+    for _, k in ipairs(c.hid or {}) do k:SetAlpha(1) end
+    for _, k in ipairs(c.splitL or {}) do k:SetAlpha(1) end
+    for _, k in ipairs(c.splitR or {}) do k:SetAlpha(1) end
+    if c.sw then
+        for _, q in ipairs(c.sw.right) do q.tex:Hide() end
+        for _, q in ipairs(c.sw.left) do q.tex:Hide() end
+    end
+    for _, tw in ipairs(c.twins or {}) do tw:Hide() end
+    if Book.etch and Book.etch.held then
+        Book.etch.held, Book.etch.dirty = nil, nil
+        Book.EtchDirty()                                 -- lay once more, the cover gone
+    end
+    c.hid, c.splitL, c.splitR, c.spanners = nil, nil, nil, nil
+    book:SetAlpha(1)
+end
+
+-- Round 6: once the board lies flat (the blank left page in place), the
+-- left page's writing inks in over M.T.ink (round 6b: the tabs, plate and
+-- corners already came with the board).
+M.T.ink = 0.25                                   -- r7: the writing settles slowly too
+function M.CoverOpen(book, c)
+    local Ts = M.T.swing + M.T.ink
+    M.Run("cover", Ts, function(p)
+        if p >= 1 then Landed(book, c) return end
+        M.CoverPose(book, c, p * Ts)
+    end)
+end
+
+-- Pose the opening at t seconds after the hold (mocks film it with this).
+function M.CoverPose(book, c, t)
+    local Ts, Ti = M.T.swing, M.T.ink
+    if t >= Ts + Ti then c.ink = nil Landed(book, c) return end
+    if t < Ts then c.ink = 0 M.SwingPose(book, c, t / Ts) return end
+    -- landed flat: the board's inside is the open book's left half; ink in
+    c.ink = M.InOut((t - Ts) / Ti)
+    M.SwingPose(book, c, 0.99999)
 end

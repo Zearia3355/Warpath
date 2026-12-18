@@ -264,6 +264,7 @@ The page-by-page designs are in `docs/design/chronicle*.md` (canon in `chronicle
 - Login options (Settings, Zones & panels): headline in chat (on), open the book (off). Fire only after a new campaign started and the last one had fighting.
 - Grudges (3.8.3): the ledger lists kills · deaths on the right, or "no blood yet" (the dot leaders are gone); a grudge's encounters run newest first under a heading for each day ("Today", "November 21"), with the time beside each.
 - `/warpath chronicle chat` (full report to chat), `/warpath chronicle preview` (sample data).
+- `/warpath cover` (3.10) shuts the book and plays its cover opening again, landing on the Warpath page. It marks nothing seen.
 - Names in class colours are darkened to read on parchment.
 
 ## Grudges (3.5.0)

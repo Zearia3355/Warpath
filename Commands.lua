@@ -55,6 +55,10 @@ function H.zone(arg)
     end
 end
 
+function H.cover()
+    ns.Chronicle.PlayCover()
+end
+
 function H.chronicle(arg)
     local sub, rest = arg:match("^(%S*)%s*(.-)$")
     sub = sub:lower()
@@ -618,6 +622,7 @@ local LIST = {
     { "zone",      "zone",                          "this zone's stats",                  "Stats", true, H.zone },
     { "chronicle", "chronicle [chat]",              "your campaigns (window, or chat)",   "Stats", true, H.chronicle },
     { nil,         "chronicle share [guild|party|say|whisper <name>]", "share a campaign", "Stats" },
+    { "cover",     "cover",                         "play the book's cover opening again", "Stats", false, H.cover },
     { "map",       "map [on|off]",                  "show / hide everything Warpath draws", "Map", true, H.map },
     { "layer",     "layer <name> [on|off]",         "battle, roads, trail, runs, flights, spirits, marks, sightings, guild", "Map", false, H.layer },
     { "replay",    "replay [hours]",                "replay your latest campaign on the map, or the last hours (up to 24)", "Map", true, H.replay },

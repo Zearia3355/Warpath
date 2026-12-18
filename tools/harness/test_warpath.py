@@ -54,7 +54,7 @@ class Boot(unittest.TestCase):
 
     def test_every_documented_command_runs(self):
         wow = Wow().login()
-        for cmd in ("", "help", "help all", "zone", "zone test", "share status", "debug",
+        for cmd in ("", "help", "help all", "cover", "zone", "zone test", "share status", "debug",
                     "debug kills", "debug haze", "map", "map", "history", "history",
                     "trail 90", "trail 1h", "memory 14", "roads 2.5", "icons 100",
                     "overlay test", "grudges", "chronicle chat", "replay", "replay", "replay 3", "nonsense"):
@@ -343,14 +343,25 @@ class MapButton(unittest.TestCase):
 class NewIn(unittest.TestCase):
     """After every release the chronicle opens on its Warpath tab (Joe,
     2026-11-24 for every release; the book instead of the options window
-    from 3.8.3)."""
+    from 3.8.3). From 3.10 it waits behind the shut cover for the reader's own
+    first open (Joe, 2026-12-17)."""
 
     def booted(self, seen, installed="3.7.0"):
         wow = Wow()
         inst = "nil" if installed is None else lua_str(installed)
         seen = "nil" if seen is None else lua_str(seen)
         wow.run(f'WarpathGlobal = {{ installed = {inst}, seenVersion = {seen}, cfg = {{}} }}')
-        return wow.login()
+        wow = wow.login()
+        return self.opened(wow) if wow.eval("WarpathGlobal.newsWaiting ~= nil") else wow
+
+    def opened(self, wow):
+        """3.10 (Joe 2026-12-17 18:53Z): nothing opens at login; the reader's
+        own first plain open shows the shut cover, which swings open onto the
+        Warpath tab. Click it open and let the swing finish."""
+        assert not wow.eval("ns.Chronicle.Shown() and true or false"), "the book opened by itself at login"
+        wow.run("""ns.Chronicle.Open() local b = ns.Chron.book
+            if b and b.cover and b.cover:IsShown() then b.cover.Open() ns.Book.Motion.Finish("cover") end""")
+        return wow
 
     def shown(self, wow):
         return wow.eval('ns.Chronicle.Shown() == "warpath"')
@@ -394,6 +405,15 @@ class NewIn(unittest.TestCase):
         """How many releases on the sheet show their gilt diamonds."""
         return wow.eval("""(function() local n = 0 for _, h in ipairs(ns.ChronWarpath.Frames().heads) do
             if h:IsShown() and h.dia[1].fill:IsShown() then n = n + 1 end end return n end)()""")
+
+    def test_nothing_opens_at_login_and_the_first_open_shows_the_cover(self):
+        wow = Wow()
+        wow.run('WarpathGlobal = { installed = "3.7.0", seenVersion = "3.8.2", cfg = {} }')
+        wow = wow.login()
+        self.assertFalse(wow.eval("ns.Chronicle.Shown() and true or false"), "the book opened at login")
+        wow.run("ns.Chronicle.Open()")
+        self.assertTrue(wow.eval('ns.Chronicle.Shown() == "warpath" and ns.Chron.book.cover:IsShown()'),
+                        "the first plain open shows the cover over Welcome Back")
 
     def test_closing_the_book_marks_the_release_seen(self):
         wow = self.booted("3.8.2")
@@ -5272,6 +5292,7 @@ class WarpathPage(unittest.TestCase):
             w.run("ns.Chronicle.News(nil)")
         else:
             w.run("if WarpathChronicle then WarpathChronicle:Hide() end ns.Chronicle.Open(false, 'warpath')")
+        self.land(w)
         return w
 
     def paint(self):
@@ -5431,6 +5452,14 @@ class WarpathPage(unittest.TestCase):
             w.run("ns.Chronicle.News(nil)")
         else:
             w.run("ns.Chronicle.Open(false, 'warpath')")
+        self.land(w)
+
+    @staticmethod
+    def land(w):
+        """3.10: News shuts the book behind the cover; this class checks the
+        open page, so swing it open and let it land."""
+        w.run("""local b = ns.Chron.book
+            if b and b.cover and b.cover:IsShown() then b.cover.Open() ns.Book.Motion.Finish("cover") end""")
 
     def shown_words(self):
         """(text, line, baseline y) of every welcome string shown, in order laid."""
@@ -7729,7 +7758,9 @@ class ArtTextures(unittest.TestCase):
             "feat-ring.tga": (128, 64),
             # the dungeon pages' hero plates (stylist, Joe 2026-12-17) and the feat wells' marks
             "hero-frame.tga": (512, 512), "hero-scenes-1.tga": (1024, 512), "hero-scenes-2.tga": (1024, 512),
-            "hero-scenes-3.tga": (1024, 512), "feat-marks.tga": (512, 128)}
+            "hero-scenes-3.tga": (1024, 512), "feat-marks.tga": (512, 128),
+            # 3.10 the shut cover (Joe's own target art composited, stylist/310-cover/r13; Joe 2026-12-18)
+            "cover.tga": (512, 1024)}
     # repo-only: the kit's build sheet, left out by .pkgmeta and tools/install.ps1
     DOCS = {"MANIFEST.md"}
     # 3.9.0 Settings section emblems (stylist, st-* MOD + ADD pairs): 24-bit, RLE, 128 px with the art in the top-left 96
@@ -7775,6 +7806,10 @@ class BookFonts(unittest.TestCase):
         wow = Wow()
         wow.run('WarpathGlobal = { installed = "3.7.0", seenVersion = "3.8.4", cfg = {} }')
         wow.login()
+        # 3.10: nothing opens at login; the reader's first open shows the
+        # cover, which swings open onto the Warpath tab
+        wow.run("""ns.Chronicle.Open() local b = ns.Chron.book
+            if b and b.cover and b.cover:IsShown() then b.cover.Open() ns.Book.Motion.Finish("cover") end""")
         return wow
 
     def test_the_first_opening_builds_every_page(self):
