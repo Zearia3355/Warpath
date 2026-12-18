@@ -67,6 +67,9 @@ end
 -- The figures
 ---------------------------------------------------------------------------
 
+-- The match's run time in seconds (the client gives milliseconds).
+function H.RunSecs(L) return L and type(L.runtime) == "number" and L.runtime / 1000 or 0 end
+
 -- The live match, or nil.
 function H.Live()
     local b = Battle.Store and Battle.Store()
@@ -176,26 +179,44 @@ function H.Score(mine, theirs, mySide)
     end
 end
 
+-- A value the client lets us read: not hidden ("secret"). Mid-match this
+-- client hides the scoreboard's figures, the Bases Assaulted and Defended
+-- columns included (Joe's 3.9.0 match, 2026-12-18: arithmetic on one threw
+-- and froze every block drawn after Stats).
+local function Open(v) return v ~= nil and not (ns.Secret and ns.Secret(v)) end
+local function OpenNum(v) if Open(v) then return tonumber(v) end end
+local function OpenStr(v) if Open(v) and type(v) == "string" then return v end end
+H.Open = Open
+
 -- Scoreboard columns per side (assaulted, defended), and the top assaulter.
+-- out.hidden: some figure was hidden, so the totals aren't the match's.
 function H.Board(L)
     local out = { [0] = { a = 0, d = 0 }, [1] = { a = 0, d = 0 } }
     if not (C_PvP and C_PvP.GetScoreInfo) then return out end
     for i = 1, 80 do
         local ok, r = pcall(C_PvP.GetScoreInfo, i)
-        if not ok or type(r) ~= "table" then break end
+        if not ok or type(r) ~= "table" or not Open(r) then break end
         local a, d = 0, 0
-        if type(r.stats) == "table" and not (ns.Secret and ns.Secret(r.stats)) then
+        if type(r.stats) == "table" and Open(r.stats) then
             for _, c in ipairs(r.stats) do
-                if type(c) == "table" and c.pvpStatID == Battle.ASSAULTED then a = tonumber(c.pvpStatValue) or 0 end
-                if type(c) == "table" and c.pvpStatID == Battle.DEFENDED then d = tonumber(c.pvpStatValue) or 0 end
+                if type(c) == "table" and Open(c) then
+                    local id = OpenNum(c.pvpStatID)
+                    if id == Battle.ASSAULTED or id == Battle.DEFENDED then
+                        local v = OpenNum(c.pvpStatValue)
+                        if v == nil then out.hidden = true v = 0 end
+                        if id == Battle.ASSAULTED then a = v else d = v end
+                    end
+                end
             end
         end
-        local side = out[r.faction] or out[0]
+        local fac = OpenNum(r.faction)
+        local side = out[fac] or out[0]
         side.a, side.d = side.a + a, side.d + d
-        if type(r.name) == "string" and a > 0 and (not out.top or a > out.top.a) then
-            out.top = { name = r.name, a = a, fac = r.faction }
+        local name = OpenStr(r.name)
+        if name and a > 0 and (not out.top or a > out.top.a) then
+            out.top = { name = name, a = a, fac = fac }
         end
-        if type(r.name) == "string" and r.name:find(ns.myName or "Lethality", 1, true) == 1 then out.me = { a = a, d = d } end
+        if name and name:find(ns.myName or "Lethality", 1, true) == 1 then out.me = { a = a, d = d } end
     end
     return out
 end
@@ -210,8 +231,8 @@ function H.Field(L)
     for i = 1, 80 do
         local ok, r = pcall(C_PvP.GetScoreInfo, i)
         if not ok or type(r) ~= "table" then break end
-        local name, fac, class = r.name, r.faction, r.classToken
-        if type(name) == "string" and not (ns.Secret and ns.Secret(name)) then
+        local name, fac, class = OpenStr(r.name), OpenNum(r.faction), OpenStr(r.classToken)
+        if name then
             local g = ns.Grudge and ns.Grudge.Get and ns.Grudge.Get(name)
             if g then
                 out.grudges[#out.grudges + 1] = { name = name, class = class, mine = fac == mySide, fac = fac }
@@ -234,11 +255,17 @@ H.GRUDGE_ROWS = 3
 -- Build
 ---------------------------------------------------------------------------
 
--- A call to your team: battleground chat, else your group.
-function H.Send(text)
-    local ch = (IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE)) and "INSTANCE_CHAT"
-        or (IsInRaid and IsInRaid()) and "RAID" or (IsInGroup and IsInGroup()) and "PARTY" or nil
-    if ch and SendChatMessage then SendChatMessage(text, ch) elseif ns.Print then ns.Print(text) end
+-- A call to your team goes out as a chat command typed by the game's own
+-- button (H.Calls): battleground chat, else your group; nil when alone.
+function H.Prefix()
+    if IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
+        return _G.SLASH_INSTANCE_CHAT1 or "/i"
+    elseif IsInRaid and IsInRaid() then return _G.SLASH_RAID1 or "/raid"
+    elseif IsInGroup and IsInGroup() then return _G.SLASH_PARTY1 or "/p" end
+end
+function H.CallText(key, i)
+    local p = Battle.PlaceBy("AB", "key", key)
+    return p and (i == 1 and ("Inc " .. p.name .. "!") or ("Help at " .. p.name .. "!"))
 end
 
 -- Every base's state as one line: "Lumber Mill Horde 0:37 · Farm Horde · ..."
@@ -290,14 +317,15 @@ local function Str(parent, font, justify)
     return fs
 end
 
--- Each block keeps its own opacity and, once dragged, its own place
--- (offset from the main block's corner). Reset puts them all back.
+-- One opacity for the whole HUD (3.9.1: a strip per block had to sit on a
+-- neighbour to be reached, and covered its rows). Each block, once dragged,
+-- keeps its own place (offset from the main block's corner). Reset puts
+-- them all back.
 H.alpha, H.pos = {}, {}
-function H.AlphaOf(name) return H.alpha[name] or H.ALPHA end
-function H.SetAlpha(name, a)
-    H.alpha[name] = math.max(0.1, math.min(1, a))
-    local b = F and F.blocks[name]
-    if b then b:SetBackdropColor(0.05, 0.03, 0.02, H.alpha[name]) end
+function H.AlphaOf() return H.alpha.all or H.alpha.main or H.ALPHA end
+function H.SetAlpha(_, a)
+    H.alpha = { all = math.max(0.1, math.min(1, a)) }
+    if F then for _, b in pairs(F.blocks) do b:SetBackdropColor(0.05, 0.03, 0.02, H.alpha.all) end end
     H.Relayout()
     if H.Save then H.Save() end
 end
@@ -306,13 +334,72 @@ function H.Reset()
     H.Relayout()
     if H.Save then H.Save() end
 end
+-- The main and calls blocks carry the game's own call buttons, which can't
+-- follow them in a fight: they stay put until it ends (3.9.1).
+local function HeldInFight(name)
+    if (name == "main" or name == "calls") and InCombatLockdown and InCombatLockdown() then
+        if ns.Print and not H.toldHeld then
+            H.toldHeld = true
+            ns.Print("The HUD's main and calls blocks stay put during a fight. Move them once it ends.")
+        end
+        return true
+    end
+end
+
+-- Dropped near the stack's foot, a block docks again; near another block's
+-- edge, it snaps flush to it, and lines up with it when close (3.9.1, Joe:
+-- "the windows aren't really snapping to each other").
+H.SNAP = 14
+local function Snap(name, b)
+    local l, t, r, bo = b:GetLeft(), b:GetTop(), b:GetRight(), b:GetBottom()
+    local fl, ft = F:GetLeft(), F:GetTop()
+    if not (l and t and r and bo and fl and ft) then return end
+    local w, h, S = r - l, t - bo, H.SNAP
+    -- the stack without this block, and its foot
+    H.pos[name] = { l - fl, t - ft }
+    H.Relayout()
+    local foot = ft - (H.dockH or 0)
+    if math.abs(l - fl) <= S and math.abs(t - foot) <= S then
+        H.pos[name] = nil
+        return
+    end
+    local nl, nt, dv, dh, vb, hb = l, t, S + 1, S + 1, nil, nil
+    for other, o in pairs(F.blocks) do
+        if other ~= name and o:IsShown() then
+            local ol, ot, orr, ob = o:GetLeft(), o:GetTop(), o:GetRight(), o:GetBottom()
+            if ol and ot and orr and ob then
+                if l < orr + S and r > ol - S then
+                    -- under it, or over it
+                    local d = math.abs(t - ob)
+                    if d < dv then dv, nt, vb = d, ob, o end
+                    d = math.abs(bo - ot)
+                    if d < dv then dv, nt, vb = d, ot + h, o end
+                end
+                if bo < ot + S and t > ob - S then
+                    -- right of it, or left of it
+                    local d = math.abs(l - orr)
+                    if d < dh then dh, nl, hb = d, orr, o end
+                    d = math.abs(r - ol)
+                    if d < dh then dh, nl, hb = d, ol - w, o end
+                end
+            end
+        end
+    end
+    -- flush above or below: line the left edges up when they're close
+    if vb and not hb and math.abs(l - vb:GetLeft()) <= S then nl = vb:GetLeft() end
+    -- flush beside: line the tops up when they're close
+    if hb and not vb and math.abs(t - hb:GetTop()) <= S then nt = hb:GetTop() end
+    H.pos[name] = { nl - fl, nt - ft }
+end
+H.Snap = Snap
+
 local function Draggable(name, b)
     F.blocks[name] = b
     b.hudName = name
     b:EnableMouse(true)
     b:RegisterForDrag("LeftButton")
     b:EnableMouseWheel(true)
-    b:SetScript("OnMouseWheel", function(_, d) H.SetAlpha(name, H.AlphaOf(name) + d * 0.05) end)
+    b:SetScript("OnMouseWheel", function(_, d) H.SetAlpha(nil, H.AlphaOf() + d * 0.05) end)
     b:SetScript("OnEnter", function(self)
         H.hover = name
         H.Relayout()
@@ -324,14 +411,22 @@ local function Draggable(name, b)
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     if name == "main" then
-        b:SetScript("OnDragStart", function() F:StartMoving() end)
-        b:SetScript("OnDragStop", function() F:StopMovingOrSizing() if H.Save then H.Save() end end)
+        b:SetScript("OnDragStart", function() if HeldInFight(name) then return end F.moving = true F:StartMoving() end)
+        b:SetScript("OnDragStop", function()
+            if not F.moving then return end
+            F.moving = nil
+            F:StopMovingOrSizing()
+            if H.Save then H.Save() end
+            H.Relayout()
+        end)
     else
         b:SetMovable(true)
-        b:SetScript("OnDragStart", function() b:StartMoving() end)
+        b:SetScript("OnDragStart", function() if HeldInFight(name) then return end b.moving = true b:StartMoving() end)
         b:SetScript("OnDragStop", function()
+            if not b.moving then return end
+            b.moving = nil
             b:StopMovingOrSizing()
-            H.pos[name] = { b:GetLeft() - F:GetLeft(), b:GetTop() - F:GetTop() }
+            Snap(name, b)
             if H.Save then H.Save() end
             H.Relayout()
         end)
@@ -354,6 +449,11 @@ local function Build()
     Draggable("main", M)
     M:SetScript("OnMouseUp", function(_, button)
         if button == "RightButton" then
+            -- its call buttons can't be taken away mid-fight
+            if InCombatLockdown and InCombatLockdown() then
+                if ns.Print then ns.Print("The HUD can be hidden once this fight ends.") end
+                return
+            end
             H.hiddenFor = H.match or true
             F:Hide()
             if ns.Print then ns.Print("Battleground HUD hidden for this match. /warpath bg on brings it back.") end
@@ -398,9 +498,10 @@ local function Build()
                 GameTooltip:Show()
             end)
             bt:SetScript("OnLeave", function() GameTooltip:Hide() end)
-            bt:SetScript("OnClick", function()
-                H.Send(i == 1 and ("Inc " .. p.name .. "!") or ("Help at " .. p.name .. "!"))
-            end)
+            -- the picture only: the click lands on the game's own button laid
+            -- over it (H.Calls), since this client blocks addons from posting
+            -- in a battleground ("Interface action failed", 3.9.0)
+            bt:EnableMouse(false)
             bt:Hide()
             b.calls[i] = bt
         end
@@ -410,8 +511,12 @@ local function Build()
     M.grip:SetSize(16, 16)
     M.grip:SetPoint("BOTTOMRIGHT", -3, 3)
     M.grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
-    M.grip:SetScript("OnMouseDown", function() F:StartSizing("RIGHT") end)
-    M.grip:SetScript("OnMouseUp", function() F:StopMovingOrSizing() H.Relayout() if H.Save then H.Save() end end)
+    M.grip:SetScript("OnMouseDown", function() if HeldInFight("main") then return end F.sizing = true F:StartSizing("RIGHT") end)
+    M.grip:SetScript("OnMouseUp", function()
+        if not F.sizing then return end
+        F.sizing = nil
+        F:StopMovingOrSizing() H.Relayout() if H.Save then H.Save() end
+    end)
 
     -- calls
     local C = Block()
@@ -430,9 +535,17 @@ local function Build()
             GameTooltip:Show()
         end)
         bt:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        -- out of combat the game's own button over this one posts the timers;
+        -- a click that reaches this one says why it can't
         if i == 1 then bt:SetScript("OnClick", function()
             local line = H.TimerLine(H.Live(), GetServerTime and GetServerTime() or time())
-            if line then H.Send(line) end
+            if not line then
+                if ns.Print then ns.Print("No base timers to share yet.") end
+            elseif InCombatLockdown and InCombatLockdown() then
+                if ns.Print then ns.Print("Share timers works out of combat: the game blocks it during a fight. Inc and Help work any time.") end
+            elseif not H.Prefix() then
+                if ns.Print then ns.Print(line) end
+            end
         end) end
         if i == 2 then bt:SetScript("OnClick", function() H.statsOpen = not H.statsOpen H.Relayout() if H.Save then H.Save() end end) end
         if i == 3 then bt:SetScript("OnClick", function() H.placesOpen = not H.placesOpen H.Relayout() if H.Save then H.Save() end end) end
@@ -443,10 +556,12 @@ local function Build()
     -- Stats and Places are toggles, drawn as the style guide's choice buttons
     -- (6c): on = the plain red button with its gold label; off = the game's
     -- own disabled art with a grey label, still clickable; hover puts the red back
+    -- hover restyles the one button and nothing else: a whole relayout under
+    -- the mouse re-anchored the button being clicked (3.9.1)
     for i = 2, 3 do
         local bt = C.calls[i]
-        bt:HookScript("OnEnter", function() bt.hovered = true H.Relayout() end)
-        bt:HookScript("OnLeave", function() bt.hovered = nil H.Relayout() end)
+        bt:HookScript("OnEnter", function() bt.hovered = true H.StyleToggles() end)
+        bt:HookScript("OnLeave", function() bt.hovered = nil H.StyleToggles() end)
     end
 
     -- a grudge in this match, as the war table's grudge offer
@@ -549,16 +664,22 @@ local function Build()
     O.pct = Str(O, "GameFontHighlightSmall", "RIGHT")
     O:EnableMouse(true)
     O:EnableMouseWheel(true)
-    O:SetScript("OnMouseWheel", function(_, d) if H.hover then H.SetAlpha(H.hover, H.AlphaOf(H.hover) + d * 0.05) end end)
-    -- dragging along the strip sets the hovered block's opacity
+    -- above every block and its buttons, so it always takes its own clicks
+    if O.SetFrameLevel and F.GetFrameLevel then O:SetFrameLevel((F:GetFrameLevel() or 0) + 20) end
+    O:SetScript("OnMouseWheel", function(_, d) H.SetAlpha(nil, H.AlphaOf() + d * 0.05) end)
+    -- dragging along the strip sets the opacity; it stops the moment the
+    -- button is up, wherever the mouse is (a missed mouse-up left it following)
+    local function Stop() O.dragging = nil O:SetScript("OnUpdate", nil) end
     local function Follow()
-        if not (H.hover and GetCursorPosition) then return end
+        if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then return Stop() end
+        if not GetCursorPosition then return end
         local x = GetCursorPosition() / (O:GetEffectiveScale() or 1) - (O:GetLeft() or 0)
         local f = (x - (O.x0 or 0)) / math.max(1, (O.x1 or 1) - (O.x0 or 0))
-        H.SetAlpha(H.hover, 0.1 + 0.9 * math.max(0, math.min(1, f)))
+        H.SetAlpha(nil, 0.1 + 0.9 * math.max(0, math.min(1, f)))
     end
-    O:SetScript("OnMouseDown", function() Follow() O:SetScript("OnUpdate", Follow) end)
-    O:SetScript("OnMouseUp", function() O:SetScript("OnUpdate", nil) end)
+    O:SetScript("OnMouseDown", function() O.dragging = true Follow() if O.dragging then O:SetScript("OnUpdate", Follow) end end)
+    O:SetScript("OnMouseUp", Stop)
+    O:SetScript("OnHide", Stop)
     O.reset = CreateFrame("Button", nil, O, "UIPanelButtonTemplate")
     SmallFont(O.reset)
     O.reset:SetText("Reset")
@@ -602,6 +723,27 @@ local function Bar(parent, track, fill, x0, x1, y, h, frac, c, a)
     end
 end
 
+-- Stats and Places: lit (the red button, gold label) while open or hovered,
+-- else the game's disabled art with a grey label, still clickable
+function H.StyleToggles()
+    local C = F and F.callBlock
+    if not C then return end
+    for i, open in pairs({ [2] = H.statsOpen, [3] = H.placesOpen }) do
+        local bt = C.calls[i]
+        local lit = open or bt.hovered
+        bt.lookOff = not lit
+        local fs = bt:GetFontString()
+        if fs then
+            if lit then fs:SetTextColor(1, 209 / 255, 0) else fs:SetTextColor(128 / 255, 128 / 255, 128 / 255) end
+        end
+        local file = lit and "Interface\\Buttons\\UI-Panel-Button-Up" or "Interface\\Buttons\\UI-Panel-Button-Disabled"
+        local Lp, Mp, Rp = rawget(bt, "Left"), rawget(bt, "Middle"), rawget(bt, "Right")
+        if type(Lp) == "table" and Lp.SetTexture and type(Mp) == "table" and type(Rp) == "table" then
+            Lp:SetTexture(file) Mp:SetTexture(file) Rp:SetTexture(file)
+        end
+    end
+end
+
 local last
 function H.Relayout() if last then H.Lay(last) end end
 
@@ -613,6 +755,7 @@ function H.Lay(s)
     local cfg = ns.cfg
     if (cfg and cfg.bgHud == false) or (H.hiddenFor and H.hiddenFor == (s.match or H.hiddenFor)) then
         F:Hide()
+        if H.SyncCalls then H.SyncCalls() end
         return F, 0
     end
     last = s
@@ -665,9 +808,12 @@ function H.Lay(s)
         end
         y = y + ROW + 6
         y = y - ROW
+        -- the detail lines keep their rows even when empty, so the base rows
+        -- never move under the mouse (their call buttons are the game's own,
+        -- placed out of combat; 3.9.1)
+        if on.detail then y = y + ROW end
         local need = on.detail and H.Need(mine, theirs)
         if need then
-            y = y + ROW
             local have = held[mySide]
             if have >= need then
                 M.need:SetText(GREEN .. ("Holding %d: enough to win"):format(have) .. "|r")
@@ -679,8 +825,8 @@ function H.Lay(s)
         M.lock:Hide()
         local secs, ours
         if on.detail then secs, ours = H.NoReturn(mine, theirs, H.RATE[held[mySide]], H.RATE[held[them]]) end
+        if on.detail then y = y + ROW end
         if secs then
-            y = y + ROW
             -- the point of no return, said as what it means for you: a win or a
             -- loss that can no longer be turned round, whichever comes first
             if secs == 0 then
@@ -729,6 +875,10 @@ function H.Lay(s)
                 Bar(M, b.track, b.fill, cx, bx1, y, 14, left / Battle.TURN, SIDE[st.cont], 1)
                 b.state:SetText(st.cont)
                 At(M, b.state, y + 1, cx + 4)
+                -- a narrow HUD's bar is too short for the side's name: the bar's
+                -- colour says it (3.9.1, Joe: it ran over the timer)
+                local sw = b.state.GetStringWidth and b.state:GetStringWidth() or 0
+                if type(sw) == "number" and sw > (bx1 - cx) - 8 then b.state:Hide() end
                 b.timer:SetText(Clock(left))
                 b.timer:ClearAllPoints()
                 b.timer:SetPoint("TOPRIGHT", M, "TOPRIGHT", -(W - tx), -(y + 1))
@@ -752,15 +902,18 @@ function H.Lay(s)
     -- the blocks under it, edge to edge, only when they apply
     -- docked blocks stack under the main one; a dragged one stays where it was put
     local function Under(b, h)
-        b:ClearAllPoints()
+        -- a block being dragged is left where the mouse has it (the once-a-
+        -- second layout used to pull it back mid-drag); it keeps its room
+        local held = b.moving
+        if not held then b:ClearAllPoints() end
         b:SetSize(W, h)
         b:SetBackdropColor(0.05, 0.03, 0.02, H.AlphaOf(b.hudName))
         local p = H.pos[b.hudName]
         if p then
-            b:SetPoint("TOPLEFT", F, "TOPLEFT", p[1], p[2])
+            if not held then b:SetPoint("TOPLEFT", F, "TOPLEFT", p[1], p[2]) end
             Reach(p[1] + W, -p[2] + h)
         else
-            b:SetPoint("TOPLEFT", F, "TOPLEFT", 0, -top)
+            if not held then b:SetPoint("TOPLEFT", F, "TOPLEFT", 0, -top) end
             top = top + h
             Reach(W, top)
         end
@@ -791,27 +944,20 @@ function H.Lay(s)
             C.calls[1]:SetText("Share timers")
             return H.Lay(s)
         end
-        for i, bt in ipairs(C.calls) do
-            bt:SetSize(math.floor(tw[i] + 2 * pad + 0.5), 22)
-            bt:ClearAllPoints()
-            if i == 1 then bt:SetPoint("TOPLEFT", C, "TOPLEFT", 12, -10)
-            else bt:SetPoint("LEFT", C.calls[i - 1], "RIGHT", gap, 0) end
-            bt:Show()
-        end
-        for i, open in pairs({ [2] = H.statsOpen, [3] = H.placesOpen }) do
-            local bt = C.calls[i]
-            local lit = open or bt.hovered
-            bt.lookOff = not lit
-            local fs = bt:GetFontString()
-            if fs then
-                if lit then fs:SetTextColor(1, 209 / 255, 0) else fs:SetTextColor(128 / 255, 128 / 255, 128 / 255) end
-            end
-            local file = lit and "Interface\\Buttons\\UI-Panel-Button-Up" or "Interface\\Buttons\\UI-Panel-Button-Disabled"
-            local Lp, Mp, Rp = rawget(bt, "Left"), rawget(bt, "Middle"), rawget(bt, "Right")
-            if type(Lp) == "table" and Lp.SetTexture and type(Mp) == "table" and type(Rp) == "table" then
-                Lp:SetTexture(file) Mp:SetTexture(file) Rp:SetTexture(file)
+        -- re-anchored only when the row changes: moving a button under the
+        -- mouse every tick could swallow its click
+        local key = W .. "|" .. (C.calls[1]:GetText() or "")
+        if C.layKey ~= key then
+            C.layKey = key
+            for i, bt in ipairs(C.calls) do
+                bt:SetSize(math.floor(tw[i] + 2 * pad + 0.5), 22)
+                bt:ClearAllPoints()
+                if i == 1 then bt:SetPoint("TOPLEFT", C, "TOPLEFT", 12, -10)
+                else bt:SetPoint("LEFT", C.calls[i - 1], "RIGHT", gap, 0) end
             end
         end
+        for _, bt in ipairs(C.calls) do bt:Show() end
+        H.StyleToggles()
         local here = s.subzone and Battle.PlaceBy("AB", "name", s.subzone)
         C.here = here and here.name or nil
         C.at:Hide()
@@ -819,293 +965,350 @@ function H.Lay(s)
     else
         C:Hide()
     end
-    local G = F.grudge
-    local fd = on.alerts and (s.field or H.Field(L)) or { grudges = {} }
-    if #fd.grudges > 0 then
-        -- one row per grudge: the name in its faction's colour, and which team
-        -- they're on, so a grudge on your own side reads as clearly as a foe
-        local n = #fd.grudges
-        G.title:SetText(n == 1 and "A grudge is in this match" or (n .. " grudges in this match"))
-        local shown = math.min(n, H.GRUDGE_ROWS)
-        if n > H.GRUDGE_ROWS then shown = H.GRUDGE_ROWS - 1 end
-        for i, r in ipairs(G.rows) do
-            local g = fd.grudges[i]
-            if g and i <= shown then
-                local c = g.fac == 1 and "|cff4a9eff" or "|cffff4030"
-                r.name:SetText(c .. g.name .. "|r")
-                r.side:SetText(g.mine and (GREY .. "your team|r") or (GREY .. "enemy|r"))
-                r.name:Show(); r.side:Show()
-            else
-                r.name:Hide(); r.side:Hide()
-            end
+    -- each block below lays out on its own: one that fails (the client
+    -- hiding a figure mid-match) is hidden and noted, and can't freeze the rest
+    local function Section(name, fn)
+        local ok, err = pcall(fn)
+        if not ok then
+            local b = F.blocks[name]
+            if b then b:Hide() end
+            H.Fault(name, err)
         end
-        local h = 34 + 15 * shown
-        if n > shown then
-            G.more:SetText("+" .. (n - shown) .. " more, hover to see all")
-            G.more:ClearAllPoints()
-            G.more:SetPoint("TOPLEFT", 38, -12 - 15 * (shown + 1))
-            G.more:Show()
-            h = h + 15
+    end
+    Section("grudge", function()
+        local G = F.grudge
+        local fd = on.alerts and (s.field or H.Field(L)) or { grudges = {} }
+        if #fd.grudges > 0 then
+            -- one row per grudge: the name in its faction's colour, and which team
+            -- they're on, so a grudge on your own side reads as clearly as a foe
+            local n = #fd.grudges
+            G.title:SetText(n == 1 and "A grudge is in this match" or (n .. " grudges in this match"))
+            local shown = math.min(n, H.GRUDGE_ROWS)
+            if n > H.GRUDGE_ROWS then shown = H.GRUDGE_ROWS - 1 end
+            for i, r in ipairs(G.rows) do
+                local g = fd.grudges[i]
+                if g and i <= shown then
+                    local c = g.fac == 1 and "|cff4a9eff" or "|cffff4030"
+                    r.name:SetText(c .. g.name .. "|r")
+                    r.side:SetText(g.mine and (GREY .. "your team|r") or (GREY .. "enemy|r"))
+                    r.name:Show(); r.side:Show()
+                else
+                    r.name:Hide(); r.side:Hide()
+                end
+            end
+            local h = 34 + 15 * shown
+            if n > shown then
+                G.more:SetText("+" .. (n - shown) .. " more, hover to see all")
+                G.more:ClearAllPoints()
+                G.more:SetPoint("TOPLEFT", 38, -12 - 15 * (shown + 1))
+                G.more:Show()
+                h = h + 15
+            else
+                G.more:Hide()
+            end
+            Under(G, h)
         else
-            G.more:Hide()
+            G:Hide()
         end
-        Under(G, h)
-    else
-        G:Hide()
-    end
-    local T = F.stats
-    if H.statsOpen then
-        local St, Bd = H.stat, s.board or H.Board(L)
-        local BLUE = "|cff4a9eff"
-        local function Fac(f) return f == 1 and BLUE or RED end
-        local function SideC(n) return n == "Alliance" and BLUE or RED end
-        T.title:SetText("This match")
-        T.clock:SetText(Clock(s.runtime or L.runtime or 0))
-        T.clock:ClearAllPoints()
-        T.clock:SetPoint("TOPRIGHT", T, "TOPRIGHT", -12, -10)
-        T.clock:Show()
-        local ty = 32
-        -- the lead chart, captioned above it
-        T.caption:SetText(GREY .. "Lead|r  " .. St.leads .. " " .. (St.leads == 1 and "change" or "changes")
-            .. (St.gapSide and (GREY .. " · widest |r" .. SideC(St.gapSide) .. St.gapSide .. " +" .. St.gap .. "|r") or ""))
-        At(T, T.caption, ty)
-        ty = ty + ROW + 2
-        local x0, x1, ch = 12, W - 12, 52
-        local mid = ty + ch / 2
-        T.well:ClearAllPoints()
-        T.well:SetPoint("TOPLEFT", T, "TOPLEFT", x0, -ty)
-        T.well:SetSize(x1 - x0, ch)
-        T.well:Show()
-        T.axis:ClearAllPoints()
-        T.axis:SetPoint("TOPLEFT", T, "TOPLEFT", x0, -mid)
-        T.axis:SetSize(x1 - x0, 1)
-        T.axis:Show()
-        local hist = St.hist or {}
-        local n = math.max(1, math.floor((x1 - x0) / 4))
-        local peak = 1
-        for _, d in ipairs(hist) do peak = math.max(peak, math.abs(d)) end
-        for i = 1, n do
-            local c = T.cols[i]
-            if not c then c = T:CreateTexture(nil, "ARTWORK", nil, 2) T.cols[i] = c end
-            local d = #hist > 0 and hist[math.max(1, math.ceil(i / n * #hist))] or 0
-            local hgt = math.floor(math.abs(d) / peak * (ch / 2 - 4) + 0.5)
-            if #hist > 0 and i <= n and hgt > 0 then
-                local col = d > 0 and SIDE.Horde or SIDE.Alliance
-                c:SetColorTexture(col[1], col[2], col[3], 0.9)
-                c:ClearAllPoints()
-                c:SetSize(3, hgt)
-                if d > 0 then c:SetPoint("BOTTOMLEFT", T, "TOPLEFT", x0 + (i - 1) * 4 + 1, -mid)
-                else c:SetPoint("TOPLEFT", T, "TOPLEFT", x0 + (i - 1) * 4 + 1, -(mid + 1)) end
-                c:Show()
-            else
-                c:Hide()
+    end)
+    Section("stats", function()
+        local T = F.stats
+        if H.statsOpen then
+            local St, Bd = H.stat, s.board or H.Board(L)
+            local BLUE = "|cff4a9eff"
+            local function Fac(f) return f == 1 and BLUE or RED end
+            local function SideC(n) return n == "Alliance" and BLUE or RED end
+            T.title:SetText("This match")
+            T.clock:SetText(Clock(s.runtime or H.RunSecs(L)))
+            T.clock:ClearAllPoints()
+            T.clock:SetPoint("TOPRIGHT", T, "TOPRIGHT", -12, -10)
+            T.clock:Show()
+            local ty = 32
+            -- the lead chart, captioned above it
+            T.caption:SetText(GREY .. "Lead|r  " .. St.leads .. " " .. (St.leads == 1 and "change" or "changes")
+                .. (St.gapSide and (GREY .. " · widest |r" .. SideC(St.gapSide) .. St.gapSide .. " +" .. St.gap .. "|r") or ""))
+            At(T, T.caption, ty)
+            -- too long for a narrow HUD: the widest lead goes
+            local cw = T.caption.GetStringWidth and T.caption:GetStringWidth() or 0
+            if type(cw) == "number" and cw > W - 24 then
+                T.caption:SetText(GREY .. "Lead|r  " .. St.leads .. " " .. (St.leads == 1 and "change" or "changes"))
             end
-        end
-        for i = n + 1, #T.cols do T.cols[i]:Hide() end
-        T.hLab:Hide() T.aLab:Hide()
-        ty = ty + ch + 10
-        -- assaults and defends, Horde | Alliance
-        local hA, aA = Bd[0], Bd[1]
-        for i, sp in ipairs(T.splits) do
-            local label, hv, av = i == 1 and "Assaults" or "Defends", i == 1 and hA.a or hA.d, i == 1 and aA.a or aA.d
-            sp.k:SetText(GREY .. label .. "|r")
-            At(T, sp.k, ty + 1)
-            local bx0, bx1 = 70, W - 12
-            sp.rim:ClearAllPoints()
-            sp.rim:SetPoint("TOPLEFT", T, "TOPLEFT", bx0 - 1, -(ty - 1))
-            sp.rim:SetSize(bx1 - bx0 + 2, 16)
-            sp.rim:Show()
-            sp.trough:ClearAllPoints()
-            sp.trough:SetPoint("TOPLEFT", T, "TOPLEFT", bx0, -ty)
-            sp.trough:SetSize(bx1 - bx0, 14)
-            sp.trough:Show()
-            local hw = (hv + av) > 0 and math.floor((bx1 - bx0) * hv / (hv + av) + 0.5) or (bx1 - bx0) / 2
-            sp.h:SetColorTexture(SIDE.Horde[1], SIDE.Horde[2], SIDE.Horde[3], 0.55)
-            sp.h:ClearAllPoints()
-            sp.h:SetPoint("TOPLEFT", T, "TOPLEFT", bx0, -ty)
-            sp.h:SetSize(math.max(0.01, hw), 14)
-            sp.h:Show()
-            sp.a:SetColorTexture(SIDE.Alliance[1], SIDE.Alliance[2], SIDE.Alliance[3], 0.55)
-            sp.a:ClearAllPoints()
-            sp.a:SetPoint("TOPLEFT", T, "TOPLEFT", bx0 + hw, -ty)
-            sp.a:SetSize(math.max(0.01, bx1 - bx0 - hw), 14)
-            sp.a:Show()
-            sp.hn:SetText(tostring(hv))
-            At(T, sp.hn, ty + 1, bx0 + 4)
-            sp.an:SetText(tostring(av))
-            sp.an:ClearAllPoints()
-            sp.an:SetPoint("TOPRIGHT", T, "TOPRIGHT", -(12 + 4), -(ty + 1))
-            sp.an:Show()
-            ty = ty + 19
-        end
-        ty = ty + 6
-        -- the rest, as a two-column table
-        local most, mostN = nil, 0
-        for k, c in pairs(St.caps) do if c > mostN then most, mostN = k, c end end
-        local where, whereS = nil, 0
-        for k, P in pairs(L.place or {}) do if (P.secs or 0) > whereS then where, whereS = k, P.secs end end
-        local me = Bd.me or { a = 0, d = 0 }
-        local rows = {
-            { "Captures", St.capTotal .. (most and (GREY .. " · most: |r" .. Battle.PlaceBy("AB", "key", most).name) or "") },
-            { "Top assaulter", Bd.top and (Fac(Bd.top.fac) .. Bd.top.name .. "|r " .. Bd.top.a) or (GREY .. "none yet|r") },
-            { "You", ("%d assaulted · %d defended · %d %s"):format(me.a, me.d, L.deaths or 0, (L.deaths or 0) == 1 and "death" or "deaths") },
-            { "Honour", GOLD .. "+" .. (s.honour or H.honour) .. "|r" },
-        }
-        for i, r in ipairs(T.rows) do
-            local d = rows[i]
-            r.k:SetText(GREY .. d[1] .. "|r")
-            At(T, r.k, ty)
-            r.v:SetText(d[2])
-            r.v:ClearAllPoints()
-            r.v:SetPoint("TOPRIGHT", T, "TOPRIGHT", -12, -ty)
-            r.v:Show()
-            ty = ty + ROW
-        end
-        Under(T, ty + 8)
-    else
-        T:Hide()
-    end
-    local Pl = F.places
-    if H.placesOpen then
-        Pl.title:SetText("Where you've been")
-        local secs, total = {}, 0
-        for _, key in ipairs(H.ORDER) do
-            local P = L.place and L.place[key]
-            secs[key] = P and P.secs or 0
-            total = total + secs[key]
-        end
-        -- the roads: match time not spent in a base's subzone
-        -- the recorder counts them (live.road, 3.9.0); older builds: what's left
-        local run = s.runtime or L.runtime or 0
-        local road = L.road and L.road.secs or math.max(0, run - total)
-        local list = {}
-        for _, key in ipairs(H.ORDER) do
-            local P = L.place and L.place[key]
-            list[#list + 1] = { key = key, secs = secs[key], f = P and P.f or 0 }
-        end
-        local fb = 0
-        for _, e in ipairs(list) do fb = fb + e.f end
-        list[#list + 1] = { secs = road, f = L.road and L.road.f or math.max(0, (L.deaths or 0) - fb) }
-        local sum = 0
-        for _, e in ipairs(list) do sum = sum + e.secs end
-        -- muted, apart from the sides' red and blue; the road in grey
-        local HUE = { { 1, 0.82, 0 }, { 0.80, 0.58, 0.36 }, { 0.30, 0.72, 0.66 }, { 0.66, 0.52, 0.86 },
-            { 0.48, 0.76, 0.36 }, { 0.55, 0.55, 0.55 } }
-        local nz = 0
-        for _, e in ipairs(list) do if e.secs > 0 then nz = nz + 1 end end
-        -- the donut's centre (level with the legend's middle) and outer radius
-        local cx0, R = 32, 22
-        local cy0 = 32 + math.max(nz * 15, 2 * R + 4) / 2
-        Pl.ring:ClearAllPoints()
-        Pl.ring:SetPoint("CENTER", Pl, "TOPLEFT", cx0, -cy0)
-        Pl.ring:SetSize(2 * R, 2 * R)
-        Pl.ring:SetVertexColor(1, 1, 1, 0.12)    -- the empty ring, before any time is counted
-        Pl.ring:Show()
-        local cum, shown = 0, {}
-        for i, e in ipairs(list) do
-            if sum > 0 and e.secs > 0 then
-                cum = cum + e.secs / sum
-                shown[#shown + 1] = { i = i, cum = math.min(1, cum) }
+            ty = ty + ROW + 2
+            local x0, x1, ch = 12, W - 12, 52
+            local mid = ty + ch / 2
+            T.well:ClearAllPoints()
+            T.well:SetPoint("TOPLEFT", T, "TOPLEFT", x0, -ty)
+            T.well:SetSize(x1 - x0, ch)
+            T.well:Show()
+            T.axis:ClearAllPoints()
+            T.axis:SetPoint("TOPLEFT", T, "TOPLEFT", x0, -mid)
+            T.axis:SetSize(x1 - x0, 1)
+            T.axis:Show()
+            local hist = St.hist or {}
+            local n = math.max(1, math.floor((x1 - x0) / 4))
+            local peak = 1
+            for _, d in ipairs(hist) do peak = math.max(peak, math.abs(d)) end
+            for i = 1, n do
+                local c = T.cols[i]
+                if not c then c = T:CreateTexture(nil, "ARTWORK", nil, 2) T.cols[i] = c end
+                local d = #hist > 0 and hist[math.max(1, math.ceil(i / n * #hist))] or 0
+                local hgt = math.floor(math.abs(d) / peak * (ch / 2 - 4) + 0.5)
+                if #hist > 0 and i <= n and hgt > 0 then
+                    local col = d > 0 and SIDE.Horde or SIDE.Alliance
+                    c:SetColorTexture(col[1], col[2], col[3], 0.9)
+                    c:ClearAllPoints()
+                    c:SetSize(3, hgt)
+                    if d > 0 then c:SetPoint("BOTTOMLEFT", T, "TOPLEFT", x0 + (i - 1) * 4 + 1, -mid)
+                    else c:SetPoint("TOPLEFT", T, "TOPLEFT", x0 + (i - 1) * 4 + 1, -(mid + 1)) end
+                    c:Show()
+                else
+                    c:Hide()
+                end
             end
-        end
-        for k = 1, math.max(#shown, #Pl.slices) do
-            local sl = Pl.slices[k]
-            local e = shown[k]
-            if e and not sl then
-                sl = CreateFrame("Cooldown", nil, Pl)
-                sl:SetSwipeTexture(RING)
-                if sl.SetDrawEdge then sl:SetDrawEdge(false) end
-                if sl.SetDrawBling then sl:SetDrawBling(false) end
-                if sl.SetHideCountdownNumbers then sl:SetHideCountdownNumbers(true) end
-                sl:SetReverse(true)
-                Pl.slices[k] = sl
+            for i = n + 1, #T.cols do T.cols[i]:Hide() end
+            T.hLab:Hide() T.aLab:Hide()
+            ty = ty + ch + 10
+            -- assaults and defends, Horde | Alliance
+            local hA, aA = Bd[0], Bd[1]
+            for i, sp in ipairs(T.splits) do
+                local label, hv, av = i == 1 and "Assaults" or "Defends", i == 1 and hA.a or hA.d, i == 1 and aA.a or aA.d
+                sp.k:SetText(GREY .. label .. "|r")
+                At(T, sp.k, ty + 1)
+                local bx0, bx1 = 70, W - 12
+                sp.rim:ClearAllPoints()
+                sp.rim:SetPoint("TOPLEFT", T, "TOPLEFT", bx0 - 1, -(ty - 1))
+                sp.rim:SetSize(bx1 - bx0 + 2, 16)
+                sp.rim:Show()
+                sp.trough:ClearAllPoints()
+                sp.trough:SetPoint("TOPLEFT", T, "TOPLEFT", bx0, -ty)
+                sp.trough:SetSize(bx1 - bx0, 14)
+                sp.trough:Show()
+                local hw = (hv + av) > 0 and math.floor((bx1 - bx0) * hv / (hv + av) + 0.5) or (bx1 - bx0) / 2
+                -- the client hides these columns mid-match: an even, empty bar
+                sp.h:SetColorTexture(SIDE.Horde[1], SIDE.Horde[2], SIDE.Horde[3], 0.55)
+                sp.h:ClearAllPoints()
+                sp.h:SetPoint("TOPLEFT", T, "TOPLEFT", bx0, -ty)
+                sp.h:SetSize(math.max(0.01, hw), 14)
+                sp.h:Show()
+                sp.a:SetColorTexture(SIDE.Alliance[1], SIDE.Alliance[2], SIDE.Alliance[3], 0.55)
+                sp.a:ClearAllPoints()
+                sp.a:SetPoint("TOPLEFT", T, "TOPLEFT", bx0 + hw, -ty)
+                sp.a:SetSize(math.max(0.01, bx1 - bx0 - hw), 14)
+                sp.a:Show()
+                sp.hn:SetText(tostring(hv))
+                At(T, sp.hn, ty + 1, bx0 + 4)
+                sp.an:SetText(tostring(av))
+                sp.an:ClearAllPoints()
+                sp.an:SetPoint("TOPRIGHT", T, "TOPRIGHT", -(12 + 4), -(ty + 1))
+                sp.an:Show()
+                -- the client hides these mid-match: an empty track and one
+                -- centred "?", never a split that reads as even (AD, 3.9.1)
+                if Bd.hidden then
+                    sp.h:Hide() sp.a:Hide() sp.an:Hide()
+                    sp.hn:SetText(GREY .. "?|r")
+                    sp.hn:ClearAllPoints()
+                    sp.hn:SetPoint("TOP", T, "TOPLEFT", (bx0 + bx1) / 2, -(ty + 1))
+                    sp.hn:Show()
+                end
+                ty = ty + 19
             end
-            if e then
-                sl:ClearAllPoints()
-                sl:SetPoint("CENTER", Pl, "TOPLEFT", cx0, -cy0)
-                sl:SetSize(2 * R, 2 * R)
-                sl:SetFrameLevel(Pl:GetFrameLevel() + 1 + (#shown - k))   -- smaller totals on top
-                local c = HUE[e.i]
-                sl:SetSwipeColor(c[1], c[2], c[3], 0.9)
-                local D = 1e6
-                sl:SetCooldown(GetTime() - e.cum * D, D)
-                if sl.Pause then sl:Pause() end
-                sl:Show()
-            elseif sl then
-                sl:Hide()
+            ty = ty + 6
+            -- the rest, as a two-column table
+            local most, mostN = nil, 0
+            for k, c in pairs(St.caps) do if c > mostN then most, mostN = k, c end end
+            local where, whereS = nil, 0
+            for k, P in pairs(L.place or {}) do if (P.secs or 0) > whereS then where, whereS = k, P.secs end end
+            local me = Bd.me or { a = 0, d = 0 }
+            local rows = {
+                { "Captures", St.capTotal .. (most and (GREY .. " · most: |r" .. Battle.PlaceBy("AB", "key", most).name) or "") },
+                { "Top assaulter", Bd.hidden and (GREY .. "shown at the end|r")
+                    or Bd.top and (Fac(Bd.top.fac) .. Bd.top.name .. "|r " .. Bd.top.a) or (GREY .. "none yet|r") },
+                { "You", Bd.hidden and ("%d %s"):format(L.deaths or 0, (L.deaths or 0) == 1 and "death" or "deaths")
+                    or ("%d assaulted · %d defended · %d %s"):format(me.a, me.d, L.deaths or 0, (L.deaths or 0) == 1 and "death" or "deaths") },
+                { "Honour", GOLD .. "+" .. (s.honour or H.honour) .. "|r" },
+            }
+            for i, r in ipairs(T.rows) do
+                local d = rows[i]
+                r.k:SetText(GREY .. d[1] .. "|r")
+                At(T, r.k, ty)
+                r.v:SetText(d[2])
+                r.v:ClearAllPoints()
+                r.v:SetPoint("TOPRIGHT", T, "TOPRIGHT", -12, -ty)
+                r.v:Show()
+                ty = ty + ROW
             end
+            Under(T, ty + 8)
+        else
+            T:Hide()
         end
-        -- the legend: swatch | place | time | share
-        local ty, lx = 32, 60
-        local li = 0
-        for i, r in ipairs(Pl.rows) do r.sw:Hide() r.name:Hide() r.time:Hide() r.pct:Hide() r.dead:Hide() end
-        Pl.skull:ClearAllPoints()
-        -- centred over the deaths column (its figures sit right-aligned at -12)
-        Pl.skull:SetPoint("CENTER", Pl, "TOPRIGHT", -15.5, -17)
-        Pl.skull:Show()
-        for i, e in ipairs(list) do
-          if e.secs > 0 then
-            li = li + 1
-            local r = Pl.rows[li]
-            local p = e.key and Battle.PlaceBy("AB", "key", e.key)
-            r.sw:SetColorTexture(HUE[i][1], HUE[i][2], HUE[i][3], 0.9)
-            r.sw:SetSize(8, 8)
-            r.sw:ClearAllPoints()
-            r.sw:SetPoint("TOPLEFT", Pl, "TOPLEFT", lx, -(ty + 3))
-            r.sw:Show()
-            r.name:SetText(p and p.name or "Roads")
-            At(Pl, r.name, ty + 1, lx + 13)
-            r.time:SetText(Clock(e.secs))
-            r.time:ClearAllPoints()
-            r.time:SetPoint("TOPRIGHT", Pl, "TOPRIGHT", -54, -(ty + 1))
-            r.time:Show()
-            r.pct:SetText(GREY .. (sum > 0 and math.floor(e.secs / sum * 100 + 0.5) or 0) .. "%|r")
-            r.pct:ClearAllPoints()
-            r.pct:SetPoint("TOPRIGHT", Pl, "TOPRIGHT", -27, -(ty + 1))
-            r.pct:Show()
-            r.dead:SetText(e.f > 0 and (RED .. e.f .. "|r") or (GREY .. "–|r"))
-            r.dead:ClearAllPoints()
-            r.dead:SetPoint("TOPRIGHT", Pl, "TOPRIGHT", -12, -(ty + 1))
-            r.dead:Show()
-            ty = ty + 15
-          end
+    end)
+    Section("places", function()
+        local Pl = F.places
+        if H.placesOpen then
+            Pl.title:SetText("Where you've been")
+            local secs, total = {}, 0
+            for _, key in ipairs(H.ORDER) do
+                local P = L.place and L.place[key]
+                secs[key] = P and P.secs or 0
+                total = total + secs[key]
+            end
+            -- the roads: match time not spent in a base's subzone
+            -- the recorder counts them (live.road, 3.9.0); older builds: what's left
+            local run = s.runtime or H.RunSecs(L)
+            local road = L.road and L.road.secs or math.max(0, run - total)
+            local list = {}
+            for _, key in ipairs(H.ORDER) do
+                local P = L.place and L.place[key]
+                list[#list + 1] = { key = key, secs = secs[key], f = P and P.f or 0 }
+            end
+            local fb = 0
+            for _, e in ipairs(list) do fb = fb + e.f end
+            list[#list + 1] = { secs = road, f = L.road and L.road.f or math.max(0, (L.deaths or 0) - fb) }
+            local sum = 0
+            for _, e in ipairs(list) do sum = sum + e.secs end
+            -- muted, apart from the sides' red and blue; the road in grey
+            local HUE = { { 1, 0.82, 0 }, { 0.80, 0.58, 0.36 }, { 0.30, 0.72, 0.66 }, { 0.66, 0.52, 0.86 },
+                { 0.48, 0.76, 0.36 }, { 0.55, 0.55, 0.55 } }
+            local nz = 0
+            for _, e in ipairs(list) do if e.secs > 0 then nz = nz + 1 end end
+            -- the donut's centre (level with the legend's middle) and outer radius
+            local cx0, R = 32, 22
+            local cy0 = 32 + math.max(nz * 15, 2 * R + 4) / 2
+            Pl.ring:ClearAllPoints()
+            Pl.ring:SetPoint("CENTER", Pl, "TOPLEFT", cx0, -cy0)
+            Pl.ring:SetSize(2 * R, 2 * R)
+            Pl.ring:SetVertexColor(1, 1, 1, 0.12)    -- the empty ring, before any time is counted
+            Pl.ring:Show()
+            local cum, shown = 0, {}
+            for i, e in ipairs(list) do
+                if sum > 0 and e.secs > 0 then
+                    cum = cum + e.secs / sum
+                    shown[#shown + 1] = { i = i, cum = math.min(1, cum) }
+                end
+            end
+            for k = 1, math.max(#shown, #Pl.slices) do
+                local sl = Pl.slices[k]
+                local e = shown[k]
+                if e and not sl then
+                    sl = CreateFrame("Cooldown", nil, Pl)
+                    sl:SetSwipeTexture(RING)
+                    if sl.SetDrawEdge then sl:SetDrawEdge(false) end
+                    if sl.SetDrawBling then sl:SetDrawBling(false) end
+                    if sl.SetHideCountdownNumbers then sl:SetHideCountdownNumbers(true) end
+                    sl:SetReverse(true)
+                    Pl.slices[k] = sl
+                end
+                if e then
+                    sl:ClearAllPoints()
+                    sl:SetPoint("CENTER", Pl, "TOPLEFT", cx0, -cy0)
+                    sl:SetSize(2 * R, 2 * R)
+                    sl:SetFrameLevel(Pl:GetFrameLevel() + 1 + (#shown - k))   -- smaller totals on top
+                    local c = HUE[e.i]
+                    sl:SetSwipeColor(c[1], c[2], c[3], 0.9)
+                    -- the start must not fall before 0: with D = 1e6 it did
+                    -- (GetTime is the machine's uptime), and the client drew
+                    -- no slice at all (Joe's 3.9.0 shot: a bare grey ring).
+                    -- D = the uptime keeps it >= 0 and, paused, still.
+                    local now = GetTime()
+                    local D = math.max(1, now)
+                    sl:SetCooldown(now - e.cum * D, D)
+                    if sl.Pause then sl:Pause() end
+                    sl:Show()
+                elseif sl then
+                    sl:Hide()
+                end
+            end
+            -- the legend: swatch | place | time | share
+            local ty, lx = 32, 60
+            local li = 0
+            for i, r in ipairs(Pl.rows) do r.sw:Hide() r.name:Hide() r.time:Hide() r.pct:Hide() r.dead:Hide() end
+            Pl.skull:ClearAllPoints()
+            -- centred over the deaths column (its figures sit right-aligned at -12)
+            Pl.skull:SetPoint("CENTER", Pl, "TOPRIGHT", -15.5, -17)
+            Pl.skull:Show()
+            for i, e in ipairs(list) do
+              if e.secs > 0 then
+                li = li + 1
+                local r = Pl.rows[li]
+                local p = e.key and Battle.PlaceBy("AB", "key", e.key)
+                r.sw:SetColorTexture(HUE[i][1], HUE[i][2], HUE[i][3], 0.9)
+                r.sw:SetSize(8, 8)
+                r.sw:ClearAllPoints()
+                r.sw:SetPoint("TOPLEFT", Pl, "TOPLEFT", lx, -(ty + 3))
+                r.sw:Show()
+                r.name:SetText(p and p.name or "Roads")
+                At(Pl, r.name, ty + 1, lx + 13)
+                r.time:SetText(Clock(e.secs))
+                r.time:ClearAllPoints()
+                r.time:SetPoint("TOPRIGHT", Pl, "TOPRIGHT", -54, -(ty + 1))
+                r.time:Show()
+                r.pct:SetText(GREY .. (sum > 0 and math.floor(e.secs / sum * 100 + 0.5) or 0) .. "%|r")
+                r.pct:ClearAllPoints()
+                r.pct:SetPoint("TOPRIGHT", Pl, "TOPRIGHT", -27, -(ty + 1))
+                r.pct:Show()
+                r.dead:SetText(e.f > 0 and (RED .. e.f .. "|r") or (GREY .. "–|r"))
+                r.dead:ClearAllPoints()
+                r.dead:SetPoint("TOPRIGHT", Pl, "TOPRIGHT", -12, -(ty + 1))
+                r.dead:Show()
+                ty = ty + 15
+              end
+            end
+            -- narrow: a name that would run into its time drops the time
+            -- column (the share says it); 3.9.1
+            local room = (W - 54 - 32) - (lx + 13) - 4
+            local tight = false
+            for k = 1, li do
+                local nw = Pl.rows[k].name.GetStringWidth and Pl.rows[k].name:GetStringWidth() or 0
+                if type(nw) == "number" and nw > room then tight = true end
+            end
+            if tight then for k = 1, li do Pl.rows[k].time:Hide() end end
+            ty = math.max(ty, cy0 + R + 4) + 2
+            Under(Pl, ty + 6)
+        else
+            Pl:Hide()
         end
-        ty = math.max(ty, cy0 + R + 4) + 2
-        Under(Pl, ty + 6)
-    else
-        Pl:Hide()
-    end
-    local S = F.healer
-    local wave = on.alerts and (s.wave or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") and GetAreaSpiritHealerTime and GetAreaSpiritHealerTime()))
-    if type(wave) == "number" and wave > 0 then
-        S.label:SetText("Spirit healer")
-        At(S, S.label, 11)
-        -- same columns and rimmed bar as the base table above
-        S.rim:ClearAllPoints()
-        S.rim:SetPoint("TOPLEFT", S, "TOPLEFT", 99, -9)
-        S.rim:SetSize(W - 48 - 100 + 2, 16)
-        S.rim:Show()
-        Bar(S, S.track, S.fill, 100, W - 48, 10, 14, wave / 30, { 1, 0.82, 0 }, 0.9)
-        S.time:SetText(Clock(wave))
-        S.time:ClearAllPoints()
-        S.time:SetPoint("TOPRIGHT", S, "TOPRIGHT", -12, -11)
-        S.time:Show()
-        Under(S, 34)
-    else
-        S:Hide()
-    end
-    -- the opacity strip: only while the mouse is over a block, on top of that block
+    end)
+    Section("healer", function()
+        local S = F.healer
+        local wave = on.alerts and (s.wave or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") and GetAreaSpiritHealerTime and GetAreaSpiritHealerTime()))
+        if type(wave) == "number" and wave > 0 then
+            S.label:SetText("Spirit healer")
+            At(S, S.label, 11)
+            -- same columns and rimmed bar as the base table above
+            S.rim:ClearAllPoints()
+            S.rim:SetPoint("TOPLEFT", S, "TOPLEFT", 99, -9)
+            S.rim:SetSize(W - 48 - 100 + 2, 16)
+            S.rim:Show()
+            Bar(S, S.track, S.fill, 100, W - 48, 10, 14, wave / 30, { 1, 0.82, 0 }, 0.9)
+            S.time:SetText(Clock(wave))
+            S.time:ClearAllPoints()
+            S.time:SetPoint("TOPRIGHT", S, "TOPRIGHT", -12, -11)
+            S.time:Show()
+            Under(S, 34)
+        else
+            S:Hide()
+        end
+    end)
+    -- the opacity strip: while the mouse is over the HUD, on top of its
+    -- topmost block, so it never covers a row (3.9.1)
     local O = F.opacity
     local hov = s.hover == true and "main" or s.hover or H.hover
     local hb = hov and F.blocks[hov]
-    if hb and hb:IsShown() then
+    if (hb and hb:IsShown()) or O.dragging then
+        local tb, tt = M, nil
+        for _, b in pairs(F.blocks) do
+            local t = b:IsShown() and b:GetTop()
+            if type(t) == "number" and (not tt or t > tt) then tb, tt = b, t end
+        end
         O:ClearAllPoints()
-        O:SetPoint("BOTTOMLEFT", hb, "TOPLEFT", 0, 0)
+        O:SetPoint("BOTTOMLEFT", tb, "TOPLEFT", 0, 0)
         O:SetSize(W, 30)
-        O:SetBackdropColor(0.05, 0.03, 0.02, H.AlphaOf(hov))
+        O:SetBackdropColor(0.05, 0.03, 0.02, H.AlphaOf())
         At(O, O.label, 10)
-        local a = H.AlphaOf(hov)
+        local a = H.AlphaOf()
         local x0, x1 = 64, W - 104
+        -- narrow: the word goes, so the slider keeps a usable length
+        if x1 - x0 < 40 then O.label:Hide() x0 = 12 end
         O.x0, O.x1 = x0, x1
         Bar(O, O.track, O.fill, x0, x1, 13, 4, (a - 0.1) / 0.9, { 1, 0.82, 0 }, 0.7)
         O.thumb:ClearAllPoints()
@@ -1123,9 +1326,141 @@ function H.Lay(s)
         O:Hide()
     end
     H.extent = ext
+    H.dockH = top
     F:SetHeight(top)
     F:Show()
+    if H.SyncCalls then H.SyncCalls() end
     return F, top * 1.2
+end
+
+---------------------------------------------------------------------------
+-- Calls: the game's own buttons (3.9.1)
+-- This client blocks an addon from posting in a battleground: Inc and Help
+-- gave "Interface action failed because of an AddOn" (Joe, 3.9.0). A secure
+-- macro button posts as if you typed it, so each call is one of those, laid
+-- invisibly over the HUD's own button. The game only lets them be placed or
+-- changed out of combat, so they're placed then (every layout, and as a fight
+-- ends) and the HUD holds still in a fight: the main and calls blocks don't
+-- drag or resize until it ends, and the base rows never shift.
+---------------------------------------------------------------------------
+local calls = { rows = {} }
+H.calls = calls
+local function Locked() return InCombatLockdown and InCombatLockdown() end
+
+local function CallButton(tip, onDown, onUp)
+    local b = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+    b:SetAttribute("type", "macro")
+    b:SetAttribute("useOnKeyDown", false)
+    b:RegisterForClicks("LeftButtonUp")
+    b:SetFrameStrata("MEDIUM")
+    b:SetFrameLevel(60)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(tip(), 1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:HookScript("OnMouseDown", onDown)
+    b:HookScript("OnMouseUp", onUp)
+    b:Hide()
+    return b
+end
+
+local function Pushed(get, state)
+    return function() local v = get() if v and v.SetButtonState then v:SetButtonState(state) end end
+end
+
+local function BuildCalls()
+    if calls.built or Locked() or not (Battle.PLACES and Battle.PLACES.AB) then return end
+    calls.built = true
+    for _, p in ipairs(Battle.PLACES.AB) do
+        local row = {}
+        for i = 1, 2 do
+            local function Vis() return F and F.main and F.main.bases[p.key] and F.main.bases[p.key].calls[i] end
+            row[i] = CallButton(function()
+                return (i == 1 and "Call enemies incoming at " or "Call for help at ") .. p.name
+            end, Pushed(Vis, "PUSHED"), Pushed(Vis, "NORMAL"))
+        end
+        calls.rows[p.key] = row
+    end
+    local function Vis() return F and F.callBlock and F.callBlock.calls[1] end
+    calls.share = CallButton(function() return "Post every base's timer to your team. To call a base, hover its row." end,
+        Pushed(Vis, "PUSHED"), Pushed(Vis, "NORMAL"))
+end
+
+-- A frame's rect in UIParent's units, or nil.
+local function Rect(f, x0, y0, w, h)
+    local l, t = f:GetLeft(), f:GetTop()
+    if type(l) ~= "number" or type(t) ~= "number" then return nil end
+    local k = (f:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+    return (l + x0) * k, (t - y0) * k, w * k, h * k
+end
+local function Put(b, l, t, w, h)
+    if not l then b:Hide() return end
+    -- moved only when its place changes, never under a click for nothing
+    local key = ("%.1f %.1f %.1f %.1f"):format(l, t, w, h)
+    if b.at ~= key then
+        b.at = key
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
+        b:SetSize(w, h)
+    end
+    b:Show()
+end
+
+-- Place and word every call button for the HUD as it's laid out now.
+-- Out of combat only; a fight's end runs it again.
+function H.SyncCalls()
+    if Locked() then return end
+    BuildCalls()
+    if not calls.built then return end
+    local M, C = F and F.main, F and F.callBlock
+    local live = F and F:IsShown() and M and M:IsShown()
+    local pre = H.Prefix()
+    local W = M and M:GetWidth() or H.W
+    local cx, tx = 100, W - 12
+    local bw = (tx - cx - 4) / 2
+    for key, row in pairs(calls.rows) do
+        local b = M and M.bases[key]
+        for i, sb in ipairs(row) do
+            if live and pre and b and b.y and b.name:IsShown() then
+                local m = pre .. " " .. H.CallText(key, i)
+                if sb:GetAttribute("macrotext") ~= m then sb:SetAttribute("macrotext", m) end
+                Put(sb, Rect(M, cx + (i - 1) * (bw + 4), b.y - 2, bw, 18))
+            else
+                sb:Hide()
+            end
+        end
+    end
+    local share, line = calls.share, nil
+    if live and pre and C and C:IsShown() and C.calls[1]:IsShown() then
+        line = H.TimerLine(H.Live(), GetServerTime and GetServerTime() or time())
+    end
+    if line then
+        share:SetAttribute("macrotext", pre .. " " .. line)
+        local bt = C.calls[1]
+        local l, t = bt:GetLeft(), bt:GetTop()
+        local cl, ct = C:GetLeft(), C:GetTop()
+        if l and t and cl and ct then Put(share, Rect(C, l - cl, ct - t, bt:GetWidth() or 0, bt:GetHeight() or 22)) else share:Hide() end
+    else
+        share:Hide()
+    end
+end
+
+do
+    local ev2 = CreateFrame("Frame")
+    ev2:RegisterEvent("PLAYER_REGEN_DISABLED")
+    ev2:RegisterEvent("PLAYER_REGEN_ENABLED")
+    ev2:RegisterEvent("PLAYER_LOGIN")
+    ev2:SetScript("OnEvent", function(_, e)
+        -- going into a fight (still allowed here): the share button's timers
+        -- would go stale, so it steps aside; Inc and Help stay
+        if e == "PLAYER_REGEN_DISABLED" then
+            if calls.share then calls.share:Hide() end
+        else
+            H.SyncCalls()
+        end
+    end)
 end
 
 ---------------------------------------------------------------------------
@@ -1150,6 +1485,21 @@ if ns.OnBind then ns.OnBind(function()
         H.statsOpen, H.placesOpen = v.stats, v.places
     end
 end) end
+-- A block that failed to lay out: kept (the newest 5) in WarpathGlobal.bgHud.faults
+-- for the next fix, and said once a match in chat.
+H.faulted = {}
+function H.Fault(name, err)
+    if H.faulted[name] == H.match then return end
+    H.faulted[name] = H.match
+    local v = Saved()
+    if v then
+        v.faults = v.faults or {}
+        table.insert(v.faults, 1, (date and date("%Y-%m-%d %H:%M") or "") .. " " .. name .. ": " .. tostring(err))
+        while #v.faults > 5 do table.remove(v.faults) end
+    end
+    if ns.Print then ns.Print("Battleground HUD: the " .. name .. " block hit an error and is hidden for now.") end
+end
+
 local function Save()
     local v = Saved()
     if not (v and F) then return end
@@ -1170,7 +1520,7 @@ local function Tick()
     if full then acc = 0 end
     local L = H.Live()
     if not L or L.ended then
-        if F then F:Hide() end
+        if F and F:IsShown() then F:Hide() H.SyncCalls() end
         return
     end
     if L.at ~= seen then
@@ -1189,11 +1539,14 @@ local function Tick()
     end
     -- the block under the mouse (the opacity strip keeps the one it's for)
     local over
-    if not (O and O:IsShown() and O:IsMouseOver()) then
+    if not (O and O:IsShown() and (O.dragging or O:IsMouseOver())) then
         for name, b in pairs(F.blocks) do if b:IsShown() and b:IsMouseOver() then over = name break end end
     else
         over = H.hover
     end
+    -- a second's grace off the HUD, so the mouse can cross a gap to the strip
+    local t = GetTime and GetTime() or 0
+    if over then H.overAt = t elseif H.hover and t - (H.overAt or 0) < 1 then over = H.hover end
     local row
     if over == "main" and GetCursorPosition then
         local y = (F.main:GetTop() or 0) - select(2, GetCursorPosition()) / (F.main:GetEffectiveScale() or 1)

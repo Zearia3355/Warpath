@@ -59,6 +59,7 @@ MAP = [
     (r"^(Ledger|LedgerCircle|ChronLedger\w*)\.lua$", LEDGER + " BookSafe", "ledger", []),
     (r"^ChronWarpath\.lua$", "WarpathPage NewIn BookSafe", "warpath", []),
     (r"^(ChronBattle\w*|Battle|BattleStats)\.lua$", "Battlegrounds BookSafe", "battlegrounds", []),
+    (r"^HudBattle\.lua$", "BattleHUD Battlegrounds", "", []),
     (r"^BgProbe\.lua$|^DeedProbe\.lua$", "BgProbe Boot", "", []),
     (r"^(Replay|ReplayDraw|ReplayHud|ReplayPlan)\.lua$|^Art/replay/", "Boot", "",
      ["test_replay.py", "test_replay_plan.py", "mutate_replay.py"]),

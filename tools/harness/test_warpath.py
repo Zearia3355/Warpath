@@ -10807,6 +10807,117 @@ class Battlegrounds(unittest.TestCase):
 SHARE_SAMPLE = "dofile(%s)(ns)" % lua_str(str(Path(__file__).resolve().parent / "bg_share_sample.lua"))
 
 
+class BattleHUD(unittest.TestCase):
+    """3.9.1: the Arathi Basin HUD (HudBattle.lua) in a live match, after Joe's
+    3.9.0 match: the scoreboard's assault and defend figures are hidden
+    ("secret") mid-match, and arithmetic on them threw inside the layout, so
+    Stats never opened and every block after it (Places, the opacity strip)
+    froze; Inc and Help posted from addon code, which the client blocks in a
+    battleground ("Interface action failed")."""
+
+    def live(self, rows_hidden_values=True):
+        wow = Battlegrounds.boot(self)
+        Battlegrounds.enter(self, wow, "Farm")
+        wow.advance(30)
+        wow.run("__AB.state = 3")
+        Battlegrounds.msg(self, wow, "neutral", "The Battle for Arathi Basin has begun!")
+        wow.run("""
+            local R = __AB.Row
+            __AB.rows = { R("Lethality Starunner", 0, "WARRIOR", 1, 1, 1, 1, 1, 0), R("Rib Pal", 1, "PALADIN", 1, 1, 1, 1, 2, 1) }
+            __AB.A, __AB.Hd = 1100, 900
+        """)
+        if rows_hidden_values:
+            # the real client's shape (Joe's error, 2026-12-18): the stats
+            # table reads, its values don't
+            wow.run("""
+                C_PvP.GetScoreInfo = function(i)
+                    local r = __AB.rows and __AB.rows[i]
+                    if not r then return nil end
+                    return { name = r.name, faction = r.faction, classToken = r.classToken, killingBlows = SECRET,
+                        stats = { { pvpStatID = 122, pvpStatValue = SECRET }, { pvpStatID = 123, pvpStatValue = SECRET } } }
+                end
+            """)
+        Battlegrounds.msg(self, wow, "alliance", "Rib Pal has assaulted the Stables!")
+        Battlegrounds.msg(self, wow, "horde", "Lethality Starunner claims the Farm!")
+        wow.advance(70)
+        self.assertTrue(wow.eval("WarpathBattleHUD ~= nil and WarpathBattleHUD:IsShown()"))
+        return wow
+
+    def click(self, wow, i):
+        wow.run(f"local bt = WarpathBattleHUD.callBlock.calls[{i}]; bt:GetScript('OnClick')(bt)")
+        wow.advance(1)
+
+    def test_stats_and_places_open_with_the_figures_hidden(self):
+        wow = self.live()
+        self.click(wow, 2)
+        self.click(wow, 3)
+        self.assertTrue(wow.eval("WarpathBattleHUD.stats:IsShown()"))
+        self.assertTrue(wow.eval("WarpathBattleHUD.places:IsShown()"), "a block after Stats froze")
+        self.assertEqual(wow.eval("WarpathBattleHUD.stats.rows[2].v:GetText()"), "|cffa0a0a0shown at the end|r")
+        # hidden: an empty track and one "?", no side colours (never a false 50/50)
+        self.assertEqual(wow.eval("WarpathBattleHUD.stats.splits[1].hn:GetText()"), "|cffa0a0a0?|r")
+        self.assertFalse(wow.eval("WarpathBattleHUD.stats.splits[1].h:IsShown() or WarpathBattleHUD.stats.splits[1].a:IsShown()"))
+        self.assertFalse(wow.eval("WarpathGlobal.bgHud.faults ~= nil"), wow.eval("WarpathGlobal.bgHud.faults and WarpathGlobal.bgHud.faults[1]"))
+        # the stats clock is the match's, in seconds (the client gives ms)
+        wow.run("__AB.runtime = 846252; ns.Battle.Store().live.runtime = 846252; ns.HudBattle.Relayout()")
+        self.assertEqual(wow.eval("WarpathBattleHUD.stats.clock:GetText()"), "14:06")
+
+    def test_the_figures_still_count_when_they_read(self):
+        wow = self.live(rows_hidden_values=False)
+        wow.run("C_PvP.GetScoreInfo = function(i) return __AB.rows and __AB.rows[i] end")
+        out = wow.eval("ns.HudBattle.Board()")
+        self.assertEqual((out[0]["a"], out[1]["a"], out[1]["d"]), (1, 2, 1))
+        self.assertIsNone(out["hidden"])
+
+    def test_a_failing_block_is_hidden_and_the_rest_still_lays_out(self):
+        wow = self.live()
+        wow.run("ns.HudBattle.Board = function() error('boom') end")
+        self.click(wow, 2)
+        self.click(wow, 3)
+        self.assertFalse(wow.eval("WarpathBattleHUD.stats:IsShown()"))
+        self.assertTrue(wow.eval("WarpathBattleHUD.places:IsShown()"))
+        self.assertIn("stats: ", wow.eval("WarpathGlobal.bgHud.faults[1]"))
+        said = [l for l in wow.chat if "stats block hit an error" in l]
+        self.assertEqual(len(said), 1, "said once a match, not every second")
+
+    def test_opacity_is_one_for_the_whole_hud_and_the_strip_follows_it(self):
+        wow = self.live()
+        self.click(wow, 2)
+        wow.run("local b = WarpathBattleHUD.stats; b:GetScript('OnMouseWheel')(b, -3)")
+        self.assertAlmostEqual(wow.eval("ns.HudBattle.AlphaOf()"), 0.70)
+        wow.run("ns.HudBattle.hover = 'calls'; ns.HudBattle.Relayout()")
+        self.assertEqual(wow.eval("WarpathBattleHUD.opacity.pct:GetText()"), "70%")
+        # the strip sits on top of a block, never between the blocks of the stack
+        rel = wow.eval("select(2, WarpathBattleHUD.opacity:GetPoint(1))")
+        self.assertTrue(wow.eval("WarpathBattleHUD.opacity:GetFrameLevel() > WarpathBattleHUD.main:GetFrameLevel() + 5"))
+        self.assertIsNotNone(rel)
+
+    def test_a_drag_on_the_strip_stops_when_the_button_is_up(self):
+        wow = self.live()
+        wow.run("""
+            ns.HudBattle.hover = 'main'; ns.HudBattle.Relayout()
+            IsMouseButtonDown = function() return __down end
+            __down = true
+            local O = WarpathBattleHUD.opacity
+            O:GetScript('OnMouseDown')(O)
+        """)
+        self.assertTrue(wow.eval("WarpathBattleHUD.opacity:GetScript('OnUpdate') ~= nil"))
+        wow.run("__down = false; local O = WarpathBattleHUD.opacity; O:GetScript('OnUpdate')(O, 0.01)")
+        self.assertIsNone(wow.eval("WarpathBattleHUD.opacity:GetScript('OnUpdate')"))
+
+    def test_calls_go_through_the_games_own_buttons(self):
+        wow = self.live()
+        calls = wow.eval("ns.HudBattle.calls")
+        self.assertTrue(calls["built"])
+        self.assertEqual(sorted(calls["rows"].keys()), ["BS", "FA", "GM", "LM", "ST"])
+        # the HUD's own Inc/Help are the picture only, and nothing posts from addon code
+        self.assertFalse(wow.eval("WarpathBattleHUD.main.bases.FA.calls[1]:IsMouseEnabled()"))
+        self.click(wow, 1)
+        self.assertFalse(wow.eval("__H.said ~= nil"))
+        self.assertEqual(wow.eval("ns.HudBattle.CallText('LM', 1)"), "Inc Lumber Mill!")
+        self.assertEqual(wow.eval("ns.HudBattle.CallText('FA', 2)"), "Help at Farm!")
+
+
 class BattleShare(unittest.TestCase):
     """3.9.0: a finished battleground match's summary shared through the war
     log (LogPack version 3, BattleShare.lua): packed and read back strictly,
