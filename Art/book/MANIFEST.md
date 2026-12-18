@@ -162,6 +162,10 @@ All white on clear, 32-bit RLE, tinted in code (ChronBattleAB.lua).
 | relief-pointer.tga | 16 x 16 | the best figure's pointer, a hatched wedge (tools/art/relief_art.py) |
 | chart-kind.tga | 128 x 64 | the view chip's 12 px glyphs: bars (left cell), line and dots (right cell) (tools/art/chart_kind.py) |
 
+## Battleground map frame (3.10, stylist 2026-12-18; Joe's concept T)
+
+- `bg-frame.tga` 256x256: the laurelled frame round a battleground's printed map on its Summary, engraved (double rule with a hatched ochre band, rubric laurel sprigs out of the corners, gilt arch with its lozenge, gilt rail at the foot). 9-slice in 0,0 144x144 cut at 64 (edges 16 px, hatched along the edge so they stretch; centre empty); the arch's centre lozenge alone at 160,0 40x64, laid over the top edge's middle. The map's rect sits 12 / 22 / 12 / 18 px inside the frame's edge (left, top, right, bottom). Drawn 1:1 by `BG.MapFrame` (ChronBattle.lua); smallest frame 168 x 168. Generator tools/art/hero/gen_bg_frame.py.
+
 ## Not in this folder
 
 - The title plate and the red push buttons are the game's own (UIPanelButtonTemplate and today's plate): no art here.

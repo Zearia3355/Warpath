@@ -734,6 +734,55 @@ local function Thumb(i, blend)
     return t
 end
 
+-- 3.10 (Joe 2026-12-17, the battlegrounds' hero plate, concept T): the
+-- laurelled frame round a battleground's printed map on its Summary,
+-- engraved like the dungeon laurel: a double rule with a hatched band, a
+-- rubric laurel sprig out of each corner, a gilt arch along the top broken
+-- by a gilt lozenge, a gilt rail at the foot
+-- (tools/art/hero/gen_bg_frame.py). A 9-slice drawn 1:1, so it fits any
+-- field's map: :Lay(x0, y0, x1, y1) frames the map's rect and returns the
+-- frame's outer rect.
+BG.MAPFRAME = { file = "Interface\\AddOns\\" .. ADDON .. "\\Art\\book\\bg-frame", w = 256, h = 256,
+    cut = 64, mid = 16, crest = { 160, 0, 40, 64 }, margin = { 12, 22, 12, 18 } }
+function BG.MapFrame(parent, layer, sub)
+    local A = BG.MAPFRAME
+    local f = { t = {} }
+    for i = 1, 9 do
+        local t = parent:CreateTexture(nil, layer or "ARTWORK", nil, sub or 5)
+        t:SetTexture(A.file)
+        f.t[i] = t
+    end
+    function f:Lay(x0, y0, x1, y1)
+        local m, c, e = A.margin, A.cut, A.cut + A.mid
+        local X0, Y0, X1, Y1 = x0 - m[1], y0 - m[2], x1 + m[3], y1 + m[4]
+        -- the 9-slice: corners and edges from the atlas' top-left 144 x 144, the centre left open
+        local xs, ys = { X0, X0 + c, X1 - c, X1 }, { Y0, Y0 + c, Y1 - c, Y1 }
+        local us, vs = { 0, c, e, e + c }, { 0, c, e, e + c }
+        local k = 0
+        for j = 1, 3 do
+            for i = 1, 3 do
+                if not (i == 2 and j == 2) then
+                    k = k + 1
+                    local t = self.t[k]
+                    t:SetTexCoord(us[i] / A.w, us[i + 1] / A.w, vs[j] / A.h, vs[j + 1] / A.h)
+                    Book.Box(t, xs[i], ys[j], xs[i + 1], ys[j + 1])
+                    t:Show()
+                end
+            end
+        end
+        -- the arch's lozenge at the top's middle
+        local r, cx = A.crest, math.floor((X0 + X1) / 2)
+        local t = self.t[9]
+        t:SetTexCoord(r[1] / A.w, (r[1] + r[3]) / A.w, r[2] / A.h, (r[2] + r[4]) / A.h)
+        Book.Box(t, cx - r[3] / 2, Y0, cx + r[3] / 2, Y0 + r[4])
+        t:Show()
+        self.rect = { X0, Y0, X1, Y1 }
+        return X0, Y0, X1, Y1
+    end
+    function f:SetShown(on) for _, t in ipairs(self.t) do t:SetShown(on) end end
+    return f
+end
+
 -- A section on cardstock: a raised card with its title set as the Fields'
 -- card names (Friz 16, bold). :Set(title, x, y) opens it at y (its top);
 -- :Close(y1) sets its foot.

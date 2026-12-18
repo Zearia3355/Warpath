@@ -8095,7 +8095,9 @@ class ArtTextures(unittest.TestCase):
             # 3.10 Battlegrounds charts, toggle r2 (Joe 2026-12-18 06:00Z; tools/art/hatch.py, hatch_dot.py,
             # relief_art.py, chart_kind.py): the bars' engraving, the line's dots, the best's pointer, the view chip's glyphs
             "hatch.tga": (512, 512), "hatch-dot.tga": (64, 64), "relief-pointer.tga": (16, 16),
-            "chart-kind.tga": (128, 64)}
+            "chart-kind.tga": (128, 64),
+            # 3.10 the battlegrounds' map frame (Joe 2026-12-17 concept T; tools/art/hero/gen_bg_frame.py), a 9-slice
+            "bg-frame.tga": (256, 256)}
     # repo-only: the kit's build sheet, left out by .pkgmeta and tools/install.ps1
     DOCS = {"MANIFEST.md"}
     # 3.9.0 Settings section emblems (stylist, st-* MOD + ADD pairs): 24-bit, RLE, 128 px with the art in the top-left 96
@@ -11607,6 +11609,99 @@ class Battlegrounds(unittest.TestCase):
 
 
 SHARE_SAMPLE = "dofile(%s)(ns)" % lua_str(str(Path(__file__).resolve().parent / "bg_share_sample.lua"))
+
+
+class BattlegroundsMapFrame(unittest.TestCase):
+    """3.10 the battlegrounds' map frame (Joe picked concept T 2026-12-17, built 2026-12-18): on Arathi's
+    Summary the printed map sits in a laurelled frame (BG.MapFrame, a 9-slice of Art/book/bg-frame.tga with
+    the arch's lozenge at its top's middle) and the figures card hangs 8 px under it. The print keeps its
+    scale; every base name and "won when held" rate stays inside the map's window (AD: 4 px inside the
+    frame). The frame fits any rect, for the other fields later. Measured at the game's widths."""
+
+    def setUp(self):
+        import book_render as B
+        self.B = B
+        self.w, self.typ = B.boot(name="Lethality", fonts="game", faction="Horde")
+        self.w.run(SHARE_SAMPLE)
+        self.w.run("ns.Chronicle.Open(false, 'battlegrounds') ns.ChronBattle.Open('AB')")
+        self.P, self.G = "ns.ChronBattle.PAB", "ns.ChronBattle.ABGEO"
+
+    def render(self):
+        img, painter = self.B.render_book(self.w, self.typ)
+        self.assertIsNone(self.w.H.errors)
+        self.recs = {}
+        for r in painter.records:
+            self.recs.setdefault(r["obj"]["__seq"], r)
+
+    def box(self, lua):
+        seq = self.w.eval(lua + ".__seq")
+        self.assertTrue(seq in self.recs, f"{lua} not drawn")
+        return self.recs[seq]["box"]
+
+    def plate(self):
+        return tuple(self.w.eval(f"{self.G}.plate.{k}") for k in ("x0", "y0", "x1", "y1"))
+
+    def test_the_frame_wraps_the_map(self):
+        self.render()
+        x0, y0, x1, y1 = self.plate()
+        m = [self.w.eval(f"ns.ChronBattle.MAPFRAME.margin[{i}]") for i in (1, 2, 3, 4)]
+        want = (x0 - m[0], y0 - m[1], x1 + m[2], y1 + m[3])
+        self.assertEqual(tuple(self.w.eval(f"{self.P}.frame.rect[{i}]") for i in (1, 2, 3, 4)), want)
+        boxes = [self.box(f"{self.P}.frame.t[{i}]") for i in range(1, 10)]
+        for i, b in enumerate(boxes[:8]):
+            with self.subTest(piece=i + 1):
+                self.assertGreaterEqual(b[0], want[0] - 0.5) ; self.assertLessEqual(b[2], want[2] + 0.5)
+                self.assertGreaterEqual(b[1], want[1] - 0.5) ; self.assertLessEqual(b[3], want[3] + 0.5)
+        self.assertAlmostEqual(min(b[0] for b in boxes), want[0], delta=0.5)
+        self.assertAlmostEqual(max(b[3] for b in boxes), want[3], delta=0.5)
+        crest = boxes[8]
+        self.assertAlmostEqual((crest[0] + crest[2]) / 2, (want[0] + want[2]) / 2, delta=1)
+        # the frame stays on the left page's axis (style guide 6f: 299)
+        self.assertAlmostEqual((want[0] + want[2]) / 2, 299, delta=1)
+
+    def test_names_and_rates_stay_inside_the_frame(self):
+        self.render()
+        x0, y0, x1, y1 = self.plate()
+        keys = self.w.eval(f"(function() local t = {{}} for k in pairs({self.P}.bases) do t[#t + 1] = k end return t end)()")
+        shown = 0
+        for k in keys.values():
+            for what in (f"{self.P}.bases.{k}.name", f"{self.P}.figs.{k}.fs"):
+                if not self.w.eval(what + ":IsShown()"):
+                    continue
+                shown += 1
+                b = self.box(what)
+                with self.subTest(label=what):
+                    # (S3, AD 2026-12-18) 10 px clear of the frame's rule at either side
+                    self.assertGreaterEqual(b[0], x0 + 9.5) ; self.assertLessEqual(b[2], x1 - 9.5)
+                    self.assertGreaterEqual(b[1], y0 - 0.5) ; self.assertLessEqual(b[3], y1 + 0.5)
+        self.assertEqual(shown, 10)           # the sample holds every base: five names, five rates
+
+    def test_the_figures_card_hangs_under_the_frame(self):
+        self.render()
+        foot = self.w.eval(f"{self.P}.frame.rect[4]")
+        top = self.w.eval(f"{self.G}.glance.top")
+        self.assertEqual(top - foot, 8)
+        figs = [self.w.eval(f"{self.P}.glance[{i}].fig:GetText()") for i in range(1, 17)]
+        self.assertTrue(all(f and f != "\u2013" for f in figs), figs)     # every figure, none left out
+        card = self.box(f"{self.P}.glance[1].fig")
+        self.assertGreater(card[1], foot + 8)
+
+    def test_the_frame_fits_another_fields_rect(self):
+        # a 9-slice: the pieces tile any rect from the smallest (168 x 168 outside, with the crest) up, with no gap or overlap
+        self.w.run("__MF = ns.ChronBattle.MapFrame(ns.ChronBattle.PAB.map) __MF:Lay(130, 220, 470, 380)")
+        self.render()
+        boxes = [self.box(f"__MF.t[{i}]") for i in range(1, 9)]
+        rows = {}
+        for b in boxes:
+            rows.setdefault(round(b[1]), []).append(b)
+        self.assertEqual(len(rows), 3)
+        for y, row in rows.items():
+            row.sort()
+            xs = [(b[0], b[2]) for b in row]
+            with self.subTest(row=y):
+                for (a0, a1), (b0, b1) in zip(xs, xs[1:]):
+                    self.assertTrue(abs(a1 - b0) <= 0.5 or len(row) == 2, (a1, b0))
+                self.assertAlmostEqual(xs[0][0], 118, delta=0.5) ; self.assertAlmostEqual(xs[-1][1], 482, delta=0.5)
 
 
 class HudAlerts(unittest.TestCase):

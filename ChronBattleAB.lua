@@ -36,9 +36,18 @@ local G = {
     -- did at each base is a level down, in the Tally.
     -- Joe, test11: "what is the map conveying?" Under each base, your win
     -- rate in the matches your side held it; the key says so under the plate
-    plate = { x0 = 96, y0 = 194, x1 = 502, y1 = 392, crop = { 0.2, 0.2, 0.75, 0.66 }, lighten = 0.4 },
-    key = 409,
-    glance = { top = 424, x0 = 112, w = 94, step = 44 },   -- columns: BG.G1.glance.xs (test13 B1)
+    -- 3.10 (Joe 2026-12-17, the battlegrounds' hero plate, concept T): the
+    -- map in a laurelled frame (BG.MapFrame) with a gilt arch, the figures
+    -- card under it. The print keeps its scale (738 x 430 px a map unit),
+    -- 8 px narrower each side for the frame and 8 px taller, so each label
+    -- sits 4 px inside it (AD); a rate that would cross the foot is lifted
+    -- to `floor`. Each label says "won when held", so the key line is gone.
+    plate = { x0 = 104, y0 = 202, x1 = 494, y1 = 408, crop = { 0.211, 0.2, 0.739, 0.679 }, lighten = 0.4, floor = 404,
+        -- (AD 2026-12-18: filled like the newer map plates) the print runs to the frame's rule, no soft edge;
+        -- every name and rate keeps 10 px inside that rule (S3)
+        edge = false, pad = 10 },
+    -- the card 8 px under the frame's foot (426)
+    glance = { top = 434, x0 = 112, w = 94, step = 44 },   -- columns: BG.G1.glance.xs (test13 B1)
     -- right: Replay | The Matches | Share, the matches, the chosen one's
     -- figures, the laurels, the standing
     replay = Book.HeadCorner("left"),   -- Share's twin, as Campaigns (style guide 6d)
@@ -155,7 +164,7 @@ local NAME_LEFT = { LM = true }
 
 local function LayPlate(S, pg, ringKey, picked)
     local i = Book.WorldPrint(S.Art, 1, pg.crop, pg.x0, pg.y0, pg.x1 - pg.x0, pg.y1 - pg.y0, S.map,
-        { map = 1461, frac = true, lighten = pg.lighten })
+        { map = 1461, frac = true, lighten = pg.lighten, edge = pg.edge })
     for k = i, #S.art do S.art[k]:Hide() end
     for key, b in pairs(S.bases) do
         b.x, b.y = At(pg, Battle.PlaceAt(KEY, key))
@@ -163,6 +172,7 @@ local function LayPlate(S, pg, ringKey, picked)
         Set(b.name, b.p.name)
         local w = Wpx(b.name)
         local nx, ny = NAME_LEFT[key] and (b.x - 16 - w / 2) or b.x, NAME_LEFT[key] and (b.y + 5) or (b.y - 17)
+        if pg.pad then nx = math.max(pg.x0 + pg.pad + w / 2, math.min(pg.x1 - pg.pad - w / 2, nx)) end
         Put(b.name, nx, ny, "m")
         b.name:Show()
         b.ring:SetShown(key == ringKey)
@@ -178,7 +188,7 @@ local function BuildLeft(L)
     P.card = BG.Card(L)
     P.glance = {}
     for i = 1, 16 do P.glance[i] = BG.Tile(L) end
-    P.key = Str(L, "gari", 13, FADED)
+    P.frame = BG.MapFrame(P.map)
     P.figs = {}
     for _, p in ipairs(Battle.PLACES[KEY]) do
         P.figs[p.key] = { fs = Book.Bold(Str(P.marks, "friz", 12, INK, "OVERLAY")) }
@@ -583,18 +593,13 @@ local function LayHeld(matches)
             Book.Color(f.fs, BG.RateCol(w / n))
             local x, y = b.x, b.y + 25
             if key == "FA" then x = b.x - 4 end
+            -- (AD: labels 4 px inside the frame) a rate that would cross the plate's foot is lifted to it
+            if y + 5 > G.plate.floor then y = G.plate.floor - 5 end
+            local pg, w_ = G.plate, Wpx(f.fs)
+            x = math.max(pg.x0 + pg.pad + w_ / 2, math.min(pg.x1 - pg.pad - w_ / 2, x))
             Put(f.fs, x, y, "m")
         end
     end
-    local W = BG.Words()
-    local any = false
-    for _, f in pairs(P.figs) do if f.fs:IsShown() then any = true end end
-    -- (test13 B7: the key promised figures no base had) before any match
-    -- recorded which bases were held, the key says so instead
-    Set(P.key, not any and "Which bases your side held is written in from this version on."
-        or W and ("Under each base: how often %s won when holding it."):format(W.who)
-        or "Under each base: how often you won when your side held it.")
-    Put(P.key, CX, G.key, "m")
 end
 
 local function LayGlance(matches)
@@ -637,6 +642,7 @@ local function Render(F)
     local most, mostSecs = nil, 0
     for k, T in pairs(t and t.place or {}) do if (T.secs or 0) > mostSecs then most, mostSecs = k, T.secs end end
     LayPlate(P, G.plate, most)
+    P.frame:Lay(G.plate.x0, G.plate.y0, G.plate.x1, G.plate.y1)
     LayHeld(matches)
     LayGlance(matches)
     P.mhead:Set("The Matches")

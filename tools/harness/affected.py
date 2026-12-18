@@ -59,7 +59,7 @@ MAP = [
     (r"^(ChronGrudges|Grudge)\.lua$", "GrudgesPage GrudgesScales GrudgesRealData BookSafe", "grudges", ["test_grudges.py"]),
     (r"^(Ledger|LedgerCircle|ChronLedger\w*)\.lua$", LEDGER + " BookSafe", "ledger", []),
     (r"^ChronWarpath\.lua$", "WarpathPage NewIn BookSafe", "warpath", []),
-    (r"^(ChronBattle\w*|Battle|BattleStats)\.lua$", "Battlegrounds BookSafe", "battlegrounds", []),
+    (r"^(ChronBattle\w*|Battle|BattleStats)\.lua$", "Battlegrounds BattlegroundsMapFrame BookSafe", "battlegrounds", []),
     (r"^HudBattle\.lua$", "BattleHUD Battlegrounds", "", []),
     (r"^BgProbe\.lua$|^DeedProbe\.lua$", "BgProbe Boot", "", []),
     (r"^(Replay|ReplayDraw|ReplayHud|ReplayPlan)\.lua$|^Art/replay/", "Boot", "",
