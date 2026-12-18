@@ -1,7 +1,7 @@
 Warpath changelog
 
 =====================================================================
-3.9.1-test1 (test build, not released)
+3.9.1-test2 (test build, not released)
 =====================================================================
 
 Includes 3.9.0.
@@ -13,8 +13,14 @@ Includes 3.9.0.
   "Interface action failed" message; Share waits until you're out of
   combat.
 - The panel's blocks drag, snap together and fade as they should.
+- A battleground match is recorded as won or lost by how it ended. A
+  /reload during a match could record a loss as a win, because the game
+  names a winner before the match is over.
 
-Your saved data: everything is kept; nothing new is saved.
+Your saved data: everything is kept. Once, when you next enter a
+battleground, an Arathi Basin match kept as a win that the other side
+won 2,000 to less is corrected to a loss, with its totals, streak and
+laurels. Summaries already shared with guildmates are left as they are.
 
 /reload is enough (no new files); the version shown changes after a
 full restart.

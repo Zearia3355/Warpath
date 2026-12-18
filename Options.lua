@@ -155,6 +155,7 @@ local NEW_IN = {
     "The Arathi Basin panel keeps working when you open the scoreboard.",
     "Inc, Help and Share timers post without an error.",
     "Its blocks drag, snap together and fade as they should.",
+    "A match is won or lost by its final score, even after a /reload.",
   } },
 }
 
