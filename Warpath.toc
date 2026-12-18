@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: |cffffd100Warpath|r
-## Notes: Your war, inked on the map. A battle haze where you and your guild fight, silver roads that gild to gold, today's footsteps, corpse runs and flights, multi-kills and feats, dangerous ground, kill screenshots, skulls and blades, enemy sightings, grudges, a shared guild war map, zone records and a chronicle of your campaigns.
+## Notes: Your war, written down: a book of your battlegrounds, dungeons, campaigns and grudges, shared with your guild and allies. Replays on the world map, battle haze, kill and death pins, enemy sightings and feats.
 ## Author: Joe + Claude
 ## Version: 3.9.0
 ## SavedVariables: WarpathGlobal
