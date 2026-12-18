@@ -151,6 +151,17 @@ All BLEND, drawn 1:1 on the book frame between the paper and the spine columns. 
 - `grudge-beam.tga` 512x512: the beam at 0, 5, 10 and 12 degrees, 300x128 at 0,128*i, pivot at the cell's centre.
 - Generator: tools/art/hero/gen_grudge_plate.py Art/book (engrave.py's burin, as the dungeon plates).
 
+## Battlegrounds charts (3.10, toggle r2, Joe 2026-12-18)
+
+All white on clear, 32-bit RLE, tinted in code (ChronBattleAB.lua).
+
+| file | size | what |
+|---|---|---|
+| hatch.tga | 512 x 512 | the bars' engraving: "/" every 4 px at 0..255, cross-hatch at 256..511 (the best), the dashed rule on row 300; repeats every 16 px (tools/art/hatch.py) |
+| hatch-dot.tga | 64 x 64 | the line view's dot, a hatched disc in a grey ring, shown at 5 px (tools/art/hatch_dot.py) |
+| relief-pointer.tga | 16 x 16 | the best figure's pointer, a hatched wedge (tools/art/relief_art.py) |
+| chart-kind.tga | 128 x 64 | the view chip's 12 px glyphs: bars (left cell), line and dots (right cell) (tools/art/chart_kind.py) |
+
 ## Not in this folder
 
 - The title plate and the red push buttons are the game's own (UIPanelButtonTemplate and today's plate): no art here.

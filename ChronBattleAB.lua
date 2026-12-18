@@ -726,7 +726,336 @@ local function SetLegend(e, col, a, text, x, y)
     Book.Box(e.sw, x, y - 9, x + 10, y)
     Set(e.fs, text) Put(e.fs, x + 16, y, "l")
     e.sw:Show() e.fs:Show()
+    -- (3.10 A) an engraved swatch where the key's chart is engraved
+    if e.eng then e.sw:Hide() BG.EngrSet(e.eng, x, y - 10, x + 11, y + 1, col) end
     return x + 16 + Wpx(e.fs) + 16
+end
+
+---------------------------------------------------------------------------
+-- 3.10 concept A, "Copperplate": a bar is engraved, not filled. A 1 px
+-- sepia ink outline round fine diagonal hatching in the result's ink
+-- (Art/book/hatch.tga, white, tinted here; tools/art/hatch.py), over a
+-- faint wash of the same ink; the best is cross-hatched. The axis is an
+-- engraved ruler: a double rule, a tick a column, a tall tick a new day,
+-- the average a dashed rule labelled at its right end.
+---------------------------------------------------------------------------
+local HATCH = "Interface\\AddOns\\Warpath\\Art\\book\\hatch"
+local SEPIA = { 66, 40, 20 }
+BG.SEPIA = SEPIA
+local function Rgb(t, col, a) t:SetVertexColor(col[1] / 255, col[2] / 255, col[3] / 255, a or 1) end
+-- one engraved box
+local function Engr(f, sub)
+    sub = sub or 3
+    local e = { wash = Solid(f, FADED, 0.2, sub), hatch = f:CreateTexture(nil, "ARTWORK", nil, sub + 1), ol = {} }
+    e.hatch:SetTexture(HATCH)
+    for i = 1, 4 do e.ol[i] = Solid(f, SEPIA, 0.95, sub + 2) end
+    return e
+end
+local function EngrHide(e) e.wash:Hide() e.hatch:Hide() for i = 1, 4 do e.ol[i]:Hide() end end
+local function EngrSet(e, x0, y0, x1, y1, col, cross)
+    x0, y0, x1, y1 = math.floor(x0 + 0.5), math.floor(y0 + 0.5), math.floor(x1 + 0.5), math.floor(y1 + 0.5)
+    if x1 - x0 < 2 or y1 - y0 < 2 then EngrHide(e) return end
+    e.wash:SetColorTexture(col[1] / 255, col[2] / 255, col[3] / 255, 0.16)
+    Book.Box(e.wash, x0, y0, x1, y1)
+    local u0, v0 = ((cross and 256 or 0) + x0 % 16) / 512, (y0 % 16) / 512
+    e.hatch:SetTexCoord(u0, u0 + math.min(240, x1 - x0) / 512, v0, v0 + math.min(240, y1 - y0) / 512)
+    Rgb(e.hatch, col, cross and 1 or 0.9)
+    Book.Box(e.hatch, x0, y0, x1, y1)
+    Book.Box(e.ol[1], x0, y0, x1, y0 + 1) Book.Box(e.ol[2], x0, y1 - 1, x1, y1)
+    Book.Box(e.ol[3], x0, y0, x0 + 1, y1) Book.Box(e.ol[4], x1 - 1, y0, x1, y1)
+    e.wash:Show() e.hatch:Show() for i = 1, 4 do e.ol[i]:Show() end
+end
+-- a dashed engraved rule x0..x1 on row y
+local function Dash(f)
+    local t = f:CreateTexture(nil, "ARTWORK", nil, 6)
+    t:SetTexture(HATCH)
+    return t
+end
+local function DashSet(t, x0, x1, y, col, a)
+    x0, x1 = math.floor(x0), math.floor(x1)
+    t:SetTexCoord(0, (x1 - x0) / 512, 300 / 512, 301 / 512)
+    Rgb(t, col or SEPIA, a or 0.9)
+    Book.Box(t, x0, y, x1, y + 1)
+    t:Show()
+end
+local function Tint(t, col, a) Rgb(t, col, a) end
+local function ResCol(res) return res == "won" and BG.GOOD or res == "lost" and BG.BAD or FADED end
+BG.Engr, BG.EngrSet, BG.EngrHide = Engr, EngrSet, EngrHide
+
+-- An engraved column chart over x0..x1 (cols: { parts = { {v, col}, ... },
+-- has, day?, trend? }). (3.10 A+C) The trend is C's ink line drawn over the
+-- columns (thin rotated strips), the best marked by C's engraved pointer
+-- with its figure beside it, the average said in the chart's label.
+local atan2 = math.atan2 or math.atan
+-- (toggle r2, Joe 05:55Z) C's vertical hatching under the line view's line,
+-- back on but light: a faded strip every 3 px at low strength, 2 px of
+-- clear paper under the line, no ink cuts, so the dots and the dashed
+-- average still read (false turns it off)
+local LINE_HATCH, HATCH_A, HATCH_GAP = true, 0.2, 3
+-- (toggle r2) each chart's own view switch: a small raised chip at the
+-- right end of its heading, showing the view a click turns it TO
+-- (Art/book/chart-kind.tga, white on clear, tinted: tools/art/chart_kind.py;
+-- left cell the bars glyph, right cell the line glyph)
+local KIND_ART = "Interface\\AddOns\\Warpath\\Art\\book\\chart-kind"
+local CHIP = { w = 18, h = 16, clear = 8 }
+local function Engraved(R)
+    local c = { sub = LG.Sub(R), r1 = Solid(R, SEPIA, 0.9, 5), r2 = Solid(R, SEPIA, 0.55, 5), boxes = {}, ticks = {}, segs = {}, halos = {}, dots = {}, hat = {}, avgD = Dash(R),
+        lbl = Str(R, "friz", 11, FADED), best = Str(R, "friz", 11, INK), ptr = R:CreateTexture(nil, "ARTWORK", nil, 7) }
+    c.ptr:SetTexture(Book.ART .. "relief-pointer")
+    -- the view chip: cardstock (6h: clickable things are raised), the
+    -- engraved glyph on it, and the hot frame over both
+    local under = CreateFrame("Frame", nil, R)
+    under:SetAllPoints(R)
+    under:SetFrameLevel(math.max(0, R:GetFrameLevel() - 1))
+    c.chip = BG.Raised(under)
+    c.glyph = R:CreateTexture(nil, "ARTWORK", nil, 7)
+    c.glyph:SetTexture(KIND_ART)
+    c.hot = LG.Hot(R, function(self)
+        LG.Tip(self.to == "line" and "Show as a line" or "Show as bars")
+        return true
+    end, function(self)
+        local st = BG.state
+        st.chartKind = type(st.chartKind) == "table" and st.chartKind or {}
+        st.chartKind[self.key] = self.to
+        Book.Sound("view")
+        ns.Chron.Render()
+    end)
+    c.hot:HookScript("OnEnter", function(self) c:Chip(true) Book.Sound("hover", self) end)
+    c.hot:HookScript("OnLeave", function() c:Chip(false) end)
+    -- the chip at rest or lifted (2 px, the kit's lit edge), the glyph with it
+    function c:Chip(lift)
+        local r = self.chipAt
+        if not r then return end
+        local d = lift and 2 or 0
+        self.chip:Set(r[1], r[2] - d, r[3], r[4] - d, lift)
+        local gx, gy = math.floor((r[1] + r[3]) / 2) - 6, math.floor((r[2] + r[4]) / 2) - 6 - d
+        Book.Box(self.glyph, gx, gy, gx + 12, gy + 12)
+        Tint(self.glyph, lift and RUBRIC or SEPIA, 1)
+    end
+    function c:Box(i, j)
+        local k = (i - 1) * 3 + j
+        self.boxes[k] = self.boxes[k] or Engr(R)
+        return self.boxes[k]
+    end
+    function c:Tick(i)
+        self.ticks[i] = self.ticks[i] or Solid(R, SEPIA, 0.8, 5)
+        return self.ticks[i]
+    end
+    -- a stretch of the line: an ink strip, rotated (no paper halo: Joe 18:48Z
+    -- saw it as a white outline)
+    function c:Seg(i, xa, ya, xb, yb)
+        self.segs[i] = self.segs[i] or Solid(R, INK, 0.95, 7)
+        self.halos[i] = self.halos[i] or Solid(R, BG.PAPER or { 236, 220, 180 }, 0.55, 6)
+        local dx, dy = xb - xa, yb - ya
+        local len = math.sqrt(dx * dx + dy * dy)
+        local mx, my = (xa + xb) / 2, (ya + yb) / 2
+        self.halos[i]:Hide()
+        for _, p in ipairs({ { self.segs[i], 1.2 } }) do   -- (Joe 00:57Z Dec 18: thinner)
+            local t, w = p[1], p[2]
+            Book.Box(t, mx - len / 2 - 0.5, my - w / 2, mx + len / 2 + 0.5, my + w / 2)
+            t:SetRotation(atan2(-dy, dx))
+            t:Show()
+        end
+    end
+    -- kind: "bars" (A's columns, no line) or "line" (C's ink line through
+    -- each point's own figure, a dot a point; no columns). Both: the ruler,
+    -- the dashed average, the best's pointer. (Joe 05:00Z Dec 18: a toggle)
+    function c:Set(title, cols, fmt, X, cw, x0, x1, y, h, bestWord, kind, key)
+        local line = kind == "line"
+        self.sub:SetShown(true)
+        -- the chip at the heading's right end, the heading's rule stopping
+        -- CHIP.clear short of it; its glyph is the view a click turns to
+        local cx1 = 986
+        self.chipAt = { cx1 - CHIP.w, y - 6 - CHIP.h / 2, cx1, y - 6 + CHIP.h / 2 }
+        self.sub:Set(title, 606, y, cx1 - CHIP.w - CHIP.clear)
+        self.chip:SetShown(true) self.glyph:Show()
+        self.glyph:SetTexCoord((line and 2 or 66) / 128, (line and 62 or 126) / 128, 2 / 64, 62 / 64)
+        self.hot.key, self.hot.to = key, line and "bars" or "line"
+        Book.Box(self.hot, self.chipAt[1], self.chipAt[2] - 2, self.chipAt[3], self.chipAt[4]) self.hot:Show()
+        self:Chip(false)
+        local y1 = y + 24 + h
+        Book.Box(self.r1, x0, y1, 986, y1 + 1) Book.Box(self.r2, x0, y1 + 2, 986, y1 + 3)
+        self.r1:Show() self.r2:Show()
+        local mx, sum, n, bi = 0, 0, 0, nil
+        for i, col in ipairs(cols) do
+            local tot = 0
+            for _, p in ipairs(col.parts) do tot = tot + p[1] end
+            col.tot = tot
+            if col.has then
+                sum, n = sum + (col.sum or tot), n + (col.cnt or 1)
+                if tot > mx then mx, bi = tot, i end
+            end
+        end
+        local nt = 0
+        for i, col in ipairs(cols) do
+            local x = X(i)
+            -- stacked from the running total, so a column's height is its whole figure
+            local yy, cum = y1, 0
+            for j = 1, 3 do
+                local p = col.parts[j]
+                cum = cum + (p and p[1] or 0)
+                local yt = mx > 0 and y1 - math.floor(h * cum / mx + 0.5) or y1
+                if not line and yy - yt >= 2 then
+                    EngrSet(self:Box(i, j), x - cw / 2, yt, x + cw / 2, yy + 1, p[2])
+                    yy = yt
+                elseif self.boxes[(i - 1) * 3 + j] then EngrHide(self.boxes[(i - 1) * 3 + j]) end
+            end
+            col.top = (line and col.trend and mx > 0) and math.floor(y1 - h * col.trend / mx - 3) or yy
+            -- the ruler: a tick a column, a tall one where a day (or week) starts
+            nt = nt + 1
+            local t = self:Tick(nt)
+            Book.Box(t, math.floor(x), y1 + 3, math.floor(x) + 1, y1 + 6) t:Show()
+            if col.day then
+                nt = nt + 1
+                local t2 = self:Tick(nt)
+                local bx = math.floor(col.day)
+                Book.Box(t2, bx, y1 + 3, bx + 1, y1 + 11) t2:Show()
+            end
+        end
+        for k, e in pairs(self.boxes) do if k > #cols * 3 then EngrHide(e) end end
+        for i = nt + 1, #self.ticks do self.ticks[i]:Hide() end
+        -- the trend: the line through each column's running average
+        local ns_ = 0
+        if mx > 0 then
+            local px, py
+            for i, col in ipairs(cols) do
+                if col.trend then
+                    local x, yy = X(i), y1 - h * col.trend / mx
+                    if px then ns_ = ns_ + 1 self:Seg(ns_, px, py, x, yy) end
+                    px, py = x, yy
+                end
+            end
+        end
+        for i = ns_ + 1, #self.segs do self.segs[i]:Hide() self.halos[i]:Hide() end
+        -- (line) C's engraver's ground: a 1 px strip every 3 px from just
+        -- under the line to the ruler
+        local nh = 0
+        if line and mx > 0 and LINE_HATCH then
+            local pts = {}
+            for i, col in ipairs(cols) do if col.trend then pts[#pts + 1] = { X(i), y1 - h * col.trend / mx } end end
+            if #pts >= 2 then
+                for x = pts[1][1], pts[#pts][1], HATCH_GAP do
+                    local ly = pts[#pts][2]
+                    for q = 1, #pts - 1 do
+                        local a, b = pts[q], pts[q + 1]
+                        if x >= a[1] and x <= b[1] then ly = b[1] == a[1] and a[2] or a[2] + (b[2] - a[2]) * (x - a[1]) / (b[1] - a[1]) break end
+                    end
+                    local ya = math.floor(ly + 0.6 + 2 + 0.5)
+                    if y1 - ya >= 1 then
+                        nh = nh + 1
+                        self.hat[nh] = self.hat[nh] or Solid(R, FADED, HATCH_A, 1)
+                        Book.Box(self.hat[nh], math.floor(x), ya, math.floor(x) + 1, y1) self.hat[nh]:Show()
+                    end
+                end
+            end
+        end
+        for i = nh + 1, #self.hat do self.hat[i]:Hide() end
+        -- (Joe 18:45Z) a small dot where the line crosses each column, in the
+        -- match's result ink (a week's: ink), C's engraved dot made smaller
+        local nd = 0
+        if mx > 0 then
+            for i, col in ipairs(cols) do
+                if col.trend then
+                    nd = nd + 1
+                    local d = self.dots[nd]
+                    if not d then d = R:CreateTexture(nil, "ARTWORK", nil, 7) d:SetTexture(Book.ART .. "hatch-dot") self.dots[nd] = d end
+                    local cc = col.res == "won" and BG.GOOD or col.res == "lost" and BG.BAD or col.res and FADED or INK
+                    d:SetVertexColor(cc[1] / 255, cc[2] / 255, cc[3] / 255, 1)
+                    local x, yy = X(i), y1 - h * col.trend / mx
+                    Book.Box(d, x - 2.5, yy - 2.5, x + 2.5, yy + 2.5) d:Show()
+                end
+            end
+        end
+        for i = nd + 1, #self.dots do self.dots[i]:Hide() end
+        -- the best: C's engraved pointer over its column, the figure beside it
+        local avg = n > 0 and fmt(math.floor(sum / n + 0.5)) or nil
+        -- (Joe 19:13Z) A's dashed average rule back, under the trend line
+        if n > 0 and mx > 0 then DashSet(self.avgD, x0, x1, math.floor(y1 - h * (sum / n) / mx), SEPIA, 0.9) else self.avgD:Hide() end
+        Set(self.lbl, avg and ("average %s"):format(avg) or "")
+        local lw = Wpx(self.lbl)
+        local la, lalign = 986, "r"
+        local b = bi and cols[bi]
+        self.ptr:SetShown(b ~= nil) self.best:SetShown(b ~= nil)
+        if b then
+            local bx = X(bi)
+            Tint(self.ptr, INK)
+            -- above its column, and above the line where it passes under the figure
+            local top = b.top
+            for i, col in ipairs(cols) do
+                if col.trend and math.abs(X(i) - bx) <= 70 then top = math.min(top, y1 - h * col.trend / mx - 2) end
+            end
+            local py = math.floor(math.max(y + 12, top - 11))
+            Book.Box(self.ptr, bx - 5, py, bx + 5, py + 9)
+            Set(self.best, ("%s %s"):format(bestWord, fmt(mx)))
+            local bw = Wpx(self.best)
+            local right = bx + 9 + bw <= 986
+            local tx = right and bx + 9 or bx - 9
+            Put(self.best, tx, py + 9, right and "l" or "r")
+            local b0, b1 = right and tx or tx - bw, right and tx + bw or tx
+            -- the average's label at the right, or the left when the best is there
+            if b1 > 986 - lw - 14 then la, lalign = 606, "l" end
+            if lalign == "l" and b0 < 606 + lw + 14 then la, lalign = 986, "r" end
+        end
+        -- (AD 05:59Z, S6) in line view the average's label keeps 4 px clear of
+        -- the line and its dots: take the side where the line runs lowest
+        if line and mx > 0 then
+            local pts = {}
+            for i, col in ipairs(cols) do if col.trend then pts[#pts + 1] = { X(i), y1 - h * col.trend / mx } end end
+            local function TopIn(xa, xb)   -- the line's highest point over xa..xb (dots 2.5 px)
+                local t = math.huge
+                for k, p in ipairs(pts) do
+                    if p[1] >= xa - 3 and p[1] <= xb + 3 then t = math.min(t, p[2] - 3) end
+                    local q = pts[k + 1]
+                    if q and q[1] > xa and p[1] < xb then
+                        local ax, bx_ = math.max(xa, p[1]), math.min(xb, q[1])
+                        for _, xx in ipairs({ ax, bx_ }) do
+                            t = math.min(t, p[2] + (q[2] - p[2]) * (xx - p[1]) / math.max(1, q[1] - p[1]) - 1)
+                        end
+                    end
+                end
+                return t
+            end
+            local base = y + 18 + 4
+            local function Room(side) if side == "l" then return TopIn(606, 606 + lw) - base end return TopIn(986 - lw, 986) - base end
+            local bestBox = b and { tx = nil } or nil
+            local rl, rr = Room("l"), Room("r")
+            -- keep the best's own side free, as before, unless only it is clear
+            local want = lalign
+            if Room(want) < 0 then
+                local other = want == "l" and "r" or "l"
+                local free = true
+                if b then
+                    local bw = Wpx(self.best)
+                    local bx = X(bi)
+                    local b0, b1 = bx - 9 - bw, bx + 9 + bw
+                    if other == "r" and b1 > 986 - lw - 14 then free = false end
+                    if other == "l" and b0 < 606 + lw + 14 then free = false end
+                end
+                if free and Room(other) >= 0 then want = other end
+            end
+            la, lalign = want == "l" and 606 or 986, want
+            if Room(want) < 0 then
+                -- neither side clear: lift the label above the line's top there
+                local ly = math.floor(math.min(y + 18, (want == "l" and TopIn(606, 606 + lw) or TopIn(986 - lw, 986)) - 4))
+                self.lbl:SetShown(avg ~= nil)
+                Put(self.lbl, la, math.max(y + 12, ly), lalign)
+                return y1
+            end
+        end
+        self.lbl:SetShown(avg ~= nil)
+        Put(self.lbl, la, y + 18, lalign)
+        return y1
+    end
+    function c:Hide()
+        self.sub:SetShown(false) self.chip:SetShown(false) self.glyph:Hide() self.hot:Hide() self.r1:Hide() self.r2:Hide() self.best:Hide() self.lbl:Hide() self.ptr:Hide()
+        for _, e in pairs(self.boxes) do EngrHide(e) end
+        for _, t in ipairs(self.ticks) do t:Hide() end
+        for i = 1, #self.segs do self.segs[i]:Hide() self.halos[i]:Hide() end
+        for _, d in ipairs(self.dots) do d:Hide() end
+        for _, t in ipairs(self.hat) do t:Hide() end
+        self.avgD:Hide()
+    end
+    return c
 end
 
 ---------------------------------------------------------------------------
@@ -744,6 +1073,9 @@ local GT = { top = 194, rule = 612 }
 -- Fields' top line to its foot; everything on it sits RT lower than it did
 -- on bare paper (where "Match by match" sat in the top margin)
 local RT, RPLATE = 82, { Book.TOP.body, 636 }
+-- (3.10 A+C) the per-match charts' rhythm: the first heading, a column's
+-- height, the air from a ruler to the next heading, the foot note
+local AC = { top = 188, ch = 44, air = 66, note = 42 }
 -- the basin's own inks (research notes: farmland, timber, forge, ore,
 -- leather), one a base, for the Tally's charts
 local BASE_INK = { ST = { 150, 66, 40 }, GM = { 168, 118, 18 }, BS = { 70, 74, 86 }, LM = { 86, 58, 34 }, FA = { 222, 198, 128 } }
@@ -766,58 +1098,14 @@ BG.TallyPick = Pick
 
 -- The tabs: the book's view tabs, hung from a printed rule (style guide 6c:
 -- a tab hangs from the table it switches), as My Lands' were.
-local function Tabs(L, onPick)
+local SPANS = { { "l10", "Last 10", "10" }, { "l30", "Last 30", "30" }, { "all", "All", "All" }, { "week", "By week", "Weekly" } }
+local function Tabs(L, onPick, at)
     local foot = BG.Frames().foot
     local fake = setmetatable({ frame = L, parent = L, buttons = {} }, getmetatable(foot))
-    local sw = fake:Switch(onPick, nil, #TABS)
+    local sw = fake:Switch(onPick, nil, at and #SPANS or #TABS)
     sw.at, sw.k = { CX, GT.rule, L, 96 }, 0.7
     sw.frame.btabs = nil
     return sw
-end
-
--- A trend: a figure's stem per match, on a baseline, its dot in the
--- result's ink (won good, lost bad), the best marked with its figure.
-local function Trend(R)
-    local t = { sub = LG.Sub(R), base = Solid(R, FADED, 0.5, 1), stems = {}, dots = {}, max = Str(R, "friz", 11, FADED),
-        avg = Solid(R, INK, 0.35, 1), avgL = Str(R, "friz", 11, FADED) }
-    for i = 1, 30 do t.stems[i] = Solid(R, FADED, 0.55, 2) t.dots[i] = Solid(R, RUBRIC, 1, 3) end
-    function t:Set(title, ms, key, fmt, X, y, h, r)
-        self.sub:SetShown(true) self.base:Show() self.max:Show()
-        self.sub:Set(title, 606, y, 986)
-        local y1 = y + 24 + h
-        Book.Box(self.base, 606, y1, 986, y1 + 1)
-        local mx, sum, n = 0, 0, 0
-        for _, m in ipairs(ms) do if m[key] then mx = math.max(mx, m[key]) sum = sum + m[key] n = n + 1 end end
-        for i = 1, #self.stems do
-            local m = ms[i]
-            local v = m and m[key]
-            local ok = v ~= nil and mx > 0
-            self.stems[i]:SetShown(ok) self.dots[i]:SetShown(ok)
-            if ok then
-                local x = X(i)
-                local yy = y1 - math.floor(h * v / mx)
-                Book.Box(self.stems[i], x, yy, x + 1, y1)
-                local col = m.res == "won" and BG.GOOD or m.res == "lost" and BG.BAD or FADED
-                self.dots[i]:SetColorTexture(col[1] / 255, col[2] / 255, col[3] / 255, 1)
-                Book.Box(self.dots[i], x - r + 0.5, yy - r, x + r + 0.5, yy + r)
-            end
-        end
-        -- the best and the average together over the chart (test13 B3: the
-        -- average under the baseline read as the next chart's)
-        Set(self.max, mx > 0 and ("best %s \194\183 average %s"):format(fmt(mx), fmt(math.floor(sum / math.max(1, n) + 0.5))) or "")
-        Put(self.max, 986, y + 18, "r")
-        self.avgL:Hide()
-        self.avg:SetShown(n > 0)
-        if n > 0 then
-            local ay = y1 - math.floor(h * (sum / n) / mx)
-            Book.Box(self.avg, 606, ay, 986, ay + 1)
-        end
-    end
-    function t:Hide()
-        self.sub:SetShown(false) self.base:Hide() self.max:Hide() self.avg:Hide() self.avgL:Hide()
-        for i = 1, #self.stems do self.stems[i]:Hide() self.dots[i]:Hide() end
-    end
-    return t
 end
 
 local V = {}   -- each tab: Build(L, R) -> view, Lay(view, list)
@@ -853,12 +1141,14 @@ V.basin = {
         for i = 1, 30 do v.cells[i] = Solid(R, RUBRIC) end
         v.lg = {}
         for i = 1, 3 do v.lg[i] = Legend(R) end
+
         v.old = Str(R, "gari", 13, FADED)
         v.trends = {}
-        for k = 1, 3 do v.trends[k] = Trend(R) end
+        for k = 1, 3 do v.trends[k] = Engraved(R) end
         v.days = {}
         for i = 1, 12 do v.days[i] = { rule = Solid(R, FADED, 0.7, 1), fs = Str(R, "friz", 11, FADED) } end
         v.note = Str(R, "gari", 13, FADED)
+        v.note2 = Str(R, "gari", 13, FADED)
         v.few = LG.Lines(R, 14, FADED)
         v.readNote = LG.Lines(v.sheet.over, 12, FADED)
         return v
@@ -963,84 +1253,233 @@ V.basin = {
         local fw, lw = order[1] and weeks[order[1]], order[#order] and weeks[order[#order]]
         Set(v.wkL[1], "green won, red lost") Put(v.wkL[1], 482, 540, "r")
         v.wkL[2]:Hide()
-        -- right: the latest 30, oldest at the left, one column a match
-        local ms = {}
-        for i = math.min(#list, 30), 1, -1 do ms[#ms + 1] = list[i] end
-        local n = #ms
+        -- right: match by match, at the span the bookmark tabs under the
+        -- plate pick (Last 10, Last 30, All, By week), oldest at the left.
+        -- (3.10 A+C) A's engraved columns, C's ink line as a trend over them,
+        -- C's pointer at the best; the Results today's squares with C's runs.
+        local span = state.span or "l30"
+        -- (toggle r2) each chart's own view: state.chartKind = { dmg, heal, kb }
+        if type(state.chartKind) ~= "table" then state.chartKind = { dmg = "bars", heal = "bars", kb = "bars" } end
+        local function KindOf(k) return state.chartKind[k] == "line" and "line" or "bars" end
+        local anyLine = KindOf("dmg") == "line" or KindOf("heal") == "line" or KindOf("kb") == "line"
+        local R0 = v.fr
+        local week = span == "week"
         local x0, x1 = 606, 986
-        local step = (x1 - x0) / math.max(n, 12)
+        local cols = {}
+        local chrono = {}
+        local cap = span == "l10" and 10 or span == "l30" and 30 or #list
+        for i = math.min(#list, cap), 1, -1 do chrono[#chrono + 1] = list[i] end
+        if week then
+            chrono = {}
+            for i = #list, 1, -1 do chrono[#chrono + 1] = list[i] end
+            local byWk = {}
+            for _, m in ipairs(chrono) do
+                local wk = math.floor(((m.at or 0) - 345600) / 604800)
+                local e = byWk[wk]
+                if not e then e = { ms = {}, at = wk * 604800 + 345600 } byWk[wk] = e cols[#cols + 1] = e end
+                e.ms[#e.ms + 1] = m
+            end
+            while #cols > 26 do table.remove(cols, 1) end
+        else
+            for _, m in ipairs(chrono) do cols[#cols + 1] = { ms = { m }, at = m.at, m = m } end
+        end
+        local n = #cols
+        local step = (x1 - x0) / math.max(n, week and 4 or 12)
+        local cw = week and math.floor(step * 0.62) or math.max(3, math.min(math.floor(step) - 3, math.floor(step * 0.72)))
         local function X(i) return math.floor(x0 + (i - 1) * step + step / 2) end
-        -- 1. results: a square a match, won in the good ink
-        v.s1:Set("Results", 606, 100 + RT, 986)
-        for i, e in ipairs(v.cells) do
-            local m = ms[i]
-            e:SetShown(m ~= nil)
-            if m then
-                local col = m.res == "won" and BG.GOOD or m.res == "lost" and BG.BAD or BG.TRACK
-                e:SetColorTexture(col[1] / 255, col[2] / 255, col[3] / 255, m.res == "left" and 0.4 or 0.9)
-                local x = X(i)
-                local w = math.max(4, math.floor(step) - 4)
-                Book.Box(e, x - w / 2, 116 + RT, x + w / 2, 134 + RT)
+        -- a tall tick where a new day starts (a week: every column is one)
+        local last
+        for i, c in ipairs(cols) do
+            local day = week and c.at or date("%Y%m%d", c.at)
+            c.day = (i > 1 and (week or day ~= last)) and math.floor(X(i) - step / 2) or nil
+            c.newDay = i == 1 or week or day ~= last
+            last = day
+        end
+        -- 1. results: today's square a match (a week: its won, lost and
+        -- left-early parts side by side), the key on the heading's line
+        local RY = 100 + RT
+        local lgW = 0
+        do
+            local lx = SetLegend(v.lg[1], BG.GOOD, 0.9, "won", 0, RY)
+            lx = SetLegend(v.lg[2], BG.BAD, 0.9, "lost", lx, RY)
+            lgW = SetLegend(v.lg[3], BG.TRACK, 0.4, "left early", lx, RY) - 16
+            lx = SetLegend(v.lg[1], BG.GOOD, 0.9, "won", 986 - lgW, RY)
+            lx = SetLegend(v.lg[2], BG.BAD, 0.9, "lost", lx, RY)
+            SetLegend(v.lg[3], BG.TRACK, 0.4, "left early", lx, RY)
+        end
+        v.s1:Set(week and "Results, week by week" or "Results", 606, RY, 986 - lgW - 14)
+        local function Cell(i)
+            v.cells[i] = v.cells[i] or Solid(R0, RUBRIC)
+            return v.cells[i]
+        end
+        local function Paint(t, res)
+            local col = res == "won" and BG.GOOD or res == "lost" and BG.BAD or BG.TRACK
+            t:SetColorTexture(col[1] / 255, col[2] / 255, col[3] / 255, res == "left" and 0.4 or 0.9)
+        end
+        v.wkN = v.wkN or {}
+        v.runB = v.runB or {}
+        v.runL = v.runL or {}
+        local ci, nb, nl = 0, 0, 0
+        local sq = week and cw or math.max(4, math.floor(step) - 4)
+        local sy0, sy1 = 116 + RT, 134 + RT
+        for i, c in ipairs(cols) do
+            local x = X(i)
+            if week then
+                local w, l, o = 0, 0, 0
+                for _, m in ipairs(c.ms) do if m.res == "won" then w = w + 1 elseif m.res == "lost" then l = l + 1 else o = o + 1 end end
+                local tot = math.max(1, w + l + o)
+                local xa = x - sq / 2
+                for _, p in ipairs({ { w, "won" }, { l, "lost" }, { o, "left" } }) do
+                    if p[1] > 0 then
+                        ci = ci + 1
+                        local t = Cell(ci)
+                        local xb = math.floor(xa + sq * p[1] / tot + 0.5)
+                        Paint(t, p[2])
+                        Book.Box(t, math.floor(xa), sy0, xb - 1, sy1) t:Show()
+                        xa = xb
+                    end
+                end
+                v.wkN[i] = v.wkN[i] or Str(R0, "friz", 11, FADED)
+                Set(v.wkN[i], ("%d of %d won"):format(w, w + l + o))
+                Put(v.wkN[i], x, 150 + RT, "m") v.wkN[i]:Show()
+            else
+                ci = ci + 1
+                local t = Cell(ci)
+                Paint(t, c.m.res)
+                Book.Box(t, x - sq / 2, sy0, x + sq / 2, sy1) t:Show()
             end
         end
-        local lx = SetLegend(v.lg[1], BG.GOOD, 0.9, "won", 606, 156 + RT)
-        lx = SetLegend(v.lg[2], BG.BAD, 0.9, "lost", lx, 156 + RT)
-        SetLegend(v.lg[3], BG.TRACK, 0.4, "left early", lx, 156 + RT)
-        -- 2-4. damage, healing, killing blows: a stem a match, its dot in the
-        -- result's ink; the same columns as the squares above
+        for i = ci + 1, #v.cells do v.cells[i]:Hide() end
+        for i = (week and n or 0) + 1, #v.wkN do v.wkN[i]:Hide() end
+        -- C's runs: three or more of a result in a row bracketed and named,
+        -- one form for every label (art director): "4 lost in a row" if all
+        -- fit 12 px apart, else "4 lost" for all; a label that still can't
+        -- fit drops to a second line
+        if not week then
+            local runs = {}
+            local i = 1
+            while i <= n do
+                local res = cols[i].m.res
+                local j = i
+                while j < n and cols[j + 1].m.res == res do j = j + 1 end
+                if j - i + 1 >= 3 and (res == "won" or res == "lost") then
+                    runs[#runs + 1] = { a = math.floor(X(i) - sq / 2), b = math.floor(X(j) + sq / 2), k = j - i + 1, res = res }
+                end
+                i = j + 1
+            end
+            for _, r in ipairs(runs) do
+                local by = sy1 + 4
+                for _, q in ipairs({ { r.a, by, r.b, by + 1 }, { r.a, by - 3, r.a + 1, by + 1 }, { r.b - 1, by - 3, r.b, by + 1 } }) do
+                    nb = nb + 1
+                    v.runB[nb] = v.runB[nb] or Solid(R0, SEPIA, 0.75, 2)
+                    Book.Box(v.runB[nb], q[1], q[2], q[3], q[4]) v.runB[nb]:Show()
+                end
+                nl = nl + 1
+                v.runL[nl] = v.runL[nl] or Str(R0, "friz", 11, INK)
+                r.fs = v.runL[nl]
+                Book.Color(r.fs, r.res == "won" and BG.GOOD or BG.BAD)
+            end
+            local function Try(fmt, stagger)
+                local lastR = { -999, -999 }
+                for _, r in ipairs(runs) do
+                    Set(r.fs, fmt:format(r.k, r.res))
+                    local w = Wpx(r.fs)
+                    local placed = false
+                    for line = 1, stagger and 2 or 1 do
+                        local lx = math.max(x0, lastR[line] + 12, math.min(x1 - w, (r.a + r.b) / 2 - w / 2))
+                        if lx <= r.b - 12 and lx + w <= x1 then r.x, r.line, lastR[line], placed = lx, line, lx + w, true break end
+                    end
+                    if not placed then return false end
+                end
+                return true
+            end
+            local ok = Try("%d %s in a row") or Try("%d %s") or Try("%d %s", true)
+            for _, r in ipairs(runs) do
+                r.fs:SetShown(ok)
+                if ok then Put(r.fs, r.x, 153 + RT + (r.line - 1) * 14, "l") end
+            end
+        end
+        for i = nb + 1, #v.runB do v.runB[i]:Hide() end
+        for i = nl + 1, #v.runL do v.runL[i]:Hide() end
+        -- 2-4. damage, healing, killing blows: a hatched column a match (a
+        -- week: its average a match, the won matches' part green, the lost
+        -- part rubric); or (toggle) C's line through each match's figure
         local series = {
             { "Damage", "dmg", function(x) return BG.K(x) end },
             { "Healing", "heal", function(x) return BG.K(x) end },
             { "Killing blows", "kb", function(x) return tostring(x) end },
         }
-        local top, gap = 190 + RT, 106
-        -- (test13 B3) one or two matches with figures make no chart: a dot on
-        -- an empty axis read as broken. Until three, the page says so.
+        local top, ch = AC.top + RT, AC.ch
+        local gap = ch + AC.air
         local withFig = 0
-        for _, m in ipairs(ms) do if m.kb then withFig = withFig + 1 end end
+        for _, m in ipairs(chrono) do if m.kb then withFig = withFig + 1 end end
         local charted = withFig >= 3
         if charted then v.few:Hide() end
+        local yb
         for k, sr in ipairs(series) do
             if charted then
-                v.trends[k]:Set(sr[1], ms, sr[2], sr[3], X, top + (k - 1) * gap, 66, math.max(2, math.min(4, math.floor(step / 4))))
+                local cs = {}
+                for i, c in ipairs(cols) do
+                    local pw, pl, po, cnt = 0, 0, 0, 0
+                    for _, m in ipairs(c.ms) do
+                        local val = m[sr[2]]
+                        if val then
+                            cnt = cnt + 1
+                            if m.res == "won" then pw = pw + val elseif m.res == "lost" then pl = pl + val else po = po + val end
+                        end
+                    end
+                    local d = week and math.max(1, cnt) or 1
+                    cs[i] = { has = cnt > 0, day = c.day, sum = pw + pl + po, cnt = cnt,
+                        parts = { { pw / d, BG.GOOD }, { pl / d, BG.BAD }, { po / d, FADED } } }
+                    -- (toggle) the line view's line: each match's own figure (a
+                    -- week: its average a match); the bars view has none
+                    if KindOf(sr[2]) == "line" then
+                        if week then cs[i].trend = cnt > 0 and (pw + pl + po) / cnt or nil
+                        elseif c.m[sr[2]] then cs[i].trend = c.m[sr[2]] cs[i].res = c.m.res or "left" end
+                    end
+                end
+                yb = v.trends[k]:Set(sr[1], cs, sr[3], X, cw, x0, x1, top + (k - 1) * gap, ch, week and "best week" or "best", KindOf(sr[2]), sr[2])
             else v.trends[k]:Hide() end
         end
         if not charted then
             v.few:Set(("Damage, healing and killing blows are charted here match by match once three matches have the scoreboard's figures. So far: %s."):format(
                 withFig == 0 and "none" or ns.NumberWord(withFig)), 606, top, 380, 18, "l")
             for _, e in ipairs(v.days) do e.rule:Hide() e.fs:Hide() end
-            Set(v.note, (BG.Words() and "The latest %s, all players added, oldest at the left." or "Your latest %s, oldest at the left."):format(
-                BG.Plural(n, "match", "matches")))
-            Put(v.note, 606, top + 64, "l")
-            return top + 64 + 18   -- the plate ends under the note
+            Set(v.note, "") v.note2:Hide()
+            return top + 64 + 18
         end
-        -- the days under the columns: a faint rule where a new day starts
-        local yb = top + 2 * gap + 24 + 66 + 1
-        local d, last = 0, nil
-        local lastLabelX = -999
-        for i, m in ipairs(ms) do
-            local day = date("%Y%m%d", m.at)
-            if day ~= last then
+        -- the ruler's day (week) labels under the last chart
+        local lastEnd, d = -999, 0
+        for i, c in ipairs(cols) do
+            if c.newDay then
                 d = d + 1
                 local e = v.days[d]
-                if e then
-                    local x = i == 1 and x0 or math.floor(X(i) - step / 2)
-                    Book.Box(e.rule, x, yb, x + 1, yb + 7)
-                    e.rule:SetShown(i > 1)
-                    Set(e.fs, BG.Day(m.at))
-                    local show = x - lastLabelX >= Wpx(e.fs) + 12 and x + Wpx(e.fs) <= x1 - 70
-                    e.fs:SetShown(show)
-                    if show then Put(e.fs, x + (i == 1 and 0 or 3), yb + 20, "l") lastLabelX = x end
-                end
-                last = day
+                if not e then e = { rule = Solid(R0, FADED, 0.7, 1), fs = Str(R0, "friz", 11, FADED) } v.days[d] = e end
+                e.rule:Hide()
+                local x = week and (X(i) - cw / 2) or (i == 1 and x0 or math.floor(X(i) - step / 2) + 3)
+                Set(e.fs, week and BG.Day(c.ms[1].at) or BG.Day(c.at))
+                local show = x >= lastEnd + 10 and x + Wpx(e.fs) <= 986
+                e.fs:SetShown(show)
+                if show then Put(e.fs, x, yb + 24, "l") lastEnd = x + Wpx(e.fs) end
             end
         end
         for i = d + 1, #v.days do v.days[i].rule:Hide() v.days[i].fs:Hide() end
         local W = BG.Words()
-        Set(v.note, W and ("The latest %s, all players added, oldest at the left."):format(BG.Plural(n, "match", "matches"))
-            or ("Your latest %s, oldest at the left. A tick where a new day starts."):format(BG.Plural(n, "match", "matches")))
-        Put(v.note, 606, yb + 46, "l")
-        return yb + 46 + 18
+        local what = week and ("%s, %s a week: its average a match"):format(BG.Plural(#chrono, "match", "matches"), anyLine and (KindOf("dmg") == "line" and KindOf("heal") == "line" and KindOf("kb") == "line" and "a point" or "one mark") or "a column")
+            or (span == "all" and ("All %s"):format(BG.Plural(n, "match", "matches")))
+            or (W and ("The latest %s, all players added"):format(BG.Plural(n, "match", "matches")) or ("Your latest %s"):format(BG.Plural(n, "match", "matches")))
+        Set(v.note, what .. ", oldest at the left.")
+        Put(v.note, 606, yb + AC.note, "l")
+        -- (toggle) the second line says what the line is; bars have none
+        if anyLine then
+            Set(v.note2, week and "The line: each week's average a match." or "The line: each match's figure.")
+            Put(v.note2, 606, yb + AC.note + 17, "l") v.note2:Show()
+            return yb + AC.note + 17 + 14
+        end
+        -- the plate keeps the line's height, so the tab row doesn't jump
+        -- under the pointer when the kind is switched
+        v.note2:Hide()
+        return yb + AC.note + 17 + 14
     end,
 }
 
@@ -1299,6 +1738,11 @@ V.times = {
         for h = 1, 24 do v.cols[h] = Solid(R, FADED, 0.55, 2) v.wcols[h] = Solid(R, BG.GOOD, 0.95, 3) end
         for i = 1, 5 do v.ticks[i] = Str(R, "friz", 11, FADED) end
         v.base = Solid(R, FADED, 0.5, 1)
+        -- (3.10 A) engraved: the hours' and the days' won and lost parts, the ruler
+        v.hE, v.dE, v.hT = {}, {}, {}
+        for h = 1, 24 do v.hE[h] = { Engr(R), Engr(R) } v.hT[h] = Solid(R, SEPIA, 0.8, 5) end
+        for i = 1, 7 do v.dE[i] = { Engr(R), Engr(R) } end
+        v.base2 = Solid(R, SEPIA, 0.55, 5)
         return v
     end,
     Lay = function(v, list)
@@ -1352,7 +1796,23 @@ V.times = {
             counts[i] = { n, w }
             max = math.max(max, n)
         end
-        for i = 1, 7 do SetBar(v.days[i], DAYS[i], counts[i][1], counts[i][2], max, 302 + RT + (i - 1) * 24) end
+        local dBest = 0
+        for i = 1, 7 do dBest = math.max(dBest, counts[i][1]) end
+        for i = 1, 7 do
+            -- (3.10 A+C) a row every 27 px: the bars get the per-match charts' air
+            local y = 302 + RT + (i - 1) * 27
+            local e = v.days[i]
+            SetBar(e, DAYS[i], counts[i][1], counts[i][2], max, y)
+            e.fill:Hide() e.won:Hide()
+            e.track:SetColorTexture(SEPIA[1] / 255, SEPIA[2] / 255, SEPIA[3] / 255, 0.08)
+            Book.Box(e.track, BAR.x0, y - 11, BAR.x1, y + 1)
+            local n, w = counts[i][1], counts[i][2]
+            local W = max > 0 and math.floor((BAR.x1 - BAR.x0) * n / max + 0.5) or 0
+            local ww = n > 0 and math.floor(W * w / n + 0.5) or 0
+            local best = n > 0 and n == dBest
+            if ww >= 2 then EngrSet(v.dE[i][1], BAR.x0, y - 11, BAR.x0 + ww + (ww < W and 1 or 0), y + 1, BG.GOOD, best) else EngrHide(v.dE[i][1]) end
+            if W - ww >= 2 then EngrSet(v.dE[i][2], BAR.x0 + ww, y - 11, BAR.x0 + W, y + 1, BG.BAD, best) else EngrHide(v.dE[i][2]) end
+        end
         v.s4:Set("Hour by hour", 606, 100 + RT, 986)
         local hn, hw, hm = {}, {}, 1
         for h = 0, 23 do hn[h], hw[h] = 0, 0 end
@@ -1365,23 +1825,29 @@ V.times = {
             end
         end
         local cy1, ch, cw = 206 + RT, 80, 15
+        -- the engraved ruler: a double rule, a tick an hour, a tall one each six
+        v.base:SetColorTexture(SEPIA[1] / 255, SEPIA[2] / 255, SEPIA[3] / 255, 0.9)
         Book.Box(v.base, 606, cy1, 606 + 24 * cw - 2, cy1 + 1)
+        Book.Box(v.base2, 606, cy1 + 2, 606 + 24 * cw - 2, cy1 + 3) v.base2:Show()
         for h = 0, 23 do
             local x = 606 + h * cw
             local a = math.floor(ch * hn[h] / hm)
             local b = math.floor(ch * hw[h] / hm)
-            v.cols[h + 1]:SetShown(a > 0) v.wcols[h + 1]:SetShown(b > 0)
-            if a > 0 then Book.Box(v.cols[h + 1], x, cy1 - a, x + cw - 3, cy1) end
-            if b > 0 then Book.Box(v.wcols[h + 1], x, cy1 - b, x + cw - 3, cy1) end
+            v.cols[h + 1]:Hide() v.wcols[h + 1]:Hide()
+            local best = hn[h] > 0 and hn[h] == hm
+            if b >= 2 then EngrSet(v.hE[h + 1][1], x, cy1 - b, x + cw - 3, cy1 + 1, BG.GOOD, best) else EngrHide(v.hE[h + 1][1]) end
+            if a - b >= 2 then EngrSet(v.hE[h + 1][2], x, cy1 - a, x + cw - 3, cy1 - b + (b >= 2 and 1 or 1), BG.BAD, best) else EngrHide(v.hE[h + 1][2]) end
+            local tx = math.floor(x + (cw - 3) / 2)
+            Book.Box(v.hT[h + 1], tx, cy1 + 3, tx + 1, cy1 + (h % 6 == 0 and 10 or 6)) v.hT[h + 1]:Show()
         end
         for i, h in ipairs({ 0, 6, 12, 18, 23 }) do
             Set(v.ticks[i], h == 23 and "11 pm" or h == 0 and "midnight" or h == 12 and "noon" or (h < 12 and (h .. " am") or ((h - 12) .. " pm")))
             Put(v.ticks[i], 606 + h * cw + (cw - 3) / 2, cy1 + 18, i == 1 and "l" or i == 5 and "r" or "m")
             if i == 1 then Put(v.ticks[i], 606, cy1 + 18, "l") elseif i == 5 then Put(v.ticks[i], 606 + 24 * cw - 3, cy1 + 18, "r") end
         end
-        Set(v.note2, "By your own clock. Green: the matches you won.")
-        Put(v.note2, 606, 486 + RT, "l")
-        return 486 + RT + 18
+        Set(v.note2, "By your own clock. Hatched green won, rubric lost; crossed, the busiest.")
+        Put(v.note2, 606, 496 + RT, "l")
+        return 496 + RT + 18
     end,
     title = "When you fight",
 }
@@ -1617,6 +2083,9 @@ local function BuildT(F)
     under:SetAllPoints(R)
     under:SetFrameLevel(math.max(0, R:GetFrameLevel() - 1))
     T.rplate = Book.Plate(under, BG.RAISED)
+    -- (3.10 A) the timescale: bookmark tabs hung from the plate's foot (6g),
+    -- the Tally's own tab component
+    T.span = Tabs(R, function(i) state.span = SPANS[i][1] Book.Sound("view") ns.Chron.Render() end, true)
     for _, tb in ipairs(TABS) do
         local fl, fr = CreateFrame("Frame", nil, L), CreateFrame("Frame", nil, R)
         fl:SetAllPoints(L) fr:SetAllPoints(R)
@@ -1644,6 +2113,15 @@ local function RenderT(F)
     local foot = V[key].Lay(T.views[key], list)
     T.rplate:SetShown(plate)
     if plate then T.rplate:Column(RPLATE[1], foot and math.min(RPLATE[2], foot) or RPLATE[2], "R") end
+    if key == "basin" and plate then
+        local fy = foot and math.min(RPLATE[2], foot) or RPLATE[2]
+        -- (toggle r2, Joe 05:55Z) the Bars · Line tabs are gone (each chart has
+        -- its own chip), so the timescale has its full labels back, as A had
+        local sl, sc = {}, 2
+        for i, sp in ipairs(SPANS) do sl[i] = sp[2] if sp[1] == (state.span or "l30") then sc = i end end
+        T.span.at = { RCX, fy, F.R, 590 }
+        T.span:Set(sl, sc)
+    else T.span:Hide() end
 end
 
 BG.spreads.ABT = { Build = BuildT, Render = RenderT }

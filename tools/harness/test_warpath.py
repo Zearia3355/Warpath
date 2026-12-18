@@ -8091,7 +8091,11 @@ class ArtTextures(unittest.TestCase):
             # 3.10 the shut cover (Joe's own target art composited, stylist/310-cover/r13; Joe 2026-12-18)
             "cover.tga": (512, 1024),
             # 3.10 matte grosgrain ribbon bookmarks (stylist/310-cover/r5/ribbons; Joe 2026-12-18)
-            "ribbons.tga": (128, 128)}
+            "ribbons.tga": (128, 128),
+            # 3.10 Battlegrounds charts, toggle r2 (Joe 2026-12-18 06:00Z; tools/art/hatch.py, hatch_dot.py,
+            # relief_art.py, chart_kind.py): the bars' engraving, the line's dots, the best's pointer, the view chip's glyphs
+            "hatch.tga": (512, 512), "hatch-dot.tga": (64, 64), "relief-pointer.tga": (16, 16),
+            "chart-kind.tga": (128, 64)}
     # repo-only: the kit's build sheet, left out by .pkgmeta and tools/install.ps1
     DOCS = {"MANIFEST.md"}
     # 3.9.0 Settings section emblems (stylist, st-* MOD + ADD pairs): 24-bit, RLE, 128 px with the art in the top-left 96
@@ -11348,6 +11352,152 @@ class Battlegrounds(unittest.TestCase):
         card = wow.eval("ns.ChronBattle.P1.cards[2].card.tone.__color[1]") if wow.eval("ns.ChronBattle.P1") else None
         wow.run("ns.ChronBattle.RAISED.sheet = 'page' ns.ChronBattle.RAISED.sheetStock = 0 ns.Chron.Render()")
         self.assertIsNone(wow.H.errors)
+
+    # -- 3.10 charts: a Bars / Line chip per chart (Joe 06:00Z Dec 18, toggle r2)
+    def charts(self, n=8):
+        """A Battlegrounds book with n Arathi matches whose figures differ.
+        Damage runs high at its newest (right) end, where the average's
+        label sits, and crests in the middle, so its line view needs the
+        label's 4 px rule (art director 05:59Z)."""
+        wow = self.boot()
+        for i in range(n):
+            self.match(wow, won=i % 3 != 1)
+        wow.run("(function() local m = ns.Battle.Store().matches for i, x in ipairs(m) do "
+                "x.dmg = (i == #m and 80000) or (i <= 2 and 79800 + i * 50) or 20000 + (i * 7919) % 31000 "
+                "x.heal = 1000 + (i * 3571) % 9000 x.kb = (i * 5) % 9 end end)()")
+        self.book(wow)
+        wow.run("ns.ChronBattle.Open('ABT') ns.Chron.Render()")
+        return wow
+
+    TR = "ns.ChronBattle.PABT.views.basin.trends"
+    KEYS = ("dmg", "heal", "kb")
+
+    def test_each_chart_has_its_own_bars_or_line_chip(self):
+        wow = self.charts()
+        T = self.TR
+        st = "ns.ChronBattle.state.chartKind"
+        self.assertEqual([wow.eval(f"{st}.{k}") for k in self.KEYS], ["bars"] * 3)   # bars by default
+        wow.run("__H.tip = {} GameTooltip.SetText = function(self, t) table.insert(__H.tip, t) end "
+                "GameTooltip.AddLine = function(self, t) table.insert(__H.tip, t) end")
+        for k, key in enumerate(self.KEYS, 1):
+            with self.subTest(chart=key):
+                hot = wow.eval(f"{T}[{k}].hot")
+                self.assertTrue(wow.eval(f"{T}[{k}].glyph:IsShown()"))
+                self.assertEqual((wow.eval(f"{T}[{k}].hot.key"), wow.eval(f"{T}[{k}].hot.to")), (key, "line"))
+                # the glyph shows the view a click turns to: the line cell while bars show
+                self.assertEqual(wow.eval(f"select(1, {T}[{k}].glyph:GetTexCoord())"), 66 / 128)
+                wow.run("__H.tip = {}")
+                wow.call(hot.GetScript(hot, "OnEnter"), hot)
+                self.assertEqual(wow.eval("__H.tip[1]"), "Show as a line")
+                wow.call(hot.GetScript(hot, "OnLeave"), hot)
+        # one chart switched leaves the other two as they were
+        hot = wow.eval(f"{T}[2].hot")
+        wow.call(hot.GetScript(hot, "OnClick"), hot)
+        self.assertEqual([wow.eval(f"{st}.{k}") for k in self.KEYS], ["bars", "line", "bars"])
+        self.assertEqual(wow.eval(f"{T}[2].hot.to"), "bars")
+        self.assertEqual(wow.eval(f"select(1, {T}[2].glyph:GetTexCoord())"), 2 / 128)
+        dots = lambda k: wow.eval(f"(function() local n = 0 for _, d in ipairs({T}[{k}].dots) do if d:IsShown() then n = n + 1 end end return n end)()")
+        boxes = lambda k: wow.eval(f"(function() local n = 0 for _, e in pairs({T}[{k}].boxes) do if e.hatch:IsShown() then n = n + 1 end end return n end)()")
+        self.assertEqual(dots(2), 8)              # a dot a match on the line
+        self.assertEqual(boxes(2), 0)             # and no columns
+        self.assertEqual(dots(1), 0)
+        self.assertGreater(boxes(1), 0)
+        self.assertTrue(wow.eval("ns.ChronBattle.PABT.views.basin.note2:IsShown()"))   # "The line: ..."
+        # the tooltip names the way back
+        wow.run("__H.tip = {}")
+        wow.call(hot.GetScript(hot, "OnEnter"), hot)
+        self.assertEqual(wow.eval("__H.tip[1]"), "Show as bars")
+        # back to bars: the line's foot note goes with it
+        wow.call(hot.GetScript(hot, "OnClick"), hot)
+        self.assertEqual(wow.eval(f"{st}.heal"), "bars")
+        self.assertFalse(wow.eval("ns.ChronBattle.PABT.views.basin.note2:IsShown()"))
+        # hover lifts the chip 2 px and turns its glyph rubric; leave sets it down
+        y = lambda: wow.eval(f"select(5, {T}[1].glyph:GetPoint())")
+        y0, hot = y(), wow.eval(f"{T}[1].hot")
+        wow.call(hot.GetScript(hot, "OnEnter"), hot)
+        self.assertAlmostEqual(y() - y0, 2 / 1.2, places=3)
+        wow.call(hot.GetScript(hot, "OnLeave"), hot)
+        self.assertEqual(y(), y0)
+        self.assertIsNone(wow.eval("WarpathGlobal.bookErrors"))
+        self.assertIsNone(wow.H.errors)
+
+    def test_a_bad_chart_kind_falls_back_to_bars(self):
+        wow = self.charts()
+        for bad in ("'line'", "7", "{ dmg = 'pie', heal = true }"):
+            with self.subTest(bad=bad):
+                wow.run(f"ns.ChronBattle.state.chartKind = {bad} ns.Chron.Render()")
+                self.assertIsNone(wow.H.errors)
+                for k in (1, 2, 3):
+                    self.assertEqual(wow.eval(f"{self.TR}[{k}].hot.to"), "line")    # drawn as bars
+        self.assertIsNone(wow.eval("WarpathGlobal.bookErrors"))
+
+    def test_the_timescale_tabs_pick_the_span(self):
+        wow = self.charts(n=12)
+        S = "ns.ChronBattle.PABT.span"
+        self.assertIsNone(wow.eval("ns.ChronBattle.state.span"))          # Last 30 by default
+        self.assertEqual([wow.eval(f"{S}.halves[{i}].label:GetText()") for i in range(1, 5)],
+                         ["Last 10", "Last 30", "All", "By week"])     # full labels back (toggle r2)
+        wow.run("ns.ChronBattle.state.chartKind = { dmg = 'line', heal = 'bars', kb = 'line' }")
+        dots = f"(function() local n = 0 for _, d in ipairs({self.TR}[1].dots) do if d:IsShown() then n = n + 1 end end return n end)()"
+        for i, (span, cols) in enumerate((("l10", 10), ("l30", 12), ("all", 12), ("week", None)), 1):
+            with self.subTest(span=span):
+                h = wow.eval(f"{S}.halves[{i}]")
+                wow.call(h.GetScript(h, "OnClick"), h)
+                self.assertEqual(wow.eval("ns.ChronBattle.state.span"), span)
+                self.assertIsNone(wow.H.errors)
+                n = wow.eval(dots)
+                if cols:
+                    self.assertEqual(n, cols)               # a dot a match on Damage's line
+                else:
+                    self.assertGreaterEqual(n, 1)
+                    self.assertLess(n, 12)                  # By week: a dot a week
+        self.assertIsNone(wow.eval("WarpathGlobal.bookErrors"))
+
+    def test_chart_labels_keep_clear_of_the_chip_the_line_and_each_other(self):
+        """S6 at the charts (art director 05:59Z): the heading's rule stops
+        CHIP.clear short of the chip; the average's label keeps 4 px off the
+        line's dots and off the chip, and never meets the best's label."""
+        wow = self.charts(n=14)
+        wow.run(r"""__rect = function(t)
+            local _, _, _, x, y = t:GetPoint(1)
+            local x0, y0 = x * 1.2 + ns.Book.OX, -y * 1.2 + ns.Book.OY
+            return { x0, y0, x0 + t:GetWidth() * 1.2, y0 + t:GetHeight() * 1.2 } end
+        __text = function(fs)
+            local w = ns.Book.Wpx(fs)
+            local a = fs.bpx * (ns.Book.ASC[fs.bface] or 0.875)
+            local x0 = fs.bx - ((fs:GetJustifyH() == "RIGHT") and w or 0)
+            return { x0, fs.by - a, x0 + w, fs.by } end""")
+        def gap(a, b):
+            dx = max(b[0] - a[2], a[0] - b[2])
+            dy = max(b[1] - a[3], a[1] - b[3])
+            return max(dx, dy)
+        for span, kinds, wide in [(sp, kd, w) for sp in ("l10", "l30", "all", "week")
+                                  for kd in (("bars",) * 3, ("line",) * 3, ("bars", "line", "line"))
+                                  for w in (0.5, 0.62)]:   # the design's widths and the game's Friz
+                wow.H.measure = lambda path, size, text, w=wide: len(text) * size * w
+                wow.run(f"ns.ChronBattle.state.span = '{span}' ns.ChronBattle.state.chartKind = "
+                        f"{{ dmg = '{kinds[0]}', heal = '{kinds[1]}', kb = '{kinds[2]}' }} ns.Chron.Render()")
+                self.assertIsNone(wow.H.errors)
+                for k in (1, 2, 3):
+                    c = f"{self.TR}[{k}]"
+                    with self.subTest(span=span, kinds=kinds, wide=wide, chart=k):
+                        chip = [wow.eval(f"{c}.chipAt[{i}]") for i in range(1, 5)]
+                        if wow.eval(f"{c}.sub.rule:IsShown()"):
+                            rule = [wow.eval(f"__rect({c}.sub.rule)[{i}]") for i in range(1, 5)]
+                            self.assertGreaterEqual(chip[0] - rule[2], 8 - 0.01)
+                        if not wow.eval(f"{c}.lbl:IsShown()"):
+                            continue
+                        lbl = [wow.eval(f"__text({c}.lbl)[{i}]") for i in range(1, 5)]
+                        self.assertGreaterEqual(gap(lbl, chip), 4, "average label by the chip")
+                        if wow.eval(f"{c}.best:IsShown()"):
+                            best = [wow.eval(f"__text({c}.best)[{i}]") for i in range(1, 5)]
+                            self.assertGreater(gap(lbl, best), 0, "average label on the best's")
+                        if kinds[k - 1] == "line":
+                            for j in range(1, wow.eval(f"#{c}.dots") + 1):
+                                if wow.eval(f"{c}.dots[{j}]:IsShown()"):
+                                    d = [wow.eval(f"__rect({c}.dots[{j}])[{i}]") for i in range(1, 5)]
+                                    self.assertGreaterEqual(gap(lbl, d), 4 - 0.51, f"average label by dot {j}")
+        self.assertIsNone(wow.eval("WarpathGlobal.bookErrors"))
 
     def test_a_match_shares_as_one_plain_line(self):
         wow = self.match(self.boot(), defend="Lumber Mill")
