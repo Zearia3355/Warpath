@@ -313,7 +313,7 @@ local SPEC = {
         { "layer", "layers.battle", nil, "where fighting happened" },
         { "layer", "guildHaze", "with guildmates' and allies' fighting", indent = 24,
             when = Both(SharedOrAllied, On("layers.battle")) },
-        { "layer", "layers.atlas", nil, "your roads and days per land" }, -- 3.10: back (hidden in 3.9); AD 19:06Z: describes r7
+        { "layer", "layers.atlas", nil, "roads and days per land" }, -- 3.10: back (hidden in 3.9); AD 19:06Z: describes r7
         { "layer", "layers.recent" },
         { "radios", "trailMin", "kept for", TRAIL, indent = 24, when = On("layers.recent") },
         { "layer", "layers.runs" },
