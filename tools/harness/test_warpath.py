@@ -436,33 +436,25 @@ class NewIn(unittest.TestCase):
         text = self.page(wow)
         self.assertIn("WELCOME TO WARPATH", text)
         self.assertEqual(self.marked(wow), 0, "nothing is 'new' on a first install")
-        # 3.8.3: sharing starts on for a new install, with its switch on this page
-        self.assertIn("Guild sharing", text)
+        # 3.8.3: sharing starts on for a new install (3.10 A5: its switch is in Settings > Sharing)
         self.assertTrue(wow.eval("ns.cfg.share"))
-        self.assertTrue(wow.eval("""(function() local function walk(f)
-            for _, c in ipairs(f.__children or {}) do
-                if c.__template == "UICheckButtonTemplate" and c:IsVisible() and c:GetChecked() then return true end
-                if walk(c) then return true end end end return walk(WarpathChronicle) end)()"""))
+        # 3.10 A5 (Joe 2026-12-18): what Warpath keeps, guild and allies included
+        self.assertIn("YOUR WAR, KEPT IN THIS BOOK", text.upper())
+        self.assertIn("Guild and allies", text)
+        self.assertTrue(wow.eval("(function() local l = ns.ChronWarpath.Frames().tpUpd.letters[1] return not (l and l:IsShown()) end)()"),
+                        "no since-update line on a first install")
 
-    def test_an_update_opens_on_the_title_page_and_the_key_is_one_click_away(self):
+    def test_an_update_opens_on_the_title_page_with_the_steps_and_the_map(self):
+        # 3.10 A5 (Joe 2026-12-18 17:58Z): the title page in every state; the
+        # 1-4 steps replace So far; the map plate with its marks row at the foot;
+        # the old key page and its Map key button are retired
         wow = self.booted("3.8.2")
         P = "ns.ChronWarpath.Frames()"
-        self.assertTrue(wow.eval(f"{P}.keyButton:IsShown() and not {P}.showKey"), "the title page first")
-        self.assertTrue(wow.eval(f"{P}.tpHead.text == 'SO FAR' or {P}.tpHead.text == 'So far'"), "the So far plate")
-        wow.run(f"local b = {P}.keyButton b:GetScript('OnClick')(b)")
-        self.assertTrue(wow.eval(f"{P}.showKey"), "Map key turns to the key")
-        self.assertIn("Guild sharing", self.page(wow))
-
-    def test_the_welcome_switch_turns_sharing_off(self):
-        wow = self.booted("3.8.2")
-        wow.run("local b = ns.ChronWarpath.Frames().keyButton b:GetScript('OnClick')(b)")   # 3.10: the switch is on the map key
-        wow.run("ns.cfg.share = true")
-        wow.run("""(function() local function walk(f)
-            for _, c in ipairs(f.__children or {}) do
-                if c.__template == "UICheckButtonTemplate" and c:IsVisible() then
-                    c:SetChecked(false) c:GetScript("OnClick")(c) return true end
-                if walk(c) then return true end end end walk(WarpathChronicle) end)()""")
-        self.assertFalse(wow.eval("ns.cfg.share"))
+        self.assertTrue(wow.eval(f"{P}.T:IsShown() and not {P}.K:IsShown()"), "the title page")
+        self.assertFalse(wow.eval(f"{P}.keyButton:IsShown()"), "no Map key button")
+        self.assertFalse(wow.eval(f"{P}.tpRows[1][1]:IsShown()"), "no So far rows")
+        self.assertIn("Guild and allies", self.page(wow))
+        self.assertTrue(wow.eval(f"{P}.mapPlate.rect ~= nil and {P}.pic:IsVisible()"), "the map plate and its picture")
 
     def test_notes_stay_short(self):
         # Joe picked layout C for its short lines (2026-11-26); test10's
@@ -5646,109 +5638,49 @@ class WarpathPage(unittest.TestCase):
 
     # -- geometry -------------------------------------------------------------
     def test_the_left_page_lands_where_the_spec_says(self):
+        # 3.10 A5 (Joe 2026-12-18): the title page, the 1-4 steps, and one map
+        # plate at the foot, as wide as the page's plates, the picture filling it
         self.boot("update")
         self.paint()
         P, cx = self.P, 299
-        # 3.9.0 (Joe, 2026-12-16: the current look): the heading as every
-        # other page's, title 25 px on y 128 and the kicker 30 above it, the
-        # welcome 38 px higher, the picture and key on one raised plate
         k = self.rec(f"{P}.kicker.letters[1]")
         self.near(k["baseline"], 110, "kicker")   # the page-top rule (Book.TOP)
         self.near(k["box"][0] + self.wow.eval(f"{P}.kicker.width") / 2, cx, "kicker centred")
-        rule = self.rec(f"{P}.kickerRules[2]")
-        self.near(rule["box"][1], 106, "kicker rule y")
         t = self.rec(f"{P}.title.letters[1]")
         self.near(t["baseline"], 134, "title")
         self.near(t["box"][0] + self.wow.eval(f"{P}.title.width") / 2, cx, "title centred")
-        # 3.9.0 (6k): the initial is illuminated, a panel the welcome's lines start after
-        fr = self.rec(f"{P}.initial.frame")
-        self.near(fr["box"][0], 96, "the initial's left")
-        self.near(fr["box"][3], 222 + 5, "the initial's foot under the third line")
-        w1 = self.rec(f"{P}.words[1]")
-        self.near(w1["baseline"], 178, "the welcome's first line")
-        self.near(w1["box"][0], fr["box"][2] + 4, "line 1 starts 4 px after the initial's real edge (it widens to a W)")
-        self.assertLessEqual(self.wow.eval(f"{P}.welcomeEnd"), 222, "the welcome ends by y 222: three lines")
-        fig = self.rec(f"{P}.figs[1]")
-        self.assertEqual(self.wow.eval(f"{P}.figs[1]:GetText()"), "3.8.2")
-        self.near(fig["baseline"], 178, "a figure sits on its line")
-        self.assertEqual([self.wow.eval(f"{P}.picRect[{i}]") for i in range(1, 5)], [138, 264, 460, 374])   # 3.9.0: centred on 299
-        self.assertEqual([self.wow.eval(f"{P}.plate.rect[{i}]") for i in range(1, 5)], [96, 252, 502, 520],
-                         "the plate under the picture and its key")
-        # 3.8.5-test7 (K2): a legend plate, four columns of 105 px across 82-502,
-        # lines in row 1 (y 429), pins in row 2 (491), names 16 under the mark
+        self.assertEqual([self.wow.eval(f"{P}.mapPlate.rect[{i}]") for i in range(1, 5)], [96, 498, 502, 652],
+                         "the map plate, full plate width, at the foot")
+        self.assertEqual([self.wow.eval(f"{P}.picRect[{i}]") for i in range(1, 5)], [108, 510, 490, 614],
+                         "the picture fills the plate to a 12 px inset")
+        crop = [self.wow.eval(f"{P}.crop[{i}]") for i in range(1, 5)]
+        self.near((crop[2] - crop[0]) / (crop[3] - crop[1]), 382 / 104, "the crop has the picture's shape", 0.01)
         for i in range(1, 9):
-            lab = self.rec(f"{P}.keyLabels[{i}][1]")
-            col, row = (i - 1) // 2, (i - 1) % 2
-            self.near(lab["baseline"], 412 + 62 * row + 16, f"key name {i}")
-            self.near((lab["ink"][0] + lab["ink"][2]) / 2, 106 + 96.5 * col + 48.25, f"key name {i} centred", 1.5)
-        r = self.rec(f"{P}.keyRules[1]")["box"]
-        self.near(r[1], 382, "key rule")
-        self.near(r[0], 116, "key rule from x 116")
-        self.near(r[2], 482, "key rule to x 482")
-        self.assertFalse(self.wow.eval(f"{P}.keyRules[2]:IsShown()"), "the plate's edge ends the key")
-        self.assertIsNone(self.wow.eval(f"{P}.keyGloss"), "no gloss in the plate")
-        btn = self.rec(f"{P}.mapButton.bg")
-        self.near((btn["box"][0] + btn["box"][2]) / 2, 109, "map button centre x")
-        self.near((btn["box"][1] + btn["box"][3]) / 2, 539, "map button centre y")
-        # 3.9.0 (art director, S6): the how-to hangs 4 px past the button's ring
-        for lua, x, y in ((f"{P}.mapLine", 141, 544), (f"{P}.bookLine", 141, 564), (f"{P}.share.label", 124, 590),
-                          (f"{P}.share.hint[1]", 124, 612), (f"{P}.share.hint[2]", 124, 631)):
-            r = self.rec(lua)
-            self.near(r["box"][0], x, lua + " x")
-            self.near(r["baseline"], y, lua + " baseline")
-        self.near(self.rec(f"{P}.share.state")["box"][0], self.rec(f"{P}.share.label")["box"][2] + 10, "state", 1.5)
-        self.assertIsNone(self.wow.eval(f"{P}.folioL"), "no folios (3.8.5-test7)")
-        # 3.9.0: the page opens from Settings' What's New card; the way back
+            hot = f"{P}.stripHot[{i}]"
+            self.assertTrue(self.wow.eval(f"{hot}:IsShown()"))
+            self.assertTrue(self.wow.eval(f"{hot}.gloss ~= nil and {hot}.name ~= nil"), f"mark {i} is named on hover")
         self.assertEqual(self.wow.eval(f"{P}.back.label:GetText()"), "Settings")
         self.assertTrue(self.wow.eval(f"{P}.back:IsShown()"))
 
-    def test_no_key_mark_touches_a_name(self):
-        # 3.8.5-test7: Joe saw the enemy-seen crest overlap "Where you
-        # lingered". Every mark (its drawn pieces, pins by their box) keeps
-        # clear of every name but its own, which sits under it; widened as
-        # the game's faces run, so two-line names count
+    def test_the_marks_row_stays_inside_its_plate(self):
+        # 3.10 A5: the MAP MARKS row, widened as the game's faces run, stays
+        # inside the plate's 10 px and its hover boxes don't overlap
         for k in (1.0, 1.15):
             w = self.boot("settled")
             self.widen(k)
             w.run("ns.Chron.Render()")
             self.paint()
             P = self.P
-            names = []
-            for i in range(1, 9):
-                for j in (1, 2):
-                    if w.eval(f"{P}.keyLabels[{i}][{j}]:IsShown()"):
-                        names.append((i, self.rec(f"{P}.keyLabels[{i}][{j}]")["ink"]))
-            marks = [(r["box"], r) for r in self.painter.records
-                     if r["kind"] == "texture" and 380 < r["box"][1] < 560 and 80 < r["box"][0] < 505
-                     and not r["obj"]["betch"]]       # 3.9.0: the etching's paper patches are the page's, not marks
-            self.assertTrue(marks)
-            for i, nb in names:
-                cx, cy, cw = (w.eval(f"select({n}, ns.ChronWarpath.KeyCell({i}))") for n in (1, 2, 3))
-                for box, r in marks:
-                    mcx = (box[0] + box[2]) / 2
-                    if abs(mcx - cx) < cw / 2 and box[3] <= cy + 6:
-                        continue                    # its own mark, above it
-                    if box[2] - box[0] > 300:
-                        continue                    # the plate's rules
-                    if "print" in (r.get("path") or "").lower():
-                        continue                    # 3.9.0: the plate's printed frame
-                    clear = box[2] <= nb[0] or box[0] >= nb[2] or box[3] <= nb[1] - 1 or box[1] >= nb[3] + 1
-                    with self.subTest(wider=k, name=i):
-                        self.assertTrue(clear, f"a mark at {box} touches name {i} at {nb}")
-
-    def test_the_key_names_clear_the_row_below(self):
-        # proves the check above can fail: pull row 2 up 20 px onto row 1's names
-        w = self.boot("settled")
-        w.run("ns.ChronWarpath.GEOMETRY.key.pitch = 42 ns.Chron.Render()")
-        self.paint()
-        name = self.rec(f"{self.P}.keyLabels[5][2]")["ink"]          # "Where you / lingered", line 2
-        crest = self.rec(f"{self.P}.keyPins.sight")["box"]
-        self.assertTrue(crest[1] < name[3], "with the rows 42 apart the crest reaches the name")
-        w.run("ns.ChronWarpath.GEOMETRY.key.pitch = 62 ns.Chron.Render()")
-        self.paint()
-        name = self.rec(f"{self.P}.keyLabels[5][2]")["ink"]
-        crest = self.rec(f"{self.P}.keyPins.sight")["box"]
-        self.assertGreater(crest[1], name[3], "at 62 it clears")
+            lab = self.rec(f"{P}.stripLabel.letters[1]")["box"]
+            with self.subTest(wider=k):
+                self.assertGreaterEqual(lab[0], 96 + 10, "the label inside the plate")
+                cxs = [w.eval(f"{P}.stripHot[{i}].cx") for i in range(1, 9)]
+                pitch = w.eval("ns.ChronWarpath.GEOMETRY.strip.pitch")
+                cell = w.eval("ns.ChronWarpath.GEOMETRY.strip.cell")
+                for i in range(1, 8):
+                    self.assertAlmostEqual(cxs[i] - cxs[i - 1], pitch, delta=0.5, msg="one pitch apart")
+                self.assertGreaterEqual(cxs[0] - cell / 2, lab[2] + 8, "the marks clear the label")
+                self.assertLessEqual(cxs[7] + cell / 2, 502 - 10, "the last mark inside the plate")
 
     # -- what the page holds whatever the words (3.8.5-test4, shot 4) --------------
     def widen(self, k):
@@ -5852,52 +5784,6 @@ class WarpathPage(unittest.TestCase):
         self.assertTrue(all(w.eval(f"{self.P}.figs[{i}]:IsShown()") for i in (1, 2)))
         self.assertGreater(w.eval(f"{self.P}.welcomeChoice"), 1, "the spec's wording takes four lines")
         self.assertLessEqual(w.eval(f"{self.P}.welcomeLines"), 3)
-
-    def test_the_how_to_lines_stay_inside_the_column(self):
-        w = self.boot("update")
-        for k in (1.0, 1.2):
-            self.widen(k)
-            self.relay("update", "3.8.4", "3.8.5")
-            self.paint()
-            with self.subTest(wider=k):
-                n = w.eval(f"#{self.P}.howTo")
-                shown = [i for i in range(1, n + 1) if w.eval(f"{self.P}.howTo[{i}]:IsShown()")]
-                for i in shown:
-                    fs = f"{self.P}.howTo[{i}]"
-                    # 3.9.0 (art director, S6): hung 4 px past the button's ring
-                    self.near(self.rec(fs)["box"][0], 141, f"line {i} x")
-                    # its width as the page measured it (the painter doesn't widen)
-                    right = 141 + w.eval(f"{fs}:GetStringWidth()") * 1.2
-                    self.assertLessEqual(right, 502 + 0.5, f"line {i} past the column")
-                self.assertLessEqual(w.eval(f"{self.P}.howToEnd"), 564, "clear of Guild sharing")
-                if k == 1.0:
-                    self.assertEqual(w.eval(f"{self.P}.howToPx"), 16, "Friz 16, never shrunk at the game's widths")
-                lines = [w.eval(f"{self.P}.howTo[{i}]:GetText()") for i in shown]
-                self.assertTrue(any("/warpath chronicle" in l for l in lines), f"the command split: {lines}")
-                self.assertIn("top right", " ".join(lines))
-
-    def test_the_sharing_hint_clears_the_footer_row_at_game_widths(self):
-        # 3.8.5-test7, Joe's shot 210827: in game the hint wrapped to a third
-        # line ("on.") down by the footer row. The game draws EB Garamond
-        # Italic ~10% wider than the renderer (book_render.GAME_WIDTH); at
-        # 15% wider every line, however many, ends inside the page (654)
-        for k in (1.0, 1.10, 1.15):
-            w = self.boot("update")
-            self.widen(k)
-            w.run("ns.Chron.Render()")
-            self.paint()
-            P = self.P
-            n = 0
-            while w.eval(f"{P}.share.hint[{n + 1}] ~= nil and {P}.share.hint[{n + 1}]:IsShown()"):
-                n += 1
-            with self.subTest(wider=k):
-                self.assertGreaterEqual(n, 2)
-                last = self.rec(f"{P}.share.hint[{n}]")
-                self.assertLessEqual(last["box"][3], 654, f"line {n} of the hint past the page's foot")
-                # test8: one string a sentence; the last line is the second sentence, never a lone word
-                self.assertEqual(w.eval(f"{P}.share.hint[{n}]:GetText()"), "Only between guildmates who have it on.")
-                howto = w.eval(f"{P}.howToEnd")
-                self.assertLess(howto + 6, self.rec(f"{P}.share.label")["box"][1], "the how-to clears Guild sharing")
 
     def test_the_map_button_and_check_box_sit_where_the_spec_says(self):
         w = self.boot("update")

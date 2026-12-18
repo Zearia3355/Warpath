@@ -211,7 +211,7 @@ for i, m in ipairs(C.TRAIL_MIN_CHOICES) do TRAIL[i] = { m, m < 60 and (m .. "m")
 local SECTIONS = {
     -- 3.9.0 (Joe, 2026-12-16): What's New is a card of its own above Alerts;
     -- it turns to the Warpath page (welcome, the map's key, the notes)
-    { "news",    "What's New",     "Release notes, and the key to the map's marks", go = "warpath" },
+    { "news",    "What's New",     "Release notes, and your chronicle's title page", go = "warpath" },
     { "alerts",  "Alerts",         "When you kill, die, or walk where you've fought" },
     { "map",     "Map",            "What the world map shows, and for how long" },
     { "guild",   "Sharing",        "Your war shared with your guild and your allies" },

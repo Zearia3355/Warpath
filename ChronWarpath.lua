@@ -417,8 +417,9 @@ G.tp = {
     name = { y = 226, px = 36 },                 -- the reader's name, Morpheus, class ink
     being = { y = 252, px = 17 },                -- italic subtitle
     kept = { y = 276, px = 11, track = 1.6 },    -- KEPT SINCE ... (from the first mark)
-    orn = { y = 292, half = 96 },                -- the printer's swell
+    orn = { y = 309, half = 96 },                -- the printer's swell (A5: under the since-update line)
     device = { name = "blades", cy = 368, scale = 0.72 },   -- the printed emblem (print.tga) at 0.72: a device, not a picture
+    upd = { y = 294, px = 11, track = 1.4 },     -- A5: SINCE 3.9.0: ... (since the last update)
     since = { top = 446, bottom = 616, head = 470, row1 = 500, pitch = 24, x0 = 140, x1 = 458, px = 16 },
 }
 -- "The chronicle so far" (Joe 18:53Z: "since you were last here" counted
@@ -451,6 +452,20 @@ local function FirstMark()
     end
     return first
 end
+-- A3 (Joe 06:25Z: "a less space-consuming way to explain the marks"): one
+-- row of the map's marks along the page foot, each named on hover
+G.strip = { y = 634, above = 22, pitch = 33, cell = 24, label = 12, gap = 16, pin = 21, pair = 17 }
+local GLOSS = {
+    trail = "Where you've ridden today. It fades as it ages.",
+    area = "Ground you stayed on for a while.",
+    flight = "A flight you take often, drawn as a dashed line.",
+    haze = "Where fighting happened. Darker means more of it.",
+    kill = "An enemy player you killed. Hover it on the map to see who.",
+    death = "Where an enemy player killed you.",
+    sight = "An enemy player seen nearby.",
+    shared = "A guildmate's mark has a square seal, an ally's a shield.",
+}
+Page.GLOSS = GLOSS
 local MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August",
     "September", "October", "November", "December" }
 
@@ -464,6 +479,7 @@ BuildTitlePage = function(L)
     Book.Shadow(P.tpName, SHADOW)
     P.tpBeing = Str(T, "gari", g.being.px, FADED)
     P.tpKept = Book.Caps(T, "friz", g.kept.px, FADED, { track = g.kept.track })
+    P.tpUpd = Book.Caps(T, "friz", g.upd.px, RUBRIC, { track = g.upd.track })
     P.tpOrn = Book.Ornament(T, G.CX, g.orn.y, g.orn.half)
     P.tpDevice = Book.Emblem(T, g.device.name)
     local under = CreateFrame("Frame", nil, T)
@@ -471,12 +487,107 @@ BuildTitlePage = function(L)
     under:SetFrameLevel(math.max(0, T:GetFrameLevel() - 1))
     P.tpPlate = Book.Plate(under)
     P.tpHead = Book.Caps(T, "friz", 12, FADED, { track = 1.2 })
+    -- A2 fresh install: the scribe's welcome (Book.Welcome, 310-first-open) stands where So far will be
+    P.tpWel = Book.Welcome and Book.Welcome(T)
+    P.strip = CreateFrame("Frame", nil, T)
+    P.strip:SetAllPoints(T)
+    P.stripPen = Pen(P.strip, nil, 0, 0)
+    P.stripLabel = Book.Caps(T, "friz", G.strip.label, FADED, { track = 1.2 })
+    P.stripHot = {}
+    local mu = CreateFrame("Frame", nil, T)
+    mu:SetAllPoints(T)
+    mu:SetFrameLevel(math.max(0, T:GetFrameLevel() - 1))
+    P.mapPlate = Book.Plate(mu)
     P.tpRows = {}
     for i = 1, #Page.SO_FAR do
         P.tpRows[i] = { Str(T, "friz", g.since.px, INK), Book.Bold(Str(T, "garb", g.since.px + 2, RUBRIC)),
             Book.Solid(T, "ARTWORK", { 120, 84, 44 }, 0.35) }
     end
 end
+
+-- A4 (Joe 06:35Z: "I did like the map frame, but smaller"): the teaching
+-- picture, smaller, on its own plate with the marks row under it, where the
+-- device was. Returns the plate's foot.
+-- A5 (Joe 06:41Z): the plate as wide as every plate on the page, at the
+-- page's foot, the picture filling it as the Campaigns map fills its plate
+-- (inset 12, the crop cut to the picture's shape)
+G.mp = { x0 = 96, x1 = 502, pad = 12, strip = 20, foot = 18, bottom = 652, top = 498 }
+local LayStrip
+local function LayMapPlate(top)
+    local m = G.mp
+    local x0 = m.x0 + m.pad
+    local w = m.x1 - m.pad - x0
+    local sy = m.bottom - m.foot
+    local h = sy - m.strip - (top + m.pad)
+    P.picRect = { x0, top + m.pad, x0 + w, top + m.pad + h }
+    Book.Box(P.mask, x0, top + m.pad, x0 + w, top + m.pad + h, P.pic)
+    -- the crop: the design's width, cut to the picture's shape round its middle
+    local cw = CROP[3] - CROP[1]
+    local ch, cy = cw * h / w, (CROP[2] + CROP[4]) / 2
+    P.crop = { CROP[1], cy - ch / 2, CROP[3], cy + ch / 2 }
+    -- the scene's pen draws from the picture's corner: one pen per place
+    P.picPens = P.picPens or {}
+    local key = x0 .. ":" .. (top + m.pad)
+    for k, pn in pairs(P.picPens) do if k ~= key then pn.reset() pn.finish() end end
+    P.picPens[key] = P.picPens[key] or Pen(P.pic, P.mask, x0, top + m.pad)
+    P.picPen = P.picPens[key]
+    LayStrip(sy)
+    P.mapPlate:Set(m.x0, top, m.x1, m.bottom)
+    P.mapPlate:SetShown(true)
+    return m.bottom
+end
+Page.LayMapPlate = LayMapPlate
+
+LayStrip = function(y)
+    local g, pen, fac = G.strip, P.stripPen, ns.faction
+    g = setmetatable({ y = y or g.y }, { __index = g })
+    local lw = P.stripLabel:Set("MAP MARKS", 0, -100, "l")
+    local total = lw + g.gap + #KEY * g.pitch - (g.pitch - g.cell)
+    local x = math.floor(G.CX - total / 2)
+    P.stripLabel:Set("MAP MARKS", x, g.y + 4, "l")
+    x = x + lw + g.gap
+    pen.reset()
+    local order = { 1, 3, 5, 7, 2, 4, 6, 8 }     -- lines first, then the seals
+    for n, i in ipairs(order) do
+        local kind, name = KEY[i][1], KEY[i][2]
+        local cx, cy, w, h = x + g.cell / 2, g.y, g.cell, 12
+        local bx, by = cx - w / 2, cy - h / 2 h = 14
+        if kind == "shared" then
+            pen.pin("skill", cx - g.pair / 2 + 1, cy, g.pair, fac)
+            pen.pin("sdeath", cx + g.pair / 2 + 1, cy, g.pair, fac, { al = true })
+        elseif kind == "kill" or kind == "death" or kind == "sight" then
+            pen.pin(kind, cx, cy, kind == "sight" and g.pin + 3 or g.pin, fac)
+        elseif kind == "trail" then
+            local pts = { { bx, by + h }, { bx + w, by } }
+            Trail(pen, pts, Nearest(pts, bx + w * 0.6, by + h * 0.4) + 4, fac)
+        elseif kind == "area" then
+            Area(pen, cx, cy, w / 2, h / 2 - 1, fac)
+        elseif kind == "flight" then
+            Flight(pen, { { bx, by + h }, { bx + w, by } })
+        elseif kind == "haze" then
+            Haze(pen, cx, cy, 8, 1)
+        end
+        local hot = P.stripHot[n]
+        if not hot then
+            hot = CreateFrame("Frame", nil, P.strip)
+            hot:EnableMouse(true)
+            hot:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                GameTooltip:AddLine(self.name)
+                GameTooltip:AddLine(self.gloss, 0.8, 0.8, 0.8, true)
+                GameTooltip:Show()
+            end)
+            hot:SetScript("OnLeave", GameTooltip_Hide)
+            P.stripHot[n] = hot
+        end
+        hot.name, hot.gloss, hot.cx = name, GLOSS[kind], cx
+        Book.Box(hot, cx - g.pitch / 2, cy - 13, cx + g.pitch / 2, cy + 13, T)
+        hot:Show()
+        x = x + g.pitch
+    end
+    pen.finish()
+end
+Page.LayStrip = LayStrip
 
 local function LayTitlePage()
     local g = G.tp
@@ -495,10 +606,45 @@ local function LayTitlePage()
         P.tpKept:Set(("KEPT SINCE %d %s, %s AGO"):format(d.day, MONTHS[d.month]:upper(),
             (days == 1 and "1 DAY" or (days .. " DAYS"))), G.CX, g.kept.y, "m")
         P.tpKept:SetShown(true)
+    elseif P.state == "first" and date then
+        -- A2: a fresh chronicle reads when it was begun
+        local d = date("*t", time())
+        P.tpKept:Set(("BEGUN TODAY, %d %s"):format(d.day, MONTHS[d.month]:upper()), G.CX, g.kept.y, "m")
+        P.tpKept:SetShown(true)
     else
         P.tpKept:SetShown(false)
     end
-    -- the device: the printed emblem drawn at g.device.scale
+    -- A5 (Joe 06:41Z): "so far" as a small since-last-update line. Counts are
+    -- snapshotted when a new version is first seen (db.atUpdate); after an
+    -- update the line tells what you did on the version before, otherwise
+    -- what you've done since this one came in.
+    local db = ns.db
+    if db and P.state ~= "first" then
+        local function Now()
+            local Cm = ns.Campaign
+            return { v = tostring(ns.VERSION), c = Cm and Cm.List and #Cm.List() or 0, k = db.kills or 0, d = db.deaths or 0 }
+        end
+        if P.state == "update" and not (db.atUpdate and db.atUpdate.v == tostring(ns.VERSION)) then
+            db.prevUpdate, db.atUpdate = db.atUpdate, Now()
+            db.prevUpdate = db.prevUpdate and { v = db.prevUpdate.v, c = db.prevUpdate.c, k = db.prevUpdate.k, d = db.prevUpdate.d,
+                to = db.atUpdate }
+        end
+        local from, to = db.atUpdate, Now()
+        if P.state == "update" and db.prevUpdate then from, to = db.prevUpdate, db.prevUpdate.to or to end
+        local text
+        if from then
+            local function N(n, one, many) return n .. " " .. (n == 1 and one or many) end
+            text = ("SINCE UPDATING: %s \194\183 %s \194\183 %s"):format(N(math.max(0, to.c - from.c), "CAMPAIGN", "CAMPAIGNS"),
+                N(math.max(0, to.k - from.k), "KILL", "KILLS"), N(math.max(0, to.d - from.d), "DEATH", "DEATHS"))
+        end
+        P.tpUpd:SetShown(text ~= nil)
+        if text then P.tpUpd:Set(text, G.CX, g.upd.y, "m") end
+    else
+        P.tpUpd:SetShown(false)
+    end
+    -- A4: the map plate stands where the device was
+    P.tpDevice.mod:Hide() P.tpDevice.add:Hide()
+    if false then
     P.tpDevice:Set(G.CX, g.device.cy)
     local d = g.device
     for _, t in ipairs({ P.tpDevice.mod, P.tpDevice.add }) do
@@ -506,7 +652,28 @@ local function LayTitlePage()
         local w, h = math.floor(p.w * d.scale), math.floor(p.h * d.scale)
         Book.Box(t, G.CX - math.floor(w / 2), d.cy - math.floor(h / 2), G.CX - math.floor(w / 2) + w, d.cy - math.floor(h / 2) + h)
     end
+    end
     local s = g.since
+    if P.tpWel then P.tpWel:Hide() end
+    if P.tpWel then
+        P.tpPlate:SetShown(false) P.tpHead:SetShown(false)
+        for _, r in ipairs(P.tpRows) do for _, k in ipairs(r) do k:Hide() end end
+        -- A3 (Joe 06:26Z): new readers get what Warpath is about; the device
+        -- gives way to it on this one page
+        local foot = G.mp.top
+        P.tpWel:Set({ cx = G.CX, top = 340, bottom = foot - 12,
+            how = "WHAT IT KEEPS",
+            line = "Your war, kept in this book and on your map.",
+            steps = { "Campaigns: each outing, and its replay.",
+                "Grudges: who killed you, and the score.",
+                "Ledger, BGs, Dungeons: your record.",
+                "Guild and allies: marks shared both ways." } })
+        LayMapPlate(foot)
+        return
+    end
+    LayMapPlate(304)
+    s = setmetatable({ top = 452, head = 476, row1 = 506 }, { __index = s })
+    P.tpHead:SetShown(true)
     P.tpHead:Set("SO FAR", G.CX, s.head, "m")
     local rows = {}
     for _, f in ipairs(Page.SO_FAR) do
@@ -556,7 +723,7 @@ local function BuildLeft(L)
     local pg = G.pic
     local x0 = pg.cx - pg.w / 2
     P.picRect = { x0, pg.top, x0 + pg.w, pg.top + pg.h }
-    P.pic = CreateFrame("Frame", nil, L)
+    P.pic = CreateFrame("Frame", nil, P.T)   -- A4: the picture lives on the title page
     P.pic:SetAllPoints(L)
     P.mask = P.pic:CreateMaskTexture()
     P.mask:SetTexture(Book.ART .. "map-mask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
@@ -818,7 +985,7 @@ local function LayPicture()
         t:SetVertexColor(1, 1, 1, 1)
         t:Show()
         return t
-    end, 1, CROP, r[1], r[2], w, h, P.pic)
+    end, 1, P.crop or CROP, r[1], r[2], w, h, P.pic)
     for k = P.printN, #P.ground do P.ground[k]:Hide() end
     -- the marks
     local fac = ns.faction
@@ -1195,11 +1362,14 @@ local function Render()
     local state, new = State(list)
     P.state = state
     LayHead(state, new)
-    -- 3.10 concept C: the title page after an update, the key page otherwise
-    local title = state == "update" and not P.showKey
+    -- 3.10 landing A2 (Joe 2026-12-18 06:12Z): this page opens after an
+    -- update or a fresh install, or from Settings, and is the title page in
+    -- every state. The key page is retired (the marks are taught by the map,
+    -- replays and the Ledger); sharing lives in Settings > Sharing.
+    local title = true
     P.T:SetShown(title)
     P.K:SetShown(not title)
-    P.keyButton:SetShown(state == "update")
+    P.keyButton:SetShown(false)
     P.keyButton:SetText(P.showKey and "Title page" or "Map key")
     if title then LayTitlePage() end
     LayWelcome(Welcome(state))
