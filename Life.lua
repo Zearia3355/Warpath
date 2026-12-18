@@ -207,6 +207,11 @@ local function Store()
     l.chase = type(l.chase) == "table" and l.chase or {}
     l.bosses = type(l.bosses) == "table" and l.bosses or {}
     l.vers = type(l.vers) == "table" and l.vers or {}
+    -- 3.11
+    for _, k in ipairs({ "camps", "runs", "who", "once", "moments", "dies", "still", "cities", "home", "lvls", "played", "gear" }) do
+        l[k] = type(l[k]) == "table" and l[k] or {}
+    end
+    l.week = type(l.week) == "string" and l.week or nil
     return l
 end
 
@@ -424,6 +429,9 @@ local function ChaseRun(id, d, entry)
                 c.seen = c.seen + 1
                 c.boss = c.boss or e.boss
                 if e.me then
+                    if not c.got then
+                        Life.Moment("chase", table.concat({ B36(item), B36(d.runs), B36(c.lost), B36(c.seen) }, ","))
+                    end
                     c.got = c.got or now
                 elseif e.kind == "need" or e.kind == "greed" then
                     c.lost = c.lost + 1
@@ -453,11 +461,521 @@ local function ChaseWorn(kept)
     end
 end
 
+---------------------------------------------------------------- 3.11: story details
+
+-- What a life story needs that the other stores let roll off (Joe approved
+-- the seven hooks 2026-12-18 21:14Z; "keep all, for good" 21:18Z). Audit:
+-- chronicle-400/tracking-audit.md. All of it packed, nothing drawn.
+--   db.life.camps  every closed campaign, one line each (Life.Camp(i)), kept
+--                  for good: db.campaigns keeps only the last 30
+--   db.runs        (db.life.runs) every finished dungeon run, one line each
+--                  (Life.Run(i)), for good: Deeds keeps 10 per dungeon
+--                  Both are chunks of CHUNK lines joined by ";", so a year of
+--                  them costs bytes, not a saved-file line each.
+--   db.life.who    names of players on two or more of your runs, chunked
+--                  like runs (a run keeps their numbers); db.life.once = [name] = run number
+--                  of a stranger's first run, cap ONCE: on a second run the
+--                  name joins who and that first run is filled in.
+--   db.life.moments "t|kind|map|data", cap MOMENTS, like marks: evidence
+--                  frozen when it happens (chase won, near roll, grudge
+--                  settled, slain after a kill, first ride).
+--   db.life.week   168 numbers, seconds played by hour of the week (Monday
+--                  0:00 first, your clock)
+--   db.life.dies   [cause] = n: pvp beast fall drown fatigue other dg bg raid
+--   db.life.still  [mapID] = AFK seconds while resting (towns, inns), cap 40
+--   db.life.cities [mapID] = arrivals in a capital
+--   db.life.home   { "t|place" } each time the hearthstone's home changed
+--   db.life.lvls   [level] = "t,map,subzone,source" (k<creature> q<questID> o)
+--   db.life.played { "t,total" } each time you typed /played (cap 100; never
+--                  asked for: the 3.10 popup lesson)
+--   db.life.gear   [slot] = "id.dg.lv.t;..." each upgrade Deeds saw you keep,
+--                  oldest first, cap GEAR per slot (off = the next one's on)
+--   db.life.odd    + foot / ride (yards on foot and mounted), hearth,
+--                  townIdle, idleMap / idleSub (where the longest AFK was),
+--                  gearT (the newest gear deed read)
+Life.CHUNK, Life.ONCE, Life.MOMENTS, Life.GEAR, Life.STILL, Life.PLAYED = 50, 200, 300, 20, 40, 50
+Life.CAPITALS = { [1453] = true, [1455] = true, [1457] = true, [1454] = true, [1456] = true, [1458] = true }
+Life.CAUSES = { "pvp", "beast", "fall", "drown", "fatigue", "other", "dg", "bg", "raid" }
+
+local function Clean(s) return (tostring(s or ""):gsub("[|;,%.:]", "")) end
+
+-- Chunked lists: { "a;b;c", "d;e" }, CHUNK lines a chunk.
+local function Push(list, line)
+    local n = #list
+    local last = list[n]
+    if type(last) == "string" and select(2, last:gsub(";", "")) + 1 < Life.CHUNK then
+        list[n] = last .. ";" .. line
+    else
+        list[n + 1] = line
+    end
+    return Life.Count(list)
+end
+function Life.Count(list)
+    local n = 0
+    for _, c in ipairs(list or {}) do n = n + select(2, c:gsub(";", "")) + 1 end
+    return n
+end
+local function Line(list, i)
+    for _, c in ipairs(list or {}) do
+        local k = select(2, c:gsub(";", "")) + 1
+        if i <= k then return (Split(c, ";"))[i] end
+        i = i - k
+    end
+end
+local function SetLine(list, i, line)
+    for ci, c in ipairs(list) do
+        local parts, k = Split(c, ";")
+        if i <= k then parts[i] = line list[ci] = table.concat(parts, ";") return end
+        i = i - k
+    end
+end
+Life.Push, Life.Line = Push, Line
+
+-- Moments: like marks, own list. Over the cap the biggest kind loses its newest.
+function Life.Moment(kind, data, map)
+    if not L then return end
+    if type(map) ~= "number" then
+        local ok, v = Read(C_Map and C_Map.GetBestMapForUnit, "player")
+        map = ok and type(v) == "number" and v or nil
+    end
+    local list = L.moments
+    list[#list + 1] = ("%s|%s|%s|%s"):format(TB(time()), kind, map and B36(map) or "", (tostring(data or ""):gsub("|", "")))
+    if #list > Life.MOMENTS then
+        local by, worst = {}, nil
+        for i, m in ipairs(list) do
+            local k = m:match("^%w*|([^|]*)|") or ""
+            by[k] = by[k] or {}
+            by[k][#by[k] + 1] = i
+        end
+        for _, l in pairs(by) do if not worst or #l > #worst then worst = l end end
+        table.remove(list, worst[#worst])
+    end
+end
+function Life.ReadMoment(i)
+    local m = L and L.moments[i]
+    if type(m) ~= "string" then return nil end
+    local t, k, z, s = m:match("^(%w*)|([^|]*)|([^|]*)|(.*)$")
+    return { t = TN(t), k = k, z = N36(z), s = s ~= "" and s or nil }
+end
+
+-- A campaign: start, played, kills, deaths, best, yards, sightings, avenged,
+-- grudges, mobs, quests, gold, runs, lvls, top 3 lands "map.k.d", and who
+-- ended your best streak.
+local CAMP = { "start", "played", "kills", "deaths", "best", "yards", "sightings", "avenged", "grudges",
+    "mobs", "quests", "gold", "runs", "lvls" }
+Life.CAMP = CAMP
+local function PackCamp(c)
+    local out, pve = {}, type(c.pve) == "table" and c.pve or {}
+    for i, k in ipairs(CAMP) do
+        local v = c[k]
+        if v == nil then v = pve[k] end
+        out[i] = k == "start" and TB(v) or type(v) == "number" and B36(v) or ""
+    end
+    local lands = {}
+    for id, z in pairs(type(c.zones) == "table" and c.zones or {}) do
+        if type(id) == "number" and type(z) == "table" and ((z.k or 0) + (z.d or 0)) > 0 then
+            lands[#lands + 1] = { id = id, k = z.k or 0, d = z.d or 0 }
+        end
+    end
+    table.sort(lands, function(a, b)
+        if a.k + a.d ~= b.k + b.d then return a.k + a.d > b.k + b.d end
+        return a.id < b.id
+    end)
+    local z = {}
+    for i = 1, math.min(Life.TOP_LANDS, #lands) do z[i] = B36(lands[i].id) .. "." .. B36(lands[i].k) .. "." .. B36(lands[i].d) end
+    out[#out + 1] = table.concat(z, " ")
+    out[#out + 1] = Str(c.bestBy) and Clean(c.bestBy) or ""
+    return (table.concat(out, ","):gsub(",+$", ""))
+end
+local function UnpackCamp(s)
+    if type(s) ~= "string" then return nil end
+    local p = Split(s, ",")
+    local c = {}
+    for i, k in ipairs(CAMP) do c[k] = k == "start" and TN(p[i]) or N36(p[i]) or 0 end
+    c.lands = {}
+    for a, k, d in (p[#CAMP + 1] or ""):gmatch("(%w+)%.(%w*)%.(%w*)") do
+        c.lands[#c.lands + 1] = { id = N36(a), k = N36(k) or 0, d = N36(d) or 0 }
+    end
+    c.bestBy = p[#CAMP + 2] ~= "" and p[#CAMP + 2] or nil
+    return c
+end
+Life.PackCamp, Life.UnpackCamp = PackCamp, UnpackCamp
+function Life.Camp(i) return L and UnpackCamp(Line(L.camps, i)) end
+
+-- Closed campaigns not summed up yet (db.campaigns is newest first).
+local function Camps()
+    local list = type(db.campaigns) == "table" and db.campaigns or {}
+    local since = L.odd.campT or 0
+    local new = {}
+    for _, c in ipairs(list) do
+        if type(c) == "table" and type(c.start) == "number" and c.start > since then new[#new + 1] = c end
+    end
+    for i = #new, 1, -1 do
+        Push(L.camps, PackCamp(new[i]))
+        L.odd.campT = math.max(L.odd.campT or 0, new[i].start)
+    end
+end
+Life.Camps = Camps
+
+-- A run: t, dungeon, len, door, clear, wipes, deaths, kills, gold, bosses,
+-- party ("3.17+2": numbers in who, plus strangers), items won, feats.
+local RUN = { "t", "dg", "len", "door", "clear", "wipes", "deaths", "kills", "gold", "bosses" }
+Life.RUN = RUN
+local whoIdx -- [name] = number, built from db.life.who at first use
+local function WhoNo(name)
+    if not whoIdx then
+        whoIdx = {}
+        local i = 0
+        for _, c in ipairs(L.who) do
+            for n in (c .. ";"):gmatch("([^;]*);") do i = i + 1 whoIdx[n] = i end
+        end
+    end
+    return whoIdx[name]
+end
+function Life.Who(n) return L and Line(L.who, n) end
+local function Party(party, serial)
+    local nums, strangers = {}, 0
+    for _, p in ipairs(type(party) == "table" and party or {}) do
+        local name = type(p) == "table" and Str(p.name)
+        if name then
+            local n = WhoNo(name)
+            if not n and L.once[name] then
+                -- the second run together: a name from now on, and the first run filled in
+                n = Push(L.who, Clean(name))
+                whoIdx[name] = n
+                local first = tonumber(L.once[name])
+                L.once[name] = nil
+                local old = first and Line(L.runs, first)
+                if old then
+                    local f = Split(old, ",")
+                    local pt = f[#RUN + 1] or ""
+                    local ids, plus = pt:match("^([^+]*)%+?(%w*)$")
+                    local more = (N36(plus) or 0) - 1
+                    ids = (ids or "") == "" and B36(n) or (ids .. "." .. B36(n))
+                    f[#RUN + 1] = ids .. (more > 0 and ("+" .. B36(more)) or "")
+                    SetLine(L.runs, first, (table.concat(f, ","):gsub(",+$", "")))
+                end
+            end
+            if n then
+                nums[#nums + 1] = B36(n)
+            else
+                strangers = strangers + 1
+                L.once[name] = serial
+            end
+        end
+    end
+    -- strangers: the oldest first runs go past the cap
+    local count, oldest, on = 0, nil, nil
+    for name, s in pairs(L.once) do
+        count = count + 1
+        if not on or s < on or (s == on and name < oldest) then oldest, on = name, s end
+    end
+    if count > Life.ONCE and oldest then L.once[oldest] = nil end
+    return table.concat(nums, ".") .. (strangers > 0 and ("+" .. B36(strangers)) or "")
+end
+local function PackRun(id, e, serial)
+    local out = {}
+    for i, k in ipairs(RUN) do
+        local v
+        if k == "t" then v = TB(e.t)
+        elseif k == "dg" then v = B36(id)
+        elseif k == "clear" then v = e.clear and "1" or ""
+        elseif k == "bosses" then v = B36(type(e.bosses) == "table" and #e.bosses or 0)
+        else v = type(e[k]) == "number" and B36(e[k]) or "" end
+        out[i] = v
+    end
+    out[#out + 1] = Party(e.party, serial)
+    local won = {}
+    for _, d in ipairs(type(e.drops) == "table" and e.drops or {}) do
+        local item = d.me and ItemId(d.item)
+        if item then won[#won + 1] = B36(item) end
+    end
+    out[#out + 1] = table.concat(won, ".")
+    out[#out + 1] = type(e.feats) == "table" and #e.feats > 0 and B36(#e.feats) or ""
+    return (table.concat(out, ","):gsub(",+$", ""))
+end
+local function UnpackRun(s)
+    if type(s) ~= "string" then return nil end
+    local p = Split(s, ",")
+    local r = {}
+    for i, k in ipairs(RUN) do r[k] = k == "t" and TN(p[i]) or N36(p[i]) or 0 end
+    r.clear = r.clear == 1
+    r.party, r.strangers = {}, 0
+    local ids, plus = (p[#RUN + 1] or ""):match("^([^+]*)%+?(%w*)$")
+    for n in (ids or ""):gmatch("%w+") do r.party[#r.party + 1] = L and Line(L.who, N36(n)) end
+    r.strangers = N36(plus) or 0
+    r.won = {}
+    for n in (p[#RUN + 2] or ""):gmatch("%w+") do r.won[#r.won + 1] = N36(n) end
+    r.feats = N36(p[#RUN + 3]) or 0
+    return r
+end
+Life.UnpackRun = UnpackRun
+function Life.Run(i) return L and UnpackRun(Line(L.runs, i)) end
+
+-- Near rolls: lost a Need roll by two or less, or won one by two or less.
+local function NearRolls(e)
+    for _, d in ipairs(type(e.drops) == "table" and e.drops or {}) do
+        local item = ItemId(d.item)
+        local mine, theirs = tonumber(d.roll), tonumber(d.wroll)
+        if item and d.kind == "need" and mine then
+            if not d.me and theirs and theirs >= mine and theirs - mine <= 2 then
+                Life.Moment("nearlost", table.concat({ B36(item), B36(mine), B36(theirs), Clean(Str(d.winner)) }, ","))
+            elseif d.me then
+                local second
+                for _, a in ipairs(type(d.all) == "table" and d.all or {}) do
+                    local _, _, r = strsplit(";", tostring(a))
+                    r = tonumber(r)
+                    if r and r < mine and (not second or r > second) then second = r end
+                end
+                if second and mine - second <= 2 then
+                    Life.Moment("nearwon", table.concat({ B36(item), B36(mine), B36(second) }, ","))
+                end
+            end
+        end
+    end
+end
+
+-- A run Deeds just logged: kept for good, with its near rolls.
+local function KeepRun(id, e)
+    local serial = Life.Count(L.runs) + 1
+    Push(L.runs, PackRun(id, e, serial))
+    pcall(NearRolls, e)
+end
+Life.KeepRun = KeepRun
+
+-- Gear Deeds saw you keep (its "gear" deeds, newest last; they come in the
+-- order you put them on, as each waits the same 30 played minutes).
+local function Gear()
+    local deeds = type(db.deeds) == "table" and db.deeds or {}
+    local since = L.odd.gearT or 0
+    local first = #deeds + 1
+    for i = #deeds, 1, -1 do
+        local d = deeds[i]
+        if type(d) == "table" and type(d.t) == "number" and d.t <= since - 7200 then break end
+        first = i
+    end
+    local _, lv = Read(UnitLevel, "player")
+    for i = first, #deeds do
+        local d = deeds[i]
+        if type(d) == "table" and d.k == "gear" and type(d.t) == "number" and d.t > since
+            and type(d.slot) == "number" and type(d.id) == "number" then
+            local list = Split(L.gear[d.slot] or "", ";")
+            if list[1] == "" then table.remove(list, 1) end
+            list[#list + 1] = table.concat({ B36(d.id), B36(d.dg or 0), B36(type(lv) == "number" and lv or 0), TB(d.t) }, ".")
+            while #list > Life.GEAR do table.remove(list, 1) end
+            L.gear[d.slot] = table.concat(list, ";")
+            L.odd.gearT = math.max(L.odd.gearT or 0, d.t)
+        end
+    end
+end
+Life.Gear = Gear
+-- Life.GearList(slot) -> { { id, dg, lv, t }, ... } oldest first
+function Life.GearList(slot)
+    local out = {}
+    for s in ((L and L.gear[slot]) or ""):gmatch("[^;]+") do
+        local id, dg, lv, t = s:match("^(%w*)%.(%w*)%.(%w*)%.(%w*)$")
+        out[#out + 1] = { id = N36(id), dg = N36(dg), lv = N36(lv), t = TN(t) }
+    end
+    return out
+end
+
+-- Grudges settled: each one frozen (name, settled, kills, deaths).
+local function Settled(was, now)
+    for name, n in pairs(now.kos) do
+        if (n or 0) > (was.kos[name] or 0) then
+            local r = gdb.kos[name]
+            Life.Moment("settled", table.concat({ Clean(name), B36(n), B36(type(r) == "table" and r.kills or 0),
+                B36(type(r) == "table" and r.deaths or 0) }, ","))
+        end
+    end
+end
+
+-- Hearthstone home: every change, with when.
+local function Home()
+    local ok, place = Read(GetBindLocation)
+    place = ok and Str(place)
+    if not place then return end
+    local last = L.home[#L.home]
+    if last and last:match("|(.*)$") == place then return end
+    L.home[#L.home + 1] = TB(time()) .. "|" .. Clean(place)
+    while #L.home > 50 do table.remove(L.home, 1) end
+end
+Life.Home = Home
+
+-- Seconds by hour of the week, kept in memory and written as one string.
+local week
+local function Week()
+    if week then return week end
+    week = {}
+    local p = Split(L.week or "", ",")
+    for i = 1, 168 do week[i] = N36(p[i]) or 0 end
+    return week
+end
+local function SaveWeek()
+    if not week then return end
+    local out = {}
+    for i = 1, 168 do out[i] = B36(week[i]) end
+    L.week = (table.concat(out, ","):gsub(",+$", ""))
+end
+function Life.Week() return Week() end
+local function HourOfWeek()
+    local t = date("*t")
+    if type(t) ~= "table" or not t.wday then return nil end
+    return ((t.wday + 5) % 7) * 24 + t.hour + 1 -- Monday 0:00 = 1
+end
+
+-- The things a second adds beside its activity.
+local lastMap, lastYards, lastKill, lastXP, lastQuest, wasDead, wasMounted, inCity
+local function StoryTick(act, s, map)
+    local h = HourOfWeek()
+    if h then local w = Week() w[h] = w[h] + s end
+
+    local okR, resting = Read(IsResting)
+    if act == "idle" and okR and resting then
+        L.odd.townIdle = (L.odd.townIdle or 0) + s
+        if map then
+            local n = 0
+            for _ in pairs(L.still) do n = n + 1 end
+            if L.still[map] or n < Life.STILL then L.still[map] = (L.still[map] or 0) + s end
+        end
+    end
+
+    -- dying: by cause outdoors (Life.Died, from Record), by place inside
+    local dead = act == "dead"
+    if dead and wasDead == false then
+        local okI, inside, kind = pcall(IsInInstance)
+        if okI and inside and not Secret(kind) then
+            local k = (kind == "pvp" or kind == "arena") and "bg" or kind == "raid" and "raid" or "dg"
+            L.dies[k] = (L.dies[k] or 0) + 1
+        end
+    end
+    wasDead = dead
+
+    -- city arrivals
+    if map and map ~= lastMap then
+        -- where you logged in isn't an arrival
+        if lastMap and Life.CAPITALS[map] and not inCity then L.cities[map] = (L.cities[map] or 0) + 1 end
+        inCity = Life.CAPITALS[map] or false
+        lastMap = map
+    end
+
+    -- on foot or riding: Record's own yard count, split by mount
+    local okM, mounted = Read(IsMounted)
+    mounted = okM and mounted and true or false
+    local yards = type(db.yards) == "number" and db.yards or nil
+    if yards and lastYards and yards > lastYards and not dead and act ~= "air" then
+        local k = mounted and "ride" or "foot"
+        L.odd[k] = math.floor((L.odd[k] or 0) + (yards - lastYards) + 0.5)
+    end
+    lastYards = yards
+    if mounted and not wasMounted and not L.odd.mount1 then
+        L.odd.mount1 = TB(time())
+        local _, lv = Read(UnitLevel, "player")
+        local _, money = Read(GetMoney)
+        Life.Moment("ride1", table.concat({ B36(type(lv) == "number" and lv or 0),
+            B36(type(money) == "number" and money or 0), B36(L.odd.foot or 0) }, ","), map)
+    end
+    wasMounted = mounted
+end
+
+-- Record.lua tells Life of each outdoor death (its death mark m: pvp, kf,
+-- cause, how). A player kill keeps the last creature you killed before it.
+function Life.Died(m)
+    if not (L and type(m) == "table") then return end
+    local cause = m.pvp and "pvp" or (m.how == "fall" or m.how == "drown" or m.how == "fatigue") and m.how
+        or m.how == "beast" and "beast" or "other"
+    L.dies[cause] = (L.dies[cause] or 0) + 1
+    if cause == "pvp" and lastKill and GetTime() - lastKill.at <= 300 then
+        Life.Moment("slain", table.concat({ Clean(lastKill.name), B36(math.floor(GetTime() - lastKill.at + 0.5)),
+            Clean(Str(m.kf) or Str(m.kn)) }, ","))
+    end
+end
+
+-- The level-up snapshot: when, where, and what gave the last experience.
+local function Level(level)
+    local ok, sub = Read(GetSubZoneText)
+    local okM, map = Read(C_Map and C_Map.GetBestMapForUnit, "player")
+    local src = "o"
+    if lastXP and GetTime() - lastXP.at <= 5 then src = "k" .. Clean(lastXP.name) end
+    if lastQuest and GetTime() - lastQuest.at <= 5 then src = "q" .. B36(lastQuest.id) end
+    L.lvls[level] = table.concat({ TB(time()), okM and type(map) == "number" and B36(map) or "",
+        ok and Clean(Str(sub)) or "", src }, ",")
+end
+Life.Level = Level
+
+local XP_KILL
+local function XPPattern(fmt)
+    if type(fmt) ~= "string" then return nil end
+    local head = fmt:match("^(.-%%d)")
+    if not head then return nil end
+    head = head:gsub("%%%d?%$?s", "\1"):gsub("%%%d?%$?d", "\2")
+    head = head:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+    head = head:gsub("\1", "(.+)"):gsub("\2", "(%%d+)")
+    return "^" .. head
+end
+local function OnXP(text)
+    text = Str(text)
+    XP_KILL = XP_KILL or XPPattern(COMBATLOG_XPGAIN_FIRSTPERSON)
+    if not (text and XP_KILL) then return end
+    local name = text:match(XP_KILL)
+    if name then
+        lastXP = { name = name, at = GetTime() }
+        lastKill = lastXP
+    end
+end
+
+local function OnPlayed(total)
+    if type(total) ~= "number" or Secret(total) then return end
+    L.played[#L.played + 1] = TB(time()) .. "," .. B36(total)
+    while #L.played > Life.PLAYED do table.remove(L.played, 1) end
+end
+
+-- At the first 3.11 login: what Deeds and db.campaigns still hold goes in
+-- first (the last 30 campaigns, the last 10 runs per dungeon), and a
+-- character that could already ride has no first ride to record.
+local function Begin()
+    if L.odd.s311 then return end
+    local _, lv = Read(UnitLevel, "player")
+    L.odd.s311 = type(lv) == "number" and lv or 0
+    if L.odd.s311 >= 40 then L.odd.mount1 = "0" end
+    Camps()
+    local key = ns.myFull or ns.myName
+    local R = key and gdb and type(gdb.dgChars) == "table" and gdb.dgChars[key]
+    local all = {}
+    for id, d in pairs(type(R) == "table" and type(R.dg) == "table" and R.dg or {}) do
+        for _, e in ipairs(type(d) == "table" and type(d.log) == "table" and d.log or {}) do
+            if type(e) == "table" and type(e.t) == "number" then all[#all + 1] = { id = id, e = e } end
+        end
+    end
+    table.sort(all, function(a, b) return a.e.t < b.e.t end)
+    for _, x in ipairs(all) do pcall(KeepRun, x.id, x.e) end
+    L.odd.gearT = 0
+    Gear()
+end
+Life.Begin = Begin
+
+local function StoryEvent(event, a, b, c)
+    if event == "CHAT_MSG_COMBAT_XP_GAIN" then
+        OnXP(a)
+    elseif event == "QUEST_TURNED_IN" then
+        if type(a) == "number" and not Secret(a) then lastQuest = { id = a, at = GetTime() } end
+    elseif event == "TIME_PLAYED_MSG" then
+        OnPlayed(a)
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if a == "player" and c == 8690 and not Secret(c) then L.odd.hearth = (L.odd.hearth or 0) + 1 end
+    end
+end
+Life.StoryEvent = StoryEvent
+
 local seen -- the totals at the last look (memory only: set at each login)
 local function Scan()
     if not (L and db) then return end
     local ok, now = pcall(Totals)
     if not ok then return end
+    pcall(Camps)
+    pcall(Gear)
+    pcall(Home)
+    SaveWeek()
     if not seen then seen = now return end
     local r = Row()
     if r then
@@ -474,7 +992,10 @@ local function Scan()
         if not was.clear and d.clear then Life.Mark("dgc", id, door and door[1]) end
         if d.runs > was.runs and d.log and #d.log > 0 then
             local new = math.min(d.runs - was.runs, #d.log)
-            for i = #d.log - new + 1, #d.log do pcall(ChaseRun, id, { log = d.log, runs = d.runs - (#d.log - i) }, d.log[i]) end
+            for i = #d.log - new + 1, #d.log do
+                pcall(ChaseRun, id, { log = d.log, runs = d.runs - (#d.log - i) }, d.log[i])
+                pcall(KeepRun, id, d.log[i])
+            end
         end
     end
     pcall(ChaseWorn, now.kept)
@@ -488,6 +1009,7 @@ local function Scan()
             if seen.kos[name] == nil then Life.Mark("gr1", name) break end
         end
     end
+    pcall(Settled, seen, now)
     if MarkCount("grs") == 0 then
         for name, n in pairs(now.kos) do
             if (n or 0) > (seen.kos[name] or 0) then Life.Mark("grs", name) break end
@@ -662,7 +1184,14 @@ function Life.Tick(now)
 
     if act == "idle" then
         idleRun = idleRun + s
-        if idleRun > (L.odd.idleMax or 0) then L.odd.idleMax = idleRun end
+        if idleRun > (L.odd.idleMax or 0) then
+            L.odd.idleMax = idleRun
+            -- 3.11: and where
+            local okM, m = Read(C_Map and C_Map.GetBestMapForUnit, "player")
+            local okS, sub = Read(GetSubZoneText)
+            L.odd.idleMap = okM and type(m) == "number" and m or nil
+            L.odd.idleSub = okS and Str(sub) or nil
+        end
     else
         idleRun = 0
     end
@@ -672,6 +1201,7 @@ function Life.Tick(now)
         r.ln = type(r.ln) == "table" and r.ln or {}
         r.ln[map] = (r.ln[map] or 0) + s
     end
+    pcall(StoryTick, act, s, ok and type(map) == "number" and map or nil)
 
     local okM, list, grouped = pcall(Members)
     if okM and grouped then
@@ -695,7 +1225,7 @@ function Life.Mate(name) return L and UnpackMate(L.mates[name]) end
 ---------------------------------------------------------------- wiring
 
 local frame = CreateFrame("Frame")
-frame:SetScript("OnEvent", function(_, event, level)
+frame:SetScript("OnEvent", function(_, event, level, b, c)
     if not L then return end
     if event == "PLAYER_LEVEL_UP" then
         pcall(function()
@@ -703,13 +1233,20 @@ frame:SetScript("OnEvent", function(_, event, level)
             Scan()
             Row(level)
             Life.Mark("lvl", level)
+            Level(level)
         end)
     elseif event == "PLAYER_LOGOUT" then
         pcall(Scan)
+        pcall(SaveWeek)
+    else
+        pcall(StoryEvent, event, level, b, c)
     end
 end)
 frame:RegisterEvent("PLAYER_LEVEL_UP")
 frame:RegisterEvent("PLAYER_LOGOUT")
+-- 3.11: read only, like Deeds (the XP line names the creature; never the combat log)
+for _, e in ipairs({ "CHAT_MSG_COMBAT_XP_GAIN", "QUEST_TURNED_IN", "TIME_PLAYED_MSG" }) do pcall(frame.RegisterEvent, frame, e) end
+if frame.RegisterUnitEvent then pcall(frame.RegisterUnitEvent, frame, "UNIT_SPELLCAST_SUCCEEDED", "player") end
 
 local ticking
 ns.OnBind(function()
@@ -718,7 +1255,8 @@ ns.OnBind(function()
     local ok, l = pcall(Store)
     L = ok and l or nil
     seen, last, carry = nil, nil, 0
-    if L then pcall(Scan) pcall(Row) end
+    week, whoIdx, lastMap, lastYards, wasDead, wasMounted, inCity = nil, nil, nil, nil, nil, nil, nil
+    if L then pcall(Begin) pcall(Scan) pcall(Row) end
     if not ticking and C_Timer and C_Timer.NewTicker then
         ticking = true
         C_Timer.NewTicker(1, function() pcall(Life.Tick) end)

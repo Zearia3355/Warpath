@@ -935,6 +935,8 @@ local function OnDeath()
             pcall(ns.Path.Other, m, mapID)
         end
     end
+    -- 3.11: the life recorder counts deaths by cause (records only)
+    if m and ns.Life and ns.Life.Died then pcall(ns.Life.Died, m) end
     body = m and { mapID = mapID, x = m[1], y = m[2] } or nil
     ns.UpdateHUD()
 end

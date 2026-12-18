@@ -404,5 +404,191 @@ class Size(unittest.TestCase):
         self.assertLess(full, 40 * 1024)     # the brief's target, every cap full
 
 
+
+
+class Story(unittest.TestCase):
+    """3.11: the story details the other stores let roll off, kept for good (Joe, 2026-12-18 21:14Z)."""
+
+    def dungeon(self, w, party, drops="", t_ago=0, inst=229):
+        w.run(f"""
+            local key = ns.myFull or ns.myName
+            ns.gdb.dgChars = ns.gdb.dgChars or {{}}
+            local R = ns.gdb.dgChars[key] or {{ dg = {{}}, kept = {{}} }}
+            ns.gdb.dgChars[key] = R
+            local d = R.dg[{inst}] or {{ name = "Blackrock Spire", runs = 0, bosses = {{}}, log = {{}} }}
+            R.dg[{inst}] = d
+            d.runs = d.runs + 1
+            local party = {{}}
+            for _, n in ipairs({{ {",".join(repr(p) for p in party)} }}) do party[#party + 1] = {{ name = n, class = "MAGE" }} end
+            d.log[#d.log + 1] = {{ t = time() - {t_ago}, len = 2700, door = 3300, clear = true, bosses = {{ "A", "B" }},
+                kills = 120, deaths = 2, wipes = 1, gold = 45000, party = party, drops = {{ {drops} }} }}
+            while #d.log > 10 do table.remove(d.log, 1) end
+        """)
+        w.advance(6)
+
+    def test_campaigns_are_kept_after_the_last_thirty_roll_off(self):
+        w = new()
+        for i in range(35):
+            w.run(f"""table.insert(ns.db.campaigns, 1, {{ start = time() - 100000 + {i} * 1000, played = 3600, kills = {i}, deaths = 2,
+                best = 4, yards = 9000, sightings = 3, avenged = 1, grudges = 0, bestBy = "Papa",
+                pve = {{ mobs = 50, quests = 3, gold = 12345, runs = 1, lvls = 0 }},
+                zones = {{ [1423] = {{ k = {i}, d = 2 }}, [1441] = {{ k = 0, d = 0 }} }} }})
+                while #ns.db.campaigns > 30 do table.remove(ns.db.campaigns) end""")
+            w.advance(6)
+        self.assertEqual(w.eval("ns.Life.Count(ns.db.life.camps)"), 35)
+        c = w.eval("ns.Life.Camp(35)")
+        self.assertEqual((c.kills, c.deaths, c.best, c.mobs, c.gold, c.bestBy), (34, 2, 4, 50, 12345, "Papa"))
+        self.assertEqual((c.lands[1].id, c.lands[1].k, c.lands[1].d), (1423, 34, 2))
+        self.assertEqual(w.eval("#ns.db.life.camps"), 1)  # one chunk, not a line each
+        w.advance(30)
+        self.assertEqual(w.eval("ns.Life.Count(ns.db.life.camps)"), 35)  # never twice
+
+    def test_runs_are_kept_with_regulars_by_name_and_first_runs_filled_in(self):
+        w = new()
+        self.dungeon(w, ["Krag", "Stranger"])
+        r = w.eval("ns.Life.Run(1)")
+        self.assertEqual((r.dg, r.len, r.door, r.clear, r.wipes, r.deaths, r.kills, r.gold, r.bosses, r.strangers),
+                         (229, 2700, 3300, True, 1, 2, 120, 45000, 2, 2))
+        self.dungeon(w, ["Krag", "Other"])
+        one, two = w.eval("ns.Life.Run(1)"), w.eval("ns.Life.Run(2)")
+        self.assertEqual((list(one.party.values()), one.strangers), (["Krag"], 1))
+        self.assertEqual((list(two.party.values()), two.strangers), (["Krag"], 1))
+        for _ in range(12):
+            self.dungeon(w, ["Krag"])
+        self.assertEqual(w.eval("ns.Life.Count(ns.db.life.runs)"), 14)  # Deeds keeps 10
+        self.assertEqual(list(w.eval("ns.Life.Run(1)").party.values()), ["Krag"])
+
+    def test_first_login_keeps_what_deeds_and_campaigns_still_hold(self):
+        w = new()
+        w.run("""ns.db.life = nil
+            local R = { dg = { [229] = { runs = 2, log = { { t = time() - 900, len = 60 }, { t = time() - 100, len = 70 } } },
+                               [36] = { runs = 1, log = { { t = time() - 500, len = 80 } } } }, kept = {} }
+            ns.gdb.dgChars = { [ns.myFull or ns.myName] = R }
+            ns.db.campaigns = { { start = time() - 5000, played = 60 } }
+            ns.Rebind()""")
+        w.advance(6)
+        self.assertEqual([w.eval(f"ns.Life.Run({i})").len for i in (1, 2, 3)], [60, 80, 70])
+        self.assertEqual(w.eval("ns.Life.Count(ns.db.life.camps)"), 1)
+
+    def test_moments_freeze_near_rolls_and_a_chase_won(self):
+        w = new()
+        B = "|cffa335ee|Hitem:13967::|h[Spiderfang Boots]|h|r"
+        self.dungeon(w, ["Krag"], "{ item = %r, kind = 'need', roll = 88, wroll = 89, winner = 'Krag' }" % B)
+        self.dungeon(w, ["Krag"], "{ item = %r, kind = 'need', roll = 97, me = true, all = { 'Me;MAGE;97;need', 'Krag;MAGE;96;need' } }" % B)
+        kinds = [w.eval(f"ns.Life.ReadMoment({i})").k for i in range(1, w.eval("#ns.db.life.moments") + 1)]
+        self.assertEqual(kinds, ["nearlost", "chase", "nearwon"])
+        self.assertEqual(w.eval("ns.Life.ReadMoment(1)").s, "arz,2g,2h,Krag")
+
+    def test_week_counts_each_second_once(self):
+        w = new()
+        w.run("ns.db.life.week = nil")
+        w.run("ns.Rebind()")
+        w.advance(2)
+        before = sum(w.eval("ns.Life.Week()").values())
+        w.advance(120)
+        self.assertEqual(sum(w.eval("ns.Life.Week()").values()) - before, 120)
+        w.fire("PLAYER_LOGOUT")
+        self.assertTrue(w.eval("ns.db.life.week"))
+
+    def test_deaths_by_cause_and_the_creature_before_a_player_kill(self):
+        w = new()
+        w.run('COMBATLOG_XPGAIN_FIRSTPERSON = "%s dies, you gain %d experience."')
+        w.fire("CHAT_MSG_COMBAT_XP_GAIN", "Shadowmaw Panther dies, you gain 120 experience.")
+        w.advance(8)
+        w.run('ns.Life.Died({ pvp = true, kf = "Papa-Nasty" }) ns.Life.Died({ how = "fall" }) ns.Life.Died({ how = "beast" })')
+        self.assertEqual((w.eval("ns.db.life.dies.pvp"), w.eval("ns.db.life.dies.fall"), w.eval("ns.db.life.dies.beast")), (1, 1, 1))
+        m = w.eval("ns.Life.ReadMoment(1)")
+        self.assertEqual((m.k, m.s), ("slain", "Shadowmaw Panther,8,Papa-Nasty"))
+
+    def test_record_tells_life_of_an_outdoor_death(self):
+        src = (Path(__file__).resolve().parents[2] / "Record.lua").read_text(encoding="utf-8")
+        self.assertIn("pcall(ns.Life.Died, m)", src)
+
+    def test_level_snapshot_played_and_hearths(self):
+        w = new(level=20)
+        w.run('COMBATLOG_XPGAIN_FIRSTPERSON = "%s dies, you gain %d experience." __H.subzone = "Fargodeep Mine"')
+        w.fire("CHAT_MSG_COMBAT_XP_GAIN", "Kobold Miner dies, you gain 80 experience.")
+        w.run("__H.player.level = 21")
+        w.fire("PLAYER_LEVEL_UP", 21)
+        snap = w.eval("ns.db.life.lvls[21]").split(",")
+        self.assertEqual(snap[2:], ["Fargodeep Mine", "kKobold Miner"])
+        w.fire("TIME_PLAYED_MSG", 86400, 3600)
+        self.assertEqual(w.eval("#ns.db.life.played"), 1)
+        w.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 8690)
+        w.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 133)
+        self.assertEqual(w.eval("ns.db.life.odd.hearth"), 1)
+
+    def test_gear_tenure_from_deeds(self):
+        w = new()
+        w.run("""ns.db.deeds = ns.db.deeds or {}
+            table.insert(ns.db.deeds, { k = "gear", t = time() - 50, slot = 8, id = 13967, dg = 229 })
+            table.insert(ns.db.deeds, { k = "gear", t = time() - 10, slot = 8, id = 22000 })""")
+        w.advance(6)
+        g = w.eval("ns.Life.GearList(8)")
+        self.assertEqual([g[1].id, g[2].id, g[1].dg], [13967, 22000, 229])
+        w.advance(30)
+        self.assertEqual(len(w.eval("ns.Life.GearList(8)")), 2)
+
+    def test_yards_on_foot_first_ride_cities_and_home(self):
+        w = new(level=30)
+        w.run("ns.db.life.odd.mount1 = nil __H.mounted = false IsMounted = function() return __H.mounted end "
+              "GetBindLocation = function() return 'Crossroads' end ns.db.yards = ns.db.yards or 0")
+        w.advance(2)
+        w.run("ns.db.yards = ns.db.yards + 500")
+        w.advance(1)
+        self.assertEqual(w.eval("ns.db.life.odd.foot"), 500)
+        w.run("__H.mounted = true")
+        w.advance(1)
+        w.run("ns.db.yards = ns.db.yards + 300")
+        w.advance(6)
+        self.assertEqual(w.eval("ns.db.life.odd.ride"), 300)
+        m = w.eval("ns.Life.ReadMoment(1)")
+        self.assertEqual(m.k, "ride1")
+        self.assertEqual(w.eval("ns.db.life.home[1]").split("|")[1], "Crossroads")
+        w.run("C_Map.GetBestMapForUnit = function() return 1454 end")
+        w.advance(2)
+        self.assertEqual(w.eval("ns.db.life.cities[1454]"), 1)
+
+    def test_a_character_that_could_already_ride_has_no_first_ride(self):
+        w = new(level=60)
+        self.assertEqual(w.eval("ns.db.life.odd.mount1"), "0")
+
+    def test_a_heavy_year_of_story_details(self):
+        # Joe 21:18Z: keep all, for good. 620 campaigns and 700 runs (his own rate
+        # is about 1.7 campaigns a day), every capped list full.
+        w = new()
+        w.run(r'''
+            local L = ns.db.life
+            for i = 1, 620 do
+                ns.Life.Push(L.camps, ns.Life.PackCamp({ start = 1798000000 + i * 50000, played = 9876, kills = 34, deaths = 9,
+                    best = 7, yards = 45678, sightings = 21, avenged = 2, grudges = 1, bestBy = "Longername",
+                    pve = { mobs = 250, quests = 14, gold = 234567, runs = 2, lvls = 1 },
+                    zones = { [1423] = { k = 20, d = 5 }, [1441] = { k = 9, d = 3 }, [1416] = { k = 5, d = 1 } } }))
+            end
+            for i = 1, 400 do ns.Life.Push(L.who, ("Companion%03d"):format(i)) end
+            for i = 1, 200 do L.once["Strangername" .. i] = 9000 + i end
+            for i = 1, 700 do
+                ns.Life.KeepRun(229, { t = 1798000000 + i * 40000, len = 2700, door = 4000, clear = true, wipes = 1, deaths = 3,
+                    kills = 180, gold = 345678, bosses = { 1, 2, 3, 4, 5, 6, 7, 8 },
+                    party = { { name = "Companion001" }, { name = "Companion200" }, { name = "Companion399" }, { name = "Pug" .. (i % 300) } },
+                    drops = { { item = "|Hitem:13967::|h", me = true } }, feats = { "a" } })
+            end
+            for i = 1, 300 do ns.Life.Moment("nearlost", "13967,58,5a,Longername") end
+            for s = 1, 18 do L.gear[s] = string.rep("aaa.61.1o.4fxyz;", ns.Life.GEAR) end
+            for i = 1, 40 do L.still[1400 + i] = 86400 end
+            for i = 1, ns.Life.PLAYED do L.played[i] = "4fxyz,1abcd" end
+            for i = 1, 50 do L.home[i] = "4fxyz|Crossroads" end
+            for lv = 1, 60 do L.lvls[lv] = "4fxyz,13n,Fargodeep Mine,kKobold Miner" end
+            local wk = {} for i = 1, 168 do wk[i] = "1abc" end L.week = table.concat(wk, ",")
+        ''')
+        size = lambda k: len(serialise(w, f"ns.db.life.{k}")[0].encode("utf-8"))
+        camps, runs = size("camps"), size("runs")
+        rest = sum(size(k) for k in ("who", "once", "moments", "gear", "still", "played", "home", "lvls", "dies", "cities")) + 700
+        print(f"\n  a heavy year of story details: campaigns {camps / 1024:.1f} KB, runs {runs / 1024:.1f} KB, "
+              f"capped extras {rest / 1024:.1f} KB")
+        self.assertLess(camps + runs, 80 * 1024)
+        self.assertLess(rest, 40 * 1024)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
