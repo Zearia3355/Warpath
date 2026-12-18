@@ -1,10 +1,17 @@
 Warpath changelog
 
 =====================================================================
-3.9.0-test18 "Battlegrounds" (test build, not released)
+3.9.0-test19 "Battlegrounds" (test build, not released)
 =====================================================================
 
 Includes 3.8.6.
+
+New in 3.9.0-test19 (fixes)
+- Bold labels on tabs and buttons are drawn once, sharp, with no
+  shimmer.
+- The page's etching stays behind the writing when you reopen the
+  book, and a card you hover no longer wipes it.
+- My Lands: the chosen land's name keeps clear of the other marks.
 
 New in 3.9.0-test18 (fixes)
 - The Ledger calendar marks the day you chose with a gold rim on its
