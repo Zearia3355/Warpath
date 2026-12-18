@@ -138,6 +138,13 @@ local function PackRow(r)
         if vn == "" then L.vers[#L.vers + 1] = r.ver vn = B36(#L.vers) end
     end
     out[#out + 1] = vn
+    -- 3.10 follow-up (Joe 23:01Z Dec 18): fishing seconds beside the activity,
+    -- casts, and the three lands fished most ("map.secs")
+    out[#out + 1] = type(r.fish) == "number" and B36(r.fish) or ""
+    out[#out + 1] = type(r.casts) == "number" and B36(r.casts) or ""
+    local fl = {}
+    for i, x in ipairs(type(r.fishLands) == "table" and r.fishLands or {}) do fl[i] = B36(x.id) .. "." .. B36(x.s) end
+    out[#out + 1] = table.concat(fl, " ")
     return (table.concat(out, ","):gsub(",+$", ""))
 end
 
@@ -155,6 +162,11 @@ local function UnpackRow(s)
     end
     if p[n + 2] and p[n + 2] ~= "" then r.from = { lv = N36(p[n + 2]) } end
     if p[n + 3] and p[n + 3] ~= "" then r.ver = L and L.vers[N36(p[n + 3]) or 0] end
+    r.fish, r.casts = N36(p[n + 4]), N36(p[n + 5])
+    if p[n + 6] and p[n + 6] ~= "" then
+        r.fishLands = {}
+        for id, sec in p[n + 6]:gmatch("(%w+)%.(%w+)") do r.fishLands[#r.fishLands + 1] = { id = N36(id), s = N36(sec) } end
+    end
     return r
 end
 Life.PackRow, Life.UnpackRow = PackRow, UnpackRow
@@ -181,6 +193,8 @@ local function UnpackMate(s)
     m.class = CLASSES[N36(p[7]) or 0]
     local g = N36(p[8])
     m.guild = g and L and L.guilds[g] or nil
+    -- 3.10 follow-up: level when first and last seen, Need rolls you lost to them
+    m.lv1, m.lv, m.nl = N36(p[9]), N36(p[10]), N36(p[11]) or 0
     return m
 end
 local function PackMate(m)
@@ -188,6 +202,8 @@ local function PackMate(m)
     for j, k in ipairs(MATE) do t[j] = MATE_T[k] and TB(m[k]) or B36(m[k] or 0) end
     t[7] = m.class and CLASS_N[m.class] and B36(CLASS_N[m.class]) or ""
     t[8] = GuildNo(m.guild)
+    t[9], t[10] = m.lv1 and B36(m.lv1) or "", m.lv and B36(m.lv) or ""
+    t[11] = (m.nl or 0) > 0 and B36(m.nl) or ""
     return (table.concat(t, ","):gsub(",+$", ""))
 end
 Life.PackMate, Life.UnpackMate = PackMate, UnpackMate
@@ -208,7 +224,8 @@ local function Store()
     l.bosses = type(l.bosses) == "table" and l.bosses or {}
     l.vers = type(l.vers) == "table" and l.vers or {}
     -- 3.11
-    for _, k in ipairs({ "camps", "runs", "who", "once", "moments", "dies", "still", "cities", "home", "lvls", "played", "gear" }) do
+    for _, k in ipairs({ "camps", "runs", "who", "once", "moments", "dies", "still", "cities", "home", "lvls", "played", "gear",
+        "rdeaths", "rboss", "raised" }) do
         l[k] = type(l[k]) == "table" and l[k] or {}
     end
     l.week = type(l.week) == "string" and l.week or nil
@@ -237,6 +254,13 @@ local function Close(r)
         table.sort(list, function(a, b) if a.s ~= b.s then return a.s > b.s end return a.id < b.id end)
         r.lands = {}
         for i = 1, math.min(Life.TOP_LANDS, #list) do r.lands[i] = list[i].id end
+    end
+    if type(r.fl) == "table" then
+        local list = {}
+        for id, sec in pairs(r.fl) do list[#list + 1] = { id = id, s = sec } end
+        table.sort(list, function(a, b) if a.s ~= b.s then return a.s > b.s end return a.id < b.id end)
+        r.fishLands = {}
+        for i = 1, math.min(Life.TOP_LANDS, #list) do r.fishLands[i] = list[i] end
     end
     L.rows[#L.rows] = PackRow(r)
 end
@@ -490,6 +514,14 @@ end
 --                  asked for: the 3.10 popup lesson)
 --   db.life.gear   [slot] = "id.dg.lv.t;..." each upgrade Deeds saw you keep,
 --                  oldest first, cap GEAR per slot (off = the next one's on)
+--   3.10 follow-up (Joe 23:01Z Dec 18, six more hooks): rows add fishing
+--                  seconds, casts and the three lands fished most; mates
+--                  add level when first and last seen and Need rolls you lost
+--                  to them; lvls add your copper; runs add when you died
+--                  ("secs:cause" from the door) and when the first boss fell
+--                  (db.life.rdeaths / rboss wait for the run, a day at most);
+--                  db.life.raised [name] = "n,last": resurrections you cast
+--                  (SENT names the target, SUCCEEDED confirms), cap 100
 --   db.life.odd    + foot / ride (yards on foot and mounted), hearth,
 --                  townIdle, idleMap / idleSub (where the longest AFK was),
 --                  gearT (the newest gear deed read)
@@ -692,6 +724,20 @@ local function PackRun(id, e, serial)
     end
     out[#out + 1] = table.concat(won, ".")
     out[#out + 1] = type(e.feats) == "table" and #e.feats > 0 and B36(#e.feats) or ""
+    -- 3.10 follow-up: when you died ("secs:cause", from the door) and when
+    -- the first boss fell, so "died before the first boss" can be told
+    local stop = e.t and e.t + math.max(e.door or 0, e.len or 0) + 120
+    local function Within(list, fmt)
+        local out2 = {}
+        for _, x in ipairs(list) do
+            local t = N36(x:match("^(%w+)"))
+            if t and e.t and t >= e.t and t <= stop then out2[#out2 + 1] = fmt(t - e.t, x) end
+        end
+        return table.concat(out2, ".")
+    end
+    out[#out + 1] = Within(L.rdeaths, function(off, x) return B36(off) .. ":" .. (x:match(":(%a*)$") or "") end)
+    -- only the first boss: enough for "before the first boss", and runs stay small
+    out[#out + 1] = (Within(L.rboss, function(off) return B36(off) end):match("^(%w+)")) or ""
     return (table.concat(out, ","):gsub(",+$", ""))
 end
 local function UnpackRun(s)
@@ -707,6 +753,9 @@ local function UnpackRun(s)
     r.won = {}
     for n in (p[#RUN + 2] or ""):gmatch("%w+") do r.won[#r.won + 1] = N36(n) end
     r.feats = N36(p[#RUN + 3]) or 0
+    r.died, r.felled = {}, {}
+    for off, c in (p[#RUN + 4] or ""):gmatch("(%w+):(%a*)") do r.died[#r.died + 1] = { at = N36(off) or 0, cause = c ~= "" and c or nil } end
+    for off in (p[#RUN + 5] or ""):gmatch("%w+") do r.felled[#r.felled + 1] = N36(off) end
     return r
 end
 Life.UnpackRun = UnpackRun
@@ -717,6 +766,12 @@ local function NearRolls(e)
     for _, d in ipairs(type(e.drops) == "table" and e.drops or {}) do
         local item = ItemId(d.item)
         local mine, theirs = tonumber(d.roll), tonumber(d.wroll)
+        if item and d.kind == "need" and mine and not d.me then
+            -- every Need roll lost to a companion, near or not
+            local who = Str(d.winner)
+            local m = who and L.mates[who] and UnpackMate(L.mates[who])
+            if m then m.nl = (m.nl or 0) + 1 L.mates[who] = PackMate(m) end
+        end
         if item and d.kind == "need" and mine then
             if not d.me and theirs and theirs >= mine and theirs - mine <= 2 then
                 Life.Moment("nearlost", table.concat({ B36(item), B36(mine), B36(theirs), Clean(Str(d.winner)) }, ","))
@@ -826,9 +881,21 @@ end
 
 -- The things a second adds beside its activity.
 local lastMap, lastYards, lastKill, lastXP, lastQuest, wasDead, wasMounted, inCity
+local fishing -- GetTime() a fishing channel began (nil when not fishing)
 local function StoryTick(act, s, map)
     local h = HourOfWeek()
     if h then local w = Week() w[h] = w[h] + s end
+
+    -- fishing: beside the activity, like group time (a channel lasts 30 s)
+    if fishing and GetTime() - fishing > 35 then fishing = nil end
+    local r = fishing and Open()
+    if r then
+        r.fish = (r.fish or 0) + s
+        if map then
+            r.fl = type(r.fl) == "table" and r.fl or {}
+            r.fl[map] = (r.fl[map] or 0) + s
+        end
+    end
 
     local okR, resting = Read(IsResting)
     if act == "idle" and okR and resting then
@@ -893,13 +960,14 @@ end
 
 -- The level-up snapshot: when, where, and what gave the last experience.
 local function Level(level)
+    local _, money = Read(GetMoney)
     local ok, sub = Read(GetSubZoneText)
     local okM, map = Read(C_Map and C_Map.GetBestMapForUnit, "player")
     local src = "o"
     if lastXP and GetTime() - lastXP.at <= 5 then src = "k" .. Clean(lastXP.name) end
     if lastQuest and GetTime() - lastQuest.at <= 5 then src = "q" .. B36(lastQuest.id) end
     L.lvls[level] = table.concat({ TB(time()), okM and type(map) == "number" and B36(map) or "",
-        ok and Clean(Str(sub)) or "", src }, ",")
+        ok and Clean(Str(sub)) or "", src, B36(type(money) == "number" and money or 0) }, ",")
 end
 Life.Level = Level
 
@@ -954,7 +1022,42 @@ local function Begin()
 end
 Life.Begin = Begin
 
-local function StoryEvent(event, a, b, c)
+-- Deaths and boss kills waiting for their run's summary (KeepRun takes those
+-- between the door and the end). A day old or past 40, they go.
+local function Pending(list, x)
+    list[#list + 1] = x
+    local now = time()
+    while #list > 40 or (list[1] and (N36(list[1]:match("^(%w+)")) or 0) < now - 86400) do table.remove(list, 1) end
+end
+local CAUSE_CODE = { fall = "f", drown = "d", fatigue = "t", beast = "b" }
+
+-- Resurrections you cast: [name] = "n,last", cap RAISED (fewest go).
+Life.RAISED = 100
+Life.RAISE = {}
+for _, id in ipairs({ 2006, 2010, 10880, 10881, 20770, 7328, 10322, 10324, 20772, 20773, 2008, 20609, 20610,
+    20776, 20777, 20484, 20739, 20742, 20747, 20748 }) do Life.RAISE[id] = true end
+Life.FISHING = { [7620] = true, [7731] = true, [7732] = true, [18248] = true }
+local sent
+local function Raised(name)
+    local p = Split(L.raised[name] or "", ",")
+    local n = (N36(p[1]) or 0) + 1
+    L.raised[name] = B36(n) .. "," .. TB(time())
+    local count, worst, wn = 0, nil, nil
+    for k, v in pairs(L.raised) do
+        count = count + 1
+        local x = N36(v:match("^(%w*)")) or 0
+        if k ~= name and (not wn or x < wn or (x == wn and k < worst)) then worst, wn = k, x end
+    end
+    if count > Life.RAISED and worst then L.raised[worst] = nil end
+end
+function Life.Raised(name)
+    local v = L and L.raised[name]
+    if not v then return nil end
+    local p = Split(v, ",")
+    return { n = N36(p[1]) or 0, last = TN(p[2]) }
+end
+
+local function StoryEvent(event, a, b, c, d, e)
     if event == "CHAT_MSG_COMBAT_XP_GAIN" then
         OnXP(a)
     elseif event == "QUEST_TURNED_IN" then
@@ -963,6 +1066,37 @@ local function StoryEvent(event, a, b, c)
         OnPlayed(a)
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         if a == "player" and c == 8690 and not Secret(c) then L.odd.hearth = (L.odd.hearth or 0) + 1 end
+        if a == "player" and not Secret(b) and sent and sent.guid == b then Raised(sent.name) end
+        if a == "player" then sent = nil end
+    elseif event == "UNIT_SPELLCAST_SENT" then
+        -- a resurrection you cast: whom on (SENT names the target; SUCCEEDED confirms it)
+        sent = nil
+        if a == "player" and type(d) == "number" and not Secret(d) and Life.RAISE[d] and Str(b) and not Secret(c) then
+            sent = { name = Str(b), guid = c }
+        end
+    elseif event == "UNIT_SPELLCAST_CHANNEL_START" then
+        if a == "player" and type(c) == "number" and not Secret(c) and Life.FISHING[c] then
+            fishing = GetTime()
+            local r = Open()
+            if r then r.casts = (r.casts or 0) + 1 end
+        end
+    elseif event == "UNIT_SPELLCAST_CHANNEL_STOP" then
+        if a == "player" then fishing = nil end
+    elseif event == "PLAYER_DEAD" then
+        -- inside an instance: when, and the cause if the client shows it
+        -- (outdoor deaths come from Record.lua, Life.Died)
+        local okI, inside = pcall(IsInInstance)
+        if okI and inside and not Secret(inside) then
+            local cause = ""
+            if ns.Foes and ns.Foes.Cause then
+                local ok, _, how = pcall(ns.Foes.Cause)
+                cause = ok and CAUSE_CODE[how] or ""
+            end
+            Pending(L.rdeaths, B36(time()) .. ":" .. cause)
+        end
+    elseif event == "ENCOUNTER_END" then
+        -- (encounterID, name, difficulty, size, success)
+        if d ~= nil and not Secret(d) and type(e) == "number" and not Secret(e) and e == 1 then Pending(L.rboss, B36(time())) end
     end
 end
 Life.StoryEvent = StoryEvent
@@ -1067,7 +1201,9 @@ local function Members()
         if name and name ~= me and name ~= UNKNOWNOBJECT then
             local _, _, class = pcall(UnitClass, u)
             local _, guild = Read(GetGuildInfo, u)
-            list[#list + 1] = { name = name, class = Str(class), guild = Str(guild) }
+            local okL, lv = Read(UnitLevel, u)
+            list[#list + 1] = { name = name, class = Str(class), guild = Str(guild),
+                lv = okL and type(lv) == "number" and lv > 0 and lv or nil }
         end
     end
     return list, true
@@ -1089,6 +1225,7 @@ local function AddMates(list, act, s)
         if not m then m, added = { s = 0, dg = 0, bg = 0, w = 0, f = now }, true end
         m.s, m[bucket], m.l = m.s + s, m[bucket] + s, now
         m.class, m.guild = p.class or m.class, p.guild or m.guild
+        if p.lv then m.lv1, m.lv = m.lv1 or p.lv, p.lv end
         L.mates[p.name] = PackMate(m)
     end
     if added then
@@ -1225,7 +1362,7 @@ function Life.Mate(name) return L and UnpackMate(L.mates[name]) end
 ---------------------------------------------------------------- wiring
 
 local frame = CreateFrame("Frame")
-frame:SetScript("OnEvent", function(_, event, level, b, c)
+frame:SetScript("OnEvent", function(_, event, level, b, c, d, e)
     if not L then return end
     if event == "PLAYER_LEVEL_UP" then
         pcall(function()
@@ -1239,14 +1376,18 @@ frame:SetScript("OnEvent", function(_, event, level, b, c)
         pcall(Scan)
         pcall(SaveWeek)
     else
-        pcall(StoryEvent, event, level, b, c)
+        pcall(StoryEvent, event, level, b, c, d, e)
     end
 end)
 frame:RegisterEvent("PLAYER_LEVEL_UP")
 frame:RegisterEvent("PLAYER_LOGOUT")
 -- 3.11: read only, like Deeds (the XP line names the creature; never the combat log)
-for _, e in ipairs({ "CHAT_MSG_COMBAT_XP_GAIN", "QUEST_TURNED_IN", "TIME_PLAYED_MSG" }) do pcall(frame.RegisterEvent, frame, e) end
-if frame.RegisterUnitEvent then pcall(frame.RegisterUnitEvent, frame, "UNIT_SPELLCAST_SUCCEEDED", "player") end
+for _, e in ipairs({ "CHAT_MSG_COMBAT_XP_GAIN", "QUEST_TURNED_IN", "TIME_PLAYED_MSG", "PLAYER_DEAD", "ENCOUNTER_END" }) do
+    pcall(frame.RegisterEvent, frame, e)
+end
+for _, e in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP" }) do
+    if frame.RegisterUnitEvent then pcall(frame.RegisterUnitEvent, frame, e, "player") else pcall(frame.RegisterEvent, frame, e) end
+end
 
 local ticking
 ns.OnBind(function()
@@ -1255,7 +1396,7 @@ ns.OnBind(function()
     local ok, l = pcall(Store)
     L = ok and l or nil
     seen, last, carry = nil, nil, 0
-    week, whoIdx, lastMap, lastYards, wasDead, wasMounted, inCity = nil, nil, nil, nil, nil, nil, nil
+    week, whoIdx, lastMap, lastYards, wasDead, wasMounted, inCity, fishing, sent = nil, nil, nil, nil, nil, nil, nil, nil, nil
     if L then pcall(Begin) pcall(Scan) pcall(Row) end
     if not ticking and C_Timer and C_Timer.NewTicker then
         ticking = true

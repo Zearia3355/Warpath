@@ -378,6 +378,7 @@ class Size(unittest.TestCase):
                 for _, k in ipairs(ns.Life.ACTS) do r[k] = math.floor(30 * 86400 / #ns.Life.ACTS) end
                 for _, k in ipairs(ns.Life.COUNTS) do r[k] = 98765 end
                 r.grp, r.gld, r.t0, r.t1, r.lands, r.ver = 2512345, 2512345, 1798000000, 1799000000, { 1429, 1433, 1437 }, "1.60.1.65432"
+                r.fish, r.casts, r.fishLands = 312345, 9876, { { id = 1411, s = 200000 }, { id = 1413, s = 90000 }, { id = 1438, s = 22345 } }
                 return ns.Life.PackRow(r)
             end
             for lv = 1, 59 do L.rows[#L.rows + 1] = R({ lv = lv, from = lv == 1 and { lv = 1 } or nil }) end
@@ -385,7 +386,7 @@ class Size(unittest.TestCase):
             L.mates = {}
             for i = 1, 200 do
                 L.mates[("Companionname%03d"):format(i)] = ns.Life.PackMate({ s = 3600000, dg = 1200000, bg = 1200000,
-                    w = 1200000, f = 1798000000, l = 1799000000, class = "WARRIOR", guild = "The Longest Guild Name" })
+                    w = 1200000, f = 1798000000, l = 1799000000, class = "WARRIOR", guild = "The Longest Guild Name", lv1 = 23, lv = 60, nl = 12 })
             end
             L.marks = {}
             for i = 1, 150 do ns.Life.Mark("dg1", 109, 1435) end
@@ -401,7 +402,9 @@ class Size(unittest.TestCase):
         brief = full - len(met.encode("utf-8"))
         print(f"\n  a heavy year of db.life: {brief / 1024:.1f} KB as briefed (rows, mates, marks); "
               f"{full / 1024:.1f} KB with all 200 meetings")
-        self.assertLess(full, 40 * 1024)     # the brief's target, every cap full
+        # the brief's target was 40 KB; the six follow-up hooks (Joe 23:01Z Dec 18: fishing,
+        # companion levels, rolls lost) add about 4 KB with every cap full
+        self.assertLess(full, 45 * 1024)
 
 
 
@@ -511,7 +514,7 @@ class Story(unittest.TestCase):
         w.run("__H.player.level = 21")
         w.fire("PLAYER_LEVEL_UP", 21)
         snap = w.eval("ns.db.life.lvls[21]").split(",")
-        self.assertEqual(snap[2:], ["Fargodeep Mine", "kKobold Miner"])
+        self.assertEqual(snap[2:4], ["Fargodeep Mine", "kKobold Miner"])
         w.fire("TIME_PLAYED_MSG", 86400, 3600)
         self.assertEqual(w.eval("#ns.db.life.played"), 1)
         w.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 8690)
@@ -565,10 +568,16 @@ class Story(unittest.TestCase):
                     pve = { mobs = 250, quests = 14, gold = 234567, runs = 2, lvls = 1 },
                     zones = { [1423] = { k = 20, d = 5 }, [1441] = { k = 9, d = 3 }, [1416] = { k = 5, d = 1 } } }))
             end
+            -- the six follow-up hooks (Joe 23:01Z): death and boss times on every run
+            for i = 1, 6 do L.rdeaths[i] = ns.Life.B36(1798000000 + 40000 + i * 300) .. ":b" end
+            for i = 1, 8 do L.rboss[i] = ns.Life.B36(1798000000 + 40000 + i * 320) end
             for i = 1, 400 do ns.Life.Push(L.who, ("Companion%03d"):format(i)) end
             for i = 1, 200 do L.once["Strangername" .. i] = 9000 + i end
             for i = 1, 700 do
-                ns.Life.KeepRun(229, { t = 1798000000 + i * 40000, len = 2700, door = 4000, clear = true, wipes = 1, deaths = 3,
+                local t0 = 1798000000 + i * 40000
+                for j = 1, 3 do L.rdeaths[j] = ns.Life.B36(t0 + j * 700) .. ":b" end
+                for j = 1, 8 do L.rboss[j] = ns.Life.B36(t0 + j * 320) end
+                ns.Life.KeepRun(229, { t = t0, len = 2700, door = 4000, clear = true, wipes = 1, deaths = 3,
                     kills = 180, gold = 345678, bosses = { 1, 2, 3, 4, 5, 6, 7, 8 },
                     party = { { name = "Companion001" }, { name = "Companion200" }, { name = "Companion399" }, { name = "Pug" .. (i % 300) } },
                     drops = { { item = "|Hitem:13967::|h", me = true } }, feats = { "a" } })
@@ -578,16 +587,106 @@ class Story(unittest.TestCase):
             for i = 1, 40 do L.still[1400 + i] = 86400 end
             for i = 1, ns.Life.PLAYED do L.played[i] = "4fxyz,1abcd" end
             for i = 1, 50 do L.home[i] = "4fxyz|Crossroads" end
-            for lv = 1, 60 do L.lvls[lv] = "4fxyz,13n,Fargodeep Mine,kKobold Miner" end
+            for i = 1, ns.Life.RAISED do L.raised["Raisedname" .. i] = "2s,4fxyz" end
+            for name, v in pairs(L.mates) do L.mates[name] = v end
+            for lv = 1, 60 do L.lvls[lv] = "4fxyz,13n,Fargodeep Mine,kKobold Miner,1abcd" end
             local wk = {} for i = 1, 168 do wk[i] = "1abc" end L.week = table.concat(wk, ",")
         ''')
         size = lambda k: len(serialise(w, f"ns.db.life.{k}")[0].encode("utf-8"))
         camps, runs = size("camps"), size("runs")
-        rest = sum(size(k) for k in ("who", "once", "moments", "gear", "still", "played", "home", "lvls", "dies", "cities")) + 700
+        rest = sum(size(k) for k in ("who", "once", "moments", "gear", "still", "played", "home", "lvls", "dies", "cities", "raised")) + 700
         print(f"\n  a heavy year of story details: campaigns {camps / 1024:.1f} KB, runs {runs / 1024:.1f} KB, "
               f"capped extras {rest / 1024:.1f} KB")
-        self.assertLess(camps + runs, 80 * 1024)
-        self.assertLess(rest, 40 * 1024)
+        self.assertLess(camps + runs, 95 * 1024)  # Joe 21:18Z: keep all, for good
+        self.assertLess(rest, 45 * 1024)
+
+
+
+class FollowUp(unittest.TestCase):
+    """The six follow-up hooks (Joe 23:01Z Dec 18): fishing, companion levels, copper at each
+    level, deaths and boss kills inside a run, Need rolls lost per companion, rezzes you cast."""
+
+    def test_fishing_seconds_casts_and_lands(self):
+        w = new(level=20)
+        w.fire("UNIT_SPELLCAST_CHANNEL_START", "player", "g1", 7620)
+        w.advance(20)
+        w.fire("UNIT_SPELLCAST_CHANNEL_STOP", "player", "g1", 7620)
+        w.advance(10)
+        w.fire("UNIT_SPELLCAST_CHANNEL_START", "player", "g2", 7620)
+        w.advance(60)  # no stop seen: a channel lasts 30 s, so at most 35 count
+        r = w.eval("ns.Life.Open()")
+        self.assertEqual(r.casts, 2)
+        self.assertTrue(20 + 30 <= r.fish <= 20 + 36, r.fish)
+        w.run("__H.player.level = 21")
+        w.fire("PLAYER_LEVEL_UP", 21)
+        n = w.eval("#ns.db.life.rows")
+        closed = w.eval(f"ns.Life.Row({n - 1})")
+        self.assertEqual((closed.fish, closed.casts), (r.fish, 2))
+        self.assertEqual(closed.fishLands[1].s, r.fish)
+
+    def test_companion_levels_and_need_rolls_lost(self):
+        w = new()
+        w.run('__H.grouped = true __H.party = { party1 = "Torga" } UnitLevel = (function(base) return function(u) '
+              'if u == "party1" then return __lv end return base(u) end end)(UnitLevel) __lv = 23')
+        w.advance(5)
+        w.run("__lv = 31")
+        w.advance(5)
+        m = w.eval('ns.Life.Mate("Torga")')
+        self.assertEqual((m.lv1, m.lv), (23, 31))
+        Story.dungeon(self, w, ["Torga"], "{ item = '|Hitem:1::|h', kind = 'need', roll = 40, wroll = 90, winner = 'Torga' }, "
+                                          "{ item = '|Hitem:2::|h', kind = 'need', roll = 40, wroll = 90, winner = 'Torga' }")
+        self.assertEqual(w.eval('ns.Life.Mate("Torga")').nl, 2)
+
+    def test_copper_in_the_level_snapshot(self):
+        w = new(level=20)
+        w.run("GetMoney = function() return 123456 end __H.player.level = 21")
+        w.fire("PLAYER_LEVEL_UP", 21)
+        self.assertEqual(w.eval("ns.db.life.lvls[21]").split(",")[4], "2n9c")
+
+    def test_deaths_and_boss_kills_inside_a_run(self):
+        w = new()
+        w.run('__H.inst = "party"')
+        w.advance(1)
+        t0 = w.eval("time()")
+        w.advance(100)
+        w.fire("PLAYER_DEAD")
+        w.advance(200)
+        w.fire("ENCOUNTER_END", 1, "Boss", 1, 5, 1)
+        w.fire("ENCOUNTER_END", 2, "Wipe", 1, 5, 0)
+        w.run('__H.inst = nil')
+        w.run(f"""local R = ns.gdb.dgChars and ns.gdb.dgChars[ns.myFull or ns.myName]""")
+        w.run(f"""
+            local key = ns.myFull or ns.myName
+            ns.gdb.dgChars = ns.gdb.dgChars or {{}}
+            local R = ns.gdb.dgChars[key] or {{ dg = {{}}, kept = {{}} }}
+            ns.gdb.dgChars[key] = R
+            local d = R.dg[33] or {{ runs = 0, log = {{}} }}
+            R.dg[33] = d
+            d.runs = d.runs + 1
+            d.log[#d.log + 1] = {{ t = {t0}, len = 400, door = 500 }}""")
+        w.advance(6)
+        n = w.eval("ns.Life.Count(ns.db.life.runs)")
+        r = w.eval(f"ns.Life.Run({n})")
+        self.assertEqual((r.died[1].at, r.felled[1]), (100, 300))
+
+    def test_resurrections_you_cast(self):
+        w = new()
+        w.fire("UNIT_SPELLCAST_SENT", "player", "Sorrel", "c1", 2006)
+        w.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "c1", 2006)
+        w.fire("UNIT_SPELLCAST_SENT", "player", "Sorrel", "c2", 2006)
+        w.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "c3", 133)  # another spell: no
+        w.fire("UNIT_SPELLCAST_SENT", "player", "Bob", "c4", 133)
+        w.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "c4", 133)
+        self.assertEqual(w.eval('ns.Life.Raised("Sorrel")').n, 1)
+        self.assertIsNone(w.eval('ns.Life.Raised("Bob")'))
+
+    def test_old_rows_and_mates_still_read(self):
+        # saved by 22-life-story, before these fields existed
+        w = new()
+        m = w.eval('ns.Life.UnpackMate("2s,1,,,4fxyz,4fxyz,1")')
+        self.assertEqual((m.s, m.lv1, m.nl), (100, None, 0))
+        r = w.eval('ns.Life.UnpackRow("14,,,1abc")')
+        self.assertEqual((r.lv, r.fish, r.fishLands), (40, None, None))
 
 
 if __name__ == "__main__":
