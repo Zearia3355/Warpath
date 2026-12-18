@@ -377,7 +377,9 @@ local function See(unit)
     z.sight[c] = (z.sight[c] or 0) + 1 -- 3.7: sightings no longer add to the battle haze
     session.sightings = session.sightings + 1
     if #recentSight >= 100 then table.remove(recentSight, 1) end
-    recentSight[#recentSight + 1] = { mapID = mapID, x = x, y = y, t = time() }
+    local lv = Foes.Safe(UnitLevel, unit)
+    -- 3.10 concept E2: who, for the "seen nearby" block under the war table
+    recentSight[#recentSight + 1] = { mapID = mapID, x = x, y = y, t = time(), full = full, class = class, lv = type(lv) == "number" and lv or nil }
     Share("S", mapID, x, y)
     if ns.AlliesSync then pcall(ns.AlliesSync.LiveSight, mapID, x, y) end -- 3.9.0: allies see it too
     S.dirty = true

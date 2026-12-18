@@ -135,9 +135,11 @@ local function GrudgeAction()
     if offer then return "add", offer.full, ns.Grudge.Short(offer.full) end
 end
 
-local OfferRefresh
+local OfferRefresh, SightRefresh
+local grudgeBox   -- 3.10 B2 "Grudge in sight" block (made on first sighting)
 local function GrudgeButtonRefresh()
     OfferRefresh()
+    SightRefresh()
     if not gbtn then return end
     local action = GrudgeAction()
     gbtn.icon:SetDesaturated(action == nil)
@@ -483,12 +485,207 @@ local function AllyAskRefresh()
     local when = s < 60 and "just now" or s < 5400 and (math.floor(s / 60 + 0.5) .. " min ago") or ns.Ago(p.at)
     f.who:SetText((who ~= "" and (who .. ", ") or "") .. when)
     f.more:SetText(#list > 1 and ("+" .. (#list - 1) .. " more") or "")
+    SightRefresh()      -- the sightings block docks under the lowest block
 end
 ns.AllyAskRefresh = AllyAskRefresh
+
+---------------------------------------------------------------------------
+-- 3.10 E2 "Who's out there" (Joe 05:57Z Dec 18): enemies seen on this map
+-- in the last 5 minutes, newest first, one row a name, in a block joined
+-- to the bottom of the column under the war table (under the grudge offer
+-- and the ally request when they show). Folds away when nobody's been seen.
+---------------------------------------------------------------------------
+
+local seenBox
+local SEEN_ROWS, SEEN_WIN, SEEN_W = 3, 300, 210
+local GREY = "|cffa1a1a1"
+
+local function ShortAgo(sec)
+    if sec < 60 then return math.max(1, math.floor(sec / 10) * 10) .. "s ago" end
+    return math.floor(sec / 60) .. "m ago"
+end
+
+-- newest first, one entry a name; unnamed sightings count one each. An
+-- enemy grudge in sight (B2) is always in it, at the top (AD 06:12Z): the
+-- game can show him where no sighting is kept (a neutral town).
+local function SeenNearby(mapID)
+    local list, byName, now = {}, {}, time()
+    local g = grudgeBox and grudgeBox:IsShown() and grudgeBox.info
+    if g and g.full and not g.own then
+        byName[g.full] = true
+        list[1] = { mapID = mapID, t = g.t, full = g.full, class = g.class }
+    end
+    for i = #recentSight, 1, -1 do
+        local s = recentSight[i]
+        if s.mapID == mapID and now - s.t <= SEEN_WIN then
+            if not s.full then list[#list + 1] = s
+            elseif not byName[s.full] then byName[s.full] = true list[#list + 1] = s end
+        end
+    end
+    return list
+end
+
+local function SeenLine(s)
+    local name = s.full and ns.DisplayName(s.full) or "Someone"
+    local r, g, b = 1, 0.82, 0
+    if s.class then r, g, b = ns.ClassColor(s.class) end
+    local text = ("|cff%02x%02x%02x%s|r"):format(r * 255, g * 255, b * 255, name)
+    if s.full and ns.Grudge.Get(s.full) then text = text .. " |cffdb422egrudge|r" end  -- rubric, apart from class and faction reds
+    return text, ns.Foes.Describe(s.lv, nil, s.class)
+end
+
+local function CreateSightings()
+    local f = CreateFrame("Frame", "WarpathSightings", UIParent, "BackdropTemplate")
+    f:SetSize(SEEN_W, 60)
+    f:SetBackdrop({
+        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true, tileSize = 16, edgeSize = 16,
+        insets = { left = 4, right = 4, top = 4, bottom = 4 },
+    })
+    f:SetBackdropColor(0.05, 0.03, 0.02, 0.85)
+    f:SetBackdropBorderColor(1, 0.82, 0, 0.9)
+    f.title = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    f.title:SetPoint("TOPLEFT", 12, -10)
+    f.title:SetTextColor(1, 0.5, 0.1)
+    f.rows = {}
+    for i = 1, SEEN_ROWS + 1 do
+        local who = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        who:SetPoint("TOPLEFT", 12, -28 - (i - 1) * 15)
+        who:SetWidth(132)
+        who:SetJustifyH("LEFT")
+        who:SetWordWrap(false)
+        local age = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        age:SetPoint("TOPRIGHT", -12, -28 - (i - 1) * 15)
+        age:SetJustifyH("RIGHT")
+        age:SetTextColor(0.63, 0.63, 0.63)
+        f.rows[i] = { who = who, age = age }   -- level and class live in the hover list (AD 18:59Z)
+    end
+    f:EnableMouse(true)
+    f:SetScript("OnEnter", function(self)
+        local list = self.list
+        if not list or #list == 0 then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(self.title:GetText(), 1, 0.5, 0.1)
+        local now = time()
+        for _, s in ipairs(list) do
+            local text, what = SeenLine(s)
+            GameTooltip:AddDoubleLine(text .. (what ~= "" and ("  " .. GREY .. what .. "|r") or ""),
+                ShortAgo(now - s.t), 1, 1, 1, 0.63, 0.63, 0.63)
+        end
+        GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", GameTooltip_Hide)
+    f:Hide()
+    seenBox = f
+    ns.Sightings = f
+end
+
+---------------------------------------------------------------------------
+-- The one heat rule for the war table's border (A4 + B2 + E2, Joe 05:57Z
+-- Dec 18; colours and the 2 px red from the art director, 18:59Z Dec 17):
+--   red    a grudge in sight, 5+ enemies seen nearby, or dangerous ground
+--   orange 2-4 enemies seen nearby, or contested ground
+--   gold   otherwise
+-- The sightings block wears the same heat, so the two read as one warning.
+-- Red is drawn 2 px: the border plus a 1 px rim inside it at inset 4.
+---------------------------------------------------------------------------
+
+local HEAT_RED, HEAT_ORANGE, GOLD_EDGE = { 1, 0.18, 0.08, 1 }, { 1, 0.5, 0.1, 0.9 }, { 1, 0.82, 0, 0.9 }
+
+local function Rim(f)
+    if f.heatRim then return f.heatRim end
+    local r = {}
+    for i = 1, 4 do r[i] = f:CreateTexture(nil, "BORDER") end
+    r[1]:SetPoint("TOPLEFT", 4, -4) r[1]:SetPoint("TOPRIGHT", -4, -4) r[1]:SetHeight(1)
+    r[2]:SetPoint("BOTTOMLEFT", 4, 4) r[2]:SetPoint("BOTTOMRIGHT", -4, 4) r[2]:SetHeight(1)
+    r[3]:SetPoint("TOPLEFT", 4, -4) r[3]:SetPoint("BOTTOMLEFT", 4, 4) r[3]:SetWidth(1)
+    r[4]:SetPoint("TOPRIGHT", -4, -4) r[4]:SetPoint("BOTTOMRIGHT", -4, 4) r[4]:SetWidth(1)
+    f.heatRim = r
+    return r
+end
+
+-- heat: 0 gold, 1 orange, 2 red
+local function Heat(f, heat)
+    local c = heat >= 2 and HEAT_RED or heat == 1 and HEAT_ORANGE or GOLD_EDGE
+    f:SetBackdropBorderColor(c[1], c[2], c[3], c[4])
+    for _, t in ipairs(Rim(f)) do
+        t:SetColorTexture(HEAT_RED[1], HEAT_RED[2], HEAT_RED[3], 0.9)
+        t:SetShown(heat >= 2)
+    end
+end
+
+-- n: enemies seen nearby (by name); the ground comes from UpdateHUD
+local function HeatLevel(n)
+    local ground = S.hud and S.hud.ground
+    if (grudgeBox and grudgeBox:IsShown()) or n >= 5 or ground == "danger" then return 2 end
+    if n >= 2 or ground == "contested" then return 1 end
+    return 0
+end
+ns.HeatLevel = HeatLevel
+
+-- The lowest block of the column under the war table (offer, ally request),
+-- or the table itself; nil-safe on frames that haven't been placed yet.
+local function ColumnBottom()
+    local low, lowB = S.hud, S.hud:GetBottom()
+    local hudB = lowB
+    for _, b in ipairs({ offerBox, askBox }) do
+        if b and b:IsShown() then
+            local top, bot = b:GetTop(), b:GetBottom()
+            if top and bot and hudB and top <= hudB + 0.5 and (not lowB or bot < lowB) then low, lowB = b, bot end
+        end
+    end
+    return low, lowB
+end
+
+function SightRefresh()
+    local f = seenBox
+    if not f or not S.hud then return end
+    local mapID = C_Map.GetBestMapForUnit("player")
+    local list = (S.hud:IsShown() and mapID and not Secret(mapID) and not S.inInstance) and SeenNearby(mapID) or {}
+    f.list = list
+    local n = #list
+    local heat = HeatLevel(n)
+    Heat(S.hud, heat)
+    Heat(f, heat)
+    f:SetShown(n > 0)
+    if n == 0 then return end
+    f.title:SetText(n == 1 and "1 enemy seen nearby" or (n .. " enemies seen nearby"))
+    local shown = math.min(n, SEEN_ROWS)
+    local now = time()
+    for i, row in ipairs(f.rows) do
+        local s = list[i]
+        if i <= shown then
+            row.age:SetText(ShortAgo(now - s.t))
+            -- the name takes all the room the age leaves ("Name Surname grudge" fits)
+            row.who:SetWidth(SEEN_W - 24 - math.ceil(row.age:GetStringWidth() or 40) - 6)
+            row.who:SetText((SeenLine(s)))
+        elseif i == shown + 1 and n > SEEN_ROWS then
+            row.who:SetWidth(SEEN_W - 24)
+            row.who:SetText(GREY .. "+" .. (n - SEEN_ROWS) .. " more (hover for all)|r")
+            row.age:SetText("")
+        else
+            row.who:SetText("")
+            row.age:SetText("")
+        end
+    end
+    local lines = shown + (n > SEEN_ROWS and 1 or 0)
+    local h = 28 + lines * 15 + 6
+    f:SetHeight(h)
+    -- joined to the bottom of the column (6b modular blocks); over the table when there's no room
+    local low, bottom = ColumnBottom()
+    f:ClearAllPoints()
+    if bottom and bottom < h + 6 then
+        f:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 0)
+    else
+        f:SetPoint("TOPLEFT", low, "BOTTOMLEFT", 0, 0)
+    end
+end
 
 function ns.CreateGrudgeButton(hud)
     CreateOffer(hud)
     CreateAllyAsk()
+    CreateSightings()
     gbtn = CreateFrame("Button", nil, hud)
     gbtn:SetSize(24, 24)
     gbtn:SetPoint("BOTTOMRIGHT", -9, 9)
@@ -630,38 +827,16 @@ function ns.ZoneShareTip(owner)
     GameTooltip:Show()
 end
 
--- heat rule (art director): red drawn 2 px (border + a 1 px rim inside at inset 4)
-local function Rim(f)
-    if f.heatRim then return f.heatRim end
-    local r = {}
-    for i = 1, 4 do r[i] = f:CreateTexture(nil, "BORDER") end
-    r[1]:SetPoint("TOPLEFT", 4, -4) r[1]:SetPoint("TOPRIGHT", -4, -4) r[1]:SetHeight(1)
-    r[2]:SetPoint("BOTTOMLEFT", 4, 4) r[2]:SetPoint("BOTTOMRIGHT", -4, 4) r[2]:SetHeight(1)
-    r[3]:SetPoint("TOPLEFT", 4, -4) r[3]:SetPoint("BOTTOMLEFT", 4, 4) r[3]:SetWidth(1)
-    r[4]:SetPoint("TOPRIGHT", -4, -4) r[4]:SetPoint("BOTTOMRIGHT", -4, 4) r[4]:SetWidth(1)
-    f.heatRim = r
-    return r
-end
--- heat: 0 gold, 1 orange, 2 red
-local function Heat(f, heat)
-    local rim = Rim(f)
-    local hot = heat >= 2
-    if hot then f:SetBackdropBorderColor(1, 0.18, 0.08, 1)
-    elseif heat == 1 then f:SetBackdropBorderColor(1, 0.5, 0.1, 0.9)
-    else f:SetBackdropBorderColor(1, 0.82, 0, 0.9) end
-    for _, t in ipairs(rim) do t:SetColorTexture(1, 0.18, 0.08, 0.9) t:SetShown(hot) end
-end
-
 function UpdateHUD()
     Campaign.Save()
     OfferRefresh()      -- "4 min ago" moves on, also with the table hidden
     AllyAskRefresh()
-    if not S.hud or not S.hud:IsShown() then return end
+    if not S.hud or not S.hud:IsShown() then SightRefresh() return end
     S.hud.rows[1]:SetText("This campaign")
     S.hud.rows[2]:SetText(("Kills |cff40ff40%d|r   Deaths |cffff4030%d|r   Streak %s%d|r"):format(session.kills, session.deaths, C.GOLD, session.streak))
     S.hud.rows[3]:SetText(("%.1f miles marched"):format((session.yards or 0) / 1760))
     local mapID = C_Map.GetBestMapForUnit("player")
-    local heat = 0 -- 0 gold, 1 orange, 2 red: the border tints with the ground line
+    S.hud.ground = nil  -- read by the heat rule (HeatLevel)
     if mapID and not Secret(mapID) and not S.inInstance then
         S.hud.zoneMap = mapID
         local z = db.maps[mapID]
@@ -685,12 +860,10 @@ function UpdateHUD()
             t:SetColorTexture(c[1], c[2], c[3], (i == lit) and 1 or 0.25)
             t:SetShown(lit ~= nil)
         end
-        local seen, now = 0, time()
-        for _, s in ipairs(recentSight) do
-            if s.mapID == mapID and now - s.t <= 300 then seen = seen + 1 end
-        end
+        local seen = #SeenNearby(mapID)   -- by name, as the sightings block counts them
         local _, px, py = ns.PlayerPos()
         local ground = px and ns.Ground.Nearby(mapID, px, py)
+        S.hud.ground = ground
         if seen > 0 then
             S.hud.rows[6]:SetText(("|cffff8000%d enem%s seen (5 min)|r"):format(seen, seen == 1 and "y" or "ies"))
         elseif ground == "danger" then
@@ -700,8 +873,6 @@ function UpdateHUD()
         else
             S.hud.rows[6]:SetText("|cff808080No enemies seen lately|r")
         end
-        if seen >= 5 or ground == "danger" then heat = 2
-        elseif seen >= 2 or ground == "contested" then heat = 1 end
     else
         S.hud.zoneMap = nil
         S.hud.rows[4]:SetText("|cff808080Not recording here|r")
@@ -709,7 +880,6 @@ function UpdateHUD()
         S.hud.rows[5]:SetText("")
         S.hud.rows[6]:SetText("")
     end
-    Heat(S.hud, heat)
     S.hud.rows[7]:SetText(("|cffa1a1a1All time|r  Best %s%d|r   %.0f miles"):format(C.GOLD, db.bestStreak, db.yards / 1760))
     GrudgeButtonRefresh()
 end
@@ -736,6 +906,112 @@ local function Stats()
     if who then Print(("Favourite victim: %s (%d kills)."):format(who, most)) end
     Print("|cffa0a0a0Type /warpath help for commands.|r")
 end
+
+---------------------------------------------------------------------------
+-- 3.10 concept B2 "Grudge in sight": a grudge is seen, a slim block on the
+-- war table's right edge says who, where and your history; the table's
+-- border is red while it's up (the one heat rule, HeatLevel). Goes 30 s after the last sighting; a thin
+-- gold line along the bottom shows the time left.
+---------------------------------------------------------------------------
+
+local SIGHT_W, SIGHT_H, SIGHT_HOLD = 236, 60, 30
+
+local function Times(n) return n == 1 and "once" or n == 2 and "twice" or (n .. " times") end
+
+local function SightTick(f)
+    local i = f.info
+    if not i then return end
+    local left = SIGHT_HOLD - (time() - i.t)
+    if left <= 0 then
+        f:Hide()
+        return
+    end
+    local where = i.place or ""
+    f.seen:SetText("seen " .. ns.Ago(i.t) .. (where ~= "" and ("  \194\183  " .. where) or "")
+        .. (i.own and "  \194\183  your side" or ""))
+    f.bar:SetWidth(math.max(1, (SIGHT_W - 16) * left / SIGHT_HOLD))
+end
+
+local function CreateSight()
+    local f = CreateFrame("Frame", "WarpathGrudgeSight", UIParent, "BackdropTemplate")
+    f:SetSize(SIGHT_W, SIGHT_H)
+    f:SetBackdrop({
+        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true, tileSize = 16, edgeSize = 16,
+        insets = { left = 4, right = 4, top = 4, bottom = 4 },
+    })
+    f:SetBackdropColor(0.05, 0.03, 0.02, 0.85)
+    f:SetBackdropBorderColor(1, 0.82, 0, 0.9)
+    local function Text(template, y)
+        local fs = f:CreateFontString(nil, "ARTWORK", template)
+        fs:SetPoint("TOPLEFT", 12, y)
+        fs:SetWidth(SIGHT_W - 24)
+        fs:SetJustifyH("LEFT")
+        fs:SetWordWrap(false)
+        return fs
+    end
+    f.who = Text("GameFontNormal", -9)
+    f.seen = Text("GameFontHighlightSmall", -24)
+    f.seen:SetTextColor(0.63, 0.63, 0.63)
+    f.hist = Text("GameFontHighlightSmall", -37)
+    f.bar = f:CreateTexture(nil, "ARTWORK")
+    f.bar:SetColorTexture(1, 0.82, 0, 0.8)
+    f.bar:SetHeight(1)
+    f.bar:SetPoint("BOTTOMLEFT", 8, 6)
+    local acc = 0
+    f:SetScript("OnUpdate", function(self, el)
+        acc = acc + el
+        if acc < 0.25 then return end
+        acc = 0
+        SightTick(self)
+    end)
+    -- the war table's border follows the one heat rule: a grudge in sight is red
+    f:SetScript("OnShow", function() SightRefresh() end)
+    f:SetScript("OnHide", function(self)
+        self.info = nil
+        SightRefresh()
+    end)
+    f:EnableMouse(true)
+    f:SetScript("OnMouseUp", function() ns.Chronicle.Open(false, "grudges") end)
+    f:Hide()
+    grudgeBox = f
+    return f
+end
+
+-- info: { class, t (time seen, default now), place (subzone, else zone), own (same faction) }
+local function SightShow(full, info)
+    if not S.hud or not S.hud:IsShown() or S.inInstance then return end
+    local r = ns.Grudge.Get(full)
+    if not r then return end
+    info = info or {}
+    local f = grudgeBox or CreateSight()
+    local class = info.class or r.class
+    local cr, cg, cb = 1, 0.82, 0
+    if class then cr, cg, cb = ns.ClassColor(class) end
+    f.info = { t = info.t or time(), place = info.place, own = info.own, full = full, class = class }
+    f.who:SetText(("|cff%02x%02x%02x%s|r is nearby"):format(cr * 255, cg * 255, cb * 255, ns.DisplayName(full)))
+    local parts = {}
+    if (r.deaths or 0) > 0 then parts[#parts + 1] = "killed you " .. Times(r.deaths) end
+    if (r.kills or 0) > 0 then parts[#parts + 1] = "you killed them " .. Times(r.kills) end
+    f.hist:SetText(#parts > 0 and table.concat(parts, "  \194\183  ") or "you haven't fought yet")
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", S.hud, "TOPRIGHT", 2, 0)
+    f:Show()
+    SightRefresh()
+    SightTick(f)
+end
+
+-- Where you are now, as a sighting reads it: the subzone, else the zone.
+local function SightPlace()
+    local mapID = C_Map.GetBestMapForUnit("player")
+    local zone = mapID and not Secret(mapID) and MapName(mapID) or nil
+    local sub = GetSubZoneText and ns.Foes.Safe(GetSubZoneText)
+    if type(sub) ~= "string" or sub == "" then return zone end
+    return sub
+end
+
+ns.GrudgeSight = { Show = SightShow, Place = SightPlace }
 
 -- Shared with the other files.
 ns.CreateHUD = CreateHUD

@@ -11513,6 +11513,205 @@ class Battlegrounds(unittest.TestCase):
 SHARE_SAMPLE = "dofile(%s)(ns)" % lua_str(str(Path(__file__).resolve().parent / "bg_share_sample.lua"))
 
 
+class HudAlerts(unittest.TestCase):
+    """3.10 HUD alerts (Joe 05:57Z Dec 18, built on the A4 war table): B2
+    "Grudge in sight" (a block on the table's right edge while a held grudge
+    is near) and E2 "Who's out there" (enemies seen on this map in the last
+    5 minutes, one row a name, under the table). One heat rule for the
+    table's border: red for a grudge in sight, 5+ seen or dangerous ground;
+    orange for 2-4 seen or contested ground; gold otherwise. Red is drawn
+    2 px (a rim inside the border). Mocks: project files stylist/310-hud/r2."""
+
+    RED, ORANGE, GOLD = (1, 0.18, 0.08), (1, 0.5, 0.1), (1, 0.82, 0)
+
+    def boot(self):
+        wow = Wow().login()
+        wow.advance(5)
+        wow.run("""
+            __G = nil
+            ns.Ground.Nearby = function() return __G end
+            function __Seen(names, ago)
+                local mapID = C_Map.GetBestMapForUnit("player")
+                for i, n in ipairs(names) do
+                    table.insert(ns.recentSight, { mapID = mapID, x = 0.5, y = 0.5, t = time() - (ago or 10) * i,
+                        full = n .. "-Dawnmere", class = "ROGUE", lv = 60 })
+                end
+                ns.UpdateHUD()
+            end""")
+        return wow
+
+    def border(self, wow, frame="WarpathHUD"):
+        c = wow.eval(f"{{ unpack({frame}.__backdropBorder) }}")
+        return tuple(round(c[i], 2) for i in (1, 2, 3))
+
+    def rim(self, wow, frame="WarpathHUD"):
+        return wow.eval(f"{frame}.heatRim ~= nil and {frame}.heatRim[1]:IsShown()")
+
+    def seen(self, wow, n, ago=10):
+        names = ", ".join(f'"Foe{i}"' for i in range(1, n + 1))
+        wow.run(f"__Seen({{ {names} }}, {ago})")
+
+    # -- E2: who's out there ---------------------------------------------
+    def test_a_sighting_keeps_who_was_seen(self):
+        wow = self.boot()
+        wow.run("""
+            __H.units = { nameplate1 = { name = "Wreckless" } }
+            UnitFullName = (function(o) return function(u) if u == "nameplate1" then return "Wreckless", "Dawnmere" end return o(u) end end)(UnitFullName)
+            UnitIsPlayer = function(u) return u == "player" or u == "nameplate1" end
+            UnitClass = (function(o) return function(u) if u == "nameplate1" then return "Rogue", "ROGUE" end return o(u) end end)(UnitClass)
+            UnitLevel = (function(o) return function(u) if u == "nameplate1" then return 58 end return o(u) end end)(UnitLevel)
+            UnitCanAttack = function(a, u) return u == "nameplate1" end""")
+        wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+        s = wow.eval("ns.recentSight[#ns.recentSight]")
+        self.assertEqual((s["full"], s["class"], s["lv"]), ("Wreckless-Dawnmere", "ROGUE", 58))
+        wow.run("ns.UpdateHUD()")
+        self.assertTrue(wow.eval("WarpathSightings:IsShown()"))
+        self.assertIn("Wreckless", wow.eval("WarpathSightings.rows[1].who:GetText()"))
+
+    def test_nobody_seen_folds_the_block_and_keeps_the_border_gold(self):
+        wow = self.boot()
+        wow.run("ns.UpdateHUD()")
+        self.assertFalse(wow.eval("WarpathSightings:IsShown()"))
+        self.assertEqual(self.border(wow), self.GOLD)
+        self.assertFalse(self.rim(wow))
+
+    def test_one_row_a_name_newest_first(self):
+        wow = self.boot()
+        wow.run('__Seen({ "Foe1", "Foe2" }, 30)')
+        wow.run('__Seen({ "Foe1" }, 1)')   # Foe1 again, later
+        self.assertEqual(wow.eval("WarpathSightings.title:GetText()"), "2 enemies seen nearby")
+        self.assertIn("Foe1", wow.eval("WarpathSightings.rows[1].who:GetText()"))
+        self.assertIn("Foe2", wow.eval("WarpathSightings.rows[2].who:GetText()"))
+        self.assertEqual(wow.eval("WarpathSightings.rows[3].who:GetText()"), "")
+        # the war table's line counts the same way
+        self.assertIn("2 enemies seen", wow.eval("WarpathHUD.rows[6]:GetText()"))
+
+    def test_older_than_five_minutes_drops_out(self):
+        wow = self.boot()
+        self.seen(wow, 1, ago=301)
+        self.assertFalse(wow.eval("WarpathSightings:IsShown()"))
+
+    def test_a_long_list_stays_three_rows_and_hover_shows_everyone(self):
+        wow = self.boot()
+        self.seen(wow, 7)
+        self.assertEqual(wow.eval("WarpathSightings.rows[4].who:GetText()"), "|cffa1a1a1+4 more (hover for all)|r")
+        self.assertEqual(wow.eval("WarpathSightings:GetHeight()"), 28 + 4 * 15 + 6)
+        wow.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, t) end "
+                "GameTooltip.AddDoubleLine = function(self, a, b) table.insert(__H.tip, a .. '|' .. b) end")
+        wow.run("WarpathSightings:GetScript('OnEnter')(WarpathSightings)")
+        text = "\n".join(wow.eval(f"__H.tip[{i}]") for i in range(1, wow.eval("#__H.tip") + 1))
+        self.assertTrue(text.startswith("7 enemies seen nearby"), text)
+        for i in range(1, 8):
+            self.assertIn(f"Foe{i}", text)
+        self.assertIn("60 Rogue", text)
+
+    def test_a_held_grudge_is_tagged(self):
+        wow = self.boot()
+        wow.run('ns.Grudge.Add("Foe1-Dawnmere", "ROGUE")')
+        self.seen(wow, 1)
+        self.assertIn("|cffdb422egrudge|r", wow.eval("WarpathSightings.rows[1].who:GetText()"))
+
+    def test_the_block_hides_with_the_table_and_in_instances(self):
+        wow = self.boot()
+        self.seen(wow, 2)
+        wow.run("WarpathHUD:Hide() ns.UpdateHUD()")
+        self.assertFalse(wow.eval("WarpathSightings:IsShown()"))
+        wow.run("WarpathHUD:Show() ns.S.inInstance = true ns.UpdateHUD()")
+        self.assertFalse(wow.eval("WarpathSightings:IsShown()"))
+
+    def test_the_block_docks_under_the_grudge_offer(self):
+        wow = self.boot()
+        self.seen(wow, 2)
+        self.assertEqual(wow.eval("select(2, WarpathSightings:GetPoint(1)) == WarpathHUD"), True)
+        wow.run("""ns.cfg.grudge.auto = "offer"
+            table.insert(ns.gdb.offers, 1, { full = "Wreckless-Dawnmere", class = "ROGUE", t = time() - 60, n = 1 })
+            ns.UpdateHUD()""")
+        if wow.eval("WarpathGrudgeOffer:IsShown() and select(2, WarpathGrudgeOffer:GetPoint(1)) == WarpathHUD and select(1, WarpathGrudgeOffer:GetPoint(1)) == 'TOPLEFT'"):
+            self.assertEqual(wow.eval("select(2, WarpathSightings:GetPoint(1)) == WarpathGrudgeOffer"), True)
+
+    # -- the one heat rule -------------------------------------------------
+    def test_heat_follows_the_count(self):
+        for n, want, rim in ((1, self.GOLD, False), (2, self.ORANGE, False), (4, self.ORANGE, False), (5, self.RED, True)):
+            with self.subTest(seen=n):
+                wow = self.boot()
+                self.seen(wow, n)
+                self.assertEqual(self.border(wow), want)
+                self.assertEqual(self.rim(wow), rim)
+                # the block wears the same heat: one warning
+                self.assertEqual(self.border(wow, "WarpathSightings"), want)
+
+    def test_ground_still_heats_the_table(self):
+        for ground, want in (("contested", self.ORANGE), ("danger", self.RED)):
+            with self.subTest(ground=ground):
+                wow = self.boot()
+                wow.run(f'__G = "{ground}" ns.UpdateHUD()')
+                self.assertEqual(self.border(wow), want)
+
+    # -- B2: grudge in sight -----------------------------------------------
+    def grudge(self, wow):
+        wow.run("""ns.gdb.kos["Grimtusk-Dawnmere"] = { added = time() - 86400, class = "WARRIOR", kills = 1, deaths = 3, settled = 1, log = {} }""")
+
+    def test_a_grudge_in_sight_shows_who_and_your_history(self):
+        wow = self.boot()
+        self.grudge(wow)
+        wow.run('ns.Grudge.OnSighted("Grimtusk-Dawnmere", "Grimtusk", "WARRIOR")')
+        self.assertTrue(wow.eval("WarpathGrudgeSight:IsShown()"))
+        self.assertIn("Grimtusk", wow.eval("WarpathGrudgeSight.who:GetText()"))
+        self.assertIn("is nearby", wow.eval("WarpathGrudgeSight.who:GetText()"))
+        self.assertEqual(wow.eval("WarpathGrudgeSight.hist:GetText()"), "killed you 3 times  \u00b7  you killed them once")
+        self.assertEqual(wow.eval("select(1, WarpathGrudgeSight:GetPoint(1)) .. ' ' .. select(3, WarpathGrudgeSight:GetPoint(1))"), "TOPLEFT TOPRIGHT")
+
+    def test_a_grudge_in_sight_is_red_through_the_one_rule_and_clears_after(self):
+        wow = self.boot()
+        self.grudge(wow)
+        wow.run('ns.GrudgeSight.Show("Grimtusk-Dawnmere", { place = "Crossroads" })')
+        self.assertEqual(self.border(wow), self.RED)
+        self.assertTrue(self.rim(wow))
+        # an UpdateHUD tick while it's up keeps it red (no second rule fighting it)
+        wow.run("ns.UpdateHUD()")
+        self.assertEqual(self.border(wow), self.RED)
+        wow.advance(31)   # the harness drives no OnUpdate: tick it once, as the client would
+        wow.run("WarpathGrudgeSight:GetScript('OnUpdate')(WarpathGrudgeSight, 1)")
+        self.assertFalse(wow.eval("WarpathGrudgeSight:IsShown()"))
+        self.assertEqual(self.border(wow), self.GOLD)
+        self.assertFalse(self.rim(wow))
+
+    def test_a_grudge_gone_falls_back_to_the_count(self):
+        wow = self.boot()
+        self.grudge(wow)
+        self.seen(wow, 3)
+        wow.run('ns.GrudgeSight.Show("Grimtusk-Dawnmere", {})')
+        self.assertEqual(self.border(wow), self.RED)
+        wow.run("WarpathGrudgeSight:Hide()")
+        self.assertEqual(self.border(wow), self.ORANGE)
+
+    def test_a_grudge_in_sight_joins_the_nearby_list_at_the_top(self):
+        # AD 06:12Z: someone in sight has been seen, even where no sighting is kept
+        wow = self.boot()
+        self.grudge(wow)
+        self.seen(wow, 3)
+        wow.run('ns.GrudgeSight.Show("Grimtusk-Dawnmere", { place = "Crossroads" })')
+        self.assertEqual(wow.eval("WarpathSightings.title:GetText()"), "4 enemies seen nearby")
+        first = wow.eval("WarpathSightings.rows[1].who:GetText()")
+        self.assertIn("Grimtusk", first)
+        self.assertIn("grudge", first)
+        # once, even when he was also seen the usual way
+        wow.run("WarpathGrudgeSight:Hide()")
+        wow.run('__Seen({ "Grimtusk" }, 1)')
+        wow.run('ns.GrudgeSight.Show("Grimtusk-Dawnmere", {})')
+        self.assertEqual(wow.eval("WarpathSightings.title:GetText()"), "4 enemies seen nearby")
+        # a same-side grudge isn't an enemy seen
+        wow.run("WarpathGrudgeSight:Hide()")
+        wow.run('ns.GrudgeSight.Show("Grimtusk-Dawnmere", { own = true })')
+        self.assertEqual(wow.eval("WarpathSightings.title:GetText()"), "4 enemies seen nearby")
+
+    def test_same_side_grudge_says_your_side(self):
+        wow = self.boot()
+        self.grudge(wow)
+        wow.run('ns.GrudgeSight.Show("Grimtusk-Dawnmere", { place = "Crossroads", own = true })')
+        self.assertIn("your side", wow.eval("WarpathGrudgeSight.seen:GetText()"))
+
+
 class BattleHUD(unittest.TestCase):
     """3.9.1: the Arathi Basin HUD (HudBattle.lua) in a live match, after Joe's
     3.9.0 match: the scoreboard's assault and defend figures are hidden

@@ -172,6 +172,7 @@ function Grudge.OnSighted(full, short, class)
         r.seen = { t = now, z = mapID, x = x, y = y }
         live[key] = { full = key, short = short or Short(key), class = r.class, mapID = mapID, x = x, y = y, t = now }
         S.dirty = true
+        if ns.GrudgeSight then ns.GrudgeSight.Show(key, { class = r.class, t = now, place = ns.GrudgeSight.Place() }) end
     end
     local last = r.log[#r.log]
     if not (last and last.k == "s" and now - last.t < 600) then Log(r, "s", mapID) end
@@ -225,6 +226,7 @@ function Grudge.OnFriend(full, class)
     if info then r.lv, r.ra, r.gu = info.lv or r.lv, info.ra or r.ra, info.gu or r.gu end
     local mapID, x, y = PlayerPos()
     if mapID then r.seen = { t = time(), z = mapID, x = x, y = y } end
+    if mapID and ns.GrudgeSight then ns.GrudgeSight.Show(key, { class = r.class, place = ns.GrudgeSight.Place(), own = true }) end
     if StillAround(key) or grouped[Plain(full)] then return end
     local last = r.log[#r.log]
     if not (last and last.k == "s" and time() - last.t < 600) then Log(r, "s", mapID) end
