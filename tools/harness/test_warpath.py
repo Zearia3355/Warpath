@@ -11656,6 +11656,18 @@ class Battlegrounds(unittest.TestCase):
                     self.assertGreaterEqual(wow.eval(h + ".w"), lw + 2 + 2 * wow.eval(V + ".card.minPad") * k - 1, i)
         self.assertIsNone(wow.H.errors)
 
+    def test_the_results_key_ends_12_px_inside_its_plate(self):
+        # 3.10 beta6: the spacing guard (client widths) had "left early" 8 px
+        # from the plate's edge at 996; the key now ends at 984, 2 px spare on S3's 10
+        import book_render as B
+        wow, typ = B.boot(name="Lethality", fonts="game")
+        B.open_book(wow, "battlegrounds")
+        wow.run("ns.ChronBattle.Open('ABT') ns.ChronBattle.TallyPick('basin') ns.Chron.Render()")
+        _, painter = B.render_book(wow, typ)
+        box = [r["box"] for r in painter.records if r["kind"] == "text" and r["text"] == "left early"]
+        self.assertTrue(box, "the Results key is drawn")
+        self.assertLessEqual(box[0][2], 996 - 12 + 0.5)
+
     def test_arathi_tally_and_laurels_pages(self):
         # Joe, test11: an overall summary, the deeper figures a page on, and
         # one place for every laurel; Summary | Tally | Laurels buttons

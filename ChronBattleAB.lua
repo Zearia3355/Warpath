@@ -1309,11 +1309,13 @@ V.basin = {
             local lx = SetLegend(v.lg[1], BG.GOOD, 0.9, "won", 0, RY)
             lx = SetLegend(v.lg[2], BG.BAD, 0.9, "lost", lx, RY)
             lgW = SetLegend(v.lg[3], BG.TRACK, 0.4, "left early", lx, RY) - 16
-            lx = SetLegend(v.lg[1], BG.GOOD, 0.9, "won", 986 - lgW, RY)
+            -- the key ends 12 px inside the plate (S3 10, and 2 for the client's ink past
+            -- its measured width: beta6's spacing guard had "left early" 8 px from 996)
+            lx = SetLegend(v.lg[1], BG.GOOD, 0.9, "won", 984 - lgW, RY)
             lx = SetLegend(v.lg[2], BG.BAD, 0.9, "lost", lx, RY)
             SetLegend(v.lg[3], BG.TRACK, 0.4, "left early", lx, RY)
         end
-        v.s1:Set(week and "Results, week by week" or "Results", 606, RY, 986 - lgW - 14)
+        v.s1:Set(week and "Results, week by week" or "Results", 606, RY, 984 - lgW - 14)
         local function Cell(i)
             v.cells[i] = v.cells[i] or Solid(R0, RUBRIC)
             return v.cells[i]
