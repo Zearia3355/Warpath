@@ -1,7 +1,7 @@
 Warpath changelog
 
 =====================================================================
-3.10.0-beta3 (test build, not released)
+3.10.0-beta4 (test build, not released)
 =====================================================================
 
 Includes 3.9.0 and 3.9.1.
@@ -60,6 +60,11 @@ Needs a full game restart (new files and art), not /reload.
 beta2 and beta3: no more "blocked from an action only available to
 the Blizzard UI" message after a /reload (a test-only tool touched
 the chat window and listened to the combat log).
+
+beta4: a card grows once when you hover it, not twice. The book
+opens cleanly (no bare page beside the closed cover, and the cover
+title no longer sticks by the spine). The Me/All/Guild/Allies tabs at
+the foot of the book keep your pick when you change tabs.
 
 =====================================================================
 3.9.1-test3 (test build, not released)
