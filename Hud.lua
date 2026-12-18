@@ -17,7 +17,7 @@ local UpdateHUD
 
 local function CreateHUD()
     S.hud = CreateFrame("Frame", "WarpathHUD", UIParent, "BackdropTemplate")
-    S.hud:SetSize(210, 108)
+    S.hud:SetSize(210, 152) -- 3.10 concept A4: campaign rows, then all-time rows
     S.hud:SetBackdrop({
         bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -66,14 +66,50 @@ local function CreateHUD()
     S.hud.title:SetPoint("TOPLEFT", 12, -10)
     S.hud.title:SetText("Warpath")
 
+    -- 3.10 concept A4 (Joe 19:15Z): say which figures are this campaign's and
+    -- which are all time. Rows: 1 "This campaign", 2 kills/deaths/streak,
+    -- 3 campaign miles, (rule), 4 "<Zone>, all time" + standing bar,
+    -- 5 You / All tally, 6 the ground line, 7 all time: best streak, miles
+    local Y = { -30, -45, -60, -84, -99, -114, -129 }
     S.hud.rows = {}
-    for i = 1, 5 do
+    for i = 1, 7 do
         local fs = S.hud:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        fs:SetPoint("TOPLEFT", 12, -14 - i * 15)
+        fs:SetPoint("TOPLEFT", 12, Y[i])
         fs:SetJustifyH("LEFT")
-        fs:SetWidth(i >= 4 and 160 or 186) -- rows 4-5 leave room for the grudge button
+        fs:SetWidth(i >= 6 and 160 or (i <= 1 and 150 or 186)) -- 6-7 leave room for the grudge button
         fs:SetWordWrap(false)
         S.hud.rows[i] = fs
+    end
+    S.hud.rows[1]:SetTextColor(0.63, 0.63, 0.63)
+    local rule = S.hud:CreateTexture(nil, "ARTWORK")
+    rule:SetColorTexture(1, 0.82, 0, 0.25)
+    rule:SetPoint("TOPLEFT", 12, -77)
+    rule:SetSize(186, 1)
+    -- the campaign rows answer the mouse: what a campaign is
+    local cr = CreateFrame("Frame", nil, S.hud)
+    cr:SetPoint("TOPLEFT", 8, -28)
+    cr:SetSize(150, 46)
+    cr:EnableMouse(true)
+    cr:SetScript("OnEnter", function(self) ns.CampaignTip(self) end)
+    cr:SetScript("OnLeave", GameTooltip_Hide)
+    S.hud.campRow = cr
+    -- the zone rows (name + tally) answer the mouse: who's fighting here
+    local zr = CreateFrame("Frame", nil, S.hud)
+    zr:SetPoint("TOPLEFT", 8, -82)
+    zr:SetSize(194, 30)
+    zr:EnableMouse(true)
+    zr:SetScript("OnEnter", function(self) ns.ZoneShareTip(self) end)
+    zr:SetScript("OnLeave", GameTooltip_Hide)
+    S.hud.zoneRow = zr
+    -- the zone's standing, as the map's zone scores: red losing, yellow close, blue winning
+    S.hud.stand = {}
+    local SC = { { 1, 0.25, 0.19 }, { 1, 0.82, 0 }, { 0.25, 0.55, 1 } }
+    for i = 1, 3 do
+        local t = S.hud:CreateTexture(nil, "ARTWORK")
+        t:SetSize(12, 5)
+        t:SetPoint("TOPLEFT", 156 + (i - 1) * 14, -88)
+        t.rgb = SC[i]
+        S.hud.stand[i] = t
     end
     ns.CreateGrudgeButton(S.hud)
     S.hud:SetShown(cfg.hudShown and not S.inInstance)
@@ -503,18 +539,152 @@ end
 
 ns.GrudgeButtonRefresh = GrudgeButtonRefresh
 
+-- 3.10 concept A3: everyone's part in a zone. Guildmates' (and accepted
+-- allies') kills and deaths here, from their pins (z.gmarks, sharing on),
+-- one entry per sender: { name, classToken or nil, kills, deaths }, most
+-- fighting first. nil with guild sharing and allies both off. The sender's class comes from the
+-- pin (g.sc, a field this concept assumes) or the guild roster.
+local rosterClass, rosterAt = {}, -1000
+local function ClassOf(name)
+    if GetTime() - rosterAt > 60 and GetNumGuildMembers and GetGuildRosterInfo then
+        rosterAt, rosterClass = GetTime(), {}
+        for i = 1, GetNumGuildMembers() or 0 do
+            local ok, full, _, _, _, _, _, _, _, _, _, token = pcall(GetGuildRosterInfo, i)
+            if ok and full then rosterClass[(full:gsub("%-.*", ""))] = token end
+        end
+    end
+    return rosterClass[(name or ""):gsub("%-.*", "")]
+end
+
+function ns.ZoneShare(mapID)
+    local guild, allies = cfg.share, ns.Allies and ns.Allies.On and ns.Allies.On()
+    if not (guild or allies) then return nil end
+    local z = mapID and db.maps[mapID]
+    local by, list = {}, {}
+    for _, g in ipairs(z and z.gmarks or {}) do
+        if (g.kind == "K" or g.kind == "D") and g.from and (g.al and allies or (not g.al and guild and (not ns.FromGuild or ns.FromGuild(g)))) then
+            local c = by[g.from]
+            if not c then
+                c = { g.from, g.sc or ClassOf(g.full or g.from), 0, 0 }
+                by[g.from] = c
+                list[#list + 1] = c
+            end
+            if g.kind == "K" then c[3] = c[3] + 1 else c[4] = c[4] + 1 end
+        end
+    end
+    table.sort(list, function(a, b)
+        if a[3] + a[4] ~= b[3] + b[4] then return a[3] + a[4] > b[3] + b[4] end
+        return a[1] < b[1]
+    end)
+    return list
+end
+
+local function ClassName(name, token)
+    local c = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+    return c and ("|cff%02x%02x%02x%s|r"):format(c.r * 255, c.g * 255, c.b * 255, name) or name
+end
+
+-- Hovering the zone rows: one line per contributor, you first, then the top
+-- of the rest ("and 4 more").
+function ns.CampaignTip(owner)
+    local c = db.campaign
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("This campaign", 1, 0.82, 0)
+    GameTooltip:AddLine("Your play since your last two-hour break.", 1, 1, 1)
+    GameTooltip:AddLine("Kills, deaths, streak and miles count from its start.", 1, 1, 1)
+    if c and c.start then
+        local m = math.floor((time() - c.start) / 60)
+        GameTooltip:AddLine(("Started %s ago"):format(m >= 60 and (math.floor(m / 60) .. "h " .. (m % 60) .. "m") or (m .. " min")), 0.63, 0.63, 0.63)
+    end
+    GameTooltip:AddLine("It ends after two hours away.", 0.63, 0.63, 0.63)
+    GameTooltip:Show()
+end
+
+function ns.ZoneShareTip(owner)
+    local mapID = S.hud and S.hud.zoneMap
+    if not mapID then return end
+    local z = db.maps[mapID]
+    local share = ns.ZoneShare(mapID)
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(share and (MapName(mapID) .. ", everyone's fighting") or MapName(mapID), 1, 0.82, 0)
+    local function Line(name, token, k, d)
+        GameTooltip:AddDoubleLine(ClassName(name, token),
+            ("|cff40ff40%d|r : |cffff4030%d|r"):format(k, d), 1, 1, 1, 1, 1, 1)
+    end
+    local lit = S.hud.standLit
+    if lit then
+        local W = { "Losing here: more deaths than kills", "Close here: kills and deaths about even", "Winning here: more kills than deaths" }
+        local c = S.hud.stand[lit].rgb
+        GameTooltip:AddLine(W[lit], c[1], c[2], c[3])
+    end
+    Line("You", select(2, UnitClass("player")), z and z.kills or 0, z and z.pdeaths or 0)
+    if share then
+        local SHOW = 5 -- you plus 5: six lines
+        for i = 1, math.min(#share, SHOW) do Line(share[i][1], share[i][2], share[i][3], share[i][4]) end
+        if #share > SHOW then GameTooltip:AddLine(("and %d more"):format(#share - SHOW), 0.63, 0.63, 0.63) end
+        if #share == 0 then GameTooltip:AddLine("No guildmates have fought here yet", 0.63, 0.63, 0.63) end
+    else
+        GameTooltip:AddLine("Sharing is off: yours only", 0.63, 0.63, 0.63)
+    end
+    GameTooltip:AddLine("Kills : deaths in this zone", 0.63, 0.63, 0.63)
+    GameTooltip:Show()
+end
+
+-- heat rule (art director): red drawn 2 px (border + a 1 px rim inside at inset 4)
+local function Rim(f)
+    if f.heatRim then return f.heatRim end
+    local r = {}
+    for i = 1, 4 do r[i] = f:CreateTexture(nil, "BORDER") end
+    r[1]:SetPoint("TOPLEFT", 4, -4) r[1]:SetPoint("TOPRIGHT", -4, -4) r[1]:SetHeight(1)
+    r[2]:SetPoint("BOTTOMLEFT", 4, 4) r[2]:SetPoint("BOTTOMRIGHT", -4, 4) r[2]:SetHeight(1)
+    r[3]:SetPoint("TOPLEFT", 4, -4) r[3]:SetPoint("BOTTOMLEFT", 4, 4) r[3]:SetWidth(1)
+    r[4]:SetPoint("TOPRIGHT", -4, -4) r[4]:SetPoint("BOTTOMRIGHT", -4, 4) r[4]:SetWidth(1)
+    f.heatRim = r
+    return r
+end
+-- heat: 0 gold, 1 orange, 2 red
+local function Heat(f, heat)
+    local rim = Rim(f)
+    local hot = heat >= 2
+    if hot then f:SetBackdropBorderColor(1, 0.18, 0.08, 1)
+    elseif heat == 1 then f:SetBackdropBorderColor(1, 0.5, 0.1, 0.9)
+    else f:SetBackdropBorderColor(1, 0.82, 0, 0.9) end
+    for _, t in ipairs(rim) do t:SetColorTexture(1, 0.18, 0.08, 0.9) t:SetShown(hot) end
+end
+
 function UpdateHUD()
     Campaign.Save()
     OfferRefresh()      -- "4 min ago" moves on, also with the table hidden
     AllyAskRefresh()
     if not S.hud or not S.hud:IsShown() then return end
-    S.hud.rows[1]:SetText(("Kills |cff40ff40%d|r   Deaths |cffff4030%d|r"):format(session.kills, session.deaths))
-    S.hud.rows[2]:SetText(("Streak %s%d|r   Best %s%d|r"):format(C.GOLD, session.streak, C.GOLD, db.bestStreak))
+    S.hud.rows[1]:SetText("This campaign")
+    S.hud.rows[2]:SetText(("Kills |cff40ff40%d|r   Deaths |cffff4030%d|r   Streak %s%d|r"):format(session.kills, session.deaths, C.GOLD, session.streak))
+    S.hud.rows[3]:SetText(("%.1f miles marched"):format((session.yards or 0) / 1760))
     local mapID = C_Map.GetBestMapForUnit("player")
+    local heat = 0 -- 0 gold, 1 orange, 2 red: the border tints with the ground line
     if mapID and not Secret(mapID) and not S.inInstance then
+        S.hud.zoneMap = mapID
         local z = db.maps[mapID]
-        S.hud.rows[3]:SetText(z and (z.kills + z.pdeaths > 0)
-            and ("%s  %d : %d"):format(MapName(mapID), z.kills, z.pdeaths) or MapName(mapID))
+        S.hud.rows[4]:SetText(MapName(mapID) .. "|cffa1a1a1, all time|r")
+        local k, d = z and z.kills or 0, z and z.pdeaths or 0
+        local you = ("|cffa0a0a0You|r  |cff40ff40%d|r : |cffff4030%d|r"):format(k, d)
+        local share = ns.ZoneShare(mapID)
+        if share then
+            local ak, ad = k, d
+            for _, c in ipairs(share) do ak, ad = ak + c[3], ad + c[4] end
+            you = you .. ("     |cffa0a0a0All|r  |cff40ff40%d|r : |cffff4030%d|r"):format(ak, ad)
+        end
+        S.hud.rows[5]:SetText(you)
+        -- standing from everyone's tally when shared, else yours
+        local tk, td = k, d
+        if share then for _, c in ipairs(share) do tk, td = tk + c[3], td + c[4] end end
+        local lit = (tk + td > 0) and ((tk >= td * 1.5 and 3) or (td >= tk * 1.5 and 1) or 2) or nil
+        S.hud.standLit = lit
+        for i, t in ipairs(S.hud.stand) do
+            local c = t.rgb
+            t:SetColorTexture(c[1], c[2], c[3], (i == lit) and 1 or 0.25)
+            t:SetShown(lit ~= nil)
+        end
         local seen, now = 0, time()
         for _, s in ipairs(recentSight) do
             if s.mapID == mapID and now - s.t <= 300 then seen = seen + 1 end
@@ -522,19 +692,25 @@ function UpdateHUD()
         local _, px, py = ns.PlayerPos()
         local ground = px and ns.Ground.Nearby(mapID, px, py)
         if seen > 0 then
-            S.hud.rows[4]:SetText(("|cffff8000%d enem%s seen (5 min)|r"):format(seen, seen == 1 and "y" or "ies"))
+            S.hud.rows[6]:SetText(("|cffff8000%d enem%s seen (5 min)|r"):format(seen, seen == 1 and "y" or "ies"))
         elseif ground == "danger" then
-            S.hud.rows[4]:SetText("|cffff4030Dangerous ground nearby|r")
+            S.hud.rows[6]:SetText("|cffff4030Dangerous ground nearby|r")
         elseif ground == "contested" then
-            S.hud.rows[4]:SetText("|cffff9f29Contested ground nearby|r")
+            S.hud.rows[6]:SetText("|cffff9f29Contested ground nearby|r")
         else
-            S.hud.rows[4]:SetText("|cff808080No enemies seen lately|r")
+            S.hud.rows[6]:SetText("|cff808080No enemies seen lately|r")
         end
+        if seen >= 5 or ground == "danger" then heat = 2
+        elseif seen >= 2 or ground == "contested" then heat = 1 end
     else
-        S.hud.rows[3]:SetText("|cff808080Not recording here|r")
-        S.hud.rows[4]:SetText("")
+        S.hud.zoneMap = nil
+        S.hud.rows[4]:SetText("|cff808080Not recording here|r")
+        for _, t in ipairs(S.hud.stand) do t:Hide() end
+        S.hud.rows[5]:SetText("")
+        S.hud.rows[6]:SetText("")
     end
-    S.hud.rows[5]:SetText(("%.1f miles marched"):format(db.yards / 1760))
+    Heat(S.hud, heat)
+    S.hud.rows[7]:SetText(("|cffa1a1a1All time|r  Best %s%d|r   %.0f miles"):format(C.GOLD, db.bestStreak, db.yards / 1760))
     GrudgeButtonRefresh()
 end
 
