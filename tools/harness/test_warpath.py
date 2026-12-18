@@ -9,6 +9,7 @@ Stdlib unittest only, so CI needs nothing beyond lupa.
 """
 
 import hashlib
+import math
 import os
 import re
 import sys
@@ -974,6 +975,113 @@ class Lines(unittest.TestCase):
     def test_unknown_line_number_from_a_newer_sender(self):
         line = self.wow.eval("ns.Feats.GuildDeathLine('Bob', 'Felwood', 'Aldric-X', '0', '999', '')")
         self.assertNotRegex(line, self.HOLE)
+
+
+class MapSeals(unittest.TestCase):
+    """3.10 (Joe's pick A2, 2026-12-18): every point mark sits on a seal whose shape says whose it is
+    (round yours, square a guildmate's, shield an ally's); the client glyph says what. Seals never
+    cover each other; an enemy seen stays a bare crest (a shared one carries its sharer's tab)."""
+
+    def setUp(self):
+        self.wow = map_wow()
+        self.wow.run("ns.cfg.share = true; ns.cfg.shown = true; WorldMapFrame.__shown = true; __H.mapShown = 1448")
+        self.wow.run("if ns.Allies then ns.Allies.On = function() return true end end")
+
+    def pins(self):
+        self.wow.eval("ns.Redraw()")
+        rows = self.wow.eval("""(function() local t = {}
+            for _, f in ipairs(WarpathOverlay.__children) do
+                if f.kind and f.tex and f:IsShown() then
+                    local _, _, _, x, y = f:GetPoint(1)
+                    local l, r, tp, b = f.fill:GetTexCoord()
+                    local cr, cg, cb = f.rim:GetVertexColor()
+                    local ts = f.tab:IsShown() and table.concat({ f.tab:GetTexCoord() }, "/") or ""
+                    t[#t + 1] = table.concat({ f.kind, x, y, f:GetWidth(), f.fill:IsShown() and 1 or 0,
+                        l, r, tp, b, cr, cg, cb, ts, f.flag:IsShown() and 1 or 0 }, ",")
+                end
+            end return table.concat(t, ";") end)()""")
+        return [r.split(",") for r in rows.split(";") if r]
+
+    def seal(self, shape, part="fill"):
+        return [self.wow.eval(f"ns.MapLook.SEAL.{shape}.{part}[{i}]") for i in (1, 2, 3, 4)]
+
+    def rim(self, who):
+        return [round(self.wow.eval(f"ns.MapLook.RIM.{who}[{i}]"), 3) for i in (1, 2, 3)]
+
+    def shared(self, x, y, ally=False, kind="K"):
+        self.wow.run(f"""local m = WarpathDB.maps[1448] or {{ marks = {{}}, gmarks = {{}} }}
+            WarpathDB.maps[1448] = m m.gmarks = m.gmarks or {{}}
+            table.insert(m.gmarks, {{ kind = "{kind}", x = {x}, y = {y}, t = time(), from = "Bob", al = {str(ally).lower()} }})""")
+
+    def test_whose_mark_is_the_seals_shape_and_rim(self):
+        self.shared(0.2, 0.2)
+        self.shared(0.6, 0.6, ally=True)
+        got = {(p[0], p[1][:5]): p for p in self.pins()}
+        rows = sorted(self.pins(), key=lambda p: float(p[1]))
+        guild, ally = rows[0], rows[1]
+        self.assertEqual(guild[0], "skill")
+        self.assertEqual([float(v) for v in guild[5:9]], self.seal("square"), "a guildmate's: square")
+        self.assertEqual([round(float(v), 3) for v in guild[9:12]], self.rim("guild"))
+        self.assertEqual([float(v) for v in ally[5:9]], self.seal("shield"), "an ally's: shield")
+        self.assertEqual([round(float(v), 3) for v in ally[9:12]], self.rim("ally"))
+        self.assertTrue(got)
+
+    def test_your_kill_is_round_and_gold_and_the_glyph_untinted(self):
+        self.wow.run("""local m = WarpathDB.maps[1448] or { marks = {}, gmarks = {} } WarpathDB.maps[1448] = m
+            m.marks = m.marks or {} table.insert(m.marks, { 0.4, 0.4, time(), "kill" })""")
+        p = [r for r in self.pins() if r[0] == "kill"]
+        self.assertTrue(p, "no kill pin")
+        self.assertEqual([float(v) for v in p[0][5:9]], self.seal("round"))
+        self.assertEqual([round(float(v), 3) for v in p[0][9:12]], self.rim("kill"))
+
+    def test_seals_on_one_spot_are_pushed_apart(self):
+        for _ in range(3):
+            self.shared(0.5, 0.5)
+        rows = self.pins()
+        self.assertEqual(len(rows), 3)
+        k = self.wow.eval("WarpathOverlay:GetEffectiveScale() / UIParent:GetEffectiveScale()")
+        for i in range(3):
+            for j in range(i + 1, 3):
+                a, b = rows[i], rows[j]
+                d = math.hypot(float(a[1]) - float(b[1]), float(a[2]) - float(b[2]))
+                need = (float(a[3]) + float(b[3])) / 2 + 3 / k
+                self.assertGreaterEqual(d + 0.05, need, "seals cover each other")
+        mx = sum(float(r[1]) for r in rows) / 3
+        self.assertAlmostEqual(mx, 0.5 * 1002, delta=1.5, msg="pushed apart round their own spot")
+
+    def test_a_lone_seal_stays_on_its_spot(self):
+        self.shared(0.25, 0.75)
+        r = self.pins()[0]
+        self.assertAlmostEqual(float(r[1]), 0.25 * 1002, delta=0.01)
+        self.assertAlmostEqual(float(r[2]), -0.75 * 668, delta=0.01)
+
+    def test_an_enemy_seen_is_a_bare_crest_and_a_shared_one_wears_its_tab(self):
+        self.wow.run("""local now = time()
+            table.insert(ns.recentSight, { mapID = 1448, x = 0.3, y = 0.3, t = now })
+            table.insert(ns.shared, { kind = "S", mapID = 1448, x = 0.6, y = 0.3, t = now, expire = now + 600, from = "Ann" })
+            table.insert(ns.shared, { kind = "S", mapID = 1448, x = 0.8, y = 0.3, t = now, expire = now + 600, from = "Al", al = true })""")
+        rows = sorted((r for r in self.pins() if r[0] == "sight"), key=lambda r: float(r[1]))
+        self.assertEqual(len(rows), 3)
+        self.assertEqual([r[4] for r in rows], ["0", "0", "0"], "no seal under a crest")
+        self.assertEqual(rows[0][12], "", "your own: no tab")
+        self.assertEqual([float(v) for v in rows[1][12].split("/")], self.seal("square", "solid"))
+        self.assertEqual([float(v) for v in rows[2][12].split("/")], self.seal("shield", "solid"))
+
+    def test_a_grudge_is_a_ring_with_a_name_flag(self):
+        self.wow.run("""ns.cfg.grudge.map = true
+            ns.Grudge.Live = function() return { { full = "Thal-Realm", short = "Thal", mapID = 1448, x = 0.5, y = 0.2, t = time() } } end""")
+        r = [p for p in self.pins() if p[0] == "grudge"][0]
+        self.assertEqual([float(v) for v in r[5:9]], self.seal("ring"))
+        self.assertEqual(r[13], "1", "the name flag")
+        self.assertEqual(self.wow.eval('(ns.MapLook.Pin("grudge"))'), self.wow.eval("ns.C.TEX_SKULL"))
+
+    def test_the_seal_art_ships_as_one_power_of_two_tga(self):
+        from PIL import Image
+        folder = REPO / "Art" / "map"
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["seals.tga"])
+        im = Image.open(folder / "seals.tga")
+        self.assertEqual((im.format, im.size, im.mode), ("TGA", (256, 256), "RGBA"))
+        self.assertTrue(self.wow.eval("ns.MapLook.SEALS_TEX").endswith("\\Art\\map\\seals"))
 
 
 class MapDrawing(unittest.TestCase):
@@ -5810,7 +5918,9 @@ class WarpathPage(unittest.TestCase):
 
     def test_the_keys_pins_use_the_maps_textures(self):
         w = self.boot("settled")
-        for kind, tex, size in (("kill", "TEX_BLADES", 28), ("death", "TEX_SKULL", 24), ("sight", None, 28)):
+        # 3.10: kill and death are glyphs on 24 px seals (Look.Seal's share); the crest stays bare at 28
+        g = {k: w.eval(f'select(4, ns.MapLook.Seal("{k}"))') for k in ("kill", "death")}
+        for kind, tex, size in (("kill", "TEX_BLADES", 24 * g["kill"]), ("death", "TEX_SKULL", 24 * g["death"]), ("sight", None, 28)):
             with self.subTest(kind=kind):
                 p = f"{self.P}.keyPins.{kind}"
                 self.assertEqual(w.eval(f"{p}:GetTexture()"), w.eval(f'(ns.MapLook.Pin("{kind}"))'))
@@ -5860,7 +5970,9 @@ class WarpathPage(unittest.TestCase):
             return table.concat(t, ";") end)()""").split(";")
         self.assertIn("0.10,0.04,0.03", cols, "the trail's casing (Look.Case)")
         self.assertIn("0.25,0.45,1.00", cols, "a flight's royal blue (Look.Air)")
-        self.assertIn("0.24,0.15,0.05", cols, "a gold road's bronze edge (Look.Road)")
+        # 3.10: no road in the picture, nor in the key (the map hasn't drawn roads since 3.9.0)
+        self.assertNotIn("0.24,0.15,0.05", cols, "a gold road's bronze edge (Look.Road)")
+        self.assertNotIn("road", [w.eval(f"ns.ChronWarpath.KEY[{i}][1]") for i in range(1, 9)])
         self.assertEqual(w.eval(f"{self.P}.picPen.dots[1]:GetTexture()"), w.eval("ns.C.TEX_DOT"), "haze is the map's dot")
 
     # -- sharing ---------------------------------------------------------------

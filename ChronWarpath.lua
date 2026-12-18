@@ -50,7 +50,10 @@ local G = {
     -- row and the pins in the second, each mark above its name (two lines
     -- when long, broken where the halves balance), between two rules
     key = { top = 382, x0 = 106, x1 = 492, rule = { 10, { 120, 84, 44 }, 0.45 }, row1 = 30, pitch = 62, foot = 132,
-        sw = 40, sh = 26, px = 14, lh = 14, label = 16, pins = { kill = 28, death = 24, sight = 28 }, pinDy = -9 },
+        sw = 40, sh = 26, px = 14, lh = 14, label = 16,
+        -- 3.10 (A2): the pins are seals, one size; the enemy's crest stays bare.
+        -- shared: a guildmate's and an ally's seal side by side, this far apart
+        pins = { kill = 24, death = 24, sight = 28, shared = 22 }, pair = 26, pinDy = -9 },
     button = { cx = 108, cy = 539, size = 24, x = 141, y = 544, px = 16, lh = 20, right = 502, last = 564 },
     share = { box = { 96, 575 }, size = 18, x = 124, y = 590, px = 18, state = 19, gap = 10,
         hint = { y = 612, px = 16, lh = 19, width = 372 } },  -- three lines end by 654
@@ -91,12 +94,17 @@ local SHARE_HINT = {
     "Only between guildmates who have it on.",
 }
 
--- The key (spec, "Map key"): kind, label, gloss.
+-- The key (spec, "Map key"): kind, label, gloss. Pairs: a mark of the top
+-- row, then one of the bottom row.
+-- 3.10 (A2): the marks sit on seals whose shape says whose: round yours (the
+-- kill and the fall), and one cell with a guildmate's square beside an ally's
+-- shield. "Your roads" left the key: the map hasn't drawn them since 3.9.0
+-- (the Atlas replaced them), so the key no longer teaches them.
 local KEY = {
-    { "road", "Your roads", "builds over days" }, { "kill", "A kill" },
-    { "trail", "Today's trail" }, { "death", "Where you fell" },
-    { "area", "Where you lingered" }, { "sight", "An enemy seen" },
-    { "flight", "A flight you take often" }, { "haze", "Where you fought" },
+    { "trail", "Today's trail" }, { "kill", "A kill" },
+    { "area", "Where you lingered" }, { "death", "Where you fell" },
+    { "flight", "A flight you take often" }, { "sight", "An enemy seen" },
+    { "haze", "Where you fought" }, { "shared", "Guildmate's or ally's" },
 }
 Page.KEY = KEY
 
@@ -118,8 +126,10 @@ local SCENE = {
     trail = { { 0.36, 0.95 }, { 0.42, 0.86 }, { 0.45, 0.78 }, { 0.52, 0.74 }, { 0.60, 0.72 } },
     arrow = { 0.45, 0.80 },
     area = { 0.67, 0.70, 32, 20 },              -- centre, radii in px
+    -- 3.10 (A2): seals 18 px; a guildmate's kill (square) and an ally's fall (shield) beside yours
     pins = { { "kill", 0.56, 0.55, 18 }, { "kill", 0.48, 0.66, 18 }, { "kill", 0.72, 0.68, 18 },
-        { "death", 0.30, 0.62, 15 }, { "sight", 0.74, 0.32, 21 } },
+        { "death", 0.30, 0.62, 18 }, { "sight", 0.74, 0.32, 21 },
+        { "skill", 0.62, 0.36, 18 }, { "sdeath", 0.87, 0.52, 18, { al = true } } },
 }
 Page.SCENE = SCENE
 
@@ -177,21 +187,46 @@ local function Pen(frame, mask, ox, oy)
         d:Show()
         return d
     end
-    -- a pin as DrawMarks pins it (Look.Pin, Look.PinCoords), size px square
-    function pen.pin(kind, x, y, size, fac)
+    -- a pin as DrawMarks pins it (Look.Pin, Look.PinCoords, and 3.10 its
+    -- seal, Look.Seal), size px square: the seal, or a bare crest. d: whose
+    -- (al = an ally's). Returns the glyph; its seal is p.fill and p.rim.
+    function pen.pin(kind, x, y, size, fac, d)
         pen.np = pen.np + 1
         local p = pen.pins[pen.np]
         if not p then
             p = frame:CreateTexture(nil, "OVERLAY")
             if mask then p:AddMaskTexture(mask) end
+            p.fill = frame:CreateTexture(nil, "ARTWORK", nil, 6)
+            p.rim = frame:CreateTexture(nil, "ARTWORK", nil, 7)
+            for _, t in ipairs({ p.fill, p.rim }) do
+                t:SetTexture(ns.MapLook.SEALS_TEX)
+                if mask then t:AddMaskTexture(mask) end
+            end
             pen.pins[pen.np] = p
         end
         local tex, r, g, b = ns.MapLook.Pin(kind, fac)
         p:SetTexture(tex)
         p:SetTexCoord(ns.MapLook.PinCoords(kind))
         p:SetVertexColor(r, g, b, 1)
+        p:SetDesaturated(kind == "mob")
         p.kind = kind
-        Book.Box(p, ox + x - size / 2, oy + y - size / 2, ox + x + size / 2, oy + y + size / 2, frame)
+        local shape, rim, grow, gk, gdy = ns.MapLook.Seal(kind, d)
+        local gs, dy = size, 0
+        if shape then
+            local cut, s = ns.MapLook.SEAL[shape], size * grow
+            p.fill:SetTexCoord(unpack(cut.fill))
+            p.rim:SetTexCoord(unpack(cut.rim))
+            p.rim:SetVertexColor(rim[1], rim[2], rim[3], 1)
+            Book.Box(p.fill, ox + x - s / 2, oy + y - s / 2, ox + x + s / 2, oy + y + s / 2, frame)
+            Book.Box(p.rim, ox + x - s / 2, oy + y - s / 2, ox + x + s / 2, oy + y + s / 2, frame)
+            p.fill:Show()
+            p.rim:Show()
+            gs, dy = s * gk, s * gdy
+        else
+            p.fill:Hide()
+            p.rim:Hide()
+        end
+        Book.Box(p, ox + x - gs / 2, oy + y + dy - gs / 2, ox + x + gs / 2, oy + y + dy + gs / 2, frame)
         p:Show()
         return p
     end
@@ -199,7 +234,7 @@ local function Pen(frame, mask, ox, oy)
     function pen.finish()
         for i = pen.n + 1, #pen.tex do pen.tex[i]:Hide() end
         for i = pen.nd + 1, #pen.dots do pen.dots[i]:Hide() end
-        for i = pen.np + 1, #pen.pins do pen.pins[i]:Hide() end
+        for i = pen.np + 1, #pen.pins do pen.pins[i]:Hide() pen.pins[i].fill:Hide() pen.pins[i].rim:Hide() end
     end
     return pen
 end
@@ -797,7 +832,7 @@ local function LayPicture()
         for i, p in ipairs(list) do out[i] = { At(p) } end
         return out
     end
-    Road(pen, Pts(SCENE.road), 1, fac)
+    -- 3.10: no road in the picture; the map hasn't drawn roads since 3.9.0
     Flight(pen, Pts(SCENE.flight))
     local trail = Pts(SCENE.trail)
     Trail(pen, trail, Nearest(trail, At(SCENE.arrow)), fac)
@@ -805,7 +840,7 @@ local function LayPicture()
     P.scenePins = {}
     for _, pin in ipairs(SCENE.pins) do
         local x, y = At({ pin[2], pin[3] })
-        P.scenePins[#P.scenePins + 1] = pen.pin(pin[1], x, y, pin[4], fac)
+        P.scenePins[#P.scenePins + 1] = pen.pin(pin[1], x, y, pin[4], fac, pin[5])
     end
     pen.finish()
 end
@@ -850,7 +885,10 @@ local function LayKey()
         local w, h = k.sw, k.sh
         local bx, by = cx - w / 2, cy - h + 5        -- the cell's top-left
         local kind = row[1]
-        if k.pins[kind] then
+        if kind == "shared" then   -- 3.10: whose, by the seal's shape
+            P.keyPins.guild = pen.pin("skill", cx - k.pair / 2, cy + k.pinDy, k.pins.shared, fac)
+            P.keyPins.ally = pen.pin("sdeath", cx + k.pair / 2, cy + k.pinDy, k.pins.shared, fac, { al = true })
+        elseif k.pins[kind] then
             P.keyPins[kind] = pen.pin(kind, cx, cy + k.pinDy, k.pins[kind], fac)
         elseif kind == "road" then
             Road(pen, { { bx + 2, by + h - 5 }, { bx + w * 0.45, by + h * 0.45 }, { bx + w - 2, by + h * 0.3 } }, h / 18 * 1.1, fac)

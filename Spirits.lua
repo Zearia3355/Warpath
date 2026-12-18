@@ -34,6 +34,9 @@ local ICON_PX = 32      -- icon size at 100% icon size, interface pixels (Joe: 1
 local ICON = "RaidFrame-Icon-Rez"
 local BADGE_IN = 0.22  -- faction badge's centre, inside the icon's corner, as a share of its size (Claude's call)
 local QUIET = 0.6      -- alpha while you're alive; full while dead
+-- 3.10 (A2): the icon is now a seal ICON_PX across, so Joe's 32 px size is
+-- kept; the ankh inside is this share of it (its art has its own margin)
+local GLYPH = 0.86
 
 -- [continent] = { { worldX, worldY, faction, name }, ... }
 -- faction: "S" shared, "H" Horde only, "A" Alliance only
@@ -336,8 +339,15 @@ local function GetIcon(overlay, i)
     local f = pool[i]
     if not f then
         f = CreateFrame("Frame", nil, overlay)
+        -- 3.10 (A2): the ankh on a round seal with an ice rim, like every map mark
+        f.fill = f:CreateTexture(nil, "ARTWORK", nil, 0)
+        f.fill:SetTexture(ns.MapLook.SEALS_TEX)
+        f.fill:SetAllPoints()
+        f.rim = f:CreateTexture(nil, "ARTWORK", nil, 1)
+        f.rim:SetTexture(ns.MapLook.SEALS_TEX)
+        f.rim:SetAllPoints()
         f.tex = f:CreateTexture(nil, "OVERLAY")
-        f.tex:SetAllPoints()
+        f.tex:SetPoint("CENTER")
         f.badge = f:CreateTexture(nil, "OVERLAY", nil, 1)
         f:EnableMouse(true)
         if f.SetMouseClickEnabled then f:SetMouseClickEnabled(false) end
@@ -350,7 +360,8 @@ end
 
 local function Size(f, k, scale)
     local h = ICON_PX * scale / k
-    f:SetSize(h, h) -- the art is square (44 x 44)
+    f:SetSize(h, h) -- the seal; the ankh's art is square (44 x 44)
+    f.tex:SetSize(h * GLYPH, h * GLYPH)
     f.badge:SetSize(h * 0.75, h * 0.75)
     -- Tucked into the icon's lower right so the two overlap a little (Joe,
     -- 2026-11-27: centred on the corner it read as a separate icon).
@@ -374,6 +385,13 @@ function Spirits.Draw(overlay, viewed, k)
             local f = GetIcon(overlay, n)
             f.k = e.k
             f.tex:SetAtlas(ICON)
+            local look = ns.MapLook
+            if look and look.SEAL then
+                f.fill:SetTexCoord(unpack(look.SEAL.round.fill))
+                f.rim:SetTexCoord(unpack(look.SEAL.round.rim))
+                local c = look.RIM.spirit
+                f.rim:SetVertexColor(c[1], c[2], c[3])
+            end
             local side = Spirits.Side(e.k)
             if side == "H" then f.badge:SetAtlas("poi-horde") f.badge:Show()
             elseif side == "A" then f.badge:SetAtlas("poi-alliance") f.badge:Show()

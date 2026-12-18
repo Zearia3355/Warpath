@@ -222,7 +222,12 @@ local function PinEnter(self)
             GameTooltip:AddLine(("%d deaths here"):format(d.n), 1, 0.25, 0.2)
         end
         if d.guild > 0 then
-            GameTooltip:AddLine(("Yours %d, guildmates' %d"):format(d.n - d.guild, d.guild), 0.8, 0.8, 0.8)
+            local ally = d.ally or 0
+            if ally > 0 then -- 3.10: allies' apart (their seals are shields)
+                GameTooltip:AddLine(("Yours %d, guildmates' %d, allies' %d"):format(d.n - d.guild, d.guild - ally, ally), 0.8, 0.8, 0.8)
+            else
+                GameTooltip:AddLine(("Yours %d, guildmates' %d"):format(d.n - d.guild, d.guild), 0.8, 0.8, 0.8)
+            end
         end
         GameTooltip:AddLine("Zoom in to see each one", 0.6, 0.6, 0.6)
     elseif self.kind == "skill" then
@@ -248,36 +253,169 @@ local PIN_LEVEL = { sight = 1, mob = 2, kill = 3, death = 3, skill = 4, sdeath =
 -- (Leatrix Maps) or zooming in no longer blows them up. Times the icon size
 -- setting (25% to 200%). Lines, footsteps and the haze still scale with the map.
 local PIN_PX = 18
+-- 3.10 (A2): a seal is this much bigger than the bare glyph it replaces, so
+-- the glyph inside still reads at the size today's bare one did (art
+-- director, r1 at Joe's 75% icon size: 13.5 px seals read too small; A2's ~16)
+local SEAL_UP = 1.2
 
 -- Look.Pin: a pin's texture and colour (your own marks: a kill, a death; an
 -- enemy seen is the foe's crest), as DrawMarks pins them. fac: whose side.
 function Look.PinCoords(kind)
-    if kind == "sight" or kind == "grudge" then return 0, 0.62, 0, 0.62 end
+    if kind == "sight" then return 0, 0.62, 0, 0.62 end
     if kind == "mob" then return 0.5, 0.75, 0.25, 0.5 end -- the cross on the raid-marker sheet
     return 0, 1, 0, 1
 end
 function Look.Pin(kind, fac)
-    if kind == "kill" then return C.TEX_BLADES, 1, 1, 1 end
-    if kind == "death" then return C.TEX_SKULL, 1, 1, 1 end
+    if kind == "kill" or kind == "skill" then return C.TEX_BLADES, 1, 1, 1 end
+    if kind == "death" or kind == "sdeath" or kind == "grudge" then return C.TEX_SKULL, 1, 1, 1 end
+    if kind == "mob" then return C.TEX_RAID, 0.72, 0.72, 0.72 end
     if kind == "sight" then
         local foeOf = C.FACTION[(fac or faction).foe] or C.FACTION.Neutral
         return foeOf.crest, 1, 1, 1
     end
 end
+
+-- Seals (3.10, Joe's pick A2, 2026-12-18): every point mark sits on a small
+-- dark seal (Art/map/seals, tools/art/map_seals.py). The seal's SHAPE says
+-- whose mark it is: round = yours, square = a guildmate's, shield = an
+-- ally's. The client glyph over it says what (sword, skull, ankh). The rim
+-- is white art tinted here. An enemy seen stays a bare crest (no seal); a
+-- shared one carries a small tab of its sharer's shape. A grudge is a red
+-- ticked ring round the skull, with a name flag.
+Look.SEALS_TEX = "Interface\\AddOns\\" .. ADDON .. "\\Art\\map\\seals"
+local function Cell(i)
+    local col, row = i % 4, math.floor(i / 4)
+    return { (col * 64 + 2) / 256, (col * 64 + 62) / 256, (row * 64 + 2) / 256, (row * 64 + 62) / 256 }
+end
+Look.SEAL = {
+    round = { fill = Cell(0), rim = Cell(1), solid = Cell(8) }, square = { fill = Cell(2), rim = Cell(3), solid = Cell(9) },
+    shield = { fill = Cell(4), rim = Cell(5), solid = Cell(10) }, ring = { fill = Cell(6), rim = Cell(7) },
+}
+Look.RIM = {
+    kill = { 0.91, 0.73, 0.25 },     -- your kills: gold
+    death = { 0.77, 0.16, 0.11 },    -- where you fell: rubric
+    mob = { 0.55, 0.55, 0.55 },      -- a mob or a fall: grey
+    spirit = { 0.63, 0.88, 0.98 },   -- spirit healers: ice
+    guild = { 0.35, 0.59, 1.00 },    -- a guildmate's: blue
+    ally = { 0.51, 0.82, 0.86 },     -- an ally's: teal
+    grudge = { 0.92, 0.20, 0.14 },   -- a grudge seen: red
+}
+Look.SHAPE = { me = "round", guild = "square", ally = "shield" }
+-- glyph: the glyph's frame as a share of the seal, from the client art's own
+-- margins (the sword fills its 32 px; the skull is 30 of 32 tall), sized as
+-- on the A2 board (sword 13 of 18, skull 11 of 18, grudge skull 10 of 22,
+-- the mob's cross 9 of 12); dy: nudged down (+) or up
+-- (-), as a share; size: the seal against a pin of yours (the A2 board's
+-- 18 px: 19 for shared, 12 for mobs and falls, 22 for a grudge)
+local GLYPH = { kill = 0.72, death = 0.65, mob = 0.85, grudge = 0.49 }
+function Look.Whose(d)
+    if d and (d.al or d.ally) then return "ally" end
+    return "guild"
+end
+-- Look.Seal(kind, d): shape, rim colour, size share, glyph share, glyph dy;
+-- nil for a mark without a seal (an enemy seen).
+function Look.Seal(kind, d)
+    if kind == "kill" or kind == "death" or kind == "mob" then
+        return "round", Look.RIM[kind], kind == "mob" and 12 / 18 or 1, GLYPH[kind], 0
+    elseif kind == "skill" or kind == "sdeath" then
+        local who = Look.Whose(d)
+        local g = kind == "skill" and GLYPH.kill or GLYPH.death
+        return Look.SHAPE[who], Look.RIM[who], 19 / 18, g, who == "ally" and -0.06 or 0
+    elseif kind == "many" then
+        local who = d and d.owner or "me"
+        local rim = who == "me" and Look.RIM[d and d.kind or "kill"] or Look.RIM[who]
+        return Look.SHAPE[who], rim, 1, (d and d.kind == "death") and GLYPH.death or GLYPH.kill, who == "ally" and -0.06 or 0
+    elseif kind == "grudge" then
+        return "ring", Look.RIM.grudge, 22 / 18, GLYPH.grudge, 0.045
+    end
+end
+
 local activePins = 0
 local function MapScale()
     local k = overlay and overlay:GetEffectiveScale() / UIParent:GetEffectiveScale() or 1
     return (k and k > 0.01) and k or 1
 end
+-- A pin's pieces at its size: f.px is the seal (or the bare glyph) in
+-- interface px at 100% icon size; k turns that into map units.
+local function Lay(f, k)
+    local s = f.px / k
+    f:SetSize(s, s)
+    f.tex:SetSize(s * (f.gk or 1), s * (f.gk or 1))
+    f.tex:ClearAllPoints()
+    f.tex:SetPoint("CENTER", f, "CENTER", 0, -s * (f.gdy or 0))
+    if f.tab:IsShown() then
+        -- on the crest's lower right (the crest fills about 18-83% of the pin's width)
+        f.tab:SetSize(s * 0.40, s * 0.40)
+        f.tab:ClearAllPoints()
+        f.tab:SetPoint("CENTER", f, "BOTTOMRIGHT", -s * 0.20, s * 0.17)
+    end
+end
+
+-- Seals never cover each other (A2): seals that overlap are pushed apart
+-- along the line between them until a seal's width and a 3 px gap part
+-- them. Each starts from its own place (f.hx, f.hy, map units), so when a
+-- zoom changes how big the seals are on the map they're laid out afresh.
+-- Bare crests (an enemy seen) aren't seals and stay put.
+local NUDGE_GAP = 3   -- px between two seals (the A2 board: 21 apart at 18)
+local function Nudge(k)
+    local list, cell = {}, 1
+    for i = 1, activePins do
+        local f = pins[i]
+        if f and f.hx then
+            f.nx, f.ny = f.hx, f.hy
+            if f.sealed then
+                list[#list + 1] = f
+                cell = math.max(cell, (f.px + NUDGE_GAP) / k)
+            end
+        end
+    end
+    for _ = 1, 6 do
+        local grid, moved = {}, false
+        for i, f in ipairs(list) do
+            local key = math.floor(f.nx / cell) * 100003 + math.floor(f.ny / cell)
+            grid[key] = grid[key] or {}
+            table.insert(grid[key], i)
+        end
+        for i, a in ipairs(list) do
+            local cx, cy = math.floor(a.nx / cell), math.floor(a.ny / cell)
+            for gx = cx - 1, cx + 1 do
+                for gy = cy - 1, cy + 1 do
+                    for _, j in ipairs(grid[gx * 100003 + gy] or {}) do
+                        if j > i then
+                            local b = list[j]
+                            local dx, dy = b.nx - a.nx, b.ny - a.ny
+                            local dist = math.sqrt(dx * dx + dy * dy)
+                            local need = ((a.px + b.px) / 2 + NUDGE_GAP) / k
+                            if dist < need then
+                                if dist < 0.01 then dx, dy, dist = 1, 0, 1 end
+                                local push = (need - dist) / 2 + 0.01 / k
+                                a.nx, a.ny = a.nx - dx / dist * push, a.ny - dy / dist * push
+                                b.nx, b.ny = b.nx + dx / dist * push, b.ny + dy / dist * push
+                                moved = true
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        if not moved then break end
+    end
+    for i = 1, activePins do
+        local f = pins[i]
+        if f and f.hx then
+            f:ClearAllPoints()
+            f:SetPoint("CENTER", overlay, "TOPLEFT", f.nx, -f.ny)
+        end
+    end
+end
+
 local function RescalePins()
     local k = MapScale() / ((cfg.iconScale or 100) / 100)
     for i = 1, activePins do
         local f = pins[i]
-        if f and f.px then
-            f:SetSize(f.px / k, f.px / k)
-            f.halo:SetSize(f.px * 1.9 / k, f.px * 1.9 / k)
-        end
+        if f and f.px then Lay(f, k) end
     end
+    Nudge(k)
     for i = 1, activeTags do if tags[i] then TagAnchor(tags[i]) end end
     ns.Spirits.Rescale(k * ((cfg.iconScale or 100) / 100))
 end
@@ -286,18 +424,35 @@ local function GetPin(i)
     local f = pins[i]
     if not f then
         f = CreateFrame("Frame", nil, overlay)
-        f.halo = f:CreateTexture(nil, "ARTWORK")
-        f.halo:SetTexture(C.TEX_DOT)
-        f.halo:SetBlendMode("ADD")
-        f.halo:SetVertexColor(1, 0.1, 0.05)
-        f.halo:SetPoint("CENTER")
-        f.halo:Hide()
+        -- the seal: its dark body, then its tinted rim (3.10, A2)
+        f.fill = f:CreateTexture(nil, "ARTWORK", nil, 0)
+        f.fill:SetTexture(Look.SEALS_TEX)
+        f.fill:SetAllPoints()
+        f.rim = f:CreateTexture(nil, "ARTWORK", nil, 1)
+        f.rim:SetTexture(Look.SEALS_TEX)
+        f.rim:SetAllPoints()
         f.tex = f:CreateTexture(nil, "OVERLAY")
-        f.tex:SetAllPoints()
+        f.tex:SetPoint("CENTER")
+        -- a shared sighting's tab: its sharer's seal shape, small and solid, on the crest's foot
+        f.tab = f:CreateTexture(nil, "OVERLAY", nil, 2)
+        f.tab:SetTexture(Look.SEALS_TEX)
+        f.tab:Hide()
+        -- a grudge's name flag: the name on a dark slip with a red edge
         f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        f.label:SetPoint("LEFT", f, "RIGHT", 2, 0)
-        f.label:SetTextColor(1, 0.35, 0.25)
+        f.label:SetPoint("LEFT", f, "RIGHT", 8, 0)
+        f.label:SetTextColor(0.90, 0.27, 0.20)
         f.label:Hide()
+        f.flag = f:CreateTexture(nil, "BORDER")
+        f.flag:SetColorTexture(0.05, 0.03, 0.02, 0.78)
+        f.flag:SetPoint("TOPLEFT", f.label, "TOPLEFT", -5, 2)
+        f.flag:SetPoint("BOTTOMRIGHT", f.label, "BOTTOMRIGHT", 3, -2)
+        f.flag:Hide()
+        f.bar = f:CreateTexture(nil, "BORDER", nil, 1)
+        f.bar:SetColorTexture(0.90, 0.27, 0.20, 1)
+        f.bar:SetPoint("TOPLEFT", f.flag, "TOPLEFT")
+        f.bar:SetPoint("BOTTOMLEFT", f.flag, "BOTTOMLEFT")
+        f.bar:SetWidth(2)
+        f.bar:Hide()
         f:EnableMouse(true)
         if f.SetMouseClickEnabled then f:SetMouseClickEnabled(false) end
         f:SetScript("OnEnter", PinEnter)
@@ -2254,15 +2409,20 @@ local function Crowd(D, Pin, reach)
                     Pin(q.kind, q.d, FLAT, q.x / D.w, q.y / D.h, q.tex, q.size, q.r, q.g, q.b, q.a, true)
                 end
             else
-                local n, sx, sy, guild, size, a = #group, 0, 0, 0, 0, 0
+                local n, sx, sy, guild, ally, size, a = #group, 0, 0, 0, 0, 0, 0
                 for _, q in ipairs(group) do
                     sx, sy = sx + q.x, sy + q.y
-                    if q.kind == "skill" or q.kind == "sdeath" then guild = guild + 1 end
+                    if q.kind == "skill" or q.kind == "sdeath" then
+                        if Look.Whose(q.d) == "ally" then ally = ally + 1 else guild = guild + 1 end
+                    end
                     size, a = math.max(size, q.size), math.max(a, q.a)
                 end
+                -- the big seal's shape: whose marks are the most (yours on a tie)
+                local mine = n - guild - ally
+                local owner = (mine >= guild and mine >= ally) and "me" or (guild >= ally and "guild" or "ally")
                 -- a little bigger than one pin; the tooltip says how many (Joe, 3.8.3: smaller, no count)
                 local grow = math.min(1.5, 1.1 + 0.04 * n)
-                big[#big + 1] = { kind = CROWD[first.kind], x = sx / n, y = sy / n, n = n, guild = guild,
+                big[#big + 1] = { kind = CROWD[first.kind], x = sx / n, y = sy / n, n = n, guild = guild + ally, ally = ally, owner = owner,
                     tex = first.tex, size = size * grow, a = a }
             end
         end
@@ -2285,8 +2445,7 @@ local function Crowd(D, Pin, reach)
         end
     end
     for _, g in ipairs(big) do
-        local tint = g.guild * 2 > g.n and 0.55 or 1
-        Pin("many", g, FLAT, g.x / D.w, g.y / D.h, g.tex, g.size, tint, tint == 1 and 1 or 0.8, 1, g.a, true)
+        Pin("many", g, FLAT, g.x / D.w, g.y / D.h, g.tex, g.size, 1, 1, 1, g.a, true)
     end
 end
 
@@ -2339,21 +2498,47 @@ local function DrawMarks(D, scene)
         f.tex:SetTexture(tex)
         f.tex:SetTexCoord(Look.PinCoords(kind))
         f.tex:SetDesaturated(kind == "mob")
-        f.px = size * 100 / (cfg.iconScale or 100) -- at 100%, for RescalePins
-        if kind == "grudge" then
-            f.halo:SetSize(size * 1.9 / k, size * 1.9 / k)
-            f.halo:Show()
-            f.label:SetText(d.short)
-            f.label:Show()
-        else
-            f.halo:Hide()
-            f.label:Hide()
-        end
         f.tex:SetVertexColor(r or 1, g or 1, b or 1, a or 1)
+        local shape, rim, grow, gk, gdy = Look.Seal(kind, d)
+        f.sealed = shape ~= nil
+        if shape then
+            local cut = Look.SEAL[shape]
+            f.fill:SetTexCoord(unpack(cut.fill))
+            f.rim:SetTexCoord(unpack(cut.rim))
+            f.fill:SetVertexColor(1, 1, 1, a or 1)
+            f.rim:SetVertexColor(rim[1], rim[2], rim[3], a or 1)
+            f.fill:Show()
+            f.rim:Show()
+            f.px, f.gk, f.gdy = size * grow * SEAL_UP * 100 / (cfg.iconScale or 100), gk, gdy
+        else
+            f.fill:Hide()
+            f.rim:Hide()
+            f.px, f.gk, f.gdy = size * 100 / (cfg.iconScale or 100), 1, 0
+        end
+        -- a sighting a guildmate or an ally shared: a tab of their seal's shape
+        local tab = kind == "sight" and d.from and Look.SEAL[Look.SHAPE[Look.Whose(d)]]
+        if tab then
+            local rc = Look.RIM[Look.Whose(d)]
+            f.tab:SetTexCoord(unpack(tab.solid))
+            f.tab:SetVertexColor(rc[1], rc[2], rc[3], a or 1)
+        end
+        f.tab:SetShown(tab and true or false)
+        if kind == "grudge" then
+            f.label:SetText(d.short)
+            f.label:SetAlpha(a or 1)
+            f.label:Show()
+            f.flag:Show()
+            f.bar:Show()
+        else
+            f.label:Hide()
+            f.flag:Hide()
+            f.bar:Hide()
+        end
         -- Stack by kind, not draw order: sightings at the bottom, kills and
         -- deaths above them, grudges on top.
         f:SetFrameLevel(overlay:GetFrameLevel() + (PIN_LEVEL[kind] or 2))
-        f:SetSize(size / k, size / k)
+        Lay(f, k / ((cfg.iconScale or 100) / 100))
+        f.hx, f.hy = (p.ox + x * p.sx) * w, (p.oy + y * p.sy) * h
         At(f, p, x, y, w, h)
         f:Show()
         return f
@@ -2368,7 +2553,7 @@ local function DrawMarks(D, scene)
                     if m[4] == "kill" then
                         Pin("kill", m, e.p, m[1], m[2], (Look.Pin("kill")), base, 1, 1, 1, f)
                     elseif not m.pvp then -- mobs and falls: a small grey cross, not a skull (3.7.5)
-                        Pin("mob", m, e.p, m[1], m[2], C.TEX_RAID, base * 0.7, 0.72, 0.72, 0.72, f)
+                        Pin("mob", m, e.p, m[1], m[2], C.TEX_RAID, base, 0.72, 0.72, 0.72, f)
                     elseif m.av then
                         Pin("death", m, e.p, m[1], m[2], C.TEX_SKULL, base, 1, 0.82, 0.2, f)
                     else
@@ -2389,7 +2574,7 @@ local function DrawMarks(D, scene)
     if cfg.grudge.map then
         for _, g in ipairs(ns.Grudge.Live()) do
             local p = Proj(scene, g.mapID)
-            if p then Pin("grudge", g, p, g.x, g.y, foe.crest, base * 1.3, 1, 1, 1, 1 - 0.5 * (now - g.t) / C.GRUDGE_SEEN) end
+            if p then Pin("grudge", g, p, g.x, g.y, C.TEX_SKULL, base, 1, 1, 1, 1 - 0.5 * (now - g.t) / C.GRUDGE_SEEN) end
         end
     end
     -- Guildmates' marks: each under its own layer (3.8.5), and only while
@@ -2422,9 +2607,9 @@ local function DrawMarks(D, scene)
                 if not (g.log or (g.al and allied) or (not g.al and guild)) then f = 0 end
                 if f >= 0.03 then
                     if g.kind == "K" then
-                        Pin("skill", g, p, g.x, g.y, C.TEX_BLADES, base * 1.15, 0.55, 0.8, 1, f)
+                        Pin("skill", g, p, g.x, g.y, C.TEX_BLADES, base, 1, 1, 1, f)
                     else
-                        Pin("sdeath", g, p, g.x, g.y, C.TEX_SKULL, base * 1.1, 0.55, 0.8, 1, f)
+                        Pin("sdeath", g, p, g.x, g.y, C.TEX_SKULL, base, 1, 1, 1, f)
                     end
                 end
             end
@@ -2529,6 +2714,7 @@ local function Draw(scene)
     for i = D.ng + 1, #glows do glows[i]:Hide() end
     for i = D.np + 1, #pins do pins[i]:Hide() end
     activePins = D.np
+    Nudge(MapScale() / ((cfg.iconScale or 100) / 100))   -- seals never cover each other (3.10, A2)
     for i = D.nb + 1, #labels do labels[i]:Hide() end
     for i = D.ntag + 1, #tags do tags[i]:Hide() end
     activeTags = D.ntag

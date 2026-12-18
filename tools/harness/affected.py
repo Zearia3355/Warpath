@@ -19,7 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 
-MAPS = "MapDrawing Steadiness TrailOnRoads OldTrail Roads RoadFading Lingering Flights FlightsOnContinents SpiritHealers LayerSplit"
+MAPS = "MapDrawing MapSeals Steadiness TrailOnRoads OldTrail Roads RoadFading Lingering Flights FlightsOnContinents SpiritHealers LayerSplit"
 SHARE = "Share Lines SharingOff LayerSplit Ledger LedgerSnapshot LedgerCircles"
 SETTINGS = "Settings AlertSettings SettingsTab SettingsPage SettingsGreying NewIn KillCards MapButton"
 LEDGER = "Ledger LedgerSnapshot LedgerPages LedgerContents LedgerSwitchClear LedgerCircles"
@@ -45,7 +45,8 @@ MAP = [
     # addon core: loading, saved data, commands
     (r"^(Warpath\.lua|Warpath\.toc|Events\.lua|Record\.lua|Commands\.lua)$", ALL, "*", []),
     (r"^(Libs/|Minimap\.lua|MapButton\.lua)", "Boot MapButton", "", []),
-    (r"^(Map|Linger|Path|Zone|Flights|Spirits)\.lua$", MAPS + " Overlay GroundWarnings SharingOff", "", []),
+    # 3.10: the Warpath page's key draws its pins through Map.lua's Look (seals included)
+    (r"^(Map|Linger|Path|Zone|Flights|Spirits)\.lua$", MAPS + " Overlay GroundWarnings SharingOff WarpathPage", "warpath", []),
     (r"^(Ground|Overlay|Foes)\.lua$", "Overlay GroundWarnings SharingOff Share", "", []),
     (r"^(Share|Sync|Exchange|Feats|Phrases|Log|LogPack|LogSeed|LogView)\.lua$", SHARE, "ledger", ["test_*sync*.py"]),
     (r"^(Allies|AlliesSync|ChronAllies)\.lua$", SHARE + " LedgerPages", "ledger", ["test_*allies*.py"]),
@@ -71,6 +72,7 @@ MAP = [
      ["test_deeds.py", "test_replay_deeds.py", "test_dgshare.py"]),
     (r"^DgShare\.lua$", "Boot", "dungeons", ["test_deeds.py", "test_dgshare.py"]),
     (r"^(Atlas|AtlasMap|ChronLedgerTravels)\.lua$", "LedgerTravels AtlasMapMode BookSafe " + MAPS, "ledger", []),
+    (r"^Art/map/", "MapSeals WarpathPage", "warpath", []),   # 3.10 the map marks' seals
     (r"^(glow\.tga|Art/)", "ArtTextures", "", []),
 ]
 
