@@ -156,6 +156,8 @@ local NEW_IN = {
     "Inc, Help and Share timers post without an error.",
     "Its blocks drag, snap together and fade as they should.",
     "A match is won or lost by its final score, even after a /reload.",
+    "Stats in the panel fill in live as the match goes.",
+    "Drag the panel as one; double-click a block to move it alone.",
   } },
 }
 

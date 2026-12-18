@@ -1,7 +1,7 @@
 Warpath changelog
 
 =====================================================================
-3.9.1-test2 (test build, not released)
+3.9.1-test3 (test build, not released)
 =====================================================================
 
 Includes 3.9.0.
@@ -13,6 +13,13 @@ Includes 3.9.0.
   "Interface action failed" message; Share waits until you're out of
   combat.
 - The panel's blocks drag, snap together and fade as they should.
+- The panel's Stats fill in live during the match: the chart follows
+  the match clock, and Assaults, Defends, the top assaulter and your
+  own figures come from the battleground's messages. They survive a
+  /reload.
+- The panel moves as one when you drag it; double-click a block to
+  move it on its own. Stats sits beside the main block, rows are
+  narrower, and the fade strip waits a moment before it shows.
 - A battleground match is recorded as won or lost by how it ended. A
   /reload during a match could record a loss as a win, because the game
   names a winner before the match is over.
