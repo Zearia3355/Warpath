@@ -1,7 +1,7 @@
 Warpath changelog
 
 =====================================================================
-3.10.0-beta1 (test build, not released)
+3.10.0-beta2 (test build, not released)
 =====================================================================
 
 Includes 3.9.0 and 3.9.1.
@@ -56,6 +56,10 @@ level, then one per 30 days of play) for a later version of the
 Chronicle; it shows and sends nothing. Arathi matches keep their timeline (the newest five).
 
 Needs a full game restart (new files and art), not /reload.
+
+beta2: no more "blocked from an action only available to the
+Blizzard UI" message after a /reload (a test-only tool touched the
+chat window).
 
 =====================================================================
 3.9.1-test3 (test build, not released)
