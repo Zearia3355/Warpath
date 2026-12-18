@@ -2,7 +2,7 @@
 ## Title: |cffffd100Warpath|r
 ## Notes: Your war, written down: a book of your battlegrounds, dungeons, campaigns and grudges, shared with your guild and allies. Replays on the world map, battle haze, kill and death pins, enemy sightings and feats.
 ## Author: Joe + Claude
-## Version: 3.9.1-test3
+## Version: 3.10.0-beta1
 ## SavedVariables: WarpathGlobal
 ## SavedVariablesPerCharacter: WarpathDB
 ## X-Embeds: LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDBIcon-1.0

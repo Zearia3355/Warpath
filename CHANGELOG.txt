@@ -1,6 +1,60 @@
 Warpath changelog
 
 =====================================================================
+3.10.0-beta1 (test build, not released)
+=====================================================================
+
+Includes 3.9.0 and 3.9.1.
+
+The book
+- The Chronicle has a cover that opens, and a Welcome Back page with
+  your figures so far.
+- Ribbon bookmarks, boxed initials on page titles, and one tooltip
+  style across the book. Hours read "3 AM - 4 AM".
+- The book fades open and its cards lift under the mouse. Pages don't
+  turn.
+- Settings options sit on plaques.
+- New tabs (Battlegrounds, Campaigns, and the Ledger's Hours, Classes
+  and Foes) show a short welcome until they have something to show.
+
+Pages
+- Grudges: the scales of blood weigh each feud at the top of the page.
+- Foes of Note: your prey and your bane on cards; long tables scroll
+  with a red bar.
+- Battlegrounds: each chart switches between bars and a line, with
+  lighter hatching under the line. Arathi's summary shows the match
+  on a framed map.
+- Dungeons: a run's time starts at the first fight and ends at the
+  last boss; coming back within 30 minutes carries on the same run.
+  Fastest counts only runs that killed the last boss. Item vendor
+  gold is counted.
+
+Map and replays
+- Kills, deaths and sightings sit on seals on the world map; a
+  guildmate's and an ally's are told apart by their shape.
+- The Atlas is back as a map layer (off until you switch it on):
+  your roads in ink, each land you've travelled named with its days.
+- Replays open from the page into the map, show quest sprees and
+  loot, and end sooner on a short campaign.
+- Battleground matches in Arathi Basin are recorded for replays (the
+  replay itself comes later).
+
+On screen
+- The war table shows this campaign beside all time, with your
+  standing in the zone.
+- It warns when a grudge is in sight and when enemies are nearby.
+- The kill banner stamps a blade for each kill and says when a grudge
+  is settled.
+- Ally requests pop up under the war table with Accept and Decline.
+
+Your saved data: everything is kept. Warpath now quietly keeps a
+small record of how each character spends its time (one row per
+level, then one per 30 days of play) for a later version of the
+Chronicle; it shows and sends nothing. Arathi matches keep their timeline (the newest five).
+
+Needs a full game restart (new files and art), not /reload.
+
+=====================================================================
 3.9.1-test3 (test build, not released)
 =====================================================================
 

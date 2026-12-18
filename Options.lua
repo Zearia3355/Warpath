@@ -159,6 +159,25 @@ local NEW_IN = {
     "Stats in the panel fill in live as the match goes.",
     "Drag the panel as one; double-click a block to move it alone.",
   } },
+  { "3.10.0", title = "A finer book", {
+    "The Chronicle has a cover that opens, and a Welcome Back page.",
+    "Ribbon bookmarks, boxed initials and one tooltip style.",
+    "The book fades open, and its cards lift under the mouse.",
+    "Kills, deaths and sightings sit on seals on the world map.",
+    "The Atlas is back: your roads and lands, inked on the map.",
+    "Grudges: the scales of blood weigh each feud.",
+    "Foes of Note: your prey and your bane, on cards.",
+    "Battleground charts switch between bars and a line.",
+    "Arathi's summary shows the match on a framed map.",
+    "Dungeon run times start at the first fight and end at the last boss.",
+    "Replays open from the page, with quest sprees and loot.",
+    "The war table shows this campaign beside all time.",
+    "The war table warns of a grudge in sight and enemies nearby.",
+    "A kill banner stamps a blade for each kill.",
+    "Ally requests pop up with Accept and Decline.",
+    "Settings options sit on plaques.",
+    "New tabs greet you before they have anything to show.",
+  } },
 }
 
 local Older = ns.VersionOlder
