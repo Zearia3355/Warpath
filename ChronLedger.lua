@@ -890,6 +890,7 @@ end
 -- /warpath allies, Settings > Sharing, a request's chat line).
 function LG.OpenAllies()
     state.page, state.circle, state.account = LG.GUILD, "allies", false
+    Chron.who = 4
     if not (Chron.book and Chron.book:IsShown() and view.section == "ledger") then
         ns.Chronicle.Open(false, "ledger")
         state.page, state.circle = LG.GUILD, "allies"
@@ -1015,6 +1016,7 @@ local function BuildFooter(L)
         end
     end
     P.views = ft:Switch(function(i)
+        Chron.who = i
         if i == 1 then SetAccount(false) elseif i == 2 then SetAccount(true) else SetCircle(i - 2) end
     end, tips, 5)
     P.me, P.all = P.views.halves[1], P.views.halves[2]
@@ -1215,6 +1217,12 @@ Chron.pages.ledger = {
         if LG.WILDS.P7 then LG.WILDS.P7.open, LG.WILDS.P7.foff = nil, nil end -- the book opens on your own guild
     end,
     Refresh = function() LG.Invalidate() end,
+    -- the shared footer choice (Chron.who); a circle keeps yours behind it
+    Who = function(i)
+        if i == 1 then state.account, state.circle = false, nil
+        elseif i == 2 then state.account, state.circle = true, nil
+        else state.circle = LG.CIRCLES[i - 2] end
+    end,
 }
 
 function LG.Frames() return P end

@@ -486,6 +486,7 @@ local function Build(book)
         GameTooltip:Show()
     end)
     P.toggle = ft:Switch(function(i)
+        Chron.who = i
         local who = DG.WHO[i]
         if state.who == who then return end
         state.who, state.page = who, 1
@@ -849,7 +850,14 @@ end
 Chron.pages.dungeons = { Build = Build, Render = Render,
     Home = function() if state.open or state.page ~= 1 then state.open, state.page = nil, 1 Chron.Render() end end,
     -- the top bookmark from another chapter: the contents
-    First = function() state.open, state.page = nil, 1 end }
+    First = function() state.open, state.page = nil, 1 end,
+    -- the shared footer choice (Chron.who); a new choice starts at page 1
+    Who = function(i)
+        local who = DG.WHO[i] or "me"
+        if state.who ~= who then state.who, state.page = who, 1 end
+    end }
+
+function DG.Frames() return P end
 
 -- for ChronDungeonPage.lua
 local function Clock(s) s = math.floor(s + 0.5) return ("%d:%02d"):format(math.floor(s / 60), s % 60) end

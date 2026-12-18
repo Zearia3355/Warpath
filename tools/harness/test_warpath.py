@@ -12746,5 +12746,57 @@ class ReleaseClean(unittest.TestCase):
         self.assertNotIn("deedprobe", helptext)
         self.assertNotIn("etchdump", helptext)
 
+
+class FooterWho(unittest.TestCase):
+    """3.10.0-beta3 (Joe: "its kinda annoying that the bottom filters swap
+    when I change tabs"): the five footer tabs (you, My characters | Guild,
+    Allies, Everyone) are one choice across the Ledger, Battlegrounds and
+    Dungeons. A pick in one chapter is the pick in the next one opened by
+    its top bookmark; a chapter that can't show it falls back and keeps it."""
+
+    def tab(self, wow, key):
+        wow.run(f"for _, t in ipairs(WarpathChronicle.tabs) do if t.key == '{key}' then "
+                "(t.hit or t):GetScript('OnClick')(t.hit or t) end end")
+        self.assertEqual(wow.eval("ns.Chron.view.section"), key)
+
+    def pick(self, wow, F, i):
+        wow.run(f"local h = {F}.halves[{i}] h:GetScript('OnClick')(h)")
+
+    def chosen(self, wow, F):
+        return [i for i in range(1, 6) if wow.eval(f"{F}.halves[{i}].how") == "on"]
+
+    def test_the_footer_choice_follows_the_reader_across_chapters(self):
+        wow = Battlegrounds("boot").boot()
+        wow.run("ns.cfg.share = true ns.cfg.allyShare = true")
+        wow.run(SHARE_SAMPLE)
+        wow.run("ns.Chronicle.Open(false, 'ledger') ns.ChronLedger.Turn(1)")
+        LV, BT, DT = "ns.ChronLedger.Frames().views", "ns.ChronBattle.Frames().toggle", "ns.ChronDungeons.Frames().toggle"
+        self.assertEqual(self.chosen(wow, LV), [1], "the book opens on your own character")
+        self.pick(wow, LV, 3)
+        self.assertEqual(wow.eval("ns.ChronLedger.View(ns.ChronLedger.state.page)"), "guild")
+        self.tab(wow, "battlegrounds")
+        self.assertEqual(wow.eval("ns.ChronBattle.state.circle"), "guild", "Guild picked in the Ledger")
+        self.assertEqual(self.chosen(wow, BT), [3])
+        self.tab(wow, "dungeons")
+        self.assertEqual(wow.eval("ns.ChronDungeons.state.who"), "guild")
+        self.assertEqual(self.chosen(wow, DT), [3])
+        self.pick(wow, DT, 2)
+        self.tab(wow, "campaigns")
+        self.tab(wow, "ledger")
+        self.assertEqual(wow.eval("ns.ChronLedger.View(ns.ChronLedger.state.page)"), "account",
+                         "My characters picked in Dungeons")
+        self.assertEqual(self.chosen(wow, LV), [2])
+        self.tab(wow, "battlegrounds")
+        self.assertEqual((wow.eval("ns.ChronBattle.state.all"), wow.eval("ns.ChronBattle.state.circle")), (True, None))
+        self.assertEqual(self.chosen(wow, BT), [2])
+        # a circle a chapter can't show falls back there and is kept
+        self.pick(wow, BT, 4)
+        wow.run("ns.cfg.allyShare = false")
+        self.tab(wow, "dungeons")
+        self.assertEqual(wow.eval("ns.ChronDungeons.state.who"), "allies")
+        self.assertEqual(wow.eval("ns.Chron.who"), 4)
+        self.assertIsNone(wow.H.errors)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

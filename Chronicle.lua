@@ -24,6 +24,14 @@ local view = { section = "campaigns", list = {}, page = 1, preview = false, grud
 -- each page's Build/Render/Reset.
 local Chron = { view = view, pages = {} }
 ns.Chron = Chron
+-- Whose war the footer tabs show, one choice shared by every chapter with
+-- the five view tabs (the Ledger, Battlegrounds, Dungeons): 1 your
+-- character, 2 My characters, 3 Guild, 4 Allies, 5 Everyone. Joe,
+-- 3.10.0-beta3: "its kinda annoying that the bottom filters swap when I
+-- change tabs". A tab picks it (Chron.who); a chapter takes it up when it
+-- comes into view (its page's Who), and where a page can't show it, falls
+-- back there and keeps it for the next.
+Chron.who = 1
 
 ---------------------------------------------------------------------------
 -- The book: art, two page frames, title plate, close, tabs
@@ -300,6 +308,11 @@ function Render()
     for _, t in ipairs(book.tabs) do t:Lay(t.key == mark and "on" or "off") end
     local page = Chron.pages[sec] or Chron.pages.warpath
     if page.broken then return end
+    -- a chapter coming into view takes up the shared footer choice
+    if sec ~= Chron.whoAt then
+        Chron.whoAt = sec
+        if page.Who then Chron.Try(page.Who, Chron.who or 1) end
+    end
     local ok, err, stack = Chron.Try(page.Render)
     if not ok then Chron.Fail(sec, "draw", err, stack) end
     -- the etching grows from what the page now holds (Etch.lua)

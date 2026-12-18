@@ -1353,6 +1353,7 @@ local function Build(book)
         end
     end
     P.toggle = ft:Switch(function(i)
+        Chron.who = i
         if i <= 2 then SetAll(i == 2) else SetCircle(BG.CIRCLES[i - 2]) end
     end, tips, 5)
     P.only = Str(L, "gari", 15, FADED)
@@ -1427,6 +1428,11 @@ Chron.pages.battlegrounds = {
     Open = function() if Battle.Store then Battle.Store() end end,
     -- the top bookmark: the index, The Record
     First = function() state.page = 1 end,
+    -- the shared footer choice (Chron.who); a circle whose log isn't open
+    -- falls back at Render and is taken up again next time
+    Who = function(i)
+        if i <= 2 then state.all, state.circle = i == 2, nil else state.circle = BG.CIRCLES[i - 2] end
+    end,
 }
 
 function BG.Frames() return P end
