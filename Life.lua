@@ -389,6 +389,7 @@ local function Totals()
     end
     return t
 end
+Life.Totals = function() if db then return Totals() end end   -- 3.10: Mugs.lua's rungs read the same counts
 
 -- The chase (db.life.chase): an item you rolled Need on, followed for good
 -- (Deeds keeps only a dungeon's last 10 runs). The story's real foe is often
@@ -948,6 +949,7 @@ end
 -- Record.lua tells Life of each outdoor death (its death mark m: pvp, kf,
 -- cause, how). A player kill keeps the last creature you killed before it.
 function Life.Died(m)
+    if ns.Mugs and ns.Mugs.Died then pcall(ns.Mugs.Died, m) end   -- 3.10: who killed you, for "avenged"
     if not (L and type(m) == "table") then return end
     local cause = m.pvp and "pvp" or (m.how == "fall" or m.how == "drown" or m.how == "fatigue") and m.how
         or m.how == "beast" and "beast" or "other"

@@ -345,6 +345,9 @@ local SPEC = {
         { "check", "allyAsk", "Let other players ask", nil, indent = 24, when = Allied },
         { "topic", "From both" },
         { "check", "guildChat", "Their kills and deaths in chat" },
+        -- 3.10: the gesture (Mugs.lua): the war table offers a mug to raise
+        -- at good moments with your group, guild or allies
+        { "check", "mugOn", "Offer to raise a mug" },
         { "button", "Open my allies", function() if ns.Allies then ns.Allies.Open() end end },
     },
     -- Screenshots has its own layout (Joe: S2, then "One large preview"):

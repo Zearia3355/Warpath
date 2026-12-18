@@ -22,6 +22,8 @@
 --                    (too long for one message: pinned, filed at catch-up)
 --   S|<the guild's S message>   an enemy sighting (3.9.0, Joe 2026-12-17):
 --                    shown with guildmates' sightings, never saved or filed
+--   M|r|... / M|n|...  a raised mug, or a first, rung or level of theirs that
+--                    offers one (3.10, Mugs.lua checks and words it)
 --
 -- Allies' kills and deaths also build the battle haze (3.9.0, Joe
 -- 2026-12-17): each one filed here, live or at catch-up, adds to
@@ -297,6 +299,14 @@ function AS.LiveShare(kind, mapID, x, y, extra, session, num)
     return ok
 end
 
+-- 3.10: a mug (Mugs.lua), body "M|r|..." or "M|n|...", to one ally character
+-- online. Live, like a kill: it goes before catch-up.
+function AS.Mug(p, to, body)
+    if not On() or not (p and p.st == "ok" and p.key) or type(body) ~= "string" or #body > 160 then return false end
+    if A().Lockdown() then return false end
+    return A().Whisper(to, Head(p) .. body, false, "AM") and true or false
+end
+
 ---------------------------------------------------------------------------
 -- What comes in (already from an accepted ally, proven)
 ---------------------------------------------------------------------------
@@ -393,6 +403,9 @@ function AS.OnMessage(text, sender, p)
         end
     elseif kind == "U" then
         if ns.DgShare then ns.DgShare.FromAlly(rest, sender) end
+    elseif kind == "M" then
+        -- 3.10: a mug raised to you, or a note that offers one (Mugs.lua)
+        if #rest <= 160 and ns.Mugs then ns.Mugs.OnMessage("M|" .. rest, sender, "ALLY") else stats.dropped = stats.dropped + 1 end
     else
         stats.dropped = stats.dropped + 1
     end

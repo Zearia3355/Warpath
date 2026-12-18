@@ -680,7 +680,12 @@ function SightRefresh()
     else
         f:SetPoint("TOPLEFT", low, "BOTTOMLEFT", 0, 0)
     end
+    if ns.Gesture and ns.Gesture.Redock then ns.Gesture.Redock() end
 end
+
+-- 3.10: the gesture's border flash returns through the heat rule, and the
+-- mug blocks dock again under the column (Gesture.lua)
+ns.SightRefresh = function() SightRefresh() end
 
 function ns.CreateGrudgeButton(hud)
     CreateOffer(hud)

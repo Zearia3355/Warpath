@@ -55,6 +55,8 @@ ReplayHud.lua
 Replay.lua
 Minimap.lua
 Hud.lua
+Mugs.lua
+Gesture.lua
 Book.lua
 BookChrome.lua
 Etch.lua

@@ -773,6 +773,8 @@ local function Land(text, channel, sender, liveId, ally)
         -- A sender before 3.8.5 sends no class; before 3.7, no name.
         if kind == "K" then
             if f9 and f9 ~= "" then g.vn = f9 end
+            -- 3.10: they killed your killer: a mug (Mugs.lua)
+            if f9 and f9 ~= "" and ns.Mugs then pcall(ns.Mugs.TheyKilled, sender, f9) end
             if f10 and VICTIM_CLASS[f10] then g.vc = f10 end
         end
         z.gmarks[#z.gmarks + 1] = g
@@ -842,6 +844,15 @@ function Receive(prefix, text, channel, sender, replay)
     if type(text) == "string" and not Secret(text) and text:sub(1, 4) == C.PROTO .. "|C|" then
         if channel == "WHISPER" and type(sender) == "string" and not Secret(sender) and ns.CampShare then
             ns.CampShare.OnMessage(text, FullSender(sender))
+        end
+        return
+    end
+    -- 3.10: a raised mug or a note that offers one (Mugs.lua): whispers,
+    -- your group and your guild; no roster gate (a party member outside the
+    -- guild may raise one), Mugs.lua takes it only from a companion
+    if type(text) == "string" and not Secret(text) and text:sub(1, 4) == C.PROTO .. "|M|" then
+        if type(sender) == "string" and not Secret(sender) and not Secret(channel) and ns.Mugs then
+            ns.Mugs.OnMessage(text:sub(3), FullSender(sender), channel)
         end
         return
     end

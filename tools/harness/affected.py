@@ -76,6 +76,8 @@ MAP = [
     (r"^Art/map/", "MapSeals WarpathPage", "warpath", []),   # 3.10 the map marks' seals
     # 3.10: the silent life recorder and its probe (no page, no chat, nothing sent)
     (r"^(Life|LifeProbe)\.lua$", "Boot", "", ["test_life.py"]),
+    # 3.10: raise a mug (the gesture, its moments and its transport)
+    (r"^(Mugs|Gesture)\.lua$", "Boot HudAlerts", "", ["test_mugs.py"]),
     # 3.11 probe build only: resurrect offers and repair spend
     (r"^MendProbe\.lua$", "Boot", "", ["test_mendprobe.py"]),
     (r"^(glow\.tga|Art/)", "ArtTextures", "", []),
