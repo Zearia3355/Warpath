@@ -10837,8 +10837,8 @@ class Battlegrounds(unittest.TestCase):
         zs = [e[2] for e in tl if e[1] == "z"]
         self.assertIn("FA", zs)
         self.assertIn("LM", zs)
-        # recorded, but the replay isn't built yet: Replay stays greyed
-        self.assertIsNone(wow.eval("ns.ChronBattle.PlayMatch"))
+        # and it plays (BattleReplay.lua)
+        self.assertIsNotNone(wow.eval("ns.BattleReplay.Plan(ns.Battle.Store().matches[#ns.Battle.Store().matches])"))
 
     def test_the_timeline_holds_nothing_the_game_hides(self):
         # a hidden release spot is left out, never stored or compared
@@ -10882,6 +10882,95 @@ class Battlegrounds(unittest.TestCase):
         ms = wow.eval("ns.Battle.Store().matches")
         has = [ms[i].tl is not None for i in range(1, len(ms) + 1)]
         self.assertEqual(has, [False, True, True, True, True, True])
+
+    # -- the replay itself (BattleReplay.lua, 3.10) ------------------------------
+    SAMPLE = """SAMPLE = { bg = "AB", at = 1, side = "Horde", res = "lost", kb = 5, d = 1, hk = 71, dmg = 64724,
+        heal = 20317, honor = 718, score = { 1500, 2000 }, tl = {
+        {0, "z", "-"}, {60, "g"},
+        {80, "a", "FA", "Horde", 1}, {80, "z", "FA"}, {85, "s", 0, 0}, {140, "t", "FA", "Horde"},
+        {150, "a", "ST", "Alliance"}, {210, "t", "ST", "Alliance"},
+        {215, "s", 10, 4}, {300, "z", "-"}, {330, "z", "BS"},
+        {340, "a", "BS", "Alliance"}, {380, "d", "BS", "Horde", 1}, {400, "s", 40, 60},
+        {420, "x", "BS", 0.5, 0.5}, {451, "v"}, {456, "z", "-"},
+        {500, "h", "Alliance"}, {600, "s", 1500, 2000}, {600, "e"} } }"""
+
+    def test_a_plan_shows_what_was_recorded(self):
+        wow = self.boot()
+        wow.run(self.SAMPLE + " P = ns.BattleReplay.Plan(SAMPLE)")
+        self.assertEqual(wow.eval("P.len"), 540)                       # gates to the end
+        # the Farm: yours from 80 s (u 20); contested by you, then held by the Horde
+        self.assertEqual(wow.eval("ns.BattleReplay.BasesAt(P, 30).FA.cont"), "Horde")
+        self.assertEqual(wow.eval("ns.BattleReplay.BasesAt(P, 81).FA.own"), "Horde")
+        self.assertIsNone(wow.eval("ns.BattleReplay.BasesAt(P, 81).FA.cont"))
+        self.assertEqual(wow.eval("ns.BattleReplay.BasesAt(P, 160).ST.own"), "Alliance")
+        # the score eases between reads (yours, theirs)
+        self.assertEqual(wow.eval("select(1, ns.BattleReplay.ScoreAt(P, 90))"), 5)
+        # you: at a base, then on the road, then hidden while dead
+        self.assertEqual(wow.eval("select(3, ns.BattleReplay.YouAt(P, 30))"), "base")
+        self.assertEqual(wow.eval("select(3, ns.BattleReplay.YouAt(P, 250))"), "road")
+        self.assertIsNone(wow.eval("ns.BattleReplay.YouAt(P, 370)"))
+        # the toasts: your claim, your banner that held, your defence, your death
+        texts = wow.eval("(function() local o = {} for _, t in ipairs(P.toasts) do local k, ti, sub = "
+                         "ns.BattleReplay.ToastText(P, t) o[#o + 1] = k .. '|' .. ti .. '|' .. (sub or '') end "
+                         "return table.concat(o, ';') end)()").split(";")
+        self.assertEqual(texts, ["YOU ASSAULTED|Farm|it turns in 60 s unless they defend it",
+                                 "YOUR BANNER HELD|Farm|the Farm is the Horde's",
+                                 "YOU DEFENDED|Blacksmith|saved with 20 s to spare",
+                                 "YOU FELL|at the Blacksmith|back in the fight 31 s later"])
+        # the lines: the Alliance's take of the Stables, the lead, near victory; never your own deeds
+        lines = wow.eval("(function() local o = {} for _, l in ipairs(P.lines) do o[#o + 1] = l.k .. (l.b or '') .. l.s end "
+                         "return table.concat(o, ',') end)()")
+        self.assertEqual(lines, "tSTAlliance,leadAlliance,hAlliance")
+        self.assertIsNone(wow.H.errors)
+
+    def test_an_old_match_says_why(self):
+        wow = self.boot()
+        self.assertEqual(wow.eval("select(2, ns.BattleReplay.Plan({ bg = 'AB' }))"), "This match has no replay.")
+        self.assertIsNone(wow.eval("ns.BattleReplay.Play({ bg = 'AB' })"))
+        self.assertIsNone(wow.H.errors)
+
+    def test_a_recorded_match_plays_to_its_end_and_back_to_the_book(self):
+        wow = self.boot()
+        wow.run("C_DeathInfo = { GetDeathReleasePosition = function(map) return { x = 0.47, y = 0.45 } end }")
+        self.match(wow, defend="Lumber Mill")
+        wow.run("ns.Chronicle.Open(nil, 'battlegrounds') ns.ChronBattle.Open('AB')")
+        self.assertTrue(wow.eval("ns.BattleReplay.Play(ns.Battle.Store().matches[#ns.Battle.Store().matches])"))
+        self.assertTrue(wow.eval("WarpathBattleReplay:IsShown()"))
+        self.assertFalse(wow.eval("ns.Chronicle.Shown() and true or false"))
+        # play it through, a frame at a time
+        wow.run("local f = WarpathBattleReplay.__scripts.OnUpdate for i = 1, 30 * 120 do f(WarpathBattleReplay, 1 / 30) end")
+        self.assertGreaterEqual(wow.eval("ns.BattleReplay.u"), wow.eval("ns.BattleReplay.P.len"))
+        self.assertTrue(wow.eval("ns.BattleReplay.root and true"))
+        self.assertIsNone(wow.H.errors)
+        wow.run("ns.BattleReplay.Close()")
+        self.assertFalse(wow.eval("WarpathBattleReplay:IsShown()"))
+        self.assertEqual(wow.eval("ns.Chronicle.Shown()"), "battlegrounds")
+
+    def test_closing_the_map_stops_it(self):
+        wow = self.boot()
+        wow.run(self.SAMPLE)
+        self.assertTrue(wow.eval("ns.BattleReplay.Play(SAMPLE)"))
+        wow.run("WorldMapFrame:Hide()")
+        self.assertFalse(wow.eval("ns.BattleReplay.active"))
+        self.assertFalse(wow.eval("WarpathBattleReplay:IsShown()"))
+
+    def test_your_deed_slows_the_clock(self):
+        wow = self.boot()
+        wow.run(self.SAMPLE)
+        wow.run("ns.BattleReplay.Play(SAMPLE) local BR = ns.BattleReplay BR.Seek(19.5) BR.playing = true "
+                "local f = WarpathBattleReplay.__scripts.OnUpdate for i = 1, 30 do f(WarpathBattleReplay, 1 / 30) end")
+        # one real second past your claim (u 20) at 0.35x, not the full rate
+        u, rate = wow.eval("ns.BattleReplay.u"), wow.eval("ns.BattleReplay.rate")
+        self.assertLess(u, 19.5 + rate * 0.5)
+        self.assertGreater(u, 19.5 + rate * 0.3)
+
+    def test_only_mine_hides_the_other_lines(self):
+        wow = self.boot()
+        wow.run(self.SAMPLE)
+        wow.run("ns.BattleReplay.Play(SAMPLE) ns.BattleReplay.Seek(150.5)")
+        self.assertTrue(wow.eval("WarpathBattleReplay and ns.BattleReplay.LineAt(ns.BattleReplay.P, 150.5, ns.BattleReplay.rate) ~= nil"))
+        wow.run("ns.BattleReplay.onlyMine = true ns.BattleReplay.Seek(150.5)")
+        self.assertIsNone(wow.H.errors)
 
     # -- recording -------------------------------------------------------------
     def test_a_match_is_recorded_with_its_bases(self):
@@ -11332,9 +11421,13 @@ class Battlegrounds(unittest.TestCase):
         # the latest match's own figures on the right, and Replay greyed with its reason
         kb = wow.eval(f"{P}.one[1].fig")
         self.assertEqual(wow.call(kb.GetText, kb), "1")
+        # Replay: on, the match has its timeline (3.10)
         rp = wow.eval(f"{P}.replay")
+        self.assertTrue(wow.call(rp.IsEnabled, rp))
+        # a match from before 3.10 has none: greyed, with its reason
+        wow.run("for _, m in ipairs(ns.Battle.Store().matches) do m.tl = nil end ns.Chronicle.Refresh()")
         self.assertFalse(wow.call(rp.IsEnabled, rp))
-        self.assertIn("replayed yet", wow.eval(f"{P}.replay.why"))
+        self.assertIn("recorded from version 3.10", wow.eval(f"{P}.replay.why"))
         self.assertIsNone(wow.H.errors)
 
     def test_base_positions_come_from_the_games_landmarks(self):

@@ -347,11 +347,11 @@ local function LayOne(m)
         Put(P.oneNote, g.xs[1], g.rows[1], "l")
     end
     -- Replay: there, greyed with the reason when the match has no timeline
-    -- (3.10: the timeline is recorded before its player lands; until then it stays greyed)
+    -- (3.10: the match's timeline, m.tl, played by BattleReplay.lua)
     local ok = m and m.tl and #m.tl > 0 and BG.PlayMatch and true or false
     P.replay.why = not ok and (m and (m.shared and not m.mine
         and "Only your own matches can be replayed: a shared match carries its figures, not the battle's timeline."
-        or "Battleground matches can't be replayed yet. Replays come in a later version.")
+        or "Replays are recorded from version 3.10 on, and kept for your last five matches here. This match has none.")
         or "No match to replay yet.") or nil
     if ok then P.replay:Enable() else P.replay:Disable() end
 end
@@ -653,7 +653,7 @@ local function Render(F)
     local m = P.shown
     -- (S7: the longer kickers ran under Replay and Share; the greyed Replay says why on hover)
     P.mhead:Set("The Matches", m and not (m.tl and #m.tl > 0 and BG.PlayMatch) and (m.shared and not m.mine and "shared, no replay"
-        or "no replays yet") or nil)
+        or "no replay kept") or nil)
     LayShelf()
     LayRep()
 end
