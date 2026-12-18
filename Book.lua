@@ -1381,11 +1381,15 @@ function Book.Sheet(parent, rect, win, cord, look)
     win = { win[1], win[2], win[3] + math.min(0, d[3]), win[4] + math.min(0, d[4]) }
     cord = { cord[1] + math.min(0, d[3]), cord[2] + math.max(0, d[2]), cord[3] + math.min(0, d[4]) }
     local s = setmetatable({ rect = rect, win = win, cord = cord, scroll = 0, content = 0, items = {} }, Sheet)
-    s.print = Book.Frame(parent)
-    s.print:Set(rect[1], rect[2], rect[3] + 1, rect[4] + 1)
-    -- look: "raised", "printed", or a look table (the Battlegrounds tab's BG.RAISED)
+    -- look: "raised", "printed", or a look table (the Battlegrounds tab's BG.RAISED);
+    -- 3.10: "bare", a window and its bar only, for rows that scroll on a
+    -- plate already drawn round them (Foes of Note's tables): no frame, no card
     look = look or Book.SHEET_LOOK
-    if look ~= "printed" then
+    if look ~= "bare" then
+        s.print = Book.Frame(parent)
+        s.print:Set(rect[1], rect[2], rect[3] + 1, rect[4] + 1)
+    end
+    if look ~= "printed" and look ~= "bare" then
         local L = type(look) == "table" and look or Book.RAISED
         s.print:SetShown(L.frame and true or false)
         s.raised = Book.Raised(parent, "sheet", L)

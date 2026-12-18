@@ -18,10 +18,28 @@ local G = {
     -- ends this far before its row's date (L3: room by structure).
     -- (art director: a name matters more than its guild, so the inset comes
     -- out of GUILD and the name keeps the level diff's room)
-    foes = { y = 186, heads = 24, rows = 24, step = 26, gap = 22, tile = 108, name = 140, guild = 310, last = 458,
-             count = 490, guildGap = 10, namePx = 17, px = 19, max = 6, nameGap = 8,
+    -- 3.10 (Prey and Bane, Joe approved 19:05Z Dec 17): the duel's two
+    -- cards above the plate; under them both tables, each showing up to `show`
+    -- rows in a window that scrolls with the book's red bar (Joe: long tables
+    -- scroll). The plate starts `air` under the cards and ends at `foot`; a
+    -- window ends `winPad` under its last row and 10 px inside the plate
+    -- (S3). When the room runs short (a two-line name on a card, the Allies
+    -- note) the second table, then the first, shows a row fewer, down to
+    -- `least`: the rest scroll. The bar's cord sits at `cord`, so the count
+    -- column moved in to 472 and the date to 440 (GUILD gives up the room,
+    -- art director's rule: a name matters more than its guild).
+    foes = { sub = 26, heads = 24, rows = 24, step = 26, gap = 22, tile = 108, name = 140, guild = 310, last = 440,
+             count = 472, guildGap = 10, namePx = 17, px = 19, show = 4, least = 2, nameGap = 8,
              lvl = 298,   -- 3.9.0: the level column's right edge (GUILD at 310)
-             plate = { 158, 650 }, note = 610, notePx = 15 },
+             air = 10, foot = 650, win = { 106, 492 }, winTop = 21, winPad = 6, cord = 490,
+             note = 28, noteLh = 19, notePx = 15 },   -- note: the window's foot to its first baseline (12 px clear)
+    -- the duel: two facing cards on the axis, the crossed blades between.
+    -- A name too wide for its card takes a second line (`lh` lower), and
+    -- both cards grow by `lh` so they stay a pair (no shrinking, style
+    -- guide 3). A guild never grows them (Render5).
+    duel = { y0 = 158, y1 = 298, gap = 62, label = 20, medal = 58, medalR = 20, medalX = 44, tile = 26,
+             count = 64, countPx = 34, word = 82, name = 107, line = 125, lh = 20, namePx = 17, linePx = 15,
+             blades = 54, pad = 12 },
     -- win: 10 px inside the sheet at the top (S3; test13 L5: a scrolled
     -- row was cut against the sheet's top rule). labw: each section's
     -- label column at least; a longer label widens it up to labMax (L1:
@@ -178,17 +196,27 @@ LG.spreads[3] = { Build = Build3, Render = Render3, only = { 793, 664 } }
 
 local P5
 
+-- A table: its sub-head and column heads printed on the plate, its rows
+-- in a window that scrolls (a bare Book.Sheet per window size, LG.FitSheet).
+-- b.rows is the shown window's rows.
 local function Block(L)
-    local b = { sub = LG.Sub(L), heads = {}, rows = {}, none = Str(L, "gari", 16, FADED) }
+    local b = { sub = LG.Sub(L), heads = {}, rows = {}, none = Str(L, "gari", 16, FADED), win = LG.FitSheet(L, "bare") }
     Set(b.none, "None yet.")
     for i = 1, 5 do b.heads[i] = LG.Head(L, 10, FADED) end
-    for i = 1, G.foes.max do
-        local hot = LG.Hot(L, function(self) LG.FoeTip(self.f, self.e) end,
-            function(self) if self.f and ns.Grudge.Get(self.f) then LG.OpenGrudge(self.f) end end)
-        b.rows[i] = { tile = LG.Tile(L), name = LG.NameStr(L, G.foes.namePx), guild = Str(L, "gari", 15, FADED),
-            last = Str(L, "gari", 15, Book.FADED2), count = LG.Num(L, G.foes.px, INK), hot = hot }
-    end
     return b
+end
+
+local function FoeRow(sheet, win, i)
+    sheet.rows = sheet.rows or {}
+    if not sheet.rows[i] then
+        local ch, ox, oy = sheet.child, win[1], win[2]
+        local f = LG.Hot(ch, function(self) LG.FoeTip(self.f, self.e) end,
+            function(self) if self.f and ns.Grudge.Get(self.f) then LG.OpenGrudge(self.f) end end)
+        sheet.rows[i] = { frame = f, hot = f, tile = LG.Tile(f, ch, ox, oy), name = LG.NameStr(f, G.foes.namePx, ch, ox, oy),
+            guild = Str(f, "gari", 15, FADED), last = Str(f, "gari", 15, Book.FADED2),
+            count = LG.Num(f, G.foes.px, INK, ch, ox, oy) }
+    end
+    return sheet.rows[i]
 end
 
 -- Shorten with "…" to fit a width.
@@ -200,48 +228,62 @@ local function Fit(fs, text, face, px, width)
     Set(fs, s)
 end
 
-local function LayBlock(b, y, title, list, col, head)
+-- The rows' window for a table whose sub-head is at y, showing `vis` rows:
+-- its first row's baseline and the window {x0, y0, x1, y1}.
+local function Window(y, vis)
+    local g = G.foes
+    local first = y + g.heads + g.rows
+    return first, { g.win[1], first - g.winTop, g.win[2], first + (vis - 1) * g.step + g.winPad }
+end
+
+-- A table at y showing `vis` rows (the rest scroll); returns the baseline a
+-- row after its window's last, as the tables always stepped.
+local function LayBlock(b, y, title, list, head, vis)
     local g = G.foes
     b.sub:Set(title, g.tile, y, g.count)
-    y = y + g.heads
-    b.heads[1]:Set("FOE", g.name, y, "l")
-    b.heads[2]:Set("GUILD", g.guild, y, "l")
-    b.heads[5]:Set("LVL", g.lvl, y, "r")
-    LG.HeadPair(b.heads[3], "LAST", g.last, b.heads[4], head, g.count, y)
-    y = y + g.rows
+    local hy = y + g.heads
+    b.heads[1]:Set("FOE", g.name, hy, "l")
+    b.heads[2]:Set("GUILD", g.guild, hy, "l")
+    b.heads[5]:Set("LVL", g.lvl, hy, "r")
+    LG.HeadPair(b.heads[3], "LAST", g.last, b.heads[4], head, g.count, hy)
+    local first, win = Window(y, vis)
+    local sheet = b.win:For({ 96, win[2] - 2, 501, win[4] + 2 }, win, { g.cord, win[2] + 4, win[4] - 6 })
+    sheet.step = g.step
+    local ch, ox, oy = sheet.child, win[1], win[2]
+    sheet:Clear()
     b.none:SetShown(#list == 0)
-    if #list == 0 then Put(b.none, g.name, y, "l") end
-    for i = 1, g.max do
-        local r, e = b.rows[i], list[i]
-        if e then
-            LG.SetTile(r.tile, e.c, g.tile, y - 17, 22)
-            r.name:Set(LG.Name(e.f) or e.n or "Unknown", e.c ~= "unknown" and e.c or nil, e.lv, g.name, y,
-                nil, g.lvl)
-            local day = e.last and LG.Day(e.last, "abbr")
-            r.guild:SetShown(e.gu ~= nil)
-            if e.gu then
-                -- the guild runs up to its own row's date (cut names show
-                -- whole in the row's tooltip, LG.FoeTip)
-                local dw = day and Book.Measure("gari", 15, day) or 0
-                Fit(r.guild, e.gu, "gari", 15, g.last - dw - g.guildGap - g.guild)
-                Put(r.guild, g.guild, y, "l")
-            end
-            r.last:SetShown(e.last ~= nil)
-            if e.last then
-                Set(r.last, day)
-                Put(r.last, g.last, y, "r")
-            end
-            r.count:Set(e.count, g.count, y, "r")
-            r.hot.f, r.hot.e = e.f, e
-            Book.Box(r.hot, g.tile, y - 19, g.count, y + 6)
-            r.hot:Show()
-            y = y + g.step
-        else
-            r.tile:Hide() r.name:Hide() r.guild:Hide() r.last:Hide() r.count:Hide() r.hot:Hide()
+    if #list == 0 then Put(b.none, g.name, first, "l") end
+    local ry = first
+    for i, e in ipairs(list) do
+        local r = FoeRow(sheet, win, i)
+        LG.SetTile(r.tile, e.c, g.tile, ry - 17, 22)
+        r.name:Set(LG.Name(e.f) or e.n or "Unknown", e.c ~= "unknown" and e.c or nil, e.lv, g.name, ry, nil, g.lvl)
+        local day = e.last and LG.Day(e.last, "abbr")
+        r.guild:SetShown(e.gu ~= nil)
+        if e.gu then
+            -- the guild runs up to its own row's date (cut names show
+            -- whole in the row's tooltip, LG.FoeTip)
+            local dw = day and Book.Measure("gari", 15, day) or 0
+            Fit(r.guild, e.gu, "gari", 15, g.last - dw - g.guildGap - g.guild)
+            Put(r.guild, g.guild, ry, "l", ch, ox, oy)
         end
+        r.last:SetShown(e.last ~= nil)
+        if e.last then
+            Set(r.last, day)
+            Put(r.last, g.last, ry, "r", ch, ox, oy)
+        end
+        r.count:Set(e.count, g.count, ry, "r")
+        r.hot.f, r.hot.e = e.f, e
+        Book.Box(r.frame, win[1], ry - 19, g.count + 4, ry + 6, ch, ox, oy)
+        sheet:Add(r.frame, ry - 19 - oy, ry + 6 - oy)
+        r.frame:Show()
+        ry = ry + g.step
     end
-    if #list == 0 then y = y + g.step end
-    return y
+    for i = #list + 1, #(sheet.rows or {}) do sheet.rows[i].frame:Hide() end
+    b.rows = sheet.rows or {}
+    b.sheet = sheet
+    sheet:SetContent(#list > 0 and (ry - g.step + g.winPad - win[2]) or 0)
+    return first + vis * g.step
 end
 
 ---------------------------------------------------------------------------
@@ -395,8 +437,134 @@ local function LayWho(ctx)
     sheet:SetContent(y - w.first + 12)
 end
 
+-- Prey and Bane: a card for the foe you slew most and one for the foe who
+-- struck you down most, facing across the axis. The class tile sits in the
+-- Battlegrounds' wreathed medallion (medal.tga, its rare cell); the blades
+-- are the book's printed emblem (print.tga) scaled down to the gap.
+local function DuelCard(L)
+    local d = G.duel
+    local c = { card = Book.Raised(L, "card"), print = Book.Frame(L), label = LG.Head(L, 11, RUBRIC),
+        medal = L:CreateTexture(nil, "ARTWORK", nil, 1), tile = LG.Tile(L),
+        names = { LG.NameStr(L, d.namePx), LG.NameStr(L, d.namePx) },
+        count = LG.Num(L, d.countPx, RUBRIC), word = Str(L, "gari", 15, FADED),
+        lines = { Str(L, "gari", d.linePx, FADED), Str(L, "gari", d.linePx, FADED) }, none = Str(L, "gari", 16, FADED) }
+    c.name, c.line = c.names[1], c.lines[1]
+    c.medal:SetTexture(Book.ART .. "medal")
+    Set(c.none, "None yet.")
+    c.hot = LG.Hot(L, function(self) LG.FoeTip(self.f, self.e) end,
+        function(self) if self.f and ns.Grudge.Get(self.f) then LG.OpenGrudge(self.f) end end)
+    return c
+end
+
+local function Cut(text, room)
+    local d = G.duel
+    while #text > 2 and Book.Measure("friz", d.namePx, text) > room do text = LG.Shorten(text) end
+    return text
+end
+
+-- A card's name in one line, or two broken at a space (the break that
+-- leaves the wider line narrowest). Only a word wider than the whole card
+-- is cut with "…"; the card's tooltip gives it whole (LG.FoeTip).
+local function NameLines(name, room)
+    local d = G.duel
+    local W = function(t) return Book.Measure("friz", d.namePx, t) end
+    if W(name) <= room then return { name } end
+    local best, bw
+    local at = 1
+    while true do
+        local s = name:find(" ", at, true)
+        if not s then break end
+        local a, b = name:sub(1, s - 1), name:sub(s + 1)
+        if a ~= "" and b ~= "" then
+            local w = math.max(W(a), W(b))
+            if not bw or w < bw then best, bw = { a, b }, w end
+        end
+        at = s + 1
+    end
+    if not best then return { Cut(name, room) } end
+    return { Cut(best[1], room), Cut(best[2], room) }
+end
+
+local function CardRoom(x0, x1) return x1 - x0 - 2 * G.duel.pad end
+
+-- The faded lines under the name: "Level 60  <Guild>" on one line, the
+-- guild cut with "…" to fit (the tooltip gives it whole); split: there is
+-- room for a second line, so a guild that doesn't fit beside the level
+-- takes it (cut only when wider than the card).
+local function LevelGuild(e, room, split)
+    local px = G.duel.linePx
+    local W = function(t) return Book.Measure("gari", px, t) end
+    local lv = type(e.lv) == "number" and e.lv > 0 and ("Level " .. e.lv) or nil
+    if not e.gu then return { lv or "No guild known" } end
+    local one = (lv and (lv .. "  ") or "") .. "<" .. e.gu .. ">"
+    if W(one) <= room then return { one } end
+    local head = (split or not lv) and "" or (lv .. "  ")
+    local gu = e.gu
+    while #gu > 1 and W(head .. "<" .. gu .. ">") > room do gu = LG.Shorten(gu) end
+    if not lv or not split then return { head .. "<" .. gu .. ">" } end
+    return { lv, "<" .. gu .. ">" }
+end
+
+-- lines: the card's name, as NameLines gave it; sub: its level and guild
+-- lines (LevelGuild); extra: px both cards grew
+local function LayCard(c, x0, x1, label, e, word, lines, sub, extra)
+    local d = G.duel
+    local y0, y1, cx = d.y0, d.y1 + extra, (x0 + x1) / 2
+    c.card:Set(x0, y0, x1, y1)
+    c.card:SetShown(true)
+    c.print:Set(x0, y0, x1, y1)
+    c.print:SetShown(true)
+    c.label:Set(label, cx, y0 + d.label, "m")
+    local on = e ~= nil
+    c.none:SetShown(not on)
+    for _, t in ipairs({ c.medal, c.word, c.lines[1], c.lines[2] }) do t:SetShown(on) end
+    if not on then
+        c.tile:Hide() c.names[1]:Hide() c.names[2]:Hide() c.count:Set(nil, -999, -999) c.count.dash:Hide() c.hot:Hide()
+        Put(c.none, cx, y0 + d.name - 20, "m")
+        return
+    end
+    -- the medallion and its class tile at the card's left, the count to its right
+    local mx, my = x0 + d.medalX, y0 + d.medal
+    local half = 64 * d.medalR / 42
+    c.medal:SetTexCoord(2 / 4, 3 / 4, 0, 1)
+    Book.Box(c.medal, mx - half, my - half, mx + half, my + half)
+    LG.SetTile(c.tile, e.c, mx - d.tile / 2, my - d.tile / 2, d.tile)
+    local nx = (x0 + d.medalX * 2 + x1 - d.pad) / 2 + 4
+    c.count:Set(e.count, nx, y0 + d.count, "m")
+    Set(c.word, word)
+    Put(c.word, nx, y0 + d.word, "m")
+    -- the name in its class ink across the card (one line or two), its
+    -- level and guild faded under it; a card with a one-line name beside a
+    -- taller one keeps its lines centred in the same room
+    local ny = y0 + d.name + math.floor((extra - (#lines + #sub - 2) * d.lh) / 2)
+    for i = 1, 2 do
+        local n, t = c.names[i], lines[i]
+        if t then
+            local w = Book.Measure("friz", d.namePx, t)
+            n:Set(t, e.c ~= "unknown" and e.c or nil, nil, math.floor(cx - w / 2), ny + (i - 1) * d.lh)
+        else
+            n:Hide()
+        end
+    end
+    for i = 1, 2 do
+        local fs = c.lines[i]
+        fs:SetShown(sub[i] ~= nil)
+        if sub[i] then
+            Set(fs, sub[i])
+            Put(fs, cx, ny + (#lines + i - 2) * d.lh + d.line - d.name, "m")
+        end
+    end
+    c.hot.f, c.hot.e = e.f, e
+    Book.Box(c.hot, x0, y0, x1, y1)
+    c.hot:Show()
+end
+
 local function Build5(F)
     P5 = { plate = Book.Plate(F.L), slain = Block(F.L), struck = Block(F.L) }
+    P5.prey, P5.bane = DuelCard(F.L), DuelCard(F.L)
+    -- the blades printed twice over (a second MOD pass): the art director
+    -- wanted them at the ink weight of the cards' printed rule (one pass read faint)
+    P5.blades = { mod = Book.Tex(F.L, "BORDER", 1), mod2 = Book.Tex(F.L, "BORDER", 2), add = Book.Tex(F.L, "BORDER", 3) }
     P5.note = LG.Lines(F.L, G.foes.notePx, FADED)
     LG.CLASSES.P5 = P5
     LG.Heading(F.L, "Foes of Note", CX, LG.G.head.y)
@@ -406,23 +574,82 @@ end
 -- Whom the second table's foes struck down (test13 L6: "Struck all six
 -- characters down" read as one foe killing all six). The Allies circle
 -- always holds your own characters too (docs/design/allies.md).
-local STRUCK = { guild = "the guild", allies = "you and your allies", all = "the guild and allies" }
+-- 3.10 (art director, with the Prey and Bane cards' "Our bane"): every
+-- circle reads "Struck us down", one voice with the cards above it.
+local STRUCK = { guild = "us", allies = "us", all = "us" }
 local function Struck(ctx)
     if ctx.circle then return STRUCK[ctx.circle] or ctx.who end
     if ctx.plural then return "your characters" end
     return ctx.who
 end
 
+-- The cards' words: yours (one character or all of them, the player either
+-- way), or a circle's, which counts you among the guild or allies.
+local DUEL = { you = { "Your prey", "Your bane", "slain", "you fell" },
+               circle = { "Our prey", "Our bane", "slain", "we fell" } }
+LG.CLASSES.DUEL = DUEL
+
+local NOTE = "No ally has shared a fight yet, so these are your own characters' foes."
+
 local function Render5(F, ctx)
-    local foes, g = ctx.s.foes or {}, G.foes
-    P5.plate:Column(g.plate[1], g.plate[2], "L")
-    local y = LayBlock(P5.slain, g.y, "Slain most", foes.slain or {}, RUBRIC, "SLAIN")
-    LayBlock(P5.struck, y + g.gap, "Struck " .. Struck(ctx) .. " down", foes.struck or {}, INK, "KILLS")
+    local foes, g, d = ctx.s.foes or {}, G.foes, G.duel
+    local Fr = Book.FRAME.L
+    local slain, struck = foes.slain or {}, foes.struck or {}
+    -- the cards: a name too wide takes a second line, and both cards grow
+    local px0, px1, bx0, bx1 = Fr[1], CX - d.gap / 2, CX + d.gap / 2, Fr[3]
+    local function Lines(e, x0, x1) return e and NameLines(LG.Name(e.f) or e.n or "Unknown", CardRoom(x0, x1)) or {} end
+    local pl, bl = Lines(slain[1], px0, px1), Lines(struck[1], bx0, bx1)
+    -- only a name grows the cards; a guild takes a line of its own only
+    -- where the pair already has the room, else it is cut beside the level
+    -- (art director: a name matters more than its guild)
+    local extra = math.max(0, #pl - 1, #bl - 1) * d.lh
+    local function Subs(e, x0, x1, names)
+        if not e then return {} end
+        return LevelGuild(e, CardRoom(x0, x1), #names - 1 < extra / d.lh)
+    end
+    local ps, bs = Subs(slain[1], px0, px1, pl), Subs(struck[1], bx0, bx1, bl)
+    local w = ctx.circle and DUEL.circle or DUEL.you
+    LayCard(P5.prey, px0, px1, w[1], slain[1], w[3], pl, ps, extra)
+    LayCard(P5.bane, bx0, bx1, w[2], struck[1], w[4], bl, bs, extra)
+    local E = Book.ARTS.emblem.blades
+    local bw = d.blades
+    local bh = math.floor(bw * E.mod.h / E.mod.w + 0.5)
+    local by = math.floor((d.y0 + d.y1 + extra) / 2 - bh / 2)
+    for key, t in pairs(P5.blades) do
+        local mod = key ~= "add"
+        Book.Sub(t, E[mod and "mod" or "add"])
+        t:SetBlendMode(mod and "MOD" or "ADD")
+        Book.Box(t, CX - bw / 2, by, CX + bw / 2, by + bh)
+        t:Show()
+    end
+    -- the plate under the cards to the page's foot
+    local top = d.y1 + extra + g.air
+    P5.plate:Column(top, g.foot, "L")
     -- test13 L2: with no ally's fights in the log yet, the Allies view is
-    -- your own characters' and matches All characters row for row: say so
+    -- your own characters' and matches All characters row for row: say so,
+    -- under the second table (its window gives up rows for the room)
     local note = ctx.circle == "allies" and not ctx.s.othersFought
-    P5.note:Set(note and "No ally has shared a fight yet, so these are your own characters' foes." or "",
-        CX, g.note, g.count - g.tile - 20, 19)
+    local width = g.win[2] - g.win[1] - 8
+    local noteH = note and (P5.note:Set(NOTE, CX, 0, width, g.noteLh) - g.noteLh) or 0
+    local limit = g.foot - 10 - (note and (g.note + noteH + 4) or 0)
+    local y1 = top + g.sub
+    local v1 = math.max(1, math.min(#slain, g.show))
+    local v2 = math.max(1, math.min(#struck, g.show))
+    local function Bottom()
+        local y2 = y1 + g.heads + g.rows + v1 * g.step + g.gap
+        local _, win = Window(y2, v2)
+        return win[4], y2
+    end
+    while Bottom() > limit do
+        if v2 >= v1 and v2 > g.least then v2 = v2 - 1
+        elseif v1 > g.least then v1 = v1 - 1
+        elseif v2 > g.least then v2 = v2 - 1
+        else break end
+    end
+    local y = LayBlock(P5.slain, y1, "Slain most", slain, "SLAIN", v1)
+    y = LayBlock(P5.struck, y + g.gap, "Struck " .. Struck(ctx) .. " down", struck, "KILLS", v2)
+    local _, win2 = Window(y - v2 * g.step - g.heads - g.rows, v2)
+    P5.note:Set(note and NOTE or "", CX, win2[4] + g.note, width, g.noteLh)
     LayWho(ctx)
 end
 

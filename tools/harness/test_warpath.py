@@ -8712,21 +8712,28 @@ class LedgerPages(unittest.TestCase):
         self.assertIsNone(self.wow.H.errors)
 
     def test_spread_5_geometry(self):
-        # 3.9.0 (test13 L7): the left tables on a raised plate (146-650, as
-        # the right sheet), the columns 10 px inside it; the inset came out of
-        # GUILD, not the name (art director)
+        # 3.10 (Prey and Bane, Joe 19:05Z Dec 17): the two cards 158-298, the
+        # raised plate 10 px under them to 650 (as the right sheet's foot); the
+        # tables' columns 10 px inside it, the count and date in from the
+        # red bar's cord (490): the room came out of GUILD (art director)
         self.page(6)
         P = "ns.ChronLedger.CLASSES.P5"
-        self.assertEqual([round(v) for v in self.wow.eval(f"{{ unpack({P}.plate.rect) }}").values()], [96, 158, 502, 650])
-        self.near(self.rec(f"{P}.slain.sub.caps.letters[1]")["baseline"], 186, "Slain most")
+        self.assertEqual([round(v) for v in self.wow.eval(f"{{ unpack({P}.plate.rect) }}").values()], [96, 308, 502, 650])
+        # the cards face each other across the axis (299), 62 px apart
+        for card, rect in (("prey", [96, 158, 268, 298]), ("bane", [330, 158, 502, 298])):
+            self.assertEqual([round(v) for v in self.wow.eval(f"{{ unpack({P}.{card}.card.rect) }}").values()], rect, card)
+        self.near(self.rec(f"{P}.slain.sub.caps.letters[1]")["baseline"], 334, "Slain most")
         n = self.rec(f"{P}.slain.rows[1].name.name")
-        self.near(n["baseline"], 234, "first foe")
+        self.near(n["baseline"], 382, "first foe")
         self.near(n["box"][0], 140, "foe name x")
         self.assertLessEqual(self.rec(f"{P}.slain.rows[1].tile.parts[2]")["box"][2], 140 - 6, "the tile clear of the name")
         self.near(self.rec(f"{P}.slain.rows[1].guild")["box"][0], 310, "guild x")
-        self.near(self.rec(f"{P}.slain.rows[1].last")["box"][2], 458, "date right edge")
-        self.near(self.rec(f"{P}.slain.rows[1].count.fig")["box"][2], 490, "count right edge")
-        self.near(self.rec(f"{P}.struck.sub.caps.letters[1]")["baseline"], 234 + 3 * 26 + 22, "Struck down")
+        self.near(self.rec(f"{P}.slain.rows[1].last")["box"][2], 440, "date right edge")
+        self.near(self.rec(f"{P}.slain.rows[1].count.fig")["box"][2], 472, "count right edge")
+        # three foes slain (all show), then the struck table
+        self.near(self.rec(f"{P}.struck.sub.caps.letters[1]")["baseline"], 382 + 3 * 26 + 22, "Struck down")
+        self.assertEqual(self.wow.eval(f"{P}.prey.word:GetText()") + "|" + self.wow.eval(f"{P}.bane.word:GetText()"),
+                         "slain|you fell")
         self.near(self.rec(f"{P}.secs[1].caps.letters[1]")["baseline"], 184, "Their levels")
         self.near(self.rec(f"{P}.secs[1].caps.letters[1]")["box"][0], 616, "section title x")
         self.near(self.rec(f"{P}.bars[1].label")["baseline"], 210, "first level row")
@@ -8736,6 +8743,67 @@ class LedgerPages(unittest.TestCase):
         self.wow.run(f"{P}.secs[1]:GetScript('OnClick')({P}.secs[1])")
         self.paint()
         self.near(self.rec(f"{P}.secs[2].caps.letters[1]")["baseline"], 184 + 26, "folding moves the next section up")
+
+    def foes(self, slain=None, struck=None):
+        """Replace the character's foes with n made-up rows each (3.10 cards)."""
+        def rows(n, tag):
+            return "{" + ",".join(
+                f"{{ f = '{tag} {i}', count = {20 - i}, last = 1795000000 - {i} * 86400, c = 'MAGE', lv = 60, gu = 'Guild {i}' }}"
+                for i in range(1, n + 1)) + "}"
+        lua = "ns.ChronLedger.Invalidate() local s = ns.ChronLedger.Data(false) "
+        if slain is not None:
+            lua += f"s.foes.slain = {rows(slain, 'Slain') if isinstance(slain, int) else slain} "
+        if struck is not None:
+            lua += f"s.foes.struck = {rows(struck, 'Struck') if isinstance(struck, int) else struck} "
+        self.wow.run(lua)
+
+    def test_a_long_foe_table_scrolls_with_the_red_bar(self):
+        # Joe 19:05Z Dec 17: long tables scroll with the book's red scroll bar
+        self.foes(slain=10, struck=2)
+        self.page(6)
+        P = "ns.ChronLedger.CLASSES.P5"
+        ev = self.wow.eval
+        self.assertTrue(ev(f"{P}.slain.sheet.bar:IsShown()"), "ten foes overflow four rows")
+        self.assertFalse(ev(f"{P}.struck.sheet.bar:IsShown()"), "two foes fit")
+        win = [ev(f"{P}.slain.sheet.win[{k}]") for k in range(1, 5)]
+        self.near(win[2] - win[0] + 0.0, 492 - 106, "window width")
+        self.assertGreaterEqual(win[0] - 96, 10, "the window 10 px inside the plate (S3)")
+        self.assertLess(ev(f"{P}.slain.rows[5].frame:GetAlpha()"), 0.05, "the fifth row is past the window")
+        self.assertGreater(ev(f"{P}.slain.rows[4].frame:GetAlpha()"), 0.0)
+        self.wow.run(f"{P}.slain.sheet:SetScroll(9999)")
+        self.assertGreater(ev(f"{P}.slain.rows[10].frame:GetAlpha()"), 0.9, "scrolled: the tenth shows")
+        self.assertLess(ev(f"{P}.slain.rows[1].frame:GetAlpha()"), 0.05)
+        # the struck table under the window, its sub-head 22 px past the slot a fifth row would take
+        self.paint()
+        self.near(self.rec(f"{P}.struck.sub.caps.letters[1]")["baseline"], 382 + 4 * 26 + 22, "Struck down")
+        self.assertIsNone(self.wow.H.errors)
+
+    def test_a_long_name_takes_a_second_line_and_both_cards_grow(self):
+        # 3.10: "Bainekx Execute" was cut on the concept's card; a name never
+        # shrinks (style guide 3): it breaks at a space, both cards grow 20 px
+        long = "{ { f = 'Thalanderion Moonwhisperer', count = 9, last = 1795000000, c = 'WARLOCK', lv = 60, gu = 'Ahn Qiraj Bobsled Team' } }"
+        self.foes(slain=long, struck=6)
+        self.page(6)
+        P = "ns.ChronLedger.CLASSES.P5"
+        ev = self.wow.eval
+        self.assertEqual(ev(f"{P}.prey.names[1].name:GetText()"), "Thalanderion")
+        self.assertEqual(ev(f"{P}.prey.names[2].name:GetText()"), "Moonwhisperer")
+        self.assertEqual([round(v) for v in ev(f"{{ unpack({P}.plate.rect) }}").values()], [96, 328, 502, 650],
+                         "the plate moves down with the cards")
+        a, b = self.rec(f"{P}.prey.names[1].name"), self.rec(f"{P}.prey.names[2].name")
+        line = self.rec(f"{P}.prey.lines[1]")
+        self.assertLessEqual(a["box"][3], b["box"][1] + 1, "the name's lines stack")
+        self.assertLessEqual(b["box"][3], line["box"][1] + 1, "the level under the name")
+        self.assertLessEqual(line["box"][3], 318 - 10, "inside the grown card")
+        # the level is kept whole; the guild gives way
+        self.assertTrue(ev(f"{P}.prey.lines[1]:GetText()").startswith("Level 60"))
+        # the bane's one-line name sits in the same room, centred
+        bn = self.rec(f"{P}.bane.names[1].name")
+        self.assertGreater(bn["baseline"], a["baseline"], "centred lower than the two-line name's first line")
+        # the second table gave up a row for the room: three show, the rest scroll
+        self.assertTrue(ev(f"{P}.struck.sheet.bar:IsShown()"))
+        self.assertLessEqual(ev(f"{P}.struck.sheet.win[4]"), 640, "the window 10 px inside the plate's foot")
+        self.assertIsNone(self.wow.H.errors)
 
     def test_who_they_were_labels_clear_their_bars_and_every_row_has_one(self):
         # test13 L1: "Thundertotem Waterhole" ran into its bar; L4: "No guild 2"
@@ -8894,7 +8962,8 @@ class LedgerPages(unittest.TestCase):
         P = "ns.ChronLedger.CLASSES.P5.struck"
         ev = self.wow.eval
         self.assertEqual(ev(f"{P}.rows[1].name.name:GetText()"), "Plains Stomper")
-        self.assertFalse(ev(f"{P}.rows[2].name.name:IsShown()"), "nobody this character never died to")
+        # 3.10: rows are made as needed in the table's scrolling window
+        self.assertFalse(ev(f"{P}.rows[2] and {P}.rows[2].frame:IsShown() or false"), "nobody this character never died to")
         self.assertEqual(ev(f"{P}.rows[1].count.fig:GetText()"), "2", "two of this character's deaths")
         self.assertEqual(ev(f"{P}.rows[1].last:GetText()"), "Nov 24", "the date of the latest")
         self.assertEqual(ev(f"{P}.rows[1].tile.icon:GetTexture()"), "Interface\\Icons\\ClassIcon_DRUID")
@@ -9841,6 +9910,46 @@ class LedgerCircles(unittest.TestCase):
             end
             return #s.wilds.causes > 0 end)()""")
         self.assertTrue(ok)
+
+    def test_prey_and_bane_speak_for_the_circle(self):
+        # 3.10 (Prey and Bane): "you fell" fitted one character; a circle's
+        # cards say "Our prey" / "Our bane" and "we fell" (you are in it)
+        P = "ns.ChronLedger.CLASSES.P5"
+        for view, words in (("me", "YOURPREY YOURBANE slain you fell"), ("guild", "OURPREY OURBANE slain we fell"),
+                            ("allies", "OURPREY OURBANE slain we fell"), ("all", "OURPREY OURBANE slain we fell")):
+            with self.subTest(view=view):
+                flat = self.flat(self.texts(view, 6))
+                p, b, w1, w2 = words.split(" ", 3)[0], words.split(" ")[1], "slain", words.split(" ", 3)[3]
+                self.assertIn(p, flat)
+                self.assertIn(b, flat)
+                # the table under "Our bane" keeps its voice (art director)
+                if view != "me":
+                    self.assertIn("STRUCKUSDOWN", flat)
+                else:
+                    self.assertNotIn("STRUCKUSDOWN", flat)
+                if self.ev(f"{P}.bane.hot:IsShown()"):
+                    self.assertEqual(self.ev(f"{P}.bane.word:GetText()"), w2)
+                if self.ev(f"{P}.prey.hot:IsShown()"):
+                    self.assertEqual(self.ev(f"{P}.prey.word:GetText()"), w1)
+
+    def test_the_allies_note_sits_under_the_second_table(self):
+        # 3.10: the concept's note at y 610 ran into the second table's rows;
+        # it now sits 12 px or more under that table's window, inside the plate
+        P = "ns.ChronLedger.CLASSES.P5"
+        set_view(self.wow, "allies", 6)
+        self.assertFalse(self.ev("ns.LedgerCircle.Data('allies').othersFought"), "the sample: no ally has fought")
+        _, painter = self.B.render_book(self.wow, self.typ)
+        NOTE = "No ally has shared a fight yet, so these are your own characters' foes."
+        foot = self.ev(f"{P}.struck.sheet.win[4]")
+        note = [r for r in painter.records if r["kind"] == "text" and r["text"].strip() and r["text"].strip() in NOTE
+                and r["box"][1] > foot and r["box"][0] < 502]
+        self.assertTrue(note and note[0]["text"].startswith("No ally has shared"), "the note shows")
+        self.assertGreaterEqual(min(r["box"][1] for r in note), foot + 12 - 1, "12 px under the window")
+        self.assertLessEqual(max(r["box"][3] for r in note), 640 + 1, "inside the plate (S3)")
+        set_view(self.wow, "guild", 6)
+        _, painter = self.B.render_book(self.wow, self.typ)
+        self.assertFalse([r for r in painter.records if r["kind"] == "text" and r["text"].startswith("No ally has shared")])
+        self.assertIsNone(self.wow.H.errors)
 
     def test_the_guilds_figures_from_the_log(self):
         self.assertEqual(self.data("guild", "s.tally.kills"), 3)

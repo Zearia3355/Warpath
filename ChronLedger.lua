@@ -673,17 +673,18 @@ function Seal:Hide() self.rim:Hide() self.fill:Hide() LG.Show(self.fig, false) e
 -- A printed sheet fitted to its rows (3.8.5-test7: the Wilds' causes, the
 -- Guild's roster): Book.Sheet's size is fixed when it's made, so one sheet
 -- is made per height, each on its own frame, and only the one in use shows.
--- fs:For(rect, win, cord) returns the sheet for that rect.
+-- fs:For(rect, win, cord) returns the sheet for that rect. look: Book.Sheet's
+-- (3.10: "bare" for a window on a plate).
 local Fit = {}
 Fit.__index = Fit
-function LG.FitSheet(parent) return setmetatable({ parent = parent, sheets = {} }, Fit) end
+function LG.FitSheet(parent, look) return setmetatable({ parent = parent, sheets = {}, look = look }, Fit) end
 function Fit:For(rect, win, cord)
     local key = table.concat(rect, ",")
     local e = self.sheets[key]
     if not e then
         local hold = CreateFrame("Frame", nil, self.parent)
         hold:SetAllPoints(self.parent)
-        e = { hold = hold, sheet = Book.Sheet(hold, rect, win, cord) }
+        e = { hold = hold, sheet = Book.Sheet(hold, rect, win, cord, self.look) }
         self.sheets[key] = e
     end
     for k, o in pairs(self.sheets) do o.hold:SetShown(k == key) end
