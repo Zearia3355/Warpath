@@ -241,6 +241,27 @@ function Medal:Set(bgk, tier, cx, cy, r, opt)
     end
     return took
 end
+-- A laurel's tooltip (3.10, Joe's B): its emblem and name in its tier's
+-- quality colour, what it is, its rule, a gilt hairline, then the figures.
+-- e: { l = laurel, step, reach, v, goal, e = { n, last } }
+function BG.LaurelTip(e)
+    local T, l = Book.Tip, e.l
+    local tier = Laurels.Tier(l, e.step)
+    local at = EMB_AT[l.key] or EMB_AT[l.bg] or EMB_AT.any
+    local ex, ey = (at % 8) * 128, math.floor(at / 8) * 128
+    T.Title(l.name .. (e.step and l.steps and (" " .. Book.Roman(e.step):upper()) or ""),
+        T.TIER[tier] or T.WHAT, T.Icon("laurels", ex + 20, ey + 20, ex + 108, ey + 108, 1024, 512, T.HEAD))
+    local where = l.bg == "*" and "any battleground" or (ns.Battle.BY[l.bg] and ns.Battle.BY[l.bg].name) or l.bg
+    T.What(("%s laurel, %s"):format(((tier or "common"):gsub("^%l", string.upper)), where))
+    local goal = l.steps and l.steps[e.step or 1]
+    T.Note(l.rule .. (goal and (": " .. goal) or "") .. ".")
+    T.Rule()
+    if e.reach then T.Fig("So far", ("%d of %d"):format(e.v, e.goal), T.HEAD)
+    else
+        T.Fig("Earned", T.Times(e.e.n), T.HEAD)
+        T.Fig("Latest", BG.Day(e.e.last))
+    end
+end
 function Medal:Hide()
     self.tex:Hide() self.em:Hide() self.arc:Hide()
     LG.Show(self.count, false)

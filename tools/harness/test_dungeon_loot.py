@@ -153,14 +153,14 @@ class DungeonItemTips(unittest.TestCase):
         lines = self.hover_row(1)
         self.assertIsNotNone(lines, "no tooltip on the item's row")
         self.assertEqual(lines[0], "ITEM 133441")
-        self.assertTrue(any("Lethality" in l and "greed 100" in l for l in lines), lines)
+        self.assertTrue(any("Lethality" in l and "Greed 100" in l and "Won" in l for l in lines), lines)
 
     def test_an_item_the_game_cant_show_still_gets_its_name_and_rolls(self):
         self.w.run("local set = GameTooltip.SetHyperlink function GameTooltip:SetHyperlink(h) self:Hide() end")
         lines = self.hover_row(2)
         self.assertIsNotNone(lines, "a failed item lookup took the whole tooltip with it")
         self.assertEqual(lines[0], "Hat 2")
-        self.assertTrue(any("Lethality" in l and "greed 100" in l for l in lines), lines)
+        self.assertTrue(any("Lethality" in l and "Greed 100" in l and "Won" in l for l in lines), lines)
 
 
 if __name__ == "__main__":

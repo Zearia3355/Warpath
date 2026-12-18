@@ -385,8 +385,11 @@ end
 function DG.RollTip(d)
     local u = U()
     -- the game's own item tooltip first (Joe 23:54Z), then who rolled what
-    if DG.ItemTip(d.item) then GameTooltip:AddLine(" ") end
-    if d.boss then LG.Tip("Dropped by " .. d.boss, 0.8, 0.8, 0.8) end
+    local T = Book.Tip
+    -- 3.10 (Joe's B): the game's item tooltip untouched, a gilt hairline, then the book's part
+    DG.ItemTip(d.item)
+    T.Rule()
+    if d.boss then T.Note("Dropped by " .. d.boss) end
     local rows = {}
     for _, s in ipairs(d.all or {}) do
         local name, class, roll, kind = s:match("^([^;]*);([^;]*);([^;]*);([^;]*)$")
@@ -402,11 +405,15 @@ function DG.RollTip(d)
         if oa ~= ob then return oa < ob end
         return (a.roll or 0) > (b.roll or 0)
     end)
+    if #rows > 0 then T.Head("Everyone's rolls") end
+    local KIND = { need = "Need", greed = "Greed" }
     for _, e in ipairs(rows) do
         local won = e.won or (d.winner and e.name == d.winner)
-        local what = e.kind == "pass" and "passed" or ((e.kind or "") .. " " .. (e.roll or "?"))
-        GameTooltip:AddDoubleLine((won and "|cffffd100> |r" or "   ") .. u.ClassHex(e.class) .. (e.name:match("^[^%-]+") or e.name) .. "|r",
-            what, 1, 1, 1, won and 1 or 0.8, won and 0.82 or 0.8, won and 0 or 0.8)
+        local what = e.kind == "pass" and "Passed" or ((KIND[e.kind] or e.kind or "") .. " " .. (e.roll or "?"))
+        -- the winner's roll in gold with "Won" (was a bare ">" before the name)
+        local c = won and T.HEAD or T.GREY
+        GameTooltip:AddDoubleLine(u.ClassHex(e.class) .. (e.name:match("^[^%-]+") or e.name) .. "|r",
+            what .. (won and "  \194\183  Won" or ""), 1, 1, 1, c[1], c[2], c[3])
     end
     return true
 end

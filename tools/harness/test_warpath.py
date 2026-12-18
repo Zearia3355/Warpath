@@ -3837,7 +3837,7 @@ class NameHovers(unittest.TestCase):
         self.assertEqual(wow.eval("H.n"), 2, "Wreckless and the reader; not the class word")
         lead = wow.eval("(function() local m = ns.Book.Str(UIParent, 'friz', 16) m:SetText('The warrior ') return m:GetStringWidth() end)()")
         self.assertAlmostEqual(wow.eval("H.fs.nameHots[1].__points[1][4]"), lead, places=3, msg="the hover starts at the name")
-        wow.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, t) end")
+        wow.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, (t:gsub('|T.-|t ', ''))) end GameTooltip.AddDoubleLine = function(self, a, b) table.insert(__H.tip, a .. '|' .. b) end")
         wow.run("local h = H.fs.nameHots[1] h:GetScript('OnEnter')(h)")
         self.assertEqual(wow.eval("__H.tip[1]"), "Wreckless")
         self.assertEqual(wow.eval("__H.tip[2]"), "Level 31 Warrior")
@@ -4071,7 +4071,7 @@ class CampaignsPage(unittest.TestCase):
         self.assertEqual(w.eval(f"{r}.plain:GetText() or ''"), "")
         self.assertFalse(w.eval(f"{r}.wrapped"), "one raised part: one line")
         self.assertEqual(w.eval(f"{P}.rows[1].plain:GetText()"), "first blood", "a plain row keeps its tag")
-        w.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, t) end")
+        w.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, (t:gsub('|T.-|t ', ''))) end GameTooltip.AddDoubleLine = function(self, a, b) table.insert(__H.tip, a .. '|' .. b) end")
         w.run(f"local r = {r} r:GetScript('OnEnter')(r)")
         tip = [w.eval(f"__H.tip[{i}]") for i in range(1, 10)]
         self.assertIn("First blood", tip)
@@ -4313,7 +4313,7 @@ class CampaignsPage(unittest.TestCase):
     def test_your_own_name_and_its_drop_cap_can_be_hovered(self):
         # Joe, 2026-12-17: every class-coloured name can be moused over, his own included (style guide 1c)
         w = self.wow
-        w.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, t) end")
+        w.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, (t:gsub('|T.-|t ', ''))) end GameTooltip.AddDoubleLine = function(self, a, b) table.insert(__H.tip, a .. '|' .. b) end")
         w.run(f"local h = {self.P}.lines[1].nameHots[1] h:GetScript('OnEnter')(h)")
         self.assertEqual(w.eval("__H.tip[1]"), "Lethality", "the prose's 'ethality' is the reader")
         self.assertIn("You", [w.eval(f"__H.tip[{i}]") for i in range(1, 5)])
@@ -4335,10 +4335,11 @@ class CampaignsPage(unittest.TestCase):
 
     def test_the_tooltip_names_the_foe_first_last(self):
         w = self.wow
-        w.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, t) end")
+        w.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, (t:gsub('|T.-|t ', ''))) end GameTooltip.AddDoubleLine = function(self, a, b) table.insert(__H.tip, a .. '|' .. b) end")
         w.run(f"local r = {self.P}.rows[1] r:GetScript('OnEnter')(r)")
         self.assertEqual(w.eval("__H.tip[1]"), "Bluey Vitruvius")
-        self.assertIn("Slain once this campaign", [w.eval(f"__H.tip[{i}]") for i in range(1, 6)])
+        # 3.10 tooltip language: figures are label | value double lines after the hairline
+        self.assertIn("Slain this campaign|once", [w.eval(f"__H.tip[{i}]") for i in range(1, 8)])
         w.run("__H.tip = {}")
         w.run(f"local h = {self.P}.hovers[1] h:GetScript('OnEnter')(h)")
         self.assertEqual(w.eval("__H.tip[1]"), "Bluey Vitruvius", "a name in the prose has the same tooltip")
@@ -8472,7 +8473,7 @@ class LedgerPages(unittest.TestCase):
 
     def cause_tip(self, row):
         w = self.wow
-        w.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, t) end "
+        w.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, (t:gsub('|T.-|t ', ''))) end GameTooltip.AddDoubleLine = function(self, a, b) table.insert(__H.tip, a .. '|' .. b) end "
               "GameTooltip.AddDoubleLine = function(self, a, b) table.insert(__H.tip, a .. '|' .. b) end")
         w.run(f"local r = ns.ChronLedger.WILDS.P6.causes.cur.rows[{row}].frame r:GetScript('OnEnter')(r)")
         return [w.eval(f"__H.tip[{i}]") for i in range(1, w.eval("#__H.tip") + 1)]
@@ -9173,7 +9174,7 @@ class LedgerTravels(unittest.TestCase):
 
     def tip(self, hot):
         w = self.wow
-        w.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, t) end")
+        w.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, (t:gsub('|T.-|t ', ''))) end GameTooltip.AddDoubleLine = function(self, a, b) table.insert(__H.tip, a .. '|' .. b) end")
         w.run(f"local h = {hot} h:GetScript('OnEnter')(h)")
         return [w.eval(f"__H.tip[{i}]") for i in range(1, w.eval("#__H.tip") + 1)]
 

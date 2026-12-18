@@ -703,7 +703,7 @@ function LG.Hot(parent, tip, click)
     b.tip, b.click = tip, click
     b:SetScript("OnEnter", function(self)
         if self.tip and GameTooltip then
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            Book.Tip.Open(self, "ANCHOR_RIGHT")
             if self.tip(self) ~= false then GameTooltip:Show() else GameTooltip:Hide() end
         end
     end)
@@ -822,22 +822,51 @@ LG.Tip = Tip
 -- A foe: name, level, class, race and guild, then this character's kills
 -- of them and deaths to them, and the grudge state.
 function LG.FoeTip(f, e)
-    local r, g, b = 0.9, 0.9, 0.9
-    if e.c and e.c ~= "unknown" and ns.ClassColor then r, g, b = ns.ClassColor(e.c) end
-    Tip(LG.Name(f) or e.n or "Unknown", r, g, b)
+    local T = Book.Tip
+    local c = { 0.9, 0.9, 0.9 }
+    if e.c and e.c ~= "unknown" and ns.ClassColor then c = { ns.ClassColor(e.c) } end
+    -- a foe is always the other side
+    local ok, mine = pcall(UnitFactionGroup, "player")
+    local side = ok and (mine == "Horde" and "Alliance" or mine == "Alliance" and "Horde") or nil
+    T.Title(LG.Name(f) or e.n or "Unknown", c, T.Banner(side))
     local desc = ns.Foes.Describe(type(e.lv) == "number" and e.lv > 0 and e.lv or nil, e.ra,
         e.c ~= "unknown" and e.c or nil, nil)
-    if desc ~= "" then Tip((type(e.lv) == "number" and e.lv > 0 and "Level " or "") .. desc) end
-    if e.gu then Tip("<" .. e.gu .. ">", 0.8, 0.8, 0.8) end
+    if desc ~= "" then T.What((type(e.lv) == "number" and e.lv > 0 and "Level " or "") .. desc) end
+    if e.gu then T.Note("<" .. e.gu .. ">") end
     local slain = f and db and db.victims and db.victims[f] or 0
     local slew = f and gdb and gdb.killers and gdb.killers[f] or 0
-    if slain > 0 then Tip(Me() .. " slew them " .. LG.Times(slain), 1, 0.82, 0) end
-    if slew > 0 then Tip("They slew " .. Me() .. " " .. LG.Times(slew), 1, 0.5, 0.4) end
-    if f and ns.Grudge.Get(f) then Tip("Grudge held: click to open it", 0.8, 0.25, 0.2) end
+    local grudge = f and ns.Grudge.Get(f)
+    if slain > 0 or slew > 0 or grudge then T.Rule() end
+    local me = Me()
+    if slain > 0 then T.Fig((me == "You" and "You" or me) .. " slew them", LG.Times(slain), T.HEAD) end
+    if slew > 0 then T.Fig("They slew " .. (me == "You" and "you" or me), LG.Times(slew), T.DEATH) end
+    if grudge then
+        T.State("Grudge held", T.GRUDGE)
+        T.Hint("Click to open the grudge")
+    end
 end
 
-function LG.HourTip(h, n, what)
-    Tip(("%d:00\226\128\147%d:59: %d %s"):format(h, h, n or 0, what or "slain"))
+-- An hour's span as a clock reads it, quick to scan (Joe 02:48Z Dec 18:
+-- "3 AM - 4 AM", not "3 to 4 in the morning").
+function LG.HourSpan(h)
+    local function Clock(x)
+        x = x % 24
+        local n = x % 12
+        return (n == 0 and 12 or n) .. (x < 12 and " AM" or " PM")
+    end
+    return Clock(h) .. " \226\128\147 " .. Clock(h + 1)
+end
+
+-- One hour's bar: the hour in words, then its count. total and busiest
+-- (the hour with the most) add its share and say when it's the busiest;
+-- share: what the share is of (default "Share of your kills").
+function LG.HourTip(h, n, what, total, busiest, share)
+    local T = Book.Tip
+    T.Title(LG.HourSpan(h))
+    if busiest == h and (n or 0) > 0 then T.Note("The busiest hour") end
+    T.Rule()
+    T.Fig(Cap(what or "slain"), n or 0, T.HEAD)
+    if (total or 0) > 0 and (n or 0) > 0 then T.Fig(share or "Share of your kills", math.floor(100 * n / total + 0.5) .. "%") end
 end
 
 ---------------------------------------------------------------------------

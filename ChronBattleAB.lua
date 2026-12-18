@@ -236,11 +236,7 @@ local function BuildRight(R)
         P.medalHot[i] = LG.Hot(R, function(self)
             local e = self.e
             if not e then return false end
-            LG.Tip(e.l.name .. (e.step and e.l.steps and (" " .. Book.Roman(e.step):upper()) or ""), 1, 0.82, 0)
-            local goal = e.l.steps and e.l.steps[e.step or 1]
-            LG.Tip(e.l.rule .. (goal and (": " .. goal) or "") .. ".", 0.9, 0.9, 0.9, true)
-            if e.reach then LG.Tip(("%d of %d"):format(e.v, e.goal), 0.8, 0.8, 0.8)
-            else LG.Tip(("Earned %s, the latest %s"):format(e.e.n > 1 and LG.Times(e.e.n) or "once", BG.Day(e.e.last)), 0.8, 0.8, 0.8) end
+            BG.LaurelTip(e)
         end)
     end
     P.shelfNone = Str(R, "gari", 14, FADED)

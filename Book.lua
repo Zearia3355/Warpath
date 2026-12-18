@@ -875,27 +875,142 @@ function Book.InkPiece(word, who, full)
     return class, lead, core, trail
 end
 
+---------------------------------------------------------------------------
+-- The book's tooltip (3.10; Joe picked "B, gilt hairline", 2026-12-18
+-- 02:20Z; stylist/310-tooltips/). The game's own GameTooltip, its edge in
+-- the war table's gold (Hud.lua, style guide 6b), in one order everywhere:
+--   1 title: class, item quality or laurel tier colour; the book's own
+--     emblem inline before it, where the thing has one
+--   2 what it is (white)      3 context (grey): guild, "You", "Dropped by"
+--   a gilt hairline           4 figures: grey label left, value right
+--   5 a state, in its colour  6 the hint last, green, "Click to ..."
+-- The edge goes back to the game's own when the tooltip hides or is taken
+-- by anyone else, so the game's and other addons' tooltips are untouched.
+---------------------------------------------------------------------------
+local Tip = {}
+Book.Tip = Tip
+Tip.EDGE = { 1, 0.82, 0 }                -- the war table's gold edge
+Tip.HAIR = { 1, 0.82, 0, 0.75 }          -- the hairline (art director: not too quiet)
+Tip.WHAT = { 1, 1, 1 }
+Tip.GREY = { 0.8, 0.8, 0.8 }
+Tip.LABEL = { 0.63, 0.63, 0.63 }
+Tip.HEAD = { 1, 0.82, 0 }
+Tip.HINT = { 0.1, 1, 0.1 }
+Tip.DEATH = { 1, 0.5, 0.4 }
+Tip.GRUDGE = { 0.8, 0.25, 0.2 }
+Tip.ICON = 18
+-- a laurel's tier in the game's item-quality colours, as WoW players read them
+Tip.TIER = { common = { 1, 1, 1 }, uncommon = { 0.12, 1, 0 }, rare = { 0, 0.44, 0.87 } }
+
+local dressed, opening, hooked = false, false, false
+local rules, nrules = {}, 0
+local function Edge(r, g, b)
+    local t = GameTooltip
+    local ns9 = t.NineSlice
+    if type(ns9) == "table" and type(ns9.SetBorderColor) == "function" then ns9:SetBorderColor(r, g, b)
+    elseif type(t.SetBackdropBorderColor) == "function" then t:SetBackdropBorderColor(r, g, b) end
+end
+local function Undress()
+    for i = 1, nrules do rules[i]:Hide() end
+    nrules = 0
+    if not dressed then return end
+    dressed = false
+    local c = TOOLTIP_DEFAULT_COLOR
+    Edge(c and c.r or 1, c and c.g or 1, c and c.b or 1)
+end
+Tip.Undress = Undress
+
+-- Open the tooltip on owner (as GameTooltip:SetOwner) and dress it.
+function Tip.Open(owner, anchor)
+    local t = GameTooltip
+    if not t then return end
+    if not hooked then
+        hooked = true
+        if type(t.HookScript) == "function" then t:HookScript("OnHide", Undress) end
+        if type(hooksecurefunc) == "function" then hooksecurefunc(t, "SetOwner", function() if not opening then Undress() end end) end
+    end
+    opening = true
+    t:SetOwner(owner, anchor or "ANCHOR_RIGHT")
+    opening = false
+    Undress()
+    dressed = true
+    Edge(Tip.EDGE[1], Tip.EDGE[2], Tip.EDGE[3])
+end
+
+-- An inline emblem from the book's art: file under Art/book, the cell's
+-- pixel box in it, the file's size, and an optional tint (0-1).
+function Tip.Icon(file, x0, y0, x1, y1, w, h, tint)
+    local s = ("|T%s%s:%d:%d:0:0:%d:%d:%d:%d:%d:%d"):format(Book.ART, file, Tip.ICON, Tip.ICON, w, h, x0, x1, y0, y1)
+    if tint then s = s .. (":%d:%d:%d"):format(tint[1] * 255, tint[2] * 255, tint[3] * 255) end
+    return s .. "|t "
+end
+-- a side's banner from faction.tga (row 0: Alliance 256, Horde 384)
+function Tip.Banner(side)
+    if side ~= "Alliance" and side ~= "Horde" then return nil end
+    local x = side == "Alliance" and 256 or 384
+    return Tip.Icon("faction", x + 9, 3, x + 118, 125, 512, 512)
+end
+
+local function Line(text, c, wrap) GameTooltip:AddLine(text, c[1], c[2], c[3], wrap) end
+function Tip.Title(text, c, icon) Line((icon or "") .. text, c or Tip.WHAT) end
+function Tip.What(text) Line(text, Tip.WHAT) end
+function Tip.Note(text, wrap) Line(text, Tip.GREY, wrap) end
+function Tip.Head(text) Line(text, Tip.HEAD) end
+function Tip.State(text, c) Line(text, c or Tip.WHAT) end
+function Tip.Fig(label, value, c)
+    c = c or Tip.WHAT
+    GameTooltip:AddDoubleLine(label, tostring(value), Tip.LABEL[1], Tip.LABEL[2], Tip.LABEL[3], c[1], c[2], c[3])
+end
+-- the gilt hairline: a spacer line with a gold rule across its middle
+function Tip.Rule()
+    local t = GameTooltip
+    t:AddLine(" ")
+    local n = type(t.NumLines) == "function" and t:NumLines() or 0
+    n = tonumber(n or 0) or 0
+    local fs = _G["GameTooltipTextLeft" .. n]
+    if type(fs) ~= "table" or type(t.CreateTexture) ~= "function" then return end
+    nrules = nrules + 1
+    local r = rules[nrules]
+    if not r then r = t:CreateTexture(nil, "ARTWORK") rules[nrules] = r end
+    r:SetColorTexture(Tip.HAIR[1], Tip.HAIR[2], Tip.HAIR[3], Tip.HAIR[4])
+    r:ClearAllPoints()
+    -- 6 px down the spacer line (12 px): its middle
+    r:SetPoint("TOPLEFT", fs, "TOPLEFT", 0, -6)
+    r:SetPoint("RIGHT", t, "RIGHT", -10, 0)
+    r:SetHeight(1)
+    r:Show()
+end
+function Tip.Hint(text)
+    GameTooltip:AddLine(" ")
+    Line(text, Tip.HINT)
+end
+function Tip.Times(n) return n == 1 and "once" or n == 2 and "twice" or (n .. " times") end
+
 -- What a foe's tooltip says (prose and rows alike). who: Chronicler's
 -- name run, or a kill/death entry turned into one.
 function Book.FoeTooltip(owner, who, me)
     if not who or not GameTooltip then return end
-    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    Tip.Open(owner, "ANCHOR_RIGHT")
     local name = who.name or ns.DisplayName(who.key) or who.text or "Unknown"
-    local r, g, b = 0.9, 0.9, 0.9
-    if who.class and ns.ClassColor then r, g, b = ns.ClassColor(who.class) end
-    GameTooltip:AddLine(name, r, g, b)
-    local desc = ns.Foes and ns.Foes.Describe and ns.Foes.Describe(who.level, who.race, who.class, who.guild) or ""
-    if desc ~= "" then GameTooltip:AddLine((who.level and "Level " or "") .. desc, 1, 1, 1) end
-    if who.me then GameTooltip:AddLine("You", 0.8, 0.8, 0.8)
-    elseif who.mine then GameTooltip:AddLine("One of your characters", 0.8, 0.8, 0.8) end
-    local function Times(n) return n == 1 and "once" or n == 2 and "twice" or (ns.NumberWord(n) .. " times") end
-    if (who.slain or 0) > 0 then GameTooltip:AddLine("Slain " .. Times(who.slain) .. " this campaign", 1, 0.82, 0) end
-    if (who.slew or 0) > 0 then GameTooltip:AddLine("Slew " .. (me or "you") .. " " .. Times(who.slew), 1, 0.5, 0.4) end
-    if who.key and ns.Grudge and ns.Grudge.Get and ns.Grudge.Get(who.key) then
-        GameTooltip:AddLine("Grudge held", 0.8, 0.25, 0.2)
-    end
-    if who.shot then GameTooltip:AddLine(("Screenshot #%d"):format(who.shot), 1, 1, 1) end
-    if who.waypoint then GameTooltip:AddLine("Click to set a waypoint here", 0.1, 1, 0.1) end
+    local c = { 0.9, 0.9, 0.9 }
+    if who.class and ns.ClassColor then c = { ns.ClassColor(who.class) } end
+    -- the side's banner where the book knows it: yours, or a foe's (the other side)
+    local ok, mine = pcall(UnitFactionGroup, "player")
+    if not ok or type(mine) ~= "string" then mine = nil end
+    local side = who.side or ((who.me or who.mine) and mine)
+        or (((who.slain or 0) > 0 or (who.slew or 0) > 0 or who.foe) and mine and (mine == "Horde" and "Alliance" or "Horde")) or nil
+    Tip.Title(name, c, Tip.Banner(side))
+    local desc = ns.Foes and ns.Foes.Describe and ns.Foes.Describe(who.level, who.race, who.class) or ""
+    if desc ~= "" then Tip.What((who.level and "Level " or "") .. desc) end
+    if who.guild then Tip.Note("<" .. who.guild .. ">") end
+    if who.me then Tip.Note("You") elseif who.mine then Tip.Note("One of your characters") end
+    if who.shot then Tip.Note(("Screenshot #%d"):format(who.shot)) end
+    local grudge = who.key and ns.Grudge and ns.Grudge.Get and ns.Grudge.Get(who.key)
+    if (who.slain or 0) > 0 or (who.slew or 0) > 0 or grudge then Tip.Rule() end
+    if (who.slain or 0) > 0 then Tip.Fig("Slain this campaign", Tip.Times(who.slain), Tip.HEAD) end
+    if (who.slew or 0) > 0 then Tip.Fig("They slew " .. (me or "you"), Tip.Times(who.slew), Tip.DEATH) end
+    if grudge then Tip.State("Grudge held", Tip.GRUDGE) end
+    if who.waypoint then Tip.Hint("Click to set a waypoint here") end
     GameTooltip:Show()
 end
 

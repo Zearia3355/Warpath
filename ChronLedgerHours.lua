@@ -76,7 +76,7 @@ local function BuildWheel(L)
     end
     P.wedges = {}
     for h = 0, 23 do
-        P.wedges[h] = { tex = {}, hot = LG.Hot(L, function(self) LG.HourTip(self.h, self.n) end) }
+        P.wedges[h] = { tex = {}, hot = LG.Hot(L, function(self) LG.HourTip(self.h, self.n, nil, P.hourTotal, P.busiest) end) }
         P.wedges[h].hot.h = h
     end
     Book.Diamond(L, w.cx, w.cy, 4, RUBRIC, { 60, 10, 4 }, "OVERLAY")
@@ -152,6 +152,8 @@ local function LayLeft(ctx)
         local v = hours[h] or 0
         if v > top then top, busiest = v, h end
     end
+    P.hourTotal, P.busiest = 0, busiest
+    for h = 0, 23 do P.hourTotal = P.hourTotal + (hours[h] or 0) end
     for h = 0, 23 do
         local wd, v = P.wedges[h], hours[h] or 0
         wd.hot.n = v

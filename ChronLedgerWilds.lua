@@ -73,8 +73,8 @@ end
 local Strip = {}
 Strip.__index = Strip
 
-function LG.Strip(parent, x0, x1, base, hgt, what)
-    local s = setmetatable({ x0 = x0, x1 = x1, base = base, hgt = hgt, bars = {}, what = what }, Strip)
+function LG.Strip(parent, x0, x1, base, hgt, what, share)
+    local s = setmetatable({ x0 = x0, x1 = x1, base = base, hgt = hgt, bars = {}, what = what, share = share }, Strip)
     -- 3.9.0 (6i): every hours strip sits on a plate round its bars, the
     -- busiest figure above them and the hour names under them
     local g = G.strip
@@ -84,7 +84,7 @@ function LG.Strip(parent, x0, x1, base, hgt, what)
     local step = (x1 - x0) / 24
     for h = 0, 23 do
         local b = { bar = Book.Solid(parent, "ARTWORK", RUBRIC, 0.72), dot = Book.Solid(parent, "ARTWORK", FADED, 0.4),
-            hot = LG.Hot(parent, function(self) LG.HourTip(self.h, self.n, s.what) end) }
+            hot = LG.Hot(parent, function(self) LG.HourTip(self.h, self.n, s.what, s.total, s.busiest, s.share) end) }
         b.hot.h = h
         local bx = x0 + h * step
         Book.Box(b.dot, math.floor(bx + step / 2 - 1), base, math.floor(bx + step / 2 + 1), base + 1)
@@ -104,6 +104,8 @@ end
 function Strip:Set(hours)
     local top, busiest = 0, nil
     for h = 0, 23 do if (hours[h] or 0) > top then top, busiest = hours[h], h end end
+    self.total, self.busiest = 0, busiest
+    for h = 0, 23 do self.total = self.total + (hours[h] or 0) end
     local step = (self.x1 - self.x0) / 24
     for h = 0, 23 do
         local b, v = self.bars[h], hours[h] or 0
@@ -171,7 +173,7 @@ local function Build6(F)
     P6.landHead = LG.Head(P6.lands.child, 10, FADED)
     P6.landRows = {}
     LG.Sub(R):Set("At what hour", R0, g.sub, RR)
-    P6.strip = LG.Strip(R, g.strip[1], g.strip[2], g.strip[3], g.strip[4], "fell to the wilds")
+    P6.strip = LG.Strip(R, g.strip[1], g.strip[2], g.strip[3], g.strip[4], "fell to the wilds", "Share of your deaths to the wilds")
     P6.line = LG.Lines(R, 16, Book.FADED2)
 end
 
@@ -519,7 +521,7 @@ local function Build7(F)
     Put(P7.noWord, gl.name, gl.first, "l", lc, gl.win[1], gl.win[2])
     P7.hoursSub = LG.Sub(IR)
     P7.hoursSub:Set("The guild's hours", R0, gl.sub, RR)
-    P7.strip = LG.Strip(IR, gl.strip[1], gl.strip[2], gl.strip[3], gl.strip[4], "slain by the guild")
+    P7.strip = LG.Strip(IR, gl.strip[1], gl.strip[2], gl.strip[3], gl.strip[4], "slain by the guild", "Share of the guild's kills")
     P7.line = LG.Lines(IR, 15, Book.FADED2)
     -- former guilds and the way back: on the page itself, so they show
     -- with no guild too
