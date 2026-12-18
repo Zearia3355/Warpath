@@ -5687,7 +5687,10 @@ class WarpathPage(unittest.TestCase):
             "Updated from {3.8.2} to {" + v + "}. What changed is marked new "
             "on the facing page. On the world map, these marks.",
             "Warpath was updated from {3.8.2} to {" + v + "}. What changed is marked new "
-            "on the facing page; on the world map, these marks."))
+            "on the facing page; on the world map, these marks.",
+            # 3.9.0: the release's short version leaves room for the next longer one
+            "Warpath was just updated, from {3.8.2} to {" + v + "}. What changed is marked new "
+            "on the facing page. On the world map it draws these marks."))
         self.assertEqual(w.eval(f"{self.P}.figs[2]:GetText()"), v)
         self.assertEqual(w.eval(f"{self.P}.figs[1].bface"), "garb", "figures in EB Garamond Bold")
         w = self.boot("first")
