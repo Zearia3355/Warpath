@@ -18,6 +18,9 @@
 -- prefix (WPPROBE), so no other copy of Warpath ever sees it.
 local ADDON, ns = ...
 
+-- Test builds only (3.9.0): a release build ("3.9.0", no "-") loads none of this.
+if not (type(ns.VERSION) == "string" and ns.VERSION:find("-", 1, true)) then return end
+
 local Secret = ns.Secret
 local VERSION_TAG = "bgprobe1"      -- the store's shape; later probes keep probe1's log
 local BUILD = "probe3"

@@ -1,7 +1,7 @@
 Warpath changelog
 
 =====================================================================
-3.9.0-test20 "Battlegrounds" (test build, not released)
+3.9.0 "Battlegrounds"
 =====================================================================
 
 Includes 3.8.6.
@@ -97,8 +97,6 @@ The chronicle's Battlegrounds tab
   about bases, the score, and the scoreboard when the match ends. It
   sends nothing and draws nothing on the battleground's map.
 - /warpath bg opens the tab.
-- Test builds only: the battleground probe (/warpath bgprobe) keeps
-  recording, as in 3.8.6-probe3. It is taken out before release.
 
 Replays
 - A Replay button sits beside Warpath's crossed swords on the world

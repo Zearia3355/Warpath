@@ -667,6 +667,12 @@ local LIST = {
     { "deedprobe", "deedprobe [log|clear]",        "deed probe: what the client lets Warpath read about dungeons, kills, gear and loot rolls (test builds only)", "Troubleshooting", false, function(arg) if ns.DeedProbe then ns.DeedProbe.Command(arg) end end },
     { "bgprobe",   "bgprobe [log|art|clear]",      "battleground probe: what the client lets Warpath read in a match (test builds only)", "Troubleshooting", false, function(arg) if ns.BgProbe then ns.BgProbe.Command(arg) end end },
 }
+-- a release build ("3.9.0", no "-") lists and answers no probe
+if not (type(ns.VERSION) == "string" and ns.VERSION:find("-", 1, true)) then
+    for i = #LIST, 1, -1 do
+        if LIST[i][1] == "deedprobe" or LIST[i][1] == "bgprobe" then table.remove(LIST, i) end
+    end
+end
 local GROUPS = { "Stats", "Map", "Grudges", "Kill screenshots", "Guild sharing", "Allies", "Alerts", "Settings", "Data", "Troubleshooting" }
 
 -- Old names keep working. Value: the new command line.
@@ -680,7 +686,9 @@ for _, row in ipairs(LIST) do
     if row[1] and row[6] then HANDLERS[row[1]] = row[6] end
 end
 -- debug, not listed in help: the etching's reading of the open pages
-HANDLERS.etchdump = function(arg) if ns.Book and ns.Book.EtchDump then ns.Book.EtchDump(arg == "all") end end
+if type(ns.VERSION) == "string" and ns.VERSION:find("-", 1, true) then  -- test builds only
+    HANDLERS.etchdump = function(arg) if ns.Book and ns.Book.EtchDump then ns.Book.EtchDump(arg == "all") end end
+end
 
 -- Chat uses a proportional font, so columns can't line up; a clear gap instead.
 local function Line(usage, desc)

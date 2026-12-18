@@ -9657,6 +9657,17 @@ end }
 """
 
 
+def _toc_version():
+    for line in (Path(__file__).resolve().parents[2] / "Warpath.toc").read_text(encoding="utf-8").splitlines():
+        if line.startswith("## Version:"):
+            return line.split(":", 1)[1].strip()
+    return ""
+
+
+TEST_BUILD = "-" in _toc_version()
+
+
+@unittest.skipUnless(TEST_BUILD, "the probes load only in test builds")
 class BgProbe(unittest.TestCase):
     """3.8.6-probe1: the battleground probe records by itself, never throws,
     and touches no saved data but WarpathGlobal.bgProbe."""
@@ -11325,6 +11336,30 @@ class TopTabsOpenFirstPage(unittest.TestCase):
         self.assertEqual(ev("ns.ChronLedger.state.circle"), "guild", "the view's choice is kept")
         self.assertIsNone(self.wow.H.errors)
 
+
+
+class ReleaseClean(unittest.TestCase):
+    """3.9.0: a release build carries no test-only tools (bgprobe, deedprobe, etchdump)."""
+
+    def test_a_release_has_no_probes(self):
+        if TEST_BUILD:
+            self.skipTest("a test build keeps its probes")
+        wow = Wow()
+        wow.login(settle=2)
+        self.assertIsNone(wow.eval("ns.BgProbe"))
+        self.assertIsNone(wow.eval("ns.DeedProbe"))
+        for cmd in ("bgprobe", "deedprobe", "etchdump"):
+            before = len(wow.chat)
+            wow.run(f'SlashCmdList.WARPATH("{cmd}")')
+            said = " ".join(str(x) for x in wow.chat[before:]).lower()
+            self.assertNotIn("probe:", said, cmd)
+        before = len(wow.chat)
+        wow.run('SlashCmdList.WARPATH("help all")')
+        helptext = " ".join(str(x) for x in wow.chat[before:]).lower()
+        self.assertIn("troubleshooting", helptext)
+        self.assertNotIn("bgprobe", helptext)
+        self.assertNotIn("deedprobe", helptext)
+        self.assertNotIn("etchdump", helptext)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

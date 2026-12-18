@@ -13,6 +13,9 @@
 -- WarpathGlobal.deedProbe, which Warpath ignores. It sends nothing.
 local ADDON, ns = ...
 
+-- Test builds only (3.9.0): a release build ("3.9.0", no "-") loads none of this.
+if not (type(ns.VERSION) == "string" and ns.VERSION:find("-", 1, true)) then return end
+
 local BUILD = "deedprobe1"
 local MAX_LINES = 1500
 local Secret = ns.Secret
