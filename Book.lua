@@ -1984,6 +1984,9 @@ function Book.Initial(parent, form)
     end
     i.shade = { Solid(-2, R.shadow, R.shadowA), Solid(-2, R.shadow, R.shadowA) }
     i.frame = Solid(-1, Book.LEAF.edge, R.edge)            -- the whole box (tests use .frame)
+    -- BookSpacing: the box is art that no other string may touch (S6); a
+    -- title's own caps are let be (GiltTitle), a drop cap's prose wraps close
+    i.frame.binit = true
     i.fillet = Solid(0, Book.LEAF.face)
     i.lit = { Solid(1, Book.LEAF.light), Solid(1, Book.LEAF.light) }
     i.deep = { Solid(1, Book.LEAF.deep), Solid(1, Book.LEAF.deep) }
@@ -2100,6 +2103,8 @@ function Book.GiltTitle(parent, px, ratio, track)
     -- the initial first, so the title's strings read in order (tests, tooltips)
     local init = Book.Initial(parent, "sq")
     local t = setmetatable({ px = px, init = init, caps = Book.GiltCaps(parent, px, ratio, track) }, Title)
+    -- the spacing check reads the initial's box as art, its own title beside it excepted
+    init.frame.binit, init.pen.binit = t.caps.face, t.caps.face
     t.letters = t.caps.letters
     return t
 end

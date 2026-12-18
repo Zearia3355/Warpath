@@ -37,8 +37,9 @@ pages' safe rects; this checks what sits next to what:
                        Opt in: bcolhead = <key> on the head, bcol = <key> on
                        each cell (or on the frame it's drawn on)
 
-Text is measured with the game's widths (--fonts game: Friz about 12% wider
-than the stand-in, EB Garamond 11%), since that's where the collisions show.
+Text is measured with the game's widths at their widest (--fonts worst: Friz
+about 12% wider than the stand-in, times book_render.WORST_WIDTH's 1.07 from
+Joe's beta3 shot; EB Garamond 11%), since that's where the collisions show.
 
 Checked on the sample book (every tab, every Ledger spread, every Settings
 section) and, with WARPATH_WTF, every real character's book.
@@ -85,8 +86,9 @@ AXIS = 1               # S8: a column head on its cells' axis
 RUN = 3                # S1: runs on one line may overlap this much (ink past the measured width)
 TOL = 0.5              # measuring slack: a gap reported as the minimum passes
 DROP_CAP = 40          # a string this size or more is a drop cap: it sits in its prose
+INITIAL = 1            # S6: an illuminated initial's box and pen never touch another string (beta3's "Y")
 
-HOLDS = ("camp", "gr", "news", "set", "ledger", "bg")
+HOLDS = ("camp", "gr", "news", "set", "ledger", "bg", "dg")
 
 # Known violations, each its page's to fix: (view regex, rule, text regex).
 # An entry nothing matches fails, so the list only shrinks.
@@ -123,7 +125,7 @@ class Scan:
                     holders.add(h[side]["__seq"])
         self.text, self.foot, self.boxes, self.art = [], [], [], []
         caps, seen_boxes, buttons, self.labels = {}, set(), {}, []
-        self.columns = {}
+        self.columns, self.inits = {}, []
         tree = painter.tree
         for r in painter.records:
             o = r["obj"]
@@ -159,6 +161,14 @@ class Scan:
                                     "label": {"name": str(r.get("text") or "").strip(), "box": tuple(r["ink"])}})
             if r["kind"] == "texture":
                 path = str(r.get("path") or o["__texture"] or "")
+                # an illuminated initial's box and pen (Book.Initial, binit):
+                # art for every string but its own letter and its title's caps
+                # (beta3: the Ledger contents' "Y" box ran into its kicker)
+                if where == "page" and o["binit"] and r.get("box"):
+                    own = o["binit"]
+                    self.inits.append({"name": "initial " + _short(path or "box"), "box": tuple(r["box"]),
+                                       "own": None if own is True else str(own)})
+                    continue
                 if where == "page" and (o["bart"] or "poiicons" in path.lower()) and r.get("box"):
                     self.art.append({"name": _short(path) or "art", "box": tuple(r["box"])})
                 box = o["bbox"]
@@ -216,7 +226,7 @@ class Scan:
         for t in text:
             t["tab"] = t["id"] in getattr(self, "tabs", set())
         foot = [{"name": t, "box": b} for t, b, *_ in self.foot]
-        return check(text, self.boxes, foot, self.art, self.labels, self.columns)
+        return check(text, self.boxes, foot, self.art, self.labels, self.columns, self.inits)
 
 
 def mark(o, key):
@@ -227,7 +237,7 @@ def mark(o, key):
     return v
 
 
-def check(text, boxes=(), foot=(), art=(), buttons=(), columns=None):
+def check(text, boxes=(), foot=(), art=(), buttons=(), columns=None, initials=()):
     """The rules on any layout, the book's or a mock's. Every box is
     (x0, y0, x1, y1) in render px, y down; a string's box is its ink (cap or
     ascender top to descender, its drawn width).
@@ -245,6 +255,9 @@ def check(text, boxes=(), foot=(), art=(), buttons=(), columns=None):
              buttons and their labels' ink
       columns: {key: {"head": (name, box), "cells": [box, ...]}}: a column
              head (text or a head icon) and its cells
+      initials: [{"name", "box", "own"?}]: an illuminated initial's box or
+             pen; art (S6) to every string but the letter inside it and the
+             strings of its own title (group == own)
     Returns [(rule, what)]."""
     out = []
     boxes = [tuple(r) for r in boxes]
@@ -361,6 +374,15 @@ def check(text, boxes=(), foot=(), art=(), buttons=(), columns=None):
                 dx, dy = gap(a, tuple(h["box"]))
                 if dx < 0 and dy < 0:
                     out.append(("S6", f"art {g['name']!r} and {h['name']!r} overlap"))
+    for g in initials:
+        a = tuple(g["box"])
+        for t in list(text) + list(foot):
+            b = tuple(t["box"])
+            if centre_in(b, a) or (g.get("own") is not None and str(t.get("id")) == g["own"]):
+                continue
+            dx, dy = gap(a, b)
+            if max(dx, dy) < INITIAL - TOL:
+                out.append(("S6", f"{g['name']} {max(dx, dy):.0f} px from {t['name']!r} (want {INITIAL})"))
     return out
 
 
@@ -384,8 +406,10 @@ def views(wow, preview):
             continue
         B.open_book(wow, tab, preview=preview)
         if tab == "ledger":
+            # page 0 is the contents (3.9.0): its kicker and boxed initial
+            # went unscanned until beta3's "Y" ran into the kicker
             n = wow.eval("#ns.ChronLedger.NAMES")
-            for p in range(1, n + 1):
+            for p in range(0, n + 1):
                 wow.run(f"ns.ChronLedger.state.page = {p} ns.Chron.Render()")
                 yield f"ledger {p}"
             wow.run("ns.ChronLedger.state.page = 1 ns.Chron.Render()")
@@ -395,20 +419,54 @@ def views(wow, preview):
                 if not wow.eval("WarpathChronicle.camp.earlier:IsEnabled()"):
                     break
                 wow.run("local b = WarpathChronicle.camp.earlier b:GetScript('OnClick')(b)")
+        elif tab == "battlegrounds":
+            # every spread (the Record, then each battleground's: 3.10's
+            # Arathi summary plate, charts and laurels), not only the first
+            n = wow.eval("#ns.ChronBattle.Pages()")
+            for p in range(1, n + 1):
+                wow.run(f"ns.ChronBattle.Turn({p})")
+                yield f"battlegrounds {p}"
+            wow.run("ns.ChronBattle.Turn(1)")
+        elif tab == "dungeons":
+            yield "dungeons"
+            # the first dungeon with runs, on each of its pages
+            dg = wow.eval("(function() for _, c in pairs(ns.gdb and ns.gdb.dgChars or {}) do "
+                          "for id, d in pairs(c.dg or {}) do if (d.runs or 0) > 0 then return id end end end end)()")
+            if not dg:
+                # no runs on record: a sample run (the NameHovers fixture) so the pages are drawn
+                wow.run(DG_SAMPLE)
+                dg = 289
+            if dg:
+                for topic in ("runs", "bosses", "loot", "with"):
+                    wow.run(f"ns.ChronDungeons.Open({dg}) ns.ChronDungeons.Topic('{topic}') ns.Chron.Render()")
+                    yield f"dungeon {dg} {topic}"
+                wow.run("ns.ChronDungeons.Open(nil)")
         else:
             yield tab
 
 
+DG_SAMPLE = r"""local me = ns.myFull or ns.myName
+    ns.gdb.dgChars = ns.gdb.dgChars or {}
+    ns.gdb.dgChars[me] = { class = "WARRIOR",
+      dg = { [289] = { name = "Scholomance", runs = 2, secs = 4200, best = 2000, kills = 260, deaths = 1, first = 100, last = 200,
+        bosses = { ["Darkmaster Gandling"] = 2 },
+        log = { { t = 200, len = 2000, party = { { name = "Iheal More", class = "PRIEST", guild = "Dryads" } },
+                  drops = { { item = "Tombstone Breastplate", q = 4, boss = "Rattlegore", winner = "Iheal More",
+                              wclass = "PRIEST", wroll = 88, wkind = "need", roll = 40, kind = "need" } } },
+                { t = 100, len = 2200, party = { { name = "Iheal More", class = "PRIEST", guild = "Dryads" } }, drops = {} } } } },
+      mates = { ["Iheal More"] = { n = 2, class = "PRIEST", guild = "Dryads" } } }"""
+
+
 def books(wtf=None):
     """(who, wow, typ, preview) for the sample book and each real character."""
-    yield ("samples",) + B.boot(fonts="game") + (True,)
+    yield ("samples",) + B.boot(fonts="worst") + (True,)
     root = wtf or os.environ.get("WARPATH_WTF")
     if not root:
         return
     account = Path(root) / "SavedVariables" / "Warpath.lua"
     for path in sorted(Path(root).glob("*/*/SavedVariables/Warpath.lua")):
         wow, typ = B.boot(path, account if account.exists() else None, path.parents[1].name.split("-")[0],
-                          path.stat().st_mtime, fonts="game")
+                          path.stat().st_mtime, fonts="worst")
         yield (path.parents[1].name, wow, typ, False)
 
 

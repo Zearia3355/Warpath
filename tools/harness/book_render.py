@@ -89,6 +89,16 @@ GAME_WIDTH = {"frizqt__.ttf": 385 / 342.0, "arialn.ttf": 359 / 325.0, "morpheus.
 # Two sessions measured this independently from different shots (1.10 from
 # Settings' hint lines, 1.11 from the Calendar and Wilds lines); the wider is kept.
 GAME_WIDTH.update({"ebgaramond-italic.ttf": 1.11, "ebgaramond-bold.ttf": 1.11})
+# --fonts worst: the game's widths at their widest. Friz prose re-measured on
+# Joe's 3.10.0-beta3 shot (2026-12-18, Warpath page, the book at 1:1: the
+# steps' 26 px pitch and the map plate's 404 px match the render): seven
+# Friz 15 and 16 lines drew 1.04-1.07 times GAME_WIDTH's width (the fix thread measured 1.07 on steps 1-3), so step 4
+# ("... both ways.", 310 px here against a 326 px wrap) broke in game and
+# ran into the map plate while every check passed. The spacing check
+# (BookSpacing) and mock.py measure at this width, so a fit with less spare
+# than the client's error fails before Joe sees it. Other --fonts game pins
+# stay on GAME_WIDTH until it is re-measured (3.11).
+WORST_WIDTH = {"frizqt__.ttf": 1.07}
 # --fonts game where the stand-in face isn't installed (Linux, CI): EB Garamond
 # Bold drawn at the game's width instead. Measured on Joe's in-game shot of
 # 2026-12-16 (Campaigns, the book at 1:1): the Reckoning's Friz 18 labels
@@ -145,16 +155,17 @@ class Type:
         """Glyph size over the font's height: 1, or with --fonts game the
         game's width over the stand-in's (GAME_WIDTH). Line pitch stays the
         font's height either way, as in the client."""
-        if self.mode != "game":
+        if self.mode not in ("game", "worst"):
             return 1.0
         base = str(path or "").replace("/", "\\").lower().rsplit("\\", 1)[-1]
+        k = WORST_WIDTH.get(base, 1.0) if self.mode == "worst" else 1.0
         if base in FALLBACK_WIDTH and self.face(path)[0] == REPO_FACE:
-            return FALLBACK_WIDTH[base]      # no stand-in installed (Linux, CI)
-        return GAME_WIDTH.get(base, 1.0)
+            return FALLBACK_WIDTH[base] * k  # no stand-in installed (Linux, CI)
+        return GAME_WIDTH.get(base, 1.0) * k
 
     def caps_k(self, path, s):
         """FRIZ_CAPS for a Friz string in capitals only (--fonts game), else 1."""
-        if self.mode != "game" or not s:
+        if self.mode not in ("game", "worst") or not s:
             return 1.0
         base = str(path or "").replace("/", "\\").lower().rsplit("\\", 1)[-1]
         t = plain(s)
