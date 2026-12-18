@@ -8082,6 +8082,7 @@ class ArtTextures(unittest.TestCase):
             # the Dungeons tab (3.9.0): emblem atlas, tile and card tints, the feats' ring well
             "dungeons.tga": (256, 256), "dungeon-tiles.tga": (512, 512), "dungeon-cards.tga": (1024, 512),
             "feat-ring.tga": (128, 64),
+            "st-gilt.tga": (128, 128),     # 3.10 Settings plaques: the open card's gilt keyline (concept A)
             # the dungeon pages' hero plates (stylist, Joe 2026-12-17) and the feat wells' marks
             "hero-frame.tga": (512, 512), "hero-scenes-1.tga": (1024, 512), "hero-scenes-2.tga": (1024, 512),
             "hero-scenes-3.tga": (1024, 512), "feat-marks.tga": (512, 128),

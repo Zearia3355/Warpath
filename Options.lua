@@ -421,7 +421,7 @@ local G = {
     -- description each (two were shortened to fit it: Claude's proposal)
     -- x 96-502: centred on the etched axis, 299 (style guide 6i, A1)
     cards = { x0 = 96, x1 = 502, top = 194, bottom = 650, gap = 14,   -- 14: 8 (S4) clear of a hovered neighbour grown 3 a side
-        well = { inset = 10, w = 48, pad = 9 }, text = 12, go = 18, room = 12,
+        well = { inset = 10, w = 48, pad = 3 }, text = 12, go = 18, room = 12,
         namePx = 16, titleShadow = { 160, 120, 70 }, descPx = 14, lh = 16, one = { -5, 13 }, two = { 21, 39 },
         grow = 3, rim = 2, gilt = { 176, 120, 24 }, pick = 0.12 },
     -- each card's printed art (Book.ARTS.emblem, or a continent's uiMapID)
@@ -1139,7 +1139,7 @@ local function SectionRow(L, i, sec)
     local art = CreateFrame("Frame", nil, L)
     art:SetAllPoints(L)
     local row = { key = sec[1], go = sec.go, i = i, card = Book.Raised(under, "card"), print = Book.Frame(under), art = art,
-        well = Book.Solid(L, "BORDER", FADED, 0.1), mod = Book.Tex(art, "ARTWORK", 1), add = Book.Tex(art, "ARTWORK", 2),
+        well = Book.Solid(L, "BORDER", FADED, 0.1), mod = Book.Tex(art, "ARTWORK", 1), add = Book.Tex(art, "ARTWORK", 2), gilt = Book.Tex(art, "ARTWORK", 3),
         maps = {}, rim = {},
         name = Book.Bold(Str(L, "friz", g.namePx, INK)), lit = Book.Bold(Str(L, "friz", g.namePx, RUBRIC)),
         desc = NewLines(L, "gari", g.descPx, FADED, sec[3]), arrow = Book.Bold(Str(L, "friz", 16, RUBRIC)),
@@ -1170,21 +1170,35 @@ end
 for _, key in ipairs({ "whatsnew", "alerts", "map", "sharing", "screenshots", "zones", "grudges" }) do
     local f = "Interface\\AddOns\\" .. ADDON .. "\\Art\\book\\st-" .. key .. "-"
     local function P(k) return { file = f .. k, sw = 128, sh = 128, x = 0, y = 0, w = 96, h = 96 } end
-    Book.ARTS.emblem["st_" .. key] = { mod = P("mod"), add = P("add") }
+    Book.ARTS.emblem["st_" .. key] = { mod = P("mod"), add = P("add"), plaque = true }
 end
+-- 3.10 (concept A): the plaque's thin gilt keyline, lit on the open and the hovered card
+local GILT = { file = "Interface\\AddOns\\" .. ADDON .. "\\Art\\book\\st-gilt", sw = 128, sh = 128, x = 0, y = 0, w = 96, h = 96 }
 
 local function CardArt(row, x0, y0, x1, y1)
     local a = G.art[row.key]
-    row.mod:Hide() row.add:Hide()
+    row.mod:Hide() row.add:Hide() row.gilt:Hide()
+    row.well:Show()
     for _, t in ipairs(row.maps) do t:Hide() end
     if type(a) == "string" then
         local E = Book.ARTS.emblem[a]
-        local a0, b0, a1, b1 = Fit(E.mod.w, E.mod.h, x0 + 2, y0 + 2, x1 - 2, y1 - 2)
+        -- a plaque is its own well: no inset, no square behind it
+        local k = E.plaque and 0 or 2
+        local a0, b0, a1, b1 = Fit(E.mod.w, E.mod.h, x0 + k, y0 + k, x1 - k, y1 - k)
         for key, t in pairs({ mod = row.mod, add = row.add }) do
             Book.Sub(t, E[key])
             t:SetBlendMode(key == "mod" and "MOD" or "ADD")
             Book.Box(t, a0, b0, a1, b1)
             t:Show()
+        end
+        if E.plaque then
+            row.well:Hide()
+            if row.key == P.section or row.hot then
+                Book.Sub(row.gilt, GILT)
+                row.gilt:SetBlendMode("BLEND")
+                Book.Box(row.gilt, a0, b0, a1, b1)
+                row.gilt:Show()
+            end
         end
     elseif a then
         local function Get(i, blend)
