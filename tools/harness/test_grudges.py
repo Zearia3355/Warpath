@@ -526,8 +526,10 @@ class Page(unittest.TestCase):
     def test_the_encounters_sheet_is_as_tall_as_its_rows(self):
         # test13 G3: one line, a short sheet; it grows with the log, to its old foot at most
         self.w.run('ns.Chron.OpenGrudge("Enemy-One")')
+        # (3.10 scales of blood: the plate moved the sheet down to y 574-654, so a short sheet is measured
+        # against its own foot, not a fixed y)
         short = self.w.eval(f"{self.P}.log.rect[4]")
-        self.assertLess(short, 520)
+        self.assertLess(short + 1, self.w.eval(f"{self.P}.logFoot[1]") - 12, "one line: shorter than the full sheet")
         self.w.run("""local r = ns.Grudge.Get("Enemy-One")
             for i = 1, 20 do r.log[#r.log + 1] = { t = r.added + i, k = "s", z = 1424 } end
             ns.Chronicle.Refresh()""")

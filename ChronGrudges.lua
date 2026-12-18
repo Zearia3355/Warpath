@@ -54,10 +54,44 @@ local G = {
     orn = { y = 151, half = 120, pennant = 16, top = 145 },
     who = { y = 181, px = 18 },   -- 3.9.0 (Joe, 2026-12-17): 4 px more under the side strip's pennant
     since = { y = 200, rule = 24 },
-    acct = { x0 = 616, x1 = 981, y = 230, lh = 26, dot = 6 },
-    note = { x0 = 616, x1 = 981, y = 342, lh = 22, rule = 4, rx = 640, text = 644, px = 17, quill = 24 },
-    enc = { y = 426, px = 21, orn = 13, half = 90 },
-    log = { frame = { 590, 448, 995, 654 }, win = { 601, 457, 984, 643 }, bar = 973, barIn = 16,
+    -- 3.10 concept B4, scales of blood (stylist, round 4): the grudge mark (skull over blades) in the r2 briar,
+    -- a balance beam over it, and a heraldic banner hung from each end: the reader's (left) and the foe's
+    -- (right). Each banner's head panel is painted in its side's colour and carries the name on a stitched
+    -- linen patch; below, one device on the banner's axis: the mark over a big numeral, ruled either side.
+    -- The beam tips toward the side with more, 5 degrees a point to 12 at a lead of 3 (Joe, r3: less tilt;
+    -- pre-drawn cells, grudge-beam.tga); the banners hang from its real ends.
+    -- Art 1:1 (tools/gen_grudge_plate.py); render px, banner rows from its cell's top. pivot: the beam's boss;
+    -- arm: pivot to a hang point. count: the numeral's baseline, 12 px over the swallowtail's apex (139).
+    -- AD fixes: the rows below start 4 px lower so the low banner's tail keeps 12 px (S2) over the first row
+    -- at the 12-degree cap.
+    -- Round 5 (Joe): no crests (the banner's colour says the side); the name in its class ink on a linen patch
+    -- stitched onto the head panel (grudge-banners.tga, patch cells): 78 wide (AD), 30 high for one line, 44 for
+    -- two, centred in the panel (rows 16..76, middle 46); the name centred on it, 8 px or more each side
+    -- (nameDy: the box "m" centres holds the descent; this sets ascender-to-baseline on the patch's middle).
+    -- AD fixes (r5): the counts in the book's won/lost inks (BG.GOOD green, rubric); banners 106 wide and the
+    -- patch 78, so 8 px of the banner's colour shows each side of it; a long name wraps (a single word too wide
+    -- breaks with a hyphen), never smaller; a darker parchment linen; the bodies a light shade of the side's colour.
+    -- Round 6 (Joe): the patch in its banner's own colour (a shade deeper, gilt stitch, a shadow under it), the
+    -- name in the game's bright class colour with a thin dark shadow (style guide 1c, as on dark chrome); the
+    -- bodies back to r4's light wash; the ribbon 210 wide (band 158: "Blood owed · 12–15" with 10 px clear at
+    -- each end). Its swallowtails pass behind the banners' cloth when a banner hangs beside them.
+    -- Round 6 fix (Joe): the ribbon keeps its size and type (17) but its band is sized to the text, 10 px clear
+    -- inside each end (a 3-slice: ribEnd px ends, tail + fold + 8 px of band). A tail that meets a banner tucks
+    -- behind it (style guide 6a): the banner is drawn over it, a mask hides it under the banner's light wash, and
+    -- the banner's edge casts the soft contact shadow on it (ink 10,3,0 at 55%, gone 7 px out). The band never goes
+    -- behind a banner: its ends keep ribClear px from the cloth's edge (edge: banner axis +- ribEdge), nudging the
+    -- ribbon toward the high side by up to ribNudge px if they must.
+    plate = { pivot = 240, cy = 310, arm = 138, step = 5, cap = 12, banW = 106, banH = 152, banDy = -2,
+        mid = 46, patchW = 78, patchStep = 84, patchH = { 30, 44 }, name2 = { 39, 53 }, nameDy = 5, namePx = 14, nameW = 66, panel = 76,
+        count = 127, numPx = 30, mark = 22, markGap = 3, numCap = 21, ruleW = 64,
+        ribbon = 374, ribW = 210, ribH = 34, caption = 394, capPx = 17,
+        ribEnd = 34, ribTail = 26, ribPad = 10, ribClear = 4, ribEdge = 50, ribNudge = 10, shadow = 7, shadowA = 0.55 },
+    acct = { x0 = 616, x1 = 981, y = 444, lh = 26, dot = 6 },
+    note = { x0 = 616, x1 = 981, y = 504, lh = 22, rule = 4, rx = 640, text = 644, px = 17, quill = 24 },
+    -- (build: the log's printed frame is at least its 9-slice's 80 px, so it starts at 574 to end by 654, inside
+    -- the page's safe foot; Encounters moves up with it)
+    enc = { y = 554, px = 21, orn = 13, half = 90 },
+    log = { frame = { 590, 574, 995, 654 }, win = { 601, 583, 984, 643 }, bar = 973, barIn = 16,
         x0 = 612, x1 = 962, line = 23, pad = 3, tail = 18, time = 664, glyph = 712, gdy = -5, text = 724,
         slewGap = 5, band = { 606, 966, -17, 6 }, rule = -19 },
     empty = { emblem = { 299, 272 }, line = 380, px = 18, howto = 412, hpx = 17, hlh = 21, hw = 358,
@@ -660,6 +694,50 @@ local function AcctRow(E, italic)
     return a
 end
 
+-- grudge-plate.tga (512 x 512): the wreath, the score ribbon, the beam-end knobs, the device's rule, the
+-- grudge mark, the two small marks. grudge-banners.tga: the side banners, 106 x 152 (Horde, Alliance, house
+-- rubric, house ink), each with its name patch below: one line at (84 i, 160), two at (84 i, 200), the
+-- patch + 4 px (patch at 1, 1). grudge-beam.tga: the beam at 0, 5, 10 and 12 degrees, right end down, 300 x 128 each,
+-- the pivot at the cell's centre.
+local ART = "Interface\\AddOns\\" .. ADDON .. "\\Art\\book\\"
+local SIDE_CELL = { Horde = 0, Alliance = 1, rubric = 2, ink = 3 }
+-- grudge-banners.tga also holds the tuck mask at (0, 256), 146 x 200: opaque but for the right-hand banner's cloth
+-- (its box at cell x 40..146, rows 0..152), mirrored for the left banner.
+local HOLE = { 0, 256, 146, 200, 40 }
+local GP = { frame = { 0, 0, 160, 160 }, bare = { 160, 120, 160, 160 }, ribbon = { 160, 40, 210, 34 }, ribsil = { 160, 80, 210, 34 }, rule = { 336, 16, 64, 8 },
+    grudge = { 0, 288, 64, 64 }, won = { 64, 288, 22, 22 }, lost = { 86, 288, 22, 22 } }
+local LIGHT = { 250, 233, 198 }       -- paper-light words on the rubric ribbon
+-- the counts in the book's own won/lost inks (AD r5): BG.GOOD's green (ChronBattle) and the rubric
+local WON, LOST = { 34, 80, 26 }, RUBRIC
+local function Cell(t, r, flip, file)
+    t:SetTexture(ART .. (file or "grudge-plate"))
+    local x0, x1 = r[1] / 512, (r[1] + r[3]) / 512
+    if flip then x0, x1 = x1, x0 end
+    t:SetTexCoord(x0, x1, r[2] / 512, (r[2] + r[4]) / 512)
+end
+
+local function BuildPlate(E)
+    local h = { beam = Book.Tex(E, "ARTWORK", 0), grudge = Book.Tex(E, "ARTWORK", 2), frame = Book.Tex(E, "ARTWORK", 3) }
+    -- the ribbon in three pieces under the banners (ARTWORK 1), and the banners' contact shadows between them
+    h.rib = { Book.Tex(E, "ARTWORK", -1), Book.Tex(E, "ARTWORK", -2), Book.Tex(E, "ARTWORK", -1) }
+    h.ribShade, h.hole = {}, {}
+    for k = 1, 2 do
+        h.ribShade[k] = Book.Tex(E, "ARTWORK", 0) h.ribShade[k].bsoft = true
+        h.hole[k] = E:CreateMaskTexture()
+    end
+    local over = CreateFrame("Frame", nil, E) over:SetAllPoints(E) over:SetFrameLevel(E:GetFrameLevel() + 2)
+    h.over = over
+    h.cap = Str(over, "gari", G.plate.capPx, INK)
+    h.pans = {}
+    for k = 1, 2 do
+        h.pans[k] = { ban = Book.Tex(E, "ARTWORK", 1), knob = Book.Tex(E, "ARTWORK", 2),
+            patch = Book.Tex(E, "ARTWORK", 2), rule = Book.Tex(E, "ARTWORK", 2),
+            names = { Str(over, "friz", G.plate.namePx, INK), Str(over, "friz", G.plate.namePx, INK) },
+            mark = Book.Tex(over, "ARTWORK", 1), count = Book.Bold(Str(over, "garb", G.plate.numPx, INK)) }
+    end
+    P.plate = h
+end
+
 local function BuildEntry(R)
     local E = CreateFrame("Frame", nil, R)
     E:SetAllPoints(R)
@@ -668,6 +746,7 @@ local function BuildEntry(R)
     P.titles = {}
     P.orn = Book.Ornament(E, G.RCX, G.orn.y, G.orn.half)
     P.who = Str(E, "gari", G.who.px, FADED2)
+    BuildPlate(E)
     P.since = Kicker(E)
     P.acct = {}
     for i = 1, 4 do P.acct[i] = AcctRow(E, i == 4) end
@@ -1050,7 +1129,7 @@ Page.TitleSize = TitleSize
 local function LayAccount(r)
     local a, me = G.acct, P.me
     local function V(n) return (n or 0) == 0 and "none" or tostring(n) end
-    local rows = { { me .. " slew them", V(r.kills) }, { "They slew " .. me, V(r.deaths) }, { Book.Voice("settledRow", "Settled"), V(r.settled) },
+    local rows = { false, false, { Book.Voice("settledRow", "Settled"), V(r.settled) },
         { "Last seen", (LastSeen(r):gsub("^unseen since", "not since"):gsub("^gone since", "not since"):gsub("^last seen ", "")) } }
     if Grudge.Own(r) then       -- nobody slays their own side: what you know of them instead
         local n = 0
@@ -1078,6 +1157,192 @@ local function LayAccount(r)
         end
     end
     Book.Box(P.seenHit, a.x1 - Wpx(P.acct[4].value), y - 18, a.x1, y + 5)
+end
+
+-- A banner's name in at most two lines, never smaller: whole if it fits, else the name over its realm
+-- ("Savage" / "Druiduser"); a realm too wide for the patch is left off (the page title carries it), and a
+-- single name too wide for the patch breaks over two lines with a hyphen ("Holy-" / "stream").
+-- consonant pairs that open a syllable together: a banner name's hyphen never splits them
+local ONSET = {}
+for p in ("bl br ch ck cl cr dr fl fr gh gl gr kn ph pl pr qu sc sh sk sl sm sn sp st sw th tr tw wh wr"):gmatch("%a+") do ONSET[p] = true end
+local function BannerName(text)
+    local g = G.plate
+    local function Fits(s) return Book.Measure("friz", g.namePx, s) <= g.nameW end
+    if Fits(text) then return { text } end
+    local lines = Wrap("friz", g.namePx, text, g.nameW)
+    if #lines == 2 and Fits(lines[1]) and Fits(lines[2]) then return lines end
+    local first = text:match("^%S+") or text
+    if Fits(first) then return { first } end
+    -- a hyphen where a reader would break it (Wreck- / less, Holy- / stream, not Wreckles- / s): between two
+    -- consonants that don't start a syllable together, or after a vowel before a consonant; then the most
+    -- even. At least 2 letters each side, never inside a UTF-8 character. A name no break fits (twelve W's)
+    -- takes the most even break and runs onto the patch's border rather than shrink.
+    local function V(c) return c and c:find("^[aeiouyAEIOUY]") ~= nil end
+    local function C(c) return c and c:find("^%a") ~= nil and not V(c) end
+    local best, bestS, even, evenW
+    for i = 2, #first - 2 do
+        local b = first:byte(i + 1)
+        if not (b >= 0x80 and b < 0xC0) then
+            local head, tail = first:sub(1, i) .. "-", first:sub(i + 1)
+            local wh, wt = Book.Measure("friz", g.namePx, head), Book.Measure("friz", g.namePx, tail)
+            local c1, c2 = first:sub(i, i), first:sub(i + 1, i + 1)
+            -- between two consonants best, then after a vowel (not before a w or x, which close it), then anywhere
+            local tier = (C(c1) and C(c2) and not ONSET[(c1 .. c2):lower()]) and 0
+                or (V(c1) and C(c2) and not c2:find("^[wxWX]")) and 4 or 30
+            local score = tier + 0.3 * math.abs(wh - wt)
+            if wh <= g.nameW and wt <= g.nameW and (not bestS or score < bestS) then best, bestS = { head, tail }, score end
+            if not evenW or math.max(wh, wt) < evenW then even, evenW = { head, tail }, math.max(wh, wt) end
+        end
+    end
+    return best or even or { first }
+end
+Page.BannerName = BannerName
+
+-- The score ribbon under the device: its band sized to the caption (10 px clear inside each end), a tail
+-- that meets a banner tucked behind it with the edge's contact shadow (style guide 6a); the band itself keeps
+-- ribClear px from a banner's cloth, nudged toward the high side (at most ribNudge px off the axis) if it must.
+local function LayRibbon(h, g, cx, a, own)
+    local band = math.ceil(Wpx(h.cap) + 2 * g.ribPad)
+    local r0, r1 = g.ribbon, g.ribbon + g.ribH
+    local edge, meet = {}, {}
+    for k = 1, 2 do
+        local s = k == 1 and -1 or 1
+        local x = math.floor(cx + s * g.arm * math.cos(a) + 0.5)
+        local top = math.floor(g.pivot + s * g.arm * math.sin(a) + g.banDy + 0.5)
+        edge[k] = { x = x, top = top, cloth = x - s * g.ribEdge, bot = top + g.banH - 2 }
+        meet[k] = not own and edge[k].bot > r0 + 1     -- the banner hangs down beside the band's rows
+    end
+    local lo, hi = cx - g.ribNudge, cx + g.ribNudge
+    if meet[1] then lo = math.max(lo, edge[1].cloth + g.ribClear + math.ceil(band / 2)) end
+    if meet[2] then hi = math.min(hi, edge[2].cloth - g.ribClear - band + math.ceil(band / 2)) end
+    local c = math.max(lo, math.min(hi, cx))
+    if lo > hi then c = cx end                            -- no room either way (not with two-digit counts)
+    local b0 = c - math.ceil(band / 2)
+    local b1 = b0 + band
+    h.ribX = c - cx
+    local E, T, rb = g.ribEnd, g.ribTail, GP.ribbon
+    local function Part(t, u, w, x0, x1)
+        t:SetTexture(ART .. "grudge-plate")
+        t:SetTexCoord((rb[1] + u) / 512, (rb[1] + u + w) / 512, rb[2] / 512, (rb[2] + rb[4]) / 512)
+        Book.Box(t, x0, r0, x1, r1)
+    end
+    local mid, pm = band - 2 * (E - T), rb[3] - 2 * E    -- the middle: cropped from the art's centre, stretched past it
+    Part(h.rib[1], 0, E, b0 - T, b0 - T + E)
+    -- (it runs 1 px under each end, on a lower sublevel, so no seam shows)
+    if mid <= pm then Part(h.rib[2], E - 1 + (pm - mid) / 2, mid + 2, b0 - T + E - 1, b1 + T - E + 1)
+    else Part(h.rib[2], E, pm, b0 - T + E - 1, b1 + T - E + 1) end
+    Part(h.rib[3], rb[3] - E, E, b1 + T - E, b1 + T)
+    Put(h.cap, (b0 + b1) / 2, g.caption, "m")
+    for k = 1, 2 do
+        local t, sh, m, e = h.rib[k == 1 and 1 or 3], h.ribShade[k], h.hole[k], edge[k]
+        t:RemoveMaskTexture(m)
+        local tip = k == 1 and b0 - T or b1 + T
+        local tucks = meet[k] and e.top + g.banH > r0 + 8 and (k == 1 and tip < e.cloth or k == 2 and tip > e.cloth)
+        sh:SetShown(tucks and true or false)
+        if tucks then
+            -- the mask: opaque but for the banner's cloth, laid over the banner's own box
+            local w0, w1 = e.x - 53, e.x + 53
+            m:SetTexture(ART .. "grudge-banners", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            local u0, u1 = HOLE[1] / 512, (HOLE[1] + HOLE[3]) / 512
+            if k == 1 then u0, u1 = u1, u0 end
+            m:SetTexCoord(u0, u1, HOLE[2] / 512, (HOLE[2] + HOLE[4]) / 512)
+            if k == 1 then Book.Box(m, w0, e.top, w1 + HOLE[5], e.top + HOLE[4])
+            else Book.Box(m, w0 - HOLE[5], e.top, w1, e.top + HOLE[4]) end
+            t:AddMaskTexture(m)
+            -- the contact shadow: the ribbon's silhouette in ink, from the cloth's edge to 7 px out, as far down
+            -- as the banner's side runs
+            local inner = e.cloth + (k == 1 and -1 or 1)      -- the cloth's outline (axis +- 49) casts it
+            local sx0 = k == 1 and inner or inner - g.shadow
+            local cell0 = k == 1 and (sx0 - (b0 - T)) or (rb[3] - E + sx0 - (b1 + T - E))
+            local yb = math.min(r1, e.bot)
+            local si = GP.ribsil
+            sh:SetTexture(ART .. "grudge-plate")
+            sh:SetTexCoord((si[1] + cell0) / 512, (si[1] + cell0 + g.shadow) / 512, si[2] / 512, (si[2] + yb - r0) / 512)
+            Book.Box(sh, sx0, r0, sx0 + g.shadow, yb)
+            local ink, f = { 10 / 255, 3 / 255, 0 }, g.shadowA
+            local near, far = CreateColor(ink[1], ink[2], ink[3], f), CreateColor(ink[1], ink[2], ink[3], 0)
+            if k == 1 then sh:SetGradient("HORIZONTAL", near, far) else sh:SetGradient("HORIZONTAL", far, near) end
+        end
+    end
+    for i = 1, 3 do h.rib[i]:SetShown(true) end
+end
+
+-- The scales: your banner on the left, theirs on the right, each hung from its end of the beam; the beam
+-- tips toward the side with more kills (Joe, r3: a little less, so the banners can be longer).
+local function LayPlate(r, item)
+    local g, h, cx = G.plate, P.plate, G.RCX
+    local own = Grudge.Own(r)
+    local kills, deaths = r.kills or 0, r.deaths or 0
+    local lead = own and 0 or (deaths - kills)          -- > 0: they lead, the right end hangs
+    local n = math.min(3, math.abs(lead))
+    local deg = math.min(g.cap, n * g.step)
+    local sgn = lead > 0 and 1 or lead < 0 and -1 or 0
+    local a = math.rad(deg) * sgn                         -- right end down when > 0 (screen y down)
+    h.deg = deg * sgn
+    Cell(h.beam, { 0, 128 * n, 300, 128 }, sgn < 0, "grudge-beam")
+    Book.Box(h.beam, cx - 150, g.pivot - 64, cx + 150, g.pivot + 64)
+    Cell(h.frame, own and GP.bare or GP.frame)        -- your own side: no beam, so no post for it
+    Book.Box(h.frame, cx - 80, g.cy - 80, cx + 80, g.cy + 80)
+    Cell(h.grudge, GP.grudge)                             -- the grudge mark for every foe (Joe, r2)
+    Book.Box(h.grudge, cx - 32, g.cy - 32, cx + 32, g.cy + 32)
+    local score = " \194\183 " .. kills .. "\226\128\147" .. deaths
+    local cap = own and "Your own side" or lead > 0 and "Blood owed" .. score or lead < 0 and "Avenged" .. score
+        or kills == 0 and "No blood yet" or "Even" .. score
+    Set(h.cap, cap) Book.Color(h.cap, LIGHT)
+    LayRibbon(h, g, cx, a, own)
+    -- whose side each banner is: the sides' own colours, or the house rubric and ink when both are one side
+    local mine, theirs = Book.Reader() or Grudge.MySide(), Grudge.Side(r)
+    local split = mine ~= theirs and SIDE_CELL[mine] and SIDE_CELL[theirs]
+    local _, myClass = UnitClass("player")
+    local side = {
+        { name = Me(), class = myClass, ink = WON, side = split and mine, cell = split and SIDE_CELL[mine] or SIDE_CELL.rubric, n = kills, mark = GP.won },
+        { name = ns.DisplayName(item.full), class = r.class, ink = LOST, side = split and theirs, cell = split and SIDE_CELL[theirs] or SIDE_CELL.ink,
+            n = deaths, mark = GP.lost } }
+    for k, sd in ipairs(side) do
+        local o, s = h.pans[k], k == 1 and -1 or 1
+        local x = cx + s * g.arm * math.cos(a)
+        local y = g.pivot + s * g.arm * math.sin(a)
+        local top = math.floor(y + g.banDy + 0.5)
+        x = math.floor(x + 0.5)
+        Cell(o.ban, { sd.cell * g.banW, 0, g.banW, g.banH }, false, "grudge-banners")
+        Book.Box(o.ban, x - g.banW / 2, top, x + g.banW / 2, top + g.banH)
+        Cell(o.knob, { 336 + 16 * sd.cell, 0, 14, 14 })
+        Book.Box(o.knob, x - 7, math.floor(y + 0.5) - 7, x + 7, math.floor(y + 0.5) + 7)
+        -- the name on its patch, stitched onto the head panel, in the game's bright class colour with a thin
+        -- dark shadow (r6; style guide 1c: class inks don't read on red/blue cloth), paper-light if unknown;
+        -- the patch grows to two lines for a long name, centred in the panel either way
+        local lines = BannerName(sd.name)
+        local ph = g.patchH[#lines]
+        Cell(o.patch, { g.patchStep * sd.cell, #lines == 1 and 160 or 200, g.patchW + 4, ph + 4 }, false, "grudge-banners")
+        local py = top + g.mid - ph / 2
+        Book.Box(o.patch, x - g.patchW / 2 - 1, py - 1, x + g.patchW / 2 + 3, py + ph + 3)
+        for j = 1, 2 do
+            local fs = o.names[j]
+            fs:SetShown(not own and lines[j] ~= nil)
+            if lines[j] then
+                Set(fs, lines[j])
+                local cr, cg, cb = Book.GameColor(sd.class)
+                if cr then fs:SetTextColor(cr, cg, cb) else Book.Color(fs, LIGHT) end
+                Book.Shadow(fs)
+                Put(fs, x, top + g.nameDy + (#lines == 1 and g.mid or g.name2[j]), "m")
+            end
+        end
+        -- one device on the banner's axis: the mark over the numeral, a ruled line each side of the mark,
+        -- set in the cloth between the panel and the swallowtail (the numeral 12 px over the notch's apex)
+        Set(o.count, tostring(sd.n))
+        Book.Color(o.count, sd.n == 0 and FADED or sd.ink)
+        local base = top + g.count
+        local my = base - g.numCap - g.markGap - g.mark
+        Cell(o.mark, sd.mark)
+        Book.Box(o.mark, x - g.mark / 2, my, x + g.mark / 2, my + g.mark)
+        Cell(o.rule, GP.rule)
+        Book.Box(o.rule, x - g.ruleW / 2, my + g.mark / 2 - 4, x + g.ruleW / 2, my + g.mark / 2 + 4)
+        Put(o.count, x, base, "m")
+        o.ban:SetShown(not own) o.knob:SetShown(not own) o.mark:SetShown(not own) o.count:SetShown(not own)
+        o.patch:SetShown(not own)
+        o.rule:SetShown(not own)
+    end
+    h.beam:SetShown(not own)
 end
 
 local function LayNote(r)
@@ -1148,6 +1413,7 @@ local function LayEntry(item)
     Book.CapsColor(P.since.caps, ink or FADED)
     local cr, cg, cb = Book.RGB(ink or RUBRIC)
     for _, rr in ipairs(P.since.rules) do rr:SetColorTexture(cr, cg, cb, ink and 0.7 or 0.55) end
+    LayPlate(r, item)
     LayAccount(r)
     LayNote(r)
     if r.seen and not view.preview then P.way:Enable() else P.way:Disable() end

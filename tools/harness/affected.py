@@ -26,7 +26,7 @@ LEDGER = "Ledger LedgerSnapshot LedgerPages LedgerContents LedgerSwitchClear Led
 # The book's shared kit: every page draws with it, so every page's tests run (but not the map,
 # sharing or probe tests, which never touch the book).
 BOOK = ("BookRender BookSafe BookTabs SmallCaps GiltInitial BookFonts ArtTextures CampaignsPage WorldPrint CampaignsRealData "
-        "GrudgesPage GrudgesRealData WarpathPage SettingsPage SettingsTab " + LEDGER + " Battlegrounds")
+        "GrudgesPage GrudgesScales GrudgesRealData WarpathPage SettingsPage SettingsTab " + LEDGER + " Battlegrounds")
 ALL = None  # every class in test_warpath.py (the fast way is still one tier below the full suite: no WTF)
 
 # (pattern on the repo-relative path, test_warpath classes, BookSafe tabs, other scripts)
@@ -56,7 +56,7 @@ MAP = [
     (r"^(Art/book/|Fonts/)", BOOK, "*", []),
     (r"^(ChronCampaigns|Campaign)\.lua$", "CampaignsPage WorldPrint CampaignsRealData BookSafe", "campaigns", []),
     (r"^CampShare\.lua$", "CampaignsPage BookSafe", "campaigns", ["test_campshare.py"]),
-    (r"^(ChronGrudges|Grudge)\.lua$", "GrudgesPage GrudgesRealData BookSafe", "grudges", []),
+    (r"^(ChronGrudges|Grudge)\.lua$", "GrudgesPage GrudgesScales GrudgesRealData BookSafe", "grudges", ["test_grudges.py"]),
     (r"^(Ledger|LedgerCircle|ChronLedger\w*)\.lua$", LEDGER + " BookSafe", "ledger", []),
     (r"^ChronWarpath\.lua$", "WarpathPage NewIn BookSafe", "warpath", []),
     (r"^(ChronBattle\w*|Battle|BattleStats)\.lua$", "Battlegrounds BookSafe", "battlegrounds", []),

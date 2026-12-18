@@ -4956,6 +4956,19 @@ class GrudgesPage(unittest.TestCase):
     def shown(self, lua):
         return self.wow.eval(f"({lua}):IsShown() and true or false")
 
+    def scroll_log_to(self, k):
+        """Scroll the Encounters log so its row k is the top line, and repaint."""
+        self.wow.run(f"local P = {self.P} P.log:SetScroll(P.logRows[{k}].y - P.logRows[1].y)")
+        self.paint()
+
+    def line_of(self, k):
+        """The pooled line that shows the log's row k (scrolled into view first)."""
+        if not self.wow.eval(f"(function() local P = {self.P} for i, l in ipairs(P.lines) do "
+                             f"if l:IsShown() and l.row == P.logRows[{k}] then return i end end end)()"):
+            self.scroll_log_to(k)
+        return self.wow.eval(f"(function() local P = {self.P} for i, l in ipairs(P.lines) do "
+                             f"if l:IsShown() and l.row == P.logRows[{k}] then return i end end end)()")
+
     def keys(self):
         n = self.wow.eval("#ns.Chron.view.grudges")
         return [self.wow.eval(f"ns.Chron.view.grudges[{i}].full") for i in range(1, n + 1)]
@@ -5061,31 +5074,39 @@ class GrudgesPage(unittest.TestCase):
         self.near(who["baseline"], 181, "who (4 px more under the side strip, Joe 2026-12-17)")
         self.near((who["box"][0] + who["box"][2]) / 2, 793, "who centred (3.9.0 axis)")
         self.near(self.rec(f"{P}.since.caps.letters[1]")["baseline"], 200, "held since")
-        for i in range(1, 5):
+        # 3.10 scales of blood: the banners carry the kills and deaths, so the account keeps two rows
+        # (Avenged, Last seen) under the plate
+        for i in (1, 2):
+            self.assertEqual(self.wow.eval(f"{P}.acct[{i}].label:GetText()"), "", f"row {i} is on the banners")
+        for i, y in ((3, 444), (4, 470)):
             lab = self.rec(f"{P}.acct[{i}].label")
-            self.near(lab["baseline"], 230 + 26 * (i - 1), f"account row {i}")
+            self.near(lab["baseline"], y, f"account row {i}")
             self.near(lab["box"][0], 616, "label x")
             self.assertGreater(self.wow.eval(f"{P}.acct[{i}].dots.n"), 3, f"row {i}'s leader dots")
-        for i in range(1, 4):
-            self.near(self.rec(f"{P}.acct[{i}].value")["box"][2], 981, "value right")
+        self.near(self.rec(f"{P}.acct[3].value")["box"][2], 981, "value right")
         self.near(self.rec(f"{P}.acct[4].value")["box"][2], 981, "Last seen value right")
         note = self.rec(f"{P}.noteText[1]")
-        self.near(note["baseline"], 342, "note")
+        self.near(note["baseline"], 504, "note")
         self.near(note["box"][0], 644, "note x")
-        self.near(self.rec(f"{P}.noteRules[1]")["box"][1], 346, "note's first rule")
-        self.near(self.rec(f"{P}.noteRules[2]")["box"][1], 368, "note's second rule")
+        self.near(self.rec(f"{P}.noteRules[1]")["box"][1], 508, "note's first rule")
+        self.near(self.rec(f"{P}.noteRules[2]")["box"][1], 530, "note's second rule")
         self.assertGreater(self.wow.eval(f"{P}.quill.n"), 15, "the quill")
-        self.near(self.rec(f"{P}.enc.letters[1]")["baseline"], 426, "Encounters")
-        for got, want, what in zip(sheet_box(self.wow, f"{P}.log"), (590, 448, 996, 654), ("left", "top", "right", "bottom")):
+        self.near(self.rec(f"{P}.enc.letters[1]")["baseline"], 554, "Encounters")
+        # the printed frame can't be shorter than its 9-slice (80 px): 574-654, two lines in its window
+        for got, want, what in zip(sheet_box(self.wow, f"{P}.log"), (590, 574, 996, 654), ("left", "top", "right", "bottom")):
             self.near(got, want, "log frame " + what)
         day = self.rec(f"{P}.lines[1].day")
         self.assertEqual(day["text"], "Today")
-        self.near(day["baseline"], 483, "first line")
+        self.near(day["baseline"], 609, "first line")
         self.near(day["box"][0], 612, "day in the gutter, 22 px inside the frame")
         tm = self.rec(f"{P}.lines[1].time")
         self.near(tm["box"][0], 664, "time x")
-        self.near(self.rec(f"{P}.lines[2].time")["baseline"], 506, "23 px a line")
+        self.near(self.rec(f"{P}.lines[2].time")["baseline"], 632, "23 px a line")
         self.near(self.rec(f"{P}.lines[1].name")["box"][0], 724, "text x")
+        # two lines show, the third is below the window until the log scrolls (3.10: the plate took the room)
+        self.assertEqual(self.wow.eval(f"{P}.log.win[4] - {P}.log.win[2]"), 60, "two 23 px lines and the pad")
+        self.assertGreater(self.wow.eval(f"{P}.log:Range()"), 0, "Wreckless's log scrolls")
+        self.scroll_log_to(7)       # the first lines with a place (7 or 9) are below the two in view
         zl = next(i for i in range(1, self.wow.eval(f"#{P}.lines") + 1)
                   if self.shown(f"{P}.lines[{i}]") and self.wow.eval(f"{P}.lines[{i}].zone:GetText()"))
         # the first line with a place can be below the window (the PC's font build drops line 7's
@@ -5095,8 +5116,9 @@ class GrudgesPage(unittest.TestCase):
         else:
             self.near(self.wow.eval(f"{P}.lines[{zl}].zone.bx"), 962, "zone put right at")
             self.assertIn("RIGHT", str(self.wow.eval(f"({P}.lines[{zl}].zone:GetPoint(1))")))
-        self.near(self.rec(f"{P}.lines[3].slew.letters[1]")["box"][0], 724, "SLEW at the text's x")
-        self.near(self.rec(f"{P}.lines[3].name")["box"][0], 724 + self.wow.eval(f"{P}.lines[3].slew.width") + 5,
+        j = self.line_of(3)
+        self.near(self.rec(f"{P}.lines[{j}].slew.letters[1]")["box"][0], 724, "SLEW at the text's x")
+        self.near(self.rec(f"{P}.lines[{j}].name")["box"][0], 724 + self.wow.eval(f"{P}.lines[{j}].slew.width") + 5,
                   "name 5 px after SLEW")
         # both act on the right page, so they fill from its cards' edge, x 590, 8 px apart
         way, forgive = self.rec(f"{P}.way")["box"], self.rec(f"{P}.forgive")["box"]
@@ -5108,15 +5130,15 @@ class GrudgesPage(unittest.TestCase):
     def test_the_geometry_table_is_the_specs(self):
         spec = (Path(__file__).resolve().parents[2] / "docs" / "design" / "chronicle-grudges.md").read_text(encoding="utf-8")
         for text in ("x 96–502 from y 190", "24 px head, 46 px a row, 34 px foot, at most to y 652",
-                     "y 230, 256, 282, 308", "x 590–996, y 448–654", "23 px a line",
-                     "y 342, rules y 346 and 368", "centred on x 299, y 272", "Encounters, y 426"):
+                     "y 444, 470", "x 590–996, y 574–654", "23 px a line",
+                     "y 504, rules y 508 and 530", "centred on x 299, y 272", "Encounters, y 554"):
             with self.subTest(text=text):
                 self.assertIn(text, spec)
         self.assertEqual([self.G(f"list.{k}") for k in ("x0", "x1", "top", "max", "head", "foot")],
                          [96, 502, 190, 652, 24, 34])
-        self.assertEqual([self.G(f"log.frame[{i}]") for i in range(1, 5)], [590, 448, 995, 654])
-        self.assertEqual((self.G("row.h"), self.G("acct.y"), self.G("acct.lh")), (46, 230, 26))
-        self.assertEqual((self.G("log.line"), self.G("note.y"), self.G("enc.y")), (23, 342, 426))
+        self.assertEqual([self.G(f"log.frame[{i}]") for i in range(1, 5)], [590, 574, 995, 654])
+        self.assertEqual((self.G("row.h"), self.G("acct.y"), self.G("acct.lh")), (46, 444, 26))
+        self.assertEqual((self.G("log.line"), self.G("note.y"), self.G("enc.y")), (23, 504, 554))
         self.assertEqual((self.G("empty.emblem[1]"), self.G("empty.emblem[2]")), (299, 272))
     # -- the log ----------------------------------------------------------------
     def log(self):
@@ -5154,7 +5176,7 @@ class GrudgesPage(unittest.TestCase):
         rows = self.log()
         self.assertEqual(rows[0][2:], ("Today", False))
         for k, r in enumerate(rows):
-            self.assertEqual(r[1], 483 + 23 * k, f"line {k}: one 23 px slot each")
+            self.assertEqual(r[1], 609 + 23 * k, f"line {k}: one 23 px slot each")
         days = [r for r in rows if r[2]]
         self.assertEqual(len(days), len({r[2] for r in days}), "the day once, on its first line")
         self.assertIn("Nov 26", [d[2] for d in days])
@@ -5163,18 +5185,19 @@ class GrudgesPage(unittest.TestCase):
     def test_lines_read_as_the_spec_says(self):
         P, w = self.P, self.wow
 
-        def text(i):
-            return "".join(w.eval(f"{P}.lines[{i}].{k}:GetText() or ''") for k in ("pre", "name", "post"))
+        def text(k):        # the log's row k, scrolled into view (3.10: two lines show)
+            i = self.line_of(k)
+            return "".join(w.eval(f"{P}.lines[{i}].{f}:GetText() or ''") for f in ("pre", "name", "post"))
         self.assertEqual(text(1), "Wreckless Dawnmere sighted")
+        self.assertEqual(w.eval(f"{P}.lines[{self.line_of(1)}].slew.width or 0"), 0)
         self.assertEqual(text(2), "Fell to Wreckless Dawnmere")
         self.assertEqual(text(3), "Wreckless Dawnmere")      # SLEW, then the name (G1: Wreckless's own log)
-        self.assertTrue(self.shown(f"{P}.lines[3].slew.letters[1]"))
-        self.assertEqual(w.eval(f"{P}.lines[1].slew.width or 0"), 0)
+        self.assertTrue(self.shown(f"{P}.lines[{self.line_of(3)}].slew.letters[1]"))
         # the place, shortened or left out where the line is full
         # Arathi Highlands never fits beside "Fell to Wreckless Dawnmere"; whether its short form
         # "Arathi" does is within a px at these widths (the PC's font build drops it), so the line
         # must say what FitZone says for the room it leaves (test13 PC run)
-        z7 = w.eval(f"{P}.lines[7].zone:GetText()")
+        z7 = w.eval(f"{P}.lines[{self.line_of(7)}].zone:GetText()")
         self.assertNotEqual(z7, "Arathi Highlands")
         self.assertEqual(z7, w.eval(f"ns.ChronGrudges.FitZone('Arathi Highlands', ns.ChronGrudges.GEOMETRY.log.x1 - 12 - "
                                     f"(ns.ChronGrudges.GEOMETRY.log.text + ns.Book.Measure('friz', 16, 'Fell to ') "
@@ -5331,7 +5354,12 @@ class GrudgesPage(unittest.TestCase):
         self.assertFalse(self.shown(f"{P}.tile.known.parts[2]"))
         self.assertFalse(self.shown(f"{P}.tile.blind.q"))
         self.assertTrue(self.shown(f"{P}.rows[2].none"))
-        self.assertEqual([w.eval(f"{P}.acct[{i}].value:GetText()") for i in range(1, 4)], ["none"] * 3)
+        self.assertEqual(w.eval(f"{P}.acct[3].value:GetText()"), "none")
+        # no blood yet: the beam level, both counts 0 in faded ink, the ribbon says so
+        pl = f"{P}.plate"
+        self.assertEqual(w.eval(f"{pl}.deg"), 0)
+        self.assertEqual(w.eval(f"{pl}.cap:GetText()"), "No blood yet")
+        self.assertEqual([w.eval(f"{pl}.pans[{k}].count:GetText()") for k in (1, 2)], ["0", "0"])
         self.assertTrue(w.eval(f"{P}.acct[4].value:GetText()").startswith("not since "))
         self.assertTrue(w.eval(f"{P}.rows[2].sub:GetText()").startswith("gone since "))
         self.assertFalse(w.eval(f"{P}.way:IsEnabled() and true or false"))
@@ -5376,6 +5404,141 @@ class GrudgesPage(unittest.TestCase):
         self.assertEqual(w.eval(f"{P}.rows[1].name:GetText()"), "Wreckless Dawnmere")
         for b in ("way", "forgive", "inscribe", "noteHit"):
             self.assertFalse(w.eval(f"{P}.{b}:IsEnabled() and true or false"), b)
+
+
+class GrudgesScales(unittest.TestCase):
+    """3.10 the scales of blood (Joe approved concept B6 r6, 2026-12-18): the plate under a foe's page title.
+    The beam tips toward whoever has killed more, 5 degrees a point to 12; each side's banner carries its
+    name on a patch (two lines at most, never smaller) and its count; the ribbon's band fits its caption with
+    10 px clear and never runs under a banner; the low banner keeps 12 px over the account (S2). Measured
+    at the widths the game draws (book_render --fonts game), on the design's busy list."""
+
+    AT = 1795843800
+
+    def setUp(self):
+        import book_render as B
+        self.B = B
+        self.w, self.typ = B.boot(name="Lethality", fonts="game", faction="Horde")
+        self.w.H.now = self.AT
+        self.w.run(B.DESIGN_GRUDGES)
+        self.w.run("ns.Chronicle.Open(false, 'grudges')")
+        self.P = "ns.ChronGrudges.Frames()"
+
+    def score(self, kills, deaths, who="Wreckless"):
+        self.w.run(f"for i, it in ipairs(ns.Chron.view.grudges) do if it.full:find('{who}') then "
+                   f"it.r.kills = {kills} it.r.deaths = {deaths} ns.ChronGrudges.Choose(i, true) end end")
+        img, painter = self.B.render_book(self.w, self.typ)
+        self.assertIsNone(self.w.H.errors)
+        self.recs = {}
+        for r in painter.records:
+            self.recs.setdefault(r["obj"]["__seq"], r)
+
+    def box(self, lua):
+        seq = self.w.eval(lua + ".__seq")
+        self.assertIn(seq, self.recs, f"{lua} not drawn")
+        return self.recs[seq]["box"]
+
+    def test_the_beam_tips_toward_who_killed_more(self):
+        pl = f"{self.P}.plate"
+        for k, d, deg, cap in ((3, 3, 0, "Even \u00b7 3\u20133"), (2, 3, 5, "Blood owed \u00b7 2\u20133"),
+                               (2, 4, 10, "Blood owed \u00b7 2\u20134"), (2, 5, 12, "Blood owed \u00b7 2\u20135"),
+                               (1, 40, 12, "Blood owed \u00b7 1\u201340"), (5, 2, -12, "Avenged \u00b7 5\u20132"),
+                               (4, 3, -5, "Avenged \u00b7 4\u20133"), (0, 0, 0, "No blood yet")):
+            with self.subTest(kills=k, deaths=d):
+                self.score(k, d)
+                self.assertEqual(self.w.eval(f"{pl}.deg"), deg)
+                self.assertEqual(self.w.eval(f"{pl}.cap:GetText()"), cap)
+                self.assertEqual([self.w.eval(f"{pl}.pans[{i}].count:GetText()") for i in (1, 2)], [str(k), str(d)])
+                # the low banner hangs lower by the tilt; the high side's tail stays whole
+                left, right = self.box(f"{pl}.pans[1].ban"), self.box(f"{pl}.pans[2].ban")
+                self.assertEqual((right[1] > left[1]) - (right[1] < left[1]), (deg > 0) - (deg < 0))
+
+    def test_the_ribbon_fits_its_caption_and_clears_the_banners(self):
+        pl, g = f"{self.P}.plate", "ns.ChronGrudges.GEOMETRY.plate"
+        pad, clear, edge = self.w.eval(f"{g}.ribPad"), self.w.eval(f"{g}.ribClear"), self.w.eval(f"{g}.ribEdge")
+        for k, d in ((2, 5), (3, 3), (5, 2), (12, 15), (99, 98), (0, 0)):
+            with self.subTest(kills=k, deaths=d):
+                self.score(k, d)
+                cap = self.box(f"{pl}.cap")
+                left, mid, right = (self.box(f"{pl}.rib[{i}]") for i in (1, 2, 3))
+                tail = self.w.eval(f"{g}.ribTail")
+                b0, b1 = left[0] + tail, right[2] - tail          # the band, between the folds
+                self.assertGreaterEqual(cap[0] - b0, pad - 1, "clear at the left end")
+                self.assertGreaterEqual(b1 - cap[2], pad - 1, "clear at the right end")
+                self.assertLessEqual(mid[0], left[2]) ; self.assertGreaterEqual(mid[2], right[0])   # no seam
+                self.assertLessEqual(abs(self.w.eval(f"{pl}.ribX")), self.w.eval(f"{g}.ribNudge"))
+                for i, s in ((1, -1), (2, 1)):
+                    ban = self.box(f"{pl}.pans[{i}].ban")
+                    if ban[3] - 2 <= left[1] + 1:
+                        continue        # this banner ends above the band's rows
+                    cloth = (ban[0] + ban[2]) / 2 - s * edge
+                    gap = b0 - cloth if s < 0 else cloth - b1
+                    self.assertGreaterEqual(gap, clear, f"the band keeps {clear} px off banner {i}'s cloth")
+
+    def test_every_banner_name_fits_its_patch(self):
+        g = "ns.ChronGrudges.GEOMETRY.plate"
+        W, px = self.w.eval(f"{g}.nameW"), self.w.eval(f"{g}.namePx")
+        def lines(name):
+            self.w.run(f"BN = ns.ChronGrudges.BannerName({self.B.lua_str(name)})")
+            return [self.w.eval(f"BN[{i}]") for i in range(1, self.w.eval("#BN") + 1)]
+        def width(t):
+            return self.w.eval(f"ns.Book.Measure('friz', {px}, {self.B.lua_str(t)})")
+        for name in ("Lethality", "Savage Druiduser", "Wreckless Dawnmere", "Kaylen Holystream", "Zz", "Thornhelm Ironjaw",
+                     "Warmongerwow", "Moonwhisperr", "Mightymaggie", "\u00c6lfwine\u00df\u00e9\u00e9\u00e9"):
+            with self.subTest(name=name):
+                got = lines(name)
+                self.assertTrue(1 <= len(got) <= 2, got)
+                for t in got:
+                    self.assertLessEqual(width(t), W, t)
+                    t.encode("utf-8")      # never split inside a character
+                if len(got) == 2 and got[0].endswith("-"):
+                    self.assertEqual(got[0][:-1] + got[1], name.split(" ")[0], "a hyphen break keeps the whole name")
+                    self.assertGreaterEqual(len(got[1]), 2, "no lone letter on the second line")
+        self.assertEqual(lines("Savage Druiduser"), ["Savage", "Druiduser"])
+        self.assertEqual(lines("Lethality"), ["Lethality"])
+        # a hyphen where a reader would put it, not wherever the longest head fits (Wreckles- / s)
+        self.assertEqual(lines("Wreckless Dawnmere"), ["Wreck-", "less"])
+        self.assertEqual(lines("Holystream"), ["Holy-", "stream"])
+        self.assertEqual(lines("Shadowstrike"), ["Shadow-", "strike"])
+        self.assertEqual(lines("Mightymaggie"), ["Mighty-", "maggie"])
+        # a name no break fits (twelve W's) takes the most even break, kept on its patch, never smaller
+        got = lines("Wwwwwwwwwwww")
+        self.assertEqual(len(got), 2)
+        self.assertLessEqual(max(width(t) for t in got), self.w.eval(f"{g}.patchW"))
+
+    def test_the_low_banner_keeps_its_distance_from_the_account(self):
+        pl = f"{self.P}.plate"
+        for k, d in ((0, 9), (9, 0)):
+            with self.subTest(kills=k, deaths=d):
+                self.score(k, d)
+                low = max(self.box(f"{pl}.pans[{i}].ban")[3] for i in (1, 2))
+                seq = self.w.eval(f"{self.P}.acct[3].label.__seq")
+                ink = self.recs[seq]["ink"]          # the spacing check's measure (S2 is to the ink)
+                self.assertGreaterEqual(ink[1] - low, 12 - 0.5, "S2: 12 px over the first account row")
+                self.assertGreaterEqual(self.box(f"{pl}.cap")[1], self.box(f"{pl}.frame")[1], "caption under the wreath's top")
+
+    def test_your_own_side_shows_the_wreath_alone(self):
+        pl = f"{self.P}.plate"
+        self.w.run("local h = ns.ChronGrudges.Frames().sides.halves[2] h:GetScript('OnClick')(h)")
+        if self.w.eval("#ns.Chron.view.grudges") == 0:
+            self.w.run("local t = time() WarpathGlobal.kos['Friendly-Dawnmere'] = { added = t, kills = 0, deaths = 0, "
+                       "settled = 0, log = {}, side = 'Horde', class = 'MAGE' } ns.Chronicle.Refresh()")
+        self.w.run("ns.ChronGrudges.Choose(1, true)")
+        self.B.render_book(self.w, self.typ)
+        self.assertIsNone(self.w.H.errors)
+        if not self.w.eval("ns.Grudge.Own(ns.Chron.view.grudges[1].r) and true or false"):
+            self.skipTest("the sample list has no grudge on your own side")
+        self.assertEqual(self.w.eval(f"{pl}.cap:GetText()"), "Your own side")
+        for part in ("beam", "pans[1].ban", "pans[2].ban", "pans[1].count", "pans[2].patch", "pans[1].names[1]"):
+            self.assertFalse(self.w.eval(f"({pl}.{part}):IsShown() and true or false"), part)
+        self.assertTrue(self.w.eval(f"({pl}.frame):IsShown() and true or false"))
+
+    def test_the_plate_draws_from_its_own_art(self):
+        self.score(2, 5)
+        pl = f"{self.P}.plate"
+        for part, art in (("frame", "grudge-plate"), ("grudge", "grudge-plate"), ("beam", "grudge-beam"),
+                          ("pans[1].ban", "grudge-banners"), ("pans[2].patch", "grudge-banners"), ("rib[2]", "grudge-plate")):
+            self.assertTrue(self.w.eval(f"{pl}.{part}:GetTexture()").endswith("\\Art\\book\\" + art), part)
 
 
 class GrudgesRealData(unittest.TestCase):
@@ -7922,6 +8085,8 @@ class ArtTextures(unittest.TestCase):
             # the dungeon pages' hero plates (stylist, Joe 2026-12-17) and the feat wells' marks
             "hero-frame.tga": (512, 512), "hero-scenes-1.tga": (1024, 512), "hero-scenes-2.tga": (1024, 512),
             "hero-scenes-3.tga": (1024, 512), "feat-marks.tga": (512, 128),
+            # 3.10 the Grudges scales of blood (stylist B6 r6, Joe 2026-12-18; tools/art/hero/gen_grudge_plate.py)
+            "grudge-plate.tga": (512, 512), "grudge-banners.tga": (512, 512), "grudge-beam.tga": (512, 512),
             # 3.10 the shut cover (Joe's own target art composited, stylist/310-cover/r13; Joe 2026-12-18)
             "cover.tga": (512, 1024),
             # 3.10 matte grosgrain ribbon bookmarks (stylist/310-cover/r5/ribbons; Joe 2026-12-18)
