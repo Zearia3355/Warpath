@@ -33,6 +33,33 @@ local function Build()
     inner:SetSize(800, 90)
     inner:SetPoint("CENTER")
     inner:EnableMouse(false)
+    -- 3.10 concept C2 "struck banner": a dark band behind the words, soft at
+    -- both ends (solid middle + two alpha gradients), with a 1 px hairline
+    -- along its top and bottom in the faction's colour (rubric red for a
+    -- settled grudge). Sized to the text in Show.
+    local band = {}
+    for i, key in ipairs({ "mid", "left", "right" }) do
+        local t = inner:CreateTexture(nil, "BACKGROUND")
+        t:SetColorTexture(1, 1, 1, 1)
+        band[key] = t
+    end
+    band.left:SetPoint("RIGHT", band.mid, "LEFT")
+    band.right:SetPoint("LEFT", band.mid, "RIGHT")
+    band.lines = {}
+    for i, edge in ipairs({ "TOP", "BOTTOM" }) do
+        local l = {}
+        for _, key in ipairs({ "mid", "left", "right" }) do
+            local t = inner:CreateTexture(nil, "BORDER")
+            t:SetColorTexture(1, 1, 1, 1)
+            t:SetHeight(1)
+            l[key] = t
+        end
+        l.mid:SetPoint(edge, band.mid, edge)
+        l.left:SetPoint("RIGHT", l.mid, "LEFT")
+        l.right:SetPoint("LEFT", l.mid, "RIGHT")
+        band.lines[i] = l
+    end
+    inner.band = band
     inner.title = inner:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
     inner.title:SetPoint("TOP", 0, 0)
     inner.sub = inner:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -65,6 +92,54 @@ local function LaneY()
     return top - 68
 end
 
+-- The band: BAND_H tall, the text's width + BAND_PAD, the last BAND_END at
+-- each end fading out. Colours: the band near-black brown, the hairlines
+-- the player's faction colour, or rubric red for a grudge settled.
+local BAND_H, BAND_PAD, BAND_END, BAND_A = 64, 160, 56, 0.72
+local BAND_RGB = { 0.03, 0.02, 0.01 }
+local RUBRIC = { r = 0.8, g = 0.2, b = 0.14 }
+
+local function Paint(trio, r, g, b, a)
+    trio.mid:SetColorTexture(r, g, b, a)
+    trio.left:SetColorTexture(1, 1, 1, 1)
+    trio.left:SetGradient("HORIZONTAL", CreateColor(r, g, b, 0), CreateColor(r, g, b, a))
+    trio.right:SetColorTexture(1, 1, 1, 1)
+    trio.right:SetGradient("HORIZONTAL", CreateColor(r, g, b, a), CreateColor(r, g, b, 0))
+end
+
+local function SizeBand(o)
+    local band = inner.band
+    local tw = math.max(inner.title:GetStringWidth() or 0, inner.sub:GetStringWidth() or 0)
+    local th = (inner.title:GetStringHeight() or 0) + 3 + ((o.sub or o.victim) and (inner.sub:GetStringHeight() or 0) or 0)
+    local w = math.floor(tw + BAND_PAD + 0.5)
+    local mid = math.max(1, w - 2 * BAND_END)
+    band.mid:ClearAllPoints()
+    band.mid:SetPoint("CENTER", inner, "TOP", 0, -math.floor(th / 2 + 0.5))
+    band.mid:SetSize(mid, BAND_H)
+    band.left:SetSize(BAND_END, BAND_H)
+    band.right:SetSize(BAND_END, BAND_H)
+    Paint(band, BAND_RGB[1], BAND_RGB[2], BAND_RGB[3], BAND_A)
+    local c = o.grudge and RUBRIC or ns.faction or RUBRIC
+    for _, l in ipairs(band.lines) do
+        l.mid:SetWidth(mid)
+        l.left:SetWidth(BAND_END)
+        l.right:SetWidth(BAND_END)
+        Paint(l, c.r, c.g, c.b, 0.9)
+    end
+end
+
+-- The subline for a kill: the victim's name in class colour, then grey
+-- "Level 34 Mage" (and any grey note, "killed you 3 times").
+local function VictimLine(v, note)
+    local cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[v.class or ""]
+    local hex = cc and ("%02x%02x%02x"):format(cc.r * 255, cc.g * 255, cc.b * 255) or "ffffff"
+    local cls = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[v.class or ""])
+        or (v.class and v.class:sub(1, 1) .. v.class:sub(2):lower()) or ""
+    local rest = ((v.lv and ("Level " .. v.lv .. " ") or "") .. cls)
+    if note then rest = rest .. "  \194\183  " .. note end
+    return ("|cff%s%s|r  |cffa1a1a1%s|r"):format(hex, v.name or "?", rest)
+end
+
 local function SetFont(fs, size)
     local path, _, flags = fs:GetFont()
     if path then pcall(fs.SetFont, fs, path, size, flags) end
@@ -81,7 +156,8 @@ function Overlay.ReadHold(text)
     return math.min(12, math.max(7, 2 + #(text or "") / 10))
 end
 
--- o = { title, sub, r, g, b, small (streak ended, ground), sound key,
+-- o = { title, sub (or victim = { name, class, lv } + note), grudge (rubric
+--       hairlines), r, g, b, small (streak ended, ground), sound key,
 --       hold (seconds at full strength; default HOLD, the kill flash) }
 function Overlay.Show(o)
     if S.inInstance then return end
@@ -92,8 +168,9 @@ function Overlay.Show(o)
     SetFont(inner.sub, size[2])
     inner.title:SetText(o.title or "")
     inner.title:SetTextColor(o.r or 1, o.g or 0.82, o.b or 0)
-    inner.sub:SetText(o.sub or "")
+    inner.sub:SetText(o.victim and VictimLine(o.victim, o.note) or o.sub or "")
     inner.sub:SetTextColor(o.sr or 1, o.sg or 1, o.sb or 1)
+    SizeBand(o)
     frame:ClearAllPoints()
     frame:SetPoint("TOP", UIParent, "TOP", 0, LaneY())
     frame.t, frame.punch, frame.hold = 0, o.small and 1.1 or 1.25, o.hold or HOLD
