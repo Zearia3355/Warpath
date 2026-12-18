@@ -6692,6 +6692,19 @@ class SettingsPage(unittest.TestCase):
     def hover(self, lua, script="OnEnter"):
         self.wow.run(f"local b = {lua} b:GetScript({lua_str(script)})(b)")
 
+    def test_card_titles_take_weight_from_the_font_shadow(self):
+        """Joe 00:20Z Dec 18: with the faux bold gone (one string per label,
+        3.9.0), the cards' titles get their weight back from the client's own
+        font shadow, still one string, plain and lit alike."""
+        for i in (1, 2):
+            for part in ("name", "lit"):
+                fs = f"{self.P}.rows[{i}].{part}"
+                off = self.wow.eval(f"(function() local x, y = {fs}:GetShadowOffset() return x .. ',' .. y end)()")
+                x, y = (float(v) for v in off.split(","))
+                self.assertGreater(x, 0, fs)
+                self.assertLess(y, 0, fs)
+                self.assertIsNone(self.wow.eval(f"{fs}.twin"), "never a second copy")
+
     # -- the left page ---------------------------------------------------------
     def test_the_left_page_lands_where_the_spec_says(self):
         P = self.P

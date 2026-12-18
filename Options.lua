@@ -416,7 +416,7 @@ local G = {
     -- x 96-502: centred on the etched axis, 299 (style guide 6i, A1)
     cards = { x0 = 96, x1 = 502, top = 194, bottom = 650, gap = 14,   -- 14: 8 (S4) clear of a hovered neighbour grown 3 a side
         well = { inset = 10, w = 48, pad = 9 }, text = 12, go = 18, room = 12,
-        namePx = 16, descPx = 14, lh = 16, one = { -5, 13 }, two = { 21, 39 },
+        namePx = 16, titleShadow = { 160, 120, 70 }, descPx = 14, lh = 16, one = { -5, 13 }, two = { 21, 39 },
         grow = 3, rim = 2, gilt = { 176, 120, 24 }, pick = 0.12 },
     -- each card's printed art (Book.ARTS.emblem, or a continent's uiMapID)
     art = { news = "st_whatsnew", alerts = "st_alerts", map = "st_map", guild = "st_sharing", shots = "st_screenshots", zones = "st_zones", grudges = "st_grudges" },
@@ -1139,6 +1139,9 @@ local function SectionRow(L, i, sec)
         desc = NewLines(L, "gari", g.descPx, FADED, sec[3]), arrow = Book.Bold(Str(L, "friz", 16, RUBRIC)),
         open = Book.Solid(L, "BORDER", RUBRIC, g.pick) }
     for k = 1, 4 do row.rim[k] = Book.Solid(L, "BORDER", g.gilt, 1, 7) row.rim[k]:Hide() end
+    -- the title's weight from the client's own font shadow: one string, so it can't double
+    -- (Joe 00:20Z Dec 18, after the faux bold went)
+    Book.Shadow(row.name, g.titleShadow) Book.Shadow(row.lit, g.titleShadow)
     Set(row.name, sec[2]) Set(row.lit, sec[2]) Set(row.arrow, ">")
     row.button = CreateFrame("Button", nil, L)
     row.button:SetScript("OnClick", function()
