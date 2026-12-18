@@ -286,6 +286,13 @@ local HOLDS = { campaigns = "camp", grudges = "gr", warpath = "news", settings =
 function Render()
     local book = Chron.book
     if not book then return end
+    -- 3.10.0-beta4 (Joe's screenshot: part of the page showing beside the
+    -- shut cover): while the cover is shut or swinging (Book.Cover holds
+    -- what it hid), drawing the page again (a font settling, an event)
+    -- would light its parts where the cover hid them. It waits, and draws
+    -- once the cover has landed (M.CoverLanded).
+    local c = book.cover
+    if c and c.hid and c:IsShown() and book:IsShown() then c.redraw = Render return end
     -- the reader's name in the game's own class colour: the header sits on the
     -- client's dark plate, not on paper (style guide 1c)
     local who = myName or "you"

@@ -2112,6 +2112,10 @@ local function Landed(book, c)
     end
     c.hid, c.splitL, c.splitR, c.spanners = nil, nil, nil, nil
     book:SetAlpha(1)
+    -- a page drawing that waited for the cover (Chronicle's Render) runs now
+    local redraw = c.redraw
+    c.redraw = nil
+    if redraw and book:IsShown() then redraw() end
 end
 
 M.CoverLanded = Landed

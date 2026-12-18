@@ -587,6 +587,51 @@ class CoverOpening(unittest.TestCase):
             for _, k in ipairs({ b:GetRegions() }) do if not k.bcover and k:IsShown() and k:GetAlpha() < 1 then return false end end
             return true end)()"""), "part of the open book stayed dark after the second opening")
 
+    LIT = """(function() local b, c = ns.Chron.book, ns.Chron.book.cover
+        local function eff(o) local a = 1 while o do a = a * (o.__alpha or 1) o = o.__parent end return a end
+        local out = {}
+        local function walk(o)
+            for _, k in ipairs(o.__children or {}) do
+                if k ~= c and not k.bcover and not (c.sw and k == c.sw.frame) then
+                    if (k.__kind == "Texture" or k.__kind == "FontString" or k.__kind == "Line")
+                        and k:IsVisible() and eff(k) > 0.01 then out[#out + 1] = tostring(k) end
+                    walk(k)
+                end
+            end
+        end
+        walk(b) table.sort(out) return table.concat(out, ";") end)()"""
+
+    def test_drawing_the_page_again_while_shut_lights_nothing_new(self):
+        # 3.10.0-beta4 (Joe's screenshot: a soft plate floating beside the
+        # shut cover): a font settling (Book.Settle), an event's refresh or
+        # an etching lay while the cover is shut lit parts of the left page
+        w = self.wow
+        before = set(w.eval(self.LIT).split(";"))
+        w.run("ns.Chron.Render() ns.Book.EtchLay() ns.Chronicle.Refresh() ns.Book.EtchLay()")
+        new = set(w.eval(self.LIT).split(";")) - before
+        self.assertEqual(new, set(), "parts of the open book lit beside the shut cover")
+        w.run("local b = ns.Chron.book ns.Book.Motion.CoverPose(b, b.cover, 0.40)")
+        w.run("ns.Chron.Render() ns.Book.EtchLay()")
+        w.run("local b = ns.Chron.book ns.Book.Motion.CoverPose(b, b.cover, 0.40)")
+        self.assertTrue(w.eval("ns.Chron.book.cover:IsShown()"))
+
+    def test_a_drawing_that_waited_for_the_cover_happens_once_it_lands(self):
+        w = self.wow
+        w.run("ns.Chron.Render() ns.Book.EtchLay()")
+        self.assertTrue(w.eval("ns.Book.etch.dirty == true"), "the etching waits while the cover is shut")
+        w.run(self.SWING)
+        self.assertFalse(w.eval("ns.Chron.book.cover:IsShown()"))
+        self.assertTrue(w.eval("ns.Chron.book.cover.redraw == nil"), "the waiting page drawing ran")
+        self.assertFalse(w.eval("ns.Book.etch.held == true"))
+        w.run("ns.Book.EtchLay()")
+        self.assertTrue(w.eval("ns.Book.etch.dirty == nil"), "the etching lays once the book lies open")
+        # the open page is whole: the left page's writing is lit
+        self.assertTrue(w.eval("""(function() local n = 0 local function eff(o) local a = 1 while o do a = a * (o.__alpha or 1) o = o.__parent end return a end
+            local function walk(o) for _, k in ipairs(o.__children or {}) do
+                if k.__kind == "FontString" and k:IsVisible() and k:GetText() and k:GetText() ~= "" and eff(k) > 0.99 then n = n + 1 end
+                walk(k) end end
+            walk(ns.Chron.book.news.L) return n > 5 end)()"""), "the left page's writing shows once it lands")
+
     def test_a_second_opening_carries_the_left_page_on_the_board(self):
         w = self.wow
         w.run(self.SWING)

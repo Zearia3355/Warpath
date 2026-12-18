@@ -621,6 +621,16 @@ function Etch:Lay()
         self.dirty = true
         return
     end
+    -- 3.10.0-beta4 (Joe's screenshot: a soft plate floating beside the
+    -- shut cover): the cover lays the etching once and holds it
+    -- (Book.CoverSplit) while the left page is out of sight. A lay then (a
+    -- font settling, a page drawn again) read that page as bare and laid
+    -- fresh pieces, lit, where nothing hides them. It waits for the cover
+    -- to land (M.CoverLanded lays again).
+    if self.held then
+        self.dirty = true
+        return
+    end
     local S = Read()
     -- 3.9.0-test14: the same layout as last time (a hover that relaid a
     -- row's words where they were, a page drawn again unchanged) draws
