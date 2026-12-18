@@ -337,17 +337,25 @@ class Probe(unittest.TestCase):
         w.run('SlashCmdList.WARPATHLIFE("")')
         self.assertTrue(w.chat and "life probe" in w.chat[0])
 
-    def test_played_chat_line_is_swapped_out_and_put_back(self):
+    def test_probe_leaves_blizzard_globals_alone(self):
+        # 3.10.0-beta1: swapping ChatFrame_DisplayTimePlayed at login tainted the
+        # chat frame and the game blocked Warpath after every /reload.
         w = new()
-        w.run("__shown = 0 ChatFrame_DisplayTimePlayed = function() __shown = __shown + 1 end "
-              "RequestTimePlayed = function() ChatFrame_DisplayTimePlayed() end")
+        w.run("__asked = 0 __show = function() end ChatFrame_DisplayTimePlayed = __show "
+              "RequestTimePlayed = function() __asked = __asked + 1 ChatFrame_DisplayTimePlayed() end "
+              "__slash = SlashCmdList")
+        w.fire("PLAYER_ENTERING_WORLD")
+        w.advance(30)
+        self.assertEqual(w.eval("__asked"), 0)
         w.run('SlashCmdList.WARPATHLIFE("played")')
         w.fire("TIME_PLAYED_MSG", 1000, 50)
         w.advance(6)
-        self.assertEqual(w.eval("__shown"), 0)
-        self.assertEqual(w.eval("ChatFrame_DisplayTimePlayed == ns.LifeProbe.Quiet"), False)
-        w.run("ChatFrame_DisplayTimePlayed()")
-        self.assertEqual(w.eval("__shown"), 1)
+        self.assertEqual(w.eval("__asked"), 1)
+        self.assertEqual(w.eval("ChatFrame_DisplayTimePlayed == __show"), True)
+        self.assertEqual(w.eval("SlashCmdList == __slash"), True)
+        src = (Path(__file__).resolve().parents[2] / "LifeProbe.lua").read_text(encoding="utf-8")
+        self.assertNotIn("ChatFrame_DisplayTimePlayed =", src)
+        self.assertNotIn("SlashCmdList =", src)
 
 
 class Size(unittest.TestCase):

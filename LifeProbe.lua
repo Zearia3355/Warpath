@@ -103,26 +103,20 @@ end
 
 ---------------------------------------------------------------- 1. /played
 
--- The chat line comes from ChatFrame_DisplayTimePlayed (FrameXML). While our
--- own request is out, that one function is swapped for a silent one and put
--- back as soon as the answer comes (or after 5 s).
-local asking, saved
-local function Restore()
-    if saved and ChatFrame_DisplayTimePlayed == P.Quiet then ChatFrame_DisplayTimePlayed = saved end
-    saved, asking = nil, nil
-end
-function P.Quiet() Count("played line hidden") end
-function P.AskPlayed(quiet)
+-- Asked only on /wplife played, and the game's own chat line shows. The
+-- probe never asks at login and never swaps ChatFrame_DisplayTimePlayed for
+-- a silent one: writing that global from addon code tainted the chat
+-- frame, and the game then blocked Warpath ("Warpath has been blocked from
+-- an action only available to the Blizzard UI", 3.10.0-beta1, 15 s after
+-- every /reload). Q1 is answered: TIME_PLAYED_MSG gives total and level.
+local asking
+function P.AskPlayed()
     if type(RequestTimePlayed) ~= "function" then Line("Q1 RequestTimePlayed missing") return end
     asking = true
-    if quiet and type(ChatFrame_DisplayTimePlayed) == "function" then
-        saved = ChatFrame_DisplayTimePlayed
-        ChatFrame_DisplayTimePlayed = P.Quiet
-    end
-    Line("Q1 asking /played (quiet=%s, DisplayTimePlayed=%s)", tostring(quiet), type(saved or ChatFrame_DisplayTimePlayed))
+    Line("Q1 asking /played")
     local ok, err = pcall(RequestTimePlayed)
-    if not ok then Line("Q1 RequestTimePlayed ERR %s", Secret(err) and "SEC" or tostring(err)) Restore() return end
-    if C_Timer then C_Timer.After(5, function() if asking then Line("Q1 no TIME_PLAYED_MSG in 5 s") Restore() end end) end
+    if not ok then Line("Q1 RequestTimePlayed ERR %s", Secret(err) and "SEC" or tostring(err)) asking = nil return end
+    if C_Timer then C_Timer.After(5, function() if asking then Line("Q1 no TIME_PLAYED_MSG in 5 s") asking = nil end end) end
 end
 
 ---------------------------------------------------------------- 2. lifetime
@@ -287,7 +281,6 @@ frame:SetScript("OnEvent", function(_, event, ...)
             if not started then
                 started = true
                 if C_Timer then
-                    C_Timer.After(15, function() pcall(P.AskPlayed, true) end)
                     C_Timer.After(20, function() pcall(Lifetime) pcall(Group, "login") pcall(P.Levels) end)
                     C_Timer.NewTicker(1, function() pcall(Watch) end)
                 end
@@ -296,7 +289,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
             local c = Char()
             c.total, c.level, c.playedAt = Get(function() return a[1] end), Get(function() return a[2] end), time()
             Line("Q1 TIME_PLAYED_MSG total=%s thisLevel=%s (ours=%s)", D(a[1]), D(a[2]), tostring(asking == true))
-            if asking and C_Timer then C_Timer.After(0.5, Restore) elseif asking then Restore() end
+            asking = nil
         elseif event == "PLAYER_DEAD" then
             local env = lastEnv and GetTime() - lastEnv.at < 3 and lastEnv.kind or "none"
             local mir = lastMirror and GetTime() - lastMirror.at < 600 and lastMirror.kind or "none"
@@ -353,7 +346,7 @@ function P.Command(arg)
         print("|cffffd100Warpath|r lifeprobe: cleared.")
         return
     end
-    if cmd == "played" or cmd == "loud" then P.AskPlayed(cmd == "played") return end
+    if cmd == "played" or cmd == "loud" then P.AskPlayed() return end
     if cmd == "log" then
         n = tonumber(n) or 20
         for i = math.max(1, #s.log - n + 1), #s.log do print(s.log[i]) end
@@ -363,8 +356,7 @@ function P.Command(arg)
     for k, v in pairs(s.tally) do parts[#parts + 1] = k .. " " .. v end
     table.sort(parts)
     print("|cffffd100Warpath life probe|r (" .. BUILD .. ", " .. #s.log .. " lines): " .. table.concat(parts, ", "))
-    print("  /wplife log [n] | played | loud | clear")
+    print("  /wplife log [n] | played | clear")
 end
 SLASH_WARPATHLIFE1 = "/wplife"
-SlashCmdList = SlashCmdList or {}
 SlashCmdList.WARPATHLIFE = function(arg) pcall(P.Command, arg) end
