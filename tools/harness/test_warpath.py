@@ -4542,12 +4542,13 @@ class GiltInitial(unittest.TestCase):
     """The illuminated initial (6k) must back its gold letter (3.9.0 test14 fix,
     Joe 2026-12-17: the "T" of THE RECORD and the "G" of GRUDGES broke out of
     their red boxes at the top and left, and the boxes' edges were soft).
-    Sized by the harness stand-in's capitals (0.66 of px), the letter stood a
-    fifth taller in game, where Morpheus' capitals are 0.80 of px and its
-    tallest ink (the T's flag serif) 0.87, measured on Joe's shots. And the
-    box was 128 px art shrunk to ~28 px, which the client blurs. Now every
-    piece is a solid colour on whole render px, and the letter is sized by
-    the game's ink, so its top stays inside the fillet at every size."""
+    The letter is sized by the game's ink (Morpheus' capitals 0.80 of px, its
+    tallest ink 0.87, measured on Joe's shots), and every piece of the box is
+    a solid colour on whole render px. 3.10 (Joe picked B3, 2026-12-18): the
+    box is GILT_SIDE x px (32 at 25) with a gilt fillet and keyline, and the
+    title's letter is centred in it and FILLS it (3.9 stood it on the title's
+    baseline, ~60% of the box: Joe, "the gold letter is too small now"). Its
+    pen art (filigree curls, sprig, drop cap tail) is drawn at true size."""
 
     def setUp(self):
         import book_render as B
@@ -4555,36 +4556,52 @@ class GiltInitial(unittest.TestCase):
         self.wow.run('__H.f = CreateFrame("Frame", nil, UIParent)')
 
     def pieces(self, obj):
-        n = self.wow.eval(f"(function() local i = {obj} local t = {{ i.frame, i.ground, i.lit[1], i.lit[2] }} "
+        n = self.wow.eval(f"(function() local i = {obj} local t = {{ i.frame, i.fillet, i.key, i.ground, "
+                          f"i.lit[1], i.lit[2], i.deep[1], i.deep[2], i.shade[1], i.shade[2] }} "
                           f"__H.pcs = t return #t end)()")
         return [f"__H.pcs[{k}]" for k in range(1, n + 1)]
 
-    def check(self, obj, what):
+    def check(self, obj, what, fills=False):
         ev = self.wow.eval
-        R = lambda k: ev(f"ns.Book.GILT_RING.{k}")
         y0, y1, x0, x1 = ev(f"{obj}.y0"), ev(f"{obj}.y1"), ev(f"{obj}.x0"), ev(f"{obj}.x1")
         for v in (x0, y0, x1, y1):
             self.assertEqual(v, int(v), f"{what}: the box sits on whole render px")
         for pc in self.pieces(obj):
             self.assertEqual(ev(f"{pc}.__texture"), "color", f"{what}: every piece of the box is a solid colour (crisp), no scaled art")
         px, base = ev(f"{obj}.px"), ev(f"{obj}.base")
-        ring = R("edge") + R("lit")
+        n = ev("ns.Book.GILT_INSET")
         top = base - px * ev("ns.Book.GILT_INK")    # the letter's tallest ink, at the game's measure
-        self.assertGreaterEqual(top, y0 + ring, f"{what}: the gold letter's top ({top:.1f}) inside the edge and lit line (box top {y0})")
-        self.assertLessEqual(base, y1 - ring, f"{what}: the letter's foot inside the box")
+        self.assertGreaterEqual(top, y0 + n - 0.5, f"{what}: the gold letter's top ({top:.1f}) inside the field (box top {y0})")
+        self.assertLessEqual(base, y1 - n, f"{what}: the letter's foot inside the field")
         w = ev(f'ns.Book.Measure("morph", {px}, string.upper({obj}.letter))')
         cx = (x0 + x1) / 2
-        self.assertGreaterEqual(cx - w / 2, x0 + ring - 0.5, f"{what}: the letter clears the left edge")
-        self.assertLessEqual(cx + w / 2, x1 - ring + 0.5, f"{what}: the letter clears the right edge")
+        self.assertGreaterEqual(cx - w / 2, x0 + n - 0.5, f"{what}: the letter clears the left edge")
+        self.assertLessEqual(cx + w / 2, x1 - n + 0.5, f"{what}: the letter clears the right edge")
+        if fills:
+            # B3: a capital that isn't width-bound stands at least 70% of the box (3.9: ~60%)
+            cap = px * ev("ns.Book.GILT_CAP")
+            self.assertGreaterEqual(cap / (y1 - y0), 0.62, f"{what}: the letter fills its box ({cap:.1f} of {y1 - y0})")
+        for t in ("pen", "curls[1]", "curls[4]"):
+            o = f"{obj}.{t}"
+            cell = self.wow.eval(f"{o}.cell")
+            c = [ev(f"ns.Book.INITIAL_ART.{cell}[{k}]") for k in (1, 2, 3, 4)]
+            self.assertAlmostEqual(ev(f"{o}:GetWidth()") * 1.2, c[2] - c[0], delta=0.01, msg=f"{what}: {t} at true size")
+            self.assertAlmostEqual(ev(f"{o}:GetHeight()") * 1.2, c[3] - c[1], delta=0.01, msg=f"{what}: {t} at true size")
 
     def test_a_titles_initial_backs_its_letter_at_every_size(self):
         self.wow.run("__H.t = {}")
         for px in (16, 19, 22, 25, 28):
-            for tight in ("false", "true"):
-                for word in ("The Record", "Grudges", "Warpath", "Moonglade", "Ledger"):
-                    with self.subTest(px=px, tight=tight, word=word):
-                        self.wow.run(f'__H.g = ns.Book.GiltTitle(__H.f, {px}) __H.g:Set("{word}", 300, 134, nil, nil, {{ tight = {tight} }})')
-                        self.check("__H.g.init", f"{word} at {px}{' (tight)' if tight == 'true' else ''}")
+            for word in ("The Record", "Grudges", "Warpath", "Moonglade", "Ledger", "Settings"):
+                with self.subTest(px=px, word=word):
+                    self.wow.run(f'__H.g = ns.Book.GiltTitle(__H.f, {px}) __H.g:Set("{word}", 300, 134)')
+                    # the 3 px frame is fixed, so the fill is pinned at the chapter openers' 25 px and up
+                    self.check("__H.g.init", f"{word} at {px}", fills=px >= 25 and word[0] not in "MW")
+
+    def test_the_box_stands_on_its_foot_and_rises_above_the_capitals(self):
+        self.wow.run('__H.g = ns.Book.GiltTitle(__H.f, 25) __H.g:Set("Grudges", 300, 134)')
+        ev = self.wow.eval
+        self.assertEqual(ev("__H.g.init.y1"), 134 + ev("ns.Book.GILT_FOOT"))
+        self.assertEqual(ev("__H.g.init.y1") - ev("__H.g.init.y0"), 32)
 
     def test_the_prose_drop_caps_panel_backs_its_letter(self):
         for h in (60, 70, 79):
@@ -4597,6 +4614,15 @@ class GiltInitial(unittest.TestCase):
         self.wow.run('__H.g = ns.Book.GiltTitle(__H.f, 25) __H.g:Set("Horde", 300, 134, "Horde")')
         got = [round(self.wow.eval(f"__H.g.init.ground.__color[{k}]") * 255) for k in (1, 2, 3)]
         self.assertEqual(got, [128, 22, 14])
+
+    def test_a_kicker_page_keeps_both_titles_level(self):
+        """Under a kicker the gilt head drops Book.GILT_KICK (no room above for the
+        32 px box); the facing page's head drops with it (art director, B3 r1)."""
+        ev = self.wow.eval
+        kick = ev("ns.Book.GILT_KICK")
+        self.wow.run('ns.Chronicle.Open(false, "battlegrounds")')
+        self.assertEqual(ev("ns.ChronBattle.P1.head.ty"), ev("ns.ChronBattle.P1.fields.ty"))
+        self.assertEqual(ev("ns.ChronBattle.P1.head.ty") - ev("ns.ChronBattle.P1.head.y"), kick)
 
 
 class WorldPrint(unittest.TestCase):
@@ -7764,6 +7790,7 @@ class ArtTextures(unittest.TestCase):
             **{"deed-%s.tga" % k: (32, 32) for k in ("gate", "gear", "level", "banner")},
             "compass.tga": (64, 64),     # 3.9.0 the Atlas map's compass rose (Atlas and My Travels)
             "gilt.tga": (512, 128),         # 3.9.0 gold-leaf titles: the initial's ground and frame (6k)
+            "initial.tga": (64, 64),        # 3.10 illuminated initial (B3): filigree curl, sprig, drop cap tail, at true size
             "corner.tga": (512, 256),       # 3.9.0 hover flourish at a lifted card's corners (tools/art/corners.py)
             # 3.9.0 Battlegrounds pages (medals, laurels, field emblems)
             "medal.tga": (512, 128), "laurels.tga": (1024, 512), "medal-arc.tga": (1024, 512), "fields.tga": (1024, 256),

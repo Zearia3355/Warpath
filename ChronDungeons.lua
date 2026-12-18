@@ -23,10 +23,11 @@ ns.OnBind(function() gdb = ns.gdb end)
 local G = {
     -- the head on the page-top rule (Book.TOP); what follows starts at its body line
     head = Book.TOP.title, x0 = 106, x1 = 492, nameX = 110, step = 21,
-    stats = { 96, Book.TOP.body, 502, 294, col = { 110, 310 }, valX = { 288, 488 }, y = 208, lh = 24 },
+    -- 3.10: the gilt head drops Book.GILT_KICK under its kicker (B3), and the Record with it
+    stats = { 96, Book.TOP.body + 8, 502, 302, col = { 110, 310 }, valX = { 288, 488 }, y = 216, lh = 24 },
     -- the contents: two columns of tiles, the emblem large beside the name (Joe:
     -- "I really like the icons"); a tile opens the dungeon's own page
-    tiles = { x = { 596, 798 }, w = 194, top = Book.TOP.body, pitch = 48, h = 40, icon = 34, rows = 10 },
+    tiles = { x = { 596, 798 }, w = 194, top = Book.TOP.body + 8, pitch = 48, h = 40, icon = 34, rows = 10 },
     hover = { 176, 120, 24 },
     empty = { left = 200 },
     mates = 3, kept = 3, minRuns = 2,
@@ -396,7 +397,7 @@ local function Build(book)
     local I = CreateFrame("Frame", nil, L) I:SetAllPoints(L)
     local IR = CreateFrame("Frame", nil, R) IR:SetAllPoints(R)
     P.I, P.IR = I, IR
-    P.head = BG.Head(I, CX, G.head, nil, true)    -- the tab's opener: gold leaf (6k)
+    P.head = BG.Head(I, CX, G.head, nil, true, Book.GILT_KICK)    -- the tab's opener: gold leaf (6k)
     local s = G.stats
     P.sheet = Book.Sheet(I, s, { s[1] + 6, s[2] + 30, s[3] - 16, s[4] - 4 }, { s[3] - 9, s[2] + 8, s[4] - 8 })
     P.sheet:SetContent(0)
@@ -431,7 +432,7 @@ local function Build(book)
     end
     P.leftNote = { Str(I, "gari", 15, FADED), Str(I, "gari", 15, FADED) }
     -- the contents: tiles
-    P.halls = BG.Head(IR, RCX, G.head)
+    P.halls = BG.Head(IR, RCX, G.head, nil, nil, Book.GILT_KICK)   -- level with the Record's dropped title (3.10, B3)
     P.tiles = {}
     for i = 1, G.tiles.rows * 2 do
         local t = { card = Book.Raised(IR, "card"), icon = Book.Tex(IR, "ARTWORK", 1),

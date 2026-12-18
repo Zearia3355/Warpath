@@ -140,6 +140,10 @@ All BLEND, drawn 1:1 on the book frame between the paper and the spine columns. 
 - `hero-scenes-1..3.tga` 1024x512: one engraved roundel per dungeon, 192 px cells. Generator tools/art/hero/.
 - `feat-marks.tga` 512x128: the feat wells' marks, 64 px cells, earned row over unearned row.
 
+## Illuminated initials (3.10, Joe picked B3 2026-12-18)
+
+- `initial.tga` 64x64: the initial's pen art at true size (1 texel = 1 render px), colours baked: filigree curl (0,0 12x12, mirrored into each corner of the field), rubric sprig off a title initial (16,0 16x16), the drop cap's pen tail (54,0 10x64). Generator tools/art/initial.py. The box itself is solid colour pieces (Book.Initial). `gilt.tga` is no longer drawn.
+
 ## Not in this folder
 
 - The title plate and the red push buttons are the game's own (UIPanelButtonTemplate and today's plate): no art here.

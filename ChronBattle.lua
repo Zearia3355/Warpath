@@ -645,24 +645,26 @@ end
 local Head = {}
 Head.__index = Head
 -- gilt: a chapter opener (the tab's first title), in gold leaf (6k)
-function BG.Head(parent, cx, y, crest, gilt)
-    local h = setmetatable({ cx = cx, y = y, gilt = gilt }, Head)
+-- drop: a gilt head under a kicker sets its title (and ornament) this much
+-- lower, Book.GILT_KICK, to give the initial room under the kicker (3.10, B3);
+-- the kicker stays on Book.TOP.kicker and the page's body drops with it.
+function BG.Head(parent, cx, y, crest, gilt, drop)
+    local h = setmetatable({ cx = cx, y = y, ty = y + (drop or 0), gilt = gilt }, Head)
     h.kick = Book.Caps(parent, "friz", 11, FADED, { track = 1.0 })
     h.title = gilt and Book.GiltTitle(parent, 25) or Book.TitleCaps(parent, 25)
-    h.orn = Book.Ornament(parent, cx, y + 13, 110)
+    h.orn = Book.Ornament(parent, cx, h.ty + 13, 110)
     if crest then h.crest = BG.Crest(parent) end
     return h
 end
 function Head:Set(title, kick, side)
-    -- under a kicker the gilt initial is 4 px smaller, to keep clear of its line at y - 24
-    local w = self.gilt and self.title:Set(title, self.cx, self.y, nil, nil, { tight = kick ~= nil })
-        or self.title:Set(title, self.cx, self.y, "m")
+    local w = self.gilt and self.title:Set(title, self.cx, self.ty, nil, nil)
+        or self.title:Set(title, self.cx, self.ty, "m")
     for _, l in ipairs(self.kick.letters) do l:Hide() end
     -- the kicker as far above the title as Book.TOP has it (12 px under the etched line on a page top)
     if kick then self.kick:Set(kick:upper(), self.cx, self.y - (Book.TOP.title - Book.TOP.kicker), "m") end
     -- no title, no ornament: a swell under nothing reads as a stray mark (test13 C7)
     Book.OrnamentShown(self.orn, (title or "") ~= "")
-    if self.crest then BG.SetCrest(self.crest, side, self.cx - w / 2 - 20, self.y - 8, 22) end
+    if self.crest then BG.SetCrest(self.crest, side, self.cx - w / 2 - 20, self.ty - 8, 22) end
 end
 
 ---------------------------------------------------------------------------
@@ -677,12 +679,12 @@ local G1 = {
     -- cards looked "not quite right"): one card a section, 96..496
     -- the label columns: KILLING BLOWS and HONOUR KILLS ran into their
     -- neighbours in game (beta b9, test13 B1), so the first two are wider
-    glance = { top = 158, x0 = 112, w = 94, step = 44, xs = { 0, 106, 206, 298 } },
+    glance = { top = 158 + Book.GILT_KICK, x0 = 112, w = 94, step = 44, xs = { 0, 106, 206, 298 } },
     -- the cards span Book.SAFE, 96..502, so the block centres on the
     -- etched frame's axis, 299 (look check A1, mockup keeper 23:45Z)
     x0 = 106, x1 = 486, nameX = 110, noteX = 210, step = 21, cx0 = 96, cx1 = 502,
     emblem = { 299, 465 },
-    cards = { top = 158, bottom = 636, gap = 8, x0 = 598, x1 = 988 },
+    cards = { top = 158 + Book.GILT_KICK, bottom = 636, gap = 8, x0 = 598, x1 = 988 },
 }
 BG.G1 = G1
 
@@ -733,7 +735,7 @@ local function Build1(F)
     P1 = { art = {}, cards = {}, acq = {}, notes = {} }
     BG.P1 = P1
     P1.emblem = Book.Emblem(L, "blades")
-    P1.head = BG.Head(L, CX, G1.head, nil, true)    -- the tab's opener: gold leaf (6k)
+    P1.head = BG.Head(L, CX, G1.head, nil, true, Book.GILT_KICK)    -- the tab's opener: gold leaf (6k)
     P1.glance, P1.bests = {}, {}
     for i = 1, 12 do P1.glance[i] = BG.Tile(L) end
     P1.bestCtx = {}
@@ -776,7 +778,7 @@ local function Build1(F)
     P1.laurel = Str(L, "friz", 13, INK)
     P1.lauLink = BG.Link(L)
 
-    P1.fields = BG.Head(R, RCX, G1.head)
+    P1.fields = BG.Head(R, RCX, G1.head, nil, nil, Book.GILT_KICK)   -- level with the Record's dropped title (3.10, B3)
     P1.share = BG.ShareButton(R, function(self) BG.ShareMenu(self, "Share your record", BG.RecordLine()) end,
         function() return "Share your record" end)
     P1.artFrame = CreateFrame("Frame", nil, R)
