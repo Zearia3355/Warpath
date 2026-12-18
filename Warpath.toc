@@ -83,5 +83,6 @@ BgProbe.lua
 DeedProbe.lua
 Commands.lua
 Life.lua
+MendProbe.lua
 LifeProbe.lua
 Events.lua
