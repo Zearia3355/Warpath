@@ -638,9 +638,11 @@ end
 -- numbered in c (numbers are per originator per circle).
 local function FileOwn(c, f, session, num)
     local o = Own(c)
-    -- a battleground match summary (3.9.0, BattleShare.lua): no person
-    if f.kind == "B" then
-        local rec = P.PackMatch(setmetatable({ num = num }, { __index = f }), session)
+    -- a battleground match summary (3.9.0, BattleShare.lua), or a queue's
+    -- wait (3.11, kind "Q"): no person
+    if f.kind == "B" or f.kind == "Q" then
+        local e = setmetatable({ num = num }, { __index = f })
+        local rec = f.kind == "Q" and P.PackQueue(e, session) or P.PackMatch(e, session)
         if rec then Put(c, o, session, num, rec, f.t) Looks(c, o) end
         return
     end
@@ -892,6 +894,7 @@ end
 -- a death to the wilds, f: { map, x, y, lv (yours), how, cause, ckind,
 -- place }, filed like the rest and never sent live. kind "B" (3.9.0): a
 -- battleground match summary, f as LogPack.PackMatch's e (BattleShare.lua).
+-- kind "Q" (3.11): a battleground queue's wait, f as LogPack.PackQueue's e.
 ---------------------------------------------------------------------------
 
 function Log.Mint(kind, f)
@@ -957,7 +960,7 @@ function Log.File(circle, name, install, session, records, people, from)
     if not recs or not ppl then stats.corrupt = stats.corrupt + 1 return nil, "corrupt" end
     for _, rec in ipairs(recs) do
         local text, ver = P.Head(rec, 1)
-        if (ver == P.EV or ver == P.WILDS or ver == P.MATCH) and not P.Unpack(text, session) then
+        if (ver == P.EV or ver == P.WILDS or ver == P.MATCH or ver == P.QUEUE) and not P.Unpack(text, session) then
             stats.corrupt = stats.corrupt + 1 return nil, "corrupt"
         end
     end

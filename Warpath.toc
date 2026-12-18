@@ -44,6 +44,7 @@ Ledger.lua
 Battle.lua
 BattleStats.lua
 BattleShare.lua
+Queue.lua
 LedgerCircle.lua
 Zone.lua
 Map.lua

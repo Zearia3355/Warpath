@@ -12570,6 +12570,183 @@ class BattleShare(unittest.TestCase):
         self.assertEqual(wow.eval("tostring(ns.ChronBattle.Circle())"), "nil")
 
 
+QUEUE_STUBS = """
+__Q = { [1] = { "none" } , waited = 0, est = 988890 }
+GetMaxBattlefieldID = function() return 3 end
+GetBattlefieldStatus = function(i) local q = __Q[i] or { "none" } return q[1], q[2] end
+GetBattlefieldTimeWaited = function(i) return __Q.waited end
+GetBattlefieldEstimatedWaitTime = function(i) return __Q.est end
+"""
+
+
+class BattleQueue(unittest.TestCase):
+    """3.11: battleground queue times (Queue.lua): every queue timed from
+    joining to the call with its own clock (the game's "time waited" reads 0
+    again at the call), kept per character, summed for The Record's queue
+    row (BattleStats.Waits / QueueSum), shared as war-log record version 4."""
+
+    def boot(self):
+        wow = Battlegrounds().boot()
+        wow.run(QUEUE_STUBS)
+        # pin the clock mid-second: timers with random delays leave H.now
+        # fractional, and the float sums of advance() could cross a whole
+        # second and read 99 s for 100 (keeper, 21:58Z)
+        wow.run("__H.now = math.floor(__H.now) + 0.5")
+        return wow
+
+    def status(self, wow, st, name="Arathi Basin", slot=1, event=True):
+        wow.run(f"__Q[{slot}] = {{ '{st}', {('nil' if name is None else repr(name)).replace(chr(39), chr(34))} }}")
+        if event:
+            wow.fire("UPDATE_BATTLEFIELD_STATUS", slot - 1)
+
+    def waits(self, wow):
+        return wow.eval("""(function() local out = {}
+            for _, q in ipairs(ns.Battle.Store().queue or {}) do
+                out[#out + 1] = table.concat({ q.bg, q.w, tostring(q.est), q.out, q.g }, ":") end
+            return table.concat(out, " ") end)()""")
+
+    def test_a_queue_is_timed_to_the_call_and_kept_when_you_go_in(self):
+        wow = self.boot()
+        self.status(wow, "queued")
+        wow.advance(2460)
+        self.status(wow, "confirm")
+        wow.advance(25)
+        self.status(wow, "active")
+        self.assertIsNone(wow.H.errors)
+        # 41 minutes, as Joe's first probed wait; the game's guess 989 s (16.5 min)
+        self.assertEqual(self.waits(wow), "AB:2460:989:in:1")
+        self.assertEqual(wow.eval("next(ns.Battle.Store().qlive) == nil"), True)
+
+    def test_leaving_the_queue_and_missing_the_call(self):
+        wow = self.boot()
+        self.status(wow, "queued")
+        wow.advance(180)
+        self.status(wow, "none", None)
+        self.status(wow, "queued", "Warsong Gulch")
+        wow.advance(600)
+        self.status(wow, "confirm", "Warsong Gulch")
+        wow.advance(90)   # the call runs out
+        self.status(wow, "none", None)
+        self.assertEqual(self.waits(wow), "AB:180:989:left:1 WSG:600:989:miss:1")
+
+    def test_a_reload_carries_on_and_a_queue_seen_late_reads_the_game_clock(self):
+        wow = self.boot()
+        self.status(wow, "queued")
+        wow.advance(300)
+        wow.fire("PLAYER_ENTERING_WORLD", False, True)   # /reload: still queued, same start
+        wow.advance(300)
+        # a second queue first seen 10 minutes in (installed mid-queue)
+        wow.run("__Q.waited = 600000")
+        self.status(wow, "queued", "Warsong Gulch", slot=2)
+        wow.advance(60)
+        self.status(wow, "confirm")
+        self.status(wow, "active")
+        self.status(wow, "confirm", "Warsong Gulch", slot=2)
+        self.status(wow, "none", None, slot=2)
+        self.assertEqual(self.waits(wow), "AB:660:989:in:1 WSG:660:989:miss:1")
+
+    def test_a_queue_gone_at_login_is_forgotten_not_guessed(self):
+        wow = self.boot()
+        self.status(wow, "queued")
+        wow.advance(500)
+        self.status(wow, "none", None, event=False)
+        wow.fire("PLAYER_ENTERING_WORLD", True, False)
+        self.assertEqual(self.waits(wow), "")
+        self.assertEqual(wow.eval("next(ns.Battle.Store().qlive) == nil"), True)
+
+    def test_a_group_and_an_unknown_battleground(self):
+        wow = self.boot()
+        wow.run("IsInGroup = function() return true end GetNumGroupMembers = function() return 3 end")
+        self.status(wow, "queued", "Eye of the Storm")
+        wow.advance(100)
+        self.status(wow, "confirm", "Eye of the Storm")
+        self.status(wow, "active", "Eye of the Storm")
+        self.assertEqual(self.waits(wow), "EOTS:100:989:in:3")
+
+    def test_the_sums_the_record_shows(self):
+        wow = self.boot()
+        r = wow.eval("""(function()
+            local at = 1797400000 - (tonumber(date("%H", 1797400000)) * 3600) -- local midnight
+            local Q = ns.BattleStats.QueueSum({
+                { bg = "AB", at = at + 3600, w = 1200, est = 1000, out = "in" },        -- night
+                { bg = "AB", at = at + 2 * 3600, w = 1800, est = 1000, out = "miss" },  -- night
+                { bg = "AB", at = at + 20 * 3600, w = 3600, est = 1100, out = "in" },   -- evening
+                { bg = "WSG", at = at + 21 * 3600, w = 3000, out = "in" },              -- evening, no guess
+                { bg = "AB", at = at + 22 * 3600, w = 900, est = 1000, out = "left" },  -- left: not an answer
+            })
+            return table.concat({ Q.n, Q.avg, Q.est, Q.long, Q.secs, Q.best, Q.went, Q.miss, Q.left, Q.leftSecs,
+                Q.fields[1].key .. "=" .. Q.fields[1].n, Q.blocks[4].n }, " ")
+        end)()""")
+        # four answered waits average 2400; the guess over the three that had one; night quickest
+        self.assertEqual(r, "5 2400 1033.3333333333 3600 10500 1 3 1 1 900 AB=3 2")
+
+    def test_a_wait_packs_reads_back_and_refuses_damage(self):
+        wow = Wow()
+        r = wow.eval(r"""(function()
+            local P = ns.LogPack
+            local rec = P.PackQueue({ num = 2, t = 1000060, bg = "AB", w = 2460, est = 989, out = "miss", g = 2 }, 1000000)
+            local e = P.Unpack(rec, 1000000)
+            local none = P.Unpack(P.PackQueue({ num = 1, t = 5, bg = "WSG", w = 30 }, 0), 0)
+            return table.concat({ e.kind, e.bg, e.w, e.est, e.out, e.g, e.t, tostring(none.est), none.out, none.g,
+                tostring(P.Unpack(rec .. "0", 1000000) == nil), tostring(P.PackQueue({ num = 1, t = 5, bg = "ab", w = 1 }, 0) == nil) }, "|")
+        end)()""")
+        self.assertEqual(r, "Q|AB|2460|989|miss|2|1000060|nil|in|1|true|true")
+
+    def test_a_wait_goes_into_the_guilds_log_once_out_and_not_with_sharing_off(self):
+        wow = self.boot()
+        wow.run("ns.cfg.share = true")
+        wow.advance(15)
+        self.status(wow, "queued")
+        wow.advance(1500)
+        self.status(wow, "confirm")
+        wow.run("ns.S.inInstance = true")
+        self.status(wow, "active")
+        self.assertEqual(wow.eval("#ns.gdb.bgQOut"), 1)
+        wow.run("ns.S.inInstance = false ns.BattleShare.Flush()")
+        r = wow.eval(r"""(function() local out = {}
+            for _, c in ipairs(ns.Log.Circles("guild")) do
+                for _, o in ipairs(c.origins) do
+                    for _, e in ipairs(ns.LedgerCircle.Decoded(c, o)) do
+                        if e.kind == "Q" then out[#out + 1] = e.bg .. ":" .. e.w .. ":" .. e.out end
+                    end
+                end
+            end
+            return table.concat(out, " ") .. " waiting=" .. tostring(ns.gdb.bgQOut == nil) end)()""")
+        self.assertEqual(r, "AB:1500:in waiting=true")
+        off = self.boot()
+        off.run("ns.cfg.share = false ns.cfg.allyShare = false")
+        self.status(off, "queued")
+        off.advance(60)
+        self.status(off, "none", None)
+        self.assertEqual(off.eval("ns.gdb.bgQOut == nil"), True)
+        self.assertEqual(self.waits(off), "AB:60:989:left:1")
+
+    def test_the_record_shows_the_row_and_its_tooltip_in_every_view(self):
+        import book_render as B
+        wow = BattleShare().shared_book()
+        wow.run("dofile(%s)(ns)" % lua_str(str(Path(__file__).resolve().parent / "bg_queue_sample.lua")))
+        typ = B.Type("repo")
+        wow.run("ns.Chronicle.Open(false, 'battlegrounds')")
+        for view in ("nil", "'guild'", "'allies'"):
+            wow.run(f"ns.ChronBattle.SetCircle({view}) ns.ChronBattle.Turn(1) ns.Chron.Render()")
+            _, painter = B.render_book(wow, typ)
+            self.assertIsNone(wow.H.errors, view)
+            texts = " ".join(r["text"] for r in painter.records if r["kind"] == "text")
+            flat = texts.upper().replace(" ", "")   # small caps are letter-spaced
+            for label in ("AVERAGEWAIT", "AVERAGEESTIMATE", "QUICKESTHOURS"):
+                self.assertIn(label, flat, view)
+            wow.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, (t:gsub('|T.-|t ', ''))) end "
+                    "GameTooltip.AddDoubleLine = function(self, a, b) table.insert(__H.tip, a .. '|' .. b) end")
+            wow.run("local h = ns.ChronBattle.P1.qHot h:GetScript('OnEnter')(h)")
+            tip = wow.eval("table.concat(__H.tip, ' / ')")
+            self.assertIn("The game's average estimate", tip, view)
+            self.assertIn("Night (12 AM", tip, view)
+        g = wow.eval("""(function() ns.BattleStats.circle = "guild" local n = #ns.BattleStats.Waits()
+            ns.BattleStats.circle = nil return n .. " " .. #ns.BattleStats.Waits() end)()""")
+        mine, solo = map(int, g.split(" "))
+        self.assertGreater(mine, solo)
+
+
 class BookSounds(unittest.TestCase):
     """The book's sounds (3.9.0, Joe 2026-12-17: direction C, the scribe's
     desk): every moment plays its own kit from Book.SOUNDS through

@@ -40,6 +40,14 @@
 -- within P.MATCH_MAX characters so one message carries it: enemies are
 -- left off to fit. 3.8.6 keeps, relays and leaves it out of its counts.
 --
+-- Version 4 (3.11, P.QUEUE): a battleground queue's wait, yours alone
+-- (Queue.lua, BattleShare.lua): dt is when you joined. Then the
+-- battleground's key (a string), the wait in seconds (until the call came,
+-- or until you left), the game's estimate when you joined + 1 (0 none),
+-- how it ended (0 went in, 1 missed the call, 2 left the queue) and the
+-- group's size (1 alone). 3.8.6 to 3.10 keep, relay and leave it out of
+-- their counts, as every version they don't know.
+--
 -- A people entry: ver, name, class (0 unknown), race, guild.
 -- A fold: len, fold version, then the totals (P.PackFold).
 local ADDON, ns = ...
@@ -55,7 +63,9 @@ P.EV, P.PEOPLE, P.FOLD = 1, 1, 1 -- format versions written by this release
 P.WILDS = 2                        -- the wilds event's version (3.9.0)
 P.MATCH = 3                        -- a battleground match summary's version (3.9.0)
 P.MATCH_MAX = 140                  -- its most characters: one log message, base 64, carries it
-P.MATCH_FOES = 6                   -- enemies a summary names at most
+P.MATCH_FOES = 6
+P.QUEUE = 4                        -- a battleground queue's wait (3.11)
+P.QUEUE_MAX = 4 * 3600             -- the longest wait (and estimate) a record carries                   -- enemies a summary names at most
 P.TOP = 50                         -- exact per-enemy counts kept in a fold
 P.CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 P.FEATS = { "grudge", "nemesis", "payback", "guardian", "clutch", "outnum", "underdog", "comeback",
@@ -257,6 +267,31 @@ local function UnpackMatch(rec, k, e)
     return e
 end
 
+-- A queue's wait (3.11): e = { num, t (joined), bg, w, est, out, g }.
+local OUT_I = { ["in"] = 0, miss = 1, left = 2 }
+local OUT_OF = { [0] = "in", "miss", "left" }
+function P.PackQueue(e, session)
+    if type(e.bg) ~= "string" or not e.bg:match("^%u%u?%u?%u?$") then return nil end
+    local w = math.min(math.max(0, floor(tonumber(e.w) or 0)), P.QUEUE_MAX)
+    local est = tonumber(e.est)
+    est = est and est > 0 and math.min(floor(est), P.QUEUE_MAX) + 1 or 0
+    local body = P.U(P.QUEUE) .. P.U(e.num) .. P.S((e.t or session) - session) .. P.Str(e.bg) .. P.U(w) .. P.U(est)
+        .. P.U(OUT_I[e.out or "in"] or 0) .. P.U(math.min(math.max(1, floor(tonumber(e.g) or 1)), 40))
+    return P.U(#body) .. body
+end
+
+local function UnpackQueue(rec, k, e)
+    local bg, w, est, out, g
+    bg, k = P.RStr(rec, k) if not bg or not bg:match("^%u%u?%u?%u?$") then return nil end
+    w, k = P.RU(rec, k) if not w or w > P.QUEUE_MAX then return nil end
+    est, k = P.RU(rec, k) if not est or est > P.QUEUE_MAX + 1 then return nil end
+    out, k = P.RU(rec, k) if not out or out > 2 then return nil end
+    g, k = P.RU(rec, k) if not g or g < 1 or g > 40 then return nil end
+    if k ~= #rec + 1 then return nil end
+    e.kind, e.bg, e.w, e.est, e.out, e.g = "Q", bg, w, est > 0 and est - 1 or nil, OUT_OF[out], g
+    return e
+end
+
 -- The record starting at s[i]: its text, ver, num, dt and the next
 -- position, or nil when it's cut or malformed.
 function P.Head(s, i)
@@ -281,6 +316,7 @@ function P.Unpack(rec, session)
     local e = { num = num, t = session + dt, ver = ver }
     if ver == P.WILDS then return UnpackWilds(rec, k, e) end
     if ver == P.MATCH then return UnpackMatch(rec, k, e) end
+    if ver == P.QUEUE then return UnpackQueue(rec, k, e) end
     if ver ~= 1 then e.unknown = true return e end
     local f = {}
     for n = 1, 8 do

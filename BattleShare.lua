@@ -35,6 +35,8 @@ local BS = {
     KEEP = 50,        -- a member's matches kept per battleground, as your own (Battle.KEEP)
     MEMBERS = 150,    -- members kept; the longest unheard go first
     OUT = 8,          -- summaries waiting to leave an instance
+    QKEEP = 200,      -- a member's queue waits kept (3.11), as your own (Queue.KEEP)
+    QOUT = 20,        -- queue waits waiting to leave an instance
 }
 ns.BattleShare = BS
 local stats = { queued = 0, minted = 0, allies = 0, taken = 0, dropped = 0 }
@@ -96,9 +98,15 @@ end
 
 -- Everything waiting, minted into the log once out of an instance.
 function BS.Flush()
+    if ns.S and ns.S.inInstance then return 0 end
+    -- queue waits (3.11): into the log, never whispered live (they're small news)
+    local qout = gdb and gdb.bgQOut
+    if type(qout) == "table" and #qout > 0 then
+        gdb.bgQOut = nil
+        for _, f in ipairs(qout) do if Log().Mint("Q", f) then stats.minted = stats.minted + 1 end end
+    end
     local out = gdb and gdb.bgOut
     if type(out) ~= "table" or #out == 0 then return 0 end
-    if ns.S and ns.S.inInstance then return 0 end
     local L, n = Log(), 0
     gdb.bgOut = nil
     for _, f in ipairs(out) do
@@ -124,6 +132,20 @@ function BS.Queue(m, foes)
     local out = gdb.bgOut
     out[#out + 1] = BS.Summary(m, foes)
     while #out > BS.OUT do table.remove(out, 1) end
+    stats.queued = stats.queued + 1
+    return BS.Flush()
+end
+
+-- A queue's wait (3.11, Queue.lua): it waits for the way out like a
+-- summary (the call usually takes you into the battleground), then goes
+-- into the log. Nothing is kept or sent with both sharing switches off.
+function BS.QueueWait(q)
+    if not (gdb and q and q.bg and q.at and q.w) then return end
+    if not (Log() and Log().On and Log().On()) then return end
+    gdb.bgQOut = type(gdb.bgQOut) == "table" and gdb.bgQOut or {}
+    local out = gdb.bgQOut
+    out[#out + 1] = { t = q.at, bg = q.bg, w = q.w, est = q.est, out = q.out, g = q.g }
+    while #out > BS.QOUT do table.remove(out, 1) end
     stats.queued = stats.queued + 1
     return BS.Flush()
 end
@@ -157,14 +179,30 @@ local function AsMatch(e, realm)
     return m
 end
 
-local function Take(S, circle, o, e)
-    if not (Battle.BY[e.bg] or e.bg:match("^%u+$")) then stats.dropped = stats.dropped + 1 return end
+local function Member(S, circle, o, e)
     local key = Norm(o.name)
     local p = S[key]
     if not p then p = { n = o.name, matches = {}, circ = {} } S[key] = p end
     p.n, p.c = o.name, e.cls or o.cls or p.c
     p.circ[circle] = true
     p.heard = math.max(p.heard or 0, e.t or 0)
+    return p
+end
+
+-- A shared queue wait (3.11) as Queue.lua keeps one, newest BS.QKEEP.
+local function TakeWait(S, circle, o, e)
+    local p = Member(S, circle, o, e)
+    p.queue = type(p.queue) == "table" and p.queue or {}
+    for _, q in ipairs(p.queue) do if q.at == e.t and q.bg == e.bg then return end end
+    p.queue[#p.queue + 1] = { bg = e.bg, at = e.t, w = e.w, est = e.est, out = e.out, g = e.g }
+    table.sort(p.queue, function(a, b) return a.at < b.at end)
+    while #p.queue > BS.QKEEP do table.remove(p.queue, 1) end
+    stats.taken = stats.taken + 1
+end
+
+local function Take(S, circle, o, e)
+    if not (Battle.BY[e.bg] or e.bg:match("^%u+$")) then stats.dropped = stats.dropped + 1 return end
+    local p = Member(S, circle, o, e)
     for _, m in ipairs(p.matches) do
         if m.at == e.t and m.bg == e.bg then return end
     end
@@ -195,7 +233,9 @@ function BS.Harvest()
                     local k = c.id .. "\1" .. o.key
                     if seen[k] ~= o.changes then
                         seen[k] = o.changes
-                        for _, e in ipairs(LC.Decoded(c, o)) do if e.kind == "B" then Take(S, c.id, o, e) end end
+                        for _, e in ipairs(LC.Decoded(c, o)) do
+                            if e.kind == "B" then Take(S, c.id, o, e) elseif e.kind == "Q" then TakeWait(S, c.id, o, e) end
+                        end
                     end
                 end
             end
@@ -216,8 +256,8 @@ function BS.Harvest()
     end
 end
 
--- The members of a view ("guild", "allies", "all") who shared a match:
--- { { n, c, matches }, ... }, by name. The guild's: the roster's members.
+-- The members of a view ("guild", "allies", "all") who shared a match or
+-- a queue's wait (3.11): { { n, c, matches, queue }, ... }, by name. The guild's: the roster's members.
 function BS.Members(view)
     local L = Log()
     local ids = {}
@@ -237,7 +277,7 @@ function BS.Members(view)
                 if not (R and R.Known) or R.Known(p.n) ~= false then ok = true end
             end
         end
-        if ok and #p.matches > 0 then out[#out + 1] = p end
+        if ok and (#p.matches > 0 or (type(p.queue) == "table" and #p.queue > 0)) then out[#out + 1] = p end
     end
     table.sort(out, function(a, b) return a.n < b.n end)
     return out

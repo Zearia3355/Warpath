@@ -97,7 +97,7 @@ local function OwnIn(view)
             local ok = key == me
             if not ok and (view == "guild" or view == "all") and inGuild[Norm(key)] then ok = true end
             if not ok and (view == "allies" or view == "all") and alts then ok = true end
-            if ok then out[#out + 1] = { who = key, c = b.class, matches = b.matches, mine = true } end
+            if ok then out[#out + 1] = { who = key, c = b.class, matches = b.matches, mine = true, queue = b.queue } end
         end
     end
     return out
@@ -108,7 +108,7 @@ function Stats.CircleStores(view)
     view = view or Stats.circle
     local out = OwnIn(view)
     if ns.BattleShare then
-        for _, p in ipairs(ns.BattleShare.Members(view)) do out[#out + 1] = { who = p.n, c = p.c, matches = p.matches } end
+        for _, p in ipairs(ns.BattleShare.Members(view)) do out[#out + 1] = { who = p.n, c = p.c, matches = p.matches, queue = p.queue } end
     end
     return out
 end
@@ -576,6 +576,79 @@ function Stats.All()
         end
     end
     return s
+end
+
+---------------------------------------------------------------------------
+-- Queue times (3.11): every battleground queue joined, kept per character
+-- as b.queue (Queue.lua): { bg, at (when you joined), w (seconds until it
+-- was answered: the call came, or you left), est (the game's guess, s),
+-- out ("in": went in, "miss": the call came and went, "left": you left the
+-- queue), g (group size, 1 alone) }. A circle's come from their summaries.
+---------------------------------------------------------------------------
+
+-- Every wait in scope, in no order. In a circle a group's queue (the same
+-- battleground, joined within the TOGETHER window) counts once.
+function Stats.Waits()
+    local out = {}
+    if Stats.circle then
+        local seen = {}
+        for _, st in ipairs(Stats.CircleStores()) do
+            for _, q in ipairs(type(st.queue) == "table" and st.queue or {}) do
+                local k = q.bg .. ":" .. math.floor((q.at or 0) / Stats.TOGETHER)
+                if (q.g or 1) <= 1 or not seen[k] then seen[k] = true out[#out + 1] = q end
+            end
+        end
+        return out
+    end
+    for _, b in ipairs(Stats.Stores()) do
+        for _, q in ipairs(type(b.queue) == "table" and b.queue or {}) do out[#out + 1] = q end
+    end
+    return out
+end
+
+-- The sums the Record shows: n (queues), avg (wait until the call),
+-- est (the game's guess, on the same queues), long, secs (all time
+-- queued, left queues too), blocks[1..4] (six-hour blocks by the hour you
+-- joined: n, sum), best (the block with the shortest average, two waits
+-- or more), fields (per battleground: key, name, n, sum), went, miss,
+-- left, leftSecs.
+function Stats.QueueSum(list)
+    local Q = { n = 0, sum = 0, secs = 0, went = 0, miss = 0, left = 0, leftSecs = 0, blocks = {}, fields = {} }
+    for i = 1, 4 do Q.blocks[i] = { n = 0, sum = 0 } end
+    local es, en, by = 0, 0, {}
+    for _, q in ipairs(list or {}) do
+        local w = tonumber(q.w)
+        if w and w >= 0 then
+            Q.n = Q.n + 1
+            Q.secs = Q.secs + w
+            if q.out == "left" then
+                Q.left, Q.leftSecs = Q.left + 1, Q.leftSecs + w
+            else
+                if q.out == "miss" then Q.miss = Q.miss + 1 else Q.went = Q.went + 1 end
+                Q.sum = Q.sum + w
+                Q.long = math.max(Q.long or 0, w)
+                if q.est and q.est > 0 then es, en = es + q.est, en + 1 end
+                local b = Q.blocks[math.floor(tonumber(date("%H", q.at)) / 6) + 1]
+                b.n, b.sum = b.n + 1, b.sum + w
+                local f = by[q.bg]
+                if not f then
+                    local F = Battle.BY and Battle.BY[q.bg]
+                    f = { key = q.bg, name = F and F.name or q.bg, n = 0, sum = 0 }
+                    by[q.bg] = f
+                    Q.fields[#Q.fields + 1] = f
+                end
+                f.n, f.sum = f.n + 1, f.sum + w
+            end
+        end
+    end
+    local popped = Q.went + Q.miss
+    Q.avg = popped > 0 and Q.sum / popped or nil
+    Q.est = en > 0 and es / en or nil
+    for i, b in ipairs(Q.blocks) do
+        if b.n >= 2 and (not Q.best or b.sum / b.n < Q.blocks[Q.best].sum / Q.blocks[Q.best].n) then Q.best = i end
+    end
+    table.sort(Q.fields, function(a, b) return a.n > b.n end)
+    return Q
 end
 
 -- A "sitting": matches with under an hour between one's end and the next's start.

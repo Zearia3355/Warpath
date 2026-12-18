@@ -816,6 +816,19 @@ local function Build1(F)
     P1.fresh = { Str(L, "gari", 15, FADED), Str(L, "gari", 15, FADED) }
     P1.glance, P1.bests = {}, {}
     for i = 1, 12 do P1.glance[i] = BG.Tile(RL) end
+    -- queue times (3.11, Joe 2026-12-18: "track average queue time for BGs
+    -- ... and just generally queue time stats", a section on The Record):
+    -- a fourth row under a hairline, its detail on hover
+    P1.queue = {}
+    for i = 1, 3 do P1.queue[i] = BG.Tile(RL) end
+    P1.qRule = Book.Solid(RL, "OVERLAY", FADED, 0.5)
+    P1.qHot = LG.Hot(RL)
+    -- the detail opens below the row: above it, it would run off the screen's top
+    P1.qHot:SetScript("OnEnter", function(self)
+        Book.Tip.Open(self, "ANCHOR_BOTTOM")
+        BG.QueueTip()
+        GameTooltip:Show()
+    end)
     P1.bestCtx = {}
     for i = 1, 4 do
         P1.bests[i] = BG.Tile(RL)
@@ -831,7 +844,7 @@ local function Build1(F)
     P1.bestCard = BG.Card(RL)
     P1.acqSub, P1.noteSub, P1.lauSub = BG.Card(RL), BG.Card(RL), BG.Card(RL)
     P1.glanceCard = BG.Card(RL)
-    for i = 1, 3 do
+    for i = 1, BG.ACQ do
         P1.acq[i] = { name = Book.Bold(Str(RL, "friz", 13, INK)), what = Str(RL, "gari", 14, FADED), line = Str(RL, "gari", 13, FADED),
             side = Str(RL, "friz", 12, FADED) }
         local hot = LG.Hot(RL, nil, function(self) if self.m then BG.OpenMatch(self.m) end end)
@@ -1067,6 +1080,52 @@ end
 -- empty page, kept for BGs too): what the record will hold, in two lines.
 BG.FRESH = { "Your first battleground match begins this record:", "your score, best matches, laurels and old foes." }
 
+-- Old acquaintances shown on The Record: two (three before 3.11; the queue
+-- row took the third's room)
+BG.ACQ = 2
+
+-- The day in four blocks of six hours, by the hour you joined the queue:
+-- the tooltip's name, the tile's short form.
+-- the row's three columns: wider than the grid's four, for the hours'
+-- "12 AM - 6 AM" (time queued is in the tooltip)
+BG.QXS = { 0, 112, 250 }
+BG.QBLOCKS = { { "Night (12 AM \226\128\147 6 AM)", "12 AM \226\128\147 6 AM" }, { "Morning (6 AM \226\128\147 12 PM)", "6 AM \226\128\147 12 PM" },
+    { "Afternoon (12 PM \226\128\147 6 PM)", "12 PM \226\128\147 6 PM" }, { "Evening (6 PM \226\128\147 12 AM)", "6 PM \226\128\147 12 AM" } }
+
+-- The queue row's tooltip: every figure the row sums up.
+function BG.QueueTip()
+    local Q = P1 and P1.qHot.Q
+    local T = Book.Tip
+    T.Title("Waiting to get in")
+    local W = BG.Words()
+    if not Q or Q.n == 0 then
+        T.Note(W and "No queue shared here yet." or "Every battleground queue you join is timed from this version on.", true)
+        return
+    end
+    T.Note(("%s, %s"):format(W and W.Who or "Yours", Plural(Q.n, "queue", "queues")))
+    T.Rule()
+    T.Fig("Average wait", BG.Mins(Q.avg))
+    if Q.est then T.Fig("The game's average estimate", BG.Mins(Q.est)) end
+    if Q.long then T.Fig("Longest", BG.Mins(Q.long)) end
+    if Q.secs > 0 then T.Fig("Time queued", BG.Hours(Q.secs)) end
+    T.Rule()
+    T.Head("By time of day")
+    for i, b in ipairs(BG.QBLOCKS) do
+        local e = Q.blocks[i]
+        T.Fig(b[1], e.n > 0 and BG.Mins(e.sum / e.n) or "\226\128\147", i == Q.best and BG.GOOD_TIP or nil)
+    end
+    if #Q.fields > 1 or (Q.fields[1] and Q.fields[1].key ~= "AB") then
+        T.Rule()
+        T.Head("By battleground")
+        for _, f in ipairs(Q.fields) do T.Fig(f.name, BG.Mins(f.sum / f.n)) end
+    end
+    T.Rule()
+    T.Fig("Went in", tostring(Q.went))
+    if Q.miss > 0 then T.Fig("Missed the call", tostring(Q.miss)) end
+    if Q.left > 0 then T.Fig("Left the queue", ("%d (after %s on average)"):format(Q.left, BG.Mins(Q.leftSecs / Q.left))) end
+end
+BG.GOOD_TIP = { 0.1, 1, 0.1 }
+
 local function Render1(F)
     local all = Stats.All()
     local kick = all.n == 0 and "no match on record yet" or ("%s \194\183 won %d \194\183 lost %d \194\183 %s \194\183 since %s"):format(
@@ -1108,6 +1167,18 @@ local function Render1(F)
         { "TIME IN BGS", BG.Hours(T.secs) },
     }, gl.x0, gl.top + 24, 4, gl.xs, gl.step)
     local y = gl.top + 24 + 2 * gl.step + 36
+    -- queue times: the fourth row, set off by a hairline (3.11)
+    local Q = Stats.QueueSum(Stats.Waits())
+    local qy = y + 14
+    Book.Box(P1.qRule, gl.x0, qy - 17, G1.x1, qy - 16)
+    local function M_(s) return s and BG.Mins(s) or nil end
+    BG.Tiles(P1.queue, {
+        { "AVERAGE WAIT", M_(Q.avg) }, { "AVERAGE ESTIMATE", M_(Q.est) },
+        { "QUICKEST HOURS", Q.best and BG.QBLOCKS[Q.best][2] or nil },
+    }, gl.x0, qy, 3, BG.QXS, gl.step)
+    Book.Box(P1.qHot, gl.x0 - 4, qy - 6, G1.x1, qy + 40)
+    P1.qHot.Q = Q
+    y = qy + 36
     P1.glanceCard:Close(y)
     -- your best single match at each
     y = y + 8
@@ -1189,7 +1260,7 @@ local function Render1(F)
     y = y + 50
     local mine = (UnitFactionGroup and UnitFactionGroup("player")) or ns.faction
     state.acqSide = state.acqSide or (mine == "Alliance" and "Horde" or "Alliance")
-    local acq = Stats.Acquaintances(3, state.acqSide)
+    local acq = Stats.Acquaintances(BG.ACQ, state.acqSide)
     for i, r in ipairs(P1.acq) do
         local e = acq[i]
         if e then
