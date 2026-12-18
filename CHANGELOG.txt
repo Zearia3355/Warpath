@@ -1,7 +1,7 @@
 Warpath changelog
 
 =====================================================================
-3.10.0-beta5 (test build, not released)
+3.10.0-beta6 (test build, not released)
 =====================================================================
 
 Includes 3.9.0 and 3.9.1.
@@ -68,6 +68,8 @@ the foot of the book keep your pick when you change tabs.
 
 beta5: the Warpath page's list no longer runs into the map picture,
 and the Ledger contents' first letter clears its heading.
+
+beta6: no plate floating beside the closed cover.
 
 =====================================================================
 3.9.1-test3 (test build, not released)
