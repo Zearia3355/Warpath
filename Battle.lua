@@ -307,7 +307,20 @@ local function Columns()
     return out
 end
 
-local function Winner()
+-- The match is over: PVP_MATCH_COMPLETE came, or the match state is past
+-- the fighting (Enum.PvPMatchState: 3 engaged, 4 post-round, 5 complete).
+local function Over(L)
+    if L and L.complete then return true end
+    local st = Num(Safe(C_PvP and C_PvP.GetActiveMatchState))
+    return st ~= nil and st >= 4
+end
+
+-- The winner, only once the match is over. Mid-match this client answers
+-- 0 (Horde) to GetActiveMatchWinner: Joe's 3.9.0 Arathi loss (2026-12-18,
+-- 980 to 2,000) was read as a Horde win when a /reload mid-match ran
+-- Leaving, and that stale winner was kept to the end.
+local function Winner(L)
+    if not Over(L) then return nil end
     local w = Num(Safe(C_PvP and C_PvP.GetActiveMatchWinner))
     if w == nil then w = Num(Safe(GetBattlefieldWinner)) end
     if w == 0 then return "Horde" elseif w == 1 then return "Alliance" end
@@ -480,7 +493,7 @@ end
 -- after the end), the second filling what the first missed.
 local function ReadEnd()
     if not live then return end
-    live.winner = live.winner or Winner()
+    live.winner = live.winner or Winner(live)
     live.len = live.len or Num(Safe(C_PvP and C_PvP.GetActiveMatchDuration))
     if live.len == 0 then live.len = nil end
     local rows = MergeRows(live.rows, Rows())
@@ -507,7 +520,8 @@ function Battle.Leaving()
         local rows = MergeRows(live.rows, Rows())
         if #rows > 0 then live.rows = rows end
     end
-    if not live.winner then live.winner = Winner() end
+    -- (a /reload also leaves the world: Winner() is nil until the end)
+    if not live.winner then live.winner = Winner(live) end
 end
 
 ---------------------------------------------------------------------------
@@ -524,7 +538,15 @@ local function Record(L)
         len = L.len or ((L.complete or L.left or L.seen or L.at) - (L.gates or L.at)),
         -- when it ended or you left (the replay's span is at .. over)
         over = L.complete or L.left or L.seen }
-    if L.winner then m.res = L.winner == L.side and "won" or "lost" elseif not L.ended then m.res = "left" end
+    local winner = L.winner
+    -- the final score settles it when one side reached the top (Arathi's
+    -- 2,000): a winner that disagrees with it was misread
+    local sc = L.score
+    if sc and sc[1] and sc[2] and sc[3] and sc[3] > 0 and (sc[1] >= sc[3]) ~= (sc[2] >= sc[3]) then
+        local other = L.side == "Horde" and "Alliance" or "Horde"
+        winner = sc[1] >= sc[3] and L.side or other
+    end
+    if winner then m.res = winner == L.side and "won" or "lost" elseif not L.ended then m.res = "left" end
     local own
     for _, r in ipairs(L.rows or {}) do if r.me then own = r end end
     if own then
@@ -696,6 +718,84 @@ local function Finish()
 end
 Battle.Finish = Finish
 
+-- 3.9.1, once per account: matches 3.9.0 kept as won although the other
+-- side reached the top score (a /reload mid-match read the winner too
+-- early). Each becomes lost; the totals, streaks and laurels follow. Only
+-- Arathi, whose top is known (2,000); a match ended on time is left alone.
+-- Not mended: enemies' "won against" counts (bgFoes) and matches already
+-- shared with the guild.
+local TOP = { AB = 2000 }
+function Battle.Mend391()
+    if not gdb or gdb.bgMend391 then return end
+    gdb.bgMend391 = true
+    local L = ns.Laurels
+    for _, b in pairs(type(gdb.bgChars) == "table" and gdb.bgChars or {}) do
+        local touched = {}
+        for _, m in ipairs(type(b) == "table" and type(b.matches) == "table" and b.matches or {}) do
+            local top, sc = TOP[m.bg], m.score
+            if m.res == "won" and top and type(sc) == "table" and type(sc[1]) == "number" and type(sc[2]) == "number"
+                and sc[2] >= top and sc[1] < top then
+                m.res, m.mended = "lost", "3.9.1"
+                touched[m.bg] = true
+                local t = b.totals and b.totals[m.bg]
+                if t then t.w, t.l = math.max(0, (t.w or 0) - 1), (t.l or 0) + 1 end
+                -- its laurels, weighed again: drop the ones a loss doesn't earn, add the ones it does
+                if L and L.For then
+                    local had = {}
+                    for _, k in ipairs(m.laurels or {}) do had[k] = true end
+                    local got = {}
+                    for _, l in ipairs(L.For(m.bg)) do
+                        if l.f then
+                            local slot = m.bg .. ":" .. l.key
+                            local now = l.f(m) and not (l.place and m.place == nil) and true or false
+                            local e = b.laurels and b.laurels[slot]
+                            if had[l.key] and not now and e then
+                                e.n = (e.n or 1) - 1
+                                if e.n <= 0 then b.laurels[slot] = nil end
+                            elseif now and not had[l.key] and b.laurels then
+                                e = e or { first = m.at, n = 0 }
+                                e.n, e.last = e.n + 1, math.max(e.last or 0, m.at or 0)
+                                b.laurels[slot] = e
+                            end
+                            if now then got[#got + 1] = l.key end
+                        elseif had[l.key] then
+                            got[#got + 1] = l.key
+                        end
+                    end
+                    m.laurels = #got > 0 and got or nil
+                end
+            end
+        end
+        for bg in pairs(touched) do
+            local t = b.totals and b.totals[bg]
+            if t then
+                -- the streaks again, from the matches kept (oldest first)
+                local run, best, kept = 0, 0, 0
+                for _, m in ipairs(b.matches) do
+                    if m.bg == bg then
+                        kept = kept + 1
+                        if m.res == "won" then run = run + 1 best = math.max(best, run)
+                        elseif m.res == "lost" then run = 0 end
+                    end
+                end
+                t.streak = run
+                -- the best only when every match is still kept (trimming forgets older runs)
+                if kept >= (t.n or 0) then t.best = best end
+                -- standing laurels that no longer stand (First victory, Unbroken)
+                for _, l in ipairs(L and L.For and L.For(bg) or {}) do
+                    local slot = bg .. ":" .. l.key
+                    local e = b.laurels and b.laurels[slot]
+                    if l.s and e then
+                        local step = L.Step(l, t)
+                        if step == 0 then b.laurels[slot] = nil
+                        elseif (e.step or 0) > step then e.step = step end
+                    end
+                end
+            end
+        end
+    end
+end
+
 ---------------------------------------------------------------------------
 -- Entering and leaving
 ---------------------------------------------------------------------------
@@ -705,6 +805,8 @@ local leaving   -- a timer that finishes the match once you're out
 function Battle.Entered()
     local b = Store()
     if not b then return end
+    local okM, errM = pcall(Battle.Mend391)
+    if not okM then ns.Print("couldn't check old battleground results: " .. tostring(errM)) end
     live = b.live
     local bg = Here()
     if not bg then
@@ -731,9 +833,13 @@ function Battle.Entered()
         local same = live.bg == bg and not live.ended and Now() - (live.seen or live.at) < 1800
             and not (rt and live.runtime and rt + 5000 < live.runtime)
         if same then
-            -- a /reload, a disconnect or a crash: carry on, marked
+            -- a /reload, a disconnect or a crash: carry on, marked. Leaving
+            -- ran on the way out, so its time and any winner it read before
+            -- the end (3.9.0 kept a mid-match one) are dropped.
             live.partial = true
             live.seen = Now()
+            live.left = nil
+            if not live.complete then live.winner = nil end
             StartTicker()
             return
         end

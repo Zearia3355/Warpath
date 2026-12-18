@@ -344,7 +344,7 @@ local function LayOne(m)
     local ok = m and m.tl and #m.tl > 0
     P.replay.why = not ok and (m and (m.shared and not m.mine
         and "Only your own matches can be replayed: a shared match carries its figures, not the battle's timeline."
-        or "This match was kept before replays were recorded. Matches from now on can be replayed.")
+        or "Battleground matches can't be replayed yet. Replays come in a later version.")
         or "No match to replay yet.") or nil
     if ok then P.replay:Enable() else P.replay:Disable() end
 end
@@ -650,7 +650,7 @@ local function Render(F)
     local m = P.shown
     -- (S7: the longer kickers ran under Replay and Share; the greyed Replay says why on hover)
     P.mhead:Set("The Matches", m and not (m.tl and #m.tl > 0) and (m.shared and not m.mine and "shared, no replay"
-        or "no replay kept") or nil)
+        or "no replays yet") or nil)
     LayShelf()
     LayRep()
 end

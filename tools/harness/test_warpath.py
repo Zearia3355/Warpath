@@ -10296,7 +10296,7 @@ class Battlegrounds(unittest.TestCase):
         wow.fire("CHAT_MSG_BG_SYSTEM_" + side.upper(), text, "", "", "", "")
 
     def match(self, wow, won=True, me_takes=("Farm",), defend=None, die_at=("Blacksmith",), score=None,
-              rows_extra=(), a=None, d=None, leave_early=False, shown_side=None):
+              rows_extra=(), a=None, d=None, leave_early=False, shown_side=None, reload=False):
         """One Arathi match on Lethality (Horde), in the probe3 log's own words."""
         self.enter(wow)
         wow.advance(30)
@@ -10328,6 +10328,12 @@ class Battlegrounds(unittest.TestCase):
             wow.advance(30)
         wow.run(f"__AB.A, __AB.Hd = 900, 400")
         wow.advance(10)
+        if reload:
+            # a /reload mid-match: the world is left and entered again inside
+            wow.fire("PLAYER_LEAVING_WORLD")
+            wow.advance(10)
+            wow.fire("PLAYER_ENTERING_WORLD", False, True)
+            wow.advance(10)
         mine, theirs = score or ((2000, 1740) if won else (1740, 2000))
         wow.run(f"__AB.A, __AB.Hd = {theirs}, {mine}")   # left: the Alliance; Lethality is Horde
         if a is None:
@@ -10465,6 +10471,78 @@ class Battlegrounds(unittest.TestCase):
         self.assertTrue(wow2.eval("ns.Battle.State().partial"))
         self.assertEqual(wow2.eval("ns.Battle.State().place.FA.t"), 1)
         self.assertIsNone(wow2.H.errors)
+
+    # 3.9.1: Joe's Arathi loss (980 to 2,000, 2026-12-18) was kept as a win.
+    # On this client GetActiveMatchWinner answers 0 (Horde) until the end;
+    # his /reload mid-match ran Leaving, which read it, and the stale winner
+    # was kept at the end.
+    REAL_WINNER = "C_PvP.GetActiveMatchWinner = function() if __AB.ended then return __AB.winner end return 0 end"
+
+    def test_a_reload_mid_match_does_not_read_the_winner_early(self):
+        wow = self.boot()
+        wow.run(self.REAL_WINNER)
+        self.match(wow, won=False, reload=True)
+        self.assertIsNone(wow.H.errors)
+        m = self.last(wow)
+        self.assertEqual(m.res, "lost")
+        self.assertTrue(m.partial)
+        t = wow.eval("ns.Battle.Store().totals.AB")
+        self.assertEqual((t.n, t.w, t.l), (1, 0, 1))
+        self.match(wow, won=True, reload=True)
+        self.assertEqual(self.last(wow).res, "won")
+
+    def test_the_winner_is_never_read_mid_match(self):
+        wow = self.boot()
+        wow.run(self.REAL_WINNER)
+        self.enter(wow)
+        wow.run("__AB.state = 3")
+        wow.advance(30)
+        wow.fire("PLAYER_LEAVING_WORLD")
+        self.assertIsNone(wow.eval("ns.Battle.State().winner"))
+
+    def test_a_winner_that_disagrees_with_the_final_score_is_overruled(self):
+        # whatever the winner call said, the side at 2,000 won
+        wow = self.boot()
+        wow.run("C_PvP.GetActiveMatchWinner = function() return __AB.ended and 0 or nil end "
+                "GetBattlefieldWinner = C_PvP.GetActiveMatchWinner")
+        self.match(wow, won=False)
+        self.assertEqual(self.last(wow).res, "lost")
+
+    def test_391_mends_a_loss_kept_as_a_win(self):
+        wow = self.boot()
+        wow.run(self.REAL_WINNER)
+        self.match(wow, won=True)
+        self.match(wow, won=True)
+        self.match(wow, won=True)
+        # what 3.9.0 left behind: the last match a loss kept as a win
+        wow.run("""
+            local b = ns.Battle.Store()
+            local m = b.matches[#b.matches]
+            m.score = { 980, 2000 } m.behind = 1020 m.d = 2
+            m.laurels = { "odds", "banner" }
+            b.laurels["AB:odds"] = { first = m.at, last = m.at, n = 1 }
+            WarpathGlobal.bgMend391 = nil
+        """)
+        self.assertEqual(wow.eval("ns.Battle.Store().totals.AB.w"), 3)
+        wow.run("ns.Battle.Mend391()")
+        self.assertIsNone(wow.H.errors)
+        b = wow.eval("ns.Battle.Store()")
+        m = wow.eval("(function() local m = ns.Battle.Store().matches return m[#m] end)()")
+        self.assertEqual(m.res, "lost")
+        self.assertEqual(m.mended, "3.9.1")
+        self.assertEqual(wow.eval("ns.Battle.Store().matches[1].res"), "won")   # a real win is left alone
+        t = b.totals.AB
+        self.assertEqual((t.n, t.w, t.l, t.streak, t.best), (3, 2, 1, 0, 2))
+        self.assertIsNone(b.laurels["AB:odds"])                 # Against the odds: a loss doesn't earn it
+        self.assertEqual(b.laurels["AB:bitter"].n, 1)           # To the bitter end: it does
+        lau = [m.laurels[i] for i in range(1, len(m.laurels) + 1)]
+        self.assertIn("banner", lau)
+        self.assertIn("bitter", lau)
+        self.assertNotIn("odds", lau)
+        self.assertTrue(wow.eval("WarpathGlobal.bgMend391"))
+        # once only
+        wow.run("ns.Battle.Store().matches[1].score = { 900, 2000 } ns.Battle.Mend391()")
+        self.assertEqual(wow.eval("ns.Battle.Store().matches[1].res"), "won")
 
     def test_other_battlegrounds_are_recorded_without_places(self):
         wow = self.boot()
@@ -10740,7 +10818,7 @@ class Battlegrounds(unittest.TestCase):
         self.assertEqual(wow.call(kb.GetText, kb), "1")
         rp = wow.eval(f"{P}.replay")
         self.assertFalse(wow.call(rp.IsEnabled, rp))
-        self.assertIn("before replays", wow.eval(f"{P}.replay.why"))
+        self.assertIn("replayed yet", wow.eval(f"{P}.replay.why"))
         self.assertIsNone(wow.H.errors)
 
     def test_base_positions_come_from_the_games_landmarks(self):
