@@ -80,4 +80,6 @@ Options.lua
 BgProbe.lua
 DeedProbe.lua
 Commands.lua
+Life.lua
+LifeProbe.lua
 Events.lua

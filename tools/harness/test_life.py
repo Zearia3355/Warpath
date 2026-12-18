@@ -1,0 +1,393 @@
+#!/usr/bin/env python3
+"""Life.lua: the silent life recorder (3.10). Seconds by activity, rows per
+level then per month of play, group time, companions, marks, and the size
+of a year of it.
+
+    python tools/harness/test_life.py
+"""
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import harness  # noqa: E402
+from test_log import serialise, save_char  # noqa: E402  (the client-style serialiser)
+
+STUBS = r'''
+local H = ...
+H.afk, H.taxi, H.rest, H.inst, H.grouped, H.party, H.pguild, H.fail = false, false, false, nil, false, {}, {}, nil
+UnitIsAFK = function(u) if H.fail == "afk" then error("hidden") end return u == "player" and H.afk end
+UnitOnTaxi = function(u) return u == "player" and H.taxi end
+IsResting = function() return H.rest end
+local baseInst = IsInInstance
+IsInInstance = function() if H.inst then return true, H.inst end return baseInst() end
+IsInGroup = function() return H.grouped end
+local baseName = UnitName
+UnitName = function(u) local p = H.party[u] if p then return p end return baseName(u) end
+local baseClass = UnitClass
+UnitClass = function(u) if H.party[u] then return "Mage", "MAGE" end return baseClass(u) end
+local baseGuild = GetGuildInfo
+GetGuildInfo = function(u) if H.party[u] then return H.pguild[u] end return baseGuild(u) end
+GetMaxPlayerLevel = function() return 60 end
+'''
+
+
+def new(level=20, saved=None):
+    w = harness.Wow(saved=saved, player={"level": level, "guild": "Blood Oath"})
+    w.lua.execute(STUBS, w.H)
+    w.login()
+    return w
+
+
+def row(w, i=None):
+    """A copy of row i (the open row by default): the open row is live."""
+    i = i if i is not None else w.eval("#ns.db.life.rows")
+    r = w.eval(f"ns.Life.Row({i})")
+    return Copy({k: r[k] for k in r.keys()})
+
+
+class Copy(dict):
+    __getattr__ = dict.get
+
+
+def secs(r, k):
+    return r.get(k) or 0
+
+
+def acts(r):
+    return sum(secs(r, k) for k in ("dead", "bg", "dg", "raid", "air", "idle", "town", "world"))
+
+
+class Life(unittest.TestCase):
+    def test_each_second_lands_in_exactly_one_activity(self):
+        w = new()
+        before = acts(row(w))
+        w.advance(100)
+        r = row(w)
+        self.assertEqual(acts(r) - before, 100)
+        self.assertEqual(r.lv, 20)
+        self.assertEqual(w.eval("type(ns.db.life.rows[1])"), "table")   # the open row stays a table
+
+    def test_precedence(self):
+        w = new()
+        H = w.H
+        # dead beats everything, then bg, dg, raid, air, idle, town, world
+        cases = [
+            (dict(dead=True, inst="pvp", taxi=True, afk=True, rest=True), "dead"),
+            (dict(inst="pvp", taxi=True, afk=True, rest=True), "bg"),
+            (dict(inst="party", afk=True), "dg"),
+            (dict(inst="raid", afk=True), "raid"),
+            (dict(taxi=True, afk=True, rest=True), "air"),
+            (dict(afk=True, rest=True), "idle"),
+            (dict(rest=True), "town"),
+            (dict(), "world"),
+        ]
+        for state, want in cases:
+            with self.subTest(want=want):
+                H.dead, H.inst, H.taxi, H.afk, H.rest = (state.get("dead", False), state.get("inst"),
+                                                          state.get("taxi", False), state.get("afk", False),
+                                                          state.get("rest", False))
+                b = row(w)
+                w.advance(10)
+                a = row(w)
+                changed = {k: secs(a, k) - secs(b, k) for k in ("dead", "bg", "dg", "raid", "air", "idle", "town", "world")}
+                self.assertEqual({k: v for k, v in changed.items() if v}, {want: 10})
+
+    def test_a_gap_over_five_seconds_is_skipped(self):
+        w = new()
+        w.advance(5)
+        b = acts(row(w))
+        # a 6 s loading screen: the clocks move on and no tick runs
+        w.run("__H.gt, __H.now = __H.gt + 6, __H.now + 6 for _, t in ipairs(__H.timers) do t.due = t.due + 6 end")
+        w.advance(1)              # the tick after it sees a 7 s gap
+        self.assertEqual(acts(row(w)), b)
+        w.advance(3)
+        self.assertEqual(acts(row(w)), b + 3)
+
+    def test_level_up_closes_one_row_and_opens_the_next(self):
+        w = new(level=20)
+        w.advance(30)
+        w.H.player.level = 21
+        w.fire("PLAYER_LEVEL_UP", 21)
+        w.advance(20)
+        self.assertEqual(w.eval("#ns.db.life.rows"), 2)
+        self.assertEqual(w.eval("type(ns.db.life.rows[1])"), "string")   # closed rows are packed
+        r1, r2 = row(w, 1), row(w, 2)
+        self.assertEqual((r1.lv, r2.lv), (20, 21))
+        self.assertEqual(r1["from"]["lv"], 20)
+        self.assertIsNone(r2.get("from"))
+        self.assertTrue(r1.t1)
+        self.assertGreaterEqual(acts(r1), 29)
+        self.assertEqual(acts(r2), 20)
+        m = w.eval("ns.Life.ReadMark(1)")
+        self.assertEqual((m.k, m.s), ("lvl", "21"))
+
+    def test_a_month_rolls_at_thirty_played_days_at_max_level(self):
+        w = new(level=59)
+        w.advance(10)
+        w.H.player.level = 60
+        w.fire("PLAYER_LEVEL_UP", 60)
+        w.advance(10)
+        self.assertEqual(row(w).mo, 1)
+        w.run("ns.db.play.days = ns.db.play.days + 29")
+        w.advance(10)
+        self.assertEqual(w.eval("#ns.db.life.rows"), 2)
+        w.run("ns.db.play.days = ns.db.play.days + 1")
+        w.advance(10)
+        self.assertEqual(w.eval("#ns.db.life.rows"), 3)
+        self.assertEqual((row(w, 2).mo, row(w, 3).mo), (1, 2))
+        self.assertEqual(row(w, 1).lv, 59)
+
+    def test_group_guild_time_and_mates(self):
+        w = new()
+        H = w.H
+        H.grouped = True
+        H.party["party1"] = "Morgrath"
+        H.party["party2"] = "Iri"
+        H.pguild["party1"] = "Blood Oath"
+        w.advance(60)
+        H.inst = "party"
+        w.advance(40)
+        r = row(w)
+        self.assertEqual((secs(r, "grp"), secs(r, "gld")), (100, 100))
+        m = w.eval('ns.Life.Mate("Morgrath")')
+        self.assertEqual((m.s, m.dg, m.w, m.bg, m["class"], m.guild), (100, 40, 60, 0, "MAGE", "Blood Oath"))
+        self.assertIsNone(w.eval('ns.Life.Mate("Iri")').guild)
+        H.grouped = False
+        w.advance(10)
+        self.assertEqual(secs(row(w), "grp"), 100)
+
+    def test_mates_cap_drops_the_least_time(self):
+        w = new()
+        H = w.H
+        H.grouped = True
+        w.run("ns.Life.MATES = 5")
+        for i, s in enumerate([50, 10, 40, 30, 20]):
+            H.party["party1"] = f"P{i}"
+            w.advance(s)
+        H.party["party1"] = "New"
+        w.advance(5)
+        names = sorted(w.eval("(function() local t = {} for k in pairs(ns.db.life.mates) do t[#t+1] = k end table.sort(t) return table.concat(t, ',') end)()").split(","))
+        self.assertEqual(names, ["New", "P0", "P2", "P3", "P4"])   # P1 (10 s) went
+
+    def test_counts_come_from_the_other_modules(self):
+        w = new()
+        w.run("ns.db.kills = (ns.db.kills or 0) + 2; ns.db.deaths = (ns.db.deaths or 0) + 1")
+        w.run("ns.db.zstat[1448] = { mobs = 7, quests = 2, gold = 500 }")
+        w.advance(10)
+        r = row(w)
+        self.assertEqual((r.kills, r.deaths, r.mobs, r.quests, r.gold), (2, 1, 7, 2, 500))
+        self.assertEqual(w.eval("ns.Life.MarkCount('kill1')"), 1)
+
+    def test_rows_survive_a_reload(self):
+        w = new()
+        w.advance(30)
+        w.H.player.level = 21
+        w.fire("PLAYER_LEVEL_UP", 21)
+        w.advance(30)
+        w.fire("PLAYER_LOGOUT")
+        path = save_char(w, "life")
+        w2 = new(level=21, saved=str(path))
+        self.assertEqual(w2.eval("#ns.db.life.rows"), 2)
+        b = acts(row(w2))
+        w2.advance(15)
+        self.assertEqual(row(w2).lv, 21)
+        self.assertEqual(acts(row(w2)), b + 15)
+        self.assertEqual(row(w2, 1).lv, 20)
+
+    def test_a_failing_read_records_nothing_and_never_errors(self):
+        w = new()
+        w.advance(5)
+        b = acts(row(w))
+        w.H.fail = "afk"
+        w.advance(20)
+        self.assertEqual(acts(row(w)), b)
+        w.run('ns.Life.Mark("x"); local _ = ns.Life.Scan()')  # still callable
+        w.H.fail = None
+        w.advance(5)
+        self.assertEqual(acts(row(w)), b + 5)
+        self.assertFalse([c for c in w.chat if "Life" in c or "error" in c.lower()])
+
+    def test_lands_keep_the_top_three_when_a_row_closes(self):
+        w = new()
+        for mid, s in ((1429, 30), (1433, 20), (1437, 40), (1411, 5)):
+            w.H.player.mapID = mid
+            w.advance(s)
+        w.H.player.level = 21
+        w.fire("PLAYER_LEVEL_UP", 21)
+        self.assertEqual(list(row(w, 1).lands.values()), [1437, 1429, 1433])
+
+    def test_marks_cap_drops_the_newest_of_the_biggest_kind(self):
+        w = new()
+        w.run("ns.Life.MARKS = 4")
+        w.run('ns.Life.Mark("lvl", 2) ns.Life.Mark("lvl", 3) ns.Life.Mark("dg1", "A") ns.Life.Mark("lvl", 4) ns.Life.Mark("dg1", "B")')
+        got = [(w.eval(f"ns.Life.ReadMark({i})").k, w.eval(f"ns.Life.ReadMark({i})").s) for i in range(1, 5)]
+        self.assertEqual(got, [("lvl", "2"), ("lvl", "3"), ("dg1", "A"), ("dg1", "B")])
+
+
+class Meetings(unittest.TestCase):
+    def test_rows_stamp_the_game_version(self):
+        w = new()
+        self.assertEqual(row(w).ver, "1.60.1.00000")
+        w.H.player.level = 21
+        w.fire("PLAYER_LEVEL_UP", 21)
+        self.assertEqual(row(w, 1).ver, "1.60.1.00000")   # survives packing
+
+    def test_one_meeting_per_stretch_together_then_a_30_minute_cooldown(self):
+        w = new()
+        H = w.H
+        H.grouped = True
+        H.party["party1"] = "Morgrath"
+        w.advance(3 * 3600)                        # a long group is one meeting
+        self.assertEqual(w.eval('ns.Life.Met("Morgrath").n'), 1)
+        H.grouped = False
+        w.advance(20 * 60)
+        H.grouped = True
+        w.advance(5)                               # back after 20 min: same meeting
+        self.assertEqual(w.eval('ns.Life.Met("Morgrath").n'), 1)
+        H.grouped = False
+        w.advance(31 * 60)
+        H.grouped = True
+        w.advance(5)                               # after 31 min apart: a second one
+        m = w.eval('ns.Life.Met("Morgrath")')
+        self.assertEqual((m.n, m.side, m["class"]), (2, "f", "MAGE"))
+
+    def test_enemies_fought_are_met(self):
+        w = new()
+        w.run('ns.Foes.last = { full = "Gorbash", short = "Gorbash", class = "ROGUE", at = GetTime() }')
+        w.advance(2)
+        m = w.eval('ns.Life.Met("Gorbash")')
+        self.assertEqual((m.n, m.side, m["class"]), (1, "e", "ROGUE"))
+        w.advance(3600)                            # the old fight isn't met again
+        self.assertEqual(w.eval('ns.Life.Met("Gorbash").n'), 1)
+
+    def test_met_cap_drops_the_fewest_meetings(self):
+        w = new()
+        w.run("ns.Life.MET = 3 ns.Life.MEET_GAP = 0")
+        w.run('ns.Life.Meet("A") ns.Life.Meet("A") ns.Life.Meet("B") ns.Life.Meet("C") ns.Life.Meet("C") ns.Life.Meet("D")')
+        names = w.eval("(function() local t = {} for k in pairs(ns.db.life.met) do t[#t+1] = k end table.sort(t) return table.concat(t, ',') end)()")
+        self.assertEqual(names, "A,C,D")
+
+
+class Chase(unittest.TestCase):
+    """The item that wouldn't drop: followed from Deeds' run log, kept for good."""
+
+    BOOTS = "|cffa335ee|Hitem:13967::|h[Spiderfang Boots]|h|r"
+
+    def run_lbrs(self, w, drops):
+        w.run(f"""
+            local key = ns.myFull or ns.myName
+            ns.gdb.dgChars = ns.gdb.dgChars or {{}}
+            local R = ns.gdb.dgChars[key] or {{ dg = {{}}, kept = {{}} }}
+            ns.gdb.dgChars[key] = R
+            local d = R.dg[229] or {{ name = "Blackrock Spire", runs = 0, bosses = {{}}, log = {{}} }}
+            R.dg[229] = d
+            d.runs = d.runs + 1
+            d.log[#d.log + 1] = {{ t = time(), drops = {{ {drops} }} }}
+            while #d.log > 10 do table.remove(d.log, 1) end
+        """)
+        w.advance(6)
+
+    def test_a_chase_from_first_need_to_worn(self):
+        w = new()
+        B = self.BOOTS
+        drop = lambda **kw: "{ item = %r, boss = %r%s }" % (B, "Mother Smolderweb", "".join(f", {k} = {v}" for k, v in kw.items()))
+        self.run_lbrs(w, drop(kind='"greed"'))                 # greed only: not a chase yet
+        self.assertIsNone(w.eval("ns.Life.Chase(13967)"))
+        self.run_lbrs(w, "")                                    # no drop
+        self.run_lbrs(w, drop(kind='"need"'))                  # need, lost: the chase starts
+        c = w.eval("ns.Life.Chase(13967)")
+        self.assertEqual((c.dg, c.boss, c.runs, c.seen, c.lost, c.got), (229, "Mother Smolderweb", 3, 2, 1, None))
+        for _ in range(20):
+            self.run_lbrs(w, "")
+        self.run_lbrs(w, drop(kind='"need"', me="true"))      # run 24: yours
+        c = w.eval("ns.Life.Chase(13967)")
+        self.assertEqual((c.runs, c.seen, c.lost), (24, 3, 1))
+        self.assertTrue(c.got)
+        self.run_lbrs(w, drop(kind='"pass"'))                  # later drops still seen, runs stay
+        w.run("local R = ns.gdb.dgChars[ns.myFull or ns.myName] R.kept[#R.kept + 1] = { t = time(), item = %r }" % B)
+        w.advance(6)
+        c = w.eval("ns.Life.Chase(13967)")
+        self.assertEqual((c.runs, c.seen), (24, 4))
+        self.assertTrue(c.worn)
+
+    def test_chase_cap_drops_the_shortest(self):
+        w = new()
+        w.run("ns.Life.CHASE = 2")
+        for item in (1, 2, 3):
+            self.run_lbrs(w, "{ item = '|Hitem:%d::|h[x]|h', kind = 'need' }" % item)
+        ids = w.eval("(function() local t = {} for k in pairs(ns.db.life.chase) do t[#t+1] = k end table.sort(t) return table.concat(t, ',') end)()")
+        self.assertEqual(ids, "2,3")
+
+
+class Probe(unittest.TestCase):
+    """LifeProbe.lua (probe builds only): it runs, writes only WarpathGlobal.lifeProbe, prints nothing unasked."""
+
+    def test_probe_records_and_stays_quiet(self):
+        w = new()
+        w.run('DUEL_WINNER_KNOCKOUT = "%1$s has defeated %2$s in a duel"')
+        w.fire("CHAT_MSG_SYSTEM", "Joe has defeated Bob in a duel")
+        w.fire("TIME_PLAYED_MSG", 1000, 50)
+        w.fire("PLAYER_DEAD")
+        w.advance(400)
+        self.assertEqual(w.chat, [])
+        log = w.eval("table.concat(WarpathGlobal.lifeProbe.log, '\\n')")
+        for want in ('winner="Joe"', "TIME_PLAYED_MSG total=1000", "Q2 GetPVPLifetimeStats", "Q4 still for 5 min", "Q5 login"):
+            self.assertIn(want, log)
+        w.run('SlashCmdList.WARPATHLIFE("")')
+        self.assertTrue(w.chat and "life probe" in w.chat[0])
+
+    def test_played_chat_line_is_swapped_out_and_put_back(self):
+        w = new()
+        w.run("__shown = 0 ChatFrame_DisplayTimePlayed = function() __shown = __shown + 1 end "
+              "RequestTimePlayed = function() ChatFrame_DisplayTimePlayed() end")
+        w.run('SlashCmdList.WARPATHLIFE("played")')
+        w.fire("TIME_PLAYED_MSG", 1000, 50)
+        w.advance(6)
+        self.assertEqual(w.eval("__shown"), 0)
+        self.assertEqual(w.eval("ChatFrame_DisplayTimePlayed == ns.LifeProbe.Quiet"), False)
+        w.run("ChatFrame_DisplayTimePlayed()")
+        self.assertEqual(w.eval("__shown"), 1)
+
+
+class Size(unittest.TestCase):
+    def test_a_year_stays_under_forty_kb(self):
+        # 59 level rows, 24 months at 60, 200 companions, 150 marks, 200 met, every
+        # field filled to what's possible, with long names: a heavy year.
+        w = new()
+        w.run(r'''
+            local L = ns.db.life
+            L.rows = {}
+            local function R(r)
+                -- a row can't hold more than it lasted: 30 days of round-the-clock play
+                for _, k in ipairs(ns.Life.ACTS) do r[k] = math.floor(30 * 86400 / #ns.Life.ACTS) end
+                for _, k in ipairs(ns.Life.COUNTS) do r[k] = 98765 end
+                r.grp, r.gld, r.t0, r.t1, r.lands, r.ver = 2512345, 2512345, 1798000000, 1799000000, { 1429, 1433, 1437 }, "1.60.1.65432"
+                return ns.Life.PackRow(r)
+            end
+            for lv = 1, 59 do L.rows[#L.rows + 1] = R({ lv = lv, from = lv == 1 and { lv = 1 } or nil }) end
+            for mo = 1, 24 do L.rows[#L.rows + 1] = R({ mo = mo, d0 = 400 + mo * 30 }) end
+            L.mates = {}
+            for i = 1, 200 do
+                L.mates[("Companionname%03d"):format(i)] = ns.Life.PackMate({ s = 3600000, dg = 1200000, bg = 1200000,
+                    w = 1200000, f = 1798000000, l = 1799000000, class = "WARRIOR", guild = "The Longest Guild Name" })
+            end
+            L.marks = {}
+            for i = 1, 150 do ns.Life.Mark("dg1", 109, 1435) end
+            L.chase = {}
+            for i = 1, 100 do L.chase[20000 + i] = ns.Life.PackChase({ dg = 229, boss = "Boss number " .. (i % 30), runs = 40,
+                seen = 25, lost = 12, got = 1799000000, worn = 1799000000 }) end
+            L.met = {}
+            for i = 1, 200 do L.met[("Playername%03d"):format(i)] = ns.Life.PackMet({ n = 250, last = 1799000000, class = "WARLOCK", side = "e" }) end
+        ''')
+        text, _ = serialise(w, "ns.db.life")
+        full = len(text.encode("utf-8"))
+        met, _ = serialise(w, "ns.db.life.met")
+        brief = full - len(met.encode("utf-8"))
+        print(f"\n  a heavy year of db.life: {brief / 1024:.1f} KB as briefed (rows, mates, marks); "
+              f"{full / 1024:.1f} KB with all 200 meetings")
+        self.assertLess(full, 40 * 1024)     # the brief's target, every cap full
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

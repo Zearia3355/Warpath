@@ -41,6 +41,15 @@ class Boot(unittest.TestCase):
         wow = Wow().login()
         self.assertEqual(wow.eval("WarpathDB.v"), 10)
 
+    def test_life_recorder_opens_a_row_and_stays_silent(self):
+        # 3.10: Life.lua keeps db.life and draws, prints and sends nothing.
+        wow = Wow().login()
+        wow.advance(30)
+        self.assertEqual(wow.eval("#WarpathDB.life.rows"), 1)
+        self.assertGreater(wow.eval("WarpathDB.life.rows[1].world or 0"), 0)
+        self.assertFalse([c for c in wow.chat if "life" in c.lower()])
+        self.assertFalse([m for m in wow.sent if "life" in str(m).lower()])
+
     def test_version_comes_from_the_toc(self):
         wow = Wow()
         self.assertEqual(wow.eval("ns.VERSION"), wow.H.meta["Version"])

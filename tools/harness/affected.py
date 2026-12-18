@@ -73,6 +73,8 @@ MAP = [
     (r"^DgShare\.lua$", "Boot", "dungeons", ["test_deeds.py", "test_dgshare.py"]),
     (r"^(Atlas|AtlasMap|ChronLedgerTravels)\.lua$", "LedgerTravels AtlasMapMode BookSafe " + MAPS, "ledger", []),
     (r"^Art/map/", "MapSeals WarpathPage", "warpath", []),   # 3.10 the map marks' seals
+    # 3.10: the silent life recorder and its probe (no page, no chat, nothing sent)
+    (r"^(Life|LifeProbe)\.lua$", "Boot", "", ["test_life.py"]),
     (r"^(glow\.tga|Art/)", "ArtTextures", "", []),
 ]
 
