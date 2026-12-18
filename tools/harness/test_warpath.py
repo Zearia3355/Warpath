@@ -10931,14 +10931,44 @@ class BattleHUD(unittest.TestCase):
         self.click(wow, 3)
         self.assertTrue(wow.eval("WarpathBattleHUD.stats:IsShown()"))
         self.assertTrue(wow.eval("WarpathBattleHUD.places:IsShown()"), "a block after Stats froze")
-        self.assertEqual(wow.eval("WarpathBattleHUD.stats.rows[2].v:GetText()"), "|cffa0a0a0shown at the end|r")
-        # hidden: an empty track and one "?", no side colours (never a false 50/50)
-        self.assertEqual(wow.eval("WarpathBattleHUD.stats.splits[1].hn:GetText()"), "|cffa0a0a0?|r")
-        self.assertFalse(wow.eval("WarpathBattleHUD.stats.splits[1].h:IsShown() or WarpathBattleHUD.stats.splits[1].a:IsShown()"))
+        # assaults and defends counted live from the battleground's messages
+        # (the scoreboard hides its columns until the end; Joe, 3.9.1)
+        self.assertEqual(wow.eval("WarpathBattleHUD.stats.splits[1].hn:GetText()"), "1")
+        self.assertEqual(wow.eval("WarpathBattleHUD.stats.splits[1].an:GetText()"), "1")
+        self.assertEqual(wow.eval("WarpathBattleHUD.stats.splits[2].hn:GetText()"), "0")
+        self.assertFalse(wow.eval("WarpathBattleHUD.stats.splits[2].h:IsShown()"), "no defends yet: an empty track")
+        rows = [wow.eval(f"WarpathBattleHUD.stats.rows[{i}].v:GetText()") for i in range(1, 5)]
+        self.assertIn("Lethality Starunner", rows[1])
+        self.assertTrue(rows[2].startswith("1 assaulted · 0 defended"), rows[2])
+        self.assertEqual(wow.eval("WarpathBattleHUD.stats.title:GetText()"), "This match")
+        wow.run("ns.Battle.Store().live.late = true; ns.HudBattle.Relayout()")
+        self.assertEqual(wow.eval("WarpathBattleHUD.stats.title:GetText()"), "Since you joined")
+        Battlegrounds.msg(self, wow, "alliance", "Rib Pal has defended the Stables!")
+        wow.run("ns.HudBattle.Relayout()")
+        self.assertEqual(wow.eval("WarpathBattleHUD.stats.splits[2].an:GetText()"), "1")
         self.assertFalse(wow.eval("WarpathGlobal.bgHud.faults ~= nil"), wow.eval("WarpathGlobal.bgHud.faults and WarpathGlobal.bgHud.faults[1]"))
         # the stats clock is the match's, in seconds (the client gives ms)
         wow.run("__AB.runtime = 846252; ns.Battle.Store().live.runtime = 846252; ns.HudBattle.Relayout()")
         self.assertEqual(wow.eval("WarpathBattleHUD.stats.clock:GetText()"), "14:06")
+
+    def test_the_lead_chart_runs_on_the_matchs_clock(self):
+        """Left edge = the gates, right edge = now (Joe, 3.9.1): a lead that
+        only started 10 minutes into a 20-minute match fills the right half."""
+        wow = self.live()
+        wow.run("""
+            local L = ns.Battle.Store().live
+            local now = GetServerTime()
+            L.gates = now - 1200
+            ns.HudBattle.stat.hist = { { t = 600, d = 50 }, { t = 900, d = -30 } }
+            ns.HudBattle.statsOpen = true
+            ns.HudBattle.Lay({ size = "standard", live = L, now = now, width = 226 })
+        """)
+        n = wow.eval("math.floor((226 - 24) / 4)")
+        shown = [bool(wow.eval(f"WarpathBattleHUD.stats.cols[{i}]:IsShown()")) for i in range(1, n + 1)]
+        self.assertFalse(any(shown[: n // 2 - 1]), "before the first reading stays empty")
+        self.assertTrue(all(shown[n // 2 + 1:]), "from the first reading to now is drawn")
+        # the stat lives on the match record, so a /reload keeps it
+        self.assertTrue(wow.eval("ns.Battle.Store().live.hudStat == ns.HudBattle.stat"))
 
     def test_the_figures_still_count_when_they_read(self):
         wow = self.live(rows_hidden_values=False)
@@ -10949,7 +10979,7 @@ class BattleHUD(unittest.TestCase):
 
     def test_a_failing_block_is_hidden_and_the_rest_still_lays_out(self):
         wow = self.live()
-        wow.run("ns.HudBattle.Board = function() error('boom') end")
+        wow.run("ns.HudBattle.stat.by = 5")   # a broken stat: pairs() throws in the stats block
         self.click(wow, 2)
         self.click(wow, 3)
         self.assertFalse(wow.eval("WarpathBattleHUD.stats:IsShown()"))

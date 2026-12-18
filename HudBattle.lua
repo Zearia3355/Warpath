@@ -132,20 +132,64 @@ H.honour = 0
 function H.Honour(text)
     if type(text) ~= "string" or (ns.Secret and ns.Secret(text)) then return end
     local n = text:match("awarded (%d+) [Hh]onou?r")
-    if n then H.honour = H.honour + tonumber(n) end
+    if n then
+        H.honour = H.honour + tonumber(n)
+        if H.stat then H.stat.honour = H.honour end
+    end
 end
 
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "CHAT_MSG_BG_SYSTEM_HORDE", "CHAT_MSG_BG_SYSTEM_ALLIANCE", "CHAT_MSG_BG_SYSTEM_NEUTRAL" }) do ev:RegisterEvent(e) end
-ev:SetScript("OnEvent", function(_, _, text) H.Track(text) end)
+ev:SetScript("OnEvent", function(_, e, text)
+    H.Track(text, e == "CHAT_MSG_BG_SYSTEM_HORDE" and "Horde" or e == "CHAT_MSG_BG_SYSTEM_ALLIANCE" and "Alliance" or nil)
+end)
 
 -- Match stats for the optional stats block. Captures come from the BG
 -- messages ("The Horde has taken the ..."), lead changes from the score
 -- widget; both are readable mid-match.
 H.stat = { caps = {}, capTotal = 0, owner = {}, lead = 0, leads = 0, gap = 0, gapSide = nil }
-function H.NewMatch() H.stat = { caps = {}, capTotal = 0, owner = {}, lead = 0, leads = 0, gap = 0, gapSide = nil } H.honour = 0 H.hiddenFor = nil end
-function H.Track(text)
+-- Kept on the live match record (L.hudStat), so a /reload mid-match keeps
+-- the lead chart, the captures and the honour (3.9.1).
+function H.NewMatch(L)
+    local S = L and type(L.hudStat) == "table" and L.hudStat
+    if not S then
+        S = { caps = {}, capTotal = 0, owner = {}, lead = 0, leads = 0, gap = 0, gapSide = nil, honour = 0 }
+        if L then L.hudStat = S end
+    end
+    H.stat = S
+    H.honour = S.honour or 0
+    H.hiddenFor = nil
+end
+-- Assaults and defends, counted live from the battleground's own messages
+-- ("X claims the farm!", "X has assaulted the ...", "X has defended the ..."),
+-- which read mid-match, unlike the scoreboard's columns (3.9.1, Joe: "we
+-- can't track assaults/defends in real time with chat messages?"). side: the
+-- side the message names. Counts start when you joined.
+function H.Count(text, side)
+    local who, verb = text:match("^(.-) claims the "), "a"
+    if not who then who = text:match("^(.-) has assaulted the ") end
+    if not who then who, verb = text:match("^(.-) has defended the "), "d" end
+    if not (who and who ~= "" and (side == "Horde" or side == "Alliance")) then return end
+    local S = H.stat
+    S.as = S.as or { Horde = 0, Alliance = 0 }
+    S.ds = S.ds or { Horde = 0, Alliance = 0 }
+    S.by = S.by or {}
+    S.mine = S.mine or { a = 0, d = 0 }
+    local mine = ns.IsMe and ns.IsMe(who)
+    if verb == "a" then
+        S.as[side] = S.as[side] + 1
+        local e = S.by[who] or { a = 0, side = side }
+        e.a = e.a + 1
+        S.by[who] = e
+        if mine then S.mine.a = S.mine.a + 1 end
+    else
+        S.ds[side] = S.ds[side] + 1
+        if mine then S.mine.d = S.mine.d + 1 end
+    end
+end
+function H.Track(text, side)
     if type(text) ~= "string" or (ns.Secret and ns.Secret(text)) then return end
+    H.Count(text, side)
     local took = text:match("^The (%a+) has taken the ")
     if not took then return end
     local low = text:lower()
@@ -161,13 +205,16 @@ function H.Track(text)
         end
     end
 end
-function H.Score(mine, theirs, mySide)
+-- t: seconds since the match began (the gates), so the chart can be drawn
+-- on the match's own clock (3.9.1, Joe: "from the origin of match to the
+-- latest moment")
+function H.Score(mine, theirs, mySide, t)
     local S, d = H.stat, (mine or 0) - (theirs or 0)
     S.hist = S.hist or {}
     if S.last == (mine or 0) * 10000 + (theirs or 0) then return end
     S.last = (mine or 0) * 10000 + (theirs or 0)
     -- kept as Horde minus Alliance, so the chart reads the same for both sides
-    S.hist[#S.hist + 1] = (mySide or "Horde") == "Horde" and d or -d
+    S.hist[#S.hist + 1] = { t = math.max(0, t or 0), d = (mySide or "Horde") == "Horde" and d or -d }
     local sign = d > 0 and 1 or (d < 0 and -1 or 0)
     if sign ~= 0 then
         if S.lead ~= 0 and sign ~= S.lead then S.leads = S.leads + 1 end
@@ -897,7 +944,7 @@ function H.Lay(s)
     M:SetSize(W, y)
     top = top + y
     Reach(W, top)
-    if on.score then H.Score(mine, theirs, mySide) end
+    if on.score then H.Score(mine, theirs, mySide, now - (L.gates or L.at or now)) end
 
     -- the blocks under it, edge to edge, only when they apply
     -- docked blocks stack under the main one; a dragged one stays where it was put
@@ -1014,11 +1061,13 @@ function H.Lay(s)
     Section("stats", function()
         local T = F.stats
         if H.statsOpen then
-            local St, Bd = H.stat, s.board or H.Board(L)
+            local St = H.stat
             local BLUE = "|cff4a9eff"
             local function Fac(f) return f == 1 and BLUE or RED end
             local function SideC(n) return n == "Alliance" and BLUE or RED end
-            T.title:SetText("This match")
+            -- joined after the gates: the counts and the chart only cover your part
+            -- of it, so the title says so (AD, 3.9.1)
+            T.title:SetText(L.late and "Since you joined" or "This match")
             T.clock:SetText(Clock(s.runtime or H.RunSecs(L)))
             T.clock:ClearAllPoints()
             T.clock:SetPoint("TOPRIGHT", T, "TOPRIGHT", -12, -10)
@@ -1044,16 +1093,31 @@ function H.Lay(s)
             T.axis:SetPoint("TOPLEFT", T, "TOPLEFT", x0, -mid)
             T.axis:SetSize(x1 - x0, 1)
             T.axis:Show()
-            local hist = St.hist or {}
+            -- on the match's own clock: the left edge is the start (the
+            -- gates), the right edge is now, each column the lead at its
+            -- moment; before the first reading (joined late) it stays empty
+            -- (3.9.1, Joe: a chart that only scrolled wasn't useful)
+            local hist = {}
+            for k, e in ipairs(St.hist or {}) do
+                hist[k] = type(e) == "table" and e or { t = k, d = e }   -- older readings: evenly spaced
+            end
+            local span = 1
+            if #hist > 0 then span = math.max(1, hist[#hist].t) end
+            if type(St.hist and St.hist[1]) == "table" then
+                span = math.max(span, now - (L.gates or L.at or now))
+            end
             local n = math.max(1, math.floor((x1 - x0) / 4))
             local peak = 1
-            for _, d in ipairs(hist) do peak = math.max(peak, math.abs(d)) end
+            for _, e in ipairs(hist) do peak = math.max(peak, math.abs(e.d)) end
+            local k = 0
             for i = 1, n do
                 local c = T.cols[i]
                 if not c then c = T:CreateTexture(nil, "ARTWORK", nil, 2) T.cols[i] = c end
-                local d = #hist > 0 and hist[math.max(1, math.ceil(i / n * #hist))] or 0
+                local tEnd = i / n * span
+                while hist[k + 1] and hist[k + 1].t <= tEnd do k = k + 1 end
+                local d = k > 0 and hist[k].d or 0
                 local hgt = math.floor(math.abs(d) / peak * (ch / 2 - 4) + 0.5)
-                if #hist > 0 and i <= n and hgt > 0 then
+                if k > 0 and hgt > 0 then
                     local col = d > 0 and SIDE.Horde or SIDE.Alliance
                     c:SetColorTexture(col[1], col[2], col[3], 0.9)
                     c:ClearAllPoints()
@@ -1068,74 +1132,78 @@ function H.Lay(s)
             for i = n + 1, #T.cols do T.cols[i]:Hide() end
             T.hLab:Hide() T.aLab:Hide()
             ty = ty + ch + 10
-            -- assaults and defends, Horde | Alliance
-            local hA, aA = Bd[0], Bd[1]
-            for i, sp in ipairs(T.splits) do
-                local label, hv, av = i == 1 and "Assaults" or "Defends", i == 1 and hA.a or hA.d, i == 1 and aA.a or aA.d
-                sp.k:SetText(GREY .. label .. "|r")
-                At(T, sp.k, ty + 1)
-                local bx0, bx1 = 70, W - 12
-                sp.rim:ClearAllPoints()
-                sp.rim:SetPoint("TOPLEFT", T, "TOPLEFT", bx0 - 1, -(ty - 1))
-                sp.rim:SetSize(bx1 - bx0 + 2, 16)
-                sp.rim:Show()
-                sp.trough:ClearAllPoints()
-                sp.trough:SetPoint("TOPLEFT", T, "TOPLEFT", bx0, -ty)
-                sp.trough:SetSize(bx1 - bx0, 14)
-                sp.trough:Show()
-                local hw = (hv + av) > 0 and math.floor((bx1 - bx0) * hv / (hv + av) + 0.5) or (bx1 - bx0) / 2
-                -- the client hides these columns mid-match: an even, empty bar
-                sp.h:SetColorTexture(SIDE.Horde[1], SIDE.Horde[2], SIDE.Horde[3], 0.55)
-                sp.h:ClearAllPoints()
-                sp.h:SetPoint("TOPLEFT", T, "TOPLEFT", bx0, -ty)
-                sp.h:SetSize(math.max(0.01, hw), 14)
-                sp.h:Show()
-                sp.a:SetColorTexture(SIDE.Alliance[1], SIDE.Alliance[2], SIDE.Alliance[3], 0.55)
-                sp.a:ClearAllPoints()
-                sp.a:SetPoint("TOPLEFT", T, "TOPLEFT", bx0 + hw, -ty)
-                sp.a:SetSize(math.max(0.01, bx1 - bx0 - hw), 14)
-                sp.a:Show()
-                sp.hn:SetText(tostring(hv))
-                At(T, sp.hn, ty + 1, bx0 + 4)
-                sp.an:SetText(tostring(av))
-                sp.an:ClearAllPoints()
-                sp.an:SetPoint("TOPRIGHT", T, "TOPRIGHT", -(12 + 4), -(ty + 1))
-                sp.an:Show()
-                -- the client hides these mid-match: an empty track and one
-                -- centred "?", never a split that reads as even (AD, 3.9.1)
-                if Bd.hidden then
-                    sp.h:Hide() sp.a:Hide() sp.an:Hide()
-                    sp.hn:SetText(GREY .. "?|r")
-                    sp.hn:ClearAllPoints()
-                    sp.hn:SetPoint("TOP", T, "TOPLEFT", (bx0 + bx1) / 2, -(ty + 1))
-                    sp.hn:Show()
+            -- assaults and defends, Horde | Alliance, counted from the
+            -- battleground's messages since you joined (3.9.1)
+            local As, Ds = St.as or { Horde = 0, Alliance = 0 }, St.ds or { Horde = 0, Alliance = 0 }
+            do
+                for i, sp in ipairs(T.splits) do
+                    local label = i == 1 and "Assaults" or "Defends"
+                    local hv, av = (i == 1 and As or Ds).Horde, (i == 1 and As or Ds).Alliance
+                    sp.k:SetText(GREY .. label .. "|r")
+                    At(T, sp.k, ty + 1)
+                    local bx0, bx1 = 70, W - 12
+                    sp.rim:ClearAllPoints()
+                    sp.rim:SetPoint("TOPLEFT", T, "TOPLEFT", bx0 - 1, -(ty - 1))
+                    sp.rim:SetSize(bx1 - bx0 + 2, 16)
+                    sp.rim:Show()
+                    sp.trough:ClearAllPoints()
+                    sp.trough:SetPoint("TOPLEFT", T, "TOPLEFT", bx0, -ty)
+                    sp.trough:SetSize(bx1 - bx0, 14)
+                    sp.trough:Show()
+                    local hw = (hv + av) > 0 and math.floor((bx1 - bx0) * hv / (hv + av) + 0.5) or (bx1 - bx0) / 2
+                    sp.h:SetColorTexture(SIDE.Horde[1], SIDE.Horde[2], SIDE.Horde[3], 0.55)
+                    sp.h:ClearAllPoints()
+                    sp.h:SetPoint("TOPLEFT", T, "TOPLEFT", bx0, -ty)
+                    sp.h:SetSize(math.max(0.01, hw), 14)
+                    sp.h:Show()
+                    sp.a:SetColorTexture(SIDE.Alliance[1], SIDE.Alliance[2], SIDE.Alliance[3], 0.55)
+                    sp.a:ClearAllPoints()
+                    sp.a:SetPoint("TOPLEFT", T, "TOPLEFT", bx0 + hw, -ty)
+                    sp.a:SetSize(math.max(0.01, bx1 - bx0 - hw), 14)
+                    sp.a:Show()
+                    sp.hn:SetText(tostring(hv))
+                    At(T, sp.hn, ty + 1, bx0 + 4)
+                    sp.an:SetText(tostring(av))
+                    sp.an:ClearAllPoints()
+                    sp.an:SetPoint("TOPRIGHT", T, "TOPRIGHT", -(12 + 4), -(ty + 1))
+                    sp.an:Show()
+                    -- none yet: an empty track, never a split that reads as even
+                    if hv + av == 0 then sp.h:Hide() sp.a:Hide() end
+                    ty = ty + 19
                 end
-                ty = ty + 19
+                ty = ty + 6
             end
-            ty = ty + 6
             -- the rest, as a two-column table
             local most, mostN = nil, 0
             for k, c in pairs(St.caps) do if c > mostN then most, mostN = k, c end end
             local where, whereS = nil, 0
             for k, P in pairs(L.place or {}) do if (P.secs or 0) > whereS then where, whereS = k, P.secs end end
-            local me = Bd.me or { a = 0, d = 0 }
+            -- all live: from the battleground's messages and your own record
+            local deaths = ("%d %s"):format(L.deaths or 0, (L.deaths or 0) == 1 and "death" or "deaths")
+            local top, topN
+            for name, e in pairs(St.by or {}) do
+                if e.a > (topN or 0) or (e.a == topN and name < top) then top, topN = name, e.a end
+            end
+            local mineC = St.mine or { a = 0, d = 0 }
             local rows = {
                 { "Captures", St.capTotal .. (most and (GREY .. " · most: |r" .. Battle.PlaceBy("AB", "key", most).name) or "") },
-                { "Top assaulter", Bd.hidden and (GREY .. "shown at the end|r")
-                    or Bd.top and (Fac(Bd.top.fac) .. Bd.top.name .. "|r " .. Bd.top.a) or (GREY .. "none yet|r") },
-                { "You", Bd.hidden and ("%d %s"):format(L.deaths or 0, (L.deaths or 0) == 1 and "death" or "deaths")
-                    or ("%d assaulted · %d defended · %d %s"):format(me.a, me.d, L.deaths or 0, (L.deaths or 0) == 1 and "death" or "deaths") },
+                { "Top assaulter", top and (SideC(St.by[top].side) .. top .. "|r " .. topN) or (GREY .. "none yet|r") },
+                { "You", ("%d assaulted · %d defended · %s"):format(mineC.a, mineC.d, deaths) },
                 { "Honour", GOLD .. "+" .. (s.honour or H.honour) .. "|r" },
             }
             for i, r in ipairs(T.rows) do
                 local d = rows[i]
-                r.k:SetText(GREY .. d[1] .. "|r")
-                At(T, r.k, ty)
-                r.v:SetText(d[2])
-                r.v:ClearAllPoints()
-                r.v:SetPoint("TOPRIGHT", T, "TOPRIGHT", -12, -ty)
-                r.v:Show()
-                ty = ty + ROW
+                if d then
+                    r.k:SetText(GREY .. d[1] .. "|r")
+                    At(T, r.k, ty)
+                    r.v:SetText(d[2])
+                    r.v:ClearAllPoints()
+                    r.v:SetPoint("TOPRIGHT", T, "TOPRIGHT", -12, -ty)
+                    r.v:Show()
+                    ty = ty + ROW
+                else
+                    r.k:Hide() r.v:Hide()
+                end
             end
             Under(T, ty + 8)
         else
@@ -1525,7 +1593,7 @@ local function Tick()
     end
     if L.at ~= seen then
         seen = L.at
-        H.NewMatch()
+        H.NewMatch(L)
         H.match = L.at
     end
     if not F then
