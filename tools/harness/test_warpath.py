@@ -3638,6 +3638,10 @@ class BookTabs(unittest.TestCase):
 
     def test_labels_have_room_at_the_screenshots_widths(self):
         # Friz scaled so "Campaigns" measures what the game drew (94 px)
+        if not any(c.exists() for c in self.B.STANDIN_FACES["frizqt__.ttf"][0]):
+            # without the stand-in (Linux, CI) Friz is measured at FALLBACK_WIDTH, which scaling
+            # GAME_WIDTH can't move: the check only means something with the PC's fonts
+            self.skipTest("needs the Friz stand-in font (the PC's)")
         wow, typ = self.B.boot(fonts="game")
         got = self.measure(wow, typ, "settings", "off")
         f = self.B.GAME_WIDTH["frizqt__.ttf"]
