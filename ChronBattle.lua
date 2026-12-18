@@ -308,6 +308,72 @@ function SBar:Set(x0, x1, y, share, h, dim)
 end
 function SBar:Hide() self.edge:Hide() self.track:Hide() self.fill:Hide() end
 
+-- The whole climb (3.11, Joe 21:39Z Dec 18): four steps, Friendly,
+-- Honored, Revered, Exalted, each filling over its own standing, named
+-- underneath; then a tile per standing still to come (TO HONORED / TO
+-- REVERED / TO EXALTED) with the matches it takes at your recent rate.
+local Climb = {}
+Climb.__index = Climb
+function BG.Climb(parent) return setmetatable({ p = parent, t = {}, f = {} }, Climb) end
+function Climb:T(k, col, a, sub)
+    local t = self.t[k]
+    if not t then t = Book.Solid(self.p, "ARTWORK", col, a, sub) self.t[k] = t end
+    t:SetColorTexture(col[1] / 255, col[2] / 255, col[3] / 255, a or 1)
+    t:Show()
+    return t
+end
+function Climb:S(k, face, px, col, text, x, y, al)
+    local f = self.f[k]
+    if not f then f = Str(self.p, face, px, col) self.f[k] = f end
+    Book.Color(f, col)
+    Set(f, text) Put(f, x, y, al or "l") f:Show()
+    return f
+end
+function Climb:Hide()
+    for _, t in pairs(self.t) do t:Hide() end
+    for _, f in pairs(self.f) do f:Hide() end
+end
+local function Track(self, k, x0, x1, y, h, share)
+    Book.Box(self:T(k .. "e", FADED, 0.55), x0, y, x1, y + h)
+    Book.Box(self:T(k .. "t", BG.TRACK, BG.TRACKA, 1), x0 + 1, y + 1, x1 - 1, y + h - 1)
+    local w = math.floor((x1 - x0 - 2) * math.max(0, math.min(1, share or 0)))
+    if w > 0 then Book.Box(self:T(k .. "f", BG.REP, 1, 2), x0 + 1, y + 1, x0 + 1 + w, y + h - 1)
+    elseif self.t[k .. "f"] then self.t[k .. "f"]:Hide() end
+end
+-- The standings still to come that the tiles and the card name: Honored,
+-- Revered, Exalted (Friendly is the first step; Joe asked for these three).
+function BG.ClimbLeft(c)
+    local out = {}
+    for _, s in ipairs(c.steps) do if not s.done and s.reaction >= 6 then out[#out + 1] = s end end
+    return out
+end
+-- c = Stats.RepClimb; x0..x1 the block's width, y the steps' top.
+-- `line` (the few-matches / no-reputation / Exalted sentence) stands where
+-- the tiles go when there is nothing to count.
+function Climb:Set(c, x0, x1, y, line)
+    self:Hide()
+    local h, gap = 6, 8
+    local n = #c.steps
+    local w = (x1 - x0 - gap * (n - 1)) / n
+    for i, s in ipairs(c.steps) do
+        local a = math.floor(x0 + (i - 1) * (w + gap))
+        local b = math.floor(a + w)
+        Track(self, "s" .. i, a, b, y, h, s.share)
+        self:S("l" .. i, "friz", 12, s.done and INK or FADED, s.name, a, y + h + 16)
+    end
+    if line then self:S("e", "friz", 12, FADED, line, x0, y + h + 40)
+    else self:Tiles(c, x0, x1, y + h + 18) end
+end
+function Climb:Tiles(c, x0, x1, y)
+    local cw = math.floor((x1 - x0) / 3)
+    for i, s in ipairs(BG.ClimbLeft(c)) do
+        local x = x0 + (i - 1) * cw
+        self:S("h" .. i, "friz", 11, FADED, ("TO %s"):format(s.name:upper()), x, y + 18)
+        local v = self:S("v" .. i, "garb", 17, INK, s.n and LG.Comma(s.n) or "?", x, y + 38)
+        self:S("u" .. i, "gari", 13, FADED, s.n == 1 and "match" or "matches", x + 6 + Wpx(v), y + 38)
+    end
+end
+
 -- The "won with" box (round 6 (a)/(c)): a framed sheet; "WON WITH" and
 -- your rate on its head line; the strongest contrasts (`show` of them, at
 -- least one below your rate), then "N more inside, the strongest first",
@@ -993,7 +1059,15 @@ local function LayCard(c, f, y0, ch, ti)
         local est = r and type(r.est) == "table" and r.est
         c.est = c.est or Str(P1.artFrame, "friz", 12, INK)
         c.est:SetShown(est and true or false)
-        if est then
+        local cl = est and (rep.reaction or 0) < 8 and Stats.RepClimb(f.key)
+        if cl and #BG.ClimbLeft(cl) > 0 then
+            -- the foot in words (3.11): each standing still to come and its matches
+            c.bar:Hide() c.est:Hide()
+            local parts = {}
+            for _, s in ipairs(BG.ClimbLeft(cl)) do parts[#parts + 1] = ("%s %s"):format(s.name, s.n and LG.Comma(s.n) or "?") end
+            Set(c.rep, table.concat(parts, " \194\183 ") .. " matches")
+            Put(c.rep, x, y1 - 13, "l")
+        elseif est then
             c.bar:Hide()
             Set(c.est, ("%d matches to %s"):format(est.n, Stats.StandingName((rep.reaction or 4) + 1)))
             Put(c.est, 964, y1 - 13, "r")

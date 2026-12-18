@@ -411,6 +411,7 @@ local function LayRep()
     local r = Stats.RepEstimate(KEY)
     local rep = r.rep
     local g = G.rep
+    g = { x0 = g.x0, x1 = g.x1, y = g.y - 10 }   -- the climb's steps and tiles need two more lines (3.11)
     BG.SetCrest(P.repCrest, ns.faction, g.x0 + 8, g.y - 5, 16)
     P.repCrest.bart = "crest"
     if not rep then
@@ -421,6 +422,7 @@ local function LayRep()
         Put(P.repStand, g.x1, g.y, "r")
         P.repStand:Show()
         P.repBar:Hide() P.repEst:Hide()
+        if P.climb then P.climb:Hide() end
         return
     end
     Set(P.repName, rep.name or "")
@@ -431,22 +433,19 @@ local function LayRep()
     Set(P.repStand, ex and stand or ("%s \194\183 %s / %s"):format(stand, LG.Comma(rep.cur - rep.lo), LG.Comma(rep.hi - rep.lo)))
     Put(P.repStand, g.x1, g.y, "r")
     P.repStand:Show()
-    P.repBar:Set(g.x0, g.x1, g.y + 8, ex and 1 or ((rep.hi > rep.lo) and (rep.cur - rep.lo) / (rep.hi - rep.lo) or 1), 6)
+    -- the whole climb (3.11): four steps, then the matches to each standing
+    -- still to come, or a sentence where there is nothing to count
+    P.repBar:Hide() P.repEst:Hide()
+    P.climb = P.climb or BG.Climb(P.repBar.edge:GetParent())
+    local cl = Stats.RepClimb(KEY)
+    if not cl then P.climb:Hide() return end
     local nextName = Stats.StandingName((rep.reaction or 4) + 1)
-    local est = r.est
-    local text
-    if ex then text = "Exalted: there is no higher standing."
-    elseif est == "few" then text = "The matches to " .. nextName .. " are estimated after three matches here."
-    elseif est == "none" then text = "Your recent matches here gave no reputation."
-    elseif type(est) == "table" then
-        text = est.only and ("about %d matches to %s if you keep %s"):format(est.n, nextName, est.only)
-            or ("about %d matches to %s"):format(est.n, nextName)
-    end
-    P.repEst:SetShown(text ~= nil)
-    if text then
-        Set(P.repEst, text)
-        Put(P.repEst, g.x0, g.y + 30, "l")
-    end
+    local est, line = r.est, nil
+    if ex then line = "Exalted: there is no higher standing."
+    elseif est == "few" then line = "The matches to " .. nextName .. " are estimated after three matches here."
+    elseif est == "none" then line = "Your recent matches here gave no reputation."
+    elseif type(est) ~= "table" then line = "" end
+    P.climb:Set(cl, g.x0, g.x1, g.y + 8, line)
 end
 
 ---------------------------------------------------------------------------

@@ -11450,6 +11450,99 @@ class Battlegrounds(unittest.TestCase):
         # 270 of 3000 after three matches of 90: 2730 left, 31 matches -> rounded to 30
         self.assertEqual(r.est.n, 30)
 
+    # -- the whole climb (3.11, Joe 21:39Z Dec 18) --------------------------------
+    def standing(self, wow, reaction, cur, lo, hi):
+        wow.run("local old = C_Reputation.GetFactionDataByID "
+                "C_Reputation.GetFactionDataByID = function(id) if id == 510 then return { name = 'The Defilers', "
+                f"reaction = {reaction}, currentStanding = {cur}, currentReactionThreshold = {lo}, nextReactionThreshold = {hi} }} end "
+                "return old(id) end")
+
+    def steps(self, c):
+        return [c.steps[i] for i in range(1, len(c.steps) + 1)]
+
+    def test_the_climb_counts_each_standing(self):
+        wow = self.boot()
+        r = wow.eval("ns.BattleStats.RepClimb('AB')")
+        self.assertEqual(r.est, "few")                        # no matches yet: steps, no counts
+        self.assertEqual([s.n for s in self.steps(r)], [None] * 4)
+        for _ in range(3):
+            self.match(wow)
+        c = wow.eval("ns.BattleStats.RepClimb('AB')")
+        st = self.steps(c)
+        self.assertEqual([s.name for s in st], ["Friendly", "Honored", "Revered", "Exalted"])
+        # Neutral, 450 of 3000, 90 a match: 2550 / 8550 / 20550 / 41550 to go
+        self.assertEqual([s.left for s in st], [2550, 8550, 20550, 41550])
+        self.assertEqual([s.n for s in st], [30, 95, 230, 460])
+        self.assertEqual([s.share for s in st], [0, 0, 0, 0])
+        # Friendly, 1,140 of 6,000: its own step 19% full, the game's floors used
+        self.standing(wow, 5, 4140, 3000, 9000)
+        c = wow.eval("ns.BattleStats.RepClimb('AB')")
+        st = self.steps(c)
+        self.assertEqual([s.done for s in st], [True, False, False, False])
+        self.assertAlmostEqual(st[0].share, 0.19)
+        self.assertEqual([s.left for s in st], [0, 4860, 16860, 37860])
+        self.assertEqual(st[0].n, None)
+        # Revered: the first three full, only Exalted left
+        self.standing(wow, 7, 31500, 21000, 42000)
+        st = self.steps(wow.eval("ns.BattleStats.RepClimb('AB')"))
+        self.assertEqual([s.share for s in st[:3]], [1, 1, 0.5])
+        self.assertEqual([s.done for s in st], [True, True, True, False])
+        self.assertEqual(st[3].left, 10500)
+
+    def climb_text(self, wow):
+        f = wow.eval("ns.ChronBattle.PAB.climb.f")
+        out = {}
+        for k in ("l1", "l2", "l3", "l4", "h1", "h2", "h3", "v1", "v2", "v3", "e"):
+            fs = f[k]
+            if fs is not None and wow.call(fs.IsShown, fs):
+                out[k] = wow.call(fs.GetText, fs)
+        return out
+
+    def test_the_arathi_page_shows_the_climb(self):
+        wow = self.boot()
+        self.book(wow)
+        wow.run("ns.ChronBattle.Open('AB')")
+        t = self.climb_text(wow)                          # no matches: the few-matches sentence
+        self.assertEqual([t["l1"], t["l4"]], ["Friendly", "Exalted"])
+        self.assertIn("after three matches", t["e"])
+        self.assertNotIn("h1", t)
+        for _ in range(3):
+            self.match(wow)
+        self.standing(wow, 5, 4140, 3000, 9000)
+        wow.run("ns.Chronicle.Open(false, 'battlegrounds') ns.ChronBattle.Open('AB')")
+        t = self.climb_text(wow)
+        self.assertEqual([t["h1"], t["h2"], t["h3"]], ["TO HONORED", "TO REVERED", "TO EXALTED"])
+        self.assertEqual([t["v1"], t["v2"], t["v3"]], ["55", "190", "420"])
+        self.assertNotIn("e", t)
+        self.assertFalse(wow.call(wow.eval("ns.ChronBattle.PAB.repBar.fill").IsShown,
+                                  wow.eval("ns.ChronBattle.PAB.repBar.fill")))
+        # Revered: one tile; Exalted: four full steps and the top sentence
+        self.standing(wow, 7, 31500, 21000, 42000)
+        wow.run("ns.Chron.Render()")
+        t = self.climb_text(wow)
+        self.assertEqual(t["h1"], "TO EXALTED")
+        self.assertNotIn("h2", t)
+        self.standing(wow, 8, 42400, 42000, 43000)
+        wow.run("ns.Chron.Render()")
+        t = self.climb_text(wow)
+        self.assertEqual(t["e"], "Exalted: there is no higher standing.")
+        self.assertNotIn("h1", t)
+        self.assertIsNone(wow.eval("WarpathGlobal.bookErrors"))
+        self.assertIsNone(wow.H.errors)
+
+    def test_the_fields_card_names_the_climb_in_words(self):
+        wow = self.boot()
+        for _ in range(3):
+            self.match(wow)
+        self.standing(wow, 5, 4140, 3000, 9000)
+        self.book(wow)
+        wow.run("ns.ChronBattle.state.page = 1 ns.Chron.Render()")
+        texts = wow.eval("(function() local o = {} for _, c in pairs(ns.ChronBattle.P1.cards) do "
+                         "if c.rep and c.rep:IsShown() then o[#o + 1] = c.rep:GetText() end end return o end)()")
+        texts = [texts[i] for i in range(1, len(texts) + 1)]
+        self.assertIn("Honored 55 \u00b7 Revered 190 \u00b7 Exalted 420 matches", texts)
+        self.assertIsNone(wow.eval("WarpathGlobal.bookErrors"))
+
     # -- the chronicle tab -----------------------------------------------------
     def book(self, wow):
         import book_render as B

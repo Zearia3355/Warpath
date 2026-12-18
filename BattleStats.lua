@@ -793,7 +793,45 @@ function Stats.RepEstimate(bg)
         if k > 20 then k = math.floor((k + 2.5) / 5) * 5 end
         return k
     end
-    out.est = { n = N(exp), win = N(Wv), lose = N(Lv), from = n20, only = (not Wv and "losing") or (not Lv and "winning") or nil }
+    out.est = { n = N(exp), win = N(Wv), lose = N(Lv), from = n20, only = (not Wv and "losing") or (not Lv and "winning") or nil, per = exp }
+    return out
+end
+
+-- The whole climb (3.11): Friendly, Honored, Revered and Exalted, each with
+-- its floor, how full its own span is, the reputation still to go and the
+-- matches that takes at your recent rate (RepEstimate's; nil while there
+-- are too few matches or they gave nothing). The game reads only the
+-- current standing's two thresholds; the floors above use its fixed
+-- ladder (Friendly 3,000, Honored 9,000, Revered 21,000, Exalted 42,000).
+-- { rep, est, steps = { { reaction, name, at, top, share, left, n, done } } }
+Stats.LADDER = { { 5, 3000 }, { 6, 9000 }, { 7, 21000 }, { 8, 42000 } }
+Stats.EXALTED_SPAN = 1000   -- Exalted's own bar: 42,000 to 42,999
+function Stats.RepClimb(bg)
+    local r = Stats.RepEstimate(bg)
+    local rep = r.rep
+    if not rep or not rep.cur then return nil end
+    local cur, me = rep.cur, rep.reaction or 4
+    local per = type(r.est) == "table" and r.est.per or nil
+    local out = { rep = rep, est = r.est, steps = {} }
+    local L = Stats.LADDER
+    for i, s in ipairs(L) do
+        local at = s[2]
+        local top = L[i + 1] and L[i + 1][2] or (at + Stats.EXALTED_SPAN)
+        -- the game's own numbers where it gives them (this standing's span)
+        if s[1] == me and rep.lo and rep.hi and rep.hi > rep.lo then at, top = rep.lo, rep.hi
+        elseif s[1] == me + 1 and rep.hi then at = rep.hi end
+        local done = me >= s[1]
+        local left = done and 0 or math.max(0, at - cur)
+        local n
+        if not done and per and per > 0 then
+            n = math.ceil(left / per)
+            if n > 20 then n = math.floor((n + 2.5) / 5) * 5 end
+        end
+        local share = me > s[1] and 1 or me < s[1] and 0
+            or (s[1] == 8 and 1) or math.max(0, math.min(1, (cur - at) / math.max(1, top - at)))
+        out.steps[#out.steps + 1] = { reaction = s[1], name = Stats.StandingName(s[1]), at = at, top = top,
+            share = share, left = left, n = n, done = done }
+    end
     return out
 end
 
