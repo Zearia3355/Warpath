@@ -376,6 +376,16 @@ function M.Pair(name, class, create)
     return p
 end
 
+-- every pair's record, for the counter by the war table (Gesture.lua)
+function M.Pairs() return store and store.pairs or {} end
+
+-- all mugs raised, both ways, with everyone (Joe 23:24Z: an overall total)
+function M.Total()
+    local n = 0
+    for _, p in pairs(M.Pairs()) do n = n + (p.g or 0) + (p.r or 0) end
+    return n
+end
+
 function M.Record(who, kind, dir)
     local p = M.Pair(who.name, who.class, true)
     if not p then return end

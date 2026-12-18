@@ -449,9 +449,12 @@ function G.Arrive(from, reason, back, tier, kind, detail)
 end
 
 ---------------------------------------------------------------------------
--- The receipt: a mug by the war table's title, for the campaign
+-- The receipt: a mug by the war table's title. Its number is every mug
+-- raised, both ways, ever (Joe 23:24Z Dec 18: "an overall total"); this
+-- campaign's are still kept on the campaign and named in the hover.
 ---------------------------------------------------------------------------
 local pip
+G.TIP_ROWS = 10   -- companions named in the counter's hover
 G.raised = {}     -- this campaign: name -> { class, n } (db.campaign.mugs)
 local function Campaign()
     local c = ns.db and ns.db.campaign
@@ -480,36 +483,44 @@ function G.Keep(who, count)
         pip:EnableMouse(true)
         pip:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine("Mugs raised this campaign", 1, 0.82, 0)
-            -- most mugs first, then by name (a steady order)
+            GameTooltip:AddLine("Mugs raised, all time", 1, 0.82, 0)
+            -- most mugs first, then by name (a steady order); the top TIP_ROWS
             local list = {}
-            for name, x in pairs(G.raised) do if type(x) == "table" then list[#list + 1] = { name = name, x = x } end end
+            for _, p in pairs(ns.Mugs and ns.Mugs.Pairs() or {}) do
+                local n = (p.g or 0) + (p.r or 0)
+                if n > 0 and p.n then list[#list + 1] = { name = p.n, class = p.c, n = n } end
+            end
             table.sort(list, function(a, b)
-                if (a.x.n or 0) ~= (b.x.n or 0) then return (a.x.n or 0) > (b.x.n or 0) end
+                if a.n ~= b.n then return a.n > b.n end
                 return a.name < b.name
             end)
-            for _, e in ipairs(list) do
-                GameTooltip:AddDoubleLine(Inked(e.name, e.x.class), tostring(e.x.n or 0), 1, 1, 1, 1, 1, 1)
+            for i, e in ipairs(list) do
+                if i > G.TIP_ROWS then
+                    GameTooltip:AddLine(("and %d more"):format(#list - G.TIP_ROWS), 0.63, 0.63, 0.63)
+                    break
+                end
+                GameTooltip:AddDoubleLine(Inked(e.name, e.class), tostring(e.n), 1, 1, 1, 1, 1, 1)
             end
+            local camp = 0
+            for _, x in pairs(G.raised) do if type(x) == "table" then camp = camp + (x.n or 0) end end
+            if camp > 0 then GameTooltip:AddLine(("This campaign: %d"):format(camp), 0.63, 0.63, 0.63) end
             GameTooltip:AddLine("Kept in your Chronicle.", 0.63, 0.63, 0.63)
             GameTooltip:Show()
         end)
         pip:SetScript("OnLeave", GameTooltip_Hide)
     end
-    local total = 0
-    for _, x in pairs(G.raised) do total = total + (x.n or 0) end
+    local total = ns.Mugs and ns.Mugs.Total() or 0
     pip.n:SetText(total > 1 and tostring(total) or "")
     G.pip = pip
     pip:SetShown(not G.hidePip)      -- the flying mug lands in it at the end
     G.hidePip = nil
 end
 
--- At login and /reload: this campaign's mugs come back by the title.
+-- At login and /reload: the counter comes back by the title once any mug
+-- has ever been raised.
 function G.Restore()
     G.raised = Campaign()
-    local any
-    for name, x in pairs(G.raised) do if type(x) == "table" and (x.n or 0) > 0 then any = name break end end
-    if any then G.Keep({ name = any }, false) end
+    if ns.Mugs and ns.Mugs.Total() > 0 then G.Keep({ name = "" }, false) end
 end
 ns.OnBind(function()
     if C_Timer and C_Timer.After then C_Timer.After(1, function() pcall(G.Restore) end) end
@@ -536,9 +547,7 @@ function G.Raise(who, why, back, tier, kind, detail, typed)
     if not who then return end
     local M = ns.Mugs
     if not typed and M then M.Emote(who) end
+    if M then M.Record(who, kind or "toast", "gave") end   -- first, so the counter counts it
     G.Keep(who)
-    if M then
-        M.Record(who, kind or "toast", "gave")
-        M.Send(who, kind or "toast", detail or "", back, tier)
-    end
+    if M then M.Send(who, kind or "toast", detail or "", back, tier) end
 end

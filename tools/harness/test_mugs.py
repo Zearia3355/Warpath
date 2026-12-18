@@ -365,14 +365,26 @@ class Scan(unittest.TestCase):
         a.advance(8)
         self.assertIn("Won Arathi Basin with", offer_line(a))
 
-    def test_the_receipt_comes_back_after_a_reload(self):
+    def test_the_counter_is_an_overall_total(self):
+        """Joe 23:24Z: the counter by the war table counts every mug, both
+        ways, ever; it comes back at login even in a new campaign."""
         a = self.a
         a.run(f"ns.Gesture.Raise({{ name = {lua_str(ROW)}, class = 'DRUID' }}, nil, false, 1, 'duel', '')")
         a.run(f"ns.Gesture.Raise({{ name = {lua_str(CID)}, class = 'MAGE' }}, nil, false, 1, 'duel', '')")
-        a.run("ns.Gesture.pip:Hide() ns.Rebind()")
+        self.assertEqual(a.eval("ns.Gesture.pip.n:GetText()"), "2")
+        a.run("ns.db.campaign.mugs = {} ns.Gesture.pip:Hide() ns.Rebind()")   # a new campaign, a reload
         a.advance(2)
         self.assertTrue(a.eval("ns.Gesture.pip:IsShown()"))
         self.assertEqual(a.eval("ns.Gesture.pip.n:GetText()"), "2")
+        a.run(f"ns.Gesture.Raise({{ name = {lua_str(ROW)}, class = 'DRUID' }}, nil, false, 1, 'duel', '')")
+        self.assertEqual(a.eval("ns.Gesture.pip.n:GetText()"), "3")
+        a.run("__H.tip = {} GameTooltip.AddLine = function(_, t) __H.tip[#__H.tip + 1] = t end "
+              "GameTooltip.AddDoubleLine = function(_, l, r) __H.tip[#__H.tip + 1] = l .. '=' .. r end "
+              "ns.Gesture.pip:GetScript('OnEnter')(ns.Gesture.pip)")
+        tip = [a.H.tip[i] for i in range(1, len(a.H.tip) + 1)]
+        self.assertEqual(tip[0], "Mugs raised, all time")
+        self.assertEqual(tip[1:3], ["|cffff7c0aRowena Ashby|r=2", "|cff68ccefCid Roe|r=1"])
+        self.assertIn("This campaign: 1", tip)
 
 
 class Sounds(unittest.TestCase):
