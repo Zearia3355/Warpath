@@ -1,7 +1,7 @@
 Warpath changelog
 
 =====================================================================
-3.10.0-beta6 (test build, not released)
+3.10.0-beta7 (test build, not released)
 =====================================================================
 
 Includes 3.9.0 and 3.9.1.
@@ -26,6 +26,13 @@ Pages
 - Battlegrounds: each chart switches between bars and a line, with
   lighter hatching under the line. Arathi's summary shows the match
   on a framed map.
+- Battlegrounds: The Record shows how long you wait in the queue on
+  average, beside the game's average estimate, and your quickest
+  hours; hover it for more. Guildmates on this version share theirs.
+- Arathi Basin: your reputation climbs in four named steps, with how
+  many matches to Honored, Revered and Exalted.
+- The Ledger's campaign records (bloodiest, worst, longest night and
+  more) no longer drop when an old campaign is trimmed.
 - Dungeons: a run's time starts at the first fight and ends at the
   last boss; coming back within 30 minutes carries on the same run.
   Fastest counts only runs that killed the last boss. Item vendor
@@ -53,7 +60,11 @@ On screen
 Your saved data: everything is kept. Warpath now quietly keeps a
 small record of how each character spends its time (one row per
 level, then one per 30 days of play) for a later version of the
-Chronicle; it shows and sends nothing. Arathi matches keep their timeline (the newest five).
+Chronicle; it shows and sends nothing. It now also keeps every
+campaign and dungeon run for good as one short line each, and small
+story details (deaths and their causes, fishing, the capitals you
+visit, your regular companions). Battleground queue waits are kept
+(the last 300 per character). Arathi matches keep their timeline (the newest five).
 
 Needs a full game restart (new files and art), not /reload.
 
@@ -70,6 +81,9 @@ beta5: the Warpath page's list no longer runs into the map picture,
 and the Ledger contents' first letter clears its heading.
 
 beta6: no plate floating beside the closed cover.
+
+beta7: queue times, the reputation climb and records that keep. A
+full game restart is needed (new files).
 
 =====================================================================
 3.9.1-test3 (test build, not released)
