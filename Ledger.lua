@@ -191,9 +191,67 @@ local function Campaigns(db)
     return list
 end
 
-local function CampaignRecords(s, db)
+-- 3.11: every campaign the character ever closed, for the Records. db.campaigns
+-- keeps only the last 30 (C.CAMPAIGN_KEEP), so a record used to vanish about
+-- a month after it was set. The life recorder keeps a summary of each closed
+-- campaign for good (db.life.camps, Life.lua); this adds those to what
+-- db.campaign / db.campaigns still hold. A summary's start is kept to the
+-- minute, so where the campaign itself is still kept, the kept one wins (its
+-- exact start is what opens it from the Records).
+local function AllCampaigns(db)
+    local list, had = {}, {}
     for _, c in ipairs(Campaigns(db)) do
-        FieldDays(s, c)
+        if type(c) == "table" then
+            list[#list + 1] = c
+            if type(c.start) == "number" then had[math.floor(c.start / 60)] = true end
+        end
+    end
+    local Life = ns.Life
+    local camps = type(db.life) == "table" and db.life.camps
+    if not (Life and Life.UnpackCamp and type(camps) == "table") then return list end
+    for _, chunk in ipairs(camps) do
+        if type(chunk) == "string" then
+            for line in (chunk .. ";"):gmatch("([^;]*);") do
+                local ok, c = pcall(Life.UnpackCamp, line)
+                local m = ok and c and type(c.start) == "number" and math.floor(c.start / 60)
+                if m and not had[m] then
+                    had[m] = true
+                    list[#list + 1] = c
+                end
+            end
+        end
+    end
+    return list
+end
+Ledger.AllCampaigns = AllCampaigns
+
+-- The records a campaign sets, and which never go down: the best this
+-- character's summary (WarpathGlobal.chars) already held stays, even if the
+-- campaign behind it is gone from every list.
+local CAMPAIGN_RECORDS = { "bloodiest", "worst", "longNight", "farthest", "mostSeen" }
+Ledger.CAMPAIGN_RECORDS = CAMPAIGN_RECORDS
+
+local function KeptRecords(s, db, gdb)
+    local key = ns.myFull
+    if not (key and db == ns.db and type(gdb) == "table" and type(gdb.chars) == "table") then return end
+    local e = gdb.chars[key]
+    local old = type(e) == "table" and type(e.stats) == "table" and type(e.stats.records) == "table" and e.stats.records
+    if not old then return end
+    for _, k in ipairs(CAMPAIGN_RECORDS) do
+        local r = old[k]
+        if type(r) == "table" and type(r.start) == "number" then
+            local copy = {}
+            for f, v in pairs(r) do if type(v) ~= "table" then copy[f] = v end end
+            copy.char = nil
+            local ok, better = pcall(Better, k, copy, s.records[k])
+            if ok and better then s.records[k] = copy end
+        end
+    end
+end
+
+local function CampaignRecords(s, db)
+    for _, c in ipairs(Campaigns(db)) do FieldDays(s, c) end
+    for _, c in ipairs(AllCampaigns(db)) do
         local start, kills, deaths = c.start, c.kills or 0, c.deaths or 0
         -- records are nights of war: a campaign with no fight sets none, so
         -- a character who never fought has "No records yet" (the spec)
@@ -651,6 +709,7 @@ function Ledger.Stats(db, gdb, opt)
     if t.best > 0 then s.records.longest = bestMark or { n = t.best } end
     HourRecord(s, times)
     CampaignRecords(s, db)
+    KeptRecords(s, db, gdb)
     s.foes.slain = TopTen(db.victims or {}, info)
     -- this character's own PvP deaths (WarpathGlobal.killers is every
     -- character's: an alt's page listed its main's killers, with no class or date)

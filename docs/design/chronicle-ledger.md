@@ -161,7 +161,7 @@ Positions are render pixels on the 1092 × 748 book, the frame of the Campaigns 
 | Record | Lethality | Definition | Source |
 |---|---|---|---|
 | First blood | November 19 · Western Plaguelands, the foe unnamed | the earliest kill mark | kill marks, `[3]`, zone, `n` |
-| Bloodiest night | 8 slain · Tuesday, November 24 | the campaign with the most kills | `db.campaigns` + `db.campaign`: `kills`, `start` |
+| Bloodiest night | 8 slain · Tuesday, November 24 | the campaign with the most kills | `db.campaigns` + `db.campaign` + (3.11) `db.life.camps`: `kills`, `start` |
 | Most in one hour | 6 · Tuesday, November 24, from 19:09 | the most kills in any 60 minutes starting at a kill | kill marks' times |
 | Longest streak | 6 · Duskwood, November 26 · screenshot #22 | the best streak, where and when it peaked | `db.bestStreak`; the kill mark with that `streak` (zone, `shot`) |
 | Worst night | 4 fallen · Sunday, November 22 | the campaign with the most PvP deaths (ties: fewer kills) | campaigns' `deaths` |
@@ -175,7 +175,7 @@ Positions are render pixels on the 1092 × 748 book, the frame of the Campaigns 
 | Widest gap in levels | shown once recorded | the kill with the victim most levels above you | **new** `m.my` with `m.lv` |
 
 - The three new records show only once they have a value. Joe: "remove kept from now on".
-- Records from campaigns cover only the 30 campaigns kept (`C.CAMPAIGN_KEEP`).
+- Records from campaigns cover every campaign (3.11, `Ledger.AllCampaigns`): the 30 kept (`C.CAMPAIGN_KEEP`) plus the life recorder's summaries kept for good (`db.life.camps`). A campaign record never goes down: the best in this character's `WarpathGlobal.chars` summary stays even if its campaign is gone from every list. A record whose campaign is no longer kept isn't clickable.
 - Each record's detail line is clickable where it names a campaign (it opens that campaign) or a screenshot (it shows the screenshot number in a tooltip).
 
 ### 2. The Hours | The Calendar (F2)

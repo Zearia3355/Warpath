@@ -7893,6 +7893,55 @@ class Ledger(unittest.TestCase):
         self.assertEqual((w.eval("__L.records.odds.foes"), w.eval("__L.records.odds.friends")), (3, 1))
         self.assertEqual(w.eval("__L.records.gap.gap"), 4)
 
+    # -- 3.11: Records stop forgetting (stat keeper item 2; Joe 21:49Z Dec 18)
+    def campaigns(self, n, first_kills=9):
+        """n closed campaigns a day apart, oldest first (kills: first_kills, then 1 each),
+        pruned to C.CAMPAIGN_KEEP the way Campaign.lua does, the recorder summing each up."""
+        self.wow.run(f"""
+            local t0 = time() - {n + 2} * 86400
+            WarpathDB.campaigns, WarpathDB.campaign = {{}}, nil
+            for i = 1, {n} do
+                local k = i == 1 and {first_kills} or 1
+                table.insert(WarpathDB.campaigns, 1, {{ start = t0 + i * 86400 + 7, stop = t0 + i * 86400 + 3600,
+                    kills = k, deaths = 0, played = 600 + (i == 1 and 9000 or 0), yards = 100, sightings = 3 }})
+                while #WarpathDB.campaigns > ns.C.CAMPAIGN_KEEP do table.remove(WarpathDB.campaigns) end
+                ns.Life.Camps()
+            end
+            __T0 = t0""")
+
+    def test_a_record_from_campaign_one_survives_forty_more(self):
+        w = self.wow
+        self.campaigns(41)
+        self.assertEqual(w.eval("#WarpathDB.campaigns"), 30, "only the last 30 kept")
+        w.run("__L = ns.Ledger.Stats(WarpathDB, WarpathGlobal, { guild = false })")
+        self.assertEqual(w.eval("__L.records.bloodiest.kills"), 9)
+        self.assertEqual(w.eval("math.floor(__L.records.bloodiest.start / 60)"), w.eval("math.floor((__T0 + 86400 + 7) / 60)"))
+        self.assertEqual(w.eval("__L.records.longNight.played"), 9600)
+        # the newest campaigns are still the kept ones: their exact start, so the record opens them
+        w.run("WarpathDB.campaigns[1].kills = 12")
+        w.run("__L = ns.Ledger.Stats(WarpathDB, WarpathGlobal, { guild = false })")
+        self.assertEqual(w.eval("__L.records.bloodiest.start"), w.eval("WarpathDB.campaigns[1].start"))
+        # and the account view ("All characters") reads the same
+        w.run("ns.Ledger.Summarize(); __A = ns.Ledger.Account(WarpathGlobal)")
+        self.assertEqual(w.eval("__A.records.bloodiest.kills"), 12)
+        self.assertEqual(w.eval("__A.records.longNight.played"), 9600)
+
+    def test_a_campaign_record_never_goes_down(self):
+        w = self.wow
+        self.campaigns(3)
+        w.run("ns.Ledger.Summarize()")
+        self.assertEqual(w.eval("WarpathGlobal.chars[ns.myFull].stats.records.bloodiest.kills"), 9)
+        # the campaign and its summary both gone (a lost db.life): the summary's best stays
+        w.run("WarpathDB.campaigns = { { start = time() - 60, kills = 2, deaths = 1, played = 60 } }; WarpathDB.life.camps = {}")
+        w.run("__L = ns.Ledger.Stats(WarpathDB, WarpathGlobal, { guild = false })")
+        self.assertEqual(w.eval("__L.records.bloodiest.kills"), 9)
+        self.assertEqual(w.eval("__L.records.worst.deaths"), 1, "a record it never had comes from the campaigns")
+        w.run("ns.Ledger.Summarize()")
+        self.assertEqual(w.eval("WarpathGlobal.chars[ns.myFull].stats.records.bloodiest.kills"), 9)
+        # a record only from the kept summary isn't clickable: its campaign is gone
+        self.assertFalse(w.eval("ns.ChronLedger.CampaignKept(__L.records.bloodiest.start)"))
+        self.assertTrue(w.eval("ns.ChronLedger.CampaignKept(WarpathDB.campaigns[1].start)"))
+
     def test_the_wilds_count_causes(self):
         w = self.wow
         self.creature()

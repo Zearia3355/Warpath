@@ -341,6 +341,18 @@ local RECORDS = {
 }
 LG.RECORDS = RECORDS
 
+-- Is the campaign that began at start still kept (db.campaign or db.campaigns)?
+local function Kept(start)
+    local db = ns.db
+    if not db then return false end
+    if type(db.campaign) == "table" and db.campaign.start == start then return true end
+    for _, c in ipairs(type(db.campaigns) == "table" and db.campaigns or {}) do
+        if type(c) == "table" and c.start == start then return true end
+    end
+    return false
+end
+LG.CampaignKept = Kept
+
 local function LayRecords(ctx)
     local recs = ctx.s.records or {}
     local list = {}
@@ -356,6 +368,8 @@ local function LayRecords(ctx)
                 end
                 -- a campaign opens only from this character's own book
                 if start and ctx.account and r.char ~= myFull then start = nil end
+                -- 3.11: a record outlives its campaign (30 are kept); one that's gone can't open
+                if start and not Kept(start) then start = nil end
                 local foe = Short(r.f or (type(r.n) == "string" and r.n or nil))   -- the foe a detail names: its class ink (1c)
                 list[#list + 1] = { spec[2], value, detail, spec[4], start, shot,
                     foe and { { name = foe, class = r.c ~= "unknown" and r.c or nil } } or nil }
