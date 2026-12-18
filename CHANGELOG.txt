@@ -1,6 +1,25 @@
 Warpath changelog
 
 =====================================================================
+3.9.1-test1 (test build, not released)
+=====================================================================
+
+Includes 3.9.0.
+
+- Arathi Basin's battle panel no longer stops drawing once you open
+  the scoreboard mid-match (the game hides some of its numbers there).
+  Places, the spirit healer bar and the fade strip keep working.
+- Inc, Help and Share timers post to the battleground without an
+  "Interface action failed" message; Share waits until you're out of
+  combat.
+- The panel's blocks drag, snap together and fade as they should.
+
+Your saved data: everything is kept; nothing new is saved.
+
+/reload is enough (no new files); the version shown changes after a
+full restart.
+
+=====================================================================
 3.9.0 "Battlegrounds"
 =====================================================================
 

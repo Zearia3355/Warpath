@@ -151,6 +151,11 @@ local NEW_IN = {
     "The Guild page lists your former guilds.",
     "My Travels: the time you spent in each land, and its deeds.",
   } },
+  { "3.9.1", {
+    "The Arathi Basin panel keeps working when you open the scoreboard.",
+    "Inc, Help and Share timers post without an error.",
+    "Its blocks drag, snap together and fade as they should.",
+  } },
 }
 
 local Older = ns.VersionOlder
