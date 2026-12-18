@@ -10937,9 +10937,25 @@ class BattleHUD(unittest.TestCase):
         self.assertEqual(wow.eval("WarpathBattleHUD.stats.splits[1].an:GetText()"), "1")
         self.assertEqual(wow.eval("WarpathBattleHUD.stats.splits[2].hn:GetText()"), "0")
         self.assertFalse(wow.eval("WarpathBattleHUD.stats.splits[2].h:IsShown()"), "no defends yet: an empty track")
-        rows = [wow.eval(f"WarpathBattleHUD.stats.rows[{i}].v:GetText()") for i in range(1, 5)]
-        self.assertIn("Lethality Starunner", rows[1])
-        self.assertTrue(rows[2].startswith("1 assaulted · 0 defended"), rows[2])
+        rows = {}
+        for i in range(1, 7):
+            if wow.eval(f"WarpathBattleHUD.stats.rows[{i}].k:IsShown()"):
+                rows[wow.eval(f"WarpathBattleHUD.stats.rows[{i}].k:GetText()")[10:-2]] = wow.eval(f"WarpathBattleHUD.stats.rows[{i}].v:GetText()")
+        self.assertIn("Lethality Starunner", rows.get("Top assaulter") or rows.get("Top"))
+        # one row when it fits, else split into its own rows (a narrow HUD)
+        if "You" in rows:
+            self.assertTrue(rows["You"].startswith("1 assaulted · 0 defended"), rows)
+        else:
+            self.assertEqual((rows["Your assaults"], rows["Your defends"]), ("1", "0"), rows)
+        # narrow: never a key running into its value
+        wow.run("WarpathBattleHUD:SetWidth(180); ns.HudBattle.Relayout()")
+        self.assertIn("Your assaults", [wow.eval(f"WarpathBattleHUD.stats.rows[{i}].k:GetText()")[10:-2] for i in range(1, 7)
+                                        if wow.eval(f"WarpathBattleHUD.stats.rows[{i}].k:IsShown()")])
+        share = "WarpathBattleHUD.callBlock.calls[1]:GetText()"
+        for w, label in ((200, "Share"), (226, "Share timers"), (200, "Share"), (226, "Share timers")):
+            # 8 px of face round each label (S7): the short label when it won't fit, and back
+            wow.run(f"WarpathBattleHUD:SetWidth({w}); ns.HudBattle.Relayout()")
+            self.assertEqual(wow.eval(share), label, w)
         self.assertEqual(wow.eval("WarpathBattleHUD.stats.title:GetText()"), "This match")
         wow.run("ns.Battle.Store().live.late = true; ns.HudBattle.Relayout()")
         self.assertEqual(wow.eval("WarpathBattleHUD.stats.title:GetText()"), "Since you joined")
@@ -10970,6 +10986,16 @@ class BattleHUD(unittest.TestCase):
         # the stat lives on the match record, so a /reload keeps it
         self.assertTrue(wow.eval("ns.Battle.Store().live.hudStat == ns.HudBattle.stat"))
 
+    def test_share_posts_what_the_map_doesnt_show(self):
+        """Joe, 3.9.1: posting who holds each base was "kinda useless": Share
+        posts the forecast, the bases needed and each capture's countdown."""
+        wow = self.live()
+        line = wow.eval("""ns.HudBattle.TimerLine({ side = "Horde", score = { 1240, 1310 },
+            base = { ST = { owner = "Alliance" }, GM = { owner = "Horde" }, BS = { owner = "Alliance" },
+                     LM = { cont = "Alliance", contAt = 1000 }, FA = { owner = "Horde" } } }, 1012)""")
+        self.assertRegex(line, r"^Alliance wins in \d+:\d\d \(1240-1310\) · we need \d bases, we hold 2 · Alliance takes Lumber Mill in 0:48$")
+        self.assertNotIn("Stables", line)
+
     def test_the_figures_still_count_when_they_read(self):
         wow = self.live(rows_hidden_values=False)
         wow.run("C_PvP.GetScoreInfo = function(i) return __AB.rows and __AB.rows[i] end")
@@ -10994,6 +11020,8 @@ class BattleHUD(unittest.TestCase):
         wow.run("local b = WarpathBattleHUD.stats; b:GetScript('OnMouseWheel')(b, -3)")
         self.assertAlmostEqual(wow.eval("ns.HudBattle.AlphaOf()"), 0.70)
         wow.run("ns.HudBattle.hover = 'calls'; ns.HudBattle.Relayout()")
+        self.assertFalse(wow.eval("WarpathBattleHUD.opacity:IsShown()"), "not the moment the mouse arrives")
+        wow.run("ns.HudBattle.stripOn = true; ns.HudBattle.Relayout()")
         self.assertEqual(wow.eval("WarpathBattleHUD.opacity.pct:GetText()"), "70%")
         # the strip sits on top of a block, never between the blocks of the stack
         rel = wow.eval("select(2, WarpathBattleHUD.opacity:GetPoint(1))")

@@ -43,6 +43,7 @@ H.RATE = { [0] = 0, 10 / 12, 10 / 9, 10 / 6, 10 / 3, 30 }
 H.ORDER = { "ST", "GM", "BS", "LM", "FA" }
 H.SECTIONS = { "score", "detail", "bases", "alerts", "calls" }
 H.ALPHA = 0.85                          -- the war table's face; the opacity strip moves it
+H.STRIP_DELAY = 0.8                     -- seconds on the HUD before the opacity strip shows
 H.MINW, H.MAXW = 180, 320               -- the resize grip's range (units); rows and bars stretch
 H.SIZES = {
     compact = { score = true, bases = true, alerts = true },
@@ -68,6 +69,7 @@ end
 ---------------------------------------------------------------------------
 
 -- The match's run time in seconds (the client gives milliseconds).
+H.PAD_MIN = 10   -- S7 asks 8; 2 more for the client font
 function H.RunSecs(L) return L and type(L.runtime) == "number" and L.runtime / 1000 or 0 end
 
 -- The live match, or nil.
@@ -316,15 +318,32 @@ function H.CallText(key, i)
 end
 
 -- Every base's state as one line: "Lumber Mill Horde 0:37 · Farm Horde · ..."
+-- What Share posts: what your team can't read off the map, the forecast,
+-- the bases you need, and each base being taken with its countdown (3.9.1,
+-- Joe: posting who holds each base was "kinda useless"). nil before the
+-- match has a score.
 function H.TimerLine(L, now)
+    if not L then return nil end
+    local mySide = L.side or ns.faction or "Horde"
+    local them = mySide == "Horde" and "Alliance" or "Horde"
+    local sc = L.score or {}
+    local mine, theirs = sc[1] or 0, sc[2] or 0
+    local held = H.Held(L)
     local out = {}
+    local f = H.Forecast(mine, theirs, H.RATE[held[mySide]] or 0, H.RATE[held[them]] or 0)
+    if f then
+        out[#out + 1] = ("%s wins in %s (%d-%d)"):format(f.us and mySide or them, Clock(f.secs), mine, theirs)
+    end
+    local need = H.Need(mine, theirs)
+    if need then
+        out[#out + 1] = held[mySide] >= need and ("holding %d is enough"):format(held[mySide])
+            or ("we need %d bases, we hold %d"):format(need, held[mySide])
+    end
     for _, key in ipairs(H.ORDER) do
-        local st = L and L.base and L.base[key]
-        local p = Battle.PlaceBy("AB", "key", key)
+        local st = L.base and L.base[key]
         if st and st.cont and st.contAt then
-            out[#out + 1] = p.name .. ": " .. st.cont .. " in " .. Clock(math.max(0, Battle.TURN - (now - st.contAt)))
-        elseif st and st.owner then
-            out[#out + 1] = p.name .. ": " .. st.owner
+            local p = Battle.PlaceBy("AB", "key", key)
+            out[#out + 1] = ("%s takes %s in %s"):format(st.cont, p.name, Clock(math.max(0, Battle.TURN - (now - st.contAt))))
         end
     end
     return #out > 0 and table.concat(out, " · ") or nil
@@ -406,7 +425,9 @@ local function Snap(name, b)
     H.pos[name] = { l - fl, t - ft }
     H.Relayout()
     local foot = ft - (H.dockH or 0)
-    if math.abs(l - fl) <= S and math.abs(t - foot) <= S then
+    local dl, dt = fl, foot
+    if name == "stats" then dl, dt = fl + (F:GetWidth() or 0), ft end   -- its home: beside the main block
+    if math.abs(l - dl) <= S and math.abs(t - dt) <= S then
         H.pos[name] = nil
         return
     end
@@ -440,6 +461,111 @@ local function Snap(name, b)
 end
 H.Snap = Snap
 
+-- Blocks that touch edge to edge are joined, and drag together (3.9.1, Joe:
+-- "when blocks are linked I expect to drag all of them together"). To pull
+-- one off: double-click it (its edge turns white), then drag it. Dropped
+-- against another block it snaps and joins again.
+local GOLD_EDGE = { 1, 0.82, 0, 0.9 }
+local function Touching(a, c)
+    local al, at, ar, ab = a:GetLeft(), a:GetTop(), a:GetRight(), a:GetBottom()
+    local cl, ct, cr, cb = c:GetLeft(), c:GetTop(), c:GetRight(), c:GetBottom()
+    if not (al and at and ar and ab and cl and ct and cr and cb) then return false end
+    local e = 1.5
+    local overX, overY = al < cr - e and ar > cl + e, ab < ct - e and at > cb + e
+    return (overX and (math.abs(at - cb) <= e or math.abs(ab - ct) <= e))
+        or (overY and (math.abs(al - cr) <= e or math.abs(ar - cl) <= e))
+end
+-- every shown block joined to this one, through any chain of touching edges
+function H.Group(name)
+    local out, todo = { [name] = true }, { name }
+    while #todo > 0 do
+        local a = F.blocks[table.remove(todo)]
+        for other, c in pairs(F.blocks) do
+            if not out[other] and c:IsShown() and Touching(a, c) then out[other] = true todo[#todo + 1] = other end
+        end
+    end
+    return out
+end
+function H.Loosen(b, on)
+    b.loose = on or nil
+    local c = on and { 1, 1, 1, 1 } or GOLD_EDGE
+    b:SetBackdropBorderColor(c[1], c[2], c[3], c[4])
+    if on and C_Timer and C_Timer.After then
+        local stamp = (GetTime and GetTime() or 0)
+        b.looseAt = stamp
+        C_Timer.After(4, function() if b.loose and b.looseAt == stamp and not b.moving then H.Loosen(b, false) end end)
+    end
+end
+
+-- Where a block sits now, kept as its offset from the container's corner.
+local function Keep(name, c)
+    local l, t, fl, ft = c:GetLeft(), c:GetTop(), F:GetLeft(), F:GetTop()
+    if l and t and fl and ft then H.pos[name] = { l - fl, t - ft } end
+end
+
+local drag   -- the drag under way: { leader, members, pinned }
+local function DragStart(name, b)
+    if b.loose and name ~= "main" then
+        if HeldInFight(name) then return end
+        b.moving = true
+        drag = { single = b, name = name }
+        b:StartMoving()
+        return
+    end
+    local g = H.Group(name)
+    for m in pairs(g) do if HeldInFight(m) then return end end
+    -- the group with the main block moves the container; the rest stay put
+    local leader = (g.main or not H.pos[name]) and F or b
+    drag = { leader = leader, members = {}, pinned = {} }
+    for other, c in pairs(F.blocks) do
+        if c:IsShown() then
+            local l, t = c:GetLeft(), c:GetTop()
+            if g[other] then
+                drag.members[other] = c
+                if leader ~= F and c ~= b and l and t then
+                    local bl, bt = b:GetLeft(), b:GetTop()
+                    c:ClearAllPoints()
+                    c:SetPoint("TOPLEFT", b, "TOPLEFT", l - bl, t - bt)
+                end
+                c.moving = true
+            elseif leader == F and l and t then
+                drag.pinned[other] = c
+                c.moving = true
+                c:ClearAllPoints()
+                c:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
+            end
+        end
+    end
+    if leader == F then F.moving = true end
+    leader:StartMoving()
+end
+local function DragStop()
+    local d = drag
+    drag = nil
+    if not d then return end
+    if d.single then
+        local b = d.single
+        b:StopMovingOrSizing()
+        b.moving = nil
+        H.Loosen(b, false)
+        Snap(d.name, b)
+    else
+        d.leader:StopMovingOrSizing()
+        F.moving = nil
+        for other, c in pairs(d.members) do
+            c.moving = nil
+            -- docked blocks ride the container; the others keep their offset
+            if d.leader ~= F or H.pos[other] then Keep(other, c) end
+        end
+        for other, c in pairs(d.pinned) do
+            c.moving = nil
+            if H.pos[other] or other == "stats" then Keep(other, c) end
+        end
+    end
+    if H.Save then H.Save() end
+    H.Relayout()
+end
+
 local function Draggable(name, b)
     F.blocks[name] = b
     b.hudName = name
@@ -450,34 +576,24 @@ local function Draggable(name, b)
     b:SetScript("OnEnter", function(self)
         H.hover = name
         H.Relayout()
-        if name == "main" then
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:SetText("Drag to move. Mouse wheel: opacity. Right-click to hide for this match.", 1, 1, 1, 1, true)
-            GameTooltip:Show()
-        end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(name == "main"
+            and "Drag to move the joined blocks. Double-click another block, then drag it, to pull it off. Mouse wheel: opacity. Right-click to hide for this match."
+            or "Drag to move the joined blocks. Double-click, then drag, to pull this one off.", 1, 1, 1, 1, true)
+        GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    if name == "main" then
-        b:SetScript("OnDragStart", function() if HeldInFight(name) then return end F.moving = true F:StartMoving() end)
-        b:SetScript("OnDragStop", function()
-            if not F.moving then return end
-            F.moving = nil
-            F:StopMovingOrSizing()
-            if H.Save then H.Save() end
-            H.Relayout()
-        end)
-    else
+    if name ~= "main" then
         b:SetMovable(true)
-        b:SetScript("OnDragStart", function() if HeldInFight(name) then return end b.moving = true b:StartMoving() end)
-        b:SetScript("OnDragStop", function()
-            if not b.moving then return end
-            b.moving = nil
-            b:StopMovingOrSizing()
-            Snap(name, b)
-            if H.Save then H.Save() end
-            H.Relayout()
+        -- double-click: this block comes loose for the next drag
+        b:HookScript("OnMouseDown", function(_, button)
+            if button ~= "LeftButton" then return end
+            local t = GetTime and GetTime() or 0
+            if b.lastDown and t - b.lastDown < 0.4 then H.Loosen(b, true) b.lastDown = nil else b.lastDown = t end
         end)
     end
+    b:SetScript("OnDragStart", function() DragStart(name, b) end)
+    b:SetScript("OnDragStop", DragStop)
 end
 
 local function Build()
@@ -575,7 +691,7 @@ local function Build()
         SmallFont(bt)
         bt:SetText(label)
         bt:SetScript("OnEnter", function(self)
-            local tip = ({ "Post every base's timer to your team. To call a base, hover its row.",
+            local tip = ({ "Post the forecast, the bases you need and every capture countdown to your team. To call a base, hover its row.",
                 "Show or hide this match's stats", "Show or hide where you've spent this match" })[i]
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:SetText(tip, 1, 1, 1, 1, true)
@@ -658,7 +774,7 @@ local function Build()
         T.splits[i] = sp
     end
     T.rows = {}
-    for i = 1, 4 do T.rows[i] = { k = Str(T), v = Str(T, "GameFontHighlightSmall", "RIGHT") } end
+    for i = 1, 6 do T.rows[i] = { k = Str(T), v = Str(T, "GameFontHighlightSmall", "RIGHT") } end
 
     -- where you've spent this match: each base (its own subzone) and the roads
     local Pl = Block()
@@ -966,6 +1082,24 @@ function H.Lay(s)
         end
         b:Show()
     end
+    -- Stats opens beside the main block, tops level (Joe, 3.9.1: "probably
+    -- the default config I'd have"); on the left when the right is off screen.
+    -- Once dragged it keeps its own place, like the others.
+    local function Beside(b, h)
+        if H.pos[b.hudName] then return Under(b, h) end
+        local held = b.moving
+        b:SetSize(W, h)
+        b:SetBackdropColor(0.05, 0.03, 0.02, H.AlphaOf(b.hudName))
+        local x = W
+        local fr, sw = F:GetRight(), UIParent:GetRight()
+        if type(fr) == "number" and type(sw) == "number" and fr + W > sw then x = -W end
+        if not held then
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", F, "TOPLEFT", x, 0)
+        end
+        Reach(x + W, h)
+        b:Show()
+    end
     if s.statsOpen ~= nil then H.statsOpen = s.statsOpen end
     if s.placesOpen ~= nil then H.placesOpen = s.placesOpen end
     local C = F.callBlock
@@ -981,16 +1115,21 @@ function H.Lay(s)
             tw[i] = w
             sum = sum + w
         end
-        local pad = (W - 24 - gap * (#C.calls - 1) - sum) / (2 * #C.calls)
-        -- too narrow for 8 px of face round every label (style guide S7): the
-        -- share button says just "Share" (its tooltip says what)
-        if pad < 7 and C.calls[1]:GetText() ~= "Share" then
-            C.calls[1]:SetText("Share")
-            return H.Lay(s)
-        elseif pad >= 7 + 15 and C.calls[1]:GetText() == "Share" then
-            C.calls[1]:SetText("Share timers")
+        -- too narrow for 8 px of face round every label (style guide S7), with
+        -- room to spare for the client's wider glyphs: the share button says
+        -- just "Share" (its tooltip says what). Decided on the long label's
+        -- width, so the choice doesn't flip back and forth.
+        local short = C.calls[1]:GetText() == "Share"
+        if not short then C.longW = tw[1] end
+        local longW = C.longW or (#"Share timers" * 5.2)
+        local room = W - 24 - gap * (#C.calls - 1)
+        local padLong = (room - (sum - tw[1] + longW)) / (2 * #C.calls)
+        local want = padLong < H.PAD_MIN
+        if want ~= short then
+            C.calls[1]:SetText(want and "Share" or "Share timers")
             return H.Lay(s)
         end
+        local pad = (room - sum) / (2 * #C.calls)
         -- re-anchored only when the row changes: moving a button under the
         -- mouse every tick could swallow its click
         local key = W .. "|" .. (C.calls[1]:GetText() or "")
@@ -1185,14 +1324,39 @@ function H.Lay(s)
                 if e.a > (topN or 0) or (e.a == topN and name < top) then top, topN = name, e.a end
             end
             local mineC = St.mine or { a = 0, d = 0 }
+            -- each row: key, value, and a shorter value for a narrow HUD;
+            -- a row that still can't fit splits (You) or shortens its key
+            local capLong = St.capTotal .. (most and (GREY .. " · most: |r" .. Battle.PlaceBy("AB", "key", most).name) or "")
+            local topV = top and (SideC(St.by[top].side) .. top .. "|r " .. topN) or (GREY .. "none yet|r")
             local rows = {
-                { "Captures", St.capTotal .. (most and (GREY .. " · most: |r" .. Battle.PlaceBy("AB", "key", most).name) or "") },
-                { "Top assaulter", top and (SideC(St.by[top].side) .. top .. "|r " .. topN) or (GREY .. "none yet|r") },
-                { "You", ("%d assaulted · %d defended · %s"):format(mineC.a, mineC.d, deaths) },
+                { "Captures", capLong, tostring(St.capTotal) },
+                { "Top assaulter", topV, nil, "Top" },
+                { "You", ("%d assaulted · %d defended · %s"):format(mineC.a, mineC.d, deaths), "split" },
                 { "Honour", GOLD .. "+" .. (s.honour or H.honour) .. "|r" },
             }
+            local probe = T.rows[#T.rows]
+            local function Fits(k, v)
+                probe.k:SetText(GREY .. k .. "|r") probe.v:SetText(v)
+                local kw = probe.k.GetStringWidth and probe.k:GetStringWidth() or 0
+                local vw = probe.v.GetStringWidth and probe.v:GetStringWidth() or 0
+                return type(kw) ~= "number" or type(vw) ~= "number" or kw + vw + 8 <= W - 24
+            end
+            local out = {}
+            for _, d in ipairs(rows) do
+                local k, v = d[1], d[2]
+                if not Fits(k, v) then
+                    if d[3] == "split" then
+                        out[#out + 1] = { "Your assaults", tostring(mineC.a) }
+                        out[#out + 1] = { "Your defends", tostring(mineC.d) }
+                        k, v = "Deaths", tostring(L.deaths or 0)
+                    elseif d[3] then v = d[3]
+                    end
+                    if d[4] and not Fits(k, v) then k = d[4] end
+                end
+                out[#out + 1] = { k, v }
+            end
             for i, r in ipairs(T.rows) do
-                local d = rows[i]
+                local d = out[i]
                 if d then
                     r.k:SetText(GREY .. d[1] .. "|r")
                     At(T, r.k, ty)
@@ -1205,7 +1369,7 @@ function H.Lay(s)
                     r.k:Hide() r.v:Hide()
                 end
             end
-            Under(T, ty + 8)
+            Beside(T, ty + 8)
         else
             T:Hide()
         end
@@ -1362,11 +1526,15 @@ function H.Lay(s)
     local O = F.opacity
     local hov = s.hover == true and "main" or s.hover or H.hover
     local hb = hov and F.blocks[hov]
-    if (hb and hb:IsShown()) or O.dragging then
-        local tb, tt = M, nil
+    -- in game, only after the mouse has rested on the HUD a moment (Joe,
+    -- 3.9.1: it popped up too quickly); a mock's s.hover shows it at once
+    local rested = s.hover or H.stripOn or O:IsShown()
+    if (hb and hb:IsShown() and rested) or O.dragging then
+        -- the main block wins a tie (Stats sits level with it)
+        local tb, tt = M, M:GetTop()
         for _, b in pairs(F.blocks) do
             local t = b:IsShown() and b:GetTop()
-            if type(t) == "number" and (not tt or t > tt) then tb, tt = b, t end
+            if type(t) == "number" and (type(tt) ~= "number" or t > tt + 0.5) then tb, tt = b, t end
         end
         O:ClearAllPoints()
         O:SetPoint("BOTTOMLEFT", tb, "TOPLEFT", 0, 0)
@@ -1452,7 +1620,7 @@ local function BuildCalls()
         calls.rows[p.key] = row
     end
     local function Vis() return F and F.callBlock and F.callBlock.calls[1] end
-    calls.share = CallButton(function() return "Post every base's timer to your team. To call a base, hover its row." end,
+    calls.share = CallButton(function() return "Post the forecast, the bases you need and every capture countdown to your team. To call a base, hover its row." end,
         Pushed(Vis, "PUSHED"), Pushed(Vis, "NORMAL"))
 end
 
@@ -1505,7 +1673,9 @@ function H.SyncCalls()
         line = H.TimerLine(H.Live(), GetServerTime and GetServerTime() or time())
     end
     if line then
-        share:SetAttribute("macrotext", pre .. " " .. line)
+        -- a macro holds 255 characters
+        local m = (pre .. " " .. line):sub(1, 255)
+        if share:GetAttribute("macrotext") ~= m then share:SetAttribute("macrotext", m) end
         local bt = C.calls[1]
         local l, t = bt:GetLeft(), bt:GetTop()
         local cl, ct = C:GetLeft(), C:GetTop()
@@ -1622,8 +1792,10 @@ local function Tick()
             if b.y and b.name:IsShown() and y >= b.y - 3 and y < b.y + 16 then row = key end
         end
     end
-    if not full and over == H.hover and row == H.row then return end
-    H.hover, H.row = over, row
+    if over and not H.hover then H.hoverSince = t end
+    local strip = over ~= nil and t - (H.hoverSince or t) >= H.STRIP_DELAY
+    if not full and over == H.hover and row == H.row and strip == H.stripOn then return end
+    H.hover, H.row, H.stripOn = over, row, strip
     H.Lay({ size = H.size or "standard", live = L, match = L.at, hoverRow = row })
 end
 
