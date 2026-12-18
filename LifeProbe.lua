@@ -167,22 +167,12 @@ end
 
 ---------------------------------------------------------------- 3. deaths
 
-local lastEnv, lastMirror
-local function OnCombatLog()
-    local r = { pcall(CombatLogGetCurrentEventInfo) }
-    if not r[1] then Count("CLEU read ERR") return end
-    Count("CLEU")
-    local sub, dest = r[3], r[9]
-    if Secret(sub) then Count("CLEU sub SEC") return end
-    if sub ~= "ENVIRONMENTAL_DAMAGE" then return end
-    Count("CLEU env")
-    local me = Get(UnitGUID, "player")
-    local mine = "?"
-    if not Secret(dest) and me then mine = tostring(dest == me) end
-    local kind, amount = r[13], r[14]
-    Line("Q3 ENVIRONMENTAL_DAMAGE mine=%s type=%s amount=%s overkill=%s", mine, D(kind), D(amount), D(r[15]))
-    if mine == "true" then lastEnv = { kind = D(kind), at = GetTime() } Count("env on me " .. D(kind)) end
-end
+-- No combat log: on this client an addon registering
+-- COMBAT_LOG_EVENT_UNFILTERED is a forbidden action, and the game showed
+-- "Warpath has been blocked from an action only available to the Blizzard
+-- UI" at every load (3.10.0-beta1/beta2). Deaths by falling, drowning or
+-- lava are read from the mirror timers and IsFalling/IsSwimming only.
+local lastMirror
 
 ---------------------------------------------------------------- 4. idle
 
@@ -261,7 +251,7 @@ end
 ---------------------------------------------------------------- events
 
 local EVENTS = {
-    "PLAYER_ENTERING_WORLD", "TIME_PLAYED_MSG", "COMBAT_LOG_EVENT_UNFILTERED", "PLAYER_DEAD", "PLAYER_ALIVE",
+    "PLAYER_ENTERING_WORLD", "TIME_PLAYED_MSG", "PLAYER_DEAD", "PLAYER_ALIVE",
     "PLAYER_UNGHOST", "MIRROR_TIMER_START", "PLAYER_FLAGS_CHANGED", "PLAYER_STARTED_MOVING", "PLAYER_TARGET_CHANGED",
     "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP", "GROUP_ROSTER_UPDATE",
     "DUEL_REQUESTED", "DUEL_FINISHED", "DUEL_INBOUNDS", "DUEL_OUTOFBOUNDS", "CHAT_MSG_SYSTEM", "PLAYER_UPDATE_RESTING",
@@ -272,11 +262,9 @@ local started
 frame:SetScript("OnEvent", function(_, event, ...)
     local ok, err = pcall(function(...)
         if not Store() then return end
-        if event ~= "COMBAT_LOG_EVENT_UNFILTERED" then Count(event) end
+        Count(event)
         local a = { ... }
-        if event == "COMBAT_LOG_EVENT_UNFILTERED" then
-            OnCombatLog()
-        elseif event == "PLAYER_ENTERING_WORLD" then
+        if event == "PLAYER_ENTERING_WORLD" then
             Line("restricted combat log=%s", Call(C_CombatLog and C_CombatLog.IsCombatLogRestricted))
             if not started then
                 started = true
@@ -291,7 +279,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
             Line("Q1 TIME_PLAYED_MSG total=%s thisLevel=%s (ours=%s)", D(a[1]), D(a[2]), tostring(asking == true))
             asking = nil
         elseif event == "PLAYER_DEAD" then
-            local env = lastEnv and GetTime() - lastEnv.at < 3 and lastEnv.kind or "none"
+            local env = "none"
             local mir = lastMirror and GetTime() - lastMirror.at < 600 and lastMirror.kind or "none"
             Line("Q3 PLAYER_DEAD: env in last 3 s=%s mirror timer=%s falling=%s swimming=%s", env, mir,
                 Call(IsFalling), Call(IsSwimming))

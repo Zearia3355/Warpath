@@ -357,6 +357,13 @@ class Probe(unittest.TestCase):
         self.assertNotIn("ChatFrame_DisplayTimePlayed =", src)
         self.assertNotIn("SlashCmdList =", src)
 
+    def test_no_file_registers_the_combat_log(self):
+        # 3.10.0-beta2: registering COMBAT_LOG_EVENT_UNFILTERED is a forbidden
+        # action on this client ("Warpath has been blocked..." at every load).
+        root = Path(__file__).resolve().parents[2]
+        for f in sorted(root.glob("*.lua")):
+            self.assertNotIn('"COMBAT_LOG_EVENT_UNFILTERED"', f.read_text(encoding="utf-8"), f.name)
+
 
 class Size(unittest.TestCase):
     def test_a_year_stays_under_forty_kb(self):
