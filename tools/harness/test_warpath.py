@@ -513,6 +513,89 @@ class NewIn(unittest.TestCase):
         self.assertLessEqual(wow.eval('#ns.NewIn.Unseen(nil)'), 8)
 
 
+class CoverOpening(unittest.TestCase):
+    """3.10.0-beta3 (Joe's screenshots, 2026-12-18): the shut cover showed a
+    bare left page beside it, which also lay over the board's inside as it
+    swung, and on a second opening "THE CHRONICLE" and "of" sat by the spine.
+    The client's GetChildren gives frames only and GetRegions the regions;
+    the stub's GetChildren gives both, which hid the first bug here, so the
+    book is given the client's split for these tests."""
+
+    SWING = """local b = ns.Chron.book
+        for i = 0, 27 do ns.Book.Motion.CoverPose(b, b.cover, i * 0.04) end
+        ns.Book.Motion.CoverPose(b, b.cover, 99)"""
+
+    def setUp(self):
+        wow = Wow()
+        wow.run('WarpathGlobal = { installed = "3.7.0", seenVersion = "3.8.2", cfg = {} }')
+        wow = wow.login()
+        # build the book first (a preview open skips the news), give it the
+        # client's split, then the reader's own first open shows the cover
+        wow.run("""ns.Chronicle.Open(true) ns.Chronicle.Hide() local b = WarpathChronicle
+            local function frame(k) return k.__kind ~= "Texture" and k.__kind ~= "FontString" and k.__kind ~= "MaskTexture" end
+            function b:GetChildren() local t = {} for _, k in ipairs(self.__children) do if frame(k) then t[#t + 1] = k end end return unpack(t) end
+            function b:GetRegions() local t = {} for _, k in ipairs(self.__children) do if not frame(k) then t[#t + 1] = k end end return unpack(t) end
+            ns.Chronicle.Open()""")
+        assert wow.eval("ns.Chron.book.cover:IsShown()")
+        self.wow = wow
+
+    def lit_left(self):
+        """The book's own regions (not the cover's, not the swing's stand-ins)
+        lit left of the gutter while the cover is shut."""
+        return self.wow.eval("""(function() local b = ns.Chron.book local n = 0
+            local gut = (546 - 20.5) / 1.2
+            for _, k in ipairs({ b:GetRegions() }) do
+                -- laid by Book.Box: TOPLEFT on the book, x from its left edge
+                local pt, rel, _, x = k:GetPoint(1)
+                if not k.bcover and k.__kind ~= "MaskTexture" and k:IsShown() and k:GetAlpha() > 0
+                    and pt == "TOPLEFT" and rel == b and x < gut - 2 then n = n + 1 end
+            end return n end)()""")
+
+    def test_the_shut_cover_shows_nothing_of_the_open_book_beside_it(self):
+        self.assertTrue(self.wow.eval("ns.Chron.book.cover:IsShown()"))
+        self.assertGreater(self.wow.eval("ns.Book.etch.ground.n"), 0, "the etching is laid")
+        self.assertEqual(self.lit_left(), 0, "the etching's left page shows beside the shut board")
+
+    def test_the_left_page_print_comes_with_the_board_and_stays_after(self):
+        w = self.wow
+        w.run("local b = ns.Chron.book ns.Book.Motion.CoverPose(b, b.cover, 0.30)")
+        self.assertEqual(self.lit_left(), 0, "the left page's print ahead of the board")
+        w.run(self.SWING)
+        self.assertFalse(w.eval("ns.Chron.book.cover:IsShown()"))
+        self.assertTrue(w.eval("""(function() for _, p in ipairs({ ns.Book.etch.corners }) do
+            for i = 1, p.n do if p.list[i]:GetAlpha() < 1 then return false end end end return true end)()"""),
+            "the etching's corners are back once the book lies open")
+
+    def test_every_opening_lays_the_cover_words_on_the_plaque(self):
+        w = self.wow
+        def at():
+            return [w.eval(f"select(4, ns.Chron.book.cover.{k}:GetPoint(1))") for k in ("title", "of", "name")]
+        first = at()
+        w.run(self.SWING)
+        w.run("ns.Chronicle.PlayCover()")
+        self.assertEqual(at(), first, "the second shut cover's words where the first one's were")
+
+    def test_a_cover_shut_again_while_held_gives_everything_back(self):
+        # closed while it waited, or /warpath cover over it: the first cover's
+        # hidden parts are not lost
+        w = self.wow
+        w.run("ns.Chronicle.PlayCover()")
+        w.run(self.SWING)
+        self.assertTrue(w.eval("""(function() local b = ns.Chron.book
+            for _, k in ipairs({ b:GetChildren() }) do if k ~= b.cover and not (b.cover.sw and k == b.cover.sw.frame)
+                and k:GetAlpha() < 1 then return false end end
+            for _, k in ipairs({ b:GetRegions() }) do if not k.bcover and k:IsShown() and k:GetAlpha() < 1 then return false end end
+            return true end)()"""), "part of the open book stayed dark after the second opening")
+
+    def test_a_second_opening_carries_the_left_page_on_the_board(self):
+        w = self.wow
+        w.run(self.SWING)
+        w.run("ns.Chronicle.PlayCover() local b = ns.Chron.book ns.Book.Motion.CoverPose(b, b.cover, 0.80)")
+        self.assertTrue(w.eval("""(function() local n = 0 for _, q in ipairs(ns.Chron.book.cover.sw.left) do
+            if q.tex:IsShown() and q.tex:GetAlpha() > 0.99 then n = n + 1 end end return n > 0 end)()"""),
+            "the board's inside (the open book's left half) shows as it lands")
+
+
 class AlertSettings(unittest.TestCase):
     """3.8.3: quiet mode and the big-text switch became "Announce on screen";
     guild sharing starts on for new installs only."""

@@ -1611,6 +1611,13 @@ function Book.Cover(book, onOpen)
         c.Open = Open
         book.cover = c
     end
+    -- 3.10.0-beta3: a cover shut again before the last one opened (closed
+    -- while held, /warpath cover over it) first gives back what that one
+    -- hid, or its list is lost and those parts stay dark for good
+    if c.hid then
+        M.Finish("cover")
+        if c.hid then M.CoverLanded(book, c) end
+    end
     local name = ns.myName or UnitName("player") or ""
     local class = UnitClass and select(2, UnitClass("player"))
     c.name:SetText(Book.GameInked(name, class))
@@ -1623,13 +1630,28 @@ function Book.Cover(book, onOpen)
         Book.Face(c.name, "morph", px)
     end
     Book.Put(c.name, C.face, C.name.y, "m", c)
-    -- the open book stays built underneath, out of sight until opened
+    -- 3.10.0-beta3 (Joe's screenshots: on a second opening "THE CHRONICLE"
+    -- and "of" sat by the spine): the swing slides the cover's words with the
+    -- board and leaves them where its last pose put them, so every shut
+    -- cover lays them on the plaque again
+    Book.Put(c.title, C.face, C.title.y, "m", c)
+    Book.Put(c.of, C.face, C.of.y, "m", c)
+    -- the open book stays built underneath, out of sight until opened.
+    -- 3.10.0-beta3 (Joe's screenshots: a bare left page beside the shut
+    -- board, and over the board's inside as it swung): in the client
+    -- GetChildren gives frames only, so the book's own regions (the etching
+    -- and its laid-back paper) stayed lit; they go with the rest. The swing's
+    -- own stand-ins (Book.CoverOwn) are posed by the swing alone.
     c.hid = {}
-    for _, k in ipairs({ book:GetChildren() }) do
-        if k ~= c and k ~= (c.sw and c.sw.frame) and k ~= (book.leaves and book.leaves.frame) then
+    local function Hide(k)
+        if k ~= c and not k.bcover and k ~= (c.sw and c.sw.frame) and k ~= (book.leaves and book.leaves.frame) then
             k:SetAlpha(0); c.hid[#c.hid + 1] = k
         end
     end
+    local isArt = {}
+    for _, t in ipairs(book.artTex or {}) do isArt[t] = true end
+    for _, k in ipairs({ book:GetChildren() }) do Hide(k) end
+    for _, k in ipairs({ book:GetRegions() }) do if not isArt[k] then Hide(k) end end
     for _, t in ipairs(book.artTex or {}) do t:SetAlpha(0); c.hid[#c.hid + 1] = t end
     -- round 5: the right half (its page, tabs and close) already lies under
     -- the shut board, finished; the left half comes over with the board
@@ -1718,9 +1740,11 @@ local function SwingParts(book, c)
         -- them from the first frame (Joe 19:52Z: no blank page that fills in)
         local t = book:CreateTexture(nil, "BACKGROUND", nil, -5)
         t:SetTexture(B.file)
+        t.bcover = true                                   -- the swing's own: never hidden or split with the book
         P.right[i] = { tex = t, piece = p }
         local l = book:CreateTexture(nil, "BACKGROUND", nil, -5)
         l:SetTexture(B.file)
+        l.bcover = true
         P.left[i] = { tex = l, piece = p }
     end
     P.board:SetTexture(Book.COVER.file)
@@ -1833,7 +1857,10 @@ local function Side(o, book)
         local l, r, bl = o:GetLeft(), o:GetRight(), book:GetLeft()
         if l and r and bl and r - l > 0 then x0, x1 = l - bl, r - bl end
     end
-    local isFrame = o.GetChildren ~= nil and o:GetObjectType() ~= "Texture" and o:GetObjectType() ~= "FontString"
+    -- a region (a texture, a line of text) is never walked into, whatever
+    -- methods it answers to
+    local ty = o.GetObjectType and o:GetObjectType()
+    local isFrame = o.GetChildren ~= nil and ty ~= "Texture" and ty ~= "FontString" and ty ~= "Line"
     if x1 - x0 >= GUT * 1.8 then
         if isFrame then return "walk" end
         return "L", 0                                    -- a full-width piece: it settles in with the board
@@ -1914,7 +1941,7 @@ local function Twins(book, c)
             l, r = l - bl, r - bl
             n = n + 1
             local tw = c.twins[n]
-            if not tw then tw = book:CreateTexture(nil, "ARTWORK") c.twins[n] = tw end
+            if not tw then tw = book:CreateTexture(nil, "ARTWORK") tw.bcover = true c.twins[n] = tw end
             local k = (GUT - l) / (r - l)
             local tc = { o:GetTexCoord() }
             if #tc == 4 then tc = { tc[1], tc[3], tc[1], tc[4], tc[2], tc[3], tc[2], tc[4] } end
@@ -2086,6 +2113,8 @@ local function Landed(book, c)
     c.hid, c.splitL, c.splitR, c.spanners = nil, nil, nil, nil
     book:SetAlpha(1)
 end
+
+M.CoverLanded = Landed
 
 -- Round 6: once the board lies flat (the blank left page in place), the
 -- left page's writing inks in over M.T.ink (round 6b: the tabs, plate and
