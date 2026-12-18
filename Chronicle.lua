@@ -123,6 +123,69 @@ function Chron.FitTabs(tabs)
     Book.LayTabs(tabs)
 end
 
+---------------------------------------------------------------------------
+-- 3.10 ribbons (stylist, round 4): two silk ribbon markers come out from
+-- under the page block at the spine foot, lie over the cover board (their
+-- shadow on the leather), roll over its foot edge and hang free in the gap
+-- the view tabs leave at the spine (Joe 19:25Z: spread the tabs slightly). The leaves' foot (cut from book.tga,
+-- paper only) is drawn over their tucked ends, with its 6a contact shadow
+-- baked into the silk. The rubric one is the reader's place: hover pulls
+-- it 3 px, click goes back to the chapter the book was last closed on.
+-- Art: Art/book/ribbons.tga (128x128); cells { x, y, w, h } and where
+-- they lie, in canvas px.
+---------------------------------------------------------------------------
+local RIB = { file = "Interface\\AddOns\\" .. ADDON .. "\\Art\\book\\ribbons", n = 128,
+    red = { 0, 0, 16, 96, at = { 530, 698 } }, ochre = { 16, 0, 16, 96, at = { 543, 698 } },
+    leaf = { 32, 0, 32, 24, at = { 528, 694 } } }
+Chron.RIBBON = RIB
+
+local function RibPiece(f, cell, sub, dy, host)
+    local t = (host or f):CreateTexture(nil, "ARTWORK", nil, sub)
+    t:SetTexture(RIB.file)
+    t:SetTexCoord(cell[1] / RIB.n, (cell[1] + cell[3]) / RIB.n, cell[2] / RIB.n, (cell[2] + cell[4]) / RIB.n)
+    t.Place = function(_, d)
+        local x, y = cell.at[1], cell.at[2] + (d or 0)
+        Book.Box(t, x, y, x + cell[3], y + cell[4], f)
+    end
+    t:Place(dy)
+    return t
+end
+
+local function Ribbons(f)
+    -- in front of the book and the view tabs (Joe 19:25Z: the tabs spread
+    -- at the spine to leave the ribbons a clear gap, A.vtab.spine), under
+    -- the leaves' foot, which is redrawn over their tucked ends
+    local host = CreateFrame("Frame", nil, f)
+    host:SetAllPoints(f)
+    host:SetFrameLevel(f:GetFrameLevel() + 20)
+    local ochre = RibPiece(f, RIB.ochre, 1, nil, host)
+    local red = RibPiece(f, RIB.red, 2, nil, host)
+    local leaf = RibPiece(f, RIB.leaf, 3, nil, host)
+    -- the red tail below the cover takes the mouse
+    local b = CreateFrame("Button", nil, host)
+    Book.Box(b, 532, 736, 544, 790, f)
+    b:SetScript("OnEnter", function(self)
+        red:Place(3)
+        red:SetVertexColor(1.12, 1.06, 1.0)
+        if GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:SetText("Back to where you left off")
+            GameTooltip:Show()
+        end
+    end)
+    b:SetScript("OnLeave", function()
+        red:Place(0)
+        red:SetVertexColor(1, 1, 1)
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    b:SetScript("OnClick", function()
+        local m = gdb and gdb.ribbon
+        if m and m.section and Chron.pages[m.section] then Chron.Go(m.section) end
+    end)
+    f.ribbons = { red = red, ochre = ochre, leaf = leaf, button = b }
+end
+Chron.Ribbons = Ribbons
+
 local function BuildBook()
     local f = CreateFrame("Frame", "WarpathChronicle", UIParent)
     f:SetSize(W, H)
@@ -133,13 +196,15 @@ local function BuildBook()
     f:SetMovable(true)
     f:SetClampedToScreen(true)
     -- 3.9.0: the view tabs hang ~36 render px under the book; keep them on screen
-    f:SetClampRectInsets(0, 0, 0, -30)
+    -- 3.10: the ribbons hang ~44 render px under the book
+    f:SetClampRectInsets(0, 0, 0, -38)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
     tinsert(UISpecialFrames, "WarpathChronicle")
     f:SetScript("OnHide", function()
         Book.Sound("close")
+        if gdb then gdb.ribbon = { section = view.section, page = view.page } end
         -- closing is instant: any leaf or fade ends where it would
         if Book.Motion then Book.Motion.FinishAll() end
         -- opened by an update: closing the book, however, marks it seen
@@ -152,6 +217,7 @@ local function BuildBook()
     end)
 
     f.shadow = Book.Art(f)
+    Ribbons(f)
     f.dress = Book.Dress(f)
     f.etch = Book.Etch(f)
     f.left, f.right = Page(f, true), Page(f, false)

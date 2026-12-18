@@ -739,7 +739,7 @@ end
 -- the chapter tabs' even rhythm (Joe: the label needs room in its tab; test9:
 -- word-sized tabs made the spacing feel awkward).
 A.vtab = {
-    cx = 546, top = 731, pad = 22, min = 70, gap = 8, group = 24, px = 17, ruleOut = 10, bleed = 6, footK = 0.7,
+    cx = 546, top = 731, pad = 22, min = 70, gap = 8, group = 24, spine = 68, px = 17, ruleOut = 10, bleed = 6, footK = 0.7,
     shade = { col = { 0.04, 0.01, 0 }, alpha = 0.85, onAlpha = 0.55, h = 7, tuck = 3 },
     pageShade = { col = { 0.04, 0.01, 0 }, alpha = 0.85, onAlpha = 0, h = 5, tuck = 2 }, ruleAlpha = 0.45,
     off = { piece = A.tab.off, dy = -2, base = 17, pageDy = 0, pageBase = 15 },
@@ -953,6 +953,18 @@ function Switch:Set(labels, chosen, dead, breaks)
     local px = math.floor(V.px * k + 0.5)
     local deadSet = type(dead) == "table" and dead or { [dead or 0] = true }
     breaks = breaks or {}
+    -- 3.10 ribbons: under the book every row splits at the spine, where the
+    -- ribbon markers hang; a row of one group breaks after its first half
+    if not self.at and #labels >= 2 then
+        local one = true
+        for i = 1, #labels - 1 do if breaks[i] then one = false end end
+        if one then
+            local b = {}
+            for i, v in pairs(breaks) do b[i] = v end
+            b[math.floor(#labels / 2)] = true
+            breaks = b
+        end
+    end
     -- the tabs of a group (between breaks) are one width, as the chapter tabs
     -- are (Joe, test9: tabs sized to their words made the row's rhythm
     -- awkward): the group's widest label plus pad each side, at least V.min.
@@ -1009,7 +1021,8 @@ function Switch:Set(labels, chosen, dead, breaks)
     for gi, G in ipairs(groups) do
         -- split: the gap between the groups centred on the spine
         if split then
-            local half = math.floor(V.group * k / 2)
+            -- the gap the ribbons hang in: 8 px clear of each (S4)
+            local half = math.floor((V.spine or V.group) * k / 2)
             x = gi == 1 and V.cx - half - G.w or V.cx + half
         end
         local last = groups[gi + 1] and groups[gi + 1].first - 1 or #labels

@@ -434,8 +434,18 @@ class NewIn(unittest.TestCase):
                 if c.__template == "UICheckButtonTemplate" and c:IsVisible() and c:GetChecked() then return true end
                 if walk(c) then return true end end end return walk(WarpathChronicle) end)()"""))
 
+    def test_an_update_opens_on_the_title_page_and_the_key_is_one_click_away(self):
+        wow = self.booted("3.8.2")
+        P = "ns.ChronWarpath.Frames()"
+        self.assertTrue(wow.eval(f"{P}.keyButton:IsShown() and not {P}.showKey"), "the title page first")
+        self.assertTrue(wow.eval(f"{P}.tpHead.text == 'SO FAR' or {P}.tpHead.text == 'So far'"), "the So far plate")
+        wow.run(f"local b = {P}.keyButton b:GetScript('OnClick')(b)")
+        self.assertTrue(wow.eval(f"{P}.showKey"), "Map key turns to the key")
+        self.assertIn("Guild sharing", self.page(wow))
+
     def test_the_welcome_switch_turns_sharing_off(self):
         wow = self.booted("3.8.2")
+        wow.run("local b = ns.ChronWarpath.Frames().keyButton b:GetScript('OnClick')(b)")   # 3.10: the switch is on the map key
         wow.run("ns.cfg.share = true")
         wow.run("""(function() local function walk(f)
             for _, c in ipairs(f.__children or {}) do
@@ -5457,9 +5467,13 @@ class WarpathPage(unittest.TestCase):
     @staticmethod
     def land(w):
         """3.10: News shuts the book behind the cover; this class checks the
-        open page, so swing it open and let it land."""
+        open page, so swing it open and let it land. After an update the left
+        page is the title page (Joe 2026-12-18); the geometry here is the map
+        key's, so turn to it with the page's own Map key button."""
         w.run("""local b = ns.Chron.book
-            if b and b.cover and b.cover:IsShown() then b.cover.Open() ns.Book.Motion.Finish("cover") end""")
+            if b and b.cover and b.cover:IsShown() then b.cover.Open() ns.Book.Motion.Finish("cover") end
+            local P = ns.ChronWarpath.Frames()
+            if P.keyButton:IsShown() and not P.showKey then P.keyButton:GetScript("OnClick")(P.keyButton) end""")
 
     def shown_words(self):
         """(text, line, baseline y) of every welcome string shown, in order laid."""
@@ -7760,7 +7774,9 @@ class ArtTextures(unittest.TestCase):
             "hero-frame.tga": (512, 512), "hero-scenes-1.tga": (1024, 512), "hero-scenes-2.tga": (1024, 512),
             "hero-scenes-3.tga": (1024, 512), "feat-marks.tga": (512, 128),
             # 3.10 the shut cover (Joe's own target art composited, stylist/310-cover/r13; Joe 2026-12-18)
-            "cover.tga": (512, 1024)}
+            "cover.tga": (512, 1024),
+            # 3.10 matte grosgrain ribbon bookmarks (stylist/310-cover/r5/ribbons; Joe 2026-12-18)
+            "ribbons.tga": (128, 128)}
     # repo-only: the kit's build sheet, left out by .pkgmeta and tools/install.ps1
     DOCS = {"MANIFEST.md"}
     # 3.9.0 Settings section emblems (stylist, st-* MOD + ADD pairs): 24-bit, RLE, 128 px with the art in the top-left 96
@@ -7990,7 +8006,10 @@ class LedgerPages(unittest.TestCase):
         # drawn at footK (70%: Joe, test9) so they read apart from the chapter tabs
         k = self.wow.eval(f"{V}.footK")
         self.assertEqual([gaps[0], gaps[2], gaps[3]], [int(8 * k)] * 3, "8 apart within a group, at k")
-        self.assertEqual(gaps[1], 2 * int(24 * k / 2), "the group gap")
+        # 3.10 ribbons (Joe 2026-12-17 19:25Z: spread the tabs slightly): the
+        # groups part at the spine by vtab.spine so the ribbons hang clear
+        sp = self.wow.eval(f"{V}.spine") or 24
+        self.assertEqual(gaps[1], 2 * int(sp * k / 2), "the group gap")
         for i in range(1, 6):
             h = f"{F}.views.halves[{i}]"
             ink = self.rec(f"{h}.label")["ink"]

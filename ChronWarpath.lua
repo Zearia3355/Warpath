@@ -369,12 +369,143 @@ local function ShareCheck(L)
     return cb
 end
 
+local BuildTitlePage
+
+---------------------------------------------------------------------------
+-- 3.10 concept C: after an update the left page is the book's title page
+-- (the chronicle's name in the reader's class ink, when it was begun, a
+-- printer's device, and the chronicle so far in lifetime figures); "Map key" turns to the
+-- key page as it was.
+---------------------------------------------------------------------------
+G.tp = {
+    of = { y = 186, px = 12, track = 2.2 },      -- THE CHRONICLE OF
+    name = { y = 226, px = 36 },                 -- the reader's name, Morpheus, class ink
+    being = { y = 252, px = 17 },                -- italic subtitle
+    kept = { y = 276, px = 11, track = 1.6 },    -- KEPT SINCE ... (from the first mark)
+    orn = { y = 292, half = 96 },                -- the printer's swell
+    device = { name = "blades", cy = 368, scale = 0.72 },   -- the printed emblem (print.tga) at 0.72: a device, not a picture
+    since = { top = 446, bottom = 616, head = 470, row1 = 500, pitch = 24, x0 = 140, x1 = 458, px = 16 },
+}
+-- "The chronicle so far" (Joe 18:53Z: "since you were last here" counted
+-- nothing that made sense): lifetime figures the addon already keeps, read
+-- live. Each returns label, count (nil hides the row).
+local A_RUNS = function()
+    local A, n = ns.Atlas, 0
+    if not (A and A.Doors) then return nil end
+    local ok, doors = pcall(A.Doors)
+    if not ok or type(doors) ~= "table" then return nil end
+    for _, d in ipairs(doors) do n = n + (d.runs or 0) end
+    return n
+end
+Page.SO_FAR = {
+    function() local C = ns.Campaign return "Campaigns ridden", C and C.List and #C.List() end,
+    function() return "Enemies slain", ns.db and (ns.db.kills or 0) end,
+    function() return "Times fallen", ns.db and (ns.db.deaths or 0) end,
+    function() return "Dungeon runs", A_RUNS() end,
+    function() local Gr = ns.Grudge return "Grudges held", Gr and Gr.Count and Gr.Count() end,
+}
+
+-- The first mark in this character's saved maps (the Ledger's s.first)
+local function FirstMark()
+    local first
+    for _, z in pairs(ns.db and ns.db.maps or {}) do
+        for _, m in ipairs(z.marks or {}) do
+            local t = m[3]
+            if type(t) == "number" and (not first or t < first) then first = t end
+        end
+    end
+    return first
+end
+local MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August",
+    "September", "October", "November", "December" }
+
+BuildTitlePage = function(L)
+    local T = CreateFrame("Frame", nil, L)
+    T:SetAllPoints(L)
+    P.T = T
+    local g = G.tp
+    P.tpOf = Book.Caps(T, "friz", g.of.px, FADED, { track = g.of.track })
+    P.tpName = Str(T, "morph", g.name.px, RUBRIC)
+    Book.Shadow(P.tpName, SHADOW)
+    P.tpBeing = Str(T, "gari", g.being.px, FADED)
+    P.tpKept = Book.Caps(T, "friz", g.kept.px, FADED, { track = g.kept.track })
+    P.tpOrn = Book.Ornament(T, G.CX, g.orn.y, g.orn.half)
+    P.tpDevice = Book.Emblem(T, g.device.name)
+    local under = CreateFrame("Frame", nil, T)
+    under:SetAllPoints(T)
+    under:SetFrameLevel(math.max(0, T:GetFrameLevel() - 1))
+    P.tpPlate = Book.Plate(under)
+    P.tpHead = Book.Caps(T, "friz", 12, FADED, { track = 1.2 })
+    P.tpRows = {}
+    for i = 1, #Page.SO_FAR do
+        P.tpRows[i] = { Str(T, "friz", g.since.px, INK), Book.Bold(Str(T, "garb", g.since.px + 2, RUBRIC)),
+            Book.Solid(T, "ARTWORK", { 120, 84, 44 }, 0.35) }
+    end
+end
+
+local function LayTitlePage()
+    local g = G.tp
+    P.tpOf:Set("THE CHRONICLE OF", G.CX, g.of.y, "m")
+    local me = ns.DisplayName and ns.DisplayName(myName or "") or myName or "you"
+    me = me:match("^%S+") or me
+    local class = Book.ClassOf and Book.ClassOf(myName) or (UnitClass and select(2, UnitClass("player")))
+    Set(P.tpName, Book.Inked(me, class))
+    Put(P.tpName, G.CX, g.name.y, "m")
+    Set(P.tpBeing, "being an account of the war as it was fought")
+    Put(P.tpBeing, G.CX, g.being.y, "m")
+    local t0 = FirstMark()
+    if t0 and date then
+        local d = date("*t", t0)
+        local days = math.max(1, math.floor((time() - t0) / 86400) + 1)
+        P.tpKept:Set(("KEPT SINCE %d %s, %s AGO"):format(d.day, MONTHS[d.month]:upper(),
+            (days == 1 and "1 DAY" or (days .. " DAYS"))), G.CX, g.kept.y, "m")
+        P.tpKept:SetShown(true)
+    else
+        P.tpKept:SetShown(false)
+    end
+    -- the device: the printed emblem drawn at g.device.scale
+    P.tpDevice:Set(G.CX, g.device.cy)
+    local d = g.device
+    for _, t in ipairs({ P.tpDevice.mod, P.tpDevice.add }) do
+        local p = Book.ARTS.emblem[d.name].mod
+        local w, h = math.floor(p.w * d.scale), math.floor(p.h * d.scale)
+        Book.Box(t, G.CX - math.floor(w / 2), d.cy - math.floor(h / 2), G.CX - math.floor(w / 2) + w, d.cy - math.floor(h / 2) + h)
+    end
+    local s = g.since
+    P.tpHead:Set("SO FAR", G.CX, s.head, "m")
+    local rows = {}
+    for _, f in ipairs(Page.SO_FAR) do
+        local ok, label, n = pcall(f)
+        if ok and label and type(n) == "number" then rows[#rows + 1] = { label, n == 0 and "none yet" or tostring(n) } end
+    end
+    local last = s.row1 + (math.max(1, #rows) - 1) * s.pitch
+    P.tpPlate:Set(s.x0 - 12, s.top, s.x1 + 12, last + 14)
+    for i, r in ipairs(P.tpRows) do
+        local row = rows[i]
+        for _, k in ipairs(r) do k:SetShown(row ~= nil) end
+        if row then
+            local y = s.row1 + (i - 1) * s.pitch
+            Set(r[1], row[1]) Put(r[1], s.x0 + 8, y, "l")
+            Set(r[2], row[2]) Put(r[2], s.x1 - 8, y, "r")
+            Book.Box(r[3], s.x0, y + 7, s.x1, y + 8)
+            r[3]:SetShown(i < #rows)
+        end
+    end
+end
+
 local function BuildLeft(L)
     P.kicker = Book.Caps(L, "friz", G.kicker.px, FADED, { track = G.kicker.track })
     P.kickerRules = { Book.Rule(L, 0, 1, 0, RUBRIC, 0.55), Book.Rule(L, 0, 1, 0, RUBRIC, 0.55) }
     -- the tab's opener: gilt-edged title, the welcome under an illuminated initial (6k)
     P.title = Book.GiltCaps(L, G.title.px, G.title.ratio, G.title.track)
     Book.Ornament(L, G.CX, G.title.orn, G.title.half)
+    -- 3.10 concept C: everything below the heading lives on K (the key
+    -- page), so the title page can stand in its place after an update
+    local K = CreateFrame("Frame", nil, L)
+    K:SetAllPoints(L)
+    P.K = K
+    BuildTitlePage(L)
+    L = K
     P.cap = Str(L, "morph", G.cap.px, RUBRIC)
     Book.Shadow(P.cap, SHADOW)
     P.initial = Book.Initial(L, "tall")
@@ -419,8 +550,14 @@ local function BuildLeft(L)
     P.howTo = {}
 
     P.share = ShareCheck(L)
+    L = P.L
     -- the footer row (Book.Footer): only the count, on the right page
     P.foot = Book.Footer(L)
+    -- 3.10 concept C: the title page's way to the key page, and back
+    P.keyButton = P.foot:Button("Map key", function()
+        P.showKey = not P.showKey
+        Chron.Render()
+    end, "right")
     -- 3.9.0: this page opens from Settings' What's New card (its bookmark
     -- went to Dungeons): the way back
     P.back = P.foot:Arrow("prev", function() if ns.Chron and ns.Chron.Go then ns.Chron.Go("settings") end end)
@@ -598,10 +735,10 @@ local function LayOne(text)
         local fs
         if pc[2] then
             nf = nf + 1
-            fs = Pooled(P.figs, nf, function() return Book.Bold(Str(P.L, "garb", wg.fig, RUBRIC)) end)
+            fs = Pooled(P.figs, nf, function() return Book.Bold(Str(P.K, "garb", wg.fig, RUBRIC)) end)
         else
             nw = nw + 1
-            fs = Pooled(P.words, nw, function() return Str(P.L, "friz", wg.px, INK) end)
+            fs = Pooled(P.words, nw, function() return Str(P.K, "friz", wg.px, INK) end)
         end
         local class, lead, core, trail = Book.InkPiece(pc[1])     -- your name in your class's ink (1c)
         Set(fs, (class and not pc[2]) and (lead .. Book.Inked(core, class) .. trail) or pc[1])
@@ -784,7 +921,7 @@ local function LayHowTo()
     end
     P.mapLine, P.bookLine, P.howToPx = nil, nil, px
     for n, l in ipairs(lines) do
-        local fs = Pooled(P.howTo, n, function() return Str(P.L, "friz", bt.px, INK) end)
+        local fs = Pooled(P.howTo, n, function() return Str(P.K, "friz", bt.px, INK) end)
         Book.Face(fs, "friz", px)
         Set(fs, l[1])
         Put(fs, bt.x, bt.y + (n - 1) * bt.lh, "l")
@@ -811,7 +948,7 @@ function Page.LayShare()
     for _, sentence in ipairs(SHARE_HINT) do
         for _, line in ipairs(Wrap("gari", hint.px, sentence, hint.width)) do
             n = n + 1
-            local fs = Pooled(cb.hint, n, function() return Str(P.L, "gari", hint.px, FADED) end)
+            local fs = Pooled(cb.hint, n, function() return Str(P.K, "gari", hint.px, FADED) end)
             Set(fs, line)
             Put(fs, g.x, hint.y + (n - 1) * hint.lh, "l")
             fs:Show()
@@ -1020,6 +1157,13 @@ local function Render()
     local state, new = State(list)
     P.state = state
     LayHead(state, new)
+    -- 3.10 concept C: the title page after an update, the key page otherwise
+    local title = state == "update" and not P.showKey
+    P.T:SetShown(title)
+    P.K:SetShown(not title)
+    P.keyButton:SetShown(state == "update")
+    P.keyButton:SetText(P.showKey and "Title page" or "Map key")
+    if title then LayTitlePage() end
     LayWelcome(Welcome(state))
     LayPicture()
     LayKey()
