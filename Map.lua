@@ -118,6 +118,8 @@ end
 local function MapPut(D)
     return function(sub, blend, thick, r, g, b, a, x1, y1, x2, y2)
         D.nl = D.nl + 1
+        -- the marks' own strokes (after the Atlas), for its names to avoid
+        if D.segs then D.segs[#D.segs + 1] = { x1, -y1, x2, -y2, thick } end
         return PutLine(D.nl, sub, blend, thick, r, g, b, a, x1, y1, x2, y2)
     end
 end
@@ -2693,20 +2695,33 @@ local function Draw(scene)
     for i = #twinkle, 1, -1 do twinkle[i] = nil end
 
     -- 3.9.0: the Atlas (AtlasMap.lua), your travel in ink, is a mode you
-    -- open: while it's on, the trail, haze, pins and the rest step aside
+    -- open. 3.10: it is travel only and draws no pins; every other layer
+    -- (haze, runs, trail, pins, spirit healers) draws as it always does, on
+    -- top, by its own switch (Joe 2026-12-18: the pins "live on another
+    -- layer. They shouldn't be in this layer")
     local atlas = L.atlas and scene ~= EMPTY and ns.AtlasMap
     if ns.AtlasMap then ns.AtlasMap.Draw(overlay, atlas and D or nil, scene) end
-    if not atlas then
-        DrawHaze(D, scene)
-        -- the gilt roads (3.7.12 to 3.8.x): retired by the Atlas in 3.9.0, off
-        -- for everyone (Events.lua); kept drawable for the tests until removed
-        if L.roads then DrawGround(D, scene) end
-        if L.runs or L.flights then DrawRuns(D, scene) end
-        if L.recent then DrawToday(D, scene) end
-        DrawMarks(D, scene)
-    end
+    if atlas then D.segs = {} end
+    DrawHaze(D, scene)
+    -- the gilt roads (3.7.12 to 3.8.x): retired by the Atlas in 3.9.0, off
+    -- for everyone (Events.lua); kept drawable for the tests until removed
+    if L.roads then DrawGround(D, scene) end
+    if L.runs or L.flights then DrawRuns(D, scene) end
+    if L.recent then DrawToday(D, scene) end
+    DrawMarks(D, scene)
     -- spirit healers, a layer of their own (3.8.5); zone maps only
-    ns.Spirits.Draw(overlay, (L.spirits and not atlas) and scene.viewed or nil, MapScale())
+    ns.Spirits.Draw(overlay, L.spirits and scene.viewed or nil, MapScale())
+    -- the Atlas's land names go last, clear of every pin and stroke above
+    if atlas then
+        local boxes = {}
+        for i = 1, D.np do
+            local _, _, _, x, y = pins[i]:GetPoint()
+            -- the A2 seal is 22 px across whatever the pin's own size (map-marks)
+            local r = math.max((pins[i]:GetWidth() or 0) / 2, 11) + 2
+            if x and y then boxes[#boxes + 1] = { x - r, -y - r, x + r, -y + r } end
+        end
+        ns.AtlasMap.Names(D, scene, { boxes = boxes, segs = D.segs })
+    end
     if ns.ZoneStanding then ns.ZoneStanding(D.standing) end
 
     for i = D.nl + 1, #lines do lines[i]:Hide() end

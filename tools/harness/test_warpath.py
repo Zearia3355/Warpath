@@ -9749,8 +9749,9 @@ class LedgerTravels(unittest.TestCase):
 
 class AtlasMapMode(unittest.TestCase):
     """3.9.0: the Atlas layer (AtlasMap.lua), off by default: your travel in
-    ink on the world map, the dungeons you ran, the lands you travel most, a
-    title cartouche and a key; the trail, haze and pins step aside."""
+    ink on the world map, the dungeons you ran, a title cartouche and a key.
+    3.10: the lands as a political map (each travelled land in its own ink,
+    crisp to its border, Art/atlas), with the marks drawn on top of it."""
 
     def setUp(self):
         self.wow = Wow().login()
@@ -9777,7 +9778,12 @@ class AtlasMapMode(unittest.TestCase):
         texts = [t for t in texts if t]
         self.assertIn("THE TRAVELS OF", texts)
         self.assertIn("a road you ride often", texts)
-        self.assertIn("14 runs", texts)
+        # 3.10: a door's label gives way to a land's name (the Barrens here,
+        # too narrow for both); its count is still on the door's hover
+        runs = {ev(f"ns.AtlasMap.last.doors[{i}].name"): ev(f"ns.AtlasMap.last.doors[{i}].runs")
+                for i in range(1, ev("#ns.AtlasMap.last.doors") + 1)}
+        self.assertEqual(runs["Wailing Caverns"], 14)
+        self.assertTrue("14 runs" in texts or "Wailing Caverns" not in texts, texts)
         self.assertTrue(any(t.endswith("miles in Kalimdor") for t in texts), texts)
         self.assertIsNone(self.wow.H.errors)
 
@@ -9801,6 +9807,50 @@ class AtlasMapMode(unittest.TestCase):
                 self.assertFalse(ev(f"{r}[1]:IsShown()"), "a road stroke through a dungeon's name")
             elif not ev(f"{r}.out"):
                 self.assertTrue(ev(f"{r}[1]:IsShown()"), "roads clear of the names stay inked")
+        self.assertIsNone(self.wow.H.errors)
+
+    def test_the_lands_keep_the_print_and_get_their_names_inside(self):
+        # Joe, 3.9.0 test14: the sepia wash was "completely cursed"; 2026-12-18
+        # he dropped the tint altogether: each land you travelled gets its
+        # name and days, wholly inside its own land, and nothing else
+        ev = self.wow.eval
+        self.wow.run("ns.cfg.layers.atlas = true")
+        self.draw()
+        D = "ns.AtlasMap.last"
+        texts = ev("(function() local t = {} for _, f in ipairs(ns.AtlasMap._fs()) do if f:IsShown() then t[#t+1] = f:GetText() end end return table.concat(t, '|') end)()").split("|")
+        # the test's Barrens is too narrow under KALIMDOR and its door for
+        # a name wholly inside it, so it goes unnamed (its hover names it)
+        self.assertIn("Felwood", texts)
+        for i in range(1, ev(f"#{D}.lands") + 1):
+            with self.subTest(land=ev(f"{D}.lands[{i}].id")):
+                inside = ev(f"""(function() local l = {D}.lands[{i}]
+                    for _, e in ipairs({D}.landList) do if e.p.mapID == l.id then
+                        local b = l.box
+                        for _, pt in ipairs({{ {{ b[1] + 2, b[2] + 2 }}, {{ b[3] - 2, b[2] + 2 }}, {{ b[1] + 2, b[4] - 2 }}, {{ b[3] - 2, b[4] - 2 }} }}) do
+                            if not ns.AtlasMap.OnLand(e.p, pt[1], pt[2], {D}) then return false end
+                        end
+                        return true end end return false end)()""")
+                self.assertTrue(inside, "a name never crosses its land's border")
+        tints = ev("""(function() local n = 0
+            for _, c in ipairs(WarpathOverlay.__children) do
+                if c.__kind == "Texture" and c:IsShown() and (c.__texture or ""):find("atlas" .. string.char(92), 1, true) then n = n + 1 end
+            end return n end)()""")
+        self.assertEqual(tints, 0, "no tint on any land")
+        self.assertIsNone(self.wow.H.errors)
+
+    def test_the_pins_are_their_own_layer(self):
+        # Joe 2026-12-18: the pins "live on another layer"; the Atlas draws
+        # none, so with both on the map shows the same pins as without it
+        ev = self.wow.eval
+        self.wow.run("ns.cfg.layers.atlas = false")
+        off = ev("(function() local D = ns.Redraw() return D and D.np or 0 end)()")
+        self.wow.run("ns.cfg.layers.atlas = true")
+        on = ev("(function() local D = ns.Redraw() return D and D.np or 0 end)()")
+        self.assertGreater(off, 0)
+        self.assertEqual(on, off, "the same pins with the Atlas open, no more, no fewer")
+        self.wow.run("ns.cfg.layers.marks = false")
+        self.assertEqual(ev("(function() local D = ns.Redraw() return D and D.np or 0 end)()"), 0,
+                         "the Atlas alone draws no pins")
         self.assertIsNone(self.wow.H.errors)
 
     def test_the_rest_steps_aside(self):
