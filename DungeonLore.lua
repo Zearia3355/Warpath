@@ -243,6 +243,43 @@ local WINGS = {
 }
 for id, w in pairs(WINGS) do if DL.BY[id] then DL.BY[id].wings = w end end
 
+-- Where a run ends (3.10 run clock, Deeds.lua): the boss whose death makes
+-- it a clear. A dungeon run a wing at a time ends at any wing's last boss.
+-- ON: an end that often leads on to the rest (Stratholme's live side, then
+-- the Baron's), so leaving after it keeps the run open a while.
+local ENDS = {
+    [389] = { "Taragaman the Hungerer" }, [43] = { "Mutanus the Devourer" }, [36] = { "Edwin VanCleef" },
+    [33] = { "Archmage Arugal" }, [48] = { "Aku'mai" }, [34] = { "Bazil Thredd" },
+    [90] = { "Mekgineer Thermaplugg" }, [47] = { "Charlga Razorflank" }, [129] = { "Amnennar the Coldbringer" },
+    [70] = { "Archaedas" }, [209] = { "Chief Ukorz Sandscalp" }, [349] = { "Princess Theradras" },
+    [109] = { "Shade of Eranikus" }, [230] = { "Emperor Dagran Thaurissan" }, [289] = { "Darkmaster Gandling" },
+    [2959] = { "Shade of the Archmage" },
+}
+local ON = { [329] = { ["Balnazzar"] = true } }
+for id, list in pairs(ENDS) do if DL.BY[id] then DL.BY[id].ends = list end end
+for id, w in pairs(WINGS) do
+    if DL.BY[id] then
+        local list = {}
+        for _, wing in ipairs(w) do list[#list + 1] = wing[#wing] end
+        DL.BY[id].ends = list
+    end
+end
+for id, set in pairs(ON) do if DL.BY[id] then DL.BY[id].on = set end end
+
+-- Is this boss the end of a run here? (and does the run go on after it?)
+-- A dungeon with no ends of its own (one of Forever's, known by name): its
+-- list's last boss. One with no lore at all: any boss, as before 3.10.
+function DL.IsEnd(id, name, boss)
+    local info = DL.Adopt(id, name)
+    if not info then return true, false end
+    local ends = info.ends or (info.bosses and #info.bosses > 0 and { info.bosses[#info.bosses] }) or nil
+    if not ends then return true, false end
+    for _, b in ipairs(ends) do
+        if b == boss then return true, (info.on and info.on[boss]) and true or false end
+    end
+    return false, false
+end
+
 -- Every dungeon's own two: all its bosses in one run; and none of your deaths.
 DL.ALWAYS = {
     { key = "sweep", name = "Clean sweep", how = "Kill every boss here in one run.",

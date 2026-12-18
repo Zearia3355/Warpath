@@ -32,7 +32,20 @@ C_LootHistory = { GetSortedInfoForDrop = function(e, k) return H.drops[k] end }
 H.party = {}
 local baseName = UnitName
 UnitName = function(u) local p = H.party[u] if p then return p end return baseName(u) end
+INSTANCE_RESET_SUCCESS = "%s has been reset."
+LOOT_ITEM_SELF = "You receive loot: %s."
+LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %sx%d."
+H.price = {}
+GetItemInfo = function(link)
+    local id = tonumber(tostring(link):match("item:(%d+)"))
+    local p = id and H.price[id]
+    if not p then return nil end
+    return "Item " .. id, link, 2, 30, 0, "Armor", "Cloth", 1, "INVTYPE_CHEST", 0, p
+end
 '''
+RESUME = 30 * 60
+def link(i): return f"|cff1eff00|Hitem:{i}::|h[Item {i}]|h|r"
+
 
 
 class Deeds(unittest.TestCase):
@@ -59,16 +72,25 @@ class Deeds(unittest.TestCase):
         self.H.dg = None
         self.ev("ZONE_CHANGED_NEW_AREA")
 
+    def gone(self):
+        # out of the door and not back: the run ends once the window closes
+        self.leave()
+        self.w.advance(RESUME + 60)
+
+    def boss(self, name, ok=1):
+        self.ev("ENCOUNTER_END", 2801, name, 1, 5, ok)
+
     def test_run_bosses_kills_and_mates(self):
         self.H.party["party1"] = "Morgrath"
         self.enter()
         for _ in range(3):
             self.ev("PARTY_KILL", "secret", "secret")
         self.ev("ENCOUNTER_END", 2801, "Darkmaster Gandling", 1, 5, 0)   # a wipe
+        self.w.advance(1800)
         self.ev("ENCOUNTER_END", 2801, "Darkmaster Gandling", 1, 5, 1)
         self.ev("PLAYER_DEAD")
-        self.w.advance(1800)
-        self.leave()
+        self.w.advance(300)
+        self.leave()                                     # the end boss is down: over at the door
         d = self.rec("dg[289]")
         self.assertEqual((d.runs, d.kills, d.deaths, d.name), (1, 3, 1, "Scholomance"))
         self.assertEqual(d.bosses["Darkmaster Gandling"], 1)
@@ -86,15 +108,16 @@ class Deeds(unittest.TestCase):
     def test_no_boss_no_companions(self):
         self.H.party["party1"] = "Pug"
         self.enter()
+        self.ev("PARTY_KILL", "secret", "secret")
         self.w.advance(1800)
-        self.leave()
+        self.gone()
         self.assertEqual(self.rec("dg[289]").runs, 1)
         self.assertIsNone(self.w.eval("ns.Deeds.Rec().mates.Pug"))
 
     def test_short_visit_without_boss_is_a_peek(self):
         self.enter()
         self.w.advance(60)
-        self.leave()
+        self.gone()
         self.assertEqual(self.rec("dg[289]").runs, 0)
         self.assertEqual(self.db("deeds[1]").kind, "peek")
 
@@ -124,7 +147,7 @@ class Deeds(unittest.TestCase):
         for b in ("Lord Alexei Barov", "Lady Illucia Barov"):
             self.ev("ENCOUNTER_END", 2802, b, 1, 5, 1)
         self.w.advance(1800)
-        self.leave()
+        self.gone()
         d = self.rec("dg[289]")
         self.assertEqual((d.wipes, d.bwipes["Jandice Barov"]), (1, 1))
         self.assertTrue(85 <= d.bfast["Jandice Barov"] <= 95, d.bfast["Jandice Barov"])
@@ -141,6 +164,133 @@ class Deeds(unittest.TestCase):
         self.ev("ENCOUNTER_END", 9, "Baron Rivendare", 1, 5, 1)
         self.leave()
         self.assertEqual(self.rec("dg[329]").feats.ysida.n, 1)
+
+    # ---- the 3.10 run clock (Joe 05:07Z Dec 18)
+
+    def test_clock_runs_from_first_fight_to_last_boss(self):
+        self.enter()
+        self.w.advance(600)                              # waiting, buffing
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.w.advance(1200)
+        self.boss("Darkmaster Gandling")
+        self.ev("PLAYER_REGEN_ENABLED")
+        self.w.advance(300)                              # looting, the walk out
+        self.leave()
+        self.assertIsNone(self.db("run"))
+        d = self.rec("dg[289]")
+        run = d.log[1]
+        self.assertTrue(1195 <= run.len <= 1205, run.len)
+        self.assertTrue(2095 <= run.door <= 2110, run.door)
+        self.assertEqual((run.clk, run.clear, run.wing), (2, True, "Darkmaster Gandling"))
+        self.assertEqual(d.best, run.len)
+        self.assertIsNone(d.bestOld)
+        self.assertEqual((d.clk.n, d.clk.secs), (1, run.len))
+
+    def test_released_and_back_is_one_run(self):
+        self.enter()
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.boss("Jandice Barov")
+        self.w.advance(600)
+        self.leave()                                     # a wipe, released to the graveyard
+        self.assertIsNotNone(self.db("run"))
+        self.w.advance(300)
+        self.enter()
+        self.w.advance(600)
+        self.boss("Darkmaster Gandling")
+        self.leave()
+        d = self.rec("dg[289]")
+        self.assertEqual(d.runs, 1)
+        self.assertEqual(self.w.eval("#ns.Deeds.Rec().dg[289].log"), 1)
+        run = d.log[1]
+        self.assertTrue(1495 <= run.len <= 1510, run.len)  # the time outside stays on the clock
+        self.assertEqual(list(run.bosses.values()), ["Jandice Barov", "Darkmaster Gandling"])
+        self.assertTrue(1195 <= d.secs <= 1210, d.secs)   # time inside leaves it out
+        kinds = [self.db(f"deeds[{i}].k") for i in range(1, self.w.eval("#ns.db.deeds") + 1)]
+        self.assertEqual(kinds.count("run"), 1)
+
+    def test_out_too_long_ends_the_run_where_you_left(self):
+        self.enter()
+        self.ev("PARTY_KILL", "secret", "secret")
+        self.w.advance(900)
+        self.leave()
+        left = self.w.eval("ns.db.run.out")
+        self.w.advance(RESUME + 30)
+        self.assertIsNone(self.db("run"))
+        self.assertEqual(self.db("deeds[1]").stop, left)
+        self.enter()                                     # a fresh run
+        self.assertNotEqual(self.db("run.t"), self.db("deeds[1].t"))
+
+    def test_reset_message_ends_a_run_you_are_out_of(self):
+        self.enter()
+        self.ev("PARTY_KILL", "secret", "secret")
+        self.w.advance(900)
+        self.leave()
+        self.ev("CHAT_MSG_SYSTEM", "Scholomance has been reset.")
+        self.assertIsNone(self.db("run"))
+        self.assertEqual(self.rec("dg[289]").runs, 1)
+
+    def test_fastest_counts_only_clears_and_replaces_old_bests(self):
+        self.w.run("local d = ns.Deeds.Rec() d.dg[289] = { name = 'Scholomance', runs = 1, kills = 0, deaths = 0, "
+                   "bosses = {}, best = 2400, bestAt = 1, bestOld = true }")
+        self.enter()
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.w.advance(300)
+        self.boss("Jandice Barov")                       # not the end: no clear
+        self.gone()
+        self.assertEqual((self.rec("dg[289]").best, self.rec("dg[289]").bestOld), (2400, True))
+        self.enter()
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.w.advance(2700)                             # slower than the old door-to-door best
+        self.boss("Darkmaster Gandling")
+        self.leave()
+        d = self.rec("dg[289]")
+        self.assertTrue(2695 <= d.best <= 2705, d.best)
+        self.assertIsNone(d.bestOld)
+
+    def test_old_bests_are_marked_once(self):
+        self.w.run("ns.gdb.dgClock = nil ns.gdb.dgChars = ns.gdb.dgChars or {} ns.gdb.dgChars['Old-Realm'] = { dg = { [36] = { best = 1500 } }, "
+                   "notes = { fast = { len = 1500 } } }")
+        self.w.run("ns.Rebind()")
+        self.assertTrue(self.w.eval("ns.gdb.dgChars['Old-Realm'].dg[36].bestOld"))
+        self.assertTrue(self.w.eval("ns.gdb.dgChars['Old-Realm'].notes.fast.old"))
+        self.assertEqual(self.w.eval("ns.gdb.dgClock"), 2)
+        self.w.run("ns.gdb.dgChars['Old-Realm'].dg[36].bestOld = nil ns.Rebind()")
+        self.assertIsNone(self.w.eval("ns.gdb.dgChars['Old-Realm'].dg[36].bestOld"))
+
+    def test_strat_live_side_stays_open_for_the_baron(self):
+        self.w.run("local b = GetInstanceInfo GetInstanceInfo = function() local r = { b() } if r[1] == 'Stratholme' then r[8] = 329 end return unpack(r) end")
+        self.enter("Stratholme")
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.w.advance(1200)
+        self.boss("Balnazzar")
+        self.leave()                                     # round to the other gate
+        self.assertIsNotNone(self.db("run"))
+        self.w.advance(120)
+        self.enter("Stratholme")
+        self.w.advance(1200)
+        self.boss("Baron Rivendare")
+        self.leave()
+        d = self.rec("dg[329]")
+        self.assertEqual((d.runs, d.log[1].wing), (1, "Baron Rivendare"))
+        self.assertEqual(d.feats.city.n, 1)
+
+    def test_run_gold_counts_looted_items_at_vendor_price(self):
+        self.H.price[4500] = 125
+        self.H.price[4501] = 40
+        self.enter()
+        self.ev("PARTY_KILL", "secret", "secret")
+        self.ev("LOOT_OPENED"); self.H.money = 600; self.ev("PLAYER_MONEY"); self.ev("LOOT_CLOSED")
+        self.ev("CHAT_MSG_LOOT", "You receive loot: " + link(4500) + ".")
+        self.ev("CHAT_MSG_LOOT", "You receive loot: " + link(4501) + "x3.")
+        self.ev("CHAT_MSG_LOOT", "Morgrath receives loot: " + link(4500) + ".")   # someone else's
+        self.ev("CHAT_MSG_LOOT", "You receive loot: " + link(9999) + ".")         # no vendor price
+        self.boss("Darkmaster Gandling")
+        self.leave()
+        self.H.money = 5000; self.ev("PLAYER_MONEY")                               # a sale outside: not the run's
+        d = self.rec("dg[289]")
+        run = d.log[1]
+        self.assertEqual((run.coin, run.goods, run.gold), (500, 245, 745))
+        self.assertEqual((d.gold, d.goods), (745, 245))
 
     def test_roll_stats(self):
         self.enter()
@@ -160,7 +310,7 @@ class Deeds(unittest.TestCase):
         self.assertEqual((r.robbery.roll, r.robbery.beat), (12, 10))
         self.assertEqual(r.nemesis["Goonie Guuguu"].n, 3)
         self.w.advance(1800)
-        self.leave()
+        self.gone()
         self.assertEqual((self.rec("dg[289]").rolls.n, self.rec("dg[289]").rolls.won), (4, 1))
 
     def test_rolls(self):

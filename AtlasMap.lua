@@ -205,7 +205,7 @@ local function DoorTip(self)
     GameTooltip:AddLine(d.bosses .. (d.bosses == 1 and " boss" or " bosses") .. " felled, " .. d.deaths
         .. (d.deaths == 1 and " death" or " deaths") .. " inside", 0.8, 0.8, 0.8)
     if d.last then GameTooltip:AddLine("Last run " .. ns.Atlas.When(d.last), 0.8, 0.8, 0.8) end
-    if d.best then GameTooltip:AddLine("Fastest run " .. math.max(1, math.floor(d.best / 60 + 0.5)) .. " min", 0.8, 0.8, 0.8) end
+    if d.best then GameTooltip:AddLine("Fastest run " .. (d.bestOld and "about " or "") .. math.max(1, math.floor(d.best / 60 + 0.5)) .. " min", 0.8, 0.8, 0.8) end
     GameTooltip:Show()
 end
 

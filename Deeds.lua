@@ -1,4 +1,4 @@
--- Warpath: Deeds (3.9.0)
+-- Warpath: Deeds (3.10.0)
 -- The PvE side of a night, recorded for the Dungeons tab, campaign pages,
 -- My Travels and the replay: dungeon runs and their bosses, level ups,
 -- gear you kept on, loot rolls, quests turned in, creatures slain and gold
@@ -41,12 +41,30 @@
 --                                                gear won in a dungeon you kept on, newest last
 --   notes = { fast, long, hard = { t, dg, len, deaths } } }
 -- Nothing here is sent to anyone.
+--
+-- The run clock (3.10, Joe 05:07Z Dec 18, after Forever Dungeon Journal's):
+--   * a run's len runs from its first fight inside (you entering combat, a
+--     group kill or a boss pull) to its last boss kill; with no boss, to the
+--     end of its last fight. Waiting, buffing and the walk in or out don't
+--     count. run.t stays the moment you came in (the run's deed and its
+--     feats, whose timers, like Strat 45's, start at the door).
+--   * leaving and coming back within RESUME (a release after a wipe, a hearth
+--     to repair) is the same run; the clock keeps running while you're out.
+--     An end boss down (DungeonLore.IsEnd), or the reset message, ends it.
+--   * Fastest (d.best) counts only runs that killed an end boss (clear).
+--     Times saved before 3.10 were door to door and any boss counted: they
+--     keep their length, marked old (d.bestOld, log runs without clk), and
+--     the first clear on the new clock replaces the old best.
+--   * gold = coin looted + the vendor price of every item you looted
+--     (rolls you won too, kept or sold): log runs keep coin and items apart.
 local ADDON, ns = ...
 local Secret = ns.Secret
 
 local DEEDS_KEEP, FOES_KEEP, LOOT_KEEP, SEEN_KEEP, RUNS_KEEP = 3000, 10, 300, 200, 10
 local GEAR_HOLD = 30 * 60        -- played seconds a new piece must stay on
 local PEEK = 10 * 60             -- a run under this with no boss is a peek
+local RESUME = 30 * 60           -- out and back in within this: the same run
+local CLOCK = 2                  -- the run clock log runs carry: 2 = first fight to last boss
 local SKIP_SLOT = { [0] = true, [4] = true, [19] = true, [20] = true, [21] = true, [22] = true, [23] = true }
 
 local db, gdb
@@ -78,6 +96,20 @@ local function Bind()
     db.rollSeen = db.rollSeen or {}
     for _, k in ipairs(db.rollSeen) do seen[k] = true end
     run = db.run
+    -- 3.10: every best saved so far was door to door, from any run with a
+    -- boss. Marked old once, account-wide (no db.v bump: tables only change).
+    if gdb and gdb.dgClock ~= CLOCK and type(gdb.dgChars) == "table" then
+        for _, r in pairs(gdb.dgChars) do
+            if type(r) == "table" then
+                for _, d in pairs(type(r.dg) == "table" and r.dg or {}) do
+                    if type(d) == "table" and d.best then d.bestOld = true end
+                end
+                local N = type(r.notes) == "table" and r.notes
+                if N and N.fast then N.fast.old = true end
+            end
+        end
+        gdb.dgClock = CLOCK
+    end
 end
 ns.OnBind(Bind)
 
@@ -191,15 +223,28 @@ local function Mates()
     return list
 end
 
+-- The run's length on its clock: first fight to last boss (or last fight).
+-- A run that never fought has none.
+local function Clocked(r)
+    if not r.go then return 0 end
+    local last = r.bosses[#r.bosses]
+    local stop = last and last.t or r.fight or r.go
+    return math.max(0, stop - r.go)
+end
+
 local function CloseRun()
     local r = run
     if not r then return end
     run, db.run = nil, nil
-    r.stop = r.away and (r.seen or r.t) or time()   -- logged out inside: the last time seen there
+    -- out of the door: when you left; logged out inside: the last time seen there
+    r.stop = r.out or (r.away and (r.seen or r.t)) or time()
     r.away, r.seen = nil, nil
-    local len = r.stop - r.t
+    local inside = math.max(0, r.stop - r.t - (r.outSecs or 0))
+    local len = Clocked(r)
     local bosses = #r.bosses
-    r.kind = bosses == 0 and len < PEEK and "peek" or "run"
+    r.kind = bosses == 0 and (not r.go or inside < PEEK) and "peek" or "run"
+    local coin, items = r.gold or 0, r.goods or 0
+    local gold = coin + items
     local R = Rec()
     if not R then return end
     local d = R.dg[r.id]
@@ -208,7 +253,8 @@ local function CloseRun()
         R.dg[r.id] = d
     end
     d.name, d.last = r.name, r.t
-    d.kills, d.deaths, d.gold = d.kills + r.kills, d.deaths + r.deaths, (d.gold or 0) + (r.gold or 0)
+    d.kills, d.deaths, d.gold = d.kills + r.kills, d.deaths + r.deaths, (d.gold or 0) + gold
+    if items > 0 then d.goods = (d.goods or 0) + items end
     d.wipes = (d.wipes or 0) + (r.wipes or 0)
     if r.rolls then
         d.rolls = d.rolls or { n = 0, won = 0, sum = 0 }
@@ -221,7 +267,11 @@ local function CloseRun()
         if b.dur and b.dur > 0 and (not d.bfast[b.name] or b.dur < d.bfast[b.name]) then d.bfast[b.name] = b.dur end
     end
     if r.kind == "run" then
-        d.runs, d.secs = d.runs + 1, (d.secs or 0) + len
+        d.runs, d.secs = d.runs + 1, (d.secs or 0) + inside
+        if len > 0 then
+            d.clk = d.clk or { n = 0, secs = 0 }
+            d.clk.n, d.clk.secs = d.clk.n + 1, d.clk.secs + len
+        end
         -- the run itself, for the dungeon's page
         local names = {}
         for _, b in ipairs(r.bosses) do names[#names + 1] = b.name end
@@ -235,11 +285,13 @@ local function CloseRun()
             e.n, e.last = e.n + 1, r.t
             d.feats[k] = e
         end
-        d.log[#d.log + 1] = { t = r.t, len = len, bosses = names, kills = r.kills, deaths = r.deaths,
-            wipes = r.wipes or 0, gold = r.gold, party = r.party or Mates(), drops = r.drops,
+        d.log[#d.log + 1] = { t = r.t, len = len, clk = CLOCK, door = r.stop - r.t, clear = r.clear, wing = r.wing,
+            bosses = names, kills = r.kills, deaths = r.deaths,
+            wipes = r.wipes or 0, gold = gold > 0 and gold or nil, coin = coin > 0 and coin or nil,
+            goods = items > 0 and items or nil, party = r.party or Mates(), drops = r.drops,
             feats = #feats > 0 and feats or nil }
         while #d.log > RUNS_KEEP do table.remove(d.log, 1) end
-        if bosses > 0 and (not d.best or len < d.best) then d.best, d.bestAt = len, r.t end
+        if r.clear and len > 0 and (d.bestOld or not d.best or len < d.best) then d.best, d.bestAt, d.bestOld = len, r.t, nil end
         Add("runs", 1, r.z)
         -- companions: only a run that killed a boss counts
         if bosses > 0 then
@@ -252,7 +304,7 @@ local function CloseRun()
         -- runs of note: fastest (with a boss), longest, hardest (most falls)
         local note = { t = r.t, dg = r.id, len = len, deaths = r.deaths }
         local N = R.notes
-        if bosses > 0 and (not N.fast or len < N.fast.len) then N.fast = note end
+        if r.clear and len > 0 and (not N.fast or N.fast.old or len < N.fast.len) then N.fast = note end
         if not N.long or len > N.long.len then N.long = note end
         if r.deaths > 0 and (not N.hard or r.deaths > N.hard.deaths) then N.hard = note end
     end
@@ -272,8 +324,18 @@ local function CloseRun()
     end
 end
 
+-- Out of the door and not back in time, or done: the run is over.
+local function Over(r)
+    return r.out and (r.done or time() - r.out > RESUME)
+end
+
 local function OpenRun(inst)
-    if run and run.id == inst.id then return end
+    if run and run.id == inst.id and not Over(run) then
+        -- back in (a release after a wipe, a hearth to repair): the same run,
+        -- and the time outside stays on its clock
+        if run.out then run.outSecs, run.out = (run.outSecs or 0) + math.max(0, time() - run.out), nil end
+        return
+    end
     if run then CloseRun() end
     run = { t = time(), id = inst.id, name = inst.name, diff = inst.diff, z = outside,
         bosses = {}, kills = 0, deaths = 0 }
@@ -285,8 +347,19 @@ local function Where()
     local inst = Instance()
     if inst then OpenRun(inst)
     else
-        if run then CloseRun() end
+        if run and not run.out then run.out = run.away and (run.seen or run.t) or time() end
+        if run and Over(run) then CloseRun() end
         Outdoor()
+    end
+end
+
+-- The clock's marks: the first fight starts it, the end of each fight is
+-- kept for a run without a boss. Nothing counts from outside the door.
+local function Fought(t)
+    if run and not run.out then
+        t = t or time()
+        run.go = run.go or t
+        run.fight = t
     end
 end
 
@@ -531,6 +604,42 @@ local function OnXP(text)
     end
 end
 
+-- A chat line's format ("You receive loot: %sx%d.") as a whole-line pattern.
+local function LinePattern(fmt)
+    if type(fmt) ~= "string" then return nil end
+    local p = fmt:gsub("%%%d?%$?s", "\1"):gsub("%%%d?%$?d", "\2")
+    p = p:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+    return "^" .. p:gsub("\1", "(.+)"):gsub("\2", "(%%d+)") .. "$"
+end
+local LOOT_ONE, LOOT_MANY, RESET
+
+-- What an item you looted is worth: its vendor price (GetItemInfo's
+-- sellPrice), the same for everyone. An item the client hasn't cached yet is
+-- asked again a few times. It goes on the run you were in when it came.
+local function Worth(link, n, r, tries)
+    local ok, name, _, _, _, _, _, _, _, _, _, price = pcall(GetItemInfo, link)
+    if not ok or not name then
+        if (tries or 0) < 5 and C_Timer then
+            C_Timer.After(1, function() if run == r then Worth(link, n, r, (tries or 0) + 1) end end)
+        end
+        return
+    end
+    price = (not Secret(price)) and tonumber(price) or 0
+    if price > 0 then r.goods = (r.goods or 0) + price * n end
+end
+
+local function OnLoot(text)
+    text = Str(text)
+    if not (text and run) or run.out or type(GetItemInfo) ~= "function" then return end
+    LOOT_ONE = LOOT_ONE or LinePattern(LOOT_ITEM_SELF)
+    LOOT_MANY = LOOT_MANY or LinePattern(LOOT_ITEM_SELF_MULTIPLE)
+    local link, n
+    if LOOT_MANY then link, n = text:match(LOOT_MANY) end
+    if not link and LOOT_ONE then link = text:match(LOOT_ONE) end
+    link = link and link:match("|Hitem:[^|]+|h.-|h") and link
+    if link then Worth(link, math.max(1, tonumber(n) or 1), run) end
+end
+
 local function OnMoney()
     local now = Get(GetMoney)
     if not now then return end
@@ -565,6 +674,7 @@ local EVENTS = {
     "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ENCOUNTER_START", "ENCOUNTER_END", "PARTY_KILL", "PLAYER_DEAD",
     "CHAT_MSG_COMBAT_XP_GAIN", "CHAT_MSG_MONEY", "PLAYER_MONEY", "LOOT_OPENED", "LOOT_CLOSED",
     "PLAYER_LEVEL_UP", "PLAYER_EQUIPMENT_CHANGED", "LOOT_HISTORY_UPDATE_DROP", "QUEST_TURNED_IN",
+    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "CHAT_MSG_LOOT", "CHAT_MSG_SYSTEM",
 }
 for _, e in ipairs(EVENTS) do pcall(frame.RegisterEvent, frame, e) end
 
@@ -572,7 +682,11 @@ local HANDLERS = {
     PLAYER_ENTERING_WORLD = function(login, reload)
         -- a run left open by logging out inside ends where it was last seen,
         -- unless this is a /reload in the same dungeon
-        if run and login and not reload then run.away = true end
+        if run and login and not reload then
+            run.away = true
+            -- logged out inside long ago: that run ended where it was last seen
+            if not run.out and time() - (run.seen or run.t) > RESUME then run.out = run.seen or run.t CloseRun() end
+        end
         Where()
         if run then run.away = nil end
         money = Get(GetMoney)
@@ -581,6 +695,7 @@ local HANDLERS = {
     ZONE_CHANGED_NEW_AREA = Where,
     ENCOUNTER_START = function(id, name)
         if not run then return end
+        Fought()
         name = Str(name)
         if name then run.pull = run.pull or {} run.pull[name] = time() end
     end,
@@ -600,12 +715,31 @@ local HANDLERS = {
         local list = run.bosses
         list[#list + 1] = { name = name, t = time(), enc = (not Secret(id)) and id or nil,
             dur = pulled and time() - pulled or nil }
+        if not run.out then run.go = run.go or pulled or time() end
+        -- an end boss: the run is a clear, and over once you leave (a wing's
+        -- end that leads on to another part stays open: DungeonLore.IsEnd)
+        local DL = ns.DungeonLore
+        local isEnd, goesOn = true, false
+        if DL then isEnd, goesOn = DL.IsEnd(run.id, run.name, name) end
+        if isEnd then
+            run.clear, run.wing = true, name
+            if not goesOn then run.done = true end
+        end
         local party = Mates()
         if #party > 0 then run.party = party end
         Deed({ k = "boss", z = run.z, dg = run.id, name = name, enc = (not Secret(id)) and id or nil })
     end,
     PARTY_KILL = function()
-        if run then run.kills = run.kills + 1 end
+        if run then run.kills = run.kills + 1 Fought() end
+    end,
+    PLAYER_REGEN_DISABLED = function() Fought() end,
+    PLAYER_REGEN_ENABLED = function() if run and run.go then Fought() end end,
+    CHAT_MSG_LOOT = function(text) OnLoot(text) end,
+    CHAT_MSG_SYSTEM = function(text)
+        -- "Scholomance has been reset.": a run you're out of is over
+        text = Str(text)
+        RESET = RESET or LinePattern(INSTANCE_RESET_SUCCESS)
+        if run and run.out and text and RESET and text:match(RESET) then CloseRun() end
     end,
     PLAYER_DEAD = function()
         if run then run.deaths = run.deaths + 1 end
@@ -636,7 +770,8 @@ C_Timer.NewTicker(10, function()
     local now = GetTime()
     if clock0 then db.deedClock = db.deedClock + math.min(60, now - clock0) end
     clock0 = now
-    if run then run.seen = time() end
+    if run and not run.out then run.seen = time() end
+    if run and Over(run) then CloseRun() end
     pcall(CheckGear)
 end)
 

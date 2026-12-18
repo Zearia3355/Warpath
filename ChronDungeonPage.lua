@@ -164,6 +164,7 @@ end
 
 function DG.BuildPage(L, R, foot)
     P = {}
+    DG._page = P     -- for tests and mocks (a run row's hover)
     local DL = CreateFrame("Frame", nil, L) DL:SetAllPoints(L)
     local DR = CreateFrame("Frame", nil, R) DR:SetAllPoints(R)
     P.DL, P.DR = DL, DR
@@ -358,13 +359,39 @@ local function Look(o)
     return v
 end
 
+-- The 3.10 run clock: runs timed from the first fight to the last boss
+-- (run.clk), or, until a dungeon has one, the older door-to-door times,
+-- marked "~". A clear killed an end boss (before 3.10: any boss counted).
+local function Timed(log)
+    local new, old = {}, {}
+    for _, run in ipairs(log or {}) do
+        if run.len and run.len > 0 then
+            local t = run.clk and new or old
+            t[#t + 1] = run
+        end
+    end
+    if #new > 0 then return new, "" end
+    return old, (#old > 0 and "~" or "")
+end
+local function Cleared(run)
+    if run.clk then return run.clear end
+    return #(run.bosses or {}) > 0
+end
+DG.Timed, DG.Cleared = Timed, Cleared
+
 local function RunTip(o, run)
     local u = U()
     LG.Tip(o.name .. D .. u.Day(run.t))
-    LG.Tip((run.estimated and "about " or "") .. u.Dur(run.len) .. D .. u.Plural(#(run.bosses or {}), "boss", "bosses")
+    LG.Tip(((run.estimated or not run.clk) and "about " or "") .. u.Dur(run.len) .. D .. u.Plural(#(run.bosses or {}), "boss", "bosses")
         .. (run.kills and (D .. u.Plural(run.kills, "mob") .. " slain") or ""), 0.8, 0.8, 0.8)
     if run.estimated then LG.Tip("Restored from an early test: its start and length are estimates.", 0.6, 0.6, 0.6, true)
-    elseif run.early then LG.Tip("Saved by an early test: only its totals were kept.", 0.6, 0.6, 0.6, true) end
+    elseif run.early then LG.Tip("Saved by an early test: only its totals were kept.", 0.6, 0.6, 0.6, true)
+    elseif not run.clk then LG.Tip("An older run, timed from the door: waiting and the walk out count.", 0.6, 0.6, 0.6, true) end
+    -- the run's gold, coin and items apart (3.10: items at their vendor price)
+    if run.goods and run.goods > 0 then
+        GameTooltip:AddDoubleLine("Coin looted", u.Gold(run.coin or 0), 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Items, at vendor price", u.Gold(run.goods), 0.8, 0.8, 0.8, 1, 1, 1)
+    end
     if run.party and #run.party > 0 then
         local names = {}
         for _, m in ipairs(run.party) do names[#names + 1] = u.ClassHex(m.class) .. (m.name:match("^[^%-]+")) .. "|r" end
@@ -429,14 +456,19 @@ end
 -- in rubric with its time, the average a faint rule across.
 local function Strip(o)
     local u, H, S = U(), G.hist, P.strip
-    local runs = {}
-    for _, run in ipairs(o.log) do if run.len and run.len > 0 then runs[#runs + 1] = run end end
+    local runs, mark = Timed(o.log)
     table.sort(runs, function(a, b) return a.t < b.t end)
     while #runs > #S.stems do table.remove(runs, 1) end
-    S.sub:Set("Run times", H.x0 - 10, H.sub, H.x1 + 10) S.sub:SetShown(true)
+    -- older door-to-door runs are left off once newer ones exist: say so, or the count looks wrong
+    local left = false
+    for _, run in ipairs(o.log) do if mark == "" and not run.clk and run.len and run.len > 0 then left = true end end
+    S.sub:Set(left and "Run times (newer runs only)" or "Run times", H.x0 - 10, H.sub, H.x1 + 10) S.sub:SetShown(true)
     Book.Box(S.base, H.x0, H.base, H.x1, H.base + 1) S.base:Show()
     local mx, sum, best = 0, 0, nil
-    for _, run in ipairs(runs) do mx = math.max(mx, run.len) sum = sum + run.len if not best or run.len < best.len then best = run end end
+    for _, run in ipairs(runs) do
+        mx, sum = math.max(mx, run.len), sum + run.len
+        if Cleared(run) and (not best or run.len < best.len) then best = run end
+    end
     local h = H.base - H.top
     local step = #runs > 1 and math.min(72, (H.x1 - H.x0 - 100) / (#runs - 1)) or 0
     local x = H.x0 + 76      -- clear of the "average" label at the left end
@@ -449,7 +481,7 @@ local function Strip(o)
             Book.Box(S.dots[i], cx - 3, top - 3, cx + 3, top + 3) S.dots[i]:Show()
             local c = run == best and RUBRIC or INK
             S.dots[i]:SetColorTexture(c[1] / 255, c[2] / 255, c[3] / 255, 1)
-            if run == best then Set(S.best, u.Dur(run.len)) Put(S.best, cx, H.base + 14, "m") S.best:Show() end
+            if run == best then Set(S.best, mark .. u.Dur(run.len)) Put(S.best, cx, H.base + 14, "m") S.best:Show() end
         else
             S.stems[i]:Hide() S.dots[i]:Hide()
         end
@@ -465,8 +497,8 @@ local function Strip(o)
     for _, run in ipairs(o.log) do most = math.max(most, #(run.bosses or {})) gold = gold + (run.gold or 0) end
     local slow
     for _, run in ipairs(runs) do if not slow or run.len > slow.len then slow = run end end
-    local cells = { { "Fastest", best and u.Dur(best.len) }, { "Average", #runs > 0 and u.Dur(sum / #runs) },
-        { "Slowest", slow and u.Dur(slow.len) }, { "Gold total", gold > 0 and u.Gold(gold) } }
+    local cells = { { "Fastest", best and (mark .. u.Dur(best.len)) }, { "Average", #runs > 0 and (mark .. u.Dur(sum / #runs)) },
+        { "Slowest", slow and (mark .. u.Dur(slow.len)) }, { "Gold total", gold > 0 and u.Gold(gold) } }
     for i, t in ipairs(S.tiles) do Fig(t, cells[i][1], cells[i][2] or nil, H.tileX + (i - 1) * H.tileW, H.tiles) end
 end
 
@@ -620,7 +652,7 @@ local function Right(o, v)
             -- a restored run's time is an estimate ("~"); an early or restored
             -- run may not know its deaths or wipes
             local unsure = run.early or run.estimated
-            data[#data + 1] = { cells = { u.Day(run.t), (run.estimated and "~" or "") .. u.Dur(run.len), tostring(#(run.bosses or {})),
+            data[#data + 1] = { cells = { u.Day(run.t), ((run.estimated or not run.clk) and "~" or "") .. u.Dur(run.len), tostring(#(run.bosses or {})),
                 run.deaths and tostring(run.deaths) or (unsure and "\226\128\147" or "0"),
                 run.wipes and tostring(run.wipes) or (unsure and "\226\128\147" or "0"), run.gold and u.Gold(run.gold) or "\226\128\147" }, tip = function() RunTip(o, run) end }
         end
@@ -628,9 +660,14 @@ local function Right(o, v)
             Fill(P.runs, R2[2], data, G.hist.rows)
             Strip(o)
             local est = false
-            for _, run in ipairs(o.log) do if run.estimated then est = true end end
+            local door = false
+            for _, run in ipairs(o.log) do
+                if run.estimated then est = true end
+                if not run.clk then door = true end
+            end
             -- "~" alone means nothing to a newcomer (art director): say it
             Set(P.hint, est and "~ about: an early run, its time restored. Hover a run for more."
+                or door and "~ older runs, timed from the door. Hover a run for more."
                 or #data > G.hist.rows and ("The latest " .. G.hist.rows .. " runs. Hover one for its party, loot and feats.")
                 or "Hover a run for its party, loot and feats.")
             Put(P.hint, R2[1] + 14, G.hist.hint, "l") P.hint:Show()
@@ -849,11 +886,15 @@ function DG.RenderPage(rec, o)
     P.note:Hide()
     local r = o.rolls
     local rs = RollStats(v)
+    local timed, mark = Timed(o.log)
     local slow
-    for _, run in ipairs(o.log) do if run.len and run.len > 0 and (not slow or run.len > slow) then slow = run.len end end
+    for _, run in ipairs(timed) do if not slow or run.len > slow then slow = run.len end end
+    local avg
+    if (o.cn or 0) > 0 then avg = u.Dur(o.csecs / o.cn)
+    elseif o.runs > 0 and o.secs > 0 then avg = "~" .. u.Dur(o.secs / o.runs) end
     local figs = {
-        { "Runs", tostring(o.runs) }, { "Fastest", o.best and u.Dur(o.best) or nil },
-        { "Average", o.runs > 0 and o.secs > 0 and u.Dur(o.secs / o.runs) or nil }, { "Slowest", slow and u.Dur(slow) or nil },
+        { "Runs", tostring(o.runs) }, { "Fastest", o.best and ((o.bestOld and "~" or "") .. u.Dur(o.best)) or nil },
+        { "Average", avg }, { "Slowest", slow and (mark .. u.Dur(slow)) or nil },
         { "Flawless", tostring(v.flawless) }, { "Wipes", tostring(o.wipes) }, { "Deaths", tostring(o.deaths or 0) },
         { "Rolls won", rs.n > 0 and Pct(rs.won, rs.n) or nil },
     }

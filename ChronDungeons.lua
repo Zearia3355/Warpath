@@ -205,6 +205,9 @@ local function Gather()
                 o.runs, o.secs = o.runs + (d.runs or 0), o.secs + secs
                 o.entered = true
                 o.kills, o.deaths, o.gold = o.kills + (d.kills or 0), o.deaths + (d.deaths or 0), o.gold + (d.gold or 0)
+                o.goods = (o.goods or 0) + (d.goods or 0)
+                -- the 3.10 run clock: first fight to last boss (d.clk); older times were door to door
+                if d.clk then o.cn, o.csecs = (o.cn or 0) + (d.clk.n or 0), (o.csecs or 0) + (d.clk.secs or 0) end
                 for _, run in ipairs(d.log or {}) do o.log[#o.log + 1] = run end
                 -- a dungeon Forever added: its lore by name (Dalaran is known by ID)
                 if ns.DungeonLore and ns.DungeonLore.Adopt(id, d.name) and not o.art then
@@ -238,7 +241,12 @@ local function Gather()
                     o.rolls.n, o.rolls.won, o.rolls.sum = o.rolls.n + (d.rolls.n or 0), o.rolls.won + (d.rolls.won or 0), o.rolls.sum + (d.rolls.sum or 0)
                 end
                 if not o.first or (d.first and d.first < o.first) then o.first = d.first end
-                if d.best and (not o.best or d.best < o.best) then o.best = d.best end
+                -- Fastest: a best on the new clock wins over any older (door-to-door) one
+                if d.best then
+                    local k = d.bestOld and "oldBest" or "newBest"
+                    if not o[k] or d.best < o[k] then o[k] = d.best end
+                    o.best, o.bestOld = o.newBest or o.oldBest, not o.newBest
+                end
                 for b, n in pairs(d.bosses or {}) do
                     o.bosses[b] = (o.bosses[b] or 0) + n
                     out.bosses = out.bosses + n
@@ -310,9 +318,11 @@ end
 local function Gold(c)
     c = math.floor(c or 0)
     local g, s = math.floor(c / 10000), math.floor(c / 100) % 100
-    if g > 0 then return g .. "g " .. s .. "s" end
+    -- no zero coin at the end, as the game writes it (art director, 3.10)
+    if g > 0 then return s > 0 and (g .. "g " .. s .. "s") or (g .. "g") end
     if c <= 0 then return "none" end
-    return s .. "s " .. (c % 100) .. "c"
+    if s == 0 then return (c % 100) .. "c" end
+    return c % 100 > 0 and (s .. "s " .. (c % 100) .. "c") or (s .. "s")
 end
 
 local function Hex(rgb) return ("|cff%02x%02x%02x"):format(rgb[1], rgb[2], rgb[3]) end
@@ -333,8 +343,9 @@ local function DungeonTip(o)
         return
     end
     LG.Tip(Plural(o.runs, "run") .. (o.secs > 0 and (D .. Dur(o.secs) .. " inside") or ""), 0.8, 0.8, 0.8)
-    if o.runs > 0 and o.secs > 0 then LG.Tip("Average run " .. Dur(o.secs / o.runs), 0.8, 0.8, 0.8) end
-    if o.best then LG.Tip("Fastest " .. Dur(o.best), 0.8, 0.8, 0.8) end
+    if (o.cn or 0) > 0 then LG.Tip("Average run " .. Dur(o.csecs / o.cn), 0.8, 0.8, 0.8)
+    elseif o.runs > 0 and o.secs > 0 then LG.Tip("Average run about " .. Dur(o.secs / o.runs), 0.8, 0.8, 0.8) end
+    if o.best then LG.Tip("Fastest " .. (o.bestOld and "about " or "") .. Dur(o.best), 0.8, 0.8, 0.8) end
     local list = {}
     for b, n in pairs(o.bosses) do list[#list + 1] = { b, n } end
     table.sort(list, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)

@@ -63,7 +63,7 @@ function Atlas.Doors()
             local bosses = 0
             for _, n in pairs(d.bosses or {}) do bosses = bosses + n end
             out[#out + 1] = { id = id, name = d.name or "?", runs = d.runs, zone = at[1], x = at[2], y = at[3],
-                best = d.best, last = d.last, kills = d.kills or 0, deaths = d.deaths or 0, bosses = bosses }
+                best = d.best, bestOld = d.bestOld, last = d.last, kills = d.kills or 0, deaths = d.deaths or 0, bosses = bosses }
         end
     end
     table.sort(out, function(a, b) if a.runs ~= b.runs then return a.runs > b.runs end return a.name < b.name end)
