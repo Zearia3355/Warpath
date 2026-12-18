@@ -718,11 +718,13 @@ local function DrawDeeds(S, u, k, X0, Y0, fx)
     local marks = {}
     for _, e in ipairs(S.deeds or {}) do
         if e.u > u then break end
+        if e.kind ~= "spree" then -- a spree has no mark of its own: its quests' seals are its mark
         local a = u - e.u
         local s
         if e.quiet then s = 18
         else s = (u <= (e.u1 or e.u) + 0.4) and 40 or 26 end
         marks[#marks + 1] = { e = e, a = a, s = s, x = X0 + e.px * k, y = Y0 + e.py * k - (e.quiet and 14 or 26) }
+        end
     end
     -- group marks whose anchors are closer than their size
     local groups = {}

@@ -173,10 +173,25 @@ end
 
 -- 3.9.0: Replay plays the campaign on the map; on a friend's campaign
 -- Share becomes Remove (CampShare.lua).
+-- 3.10 (Joe 2026-12-18, concept A): what the page lends the replay to lift
+-- into the map window: its map frame and the plate's rect on it (page units).
+function Page.LiftFrom()
+    local m = P.mapPool
+    local r = m and m.plate and m.plate.rect
+    if not (r and P.map and P.map:IsVisible()) then return end
+    return { frame = P.map, home = P.map:GetParent(), page = P.L, rect = { r[1], r[2], r[3], r[4] }, guest = view.guest }
+end
+
 local function ReplayClick()
     if view.preview then return end
+    if ns.Replay then ns.Replay.liftFrom = Page.LiftFrom() end
     local r = view.guest
-    if r then ns.CampShare.Replay(r) Chron.Render() return end
+    if r then
+        ns.CampShare.Replay(r)
+        -- (not while its map is lifted into the map window)
+        if not (ns.Replay and ns.Replay.lift) then Chron.Render() end
+        return
+    end
     if P.camp and ns.Replay then ns.Replay.PlayCampaign(P.camp) end
 end
 

@@ -26,6 +26,43 @@ function H.src(extra)
 end
 '''
 
+# one frame of the replay at u, what's on show noted in H
+FRAME = r'''
+local H2 = ns.ReplayHud
+local u = __u
+local x, y, wd, f = ns.ReplayPlan.Shot(H.S, u)
+local o = ns.ReplayDraw.Frame(u, { x = x, y = y, w = wd })
+H2.Frame(H.S, u, o, f)
+local words = {}
+for _, wf in ipairs(H2.V.words.list) do
+    if wf:IsShown() and wf.fs:GetText() and wf:GetAlpha() > 0.05 then words[#words + 1] = wf.fs:GetText() end
+end
+H.words = table.concat(words, "|")
+H.qs, H.bang = {}, 0
+for i = 1, H2.V.mTop.last do
+    local t = H2.V.mTop.list[i]
+    if t:IsShown() then
+        local tx = tostring(t:GetTexture())
+        local _, _, _, cx, cy = t:GetPoint(1)
+        if tx:match("quest$") then H.qs[#H.qs + 1] = { x = cx, y = cy, w = t:GetWidth() } end
+        if tx:match("bang$") then H.bang = H.bang + 1 end
+    end
+end
+-- the toasts on show: top edge, height, the name on each
+H.toasts = {}
+for i, p in ipairs(H2.V.toasts) do
+    if p:IsShown() then
+        local _, _, _, _, y = p:GetPoint(1)
+        local name
+        for _, wf in ipairs(H2.V.words.list) do
+            local _, _, _, _, wy = wf:GetPoint(1)
+            if wf:IsShown() and wy and math.abs((-wy * wf:GetScale()) - (-y + 41 - 18 * 0.34)) < 3 then name = wf.fs:GetText() end
+        end
+        H.toasts[#H.toasts + 1] = { y = -y, h = p:GetHeight(), name = name }
+    end
+end
+'''
+
 class ReplayDeeds(unittest.TestCase):
     def setUp(self):
         self.w = harness.Wow()
@@ -198,54 +235,147 @@ H.cut = table.concat(H.cut, "|")
         self.assertNotIn("Quest complete", self.lua("H.cut"))
         self.assertIn("LEVEL 21", self.lua("H.cut"))
 
-    def test_quests_in_quick_succession_take_turns(self):
-        # Joe: lots of quests handed in at one spot within moments each get
-        # their own pop and line, stacked like scrolling combat text
-        self.build('''for i = 1, 5 do
-    deeds[#deeds + 1] = { kind = "quest", t = T + 600 + i, z = 1429, n = "Q" .. i, quiet = true }
-end''')
-        w = self.w
-        w.run(r'''
-ns.Replay.Play({ src = H.src(), S = H.S })
-local H2 = ns.ReplayHud
-local chains = H2._Chains(H.S)
-local c
-for _, ch in ipairs(chains) do if #ch >= 5 then c = ch end end
-H.n = c and #c or 0
-H.gaps = {}
-for i = 2, #c do H.gaps[#H.gaps + 1] = c[i].su - c[i - 1].su end
--- the frame just after the fifth quest lands
-local q5 = c[#c]
-local u = q5.su + 0.3
-local x, y, wd, f = ns.ReplayPlan.Shot(H.S, u)
-local o = ns.ReplayDraw.Frame(u, { x = x, y = y, w = wd })
-H2.Frame(H.S, u, o, f)
-local words = {}
-for _, wf in ipairs(H2.V.words.list) do
-    if wf:IsShown() and wf.fs:GetText() and wf:GetAlpha() > 0.05 then words[#words + 1] = wf.fs:GetText() end
-end
-H.words = table.concat(words, "|")
--- the "?"s on show: where each one is
-H.qs = {}
-for i = 1, H2.V.mTop.last do
-    local t = H2.V.mTop.list[i]
-    if t:IsShown() and tostring(t:GetTexture()):match("quest$") then
-        local _, _, _, cx, cy = t:GetPoint(1)
-        H.qs[#H.qs + 1] = { x = cx, y = cy, w = t:GetWidth() }
-    end
-end
-''')
-        self.assertGreaterEqual(self.lua("H.n"), 5)
-        # each quest on show has its own "?", and none overlap (Joe)
-        qs = sorted(self.lua("H.qs").values(), key=lambda q: q["x"])
-        self.assertEqual(len(qs), 3)
+    def frame_at(self, u_lua):
+        """Draw the replay at u (a Lua expression); return the words on show and note the art and toasts."""
+        self.w.run("local __u = " + u_lua + "\n" + FRAME)
+        return self.lua("H.words")
+
+    def qs(self):
+        return sorted((self.lua("H.qs") or {}).values(), key=lambda q: q["x"])
+
+    def sprees(self):
+        return self.lua("(function() local n = 0 for _, e in ipairs(H.S.deeds) do if e.kind == 'spree' then n = n + 1 end end return n end)()")
+
+    def test_two_quests_close_together_take_turns(self):
+        # Joe (round 4): quests handed in moments apart each get their own pop and line
+        self.build('for i = 1, 2 do deeds[#deeds + 1] = { kind = "quest", t = T + 800 + i, z = 1429, n = "Q" .. i, quiet = true } end')
+        self.w.run("ns.Replay.Play({ src = H.src(), S = H.S })")
+        gap = self.lua("(function() for _, c in ipairs(ns.ReplayHud._Chains(H.S)) do if #c == 2 then return c[2].su - c[1].su end end end)()")
+        self.assertIsNotNone(gap)
+        self.assertGreaterEqual(gap, 0.39)                         # the second waits its turn
+        self.assertEqual(self.sprees(), 0)
+        words = self.frame_at("(function() for _, ch in ipairs(ns.ReplayHud._Chains(H.S)) do if #ch == 2 then return ch[2].su + 0.3 end end end)()")
+        self.assertIn("Quest complete: Q2", words)
+        qs = self.qs()
+        self.assertEqual(len(qs), 2)
+        self.assertGreaterEqual(qs[1]["x"] - qs[0]["x"], (qs[0]["w"] + qs[1]["w"]) / 2 - 0.5)
+
+    def test_a_burst_of_quests_is_one_spree(self):
+        # Joe 2026-12-18 (concept F): six quests in a few minutes at one hub are one moment, counted
+        self.build('for i = 1, 6 do deeds[#deeds + 1] = { kind = "quest", t = T + 760 + i * 20, z = 1429, n = "Q" .. i, quiet = true } end')
+        self.w.run("ns.Replay.Play({ src = H.src(), S = H.S })")
+        n = self.lua("(function() for _, e in ipairs(H.S.deeds) do if e.kind == 'spree' then H.sp = e return #e.quests end end end)()")
+        self.assertEqual(n, 6)
+        P = self.lua("ns.ReplayPlan.SPREE")
+        self.assertAlmostEqual(self.lua("H.sp.u1 - H.sp.u"), P["lead"] + P["step"] * 6 + P["slam"] + P["linger"], places=3)
+        # the quests stay (their seals) but none pops on its own: only the lone one at T + 450 is a chain
+        self.assertEqual(self.lua("#ns.ReplayHud._Chains(H.S)"), 1)
+        us = list(self.lua("(function() local o = {} for _, q in ipairs(H.sp.quests) do o[#o + 1] = q.u end return o end)()").values())
+        self.assertTrue(all(b > a for a, b in zip(us, us[1:])))   # each seal lands with its "?"
+        self.assertTrue(self.lua("H.sp.quests[6].u < H.sp.u1"))
+        # mid-count: four "?" side by side, never on top of each other, the counter, the newest line
+        words = self.frame_at("H.sp.u + %f" % (P["lead"] + P["step"] * 3 + 0.3))
+        qs = self.qs()
+        self.assertEqual(len(qs), 4)
         for p, q in zip(qs, qs[1:]):
             self.assertGreaterEqual(q["x"] - p["x"], (p["w"] + q["w"]) / 2 - 0.5)
-        self.assertTrue(all(g >= 0.39 for g in self.lua("H.gaps").values()))   # each waits its turn
-        words = self.lua("H.words")
-        self.assertIn("Quest complete: Q5", words)                  # the newest has its own line
-        self.assertNotIn("Quest complete: Q1", words)                # the oldest have scrolled away
-        self.assertEqual(words.count("Quest complete:"), 3)          # three lines at most
+        self.assertIn("Quest complete: Q4", words)
+        self.assertIn("\u00d74", words)
+        # the slam: one "!" and the count, the row gone
+        words = self.frame_at("H.sp.u1 - 0.8")
+        self.assertEqual(self.lua("H.bang"), 1)
+        self.assertEqual(len(self.qs()), 0)
+        self.assertIn("6 QUESTS", words)
+        self.assertIn("TURN-IN SPREE", words)
+        # nothing of it left on screen after (no count badge riding the camera, Joe 00:48Z)
+        words = self.frame_at("H.sp.u1 + 0.5")
+        self.assertNotIn("QUESTS", words)
+        self.assertEqual(self.lua("H.bang"), 0)
+        # after it, the burst's own minutes go by quicker than the walk before it
+        rate = self.lua("(function() local W = ns.ReplayPlan.When local t0, t1 = H.sp.t + 10, H.sp.stop - 10 return (t1 - t0) / (W(H.S, t1) - W(H.S, t0)) end)()")
+        before = self.lua("(function() local W = ns.ReplayPlan.When local t0, t1 = H.T + 100, H.T + 250 return (t1 - t0) / (W(H.S, t1) - W(H.S, t0)) end)()")
+        self.assertGreater(rate, before * 2)
+
+    def test_two_quests_or_a_louder_deed_between_stay_quiet(self):
+        self.build('''deeds[#deeds + 1] = { kind = "quest", t = T + 760, z = 1429, n = "A", quiet = true }
+deeds[#deeds + 1] = { kind = "quest", t = T + 780, z = 1429, n = "B", quiet = true }
+deeds[#deeds + 1] = { kind = "lvl", t = T + 790, z = 1429, lvl = 22 }
+deeds[#deeds + 1] = { kind = "quest", t = T + 800, z = 1429, n = "C", quiet = true }
+deeds[#deeds + 1] = { kind = "quest", t = T + 820, z = 1429, n = "D", quiet = true }''')
+        self.assertEqual(self.sprees(), 0)
+
+    def test_quests_far_apart_in_time_are_no_spree(self):
+        # with the lone quest at T + 450: three quests, each more than 5 minutes from the next
+        self.build('for _, t in ipairs({ 120, 780 }) do deeds[#deeds + 1] = { kind = "quest", t = T + t, z = 1429, n = "Q" .. t, quiet = true } end')
+        self.assertEqual(self.sprees(), 0)
+
+    def loot(self, extra):
+        self.build('''deeds[#deeds + 1] = { kind = "roll", t = T + 4700, z = 1429, n = "Incendic Bracers", id = 11768, q = 3,
+    link = "|cff0070dd|Hitem:11768::|h[Incendic Bracers]|h|r", roll = 91, how = "need" }
+''' + extra)
+        self.w.run("ns.Replay.Play({ src = H.src(), S = H.S })")
+
+    def test_loot_toasts_stay_long_enough_to_read(self):
+        # Joe 2026-12-18 (concept G): "I can't read them"
+        self.loot('deeds[#deeds + 1] = { kind = "roll", t = T + 4710, z = 1429, n = "Thing", id = 5, link = "[Thing]", roll = 40, how = "greed" }')
+        self.assertGreaterEqual(self.lua("ns.ReplayPlan.TOAST_FOR"), 3)
+        self.assertLessEqual(self.lua("ns.ReplayPlan.HOLD.roll"), 0.6)
+        ts = list(self.lua("(function() local o = {} for _, t in ipairs(ns.ReplayHud._Toasts(H.S)) do if t.e.n ~= 'Cruel Barb' then o[#o + 1] = t.u1 - t.u0 end end return o end)()").values())
+        self.assertEqual(len(ts), 2)
+        self.assertTrue(all(t >= 3 for t in ts))
+        # the clock runs slow while a toast is up (at most 0.4 of its usual pace)
+        self.w.run("for _, d in ipairs(H.S.deeds) do if d.n == 'Thing' then H.e = d end end")
+        slow = self.lua("(function() local T = ns.ReplayPlan.Time local a, b = H.e.u1 + 0.1, H.e.u + 2.8 return (T(H.S, b) - T(H.S, a)) / (b - a) end)()")
+        usual = self.lua("(function() local T = ns.ReplayPlan.Time local a = H.e.u + 4.5 return T(H.S, a + 1) - T(H.S, a) end)()")
+        self.assertLessEqual(slow, usual * 0.4 + 1e-6)
+        # both readable at once: two plates, no overlap, the newest on top
+        self.frame_at("H.e.u + 1")
+        t = sorted(self.lua("H.toasts").values(), key=lambda p: p["y"])
+        self.assertEqual(len(t), 2)
+        self.assertGreaterEqual(t[1]["y"] - t[0]["y"], t[0]["h"])
+        self.assertEqual(t[0]["name"], "Thing")   # the newest is the higher one
+
+    def test_won_then_worn_is_one_toast(self):
+        # art director (concept G): the bracers won, then put on, pop again in place
+        self.loot('''deeds[#deeds + 1] = { kind = "gear", t = T + 4720, z = 1429, n = "Incendic Bracers", id = 11768, q = 3, slot = 9,
+    link = "|cff0070dd|Hitem:11768::|h[Incendic Bracers]|h|r", ilvl = 55, was = 47 }''')
+        self.assertEqual(self.lua("(function() local n = 0 for _, t in ipairs(ns.ReplayHud._Toasts(H.S)) do if t.e.n ~= 'Cruel Barb' then n = n + 1 end end return n end)()"), 1)
+        words = self.frame_at("(function() for _, d in ipairs(H.S.deeds) do if d.kind == 'gear' then return d.u + 0.5 end end end)()")
+        self.assertIn("NOW WORN", words)
+        self.assertIn("Need roll of 91", words)
+        self.assertIn("+8", words)
+        self.assertEqual(len(self.lua("H.toasts")), 1)
+        # its reading time starts again from the second pop
+        self.assertAlmostEqual(self.lua("(function() local t = ns.ReplayHud._Toasts(H.S)[1] return t.u1 - t.re end)()"), self.lua("ns.ReplayPlan.TOAST_FOR"), places=3)
+
+    def test_a_toast_and_a_trip_card_never_overlap(self):
+        # art director (3.10 review): the "8 MINUTES LATER" card was drawn on the loot toast
+        self.w.run(r"""
+local Plan, T = ns.ReplayPlan, H.T
+local deeds = { { kind = "roll", t = T + 899, z = 1429, n = "Incendic Bracers", id = 11768, q = 3,
+    link = "|cff0070dd|Hitem:11768::|h[Incendic Bracers]|h|r", roll = 91, how = "need" } }
+H.S = Plan.Build(H.src({ deeds = deeds, inside = {} }))
+ns.Replay.Play({ src = H.src(), S = H.S })
+for _, h in ipairs(H.S.hops) do if h.kind == "later" then H.hop = h end end
+""")
+        self.assertIsNotNone(self.lua("H.hop and H.hop.u0"))
+        hits = 0
+        for k in range(12):
+            words = self.frame_at("H.hop.u0 + %f" % (0.05 + k * 0.1))
+            if "LATER" not in words or not self.lua("#H.toasts"):
+                continue
+            hits += 1
+            top = min(t["y"] for t in self.lua("H.toasts").values())
+            low = self.lua("""(function() local m = -1e9 for _, wf in ipairs(ns.ReplayHud.V.words.list) do
+                if wf:IsShown() and wf:GetAlpha() > 0.05 and (wf.fs:GetText() or ""):match("LATER") or (wf:IsShown() and wf.fs:GetText() == "") then
+                    local _, _, _, _, y = wf:GetPoint(1) m = math.max(m, -y * wf:GetScale() + wf.size * 0.6) end end return m end)()""")
+            self.assertLessEqual(low, top - 12 + 0.5, "the card keeps 12 px over the toast")
+        self.assertGreater(hits, 0, "the card and a toast were on screen together")
+
+    def test_a_louder_moment_ends_a_toast(self):
+        self.loot('deeds[#deeds + 1] = { kind = "lvl", t = T + 4705, z = 1429, lvl = 30 }')
+        gap = self.lua("(function() local t = ns.ReplayHud._Toasts(H.S)[1] for _, d in ipairs(H.S.deeds) do if d.kind == 'lvl' and d.lvl == 30 then return d.u - t.u1 end end end)()")
+        self.assertAlmostEqual(gap, 0, places=3)
 
     def test_campaign_page_and_prose(self):
         w = self.w

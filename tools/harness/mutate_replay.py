@@ -11,7 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 MUTANTS = [
-    ("it starts from the middle of nowhere", "Replay.lua", "    R.from = RealView()\n", "    R.from = nil\n"),
+    ("it starts from the middle of nowhere", "Replay.lua", "    R.from = not lift and RealView() or nil", "    R.from = nil"),
     ("the real map isn't handed back", "Replay.lua", "pcall(WorldMapFrame.SetMapID, WorldMapFrame, R.outZone)", "local _ = 0"),
     ("its own map change stops it", "Replay.lua", "                R.ourChange = true\n", ""),
     ("combat doesn't stop it", "Replay.lua", 'ev:RegisterEvent("PLAYER_REGEN_DISABLED")', ""),

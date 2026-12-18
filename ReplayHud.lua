@@ -80,11 +80,11 @@ end
 
 -- Words that land: big, then settle with a small bounce. The opening size
 -- is capped so a long name still fits the width.
-local function Slam(s, x, y, size, color, a, dur, face)
+local function Slam(s, x, y, size, color, a, dur, face, flags)
     if not s or s == "" or a < 0 or a > dur then return end
     local from = Clamp(W * 0.96 / max(1, Width(s, size, face)), 1, 2.6)
     local k = a < 0.13 and Mix(from, 0.94, (a / 0.13) ^ 2) or a < 0.22 and Mix(0.94, 1, (a - 0.13) / 0.09) or 1
-    Say(s, x, y, size, color, C01(a / 0.06) * Ease((dur - a) * 5), k, "c", face)
+    Say(s, x, y, size, color, C01(a / 0.06) * Ease((dur - a) * 5), k, "c", face, flags)
 end
 H.Slam = Slam
 
@@ -176,7 +176,10 @@ function H.Build(stage, L)
     V.bosses = Panel(panels) -- a run's bosses, beside the door (art director: a plate so they read over any map)
     V.pileLayer = panels
     V.pileBtns = {}
-    V.toast = Panel(panels) -- a gear or roll moment: the game's loot-won toast
+    -- a gear or roll moment: the game's loot-won toast; up to three stack
+    -- (3.10, concept G), newest on top
+    V.toasts = { Panel(panels), Panel(panels), Panel(panels) }
+    V.toast = V.toasts[1]
     -- a moment's art (Joe, round 2: a dungeon's emblem, the field's, a quest's
     -- "?", the loot toast's icon): glow under, plate, emblem, light over
     local moments = Layer(24)
@@ -292,9 +295,11 @@ local function Trip(me, u, X, Y, SH)
     local f = a / dur
     local cardA = Ease(a * 5) * Ease((dur - a) * 4)
     local trip = Name(h.from) .. " to " .. Name(h.to)
+    -- (3.10, art director: its own lane) over any loot toast, 12 px clear of its top
+    local lift = V.toastTop and min(0, V.toastTop - 12 - (SH - 52)) or 0
     local function Card(big, small)
-        Say(big, W / 2, SH - 92, 30, "#ffd100", cardA, 1, "c")
-        Say(small, W / 2, SH - 60, 19, "#efe2c2", cardA, 1, "c")
+        Say(big, W / 2, SH - 92 + lift, 30, "#ffd100", cardA, 1, "c")
+        Say(small, W / 2, SH - 60 + lift, 19, "#efe2c2", cardA, 1, "c")
     end
     if h.kind == "zeppelin" then return Card("BY ZEPPELIN", trip) end
     if h.kind == "boat" then return Card("BY SHIP", trip) end
@@ -547,43 +552,139 @@ local function Icon(e)
     local f = id and ((C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)) or (GetItemIcon and GetItemIcon(id)))
     return f or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
-Toast = function(e, a, al, SH, fx)
+-- 3.10 (Joe 2026-12-18, concept G: "I can't read them"): each toast stays
+-- Plan.TOAST_FOR seconds (the clock runs slow meanwhile, ReplayPlan), two
+-- close together stack, newest on top, and an item won then worn is one
+-- toast that pops again in place. A louder moment ends them (0.3 s).
+local TOAST_MAX, GAPY, LEAVE = 3, 86, 0.35
+-- dark blue on the dark plate is hard to read: rare text is lifted
+local LIFT = { ["#0070dd"] = "#288cff" }
+local function Toasts(S)
+    if V.tFor == S then return V.tList end
+    local Plan = ns.ReplayPlan
+    local FOR = Plan.TOAST_FOR or 3.3
+    local list, byRoll = {}, {}
+    for _, e in ipairs(S.deeds or {}) do
+        if e.kind == "roll" or (e.kind == "gear" and not (e.won and byRoll[e.won] and e.u < byRoll[e.won].u1)) then
+            local o = { e = e, u0 = e.u, u1 = e.u + FOR }
+            list[#list + 1] = o
+            if e.kind == "roll" then byRoll[e] = o end
+        else
+            local o = e.kind == "gear" and byRoll[e.won]
+            if o then o.gear, o.re, o.u1 = e, e.u, e.u + FOR end
+        end
+    end
+    -- one moment at a time: anything louder takes the spot
+    local loud = {}
+    for _, d in ipairs(S.deeds or {}) do
+        if not d.quiet and d.kind ~= "gear" and d.kind ~= "roll" then loud[#loud + 1] = d.u end
+    end
+    for _, d in ipairs(S.ev or {}) do if d.u then loud[#loud + 1] = d.u end end
+    for i, o in ipairs(list) do
+        for _, lu in ipairs(loud) do
+            if lu > o.u0 and lu < o.u1 then o.u1 = lu end
+        end
+        -- never more than three: the oldest goes early
+        local later = list[i + TOAST_MAX]
+        if later and later.u0 < o.u1 then o.u1 = later.u0 end
+    end
+    V.tFor, V.tList = S, list
+    return list
+end
+H._Toasts = Toasts
+
+local function DrawToast(i, o, u, y0, al, SH, fx)
+    local e, gear = o.e, (o.gear and u >= o.re) and o.gear or nil
+    local a = u - (gear and o.re or o.u0)
     local slide = fx and (1 - Ease(a * 4)) * 26 or 0
+    if not gear and o.gear == nil and fx and u - o.u0 > 0.25 then slide = 0 end
+    if gear then slide = 0 end -- it pops again where it is
     local col = e.q and QUALITY[e.q] or LinkHex(e.link)
-    local head, foot
+    local head, foot, gain
     if e.kind == "roll" then
-        head = "YOU WON"
-        foot = e.roll and ((e.how == "greed" and "Greed" or "Need") .. " roll of " .. e.roll) or "Won on a roll"
+        local how = e.how == "greed" and "Greed" or "Need"
+        head = gear and ("YOU WON" .. DOT .. "NOW WORN") or "YOU WON"
+        foot = e.roll and (how .. " roll of " .. e.roll) or "Won on a roll"
+        if gear and gear.ilvl then
+            foot = foot .. DOT .. "item level " .. gear.ilvl
+            if gear.was and gear.ilvl > gear.was then gain = "+" .. (gear.ilvl - gear.was) end
+        end
     else
         head = "NEW GEAR" .. (SLOT[e.slot] and (DOT .. SLOT[e.slot]:upper()) or "")
-        foot = e.ilvl and ("Item level " .. e.ilvl .. (e.was and (", was " .. e.was) or "")) or "Kept"
+        foot = e.ilvl and ("Item level " .. e.ilvl) or "Kept"
+        if e.ilvl and e.was and e.ilvl > e.was then gain = "+" .. (e.ilvl - e.was) end
     end
     local name = e.n or "Loot"
-    local w = max(300, Width(name, 18) + 120, Width(head, 12) + 120)
+    local ns_ = Width(name, 18) + 120 > 420 and 17 or 18
+    local w = min(420, max(300, Width(name, ns_) + 120, Width(head, 12) + 120, Width(foot, 13) + 140))
     local h = 76
-    local x0, y0 = W / 2 - w / 2, SH - 150 + slide
-    Place(V.toast, x0, y0, w, h)
-    V.toast:SetAlpha(al)
+    local x0 = W / 2 - w / 2
+    y0 = y0 + slide
+    local p = V.toasts[i]
+    Place(p, x0, y0, w, h)
+    p:SetAlpha(al)
+    local r, g, b = Hex(col)
+    -- the edge flares in the item's colour as it lands, then stays a thin line of it
+    local flash = fx and exp(-a * 3.5) or 0
+    p:SetBackdropBorderColor(r, g, b, 0.55 + 0.45 * flash)
     -- the icon: a square in the quality's colour, the item's picture in it
     local ix, iy, is = x0 + 14 + 26, y0 + h / 2, 52
-    local r, g, b = Hex(col)
-    Tex(V.mGlow, C.TEX_DOT, ix, iy, is * 2.4, is * 2.4, r, g, b, al * (fx and (0.35 + 0.5 * exp(-a * 2.5)) or 0.35))
+    Tex(V.mGlow, C.TEX_DOT, ix, iy, is * 2.4, is * 2.4, r, g, b, al * (0.3 + 0.6 * flash))
     Tex(V.mBack, "color", ix, iy, is + 4, is + 4, r, g, b, al)
     local t = Take(V.mArt)
-    t:SetTexture(Icon(e))
+    t:SetTexture(Icon(gear or e))
     t:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     t:SetVertexColor(1, 1, 1, C01(al))
     t:SetRotation(0)
     Box(t, V.mArt.f, ix, iy, is, is)
     local tx = ix + is / 2 + 14
     Say(head, tx, y0 + 20, 12, GOLD, al, 1, "l")
-    Say(name, tx, y0 + 41, 18, col, al, 1, "l")
+    -- the name lands like crit text, big then snapping to size
+    local crit = fx and (1 + 1.2 * exp(-a * 11)) or 1
+    Say(name, tx, y0 + 41, ns_, LIFT[col] or col, al, crit, "l")
     Say(foot, tx, y0 + 61, 13, "#efe2c2", al, 1, "l")
+    if gain then Say(gain, tx + Width(foot, 13) * 0.93 + 5, y0 + 61, 13, "#1eff00", al, 1, "l") end
     -- the shine runs across it once, as it lands
     if fx and a > 0.15 and a < 0.8 then
-        local p = (a - 0.15) / 0.65
-        Tex(V.mShine, ART .. "soft", x0 + w * p, y0 + h / 2, 70, h * 1.3, 1, 0.92, 0.65, al * 0.55 * sin(p * 3.1416))
+        local q = (a - 0.15) / 0.65
+        Tex(V.mShine, ART .. "soft", x0 + w * q, y0 + h / 2, 70, h * 1.3, 1, 0.92, 0.65, al * 0.55 * sin(q * 3.1416))
     end
+end
+
+Toast = function(S, u, SH, fx)
+    local list = Toasts(S)
+    local on, n = {}, 0
+    for _, o in ipairs(list) do
+        if o.u0 <= u and u < o.u1 + LEAVE then on[#on + 1] = o end
+        if o.u0 > u then break end
+    end
+    -- stacked oldest at the bottom; one leaving lets the rest ease down
+    local base = SH - 150
+    V.toastTop = nil
+    for k, o in ipairs(on) do
+        local lift = 0
+        for j = 1, k - 1 do
+            local q = on[j]
+            lift = lift + (u < q.u1 and 1 or 1 - Ease((u - q.u1) / 0.3))
+        end
+        local y0 = base - GAPY * lift
+        local al
+        if u < o.u1 then
+            al = Ease((u - o.u0) * 5)
+        else
+            local g = (u - o.u1) / LEAVE
+            al = 1 - Ease(g)
+            y0 = y0 + 20 * Ease(g)
+        end
+        n = n + 1
+        if n <= #V.toasts and al > 0.004 then
+            DrawToast(n, o, u, y0, al, SH, fx)
+            V.toastTop = min(V.toastTop or 1e9, y0)
+        else
+            n = n - 1
+        end
+    end
+    for i = n + 1, #V.toasts do V.toasts[i]:Hide() end
 end
 
 -- A quest turned in: the game's gold "?" springs up over its seal, the
@@ -598,7 +699,7 @@ local function Chains(S)
     if V.qFor == S then return V.qChains end
     local chains, chain, last = {}, nil, nil
     for _, e in ipairs(S.deeds or {}) do
-        if e.quiet then
+        if e.quiet and not e.spree then
             local su = e.u
             if last and e.u < last + QUEST_FOR then
                 su = max(e.u, last + QGAP)
@@ -695,8 +796,97 @@ Quests = function(S, u, X, Y, SH, fx)
     end
 end
 
+-- 3.10 (Joe 2026-12-18, concept F): a burst of quests is counted like a
+-- combo. Each turn-in adds a gold "?" to a row over you, its line pops like
+-- crit text, a counter climbs and a gold bar fills; then the row flies
+-- together into one "!" and the count slams in. Everything stands over
+-- your spot on the ground (style guide 10); the seals stay pinned there.
+local function Spree(e, a, dur, X, Y, SH, fx)
+    local P = ns.ReplayPlan.SPREE
+    local qs = e.quests
+    local n = min(#qs, P.max)
+    local ax, ay = X + e.px * V.k, Y + e.py * V.k
+    local cx = Clamp(ax, 220, W - 220)
+    local out = Ease((dur - a) * 3)              -- it all goes in the hold's last third of a second
+    local inA = Ease(a * 6)
+    local slam = P.lead + P.step * n + P.slam - 0.45 -- the row starts to gather
+    local land = slam + 0.25                     -- the "!" and the words land
+    -- how many are counted so far, and how long since the newest
+    local got = 0
+    for i = 1, n do if a >= P.lead + P.step * (i - 1) then got = i end end
+    local na = got > 0 and a - (P.lead + P.step * (got - 1)) or 0
+    -- centres, stacked over you with clear space between (spacing S1/S2):
+    -- the row of "?" (or the "!"), the label, the bar, the line or the count
+    local rowY, bangY, labelY, barY, lineY, countY = ay - 200, ay - 240, ay - 178, ay - 146, ay - 114, ay - 108
+    -- the bar: a dark back, a gold fill that eases on, its tip flaring
+    local bw = 300
+    local fill = got > 0 and (got - 1 + Ease(na * 5)) / n or 0
+    local full = a >= land and 1 or 0
+    Tex(V.mBack, "color", cx, barY, bw + 6, 14, 0.04, 0.03, 0.02, 0.85 * inA * out)
+    Tex(V.mBack, "color", cx, barY, bw + 2, 10, 0.4, 0.29, 0.08, 0.9 * inA * out)
+    local fw = bw * Clamp(fill, 0, 1)
+    if fw > 0.5 then
+        Tex(V.mArt, "color", cx - bw / 2 + fw / 2, barY, fw, 8, 1, 0.82, 0, inA * out)
+        if fx then
+            local tip = got > 0 and exp(-na * 6) or 0
+            Tex(V.mShine, C.TEX_DOT, cx - bw / 2 + fw, barY, 40, 40, 1, 0.85, 0.3, 0.9 * tip * out)
+        end
+    end
+    if fx and full > 0 then
+        Tex(V.mGlow, C.TEX_DOT, cx, barY, bw * 1.25, 60, 1, 0.75, 0.2, 0.55 * Ease((a - land) * 4) * out)
+    end
+    if a < land then
+        -- the row of "?": the newest pops in on the right, the others move over and settle smaller
+        local step = 54
+        local gather = Clamp((a - slam) / 0.25, 0, 1)
+        local glide = fx and step / 2 * (1 - Ease(na * 7)) or 0
+        for i = 1, got do
+            local k = i - (got + 1) / 2
+            local qx = cx + k * step + (got > 1 and i < got and glide or 0)
+            qx = Mix(qx, cx, Ease(gather))
+            local newest = i == got
+            local s = newest and 64 * Pop(na, fx) or 44
+            if newest and fx and na < 0.9 then Burst(qx, rowY, na, 46, 0.8) end
+            Tex(V.mTop, ART .. "quest", qx, rowY, s, s, 1, 1, 1, inA * (1 - gather * 0.6))
+        end
+        -- the newest turn-in's line, like the game's combat text
+        if got > 0 then
+            local q = qs[got]
+            local crit = fx and (1 + 1.1 * exp(-na * 11)) or 1
+            local la = Ease(na * 6) * (1 - gather)
+            Say("Quest complete: " .. (q.n or "a quest"), cx, lineY + 20 * 0.34, 20, GOLD, la, crit, "c", nil, "THICKOUTLINE")
+            -- the one before it sinks away under it (never back over the bar)
+            if got > 1 and na < 0.35 then
+                local p = qs[got - 1]
+                Say("Quest complete: " .. (p.n or "a quest"), cx, lineY + 24 + 14 * Ease(na * 3) + 16 * 0.34, 16, "#d8c27e",
+                    (1 - Ease(na * 3)) * (1 - gather), 1, "c", nil, "THICKOUTLINE")
+            end
+        end
+        -- the combo, warming from gold to orange as it climbs
+        if got >= 2 then
+            local f = Clamp((got - 2) / 4, 0, 1)
+            local r1, g1, b1 = 1, Mix(0.82, 0.6, f), Mix(0, 0.12, f)
+            local hex = ("#%02x%02x%02x"):format(floor(r1 * 255), floor(g1 * 255), floor(b1 * 255))
+            local k = fx and (1 + 0.8 * exp(-na * 10)) or 1
+            local size = 24 + 2 * got
+            Say(TIMES .. got, cx + (got * 54) / 2 + 34, rowY + size * 0.34, size, hex, inA * (1 - gather), k, "l")
+        end
+    else
+        -- the slam: one "!" and the count
+        local sa = a - land
+        local s = 96 * Pop(sa, fx)
+        local by = Mix(rowY, bangY, Ease(sa * 6)) -- it rises as it forms, clear of the words
+        if fx then Burst(cx, by, sa, 110, 0.9 * out) end
+        Tex(V.mTop, ART .. "bang", cx, by, s, s, 1, 1, 1, out)
+        local crit = fx and (1 + 1.3 * exp(-sa * 11)) or 1
+        Say("TURN-IN SPREE", cx, labelY + 20 * 0.34, 20, GOLD, Ease(sa * 6) * out, 1, "c")
+        Say(#qs .. " QUESTS", cx, countY + 40 * 0.34, 40, "#ff9a1f", Ease(sa * 8) * out, crit, "c")
+    end
+end
+H._Spree = Spree
+
 local function Deed(S, u, X, Y, SH, fx)
-    V.toast:Hide()
+    Toast(S, u, SH, fx)
     Quests(S, u, X, Y, SH, fx)
     local e
     for _, d in ipairs(S.deeds or {}) do
@@ -707,10 +897,8 @@ local function Deed(S, u, X, Y, SH, fx)
     if not e then return end
     local a, dur = u - e.u, e.u1 - e.u
     local cardA = Ease(a * 5) * Ease((dur - a) * 4)
-    if e.kind == "gear" or e.kind == "roll" then
-        Toast(e, a, cardA, SH, fx)
-        return
-    end
+    if e.kind == "gear" or e.kind == "roll" then return end -- its toast (Toast, above)
+    if e.kind == "spree" then return Spree(e, a, dur, X, Y, SH, fx) end
     -- the moment happens where you are (Joe, round 3): its emblem over your
     -- spot, its words with it, and they land like the game's crit text, big
     -- then snapping to size
@@ -880,7 +1068,9 @@ end
 
 -- The end: the totals, the best streak, the top rival, the whole roll.
 local function End(S, a, SH)
-    V.dark = max(V.dark, Ease(a * 3) * 0.74)
+    -- 3.10 short ending: the day's route shows through as the camera pulls
+    -- out over it (ReplayPlan.Shot), so the dark is lighter than the old card's
+    V.dark = max(V.dark, Ease(a * 3) * 0.5)
     local L = S.ev[#S.ev]
     local title = S.stay and (Name(S.stay) .. ", " .. S.src.day) or S.src.title
     Slam(title, W / 2, SH / 2 - 50, 36, "#ffd100", a - 0.15, 99, MORPH)
@@ -896,17 +1086,23 @@ local function End(S, a, SH)
     if rival then bits[#bits + 1] = ("%s %d to %d"):format(rival.n, rival.vk or 0, rival.vd or 0) end
     local walked = Plan.Gone(S, 1e12)
     bits[#bits + 1] = Miles(walked) .. " on foot"
-    Slam(table.concat(bits, DOT), W / 2, SH / 2 + 66, 20, "#efe2c2", a - 0.9, 99)
+    -- (3.10 short ending, art director: over the route the small lines take the title's heavy outline)
+    Slam(table.concat(bits, DOT), W / 2, SH / 2 + 66, 20, "#efe2c2", a - 0.9, 99, nil, "THICKOUTLINE")
     local all = {}
     for _, v in ipairs(Plan.Names(S, 1e12)) do
         if v.k > 0 and not v.unnamed then all[#all + 1] = v end
     end
     table.sort(all, function(p, q) if p.k ~= q.k then return p.k > q.k end return p.n < q.n end)
     local s = {}
-    for i = 1, min(12, #all) do s[i] = all[i].n .. (all[i].k > 1 and (" " .. TIMES .. all[i].k) or "") end
+    -- who you slew, said so (art director 1b), each name in its class's ink
+    for i = 1, min(12, #all) do
+        local v = all[i]
+        s[i] = "|cff" .. ClassHex(v.c):sub(2) .. v.n .. "|r" .. (v.k > 1 and (" " .. TIMES .. v.k) or "")
+    end
+    if #s > 0 then s[1] = "Slain: " .. s[1] end
     local lines = { table.concat(s, DOT, 1, min(6, #s)), #s > 6 and table.concat(s, DOT, 7, #s) or "" }
     if #all > 12 then lines[2] = lines[2] .. DOT .. ("and %d more"):format(#all - 12) end
-    for i, text in ipairs(lines) do Slam(text, W / 2, SH / 2 + 112 + (i - 1) * 28, 17, "#d9c79d", a - 1.2, 99) end
+    for i, text in ipairs(lines) do Slam(text, W / 2, SH / 2 + 112 + (i - 1) * 28, 17, "#d9c79d", a - 1.2, 99, nil, "THICKOUTLINE") end
 end
 
 ---------------------------------------------------------------------------
@@ -952,8 +1148,9 @@ function H.Frame(S, u, o, f, stay, show)
     else
         V.top:Hide() V.bottom:Hide()
     end
-    Trip(me, u, o.X0, o.Y0, SH)
+    -- the toasts first: a trip card takes the lane above them
     Deed(S, u, o.X0, o.Y0, SH, fx)
+    Trip(me, u, o.X0, o.Y0, SH)
     Piles()
     if e0 then Tell(e0, age, SH) end
     -- the zone's name as you arrive (following only)
@@ -984,13 +1181,14 @@ function H.Frame(S, u, o, f, stay, show)
 end
 
 function H.Reset()
-    V.seen, V.names, V.namesAt, V.qFor = {}, nil, nil, nil
+    V.seen, V.names, V.namesAt, V.qFor, V.tFor = {}, nil, nil, nil, nil
 end
 
 function H.Clear()
     for _, p in ipairs({ V.motes, V.bands, V.marks, V.rows, V.pwords, V.words, V.mGlow, V.mBack, V.mArt, V.mTop, V.mShine }) do
         if p then p.n = 0 Done(p) end
     end
-    if V.stats then V.stats:Hide() V.roll:Hide() V.bosses:Hide() V.toast:Hide() end
+    if V.stats then V.stats:Hide() V.roll:Hide() V.bosses:Hide() end
+    for _, t in ipairs(V.toasts or {}) do t:Hide() end
     for _, b in ipairs(V.pileBtns or {}) do b:Hide() end
 end

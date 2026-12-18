@@ -181,6 +181,24 @@ class Camera(Base):
         night(self.w, [(DUSKWOOD, None, p)], [("kill", 700, DUSKWOOD, 0.43, 0.46, "Thrall")])
         self.steady(ride(self.w))
 
+    def test_the_end_pulls_out_over_the_whole_route(self):
+        # Joe 2026-12-18 05:21Z (3.10 short ending): a 2-3 s pull-out over the day's route as the totals land
+        night(self.w, [(DUSKWOOD, None, line(0.05, 0.2, 0.9, 0.8, 0, 3000, 200))], [("kill", 2900, DUSKWOOD, 0.85, 0.76, "Thrall")])
+        pull = self.w.eval("ns.ReplayPlan.END_PULL")
+        self.assertGreaterEqual(pull, 2)
+        self.assertLessEqual(pull, 3)
+        self.assertLessEqual(pull, self.w.eval("S.len - S.over"), "it ends inside the end's hold")
+        x, y, w = (self.w.eval(f"select({i}, ns.ReplayPlan.Shot(S, S.over + {pull}))") for i in (1, 2, 3))
+        w0 = self.w.eval("select(3, ns.ReplayPlan.Shot(S, S.over))")
+        self.assertGreater(w, w0, "it pulls out")
+        box = self.w.eval("(function() local a, b, c, d = 1e12, 1e12, -1e12, -1e12 for _, s in ipairs(S.st) do for _, q in ipairs(s.p) do "
+                          "a, b, c, d = math.min(a, q[1]), math.min(b, q[2]), math.max(c, q[1]), math.max(d, q[2]) end end return { a, b, c, d } end)()")
+        self.assertLessEqual(x - w / 2, box[1])
+        self.assertGreaterEqual(x + w / 2, box[3])
+        self.assertLessEqual(y - w / 3, box[2])
+        self.assertGreaterEqual(y + w / 3, box[4])
+        self.assertLess(w, (box[3] - box[1]) * 1.6 + 1300, "no wider than the route needs")
+
     def test_it_keeps_up_when_a_fight_ends_in_a_flight(self):
         night(self.w, [(HILLSBRAD, None, line(0.55, 0.2, 0.6, 0.19, 0, 300)), (HILLSBRAD, "f", line(0.6, 0.19, 0.1, 0.9, 305, 345))],
               [("kill", 299, HILLSBRAD, 0.6, 0.19, "Thrall")])

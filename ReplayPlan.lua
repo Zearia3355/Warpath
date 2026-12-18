@@ -374,14 +374,80 @@ function Plan.Time(S, u) return Find(S.K, u, 1, 2) end
 function Plan.When(S, t) return Find(S.K, t, 2, 1) end
 
 local LONG = { zeppelin = 3.4, boat = 3.4, hearth = 2.2, teleport = 2.2, spirit = 0.9, later = 1.15 }
-local HOLD = { kill = 1.25, death = 1.7, fall = 0.95, lvl = 1.7, gear = 1.5, roll = 1.4, bg = 3.2 }
+-- 3.10 (Joe 2026-12-18, concept G): an item's hold is short; its toast
+-- stays up TOAST_FOR seconds while the clock runs at TOAST_RATE, so it can
+-- be read without the map freezing.
+local HOLD = { kill = 1.25, death = 1.7, fall = 0.95, lvl = 1.7, gear = 0.6, roll = 0.6, bg = 3.2 }
 Plan.HOLD = HOLD
+Plan.TOAST_FOR, Plan.TOAST_RATE = 3.3, 0.35
+-- 3.10 (Joe 2026-12-18, concept F): a burst of quests handed in (SPREE.n
+-- or more within SPREE.t game seconds and SPREE.yd yards, nothing louder
+-- between) is one moment, counted like a combo: a lead-in, each turn-in
+-- in its turn (at most SPREE.max counted), the slam, a linger. After it
+-- the clock walks the burst's own minutes SPREE.rush times quicker.
+local SPREE = { n = 3, t = 300, yd = 600, max = 8, lead = 0.3, step = 0.42, slam = 0.45, linger = 1.15, rush = 4 }
+Plan.SPREE = SPREE
 -- a run's card stays longer for each boss it names
 local function Hold1(e)
     if e.kind == "run" then return 2.6 + 0.55 * min(5, #e.bosses) end
+    if e.kind == "spree" then return SPREE.lead + SPREE.step * min(#e.quests, SPREE.max) + SPREE.slam + SPREE.linger end
     return HOLD[e.kind] or 0
 end
 Plan.Hold1 = Hold1
+
+-- Fold each burst of quests into one spree (concept F). Its quests stay in
+-- the list (their seals stay on the ground) but no longer pop on their own.
+local function Sprees(S)
+    local found, run = {}, {}
+    local function Flush()
+        if #run >= SPREE.n then
+            local f, l = run[1], run[#run]
+            local sp = { deed = true, kind = "spree", t = f.t, stop = l.t, z = f.z, px = f.px, py = f.py,
+                dx = f.dx, dy = f.dy, quests = run }
+            for i, q in ipairs(run) do q.spree, q.nth = sp, i end
+            found[#found + 1] = sp
+        end
+        run = {}
+    end
+    -- a fight between two quests splits them, like a louder deed
+    local function FightBetween(a, b)
+        for _, e in ipairs(S.ev) do
+            if e.t > a and e.t <= b then return true end
+            if e.t > b then break end
+        end
+    end
+    for _, e in ipairs(S.deeds) do
+        if e.quiet then
+            local f, l = run[1], run[#run]
+            if f and (e.t - f.t > SPREE.t or Dist({ e.px, e.py }, { f.px, f.py }) > SPREE.yd or FightBetween(l.t, e.t)) then Flush() end
+            run[#run + 1] = e
+        else
+            Flush()
+        end
+    end
+    Flush()
+    for _, sp in ipairs(found) do S.deeds[#S.deeds + 1] = sp end
+    table.sort(S.deeds, function(a, b)
+        if a.t ~= b.t then return a.t < b.t end
+        return (a.kind == "spree" and 0 or 1) < (b.kind == "spree" and 0 or 1)
+    end)
+    return found
+end
+Plan.Sprees = Sprees
+
+-- Won and then worn (art director, concept G): a gear deed for the item a
+-- roll just won carries that roll, and shares its toast.
+local function Worn(S)
+    local last = {}
+    for _, e in ipairs(S.deeds) do
+        if e.kind == "roll" then
+            last[e.id or e.n or e] = e
+        elseif e.kind == "gear" then
+            local r = last[e.id or e.n or e]
+            if r and e.t - r.t <= 900 then e.won, r.worn = r, e end
+        end
+    end
+end
 
 -- src: from FromCampaign / FromRecent. stay: a map to stay on, or nil to
 -- follow. Returns the plan, or nil when there's nothing to show.
@@ -451,6 +517,8 @@ function Plan.Build(src, stay)
         if l < 1e-6 then dx, dy, l = 1, 0, 1 end
         e.dx, e.dy = dx / l, dy / l
     end
+    local sprees = Sprees(S)
+    Worn(S)
     -- what stops the clock: fights, and the deeds that aren't quiet
     local stops = {}
     for _, e in ipairs(ev) do stops[#stops + 1] = e end
@@ -478,11 +546,24 @@ function Plan.Build(src, stay)
         end
         return exp(Mix(log(top), log(min(top, 24 / brisk)), c))
     end
+    -- after a spree, its own minutes go by quicker (concept F); while a
+    -- loot toast is up, the clock runs slow (concept G), easing back over
+    -- its last 0.4 s
+    local slowTo = -1
+    local function Rush(t)
+        for _, sp in ipairs(sprees) do
+            if t >= sp.t and t <= sp.stop then return SPREE.rush end
+        end
+        return 1
+    end
     local function Go(a, b, top)
         local n = max(1, math.ceil((b - a) / 3))
         local d = (b - a) / n
         for i = 1, n do
-            u = u + d / Pace(a + d * (i - 0.5), type(top) == "function" and top(a + d * (i - 0.5)) or top)
+            local t = a + d * (i - 0.5)
+            local du = d / Pace(t, (type(top) == "function" and top(t) or top) * Rush(t))
+            if u < slowTo then du = du / Mix(1, Plan.TOAST_RATE, Ease((slowTo - u) / 0.4)) end
+            u = u + du
             K[#K + 1] = { u, a + d * i }
         end
     end
@@ -497,8 +578,15 @@ function Plan.Build(src, stay)
             -- walking pace across the gap, the clock jumps to it
             if e.t > t then if e.deed and gap then Hold(0.12, e.t) else Go(t, e.t, 60) end end
             e.u = u
-            Hold(e.deed and Hold1(e) or HOLD[e.kind] * brisk, max(t, e.t))
+            local held = e.deed and Hold1(e) or HOLD[e.kind] * brisk
+            Hold(held, max(t, e.t))
             e.u1 = u
+            -- a toast's reading time; anything louder ends it
+            if e.kind == "gear" or e.kind == "roll" then
+                slowTo = e.u + Plan.TOAST_FOR
+            else
+                slowTo = -1
+            end
         end
     end
     -- the trips first: a ride is only known once both its strokes have been
@@ -543,6 +631,14 @@ function Plan.Build(src, stay)
     S.over = u               -- the story ends; the end card follows
     Hold(3.2, K[#K][2])
     S.K, S.len = K, u
+    -- a spree's quests land one by one during its hold, so each seal
+    -- drops as its "?" is counted
+    for _, sp in ipairs(sprees) do
+        for i, q in ipairs(sp.quests) do
+            q.u = sp.u + SPREE.lead + SPREE.step * (min(i, SPREE.max) - 1)
+            q.u1 = q.u
+        end
+    end
     for _, e in ipairs(S.deeds) do
         if not e.u then e.u = Plan.When(S, e.t) e.u1 = e.u end
     end
@@ -595,6 +691,7 @@ function Plan.Build(src, stay)
     S.maps[1].u = 0
 
     Plan.Film(S)
+    S.wide = Plan.RouteView(S)
     return S
 end
 
@@ -713,7 +810,10 @@ function Plan.Film(S)
     -- letterbox; that's for fights)
     local looks = {}
     for _, e in ipairs(S.deeds or {}) do
-        if not e.quiet then looks[#looks + 1] = { a = e.u - 0.9, b = e.u1, x = e.px, y = e.py, w = (e.kind == "run" or e.kind == "bg") and 1300 or 1800 } end
+        if e.kind == "spree" then
+            -- in close on the hub, you a little under the middle so the count stands over you (concept F)
+            looks[#looks + 1] = { a = e.u - 0.75, b = e.u1, x = e.px, y = e.py - 60, w = 1100 }
+        elseif not e.quiet then looks[#looks + 1] = { a = e.u - 0.9, b = e.u1, x = e.px, y = e.py, w = (e.kind == "run" or e.kind == "bg") and 1300 or 1800 } end
     end
     local stay = S.stay and Plan.Rect(S.stay)
     local at, lk = 1, 1
@@ -782,13 +882,56 @@ end
 
 -- The view at u: the middle (x, y), the width in yards, and how much of a
 -- fight it is (0 to 1).
-function Plan.Shot(S, u)
+-- 3.10 (Joe 2026-12-18 05:21Z, the short ending): when the story ends the
+-- camera pulls out, in END_PULL seconds (Joe: 2-3 s), to the whole day's route (only as
+-- wide as the route needs, never narrower than where it was) while the
+-- totals land. Gone: holding on the last shot under the end card. A day
+-- that crossed the sea is framed on the continent it ends on.
+Plan.END_PULL = 3.0
+local function RouteView(S)
+    -- the continent you end on: a day that crossed the sea is framed where it ends
+    local last = S.st[#S.st]
+    if not last then return end
+    local on = Plan.Rect(last.z).on
+    local x0, y0, x1, y1 = 1e12, 1e12, -1e12, -1e12
+    for _, s in ipairs(S.st) do
+        if Plan.Rect(s.z).on == on then for _, q in ipairs(s.p) do
+            x0, y0, x1, y1 = min(x0, q[1]), min(y0, q[2]), max(x1, q[1]), max(y1, q[2])
+        end end
+    end
+    if x1 < x0 then return end
+    local w = Clamp(max(x1 - x0, (y1 - y0) * 1.5) * 1.25 + 1200, 2600, 70000)
+    local v = { x = (x0 + x1) / 2, y = (y0 + y1) / 2, w = w }
+    local stay = S.stay and Plan.Rect(S.stay)
+    if stay then
+        v.w = min(v.w, stay.w * 0.94)
+        v.x, v.y = Clamp(v.x, stay.x + v.w / 2, stay.x + stay.w - v.w / 2), Clamp(v.y, stay.y + v.w / 3, stay.y + stay.h - v.w / 3)
+    end
+    return v
+end
+Plan.RouteView = RouteView
+
+local function Shot0(S, u)
     local c = S.cam
     local i = Clamp(u / STEP + 1, 1, c.n - 0.001)
     local a = floor(i)
     local b, f = a + 1, i - a
     local g = c.cuts[a] == c.cuts[b] and f or 0
     return Mix(c.x[a], c.x[b], g), Mix(c.y[a], c.y[b], g), exp(Mix(c.z[a], c.z[b], g)), Mix(c.f[a], c.f[b], f)
+end
+
+function Plan.Shot(S, u)
+    local v = S.over and u > S.over and S.wide
+    if not v then return Shot0(S, u) end
+    local x0, y0, w0, f0 = Shot0(S, u) -- from where the camera would be, so it never jolts
+    -- (smoother than Ease: no kick as it starts or stops)
+    local x = Clamp((u - S.over) / Plan.END_PULL, 0, 1)
+    local g = x * x * x * (x * (x * 6 - 15) + 10)
+    local w = max(v.w, w0)
+    local wg = exp(Mix(log(w0), log(w), g))
+    -- the middle moves only as fast as the view widens, so you stay in it
+    local m = w > w0 + 1 and (wg - w0) / (w - w0) or g
+    return Mix(x0, v.x, m), Mix(y0, v.y, m), wg, f0 * (1 - g)
 end
 
 ---------------------------------------------------------------------------

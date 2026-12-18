@@ -411,11 +411,102 @@ class ChronicleButton(Base):
         self.assertTrue(shown)
         self.assertTrue(on)
         self.assertIsNone(why)
-        self.w.run("ns.ChronCampaigns.Frames().replay.__scripts.OnClick(ns.ChronCampaigns.Frames().replay)")
-        self.assertFalse(self.w.eval("ns.Chron.book:IsShown()"), "the book closes")
+        self.click()
         self.assertTrue(self.w.eval("WorldMapFrame:IsShown()"), "the map opens")
         self.assertTrue(self.w.eval("ns.Replay.active"))
         self.assertEqual(self.w.eval("#ns.Replay.S.ev"), 1, "this campaign's own kill")
+        tick(self.w, 1)
+        self.assertFalse(self.w.eval("ns.Chron.book:IsShown()"), "the book has gone once the plate lands")
+
+    def click(self):
+        self.w.run("ns.ChronCampaigns.Frames().replay.__scripts.OnClick(ns.ChronCampaigns.Frames().replay)")
+
+    def lent(self):
+        """Is the page's map frame lent to the screen, and its art pinned to it?"""
+        return self.w.eval("""(function()
+            local P = ns.ChronCampaigns.Frames()
+            local f = ns.ChronCampaigns.LiftFrom and P.map
+            local m = f
+            local out, pinned = m:GetParent() == WarpathReplayLift, 0
+            for _, r in ipairs({ m:GetChildren() }) do
+                local _, rel = r:GetPoint(1)
+                if rel == m then pinned = pinned + 1 end
+            end
+            return (out and 'lent' or 'home') .. ':' .. pinned
+        end)()""")
+
+    def test_the_page_plate_grows_into_the_map_and_the_book_sinks(self):
+        # Joe 2026-12-18 (concept A): the printed plate lifts off the page into the replay
+        self.show(int(self.w.H.now) - 90000)
+        home = self.lent()
+        self.assertEqual(home.split(":")[0], "home")
+        self.click()
+        self.assertTrue(self.w.eval("ns.Replay.lift ~= nil"), "the plate is lifted")
+        state, pinned = self.lent().split(":")
+        self.assertEqual(state, "lent")
+        self.assertGreater(int(pinned), int(home.split(":")[1]), "the print moves with its frame")
+        tick(self.w, 0.3)
+        a = self.w.eval("ns.Chron.book:GetAlpha()")
+        self.assertLess(a, 1, "the book sinks away")
+        self.assertTrue(self.w.eval("ns.Chron.book:IsShown()"))
+        self.assertLess(self.w.eval("ns.Chron.book:GetScale()"), 1)
+        self.assertTrue(self.w.eval("ns.Replay.sepia:IsShown()"), "the map comes in sepia")
+        tick(self.w, float(self.w.eval("ns.Replay.LIFT.len")))
+        self.assertTrue(self.w.eval("ns.Replay.lift == nil"), "landed within its 0.85 s")
+        self.assertEqual(self.lent(), home, "the page has its map frame back, pinned to the page again")
+        self.assertFalse(self.w.eval("ns.Chron.book:IsShown()"))
+        self.assertEqual(self.w.eval("ns.Chron.book:GetAlpha()"), 1)
+        self.assertEqual(self.w.eval("ns.Chron.book:GetScale()"), self.w.eval("ns.Replay.page and 1 or 1"))
+        self.assertFalse(self.w.eval("ns.Replay.sepia:IsShown()"))
+
+    def test_a_click_skips_the_lift(self):
+        self.show(int(self.w.H.now) - 90000)
+        home = self.lent()
+        self.click()
+        self.w.run("WarpathReplay.__scripts.OnMouseDown(WarpathReplay)")
+        self.assertTrue(self.w.eval("ns.Replay.lift == nil"))
+        self.assertEqual(self.lent(), home)
+        self.assertTrue(self.w.eval("ns.Replay.playing"), "the click only skipped; it plays on")
+
+    def test_when_it_finishes_it_goes_back_onto_the_page(self):
+        start = int(self.w.H.now) - 90000
+        self.show(start)
+        home = self.lent()
+        self.click()
+        tick(self.w, 1)
+        self.w.run("ns.Replay.Close()")
+        self.assertEqual(self.w.eval("ns.Replay.phase"), "back")
+        self.assertTrue(self.w.eval("ns.Chron.book:IsShown()"), "the book opens again under the plate")
+        self.assertEqual(self.lent().split(":")[0], "lent")
+        self.assertEqual(self.w.eval("ns.Chron.view.list[ns.Chron.view.page].start"), start, "on the same campaign")
+        tick(self.w, 1)
+        self.assertFalse(self.w.eval("ns.Replay.active"))
+        self.assertFalse(self.w.eval("WorldMapFrame:IsShown()"), "the map window goes")
+        self.assertTrue(self.w.eval("ns.Chron.book:IsShown()"))
+        self.assertEqual(self.w.eval("ns.Chron.book:GetAlpha()"), 1)
+        self.assertEqual(self.lent(), home)
+
+    def test_combat_puts_everything_back_at_once(self):
+        self.show(int(self.w.H.now) - 90000)
+        home = self.lent()
+        self.click()
+        tick(self.w, 0.2)
+        self.w.run("ns.Replay.Stop()")
+        self.assertTrue(self.w.eval("ns.Replay.lift == nil"))
+        self.assertEqual(self.lent(), home)
+        self.assertEqual(self.w.eval("ns.Chron.book:GetAlpha()"), 1)
+
+    def test_lift_timing(self):
+        L = self.w.eval("ns.Replay.LIFT")
+        self.assertLessEqual(L["len"], 0.85, "art director: 0.85 s ceiling")
+        o = self.w.eval("ns.Replay.LiftAt(0, {0, 0, 10, 10}, {0, 0, 100, 60})")
+        self.assertEqual(o["plate"], 1)
+        self.assertEqual(o["map"], 0)
+        o = self.w.eval("ns.Replay.LiftAt(ns.Replay.LIFT.len, {0, 0, 10, 10}, {0, 0, 100, 60})")
+        self.assertEqual(o["plate"], 0)
+        self.assertEqual(o["sepia"], 0)
+        self.assertEqual(o["map"], 1)
+        self.assertEqual([o["rect"][i] for i in (1, 2, 3, 4)], [0, 0, 100, 60])
 
     def test_an_old_campaign_shows_it_greyed_out_and_says_why(self):
         shown, on, why = self.show(int(self.w.H.now) - 200000)
