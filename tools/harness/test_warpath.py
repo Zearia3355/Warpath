@@ -10871,6 +10871,80 @@ class Battlegrounds(unittest.TestCase):
     def last(self, wow):
         return wow.eval("(function() local m = ns.Battle.Store().matches return m[#m] end)()")
 
+    # -- the replay's timeline (3.10) -------------------------------------------
+    def tl(self, m):
+        out = []
+        for i in range(1, len(m.tl) + 1):
+            e = m.tl[i]
+            out.append(tuple(e[j] for j in range(1, len(e) + 1)))
+        return out
+
+    def test_a_match_keeps_its_timeline(self):
+        wow = self.boot()
+        wow.run("C_DeathInfo = { GetDeathReleasePosition = function(map) return { x = 0.4661, y = 0.4522 } end }")
+        self.match(wow, defend="Lumber Mill")
+        self.assertIsNone(wow.H.errors)
+        tl = self.tl(self.last(wow))
+        kinds = [e[1] for e in tl]
+        self.assertEqual(kinds[0:1], ["z"])                    # where you stood as you came in
+        self.assertIn("g", kinds)
+        self.assertIn(("a", "FA", "Horde", 1), [e[1:] for e in tl])     # your claim, marked as yours
+        self.assertIn(("t", "FA", "Horde"), [e[1:] for e in tl])
+        self.assertIn(("d", "LM", "Horde", 1), [e[1:] for e in tl])
+        self.assertIn(("a", "ST", "Alliance"), [e[1:] for e in tl])     # Retnuh Mage's: not yours
+        self.assertIn(("x", "BS", 0.466, 0.452), [e[1:] for e in tl])   # the release spot, rounded
+        self.assertIn(("s", 400, 900), [e[1:] for e in tl])             # the score as it changed
+        self.assertIn("e", kinds)                              # the end (a last score read may follow)
+        self.assertEqual([e[0] for e in tl], sorted(e[0] for e in tl))  # in order
+        zs = [e[2] for e in tl if e[1] == "z"]
+        self.assertIn("FA", zs)
+        self.assertIn("LM", zs)
+        # recorded, but the replay isn't built yet: Replay stays greyed
+        self.assertIsNone(wow.eval("ns.ChronBattle.PlayMatch"))
+
+    def test_the_timeline_holds_nothing_the_game_hides(self):
+        # a hidden release spot is left out, never stored or compared
+        wow = self.boot()
+        wow.run("C_DeathInfo = { GetDeathReleasePosition = function(map) return SECRET end }")
+        self.match(wow)
+        self.assertIsNone(wow.H.errors)
+        deaths = [e for e in self.tl(self.last(wow)) if e[1] == "x"]
+        self.assertEqual(deaths, [deaths[0][:3]])
+        self.assertEqual(deaths[0][2], "BS")
+
+    def test_back_in_the_fight_and_the_herald(self):
+        wow = self.boot()
+        self.enter(wow)
+        wow.advance(30)
+        self.msg(wow, "neutral", "The Battle for Arathi Basin has begun!")
+        wow.H.subzone = "Farm"
+        wow.advance(10)
+        wow.fire("PLAYER_DEAD")
+        wow.advance(30)
+        wow.fire("PLAYER_UNGHOST")
+        wow.advance(10)
+        self.msg(wow, "alliance", "The Alliance has gathered 1800 resources, and is near victory!")
+        self.msg(wow, "alliance", "The Alliance has gathered 1800 resources, and is near victory!")
+        tl = wow.eval("ns.Battle.Store().live.tl")
+        kinds = [tl[i][2] for i in range(1, len(tl) + 1)]
+        self.assertIn("v", kinds)
+        self.assertGreater(kinds.index("v"), kinds.index("x"))
+        self.assertEqual(kinds.count("h"), 1)                  # said once a side
+        self.assertIsNone(wow.H.errors)
+
+    def test_a_reload_marks_a_gap(self):
+        wow = self.match(self.boot(), reload=True)
+        self.assertIsNone(wow.H.errors)
+        self.assertIn("r", [e[1] for e in self.tl(self.last(wow))])
+
+    def test_only_the_newest_five_keep_a_timeline(self):
+        wow = self.boot()
+        for _ in range(6):
+            self.match(wow)
+        ms = wow.eval("ns.Battle.Store().matches")
+        has = [ms[i].tl is not None for i in range(1, len(ms) + 1)]
+        self.assertEqual(has, [False, True, True, True, True, True])
+
     # -- recording -------------------------------------------------------------
     def test_a_match_is_recorded_with_its_bases(self):
         wow = self.match(self.boot(), defend="Lumber Mill")

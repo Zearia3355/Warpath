@@ -120,6 +120,9 @@ function Battle.LearnPlaces()
 end
 
 Battle.TURN = 60          -- seconds an Arathi base stays contested before it turns
+-- The match's timeline for its replay (3.10): kept on the newest TL_KEEP
+-- matches of each battleground, at most TL_MAX entries a match.
+Battle.TL_KEEP, Battle.TL_MAX = 5, 800
 Battle.ASSAULTED, Battle.DEFENDED = 122, 123   -- Arathi's scoreboard columns (pvpStatID)
 
 local function Places(bg) return Battle.PLACES[bg] end
@@ -368,6 +371,28 @@ Battle.Total = Total
 local live   -- the store's live while a match is open
 local ticker
 
+-- One moment of the replay's timeline (3.10). Each entry is a list:
+-- { seconds since you came in, kind, ... }. Kinds:
+--   g            the gates open
+--   a/d base side me   an assault (or a claim) / a defence; me = 1 when it was you
+--   t base side  a base taken
+--   s mine theirs      the score, when it changed (at most once a tick)
+--   z base       where you are: a base's key, or "-" between the bases
+--   x base x y   you died (base or "-"; x, y on the battleground's map, when read)
+--   v            you're back in the fight
+--   h side       a side is near victory (the herald)
+--   r            a /reload, disconnect or crash: the time before it is a gap
+--   e            the match is over
+-- Only what the game lets an addon read mid-match: never anyone's position
+-- (yours included), never a kill or death but yours.
+local function TL(...)
+    if not live then return end
+    live.tl = live.tl or {}
+    if #live.tl >= Battle.TL_MAX then return end
+    live.tl[#live.tl + 1] = { math.max(0, Now() - live.at), ... }
+end
+Battle.TL = TL
+
 local function PlaceState(bg)
     local s = {}
     for _, p in ipairs(Places(bg) or {}) do s[p.key] = { t = 0, h = 0, s = 0, f = 0, secs = 0, held = 0 } end
@@ -389,11 +414,17 @@ local function Tick()
     end
     -- your first move: where you are two minutes after the gates
     if live.gates and not live.first and Now() - live.gates >= 120 then live.first = p and p.key or "-" end
+    local here = p and p.key or "-"
+    if live.place and live.zone ~= here and not live.dead then live.zone = here TL("z", here) end
     local sc = Score()
     if sc then
         local mine, theirs = sc[live.side], sc[live.side == "Horde" and "Alliance" or "Horde"]
         live.score = { mine, theirs, sc.max }
         live.behind = math.max(live.behind or 0, theirs - mine)
+        if live.place and (live.lastSc == nil or live.lastSc[1] ~= mine or live.lastSc[2] ~= theirs) then
+            live.lastSc = { mine, theirs }
+            TL("s", mine, theirs)
+        end
     end
 end
 
@@ -426,9 +457,17 @@ end
 function Battle.Message(text, side)
     if not live or type(text) ~= "string" or Secret(text) then return end
     local low = text:lower()
-    if not live.gates and low:find("has begun") then live.gates = Now() end
+    if not live.gates and low:find("has begun") then live.gates = Now() TL("g") end
     local places = Places(live.bg)
     if not places then return end
+    if low:find("near victory", 1, true) then
+        if side and not (live.herald and live.herald[side]) then
+            live.herald = live.herald or {}
+            live.herald[side] = true
+            TL("h", side)
+        end
+        return
+    end
     local place
     for _, p in ipairs(places) do if low:find(p.word, 1, true) then place = p break end end
     if not place then return end
@@ -447,6 +486,7 @@ function Battle.Message(text, side)
     local took = text:match("^The (%a+) has taken the ")
     if verb == "assault" then
         local me = IsMe(who)
+        TL("a", place.key, side, me and 1 or nil)
         b.cont, b.contAt = side, now
         if me then
             P.t = P.t + 1
@@ -457,6 +497,7 @@ function Battle.Message(text, side)
         end
         live.firstClaim = live.firstClaim or side
     elseif verb == "defend" then
+        TL("d", place.key, side, IsMe(who) and 1 or nil)
         if IsMe(who) then
             P.s = P.s + 1
             if b.contAt then
@@ -469,6 +510,7 @@ function Battle.Message(text, side)
         if side ~= mine then b.mine = nil end
         b.owner, b.cont, b.contAt = side, nil, nil
     elseif took then
+        TL("t", place.key, took)
         if b.mine and took == mine then P.h = P.h + 1 end
         -- your side took it, whoever raised the banner (the Summary's map:
         -- your win rate in the matches your side held each base)
@@ -482,11 +524,40 @@ function Battle.Died()
     live.deaths = (live.deaths or 0) + 1
     local sub = Str(Safe(GetSubZoneText))
     local p = sub and PlaceBy(live.bg, "name", sub)
+    if live.place then
+        -- where you fell: the release spot on the battleground's map (probe2)
+        local f, x, y = BY[live.bg], nil, nil
+        local pos = f and f.map and C_DeathInfo and C_DeathInfo.GetDeathReleasePosition
+            and Safe(C_DeathInfo.GetDeathReleasePosition, f.map)
+        if type(pos) == "table" and not Secret(pos) then
+            if pos.GetXY then
+                local ok, a, c = pcall(pos.GetXY, pos)
+                if ok then x, y = a, c end
+            end
+            x, y = Num(x or pos.x), Num(y or pos.y)
+        end
+        if x and y and x > 0 and y > 0 and x < 1 and y < 1 then
+            x, y = math.floor(x * 1000 + 0.5) / 1000, math.floor(y * 1000 + 0.5) / 1000
+        else
+            x, y = nil, nil
+        end
+        live.dead = true
+        TL("x", p and p.key or "-", x, y)
+    end
     if p and live.place then live.place[p.key].f = live.place[p.key].f + 1
     elseif live.place then
         live.road = live.road or { secs = 0, f = 0 }
         live.road.f = live.road.f + 1
     end
+end
+
+-- Back in the fight after a death (released and risen, or resurrected).
+function Battle.Alive()
+    if not live or not live.dead then return end
+    if UnitIsDeadOrGhost and Safe(UnitIsDeadOrGhost, "player") == true then return end
+    live.dead = nil
+    live.zone = nil   -- the next tick says where you came back
+    TL("v")
 end
 
 -- The end: the winner, the length and every row. Read twice (1 s and 4 s
@@ -508,6 +579,7 @@ end
 function Battle.Complete()
     if not live then return end
     live.complete = Now()
+    TL("e")
     C_Timer.After(1, ReadEnd)
     C_Timer.After(4, ReadEnd)
 end
@@ -589,6 +661,8 @@ local function Record(L)
     m.foes = foes
     if L.score then m.score = { L.score[1], L.score[2] } end
     if (L.behind or 0) > 0 then m.behind = L.behind end
+    -- the replay's timeline (3.10): only a match whose bases were followed
+    if L.tl and #L.tl > 0 and Places(L.bg) then m.tl = L.tl end
     m.firstClaim = L.firstClaim and (L.firstClaim == L.side and "us" or "them") or nil
     -- per place: kept only when it agrees with the scoreboard's columns
     if L.place and Places(L.bg) then
@@ -680,7 +754,8 @@ local function Keep(m)
     for i = #b.matches, 1, -1 do
         if b.matches[i].bg == m.bg then
             n = n + 1
-            if n > Battle.KEEP then table.remove(b.matches, i) end
+            if n > Battle.KEEP then table.remove(b.matches, i)
+            elseif n > Battle.TL_KEEP then b.matches[i].tl = nil end
         end
     end
 end
@@ -840,6 +915,7 @@ function Battle.Entered()
             live.seen = Now()
             live.left = nil
             if not live.complete then live.winner = nil end
+            TL("r")
             StartTicker()
             return
         end
@@ -864,7 +940,8 @@ end
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "PVP_MATCH_STATE_CHANGED", "PVP_MATCH_COMPLETE",
     "AREA_POIS_UPDATED",
-    "CHAT_MSG_BG_SYSTEM_ALLIANCE", "CHAT_MSG_BG_SYSTEM_HORDE", "CHAT_MSG_BG_SYSTEM_NEUTRAL", "PLAYER_DEAD" }) do
+    "CHAT_MSG_BG_SYSTEM_ALLIANCE", "CHAT_MSG_BG_SYSTEM_HORDE", "CHAT_MSG_BG_SYSTEM_NEUTRAL", "PLAYER_DEAD",
+    "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, event, a1)
@@ -877,6 +954,7 @@ ev:SetScript("OnEvent", function(_, event, a1)
             local st = Num(Safe(C_PvP and C_PvP.GetActiveMatchState))
             if live and st == 3 and not live.gates then live.gates = Now() end
         elseif event == "PLAYER_DEAD" then Battle.Died()
+        elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then Battle.Alive()
         elseif event == "AREA_POIS_UPDATED" then if live then Battle.LearnPlaces() end
         elseif event == "CHAT_MSG_BG_SYSTEM_ALLIANCE" then Battle.Message(a1, "Alliance")
         elseif event == "CHAT_MSG_BG_SYSTEM_HORDE" then Battle.Message(a1, "Horde")
