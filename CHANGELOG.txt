@@ -14,6 +14,8 @@ The book
 - The book fades open and its cards lift under the mouse. Pages don't
   turn.
 - Settings options sit on plaques.
+- The Warpath page shows what's new since you updated and what
+  Warpath keeps, with one map picture at the foot.
 - New tabs (Battlegrounds, Campaigns, and the Ledger's Hours, Classes
   and Foes) show a short welcome until they have something to show.
 
@@ -36,8 +38,9 @@ Map and replays
   your roads in ink, each land you've travelled named with its days.
 - Replays open from the page into the map, show quest sprees and
   loot, and end sooner on a short campaign.
-- Battleground matches in Arathi Basin are recorded for replays (the
-  replay itself comes later).
+- Replay an Arathi Basin match from the Battlegrounds page: the bases
+  turning, the score, where you fought and fell, and the end. Matches
+  are recorded from this version on; your last five are kept.
 
 On screen
 - The war table shows this campaign beside all time, with your

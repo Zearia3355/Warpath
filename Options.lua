@@ -161,6 +161,7 @@ local NEW_IN = {
   } },
   { "3.10.0", title = "A finer book", {
     "The Chronicle has a cover that opens, and a Welcome Back page.",
+    "The Warpath page shows what's new since you updated.",
     "Ribbon bookmarks, boxed initials and one tooltip style.",
     "The book fades open, and its cards lift under the mouse.",
     "Kills, deaths and sightings sit on seals on the world map.",
@@ -169,6 +170,7 @@ local NEW_IN = {
     "Foes of Note: your prey and your bane, on cards.",
     "Battleground charts switch between bars and a line.",
     "Arathi's summary shows the match on a framed map.",
+    "Replay your Arathi Basin matches, base by base.",
     "Dungeon run times start at the first fight and end at the last boss.",
     "Replays open from the page, with quest sprees and loot.",
     "The war table shows this campaign beside all time.",
