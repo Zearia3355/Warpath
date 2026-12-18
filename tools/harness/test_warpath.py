@@ -8978,8 +8978,11 @@ class LedgerPages(unittest.TestCase):
         wow.run("ns.ChronLedger.state.page = 6 ns.ChronLedger.state.account = false ns.ChronLedger.state.whoFolded = nil "
                 "ns.Chronicle.Open(false, 'ledger')")
         img, painter = self.B.render_book(wow, typ)
-        nones = [r for r in painter.records if r["kind"] == "text" and r["text"] == "None yet." and r["box"][0] > 560]
-        self.assertEqual(len(nones), 3)
+        # 3.10 (the scribe's welcome, Joe's pick B): a character with no fights gets the welcome spread,
+        # and the right page one line of what it will hold, not "None yet." three times
+        right = [r["text"] for r in painter.records if r["kind"] == "text" and r["box"][0] > 560]
+        self.assertNotIn("None yet.", right)
+        self.assertIn("The levels, races and guilds of the players you meet, tallied here.", " ".join(right))
         self.assertIsNone(wow.H.errors)
 
     def test_hour_strips_draw_their_bars_at_the_specs_strength(self):
@@ -9191,11 +9194,30 @@ class LedgerPages(unittest.TestCase):
         self.assertIsNone(wow.H.errors)
         self.assertIn("No records yet. The first blood will be written here.", texts[1])
         self.assertIn("none", texts[1])
-        self.assertIn("Dabank has drawn no blood yet.", texts[2])
-        self.assertIn("None yet.", texts[6])
+        # 3.10: the chapters that count fights with players open on the scribe's welcome (Book.Welcome)
+        self.assertIn("No fight yet, so no hour to call Dabank's own.", texts[2])
+        self.assertIn("No enemy has fallen to Dabank yet.", texts[6])
+        self.assertIn("Your first foe will be written here.", texts[6])
         self.assertIn("Dabank rides with no guild.", texts[8])
         for n in range(1, 9):
             self.assertIn(f"page {n} of 8", texts[n])
+
+    def test_a_fresh_characters_records_are_plain_empty_pages(self):
+        # 3.10 (stylist/310-first-open; Joe 2026-12-18: the Dungeons Record's plain empty page, for BGs too):
+        # a character with no match or run gets two faded lines and no empty cards
+        wow, typ = self.B.boot(name="Dabank", fonts="repo")
+        for tab, line in (("battlegrounds", "Your first battleground match begins this record:"),
+                          ("dungeons", "The first dungeon you enter begins this record:")):
+            self.B.open_book(wow, tab)
+            img, painter = self.B.render_book(wow, typ)
+            texts = [r for r in painter.records if r["kind"] == "text"]
+            self.assertIn(line, " ".join(r["text"] for r in texts), tab)
+            self.assertNotIn("MATCHES", [r["text"] for r in texts], tab)
+            # everything on the left page between the heading and the footer row stays inside the safe rect
+            for r in texts:
+                if r["box"][0] < 540 and 150 < r["box"][1] < 660:
+                    self.assertLessEqual(r["box"][3], 654 + 6, (tab, r["text"]))
+        self.assertIsNone(wow.H.errors)
 
     def test_figures_match_ledger_stats(self):
         ev = self.wow.eval

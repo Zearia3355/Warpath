@@ -1485,6 +1485,8 @@ local function Dots(r, x0, x1, y, a)
     for k = n + 1, #r.dots do r.dots[k]:Hide() end
 end
 
+local FRESH = { "The Reckoning begins with your first fight:", "the foes you slay, your falls and your best streak." }
+
 local function LayReckoning(camp)
     local s = Campaign.Summary(camp)
     local guest = view.guest and view.guest.c == camp and view.guest
@@ -1631,6 +1633,31 @@ local function Render()
     LayMap(camp, after)
     LayDeeds(camp)
     LayReckoning(camp)
+    -- a new character's first ride, nothing in it yet: two plain lines in
+    -- place of a Reckoning of noughts (3.10)
+    local fresh = not guest and #view.list == 1 and sm.kills == 0 and sm.deaths == 0
+        and not (type(camp.pve) == "table" and ((camp.pve.mobs or 0) + (camp.pve.runs or 0) + (camp.pve.quests or 0)) > 0)
+    P.reckHead:SetShown(not fresh)
+    if fresh then
+        Book.OrnamentShown(P.reckOrn, false)
+        -- the side's hand on the Reckoning's ornament goes with it
+        for _, k in ipairs({ "knock", "hand", "handL", "handR", "handM", "sig" }) do
+            if P.reckOrn[k] then P.reckOrn[k]:Hide() end
+        end
+        for _, r in ipairs(P.reck) do
+            r.label:Hide() r.value:Hide() r.none:Hide()
+            for _, d in ipairs(r.dots) do d:Hide() end
+        end
+    end
+    -- two faded lines where the Reckoning stands, as the Dungeons Record's empty page (Joe 2026-12-18)
+    P.fresh = P.fresh or { Str(P.CR, "gari", 15, Book.FADED), Str(P.CR, "gari", 15, Book.FADED) }
+    for i, fs in ipairs(P.fresh) do
+        fs:SetShown(fresh)
+        if fresh then
+            Set(fs, FRESH[i])
+            Put(fs, G.RCX, G.reck.head + (i - 1) * 20, "m")
+        end
+    end
     LayFooter()
     P.share:SetText(guest and "Remove" or "Share")
     if view.preview then P.share:Disable() else P.share:Enable() end

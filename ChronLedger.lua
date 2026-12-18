@@ -1024,6 +1024,65 @@ local function BuildFooter(L)
     Put(P.failed, G.CX, 380, "m")
 end
 
+-- A chapter with nothing in it yet (3.10, the scribe's welcome, Joe's pick B):
+-- its own two titles, the welcome on the left page (Book.Welcome), and on
+-- the right one line of what that page will hold. Only the chapters that
+-- count your fights with players: The Tally also counts the wilds, miles and
+-- flights, and My Lands, My Travels, the Wilds and the Guild show their own.
+LG.WELCOME = {
+    [2] = { "The Hours", "The Calendar", emblem = "horn",
+        line = "No fight yet, so no hour to call %s's own.",
+        steps = { "Fight enemy players at any hour.", "The wheel marks the hours you fight most.",
+            "The calendar marks each day's kills and deaths." },
+        slot = "Your first fight will be marked here.", ghost = "busiest at 9 pm  \194\183  6 fights in that hour",
+        right = "A mark here for every day you fight." },
+    [3] = { "Classes Slain", "Classes That Slew", emblem = "shield",
+        line = "No one has fallen to %s yet, of any class.",
+        steps = { "Defeat enemy players of any class.", "Each class you defeat is counted, the most first.",
+            "The facing page counts the classes that defeat you." },
+        slot = "Your first kill will be written here.", ghost = "4 slain  \194\183  2 this week",
+        right = "Every class that defeats you is counted here." },
+    [6] = { "Foes of Note", "Who They Were", emblem = "skull",
+        line = "No enemy has fallen to %s yet. The blade is still clean.",
+        steps = { "Defeat an enemy player anywhere in the world.",
+            "The one you beat most becomes your prey. The one who beats you most, your bane.",
+            "Their levels, races and guilds are tallied on the facing page." },
+        slot = "Your first foe will be written here.", ghost = "level 60  \194\183  slain twice  \194\183  last in Arathi Highlands",
+        right = "The levels, races and guilds of the players you meet, tallied here." },
+}
+
+-- Is chapter n empty for this view? Only your own fights (Me, My characters).
+function LG.Fresh(n, s, circle)
+    if circle or not LG.WELCOME[n] or not s then return false end
+    local t = s.tally or {}
+    return (t.kills or 0) + (t.deaths or 0) == 0
+end
+
+local function BuildWelcome()
+    local W = { L = CreateFrame("Frame", nil, P.L), R = CreateFrame("Frame", nil, P.R) }
+    W.L:SetAllPoints(P.L) W.R:SetAllPoints(P.R)
+    W.headL = Book.Caps(W.L, "morph", G.head.px, RUBRIC, { ratio = 0.78, track = 0.6, shadow = SHADOW })
+    W.headR = Book.Caps(W.R, "morph", G.head.px, RUBRIC, { ratio = 0.78, track = 0.6, shadow = SHADOW })
+    Book.Ornament(W.L, G.CX, G.head.y + G.head.orn, G.head.half)
+    Book.Ornament(W.R, G.RCX, G.head.y + G.head.orn, G.head.half)
+    W.welcome = Book.Welcome(W.L)
+    W.right = Book.Welcome(W.R)
+    P.welcome = W
+    return W
+end
+
+local function LayWelcome(n)
+    local W = P.welcome or BuildWelcome()
+    local c = LG.WELCOME[n]
+    local who = ns.myName or "you"
+    W.headL:Set(c[1], G.CX, G.head.y, "m")
+    W.headR:Set(c[2], G.RCX, G.head.y, "m")
+    W.welcome:Set({ cx = G.CX, top = Book.TOP.body + 18, emblem = c.emblem, line = c.line:format(who),
+        steps = c.steps, slot = c.slot, ghost = c.ghost })
+    W.right:Set({ cx = G.RCX, top = Book.TOP.body + 40, bottom = Book.TOP.body + 140, line = c.right })
+    W.L:Show() W.R:Show()
+end
+
 local function Build(book)
     local L = CreateFrame("Frame", nil, book)
     L:SetAllPoints(book)
@@ -1104,10 +1163,17 @@ function Render()
     P.failed:SetShown(s == nil)
     local ctx = s and (s.circle and LG.CircleContext(s, circle) or LG.Context(s, account))
     local F = s and Spread(n)
-    if F then
+    local fresh = LG.Fresh(n, s, circle)
+    if F and fresh then
+        F.L:Hide() F.R:Hide()
+        LayWelcome(n)
+    elseif F then
+        if P.welcome then P.welcome.L:Hide() P.welcome.R:Hide() end
         F.L:Show()
         F.R:Show()
         LG.spreads[n].Render(F, ctx)
+    elseif P.welcome then
+        P.welcome.L:Hide() P.welcome.R:Hide()
     end
     local only = ctx and ctx.only
     P.only:SetShown(only ~= nil)

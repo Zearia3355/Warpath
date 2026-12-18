@@ -2108,3 +2108,235 @@ function M.CoverPose(book, c, t)
     c.ink = M.InOut((t - Ts) / Ti)
     M.SwingPose(book, c, 0.99999)
 end
+
+---------------------------------------------------------------------------
+-- Book.Welcome (3.10, Joe's pick B, "the scribe's welcome"): what an empty
+-- page shows a new character. The page's printed emblem, scaled down; one
+-- line in the scribe's voice (style guide 1d, plain first: 1b); "How this
+-- page fills" and up to three numbered steps; and a dashed printed slot
+-- where the first entry will be written, with one faint sample row in it
+-- (made-up figures, never the reader's). One block for every tab, laid by
+-- rule: a page only says what it holds.
+--   local w = Book.Welcome(parent)
+--   w:Set{ cx = 299, top = 170, bottom = 654, emblem = "blades", line = "...",
+--          steps = { "...", "...", "..." }, slot = "...", ghost = "..." }
+--   w:Hide()
+-- Returns the y under the block. It never overflows: when the steps don't
+-- fit, the ghost row goes first, then the emblem shrinks (to 64 px).
+---------------------------------------------------------------------------
+Book.WELCOME = {
+    drop = 36,
+    emblem = { h = 104, min = 64, w = 170, gap = 30, alpha = 1, ink = 0.5 },
+    line = { face = "gari", px = 19, lh = 24, w = 360 },
+    orn = { dy = 14, half = 56, after = 26 },
+    how = { px = 12, track = 1.2, after = 22 },
+    step = { px = 16, lh = 20, w = 326, num = 20, numX = -176, textX = -154, gap = 6 },
+    slot = { half = 190, h = 74, gap = 18, dash = 6, space = 5, cap = 29, ghost = 55, a = 0.32,
+        cpx = 18, gpx = 15 },
+}
+
+local Wel = {}
+Wel.__index = Wel
+
+local function WWrap(face, px, text, width)
+    local lines, line = {}, ""
+    for w in (text or ""):gmatch("%S+") do
+        local cand = line == "" and w or (line .. " " .. w)
+        if line ~= "" and Book.Measure(face, px, cand) > width then
+            lines[#lines + 1] = line
+            line = w
+        else
+            line = cand
+        end
+    end
+    if line ~= "" then lines[#lines + 1] = line end
+    return lines
+end
+
+function Book.Welcome(parent)
+    local W = Book.WELCOME
+    local w = setmetatable({ parent = parent, strs = {}, n = 0, dashes = {}, nd = 0 }, Wel)
+    w.mod = parent:CreateTexture(nil, "BORDER", nil, 1)
+    w.mod2 = parent:CreateTexture(nil, "BORDER", nil, 1)
+    w.add = parent:CreateTexture(nil, "BORDER", nil, 2)
+    w.ink = parent:CreateTexture(nil, "ARTWORK", nil, 2)
+    w.mod.bframe, w.mod2.bframe, w.add.bframe = true, true, true
+    w.how = Book.Kicker(parent, W.how.px, W.how.track)
+    w.ruleL = Book.Solid(parent, "ARTWORK", Book.FADED, 0.5)
+    w.ruleR = Book.Solid(parent, "ARTWORK", Book.FADED, 0.5)
+    w.dia = Book.Diamond(parent, 0, 0, 3, Book.RUBRIC)
+    return w
+end
+
+function Wel:Str(face, px, col)
+    self.n = self.n + 1
+    local fs = self.strs[self.n]
+    if not fs then
+        fs = Book.Str(self.parent, face, px, col)
+        self.strs[self.n] = fs
+    else
+        Book.Face(fs, face, px)
+        fs:SetTextColor(Book.RGB(col))
+    end
+    fs:SetAlpha(1)
+    fs:Show()
+    return fs
+end
+
+function Wel:Dash(x0, y0, x1, y1)
+    self.nd = self.nd + 1
+    local t = self.dashes[self.nd]
+    if not t then
+        t = Book.Solid(self.parent, "ARTWORK", Book.FADED, 0.55)
+        self.dashes[self.nd] = t
+    end
+    Book.Box(t, x0, y0, x1, y1)
+    t:Show()
+end
+
+-- How tall the block is with this emblem height and with or without the ghost.
+local function Height(s, nLine, stepLines, eh, ghost)
+    local W = Book.WELCOME
+    local h = 0
+    if s.emblem or s.art or s.ink then h = h + eh + W.emblem.gap end
+    h = h + (nLine - 1) * W.line.lh + W.orn.dy + W.orn.after
+    if #stepLines > 0 then
+        h = h + W.how.after
+        for i, ls in ipairs(stepLines) do h = h + #ls * W.step.lh + (i > 1 and W.step.gap or 0) end
+    end
+    if s.slot then h = h + W.slot.gap + W.slot.h - (ghost and 0 or 22) end
+    return h
+end
+
+function Wel:Set(s)
+    local W = Book.WELCOME
+    self:Hide()
+    local cx, top, bottom = s.cx or 299, s.top or 170, s.bottom or Book.SAFE.L[4]
+    local lines = WWrap(W.line.face, W.line.px, s.line, W.line.w)
+    local stepLines = {}
+    for i, t in ipairs(s.steps or {}) do stepLines[i] = WWrap("friz", W.step.px, t, W.step.w) end
+    local eh, ghost = W.emblem.h, s.ghost ~= nil
+    if top + Height(s, #lines, stepLines, eh, ghost) > bottom then ghost = false end
+    while top + Height(s, #lines, stepLines, eh, ghost) > bottom and eh > W.emblem.min do eh = eh - 4 end
+    -- spare room: the block sits a little lower, never more than `drop`
+    top = top + math.floor(math.max(0, math.min(W.drop, (bottom - top - Height(s, #lines, stepLines, eh, ghost)) / 2)))
+    local y = top
+    -- the emblem, printed (MOD + ADD), scaled down to fit eh
+    if s.ink then
+        -- a mark printed in ink (white on alpha, Art/book/<ink>.tga), as the Ledger contents' compass
+        local k = math.min(W.emblem.w, eh)
+        local t = self.ink
+        t:SetTexture(Book.ART .. s.ink)
+        t:SetTexCoord(0, 1, 0, 1)
+        t:SetBlendMode("BLEND")
+        t:SetVertexColor(Book.RGB(Book.INK))
+        t:SetAlpha(W.emblem.ink)
+        Book.Box(t, math.floor(cx - k / 2), math.floor(y), math.floor(cx - k / 2) + math.floor(k), math.floor(y) + math.floor(k))
+        t:Show()
+        y = y + eh + W.emblem.gap
+    elseif s.art then
+        -- a piece of the book's own art (a dungeon's card emblem), BLEND, scaled down only
+        local p = s.art
+        local k = math.min(W.emblem.w / p.w, eh / p.h, 1)
+        local ew, h = p.w * k, p.h * k
+        Book.Sub(self.mod, p)
+        self.mod:SetBlendMode("BLEND")
+        self.mod:SetAlpha(1)
+        Book.Box(self.mod, math.floor(cx - ew / 2), math.floor(y + (eh - h) / 2), math.floor(cx - ew / 2) + math.floor(ew),
+            math.floor(y + (eh - h) / 2) + math.floor(h))
+        self.mod:Show()
+        y = y + eh + W.emblem.gap
+    elseif s.emblem then
+        local E = Book.ARTS.emblem[s.emblem]
+        local k = math.min(W.emblem.w / E.mod.w, eh / E.mod.h, 1)
+        local ew, h = E.mod.w * k, E.mod.h * k
+        -- the MOD layer twice: at welcome size the print reads at the Ledger contents' weight
+        for key, t in pairs({ mod = self.mod, mod2 = self.mod2, add = self.add }) do
+            Book.Sub(t, E[key == "mod2" and "mod" or key])
+            t:SetBlendMode(key == "add" and "ADD" or "MOD")
+            t:SetAlpha(W.emblem.alpha)
+            Book.Box(t, math.floor(cx - ew / 2), math.floor(y + (eh - h) / 2), math.floor(cx - ew / 2) + math.floor(ew),
+                math.floor(y + (eh - h) / 2) + math.floor(h))
+            t:Show()
+        end
+        y = y + eh + W.emblem.gap
+    end
+    -- the scribe's line
+    for i, t in ipairs(lines) do
+        local fs = self:Str(W.line.face, W.line.px, Book.INK)
+        Book.Set(fs, t)
+        Book.Put(fs, cx, y + (i - 1) * W.line.lh, "m")
+    end
+    y = y + (#lines - 1) * W.line.lh + W.orn.dy
+    -- a small rule each side of a rubric diamond
+    local o = W.orn
+    Book.Box(self.ruleL, cx - o.half, y, cx - 8, y + 1)
+    Book.Box(self.ruleR, cx + 8, y, cx + o.half, y + 1)
+    self.ruleL:Show() self.ruleR:Show()
+    Book.MoveDiamond(self.dia, cx, y + 0.5)
+    Book.ShowDiamond(self.dia, true)
+    y = y + o.after
+    -- how this page fills, in numbered steps
+    if #stepLines > 0 then
+        self.how:Set(s.how or "HOW THIS PAGE FILLS", cx, y, "m")
+        self.how:SetShown(true)
+        y = y + W.how.after
+        local st = W.step
+        for i, ls in ipairs(stepLines) do
+            if i > 1 then y = y + st.gap end
+            local num = self:Str("garb", st.num, Book.RUBRIC)
+            Book.Set(num, tostring(i))
+            Book.Put(num, cx + st.numX + 10, y + 1, "r")
+            for j, t in ipairs(ls) do
+                local fs = self:Str("friz", st.px, Book.INK)
+                Book.Set(fs, t)
+                Book.Put(fs, cx + st.textX, y + (j - 1) * st.lh, "l")
+            end
+            y = y + #ls * st.lh
+        end
+        y = y - st.lh
+    end
+    -- the slot: a dashed printed frame where the first entry will be written
+    if s.slot then
+        local sl = W.slot
+        local y0 = y + sl.gap
+        local h = sl.h - (ghost and 0 or 22)
+        local x0, x1, y1 = cx - sl.half, cx + sl.half, y0 + h
+        local step = sl.dash + sl.space
+        for x = x0, x1 - sl.dash, step do
+            self:Dash(x, y0, x + sl.dash, y0 + 1)
+            self:Dash(x, y1 - 1, x + sl.dash, y1)
+        end
+        for yy = y0 + step, y1 - sl.dash - 1, step do
+            self:Dash(x0, yy, x0 + 1, yy + sl.dash)
+            self:Dash(x1 - 1, yy, x1, yy + sl.dash)
+        end
+        local cap = self:Str("gari", sl.cpx, Book.FADED2)
+        Book.Set(cap, s.slot)
+        Book.Put(cap, cx, y0 + sl.cap, "m")
+        if ghost then
+            local g = self:Str("friz", sl.gpx, Book.INK)
+            Book.Set(g, s.ghost)
+            Book.Put(g, cx, y0 + sl.ghost, "m")
+            g:SetAlpha(sl.a)
+        end
+        y = y1
+    end
+    self.bottom = y
+    -- the block is content: the etching keeps clear of it as of a card (6f, 6l)
+    if Book.EtchMark then
+        Book.EtchMark(self, "raised", { cx - W.slot.half - 6, top - 8, cx + W.slot.half + 6, y + 8 }, self.strs[1])
+    end
+    return y
+end
+
+function Wel:Hide()
+    for i = 1, #self.strs do self.strs[i]:Hide() end
+    for i = 1, #self.dashes do self.dashes[i]:Hide() end
+    self.n, self.nd = 0, 0
+    self.mod:Hide() self.mod2:Hide() self.add:Hide() self.ink:Hide()
+    self.how:SetShown(false)
+    self.ruleL:Hide() self.ruleR:Hide()
+    Book.ShowDiamond(self.dia, false)
+end
+function Wel:SetShown(on) if not on then self:Hide() end end

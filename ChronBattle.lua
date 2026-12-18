@@ -693,6 +693,7 @@ end
 ---------------------------------------------------------------------------
 
 local G1 = {
+    fresh = 200,   -- a new character's two lines, where the Dungeons Record has its own (DG G.empty.left)
     head = Book.TOP.title, won = { 96, 154, 502, 288 }, wonShow = 4,
     -- every battleground at a glance (Joe, test11, replacing the "won with"
     -- box here: its conditions weren't what he wants first on the index)
@@ -757,34 +758,41 @@ local function Build1(F)
     BG.P1 = P1
     P1.emblem = Book.Emblem(L, "blades")
     P1.head = BG.Head(L, CX, G1.head, nil, true, Book.GILT_KICK)    -- the tab's opener: gold leaf (6k)
+    -- the Record's cards in one frame, so a new character's page can set them
+    -- aside for the scribe's welcome (3.10, Book.Welcome)
+    local RL = CreateFrame("Frame", nil, L)
+    RL:SetAllPoints(L)
+    P1.rec = RL
+    -- a new character's Record: two faded lines on the etched page, as the Dungeons Record (Joe 2026-12-18)
+    P1.fresh = { Str(L, "gari", 15, FADED), Str(L, "gari", 15, FADED) }
     P1.glance, P1.bests = {}, {}
-    for i = 1, 12 do P1.glance[i] = BG.Tile(L) end
+    for i = 1, 12 do P1.glance[i] = BG.Tile(RL) end
     P1.bestCtx = {}
     for i = 1, 4 do
-        P1.bests[i] = BG.Tile(L)
-        local hot = LG.Hot(L, nil, function(self) if self.m then BG.OpenMatch(self.m) end end)
+        P1.bests[i] = BG.Tile(RL)
+        local hot = LG.Hot(RL, nil, function(self) if self.m then BG.OpenMatch(self.m) end end)
         hot:Hide()
-        P1.bestCtx[i] = { fs = Str(L, "friz", 11, FADED), who = Book.Bold(Str(L, "friz", 11, INK)), hot = hot }
+        P1.bestCtx[i] = { fs = Str(RL, "friz", 11, FADED), who = Book.Bold(Str(RL, "friz", 11, INK)), hot = hot }
     end
     P1.lauRows = {}
     for i = 1, 2 do
-        local hot = LG.Hot(L, nil, function(self) if self.to then BG.Open(self.to) end end)
-        P1.lauRows[i] = { name = Str(L, "friz", 13, INK), count = Str(L, "friz", 13, RUBRIC), hot = hot, medal = BG.Medal(L) }
+        local hot = LG.Hot(RL, nil, function(self) if self.to then BG.Open(self.to) end end)
+        P1.lauRows[i] = { name = Str(RL, "friz", 13, INK), count = Str(RL, "friz", 13, RUBRIC), hot = hot, medal = BG.Medal(RL) }
     end
-    P1.bestCard = BG.Card(L)
-    P1.acqSub, P1.noteSub, P1.lauSub = BG.Card(L), BG.Card(L), BG.Card(L)
-    P1.glanceCard = BG.Card(L)
+    P1.bestCard = BG.Card(RL)
+    P1.acqSub, P1.noteSub, P1.lauSub = BG.Card(RL), BG.Card(RL), BG.Card(RL)
+    P1.glanceCard = BG.Card(RL)
     for i = 1, 3 do
-        P1.acq[i] = { name = Book.Bold(Str(L, "friz", 13, INK)), what = Str(L, "gari", 14, FADED), line = Str(L, "gari", 13, FADED),
-            side = Str(L, "friz", 12, FADED) }
-        local hot = LG.Hot(L, nil, function(self) if self.m then BG.OpenMatch(self.m) end end)
-        P1.notes[i] = { hot = hot, label = Book.Bold(Str(L, "friz", 13, INK)), line = Str(L, "gari", 14, INK) }
+        P1.acq[i] = { name = Book.Bold(Str(RL, "friz", 13, INK)), what = Str(RL, "gari", 14, FADED), line = Str(RL, "gari", 13, FADED),
+            side = Str(RL, "friz", 12, FADED) }
+        local hot = LG.Hot(RL, nil, function(self) if self.m then BG.OpenMatch(self.m) end end)
+        P1.notes[i] = { hot = hot, label = Book.Bold(Str(RL, "friz", 13, INK)), line = Str(RL, "gari", 14, INK) }
     end
-    P1.acqNone = Str(L, "gari", 14, FADED)
+    P1.acqNone = Str(RL, "gari", 14, FADED)
     -- Joe, test11: one tab per side, hung from the card's foot (style 6c)
     do
         local foot = BG.Frames().foot
-        local fake = setmetatable({ frame = L, parent = L, buttons = {} }, getmetatable(foot))
+        local fake = setmetatable({ frame = RL, parent = RL, buttons = {} }, getmetatable(foot))
         P1.acqTabs = fake:Switch(function(i)
             local want = i == 1 and "Alliance" or "Horde"
             if state.acqSide == want then return end
@@ -794,10 +802,10 @@ local function Build1(F)
         P1.acqTabs.k = 0.7
         P1.acqTabs.frame.btabs = nil
     end
-    P1.noteNone = Str(L, "gari", 14, FADED)
-    P1.medal = BG.Medal(L)
-    P1.laurel = Str(L, "friz", 13, INK)
-    P1.lauLink = BG.Link(L)
+    P1.noteNone = Str(RL, "gari", 14, FADED)
+    P1.medal = BG.Medal(RL)
+    P1.laurel = Str(RL, "friz", 13, INK)
+    P1.lauLink = BG.Link(RL)
 
     P1.fields = BG.Head(R, RCX, G1.head, nil, nil, Book.GILT_KICK)   -- level with the Record's dropped title (3.10, B3)
     P1.share = BG.ShareButton(R, function(self) BG.ShareMenu(self, "Share your record", BG.RecordLine()) end,
@@ -1006,6 +1014,10 @@ local function Notes()
     return out
 end
 
+-- A new character's Record (3.10, Joe 2026-12-18: the Dungeons Record's plain
+-- empty page, kept for BGs too): what the record will hold, in two lines.
+BG.FRESH = { "Your first battleground match begins this record:", "your score, best matches, laurels and old foes." }
+
 local function Render1(F)
     local all = Stats.All()
     local kick = all.n == 0 and "no match on record yet" or ("%s \194\183 won %d \194\183 lost %d \194\183 %s \194\183 since %s"):format(
@@ -1016,6 +1028,16 @@ local function Render1(F)
     if W and all.n == 0 then kick = "no match shared yet" end
     P1.head:Set(W and W.title or "The Record", kick)
     P1.emblem:SetShown(false)
+    -- a new character: the plain empty page in place of empty cards (3.10)
+    local fresh = all.n == 0 and not W
+    P1.rec:SetShown(not fresh)
+    for i, fs in ipairs(P1.fresh) do
+        fs:SetShown(fresh)
+        if fresh then
+            Set(fs, BG.FRESH[i])
+            Put(fs, CX, G1.fresh + (i - 1) * 20, "m")
+        end
+    end
     -- every battleground's figures, a grid of tiles (Joe, test11: honour,
     -- honour kills, K/D "and stuff like that"; the matches of note gave way
     -- to the bests)
