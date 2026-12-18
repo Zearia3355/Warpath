@@ -20,13 +20,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from harness import LuaFailure, Wow  # noqa: E402
 
 # 3.9.0 (Joe 2026-12-17): the trail, corpse runs and flights start off. Tests
-# that draw them switch every layer with a switch on first.
+# that draw them switch every layer with a switch on first. 3.10: the Atlas has
+# its switch back, but it is a view you open (it adds its own roads, names and
+# cards), so it stays off here; AtlasLeavesTheTrail and AtlasMapMode turn it on.
 LAYERS_ON = """for _, k in ipairs(ns.C.LAYERS) do
-    if not ns.C.LAYER_HIDDEN[k] then ns.cfg.layers[k] = true end end"""
+    if not ns.C.LAYER_HIDDEN[k] and k ~= "atlas" then ns.cfg.layers[k] = true end end"""
 
 
 def map_wow():
-    """A logged-in client with every layer that has a switch on, as before 3.9.0."""
+    """A logged-in client with every layer that has a switch on, as before 3.9.0 (the Atlas view closed)."""
     wow = Wow().login()
     wow.run(LAYERS_ON)
     return wow
@@ -6603,8 +6605,9 @@ class LayerSplit(unittest.TestCase):
 
 class MapReset39(unittest.TestCase):
     """3.9.0 (Joe 2026-12-17): every account's map layers come back to the new
-    defaults once on the upgrade; the Atlas has no switch until 3.10; allies'
-    kills and deaths are named with the guild's."""
+    defaults once on the upgrade; allies' kills and deaths are named with the
+    guild's. The Atlas had no switch in 3.9; 3.10 gives it back, still off
+    until you open it."""
 
     ON = ("battle", "spirits", "marks", "guildMarks", "sightings", "guildSights", "replay")
     OFF = ("atlas", "recent", "runs", "flights")
@@ -6654,23 +6657,27 @@ class MapReset39(unittest.TestCase):
         self.assertIs(wow.eval("ns.cfg.layers.spirits"), False)
         self.assertIs(wow.eval("ns.cfg.guildHaze"), False)
 
-    def test_the_atlas_stays_off_at_every_load(self):
+    def test_the_atlas_keeps_your_choice_at_every_load(self):
+        # 3.10: no layer is hidden any more; 3.9 kept the Atlas off at every load
         wow = self.upgraded()
+        self.assertEqual(wow.eval("next(ns.C.LAYER_HIDDEN) or false"), False)
         wow.run("ns.cfg.layers.atlas = true")
         wow.login()
-        self.assertIs(wow.eval("ns.cfg.layers.atlas"), False)
+        self.assertIs(wow.eval("ns.cfg.layers.atlas"), True)
 
-    def test_the_atlas_has_no_switch(self):
+    def test_the_atlas_has_its_switch_back(self):
         wow = Wow().login()
+        self.assertIs(wow.eval("ns.cfg.layers.atlas"), False, "off until you open it")
         keys = wow.eval("""(function() local t = {}
             for _, it in ipairs(ns.LayerItems()) do t[#t + 1] = it.key or "" end
             return table.concat(t, ",") end)()""").split(",")
-        self.assertNotIn("atlas", keys)
-        self.assertIn("recent", keys)
+        self.assertIn("atlas", keys)
+        self.assertEqual(keys.index("atlas"), keys.index("guildHaze") + 1, "after the haze, as in Settings")
         for name in ("atlas", "roads", "travels"):
             with self.subTest(command=name):
+                wow.run("ns.cfg.layers.atlas = false")
                 wow.run(f'SlashCmdList.WARPATH("layer {name} on")')
-                self.assertIs(wow.eval("ns.cfg.layers.atlas"), False)
+                self.assertIs(wow.eval("ns.cfg.layers.atlas"), True)
 
     def test_allies_are_named_with_the_guild(self):
         wow = Wow().login()
@@ -6683,6 +6690,49 @@ class MapReset39(unittest.TestCase):
         self.assertIn("with guildmates' and allies' sightings", texts)
         self.assertIn("with guildmates' and allies' fighting", texts)
         self.assertEqual(wow.eval("ns.C.LAYER_LABELS.guildSights"), "Guildmates' and allies' sightings")
+
+
+class AtlasLeavesTheTrail(unittest.TestCase):
+    """3.10: turning the Atlas on adds its own roads, names and cards and
+    changes nothing already drawn: today's trail, its dashes and arrows, the
+    pins and the haze stay exactly as they were (its knock-outs cut only its
+    own road ink)."""
+
+    def prims(self, wow):
+        from render import COLLECT
+        wow.eval("ns.Redraw()")
+        return [p for p in wow.run(COLLECT).split("\n") if p]
+
+    def check(self, wow):
+        from collections import Counter
+        off = self.prims(wow)
+        self.assertTrue(any(p.startswith("L") for p in off), "the walk drew a trail")
+        wow.run("ns.cfg.layers.atlas = true")
+        on = self.prims(wow)
+        missing = Counter(off) - Counter(on)
+        self.assertEqual(sum(missing.values()), 0, list(missing)[:5])
+        self.assertGreater(len(on), len(off), "the Atlas drew its own marks")
+        wow.run("ns.cfg.layers.atlas = false")
+        self.assertEqual(self.prims(wow), off, "closing the Atlas puts the map back as it was")
+
+    def test_a_straight_walk(self):
+        wow = map_wow()
+        wow.run("ns.cfg.share = true; ns.cfg.shown = true; WorldMapFrame.__shown = true; __H.mapShown = 1448")
+        for i in range(40):
+            wow.H.player.x = 0.30 + i * 0.005
+            wow.advance(1)
+        self.check(wow)
+
+    def test_a_bend_that_turns_to_dashes(self):
+        import math
+        wow = map_wow()
+        wow.run("ns.cfg.shown = true; WorldMapFrame.__shown = true; __H.mapShown = 1448")
+        for i in range(120):
+            a = i / 120 * math.pi
+            wow.H.player.x, wow.H.player.y = 0.45 + 0.08 * math.cos(a), 0.45 + 0.08 * math.sin(a)
+            wow.advance(1)
+        wow.advance(900)   # old enough to be dashes and arrows
+        self.check(wow)
 
 
 class SharingOff(unittest.TestCase):
@@ -6823,10 +6873,12 @@ class SettingsGreying(unittest.TestCase):
             with self.subTest(row=path):
                 self.assertFalse(self.row_on(wow, path))
 
-    def test_the_atlas_has_no_row(self):
+    def test_the_atlas_has_its_row_back(self):
+        # 3.10: hidden in 3.9, back with the redone Atlas; off until you open it
         wow = self.opened()
-        self.assertIsNone(wow.eval(f"""(function() {SettingsTab.FIND}
+        self.assertTrue(wow.eval(f"""(function() {SettingsTab.FIND}
             return Find("Atlas of your travels") and 1 or nil end)()"""))
+        self.assertTrue(self.row_on(wow, "layers.atlas"), "a top-level layer row never greys")
         self.assertTrue(wow.eval(f"""(function() {SettingsTab.FIND}
             return Find("Today's trail") and 1 or nil end)()"""))
 
@@ -7065,12 +7117,14 @@ class SettingsPage(unittest.TestCase):
         sy = self.rec(sub + ".label")["baseline"]
         self.near(sy, ly + 25 - 2, "sub row: 25 on, lifted 2")
         self.near(self.rec(sub + ".label")["box"][0], x0 + 26 + 24, "sub label 24 after its box")
-        trail = self.rec(self.item("map", 5) + ".cb.label")["baseline"]
-        # 3.9.0: the Atlas row is hidden until 3.10, so the trail follows the haze's sub row
-        self.near(trail, sy + 23, "Today's trail after the haze's sub row (a sub row steps from its lifted line)")
+        # 3.10: the Atlas row is back (hidden in 3.9), after the haze's sub row
+        atlas = self.rec(self.item("map", 5) + ".cb.label")["baseline"]
+        self.near(atlas, sy + 23, "Atlas of your travels after the haze's sub row (a sub row steps from its lifted line)")
+        trail = self.rec(self.item("map", 6) + ".cb.label")["baseline"]
+        self.near(trail, atlas + 25, "Today's trail after the Atlas")
         # kept for: plaques (sett.py sub_plaques): 18 tall, one width, 4 apart,
         # after a 72 px label column
-        kept = self.item("map", 6)
+        kept = self.item("map", 7)
         self.near(self.rec(kept + ".grp.label")["baseline"], trail + 25, "kept for under Today's trail")
         self.near(self.rec(kept + ".grp.label")["box"][0], x0 + 26, "kept for indented")
         boxes = [self.wow.eval(f"(function() local b = {kept}.grp.buttons[{i}].box return b[1]..','..b[2]..','..b[3]..','..b[4] end)()")
@@ -7084,8 +7138,8 @@ class SettingsPage(unittest.TestCase):
             self.near(b_[0] - a_[2], 8, "3.9.0: buttons 8 apart")
         self.assertLessEqual(boxes[-1][2], x1, "inside the column")
         self.assertTrue(self.wow.eval(f"{kept}.grp.buttons[1]:GetObjectType() == 'CheckButton'"), "a button, bound as a radio")
-        self.near(self.rec(self.item("map", 7) + ".cb.label")["baseline"], trail + 25 + 23, "Corpse runs after kept for")
-        icons = self.rec(self.item("map", 16) + ".label")["baseline"]
+        self.near(self.rec(self.item("map", 8) + ".cb.label")["baseline"], trail + 25 + 23, "Corpse runs after kept for")
+        icons = self.rec(self.item("map", 17) + ".label")["baseline"]
         self.near(self.wow.eval("ns.Settings.Bottom('map')"), icons + 30, "Map ends 30 below Map icon size", 0.5)
         self.assertLessEqual(self.wow.eval("ns.Settings.Bottom('map')"), 654, "inside the frame")
 
@@ -7093,7 +7147,7 @@ class SettingsPage(unittest.TestCase):
         # 3.9.0 (Joe, test11: "tabs don't free float"; then: unchosen "off"
         # or greyed): a choice is the game's button; the chosen one the plain
         # red button, the others in the game's disabled art, red again on hover
-        kept = self.item("map", 6)
+        kept = self.item("map", 7)
         self.wow.run("ns.cfg.layers.recent = true ns.cfg.trailMin = 720 ns.Settings.Refresh()")
         chosen = [i for i in range(1, 7) if self.wow.eval(f"{kept}.grp.buttons[{i}]:GetChecked()")]
         self.assertEqual(len(chosen), 1)
@@ -7161,7 +7215,7 @@ class SettingsPage(unittest.TestCase):
                 self.assertLess(right, 0)
                 self.near(box[2] - right * 1.2, lab[2], "click area reaches the label's end")
         # a plaque's label sits inside the plaque, which is its click area
-        b = self.item("map", 6) + ".grp.buttons[5]"
+        b = self.item("map", 7) + ".grp.buttons[5]"
         box = [self.wow.eval(f"{b}.box[{i}]") for i in range(1, 5)]
         ink = self.rec(b + ".text2")["ink"]
         self.assertTrue(box[0] <= ink[0] and ink[2] <= box[2] and box[1] <= ink[1] and ink[3] <= box[3] + 1, (box, ink))

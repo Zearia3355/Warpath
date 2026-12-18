@@ -11,7 +11,7 @@
 --     battle     where fighting happens: your kills and PvP deaths, plus your
 --                guildmates' (theirs count for less, and never more than
 --                yours). One red that deepens with use. Sightings don't count.
---     atlas      (3.9.0, hidden until 3.10: no switch, always off) your travel etched in ink:
+--     atlas      (3.10: redone; off until you open it) your travel etched in ink:
 --                stretches you travel THROUGH, darker with use, the dungeons
 --                you run, the lands you travel most; the rest steps aside.
 --                It replaced the gilt roads (still recorded, as before).
@@ -199,9 +199,9 @@ local C = {
     -- and flights start off; the Atlas is a view you open)
     LAYER_OFF = { atlas = true, recent = true, runs = true, flights = true },
     -- 3.9.0 (Joe 2026-12-17): layers with no switch anywhere (map menu,
-    -- Settings, /warpath layer), kept off at every load. The Atlas is
-    -- redone in 3.10; its code stays.
-    LAYER_HIDDEN = { atlas = true },
+    -- Settings, /warpath layer), kept off at every load. 3.10: none; the
+    -- redone Atlas has its switch back (off until you open it, LAYER_OFF).
+    LAYER_HIDDEN = {},
     -- 3.9.0: map layer settings come back to these once (Events.lua)
     MAP_RESET = "3.9",
     -- 3.8.3: "announce" replaces quiet mode and the big-text switch;
