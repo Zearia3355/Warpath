@@ -520,6 +520,7 @@ local function LayCard(c, x0, x1, label, e, word, lines, sub, extra)
     for _, t in ipairs({ c.medal, c.word, c.lines[1], c.lines[2] }) do t:SetShown(on) end
     if not on then
         c.tile:Hide() c.names[1]:Hide() c.names[2]:Hide() c.count:Set(nil, -999, -999) c.count.dash:Hide() c.hot:Hide()
+        Book.HoverName(c.names[1].name, nil) Book.HoverName(c.names[2].name, nil)
         Put(c.none, cx, y0 + d.name - 20, "m")
         return
     end
@@ -537,13 +538,20 @@ local function LayCard(c, x0, x1, label, e, word, lines, sub, extra)
     -- level and guild faded under it; a card with a one-line name beside a
     -- taller one keeps its lines centred in the same room
     local ny = y0 + d.name + math.floor((extra - (#lines + #sub - 2) * d.lh) / 2)
+    -- a name in class ink can be hovered (style guide 1c), each of its lines; the card keeps its own
+    -- highlight and click under it
+    local known = e.c and e.c ~= "unknown"
+    local who = known and Book.WhoIs(LG.Name(e.f) or e.n or "Unknown", e.c,
+        { key = e.f, level = type(e.lv) == "number" and e.lv > 0 and e.lv or nil, race = e.ra, guild = e.gu }) or nil
     for i = 1, 2 do
         local n, t = c.names[i], lines[i]
         if t then
             local w = Book.Measure("friz", d.namePx, t)
-            n:Set(t, e.c ~= "unknown" and e.c or nil, nil, math.floor(cx - w / 2), ny + (i - 1) * d.lh)
+            n:Set(t, known and e.c or nil, nil, math.floor(cx - w / 2), ny + (i - 1) * d.lh)
+            Book.HoverName(n.name, who, c.hot)
         else
             n:Hide()
+            Book.HoverName(n.name, nil)
         end
     end
     for i = 1, 2 do

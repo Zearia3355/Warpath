@@ -597,6 +597,7 @@ local function LayTitlePage()
     local class = Book.ClassOf and Book.ClassOf(myName) or (UnitClass and select(2, UnitClass("player")))
     Set(P.tpName, Book.Inked(me, class))
     Put(P.tpName, G.CX, g.name.y, "m")
+    Book.HoverInked(P.tpName)                                   -- every class-inked name is hoverable
     Set(P.tpBeing, "being an account of the war as it was fought")
     Put(P.tpBeing, G.CX, g.being.y, "m")
     local t0 = FirstMark()

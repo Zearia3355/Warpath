@@ -11,7 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 MUTANTS = [
-    ("fights aren't held", "Hold(e.deed and Hold1(e) or HOLD[e.kind] * brisk, max(t, e.t))", "Hold(e.deed and Hold1(e) or 0, max(t, e.t))"),
+    ("fights aren't held", "local held = e.deed and Hold1(e) or HOLD[e.kind] * brisk", "local held = e.deed and Hold1(e) or 0"),
     ("many fights drag", "min(1, 14 / max(1, #ev)) ^ 0.6", "1"),
     ("waiting isn't skipped", "elseif h.gap > 240 and not CITY[b.z] then", "elseif false then"),
     ("towers are unknown", "{ zeppelin = TOWERS, boat = DOCKS }", "{ boat = DOCKS }"),
@@ -19,7 +19,7 @@ MUTANTS = [
     ("no graveyard flight", 'elseif b.k == "g" and Dist(A, B) > 80 then', "elseif false then"),
     ("the camera isn't smoothed", "X, Y = Blur(X, 0.7, cuts), Blur(Y, 0.7, cuts)", ""),
     ("a teleport isn't a cut", "for _, j in ipairs(jumps) do if u >= j then c = c + 1 end end", ""),
-    ("a stay leaves the zone", "local stay = S.stay and Plan.Rect(S.stay)", "local stay = nil"),
+    ("a stay leaves the zone", "local stay = S.stay and Plan.Rect(S.stay)\n    local at, lk", "local stay = nil\n    local at, lk"),
     ("fights are no closer", "* 1.7 + 1150", "* 1.7 + 6000"),
     ("names don't move up", "for i, o in ipairs(list) do if o == v then table.remove(list, i) break end end", "goto_ = nil"),
 ]

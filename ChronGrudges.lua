@@ -1295,9 +1295,10 @@ local function LayPlate(r, item)
     local split = mine ~= theirs and SIDE_CELL[mine] and SIDE_CELL[theirs]
     local _, myClass = UnitClass("player")
     local side = {
-        { name = Me(), class = myClass, ink = WON, side = split and mine, cell = split and SIDE_CELL[mine] or SIDE_CELL.rubric, n = kills, mark = GP.won },
+        { name = Me(), class = myClass, ink = WON, side = split and mine, cell = split and SIDE_CELL[mine] or SIDE_CELL.rubric, n = kills, mark = GP.won,
+            who = Book.WhoIs(Me(), myClass) },
         { name = ns.DisplayName(item.full), class = r.class, ink = LOST, side = split and theirs, cell = split and SIDE_CELL[theirs] or SIDE_CELL.ink,
-            n = deaths, mark = GP.lost } }
+            n = deaths, mark = GP.lost, who = r.class and Book.WhoIs((ns.DisplayName(item.full) or ""):match("^%S+") or item.full, r.class, { key = item.full }) } }
     for k, sd in ipairs(side) do
         local o, s = h.pans[k], k == 1 and -1 or 1
         local x = cx + s * g.arm * math.cos(a)
@@ -1316,6 +1317,7 @@ local function LayPlate(r, item)
         Cell(o.patch, { g.patchStep * sd.cell, #lines == 1 and 160 or 200, g.patchW + 4, ph + 4 }, false, "grudge-banners")
         local py = top + g.mid - ph / 2
         Book.Box(o.patch, x - g.patchW / 2 - 1, py - 1, x + g.patchW / 2 + 3, py + ph + 3)
+        local cr0 = Book.GameColor(sd.class)
         for j = 1, 2 do
             local fs = o.names[j]
             fs:SetShown(not own and lines[j] ~= nil)
@@ -1326,6 +1328,8 @@ local function LayPlate(r, item)
                 Book.Shadow(fs)
                 Put(fs, x, top + g.nameDy + (#lines == 1 and g.mid or g.name2[j]), "m")
             end
+            -- a name in class ink can be hovered (style guide 1c): each of its lines, the realm's too
+            Book.HoverName(fs, (lines[j] and cr0 ~= nil) and sd.who or nil)
         end
         -- one device on the banner's axis: the mark over the numeral, a ruled line each side of the mark,
         -- set in the cloth between the panel and the swallowtail (the numeral 12 px over the notch's apex)

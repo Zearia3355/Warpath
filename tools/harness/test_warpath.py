@@ -5486,7 +5486,12 @@ class GrudgesScales(unittest.TestCase):
                 if len(got) == 2 and got[0].endswith("-"):
                     self.assertEqual(got[0][:-1] + got[1], name.split(" ")[0], "a hyphen break keeps the whole name")
                     self.assertGreaterEqual(len(got[1]), 2, "no lone letter on the second line")
-        self.assertEqual(lines("Savage Druiduser"), ["Savage", "Druiduser"])
+        # two words break at the space; a second word wider than the patch's room is left off (the page title
+        # carries it). "Druiduser" sits within a pixel of the room (66): 65 kerned (Pillow with raqm, the
+        # sandbox), 67 unkerned (Joe's PC), so the pin follows the measure rather than the machine.
+        self.assertEqual(lines("Savage Druid"), ["Savage", "Druid"])
+        self.assertEqual(lines("Savage Druiduser"), ["Savage", "Druiduser"] if width("Druiduser") <= W else ["Savage"])
+        self.assertEqual(lines("Savage Wwwwwwwwwwww"), ["Savage"])
         self.assertEqual(lines("Lethality"), ["Lethality"])
         # a hyphen where a reader would put it, not wherever the longest head fits (Wreckles- / s)
         self.assertEqual(lines("Wreckless Dawnmere"), ["Wreck-", "less"])
