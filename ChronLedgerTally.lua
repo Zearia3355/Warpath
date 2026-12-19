@@ -21,9 +21,16 @@ local G = {
     -- on the page-top rule (Book.TOP): 14 px lower with the title (rows keep
     -- the book's 19 px rhythm, art director)
     kicker = { y = 168, px = 12, rules = 40 },
-    great = { y = 219, px = 46, cap = 240, capPx = 11, rule = { 190, 245 } },
-    rows = { x0 = 106, x1 = 486, y = 266, step = 19, gap = 6, lpx = 16, vpx = 18, groups = { 3, 1, 4, 3 } },
-    tiers = { after = 27, how = 14, medal = 34, name = 62, lh = 12, namePx = 13, next = 81, x0 = 96, x1 = 498 },   -- 81 (was 87): the streaks keep their room over the footer, rows at 19
+    great = { y = 219, px = 46, cap = 240, capPx = 11, rule = { 190, 257 } },
+    -- 3.10 "this month" (stat keeper 3B): a small line under each caption,
+    -- an arrow against the month before (green your way, rubric not). Room
+    -- for it: the rows 8 px down (the figures stay: the account view's
+    -- kicker takes two lines), taken back from the group gaps (6 -> 5), the
+    -- air over the multi-kills (27 -> 25) and their medals' air under the
+    -- heading (34 -> 31), so the streaks end where they did
+    lately = { y = 253, px = 11, tri = 9, gap = 4, space = 4 },
+    rows = { x0 = 106, x1 = 486, y = 274, step = 19, gap = 5, lpx = 16, vpx = 18, groups = { 3, 1, 4, 3 } },
+    tiers = { after = 25, how = 14, medal = 31, name = 59, lh = 12, namePx = 13, next = 78, x0 = 96, x1 = 498 },   -- 81 (was 87): the streaks keep their room over the footer, rows at 19
     -- the streaks' grid: three columns, medal centres `first` and
     -- `first + pitch` below the sub-heading, names `gap` px right of a medal
     grid = { cols = 3, first = 28, pitch = 30, gap = 7 },
@@ -74,6 +81,60 @@ end
 
 local P
 
+-- "Went your way" green and rubric (style guide 9.5: BG.GOOD / rubric).
+local GOOD, BAD = { 34, 80, 26 }, RUBRIC
+
+-- A small filled triangle from 1 px rows, pointing up or down (the
+-- Chevron's way: too small for a texture to beat).
+local Tri = {}
+Tri.__index = Tri
+local function NewTri(parent)
+    local t = setmetatable({ rows = {} }, Tri)
+    for i = 1, 5 do t.rows[i] = Book.Solid(parent, "ARTWORK", GOOD, 1) end
+    return t
+end
+-- x: left edge, y: the baseline of the text it sits beside; 9 wide, 5 tall
+-- (rows 9, 7, 5, 3, 1), centred on the small figures' x-height
+function Tri:Set(up, col, x, y)
+    local r, g, b = Book.RGB(col)
+    for k = 0, 4 do
+        local t = self.rows[k + 1]
+        t:SetColorTexture(r, g, b, 1)
+        local row = up and (y - 1 - k) or (y - 5 + k)
+        Book.Box(t, x + k, row - 1, x + 9 - k, row)
+        t:Show()
+    end
+end
+function Tri:Hide() for _, t in ipairs(self.rows) do t:Hide() end end
+
+local function Late(L)
+    return { tri = NewTri(L), fig = Str(L, "friz", G.lately.px, INK), rest = Str(L, "friz", G.lately.px, Book.FADED2) }
+end
+
+-- Lay a "12 this month" (arrow first when there's a month to compare), with
+-- its centre at cx ("m") or its right edge at cx ("r"). Returns its left edge.
+local function LayLate(o, figure, cmp, good, cx, y, align)
+    local g = G.lately
+    Set(o.fig, figure)
+    Set(o.rest, "this month")
+    local col = cmp and (good and GOOD or BAD) or Book.FADED2
+    Book.Color(o.fig, col)
+    local tw = cmp and (g.tri + g.gap) or 0
+    local w = tw + Wpx(o.fig) + g.space + Wpx(o.rest)
+    local x = align == "r" and (cx - w) or (cx - w / 2)
+    x = math.floor(x + 0.5)
+    if cmp then o.tri:Set(cmp > 0, col, x, y) else o.tri:Hide() end
+    Put(o.fig, x + tw, y, "l")
+    Put(o.rest, x + tw + Wpx(o.fig) + g.space, y, "l")
+    o.fig:Show() o.rest:Show()
+    return x, w
+end
+
+local function KD(m)
+    if m.d > 0 then return m.k / m.d end
+    return nil
+end
+
 local function Tiers(F, n)
     local cols = {}
     for i = 1, n do
@@ -119,10 +180,24 @@ local function Build(F)
             Book.Rect(L, "ARTWORK", RUBRIC, 0.35, x, G.great.rule[1], x + 1, G.great.rule[2])
         end
     end
+    P.late, P.lateHot = {}, {}
+    local function LateTip(self)
+        if not self.lines then return false end
+        for k, l in ipairs(self.lines) do
+            if k == 1 then LG.Tip(l) else LG.Tip(l, 0.8, 0.8, 0.8) end
+        end
+    end
+    for i = 1, 3 do
+        P.late[i] = Late(L)
+        P.lateHot[i] = LG.Hot(L, LateTip)
+    end
     P.rows, P.rowHot = {}, {}
     for i = 1, 11 do
         P.rows[i] = LG.Row(L, G.rows.lpx, G.rows.vpx)
-        P.rowHot[i] = LG.Hot(L, function(self) LG.Tip(self.label) LG.Tip(self.def, 0.8, 0.8, 0.8, true) end)
+        P.rowHot[i] = LG.Hot(L, function(self)
+            LG.Tip(self.label) LG.Tip(self.def, 0.8, 0.8, 0.8, true)
+            for _, l in ipairs(self.more or {}) do LG.Tip(l, 0.8, 0.8, 0.8) end
+        end)
     end
     P.multiHead, P.streakHead = TierHead(L), TierHead(L)
     P.multi, P.streaks = Tiers(F, #MULTI), Tiers(F, #STREAKS)
@@ -242,11 +317,29 @@ local function LayTally(ctx)
     P.kicker:Set((ctx.war or ("The war of " .. ctx.who)) .. since, CX, G.kicker.y, G.kicker.rules, L0, LR + 4)
     local third = (LR - L0) / 3
     local figs = { { t.kills, Faction(ctx) .. " slain" }, { t.deaths, "times fallen" }, { t.best, "best streak" } }
+    -- this month against the month before, to the same day; no arrow in the
+    -- first month there is (nothing before it to hold it against)
+    local late = ns.Ledger.Lately(s.calendar)
+    local cmpOn = s.first ~= nil and s.first < late.curStart
+    local month, before = ns.MonthName(late.month), ns.MonthName(late.prevMonth)
+    local keys = { { "k", "slain", 1 }, { "d", "fallen", -1 }, { "best", "best streak", 1 } }
     for i, f in ipairs(figs) do
         local cx = L0 + third * (i - 1) + third / 2
         Set(P.great[i], tostring(f[1]))
         Put(P.great[i], cx, G.great.y, "m")
         P.caps[i]:Set(f[2]:upper(), cx, G.great.cap, "m")
+        local key, noun, sense = keys[i][1], keys[i][2], keys[i][3]
+        local a, b = late.cur[key], late.prev[key]
+        local cmp = cmpOn and a ~= b and (a > b and 1 or -1) or nil
+        local x, w = LayLate(P.late[i], tostring(a), cmp, cmp and cmp * sense > 0, cx, G.lately.y, "m")
+        local hot = P.lateHot[i]
+        local function Say(n) return key == "best" and (n > 0 and ("best streak " .. n) or "no streak") or (n .. " " .. noun) end
+        hot.lines = { month .. " so far: " .. Say(a) }
+        if cmpOn then
+            hot.lines[2] = before .. " 1-" .. math.min(late.day, 31) .. ": " .. Say(b)
+            hot.lines[3] = "All of " .. before .. ": " .. Say(late.whole[key])
+        end
+        Book.Box(hot, x - 2, G.lately.y - 11, x + w + 2, G.lately.y + 3)
     end
     local r = G.rows
     local y, i, shown, lastGroup = r.y, 0, 0, nil
@@ -264,7 +357,16 @@ local function LayTally(ctx)
                 local value = row[2] or row[5] or (row[4] and "none yet" or "none")
                 P.rows[i]:Set(row[1], value, r.x0, r.x1, y, row[2] == nil)
                 local hot = P.rowHot[i]
-                hot.label, hot.def = row[1], row[3]
+                hot.label, hot.def, hot.more = row[1], row[3], nil
+                -- the kill-death ratio's month is in its hover only (art
+                -- director: two ratios on one row read as one going down)
+                if row[6] == "kd" then
+                    local a, b = KD(late.cur), KD(late.prev)
+                    hot.more = { month .. " so far: " .. (a and ("%.2f"):format(a) or (late.cur.k > 0 and "no deaths" or "none")) }
+                    if cmpOn then
+                        hot.more[2] = before .. " 1-" .. late.day .. ": " .. (b and ("%.2f"):format(b) or "none")
+                    end
+                end
                 Book.Box(hot, r.x0, y - 15, r.x1, y + 4)
                 y = y + r.step
             else

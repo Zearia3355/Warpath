@@ -131,6 +131,7 @@ Positions are render pixels on the 1092 × 748 book, the frame of the Campaigns 
   | 27 | TIMES FALLEN | PvP deaths, lifetime | `db.deaths` |
   | 6 | BEST STREAK | most kills without a PvP death | `db.bestStreak` |
 
+- **This month (3.10, stat keeper item 3, Joe's sketch B):** under each caption, Friz 11 at y 253: "{N} this month" (kills, PvP deaths, best streak reached), from `s.calendar` (`Ledger.Lately`). A 9×5 px arrow before it, against last month **up to the same day**. The arrow and the figure are BG.GOOD green when the month went your way (more slain, fewer fallen, a longer streak) and rubric when it didn't. There's no arrow when the two months are equal, or in the war's first month (the figure is in faded ink then). Hover: this month so far, last month to the same day, and all of last month. The kill-death ratio's month is in its row's hover only (art director: two ratios on one row read as one going down). Rows from y 274 and group gaps of 5 make the room; the medals keep their places.
 - **Rows:** reckoning rows from x 106 to 486, from y 266, 21 apart. Label Friz 16; value 18.
 
   | Row | Lethality | Definition | Source |

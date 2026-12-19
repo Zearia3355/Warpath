@@ -200,6 +200,7 @@ local function Death(A, e, who, row)
     end
     local day = Ledger.CalDay(s, t)
     day.d = day.d + 1
+    if n > (day.best or 0) then day.best = n end   -- a circle knows a streak when a death ends it
     if e.map then day.zones[e.map] = true end
     Add(s.slew, p and p.class or "unknown")
     local f = p and p.name

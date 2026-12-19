@@ -7651,6 +7651,38 @@ class Ledger(unittest.TestCase):
             f"(function() local ms = WarpathDB.maps[1448].marks local m = ms[#ms] return m and m.{field} end)()")
 
     # -- recordings ------------------------------------------------------------
+    def test_this_month_counts_against_last_month_to_the_same_day(self):
+        # 3.10 (stat keeper 3B): the Tally's "this month" sums s.calendar's days this month, and holds them
+        # against the month before only up to the same day, so early in a month isn't always red
+        w = self.wow
+        w.run("""__L = ns.Ledger.Lately({
+            ['2026-12-02'] = { k = 3, d = 1, best = 2 }, ['2026-12-18'] = { k = 4, d = 2 },
+            ['2026-11-05'] = { k = 2, d = 2, best = 5 }, ['2026-11-18'] = { k = 1, d = 0 },
+            ['2026-11-19'] = { k = 9, d = 9, best = 9 }, ['2026-10-30'] = { k = 50, d = 50, best = 50 },
+        }, time({ year = 2026, month = 12, day = 18, hour = 21 }))""")
+        got = lambda k: w.eval(f"__L.{k}")
+        self.assertEqual((got("cur.k"), got("cur.d"), got("cur.best")), (7, 3, 2))
+        self.assertEqual((got("prev.k"), got("prev.d"), got("prev.best")), (3, 2, 5), "November 1-18 only")
+        self.assertEqual((got("whole.k"), got("whole.d"), got("whole.best")), (12, 11, 9), "all of November")
+        self.assertEqual((got("day"), got("month"), got("prevMonth")), (18, 12, 11))
+        # January holds against December of the year before
+        w.run("__L = ns.Ledger.Lately({ ['2026-12-03'] = { k = 4, d = 0 } }, time({ year = 2027, month = 1, day = 5, hour = 9 }))")
+        self.assertEqual((got("prev.k"), got("prevMonth")), (4, 12))
+
+    def test_a_kill_marks_its_day_with_the_streak_reached(self):
+        # 3.10: s.calendar's day keeps the best streak reached that day (the Tally's month best streak),
+        # and the account view keeps the higher of two characters' days
+        w = self.wow
+        for _ in range(3):
+            self.kill()
+        day = w.eval("date('%Y-%m-%d', time())")
+        self.assertEqual(w.eval(f"ns.Ledger.Stats(WarpathDB, WarpathGlobal).calendar[{lua_str(day)}].best"), 3)
+        w.run(f"""WarpathGlobal.chars = {{
+            ['A-R'] = {{ stats = {{ tally = {{}}, calendar = {{ [{lua_str(day)}] = {{ k = 1, d = 0, best = 4, zones = {{}} }} }} }} }},
+            ['B-R'] = {{ stats = {{ tally = {{}}, calendar = {{ [{lua_str(day)}] = {{ k = 2, d = 1, best = 7, zones = {{}} }} }} }} }} }}""")
+        acc = f"ns.Ledger.Account(WarpathGlobal).calendar[{lua_str(day)}]"
+        self.assertEqual((w.eval(acc + ".k"), w.eval(acc + ".best")), (3, 7))
+
     def test_a_flight_is_counted_when_it_starts(self):
         w = self.wow
         w.run("__H.taxi = false; UnitOnTaxi = function() return __H.taxi end")
@@ -8511,6 +8543,39 @@ class LedgerPages(unittest.TestCase):
     def texts(self):
         return [r["text"] for r in self.painter.records if r["kind"] == "text"]
 
+    def test_the_tally_shows_this_month_with_arrows_against_last_month(self):
+        # 3.10 (stat keeper 3B, Joe 22:01Z Dec 18): under each big figure "N this month", its arrow and
+        # figure green when the month went your way, rubric when not; none in a character's first month
+        w = self.wow
+        w.run("""local real = ns.Ledger.Lately
+            ns.Ledger.Lately = function(cal, now) local l = real(cal, now)
+                l.cur, l.prev = { k = 12, d = 10, best = 6 }, { k = 9, d = 7, best = 6 } return l end
+            local S = ns.Ledger.Stats ns.Ledger.Stats = function(...) local s = S(...) s.first = time() - 90 * 86400 return s end
+            ns.ChronLedger.Invalidate()""")
+        self.page(1)
+        P = "ns.ChronLedger.TALLY.P"
+        ev = w.eval
+        self.assertEqual([ev(f"{P}.late[{i}].fig:GetText()") for i in (1, 2, 3)], ["12", "10", "6"])
+        self.assertEqual(ev(f"{P}.late[1].rest:GetText()"), "this month")
+        good, bad = (34, 80, 26), (122, 31, 15)
+        col = lambda i: tuple(round(w.eval(f"select({k}, {P}.late[{i}].fig:GetTextColor())") * 255) for k in (1, 2, 3))
+        self.assertEqual(col(1), good, "more slain: green")
+        self.assertEqual(col(2), bad, "more fallen: rubric")
+        self.assertTrue(ev(f"{P}.late[1].tri.rows[1]:IsShown()") and ev(f"{P}.late[2].tri.rows[1]:IsShown()"))
+        self.assertFalse(ev(f"{P}.late[3].tri.rows[1]:IsShown()"), "the same best streak: no arrow")
+        # clear of the caption above and the first row below (art director: 6 px of air under it)
+        line = self.rec(f"{P}.late[1].rest")["ink"]
+        cap_bottom = ev("ns.ChronLedger.TALLY.great.cap")     # the captions' baseline (capitals: no descenders)
+        row = self.rec(f"{P}.rows[1].label")["ink"]
+        self.assertGreaterEqual(line[1] - cap_bottom, 3, "under the caption")
+        self.assertGreaterEqual(row[1] - line[3], 6, "clear of the first row")
+        # a character whose war began this month has nothing to hold it against
+        w.run("""local S = ns.Ledger.Stats ns.Ledger.Stats = function(...) local s = S(...) s.first = time() - 60 return s end
+            ns.ChronLedger.Invalidate()""")
+        self.page(1)
+        self.assertFalse(ev(f"{P}.late[1].tri.rows[1]:IsShown()"), "first month: no arrow")
+        self.assertEqual(col(1), (62, 44, 24), "first month: the figure in faded ink")
+
     # -- the footer, navigation, the toggle -------------------------------------
     def test_the_footer_lands_where_the_spec_says(self):
         # 3.8.5-test7: the kit's footer row (Book.Footer, chrome round 5)
@@ -8725,7 +8790,8 @@ class LedgerPages(unittest.TestCase):
             self.assertEqual([round(v * 255) for v in ev(f"{{{P}.great[{i}]:GetTextColor()}}").values()][:3],
                              [46, 28, 10], "in ink")
             self.near(self.rec(f"{P}.caps[{i}].letters[1]")["baseline"], 240, "caption")
-        ys = [266, 285, 304, 329, 354, 373, 392, 411, 436, 455, 474]   # page-top rule: 14 lower
+        # page-top rule: 14 lower; 3.10: 8 lower again under the "this month" lines, groups 5 apart
+        ys = [274, 293, 312, 336, 360, 379, 398, 417, 441, 460, 479]
         for i in range(1, 12):
             lab = self.rec(f"{P}.rows[{i}].label")
             self.near(lab["baseline"], ys[i - 1], f"tally row {i}")
@@ -8735,7 +8801,7 @@ class LedgerPages(unittest.TestCase):
             self.assertGreater(dots["box"][0], lab["box"][2], "the dots start after the label")
         self.assertEqual(ev(f"{P}.rows[3].quiet:GetText()"), "none", "a row with no value yet is kept")
         self.near(self.rec(f"{P}.rows[1].value")["box"][2], 486, "tally value right edge")
-        self.near(self.rec(f"{P}.multiHead.sub.caps.letters[1]")["baseline"], 501, "Multi-kills")
+        self.near(self.rec(f"{P}.multiHead.sub.caps.letters[1]")["baseline"], 504, "Multi-kills")   # 3.10: 3 lower, medals kept
         self.near(self.rec(f"{P}.streakHead.sub.caps.letters[1]")["baseline"], 582, "Streaks")
         # a medal reached: a filled disc with its count; not yet: rings only
         won = self.rec(f"{P}.multi[1].medal.fill")

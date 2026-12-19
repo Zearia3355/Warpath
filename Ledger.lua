@@ -31,7 +31,8 @@
 --                n, f }; gap { gap, lv, my, t, map, n, f, c }
 --   s.hours      [0..23] kills by local hour
 --   s.weekdays   [1..7] kills by day of the week, 1 = Monday
---   s.calendar   ["YYYY-MM-DD"] = { k, d (PvP deaths), field (a campaign
+--   s.calendar   ["YYYY-MM-DD"] = { k, d (PvP deaths), best (3.10: the best
+--                streak reached that day, or nil), field (a campaign
 --                spanned the day), zones = { [mapID] = true } }
 --   s.slain      [class token or "unknown"] = kills; s.slew: PvP deaths
 --   s.lands      [mapID] = { kills, deaths, best, foes (different foes),
@@ -286,6 +287,8 @@ local function KillMark(s, m, mapID, land, here, info, times, chains)
     local day = CalDay(s, t)
     day.k = day.k + 1
     day.zones[mapID] = true
+    -- the best streak reached that day (The Tally's "this month", 3.10)
+    if type(m.streak) == "number" and m.streak > (day.best or 0) then day.best = m.streak end
     Add(s.who.levels, Band(m.lv))
     Add(s.who.races, m.ra or "unknown")
     Add(s.who.guilds, m.gu or "none")
@@ -814,6 +817,7 @@ function Ledger.Account(gdb)
                 local o = out.calendar[day]
                 if not o then o = { k = 0, d = 0, zones = {} } out.calendar[day] = o end
                 o.k, o.d, o.field = o.k + (d.k or 0), o.d + (d.d or 0), o.field or d.field
+                if (d.best or 0) > (o.best or 0) then o.best = d.best end
                 for z in pairs(d.zones or {}) do o.zones[z] = true end
             end
             for id, land in pairs(s.lands or {}) do
@@ -878,5 +882,35 @@ end
 Ledger.Empty, Ledger.Finish, Ledger.TopTen, Ledger.Offer, Ledger.Band = Empty, Finish, TopTen, Offer, Band
 Ledger.LocalHour, Ledger.IsLand, Ledger.StreakTier, Ledger.Guild = LocalHour, IsLand, StreakTier, Guild
 Ledger.Hour, Ledger.Weekday, Ledger.Day, Ledger.CalDay = Hour, Weekday, Day, CalDay
+
+-- The Tally's "this month" (3.10, stat keeper review 1, item 3 sketch B):
+-- s.calendar's kills, PvP deaths and best streak this month so far, and the
+-- month before up to the same day (on the 18th, its 1st to 18th), so an
+-- arrow early in a month doesn't hold a few days against a whole month.
+-- -> { cur = { k, d, best }, prev = same, whole = the month before, all of
+-- it, day (today's day of the month), month, prevMonth (1-12) }.
+function Ledger.Lately(cal, now)
+    now = now or time()
+    local today = date("*t", now)
+    local py, pm = today.year, today.month - 1
+    if pm == 0 then py, pm = py - 1, 12 end
+    local curKey, prevKey = ("%04d-%02d-"):format(today.year, today.month), ("%04d-%02d-"):format(py, pm)
+    local function New() return { k = 0, d = 0, best = 0 } end
+    local cur, prev, whole = New(), New(), New()
+    local function Into(o, v)
+        o.k, o.d = o.k + (v.k or 0), o.d + (v.d or 0)
+        if (v.best or 0) > o.best then o.best = v.best end
+    end
+    for key, v in pairs(cal or {}) do
+        local month, day = key:sub(1, 8), tonumber(key:sub(9, 10))
+        if month == curKey then Into(cur, v)
+        elseif month == prevKey then
+            Into(whole, v)
+            if day and day <= today.day then Into(prev, v) end
+        end
+    end
+    return { cur = cur, prev = prev, whole = whole, day = today.day, month = today.month, prevMonth = pm,
+        curStart = time({ year = today.year, month = today.month, day = 1, hour = 0 }) }
+end
 
 ns.Ledger = Ledger
