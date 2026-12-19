@@ -233,5 +233,103 @@ class Limits(unittest.TestCase):
         self.assertEqual(w.eval("#WarpathDB.campaign.path"), 1)
 
 
+def tour_campaign(w, strokes):
+    """A closed-looking campaign with these strokes in its path: each
+    (k, [(x, y, t), ...]) with k None on foot, 'g' ghost, 'f' flight, and an
+    optional third item, its map."""
+    lua = []
+    for s in strokes:
+        k, pts = s[0], s[1]
+        m = s[2] if len(s) > 2 else MAP
+        flat = ",".join(f"{x},{y}" for x, y, _ in pts)
+        ts = ",".join(str(t - pts[0][2]) for _, _, t in pts)  # from the stroke's start, as Record keeps them
+        lua.append(f"do local s = {{ {flat}, ts = {{ {ts} }}, t = C + {pts[0][2]}, e = C + {pts[-1][2]}, k = {repr(k) if k else 'nil'} }}"
+                   f" p[#p + 1] = ns.Path.Pack(s, {m}, C) end")
+    w.run("C = time() - 20000; local p = { v = ns.Path.VERSION }; " + "\n".join(lua)
+          + "; TOURC = { start = C, stop = C + 19000, path = p }")
+
+
+def tour(w):
+    """(line, [(map, k, t, e, [(x, y), ...], land), ...]) for TOURC."""
+    line = w.eval("ns.Path.Tour(TOURC)")
+    flat = w.run("""
+        local o = {}
+        for _, s in ipairs(ns.Path.ReadTour(ns.Path.Tour(TOURC), TOURC.start) or {}) do
+            o[#o + 1] = table.concat({ s.map, s.k or "-", s.t - TOURC.start, s.e - TOURC.start, table.concat(s.pts, ","),
+                s.land and (s.land.map .. "," .. s.land.x .. "," .. s.land.y) or "" }, ";")
+        end
+        return table.concat(o, "\\n")""")
+    out = []
+    for row in filter(None, (flat or "").split("\n")):
+        m, k, t, e, p, land = row.split(";")
+        v = [float(x) for x in p.split(",")]
+        out.append((int(m), k, float(t), float(e), list(zip(v[0::2], v[1::2])),
+                    tuple(float(x) for x in land.split(",")) if land else None))
+    return line, out
+
+
+def wiggle(n, t0=0, x0=0.2, y=0.5, step=0.002, amp=0.004):
+    """A walk east with small side steps (under the tour's 60 yd) every point."""
+    return [(x0 + i * step, y + (amp if i % 2 else 0), t0 + i * 2) for i in range(n)]
+
+
+class TourLine(unittest.TestCase):
+    """3.10.1: the thinned line each campaign keeps for good, for the world tour."""
+
+    def test_a_walk_keeps_its_shape_in_far_fewer_points(self):
+        w = boot()
+        pts = wiggle(150) + [(0.5, 0.5 - i * 0.002, 300 + i * 2) for i in range(1, 100)]
+        tour_campaign(w, [(None, pts)])
+        line, got = tour(w)
+        self.assertEqual(len(got), 1)
+        m, k, t, e, xy, _ = got[0]
+        self.assertEqual((m, k, t, e), (MAP, "-", 0, pts[-1][2]))
+        self.assertLess(len(xy), 8, "the side steps are under the tolerance")
+        self.assertLess(off_line((0.5, 0.5), [(x, y, 0) for x, y in xy]), 60 / 4000, "the corner, within the tolerance")
+        self.assertLess(off_line((0.5, 0.31), [(x, y, 0) for x, y in xy]), 0.001)
+        self.assertLess(len(line), 60)
+
+    def test_ghost_runs_go_and_a_flight_keeps_only_its_ends(self):
+        w = boot()
+        tour_campaign(w, [
+            (None, wiggle(20)),
+            ("g", [(0.3, 0.3, 100), (0.35, 0.35, 160)]),
+            ("f", [(0.40, 0.40, 200), (0.45, 0.43, 230), (0.50, 0.50, 260)]),
+            ("f", [(0.10, 0.90, 262), (0.20, 0.80, 300), (0.30, 0.70, 400)], 1447),
+            (None, wiggle(10, t0=500), 1447),
+        ])
+        _, got = tour(w)
+        self.assertEqual([(s[0], s[1]) for s in got], [(MAP, "-"), (MAP, "f"), (1447, "-")])
+        f = got[1]
+        self.assertEqual((f[2], f[3]), (200, 400), "the whole flight, both legs")
+        self.assertEqual(len(f[4]), 1)
+        self.assertAlmostEqual(f[4][0][0], 0.40, places=3)
+        self.assertEqual(f[5][0], 1447)
+        self.assertAlmostEqual(f[5][1], 0.30, places=3)
+        self.assertAlmostEqual(f[5][2], 0.70, places=3)
+        self.assertEqual(got[2][2], 500)
+
+    def test_a_long_night_stays_under_the_cap(self):
+        w = boot()
+        strokes = []
+        for i in range(120):
+            zig = [(0.1 + (j % 7) * 0.1, 0.1 + ((i + j) % 9) * 0.09, i * 150 + j * 10) for j in range(12)]
+            strokes.append((None, zig, MAP if i % 2 else 1447))
+        tour_campaign(w, strokes)
+        line, got = tour(w)
+        self.assertLessEqual(len(line), w.eval("ns.Path.TOUR_CAP"))
+        self.assertGreater(len(got), 2)
+        self.assertEqual(got[0][2], 0, "the first stroke stays")
+        self.assertEqual(got[-1][3], strokes[-1][1][-1][2], "and the last")
+
+    def test_no_way_no_line_and_a_bad_line_reads_as_nothing(self):
+        w = boot()
+        self.assertIsNone(w.eval("ns.Path.Tour({ start = time() })"))
+        tour_campaign(w, [("g", [(0.3, 0.3, 0), (0.4, 0.4, 60)])])
+        self.assertIsNone(w.eval("ns.Path.Tour(TOURC)"))
+        for bad in ("9.123", "1.zz|", "1." + "0" * 3, "", "1.!"):
+            self.assertIsNone(w.eval(f"ns.Path.ReadTour({bad!r}, 1)"), bad)
+
+
 if __name__ == "__main__":
     unittest.main()

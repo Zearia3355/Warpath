@@ -698,5 +698,64 @@ class FollowUp(unittest.TestCase):
         self.assertEqual((r.lv, r.fish, r.fishLands), (40, None, None))
 
 
+class Tour(unittest.TestCase):
+    """3.10.1: what the world tour (3.11) will need, kept for good: a level at each
+    end of a campaign and a thinned line of its way (Joe 06:20Z / 07:01Z Dec 19)."""
+
+    def test_a_campaign_knows_its_levels_at_both_ends(self):
+        w = new(level=20)
+        self.assertEqual(w.eval("ns.db.campaign.lv0"), 20)
+        w.run("ns.db.campaign.kills = 1; ns.db.campaign.stop = time() - 3 * 3600")
+        w.H.player.level = 23
+        w.run("ns.Campaign.Begin()")
+        self.assertEqual(w.eval("ns.db.campaigns[1].lv0"), 20)
+        self.assertEqual(w.eval("ns.db.campaigns[1].lv1"), 23)
+        self.assertEqual(w.eval("ns.db.campaign.lv0"), 23)
+        w.advance(6)
+        c = w.eval("ns.Life.Camp(ns.Life.Count(ns.db.life.camps))")
+        self.assertEqual((c.lv0, c.lv1, c.kills), (20, 23, 1))
+
+    def test_lines_from_before_have_no_levels_and_still_read(self):
+        w = new()
+        old = w.eval('ns.Life.PackCamp({ start = 1798000000, kills = 3, bestBy = "Papa" })')
+        c = w.eval(f"ns.Life.UnpackCamp({old!r})")
+        self.assertEqual((c.kills, c.bestBy, c.lv0, c.lv1), (3, "Papa", None, None))
+        line = w.eval('ns.Life.PackCamp({ start = 1798000000, kills = 3, lv0 = 12, lv1 = 15 })')
+        self.assertTrue(line.startswith(old.split(",Papa")[0]), "the new fields go on the end")
+        c = w.eval(f"ns.Life.UnpackCamp({line!r})")
+        self.assertEqual((c.kills, c.bestBy, c.lv0, c.lv1), (3, None, 12, 15))
+
+    def test_every_kept_campaign_gets_its_tour_line_a_few_at_a_time(self):
+        w = new()
+        w.run("""
+            for i = 1, 8 do
+                local start = time() - 200000 + i * 10000
+                local s = { 0.2, 0.5, 0.3, 0.5, 0.3, 0.3 + i * 0.01, ts = { 0, 60, 120 }, t = start + 30, e = start + 150 }
+                table.insert(ns.db.campaigns, 1, { start = start, played = 3600, kills = 1,
+                    path = i ~= 4 and { v = ns.Path.VERSION, ns.Path.Pack(s, 1448, start) } or nil })
+            end
+            ns.Life.Camps()""")
+        n = lambda: w.run("local n = 0 for _ in pairs(ns.db.life.tours) do n = n + 1 end return n")
+        self.assertEqual(n(), w.eval("ns.Life.TOURS_A_LOOK"), "not all at once")
+        w.advance(30)
+        self.assertEqual(n(), 8)
+        self.assertEqual(w.eval("ns.db.life.tours[ns.db.campaigns[5].start]"), "", "no way, nothing to draw")
+        self.assertIsNone(w.eval("ns.Life.Tour(ns.db.campaigns[5].start)"))
+        start = w.eval("ns.db.campaigns[1].start")
+        s = w.eval(f"ns.Path.ReadTour(ns.Life.Tour({start}), {start})[1]")
+        self.assertEqual((s.map, s.t - start, s.e - start), (1448, 30, 150))
+        self.assertAlmostEqual(s.pts[6], 0.38, places=3)
+        w.run("table.remove(ns.db.campaigns)")  # db.campaigns lets one go: its line stays
+        w.advance(30)
+        self.assertEqual(n(), 8)
+
+    def test_a_year_of_tour_lines(self):
+        # Joe's pace is about 400 campaigns a year; every line at the 1.5 KB cap is the worst case.
+        w = new()
+        w.run("for i = 1, 400 do ns.db.life.tours[1798000000 + i * 50000] = '1.' .. string.rep('a', ns.Path.TOUR_CAP - 2) end")
+        size = len(serialise(w, "ns.db.life.tours")[0].encode("utf-8"))
+        self.assertLess(size, 650 * 1024)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

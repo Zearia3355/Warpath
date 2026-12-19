@@ -49,7 +49,7 @@ Path.Width = Width
 
 -- Which points of a stroke to keep: the ends, both ends of every pause, and
 -- whatever the line needs to stay within TOL_YD (Douglas-Peucker).
-local function Keep(s, mapID)
+local function Keep(s, mapID, tolYd)
     local n = #s / 2
     local keep, stack = { [1] = true, [n] = true }, {}
     local ts = s.ts
@@ -63,7 +63,7 @@ local function Keep(s, mapID)
         end
     end
     stack[#stack + 1] = { from, n }
-    local tol = (TOL_YD / Width(mapID)) ^ 2
+    local tol = ((tolYd or TOL_YD) / Width(mapID)) ^ 2
     while #stack > 0 do
         local q = table.remove(stack)
         local a, b = q[1], q[2]
@@ -204,6 +204,143 @@ function Path.Backfill()
             end
         end
     end
+end
+
+-- 3.10.1: the tour line, a campaign's way thinned for the world tour (3.11)
+-- and kept for good beside db.life.camps (Life.lua, db.life.tours), after
+-- db.campaigns has let the campaign go. Made once, when the campaign is
+-- summed up: points within TOUR_TOL yards of the line go (the tour never
+-- zooms past a continent), ghost runs go, a flight (all its legs, map to
+-- map) keeps only where it left and where it landed, and each stroke keeps
+-- only when it began and how long it took. Over TOUR_CAP characters it
+-- thins harder, then drops strokes from the middle.
+--   "1.<stroke>.<stroke>..."  "1" is the format. A stroke, in LogPack's
+--   numbers: map (0 = the stroke before's), mode (0 on foot, 2 flight),
+--   seconds since the stroke before ended (the first: since the campaign's
+--   start; signed), length in seconds, then x and y (0-4095) of the first
+--   point. On foot, the change in x and y for each further point; a flight,
+--   the map it landed on (0 = the same) and x and y there.
+Path.TOUR, Path.TOUR_TOL, Path.TOUR_CAP = 1, 60, 1500
+
+local function Head(s, prev, start, e)
+    local gap = floor(s.t - (prev and prev.e or start))
+    return P.U(prev and prev.map == s.map and 0 or s.map) .. P.U(MODES[s.k] or 0) .. P.S(gap) .. P.U(math.max(0, floor(e - s.t)))
+end
+
+local function TourStroke(s, prev, start, tolYd)
+    local p = s.pts
+    local n = #p / 3
+    if s.k == "f" then
+        local land = s.land or s
+        local lp = land.pts
+        return Head(s, prev, start, land.e) .. P.U(Grid(p[1])) .. P.U(Grid(p[2]))
+            .. P.U(land.map == s.map and 0 or land.map) .. P.U(Grid(lp[#lp - 2])) .. P.U(Grid(lp[#lp - 1]))
+    end
+    local xy = {}
+    for i = 1, n do xy[2 * i - 1], xy[2 * i] = p[3 * i - 2], p[3 * i - 1] end
+    local keep = Keep(xy, s.map, tolYd)
+    local out = { Head(s, prev, start, s.e) }
+    local px, py
+    for i = 1, n do
+        if keep[i] then
+            local x, y = Grid(xy[2 * i - 1]), Grid(xy[2 * i])
+            if not px then
+                out[#out + 1] = P.U(x) .. P.U(y)
+            elseif x ~= px or y ~= py then
+                out[#out + 1] = P.S(x - px) .. P.S(y - py)
+            end
+            px, py = x, y
+        end
+    end
+    return concat(out)
+end
+
+-- The campaign's tour line, or nil when it has no way to draw.
+function Path.Tour(c)
+    if not (c and c.start and Path.Has(c)) then return nil end
+    local strokes = {}
+    for _, s in ipairs(Path.Read(c)) do
+        if s.k ~= "g" and #s.pts >= 3 then
+            local last = strokes[#strokes]
+            if s.k == "f" and last and last.k == "f" then
+                last.land = s -- the next leg of the same flight
+            else
+                strokes[#strokes + 1] = s
+            end
+        end
+    end
+    if #strokes == 0 then return nil end
+    for _, s in ipairs(strokes) do if s.land then s.e = s.land.e end end
+    local function Build(list, tol)
+        local parts, prev = {}, nil
+        for i, s in ipairs(list) do
+            local e = s.e
+            if s.land then s.e = s.t end -- Head reads the flight's end from land
+            parts[i] = TourStroke(s, prev, c.start, tol)
+            s.e = e
+            prev = s.land and { map = s.land.map, e = s.e } or s
+        end
+        return Path.TOUR .. "." .. concat(parts, ".")
+    end
+    local tol = Path.TOUR_TOL
+    for _ = 1, 5 do
+        local line = Build(strokes, tol)
+        if #line <= Path.TOUR_CAP then return line end
+        tol = tol * 2
+    end
+    tol = tol / 2
+    while #strokes > 2 do
+        table.remove(strokes, floor(#strokes / 2) + 1)
+        local line = Build(strokes, tol)
+        if #line <= Path.TOUR_CAP then return line end
+    end
+    return nil
+end
+
+-- A tour line back: { { map, k, t, e, pts = { x, y, ... } }, ... } (times
+-- the clock's; a flight has its landing as land = { map, x, y }), or nil if
+-- it's damaged or of a later format.
+function Path.ReadTour(line, start)
+    if type(line) ~= "string" or type(start) ~= "number" then return nil end
+    local v, rest = line:match("^(%w+)%.?(.*)$")
+    if v ~= tostring(Path.TOUR) then return nil end
+    local out, prev = {}, nil
+    for rec in rest:gmatch("[^%.]+") do
+        local map, i = P.RU(rec, 1)
+        local mode, gap, len, x, y
+        if map then mode, i = P.RU(rec, i) end
+        if mode and mode ~= 1 and mode <= 2 then gap, i = P.RS(rec, i) end
+        if gap then len, i = P.RU(rec, i) end
+        if len then x, i = P.RU(rec, i) end
+        if x then y, i = P.RU(rec, i) end
+        if not y or x > SCALE or y > SCALE then return nil end
+        if map == 0 then map = prev and prev.map end
+        if not map then return nil end
+        local t = (prev and prev.e or start) + gap
+        local s = { map = map, k = NAMES[mode], t = t, e = t + len, pts = { x / SCALE, y / SCALE } }
+        if mode == 2 then
+            local m2, x2, y2
+            m2, i = P.RU(rec, i)
+            if m2 then x2, i = P.RU(rec, i) end
+            if x2 then y2, i = P.RU(rec, i) end
+            if not y2 or x2 > SCALE or y2 > SCALE or i <= #rec then return nil end
+            s.land = { map = m2 == 0 and map or m2, x = x2 / SCALE, y = y2 / SCALE }
+            prev = { map = s.land.map, e = s.e }
+        else
+            while i <= #rec do
+                local dx, dy
+                dx, i = P.RS(rec, i)
+                if dx then dy, i = P.RS(rec, i) end
+                if not dy then return nil end
+                x, y = x + dx, y + dy
+                if x < 0 or y < 0 or x > SCALE or y > SCALE then return nil end
+                s.pts[#s.pts + 1], s.pts[#s.pts + 2] = x / SCALE, y / SCALE
+            end
+            prev = s
+        end
+        out[#out + 1] = s
+    end
+    return out
 end
 
 -- A death with no enemy player in it: a fall, a creature, drowning.

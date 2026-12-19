@@ -225,7 +225,7 @@ local function Store()
     l.vers = type(l.vers) == "table" and l.vers or {}
     -- 3.11
     for _, k in ipairs({ "camps", "runs", "who", "once", "moments", "dies", "still", "cities", "home", "lvls", "played", "gear",
-        "rdeaths", "rboss", "raised" }) do
+        "rdeaths", "rboss", "raised", "tours" }) do
         l[k] = type(l[k]) == "table" and l[k] or {}
     end
     l.week = type(l.week) == "string" and l.week or nil
@@ -523,10 +523,15 @@ end
 --                  (db.life.rdeaths / rboss wait for the run, a day at most);
 --                  db.life.raised [name] = "n,last": resurrections you cast
 --                  (SENT names the target, SUCCEEDED confirms), cap 100
+--   db.life.tours  3.10.1: [campaign start] = its tour line (Path.Tour), for
+--                  good, for the world tour; "" when it had no way to draw.
+--                  db.life.camps lines end with lv0 and lv1 (level at the
+--                  campaign's start and end; older lines have neither)
 --   db.life.odd    + foot / ride (yards on foot and mounted), hearth,
 --                  townIdle, idleMap / idleSub (where the longest AFK was),
 --                  gearT (the newest gear deed read)
 Life.CHUNK, Life.ONCE, Life.MOMENTS, Life.GEAR, Life.STILL, Life.PLAYED = 50, 200, 300, 20, 40, 50
+Life.TOURS_A_LOOK = 5
 Life.CAPITALS = { [1453] = true, [1455] = true, [1457] = true, [1454] = true, [1456] = true, [1458] = true }
 Life.CAUSES = { "pvp", "beast", "fall", "drown", "fatigue", "other", "dg", "bg", "raid" }
 
@@ -618,6 +623,9 @@ local function PackCamp(c)
     for i = 1, math.min(Life.TOP_LANDS, #lands) do z[i] = B36(lands[i].id) .. "." .. B36(lands[i].k) .. "." .. B36(lands[i].d) end
     out[#out + 1] = table.concat(z, " ")
     out[#out + 1] = Str(c.bestBy) and Clean(c.bestBy) or ""
+    -- 3.10.1: level at the start and the end (older lines stop before these)
+    out[#out + 1] = type(c.lv0) == "number" and B36(c.lv0) or ""
+    out[#out + 1] = type(c.lv1) == "number" and B36(c.lv1) or ""
     return (table.concat(out, ","):gsub(",+$", ""))
 end
 local function UnpackCamp(s)
@@ -630,6 +638,7 @@ local function UnpackCamp(s)
         c.lands[#c.lands + 1] = { id = N36(a), k = N36(k) or 0, d = N36(d) or 0 }
     end
     c.bestBy = p[#CAMP + 2] ~= "" and p[#CAMP + 2] or nil
+    c.lv0, c.lv1 = N36(p[#CAMP + 3]), N36(p[#CAMP + 4])
     return c
 end
 Life.PackCamp, Life.UnpackCamp = PackCamp, UnpackCamp
@@ -647,8 +656,20 @@ local function Camps()
         Push(L.camps, PackCamp(new[i]))
         L.odd.campT = math.max(L.odd.campT or 0, new[i].start)
     end
+    -- 3.10.1: each kept campaign's tour line, once (the first look fills in
+    -- the ones 3.10.0 already summed up, a few a look). "" = no way to draw.
+    local made = 0
+    for _, c in ipairs(list) do
+        if made >= Life.TOURS_A_LOOK then break end
+        if type(c) == "table" and type(c.start) == "number" and L.tours[c.start] == nil and c ~= db.campaign then
+            made = made + 1
+            local ok, line = pcall(ns.Path.Tour, c)
+            L.tours[c.start] = ok and line or ""
+        end
+    end
 end
 Life.Camps = Camps
+function Life.Tour(start) local s = L and L.tours[start] return s ~= "" and s or nil end
 
 -- A run: t, dungeon, len, door, clear, wipes, deaths, kills, gold, bosses,
 -- party ("3.17+2": numbers in who, plus strangers), items won, feats.

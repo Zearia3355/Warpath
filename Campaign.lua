@@ -14,9 +14,16 @@ local Campaign = {}
 local DASH = " \226\128\148 "   -- em dash
 local KILL_CAP, DEATH_CAP = 200, 100
 
+-- 3.10.1: your level when a campaign starts (lv0) and ends (lv1), for the
+-- world tour's level presets. Nothing shows them yet.
+local function Level()
+    local ok, v = pcall(UnitLevel, "player")
+    return ok and type(v) == "number" and v > 0 and v or nil
+end
+
 local function New()
     local now = time()
-    return { start = now, stop = now, played = 0, cur = 0,
+    return { start = now, stop = now, played = 0, cur = 0, lv0 = Level(),
         kills = 0, deaths = 0, best = 0, streak = 0, yards = 0, sightings = 0, avenged = 0,
         grudges = 0, zones = {}, kl = {}, dl = {} }
 end
@@ -60,6 +67,7 @@ local function Close(c)
     if not c then return end
     c.played, c.cur = Played(c), 0
     if not HadFighting(c) then return end
+    c.lv1 = c.lv1 or Level() -- the level you logged out at: nothing changes offline
     table.insert(db.campaigns, 1, c)
     -- 3.9.0: a campaign you shared stays, so its link keeps working and its
     -- row on the Shared page with it (at most 20 more than the limit)
