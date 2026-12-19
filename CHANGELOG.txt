@@ -1,6 +1,29 @@
 Warpath changelog
 
 =====================================================================
+3.10.1-beta1
+=====================================================================
+
+The war table
+- "Enemies nearby" lists the enemy players you can see right now. A
+  name joins the moment one shows and drops the moment it's gone.
+- Click a name to target that player. In a fight, a name that turns up
+  mid-fight can be clicked once the fight ends.
+
+Raise a mug
+- Many new moments to raise a mug for, some of them funny.
+- Firsts, skills, Exalted, big counts and levels 10, 40 and 60 reach
+  your guild, group and allies wherever they are. Only an ordinary
+  level-up stays with those close by. Guildmates need 3.10.1 too.
+- Each player sends at most three guild-wide moments an hour, the
+  rarest first.
+
+Your saved data: everything is kept; nothing is changed or removed.
+Mugs keep a short list of the last 200 given and received, and each
+character counts the players it has met. Moments you had already
+reached before updating are marked quietly, not cheered.
+
+=====================================================================
 3.10.0
 =====================================================================
 

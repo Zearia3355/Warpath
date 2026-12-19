@@ -188,6 +188,12 @@ local NEW_IN = {
     "Settings options sit on plaques.",
     "New tabs greet you before they have anything to show.",
     "The book quietly keeps a record of your time, for features to come.",
+  } },  { "3.10.1", title = "Raise a mug", {
+    "Enemies nearby: who's in view right now, added and dropped live.",
+    "Click a name under the war table to target that player.",
+    "Many new moments to raise a mug for, some of them funny.",
+    "Big moments reach your guild, group and allies anywhere.",
+    "Only an ordinary level-up stays with those close by.",
   } },
 }
 
