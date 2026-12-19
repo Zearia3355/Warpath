@@ -9413,6 +9413,18 @@ class LedgerPages(unittest.TestCase):
         return [(ev(f"{M}.boxes[{i}].id"), [ev(f"{M}.boxes[{i}][{k}]") for k in range(1, 5)])
                 for i in range(1, (ev(f"#{M}.boxes") or 0) + 1)]
 
+    def assert_map_text_apart(self, what):
+        """beta9 (BookSafe, real Eastern Kingdoms data at the game's widths): no word on the plate touches
+        another: "3 · 2" sat on "W. Plaguelands", "Steppes" on "1 · 4"."""
+        recs = [r for r in self.painter.records if r["kind"] == "text" and len(r["text"].strip()) > 1 and r.get("ink")
+                and 96 <= r["ink"][0] and r["ink"][2] <= 502 and 194 <= r["ink"][1] and r["ink"][3] <= 617]
+        for i in range(len(recs)):
+            for j in range(i + 1, len(recs)):
+                a, b = recs[i]["ink"], recs[j]["ink"]
+                # BookSafe's rule: ink within 1 px across, overlapping half a pixel down
+                self.assertFalse(min(a[2], b[2]) - max(a[0], b[0]) > -1.0 and min(a[3], b[3]) - max(a[1], b[1]) > 0.5,
+                                 f"{what}: {recs[i]['text']!r} {a} on {recs[j]['text']!r} {b}")
+
     def assert_blocks_apart(self, blocks, what):
         for a in range(len(blocks)):
             for b in range(a + 1, len(blocks)):
@@ -9434,6 +9446,7 @@ class LedgerPages(unittest.TestCase):
         for land in (1448, 2482, 1452):
             self.assertIn(land, ids, f"{land} named on the map with its figures")
         self.assert_blocks_apart(blocks, "Kalimdor")
+        self.assert_map_text_apart("Kalimdor")
         self.assertIsNone(self.wow.H.errors)
 
     def test_a_sliver_of_overlap_is_never_a_free_spot(self):
@@ -9449,6 +9462,10 @@ class LedgerPages(unittest.TestCase):
     def test_the_chosen_lands_name_keeps_off_other_crosses(self):
         # 3.9.0-test17 (the chosen land's capitals ran over a neighbour's cross); 3.10, the political map:
         # whichever Eastern Kingdoms land is chosen, its name (capitals or rubric italic) keeps off every other
+        # Friz as wide as the client draws it (beta9: the PC run caught what the stand-in width hid)
+        friz = self.B.GAME_WIDTH["frizqt__.ttf"]
+        self.B.GAME_WIDTH["frizqt__.ttf"] = friz * 1.07
+        self.addCleanup(self.B.GAME_WIDTH.__setitem__, "frizqt__.ttf", friz)
         self.wow, self.typ = self.B.boot(name="Lethality", fonts="game")
         self.wow.run(LEDGER_SEED)
         self.wow.run("ns.ChronLedger.state.account = false ns.Chronicle.Open(false, 'ledger')")
@@ -9463,12 +9480,27 @@ class LedgerPages(unittest.TestCase):
                 continue
             checked += 1
             self.assert_blocks_apart(blocks, f"land {land} chosen")
+            self.assert_map_text_apart(f"land {land} chosen")
         self.assertGreaterEqual(checked, 15)
+        # beta9 (the PC's Friz): Blasted Lands' capitals ran 29 px past the room its label kept, onto
+        # Deadwind's. Capitals drawn wider than the room give way to the rubric italic
+        M = "ns.ChronLedger.LANDS.P.pmap"
+        self.wow.run(f"local C = {M}.chosenName local set = C.Set C.Set = function(self, ...) return set(self, ...) * 1.4 end")
+        self.wow.run("ns.ChronLedger.state.cont = 1415 ns.ChronLedger.state.land = 1419")
+        self.page(5)
+        self.assertFalse(self.wow.eval(f"(function() local c = {M}.chosenName return c.letters and c.letters[1] "
+                                       f"and c.letters[1]:IsShown() or false end)()"), "no capitals past the room")
+        self.assertIn("Blasted Lands", [r["text"] for r in self.painter.records if r["kind"] == "text"])
+        self.assert_blocks_apart(self.pmap_boxes(), "1419 in italic")
 
     def test_a_crowded_eastern_kingdoms_keeps_names_figures_and_crosses_apart(self):
         # 3.9.0-test14 (names and figures fell back onto others with most of the continent fought);
         # 3.10, the political map, every land fought, two-digit figures at the game's widths: no block on
         # another, and every land with figures is named on the map (art director, r2), on a leader if need be
+        # Friz as wide as the client draws it (beta9: the PC run caught what the stand-in width hid)
+        friz = self.B.GAME_WIDTH["frizqt__.ttf"]
+        self.B.GAME_WIDTH["frizqt__.ttf"] = friz * 1.07
+        self.addCleanup(self.B.GAME_WIDTH.__setitem__, "frizqt__.ttf", friz)
         self.wow, self.typ = self.B.boot(name="Lethality", fonts="game")
         self.wow.run(LEDGER_SEED)
         self.wow.run("ns.ChronLedger.state.account = false ns.Chronicle.Open(false, 'ledger')")
@@ -9478,6 +9510,7 @@ class LedgerPages(unittest.TestCase):
         self.page(5)
         blocks = self.pmap_boxes()
         self.assert_blocks_apart(blocks, "Eastern Kingdoms")
+        self.assert_map_text_apart("Eastern Kingdoms")
         named = {i for i, _ in blocks}
         ev = self.wow.eval
         drawn = ev("(function() local t = {} for _, l in ipairs(ns.ChronLedger.LANDS.P.pmap.d.lands) do "

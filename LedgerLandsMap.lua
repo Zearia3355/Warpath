@@ -311,8 +311,15 @@ function M:Names(figs, chosen)
                 local cw = Book.Measure("friz", 11, text) * 1.15
                 if cw <= (nm.room or 0) then
                     wmax = self.chosenName:Set(text, ax, y - 1, al, self.rel)
-                    caps = true
-                    y = y + LINE * n
+                    -- as drawn, not as guessed: wider than the room its label kept (beta9, the
+                    -- client's Friz), the name stays in rubric italic
+                    if wmax <= (nm.room or 0) + 0.5 then
+                        caps = true
+                        y = y + LINE * n
+                    else
+                        self.chosenName:SetShown(false)
+                        wmax = 0
+                    end
                 end
             end
             if not caps then
@@ -336,7 +343,9 @@ function M:Names(figs, chosen)
                     local nx = al == "m" and ax - (beside[2] + 6) / 2 + beside[1] / 2 + 6 or al == "r" and ax - beside[2] or ax + beside[1] + 6
                     Book.Put(s, nx, y - LINE - 1, "l", self.rel)
                 else
-                    Book.Put(s, ax, y - 2, al, self.rel)
+                    -- a full line under the name (beta9: 2 px higher, "3 \194\183 2" touched the
+                    -- name's descenders at the game's widths)
+                    Book.Put(s, ax, y, al, self.rel)
                     y = y + FPX
                 end
                 s:Show()
