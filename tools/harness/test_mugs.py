@@ -751,21 +751,41 @@ class Welcome(unittest.TestCase):
         b.advance(2)
         self.assertFalse(shown(b, "WarpathMugOffer"), "at most 3 welcomes a day")
         b.run("ns.db.mugs.n.welN = 0")
-        b.run(f"ns.Mugs.OnMessage('M|n|do:welcome|Yan-Forever|MAGE|0||', {lua_str(ANN)}, 'ALLY')")
-        b.advance(2)
-        self.assertFalse(shown(b, "WarpathMugOffer"), "guild and group only, not allies")
         b.run(f"ns.Mugs.OnMessage('M|n|do:welcome|Xia-Forever|MAGE|0||', {lua_str(ANN)}, 'GUILD')")
         b.advance(2)
-        self.assertTrue(shown(b, "WarpathMugOffer"), "the same welcome by guild is offered")
+        self.assertTrue(shown(b, "WarpathMugOffer"), "under the cap it's offered")
 
-    def test_a_new_install_has_nothing_to_welcome(self):
+    def test_an_ally_in_another_guild_is_welcomed_too(self):
+        """Joe 06:47Z: allies get the welcome as well."""
+        g, (a, b) = net(ANN, ROW)
+        self.updated(a, online=1)   # an updater, not a fresh install
+        pair(g, a, b)
+        g.step(5)
+        close_offer(b)   # the "now your ally" mug from pairing
+        b.run("ns.Mugs.session.last = -1e9 ns.Mugs.session.pair = {} ns.db.mugs.firsts = {}")
+        a.run("ns.Mugs.Reset() ns.Rebind()")
+        since = len(g.log)
+        g.step(40)
+        sent = [r for r in g.sent(since, sender=ANN, channel="WHISPER") if r[3].startswith(b"1|W|")]
+        self.assertTrue(sent, "told in the ally envelope")
+        self.assertTrue(shown(b, "WarpathMugOffer"))
+        self.assertEqual(offer_line(b).split("|r")[1], " got the mug update!")
+
+    def test_a_new_install_joins_warpath(self):
+        """Joe 06:50Z: it lives on. A fresh install, on any later version, is welcomed to Warpath."""
         g, (a, b) = net(ANN, ROW, guilds={ANN: "Blood Oath", ROW: "Blood Oath"})
-        self.updated(a, online=2)
-        a.run("ns.gdb.mugWelcome = nil ns.gdb.installed = false ns.Mugs.Reset() ns.Rebind()")
-        g.step(60)
-        self.assertEqual(self.told(g), [])
-        self.assertEqual(a.eval("ns.gdb.mugWelcome.how"), "new")
-
+        a.run("""ns.gdb.mugWelcome = nil ns.gdb.installed = false
+            GetNumGuildMembers = function() return 3, 2 end
+            ns.Mugs.Reset() ns.Rebind()""")
+        g.step(40)
+        self.assertEqual(len([r for r in g.sent(sender=ANN) if b"|M|n|do:joined|" in r[3]]), 1)
+        self.assertEqual(self.told(g), [], "not the update line")
+        self.assertEqual(offer_line(b).split("|r")[1], " joined Warpath!")
+        click(b, "WarpathMugOffer.raise")
+        g.step(2)
+        land(a)
+        self.assertEqual(a.eval("WarpathMugArrive.line:GetText()"), "Welcome to Warpath!")
+        self.assertTrue(a.eval("ns.gdb.mugWelcome.done ~= nil"))
 
 if __name__ == "__main__":
     unittest.main()

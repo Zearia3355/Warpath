@@ -352,6 +352,8 @@ M.DEEDS = {
     explvl   = { t = 1, rare = true, o = "%s levelled up exploring", w = "Levelled up just by exploring" },
     -- 3.10.1: once per account, for updating (M.WelcomeTick below)
     welcome  = { t = 1, rare = true, o = "%s got the mug update!", w = "Welcome to the mug update!" },
+    -- a brand-new install, from 3.10.1 on (Joe 06:50Z: it lives on)
+    joined   = { t = 1, rare = true, o = "%s joined Warpath!", w = "Welcome to Warpath!" },
 }
 
 local function Fill(fmt, name, d2, d3)
@@ -605,7 +607,7 @@ M.Pick = Pick
 
 function M.Offer(c)
     session.n, session.last = session.n + 1, GetTime()
-    if c.kind == "do:welcome" and store then   -- each account's welcome is offered once
+    if (c.kind == "do:welcome" or c.kind == "do:joined") and store then   -- each account's welcome is offered once
         store.firsts["welc:" .. Key(c.detail ~= "" and c.detail or c.who.name)] = time()
         store.n.welN = (store.n.welN or 0) + 1
     end
@@ -726,7 +728,7 @@ end
 
 local arriving -- one arrival held while you're in combat
 local function Land(a)
-    if a.kind == "do:welcome" and not a.back then M.Welcomed(a.from) end
+    if (a.kind == "do:welcome" or a.kind == "do:joined") and not a.back then M.Welcomed(a.from) end
     M.Count(a.kind, "got")
     M.Log("got", a.from, a.kind, a.detail, a.tier)
     M.Record(a.from, a.kind, "got")
@@ -767,9 +769,9 @@ function M.OnMessage(text, sender, channel)
             local big = lv and (M.LEVELS[lv] or (who.class and M.CLASS[who.class] and M.CLASS[who.class][lv]))
             if not (big or InGroup(sender) or Near(tonumber(map), tonumber(x), tonumber(y))) then return end
         end
-        if kind == "do:welcome" then
-            -- guild and group only; one offer per account; WELCOME_DAY a day
-            if ally or not store then return end
+        if kind == "do:welcome" or kind == "do:joined" then
+            -- guild, group and allies (Joe 06:47Z); one offer per account; WELCOME_DAY a day
+            if not store then return end
             if store.firsts["welc:" .. Key(detail ~= "" and detail or sender)] then return end
             local today = date("%Y-%m-%d")
             if store.n.welK ~= today then store.n.welK, store.n.welN = today, 0 end
@@ -1965,10 +1967,11 @@ end
 -- group member is online, and told again (at most every WELCOME_GAP) when
 -- who's online changes, until a welcome mug lands, WELCOME_SENDS tellings or
 -- WELCOME_DAYS days. 3.10.0 ignores "do:" notes, so only a peer who also runs
--- the update is offered it, and nobody outside guild and group. Each player
+-- the update is offered it: guild, group and allies (Joe 06:47Z). Each player
 -- is offered one account's welcome once, and at most WELCOME_DAY a day, so
 -- a whole guild updating on the same night can't flood anyone.
--- A brand-new install has nothing to update from and is left out.
+-- A brand-new install (from 3.10.1 on) sends "<you> joined Warpath!"
+-- instead, the same way (Joe 06:50Z: "it lives on").
 ---------------------------------------------------------------------------
 M.WELCOME_WAIT, M.WELCOME_GAP, M.WELCOME_SENDS, M.WELCOME_DAYS, M.WELCOME_DAY = 30, 600, 40, 14, 3
 local wel = {}
@@ -1978,12 +1981,26 @@ function M.Welcome()
     local w = g.mugWelcome
     if type(w) ~= "table" then
         w = { at = time(), n = 0 }
-        if g.installed == false then w.done, w.how = time(), "new" end
+        if g.installed == false then w.kind = "joined" end   -- new to Warpath: "joined Warpath!"
         g.mugWelcome = w
     end
     -- the account's welcome goes by its first character's name
     if not Str(w.by) then w.by = Str(ns.myFull) and Clean(ns.myFull) or Str(ns.myName) and Clean(ns.myName) or nil end
     return w
+end
+
+-- allies online outside your group and guild (with ally sharing on): { p, name }
+function M.WelcomeAllies()
+    local out = {}
+    if not (cfg and cfg.allyShare ~= false and ns.Allies and ns.Allies.List and ns.AlliesSync and ns.AlliesSync.Mug) then return out end
+    for _, p in ipairs(ns.Allies.List()) do
+        if p.st == "ok" and p.key then
+            for _, c in pairs(p.chars or {}) do
+                if Str(c.n) and ns.Allies.Online(c.n) and not InGroup(c.n) and not Guildmate(c.n) then out[#out + 1] = { p = p, name = c.n } end
+            end
+        end
+    end
+    return out
 end
 
 local function Online()
@@ -1993,6 +2010,7 @@ local function Online()
         n = n + math.max((Num(on) or 1) - 1, 0)   -- the count includes you
     end
     if Get(IsInGroup) then n = n + math.max((Num(Get(GetNumGroupMembers)) or 1) - 1, 0) end
+    for _, c in ipairs(M.WelcomeAllies()) do n = n + 1 end
     return n
 end
 M.WelcomeOnline = Online
@@ -2012,9 +2030,10 @@ function M.WelcomeTick()
     if wel.sent and (on == wel.on or now - wel.sent < M.WELCOME_GAP) then return end
     local W = ns.Wire
     if not (W and W.Send) then return end
-    local body = ("M|n|do:welcome|%s|%s|0||"):format(Fields(w.by), MyClass())
+    local body = ("M|n|do:%s|%s|%s|0||"):format(w.kind == "joined" and "joined" or "welcome", Fields(w.by), MyClass())
     if Get(IsInGroup) then W.Send(C.PROTO .. "|" .. body, Get(IsInRaid) and "RAID" or "PARTY", nil, W.NORMAL, nil, "MN") end
     if cfg.share and Get(IsInGuild) then W.Send(C.PROTO .. "|" .. body, "GUILD", nil, W.NORMAL, nil, "MN") end
+    for _, c in ipairs(M.WelcomeAllies()) do ns.AlliesSync.Mug(c.p, c.name, body) end
     wel.sent, wel.on, w.n, w.last = now, on, (w.n or 0) + 1, time()
 end
 
