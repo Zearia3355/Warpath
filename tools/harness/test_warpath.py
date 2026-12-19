@@ -11042,8 +11042,13 @@ class BgProbe(unittest.TestCase):
         self.assertIn("ME learned Tester Person", self.lines(wow))
         # nothing else the probe sends: a run without it sends the same
         control = self.play(False)
-        others = [m for m in wow.sent if m["prefix"] != "WPPROBE"]
-        self.assertEqual(others[:len(control.sent)], control.sent)
+        # a mug note (1|M|n) belongs to the match the control run plays to a
+        # win (a first BG win), not to the probe: this run never wins one
+        def plain(sent):
+            return [m for m in sent if not str(m["msg"]).startswith("1|M|")]
+        others = [m for m in plain(wow.sent) if m["prefix"] != "WPPROBE"]
+        control_sent = plain(control.sent)
+        self.assertEqual(others[:len(control_sent)], control_sent)
         wow.fire("CHAT_MSG_ADDON", "WPPROBE", "t|fight", "WHISPER", "Tester Person")
         self.assertIn("SELFTEST echo fight on WHISPER from \"Tester Person\"(First Last) after", self.lines(wow))
 
