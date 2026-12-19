@@ -826,6 +826,11 @@ function Receive(prefix, text, channel, sender, replay)
         diag.channels[channel] = (diag.channels[channel] or 0) + 1
     end
     if prefix ~= C.COMM then return end
+    -- 3.10.1: anyone a Warpath message comes from runs Warpath (mug offers
+    -- name only them, Mugs.lua)
+    if not replay and type(sender) == "string" and not Secret(sender) and ns.Mugs and ns.Mugs.Heard then
+        pcall(ns.Mugs.Heard, FullSender(sender))
+    end
     if not replay then
         diag.ours = diag.ours + 1
         if inside then diag.oursInside = diag.oursInside + 1 end

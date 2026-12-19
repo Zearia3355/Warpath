@@ -168,6 +168,7 @@ class Gate(unittest.TestCase):
         moment(a, "fought")
         a.advance(2)
         self.assertFalse(shown(a, "WarpathMugOffer"))
+        a.run(f"ns.Mugs.Heard({lua_str(CID)})")   # Cid runs Warpath too
         moment(a, "fought", name=CID, cls="MAGE")   # someone else may
         a.advance(2)
         self.assertTrue(shown(a, "WarpathMugOffer"))
@@ -325,7 +326,11 @@ class Notes(unittest.TestCase):
 
     def test_a_companions_level_once_with_its_class_words(self):
         g, a, b = two()
-        a.run("__H.grp.party1.class, __H.grp.party1.level = 'WARLOCK', 40")
+        a.run("__H.grp.party1.class, __H.grp.party1.level = 'WARLOCK', 39")
+        a.fire("UNIT_LEVEL", "party1")   # first seen this session at 39: quiet
+        a.advance(2)
+        self.assertFalse(shown(a, "WarpathMugOffer"), "first sight is not a level-up")
+        a.run("__H.grp.party1.level = 40")
         a.fire("UNIT_LEVEL", "party1")
         a.advance(2)
         self.assertIn("Free horse!", offer_line(a))
@@ -336,6 +341,62 @@ class Notes(unittest.TestCase):
         g.step(3)
         self.assertFalse(shown(a, "WarpathMugOffer"), "once per companion per level")
         self.assertEqual(counts(a, "class")["fired"], 1)
+
+
+    def test_already_60_when_first_seen_is_not_news(self):
+        # Joe 22:50Z / 22:54Z Dec 19: joining a raid of 60s, or a groupmate
+        # logging in at 60, offered "reached 60, the top!" for each of them
+        g, a, b = two()
+        a.run("__H.grp.party1.level = 60")
+        a.fire("UNIT_LEVEL", "party1")
+        a.advance(2)
+        self.assertFalse(shown(a, "WarpathMugOffer"), "first sight at 60")
+        a.fire("UNIT_LEVEL", "party1")   # seen again (logs in, roster update)
+        a.advance(2)
+        self.assertFalse(shown(a, "WarpathMugOffer"), "seen again at 60")
+        self.assertFalse(counts(a, "mile"), "nothing even fired")
+
+    def test_a_level_seen_last_session_is_not_news(self):
+        # 58 when you last grouped, 60 now: it happened while you were apart
+        g, a, b = two()
+        a.run(f"ns.db.mugs.lv[ns.Mugs.Key({lua_str(ROW)})] = 58 __H.grp.party1.level = 60")
+        a.fire("UNIT_LEVEL", "party1")
+        a.advance(2)
+        self.assertFalse(shown(a, "WarpathMugOffer"))
+        self.assertEqual(a.eval(f"ns.db.mugs.lv[ns.Mugs.Key({lua_str(ROW)})]"), 60)
+
+
+class WarpathOnly(unittest.TestCase):
+    """Joe 22:52Z Dec 19: offers name only players who run Warpath."""
+
+    def test_a_groupmate_without_warpath_is_never_offered(self):
+        g, a, b = two()
+        group(a, "party2", "Dirt Stink", "ROGUE", 59)
+        a.fire("UNIT_LEVEL", "party2")
+        a.run("__H.grp.party2.level = 60")
+        a.fire("UNIT_LEVEL", "party2")
+        a.advance(2)
+        self.assertFalse(shown(a, "WarpathMugOffer"), "no Warpath: no offer")
+        self.assertEqual(counts(a, "mile")["fired"], 1, "still counted as fired")
+        moment(a, "duel", name="Dirt Stink", cls="ROGUE")
+        a.advance(2)
+        self.assertFalse(shown(a, "WarpathMugOffer"))
+
+    def test_any_warpath_message_marks_them(self):
+        g, a, b = two()
+        self.assertTrue(a.eval(f"ns.Mugs.HasWarpath({lua_str(ROW)})"), "Row's addon has spoken")
+        self.assertFalse(a.eval("ns.Mugs.HasWarpath('Dirt Stink')"))
+        a.run("ns.Mugs.Heard('Dirt Stink')")
+        self.assertTrue(a.eval("ns.Mugs.HasWarpath('Dirt Stink')"))
+        self.assertFalse(a.eval(f"ns.Mugs.HasWarpath({lua_str(ANN)})"), "never yourself")
+
+    def test_the_list_is_capped(self):
+        g, a, b = two()
+        a.run("ns.Mugs.WP_CAP = 5 for i = 1, 9 do ns.db.mugs.wp['p' .. i] = i end ns.Mugs.Heard('Newcomer Q')")
+        a.run("local n = 0 for _ in pairs(ns.db.mugs.wp) do n = n + 1 end __H.wpN = n")
+        n = a.eval("__H.wpN")
+        self.assertEqual(n, 5)
+        self.assertTrue(a.eval("ns.Mugs.HasWarpath('Newcomer Q')"))
 
 
 class Moments(unittest.TestCase):

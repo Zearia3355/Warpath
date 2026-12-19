@@ -453,7 +453,9 @@ local function Store()
     -- next version: reach (ladders by value), n (plain counters), mo (once a
     -- month: "YYYY-MM" per moment), log (the last LOG mugs, given and received)
     -- sk (3.10.1): this character's skills as the skill-up lines tell them
-    for _, k in ipairs({ "counts", "pairs", "firsts", "rungs", "lv", "reach", "n", "mo", "log", "sk" }) do
+    -- wp (3.10.1): who runs Warpath, by first name: the last time any
+    -- Warpath message came from them (M.Heard)
+    for _, k in ipairs({ "counts", "pairs", "firsts", "rungs", "lv", "reach", "n", "mo", "log", "sk", "wp" }) do
         m[k] = type(m[k]) == "table" and m[k] or {}
     end
     return m
@@ -548,9 +550,41 @@ function M.ReadLog(i)
 end
 
 ---------------------------------------------------------------------------
+-- Who runs Warpath (Joe 22:52Z Dec 19: a mug is offered only to a player
+-- who has Warpath; the mug only lands for them). Anyone a Warpath message
+-- has come from (guild hello, a note, a raise, an ally's envelope; Share.lua
+-- calls M.Heard for each), and every Warpath ally. Kept per character; the
+-- longest unheard goes past WP_CAP.
+---------------------------------------------------------------------------
+M.WP_CAP = 400
+function M.Heard(name)
+    if not (store and Str(name)) or IsMe(name) then return end
+    local k = Key(name)
+    if k == "" then return end
+    local had = store.wp[k]
+    store.wp[k] = time()
+    if had then return end
+    local n = 0
+    for _ in pairs(store.wp) do n = n + 1 end
+    while n > M.WP_CAP do
+        local worst, wt
+        for k2, t in pairs(store.wp) do
+            if k2 ~= k and (not wt or (tonumber(t) or 0) < wt) then worst, wt = k2, tonumber(t) or 0 end
+        end
+        if not worst then break end
+        store.wp[worst], n = nil, n - 1
+    end
+end
+function M.HasWarpath(name)
+    if not Str(name) then return false end
+    if store and store.wp[Key(name)] then return true end
+    return Ally(name) ~= nil
+end
+
+---------------------------------------------------------------------------
 -- The gate
 ---------------------------------------------------------------------------
-local session = { n = 0, last = -1e9, pair = {}, no = {}, muted = {}, fired = {} }
+local session = { n = 0, last = -1e9, pair = {}, no = {}, muted = {}, fired = {}, lv = {} }
 M.session = session
 
 local function InCombat()
@@ -609,6 +643,8 @@ function M.Moment(kind, who, detail)
     local tier, line, why = M.Words(kind, detail, M.FirstName(Show(who.name)), who.class)
     if not line then return end
     M.Count(kind, "fired")
+    -- only a player with Warpath is offered a mug (Joe 22:52Z Dec 19)
+    if not M.HasWarpath(who.name) then M.noWarpath = (M.noWarpath or 0) + 1 return end
     waiting[#waiting + 1] = { kind = kind, who = { name = Show(who.name), class = who.class }, detail = detail,
         tier = tier, line = line, why = why, at = GetTime() }
     if #waiting == 1 and C_Timer and C_Timer.After then C_Timer.After(M.PICK, Pick) end
@@ -788,7 +824,7 @@ function M.OnMessage(text, sender, channel)
             if (store.n.welN or 0) >= M.WELCOME_DAY then return end
         end
         if kind == "lvl" then
-            M.Level(who, tonumber(detail))
+            M.Level(who, tonumber(detail), true)
         elseif kind == "first" or kind:match("^rung:%w+$") or kind:match("^do:%w+$") then
             M.Moment(kind, who, detail)
         end
@@ -798,11 +834,18 @@ end
 ---------------------------------------------------------------------------
 -- Moments: a companion's level (UNIT_LEVEL on the group, or their note)
 ---------------------------------------------------------------------------
-function M.Level(who, level)
+-- told: their own note says they just reached it. Without one (UNIT_LEVEL
+-- on your group), a level counts only if you saw them at a lower one THIS
+-- session: joining a raid of 60s, or a groupmate logging in at 60, is not
+-- news (Joe's reports 22:50Z and 22:54Z Dec 19).
+function M.Level(who, level, told)
     if not (store and who and level and level >= 10) then return end
     local k = Key(who.name)
+    local sawNow = session.lv[k]
+    session.lv[k] = math.max(sawNow or 0, level)
     if (store.lv[k] or 0) >= level then return end   -- once per companion per level
     store.lv[k] = level
+    if not told and not (sawNow and sawNow < level) then return end
     local cl = who.class and M.CLASS[who.class] and M.CLASS[who.class][level]
     local kind = cl and "class" or M.LEVELS[level] and "mile" or "lvl"
     M.Moment(kind, who, Detail(level))
@@ -2172,7 +2215,7 @@ ns.OnBind(function()
 end)
 
 function M.Reset()
-    session = { n = 0, last = -1e9, pair = {}, no = {}, muted = {}, fired = {} }
+    session = { n = 0, last = -1e9, pair = {}, no = {}, muted = {}, fired = {}, lv = {} }
     M.session = session
     waiting, groupT, metToday, hks, heard = {}, {}, {}, {}, {}
     seen, rez, fell, killer, arriving, allySeen = nil, nil, nil, nil, nil, nil
