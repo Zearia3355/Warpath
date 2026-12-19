@@ -247,6 +247,8 @@ class Travel(unittest.TestCase):
         # raised back: one only
         click(b, "WarpathMugArrive.back")
         click(b, "WarpathMugArrive.back")
+        drive(b, "WarpathMugArrive", 0.5)
+        self.assertFalse(shown(b, "WarpathMugArrive"), "raising back sends the arrival away")
         g.step(2)
         land(a)
         self.assertEqual(len([r for r in g.sent(sender=ROW, channel="WHISPER") if r[3].startswith(b"1|M|r")]), 1)

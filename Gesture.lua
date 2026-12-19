@@ -292,6 +292,7 @@ local function CreateArrive()
         if arrive.answered then return end   -- one mug back per arrival
         arrive.answered = true
         G.Raise(arrive.from, arrive.reason, true, arrive.tier, arrive.kind, arrive.detail)
+        Leave(arrive)   -- answered: it slides out, as the offer does (round 3: "time up, or answered")
     end)
     -- the flying mug and its clink, over everything, clicks pass through
     fly = CreateFrame("Frame", "WarpathMugFly", UIParent)
