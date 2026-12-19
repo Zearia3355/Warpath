@@ -3637,8 +3637,8 @@ class BookSafe(unittest.TestCase):
         wow.run("ns.Chronicle.Open(false, 'ledger')")
         S = self.safe(wow)
         for acct in ("false", "true"):
-            for p in range(1, 9):
-                conts = (1414, 1415) if p == 4 else (None,)
+            for p in range(1, 8):    # 3.10: seven spreads, My Lands is 5
+                conts = (1414, 1415) if p == 5 else (None,)
                 for cont in conts:
                     pick = f"ns.ChronLedger.state.cont = {cont} ns.ChronLedger.state.land = nil " if cont else ""
                     wow.run(f"ns.ChronLedger.state.account = {acct} ns.ChronLedger.state.page = {p} {pick}"
@@ -3650,7 +3650,7 @@ class BookSafe(unittest.TestCase):
                         self.assertEqual(self.offenders(wow, painter), [], "inside the safe rects")
                     with self.subTest(check="text on text", **view):
                         self.assertEqual(self.text_collisions(self.ledger_text(wow, painter)), [], "no text on text")
-                    if p == 4:
+                    if p == 5:
                         with self.subTest(check="map", **view):
                             self.assertEqual(self.lands_collisions(wow), [], "no name on a mark, figures or name")
                     with self.subTest(check="page", **view):
@@ -3678,7 +3678,7 @@ class BookSafe(unittest.TestCase):
                     boxes.sort()
                     for a, b in zip(boxes, boxes[1:]):
                         self.assertGreaterEqual(b[0] - a[2], least, f"{tiers} names {a} and {b} kept apart")
-        elif p == 4 and account:
+        elif p == 5 and account:
             # "this character only": the value, right-aligned with the others
             P = "ns.ChronLedger.LANDS.P"
             for row in (f"{P}.reck[1]", f"{P}.topRow"):
@@ -3689,15 +3689,15 @@ class BookSafe(unittest.TestCase):
                 rule = rec(f"{row}.rule")
                 if rule and ev(f"{row}.rule:IsShown()"):
                     self.assertGreaterEqual(q["ink"][0] - rule["box"][2], 10, f"{row}: air between the rule and the value")
-        elif p in (7, 8):
-            # a fitted frame shows no scroll bar while its rows fit it
-            fs = "ns.ChronLedger.WILDS." + ("P6.causes" if p == 7 else "P7.roster")
+        elif p in (6, 7):
+            # a fitted frame shows no scroll bar while its rows fit it (3.10: Wilds 6, Guild 7)
+            fs = "ns.ChronLedger.WILDS." + ("P6.causes" if p == 6 else "P7.roster")
             if ev(f"{fs}.cur"):
-                g = "ns.ChronLedger.WILDS." + ("wilds" if p == 7 else "guild")
+                g = "ns.ChronLedger.WILDS." + ("wilds" if p == 6 else "guild")
                 rows = (ev(f"#ns.ChronLedger.Data({'true' if account else 'false'}).wilds.causes")
                         + (1 if ev(f"(ns.ChronLedger.Data({'true' if account else 'false'}).wilds.unrecorded or 0) > 0") else 0)
-                        if p == 7 else ev("#(ns.ChronLedger.Data(false).guild.mates or {})"))
-                if p == 8 and not ev("ns.ChronLedger.WILDS.P7.inner[1]:IsShown()"):
+                        if p == 6 else ev("#(ns.ChronLedger.Data(false).guild.mates or {})"))
+                if p == 7 and not ev("ns.ChronLedger.WILDS.P7.inner[1]:IsShown()"):
                     return
                 self.assertEqual(bool(ev(f"{fs}.cur.bar:IsShown()")), rows > ev(f"{g}.max"),
                                  f"the bar with {rows} rows")
@@ -8422,12 +8422,16 @@ class ArtTextures(unittest.TestCase):
             "hatch.tga": (512, 512), "hatch-dot.tga": (64, 64), "relief-pointer.tga": (16, 16),
             "chart-kind.tga": (128, 64),
             # 3.10 the battlegrounds' map frame (Joe 2026-12-17 concept T; tools/art/hero/gen_bg_frame.py), a 9-slice
-            "bg-frame.tga": (256, 256)}
+            "bg-frame.tga": (256, 256),
+            # 3.10 My Lands' political map: each continent's land shapes, white, packed (generator: project files ledger-merge/r2/tools/political.py)
+            "lands-1414-fill.tga": (512, 512), "lands-1415-fill.tga": (512, 512)}
     # repo-only: the kit's build sheet, left out by .pkgmeta and tools/install.ps1
     DOCS = {"MANIFEST.md"}
     # 3.9.0 Settings section emblems (stylist, st-* MOD + ADD pairs): 24-bit, RLE, 128 px with the art in the top-left 96
     PRINTED = {"st-%s-%s.tga" % (k, m): (128, 128) for k in ("whatsnew", "alerts", "map", "sharing", "screenshots",
                                                                 "zones", "grudges") for m in ("mod", "add")}
+    # 3.10 My Lands' political map prints (drawn MOD over the washes): 24-bit, RLE
+    PRINTED.update({"lands-1414.tga": (512, 512), "lands-1415.tga": (512, 512)})
     FILE_BUDGET = 3 * 1024 * 1024
     # Joe raised the budget for the 3.9.0 art (2026-12-17: 6 MB, then 06:25Z ~14 MB, no BLP compression)
     TOTAL_BUDGET = 14 * 1024 * 1024
@@ -8645,24 +8649,24 @@ class LedgerPages(unittest.TestCase):
     # -- the footer, navigation, the toggle -------------------------------------
     def test_the_footer_lands_where_the_spec_says(self):
         # 3.8.5-test7: the kit's footer row (Book.Footer, chrome round 5)
-        self.page(2)
+        self.page(4)
         F = "ns.ChronLedger.Frames()"
         prev = self.rec(f"{F}.prev.label")
         self.near(prev["baseline"], 682, "left arrow's name")
         self.near(prev["box"][0], 133, "left arrow's name x")
-        self.assertEqual(self.wow.eval(f"{F}.prev.label:GetText()"), "The Tally")
+        self.assertEqual(self.wow.eval(f"{F}.prev.label:GetText()"), "The Classes")
         nxt = self.rec(f"{F}.next.label")
         self.near(nxt["box"][2], 959, "right arrow's name right edge")
-        self.assertEqual(self.wow.eval(f"{F}.next.label:GetText()"), "The Classes")
+        self.assertEqual(self.wow.eval(f"{F}.next.label:GetText()"), "My Lands")
         count = self.rec(f"{F}.count")
         # 3.9.0 (footer inside the etched margin): centred on the page axis, unless that would crowd the
         # next arrow's name, which the 6d inset moved toward the spine; then it gives way, keeping the air
-        self.near((count["ink"][0] + count["ink"][2]) / 2, 793, "page N of 8 on the page axis", tol=12)
+        self.near((count["ink"][0] + count["ink"][2]) / 2, 793, "page N of 7 on the page axis", tol=12)
         self.assertGreaterEqual(nxt["box"][0] - count["ink"][2], 16, "the count keeps the footer's air (S5) from the next arrow's name")
-        self.near(count["baseline"], 682, "page N of 8")
+        self.near(count["baseline"], 682, "page N of 7")
         # 3.9.x (Joe: the italic link didn't read as a way back): the count is
         # the count alone, and the red button "Contents" goes home (Foot:Home)
-        self.assertEqual(self.wow.eval(f"{F}.count:GetText()"), "page 2 of 8")
+        self.assertEqual(self.wow.eval(f"{F}.count:GetText()"), "page 4 of 7")
         self.assertTrue(self.wow.eval(f"{F}.toc:IsShown()"))
         self.assertEqual(self.wow.eval(f"{F}.toc:GetText()"), "Contents")
         toc = self.rec(f"{F}.toc")
@@ -8705,15 +8709,15 @@ class LedgerPages(unittest.TestCase):
         # 3.9.0: page 1's left arrow turns back to the contents (page 0)
         self.assertEqual(ev(f"{F}.prev.label:GetText()"), "Contents", "page 1's left arrow names the contents")
         self.assertTrue(ev(f"{F}.toc:IsShown()"), "page 1 has the Contents button too")
-        for n in range(2, 9):
+        for n in range(2, 8):
             self.wow.run(f"{F}.next:GetScript('OnClick')({F}.next)")
             self.assertEqual(ev("ns.ChronLedger.state.page"), n)
-        self.assertFalse(ev(f"{F}.next:IsShown()"), "page 8 has no right arrow")
+        self.assertFalse(ev(f"{F}.next:IsShown()"), "page 7 (3.10: seven spreads) has no right arrow")
         self.wow.run(f"{F}.prev:GetScript('OnClick')({F}.prev)")
-        self.assertEqual(ev("ns.ChronLedger.state.page"), 7)
+        self.assertEqual(ev("ns.ChronLedger.state.page"), 6)
         # closing and opening again keeps the spread (memory only)
         self.wow.run("ns.Chronicle.Hide() ns.Chronicle.Open(false, 'ledger')")
-        self.assertEqual(ev("ns.ChronLedger.state.page"), 7)
+        self.assertEqual(ev("ns.ChronLedger.state.page"), 6)
         self.assertIsNone(self.wow.H.errors)
 
     def test_the_account_toggle_and_the_guild_spread(self):
@@ -8727,7 +8731,7 @@ class LedgerPages(unittest.TestCase):
         self.assertTrue(ev(f"{F}.only:IsShown()"))
         self.assertIn("Only Lethality has opened the chronicle since", ev(f"{F}.only:GetText()"))
         # the Guild spread is this character's own
-        self.page(8)
+        self.page(7)
         self.assertEqual(ev(f"{F}.all.how"), "dead")
         self.assertFalse(ev(f"{F}.only:IsShown()"))
         self.assertIn("Plains Stomper", self.texts())
@@ -8804,14 +8808,23 @@ class LedgerPages(unittest.TestCase):
         # it switches): My Lands' Kalimdor / Eastern Kingdoms are the game's
         # buttons, as Settings' choices, centred on the page under the heading
         ev, run = self.wow.eval, self.wow.run
-        self.page(4)
+        self.page(5)
         S = "ns.ChronLedger.LANDS.P.conts"
         self.assertEqual(ev(f"{S}.chosen"), 1, "Kalimdor, where Felwood is")
         sp = [ev(f"{S}.span[{i}]") for i in range(1, 5)]
-        self.near((sp[0] + sp[1]) / 2, 299, "centred on the page axis (3.9.0: 299, the etched frame's centre)", 1)
+        # 3.10: one row, War / Travels then the continents, centred on the page axis
+        # (299, the etched frame's centre) inside the frame's 96..502
+        M = "ns.ChronLedger.LANDS.modes"
+        mp = [ev(f"{M}.span[{i}]") for i in range(1, 5)]
+        self.near((mp[0] + sp[1]) / 2, 299, "the row centred on the page axis", 1.5)
+        self.assertEqual((mp[2], mp[3]), (sp[2], sp[3]), "War / Travels on the continents' row")
+        self.assertGreaterEqual(sp[0] - mp[1], 16, "a wider gap between the two groups")
+        self.assertTrue(mp[0] >= 96 and sp[1] <= 502, "inside the etched frame")
         h, o = f"{S}.halves[1]", f"{S}.halves[2]"
         self.assertEqual(ev(f"{h}.__template"), "UIPanelButtonTemplate")
-        self.assertEqual(ev(f"{h}:GetWidth()"), ev(f"{o}:GetWidth()"), "one width")
+        # each continent button its own width, so "Eastern Kingdoms" is never shortened (art director, 3.10)
+        self.assertEqual(ev(f"{o}.text2:GetText()"), "Eastern Kingdoms")
+        self.assertGreaterEqual(ev(f"{o}:GetWidth()"), ev(f"ns.Book.Wpx({o}.text2)"), "the whole name fits")
         self.assertTrue(not ev(f"{h}.lookOff") and ev(f"{o}.lookOff"), "the chosen one red, the other off")
         before = ev("ns.ChronLedger.state.cont")
         run(f"{h}:GetScript('OnClick')({h})")
@@ -8823,7 +8836,7 @@ class LedgerPages(unittest.TestCase):
         ev, run = self.wow.eval, self.wow.run
         F = "ns.ChronLedger.Frames()"
         run("ns.ChronLedger.state.account = true")
-        self.page(8)
+        self.page(7)
         a, me = f"{F}.all", f"{F}.me"
         self.assertFalse(ev(f"{a}:IsEnabled()"), "greyed")
         self.assertFalse(ev(f"{a}:IsMouseEnabled()"), "no hover, no click")
@@ -8893,7 +8906,7 @@ class LedgerPages(unittest.TestCase):
 
     def test_spread_2_geometry(self):
         self.wow.H.now = self.wow.eval("time({ year = 2026, month = 11, day = 27, hour = 12 })")
-        self.page(2)
+        self.page(4)
         P = "ns.ChronLedger.HOURS.P"
         ev = self.wow.eval
         step = (498 - 96 - 80) / 6
@@ -8947,7 +8960,7 @@ class LedgerPages(unittest.TestCase):
         self.wow.run("""local S = ns.Ledger.Stats
             ns.Ledger.Stats = function(...) local s = S(...) s.calendar['2026-11-24'] = { k = 10, d = 14, zones = {} } return s end
             ns.ChronLedger.Invalidate()""")
-        self.page(2)
+        self.page(4)
         P = "ns.ChronLedger.HOURS.P"
         k, d = self.rec(f"{P}.cells[24].kill.fig")["ink"], self.rec(f"{P}.cells[24].death.fig")["ink"]
         self.assertEqual((self.wow.eval(f"{P}.cells[24].kill.fig:GetText()"), self.wow.eval(f"{P}.cells[24].death.fig:GetText()")), ("10", "14"))
@@ -8974,7 +8987,7 @@ class LedgerPages(unittest.TestCase):
         self.wow.run("""local S = ns.Ledger.Stats
             ns.Ledger.Stats = function(...) local s = S(...) s.calendar['2026-11-24'] = { k = 10, d = 14, zones = {} } return s end
             ns.ChronLedger.Invalidate() ns.ChronLedger.state.calDay = '2026-11-24'""")
-        self.page(2)
+        self.page(4)
         P = "ns.ChronLedger.HOURS.P"
         ev = self.wow.eval
         self.assertEqual(ev("ns.ChronLedger.state.calDay"), "2026-11-24")
@@ -9003,7 +9016,7 @@ class LedgerPages(unittest.TestCase):
 
     def test_the_chosen_continent_stays_chosen(self):
         # Joe, test14: both continent buttons could be clicked off; one is always chosen
-        self.page(4)
+        self.page(5)
         P = "ns.ChronLedger.LANDS.P"
         ev = self.wow.eval
         for i in (1, 1, 2, 2):
@@ -9016,7 +9029,7 @@ class LedgerPages(unittest.TestCase):
         self.assertIsNone(self.wow.H.errors)
 
     def test_spread_4_geometry(self):
-        self.page(4)
+        self.page(5)
         P = "ns.ChronLedger.LANDS.P"
         ev = self.wow.eval
         self.assertEqual(ev("ns.ChronLedger.state.cont"), 1414, "opens on the continent you're on (Felwood)")
@@ -9034,53 +9047,53 @@ class LedgerPages(unittest.TestCase):
         self.assertTrue(ev(f"{P}.reck[1].rule:IsShown()"), "the account keeps test6's hairline leaders (the mock)")
         self.near(self.rec(f"{P}.topLabel")["baseline"], 626, "slain most here")
         self.assertEqual(ev(f"{P}.topName.name:GetText()"), "Bainekx Execute")
-        # the mark sits at the land's rect centre on the continent, inside the picture
+        # 3.10: the live political map (r3) on its plate (206..605 inside, 382 wide), centred on it
         pic = [ev(f"{P}.pic[{i}]") for i in range(1, 5)]
-        # 3.9.0 (6i): the print on its plate (206..605 inside, 382 wide), centred in it
-        self.near(pic[1], 206 + (399 - pic[3]) / 2, "picture top")
-        self.assertLessEqual(pic[1] + pic[3], 605 + 0.01)
-        self.assertLessEqual(pic[2], 382 + 0.01)
         self.assertEqual([ev(f"{P}.plate.rect[{i}]") for i in range(1, 5)], [96, 194, 502, 617], "the map's plate")
-        self.near(pic[0] + pic[2] / 2, 299, "picture centred")
-        x, y = ev(f"{P}.placed[1].x"), ev(f"{P}.placed[1].y")
-        self.assertTrue(pic[0] < x < pic[0] + pic[2] and pic[1] < y < pic[1] + pic[3])
-        # exactly the rect's centre, carried through the landmass crop
-        land = ev(f"{P}.placed[1].id")
-        l, r, t, b = (ev(f"select({i}, C_Map.GetMapRectOnMap({land}, 1415))") for i in (1, 2, 3, 4))
-        # 3.9.0 (6i): the crop as laid (the landmass widened to the plate's shape)
-        crop = [ev(f"{P}.pic[5][{i}]") for i in range(1, 5)]
-        self.near(x, pic[0] + ((l + r) / 2 - crop[0]) / (crop[1] - crop[0]) * pic[2], "mark x", 0.01)
-        self.near(y, pic[1] + ((t + b) / 2 - crop[2]) / (crop[3] - crop[2]) * pic[3], "mark y", 0.01)
-        # the chosen land: its name in capitals under its ring, no figures on the map
-        self.assertTrue(ev(f"{P}.chosenName.letters[1]:IsShown()"), "the chosen land named under its ring")
-        chosen = [i for i in range(1, ev(f"{P}.crosses") + 1) if ev(f"{P}.placed[{i}].id") == 1423][0]
-        self.assertIsNone(ev(f"{P}.figBoxes[{chosen}]"), "the chosen land's figures are the right page's")
+        self.near(pic[0] + pic[2] / 2, 299, "picture centred", 1)
+        self.assertTrue(pic[1] >= 194 and pic[1] + pic[3] <= 617 + 0.01, "inside the plate")
+        M = f"{P}.pmap"
+        # the chosen land: its own deeper wash and lift, a rubric outline; every name on the plate
+        self.assertEqual(ev(f"{M}.chosen"), 1423)
+        self.assertTrue(ev(f"{M}.shadow:IsShown()") and ev(f"{M}.lift:IsShown()"))
+        self.assertTrue(ev(f"{M}.lines[1]:IsShown()"), "the chosen land outlined")
+        boxes = [[ev(f"{M}.boxes[{i}][{k}]") for k in range(1, 5)] for i in range(1, ev(f"#{M}.boxes") + 1)]
+        self.assertGreaterEqual(len(boxes), 15, "most lands named")
+        for bx in boxes:
+            self.assertTrue(96 <= bx[0] and bx[2] <= 502 and 194 <= bx[1] and bx[3] <= 617, f"{bx} on the plate")
+        # the whole land is the button: the grid finds Duskwood under its own middle
+        self.assertEqual(ev(f"(function() local d = {M}.d for _, l in ipairs(d.lands) do if l.id == 1431 then "
+                            f"local f = l.fill return {M}:LandAt({M}.x0 + (f[5] + f[7]) / 2, {M}.y0 + (f[6] + f[8]) / 2) end end end)()"), 1431)
         self.wow.run(f"{P}.rows[2]:GetScript('OnClick')({P}.rows[2])")
         self.assertEqual(ev("ns.ChronLedger.state.land"), 1431, "a row chooses its land")
 
-    def test_my_lands_hover_marks_the_row_and_the_cross(self):
+    def test_my_lands_hover_marks_the_row_and_the_land(self):
         # new in the approved mock: hovering a land (its row or its cross)
         # bands the row with a pointer and rings the cross; the chosen land's
         # own row keeps its band and gets no hover ring
-        self.page(4)
+        self.page(5)
         P = "ns.ChronLedger.LANDS.P"
         ev, run = self.wow.eval, self.wow.run
         n = ev(f"#{P}.rows")
+        # 3.10: on the political map the land itself lights: a gilt wash and outline (no ring)
         other = [i for i in range(1, n + 1) if ev(f"{P}.rows[{i}]:IsShown()") and
-                 ev(f"{P}.rows[{i}].land") != ev("ns.ChronLedger.state.land") and ev(f"{P}.spots[{P}.rows[{i}].land]")][0]
+                 ev(f"{P}.rows[{i}].land") != ev("ns.ChronLedger.state.land")][0]
         r = f"{P}.rows[{other}]"
-        self.assertFalse(ev(f"{P}.hoverRing.tex[1]:IsShown()"))
+        M = f"{P}.pmap"
+        self.assertFalse(ev(f"{M}.hoverWash:IsShown()"))
         run(f"{r}:GetScript('OnEnter')({r})")
         self.assertTrue(ev(f"{r}.hover.strips[1] and {r}.hover.strips[1][1]:IsShown()"), "the row's band")
         self.assertTrue(ev(f"{r}.pointer.rows[1]:IsShown()"), "and its pointer")
-        self.assertTrue(ev(f"{P}.hoverRing.tex[1]:IsShown()"), "the cross ringed")
-        self.paint()
-        ring = self.rec(f"{P}.hoverRing.tex[1]")
-        sp = (ev(f"{P}.spots[{r}.land].x"), ev(f"{P}.spots[{r}.land].y"))
-        self.assertLess(abs((ring["box"][0] + ring["box"][2]) / 2 - sp[0]), 20, "round its own cross")
+        self.assertEqual(ev(f"{M}.hoverId"), ev(f"{r}.land"))
+        self.assertTrue(ev(f"{M}.hoverWash:IsShown()") and ev(f"{M}.gilt[1]:IsShown()"), "the land lit in gilt")
+        self.assertFalse(ev(f"{P}.hoverRing.tex[1]:IsShown()"), "no ring on the political map")
         run(f"{r}:GetScript('OnLeave')({r})")
-        self.assertFalse(ev(f"{P}.hoverRing.tex[1]:IsShown()"))
+        self.assertFalse(ev(f"{M}.hoverWash:IsShown()"))
         self.assertFalse(ev(f"{r}.pointer.rows[1]:IsShown()"))
+        # and the map's own hover lights the row: the land under the mouse
+        run(f"{M}:Over(1452)")
+        self.assertEqual(ev(f"{M}.hoverId"), 1452)
+        run(f"{M}:Over(nil)")
         self.assertIsNone(self.wow.H.errors)
 
     def test_spread_5_geometry(self):
@@ -9088,7 +9101,7 @@ class LedgerPages(unittest.TestCase):
         # raised plate 10 px under them to 650 (as the right sheet's foot); the
         # tables' columns 10 px inside it, the count and date in from the
         # red bar's cord (490): the room came out of GUILD (art director)
-        self.page(6)
+        self.page(2)
         P = "ns.ChronLedger.CLASSES.P5"
         self.assertEqual([round(v) for v in self.wow.eval(f"{{ unpack({P}.plate.rect) }}").values()], [96, 308, 502, 650])
         # the cards face each other across the axis (299), 62 px apart
@@ -9132,7 +9145,7 @@ class LedgerPages(unittest.TestCase):
     def test_a_long_foe_table_scrolls_with_the_red_bar(self):
         # Joe 19:05Z Dec 17: long tables scroll with the book's red scroll bar
         self.foes(slain=10, struck=2)
-        self.page(6)
+        self.page(2)
         P = "ns.ChronLedger.CLASSES.P5"
         ev = self.wow.eval
         self.assertTrue(ev(f"{P}.slain.sheet.bar:IsShown()"), "ten foes overflow four rows")
@@ -9155,7 +9168,7 @@ class LedgerPages(unittest.TestCase):
         # shrinks (style guide 3): it breaks at a space, both cards grow 20 px
         long = "{ { f = 'Thalanderion Moonwhisperer', count = 9, last = 1795000000, c = 'WARLOCK', lv = 60, gu = 'Ahn Qiraj Bobsled Team' } }"
         self.foes(slain=long, struck=6)
-        self.page(6)
+        self.page(2)
         P = "ns.ChronLedger.CLASSES.P5"
         ev = self.wow.eval
         self.assertEqual(ev(f"{P}.prey.names[1].name:GetText()"), "Thalanderion")
@@ -9182,7 +9195,7 @@ class LedgerPages(unittest.TestCase):
         # had no bar, its figure at the bar's start, so it looked the smallest
         self.wow.run("ns.ChronLedger.Invalidate() local s = ns.ChronLedger.Data(false) "
                      "s.who.guilds = { ['Thundertotem Waterhole'] = 11, ['IYKYK'] = 3, none = 7 }")
-        self.page(6)
+        self.page(2)
         P = "ns.ChronLedger.CLASSES.P5"
         rows = {}
         for i in range(1, self.wow.eval(f"#{P}.bars") + 1):
@@ -9210,7 +9223,7 @@ class LedgerPages(unittest.TestCase):
         w.run("local t = time({ year = 2026, month = 12, day = 12, hour = 19, min = 14 }) "
               "table.insert(WarpathDB.maps[1448].marks, { 0.5, 0.5, t, 'death', how = 'beast', cause = \"Chol'aruk\", "
               "ct = 'Humanoid', clv = 52, ccl = 'elite', pl = 'Jaedenar', my = 51 }) ns.ChronLedger.Invalidate()")
-        self.page(7)
+        self.page(6)
         self.assertIn("humanoid", self.texts(), "the creature's own type, not 'beast'")
         tip = self.cause_tip(1)
         self.assertEqual(tip[0], "Chol'aruk")
@@ -9221,13 +9234,13 @@ class LedgerPages(unittest.TestCase):
         self.assertEqual(tip[-1], "Lethality was level 51")
 
     def test_hovering_not_recorded_says_why(self):
-        self.page(7)
+        self.page(6)
         tip = self.cause_tip(1)
         self.assertEqual(tip[0], "Not recorded")
         self.assertIn("3.8.5", tip[1])
 
     def test_spread_6_and_7_geometry(self):
-        self.page(7)
+        self.page(6)
         P = "ns.ChronLedger.WILDS.P6"
         ev = self.wow.eval
         self.near(self.rec(f"{P}.fig")["baseline"], 212, "the wilds' figure")
@@ -9252,7 +9265,7 @@ class LedgerPages(unittest.TestCase):
         self.assertLessEqual(fig["ink"][3], 234 - 8 - 2, "the caption clear of the 34")
         self.near(self.rec(f"{P}.landRows[1].name")["baseline"], 204, "first wilds land")
         self.assertIn("The wilds take Lethality most often at seven in the evening.", self.texts())
-        self.page(8)
+        self.page(7)
         P = "ns.ChronLedger.WILDS.P7"
         self.near(self.rec(f"{P}.kicker.caps.letters[1]")["baseline"], 170, "the guild's kicker")
         n = self.rec(f"{P}.roster.cur.rows[1].name.name")
@@ -9295,8 +9308,9 @@ class LedgerPages(unittest.TestCase):
     def test_the_only_line_clears_everything_on_every_spread(self):
         F = "ns.ChronLedger.Frames()"
         self.wow.run("ns.ChronLedger.state.account = true")
-        # My Travels (5) is this character's own: no account view, no line
-        for n in (1, 2, 3, 4, 6, 7):
+        # 3.10: My Lands (5) opens on its War side, which has the account view (Travels hasn't);
+        # the Guild (7) is this character's own
+        for n in range(1, 7):
             with self.subTest(page=n):
                 self.page(n)
                 only = self.rec(f"{F}.only")
@@ -9311,10 +9325,10 @@ class LedgerPages(unittest.TestCase):
         wow, typ = self.B.boot(name="Lethality", fonts="game")
         wow.run(LEDGER_SEED)
         wow.run("ns.ChronLedger.state.page = 1 ns.ChronLedger.state.account = false ns.Chronicle.Open(false, 'ledger')")
-        pairs = {4: [("ns.ChronLedger.LANDS.P.heads[1]", "ns.ChronLedger.LANDS.P.heads[2]")],
-                 6: [("ns.ChronLedger.CLASSES.P5.slain.heads[3]", "ns.ChronLedger.CLASSES.P5.slain.heads[4]"),
+        pairs = {5: [("ns.ChronLedger.LANDS.P.heads[1]", "ns.ChronLedger.LANDS.P.heads[2]")],
+                 2: [("ns.ChronLedger.CLASSES.P5.slain.heads[3]", "ns.ChronLedger.CLASSES.P5.slain.heads[4]"),
                      ("ns.ChronLedger.CLASSES.P5.struck.heads[3]", "ns.ChronLedger.CLASSES.P5.struck.heads[4]")],
-                 8: [("ns.ChronLedger.WILDS.P7.roster.cur.heads[1]", "ns.ChronLedger.WILDS.P7.roster.cur.heads[2]"),
+                 7: [("ns.ChronLedger.WILDS.P7.roster.cur.heads[1]", "ns.ChronLedger.WILDS.P7.roster.cur.heads[2]"),
                      ("ns.ChronLedger.WILDS.P7.landHeads[1]", "ns.ChronLedger.WILDS.P7.landHeads[2]")]}
         for n, ps in pairs.items():
             wow.run(f"ns.ChronLedger.state.page = {n} ns.Chron.Render()")
@@ -9330,7 +9344,7 @@ class LedgerPages(unittest.TestCase):
         # an alt: the account's killers (its main's) aren't its own
         self.wow.run("WarpathGlobal.killers['Someone-Else'] = 9")
         self.wow.run("ns.ChronLedger.Invalidate()")
-        self.page(6)
+        self.page(2)
         P = "ns.ChronLedger.CLASSES.P5.struck"
         ev = self.wow.eval
         self.assertEqual(ev(f"{P}.rows[1].name.name:GetText()"), "Plains Stomper")
@@ -9342,7 +9356,7 @@ class LedgerPages(unittest.TestCase):
 
     def test_an_empty_who_they_were_says_none_yet_in_each_section(self):
         wow, typ = self.B.boot(name="Derelect", fonts="repo")
-        wow.run("ns.ChronLedger.state.page = 6 ns.ChronLedger.state.account = false ns.ChronLedger.state.whoFolded = nil "
+        wow.run("ns.ChronLedger.state.page = 2 ns.ChronLedger.state.account = false ns.ChronLedger.state.whoFolded = nil "
                 "ns.Chronicle.Open(false, 'ledger')")
         img, painter = self.B.render_book(wow, typ)
         # 3.10 (the scribe's welcome, Joe's pick B): a character with no fights gets the welcome spread,
@@ -9356,7 +9370,7 @@ class LedgerPages(unittest.TestCase):
         # a second hour of wilds deaths: two bars, the busiest deep, the other plain
         self.wow.run("table.insert(WarpathDB.maps[1431].marks, { 0.5, 0.5, time({ year = 2026, month = 11, day = 26,"
                      " hour = 8, min = 0 }), 'death' }) ns.ChronLedger.Invalidate()")
-        self.page(7)
+        self.page(6)
         ev = self.wow.eval
         bars = "ns.ChronLedger.WILDS.P6.strip.bars"
         shown = [h for h in range(24) if ev(f"{bars}[{h}].bar:IsShown()")]
@@ -9372,7 +9386,7 @@ class LedgerPages(unittest.TestCase):
         wow.run("""WarpathDB.victims['Xylanthian-Warcaster'] = 5
             table.insert(WarpathDB.maps[1423].marks, { 0.5, 0.5, time({ year = 2026, month = 11, day = 25, hour = 23,
                 min = 29 }), 'kill', f = 'Xylanthian-Warcaster', n = 'Xylanthian', c = 'SHAMAN', lv = 49, gu = 'Bon Matin' })""")
-        wow.run("ns.ChronLedger.state.page = 6 ns.ChronLedger.state.account = false ns.Chronicle.Open(false, 'ledger')")
+        wow.run("ns.ChronLedger.state.page = 2 ns.ChronLedger.state.account = false ns.Chronicle.Open(false, 'ledger')")
         img, painter = self.B.render_book(wow, typ)
         recs = {r["obj"]["__seq"]: r for r in painter.records}
         R = "ns.ChronLedger.CLASSES.P5.slain.rows[1]"
@@ -9393,39 +9407,33 @@ class LedgerPages(unittest.TestCase):
         labels = [box(f"{P}.labelBoxes[{i}]") for i in range(1, ev(f"#{P}.labelBoxes") + 1)]
         return n, crosses, figs, labels
 
+    def pmap_boxes(self):
+        """3.10, the political map: every name block (a name and the figures under or beside it) as drawn."""
+        M, ev = "ns.ChronLedger.LANDS.P.pmap", self.wow.eval
+        return [(ev(f"{M}.boxes[{i}].id"), [ev(f"{M}.boxes[{i}][{k}]") for k in range(1, 5)])
+                for i in range(1, (ev(f"#{M}.boxes") or 0) + 1)]
+
+    def assert_blocks_apart(self, blocks, what):
+        for a in range(len(blocks)):
+            for b in range(a + 1, len(blocks)):
+                (ia, ba), (ib, bb) = blocks[a], blocks[b]
+                self.assertFalse(self.overlap(ba, bb), f"{what}: {ia} {ba} on {ib} {bb}")
+            self.assertTrue(96 <= blocks[a][1][0] and blocks[a][1][2] <= 502 and 194 <= blocks[a][1][1]
+                            and blocks[a][1][3] <= 617, f"{what}: {blocks[a]} on the plate")
+
     def test_kalimdors_northern_cluster_keeps_every_figure_clear(self):
-        # Lethality's Felwood 1 . 5, Mount Hyjal 0 . 2 and Winterspring 3 . 3, at
-        # the in-game scale: the client's crop is the whole continent, so the
-        # three marks sit some 30 px apart (3.8.5-test5: "1 . 50.2")
+        # Lethality's Felwood 1 . 5, Mount Hyjal 0 . 2 and Winterspring 3 . 3 (3.8.5-test5: "1 . 50.2");
+        # 3.10, the political map: each land's figures go with its name, and no block runs into another
         self.wow.run("""WarpathDB.maps[1448].kills, WarpathDB.maps[1448].pdeaths = 1, 5
             WarpathDB.maps[1452] = { kills = 3, pdeaths = 3, marks = {} }
-            ns.ChronLedger.LANDS.margin = 0.3 ns.ChronLedger.Invalidate()""")
+            ns.ChronLedger.Invalidate()""")
         self.wow.run("ns.ChronLedger.state.cont = 1414 ns.ChronLedger.state.land = nil")
-        self.page(4)
-        P = "ns.ChronLedger.LANDS.P"
-        ev = self.wow.eval
-        n, crosses, figs, labels = self.lands_boxes(P)
-        self.assertGreaterEqual(n, 3)
-        xs = {ev(f"{P}.placed[{i}].id"): (ev(f"{P}.placed[{i}].x"), ev(f"{P}.placed[{i}].y")) for i in range(1, n + 1)}
-        fw, hy = xs[1448], xs[2482]
-        self.assertLess(abs(fw[0] - hy[0]) + abs(fw[1] - hy[1]), 45, "Felwood and Mount Hyjal close, as in game")
-        pic = [ev(f"{P}.pic[{i}]") for i in range(1, 5)]
-        for i in range(n):
-            fig = figs[i]
-            if fig is None:
-                continue
-            self.assertTrue(pic[0] <= fig[0] and fig[2] <= pic[0] + pic[2] and pic[1] <= fig[1] and fig[3] <= pic[1] + pic[3])
-            for j in range(n):
-                if j != i:
-                    self.assertFalse(self.overlap(fig, crosses[j]), f"figures {i + 1} on cross {j + 1}")
-                    if figs[j]:
-                        self.assertFalse(self.overlap(fig, figs[j]), f"figures {i + 1} on figures {j + 1}")
-            for b in labels:
-                self.assertFalse(self.overlap(fig, b), f"figures {i + 1} under a label")
-        # no name across the chosen land's ring (the mock's Mount Hyjal)
-        chosen = [i for i in range(n) if ev(f"{P}.placed[{i + 1}].id") == ev("ns.ChronLedger.state.land")][0]
-        for b in labels:
-            self.assertFalse(self.overlap(b, crosses[chosen]), f"label {b} across the chosen ring")
+        self.page(5)
+        blocks = self.pmap_boxes()
+        ids = [i for i, _ in blocks]
+        for land in (1448, 2482, 1452):
+            self.assertIn(land, ids, f"{land} named on the map with its figures")
+        self.assert_blocks_apart(blocks, "Kalimdor")
         self.assertIsNone(self.wow.H.errors)
 
     def test_a_sliver_of_overlap_is_never_a_free_spot(self):
@@ -9439,85 +9447,49 @@ class LedgerPages(unittest.TestCase):
         self.assertGreaterEqual(cost, 1000, "a real overlap, however thin, is turned away")
 
     def test_the_chosen_lands_name_keeps_off_other_crosses(self):
-        # 3.9.0-test17, Joe's data on the PC (BookSafe 'map', 5 account views and Derelect's): the chosen
-        # land's name in capitals was set under its ring alone, and ran over a neighbour's cross
-        # (EASTERN PLAGUELANDS over Tirisfal's, THE HINTERLANDS over the Hinterlands' neighbour's)
+        # 3.9.0-test17 (the chosen land's capitals ran over a neighbour's cross); 3.10, the political map:
+        # whichever Eastern Kingdoms land is chosen, its name (capitals or rubric italic) keeps off every other
         self.wow, self.typ = self.B.boot(name="Lethality", fonts="game")
         self.wow.run(LEDGER_SEED)
         self.wow.run("ns.ChronLedger.state.account = false ns.Chronicle.Open(false, 'ledger')")
         self.wow.run("""for id = 1416, 1437 do WarpathDB.maps[id] = { kills = 1 + id % 7, pdeaths = 1 + id % 5, marks = {} } end
             ns.ChronLedger.Invalidate()""")
-        P = "ns.ChronLedger.LANDS.P"
-        ev = self.wow.eval
         checked = 0
         for land in range(1416, 1438):
             self.wow.run(f"ns.ChronLedger.state.cont = 1415 ns.ChronLedger.state.land = {land}")
-            self.page(4)
-            n, crosses, figs, labels = self.lands_boxes(P)
-            chosen = next((i for i in range(n) if ev(f"{P}.placed[{i + 1}].id") == land), None)
-            if chosen is None:
+            self.page(5)
+            blocks = self.pmap_boxes()
+            if land not in [i for i, _ in blocks]:
                 continue
             checked += 1
-            for name in (b for b in labels if b):
-                for i, c in enumerate(crosses):
-                    if i != chosen:
-                        self.assertFalse(min(name[2], c[2]) - max(name[0], c[0]) > 0 and
-                                         min(name[3], c[3]) - max(name[1], c[1]) > 0,
-                                         f"land {land} chosen: name {name} on cross {i + 1} {c}")
+            self.assert_blocks_apart(blocks, f"land {land} chosen")
         self.assertGreaterEqual(checked, 15)
 
     def test_a_crowded_eastern_kingdoms_keeps_names_figures_and_crosses_apart(self):
-        # 3.9.0-test14, Joe's newest data on the PC (BookSafe, all 6 characters): with most of the Eastern
-        # Kingdoms fought, the last names and figures found no free spot and fell back onto others
-        # (" . 1" over "The Hinterlands", "10" on "14", crosses under names). Every land fought here,
-        # two-digit figures, at the game's widths: whatever can't keep clear is left to the land's hover
+        # 3.9.0-test14 (names and figures fell back onto others with most of the continent fought);
+        # 3.10, the political map, every land fought, two-digit figures at the game's widths: no block on
+        # another, and every land with figures is named on the map (art director, r2), on a leader if need be
         self.wow, self.typ = self.B.boot(name="Lethality", fonts="game")
         self.wow.run(LEDGER_SEED)
         self.wow.run("ns.ChronLedger.state.account = false ns.Chronicle.Open(false, 'ledger')")
         self.wow.run("""for id = 1416, 1437 do WarpathDB.maps[id] = { kills = 10 + id % 7, pdeaths = 10 + id % 5, marks = {} } end
             ns.ChronLedger.Invalidate()""")
         self.wow.run("ns.ChronLedger.state.cont = 1415 ns.ChronLedger.state.land = nil")
-        self.page(4)
-        P = "ns.ChronLedger.LANDS.P"
-        n, crosses, figs, labels = self.lands_boxes(P)
-        self.assertGreaterEqual(n, 15, "most of the continent fought")
-        things = [("cross", i, b) for i, b in enumerate(crosses)] + \
-                 [("figures", i, b) for i, b in enumerate(figs) if b] + [("name", i, b) for i, b in enumerate(labels) if b]
-        for a in range(len(things)):
-            for b in range(a + 1, len(things)):
-                ka, ia, ba = things[a]
-                kb, ib, bb = things[b]
-                if ka == kb == "cross":
-                    continue                    # crosses sit where the lands are
-                if {ka, kb} == {"cross", "figures"} and ia == ib:
-                    continue                    # a land's figures beside its own cross
-                self.assertFalse(self.overlap(ba, bb), f"{ka} {ia + 1} on {kb} {ib + 1}: {ba} {bb}")
-        shown = sum(1 for b in labels if b)
-        self.assertGreaterEqual(shown, n // 2, "most names still show")
-        # two names one above the other keep a line's gap, or they read as one name (art director)
-        for a in range(len(labels)):
-            for b in range(a + 1, len(labels)):
-                la, lb = labels[a], labels[b]
-                if min(la[2], lb[2]) - max(la[0], lb[0]) > 0.5:
-                    gap = max(la[1], lb[1]) - min(la[3], lb[3])
-                    self.assertGreaterEqual(gap, 7, f"names {a + 1} and {b + 1} stacked {gap:.1f} px apart")
-        # figures set out on a far ring are led to their cross, as a name set apart is
+        self.page(5)
+        blocks = self.pmap_boxes()
+        self.assert_blocks_apart(blocks, "Eastern Kingdoms")
+        named = {i for i, _ in blocks}
         ev = self.wow.eval
-        far = 0
-        for i in range(n):
-            f = figs[i]
-            if not f:
-                continue
-            x, y, r = (ev(f"{P}.placed[{i + 1}].{k}") for k in ("x", "y", "r"))
-            nx, ny = max(f[0], min(x, f[2])), max(f[1], min(y, f[3]))
-            if ((x - nx) ** 2 + (y - ny) ** 2) ** 0.5 >= r + ev("ns.ChronLedger.LANDS.mark.tick"):
-                far += 1
-        self.assertEqual(ev(f"{P}.figTicks"), far, "every far figure has its tick, a near one none")
-        self.assertGreater(far, 0, "the crowd sends some figures out")
+        drawn = ev("(function() local t = {} for _, l in ipairs(ns.ChronLedger.LANDS.P.pmap.d.lands) do "
+                   "t[#t + 1] = l.id end return table.concat(t, ',') end)()").split(",")
+        fought = [int(z) for z in drawn if 1416 <= int(z) <= 1437]
+        self.assertGreaterEqual(len(fought), 15, "most of the continent fought")
+        for z in fought:
+            self.assertIn(z, named, f"land {z} has figures, so it is named on the map")
         self.assertIsNone(self.wow.H.errors)
 
     def test_my_lands_map_clears_the_key_and_its_labels_clear_everything(self):
-        self.page(4)
+        self.page(5)
         P = "ns.ChronLedger.LANDS.P"
         ev = self.wow.eval
         for cont in (1414, 1415):
@@ -9554,7 +9526,7 @@ class LedgerPages(unittest.TestCase):
         wow.run("__H.player.guild = nil")
         wow.run("ns.ChronLedger.state.page = 1 ns.ChronLedger.state.account = false ns.Chronicle.Open(false, 'ledger')")
         texts = {}
-        for n in range(1, 9):
+        for n in range(1, 8):
             wow.run(f"ns.ChronLedger.state.page = {n} ns.Chron.Render()")
             img, painter = self.B.render_book(wow, self.typ)
             texts[n] = " | ".join(r["text"] for r in painter.records if r["kind"] == "text")
@@ -9562,12 +9534,13 @@ class LedgerPages(unittest.TestCase):
         self.assertIn("No records yet. The first blood will be written here.", texts[1])
         self.assertIn("none", texts[1])
         # 3.10: the chapters that count fights with players open on the scribe's welcome (Book.Welcome)
-        self.assertIn("No fight yet, so no hour to call Dabank's own.", texts[2])
-        self.assertIn("No enemy has fallen to Dabank yet.", texts[6])
-        self.assertIn("Your first foe will be written here.", texts[6])
-        self.assertIn("Dabank rides with no guild.", texts[8])
-        for n in range(1, 9):
-            self.assertIn(f"page {n} of 8", texts[n])
+        # 3.10 order: Tally, Foes, Classes, Hours, My Lands, Wilds, Guild
+        self.assertIn("No fight yet, so no hour to call Dabank's own.", texts[4])
+        self.assertIn("No enemy has fallen to Dabank yet.", texts[2])
+        self.assertIn("Your first foe will be written here.", texts[2])
+        self.assertIn("Dabank rides with no guild.", texts[7])
+        for n in range(1, 8):
+            self.assertIn(f"page {n} of 7", texts[n])
 
     def test_a_fresh_characters_records_are_plain_empty_pages(self):
         # 3.10 (stylist/310-first-open; Joe 2026-12-18: the Dungeons Record's plain empty page, for BGs too):
@@ -9609,7 +9582,7 @@ class LedgerPages(unittest.TestCase):
                                    path.stat().st_mtime, fonts="repo")
             for acct in ("false", "true"):
                 wow.run(f"ns.ChronLedger.state.account = {acct} ns.Chronicle.Open(false, 'ledger')")
-                for n in range(1, 9):
+                for n in range(1, 8):
                     with self.subTest(character=path.parents[1].name, page=n, account=acct):
                         wow.run(f"ns.ChronLedger.state.page = {n} ns.Chron.Render()")
                         self.B.render_book(wow, typ)
@@ -9749,7 +9722,7 @@ class LedgerContents(unittest.TestCase):
                 wow.run("ns.ChronLedger.state.page = 0 ns.ChronLedger.state.account = false")
                 wow.run("ns.Chronicle.Open(false, 'ledger')")
                 self.B.render_book(wow, typ)
-                for i in range(1, 9):
+                for i in range(1, 8):
                     c = f"ns.ChronLedger.CONTENTS.P.cards[{i}]"
                     for part in ("name", "pages", "line"):
                         fs = f"{c}.{part}"
@@ -9780,7 +9753,9 @@ class LedgerContents(unittest.TestCase):
         F = "ns.ChronLedger.Frames()"
         self.assertEqual(ev("ns.ChronLedger.state.page"), 0)
         texts = self.texts()
-        for want in ("The Tally", "The Hours", "The Classes", "My Lands", "My Travels", "The Foes", "The Wilds", "The Guild and Allies"):
+        # 3.10: My Travels is My Lands' Travels side; the right page is "Lands, Roads and Fellows"
+        for want in ("The Tally", "The Foes", "The Classes", "The Hours", "My Lands", "The Wilds", "The Guild and Allies",
+                     "War · Travels"):
             self.assertIn(want, texts)
         # the headings are set in caps, a string a letter (Book.TitleCaps)
         joined = "".join(texts).upper()
@@ -9788,7 +9763,7 @@ class LedgerContents(unittest.TestCase):
         # its own string drawn over the rest; the right page's title stays plain
         self.assertIn("OURWAR", joined)
         self.assertEqual(ev("ns.ChronLedger.CONTENTS.P.headL.title.init.letter"), "Y")
-        self.assertIn("FOESANDFELLOWS", joined)
+        self.assertIn("LANDS,ROADSANDFELLOWS", joined.replace(" ", ""))   # 3.10, the headings match their pages
         # front matter: no count, no left arrow, the right arrow names The Tally
         self.assertFalse(ev(f"{F}.count:IsShown()"))
         self.assertFalse(ev(f"{F}.prev:IsShown()"))
@@ -9798,7 +9773,7 @@ class LedgerContents(unittest.TestCase):
     def test_the_cards_sit_where_the_geometry_says(self):
         C = "ns.ChronLedger.CONTENTS"
         rects = self.wow.eval(f"{C}.Rects()")
-        for i in range(1, 9):
+        for i in range(1, 8):
             want = [rects[i][k] for k in range(1, 5)]
             face = self.rec(f"{C}.P.cards[{i}].card.face")["box"]
             for got, w, what in zip(face, (want[0] + 1, want[1] + 1, want[2] - 1, want[3] - 1), "x0 y0 x1 y1".split()):
@@ -9815,10 +9790,11 @@ class LedgerContents(unittest.TestCase):
     def test_each_card_has_its_art(self):
         ev = self.wow.eval
         C = "ns.ChronLedger.CONTENTS.P.cards"
-        drawn = [ev(f"{C}[{i}].drawn") for i in range(1, 9)]
-        self.assertEqual(drawn[0:3], ["blades", "horn", "shield"])
-        self.assertTrue(all(drawn[k].startswith("map:") for k in (3, 6)))
-        self.assertEqual((drawn[4], drawn[5], drawn[7]), ("compass", "skull", "banner"))
+        drawn = [ev(f"{C}[{i}].drawn") for i in range(1, 8)]
+        # 3.10 order: Tally, Foes, Classes, Hours | My Lands, Wilds, Guild (My Travels' compass went with it)
+        self.assertEqual(drawn[0:4], ["blades", "skull", "shield", "horn"])
+        self.assertTrue(all(drawn[k].startswith("map:") for k in (4, 5)))
+        self.assertEqual(drawn[6], "banner")
         # the shield is packed in print.tga's spare space, clear of every other piece
         E = "ns.Book.ARTS.emblem"
         boxes = {}
@@ -9913,7 +9889,8 @@ class LedgerTravels(unittest.TestCase):
         self.wow, self.typ = B.boot(name="Lethality", fonts="repo")
         self.wow.run(LEDGER_SEED)
         self.wow.run(TRAVELS_SEED)
-        self.wow.run("ns.ChronLedger.state.page = 5 ns.ChronLedger.state.account = false "
+        # 3.10: My Travels is My Lands' Travels side (page 5, LG.state.lmode)
+        self.wow.run("ns.ChronLedger.state.page = 5 ns.ChronLedger.state.lmode = 'travels' ns.ChronLedger.state.account = false "
                      "ns.ChronLedger.TRAVELS.state.cont = 1414 ns.ChronLedger.TRAVELS.state.land = nil")
         self.wow.run("ns.Chronicle.Open(false, 'ledger')")
         self.paint()
@@ -10020,13 +9997,18 @@ class LedgerTravels(unittest.TestCase):
         self.assertIsNone(ev(f"{P}.chosenHalo"), "no halo behind the chosen name")
 
     def test_the_chosen_name_clears_its_ring(self):
-        # test13 T3 (S6): the chosen land's capitals touched its ring
+        # test13 T3 (S6): the chosen land's capitals touched its ring; 3.10, the political map (Travels
+        # side): no ring, the chosen land outlined, its name block clear of every other name
         ev, T = self.wow.eval, "ns.ChronLedger.TRAVELS"
-        P = T + ".P"
-        n = [i for i in range(1, ev(f"#{P}.placed") + 1) if ev(f"{P}.placed[{i}].id") == ev(f"{T}.state.land")][0]
-        p = f"{P}.placed[{n}]"
-        ring_out = ev(f"{p}.y") + ev(f"{p}.r") + ev(f"{T}.mark.ring") + 1   # the ring's 2 px stroke
-        self.assertGreaterEqual(ev(f"{P}.labelBoxes[{n}][2]") - ring_out, 6)
+        M = T + ".P.pmap"
+        self.assertEqual(ev(f"{M}.chosen"), ev(f"{T}.state.land"))
+        self.assertTrue(ev(f"{M}.lines[1]:IsShown()"), "the chosen land outlined")
+        boxes = [[ev(f"{M}.boxes[{i}][{k}]") for k in range(1, 5)] for i in range(1, ev(f"#{M}.boxes") + 1)]
+        for i in range(len(boxes)):
+            for j in range(i + 1, len(boxes)):
+                a, b = boxes[i], boxes[j]
+                self.assertFalse(min(a[2], b[2]) - max(a[0], b[0]) > 0.5 and min(a[3], b[3]) - max(a[1], b[1]) > 0.5,
+                                 f"names {a} and {b}")
 
     def test_most_hunted_tip_lists_the_foes(self):
         tip = self.tip("ns.ChronLedger.TRAVELS.P.huntHot")
@@ -10365,7 +10347,7 @@ class LedgerCircles(unittest.TestCase):
         for view, words in (("me", "YOURPREY YOURBANE slain you fell"), ("guild", "OURPREY OURBANE slain we fell"),
                             ("allies", "OURPREY OURBANE slain we fell"), ("all", "OURPREY OURBANE slain we fell")):
             with self.subTest(view=view):
-                flat = self.flat(self.texts(view, 6))
+                flat = self.flat(self.texts(view, 2))
                 p, b, w1, w2 = words.split(" ", 3)[0], words.split(" ")[1], "slain", words.split(" ", 3)[3]
                 self.assertIn(p, flat)
                 self.assertIn(b, flat)
@@ -10383,7 +10365,7 @@ class LedgerCircles(unittest.TestCase):
         # 3.10: the concept's note at y 610 ran into the second table's rows;
         # it now sits 12 px or more under that table's window, inside the plate
         P = "ns.ChronLedger.CLASSES.P5"
-        set_view(self.wow, "allies", 6)
+        set_view(self.wow, "allies", 2)
         self.assertFalse(self.ev("ns.LedgerCircle.Data('allies').othersFought"), "the sample: no ally has fought")
         _, painter = self.B.render_book(self.wow, self.typ)
         NOTE = "No ally has shared a fight yet, so these are your own characters' foes."
@@ -10393,7 +10375,7 @@ class LedgerCircles(unittest.TestCase):
         self.assertTrue(note and note[0]["text"].startswith("No ally has shared"), "the note shows")
         self.assertGreaterEqual(min(r["box"][1] for r in note), foot + 12 - 1, "12 px under the window")
         self.assertLessEqual(max(r["box"][3] for r in note), 640 + 1, "inside the plate (S3)")
-        set_view(self.wow, "guild", 6)
+        set_view(self.wow, "guild", 2)
         _, painter = self.B.render_book(self.wow, self.typ)
         self.assertFalse([r for r in painter.records if r["kind"] == "text" and r["text"].startswith("No ally has shared")])
         self.assertIsNone(self.wow.H.errors)
@@ -10444,14 +10426,14 @@ class LedgerCircles(unittest.TestCase):
         for kept in ("Kill-death ratio", "Fell to the wilds", "First blood", "Longest streak", "Smallest prey",
                      "The guild's war"):
             self.assertIn(F([kept]), texts)
-        texts = F(self.texts("guild", 4))
+        texts = F(self.texts("guild", 5))
         for gone in ("Miles travelled here", "Enemies sighted here", "Guildmates' kills here", "Corpse runs here"):
             self.assertNotIn(F([gone]), texts)
         self.assertIn("OURLANDS", texts)
         self.assertIn(F(["Fell to the wilds here"]), texts)
 
     def test_group_wording_on_the_wilds(self):
-        raw = self.texts("guild", 7)
+        raw = self.texts("guild", 6)
         self.assertIn(self.flat(["What killed the guild"]), self.flat(raw))
         texts = " ".join(raw)
         self.assertIn("Boomshakala Bonedaddy has died to the wilds eight times, the most of the guild.", texts)
@@ -10477,8 +10459,8 @@ class LedgerCircles(unittest.TestCase):
         w.run(f"local h = {F}.views.halves[5] h:GetScript('OnClick')(h)")
         self.assertEqual(ev("ns.ChronLedger.View(ns.ChronLedger.state.page)"), "me", "a greyed part does nothing")
         w.run("ns.cfg.share = true ns.cfg.allyShare = true ns.ChronLedger.Invalidate() ns.Chron.Render()")
-        set_view(w, "me", 8)
-        self.assertEqual(ev("ns.ChronLedger.View(8)"), "guild", "The Guild shows Guild")
+        set_view(w, "me", 7)
+        self.assertEqual(ev("ns.ChronLedger.View(7)"), "guild", "The Guild shows Guild")
         self.assertEqual(ev("ns.ChronLedger.state.circle"), None, "and the choice is kept for the next spread")
         self.assertIsNone(w.H.errors)
 
@@ -10490,15 +10472,15 @@ class LedgerCircles(unittest.TestCase):
         land = self.ev("(function() for id, l in pairs(ns.LedgerCircle.Data('guild').lands) do if l.kills > 0 and (l.best or 0) == 0 then return id end end end)()")
         self.assertIsNotNone(land, "the test needs a zone with kills and no known streak")
         self.wow.run(f"ns.ChronLedger.state.land, ns.ChronLedger.state.cont = {land}, 1414 ns.Chron.Render()")
-        texts = self.flat(self.texts("guild", 4))
+        texts = self.flat(self.texts("guild", 5))
         self.assertIn("SLAINHERE", texts)
         self.assertNotIn("BESTSTREAK", texts)
-        set_view(self.wow, "me", 4)
+        set_view(self.wow, "me", 5)
         self.wow.run(f"ns.ChronLedger.state.land, ns.ChronLedger.state.cont = {land}, 1414 ns.Chron.Render()")
-        self.assertIn("BESTSTREAK", self.flat(self.texts("me", 4)), "your own page keeps it")
+        self.assertIn("BESTSTREAK", self.flat(self.texts("me", 5)), "your own page keeps it")
 
     def test_the_level_keeps_its_gap_after_a_long_name(self):
-        set_view(self.wow, "guild", 8)
+        set_view(self.wow, "guild", 7)
         _, painter = self.B.render_book(self.wow, self.typ)
         recs = [r for r in painter.records if r["kind"] == "text"]
         name = [r for r in recs if r["text"].startswith("Boomshakala")][0]

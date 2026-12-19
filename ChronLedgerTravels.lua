@@ -25,7 +25,8 @@ local CITY = Atlas.CITY
 local BODY = Book.TOP.body
 local G = {
     -- the continent switch: the kit's (as the footer's), centred here
-    switch = { cx = 299, cy = 167, top = 158, y = 174, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
+    -- 3.10: the continents right of centre, the War / Travels buttons left (one row)
+    switch = { cx = 366, modeCx = 170, cx0 = 299, groupGap = 20, room = { 96, 502 }, cy = 167, top = 158, y = 174, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
     -- the picture ends 20 px above the key's baseline
     -- 3.9.0: the print 5 px shorter and the key 5 px higher (446, 646 before),
     -- clear of the stacked switch, the 20 px between them kept
@@ -255,6 +256,11 @@ local function Hover(id, on)
         r.pointer:SetShown(h and true or false)
         if h then r.pointer:Set(false, b[1] + 1, r.y - 4) end
     end
+    if P.political then
+        P.hoverRing:SetShown(false)
+        P.pmap:Hover(on and id or nil)
+        return
+    end
     local sp = on and P.spots and P.spots[id]
     P.hoverRing:SetShown(sp and id ~= state.land and true or false)
     if sp and id ~= state.land then P.hoverRing:Set(sp.x, sp.y, sp.r + G.mark.hover, INK, 0.7, 1.2, P.L) end
@@ -288,7 +294,7 @@ end
 -- :Set(labels, chosen) and .halves as the view tabs they replaced.
 local function PageSwitch(L, cx, y, onPick)
     local sw = { halves = {} }
-    function sw:Set(labels, chosen)
+    function sw:Set(labels, chosen, at)
         local g = ns.Plaque.G
         for i, label in ipairs(labels) do
             local b = self.halves[i]
@@ -306,11 +312,20 @@ local function PageSwitch(L, cx, y, onPick)
             b.chosen = i == chosen
             b:SetChecked(b.chosen)
         end
-        local w = g.min
-        for _, b in ipairs(self.halves) do w = math.max(w, math.ceil(Book.Wpx(b.text2) + g.pad)) end
-        local total = w * #labels + g.gap * (#labels - 1)
-        local x0 = math.floor(cx - total / 2)
-        local x1 = ns.Plaque.Lay(self.halves, g, x0, x0 + total, y)
+        -- each button its own width (the label + pad, at least min) when .each is
+        -- set, so "Eastern Kingdoms" keeps its words on one row (AD, 3.10)
+        local pad, min = self.pad or g.pad, self.min or g.min
+        local ws, total = {}, g.gap * (#labels - 1)
+        local w = min
+        for _, b in ipairs(self.halves) do w = math.max(w, math.ceil(Book.Wpx(b.text2) + pad)) end
+        for i, b in ipairs(self.halves) do
+            ws[i] = self.each and math.max(min, math.ceil(Book.Wpx(b.text2) + pad)) or w
+            total = total + ws[i]
+        end
+        local x0 = math.floor((at or cx) - total / 2)
+        local x1 = x0
+        for i, b in ipairs(self.halves) do x1 = ns.Plaque.Place(b, x1, y, ws[i], g.h) + g.gap end
+        x1 = x1 - g.gap
         self.span = { x0, x1, y - g.rise, y - g.rise + g.h }
         self.chosen = chosen
     end
@@ -342,6 +357,12 @@ local function BuildLeft(L)
     P.hoverRing = LG.Ring(P.map, 28, "OVERLAY", LAYER.mark)
     P.hoverRing:SetShown(false)
     P.chosenName = Book.Caps(P.map, "friz", G.mark.chosenPx, RUBRIC, { track = 1.2, layer = "OVERLAY", sub = LAYER.words })
+    -- 3.10: the political map, as War's (LedgerLandsMap.lua)
+    P.pmap = LG.LANDMAP.New(P.map, L, {
+        pick = function(id) if id ~= state.land and P.listed and P.listed[id] then Choose(state.cont, id) end end,
+        hover = function(id) Hover(id, id ~= nil) end,
+        tip = function(id) LandTip({ land = id }) end,
+    })
     local key = Str(L, "gari", 15, Book.FADED2)
     Set(key, "Inked: the ways you travel, darker with use. Doors: dungeons run.")
     Put(key, CX, G.key, "m")
@@ -386,6 +407,18 @@ end
 local function LayArt(cont)
     local crop = Crop(cont)
     local m = G.map
+    P.political = LG.LANDMAP.Data(cont) ~= nil
+    if P.political then
+        -- 3.10: the political print on the plate My Lands' War side uses (its
+        -- picture 382 x 399 from 206), so the map doesn't move when you switch
+        local LM, W = LG.LANDMAP, LG.LANDS.map
+        local x0, y0 = math.floor(W.cx - LM.PW / 2 + 0.5), W.top
+        P.plate:Set(x0 - W.pad, y0 - W.pad, x0 + LM.PW + W.pad, y0 + LM.PH + W.pad)
+        if Book.RAISED.frame then P.plateRule:Set(x0 - W.pad, y0 - W.pad, x0 + LM.PW + W.pad, y0 + LM.PH + W.pad) else P.plateRule:SetShown(false) end
+        for n = 1, #P.art do P.art[n]:Hide() end
+        return P.pmap:Lay(cont, x0, y0)
+    end
+    P.pmap:Hide()
     local lw, lh = 1002 * (crop[2] - crop[1]), 668 * (crop[4] - crop[3])
     local k = math.min(m.maxw / lw, m.maxh / lh)
     local pw, ph = lw * k, lh * k
@@ -551,6 +584,27 @@ local function LayMarks(cont, pic)
     local placed, si = {}, 1
     P.spots = {}
     si = Roads(si, cont, pic)
+    if P.political then
+        -- 3.10: every land named on the print, each coloured by its miles (full at the
+        -- continent's most travelled); the chosen land outlined in rubric. The
+        -- roads and doors stay as they were.
+        for n = si, #P.strokes do P.strokes[n]:Hide() end
+        for _, m in ipairs(P.marks) do
+            LG.Show(m.k, false) m.d:Hide() m.label:Hide() m.hot:Hide() m.hotLabel:Hide()
+        end
+        for _, t in ipairs(P.ticks) do t:Hide() end
+        P.ring:SetShown(false)
+        P.chosenName:SetShown(false)
+        local most, strength = 0, {}
+        for _, id in ipairs(c and c.lands or {}) do most = math.max(most, s.lands[id].yards or 0) end
+        for _, id in ipairs(c and c.lands or {}) do
+            local y = s.lands[id].yards or 0
+            if not CITY[id] and y > 1760 and most > 0 then strength[id] = y / most end
+        end
+        P.pmap:Paint({ strength = strength, chosen = state.land })
+        P.crossBoxes, P.figBoxes, P.labelBoxes, P.crosses, P.placed = {}, {}, P.pmap.boxes, 0, {}
+        return
+    end
     local order = {}
     for _, id in ipairs(c and c.lands or {}) do if not CITY[id] and (s.lands[id].yards or 0) > 0 then order[#order + 1] = id end end
     table.sort(order, function(a, b) return s.lands[a].yards > s.lands[b].yards end)
@@ -990,7 +1044,8 @@ end
 
 local function Render(F, ctx)
     P.s = ctx.s
-    P.head:Set("My Travels", CX, LG.G.head.y, "m")
+    -- 3.10: one spread with War (My Lands' own heading)
+    P.head:Set("My Lands", CX, LG.G.head.y, "m")
     if state.cont then P.listed = Listed(ctx.s, state.cont) end
     Pick(ctx.s)
     P.listed = Listed(ctx.s, state.cont)
@@ -1018,5 +1073,86 @@ local function Render(F, ctx)
     Hover(P.hoverId, P.hoverId ~= nil)
 end
 
-LG.spreads[LG.TRAVELS_N] = { Build = Build, Render = Render, only = { 793, 640 } }
+G.spread = { Build = Build, Render = Render, only = { 793, 640 } }
 G.Hover = Hover
+
+---------------------------------------------------------------------------
+-- 3.10 (stat keeper review 1, item 7; Joe 2026-12-18 22:01Z): My Lands and
+-- My Travels as one spread. A War / Travels choice beside the continents
+-- switches the map's colour, the list's columns and the chosen land's
+-- account; the continent (and the land, while it's on both lists) carries
+-- across. Travels is this character's own (LG.Travelling).
+---------------------------------------------------------------------------
+
+local MODES = { { "war", "War" }, { "travels", "Travels" } }
+LG.LMODES = MODES
+
+local function Mode() return LG.state.lmode == "travels" and "travels" or "war" end
+
+local function SetMode(i)
+    local to = MODES[i][1]
+    local ls = LG.state
+    if Mode() == to then return end
+    -- the continent and land go with you
+    if to == "travels" then state.cont, state.land = ls.cont, ls.land
+    else ls.cont, ls.land = state.cont or ls.cont, state.land or ls.land end
+    ls.lmode = to
+    Book.Sound("view")
+    Chron.Render()
+end
+G.SetMode = SetMode
+
+local function MBuild(F)
+    local function Half()
+        local h = { L = CreateFrame("Frame", nil, F.L), R = CreateFrame("Frame", nil, F.R) }
+        h.L:SetAllPoints(F.L) h.R:SetAllPoints(F.R)
+        return h
+    end
+    F.war, F.trav = Half(), Half()
+    LG.LANDS.spread.Build(F.war)
+    LG.LANDS.P.mode = "war"
+    Build(F.trav)
+    -- each half's continent buttons move right; the War / Travels buttons
+    -- stand left of them, on the same row
+    local sw = LG.LANDS.switch
+    F.modes = LG.LANDS.PageSwitch(F.L, sw.modeCx, sw.y, SetMode)
+    LG.LANDS.modes = F.modes                    -- for tests
+end
+
+local function MRender(F, ctx)
+    local mode = Mode()
+    local war = mode == "war"
+    F.war.L:SetShown(war) F.war.R:SetShown(war)
+    F.trav.L:SetShown(not war) F.trav.R:SetShown(not war)
+    if war then
+        LG.LANDS.spread.Render(F.war, ctx)
+    else
+        -- the account and circle views don't apply: ctx is this character's (LG.View)
+        state.cont = state.cont or LG.state.cont
+        Render(F.trav, ctx)
+    end
+    -- one row, centred on the page's axis: War / Travels, a wider gap, the continents
+    local half = war and LG.LANDS.P or P
+    local sw = LG.LANDS.switch
+    F.modes:Set({ MODES[1][2], MODES[2][2] }, war and 1 or 2)
+    local conts = half.conts
+    -- War / Travels sit narrow (pad 16, min 0) and each continent takes its own
+    -- width, so "Eastern Kingdoms" stays whole on one row inside the page's
+    -- frame (AD, 3.10); only past the frame do they stack, modes above
+    F.modes.each, F.modes.pad, F.modes.min = true, 16, 0
+    conts.each = true
+    F.modes:Set({ MODES[1][2], MODES[2][2] }, war and 1 or 2)
+    conts:Set({ sw.conts[1][2], sw.conts[2][2] }, conts.chosen)
+    local wm, wc = F.modes.span[2] - F.modes.span[1], conts.span[2] - conts.span[1]
+    if wm + sw.groupGap + wc <= sw.room[2] - sw.room[1] then
+        local x0 = sw.cx0 - (wm + sw.groupGap + wc) / 2
+        F.modes:Set({ MODES[1][2], MODES[2][2] }, war and 1 or 2, x0 + wm / 2)
+        conts:Set({ sw.conts[1][2], sw.conts[2][2] }, conts.chosen, x0 + wm + sw.groupGap + wc / 2)
+    else
+        F.modes:Set({ MODES[1][2], MODES[2][2] }, war and 1 or 2, sw.cx0)
+        conts:Set({ sw.conts[1][2], sw.conts[2][2] }, conts.chosen, sw.cx0)
+    end
+    LG.spreads[LG.PAGE.lands].only = (war and LG.LANDS.spread or G.spread).only
+end
+
+LG.spreads[LG.PAGE.lands] = { Build = MBuild, Render = MRender, only = { 793, 652 } }

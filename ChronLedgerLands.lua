@@ -17,7 +17,8 @@ ns.OnBind(function() db, myFull = ns.db, ns.myFull end)
 
 local G = {
     -- the continent switch: the kit's (as the footer's), centred here
-    switch = { cx = 299, cy = 167, top = 158, y = 174, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
+    -- 3.10: the continents right of centre, the War / Travels buttons left (one row)
+    switch = { cx = 366, modeCx = 170, cx0 = 299, groupGap = 20, room = { 96, 502 }, cy = 167, top = 158, y = 174, conts = { { 1414, "Kalimdor" }, { 1415, "Eastern Kingdoms" } } },
     -- the picture ends 20 px above the key's baseline
     -- 3.9.0: the print 5 px shorter and the key 5 px higher (446, 646 before),
     -- clear of the stacked switch, the 20 px between them kept
@@ -84,6 +85,11 @@ local function Hover(id, on)
         r.pointer:SetShown(h and true or false)
         if h then r.pointer:Set(false, b[1] + 1, r.y - 4) end
     end
+    if P.political then
+        P.hoverRing:SetShown(false)
+        P.pmap:Hover(on and id or nil)
+        return
+    end
     local sp = on and P.spots and P.spots[id]
     P.hoverRing:SetShown(sp and id ~= state.land and true or false)
     if sp and id ~= state.land then P.hoverRing:Set(sp.x, sp.y, sp.r + G.mark.hover, INK, 0.7, 1.2, P.L) end
@@ -117,7 +123,7 @@ end
 -- :Set(labels, chosen) and .halves as the view tabs they replaced.
 local function PageSwitch(L, cx, y, onPick)
     local sw = { halves = {} }
-    function sw:Set(labels, chosen)
+    function sw:Set(labels, chosen, at)
         local g = ns.Plaque.G
         for i, label in ipairs(labels) do
             local b = self.halves[i]
@@ -135,11 +141,20 @@ local function PageSwitch(L, cx, y, onPick)
             b.chosen = i == chosen
             b:SetChecked(b.chosen)
         end
-        local w = g.min
-        for _, b in ipairs(self.halves) do w = math.max(w, math.ceil(Book.Wpx(b.text2) + g.pad)) end
-        local total = w * #labels + g.gap * (#labels - 1)
-        local x0 = math.floor(cx - total / 2)
-        local x1 = ns.Plaque.Lay(self.halves, g, x0, x0 + total, y)
+        -- each button its own width (the label + pad, at least min) when .each is
+        -- set, so "Eastern Kingdoms" keeps its words on one row (AD, 3.10)
+        local pad, min = self.pad or g.pad, self.min or g.min
+        local ws, total = {}, g.gap * (#labels - 1)
+        local w = min
+        for _, b in ipairs(self.halves) do w = math.max(w, math.ceil(Book.Wpx(b.text2) + pad)) end
+        for i, b in ipairs(self.halves) do
+            ws[i] = self.each and math.max(min, math.ceil(Book.Wpx(b.text2) + pad)) or w
+            total = total + ws[i]
+        end
+        local x0 = math.floor((at or cx) - total / 2)
+        local x1 = x0
+        for i, b in ipairs(self.halves) do x1 = ns.Plaque.Place(b, x1, y, ws[i], g.h) + g.gap end
+        x1 = x1 - g.gap
         self.span = { x0, x1, y - g.rise, y - g.rise + g.h }
         self.chosen = chosen
     end
@@ -168,9 +183,15 @@ local function BuildLeft(L)
     P.hoverRing = LG.Ring(P.map, 28, "OVERLAY")
     P.hoverRing:SetShown(false)
     P.chosenName = Book.Caps(P.map, "friz", G.mark.chosenPx, RUBRIC, { track = 1.2 })
-    local key = Str(L, "gari", 15, Book.FADED2)
-    Set(key, "Beside each cross: slain \194\183 fallen. Choose a land to open its account.")
-    Put(key, CX, G.key, "m")
+    -- 3.10: the political map (LedgerLandsMap.lua); the land under the mouse
+    -- is found by its shape, so the whole land is the button
+    P.pmap = LG.LANDMAP.New(P.map, L, {
+        pick = function(id) if id ~= state.land then Choose(state.cont, id) end end,
+        hover = function(id) Hover(id, id ~= nil) end,
+        tip = function(id) LandTip({ land = id }) end,
+    })
+    P.key = Str(L, "gari", 15, Book.FADED2)
+    Put(P.key, CX, G.key, "m")
 end
 
 local function ArtTex(i, blend)
@@ -213,6 +234,20 @@ LG.LANDS.Crop = Crop
 local function LayArt(cont)
     local crop = Crop(cont)
     local m = G.map
+    P.political = LG.LANDMAP.Data(cont) ~= nil
+    if P.political then
+        -- 3.10: our own print of the continent on the same plate (its picture
+        -- 382 x 399, as the client's print's largest)
+        P.plate = P.plate or Book.Plate(P.L)
+        P.plate:Column(m.top - m.pad, m.top + m.maxh + m.pad, "L")
+        local inner = P.plate:Inner(m.pad)
+        local LM = LG.LANDMAP
+        local x0 = math.floor(m.cx - LM.PW / 2 + 0.5)
+        local y0 = math.floor(inner[2] + (inner[4] - inner[2] - LM.PH) / 2 + 0.5)
+        for n = 1, #P.art do P.art[n]:Hide() end
+        return P.pmap:Lay(cont, x0, y0)
+    end
+    P.pmap:Hide()
     -- 3.9.0 (6i): the plate is the frame's width; the crop widens (or
     -- deepens) round the landmass to the plate's shape, more sea either side
     -- rather than bare plate, as the Campaigns map's crop adapts
@@ -412,7 +447,34 @@ local function Tick(i, p, box, figures, obst)
     return i + 1, line
 end
 
+-- 3.10 political map: each land fought in coloured by how much (kills and
+-- deaths, full at 6), its figures under its name; the rest faint. The old
+-- crosses, ticks and rings stay hidden.
+local function LayPolitical(cont)
+    for _, m in ipairs(P.marks) do
+        LG.Show(m.k, false) m.d:Hide() m.label:Hide() m.hot:Hide() m.hotLabel:Hide()
+    end
+    for _, t in ipairs(P.strokes) do t:Hide() end
+    for _, t in ipairs(P.ticks) do t:Hide() end
+    P.ring:SetShown(false)
+    P.chosenName:SetShown(false)
+    local s, c = P.s, P.s.continents[cont]
+    local strength, figs = {}, {}
+    for _, id in ipairs(c and c.lands or {}) do
+        local l = s.lands[id]
+        if Fought(l) then
+            strength[id] = math.min(1, (l.kills + l.deaths) / 6)
+            figs[id] = l.kills .. " \226\128\147 " .. l.deaths
+        end
+    end
+    P.pmap:Paint({ strength = strength, figs = figs, chosen = state.land })
+    P.spots, P.placed, P.crosses = {}, {}, 0
+    P.crossBoxes, P.figBoxes, P.labelBoxes = {}, {}, P.pmap.boxes
+end
+LG.LANDS.LayPolitical = LayPolitical
+
 local function LayMarks(cont, pic)
+    if P.political then return LayPolitical(cont) end
     local s = P.s
     local c = s.continents[cont]
     local placed, si = {}, 1
@@ -809,11 +871,17 @@ local function Render(F, ctx)
     P.conts:Set({ sw.conts[1][2], sw.conts[2][2] }, state.cont == sw.conts[1][1] and 1 or 2)
     local pic = LayArt(state.cont)
     P.pic = pic
+    -- the key says what the marks mean (3.10: names and figures on the political map)
+    Set(P.key, P.political and "Under each name: foes slain \226\128\147 times fallen. Choose a land."
+        or "Beside each cross: slain \194\183 fallen. Choose a land to open its account.")
     LayMarks(state.cont, pic)
     LayList(state.cont)
     LayLand(ctx)
     Hover(P.hoverId, P.hoverId ~= nil)
 end
 
-LG.spreads[4] = { Build = Build, Render = Render, only = { 793, 652 } }   -- 652: under the land, 12 px lower with it
+-- 3.10: one half of the My Lands spread (War); ChronLedgerTravels.lua puts
+-- it together with Travels and registers the spread
+LG.LANDS.spread = { Build = Build, Render = Render, only = { 793, 652 } }   -- 652: under the land, 12 px lower with it
+LG.LANDS.PageSwitch = PageSwitch
 LG.LANDS.Hover = Hover

@@ -47,9 +47,13 @@ local G = {
     only = { px = 16, at = { 793, 664 } },
 }
 LG.G = G
-LG.NAMES = { "The Tally", "The Hours", "The Classes", "My Lands", "My Travels", "The Foes", "The Wilds", "The Guild" }
-LG.TRAVELS_N = 5   -- My Travels: this character only
-LG.GUILD = 8       -- the spread the account view doesn't apply to
+-- 3.10 (stat keeper review 1, items 6 and 7; Joe 2026-12-18): seven spreads.
+-- The Foes sit beside The Classes (both are who you fought), and My Lands
+-- and My Travels are one spread with a War / Travels choice.
+LG.NAMES = { "The Tally", "The Foes", "The Classes", "The Hours", "My Lands", "The Wilds", "The Guild" }
+LG.PAGE = { tally = 1, foes = 2, classes = 3, hours = 4, lands = 5, wilds = 6, guild = 7 }
+LG.LANDS_N = LG.PAGE.lands
+LG.GUILD = LG.PAGE.guild   -- the spread the account view doesn't apply to
 -- The circles' switch (3.9.0, docs/design/allies.md): Guild / Allies /
 -- All, on every spread that can answer them (step 4 turned it on).
 LG.CIRCLES = { "guild", "allies", "all" }
@@ -65,8 +69,11 @@ LG.CIRCLES_ON = true
 -- circle: "guild", "allies", "all" or nil, one choice across both rows),
 -- each spread's choices (month, continent, land, folds). Gone at a
 -- /reload (Claude's call).
-local state = { page = 0, account = false, circle = nil }
+local state = { page = 0, account = false, circle = nil, lmode = "war" }
 LG.state = state
+
+-- Is spread n My Lands showing Travels (this character's only)?
+function LG.Travelling(n) return n == LG.PAGE.lands and state.lmode == "travels" end
 
 ---------------------------------------------------------------------------
 -- Words
@@ -936,8 +943,8 @@ local function Can(n, view)
     -- the contents answer your character or all of them; a circle's choice
     -- is kept for the chapter you open
     if n == 0 then return view == "me" or view == "account" end
-    -- My Travels is this character's roads and deeds only (3.9.0)
-    if n == LG.TRAVELS_N then return view == "me" end
+    -- My Lands' Travels is this character's roads and deeds only (3.9.0)
+    if LG.Travelling(n) then return view == "me" end
     if view == "me" or view == "account" then return n ~= LG.GUILD end
     -- the Allies page is the allies list: always there, sharing or not (3.9.0)
     if n == LG.GUILD and view == "allies" then return true end
@@ -957,7 +964,7 @@ local function View(n)
     local v = state.circle or (state.account and "account" or "me")
     if Can(n, v) then return v end
     if n == LG.GUILD then return "guild" end
-    if n == LG.TRAVELS_N then return "me" end
+    if LG.Travelling(n) then return "me" end
     return state.account and "account" or "me"
 end
 LG.View = View
@@ -1032,19 +1039,19 @@ end
 -- count your fights with players: The Tally also counts the wilds, miles and
 -- flights, and My Lands, My Travels, the Wilds and the Guild show their own.
 LG.WELCOME = {
-    [2] = { "The Hours", "The Calendar", emblem = "horn",
+    [LG.PAGE.hours] = { "The Hours", "The Calendar", emblem = "horn",
         line = "No fight yet, so no hour to call %s's own.",
         steps = { "Fight enemy players at any hour.", "The wheel marks the hours you fight most.",
             "The calendar marks each day's kills and deaths." },
         slot = "Your first fight will be marked here.", ghost = "busiest at 9 pm  \194\183  6 fights in that hour",
         right = "A mark here for every day you fight." },
-    [3] = { "Classes Slain", "Classes That Slew", emblem = "shield",
+    [LG.PAGE.classes] = { "Classes Slain", "Classes That Slew", emblem = "shield",
         line = "No one has fallen to %s yet, of any class.",
         steps = { "Defeat enemy players of any class.", "Each class you defeat is counted, the most first.",
             "The facing page counts the classes that defeat you." },
         slot = "Your first kill will be written here.", ghost = "4 slain  \194\183  2 this week",
         right = "Every class that defeats you is counted here." },
-    [6] = { "Foes of Note", "Who They Were", emblem = "skull",
+    [LG.PAGE.foes] = { "Foes of Note", "Who They Were", emblem = "skull",
         line = "No enemy has fallen to %s yet. The blade is still clean.",
         steps = { "Defeat an enemy player anywhere in the world.",
             "The one you beat most becomes your prey. The one who beats you most, your bane.",

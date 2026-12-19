@@ -544,4 +544,4 @@ local function Render(F, ctx)
 end
 
 -- 3.9.0: the account note 6 px higher (642, was 648), clear of the stacked switch
-LG.spreads[2] = { Build = Build, Render = Render, only = { 299, 642 } }
+LG.spreads[LG.PAGE.hours] = { Build = Build, Render = Render, only = { 299, 642 } }

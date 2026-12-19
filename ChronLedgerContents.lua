@@ -38,16 +38,19 @@ LG.CONTENTS = G
 -- The chapters, in page order. art: a printed emblem (Art/book/print.tga),
 -- or a printed continent map ("kills": where you kill most, "wilds": where
 -- the wilds take you most).
+-- 3.10 (stat keeper review 1, items 6 and 7; Joe 2026-12-18): Your War on the
+-- left (The Tally, The Foes, The Classes, The Hours: who and when you fought),
+-- Lands, Roads and Fellows on the right; My Travels is My Lands' Travels side.
+local PG = LG.PAGE
 LG.CHAPTERS = {
-    { n = 1, name = "The Tally", pages = "The Tally \194\183 Records", emblem = "blades" },
-    { n = 2, name = "The Hours", pages = "The Hours \194\183 The Calendar", emblem = "horn" },
-    { n = 3, name = "The Classes", pages = "Classes Slain \194\183 Classes That Slew", emblem = "shield" },
-    { n = 4, name = "My Lands", pages = "My Lands", map = "kills" },
-    { n = 5, name = "My Travels", pages = "The Roads \194\183 Each Land's Deeds", ink = "compass" },
-    { n = 6, name = "The Foes", pages = "Foes of Note \194\183 Who They Were", emblem = "skull" },
-    { n = 7, name = "The Wilds", pages = "The Wilds \194\183 Where the Wilds Strike", map = "wilds" },
+    { n = PG.tally, key = "tally", name = "The Tally", pages = "The Tally \194\183 Records", emblem = "blades" },
+    { n = PG.foes, key = "foes", name = "The Foes", pages = "Foes of Note \194\183 Who They Were", emblem = "skull" },
+    { n = PG.classes, key = "classes", name = "The Classes", pages = "Classes Slain \194\183 Classes That Slew", emblem = "shield" },
+    { n = PG.hours, key = "hours", name = "The Hours", pages = "The Hours \194\183 The Calendar", emblem = "horn" },
+    { n = PG.lands, key = "lands", name = "My Lands", pages = "War \194\183 Travels", map = "kills" },
+    { n = PG.wilds, key = "wilds", name = "The Wilds", pages = "The Wilds \194\183 Where the Wilds Strike", map = "wilds" },
     -- the Guild spread's switch also shows Allies (3.9.0): the card names both
-    { n = 8, name = "The Guild and Allies", pages = "The Guild's War \194\183 Your Allies", emblem = "banner" },
+    { n = PG.guild, key = "guild", name = "The Guild and Allies", pages = "The Guild's War \194\183 Your Allies", emblem = "banner" },
 }
 
 ---------------------------------------------------------------------------
@@ -156,6 +159,28 @@ local LINES = {
         return { both .. DOT .. (req == 1 and "1 request" or (req .. " requests")), both }
     end,
 }
+-- by chapter (3.10: the cards' new order; My Lands' line names its kills and
+-- your miles, the two sides of the spread)
+do
+    local old = LINES
+    local function Lands(s)
+        local w = old[4](s)
+        local t = old[5](s)
+        w = type(w) == "table" and w or { w }
+        t = type(t) == "table" and t or { t }
+        local miles = t[#t]
+        if miles:find("mile") and w[1]:find("most kills") then
+            -- too long for the card: how many lands you fought in, and your miles
+            local n = 0
+            for _, l in pairs(s.lands or {}) do
+                if (l.kills or 0) + (l.deaths or 0) > 0 then n = n + 1 end
+            end
+            return { w[1] .. DOT .. miles, (n == 1 and "1 land" or (n .. " lands")) .. " fought in" .. DOT .. miles, w[1], w[#w] }
+        end
+        return w
+    end
+    LINES = { tally = old[1], hours = old[2], classes = old[3], lands = Lands, foes = old[6], wilds = old[7], guild = old[8] }
+end
 LG.CONTENTS.LINES = LINES
 
 -- Show the first wording that fits `room` render px; else the last a size
@@ -309,7 +334,7 @@ function Card:Lay(s, x0, y0, x1, y1)
     FitText(self.pages, ch.pages, room, "gari", 13, 11)
     Put(self.pages, tx, mid + G.pages, "l")
     self.pages:Show()
-    local ok, line = pcall(LINES[self.i], s)
+    local ok, line = pcall(LINES[LG.CHAPTERS[self.i].key], s)
     FitText(self.line, ok and line or "", room, "friz", 13, 11)
     Put(self.line, tx, mid + G.line, "l")
     self.line:Show()
@@ -350,7 +375,7 @@ end
 
 local function Render(F, ctx)
     P.headL:Set("Your War", "contents of the ledger")
-    P.headR:Set("Roads, Foes and Fellows", "the war around " .. ctx.who)
+    P.headR:Set("Lands, Roads and Fellows", "the war around " .. ctx.who)
     for i, r in ipairs(LG.CONTENTS.Rects()) do P.cards[i]:Lay(ctx.s, r[1], r[2], r[3], r[4]) end
 end
 

@@ -581,4 +581,4 @@ local function Render(F, ctx)
     LayRecords(ctx)
 end
 
-LG.spreads[1] = { Build = Build, Render = Render, only = { 793, 640 } }
+LG.spreads[LG.PAGE.tally] = { Build = Build, Render = Render, only = { 793, 640 } }

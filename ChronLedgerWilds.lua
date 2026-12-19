@@ -466,7 +466,7 @@ local function Render6(F, ctx)
     end
 end
 
-LG.spreads[7] = { Build = Build6, Render = Render6, only = { 793, 648 } }
+LG.spreads[LG.PAGE.wilds] = { Build = Build6, Render = Render6, only = { 793, 648 } }
 
 ---------------------------------------------------------------------------
 -- Spread 8: The Guild's War | The Guild's Lands (this character only)
@@ -791,4 +791,4 @@ local function Render7(F, ctx)
         or "Every guildmate's war, as the guild's log holds it.", RCX, gl.line, LG.LINE_W, 18)
 end
 
-LG.spreads[8] = { Build = Build7, Render = Render7 }
+LG.spreads[LG.PAGE.guild] = { Build = Build7, Render = Render7 }
