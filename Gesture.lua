@@ -27,7 +27,11 @@ local S = ns.S
 local G = {}
 ns.Gesture = G
 local ART = "Interface\\AddOns\\" .. ADDON .. "\\Art\\hud\\"
-local W, OFFER_H, ARRIVE_H = 210, 58, 72
+local W, OFFER_H, ARRIVE_H = 210, 90, 76
+-- Joe 05:31Z Dec 19 ("make mug more obvious. bigger. A route"): the block's mug
+-- is 36 units (was 24), and the arrival leads with the reason (sketch A).
+local ICON, TX = 36, 52   -- the mug's size; where the words start, right of it
+G.ICON = ICON
 local OFFER_FOR, ARRIVE_FOR = 10, 20
 local GREY = { 0.63, 0.63, 0.63 }
 
@@ -78,12 +82,12 @@ local function Block(name, h)
     f:SetBackdropBorderColor(1, 0.82, 0, 0.9)
     f.icon = f:CreateTexture(nil, "ARTWORK")
     f.icon:SetTexture(ART .. "mug")
-    f.icon:SetSize(24, 24)
-    f.icon:SetPoint("TOPLEFT", 9, -7)
+    f.icon:SetSize(ICON, ICON)
+    f.icon:SetPoint("TOPLEFT", 9, -8)
     local function Text(template, y, w)
         local fs = f:CreateFontString(nil, "ARTWORK", template)
-        fs:SetPoint("TOPLEFT", 38, y)
-        fs:SetWidth(w or (W - 50))
+        fs:SetPoint("TOPLEFT", TX, y)
+        fs:SetWidth(w or (W - TX - 10))
         fs:SetJustifyH("LEFT")
         fs:SetWordWrap(false)
         return fs
@@ -168,7 +172,7 @@ local function Timer(f, secs, onTimeUp, noFlash)
             Place(self, far * (1 - e) + 8 * math.sin(math.pi * u) * (1 - u))   -- a small overshoot
             self:SetAlpha(u)
             -- the mug thunks into the icon, then a small clink and one gold flash
-            self.icon:SetSize(24 * (1.7 - 0.7 * e), 24 * (1.7 - 0.7 * e))
+            self.icon:SetSize(ICON * (1.7 - 0.7 * e), ICON * (1.7 - 0.7 * e))
             if u >= 1 then
                 self.phase, self.pt = "wait", 0
                 if not noFlash then   -- the arrival's flash is the table's (AD 22:47Z: one flash at a time)
@@ -202,11 +206,17 @@ G.Leave = Leave
 local offer
 local function CreateOffer()
     offer = Block("WarpathMugOffer", OFFER_H)
-    offer.line = offer.Text("GameFontHighlight", -10, W - 66)   -- room for the countdown
+    offer.line = offer.Text("GameFontNormal", -9)
+    -- AD 05:37Z: the offer leads with the reason the same way, gold at 14
+    do local font, _, flags = GameFontNormal:GetFont() offer.line:SetFont(font, 14, flags) end
     offer.line:SetWordWrap(true)     -- long reasons take a second line (fit by structure, never shrink)
+    if offer.line.SetMaxLines then offer.line:SetMaxLines(2) end   -- AD 05:23Z: two lines at most
     -- Joe 22:07Z: a way to say no (it also goes by itself after 10 s)
     offer.raise = Button(offer, "Raise a mug", 112, "BOTTOMLEFT", 10)
     offer.countS = " s"
+    -- the countdown sits under the mug, so the reason keeps the full width
+    offer.count:ClearAllPoints()
+    offer.count:SetPoint("TOP", offer.icon, "BOTTOM", 0, -1)
     offer.raise:SetScript("OnClick", function()
         G.Count(offer.kind, "raised")
         G.Raise(offer.who, offer.why, nil, offer.tier, offer.kind, offer.detail)
@@ -238,7 +248,7 @@ function G.Offer(who, why, tier, kind, detail)
     local first = who.name:match("^%s*(%S+)") or who.name
     local at, to = why:find(first, 1, true)
     offer.line:SetText(at and (why:sub(1, at - 1) .. Inked(first, who.class) .. why:sub(to + 1)) or why)
-    offer:SetHeight(((offer.line:GetStringHeight() or 12) > 16) and OFFER_H + 14 or OFFER_H)
+    offer:SetHeight(OFFER_H)   -- the 36-unit mug sets the height; two lines fit beside it
     offer:Show()
     Dock(offer)
     G.Count(offer.kind, "offered")   -- stat keeper: does each moment fire? (22:15Z)
@@ -252,13 +262,19 @@ end
 local arrive, fly
 local function CreateArrive()
     arrive = Block("WarpathMugArrive", ARRIVE_H)
-    arrive.line = arrive.Text("GameFontHighlight", -10, W - 46)
-    arrive.line:SetWordWrap(true)    -- long lines take a second line; the block grows
-    arrive.why = arrive.Text("GameFontHighlightSmall", -25)
+    -- Sketch A (Joe 05:31Z): the reason is the headline, big and bright; who
+    -- sent it is a small grey line under it. Two lines at most (AD 05:23Z):
+    -- longer moment lines are shortened at the source, the font never shrinks.
+    arrive.line = arrive.Text("GameFontNormal", -9)
+    local font, _, flags = GameFontNormal:GetFont()
+    arrive.line:SetFont(font, 14, flags)
+    arrive.line:SetWordWrap(true)
+    if arrive.line.SetMaxLines then arrive.line:SetMaxLines(2) end
+    arrive.why = arrive.Text("GameFontHighlightSmall", -27)
     arrive.why:SetTextColor(unpack(GREY))
-    -- the countdown sits on the button row here, so the who-line keeps its width
+    -- the countdown sits on the button row, under the mug
     arrive.count:ClearAllPoints()
-    arrive.count:SetPoint("BOTTOMLEFT", 38, 14)
+    arrive.count:SetPoint("BOTTOMLEFT", 12, 14)
     arrive.back = Button(arrive, "Raise back")
     -- the full name lives in the hover (the line shows the first name)
     arrive:EnableMouse(true)
@@ -307,14 +323,15 @@ end
 -- Round 3 (Joe 22:40Z): a longer pause after the thunk, the mug bigger before
 -- it goes, and a slower trip into the counter.
 local T1, T2, T3, T4, T5 = 0.50, 0.65, 1.25, 2.05, 2.85
-local GROW = 1.3
+local GROW = 1.4   -- Joe 05:38Z Dec 19: the flying mug bigger too (was 1.3)
 -- Tiered mugs (Joe 22:14Z, rungs on a ladder; stat keeper's ladders in
 -- MOMENTS.md): rung 1 one mug, rung 2 two mugs clinking, rung 3 a keg. The
 -- higher the rung, the bigger the arrival; same path and timing.
 G.TIER = {
-    { tex = "mug",  size = 56, burst = 80,  drops = 6 },
-    { tex = "mug2", size = 64, burst = 96,  drops = 8 },
-    { tex = "keg",  size = 72, burst = 112, drops = 10 },
+    -- Joe 05:38Z Dec 19 ("bigger, the animated part too"): 1.5x the r3 sizes
+    { tex = "mug",  size = 84,  burst = 120, drops = 6 },
+    { tex = "mug2", size = 96,  burst = 144, drops = 8 },
+    { tex = "keg",  size = 108, burst = 168, drops = 10 },
 }
 local drops = {}
 local function Rot(tex, deg) if tex.SetRotation then tex:SetRotation(math.rad(deg)) end end
@@ -322,7 +339,9 @@ local function Fly(onLand, pipAt, tier)
     local R = G.TIER[tier or 1] or G.TIER[1]
     local MUGSZ = R.size
     fly.mug:SetTexture(ART .. R.tex)
-    local x1, y1 = S.hud:GetRight(), S.hud:GetTop() - 34
+    -- AD 05:41Z: at its biggest the mug's top never rises above the war table's
+    -- top edge (players read their meters above it mid-fight)
+    local x1, y1 = S.hud:GetRight(), S.hud:GetTop() - math.max(34, MUGSZ * GROW / 2 + 2)
     local x0, y0 = x1 + UIParent:GetWidth() / 3, y1 + 120
     local px, py = pipAt()
     for i = 1, 10 do
@@ -380,8 +399,9 @@ local function Fly(onLand, pipAt, tier)
                 if i > R.drops then break end
                 local a = math.rad(200 - (i - 1) * 220 / (R.drops - 1))
                 d:ClearAllPoints()
-                d:SetPoint("CENTER", self, "LEFT", math.cos(a) * 70 * u + 8, math.sin(a) * 70 * u + 30 * u - 90 * u * u)
-                d:SetSize(9, 9)
+                local k = R.size / 56   -- the spray grows with the mug (05:38Z)
+                d:SetPoint("CENTER", self, "LEFT", math.cos(a) * 70 * k * u + 8, (math.sin(a) * 70 * u + 30 * u - 90 * u * u) * k)
+                d:SetSize(9 * k, 9 * k)
                 d:SetAlpha(1 - u)
                 d:Show()
             end
@@ -411,6 +431,33 @@ function G.Clink(icon, size, n)
     end)
 end
 
+-- The arrival's headline: the reason in plain words, said to you. A line that
+-- doesn't start with "for " is already a headline (the funny ones: "You rolled
+-- 99 and still lost") and shows as it is; the old "for ..." lines are turned
+-- round here, so every moment reads as a headline.
+local HEAD = {
+    { "^for reaching (.+)$", "You reached %1!" },
+    { "^for bringing them back$", "You brought them back" },
+    { "^for the run in (.+)$", "Good run in %1" },
+    { "^for the win in (.+)$", "You won %1!" },
+    { "^for meeting again$", "Together again" },
+    { "^for becoming allies$", "Allies now" },
+    { "^for settling (.+)$", "Settled %1" },
+    { "^for earning (.+)$", "Earned %1!" },
+    { "^for your (.+)$", "Your %1!" },
+    { "^for (%d.+)$", "%1!" },
+}
+function G.Headline(reason)
+    reason = reason or ""
+    if not reason:find("^for ") then return reason end
+    for _, h in ipairs(HEAD) do
+        local out, n = reason:gsub(h[1], h[2])
+        if n > 0 then return out end
+    end
+    local rest = reason:sub(5)
+    return rest:sub(1, 1):upper() .. rest:sub(2)
+end
+
 -- from: { name, class }; reason: their reason line, said from your side
 -- ("for the run in Lower Blackrock Spire"); back: it answers your mug
 function G.Arrive(from, reason, back, tier, kind, detail)
@@ -419,16 +466,16 @@ function G.Arrive(from, reason, back, tier, kind, detail)
     arrive.from, arrive.reason, arrive.tier, arrive.kind, arrive.detail = from, reason, tier, kind, detail
     arrive.answered = nil
     local function Land()
-        local says = ({ " raises a mug!", " raises two mugs!", " rolls out a keg!" })[tier or 1] or " raises a mug!"
+        local from_ = ({ "A mug from ", "Two mugs from ", "A keg from " })[tier or 1] or "A mug from "
         local first = from.name:match("^%s*(%S+)") or from.name   -- first name on the HUD (AD 23:16Z)
-        arrive.line:SetText(Inked(first, from.class) .. (back and " raised one back" or says))
-        arrive.why:SetText(back and "Cheers!" or (reason or ""))
+        arrive.line:SetText(back and "Cheers!" or G.Headline(reason))
+        arrive.why:SetText((back and "One back from " or from_) .. Inked(first, from.class))
         arrive.back:SetShown(not back)
         arrive.icon:SetTexture(ART .. (G.TIER[tier or 1] or G.TIER[1]).tex)
-        local two = (arrive.line:GetStringHeight() or 12) > 16 and 14 or 0
+        local two = (arrive.line:GetStringHeight() or 14) > 20 and 16 or 0
         arrive.why:ClearAllPoints()
-        arrive.why:SetPoint("TOPLEFT", 38, -25 - two)
-        arrive:SetHeight((back and 44 or ARRIVE_H) + two)
+        arrive.why:SetPoint("TOPLEFT", TX, -27 - two)
+        arrive:SetHeight((back and 54 or ARRIVE_H) + two)
         arrive:Show()
         Dock(arrive)
         Timer(arrive, back and 4 or ARRIVE_FOR, nil, true)

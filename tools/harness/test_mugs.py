@@ -230,8 +230,8 @@ class Travel(unittest.TestCase):
         g.step(2)
         land(b)
         self.assertTrue(shown(b, "WarpathMugArrive"))
-        self.assertEqual(b.eval("WarpathMugArrive.why:GetText()"), "for reaching 37")
-        self.assertEqual(b.eval("WarpathMugArrive.line:GetText()"), "|cffc69b6dAnn|r raises a mug!", "first name on the HUD")
+        self.assertEqual(b.eval("WarpathMugArrive.line:GetText()"), "You reached 37!")   # reason-a headline
+        self.assertEqual(b.eval("WarpathMugArrive.why:GetText()"), "A mug from |cffc69b6dAnn|r", "first name on the HUD")
         b.run("__H.tip = {} GameTooltip.AddLine = function(_, t) __H.tip[#__H.tip + 1] = t end "
               "WarpathMugArrive:GetScript('OnEnter')(WarpathMugArrive)")
         self.assertEqual(b.eval("__H.tip[1]"), "|cffc69b6dAnn Lee|r", "the full name in the hover")
@@ -247,7 +247,7 @@ class Travel(unittest.TestCase):
         g.step(2)
         land(a)
         self.assertEqual(len([r for r in g.sent(sender=ROW, channel="WHISPER") if r[3].startswith(b"1|M|r")]), 1)
-        self.assertIn("raised one back", a.eval("WarpathMugArrive.line:GetText()"))
+        self.assertIn("One back from", a.eval("WarpathMugArrive.why:GetText()"))   # reason-a: "Cheers!" / "One back from X"
         self.assertEqual(a.eval(f"ns.db.campaign.mugs[{lua_str(ROW)}].n"), 2)
 
     def test_a_stranger_cant_send_one(self):
@@ -272,7 +272,7 @@ class Travel(unittest.TestCase):
         self.assertEqual(len(sent), 1)
         self.assertTrue(sent[0][3].startswith(b"1|W|"))
         self.assertTrue(shown(b, "WarpathMugArrive"))
-        self.assertIn("rolls out a keg!", b.eval("WarpathMugArrive.line:GetText()"))
+        self.assertIn("A keg from", b.eval("WarpathMugArrive.why:GetText()"))   # reason-a: rung on the from-line
 
     def test_hostile_text_is_dropped(self):
         g, a, b = two()
@@ -348,7 +348,8 @@ class Moments(unittest.TestCase):
         g.step(2)
         land(b)
         self.assertTrue(shown(b, "WarpathMugArrive"))
-        self.assertEqual(b.eval("WarpathMugArrive.why:GetText()"), "for a toast")
+        self.assertEqual(b.eval("WarpathMugArrive.line:GetText()"), "A toast")   # reason-a: the reason is the headline
+        self.assertIn("A mug from", b.eval("WarpathMugArrive.why:GetText()"))
         self.assertEqual(a.eval("#__H.emotes"), 1, "the emote played once")
 
 
@@ -487,7 +488,7 @@ class MoreMoments(unittest.TestCase):
         click(c, "WarpathMugOffer.raise")
         g.step(2)
         land(a)
-        self.assertEqual(a.eval("WarpathMugArrive.why:GetText()"), "You rolled 99 and still lost")
+        self.assertEqual(a.eval("WarpathMugArrive.line:GetText()"), "You rolled 99 and still lost")   # reason-a headline
         self.assertEqual(counts(c, "do:roll99")["raised"], 1, "the stat keeper sees each moment by name")
 
     def test_an_older_warpath_ignores_the_new_notes(self):
