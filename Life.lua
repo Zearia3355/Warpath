@@ -1275,6 +1275,15 @@ function Life.Meet(name, class, side)
     m.last, m.class, m.side = now, Str(class) or m.class, side or m.side
     L.met[name] = PackMet(m)
     if new then
+        -- next version: different players met, counted for good (the list
+        -- keeps 200); it starts at the list's size (Mugs' "met" ladder)
+        if type(L.odd.metN) ~= "number" then
+            local n = 0
+            for _ in pairs(L.met) do n = n + 1 end
+            L.odd.metN = n
+        else
+            L.odd.metN = L.odd.metN + 1
+        end
         local count = 0
         for _ in pairs(L.met) do count = count + 1 end
         while count > Life.MET do

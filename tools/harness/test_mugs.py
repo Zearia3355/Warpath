@@ -108,8 +108,12 @@ class Words(unittest.TestCase):
         self.assertEqual(self.words("lvl", "37")[1:], ("Shalla reached 37!", "for reaching 37"))
 
     def test_rungs_climb_to_a_keg(self):
-        self.assertEqual(self.words("rung:mobs", "1000"), (1, "Shalla's 1,000th kill!", "for your 1,000th kill"))
-        self.assertEqual(self.words("rung:mobs", "10000")[0], 2)
+        # next version: 10k / 50k / 250k (Joe cut 1,000 as too fast)
+        self.assertEqual(self.words("rung:mobs", "10000"), (1, "Shalla's 10,000th kill!", "for your 10,000th kill"))
+        self.assertEqual(self.words("rung:mobs", "50000")[0], 2)
+        self.assertEqual(self.words("rung:mobs", "250000")[0], 3)
+        self.assertEqual(self.words("rung:quests", "1250")[0], 2, "seven steps, tiers 1/1/1/1/2/2/keg")
+        self.assertEqual(self.words("rung:quests", "1500")[:2], (3, "Shalla has done 1,500 quests"))
         self.assertEqual(self.words("rung:hk", "10000")[:2], (3, "Shalla's 10,000th honourable kill!"))
         self.assertEqual(self.words("rung:phours", "100")[1:], ("100 hours on the road with Shalla", "for 100 hours together"))
 
@@ -145,9 +149,9 @@ class Gate(unittest.TestCase):
         # a keg beats the run
         a.run("ns.Mugs.session.last = -1e9 ns.Mugs.session.pair = {}")
         moment(a, "run", detail="Scholomance")
-        moment(a, "rung:mobs", detail="100000")
+        moment(a, "rung:mobs", detail="250000")
         a.advance(2)
-        self.assertIn("100,000th kill", offer_line(a))
+        self.assertIn("250,000th kill", offer_line(a))
 
     def test_limits(self):
         a = self.a
@@ -436,6 +440,221 @@ class Sounds(unittest.TestCase):
         b.run(f"ns.Gesture.Arrive({{ name = {lua_str(ANN)} }}, 'for a toast', false, 3)")
         self.drive(b, "WarpathMugFly", 3.2)
         self.assertEqual(self.played(b), [])
+
+
+class MoreMoments(unittest.TestCase):
+    """Next version (stat keeper's FINAL.md, Dec 19): your own moments
+    ("do:<key>"), retuned rules, the sender cap and the reason log."""
+
+    def test_every_line_is_short(self):
+        """AD 05:23Z: two lines at headline size, never shrunk."""
+        g, a, b = two()
+        a.run("""local out = {}
+            for k in pairs(ns.Mugs.DEEDS) do
+                local tier, o, w = ns.Mugs.Words("do:" .. k, "Scholomance~10", "Shalla")
+                out[#out + 1] = k .. "|" .. tostring(tier) .. "|" .. tostring(o) .. "|" .. tostring(w)
+            end
+            for k, L in pairs(ns.Mugs.LADDERS) do
+                local n = L[ns.Mugs.Steps(L)]
+                local tier, o, w = ns.Mugs.Words("rung:" .. k, tostring(n), "Shalla")
+                out[#out + 1] = k .. "|" .. tostring(tier) .. "|" .. tostring(o) .. "|" .. tostring(w)
+            end
+            __ROWS = table.concat(out, "\\n")""")
+        rows = a.eval("__ROWS")
+        for row in rows.split("\n"):
+            key, tier, offer, why = row.split("|")
+            self.assertIn(tier, ("1", "2", "3"), key)
+            self.assertNotEqual(offer, "nil", key)
+            self.assertNotEqual(why, "nil", key)
+            if why.startswith("for "):
+                continue   # 3.10's lines: the reason headline turns them round (stylist reason-a)
+            # the reason stylist's budgets (05:36Z, bigger mug): about 30 for
+            # the offer at 12 pt and 36 for the headline at 14 pt; here with a
+            # long dungeon name as the subject
+            self.assertLessEqual(len(offer), 36, offer)
+            self.assertLessEqual(len(why), 36, why)
+            self.assertNotIn("%", offer + why, key)
+
+    def test_a_funny_one_reaches_a_far_guildmate_and_lands_with_its_reason(self):
+        g, (a, b, c) = net(ANN, ROW, CID, guilds={ANN: "Blood Oath", ROW: "Blood Oath", CID: "Blood Oath"})
+        for w in (a, b, c):
+            w.run(GROUP)
+        c.run("__H.player.x, __H.player.y = 0.9, 0.9")   # far away
+        a.run("ns.Mugs.Did('roll99')")
+        g.step(3)
+        self.assertTrue(shown(c, "WarpathMugOffer"), "everything but a plain level reaches everyone")
+        self.assertEqual(offer_line(c).split("|r")[1], " rolled 99 and still lost")
+        click(c, "WarpathMugOffer.raise")
+        g.step(2)
+        land(a)
+        self.assertEqual(a.eval("WarpathMugArrive.why:GetText()"), "You rolled 99 and still lost")
+        self.assertEqual(counts(c, "do:roll99")["raised"], 1, "the stat keeper sees each moment by name")
+
+    def test_an_older_warpath_ignores_the_new_notes(self):
+        g, a, b = two()
+        b.run(f"ns.Mugs.OnMessage('M|n|do:nonsense|~1|WARRIOR|0||', {lua_str(ANN)}, 'GUILD')")
+        b.advance(2)
+        self.assertFalse(shown(b, "WarpathMugOffer"))
+
+    def test_the_sender_cap_and_rarest_first_after_an_instance(self):
+        g, a, b = two()
+        a.run("ns.Mugs.ResetCap() ns.S.inInstance = true")
+        for key in ("roll1", "greed100", "need100", "twice"):   # three Uncommon, one Rare
+            a.run(f"ns.Mugs.Did('{key}')")
+        self.assertEqual([r for r in g.sent(sender=ANN) if b"|M|n|do:" in r[3]], [], "held while inside")
+        a.run("ns.S.inInstance = false")
+        a.advance(2)
+        g.step(5)
+        told = [r[3] for r in g.sent(sender=ANN) if b"|M|n|do:" in r[3]]
+        kinds = sorted({t.split(b"|")[3] for t in told})
+        self.assertEqual(len(kinds), 2, "2 Uncommon-sized slots... the Rare one first, then one Uncommon")
+        self.assertIn(b"do:twice", kinds)
+        a.run("ns.Mugs.Did('duels')")   # a Rare one still finds the third slot
+        a.run("ns.Mugs.Did('ghost')")   # and nothing past three an hour
+        g.step(5)
+        told = {r[3].split(b"|")[3] for r in g.sent(sender=ANN) if b"|M|n|do:" in r[3]}
+        self.assertIn(b"do:duels", told)
+        self.assertNotIn(b"do:ghost", told)
+
+    def test_old_news_is_not_told_at_the_update(self):
+        """A seasoned character past many thresholds: the first look after
+        the update marks them quietly."""
+        g, a, b = two()
+        a.run("""ns.db.mugs.v2 = nil ns.db.flights = 900 ns.db.mugs.reach = {}
+            GetMoney = function() return 20000000 end
+            ns.Mugs.Reset() ns.Rebind()""")
+        a.advance(12)
+        g.step(5)
+        self.assertEqual([r for r in g.sent(sender=ANN) if b"|M|n|do:" in r[3] or b"|M|n|rung:" in r[3]], [])
+        self.assertEqual(a.eval("ns.db.mugs.reach.flights"), 500)
+        self.assertTrue(a.eval("ns.db.mugs.firsts['do:gold1k'] ~= nil"))
+        a.run("ns.db.flights = 1000")
+        a.advance(6)
+        g.step(5)
+        self.assertEqual(len({r[3] for r in g.sent(sender=ANN) if b"|M|n|rung:flights|1000" in r[3]}), 1, "a new step is told")
+        self.assertEqual(a.eval("ns.db.mugs.reach.flights"), 1000)
+
+    def test_a_run_s_rolls(self):
+        g, a, b = two()
+        a.advance(6)
+        a.run("""local key = ns.myFull or ns.myName
+            ns.gdb.dgChars = ns.gdb.dgChars or {}
+            local R = ns.gdb.dgChars[key] or { dg = {}, mates = {} }
+            ns.gdb.dgChars[key] = R
+            R.dg = R.dg or {}
+            R.dg[289] = { name = "Scholomance", runs = 1, best = 3000, log = { { t = time(), len = 3000, clear = true, wipes = 3, deaths = 4,
+                bosses = { "Gandling" }, party = {},
+                drops = {
+                  { item = "[Z]", q = 3, roll = 1, kind = "need", me = true, all = { "Ann;WARRIOR;1;need" } },   -- alone: no "Ouch"
+                  { item = "[A]", q = 3, roll = 99, kind = "need", winner = "Rowena", wroll = 100, all = { "Ann;WARRIOR;99;need", "Rowena;DRUID;100;need" } },
+                  { item = "[B]", q = 3, roll = 7, kind = "greed", winner = "Rowena", all = { "Ann;WARRIOR;7;greed" } },
+                  { item = "[C]", q = 3, roll = 7, kind = "greed", winner = "Rowena", all = { "Ann;WARRIOR;7;greed" } },
+                } } } }""")
+        a.run("ns.Mugs.ResetCap() ns.Mugs.SEND_CAP, ns.Mugs.SEND_CAP_U = 99, 99")
+        a.advance(6)
+        g.step(5)
+        told = {r[3].split(b"|")[3] for r in g.sent(sender=ANN) if b"|M|n|do:" in r[3]}
+        self.assertEqual(told, {b"do:roll99", b"do:twice", b"do:wipes3", b"do:dgclear"})
+        self.assertEqual(a.eval("ns.db.mugs.n.lost"), 3)
+        self.assertEqual(a.eval("ns.db.mugs.n.dry"), 0, "the lone blue ended the dry spell")
+
+    def test_loot_offered_only_for_an_epic(self):
+        g, a, b = two()
+        a.advance(6)
+        a.run("""local key = ns.myFull or ns.myName
+            ns.gdb.dgChars = ns.gdb.dgChars or {}
+            local R = ns.gdb.dgChars[key] or { dg = {}, mates = {} }
+            ns.gdb.dgChars[key] = R
+            R.dg = R.dg or {}
+            R.dg[36] = { name = "The Deadmines", runs = 1, log = { { t = time(), deaths = 1, bosses = {}, party = { { name = "Rowena", class = "DRUID" } },
+                drops = { { item = "[Blue Thing]", q = 3, winner = "Rowena", wclass = "DRUID" } } } } }""")
+        a.advance(8)
+        self.assertEqual(counts(a, "loot").get("fired", 0), 0, "a blue doesn't fire any more")
+
+    def test_rez_inside_is_routine(self):
+        g, a, b = two()
+        a.run("ns.S.inInstance = true")
+        a.fire("RESURRECT_REQUEST", "Rowena")
+        a.run("ns.S.inInstance = false")
+        a.fire("PLAYER_ALIVE")
+        a.advance(2)
+        self.assertEqual(counts(a, "rez").get("fired", 0), 0)
+
+    def test_records_wait_for_ten_campaigns_and_ten_percent(self):
+        g, a, b = two()
+        a.run("ns.db.campaigns = {} for i = 1, 9 do ns.db.campaigns[i] = { start = i, kills = 10 } end ns.session = ns.session or {} ns.session.kills = 50")
+        a.run("ns.Mugs.Records()")
+        a.advance(2)
+        self.assertEqual(counts(a, "record").get("fired", 0), 0, "9 campaigns: too early")
+        a.run("ns.db.campaigns[10] = { start = 10, kills = 48 } ns.Mugs.Records()")
+        a.advance(2)
+        self.assertEqual(counts(a, "record").get("fired", 0), 0, "50 isn't 10% over 48")
+        a.run("ns.session.kills = 53 ns.Mugs.Records()")
+        a.advance(2)
+        self.assertEqual(counts(a, "record")["fired"], 1)
+
+    def test_battlegrounds_in_a_row_and_losses(self):
+        g, a, b = two()
+        a.advance(6)
+        a.run("ns.Mugs.ResetCap() ns.Mugs.SEND_CAP, ns.Mugs.SEND_CAP_U = 99, 99")
+        a.run("""local key = ns.myFull or ns.myName
+            ns.gdb.bgChars = ns.gdb.bgChars or {}
+            local B = ns.gdb.bgChars[key] or {}
+            ns.gdb.bgChars[key] = B
+            B.matches = B.matches or {}
+            for i = 1, 7 do B.matches[#B.matches + 1] = { bg = "WSG", res = "lost", team = {} } end""")
+        a.advance(6)
+        a.run("local B = ns.gdb.bgChars[ns.myFull or ns.myName] B.matches[#B.matches + 1] = { bg = 'WSG', res = 'lost', team = {} }")
+        a.advance(6)
+        g.step(5)
+        told = [r[3] for r in g.sent(sender=ANN) if b"|M|n|do:bglost8" in r[3]]
+        self.assertEqual(len(set(told)), 1, "the eighth loss in a row (party and guild carry the same note)")
+
+    def test_the_nemesis(self):
+        g, a, b = two()
+        for _ in range(3):
+            a.run("ns.Mugs.Died({ pvp = true, kf = 'Kragg-Forever' })")
+        a.advance(6)
+        a.run("ns.Mugs.ResetCap() ns.db.victims = ns.db.victims or {} ns.db.victims['Kragg-Forever'] = 1")
+        a.advance(6)
+        g.step(5)
+        told = [r[3] for r in g.sent(sender=ANN) if b"|M|n|do:nemesis|Kragg" in r[3]]
+        self.assertEqual(len(set(told)), 1)
+
+    def test_days_played_from_played(self):
+        g, a, b = two()
+        a.advance(6)
+        a.fire("TIME_PLAYED_MSG", 86400 * 9 + 86000, 100)
+        a.advance(6)   # the first reading sets the floor
+        a.run("ns.Mugs.ResetCap()")
+        a.fire("TIME_PLAYED_MSG", 86400 * 10 + 5, 100)
+        a.advance(6)
+        g.step(5)
+        told = [r[3] for r in g.sent(sender=ANN) if b"|M|n|do:day|" in r[3]]
+        self.assertEqual(len(set(told)), 1)
+        self.assertIn(b"10 full days~10", told[0])
+        self.assertEqual(b.eval("ns.Mugs.Words('do:day', '10 full days~10')"), 2, "every tenth day is 2 mugs")
+
+    def test_the_reason_log_keeps_200(self):
+        g, a, b = two()
+        a.run("for i = 1, 205 do ns.Mugs.Log(i % 2 == 0 and 'got' or 'gave', { name = 'Rowena Ashby' }, 'do:roll99', '~' .. i, 1) end")
+        self.assertEqual(a.eval("#ns.db.mugs.log"), 200)
+        first = a.eval("ns.Mugs.ReadLog(1)")
+        self.assertEqual((first["dir"], first["who"], first["kind"], first["detail"]), ("r", "Rowena Ashby", "do:roll99", "~6"))
+        # a real raise writes both ends
+        moment(a, "duel")
+        a.advance(2)
+        click(a, "WarpathMugOffer.raise")
+        g.step(2)
+        land(b)
+        last = b.eval("ns.Mugs.ReadLog(#ns.db.mugs.log)")
+        self.assertEqual((last["dir"], last["kind"]), ("r", "duel"))
+        last = a.eval("ns.Mugs.ReadLog(#ns.db.mugs.log)")
+        self.assertEqual((last["dir"], last["kind"]), ("g", "duel"))
+
+    def test_probe_moments_are_held(self):
+        g, a, b = two()
+        self.assertTrue(a.eval("ns.Mugs.HOLD.fastmount"))
 
 
 if __name__ == "__main__":
