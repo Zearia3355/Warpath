@@ -688,5 +688,84 @@ class MoreMoments(unittest.TestCase):
         self.assertTrue(a.eval("ns.Mugs.HOLD.fastmount"))
 
 
+class Welcome(unittest.TestCase):
+    """3.10.1 (Joe 06:15Z Dec 19): a one-time welcome mug for updating, once
+    per account, saved until someone is there to mug you."""
+
+    def updated(self, w, online=1, v2=True):
+        w.run(f"""ns.gdb.mugWelcome = nil ns.gdb.installed = "3.10.0"
+            GetNumGuildMembers = function() return 3, {online} end
+            {'' if v2 else 'ns.db.mugs.v2 = nil'}
+            ns.Mugs.Reset() ns.Rebind()""")
+
+    def told(self, g, sender=ANN):
+        return [r for r in g.sent(sender=sender) if b"|M|n|do:welcome|" in r[3]]
+
+    def test_saved_while_alone_then_lands_even_after_the_quiet_first_look(self):
+        g, (a, b) = net(ANN, ROW, guilds={ANN: "Blood Oath", ROW: "Blood Oath"})
+        self.updated(a, online=1, v2=False)   # the first look after the update is quiet
+        g.step(90)
+        self.assertEqual(self.told(g), [], "nobody else online: kept")
+        self.assertFalse(a.eval("ns.gdb.mugWelcome.done ~= nil"))
+        a.run("GetNumGuildMembers = function() return 3, 2 end")   # a guildmate comes online
+        g.step(5)
+        self.assertEqual(len(self.told(g)), 1)
+        self.assertTrue(shown(b, "WarpathMugOffer"))
+        self.assertEqual(offer_line(b).split("|r")[1], " got the mug update!")
+        click(b, "WarpathMugOffer.raise")
+        g.step(2)
+        land(a)
+        self.assertEqual(a.eval("WarpathMugArrive.line:GetText()"), "Welcome to the mug update!")
+        self.assertTrue(a.eval("ns.gdb.mugWelcome.done ~= nil"))
+        a.run("GetNumGuildMembers = function() return 3, 3 end")
+        g.step(700)
+        self.assertEqual(len(self.told(g)), 1, "done: never told again")
+
+    def test_an_alt_doesnt_tell_it_again_and_a_peer_sees_one_account_once(self):
+        g, (a, b) = net(ANN, ROW, guilds={ANN: "Blood Oath", ROW: "Blood Oath"})
+        self.updated(a, online=2)
+        g.step(40)
+        self.assertEqual(len(self.told(g)), 1)
+        self.assertTrue(shown(b, "WarpathMugOffer"))
+        close_offer(b)
+        by = a.eval("ns.gdb.mugWelcome.by")
+        # nobody raised: told again when who's online changes, but the peer who saw it isn't asked twice
+        b.run("ns.Mugs.session.last = -1e9 ns.Mugs.session.pair = {}")
+        a.run("GetNumGuildMembers = function() return 3, 3 end")
+        g.step(610)
+        self.assertEqual(len(self.told(g)), 2)
+        self.assertFalse(shown(b, "WarpathMugOffer"), "one offer per account")
+        # the same account's welcome from an alt
+        b.run(f"ns.Mugs.OnMessage('M|n|do:welcome|{by}|MAGE|0||', 'Cid Roe', 'GUILD')")
+        b.advance(2)
+        self.assertFalse(shown(b, "WarpathMugOffer"))
+        # done on the account: an alt's login tells nothing
+        a.run("ns.gdb.mugWelcome.done = 1 ns.Mugs.Reset() ns.Rebind()")
+        g.step(700)
+        self.assertEqual(len(self.told(g)), 2)
+
+    def test_a_guild_updating_at_once_cant_flood(self):
+        g, a, b = two()
+        b.run("ns.db.mugs.n.welK = date('%Y-%m-%d') ns.db.mugs.n.welN = 3")
+        b.run(f"ns.Mugs.OnMessage('M|n|do:welcome|Zed-Forever|MAGE|0||', {lua_str(ANN)}, 'GUILD')")
+        b.advance(2)
+        self.assertFalse(shown(b, "WarpathMugOffer"), "at most 3 welcomes a day")
+        b.run("ns.db.mugs.n.welN = 0")
+        b.run(f"ns.Mugs.OnMessage('M|n|do:welcome|Yan-Forever|MAGE|0||', {lua_str(ANN)}, 'ALLY')")
+        b.advance(2)
+        self.assertFalse(shown(b, "WarpathMugOffer"), "guild and group only, not allies")
+        b.run(f"ns.Mugs.OnMessage('M|n|do:welcome|Xia-Forever|MAGE|0||', {lua_str(ANN)}, 'GUILD')")
+        b.advance(2)
+        self.assertTrue(shown(b, "WarpathMugOffer"), "the same welcome by guild is offered")
+
+    def test_a_new_install_has_nothing_to_welcome(self):
+        g, (a, b) = net(ANN, ROW, guilds={ANN: "Blood Oath", ROW: "Blood Oath"})
+        self.updated(a, online=2)
+        a.run("ns.gdb.mugWelcome = nil ns.gdb.installed = false ns.Mugs.Reset() ns.Rebind()")
+        g.step(60)
+        self.assertEqual(self.told(g), [])
+        self.assertEqual(a.eval("ns.gdb.mugWelcome.how"), "new")
+
+
 if __name__ == "__main__":
     unittest.main()

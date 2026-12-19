@@ -350,6 +350,8 @@ M.DEEDS = {
     respec   = { t = 1, rare = true, o = "%s reset talents 5 times", w = "5 talent resets. Still deciding?" },
     slow     = { t = 1, rare = true, o = "Not 60 after 15 days, %s?", w = "15 days played. Enjoying the view?" },
     explvl   = { t = 1, rare = true, o = "%s levelled up exploring", w = "Levelled up just by exploring" },
+    -- 3.10.1: once per account, for updating (M.WelcomeTick below)
+    welcome  = { t = 1, rare = true, o = "%s got the mug update!", w = "Welcome to the mug update!" },
 }
 
 local function Fill(fmt, name, d2, d3)
@@ -603,6 +605,10 @@ M.Pick = Pick
 
 function M.Offer(c)
     session.n, session.last = session.n + 1, GetTime()
+    if c.kind == "do:welcome" and store then   -- each account's welcome is offered once
+        store.firsts["welc:" .. Key(c.detail ~= "" and c.detail or c.who.name)] = time()
+        store.n.welN = (store.n.welN or 0) + 1
+    end
     session.pair[Key(c.who.name)] = GetTime()
     if ns.Gesture and ns.Gesture.Offer then ns.Gesture.Offer(c.who, c.line, c.tier, c.kind, c.detail) end
 end
@@ -720,6 +726,7 @@ end
 
 local arriving -- one arrival held while you're in combat
 local function Land(a)
+    if a.kind == "do:welcome" and not a.back then M.Welcomed(a.from) end
     M.Count(a.kind, "got")
     M.Log("got", a.from, a.kind, a.detail, a.tier)
     M.Record(a.from, a.kind, "got")
@@ -759,6 +766,14 @@ function M.OnMessage(text, sender, channel)
             local lv = tonumber(detail)
             local big = lv and (M.LEVELS[lv] or (who.class and M.CLASS[who.class] and M.CLASS[who.class][lv]))
             if not (big or InGroup(sender) or Near(tonumber(map), tonumber(x), tonumber(y))) then return end
+        end
+        if kind == "do:welcome" then
+            -- guild and group only; one offer per account; WELCOME_DAY a day
+            if ally or not store then return end
+            if store.firsts["welc:" .. Key(detail ~= "" and detail or sender)] then return end
+            local today = date("%Y-%m-%d")
+            if store.n.welK ~= today then store.n.welK, store.n.welN = today, 0 end
+            if (store.n.welN or 0) >= M.WELCOME_DAY then return end
         end
         if kind == "lvl" then
             M.Level(who, tonumber(detail))
@@ -1871,6 +1886,7 @@ function M.MineTick(dt)
     end
     if not X.seenT or now - X.seenT >= 60 then X.seenT = now store.n.seen = time() end
     M.Flush()
+    pcall(M.WelcomeTick)
 end
 
 -- At login: when Warpath first saw you, money, and a long time away.
@@ -1939,6 +1955,76 @@ function M.Emote(who)
 end
 
 ---------------------------------------------------------------------------
+-- The welcome mug (3.10.1, Joe 06:15Z Dec 19): the first login with the mug
+-- update tells your guild and group "<you> got the mug update!", once per
+-- account (WarpathGlobal.mugWelcome), so an alt never tells it again. It
+-- isn't a scan moment, so the quiet first look after the update can't
+-- swallow it.
+-- Saved until someone mugs you (Joe 06:15Z: "if I log in and nobody is
+-- there to mug me it should save it"): told only while another guildmate or
+-- group member is online, and told again (at most every WELCOME_GAP) when
+-- who's online changes, until a welcome mug lands, WELCOME_SENDS tellings or
+-- WELCOME_DAYS days. 3.10.0 ignores "do:" notes, so only a peer who also runs
+-- the update is offered it, and nobody outside guild and group. Each player
+-- is offered one account's welcome once, and at most WELCOME_DAY a day, so
+-- a whole guild updating on the same night can't flood anyone.
+-- A brand-new install has nothing to update from and is left out.
+---------------------------------------------------------------------------
+M.WELCOME_WAIT, M.WELCOME_GAP, M.WELCOME_SENDS, M.WELCOME_DAYS, M.WELCOME_DAY = 30, 600, 40, 14, 3
+local wel = {}
+function M.Welcome()
+    local g = ns.gdb
+    if type(g) ~= "table" then return nil end
+    local w = g.mugWelcome
+    if type(w) ~= "table" then
+        w = { at = time(), n = 0 }
+        if g.installed == false then w.done, w.how = time(), "new" end
+        g.mugWelcome = w
+    end
+    -- the account's welcome goes by its first character's name
+    if not Str(w.by) then w.by = Str(ns.myFull) and Clean(ns.myFull) or Str(ns.myName) and Clean(ns.myName) or nil end
+    return w
+end
+
+local function Online()
+    local n = 0
+    if cfg and cfg.share and Get(IsInGuild) then
+        local _, on = Get(GetNumGuildMembers)
+        n = n + math.max((Num(on) or 1) - 1, 0)   -- the count includes you
+    end
+    if Get(IsInGroup) then n = n + math.max((Num(Get(GetNumGroupMembers)) or 1) - 1, 0) end
+    return n
+end
+M.WelcomeOnline = Online
+
+function M.WelcomeTick()
+    local w = store and M.Welcome()
+    if not (w and w.by) or w.done then return end
+    if time() - (w.at or time()) > M.WELCOME_DAYS * 86400 or (w.n or 0) >= M.WELCOME_SENDS then
+        w.done, w.how = time(), "gave up"
+        return
+    end
+    local now = GetTime()
+    if not wel.due then wel.due = now + M.WELCOME_WAIT return end   -- the guild channel is up by then
+    if now < wel.due or S.inInstance or InCombat() or not (cfg and cfg.mugOn) then return end
+    local on = Online()
+    if on < 1 then return end   -- nobody there: kept for later
+    if wel.sent and (on == wel.on or now - wel.sent < M.WELCOME_GAP) then return end
+    local W = ns.Wire
+    if not (W and W.Send) then return end
+    local body = ("M|n|do:welcome|%s|%s|0||"):format(Fields(w.by), MyClass())
+    if Get(IsInGroup) then W.Send(C.PROTO .. "|" .. body, Get(IsInRaid) and "RAID" or "PARTY", nil, W.NORMAL, nil, "MN") end
+    if cfg.share and Get(IsInGuild) then W.Send(C.PROTO .. "|" .. body, "GUILD", nil, W.NORMAL, nil, "MN") end
+    wel.sent, wel.on, w.n, w.last = now, on, (w.n or 0) + 1, time()
+end
+
+-- a welcome mug landed (Land): the waiting is over
+function M.Welcomed(from)
+    local w = M.Welcome()
+    if w and not w.done then w.done, w.how = time(), Clean(from and from.name or "?") end
+end
+
+---------------------------------------------------------------------------
 -- Wiring
 ---------------------------------------------------------------------------
 local ticking, lastTick, sinceScan = false, nil, 0
@@ -2000,5 +2086,6 @@ function M.Reset()
     for i = #outbox, 1, -1 do outbox[i] = nil end
     for k in pairs(open) do open[k] = nil end
     for k in pairs(X) do X[k] = nil end
+    for k in pairs(wel) do wel[k] = nil end
     X.quiet, X.actN = false, -1
 end
