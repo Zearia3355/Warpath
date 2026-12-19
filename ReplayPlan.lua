@@ -312,7 +312,8 @@ local function Cast(trips, from, to)
 end
 
 -- Between stroke a and the next, b: what happened. kind is nil for an
--- ordinary join. A ride marks the part of each stroke spent on deck.
+-- ordinary join. A ride marks the part of each stroke spent on deck, and
+-- which ride it was (deck[3]), so a zeppelin's deck never shows a boat.
 -- The inside span (a run or a match) begun in the gap between two strokes.
 local function Within(inside, t0, t1)
     for _, r in ipairs(inside or {}) do
@@ -338,7 +339,7 @@ local function Hop(a, b, trips, stay, inside)
                 local db_, ib, kb = Nearest(b.p, list, false, B[3], B[3] + RIDE)
                 if da < NEAR and db_ < NEAR and ka ~= kb and not h.kind then
                     h.kind = kind
-                    a.deck, b.deck = { ia, #a.p }, { 1, ib }
+                    a.deck, b.deck = { ia, #a.p, kind }, { 1, ib, kind }
                 end
             end
         end

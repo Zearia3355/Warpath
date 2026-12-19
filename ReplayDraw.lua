@@ -818,7 +818,10 @@ local function DrawYou(u, me, k, X0, Y0, e0, age, heat)
     arrow:Hide() ride:Hide() wings:Hide() glow:Hide()
     if (h and (h.kind == "zeppelin" or h.kind == "boat")) or me.deck then
         local s = me.deck and 0.75 or 1.15
-        ride:SetTexture(ART .. ((h and h.kind == "boat") and "boat" or (not h and V.rideKind) or "zeppelin"))
+        -- the ride under way, or the one whose deck you stand on (each its own:
+        -- a campaign with a boat and a zeppelin used to draw every deck as a boat)
+        local kind = h and h.kind or (me.s and me.s.deck and me.s.deck[3])
+        ride:SetTexture(ART .. (kind == "boat" and "boat" or "zeppelin"))
         if cos(me.a) < 0 then ride:SetTexCoord(1, 0, 0, 1) else ride:SetTexCoord(0, 1, 0, 1) end
         Box(ride, V.you, x, y - 20 + sin(u * 3) * 3, 84 * s, 84 * s)
         ride:Show()
@@ -975,8 +978,6 @@ function D.Load(S)
     V.S, V.wp, V.dp, V.evN = S, 0, 0, 0
     V.walk, V.dash = Cut(S)
     V.psSet = nil
-    V.rideKind = "zeppelin"
-    for _, h in ipairs(S.hops) do if h.kind == "boat" then V.rideKind = "boat" end end
     for _, s in pairs(V.sheets) do if s and s.shown then s.f:Hide() s.shown = false end end
 end
 

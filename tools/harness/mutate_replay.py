@@ -29,6 +29,8 @@ MUTANTS = [
     ("a kill isn't the axe", "Replay.lua", "Play(46, 1)\n        Play(956", "Play(956, 1)\n        Play(956"),
     ("no thunder for a streak", "Replay.lua", "if (e.run or 0) >= 3 then", "if false then"),
     ("no horn", "Replay.lua", "zeppelin = function() Play(362252, 0.4) end,", ""),
+    ("every deck is one vessel", "ReplayPlan.lua", "a.deck, b.deck = { ia, #a.p, kind }, { 1, ib, kind }",
+     "a.deck, b.deck = { ia, #a.p, 'boat' }, { 1, ib, 'boat' }"),
     ("the button never greys", "Replay.lua", "b.can = Pick(id, true) and true or false", "b.can = true"),
     ("the layer can't hide the button", "Replay.lua", "cfg.layers.replay ~= false and not R.active", "true and not R.active"),
     ("a zone plays an older campaign", "Replay.lua", "for _, c in ipairs(Campaigns()) do\n        if HasPath(c, zone) then",

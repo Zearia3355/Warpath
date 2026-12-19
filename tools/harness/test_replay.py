@@ -18,6 +18,8 @@ from harness import Wow  # noqa: E402
 from test_path import ADDON_DIR  # noqa: E402
 from test_replay_plan import DUSKWOOD, STV, TIRISFAL, line, world  # noqa: E402
 
+BARRENS = 1413
+
 ASHENVALE = 1440
 EK = 1415
 
@@ -95,6 +97,14 @@ ROAD = lua_src(
      (TIRISFAL, None, line(0.62, 0.65, 0.78, 0.668, 5000, 5120)),
      (STV, None, line(0.146, 0.271, 0.322, 0.284, 5123, 5300))],
     [("kill", 600, DUSKWOOD, 0.36, 0.5, "Thrall")])
+
+
+# A zeppelin from Tirisfal to Grom'gol, a walk to Booty Bay, then the boat to Ratchet.
+SHIPS = lua_src(
+    [(TIRISFAL, None, line(0.62, 0.65, 0.78, 0.668, 5000, 5120)),
+     (STV, None, line(0.146, 0.271, 0.322, 0.284, 5123, 5300) + line(0.30, 0.35, 0.259, 0.73, 5310, 6000)[1:]),
+     (BARRENS, None, line(0.637, 0.386, 0.6, 0.3, 6020, 6200))],
+    [])
 
 
 def signature(w):
@@ -300,6 +310,37 @@ class Sound(Base):
         u0 = float(self.w.eval("(function() for _, h in ipairs(ns.Replay.S.hops) do if h.kind == 'zeppelin' then return h.u0 end end end)()"))
         self.play_to(u0 + 0.1)
         self.assertIn(362252, [k for k, _ in kits(self.w)])
+
+
+class Rides(Base):
+    def test_each_ride_keeps_its_own_vessel_on_deck(self):
+        # Joe 2026-12-19: a zeppelin trip sometimes turned into a boat. The deck
+        # (boarding and landing) drew one vessel for the whole replay: a boat
+        # if the night had any boat in it.
+        start(self.w, SHIPS)
+        ready(self.w)
+        self.assertEqual(self.w.run("local o = {} for _, h in ipairs(ns.Replay.S.hops) do o[#o + 1] = h.kind or '-' end return table.concat(o, ',')"),
+                         "zeppelin,boat")
+        flat = self.w.run("""local f, R, V, o = WarpathReplay.__scripts.OnUpdate, ns.Replay, ns.ReplayDraw.V, {}
+            local P = ns.ReplayPlan
+            while R.active and R.u < R.S.len do
+                f(WarpathReplay, 1 / 30)
+                if V.ride:IsShown() then
+                    local me = P.You(R.S, R.u)
+                    local want, best = me.h and me.h.kind, 1e9
+                    for _, h in ipairs(me.h and {} or R.S.hops) do
+                        local d = math.min(math.abs(me.t - h.A[3]), math.abs(me.t - h.B[3]))
+                        if (h.kind == 'zeppelin' or h.kind == 'boat') and d < best then want, best = h.kind, d end
+                    end
+                    o[#o + 1] = want .. ' ' .. tostring(V.ride.__texture):match('(%a+)$')
+                end
+            end
+            return table.concat(o, '\\n')""")
+        rows = [r.split(" ") for r in flat.split("\n") if r]
+        seen = {want for want, _ in rows}
+        self.assertEqual(seen, {"zeppelin", "boat"}, "both rides and their decks were drawn")
+        wrong = [r for r in rows if r[0] != r[1]]
+        self.assertEqual(wrong, [], "a ride drawn as the other vessel")
 
 
 def campaign(w, start_t, strokes, kills=()):
