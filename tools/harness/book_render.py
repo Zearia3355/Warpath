@@ -869,6 +869,12 @@ class Painter:
         if g is not None:
             tile = ImageChops.multiply(tile, gradient(g[1], g[2], g[3], tile.size))
         a = self.tree.alpha(o)
+        # As the client draws them (3.10.0-beta6, Joe's screenshots: the map
+        # print floating beside the shut cover): MOD blending ignores alpha,
+        # the region's own and its frames' alike, so SetAlpha never hides a
+        # MOD texture; only Hide or a white vertex colour does
+        if (o["__blend"] or "BLEND") == "MOD":
+            a = 1.0
         if a < 0.999:
             tile.putalpha(tile.getchannel("A").point(lambda x, a=a: int(x * a)))
         masks = lua_list(o["__masks"])
