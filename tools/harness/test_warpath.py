@@ -13332,7 +13332,8 @@ class TopTabsOpenFirstPage(unittest.TestCase):
 
     def test_filters_and_go_keep_what_they_remember(self):
         ev, run = self.wow.eval, self.wow.run
-        run("ns.ChronLedger.state.circle = 'guild' ns.ChronLedger.Turn(4)")
+        # the footer's choice is the shared Chron.who since 3.10 footer-who (Guild = 3)
+        run("ns.Chron.who = 3 ns.Chron.pages.ledger.Who(3) ns.ChronLedger.Turn(4)")
         self.click("grudges")
         # Chron.Go (a row or arrow inside a page) is not a bookmark: it keeps the page
         run("ns.Chron.Go('ledger')")
@@ -13341,6 +13342,7 @@ class TopTabsOpenFirstPage(unittest.TestCase):
         self.click("ledger")
         self.assertEqual(ev("ns.ChronLedger.state.page"), 0)
         self.assertEqual(ev("ns.ChronLedger.state.circle"), "guild", "the view's choice is kept")
+        self.assertEqual(ev("ns.Chron.who"), 3)
         self.assertIsNone(self.wow.H.errors)
 
 
