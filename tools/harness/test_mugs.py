@@ -114,7 +114,10 @@ class Words(unittest.TestCase):
         self.assertEqual(self.words("rung:mobs", "250000")[0], 3)
         self.assertEqual(self.words("rung:quests", "1250")[0], 2, "seven steps, tiers 1/1/1/1/2/2/keg")
         self.assertEqual(self.words("rung:quests", "1500")[:2], (3, "Shalla has done 1,500 quests"))
-        self.assertEqual(self.words("rung:hk", "10000")[:2], (3, "Shalla's 10,000th honourable kill!"))
+        # 3.10.1 (Joe 05:55Z Dec 19): Warpath's own kills at 100 / 500 / 1,000
+        self.assertEqual(self.words("rung:hk", "100"), (1, "Shalla's 100th player kill!", "You've killed 100 enemy players"))
+        self.assertEqual(self.words("rung:hk", "500")[0], 2)
+        self.assertEqual(self.words("rung:hk", "1000")[:2], (3, "Shalla's 1,000th player kill!"))
         self.assertEqual(self.words("rung:phours", "100")[1:], ("100 hours on the road with Shalla", "for 100 hours together"))
 
     def test_firsts_and_their_subjects(self):
@@ -534,6 +537,33 @@ class MoreMoments(unittest.TestCase):
         g.step(5)
         self.assertEqual(len({r[3] for r in g.sent(sender=ANN) if b"|M|n|rung:flights|1000" in r[3]}), 1, "a new step is told")
         self.assertEqual(a.eval("ns.db.mugs.reach.flights"), 1000)
+
+    def test_warpath_kills_retune_is_quiet_then_climbs(self):
+        """3.10.1: the kill ladder is 100 / 500 / 1,000 now. A player whose
+        3.10 reach said 100 (beta) and who is past 500 hears nothing at the
+        update; the next step is told once, and 99 -> 100 is told."""
+        g, a, b = two()
+        a.run("""ns.db.kills = 600 ns.db.mugs.reach = ns.db.mugs.reach or {} ns.db.mugs.reach.hk = 100
+            ns.db.mugs.reach.kills2 = nil
+            ns.Mugs.Reset() ns.Rebind()""")
+        a.advance(12)
+        g.step(5)
+        self.assertEqual([r for r in g.sent(sender=ANN) if b"|M|n|rung:hk" in r[3]], [], "no old news")
+        self.assertEqual(a.eval("ns.db.mugs.reach.kills2"), 500)
+        a.run("ns.db.kills = 1000")
+        a.advance(6)
+        g.step(5)
+        self.assertEqual(len({r[3] for r in g.sent(sender=ANN) if b"|M|n|rung:hk|1000" in r[3]}), 1, "1,000 is told")
+
+    def test_a_100th_warpath_kill_is_told(self):
+        g, a, b = two()
+        a.run("ns.db.kills = 99")
+        a.advance(6)
+        g.step(5)
+        a.run("ns.db.kills = 100")
+        a.advance(6)
+        g.step(5)
+        self.assertEqual(len({r[3] for r in g.sent(sender=ANN) if b"|M|n|rung:hk|100|" in r[3]}), 1)
 
     def test_a_run_s_rolls(self):
         g, a, b = two()

@@ -43,6 +43,18 @@ local G = {
 }
 LG.TALLY = G
 
+-- 3.10.1 (Joe 05:55Z Dec 19): the Slayer laurel, Warpath's own kill count at
+-- 100, 500 and 1,000 (common, uncommon, rare). Art director 06:03Z: in the
+-- Streaks grid's empty sixth cell (nothing moves, it fits at any count),
+-- the BG laurels' medallion at the grid's size with their "blade" emblem (no
+-- new art), "Slayer" beside it as its neighbours' names; before 100 its
+-- neighbours' empty rings with the part done inked over the outer one.
+-- One character's own: the account and circle views add several up, so
+-- they show none (the cell stays empty there).
+G.slayer = { slot = 6, arc = 48, arcW = 1.5, arcA = 0.85 }
+LG.SLAYER = { key = "slayer", name = "Slayer", steps = { 100, 500, 1000 }, emblem = "blade",
+    rule = "Enemy players killed in the world" }
+
 local MULTI = { { "Double kill", 2, "2 kills" }, { "Triple kill", 3, "3 kills" }, { "Quad kill", 4, "4 kills" },
     { "Bloodbath", 5, "5 or more" } }
 local STREAKS = { { "Bloodthirsty", 3 }, { "Rampage", 5 }, { "Warmonger", 10 }, { "Unstoppable", 15 },
@@ -204,6 +216,17 @@ local function Build(F)
         end)
     end
     P.multiHead, P.streakHead = TierHead(L), TierHead(L)
+    local BG = ns.ChronBattle
+    if BG and BG.Medal then
+        P.slayer = BG.Medal(L)
+        P.slayerEmpty = LG.Medal(L)
+        P.slayerArc = LG.Ring(L, G.slayer.arc, "ARTWORK", 5)
+        P.slayerName = Str(L, "friz", G.tiers.namePx, INK)
+        P.slayerHot = LG.Hot(L, function(self)
+            if not self.e then return false end
+            LG.SlayerTip(self.e)
+        end)
+    end
     P.multi, P.streaks = Tiers(F, #MULTI), Tiers(F, #STREAKS)
 
     LG.Heading(R, "Records", RCX, G.rec.head)
@@ -322,6 +345,69 @@ local function Faction(ctx)
     return one == "Horde" and "Alliance" or one == "Alliance" and "Horde" or "Foes"
 end
 
+-- The Slayer laurel's step for n kills: step (0 = none yet), next goal.
+function LG.SlayerStep(n)
+    local steps, step = LG.SLAYER.steps, 0
+    for i, goal in ipairs(steps) do if n >= goal then step = i end end
+    return step, steps[step + 1]
+end
+
+-- Its tooltip, as a battleground laurel's (BG.LaurelTip), said plainly.
+function LG.SlayerTip(e)
+    local T, l, Ls = Book.Tip, LG.SLAYER, ns.Laurels
+    local tier = Ls and Ls.Tier(l, math.max(1, e.step)) or "common"
+    local at = ns.ChronBattle.LAUREL_ART[l.emblem] or 0
+    local ex, ey = (at % 8) * 128, math.floor(at / 8) * 128
+    T.Title(l.name .. (e.step > 0 and (" " .. Book.Roman(e.step):upper()) or ""),
+        e.step > 0 and (T.TIER[tier] or T.WHAT) or T.WHAT, T.Icon("laurels", ex + 20, ey + 20, ex + 108, ey + 108, 1024, 512, T.HEAD))
+    T.What(e.step > 0 and (("%s laurel"):format((tier:gsub("^%l", string.upper)))) or "Laurel, not earned yet")
+    T.Note(("%s: %s. Battlegrounds and dungeons don't count."):format(l.rule,
+        LG.Comma(l.steps[math.max(1, e.step)])))
+    T.Rule()
+    T.Fig("Killed", LG.Comma(e.n), T.HEAD)
+    if e.goal then T.Fig("Next", LG.Comma(e.goal)) end
+end
+
+-- The Slayer laurel in the Streaks grid's sixth cell (y: the grid's heading)
+local function LaySlayer(ctx, n, y)
+    local m, hot = P.slayer, P.slayerHot
+    if not m then return end
+    local mine = not (ctx.account or ctx.circle or ctx.s.circle)
+    if not mine then
+        m:Hide() P.slayerEmpty:Hide() P.slayerArc:SetShown(false) LG.Show(P.slayerName, false) hot:Hide()
+        return
+    end
+    local t, g, M = G.tiers, G.grid, LG.MEDAL
+    local cw = (t.x1 - t.x0) / g.cols
+    local i = G.slayer.slot
+    local col, row = (i - 1) % g.cols, math.floor((i - 1) / g.cols)
+    local x0 = t.x0 + col * cw
+    local cx, cy = x0 + M.r + 1, y + g.first + row * g.pitch
+    local step, goal = LG.SlayerStep(n)
+    local took = M.r
+    if step > 0 then
+        P.slayerEmpty:Hide()
+        P.slayerArc:SetShown(false)
+        took = m:Set("*", ns.Laurels.Tier(LG.SLAYER, step), cx, cy, M.r, { key = LG.SLAYER.emblem })
+    else
+        -- its neighbours' empty rings, the part done inked over the outer one
+        m:Hide()
+        P.slayerEmpty:Set(0, cx, cy)
+        local arc, k = P.slayerArc, math.floor(G.slayer.arc * n / LG.SLAYER.steps[1])
+        arc:Set(cx, cy, M.r - 1, INK, G.slayer.arcA, G.slayer.arcW)
+        for j, tex in ipairs(arc.tex) do tex:SetShown(j <= k) end
+    end
+    local fs = P.slayerName
+    Set(fs, LG.SLAYER.name)
+    Book.Color(fs, step > 0 and INK or FADED)
+    fs:SetAlpha(step > 0 and 1 or 0.75)
+    Put(fs, cx + math.max(M.r, took) + g.gap, cy + 5, "l")   -- clear of the rare's wreath
+    fs:Show()
+    hot.e = { step = step, n = n, goal = goal }
+    Book.Box(hot, x0, cy - M.r - 1, x0 + cw - 2, cy + M.r + 1)
+    hot:Show()
+end
+
 local function LayTally(ctx)
     local s = ctx.s
     local t = s.tally
@@ -392,6 +478,7 @@ local function LayTally(ctx)
     sy = sy + G.tiers.next
     LayTierHead(P.streakHead, "Streaks", "kills without dying", sy)
     LayGrid(P.streaks, STREAKS, s.streaks, s.streakLast or {}, sy)
+    LaySlayer(ctx, t.kills or 0, sy)
 end
 
 ---------------------------------------------------------------------------

@@ -211,7 +211,7 @@ M.FIRSTS = {
     gold   = { "%s has 100 gold: mount money!", "for your first 100 gold" },
     dg     = { "%s's first dungeon", "for your first dungeon" },
     bgwin  = { "%s's first battleground win", "for your first battleground win" },
-    hk     = { "%s's first honourable kill", "for your first honourable kill" },
+    hk     = { "%s's first player kill", "for your first player kill" },   -- Warpath's own count (db.kills)
     grudge = { "%s settled a first grudge", "for your first grudge settled" },
     epic   = { "%s's first epic!", "for your first epic" },
     skill  = { "%s hit %3 in %2", "for %3 in %2" },
@@ -223,7 +223,12 @@ M.FIRSTS = {
 -- keg), and words said to the one being cheered ("You've ...").
 M.LADDERS = {
     mobs    = { 10000, 50000, 250000, "%s's %n kill!", "for your %n kill", own = true },   -- Joe: 1,000 came too fast
-    hk      = { 100, 1000, 10000, "%s's %n honourable kill!", "for your %n honourable kill", own = true },
+    -- Warpath's own kill count (db.kills: enemy players it saw you kill, outside
+    -- instances). 3.10.1 (Joe 05:55Z Dec 19): 100, 500, 1,000, said as player
+    -- kills. Its reach is kept under a new name ("kills2"), so the retune
+    -- starts quietly for anyone already past a step (a beta that kept "hk"
+    -- at 100 would otherwise tell an old 500).
+    hk      = { 100, 500, 1000, "%s's %n player kill!", "You've killed %c enemy players", own = true, reach = "kills2" },
     runs    = { 25, 100, 500, "%s's %n dungeon run!", "for your %n dungeon run", own = true },
     bgwins  = { 10, 100, 500, "%s's %n battleground win!", "for your %n battleground win", own = true },
     grudges = { 10, 50, 200, "%s has settled %c grudges", "for settling %c grudges", own = true },
@@ -797,10 +802,11 @@ local function Rungs(ladder, n, quiet)
     if not (store and L and type(n) == "number") then return end
     local top = 0
     for i = 1, Steps(L) do if n >= L[i] then top = L[i] end end
-    local had = store.reach[ladder]
-    if had == nil or quiet then store.reach[ladder] = math.max(had or 0, top) return end
+    local rk = L.reach or ladder   -- a retuned ladder may keep its reach under a new name
+    local had = store.reach[rk]
+    if had == nil or quiet then store.reach[rk] = math.max(had or 0, top) return end
     if top > had then
-        store.reach[ladder] = top
+        store.reach[rk] = top
         M.Tell("rung:" .. ladder, Detail(top), L.rare ~= false)
     end
 end
