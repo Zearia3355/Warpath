@@ -4202,6 +4202,28 @@ class CampaignsPage(unittest.TestCase):
         return self.wow.eval("ns.ChronCampaigns.GEOMETRY." + path)
 
     # -- geometry -------------------------------------------------------------
+    def test_a_quiet_ride_reckons_only_its_road(self):
+        # 3.10 (stat keeper 9, Joe 22:01Z Dec 18): no fight, so miles and
+        # time, then "No blood spilled." instead of rows of "none"
+        P, ev = self.P, self.wow.eval
+        self.assertFalse(ev(f"{P}.quietLine:IsShown()"), "a ride with fights keeps its full Reckoning")
+        # a day after the reference ride, the same ride with no fight in it
+        self.wow.run("local q = {} for k, v in pairs(__H.ref) do q[k] = v end"
+                     " q.start, q.stop = q.start + 86400, q.stop + 86400"
+                     " q.kills, q.best, q.streak, q.kl, q.zones = 0, 0, 0, {}, {}"
+                     " table.insert(WarpathDB.campaigns, 1, q) ns.cfg.chronQuiet = true"
+                     " ns.Chron.pages.campaigns.Refresh() ns.Chron.pages.campaigns.First() ns.Chron.Render()")
+        self.paint()
+        self.assertEqual(ev(f"{P}.reck[1].label:GetText()"), "Miles ridden")
+        self.assertFalse(ev(f"{P}.reck[3].label:IsShown()"), "no row of none")
+        self.assertEqual(ev(f"{P}.quietLine:GetText()"), "No blood spilled.")
+        # said once: the card above keeps its horn but not its line (AD, Joe 23:32Z Dec 18)
+        self.assertTrue(ev(f"{P}.emblem.mod:IsShown()"))
+        self.assertFalse(ev(f"{P}.empty:IsShown()"))
+        last = self.rec(f"{P}.reck[2].label")["baseline"]
+        self.near(self.rec(f"{P}.quietLine")["baseline"], last + 52, "a row's air under the last row")
+        self.assertIsNone(self.wow.H.errors)
+
     def test_the_left_page_lands_where_the_spec_says(self):
         P = self.P
         cx = self.G("CX")
@@ -7978,6 +8000,50 @@ class Ledger(unittest.TestCase):
         self.assertEqual((w.eval("__L.records.odds.foes"), w.eval("__L.records.odds.friends")), (3, 1))
         self.assertEqual(w.eval("__L.records.gap.gap"), 4)
 
+    # -- 3.10: the records that can fill (stat keeper 1b; Joe 22:01Z Dec 18)
+    def marks(self, lua_marks):
+        self.wow.run(f"WarpathDB.maps[1448] = WarpathDB.maps[1448] or {{}} WarpathDB.maps[1448].marks = {{ {lua_marks} }}"
+                     " __L = ns.Ledger.Stats(WarpathDB, WarpathGlobal)")
+
+    def test_debt_repaid_longest_life_and_biggest_brawl(self):
+        D = 86400
+        self.marks(f"""
+            {{ 0.5, 0.5, 1000, "death", pvp = true, kf = "Ada-R", kn = "Ada" }},
+            {{ 0.5, 0.5, 1000 + 2 * {D}, "death", pvp = true, kf = "Ada-R", kn = "Ada" }},
+            {{ 0.5, 0.5, 1000 + 3 * {D}, "kill", f = "Ada-R", n = "Ada", c = "MAGE", odds = {{ 4, 1 }} }},
+            {{ 0.5, 0.5, 1000 + 4 * {D}, "death", pvp = true, kf = "Bo-R", kn = "Bo" }},
+            {{ 0.5, 0.5, 1000 + 4 * {D} + 60, "kill", f = "Bo-R", n = "Bo", odds = {{ 2, 0 }} }},
+            {{ 0.5, 0.5, 1000 + 5 * {D}, "kill", f = "Cy-R", n = "Cy", odds = {{ 6, 6 }} }}""")
+        ev = self.wow.eval
+        # the debt runs from the first death to Ada, not the second
+        self.assertEqual((ev("__L.records.debt.f"), ev("__L.records.debt.wait")), ("Ada-R", 3 * 86400))
+        # 3.10 (stat keeper 23:41Z): time on the warpath only, not days logged off
+        self.assertIsNone(ev("__L.records.life"), "no campaign between the deaths: no time on the warpath")
+        self.wow.run(f"WarpathDB.campaigns = {{ {{ start = 1000 + {D}, stop = 1000 + {D} + 7200, played = 3600 }},"
+                     f" {{ start = 1000 + 2 * {D} - 3600, stop = 1000 + 2 * {D} + 3600, played = 4000 }} }}"
+                     " WarpathDB.campaign = nil __L = ns.Ledger.Stats(WarpathDB, WarpathGlobal)")
+        # all of the first, half of the second (it straddles the second death)
+        self.assertEqual(ev("__L.records.life.span"), 3600 + 2000)
+        self.assertEqual(ev("__L.records.life.from"), 1000)
+        # most enemies near, allies or not; two is no brawl
+        self.assertEqual((ev("__L.records.brawl.foes"), ev("__L.records.brawl.f")), (6, "Cy-R"))
+        self.marks('{ 0.5, 0.5, 1000, "kill", f = "Bo-R", n = "Bo", odds = { 2, 0 } }')
+        self.assertIsNone(ev("__L.records.brawl"))
+        self.assertIsNone(ev("__L.records.debt"))
+        self.assertIsNone(ev("__L.records.life"))
+
+    def test_a_skull_level_kill_counts_as_ten_or_more(self):
+        self.marks("""
+            { 0.5, 0.5, 1000, "kill", f = "A-R", n = "A", lv = 44, my = 40 },
+            { 0.5, 0.5, 2000, "kill", f = "B-R", n = "B", lv = -1, my = 41 },
+            { 0.5, 0.5, 3000, "kill", f = "C-R", n = "C", lv = -1, my = 45 }""")
+        ev = self.wow.eval
+        self.assertEqual((ev("__L.records.gap.gap"), ev("__L.records.gap.skull"), ev("__L.records.gap.f")), (10, True, "B-R"))
+        spec = "(function() for _, s in ipairs(ns.ChronLedger.RECORDS) do if s[1] == 'gap' then return s end end end)()"
+        self.wow.run(f"__V, __D = {spec}[5](__L.records.gap)")
+        self.assertEqual(ev("__V"), "10+ levels")
+        self.assertIn("a skull to your level 41", ev("__D"))
+
     # -- 3.11: Records stop forgetting (stat keeper item 2; Joe 21:49Z Dec 18)
     def campaigns(self, n, first_kills=9):
         """n closed campaigns a day apart, oldest first (kills: first_kills, then 1 each),
@@ -8812,11 +8878,17 @@ class LedgerPages(unittest.TestCase):
         bottom = max(self.rec(f"{P}.streaks[5].names[2]")["ink"][3], self.rec(f"{P}.streaks[1].names[1]")["ink"][3])
         self.assertLessEqual(bottom, 654, "the medals clear the footer row")
         r = self.rec(f"{P}.recs[1].label")
-        self.near(r["baseline"], 174, "first record")
+        # 3.10 (stat keeper 1b): Fights | Nights buttons under the heading,
+        # the rows a row lower and still 44 apart (Joe: never tighter)
+        self.near(r["baseline"], 218, "first record")
         self.near(r["box"][0], 600, "record label x")
         self.near(self.rec(f"{P}.details[1]")["box"][0], 612, "record detail x")
-        self.near(self.rec(f"{P}.details[1]")["baseline"], 192, "record detail y")
-        self.near(self.rec(f"{P}.recs[2].label")["baseline"], 218, "records 44 apart")
+        self.near(self.rec(f"{P}.details[1]")["baseline"], 236, "record detail y")
+        self.near(self.rec(f"{P}.recs[2].label")["baseline"], 262, "records 44 apart")
+        ev = self.wow.eval
+        self.assertEqual([ev(f"{P}.recSw.halves[{i}].text2:GetText()") for i in (1, 2)], ["Fights", "Nights"])
+        self.assertTrue(ev(f"{P}.recSw.halves[1].chosen"), "Fights first")
+        self.assertLess(self.rec(f"{P}.recSw.halves[1].text2")["ink"][3] + 10, r["ink"][1], "the buttons clear the first record")
         self.assertLessEqual(self.rec(f"{P}.recs[1].value")["box"][2], 1000.5, "record values end at 1000")
 
     def test_spread_2_geometry(self):
@@ -9562,12 +9634,15 @@ class LedgerPages(unittest.TestCase):
         fig = lambda p: ev(f"{p}.medal.fig:IsShown() and {p}.medal.fig:GetText() or '-'")
         self.assertEqual([fig(f"{P}.multi[{i}]") for i in range(1, 5)], ["2", "1", "-", "-"])
         self.assertEqual([fig(f"{P}.streaks[{i}]") for i in range(1, 6)], ["4", "3", "-", "-", "-"])
-        self.assertEqual(ev(f"{P}.recs[2].value:GetText()"), "8 slain")
-        wow.run("ns.ChronLedger.state.page = 3 ns.Chron.Render()")
+        wow.run("ns.ChronLedger.state.recs = 'nights' ns.Chron.Render()")
+        self.assertEqual(ev(f"{P}.recs[1].value:GetText()"), "8 slain")
+        wow.run("ns.ChronLedger.state.recs = nil ns.ChronLedger.state.page = 3 ns.Chron.Render()")
         Q = "ns.ChronLedger.CLASSES.P3"
-        self.assertEqual(ev(f"{Q}.L.rows[1].name:GetText()"), "Unknown")
-        self.assertEqual(ev(f"{Q}.L.rows[1].num.fig:GetText()"), "8")
-        self.assertEqual(ev(f"{Q}.R.rows[1].num.fig:GetText()"), "17")
+        # 3.10 (stat keeper 5): Unseen pinned last, its count faded, no bar
+        self.assertEqual(ev(f"{Q}.L.rows[10].name:GetText()"), "Unseen")
+        self.assertEqual(ev(f"{Q}.L.rows[10].unseen:GetText()"), "8")
+        self.assertEqual(ev(f"{Q}.R.rows[10].unseen:GetText()"), "17")
+        self.assertFalse(ev(f"{Q}.R.rows[10].bar.body:IsShown()"))
         self.assertIsNone(wow.H.errors)
 
 

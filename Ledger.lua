@@ -28,7 +28,14 @@
 --                ra, gu }; longNight { played, start }; farthest { yards,
 --                start }; mostSeen { n, start }; revenge { av, t, map, n, f };
 --                closest { hp, t, map, n, f }; odds { foes, friends, t, map,
---                n, f }; gap { gap, lv, my, t, map, n, f, c }
+--                n, f }; gap { gap, lv, my, t, map, n, f, c, skull (a
+--                skull-level foe: gap 10, "10+") }; debt { wait, d (your
+--                death), t, map, n, f, c } (3.10: the longest you owed a
+--                player who'd slain you before you slew them); life { span,
+--                from, t } (3.10: the most time on the warpath, campaigns'
+--                played seconds, between two PvP deaths);
+--                brawl { foes, t, map, n, f, c } (3.10: the most enemies
+--                near at a kill, as m.odds read them)
 --   s.hours      [0..23] kills by local hour
 --   s.weekdays   [1..7] kills by day of the week, 1 = Monday
 --   s.calendar   ["YYYY-MM-DD"] = { k, d (PvP deaths), best (3.10: the best
@@ -123,6 +130,7 @@ local RULES = {
     firstBlood = { "t", -1 }, bloodiest = { "kills", 1 }, hour = { "n", 1 }, longest = { "n", 1 },
     smallest = { "lv", -1 }, longNight = { "played", 1 }, farthest = { "yards", 1 }, mostSeen = { "n", 1 },
     revenge = { "av", -1 }, closest = { "hp", -1 }, gap = { "gap", 1 },
+    debt = { "wait", 1 }, life = { "span", 1 }, brawl = { "foes", 1 },
 }
 
 local function When(r) return r.t or r.start or math.huge end
@@ -277,6 +285,52 @@ local function HourRecord(s, times)
     end
 end
 
+local BRAWL_MIN = 3
+Ledger.BRAWL_MIN = BRAWL_MIN
+
+-- 3.10 (stat keeper 1b): Debt repaid and Longest life, from every kill and
+-- PvP death mark in time order. fights: { t, kind ("K" or "D"), f (the
+-- foe's or killer's key), map, n, c }. A debt runs from the first death to
+-- a player since you last slew them, to the kill that repays it.
+-- Time on the warpath between a and b: each campaign's played seconds, a
+-- campaign only partly between them giving the same share of its played
+-- as of its length (a kept-for-good summary has no stop: start + played).
+-- Days logged off count for nothing (stat keeper, 23:41Z Dec 18).
+local function PlayedBetween(camps, a, b)
+    local sum = 0
+    for _, c in ipairs(camps) do
+        local played, start = tonumber(c.played) or 0, tonumber(c.start)
+        if played > 0 and start then
+            local stop = math.max(tonumber(c.stop) or (start + played), start + 1)
+            local lo, hi = math.max(a, start), math.min(b, stop)
+            if hi > lo then sum = sum + played * (hi - lo) / (stop - start) end
+        end
+    end
+    return math.floor(sum)
+end
+Ledger.PlayedBetween = PlayedBetween
+
+local function FightRecords(s, fights, camps)
+    table.sort(fights, function(a, b) return a.t < b.t end)
+    local owed, lastDeath = {}, nil
+    for _, e in ipairs(fights) do
+        if e.kind == "D" then
+            local span = lastDeath and e.t > lastDeath and PlayedBetween(camps, lastDeath, e.t) or 0
+            if span >= 60 then
+                Offer(s.records, "life", { span = span, from = lastDeath, t = e.t })
+            end
+            lastDeath = e.t
+            if e.f and not owed[e.f] then owed[e.f] = e.t end
+        elseif e.f and owed[e.f] then
+            if e.t > owed[e.f] then
+                Offer(s.records, "debt", { wait = e.t - owed[e.f], d = owed[e.f], t = e.t, map = e.map, n = e.n, f = e.f, c = e.c })
+            end
+            owed[e.f] = nil
+        end
+    end
+end
+Ledger.FightRecords = FightRecords
+
 local function KillMark(s, m, mapID, land, here, info, times, chains)
     local t = m[3]
     times[#times + 1] = t
@@ -324,12 +378,22 @@ local function KillMark(s, m, mapID, land, here, info, times, chains)
         if m.my and m.lv > m.my then
             Offer(s.records, "gap", { gap = m.lv - m.my, lv = m.lv, my = m.my, t = t, map = mapID, n = m.n, f = m.f, c = m.c })
         end
+    elseif m.lv == -1 and m.my then
+        -- 3.10 (stat keeper 1b, Joe 22:01Z Dec 18): a skull-level foe is at
+        -- least ten above you (the game shows its level up to nine above),
+        -- so it counts as "10+"; the earliest such kill holds the record
+        Offer(s.records, "gap", { gap = 10, skull = true, my = m.my, t = t, map = mapID, n = m.n, f = m.f, c = m.c })
     end
     if m.av then Offer(s.records, "revenge", { av = m.av, t = t, map = mapID, n = m.n, f = m.f }) end
     if m.hp then Offer(s.records, "closest", { hp = m.hp, t = t, map = mapID, n = m.n, f = m.f }) end
     local o = m.odds
     if type(o) == "table" and o[1] and o[2] and o[2] > 0 and o[1] > o[2] then
         Offer(s.records, "odds", { foes = o[1], friends = o[2], t = t, map = mapID, n = m.n, f = m.f })
+    end
+    -- 3.10: the most enemies the game showed near you at a kill (it can
+    -- only undercount); three or more is a brawl
+    if type(o) == "table" and type(o[1]) == "number" and o[1] >= BRAWL_MIN then
+        Offer(s.records, "brawl", { foes = o[1], t = t, map = mapID, n = m.n, f = m.f, c = m.c })
     end
 end
 
@@ -677,7 +741,7 @@ function Ledger.Stats(db, gdb, opt)
     t.shots = gdb and gdb.shotCount or 0
     for _ in pairs(db.victims or {}) do t.foes = t.foes + 1 end
 
-    local info, struckInfo, times, chains, bestMark = {}, { count = {} }, {}, {}, nil
+    local info, struckInfo, times, chains, bestMark, fights = {}, { count = {} }, {}, {}, nil, {}
     for mapID, z in pairs(db.maps or {}) do
         local land = { kills = z.kills or 0, deaths = z.pdeaths or 0, best = z.bestStreak or 0, foes = 0, wilds = 0,
                        yards = z.yards or 0, sightings = 0, gkills = 0, runs = z.runs_n or 0 }
@@ -692,12 +756,14 @@ function Ledger.Stats(db, gdb, opt)
                 if not s.first or mt < s.first then s.first = mt end
                 if m[4] == "kill" then
                     KillMark(s, m, mapID, land, here, info, times, chains)
+                    fights[#fights + 1] = { t = mt, kind = "K", f = m.f, map = mapID, n = m.n, c = m.c }
                     -- the latest time the best streak was reached (Joe's snapshot: twice)
                     if t.best > 0 and m.streak == t.best and (not bestMark or mt > bestMark.t) then
                         bestMark = { n = t.best, t = mt, map = mapID, shot = m.shot }
                     end
                 elseif m[4] == "death" then
                     DeathMark(s, m, mapID, land, struckInfo)
+                    if m.pvp then fights[#fights + 1] = { t = mt, kind = "D", f = m.kf, map = mapID } end
                 end
             end
         end
@@ -711,6 +777,7 @@ function Ledger.Stats(db, gdb, opt)
     s.multi[5] = chains[5] or 0
     if t.best > 0 then s.records.longest = bestMark or { n = t.best } end
     HourRecord(s, times)
+    FightRecords(s, fights, AllCampaigns(db))
     CampaignRecords(s, db)
     KeptRecords(s, db, gdb)
     s.foes.slain = TopTen(db.victims or {}, info)

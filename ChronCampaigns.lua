@@ -73,7 +73,8 @@ local G = {
     -- 3.9.0 (test13 C4: the side's strip all but touched "Alliance put to the
     -- axe" at the game's font): the swell 2 px higher and the rows 2 px lower,
     -- so the strip's ink keeps 8 px over the first row; its last row at y 642
-    reck = { head = 418, px = 23, orn = 429, half = 100, x0 = 616, x1 = 987, y = 460, lh = 26, dots = 6 },
+    reck = { head = 418, px = 23, orn = 429, half = 100, x0 = 616, x1 = 987, y = 460, lh = 26, dots = 6,
+        quiet = 26 },   -- 3.10: a quiet ride's line, a row's air under its last row
 }
 Page.GEOMETRY = G
 
@@ -101,6 +102,16 @@ local function Quiet(c)
         quietOf[c] = ok and p.quiet or false
     end
     return quietOf[c]
+end
+
+-- 3.10 (stat keeper 9): a quiet Reckoning, for a ride with no kill, no
+-- death and nothing the deed recorder saw. It says "No blood spilled." there,
+-- and only there (the card's line goes).
+local function QuietReckoning(camp)
+    local sm = Campaign.Summary(camp)
+    local pve = type(camp.pve) == "table" and camp.pve
+    return (sm.kills or 0) == 0 and (sm.deaths or 0) == 0
+        and not (pve and ((pve.mobs or 0) + (pve.runs or 0) + (pve.quests or 0) + (pve.gold or 0)) > 0)
 end
 
 -- The newest always shows, so the book never opens on nothing.
@@ -1444,12 +1455,15 @@ local function LayDeeds(camp)
     if empty then
         -- "yet" only while the campaign is still riding (test13 C8: a
         -- finished campaign can't spill blood later)
+        -- 3.10 (AD, Joe 23:32Z Dec 18): a finished quiet ride says it once,
+        -- in the Reckoning ("No blood spilled."); the card keeps its horn
         Set(P.empty, camp.old and "Before 3.4 the scribe kept only the totals."
-            or Campaign.IsOpen(camp) and "No fights yet on this ride." or "No fights on this ride.")
+            or Campaign.IsOpen(camp) and "No fights yet on this ride."
+            or not QuietReckoning(camp) and "No fights on this ride." or "")
         Put(P.empty, G.RCX, G.empty.line, "m")
         P.emblem:Set(G.RCX, G.empty.emblem)
     end
-    P.empty:SetShown(empty)
+    P.empty:SetShown(empty and P.empty:GetText() ~= "")
     P.emblem:SetShown(empty)
     -- the content runs from the window's top to 10 px past the last row's
     -- step (camp.py's total)
@@ -1516,6 +1530,20 @@ local function LayReckoning(camp)
     end
     -- their screenshots stay on their computer: what they saw instead
     if guest and not pve then rows[6] = { "Enemies sighted", (camp.sightings or 0) == 0 and "none" or tostring(camp.sightings) } end
+    -- 3.10 (stat keeper 9, Joe 22:01Z Dec 18): a ride with no fight shows
+    -- its miles and time, then one line, in place of a column of "none"
+    local quiet = QuietReckoning(camp)
+    if quiet then
+        local keep = { rows[#rows - (pve and 1 or 2)], rows[#rows - (pve and 0 or 1)] }
+        if not pve and rows[6][2] ~= "none" then keep[3] = rows[6] end
+        rows = keep
+    end
+    P.quietLine = P.quietLine or Str(P.CR, "gari", 18, FADED)
+    P.quietLine:SetShown(quiet)
+    if quiet then
+        Set(P.quietLine, "No blood spilled.")
+        Put(P.quietLine, G.RCX, G.reck.y + #rows * G.reck.lh + G.reck.quiet, "m")
+    end
     local R = G.reck
     -- Horde and Alliance flavour: the Reckoning is the reader's own tally, so
     -- it wears the reader's side, never the foe's (Joe 03:18Z, style guide 6j:
@@ -1644,6 +1672,7 @@ local function Render()
         for _, k in ipairs({ "knock", "hand", "handL", "handR", "handM", "sig" }) do
             if P.reckOrn[k] then P.reckOrn[k]:Hide() end
         end
+        if P.quietLine then P.quietLine:Hide() end
         for _, r in ipairs(P.reck) do
             r.label:Hide() r.value:Hide() r.none:Hide()
             for _, d in ipairs(r.dots) do d:Hide() end

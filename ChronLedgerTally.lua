@@ -34,8 +34,12 @@ local G = {
     -- the streaks' grid: three columns, medal centres `first` and
     -- `first + pitch` below the sub-heading, names `gap` px right of a medal
     grid = { cols = 3, first = 28, pitch = 30, gap = 7 },
-    rec = { head = Book.TOP.title, y = 174, x0 = 600, x1 = 992, lpx = 17, vpx = 19, dx = 612, dy = 18, dpx = 13,
-            step = 44, plain = 30, bottom = 640, empty = 180 },
+    -- 3.10 (stat keeper 1b): the records split in two, Fights | Nights, a
+    -- pair of the game's buttons under the heading as My Lands' continents
+    -- (a choice standing free on the page is a button, style guide 6c); the
+    -- rows keep their 44 px and start a row lower (Joe: never tighter)
+    rec = { head = Book.TOP.title, y = 218, x0 = 600, x1 = 992, lpx = 17, vpx = 19, dx = 612, dy = 18, dpx = 13,
+            step = 44, plain = 30, bottom = 640, empty = 224, sw = { cx = 793, y = 174 } },
 }
 LG.TALLY = G
 
@@ -203,8 +207,16 @@ local function Build(F)
     P.multi, P.streaks = Tiers(F, #MULTI), Tiers(F, #STREAKS)
 
     LG.Heading(R, "Records", RCX, G.rec.head)
+    P.recSw = LG.PageSwitch(R, G.rec.sw.cx, G.rec.sw.y, function(i)
+        local key = REC_GROUPS[i][1]
+        if LG.state.recs ~= key then
+            LG.state.recs = key
+            Book.Sound("view")
+            ns.Chron.Render()
+        end
+    end)
     P.recs, P.details, P.recHot = {}, {}, {}
-    for i = 1, 13 do
+    for i = 1, 10 do
         P.recs[i] = LG.Row(R, G.rec.lpx, G.rec.vpx)
         P.details[i] = Str(R, "friz", G.rec.dpx, Book.FADED2)
         P.recHot[i] = LG.Hot(R, function(self)
@@ -389,6 +401,19 @@ end
 local VANILLA = { Human = true, Dwarf = true, ["Night Elf"] = true, Gnome = true, Orc = true, Undead = true,
     Tauren = true, Troll = true }
 
+local REC_GROUPS
+
+-- A stretch of time: "40 min", "5h 12m", "9 days", "2d 6h".
+local function Span(sec)
+    sec = math.max(0, math.floor(sec))
+    if sec < 3600 then return math.max(1, math.floor(sec / 60 + 0.5)) .. " min" end
+    local d, h, m = math.floor(sec / 86400), math.floor(sec % 86400 / 3600), math.floor(sec % 3600 / 60)
+    if d == 0 then return h .. "h " .. m .. "m" end
+    if d >= 7 or h == 0 then return d .. (d == 1 and " day" or " days") end
+    return d .. "d " .. h .. "h"
+end
+LG.Span = Span
+
 local function Where(map) return map and ns.Chronicler.ZoneName(map) or "somewhere unknown" end
 local function Short(key) return key and (LG.Name(key) or key) or nil end
 
@@ -431,17 +456,34 @@ local RECORDS = {
         return LG.Comma(r.n), "in one night, " .. LG.Day(r.start), r.start end },
     { "revenge", "Fastest revenge", true, "The quickest kill avenging your own death.", function(r)
         return r.av .. " s", (Short(r.f or r.n) or "a foe") .. ", in " .. Where(r.map) .. ", " .. LG.Day(r.t, "short") end },
-    { "closest", "Closest call", false, "The kill made at your lowest health.", function(r)
-        return r.hp .. "% health", (Short(r.f or r.n) or "a foe") .. ", in " .. Where(r.map) .. ", " .. LG.Day(r.t, "short") end },
-    { "odds", "Worst odds won", false, "The kill with the most enemies to allies near (a count the game can only undercount).",
+    -- 3.10 (stat keeper 1b, Joe 22:01Z Dec 18): three records that can fill
+    -- in place of Worst odds won, which never could
+    { "debt", "Debt repaid", true, "The longest you waited to slay a player who had slain you.", function(r)
+        return Span(r.wait), (Short(r.f or r.n) or "a foe") .. ", who slew you " .. LG.Day(r.d, "short") end },
+    { "brawl", "Biggest brawl", true, "The most enemies near you at a kill (the game can only undercount them).",
       function(r)
-        return "at least " .. r.foes .. " against " .. r.friends,
-            (Short(r.f or r.n) or "a foe") .. ", in " .. Where(r.map) .. ", " .. LG.Day(r.t, "short") end },
-    { "gap", "Widest gap in levels", false, "The kill with the foe most levels above you.", function(r)
+        return r.foes .. "+ enemies", Where(r.map) .. ", " .. LG.Day(r.t, "short") end },
+    { "life", "Longest life", true, "The most time on the warpath between two deaths to players (time logged off doesn't count).",
+      function(r)
+        local h, m = math.floor(r.span / 3600), math.floor(r.span % 3600 / 60)   -- as Longest night
+        return h .. "h " .. m .. "m", "on the warpath, " .. LG.Day(r.from, "short") .. " to " .. LG.Day(r.t, "short") end },
+    { "gap", "Widest gap in levels", false, "The kill with the foe most levels above you. A skull-level foe counts as ten or more.",
+      function(r)
+        if r.skull then
+            return "10+ levels", (Short(r.f or r.n) or "a foe") .. ", a skull to your level " .. r.my .. ", " .. LG.Day(r.t, "short")
+        end
         return r.gap .. (r.gap == 1 and " level" or " levels"),
             (Short(r.f or r.n) or "a foe") .. ", level " .. r.lv .. " to your " .. r.my .. ", " .. LG.Day(r.t, "short") end },
+    { "closest", "Closest call", false, "The kill made at your lowest health.", function(r)
+        return r.hp .. "% health", (Short(r.f or r.n) or "a foe") .. ", in " .. Where(r.map) .. ", " .. LG.Day(r.t, "short") end },
 }
 LG.RECORDS = RECORDS
+
+-- 3.10: which records each button shows, in order (the kills and deaths;
+-- the campaigns'). Worst odds won is gone from the page (odds still counted).
+REC_GROUPS = { { "fights", "Fights", { "firstBlood", "hour", "longest", "smallest", "revenge", "debt", "brawl", "life", "gap", "closest" } },
+    { "nights", "Nights", { "bloodiest", "worst", "longNight", "farthest", "mostSeen" } } }
+LG.REC_GROUPS = REC_GROUPS
 
 -- Is the campaign that began at start still kept (db.campaign or db.campaigns)?
 local function Kept(start)
@@ -458,8 +500,17 @@ LG.CampaignKept = Kept
 local function LayRecords(ctx)
     local recs = ctx.s.records or {}
     local list = {}
+    local gi = LG.state.recs == "nights" and 2 or 1
+    local group = REC_GROUPS[gi]
+    local labels = {}
+    for i, g in ipairs(REC_GROUPS) do labels[i] = g[2] end
+    P.recSw:Set(labels, gi)
+    for _, b in ipairs(P.recSw.halves) do b:SetShown(next(recs) ~= nil) end
+    local byKey = {}
+    for _, spec in ipairs(RECORDS) do byKey[spec[1]] = spec end
     if next(recs) then
-        for _, spec in ipairs(RECORDS) do
+        for _, key in ipairs(group[3]) do
+            local spec = byKey[key]
             local r = recs[spec[1]]
             if r then
                 local value, detail, start, shot = spec[5](r)
@@ -481,8 +532,14 @@ local function LayRecords(ctx)
         end
     end
     P.noRecords:SetShown(#list == 0)
-    -- 44 apart with a detail, 30 without; closer if all thirteen are set
-    -- (Claude's call: the page holds at most thirteen without a sheet)
+    if next(recs) then
+        Set(P.noRecords, gi == 2 and "No night of war written yet." or "No fight written yet.")
+    else
+        Set(P.noRecords, "No records yet. The first blood will be written here.")
+    end
+    Put(P.noRecords, RCX, next(recs) and G.rec.empty or G.rec.sw.y + 6, "m")
+    -- 44 apart with a detail, 30 without (a group holds at most ten, so the
+    -- 44 holds; closer only in a one-character account view with all ten)
     local g = G.rec
     local need = 0
     for _, e in ipairs(list) do need = need + (e[3] and g.step or g.plain) end

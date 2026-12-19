@@ -146,6 +146,8 @@ local function PageSwitch(L, cx, y, onPick)
     return sw
 end
 
+LG.PageSwitch = PageSwitch   -- 3.10: the Records' Fights | Nights too
+
 local function BuildLeft(L)
     P.head = LG.Heading(L, "My Lands", CX, LG.G.head.y)
     local sw = G.switch

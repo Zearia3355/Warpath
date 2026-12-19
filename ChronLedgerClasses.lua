@@ -55,7 +55,7 @@ local state = LG.state
 
 -- "Paladins"; a client without localised names gives the token: title-case it.
 local function Plural(c)
-    if c == "unknown" then return "Unknown" end
+    if c == "unknown" then return "Unseen" end   -- 3.10 (stat keeper 5): the game hid the class
     local n = ns.ClassName(c) or c
     if n == n:upper() then n = n:sub(1, 1) .. n:sub(2):lower() end
     return n .. "s"
@@ -80,7 +80,8 @@ local function ClassTable(F, side)
     local col = side == "L" and RUBRIC or LG.DEATH
     for i = 1, 10 do
         t.rows[i] = { tile = LG.Tile(parent), name = Str(parent, "friz", G.classes.namePx, INK),
-            bar = LG.Bar(parent, col, side == "L" and 0.78 or 0.55), num = LG.Num(parent, G.classes.px, INK) }
+            bar = LG.Bar(parent, col, side == "L" and 0.78 or 0.55), num = LG.Num(parent, G.classes.px, INK),
+            unseen = Str(parent, "gari", G.classes.px - 2, FADED) }   -- 3.10: Unseen's count, faded italic
     end
     t.foot = LG.Lines(parent, G.classes.footPx, FADED)
     return t
@@ -90,9 +91,11 @@ local function Sorted(counts)
     local rows = {}
     for _, c in ipairs(CLASSES) do rows[#rows + 1] = { c, counts[c] or 0 } end
     rows[#rows + 1] = { "unknown", counts.unknown or 0 }
+    -- 3.10 (stat keeper 5, Joe 22:01Z Dec 18): Unseen is pinned last
+    -- whatever its count (was sorted by count, 3.8.5)
     table.sort(rows, function(a, b)
-        if a[2] ~= b[2] then return a[2] > b[2] end
         if (a[1] == "unknown") ~= (b[1] == "unknown") then return b[1] == "unknown" end
+        if a[2] ~= b[2] then return a[2] > b[2] end
         return Plural(a[1]) < Plural(b[1])
     end)
     return rows
@@ -101,8 +104,9 @@ end
 local function LayTable(t, counts)
     local g = G.classes
     local rows = Sorted(counts)
+    -- the bars' scale: the seen classes only, so Unseen can't squash them
     local top = 1
-    for _, r in ipairs(rows) do top = math.max(top, r[2]) end
+    for _, r in ipairs(rows) do if r[1] ~= "unknown" then top = math.max(top, r[2]) end end
     local y = g.y
     for i, r in ipairs(rows) do
         local row, c, n = t.rows[i], r[1], r[2]
@@ -117,9 +121,22 @@ local function LayTable(t, counts)
         Put(row.name, t.x0 + g.name, y - 2, "l")
         local bx = t.x0 + g.bar
         local span = t.x1 - bx - g.room
-        local ex = bx + math.floor(span * n / top)
+        local seen = c ~= "unknown"
+        local ex = seen and bx + math.floor(span * n / top) or bx
+        -- Unseen: faded, no bar (it stands outside the scale), its count
+        -- where a bar would start
+        local a = seen and 1 or 0.5
+        for _, part in ipairs(row.tile.parts) do part:SetAlpha(a) end
+        row.tile.icon:SetAlpha(a)
         row.bar:Set(bx, n > 0 and ex or bx, y - 5)
-        row.num:Set(n, n > 0 and ex + g.after or bx + g.zero, y - 2, "r")
+        row.unseen:SetShown(not seen and n > 0)
+        if seen or n == 0 then
+            row.num:Set(n, n > 0 and ex + g.after or bx + g.zero, y - 2, "r")
+        else
+            row.num:Hide()
+            Set(row.unseen, tostring(n))
+            Put(row.unseen, bx + g.zero, y - 2, "r")
+        end
         y = y + g.step
     end
     return rows, y
