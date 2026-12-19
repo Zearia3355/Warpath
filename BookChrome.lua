@@ -1565,6 +1565,30 @@ end
 -- nothing opens by itself at login (Joe, 2026-12-17).
 ---------------------------------------------------------------------------
 
+-- 3.10.0-beta7 (Joe 23:46Z: "we're just rendering things where the book
+-- WILL be BEFORE the book is there"; his screenshots on beta4-7: the Welcome
+-- Back map print floating beside the shut cover). Fading by alpha didn't
+-- hide it: the client draws a MOD texture (the sepia map print, the
+-- cardstock tone) whatever its alpha. So nothing of the open book is faded
+-- out any more: what the cover takes away is Hidden, and shown again only
+-- once the board has come over it (half inked, or landed). Only what the
+-- cover hid comes back (c.veil); what the page itself hid stays hidden.
+local SHOW_AT = 0.5
+local function Veil(c, k, a)
+    k:SetAlpha(a)
+    c.veil = c.veil or {}
+    if a < SHOW_AT then
+        if k:IsShown() then k:Hide() c.veil[k] = true end
+    elseif c.veil[k] then
+        k:Show() c.veil[k] = nil
+    end
+end
+local function Unveil(c)
+    for k in pairs(c.veil or {}) do k:Show() end
+    c.veil = nil
+end
+M.CoverVeil = Veil
+
 Book.COVER = {
     -- round 3 (AD): the shut board lies exactly on the open book's right half
     -- (546..1070 x 44..733), its spine against the gutter, so opening only
@@ -1642,24 +1666,29 @@ function Book.Cover(book, onOpen)
     -- GetChildren gives frames only, so the book's own regions (the etching
     -- and its laid-back paper) stayed lit; they go with the rest. The swing's
     -- own stand-ins (Book.CoverOwn) are posed by the swing alone.
+    -- the etching is laid for the open page now, before any of it is
+    -- hidden (a hidden page reads as bare to the etching), and held until
+    -- the cover lands (Book.CoverSplit, M.CoverLanded)
+    if Book.EtchLay then Book.EtchLay() end
+    if Book.etch then Book.etch.held, Book.etch.dirty = true, true end
     c.hid = {}
     local function Hide(k)
         if k ~= c and not k.bcover and k ~= (c.sw and c.sw.frame) and k ~= (book.leaves and book.leaves.frame) then
-            k:SetAlpha(0); c.hid[#c.hid + 1] = k
+            Veil(c, k, 0); c.hid[#c.hid + 1] = k
         end
     end
     local isArt = {}
     for _, t in ipairs(book.artTex or {}) do isArt[t] = true end
     for _, k in ipairs({ book:GetChildren() }) do Hide(k) end
     for _, k in ipairs({ book:GetRegions() }) do if not isArt[k] then Hide(k) end end
-    for _, t in ipairs(book.artTex or {}) do t:SetAlpha(0); c.hid[#c.hid + 1] = t end
+    for _, t in ipairs(book.artTex or {}) do Veil(c, t, 0); c.hid[#c.hid + 1] = t end
     -- round 5: the right half (its page, tabs and close) already lies under
     -- the shut board, finished; the left half comes over with the board
     c.splitL, c.splitR = nil, nil
     if Book.CoverSplit then
         local L, R = Book.CoverSplit(book, c)
-        for _, k in ipairs(L) do k:SetAlpha(0) end
-        for _, k in ipairs(R) do k:SetAlpha(1) end
+        for _, k in ipairs(L) do Veil(c, k, 0) end
+        for _, k in ipairs(R) do Veil(c, k, 1) end
     end
     c.board:Show()
     for _, k in ipairs({ c.title, c.of, c.name }) do k:SetAlpha(1) end
@@ -1872,7 +1901,8 @@ function Book.CoverSplit(book, c)
     local L, R = {}, {}
     -- round 6: lay the etching now and hold it while the board swings, so
     -- the split sees every piece and none is laid fresh (and lit) mid-swing
-    if Book.EtchLay then Book.EtchLay() end
+    -- (laid by Book.Cover before it hid the page; a lay now would read the
+    -- hidden page as bare)
     if Book.etch then Book.etch.held, Book.etch.dirty = true, true end
     local function walk(o, depth)
         local s, x0 = Side(o, book)
@@ -1896,6 +1926,7 @@ function Book.CoverSplit(book, c)
         for _, t in ipairs(book.artTex or {}) do if t == k then isArt = true end end
         if not isArt then
             k:SetAlpha(1)                                -- containers stay lit; their parts carry the alpha
+            if c.veil and c.veil[k] then k:Show() c.veil[k] = nil end
             walk(k, 0)
         end
     end
@@ -2077,15 +2108,15 @@ function M.SwingPose(book, c, p)
     -- to the whole pieces as those ink in (first: it may lay the etching
     -- again, which sets its pieces' alpha)
     Twins(book, c)
-    for _, k in ipairs(c.splitR) do k:SetAlpha(1) end
+    for _, k in ipairs(c.splitR) do Veil(c, k, 1) end
     for _, k in ipairs(c.splitL) do
         if c.chrome and c.chrome[k] then
             -- book chrome: shown once the board's outer edge has passed its left
             -- side, so it is never ahead of the edge (at the latest: landed)
             local x0 = c.splitL[k] or 0
-            k:SetAlpha(((c.ink and c.ink > 0) or (c.sweepX and c.sweepX <= x0 + 0.5)) and 1 or 0)
+            Veil(c, k, ((c.ink and c.ink > 0) or (c.sweepX and c.sweepX <= x0 + 0.5)) and 1 or 0)
         else
-            k:SetAlpha(c.ink or 0)
+            Veil(c, k, c.ink or 0)
         end
     end
     for _, t in ipairs(book.artTex or {}) do t:SetAlpha(0) end
@@ -2101,6 +2132,7 @@ local function Landed(book, c)
     for _, k in ipairs(c.hid or {}) do k:SetAlpha(1) end
     for _, k in ipairs(c.splitL or {}) do k:SetAlpha(1) end
     for _, k in ipairs(c.splitR or {}) do k:SetAlpha(1) end
+    Unveil(c)
     if c.sw then
         for _, q in ipairs(c.sw.right) do q.tex:Hide() end
         for _, q in ipairs(c.sw.left) do q.tex:Hide() end

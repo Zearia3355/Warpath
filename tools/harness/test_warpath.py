@@ -632,6 +632,57 @@ class CoverOpening(unittest.TestCase):
                 walk(k) end end
             walk(ns.Chron.book.news.L) return n > 5 end)()"""), "the left page's writing shows once it lands")
 
+    # the client draws a MOD texture whatever its alpha (its own or its
+    # frames'): only Hide takes it away (3.10.0-beta6, the Welcome Back map
+    # print floating beside the shut cover on beta4, 5 and 6)
+    MOD_LIT = """(function() local b, c = ns.Chron.book, ns.Chron.book.cover
+        local n, out = 0, {}
+        local function walk(o, d)
+            for _, k in ipairs(o.__children or {}) do
+                if k ~= c and not k.bcover and not (c.sw and k == c.sw.frame) then
+                    if k.__kind == "Texture" and k:GetBlendMode() == "MOD" and k:IsVisible() and k.__texture then
+                        n = n + 1 out[#out + 1] = tostring(k.__texture)
+                    end
+                    if d < 14 then walk(k, d + 1) end
+                end
+            end
+        end
+        walk(b, 0) return n .. " " .. table.concat(out, ",", 1, math.min(#out, 6)) end)()"""
+
+    def mod_left(self):
+        return self.wow.eval(self.MOD_LIT)
+
+    def test_the_shut_cover_hides_the_pages_multiply_prints(self):
+        lit = self.mod_left()
+        # the right page lies finished under the board, so only the left counts:
+        # the walk is the whole book, so compare with the left page's prints
+        left = self.wow.eval("""(function() local P = ns.Chron.book.news local n = 0
+            local function walk(o, d) for _, k in ipairs(o.__children or {}) do
+                if k.__kind == "Texture" and k:GetBlendMode() == "MOD" and k:IsVisible() and k.__texture then n = n + 1 end
+                if d < 14 then walk(k, d + 1) end end end
+            walk(P.L, 0) return n end)()""")
+        self.assertEqual(left, 0, "MOD prints on the left page draw beside the shut cover (alpha can't hide them): " + lit)
+        w = self.wow
+        w.run("local b = ns.Chron.book ns.Book.Motion.CoverPose(b, b.cover, 0.40)")
+        self.assertEqual(w.eval("""(function() local P = ns.Chron.book.news local n = 0
+            local function walk(o, d) for _, k in ipairs(o.__children or {}) do
+                if k.__kind == "Texture" and k:GetBlendMode() == "MOD" and k:IsVisible() and k.__texture then n = n + 1 end
+                if d < 14 then walk(k, d + 1) end end end
+            walk(P.L, 0) return n end)()"""), 0, "ahead of the board mid-swing")
+
+    def test_the_multiply_prints_come_back_once_it_lands(self):
+        w = self.wow
+        count = """(function() local P = ns.Chron.book.news local n = 0
+            local function walk(o, d) for _, k in ipairs(o.__children or {}) do
+                if k.__kind == "Texture" and k:GetBlendMode() == "MOD" and k:IsVisible() and k.__texture then n = n + 1 end
+                if d < 14 then walk(k, d + 1) end end end
+            walk(P.L, 0) return n end)()"""
+        w.run(self.SWING)
+        landed = w.eval(count)
+        self.assertGreater(landed, 0, "the left page's prints (the map, the cardstock) once the book lies open")
+        w.run("ns.Chronicle.Hide() ns.Chronicle.Open(false, 'warpath')")
+        self.assertEqual(w.eval(count), landed, "an ordinary open shows the same prints")
+
     def test_a_second_opening_carries_the_left_page_on_the_board(self):
         w = self.wow
         w.run(self.SWING)
@@ -6135,6 +6186,8 @@ class WarpathPage(unittest.TestCase):
     def test_one_new_release_is_singular(self):
         w = self.boot("update")
         w.run("ns.Chronicle.News('3.8.3')")
+        # 3.10.0-beta7: the page under a shut cover is hidden, not faded; read it once the cover has landed
+        w.run("local b = ns.Chron.book if b.cover and b.cover:IsShown() then ns.Book.Motion.CoverPose(b, b.cover, 99) end")
         self.assertTrue(self.kicker().endswith("ONE NEW RELEASE"), self.kicker())
         self.assertEqual(w.eval(f"{self.P}.footer:GetText()"), f"{len(self.versions())} releases  ·  1 new")
 
