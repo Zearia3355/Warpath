@@ -12465,6 +12465,40 @@ class HudAlerts(unittest.TestCase):
     def btn_shown(self, wow, i):
         return wow.eval(f"WarpathSightingsTarget{i}:IsShown()")
 
+    # -- nameplate reach (Joe 19:51Z Dec 19: "the range of the nearby is way short")
+    def cvars(self, wow, start="20"):
+        wow.run(f'''
+            __CV = {{ nameplateMaxDistance = {start!r} }}
+            __CVsets = 0
+            GetCVar = function(k) return __CV[k] end
+            GetCVarDefault = function(k) return "20" end
+            SetCVar = function(k, v) if InCombatLockdown() then error("blocked") end __CVsets = __CVsets + 1 __CV[k] = tostring(v) end
+        ''')
+
+    def test_nameplates_reach_further_and_the_old_range_comes_back(self):
+        wow = self.boot()
+        self.cvars(wow, "25")
+        wow.fire("PLAYER_ENTERING_WORLD")
+        self.assertEqual(wow.eval("__CV.nameplateMaxDistance"), "60")
+        self.assertEqual(wow.eval("ns.cfg.plateWas"), 25)
+        wow.fire("PLAYER_ENTERING_WORLD")          # already far: left alone
+        self.assertEqual(wow.eval("__CVsets"), 1)
+        wow.run('SlashCmdList.WARPATH("reach off")')
+        self.assertEqual(wow.eval("__CV.nameplateMaxDistance"), "25")
+        self.assertIsNone(wow.eval("ns.cfg.plateWas"))
+        wow.fire("PLAYER_ENTERING_WORLD")          # off: never touched again
+        self.assertEqual(wow.eval("__CVsets"), 2)
+
+    def test_nameplate_reach_waits_for_the_fight_to_end(self):
+        wow = self.boot()
+        self.cvars(wow)
+        wow.run("__H.lockdown = true")
+        wow.fire("PLAYER_ENTERING_WORLD")
+        self.assertEqual(wow.eval("__CV.nameplateMaxDistance"), "20")
+        wow.run("__H.lockdown = false")
+        wow.fire("PLAYER_REGEN_ENABLED")
+        self.assertEqual(wow.eval("__CV.nameplateMaxDistance"), "60")
+
     # -- E2: live -----------------------------------------------------------
     def test_a_name_joins_the_moment_its_plate_shows(self):
         wow = self.boot()

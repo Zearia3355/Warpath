@@ -934,6 +934,40 @@ do
     ns.SightingsDriver = ev
 end
 
+-- Nameplate reach (Joe 19:51Z Dec 19: "the range of the nearby is way
+-- short"). The list above sees an enemy only through a nameplate (or your
+-- target, focus, mouseover), and this client blocks the combat log, so the
+-- game's nameplate range is how far the war table can see. Its default is
+-- 20 yards. With plateReach on, raise it as far as the client allows (it
+-- clamps anything higher), keeping the player's own value to put back when
+-- the switch goes off. CVars can't change in a fight: wait for its end.
+local REACH_CVAR, REACH = "nameplateMaxDistance", 60
+local reachWait
+function ns.PlateReach()
+    if not cfg or not GetCVar or not SetCVar then return end
+    if Locked() then reachWait = true return end
+    reachWait = nil
+    local now = tonumber(GetCVar(REACH_CVAR))
+    if cfg.plateReach then
+        if now and now >= REACH then return end
+        if cfg.plateWas == nil then cfg.plateWas = now or false end
+        pcall(SetCVar, REACH_CVAR, REACH)
+    elseif cfg.plateWas ~= nil then
+        local was = cfg.plateWas
+        cfg.plateWas = nil
+        if was then pcall(SetCVar, REACH_CVAR, was)
+        elseif GetCVarDefault then pcall(SetCVar, REACH_CVAR, GetCVarDefault(REACH_CVAR)) end
+    end
+end
+do
+    local ev = CreateFrame("Frame")
+    ev:RegisterEvent("PLAYER_ENTERING_WORLD")
+    ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+    ev:SetScript("OnEvent", function(_, e)
+        if e == "PLAYER_ENTERING_WORLD" or reachWait then ns.PlateReach() end
+    end)
+end
+
 -- 3.10: the gesture's border flash returns through the heat rule, and the
 -- mug blocks dock again under the column (Gesture.lua)
 ns.SightRefresh = function() SightRefresh() end

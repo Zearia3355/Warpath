@@ -141,6 +141,15 @@ function H.table(arg)
     Print("war table " .. State(v) .. ".")
 end
 
+-- 3.10.2: how far nameplates reach, so the war table sees enemies sooner (Hud.lua)
+function H.reach(arg)
+    local v = OnOff(arg, cfg.plateReach)
+    if v == nil then Print("usage: /warpath reach [on|off]") return end
+    cfg.plateReach = v
+    if ns.PlateReach then ns.PlateReach() end
+    Print("far nameplates " .. State(v) .. (v and " (the war table spots enemies further away)." or " (your old range is back)."))
+end
+
 -- A typed name: "Name" (your realm) or "Name-Realm".
 local function TypedName(word)
     if not word or word == "" then return end
@@ -629,6 +638,7 @@ local LIST = {
     { "waypoint",  "waypoint death|kill",           "waypoint to your last death or kill", "Map", false, H.waypoint },
     { "table",     "table [on|off]",                "the war table",                      "Map", false, H.table },
     { "minimap",   "minimap [on|off]",              "the minimap button",                 "Map", false, H.minimap },
+    { "reach",     "reach [on|off]",                "far nameplates for the war table",   "Map", false, H.reach },
     { "history",   "history [on|off]",              "show every stored pin, faded ones too (off at login)", "Map", false, H.history },
     { "icons",     "icons <25-200>",                "map icon size, in percent",          "Map", false, H.icons },
     { "trail",     "trail <15m-24h>",               "how long today's trail stays (default 12h)", "Map", false, H.trail },
