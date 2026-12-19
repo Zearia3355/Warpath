@@ -24,7 +24,7 @@
 local ADDON, ns = ...
 if not (type(ns.VERSION) == "string" and ns.VERSION:find("-", 1, true)) then return end
 
-local BUILD = "raidprobe1"
+local BUILD = "raidprobe1" -- raid2 keeps raid1's log (same saved key)
 local MAX_LINES, MAX_PULLS = 3000, 60
 local Secret = ns.Secret or function(v) return issecretvalue and issecretvalue(v) end
 
@@ -89,6 +89,13 @@ local function InRaidInstance()
     if not ok or Secret(inside) or Secret(kind) then return false end
     return inside == true and kind == "raid"
 end
+-- raid2: also on in any raid group, wherever it is (a custom raid zone such
+-- as this client's Hyjal may not report itself as a raid instance)
+local function Active()
+    if InRaidInstance() then return true end
+    local ok, raid = pcall(IsInRaid)
+    return ok and not Secret(raid) and raid == true
+end
 
 -- R1
 local function Instance(why)
@@ -130,7 +137,7 @@ end
 -- R5: who is dead, read once a second inside a raid
 local dead, pull = {}, nil
 local function Poll()
-    if not InRaidInstance() then return end
+    if not Active() then return end
     local list = Units()
     for _, u in ipairs(list) do
         local okN, name = pcall(UnitName, u)
@@ -178,9 +185,9 @@ end
 
 local frame = CreateFrame("Frame")
 local H = {}
-H.PLAYER_ENTERING_WORLD = function() Instance("entering world") if InRaidInstance() then Lockouts("in raid") Roster("in raid") end end
+H.PLAYER_ENTERING_WORLD = function() Instance("entering world") if Active() then Lockouts("in raid") Roster("in raid") end end
 H.ZONE_CHANGED_NEW_AREA = function() Instance("zone changed") end
-H.UPDATE_INSTANCE_INFO = function() if InRaidInstance() then Lockouts("instance info") end end
+H.UPDATE_INSTANCE_INFO = function() if Active() then Lockouts("instance info") end end
 H.ENCOUNTER_START = function(id, name, diff, size)
     pull = { id = Secret(id) and "SEC" or id, name = Secret(name) and "SEC" or name, diff = Secret(diff) and "SEC" or diff,
         size = Secret(size) and "SEC" or size, start = time(), deadAtStart = DeadNow(), deaths = 0 }
@@ -206,12 +213,16 @@ H.BOSS_KILL = function(id, name) Line("R2 BOSS_KILL id=%s name=%s", D(id), D(nam
 H.INSTANCE_ENCOUNTER_ENGAGE_UNIT = function() Bosses("engage") end
 H.CHAT_MSG_RAID_BOSS_EMOTE = function(text, who) Line("R2 boss emote %s: %s", D(who), D(text)) end
 H.CHAT_MSG_RAID_BOSS_WHISPER = H.CHAT_MSG_RAID_BOSS_EMOTE
-H.CHAT_MSG_MONSTER_YELL = function(text, who) if InRaidInstance() then Line("R2 yell %s: %s", D(who), D(text)) end end
-H.GROUP_ROSTER_UPDATE = function() if InRaidInstance() then Count("R3 roster update") end end
+H.CHAT_MSG_MONSTER_YELL = function(text, who) if Active() then Line("R2 yell %s: %s", D(who), D(text)) end end
+H.GROUP_ROSTER_UPDATE = function()
+    if not Active() then return end
+    Count("R3 roster update")
+    if not P.rosterSeen then P.rosterSeen = true Instance("joined a raid") Roster("joined a raid") end
+end
 H.READY_CHECK = function(who, secs) Line("R3 READY_CHECK by=%s secs=%s", D(who), D(secs)) end
 H.READY_CHECK_FINISHED = function() Line("R3 READY_CHECK_FINISHED") end
 H.PARTY_LOOT_METHOD_CHANGED = function() Line("R3 loot method=%s", Call(GetLootMethod)) end
-H.LOOT_OPENED = function() if InRaidInstance() then LootWindow() end end
+H.LOOT_OPENED = function() if Active() then LootWindow() end end
 H.OPEN_MASTER_LOOT_LIST = function()
     Line("R4 OPEN_MASTER_LOOT_LIST")
     for i = 1, 40 do
@@ -223,9 +234,9 @@ H.START_LOOT_ROLL = function(rollID, secs)
     Line("R4 START_LOOT_ROLL id=%s secs=%s item=%s link=%s", D(rollID), D(secs), Call(GetLootRollItemInfo, rollID), Call(GetLootRollItemLink, rollID))
 end
 H.LOOT_ROLLS_COMPLETE = function(lootHandle) Line("R4 LOOT_ROLLS_COMPLETE %s", D(lootHandle)) end
-H.PLAYER_DEAD = function() Line("R5 PLAYER_DEAD raid=%s pull=%s", D(InRaidInstance()), pull and D(pull.name) or "-") end
-H.PLAYER_REGEN_DISABLED = function() if InRaidInstance() then Line("R5 combat on") end end
-H.PLAYER_REGEN_ENABLED = function() if InRaidInstance() then Line("R5 combat off dead=%d", DeadNow()) end end
+H.PLAYER_DEAD = function() Line("R5 PLAYER_DEAD raidInstance=%s pull=%s", D(InRaidInstance()), pull and D(pull.name) or "-") end
+H.PLAYER_REGEN_DISABLED = function() if Active() then Line("R5 combat on") end end
+H.PLAYER_REGEN_ENABLED = function() if Active() then Line("R5 combat off dead=%d", DeadNow()) end end
 
 frame:SetScript("OnEvent", function(_, event, ...)
     local args = { ... }

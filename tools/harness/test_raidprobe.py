@@ -55,6 +55,20 @@ class RaidProbe(unittest.TestCase):
         self.assertEqual(w.chat, [])
         self.assertTrue(w.eval('WarpathGlobal.raidProbe.n["R5 dead read SEC"] > 0'))
 
+    def test_on_in_a_raid_group_outside_a_raid_instance(self):
+        """raid2: a custom raid zone (Hyjal on this client) may not say "raid"."""
+        w = self.raid()
+        w.run('IsInInstance = function() return false, "none" end __dead["raid2"] = true')
+        w.fire("GROUP_ROSTER_UPDATE")
+        w.advance(2)
+        n = w.eval("WarpathGlobal.raidProbe.n")
+        self.assertEqual(n["R5 death seen"], 1)
+        w.run("IsInRaid = function() return false end GetNumGroupMembers = function() return 0 end")
+        w.run('__dead["raid3"] = true')
+        w.advance(2)
+        self.assertEqual(w.eval("WarpathGlobal.raidProbe.n")["R5 death seen"], 1, "off when not in a raid")
+        self.assertEqual(w.chat, [])
+
     def test_no_hooks_no_combat_log_no_blizzard_globals(self):
         src = SRC.read_text(encoding="utf-8")
         for bad in ("hooksecurefunc", '"COMBAT_LOG_EVENT_UNFILTERED"', "SlashCmdList =", "SendAddonMessage"):
