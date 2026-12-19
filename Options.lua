@@ -177,6 +177,7 @@ local NEW_IN = {
     "The Tally shows this month beside all time.",
     "Records split into Fights and Nights, with new records.",
     "A ride with no fight gets a quiet Reckoning.",
+    "My Lands and My Travels are one spread, on a map of your lands.",
     "Dungeon run times start at the first fight and end at the last boss.",
     "Replays open from the page, with quest sprees and loot.",
     "The war table shows this campaign beside all time.",

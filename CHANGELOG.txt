@@ -38,6 +38,9 @@ Pages
   biggest brawl. A kill on a skull-level foe counts as 10+ levels.
 - On Classes, foes whose class you never saw are "Unseen", last.
 - A campaign with no fights gets a short, quiet Reckoning.
+- My Lands and My Travels are now one spread with War and Travels
+  sides, over a map that tints each land you know; hover a land to
+  light it. The Ledger has seven spreads, in a new order.
 - The Ledger's campaign records (bloodiest, worst, longest night and
   more) no longer drop when an old campaign is trimmed.
 - Dungeons: a run's time starts at the first fight and ends at the
@@ -101,7 +104,8 @@ full game restart is needed (new files).
 beta8: raise a mug. A full game restart is needed (new files and art).
 
 beta9: the book stays hidden until the cover is over it; the Tally's
-this month, the Records swap, Unseen and the quiet Reckoning.
+this month, the Records swap, Unseen, the quiet Reckoning and the
+Lands and Travels merge. A full game restart is needed (new files).
 
 =====================================================================
 3.9.1-test3 (test build, not released)
