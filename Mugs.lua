@@ -1357,6 +1357,7 @@ M.EPIC_MOUNTS = { 23214, 23161 }
 -- Joe's probe 07:14Z Dec 19) only what the skill-up lines told db.mugs.sk.
 local function Skills()
     local out = {}
+    -- forever: no skill list there; CHAT_MSG_SKILL fills db.mugs.sk (merged below)
     local n = type(GetSkillLineInfo) == "function" and Num(Get(GetNumSkillLines)) or 0
     for i = 1, math.min(n, 80) do
         local ok, name, header, _, rank = pcall(GetSkillLineInfo, i)

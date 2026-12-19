@@ -32,7 +32,8 @@ ALL = None  # every class in test_warpath.py (the fast way is still one tier bel
 # (pattern on the repo-relative path, test_warpath classes, BookSafe tabs, other scripts)
 MAP = [
     # harness: a change to the stub or the loader can change any result
-    (r"tools/harness/(wow_stub\.lua|harness\.py)$", ALL, "*", ["test_*.py"]),
+    (r"tools/harness/(wow_stub\.lua|harness\.py|globalstrings\.lua)$", ALL, "*", ["test_*.py"]),
+    (r"tools/harness/make_globalstrings\.py$", "", "", []),
     (r"tools/harness/book_render\.py$", BOOK, "*", []),
     (r"tools/harness/(render|replay_render|chronicler_samples)\.py$", "", "", []),   # render tools: no tests pin them
     (r"tools/harness/map_rects\.lua$", MAPS, "", []),
@@ -46,9 +47,16 @@ MAP = [
     (r"^(Warpath\.lua|Warpath\.toc|Events\.lua|Record\.lua|Commands\.lua)$", ALL, "*", []),
     (r"^(Libs/|Minimap\.lua|MapButton\.lua)", "Boot MapButton", "", []),
     # 3.10: the Warpath page's key draws its pins through Map.lua's Look (seals included)
-    (r"^(Map|Linger|Path|Zone|Flights|Spirits)\.lua$", MAPS + " Overlay GroundWarnings SharingOff WarpathPage", "warpath", []),
+    # 3.10.1 audit: rows are first-match, so Path and Linger get their own rows (Path's scripts
+    # and Linger's HudAlerts were never picked while they shared this one)
+    (r"^Path\.lua$", MAPS + " Overlay GroundWarnings SharingOff WarpathPage", "warpath", ["test_path.py", "mutate_path.py"]),
+    (r"^Linger\.lua$", "Boot HudAlerts Overlay GroundWarnings SharingOff WarpathPage " + MAPS, "warpath", []),
+    (r"^(Map|Zone|Flights|Spirits)\.lua$", MAPS + " Overlay GroundWarnings SharingOff WarpathPage", "warpath", []),
     (r"^(Ground|Overlay|Foes)\.lua$", "Overlay GroundWarnings SharingOff Share", "", []),
-    (r"^(Share|Sync|Exchange|Feats|Phrases|Log|LogPack|LogSeed|LogView)\.lua$", SHARE, "ledger", ["test_*sync*.py"]),
+    (r"^(Log|LogPack|LogSeed)\.lua$", SHARE, "ledger", ["test_*sync*.py", "test_log.py", "mutate_log.py"]),
+    (r"^LogView\.lua$", SHARE, "ledger", ["test_*sync*.py", "test_logview.py", "mutate_logview.py"]),
+    (r"^Exchange\.lua$", SHARE, "ledger", ["test_*sync*.py", "mutate_exchange.py"]),
+    (r"^(Share|Sync|Feats|Phrases)\.lua$", SHARE, "ledger", ["test_*sync*.py"]),
     (r"^(Allies|AlliesSync|ChronAllies)\.lua$", SHARE + " LedgerPages", "ledger", ["test_*allies*.py"]),
     (r"^Options\.lua$", SETTINGS + " WarpathPage BookTabs", "settings warpath", []),
     (r"^Chronicler\.lua$", "Chronicler CampaignsPage RealData", "campaigns", []),
@@ -57,14 +65,15 @@ MAP = [
     (r"^(ChronCampaigns|Campaign)\.lua$", "CampaignsPage WorldPrint CampaignsRealData BookSafe", "campaigns", []),
     (r"^CampShare\.lua$", "CampaignsPage BookSafe", "campaigns", ["test_campshare.py"]),
     (r"^(ChronGrudges|Grudge)\.lua$", "GrudgesPage GrudgesScales GrudgesRealData BookSafe", "grudges", ["test_grudges.py"]),
+    (r"^ChronLedgerTravels\.lua$", LEDGER + " LedgerTravels AtlasMapMode BookSafe " + MAPS, "ledger", []),   # before ChronLedger\w*
     (r"^(Ledger|LedgerCircle|LedgerLands\w*|ChronLedger\w*)\.lua$", LEDGER + " LedgerTravels BookSafe", "ledger", []),   # 3.10 LedgerLands*: the political map
     (r"^ChronWarpath\.lua$", "WarpathPage NewIn BookSafe", "warpath", []),
-    (r"^(ChronBattle\w*|Battle|BattleStats|Queue)\.lua$", "Battlegrounds BattlegroundsMapFrame BattleQueue BookSafe", "battlegrounds", []),
+    (r"^(ChronBattle\w*|Battle|BattleStats|BattleReplay|Queue)\.lua$", "Battlegrounds BattlegroundsMapFrame BattleQueue BookSafe", "battlegrounds", []),
     (r"^BattleShare\.lua$|^tools/harness/bg_\w+_sample\.lua$", "Battlegrounds BattleShare BattleQueue BookSafe", "battlegrounds", []),
     (r"^HudBattle\.lua$", "BattleHUD Battlegrounds", "", []),
     (r"^BgProbe\.lua$|^DeedProbe\.lua$", "BgProbe Boot", "", []),
     (r"^(Replay|ReplayDraw|ReplayHud|ReplayPlan)\.lua$|^Art/replay/", "Boot", "",
-     ["test_replay.py", "test_replay_plan.py", "mutate_replay.py"]),
+     ["test_replay.py", "test_replay_plan.py", "mutate_replay.py", "mutate_replay_plan.py"]),
     (r"^Hud\.lua$|^Linger\.lua$", "Boot HudAlerts " + MAPS, "", []),
     # 3.9.0: the Dungeons tab and its lore, Deeds and its sharing, the Atlas and My Travels
     (r"^(ChronDungeons|ChronDungeonPage|DungeonLore)\.lua$", "BookTabs BookSafe LedgerTravels", "dungeons",
@@ -77,7 +86,7 @@ MAP = [
     # 3.10: the silent life recorder and its probe (no page, no chat, nothing sent)
     (r"^(Life|LifeProbe)\.lua$", "Boot", "", ["test_life.py"]),
     # 3.10: raise a mug (the gesture, its moments and its transport)
-    (r"^(Mugs|Gesture)\.lua$", "Boot HudAlerts", "", ["test_mugs.py"]),
+    (r"^(Mugs|Gesture)\.lua$", "Boot HudAlerts", "", ["test_mugs.py", "test_chat_patterns.py"]),
     # 3.11 probe build only: resurrect offers and repair spend
     (r"^MendProbe\.lua$", "Boot", "", ["test_mendprobe.py"]),
     (r"^(glow\.tga|Art/)", "ArtTextures", "", []),

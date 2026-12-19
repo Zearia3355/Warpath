@@ -374,7 +374,10 @@ local function Piece(slot)
     if not id then return nil end
     local ilvl = C_Item and link and Get(C_Item.GetDetailedItemLevelInfo, link)
     local q = C_Item and Get(C_Item.GetItemQualityByID, id)
-    local cls, sub = select(7, pcall(GetItemInfoInstant, id))
+    -- 3.10.1: Forever has only C_Item's (the global was nil, so a fishing
+    -- pole was never told apart and counted as a gear upgrade)
+    local info = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    local cls, sub = select(7, pcall(info, id))
     return { id = id, link = Str(link), ilvl = tonumber(ilvl) or 0, q = tonumber(q) or 0,
         pole = (cls == 2 and sub == 20) or nil }
 end

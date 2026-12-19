@@ -18,6 +18,7 @@ SavedVariables are only ever READ. They are executed into the Lua state and
 never written back, so a real character's history can be used safely.
 """
 
+import re
 from pathlib import Path
 
 from lupa.lua51 import LuaRuntime
@@ -68,6 +69,9 @@ class Wow:
             "function(src, name) local f, err = loadstring(src, name) return f or false, err or false end")
 
         self._exec(read_lua(HERE / "wow_stub.lua"), "@wow_stub.lua")
+        # The client's own chat-line formats (3.10.1 audit): code that builds a
+        # pattern from _G[name] sees the real wording, not its own default.
+        self._exec(read_lua(HERE / "globalstrings.lua"), "@globalstrings.lua")
         self.H = g["__H"]  # item access: g.__H would be name-mangled inside a class
         meta, self.files = toc(self.addon_dir)
         self.H.meta = self.lua.table_from(meta)
@@ -151,6 +155,20 @@ class Wow:
     # -- driving ----------------------------------------------------------------
     def fire(self, event, *args):
         self.call(self.H.Fire, event, *args)
+
+    def line(self, name, *args):
+        """A chat line as the client prints it: the real format string `name`
+        (globalstrings.lua) filled with args, positional slots ("%1$s") too.
+        Build test lines with this, never by typing the English by hand."""
+        fmt = self.lua.globals()[name]
+        if not isinstance(fmt, str):
+            raise KeyError(f"{name}: not a client string (add it with make_globalstrings.py)")
+        it = iter(args)
+
+        def fill(m):
+            v = args[int(m.group(1)) - 1] if m.group(1) else next(it)
+            return str(v)
+        return re.sub(r"%(?:(\d)\$)?[sd]", fill, fmt)
 
     def advance(self, seconds):
         self.call(self.H.Advance, seconds)

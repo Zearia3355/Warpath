@@ -19,8 +19,8 @@ H.gear = {}
 H.ilvl = {}
 GetInventoryItemID = function(u, slot) return H.gear[slot] end
 GetInventoryItemLink = function(u, slot) local id = H.gear[slot] return id and ("|cff1eff00|Hitem:" .. id .. "::|h[Item " .. id .. "]|h|r") end
-GetItemInfoInstant = function(id) return id, "Armor", "Cloth", "INVTYPE_CHEST", 1, 4, 1 end
 C_Item = C_Item or {}
+C_Item.GetItemInfoInstant = function(id) return id, "Armor", "Cloth", "INVTYPE_CHEST", 1, 4, 1 end   -- Forever: C_Item only
 C_Item.GetDetailedItemLevelInfo = function(link) local id = tonumber(link:match("item:(%d+)")) return H.ilvl[id] or 50 end
 C_Item.GetItemQualityByID = function(id) return 3 end
 H.money = 100
@@ -381,6 +381,18 @@ class Deeds(unittest.TestCase):
         self.w.advance(60)
         self.H.gear[5] = 100
         self.ev("PLAYER_EQUIPMENT_CHANGED", 5, True)
+        self.w.advance(40 * 60)
+        self.assertEqual(self.w.eval("#ns.db.deeds"), 0)
+
+    def test_a_fishing_pole_is_not_an_upgrade(self):
+        """3.10.1: Forever has only C_Item.GetItemInfoInstant, so the pole was
+        never told apart (the old fake global hid it)."""
+        self.w.run("""local base = C_Item.GetItemInfoInstant
+            C_Item.GetItemInfoInstant = function(id) if id == 6256 then return id, "Weapon", "Fishing Poles", "INVTYPE_2HWEAPON", 1, 2, 20 end return base(id) end""")
+        self.H.gear[16] = 100; self.H.ilvl[100] = 20
+        self.ev("PLAYER_ENTERING_WORLD", False, True)
+        self.H.gear[16] = 6256; self.H.ilvl[6256] = 30
+        self.ev("PLAYER_EQUIPMENT_CHANGED", 16, True)
         self.w.advance(40 * 60)
         self.assertEqual(self.w.eval("#ns.db.deeds"), 0)
 

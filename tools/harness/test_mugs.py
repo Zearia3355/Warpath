@@ -715,7 +715,7 @@ class Forever(unittest.TestCase):
         self.a.advance(6)
 
     def skill(self, name, n):
-        self.a.fire("CHAT_MSG_SKILL", f"Your skill in {name} has increased to {n}.")
+        self.a.fire("CHAT_MSG_SKILL", self.a.line("SKILL_RANK_UP", name, n))   # the client's own wording
 
     def test_skills_come_from_the_skill_up_lines(self):
         a, g = self.a, self.g
@@ -746,8 +746,8 @@ class Forever(unittest.TestCase):
 
     def test_exalted_and_revered_are_told(self):
         a, g = self.a, self.g
-        a.fire("CHAT_MSG_COMBAT_FACTION_CHANGE", "You are now Revered with Orgrimmar.")
-        a.fire("CHAT_MSG_COMBAT_FACTION_CHANGE", "You are now Exalted with Orgrimmar.")
+        a.fire("CHAT_MSG_COMBAT_FACTION_CHANGE", a.line("FACTION_STANDING_CHANGED", a.eval("FACTION_STANDING_LABEL7"), "Orgrimmar"))
+        a.fire("CHAT_MSG_COMBAT_FACTION_CHANGE", a.line("FACTION_STANDING_CHANGED", a.eval("FACTION_STANDING_LABEL8"), "Orgrimmar"))
         a.advance(2)
         g.step(5)
         self.assertEqual(len(told(g, "revered")), 1)
@@ -757,12 +757,12 @@ class Forever(unittest.TestCase):
         """The positional "%1$s" slots never matched before 3.10.1."""
         a, g = self.a, self.g
         a.run("ns.db.mugs.n.duels = 9")
-        a.fire("CHAT_MSG_SYSTEM", "Ann has defeated Rowena in a duel")
+        a.fire("CHAT_MSG_SYSTEM", a.line("DUEL_WINNER_KNOCKOUT", "Ann", "Rowena"))
         a.advance(2)
         self.assertIn("duel", offer_line(a) or "")
         g.step(5)
         self.assertEqual(len(told(g, "duels")), 1, "ten in a row")
-        a.fire("CHAT_MSG_SYSTEM", "Ann has fled from Rowena in a duel")
+        a.fire("CHAT_MSG_SYSTEM", a.line("DUEL_WINNER_RETREAT", "Rowena", "Ann"))   # %2$s (Ann) fled from %1$s
         self.assertEqual(a.eval("ns.db.mugs.n.duels"), 0, "a loss starts again")
 
     def test_a_full_set_reads_c_item(self):
