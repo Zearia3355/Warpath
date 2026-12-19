@@ -1,7 +1,7 @@
 Warpath changelog
 
 =====================================================================
-3.10.1-beta1
+3.10.1-beta2
 =====================================================================
 
 The war table
@@ -19,6 +19,14 @@ Raise a mug
   level-up stays with those close by. Guildmates need 3.10.1 too.
 - Each player sends at most three guild-wide moments an hour, the
   rarest first.
+- A mug for your 100th, 500th and 1,000th enemy player killed in the
+  world, and a Slayer laurel on the Tally that fills on the way there.
+- The first time you log in on 3.10.1, your guild and group can raise
+  a welcome mug to you.
+
+Fixes
+- The world map's Replay button plays the right night again. It
+  sometimes played an older campaign in that zone.
 
 Your saved data: everything is kept; nothing is changed or removed.
 Mugs keep a short list of the last 200 given and received, and each

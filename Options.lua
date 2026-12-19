@@ -195,6 +195,9 @@ local NEW_IN = {
     "When a mug lands, why it came is the big line; the mug is bigger.",
     "Big moments reach your guild, group and allies anywhere.",
     "Only an ordinary level-up stays with those close by.",
+    "A mug at 100, 500 and 1,000 enemy players slain, and a Slayer laurel.",
+    "Your guild can raise a welcome mug when you update.",
+    "The map's Replay button plays the right night again.",
   } },
 }
 
