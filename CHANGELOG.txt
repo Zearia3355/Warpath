@@ -1,7 +1,7 @@
 Warpath changelog
 
 =====================================================================
-3.10.1-beta2
+3.10.1
 =====================================================================
 
 The war table
@@ -21,17 +21,24 @@ Raise a mug
   rarest first.
 - A mug for your 100th, 500th and 1,000th enemy player killed in the
   world, and a Slayer laurel on the Tally that fills on the way there.
-- The first time you log in on 3.10.1, your guild and group can raise
-  a welcome mug to you.
+- The first time you log in on 3.10.1, your guild, group and allies
+  can raise a welcome mug to you. Someone new to Warpath gets a
+  "joined Warpath" mug instead.
 
 Fixes
 - The world map's Replay button plays the right night again. It
   sometimes played an older campaign in that zone.
+- Mug moments for skills, reputation, duels, a full set of gear, a
+  fishing-pole run and a fast mount now work on Forever. Skills count
+  from this update on.
 
 Your saved data: everything is kept; nothing is changed or removed.
 Mugs keep a short list of the last 200 given and received, and each
 character counts the players it has met. Moments you had already
-reached before updating are marked quietly, not cheered.
+reached before updating are marked quietly, not cheered. Each
+campaign now keeps a small outline of the route you took, and each
+camp its start and end level, for features to come. They aren't
+shown or sent yet.
 
 =====================================================================
 3.10.0

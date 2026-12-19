@@ -1,5 +1,5 @@
 
--- Warpath 3.10.1-beta2
+-- Warpath 3.10.1
 -- Your war, inked on the map.
 --
 -- Map layers (/warpath layer <name> [on|off], or right-click the map button):

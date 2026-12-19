@@ -196,7 +196,8 @@ local NEW_IN = {
     "Big moments reach your guild, group and allies anywhere.",
     "Only an ordinary level-up stays with those close by.",
     "A mug at 100, 500 and 1,000 enemy players slain, and a Slayer laurel.",
-    "Your guild can raise a welcome mug when you update.",
+    "Your guild and allies can raise a welcome mug when you update.",
+    "Skill, reputation, duel and gear mugs now work on Forever.",
     "The map's Replay button plays the right night again.",
   } },
 }
