@@ -5723,7 +5723,11 @@ class GrudgesScales(unittest.TestCase):
         self.assertEqual(lines("Savage Druiduser"), ["Savage", "Druiduser"] if width("Druiduser") <= W else ["Savage"])
         self.assertEqual(lines("Savage Wwwwwwwwwwww"), ["Savage"])
         self.assertEqual(lines("Lethality"), ["Lethality"])
-        # a hyphen where a reader would put it, not wherever the longest head fits (Wreckles- / s)
+        # a hyphen where a reader would put it, not wherever the longest head fits (Wreckles- / s).
+        # These exact breaks are measured in Friz: without the stand-in (Linux, CI) Friz falls back
+        # to a wider face and "Wreck-" no longer fits, so they only mean something with the PC's fonts.
+        if not any(c.exists() for c in self.B.STANDIN_FACES["frizqt__.ttf"][0]):
+            return
         self.assertEqual(lines("Wreckless Dawnmere"), ["Wreck-", "less"])
         self.assertEqual(lines("Holystream"), ["Holy-", "stream"])
         self.assertEqual(lines("Shadowstrike"), ["Shadow-", "strike"])
