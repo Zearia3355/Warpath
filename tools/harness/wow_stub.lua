@@ -388,6 +388,22 @@ function Widget:SetVerticalScroll(v) self.__vscroll = v end
 function Widget:GetVerticalScroll() return self.__vscroll or 0 end
 function Widget:GetNumMaskTextures() return #(self.__masks or {}) end
 function Widget:GetMaskTexture(i) return (self.__masks or {})[i] end
+-- Attributes (secure buttons). In a fight the client blocks an addon from
+-- changing a secure frame; here that's an error, so a test can't miss it.
+local function SecureBlocked(self, what)
+    if H.lockdown and self.__template and tostring(self.__template):find("Secure") then
+        H.blocked = H.blocked or {}
+        table.insert(H.blocked, what)
+        error("ADDON_ACTION_BLOCKED: " .. what .. " on a secure frame in combat", 3)
+    end
+end
+H.SecureBlocked = SecureBlocked
+function Widget:SetAttribute(k, v) SecureBlocked(self, "SetAttribute") self.__attr = self.__attr or {} self.__attr[k] = v end
+function Widget:GetAttribute(k) return self.__attr and self.__attr[k] end
+for _, m in ipairs({ "Show", "Hide", "SetShown", "SetPoint", "ClearAllPoints", "SetSize", "SetAllPoints" }) do
+    local o = Widget[m]
+    if o then Widget[m] = function(self, ...) SecureBlocked(self, m) return o(self, ...) end end
+end
 -- BackdropTemplate
 function Widget:SetBackdrop(t) self.__backdrop = t end
 function Widget:GetBackdrop() return self.__backdrop end
@@ -528,7 +544,8 @@ UnitPosition = function() return 0, 0, 0, 0 end
 UnitInParty = function() return false end
 UnitInRaid = function() return nil end
 UnitIsUnit = function(a, b) return a == b end
-InCombatLockdown = function() return false end
+-- tests set H.lockdown to stand in a fight
+InCombatLockdown = function() return H.lockdown == true end
 IsInGuild = function() return H.player.guild ~= nil end
 GetGuildInfo = function(u) if isPlayer(u) then return H.player.guild, "Member", 1 end end
 -- The guild roster (the Ledger's Guild spread): H.roster = { { name, rank,

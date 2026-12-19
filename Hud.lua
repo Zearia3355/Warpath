@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 local C, S = ns.C, ns.S
 local Long, MapName, Print, Recent, Secret, Waypoint = ns.Long, ns.MapName, ns.Print, ns.Recent, ns.Secret, ns.Waypoint
-local recentSight, session, Campaign = ns.recentSight, ns.session, ns.Campaign
+local session, Campaign = ns.session, ns.Campaign
 
 local db, gdb, cfg, faction, foe, myName, myFull
 ns.OnBind(function()
@@ -490,49 +490,240 @@ end
 ns.AllyAskRefresh = AllyAskRefresh
 
 ---------------------------------------------------------------------------
--- 3.10 E2 "Who's out there" (Joe 05:57Z Dec 18): enemies seen on this map
--- in the last 5 minutes, newest first, one row a name, in a block joined
--- to the bottom of the column under the war table (under the grudge offer
--- and the ally request when they show). Folds away when nobody's been seen.
+-- 3.10 E2 "Who's out there", live (Joe 04:24Z Dec 19): the enemy players
+-- the game shows you right now (a nameplate, your target, focus or
+-- mouseover), in a block joined to the bottom of the column under the war
+-- table (under the grudge offer and the ally request when they show). A
+-- name joins the moment one is detected and goes the moment none is; the
+-- block folds away when nobody's in view. Click a name to target them.
+--
+-- Targeting needs the game's own buttons (SecureActionButtonTemplate, a
+-- "/targetexact" macro), laid invisibly over each row, and the game lets an
+-- addon set or move those only out of combat. So:
+--   * out of combat every row is clickable the moment it shows;
+--   * rows keep their places (a new name takes a free row, never pushes
+--     the others down), so a row never changes under the mouse;
+--   * in a fight a row keeps the name it was set for; a name that arrives
+--     mid-fight shows at once in a free row, and becomes clickable when the
+--     fight ends; the block holds still while any row is clickable.
 ---------------------------------------------------------------------------
 
 local seenBox
-local SEEN_ROWS, SEEN_WIN, SEEN_W = 3, 300, 210
+local SEEN_ROWS, SEEN_W, SEEN_TICK = 3, 210, 0.25
 local GREY = "|cffa1a1a1"
 
-local function ShortAgo(sec)
-    if sec < 60 then return math.max(1, math.floor(sec / 10) * 10) .. "s ago" end
-    return math.floor(sec / 60) .. "m ago"
+local live = {}        -- full -> { full, short, class, lv, at (arrival order) }
+local slots = {}       -- row -> full shown there
+local armed = {}       -- row -> full its target button was set for (nil: unset)
+local liveSeq = 0
+local pin              -- in a fight with armed rows: the block's top-left, held
+
+local function Locked() return (InCombatLockdown and InCombatLockdown()) and true or false end
+
+-- One unit as the live list reads it: a living enemy player, or nil.
+local function ReadLive(unit)
+    if not ns.Foes.Safe(UnitExists, unit) then return end
+    if ns.Foes.Safe(UnitIsDeadOrGhost, unit) == true then return end
+    local full, short, class, hostile = ns.Foes.Read(unit)
+    if not full or hostile ~= true then return end
+    if ns.Grudge.OwnSide and ns.Grudge.OwnSide(unit) then return end   -- a duel isn't an enemy nearby
+    local lv = ns.Foes.Safe(UnitLevel, unit)
+    return full, short, class, type(lv) == "number" and lv ~= 0 and lv or nil
 end
 
--- newest first, one entry a name; unnamed sightings count one each. An
--- enemy grudge in sight (B2) is always in it, at the top (AD 06:12Z): the
--- game can show him where no sighting is kept (a neutral town).
-local function SeenNearby(mapID)
-    local list, byName, now = {}, {}, time()
-    local g = grudgeBox and grudgeBox:IsShown() and grudgeBox.info
-    if g and g.full and not g.own then
-        byName[g.full] = true
-        list[1] = { mapID = mapID, t = g.t, full = g.full, class = g.class }
+-- Everyone in view now: full -> { short, class, lv }.
+local function Detect(skip)
+    local found = {}
+    local function Add(unit)
+        if unit == skip then return end
+        local full, short, class, lv = ReadLive(unit)
+        if not full then return end
+        local f = found[full]
+        if not f then found[full] = { short = short, class = class, lv = lv }
+        else f.class, f.lv = f.class or class, f.lv or lv end
     end
-    for i = #recentSight, 1, -1 do
-        local s = recentSight[i]
-        if s.mapID == mapID and now - s.t <= SEEN_WIN then
-            if not s.full then list[#list + 1] = s
-            elseif not byName[s.full] then byName[s.full] = true list[#list + 1] = s end
+    local ok, plates = pcall(C_NamePlate.GetNamePlates)
+    if ok and type(plates) == "table" then
+        for _, plate in ipairs(plates) do
+            local unit = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
+            if type(unit) == "string" then Add(unit) end
         end
     end
+    Add("target")
+    Add("focus")
+    Add("mouseover")
+    -- neutral towns keep no sightings (Record.lua); only a held grudge shows there
+    if next(found) and ns.InNeutralTown and ns.InNeutralTown() then
+        for full in pairs(found) do
+            if not ns.Grudge.Get(full) then found[full] = nil end
+        end
+    end
+    return found
+end
+
+-- Who goes in which row. Rows keep their names; a free row takes the next
+-- waiting name, grudges first, then by arrival. In a fight a row armed for
+-- someone else stays free (its button can't be re-set), unless that someone
+-- comes back.
+local function Arrange(found)
+    for full in pairs(live) do if not found[full] then live[full] = nil end end
+    for full, f in pairs(found) do
+        local l = live[full]
+        if not l then
+            liveSeq = liveSeq + 1
+            live[full] = { full = full, short = f.short, class = f.class, lv = f.lv, at = liveSeq }
+        else
+            l.class, l.lv = f.class or l.class, f.lv or l.lv
+        end
+    end
+    local locked = Locked()
+    local placed = {}
+    for i = 1, SEEN_ROWS do
+        if slots[i] and not live[slots[i]] then slots[i] = nil end
+        if slots[i] then placed[slots[i]] = true end
+    end
+    -- out of a fight, close the gaps (every button is re-set with them)
+    if not locked then
+        local packed = {}
+        for i = 1, SEEN_ROWS do if slots[i] then packed[#packed + 1] = slots[i] end end
+        for i = 1, SEEN_ROWS do slots[i] = packed[i] end
+    end
+    local waiting = {}
+    for full, l in pairs(live) do if not placed[full] then waiting[#waiting + 1] = l end end
+    table.sort(waiting, function(a, b)
+        local ga, gb = ns.Grudge.Get(a.full) and 1 or 0, ns.Grudge.Get(b.full) and 1 or 0
+        if ga ~= gb then return ga > gb end
+        return a.at < b.at
+    end)
+    -- back in the row whose button still targets them
+    for _, l in ipairs(waiting) do
+        for i = 1, SEEN_ROWS do
+            if not slots[i] and armed[i] == l.full then slots[i] = l.full placed[l.full] = true break end
+        end
+    end
+    for _, l in ipairs(waiting) do
+        if not placed[l.full] then
+            for i = 1, SEEN_ROWS do
+                if not slots[i] and (not locked or armed[i] == nil) then
+                    slots[i] = l.full
+                    placed[l.full] = true
+                    break
+                end
+            end
+        end
+    end
+    -- out of a fight, a waiting grudge takes the newest plain row
+    if not locked then
+        for _, l in ipairs(waiting) do
+            if not placed[l.full] and ns.Grudge.Get(l.full) then
+                local bump
+                for i = SEEN_ROWS, 1, -1 do
+                    if slots[i] and not ns.Grudge.Get(slots[i]) then bump = i break end
+                end
+                if not bump then break end
+                placed[slots[bump]] = nil
+                slots[bump] = l.full
+                placed[l.full] = true
+            end
+        end
+    end
+    -- the list: rows in order, then everyone else (grudges first, by arrival)
+    local list = {}
+    for i = 1, SEEN_ROWS do if slots[i] then list[#list + 1] = live[slots[i]] end end
+    for _, l in ipairs(waiting) do if not placed[l.full] then list[#list + 1] = l end end
     return list
 end
 
+-- The name a /targetexact macro wants: the bare name on your own realm.
+local function TargetName(l)
+    local realm = l.full:match("%-([^%-]*)$")
+    local mine = GetNormalizedRealmName and GetNormalizedRealmName()
+    if l.short and (not realm or realm == "" or realm == mine) then return l.short end
+    return l.full
+end
+
 local function SeenLine(s)
-    local name = s.full and ns.DisplayName(s.full) or "Someone"
+    local name = ns.DisplayName(s.full) or "Someone"
     local r, g, b = 1, 0.82, 0
     if s.class then r, g, b = ns.ClassColor(s.class) end
     local text = ("|cff%02x%02x%02x%s|r"):format(r * 255, g * 255, b * 255, name)
-    if s.full and ns.Grudge.Get(s.full) then text = text .. " |cffdb422egrudge|r" end  -- rubric, apart from class and faction reds
+    if ns.Grudge.Get(s.full) then text = text .. " |cffdb422egrudge|r" end  -- rubric, apart from class and faction reds
     return text, ns.Foes.Describe(s.lv, nil, s.class)
 end
+
+-- the hover list: everyone in view, level and class beside each (AD 18:59Z)
+local function SeenTip(owner, row)
+    local f = seenBox
+    local list = f and f:IsShown() and f.list
+    if not list or #list == 0 then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(f.title:GetText(), 1, 0.5, 0.1)
+    for _, s in ipairs(list) do
+        local text, what = SeenLine(s)
+        GameTooltip:AddLine(text .. (what ~= "" and ("  " .. GREY .. what .. "|r") or ""), 1, 1, 1)
+    end
+    if row then
+        if armed[row] and armed[row] == slots[row] then
+            GameTooltip:AddLine("Click to target " .. ns.DisplayName(slots[row]), 0.63, 0.63, 0.63)
+        elseif slots[row] then
+            GameTooltip:AddLine("You can click to target once this fight ends", 0.63, 0.63, 0.63)
+        end
+    else
+        GameTooltip:AddLine("Click a name to target them", 0.63, 0.63, 0.63)
+    end
+    GameTooltip:Show()
+end
+
+-- The invisible target buttons, one a row (made out of combat).
+local function RowButton(i)
+    local f = seenBox
+    f.btn = f.btn or {}
+    if f.btn[i] or Locked() then return f.btn[i] end
+    local b = CreateFrame("Button", "WarpathSightingsTarget" .. i, UIParent, "SecureActionButtonTemplate")
+    b:SetAttribute("type", "macro")
+    b:SetAttribute("macrotext", "")
+    b:SetAttribute("useOnKeyDown", false)
+    b:RegisterForClicks("LeftButtonUp")
+    b:SetFrameStrata(f:GetFrameStrata() or "MEDIUM")
+    b:SetFrameLevel((f:GetFrameLevel() or 1) + 5)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetColorTexture(1, 0.82, 0, 0.12)
+    hl:SetAllPoints()
+    b:SetScript("OnEnter", function(self) SeenTip(self, i) end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    b:Hide()
+    f.btn[i] = b
+    return b
+end
+
+-- Set and place every row's button for the block as it shows now. Out of
+-- combat only; the fight's end runs it again.
+local function SyncTargets()
+    local f = seenBox
+    if not f or Locked() then return end
+    local k = (f:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+    local l, t = f:GetLeft(), f:GetTop()
+    for i = 1, SEEN_ROWS do
+        local b = RowButton(i)
+        local full = f:IsShown() and slots[i] or nil
+        if b and full and type(l) == "number" and type(t) == "number" then
+            local m = "/targetexact " .. TargetName(live[full])
+            if b:GetAttribute("macrotext") ~= m then b:SetAttribute("macrotext", m) end
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (l + 6) * k, (t - 26 - (i - 1) * 15) * k)
+            b:SetSize((SEEN_W - 12) * k, 15 * k)
+            b:Show()
+            armed[i] = full
+        elseif b then
+            b:SetAttribute("macrotext", "")
+            b:Hide()
+            armed[i] = nil
+        end
+    end
+end
+
+-- the war table's "N enemies nearby" line counts the block's way
+local function SeenNearby() return seenBox and seenBox.list or {} end
 
 local function CreateSightings()
     local f = CreateFrame("Frame", "WarpathSightings", UIParent, "BackdropTemplate")
@@ -552,33 +743,19 @@ local function CreateSightings()
     for i = 1, SEEN_ROWS + 1 do
         local who = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         who:SetPoint("TOPLEFT", 12, -28 - (i - 1) * 15)
-        who:SetWidth(132)
+        who:SetWidth(SEEN_W - 24)        -- the whole row: nobody here has an age now
         who:SetJustifyH("LEFT")
         who:SetWordWrap(false)
-        local age = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        age:SetPoint("TOPRIGHT", -12, -28 - (i - 1) * 15)
-        age:SetJustifyH("RIGHT")
-        age:SetTextColor(0.63, 0.63, 0.63)
-        f.rows[i] = { who = who, age = age }   -- level and class live in the hover list (AD 18:59Z)
+        f.rows[i] = { who = who }   -- level and class live in the hover list (AD 18:59Z)
     end
+    f.list = {}
     f:EnableMouse(true)
-    f:SetScript("OnEnter", function(self)
-        local list = self.list
-        if not list or #list == 0 then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(self.title:GetText(), 1, 0.5, 0.1)
-        local now = time()
-        for _, s in ipairs(list) do
-            local text, what = SeenLine(s)
-            GameTooltip:AddDoubleLine(text .. (what ~= "" and ("  " .. GREY .. what .. "|r") or ""),
-                ShortAgo(now - s.t), 1, 1, 1, 0.63, 0.63, 0.63)
-        end
-        GameTooltip:Show()
-    end)
+    f:SetScript("OnEnter", function(self) SeenTip(self) end)
     f:SetScript("OnLeave", GameTooltip_Hide)
     f:Hide()
     seenBox = f
     ns.Sightings = f
+    for i = 1, SEEN_ROWS do RowButton(i) end
 end
 
 ---------------------------------------------------------------------------
@@ -638,49 +815,123 @@ local function ColumnBottom()
     return low, lowB
 end
 
-function SightRefresh()
+-- the war table's line under the zone: who's here now, else the ground
+local function NearbyRow(n)
+    local row = S.hud and S.hud.rows and S.hud.rows[6]
+    if not row or not S.hud.zoneMap then return end
+    local ground = S.hud.ground
+    if n > 0 then
+        row:SetText(("|cffff8000%d enem%s nearby|r"):format(n, n == 1 and "y" or "ies"))
+    elseif ground == "danger" then
+        row:SetText("|cffff4030Dangerous ground nearby|r")
+    elseif ground == "contested" then
+        row:SetText("|cffff9f29Contested ground nearby|r")
+    else
+        row:SetText("|cff808080No enemies nearby|r")
+    end
+end
+
+local lastSig
+local function Sig(found)
+    local k = {}
+    for full in pairs(found) do k[#k + 1] = full end
+    table.sort(k)
+    return table.concat(k, "\n")
+end
+
+-- skip: a nameplate on its way out (NAME_PLATE_UNIT_REMOVED fires before it goes)
+function SightRefresh(skip)
     local f = seenBox
     if not f or not S.hud then return end
     local mapID = C_Map.GetBestMapForUnit("player")
-    local list = (S.hud:IsShown() and mapID and not Secret(mapID) and not S.inInstance) and SeenNearby(mapID) or {}
+    local on = S.hud:IsShown() and mapID and not Secret(mapID) and not S.inInstance
+    local found = on and Detect(skip) or {}
+    lastSig = Sig(found)
+    local list = Arrange(found)
     f.list = list
     local n = #list
     local heat = HeatLevel(n)
     Heat(S.hud, heat)
     Heat(f, heat)
+    NearbyRow(n)
     f:SetShown(n > 0)
-    if n == 0 then return end
-    f.title:SetText(n == 1 and "1 enemy seen nearby" or (n .. " enemies seen nearby"))
-    local shown = math.min(n, SEEN_ROWS)
-    local now = time()
-    for i, row in ipairs(f.rows) do
-        local s = list[i]
-        if i <= shown then
-            row.age:SetText(ShortAgo(now - s.t))
-            -- the name takes all the room the age leaves ("Name Surname grudge" fits)
-            row.who:SetWidth(SEEN_W - 24 - math.ceil(row.age:GetStringWidth() or 40) - 6)
-            row.who:SetText((SeenLine(s)))
-        elseif i == shown + 1 and n > SEEN_ROWS then
-            row.who:SetWidth(SEEN_W - 24)
-            row.who:SetText(GREY .. "+" .. (n - SEEN_ROWS) .. " more (hover for all)|r")
-            row.age:SetText("")
-        else
-            row.who:SetText("")
-            row.age:SetText("")
-        end
+    if n == 0 then
+        SyncTargets()
+        if GameTooltip:IsOwned(f) then GameTooltip:Hide() end
+        return
     end
-    local lines = shown + (n > SEEN_ROWS and 1 or 0)
+    f.title:SetText(n == 1 and "1 enemy nearby" or (n .. " enemies nearby"))
+    local last, inRows = 0, 0
+    for i = 1, SEEN_ROWS do
+        local s = slots[i] and live[slots[i]]
+        f.rows[i].who:SetText(s and (SeenLine(s)) or "")
+        if s then last, inRows = i, inRows + 1 end
+    end
+    local more = n - inRows
+    f.rows[SEEN_ROWS + 1].who:SetText(more > 0 and (GREY .. "+" .. more .. " more (hover for all)|r") or "")
+    local lines = more > 0 and (SEEN_ROWS + 1) or last
     local h = 28 + lines * 15 + 6
     f:SetHeight(h)
-    -- joined to the bottom of the column (6b modular blocks); over the table when there's no room
-    local low, bottom = ColumnBottom()
     f:ClearAllPoints()
-    if bottom and bottom < h + 6 then
-        f:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 0)
+    if pin and Locked() then
+        -- a fight with clickable rows: the block holds still over its buttons
+        f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pin[1], pin[2])
     else
-        f:SetPoint("TOPLEFT", low, "BOTTOMLEFT", 0, 0)
+        -- joined to the bottom of the column (6b modular blocks); over the table when there's no room
+        local low, bottom = ColumnBottom()
+        if bottom and bottom < h + 6 then
+            f:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 0)
+        else
+            f:SetPoint("TOPLEFT", low, "BOTTOMLEFT", 0, 0)
+        end
+    end
+    SyncTargets()
+    -- the tooltip follows the list while it's open
+    local owner = GameTooltip:IsShown() and GameTooltip:GetOwner()
+    if owner == f then SeenTip(f) else
+        for i = 1, SEEN_ROWS do if owner and owner == (f.btn and f.btn[i]) then SeenTip(owner, i) end end
     end
     if ns.Gesture and ns.Gesture.Redock then ns.Gesture.Redock() end
+end
+
+-- What makes the list live: every way the game shows or stops showing an
+-- enemy fires a refresh, and a quick tick catches the ones no event names
+-- (a mouseover ending, someone dying, a stealth). The tick only redraws
+-- when who's in view has changed.
+do
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs({ "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_TARGET_CHANGED",
+        "UPDATE_MOUSEOVER_UNIT", "PLAYER_FOCUS_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
+        ev:RegisterEvent(e)
+    end
+    ev:SetScript("OnEvent", function(_, e, unit)
+        if not seenBox or not S.ready then return end
+        if e == "PLAYER_REGEN_DISABLED" then
+            -- still allowed here: set the buttons once more, then hold the block over them
+            pin = nil
+            SightRefresh()
+            local any = false
+            for i = 1, SEEN_ROWS do if armed[i] then any = true end end
+            local l, t = seenBox:GetLeft(), seenBox:GetTop()
+            if any and seenBox:IsShown() and type(l) == "number" and type(t) == "number" then pin = { l, t } end
+        elseif e == "PLAYER_REGEN_ENABLED" then
+            pin = nil
+            SightRefresh()
+        else
+            SightRefresh(e == "NAME_PLATE_UNIT_REMOVED" and unit or nil)
+        end
+    end)
+    local acc = 0
+    ev:SetScript("OnUpdate", function(_, el)
+        acc = acc + el
+        if acc < SEEN_TICK then return end
+        acc = 0
+        if not seenBox or not S.ready or not S.hud then return end
+        local mapID = C_Map.GetBestMapForUnit("player")
+        local on = S.hud:IsShown() and mapID and not Secret(mapID) and not S.inInstance
+        if Sig(on and Detect() or {}) ~= lastSig then SightRefresh() end
+    end)
+    ns.SightingsDriver = ev
 end
 
 -- 3.10: the gesture's border flash returns through the heat rule, and the
@@ -865,19 +1116,9 @@ function UpdateHUD()
             t:SetColorTexture(c[1], c[2], c[3], (i == lit) and 1 or 0.25)
             t:SetShown(lit ~= nil)
         end
-        local seen = #SeenNearby(mapID)   -- by name, as the sightings block counts them
         local _, px, py = ns.PlayerPos()
-        local ground = px and ns.Ground.Nearby(mapID, px, py)
-        S.hud.ground = ground
-        if seen > 0 then
-            S.hud.rows[6]:SetText(("|cffff8000%d enem%s seen (5 min)|r"):format(seen, seen == 1 and "y" or "ies"))
-        elseif ground == "danger" then
-            S.hud.rows[6]:SetText("|cffff4030Dangerous ground nearby|r")
-        elseif ground == "contested" then
-            S.hud.rows[6]:SetText("|cffff9f29Contested ground nearby|r")
-        else
-            S.hud.rows[6]:SetText("|cff808080No enemies seen lately|r")
-        end
+        S.hud.ground = px and ns.Ground.Nearby(mapID, px, py)
+        NearbyRow(#SeenNearby())   -- by name, as the sightings block counts them
     else
         S.hud.zoneMap = nil
         S.hud.rows[4]:SetText("|cff808080Not recording here|r")

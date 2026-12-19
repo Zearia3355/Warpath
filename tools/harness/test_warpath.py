@@ -12347,11 +12347,14 @@ class BattlegroundsMapFrame(unittest.TestCase):
 class HudAlerts(unittest.TestCase):
     """3.10 HUD alerts (Joe 05:57Z Dec 18, built on the A4 war table): B2
     "Grudge in sight" (a block on the table's right edge while a held grudge
-    is near) and E2 "Who's out there" (enemies seen on this map in the last
-    5 minutes, one row a name, under the table). One heat rule for the
-    table's border: red for a grudge in sight, 5+ seen or dangerous ground;
-    orange for 2-4 seen or contested ground; gold otherwise. Red is drawn
-    2 px (a rim inside the border). Mocks: project files stylist/310-hud/r2."""
+    is near) and E2 "Who's out there", live since Joe 04:24Z Dec 19: the
+    enemy players the game shows right now (a nameplate, target, focus or
+    mouseover), one row a name, under the table; a name joins the moment it's
+    detected and goes the moment it isn't, and a click on it targets them
+    (a secure /targetexact button over each row, set only out of combat).
+    One heat rule for the table's border: red for a grudge in sight, 5+ in
+    view or dangerous ground; orange for 2-4 or contested ground; gold
+    otherwise. Red is drawn 2 px (a rim inside the border)."""
 
     RED, ORANGE, GOLD = (1, 0.18, 0.08), (1, 0.5, 0.1), (1, 0.82, 0)
 
@@ -12361,15 +12364,50 @@ class HudAlerts(unittest.TestCase):
         wow.run("""
             __G = nil
             ns.Ground.Nearby = function() return __G end
-            function __Seen(names, ago)
-                local mapID = C_Map.GetBestMapForUnit("player")
-                for i, n in ipairs(names) do
-                    table.insert(ns.recentSight, { mapID = mapID, x = 0.5, y = 0.5, t = time() - (ago or 10) * i,
-                        full = n .. "-Dawnmere", class = "ROGUE", lv = 60 })
-                end
-                ns.UpdateHUD()
-            end""")
+            -- enemy players in view: token -> { name, realm, class, lv, dead, side }
+            __U = {}
+            local function E(u) return __U[u] end
+            local function wrap(name, fn)
+                local o = _G[name]
+                _G[name] = function(u, ...) local e = E(u) if e then return fn(e, u, ...) end return o(u, ...) end
+            end
+            wrap("UnitExists", function() return true end)
+            wrap("UnitIsPlayer", function() return true end)
+            wrap("UnitFullName", function(e) return e.name, e.realm or "Dawnmere" end)
+            wrap("UnitClass", function(e) return e.class or "Rogue", e.class or "ROGUE" end)
+            wrap("UnitLevel", function(e) return e.lv or 60 end)
+            wrap("UnitIsDeadOrGhost", function(e) return e.dead or false end)
+            local mine = UnitFactionGroup("player")
+            local other = mine == "Horde" and "Alliance" or "Horde"
+            wrap("UnitFactionGroup", function(e) return e.side or other, e.side or other end)
+            local oc = UnitCanAttack
+            UnitCanAttack = function(a, u) local e = E(u) if e then return not e.friend end return oc(a, u) end
+            C_NamePlate.GetNamePlates = function()
+                local out = {}
+                for u in pairs(__U) do if u:match("^nameplate") then out[#out + 1] = { namePlateUnitToken = u } end end
+                table.sort(out, function(a, b) return a.namePlateUnitToken < b.namePlateUnitToken end)
+                return out
+            end
+            __Fire = __H.Fire
+        """)
         return wow
+
+    def plate(self, wow, name, **opt):
+        fields = ", ".join(f'{k} = {v!r}' if not isinstance(v, bool) else f'{k} = {str(v).lower()}' for k, v in opt.items())
+        wow.run(f'__N = (__N or 0) + 1 __LAST = "nameplate" .. __N __U[__LAST] = {{ name = "{name}"{", " + fields if fields else ""} }}')
+        unit = wow.eval("__LAST")
+        wow.fire("NAME_PLATE_UNIT_ADDED", unit)
+        return unit
+
+    def gone(self, wow, unit):
+        wow.fire("NAME_PLATE_UNIT_REMOVED", unit)
+        wow.run(f'__U["{unit}"] = nil')
+
+    def plates(self, wow, n):
+        return [self.plate(wow, f"Foe{i}") for i in range(1, n + 1)]
+
+    def rows(self, wow):
+        return [wow.eval(f"WarpathSightings.rows[{i}].who:GetText()") for i in range(1, 5)]
 
     def border(self, wow, frame="WarpathHUD"):
         c = wow.eval(f"{{ unpack({frame}.__backdropBorder) }}")
@@ -12378,81 +12416,126 @@ class HudAlerts(unittest.TestCase):
     def rim(self, wow, frame="WarpathHUD"):
         return wow.eval(f"{frame}.heatRim ~= nil and {frame}.heatRim[1]:IsShown()")
 
-    def seen(self, wow, n, ago=10):
-        names = ", ".join(f'"Foe{i}"' for i in range(1, n + 1))
-        wow.run(f"__Seen({{ {names} }}, {ago})")
+    def macro(self, wow, i):
+        return wow.eval(f"WarpathSightingsTarget{i}:GetAttribute('macrotext')")
 
-    # -- E2: who's out there ---------------------------------------------
-    def test_a_sighting_keeps_who_was_seen(self):
+    def btn_shown(self, wow, i):
+        return wow.eval(f"WarpathSightingsTarget{i}:IsShown()")
+
+    # -- E2: live -----------------------------------------------------------
+    def test_a_name_joins_the_moment_its_plate_shows(self):
         wow = self.boot()
-        wow.run("""
-            __H.units = { nameplate1 = { name = "Wreckless" } }
-            UnitFullName = (function(o) return function(u) if u == "nameplate1" then return "Wreckless", "Dawnmere" end return o(u) end end)(UnitFullName)
-            UnitIsPlayer = function(u) return u == "player" or u == "nameplate1" end
-            UnitClass = (function(o) return function(u) if u == "nameplate1" then return "Rogue", "ROGUE" end return o(u) end end)(UnitClass)
-            UnitLevel = (function(o) return function(u) if u == "nameplate1" then return 58 end return o(u) end end)(UnitLevel)
-            UnitCanAttack = function(a, u) return u == "nameplate1" end""")
-        wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+        self.assertFalse(wow.eval("WarpathSightings:IsShown()"))
+        self.plate(wow, "Wreckless", lv=58)
+        self.assertTrue(wow.eval("WarpathSightings:IsShown()"))
+        self.assertIn("Wreckless", self.rows(wow)[0])
+        self.assertEqual(wow.eval("WarpathSightings.title:GetText()"), "1 enemy nearby")
+        self.assertIn("1 enemy nearby", wow.eval("WarpathHUD.rows[6]:GetText()"))
+        # the sighting is still recorded for the map, with who it was
         s = wow.eval("ns.recentSight[#ns.recentSight]")
         self.assertEqual((s["full"], s["class"], s["lv"]), ("Wreckless-Dawnmere", "ROGUE", 58))
-        wow.run("ns.UpdateHUD()")
-        self.assertTrue(wow.eval("WarpathSightings:IsShown()"))
-        self.assertIn("Wreckless", wow.eval("WarpathSightings.rows[1].who:GetText()"))
 
-    def test_nobody_seen_folds_the_block_and_keeps_the_border_gold(self):
+    def test_a_name_goes_the_moment_its_plate_does(self):
         wow = self.boot()
-        wow.run("ns.UpdateHUD()")
+        a = self.plate(wow, "Foe1")
+        b = self.plate(wow, "Foe2")
+        self.assertEqual(wow.eval("WarpathSightings.title:GetText()"), "2 enemies nearby")
+        self.gone(wow, a)   # the event fires while the plate is still listed
+        self.assertEqual(wow.eval("WarpathSightings.title:GetText()"), "1 enemy nearby")
+        self.assertIn("Foe2", self.rows(wow)[0])
+        self.gone(wow, b)
         self.assertFalse(wow.eval("WarpathSightings:IsShown()"))
         self.assertEqual(self.border(wow), self.GOLD)
-        self.assertFalse(self.rim(wow))
+        self.assertIn("No enemies nearby", wow.eval("WarpathHUD.rows[6]:GetText()"))
 
-    def test_one_row_a_name_newest_first(self):
+    def test_the_tick_drops_whoever_the_game_stops_showing(self):
+        # no event says a mouseover ended or someone died: the quick tick does
         wow = self.boot()
-        wow.run('__Seen({ "Foe1", "Foe2" }, 30)')
-        wow.run('__Seen({ "Foe1" }, 1)')   # Foe1 again, later
-        self.assertEqual(wow.eval("WarpathSightings.title:GetText()"), "2 enemies seen nearby")
-        self.assertIn("Foe1", wow.eval("WarpathSightings.rows[1].who:GetText()"))
-        self.assertIn("Foe2", wow.eval("WarpathSightings.rows[2].who:GetText()"))
-        self.assertEqual(wow.eval("WarpathSightings.rows[3].who:GetText()"), "")
-        # the war table's line counts the same way
-        self.assertIn("2 enemies seen", wow.eval("WarpathHUD.rows[6]:GetText()"))
-
-    def test_older_than_five_minutes_drops_out(self):
-        wow = self.boot()
-        self.seen(wow, 1, ago=301)
+        wow.run('__U.mouseover = { name = "Sneak" }')
+        wow.fire("UPDATE_MOUSEOVER_UNIT")
+        self.assertIn("Sneak", self.rows(wow)[0])
+        wow.run("__U.mouseover = nil")
+        self.tick(wow)
         self.assertFalse(wow.eval("WarpathSightings:IsShown()"))
+        u = self.plate(wow, "Foe1")
+        wow.run(f'__U["{u}"].dead = true')
+        self.tick(wow)
+        self.assertFalse(wow.eval("WarpathSightings:IsShown()"))
+
+    def tick(self, wow):
+        # the harness drives no OnUpdate: run every frame's once, as the client would
+        wow.run("ns.SightingsDriver:GetScript('OnUpdate')(ns.SightingsDriver, 1)")
+
+    def test_target_and_focus_count_once(self):
+        wow = self.boot()
+        wow.run('__U.target = { name = "Foe1" } __U.focus = { name = "Foe1" }')
+        wow.fire("PLAYER_TARGET_CHANGED")
+        self.plate(wow, "Foe1")
+        self.assertEqual(wow.eval("WarpathSightings.title:GetText()"), "1 enemy nearby")
+
+    def test_friends_duels_and_the_dead_are_not_enemies_nearby(self):
+        wow = self.boot()
+        self.plate(wow, "Pal", friend=True)
+        self.plate(wow, "Dueller", side=wow.eval("ns.Foes.Safe(UnitFactionGroup, 'player')"))
+        self.plate(wow, "Corpse", dead=True)
+        self.assertFalse(wow.eval("WarpathSightings:IsShown()"))
+
+    def test_rows_keep_their_places_and_a_new_name_takes_a_free_row(self):
+        wow = self.boot()
+        a, b, c = self.plates(wow, 3)
+        self.gone(wow, b)
+        r = self.rows(wow)
+        # out of a fight the gap closes, the order kept
+        self.assertIn("Foe1", r[0])
+        self.assertIn("Foe3", r[1])
+        self.plate(wow, "Foe4")
+        r = self.rows(wow)
+        self.assertIn("Foe1", r[0])
+        self.assertIn("Foe3", r[1])
+        self.assertIn("Foe4", r[2])
 
     def test_a_long_list_stays_three_rows_and_hover_shows_everyone(self):
         wow = self.boot()
-        self.seen(wow, 7)
-        self.assertEqual(wow.eval("WarpathSightings.rows[4].who:GetText()"), "|cffa1a1a1+4 more (hover for all)|r")
+        self.plates(wow, 7)
+        self.assertEqual(self.rows(wow)[3], "|cffa1a1a1+4 more (hover for all)|r")
         self.assertEqual(wow.eval("WarpathSightings:GetHeight()"), 28 + 4 * 15 + 6)
         wow.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, t) end "
                 "GameTooltip.AddDoubleLine = function(self, a, b) table.insert(__H.tip, a .. '|' .. b) end")
         wow.run("WarpathSightings:GetScript('OnEnter')(WarpathSightings)")
         text = "\n".join(wow.eval(f"__H.tip[{i}]") for i in range(1, wow.eval("#__H.tip") + 1))
-        self.assertTrue(text.startswith("7 enemies seen nearby"), text)
+        self.assertTrue(text.startswith("7 enemies nearby"), text)
         for i in range(1, 8):
             self.assertIn(f"Foe{i}", text)
         self.assertIn("60 Rogue", text)
+        self.assertIn("Click a name to target them", text)
 
-    def test_a_held_grudge_is_tagged(self):
+    def test_a_held_grudge_is_tagged_and_takes_a_row(self):
         wow = self.boot()
-        wow.run('ns.Grudge.Add("Foe1-Dawnmere", "ROGUE")')
-        self.seen(wow, 1)
-        self.assertIn("|cffdb422egrudge|r", wow.eval("WarpathSightings.rows[1].who:GetText()"))
+        self.plates(wow, 3)
+        wow.run('ns.Grudge.Add("Grim-Dawnmere", "WARRIOR")')
+        self.plate(wow, "Grim")
+        r = self.rows(wow)
+        self.assertTrue(any("Grim" in x and "|cffdb422egrudge|r" in x for x in r[:3]), r)
 
     def test_the_block_hides_with_the_table_and_in_instances(self):
         wow = self.boot()
-        self.seen(wow, 2)
+        self.plates(wow, 2)
         wow.run("WarpathHUD:Hide() ns.UpdateHUD()")
         self.assertFalse(wow.eval("WarpathSightings:IsShown()"))
         wow.run("WarpathHUD:Show() ns.S.inInstance = true ns.UpdateHUD()")
         self.assertFalse(wow.eval("WarpathSightings:IsShown()"))
 
+    def test_neutral_towns_show_only_grudges(self):
+        wow = self.boot()
+        wow.run('ns.InNeutralTown = function() return true end ns.Grudge.Add("Grim-Dawnmere", "WARRIOR")')
+        self.plate(wow, "Trader")
+        self.assertFalse(wow.eval("WarpathSightings:IsShown()"))
+        self.plate(wow, "Grim")
+        self.assertEqual(wow.eval("WarpathSightings.title:GetText()"), "1 enemy nearby")
+
     def test_the_block_docks_under_the_grudge_offer(self):
         wow = self.boot()
-        self.seen(wow, 2)
+        self.plates(wow, 2)
         self.assertEqual(wow.eval("select(2, WarpathSightings:GetPoint(1)) == WarpathHUD"), True)
         wow.run("""ns.cfg.grudge.auto = "offer"
             table.insert(ns.gdb.offers, 1, { full = "Wreckless-Dawnmere", class = "ROGUE", t = time() - 60, n = 1 })
@@ -12460,15 +12543,81 @@ class HudAlerts(unittest.TestCase):
         if wow.eval("WarpathGrudgeOffer:IsShown() and select(2, WarpathGrudgeOffer:GetPoint(1)) == WarpathHUD and select(1, WarpathGrudgeOffer:GetPoint(1)) == 'TOPLEFT'"):
             self.assertEqual(wow.eval("select(2, WarpathSightings:GetPoint(1)) == WarpathGrudgeOffer"), True)
 
+    # -- click to target ------------------------------------------------------
+    def test_each_row_targets_its_name(self):
+        wow = self.boot()
+        self.plate(wow, "Foe1")
+        self.plate(wow, "Foe2", realm="")
+        self.assertEqual(wow.eval("WarpathSightingsTarget1.__template"), "SecureActionButtonTemplate")
+        self.assertEqual(wow.eval("WarpathSightingsTarget1:GetAttribute('type')"), "macro")
+        self.assertEqual(self.macro(wow, 1), "/targetexact Foe1-Dawnmere")   # another realm: the full name
+        self.assertEqual(self.macro(wow, 2), "/targetexact Foe2")            # your own (Forever: empty) realm
+        self.assertTrue(self.btn_shown(wow, 1))
+        self.assertTrue(self.btn_shown(wow, 2))
+        self.assertFalse(self.btn_shown(wow, 3))
+        # laid over its row: the block's left + 6, the row's line
+        l, t = wow.eval("WarpathSightings:GetLeft()"), wow.eval("WarpathSightings:GetTop()")
+        p = wow.eval("{ WarpathSightingsTarget2:GetPoint(1) }")
+        if isinstance(l, (int, float)) and isinstance(t, (int, float)):
+            self.assertEqual((round(p[4], 1), round(p[5], 1)), (round(l + 6, 1), round(t - 26 - 15, 1)))
+
+    def test_a_name_gone_unsets_its_button(self):
+        wow = self.boot()
+        u = self.plate(wow, "Foe1")
+        self.gone(wow, u)
+        self.assertEqual(self.macro(wow, 1), "")
+        self.assertFalse(self.btn_shown(wow, 1))
+
+    def fight(self, wow, on):
+        if on:
+            wow.fire("PLAYER_REGEN_DISABLED")
+            wow.run("__H.lockdown = true")
+        else:
+            wow.run("__H.lockdown = false")
+            wow.fire("PLAYER_REGEN_ENABLED")
+
+    def test_in_a_fight_no_button_is_touched_and_none_targets_the_wrong_name(self):
+        wow = self.boot()
+        a, b = self.plate(wow, "Foe1"), self.plate(wow, "Foe2")
+        self.fight(wow, True)
+        self.gone(wow, a)                 # Foe1 goes: row 1 empties, its button keeps Foe1
+        self.plate(wow, "Foe3")           # Foe3 arrives mid-fight: takes the free unset row 3
+        self.plate(wow, "Foe4")           # no free unset row left: listed under "+1 more"
+        self.tick(wow)
+        self.assertIsNone(wow.eval("__H.blocked"))
+        r = self.rows(wow)
+        self.assertEqual(r[0], "")
+        self.assertIn("Foe2", r[1])
+        self.assertIn("Foe3", r[2])
+        self.assertIn("+1 more", r[3])
+        # every shown row is either clickable for its own name or not clickable at all
+        for i in (1, 2, 3):
+            m = self.macro(wow, i)
+            if self.btn_shown(wow, i) and r[i - 1]:
+                self.assertIn(m.split(" ", 1)[1].split("-")[0], r[i - 1])
+        self.assertFalse(self.btn_shown(wow, 3))
+        # the block holds still over its buttons: pinned by its top-left, not docked
+        self.assertEqual(wow.eval("select(1, WarpathSightings:GetPoint(1)) .. ' ' .. tostring(select(2, WarpathSightings:GetPoint(1)) == UIParent) .. ' ' .. select(3, WarpathSightings:GetPoint(1))"),
+                         "TOPLEFT true BOTTOMLEFT")
+        # Foe1 comes back: his own row again, still clickable
+        self.plate(wow, "Foe1")
+        self.assertIn("Foe1", self.rows(wow)[0])
+        # the fight ends: everyone settles and every row is clickable
+        self.fight(wow, False)
+        r = self.rows(wow)
+        for i in (1, 2, 3):
+            self.assertTrue(self.btn_shown(wow, i))
+            name = self.macro(wow, i).split(" ", 1)[1].split("-")[0]
+            self.assertIn(name, r[i - 1])
+
     # -- the one heat rule -------------------------------------------------
     def test_heat_follows_the_count(self):
         for n, want, rim in ((1, self.GOLD, False), (2, self.ORANGE, False), (4, self.ORANGE, False), (5, self.RED, True)):
             with self.subTest(seen=n):
                 wow = self.boot()
-                self.seen(wow, n)
+                self.plates(wow, n)
                 self.assertEqual(self.border(wow), want)
                 self.assertEqual(self.rim(wow), rim)
-                # the block wears the same heat: one warning
                 self.assertEqual(self.border(wow, "WarpathSightings"), want)
 
     def test_ground_still_heats_the_table(self):
@@ -12498,10 +12647,9 @@ class HudAlerts(unittest.TestCase):
         wow.run('ns.GrudgeSight.Show("Grimtusk-Dawnmere", { place = "Crossroads" })')
         self.assertEqual(self.border(wow), self.RED)
         self.assertTrue(self.rim(wow))
-        # an UpdateHUD tick while it's up keeps it red (no second rule fighting it)
         wow.run("ns.UpdateHUD()")
         self.assertEqual(self.border(wow), self.RED)
-        wow.advance(31)   # the harness drives no OnUpdate: tick it once, as the client would
+        wow.advance(31)
         wow.run("WarpathGrudgeSight:GetScript('OnUpdate')(WarpathGrudgeSight, 1)")
         self.assertFalse(wow.eval("WarpathGrudgeSight:IsShown()"))
         self.assertEqual(self.border(wow), self.GOLD)
@@ -12510,31 +12658,11 @@ class HudAlerts(unittest.TestCase):
     def test_a_grudge_gone_falls_back_to_the_count(self):
         wow = self.boot()
         self.grudge(wow)
-        self.seen(wow, 3)
+        self.plates(wow, 3)
         wow.run('ns.GrudgeSight.Show("Grimtusk-Dawnmere", {})')
         self.assertEqual(self.border(wow), self.RED)
         wow.run("WarpathGrudgeSight:Hide()")
         self.assertEqual(self.border(wow), self.ORANGE)
-
-    def test_a_grudge_in_sight_joins_the_nearby_list_at_the_top(self):
-        # AD 06:12Z: someone in sight has been seen, even where no sighting is kept
-        wow = self.boot()
-        self.grudge(wow)
-        self.seen(wow, 3)
-        wow.run('ns.GrudgeSight.Show("Grimtusk-Dawnmere", { place = "Crossroads" })')
-        self.assertEqual(wow.eval("WarpathSightings.title:GetText()"), "4 enemies seen nearby")
-        first = wow.eval("WarpathSightings.rows[1].who:GetText()")
-        self.assertIn("Grimtusk", first)
-        self.assertIn("grudge", first)
-        # once, even when he was also seen the usual way
-        wow.run("WarpathGrudgeSight:Hide()")
-        wow.run('__Seen({ "Grimtusk" }, 1)')
-        wow.run('ns.GrudgeSight.Show("Grimtusk-Dawnmere", {})')
-        self.assertEqual(wow.eval("WarpathSightings.title:GetText()"), "4 enemies seen nearby")
-        # a same-side grudge isn't an enemy seen
-        wow.run("WarpathGrudgeSight:Hide()")
-        wow.run('ns.GrudgeSight.Show("Grimtusk-Dawnmere", { own = true })')
-        self.assertEqual(wow.eval("WarpathSightings.title:GetText()"), "4 enemies seen nearby")
 
     def test_same_side_grudge_says_your_side(self):
         wow = self.boot()
