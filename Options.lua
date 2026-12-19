@@ -192,6 +192,7 @@ local NEW_IN = {
     "Enemies nearby: who's in view right now, added and dropped live.",
     "Click a name under the war table to target that player.",
     "Many new moments to raise a mug for, some of them funny.",
+    "When a mug lands, why it came is the big line; the mug is bigger.",
     "Big moments reach your guild, group and allies anywhere.",
     "Only an ordinary level-up stays with those close by.",
   } },

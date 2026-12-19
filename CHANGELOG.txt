@@ -12,6 +12,8 @@ The war table
 
 Raise a mug
 - Many new moments to raise a mug for, some of them funny.
+- When a mug lands, the reason is the big line and who sent it sits
+  under it. The mug itself is bigger, and never covers your meters.
 - Firsts, skills, Exalted, big counts and levels 10, 40 and 60 reach
   your guild, group and allies wherever they are. Only an ordinary
   level-up stays with those close by. Guildmates need 3.10.1 too.
