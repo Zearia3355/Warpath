@@ -76,6 +76,15 @@ local function Get(fn, ...)
     if not ok or Secret(a) then return nil end
     return a, b, c
 end
+-- itemID, type, subType, equipLoc, icon, classID, subClassID. Forever has
+-- C_Item.GetItemInfoInstant but no global GetItemInfoInstant (probe 07:14Z Dec 19).
+local function ItemInstant(item)
+    local fn = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if type(fn) ~= "function" or item == nil then return nil end
+    local ok, id, kind, sub, loc, icon, classID, subID = pcall(fn, item)
+    if not ok then return nil end
+    return id, kind, sub, loc, icon, Num(classID), Num(subID)
+end
 
 ---------------------------------------------------------------------------
 -- Names. On Forever UnitName gives the first name, senders and the roster
@@ -443,7 +452,8 @@ local function Store()
     m.v = 1
     -- next version: reach (ladders by value), n (plain counters), mo (once a
     -- month: "YYYY-MM" per moment), log (the last LOG mugs, given and received)
-    for _, k in ipairs({ "counts", "pairs", "firsts", "rungs", "lv", "reach", "n", "mo", "log" }) do
+    -- sk (3.10.1): this character's skills as the skill-up lines tell them
+    for _, k in ipairs({ "counts", "pairs", "firsts", "rungs", "lv", "reach", "n", "mo", "log", "sk" }) do
         m[k] = type(m[k]) == "table" and m[k] or {}
     end
     return m
@@ -1115,8 +1125,11 @@ end
 ---------------------------------------------------------------------------
 local function Pattern(fmt)
     if not Str(fmt) then return nil end
-    local s = fmt:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
-    s = s:gsub("%%%%%d?%$?s", "(.+)"):gsub("%%%%%d?%$?d", "(%%d+)")
+    -- mark the slots first: escaping turned "%1$s" into "%%1%$s", which the
+    -- old slot match missed (3.10.1: duel lines never matched)
+    local s = fmt:gsub("%%%d?%$?([sd])", "\001%1")
+    s = s:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+    s = s:gsub("\001s", "(.+)"):gsub("\001d", "(%%d+)")
     return "^" .. s .. "$"
 end
 M.Pattern = Pattern
@@ -1131,10 +1144,14 @@ local rez        -- { who, at }: the last resurrect offered to you
 local fell       -- { who, at }: you and a companion both died in one fight
 local function DuelLine(text)
     local p = Pat("DUEL_WINNER_KNOCKOUT", "%1$s has defeated %2$s in a duel")
-    local a, b = p and text:match(p)
+    -- 3.10.1: "p and text:match(p)" kept only the first capture (b was
+    -- always nil), so no duel moment could fire
+    local a, b
+    if p and Str(text) then a, b = text:match(p) end
     if not a then
         p = Pat("DUEL_WINNER_RETREAT", "%2$s has fled from %1$s in a duel")
-        local x, y = p and text:match(p)
+        local x, y
+        if p and Str(text) then x, y = text:match(p) end
         a, b = y, x
     end
     if not (a and b) then return end
@@ -1163,16 +1180,29 @@ local function System(text)
     if p and text:match(p) then First("ah") end
 end
 
+M.SK_MAX = 60   -- skills kept per character (a character has about 20)
 local function Skill(text)
     local p = Pat("SKILL_RANK_UP", "Your skill in %s has increased to %d.")
-    local skill, n = p and Str(text) and text:match(p)
+    -- (3.10.1: "p and text:match(p)" kept only the first capture, so n was
+    -- always nil and no skill moment could ever fire)
+    local skill, n
+    if p and Str(text) then skill, n = text:match(p) end
     n = tonumber(n)
+    -- 3.10.1: Forever has no GetNumSkillLines/GetSkillLineInfo, so this line
+    -- is the only way to know a skill. Kept from the update on (no history).
+    if skill and n and store and type(store.sk) == "table" then
+        local known = store.sk[skill] ~= nil
+        local count = 0
+        if not known then for _ in pairs(store.sk) do count = count + 1 end end
+        if (known or count < M.SK_MAX) and n > (store.sk[skill] or 0) then store.sk[skill] = n end
+    end
     if skill and (n == 150 or n == 225 or n == 300) then First("skill", Detail(skill, n)) end
 end
 
 local function Faction(text)
     local p = Pat("FACTION_STANDING_CHANGED", "You are now %s with %s.")
-    local standing, faction = p and Str(text) and text:match(p)
+    local standing, faction   -- both captures (3.10.1: "and" kept only the first)
+    if p and Str(text) then standing, faction = text:match(p) end
     local exalted = _G.FACTION_STANDING_LABEL8 or "Exalted"
     if standing == exalted and faction then First("exalted", Clean(faction)) end
 end
@@ -1323,16 +1353,61 @@ M.CAPITALS = { Horde = { [1453] = "Stormwind", [1455] = "Ironforge", [1457] = "D
 -- even where Riding isn't 150 (Gemini, 05:29Z)
 M.EPIC_MOUNTS = { 23214, 23161 }
 
+-- The client's skill list where it has one; on Forever (no GetNumSkillLines,
+-- Joe's probe 07:14Z Dec 19) only what the skill-up lines told db.mugs.sk.
 local function Skills()
     local out = {}
-    local n = Num(Get(GetNumSkillLines)) or 0
+    local n = type(GetSkillLineInfo) == "function" and Num(Get(GetNumSkillLines)) or 0
     for i = 1, math.min(n, 80) do
         local ok, name, header, _, rank = pcall(GetSkillLineInfo, i)
         if ok and Str(name) and not header and Num(rank) then out[name] = rank end
     end
+    for name, r in pairs(store and type(store.sk) == "table" and store.sk or {}) do
+        if Str(name) and Num(r) and r > (out[name] or 0) then out[name] = r end
+    end
     return out
 end
 M.Skills = Skills
+
+-- Fast mount (3.10.1). Forever shows no Riding skill, so it's read from the
+-- ride itself: mounted, not on a flight, outside instances, at epic speed
+-- (100% = 14 yd/s) for FAST_SECS. It's told only if Warpath saw this
+-- character on a slow mount first (60% = 11.2 yd/s, carrot and spurs
+-- included); a first look already fast is marked quietly, as old news.
+M.FAST_SPEED, M.SLOW_SPEED, M.FAST_SECS = 13.5, 9.5, 3
+function M.FastMount()
+    if not store or store.firsts["do:fastmount"] then return end
+    if store.n.slow then
+        store.n.ridingDay = date("%Y-%m-%d")   -- beats the big spend that bought it
+        Once("fastmount")
+    else
+        store.firsts["do:fastmount"] = time()
+    end
+end
+local function RideSpeed()
+    if S.inInstance or not Get(IsMounted) or Get(UnitOnTaxi, "player") then return nil end
+    local okI, inside = pcall(IsInInstance)
+    if okI and inside == true then return nil end
+    local cur, run = Get(GetUnitSpeed, "player")
+    cur, run = Num(cur) or 0, Num(run) or 0
+    return math.max(cur, run)
+end
+function M.Ride()
+    if not store or store.firsts["do:fastmount"] then return end
+    local v = RideSpeed()
+    if v and v >= M.FAST_SPEED then
+        X.fastN = (X.fastN or 0) + 1
+        if X.fastN >= M.FAST_SECS then M.FastMount() end
+        return
+    end
+    X.fastN = 0
+    if v and v >= M.SLOW_SPEED then
+        X.slowN = (X.slowN or 0) + 1
+        if X.slowN >= M.FAST_SECS then store.n.slow = true end
+    else
+        X.slowN = 0
+    end
+end
 
 local function SkillChecks()
     local sk = Skills()
@@ -1351,10 +1426,7 @@ local function SkillChecks()
         if store.n.riding then store.n.ridingDay = date("%Y-%m-%d") end   -- riding trained today (beats a big spend)
         store.n.riding = riding
     end
-    if epic and not M.HOLD.fastmount and not store.firsts["do:fastmount"] then
-        store.n.ridingDay = date("%Y-%m-%d")
-        Once("fastmount")
-    end
+    if epic then M.FastMount() end
     if (sk["Cooking"] or 0) >= 300 and (sk["First Aid"] or 0) >= 300 and (sk["Fishing"] or 0) >= 300 then Once("cff") end
     if (sk["Unarmed"] or 0) >= 300 then Once("unarmed") end
 end
@@ -1608,9 +1680,9 @@ function M.MyRun(id, d, e)
     end
     -- the main hand when the run ended
     local link = Str(Get(GetInventoryItemLink, "player", 16))
-    if link and type(GetItemInfoInstant) == "function" then
-        local ok, _, _, _, _, _, classID, subID = pcall(GetItemInfoInstant, link)
-        if ok and classID == 2 and subID == 20 then Did("pole") end
+    if link then
+        local _, _, _, _, _, classID, subID = ItemInstant(link)
+        if classID == 2 and subID == 20 then Did("pole") end
     end
 end
 
@@ -1626,9 +1698,8 @@ function M.Gear()
         local q = Num(Get(GetInventoryItemQuality, "player", slot))
         if not q and slot == 17 then
             local link = Str(Get(GetInventoryItemLink, "player", 16))
-            local ok, _, _, _, loc = false
-            if link and type(GetItemInfoInstant) == "function" then ok, _, _, _, loc = pcall(GetItemInfoInstant, link) end
-            q = (ok and loc == "INVTYPE_2HWEAPON") and low or nil
+            local loc = link and select(4, ItemInstant(link))
+            q = loc == "INVTYPE_2HWEAPON" and low or nil
         end
         if not q then low = 0 break end
         low = math.min(low, q)
@@ -1668,9 +1739,9 @@ function M.Money()
 end
 M.SPEND_WAIT = 30
 
--- Probe first (FINAL.md "probe"): built, held off until the release probe
--- answers. fastmount: do class mounts give Riding 150 on Forever?
-M.HOLD = { fastmount = true }
+-- Probe first (FINAL.md "probe"): built, held off until a probe answers.
+-- 3.10.1: fastmount is read from the ride's speed now (M.Ride), not held.
+M.HOLD = {}
 
 local frame = CreateFrame("Frame")
 local events = {
@@ -1757,6 +1828,7 @@ local function Discovered()
     end
 end
 Also("PLAYER_LEVEL_UP", function() X.lvlAt = GetTime() Discovered() end)
+Also("CHAT_MSG_SKILL", function() X.skillDue = GetTime() + 1 end)   -- read the new rank soon
 Also("CHAT_MSG_SYSTEM", function(text)
     text = Str(text)
     if not (text and store) then return end
@@ -1777,7 +1849,8 @@ Also("CHAT_MSG_SYSTEM", function(text)
 end)
 Also("CHAT_MSG_COMBAT_FACTION_CHANGE", function(text)
     local p = Pat("FACTION_STANDING_CHANGED", "You are now %s with %s.")
-    local standing, faction = p and Str(text) and text:match(p)
+    local standing, faction   -- both captures (3.10.1: "and" kept only the first)
+    if p and Str(text) then standing, faction = text:match(p) end
     if faction and standing == (_G.FACTION_STANDING_LABEL7 or "Revered") then Once("revered", Clean(faction)) end
 end)
 Also("PLAYER_EQUIPMENT_CHANGED", function(slot)
@@ -1875,6 +1948,7 @@ function M.MineTick(dt)
         X.skillT, X.skillDue = now, nil
         pcall(SkillChecks)
     end
+    pcall(M.Ride)
     if X.spend and time() - X.spend.at >= M.SPEND_WAIT then
         local s = X.spend
         X.spend = nil

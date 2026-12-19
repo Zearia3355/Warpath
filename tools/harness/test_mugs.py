@@ -683,9 +683,149 @@ class MoreMoments(unittest.TestCase):
         last = a.eval("ns.Mugs.ReadLog(#ns.db.mugs.log)")
         self.assertEqual((last["dir"], last["kind"]), ("g", "duel"))
 
-    def test_probe_moments_are_held(self):
+    def test_nothing_is_held_since_3_10_1(self):
         g, a, b = two()
-        self.assertTrue(a.eval("ns.Mugs.HOLD.fastmount"))
+        self.assertFalse(a.eval("ns.Mugs.HOLD.fastmount"))
+
+
+FOREVER = """GetNumSkillLines, GetSkillLineInfo, GetItemInfoInstant = nil, nil, nil
+    C_Item = C_Item or {}
+    C_Item.GetItemInfoInstant = function(link)
+        local id = tonumber(tostring(link):match("item:(%d+)") or link)
+        local t = __H.items and __H.items[id]
+        if not t then return nil end
+        return id, "Weapon", "", t.loc, 0, t.class, t.sub
+    end"""
+
+
+def told(g, key):
+    return {r[3] for r in g.sent(sender=ANN) if f"|M|n|do:{key}|".encode() in r[3]}
+
+
+class Forever(unittest.TestCase):
+    """3.10.1 (Joe's probe 07:14Z Dec 19): Forever has no skill list API and
+    no global GetItemInfoInstant, and shows no Riding skill. The skill
+    moments read the skill-up lines, the gear ones C_Item, the fast mount
+    the ride's speed."""
+
+    def setUp(self):
+        self.g, self.a, self.b = two()
+        self.a.run(FOREVER)
+        self.a.run("ns.Mugs.ResetCap() ns.Mugs.SEND_CAP, ns.Mugs.SEND_CAP_U = 99, 99")
+        self.a.advance(6)
+
+    def skill(self, name, n):
+        self.a.fire("CHAT_MSG_SKILL", f"Your skill in {name} has increased to {n}.")
+
+    def test_skills_come_from_the_skill_up_lines(self):
+        a, g = self.a, self.g
+        self.skill("Cooking", 300)
+        self.skill("First Aid", 300)
+        a.advance(3)
+        g.step(5)
+        self.assertEqual(told(g, "cff"), set(), "Fishing isn't known yet")
+        self.assertEqual(a.eval("ns.db.mugs.sk['First Aid']"), 300)
+        self.skill("Fishing", 299)
+        self.skill("Fishing", 300)
+        self.skill("Unarmed", 300)
+        a.advance(3)
+        g.step(5)
+        self.assertEqual(len(told(g, "cff")), 1, "all three at 300, told within seconds")
+        self.assertEqual(len(told(g, "unarmed")), 1)
+        self.skill("Unarmed", 12)   # a stray lower line never lowers it
+        self.assertEqual(a.eval("ns.db.mugs.sk.Unarmed"), 300)
+
+    def test_a_skill_milestone_is_told(self):
+        """The skill-up line lost its number to an "and" before 3.10.1."""
+        self.skill("First Aid", 150)
+        self.a.advance(2)
+        self.g.step(5)
+        notes = {r[3] for r in self.g.sent(sender=ANN) if b"|M|n|first|skill~" in r[3]}
+        self.assertEqual(len(notes), 1)
+        self.assertIn(b"First Aid", next(iter(notes)))
+
+    def test_exalted_and_revered_are_told(self):
+        a, g = self.a, self.g
+        a.fire("CHAT_MSG_COMBAT_FACTION_CHANGE", "You are now Revered with Orgrimmar.")
+        a.fire("CHAT_MSG_COMBAT_FACTION_CHANGE", "You are now Exalted with Orgrimmar.")
+        a.advance(2)
+        g.step(5)
+        self.assertEqual(len(told(g, "revered")), 1)
+        self.assertEqual(len({r[3] for r in g.sent(sender=ANN) if b"|M|n|first|exalted~" in r[3]}), 1)
+
+    def test_duel_lines_are_read(self):
+        """The positional "%1$s" slots never matched before 3.10.1."""
+        a, g = self.a, self.g
+        a.run("ns.db.mugs.n.duels = 9")
+        a.fire("CHAT_MSG_SYSTEM", "Ann has defeated Rowena in a duel")
+        a.advance(2)
+        self.assertIn("duel", offer_line(a) or "")
+        g.step(5)
+        self.assertEqual(len(told(g, "duels")), 1, "ten in a row")
+        a.fire("CHAT_MSG_SYSTEM", "Ann has fled from Rowena in a duel")
+        self.assertEqual(a.eval("ns.db.mugs.n.duels"), 0, "a loss starts again")
+
+    def test_a_full_set_reads_c_item(self):
+        a, g = self.a, self.g
+        a.run("""__H.items = { [100] = { class = 2, sub = 1, loc = "INVTYPE_2HWEAPON" } }
+            GetInventoryItemQuality = function(_, slot) if slot == 17 then return nil end return 3 end
+            GetInventoryItemLink = function(_, slot) if slot == 16 then return "|Hitem:100|h[Axe]|h" end end""")
+        a.fire("PLAYER_EQUIPMENT_CHANGED", 16)
+        a.advance(4)
+        g.step(5)
+        subs = {t.split(b"|")[4] for t in told(g, "fullset")}
+        self.assertEqual(len(subs), 2, "green and blue, the empty off hand behind a two-hander")
+
+    def test_a_run_with_a_fishing_pole_reads_c_item(self):
+        a, g = self.a, self.g
+        a.run("""__H.items = { [6256] = { class = 2, sub = 20, loc = "INVTYPE_2HWEAPON" } }
+            GetInventoryItemLink = function(_, slot) if slot == 16 then return "|Hitem:6256|h[Fishing Pole]|h" end end
+            local key = ns.myFull or ns.myName
+            ns.gdb.dgChars = ns.gdb.dgChars or {}
+            local R = ns.gdb.dgChars[key] or { dg = {}, mates = {} }
+            ns.gdb.dgChars[key] = R
+            R.dg = R.dg or {}
+            R.dg[289] = { name = "Scholomance", runs = 1, best = 3000, log = { { t = time(), len = 3000, clear = true, wipes = 0,
+                deaths = 0, bosses = { "Gandling" }, party = {}, drops = {} } } }""")
+        a.advance(6)
+        g.step(5)
+        self.assertEqual(len(told(g, "pole")), 1)
+
+    def ride(self, speed, secs=4, taxi=False):
+        self.a.run(f"""IsMounted = function() return {'true' if speed else 'false'} end
+            UnitOnTaxi = function() return {'true' if taxi else 'false'} end
+            GetUnitSpeed = function() return {speed or 7}, {speed or 7}, 0, 4.7 end""")
+        self.a.advance(secs)
+        self.a.run("IsMounted = function() return false end")
+        self.g.step(5)
+
+    def test_a_fast_mount_after_a_slow_one_is_told(self):
+        a, g = self.a, self.g
+        self.ride(11.2)
+        self.ride(None)
+        self.ride(14, secs=2)
+        self.assertEqual(told(g, "fastmount"), set(), "needs 3 s at that speed")
+        self.ride(14, taxi=True)
+        self.assertEqual(told(g, "fastmount"), set(), "a flight isn't a mount")
+        self.ride(14)
+        self.assertEqual(len(told(g, "fastmount")), 1)
+        self.assertEqual(a.eval("ns.db.mugs.n.ridingDay"), a.eval("date('%Y-%m-%d')"), "it beats the 500 g spend")
+
+    def test_already_fast_at_the_update_is_old_news(self):
+        a, g = self.a, self.g
+        self.ride(14)
+        self.assertEqual(told(g, "fastmount"), set())
+        self.assertTrue(a.eval("ns.db.mugs.firsts['do:fastmount'] ~= nil"), "marked quietly")
+        self.ride(11.2)
+        self.ride(14)
+        self.assertEqual(told(g, "fastmount"), set(), "and never told later")
+
+    def test_not_inside_an_instance(self):
+        a, g = self.a, self.g
+        self.ride(11.2)
+        a.run("ns.S.inInstance = true __H.instance = true")
+        self.ride(14)
+        self.assertEqual(told(g, "fastmount"), set())
 
 
 class Welcome(unittest.TestCase):
