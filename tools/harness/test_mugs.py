@@ -279,7 +279,7 @@ class Travel(unittest.TestCase):
 
 
 class Notes(unittest.TestCase):
-    def test_a_first_flight_offers_a_mug_to_a_guildmate_nearby_only(self):
+    def test_a_first_flight_reaches_a_guildmate_far_away(self):
         g, (a, b, c) = net(ANN, ROW, CID, guilds={ANN: "Blood Oath", ROW: "Blood Oath", CID: "Blood Oath"})
         for w in (a, b, c):
             w.run(GROUP)
@@ -289,9 +289,25 @@ class Notes(unittest.TestCase):
         g.step(3)
         self.assertTrue(shown(b, "WarpathMugOffer"))
         self.assertEqual(offer_line(b).split("|r")[1], "'s first flight")
-        self.assertFalse(shown(c, "WarpathMugOffer"))
+        self.assertTrue(shown(c, "WarpathMugOffer"), "a first reaches everyone, near or far")
         g.step(10)
         self.assertEqual(len([r for r in g.sent(sender=ANN) if b"|M|n|first|flight" in r[3]]), 1, "a first is told once")
+
+    def test_a_plain_level_needs_you_close_a_milestone_doesnt(self):
+        g, (a, b, c) = net(ANN, ROW, CID, guilds={ANN: "Blood Oath", ROW: "Blood Oath", CID: "Blood Oath"})
+        for w in (a, b, c):
+            w.run(GROUP)
+        c.run("__H.player.x, __H.player.y = 0.9, 0.9")   # far away
+        a.fire("PLAYER_LEVEL_UP", 23)
+        g.step(3)
+        self.assertTrue(shown(b, "WarpathMugOffer"), "nearby: a plain level")
+        self.assertFalse(shown(c, "WarpathMugOffer"), "far away: no plain level")
+        close_offer(b)
+        b.run("ns.Mugs.session.last = -1e9 ns.Mugs.session.pair = {}")
+        a.fire("PLAYER_LEVEL_UP", 40)
+        g.step(3)
+        self.assertTrue(shown(c, "WarpathMugOffer"), "far away: level 40 still reaches them")
+        self.assertIn("40", offer_line(c))
 
     def test_old_news_isnt_told_at_the_first_login(self):
         g, (a,) = net(ANN)

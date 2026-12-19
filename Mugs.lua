@@ -17,7 +17,8 @@
 --    row on one moment mute it for the session.
 --  * Firsts, rungs and levels of a companion only their own addon sees: it
 --    sends one short note (M|n) to the group, the guild and allies online;
---    each Warpath companion with you who gets it is offered the mug.
+--    each Warpath companion who gets it is offered the mug, at any
+--    distance; a plain level-up only with you (grouped or 40 yards).
 --  * Raising sends M|r by whisper (an ally's inside AlliesSync's proven
 --    envelope), so only Warpath users see the mug arrive; /toast is the
 --    game's own, and everyone nearby sees that.
@@ -565,8 +566,15 @@ function M.OnMessage(text, sender, channel)
         local hk = Key(sender) .. "|" .. kind .. "|" .. detail
         if heard[hk] and GetTime() - heard[hk] < 60 then return end
         heard[hk] = GetTime()
-        if not (InGroup(sender) or Near(tonumber(map), tonumber(x), tonumber(y))) then return end
+        -- reach (Joe 04:35Z Dec 19): firsts, rungs and big levels reach
+        -- everyone at any distance; only a plain level-up needs your group
+        -- or 40 yards
         local who = { name = Show(sender), class = class ~= "" and class or nil }
+        if kind == "lvl" then
+            local lv = tonumber(detail)
+            local big = lv and (M.LEVELS[lv] or (who.class and M.CLASS[who.class] and M.CLASS[who.class][lv]))
+            if not (big or InGroup(sender) or Near(tonumber(map), tonumber(x), tonumber(y))) then return end
+        end
         if kind == "lvl" then
             M.Level(who, tonumber(detail))
         elseif kind == "first" or kind:match("^rung:%w+$") then
