@@ -89,6 +89,8 @@ MAP = [
     (r"^(Mugs|Gesture)\.lua$", "Boot HudAlerts", "", ["test_mugs.py", "test_chat_patterns.py"]),
     # 3.11 probe build only: resurrect offers and repair spend
     (r"^MendProbe\.lua$", "Boot", "", ["test_mendprobe.py"]),
+    # raid probe build only: what a raid lets an addon read
+    (r"^RaidProbe\.lua$", "Boot", "", ["test_raidprobe.py"]),
     (r"^(glow\.tga|Art/)", "ArtTextures", "", []),
 ]
 
