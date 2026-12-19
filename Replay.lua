@@ -71,13 +71,6 @@ local function HasPath(c, z)
     return maps[z] or open == z or false
 end
 
-local function FoughtIn(c, z)
-    for _, list in ipairs({ c.kl or {}, c.dl or {} }) do
-        for _, k in ipairs(list) do if k.z == z then return true end end
-    end
-    return false
-end
-
 local function IsZone(mapID)
     local ok, info = pcall(C_Map.GetMapInfo, mapID)
     return ok and info and info.mapType == 3 and not Plan.Rect(mapID).alone
@@ -85,18 +78,18 @@ end
 
 -- What the Replay button on map mapID would play: { src, stay } or nil.
 -- check: only say whether there's something, don't plan it.
+-- 3.10.1 (players' report, Joe 2026-12-19): on a zone's map it's your
+-- latest campaign that went there, as the tooltip says. It used to prefer
+-- the latest one with a fight there, so a zone you only rode through
+-- tonight played a fight from days before.
 local function Pick(mapID, check)
-    local list = Campaigns()
-    local zone = mapID and IsZone(mapID)
-    local tests = zone and { FoughtIn, HasPath } or { function(c) return HasPath(c) end }
-    for _, test in ipairs(tests) do
-        for _, c in ipairs(list) do
-            if test(c, mapID) and HasPath(c, zone and mapID or nil) then
-                if check then return true end
-                local src = Plan.FromCampaign(c)
-                local S = Plan.Build(src, zone and mapID or nil)
-                if S then return { src = src, S = S, stay = zone and mapID or nil, c = c } end
-            end
+    local zone = mapID and IsZone(mapID) and mapID or nil
+    for _, c in ipairs(Campaigns()) do
+        if HasPath(c, zone) then
+            if check then return true end
+            local src = Plan.FromCampaign(c)
+            local S = Plan.Build(src, zone)
+            if S then return { src = src, S = S, stay = zone, c = c } end
         end
     end
 end

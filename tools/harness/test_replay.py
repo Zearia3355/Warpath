@@ -354,13 +354,23 @@ class Button(Base):
         self.assertTrue(self.shown_on(DUSKWOOD))
 
 
-    def test_a_zone_plays_its_latest_fight_and_stays_there(self):
+    def test_a_zone_plays_its_latest_campaign_there_and_stays_there(self):
+        """3.10.1 (players, Joe 2026-12-19): replays reached further back than they should.
+        A zone you only rode through tonight played an older campaign's fight there."""
         self.w.H.mapShown = DUSKWOOD
         self.w.run("WarpathReplayButton.__scripts.OnClick(WarpathReplayButton)")
         self.assertTrue(self.w.eval("ns.Replay.active"))
         self.assertEqual(self.w.eval("ns.Replay.S.stay"), DUSKWOOD)
-        self.assertEqual(self.w.eval("#ns.Replay.S.ev"), 1, "the campaign with a fight there, not the newer walk")
+        self.assertTrue(self.w.eval("ns.Replay.src == ns.Replay.ForCampaign(ns.db.campaigns[1]).src or "
+                                    "ns.Replay.src.day == ns.Replay.ForCampaign(ns.db.campaigns[1]).src.day"),
+                        "the newest campaign that went there, not an older one with a fight")
+        self.assertEqual(self.w.eval("#ns.Replay.S.ev"), 0)
         self.assertFalse(self.w.eval("WarpathReplayButton:IsShown()"), "hidden while it plays")
+
+    def test_a_zone_only_an_older_campaign_went_to_plays_that_one(self):
+        self.w.H.mapShown = STV
+        self.w.run("WarpathReplayButton.__scripts.OnClick(WarpathReplayButton)")
+        self.assertEqual(self.w.eval("ns.Replay.S.stay"), STV)
 
     def test_a_continent_follows_the_latest(self):
         self.w.H.mapShown = EK
