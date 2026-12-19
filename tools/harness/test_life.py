@@ -649,8 +649,12 @@ class FollowUp(unittest.TestCase):
         w.advance(1)
         t0 = w.eval("time()")
         w.advance(100)
+        # the clock steps by timer, so time() can land a second short (beta7 on the PC):
+        # compare with the times at the events themselves
+        died = w.eval("time()") - t0
         w.fire("PLAYER_DEAD")
         w.advance(200)
+        felled = w.eval("time()") - t0
         w.fire("ENCOUNTER_END", 1, "Boss", 1, 5, 1)
         w.fire("ENCOUNTER_END", 2, "Wipe", 1, 5, 0)
         w.run('__H.inst = nil')
@@ -667,7 +671,8 @@ class FollowUp(unittest.TestCase):
         w.advance(6)
         n = w.eval("ns.Life.Count(ns.db.life.runs)")
         r = w.eval(f"ns.Life.Run({n})")
-        self.assertEqual((r.died[1].at, r.felled[1]), (100, 300))
+        self.assertEqual((r.died[1].at, r.felled[1]), (died, felled))
+        self.assertTrue(99 <= died <= 100 and 299 <= felled <= 300, (died, felled))
 
     def test_resurrections_you_cast(self):
         w = new()
