@@ -21,7 +21,7 @@ MUTANTS = [
     ("clearing the trail drops the walk", "Commands.lua", "pcall(ns.Path.Flush)", ""),
     ("every spell is a trip", "Path.lua", "or not TRIP[spell]", ""),
     ("falls aren't kept", "Record.lua", "pcall(ns.Path.Other, m, mapID)", ""),
-    ("ghosts are kept as walking", "Path.lua", "P.U(MODES[s.k] or 0)", "P.U(0)"),
+    ("ghosts are kept as walking", "Path.lua", "P.U(mapID), P.U(MODES[s.k] or 0)", "P.U(mapID), P.U(0)"),
     ("damaged strokes aren't checked", "Path.lua", 'if type(rec) ~= "string" then return nil end', ""),
 ]
 
