@@ -72,6 +72,7 @@ end
 local function Block(name, h)
     local f = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
     f:SetSize(W, h)
+    f:SetClampedToScreen(true)   -- never past the screen's edge, whatever the war table's place
     f:SetBackdrop({
         bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -152,9 +153,28 @@ local function Place(f, dx)
     f:SetPoint(p, rel, rp, x + dx, y)
 end
 
+-- 3.10.1 fix (Joe 22:57Z Dec 19, the welcome mug "off screen"): a block
+-- docked under one that slides out went out with it, and stayed there (a
+-- hidden frame keeps its place), half off the screen's left edge. When a
+-- block leaves, the other one is pinned where it stands, level with the war
+-- table's left edge; once the block is gone, the column closes up (Redock).
+local function Unhook(f)
+    local hud, top = S.hud, S.hud and S.hud:GetTop()
+    for _, n in ipairs({ "WarpathMugOffer", "WarpathMugArrive" }) do
+        local o = _G[n]
+        if o and o ~= f and o:IsShown() and hud and top and select(2, o:GetPoint()) == f then
+            local oTop = o:GetTop() or top
+            o:ClearAllPoints()
+            o:SetPoint("TOPLEFT", hud, "TOPLEFT", 0, oTop - top)
+            o.home = { o:GetPoint() }   -- a slide still under way goes on from here
+        end
+    end
+end
+
 local function Leave(f)
     if f.phase == "out" then return end
     f.phase, f.pt = "out", 0
+    Unhook(f)
 end
 
 local function Timer(f, secs, onTimeUp, noFlash)
@@ -194,7 +214,10 @@ local function Timer(f, secs, onTimeUp, noFlash)
             local u = math.min(1, self.pt / OUT)
             Place(self, far * u * u)
             self:SetAlpha(1 - u)
-            if u >= 1 then self:Hide() self:SetAlpha(1) self:SetScript("OnUpdate", nil) end
+            if u >= 1 then
+                self:Hide() self:SetAlpha(1) self:SetScript("OnUpdate", nil)
+                if G.Redock then G.Redock() end   -- the column closes up
+            end
         end
     end)
 end

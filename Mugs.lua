@@ -625,12 +625,16 @@ local function Pick()
         if ra ~= rb then return ra < rb end
         return a.at < b.at
     end)
+    local chosen
     for _, c in ipairs(list) do
-        if Allowed(c.kind, c.who) then
+        if not chosen and Allowed(c.kind, c.who) then
             M.Offer(c)
-            return c   -- the rest are dropped (MOMENTS.md: "not queued")
+            chosen = c   -- the rest are dropped (MOMENTS.md: "not queued")
+        elseif c.kind == "do:welcome" or c.kind == "do:joined" then
+            M.Hold(c)    -- ...except a welcome, which waits for the gate
         end
     end
+    return chosen
 end
 
 -- Something worth a mug happened with who = { name, class }. detail: the
@@ -650,6 +654,42 @@ function M.Moment(kind, who, detail)
     if #waiting == 1 and C_Timer and C_Timer.After then C_Timer.After(M.PICK, Pick) end
 end
 M.Pick = Pick
+
+-- 3.10.1 fix (Joe 22:56Z Dec 19, "they upgraded and we didn't get their
+-- welcome"; then "it came through really delayed"): a welcome heard while
+-- the gate was shut (3 min after another offer, in combat, inside, 8 a
+-- session, or beaten by another moment in the same 1.5 s) was dropped like
+-- any moment, and the sender only tells it again when who's online changes,
+-- 10 min apart at least. Joe's own saved variables showed three welcomes
+-- heard and none offered. Now a welcome waits (WELCOME_HOLD) and is offered
+-- the moment the gate opens. Your own switches and "Not now"s still win.
+M.WELCOME_HOLD = 1800
+local held = {}   -- welcome key -> the moment
+M.held = held
+local function WelKey(c) return "welc:" .. Key(c.detail ~= "" and c.detail or c.who.name) end
+function M.Hold(c)
+    if not store or store.firsts[WelKey(c)] then return end
+    local _, why = Allowed(c.kind, c.who)
+    if why == "off" or why == "switch" or why == "muted" or why == "unknown" then return end
+    local k = WelKey(c)
+    local old = held[k]
+    c.heldAt = old and old.heldAt or GetTime()
+    held[k] = c
+end
+function M.HeldTick()
+    if not store or next(held) == nil then return end
+    local now = GetTime()
+    for k, c in pairs(held) do
+        if store.firsts[k] or now - c.heldAt > M.WELCOME_HOLD then held[k] = nil end
+    end
+    for k, c in pairs(held) do
+        if Allowed(c.kind, c.who) then
+            held[k] = nil
+            M.Offer(c)
+            return
+        end
+    end
+end
 
 function M.Offer(c)
     session.n, session.last = session.n + 1, GetTime()
@@ -2190,6 +2230,7 @@ local function Tick()
     end
     if S.inInstance then session.ran = true end
     pcall(M.MineTick, dt)
+    pcall(M.HeldTick)
 end
 
 ns.OnBind(function()
@@ -2224,5 +2265,6 @@ function M.Reset()
     for k in pairs(open) do open[k] = nil end
     for k in pairs(X) do X[k] = nil end
     for k in pairs(wel) do wel[k] = nil end
+    for k in pairs(held) do held[k] = nil end
     X.quiet, X.actN = false, -1
 end

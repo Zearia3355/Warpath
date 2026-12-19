@@ -990,5 +990,74 @@ class Welcome(unittest.TestCase):
         self.assertEqual(a.eval("WarpathMugArrive.line:GetText()"), "Welcome to Warpath!")
         self.assertTrue(a.eval("ns.gdb.mugWelcome.done ~= nil"))
 
+
+class WelcomeFix(unittest.TestCase):
+    """3.10.1 fixes (Joe 22:56Z/22:57Z Dec 19): a welcome heard while the gate
+    was shut was dropped, so it came through hours late; and an arrival docked
+    under an offer slid out with it, half off the screen's left edge."""
+
+    def test_a_welcome_heard_while_the_gate_is_shut_waits_for_it(self):
+        g, a, b = two()
+        b.run("ns.Mugs.session.last = GetTime()")   # another offer a moment ago
+        b.run(f"ns.Mugs.OnMessage('M|n|do:welcome|Zed-Forever|MAGE|0||', {lua_str(ANN)}, 'GUILD')")
+        b.advance(2)
+        self.assertFalse(shown(b, "WarpathMugOffer"), "the 3-minute gap holds it")
+        self.assertEqual(counts(b, "do:welcome").get("offered", 0), 0)
+        g.step(200)   # the gap passes: offered without the sender telling it again
+        self.assertTrue(shown(b, "WarpathMugOffer"))
+        self.assertEqual(offer_line(b).split("|r")[1], " got the mug update!")
+        self.assertEqual(counts(b, "do:welcome")["offered"], 1)
+        # once offered, the account's welcome isn't held or offered again
+        close_offer(b)
+        b.run("ns.Mugs.session.last = -1e9 ns.Mugs.session.pair = {}")
+        b.run(f"ns.Mugs.OnMessage('M|n|do:welcome|Zed-Forever|MAGE|0||', {lua_str(ANN)}, 'GUILD')")
+        g.step(10)
+        self.assertFalse(shown(b, "WarpathMugOffer"))
+        self.assertEqual(b.eval("next(ns.Mugs.held) == nil"), True)
+
+    def test_a_welcome_loses_to_nothing_but_your_own_switches(self):
+        g, a, b = two()
+        b.run("ns.cfg.mugFirsts = false ns.Mugs.session.last = GetTime()")
+        b.run(f"ns.Mugs.OnMessage('M|n|do:welcome|Zed-Forever|MAGE|0||', {lua_str(ANN)}, 'GUILD')")
+        g.step(200)
+        self.assertFalse(shown(b, "WarpathMugOffer"), "switched off: not held")
+        b.run("ns.cfg.mugFirsts = true")
+        g.step(10)
+        self.assertFalse(shown(b, "WarpathMugOffer"))
+
+    def test_a_held_welcome_gives_up_after_half_an_hour(self):
+        g, a, b = two()
+        b.run("ns.Mugs.session.n = ns.Mugs.SESSION")   # the session's offers are used up
+        b.run(f"ns.Mugs.OnMessage('M|n|do:welcome|Zed-Forever|MAGE|0||', {lua_str(ANN)}, 'GUILD')")
+        b.advance(2)
+        self.assertEqual(b.eval("next(ns.Mugs.held) ~= nil"), True)
+        b.advance(1900)
+        b.run("ns.Mugs.HeldTick()")
+        self.assertEqual(b.eval("next(ns.Mugs.held) == nil"), True)
+
+    def test_an_arrival_under_a_leaving_offer_stays_by_the_war_table(self):
+        g, a, b = two()
+        moment(b, "lvl", name=ANN, cls="WARRIOR", detail="37")   # b is offered a mug
+        b.advance(2)
+        self.assertTrue(shown(b, "WarpathMugOffer"))
+        moment(a, "lvl", detail="38")
+        a.advance(2)
+        click(a, "WarpathMugOffer.raise")
+        g.step(2)
+        land(b)                                         # a mug lands while b's offer is up
+        drive(b, "WarpathMugArrive", 0.5)               # slid in
+        # docked under the offer, as Dock does when the offer is the column's lowest
+        # block (the stub has no geometry, so set the anchor Dock would)
+        b.run("""local f = WarpathMugArrive f:ClearAllPoints()
+            f:SetPoint("TOPLEFT", WarpathMugOffer, "BOTTOMLEFT", 0, -3) f.home = { f:GetPoint() }""")
+        anchor = "(function() local p, rel, rp, x = WarpathMugArrive:GetPoint() return rel:GetName() .. ' ' .. x end)()"
+        b.run("ns.Gesture.Leave(WarpathMugOffer)")      # the offer slides out (answered or time up)
+        self.assertEqual(b.eval(anchor), "WarpathHUD 0", "pinned by the war table, not riding the offer out")
+        drive(b, "WarpathMugOffer", 0.5)
+        self.assertFalse(shown(b, "WarpathMugOffer"))
+        self.assertEqual(b.eval(anchor), "WarpathHUD 0", "the column closed up under the table")
+        self.assertTrue(shown(b, "WarpathMugArrive"))
+
+
 if __name__ == "__main__":
     unittest.main()
