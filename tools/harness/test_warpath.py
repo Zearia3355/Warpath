@@ -13377,6 +13377,7 @@ class ReleaseClean(unittest.TestCase):
         wow.login(settle=2)
         self.assertIsNone(wow.eval("ns.BgProbe"))
         self.assertIsNone(wow.eval("ns.DeedProbe"))
+        self.assertIsNone(wow.eval("WarpathGlobal.lifeProbe"))   # 3.10.0: LifeProbe is out of the release
         for cmd in ("bgprobe", "deedprobe", "etchdump"):
             before = len(wow.chat)
             wow.run(f'SlashCmdList.WARPATH("{cmd}")')

@@ -1,7 +1,7 @@
 Warpath changelog
 
 =====================================================================
-3.10.0-beta10 (test build, not released)
+3.10.0
 =====================================================================
 
 Includes 3.9.0 and 3.9.1.
@@ -73,45 +73,26 @@ On screen
   Sharing ("Offer to raise a mug"). Guildmates need this version to
   see mugs; older versions ignore them.
 
-Your saved data: everything is kept. Warpath now quietly keeps a
-small record of how each character spends its time (one row per
-level, then one per 30 days of play) for a later version of the
-Chronicle; it shows and sends nothing. It now also keeps every
-campaign and dungeon run for good as one short line each, and small
+Behind the scenes
+- The book now keeps a quiet record of how you spend your time
+  (levels, dungeons, battlegrounds, groups and who you play with), so
+  future features can draw on your history from today on. Nothing new
+  to see yet. It also notes resurrections and repairs.
+
+Your saved data: everything is kept; nothing is changed or removed.
+Each character gains a small record of its time (well under 50 KB
+after a year): one row per level, then one per 30 days of play; every
+campaign and dungeon run kept for good as one short line; and small
 story details (deaths and their causes, fishing, the capitals you
-visit, your regular companions). Battleground queue waits are kept
-(the last 300 per character). Mugs given and received are counted. Arathi matches keep their timeline (the newest five).
+visit, your regular companions). Battleground queue waits (the last
+300) and Arathi match timelines (the newest five) are kept, and mugs
+given and received are counted. The time record isn't shown or
+sent yet.
 
 Needs a full game restart (new files and art), not /reload.
 
-beta2 and beta3: no more "blocked from an action only available to
-the Blizzard UI" message after a /reload (a test-only tool touched
-the chat window and listened to the combat log).
-
-beta4: a card grows once when you hover it, not twice. The book
-opens cleanly (no bare page beside the closed cover, and the cover
-title no longer sticks by the spine). The Me/All/Guild/Allies tabs at
-the foot of the book keep your pick when you change tabs.
-
-beta5: the Warpath page's list no longer runs into the map picture,
-and the Ledger contents' first letter clears its heading.
-
-beta6: no plate floating beside the closed cover.
-
-beta7: queue times, the reputation climb and records that keep. A
-full game restart is needed (new files).
-
-beta8: raise a mug. A full game restart is needed (new files and art).
-
-beta9: the book stays hidden until the cover is over it; the Tally's
-this month, the Records swap, Unseen, the quiet Reckoning and the
-Lands and Travels merge. A full game restart is needed (new files).
-
-beta10: the Eastern Kingdoms side of the Lands map no longer lets
-names and scores run into each other.
-
 =====================================================================
-3.9.1-test3 (test build, not released)
+3.9.1 (never released on its own; it ships inside 3.10.0)
 =====================================================================
 
 Includes 3.9.0.

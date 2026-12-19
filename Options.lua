@@ -187,6 +187,7 @@ local NEW_IN = {
     "Raise a mug to your group, guild or allies at good moments.",
     "Settings options sit on plaques.",
     "New tabs greet you before they have anything to show.",
+    "The book quietly keeps a record of your time, for features to come.",
   } },
 }
 

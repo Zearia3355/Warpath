@@ -323,6 +323,10 @@ class Chase(unittest.TestCase):
 class Probe(unittest.TestCase):
     """LifeProbe.lua (probe builds only): it runs, writes only WarpathGlobal.lifeProbe, prints nothing unasked."""
 
+    def setUp(self):
+        if not (Path(__file__).resolve().parents[2] / "LifeProbe.lua").exists():
+            self.skipTest("3.10.0: LifeProbe is a probe-build tool, not in a release")
+
     def test_probe_records_and_stays_quiet(self):
         w = new()
         w.run('DUEL_WINNER_KNOCKOUT = "%1$s has defeated %2$s in a duel"')
