@@ -106,6 +106,21 @@ local function TLand(A, map)
     return L
 end
 
+-- 3.10.1: each player's kills and deaths per land, for the HUD's zone
+-- block (s.landWho[map][name] = { name, class, kills, deaths }); kills
+-- marked shared left out, as in the land totals, so the rows add up to them.
+local function LandWho(A, map, row, k, d)
+    if not map or not Ledger.IsLand(map) then return end
+    local lw = A.s.landWho or {}
+    A.s.landWho = lw
+    local m = lw[map] or {}
+    lw[map] = m
+    local r = m[row.name]
+    if not r then r = { row.name, row.class, 0, 0 } m[row.name] = r end
+    r[2] = r[2] or row.class
+    r[3], r[4] = r[3] + k, r[4] + d
+end
+
 local function Row(A, o)
     local r = A.T.names[o.norm]
     if not r then
@@ -147,6 +162,7 @@ local function Kill(A, e, who, row)
     Add(s.who.guilds, p and p.guild or "none")
     local land, TL = Land(A, e.map), TLand(A, e.map)
     if TL then TL.kills = TL.kills + 1 end
+    LandWho(A, e.map, row, 1, 0)
     Add(A.T.hours, ns.LogPack.HourOf(t))
     local f = p and p.name
     if f then
@@ -215,6 +231,7 @@ local function Death(A, e, who, row)
         if n > land.best then land.best = n end
     end
     if TL then TL.deaths = TL.deaths + 1 end
+    LandWho(A, e.map, row, 0, 1)
 end
 
 local function Wilds(A, e, who)
@@ -251,6 +268,7 @@ local function Fold(A, f, row)
         local land, TL = Land(A, m), TLand(A, m)
         if land then land.kills, land.deaths = land.kills + v[1] - v[3], land.deaths + v[2] end
         if TL then TL.kills, TL.deaths = TL.kills + v[1] - v[3], TL.deaths + v[2] end
+        LandWho(A, m, row, v[1] - v[3], v[2])
     end
     for h = 0, 23 do
         local n = f.hours[h][1] - f.hours[h][2]

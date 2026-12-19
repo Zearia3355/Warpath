@@ -10369,6 +10369,49 @@ class LedgerCircles(unittest.TestCase):
         """Page text with spacing and case gone (caps are drawn a letter at a time)."""
         return re.sub(r"\s+", "", " ".join(texts)).upper().replace("’", "'")
 
+    def test_hud_zone_all_matches_the_ledgers_lands(self):
+        # 3.10.1 (Joe's Stranglethorn report: HUD "All" 7:7, Ledger 115:53):
+        # the HUD's zone block reads the war log like the Ledger's lands, not
+        # only the pins this character heard live. Per-player rows add up to
+        # each land's totals, and the HUD's list is those rows minus you.
+        # A guildmate's fights in Stranglethorn (1434), heard only through the
+        # log (no pins), one kill marked shared (theirs, out of the totals).
+        self.wow.run("""local P = ns.LogPack
+            local o = ns.Log.Origin(ns.Log.Mem(), "Pomagranate Swazi", "poma")
+            for i = 1, 9 do
+                ns.Log.Put(ns.Log.Mem(), o, 1795000000, i, P.Pack({ num = i, t = 1795000000 + i * 600,
+                    kind = i % 3 == 0 and "D" or "K", shared = i == 1, map = 1434, x = 0.5, y = 0.5, lv = 40, pvp = true },
+                    1795000000), 1795000000 + i * 600)
+            end""")
+        # the HUD re-reads the log every 30 s: step its clock past that
+        self.wow.run("local g = GetTime GetTime = function() return g() + 31 end ns.ZoneShare(1434) GetTime = g")
+        r = self.ev("""(function()
+            local s = ns.LedgerCircle.Data("all")
+            local lands, bad = 0, {}
+            for map, L in pairs(s.lands) do
+                local k, d, mine = 0, 0, { 0, 0 }
+                for name, w in pairs(s.landWho and s.landWho[map] or {}) do
+                    k, d = k + w[3], d + w[4]
+                    if ns.Log.IsMine(name) then mine = { w[3], w[4] } end
+                end
+                if k ~= L.kills or d ~= L.deaths then bad[#bad + 1] = map .. " rows " .. k .. ":" .. d .. " land " .. L.kills .. ":" .. L.deaths end
+                local hk, hd = mine[1], mine[2]
+                for _, c in ipairs(ns.ZoneShare(map) or {}) do
+                    if ns.Log.IsMine(c[1]) then bad[#bad + 1] = map .. " lists you" end
+                    hk, hd = hk + c[3], hd + c[4]
+                end
+                if hk ~= L.kills or hd ~= L.deaths then bad[#bad + 1] = map .. " hud " .. hk .. ":" .. hd end
+                if L.kills + L.deaths > 0 then lands = lands + 1 end
+            end
+            return lands .. "|" .. table.concat(bad, "; ")
+        end)()""")
+        lands, bad = r.split("|", 1)
+        self.assertGreater(int(lands), 1, "the sample log has fighting on your land and the guildmate's")
+        self.assertEqual(bad, "")
+        poma = self.ev("""(function() for _, c in ipairs(ns.ZoneShare(1434) or {}) do
+            if c[1] == "Pomagranate Swazi" then return c[3] .. ":" .. c[4] end end end)()""")
+        self.assertEqual(poma, "5:3", "6 kills less the shared one, 3 deaths, with no pins heard")
+
     def test_a_circles_causes_know_whom_they_took(self):
         ok = self.data("guild", """(function()
             for _, c in ipairs(s.wilds.causes) do

@@ -992,11 +992,16 @@ end
 
 ns.GrudgeButtonRefresh = GrudgeButtonRefresh
 
--- 3.10 concept A3: everyone's part in a zone. Guildmates' (and accepted
--- allies') kills and deaths here, from their pins (z.gmarks, sharing on),
--- one entry per sender: { name, classToken or nil, kills, deaths }, most
--- fighting first. nil with guild sharing and allies both off. The sender's class comes from the
--- pin (g.sc, a field this concept assumes) or the guild roster.
+-- 3.10 concept A3: everyone's part in a zone, one entry per player:
+-- { name, classToken or nil, kills, deaths }, most fighting first, this
+-- character left out (the "You" line). nil with guild sharing and allies
+-- both off.
+-- 3.10.1 (Joe's Stranglethorn report): read from the war log, the same
+-- figures as the Ledger's lands (LedgerCircle "all": guildmates, allies
+-- and your other characters, synced even while you were away). Before,
+-- this counted only the pins this character heard live (z.gmarks), so the
+-- HUD said 7:7 where the Ledger said 115:53. The pins are the fallback
+-- while the log is off or not open yet.
 local rosterClass, rosterAt = {}, -1000
 local function ClassOf(name)
     if GetTime() - rosterAt > 60 and GetNumGuildMembers and GetGuildRosterInfo then
@@ -1009,11 +1014,44 @@ local function ClassOf(name)
     return rosterClass[(name or ""):gsub("%-.*", "")]
 end
 
+-- The circles' figures, read at most every 30 s (a rebuild decodes the
+-- whole log; LedgerCircle caches it until the log changes).
+local circleS, circleAt = nil, -1000
+local function CircleData()
+    if GetTime() - circleAt >= 30 then
+        circleAt = GetTime()
+        local LC = ns.LedgerCircle
+        local ok, s = false, nil
+        if LC then ok, s = pcall(LC.Data, "all") end
+        circleS = ok and s or nil
+    end
+    return circleS
+end
+
+local function SortShare(list)
+    table.sort(list, function(a, b)
+        if a[3] + a[4] ~= b[3] + b[4] then return a[3] + a[4] > b[3] + b[4] end
+        return a[1] < b[1]
+    end)
+    return list
+end
+
 function ns.ZoneShare(mapID)
     local guild, allies = cfg.share, ns.Allies and ns.Allies.On and ns.Allies.On()
     if not (guild or allies) then return nil end
+    local list = {}
+    local s = mapID and CircleData()
+    if s then
+        local IsMine = ns.Log and ns.Log.IsMine
+        for name, r in pairs(s.landWho and s.landWho[mapID] or {}) do
+            if not (IsMine and IsMine(name)) and r[3] + r[4] > 0 then
+                list[#list + 1] = { r[1], r[2] or ClassOf(r[1]), r[3], r[4] }
+            end
+        end
+        return SortShare(list)
+    end
     local z = mapID and db.maps[mapID]
-    local by, list = {}, {}
+    local by = {}
     for _, g in ipairs(z and z.gmarks or {}) do
         if (g.kind == "K" or g.kind == "D") and g.from and (g.al and allies or (not g.al and guild and (not ns.FromGuild or ns.FromGuild(g)))) then
             local c = by[g.from]
@@ -1025,11 +1063,7 @@ function ns.ZoneShare(mapID)
             if g.kind == "K" then c[3] = c[3] + 1 else c[4] = c[4] + 1 end
         end
     end
-    table.sort(list, function(a, b)
-        if a[3] + a[4] ~= b[3] + b[4] then return a[3] + a[4] > b[3] + b[4] end
-        return a[1] < b[1]
-    end)
-    return list
+    return SortShare(list)
 end
 
 local function ClassName(name, token)
