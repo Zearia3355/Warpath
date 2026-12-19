@@ -1,7 +1,7 @@
 Warpath changelog
 
 =====================================================================
-3.10.0-beta8 (test build, not released)
+3.10.0-beta9 (test build, not released)
 =====================================================================
 
 Includes 3.9.0 and 3.9.1.
@@ -31,6 +31,13 @@ Pages
   hours; hover it for more. Guildmates on this version share theirs.
 - Arathi Basin: your reputation climbs in four named steps, with how
   many matches to Honored, Revered and Exalted.
+- The Tally shows this month's figures beside all time, with arrows
+  against last month.
+- Records split into Fights and Nights, with new ones: the longest
+  wait to avenge a death, the longest life between deaths, and the
+  biggest brawl. A kill on a skull-level foe counts as 10+ levels.
+- On Classes, foes whose class you never saw are "Unseen", last.
+- A campaign with no fights gets a short, quiet Reckoning.
 - The Ledger's campaign records (bloodiest, worst, longest night and
   more) no longer drop when an old campaign is trimmed.
 - Dungeons: a run's time starts at the first fight and ends at the
@@ -92,6 +99,9 @@ beta7: queue times, the reputation climb and records that keep. A
 full game restart is needed (new files).
 
 beta8: raise a mug. A full game restart is needed (new files and art).
+
+beta9: the book stays hidden until the cover is over it; the Tally's
+this month, the Records swap, Unseen and the quiet Reckoning.
 
 =====================================================================
 3.9.1-test3 (test build, not released)
