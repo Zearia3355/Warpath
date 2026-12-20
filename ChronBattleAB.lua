@@ -325,12 +325,26 @@ local function LayOne(m)
         if not m.kb then for i = 1, 6 do list[i] = false end end
     end
     P.oneSub:SetShown(m ~= nil)
+    -- each pair (label, figure) as wide as the client draws it; the three
+    -- columns keep 8 px between the widest pair of one and the next
+    -- (Book.Columns; 3.10.2 raid7 on the PC: KILLING BLOWS 10 ran into
+    -- HONOUR KILLS at the client's widest Friz)
+    local wide, lws = {}, {}
     for i, e in ipairs(P.one) do
         local v = list[i]
         if v then
-            local x, y = g.xs[(i - 1) % 3 + 1], g.rows[math.floor((i - 1) / 3) + 1]
-            local lw = e.label:Set(v[1], x, y, "l")
+            local k = (i - 1) % 3 + 1
+            lws[i] = e.label:Set(v[1], g.xs[k], g.rows[math.floor((i - 1) / 3) + 1], "l")
             Set(e.fig, v[2] and tostring(v[2]) or "\226\128\147")
+            wide[k] = math.max(wide[k] or 0, lws[i] + 6 + Wpx(e.fig))
+        end
+    end
+    local xs = Book.Columns(g.xs, wide, BG.TILE_GAP, G.sheet[3] - 10, 4)
+    for i, e in ipairs(P.one) do
+        local v = list[i]
+        if v then
+            local x, y = xs[(i - 1) % 3 + 1], g.rows[math.floor((i - 1) / 3) + 1]
+            local lw = e.label:Set(v[1], x, y, "l")
             Book.Color(e.fig, v[2] and (v[3] and RUBRIC or INK) or FADED)
             Put(e.fig, x + lw + 6, y + 2, "l")
             LG.Show(e.fig, true)
@@ -1573,18 +1587,33 @@ V.bases = {
             end
         end
         v.sheet:Repaint()
-        for i, h in ipairs(BCOL) do v.heads[i]:Set(h[1], h[2], GT.top + 20, h[3]) end
         local dash = "\226\128\147"
+        local function Vals(p)
+            return { p.name, p.secs >= 30 and BG.Hours(p.secs) or dash, p.road and dash or tostring(p.held),
+                (not p.road and p.held > 0) and BG.Pct(p.hw / p.held) or dash,
+                p.road and dash or tostring(p.t), p.road and dash or tostring(p.s), tostring(p.f) }
+        end
+        -- each column as wide as its head or widest cell as the client draws
+        -- them, 8 px apart, inside the sheet (Book.Columns; 3.10.2: WON,
+        -- TAKEN and SAVED touched at the client's widest Friz)
+        local wide, lefts = {}, {}
+        for i, h in ipairs(BCOL) do wide[i] = v.heads[i]:Set(h[1], h[2], GT.top + 20, h[3]) end
+        for i = 1, #v.rows do
+            for k, t in ipairs(Vals(places[i])) do wide[k] = math.max(wide[k], Book.Measure("friz", 13, t)) end
+        end
+        for k, h in ipairs(BCOL) do lefts[k] = h[3] == "r" and h[2] - wide[k] or h[2] end
+        local at = Book.Columns(lefts, wide, BG.TILE_GAP, 492, 4)
+        local cx = {}
+        for k, h in ipairs(BCOL) do cx[k] = h[3] == "r" and at[k] + wide[k] or at[k] end
+        for i, h in ipairs(BCOL) do v.heads[i]:Set(h[1], cx[i], GT.top + 20, h[3]) end
         for i, r in ipairs(v.rows) do
             local p = places[i]
             local y = GT.top + 46 + (i - 1) * 22
-            local vals = { p.name, p.secs >= 30 and BG.Hours(p.secs) or dash, p.road and dash or tostring(p.held),
-                (not p.road and p.held > 0) and BG.Pct(p.hw / p.held) or dash,
-                p.road and dash or tostring(p.t), p.road and dash or tostring(p.s), tostring(p.f) }
+            local vals = Vals(p)
             for k, c in ipairs(r.cells) do
                 Set(c, vals[k])
                 Book.Color(c, vals[k] == dash and FADED or (k == 4 and BG.RateCol(p.hw / math.max(1, p.held))) or (k == 7 and p.f > 0 and LG.DEATH) or INK)
-                Put(c, BCOL[k][2], y, BCOL[k][3])
+                Put(c, cx[k], y, BCOL[k][3])
             end
             r.rule:SetShown(i < #v.rows)
             Book.Box(r.rule, 104, y + 6, 488, y + 7)

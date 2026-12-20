@@ -419,6 +419,13 @@ TABS_ONLY = tuple(t for t in os.environ.get("WARPATH_TABS", "").split(",") if t)
 # has them (Joe: Me/All/Guild/Allies are on from the start, so each is a page)
 WHO = ("me", "all", "guild", "allies", "everyone")
 WHO_TABS = ("ledger", "battlegrounds", "dungeons")
+WIDEST = r"""local best, pick
+for _, m in ipairs(ns.Battle.Store().matches) do
+    local w = 0
+    for _, k in ipairs({ "kb", "hk", "d", "dmg", "heal" }) do w = w + #tostring(m[k] or "") end
+    if not best or w > best then best, pick = w, m end
+end
+if pick then ns.ChronBattle.state.pick.AB = pick.at end"""
 # the Arathi tally's own tabs (ChronBattleAB TABS)
 TALLIES = ("basin", "bases", "win", "times", "people")
 
@@ -432,6 +439,11 @@ def views(wow, preview, full=False):
             yield name
             continue
         for i, who in enumerate(WHO, 1):
+            # the chosen match: the one with the widest figures, not whichever
+            # is newest on the day the test runs (raid7 on the PC: a 10-blow
+            # match's "10" ran into HONOUR KILLS; the sandbox's newest had 6)
+            if name.startswith("battlegrounds"):
+                wow.run(WIDEST)
             wow.run(f"ns.Chron.who = {i} ns.Chron.whoAt = nil ns.Chron.Render()")
             if name.startswith("battlegrounds") and wow.eval(f"ns.ChronBattle.Pages()[{name.split()[1]}].key == 'ABT'"):
                 for t in TALLIES:
