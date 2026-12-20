@@ -265,11 +265,69 @@ end
 ---------------------------------------------------------------------------
 -- Where the card goes
 ---------------------------------------------------------------------------
+-- A box's rect where it ends up: a box still sliding in (HudBoxes.lua) is
+-- measured at its place, not where the slide has it now (raid6: the card
+-- went by a box mid-slide and landed on the war table).
 local function ScreenRect(f)
-    if ns.Boxes and ns.Boxes.Rect then return ns.Boxes.Rect(f) end
-    local l, t, r, b = f:GetLeft(), f:GetTop(), f:GetRight(), f:GetBottom()
-    if l and t and r and b then return { l, t, r, b } end
+    local r
+    if ns.Boxes and ns.Boxes.Rect then r = ns.Boxes.Rect(f)
+    else
+        local l, t, rr, b = f:GetLeft(), f:GetTop(), f:GetRight(), f:GetBottom()
+        if l and t and rr and b then r = { l, t, rr, b } end
+    end
+    if r and ns.Boxes and ns.Boxes.SlideDx then
+        local dx = ns.Boxes.SlideDx(f) * ((ns.Boxes.K and ns.Boxes.K(f)) or 1)
+        if dx ~= 0 then r = { r[1] - dx, r[2], r[3] - dx, r[4] } end
+    end
+    return r
 end
+
+-- Every HUD box up now, but `skip` (the tour's own card and tag go in as
+-- they're placed).
+T.BOXES = { "WarpathHUD", "WarpathMugCounter", "WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathSightings",
+    "WarpathGrudgeSight", "WarpathMugOffer", "WarpathMugArrive", "WarpathTourTag" }
+local function Taken(skip)
+    local out = {}
+    for _, n in ipairs(T.BOXES) do
+        local f = _G[n]
+        if f and f ~= skip and f:IsShown() then
+            local r = ScreenRect(f)
+            if r then out[#out + 1] = r end
+        end
+    end
+    return out
+end
+T.Taken = Taken
+
+local function Hits(x, top, w, h, rects)
+    for _, r in ipairs(rects) do
+        if x < r[3] + T.GAP and x + w + T.GAP > r[1] and top > r[4] - T.GAP and top - h - T.GAP < r[2] then return r end
+    end
+end
+
+-- Clear of every box: step right (or left) past whatever it lands on; if a
+-- side runs off the screen, the other side; failing both, under everything.
+local function Clear(f, x, top, right)
+    local w, h = f:GetWidth(), f:GetHeight()
+    local sw = UIParent:GetWidth() or 1920
+    local rects = Taken(f)
+    for _, side in ipairs({ right, not right }) do
+        local cx = x
+        if side ~= right then cx = right and (x - 2 * T.GAP - w) or (x + 2 * T.GAP + w) end
+        for _ = 1, #rects + 1 do
+            local r = Hits(cx, top, w, h, rects)
+            if not r then
+                if cx >= 0 and cx + w <= sw then return cx, top, side end
+                break
+            end
+            cx = side and (r[3] + T.GAP) or (r[1] - T.GAP - w)
+        end
+    end
+    local low = top
+    for _, r in ipairs(rects) do low = math.min(low, r[4] - T.GAP) end
+    return x, low, right
+end
+T.Clear = Clear
 
 local function Put(f, x, top)   -- f's top-left, in screen units
     local k = (ns.Boxes and ns.Boxes.K(f)) or 1
@@ -291,8 +349,10 @@ local function Beside(f, box, top)
     local right = r[3] + T.GAP + w <= sw
     local x = right and (r[3] + T.GAP) or (r[1] - T.GAP - w)
     local y = top or ((r[2] + r[4]) / 2 + h / 2)
+    local side
+    x, y, side = Clear(f, x, y, right)
     Put(f, x, y)
-    Point(f, right and "left" or "right")
+    Point(f, side and "left" or "right")
 end
 
 local function Place(i)
@@ -306,7 +366,8 @@ local function Place(i)
         tag:Show()
         local tr = ScreenRect(tag)
         if tr then
-            Put(card, tr[1], tr[4] - 8)
+            local x, y = Clear(card, tr[1], tr[4] - 8, true)
+            Put(card, x, y)
             Point(card, nil)
         end
         return
@@ -415,6 +476,17 @@ local function Show(i)
     PutUp(i)
     card:Show()
     Place(i)
+    -- a box that comes a moment later (the mug lands first): placed again once it's up
+    if run.wait then run.wait:Cancel() run.wait = nil end
+    local later = T.STEPS[i].box()
+    if later and not later:IsShown() and C_Timer and C_Timer.NewTicker then
+        local tries = 0
+        run.wait = C_Timer.NewTicker(0.1, function(tk)
+            tries = tries + 1
+            if not run or run.step ~= i or run.paused or tries > 40 then tk:Cancel() return end
+            if later:IsShown() then tk:Cancel() if run.wait == tk then run.wait = nil end Place(i) end
+        end)
+    end
     local box = T.STEPS[i].box()
     if box and box ~= _G.WarpathBigText then Flash(box, T.STEPS[i].explicit and 3 or 1) end
 end

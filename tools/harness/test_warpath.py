@@ -13456,6 +13456,91 @@ class WarTableTour(unittest.TestCase):
         wow.run("SlashCmdList.WARPATH('tour')")
         self.assertEqual(wow.eval("ns.Tour.Step()"), 0)
 
+    # -- the card stays clear of every box (raid6, Joe 05:39Z Dec 20: "Tour overlaps") --
+    def rects(self, wow):
+        """Give the war table and the column a layout, as the client would: the
+        boxes' own rects follow a slide under way (SlideDx), as on screen."""
+        wow.run("""
+            function __Box(f, l, t, w, h)
+                if not f then return end
+                local function dx() return ns.Boxes.SlideDx(f) * ns.Boxes.K(f) end
+                f.GetLeft = function() return l + dx() end
+                f.GetRight = function() return l + w + dx() end
+                f.GetTop = function() return t end
+                f.GetBottom = function() return t - h end
+            end
+            __Box(WarpathHUD, 20, 900, 210, 152)
+            __Box(WarpathSightings, 20, 745, 210, 84)
+            __Box(WarpathGrudgeOffer, 20, 745, 210, 84)
+            __Box(WarpathAllyAsk, 20, 745, 210, 84)
+            __Box(WarpathMugOffer, 20, 745, 210, 84)
+            __Box(WarpathMugArrive, 20, 745, 210, 84)
+            __Box(WarpathGrudgeSight, 20, 745, 210, 84)
+            __Box(WarpathMugCounter, 20, 947, 210, 44)
+        """)
+
+    def card(self, wow):
+        p = wow.eval("{ WarpathTourCard:GetPoint(1) }")
+        x, top = p[4], p[5]
+        return x, top, x + wow.eval("WarpathTourCard:GetWidth()"), top - wow.eval("WarpathTourCard:GetHeight()")
+
+    def test_the_card_goes_by_where_a_sliding_box_ends_up(self):
+        wow = self.boot()
+        wow.run("ns.Boxes.SLIDE_T = 0.3")
+        self.start(wow)
+        self.next(wow)
+        wow.run("ns.Tour.Next() ns.Tour.Next()")   # step 3: enemies nearby, still sliding in
+        self.rects(wow)
+        wow.run("__Box(WarpathSightings, 20, 500, 210, 84)")   # dragged well below the table: only the slide is in play
+        self.assertEqual(wow.eval("ns.Tour.Step()"), 3)
+        self.assertEqual(wow.eval("WarpathSightings.phase"), "in")
+        wow.run("ns.Tour.Show(3)")
+        l, t, r, b = self.card(wow)
+        self.assertGreaterEqual(l, 230 + 14, "the card sits right of the box's place, not where the slide has it now")
+
+    def test_the_card_never_covers_a_box_on_any_step(self):
+        wow = self.boot()
+        self.start(wow)
+        self.next(wow)
+        for i in range(1, T_STEPS + 1):
+            self.rects(wow)
+            wow.run(f"ns.Tour.Show({i})")
+            l, t, r, b = self.card(wow)
+            for n in ("WarpathHUD", "WarpathSightings", "WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathMugOffer",
+                      "WarpathMugArrive", "WarpathGrudgeSight", "WarpathMugCounter"):
+                if not wow.eval(f"{n} ~= nil and {n}:IsShown()"):
+                    continue
+                bl, bt, br, bb = (wow.eval(f"{n}:Get{e}()") for e in ("Left", "Top", "Right", "Bottom"))
+                hit = l < br and r > bl and t > bb and b < bt
+                self.assertFalse(hit, f"step {i}: the card covers {n}")
+
+    def test_the_card_moves_on_past_a_box_in_its_way(self):
+        wow = self.boot()
+        self.start(wow)
+        self.next(wow)
+        self.rects(wow)
+        # a box the player dragged right beside the table, where the card would go
+        wow.run("""local f = CreateFrame("Frame", "WarpathMugCounter", UIParent)   -- a counter dragged beside the table
+            f.IsShown = function() return true end __Box(f, 240, 760, 210, 84)
+            ns.Tour.Show(3)""")
+        l, t, r, b = self.card(wow)
+        self.assertGreaterEqual(l, 450 + 14)
+
+    def test_a_box_that_comes_later_gets_the_card_after_it(self):
+        wow = self.boot()
+        self.start(wow)
+        self.next(wow)
+        wow.run("ns.Tour.Show(6) ns.Tour.Next()")   # 7: a mug for you, which lands first
+        self.assertEqual(wow.eval("ns.Tour.Step()"), 7)
+        self.rects(wow)
+        wow.run("__PLACED = 0 local p = WarpathTourCard.SetPoint WarpathTourCard.SetPoint = function(...) __PLACED = __PLACED + 1 return p(...) end")
+        wow.run("local fl = WarpathMugFly for i = 1, 40 do if fl and fl:IsShown() and fl:GetScript('OnUpdate') then fl:GetScript('OnUpdate')(fl, 0.1) end end")
+        wow.advance(0.5)
+        self.assertTrue(wow.eval("WarpathMugArrive:IsShown()"))
+        self.assertGreater(wow.eval("__PLACED"), 0, "placed again once the arrival is up")
+        l, t, r, b = self.card(wow)
+        self.assertGreaterEqual(l, 230 + 14)
+
     def test_a_hidden_war_table_comes_back_hidden(self):
         wow = self.boot()
         wow.run("WarpathHUD:Hide()")
