@@ -505,6 +505,7 @@ end
 
 local drag   -- the drag under way: { leader, members, pinned }
 local function DragStart(name, b)
+    if ns.Boxes and ns.Boxes.IsLocked and ns.Boxes.IsLocked() then return end
     if b.loose and name ~= "main" then
         if HeldInFight(name) then return end
         b.moving = true
@@ -610,9 +611,24 @@ local function Build()
     F.main = M
     F.blocks = {}
     Draggable("main", M)
-    M:SetScript("OnMouseUp", function(_, button)
+    M:SetScript("OnMouseUp", function(self, button)
         if button == "RightButton" then
-            -- its call buttons can't be taken away mid-fight
+            if ns.Boxes and ns.Boxes.HUDMenu then
+                ns.Boxes.HUDMenu(self, {
+                    ctx = "bg", label = "Battleground HUD", chronLabel = "Open Chronicle (Battlegrounds)",
+                    openChronicle = function() if ns.Chronicle then ns.Chronicle.Open(false, "bg") end end,
+                    onCollapse = function() H.Relayout() end,
+                    onHide = function()
+                        if InCombatLockdown and InCombatLockdown() then
+                            if ns.Print then ns.Print("The HUD can be hidden once this fight ends.") end
+                            return
+                        end
+                        H.hiddenFor = H.match or true
+                        F:Hide()
+                    end,
+                })
+                return
+            end
             if InCombatLockdown and InCombatLockdown() then
                 if ns.Print then ns.Print("The HUD can be hidden once this fight ends.") end
                 return
@@ -628,6 +644,21 @@ local function Build()
     M.crest:SetPoint("TOPRIGHT", -8, -8)
     M.title = Str(M, "GameFontNormal")
     M.title:SetPoint("TOPLEFT", 12, -10)
+    if ns.Gesture and ns.Gesture.AttachPip then ns.Gesture.AttachPip(M, M.title, 6) end
+    if ns.Boxes and ns.Boxes.AttachChrome then
+        ns.Boxes.AttachChrome(M, {
+            ctx = "bg", label = "Battleground HUD", crest = M.crest,
+            onCollapse = function() H.Relayout() end,
+            onHide = function()
+                if InCombatLockdown and InCombatLockdown() then
+                    if ns.Print then ns.Print("The HUD can be hidden once this fight ends.") end
+                    return
+                end
+                H.hiddenFor = H.match or true
+                F:Hide()
+            end,
+        })
+    end
     M.lead = Str(M, "GameFontHighlight")
     M.when = Str(M, "GameFontNormalLarge")
     M.ends = Str(M)

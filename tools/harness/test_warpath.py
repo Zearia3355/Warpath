@@ -11976,21 +11976,31 @@ class HudAlerts(unittest.TestCase):
         a = self.plate(wow, "Foe1")
         b = self.plate(wow, "Foe2")
         self.assertEqual(wow.eval("WarpathSightings.title:GetText()"), "2 enemies nearby")
-        self.gone(wow, a)   # the event fires while the plate is still listed
+        self.gone(wow, a)   # enters 25 s grace decay, sorted below live Foe2
+        self.assertEqual(wow.eval("WarpathSightings.title:GetText()"), "2 enemies nearby")
+        self.assertIn("Foe2", self.rows(wow)[0])
+        self.assertFalse(wow.eval("ns.HudTest.Live()['Foe1-Dawnmere'].inView"))
+        wow.advance(26)
+        self.tick(wow)
         self.assertEqual(wow.eval("WarpathSightings.title:GetText()"), "1 enemy nearby")
         self.assertIn("Foe2", self.rows(wow)[0])
         self.gone(wow, b)
+        wow.advance(26)
+        self.tick(wow)
         self.assertFalse(wow.eval("WarpathSightings:IsShown()"))
         self.assertEqual(self.border(wow), self.GOLD)
         self.assertIn("No enemies nearby", wow.eval("WarpathHUD.rows[6]:GetText()"))
 
     def test_the_tick_drops_whoever_the_game_stops_showing(self):
-        # no event says a mouseover ended or someone died: the quick tick does
+        # no event says a mouseover ended (25 s grace) or someone died (immediate prune)
         wow = self.boot()
         wow.run('__U.mouseover = { name = "Sneak" }')
         wow.fire("UPDATE_MOUSEOVER_UNIT")
         self.assertIn("Sneak", self.rows(wow)[0])
         wow.run("__U.mouseover = nil")
+        self.tick(wow)
+        self.assertTrue(wow.eval("WarpathSightings:IsShown()"), "retained during 25 s grace")
+        wow.advance(26)
         self.tick(wow)
         self.assertFalse(wow.eval("WarpathSightings:IsShown()"))
         u = self.plate(wow, "Foe1")
@@ -12101,6 +12111,9 @@ class HudAlerts(unittest.TestCase):
         wow = self.boot()
         u = self.plate(wow, "Foe1")
         self.gone(wow, u)
+        self.assertEqual(self.macro(wow, 1), "/targetexact Foe1-Dawnmere", "still clickable during 25 s grace")
+        wow.advance(26)
+        self.tick(wow)
         self.assertEqual(self.macro(wow, 1), "")
         self.assertFalse(self.btn_shown(wow, 1))
 
@@ -12122,7 +12135,8 @@ class HudAlerts(unittest.TestCase):
         self.tick(wow)
         self.assertIsNone(wow.eval("__H.blocked"))
         r = self.rows(wow)
-        self.assertEqual(r[0], "")
+        self.assertIn("Foe1", r[0], "Foe1 stays dimmed on its own row during 25 s grace")
+        self.assertFalse(wow.eval("ns.HudTest.Live()['Foe1-Dawnmere'].inView"))
         self.assertIn("Foe2", r[1])
         self.assertIn("Foe3", r[2])
         self.assertIn("+1 more", r[3])
@@ -12537,6 +12551,8 @@ class HudBoxes(unittest.TestCase):
         """Joe 05:49Z Dec 20: "How is the top wildcats here?" (one mug, one mate)."""
         wow = self.boot()
         self.counter(wow)
+        wow.run("""ns.Mugs.Pairs = function() return { a = { n = "Thokk", c = "WARRIOR", r = 2 }, b = { n = "Zara", c = "MAGE", r = 1 } } end
+            ns.Gesture.CounterRefresh()""")
         self.assertIn("top: ", wow.eval("WarpathMugCounter.top:GetText()"))
         wow.run("""ns.Mugs.Pairs = function() return { a = { n = "Wildcats", c = "DRUID", r = 1 } } end
             ns.Gesture.CounterRefresh()""")
@@ -12547,11 +12563,13 @@ class HudBoxes(unittest.TestCase):
     def test_the_pip_hover_names_your_mates(self):
         wow = self.boot()
         self.counter(wow)
-        wow.run("__TIP = {} GameTooltip.AddLine = function(_, t) __TIP[#__TIP + 1] = t end "
-                "GameTooltip.AddDoubleLine = function(_, l, r) __TIP[#__TIP + 1] = l .. '=' .. r end "
-                "WarpathMugPip:GetScript('OnEnter')(WarpathMugPip)")
-        self.assertEqual(wow.eval("__TIP[1]"), "Mugs raised, all time")
-        self.assertIn("Thokk", wow.eval("__TIP[2]"))
+        wow.run("""ns.Mugs.Pairs = function() return { a = { n = "Thokk Ironhide", c = "WARRIOR", r = 3 } } end
+            __TIP = {} GameTooltip.AddLine = function(_, t) __TIP[#__TIP + 1] = t end
+            GameTooltip.AddDoubleLine = function(_, l, r) __TIP[#__TIP + 1] = l .. '=' .. r end
+            WarpathMugPip:GetScript('OnEnter')(WarpathMugPip)""")
+        tip = "\n".join(wow.eval(f"__TIP[{i}]") for i in range(1, wow.eval("#__TIP") + 1))
+        self.assertIn("Mugs received, all time", tip)
+        self.assertIn("Thokk", tip)
 
     def test_a_mug_sent_with_the_table_up_opens_no_strip(self):
         wow = self.boot()
@@ -12644,12 +12662,14 @@ class CentreMessages(unittest.TestCase):
 
     def test_friendly_lines_spring_with_mugs(self):
         wow = self.boot()
+        # 3.10.3: mug offers/arrivals no longer fire Overlay.Cue; Overlay.FRIENDLY itself still supports mugs + spring
         wow.run("ns.Gesture.Offer({ name = 'Thokk', class = 'WARRIOR' }, 'for a level', 1)")
+        self.assertEqual(self.cues(wow), [], "mugs retired the green center cue")
+        self.assertTrue(wow.eval("WarpathMugOffer:IsShown()"))
+        wow.run("ns.Overlay.Cue(ns.Overlay.Tone({ title = 'Ally notice', sub = 'test', mugs = true }, ns.Overlay.FRIENDLY))")
         c = self.cues(wow)
-        self.assertTrue(c and c[-1].startswith("Raise a mug?|"), c)
-        self.assertNotIn("war table", c[-1])
+        self.assertTrue(c and c[-1].startswith("Ally notice|"), c)
         self.assertTrue(wow.eval("__CUES[#__CUES].mugs == true and __CUES[#__CUES].spring == true"))
-        self.assertTrue(wow.eval("WarpathMugOffer:IsShown()"), "the cue adds to the box, never replaces it")
 
     def test_an_honorable_kill_is_a_centre_message_not_a_raid_warning(self):
         wow = self.boot()
@@ -12921,8 +12941,8 @@ class WarTableTour(unittest.TestCase):
         words = wow.eval("WarpathTourTag.small:GetText() .. ' ' .. WarpathTourTag.big:GetText()")
         self.assertIn("THIS IS YOUR", words)
         self.assertIn("WAR TABLE", words)
-        self.assertEqual(wow.eval("WarpathHUD.title:GetText()") if wow.eval("WarpathHUD.title ~= nil") else "Warpath", "Warpath",
-                         "the table keeps its title (Joe hasn't decided on a rename)")
+        self.assertEqual(wow.eval("WarpathHUD.title:GetText()") if wow.eval("WarpathHUD.title ~= nil") else "War Table", "War Table",
+                         "3.10.3: War Table title")
 
     def test_samples_are_inert_and_leave_nothing_behind(self):
         wow = self.boot()

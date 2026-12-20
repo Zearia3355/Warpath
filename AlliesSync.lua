@@ -300,11 +300,12 @@ function AS.LiveShare(kind, mapID, x, y, extra, session, num)
 end
 
 -- 3.10: a mug (Mugs.lua), body "M|r|..." or "M|n|...", to one ally character
--- online. Live, like a kill: it goes before catch-up.
+-- online. Live, like a kill: it goes before catch-up and is exempt from the
+-- in-instance send freeze (still respecting Lockdown()).
 function AS.Mug(p, to, body)
-    if not On() or not (p and p.st == "ok" and p.key) or type(body) ~= "string" or #body > 160 then return false end
+    if not (A() and A().On()) or not (p and p.st == "ok" and p.key) or type(body) ~= "string" or #body > 160 then return false end
     if A().Lockdown() then return false end
-    return A().Whisper(to, Head(p) .. body, false, "AM") and true or false
+    return A().Whisper(to, Head(p) .. body, false, "AM", true) and true or false
 end
 
 ---------------------------------------------------------------------------
@@ -360,8 +361,15 @@ end
 
 local partial = {}
 function AS.OnMessage(text, sender, p)
-    if not On() then return end
     local kind, rest = text:match("^%d|W|%w+|(%u)|(.*)$")
+    if kind == "M" then
+        if not (A() and A().On()) then return end
+        stats.got = stats.got + 1
+        -- 3.10: a mug raised to you, or a note that offers one (Mugs.lua); allowed inside instances
+        if #rest <= 160 and ns.Mugs then ns.Mugs.OnMessage("M|" .. rest, sender, "ALLY") else stats.dropped = stats.dropped + 1 end
+        return
+    end
+    if not On() then return end
     if not kind then stats.dropped = stats.dropped + 1 return end
     stats.got = stats.got + 1
     local k = Key(sender)
@@ -403,9 +411,6 @@ function AS.OnMessage(text, sender, p)
         end
     elseif kind == "U" then
         if ns.DgShare then ns.DgShare.FromAlly(rest, sender) end
-    elseif kind == "M" then
-        -- 3.10: a mug raised to you, or a note that offers one (Mugs.lua)
-        if #rest <= 160 and ns.Mugs then ns.Mugs.OnMessage("M|" .. rest, sender, "ALLY") else stats.dropped = stats.dropped + 1 end
     else
         stats.dropped = stats.dropped + 1
     end

@@ -243,8 +243,8 @@ class Travel(unittest.TestCase):
         self.assertEqual(counts(b, "lvl")["got"], 1)
         self.assertEqual(a.eval("ns.db.mugs.pairs.rowena.g"), 1)
         self.assertEqual(b.eval("ns.db.mugs.pairs.ann.r"), 1)
-        # the receipt, kept on the campaign
-        self.assertEqual(a.eval(f"ns.db.campaign.mugs[{lua_str(ROW)}].n"), 1)
+        # received-only counting: sending does not bump db.campaign.mugs
+        self.assertIsNone(a.eval(f"ns.db.campaign.mugs[{lua_str(ROW)}]"))
         # raised back: one only
         click(b, "WarpathMugArrive.back")
         click(b, "WarpathMugArrive.back")
@@ -254,7 +254,7 @@ class Travel(unittest.TestCase):
         land(a)
         self.assertEqual(len([r for r in g.sent(sender=ROW, channel="WHISPER") if r[3].startswith(b"1|M|r")]), 1)
         self.assertIn("One back from", a.eval("WarpathMugArrive.why:GetText()"))   # reason-a: "Cheers!" / "One back from X"
-        self.assertEqual(a.eval(f"ns.db.campaign.mugs[{lua_str(ROW)}].n"), 2)
+        self.assertEqual(a.eval(f"ns.db.campaign.mugs[{lua_str(ROW)}].n"), 1, "received back bumps campaign count once")
 
     def test_a_stranger_cant_send_one(self):
         g, (a, c) = net(ANN, CID)   # different guilds, not grouped, not allies
@@ -567,27 +567,31 @@ class Scan(unittest.TestCase):
         self.assertIn("Won Arathi Basin with", offer_line(a))
 
     def test_the_counter_is_an_overall_total(self):
-        """Joe 23:24Z: the counter by the war table counts every mug, both
-        ways, ever; it comes back at login even in a new campaign. 3.11: its
-        own strip on top of the table (Joe 23:44Z, C): "N mugs" + the top mate."""
+        """Received-only counting (3.10.3): sending adds +0 to the displayed
+        total; receiving mugs adds +1 each and persists across campaigns and
+        characters via WarpathGlobal.mugChars."""
         a = self.a
         a.run(f"ns.Gesture.Raise({{ name = {lua_str(ROW)}, class = 'DRUID' }}, nil, false, 1, 'duel', '')")
-        a.run(f"ns.Gesture.Raise({{ name = {lua_str(CID)}, class = 'MAGE' }}, nil, false, 1, 'duel', '')")
+        self.assertEqual(a.eval("ns.Mugs.Total()"), 0, "sending alone adds +0")
+        a.run(f"ns.Mugs.Record({{ name = {lua_str(ROW)}, class = 'DRUID' }}, 'duel', 'got') ns.Gesture.Keep({{ name = {lua_str(ROW)}, class = 'DRUID' }})")
+        a.run(f"ns.Mugs.Record({{ name = {lua_str(CID)}, class = 'MAGE' }}, 'duel', 'got') ns.Gesture.Keep({{ name = {lua_str(CID)}, class = 'MAGE' }})")
         self.assertEqual(a.eval("ns.Gesture.counter.n:GetText()"), "2 mugs")
         a.run("ns.db.campaign.mugs = {} ns.Gesture.pip:Hide() ns.Rebind()")   # a new campaign, a reload
         a.advance(2)
-        self.assertTrue(a.eval("ns.Gesture.pip:IsShown()"))   # 3.10.2: back by the table's title
+        self.assertTrue(a.eval("ns.Gesture.pip:IsShown()"))
         self.assertEqual(a.eval("ns.Gesture.pip.n:GetText()"), "2")
         self.assertEqual(a.eval("ns.Gesture.counter.n:GetText()"), "2 mugs")
-        a.run(f"ns.Gesture.Raise({{ name = {lua_str(ROW)}, class = 'DRUID' }}, nil, false, 1, 'duel', '')")
+        a.run(f"ns.Mugs.Record({{ name = {lua_str(ROW)}, class = 'DRUID' }}, 'duel', 'got') ns.Gesture.Keep({{ name = {lua_str(ROW)}, class = 'DRUID' }})")
         self.assertEqual(a.eval("ns.Gesture.counter.n:GetText()"), "3 mugs")
         a.run("__H.tip = {} GameTooltip.AddLine = function(_, t) __H.tip[#__H.tip + 1] = t end "
               "GameTooltip.AddDoubleLine = function(_, l, r) __H.tip[#__H.tip + 1] = l .. '=' .. r end "
               "ns.Gesture.counter:GetScript('OnEnter')(ns.Gesture.counter)")
         tip = [a.H.tip[i] for i in range(1, len(a.H.tip) + 1)]
-        self.assertEqual(tip[0], "Mugs raised, all time")
-        self.assertEqual(tip[1:3], ["|cffff7c0aRowena Ashby|r=2", "|cff68ccefCid Roe|r=1"])
+        self.assertEqual(tip[0], "Mugs received, all time")
+        self.assertIn("This character: 3 · All characters: 3", tip)
         self.assertIn("This campaign: 1", tip)
+        self.assertIn("|cffff7c0aRowena Ashby|r=2", tip)
+        self.assertIn("|cff68ccefCid Roe|r=1", tip)
 
 
 class Sounds(unittest.TestCase):
@@ -606,15 +610,15 @@ class Sounds(unittest.TestCase):
         moment(a, "duel")
         a.advance(2)
         self.drive(a, "WarpathMugOffer", 0.6)
-        self.assertEqual(self.played(a), [kit(a, "PUT_DOWN_GEMS", 1204)], "the offer's thunk")
+        self.assertEqual(self.played(a), [], "3.10.3: offers are visually and audibly quieter")
         a.run("__H.sounds = {}")
         click(a, "WarpathMugOffer.no")
         self.drive(a, "WarpathMugOffer", 1)
         self.assertEqual(self.played(a), [], "Not now and the slide-out are silent")
         for tier, want in ((1, kit(b, "PICK_UP_GEMS", 1221)), (2, kit(b, "PUT_DOWN_GEMS", 1204)), (3, 567567)):
-            b.run("__H.sounds = {}")
+            b.run("if WarpathMugArrive then WarpathMugArrive:Hide() end __H.sounds = {}")
             b.run(f"ns.Gesture.Arrive({{ name = {lua_str(ANN)}, class = 'WARRIOR' }}, 'for a toast', false, {tier})")
-            self.drive(b, "WarpathMugFly", 3.2)
+            self.drive(b, "WarpathMugFly", 1.8)
             self.assertEqual(self.played(b), [want], tier)
 
     def test_nothing_with_sound_off(self):

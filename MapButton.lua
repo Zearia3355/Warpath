@@ -47,7 +47,9 @@ local function Menu(owner, title, items)
         MenuUtil.CreateContextMenu(owner, function(_, root)
             root:CreateTitle(title)
             for _, it in ipairs(items) do
-                if it.checked then
+                if it.sep then
+                    if root.CreateDivider then root:CreateDivider() end
+                elseif it.checked then
                     root:CreateCheckbox(it.text, it.checked, it.func)
                 else
                     root:CreateButton(it.text, it.func)
@@ -65,17 +67,21 @@ local function Menu(owner, title, items)
             head.text, head.isTitle, head.notCheckable = dropTitle, true, true
             UIDropDownMenu_AddButton(head, level)
             for _, it in ipairs(dropItems) do
-                local info = UIDropDownMenu_CreateInfo()
-                info.text = it.text
-                if it.checked then
-                    info.checked = it.checked()
-                    info.isNotRadio = true
-                    info.keepShownOnClick = true
+                if it.sep then
+                    if UIDropDownMenu_AddSeparator then UIDropDownMenu_AddSeparator(level) end
                 else
-                    info.notCheckable = true
+                    local info = UIDropDownMenu_CreateInfo()
+                    info.text = it.text
+                    if it.checked then
+                        info.checked = it.checked()
+                        info.isNotRadio = true
+                        info.keepShownOnClick = true
+                    else
+                        info.notCheckable = true
+                    end
+                    info.func = function() it.func() end
+                    UIDropDownMenu_AddButton(info, level)
                 end
-                info.func = function() it.func() end
-                UIDropDownMenu_AddButton(info, level)
             end
         end, "MENU")
     end

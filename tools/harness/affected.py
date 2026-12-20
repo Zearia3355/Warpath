@@ -74,7 +74,8 @@ MAP = [
     (r"^(Replay|ReplayDraw|ReplayHud|ReplayPlan)\.lua$|^Art/replay/", "Boot", "",
      ["test_replay.py", "test_replay_plan.py", "mutate_replay.py", "mutate_replay_plan.py"]),
     (r"^Hud\.lua$|^Linger\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour " + MAPS, "", []),
-    (r"^HudBoxes\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour", "", ["test_mugs.py"]),
+    (r"^HudBoxes\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour", "", ["test_mugs.py", "test_hud_revamp.py"]),
+    (r"^HudInstance\.lua$", "Boot HudBoxes", "", ["test_hud_revamp.py"]),
     # 3.10.2: the war table tour
     (r"^Tour\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour", "", ["test_mugs.py"]),
     # 3.9.0: the Dungeons tab and its lore, Deeds and its sharing, the Atlas and My Travels

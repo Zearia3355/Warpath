@@ -305,10 +305,10 @@ end
 A.Lockdown = Lockdown
 
 -- Whisper one message to a name, exactly "First Last". Nothing inside an
--- instance or during chat lockdown (dropped, counted); live goes before
--- catch-up, both behind every guild message.
-local function Whisper(name, msg, bulk, tag)
-    if not On() or S.inInstance or Lockdown() then stats.dropped = stats.dropped + 1 return false end
+-- instance (unless allowInside, used for ally mugs) or during chat lockdown
+-- (dropped, counted); live goes before catch-up, both behind every guild message.
+local function Whisper(name, msg, bulk, tag, allowInside)
+    if not On() or (S.inInstance and not allowInside) or Lockdown() then stats.dropped = stats.dropped + 1 return false end
     local W = ns.Wire
     return W.Send(msg, "WHISPER", name, W.ALLY, nil, tag or (bulk and "AB" or "AJ"))
 end

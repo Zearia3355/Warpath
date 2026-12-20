@@ -45,10 +45,183 @@ B.HINT = "Drag to move this box"
 B.SIZE_HINT = "Ctrl + mouse wheel to resize"
 B.MIN, B.MAX, B.STEP = 0.7, 2.0, 0.1
 
-local db
-ns.OnBind(function() db = ns.db end)
+local db, gdb, cfg
+ns.OnBind(function() db, gdb, cfg = ns.db, ns.gdb, ns.cfg end)
+
+if ns.C and ns.C.CFG_DEFAULTS then
+    for k, v in pairs({ dgHud = true, raidHud = true, hudLocked = false }) do
+        if ns.C.CFG_DEFAULTS[k] == nil then ns.C.CFG_DEFAULTS[k] = v end
+    end
+end
 
 local reg, order = {}, {}   -- name -> { f, secure }; registration order
+local reminded = {}         -- ctx -> true once hide reminder printed
+
+-- Active primary overlay (War Table, Dungeon, Raid, BG), or nil when hidden.
+function B.ActiveHUD()
+    for _, name in ipairs({ "WarpathDungeonHUD", "WarpathRaidHUD", "WarpathBattleHUD", "WarpathHUD" }) do
+        local f = _G[name]
+        if f and f.IsShown and f:IsShown() then return f end
+    end
+    if S.hud and S.hud:IsShown() then return S.hud end
+    return nil
+end
+ns.ActiveHUD = B.ActiveHUD
+
+function B.IsLocked()
+    return (ns.cfg and ns.cfg.hudLocked == true) or false
+end
+
+function B.Collapsed(ctx)
+    if not (db and type(db.hudCollapsed) == "table" and ctx) then return false end
+    return db.hudCollapsed[ctx] == true
+end
+
+function B.SetCollapsed(ctx, on)
+    if not (db and ctx) then return end
+    if type(db.hudCollapsed) ~= "table" then db.hudCollapsed = {} end
+    db.hudCollapsed[ctx] = on and true or nil
+end
+
+function B.ToggleActiveHUD()
+    local c = ns.cfg
+    if not c then return end
+    local ok, inside, kind = pcall(IsInInstance or function() return false, "none" end)
+    if ok and inside == true and kind == "party" then
+        c.dgHud = (c.dgHud == false) and true or false
+        if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
+    elseif ok and inside == true and kind == "raid" then
+        c.raidHud = (c.raidHud == false) and true or false
+        if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
+    elseif ok and inside == true and (kind == "pvp" or kind == "arena") then
+        c.bgHud = (c.bgHud == false) and true or false
+        if ns.HudBattle and ns.HudBattle.Relayout then ns.HudBattle.Relayout() end
+    else
+        c.hudShown = not c.hudShown
+        if S.hud then S.hud:SetShown(c.hudShown and not S.inInstance) end
+        if ns.UpdateHUD then ns.UpdateHUD() end
+    end
+end
+ns.ToggleActiveHUD = B.ToggleActiveHUD
+
+-- Standardized right-click context menu for any primary overlay.
+function B.HUDMenu(owner, opts)
+    if not (ns.Menu and opts) then return false end
+    local c = ns.cfg
+    local items = {}
+    if opts.openChronicle then
+        items[#items + 1] = { text = opts.chronLabel or "Open Chronicle", func = opts.openChronicle }
+    end
+    if opts.onCollapse then
+        items[#items + 1] = { text = B.Collapsed(opts.ctx) and "Expand" or "Collapse", func = function()
+            B.SetCollapsed(opts.ctx, not B.Collapsed(opts.ctx))
+            opts.onCollapse()
+        end }
+    end
+    if opts.onHide then
+        items[#items + 1] = { text = "Hide " .. (opts.label or "Overlay"), func = function()
+            opts.onHide()
+            if opts.ctx and not reminded[opts.ctx] and ns.Print then
+                reminded[opts.ctx] = true
+                ns.Print((opts.label or "Overlay") .. " hidden. Shift-click the minimap button or type /wpath hud to bring it back.")
+            end
+        end }
+    end
+    items[#items + 1] = { sep = true }
+    items[#items + 1] = { text = "Lock HUD positions",
+        checked = function() return c and c.hudLocked == true or false end,
+        func = function()
+            if c then c.hudLocked = not c.hudLocked end
+            if ns.Boxes and ns.Boxes.Relayout then ns.Boxes.Relayout() end
+        end }
+    items[#items + 1] = { text = "Reset box positions & sizes", func = function() B.Reset() end }
+    if opts.ctx == "world" and ns.Tour and ns.Tour.Start then
+        items[#items + 1] = { text = "Replay War Table tour", func = function() ns.Tour.Start() end }
+    end
+    items[#items + 1] = { text = "Settings", func = function() if ns.Dispatch then ns.Dispatch("setup") end end }
+    return ns.Menu(owner, opts.label or "Warpath", items)
+end
+
+-- Hover-only header chrome (collapse/expand + hide buttons fading over 0.15 s).
+function B.AttachChrome(f, opts)
+    if not (f and opts) then return end
+    local col = CreateFrame("Button", nil, f)
+    col:SetSize(14, 14)
+    col:SetPoint("TOPRIGHT", -24, -7)
+    col:SetFrameLevel((f:GetFrameLevel() or 1) + 10)
+    col.tx = col:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    col.tx:SetPoint("CENTER")
+    col.tx:SetTextColor(1, 0.82, 0)
+    col:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    col:SetAlpha(0)
+    col:SetScript("OnClick", function()
+        B.SetCollapsed(opts.ctx, not B.Collapsed(opts.ctx))
+        if opts.onCollapse then opts.onCollapse() end
+    end)
+    col:SetScript("OnEnter", function(self)
+        f.chromeHover = true
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(B.Collapsed(opts.ctx) and "Expand" or "Collapse", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    col:SetScript("OnLeave", function()
+        f.chromeHover = false
+        GameTooltip_Hide()
+    end)
+
+    local cls = CreateFrame("Button", nil, f)
+    cls:SetSize(14, 14)
+    cls:SetPoint("TOPRIGHT", -8, -7)
+    cls:SetFrameLevel((f:GetFrameLevel() or 1) + 10)
+    cls.tx = cls:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    cls.tx:SetPoint("CENTER")
+    cls.tx:SetText("×")
+    cls.tx:SetTextColor(0.85, 0.72, 0.35)
+    cls:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    cls:SetAlpha(0)
+    cls:SetScript("OnClick", function()
+        if opts.onHide then opts.onHide() end
+        if opts.ctx and not reminded[opts.ctx] and ns.Print then
+            reminded[opts.ctx] = true
+            ns.Print((opts.label or "Overlay") .. " hidden. Shift-click the minimap button or type /wpath hud to bring it back.")
+        end
+    end)
+    cls:SetScript("OnEnter", function(self)
+        f.chromeHover = true
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Hide " .. (opts.label or "Overlay"), 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    cls:SetScript("OnLeave", function()
+        f.chromeHover = false
+        GameTooltip_Hide()
+    end)
+
+    local function UpdateGlyph()
+        col.tx:SetText(B.Collapsed(opts.ctx) and "▸" or "▾")
+    end
+    UpdateGlyph()
+
+    local alpha = 0
+    local fade = CreateFrame("Frame", nil, f)
+    fade:SetScript("OnUpdate", function(_, el)
+        local hideInCombat = B.IsLocked() and InCombatLockdown and InCombatLockdown()
+        local want = (not hideInCombat and (f.chromeHover or (f.IsMouseOver and f:IsMouseOver()))) and 1 or 0
+        if math.abs(alpha - want) < 0.01 then
+            alpha = want
+            col:SetAlpha(alpha)
+            cls:SetAlpha(alpha)
+            if opts.crest and opts.crest.SetAlpha then opts.crest:SetAlpha(1 - 0.65 * alpha) end
+            return
+        end
+        local step = el / 0.15
+        if want > alpha then alpha = math.min(1, alpha + step) else alpha = math.max(0, alpha - step) end
+        col:SetAlpha(alpha)
+        cls:SetAlpha(alpha)
+        if opts.crest and opts.crest.SetAlpha then opts.crest:SetAlpha(1 - 0.65 * alpha) end
+    end)
+    f.collapseBtn, f.hideBtn, f.UpdateChromeGlyph = col, cls, UpdateGlyph
+end
 
 local function Saved()
     if not db then return {} end
@@ -175,6 +348,8 @@ B.Rect = Rect
 -- boxes, but none hanging from it (they move with it).
 local function Candidates(f)
     local out = {}
+    local active = B.ActiveHUD()
+    if active and active ~= f and Name(active) then out[Name(active)] = Rect(active) end
     if S.hud and S.hud:IsShown() then out.WarpathHUD = Rect(S.hud) end
     for _, n in ipairs(order) do
         local o = reg[n].f
@@ -195,6 +370,7 @@ function B.Relayout()
     if ns.SightRefresh then ns.SightRefresh() end
     if ns.Gesture and ns.Gesture.Redock then ns.Gesture.Redock() end
     if ns.Gesture and ns.Gesture.CounterRefresh then ns.Gesture.CounterRefresh() end
+    if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
 end
 
 -- Where a dropped box goes: snapped to a box, back in the column, or free.
@@ -241,6 +417,7 @@ function B.Flash(f)
 end
 
 function B.Locked(f)
+    if B.IsLocked() then return true end
     local n = Name(f)
     return n and reg[n] and reg[n].secure and InCombatLockdown and InCombatLockdown() and true or false
 end
@@ -277,7 +454,7 @@ local HOVER = { 1, 0.92, 0.45, 1 }
 local hovered   -- the box under the mouse (it takes the wheel while Ctrl is down)
 local function WheelFor(f)
     if f and f.EnableMouseWheel then
-        f:EnableMouseWheel((IsControlKeyDown and IsControlKeyDown()) and true or false)
+        f:EnableMouseWheel((not B.IsLocked() and IsControlKeyDown and IsControlKeyDown()) and true or false)
     end
 end
 local function Enter(f)
@@ -381,7 +558,7 @@ end
 
 -- the wheel turned over a box: only with Ctrl held (else it isn't ours)
 function B.Wheel(f, delta)
-    if not (IsControlKeyDown and IsControlKeyDown()) then return end
+    if B.IsLocked() or not (IsControlKeyDown and IsControlKeyDown()) then return end
     local now = f == S.hud and (f:GetScale() or 1) or B.Size(f)
     B.SetSize(f, now + (delta > 0 and B.STEP or -B.STEP))
 end

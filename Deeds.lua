@@ -310,6 +310,7 @@ local function CloseRun()
     end
     -- guildmates and allies hear of it once you're out (DgShare.lua)
     if r.kind == "run" and ns.DgShare then ns.DgShare.Announce(5) end
+    if ns.Mugs and ns.Mugs.ScanSoon then ns.Mugs.ScanSoon() end
     -- the run's deed was written at the door; fill it in now
     local deed
     for i = #db.deeds, 1, -1 do
@@ -446,6 +447,7 @@ local function OnDrop(encounterID, key)
     if not ok or type(drop) ~= "table" or Secret(drop) then return end
     if not drop.winner and not drop.allPassed then return end   -- still rolling
     Remember(tag)
+    if ns.Mugs and ns.Mugs.ScanSoon then ns.Mugs.ScanSoon() end
     -- every drop of the run, for the dungeon's page: who won it, on what
     local w = type(drop.winner) == "table" and drop.winner or nil
     local function Boss()
@@ -700,7 +702,16 @@ local HANDLERS = {
         if not run then return end
         Fought()
         name = Str(name)
-        if name then run.pull = run.pull or {} run.pull[name] = time() end
+        if name then
+            run.pull = run.pull or {}
+            run.pull[name] = time()
+            run.pulls = run.pulls or {}
+            local pr = run.pulls[name] or { n = 0 }
+            pr.n = (pr.n or 0) + 1
+            run.pulls[name] = pr
+            run.activePull = { id = (not Secret(id)) and id or nil, name = name, start = time(), n = pr.n }
+            if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
+        end
     end,
     ENCOUNTER_END = function(id, name, _, _, success)
         if not run or Secret(success) then return end
@@ -708,16 +719,26 @@ local HANDLERS = {
         if not name then return end
         local pulled = run.pull and run.pull[name]
         if run.pull then run.pull[name] = nil end
+        run.activePull = nil
         -- a fight that ends without a kill: a wipe on that boss
         if success ~= 1 then
             run.wipes = (run.wipes or 0) + 1
             run.wiped = run.wiped or {}
             run.wiped[name] = (run.wiped[name] or 0) + 1
+            if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
             return
         end
+        local dur = pulled and math.max(0, time() - pulled) or nil
         local list = run.bosses
-        list[#list + 1] = { name = name, t = time(), enc = (not Secret(id)) and id or nil,
-            dur = pulled and time() - pulled or nil }
+        list[#list + 1] = { name = name, t = time(), enc = (not Secret(id)) and id or nil, dur = dur }
+        local isBest = false
+        if dur and dur > 0 then
+            run.pulls = run.pulls or {}
+            local pr = run.pulls[name] or { n = 1 }
+            pr.cleared = true
+            if not pr.best or dur < pr.best then pr.best = dur isBest = true end
+            run.pulls[name] = pr
+        end
         if not run.out then run.go = run.go or pulled or time() end
         -- an end boss: the run is a clear, and over once you leave (a wing's
         -- end that leads on to another part stays open: DungeonLore.IsEnd)
@@ -731,6 +752,11 @@ local HANDLERS = {
         local party = Mates()
         if #party > 0 then run.party = party end
         Deed({ k = "boss", z = run.z, dg = run.id, name = name, enc = (not Secret(id)) and id or nil })
+        if ns.HudInstance then
+            if ns.HudInstance.OnBossKill then pcall(ns.HudInstance.OnBossKill, name, dur, isBest) end
+            if ns.HudInstance.Refresh then pcall(ns.HudInstance.Refresh) end
+        end
+        if ns.Mugs and ns.Mugs.ScanSoon then ns.Mugs.ScanSoon() end
     end,
     PARTY_KILL = function()
         if run then run.kills = run.kills + 1 Fought() end
@@ -801,6 +827,36 @@ function Deeds.Average(kind)
     local R = Rec()
     local b = R and R.rolls[kind]
     if b and b.n > 0 then return b.sum / b.n end
+end
+
+-- Read-only snapshot of the active dungeon or raid run (for HudInstance.lua).
+function Deeds.Live()
+    if not run then return nil end
+    local R = Rec()
+    local d = R and R.dg and R.dg[run.id] or nil
+    local DL = ns.DungeonLore
+    local lore = DL and DL.BY and DL.BY[run.id] or nil
+    return {
+        id = run.id,
+        name = run.name,
+        diff = run.diff,
+        t = run.t,
+        go = run.go,
+        fight = run.fight,
+        elapsed = run.go and math.max(0, time() - run.go) or 0,
+        best = (d and not d.bestOld) and d.best or nil,
+        bestOld = d and d.bestOld or nil,
+        bfast = d and d.bfast or {},
+        bosses = run.bosses or {},
+        bossList = lore and lore.bosses or nil,
+        wipes = run.wipes or 0,
+        deaths = run.deaths or 0,
+        kills = run.kills or 0,
+        gold = (run.gold or 0) + (run.goods or 0),
+        rolls = run.rolls,
+        activePull = run.activePull,
+        pulls = run.pulls or {},
+    }
 end
 
 -- for tests

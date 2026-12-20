@@ -13,6 +13,14 @@ ns.OnBind(function() db, gdb, cfg = ns.db, ns.gdb, ns.cfg end)
 local Grudge = {}
 local alerted = {}      -- full -> GetTime() of the last sighting alert
 local live = {}         -- full -> { full, short, class, mapID, x, y, t } recent sightings, for the map
+local forgiven = {}     -- Plain(full) -> { full, record, at } session restore buffer
+
+local function DeepCopy(v)
+    if type(v) ~= "table" then return v end
+    local out = {}
+    for k, x in pairs(v) do out[k] = DeepCopy(x) end
+    return out
+end
 
 local function Short(full) return (full:gsub("%-.*$", "")) end
 Grudge.Short = Short
@@ -121,6 +129,15 @@ function Grudge.Add(full, class, how)
         Print("you already hold a grudge against " .. ns.DisplayName(key) .. ".")
         return r
     end
+    local saved = forgiven[Plain(full)]
+    if saved then
+        forgiven[Plain(full)] = nil
+        Grudge.TakeOffer(full)
+        gdb.kos[saved.full] = DeepCopy(saved.record)
+        Print(("Restored your grudge against %s (history kept)."):format(ns.DisplayName(saved.full)))
+        Grudge.Changed()
+        return gdb.kos[saved.full]
+    end
     full = UnitForm(full)
     local offer = Grudge.TakeOffer(full)
     local seen = Grudge.Company(full)
@@ -154,10 +171,16 @@ function Grudge.Forgive(full)
         Print("no grudge against " .. ns.DisplayName(full) .. " to forgive.")
         return
     end
+    forgiven[Plain(key)] = { full = key, record = DeepCopy(gdb.kos[key]), at = GetTime and GetTime() or 0 }
     gdb.kos[key] = nil
     live[key] = nil
-    Print("you forgive " .. ns.DisplayName(key) .. ". Their name is struck off.")
+    Print(("You forgive %s. Click the skull again (or /warpath grudge %s) to restore their record."):format(
+        ns.DisplayName(key), ns.DisplayName(key)))
     Grudge.Changed()
+end
+
+function Grudge.WasForgiven(full)
+    return full and forgiven[Plain(full)] ~= nil or false
 end
 
 function Grudge.SetNote(full, note)

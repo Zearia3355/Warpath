@@ -334,6 +334,9 @@ local function Drop(item, why)
     if item.done then pcall(item.done, false, why) end
 end
 
+local MUG_TAGS = { MG = true, MN = true, AM = true }
+local function IsMug(item) return item ~= nil and MUG_TAGS[item.tag] == true end
+
 function Wire.Send(msg, channel, target, prio, done, tag)
     prio = prio or Wire.NORMAL
     local item = { msg = msg, channel = channel, target = target, prio = prio, done = done, tag = tag, tries = 0,
@@ -350,9 +353,13 @@ function Wire.Send(msg, channel, target, prio, done, tag)
         q = q[key]
     end
     if #q >= Wire.CAP[prio] then Drop(item, "queue full") return false end
-    if prio == Wire.ALLY and tag == "AL" then -- an ally's live kill goes before their catch-up
+    if prio == Wire.ALLY and tag == "AM" then -- an ally's mug goes first in the ally queue
         local at = 1
-        while q[at] and q[at].tag == "AL" do at = at + 1 end
+        while q[at] and q[at].tag == "AM" do at = at + 1 end
+        table.insert(q, at, item)
+    elseif prio == Wire.ALLY and tag == "AL" then -- an ally's live kill goes before their catch-up
+        local at = 1
+        while q[at] and (q[at].tag == "AM" or q[at].tag == "AL") do at = at + 1 end
         table.insert(q, at, item)
     else
         q[#q + 1] = item
@@ -443,22 +450,39 @@ function Wire.EnterInstance()
     return n + (Wire.DropTag("AS", "entered an instance") or 0) -- 3.9.0: allies' sightings
 end
 
--- The next list to send from: live, then normal, then bulk recipients in
--- turn (only while RESERVE of the burst is left for live).
-local function Next()
-    if queues[1][1] then return queues[1] end
-    if queues[2][1] then return queues[2] end
+local function FirstMug(list)
+    for i, item in ipairs(list) do
+        if IsMug(item) then return list, i end
+    end
+end
+
+-- The next list (and item index) to send from: live, then normal, then ally
+-- live mugs (AM), then (while RESERVE of the burst is left for live) ally
+-- live kills (AL), bulk recipients in turn, and remaining ally messages.
+-- Inside an instance, only mug-tagged items (MG, MN, AM) dispatch.
+local function Next(mugOnly)
+    if mugOnly then
+        local list, idx = FirstMug(queues[1])
+        if list then return list, idx end
+        list, idx = FirstMug(queues[2])
+        if list then return list, idx end
+        return FirstMug(queues[4])
+    end
+    if queues[1][1] then return queues[1], 1 end
+    if queues[2][1] then return queues[2], 1 end
+    if queues[4][1] and queues[4][1].tag == "AM" then return queues[4], 1 end
     if tokens < 1 + Wire.RESERVE then return end
+    if queues[4][1] and queues[4][1].tag == "AL" then return queues[4], 1 end
     local bulk = queues[3]
     while #order > 0 do
         turn = turn % #order + 1
         local key = order[turn]
-        if bulk[key] and bulk[key][1] then return bulk[key] end
+        if bulk[key] and bulk[key][1] then return bulk[key], 1 end
         bulk[key] = nil
         table.remove(order, turn)
         turn = turn - 1
     end
-    if queues[4][1] then return queues[4] end
+    if queues[4][1] then return queues[4], 1 end
 end
 
 -- The client's answer: "sent", "retry" or a reason to give up.
@@ -481,15 +505,19 @@ end
 local THROTTLE = { [3] = true, [8] = true, [11] = true } -- the client's rate or lockdown: everyone waits
 local function AlliesOn() return ns.Allies ~= nil and ns.Allies.On() end
 function Wire.Pump()
-    if not cfg or not (cfg.share or AlliesOn()) then
-        local a, b, c = Wire.Counts()
-        if a + b + c > 0 then Wire.Clear("sharing off") end
-        return
+    if not cfg then return end
+    local shareOn, alliesOn, mugOn = cfg.share, AlliesOn(), cfg.mugOn ~= false
+    if not mugOn and Wire.Pending() > 0 then
+        Remove(function(item) return IsMug(item) end, "mugs off")
     end
-    if not cfg.share and Wire.Pending() > #queues[4] then -- guild sharing off, allies on: the guild's go
-        Remove(function(item) return not item.ally end, "sharing off")
+    if not shareOn and Wire.Pending() > 0 then
+        Remove(function(item) return not item.ally and not IsMug(item) end, "sharing off")
     end
-    if S.inInstance or Wire.held then return end
+    if not alliesOn and #queues[4] > 0 then
+        Remove(function(item) return item.ally and not IsMug(item) end, "allies off")
+    end
+    if not (shareOn or alliesOn or mugOn) then return end
+    if Wire.held then return end
     local now = GetTime()
     tokens = math.min(Wire.BURST, tokens + (now - (filled or now)) * Wire.RATE)
     filled = now
@@ -497,9 +525,9 @@ function Wire.Pump()
     -- No check for chat lockdown first: whether Forever refuses sends during
     -- it is what phase 0 finds out; if it does, it answers 11 and we wait.
     while tokens >= 1 do
-        local list = Next()
+        local list, idx = Next(S.inInstance)
         if not list then return end
-        local item = list[1]
+        local item = list[idx]
         local r = Attempt(item)
         if item.ally and ns.Allies then ns.Allies.Tried(item, r) end
         if r == "retry" and item.ally and not THROTTLE[item.code] then
@@ -507,12 +535,12 @@ function Wire.Pump()
         elseif r == "retry" then
             item.tries = item.tries + 1
             local most = item.ally and 3 or Wire.MAX_TRIES
-            if item.tries >= most then table.remove(list, 1) Drop(item, "refused too often") end
+            if item.tries >= most then table.remove(list, idx) Drop(item, "refused too often") end
             pause = math.min(Wire.MAX_PAUSE, pause > 0 and pause * 2 or 1)
             pauseUntil = now + pause
             return
         end
-        table.remove(list, 1)
+        table.remove(list, idx)
         if r == "sent" then
             pause = 0
             Wire.stats.sent = Wire.stats.sent + 1

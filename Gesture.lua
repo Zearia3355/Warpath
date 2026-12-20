@@ -1,28 +1,11 @@
 -- Warpath: Gesture
--- 3.10, the first player-to-player gesture: raise a mug to a companion
--- (Joe 21:50Z Dec 18 picked sketch B with C: "more reasons for B to occur";
--- round 3 approved 22:52Z). This file draws it; Mugs.lua decides when, to
--- whom, sends it and keeps the counts.
+-- 3.10 / 3.10.3: raise a mug to a companion — Tight Clink-Off-The-HUD (1.42 s),
+-- multi-mug burst coalescing with chain-clinks (0.78 s), display queue,
+-- hover-pause, received-only global Mug Pip, and quiet offers.
 --
---  * The offer: at a good moment with a companion (a party member,
---    guildmate or ally), a small block drops under the war table for 10 s:
---    "<name> reached 60!" [Raise a mug]. Ignore it and it goes. Out of
---    combat only; in dungeons and battlegrounds only at the end.
---  * Raising plays the game's own emote at them (/toast, or /drink on
---    Forever, which has no /toast; players nearby see it), and sends the
---    gesture by whisper (Mugs.Send), so only Warpath users see the mug
---    arrive. Typing /toast at a companion does the same (Warpath registers
---    /toast where the client has none).
---  * The arrival: the mug slides in from the screen's right edge to the war
---    table and clinks against it; a block under the table says who, and why
---    ("for the run in Lower Blackrock Spire"), with [Raise back] for 20 s.
---  * The counter (3.11): a strip on top of the war table, every mug ever,
---    both ways; its hover lists who you raised mugs with (this campaign's
---    kept on the campaign, db.campaign.mugs). Per-pair records and the stat
---    keeper's counts are Mugs.lua's.
---
--- Style guide 6b: tooltip face, gold edge, game fonts, grey for the small
--- print; modular blocks joined under the war table.
+-- Style guide 6b: dark tooltip face (0.05, 0.03, 0.02, 0.85), thin gold edge
+-- (1, 0.82, 0, 0.9), Blizzard game fonts, grey (0.63) secondary text, warm
+-- amber/gold highlights (no neon green, never lighten toward white).
 local ADDON, ns = ...
 local S = ns.S
 
@@ -30,24 +13,24 @@ local G = {}
 ns.Gesture = G
 local ART = "Interface\\AddOns\\" .. ADDON .. "\\Art\\hud\\"
 local W, OFFER_H, ARRIVE_H = 210, 90, 76
--- Joe 05:31Z Dec 19 ("make mug more obvious. bigger. A route"): the block's mug
--- is 36 units (was 24), and the arrival leads with the reason (sketch A).
-local ICON, TX = 36, 52   -- the mug's size; where the words start, right of it
+local ICON, TX = 36, 52
 G.ICON = ICON
-local OFFER_FOR, ARRIVE_FOR = 10, 20
+local OFFER_FOR, ARRIVE_FOR = 10, 15
 local GREY = { 0.63, 0.63, 0.63 }
+local OFFER_EDGE = { 0.78, 0.64, 0.28, 0.85 }
+local ARRIVE_EDGE = { 1.00, 0.82, 0.00, 0.90 }
+local AMBER_FLASH = { 1.00, 0.78, 0.22, 1.00 }
+local SOUND_GAP = 2.0
+G.MAX_QUEUE = 5
+G.TIP_ROWS = 5
 
--- Sounds (Joe picked C "Quiet clink" 23:02Z Dec 18; sound engineer's
--- sound/mug-gesture/HANDOFF.md): one per arrival, nothing on cheers, the
--- glide, Not now or the time-out. Kits through ns.UISound; the keg is a file
--- id, played the same way behind the Play sounds setting. Ids unverified on
--- Forever until Joe hears them; a missing one stays silent.
+-- Sounds (quiet clink; keg is a file id behind cfg.sound).
 ns.SOUNDS = ns.SOUNDS or {}
 ns.SOUNDS.mug = {
     offer = { "PUT_DOWN_GEMS", 1204 },
     { "PICK_UP_GEMS", 1221 },        -- one mug lands
     { "PUT_DOWN_GEMS", 1204 },       -- two mugs
-    { file = 567567 },               -- a keg (sound/interface/pickup/putdownwoodlarge.ogg)
+    { file = 567567 },               -- a keg
 }
 local function Play(s)
     if not (s and ns.cfg and ns.cfg.sound) then return end
@@ -59,14 +42,6 @@ local function Play(s)
 end
 G.Play = Play
 
--- The moments that offer a mug, their ranks and limits: Mugs.lua (the stat
--- keeper's list, stat-keeper/mug-moments/MOMENTS.md). The moment's kind and
--- detail travel with the mug, and the receiver words the reason.
-
--- The stat keeper's counts (Joe 22:15Z), and three "Not now"s in a row on
--- one moment mute it for the session (Mugs.Answered).
--- What the Raise button does, in the offer's hover: the emote the client has
--- (Forever has no /toast; Mugs.EmoteToken picks /drink there)
 function G.EmoteWords()
     local t = ns.Mugs and ns.Mugs.EmoteToken and ns.Mugs.EmoteToken() or "TOAST"
     if t == "TOAST" then return "Your character raises a toast (/toast)" end
@@ -80,18 +55,117 @@ function G.Count(kind, what)
     if what == "raised" or what == "declined" then M.Answered(kind, what) else M.Count(kind, what) end
 end
 
-local function Block(name, h)
+local function FirstName(name)
+    return (name and (name:match("^%s*(%S+)") or name)) or "?"
+end
+
+local function Inked(name, class)
+    local r, g, b = 1, 0.82, 0
+    if class and ns.ClassColor then r, g, b = ns.ClassColor(class) end
+    return ("|cff%02x%02x%02x%s|r"):format(r * 255, g * 255, b * 255, name)
+end
+
+local function Ago(t)
+    if type(t) ~= "number" then return "" end
+    local d = math.max(0, time() - t)
+    if d < 60 then return "just now" end
+    if d < 3600 then return math.floor(d / 60) .. "m ago" end
+    if d < 86400 then return math.floor(d / 3600) .. "h ago" end
+    return math.floor(d / 86400) .. "d ago"
+end
+
+-- Active primary overlay (War Table, Dungeon, Raid, BG), or nil when hidden.
+local function ActiveHUD()
+    if ns.ActiveHUD then return ns.ActiveHUD() end
+    return (S.hud and S.hud:IsShown()) and S.hud or nil
+end
+
+-- Restore a frame's border colour through the right rule after a flash.
+local function RestoreBorder(f)
+    if not (f and f.SetBackdropBorderColor) then return end
+    if f == S.hud and ns.SightRefresh then
+        ns.SightRefresh()
+    elseif f == G.offer then
+        f:SetBackdropBorderColor(unpack(OFFER_EDGE))
+    elseif f.DefaultBorder then
+        f:DefaultBorder()
+    else
+        f:SetBackdropBorderColor(unpack(ARRIVE_EDGE))
+    end
+end
+
+-- Physical horizontal nudge (left then spring back) without touching saved coords.
+local nudges = {}
+local nudgeFrame
+local function StepNudges(el)
+    for f, st in pairs(nudges) do
+        st.t = st.t + el
+        local dur = st.dur or 0.22
+        if f.dragging or (st.base and not f:IsShown()) then
+            if st.base and not f.dragging then
+                f:ClearAllPoints()
+                f:SetPoint(st.base[1], st.base[2], st.base[3], st.base[4] or 0, st.base[5] or 0)
+            end
+            RestoreBorder(f)
+            nudges[f] = nil
+        elseif st.t >= dur then
+            if st.base then
+                f:ClearAllPoints()
+                f:SetPoint(st.base[1], st.base[2], st.base[3], st.base[4] or 0, st.base[5] or 0)
+            end
+            if f.SetScale and st.scale0 then f:SetScale(st.scale0) end
+            RestoreBorder(f)
+            nudges[f] = nil
+        else
+            local u = st.t / dur
+            local damp = (1 - u) * (1 - u)
+            local dx = -st.dist * math.cos(u * math.pi * 2.2) * damp
+            if st.base then
+                f:ClearAllPoints()
+                f:SetPoint(st.base[1], st.base[2], st.base[3], (st.base[4] or 0) + dx, st.base[5] or 0)
+            end
+            if st.pop and f.SetScale and st.scale0 then
+                f:SetScale(st.scale0 * (1 + (st.pop - 1) * math.sin(math.pi * math.min(1, u * 1.4)) * (1 - u)))
+            end
+        end
+    end
+    if not next(nudges) and nudgeFrame then nudgeFrame:Hide() end
+end
+
+local function Nudge(f, dist, pop)
+    if not f or f.dragging or f.phase == "in" or f.phase == "out" then return end
+    if InCombatLockdown and InCombatLockdown() and f:IsProtected() then return end
+    local existing = nudges[f]
+    local base = existing and existing.base or nil
+    if not base and f.GetPoint then
+        local p, rel, rp, x, y = f:GetPoint(1)
+        if p then base = { p, rel, rp, x or 0, y or 0 } end
+    end
+    local scale0 = existing and existing.scale0 or (f.GetScale and f:GetScale() or 1)
+    nudges[f] = { t = 0, dur = 0.24, dist = dist or 3, pop = pop, base = base, scale0 = scale0 }
+    if f.SetBackdropBorderColor then f:SetBackdropBorderColor(unpack(AMBER_FLASH)) end
+    if not nudgeFrame then
+        nudgeFrame = CreateFrame("Frame")
+        nudgeFrame:SetScript("OnUpdate", function(_, el) StepNudges(el) end)
+    end
+    nudgeFrame:Show()
+end
+
+---------------------------------------------------------------------------
+-- Shared card builder & docking
+---------------------------------------------------------------------------
+local function Block(name, h, edge)
     local f = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
     f:SetSize(W, h)
-    f:SetClampedToScreen(true)   -- never past the screen's edge, whatever the war table's place
+    f:SetClampedToScreen(true)
     f:SetBackdrop({
         bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
         tile = true, tileSize = 16, edgeSize = 16,
         insets = { left = 4, right = 4, top = 4, bottom = 4 },
     })
-    f:SetBackdropColor(0.05, 0.03, 0.02, 0.85)
-    f:SetBackdropBorderColor(1, 0.82, 0, 0.9)
+    f:SetBackdropColor(0.05, 0.03, 0.02, 0.90)
+    f:SetBackdropBorderColor(unpack(edge or ARRIVE_EDGE))
     f.icon = f:CreateTexture(nil, "ARTWORK")
     f.icon:SetTexture(ART .. "mug")
     f.icon:SetSize(ICON, ICON)
@@ -105,61 +179,45 @@ local function Block(name, h)
         return fs
     end
     f.Text = Text
-    -- the time left, a thin gold line along the foot (as B2's)
     f.bar = f:CreateTexture(nil, "ARTWORK")
-    f.bar:SetColorTexture(1, 0.82, 0, 0.8)
-    f.bar:SetHeight(2)               -- Joe 22:40Z: show when it goes (line + seconds)
+    f.bar:SetColorTexture(AMBER_FLASH[1], AMBER_FLASH[2], AMBER_FLASH[3], 0.85)
+    f.bar:SetHeight(2)
     f.bar:SetPoint("BOTTOMLEFT", 8, 5)
     f.count = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     f.count:SetPoint("TOPRIGHT", -10, -11)
     f.count:SetTextColor(unpack(GREY))
     f:Hide()
-    if ns.Boxes then ns.Boxes.Register(f) end   -- 3.11: drags on its own (HudBoxes.lua)
+    if ns.Boxes then ns.Boxes.Register(f) end
     return f
 end
 
 local function Button(f, label, w, point, x)
     local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    b:SetSize(w or 112, 20)  -- the grudge offer's widths (112 / 74), so the column lines up
+    b:SetSize(w or 112, 20)
     b:SetPoint(point or "BOTTOMRIGHT", x or -10, 9)
     b:SetText(label)
     return b
 end
 
--- 3.10.2 fix (Joe 00:52Z Dec 20, "the mug messages get cut off"): a line
--- never ends in "...". The two-line cap cut 42 of the 126 moment lines in
--- the client's Friz with a 12-letter name (and the grey "Two mugs from"
--- line, which didn't wrap at all). Every line now wraps in full and the
--- block grows to hold it; two lines look as round 3 did.
-local LINE, SMALL_LINE = 16, 12   -- a line's pitch at 14 and at the small print's 10
+local LINE, SMALL_LINE = 16, 12
 local function Lines(fs)
     local n = fs.GetNumLines and fs:GetNumLines()
     if type(n) == "number" and n >= 1 then return n end
-    local h = fs:GetStringHeight() or 0   -- no GetNumLines: count by height
+    local h = fs:GetStringHeight() or 0
     return math.max(1, math.floor((h + 4) / LINE + 0.5))
 end
 G.Lines = Lines
 
-local function Inked(name, class)
-    local r, g, b = 1, 0.82, 0
-    if class then r, g, b = ns.ClassColor(class) end
-    return ("|cff%02x%02x%02x%s|r"):format(r * 255, g * 255, b * 255, name)
-end
-
--- Joined under the lowest block of the war table's column (offer, ally
--- request, sightings), over the table when there's no room.
--- 3.11: a block you moved goes to its own spot instead (HudBoxes.lua), and
--- with the table hidden (a dungeon, a raid) the column starts at the
--- table's top, under the mug counter.
 local function Dock(f)
     local Bx = ns.Boxes
     if Bx and Bx.Place(f) then return end
-    local hudShown = S.hud and S.hud:IsShown()
-    -- 3.10.2: boxes can be sized, so edges are compared in screen units
+    local anchor = ActiveHUD()
+    local fallback = S.hud
+    local ref = anchor or fallback
+    if not ref then return end
     local function K(x) return Bx and Bx.K(x) or 1 end
     local function Edge(x, v) return v and v * K(x) end
-    local low, lowB = S.hud, S.hud and Edge(S.hud, hudShown and S.hud:GetBottom() or S.hud:GetTop())
-    -- the arrival goes under the offer, never the other way round (no loop)
+    local low, lowB = ref, Edge(ref, anchor and ref:GetBottom() or ref:GetTop())
     for _, n in ipairs({ "WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathSightings", "WarpathMugOffer" }) do
         local b = _G[n]
         if b and b ~= f and b:IsShown() and not (f:GetName() == "WarpathMugOffer" and n == "WarpathMugOffer")
@@ -170,105 +228,96 @@ local function Dock(f)
     end
     local k = K(f)
     f:ClearAllPoints()
-    if low == S.hud and not hudShown then
-        f:SetPoint("TOPLEFT", S.hud, "TOPLEFT", 0, 0)
+    if low == ref and not anchor then
+        f:SetPoint("TOPLEFT", ref, "TOPLEFT", 0, 0)
     elseif lowB and lowB < f:GetHeight() * k + 6 then
-        f:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3 / k)
+        f:SetPoint("BOTTOMLEFT", ref, "TOPLEFT", 0, 3 / k)
     else
         f:SetPoint("TOPLEFT", low, "BOTTOMLEFT", 0, -3 / k)
     end
 end
 
--- Round 3 (Joe 22:40Z): every block comes in with some fun and leaves the
--- same way. In: it slides in from 120 units left of its place (fading in) to under
--- the war table (0.35 s, a small overshoot), its mug thunks into the icon
--- (1.7x to 1x, a small clink) and the edge flashes gold once. Then a
--- countdown (seconds at the top right + the draining line). Out (time up,
--- or answered): it slides back out to the left, fading (0.3 s).
-local IN, OUT = 0.35, 0.30
+local IN_T, OUT_T, GLIDE_DX = 0.24, 0.25, 26
 local function Place(f, dx)
+    if not f.home then return end
     local p, rel, rp, x, y = unpack(f.home)
     f:ClearAllPoints()
-    f:SetPoint(p, rel, rp, x + dx, y)
+    f:SetPoint(p, rel, rp, (x or 0) + dx, y or 0)
 end
 
--- 3.10.1 fix (Joe 22:57Z Dec 19, the welcome mug "off screen"): a block
--- docked under one that slides out went out with it, and stayed there (a
--- hidden frame keeps its place), half off the screen's left edge. When a
--- block leaves, the other one is pinned where it stands, level with the war
--- table's left edge; once the block is gone, the column closes up (Redock).
--- 3.11: any box snapped to the leaving one (HudBoxes.lua) is pinned where it
--- stands too, and goes back to its spot once the block has gone.
 local UNHOOK = { "WarpathMugOffer", "WarpathMugArrive", "WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathGrudgeSight", "WarpathMugCounter", "WarpathSightings" }
 local function Unhook(f)
-    local hud, top = S.hud, S.hud and S.hud:GetTop()
+    local hud = ActiveHUD() or S.hud
+    local top = hud and hud:GetTop()
     for _, n in ipairs(UNHOOK) do
         local o = _G[n]
         if o and o ~= f and o:IsShown() and hud and top and select(2, o:GetPoint()) == f then
-            -- 3.10.2: in screen units (boxes can be sized), then in o's own
             local Bx = ns.Boxes
             local ko, kh = Bx and Bx.K(o) or 1, Bx and Bx.K(hud) or 1
             local oTop = (o:GetTop() and o:GetTop() * ko) or top * kh
             local oLeft, hLeft = o:GetLeft(), hud:GetLeft()
             o:ClearAllPoints()
             o:SetPoint("TOPLEFT", hud, "TOPLEFT", (oLeft and hLeft) and (oLeft * ko - hLeft * kh) / ko or 0, (oTop - top * kh) / ko)
-            if o.home then o.home = { o:GetPoint() } end   -- a slide still under way goes on from here
+            if o.home then o.home = { o:GetPoint() } end
         end
     end
 end
+G.Unhook = Unhook
 
-G.Unhook = Unhook   -- 3.10.2: every box slides out now (HudBoxes.lua B.Slide)
-
+local ShowNextQueued -- forward declaration
 local function Leave(f)
     if f.phase == "out" then return end
+    nudges[f] = nil
     f.phase, f.pt = "out", 0
     Unhook(f)
 end
 
-local function Timer(f, secs, onTimeUp, noFlash)
+local function Timer(f, secs, onTimeUp, opts)
+    opts = opts or {}
     f.home = { f:GetPoint() }
-    f.left, f.phase, f.pt = secs, "in", 0
-    local far = -120     -- AD 22:47Z: from just past the table's left edge, fading in (the block stays with its table)
-    Place(f, far)
+    f.left, f.maxLeft, f.phase, f.pt = secs, secs, "in", 0
+    local startDx = opts.glideRight and -GLIDE_DX or -26
+    Place(f, startDx)
     f.count:SetText(secs .. (f.countS or ""))
     f.bar:SetWidth(W - 16)
     f:SetScript("OnUpdate", function(self, el)
         self.pt = self.pt + el
         if self.phase == "in" then
-            local u = math.min(1, self.pt / IN)
+            local u = math.min(1, self.pt / IN_T)
             local e = 1 - (1 - u) ^ 3
-            Place(self, far * (1 - e) + 8 * math.sin(math.pi * u) * (1 - u))   -- a small overshoot
+            local settle = opts.elastic and (5 * math.sin(math.pi * u) * (1 - u)) or 0
+            Place(self, startDx * (1 - e) + settle)
             self:SetAlpha(u)
-            -- the mug thunks into the icon, then a small clink and one gold flash
-            self.icon:SetSize(ICON * (1.7 - 0.7 * e), ICON * (1.7 - 0.7 * e))
             if u >= 1 then
+                Place(self, 0)
+                self:SetAlpha(1)
                 self.phase, self.pt = "wait", 0
-                if not noFlash then   -- the arrival's flash is the table's (AD 22:47Z: one flash at a time)
-                    if G.Clink then G.Clink(self.icon, 40, 4) end
+                if not opts.quiet and not opts.noFlash then
                     Play(ns.SOUNDS.mug.offer)
-                    self:SetBackdropBorderColor(1, 0.84, 0.1, 1)
+                    if G.Clink then G.Clink(self.icon, 36, 4) end
                 end
             end
         elseif self.phase == "wait" then
-            if self.pt > 0.25 then self:SetBackdropBorderColor(1, 0.82, 0, 0.9) end
-            if self.sample then el = 0 end   -- a tour sample holds still (Tour.lua)
+            if self.sample or self.hovered then el = 0 end
             self.left = self.left - el
             self.count:SetText(math.max(1, math.ceil(self.left)) .. (self.countS or ""))
-            self.bar:SetWidth(math.max(1, (W - 16) * self.left / secs))
+            self.bar:SetWidth(math.max(1, (W - 16) * self.left / (self.maxLeft or secs)))
             if self.left <= 0 then
                 if onTimeUp then onTimeUp() end
                 Leave(self)
             end
         else -- out
-            local u = math.min(1, self.pt / OUT)
-            Place(self, far * u * u)
+            local u = math.min(1, self.pt / OUT_T)
+            Place(self, -18 * u * u)
             self:SetAlpha(1 - u)
             if u >= 1 then
-                Place(self, 0)   -- 3.11: a hidden block keeps its own place (boxes snapped to it stay put)
-                self:Hide() self:SetAlpha(1) self:SetScript("OnUpdate", nil)
+                Place(self, 0)
+                self:Hide()
+                self:SetAlpha(1)
+                self:SetScript("OnUpdate", nil)
                 self.phase = nil
-                -- the column closes up, the moved boxes go back to their spots
                 if ns.Boxes then ns.Boxes.Relayout() elseif G.Redock then G.Redock() end
+                if self == G.arrive and ShowNextQueued then ShowNextQueued() end
             end
         end
     end)
@@ -276,261 +325,372 @@ end
 G.Leave = Leave
 
 ---------------------------------------------------------------------------
--- The offer (sender)
+-- Offer (quiet prompt — no flying mug, no HUD nudge, no starburst/foam)
 ---------------------------------------------------------------------------
 local offer
 local function CreateOffer()
-    offer = Block("WarpathMugOffer", OFFER_H)
+    offer = Block("WarpathMugOffer", OFFER_H, OFFER_EDGE)
+    G.offer = offer
     offer.line = offer.Text("GameFontNormal", -9)
-    -- AD 05:37Z: the offer leads with the reason the same way, gold at 14
     do local font, _, flags = GameFontNormal:GetFont() offer.line:SetFont(font, 14, flags) end
-    offer.line:SetWordWrap(true)     -- long reasons take a second line (fit by structure, never shrink)
-    -- 3.10.2: no line cap (it cut long reasons with "..."); the block grows instead
-    -- Joe 22:07Z: a way to say no (it also goes by itself after 10 s)
+    offer.line:SetWordWrap(true)
     offer.raise = Button(offer, "Raise a mug", 112, "BOTTOMLEFT", 10)
     offer.countS = " s"
-    -- the countdown sits under the mug, so the reason keeps the full width
     offer.count:ClearAllPoints()
     offer.count:SetPoint("TOP", offer.icon, "BOTTOM", 0, -1)
     offer.raise:SetScript("OnClick", function()
-        if offer.sample then return end   -- a tour sample: inert
+        if offer.sample then return end
         G.Count(offer.kind, "raised")
         G.Raise(offer.who, offer.why, nil, offer.tier, offer.kind, offer.detail)
         Leave(offer)
     end)
     offer.no = Button(offer, "Not now", 74, "BOTTOMRIGHT", -10)
-    offer.no:SetScript("OnClick", function() if offer.sample then return end G.Count(offer.kind, "declined") Leave(offer) end)
+    offer.no:SetScript("OnClick", function()
+        if offer.sample then return end
+        G.Count(offer.kind, "declined")
+        Leave(offer)
+    end)
     offer:EnableMouse(true)
     offer:SetScript("OnEnter", function(self)
+        self.hovered = true
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Raise a mug to " .. (self.who and self.who.name or "?"), 1, 0.82, 0)
         GameTooltip:AddLine(G.EmoteWords() .. ", and a mug lands on their screen.", 1, 1, 1, true)
-        GameTooltip:AddLine("Not now, or leave it: it goes by itself in 10 s.", 0.63, 0.63, 0.63)
+        GameTooltip:AddLine("Paused while hovering · expires in 10 s.", 0.63, 0.63, 0.63)
         GameTooltip:Show()
     end)
-    offer:SetScript("OnLeave", GameTooltip_Hide)
+    offer:SetScript("OnLeave", function(self)
+        self.hovered = false
+        GameTooltip_Hide()
+    end)
 end
 
--- who: { name, class }; why: the offer's line (Mugs.Words); kind, detail:
--- the moment, sent with the mug. sample: the tour's (Tour.lua): nothing is
--- counted, it holds still, its buttons do nothing, no centre cue.
-local MUG_WORDS = { { "Raise a mug?", "A mug for you" }, { "Raise two mugs?", "Two mugs for you" }, { "Roll out a keg?", "A keg for you" } }
 function G.Offer(who, why, tier, kind, detail, sample)
-    if (InCombatLockdown and InCombatLockdown()) or not S.hud then return end
+    if (InCombatLockdown and InCombatLockdown()) or not (ActiveHUD() or S.hud) then return end
     if not offer then CreateOffer() end
     offer.sample = sample and true or nil
+    offer.hovered = false
     offer.who, offer.why, offer.tier, offer.kind, offer.detail = who, why, tier, kind, detail
     offer.icon:SetTexture(ART .. (G.TIER[tier or 1] or G.TIER[1]).tex)
-    -- the button follows the rung (AD 22:21Z)
+    offer:SetBackdropBorderColor(unpack(OFFER_EDGE))
     offer.raise:SetText(({ "Raise a mug", "Raise two mugs", "Roll out a keg" })[tier or 1] or "Raise a mug")
-    -- the line names them by first name (AD 23:16Z); plain find: a name is not a pattern
-    local first = who.name:match("^%s*(%S+)") or who.name
+    local first = FirstName(who.name)
     local at, to = why:find(first, 1, true)
     offer.line:SetText(at and (why:sub(1, at - 1) .. Inked(first, who.class) .. why:sub(to + 1)) or why)
-    -- the 36-unit mug sets the height; two lines fit beside it, and a longer
-    -- reason makes the block taller (3.10.2), clear of the buttons
     offer:SetHeight(math.max(OFFER_H, 9 + Lines(offer.line) * LINE + 8 + 29))
     offer:Show()
     Dock(offer)
-    if not sample then G.Count(offer.kind, "offered") end   -- stat keeper: does each moment fire? (22:15Z)
-    Timer(offer, OFFER_FOR, function() if not offer.sample then G.Count(offer.kind, "timed out") end end)
+    if not sample then G.Count(offer.kind, "offered") end
+    Timer(offer, OFFER_FOR, function() if not offer.sample then G.Count(offer.kind, "timed out") end end, { quiet = true })
     G.Redock()
-    -- 3.10.2: the centre cue, friendly green with a mug either side (Overlay.lua)
-    local O = ns.Overlay
-    if not sample and O and O.Cue then
-        O.Cue(O.Tone({ title = (MUG_WORDS[tier or 1] or MUG_WORDS[1])[1], sub = why .. O.TABLE, mugs = true }, O.FRIENDLY))
-    end
 end
 
 ---------------------------------------------------------------------------
--- The arrival (receiver) and the clink
+-- Shared Interactive Mug Pip (for War Table, Dungeon, Raid, BG HUDs)
 ---------------------------------------------------------------------------
-local arrive, fly
--- [Raise back], or (3.10.2, Joe 03:31Z Dec 20) a /drink typed at whoever
--- sent the open arrival: one mug back per arrival, then it slides out, as
--- the offer does (round 3: "time up, or answered"). typed: the emote has
--- already played. name: only answer if the arrival is from them.
-function G.AnswerArrival(name, typed)
-    if not (arrive and arrive:IsShown() and arrive.from) or arrive.answered or arrive.isBack or arrive.sample then return false end
+local pips = {}
+G.pips = pips
+
+local function TargetCompanion()
+    if not (UnitExists and UnitIsPlayer and UnitExists("target") and UnitIsPlayer("target")) then return nil end
+    if UnitIsUnit and UnitIsUnit("target", "player") then return nil end
+    local name = (ns.FullName and ns.FullName("target")) or (UnitName and UnitName("target"))
+    if type(name) ~= "string" or name == "" or (ns.Secret and ns.Secret(name)) then return nil end
     local M = ns.Mugs
-    if name and M and M.Key(name) ~= M.Key(arrive.from.name) then return false end
-    arrive.answered = true
-    G.Raise(arrive.from, arrive.reason, true, arrive.tier, arrive.kind, arrive.detail, typed)
-    Leave(arrive)
-    return true
+    if not (M and M.Companion and M.HasWarpath) then return nil end
+    if not (M.Companion(name) and M.HasWarpath(name)) then return nil end
+    local _, cls = UnitClass("target")
+    return { name = (ns.DisplayName and ns.DisplayName(name)) or name, class = type(cls) == "string" and cls or nil }
 end
-local function CreateArrive()
-    arrive = Block("WarpathMugArrive", ARRIVE_H)
-    -- Sketch A (Joe 05:31Z): the reason is the headline, big and bright; who
-    -- sent it is a small grey line under it. The font never shrinks (AD
-    -- 05:23Z); a reason longer than two lines makes the block taller (3.10.2).
-    arrive.line = arrive.Text("GameFontNormal", -9)
-    local font, _, flags = GameFontNormal:GetFont()
-    arrive.line:SetFont(font, 14, flags)
-    arrive.line:SetWordWrap(true)
-    arrive.why = arrive.Text("GameFontHighlightSmall", -27)
-    arrive.why:SetWordWrap(true)   -- 3.10.2: "Two mugs from <long name>" ran past the edge
-    arrive.why:SetTextColor(unpack(GREY))
-    -- the countdown sits on the button row, under the mug
-    arrive.count:ClearAllPoints()
-    arrive.count:SetPoint("BOTTOMLEFT", 12, 14)
-    arrive.back = Button(arrive, "Raise back")
-    -- the full name lives in the hover (the line shows the first name)
-    arrive:EnableMouse(true)
-    arrive:SetScript("OnEnter", function(self)
-        if not self.from then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(Inked(self.from.name, self.from.class))
-        if self.reason and self.reason ~= "" then GameTooltip:AddLine(self.reason, 0.63, 0.63, 0.63) end
-        GameTooltip:AddLine("A mug only Warpath users see. Raise back plays " .. (ns.Mugs and ns.Mugs.EmoteSlash() or "/toast") .. " at them.", 1, 1, 1, true)
-        GameTooltip:Show()
+G.TargetCompanion = TargetCompanion
+
+local function PopPip(p)
+    if not p then return end
+    p.popT = 0
+    if p.t and p.t.SetVertexColor then p.t:SetVertexColor(1, 0.90, 0.35) end
+    p:SetScript("OnUpdate", function(self, el)
+        self.popT = (self.popT or 0) + el
+        local u = math.min(1, self.popT / 0.28)
+        local sc = 1 + 0.38 * math.sin(math.pi * u) * (1 - 0.3 * u)
+        if self.t then self.t:SetSize(16 * sc, 16 * sc) end
+        if u >= 1 then
+            if self.t then
+                self.t:SetSize(16, 16)
+                local who = TargetCompanion()
+                if who and self.t.SetVertexColor then self.t:SetVertexColor(1, 0.85, 0.25)
+                elseif self.t.SetVertexColor then self.t:SetVertexColor(1, 1, 1) end
+            end
+            self:SetScript("OnUpdate", nil)
+        end
     end)
-    arrive:SetScript("OnLeave", GameTooltip_Hide)
-    arrive.countS = " s left"
-    arrive.back:SetScript("OnClick", function() if arrive.sample then return end G.AnswerArrival() end)
-    -- the flying mug and its clink, over everything, clicks pass through
-    fly = CreateFrame("Frame", "WarpathMugFly", UIParent)
-    fly:SetFrameStrata("HIGH")
-    fly:SetSize(56, 56)
-    fly:EnableMouse(false)
-    fly.mug = fly:CreateTexture(nil, "ARTWORK")
-    fly.mug:SetAllPoints()
-    fly.mug:SetTexture(ART .. "mug")
-    fly.clink = fly:CreateTexture(nil, "OVERLAY")
-    fly.clink:SetTexture(ART .. "clink")
-    fly.clink:SetBlendMode("ADD")
-    fly.clink:SetSize(40, 40)
-    fly.clink:SetPoint("CENTER", fly, "LEFT", 4, 4)
-    fly.clink:SetAlpha(0)
-    fly:Hide()
+end
+G.PopPip = PopPip
+
+-- Find the currently active pip (for flying mug landing)
+local function ActivePip()
+    local hud = ActiveHUD()
+    if hud and pips[hud] then return pips[hud] end
+    if G.pip then return G.pip end
 end
 
--- Round 2 (Joe 22:07Z: "a little too subtle"; never covering the screen).
--- 1.6 s, all beside the war table:
---  0.00-0.50 the mug (56 units) arcs in from a third of the screen out and
---            above, spinning from +30 to -10 degrees, fading in over 0.1 s;
---  0.50-0.65 THUNK: it squashes against the table's edge, the clink bursts
---            (80 units), six foam drops spray out and fall, the table's
---            border flashes bright gold, and the block drops in with a bounce;
---  0.65-1.15 cheers: the mug tips back once, like a toast;
---  1.15-1.60 it shrinks into the receipt mug by the table's title, up and
---            over the crest.
--- Round 3 (Joe 22:40Z): a longer pause after the thunk, the mug bigger before
--- it goes, and a slower trip into the counter.
-local T1, T2, T3, T4, T5 = 0.50, 0.65, 1.25, 2.05, 2.85
-local GROW = 1.4   -- Joe 05:38Z Dec 19: the flying mug bigger too (was 1.3)
--- Tiered mugs (Joe 22:14Z, rungs on a ladder; stat keeper's ladders in
--- MOMENTS.md): rung 1 one mug, rung 2 two mugs clinking, rung 3 a keg. The
--- higher the rung, the bigger the arrival; same path and timing.
-G.TIER = {
-    -- Joe 05:38Z Dec 19 ("bigger, the animated part too"): 1.5x the r3 sizes
-    { tex = "mug",  size = 84,  burst = 120, drops = 6 },
-    { tex = "mug2", size = 96,  burst = 144, drops = 8 },
-    { tex = "keg",  size = 108, burst = 168, drops = 10 },
-}
-local drops = {}
-local function Rot(tex, deg) if tex.SetRotation then tex:SetRotation(math.rad(deg)) end end
-local function Fly(onLand, pipAt, tier)
-    local R = G.TIER[tier or 1] or G.TIER[1]
-    local MUGSZ = R.size
-    fly.mug:SetTexture(ART .. R.tex)
-    -- AD 05:41Z: at its biggest the mug's top never rises above the war table's
-    -- top edge (players read their meters above it mid-fight)
-    local x1, y1 = S.hud:GetRight(), S.hud:GetTop() - math.max(34, MUGSZ * GROW / 2 + 2)
-    local x0, y0 = x1 + UIParent:GetWidth() / 3, y1 + 120
-    local px, py = pipAt()
-    for i = 1, 10 do
-        drops[i] = drops[i] or fly:CreateTexture(nil, "OVERLAY")
-        drops[i]:SetTexture(ART .. "foam")
-        drops[i]:Hide()
+local function PipPos(targetPip)
+    local p = targetPip or ActivePip()
+    if p and p:IsShown() then
+        local l, t, b = p:GetLeft(), p:GetTop(), p:GetBottom()
+        if l and t and b then return l + 8, (t + b) / 2 end
     end
-    fly.t = 0
-    fly:SetAlpha(0)
-    fly:Show()
-    local landed
-    fly:SetScript("OnUpdate", function(self, el)
-        self.t = self.t + el
-        local t = self.t
-        local x, y, w, h, deg = x1, y1, MUGSZ, MUGSZ, 0
-        if t < T1 then
-            local u = 1 - (1 - t / T1) ^ 2
-            x, y = x0 + (x1 - x0) * u, y0 + (y1 - y0) * u * u + 30 * math.sin(math.pi * u)
-            deg = 30 - 40 * u
-            self:SetAlpha(math.min(1, t / 0.1))
-        elseif t < T2 then
-            local u = (t - T1) / (T2 - T1)
-            w, h = MUGSZ * (1.18 - 0.18 * u), MUGSZ * (0.84 + 0.16 * u)
-            deg = -10 * (1 - u)
-            if not landed then landed = true Play(ns.SOUNDS.mug[tier or 1] or ns.SOUNDS.mug[1]) onLand() end
-        elseif t < T3 then           -- cheers: it tips back once and grows to 1.3x
-            local u = (t - T2) / (T3 - T2)
-            deg = 25 * math.sin(math.pi * u)
-            w = MUGSZ * (1 + (GROW - 1) * (1 - (1 - u) ^ 2)) h = w
-        elseif t < T4 then           -- the pause: big, with a slow bob
-            w = MUGSZ * GROW h = w
-            y = y1 + 3 * math.sin(2 * math.pi * (t - T3) / (T4 - T3))
-        elseif t < T5 then           -- then it shrinks into the counter, up and over the crest
-            local v = (t - T4) / (T5 - T4)
-            local u = v < 0.5 and 2 * v * v or 1 - 2 * (1 - v) ^ 2
-            x, y = x1 + (px - x1) * u, y1 + (py - y1) * u + 40 * math.sin(math.pi * u)
-            w = MUGSZ * GROW + (16 - MUGSZ * GROW) * u
-            h = w
+    local hud = ActiveHUD() or S.hud
+    if hud then
+        local tt = hud.title
+        return ((tt and tt:GetRight()) or (hud:GetLeft() or 0) + 60) + 6, (hud:GetTop() or 0) - 18
+    end
+    return 0, 0
+end
+
+local function Mates()
+    local list = {}
+    for _, p in pairs(ns.Mugs and ns.Mugs.Pairs() or {}) do
+        local n = p.r or 0
+        if n > 0 and p.n then list[#list + 1] = { name = p.n, class = p.c, n = n } end
+    end
+    table.sort(list, function(a, b)
+        if a.n ~= b.n then return a.n > b.n end
+        return a.name < b.name
+    end)
+    return list
+end
+G.Mates = Mates
+
+G.raised = {}
+local function Campaign()
+    local c = ns.db and ns.db.campaign
+    if type(c) ~= "table" then return G.raised end
+    c.mugs = type(c.mugs) == "table" and c.mugs or {}
+    return c.mugs
+end
+
+function G.CounterTip(self)
+    local M = ns.Mugs
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    local tgt = TargetCompanion()
+    if tgt and M then
+        local ok, left = M.CanSendManual(tgt.name)
+        if ok then
+            GameTooltip:AddLine("Click to raise a mug to " .. FirstName(tgt.name), 1, 0.82, 0)
         else
-            self:Hide() self:SetScript("OnUpdate", nil)
-            if G.counter then G.counter.t:Show() end
-            if G.pip then G.pip.t:Show() end
+            GameTooltip:AddLine(("Cooldown for %s (%ds)"):format(FirstName(tgt.name), left), 0.63, 0.63, 0.63)
+        end
+        GameTooltip:AddLine(" ")
+    end
+    GameTooltip:AddLine("Mugs received, all time", 1, 0.82, 0)
+    local charT = M and M.CharTotal and M.CharTotal() or 0
+    local allT = M and M.Total and M.Total() or 0
+    GameTooltip:AddLine(("This character: %d · All characters: %d"):format(charT, allT), 0.63, 0.63, 0.63)
+    local camp = 0
+    for _, x in pairs(G.raised) do if type(x) == "table" then camp = camp + (x.n or 0) end end
+    if camp > 0 then GameTooltip:AddLine(("This campaign: %d"):format(camp), 0.63, 0.63, 0.63) end
+    -- Recent 5 mugs from this character's log
+    local log = ns.db and ns.db.mugs and ns.db.mugs.log
+    if M and M.ReadLog and type(log) == "table" and #log > 0 then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Recent", 1, 0.82, 0)
+        local shown = 0
+        for i = #log, 1, -1 do
+            local e = M.ReadLog(i)
+            if e then
+                local arrow = e.dir == "r" and "←" or "→"
+                local _, _, why = M.Words(e.kind, e.detail)
+                local reason = G.Headline(why or "A toast")
+                GameTooltip:AddLine(("%s %s · %s · %s"):format(arrow, FirstName(e.who), reason, Ago(e.t)), 0.82, 0.78, 0.70, true)
+                shown = shown + 1
+                if shown >= 5 then break end
+            end
+        end
+    end
+    -- Top 5 companions (this character, received)
+    local list = Mates()
+    if #list > 0 then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Top companions", 1, 0.82, 0)
+        for i, e in ipairs(list) do
+            if i > G.TIP_ROWS then
+                GameTooltip:AddLine(("and %d more"):format(#list - G.TIP_ROWS), 0.63, 0.63, 0.63)
+                break
+            end
+            GameTooltip:AddDoubleLine(Inked(e.name, e.class), tostring(e.n), 1, 1, 1, 1, 1, 1)
+        end
+    end
+    GameTooltip:Show()
+end
+
+function G.AttachPip(hud, anchor, xOff)
+    if not hud then return nil end
+    if pips[hud] then return pips[hud] end
+    local name = hud == S.hud and "WarpathMugPip" or nil
+    local p = CreateFrame("Button", name, hud)
+    p:SetSize(16, 16)
+    p:SetPoint("LEFT", anchor or hud.title, "RIGHT", xOff or 6, 1)
+    p.t = p:CreateTexture(nil, "ARTWORK")
+    p.t:SetPoint("CENTER")
+    p.t:SetSize(16, 16)
+    p.t:SetTexture(ART .. "mug")
+    p.ring = p:CreateTexture(nil, "OVERLAY")
+    p.ring:SetColorTexture(1, 0.82, 0, 0.35)
+    p.ring:SetPoint("CENTER")
+    p.ring:SetSize(20, 20)
+    p.ring:Hide()
+    p.n = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    p.n:SetPoint("LEFT", p, "RIGHT", 3, -1)
+    p.n:SetTextColor(unpack(GREY))
+    p.q = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    p.q:SetPoint("LEFT", p.n, "RIGHT", 4, 0)
+    p.q:SetTextColor(1.00, 0.78, 0.22)
+    p.q:Hide()
+    p:EnableMouse(true)
+    p:RegisterForClicks("LeftButtonUp")
+    p:SetScript("OnClick", function()
+        local who = TargetCompanion()
+        local M = ns.Mugs
+        if not (who and M) then return end
+        local ok, left = M.CanSendManual(who.name)
+        if not ok then
+            if ns.Print then ns.Print(("You just raised a mug to %s. Wait %ds."):format(FirstName(who.name), left)) end
             return
         end
-        self:ClearAllPoints()
-        self:SetPoint("LEFT", UIParent, "BOTTOMLEFT", x, y)
-        self:SetSize(w, h)
-        Rot(self.mug, deg)
-        -- the clink and the foam
-        local c = t - T1
-        if c > 0 and c < 0.4 then
-            local u = c / 0.4
-            self.clink:SetAlpha(1 - u)
-            self.clink:SetSize(R.burst * (0.5 + 0.5 * u), R.burst * (0.5 + 0.5 * u))
-            for i, d in ipairs(drops) do
-                if i > R.drops then break end
-                local a = math.rad(200 - (i - 1) * 220 / (R.drops - 1))
-                d:ClearAllPoints()
-                local k = R.size / 56   -- the spray grows with the mug (05:38Z)
-                d:SetPoint("CENTER", self, "LEFT", math.cos(a) * 70 * k * u + 8, (math.sin(a) * 70 * u + 30 * u - 90 * u * u) * k)
-                d:SetSize(9 * k, 9 * k)
-                d:SetAlpha(1 - u)
-                d:Show()
+        G.Raise(who, nil, false, 1, "toast", "", false)
+        G.CounterRefresh()
+    end)
+    p:SetScript("OnEnter", function(self)
+        if TargetCompanion() and self.ring then self.ring:Show() end
+        G.CounterTip(self)
+    end)
+    p:SetScript("OnLeave", function(self)
+        if self.ring then self.ring:Hide() end
+        GameTooltip_Hide()
+    end)
+    pips[hud] = p
+    if hud == S.hud then G.pip = p end
+    return p
+end
+
+---------------------------------------------------------------------------
+-- Floating counter strip (HUD-hidden fallback)
+---------------------------------------------------------------------------
+local counter, pip
+G.COUNTER_W, G.COUNTER_H = W, 44
+
+local function CreateCounter()
+    counter = CreateFrame("Frame", "WarpathMugCounter", UIParent, "BackdropTemplate")
+    counter:SetSize(G.COUNTER_W, G.COUNTER_H)
+    counter:SetBackdrop({
+        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true, tileSize = 16, edgeSize = 16,
+        insets = { left = 4, right = 4, top = 4, bottom = 4 },
+    })
+    counter:SetBackdropColor(0.05, 0.03, 0.02, 0.85)
+    counter:SetBackdropBorderColor(1, 0.82, 0, 0.9)
+    counter.t = counter:CreateTexture(nil, "ARTWORK")
+    counter.t:SetSize(28, 28)
+    counter.t:SetPoint("LEFT", 10, 0)
+    counter.t:SetTexture(ART .. "mug")
+    counter.n = counter:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    counter.n:SetTextColor(1, 1, 1)
+    counter.n:SetPoint("LEFT", counter.t, "RIGHT", 8, 0)
+    counter.top = counter:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    counter.top:SetTextColor(unpack(GREY))
+    counter.top:SetPoint("LEFT", counter.n, "RIGHT", 8, -1)
+    counter.top:SetJustifyH("LEFT")
+    counter.top:SetWordWrap(false)
+    counter:EnableMouse(true)
+    counter:SetScript("OnEnter", function(self) G.CounterTip(self) end)
+    counter:SetScript("OnLeave", GameTooltip_Hide)
+    counter:Hide()
+    G.counter = counter
+    if ns.Boxes then ns.Boxes.Register(counter, { solo = true }) end
+    return counter
+end
+
+function G.CounterRefresh()
+    local total = (ns.Tour and ns.Tour.Sample("mugs")) or (ns.Mugs and ns.Mugs.Total() or 0)
+    local queued = ns.Mugs and ns.Mugs.QueuedCount and ns.Mugs.QueuedCount() or 0
+    local tgt = TargetCompanion()
+    local showPip = total > 0 or queued > 0 or tgt ~= nil
+    local okTgt = tgt and ns.Mugs and ns.Mugs.CanSendManual(tgt.name)
+    if S.hud and S.hud.title and not pips[S.hud] then
+        pip = G.AttachPip(S.hud, S.hud.title, 6)
+    end
+    for hud, p in pairs(pips) do
+        if showPip and hud:IsShown() then
+            p.n:SetText(tostring(total))
+            if p.q then
+                if queued > 0 then
+                    p.q:SetText("+" .. queued)
+                    p.q:Show()
+                else
+                    p.q:Hide()
+                end
             end
-            -- the table's border flashes a deeper, saturated gold (never toward white)
-            if c < 0.25 then S.hud:SetBackdropBorderColor(1, 0.84, 0.1, 1) end   -- once, 0.25 s (AD 22:15Z)
-        elseif c >= 0.4 and self.clink:GetAlpha() > 0 then   -- the border returns through the heat rule (red stays red)
-            self.clink:SetAlpha(0)
-            for _, d in ipairs(drops) do d:Hide() end
-            if ns.SightRefresh then ns.SightRefresh() else S.hud:SetBackdropBorderColor(1, 0.82, 0, 0.9) end
+            if p.t and p.t.SetVertexColor then
+                if okTgt then p.t:SetVertexColor(1, 0.88, 0.25)
+                else p.t:SetVertexColor(1, 1, 1) end
+            end
+            p:Show()
+            p.t:SetShown(not G.hidePip)
+        else
+            p:Hide()
         end
+    end
+    local anchor = ActiveHUD()
+    local busy = (offer and offer:IsShown()) or (G.arrive and G.arrive:IsShown())
+    if total <= 0 and not busy then
+        if counter then counter:Hide() end
+        return
+    end
+    local c = counter or CreateCounter()
+    c.n:SetText(total == 1 and "1 mug" or (total .. " mugs"))
+    local mates = Mates()
+    local top = mates[1]
+    local first = top and FirstName(top.name)
+    c.top:SetText(first and ("\194\183  " .. (#mates > 1 and "top: " or "with ") .. Inked(first, top.class)) or "")
+    local room = G.COUNTER_W - 10 - 28 - 8 - (c.n:GetStringWidth() or 0) - 8 - 12
+    c.top:SetWidth(math.max(1, room))
+    if (c.top:GetStringWidth() or 0) > room then c.top:SetText("") end
+    c:SetShown(not anchor and busy and true or false)
+    if S.hud and not c.dragging and not (ns.Boxes and ns.Boxes.Place(c)) then
+        c:ClearAllPoints()
+        c:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3 / (ns.Boxes and ns.Boxes.K(c) or 1))
+    end
+    c.t:SetShown(not G.hidePip)
+end
+
+-- Listen for target changes so the Mug Pip lights up immediately
+do
+    local tev = CreateFrame("Frame")
+    tev:RegisterEvent("PLAYER_TARGET_CHANGED")
+    tev:SetScript("OnEvent", function()
+        if next(pips) then pcall(G.CounterRefresh) end
     end)
 end
 
--- A small clink on a block's icon (its entrance)
-function G.Clink(icon, size, n)
-    local f = icon:GetParent()
-    f.clink = f.clink or f:CreateTexture(nil, "OVERLAY")
-    f.clink:SetTexture(ART .. "clink") f.clink:SetBlendMode("ADD")
-    f.clink:SetPoint("CENTER", icon, "CENTER")
-    f.clink:SetSize(size, size) f.clink:SetAlpha(1)
-    local t = 0
-    C_Timer.NewTicker(0.02, function(tk)
-        t = t + 0.02
-        f.clink:SetAlpha(math.max(0, 1 - t / 0.3))
-        f.clink:SetSize(size * (0.6 + t), size * (0.6 + t))
-        if t >= 0.3 then tk:Cancel() end
-    end)
+---------------------------------------------------------------------------
+-- Coalescing Arrivals, Display Queue, Tight Clink-Off-The-HUD & Chain Clinks
+---------------------------------------------------------------------------
+local arrive, fly, chainFly
+local arriveQueue = {}
+G.arriveQueue = arriveQueue
+local drops, chainDrops = {}, {}
+
+G.TIER = {
+    { tex = "mug",  size = 54, mini = 44, burst = 74, drops = 6,  nudge = 3.0 },
+    { tex = "mug2", size = 60, mini = 48, burst = 86, drops = 8,  nudge = 3.5 },
+    { tex = "keg",  size = 68, mini = 52, burst = 98, drops = 10, nudge = 4.5 },
+}
+
+local function Rot(tex, deg)
+    if tex and tex.SetRotation then tex:SetRotation(math.rad(deg)) end
 end
 
--- The arrival's headline: the reason in plain words, said to you. A line that
--- doesn't start with "for " is already a headline (the funny ones: "You rolled
--- 99 and still lost") and shows as it is; the old "for ..." lines are turned
--- round here, so every moment reads as a headline.
 local HEAD = {
     { "^for reaching (.+)$", "You reached %1!" },
     { "^for bringing them back$", "You brought them back" },
@@ -554,212 +714,538 @@ function G.Headline(reason)
     return rest:sub(1, 1):upper() .. rest:sub(2)
 end
 
--- from: { name, class }; reason: their reason line, said from your side
--- ("for the run in Lower Blackrock Spire"); back: it answers your mug
-function G.Arrive(from, reason, back, tier, kind, detail, sample)
-    if not S.hud then return end
+local function FormatSenders(senders, tier, back)
+    local n = #senders
+    if n == 0 then return "" end
+    local function InkFirst(s) return Inked(FirstName(s.name), s.class) end
+    if n == 1 then
+        local s = senders[1]
+        if back then return "One back from " .. InkFirst(s) end
+        local prefix = ({ "A mug from ", "Two mugs from ", "A keg from " })[tier or 1] or "A mug from "
+        return prefix .. InkFirst(s)
+    end
+    local noun = back and "cheers back from " or "mugs from "
+    if n == 2 then
+        return ("%d %s%s and %s"):format(n, noun, InkFirst(senders[1]), InkFirst(senders[2]))
+    elseif n == 3 then
+        return ("%d %s%s, %s and %s"):format(n, noun, InkFirst(senders[1]), InkFirst(senders[2]), InkFirst(senders[3]))
+    else
+        return ("%d %s%s, %s, %s +%d"):format(n, noun, InkFirst(senders[1]), InkFirst(senders[2]), InkFirst(senders[3]), n - 3)
+    end
+end
+G.FormatSenders = FormatSenders
+
+local function TierLabel(t)
+    return t == 3 and "Keg" or t == 2 and "Two mugs" or "Mug"
+end
+
+local function SizeArriveCard()
+    if not arrive then return end
+    local more = (Lines(arrive.line) - 1) * LINE
+    arrive.why:ClearAllPoints()
+    arrive.why:SetPoint("TOPLEFT", TX, -27 - more)
+    more = more + (Lines(arrive.why) - 1) * SMALL_LINE
+    arrive:SetHeight((arrive.isBack and 54 or ARRIVE_H) + more)
+end
+
+local function UpdateQueueBadge()
+    if not (arrive and arrive.qBadge) then return end
+    local n = #arriveQueue
+    if n > 0 then
+        arrive.qBadge:SetText("+" .. n .. " more")
+        arrive.qBadge:Show()
+    else
+        arrive.qBadge:Hide()
+    end
+end
+
+local function UpdateStackBadge(pop)
+    if not (arrive and arrive.stackBadge) then return end
+    local n = arrive.senders and #arrive.senders or 1
+    if n > 1 then
+        arrive.stackBadge:SetText("×" .. n)
+        arrive.stackBadge:Show()
+        if pop and arrive.float then
+            arrive.float:SetText("+1")
+            arrive.float:Show()
+            arrive.floatT = 0
+        end
+    else
+        arrive.stackBadge:Hide()
+    end
+end
+
+function G.AnswerArrival(name, typed)
+    if not (arrive and arrive:IsShown() and arrive.senders and #arrive.senders > 0) or arrive.answered or arrive.isBack or arrive.sample then
+        return false
+    end
+    local M = ns.Mugs
+    local matched = nil
+    if name and M then
+        for _, s in ipairs(arrive.senders) do
+            if M.Key(name) == M.Key(s.name) then matched = s break end
+        end
+        if not matched then return false end
+    end
+    arrive.answered = true
+    local list = matched and { matched } or arrive.senders
+    for i, s in ipairs(list) do
+        -- One emote total (first sender) and individual whispers back
+        G.Raise({ name = s.name, class = s.class }, arrive.reason, true, s.tier or arrive.tier, arrive.kind, arrive.detail, typed or (i > 1))
+    end
+    Leave(arrive)
+    return true
+end
+
+local function CreateArrive()
+    arrive = Block("WarpathMugArrive", ARRIVE_H, ARRIVE_EDGE)
+    G.arrive = arrive
+    arrive.line = arrive.Text("GameFontNormal", -9)
+    local font, _, flags = GameFontNormal:GetFont()
+    arrive.line:SetFont(font, 14, flags)
+    arrive.line:SetWordWrap(true)
+    arrive.why = arrive.Text("GameFontHighlightSmall", -27)
+    arrive.why:SetWordWrap(true)
+    arrive.why:SetTextColor(unpack(GREY))
+    arrive.count:ClearAllPoints()
+    arrive.count:SetPoint("BOTTOMLEFT", 12, 14)
+    arrive.countS = " s left"
+    arrive.stackBadge = arrive:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    arrive.stackBadge:SetPoint("BOTTOMLEFT", arrive.icon, "BOTTOMRIGHT", -10, -2)
+    arrive.stackBadge:SetTextColor(1, 0.82, 0)
+    arrive.stackBadge:Hide()
+    arrive.qBadge = arrive:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    arrive.qBadge:SetPoint("TOPRIGHT", -10, -8)
+    arrive.qBadge:SetTextColor(unpack(GREY))
+    arrive.qBadge:Hide()
+    arrive.float = arrive:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    arrive.float:SetPoint("LEFT", arrive, "RIGHT", 6, 0)
+    arrive.float:SetTextColor(1, 0.82, 0)
+    arrive.float:Hide()
+    arrive.back = Button(arrive, "Raise back")
+    arrive.back:SetScript("OnClick", function()
+        if arrive.sample then return end
+        G.AnswerArrival()
+    end)
+    arrive:EnableMouse(true)
+    arrive:SetScript("OnEnter", function(self)
+        self.hovered = true
+        if not self.senders or #self.senders == 0 then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if #self.senders == 1 then
+            local s = self.senders[1]
+            GameTooltip:AddLine(Inked(s.name, s.class))
+        else
+            GameTooltip:AddLine(("%d mugs"):format(#self.senders), 1, 0.82, 0)
+            for _, s in ipairs(self.senders) do
+                GameTooltip:AddDoubleLine(Inked(s.name, s.class), TierLabel(s.tier or 1), 1, 1, 1, 0.63, 0.63, 0.63)
+            end
+        end
+        if self.reason and self.reason ~= "" then GameTooltip:AddLine(self.reason, 0.63, 0.63, 0.63) end
+        GameTooltip:AddLine("Paused while hovering · Raise back plays " .. (ns.Mugs and ns.Mugs.EmoteSlash() or "/toast") .. ".", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    arrive:SetScript("OnLeave", function(self)
+        self.hovered = false
+        GameTooltip_Hide()
+    end)
+    -- Main flying mug (Tight Clink-Off-The-HUD, 1.42 s)
+    fly = CreateFrame("Frame", "WarpathMugFly", UIParent)
+    fly:SetFrameStrata("HIGH")
+    fly:SetSize(54, 54)
+    fly:EnableMouse(false)
+    fly.mug = fly:CreateTexture(nil, "ARTWORK")
+    fly.mug:SetAllPoints()
+    fly.mug:SetTexture(ART .. "mug")
+    fly.clink = fly:CreateTexture(nil, "OVERLAY")
+    fly.clink:SetTexture(ART .. "clink")
+    fly.clink:SetBlendMode("ADD")
+    fly.clink:SetSize(74, 74)
+    fly.clink:SetPoint("CENTER", fly, "LEFT", 4, 4)
+    fly.clink:SetAlpha(0)
+    fly:Hide()
+    -- Chain-clink mini mug (0.78 s off the open toast card)
+    chainFly = CreateFrame("Frame", "WarpathMugChainFly", UIParent)
+    chainFly:SetFrameStrata("HIGH")
+    chainFly:SetSize(44, 44)
+    chainFly:EnableMouse(false)
+    chainFly.mug = chainFly:CreateTexture(nil, "ARTWORK")
+    chainFly.mug:SetAllPoints()
+    chainFly.mug:SetTexture(ART .. "mug")
+    chainFly.clink = chainFly:CreateTexture(nil, "OVERLAY")
+    chainFly.clink:SetTexture(ART .. "clink")
+    chainFly.clink:SetBlendMode("ADD")
+    chainFly.clink:SetSize(56, 56)
+    chainFly.clink:SetPoint("CENTER", chainFly, "LEFT", 4, 4)
+    chainFly.clink:SetAlpha(0)
+    chainFly:Hide()
+end
+
+-- Exact Tight Clink-Off-The-HUD timeline (1.42 s):
+--  0.00-0.28 Tight Arc In (+110 px right / +40 px up, fade 0.08 s, +28 -> -12 deg)
+--  0.28-0.42 HUD CLINK THUNK (squash 1.22x0.80, keg 1.28x0.74, nudge, flash, burst, foam, trigger card)
+--  0.42-0.88 Rebound + Cheers Tip (+14 px right, 1.18x, +24 -> 0 deg)
+--  0.88-1.42 Zip-Arc into Mug Pip (size -> 15 px, pop pip on landing)
+local T1, T2, T3, T4 = 0.28, 0.42, 0.88, 1.42
+local function Fly(targetFrame, onImpact, tier, silent)
+    local R = G.TIER[tier or 1] or G.TIER[1]
+    local MUGSZ = R.size
+    local sqW, sqH = tier == 3 and 1.28 or 1.22, tier == 3 and 0.74 or 0.80
+    fly.mug:SetTexture(ART .. R.tex)
+    local x1 = (targetFrame:GetRight() or 200)
+    local y1 = (targetFrame:GetTop() or 400) - math.min(34, (targetFrame:GetHeight() or 100) * 0.35)
+    local x0, y0 = x1 + 110, y1 + 40
+    local targetPip = ActivePip()
+    local px, py = PipPos(targetPip)
+    for i = 1, 10 do
+        drops[i] = drops[i] or fly:CreateTexture(nil, "OVERLAY")
+        drops[i]:SetTexture(ART .. "foam")
+        drops[i]:Hide()
+    end
+    fly.t = 0
+    fly:SetAlpha(0)
+    fly:Show()
+    local impacted = false
+    fly:SetScript("OnUpdate", function(self, el)
+        self.t = self.t + el
+        local t = self.t
+        local x, y, w, h, deg = x1, y1, MUGSZ, MUGSZ, 0
+        if t < T1 then
+            local u = 1 - (1 - t / T1) ^ 2
+            x = x0 + (x1 - x0) * u
+            y = y0 + (y1 - y0) * u * u + 16 * math.sin(math.pi * u)
+            deg = 28 - 40 * u
+            self:SetAlpha(math.min(1, t / 0.08))
+        elseif t < T2 then
+            local u = (t - T1) / (T2 - T1)
+            w = MUGSZ * (sqW + (1 - sqW) * u)
+            h = MUGSZ * (sqH + (1 - sqH) * u)
+            deg = -12 * (1 - u)
+            if not impacted then
+                impacted = true
+                if not silent then Play(ns.SOUNDS.mug[tier or 1] or ns.SOUNDS.mug[1]) end
+                Nudge(targetFrame, R.nudge)
+                if onImpact then onImpact() end
+            end
+        elseif t < T3 then
+            local u = (t - T2) / (T3 - T2)
+            x = x1 + 14 * math.sin(math.pi * math.min(1, u * 0.9))
+            local peak = 1 + 0.18 * math.sin(math.pi * u)
+            w, h = MUGSZ * peak, MUGSZ * peak
+            deg = 24 * math.sin(math.pi * u)
+        elseif t < T4 then
+            local v = (t - T3) / (T4 - T3)
+            local u = v < 0.5 and 2 * v * v or 1 - 2 * (1 - v) ^ 2
+            px, py = PipPos(targetPip)
+            x = x1 + (px - x1) * u
+            y = y1 + (py - y1) * u + 26 * math.sin(math.pi * u)
+            w = MUGSZ + (15 - MUGSZ) * u
+            h = w
+        else
+            self:Hide()
+            self:SetScript("OnUpdate", nil)
+            self.clink:SetAlpha(0)
+            for _, d in ipairs(drops) do d:Hide() end
+            G.hidePip = nil
+            G.CounterRefresh()
+            PopPip(targetPip or ActivePip())
+            return
+        end
+        self:ClearAllPoints()
+        self:SetPoint("LEFT", UIParent, "BOTTOMLEFT", x, y)
+        self:SetSize(w, h)
+        Rot(self.mug, deg)
+        local c = t - T1
+        if c > 0 and c < 0.34 then
+            local u = c / 0.34
+            self.clink:SetAlpha(1 - u)
+            self.clink:SetSize(R.burst * (0.55 + 0.45 * u), R.burst * (0.55 + 0.45 * u))
+            for i = 1, R.drops do
+                local d = drops[i]
+                local a = math.rad(200 - (i - 1) * 220 / (R.drops - 1))
+                d:ClearAllPoints()
+                local k = R.size / 54
+                d:SetPoint("CENTER", self, "LEFT", math.cos(a) * 52 * k * u + 6, (math.sin(a) * 52 * u + 24 * u - 74 * u * u) * k)
+                d:SetSize(8 * k, 8 * k)
+                d:SetAlpha(1 - u)
+                d:Show()
+            end
+        elseif c >= 0.34 and self.clink:GetAlpha() > 0 then
+            self.clink:SetAlpha(0)
+            for _, d in ipairs(drops) do d:Hide() end
+        end
+    end)
+end
+
+-- Brisk 0.78 s chain-clink mini mug off the open toast card's right edge
+local C1, C2, C3 = 0.22, 0.34, 0.78
+local function ChainFly(tier)
+    if not (arrive and arrive:IsShown() and chainFly) then return end
+    local R = G.TIER[tier or 1] or G.TIER[1]
+    local SZ = R.mini
+    chainFly.mug:SetTexture(ART .. R.tex)
+    local x1 = arrive:GetRight() or 220
+    local y1 = (arrive:GetTop() or 400) - (arrive:GetHeight() or 76) * 0.5
+    local x0, y0 = x1 + 86, y1 + 26
+    local targetPip = ActivePip()
+    local px, py = PipPos(targetPip)
+    for i = 1, 6 do
+        chainDrops[i] = chainDrops[i] or chainFly:CreateTexture(nil, "OVERLAY")
+        chainDrops[i]:SetTexture(ART .. "foam")
+        chainDrops[i]:Hide()
+    end
+    chainFly.t = 0
+    chainFly:SetAlpha(0)
+    chainFly:Show()
+    local clinked = false
+    chainFly:SetScript("OnUpdate", function(self, el)
+        self.t = self.t + el
+        local t = self.t
+        local x, y, w, h, deg = x1, y1, SZ, SZ, 0
+        if t < C1 then
+            local u = 1 - (1 - t / C1) ^ 2
+            x = x0 + (x1 - x0) * u
+            y = y0 + (y1 - y0) * u * u + 12 * math.sin(math.pi * u)
+            deg = 24 - 36 * u
+            self:SetAlpha(math.min(1, t / 0.06))
+        elseif t < C2 then
+            local u = (t - C1) / (C2 - C1)
+            w, h = SZ * (1.20 - 0.20 * u), SZ * (0.82 + 0.18 * u)
+            deg = -10 * (1 - u)
+            if not clinked then
+                clinked = true
+                Nudge(arrive, 3, 1.055)
+            end
+        elseif t < C3 then
+            local v = (t - C2) / (C3 - C2)
+            local u = v < 0.5 and 2 * v * v or 1 - 2 * (1 - v) ^ 2
+            px, py = PipPos(targetPip)
+            x = x1 + (px - x1) * u
+            y = y1 + (py - y1) * u + 20 * math.sin(math.pi * u)
+            w = SZ + (14 - SZ) * u
+            h = w
+        else
+            self:Hide()
+            self:SetScript("OnUpdate", nil)
+            self.clink:SetAlpha(0)
+            for _, d in ipairs(chainDrops) do d:Hide() end
+            PopPip(targetPip or ActivePip())
+            if arrive.float then arrive.float:Hide() end
+            return
+        end
+        self:ClearAllPoints()
+        self:SetPoint("LEFT", UIParent, "BOTTOMLEFT", x, y)
+        self:SetSize(w, h)
+        Rot(self.mug, deg)
+        local c = t - C1
+        if c > 0 and c < 0.28 then
+            local u = c / 0.28
+            self.clink:SetAlpha(1 - u)
+            self.clink:SetSize(56 * (0.55 + 0.45 * u), 56 * (0.55 + 0.45 * u))
+            for i = 1, 6 do
+                local d = chainDrops[i]
+                local a = math.rad(200 - (i - 1) * 220 / 5)
+                d:ClearAllPoints()
+                d:SetPoint("CENTER", self, "LEFT", math.cos(a) * 38 * u + 5, math.sin(a) * 38 * u + 16 * u - 54 * u * u)
+                d:SetSize(6, 6)
+                d:SetAlpha(1 - u)
+                d:Show()
+            end
+        elseif c >= 0.28 and self.clink:GetAlpha() > 0 then
+            self.clink:SetAlpha(0)
+            for _, d in ipairs(chainDrops) do d:Hide() end
+        end
+    end)
+end
+
+function G.Clink(icon, size, n)
+    local f = icon:GetParent()
+    f.clink = f.clink or f:CreateTexture(nil, "OVERLAY")
+    f.clink:SetTexture(ART .. "clink") f.clink:SetBlendMode("ADD")
+    f.clink:SetPoint("CENTER", icon, "CENTER")
+    f.clink:SetSize(size, size) f.clink:SetAlpha(1)
+    local t = 0
+    C_Timer.NewTicker(0.02, function(tk)
+        t = t + 0.02
+        f.clink:SetAlpha(math.max(0, 1 - t / 0.3))
+        f.clink:SetSize(size * (0.6 + t), size * (0.6 + t))
+        if t >= 0.3 then tk:Cancel() end
+    end)
+end
+
+local function ApplyArriveText()
+    if not arrive then return end
+    arrive.line:SetText(arrive.isBack and "Cheers!" or G.Headline(arrive.reason))
+    arrive.why:SetText(FormatSenders(arrive.senders, arrive.tier, arrive.isBack))
+    arrive.icon:SetTexture(ART .. (G.TIER[arrive.tier or 1] or G.TIER[1]).tex)
+    arrive.back:SetShown(not arrive.isBack)
+    local n = #arrive.senders
+    arrive.back:SetText(n > 1 and ("Raise back (" .. n .. ")") or "Raise back")
+    SizeArriveCard()
+    UpdateStackBadge(false)
+    UpdateQueueBadge()
+end
+
+local function CanMergeIntoOpen(kind, detail, back)
+    if not (arrive and arrive:IsShown() and arrive.phase ~= "out" and not arrive.answered and not arrive.sample) then
+        return false
+    end
+    return (arrive.kind or "") == (kind or "")
+        and (arrive.detail or "") == (detail or "")
+        and (arrive.isBack and true or false) == (back and true or false)
+end
+
+local function MergeSender(from, tier, back)
+    local M = ns.Mugs
+    local k = M and M.Key(from.name) or from.name:lower()
+    local found = false
+    for _, s in ipairs(arrive.senders) do
+        if (M and M.Key(s.name) or s.name:lower()) == k then
+            s.tier = math.max(s.tier or 1, tier or 1)
+            found = true
+            break
+        end
+    end
+    if not found then
+        arrive.senders[#arrive.senders + 1] = { name = from.name, class = from.class, tier = tier or 1 }
+    end
+    arrive.tier = math.max(arrive.tier or 1, tier or 1)
+    arrive.from = arrive.senders[1]
+    arrive.left = ARRIVE_FOR
+    arrive.maxLeft = ARRIVE_FOR
+    ApplyArriveText()
+    UpdateStackBadge(true)
+    if not back then
+        local now = GetTime()
+        if now - (arrive.lastSoundAt or 0) >= SOUND_GAP then
+            arrive.lastSoundAt = now
+            Play(ns.SOUNDS.mug[tier or 1] or ns.SOUNDS.mug[1])
+        end
+    end
+    if not arrive.sample then G.Keep(from) end
+    ChainFly(tier)
+end
+
+local function ShowArriveCard(entry, sample)
     if not arrive then CreateArrive() end
-    arrive.sample = sample and true or nil   -- the tour's: inert (G.Offer)
-    arrive.from, arrive.reason, arrive.tier, arrive.kind, arrive.detail = from, reason, tier, kind, detail
-    arrive.answered, arrive.isBack = nil, back and true or nil   -- a "Cheers!" can't be raised back
-    local function Land()
-        local from_ = ({ "A mug from ", "Two mugs from ", "A keg from " })[tier or 1] or "A mug from "
-        local first = from.name:match("^%s*(%S+)") or from.name   -- first name on the HUD (AD 23:16Z)
-        arrive.line:SetText(back and "Cheers!" or G.Headline(reason))
-        arrive.why:SetText((back and "One back from " or from_) .. Inked(first, from.class))
-        arrive.back:SetShown(not back)
-        arrive.icon:SetTexture(ART .. (G.TIER[tier or 1] or G.TIER[1]).tex)
-        -- each line past the first moves the grey line down and the block
-        -- grows by as much (3.10.2: no cap, so nothing is cut)
-        local more = (Lines(arrive.line) - 1) * LINE
-        arrive.why:ClearAllPoints()
-        arrive.why:SetPoint("TOPLEFT", TX, -27 - more)
-        more = more + (Lines(arrive.why) - 1) * SMALL_LINE
-        arrive:SetHeight((back and 54 or ARRIVE_H) + more)
+    arrive.sample = sample and true or nil
+    arrive.hovered = false
+    arrive.answered = nil
+    arrive.isBack = entry.back and true or nil
+    arrive.kind, arrive.detail, arrive.reason = entry.kind, entry.detail, entry.why
+    arrive.tier = entry.tier or 1
+    arrive.senders = {}
+    for _, s in ipairs(entry.senders or { { name = entry.from.name, class = entry.from.class, tier = entry.tier or 1 } }) do
+        arrive.senders[#arrive.senders + 1] = { name = s.name, class = s.class, tier = s.tier or 1 }
+    end
+    arrive.from = arrive.senders[1]
+    arrive:SetBackdropBorderColor(unpack(ARRIVE_EDGE))
+
+    local function ShowCard()
+        ApplyArriveText()
         arrive:Show()
         Dock(arrive)
-        Timer(arrive, back and 4 or ARRIVE_FOR, nil, true)
-        if back then arrive.count:SetText("") end
+        Timer(arrive, arrive.isBack and 4 or ARRIVE_FOR, nil, { quiet = true, noFlash = true, glideRight = true, elastic = true })
+        if arrive.isBack then arrive.count:SetText("") end
         G.Redock()
-        if sample then G.hidePip = nil G.CounterRefresh() else G.Keep(from) end
-        -- 3.10.2: the centre cue (friendly green, a mug either side)
-        local O = ns.Overlay
-        if not sample and O and O.Cue then
-            local title = back and "Cheers!" or (MUG_WORDS[tier or 1] or MUG_WORDS[1])[2]
-            local said = back and ("One back from " .. first)
-                or ((reason or "") ~= "" and ("From " .. first .. ", " .. reason) or ("From " .. first))
-            O.Cue(O.Tone({ title = title, sub = said .. O.TABLE, mugs = true }, O.FRIENDLY))
+        if sample then
+            G.hidePip = nil
+            G.CounterRefresh()
+        else
+            for _, s in ipairs(arrive.senders) do G.Keep(s) end
         end
+        if not arrive.isBack then arrive.lastSoundAt = GetTime() end
     end
-    if S.hud and S.hud:IsShown() then
+
+    local anchor = ActiveHUD()
+    if anchor then
         G.hidePip = true
-        G.CounterRefresh()   -- the counter's there to catch it (its own mug hidden till then)
-        Fly(Land, function()
-            local p = G.pip
-            local l, t, b = p and p:IsShown() and p:GetLeft(), p and p:GetTop(), p and p:GetBottom()
-            if l and t and b then return l + 8, (t + b) / 2 end
-            local tt = S.hud.title
-            return (tt:GetRight() or S.hud:GetLeft() + 60) + 6, S.hud:GetTop() - 18
-        end, tier)
+        G.CounterRefresh()
+        Fly(anchor, ShowCard, arrive.tier, arrive.isBack)
     else
-        Play(ns.SOUNDS.mug[tier or 1] or ns.SOUNDS.mug[1])   -- no war table to fly to: the sound at once
-        Land()
+        ShowCard()
+        if not arrive.isBack then Play(ns.SOUNDS.mug[arrive.tier or 1] or ns.SOUNDS.mug[1]) end
+        -- Clink off the right edge of the toast card itself when HUD is hidden
+        Fly(arrive, nil, arrive.tier, true)
     end
 end
 
----------------------------------------------------------------------------
--- The mug counter. Its number is every mug raised, both ways, ever (Joe
--- 23:24Z Dec 18: "an overall total"); this campaign's are still kept on the
--- campaign and named in the hover.
--- 3.11 (Joe 23:08Z Dec 19, "the mug COUNTER"; 23:41Z "should naturally sit on
--- top of warpath main HUD window"; picked C 23:44Z; 23:45Z "not popped up
--- DURING the instance unless someone sends you a mug or you can send one"):
--- its own strip, the war table's width, on top of the table: the mug, "N
--- mugs" and who you've raised the most with. It shows with the table, and
--- otherwise (a dungeon, a raid, the table switched off) only while a mug
--- block is up. It drags and snaps like the other boxes (HudBoxes.lua).
--- 3.10.2 (Joe 05:40Z Dec 20: "integrate the MUG counter into the main HUD
--- window as before, and have this current one open when someone sends you
--- a mug in instanced areas"): with the war table up, the count is the
--- pip by the table's title again (the mug, the number), the hover as the
--- strip's. The strip only shows with the table away (a dungeon, a raid,
--- the table switched off) while a mug block is up.
----------------------------------------------------------------------------
-local counter, pip
-G.TIP_ROWS = 10   -- companions named in the counter's hover
-G.raised = {}     -- this campaign: name -> { class, n } (db.campaign.mugs)
-G.COUNTER_W, G.COUNTER_H = W, 44
-local function Campaign()
-    local c = ns.db and ns.db.campaign
-    if type(c) ~= "table" then return G.raised end
-    c.mugs = type(c.mugs) == "table" and c.mugs or {}
-    return c.mugs
-end
-
--- everyone you've raised mugs with, most first, then by name (a steady order)
-local function Mates()
-    local list = {}
-    for _, p in pairs(ns.Mugs and ns.Mugs.Pairs() or {}) do
-        local n = (p.g or 0) + (p.r or 0)
-        if n > 0 and p.n then list[#list + 1] = { name = p.n, class = p.c, n = n } end
-    end
-    table.sort(list, function(a, b)
-        if a.n ~= b.n then return a.n > b.n end
-        return a.name < b.name
-    end)
-    return list
-end
-G.Mates = Mates
-
-local function CreateCounter()
-    counter = CreateFrame("Frame", "WarpathMugCounter", UIParent, "BackdropTemplate")
-    counter:SetSize(G.COUNTER_W, G.COUNTER_H)
-    counter:SetBackdrop({
-        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 16, edgeSize = 16,
-        insets = { left = 4, right = 4, top = 4, bottom = 4 },
-    })
-    counter:SetBackdropColor(0.05, 0.03, 0.02, 0.85)
-    counter:SetBackdropBorderColor(1, 0.82, 0, 0.9)
-    counter.t = counter:CreateTexture(nil, "ARTWORK")
-    counter.t:SetSize(28, 28)
-    counter.t:SetPoint("LEFT", 10, 0)
-    counter.t:SetTexture(ART .. "mug")
-    -- the count in white, as the table's figures (AD 23:12Z)
-    counter.n = counter:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    counter.n:SetTextColor(1, 1, 1)
-    counter.n:SetPoint("LEFT", counter.t, "RIGHT", 8, 0)
-    -- who you've raised the most with, grey and smaller, 8 units on (AD 23:42Z)
-    counter.top = counter:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    counter.top:SetTextColor(unpack(GREY))
-    counter.top:SetPoint("LEFT", counter.n, "RIGHT", 8, -1)
-    counter.top:SetJustifyH("LEFT")
-    counter.top:SetWordWrap(false)
-    counter:EnableMouse(true)
-    counter:SetScript("OnEnter", function(self) G.CounterTip(self) end)
-    counter:SetScript("OnLeave", GameTooltip_Hide)
-    counter:Hide()
-    G.counter = counter
-    if ns.Boxes then ns.Boxes.Register(counter, { solo = true }) end
-    return counter
-end
-
-function G.CounterTip(self)
-    do
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Mugs raised, all time", 1, 0.82, 0)
-        local list = Mates()
-        for i, e in ipairs(list) do
-            if i > G.TIP_ROWS then
-                GameTooltip:AddLine(("and %d more"):format(#list - G.TIP_ROWS), 0.63, 0.63, 0.63)
-                break
-            end
-            GameTooltip:AddDoubleLine(Inked(e.name, e.class), tostring(e.n), 1, 1, 1, 1, 1, 1)
-        end
-        local camp = 0
-        for _, x in pairs(G.raised) do if type(x) == "table" then camp = camp + (x.n or 0) end end
-        if camp > 0 then GameTooltip:AddLine(("This campaign: %d"):format(camp), 0.63, 0.63, 0.63) end
-        GameTooltip:AddLine("Kept in your Chronicle.", 0.63, 0.63, 0.63)
-        GameTooltip:Show()
-    end
-end
-
--- the pip by the war table's title (as before 3.11): the mug and the number
-local function CreatePip()
-    pip = CreateFrame("Frame", "WarpathMugPip", S.hud)
-    pip:SetSize(16, 16)
-    pip:SetPoint("LEFT", S.hud.title, "RIGHT", 6, 1)
-    pip.t = pip:CreateTexture(nil, "ARTWORK")
-    pip.t:SetAllPoints()
-    pip.t:SetTexture(ART .. "mug")
-    pip.n = pip:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    pip.n:SetPoint("LEFT", pip, "RIGHT", 3, -1)
-    pip.n:SetTextColor(unpack(GREY))
-    pip:EnableMouse(true)
-    pip:SetScript("OnEnter", function(self) G.CounterTip(self) end)
-    pip:SetScript("OnLeave", GameTooltip_Hide)
-    G.pip = pip
-    return pip
-end
-
--- Words, place and whether it shows (see above).
-function G.CounterRefresh()
-    -- 3.10.2: the tour's mug step shows a SAMPLE count when you have none yet
-    local total = (ns.Tour and ns.Tour.Sample("mugs")) or (ns.Mugs and ns.Mugs.Total() or 0)
-    if total <= 0 or not S.hud then
-        if counter then counter:Hide() end
-        if pip then pip:Hide() end
+ShowNextQueued = function()
+    if #arriveQueue == 0 then
+        UpdateQueueBadge()
         return
     end
-    local p = pip or CreatePip()
-    p.n:SetText(tostring(total))   -- the same number as the strip, 1 too (Joe 05:53Z Dec 20)
-    p:SetShown(S.hud:IsShown())
-    p.t:SetShown(not G.hidePip)   -- the flying mug lands in it at the end
-    local c = counter or CreateCounter()
-    c.n:SetText(total == 1 and "1 mug" or (total .. " mugs"))
-    local mates = Mates()
-    local top = mates[1]
-    local first = top and (top.name:match("^%s*(%S+)") or top.name)
-    -- a name that would run past the strip's edge is left off (never shrunk).
-    -- "top" only once there's someone to be top of (Joe 05:49Z Dec 20, "How is
-    -- the top wildcats here?" with one mug, one mate): "with X" for just one.
-    c.top:SetText(first and ("\194\183  " .. (#mates > 1 and "top: " or "with ") .. Inked(first, top.class)) or "")
-    local room = G.COUNTER_W - 10 - 28 - 8 - (c.n:GetStringWidth() or 0) - 8 - 12
-    c.top:SetWidth(math.max(1, room))
-    if (c.top:GetStringWidth() or 0) > room then c.top:SetText("") end
-    local busy = (offer and offer:IsShown()) or (arrive and arrive:IsShown())
-    c:SetShown(not S.hud:IsShown() and busy and true or false)
-    if not c.dragging and not (ns.Boxes and ns.Boxes.Place(c)) then
-        c:ClearAllPoints()
-        c:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3 / (ns.Boxes and ns.Boxes.K(c) or 1))   -- 3 screen units at any size
+    local nextItem = table.remove(arriveQueue, 1)
+    UpdateQueueBadge()
+    ShowArriveCard(nextItem, false)
+end
+
+function G.Arrive(from, reason, back, tier, kind, detail, sample)
+    if not arrive then CreateArrive() end
+    if not sample and CanMergeIntoOpen(kind, detail, back) then
+        MergeSender(from, tier, back)
+        return
     end
-    c.t:SetShown(not G.hidePip)   -- the flying mug lands in it at the end
+    if not sample and arrive:IsShown() and arrive.phase ~= "out" and not arrive.sample then
+        -- Distinct reason while card is up: coalesce into queued entry or append (max 5)
+        for _, q in ipairs(arriveQueue) do
+            if (q.kind or "") == (kind or "") and (q.detail or "") == (detail or "") and (q.back and true or false) == (back and true or false) then
+                q.tier = math.max(q.tier or 1, tier or 1)
+                q.senders[#q.senders + 1] = { name = from.name, class = from.class, tier = tier or 1 }
+                UpdateQueueBadge()
+                return
+            end
+        end
+        if #arriveQueue < G.MAX_QUEUE then
+            arriveQueue[#arriveQueue + 1] = {
+                from = from, why = reason, back = back and true or false,
+                tier = tier or 1, kind = kind, detail = detail,
+                senders = { { name = from.name, class = from.class, tier = tier or 1 } },
+            }
+            UpdateQueueBadge()
+        end
+        return
+    end
+    ShowArriveCard({
+        from = from, why = reason, back = back and true or false,
+        tier = tier or 1, kind = kind, detail = detail,
+        senders = { { name = from.name, class = from.class, tier = tier or 1 } },
+    }, sample)
+end
+
+function G.ArriveBatch(batch)
+    if not batch or not batch.entries or #batch.entries == 0 then return end
+    if not arrive then CreateArrive() end
+    local first = batch.entries[1]
+    if CanMergeIntoOpen(batch.kind, batch.detail, batch.back) then
+        for _, e in ipairs(batch.entries) do MergeSender(e.from, e.tier, batch.back) end
+        return
+    end
+    local senders = {}
+    for _, e in ipairs(batch.entries) do
+        senders[#senders + 1] = { name = e.from.name, class = e.from.class, tier = e.tier or 1 }
+    end
+    if arrive:IsShown() and arrive.phase ~= "out" and not arrive.sample then
+        if #arriveQueue < G.MAX_QUEUE then
+            arriveQueue[#arriveQueue + 1] = {
+                from = first.from, why = batch.why or first.why, back = batch.back and true or false,
+                tier = batch.tier or first.tier or 1, kind = batch.kind, detail = batch.detail,
+                senders = senders,
+            }
+            UpdateQueueBadge()
+        end
+        return
+    end
+    ShowArriveCard({
+        from = first.from, why = batch.why or first.why, back = batch.back and true or false,
+        tier = batch.tier or first.tier or 1, kind = batch.kind, detail = batch.detail,
+        senders = senders,
+    }, false)
 end
 
 function G.Keep(who, count)
     G.raised = Campaign()
-    if count ~= false then
+    if count ~= false and who and who.name and who.name ~= "" then
         local r = G.raised[who.name] or { class = who.class, n = 0 }
         r.n, r.class = r.n + 1, who.class or r.class
         G.raised[who.name] = r
@@ -768,8 +1254,6 @@ function G.Keep(who, count)
     G.hidePip = nil
 end
 
--- At login and /reload: the counter comes back by the title once any mug
--- has ever been raised.
 function G.Restore()
     G.raised = Campaign()
     if ns.Mugs and ns.Mugs.Total() > 0 then G.Keep({ name = "" }, false) end
@@ -778,28 +1262,22 @@ ns.OnBind(function()
     if C_Timer and C_Timer.After then C_Timer.After(1, function() pcall(G.Restore) end) end
 end)
 
--- The column moved (a sighting, a grudge offer, an ally request came or
--- went; Hud.lua's SightRefresh calls this): the mug blocks dock again,
--- the offer first, then the arrival under it.
 function G.Redock()
     for _, f in ipairs({ offer or false, arrive or false }) do
-        if f and f:IsShown() and S.hud and not f.dragging then
+        if f and f:IsShown() and (ActiveHUD() or S.hud) and not f.dragging then
             Dock(f)
             f.home = { f:GetPoint() }
         end
     end
 end
 
----------------------------------------------------------------------------
--- Raising: the game's /toast (players nearby see it), the receipt, the
--- pair's record and the mug itself, by whisper (Mugs.lua). typed: you
--- typed /toast yourself, so the emote has already played.
----------------------------------------------------------------------------
+-- Received-only counting: sending records p.g (for mugsup ladder & log) but
+-- never bumps db.campaign.mugs or the HUD pip counter.
 function G.Raise(who, why, back, tier, kind, detail, typed)
     if not who then return end
     local M = ns.Mugs
     if not typed and M then M.Emote(who) end
-    if M then M.Record(who, kind or "toast", "gave") end   -- first, so the counter counts it
-    G.Keep(who)
+    if M then M.Record(who, kind or "toast", "gave") end
+    G.CounterRefresh()
     if M then M.Send(who, kind or "toast", detail or "", back, tier) end
 end

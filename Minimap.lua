@@ -15,6 +15,7 @@ local Icon, obj
 local function Tooltip(tt)
     tt:AddLine("Warpath", 1, 0.82, 0)
     tt:AddLine("Left-click: open the chronicle", 1, 1, 1)
+    tt:AddLine("Shift-click / Middle-click: toggle HUD", 1, 1, 1)
     tt:AddLine("Right-click: settings", 1, 1, 1)
     tt:AddLine("Drag: move around the minimap", 0.6, 0.6, 0.6)
 end
@@ -22,6 +23,8 @@ end
 local function Click(_, button)
     if button == "RightButton" then
         ns.Dispatch("setup")
+    elseif button == "MiddleButton" or (button == "LeftButton" and IsShiftKeyDown and IsShiftKeyDown()) then
+        if ns.ToggleActiveHUD then ns.ToggleActiveHUD() else ns.Dispatch("hud") end
     else
         ns.Chronicle.Toggle()
     end

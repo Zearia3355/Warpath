@@ -49,7 +49,13 @@ M.GAP = 180           -- one offer of any kind per 3 minutes
 M.SESSION = 8         -- offers per play session
 M.NO_MUTE = 3         -- "Not now"s in a row that mute a moment for the session
 M.NEAR = 40           -- yards: a guildmate or ally this close is "with you"
-M.PICK = 1.5          -- seconds in which moments compete
+M.PICK = 0.4          -- seconds in which moments compete
+M.IN_MANUAL_CD = 30   -- per-sender incoming cooldown for manual toasts (seconds)
+M.IN_MOMENT_CD = 10   -- per-sender+kind+detail incoming cooldown for moment mugs (seconds)
+M.MANUAL_SEND_CD = 15 -- per-target outgoing cooldown for manual quick-raises (seconds)
+M.ARRIVE_CAP = 10     -- bounded combat arrival queue
+M.ARRIVE_TTL = 600    -- 10 minute expiry for queued combat arrivals
+M.COMBAT_BREATHER = 1.5 -- wait after combat ends before flushing queued mugs
 M.REUNION = 14 * 86400
 M.TONIGHT = 3 * 3600  -- grouped time with one companion this session
 M.FOUGHT = 3          -- honourable kills within FOUGHT_SECS while grouped
@@ -268,10 +274,10 @@ end
 Def("rez", 1, "mugFriends", "%s brought you back", "for bringing them back")
 Def("run", 3, "mugRuns", "Good run with %s", "for the run in %2")
 Def("bg", 4, "mugRuns", "Won %2 with %s", "for the win in %2", { inside = true })
-Def("class", 5, "mugLevels", nil, "for reaching %2")
-Def("mile", 5.5, "mugLevels", nil, "for reaching %2")
-Def("first", 6, "mugFirsts")
-Def("lvl", 7, "mugLevels", "%s reached %2!", "for reaching %2")
+Def("class", 5, "mugLevels", nil, "for reaching %2", { inside = true })
+Def("mile", 5.5, "mugLevels", nil, "for reaching %2", { inside = true })
+Def("first", 6, "mugFirsts", nil, nil, { inside = true })
+Def("lvl", 7, "mugLevels", "%s reached %2!", "for reaching %2", { inside = true })
 Def("ally", 8, "mugFriends", "%s is now your ally", "for becoming allies")
 Def("grudge", 9, "mugRuns", "%s helped settle your grudge with %2", "for settling a grudge with %2")
 Def("reunion", 10, "mugFriends", "%s, first time in %2", "for meeting again")
@@ -290,6 +296,13 @@ Def("toast", 22, "mugOn", nil, "for a toast")   -- you typed /toast at them
 M.MOMENTS = T
 Def("mugs50", 14.5, "mugFriends", "50 mugs with %s!", "for 50 mugs together")
 Def("deed", 6, "mugFirsts")   -- every "do:<key>" below (the gate and the switch)
+
+-- Out-of-combat run-relevant deeds allowed to offer inside dungeons and raids
+M.INSIDE_DEEDS = {
+    roll99 = true, roll1 = true, lowwin = true, greed100 = true, need100 = true,
+    twice = true, lost10 = true, epic = true, blue1 = true, wipes3 = true,
+    dgclear = true, fast = true,
+}
 
 -- Next version: your own moments, told to companions as "do:<key>" with the
 -- detail "subject~number" (%2 the subject, %3 the number). o: the offer on
@@ -519,11 +532,42 @@ end
 -- every pair's record, for the counter by the war table (Gesture.lua)
 function M.Pairs() return store and store.pairs or {} end
 
--- all mugs raised, both ways, with everyone (Joe 23:24Z: an overall total)
-function M.Total()
+-- this character's total mugs received (p.r)
+function M.CharTotal()
     local n = 0
-    for _, p in pairs(M.Pairs()) do n = n + (p.g or 0) + (p.r or 0) end
+    for _, p in pairs(M.Pairs()) do n = n + (p.r or 0) end
     return n
+end
+
+-- mirror this character's totals into WarpathGlobal.mugChars
+local function SyncGlobal()
+    if not store then return end
+    local g = ns.gdb
+    local key = ns.myFull or ns.myName
+    if type(g) ~= "table" or not key then return end
+    g.mugChars = type(g.mugChars) == "table" and g.mugChars or {}
+    local r, gv = 0, 0
+    for _, p in pairs(store.pairs) do
+        r = r + (p.r or 0)
+        gv = gv + (p.g or 0)
+    end
+    local cls = Str(select(2, Get(UnitClass, "player")))
+    local prev = g.mugChars[key]
+    g.mugChars[key] = { r = r, g = gv, c = cls or (type(prev) == "table" and prev.c) or nil }
+end
+M.SyncGlobal = SyncGlobal
+
+-- account-wide mugs received (sum of r across WarpathGlobal.mugChars)
+function M.Total()
+    local g = ns.gdb
+    if type(g) == "table" and type(g.mugChars) == "table" then
+        local n = 0
+        for _, c in pairs(g.mugChars) do
+            if type(c) == "table" then n = n + (c.r or 0) end
+        end
+        return n
+    end
+    return M.CharTotal()
 end
 
 function M.Record(who, kind, dir)
@@ -531,6 +575,7 @@ function M.Record(who, kind, dir)
     if not p then return end
     if dir == "got" then p.r = (p.r or 0) + 1 else p.g = (p.g or 0) + 1 end
     p.l = time()
+    SyncGlobal()
     -- 50 mugs with the same player, both ways (once: it can only pass 50 once)
     if (p.g or 0) + (p.r or 0) == 50 and M.Moment then M.Moment("mugs50", { name = who.name, class = who.class }) end
 end
@@ -591,7 +636,8 @@ end
 ---------------------------------------------------------------------------
 -- The gate
 ---------------------------------------------------------------------------
-local session = { n = 0, last = -1e9, pair = {}, no = {}, muted = {}, fired = {}, lv = {}, gave = {}, backAt = {} }
+local session = { n = 0, last = -1e9, pair = {}, no = {}, muted = {}, fired = {}, lv = {}, gave = {}, backAt = {},
+    inManual = {}, inMoment = {}, manualSent = {} }
 M.session = session
 
 local function InCombat()
@@ -600,13 +646,15 @@ end
 
 local function Allowed(kind, who)
     -- rungs: your own ladders count as firsts, a pair's as time together
-    local e = T[kind:match("^rung:p") and "reunion" or kind:match("^rung:") and "first" or kind:match("^do:") and "deed" or kind]
+    local deed = kind:match("^do:(%w+)$")
+    local e = T[kind:match("^rung:p") and "reunion" or kind:match("^rung:") and "first" or deed and "deed" or kind]
     if not (cfg and e) then return false, "unknown" end
     if not cfg.mugOn then return false, "off" end
     if e.group and cfg[e.group] == false then return false, "switch" end
     if session.muted[kind] then return false, "muted" end
     if InCombat() then return false, "combat" end
-    if S.inInstance and not e.inside then return false, "inside" end
+    local insideOk = e.inside or (deed and M.INSIDE_DEEDS[deed])
+    if S.inInstance and not insideOk then return false, "inside" end
     local now = GetTime()
     if session.n >= M.SESSION then return false, "session" end
     if now - session.last < M.GAP then return false, "gap" end
@@ -732,7 +780,18 @@ local function Send(to, body)
     end
     local W = ns.Wire
     if not (W and W.Send) then return false end
-    return W.Send(C.PROTO .. "|" .. body, "WHISPER", to, W.NORMAL, nil, "MG")
+    return W.Send(C.PROTO .. "|" .. body, "WHISPER", to, W.LIVE, nil, "MG")
+end
+
+-- Per-target manual send cooldown check
+function M.CanSendManual(name)
+    if not Str(name) then return false, 0 end
+    local at = session.manualSent[Key(name)]
+    if at then
+        local left = M.MANUAL_SEND_CD - (GetTime() - at)
+        if left > 0 then return false, math.ceil(left) end
+    end
+    return true, 0
 end
 
 -- Raise (or raise back) to who: the gesture, by whisper
@@ -741,7 +800,10 @@ function M.Send(who, kind, detail, back, tier)
     local body = ("M|r|%d|%d|%s|%s|%s"):format(tier or 1, back and 1 or 0, Clean(kind, 16), Fields(detail), MyClass())
     M.Log("gave", who, kind, detail, tier)
     -- 3.10.2 (Joe 03:31Z Dec 20): a mug you raise waits BACK_WAIT for one back
-    if not back then session.gave[Key(who.name)] = { at = GetTime(), tier = tier or 1 } end
+    if not back then
+        session.gave[Key(who.name)] = { at = GetTime(), tier = tier or 1 }
+        if kind == "toast" then session.manualSent[Key(who.name)] = GetTime() end
+    end
     return Send(who.name, body)
 end
 
@@ -821,13 +883,81 @@ function M.Flush()
     for _, o in ipairs(list) do M.Tell(o.kind, o.detail, o.rare) end
 end
 
-local arriving -- one arrival held while you're in combat
-local function Land(a)
+local arriveQ = {}   -- bounded queue of incoming mugs while in combat
+local flushToken = 0
+local scanDue = nil
+
+local function PruneArriveQ(now)
+    now = now or GetTime()
+    for i = #arriveQ, 1, -1 do
+        if now - (arriveQ[i].at or 0) > M.ARRIVE_TTL then
+            table.remove(arriveQ, i)
+        end
+    end
+end
+
+function M.QueuedCount()
+    PruneArriveQ()
+    return #arriveQ
+end
+
+local function EnqueueArrive(a)
+    local now = GetTime()
+    PruneArriveQ(now)
+    local sk = Key(a.from.name)
+    for _, e in ipairs(arriveQ) do
+        if Key(e.from.name) == sk and e.kind == a.kind and e.detail == a.detail and (e.back and true or false) == (a.back and true or false) then
+            e.tier = math.max(e.tier or 1, a.tier or 1)
+            e.at = now
+            return
+        end
+    end
+    while #arriveQ >= M.ARRIVE_CAP do table.remove(arriveQ, 1) end
+    a.at = now
+    arriveQ[#arriveQ + 1] = a
+    if ns.Gesture and ns.Gesture.CounterRefresh then pcall(ns.Gesture.CounterRefresh) end
+end
+
+local function RecordGot(a)
     if (a.kind == "do:welcome" or a.kind == "do:joined") and not a.back then M.Welcomed(a.from) end
     M.Count(a.kind, "got")
     M.Log("got", a.from, a.kind, a.detail, a.tier)
     M.Record(a.from, a.kind, "got")
+end
+
+local function Land(a)
+    RecordGot(a)
     if ns.Gesture and ns.Gesture.Arrive then ns.Gesture.Arrive(a.from, a.why, a.back, a.tier, a.kind, a.detail) end
+end
+
+function M.FlushArrive()
+    PruneArriveQ()
+    if #arriveQ == 0 then
+        if ns.Gesture and ns.Gesture.CounterRefresh then pcall(ns.Gesture.CounterRefresh) end
+        return
+    end
+    local items = arriveQ
+    arriveQ = {}
+    local groups, byKey = {}, {}
+    for _, a in ipairs(items) do
+        RecordGot(a)
+        local gk = (a.kind or "") .. "\031" .. (a.detail or "") .. "\031" .. (a.back and "1" or "0")
+        local grp = byKey[gk]
+        if not grp then
+            grp = { kind = a.kind, detail = a.detail, back = a.back and true or false, why = a.why, tier = a.tier or 1, entries = {} }
+            byKey[gk] = grp
+            groups[#groups + 1] = grp
+        end
+        grp.tier = math.max(grp.tier, a.tier or 1)
+        grp.entries[#grp.entries + 1] = a
+    end
+    local G = ns.Gesture
+    if G and G.ArriveBatch then
+        for _, grp in ipairs(groups) do G.ArriveBatch(grp) end
+    elseif G and G.Arrive then
+        for _, a in ipairs(items) do G.Arrive(a.from, a.why, a.back, a.tier, a.kind, a.detail) end
+    end
+    if G and G.CounterRefresh then pcall(G.CounterRefresh) end
 end
 
 -- A mug back (3.10.2, Joe 03:31Z Dec 20: "I just /toast someone but I didn't
@@ -859,7 +989,7 @@ function M.OnEmote(text, sender)
     local u = InGroup(sender)
     local a = { from = { name = Show((u and u.name) or sender), class = u and u.class or nil }, why = T.toast.why,
         back = true, tier = g.tier, kind = "toast", detail = "" }
-    if InCombat() then arriving = a return end
+    if InCombat() then EnqueueArrive(a) return end
     Land(a)
 end
 
@@ -879,8 +1009,27 @@ function M.OnMessage(text, sender, channel)
         -- the reason, said from your side ("for reaching 60")
         local _, _, why = M.Words(kind, detail)
         local a = { from = from, why = why or T.toast.why, back = back == "1", tier = tonumber(tier), kind = kind, detail = detail }
-        if a.back and not M.BackOnce(sender) then return end   -- its emote already showed it
-        if InCombat() then arriving = a return end
+        if a.back then
+            if not M.BackOnce(sender) then return end   -- its emote already showed it
+        else
+            local now = GetTime()
+            local sk = Key(sender)
+            if a.kind == "toast" or a.kind == "" then
+                if session.inManual[sk] and now - session.inManual[sk] < M.IN_MANUAL_CD then
+                    M.spam = (M.spam or 0) + 1
+                    return
+                end
+                session.inManual[sk] = now
+            else
+                local mk = sk .. "|" .. a.kind .. "|" .. a.detail
+                if session.inMoment[mk] and now - session.inMoment[mk] < M.IN_MOMENT_CD then
+                    M.spam = (M.spam or 0) + 1
+                    return
+                end
+                session.inMoment[mk] = now
+            end
+        end
+        if InCombat() then EnqueueArrive(a) return end
         Land(a)
     elseif op == "n" then
         local kind, detail, class, map, x, y = rest:match("^([%w:]+)|([^|]*)|(%u*)|(%d+)|([%d.]*)|([%d.]*)$")
@@ -1136,6 +1285,15 @@ local function Scan()
     pcall(M.NewAllies)
 end
 M.Scan = Scan
+
+function M.ScanSoon()
+    if scanDue or not (C_Timer and C_Timer.After) then return end
+    scanDue = true
+    C_Timer.After(0.2, function()
+        scanDue = nil
+        if store then pcall(Scan) end
+    end)
+end
 
 -- Records: the open campaign passing every closed one's kills (bloodiest)
 -- or yards (farthest), once per campaign, with a companion in your group.
@@ -1924,9 +2082,25 @@ local events = {
     CHAT_MSG_TEXT_EMOTE = function(text, sender) M.OnEmote(text, sender) end,
     CHAT_MSG_SKILL = Skill,
     CHAT_MSG_COMBAT_FACTION_CHANGE = Faction,
-    PLAYER_REGEN_ENABLED = function()
-        if arriving then local a = arriving arriving = nil Land(a) end
+    PLAYER_REGEN_DISABLED = function()
+        flushToken = flushToken + 1   -- cancel any pending breather flush
     end,
+    PLAYER_REGEN_ENABLED = function()
+        if #arriveQ > 0 then
+            flushToken = flushToken + 1
+            local tok = flushToken
+            if C_Timer and C_Timer.After then
+                C_Timer.After(M.COMBAT_BREATHER, function()
+                    if tok ~= flushToken or InCombat() then return end
+                    M.FlushArrive()
+                end)
+            else
+                M.FlushArrive()
+            end
+        end
+        M.ScanSoon()
+    end,
+    ENCOUNTER_END = function() M.ScanSoon() end,
     PLAYER_EQUIPMENT_CHANGED = function(slot)
         local q = Num(Get(GetInventoryItemQuality, "player", slot))
         if q and q >= 4 then First("epic") end
@@ -1996,6 +2170,7 @@ Also("CHAT_MSG_LOOT", function(text)
     local c = link:lower()
     if c:find("|cffff8000", 1, true) then Once("legend")
     elseif c:find("|cffa335ee", 1, true) and not S.inInstance then Did("wepic") end
+    M.ScanSoon()
 end)
 Also("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spell)
     if unit ~= "player" or spell ~= 8690 or Secret(spell) then return end
@@ -2172,6 +2347,7 @@ local function Toasted(token, name)
     if not who then return end
     -- 3.10.2: typed at whoever just sent you a mug, it's your mug back
     if ns.Gesture and ns.Gesture.AnswerArrival and ns.Gesture.AnswerArrival(who.name, true) then return end
+    if not M.CanSendManual(who.name) then return end
     if ns.Gesture and ns.Gesture.Raise then ns.Gesture.Raise(who, nil, false, 1, "toast", "", true) end
 end
 local hooked = false
@@ -2188,6 +2364,11 @@ function M.TypedToast(msg)
     if who and ns.Gesture and ns.Gesture.AnswerArrival and ns.Gesture.AnswerArrival(who.name, false) then
         return
     elseif who and ns.Gesture and ns.Gesture.Raise then
+        local ok, left = M.CanSendManual(who.name)
+        if not ok then
+            if ns.Print then ns.Print(("You just raised a mug to %s. Wait %ds."):format(M.FirstName(who.name), left)) end
+            return
+        end
         ns.Gesture.Raise(who, nil, false, 1, "toast", "", false)
     elseif DoEmote then
         M.raising = true
@@ -2379,7 +2560,7 @@ ns.OnBind(function()
             if mm and mm.l and mm.l > 0 then lastSeen[Key(name)] = mm.l end
         end
     end
-    if store then pcall(M.Bound) pcall(Scan) end
+    if store then pcall(SyncGlobal) pcall(M.Bound) pcall(Scan) end
     Hook()
     if not ticking and C_Timer and C_Timer.NewTicker then
         ticking = true
@@ -2388,10 +2569,12 @@ ns.OnBind(function()
 end)
 
 function M.Reset()
-    session = { n = 0, last = -1e9, pair = {}, no = {}, muted = {}, fired = {}, lv = {}, gave = {}, backAt = {} }
+    session = { n = 0, last = -1e9, pair = {}, no = {}, muted = {}, fired = {}, lv = {}, gave = {}, backAt = {},
+        inManual = {}, inMoment = {}, manualSent = {} }
     M.session = session
     waiting, groupT, metToday, hks, heard = {}, {}, {}, {}, {}
-    seen, rez, fell, killer, arriving, allySeen = nil, nil, nil, nil, nil, nil
+    arriveQ, flushToken, scanDue = {}, flushToken + 1, nil
+    seen, rez, fell, killer, allySeen = nil, nil, nil, nil, nil
     M.ResetCap()
     for i = #outbox, 1, -1 do outbox[i] = nil end
     for k in pairs(open) do open[k] = nil end

@@ -393,16 +393,13 @@ local SPEC = {
     },
     zones = {
         { "topic", "Entering a zone" },
-        { "check", "zoneChat", "A line in chat with my history there", "Kills, deaths, miles, sightings, avenged deaths, best streak, and how it ranks among your zones." },
+        { "check", "zoneChat", "A line in chat with my history there", "Kills, deaths, miles, sightings, streak and rank." },
         { "check", "zoneText", "A line under the zone's name" },
         { "topic", "Panels and buttons" },
-        { "check", "hudShown", "War table", "Enemies and danger nearby, and the grudge skull." },
-        -- Joe 19:51Z Dec 19: the enemies-nearby list reached only 20 yards
+        { "pair", { "hudShown", "War table" }, { "bgHud", "BG HUD" }, after = function() if ns.HudBattle and ns.HudBattle.Relayout then ns.HudBattle.Relayout() end end },
         { "layer", "plateReach", "Longer nameplate range", "spots enemies sooner", indent = 24, after = function() if ns.PlateReach then ns.PlateReach() end end },
-        { "check", "bgHud", "Battleground HUD", nil, after = function() if ns.HudBattle and ns.HudBattle.Relayout then ns.HudBattle.Relayout() end end },
-        { "check", "minimap", "Minimap button" },   -- hint dropped to make room for the reach row (Claude's call, AD to check)
-        -- 3.9.0: the map's Replay button, a layer of the swords' menu too
-        -- (Claude's call: the Map section has no room left)
+        { "pair", { "dgHud", "Dungeon overlay" }, { "raidHud", "Raid overlay" }, after = function() if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end end },
+        { "pair", { "hudLocked", "Lock HUD positions" }, { "minimap", "Minimap button" }, after = function() if ns.Boxes and ns.Boxes.Relayout then ns.Boxes.Relayout() end end },
         { "check", "layers.replay", "Replay button on the map", "Beside the crossed swords; right-click them to hide it.", after = function() if ns.Redraw then ns.Redraw() end end },
         { "topic", "This book" },
         { "note", "At login, after two hours or more away:" },

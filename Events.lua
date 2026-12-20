@@ -49,6 +49,7 @@ local function RefreshInstance()
     if was ~= S.inInstance and ns.Minimap then ns.Minimap.Refresh() end
     if was ~= S.inInstance and db then
         if S.hud then S.hud:SetShown(cfg.hudShown and not S.inInstance) end
+        if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
         if ns.GrudgeOfferRefresh then ns.GrudgeOfferRefresh() end
         if S.inInstance then
             -- guild sync: kills, deaths and history wait to go out on leaving;
@@ -360,6 +361,7 @@ f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         if db then ns.Grudge.OnSystem(arg1) end
     elseif event == "GROUP_ROSTER_UPDATE" then
         if db and S.ready then ns.Grudge.OnGroup() end
+        if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
     elseif event == "CHAT_MSG_LOOT" then
         if db then ns.Grudge.OnLoot(arg1) end
     elseif event == "GUILD_ROSTER_UPDATE" then

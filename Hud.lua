@@ -42,25 +42,47 @@ local function CreateHUD()
     S.hud:SetClampedToScreen(true)
     S.hud:EnableMouse(true)
     S.hud:RegisterForDrag("LeftButton")
-    S.hud:SetScript("OnDragStart", S.hud.StartMoving)
+    S.hud:SetScript("OnDragStart", function(self)
+        if ns.Boxes and ns.Boxes.IsLocked and ns.Boxes.IsLocked() then return end
+        self.dragging = true
+        self:StartMoving()
+    end)
     S.hud:SetScript("OnDragStop", function(self)
+        if not self.dragging then return end
         self:StopMovingOrSizing()
+        self.dragging = nil
+        self.droppedAt = GetTime and GetTime() or 0
         local point, _, _, x, y = self:GetPoint()
         db.hud = { point, x, y }
     end)
-    S.hud:SetScript("OnMouseUp", function(_, button)
-        if button == "RightButton" then
-            local d = db.lastDeath
-            if d then Waypoint(d[1], d[2], d[3], "where you last fell")
-            else Print("you haven't died yet. Keep it that way.") end
+    local function TableMenu(owner)
+        if ns.Boxes and ns.Boxes.HUDMenu then
+            ns.Boxes.HUDMenu(owner, {
+                ctx = "world", label = "War Table", chronLabel = "Open Chronicle (this campaign)",
+                openChronicle = function() if ns.Chronicle then ns.Chronicle.Open(false, "campaigns") end end,
+                onCollapse = function() UpdateHUD() end,
+                onHide = function()
+                    cfg.hudShown = false
+                    S.hud:Hide()
+                    UpdateHUD()
+                end,
+            })
+        end
+    end
+    S.hud.OpenMenu = TableMenu
+    S.hud:SetScript("OnMouseUp", function(self, button)
+        if button == "RightButton" and not self.dragging then
+            GameTooltip:Hide()
+            TableMenu(self)
         end
     end)
     S.hud:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-        GameTooltip:AddLine("Warpath", 1, 0.82, 0)
-        GameTooltip:AddLine("Drag to move", 1, 1, 1)
-        GameTooltip:AddLine("Ctrl + mouse wheel to resize", 1, 1, 1)
-        GameTooltip:AddLine("Right-click: waypoint to where you last fell", 1, 1, 1)
+        GameTooltip:AddLine("War Table", 1, 0.82, 0)
+        if not (ns.Boxes and ns.Boxes.IsLocked and ns.Boxes.IsLocked()) then
+            GameTooltip:AddLine("Drag to move · Ctrl + wheel to resize", 1, 1, 1)
+        end
+        GameTooltip:AddLine("Right-click: menu", 1, 1, 1)
         GameTooltip:AddLine("/warpath help for everything else", 0.8, 0.8, 0.8)
         GameTooltip:Show()
     end)
@@ -69,17 +91,21 @@ local function CreateHUD()
     local crest = S.hud:CreateTexture(nil, "ARTWORK")
     crest:SetTexture(faction.crest)
     crest:SetTexCoord(0, 0.62, 0, 0.62)
-    crest:SetSize(30, 30)
+    crest:SetSize(26, 26)
     crest:SetPoint("TOPRIGHT", -8, -8)
+    S.hud.crest = crest
 
     S.hud.title = S.hud:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     S.hud.title:SetPoint("TOPLEFT", 12, -10)
-    S.hud.title:SetText("Warpath")
+    S.hud.title:SetText("War Table")
 
-    -- 3.10 concept A4 (Joe 19:15Z): say which figures are this campaign's and
-    -- which are all time. Rows: 1 "This campaign", 2 kills/deaths/streak,
-    -- 3 campaign miles, (rule), 4 "<Zone>, all time" + standing bar,
-    -- 5 You / All tally, 6 the ground line, 7 all time: best streak, miles
+    -- Compact collapsed strip metric (shown when db.hudCollapsed.world == true)
+    S.hud.compact = S.hud:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    S.hud.compact:SetPoint("RIGHT", -10, 0)
+    S.hud.compact:SetJustifyH("RIGHT")
+    S.hud.compact:SetWordWrap(false)
+    S.hud.compact:Hide()
+
     local Y = { -30, -45, -60, -84, -99, -114, -129 }
     S.hud.rows = {}
     for i = 1, 7 do
@@ -95,22 +121,76 @@ local function CreateHUD()
     rule:SetColorTexture(1, 0.82, 0, 0.25)
     rule:SetPoint("TOPLEFT", 12, -77)
     rule:SetSize(186, 1)
-    -- the campaign rows answer the mouse: what a campaign is
+    S.hud.rule = rule
+    local function WireRow(row, onLeft)
+        row:EnableMouse(true)
+        row:RegisterForDrag("LeftButton")
+        row:SetScript("OnDragStart", function()
+            local fn = S.hud:GetScript("OnDragStart")
+            if fn then fn(S.hud) end
+        end)
+        row:SetScript("OnDragStop", function()
+            local fn = S.hud:GetScript("OnDragStop")
+            if fn then fn(S.hud) end
+        end)
+        row:SetScript("OnMouseWheel", function(_, d)
+            if ns.Boxes and ns.Boxes.Wheel then ns.Boxes.Wheel(S.hud, d) end
+        end)
+        row:SetScript("OnMouseUp", function(_, button)
+            if S.hud.dragging or (ns.Boxes and ns.Boxes.JustDropped and ns.Boxes.JustDropped(S.hud)) then return end
+            if button == "RightButton" then
+                GameTooltip:Hide()
+                TableMenu(S.hud)
+            elseif button == "LeftButton" and onLeft then
+                onLeft()
+            end
+        end)
+    end
+    -- the campaign rows answer the mouse: what a campaign is; click opens Chronicle
     local cr = CreateFrame("Frame", nil, S.hud)
     cr:SetPoint("TOPLEFT", 8, -28)
     cr:SetSize(150, 46)
-    cr:EnableMouse(true)
-    cr:SetScript("OnEnter", function(self) ns.CampaignTip(self) end)
+    cr:SetScript("OnEnter", function(self)
+        if S.hud.EnableMouseWheel then S.hud:EnableMouseWheel((not (ns.Boxes and ns.Boxes.IsLocked()) and IsControlKeyDown and IsControlKeyDown()) and true or false) end
+        ns.CampaignTip(self)
+    end)
     cr:SetScript("OnLeave", GameTooltip_Hide)
+    WireRow(cr, function()
+        if ns.Chronicle then ns.Chronicle.Open(false, "campaigns") end
+    end)
     S.hud.campRow = cr
-    -- the zone rows (name + tally) answer the mouse: who's fighting here
+    -- the zone rows (name + tally) answer the mouse: who's fighting here; click opens My Lands (Shift: World Map)
     local zr = CreateFrame("Frame", nil, S.hud)
     zr:SetPoint("TOPLEFT", 8, -82)
     zr:SetSize(194, 30)
-    zr:EnableMouse(true)
     zr:SetScript("OnEnter", function(self) ns.ZoneShareTip(self) end)
     zr:SetScript("OnLeave", GameTooltip_Hide)
+    WireRow(zr, function()
+        if IsShiftKeyDown and IsShiftKeyDown() then
+            if ToggleWorldMap then pcall(ToggleWorldMap) end
+        elseif ns.Chronicle then
+            ns.Chronicle.Open(false, "ledger")
+            if ns.ChronLedger and ns.ChronLedger.Open then pcall(ns.ChronLedger.Open, "lands") end
+        end
+    end)
     S.hud.zoneRow = zr
+    -- row 6 hover shows the nameplates-off hint when relevant
+    local nr = CreateFrame("Frame", nil, S.hud)
+    nr:SetPoint("TOPLEFT", 8, -112)
+    nr:SetSize(164, 15)
+    nr:EnableMouse(true)
+    nr:SetScript("OnEnter", function(self)
+        local n = #(SeenNearby())
+        if n == 0 and GetCVar and GetCVar("nameplateShowEnemies") == "0" then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("No enemies nearby", 1, 0.82, 0)
+            GameTooltip:AddLine("Enemy nameplates are off (press V) — only targets and group targets are detected.", 0.85, 0.80, 0.70, true)
+            GameTooltip:Show()
+        end
+    end)
+    nr:SetScript("OnLeave", GameTooltip_Hide)
+    WireRow(nr, nil)
+    S.hud.nearRow = nr
     -- the zone's standing, as the map's zone scores: red losing, yellow close, blue winning
     S.hud.stand = {}
     local SC = { { 1, 0.25, 0.19 }, { 1, 0.82, 0 }, { 0.25, 0.55, 1 } }
@@ -122,8 +202,17 @@ local function CreateHUD()
         S.hud.stand[i] = t
     end
     ns.CreateGrudgeButton(S.hud)
-    -- 3.11: the mug counter sits on top of the table and goes with it
-    -- (outside a mug block's time); HudBoxes.lua lets the other boxes snap to it
+    if ns.Boxes and ns.Boxes.AttachChrome then
+        ns.Boxes.AttachChrome(S.hud, {
+            ctx = "world", label = "War Table", crest = crest,
+            onCollapse = function() UpdateHUD() end,
+            onHide = function()
+                cfg.hudShown = false
+                S.hud:Hide()
+                UpdateHUD()
+            end,
+        })
+    end
     local function Counter() if ns.Gesture and ns.Gesture.CounterRefresh then ns.Gesture.CounterRefresh() end end
     S.hud:HookScript("OnShow", Counter)
     S.hud:HookScript("OnHide", Counter)
@@ -131,23 +220,23 @@ local function CreateHUD()
 end
 
 ---------------------------------------------------------------------------
--- The grudge button on the war table: one click holds a grudge against
--- your target (or the player last offered in chat). Right-click opens
--- the chronicle's Grudges tab.
+-- The grudge button on the war table: 1-click toggle (add / forgive) when
+-- targeting a player; pending-offer add only (never forgives). Right-click
+-- opens the chronicle's Grudges tab.
 ---------------------------------------------------------------------------
 
 local gbtn
 
--- What a click would do now: "add", full, short | "held", full, short | nil.
+-- What a click would do now: "add" | "forgive" | "offer" | nil, full, short.
 local function GrudgeAction()
     if UnitExists("target") and UnitIsPlayer("target") then
         local full, short = ns.FullName("target")
         if full and short ~= myName then
-            return ns.Grudge.Get(full) and "held" or "add", full, short
+            return ns.Grudge.Get(full) and "forgive" or "add", full, short
         end
     end
     local offer = ns.Grudge.Pending()
-    if offer then return "add", offer.full, ns.Grudge.Short(offer.full) end
+    if offer then return "offer", offer.full, ns.Grudge.Short(offer.full) end
 end
 
 local OfferRefresh, SightRefresh, Rising
@@ -159,7 +248,7 @@ local function GrudgeButtonRefresh()
     local action = GrudgeAction()
     gbtn.icon:SetDesaturated(action == nil)
     gbtn.icon:SetAlpha(action == nil and 0.55 or 1)
-    if action == "held" then gbtn.icon:SetVertexColor(1, 0.35, 0.25) else gbtn.icon:SetVertexColor(1, 1, 1) end
+    if action == "forgive" then gbtn.icon:SetVertexColor(1, 0.35, 0.25) else gbtn.icon:SetVertexColor(1, 1, 1) end
     if gbtn:IsMouseOver() and gbtn:GetScript("OnEnter") then gbtn:GetScript("OnEnter")(gbtn) end
 end
 
@@ -339,12 +428,13 @@ function OfferRefresh()
     -- under the table; over it when there's no room below
     -- 3.11: a box you moved stays where you put it (HudBoxes.lua)
     if not (ns.Boxes and ns.Boxes.Place(f)) then
-        local bottom = Bottom(S.hud)
+        local anchor = (ns.ActiveHUD and ns.ActiveHUD()) or S.hud
+        local bottom = anchor and Bottom(anchor)
         f:ClearAllPoints()
         if bottom and bottom < h * K(f) + 6 then
-            f:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3 / K(f))
-        else
-            f:SetPoint("TOPLEFT", S.hud, "BOTTOMLEFT", 0, -3 / K(f))
+            f:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 3 / K(f))
+        elseif anchor then
+            f:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -3 / K(f))
         end
     end
     if ns.Boxes then ns.Boxes.Placed(f) end
@@ -501,14 +591,15 @@ local function AllyAskRefresh()
     if not p then return end
     -- under the grudge offer when it shows, else under the table; over them when there's no room
     if not (ns.Boxes and ns.Boxes.Place(f)) then
+        local anchor = (ns.ActiveHUD and ns.ActiveHUD()) or S.hud
         local inCol = offerBox and offerBox:IsShown() and (not ns.Boxes or ns.Boxes.Joined(offerBox))
-        local above = inCol and offerBox or S.hud
-        local bottom = Bottom(above)
+        local above = inCol and offerBox or anchor
+        local bottom = above and Bottom(above)
         f:ClearAllPoints()
         if bottom and bottom < ASK_H * K(f) + 6 then
-            local top = (inCol and (Top(offerBox) or 0) > (Top(S.hud) or 0)) and offerBox or S.hud
+            local top = (inCol and (Top(offerBox) or 0) > (Top(anchor) or 0)) and offerBox or anchor
             f:SetPoint("BOTTOMLEFT", top, "TOPLEFT", 0, 3 / K(f))
-        else
+        elseif above then
             f:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -3 / K(f))
         end
     end
@@ -558,9 +649,10 @@ ns.AllyAskRefresh = AllyAskRefresh
 
 local seenBox
 local SEEN_ROWS, SEEN_W, SEEN_TICK = 3, 210, 0.25
+local GRACE, HEAT_GRACE = 25, 15
 local GREY = "|cffa1a1a1"
 
-local live = {}        -- full -> { full, short, class, lv, at (arrival order) }
+local live = {}        -- full -> { full, short, class, lv, at, seenAt, inView, via }
 local slots = {}       -- row -> full shown there
 local armed = {}       -- row -> full its target button was set for (nil: unset)
 local liveSeq = 0
@@ -569,61 +661,95 @@ local pin              -- in a fight with armed rows: the block's top-left, held
 local function Locked() return (InCombatLockdown and InCombatLockdown()) and true or false end
 
 -- One unit as the live list reads it: a living enemy player, or nil.
+-- Also returns deadFull when the unit is a known-dead enemy player (so grace prunes immediately).
 local function ReadLive(unit)
     if not ns.Foes.Safe(UnitExists, unit) then return end
-    if ns.Foes.Safe(UnitIsDeadOrGhost, unit) == true then return end
+    local isDead = ns.Foes.Safe(UnitIsDeadOrGhost, unit) == true
     local full, short, class, hostile = ns.Foes.Read(unit)
     if not full or hostile ~= true then return end
     if ns.Grudge.OwnSide and ns.Grudge.OwnSide(unit) then return end   -- a duel isn't an enemy nearby
+    if isDead then return nil, nil, nil, nil, full end
     local lv = ns.Foes.Safe(UnitLevel, unit)
     return full, short, class, type(lv) == "number" and lv ~= 0 and lv or nil
 end
 
--- Everyone in view now: full -> { short, class, lv }.
+local VIA_RANK = { plate = 3, direct = 3, group = 2, indirect = 1 }
+-- Everyone in view now: full -> { short, class, lv, via }, deadSet.
 local function Detect(skip)
     local sample = ns.Tour and ns.Tour.Sample("nearby")   -- 3.10.2: the tour's SAMPLE names
-    if sample then return sample end
-    local found = {}
-    local function Add(unit)
+    if sample then
+        local out = {}
+        for full, f in pairs(sample) do out[full] = { short = f.short, class = f.class, lv = f.lv, via = "plate" } end
+        return out, {}
+    end
+    local found, dead = {}, {}
+    local function Add(unit, via)
         if unit == skip then return end
-        local full, short, class, lv = ReadLive(unit)
+        local full, short, class, lv, deadFull = ReadLive(unit)
+        if deadFull then dead[deadFull] = true return end
         if not full then return end
         local f = found[full]
-        if not f then found[full] = { short = short, class = class, lv = lv }
-        else f.class, f.lv = f.class or class, f.lv or lv end
+        if not f then
+            found[full] = { short = short, class = class, lv = lv, via = via }
+        else
+            f.class, f.lv = f.class or class, f.lv or lv
+            if (VIA_RANK[via] or 0) > (VIA_RANK[f.via] or 0) then f.via = via end
+        end
     end
     local ok, plates = pcall(C_NamePlate.GetNamePlates)
     if ok and type(plates) == "table" then
         for _, plate in ipairs(plates) do
             local unit = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
-            if type(unit) == "string" then Add(unit) end
+            if type(unit) == "string" then
+                Add(unit, "plate")
+                Add(unit .. "target", "indirect")
+            end
         end
     end
-    Add("target")
-    Add("focus")
-    Add("mouseover")
+    Add("target", "direct")
+    Add("focus", "direct")
+    Add("mouseover", "direct")
+    Add("targettarget", "indirect")
+    Add("focustarget", "indirect")
+    Add("mouseovertarget", "indirect")
+    Add("pettarget", "indirect")
+    for i = 1, 4 do Add("party" .. i .. "target", "group") end
+    if IsInRaid and ns.Foes.Safe(IsInRaid) then
+        for i = 1, 40 do Add("raid" .. i .. "target", "group") end
+    end
     -- neutral towns keep no sightings (Record.lua); only a held grudge shows there
     if next(found) and ns.InNeutralTown and ns.InNeutralTown() then
         for full in pairs(found) do
             if not ns.Grudge.Get(full) then found[full] = nil end
         end
     end
-    return found
+    return found, dead
 end
 
--- Who goes in which row. Rows keep their names; a free row takes the next
--- waiting name, grudges first, then by arrival. In a fight a row armed for
--- someone else stays free (its button can't be re-set), unless that someone
--- comes back.
-local function Arrange(found)
-    for full in pairs(live) do if not found[full] then live[full] = nil end end
+-- Grace decay: units leaving view dim as inView=false for GRACE (25s), sorted
+-- below live entries (grudges always float first), pruned on death or expiry.
+-- Zero chat output on pan/decay.
+local function Arrange(found, dead)
+    local now = GetTime()
+    dead = dead or {}
+    for full in pairs(live) do
+        if dead[full] then
+            live[full] = nil
+        elseif not found[full] then
+            local l = live[full]
+            l.inView = false
+            if now - (l.seenAt or now) >= GRACE then live[full] = nil end
+        end
+    end
     for full, f in pairs(found) do
         local l = live[full]
         if not l then
             liveSeq = liveSeq + 1
-            live[full] = { full = full, short = f.short, class = f.class, lv = f.lv, at = liveSeq }
+            live[full] = { full = full, short = f.short, class = f.class, lv = f.lv,
+                at = liveSeq, seenAt = now, inView = true, via = f.via }
         else
             l.class, l.lv = f.class or l.class, f.lv or l.lv
+            l.seenAt, l.inView, l.via = now, true, f.via
         end
     end
     local locked = Locked()
@@ -632,20 +758,29 @@ local function Arrange(found)
         if slots[i] and not live[slots[i]] then slots[i] = nil end
         if slots[i] then placed[slots[i]] = true end
     end
-    -- out of a fight, close the gaps (every button is re-set with them)
+    -- out of a fight, repack slots sorted by grudge > inView > arrival
     if not locked then
-        local packed = {}
-        for i = 1, SEEN_ROWS do if slots[i] then packed[#packed + 1] = slots[i] end end
-        for i = 1, SEEN_ROWS do slots[i] = packed[i] end
+        local all = {}
+        for _, l in pairs(live) do all[#all + 1] = l end
+        table.sort(all, function(a, b)
+            local ga, gb = ns.Grudge.Get(a.full) and 1 or 0, ns.Grudge.Get(b.full) and 1 or 0
+            if ga ~= gb then return ga > gb end
+            local va, vb = a.inView and 1 or 0, b.inView and 1 or 0
+            if va ~= vb then return va > vb end
+            return a.at < b.at
+        end)
+        for i = 1, SEEN_ROWS do slots[i] = all[i] and all[i].full or nil end
+        return all
     end
     local waiting = {}
     for full, l in pairs(live) do if not placed[full] then waiting[#waiting + 1] = l end end
     table.sort(waiting, function(a, b)
         local ga, gb = ns.Grudge.Get(a.full) and 1 or 0, ns.Grudge.Get(b.full) and 1 or 0
         if ga ~= gb then return ga > gb end
+        local va, vb = a.inView and 1 or 0, b.inView and 1 or 0
+        if va ~= vb then return va > vb end
         return a.at < b.at
     end)
-    -- back in the row whose button still targets them
     for _, l in ipairs(waiting) do
         for i = 1, SEEN_ROWS do
             if not slots[i] and armed[i] == l.full then slots[i] = l.full placed[l.full] = true break end
@@ -654,7 +789,7 @@ local function Arrange(found)
     for _, l in ipairs(waiting) do
         if not placed[l.full] then
             for i = 1, SEEN_ROWS do
-                if not slots[i] and (not locked or armed[i] == nil) then
+                if not slots[i] and armed[i] == nil then
                     slots[i] = l.full
                     placed[l.full] = true
                     break
@@ -662,26 +797,18 @@ local function Arrange(found)
             end
         end
     end
-    -- out of a fight, a waiting grudge takes the newest plain row
-    if not locked then
-        for _, l in ipairs(waiting) do
-            if not placed[l.full] and ns.Grudge.Get(l.full) then
-                local bump
-                for i = SEEN_ROWS, 1, -1 do
-                    if slots[i] and not ns.Grudge.Get(slots[i]) then bump = i break end
-                end
-                if not bump then break end
-                placed[slots[bump]] = nil
-                slots[bump] = l.full
-                placed[l.full] = true
-            end
-        end
-    end
-    -- the list: rows in order, then everyone else (grudges first, by arrival)
     local list = {}
     for i = 1, SEEN_ROWS do if slots[i] then list[#list + 1] = live[slots[i]] end end
     for _, l in ipairs(waiting) do if not placed[l.full] then list[#list + 1] = l end end
     return list
+end
+
+local function HeatCount()
+    local now, n = GetTime(), 0
+    for _, l in pairs(live) do
+        if l.inView or (now - (l.seenAt or now) < HEAT_GRACE) then n = n + 1 end
+    end
+    return n
 end
 
 -- The name a /targetexact macro wants: the bare name on your own realm.
@@ -696,9 +823,12 @@ local function SeenLine(s)
     local name = ns.DisplayName(s.full) or "Someone"
     local r, g, b = 1, 0.82, 0
     if s.class then r, g, b = ns.ClassColor(s.class) end
-    local text = ("|cff%02x%02x%02x%s|r"):format(r * 255, g * 255, b * 255, name)
-    if ns.Grudge.Get(s.full) then text = text .. " |cffdb422egrudge|r" end  -- rubric, apart from class and faction reds
-    return text, ns.Foes.Describe(s.lv, nil, s.class)
+    local k = s.inView == false and 0.55 or 1.0
+    local text = ("|cff%02x%02x%02x%s|r"):format(r * 255 * k, g * 255 * k, b * 255 * k, name)
+    if ns.Grudge.Get(s.full) then text = text .. " |cffdb422egrudge|r" end
+    if s.inView ~= false and s.via == "group" then text = text .. " " .. GREY .. "· party|r" end
+    local age = s.inView == false and (math.max(0, math.floor(GetTime() - (s.seenAt or GetTime()))) .. "s") or ""
+    return text, ns.Foes.Describe(s.lv, nil, s.class), age
 end
 
 -- the hover list: everyone in view, level and class beside each (AD 18:59Z)
@@ -796,10 +926,14 @@ local function CreateSightings()
     for i = 1, SEEN_ROWS + 1 do
         local who = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         who:SetPoint("TOPLEFT", 12, -28 - (i - 1) * 15)
-        who:SetWidth(SEEN_W - 24)        -- the whole row: nobody here has an age now
+        who:SetWidth(SEEN_W - 44)
         who:SetJustifyH("LEFT")
         who:SetWordWrap(false)
-        f.rows[i] = { who = who }   -- level and class live in the hover list (AD 18:59Z)
+        local age = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        age:SetPoint("TOPRIGHT", -12, -28 - (i - 1) * 15)
+        age:SetJustifyH("RIGHT")
+        age:SetTextColor(0.63, 0.63, 0.63)
+        f.rows[i] = { who = who, age = age }
     end
     f.list = {}
     f:EnableMouse(true)
@@ -929,12 +1063,17 @@ function SightRefresh(skip)
     if not f or not S.hud then return end
     local mapID = C_Map.GetBestMapForUnit("player")
     local on = S.hud:IsShown() and mapID and not Secret(mapID) and not S.inInstance
-    local found = on and Detect(skip) or {}
+    local found, dead = {}, {}
+    if on then
+        found, dead = Detect(skip)
+    else
+        live, slots = {}, {}
+    end
     lastSig = Sig(found)
-    local list = Arrange(found)
+    local list = Arrange(found, dead)
     f.list = list
     local n = #list
-    local heat = HeatLevel(n)
+    local heat = HeatLevel(HeatCount())
     Heat(S.hud, heat)
     Heat(f, heat)
     NearbyRow(n)
@@ -949,11 +1088,19 @@ function SightRefresh(skip)
     local last, inRows = 0, 0
     for i = 1, SEEN_ROWS do
         local s = slots[i] and live[slots[i]]
-        f.rows[i].who:SetText(s and (SeenLine(s)) or "")
-        if s then last, inRows = i, inRows + 1 end
+        if s then
+            local line, _, age = SeenLine(s)
+            f.rows[i].who:SetText(line)
+            if f.rows[i].age then f.rows[i].age:SetText(age or "") end
+            last, inRows = i, inRows + 1
+        else
+            f.rows[i].who:SetText("")
+            if f.rows[i].age then f.rows[i].age:SetText("") end
+        end
     end
     local more = n - inRows
     f.rows[SEEN_ROWS + 1].who:SetText(more > 0 and (GREY .. "+" .. more .. " more (hover for all)|r") or "")
+    if f.rows[SEEN_ROWS + 1].age then f.rows[SEEN_ROWS + 1].age:SetText("") end
     local lines = more > 0 and (SEEN_ROWS + 1) or last
     local h = 28 + lines * 15 + 6
     f:SetHeight(h)
@@ -1018,7 +1165,9 @@ do
         if not seenBox or not S.ready or not S.hud then return end
         local mapID = C_Map.GetBestMapForUnit("player")
         local on = S.hud:IsShown() and mapID and not Secret(mapID) and not S.inInstance
-        if Sig(on and Detect() or {}) ~= lastSig then SightRefresh() end
+        local hasGrace = false
+        for _, l in pairs(live) do if l.inView == false then hasGrace = true break end end
+        if hasGrace or Sig(on and Detect() or {}) ~= lastSig then SightRefresh() end
     end)
     ns.SightingsDriver = ev
 end
@@ -1087,9 +1236,11 @@ function ns.CreateGrudgeButton(hud)
         if button == "RightButton" then ns.Chronicle.Open(false, "grudges") return end
         local action, full, short = GrudgeAction()
         if action == "add" then
-            ns.Dispatch("grudge")
-        elseif action == "held" then
-            Print("you already hold a grudge against " .. short .. ". Right-click the skull to see your grudges.")
+            ns.Grudge.Add(full)
+        elseif action == "forgive" then
+            ns.Grudge.Forgive(full)
+        elseif action == "offer" then
+            ns.Grudge.Add(full)
         else
             Print("target a player to hold a grudge against them. Right-click the skull to see your grudges.")
         end
@@ -1099,9 +1250,11 @@ function ns.CreateGrudgeButton(hud)
         local action, _, short = GrudgeAction()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if action == "add" then
-            GameTooltip:AddLine("Hold a grudge against " .. short, 1, 0.3, 0.2)
-        elseif action == "held" then
-            GameTooltip:AddLine("You hold a grudge against " .. short, 1, 0.3, 0.2)
+            GameTooltip:AddLine("Hold a grudge against " .. short .. " · Click to add", 1, 0.3, 0.2)
+        elseif action == "forgive" then
+            GameTooltip:AddLine("Holding a grudge against " .. short .. " · Click to forgive", 1, 0.3, 0.2)
+        elseif action == "offer" then
+            GameTooltip:AddLine("Hold a grudge against " .. short .. " (last killed you)", 1, 0.3, 0.2)
         else
             GameTooltip:AddLine("Grudges", 1, 0.82, 0)
             GameTooltip:AddLine("Target a player, then click to hold a grudge.", 1, 1, 1)
@@ -1249,6 +1402,28 @@ function UpdateHUD()
         if ns.Gesture and ns.Gesture.CounterRefresh then ns.Gesture.CounterRefresh() end
         return
     end
+    local collapsed = ns.Boxes and ns.Boxes.Collapsed and ns.Boxes.Collapsed("world") or false
+    if S.hud.UpdateChromeGlyph then S.hud.UpdateChromeGlyph() end
+    S.hud:SetHeight(collapsed and 30 or 152)
+    for i = 1, 7 do if S.hud.rows[i] then S.hud.rows[i]:SetShown(not collapsed) end end
+    if S.hud.rule then S.hud.rule:SetShown(not collapsed) end
+    if S.hud.campRow then S.hud.campRow:SetShown(not collapsed) end
+    if S.hud.zoneRow then S.hud.zoneRow:SetShown(not collapsed) end
+    if S.hud.nearRow then S.hud.nearRow:SetShown(not collapsed) end
+    if gbtn then gbtn:SetShown(not collapsed) end
+    if collapsed then
+        for _, t in ipairs(S.hud.stand) do t:Hide() end
+        local nFoe = #SeenNearby()
+        if S.hud.compact then
+            S.hud.compact:SetText(("K |cff40ff40%d|r · D |cffff4030%d|r · %d foe"):format(session.kills, session.deaths, nFoe))
+            S.hud.compact:Show()
+        end
+        local heat = HeatLevel(HeatCount())
+        Heat(S.hud, heat)
+        if ns.Gesture and ns.Gesture.CounterRefresh then ns.Gesture.CounterRefresh() end
+        return
+    end
+    if S.hud.compact then S.hud.compact:Hide() end
     S.hud.rows[1]:SetText("This campaign")
     S.hud.rows[2]:SetText(("Kills |cff40ff40%d|r   Deaths |cffff4030%d|r   Streak %s%d|r"):format(session.kills, session.deaths, C.GOLD, session.streak))
     S.hud.rows[3]:SetText(("%.1f miles marched"):format((session.yards or 0) / 1760))
@@ -1411,8 +1586,9 @@ local function SightShow(full, info)
     if (r.kills or 0) > 0 then parts[#parts + 1] = "you killed them " .. Times(r.kills) end
     f.hist:SetText(#parts > 0 and table.concat(parts, "  \194\183  ") or "you haven't fought yet")
     if not (ns.Boxes and ns.Boxes.Place(f)) then
+        local anchor = (ns.ActiveHUD and ns.ActiveHUD()) or S.hud
         f:ClearAllPoints()
-        f:SetPoint("TOPLEFT", S.hud, "TOPRIGHT", 2, 0)
+        if anchor then f:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 2, 0) end
     end
     if ns.Boxes then ns.Boxes.Slide(f, true) ns.Boxes.Placed(f) else f:Show() end
     SightRefresh()
@@ -1434,3 +1610,11 @@ ns.GrudgeSight = { Show = SightShow, Place = SightPlace }
 ns.CreateHUD = CreateHUD
 ns.Stats = Stats
 ns.UpdateHUD = UpdateHUD
+ns.HudTest = {
+    Detect = Detect,
+    Arrange = Arrange,
+    HeatCount = HeatCount,
+    Live = function() return live end,
+    GRACE = GRACE,
+    Reset = function() live, slots, armed, liveSeq, pin = {}, {}, {}, 0, nil end,
+}
