@@ -199,7 +199,7 @@ end
 -- table's left edge; once the block is gone, the column closes up (Redock).
 -- 3.11: any box snapped to the leaving one (HudBoxes.lua) is pinned where it
 -- stands too, and goes back to its spot once the block has gone.
-local UNHOOK = { "WarpathMugOffer", "WarpathMugArrive", "WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathGrudgeSight", "WarpathMugCounter" }
+local UNHOOK = { "WarpathMugOffer", "WarpathMugArrive", "WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathGrudgeSight", "WarpathMugCounter", "WarpathSightings" }
 local function Unhook(f)
     local hud, top = S.hud, S.hud and S.hud:GetTop()
     for _, n in ipairs(UNHOOK) do
@@ -216,6 +216,8 @@ local function Unhook(f)
         end
     end
 end
+
+G.Unhook = Unhook   -- 3.10.2: every box slides out now (HudBoxes.lua B.Slide)
 
 local function Leave(f)
     if f.phase == "out" then return end
@@ -249,6 +251,7 @@ local function Timer(f, secs, onTimeUp, noFlash)
             end
         elseif self.phase == "wait" then
             if self.pt > 0.25 then self:SetBackdropBorderColor(1, 0.82, 0, 0.9) end
+            if self.sample then el = 0 end   -- a tour sample holds still (Tour.lua)
             self.left = self.left - el
             self.count:SetText(math.max(1, math.ceil(self.left)) .. (self.countS or ""))
             self.bar:SetWidth(math.max(1, (W - 16) * self.left / secs))
@@ -290,12 +293,13 @@ local function CreateOffer()
     offer.count:ClearAllPoints()
     offer.count:SetPoint("TOP", offer.icon, "BOTTOM", 0, -1)
     offer.raise:SetScript("OnClick", function()
+        if offer.sample then return end   -- a tour sample: inert
         G.Count(offer.kind, "raised")
         G.Raise(offer.who, offer.why, nil, offer.tier, offer.kind, offer.detail)
         Leave(offer)
     end)
     offer.no = Button(offer, "Not now", 74, "BOTTOMRIGHT", -10)
-    offer.no:SetScript("OnClick", function() G.Count(offer.kind, "declined") Leave(offer) end)
+    offer.no:SetScript("OnClick", function() if offer.sample then return end G.Count(offer.kind, "declined") Leave(offer) end)
     offer:EnableMouse(true)
     offer:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -308,10 +312,13 @@ local function CreateOffer()
 end
 
 -- who: { name, class }; why: the offer's line (Mugs.Words); kind, detail:
--- the moment, sent with the mug
-function G.Offer(who, why, tier, kind, detail)
+-- the moment, sent with the mug. sample: the tour's (Tour.lua): nothing is
+-- counted, it holds still, its buttons do nothing, no centre cue.
+local MUG_WORDS = { { "Raise a mug?", "A mug for you" }, { "Raise two mugs?", "Two mugs for you" }, { "Roll out a keg?", "A keg for you" } }
+function G.Offer(who, why, tier, kind, detail, sample)
     if (InCombatLockdown and InCombatLockdown()) or not S.hud then return end
     if not offer then CreateOffer() end
+    offer.sample = sample and true or nil
     offer.who, offer.why, offer.tier, offer.kind, offer.detail = who, why, tier, kind, detail
     offer.icon:SetTexture(ART .. (G.TIER[tier or 1] or G.TIER[1]).tex)
     -- the button follows the rung (AD 22:21Z)
@@ -325,9 +332,14 @@ function G.Offer(who, why, tier, kind, detail)
     offer:SetHeight(math.max(OFFER_H, 9 + Lines(offer.line) * LINE + 8 + 29))
     offer:Show()
     Dock(offer)
-    G.Count(offer.kind, "offered")   -- stat keeper: does each moment fire? (22:15Z)
-    Timer(offer, OFFER_FOR, function() G.Count(offer.kind, "timed out") end)
+    if not sample then G.Count(offer.kind, "offered") end   -- stat keeper: does each moment fire? (22:15Z)
+    Timer(offer, OFFER_FOR, function() if not offer.sample then G.Count(offer.kind, "timed out") end end)
     G.Redock()
+    -- 3.10.2: the centre cue, friendly green with a mug either side (Overlay.lua)
+    local O = ns.Overlay
+    if not sample and O and O.Cue then
+        O.Cue(O.Tone({ title = (MUG_WORDS[tier or 1] or MUG_WORDS[1])[1], sub = why .. O.TABLE, mugs = true }, O.FRIENDLY))
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -339,7 +351,7 @@ local arrive, fly
 -- the offer does (round 3: "time up, or answered"). typed: the emote has
 -- already played. name: only answer if the arrival is from them.
 function G.AnswerArrival(name, typed)
-    if not (arrive and arrive:IsShown() and arrive.from) or arrive.answered or arrive.isBack then return false end
+    if not (arrive and arrive:IsShown() and arrive.from) or arrive.answered or arrive.isBack or arrive.sample then return false end
     local M = ns.Mugs
     if name and M and M.Key(name) ~= M.Key(arrive.from.name) then return false end
     arrive.answered = true
@@ -375,7 +387,7 @@ local function CreateArrive()
     end)
     arrive:SetScript("OnLeave", GameTooltip_Hide)
     arrive.countS = " s left"
-    arrive.back:SetScript("OnClick", function() G.AnswerArrival() end)
+    arrive.back:SetScript("OnClick", function() if arrive.sample then return end G.AnswerArrival() end)
     -- the flying mug and its clink, over everything, clicks pass through
     fly = CreateFrame("Frame", "WarpathMugFly", UIParent)
     fly:SetFrameStrata("HIGH")
@@ -543,9 +555,10 @@ end
 
 -- from: { name, class }; reason: their reason line, said from your side
 -- ("for the run in Lower Blackrock Spire"); back: it answers your mug
-function G.Arrive(from, reason, back, tier, kind, detail)
+function G.Arrive(from, reason, back, tier, kind, detail, sample)
     if not S.hud then return end
     if not arrive then CreateArrive() end
+    arrive.sample = sample and true or nil   -- the tour's: inert (G.Offer)
     arrive.from, arrive.reason, arrive.tier, arrive.kind, arrive.detail = from, reason, tier, kind, detail
     arrive.answered, arrive.isBack = nil, back and true or nil   -- a "Cheers!" can't be raised back
     local function Land()
@@ -567,7 +580,15 @@ function G.Arrive(from, reason, back, tier, kind, detail)
         Timer(arrive, back and 4 or ARRIVE_FOR, nil, true)
         if back then arrive.count:SetText("") end
         G.Redock()
-        G.Keep(from)
+        if sample then G.hidePip = nil G.CounterRefresh() else G.Keep(from) end
+        -- 3.10.2: the centre cue (friendly green, a mug either side)
+        local O = ns.Overlay
+        if not sample and O and O.Cue then
+            local title = back and "Cheers!" or (MUG_WORDS[tier or 1] or MUG_WORDS[1])[2]
+            local said = back and ("One back from " .. first)
+                or ((reason or "") ~= "" and ("From " .. first .. ", " .. reason) or ("From " .. first))
+            O.Cue(O.Tone({ title = title, sub = said .. O.TABLE, mugs = true }, O.FRIENDLY))
+        end
     end
     if S.hud and S.hud:IsShown() then
         G.hidePip = true
@@ -676,7 +697,8 @@ end
 
 -- Words, place and whether it shows (see above).
 function G.CounterRefresh()
-    local total = ns.Mugs and ns.Mugs.Total() or 0
+    -- 3.10.2: the tour's mug step shows a SAMPLE count when you have none yet
+    local total = (ns.Tour and ns.Tour.Sample("mugs")) or (ns.Mugs and ns.Mugs.Total() or 0)
     if total <= 0 or not S.hud then
         if counter then counter:Hide() end
         return

@@ -156,6 +156,19 @@ function H.reach(arg)
     Print("far nameplates " .. State(v) .. (v and " (the war table spots enemies further away)." or " (your old range is back)."))
 end
 
+-- 3.10.2: the line in the middle when a war-table box comes up (Overlay.lua)
+function H.cues(arg)
+    local v = OnOff(arg, cfg.centreCues ~= false)
+    if v == nil then Print("usage: /warpath cues [on|off]") return end
+    cfg.centreCues = v
+    Print("centre lines for the war table " .. State(v) .. (v and " (a line in the middle when a box comes up)." or " (the boxes still come up)."))
+end
+
+-- 3.10.2: the war table tour again (Tour.lua)
+function H.tour()
+    if ns.Tour then ns.Tour.Start(true) end
+end
+
 -- A typed name: "Name" (your realm) or "Name-Realm".
 local function TypedName(word)
     if not word or word == "" then return end
@@ -645,6 +658,7 @@ local LIST = {
     { "table",     "table [on|off|reset]",          "the war table",                      "Map", false, H.table },
     { "minimap",   "minimap [on|off]",              "the minimap button",                 "Map", false, H.minimap },
     { "reach",     "reach [on|off]",                "far nameplates for the war table",   "Map", false, H.reach },
+    { "tour",      "tour",                          "the war table tour again",           "Map", false, H.tour },
     { "history",   "history [on|off]",              "show every stored pin, faded ones too (off at login)", "Map", false, H.history },
     { "icons",     "icons <25-200>",                "map icon size, in percent",          "Map", false, H.icons },
     { "trail",     "trail <15m-24h>",               "how long today's trail stays (default 12h)", "Map", false, H.trail },
@@ -672,6 +686,7 @@ local LIST = {
     { "sound",     "sound [on|off]",                "sounds only",                        "Alerts", false, H.sound },
     { "overlay",   "overlay test",                  "a sample of the big text for multi-kills", "Alerts", false, H.overlay },
     { "chat",      "chat [on|off]",                 "your own kills and deaths in chat", "Alerts", false, H.chat },
+    { "cues",      "cues [on|off]",                 "a line in the middle when a war-table box comes up", "Alerts", false, H.cues },
     { "fields",    "fields [on|off]",               "ground you've fought on: hunting, contested or dangerous", "Alerts", false, H.fields },
     { nil,         "zone chat|text [on|off]",       "zone stats in chat / under the zone name", "Alerts" },
     { "setup",     "setup",                         "all settings",                       "Settings", true, H.setup },

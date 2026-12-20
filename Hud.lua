@@ -150,7 +150,7 @@ local function GrudgeAction()
     if offer then return "add", offer.full, ns.Grudge.Short(offer.full) end
 end
 
-local OfferRefresh, SightRefresh
+local OfferRefresh, SightRefresh, Rising
 local grudgeBox   -- 3.10 B2 "Grudge in sight" block (made on first sighting)
 local function GrudgeButtonRefresh()
     OfferRefresh()
@@ -246,7 +246,7 @@ local function CreateOffer(hud)
         b:SetSize(w, 20)
         b:SetPoint(point, x, 9)
         b:SetText(label)
-        b:SetScript("OnClick", function() if f.offer then fn(f.offer) end end)
+        b:SetScript("OnClick", function() if f.offer and not f.offer.sample then fn(f.offer) end end)   -- a tour sample: inert
         return b
     end
     -- Hold: every ticked one; the unticked are let go, so the panel is answered.
@@ -268,7 +268,7 @@ local function CreateOffer(hud)
         f.hold:SetText(n == 0 and "Hold none" or ("Hold " .. n .. (n == 1 and " grudge" or " grudges")))
         f.hold:SetEnabled(n > 0)
     end
-    f:SetScript("OnClick", function() ns.Chronicle.Open(false, "grudges") end)
+    f:SetScript("OnClick", function(self) if not (self.offer and self.offer.sample) then ns.Chronicle.Open(false, "grudges") end end)
     f:SetScript("OnEnter", function(self)
         local o = self.offer
         if not o then return end
@@ -313,11 +313,13 @@ end
 function OfferRefresh()
     local f = offerBox
     if not f then return end
-    local list = ns.Grudge.Offers()
+    -- 3.10.2: the tour shows a SAMPLE offer (Tour.lua), real offers wait under it
+    local list = (ns.Tour and ns.Tour.Sample("offer")) or ns.Grudge.Offers()
     local o = not S.inInstance and list[1] or nil
     if not o or not f.offer or o.g ~= f.offer.g or (not o.g and o.full ~= f.offer.full) then f.ticked = {} end
     f.offer = o
-    f:SetShown(o ~= nil)
+    -- 3.10.2: it slides in and out (HudBoxes.lua); an update while it's up doesn't
+    if ns.Boxes then ns.Boxes.Slide(f, o ~= nil) else f:SetShown(o ~= nil) end
     if not o then f.group = {} return end
     f.group = ns.Grudge.Together(o, list)
     -- those of the same death you already hold a grudge against
@@ -343,6 +345,18 @@ function OfferRefresh()
             f:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3 / K(f))
         else
             f:SetPoint("TOPLEFT", S.hud, "BOTTOMLEFT", 0, -3 / K(f))
+        end
+    end
+    if ns.Boxes then ns.Boxes.Placed(f) end
+    -- 3.10.2: a new offer says so in the middle too (Overlay.Cue); the box stays the place to answer
+    local key = o.g or (o.full .. ":" .. tostring(o.t))
+    if key ~= f.cued then
+        f.cued = key
+        if not o.sample and ns.Overlay and ns.Overlay.Cue then
+            local n = #f.group + #held
+            local who = n > 1 and ((COUNT[n] or tostring(n)) .. " of them killed you")
+                or (ns.DisplayName(o.full) .. " " .. ((o.n or 1) == 1 and "killed you" or (o.n == 2 and "killed you twice" or ("killed you " .. o.n .. " times"))))
+            ns.Overlay.Cue(ns.Overlay.Tone({ title = "HOLD A GRUDGE?", sub = who .. ns.Overlay.ANSWER }, ns.Overlay.HOSTILE))
         end
     end
     local where = (o.z and (MapName(o.z) .. ", ") or "") .. ns.Ago(o.t)
@@ -397,6 +411,8 @@ local askBox
 local ASK_W, ASK_H = 210, 84
 
 local function Asking()
+    local sample = ns.Tour and ns.Tour.Sample("ally")   -- 3.10.2: the tour's
+    if sample then return sample end
     local out = {}
     local A = ns.Allies
     if not A or not A.List then return out end
@@ -448,7 +464,7 @@ local function CreateAllyAsk()
         b:SetText(label)
         b:SetScript("OnClick", function()
             local p = f.p
-            if not p then return end
+            if not p or p.sample then return end   -- a tour sample: inert
             local name = ns.Allies.NameOf(p)
             ns.Allies[fn](p)
             if name then Print(name .. (fn == "Accept" and " is your ally now." or " was declined. They aren't told.")) end
@@ -457,7 +473,7 @@ local function CreateAllyAsk()
     end
     f.accept = Answer("Accept", 112, "BOTTOMLEFT", 10, "Accept")
     f.decline = Answer("Decline", 74, "BOTTOMRIGHT", -10, "Decline")
-    f:SetScript("OnClick", function() ns.Allies.Open() end)
+    f:SetScript("OnClick", function(self) if not (self.p and self.p.sample) then ns.Allies.Open() end end)
     f:SetScript("OnEnter", function(self)
         local p = self.p
         if not p then return end
@@ -481,7 +497,7 @@ local function AllyAskRefresh()
     local busy = S.inInstance or (InCombatLockdown and InCombatLockdown())
     local p = not busy and list[1] or nil
     f.p = p
-    f:SetShown(p ~= nil)
+    if ns.Boxes then ns.Boxes.Slide(f, p ~= nil) else f:SetShown(p ~= nil) end
     if not p then return end
     -- under the grudge offer when it shows, else under the table; over them when there's no room
     if not (ns.Boxes and ns.Boxes.Place(f)) then
@@ -496,6 +512,7 @@ local function AllyAskRefresh()
             f:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -3 / K(f))
         end
     end
+    if ns.Boxes then ns.Boxes.Placed(f) end
     local c = p.chars[p.main]
     if not c then for _, x in pairs(p.chars) do c = x break end end
     c = c or {}
@@ -508,6 +525,14 @@ local function AllyAskRefresh()
     local when = s < 60 and "just now" or s < 5400 and (math.floor(s / 60 + 0.5) .. " min ago") or ns.Ago(p.at)
     f.who:SetText((who ~= "" and (who .. ", ") or "") .. when)
     f.more:SetText(#list > 1 and ("+" .. (#list - 1) .. " more") or "")
+    -- 3.10.2: a new request says so in the middle too (friendly: green)
+    local key = tostring(p.main) .. ":" .. tostring(p.at)
+    if key ~= f.cued then
+        f.cued = key
+        if not p.sample and ns.Overlay and ns.Overlay.Cue then
+            ns.Overlay.Cue(ns.Overlay.Tone({ title = "Ally request", sub = (c.n or "Someone") .. " asks" .. ns.Overlay.ANSWER }, ns.Overlay.FRIENDLY))
+        end
+    end
     SightRefresh()      -- the sightings block docks under the lowest block
 end
 ns.AllyAskRefresh = AllyAskRefresh
@@ -556,6 +581,8 @@ end
 
 -- Everyone in view now: full -> { short, class, lv }.
 local function Detect(skip)
+    local sample = ns.Tour and ns.Tour.Sample("nearby")   -- 3.10.2: the tour's SAMPLE names
+    if sample then return sample end
     local found = {}
     local function Add(unit)
         if unit == skip then return end
@@ -724,11 +751,14 @@ end
 local function SyncTargets()
     local f = seenBox
     if not f or Locked() then return end
+    f.sample = (ns.Tour and ns.Tour.Sample("nearby")) and true or nil   -- a tour sample: no row targets anyone
     local k = (f:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
     local l, t = f:GetLeft(), f:GetTop()
+    -- 3.10.2: while it slides, the buttons go where it's headed
+    if type(l) == "number" and ns.Boxes then l = l - ns.Boxes.SlideDx(f) end
     for i = 1, SEEN_ROWS do
         local b = RowButton(i)
-        local full = f:IsShown() and slots[i] or nil
+        local full = f:IsShown() and not f.sample and slots[i] or nil
         if b and full and type(l) == "number" and type(t) == "number" then
             local m = "/targetexact " .. TargetName(live[full])
             if b:GetAttribute("macrotext") ~= m then b:SetAttribute("macrotext", m) end
@@ -855,6 +885,36 @@ local function NearbyRow(n)
     end
 end
 
+-- 3.10.2 centre cue (Joe 00:37Z Dec 20): only when the enemies' heat rises
+-- a level, orange at 2-4, red at 5+ or with a grudge among them, never on
+-- every change. A level counts as risen again only once nobody's been in
+-- view for RISE_RESET s, so names flickering in and out don't repeat it.
+local RISE_RESET = 20
+local peak, quietSince = 0, nil
+function Rising(list)
+    if ns.Tour and ns.Tour.Sample("nearby") then return end   -- the tour's SAMPLE names aren't news
+    local n, grudge = #list, false
+    for _, s in ipairs(list) do if ns.Grudge.Get(s.full) then grudge = true end end
+    local lvl = (n >= 5 or (n > 0 and grudge)) and 2 or n >= 2 and 1 or 0
+    local now = GetTime()
+    if n == 0 then
+        quietSince = quietSince or now
+        if now - quietSince >= RISE_RESET then peak = 0 end
+        return
+    end
+    quietSince = nil
+    if lvl <= peak then return end
+    peak = lvl
+    -- a grudge among fewer than 5: "GRUDGE SIGHTED" (Grudge.lua) already says it
+    if grudge and n < 5 then return end
+    if not (ns.Overlay and ns.Overlay.Cue) then return end
+    local names = {}
+    for i = 1, math.min(3, n) do names[i] = ns.DisplayName(list[i].full) or "?" end
+    local sub = table.concat(names, ", ") .. (n > 3 and ("  +" .. (n - 3) .. " more") or "")
+    ns.Overlay.Cue(ns.Overlay.Tone({ title = n == 1 and "1 ENEMY NEARBY" or (n .. " ENEMIES NEARBY"), sub = sub }, ns.Overlay.HOSTILE))
+end
+ns.HudRising = Rising
+
 local lastSig
 local function Sig(found)
     local k = {}
@@ -878,7 +938,8 @@ function SightRefresh(skip)
     Heat(S.hud, heat)
     Heat(f, heat)
     NearbyRow(n)
-    f:SetShown(n > 0)
+    Rising(list)
+    if ns.Boxes then ns.Boxes.Slide(f, n > 0) else f:SetShown(n > 0) end
     if n == 0 then
         SyncTargets()
         if GameTooltip:IsOwned(f) then GameTooltip:Hide() end
@@ -911,6 +972,7 @@ function SightRefresh(skip)
             f:SetPoint("TOPLEFT", low, "BOTTOMLEFT", 0, 0)
         end
     end
+    if ns.Boxes then ns.Boxes.Placed(f) end
     SyncTargets()
     -- the tooltip follows the list while it's open
     local owner = GameTooltip:IsShown() and GameTooltip:GetOwner()
@@ -939,6 +1001,7 @@ do
             local any = false
             for i = 1, SEEN_ROWS do if armed[i] then any = true end end
             local l, t = seenBox:GetLeft(), seenBox:GetTop()
+            if type(l) == "number" and ns.Boxes then l = l - ns.Boxes.SlideDx(seenBox) end
             if any and seenBox:IsShown() and type(l) == "number" and type(t) == "number" then pin = { l, t } end
         elseif e == "PLAYER_REGEN_ENABLED" then
             pin = nil
@@ -1267,8 +1330,9 @@ local function SightTick(f)
     local i = f.info
     if not i then return end
     local left = SIGHT_HOLD - (time() - i.t)
+    if i.sample then left = SIGHT_HOLD * 0.7 end   -- the tour's holds still
     if left <= 0 then
-        f:Hide()
+        if ns.Boxes then ns.Boxes.Slide(f, false) else f:Hide() end   -- 3.10.2: it slides out
         return
     end
     local where = i.place or ""
@@ -1320,6 +1384,7 @@ local function CreateSight()
     f:EnableMouse(true)
     f:SetScript("OnMouseUp", function(self)
         if ns.Boxes and ns.Boxes.JustDropped(self) then return end   -- the end of a drag, not a click
+        if self.info and self.info.sample then return end            -- a tour sample: inert
         ns.Chronicle.Open(false, "grudges")
     end)
     f:Hide()
@@ -1331,14 +1396,15 @@ end
 -- info: { class, t (time seen, default now), place (subzone, else zone), own (same faction) }
 local function SightShow(full, info)
     if not S.hud or not S.hud:IsShown() or S.inInstance then return end
-    local r = ns.Grudge.Get(full)
+    -- info.record: the tour's SAMPLE grudge (Tour.lua), never saved
+    local r = (info and info.record) or ns.Grudge.Get(full)
     if not r then return end
     info = info or {}
     local f = grudgeBox or CreateSight()
     local class = info.class or r.class
     local cr, cg, cb = 1, 0.82, 0
     if class then cr, cg, cb = ns.ClassColor(class) end
-    f.info = { t = info.t or time(), place = info.place, own = info.own, full = full, class = class }
+    f.info = { t = info.t or time(), place = info.place, own = info.own, full = full, class = class, sample = info.record and true or nil }
     f.who:SetText(("|cff%02x%02x%02x%s|r is nearby"):format(cr * 255, cg * 255, cb * 255, ns.DisplayName(full)))
     local parts = {}
     if (r.deaths or 0) > 0 then parts[#parts + 1] = "killed you " .. Times(r.deaths) end
@@ -1348,7 +1414,7 @@ local function SightShow(full, info)
         f:ClearAllPoints()
         f:SetPoint("TOPLEFT", S.hud, "TOPRIGHT", 2, 0)
     end
-    f:Show()
+    if ns.Boxes then ns.Boxes.Slide(f, true) ns.Boxes.Placed(f) else f:Show() end
     SightRefresh()
     SightTick(f)
 end

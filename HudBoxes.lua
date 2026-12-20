@@ -407,6 +407,134 @@ do
     B.ModEvents = ev
 end
 
+---------------------------------------------------------------------------
+-- Slides (3.10.2, Joe 01:37Z Dec 20: "boxes should animate on/off"; AD
+-- 01:50Z): the grudge offer, the ally request, enemies nearby and the grudge
+-- in sight come and go as the mug blocks do (Gesture.lua): in from SLIDE
+-- units left of their place, fading in, and back out the same way, SLIDE_T s
+-- each. Only appearing and leaving animate: a box that's already up and
+-- changes (new names, a new offer) stays where it is (AD's build rule).
+-- The refresh code still places a box as before; B.Placed(f) after it keeps
+-- a slide under way going from the new place. One driver frame moves them
+-- all (the grudge in sight has its own OnUpdate).
+---------------------------------------------------------------------------
+B.SLIDE, B.SLIDE_T = -120, 0.3
+local sliding = {}   -- frame -> true while it slides
+local driver
+
+local function Offset(f)
+    local s = f.slide
+    if not s or not s.base then return end
+    local b = s.base
+    f:ClearAllPoints()
+    f:SetPoint(b[1], b[2], b[3], (b[4] or 0) + s.dx, b[5] or 0)
+    s.last = (b[4] or 0) + s.dx
+end
+
+-- After the refresh code has (re)placed a box: a slide goes on from there.
+function B.Placed(f)
+    local s = f and f.slide
+    if not s then return end
+    local p, rel, rp, x, y = f:GetPoint(1)
+    if not p then return end
+    s.base = { p, rel, rp, x, y }
+    Offset(f)
+end
+
+-- How far a box stands off its place now (its own units; 0 when still).
+function B.SlideDx(f) return f and f.slide and f.slide.dx or 0 end
+
+local function Done(f, out)
+    local s = f.slide
+    sliding[f] = nil
+    f.slide, f.phase = nil, nil
+    if s and s.base then
+        f:ClearAllPoints()
+        f:SetPoint(s.base[1], s.base[2], s.base[3], s.base[4] or 0, s.base[5] or 0)
+    end
+    f:SetAlpha(1)
+    if out then
+        f:Hide()
+        B.Relayout()   -- the column closes up, moved boxes go back to their spots
+    end
+end
+
+function B.SlideStep(el)
+    for f in pairs(sliding) do
+        local s = f.slide
+        if not s then sliding[f] = nil
+        else
+            -- placed again since the last step (a refresh): go on from the new place
+            local p, rel, rp, x = f:GetPoint(1)
+            if s.base and (rel ~= s.base[2] or p ~= s.base[1] or x ~= s.last) then B.Placed(f) end
+            s.t = s.t + el
+            local u = math.min(1, s.t / B.SLIDE_T)
+            if s.dir == "in" then
+                s.dx = B.SLIDE * (1 - u) ^ 3
+                f:SetAlpha(u)
+            else
+                s.dx = B.SLIDE * u * u
+                f:SetAlpha(1 - u)
+            end
+            Offset(f)
+            if u >= 1 then Done(f, s.dir == "out") end
+        end
+    end
+    if not next(sliding) and driver then driver:Hide() end
+end
+
+local function Drive(f)
+    sliding[f] = true
+    if not driver then
+        driver = CreateFrame("Frame")
+        driver:SetScript("OnUpdate", function(_, el) B.SlideStep(el) end)
+        B.driver = driver
+    end
+    driver:Show()
+end
+
+-- show = true: the box comes (slides in unless it's up already); false: it
+-- goes (slides out). Replaces f:SetShown(show) for the four boxes.
+function B.Slide(f, show)
+    if not f then return end
+    local s = f.slide
+    if show then
+        if f:IsShown() and not (s and s.dir == "out") then return end   -- up already: no slide again
+        local from = 0
+        if s and s.dir == "out" then from = 1 - math.min(1, s.t / B.SLIDE_T) end   -- turns back where it is
+        if f.dragging then f:Show() return end
+        local was = f:IsShown()
+        f:Show()
+        if B.SLIDE_T <= 0 then Done(f, false) return end   -- no slides (the test harness has no frames to step)
+        f.slide = { dir = "in", t = from * B.SLIDE_T, dx = B.SLIDE * (1 - from) ^ 3 }
+        f.phase = "in"
+        if not was then f:SetAlpha(from) end
+        B.Placed(f)
+        Drive(f)
+    else
+        if not f:IsShown() or (s and s.dir == "out") then return end
+        if B.SLIDE_T <= 0 then Done(f, false) f:Hide() return end   -- at once, as before 3.10.2
+        local from = 0
+        if s and s.dir == "in" then from = 1 - math.min(1, s.t / B.SLIDE_T) end
+        -- anything docked under it is pinned where it stands (Gesture.lua)
+        if ns.Gesture and ns.Gesture.Unhook then ns.Gesture.Unhook(f) end
+        f.slide = { dir = "out", t = from * B.SLIDE_T, dx = (s and s.dx) or 0, base = s and s.base }
+        f.phase = "out"
+        if not f.slide.base then
+            local p, rel, rp, x, y = f:GetPoint(1)
+            if p then f.slide.base = { p, rel, rp, x, y } f.slide.last = x end
+        end
+        Drive(f)
+    end
+end
+
+-- At once, no slide (a tour sample put away, a reload).
+function B.Unslide(f, show)
+    if not f then return end
+    if f.slide then Done(f, false) end
+    f:SetShown(show and true or false)
+end
+
 -- /warpath table reset: every box back in the column at its own size, and
 -- the war table at its own size where it is.
 function B.Reset()

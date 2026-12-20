@@ -36,6 +36,7 @@ def boot(before=""):
     w = Wow()
     w.run(UNITS + before)
     w.login()
+    w.run("ns.Boxes.SLIDE_T = 0")   # 3.10.2 slides: the harness steps no frames
     w.run("function __H.die(full, class, streak) ns.Grudge.OnDeath(full, class, 1448, streak) end")
     return w
 
@@ -275,11 +276,14 @@ class Grudges(unittest.TestCase):
 
     # -- seeing your own side ------------------------------------------------
     def friend(self, again=1):
-        """A grudge on your own side, with every banner and sound counted."""
+        """A grudge on your own side, with every banner and sound counted. 3.10.2: the
+        banner is the centre band (Overlay.lua), no longer the raid-warning frame."""
         w = boot("""__H.notes, __H.sounds = {}, 0
             RaidWarningFrame = RaidWarningFrame or {}
-            RaidNotice_AddMessage = function(_, text) __H.notes[#__H.notes + 1] = text end
+            RaidNotice_AddMessage = function(_, text) __H.raidWarnings = (__H.raidWarnings or 0) + 1 end
             PlaySound = function() __H.sounds = __H.sounds + 1 end""")
+        w.run("""local show = ns.Overlay.Show
+            ns.Overlay.Show = function(o) __H.notes[#__H.notes + 1] = (o.title or "") .. ": " .. (o.sub or "") return show(o) end""")
         w.run(f"""ns.cfg.grudge.again = {again}
             ns.Grudge.Add("Garroshi-Hellscreami") __H.notes, __H.sounds = {{}}, 0
             function __H.friend() return {{ first = "Garroshi", last = "Hellscreami", class = "WARRIOR",
@@ -301,7 +305,9 @@ class Grudges(unittest.TestCase):
                 w = self.friend()
                 self.look(w, unit, event)
                 self.assertEqual(self.told(w), (1, 1))
-                self.assertIn("Grudge sighted: Garroshi Hellscreami", w.eval("__H.notes[1]"))
+                self.assertIn("GRUDGE SIGHTED: Garroshi Hellscreami", w.eval("__H.notes[1]"))
+                self.assertIn("your own side", w.eval("__H.notes[1]"))
+                self.assertIsNone(w.eval("__H.raidWarnings"), "the raid-warning banner is retired")
                 self.assertEqual(w.eval("#ns.Grudge.Live()"), 0, "no map crest")
                 r = 'ns.Grudge.Get("Garroshi-Hellscreami")'
                 self.assertTrue(w.eval(f"ns.Grudge.Own({r})"))

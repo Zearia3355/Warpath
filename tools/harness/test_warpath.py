@@ -12403,6 +12403,7 @@ class HudAlerts(unittest.TestCase):
 
     def boot(self):
         wow = Wow().login()
+        wow.run("ns.Boxes.SLIDE_T = 0")   # 3.10.2 slides: the harness steps no frames; the Slides class does
         wow.advance(5)
         wow.run("""
             __G = nil
@@ -12761,6 +12762,7 @@ class HudBoxes(unittest.TestCase):
 
     def boot(self):
         wow = Wow().login()
+        wow.run("ns.Boxes.SLIDE_T = 0")   # 3.10.2 slides: the harness steps no frames; the Slides class does
         wow.advance(5)
         wow.run("""
             function __Rect(f, l, t, w, h)
@@ -13100,6 +13102,370 @@ class HudBoxes(unittest.TestCase):
         self.drop(wow, "WarpathMugCounter", 20, 900 + 3 + 44 + 2, h=44)
         self.assertIsNone(wow.eval("ns.db.hudBoxes.WarpathMugCounter"))
         self.assertEqual(self.point(wow, "WarpathMugCounter"), "BOTTOMLEFT WarpathHUD TOPLEFT 0 3")
+
+
+class CentreMessages(unittest.TestCase):
+    """3.10.2 (Joe "YES" 03:43Z Dec 20 to stylist/311-hud-noticeable/BUILD.md
+    sections 1-4; friendly lines GREEN, 03:21Z). Overlay.lua: one centre style
+    on a higher lane (10% down), hostile = red hairlines and a true-red
+    title, friendly = green band and hairlines with a gold title and mugs
+    that spring. Every HUD pop-up also cues in the centre: the cue adds to the box, never
+    replaces it, waits at most CUE_WAIT s for a message on screen and is
+    off with /warpath cues off (or centre messages off). Tour samples never cue."""
+
+    plate, plates, gone, rows = HudAlerts.plate, HudAlerts.plates, HudAlerts.gone, HudAlerts.rows
+
+    def boot(self):
+        wow = HudAlerts.boot(self)
+        wow.run("""
+            __CUES = {}
+            local show = ns.Overlay.Show
+            ns.Overlay.Show = function(o) __CUES[#__CUES + 1] = o return show(o) end
+            ns.Allies = ns.Allies or {}
+            __ASK = {}
+            ns.Allies.List = function() return __ASK end
+        """)
+        return wow
+
+    def cues(self, wow):
+        n = wow.eval("#__CUES")
+        return [wow.eval(f"__CUES[{i}].title .. '|' .. (__CUES[{i}].sub or '')") for i in range(1, n + 1)]
+
+    def offer(self, wow, full="Wreckless-Dawnmere", n=2):
+        wow.run(f"""ns.cfg.grudge.auto = "offer"
+            table.insert(ns.gdb.offers, 1, {{ full = "{full}", class = "ROGUE", t = time() - 5, n = {n}, lv = 60, my = 60 }})
+            ns.UpdateHUD()""")
+
+    def done(self, wow):
+        """Let the message on screen run out."""
+        wow.run("if WarpathBigText then WarpathBigText:Hide() end")
+
+    # -- the lane and the tones ------------------------------------------------
+    def test_the_lane_sits_a_tenth_down_the_screen(self):
+        wow = self.boot()
+        h = wow.eval("UIParent:GetHeight()")
+        self.assertAlmostEqual(wow.eval(f"ns.Overlay.LaneY({h})"), -0.10 * h, delta=1)
+
+    def test_hostile_and_friendly_tones(self):
+        wow = self.boot()
+        self.assertEqual(wow.eval("ns.Overlay.HOSTILE.r .. ',' .. ns.Overlay.HOSTILE.g .. ',' .. ns.Overlay.HOSTILE.b"), "1,0.16,0.1")
+        self.assertEqual(wow.eval("table.concat(ns.Overlay.FRIENDLY.band, ',')"), "0.06,0.24,0.09")
+        self.assertEqual(wow.eval("ns.Overlay.FRIENDLY.line.r .. ',' .. ns.Overlay.FRIENDLY.line.g .. ',' .. ns.Overlay.FRIENDLY.line.b"), "0.35,0.95,0.45")
+        self.assertEqual(wow.eval("ns.Overlay.FRIENDLY.r .. ',' .. ns.Overlay.FRIENDLY.g .. ',' .. ns.Overlay.FRIENDLY.b"), "1,0.82,0")
+
+    def test_friendly_lines_spring_with_mugs(self):
+        wow = self.boot()
+        wow.run("ns.Gesture.Offer({ name = 'Thokk', class = 'WARRIOR' }, 'for a level', 1)")
+        c = self.cues(wow)
+        self.assertTrue(c and c[-1].startswith("Raise a mug?|"), c)
+        self.assertIn("on your war table", c[-1])
+        self.assertTrue(wow.eval("__CUES[#__CUES].mugs == true and __CUES[#__CUES].spring == true"))
+        self.assertTrue(wow.eval("WarpathMugOffer:IsShown()"), "the cue adds to the box, never replaces it")
+
+    def test_an_honorable_kill_is_a_centre_message_not_a_raid_warning(self):
+        wow = self.boot()
+        src = (REPO / "Record.lua").read_text(encoding="utf-8")
+        self.assertNotIn("Notice.", src, "the old raid-warning line is retired")
+        self.assertIn('"HONORABLE KILL"', src)
+        self.assertIn("O.HOSTILE", src)
+
+    # -- the cues ---------------------------------------------------------------
+    def test_a_grudge_offer_cues_once(self):
+        wow = self.boot()
+        self.offer(wow)
+        c = [x for x in self.cues(wow) if x.startswith("HOLD A GRUDGE?")]
+        self.assertEqual(len(c), 1, self.cues(wow))
+        self.assertIn("Wreckless", c[0])
+        self.assertIn("answer on your war table", c[0])
+        self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"))
+        self.done(wow)
+        wow.run("ns.UpdateHUD() ns.UpdateHUD()")
+        self.assertEqual(len([x for x in self.cues(wow) if x.startswith("HOLD A GRUDGE?")]), 1, "a refresh of the same offer cues again")
+
+    def test_an_ally_request_cues(self):
+        wow = self.boot()
+        wow.run("__ASK[1] = { st = 'req', at = time(), main = 'Thalgrim-Ashveil', chars = { ['Thalgrim-Ashveil'] = { n = 'Thalgrim', c = 'PALADIN' } } } ns.UpdateHUD()")
+        c = [x for x in self.cues(wow) if x.startswith("Ally request")]
+        self.assertEqual(len(c), 1, self.cues(wow))
+        self.assertIn("Thalgrim", c[0])
+        self.assertTrue(wow.eval("WarpathAllyAsk:IsShown()"))
+
+    def test_enemies_nearby_cue_only_when_the_heat_rises(self):
+        wow = self.boot()
+        self.plates(wow, 2)
+        wow.advance(1)
+        near = lambda: [x for x in self.cues(wow) if "ENEMIES NEARBY" in x]
+        self.assertEqual(len(near()), 1, self.cues(wow))
+        self.assertTrue(near()[0].startswith("2 ENEMIES NEARBY|"))
+        self.done(wow)
+        self.plate(wow, "Foe3")
+        wow.advance(1)
+        self.assertEqual(len(near()), 1, "3 is still the same heat (2-4): no second cue")
+        self.done(wow)
+        for i in (4, 5):
+            self.plate(wow, f"Foe{i}")
+        wow.advance(1)
+        self.assertEqual(len(near()), 2, self.cues(wow))
+        self.assertIn("+2 more", near()[-1])
+
+    def test_a_grudge_in_view_cues_once_as_grudge_sighted_not_twice(self):
+        wow = self.boot()
+        wow.run('ns.Grudge.Add("Foe1-Dawnmere")')
+        self.plates(wow, 2)
+        wow.advance(1)
+        self.assertFalse(any(" NEARBY|" in x for x in self.cues(wow)), self.cues(wow))
+        self.assertTrue(any(x.startswith("GRUDGE SIGHTED|") for x in self.cues(wow)), self.cues(wow))
+
+    def test_a_cue_waits_for_the_message_on_screen_then_gives_up(self):
+        wow = self.boot()
+        wow.run("ns.Overlay.Show({ title = 'DOUBLE KILL', hold = 10 })")
+        self.offer(wow)
+        self.assertFalse(any(x.startswith("HOLD A GRUDGE?") for x in self.cues(wow)), "a cue never covers a message on screen")
+        wow.advance(3)
+        self.done(wow)
+        wow.advance(1)
+        self.assertFalse(any(x.startswith("HOLD A GRUDGE?") for x in self.cues(wow)), "after CUE_WAIT the cue is dropped, not shown late")
+        self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"))
+
+    def test_a_cue_shows_once_the_message_clears_in_time(self):
+        wow = self.boot()
+        wow.run("ns.Overlay.Show({ title = 'DOUBLE KILL', hold = 10 })")
+        self.offer(wow)
+        self.done(wow)
+        wow.advance(0.5)
+        self.assertTrue(any(x.startswith("HOLD A GRUDGE?") for x in self.cues(wow)), self.cues(wow))
+
+    def test_cues_off(self):
+        wow = self.boot()
+        wow.run("SlashCmdList.WARPATH('cues off')")
+        self.assertFalse(wow.eval("ns.cfg.centreCues"))
+        self.offer(wow)
+        self.assertFalse(any(x.startswith("HOLD A GRUDGE?") for x in self.cues(wow)))
+        self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"), "the box still comes")
+        wow.run("SlashCmdList.WARPATH('cues on')")
+        self.assertTrue(wow.eval("ns.cfg.centreCues"))
+
+    def test_no_cues_with_centre_messages_off(self):
+        wow = self.boot()
+        wow.run("ns.cfg.announce = false")
+        self.offer(wow)
+        self.assertEqual(self.cues(wow), [])
+
+
+class HudSlides(unittest.TestCase):
+    """3.10.2 (BUILD.md section 4): the grudge offer, the ally request,
+    enemies nearby and the grudge in sight slide in from the left and fade
+    in over SLIDE_T s, and slide back out the same way. A box that's up
+    already and changes (a new name, another offer) does not slide again.
+    The harness steps no frames, so these tests step ns.Boxes.SlideStep."""
+
+    plate, plates, gone, rows = HudAlerts.plate, HudAlerts.plates, HudAlerts.gone, HudAlerts.rows
+
+    def boot(self):
+        wow = HudAlerts.boot(self)
+        wow.run("ns.Boxes.SLIDE_T = 0.3")
+        return wow
+
+    def x(self, wow, name):
+        return wow.eval(f"select(4, {name}:GetPoint(1))")
+
+    def offer(self, wow, full="Wreckless-Dawnmere"):
+        wow.run(f"""ns.cfg.grudge.auto = "offer"
+            table.insert(ns.gdb.offers, 1, {{ full = "{full}", class = "ROGUE", t = time() - 5, n = 2, lv = 60, my = 60 }})
+            ns.UpdateHUD()""")
+
+    def step(self, wow, el, n=1):
+        for _ in range(n):
+            wow.run(f"ns.Boxes.SlideStep({el})")
+
+    def test_a_box_slides_in_and_fades_in(self):
+        wow = self.boot()
+        self.offer(wow)
+        self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"))
+        self.assertEqual(wow.eval("WarpathGrudgeOffer.phase"), "in")
+        self.assertLess(wow.eval("WarpathGrudgeOffer:GetAlpha()"), 0.01)
+        x0 = self.x(wow, "WarpathGrudgeOffer")
+        self.step(wow, 0.15)
+        x1, a1 = self.x(wow, "WarpathGrudgeOffer"), wow.eval("WarpathGrudgeOffer:GetAlpha()")
+        self.assertGreater(x1, x0)
+        self.assertTrue(0.3 < a1 < 0.7, a1)
+        self.step(wow, 0.2)
+        self.assertIsNone(wow.eval("WarpathGrudgeOffer.phase"))
+        self.assertEqual(wow.eval("WarpathGrudgeOffer:GetAlpha()"), 1)
+        self.assertAlmostEqual(self.x(wow, "WarpathGrudgeOffer") - x0, 120, delta=0.5)
+
+    def test_an_update_while_up_does_not_replay_the_slide(self):
+        wow = self.boot()
+        self.offer(wow)
+        self.step(wow, 0.4)
+        x = self.x(wow, "WarpathGrudgeOffer")
+        self.offer(wow, "Grimtusk-Dawnmere")
+        wow.run("ns.UpdateHUD()")
+        self.assertIsNone(wow.eval("WarpathGrudgeOffer.phase"))
+        self.assertEqual(wow.eval("WarpathGrudgeOffer:GetAlpha()"), 1)
+        self.assertEqual(self.x(wow, "WarpathGrudgeOffer"), x)
+
+    def test_a_box_slides_out_then_hides(self):
+        wow = self.boot()
+        self.offer(wow)
+        self.step(wow, 0.4)
+        wow.run("wipe(ns.gdb.offers) ns.UpdateHUD()")
+        self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"), "it slides out, it doesn't vanish")
+        self.assertEqual(wow.eval("WarpathGrudgeOffer.phase"), "out")
+        self.step(wow, 0.15)
+        self.assertLess(wow.eval("WarpathGrudgeOffer:GetAlpha()"), 0.9)
+        self.step(wow, 0.2)
+        self.assertFalse(wow.eval("WarpathGrudgeOffer:IsShown()"))
+        self.assertEqual(wow.eval("WarpathGrudgeOffer:GetAlpha()"), 1)
+
+    def test_coming_back_while_sliding_out_turns_around(self):
+        wow = self.boot()
+        self.offer(wow)
+        self.step(wow, 0.4)
+        wow.run("ns.Boxes.Slide(WarpathGrudgeOffer, false)")
+        self.step(wow, 0.1)
+        wow.run("ns.Boxes.Slide(WarpathGrudgeOffer, true)")
+        self.assertEqual(wow.eval("WarpathGrudgeOffer.phase"), "in")
+        self.step(wow, 0.4)
+        self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"))
+        self.assertEqual(wow.eval("WarpathGrudgeOffer:GetAlpha()"), 1)
+
+    def test_enemies_nearby_slides_too(self):
+        wow = self.boot()
+        self.plates(wow, 2)
+        wow.advance(0.1)
+        self.assertEqual(wow.eval("WarpathSightings.phase"), "in")
+        self.step(wow, 0.4)
+        self.assertIsNone(wow.eval("WarpathSightings.phase"))
+        self.plate(wow, "Foe3")
+        wow.advance(0.1)
+        self.assertIsNone(wow.eval("WarpathSightings.phase"), "a new name doesn't replay the slide")
+
+    def test_a_box_cannot_be_dragged_while_it_slides(self):
+        wow = self.boot()
+        self.offer(wow)
+        wow.run("WarpathGrudgeOffer:GetScript('OnDragStart')(WarpathGrudgeOffer)")
+        self.assertFalse(wow.eval("WarpathGrudgeOffer.dragging == true"))
+
+
+class WarTableTour(unittest.TestCase):
+    """3.10.2 (BUILD.md section 1, step 1 tag "THIS IS YOUR WAR TABLE"): the
+    first-run tour of the war table, once per account ever (gdb.tour; a new
+    install or the 3.10.2 update), never in a fight, a dungeon or while dead,
+    paused and resumed at the same step. Every step shows its box with sample
+    data that is inert: nothing reaches gdb.offers, the allies list, the mug
+    count or a chat channel. /warpath tour plays it again."""
+
+    plate, plates, gone, rows = HudAlerts.plate, HudAlerts.plates, HudAlerts.gone, HudAlerts.rows
+
+    def boot(self, due=True):
+        wow = HudAlerts.boot(self)
+        wow.run("ns.Tour.AUTO = true" + ("" if due else " ns.gdb.tour = { seen = '3.10.1' }"))
+        return wow
+
+    def start(self, wow):
+        wow.run("ns.Tour.Maybe()")
+
+    def next(self, wow):
+        wow.run("""ns.Tour.Next()
+            local c = WarpathTourCard if c and c:GetScript('OnUpdate') then c:GetScript('OnUpdate')(c, 1) end
+            local fl = WarpathMugFly for i = 1, 40 do if fl and fl:IsShown() and fl:GetScript('OnUpdate') then fl:GetScript('OnUpdate')(fl, 0.1) end end""")
+
+    def test_starts_once_per_account(self):
+        wow = self.boot()
+        self.start(wow)
+        self.assertEqual(wow.eval("ns.Tour.Step()"), 0)
+        self.assertTrue(wow.eval("WarpathTourCard:IsShown()"))
+        wow.run("ns.Tour.Finish('skipped')")
+        self.assertEqual(wow.eval("ns.gdb.tour.how"), "skipped")
+        self.start(wow)
+        self.assertIsNone(wow.eval("ns.Tour.Step()"))
+
+    def test_an_account_that_has_seen_it_never_gets_it_by_itself(self):
+        wow = self.boot(due=False)
+        self.start(wow)
+        self.assertIsNone(wow.eval("ns.Tour.Step()"))
+
+    def test_waits_for_a_fight_to_end(self):
+        wow = self.boot()
+        wow.run("__H.lockdown = true")
+        self.start(wow)
+        self.assertFalse(wow.eval("WarpathTourCard ~= nil and WarpathTourCard:IsShown()"))
+        wow.run("__H.lockdown = false")
+        wow.fire("PLAYER_REGEN_ENABLED")
+        wow.advance(3)
+        self.assertEqual(wow.eval("ns.Tour.Step()"), 0)
+        self.assertTrue(wow.eval("WarpathTourCard:IsShown()"))
+
+    def test_a_fight_puts_it_away_and_it_comes_back_at_the_same_step(self):
+        wow = self.boot()
+        self.start(wow)
+        for _ in range(3):
+            self.next(wow)
+        st = wow.eval("ns.Tour.Step()")
+        wow.fire("PLAYER_REGEN_DISABLED")
+        wow.run("__H.lockdown = true")
+        self.assertFalse(wow.eval("WarpathTourCard:IsShown()"))
+        self.assertFalse(wow.eval("ns.Tour.Active()"))
+        wow.run("__H.lockdown = false")
+        wow.fire("PLAYER_REGEN_ENABLED")
+        wow.advance(3)
+        self.assertEqual(wow.eval("ns.Tour.Step()"), st)
+        self.assertTrue(wow.eval("WarpathTourCard:IsShown()"))
+
+    def test_step_one_says_this_is_your_war_table(self):
+        wow = self.boot()
+        self.start(wow)
+        self.next(wow)
+        self.assertEqual(wow.eval("ns.Tour.Step()"), 1)
+        self.assertTrue(wow.eval("WarpathTourTag:IsShown()"))
+        words = wow.eval("WarpathTourTag.small:GetText() .. ' ' .. WarpathTourTag.big:GetText()")
+        self.assertIn("THIS IS YOUR", words)
+        self.assertIn("WAR TABLE", words)
+        self.assertEqual(wow.eval("WarpathHUD.title:GetText()") if wow.eval("WarpathHUD.title ~= nil") else "Warpath", "Warpath",
+                         "the table keeps its title (Joe hasn't decided on a rename)")
+
+    def test_samples_are_inert_and_leave_nothing_behind(self):
+        wow = self.boot()
+        mugs = wow.eval("ns.Mugs.Total()")
+        self.start(wow)
+        seen = set()
+        for _ in range(T_STEPS + 1):
+            self.next(wow)
+            for n in ("WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathSightings", "WarpathMugOffer", "WarpathMugArrive"):
+                if wow.eval(f"{n} ~= nil and {n}:IsShown()"):
+                    seen.add(n)
+        self.assertEqual(seen, {"WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathSightings", "WarpathMugOffer", "WarpathMugArrive"})
+        self.assertEqual(wow.eval("ns.gdb.tour.how"), "done")
+        self.assertEqual(wow.eval("#ns.gdb.offers"), 0)
+        self.assertEqual(wow.eval("ns.Mugs.Total()"), mugs)
+        self.assertEqual(wow.sent, [], "a sample never sends anything")
+        for n in ("WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathMugOffer", "WarpathMugArrive"):
+            self.assertFalse(wow.eval(f"{n} ~= nil and {n}:IsShown()"), f"{n} still up after the tour")
+
+    def test_no_cues_during_the_tour(self):
+        wow = self.boot()
+        wow.run("__CUES = 0 local c = ns.Overlay.Cue ns.Overlay.Cue = function(o) local r = c(o) if r ~= nil then __CUES = __CUES + 1 end return r end")
+        self.start(wow)
+        for _ in range(T_STEPS + 1):
+            self.next(wow)
+        self.assertEqual(wow.eval("__CUES"), 0)
+
+    def test_slash_tour_plays_it_again(self):
+        wow = self.boot(due=False)
+        wow.run("SlashCmdList.WARPATH('tour')")
+        self.assertEqual(wow.eval("ns.Tour.Step()"), 0)
+
+    def test_a_hidden_war_table_comes_back_hidden(self):
+        wow = self.boot()
+        wow.run("WarpathHUD:Hide()")
+        self.start(wow)
+        self.assertTrue(wow.eval("WarpathHUD:IsShown()"))
+        wow.run("ns.Tour.Finish('skipped')")
+        self.assertFalse(wow.eval("WarpathHUD:IsShown()"))
+
+
+T_STEPS = 10
 
 
 class BattleHUD(unittest.TestCase):

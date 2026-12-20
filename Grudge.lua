@@ -4,7 +4,7 @@
 -- killing one counts it as settled and nothing more.
 local ADDON, ns = ...
 local C, S = ns.C, ns.S
-local MapName, Notice, PlayerPos, Print, Sound, FullName, Ago = ns.MapName, ns.Notice, ns.PlayerPos, ns.Print, ns.Sound, ns.FullName, ns.Ago
+local MapName, PlayerPos, Print, Sound, FullName, Ago = ns.MapName, ns.PlayerPos, ns.Print, ns.Sound, ns.FullName, ns.Ago
 local Foes = ns.Foes
 
 local db, gdb, cfg
@@ -77,6 +77,18 @@ function Grudge.History(r)
     if r.deaths > 0 then parts[#parts + 1] = "killed you " .. (r.deaths == 1 and "once" or (r.deaths .. " times")) end
     if r.settled > 0 then parts[#parts + 1] = "settled " .. (r.settled == 1 and "once" or (r.settled .. " times")) end
     return table.concat(parts, " \194\183 ")
+end
+
+-- 3.10.2 (Joe 00:51Z Dec 20): a grudge sighted is the centre band, hostile
+-- red: the name and zone, then how it stands; with "Announce on screen" off,
+-- the old chat line (chat).
+local function Sighted(key, mapID, note, chat)
+    local O = ns.Overlay
+    local bits = { ns.DisplayName(key) }
+    if mapID then bits[#bits + 1] = MapName(mapID) end
+    if note then bits[#bits + 1] = note end
+    local sub = table.concat(bits, "  \194\183  ")
+    O.Say(O.Tone({ title = "GRUDGE SIGHTED", sub = sub, small = true, hold = O.ReadHold(sub) }, O.HOSTILE), chat)
 end
 
 function Grudge.Get(full) local _, r = Find(full) return r end
@@ -180,8 +192,9 @@ function Grudge.OnSighted(full, short, class)
     if g.alert and (not alerted[key] or GetTime() - alerted[key] > (g.again or 1) * 60) then
         alerted[key] = GetTime()
         local hist = Grudge.History(r)
-        Notice("Grudge sighted: " .. ns.DisplayName(key) .. (mapID and (" \226\128\148 " .. MapName(mapID)) or "")
-            .. (hist ~= "" and (" \194\183 " .. hist) or ""), 1, 0.5, 0)
+        Sighted(key, mapID, hist ~= "" and hist or nil,
+            "Grudge sighted: " .. ns.DisplayName(key) .. (mapID and (" \226\128\148 " .. MapName(mapID)) or "")
+            .. (hist ~= "" and (" \194\183 " .. hist) or ""))
         Sound("READY_CHECK", 8960)
     end
 end
@@ -231,8 +244,9 @@ function Grudge.OnFriend(full, class)
     local last = r.log[#r.log]
     if not (last and last.k == "s" and time() - last.t < 600) then Log(r, "s", mapID) end
     if cfg.grudge.alert then
-        Notice("Grudge sighted: " .. ns.DisplayName(key) .. (mapID and (" \226\128\148 " .. MapName(mapID)) or "")
-            .. " \194\183 your own side", 1, 0.5, 0)
+        Sighted(key, mapID, "your own side",
+            "Grudge sighted: " .. ns.DisplayName(key) .. (mapID and (" \226\128\148 " .. MapName(mapID)) or "")
+            .. " \194\183 your own side")
         Sound("READY_CHECK", 8960)
     end
 end
@@ -473,7 +487,10 @@ function Grudge.OnJoined(key, r)
         local name, why = ns.DisplayName(key), Grudge.Told(r)
         Print(("%s%s|r is in your group. You hold a grudge against them%s"):format(C.GOLD, name, why and (": " .. why) or "."))
         if not seen then        -- a sighting just now already sounded
-            if cfg.announce then Notice("A grudge in your group: " .. name, 1, 0.5, 0) end
+            if cfg.announce then
+                local O = ns.Overlay
+                O.Show(O.Tone({ title = "GRUDGE IN YOUR GROUP", sub = name, small = true, hold = O.ReadHold(name) }, O.HOSTILE))
+            end
             Sound("READY_CHECK", 8960)
         end
     end

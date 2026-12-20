@@ -118,6 +118,10 @@ class Wow:
         self.ns = self.lua.table()
         for rel in self.files:
             self._exec(read_lua(self.addon_dir / rel), "@" + rel, ADDON, self.ns)
+        # 3.10.2: the first-run war table tour (Tour.lua) would start by itself
+        # on every fresh test account; tests that want it set ns.Tour.AUTO.
+        if self.ns["Tour"] is not None:
+            self.ns["Tour"]["AUTO"] = False
 
     # -- plumbing --------------------------------------------------------------
     def _exec(self, src, name, *args):

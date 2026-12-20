@@ -213,7 +213,8 @@ local C = {
         groundScreen = true, groundChat = true, groundAfter = 2,
         guildHaze = true, shareHistory = true, selfChat = true, trailMin = 720, -- 3.8: trail 12 h (was 1 h)
         allyShare = true, allyAlts = true, allyOne = false, allyAsk = true, -- 3.9.0: allies
-        plateReach = true }, -- 3.10.2: nameplates reach as far as the client allows (Hud.lua)
+        plateReach = true, -- 3.10.2: nameplates reach as far as the client allows (Hud.lua)
+        centreCues = true }, -- 3.10.2: a line in the middle when a war-table box comes up (Overlay.lua)
     GRUDGE_DEFAULTS = { alert = true, again = 1, map = true, plates = true, auto = "offer", after = 1 },
     SHOT_DEFAULTS = { on = true, mode = "all", card = "text", delay = 0.5, combat = true },
 }

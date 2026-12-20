@@ -1,7 +1,7 @@
 -- Warpath: Record
 local ADDON, ns = ...
 local C, S = ns.C, ns.S
-local Cell, Credit, FullName, MapName, Notice, PlayerPos = ns.Cell, ns.Credit, ns.FullName, ns.MapName, ns.Notice, ns.PlayerPos
+local Cell, Credit, FullName, MapName, PlayerPos = ns.Cell, ns.Credit, ns.FullName, ns.MapName, ns.PlayerPos
 local PlayNow = ns.PlayNow
 local Long, Print, Q, Recent, Secret, Simplify, Sound = ns.Long, ns.Print, ns.Q, ns.Recent, ns.Secret, ns.Simplify, ns.Sound
 local WorldXY, ZoneData, cur, recentSight, session = ns.WorldXY, ns.ZoneData, ns.cur, ns.recentSight, ns.session
@@ -761,25 +761,25 @@ local function OnKill(full, short, class)
             if not cfg.announce then
                 if not cfg.selfChat then ns.Print(Feats.OwnLine(n, k, feats)) end
             else
-                ns.Notice(Feats.OwnLine(n, k, feats), faction.r, faction.g, faction.b)
+                -- 3.10.2: the centre band (Overlay.lua), not the raid-warning banner
+                local O = ns.Overlay
+                O.Show(O.Tone({ title = "HONORABLE KILL", sub = Feats.OwnLine(n, k, feats), small = true }, O.HOSTILE))
                 Sound("PVP_THROUGH_QUEUE", 8459)
             end
             return
         end
-        local text = "Honorable kill"
-        if short then
-            text = text .. ": " .. short
-            if times > 1 then text = text .. (" (%d times now)"):format(times) end
-        end
-        if session.streak >= 2 then text = text .. ("   x%d"):format(session.streak) end
+        -- 3.10.2 (Joe 00:51Z Dec 20, one style): the centre band, hostile red;
+        -- the name, how often, the streak and the feat on the line under it
+        local bits = { short or "an enemy player" }
+        if short and times > 1 then bits[#bits + 1] = ("%d times now"):format(times) end
+        if session.streak >= 2 then bits[#bits + 1] = ("streak %d"):format(session.streak) end
         local extra = Feats.OwnExtra(top)
-        if avenged then
-            Notice("Avenged.  " .. text .. (extra and extra ~= "Death avenged." and ("  " .. extra) or ""), 1, 0.82, 0)
-            Sound("READY_CHECK", 8960)
-        else
-            Notice(text .. (extra and ("  " .. extra) or ""), faction.r, faction.g, faction.b)
-            Sound("PVP_THROUGH_QUEUE", 8459)
-        end
+        if extra and not (avenged and extra == "Death avenged.") then bits[#bits + 1] = (extra:gsub("%.$", "")) end
+        local O = ns.Overlay
+        local o = O.Tone({ title = avenged and "AVENGED" or "HONORABLE KILL", sub = table.concat(bits, "  \194\183  "), small = true }, O.HOSTILE)
+        if avenged then o.r, o.g, o.b = 1, 0.82, 0 end   -- a debt paid: a gold title on the red lines
+        O.Show(o)
+        if avenged then Sound("READY_CHECK", 8960) else Sound("PVP_THROUGH_QUEUE", 8459) end
     end
 
     if cfg.shot.on and m and (cfg.shot.mode == "all" or Notable(k))

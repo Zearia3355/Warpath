@@ -4,6 +4,24 @@
 -- just below the kill caption. One frame, upgraded in place: a new kill
 -- while it shows changes the title, punches again and restarts the timer.
 -- Clicks pass through it.
+--
+-- 3.10.2 (Joe 00:51Z Dec 20, "one core style"; AD in the style guide): every
+-- message in the middle of the screen is this band, the small size of
+-- contested ground. Only the title colour, the words and one size step
+-- (multi-kills and streak names) change. The game's raid-warning banner is
+-- retired for honorable kills, avenged, grudge sighted and a grudge in your
+-- group (Record.lua, Grudge.lua). The lane sits about 10% down the screen
+-- (Joe 00:52Z, 01:22Z). Two tones (Joe 01:22Z; green picked 03:21Z):
+--   hostile   red hairlines, true-red titles (Overlay.HOSTILE)
+--   friendly  mugs and allies: a green band, green hairlines, a gold title
+--             in sentence case, a cream subline, a 0.45 s spring in; mug
+--             lines get a mug either side of the title and a clink
+--             (Overlay.FRIENDLY)
+-- Ground warnings keep their heat colours; streak ended stays grey.
+-- Centre cues (Overlay.Cue, Joe 01:25Z): when a war-table box comes up, a
+-- line here names who and what, "on your war table". They complement the
+-- boxes, never replace them, wait at most CUE_WAIT for a message already up
+-- (else they're skipped), and /warpath cues off turns them off.
 local ADDON, ns = ...
 local C, S = ns.C, ns.S
 
@@ -14,6 +32,14 @@ local Overlay = {}
 local frame, inner, sound
 local SIZES = { small = { 22, 12 }, medium = { 28, 14 }, large = { 36, 17 } }
 local PUNCH, HOLD, FADE, ALPHA = 0.15, 1.2, 0.4, 0.9
+local SPRING, CLINK = 0.45, 0.3      -- the friendly entrance, then the clink's sparkle
+local ART = "Interface\\AddOns\\" .. ADDON .. "\\Art\\hud\\"
+Overlay.LANE = 0.10                  -- the lane's top, as a share of the screen's height down
+Overlay.CUE_WAIT, Overlay.CUE_HOLD = 2, 3
+-- the two tones (A+; friendly green, Joe 03:21Z Dec 20)
+Overlay.HOSTILE = { r = 1, g = 0.16, b = 0.10, line = { r = 1, g = 0.16, b = 0.10 } }
+Overlay.FRIENDLY = { r = 1, g = 0.82, b = 0, line = { r = 0.35, g = 0.95, b = 0.45 }, band = { 0.06, 0.24, 0.09 },
+    sr = 0.96, sg = 0.90, sb = 0.76, spring = true }
 
 -- Escalating Blizzard sounds per tier (name in SOUNDKIT, numeric fallback).
 local SOUNDS = {
@@ -68,29 +94,76 @@ local function Build()
         fs:SetShadowOffset(1, -1)
         fs:SetShadowColor(0, 0, 0, 1)
     end
+    -- a mug line's two mugs, either side of the title, tilted toward it,
+    -- and the clink's sparkle over it (the war table's own art)
+    inner.mugs = {}
+    for i, side in ipairs({ -1, 1 }) do
+        local m = inner:CreateTexture(nil, "ARTWORK")
+        m:SetTexture(ART .. "mug")
+        if side < 0 then m:SetTexCoord(1, 0, 0, 1) end   -- the left one faces in
+        m.side = side
+        m:Hide()
+        inner.mugs[i] = m
+    end
+    inner.clink = inner:CreateTexture(nil, "OVERLAY")
+    inner.clink:SetTexture(ART .. "clink")
+    inner.clink:SetPoint("BOTTOM", inner.title, "TOP", 0, 2)
+    inner.clink:Hide()
     frame:Hide()
     frame:SetScript("OnUpdate", function(self, elapsed)
         self.t = self.t + elapsed
-        local t = self.t
-        if t < PUNCH then
+        local t, pin = self.t, self.pin
+        if self.spring then
+            -- 0.7 up past 1 (about 1.12) and back, in SPRING s
+            local u = math.min(1, t / SPRING)
+            inner:SetScale(u < 1 and (0.7 + 0.3 * u + 0.16 * math.sin(math.pi * math.min(1, u * 1.6)) * (1 - u)) or 1)
+            -- the mugs swing in and clink at the end
+            for _, m in ipairs(inner.mugs) do
+                if m:IsShown() then
+                    m:ClearAllPoints()
+                    local gap = 8 + 30 * (1 - u) ^ 2
+                    if m.side < 0 then m:SetPoint("RIGHT", inner.title, "LEFT", -gap, 0)
+                    else m:SetPoint("LEFT", inner.title, "RIGHT", gap, 0) end
+                    m:SetAlpha(math.min(1, u * 2))
+                    if m.SetRotation then pcall(m.SetRotation, m, -m.side * (0.4 * (1 - u) + 0.09 * u)) end
+                end
+            end
+            local c = inner.clink
+            if self.mugs and t >= SPRING and t < SPRING + CLINK then
+                local k = (t - SPRING) / CLINK
+                c:SetSize(34 + 26 * k, 34 + 26 * k)
+                c:SetAlpha(1 - math.abs(2 * k - 1))
+                c:Show()
+            else
+                c:Hide()
+            end
+        elseif t < PUNCH then
             inner:SetScale(1 + (self.punch - 1) * (1 - t / PUNCH))
         else
             inner:SetScale(1)
         end
         local a, hold = ALPHA, self.hold
-        if t > PUNCH + hold then a = ALPHA * math.max(0, 1 - (t - PUNCH - hold) / FADE) end
+        if t > pin + hold then a = ALPHA * math.max(0, 1 - (t - pin - hold) / FADE) end
+        if self.spring and t < pin then a = ALPHA * math.min(1, t / SPRING * 2.5) end
         self:SetAlpha(a)
-        if t >= PUNCH + hold + FADE then self:Hide() end
+        if t >= pin + hold + FADE then self:Hide() end
     end)
 end
 
--- Where the lane is: just below the kill caption's bottom edge.
-local function LaneY()
+-- Where the lane is (3.10.2): about 10% down the screen. A kill caption
+-- (the screenshot's, 16.5% down) is drawn for a moment only; if the band
+-- would reach it, the lane drops just below it, as before, so the two never
+-- overlap. h: the band's height.
+local function LaneY(h)
+    local y = -math.floor(UIParent:GetHeight() * Overlay.LANE)
     local bottom = ns.CaptionBottom and ns.CaptionBottom()
-    if bottom then return bottom - 8 end
-    local top = ns.CardTop and ns.CardTop() or -math.floor(UIParent:GetHeight() * 0.165)
-    return top - 68
+    if bottom then
+        local top = ns.CardTop and ns.CardTop() or -math.floor(UIParent:GetHeight() * 0.165)
+        if y - (h or 64) < top + 4 then return bottom - 8 end
+    end
+    return y
 end
+Overlay.LaneY = LaneY
 
 -- The band: BAND_H tall, the text's width + BAND_PAD, the last BAND_END at
 -- each end fading out. Colours: the band near-black brown, the hairlines
@@ -118,8 +191,9 @@ local function SizeBand(o)
     band.mid:SetSize(mid, BAND_H)
     band.left:SetSize(BAND_END, BAND_H)
     band.right:SetSize(BAND_END, BAND_H)
-    Paint(band, BAND_RGB[1], BAND_RGB[2], BAND_RGB[3], BAND_A)
-    local c = o.grudge and RUBRIC or ns.faction or RUBRIC
+    local bc = o.band or BAND_RGB
+    Paint(band, bc[1], bc[2], bc[3], BAND_A)
+    local c = o.line or (o.grudge and RUBRIC) or ns.faction or RUBRIC
     for _, l in ipairs(band.lines) do
         l.mid:SetWidth(mid)
         l.left:SetWidth(BAND_END)
@@ -146,7 +220,7 @@ local function SetFont(fs, size)
 end
 
 function Overlay.Busy()
-    return frame and frame:IsShown() and frame.t < PUNCH + frame.hold
+    return frame and frame:IsShown() and frame.t < frame.pin + frame.hold and true or false
 end
 
 -- How long text meant to be read stays up: about a second per 10 letters of
@@ -158,7 +232,15 @@ end
 
 -- o = { title, sub (or victim = { name, class, lv } + note), grudge (rubric
 --       hairlines), r, g, b, small (streak ended, ground), sound key,
---       hold (seconds at full strength; default HOLD, the kill flash) }
+--       hold (seconds at full strength; default HOLD, the kill flash),
+--       line = { r, g, b } hairlines, band = { r, g, b }, sr, sg, sb (the
+--       subline), spring (the friendly entrance), mugs (a mug either side) }
+-- Overlay.Tone(o, Overlay.HOSTILE) fills in a tone's colours.
+function Overlay.Tone(o, tone)
+    for k, v in pairs(tone) do if o[k] == nil then o[k] = v end end
+    return o
+end
+
 function Overlay.Show(o)
     if S.inInstance then return end
     if not frame then Build() end
@@ -171,11 +253,22 @@ function Overlay.Show(o)
     inner.sub:SetText(o.victim and VictimLine(o.victim, o.note) or o.sub or "")
     inner.sub:SetTextColor(o.sr or 1, o.sg or 1, o.sb or 1)
     SizeBand(o)
+    for _, m in ipairs(inner.mugs) do
+        local sz = math.floor((inner.title:GetStringHeight() or 20) * 1.5 + 0.5)
+        m:SetSize(sz, sz)
+        m:SetShown(o.mugs and true or false)
+        m:ClearAllPoints()
+        if m.side < 0 then m:SetPoint("RIGHT", inner.title, "LEFT", -8, 0) else m:SetPoint("LEFT", inner.title, "RIGHT", 8, 0) end
+        m:SetAlpha(1)
+    end
+    inner.clink:Hide()
     frame:ClearAllPoints()
-    frame:SetPoint("TOP", UIParent, "TOP", 0, LaneY())
+    frame:SetPoint("TOP", UIParent, "TOP", 0, LaneY(BAND_H))
     frame.t, frame.punch, frame.hold = 0, o.small and 1.1 or 1.25, o.hold or HOLD
-    inner:SetScale(frame.punch)
-    frame:SetAlpha(ALPHA)
+    frame.spring, frame.mugs = o.spring and true or false, o.mugs and true or false
+    frame.pin = frame.spring and SPRING or PUNCH
+    inner:SetScale(frame.spring and 0.7 or frame.punch)
+    frame:SetAlpha(frame.spring and 0 or ALPHA)
     frame:Show()
     -- the previous tier's sound stops first
     if sound and StopSound then pcall(StopSound, sound) sound = nil end
@@ -188,5 +281,53 @@ function Overlay.Show(o)
 end
 
 function Overlay.Hide() if frame then frame:Hide() end end
+
+-- A message, or with "Announce on screen" off its chat line (as the
+-- raid-warning banner did). chat: the line for chat (nil: nothing).
+function Overlay.Say(o, chat)
+    if S.inInstance then return end
+    if not cfg.announce then
+        if chat then ns.Print(chat) end
+        return
+    end
+    Overlay.Show(o)
+end
+
+-- Centre cues: one waits at a time (the newest), at most CUE_WAIT s while a
+-- message is up, then it's skipped. Off with /warpath cues off, with
+-- "Announce on screen" off, and while the tour runs.
+local waiting, waitSince, waitTicker
+local function Flush()
+    if not waiting then return end
+    if not Overlay.Busy() then
+        local o = waiting
+        waiting = nil
+        Overlay.Show(o)
+    elseif GetTime() - waitSince >= Overlay.CUE_WAIT then
+        waiting = nil
+    end
+    if not waiting and waitTicker then waitTicker:Cancel() waitTicker = nil end
+end
+Overlay.FlushCue = Flush
+
+function Overlay.Cue(o)
+    if not cfg or cfg.centreCues == false or not cfg.announce or S.inInstance then return end
+    if ns.Tour and ns.Tour.Active and ns.Tour.Active() then return end
+    o.small = true
+    o.hold = o.hold or Overlay.CUE_HOLD
+    if not Overlay.Busy() then
+        waiting = nil
+        Overlay.Show(o)
+        return true
+    end
+    waiting, waitSince = o, GetTime()
+    if not waitTicker and C_Timer and C_Timer.NewTicker then waitTicker = C_Timer.NewTicker(0.25, Flush) end
+    return false
+end
+
+-- The cue for a box: " · on your war table" after its words.
+Overlay.TABLE = "  \194\183  on your war table"
+Overlay.ANSWER = "  \194\183  answer on your war table"
+
 
 ns.Overlay = Overlay

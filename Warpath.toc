@@ -58,6 +58,7 @@ Hud.lua
 Mugs.lua
 Gesture.lua
 HudBoxes.lua
+Tour.lua
 Book.lua
 BookChrome.lua
 Etch.lua
