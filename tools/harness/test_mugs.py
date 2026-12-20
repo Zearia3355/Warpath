@@ -806,6 +806,82 @@ FOREVER = """GetNumSkillLines, GetSkillLineInfo, GetItemInfoInstant = nil, nil, 
     end"""
 
 
+class Streaks(unittest.TestCase):
+    """3.10.2 (Joe 22:55Z Dec 19): kill streaks of 5 and the steps after
+    fire a mug, named as the book names them. Live only: a streak restored
+    by a /reload or login is never told again."""
+
+    def setUp(self):
+        self.g, self.a, self.b = two()
+        self.a.run("ns.Mugs.ResetCap() ns.Mugs.SEND_CAP, ns.Mugs.SEND_CAP_U = 99, 99")
+        self.a.advance(6)
+
+    def streak(self, n, secs=2):
+        self.a.run(f"ns.session.streak = {n}")
+        self.a.advance(secs)
+        self.g.step(3)
+
+    def notes(self):
+        return [r[3] for r in self.g.sent(sender=ANN, channel="GUILD") if b"|M|n|do:streak|" in r[3]]
+
+    def test_steps_and_tiers(self):
+        steps = self.a.eval("""(function() local S = ns.Mugs.StreakStep return table.concat({
+            tostring(S(0, 4)), tostring(S(4, 5)), tostring(S(5, 9)), tostring(S(4, 12)), tostring(S(14, 15)),
+            tostring(S(19, 20)), tostring(S(20, 29)), tostring(S(29, 30)), tostring(S(35, 41)) }, ",") end)()""")
+        self.assertEqual(steps, "nil,5,nil,10,15,20,nil,30,40")
+        tiers = [self.a.eval(f"(ns.Mugs.Words('do:streak', 'X~{n}', 'Shalla'))") for n in (5, 10, 15, 20, 30)]
+        self.assertEqual(tiers, [1, 2, 2, 3, 3])
+        _, offer, why = self.a.eval("{ ns.Mugs.Words('do:streak', 'Legend of the Warpath~20', 'Shallandria') }").values()
+        self.assertEqual(offer, "Shallandria: Legend of the Warpath!")
+        self.assertEqual(why, "20 kills in a row, no deaths")
+
+    def test_rampage_is_told_once_and_reaches_a_guildmate(self):
+        a, b = self.a, self.b
+        self.streak(0)
+        for n in (1, 2, 3, 4):
+            self.streak(n)
+        self.assertEqual(self.notes(), [], "Bloodthirsty (3) gets no mug")
+        self.streak(5)
+        self.assertEqual(len(self.notes()), 1)
+        self.assertIn(b"Rampage", self.notes()[0])
+        self.assertIn("Rampage", offer_line(b) or "")
+        self.streak(6)
+        self.streak(7)
+        self.assertEqual(len(self.notes()), 1, "nothing until the next step")
+
+    def test_waits_for_combat_and_tells_only_the_highest(self):
+        a = self.a
+        self.streak(4)
+        a.run("__inC = true UnitAffectingCombat = function(u) return u == 'player' and __inC end")
+        self.streak(6)
+        self.streak(11)
+        self.assertEqual(self.notes(), [], "held while fighting")
+        a.run("__inC = false")
+        self.streak(11)
+        notes = self.notes()
+        self.assertEqual(len(notes), 1, "one mug for the fight")
+        self.assertIn(b"Warmonger", notes[0])
+
+    def test_a_restored_streak_is_not_told_again(self):
+        """Login or /reload: the campaign restores the streak; the first
+        look only notes it (the first-sighting lesson)."""
+        a = self.a
+        a.run("ns.session.streak = 12 ns.Mugs.StreakResetForTest()")
+        self.streak(12)
+        self.streak(13)
+        self.assertEqual(self.notes(), [])
+        self.streak(15)
+        self.assertEqual(len(self.notes()), 1)
+        self.assertIn(b"Unstoppable", self.notes()[0])
+
+    def test_a_death_starts_again(self):
+        self.streak(4)
+        self.streak(5)
+        self.streak(0)
+        self.streak(5)
+        self.assertEqual(len(self.notes()), 2)
+
+
 def told(g, key):
     return {r[3] for r in g.sent(sender=ANN) if f"|M|n|do:{key}|".encode() in r[3]}
 

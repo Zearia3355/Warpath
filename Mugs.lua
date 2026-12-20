@@ -364,6 +364,12 @@ M.DEEDS = {
     welcome  = { t = 1, rare = true, o = "%s got the mug update!", w = "Welcome to the mug update!" },
     -- a brand-new install, from 3.10.1 on (Joe 06:50Z: it lives on)
     joined   = { t = 1, rare = true, o = "%s joined Warpath!", w = "Welcome to Warpath!" },
+    -- 3.10.2 (Joe 22:55Z Dec 19: "5+ kill streaks and the milestones after
+    -- should have one"): the book's streak names (Phrases.STREAKS, the
+    -- Tally's Streaks grid). Rampage 5 = 1 mug, Warmonger 10 and
+    -- Unstoppable 15 = 2, Legend of the Warpath 20 and every 10 after = keg.
+    streak   = { t = function(n) return n >= 20 and 3 or n >= 10 and 2 or 1 end, rare = false,
+        o = "%s: %2!", w = "%3 kills in a row, no deaths" },
 }
 
 local function Fill(fmt, name, d2, d3)
@@ -2255,6 +2261,39 @@ end
 -- Wiring
 ---------------------------------------------------------------------------
 local ticking, lastTick, sinceScan = false, nil, 0
+-- Kill streaks (3.10.2). Read from Warpath's own streak (ns.session.streak:
+-- enemy players it saw you kill, outside instances), which a /reload or a
+-- login restores from the campaign. So the first look only notes where it
+-- stands and never fires (no old news), and a step is told when the count
+-- climbs past it. Held until you're out of combat; a fight that climbs past
+-- two steps tells only the highest.
+M.STREAK_STEPS = { 5, 10, 15, 20 }   -- then every 10 after 20
+local function StreakStep(lo, hi)
+    -- the highest step above lo and up to hi, or nil
+    local top
+    for _, n in ipairs(M.STREAK_STEPS) do if n > lo and n <= hi then top = n end end
+    local k = math.floor(hi / 10) * 10
+    if k > 20 and k > lo then top = k end
+    return top
+end
+M.StreakStep = StreakStep
+local streakSeen, streakHeld
+function M.StreakResetForTest() streakSeen, streakHeld = nil, nil end   -- as after a /reload
+function M.StreakTick()
+    local s = ns.session
+    local n = s and Num(s.streak)
+    if not n then return end
+    if streakSeen == nil or n < streakSeen then streakSeen = n return end   -- first look, or a death / new campaign
+    local step = n > streakSeen and StreakStep(streakSeen, n)
+    streakSeen = n
+    if step and (not streakHeld or step > streakHeld) then streakHeld = step end
+    if streakHeld and not InCombat() then
+        local name = ns.Phrases and ns.Phrases.StreakName and ns.Phrases.StreakName(streakHeld)
+        if name then Did("streak", name, streakHeld) end
+        streakHeld = nil
+    end
+end
+
 local function Tick()
     local now = GetTime()
     local dt = lastTick and now - lastTick or 0
@@ -2280,6 +2319,7 @@ local function Tick()
     end
     if S.inInstance then session.ran = true end
     pcall(M.MineTick, dt)
+    pcall(M.StreakTick)
     pcall(M.HeldTick)
 end
 
