@@ -28,15 +28,11 @@ Template:
 
 ## In progress
 
-Last checked against branches, worktrees and design docs: **2026-12-15**. Everything not listed here is not started. Details of what's built, and the checks for the game, live in `open-items.md` on the branch.
+Last checked against branches, worktrees and design docs: **2026-12-20**. **3.10.2** (`80abca1`) is live on CurseForge. 3.11+ feature work is parked ("no scope creep").
 
 | Item | State | Where |
 |---|---|---|
-| Battleground mode (Feature requests) | **building.** 3.9.0-test1 built and passing in the harness, not installed; the game has the probe build 3.8.6-probe3. Arathi Basin first, the other battlegrounds' cards greyed out | branch `battlegrounds` (worktree `.claude/worktrees/battlegrounds`, work still uncommitted); `docs/design/battlegrounds-ux.md`, `-data.md`, `-probe.md` |
-| Grudge refresh: your own side, automatic reasons, offers from the first death (Joe, 2026-12-15) | **building.** Built and passing its tests in the harness (the page, the war table offer and the logic), not installed; ships in 3.9.0 | branch `grudge-refresh` (worktree `.claude/worktrees/grudge-refresh`); `docs/design/grudge-refresh.md` there |
-| Share with friends outside the guild (Feature requests) | **designing.** Now called "Allies": a war log that outlives the guild. Decisions with Joe started 2026-12-15; nothing built | branch `friends` (worktree `.claude/worktrees/friends`); `docs/design/allies.md` (uncommitted) |
-| The Chronicle's life story, step 1: the silent life recorder (Joe, 2026-12-18, for 3.10) | **building.** `Life.lua` and its tests in a sandbox patch, not landed; the probe `LifeProbe.lua` (`/wplife`, probe builds only, out before 3.10 ships) waits for one run on a 60 | project files `chronicle-life/` (recorder-brief.md, build/) |
-| Ledger contents page (Joe, 2026-12-16) | **building.** On `release-3.9` for 3.9.0-test4, not installed: a contents page of chapter cards and the ways back to it | branch `release-3.9` (worktree `.claude/worktrees/release-3.9`); `ChronLedgerContents.lua`, `docs/design/chronicle-ledger.md` (Navigation) |
+| `3.10.3` prep & bugfixes | **building.** Probes stripped (`BgProbe`, `DeedProbe`, `MendProbe`), CI `test.yml` switched to `run_full.py`, `docs/visual-language.md` and `docs/backlog.md` synced. Queued next: HUD title `"Warpath"` → `"War table"`, `"Cheers!"` mug reply silent, HUD/Mugs polish from Joe's review of silent mug GIFs. | branch `release-3.10.3` |
 
 ---
 
@@ -169,6 +165,44 @@ _No open bugs. The guild-sharing-in-battlegrounds problem is an open investigati
   - Match by time within ±2 s plus shot number (the predicted name can be off by a second).
   - Prefer **copying** into a Warpath folder over renaming, since renaming breaks the hover file name on the map unless written back, which is only safe with WoW closed.
   - Non-kill screenshots untouched. PowerShell (nothing to install) or Python (easier to maintain).
+
+---
+
+## 3.11 & 4.0 (imported from Claude's BACKLOG.md, 2026-12-20)
+
+All new 3.11+ feature work is **parked** until Joe un-parks it ("no scope creep"). Older shipped items from Claude's list are omitted; only open, held, and parked items are carried over here.
+
+### Older open items still relevant
+- **Foes of Note (`Book.Plate`)**: its two tables print on bare paper (Ledger spread 5, left page). Put them on `Book.Plate` (6i), re-laying columns inside a 12 px pad.
+- **Reckoning strip size**: in the Reckoning's tight band the Alliance strip draws smaller than the Horde one (`Book.HAND_TIGHT`). To draw both at one size (`hw 112`), move rows 4 px lower (514..644).
+- **Hover grow vs S4**: the 4 px hover grow on Ledger contents cards and 2 px grow on Dungeons tiles leave 6 px to neighbours, tripping S4 (8 px wanted) when hovered.
+- **Own emblems for Forever's 8 dungeons** (Hall of Thanes, Ruins of Lordaeron, Excavation Site: Wetlands, Krol'dok Stronghold, Alcaz Prison, Blackmaw Hold, Shaper's Terrace, The Drowned City): replace the shared stand-in portal-arch emblem; real instance IDs still unknown (`DungeonLore` adopts by name).
+- **AB HUD ideas**: resize each AB HUD block on its own (today one grip sets every block's width, 180–320); a "grudge this player" button on the BG HUD.
+- **Bar chart style & timescale control**: improve per-match bar chart styling and add timescale controls across charts. (BG charts got Bars/Line toggle in 3.10.)
+- **Atlas / My Travels / roads**: Joe noted it is "good enough for 3.9 but absolutely not done overall".
+- **Warpath page dress-up ideas (D/E/C)** parked: cartographer's legend + printer's device, release seals, What's New frontispiece. (Settings plaques A shipped in 3.10.)
+- **Test harness follow-ups**: `affected.py` treats adding files to `.toc` as "run everything"; share renders in `CampaignsRealData` (~100 s); replay/campaign fixtures carrying class/level/race/guild like `Record.lua`; 1.0–1.15× font-width sweep in cloud. (`check.py` lint for `local a, b = x and f()` is already implemented.)
+
+### 3.11 (parked / held)
+- **Grudges banner names shrink slightly before dropping a word** (art director, 2026-12-18): let a banner name shrink up to ~1 pt (5%) before dropping a second word (e.g. `"Savage Druiduser"` 67 px vs `nameW` 66). Needs Joe's OK (changes approved B6 r6 rule).
+- **Harness `GetChildren` / `GetRegions` fidelity**: stub `GetChildren` to return frames only and `GetRegions` regions only, like the client (hid the 3.10 cover bug from mocks). Test-only; needs a full run.
+- **Chronicle story hooks in `db.life`**: seven Chronicle story hooks (plus personal choices/ribbons toward 4.0).
+- **"Closest call" Ledger record review**: `m.hp` is saved at each kill (since 3.8.5), but Lethality had 0 kills with `hp` so far. Recheck saved data after 3.10 play: keep if `hp` arrives, else replace.
+- **Spacing check `views()` & Friz re-measure**: share one `views()` between `BookSafe` and `BookSpacing` (covering Guild/Allies/All circle views, Grudges pages after 1st, Campaigns after 3rd, Warpath "so far"); re-measure `GAME_WIDTH` Friz globally (beta3 shot suggested ×1.04–1.07).
+- **Home for mug gesture group switches**: `cfg.mugRuns`, `cfg.mugLevels`, `cfg.mugFirsts`, `cfg.mugFriends`, `cfg.mugFell` exist in code, but the Sharing sheet is full (620/650 px). Needs a place in a future Settings pass.
+- **My Lands political map improvements** (Joe, 2026-12-18: "Approve for this push. Backlog map improvements further."): small/shut-in lands (Alterac, Deadwind, Moonglade), EK Gilneas unclaimed & zone 2548 name, Teldrassil placement vs Travels roads, busy EK road washes, regenerating TGAs from PC game art.
+- **Replay: quicker flights & quiet stretches at 1×**: built and AD-passed in Claude's workspace (`replay-quiet/round1/`), not approved by Joe yet; revisit when 3.11 opens.
+- **Mug column glide**: when the mug column closes up after an offer/arrival leaves, glide the block up over ~0.2 s instead of jumping.
+- **Plain language for stats** (on hold, Joe 2026-12-20 "skip for 3.10.2"): 145 wording changes ready in Claude's `stat-keeper/plain-language/WORDING.md`. No reminders.
+- **Replay world tour of several campaigns** (parked, Joe 2026-12-20 "skipping world tour for now, out of scope"): includes the unapproved `foot.diff` moving Replay/Share to the Campaigns footer.
+- **Streak / multi-kill / Slayer / BG laurel mugs items 2–9** (parked, Joe 2026-12-20 "no scope creep"; 5+ kill-streak mugs already shipped in 3.10.2).
+
+### 3.12 (planned)
+- **Raids in the Chronicle**: placement B picked by Joe (2026-12-18) — `Dungeons | Raids` hanging tabs under the Dungeons contents list. Hyjal raid probe data is already captured in `WarpathGlobal.raidProbe`. Order: recorder + `RaidLore`, mock, build.
+
+### 4.0 (future)
+- **One-time Forever Dungeon Journal import**: read FDJ SavedVariables once, read-only, shape-checked, marked "from the Dungeon Journal". Not supported past 4.0.
+- **Campaign page prose (`Chronicler.lua`)**: rework into the scribe's voice (backlogged 2026-12-18).
 
 ---
 

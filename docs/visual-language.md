@@ -12,6 +12,8 @@ Reference renders (made with `tools/harness/render.py --book` from `release-3.9`
 
 ---
 
+- **Motion work (Joe 2026-12-17 05:00Z):** stills and timings are not enough. Every motion concept and round ships a cheap real-speed looping GIF plus a 4x-slower copy, composited from mock.py renders (half size, 20 ms steps, no per-frame renders; kit stylist/motion-concepts/anim.py). Judge motion on the real-speed GIF: it must never feel like waiting.
+
 ## 1. What Warpath should feel like
 
 - **A book from Azeroth, not a web page.** Leather, parchment, ink, rubric and gilt. Everything on a page is either printed into the paper or a piece of card stock lying on it.
@@ -41,6 +43,22 @@ Use these to judge a design before Joe sees it. Where he gave no reason, the rea
 ### 1b. Plain to a newcomer (Joe, 2026-12-17 04:09Z, applies to everything)
 - Every string, label and picture must be understood at once by a player who doesn't know Warcraft lore or racial language. Flavour is welcome, but never at the cost of meaning: no lore names, racial terms or in-jokes that carry the meaning on their own. When a side word is used (6j), the plain meaning must still be obvious from the line.
 - Review test: would someone new to WoW know what this line means on first read? If not, plain it.
+
+### 1c. Names and class words in class colour (Joe, 2026-12-17 05:55Z, applies everywhere)
+- Every character's name, the reader's own included, is drawn in its class's ink (`Book.CLASS_INK`, the game's class colours darkened to read on paper, no shadow). Every class word ("Druid", "paladins", "a mage") is in that class's ink too. This holds in prose, row labels, summary lines, details, tables and small print alike. A name of unknown class stays in the line's ink.
+- On the client's dark chrome (the "Chronicle of ..." header plate) the name takes the game's own bright class colour instead.
+- One helper does it, never colour by hand: `Book.InkWords(text, who)` for a whole string (it knows the reader and the account's characters; pass any other names a line carries in `who`, even classless ones, so a class word inside a name such as "Charkoalz Rogue" stays the name's), `Book.InkPiece` for word-by-word prose, `Book.Inked(text, class)` for one name, `Book.ClassOf(name)` for the class of a known name. Guild tags in <...> are left alone.
+- Exceptions (stylist's call, open to Joe): headings and titles keep their rubric and gilt (a grudge's name as the page title), and controls keep their own ink (footer view tabs, game buttons).
+
+- **Hover (Joe 19:38Z, 2026-12-17):** every name drawn in class ink, the reader's own included, shows the player tooltip on hover. Your own name's tooltip adds a grey line, "You" or "One of your characters". Class words ("warrior", "Druids") aren't people and get no tooltip. Exempt: names inside tooltips, the in-world HUD, the real screenshot caption and the replay's animated banners. The NameHovers test enforces this.
+
+### 1d. The scribe's voice (Joe, 2026-12-18 02:43Z; long-term, 4.0 direction)
+- The Chronicle has a narrator: the scribe, a character who writes the player's Chronicle. He's present on every page (Ledger, Battlegrounds, campaign text, everything). He knows the reader and the reader knows him, like an old friend.
+- Teasing comes in two clearly separate levels. The main prose may be a little cheeky. The harshest teasing goes only in margin notes. Teasing stops at serious moments.
+- Approved pitch: "Six times the ground killed him. It remains the most successful enemy he ever faced, and it never had to move."
+- Chapter titles are proper titles, with no comic subtitles.
+- The 1b newcomer rule still applies: wit never costs clarity.
+- Nothing changes in 3.9. Reworking the campaign prose into this voice is backlogged. Notes: https://claude.ai/artifact/Fy1LmpYVKkCKr58RbZJhUg
 
 ## 2. Settled by Joe (don't reopen these)
 
@@ -79,7 +97,7 @@ All in render px, measured at the game's widths (Friz about 15% wider than the r
 | S4 Box by box | 8 px | the card gap |
 | S5 Footer row | 16 px between any two pieces (a control, the count, arrow labels, buttons) | the count moves right to keep it (`Foot:Lay`), never shrinks |
 | S6 Art (emblem, crest, ornament, icon, picture, map marks) | 4 px from any string; never on other art (in code: a region with `bart = true`, and the game's POIIcons) | Joe caught crests on headings in the round-1 art mocks |
-| S7 A button's label | 8 px of clear face between the label's ink and the button's art on each side (inside the end caps). Too long: widen the button, or use the small font; never let ink reach the rim | Joe saw "Share timers" touching both ends (AB HUD, 2026-12-16) |
+| S7 A button's label | 8 px of clear face between the label's ink and the button's art on each side (inside the end caps). Too long: widen the button, or use the small font; never let ink reach the rim. Any other string keeps 6 px from a button | Joe saw "Share timers" touching both ends (AB HUD, 2026-12-16); a Campaigns heading ran under the Replay and Share buttons (2026-12-17) |
 | S8 Column alignment | a column's head (word or icon) sits on its column's axis: right-aligned figures have a right-aligned head on the same right edge, and a centred icon head is centred on the figures' centre, within 1 px | Joe saw the skull head off its deaths column (AB HUD, 2026-12-16) |
 | Page margin | content inside Book.SAFE: left page from x 96, right page to x 996 (the BGs tab's edges; cardstock thread, 2026-12-16) | text too close to the outer edge across the book |
 | Page axis | centred things (titles, kickers, swells, emblems, maps, plates) centre on x 299 (left page) and 793 (right), the centres of Book.SAFE. The etched frame (border line and spine vines) is drawn centred on the same axes, so what Joe's eye reads as the centre and where content sits agree. No other centres (296, 801 are retired) | Joe saw the Campaigns map off-centre at both 292 and 299 (2026-12-16 22:15 to 22:22Z) |
@@ -111,7 +129,7 @@ All 0–255. Code: `Book.*` in `Book.lua`, `BG.*` in `ChronBattle.lua`.
 | `BG.LINE` | 77, 56, 31 at 0.28 | A sheet's row rules |
 | `BG.REP` | 70, 110, 60 | Reputation (standing) only |
 | `LG.DEATH` | 70, 46, 22 | Deaths' bars and figures |
-| Class ink | `Book.CLASS_INK` | Names in their class's ink, fitted to the paper, no shadow |
+| Class ink | `Book.CLASS_INK` | Every name and class word in its class's ink, fitted to the paper, no shadow (1c) |
 
 Rules:
 - **Rubric means something.** A heading, a good result, or "this responds to you". Never as decoration on a plain row.
@@ -291,9 +309,11 @@ The map has its own language, over Blizzard's yellow-gold parchment map art. The
 - Roads are fine sepia ink that gets darker with use. Never metal (silver or gold roads read as ugly).
 - Dungeons are a printed portcullis in the print's ink.
 - The chosen land gets a rubric ring with a lozenge.
-- Names cut through the road ink with a 5 px paper gap.
+- Names cut through the road ink by knocking the ink out. Never a paper gap, halo or haze behind a name (Joe 19:05Z and 19:48Z, Dec 17). This replaces the older 5 px paper gap and the 18:48Z "label halos stay" note.
 - Hover tips follow the Wilds killer-tip style: detail behind a figure, never the page's headline figures.
 - The Atlas map mode follows the same style.
+
+- **Map marks (3.10, Joe approved A2 at 03:34Z Dec 18):** every mark is a ringed seal with the client glyph inside it. The seal's shape and rim say whose mark it is: a round seal is yours, a square is a guildmate's and a shield is an ally's. The shield ends in a clear V, so it reads apart from the square at 1:1. The enemy crest stays bare, with no seal under it. Seals nudge apart and never overlap. The gold roads, the skull, the battle haze, the blue flight dash, the red trail and the lingering ring stay. The corpse run stays today's ice-blue dashes.
 
 ## 11. Words on the page
 
@@ -404,3 +424,39 @@ Mocks kept being rendered from old designs: approved changes sat as unlanded pat
 - 2026-12-17 03:31Z (Joe, replay moments): dungeons read green and battlegrounds red. Dungeon moments sit on a green-enamel roundel, BG moments on a red-enamel war shield (shape and colour both differ). Item moments show the item's real in-game icon (GetItemIcon), never a generic one.
 - 2026-12-17 03:40Z (Joe, corner fittings): corner flourishes are a HOVER effect only. The red-and-gilt fleurons appear on a hoverable card while the mouse is over it, alongside the 4 px lift and the gilt border. Nothing at rest, and never on sheets, plates, the Calendar or Grudges. Built into Book.Raised's lifted state.
 - 2026-12-17 04:09Z (Joe): every string stays quick to understand for players new to Warcraft lore. Standing rule, section 1b.
+- 2026-12-17 05:00Z (Joe): motion is reviewed as low-budget animations (a real-speed GIF + a 4x slow copy), not timings. Section 12a.
+- 2026-12-17 05:46Z (Joe, installed beta): an off-centre page fleuron is fine, but the open side then needs a smaller, different, complementary rune so the space balances (asymmetric pair, never a mirror). Etching rule; evidence/beta-campaigns-0546.png.
+- 2026-12-17 05:43Z (Joe, installed beta): a selection must be obvious at a glance, never a faint ring that reads like an earned rim. The picked item in a grid gets a rubric ring and a rubric name (the Tally picked-base language). On red wax seals the ring is gilt so it does not vanish (art director). Counts keep 4 px from the ring. First applied: Arathi Laurels grid (bg-pages/laurel-pick).
+- 2026-12-17 05:57Z: faux bold (Book.Bold) offsets its twin by exactly 1 SCREEN px (Book.Px1), not 1 render px; a fractional offset shimmers in game.
+- 2026-12-17 05:55Z (Joe, installed beta, Grudges right page): "Lethality is a druid, we know that, same with the text 'Druid'... This should kinda be a rule everywhere." Every name and class word is in class colour. Standing rule, section 1c (added by the class-colours stylist while the art director was away; AD to confirm).
+- 2026-12-17 18:59Z (Joe, replay cinematics for 3.10): the map replay is a CINEMATIC FEATURE, "not just a log of the journey": keep and grow its fun movie moments (teleport iris, kill band, death greying), never trade them for quieter ones. Its words are WoW combat text: crit pops, bold game font with dark outline, popping at the spot where things happened, scrolling up like combat text. The end is a cinematic summary (the day re-drawn with its moments popping, totals slamming in), not a summary panel. The replay stays part of the game's own world map, never a separate window. The page-to-map open (printed plate grows into the live map) is wanted on that condition.
+- 2026-12-17 18:48Z (Joe, 3.10 charts): no paper halo on chart lines. Zoomed in, it reads as a white outline. Trend-line dots are hatched discs with an ink ring, in the result ink. (Label halos on maps stay, in the print's own light tone, per the My Travels fix.)
+- 2026-12-17 19:11Z (Joe): elements he liked kept vanishing between rounds (the HUD zone bar, the chart's dashed average line). Rule: each round carries forward everything earlier rounds had that he didn't reject, or says plainly what it dropped and why. In the stylist charter and the AD review list.
+- 2026-12-17 18:53Z/19:08Z (Joe, 3.10 cover): the cover holds shut for 1 s, only on the player's own first open after an install or update (no auto-open at login). That's his call and outranks the never-wait default. The cover opening must be real motion, not a dissolve. Ribbons come from under the leaves, over the board, and hang BEHIND the footer tabs. Tabs never move for them.
+- 2026-12-17 19:05Z (Joe, 3.10 Ledger review): no white haze or halo over maps. Marks stand on the art. A map has to make its areas easy to pick out, and if it doesn't, change the map, not the marks. Comparisons stay bar charts, which read at a glance (laurel-ring grid rejected); restyling the bars is fine. Long tables scroll with the book's red scroll bar. A headline figure must say what it counts ('5 at war' read as ties; use 'Members fought'). Foes prey/bane cards approved for 3.10. Guild badges, 2 rows of 3, also show on Everyone.
+- 2026-12-17 19:25Z (Joe, 3.10 cover, supersedes 19:08Z): no leaf riffle after the cover opens; it lands straight on the target page ('too cute'). Ribbons hanging behind the tabs looked weird, so spread the footer tabs slightly and let the ribbons hang in the clear gap. Restraint: one motion per action.
+- 2026-12-17 19:30Z (Joe, scales): the name patch is the banner's own colour, shown as a separate stitched layer (not parchment). Banner bodies keep their full colour, never pastel. Ribbon text must fit inside its ribbon.
+- 2026-12-17 19:38Z (Joe): every class-ink name is hoverable for the player tooltip, own name included (1c).
+- 2026-12-17 19:48Z (Joe): no haze behind map names (e.g. Burning Steppes). Every label halo and paper gap is removed book-wide; road ink is knocked out under names instead (10a). This supersedes 18:48Z.
+- 2026-12-17 22:10Z (AD, 3.9 fix): the calendar marks the chosen day with a 2 px gilt rim on its seals (both seals in a pair), not a ring. The ring couldn't clear the paired seal or the next row's date. Two-digit seal pairs sit 2 px apart; single-digit pairs still tuck.
+- 2026-12-18 01:08Z (Joe): NO page turning in the book, in 3.9 or 3.10, whether between tabs or within them ('just jank'). The motion kept is the cover opening, the book's fade-in and the card hover lift. Don't propose leaf or page-turn motion again. 3.10 diff: stylist/310-page-turn/no-page-turns.diff.
+- 2026-12-18 02:43Z (Joe): the scribe is the Chronicle's narrator on every page. Cheeky in the prose, harshest in the margins, never at serious moments (section 1d, 4.0 direction).
+- 2026-12-18 02:48Z (Joe): write times the way people say them, "3 AM – 4 AM", not "3 to 4 in the morning". Tooltip direction B approved for 3.10. He found it a very minor change, so don't change things for change's sake. Creative rounds should aim at differences he'll notice.
+- 2026-12-18 03:34Z (Joe): map marks A2 approved for 3.10. Seals show whose mark it is by shape (round = yours, square = guildmate, shield = ally), and the corpse run keeps today's dashes (10a).
+- 2026-12-18 04:07Z (Joe): book cover r13 approved for 3.10. The cover is Joe's own target art composited into cover.tga, with the target's own corners and clasp. Lua draws the plaque title and name, and the name shrinks to fit (never below 75%, never cut short).
+- 2026-12-18 04:53Z (Joe, Atlas overlay r2): the cards were too white, there were too many separate icons, and the roads were hard to see. In Atlas mode, each zone's marks collapse into one seal that grows with activity (zone maps and the normal map keep their pins). Map cards use the book's own page colour, never near-white. The Atlas ink roads are drawn bolder.
+- 2026-12-18 05:54Z (Joe): My Lands political map r3 approved for 3.10. The map fills the frame. A rubric outline and a deeper fill mark the chosen land. On hover a land gets a gilt outline and glow (red = chosen, gold = under the mouse), and never a pale haze.
+- 2026-12-18 06:43Z (Joe, Atlas): pins are their own map layer, and the Atlas draws none. With both layers on, the normal pins sit on top, never stacked or doubled. The Atlas is a ROADS overlay (06:44Z, 'really lean into' it): roads must read before the zone borders.
+- 2026-12-18 07:16Z (Joe, first open): an empty page stays a quiet etched page with one or two plain faded lines (Dungeons, the BGs Record, Campaigns' first empty ride). Use the welcome block (scribe's line + 'how this page fills') only where the page would otherwise be bare tables (the Ledger chapters). No ghost art on quiet pages.
+- 2026-12-18 ~09:00Z (Joe, Atlas): back to r5 'D'. Atlas roads are oxblood z.road lines, with weight shown by width only and lesser roads dotted. No haunts and no flight dashes (r6c rejected). Names and printed lettering knock out road ink. The key has 3 rows.
+- 2026-12-18 18:02Z (Joe): KEEP today's Dungeons contents page (the grid of tiles). He liked it better than all three redesigns: 'the dungeon list doesn't need to be updated'. Don't redesign pages Joe hasn't complained about.
+- 2026-12-18 17:58Z (Joe): Warpath landing page A5 approved for 3.10. It's the title page in every state, the 'What it keeps' steps 1-4, one full-width map plate at the foot with a MAP MARKS hover row, and a dated 'since' line. The old key page is retired.
+- 2026-12-18 23:25Z (cover fix 3): the game IGNORES alpha on MOD-blend textures (print, cardstock tone, plate frames). Never fade a MOD piece with alpha: hide/show it, or use a BLEND copy. Book.Welcome's emblem sets alpha on a MOD print, so in game it prints darker than in mocks. Mocks must draw MOD the game's way (keeper asked).
+- 2026-12-19 18:24Z (Joe, world tour): NO hanging dropdown menus for main actions. Keep the UI flat (one click, no nesting). Page actions (Replay, Share) sit on the page's footer row, not up in the heading.
+- 2026-12-19 23:41Z (Joe, HUD): the mug counter sits ON TOP of the Warpath war table by default (its own box, still visible in raids when the table hides). This is an exception to my 'nothing rises above the table's top edge' rule; that rule still applies to transient motion (the flying mug).
+- 2026-12-20 00:51Z (Joe): ONE core style for every centre-screen overlay message (grudge sighted, kills, avenged, multi-kills, streak ended, contested ground, centre cues). Differences between messages are minor only (colour, icon, size step). No mixing the game's raid-warning frame with Warpath's big-text frame; the family is built on the small big-text style (as contested ground). Applies to 6b.
+- 2026-12-20 00:52Z (Joe, mug): text is NEVER cut with '...' on the HUD. Blocks wrap and grow to fit. This replaces my 05:23Z Dec 19 'two lines at most' cap. Aim stays 2 lines: wordings that run past 2 lines are shortened at the source (stat keeper), never truncated in the frame.
+- 2026-12-20 01:37Z (Joe): every HUD box animates on and off with the mug blocks' approved slide (120 units in from the left, fading, 0.3 s each way): grudge offer, ally request, enemies nearby, grudge in sight. Boxes that update while shown (enemies nearby) must not replay the slide on each update; only appear and leave animate.
+- 2026-12-20 02:15Z (Joe): HUD boxes resize per box with Ctrl + mouse wheel, 70% to 200%, growing from the top-left (the counter from its bottom-left). The spacing check measures a resized box in its own units (screen px / scale). Boxes are checked against each other in screen px.
+- 2026-12-20 03:21Z (Joe, 6b): friendly overlay lines (Raise a mug and other friend messages) use a GREEN band (0.06, 0.24, 0.09) with green hairlines (0.35, 0.95, 0.45) and a gold sentence-case title, with the mug icons either side. Hostile lines stay red with caps titles. The pair differs in band colour and title case, inside one core style. Before the build, check the band against a bright green zone.
+- 2026-12-20 03:58Z (Joe: 'catch this generally, dont 1-off fix'): text fits by RULE. Lines that would overflow drop their least-needed part (and the hover keeps the full text), grids space columns from the client's measured widths, and labels never touch: S1 now fails 'KILLING BLOWSHONOUR KILLS'-style joins. Nothing is cut with '...' (HUD or book).

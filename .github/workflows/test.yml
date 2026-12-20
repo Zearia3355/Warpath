@@ -28,19 +28,18 @@ jobs:
       - name: Compile-check every file under Lua 5.1
         run: python tools/harness/check.py
 
-      - name: Harness tests
-        # Real SavedVariables never leave Joe's machine, so the RealData
-        # tests skip here; run them locally with WARPATH_WTF set.
-        run: python tools/harness/test_warpath.py
+      - name: Harness test suite (parallel full run)
+        # Real SavedVariables never leave Joe's machine, so RealData tests skip here.
+        # test_spacing and test_dungeon_loot require Windows stand-in fonts (Candara/Palatino)
+        # and fail under Linux's EB Garamond fallback; they run in local run_full.py before release.
+        run: python tools/harness/run_full.py --jobs 4 --skip test_spacing --skip test_dungeon_loot
 
-      - name: Guild sync and allies tests (log, transport, exchange, readers, allies)
+      - name: Show failing test logs
+        if: failure()
         run: |
-          python tools/harness/test_log.py
-          python tools/harness/test_sync_transport.py
-          python tools/harness/test_sync_exchange.py
-          python tools/harness/test_logview.py
-          python tools/harness/test_allies.py
-          python tools/harness/test_grudges.py
-          python tools/harness/test_path.py
-          python tools/harness/test_replay_plan.py
-          python tools/harness/test_replay.py
+          for f in tools/out/full-run/*.log; do
+            if grep -qE '^(FAIL|ERROR):|FAILED ' "$f" || ! grep -qE '^OK' "$f"; then
+              echo "=== $f ==="
+              cat "$f"
+            fi
+          done

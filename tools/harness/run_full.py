@@ -33,7 +33,10 @@ def classes():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--jobs", type=int, default=max(1, min(8, (os.cpu_count() or 2) - 1)))
+    ap.add_argument("--skip", action="append", default=[],
+                    help="script stems to skip (e.g. Windows-font layout checks on Linux CI)")
     a = ap.parse_args()
+    skip = {"test_warpath", *a.skip}
     py = sys.executable or "python"
     out = REPO / "tools" / "out" / "full-run"
     out.mkdir(parents=True, exist_ok=True)
@@ -53,7 +56,7 @@ def main():
         b[1].append(c)
     jobs = [(f"warpath-{i + 1}", [py, "tools/harness/test_warpath.py", *b[1]]) for i, b in enumerate(bins) if b[1]]
     for p in sorted(HERE.glob("test_*.py")) + sorted(HERE.glob("mutate_*.py")):
-        if p.name not in ("test_warpath.py",):
+        if p.stem not in skip:
             jobs.append((p.stem, [py, f"tools/harness/{p.name}"]))
 
     running, results = [], {}

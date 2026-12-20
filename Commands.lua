@@ -699,16 +699,7 @@ local LIST = {
     { nil,         "share bytetest [name]",         "test which bytes survive the guild channel (and a whisper)", "Troubleshooting" },
     { nil,         "share ratetest",                "measure how fast the game lets addon messages out", "Troubleshooting" },
     { nil,         "share timetest [name]",         "compare server time with yours (and a guildmate's)", "Troubleshooting" },
-    -- test builds only (3.8.6-probe1 on): never in a release's .toc
-    { "deedprobe", "deedprobe [log|clear]",        "deed probe: what the client lets Warpath read about dungeons, kills, gear and loot rolls (test builds only)", "Troubleshooting", false, function(arg) if ns.DeedProbe then ns.DeedProbe.Command(arg) end end },
-    { "bgprobe",   "bgprobe [log|art|clear]",      "battleground probe: what the client lets Warpath read in a match (test builds only)", "Troubleshooting", false, function(arg) if ns.BgProbe then ns.BgProbe.Command(arg) end end },
 }
--- a release build ("3.9.0", no "-") lists and answers no probe
-if not (type(ns.VERSION) == "string" and ns.VERSION:find("-", 1, true)) then
-    for i = #LIST, 1, -1 do
-        if LIST[i][1] == "deedprobe" or LIST[i][1] == "bgprobe" then table.remove(LIST, i) end
-    end
-end
 local GROUPS = { "Stats", "Map", "Grudges", "Kill screenshots", "Guild sharing", "Allies", "Alerts", "Settings", "Data", "Troubleshooting" }
 
 -- Old names keep working. Value: the new command line.

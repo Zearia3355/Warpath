@@ -71,7 +71,6 @@ MAP = [
     (r"^(ChronBattle\w*|Battle|BattleStats|BattleReplay|Queue)\.lua$", "Battlegrounds BattlegroundsMapFrame BattleQueue BookSafe", "battlegrounds", []),
     (r"^BattleShare\.lua$|^tools/harness/bg_\w+_sample\.lua$", "Battlegrounds BattleShare BattleQueue BookSafe", "battlegrounds", []),
     (r"^HudBattle\.lua$", "BattleHUD Battlegrounds", "", []),
-    (r"^BgProbe\.lua$|^DeedProbe\.lua$", "BgProbe Boot", "", []),
     (r"^(Replay|ReplayDraw|ReplayHud|ReplayPlan)\.lua$|^Art/replay/", "Boot", "",
      ["test_replay.py", "test_replay_plan.py", "mutate_replay.py", "mutate_replay_plan.py"]),
     (r"^Hud\.lua$|^Linger\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour " + MAPS, "", []),
@@ -90,8 +89,6 @@ MAP = [
     (r"^(Life|LifeProbe)\.lua$", "Boot", "", ["test_life.py"]),
     # 3.10: raise a mug (the gesture, its moments and its transport)
     (r"^(Mugs|Gesture)\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour", "", ["test_mugs.py", "test_chat_patterns.py"]),
-    # 3.11 probe build only: resurrect offers and repair spend
-    (r"^MendProbe\.lua$", "Boot", "", ["test_mendprobe.py"]),
     # raid probe build only: what a raid lets an addon read
     (r"^(glow\.tga|Art/)", "ArtTextures", "", []),
 ]
