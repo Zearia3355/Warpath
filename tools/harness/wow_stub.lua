@@ -331,6 +331,9 @@ function Widget:GetJustifyV() return self.__justifyV or "MIDDLE" end
 function Widget:SetSpacing(s) self.__spacing = s end
 function Widget:GetSpacing() return self.__spacing or 0 end
 function Widget:SetWordWrap(on) self.__wrap = not not on end
+-- a cap on a wrapping string: the client cuts the last line with "..."
+function Widget:SetMaxLines(n) self.__maxLines = n end
+function Widget:GetMaxLines() return self.__maxLines or 0 end
 function Widget:GetWordWrap() return self.__wrap ~= false end
 function Widget:GetNumber() return tonumber(self.__text) or 0 end
 -- checks / sliders

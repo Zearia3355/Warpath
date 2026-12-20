@@ -115,6 +115,20 @@ local function Button(f, label, w, point, x)
     return b
 end
 
+-- 3.10.2 fix (Joe 00:52Z Dec 20, "the mug messages get cut off"): a line
+-- never ends in "...". The two-line cap cut 42 of the 126 moment lines in
+-- the client's Friz with a 12-letter name (and the grey "Two mugs from"
+-- line, which didn't wrap at all). Every line now wraps in full and the
+-- block grows to hold it; two lines look as round 3 did.
+local LINE, SMALL_LINE = 16, 12   -- a line's pitch at 14 and at the small print's 10
+local function Lines(fs)
+    local n = fs.GetNumLines and fs:GetNumLines()
+    if type(n) == "number" and n >= 1 then return n end
+    local h = fs:GetStringHeight() or 0   -- no GetNumLines: count by height
+    return math.max(1, math.floor((h + 4) / LINE + 0.5))
+end
+G.Lines = Lines
+
 local function Inked(name, class)
     local r, g, b = 1, 0.82, 0
     if class then r, g, b = ns.ClassColor(class) end
@@ -250,7 +264,7 @@ local function CreateOffer()
     -- AD 05:37Z: the offer leads with the reason the same way, gold at 14
     do local font, _, flags = GameFontNormal:GetFont() offer.line:SetFont(font, 14, flags) end
     offer.line:SetWordWrap(true)     -- long reasons take a second line (fit by structure, never shrink)
-    if offer.line.SetMaxLines then offer.line:SetMaxLines(2) end   -- AD 05:23Z: two lines at most
+    -- 3.10.2: no line cap (it cut long reasons with "..."); the block grows instead
     -- Joe 22:07Z: a way to say no (it also goes by itself after 10 s)
     offer.raise = Button(offer, "Raise a mug", 112, "BOTTOMLEFT", 10)
     offer.countS = " s"
@@ -288,7 +302,9 @@ function G.Offer(who, why, tier, kind, detail)
     local first = who.name:match("^%s*(%S+)") or who.name
     local at, to = why:find(first, 1, true)
     offer.line:SetText(at and (why:sub(1, at - 1) .. Inked(first, who.class) .. why:sub(to + 1)) or why)
-    offer:SetHeight(OFFER_H)   -- the 36-unit mug sets the height; two lines fit beside it
+    -- the 36-unit mug sets the height; two lines fit beside it, and a longer
+    -- reason makes the block taller (3.10.2), clear of the buttons
+    offer:SetHeight(math.max(OFFER_H, 9 + Lines(offer.line) * LINE + 8 + 29))
     offer:Show()
     Dock(offer)
     G.Count(offer.kind, "offered")   -- stat keeper: does each moment fire? (22:15Z)
@@ -303,14 +319,14 @@ local arrive, fly
 local function CreateArrive()
     arrive = Block("WarpathMugArrive", ARRIVE_H)
     -- Sketch A (Joe 05:31Z): the reason is the headline, big and bright; who
-    -- sent it is a small grey line under it. Two lines at most (AD 05:23Z):
-    -- longer moment lines are shortened at the source, the font never shrinks.
+    -- sent it is a small grey line under it. The font never shrinks (AD
+    -- 05:23Z); a reason longer than two lines makes the block taller (3.10.2).
     arrive.line = arrive.Text("GameFontNormal", -9)
     local font, _, flags = GameFontNormal:GetFont()
     arrive.line:SetFont(font, 14, flags)
     arrive.line:SetWordWrap(true)
-    if arrive.line.SetMaxLines then arrive.line:SetMaxLines(2) end
     arrive.why = arrive.Text("GameFontHighlightSmall", -27)
+    arrive.why:SetWordWrap(true)   -- 3.10.2: "Two mugs from <long name>" ran past the edge
     arrive.why:SetTextColor(unpack(GREY))
     -- the countdown sits on the button row, under the mug
     arrive.count:ClearAllPoints()
@@ -513,10 +529,13 @@ function G.Arrive(from, reason, back, tier, kind, detail)
         arrive.why:SetText((back and "One back from " or from_) .. Inked(first, from.class))
         arrive.back:SetShown(not back)
         arrive.icon:SetTexture(ART .. (G.TIER[tier or 1] or G.TIER[1]).tex)
-        local two = (arrive.line:GetStringHeight() or 14) > 20 and 16 or 0
+        -- each line past the first moves the grey line down and the block
+        -- grows by as much (3.10.2: no cap, so nothing is cut)
+        local more = (Lines(arrive.line) - 1) * LINE
         arrive.why:ClearAllPoints()
-        arrive.why:SetPoint("TOPLEFT", TX, -27 - two)
-        arrive:SetHeight((back and 54 or ARRIVE_H) + two)
+        arrive.why:SetPoint("TOPLEFT", TX, -27 - more)
+        more = more + (Lines(arrive.why) - 1) * SMALL_LINE
+        arrive:SetHeight((back and 54 or ARRIVE_H) + more)
         arrive:Show()
         Dock(arrive)
         Timer(arrive, back and 4 or ARRIVE_FOR, nil, true)

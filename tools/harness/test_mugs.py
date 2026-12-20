@@ -1060,5 +1060,112 @@ class WelcomeFix(unittest.TestCase):
         self.assertTrue(shown(b, "WarpathMugArrive"))
 
 
+try:                     # real text metrics (the book's renderer), for Fit below
+    import book_render as B  # noqa: E402
+except ImportError:
+    B = None
+
+# Every moment's words with the longest realistic fill-ins: a 12-letter first
+# name, a two-part name, the longest dungeon, faction, item and city names.
+EVERY_LINE = r"""
+local M, G = ns.Mugs, ns.Gesture
+local NAME, FULL = "Mordrakkhaal", "Thalrissa Duskwhisper"
+local DG, FAC = "The Temple of Atal'Hakkar", "Wintersaber Trainers"
+local SUB = { dgclear = DG, bgfirst = "Alterac Valley", revered = FAC, cont = "Eastern Kingdoms",
+    fullset = "green", enemycap = "Thunder Bluff", nemesis = "Thalrissa", oldgrudge = FULL,
+    fast = DG, record = "Bloodiest night", air = "12 whole days", day = "15 full days" }
+local N = { bgrow = 20, lowwin = 5, queue = 120, corpse = 45, wipes3 = 12, back = 365, twice = 100 }
+local DET = { run = DG .. "~Thalrissa's 1st", bg = "Alterac Valley", lvl = "60", grudge = FULL,
+    reunion = "52 weeks", anniv = "One year~a year", record = "Bloodiest night~bloodiest night",
+    loot = "Thunderfury, Blessed Blade of the Windsee", mile = "40" }
+local FIRST = { city = "Thunder Bluff", skill = "Leatherworking~300", exalted = FAC }
+local out = {}
+local function add(kind, detail, class)
+    local tier, o, w = M.Words(kind, detail, NAME, class)
+    out[#out + 1] = { kind = kind .. " " .. detail, tier = tier, o = o, w = w, class = class }
+end
+for k in pairs(M.DEEDS) do add("do:" .. k, (SUB[k] or "") .. "~" .. tostring(N[k] or 10)) end
+for k, L in pairs(M.LADDERS) do add("rung:" .. k, tostring(L[M.Steps(L)])) end
+for k in pairs(M.FIRSTS) do add("first", k .. "~" .. (FIRST[k] or "")) end
+for k in pairs(M.MOMENTS) do
+    if k == "class" then
+        for c, t in pairs(M.CLASS) do for lv in pairs(t) do add("class", tostring(lv), c) end end
+    else
+        add(k, DET[k] or "")
+    end
+end
+__LINES = out
+"""
+
+
+@unittest.skipIf(B is None, "needs the book renderer (Pillow)")
+class Fit(unittest.TestCase):
+    """Joe 00:52Z Dec 20: "Sometimes the mug messages get cut off... that
+    shouldnt be a thing". Every mug line, offer and arrival, in the client's
+    Friz at its widest (--fonts worst), shows in full: it wraps, nothing is
+    cut with "...", and the block is tall enough that no line reaches the
+    buttons or the grey line."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.wow, cls.typ = B.boot(fonts="worst")
+        cls.wow.run(EVERY_LINE)
+        cls.n = int(cls.wow.eval("#__LINES"))
+
+    def fits(self, frame, fs, label):
+        w, typ = self.wow, self.typ
+        text = w.eval(f"{frame}.{fs}:GetText()")
+        width = w.eval(f"{frame}.{fs}:GetWidth()")
+        self.assertTrue(w.eval(f"{frame}.{fs}:GetWordWrap()"), f"{label}: {fs} must wrap")
+        path, size = w.eval(f"(function() local p, s = {frame}.{fs}:GetFont() return p .. '|' .. s end)()").split("|")
+        lines = typ.lines(path, float(size), text, width, True)
+        cap = w.eval(f"{frame}.{fs}:GetMaxLines()")
+        self.assertTrue(cap == 0 or cap >= len(lines), f"{label}: {len(lines)} lines over a cap of {cap}: cut")
+        for ln in lines:
+            t = "".join(r for r, _ in ln)
+            self.assertNotIn("...", t, f"{label}: {text!r} cut")
+            if " " in t:   # a single word wider than the box can't wrap; none here is
+                self.assertLessEqual(typ.width(path, float(size), t), width + 0.01, f"{label}: {t!r} past the edge")
+        return len(lines)
+
+    def test_every_offer_shows_in_full(self):
+        w = self.wow
+        for i in range(1, self.n + 1):
+            row = f"__LINES[{i}]"
+            if not w.eval(f"{row}.o"):
+                continue
+            label = w.eval(f"{row}.kind")
+            w.run(f"""if WarpathMugOffer then WarpathMugOffer:Hide() end
+                ns.Gesture.Offer({{ name = "Mordrakkhaal Stonebreaker", class = {row}.class or "DRUID" }},
+                    {row}.o, {row}.tier, "do:x")""")
+            self.assertTrue(shown(w, "WarpathMugOffer"), label)
+            n = self.fits("WarpathMugOffer", "line", label)
+            h = w.eval("WarpathMugOffer:GetHeight()")
+            self.assertGreaterEqual(h, 9 + n * 16 + 8 + 29, f"{label}: {n} lines in a {h} block reach the buttons")
+
+    def test_every_arrival_shows_in_full(self):
+        w = self.wow
+        w.run("ns.S.hud:Hide()")   # lands at once (no flight to the war table)
+        try:
+            for i in range(1, self.n + 1):
+                row = f"__LINES[{i}]"
+                if not w.eval(f"{row}.w"):
+                    continue
+                label = w.eval(f"{row}.kind")
+                for tier in (1, 2, 3):
+                    w.run(f"""if WarpathMugArrive then WarpathMugArrive:Hide() end
+                        ns.Gesture.Arrive({{ name = "Mordrakkhaal Stonebreaker", class = "DRUID" }}, {row}.w, false, {tier}, "do:x")""")
+                    n = self.fits("WarpathMugArrive", "line", label)
+                    m = self.fits("WarpathMugArrive", "why", label)
+                    h = w.eval("WarpathMugArrive:GetHeight()")
+                    top = 27 + (n - 1) * 16    # the grey line, under the headline
+                    self.assertGreaterEqual(h, top + m * 12 + 8 + 29, f"{label}: grey line into the button row")
+            w.run("""if WarpathMugArrive then WarpathMugArrive:Hide() end
+                ns.Gesture.Arrive({ name = "Mordrakkhaal Stonebreaker", class = "DRUID" }, "", true, 1)""")
+            self.fits("WarpathMugArrive", "why", "Cheers")
+        finally:
+            w.run("ns.S.hud:Show()")
+
+
 if __name__ == "__main__":
     unittest.main()
