@@ -22,6 +22,16 @@
 --  * /warpath table reset puts every box back in the column.
 --  * You find out a box drags by hovering it (AD 23:04Z): a move cursor and a
 --    brighter gold edge, and "Drag to move this box" in its hover; no grips.
+--  * 3.10.2 (Joe 02:15Z Dec 20, "AGREE" to Ctrl + wheel): hold Ctrl and turn
+--    the mouse wheel over any box, the war table too, to size it from 70% to
+--    200% in 10% steps. The size is saved per box per character beside its
+--    spot (db.hudBoxes[name].scale) and /warpath table reset undoes it. A box
+--    grows from its top-left corner (a box that hangs above another, from its
+--    bottom-left). Spots and snapping are measured in the screen's units, so
+--    boxes of different sizes still line up and snap edge to edge. The wheel
+--    is only taken while Ctrl is held over a box, so it still zooms the
+--    camera everywhere else. Enemies nearby can't change size in a fight
+--    (its click-to-target buttons can't follow then).
 --
 -- The war table itself keeps its own place (db.hud, Hud.lua); it is a snap
 -- target, never snapped.
@@ -32,6 +42,8 @@ local B = {}
 ns.Boxes = B
 B.SNAP, B.GAP = 14, 3
 B.HINT = "Drag to move this box"
+B.SIZE_HINT = "Ctrl + mouse wheel to resize"
+B.MIN, B.MAX, B.STEP = 0.7, 2.0, 0.1
 
 local db
 ns.OnBind(function() db = ns.db end)
@@ -47,11 +59,39 @@ B.Saved = Saved
 
 local function Name(f) return f and f.GetName and f:GetName() end
 
--- the box's spot as saved, nil while it's joined to the column
+-- the box's spot as saved, nil while it's joined to the column (an entry
+-- that only holds a size is still joined)
 function B.Spot(f)
     local n = Name(f)
-    return n and Saved()[n] or nil
+    local s = n and Saved()[n]
+    if type(s) == "table" and (s.x or s.to) then return s end
+    return nil
 end
+
+-- The box's saved size (1 when never sized).
+function B.Size(f)
+    local n = Name(f)
+    local s = n and Saved()[n]
+    local k = type(s) == "table" and tonumber(s.scale) or nil
+    if not k then return 1 end
+    return math.max(B.MIN, math.min(B.MAX, k))
+end
+
+-- How many screen units one of the box's own units is: its sized scale
+-- against UIParent's. GetLeft and friends, and SetPoint offsets, are in the
+-- box's own units; spots and snapping work in screen units.
+function B.K(f)
+    local fe = f and f.GetEffectiveScale and f:GetEffectiveScale()
+    local ue = UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()
+    if not (fe and ue) or ue == 0 then return 1 end
+    return fe / ue
+end
+
+-- One edge or size of a box in screen units (nil before it's placed).
+function B.Top(f) local v = f:GetTop() return v and v * B.K(f) end
+function B.Bottom(f) local v = f:GetBottom() return v and v * B.K(f) end
+function B.Left(f) local v = f:GetLeft() return v and v * B.K(f) end
+function B.Height(f) return (f:GetHeight() or 0) * B.K(f) end
 -- still in the column (never moved, or put back)
 function B.Joined(f) return B.Spot(f) == nil end
 
@@ -70,18 +110,21 @@ end
 -- Anchor a moved box at its saved spot. false: it's joined to the column
 -- (the caller docks it as before).
 function B.Place(f)
+    local size = B.Size(f)
+    if f.GetScale and math.abs((f:GetScale() or 1) - size) > 0.001 then f:SetScale(size) end
     local s = B.Spot(f)
     if not s then return false end
     local t = s.to and _G[s.to]
+    local k = B.K(f)   -- saved offsets are screen units; SetPoint takes the box's own
     f:ClearAllPoints()
     if t and t ~= f and not HangsFrom(t, f) then
-        local G = B.GAP
-        if s.side == "below" then f:SetPoint("TOPLEFT", t, "BOTTOMLEFT", s.dx or 0, -G)
-        elseif s.side == "above" then f:SetPoint("BOTTOMLEFT", t, "TOPLEFT", s.dx or 0, G)
-        elseif s.side == "right" then f:SetPoint("TOPLEFT", t, "TOPRIGHT", G, s.dy or 0)
-        else f:SetPoint("TOPRIGHT", t, "TOPLEFT", -G, s.dy or 0) end
+        local G = B.GAP / k
+        if s.side == "below" then f:SetPoint("TOPLEFT", t, "BOTTOMLEFT", (s.dx or 0) / k, -G)
+        elseif s.side == "above" then f:SetPoint("BOTTOMLEFT", t, "TOPLEFT", (s.dx or 0) / k, G)
+        elseif s.side == "right" then f:SetPoint("TOPLEFT", t, "TOPRIGHT", G, (s.dy or 0) / k)
+        else f:SetPoint("TOPRIGHT", t, "TOPLEFT", -G, (s.dy or 0) / k) end
     else
-        f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", s.x or 0, s.y or 0)
+        f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (s.x or 0) / k, (s.y or 0) / k)
     end
     return true
 end
@@ -120,10 +163,13 @@ function B.FindSnap(me, cands)
     if best then return best[1], best[2], best[3], best[4] end
 end
 
+-- in screen units, so boxes of different sizes compare (3.10.2)
 local function Rect(f)
     local l, t, r, b = f:GetLeft(), f:GetTop(), f:GetRight(), f:GetBottom()
-    if l and t and r and b then return { l, t, r, b } end
+    local k = B.K(f)
+    if l and t and r and b then return { l * k, t * k, r * k, b * k } end
 end
+B.Rect = Rect
 
 -- Everything a dropped box could snap to: the war table and the other shown
 -- boxes, but none hanging from it (they move with it).
@@ -171,6 +217,12 @@ function B.Drop(f)
     -- enemies nearby keeps a place of its own (its secure buttons follow it
     -- only out of combat, so it never hangs from a box that could move in one)
     if spot and reg[n] and reg[n].secure then spot.to, spot.side = nil, nil end
+    -- the box keeps its size wherever it goes (3.10.2)
+    local size = B.Size(f)
+    if math.abs(size - 1) > 0.001 then
+        spot = spot or {}
+        spot.scale = size
+    end
     Saved()[n] = spot
     if to then B.Flash(f) end
     B.Relayout()
@@ -222,7 +274,15 @@ end
 
 -- hover: the move cursor, a brighter edge, the hint in the box's hover
 local HOVER = { 1, 0.92, 0.45, 1 }
+local hovered   -- the box under the mouse (it takes the wheel while Ctrl is down)
+local function WheelFor(f)
+    if f and f.EnableMouseWheel then
+        f:EnableMouseWheel((IsControlKeyDown and IsControlKeyDown()) and true or false)
+    end
+end
 local function Enter(f)
+    hovered = f
+    WheelFor(f)
     if B.Locked(f) then return end
     if SetCursor then pcall(SetCursor, "UI_MOVE_CURSOR") end
     if f.GetBackdropBorderColor and f.SetBackdropBorderColor then
@@ -232,10 +292,13 @@ local function Enter(f)
     end
     if GameTooltip:IsOwned(f) then
         GameTooltip:AddLine(B.HINT, 0.63, 0.63, 0.63)
+        GameTooltip:AddLine(B.SIZE_HINT, 0.63, 0.63, 0.63)
         GameTooltip:Show()
     end
 end
 local function Leave(f)
+    if hovered == f then hovered = nil end
+    if f.EnableMouseWheel then f:EnableMouseWheel(false) end
     if ResetCursor then pcall(ResetCursor) end
     local w = f.edgeWas
     f.edgeWas = nil
@@ -264,13 +327,91 @@ function B.Register(f, opts)
     f:SetScript("OnDragStop", B.DragStop)
     f:HookScript("OnEnter", Enter)
     f:HookScript("OnLeave", Leave)
+    f:SetScript("OnMouseWheel", B.Wheel)
     B.Place(f)
 end
 
 function B.Registered(name) return reg[name] and reg[name].f or nil end
 
--- /warpath table reset
+---------------------------------------------------------------------------
+-- Sizing (3.10.2): Ctrl + mouse wheel over a box, 70% to 200%.
+---------------------------------------------------------------------------
+
+-- The war table keeps its own place (db.hud), so it re-anchors itself here:
+-- its top-left corner stays where it is on screen.
+local function SizeTable(hud, size)
+    local l, t, k0 = hud:GetLeft(), hud:GetTop(), B.K(hud)
+    hud:SetScale(size)
+    if not (l and t) then return end
+    local L, T, k1 = l * k0, t * k0, B.K(hud)
+    local top = UIParent:GetTop()
+    top = top and top * B.K(UIParent) or T
+    hud:ClearAllPoints()
+    hud:SetPoint("TOPLEFT", UIParent, "TOPLEFT", L / k1, (T - top) / k1)
+    if db then
+        local _, _, _, x, y = hud:GetPoint(1)
+        db.hud = { "TOPLEFT", x, y }
+    end
+end
+
+-- Size a box (or the war table) to `size` (clamped, to the step), save it.
+function B.SetSize(f, size)
+    local n = Name(f)
+    if not n or f.dragging or B.Locked(f) then return end
+    size = math.max(B.MIN, math.min(B.MAX, math.floor(size / B.STEP + 0.5) * B.STEP))
+    local saved = Saved()
+    local s = type(saved[n]) == "table" and saved[n] or nil
+    if math.abs(size - 1) < 0.001 then
+        if s then
+            s.scale = nil
+            if not (s.x or s.to) then saved[n] = nil end
+        end
+    else
+        if not s then s = {} saved[n] = s end
+        s.scale = size
+    end
+    if f == S.hud then SizeTable(f, size)
+    else
+        f:SetScale(size)
+    end
+    B.Relayout()
+    if f.home and f.GetPoint then f.home = { f:GetPoint() } end   -- a mug block's countdown slides from here
+    return size
+end
+
+-- the wheel turned over a box: only with Ctrl held (else it isn't ours)
+function B.Wheel(f, delta)
+    if not (IsControlKeyDown and IsControlKeyDown()) then return end
+    local now = f == S.hud and (f:GetScale() or 1) or B.Size(f)
+    B.SetSize(f, now + (delta > 0 and B.STEP or -B.STEP))
+end
+
+-- The war table: sized like the boxes (Hud.lua calls this once it's made).
+function B.Table(hud)
+    local size = B.Size(hud)
+    if math.abs(size - 1) > 0.001 then hud:SetScale(size) end
+    hud:HookScript("OnEnter", function(self) hovered = self WheelFor(self) end)
+    hud:HookScript("OnLeave", function(self)
+        if hovered == self then hovered = nil end
+        if self.EnableMouseWheel then self:EnableMouseWheel(false) end
+    end)
+    hud:SetScript("OnMouseWheel", B.Wheel)
+end
+
+-- Ctrl pressed or let go while over a box: it takes the wheel, or gives it
+-- back to the camera.
+do
+    local ev = CreateFrame("Frame")
+    ev:RegisterEvent("MODIFIER_STATE_CHANGED")
+    ev:SetScript("OnEvent", function() if hovered then WheelFor(hovered) end end)
+    B.ModEvents = ev
+end
+
+-- /warpath table reset: every box back in the column at its own size, and
+-- the war table at its own size where it is.
 function B.Reset()
     if db then db.hudBoxes = {} end
+    for _, n in ipairs(order) do reg[n].f:SetScale(1) end
+    if S.hud and math.abs((S.hud:GetScale() or 1) - 1) > 0.001 then SizeTable(S.hud, 1) end
     B.Relayout()
 end

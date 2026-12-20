@@ -155,23 +155,27 @@ local function Dock(f)
     local Bx = ns.Boxes
     if Bx and Bx.Place(f) then return end
     local hudShown = S.hud and S.hud:IsShown()
-    local low, lowB = S.hud, S.hud and (hudShown and S.hud:GetBottom() or S.hud:GetTop())
+    -- 3.10.2: boxes can be sized, so edges are compared in screen units
+    local function K(x) return Bx and Bx.K(x) or 1 end
+    local function Edge(x, v) return v and v * K(x) end
+    local low, lowB = S.hud, S.hud and Edge(S.hud, hudShown and S.hud:GetBottom() or S.hud:GetTop())
     -- the arrival goes under the offer, never the other way round (no loop)
     for _, n in ipairs({ "WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathSightings", "WarpathMugOffer" }) do
         local b = _G[n]
         if b and b ~= f and b:IsShown() and not (f:GetName() == "WarpathMugOffer" and n == "WarpathMugOffer")
             and not (Bx and not Bx.Joined(b)) then
-            local bot = b:GetBottom()
+            local bot = Edge(b, b:GetBottom())
             if bot and (not lowB or bot < lowB) then low, lowB = b, bot end
         end
     end
+    local k = K(f)
     f:ClearAllPoints()
     if low == S.hud and not hudShown then
         f:SetPoint("TOPLEFT", S.hud, "TOPLEFT", 0, 0)
-    elseif lowB and lowB < f:GetHeight() + 6 then
-        f:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3)
+    elseif lowB and lowB < f:GetHeight() * k + 6 then
+        f:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3 / k)
     else
-        f:SetPoint("TOPLEFT", low, "BOTTOMLEFT", 0, -3)
+        f:SetPoint("TOPLEFT", low, "BOTTOMLEFT", 0, -3 / k)
     end
 end
 
@@ -201,10 +205,13 @@ local function Unhook(f)
     for _, n in ipairs(UNHOOK) do
         local o = _G[n]
         if o and o ~= f and o:IsShown() and hud and top and select(2, o:GetPoint()) == f then
-            local oTop = o:GetTop() or top
+            -- 3.10.2: in screen units (boxes can be sized), then in o's own
+            local Bx = ns.Boxes
+            local ko, kh = Bx and Bx.K(o) or 1, Bx and Bx.K(hud) or 1
+            local oTop = (o:GetTop() and o:GetTop() * ko) or top * kh
             local oLeft, hLeft = o:GetLeft(), hud:GetLeft()
             o:ClearAllPoints()
-            o:SetPoint("TOPLEFT", hud, "TOPLEFT", (oLeft and hLeft) and (oLeft - hLeft) or 0, oTop - top)
+            o:SetPoint("TOPLEFT", hud, "TOPLEFT", (oLeft and hLeft) and (oLeft * ko - hLeft * kh) / ko or 0, (oTop - top * kh) / ko)
             if o.home then o.home = { o:GetPoint() } end   -- a slide still under way goes on from here
         end
     end
@@ -679,7 +686,7 @@ function G.CounterRefresh()
     c:SetShown(S.hud:IsShown() or busy and true or false)
     if not c.dragging and not (ns.Boxes and ns.Boxes.Place(c)) then
         c:ClearAllPoints()
-        c:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3)
+        c:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3 / (ns.Boxes and ns.Boxes.K(c) or 1))   -- 3 screen units at any size
     end
     c.t:SetShown(not G.hidePip)   -- the flying mug lands in it at the end
 end

@@ -549,6 +549,8 @@ UnitInRaid = function() return nil end
 UnitIsUnit = function(a, b) return a == b end
 -- tests set H.lockdown to stand in a fight
 InCombatLockdown = function() return H.lockdown == true end
+-- the Ctrl key, held or not (tests set H.ctrl; HudBoxes sizes boxes on Ctrl + wheel)
+IsControlKeyDown = function() return H.ctrl == true end
 IsInGuild = function() return H.player.guild ~= nil end
 GetGuildInfo = function(u) if isPlayer(u) then return H.player.guild, "Member", 1 end end
 -- The guild roster (the Ledger's Guild spread): H.roster = { { name, rank,

@@ -12908,6 +12908,139 @@ class HudBoxes(unittest.TestCase):
         self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD BOTTOMLEFT 0 -3")
         self.assertIn("back with the war table", wow.chat[-1])
 
+    # -- sizing (3.10.2, Joe 02:15Z Dec 20: Ctrl + wheel, 70% to 200%) ---------
+    def wheel(self, wow, name, delta, times=1, ctrl=True):
+        wow.run(f"""__H.ctrl = {'true' if ctrl else 'false'}
+            for _ = 1, {times} do {name}:GetScript("OnMouseWheel")({name}, {delta}) end
+            __H.ctrl = false""")
+
+    def test_ctrl_and_the_wheel_size_a_box_in_steps_and_save_it(self):
+        wow = self.boot()
+        self.wheel(wow, "WarpathGrudgeOffer", 1, 3)
+        self.assertAlmostEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 1.3)
+        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.scale"), 1.3)
+        # sized, it still stays in the column (a size alone is not a spot)
+        self.assertTrue(wow.eval("ns.Boxes.Joined(WarpathGrudgeOffer)"))
+        self.assertEqual(self.point(wow, "WarpathGrudgeOffer").split()[:3], ["TOPLEFT", "WarpathHUD", "BOTTOMLEFT"])
+
+    def test_the_wheel_without_ctrl_does_nothing(self):
+        wow = self.boot()
+        self.wheel(wow, "WarpathGrudgeOffer", 1, 3, ctrl=False)
+        self.assertEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 1)
+        self.assertIsNone(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer"))
+
+    def test_sizes_stop_at_70_and_200_percent(self):
+        wow = self.boot()
+        self.wheel(wow, "WarpathGrudgeOffer", 1, 20)
+        self.assertAlmostEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 2.0)
+        self.wheel(wow, "WarpathGrudgeOffer", -1, 30)
+        self.assertAlmostEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 0.7)
+
+    def test_back_at_100_percent_nothing_is_saved(self):
+        wow = self.boot()
+        self.wheel(wow, "WarpathGrudgeOffer", 1, 2)
+        self.wheel(wow, "WarpathGrudgeOffer", -1, 2)
+        self.assertIsNone(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer"))
+
+    def test_a_moved_box_grows_from_its_top_left_corner(self):
+        wow = self.boot()
+        self.drop(wow, "WarpathGrudgeOffer", 700, 600)
+        self.wheel(wow, "WarpathGrudgeOffer", 1, 5)   # 150%
+        # its spot is in screen units; SetPoint takes the box's own (x / 1.5)
+        p = self.point(wow, "WarpathGrudgeOffer").split()
+        self.assertEqual(p[:3], ["TOPLEFT", "UIParent", "BOTTOMLEFT"])
+        self.assertAlmostEqual(float(p[3]) * 1.5, 700)
+        self.assertAlmostEqual(float(p[4]) * 1.5, 600)
+        self.assertEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.x"), 700)
+
+    def test_a_sized_box_keeps_its_size_when_dropped(self):
+        wow = self.boot()
+        self.wheel(wow, "WarpathGrudgeOffer", 1, 5)
+        self.drop(wow, "WarpathGrudgeOffer", 700 / 1.5, 600 / 1.5)
+        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.scale"), 1.5)
+        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.x"), 700)
+        self.assertAlmostEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 1.5)
+
+    def test_snapping_measures_a_sized_box_by_its_screen_edges(self):
+        wow = self.boot()
+        self.wheel(wow, "WarpathGrudgeOffer", 1, 10)   # 200%
+        # own units: left 10, top 370.5 -> on screen 20, 741: 4 under the table, lined up
+        self.drop(wow, "WarpathGrudgeOffer", 10, (900 - 152 - 3 - 4) / 2, w=105, h=42)
+        self.assertTrue(wow.eval("ns.Boxes.Joined(WarpathGrudgeOffer)"))
+        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.scale"), 2.0)
+        # beside the table: snapped, its gap 3 screen units (1.5 of its own)
+        self.drop(wow, "WarpathGrudgeOffer", 236 / 2, 895 / 2, w=105, h=42)
+        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD TOPRIGHT 1.5 0")
+
+    def test_the_war_table_sizes_too_and_keeps_its_corner(self):
+        wow = self.boot()
+        wow.run("__Rect(UIParent, 0, 1200, 1920, 1200)")
+        # one 20% change (the harness keeps the rect it was given; the client re-measures after each step)
+        wow.run("ns.Boxes.SetSize(WarpathHUD, 1.2)")
+        self.assertAlmostEqual(wow.eval("WarpathHUD:GetScale()"), 1.2)
+        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathHUD.scale"), 1.2)
+        p = self.point(wow, "WarpathHUD").split()
+        self.assertEqual(p[:3], ["TOPLEFT", "UIParent", "TOPLEFT"])
+        self.assertAlmostEqual(float(p[3]) * 1.2, 20)
+        self.assertAlmostEqual(float(p[4]) * 1.2, 900 - 1200)
+        self.assertEqual(wow.eval("ns.db.hud[1]"), "TOPLEFT")
+        self.assertAlmostEqual(wow.eval("ns.db.hud[2]") * 1.2, 20)
+        # the war table is never a moved box: a size alone keeps everything joined
+        self.assertFalse(wow.eval("ns.Boxes.Spot(WarpathHUD) ~= nil"))
+        # and Ctrl + wheel over it steps it like any box
+        self.wheel(wow, "WarpathHUD", 1)
+        self.assertAlmostEqual(wow.eval("WarpathHUD:GetScale()"), 1.3)
+
+    def test_enemies_nearby_keeps_its_size_in_a_fight(self):
+        wow = self.boot()
+        wow.run("__H.lockdown = true")
+        self.wheel(wow, "WarpathSightings", 1, 3)
+        self.assertEqual(wow.eval("WarpathSightings:GetScale()"), 1)
+        wow.run("__H.lockdown = false")
+        self.wheel(wow, "WarpathSightings", 1, 3)
+        self.assertAlmostEqual(wow.eval("WarpathSightings:GetScale()"), 1.3)
+
+    def test_the_wheel_is_taken_only_while_ctrl_is_held_over_a_box(self):
+        wow = self.boot()
+        wow.run("""WarpathGrudgeOffer.EnableMouseWheel = function(self, v) self.__wheel = v end
+            WarpathGrudgeOffer:GetScript("OnEnter")(WarpathGrudgeOffer)""")
+        self.assertFalse(wow.eval("WarpathGrudgeOffer.__wheel"))   # the camera keeps its zoom
+        wow.run("__H.ctrl = true")
+        wow.fire("MODIFIER_STATE_CHANGED", "LCTRL", 1)
+        self.assertTrue(wow.eval("WarpathGrudgeOffer.__wheel"))
+        wow.run("__H.ctrl = false")
+        wow.fire("MODIFIER_STATE_CHANGED", "LCTRL", 0)
+        self.assertFalse(wow.eval("WarpathGrudgeOffer.__wheel"))
+        wow.run("""__H.ctrl = true WarpathGrudgeOffer:GetScript("OnLeave")(WarpathGrudgeOffer)""")
+        self.assertFalse(wow.eval("WarpathGrudgeOffer.__wheel"))
+
+    def test_the_hover_says_how_to_resize(self):
+        wow = self.boot()
+        wow.run("""__tip = {}
+            GameTooltip.IsOwned = function() return true end
+            GameTooltip.AddLine = function(_, text) __tip[#__tip + 1] = text end
+            WarpathGrudgeOffer:GetScript("OnEnter")(WarpathGrudgeOffer)""")
+        lines = wow.eval("table.concat(__tip, '|')")
+        self.assertIn("Drag to move this box", lines)
+        self.assertIn("Ctrl + mouse wheel to resize", lines)
+
+    def test_reset_puts_every_size_back_too(self):
+        wow = self.boot()
+        wow.run("__Rect(UIParent, 0, 1200, 1920, 1200)")
+        self.wheel(wow, "WarpathGrudgeOffer", 1, 4)
+        self.wheel(wow, "WarpathHUD", 1, 4)
+        wow.run('SlashCmdList.WARPATH("table reset")')
+        self.assertEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 1)
+        self.assertEqual(wow.eval("WarpathHUD:GetScale()"), 1)
+        self.assertEqual(wow.eval("next(ns.db.hudBoxes) == nil"), True)
+
+    def test_a_sized_table_comes_back_sized_after_a_reload(self):
+        wow = Wow().login()
+        wow.run('ns.db.hudBoxes = { WarpathHUD = { scale = 1.4 }, WarpathGrudgeOffer = { scale = 0.8 } }')
+        self.assertAlmostEqual(wow.eval("ns.Boxes.Size(WarpathHUD)"), 1.4)
+        wow.run("ns.cfg.grudge.auto = 'offer' table.insert(ns.gdb.offers, 1, { full = 'Wreckless-Dawnmere', class = 'ROGUE', t = time() - 120, n = 2 }) ns.UpdateHUD()")
+        self.assertAlmostEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 0.8)
+
     # -- the mug counter -----------------------------------------------------
     def counter(self, wow, total=27):
         wow.run(f"""ns.Mugs.Total = function() return {total} end

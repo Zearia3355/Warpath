@@ -11,6 +11,12 @@ end)
 
 local UpdateHUD
 
+-- 3.10.2: boxes can be sized (HudBoxes.lua), so edges are compared in
+-- screen units: a box's own units times its size
+local function K(f) return ns.Boxes and ns.Boxes.K(f) or 1 end
+local function Top(f) local v = f:GetTop() return v and v * K(f) end
+local function Bottom(f) local v = f:GetBottom() return v and v * K(f) end
+
 ---------------------------------------------------------------------------
 -- War table (HUD)
 ---------------------------------------------------------------------------
@@ -27,6 +33,9 @@ local function CreateHUD()
     S.hud:SetBackdropColor(0.05, 0.03, 0.02, 0.85)
     S.hud:SetBackdropBorderColor(1, 0.82, 0, 0.9)
     local pos = db.hud
+    -- 3.10.2: the size you gave it (Ctrl + wheel, HudBoxes.lua) before its
+    -- place, which is saved in its own units
+    if ns.Boxes then ns.Boxes.Table(S.hud) end
     S.hud:SetPoint(pos and pos[1] or "TOPLEFT", UIParent, pos and pos[1] or "TOPLEFT", pos and pos[2] or 20, pos and pos[3] or -180)
 
     S.hud:SetMovable(true)
@@ -50,6 +59,7 @@ local function CreateHUD()
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
         GameTooltip:AddLine("Warpath", 1, 0.82, 0)
         GameTooltip:AddLine("Drag to move", 1, 1, 1)
+        GameTooltip:AddLine("Ctrl + mouse wheel to resize", 1, 1, 1)
         GameTooltip:AddLine("Right-click: waypoint to where you last fell", 1, 1, 1)
         GameTooltip:AddLine("/warpath help for everything else", 0.8, 0.8, 0.8)
         GameTooltip:Show()
@@ -327,12 +337,12 @@ function OfferRefresh()
     -- under the table; over it when there's no room below
     -- 3.11: a box you moved stays where you put it (HudBoxes.lua)
     if not (ns.Boxes and ns.Boxes.Place(f)) then
-        local bottom = S.hud:GetBottom()
+        local bottom = Bottom(S.hud)
         f:ClearAllPoints()
-        if bottom and bottom < h + 6 then
-            f:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3)
+        if bottom and bottom < h * K(f) + 6 then
+            f:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3 / K(f))
         else
-            f:SetPoint("TOPLEFT", S.hud, "BOTTOMLEFT", 0, -3)
+            f:SetPoint("TOPLEFT", S.hud, "BOTTOMLEFT", 0, -3 / K(f))
         end
     end
     local where = (o.z and (MapName(o.z) .. ", ") or "") .. ns.Ago(o.t)
@@ -477,13 +487,13 @@ local function AllyAskRefresh()
     if not (ns.Boxes and ns.Boxes.Place(f)) then
         local inCol = offerBox and offerBox:IsShown() and (not ns.Boxes or ns.Boxes.Joined(offerBox))
         local above = inCol and offerBox or S.hud
-        local bottom = above:GetBottom()
+        local bottom = Bottom(above)
         f:ClearAllPoints()
-        if bottom and bottom < ASK_H + 6 then
-            local top = (inCol and offerBox:GetTop() > S.hud:GetTop()) and offerBox or S.hud
-            f:SetPoint("BOTTOMLEFT", top, "TOPLEFT", 0, 3)
+        if bottom and bottom < ASK_H * K(f) + 6 then
+            local top = (inCol and (Top(offerBox) or 0) > (Top(S.hud) or 0)) and offerBox or S.hud
+            f:SetPoint("BOTTOMLEFT", top, "TOPLEFT", 0, 3 / K(f))
         else
-            f:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -3)
+            f:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -3 / K(f))
         end
     end
     local c = p.chars[p.main]
@@ -818,11 +828,11 @@ ns.HeatLevel = HeatLevel
 -- The lowest block of the column under the war table (offer, ally request),
 -- or the table itself; nil-safe on frames that haven't been placed yet.
 local function ColumnBottom()
-    local low, lowB = S.hud, S.hud:GetBottom()
+    local low, lowB = S.hud, Bottom(S.hud)
     local hudB = lowB
     for _, b in ipairs({ offerBox, askBox }) do
         if b and b:IsShown() and (not ns.Boxes or ns.Boxes.Joined(b)) then
-            local top, bot = b:GetTop(), b:GetBottom()
+            local top, bot = Top(b), Bottom(b)
             if top and bot and hudB and top <= hudB + 0.5 and (not lowB or bot < lowB) then low, lowB = b, bot end
         end
     end
@@ -895,7 +905,7 @@ function SightRefresh(skip)
     else
         -- joined to the bottom of the column (6b modular blocks); over the table when there's no room
         local low, bottom = ColumnBottom()
-        if bottom and bottom < h + 6 then
+        if bottom and bottom < h * K(f) + 6 then
             f:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 0)
         else
             f:SetPoint("TOPLEFT", low, "BOTTOMLEFT", 0, 0)
