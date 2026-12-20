@@ -8,9 +8,11 @@
 --    guildmate or ally), a small block drops under the war table for 10 s:
 --    "<name> reached 60!" [Raise a mug]. Ignore it and it goes. Out of
 --    combat only; in dungeons and battlegrounds only at the end.
---  * Raising plays the game's own /toast emote at them (players nearby see
---    it), and sends the gesture by whisper (Mugs.Send), so only Warpath
---    users see the mug arrive. Typing /toast at a companion does the same.
+--  * Raising plays the game's own emote at them (/toast, or /drink on
+--    Forever, which has no /toast; players nearby see it), and sends the
+--    gesture by whisper (Mugs.Send), so only Warpath users see the mug
+--    arrive. Typing /toast at a companion does the same (Warpath registers
+--    /toast where the client has none).
 --  * The arrival: the mug slides in from the screen's right edge to the war
 --    table and clinks against it; a block under the table says who, and why
 --    ("for the run in Lower Blackrock Spire"), with [Raise back] for 20 s.
@@ -63,6 +65,15 @@ G.Play = Play
 
 -- The stat keeper's counts (Joe 22:15Z), and three "Not now"s in a row on
 -- one moment mute it for the session (Mugs.Answered).
+-- What the Raise button does, in the offer's hover: the emote the client has
+-- (Forever has no /toast; Mugs.EmoteToken picks /drink there)
+function G.EmoteWords()
+    local t = ns.Mugs and ns.Mugs.EmoteToken and ns.Mugs.EmoteToken() or "TOAST"
+    if t == "TOAST" then return "Your character raises a toast (/toast)" end
+    if t == "DRINK" then return "Your character raises a drink to them (/drink)" end
+    return "Your character plays /" .. t:lower() .. " at them"
+end
+
 function G.Count(kind, what)
     local M = ns.Mugs
     if not (M and kind) then return end
@@ -282,7 +293,7 @@ local function CreateOffer()
     offer:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Raise a mug to " .. (self.who and self.who.name or "?"), 1, 0.82, 0)
-        GameTooltip:AddLine("Your character raises a toast (/toast), and if they have Warpath, a mug arrives on their screen.", 1, 1, 1, true)
+        GameTooltip:AddLine(G.EmoteWords() .. ", and a mug lands on their screen.", 1, 1, 1, true)
         GameTooltip:AddLine("Not now, or leave it: it goes by itself in 10 s.", 0.63, 0.63, 0.63)
         GameTooltip:Show()
     end)
@@ -339,7 +350,7 @@ local function CreateArrive()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(Inked(self.from.name, self.from.class))
         if self.reason and self.reason ~= "" then GameTooltip:AddLine(self.reason, 0.63, 0.63, 0.63) end
-        GameTooltip:AddLine("A mug only Warpath users see. Raise back plays /toast at them.", 1, 1, 1, true)
+        GameTooltip:AddLine("A mug only Warpath users see. Raise back plays " .. (ns.Mugs and ns.Mugs.EmoteSlash() or "/toast") .. " at them.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     arrive:SetScript("OnLeave", GameTooltip_Hide)

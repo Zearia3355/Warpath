@@ -20,8 +20,9 @@
 --    each Warpath companion who gets it is offered the mug, at any
 --    distance; a plain level-up only with you (grouped or 40 yards).
 --  * Raising sends M|r by whisper (an ally's inside AlliesSync's proven
---    envelope), so only Warpath users see the mug arrive; /toast is the
---    game's own, and everyone nearby sees that.
+--    envelope), so only Warpath users see the mug arrive; the emote is the
+--    game's own (/toast, or /drink on Forever, which has no /toast), and
+--    everyone nearby sees that.
 --  * Kept (per character, db.mugs): per-pair counts (raised, received),
 --    firsts and rungs already reached, levels already cheered per companion,
 --    and the stat keeper's counts per moment: fired, offered, raised,
@@ -2086,16 +2087,46 @@ function M.TheyKilled(sender, victim)
 end
 
 -- /toast typed at a companion is a raise too (sketch C, Joe 21:50Z)
+-- Forever's client has no /toast (Joe 00:55Z Dec 20: "Type '/help' for a
+-- listing..."): there's no TOAST emote token. So the emote played is TOAST
+-- where the client lists it, else the first of M.STAND_INS it does list
+-- (DRINK: "You raise a drink to <name>. Cheers!"), and Warpath registers
+-- /toast itself, which raises a mug at a companion and otherwise just plays
+-- that emote.
+M.STAND_INS = { "TOAST", "DRINK", "CHEER" }
+local function Listed(token)
+    for i = 1, 1000 do   -- the client's numbering has gaps
+        if _G["EMOTE" .. i .. "_TOKEN"] == token then return true end
+    end
+    return false
+end
+M.Listed = Listed
+function M.EmoteToken()   -- looked up each time: it's only on a raise
+    for _, t in ipairs(M.STAND_INS) do
+        if Listed(t) then return t end
+    end
+    return "DRINK"
+end
+function M.EmoteSlash() return "/" .. M.EmoteToken():lower() end
+
 M.raising = false
-local function Toasted(token, name)
-    if M.raising or token ~= "TOAST" or not store then return end
+-- The companion a /toast is aimed at: the name typed, else your target
+local function Aimed(name)
     local target = Str(name) or Str(Get(UnitName, "target"))
-    if not target or not Get(UnitIsPlayer, "target") and not name then return end
-    if not Companion(target) then return end
+    if not target or not Get(UnitIsPlayer, "target") and not name then return nil end
+    if not Companion(target) then return nil end
     local u = InGroup(target)
     local _, class = Get(UnitClass, "target")
-    local who = { name = Show((u and u.name) or (ns.FullName and ns.FullName("target")) or target), class = (u and u.class) or Str(class) }
-    if ns.Gesture and ns.Gesture.Raise then ns.Gesture.Raise(who, nil, false, 1, "toast", "", true) end
+    return { name = Show((u and u.name) or (ns.FullName and ns.FullName("target")) or target), class = (u and u.class) or Str(class) }
+end
+-- Joe 01:05Z Dec 20: "/drink and all synonyms that have valid emotes":
+-- any slash word the client routes to these tokens (/drink, /shindig...)
+-- typed at a companion raises a mug too.
+M.RAISE_TOKENS = { TOAST = true, DRINK = true }
+local function Toasted(token, name)
+    if M.raising or not M.RAISE_TOKENS[token] or not store then return end
+    local who = Aimed(name)
+    if who and ns.Gesture and ns.Gesture.Raise then ns.Gesture.Raise(who, nil, false, 1, "toast", "", true) end
 end
 local hooked = false
 local function Hook()   -- at login: DoEmote is the client's, there by then
@@ -2103,13 +2134,32 @@ local function Hook()   -- at login: DoEmote is the client's, there by then
     hooked = pcall(hooksecurefunc, "DoEmote", Toasted)
 end
 
--- The game's own /toast at them: your target if it's them, else by name
+-- Typed /toast where the client has none: at a companion it's a raise
+-- (the emote plays from Gesture.Raise), at anyone else just the emote.
+function M.TypedToast(msg)
+    local name = Str(type(msg) == "string" and msg:match("^%s*(.-)%s*$") or nil)
+    local who = store and Aimed(name)
+    if who and ns.Gesture and ns.Gesture.Raise then
+        ns.Gesture.Raise(who, nil, false, 1, "toast", "", false)
+    elseif DoEmote then
+        M.raising = true
+        pcall(DoEmote, M.EmoteToken(), name)
+        M.raising = false
+    end
+end
+if not Listed("TOAST") and SlashCmdList then
+    SLASH_WARPATHTOAST1 = "/toast"
+    SlashCmdList.WARPATHTOAST = M.TypedToast
+end
+
+-- The emote at them: your target if it's them, else by name
 -- (how Forever spells a name for an emote is a probe question).
 function M.Emote(who)
     M.raising = true
     local okT = Str(Get(UnitName, "target")) and Key(Get(UnitName, "target")) == Key(who.name)
     if DoEmote then
-        if okT then pcall(DoEmote, "TOAST") else pcall(DoEmote, "TOAST", who.name) end
+        local t = M.EmoteToken()
+        if okT then pcall(DoEmote, t) else pcall(DoEmote, t, who.name) end
     end
     M.raising = false
 end

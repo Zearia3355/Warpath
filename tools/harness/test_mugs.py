@@ -230,7 +230,7 @@ class Travel(unittest.TestCase):
         moment(a, "lvl", detail="37")
         a.advance(2)
         click(a, "WarpathMugOffer.raise")
-        self.assertEqual(a.eval("__H.emotes[1][1]"), "TOAST")
+        self.assertEqual(a.eval("__H.emotes[1][1]"), "DRINK", "Forever lists no TOAST emote: the stand-in plays")
         g.step(2)
         land(b)
         self.assertTrue(shown(b, "WarpathMugArrive"))
@@ -417,6 +417,50 @@ class Moments(unittest.TestCase):
         self.assertEqual(b.eval("WarpathMugArrive.line:GetText()"), "A toast")   # reason-a: the reason is the headline
         self.assertIn("A mug from", b.eval("WarpathMugArrive.why:GetText()"))
         self.assertEqual(a.eval("#__H.emotes"), 1, "the emote played once")
+
+
+    def test_typed_slash_toast_at_a_companion_raises_with_the_stand_in(self):
+        # Forever has no /toast (Joe 00:55Z Dec 20): Warpath registers it
+        g, a, b = two()
+        self.assertEqual(a.eval("SLASH_WARPATHTOAST1"), "/toast")
+        a.run(f"SlashCmdList.WARPATHTOAST({lua_str(' ' + ROW + ' ')})")
+        self.assertEqual(a.eval("#__H.emotes"), 1, "the emote played once")
+        self.assertEqual(a.eval("__H.emotes[1][1]"), "DRINK")
+        g.step(2)
+        land(b)
+        self.assertTrue(shown(b, "WarpathMugArrive"))
+        self.assertEqual(b.eval("WarpathMugArrive.line:GetText()"), "A toast")
+        self.assertIn("raises a drink", a.eval("ns.Gesture.EmoteWords()"))
+
+    def test_typed_drink_at_a_companion_raises_too(self):
+        # Joe 01:05Z Dec 20: /drink and its client synonyms count as a raise
+        g, a, b = two()
+        a.run("ns.Mugs.Reset() ns.Rebind()")
+        a.run(f"DoEmote('DRINK', {lua_str(ROW)})")
+        g.step(2)
+        land(b)
+        self.assertTrue(shown(b, "WarpathMugArrive"))
+        self.assertEqual(a.eval("#__H.emotes"), 1, "no second emote")
+        a.run("__H.raised = 0 local r = ns.Gesture.Raise ns.Gesture.Raise = function(...) __H.raised = __H.raised + 1 return r(...) end")
+        a.run(f"DoEmote('CHEER', {lua_str(ROW)})")
+        self.assertEqual(a.eval("__H.raised"), 0, "a cheer is not a raise")
+
+    def test_typed_slash_toast_at_a_stranger_only_plays_the_emote(self):
+        g, a, b = two()
+        a.run("SlashCmdList.WARPATHTOAST('Zed')")
+        self.assertEqual(a.eval("__H.emotes[1][1]"), "DRINK")
+        self.assertEqual(a.eval("__H.emotes[1][2]"), "Zed")
+        g.step(2)
+        land(b)
+        self.assertFalse(shown(b, "WarpathMugArrive"), "no mug for a stranger")
+
+    def test_a_client_with_toast_keeps_it(self):
+        g, a, b = two()
+        a.run("EMOTE411_TOKEN = 'TOAST'")
+        self.assertEqual(a.eval("ns.Mugs.EmoteToken()"), "TOAST")
+        self.assertIn("(/toast)", a.eval("ns.Gesture.EmoteWords()"))
+        a.run("EMOTE411_TOKEN = nil EMOTE12_TOKEN = 'CHEER'")
+        self.assertEqual(a.eval("ns.Mugs.EmoteToken()"), "CHEER", "no TOAST or DRINK: the next stand-in")
 
 
 class Scan(unittest.TestCase):
