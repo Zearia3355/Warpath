@@ -112,6 +112,11 @@ local function CreateHUD()
         S.hud.stand[i] = t
     end
     ns.CreateGrudgeButton(S.hud)
+    -- 3.11: the mug counter sits on top of the table and goes with it
+    -- (outside a mug block's time); HudBoxes.lua lets the other boxes snap to it
+    local function Counter() if ns.Gesture and ns.Gesture.CounterRefresh then ns.Gesture.CounterRefresh() end end
+    S.hud:HookScript("OnShow", Counter)
+    S.hud:HookScript("OnHide", Counter)
     S.hud:SetShown(cfg.hudShown and not S.inInstance)
 end
 
@@ -272,6 +277,7 @@ local function CreateOffer(hud)
     f:Hide()
     offerBox = f
     ns.GrudgeOffer = f
+    if ns.Boxes then ns.Boxes.Register(f) end
 end
 
 local function Layout(f, several)
@@ -319,12 +325,15 @@ function OfferRefresh()
     local h = several and (HEAD_H + nrows * ROW_H + 8 + 20 + 12) or OFFER_H
     f:SetSize(several and GROUP_W or 210, h)
     -- under the table; over it when there's no room below
-    local bottom = S.hud:GetBottom()
-    f:ClearAllPoints()
-    if bottom and bottom < h + 6 then
-        f:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3)
-    else
-        f:SetPoint("TOPLEFT", S.hud, "BOTTOMLEFT", 0, -3)
+    -- 3.11: a box you moved stays where you put it (HudBoxes.lua)
+    if not (ns.Boxes and ns.Boxes.Place(f)) then
+        local bottom = S.hud:GetBottom()
+        f:ClearAllPoints()
+        if bottom and bottom < h + 6 then
+            f:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3)
+        else
+            f:SetPoint("TOPLEFT", S.hud, "BOTTOMLEFT", 0, -3)
+        end
     end
     local where = (o.z and (MapName(o.z) .. ", ") or "") .. ns.Ago(o.t)
     for i, row in ipairs(f.rows) do
@@ -452,6 +461,7 @@ local function CreateAllyAsk()
     f:SetScript("OnLeave", GameTooltip_Hide)
     f:Hide()
     askBox = f
+    if ns.Boxes then ns.Boxes.Register(f) end
 end
 
 local function AllyAskRefresh()
@@ -464,14 +474,17 @@ local function AllyAskRefresh()
     f:SetShown(p ~= nil)
     if not p then return end
     -- under the grudge offer when it shows, else under the table; over them when there's no room
-    local above = (offerBox and offerBox:IsShown()) and offerBox or S.hud
-    local bottom = above:GetBottom()
-    f:ClearAllPoints()
-    if bottom and bottom < ASK_H + 6 then
-        local top = (offerBox and offerBox:IsShown() and offerBox:GetTop() > S.hud:GetTop()) and offerBox or S.hud
-        f:SetPoint("BOTTOMLEFT", top, "TOPLEFT", 0, 3)
-    else
-        f:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -3)
+    if not (ns.Boxes and ns.Boxes.Place(f)) then
+        local inCol = offerBox and offerBox:IsShown() and (not ns.Boxes or ns.Boxes.Joined(offerBox))
+        local above = inCol and offerBox or S.hud
+        local bottom = above:GetBottom()
+        f:ClearAllPoints()
+        if bottom and bottom < ASK_H + 6 then
+            local top = (inCol and offerBox:GetTop() > S.hud:GetTop()) and offerBox or S.hud
+            f:SetPoint("BOTTOMLEFT", top, "TOPLEFT", 0, 3)
+        else
+            f:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -3)
+        end
     end
     local c = p.chars[p.main]
     if not c then for _, x in pairs(p.chars) do c = x break end end
@@ -756,6 +769,7 @@ local function CreateSightings()
     seenBox = f
     ns.Sightings = f
     for i = 1, SEEN_ROWS do RowButton(i) end
+    if ns.Boxes then ns.Boxes.Register(f, { secure = true }) end
 end
 
 ---------------------------------------------------------------------------
@@ -807,7 +821,7 @@ local function ColumnBottom()
     local low, lowB = S.hud, S.hud:GetBottom()
     local hudB = lowB
     for _, b in ipairs({ offerBox, askBox }) do
-        if b and b:IsShown() then
+        if b and b:IsShown() and (not ns.Boxes or ns.Boxes.Joined(b)) then
             local top, bot = b:GetTop(), b:GetBottom()
             if top and bot and hudB and top <= hudB + 0.5 and (not lowB or bot < lowB) then low, lowB = b, bot end
         end
@@ -876,6 +890,8 @@ function SightRefresh(skip)
     if pin and Locked() then
         -- a fight with clickable rows: the block holds still over its buttons
         f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pin[1], pin[2])
+    elseif ns.Boxes and ns.Boxes.Place(f) then
+        -- 3.11: moved, it stays where you put it
     else
         -- joined to the bottom of the column (6b modular blocks); over the table when there's no room
         local low, bottom = ColumnBottom()
@@ -1155,7 +1171,11 @@ function UpdateHUD()
     Campaign.Save()
     OfferRefresh()      -- "4 min ago" moves on, also with the table hidden
     AllyAskRefresh()
-    if not S.hud or not S.hud:IsShown() then SightRefresh() return end
+    if not S.hud or not S.hud:IsShown() then
+        SightRefresh()
+        if ns.Gesture and ns.Gesture.CounterRefresh then ns.Gesture.CounterRefresh() end
+        return
+    end
     S.hud.rows[1]:SetText("This campaign")
     S.hud.rows[2]:SetText(("Kills |cff40ff40%d|r   Deaths |cffff4030%d|r   Streak %s%d|r"):format(session.kills, session.deaths, C.GOLD, session.streak))
     S.hud.rows[3]:SetText(("%.1f miles marched"):format((session.yards or 0) / 1760))
@@ -1196,6 +1216,7 @@ function UpdateHUD()
     end
     S.hud.rows[7]:SetText(("|cffa1a1a1All time|r  Best %s%d|r   %.0f miles"):format(C.GOLD, db.bestStreak, db.yards / 1760))
     GrudgeButtonRefresh()
+    if ns.Gesture and ns.Gesture.CounterRefresh then ns.Gesture.CounterRefresh() end
 end
 
 ---------------------------------------------------------------------------
@@ -1287,9 +1308,13 @@ local function CreateSight()
         SightRefresh()
     end)
     f:EnableMouse(true)
-    f:SetScript("OnMouseUp", function() ns.Chronicle.Open(false, "grudges") end)
+    f:SetScript("OnMouseUp", function(self)
+        if ns.Boxes and ns.Boxes.JustDropped(self) then return end   -- the end of a drag, not a click
+        ns.Chronicle.Open(false, "grudges")
+    end)
     f:Hide()
     grudgeBox = f
+    if ns.Boxes then ns.Boxes.Register(f) end
     return f
 end
 
@@ -1309,8 +1334,10 @@ local function SightShow(full, info)
     if (r.deaths or 0) > 0 then parts[#parts + 1] = "killed you " .. Times(r.deaths) end
     if (r.kills or 0) > 0 then parts[#parts + 1] = "you killed them " .. Times(r.kills) end
     f.hist:SetText(#parts > 0 and table.concat(parts, "  \194\183  ") or "you haven't fought yet")
-    f:ClearAllPoints()
-    f:SetPoint("TOPLEFT", S.hud, "TOPRIGHT", 2, 0)
+    if not (ns.Boxes and ns.Boxes.Place(f)) then
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", S.hud, "TOPRIGHT", 2, 0)
+    end
     f:Show()
     SightRefresh()
     SightTick(f)

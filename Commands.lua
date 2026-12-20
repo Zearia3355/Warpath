@@ -133,8 +133,14 @@ function H.waypoint(arg)
 end
 
 function H.table(arg)
+    -- 3.11: every box you moved goes back in the war table's column (HudBoxes.lua)
+    if arg == "reset" then
+        if ns.Boxes then ns.Boxes.Reset() end
+        Print("every box is back with the war table.")
+        return
+    end
     local v = OnOff(arg, cfg.hudShown)
-    if v == nil then Print("usage: /warpath table [on|off]") return end
+    if v == nil then Print("usage: /warpath table [on|off|reset]") return end
     cfg.hudShown = v
     if S.hud then S.hud:SetShown(cfg.hudShown and not S.inInstance) end
     UpdateHUD()
@@ -636,7 +642,7 @@ local LIST = {
     { "layer",     "layer <name> [on|off]",         "battle, roads, trail, runs, flights, spirits, marks, sightings, guild", "Map", false, H.layer },
     { "replay",    "replay [hours]",                "replay your latest campaign on the map, or the last hours (up to 24)", "Map", true, H.replay },
     { "waypoint",  "waypoint death|kill",           "waypoint to your last death or kill", "Map", false, H.waypoint },
-    { "table",     "table [on|off]",                "the war table",                      "Map", false, H.table },
+    { "table",     "table [on|off|reset]",          "the war table",                      "Map", false, H.table },
     { "minimap",   "minimap [on|off]",              "the minimap button",                 "Map", false, H.minimap },
     { "reach",     "reach [on|off]",                "far nameplates for the war table",   "Map", false, H.reach },
     { "history",   "history [on|off]",              "show every stored pin, faded ones too (off at login)", "Map", false, H.history },

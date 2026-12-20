@@ -74,7 +74,8 @@ MAP = [
     (r"^BgProbe\.lua$|^DeedProbe\.lua$", "BgProbe Boot", "", []),
     (r"^(Replay|ReplayDraw|ReplayHud|ReplayPlan)\.lua$|^Art/replay/", "Boot", "",
      ["test_replay.py", "test_replay_plan.py", "mutate_replay.py", "mutate_replay_plan.py"]),
-    (r"^Hud\.lua$|^Linger\.lua$", "Boot HudAlerts " + MAPS, "", []),
+    (r"^Hud\.lua$|^Linger\.lua$", "Boot HudAlerts HudBoxes " + MAPS, "", []),
+    (r"^HudBoxes\.lua$", "Boot HudAlerts HudBoxes", "", ["test_mugs.py"]),
     # 3.9.0: the Dungeons tab and its lore, Deeds and its sharing, the Atlas and My Travels
     (r"^(ChronDungeons|ChronDungeonPage|DungeonLore)\.lua$", "BookTabs BookSafe LedgerTravels", "dungeons",
      ["test_dungeon_hero.py", "test_dungeon_lore.py", "test_dgshare.py", "test_dungeon_loot.py"]),
@@ -86,7 +87,7 @@ MAP = [
     # 3.10: the silent life recorder and its probe (no page, no chat, nothing sent)
     (r"^(Life|LifeProbe)\.lua$", "Boot", "", ["test_life.py"]),
     # 3.10: raise a mug (the gesture, its moments and its transport)
-    (r"^(Mugs|Gesture)\.lua$", "Boot HudAlerts", "", ["test_mugs.py", "test_chat_patterns.py"]),
+    (r"^(Mugs|Gesture)\.lua$", "Boot HudAlerts HudBoxes", "", ["test_mugs.py", "test_chat_patterns.py"]),
     # 3.11 probe build only: resurrect offers and repair spend
     (r"^MendProbe\.lua$", "Boot", "", ["test_mendprobe.py"]),
     # raid probe build only: what a raid lets an addon read

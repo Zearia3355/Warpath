@@ -14,10 +14,10 @@
 --  * The arrival: the mug slides in from the screen's right edge to the war
 --    table and clinks against it; a block under the table says who, and why
 --    ("for the run in Lower Blackrock Spire"), with [Raise back] for 20 s.
---  * The receipt: a small mug by the war table's title for the rest of the
---    campaign (kept on the campaign, db.campaign.mugs); its hover lists who
---    you raised mugs with. Per-pair records and the stat keeper's counts
---    are Mugs.lua's.
+--  * The counter (3.11): a strip on top of the war table, every mug ever,
+--    both ways; its hover lists who you raised mugs with (this campaign's
+--    kept on the campaign, db.campaign.mugs). Per-pair records and the stat
+--    keeper's counts are Mugs.lua's.
 --
 -- Style guide 6b: tooltip face, gold edge, game fonts, grey for the small
 -- print; modular blocks joined under the war table.
@@ -103,6 +103,7 @@ local function Block(name, h)
     f.count:SetPoint("TOPRIGHT", -10, -11)
     f.count:SetTextColor(unpack(GREY))
     f:Hide()
+    if ns.Boxes then ns.Boxes.Register(f) end   -- 3.11: drags on its own (HudBoxes.lua)
     return f
 end
 
@@ -122,18 +123,27 @@ end
 
 -- Joined under the lowest block of the war table's column (offer, ally
 -- request, sightings), over the table when there's no room.
+-- 3.11: a block you moved goes to its own spot instead (HudBoxes.lua), and
+-- with the table hidden (a dungeon, a raid) the column starts at the
+-- table's top, under the mug counter.
 local function Dock(f)
-    local low, lowB = S.hud, S.hud and S.hud:GetBottom()
+    local Bx = ns.Boxes
+    if Bx and Bx.Place(f) then return end
+    local hudShown = S.hud and S.hud:IsShown()
+    local low, lowB = S.hud, S.hud and (hudShown and S.hud:GetBottom() or S.hud:GetTop())
     -- the arrival goes under the offer, never the other way round (no loop)
     for _, n in ipairs({ "WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathSightings", "WarpathMugOffer" }) do
         local b = _G[n]
-        if b and b ~= f and b:IsShown() and not (f:GetName() == "WarpathMugOffer" and n == "WarpathMugOffer") then
+        if b and b ~= f and b:IsShown() and not (f:GetName() == "WarpathMugOffer" and n == "WarpathMugOffer")
+            and not (Bx and not Bx.Joined(b)) then
             local bot = b:GetBottom()
             if bot and (not lowB or bot < lowB) then low, lowB = b, bot end
         end
     end
     f:ClearAllPoints()
-    if lowB and lowB < f:GetHeight() + 6 then
+    if low == S.hud and not hudShown then
+        f:SetPoint("TOPLEFT", S.hud, "TOPLEFT", 0, 0)
+    elseif lowB and lowB < f:GetHeight() + 6 then
         f:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3)
     else
         f:SetPoint("TOPLEFT", low, "BOTTOMLEFT", 0, -3)
@@ -158,15 +168,19 @@ end
 -- hidden frame keeps its place), half off the screen's left edge. When a
 -- block leaves, the other one is pinned where it stands, level with the war
 -- table's left edge; once the block is gone, the column closes up (Redock).
+-- 3.11: any box snapped to the leaving one (HudBoxes.lua) is pinned where it
+-- stands too, and goes back to its spot once the block has gone.
+local UNHOOK = { "WarpathMugOffer", "WarpathMugArrive", "WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathGrudgeSight", "WarpathMugCounter" }
 local function Unhook(f)
     local hud, top = S.hud, S.hud and S.hud:GetTop()
-    for _, n in ipairs({ "WarpathMugOffer", "WarpathMugArrive" }) do
+    for _, n in ipairs(UNHOOK) do
         local o = _G[n]
         if o and o ~= f and o:IsShown() and hud and top and select(2, o:GetPoint()) == f then
             local oTop = o:GetTop() or top
+            local oLeft, hLeft = o:GetLeft(), hud:GetLeft()
             o:ClearAllPoints()
-            o:SetPoint("TOPLEFT", hud, "TOPLEFT", 0, oTop - top)
-            o.home = { o:GetPoint() }   -- a slide still under way goes on from here
+            o:SetPoint("TOPLEFT", hud, "TOPLEFT", (oLeft and hLeft) and (oLeft - hLeft) or 0, oTop - top)
+            if o.home then o.home = { o:GetPoint() } end   -- a slide still under way goes on from here
         end
     end
 end
@@ -215,8 +229,11 @@ local function Timer(f, secs, onTimeUp, noFlash)
             Place(self, far * u * u)
             self:SetAlpha(1 - u)
             if u >= 1 then
+                Place(self, 0)   -- 3.11: a hidden block keeps its own place (boxes snapped to it stay put)
                 self:Hide() self:SetAlpha(1) self:SetScript("OnUpdate", nil)
-                if G.Redock then G.Redock() end   -- the column closes up
+                self.phase = nil
+                -- the column closes up, the moved boxes go back to their spots
+                if ns.Boxes then ns.Boxes.Relayout() elseif G.Redock then G.Redock() end
             end
         end
     end)
@@ -406,7 +423,7 @@ local function Fly(onLand, pipAt, tier)
             h = w
         else
             self:Hide() self:SetScript("OnUpdate", nil)
-            if G.pip then G.pip:Show() end
+            if G.counter then G.counter.t:Show() end
             return
         end
         self:ClearAllPoints()
@@ -509,9 +526,13 @@ function G.Arrive(from, reason, back, tier, kind, detail)
     end
     if S.hud and S.hud:IsShown() then
         G.hidePip = true
+        G.CounterRefresh()   -- the counter's there to catch it (its own mug hidden till then)
         Fly(Land, function()
-            local t = S.hud.title
-            return (t:GetRight() or S.hud:GetLeft() + 60) + 6, S.hud:GetTop() - 18
+            local c = G.counter
+            local l, t, b = c and c:IsShown() and c:GetLeft(), c and c:GetTop(), c and c:GetBottom()
+            if l and t and b then return l + 10 + 14, (t + b) / 2 end
+            local tt = S.hud.title
+            return (tt:GetRight() or S.hud:GetLeft() + 60) + 6, S.hud:GetTop() - 18
         end, tier)
     else
         Play(ns.SOUNDS.mug[tier or 1] or ns.SOUNDS.mug[1])   -- no war table to fly to: the sound at once
@@ -520,19 +541,119 @@ function G.Arrive(from, reason, back, tier, kind, detail)
 end
 
 ---------------------------------------------------------------------------
--- The receipt: a mug by the war table's title. Its number is every mug
--- raised, both ways, ever (Joe 23:24Z Dec 18: "an overall total"); this
--- campaign's are still kept on the campaign and named in the hover.
+-- The mug counter. Its number is every mug raised, both ways, ever (Joe
+-- 23:24Z Dec 18: "an overall total"); this campaign's are still kept on the
+-- campaign and named in the hover.
+-- 3.11 (Joe 23:08Z Dec 19, "the mug COUNTER"; 23:41Z "should naturally sit on
+-- top of warpath main HUD window"; picked C 23:44Z; 23:45Z "not popped up
+-- DURING the instance unless someone sends you a mug or you can send one"):
+-- its own strip, the war table's width, on top of the table: the mug, "N
+-- mugs" and who you've raised the most with. It shows with the table, and
+-- otherwise (a dungeon, a raid, the table switched off) only while a mug
+-- block is up. It drags and snaps like the other boxes (HudBoxes.lua).
 ---------------------------------------------------------------------------
-local pip
+local counter
 G.TIP_ROWS = 10   -- companions named in the counter's hover
 G.raised = {}     -- this campaign: name -> { class, n } (db.campaign.mugs)
+G.COUNTER_W, G.COUNTER_H = W, 44
 local function Campaign()
     local c = ns.db and ns.db.campaign
     if type(c) ~= "table" then return G.raised end
     c.mugs = type(c.mugs) == "table" and c.mugs or {}
     return c.mugs
 end
+
+-- everyone you've raised mugs with, most first, then by name (a steady order)
+local function Mates()
+    local list = {}
+    for _, p in pairs(ns.Mugs and ns.Mugs.Pairs() or {}) do
+        local n = (p.g or 0) + (p.r or 0)
+        if n > 0 and p.n then list[#list + 1] = { name = p.n, class = p.c, n = n } end
+    end
+    table.sort(list, function(a, b)
+        if a.n ~= b.n then return a.n > b.n end
+        return a.name < b.name
+    end)
+    return list
+end
+G.Mates = Mates
+
+local function CreateCounter()
+    counter = CreateFrame("Frame", "WarpathMugCounter", UIParent, "BackdropTemplate")
+    counter:SetSize(G.COUNTER_W, G.COUNTER_H)
+    counter:SetBackdrop({
+        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true, tileSize = 16, edgeSize = 16,
+        insets = { left = 4, right = 4, top = 4, bottom = 4 },
+    })
+    counter:SetBackdropColor(0.05, 0.03, 0.02, 0.85)
+    counter:SetBackdropBorderColor(1, 0.82, 0, 0.9)
+    counter.t = counter:CreateTexture(nil, "ARTWORK")
+    counter.t:SetSize(28, 28)
+    counter.t:SetPoint("LEFT", 10, 0)
+    counter.t:SetTexture(ART .. "mug")
+    -- the count in white, as the table's figures (AD 23:12Z)
+    counter.n = counter:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    counter.n:SetTextColor(1, 1, 1)
+    counter.n:SetPoint("LEFT", counter.t, "RIGHT", 8, 0)
+    -- who you've raised the most with, grey and smaller, 8 units on (AD 23:42Z)
+    counter.top = counter:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    counter.top:SetTextColor(unpack(GREY))
+    counter.top:SetPoint("LEFT", counter.n, "RIGHT", 8, -1)
+    counter.top:SetJustifyH("LEFT")
+    counter.top:SetWordWrap(false)
+    counter:EnableMouse(true)
+    counter:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Mugs raised, all time", 1, 0.82, 0)
+        local list = Mates()
+        for i, e in ipairs(list) do
+            if i > G.TIP_ROWS then
+                GameTooltip:AddLine(("and %d more"):format(#list - G.TIP_ROWS), 0.63, 0.63, 0.63)
+                break
+            end
+            GameTooltip:AddDoubleLine(Inked(e.name, e.class), tostring(e.n), 1, 1, 1, 1, 1, 1)
+        end
+        local camp = 0
+        for _, x in pairs(G.raised) do if type(x) == "table" then camp = camp + (x.n or 0) end end
+        if camp > 0 then GameTooltip:AddLine(("This campaign: %d"):format(camp), 0.63, 0.63, 0.63) end
+        GameTooltip:AddLine("Kept in your Chronicle.", 0.63, 0.63, 0.63)
+        GameTooltip:Show()
+    end)
+    counter:SetScript("OnLeave", GameTooltip_Hide)
+    counter:Hide()
+    G.counter = counter
+    G.pip = counter   -- older name (tests, the flight's landing)
+    if ns.Boxes then ns.Boxes.Register(counter, { solo = true }) end
+    return counter
+end
+
+-- Words, place and whether it shows (see above).
+function G.CounterRefresh()
+    local total = ns.Mugs and ns.Mugs.Total() or 0
+    if total <= 0 or not S.hud then
+        if counter then counter:Hide() end
+        return
+    end
+    local c = counter or CreateCounter()
+    c.n:SetText(total == 1 and "1 mug" or (total .. " mugs"))
+    local top = Mates()[1]
+    local first = top and (top.name:match("^%s*(%S+)") or top.name)
+    -- a name that would run past the strip's edge is left off (never shrunk)
+    c.top:SetText(first and ("\194\183  top: " .. Inked(first, top.class)) or "")
+    local room = G.COUNTER_W - 10 - 28 - 8 - (c.n:GetStringWidth() or 0) - 8 - 12
+    c.top:SetWidth(math.max(1, room))
+    if (c.top:GetStringWidth() or 0) > room then c.top:SetText("") end
+    local busy = (offer and offer:IsShown()) or (arrive and arrive:IsShown())
+    c:SetShown(S.hud:IsShown() or busy and true or false)
+    if not c.dragging and not (ns.Boxes and ns.Boxes.Place(c)) then
+        c:ClearAllPoints()
+        c:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3)
+    end
+    c.t:SetShown(not G.hidePip)   -- the flying mug lands in it at the end
+end
+
 function G.Keep(who, count)
     G.raised = Campaign()
     if count ~= false then
@@ -540,50 +661,7 @@ function G.Keep(who, count)
         r.n, r.class = r.n + 1, who.class or r.class
         G.raised[who.name] = r
     end
-    if not (S.hud and S.hud.title) then return end
-    if not pip then
-        pip = CreateFrame("Frame", nil, S.hud)
-        pip:SetSize(16, 16)
-        pip:SetPoint("LEFT", S.hud.title, "RIGHT", 6, 1)
-        pip.t = pip:CreateTexture(nil, "ARTWORK")
-        pip.t:SetAllPoints()
-        pip.t:SetTexture(ART .. "mug")
-        pip.n = pip:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        pip.n:SetPoint("LEFT", pip, "RIGHT", 1, -1)
-        pip.n:SetTextColor(unpack(GREY))
-        pip:EnableMouse(true)
-        pip:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine("Mugs raised, all time", 1, 0.82, 0)
-            -- most mugs first, then by name (a steady order); the top TIP_ROWS
-            local list = {}
-            for _, p in pairs(ns.Mugs and ns.Mugs.Pairs() or {}) do
-                local n = (p.g or 0) + (p.r or 0)
-                if n > 0 and p.n then list[#list + 1] = { name = p.n, class = p.c, n = n } end
-            end
-            table.sort(list, function(a, b)
-                if a.n ~= b.n then return a.n > b.n end
-                return a.name < b.name
-            end)
-            for i, e in ipairs(list) do
-                if i > G.TIP_ROWS then
-                    GameTooltip:AddLine(("and %d more"):format(#list - G.TIP_ROWS), 0.63, 0.63, 0.63)
-                    break
-                end
-                GameTooltip:AddDoubleLine(Inked(e.name, e.class), tostring(e.n), 1, 1, 1, 1, 1, 1)
-            end
-            local camp = 0
-            for _, x in pairs(G.raised) do if type(x) == "table" then camp = camp + (x.n or 0) end end
-            if camp > 0 then GameTooltip:AddLine(("This campaign: %d"):format(camp), 0.63, 0.63, 0.63) end
-            GameTooltip:AddLine("Kept in your Chronicle.", 0.63, 0.63, 0.63)
-            GameTooltip:Show()
-        end)
-        pip:SetScript("OnLeave", GameTooltip_Hide)
-    end
-    local total = ns.Mugs and ns.Mugs.Total() or 0
-    pip.n:SetText(total > 1 and tostring(total) or "")
-    G.pip = pip
-    pip:SetShown(not G.hidePip)      -- the flying mug lands in it at the end
+    G.CounterRefresh()
     G.hidePip = nil
 end
 
@@ -602,7 +680,7 @@ end)
 -- the offer first, then the arrival under it.
 function G.Redock()
     for _, f in ipairs({ offer or false, arrive or false }) do
-        if f and f:IsShown() and S.hud then
+        if f and f:IsShown() and S.hud and not f.dragging then
             Dock(f)
             f.home = { f:GetPoint() }
         end

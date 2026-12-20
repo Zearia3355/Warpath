@@ -12748,6 +12748,227 @@ class HudAlerts(unittest.TestCase):
         self.assertIn("your side", wow.eval("WarpathGrudgeSight.seen:GetText()"))
 
 
+class HudBoxes(unittest.TestCase):
+    """3.11 (Joe 22:58Z Dec 19: "Can those HUD boxes be dragged around
+    independently? They should"; 23:08Z "Include snapping to each other";
+    the mug counter its own strip on top of the table, picked C 23:44Z, and
+    in an instance only while a mug block is up, 23:45Z). HudBoxes.lua: every
+    box drags alone and is saved per character; never-moved boxes stay in the
+    war table's column; a drop within SNAP of another box's edge snaps flush;
+    a drop under the column joins it again; enemies nearby holds still in a
+    fight; /warpath table reset. The harness has no layout, so a test gives a
+    frame its rect (Rect) where the client would measure one."""
+
+    def boot(self):
+        wow = Wow().login()
+        wow.advance(5)
+        wow.run("""
+            function __Rect(f, l, t, w, h)
+                f.GetLeft = function() return l end
+                f.GetTop = function() return t end
+                f.GetRight = function() return l + w end
+                f.GetBottom = function() return t - h end
+            end
+            __Rect(WarpathHUD, 20, 900, 210, 152)
+            ns.cfg.grudge.auto = "offer"
+            table.insert(ns.gdb.offers, 1, { full = "Wreckless-Dawnmere", class = "ROGUE", t = time() - 120, n = 2, lv = 60, my = 60 })
+            ns.UpdateHUD()
+        """)
+        return wow
+
+    def point(self, wow, name):
+        return wow.eval(f"(function() local p, r, rp, x, y = {name}:GetPoint(1) "
+                        f"return p .. ' ' .. ((r and r.GetName and r:GetName()) or 'UIParent') .. ' ' .. rp .. ' ' .. x .. ' ' .. y end)()")
+
+    def drop(self, wow, name, l, t, w=210, h=84):
+        wow.run(f"""__Rect({name}, {l}, {t}, {w}, {h})
+            {name}:GetScript("OnDragStart")({name})
+            {name}:GetScript("OnDragStop")({name})""")
+
+    # -- the geometry ---------------------------------------------------------
+    def snap(self, wow, me, cands):
+        lua = "{" + ", ".join(f'["{k}"] = {{{v[0]}, {v[1]}, {v[2]}, {v[3]}}}' for k, v in cands.items()) + "}"
+        return wow.eval(f"(function() local n, s, dx, dy = ns.Boxes.FindSnap({{{me[0]}, {me[1]}, {me[2]}, {me[3]}}}, {lua}) "
+                        f"return tostring(n) .. ' ' .. tostring(s) .. ' ' .. tostring(dx) .. ' ' .. tostring(dy) end)()")
+
+    def test_a_drop_near_an_edge_snaps_to_that_side_lined_up(self):
+        wow = self.boot()
+        A = {"A": (100, 500, 310, 420)}   # l, t, r, b
+        self.assertEqual(self.snap(wow, (108, 410, 318, 330), A), "A below 0 nil")      # 7 under, 8 right: lined up
+        self.assertEqual(self.snap(wow, (100, 590, 310, 510), A), "A above 0 nil")
+        self.assertEqual(self.snap(wow, (320, 495, 530, 400), A), "A right nil 0")
+        self.assertEqual(self.snap(wow, (-120, 500, 90, 420), A), "A left nil 0")
+
+    def test_far_off_or_beside_is_no_snap(self):
+        wow = self.boot()
+        A = {"A": (100, 500, 310, 420)}
+        self.assertEqual(self.snap(wow, (100, 390, 310, 300), A), "nil nil nil nil")    # 27 under: too far
+        self.assertEqual(self.snap(wow, (400, 410, 610, 330), A), "nil nil nil nil")    # under, but off to the side
+
+    def test_an_edge_more_than_snap_off_keeps_its_offset(self):
+        wow = self.boot()
+        self.assertEqual(self.snap(wow, (160, 414, 370, 330), {"A": (100, 500, 310, 420)}), "A below 60 nil")
+
+    def test_the_nearest_edge_wins(self):
+        wow = self.boot()
+        self.assertEqual(self.snap(wow, (100, 412, 310, 330), {"A": (100, 500, 310, 420), "B": (100, 320, 310, 240)}),
+                         "A below 0 nil")
+
+    # -- dragging ------------------------------------------------------------
+    def test_every_box_can_be_dragged(self):
+        wow = self.boot()
+        wow.run('ns.Gesture.Offer({ name = "Thokk Ironhide", class = "WARRIOR" }, "Thokk reached 40!", 1, "lvl", "40")')
+        wow.run('ns.Gesture.Arrive({ name = "Thokk Ironhide", class = "WARRIOR" }, "for reaching 40", false, 1, "lvl", "40")')
+        wow.run('ns.Mugs.Total = function() return 5 end ns.Gesture.CounterRefresh()')
+        for n in ("WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathSightings", "WarpathMugOffer", "WarpathMugArrive", "WarpathMugCounter"):
+            with self.subTest(box=n):
+                self.assertTrue(wow.eval(f'ns.Boxes.Registered("{n}") ~= nil'))
+                self.assertTrue(wow.eval(f'{n}:GetScript("OnDragStart") ~= nil'))
+
+    def test_a_box_never_moved_stays_in_the_column(self):
+        wow = self.boot()
+        self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"))
+        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD BOTTOMLEFT 0 -3")
+
+    def test_a_dropped_box_stays_where_you_put_it_and_is_saved(self):
+        wow = self.boot()
+        self.drop(wow, "WarpathGrudgeOffer", 700, 600)
+        self.assertEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.x"), 700)
+        self.assertEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.y"), 600)
+        wow.run("ns.UpdateHUD()")   # the offer's refresh no longer docks it
+        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT UIParent BOTTOMLEFT 700 600")
+
+    def test_a_box_dropped_by_another_snaps_to_it_and_follows_it(self):
+        wow = self.boot()
+        self.drop(wow, "WarpathGrudgeOffer", 700, 600)
+        wow.run('ns.Gesture.Offer({ name = "Thokk Ironhide", class = "WARRIOR" }, "Thokk reached 40!", 1, "lvl", "40")')
+        wow.run("WarpathMugOffer:GetScript('OnUpdate')(WarpathMugOffer, 1)")   # in place (no drag while it slides in)
+        self.drop(wow, "WarpathMugOffer", 706, 600 - 84 - 3 - 5, h=90)
+        self.assertEqual(wow.eval("ns.db.hudBoxes.WarpathMugOffer.to"), "WarpathGrudgeOffer")
+        self.assertEqual(wow.eval("ns.db.hudBoxes.WarpathMugOffer.side"), "below")
+        self.assertEqual(self.point(wow, "WarpathMugOffer"), "TOPLEFT WarpathGrudgeOffer BOTTOMLEFT 0 -3")
+
+    def test_snapping_beside_the_war_table(self):
+        wow = self.boot()
+        self.drop(wow, "WarpathGrudgeOffer", 236, 895)
+        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD TOPRIGHT 3 0")
+
+    def test_a_drop_under_the_table_joins_the_column_again(self):
+        wow = self.boot()
+        self.drop(wow, "WarpathGrudgeOffer", 700, 600)
+        self.drop(wow, "WarpathGrudgeOffer", 24, 900 - 152 - 3 - 4)
+        self.assertIsNone(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer"))
+        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD BOTTOMLEFT 0 -3")
+
+    def test_a_loop_of_snaps_falls_back_to_its_own_spot(self):
+        wow = self.boot()
+        wow.run("""ns.db.hudBoxes = {
+            WarpathGrudgeOffer = { to = "WarpathAllyAsk", side = "below", dx = 0, x = 500, y = 400 },
+            WarpathAllyAsk = { to = "WarpathGrudgeOffer", side = "below", dx = 0, x = 50, y = 60 } }
+            ns.UpdateHUD()""")
+        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT UIParent BOTTOMLEFT 500 400")
+
+    def test_enemies_nearby_holds_still_in_a_fight(self):
+        wow = self.boot()
+        wow.run("__H.lockdown = true")
+        wow.run("""__Rect(WarpathSightings, 300, 300, 210, 64)
+            WarpathSightings:GetScript("OnDragStart")(WarpathSightings)""")
+        self.assertFalse(wow.eval("WarpathSightings.dragging == true"))
+        wow.run("__H.lockdown = false")
+        self.drop(wow, "WarpathSightings", 24, 900 - 152 - 3 - 90 - 4, h=64)
+        # out of a fight it moves, but never hangs from a box (its buttons follow it only out of combat)
+        self.drop(wow, "WarpathSightings", 236, 895, h=64)
+        self.assertIsNone(wow.eval("ns.db.hudBoxes.WarpathSightings.to"))
+        self.assertEqual(wow.eval("ns.db.hudBoxes.WarpathSightings.x"), 236)
+
+    def test_a_drag_ending_on_the_grudge_in_sight_is_not_a_click(self):
+        wow = self.boot()
+        wow.run("""ns.gdb.kos["Grimtusk-Dawnmere"] = { added = time() - 86400, class = "WARRIOR", kills = 1, deaths = 3, settled = 1, log = {} }
+            ns.GrudgeSight.Show("Grimtusk-Dawnmere", {})
+            __opened = 0 ns.Chronicle.Open = function() __opened = __opened + 1 end""")
+        self.drop(wow, "WarpathGrudgeSight", 600, 500, h=56)
+        wow.run('WarpathGrudgeSight:GetScript("OnMouseUp")(WarpathGrudgeSight, "LeftButton")')
+        self.assertEqual(wow.eval("__opened"), 0)
+        wow.advance(1)
+        wow.run('WarpathGrudgeSight:GetScript("OnMouseUp")(WarpathGrudgeSight, "LeftButton")')
+        self.assertEqual(wow.eval("__opened"), 1)
+
+    def test_a_mug_offer_comes_up_where_you_left_the_last(self):
+        wow = self.boot()
+        wow.run('ns.db.hudBoxes = { WarpathMugOffer = { x = 900, y = 700 } }')
+        wow.run('ns.Gesture.Offer({ name = "Thokk Ironhide", class = "WARRIOR" }, "Thokk reached 40!", 1, "lvl", "40")')
+        self.assertEqual(wow.eval("WarpathMugOffer.home[2] == UIParent and WarpathMugOffer.home[4]"), 900)
+        self.assertEqual(wow.eval("WarpathMugOffer.home[5]"), 700)
+
+    def test_reset_puts_every_box_back(self):
+        wow = self.boot()
+        self.drop(wow, "WarpathGrudgeOffer", 700, 600)
+        wow.run('SlashCmdList.WARPATH("table reset")')
+        self.assertEqual(wow.eval("next(ns.db.hudBoxes) == nil"), True)
+        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD BOTTOMLEFT 0 -3")
+        self.assertIn("back with the war table", wow.chat[-1])
+
+    # -- the mug counter -----------------------------------------------------
+    def counter(self, wow, total=27):
+        wow.run(f"""ns.Mugs.Total = function() return {total} end
+            ns.Mugs.Pairs = function() return {{ a = {{ n = "Thokk Ironhide", c = "WARRIOR", g = 6, r = 3 }}, b = {{ n = "Ann Lee", c = "MAGE", g = 1 }} }} end
+            ns.Gesture.CounterRefresh()
+            -- the harness measures 6 a character, colour codes too; the client doesn't
+            if WarpathMugCounter then
+                WarpathMugCounter.top.GetStringWidth = function() return 70 end
+                WarpathMugCounter.n.GetStringWidth = function() return 60 end
+                ns.Gesture.CounterRefresh()
+            end""")
+
+    def test_a_name_too_long_for_the_strip_is_left_off(self):
+        wow = self.boot()
+        self.counter(wow)
+        wow.run("WarpathMugCounter.top.GetStringWidth = function() return 200 end ns.Gesture.CounterRefresh()")
+        self.assertEqual(wow.eval("WarpathMugCounter.top:GetText()"), "")
+        self.assertEqual(wow.eval("WarpathMugCounter.n:GetText()"), "27 mugs")
+
+    def test_the_counter_sits_on_top_of_the_war_table(self):
+        wow = self.boot()
+        self.counter(wow)
+        self.assertTrue(wow.eval("WarpathMugCounter:IsShown()"))
+        self.assertEqual(self.point(wow, "WarpathMugCounter"), "BOTTOMLEFT WarpathHUD TOPLEFT 0 3")
+        self.assertEqual(wow.eval("WarpathMugCounter:GetWidth()"), wow.eval("WarpathHUD:GetWidth()"))
+        self.assertEqual(wow.eval("WarpathMugCounter.n:GetText()"), "27 mugs")
+        self.assertIn("top: ", wow.eval("WarpathMugCounter.top:GetText()"))
+        self.assertIn("Thokk|r", wow.eval("WarpathMugCounter.top:GetText()"))
+        self.counter(wow, 1)
+        self.assertEqual(wow.eval("WarpathMugCounter.n:GetText()"), "1 mug")
+
+    def test_no_mugs_no_counter(self):
+        wow = self.boot()
+        self.counter(wow, 0)
+        self.assertFalse(wow.eval("WarpathMugCounter ~= nil and WarpathMugCounter:IsShown()"))
+
+    def test_in_an_instance_the_counter_shows_only_with_a_mug_up(self):
+        wow = self.boot()
+        self.counter(wow)
+        wow.run("ns.S.inInstance = true WarpathHUD:Hide() ns.UpdateHUD()")   # a raid: the table and the grudge offer hide
+        self.assertFalse(wow.eval("WarpathMugCounter:IsShown()"))
+        wow.run('ns.Gesture.Arrive({ name = "Thokk Ironhide", class = "WARRIOR" }, "for your first raid", false, 2, "first", "raid")')
+        self.assertTrue(wow.eval("WarpathMugArrive:IsShown()"))
+        self.assertTrue(wow.eval("WarpathMugCounter:IsShown()"))
+        # the arrival takes the table's place, under the counter
+        self.assertEqual(self.point(wow, "WarpathMugArrive").split()[:3], ["TOPLEFT", "WarpathHUD", "TOPLEFT"])
+        wow.run("WarpathMugArrive:GetScript('OnUpdate')(WarpathMugArrive, 1) ns.Gesture.Leave(WarpathMugArrive) "
+                "WarpathMugArrive:GetScript('OnUpdate')(WarpathMugArrive, 1)")
+        self.assertFalse(wow.eval("WarpathMugArrive:IsShown()"))
+        self.assertFalse(wow.eval("WarpathMugCounter:IsShown()"))
+
+    def test_the_counter_back_on_the_table_joins_it_again(self):
+        wow = self.boot()
+        self.counter(wow)
+        self.drop(wow, "WarpathMugCounter", 600, 400, h=44)
+        self.assertEqual(self.point(wow, "WarpathMugCounter"), "TOPLEFT UIParent BOTTOMLEFT 600 400")
+        self.drop(wow, "WarpathMugCounter", 20, 900 + 3 + 44 + 2, h=44)
+        self.assertIsNone(wow.eval("ns.db.hudBoxes.WarpathMugCounter"))
+        self.assertEqual(self.point(wow, "WarpathMugCounter"), "BOTTOMLEFT WarpathHUD TOPLEFT 0 3")
+
+
 class BattleHUD(unittest.TestCase):
     """3.9.1: the Arathi Basin HUD (HudBattle.lua) in a live match, after Joe's
     3.9.0 match: the scoreboard's assault and defend figures are hidden
