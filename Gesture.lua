@@ -334,6 +334,19 @@ end
 -- The arrival (receiver) and the clink
 ---------------------------------------------------------------------------
 local arrive, fly
+-- [Raise back], or (3.10.2, Joe 03:31Z Dec 20) a /drink typed at whoever
+-- sent the open arrival: one mug back per arrival, then it slides out, as
+-- the offer does (round 3: "time up, or answered"). typed: the emote has
+-- already played. name: only answer if the arrival is from them.
+function G.AnswerArrival(name, typed)
+    if not (arrive and arrive:IsShown() and arrive.from) or arrive.answered or arrive.isBack then return false end
+    local M = ns.Mugs
+    if name and M and M.Key(name) ~= M.Key(arrive.from.name) then return false end
+    arrive.answered = true
+    G.Raise(arrive.from, arrive.reason, true, arrive.tier, arrive.kind, arrive.detail, typed)
+    Leave(arrive)
+    return true
+end
 local function CreateArrive()
     arrive = Block("WarpathMugArrive", ARRIVE_H)
     -- Sketch A (Joe 05:31Z): the reason is the headline, big and bright; who
@@ -362,12 +375,7 @@ local function CreateArrive()
     end)
     arrive:SetScript("OnLeave", GameTooltip_Hide)
     arrive.countS = " s left"
-    arrive.back:SetScript("OnClick", function()
-        if arrive.answered then return end   -- one mug back per arrival
-        arrive.answered = true
-        G.Raise(arrive.from, arrive.reason, true, arrive.tier, arrive.kind, arrive.detail)
-        Leave(arrive)   -- answered: it slides out, as the offer does (round 3: "time up, or answered")
-    end)
+    arrive.back:SetScript("OnClick", function() G.AnswerArrival() end)
     -- the flying mug and its clink, over everything, clicks pass through
     fly = CreateFrame("Frame", "WarpathMugFly", UIParent)
     fly:SetFrameStrata("HIGH")
@@ -539,7 +547,7 @@ function G.Arrive(from, reason, back, tier, kind, detail)
     if not S.hud then return end
     if not arrive then CreateArrive() end
     arrive.from, arrive.reason, arrive.tier, arrive.kind, arrive.detail = from, reason, tier, kind, detail
-    arrive.answered = nil
+    arrive.answered, arrive.isBack = nil, back and true or nil   -- a "Cheers!" can't be raised back
     local function Land()
         local from_ = ({ "A mug from ", "Two mugs from ", "A keg from " })[tier or 1] or "A mug from "
         local first = from.name:match("^%s*(%S+)") or from.name   -- first name on the HUD (AD 23:16Z)

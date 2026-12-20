@@ -463,6 +463,76 @@ class Moments(unittest.TestCase):
         self.assertEqual(a.eval("ns.Mugs.EmoteToken()"), "CHEER", "no TOAST or DRINK: the next stand-in")
 
 
+class RaiseBack(unittest.TestCase):
+    """3.10.2, Joe 03:31Z Dec 20: "I just /toast someone but I didn't get a
+    message for a raise back". A /drink back (typed, older Warpath, or no
+    Warpath at all) shows "Cheers!" too, once."""
+    EMOTE = "Rowena raises a drink to you. Cheers!"
+
+    def raised(self):
+        g, a, b = two()
+        a.run(f"SlashCmdList.WARPATHTOAST({lua_str(ROW)})")
+        g.step(2)
+        land(b)
+        self.assertTrue(shown(b, "WarpathMugArrive"))
+        return g, a, b
+
+    def cheers(self, w):
+        return w.eval("WarpathMugArrive and WarpathMugArrive:IsShown() and WarpathMugArrive.line:GetText()")
+
+    def test_their_drink_emote_back_shows_cheers_once(self):
+        g, a, b = self.raised()
+        a.fire("CHAT_MSG_TEXT_EMOTE", self.EMOTE, "Rowena-Forever")
+        land(a)
+        self.assertEqual(self.cheers(a), "Cheers!")
+        self.assertIn("One back from", a.eval("WarpathMugArrive.why:GetText()"))
+        self.assertEqual(counts(a, "toast")["got"], 1)
+        # a second drink is just an emote
+        a.run("WarpathMugArrive:Hide()")
+        a.fire("CHAT_MSG_TEXT_EMOTE", self.EMOTE, "Rowena-Forever")
+        land(a)
+        self.assertFalse(shown(a, "WarpathMugArrive"))
+        self.assertEqual(counts(a, "toast")["got"], 1)
+
+    def test_button_back_shows_once_though_the_emote_comes_too(self):
+        g, a, b = self.raised()
+        click(b, "WarpathMugArrive.back")
+        a.fire("CHAT_MSG_TEXT_EMOTE", self.EMOTE, "Rowena-Forever")   # the emote often beats the whisper
+        land(a)
+        self.assertEqual(self.cheers(a), "Cheers!")
+        a.run("WarpathMugArrive:Hide()")
+        g.step(2)
+        land(a)
+        self.assertFalse(shown(a, "WarpathMugArrive"), "the whisper doesn't show it twice")
+        self.assertEqual(counts(a, "toast")["got"], 1)
+
+    def test_typed_drink_answers_the_open_arrival(self):
+        g, a, b = self.raised()
+        b.run("ns.Mugs.Reset() ns.Rebind()")
+        b.run(f"DoEmote('DRINK', {lua_str(ANN)})")
+        drive(b, "WarpathMugArrive", 0.5)
+        self.assertFalse(shown(b, "WarpathMugArrive"), "answered: it slides out")
+        g.step(2)
+        land(a)
+        self.assertEqual(self.cheers(a), "Cheers!", "a mug back, not a new mug")
+        self.assertFalse(a.eval("WarpathMugArrive.back:IsShown()"))
+
+    def test_only_after_your_mug_and_only_at_you(self):
+        g, a, b = two()
+        a.fire("CHAT_MSG_TEXT_EMOTE", self.EMOTE, "Rowena-Forever")
+        land(a)
+        self.assertFalse(shown(a, "WarpathMugArrive"), "no mug of yours: just an emote")
+        a.run(f"SlashCmdList.WARPATHTOAST({lua_str(ROW)})")
+        a.fire("CHAT_MSG_TEXT_EMOTE", "Rowena raises a drink. Cheers!", "Rowena-Forever")
+        a.fire("CHAT_MSG_TEXT_EMOTE", "Rowena waves at you.", "Rowena-Forever")
+        land(a)
+        self.assertFalse(shown(a, "WarpathMugArrive"))
+        a.advance(121)
+        a.fire("CHAT_MSG_TEXT_EMOTE", self.EMOTE, "Rowena-Forever")
+        land(a)
+        self.assertFalse(shown(a, "WarpathMugArrive"), "too late to count")
+
+
 class Scan(unittest.TestCase):
     """What other modules count, read every few seconds."""
 

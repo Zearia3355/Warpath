@@ -591,7 +591,7 @@ end
 ---------------------------------------------------------------------------
 -- The gate
 ---------------------------------------------------------------------------
-local session = { n = 0, last = -1e9, pair = {}, no = {}, muted = {}, fired = {}, lv = {} }
+local session = { n = 0, last = -1e9, pair = {}, no = {}, muted = {}, fired = {}, lv = {}, gave = {}, backAt = {} }
 M.session = session
 
 local function InCombat()
@@ -740,6 +740,8 @@ function M.Send(who, kind, detail, back, tier)
     if not (who and Str(who.name)) then return end
     local body = ("M|r|%d|%d|%s|%s|%s"):format(tier or 1, back and 1 or 0, Clean(kind, 16), Fields(detail), MyClass())
     M.Log("gave", who, kind, detail, tier)
+    -- 3.10.2 (Joe 03:31Z Dec 20): a mug you raise waits BACK_WAIT for one back
+    if not back then session.gave[Key(who.name)] = { at = GetTime(), tier = tier or 1 } end
     return Send(who.name, body)
 end
 
@@ -828,6 +830,39 @@ local function Land(a)
     if ns.Gesture and ns.Gesture.Arrive then ns.Gesture.Arrive(a.from, a.why, a.back, a.tier, a.kind, a.detail) end
 end
 
+-- A mug back (3.10.2, Joe 03:31Z Dec 20: "I just /toast someone but I didn't
+-- get a message for a raise back"). It comes two ways: Warpath's whisper
+-- (M|r with back 1) and the emote itself ("Rowena raises a drink to you.
+-- Cheers!"), which is all you get from someone who typed /drink back on an
+-- older Warpath, or who has no Warpath. Whichever comes first shows
+-- "Cheers! One back from <name>"; the other is dropped.
+M.BACK_WAIT, M.BACK_DUP = 120, 30
+M.BACK_WORDS = { "drink", "toast" }
+function M.BackOnce(name)
+    local k = Key(name)
+    local at = session.backAt[k]
+    if at and GetTime() - at < M.BACK_DUP then return false end
+    session.backAt[k], session.gave[k] = GetTime(), nil
+    return true
+end
+function M.OnEmote(text, sender)
+    text, sender = Str(text), Str(sender)
+    if not (text and sender and store) or IsMe(sender) then return end
+    local k = Key(sender)
+    local g = session.gave[k]
+    if not g or GetTime() - g.at > M.BACK_WAIT then return end
+    local low = " " .. text:lower():gsub("[%p]", " ") .. " "
+    if not low:find(" you ", 1, true) then return end   -- aimed at you
+    local drink = false
+    for _, w in ipairs(M.BACK_WORDS) do if low:find(w, 1, true) then drink = true break end end
+    if not drink or not M.BackOnce(sender) then return end
+    local u = InGroup(sender)
+    local a = { from = { name = Show((u and u.name) or sender), class = u and u.class or nil }, why = T.toast.why,
+        back = true, tier = g.tier, kind = "toast", detail = "" }
+    if InCombat() then arriving = a return end
+    Land(a)
+end
+
 -- what came in: text without "1|" ("M|..."), sender "First Last" or
 -- "First-Last", channel WHISPER / PARTY / RAID / GUILD / ALLY
 local heard = {}
@@ -844,6 +879,7 @@ function M.OnMessage(text, sender, channel)
         -- the reason, said from your side ("for reaching 60")
         local _, _, why = M.Words(kind, detail)
         local a = { from = from, why = why or T.toast.why, back = back == "1", tier = tonumber(tier), kind = kind, detail = detail }
+        if a.back and not M.BackOnce(sender) then return end   -- its emote already showed it
         if InCombat() then arriving = a return end
         Land(a)
     elseif op == "n" then
@@ -1885,6 +1921,7 @@ local events = {
         if who then session.inn = true M.Moment("inn", who) end
     end,
     CHAT_MSG_SYSTEM = System,
+    CHAT_MSG_TEXT_EMOTE = function(text, sender) M.OnEmote(text, sender) end,
     CHAT_MSG_SKILL = Skill,
     CHAT_MSG_COMBAT_FACTION_CHANGE = Faction,
     PLAYER_REGEN_ENABLED = function()
@@ -2132,7 +2169,10 @@ M.RAISE_TOKENS = { TOAST = true, DRINK = true }
 local function Toasted(token, name)
     if M.raising or not M.RAISE_TOKENS[token] or not store then return end
     local who = Aimed(name)
-    if who and ns.Gesture and ns.Gesture.Raise then ns.Gesture.Raise(who, nil, false, 1, "toast", "", true) end
+    if not who then return end
+    -- 3.10.2: typed at whoever just sent you a mug, it's your mug back
+    if ns.Gesture and ns.Gesture.AnswerArrival and ns.Gesture.AnswerArrival(who.name, true) then return end
+    if ns.Gesture and ns.Gesture.Raise then ns.Gesture.Raise(who, nil, false, 1, "toast", "", true) end
 end
 local hooked = false
 local function Hook()   -- at login: DoEmote is the client's, there by then
@@ -2145,7 +2185,9 @@ end
 function M.TypedToast(msg)
     local name = Str(type(msg) == "string" and msg:match("^%s*(.-)%s*$") or nil)
     local who = store and Aimed(name)
-    if who and ns.Gesture and ns.Gesture.Raise then
+    if who and ns.Gesture and ns.Gesture.AnswerArrival and ns.Gesture.AnswerArrival(who.name, false) then
+        return
+    elseif who and ns.Gesture and ns.Gesture.Raise then
         ns.Gesture.Raise(who, nil, false, 1, "toast", "", false)
     elseif DoEmote then
         M.raising = true
@@ -2346,7 +2388,7 @@ ns.OnBind(function()
 end)
 
 function M.Reset()
-    session = { n = 0, last = -1e9, pair = {}, no = {}, muted = {}, fired = {}, lv = {} }
+    session = { n = 0, last = -1e9, pair = {}, no = {}, muted = {}, fired = {}, lv = {}, gave = {}, backAt = {} }
     M.session = session
     waiting, groupT, metToday, hks, heard = {}, {}, {}, {}, {}
     seen, rez, fell, killer, arriving, allySeen = nil, nil, nil, nil, nil, nil
