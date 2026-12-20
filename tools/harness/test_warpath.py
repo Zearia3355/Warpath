@@ -13062,17 +13062,45 @@ class HudBoxes(unittest.TestCase):
         self.assertEqual(wow.eval("WarpathMugCounter.top:GetText()"), "")
         self.assertEqual(wow.eval("WarpathMugCounter.n:GetText()"), "27 mugs")
 
-    def test_the_counter_sits_on_top_of_the_war_table(self):
+    def test_with_the_table_up_the_count_is_back_by_its_title(self):
+        """3.10.2 (Joe 05:40Z Dec 20: "integrate the MUG counter into the main
+        HUD window as before"): the pip by the title, no strip on top."""
         wow = self.boot()
         self.counter(wow)
-        self.assertTrue(wow.eval("WarpathMugCounter:IsShown()"))
-        self.assertEqual(self.point(wow, "WarpathMugCounter"), "BOTTOMLEFT WarpathHUD TOPLEFT 0 3")
-        self.assertEqual(wow.eval("WarpathMugCounter:GetWidth()"), wow.eval("WarpathHUD:GetWidth()"))
-        self.assertEqual(wow.eval("WarpathMugCounter.n:GetText()"), "27 mugs")
-        self.assertIn("top: ", wow.eval("WarpathMugCounter.top:GetText()"))
-        self.assertIn("Thokk|r", wow.eval("WarpathMugCounter.top:GetText()"))
+        self.assertTrue(wow.eval("WarpathMugPip:IsShown()"))
+        self.assertEqual(wow.eval("WarpathMugPip:GetParent():GetName()"), "WarpathHUD")
+        self.assertEqual(wow.eval("WarpathMugPip.n:GetText()"), "27")
+        self.assertFalse(wow.eval("WarpathMugCounter:IsShown()"))
         self.counter(wow, 1)
-        self.assertEqual(wow.eval("WarpathMugCounter.n:GetText()"), "1 mug")
+        self.assertEqual(wow.eval("WarpathMugPip.n:GetText()"), "1")   # the same count as the strip
+        self.assertEqual(wow.eval("WarpathMugCounter.n:GetText()"), "1 mug")   # the strip's words, for an instance
+
+    def test_one_mate_is_with_not_top(self):
+        """Joe 05:49Z Dec 20: "How is the top wildcats here?" (one mug, one mate)."""
+        wow = self.boot()
+        self.counter(wow)
+        self.assertIn("top: ", wow.eval("WarpathMugCounter.top:GetText()"))
+        wow.run("""ns.Mugs.Pairs = function() return { a = { n = "Wildcats", c = "DRUID", r = 1 } } end
+            ns.Gesture.CounterRefresh()""")
+        t = wow.eval("WarpathMugCounter.top:GetText()")
+        self.assertIn("with ", t)
+        self.assertNotIn("top", t)
+
+    def test_the_pip_hover_names_your_mates(self):
+        wow = self.boot()
+        self.counter(wow)
+        wow.run("__TIP = {} GameTooltip.AddLine = function(_, t) __TIP[#__TIP + 1] = t end "
+                "GameTooltip.AddDoubleLine = function(_, l, r) __TIP[#__TIP + 1] = l .. '=' .. r end "
+                "WarpathMugPip:GetScript('OnEnter')(WarpathMugPip)")
+        self.assertEqual(wow.eval("__TIP[1]"), "Mugs raised, all time")
+        self.assertIn("Thokk", wow.eval("__TIP[2]"))
+
+    def test_a_mug_sent_with_the_table_up_opens_no_strip(self):
+        wow = self.boot()
+        self.counter(wow)
+        wow.run('ns.Gesture.Arrive({ name = "Thokk Ironhide", class = "WARRIOR" }, "for a level", false, 1)')
+        self.assertFalse(wow.eval("WarpathMugCounter:IsShown()"))
+        self.assertTrue(wow.eval("WarpathMugPip:IsShown()"))
 
     def test_no_mugs_no_counter(self):
         wow = self.boot()
@@ -13094,12 +13122,15 @@ class HudBoxes(unittest.TestCase):
         self.assertFalse(wow.eval("WarpathMugArrive:IsShown()"))
         self.assertFalse(wow.eval("WarpathMugCounter:IsShown()"))
 
-    def test_the_counter_back_on_the_table_joins_it_again(self):
+    def test_the_strip_drags_and_a_reset_puts_it_back(self):
         wow = self.boot()
         self.counter(wow)
+        wow.run("ns.S.inInstance = true WarpathHUD:Hide() ns.UpdateHUD() "
+                "ns.Gesture.Arrive({ name = 'Thokk Ironhide', class = 'WARRIOR' }, 'for a raid', false, 1)")
+        self.assertTrue(wow.eval("WarpathMugCounter:IsShown()"))
         self.drop(wow, "WarpathMugCounter", 600, 400, h=44)
         self.assertEqual(self.point(wow, "WarpathMugCounter"), "TOPLEFT UIParent BOTTOMLEFT 600 400")
-        self.drop(wow, "WarpathMugCounter", 20, 900 + 3 + 44 + 2, h=44)
+        wow.run("ns.Boxes.Reset() ns.Gesture.CounterRefresh()")   # /warpath table reset
         self.assertIsNone(wow.eval("ns.db.hudBoxes.WarpathMugCounter"))
         self.assertEqual(self.point(wow, "WarpathMugCounter"), "BOTTOMLEFT WarpathHUD TOPLEFT 0 3")
 
@@ -13158,7 +13189,7 @@ class CentreMessages(unittest.TestCase):
         wow.run("ns.Gesture.Offer({ name = 'Thokk', class = 'WARRIOR' }, 'for a level', 1)")
         c = self.cues(wow)
         self.assertTrue(c and c[-1].startswith("Raise a mug?|"), c)
-        self.assertIn("on your war table", c[-1])
+        self.assertNotIn("war table", c[-1])
         self.assertTrue(wow.eval("__CUES[#__CUES].mugs == true and __CUES[#__CUES].spring == true"))
         self.assertTrue(wow.eval("WarpathMugOffer:IsShown()"), "the cue adds to the box, never replaces it")
 
@@ -13169,6 +13200,15 @@ class CentreMessages(unittest.TestCase):
         self.assertIn('"HONORABLE KILL"', src)
         self.assertIn("O.HOSTILE", src)
 
+    def test_ground_lines_read_as_a_score(self):
+        """Joe 05:46Z Dec 20: "This is a MOUTHFUL to read quickly"."""
+        wow = self.boot()
+        plain = lambda t: re.sub(r"\|c\w{8}|\|r", "", t)
+        self.assertEqual(plain(wow.eval("ns.Ground.Short(1, 2, 17, 15, 'both')")), "Guild + allies 18 : 17  \u00b7  You 1 : 2")
+        self.assertEqual(plain(wow.eval("ns.Ground.Short(1, 2, 17, 15)")), "Guild 18 : 17  \u00b7  You 1 : 2")
+        self.assertEqual(plain(wow.eval("ns.Ground.Short(0, 0, 4, 1, 'allies')")), "Allies 4 : 1")
+        self.assertEqual(plain(wow.eval("ns.Ground.Short(3, 5)")), "You 3 : 5")
+
     # -- the cues ---------------------------------------------------------------
     def test_a_grudge_offer_cues_once(self):
         wow = self.boot()
@@ -13176,7 +13216,8 @@ class CentreMessages(unittest.TestCase):
         c = [x for x in self.cues(wow) if x.startswith("HOLD A GRUDGE?")]
         self.assertEqual(len(c), 1, self.cues(wow))
         self.assertIn("Wreckless", c[0])
-        self.assertIn("answer on your war table", c[0])
+        self.assertNotIn("war table", c[0], "read in a second: no tail (Joe 05:46Z Dec 20)")
+        self.assertIn("Wreckless Dawnmere killed you twice", c[0])
         self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"))
         self.done(wow)
         wow.run("ns.UpdateHUD() ns.UpdateHUD()")

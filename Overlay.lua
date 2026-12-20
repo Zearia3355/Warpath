@@ -326,8 +326,10 @@ function Overlay.Cue(o)
 end
 
 -- The cue for a box: " · on your war table" after its words.
-Overlay.TABLE = "  \194\183  on your war table"
-Overlay.ANSWER = "  \194\183  answer on your war table"
+-- 3.10.2 (Joe 05:46Z Dec 20, sublines read in a second): the cue no longer
+-- adds "· on your war table"; the box sliding in beside it says where.
+Overlay.TABLE = ""
+Overlay.ANSWER = ""
 
 
 ns.Overlay = Overlay

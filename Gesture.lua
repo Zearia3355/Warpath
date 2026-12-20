@@ -478,6 +478,7 @@ local function Fly(onLand, pipAt, tier)
         else
             self:Hide() self:SetScript("OnUpdate", nil)
             if G.counter then G.counter.t:Show() end
+            if G.pip then G.pip.t:Show() end
             return
         end
         self:ClearAllPoints()
@@ -594,9 +595,9 @@ function G.Arrive(from, reason, back, tier, kind, detail, sample)
         G.hidePip = true
         G.CounterRefresh()   -- the counter's there to catch it (its own mug hidden till then)
         Fly(Land, function()
-            local c = G.counter
-            local l, t, b = c and c:IsShown() and c:GetLeft(), c and c:GetTop(), c and c:GetBottom()
-            if l and t and b then return l + 10 + 14, (t + b) / 2 end
+            local p = G.pip
+            local l, t, b = p and p:IsShown() and p:GetLeft(), p and p:GetTop(), p and p:GetBottom()
+            if l and t and b then return l + 8, (t + b) / 2 end
             local tt = S.hud.title
             return (tt:GetRight() or S.hud:GetLeft() + 60) + 6, S.hud:GetTop() - 18
         end, tier)
@@ -617,8 +618,14 @@ end
 -- mugs" and who you've raised the most with. It shows with the table, and
 -- otherwise (a dungeon, a raid, the table switched off) only while a mug
 -- block is up. It drags and snaps like the other boxes (HudBoxes.lua).
+-- 3.10.2 (Joe 05:40Z Dec 20: "integrate the MUG counter into the main HUD
+-- window as before, and have this current one open when someone sends you
+-- a mug in instanced areas"): with the war table up, the count is the
+-- pip by the table's title again (the mug, the number), the hover as the
+-- strip's. The strip only shows with the table away (a dungeon, a raid,
+-- the table switched off) while a mug block is up.
 ---------------------------------------------------------------------------
-local counter
+local counter, pip
 G.TIP_ROWS = 10   -- companions named in the counter's hover
 G.raised = {}     -- this campaign: name -> { class, n } (db.campaign.mugs)
 G.COUNTER_W, G.COUNTER_H = W, 44
@@ -670,7 +677,16 @@ local function CreateCounter()
     counter.top:SetJustifyH("LEFT")
     counter.top:SetWordWrap(false)
     counter:EnableMouse(true)
-    counter:SetScript("OnEnter", function(self)
+    counter:SetScript("OnEnter", function(self) G.CounterTip(self) end)
+    counter:SetScript("OnLeave", GameTooltip_Hide)
+    counter:Hide()
+    G.counter = counter
+    if ns.Boxes then ns.Boxes.Register(counter, { solo = true }) end
+    return counter
+end
+
+function G.CounterTip(self)
+    do
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Mugs raised, all time", 1, 0.82, 0)
         local list = Mates()
@@ -686,13 +702,25 @@ local function CreateCounter()
         if camp > 0 then GameTooltip:AddLine(("This campaign: %d"):format(camp), 0.63, 0.63, 0.63) end
         GameTooltip:AddLine("Kept in your Chronicle.", 0.63, 0.63, 0.63)
         GameTooltip:Show()
-    end)
-    counter:SetScript("OnLeave", GameTooltip_Hide)
-    counter:Hide()
-    G.counter = counter
-    G.pip = counter   -- older name (tests, the flight's landing)
-    if ns.Boxes then ns.Boxes.Register(counter, { solo = true }) end
-    return counter
+    end
+end
+
+-- the pip by the war table's title (as before 3.11): the mug and the number
+local function CreatePip()
+    pip = CreateFrame("Frame", "WarpathMugPip", S.hud)
+    pip:SetSize(16, 16)
+    pip:SetPoint("LEFT", S.hud.title, "RIGHT", 6, 1)
+    pip.t = pip:CreateTexture(nil, "ARTWORK")
+    pip.t:SetAllPoints()
+    pip.t:SetTexture(ART .. "mug")
+    pip.n = pip:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    pip.n:SetPoint("LEFT", pip, "RIGHT", 3, -1)
+    pip.n:SetTextColor(unpack(GREY))
+    pip:EnableMouse(true)
+    pip:SetScript("OnEnter", function(self) G.CounterTip(self) end)
+    pip:SetScript("OnLeave", GameTooltip_Hide)
+    G.pip = pip
+    return pip
 end
 
 -- Words, place and whether it shows (see above).
@@ -701,19 +729,27 @@ function G.CounterRefresh()
     local total = (ns.Tour and ns.Tour.Sample("mugs")) or (ns.Mugs and ns.Mugs.Total() or 0)
     if total <= 0 or not S.hud then
         if counter then counter:Hide() end
+        if pip then pip:Hide() end
         return
     end
+    local p = pip or CreatePip()
+    p.n:SetText(tostring(total))   -- the same number as the strip, 1 too (Joe 05:53Z Dec 20)
+    p:SetShown(S.hud:IsShown())
+    p.t:SetShown(not G.hidePip)   -- the flying mug lands in it at the end
     local c = counter or CreateCounter()
     c.n:SetText(total == 1 and "1 mug" or (total .. " mugs"))
-    local top = Mates()[1]
+    local mates = Mates()
+    local top = mates[1]
     local first = top and (top.name:match("^%s*(%S+)") or top.name)
-    -- a name that would run past the strip's edge is left off (never shrunk)
-    c.top:SetText(first and ("\194\183  top: " .. Inked(first, top.class)) or "")
+    -- a name that would run past the strip's edge is left off (never shrunk).
+    -- "top" only once there's someone to be top of (Joe 05:49Z Dec 20, "How is
+    -- the top wildcats here?" with one mug, one mate): "with X" for just one.
+    c.top:SetText(first and ("\194\183  " .. (#mates > 1 and "top: " or "with ") .. Inked(first, top.class)) or "")
     local room = G.COUNTER_W - 10 - 28 - 8 - (c.n:GetStringWidth() or 0) - 8 - 12
     c.top:SetWidth(math.max(1, room))
     if (c.top:GetStringWidth() or 0) > room then c.top:SetText("") end
     local busy = (offer and offer:IsShown()) or (arrive and arrive:IsShown())
-    c:SetShown(S.hud:IsShown() or busy and true or false)
+    c:SetShown(not S.hud:IsShown() and busy and true or false)
     if not c.dragging and not (ns.Boxes and ns.Boxes.Place(c)) then
         c:ClearAllPoints()
         c:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3 / (ns.Boxes and ns.Boxes.K(c) or 1))   -- 3 screen units at any size

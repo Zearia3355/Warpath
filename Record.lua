@@ -774,7 +774,8 @@ local function OnKill(full, short, class)
         if short and times > 1 then bits[#bits + 1] = ("%d times now"):format(times) end
         if session.streak >= 2 then bits[#bits + 1] = ("streak %d"):format(session.streak) end
         local extra = Feats.OwnExtra(top)
-        if extra and not (avenged and extra == "Death avenged.") then bits[#bits + 1] = (extra:gsub("%.$", "")) end
+        -- at most three short bits under the title (Joe 05:46Z Dec 20: read in a second)
+        if #bits < 3 and extra and not (avenged and extra == "Death avenged.") then bits[#bits + 1] = (extra:gsub("%.$", "")) end
         local O = ns.Overlay
         local o = O.Tone({ title = avenged and "AVENGED" or "HONORABLE KILL", sub = table.concat(bits, "  \194\183  "), small = true }, O.HOSTILE)
         if avenged then o.r, o.g, o.b = 1, 0.82, 0 end   -- a debt paid: a gold title on the red lines

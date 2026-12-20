@@ -76,7 +76,7 @@ T.STEPS = {
     { key = "table", title = "Your war table", lines = { "Your kills, deaths and grudges, live.", "Everything Warpath shows you lands here." },
       box = function() return S.hud end, explicit = true },
     { key = "mugs", title = "Mugs", lines = { "Mugs raised with friends. Hover: who." },
-      box = function() return _G.WarpathMugCounter end, sample = "mugs" },
+      box = function() return _G.WarpathMugPip end, sample = "mugs" },
     { key = "nearby", title = "Enemies nearby", lines = { "Enemies near you. Click one to target." },
       box = function() return _G.WarpathSightings end, sample = "nearby" },
     { key = "sight", title = "A grudge in sight", lines = { "Someone you hold a grudge on is close." },

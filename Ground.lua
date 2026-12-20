@@ -234,6 +234,21 @@ function Ground.Text(tone, k, d, gk, gd, who)
     return text
 end
 
+-- 3.10.2 (Joe 05:46Z Dec 20, "This is a MOUTHFUL to read quickly"): the
+-- line under the centre title is the score, read in a second, as the war
+-- table writes it: kills green, deaths red, "Guild 18 : 17  ·  You 1 : 2".
+-- The full sentence (Ground.Text) still goes to chat.
+local KC, DC = "|cff40ff40", "|cffff4030"   -- the war table's
+local function Score(label, k, d) return label .. " " .. KC .. k .. "|r : " .. DC .. d .. "|r" end
+local SHORT_WHO = { guild = "Guild", allies = "Allies", both = "Guild + allies" }
+function Ground.Short(k, d, gk, gd, who)
+    gk, gd = gk or 0, gd or 0
+    if gk + gd == 0 then return Score("You", k, d) end
+    local text = Score(SHORT_WHO[who or "guild"] or "Guild", k + gk, d + gd)
+    if k + d > 0 then text = text .. "  \194\183  " .. Score("You", k, d) end
+    return text
+end
+
 -- Every 2 seconds.
 function Ground.Check()
     if not (cfg.groundScreen or cfg.groundChat) or S.inInstance then return end
@@ -255,7 +270,7 @@ function Ground.Check()
     local text = Ground.Text(tone, k, d, gk, gd, who)
     if cfg.groundScreen and cfg.announce then
         local col = COLORS[tone]
-        local sub = text:gsub("^[^:]+: ", ""):gsub("^Dangerous ground%. ", "")
+        local sub = Ground.Short(k, d, gk, gd, who)
         local title = (gk + gd > 0 and (who and ALLY_TITLES or GUILD_TITLES) or TITLES)[tone]
         ns.Overlay.Show({ title = title, sub = sub, r = col[1], g = col[2], b = col[3], small = true,
             hold = ns.Overlay.ReadHold(sub), sound = tone ~= "hunting" and tone or nil })

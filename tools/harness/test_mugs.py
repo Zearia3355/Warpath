@@ -574,9 +574,10 @@ class Scan(unittest.TestCase):
         a.run(f"ns.Gesture.Raise({{ name = {lua_str(ROW)}, class = 'DRUID' }}, nil, false, 1, 'duel', '')")
         a.run(f"ns.Gesture.Raise({{ name = {lua_str(CID)}, class = 'MAGE' }}, nil, false, 1, 'duel', '')")
         self.assertEqual(a.eval("ns.Gesture.counter.n:GetText()"), "2 mugs")
-        a.run("ns.db.campaign.mugs = {} ns.Gesture.counter:Hide() ns.Rebind()")   # a new campaign, a reload
+        a.run("ns.db.campaign.mugs = {} ns.Gesture.pip:Hide() ns.Rebind()")   # a new campaign, a reload
         a.advance(2)
-        self.assertTrue(a.eval("ns.Gesture.counter:IsShown()"))
+        self.assertTrue(a.eval("ns.Gesture.pip:IsShown()"))   # 3.10.2: back by the table's title
+        self.assertEqual(a.eval("ns.Gesture.pip.n:GetText()"), "2")
         self.assertEqual(a.eval("ns.Gesture.counter.n:GetText()"), "2 mugs")
         a.run(f"ns.Gesture.Raise({{ name = {lua_str(ROW)}, class = 'DRUID' }}, nil, false, 1, 'duel', '')")
         self.assertEqual(a.eval("ns.Gesture.counter.n:GetText()"), "3 mugs")
