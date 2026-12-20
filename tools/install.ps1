@@ -89,4 +89,4 @@ foreach ($f in $files) {
 }
 
 Write-Host "Installed Warpath $version." -ForegroundColor Green
-Write-Host "A new or removed file, or any .toc change, needs a full game restart, not /reload." -ForegroundColor Cyan
+Write-Host "Type /reload in game to load it (on Forever /reload also picks up new files and .toc changes)." -ForegroundColor Cyan
