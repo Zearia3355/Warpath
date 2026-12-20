@@ -14030,7 +14030,8 @@ class BattleQueue(unittest.TestCase):
             self.assertIsNone(wow.H.errors, view)
             texts = " ".join(r["text"] for r in painter.records if r["kind"] == "text")
             flat = texts.upper().replace(" ", "")   # small caps are letter-spaced
-            for label in ("AVERAGEWAIT", "AVERAGEESTIMATE", "QUICKESTHOURS"):
+            # "ESTIMATE" since 3.10.2 (it sat 4 px from QUICKEST HOURS at the client's width; art director)
+            for label in ("AVERAGEWAIT", "ESTIMATE", "QUICKESTHOURS"):
                 self.assertIn(label, flat, view)
             wow.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, (t:gsub('|T.-|t ', ''))) end "
                     "GameTooltip.AddDoubleLine = function(self, a, b) table.insert(__H.tip, a .. '|' .. b) end")

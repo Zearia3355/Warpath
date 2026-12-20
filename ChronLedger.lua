@@ -273,12 +273,15 @@ LG.KICK = { lead = 15, minRule = 6 }
 -- "THE WAR OF ALL THREE CHARACTERS . SINCE NOVEMBER 16" ran past the page
 -- and onto the figures), it splits at its " . " into two lines centred on
 -- y, the rules beside the first. Returns the number of lines.
-function Kicker:Set(text, cx, y, rules, lo, hi)
+-- bare: a line that fits without its rules stays one line, its rules left
+-- off, for a kicker with a card close under it (2026-12-20: two lines put
+-- "since November 26" 6 px onto the Guild spread's sheet, Everyone view).
+function Kicker:Set(text, cx, y, rules, lo, hi, bare)
     text = text:upper()
     local one, two = text, nil
     local w = self.caps:Set(one, cx, y, "m")
     local room = (lo and hi) and (hi - lo) or math.huge
-    if w + 2 * (12 + LG.KICK.minRule) > room then
+    if w + 2 * (12 + LG.KICK.minRule) > room and not (bare and w <= room) then
         local a, b = text:match("^(.-)%s*\194\183%s*(.+)$")
         if a then one, two = a, b end
     end

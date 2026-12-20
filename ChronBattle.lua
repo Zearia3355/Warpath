@@ -582,14 +582,35 @@ end
 -- `w` apart, rows `step` apart from y0.
 -- w: a column's width, or each column's left from x0 (BG.TILE_XS: Friz caps
 -- labels draw about a tenth wider in game than measured here, beta b9)
-function BG.Tiles(tiles, cells, x0, y0, cols, w, step)
+-- x1: the right edge the grid keeps inside (its card's edge less 10 px).
+-- The columns keep their places while they fit; a column whose widest label
+-- or figure, as the client draws it, would reach the next moves right to
+-- keep BG.TILE_GAP, and if that runs past x1 the columns close up from the
+-- right, never nearer than the gap (Joe 03:58Z Dec 20: catch overflow
+-- generally; the harness's Friz is only an estimate of the client's, and
+-- KILLING BLOWS ran into HONOUR KILLS at its widest).
+BG.TILE_GAP = 8
+function BG.Tiles(tiles, cells, x0, y0, cols, w, step, x1)
+    local function At(k) return x0 + (type(w) == "table" and w[k] or (k - 1) * w) end
+    local xs, wide = {}, {}
+    for k = 1, cols do xs[k] = At(k) end
     for i, e in ipairs(tiles) do
         local c = cells[i]
         if c then
-            local k = (i - 1) % cols
-            BG.SetTile(e, c[1], c[2], x0 + (type(w) == "table" and w[k + 1] or k * w), y0 + math.floor((i - 1) / cols) * step, c[3])
+            local k = (i - 1) % cols + 1
+            BG.SetTile(e, c[1], c[2], xs[k], y0 + math.floor((i - 1) / cols) * step, c[3])
+            wide[k] = math.max(wide[k] or 0, e.label.width or 0, Wpx(e.fig))
         else
             e.label:Set("", 0, 0, "l") LG.Show(e.fig, false)
+        end
+    end
+    local at, moved = Book.Columns(xs, wide, BG.TILE_GAP, x1, 4)
+    if not moved then return end
+    for i, e in ipairs(tiles) do
+        local c = cells[i]
+        if c then
+            local k = (i - 1) % cols + 1
+            BG.SetTile(e, c[1], c[2], at[k], y0 + math.floor((i - 1) / cols) * step, c[3])
         end
     end
 end
@@ -954,9 +975,17 @@ local function Card(i)
     local hot = LG.Hot(R, nil, function(self) if self.key then BG.Open(self.key) end end)
     hot:SetScript("OnEnter", function(self)
         if self.key then Book.Color(self.c.name, RUBRIC) self.c.card:Lift(true) Book.Sound("hover", self) end
+        -- a climb line the card had to shorten (Book.FitText): the whole climb here (art director)
+        if self.climb and GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            LG.Tip(self.climbName or "")
+            LG.Tip(self.climb, 0.8, 0.8, 0.8, true)
+            GameTooltip:Show()
+        end
     end)
     hot:SetScript("OnLeave", function(self)
         if self.key then Book.Color(self.c.name, self.theme or INK) self.c.card:Lift(false) end
+        if self.climb and GameTooltip then GameTooltip:Hide() end
     end)
     local under = CreateFrame("Frame", nil, R)
     under:SetAllPoints(R)
@@ -1028,6 +1057,7 @@ local function LayCard(c, f, y0, ch, ti)
     -- the foot: the faction and its standing (a battleground to come too);
     -- in a circle, who of you plays it most (standing is yours alone)
     local W = BG.Words()
+    c.hot.climb = nil
     if c.est and (W or f.key == "guild" or not (rep and rep.name)) then c.est:Hide() end
     if W and f.key ~= "guild" then
         local top = n > 0 and Stats.Members(f.key)[1]
@@ -1063,9 +1093,19 @@ local function LayCard(c, f, y0, ch, ti)
         if cl and #BG.ClimbLeft(cl) > 0 then
             -- the foot in words (3.11): each standing still to come and its matches
             c.bar:Hide() c.est:Hide()
-            local parts = {}
-            for _, s in ipairs(BG.ClimbLeft(cl)) do parts[#parts + 1] = ("%s %s"):format(s.name, s.n and LG.Comma(s.n) or "?") end
-            Set(c.rep, table.concat(parts, " \194\183 ") .. " matches")
+            -- (Joe 03:58Z Dec 20: "Honored 65 · Revered 165 · Exalted 340
+            -- matches" ran past the card in game) the whole climb when it
+            -- fits the card as the client draws it, else the nearer
+            -- standings, else the next one alone
+            local parts, tries = {}, {}
+            for _, s in ipairs(BG.ClimbLeft(cl)) do
+                parts[#parts + 1] = ("%s %s"):format(s.name, s.n and LG.Comma(s.n) or "?")
+                table.insert(tries, 1, table.concat(parts, " \194\183 ") .. " matches")
+            end
+            local line = Book.FitText("friz", 12, g.x1 - 10 - x, unpack(tries, 1, #tries))
+            Set(c.rep, line)
+            c.hot.climb = line ~= tries[1] and ("Matches still to go at your recent rate: " .. tries[1] .. ".") or nil
+            c.hot.climbName = f.name
             Put(c.rep, x, y1 - 13, "l")
         elseif est then
             c.bar:Hide()
@@ -1239,7 +1279,7 @@ local function Render1(F)
         { "DAMAGE", K_(T.dmg, r0) }, { "HEALING", K_(T.heal, r0) }, { "HONOUR", (T.honor or 0) > 0 and BG.K(T.honor) or nil },
         -- Joe, test11: "time spent in battlegrounds collectively"
         { "TIME IN BGS", BG.Hours(T.secs) },
-    }, gl.x0, gl.top + 24, 4, gl.xs, gl.step)
+    }, gl.x0, gl.top + 24, 4, gl.xs, gl.step, G1.cx1 - 10)
     local y = gl.top + 24 + 2 * gl.step + 36
     -- queue times: the fourth row, set off by a hairline (3.11)
     local Q = Stats.QueueSum(Stats.Waits())
@@ -1247,9 +1287,11 @@ local function Render1(F)
     Book.Box(P1.qRule, gl.x0, qy - 17, G1.x1, qy - 16)
     local function M_(s) return s and BG.Mins(s) or nil end
     BG.Tiles(P1.queue, {
-        { "AVERAGE WAIT", M_(Q.avg) }, { "AVERAGE ESTIMATE", M_(Q.est) },
+        -- "ESTIMATE" (art director 05:10Z Dec 20: at the client's widest Friz "AVERAGE
+        -- ESTIMATE" sat 4 px from QUICKEST HOURS); the row's hover says "The game's average estimate"
+        { "AVERAGE WAIT", M_(Q.avg) }, { "ESTIMATE", M_(Q.est) },
         { "QUICKEST HOURS", Q.best and BG.QBLOCKS[Q.best][2] or nil },
-    }, gl.x0, qy, 3, BG.QXS, gl.step)
+    }, gl.x0, qy, 3, BG.QXS, gl.step, G1.cx1 - 10)
     Book.Box(P1.qHot, gl.x0 - 4, qy - 6, G1.x1, qy + 40)
     P1.qHot.Q = Q
     y = qy + 36
@@ -1266,7 +1308,7 @@ local function Render1(F)
         { "HEALING", TB.best.heal and BG.K(TB.best.heal) or nil, nil, bm.heal },
         { "LONGEST", longM and BG.Mins(longM.len) or nil, nil, longM },
     }
-    BG.Tiles(P1.bests, bests, gl.x0, y + 52, 4, gl.xs, gl.step)
+    BG.Tiles(P1.bests, bests, gl.x0, y + 52, 4, gl.xs, gl.step, G1.cx1 - 10)
     -- each best: where and when, and a click to that match (Joe, test11:
     -- "what battleground was that in?")
     for i, e in ipairs(P1.bestCtx) do
@@ -1361,7 +1403,11 @@ local function Render1(F)
             -- under the name, in plain words (Joe, test11: "met in 8" took
             -- reading twice)
             if W then
-                Set(r.line, ("Fought %s in %s. %s won %d."):format(W.who, Plural(e.met, "match", "matches"), W.Who, e.won))
+                -- (2026-12-20) "the guild and allies" twice ran past the card: "Met" when it must
+                local n = Plural(e.met, "match", "matches")
+                Set(r.line, Book.FitText("gari", 13, G1.cx1 - 10 - G1.nameX,
+                     ("Fought %s in %s. %s won %d."):format(W.who, n, W.Who, e.won),
+                    ("Met %s in %s. %s won %d."):format(W.who, n, W.Who, e.won)))
             else
                 Set(r.line, ("Fought against you in %s. Your side won %d."):format(Plural(e.met, "match", "matches"), e.won))
             end
@@ -1561,7 +1607,9 @@ local function Render()
     if only then
         local name = who[1] and (((ns.DisplayName and ns.DisplayName(who[1])) or who[1]):match("^[^%s%-]+")) or BG.Me()
         Set(P.only, "Only " .. name .. " has fought since 3.9.")
-        Put(P.only, RCX, 664, "m")
+        -- past the index the Home button holds the right foot (Joe, test11's
+        -- "The Record" button; the note ran into it): at the left foot's end
+        if state.page > 1 then Put(P.only, G1.cx1 - 16, 664, "r") else Put(P.only, RCX, 664, "m") end
     end
     P.foot:Lay()
 end

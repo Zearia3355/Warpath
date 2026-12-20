@@ -54,7 +54,10 @@ local G = {
     sheet = { 590, Book.TOP.body, 1006, 342 },
     -- (test13 B2: "DAMAGEHEALING", "Dec 16Won" in game) each column the width of
     -- its head or widest entry at the game's widths, 6 px apart
-    col = { date = 606, res = 656, len = 709, kbd = 765, dmg = 807, heal = 868, laurel = 953 },
+    -- (2026-12-20, spacing keeper) no LAUREL head here either: at the client's
+    -- widest Friz seven heads don't fit the sheet 8 px apart; the medallions
+    -- speak for themselves, as in a circle
+    col = { date = 606, res = 656, len = 709, kbd = 765, dmg = 807, heal = 868, laurel = 953, noLaurelHead = true },
     -- in a circle (3.9.0): whose first, the length gives way (it's in the
     -- chosen match's figures)
     -- (no room for the LAUREL head here: the medallions speak for themselves)
@@ -478,11 +481,39 @@ local function LayMatches(matches)
     local W = BG.Words()
     local c, s = W and G.colC or G.col, G.sheet
     local x1 = s[3]
-    local heads = { { "DATE", c.date, "l" }, { "RESULT", c.res, "l" }, { "LENGTH", c.len, "l" }, { "KB / D", c.kbd, "l" },
-        { "DAMAGE", c.dmg, "l" }, { "HEALING", c.heal, "l" }, { "LAUREL", c.laurel, "m" } }
+    local heads = { { "DATE", c.date, "l" }, { "RESULT", c.res, "l" }, { "LENGTH", c.len, "l" }, { "KB/D", c.kbd, "l" },
+        -- "HEAL" (art director 05:10Z Dec 20: seven heads sat 4-6 px apart at the client's widest
+        -- Friz); the chosen match's figures under the sheet name it in full, HEALING
+        { "DAMAGE", c.dmg, "l" }, { "HEAL", c.heal, "l" }, { "LAUREL", c.laurel, "m" } }
     if W then heads[3] = { "WHO", c.who, "l" } end
     if c.noLaurelHead then heads[7] = { "", c.laurel, "m" } end
-    for i, h in ipairs(heads) do P.heads[i]:Set(h[1], h[2], s[2] + 18, h[3]) end
+    -- each column as wide as its head or widest cell as the client draws
+    -- them, BG.TILE_GAP apart, the laurel's medallion (a centred column)
+    -- kept inside the sheet (Book.Columns; test13 B2's "DAMAGEHEALING", and
+    -- at the client's widest Friz RESULT, LENGTH and KB / D touched)
+    local keys = { "date", "res", W and "who" or "len", "kbd", "dmg", "heal" }
+    local wide, xs = {}, {}
+    for i, h in ipairs(heads) do wide[i] = h[1] ~= "" and P.heads[i]:Set(h[1], h[2], s[2] + 18, h[3]) or 0 end
+    for _, m in ipairs(matches) do
+        local cells = { BG.Day(m.at), m.res == "won" and "Won" or BG.Res(m), W and BG.First(m.who) or (BG.Mins(m.len) or "\226\128\147"),
+            m.kb and (m.kb .. " / " .. (m.d or 0)) or "\226\128\147", K(m.dmg), K(m.heal) }
+        for i, t in ipairs(cells) do wide[i] = math.max(wide[i], Book.Measure("friz", 13, t or "")) end
+    end
+    if W then wide[3] = math.min(wide[3], c.whoW) end
+    local mw = math.max(wide[7], 16)   -- the medallion
+    wide[7] = mw
+    -- left to right (in a circle WHO comes first)
+    local order = {}
+    for i, h in ipairs(heads) do order[i] = i xs[i] = h[3] == "m" and h[2] - mw / 2 or h[2] end
+    table.sort(order, function(a, b) return xs[a] < xs[b] end)
+    local sx, sw = {}, {}
+    for j, i in ipairs(order) do sx[j], sw[j] = xs[i], wide[i] end
+    local got, at = Book.Columns(sx, sw, BG.TILE_GAP, x1 - 36, 4), {}   -- clear of the scroll bar
+    for j, i in ipairs(order) do at[i] = got[j] end
+    c = setmetatable({ laurel = at[7] + mw / 2 }, { __index = c })
+    for i, k in ipairs(keys) do c[k] = at[i] end
+    if W then c.whoW = wide[3] end
+    for i, h in ipairs(heads) do P.heads[i]:Set(h[1], i == 7 and c.laurel or at[i], s[2] + 18, h[3]) end
     local sheet = P.sheet
     sheet:Repaint()
     sheet:Clear()
@@ -620,7 +651,7 @@ local function LayGlance(matches)
         { "KILLING BLOWS", K_(T.kb, r0) }, { "HONOUR KILLS", K_(T.hk, r0) }, { "DEATHS", K_(T.d, r0) }, { "K/D", r0 and BG.KD(T.kb, T.d) or nil },
         { "BEST STREAK", total and (total.best or 0) > 0 and tostring(total.best) or nil },
         { "DAMAGE", K_(T.dmg, r0) }, { "HEALING", K_(T.heal, r0) }, { "HONOUR", (T.honor or 0) > 0 and BG.K(T.honor) or nil },
-    }, g.x0, g.top + 24, 4, { 0, 110, 220, 298 }, g.step)
+    }, g.x0, g.top + 24, 4, { 0, 110, 220, 298 }, g.step, 492)
     P.card:Close(g.top + 24 + 3 * g.step + 36)
 end
 

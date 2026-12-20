@@ -42,10 +42,18 @@ about 12% wider than the stand-in, times book_render.WORST_WIDTH's 1.07 from
 Joe's beta3 shot; EB Garamond 11%), since that's where the collisions show.
 
 Checked on the sample book (every tab, every Ledger spread, every Settings
-section) and, with WARPATH_WTF, every real character's book.
+section), the full book (FULL: battleground matches with a reputation
+climb, queue waits, a dungeon with runs; every footer view of the Ledger,
+BGs and Dungeons, every tab of the Arathi tally) and, with WARPATH_WTF,
+every real character's book. A string no book draws is never measured, so
+each page file's count of undrawn text lines (BLIND) may only go down
+(Joe 2026-12-20: "we should catch this generally, dont 1-off fix").
+Within a page the book lays columns and fixed lines from the client's own
+widths (Book.Columns, Book.FitText), so the harness's estimate of the
+client's Friz is a check, not the only guard.
 
     python tools/harness/test_spacing.py                  # the tests
-    python tools/harness/test_spacing.py --audit [--wtf DIR]   # list every violation
+    python tools/harness/test_spacing.py --audit [--wtf DIR] [--blind]   # list every violation (--blind: and each undrawn text line)
     python tools/harness/test_spacing.py --layout mock.json   # check a mockup's boxes
 
 A mockup (a Pillow composite, a design render) is checked by its element
@@ -84,6 +92,7 @@ PAD = 8                # S7: a red button's label from each side of the button
 BUTTON = 6             # S7: any other string from a game button (Settings rows stack 7 px apart)
 AXIS = 1               # S8: a column head on its cells' axis
 RUN = 3                # S1: runs on one line may overlap this much (ink past the measured width)
+TOUCH = 1              # S1: strings closer than this on one line touch: only a run (a sentence carried on) may
 TOL = 0.5              # measuring slack: a gap reported as the minimum passes
 DROP_CAP = 40          # a string this size or more is a drop cap: it sits in its prose
 INITIAL = 1            # S6: an illuminated initial's box and pen never touch another string (beta3's "Y")
@@ -222,7 +231,10 @@ class Scan:
     # -- the rules ------------------------------------------------------------
     def violations(self):
         text = [{"name": t, "box": b, "id": k, "px": px, "kind": "heading" if face == "morph" else "text", "cut": cut,
-                 "group": grp, "run": run, "face": face} for t, b, _, k, px, face, cut, grp, run in self.text]
+                 "group": grp, "run": run,
+                 # a small-caps label (its letters merged, id = its bcaps key) is a whole label, never
+                 # a word of a sentence beside another (2026-12-20: "AVERAGE ESTIMATEQUICKEST HOURS")
+                 "face": None if isinstance(k, str) else face} for t, b, _, k, px, face, cut, grp, run in self.text]
         for t in text:
             t["tab"] = t["id"] in getattr(self, "tabs", set())
         foot = [{"name": t, "box": b} for t, b, *_ in self.foot]
@@ -277,6 +289,12 @@ def check(text, boxes=(), foot=(), art=(), buttons=(), columns=None, initials=()
                 # past a run's measured width. Apart, they need clear air.
                 if dy < -0.5 and dx < -RUN:
                     out.append(("S1", f"{ta!r} and {tb!r} overlap"))
+                # two strings that touch with no space between are two labels
+                # run together ("KILLING BLOWSHONOUR KILLS", test13's
+                # "DAMAGEHEALING"), unless one carries on the other's sentence
+                elif dy < -0.5 and dx < TOUCH and not (ra or rb):
+                    out.append(("S1", f"{ta!r} and {tb!r} touch on one line ({dx:.0f} px; want {APART}, "
+                                      f"or a word space as one sentence)"))
                 # words of one sentence set one string each (the prose, the
                 # Warpath tab) sit a Friz space apart, 2-3 px at game width:
                 # same face and size on one line is one sentence
@@ -394,9 +412,41 @@ def fmt(r):
     return "(" + ", ".join(str(round(v)) for v in r) + ")"
 
 
-def views(wow, preview):
-    """Every view of the book, as BookSafe opens them."""
+TABS_ONLY = tuple(t for t in os.environ.get("WARPATH_TABS", "").split(",") if t)   # affected.py's tab filter
+
+# the footer's views (Chron.who): yours, all your characters, the guild's,
+# your allies', everyone's. The full book draws every view of a chapter that
+# has them (Joe: Me/All/Guild/Allies are on from the start, so each is a page)
+WHO = ("me", "all", "guild", "allies", "everyone")
+WHO_TABS = ("ledger", "battlegrounds", "dungeons")
+# the Arathi tally's own tabs (ChronBattleAB TABS)
+TALLIES = ("basin", "bases", "win", "times", "people")
+
+
+def views(wow, preview, full=False):
+    """Every view of the book, as BookSafe opens them. full: every footer
+    view of the chapters that have them too, and the Arathi tally's tabs."""
+    for name in _views(wow, preview):
+        tab = name.split()[0]
+        if not full or not any(t.startswith(tab) for t in WHO_TABS):
+            yield name
+            continue
+        for i, who in enumerate(WHO, 1):
+            wow.run(f"ns.Chron.who = {i} ns.Chron.whoAt = nil ns.Chron.Render()")
+            if name.startswith("battlegrounds") and wow.eval(f"ns.ChronBattle.Pages()[{name.split()[1]}].key == 'ABT'"):
+                for t in TALLIES:
+                    wow.run(f"ns.ChronBattle.state.tally = '{t}' ns.Chron.Render()")
+                    yield f"{name} {who} {t}"
+                wow.run("ns.ChronBattle.state.tally = 'basin' ns.Chron.Render()")
+            else:
+                yield f"{name} {who}"
+        wow.run("ns.Chron.who = 1 ns.Chron.whoAt = nil ns.Chron.Render()")
+
+
+def _views(wow, preview):
     for tab in B.TABS:
+        if TABS_ONLY and tab not in TABS_ONLY:
+            continue
         if tab == "settings":
             keys = wow.eval("(function() local t = {} for _, s in ipairs(ns.Settings.Sections) do "
                             "t[#t + 1] = s[1] end return table.concat(t, ',') end)()").split(",")
@@ -457,9 +507,29 @@ DG_SAMPLE = r"""local me = ns.myFull or ns.myName
       mates = { ["Iheal More"] = { n = 2, class = "PRIEST", guild = "Dryads" } } }"""
 
 
+HERE = Path(__file__).resolve().parent
+
+# The full book (Joe 03:58Z Dec 20, "Honored 65 · Revered 165 · Exalted 340
+# matches" past the Fields card: "we should catch this generally"): the
+# sample book never fought a battleground, so half the book's text was never
+# drawn here. This one is a Horde character with the fixtures the other tests
+# use: 26 Arathi matches and a guild and allies who share theirs
+# (bg_share_sample: standing at Friendly, so the whole climb is written), the
+# queue waits (bg_queue_sample) and a dungeon with runs. Each chapter with
+# footer views is drawn in all five.
+FULL = (
+    "dofile(%s)(ns)" % B.lua_str(str(HERE / "bg_share_sample.lua")) if B else "",
+    "dofile(%s)(ns)" % B.lua_str(str(HERE / "bg_queue_sample.lua")) if B else "",
+)
+
+
 def books(wtf=None):
-    """(who, wow, typ, preview) for the sample book and each real character."""
+    """(who, wow, typ, preview) for the sample book, the full book and each real character."""
     yield ("samples",) + B.boot(fonts="worst") + (True,)
+    wow, typ = B.boot(name="Lethality", fonts="worst", faction="Horde")
+    for lua in FULL + (DG_SAMPLE,):
+        wow.run(lua)
+    yield ("full", wow, typ, False)
     root = wtf or os.environ.get("WARPATH_WTF")
     if not root:
         return
@@ -472,15 +542,21 @@ def books(wtf=None):
 
 def audit(wtf=None, chars=None):
     """{(who, view): [(rule, what)]} for every view of every book."""
-    out = {}
+    out, cov = {}, {}
     for who, wow, typ, preview in books(wtf):
-        if chars and who != "samples" and who not in chars:
+        if chars and who not in ("samples", "full") and who not in chars:
             continue
-        for name in views(wow, preview):
+        own = who in ("samples", "full")
+        if own:
+            cover_start(wow)
+        for name in views(wow, preview, who == "full"):
             _, painter = B.render_book(wow, typ)
             v = Scan(wow, painter).violations()
             if v:
                 out[(who, name)] = v
+        if own:
+            cover_take(wow, cov)
+    audit.blind = blind(cov)
     return out
 
 
@@ -493,33 +569,149 @@ def pending(view, rule, what, used):
     return False
 
 
+# -- what the check never sees ------------------------------------------------
+# A string the books never draw is never measured: the Fields card's climb
+# line ran past its card in game while every test passed, because no sample
+# here had a reputation climb. So the scan also records which of the page
+# files' text lines ran (a Lua line hook), and each file's count of text
+# lines no book draws may only go down. A new string needs sample data that
+# draws it (FULL above, or the fixture its own test uses, added to FULL).
+TEXT_LINE = r"(\bSet\(|:SetText\(|:SetFormattedText\(|:Set\()"
+COVER_HOOK = r"""
+__COV = {}
+local want = {}
+debug.sethook(function(_, line)
+    local s = debug.getinfo(2, "S").source
+    local w = want[s]
+    if w == nil then w = s:match("^@Chron[%w]*%.lua$") ~= nil want[s] = w end
+    if w then local t = __COV[s] if not t then t = {} __COV[s] = t end t[line] = true end
+end, "l")"""
+
+# Text lines no book draws, per file (TEXT_LINE outside comments and
+# function heads). Lower a count when your sample data draws more; never
+# raise one: draw the new line instead. 2026-12-20 (spacing keeper): first count.
+BLIND = {
+    "ChronAllies.lua": 2, "ChronBattle.lua": 10, "ChronBattleAB.lua": 13, "ChronCampaigns.lua": 10,
+    "ChronDungeonPage.lua": 7, "ChronDungeons.lua": 9, "ChronGrudges.lua": 5, "ChronLedger.lua": 5,
+    "ChronLedgerClasses.lua": 14, "ChronLedgerContents.lua": 1, "ChronLedgerHours.lua": 9, "ChronLedgerLands.lua": 8,
+    "ChronLedgerTally.lua": 6, "ChronLedgerTravels.lua": 29, "ChronLedgerWilds.lua": 22, "ChronShared.lua": 27,
+    "ChronWarpath.lua": 10, "Chronicle.lua": 1,
+}
+
+
+def cover_start(wow):
+    wow.lua.execute(COVER_HOOK)
+
+
+def cover_take(wow, into):
+    wow.lua.execute("debug.sethook()")
+    C = wow.lua.globals()["__COV"]
+    for src in C.keys():
+        into.setdefault(str(src)[1:], set()).update(int(k) for k in C[src].keys())
+
+
+def blind(cov, root=None):
+    """{file: [(line no, text)]}: the page files' text lines no render ran."""
+    import re
+    pat = re.compile(TEXT_LINE)
+    out = {}
+    for f in sorted(Path(root or B.REPO).glob("Chron*.lua")):
+        ran = cov.get(f.name, set())
+        for i, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            t = line.strip()
+            if t.startswith("--") or "function" in t or not pat.search(t):
+                continue
+            if i not in ran:
+                out.setdefault(f.name, []).append((i, t[:100]))
+    return out
+
+
 class BookSpacing(unittest.TestCase):
-    def check(self, who, wow, typ, preview, used):
-        seen = 0
-        for name in views(wow, preview):
-            _, painter = B.render_book(wow, typ)
-            seen += 1
+    """The sample book, the full book (every footer view of the chapters that
+    have them) and, with WARPATH_WTF, each real character's, at the game's
+    widest widths; and the text no book draws, which may only shrink."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.found, cls.seen, cls.cov, cls.errors = {}, {}, {}, {}
+        for who, wow, typ, preview in list(books(None))[:2]:
+            cover_start(wow)
+            found, seen = [], 0
+            for name in views(wow, preview, who == "full"):
+                _, painter = B.render_book(wow, typ)
+                seen += 1
+                found.append((name, Scan(wow, painter).violations(), wow.H.errors))
+            cover_take(wow, cls.cov)
+            cls.found[who], cls.seen[who] = found, seen
+
+    def check(self, who, used):
+        for name, vs, errors in self.found[who]:
             with self.subTest(book=who, view=name):
-                self.assertIsNone(wow.H.errors)
-                bad = [v for v in Scan(wow, painter).violations() if not pending(name, v[0], v[1], used)]
-                self.assertEqual(bad, [])
-        self.assertGreater(seen, 10)
+                self.assertIsNone(errors)
+                self.assertEqual([v for v in vs if not pending(name, v[0], v[1], used)], [])
+        self.assertGreater(self.seen[who], 0 if TABS_ONLY else 10)
 
     def test_the_sample_book_keeps_its_spacing(self):
         used = set()
-        who, wow, typ, preview = next(books(None))
-        self.check(who, wow, typ, preview, used)
-        for i, entry in enumerate(PENDING):
+        self.check("samples", used)
+        self.check("full", used)
+        for i, entry in enumerate(() if TABS_ONLY else PENDING):
             with self.subTest(pending=entry):
                 self.assertIn(i, used, "fixed: take it off PENDING")
+
+    def test_no_new_text_goes_undrawn(self):
+        if TABS_ONLY:
+            self.skipTest("WARPATH_TABS draws only some tabs: the undrawn count needs them all")
+        out = blind(self.cov)
+        for f in sorted(set(out) | set(BLIND)):
+            n, budget = len(out.get(f, [])), BLIND.get(f, 0)
+            with self.subTest(file=f):
+                listing = "\n".join(f"  {f}:{i}  {t}" for i, t in out.get(f, []))
+                self.assertLessEqual(n, budget, f"{n - budget} more text line(s) no book draws, so the spacing "
+                                     f"check never measures them: give FULL (test_spacing.py) the data that draws "
+                                     f"them. Undrawn now:\n{listing}")
+                self.assertGreaterEqual(n, budget, f"{f} draws more now: lower BLIND['{f}'] to {n}")
 
     def test_every_real_characters_book_keeps_its_spacing(self):
         if not os.environ.get("WARPATH_WTF"):
             self.skipTest("set WARPATH_WTF to check real characters' books")
         used = set()
         for i, (who, wow, typ, preview) in enumerate(books()):
-            if i:
-                self.check(who, wow, typ, preview, used)
+            if i < 2:
+                continue
+            seen = 0
+            for name in views(wow, preview):
+                _, painter = B.render_book(wow, typ)
+                seen += 1
+                with self.subTest(book=who, view=name):
+                    self.assertIsNone(wow.H.errors)
+                    bad = [v for v in Scan(wow, painter).violations() if not pending(name, v[0], v[1], used)]
+                    self.assertEqual(bad, [])
+            self.assertGreater(seen, 0 if TABS_ONLY else 10)
+
+
+class TextFit(unittest.TestCase):
+    """What a fit leaves out stays in reach (art director, 2026-12-20): the
+    Fields card's climb line, shortened at the client's width, gives the
+    whole climb on its hover."""
+
+    def test_a_shortened_climb_line_gives_the_whole_climb_on_hover(self):
+        wow, typ = B.boot(name="Lethality", fonts="worst", faction="Horde")
+        for lua in FULL:
+            wow.run(lua)
+        B.open_book(wow, "battlegrounds")
+        wow.run("ns.ChronBattle.Turn(1) ns.Chron.Render()")
+        B.render_book(wow, typ)
+        line = wow.eval("""(function() for _, c in ipairs(ns.ChronBattle.P1.cards) do
+            if c.hot.key == "AB" then return c.rep:GetText() end end end)()""")
+        self.assertTrue(line and line.endswith(" matches"), line)
+        wow.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, t) end")
+        wow.run("""for _, c in ipairs(ns.ChronBattle.P1.cards) do
+            if c.hot.key == "AB" then c.hot:GetScript("OnEnter")(c.hot) end end""")
+        tip = wow.eval("table.concat(__H.tip, ' / ')")
+        self.assertNotIn("Exalted", line)          # the sample's whole climb doesn't fit the card
+        self.assertIn("Exalted", tip)
+        self.assertIn("Honored", tip)
 
 
 if __name__ == "__main__":
@@ -544,5 +736,12 @@ if __name__ == "__main__":
                 print(f"  {rule}  {what}")
                 n += 1
         print(f"\n{n} violations in {len(found)} views")
+        if not TABS_ONLY:
+            print("\nText lines no book draws (BLIND):")
+            for f, lines in audit.blind.items():
+                print(f"    {f!r}: {len(lines)},")
+                if "--blind" in args:
+                    for i, t in lines:
+                        print(f"        {i}: {t}")
     else:
         unittest.main()

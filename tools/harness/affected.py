@@ -160,6 +160,11 @@ def plan(files, diff_text):
                 break
         else:
             unmapped.append(f)
+    # every change that can move a page runs the spacing check on it too
+    # (2026-12-20, Joe: overflow caught generally; until then BookSpacing ran
+    # only in the full suite and in mocks, so a page change never met it)
+    if everything or "BookSafe" in classes or tabs:
+        scripts.add("test_spacing.py")
     if "*" in tabs:
         tabs = set()          # no filter: BookSafe renders every tab
     elif tabs and "BookSafe" not in classes:
@@ -203,12 +208,12 @@ def main():
         print("UNMAPPED (add to affected.py MAP; until then run what covers it by hand):", ", ".join(unmapped))
     for c in cmds:
         pre = " ".join(f"{k}={v}" for k, v in env.items())
-        print("  " + (pre + " " if pre and "test_warpath.py" in c[1] else "") + " ".join(c))
+        print("  " + (pre + " " if pre and c[1].endswith(("test_warpath.py", "test_spacing.py")) else "") + " ".join(c))
     if not args.run:
         return 0
     rc = 0
     for c in cmds:
-        e = dict(os.environ, **env) if "test_warpath.py" in c[1] else os.environ
+        e = dict(os.environ, **env) if c[1].endswith(("test_warpath.py", "test_spacing.py")) else os.environ
         rc |= subprocess.run(c, cwd=REPO, env=e).returncode
     return rc
 

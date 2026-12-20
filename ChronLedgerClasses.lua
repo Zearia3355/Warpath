@@ -205,7 +205,8 @@ local function Render3(F, ctx)
     Foot(P3.R.foot, SlewLine(ctx, rows, (s.slew or {}).unknown or 0), RCX, y + g.foot, RR - R0, "R")
 end
 
-LG.spreads[LG.PAGE.classes] = { Build = Build3, Render = Render3, only = { 793, 664 } }
+-- 640 (2026-12-20): at 664 it sat on the Contents button (the footer's Home)
+LG.spreads[LG.PAGE.classes] = { Build = Build3, Render = Render3, only = { 793, 640 } }
 
 ---------------------------------------------------------------------------
 -- Spread 6, left: Foes of Note

@@ -214,6 +214,52 @@ end
 -- Width in render px, as the client measures it.
 function Book.Wpx(fs) return (fs:GetStringWidth() or 0) * 1.2 end
 
+-- Columns that never run together (Joe 03:58Z Dec 20, "catch this
+-- generally"): xs[i] a column's designed left, wide[i] its widest head or
+-- cell as the client draws it (Book.Measure, Wpx, Caps:Set's width). A
+-- column keeps its place while it clears the one before by `gap`; else it
+-- moves right, and if the last then runs past x1 the columns close up from
+-- the right, never nearer than `gap`. The harness only estimates the
+-- client's Friz, so a fixed grid that fits in a mock can still touch in game.
+-- least: when they still run past x1, the gap closes, a px at a time,
+-- down to this (never under the spacing rules' 4 px).
+-- Returns the lefts (a new table) and whether any moved.
+function Book.Columns(xs, wide, gap, x1, least)
+    local out, moved, n = {}, false, #xs
+    for g = gap, math.min(gap, math.max(4, least or gap)), -1 do
+        moved = false
+        for i = 1, n do
+            out[i] = xs[i]
+            local p = i > 1 and out[i - 1] + (wide[i - 1] or 0) + g
+            if p and out[i] < p then out[i], moved = p, true end
+        end
+        if not x1 or out[n] + (wide[n] or 0) <= x1 then break end
+        for i = n, 2, -1 do
+            local over = out[i] + (wide[i] or 0) - (i == n and x1 or out[i + 1] - g)
+            if over > 0 then out[i], moved = math.max(out[i - 1] + (wide[i - 1] or 0) + g, out[i] - over), true end
+        end
+        if out[n] + (wide[n] or 0) <= x1 + 0.5 then break end
+    end
+    for i = 1, n do out[i] = math.floor(out[i] + 0.5) end
+    return out, moved
+end
+
+-- The first of the texts that fits `room` px in face/px as the client draws
+-- it, else the last: a line in a box of fixed size says less rather than
+-- run past the box (Joe 03:58Z Dec 20: the Fields card's climb line).
+-- Book.FIT_SLACK: the ink of a line runs a little past its measured width
+-- (an italic's lean, the last letter's overhang: 3% on long EB Garamond
+-- lines at the client's width), so a line is taken only with that to spare.
+Book.FIT_SLACK = 1.03
+function Book.FitText(face, px, room, ...)
+    local n = select("#", ...)
+    for i = 1, n do
+        local s = select(i, ...)
+        if s and Book.Measure(face, px, s) * Book.FIT_SLACK <= room then return s end
+    end
+    return (select(n, ...))
+end
+
 local POINT = { l = "TOPLEFT", r = "TOPRIGHT", m = "TOP" }
 local JUST = { l = "LEFT", r = "RIGHT", m = "CENTER" }
 

@@ -741,7 +741,7 @@ local function Render7(F, ctx)
         if CA then CA.Prepare(P7, ctx, guild) end
         local kick = CA and CA.Kicker(ctx, guild)
         if kick then words = { words[1], words[2], words[3], words[4], kick, words[6] } since = "" end
-        P7.kicker:Set(words[5] .. since, CX, G.guild.kicker, 28, L0, LR + 4)
+        P7.kicker:Set(words[5] .. since, CX, G.guild.kicker, 28, L0, LR + 4, true)
         local gl = G.glands
         LG.HeadPair(P7.landHeads[1], "SLAIN", gl.slain, P7.landHeads[2], "FALLEN", gl.fallen, gl.head,
             P7.lands.child, gl.win[1], gl.win[2])
@@ -774,7 +774,7 @@ local function Render7(F, ctx)
     -- before it, only what reached this one; a former guild by its name
     P7.kicker:Set(open and (open.name .. " \194\183 a former guild")
         or ((guild.log and "The guild's war log" or ("As it reached " .. ctx.who)) .. since),
-        CX, g.kicker, 28, L0, LR + 4)
+        CX, g.kicker, 28, L0, LR + 4, true)
     -- the heads are laid out at each draw, with the faces as they measure now
     LG.HeadPair(P7.landHeads[1], "SLAIN", gl.slain, P7.landHeads[2], "FALLEN", gl.fallen, gl.head,
         P7.lands.child, gl.win[1], gl.win[2])
