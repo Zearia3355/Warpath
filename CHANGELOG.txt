@@ -1,6 +1,47 @@
 Warpath changelog
 
 =====================================================================
+3.10.2
+=====================================================================
+
+The war table
+- Every box beside the war table drags on its own and snaps to the
+  others. /warpath table reset puts them all back.
+- Hold Ctrl and turn the mouse wheel over a box to make it bigger or
+  smaller (70% to 200%). Each box keeps its own size.
+- New players get a short tour of the war table. /warpath tour shows
+  it again.
+- When a box comes up, a short line in the middle of the screen says
+  why: red for enemies, green for friends. /warpath cues off turns
+  the lines off; the boxes still come up.
+- "Enemies nearby" sees further: Warpath raises the game's nameplate
+  range when you log in. /warpath reach off puts your old range back.
+- The mug count sits by the war table's title again.
+- The zone score on the war table for All now matches the Ledger's
+  All Our Lands.
+
+Raise a mug
+- Mugs for kill streaks: Rampage at 5, Warmonger at 10, Unstoppable
+  at 15, Legend at 20 and every 10 after.
+- "Cheers!" when someone raises a mug back to you, also with /drink.
+- Raise a mug works on Forever: /toast, /drink and their usual
+  aliases all raise one.
+- Mugs are offered only for players who run Warpath, and no one
+  "reaches 60" if they were already 60 when you met them.
+- Mug messages wrap instead of being cut off.
+- The welcome mug arrives on time, and a mug stays on screen until
+  you answer it. Raise back closes it.
+
+Fixes
+- Text fits its card everywhere in the book, including the
+  Battlegrounds pages.
+- Replays draw a zeppelin ride as a zeppelin, not a boat.
+
+Your saved data: everything is kept; nothing is changed or removed.
+Each war table box remembers where you put it and its size.
+Guildmates need 3.10.2 too to see your streak mugs.
+
+=====================================================================
 3.10.1
 =====================================================================
 

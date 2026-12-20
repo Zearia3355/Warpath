@@ -200,6 +200,19 @@ local NEW_IN = {
     "Skill, reputation, duel and gear mugs now work on Forever.",
     "The map's Replay button plays the right night again.",
   } },
+  { "3.10.2", title = "The war table", {
+    "Drag each war table box on its own; they snap together.",
+    "Ctrl + mouse wheel over a box makes it bigger or smaller.",
+    "A short tour shows new players around the war table.",
+    "A line in the middle of the screen when a box comes up.",
+    "Enemies nearby spots players from further away.",
+    "Kill streak mugs at 5, 10, 15 and 20 kills.",
+    "\"Cheers!\" when someone raises a mug back.",
+    "Raise a mug works on Forever, with /toast or /drink.",
+    "Mug messages wrap instead of being cut off.",
+    "Text fits its card everywhere in the book.",
+    "Replays draw a zeppelin ride as a zeppelin, not a boat.",
+  } },
 }
 
 local Older = ns.VersionOlder
