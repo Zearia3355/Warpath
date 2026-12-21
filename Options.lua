@@ -226,6 +226,17 @@ local NEW_IN = {
     "Account-wide received mug count; click the mug pip to toast.",
     "Fixes for Forever loot links, boss names and loot value tracking.",
   } },
+  { "3.10.4", title = "Tour, mug cheers & polish", {
+    "Interactive 14-step War Table tour with Back and checklists.",
+    "Try sample buttons and mug animations safely with Replay.",
+    "Bigger, slower mug clinks with louder Raise back cheers.",
+    "Silent twin-mug clink on Cheers! replies; clean send launch.",
+    "Mug offer and arrival cards wait 30 seconds before closing.",
+    "Compact default War Table and Who Rolled What sizes on reset.",
+    "Bigger Rolls hover area, tighter resize grip and cursor fix.",
+    "Grudge-in-sight avoids overlapping Who Rolled What.",
+    "Replays hide low-quality Greed rolls while keeping Need and Rare+.",
+  } },
 }
 
 local Older = ns.VersionOlder

@@ -45,6 +45,18 @@ B.HINT = "Drag to move this box"
 B.SIZE_HINT = "Ctrl + mouse wheel to resize"
 B.MIN, B.MAX, B.STEP = 0.7, 2.0, 0.1
 B.DEF_SCALE = 1.2
+-- 3.10.4 (Joe, 2026-12-21: "the default placement and reset sizes is not
+-- very good as a default"; his own sizes, a bit smaller): the War Table and
+-- Who Rolled What start (and reset) at these. Other boxes keep DEF_SCALE.
+B.DEFAULTS = {
+    WarpathHUD = { scale = 1.0 },
+    WarpathRollsHUD = { scale = 0.9 },
+}
+function B.DefScale(f)
+    local n = f and f.GetName and f:GetName()
+    local d = n and B.DEFAULTS[n]
+    return d and d.scale or B.DEF_SCALE
+end
 
 local db, gdb, cfg
 ns.OnBind(function() db, gdb, cfg = ns.db, ns.gdb, ns.cfg end)
@@ -156,8 +168,12 @@ function B.HUDMenu(owner, opts)
     end
     if opts.onCollapse then
         items[#items + 1] = { text = B.Collapsed(opts.ctx) and "Expand" or "Collapse", func = function()
-            B.SetCollapsed(opts.ctx, not B.Collapsed(opts.ctx))
+            local on = not B.Collapsed(opts.ctx)
+            B.SetCollapsed(opts.ctx, on)
             opts.onCollapse()
+            if opts.ctx == "world" and ns.Tour and ns.Tour.OnLayoutAction then
+                ns.Tour.OnLayoutAction(on and "collapse" or "uncollapse")
+            end
         end }
     end
     if opts.onHide then
@@ -201,11 +217,16 @@ function B.AttachChrome(f, opts)
     col:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
     col:SetAlpha(0)
     col:SetScript("OnClick", function()
-        B.SetCollapsed(opts.ctx, not B.Collapsed(opts.ctx))
+        local on = not B.Collapsed(opts.ctx)
+        B.SetCollapsed(opts.ctx, on)
         if opts.onCollapse then opts.onCollapse() end
+        if opts.ctx == "world" and ns.Tour and ns.Tour.OnLayoutAction then
+            ns.Tour.OnLayoutAction(on and "collapse" or "uncollapse")
+        end
     end)
     col:SetScript("OnEnter", function(self)
         f.chromeHover = true
+        if ResetCursor then pcall(ResetCursor) end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(B.Collapsed(opts.ctx) and "Expand" or "Collapse", 1, 1, 1)
         GameTooltip:Show()
@@ -234,6 +255,7 @@ function B.AttachChrome(f, opts)
     end)
     cls:SetScript("OnEnter", function(self)
         f.chromeHover = true
+        if ResetCursor then pcall(ResetCursor) end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Hide " .. (opts.label or "Overlay"), 1, 1, 1)
         GameTooltip:Show()
@@ -273,7 +295,7 @@ function B.AttachChrome(f, opts)
     fade:SetScript("OnUpdate", function(_, el)
         local hideInCombat = B.IsLocked() and InCombatLockdown and InCombatLockdown()
         local collapsed = opts.ctx and B.Collapsed(opts.ctx) or false
-        local want = (not hideInCombat and (f.sizing or f.chromeHover or (f.IsMouseOver and f:IsMouseOver()))) and 1 or 0
+        local want = (not hideInCombat and (f.tourChrome or f.sizing or f.chromeHover or (f.IsMouseOver and f:IsMouseOver()))) and 1 or 0
         local wantGrip = (not collapsed and not B.IsLocked()) and want or 0
         if grip then grip:EnableMouse(not collapsed and not B.IsLocked()) end
         if math.abs(alpha - want) < 0.01 then
@@ -303,8 +325,8 @@ end
 function B.AttachResizeGrip(f, opts)
     opts = opts or {}
     local grip = CreateFrame("Button", nil, f)
-    grip:SetSize(12, 12)
-    grip:SetPoint("BOTTOMRIGHT", -2, 2)
+    grip:SetSize(10, 10)
+    grip:SetPoint("BOTTOMRIGHT", -1, 1)
     grip:SetFrameLevel((f:GetFrameLevel() or 1) + 10)
     grip.tx = grip:CreateTexture(nil, "OVERLAY")
     grip.tx:SetAllPoints()
@@ -326,6 +348,7 @@ function B.AttachResizeGrip(f, opts)
             elseif d.scale then
                 B.SetSize(f, d.scale, true)
             end
+            if ns.Tour and ns.Tour.OnLayoutAction then ns.Tour.OnLayoutAction("resize") end
         end
         GameTooltip_Hide()
     end
@@ -410,6 +433,7 @@ function B.AttachResizeGrip(f, opts)
     grip:SetScript("OnHide", function() StopResize(false) end)
     grip:SetScript("OnEnter", function(self)
         if opts.onChromeHover then opts.onChromeHover(true) end
+        if ResetCursor then pcall(ResetCursor) end
         if opts.alwaysShow then self:SetAlpha(1) end
         if B.Locked(f) or (opts.ctx and B.Collapsed(opts.ctx)) then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -457,7 +481,7 @@ function B.Size(f)
     local n = Name(f)
     local s = n and Saved()[n]
     local k = type(s) == "table" and tonumber(s.scale) or nil
-    if not k then return B.DEF_SCALE end
+    if not k then return B.DefScale(f) end
     return math.max(B.MIN, math.min(B.MAX, k))
 end
 
@@ -643,6 +667,7 @@ function B.Relayout()
     if ns.Gesture and ns.Gesture.CounterRefresh then ns.Gesture.CounterRefresh() end
     if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
     if ns.HudRolls and ns.HudRolls.Relayout then ns.HudRolls.Relayout() end
+    if ns.GrudgeSight and ns.GrudgeSight.Redock then ns.GrudgeSight.Redock() end
 end
 
 -- Where a dropped box goes: snapped to a box, back in the column, or free.
@@ -674,7 +699,7 @@ function B.Drop(f)
     -- the box keeps its size & dims wherever it goes (3.10.2 / 3.10.3)
     local prev = Saved()[n]
     local size = B.Size(f)
-    if math.abs(size - B.DEF_SCALE) > 0.001 then
+    if math.abs(size - B.DefScale(f)) > 0.001 then
         spot = spot or {}
         spot.scale = size
     end
@@ -723,6 +748,7 @@ function B.DragStop(f)
     f.droppedAt = GetTime and GetTime() or 0
     B.Drop(f)
     if f.home then f.home = { f:GetPoint() } end   -- a mug block's countdown slides from here
+    if ns.Tour and ns.Tour.OnLayoutAction then ns.Tour.OnLayoutAction("move") end
 end
 
 -- A click that ends a drag isn't a click (the grudge in sight opens the
@@ -751,6 +777,7 @@ end
 function B.Hover(f)
     hovered = f
     WheelFor(f)
+    if ResetCursor then pcall(ResetCursor) end
 end
 function B.Unhover(f)
     if hovered == f then hovered = nil end
@@ -849,8 +876,8 @@ function B.SetSize(f, size, smooth)
             saved[n] = s
         end
     end
-    if math.abs(size - B.DEF_SCALE) < (smooth and 0.015 or 0.001) then
-        size = B.DEF_SCALE
+    if math.abs(size - B.DefScale(f)) < (smooth and 0.015 or 0.001) then
+        size = B.DefScale(f)
         if s then
             s.scale = nil
             if not (s.x or s.to or s.w or s.h) then saved[n] = nil end
@@ -873,7 +900,8 @@ end
 function B.Wheel(f, delta)
     if B.IsLocked() or not (IsControlKeyDown and IsControlKeyDown()) then return end
     local now = f == S.hud and (f:GetScale() or 1) or B.Size(f)
-    B.SetSize(f, now + (delta > 0 and B.STEP or -B.STEP))
+    local nextSize = B.SetSize(f, now + (delta > 0 and B.STEP or -B.STEP))
+    if nextSize and ns.Tour and ns.Tour.OnLayoutAction then ns.Tour.OnLayoutAction("rescale") end
 end
 
 -- The war table: sized like the boxes (Hud.lua calls this once it's made).
@@ -919,17 +947,69 @@ local function Offset(f)
 end
 
 -- After the refresh code has (re)placed a box: a slide goes on from there.
+-- Idempotent when called twice in a row on the already-offset point.
 function B.Placed(f)
     local s = f and f.slide
     if not s then return end
     local p, rel, rp, x, y = f:GetPoint(1)
     if not p then return end
+    if s.base and s.last and p == s.base[1] and rel == s.base[2] and rp == s.base[3]
+        and math.abs((x or 0) - s.last) < 0.01 and math.abs((y or 0) - (s.base[5] or 0)) < 0.01 then
+        return
+    end
     s.base = { p, rel, rp, x, y }
     Offset(f)
 end
 
 -- How far a box stands off its place now (its own units; 0 when still).
 function B.SlideDx(f) return f and f.slide and f.slide.dx or 0 end
+
+-- The box's resting screen rect (where it ends up, immune to mid-slide
+-- clamping or stale GetLeft/GetRight on the frame that just called SetPoint).
+function B.BaseRect(f)
+    if not f then return nil end
+    local k = B.K(f)
+    local s = f.slide
+    if s and s.base and f.GetWidth and f.GetHeight then
+        local p, rel, rp, x, y = s.base[1], s.base[2], s.base[3], s.base[4] or 0, s.base[5] or 0
+        local w, h = (f:GetWidth() or 0) * k, (f:GetHeight() or 0) * k
+        local rx, ry
+        if rel == UIParent then
+            local uw, uh = (UIParent:GetWidth() or 1920), (UIParent:GetHeight() or 768)
+            if rp == "TOPLEFT" then rx, ry = 0, uh
+            elseif rp == "TOPRIGHT" then rx, ry = uw, uh
+            elseif rp == "BOTTOMLEFT" then rx, ry = 0, 0
+            elseif rp == "BOTTOMRIGHT" then rx, ry = uw, 0
+            elseif rp == "CENTER" then rx, ry = uw / 2, uh / 2
+            end
+        elseif rel and rel.GetLeft then
+            local pr = B.BaseRect(rel)
+            if pr then
+                if rp == "TOPLEFT" then rx, ry = pr[1], pr[2]
+                elseif rp == "TOPRIGHT" then rx, ry = pr[3], pr[2]
+                elseif rp == "BOTTOMLEFT" then rx, ry = pr[1], pr[4]
+                elseif rp == "BOTTOMRIGHT" then rx, ry = pr[3], pr[4]
+                end
+            end
+        end
+        if rx and ry then
+            local ax, ay = rx + x * k, ry + y * k
+            local l, t
+            if p == "TOPLEFT" then l, t = ax, ay
+            elseif p == "TOPRIGHT" then l, t = ax - w, ay
+            elseif p == "BOTTOMLEFT" then l, t = ax, ay + h
+            elseif p == "BOTTOMRIGHT" then l, t = ax - w, ay + h
+            end
+            if l and t then return { l, t, l + w, t - h } end
+        end
+    end
+    local r = B.Rect(f)
+    if r and s and s.dx and s.dx ~= 0 then
+        local dx = s.dx * k
+        r = { r[1] - dx, r[2], r[3] - dx, r[4] }
+    end
+    return r
+end
 
 local function Done(f, out)
     local s = f.slide
@@ -953,7 +1033,7 @@ function B.SlideStep(el)
         else
             -- placed again since the last step (a refresh): go on from the new place
             local p, rel, rp, x = f:GetPoint(1)
-            if s.base and (rel ~= s.base[2] or p ~= s.base[1] or x ~= s.last) then B.Placed(f) end
+            if s.base and (rel ~= s.base[2] or p ~= s.base[1] or math.abs((x or 0) - (s.last or 0)) > 0.01) then B.Placed(f) end
             s.t = s.t + el
             local u = math.min(1, s.t / B.SLIDE_T)
             if s.dir == "in" then
@@ -1022,18 +1102,27 @@ function B.Unslide(f, show)
     f:SetShown(show and true or false)
 end
 
--- /warpath table reset: every box back in the column at its own size, and
--- the war table at its own size where it is.
+-- /warpath table reset: every box back in the column at its default size, and
+-- the war table back at its default spot and size.
 function B.Reset()
-    if db then db.hudBoxes = {} end
+    if db then
+        db.hudBoxes = {}
+        db.hud = nil
+    end
     for _, n in ipairs(order) do
         local f = reg[n].f
-        f:SetScale(B.DEF_SCALE)
+        f:SetScale(B.DefScale(f))
         RefreshBackdrop(f)
         if f.ResetDims then pcall(f.ResetDims, f) end
     end
     if S.hud then
-        if math.abs((S.hud:GetScale() or 1) - B.DEF_SCALE) > 0.001 then SizeTable(S.hud, B.DEF_SCALE) end
+        local def = B.DefScale(S.hud)
+        if S.hud.ResetPos then
+            if math.abs((S.hud:GetScale() or 1) - def) > 0.001 then S.hud:SetScale(def) end
+            pcall(S.hud.ResetPos, S.hud)
+        elseif math.abs((S.hud:GetScale() or 1) - def) > 0.001 then
+            SizeTable(S.hud, def)
+        end
         RefreshBackdrop(S.hud)
         if S.hud.ResetDims then pcall(S.hud.ResetDims, S.hud) end
     end

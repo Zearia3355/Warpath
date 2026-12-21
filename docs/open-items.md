@@ -1,8 +1,17 @@
 # Warpath open items
 
-## 3.10.3 "Overhauled HUD & mugs": built on `release-3.10.3`, ready to tag and publish
+## 3.10.4 "Tour, mug cheers & polish": ready to tag and publish
 
-What it is: `docs/design/hud-and-mugs-revamp.md` and `docs/how-it-works.md` (War table, Raise a mug). Iterated through `3.10.3-test1`–`test8` with in-dungeon playtesting and feedback; probes (`BgProbe`, `DeedProbe`, `MendProbe`) stripped.
+What it is: iterated through `3.10.4-test1`–`test5` on top of `3.10.3` (`74ca703`). Interactive 14-step War Table tour (`Tour.lua`) with Back button and action prerequisites, enlarged/slowed MUG animations with Two-Mug Cheers Clink on Raise back, Twin-Mug Cheers Clink on `"Cheers!"` arrival, clean Send-Out launch, 30 s MUG timeouts, compact War Table / Who Rolled What reset defaults, `Rolls` hover / resize grip / cursor / Grudge button fixes, Grudge-in-sight avoidance of Who Rolled What, and replay filtering of low-quality Greed rolls (saving `q` on roll deeds). Zero `db.v` bump; wire-compatible with 3.10.2–3.10.3.
+
+To watch live once released:
+- Interactive `/warpath tour` on fresh or locked/collapsed HUD setups: verify every checklist gate, `Back`, `Replay`, sample target preview, and restore of locked/collapsed state on finish/pause.
+- Live Raise back and `"Cheers!"` reply volume and feel in a group/raid (layered Master clink sound on Raise back; silent twin-mug arrival).
+- Replays on a dungeon run containing Forever `|cnIQ...` Greed rolls vs Need / Rare+ / worn gear drops.
+
+## 3.10.3 "Overhauled HUD & mugs": released 2026-12-21
+
+Tag `3.10.3` on `main` (`74ca703`); CI run `50742070026` succeeded (GitHub Release + CurseForge publish). What it is: `docs/design/hud-and-mugs-revamp.md` and `docs/how-it-works.md` (War table, Raise a mug). Iterated through `3.10.3-test1`–`test8` with in-dungeon playtesting and feedback; probes (`BgProbe`, `DeedProbe`, `MendProbe`) stripped.
 
 To watch live once released:
 - Raid Overlay (`WarpathRaidHUD`) in a live raid night: active boss pull timer, amber border, pull counter, raid Pass-row folding in the Loot Roll Tracker, and silent `+N` combat mug queue flushing 1.5 s after boss kills/wipes.

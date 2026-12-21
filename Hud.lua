@@ -9,7 +9,7 @@ ns.OnBind(function()
     db, gdb, cfg, faction, foe, myName, myFull = ns.db, ns.gdb, ns.cfg, ns.faction, ns.foe, ns.myName, ns.myFull
 end)
 
-local UpdateHUD
+local UpdateHUD, gbtn
 
 -- 3.10.2: boxes can be sized (HudBoxes.lua), so edges are compared in
 -- screen units: a box's own units times its size
@@ -22,13 +22,17 @@ local function Bottom(f) local v = f:GetBottom() return v and v * K(f) end
 ---------------------------------------------------------------------------
 
 local HUD_W, HUD_H = 240, 182
+-- 3.10.4 (Joe, 2026-12-21): the size and place it starts at and resets to,
+-- from his own War Table (HUD_W/HUD_H stay the layout's reference frame)
+local HUD_DEF_W, HUD_DEF_H = 211, 195
+local HUD_DEF_X, HUD_DEF_Y = 52, -190
 local HUD_MIN_W, HUD_MAX_W = 200, 340
 local HUD_MIN_H, HUD_MAX_H = 168, 320
 local HUD_COL_W, HUD_COL_H = 260, 30
 
 local function CreateHUD()
     S.hud = CreateFrame("Frame", "WarpathHUD", UIParent, "BackdropTemplate")
-    S.hud:SetSize(HUD_W, HUD_H) -- 3.10 concept A4: campaign rows, then all-time rows
+    S.hud:SetSize(HUD_DEF_W, HUD_DEF_H) -- 3.10 concept A4: campaign rows, then all-time rows
     S.hud:SetBackdrop({
         bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -41,7 +45,7 @@ local function CreateHUD()
     -- 3.10.2: the size you gave it (Ctrl + wheel, HudBoxes.lua) before its
     -- place, which is saved in its own units
     if ns.Boxes then ns.Boxes.Table(S.hud) end
-    S.hud:SetPoint(pos and pos[1] or "TOPLEFT", UIParent, pos and pos[1] or "TOPLEFT", pos and pos[2] or 20, pos and pos[3] or -180)
+    S.hud:SetPoint(pos and pos[1] or "TOPLEFT", UIParent, pos and pos[1] or "TOPLEFT", pos and pos[2] or HUD_DEF_X, pos and pos[3] or HUD_DEF_Y)
 
     S.hud:SetMovable(true)
     S.hud:SetClampedToScreen(true)
@@ -59,6 +63,7 @@ local function CreateHUD()
         self.droppedAt = GetTime and GetTime() or 0
         local point, _, _, x, y = self:GetPoint()
         db.hud = { point, x, y }
+        if ns.Tour and ns.Tour.OnLayoutAction then ns.Tour.OnLayoutAction("move") end
     end)
     local function TableMenu(owner)
         if ns.Boxes and ns.Boxes.HUDMenu then
@@ -81,6 +86,7 @@ local function CreateHUD()
     S.hud.OpenMenu = TableMenu
     S.hud:SetScript("OnMouseUp", function(self, button)
         if self.dragging or (ns.Boxes and ns.Boxes.JustDropped and ns.Boxes.JustDropped(self)) then return end
+        if ns.Tour and ns.Tour.OnHudClick then ns.Tour.OnHudClick(button) end
         if button == "RightButton" then
             GameTooltip:Hide()
             TableMenu(self)
@@ -97,6 +103,7 @@ local function CreateHUD()
         end
         GameTooltip:AddLine("Right-click: menu", 1, 1, 1)
         GameTooltip:AddLine("/warpath help for everything else", 0.8, 0.8, 0.8)
+        if ns.Tour and ns.Tour.TooltipHint then ns.Tour.TooltipHint("hud") end
         GameTooltip:Show()
     end)
     S.hud:HookScript("OnLeave", GameTooltip_Hide)
@@ -132,7 +139,7 @@ local function CreateHUD()
     S.hud.compactRollBtn:Hide()
 
     local Y = { -32, -48, -64, -90, -106, -122, -138 }
-    local W = { HUD_W - 60, HUD_W - 24, HUD_W - 24, HUD_W - 74, HUD_W - 24, HUD_W - 50, HUD_W - 50 }
+    local W = { HUD_W - 60, HUD_W - 24, HUD_W - 24, HUD_W - 74, HUD_W - 24, HUD_W - 52, HUD_W - 52 }
     S.hud.rows = {}
     for i = 1, 7 do
         local fs = S.hud:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -165,6 +172,7 @@ local function CreateHUD()
         end)
         row:SetScript("OnMouseUp", function(_, button)
             if S.hud.dragging or (ns.Boxes and ns.Boxes.JustDropped and ns.Boxes.JustDropped(S.hud)) then return end
+            if ns.Tour and ns.Tour.OnHudClick then ns.Tour.OnHudClick(button) end
             if button == "RightButton" then
                 GameTooltip:Hide()
                 TableMenu(S.hud)
@@ -173,10 +181,10 @@ local function CreateHUD()
             end
         end)
         row:HookScript("OnEnter", function()
-            if ns.Boxes and ns.Boxes.Enter then ns.Boxes.Enter(S.hud) end
+            if ns.Boxes and ns.Boxes.Hover then ns.Boxes.Hover(S.hud) end
         end)
         row:HookScript("OnLeave", function()
-            if ns.Boxes and ns.Boxes.Leave then ns.Boxes.Leave(S.hud) end
+            if ns.Boxes and ns.Boxes.Unhover then ns.Boxes.Unhover(S.hud) end
         end)
     end
     -- the campaign rows answer the mouse: what a campaign is; click opens Chronicle
@@ -196,7 +204,10 @@ local function CreateHUD()
     local zr = CreateFrame("Frame", nil, S.hud)
     zr:SetPoint("TOPLEFT", 8, -88)
     zr:SetSize(HUD_W - 16, 32)
-    zr:SetScript("OnEnter", function(self) ns.ZoneShareTip(self) end)
+    zr:SetScript("OnEnter", function(self)
+        if ns.Tour and ns.Tour.OnInteract then ns.Tour.OnInteract("zone") end
+        ns.ZoneShareTip(self)
+    end)
     zr:SetScript("OnLeave", GameTooltip_Hide)
     WireRow(zr, function()
         if IsShiftKeyDown and IsShiftKeyDown() then
@@ -260,28 +271,28 @@ local function CreateHUD()
     -- Open-world Loot & Rolls row (same UX as Dungeon/Raid HUDs)
     local rule2 = S.hud:CreateTexture(nil, "ARTWORK")
     rule2:SetColorTexture(1, 0.82, 0, 0.22)
-    rule2:SetPoint("TOPLEFT", 12, -153)
+    rule2:SetPoint("TOPLEFT", 12, -(HUD_H - 31))
     rule2:SetSize(HUD_W - 24, 1)
     if ns.Boxes and ns.Boxes.CrispLine then ns.Boxes.CrispLine(rule2) end
     S.hud.rule2 = rule2
 
     local lootText = S.hud:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    lootText:SetPoint("TOPLEFT", 12, -160)
-    lootText:SetWidth(math.floor((HUD_W - 24) * 0.48))
+    lootText:SetPoint("TOPLEFT", 12, -(HUD_H - 24))
+    lootText:SetWidth(math.floor((HUD_W - 26) * 0.48))
     lootText:SetJustifyH("LEFT")
     lootText:SetWordWrap(false)
     S.hud.lootText = lootText
 
     local rollText = S.hud:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    rollText:SetPoint("TOPRIGHT", -12, -160)
-    rollText:SetWidth(math.floor((HUD_W - 24) * 0.52))
+    rollText:SetPoint("TOPRIGHT", -14, -(HUD_H - 24))
+    rollText:SetWidth(math.floor((HUD_W - 26) * 0.52))
     rollText:SetJustifyH("RIGHT")
     rollText:SetWordWrap(false)
     S.hud.rollText = rollText
 
     local lr = CreateFrame("Frame", nil, S.hud)
-    lr:SetPoint("TOPLEFT", 8, -158)
-    lr:SetSize(math.floor((HUD_W - 16) * 0.48), 16)
+    lr:SetPoint("TOPLEFT", 8, -(HUD_H - 30))
+    lr:SetSize(math.floor((HUD_W - 20) * 0.48), 24)
     lr:SetScript("OnEnter", function(self)
         local live = ns.Deeds and ns.Deeds.WorldLive and ns.Deeds.WorldLive()
         if not live then return end
@@ -313,12 +324,14 @@ local function CreateHUD()
         if ns.HudRolls and ns.HudRolls.HideTip then ns.HudRolls.HideTip() end
     end
     local function ToggleWorldRolls()
+        local wasOpen = ns.HudRolls and ns.HudRolls.IsShown and ns.HudRolls.IsShown()
         if ns.HudRolls and ns.HudRolls.Toggle then ns.HudRolls.Toggle() end
+        if ns.Tour and ns.Tour.OnInteract then ns.Tour.OnInteract("lootrolls", not wasOpen) end
     end
 
     local rr = CreateFrame("Frame", nil, S.hud)
-    rr:SetPoint("TOPRIGHT", -8, -158)
-    rr:SetSize(math.ceil((HUD_W - 16) * 0.52), 16)
+    rr:SetPoint("TOPRIGHT", -10, -(HUD_H - 30))
+    rr:SetSize(math.ceil((HUD_W - 20) * 0.52), 24)
     rr:SetScript("OnEnter", ShowWorldRollsTip)
     rr:SetScript("OnLeave", HideWorldRollsTip)
     WireRow(rr, ToggleWorldRolls)
@@ -339,11 +352,11 @@ local function CreateHUD()
     end
     ns.CreateGrudgeButton(S.hud)
     local function ApplyWarTableDims(w, h)
-        w = math.max(HUD_MIN_W, math.min(HUD_MAX_W, math.floor((w or S.hud.curW or HUD_W) + 0.5)))
-        h = math.max(HUD_MIN_H, math.min(HUD_MAX_H, math.floor((h or S.hud.curH or HUD_H) + 0.5)))
+        w = math.max(HUD_MIN_W, math.min(HUD_MAX_W, math.floor((w or S.hud.curW or HUD_DEF_W) + 0.5)))
+        h = math.max(HUD_MIN_H, math.min(HUD_MAX_H, math.floor((h or S.hud.curH or HUD_DEF_H) + 0.5)))
         S.hud.curW, S.hud.curH = w, h
         local collapsed = ns.Boxes and ns.Boxes.Collapsed and ns.Boxes.Collapsed("world") or false
-        local ws = { w - 60, w - 24, w - 24, w - 74, w - 24, w - 50, w - 50 }
+        local ws = { w - 60, w - 24, w - 24, w - 74, w - 24, w - 52, w - 52 }
         for i = 1, 7 do
             if S.hud.rows[i] then S.hud.rows[i]:SetWidth(math.max(60, ws[i])) end
         end
@@ -351,11 +364,11 @@ local function CreateHUD()
         if S.hud.rule2 then S.hud.rule2:SetWidth(w - 24) end
         if S.hud.campRow then S.hud.campRow:SetWidth(w - 16) end
         if S.hud.zoneRow then S.hud.zoneRow:SetWidth(w - 16) end
-        if S.hud.nearRow then S.hud.nearRow:SetWidth(w - 44) end
-        if S.hud.lootText then S.hud.lootText:SetWidth(math.max(60, math.floor((w - 24) * 0.48))) end
-        if S.hud.rollText then S.hud.rollText:SetWidth(math.max(60, math.ceil((w - 24) * 0.52))) end
-        if S.hud.lootRow then S.hud.lootRow:SetWidth(math.max(60, math.floor((w - 16) * 0.48))) end
-        if S.hud.rollRow then S.hud.rollRow:SetWidth(math.max(60, math.ceil((w - 16) * 0.52))) end
+        if S.hud.nearRow then S.hud.nearRow:SetWidth(w - 46) end
+        if S.hud.lootText then S.hud.lootText:SetWidth(math.max(60, math.floor((w - 26) * 0.48))) end
+        if S.hud.rollText then S.hud.rollText:SetWidth(math.max(60, math.ceil((w - 26) * 0.52))) end
+        if S.hud.lootRow then S.hud.lootRow:SetWidth(math.max(60, math.floor((w - 20) * 0.48))) end
+        if S.hud.rollRow then S.hud.rollRow:SetWidth(math.max(60, math.ceil((w - 20) * 0.52))) end
         if not collapsed then
             local extra = h - HUD_H
             local function YAt(base, frac) return math.floor(base - extra * frac + 0.5) end
@@ -369,8 +382,8 @@ local function CreateHUD()
                 YAt(-138, 0.85),
             }
             local ruleY = YAt(-82, 0.36)
-            local rule2Y = -(h - 29)
-            local lootY = -(h - 22)
+            local rule2Y = -(h - 31)
+            local lootY = -(h - 24)
             for i = 1, 7 do
                 if S.hud.rows[i] then
                     S.hud.rows[i]:ClearAllPoints()
@@ -391,7 +404,7 @@ local function CreateHUD()
             end
             if S.hud.rollText then
                 S.hud.rollText:ClearAllPoints()
-                S.hud.rollText:SetPoint("TOPRIGHT", -12, lootY)
+                S.hud.rollText:SetPoint("TOPRIGHT", -14, lootY)
             end
             if S.hud.campRow then
                 S.hud.campRow:ClearAllPoints()
@@ -409,11 +422,13 @@ local function CreateHUD()
             end
             if S.hud.lootRow then
                 S.hud.lootRow:ClearAllPoints()
-                S.hud.lootRow:SetPoint("TOPLEFT", 8, lootY + 2)
+                S.hud.lootRow:SetPoint("TOPLEFT", 8, rule2Y - 1)
+                S.hud.lootRow:SetHeight(24)
             end
             if S.hud.rollRow then
                 S.hud.rollRow:ClearAllPoints()
-                S.hud.rollRow:SetPoint("TOPRIGHT", -8, lootY + 2)
+                S.hud.rollRow:SetPoint("TOPRIGHT", -10, rule2Y - 1)
+                S.hud.rollRow:SetHeight(24)
             end
             if S.hud.stand then
                 for i, t in ipairs(S.hud.stand) do
@@ -421,9 +436,11 @@ local function CreateHUD()
                     t:SetPoint("TOPRIGHT", -12 - (3 - i) * 14, ys[4] - 4)
                 end
             end
-            if gbtn then
-                gbtn:ClearAllPoints()
-                gbtn:SetPoint("TOPRIGHT", -9, ys[6])
+            local gb = S.hud.grudgeBtn or gbtn
+            if gb then
+                local gbtnY = math.max(math.floor((ys[6] + ys[7] - 11) / 2 + 12 + 0.5), rule2Y + 27)
+                gb:ClearAllPoints()
+                gb:SetPoint("TOPRIGHT", -12, gbtnY)
             end
         end
         if ns.SightRefresh then ns.SightRefresh() end
@@ -433,8 +450,14 @@ local function CreateHUD()
     end
     S.hud.ApplyDims = ApplyWarTableDims
     S.hud.ResetDims = function()
-        S.hud:SetSize(HUD_W, HUD_H)
-        ApplyWarTableDims(HUD_W, HUD_H)
+        S.hud:SetSize(HUD_DEF_W, HUD_DEF_H)
+        ApplyWarTableDims(HUD_DEF_W, HUD_DEF_H)
+    end
+    S.hud.ResetPos = function()
+        if db then db.hud = nil end
+        S.hud:ClearAllPoints()
+        S.hud:SetPoint("TOPLEFT", UIParent, "TOPLEFT", HUD_DEF_X, HUD_DEF_Y)
+        if S.hud.SetUserPlaced then S.hud:SetUserPlaced(false) end
     end
     if ns.Boxes and ns.Boxes.AttachChrome then
         ns.Boxes.AttachChrome(S.hud, {
@@ -451,8 +474,10 @@ local function CreateHUD()
     if ns.Boxes and ns.Boxes.Dims then
         local sw, sh = ns.Boxes.Dims(S.hud)
         if sw or sh then
-            S.hud:SetSize(sw or HUD_W, sh or HUD_H)
+            S.hud:SetSize(sw or HUD_DEF_W, sh or HUD_DEF_H)
             ApplyWarTableDims(sw, sh)
+        else
+            ApplyWarTableDims(HUD_DEF_W, HUD_DEF_H)
         end
     end
     local function Counter() if ns.Gesture and ns.Gesture.CounterRefresh then ns.Gesture.CounterRefresh() end end
@@ -467,7 +492,7 @@ end
 -- opens the chronicle's Grudges tab.
 ---------------------------------------------------------------------------
 
-local gbtn
+-- gbtn is forward-declared at the top of this file so ApplyWarTableDims sees it.
 
 -- What a click would do now: "add" | "forgive" | "offer" | nil, full, short.
 local function GrudgeAction()
@@ -572,12 +597,35 @@ local function CreateOffer(hud)
         row:Hide()
         f.rows[i] = row
     end
-    local function Answer(label, w, point, x, fn)
+    local function Answer(label, w, point, x, fn, sampleKind)
         local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
         b:SetSize(w, 20)
         b:SetPoint(point, x, 9)
         b:SetText(label)
-        b:SetScript("OnClick", function() if f.offer and not f.offer.sample then fn(f.offer) end end)   -- a tour sample: inert
+        b:SetScript("OnClick", function()
+            if not f.offer then return end
+            if f.offer.sample then
+                if f.sampleDone then return end
+                f.sampleDone = true
+                if f.hold then f.hold:Disable() end
+                if f.letgo then f.letgo:Disable() end
+                if sampleKind == "hold" then
+                    f.what:SetText("|cffff4030Grudge held!|r")
+                    f:SetBackdropBorderColor(0.95, 0.25, 0.15, 1)
+                else
+                    f.what:SetText("Let go.")
+                end
+                if ns.Tour and ns.Tour.OnSampleAction then ns.Tour.OnSampleAction("offer", sampleKind) end
+                local delay = sampleKind == "hold" and 0.7 or 0.45
+                C_Timer.After(delay, function()
+                    if f.sampleDone and f.offer and f.offer.sample then
+                        if ns.Boxes then ns.Boxes.Slide(f, false) else f:Hide() end
+                    end
+                end)
+                return
+            end
+            fn(f.offer)
+        end)
         return b
     end
     -- Hold: every ticked one; the unticked are let go, so the panel is answered.
@@ -586,11 +634,11 @@ local function CreateOffer(hud)
         for _, o in ipairs(group) do
             if ticked[o.full] ~= false then ns.Grudge.Add(o.full, o.class) else ns.Grudge.Decline(o.full) end
         end
-    end)
+    end, "hold")
     f.letgo = Answer("Let it go", 74, "BOTTOMRIGHT", -10, function()
         local group = f.group
         for _, o in ipairs(group) do ns.Grudge.Decline(o.full) end
-    end)
+    end, "letgo")
     -- the Hold button counts what's ticked
     function f.Count()
         if not f.several then return end
@@ -599,7 +647,17 @@ local function CreateOffer(hud)
         f.hold:SetText(n == 0 and "Hold none" or ("Hold " .. n .. (n == 1 and " grudge" or " grudges")))
         f.hold:SetEnabled(n > 0)
     end
-    f:SetScript("OnClick", function(self) if not (self.offer and self.offer.sample) then ns.Chronicle.Open(false, "grudges") end end)
+    f:SetScript("OnClick", function(self)
+        if self.offer and self.offer.sample then
+            if self.sampleDone then return end
+            self:SetBackdropBorderColor(1, 0.92, 0.45, 1)
+            C_Timer.After(0.25, function()
+                if not self.sampleDone then self:SetBackdropBorderColor(1, 0.82, 0, 0.9) end
+            end)
+            return
+        end
+        ns.Chronicle.Open(false, "grudges")
+    end)
     f:SetScript("OnEnter", function(self)
         local o = self.offer
         if not o then return end
@@ -647,11 +705,18 @@ function OfferRefresh()
     -- 3.10.2: the tour shows a SAMPLE offer (Tour.lua), real offers wait under it
     local list = (ns.Tour and ns.Tour.Sample("offer")) or ns.Grudge.Offers()
     local o = not S.inInstance and list[1] or nil
+    if o and o.sample and f.sampleDone then return end
     if not o or not f.offer or o.g ~= f.offer.g or (not o.g and o.full ~= f.offer.full) then f.ticked = {} end
+    f.sampleDone = nil
+    if f.hold then f.hold:Enable() end
+    if f.letgo then f.letgo:Enable() end
+    f:SetBackdropBorderColor(1, 0.82, 0, 0.9)
     f.offer = o
-    -- 3.10.2: it slides in and out (HudBoxes.lua); an update while it's up doesn't
-    if ns.Boxes then ns.Boxes.Slide(f, o ~= nil) else f:SetShown(o ~= nil) end
-    if not o then f.group = {} return end
+    if not o then
+        f.group = {}
+        if ns.Boxes then ns.Boxes.Slide(f, false) else f:Hide() end
+        return
+    end
     f.group = ns.Grudge.Together(o, list)
     -- those of the same death you already hold a grudge against
     local held = {}
@@ -679,7 +744,12 @@ function OfferRefresh()
             f:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -3 / K(f))
         end
     end
-    if ns.Boxes then ns.Boxes.Placed(f) end
+    -- 3.10.2: place FIRST, then slide in/keep sliding (avoids spawning at stale/unplaced coords)
+    if ns.Boxes then
+        if f.slide and f.slide.dir == "in" then ns.Boxes.Placed(f) else ns.Boxes.Slide(f, true) end
+    else
+        f:Show()
+    end
     -- 3.10.2: a new offer says so in the middle too (Overlay.Cue); the box stays the place to answer
     local key = o.g or (o.full .. ":" .. tostring(o.t))
     if key ~= f.cued then
@@ -796,7 +866,29 @@ local function CreateAllyAsk()
         b:SetText(label)
         b:SetScript("OnClick", function()
             local p = f.p
-            if not p or p.sample then return end   -- a tour sample: inert
+            if not p then return end
+            if p.sample then
+                if f.sampleDone then return end
+                f.sampleDone = true
+                if f.accept then f.accept:Disable() end
+                if f.decline then f.decline:Disable() end
+                if fn == "Accept" then
+                    f.what:SetText("|cff40ff60Now allies!|r")
+                    f:SetBackdropBorderColor(0.3, 0.9, 0.45, 1)
+                else
+                    f.what:SetText("Declined.")
+                end
+                if ns.Tour and ns.Tour.OnSampleAction then
+                    ns.Tour.OnSampleAction("ally", fn == "Accept" and "accepted" or "declined")
+                end
+                local delay = fn == "Accept" and 0.7 or 0.45
+                C_Timer.After(delay, function()
+                    if f.sampleDone and f.p and f.p.sample then
+                        if ns.Boxes then ns.Boxes.Slide(f, false) else f:Hide() end
+                    end
+                end)
+                return
+            end
             local name = ns.Allies.NameOf(p)
             ns.Allies[fn](p)
             if name then Print(name .. (fn == "Accept" and " is your ally now." or " was declined. They aren't told.")) end
@@ -805,7 +897,17 @@ local function CreateAllyAsk()
     end
     f.accept = Answer("Accept", 112, "BOTTOMLEFT", 10, "Accept")
     f.decline = Answer("Decline", 74, "BOTTOMRIGHT", -10, "Decline")
-    f:SetScript("OnClick", function(self) if not (self.p and self.p.sample) then ns.Allies.Open() end end)
+    f:SetScript("OnClick", function(self)
+        if self.p and self.p.sample then
+            if self.sampleDone then return end
+            self:SetBackdropBorderColor(1, 0.92, 0.45, 1)
+            C_Timer.After(0.25, function()
+                if not self.sampleDone then self:SetBackdropBorderColor(1, 0.82, 0, 0.9) end
+            end)
+            return
+        end
+        ns.Allies.Open()
+    end)
     f:SetScript("OnEnter", function(self)
         local p = self.p
         if not p then return end
@@ -828,13 +930,21 @@ local function AllyAskRefresh()
     local list = Asking()
     local busy = S.inInstance or (InCombatLockdown and InCombatLockdown())
     local p = not busy and list[1] or nil
+    if p and p.sample and f.sampleDone then return end
+    f.sampleDone = nil
+    f.what:SetText("asks to be your ally")
+    if f.accept then f.accept:Enable() end
+    if f.decline then f.decline:Enable() end
+    f:SetBackdropBorderColor(1, 0.82, 0, 0.9)
     f.p = p
-    if ns.Boxes then ns.Boxes.Slide(f, p ~= nil) else f:SetShown(p ~= nil) end
-    if not p then return end
+    if not p then
+        if ns.Boxes then ns.Boxes.Slide(f, false) else f:Hide() end
+        return
+    end
     -- under the grudge offer when it shows, else under the table; over them when there's no room
     if not (ns.Boxes and ns.Boxes.Place(f)) then
         local anchor = (ns.ActiveHUD and ns.ActiveHUD()) or S.hud
-        local inCol = offerBox and offerBox:IsShown() and (not ns.Boxes or ns.Boxes.Joined(offerBox))
+        local inCol = offerBox and offerBox:IsShown() and offerBox.phase ~= "out" and (not ns.Boxes or ns.Boxes.Joined(offerBox))
         local above = inCol and offerBox or anchor
         local bottom = above and Bottom(above)
         f:ClearAllPoints()
@@ -845,7 +955,11 @@ local function AllyAskRefresh()
             f:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -3 / K(f))
         end
     end
-    if ns.Boxes then ns.Boxes.Placed(f) end
+    if ns.Boxes then
+        if f.slide and f.slide.dir == "in" then ns.Boxes.Placed(f) else ns.Boxes.Slide(f, true) end
+    else
+        f:Show()
+    end
     local c = p.chars[p.main]
     if not c then for _, x in pairs(p.chars) do c = x break end end
     c = c or {}
@@ -921,7 +1035,7 @@ local function Detect(skip)
     local sample = ns.Tour and ns.Tour.Sample("nearby")   -- 3.10.2: the tour's SAMPLE names
     if sample then
         local out = {}
-        for full, f in pairs(sample) do out[full] = { short = f.short, class = f.class, lv = f.lv, via = "plate" } end
+        for full, f in pairs(sample) do out[full] = { short = f.short, class = f.class, lv = f.lv, via = "plate", sample = true } end
         return out, {}
     end
     local found, dead = {}, {}
@@ -974,11 +1088,12 @@ end
 local function Arrange(found, dead)
     local now = GetTime()
     dead = dead or {}
+    local inSample = (ns.Tour and ns.Tour.Sample("nearby")) ~= nil
     for full in pairs(live) do
-        if dead[full] then
+        local l = live[full]
+        if dead[full] or (l.sample and not inSample) then
             live[full] = nil
         elseif not found[full] then
-            local l = live[full]
             l.inView = false
             if now - (l.seenAt or now) >= GRACE then live[full] = nil end
         end
@@ -988,10 +1103,10 @@ local function Arrange(found, dead)
         if not l then
             liveSeq = liveSeq + 1
             live[full] = { full = full, short = f.short, class = f.class, lv = f.lv,
-                at = liveSeq, seenAt = now, inView = true, via = f.via }
+                at = liveSeq, seenAt = now, inView = true, via = f.via, sample = f.sample }
         else
             l.class, l.lv = f.class or l.class, f.lv or l.lv
-            l.seenAt, l.inView, l.via = now, true, f.via
+            l.seenAt, l.inView, l.via, l.sample = now, true, f.via, f.sample
         end
     end
     local locked = Locked()
@@ -1091,7 +1206,9 @@ local function SeenTip(owner, row)
         GameTooltip:AddLine(text .. (what ~= "" and ("  " .. GREY .. what .. "|r") or ""), 1, 1, 1)
     end
     if row then
-        if armed[row] and armed[row] == slots[row] then
+        if f.sample and slots[row] then
+            GameTooltip:AddLine("Click to target " .. ns.DisplayName(slots[row]) .. " (sample)", 0.63, 0.63, 0.63)
+        elseif armed[row] and armed[row] == slots[row] then
             GameTooltip:AddLine("Click to target " .. ns.DisplayName(slots[row]), 0.63, 0.63, 0.63)
         elseif slots[row] then
             GameTooltip:AddLine("You can click to target once this fight ends", 0.63, 0.63, 0.63)
@@ -1124,12 +1241,53 @@ local function RowButton(i)
     return b
 end
 
+-- Lightweight non-secure clickable rows used only during the tour sample so
+-- clicking a fake enemy shows the sample target frame without running /targetexact.
+local function SampleRowButton(i)
+    local f = seenBox
+    f.sampleBtn = f.sampleBtn or {}
+    if f.sampleBtn[i] then return f.sampleBtn[i] end
+    local b = CreateFrame("Button", "WarpathSightingsSample" .. i, f)
+    b:SetFrameLevel((f:GetFrameLevel() or 1) + 6)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetColorTexture(1, 0.82, 0, 0.14)
+    hl:SetAllPoints()
+    b:RegisterForClicks("LeftButtonUp")
+    b:SetScript("OnClick", function()
+        local full = f.sample and slots[i]
+        local info = full and live[full]
+        if full and info and ns.Tour and ns.Tour.ShowFakeTarget then
+            ns.Tour.ShowFakeTarget(full, info)
+        end
+    end)
+    b:SetScript("OnEnter", function(self) SeenTip(self, i) end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    b:Hide()
+    f.sampleBtn[i] = b
+    return b
+end
+
 -- Set and place every row's button for the block as it shows now. Out of
 -- combat only; the fight's end runs it again.
 local function SyncTargets()
     local f = seenBox
-    if not f or Locked() then return end
-    f.sample = (ns.Tour and ns.Tour.Sample("nearby")) and true or nil   -- a tour sample: no row targets anyone
+    if not f then return end
+    f.sample = (ns.Tour and ns.Tour.Sample("nearby")) and true or nil   -- a tour sample: no real /targetexact
+    local bw = (f.GetWidth and f:GetWidth()) or SEEN_W
+    for i = 1, SEEN_ROWS do
+        local sb = SampleRowButton(i)
+        if sb then
+            if f:IsShown() and f.sample and slots[i] then
+                sb:ClearAllPoints()
+                sb:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -26 - (i - 1) * 15)
+                sb:SetSize(math.max(20, bw - 12), 15)
+                sb:Show()
+            else
+                sb:Hide()
+            end
+        end
+    end
+    if Locked() then return end
     local k = (f:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
     local l, t = f:GetLeft(), f:GetTop()
     -- 3.10.2: while it slides, the buttons go where it's headed
@@ -1141,7 +1299,6 @@ local function SyncTargets()
             local m = "/targetexact " .. TargetName(live[full])
             if b:GetAttribute("macrotext") ~= m then b:SetAttribute("macrotext", m) end
             b:ClearAllPoints()
-            local bw = (f.GetWidth and f:GetWidth()) or SEEN_W
             b:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (l + 6) * k, (t - 26 - (i - 1) * 15) * k)
             b:SetSize((bw - 12) * k, 15 * k)
             b:Show()
@@ -1244,7 +1401,7 @@ local function ColumnBottom()
     local low, lowB = S.hud, Bottom(S.hud)
     local hudB = lowB
     for _, b in ipairs({ offerBox, askBox }) do
-        if b and b:IsShown() and (not ns.Boxes or ns.Boxes.Joined(b)) then
+        if b and b:IsShown() and b.phase ~= "out" and (not ns.Boxes or ns.Boxes.Joined(b)) then
             local top, bot = Top(b), Bottom(b)
             if top and bot and hudB and top <= hudB + 0.5 and (not lowB or bot < lowB) then low, lowB = b, bot end
         end
@@ -1327,8 +1484,8 @@ function SightRefresh(skip)
     Heat(f, heat)
     NearbyRow(n)
     Rising(list)
-    if ns.Boxes then ns.Boxes.Slide(f, n > 0) else f:SetShown(n > 0) end
     if n == 0 then
+        if ns.Boxes then ns.Boxes.Slide(f, false) else f:Hide() end
         SyncTargets()
         if GameTooltip:IsOwned(f) then GameTooltip:Hide() end
         return
@@ -1377,7 +1534,11 @@ function SightRefresh(skip)
             f:SetPoint("TOPLEFT", low, "BOTTOMLEFT", 0, 0)
         end
     end
-    if ns.Boxes then ns.Boxes.Placed(f) end
+    if ns.Boxes then
+        if f.slide and f.slide.dir == "in" then ns.Boxes.Placed(f) else ns.Boxes.Slide(f, true) end
+    else
+        f:Show()
+    end
     SyncTargets()
     -- the tooltip follows the list while it's open
     local owner = GameTooltip:IsShown() and GameTooltip:GetOwner()
@@ -1474,7 +1635,7 @@ function ns.CreateGrudgeButton(hud)
     CreateSightings()
     gbtn = CreateFrame("Button", nil, hud)
     gbtn:SetSize(24, 24)
-    gbtn:SetPoint("TOPRIGHT", -9, -122)
+    gbtn:SetPoint("TOPRIGHT", -12, -123)
     gbtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     local edge = gbtn:CreateTexture(nil, "BACKGROUND")
     edge:SetColorTexture(1, 0.82, 0, 0.6)
@@ -1491,6 +1652,7 @@ function ns.CreateGrudgeButton(hud)
     hl:SetColorTexture(1, 0.82, 0, 0.18)
     hl:SetAllPoints()
     gbtn:SetScript("OnClick", function(_, button)
+        if ns.Tour and ns.Tour.OnInteract then ns.Tour.OnInteract("grudgebtn") end
         if button == "RightButton" then ns.Chronicle.Open(false, "grudges") return end
         local action, full, short = GrudgeAction()
         if action == "add" then
@@ -1505,6 +1667,8 @@ function ns.CreateGrudgeButton(hud)
         GrudgeButtonRefresh()
     end)
     gbtn:SetScript("OnEnter", function(self)
+        if ns.Boxes and ns.Boxes.Hover then ns.Boxes.Hover(hud) end
+        if ns.Tour and ns.Tour.OnInteract then ns.Tour.OnInteract("grudgebtn") end
         local action, _, short = GrudgeAction()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if action == "add" then
@@ -1520,7 +1684,11 @@ function ns.CreateGrudgeButton(hud)
         GameTooltip:AddLine("Right-click: open your grudges", 0.8, 0.8, 0.8)
         GameTooltip:Show()
     end)
-    gbtn:SetScript("OnLeave", GameTooltip_Hide)
+    gbtn:SetScript("OnLeave", function()
+        if ns.Boxes and ns.Boxes.Unhover then ns.Boxes.Unhover(hud) end
+        GameTooltip_Hide()
+    end)
+    hud.grudgeBtn = gbtn
     GrudgeButtonRefresh()
 end
 
@@ -1664,8 +1832,8 @@ function UpdateHUD()
     if S.hud.UpdateChromeGlyph then S.hud.UpdateChromeGlyph() end
     local savedW, savedH
     if ns.Boxes and ns.Boxes.Dims then savedW, savedH = ns.Boxes.Dims(S.hud) end
-    local expW = savedW and math.max(HUD_MIN_W, math.min(HUD_MAX_W, savedW)) or S.hud.curW or HUD_W
-    local expH = savedH and math.max(HUD_MIN_H, math.min(HUD_MAX_H, savedH)) or S.hud.curH or HUD_H
+    local expW = savedW and math.max(HUD_MIN_W, math.min(HUD_MAX_W, savedW)) or S.hud.curW or HUD_DEF_W
+    local expH = savedH and math.max(HUD_MIN_H, math.min(HUD_MAX_H, savedH)) or S.hud.curH or HUD_DEF_H
     S.hud:SetSize(collapsed and math.max(HUD_COL_W, expW) or expW, collapsed and HUD_COL_H or expH)
     if not collapsed and S.hud.ApplyDims then S.hud.ApplyDims(expW, expH) end
     if S.hud.title then
@@ -1878,13 +2046,89 @@ local function CreateSight()
     f:EnableMouse(true)
     f:SetScript("OnMouseUp", function(self)
         if ns.Boxes and ns.Boxes.JustDropped(self) then return end   -- the end of a drag, not a click
-        if self.info and self.info.sample then return end            -- a tour sample: inert
+        if self.info and self.info.sample then                       -- a tour sample: visual pulse only
+            if ns.Tour and ns.Tour.OnInteract then ns.Tour.OnInteract("sight") end
+            self:SetBackdropBorderColor(1, 0.92, 0.45, 1)
+            C_Timer.After(0.25, function()
+                if self:IsShown() then self:SetBackdropBorderColor(0.78, 0.20, 0.14, 0.95) end
+            end)
+            return
+        end
         ns.Chronicle.Open(false, "grudges")
     end)
     f:Hide()
     grudgeBox = f
     if ns.Boxes then ns.Boxes.Register(f) end
     return f
+end
+
+local function RollsOverlapSight(f, anchor, rolls, gap)
+    if not (rolls and rolls:IsShown()) then return false end
+    -- Never anchor back onto a frame that depends on WarpathGrudgeSight (no circular loop).
+    local cur, vis = rolls, {}
+    while cur and not vis[cur] do
+        if cur == f then return false end
+        vis[cur] = true
+        local pRel
+        if cur.GetPoint then _, pRel = cur:GetPoint(1) end
+        cur = (pRel and pRel ~= UIParent) and pRel or nil
+    end
+    if ns.Boxes and ns.Boxes.Saved then
+        local saved, seen, n = ns.Boxes.Saved(), {}, rolls.GetName and rolls:GetName()
+        while n and not seen[n] do
+            if n == "WarpathGrudgeSight" then return false end
+            seen[n] = true
+            local s = saved[n]
+            n = type(s) == "table" and s.to or nil
+        end
+    end
+    local rel, rp
+    if rolls.GetPoint then _, rel, rp = rolls:GetPoint(1) end
+    if rel == anchor and rp == "TOPRIGHT" then return true end
+    local br = ns.Boxes and ns.Boxes.BaseRect
+    local ar = anchor and (br and br(anchor) or (ns.Boxes and ns.Boxes.Rect and ns.Boxes.Rect(anchor)))
+    local rr = br and br(rolls) or (ns.Boxes and ns.Boxes.Rect and ns.Boxes.Rect(rolls))
+    if ar and rr then
+        local fk = K(f)
+        local l = ar[3] + gap
+        local t = ar[2]
+        local r = l + (f:GetWidth() or SIGHT_W) * fk
+        local b = t - (f:GetHeight() or SIGHT_H) * fk
+        return l < rr[3] + gap and r + gap > rr[1] and t > rr[4] - gap and b - gap < rr[2]
+    end
+    return false
+end
+
+local function SightRedock(force)
+    local f = grudgeBox
+    if not f or f.dragging or (not force and not f:IsShown()) then return end
+    if ns.Boxes and ns.Boxes.Place(f) then
+        if f.slide and f.slide.dir == "in" then ns.Boxes.Placed(f) end
+        return
+    end
+    local anchor = (ns.ActiveHUD and ns.ActiveHUD()) or S.hud
+    if not anchor then return end
+    local rolls = _G.WarpathRollsHUD
+    local gap = (ns.Boxes and ns.Boxes.GAP) or 3
+    local fk = K(f)
+    f:ClearAllPoints()
+    if RollsOverlapSight(f, anchor, rolls, gap) then
+        local br = ns.Boxes and ns.Boxes.BaseRect
+        local rr = br and br(rolls) or (ns.Boxes and ns.Boxes.Rect and ns.Boxes.Rect(rolls))
+        local ar = br and br(anchor) or (ns.Boxes and ns.Boxes.Rect and ns.Boxes.Rect(anchor))
+        local uk = (ns.Boxes and ns.Boxes.K and ns.Boxes.K(UIParent)) or 1
+        local sh = (UIParent and UIParent.GetHeight and UIParent:GetHeight() or 768) * uk
+        local topY = (rr and rr[2]) or (ar and ar[2])
+        local needTop = topY and (topY + gap + (f:GetHeight() or SIGHT_H) * fk)
+        if needTop and needTop <= sh - 4 then
+            f:SetPoint("BOTTOMLEFT", rolls, "TOPLEFT", 0, gap / fk)
+        else
+            f:SetPoint("TOPLEFT", rolls, "BOTTOMLEFT", 0, -gap / fk)
+        end
+    else
+        f:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 2, 0)
+    end
+    if ns.Boxes and f.slide and f.slide.dir == "in" then ns.Boxes.Placed(f) end
 end
 
 -- info: { class, t (time seen, default now), place (subzone, else zone), own (same faction) }
@@ -1904,12 +2148,12 @@ local function SightShow(full, info)
     if (r.deaths or 0) > 0 then parts[#parts + 1] = "killed you " .. Times(r.deaths) end
     if (r.kills or 0) > 0 then parts[#parts + 1] = "you killed them " .. Times(r.kills) end
     f.hist:SetText(#parts > 0 and table.concat(parts, "  \194\183  ") or "you haven't fought yet")
-    if not (ns.Boxes and ns.Boxes.Place(f)) then
-        local anchor = (ns.ActiveHUD and ns.ActiveHUD()) or S.hud
-        f:ClearAllPoints()
-        if anchor then f:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 2, 0) end
+    SightRedock(true)
+    if ns.Boxes then
+        if f.slide and f.slide.dir == "in" then ns.Boxes.Placed(f) else ns.Boxes.Slide(f, true) end
+    else
+        f:Show()
     end
-    if ns.Boxes then ns.Boxes.Slide(f, true) ns.Boxes.Placed(f) else f:Show() end
     SightRefresh()
     SightTick(f)
 end
@@ -1923,7 +2167,7 @@ local function SightPlace()
     return sub
 end
 
-ns.GrudgeSight = { Show = SightShow, Place = SightPlace }
+ns.GrudgeSight = { Show = SightShow, Place = SightPlace, Redock = SightRedock }
 
 -- Shared with the other files.
 ns.CreateHUD = CreateHUD

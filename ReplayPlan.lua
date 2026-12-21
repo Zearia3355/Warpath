@@ -109,10 +109,37 @@ local function Own(c)
     return false
 end
 
+local QUALITY = { [0] = "#9d9d9d", "#ffffff", "#1eff00", "#0070dd", "#a335ee", "#ff8000", "#e6cc80", "#00ccff" }
+local QHEX = {}
+for q, hex in pairs(QUALITY) do QHEX[hex:sub(2)] = q end
+Plan.QUALITY = QUALITY
+
 local function ItemName(link)
     return type(link) == "string" and (link:match("%[(.-)%]") or link) or nil
 end
 Plan.ItemName = ItemName
+
+local function ItemQuality(q, link)
+    if type(q) == "number" then return q end
+    if type(link) == "string" then
+        local iq = link:match("|cnIQ(%d)")
+        if iq then return tonumber(iq) end
+        local hex = link:match("|c%x%x(%x%x%x%x%x%x)")
+        if hex then return QHEX[hex:lower()] end
+    end
+end
+Plan.ItemQuality = ItemQuality
+
+-- Keep replays from being spammed by low-quality greed rolls (vendor BoEs,
+-- mats, tokens): saved deeds stay untouched; replays highlight worn gear,
+-- Need rolls, Rare+ (q >= 3), and rolls of unknown quality.
+local function ShowLoot(e)
+    if e.kind ~= "roll" then return true end
+    if e.how == "need" or e.worn then return true end
+    local q = ItemQuality(e.q, e.link)
+    return not q or q >= 3
+end
+Plan.ShowLoot = ShowLoot
 
 local function AddDeeds(src, t0, t1, list)
     local runs = {}
@@ -490,6 +517,7 @@ function Plan.Build(src, stay)
         if (not stay or e.z == stay) and e.t >= S.st[1].p[1][3] - 60 then
             local o = { deed = true }
             for k, v in pairs(e) do o[k] = v end
+            if o.kind == "roll" or o.kind == "gear" then o.q = ItemQuality(o.q, o.link) end
             S.deeds[#S.deeds + 1] = o
         end
     end
@@ -518,8 +546,11 @@ function Plan.Build(src, stay)
         if l < 1e-6 then dx, dy, l = 1, 0, 1 end
         e.dx, e.dy = dx / l, dy / l
     end
-    local sprees = Sprees(S)
     Worn(S)
+    for i = #S.deeds, 1, -1 do
+        if not ShowLoot(S.deeds[i]) then table.remove(S.deeds, i) end
+    end
+    local sprees = Sprees(S)
     -- what stops the clock: fights, and the deeds that aren't quiet
     local stops = {}
     for _, e in ipairs(ev) do stops[#stops + 1] = e end

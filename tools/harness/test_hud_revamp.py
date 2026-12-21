@@ -417,8 +417,8 @@ class DungeonFeedbackRoundOne(unittest.TestCase):
             cx, cy = L + w + 40 * ns.Boxes.K(f), T - h - 60 * ns.Boxes.K(f)
             g:GetScript('OnUpdate')(g, 0.016)
             g:GetScript('OnMouseUp')(g, 'LeftButton')""")
-        self.assertEqual(a.eval("select(1, ns.Boxes.Dims(WarpathRollsHUD))"), 260)
-        self.assertEqual(a.eval("select(2, ns.Boxes.Dims(WarpathRollsHUD))"), 208)
+        self.assertEqual(a.eval("select(1, ns.Boxes.Dims(WarpathRollsHUD))"), 227)   # 187 + 40 (3.10.4 default)
+        self.assertEqual(a.eval("select(2, ns.Boxes.Dims(WarpathRollsHUD))"), 216)   # 156 + 60
         # Resolve roll via C_LootHistory ingestion -> marks winner and updates active count
         a.run("""ns.HudRolls._IngestDrop(289, 1, {
             itemHyperlink = '|cff1eff00|Hitem:7909::|h[Aquamarine]|h|r',
@@ -670,7 +670,8 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
     def test_war_table_height_cursor_sightings_width_and_rolls_docking(self):
         """War Table resizes height, shows move cursor on hover, syncs Sightings width & First Last targeting, and Who Rolled What auto-shows height-matched to the right."""
         g, (a,) = net(ANN)
-        # 1. Hovering War Table and its child rows triggers UI_MOVE_CURSOR (gold compass)
+        # 1. Hovering War Table shows UI_MOVE_CURSOR (gold compass), while hovering interactive
+        #    child rows, Rolls, or Grudge button changes the cursor OFF the compass (ResetCursor).
         a.run("""__cursors = {}
             SetCursor = function(c) table.insert(__cursors, c or 'nil') end
             ResetCursor = function() table.insert(__cursors, 'reset') end
@@ -678,8 +679,17 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
             ns.S.inInstance = false ns.S.hud:Show() ns.UpdateHUD()
             ns.S.hud:GetScript('OnEnter')(ns.S.hud)""")
         self.assertIn("UI_MOVE_CURSOR", a.eval("table.concat(__cursors, ',')"))
-        a.run("__cursors = {} ns.S.hud.campRow:GetScript('OnEnter')(ns.S.hud.campRow)")
-        self.assertIn("UI_MOVE_CURSOR", a.eval("table.concat(__cursors, ',')"))
+        for child in ("campRow", "zoneRow", "rollRow", "lootRow", "grudgeBtn"):
+            a.run(f"__cursors = {{}} ns.S.hud.{child}:GetScript('OnEnter')(ns.S.hud.{child})")
+            cur = a.eval("table.concat(__cursors, ',')")
+            self.assertNotIn("UI_MOVE_CURSOR", cur, f"{child} drops compass cursor on hover")
+            self.assertIn("reset", cur, f"{child} resets cursor off compass")
+        self.assertGreaterEqual(a.eval("ns.S.hud.rollRow:GetHeight()"), 24, "Rolls row has generous 24px hover height")
+        # Grudge button aligns flush with -12 right margin and updates on resize
+        pt0 = a.eval("{ ns.S.hud.grudgeBtn:GetPoint(1) }")
+        gbtn_x0 = pt0[2] if isinstance(pt0[2], (int, float)) else pt0[4]
+        gbtn_y0 = pt0[3] if isinstance(pt0[2], (int, float)) else pt0[5]
+        self.assertEqual(gbtn_x0, -12)
         # 2. War Table supports independent width AND height resizing
         self.assertIsNotNone(a.eval("ns.S.hud.resizeGrip"))
         a.run("""local f = ns.S.hud
@@ -692,9 +702,12 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
             cx, cy = L + w + 30 * ns.Boxes.K(f), T - h - 50 * ns.Boxes.K(f)
             g:GetScript('OnUpdate')(g, 0.016)
             g:GetScript('OnMouseUp')(g, 'LeftButton')""")
-        self.assertEqual(a.eval("ns.S.hud:GetWidth()"), 270)
-        self.assertEqual(a.eval("ns.S.hud:GetHeight()"), 232)
-        self.assertEqual(a.eval("select(2, ns.Boxes.Dims(ns.S.hud))"), 232)
+        self.assertEqual(a.eval("ns.S.hud:GetWidth()"), 241)   # 211 + 30 (3.10.4 default)
+        self.assertEqual(a.eval("ns.S.hud:GetHeight()"), 245)  # 195 + 50
+        self.assertEqual(a.eval("select(2, ns.Boxes.Dims(ns.S.hud))"), 245)
+        pt1 = a.eval("{ ns.S.hud.grudgeBtn:GetPoint(1) }")
+        gbtn_y1 = pt1[3] if isinstance(pt1[2], (int, float)) else pt1[5]
+        self.assertNotEqual(gbtn_y1, gbtn_y0, "grudge button repositions on resize")
         # 3. Sightings box matches War Table width and targets First Last on Forever
         a.run("""local oldE, oldP, oldF, oldC, oldA = UnitExists, UnitIsPlayer, UnitFullName, UnitCanAttack, GetNormalizedRealmName
             GetNormalizedRealmName = function() return '' end
@@ -707,9 +720,9 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
             UnitLevel = function() return 38 end
             C_Map.GetBestMapForUnit = function() return 1420 end
             ns.SightRefresh()""")
-        self.assertEqual(a.eval("WarpathSightings:GetWidth()"), 270, "Sightings matches War Table width")
+        self.assertEqual(a.eval("WarpathSightings:GetWidth()"), 241, "Sightings matches War Table width")
         self.assertEqual(a.eval("WarpathSightingsTarget1:GetAttribute('macrotext')"), "/targetexact Malice Merlarm")
-        self.assertAlmostEqual(a.eval("WarpathSightingsTarget1:GetWidth()"), 258 * 1.2, places=1)
+        self.assertAlmostEqual(a.eval("WarpathSightingsTarget1:GetWidth()"), 229 * 1.2, places=1)
         # 4. Summary tooltip is compact when there are no drops (not 316px wide)
         a.run("ns.HudRolls.ShowSummaryTip(ns.S.hud.rollRow, { rolls = { n = 0, won = 0, sum = 0 }, drops = {} })")
         self.assertLessEqual(a.eval("WarpathRollsTip:GetWidth()"), 220)
@@ -726,8 +739,8 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
         self.assertEqual(a.eval("select(1, WarpathRollsHUD:GetPoint(1))"), "TOPLEFT")
         self.assertEqual(a.eval("select(3, WarpathRollsHUD:GetPoint(1))"), "TOPRIGHT")
         self.assertTrue(a.eval("select(2, WarpathRollsHUD:GetPoint(1)) == WarpathDungeonHUD"))
-        self.assertEqual(a.eval("WarpathRollsHUD:GetWidth()"), 220, "compact default width fits header + 5-player names")
-        self.assertEqual(a.eval("WarpathRollsHUD:GetHeight()"), 148, "default height fits a full 5-player party roll")
+        self.assertEqual(a.eval("WarpathRollsHUD:GetWidth()"), 187, "compact default width fits header + 5-player names")
+        self.assertEqual(a.eval("WarpathRollsHUD:GetHeight()"), 156, "default height fits a full 5-player party roll")
         self.assertEqual(a.eval("WarpathDungeonHUD:GetWidth()"), 216)
         self.assertEqual(a.eval("WarpathDungeonHUD:GetHeight()"), 110)
         # 6. Main War Table also docks Who Rolled What to the right at 5-player default height
@@ -737,7 +750,7 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
             ns.HudRolls.Toggle()""")
         self.assertTrue(a.eval("ns.HudRolls.IsShown()"))
         self.assertTrue(a.eval("select(2, WarpathRollsHUD:GetPoint(1)) == ns.S.hud"))
-        self.assertEqual(a.eval("WarpathRollsHUD:GetHeight()"), 148)
+        self.assertEqual(a.eval("WarpathRollsHUD:GetHeight()"), 156)
         a.run("ns.HudRolls._Reset()")
 
     def test_spirit_run_stays_dungeon_hud_and_coin_tracking_parity(self):
@@ -758,7 +771,7 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
         # 1. Zoning in to start a new dungeon run opens Who Rolled What even with dgRolls='auto'
         self.assertTrue(a.eval("WarpathDungeonHUD:IsShown()"))
         self.assertTrue(a.eval("ns.HudRolls.IsShown()"), "Who Rolled What opens when zoning into a new dungeon run")
-        self.assertEqual(a.eval("WarpathRollsHUD:GetHeight()"), 148)
+        self.assertEqual(a.eval("WarpathRollsHUD:GetHeight()"), 156)
         # 2. Party coin split / combat-delayed coin without LOOT_OPENED or CHAT_MSG_MONEY counts into run.gold
         a.run("__H.money = 16500")
         a.fire("PLAYER_MONEY")
@@ -1039,6 +1052,157 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
         self.assertAlmostEqual(a.eval("WarpathDungeonHUD:GetScale()"), 1.4)
         self.assertEqual(a.eval("select(2, WarpathDungeonHUD:GetPoint(1)) == UIParent"), True)
         self.assertEqual(a.eval("select(2, WarpathRollsHUD:GetPoint(1)) == WarpathDungeonHUD"), True)
+
+
+class MugRaiseAndCheersAnimations(unittest.TestCase):
+    """Raise-Back Two-Mug Cheers Clink (Concept A), Twin-Mug Cheers! Arrival,
+    and clean Send-Out Launch on initiate (no clink/cheers/sound)."""
+
+    def test_raise_back_two_mug_clink_and_burst_fan(self):
+        g, (a, b) = net(ANN, ROW, guilds={ANN: "Blood Oath", ROW: "Blood Oath"})
+        group(a, "party1", ROW, "DRUID")
+        group(b, "party1", ANN, "WARRIOR")
+        # Arrive a mug at Rowena (30s response window, enlarged sizes 86/96/108)
+        self.assertEqual(b.eval("ns.Gesture.TIER[1].size"), 86)
+        self.assertEqual(b.eval("ns.Gesture.TIER[3].size"), 108)
+        b.run("ns.Gesture.Arrive({ name = 'Ann Lee', class = 'WARRIOR' }, 'for a toast', false, 1, 'toast', '')")
+        drive(b, "WarpathMugFly", 2.0)
+        self.assertTrue(shown(b, "WarpathMugArrive"))
+        self.assertEqual(b.eval("WarpathMugArrive.maxLeft"), 30, "MUG arrival response timeout is 30 seconds")
+        b.run("__H.sounds = {}")
+        # Click Raise back -> WarpathMugBack shows, WarpathMugSend does NOT, card enters celeb
+        click(b, "WarpathMugArrive.back")
+        self.assertTrue(shown(b, "WarpathMugBack"))
+        self.assertFalse(shown(b, "WarpathMugSend"))
+        self.assertEqual(b.eval("WarpathMugArrive.phase"), "celeb")
+        self.assertEqual(b.eval("WarpathMugArrive.line:GetText()"), "Cheers!")
+        self.assertFalse(b.eval("WarpathMugArrive.icon:IsShown()"), "their mug hopped off the card icon")
+        # Drive past CLINK impact (B1 = 0.40 s): louder layered clink plays, starburst & ring active
+        drive(b, "WarpathMugBack", 0.48, dt=0.04)
+        self.assertEqual(len(b.H.sounds), 3, "Raise back clink plays louder layered tier sound")
+        self.assertGreater(b.eval("WarpathMugBack.clink:GetAlpha()"), 0)
+        self.assertGreater(b.eval("WarpathMugBack.ring:GetAlpha()"), 0)
+        # Card completes celeb -> out within 0.6 s and restores its icon cleanly
+        drive(b, "WarpathMugArrive", 0.6, dt=0.05)
+        self.assertFalse(shown(b, "WarpathMugArrive"))
+        self.assertTrue(b.eval("WarpathMugArrive.icon:IsShown()"))
+        # Drive into B3->B4 (1.38..1.92 s): their mug arcs to the Mug Pip while yours coils in slow-mo
+        drive(b, "WarpathMugBack", 1.00, dt=0.04)
+        self.assertTrue(b.eval("WarpathMugBack.leftMug:IsShown()"), "their mug travels to the Mug Pip")
+        self.assertEqual(b.eval("WarpathMugBack.leftMug:GetAlpha()"), 1)
+        self.assertTrue(b.eval("WarpathMugBack.rightMug:IsShown()"), "your mug coils before launching out")
+        # Drive past B4 (1.92 s) into B4->B5 (1.92..2.58 s): their mug landed/hid, yours accelerates out
+        drive(b, "WarpathMugBack", 0.56, dt=0.04)
+        self.assertFalse(b.eval("WarpathMugBack.leftMug:IsShown()"), "their mug hid after landing on Mug Pip")
+        self.assertTrue(b.eval("WarpathMugBack.rightMug:IsShown()"), "your mug now sends out")
+        # Drive WarpathMugBack to completion (2.58 s) -> hides cleanly with OnUpdate cleared
+        drive(b, "WarpathMugBack", 0.65, dt=0.05)
+        self.assertFalse(shown(b, "WarpathMugBack"))
+        self.assertIsNone(b.eval("WarpathMugBack:GetScript('OnUpdate')"))
+        # Multi-sender Raise back (3) drives cleanly through fan volley and respects cfg.sound = false
+        b.run("ns.cfg.sound = false __H.sounds = {}")
+        b.run("ns.Gesture.Arrive({ name = 'Ann Lee', class = 'WARRIOR' }, 'for reaching 60', false, 2, 'mile', '60')")
+        drive(b, "WarpathMugFly", 0.5)
+        b.run("ns.Gesture.Arrive({ name = 'Cid Roe', class = 'MAGE' }, 'for reaching 60', false, 1, 'mile', '60')")
+        b.run("ns.Gesture.Arrive({ name = 'Dan Four', class = 'ROGUE' }, 'for reaching 60', false, 3, 'mile', '60')")
+        click(b, "WarpathMugArrive.back")
+        drive(b, "WarpathMugBack", 2.04, dt=0.04)
+        self.assertFalse(b.eval("WarpathMugBack.rightMug:IsShown()"), "fan volley replaces single rightMug on multi-sender")
+        drive(b, "WarpathMugBack", 0.65, dt=0.04)
+        self.assertFalse(shown(b, "WarpathMugBack"))
+        self.assertEqual(len(b.H.sounds), 0, "muted when cfg.sound = false")
+
+    def test_cheers_arrival_uses_twin_mug_clink_silently(self):
+        g, (a, b) = net(ANN, ROW, guilds={ANN: "Blood Oath", ROW: "Blood Oath"})
+        a.run("__H.sounds = {}")
+        a.run(f"ns.Gesture.Arrive({{ name = {lua_str(ROW)}, class = 'DRUID' }}, 'for a toast', true, 1, 'toast', '')")
+        self.assertTrue(shown(a, "WarpathMugFly"))
+        self.assertTrue(a.eval("WarpathMugFly.leftMug:IsShown()"), "your mug hops out from HUD edge to meet theirs")
+        # Drive to impact (BT1 = 0.44 s): Cheers! card docks with mug2 icon, stays silent, ring + clink active
+        drive(a, "WarpathMugFly", 0.52, dt=0.04)
+        self.assertTrue(shown(a, "WarpathMugArrive"))
+        self.assertEqual(a.eval("WarpathMugArrive.line:GetText()"), "Cheers!")
+        self.assertIn("mug2", a.eval("WarpathMugArrive.icon:GetTexture() or ''"))
+        self.assertEqual(len(a.H.sounds), 0, "Cheers! reply arrival stays silent")
+        self.assertGreater(a.eval("WarpathMugFly.ring:GetAlpha()"), 0)
+        # Drive past merge (BT3 = 1.48 s): leftMug hides and fly.mug becomes mug2 zipping into pip
+        drive(a, "WarpathMugFly", 1.08, dt=0.04)
+        self.assertFalse(a.eval("WarpathMugFly.leftMug:IsShown()"))
+        self.assertIn("mug2", a.eval("WarpathMugFly.mug:GetTexture() or ''"))
+        # Finish (BT4 = 2.24 s) -> hides cleanly and restores Mug Pip
+        drive(a, "WarpathMugFly", 0.76, dt=0.04)
+        self.assertFalse(shown(a, "WarpathMugFly"))
+        self.assertIsNone(a.eval("ns.Gesture.hidePip"))
+        # Subsequent normal arrival restores single-mug mode cleanly
+        a.run("WarpathMugArrive:Hide() __H.sounds = {}")
+        a.run(f"ns.Gesture.Arrive({{ name = {lua_str(ROW)}, class = 'DRUID' }}, 'for a toast', false, 1, 'toast', '')")
+        self.assertFalse(a.eval("WarpathMugFly.leftMug:IsShown()"))
+        drive(a, "WarpathMugFly", 2.0, dt=0.05)
+        self.assertEqual(len(a.H.sounds), 3, "normal arrival plays louder layered clink")
+
+    def test_initiate_mug_uses_clean_send_out_without_clink_or_sound(self):
+        g, (a, b) = net(ANN, ROW, guilds={ANN: "Blood Oath", ROW: "Blood Oath"})
+        group(a, "party1", ROW, "DRUID")
+        a.run("__H.sounds = {}")
+        # 1. Offer card [Raise a mug] has 30s timeout and triggers WarpathMugSend silently
+        a.run(f"ns.Gesture.Offer({{ name = {lua_str(ROW)}, class = 'DRUID' }}, 'Good duel, Rowena', 1, 'duel', '')")
+        self.assertEqual(a.eval("WarpathMugOffer.maxLeft"), 30, "MUG offer response timeout is 30 seconds")
+        click(a, "WarpathMugOffer.raise")
+        self.assertTrue(shown(a, "WarpathMugSend"))
+        self.assertFalse(shown(a, "WarpathMugBack"))
+        self.assertIsNone(a.eval("WarpathMugSend.clink"), "no clink starburst on initiate send-out")
+        self.assertIsNone(a.eval("WarpathMugSend.ring"), "no clink ring on initiate send-out")
+        drive(a, "WarpathMugSend", 1.20, dt=0.05)
+        self.assertTrue(shown(a, "WarpathMugSend"), "1.56 s send-out with slow-mo pull-back hold still visible at 1.20 s")
+        drive(a, "WarpathMugSend", 0.45, dt=0.05)
+        self.assertFalse(shown(a, "WarpathMugSend"))
+        self.assertIsNone(a.eval("WarpathMugSend:GetScript('OnUpdate')"))
+        self.assertEqual(len(a.H.sounds), 0, "initiate send-out plays no clink sound")
+        # 2. Mug Pip click triggers WarpathMugSend too
+        a.run(f"""
+            UnitExists = function(u) return u == 'target' end
+            UnitIsPlayer = function(u) return u == 'target' end
+            UnitIsUnit = function() return false end
+            UnitName = function(u) if u == 'target' then return 'Rowena' else return 'Ann' end end
+            UnitFullName = function(u) if u == 'target' then return 'Rowena', 'Ashby' else return 'Ann', 'Lee' end end
+            UnitClass = function(u) if u == 'target' then return 'Druid', 'DRUID' else return 'Warrior', 'WARRIOR' end end
+            ns.Gesture.CounterRefresh()
+        """)
+        self.assertTrue(a.eval("WarpathMugPip:IsShown()"))
+        click(a, "WarpathMugPip")
+        self.assertTrue(shown(a, "WarpathMugSend"))
+        drive(a, "WarpathMugSend", 1.70, dt=0.05)
+        self.assertFalse(shown(a, "WarpathMugSend"))
+        self.assertEqual(len(a.H.sounds), 0)
+
+    def test_slow_mo_anticipation_before_acceleration(self):
+        """All mug launches/approaches hold or pull back slightly in slow-mo before accelerating."""
+        g, (a, b) = net(ANN, ROW, guilds={ANN: "Blood Oath", ROW: "Blood Oath"})
+        group(a, "party1", ROW, "DRUID")
+        # Normal arrival Fly(): pulls back right (higher x) before accelerating left toward HUD
+        a.run(f"ns.Gesture.Arrive({{ name = {lua_str(ROW)}, class = 'DRUID' }}, 'for a toast', false, 1, 'toast', '')")
+        drive(a, "WarpathMugFly", 0.02, dt=0.02)
+        x_start = a.eval("select(4, WarpathMugFly:GetPoint(1))")
+        drive(a, "WarpathMugFly", 0.12, dt=0.02)
+        x_windup = a.eval("select(4, WarpathMugFly:GetPoint(1))")
+        self.assertGreater(x_windup, x_start, "Fly pulls back right during slow-mo anticipation before accelerating in")
+        drive(a, "WarpathMugFly", 0.24, dt=0.02)
+        x_impact = a.eval("select(4, WarpathMugFly:GetPoint(1))")
+        self.assertLess(x_impact, x_start - 100, "Fly accelerates sharply into HUD edge after anticipation")
+        # SendOut(): holds at full pull-back before accelerating forward
+        a.run(f"ns.Gesture.Offer({{ name = {lua_str(ROW)}, class = 'DRUID' }}, 'Good duel, Rowena', 1, 'duel', '')")
+        click(a, "WarpathMugOffer.raise")
+        drive(a, "WarpathMugSend", 0.36, dt=0.04)
+        x_coil_a = a.eval("select(4, WarpathMugSend.mug:GetPoint(1))")
+        drive(a, "WarpathMugSend", 0.10, dt=0.02)
+        x_coil_b = a.eval("select(4, WarpathMugSend.mug:GetPoint(1))")
+        self.assertAlmostEqual(x_coil_a, x_coil_b, delta=0.5, msg="SendOut holds briefly in slow-mo at full pull-back")
+        drive(a, "WarpathMugSend", 0.10, dt=0.02)
+        x_rel_early = a.eval("select(4, WarpathMugSend.mug:GetPoint(1))")
+        drive(a, "WarpathMugSend", 0.16, dt=0.02)
+        x_rel_late = a.eval("select(4, WarpathMugSend.mug:GetPoint(1))")
+        self.assertGreater(x_rel_late - x_rel_early, (x_rel_early - x_coil_b) * 2,
+                           "SendOut accelerates forward after the slow-mo pull-back hold")
 
 
 if __name__ == "__main__":

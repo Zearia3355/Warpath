@@ -352,7 +352,10 @@ local SLOT = { [1] = "head", [2] = "neck", [3] = "shoulders", [5] = "chest", [6]
     [8] = "feet", [9] = "wrists", [10] = "hands", [11] = "ring", [12] = "ring", [13] = "trinket", [14] = "trinket",
     [15] = "back", [16] = "main hand", [17] = "off hand", [18] = "ranged" }
 local function HM(s) s = max(0, floor(s / 60 + 0.5)) return ("%d:%02d"):format(floor(s / 60), s % 60) end
+local QUALITY = Plan.QUALITY
 local function LinkHex(link)
+    local q = Plan.ItemQuality(nil, link)
+    if q and QUALITY[q] then return QUALITY[q] end
     local c = type(link) == "string" and link:match("|c%x%x(%x%x%x%x%x%x)")
     return c and ("#" .. c:lower()) or "#ffd100"
 end
@@ -546,7 +549,6 @@ end
 
 -- Gear kept or a roll won: the game's loot-won toast. A dark plate, the
 -- item's icon in its quality's colour, what happened over its name.
-local QUALITY = { [0] = "#9d9d9d", "#ffffff", "#1eff00", "#0070dd", "#a335ee", "#ff8000" }
 local function Icon(e)
     local id = e.id
     local f = id and ((C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)) or (GetItemIcon and GetItemIcon(id)))

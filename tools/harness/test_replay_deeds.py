@@ -377,6 +377,42 @@ for _, h in ipairs(H.S.hops) do if h.kind == "later" then H.hop = h end end
         gap = self.lua("(function() local t = ns.ReplayHud._Toasts(H.S)[1] for _, d in ipairs(H.S.deeds) do if d.kind == 'lvl' and d.lvl == 30 then return d.u - t.u1 end end end)()")
         self.assertAlmostEqual(gap, 0, places=3)
 
+    def test_trash_greed_rolls_filtered_and_forever_colors_parsed(self):
+        self.build(r'''
+deeds[#deeds + 1] = { kind = "roll", t = T + 3000, z = 1429, n = "Corruptor's Scourgestone", id = 12843,
+    link = "|cnIQ2:|Hitem:12843::::::::60:1484:::::::::|h[Corruptor's Scourgestone]|h|r", roll = 62, how = "greed" }
+deeds[#deeds + 1] = { kind = "roll", t = T + 3010, z = 1429, n = "Linen Cloth", id = 2589, q = 1,
+    link = "|cnIQ1:|Hitem:2589::::::::60:::::::::|h[Linen Cloth]|h|r", roll = 50, how = "greed" }
+deeds[#deeds + 1] = { kind = "roll", t = T + 3020, z = 1429, n = "Junk", id = 9,
+    link = "|cff9d9d9d|Hitem:9::|h[Junk]|h|r", roll = 12, how = "greed" }
+deeds[#deeds + 1] = { kind = "roll", t = T + 3030, z = 1429, n = "Green Need", id = 10,
+    link = "|cnIQ2:|Hitem:10::::::::60:::::::::|h[Green Need]|h|r", roll = 88, how = "need" }
+deeds[#deeds + 1] = { kind = "roll", t = T + 3040, z = 1429, n = "Bonechill Hammer", id = 14487,
+    link = "|cnIQ3:|Hitem:14487::::::::60:1484::1:::::::|h[Bonechill Hammer]|h|r", roll = 94, how = "greed" }
+deeds[#deeds + 1] = { kind = "roll", t = T + 3050, z = 1429, n = "Pattern: Robe of the Void", id = 14514,
+    link = "|cnIQ4:|Hitem:14514::::::::60:1484::1:::::::|h[Pattern: Robe of the Void]|h|r", roll = 22, how = "greed" }
+deeds[#deeds + 1] = { kind = "roll", t = T + 4900, z = 1429, n = "Green Worn", id = 11,
+    link = "|cnIQ2:|Hitem:11::::::::60:::::::::|h[Green Worn]|h|r", roll = 77, how = "greed" }
+deeds[#deeds + 1] = { kind = "gear", t = T + 5010, z = 1429, n = "Green Worn", id = 11, q = 2, slot = 9,
+    link = "|cnIQ2:|Hitem:11::::::::60:::::::::|h[Green Worn]|h|r", ilvl = 55, was = 47 }
+-- three quests with a filtered green greed roll between them still form one spree
+deeds[#deeds + 1] = { kind = "quest", t = T + 760, z = 1429, n = "Q1", quiet = true }
+deeds[#deeds + 1] = { kind = "roll", t = T + 770, z = 1429, n = "Skin of Shadow", id = 12753,
+    link = "|cnIQ2:|Hitem:12753::::::::60:1484:::::::::|h[Skin of Shadow]|h|r", roll = 99, how = "greed" }
+deeds[#deeds + 1] = { kind = "quest", t = T + 780, z = 1429, n = "Q2", quiet = true }
+deeds[#deeds + 1] = { kind = "quest", t = T + 800, z = 1429, n = "Q3", quiet = true }
+''')
+        rolls = self.lua("(function() local o = {} for _, e in ipairs(H.S.deeds) do if e.kind == 'roll' then o[#o + 1] = e.n end end return table.concat(o, '|') end)()")
+        self.assertEqual(rolls, "Green Need|Bonechill Hammer|Pattern: Robe of the Void|Green Worn")
+        self.assertEqual(self.sprees(), 1)
+        # Forever |cnIQ<N>: link colors resolve cleanly instead of falling back to gold
+        self.assertEqual(self.lua('ns.ReplayHud.LinkHex("|cnIQ3:|Hitem:14487::|h[Bonechill Hammer]|h|r")'), "#0070dd")
+        self.assertEqual(self.lua('ns.ReplayHud.LinkHex("|cnIQ4:|Hitem:14514::|h[Pattern: Robe of the Void]|h|r")'), "#a335ee")
+        self.assertEqual(self.lua('ns.ReplayHud.LinkHex("|cff0070dd|Hitem:5191::|h[Cruel Barb]|h|r")'), "#0070dd")
+        # the green greed roll that was later worn keeps its roll linkage on the gear deed
+        linked = self.lua("(function() for _, e in ipairs(H.S.deeds) do if e.kind == 'gear' and e.n == 'Green Worn' then return e.won and e.won.roll end end end)()")
+        self.assertEqual(linked, 77)
+
     def test_campaign_page_and_prose(self):
         w = self.w
         w.run(r'''

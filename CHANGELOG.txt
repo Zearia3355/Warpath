@@ -1,6 +1,54 @@
 Warpath changelog
 
 =====================================================================
+3.10.4
+=====================================================================
+
+Interactive War Table tour
+- Expanded the /warpath tour to 14 interactive steps with a Back
+  button, pulsing target highlights and hands-on action checklists.
+- Actionable steps wait for you to try the control (left- and
+  right-click the War Table, drag, resize, Ctrl + wheel, collapse
+  and expand). The tour temporarily unlocks and expands a collapsed
+  War Table and puts both back when you finish or pause.
+- Sample Loot & Rolls, Enemies nearby, Grudge offers, Mugs and Ally
+  requests are interactive: clicking sample buttons shows real
+  animations and a Replay button without saving data or sending
+  anything to anyone.
+- Fixed the card getting in the way of MUG animations, the Mugs
+  arrow direction, and Grudge-in-sight overlapping Who Rolled What.
+
+Raise a mug
+- Bigger, slower, punchier mug animations with wind-up, acceleration,
+  bounce and hitstop: incoming mugs, chains, Raise back, Cheers!
+  replies and outgoing toasts all have their own motion.
+- Clicking Raise back now plays a two-mug cheers clink with a
+  starburst, golden ring, foam and louder layered clink sound before
+  your mug flies out.
+- "Cheers!" replies arrive with a silent twin-mug clink and merge
+  into your mug pip; outgoing toasts launch cleanly without a clink.
+- Mug offer and arrival cards now wait 30 seconds before timing out.
+
+HUD & replays
+- Default/reset War Table size is now more compact (211×195 at 100%
+  scale, moved to 52, -190) and Who Rolled What defaults to 187×156
+  at 90% scale. Other boxes keep 120%.
+- Enlarged the Rolls hover area on overlays and tightened the corner
+  resize grip so they don't fight each other.
+- Improved the grudge skull button alignment and stopped Warpath
+  HUD mouseover elements from keeping the move cursor stuck.
+- Map replays now hide low-quality Greed roll clutter (vendor BoEs,
+  mats and tokens), keeping worn gear, Need rolls, Rare+ items and
+  unknown-quality rolls. All roll deeds stay saved in your data.
+
+Your saved data: everything is kept; nothing is changed or removed.
+Future roll deeds now record item quality when available so replays
+can filter clutter cleanly. Existing positions and sizes you've set
+are untouched; /warpath table reset uses the new compact defaults.
+Guildmates and allies on 3.10.2–3.10.4 continue to work together
+without interruption.
+
+=====================================================================
 3.10.3
 =====================================================================
 

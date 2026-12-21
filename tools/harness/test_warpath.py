@@ -12220,6 +12220,66 @@ class HudAlerts(unittest.TestCase):
         wow.run('ns.GrudgeSight.Show("Grimtusk-Dawnmere", { place = "Crossroads", own = true })')
         self.assertIn("your side", wow.eval("WarpathGrudgeSight.seen:GetText()"))
 
+    def test_grudge_in_sight_avoids_rolls_hud_and_restores(self):
+        wow = self.boot()
+        self.grudge(wow)
+        wow.run("""
+            ns.HudRolls._Reset()
+            ns.cfg.worldRolls = "on"
+            ns.S.inInstance = false
+            ns.HudRolls.Relayout()
+            WarpathRollsHUD.GetLeft = function() return 310 end
+            WarpathRollsHUD.GetRight = function() return 530 end
+            WarpathRollsHUD.GetTop = function() return 520 end
+            WarpathRollsHUD.GetBottom = function() return 372 end
+            ns.GrudgeSight.Show("Grimtusk-Dawnmere", { place = "Crossroads" })
+        """)
+        # Default UIParent height (768) has room above WarpathRollsHUD -> dock above it.
+        pt = wow.eval("{ select(1, WarpathGrudgeSight:GetPoint(1)), select(2, WarpathGrudgeSight:GetPoint(1)) == WarpathRollsHUD, select(3, WarpathGrudgeSight:GetPoint(1)) }")
+        self.assertEqual(pt[1], "BOTTOMLEFT")
+        self.assertTrue(pt[2])
+        self.assertEqual(pt[3], "TOPLEFT")
+        # Near top edge with no room above -> dock below WarpathRollsHUD.
+        wow.run("""
+            local sh = UIParent:GetHeight() or 768
+            -- own units: the box's screen rect hugs the top edge whatever its size
+            local k = ns.Boxes.K(WarpathRollsHUD)
+            WarpathRollsHUD.GetTop = function() return (sh - 8) / k end
+            WarpathRollsHUD.GetBottom = function() return (sh - 156) / k end
+            ns.GrudgeSight.Redock()
+        """)
+        pt = wow.eval("{ select(1, WarpathGrudgeSight:GetPoint(1)), select(2, WarpathGrudgeSight:GetPoint(1)) == WarpathRollsHUD, select(3, WarpathGrudgeSight:GetPoint(1)) }")
+        self.assertEqual(pt[1], "TOPLEFT")
+        self.assertTrue(pt[2])
+        self.assertEqual(pt[3], "BOTTOMLEFT")
+        # Hiding WarpathRollsHUD returns WarpathGrudgeSight to the War Table's right edge.
+        wow.run('ns.cfg.worldRolls = "off" ns.HudRolls.Relayout()')
+        self.assertFalse(wow.eval("WarpathRollsHUD:IsShown()"))
+        self.assertEqual(wow.eval("select(1, WarpathGrudgeSight:GetPoint(1)) .. ' ' .. select(3, WarpathGrudgeSight:GetPoint(1))"), "TOPLEFT TOPRIGHT")
+        self.assertTrue(wow.eval("select(2, WarpathGrudgeSight:GetPoint(1)) == ns.S.hud"))
+        # Tour.BOXES tracks WarpathRollsHUD so tour cards avoid it too.
+        self.assertTrue(wow.eval("""
+            (function()
+                for _, n in ipairs(ns.Tour.BOXES) do
+                    if n == "WarpathRollsHUD" then return true end
+                end
+                return false
+            end)()
+        """))
+
+    def test_grudge_in_sight_skips_rolls_hud_that_hangs_from_it(self):
+        wow = self.boot()
+        self.grudge(wow)
+        wow.run("""
+            ns.HudRolls._Reset()
+            ns.cfg.worldRolls = "on"
+            ns.S.inInstance = false
+            ns.db.hudBoxes = { WarpathRollsHUD = { to = "WarpathGrudgeSight", side = "below", dx = 0, x = 310, y = 520 } }
+            ns.HudRolls.Relayout()
+            ns.GrudgeSight.Show("Grimtusk-Dawnmere", { place = "Crossroads" })
+        """)
+        self.assertTrue(wow.eval("select(2, WarpathGrudgeSight:GetPoint(1)) == ns.S.hud"))
+
 
 class HudBoxes(unittest.TestCase):
     """3.11 (Joe 22:58Z Dec 19: "Can those HUD boxes be dragged around
@@ -12512,9 +12572,13 @@ class HudBoxes(unittest.TestCase):
         wow.run("__Rect(UIParent, 0, 1200, 1920, 1200)")
         self.wheel(wow, "WarpathGrudgeOffer", 1, 4)
         self.wheel(wow, "WarpathHUD", 1, 4)
+        wow.run("ns.db.hud = { 'TOPLEFT', 420, -310 } WarpathHUD:ClearAllPoints() WarpathHUD:SetPoint('TOPLEFT', UIParent, 'TOPLEFT', 420, -310)")
         wow.run('SlashCmdList.WARPATH("table reset")')
         self.assertAlmostEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 1.2)
-        self.assertAlmostEqual(wow.eval("WarpathHUD:GetScale()"), 1.2)
+        # 3.10.4 (Joe): the War Table resets to his own 100% and default spot
+        self.assertAlmostEqual(wow.eval("WarpathHUD:GetScale()"), 1.0)
+        self.assertIsNone(wow.eval("ns.db.hud"))
+        self.assertEqual(self.point(wow, "WarpathHUD"), "TOPLEFT UIParent TOPLEFT 52 -190")
         self.assertEqual(wow.eval("next(ns.db.hudBoxes) == nil"), True)
 
     def test_a_sized_table_comes_back_sized_after_a_reload(self):
@@ -12897,8 +12961,9 @@ class WarTableTour(unittest.TestCase):
     def start(self, wow):
         wow.run("ns.Tour.Maybe()")
 
-    def next(self, wow):
-        wow.run("""ns.Tour.Next()
+    def next(self, wow, force=True):
+        arg = "true" if force else "false"
+        wow.run(f"""ns.Tour.Next({arg})
             local c = WarpathTourCard if c and c:GetScript('OnUpdate') then c:GetScript('OnUpdate')(c, 1) end
             local fl = WarpathMugFly for i = 1, 40 do if fl and fl:IsShown() and fl:GetScript('OnUpdate') then fl:GetScript('OnUpdate')(fl, 0.1) end end""")
 
@@ -13008,6 +13073,7 @@ class WarTableTour(unittest.TestCase):
             __Box(WarpathMugArrive, 20, 745, 210, 84)
             __Box(WarpathGrudgeSight, 20, 745, 210, 84)
             __Box(WarpathMugCounter, 20, 947, 210, 44)
+            __Box(WarpathRollsHUD, 233, 900, 220, 148)
         """)
 
     def card(self, wow):
@@ -13020,12 +13086,12 @@ class WarTableTour(unittest.TestCase):
         wow.run("ns.Boxes.SLIDE_T = 0.3")
         self.start(wow)
         self.next(wow)
-        wow.run("ns.Tour.Next() ns.Tour.Next()")   # step 3: enemies nearby, still sliding in
+        wow.run("ns.Tour.Show(8)")   # step 8: enemies nearby, sliding in
         self.rects(wow)
         wow.run("__Box(WarpathSightings, 20, 500, 210, 84)")   # dragged well below the table: only the slide is in play
-        self.assertEqual(wow.eval("ns.Tour.Step()"), 3)
+        self.assertEqual(wow.eval("ns.Tour.Step()"), 8)
         self.assertEqual(wow.eval("WarpathSightings.phase"), "in")
-        wow.run("ns.Tour.Show(3)")
+        wow.run("ns.Tour.Show(8)")
         l, t, r, b = self.card(wow)
         self.assertGreaterEqual(l, 230 + 14, "the card sits right of the box's place, not where the slide has it now")
 
@@ -13038,10 +13104,13 @@ class WarTableTour(unittest.TestCase):
             wow.run(f"ns.Tour.Show({i})")
             l, t, r, b = self.card(wow)
             for n in ("WarpathHUD", "WarpathSightings", "WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathMugOffer",
-                      "WarpathMugArrive", "WarpathGrudgeSight", "WarpathMugCounter"):
+                      "WarpathMugArrive", "WarpathGrudgeSight", "WarpathMugCounter", "WarpathRollsHUD"):
                 if not wow.eval(f"{n} ~= nil and {n}:IsShown()"):
                     continue
-                bl, bt, br, bb = (wow.eval(f"{n}:Get{e}()") for e in ("Left", "Top", "Right", "Bottom"))
+                box_r = wow.eval(f"ns.Boxes.Rect({n})")
+                if not box_r:
+                    continue
+                bl, bt, br, bb = box_r[1], box_r[2], box_r[3], box_r[4]
                 hit = l < br and r > bl and t > bb and b < bt
                 self.assertFalse(hit, f"step {i}: the card covers {n}")
 
@@ -13053,7 +13122,7 @@ class WarTableTour(unittest.TestCase):
         # a box the player dragged right beside the table, where the card would go
         wow.run("""local f = CreateFrame("Frame", "WarpathMugCounter", UIParent)   -- a counter dragged beside the table
             f.IsShown = function() return true end __Box(f, 280, 960, 210, 120)
-            ns.Tour.Show(3)""")
+            ns.Tour.Show(8)""")
         l, t, r, b = self.card(wow)
         self.assertGreaterEqual(l, 490 + 14)
 
@@ -13061,8 +13130,11 @@ class WarTableTour(unittest.TestCase):
         wow = self.boot()
         self.start(wow)
         self.next(wow)
-        wow.run("ns.Tour.Show(6) ns.Tour.Next()")   # 7: a mug for you, which lands first
-        self.assertEqual(wow.eval("ns.Tour.Step()"), 7)
+        wow.run("UIParent.GetHeight = function() return 1080 end")
+        # the stub column below was laid out for a 120% table (3.10.4 starts it at 100%)
+        wow.run("ns.Boxes.SetSize(WarpathHUD, 1.2)")
+        wow.run("ns.Tour.Show(11) ns.Tour.Next(true)")   # 12: a mug for you, which lands first
+        self.assertEqual(wow.eval("ns.Tour.Step()"), 12)
         self.rects(wow)
         wow.run("__PLACED = 0 local p = WarpathTourCard.SetPoint WarpathTourCard.SetPoint = function(...) __PLACED = __PLACED + 1 return p(...) end")
         wow.run("local fl = WarpathMugFly for i = 1, 40 do if fl and fl:IsShown() and fl:GetScript('OnUpdate') then fl:GetScript('OnUpdate')(fl, 0.1) end end")
@@ -13070,7 +13142,8 @@ class WarTableTour(unittest.TestCase):
         self.assertTrue(wow.eval("WarpathMugArrive:IsShown()"))
         self.assertGreater(wow.eval("__PLACED"), 0, "placed again once the arrival is up")
         l, t, r, b = self.card(wow)
-        self.assertGreaterEqual(l, 230 + 14)
+        arr_bot = wow.eval("ns.Boxes.BaseRect(WarpathMugArrive)[4]")
+        self.assertLessEqual(t, arr_bot - 14, "mug arrive tour card sits below the mug box, clear of right-hand animations")
 
     def test_a_hidden_war_table_comes_back_hidden(self):
         wow = self.boot()
@@ -13080,8 +13153,252 @@ class WarTableTour(unittest.TestCase):
         wow.run("ns.Tour.Finish('skipped')")
         self.assertFalse(wow.eval("WarpathHUD:IsShown()"))
 
+    def test_collapsed_war_table_expands_for_tour_and_restores(self):
+        wow = self.boot()
+        wow.run("ns.Boxes.SetCollapsed('world', true) ns.UpdateHUD()")
+        self.assertTrue(wow.eval("ns.Boxes.Collapsed('world')"))
+        self.start(wow)
+        self.assertFalse(wow.eval("ns.Boxes.Collapsed('world')"), "tour expands collapsed war table")
+        wow.run("ns.Tour.Finish('skipped')")
+        self.assertTrue(wow.eval("ns.Boxes.Collapsed('world')"), "finishing tour restores collapsed state")
 
-T_STEPS = 10
+    def test_mugs_arrow_points_down_from_above(self):
+        wow = self.boot()
+        self.start(wow)
+        self.next(wow)
+        wow.run("UIParent.GetHeight = function() return 1080 end")
+        wow.run("WarpathHUD:ClearAllPoints() WarpathHUD:SetPoint('TOPLEFT', UIParent, 'BOTTOMLEFT', 20, 600)")
+        wow.run("ns.Tour.Show(3)")   # step 3: Mugs
+        p = wow.eval("{ WarpathTourCard.pointer:GetPoint(1) }")
+        self.assertEqual(p[3], "BOTTOMLEFT", "pointer sits on bottom edge of card pointing down from above")
+        card_bot = wow.eval("select(5, WarpathTourCard:GetPoint(1)) - WarpathTourCard:GetHeight()")
+        hud_top = wow.eval("WarpathHUD:GetTop() * ns.Boxes.K(WarpathHUD)")
+        self.assertGreater(card_bot, hud_top, "mugs tour card sits above the War Table")
+
+    def test_nearby_sample_click_shows_fake_target_frame_and_cleans_up(self):
+        wow = self.boot()
+        self.start(wow)
+        self.next(wow)
+        wow.run("ns.Tour.Show(8)")   # step 8: Enemies nearby
+        self.assertTrue(wow.eval("WarpathSightings:IsShown()"))
+        self.assertTrue(wow.eval("WarpathSightingsSample1 ~= nil and WarpathSightingsSample1:IsShown()"))
+        wow.run("WarpathSightingsSample1:GetScript('OnClick')(WarpathSightingsSample1)")
+        self.assertTrue(wow.eval("WarpathTourTarget ~= nil and WarpathTourTarget:IsShown()"), "shows fake target frame")
+        self.assertIn("Dawnmere", wow.eval("WarpathTourTarget.name:GetText()"))
+        # Badge sits on its own row above name (no overlap)
+        badge_y = wow.eval("select(3, WarpathTourTarget.badge:GetPoint(1))")
+        name_y = wow.eval("select(3, WarpathTourTarget.name:GetPoint(1))")
+        self.assertGreater(badge_y, name_y, "SAMPLE TARGET badge sits cleanly above target name")
+        # Moving to step 9 hides fake target AND purges sample enemies (no 25s grace leak)
+        wow.run("ns.Tour.Show(9)")
+        self.assertFalse(wow.eval("WarpathTourTarget:IsShown()"))
+        self.assertEqual(wow.eval("#WarpathSightings.list"), 0, "sample enemies do not linger in 25s grace")
+
+    def test_grudge_sight_does_not_double_offset_left(self):
+        wow = self.boot()
+        wow.run("ns.Boxes.SLIDE_T = 0.3")
+        self.start(wow)
+        self.next(wow)
+        wow.run("ns.Tour.Show(9)")   # step 9: A grudge in sight (informational, no click gate)
+        self.assertTrue(wow.eval("WarpathGrudgeSight:IsShown()"))
+        self.assertTrue(wow.eval("ns.Tour.CanAdvance()"), "grudge alert step does not require clicking to advance")
+        wow.run("ns.Boxes.SlideStep(0.35)")
+        pt = wow.eval("{ WarpathGrudgeSight:GetPoint(1) }")
+        self.assertEqual(pt[3], "TOPRIGHT", "grudge sight anchors right of the War Table")
+        self.assertAlmostEqual(pt[4], 2, delta=0.1, msg="grudge sight does not get stuck offset -120 left")
+
+    def test_tour_covers_controls_zone_grudgebtn_loot_and_rolls(self):
+        wow = self.boot()
+        self.start(wow)
+        self.next(wow)
+        keys = [wow.eval(f"ns.Tour.STEPS[{i}].key") for i in range(1, T_STEPS + 1)]
+        for k in ("hudclick", "zone", "grudgebtn", "lootrolls", "layout"):
+            self.assertIn(k, keys)
+        # Step 5 (grudgebtn) is informational only (no hover prerequisite)
+        wow.run("ns.Tour.Show(5)")
+        self.assertTrue(wow.eval("ns.Tour.CanAdvance()"), "grudge button step needs no hover prerequisite")
+        # Step 7 (layout) shows chrome, opens Who Rolled What with sample rolls, and requires all 5 layout actions
+        wow.run("ns.Tour.Show(7)")
+        self.assertTrue(wow.eval("WarpathHUD.tourChrome == true"), "chrome stays visible on layout step")
+        self.assertTrue(wow.eval("ns.HudRolls.IsShown()"), "Who Rolled What opens on layout step")
+        self.assertGreater(wow.eval("#ns.Tour.SampleRolls()"), 0, "sample roll data populates when empty")
+        self.assertFalse(wow.eval("ns.Tour.CanAdvance()"), "layout step requires move, resize, rescale, collapse, uncollapse")
+        wow.run("ns.Tour.Finish('done')")
+        self.assertFalse(wow.eval("WarpathHUD.tourChrome == true"))
+        self.assertFalse(wow.eval("ns.HudRolls.IsShown()"), "Who Rolled What closes after tour")
+
+    def test_sample_buttons_are_interactive_and_play_animations_without_saving(self):
+        wow = self.boot()
+        mugs = wow.eval("ns.Mugs.Total()")
+        self.start(wow)
+        self.next(wow)
+
+        # Step 10: Hold a grudge sample button responds, shows Replay, and saves nothing
+        wow.run("ns.Tour.Show(10)")
+        self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"))
+        self.assertFalse(wow.eval("ns.Tour.CanAdvance()"), "cannot advance before interacting with sample")
+        wow.run("WarpathGrudgeOffer.hold:GetScript('OnClick')(WarpathGrudgeOffer.hold)")
+        self.assertTrue(wow.eval("ns.Tour.CanAdvance()"), "interacting unlocks Next")
+        self.assertIn("Grudge held!", wow.eval("WarpathGrudgeOffer.what:GetText()"))
+        self.assertTrue(wow.eval("WarpathTourCard.replay:IsShown()"))
+        self.assertEqual(wow.eval("ns.Grudge.Count()"), 0, "sample grudge never saves")
+        wow.advance(0.8)
+        self.assertFalse(wow.eval("WarpathGrudgeOffer:IsShown()"), "sample grudge offer slides away")
+        # Replay brings it back fresh
+        wow.run("WarpathTourCard.replay:GetScript('OnClick')(WarpathTourCard.replay)")
+        self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"))
+        self.assertFalse(wow.eval("WarpathTourCard.replay:IsShown()"))
+
+        # Step 11: Raise a mug sample button launches WarpathMugSend animation and sends nothing
+        wow.run("ns.Tour.Show(11)")
+        self.assertTrue(wow.eval("WarpathMugOffer:IsShown()"))
+        self.assertFalse(wow.eval("ns.Tour.CanAdvance()"))
+        wow.run("WarpathMugOffer.raise:GetScript('OnClick')(WarpathMugOffer.raise)")
+        self.assertTrue(wow.eval("ns.Tour.CanAdvance()"))
+        self.assertTrue(wow.eval("WarpathMugSend ~= nil and WarpathMugSend:IsShown()"), "plays flying send animation")
+        self.assertEqual(wow.eval("WarpathMugOffer.phase"), "out")
+        self.assertTrue(wow.eval("WarpathTourCard.replay:IsShown()"))
+        self.assertEqual(wow.sent, [], "sample mug raise never sends a whisper")
+        self.assertEqual(wow.eval("ns.Mugs.Total()"), mugs, "sample mug raise never changes total")
+
+        # Step 12: Raise back sample button plays WarpathMugBack clink + Cheers! celebration and sends nothing
+        wow.run("ns.Tour.Show(12)")
+        wow.run("local fl = WarpathMugFly for i = 1, 40 do if fl and fl:IsShown() and fl:GetScript('OnUpdate') then fl:GetScript('OnUpdate')(fl, 0.1) end end")
+        self.assertTrue(wow.eval("WarpathMugArrive:IsShown()"))
+        self.assertFalse(wow.eval("ns.Tour.CanAdvance()"))
+        wow.run("WarpathMugArrive.back:GetScript('OnClick')(WarpathMugArrive.back)")
+        self.assertTrue(wow.eval("ns.Tour.CanAdvance()"))
+        self.assertTrue(wow.eval("WarpathMugBack ~= nil and WarpathMugBack:IsShown()"), "plays rim-to-rim clink animation")
+        self.assertEqual(wow.eval("WarpathMugArrive.line:GetText()"), "Cheers!")
+        self.assertEqual(wow.eval("WarpathMugArrive.phase"), "celeb")
+        self.assertTrue(wow.eval("WarpathTourCard.replay:IsShown()"))
+        self.assertEqual(wow.sent, [], "sample raise back never sends a whisper")
+        self.assertEqual(wow.eval("ns.Mugs.Total()"), mugs, "sample raise back never changes total")
+
+        # Step 13: Ally request Accept sample button responds and adds no real ally
+        wow.run("ns.Tour.Show(13)")
+        self.assertTrue(wow.eval("WarpathAllyAsk:IsShown()"))
+        self.assertFalse(wow.eval("ns.Tour.CanAdvance()"))
+        wow.run("WarpathAllyAsk.accept:GetScript('OnClick')(WarpathAllyAsk.accept)")
+        self.assertTrue(wow.eval("ns.Tour.CanAdvance()"))
+        self.assertIn("Now allies!", wow.eval("WarpathAllyAsk.what:GetText()"))
+        self.assertTrue(wow.eval("WarpathTourCard.replay:IsShown()"))
+        self.assertEqual(wow.sent, [], "sample ally accept never sends anything")
+        wow.advance(0.8)
+        self.assertFalse(wow.eval("WarpathAllyAsk:IsShown()"), "sample ally request slides away")
+
+        # Clean finish hides animations too
+        wow.run("ns.Tour.Finish('done')")
+        self.assertFalse(wow.eval("WarpathMugBack ~= nil and WarpathMugBack:IsShown()"))
+        self.assertFalse(wow.eval("WarpathMugSend ~= nil and WarpathMugSend:IsShown()"))
+
+    def test_hud_left_right_click_prerequisite_and_previous_button(self):
+        wow = self.boot()
+        self.start(wow)
+        # Hello step: Back button hidden
+        self.assertFalse(wow.eval("WarpathTourCard.prev:IsShown()"))
+        self.next(wow, force=False)
+        self.assertEqual(wow.eval("ns.Tour.Step()"), 1)
+        # Step 1: Back button shown & disabled; Next enabled
+        self.assertTrue(wow.eval("WarpathTourCard.prev:IsShown()"))
+        self.assertFalse(wow.eval("WarpathTourCard.prev:IsEnabled()"))
+        self.assertTrue(wow.eval("WarpathTourCard.next:IsEnabled()"))
+        # Advance to Step 2 (hudclick): Back enabled, Next disabled until BOTH left & right click
+        self.next(wow, force=False)
+        self.assertEqual(wow.eval("ns.Tour.Step()"), 2)
+        self.assertTrue(wow.eval("WarpathTourCard.prev:IsEnabled()"))
+        self.assertFalse(wow.eval("WarpathTourCard.next:IsEnabled()"))
+        self.assertFalse(wow.eval("ns.Tour.Next()"), "cannot advance before clicking HUD")
+        self.assertEqual(wow.eval("ns.Tour.Step()"), 2)
+        # Left-click only -> still locked
+        wow.run("WarpathHUD:GetScript('OnMouseUp')(WarpathHUD, 'LeftButton')")
+        self.assertFalse(wow.eval("WarpathTourCard.next:IsEnabled()"), "left-click alone does not unlock")
+        # Right-click as well -> unlocked!
+        wow.run("WarpathHUD:GetScript('OnMouseUp')(WarpathHUD, 'RightButton')")
+        self.assertTrue(wow.eval("WarpathTourCard.next:IsEnabled()"), "both left and right click unlock Next")
+        # Advance to Step 3 (Mugs): locked until Mug Pip hovered
+        self.next(wow, force=False)
+        self.assertEqual(wow.eval("ns.Tour.Step()"), 3)
+        self.assertFalse(wow.eval("WarpathTourCard.next:IsEnabled()"))
+        wow.run("WarpathMugPip:GetScript('OnEnter')(WarpathMugPip)")
+        self.assertTrue(wow.eval("WarpathTourCard.next:IsEnabled()"))
+        # Previous step button goes back to Step 2 and preserves completed state
+        wow.run("WarpathTourCard.prev:GetScript('OnClick')(WarpathTourCard.prev)")
+        self.assertEqual(wow.eval("ns.Tour.Step()"), 2)
+        self.assertTrue(wow.eval("WarpathTourCard.next:IsEnabled()"), "completed step stays unlocked when going back")
+        # Step 6 (lootrolls): locked until Rolls clicked; Who Rolled What stays open into Step 7 (layout)
+        wow.run("ns.HudRolls._Reset() ns.Tour.Show(6)")
+        self.assertFalse(wow.eval("WarpathTourCard.next:IsEnabled()"))
+        wow.run("WarpathHUD.rollRow:GetScript('OnMouseUp')(WarpathHUD.rollRow, 'LeftButton')")
+        self.assertTrue(wow.eval("WarpathTourCard.next:IsEnabled()"))
+        self.assertTrue(wow.eval("ns.HudRolls.IsShown()"))
+        self.assertEqual(wow.eval("#ns.HudRolls.Sessions()"), 0, "sample rolls never pollute real sessions")
+        # Advance to Step 7 (layout): Who Rolled What stays open and all 5 actions are required
+        self.next(wow, force=False)
+        self.assertEqual(wow.eval("ns.Tour.Step()"), 7)
+        self.assertTrue(wow.eval("ns.HudRolls.IsShown()"), "Who Rolled What stays open for layout step")
+        self.assertFalse(wow.eval("WarpathTourCard.next:IsEnabled()"))
+        # Perform move, resize, rescale, collapse, uncollapse -> unlocks Next
+        wow.run("ns.Tour.OnLayoutAction('move') ns.Tour.OnLayoutAction('resize') ns.Tour.OnLayoutAction('rescale')")
+        self.assertFalse(wow.eval("WarpathTourCard.next:IsEnabled()"), "still needs collapse & uncollapse")
+        wow.run("WarpathHUD.collapseBtn:GetScript('OnClick')(WarpathHUD.collapseBtn)")
+        self.assertFalse(wow.eval("WarpathTourCard.next:IsEnabled()"), "still needs uncollapse")
+        self.assertEqual(wow.eval("WarpathHUD.collapseBtn.tx:GetText()"), "+")
+        self.assertTrue(wow.eval("WarpathTourFocus and WarpathTourFocus:IsShown() and WarpathTourFocus.target == WarpathHUD.collapseBtn"),
+            "focus beacon tracks the collapse/expand button directly after collapse")
+        self.assertIn("Now click + to expand", wow.eval("WarpathTourCard.taskBox.lines[2]:GetText()"),
+            "collapse and expand read as one connected task")
+        self.assertTrue(wow.eval("WarpathTourCard.pointer:IsShown()"), "the card's arrow points at the next control")
+        wow.run("WarpathHUD.collapseBtn:GetScript('OnClick')(WarpathHUD.collapseBtn)")
+        self.assertTrue(wow.eval("WarpathTourCard.next:IsEnabled()"), "all 5 layout actions unlock Next")
+        # Advancing to Step 8 closes the tour-opened Who Rolled What cleanly
+        self.next(wow, force=False)
+        self.assertEqual(wow.eval("ns.Tour.Step()"), 8)
+        self.assertFalse(wow.eval("ns.HudRolls.IsShown()"), "Who Rolled What closes cleanly after layout step")
+
+    def test_layout_step_card_goes_above_when_there_is_room(self):
+        wow = self.boot()
+        self.start(wow)
+        self.next(wow)
+        wow.run("UIParent.GetHeight = function() return 1080 end")
+        self.rects(wow)
+        # Open step 7 once so WarpathRollsHUD is created, then position both in screen coords
+        wow.run("ns.Tour.Show(7)")
+        wow.run("""
+            local function SBox(f, l, t, w, h)
+                local k = ns.Boxes.K(f)
+                __Box(f, l / k, t / k, w / k, h / k)
+            end
+            SBox(WarpathHUD, 200, 600, 211, 195)
+            SBox(WarpathRollsHUD, 430, 620, 187, 156)
+        """)
+        # Match screenshot: Who Rolled What sits slightly higher than War Table, with room above both
+        wow.run("ns.Tour.Show(7)")
+        l, t, r, b = self.card(wow)
+        self.assertGreaterEqual(b, 620 + 14, "layout tour card sits above both War Table and higher Who Rolled What")
+        p = wow.eval("{ WarpathTourCard.pointer:GetPoint(1) }")
+        self.assertEqual(p[3], "BOTTOMLEFT", "pointer sits on bottom edge pointing down")
+        # During collapse/expand task it stays above when there is room
+        wow.run("ns.Tour.OnLayoutAction('move') ns.Tour.OnLayoutAction('resize') ns.Tour.OnLayoutAction('rescale')")
+        l, t, r, b = self.card(wow)
+        self.assertGreaterEqual(b, 620 + 14, "collapse task stays above when there is room")
+        p = wow.eval("{ WarpathTourCard.pointer:GetPoint(1) }")
+        self.assertEqual(p[3], "BOTTOMLEFT")
+        # When there is no room above, it falls back below
+        wow.run("""
+            local function SBox(f, l, t, w, h)
+                local k = ns.Boxes.K(f)
+                __Box(f, l / k, t / k, w / k, h / k)
+            end
+            SBox(WarpathHUD, 200, 1060, 211, 195)
+            SBox(WarpathRollsHUD, 430, 1060, 187, 156)
+        """)
+        wow.run("ns.Tour.Show(7)")
+        l, t, r, b = self.card(wow)
+        self.assertLessEqual(t, 1060 - 156 - 14, "layout tour card falls back below when top has no room")
+
+
+T_STEPS = 14
 
 
 class BattleHUD(unittest.TestCase):

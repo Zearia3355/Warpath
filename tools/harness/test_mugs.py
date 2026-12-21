@@ -619,11 +619,13 @@ class Sounds(unittest.TestCase):
         click(a, "WarpathMugOffer.no")
         self.drive(a, "WarpathMugOffer", 1)
         self.assertEqual(self.played(a), [], "Not now and the slide-out are silent")
-        for tier, want in ((1, kit(b, "PICK_UP_GEMS", 1221)), (2, kit(b, "PUT_DOWN_GEMS", 1204)), (3, 567567)):
+        p1 = kit(b, "PICK_UP_GEMS", 1221)
+        p2 = kit(b, "PUT_DOWN_GEMS", 1204)
+        for tier, want in ((1, [p1, p1, p2]), (2, [p2, p2, p1, p1]), (3, [567567, 567567, p2])):
             b.run("if WarpathMugArrive then WarpathMugArrive:Hide() end __H.sounds = {}")
             b.run(f"ns.Gesture.Arrive({{ name = {lua_str(ANN)}, class = 'WARRIOR' }}, 'for a toast', false, {tier})")
-            self.drive(b, "WarpathMugFly", 1.8)
-            self.assertEqual(self.played(b), [want], tier)
+            self.drive(b, "WarpathMugFly", 1.9)
+            self.assertEqual(self.played(b), want, tier)
 
     def test_nothing_with_sound_off(self):
         b = self.b

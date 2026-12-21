@@ -13,7 +13,7 @@ local Secret = ns.Secret
 local HR = {}
 ns.HudRolls = HR
 
-local DEF_W, DEF_H = 220, 148
+local DEF_W, DEF_H = 187, 156   -- 3.10.4: Joe's own size (was 220 x 148)
 local MIN_W, MAX_W = 186, 400
 local MIN_H, MAX_H = 82, 540
 local HEAD_H, ITEM_H, ROW_H = 24, 20, 15
@@ -674,6 +674,17 @@ function HR.Toggle()
     RefreshHUDs()
 end
 
+function HR.TourSet(open)
+    autoRunOpen = false
+    if open then
+        pinned = true
+    elseif pinned == true then
+        pinned = nil
+    end
+    HR.Relayout()
+    RefreshHUDs()
+end
+
 function HR.SetMode(kind, mode)
     if not ns.cfg then return end
     if kind == "party" then ns.cfg.dgRolls = mode
@@ -1263,6 +1274,9 @@ local function CreateFrameUI()
             })
         end
     end
+    f:SetScript("OnHide", function()
+        if ns.GrudgeSight and ns.GrudgeSight.Redock then ns.GrudgeSight.Redock() end
+    end)
     f:Hide()
     frame = f
     return f
@@ -1293,7 +1307,12 @@ function HR.Render()
 
     for _, b in ipairs(itemPool) do b:Hide() end
     for _, r in ipairs(rowPool) do r:Hide() end
-    if #sessions == 0 then
+    local display = sessions
+    if #display == 0 and ns.Tour and ns.Tour.SampleRolls then
+        local sample = ns.Tour.SampleRolls()
+        if type(sample) == "table" and #sample > 0 then display = sample end
+    end
+    if #display == 0 then
         maxScrollOff, scrollOff = 0, 0
         if scrollTrack then scrollTrack:Hide() end
         if scrollThumb then scrollThumb:Hide() end
@@ -1305,7 +1324,7 @@ function HR.Render()
     -- First compute total content height to clamp scrollOff cleanly
     local totalH = 0
     local plan = {}
-    for _, s in ipairs(sessions) do
+    for _, s in ipairs(display) do
         local col = IsCollapsed(s)
         local plist = not col and SortedPlayers(s) or nil
         local shown, passed = {}, {}
@@ -1426,6 +1445,7 @@ function HR.Relayout()
     local want = ShouldShow()
     if not want then
         if frame then frame:Hide() end
+        if ns.GrudgeSight and ns.GrudgeSight.Redock then ns.GrudgeSight.Redock() end
         return
     end
     local f = CreateFrameUI()
@@ -1473,6 +1493,8 @@ function HR.Relayout()
     f:Show()
     HR.Render()
     ApplyCombatFade()
+    if ns.GrudgeSight and ns.GrudgeSight.Redock then ns.GrudgeSight.Redock() end
+    if ns.Tour and ns.Tour.OnRollsShown then ns.Tour.OnRollsShown() end
 end
 
 ---------------------------------------------------------------------------

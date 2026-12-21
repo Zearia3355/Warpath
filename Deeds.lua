@@ -610,6 +610,7 @@ local function OnDrop(encounterID, key)
             if r.isWinner then top = r end
         end
     end
+    local rollQ
     local dropTarget = RunTarget()
     if dropTarget == world then EnsureWorld() end
     if dropTarget then
@@ -619,6 +620,7 @@ local function OnDrop(encounterID, key)
             local id = tonumber(item:match("item:(%d+)"))
             q = id and Get(C_Item.GetItemQualityByID, id)
         end
+        rollQ = q
         dropTarget.drops = dropTarget.drops or {}
         local e = { item = item, q = q, boss = run and Boss() or nil }
         if w and not Secret(w.playerName) then
@@ -729,7 +731,11 @@ local function OnDrop(encounterID, key)
                 R.loot[oldK] = nil
             end
         end
-        Deed({ k = "roll", item = item, id = id, roll = mine.roll, kind = kind, dg = run and run.id })
+        if not rollQ and item then
+            rollQ = tonumber(item:match("|cnIQ(%d)"))
+            if not rollQ and id and C_Item then rollQ = Get(C_Item.GetItemQualityByID, id) end
+        end
+        Deed({ k = "roll", item = item, id = id, q = rollQ, roll = mine.roll, kind = kind, dg = run and run.id })
     elseif top and type(top.roll) == "number" then
         local cruel = R.rolls.cruel
         if not cruel or mine.roll > cruel.roll then

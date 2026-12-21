@@ -1,6 +1,10 @@
 -- Warpath: Gesture
--- 3.10 / 3.10.3: raise a mug to a companion — Tight Clink-Off-The-HUD (1.42 s),
--- multi-mug burst coalescing with chain-clinks (0.78 s), display queue,
+-- 3.10 / 3.10.4: raise a mug to a companion — Tight Clink-Off-The-HUD (1.90 s),
+-- Twin-Mug Cheers Clink on "Cheers!" replies (2.24 s), Two-Mug Cheers Clink on
+-- Raise back (2.58 s: slow-mo wind-up, hitstop rim clink, their mug zips to
+-- the Mug Pip while yours coils in slow-mo and accelerates out), clean Send-Out
+-- launch on initiate (1.56 s: slow-mo pull-back hold + accelerating release),
+-- multi-mug burst coalescing with chain-clinks (1.10 s), display queue,
 -- hover-pause, received-only global Mug Pip, and quiet offers.
 --
 -- Style guide 6b: dark tooltip face (0.05, 0.03, 0.02, 0.85), thin gold edge
@@ -15,7 +19,7 @@ local ART = "Interface\\AddOns\\" .. ADDON .. "\\Art\\hud\\"
 local W, OFFER_H, ARRIVE_H = 210, 90, 76
 local ICON, TX = 36, 52
 G.ICON = ICON
-local OFFER_FOR, ARRIVE_FOR = 10, 15
+local OFFER_FOR, ARRIVE_FOR = 30, 30
 local GREY = { 0.63, 0.63, 0.63 }
 local OFFER_EDGE = { 0.78, 0.64, 0.28, 0.85 }
 local ARRIVE_EDGE = { 1.00, 0.82, 0.00, 0.90 }
@@ -24,21 +28,32 @@ local SOUND_GAP = 2.0
 G.MAX_QUEUE = 10
 G.TIP_ROWS = 5
 
--- Sounds (quiet clink; keg is a file id behind cfg.sound).
+-- Sounds (layered Master clinks for clear loudness; keg is a file id behind cfg.sound).
 ns.SOUNDS = ns.SOUNDS or {}
 ns.SOUNDS.mug = {
     offer = { "PUT_DOWN_GEMS", 1204 },
-    { "PICK_UP_GEMS", 1221 },        -- one mug lands
-    { "PUT_DOWN_GEMS", 1204 },       -- two mugs
-    { file = 567567 },               -- a keg
+    { "PICK_UP_GEMS", 1221, layers = 2, extra = { "PUT_DOWN_GEMS", 1204 } },              -- one mug lands
+    { "PUT_DOWN_GEMS", 1204, layers = 2, extra = { "PICK_UP_GEMS", 1221, layers = 2 } },  -- two mugs
+    { file = 567567, layers = 2, extra = { "PUT_DOWN_GEMS", 1204 } },                     -- a keg
 }
+local function PlayOne(s)
+    if not s then return end
+    local n = s.layers or 1
+    if s.file then
+        if PlaySoundFile then
+            for _ = 1, n do pcall(PlaySoundFile, s.file, "Master") end
+        end
+    else
+        local id = (SOUNDKIT and SOUNDKIT[s[1]]) or s[2]
+        if id and PlaySound then
+            for _ = 1, n do pcall(PlaySound, id, "Master", false) end
+        end
+    end
+end
 local function Play(s)
     if not (s and ns.cfg and ns.cfg.sound) then return end
-    if s.file then
-        if PlaySoundFile then pcall(PlaySoundFile, s.file, "SFX") end
-    elseif ns.UISound then
-        ns.UISound(s[1], s[2])
-    end
+    PlayOne(s)
+    if s.extra then PlayOne(s.extra) end
 end
 G.Play = Play
 
@@ -237,7 +252,7 @@ local function Dock(f)
     end
 end
 
-local IN_T, OUT_T, GLIDE_DX = 0.24, 0.25, 26
+local IN_T, OUT_T, GLIDE_DX = 0.28, 0.26, 28
 local function Place(f, dx)
     if not f.home then return end
     local p, rel, rp, x, y = unpack(f.home)
@@ -265,13 +280,33 @@ end
 G.Unhook = Unhook
 
 local ShowNextQueued -- forward declaration
+local CELEB_T, CELEB_OUT_T = 0.26, 0.20
 local function Leave(f)
     if f.phase == "out" then return end
     CancelNudge(f)
     if f.float then f.float:Hide() end
     if f == G.arrive then f.state = "leaving" end
+    f.outDur = nil
     f.phase, f.pt = "out", 0
     Unhook(f)
+end
+
+local function CelebrateLeave(f, label)
+    if f.phase == "out" or f.phase == "celeb" then return end
+    CancelNudge(f)
+    if f.float then f.float:Hide() end
+    if f == G.arrive then f.state = "leaving" end
+    Place(f, 0)
+    f:SetAlpha(1)
+    if f.line then f.line:SetText("Cheers!") end
+    if f.why and label then f.why:SetText(label) end
+    if f.back then f.back:Hide() end
+    if f.icon then f.icon:Hide() end
+    if f.stackBadge then f.stackBadge:Hide() end
+    if f.count then f.count:SetText("") end
+    if f.SetBackdropBorderColor then f:SetBackdropBorderColor(unpack(AMBER_FLASH)) end
+    f.outDur = CELEB_OUT_T
+    f.phase, f.pt = "celeb", 0
 end
 
 -- Match a docked mug card's width to the active primary HUD (War Table,
@@ -315,7 +350,7 @@ local function Timer(f, secs, onTimeUp, opts)
         if self.phase == "in" then
             local u = math.min(1, self.pt / IN_T)
             local e = 1 - (1 - u) ^ 3
-            local settle = opts.elastic and (5 * math.sin(math.pi * u) * (1 - u)) or 0
+            local settle = opts.elastic and (7 * math.sin(math.pi * u) * (1 - u)) or 0
             Place(self, startDx * (1 - e) + settle)
             self:SetAlpha(u)
             if u >= 1 then
@@ -340,13 +375,19 @@ local function Timer(f, secs, onTimeUp, opts)
                 if onTimeUp then onTimeUp() end
                 Leave(self)
             end
+        elseif self.phase == "celeb" then
+            if self.pt >= CELEB_T then
+                CancelNudge(self)
+                self.phase, self.pt = "out", 0
+                Unhook(self)
+            end
         else -- out
-            local u = math.min(1, self.pt / OUT_T)
+            local u = math.min(1, self.pt / (self.outDur or OUT_T))
             Place(self, -18 * u * u)
             self:SetAlpha(1 - u)
             if u >= 1 then
                 Place(self, 0)
-                self.phase = nil
+                self.phase, self.outDur = nil, nil
                 if self == G.arrive then self.state = "idle" end
                 if self.float then self.float:Hide() end
                 self:Hide()
@@ -363,6 +404,7 @@ G.Leave = Leave
 ---------------------------------------------------------------------------
 -- Offer (quiet prompt — no flying mug, no HUD nudge, no starburst/foam)
 ---------------------------------------------------------------------------
+local SendOut -- forward declaration (used by CreateOffer and G.Raise)
 local offer
 local function CreateOffer()
     offer = Block("WarpathMugOffer", OFFER_H, OFFER_EDGE)
@@ -375,16 +417,27 @@ local function CreateOffer()
     offer.count:ClearAllPoints()
     offer.count:SetPoint("TOP", offer.icon, "BOTTOM", 0, -1)
     offer.raise:SetScript("OnClick", function()
-        if offer.sample or offer.answered then return end
+        if offer.answered then return end
         offer.answered = true
+        if offer.sample then
+            if SendOut then SendOut(offer.raise, offer.tier) end
+            Leave(offer)
+            if ns.Tour and ns.Tour.OnSampleAction then ns.Tour.OnSampleAction("mugoffer", "raised") end
+            return
+        end
         G.Count(offer.kind, "raised")
-        G.Raise(offer.who, offer.why, nil, offer.tier, offer.kind, offer.detail)
+        G.Raise(offer.who, offer.why, nil, offer.tier, offer.kind, offer.detail, nil, offer.raise)
         Leave(offer)
     end)
     offer.no = Button(offer, "Not now", 74, "BOTTOMRIGHT", -10)
     offer.no:SetScript("OnClick", function()
-        if offer.sample or offer.answered then return end
+        if offer.answered then return end
         offer.answered = true
+        if offer.sample then
+            Leave(offer)
+            if ns.Tour and ns.Tour.OnSampleAction then ns.Tour.OnSampleAction("mugoffer", "declined") end
+            return
+        end
         G.Count(offer.kind, "declined")
         Leave(offer)
     end)
@@ -394,7 +447,7 @@ local function CreateOffer()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Raise a mug to " .. (self.who and self.who.name or "?"), 1, 0.82, 0)
         GameTooltip:AddLine(G.EmoteWords() .. ", and a mug lands on their screen.", 1, 1, 1, true)
-        GameTooltip:AddLine("Paused while hovering · expires in 10 s.", 0.63, 0.63, 0.63)
+        GameTooltip:AddLine("Paused while hovering · expires in " .. OFFER_FOR .. " s.", 0.63, 0.63, 0.63)
         GameTooltip:Show()
     end)
     offer:SetScript("OnLeave", function(self)
@@ -452,8 +505,8 @@ local function PopPip(p)
     if p.t and p.t.SetVertexColor then p.t:SetVertexColor(1, 0.90, 0.35) end
     p:SetScript("OnUpdate", function(self, el)
         self.popT = (self.popT or 0) + el
-        local u = math.min(1, self.popT / 0.28)
-        local sc = 1 + 0.38 * math.sin(math.pi * u) * (1 - 0.3 * u)
+        local u = math.min(1, self.popT / 0.34)
+        local sc = 1 + 0.42 * math.sin(math.pi * u) * (1 - 0.28 * u)
         if self.t then self.t:SetSize(16 * sc, 16 * sc) end
         if u >= 1 then
             if self.t then
@@ -692,7 +745,7 @@ function G.AttachPip(hud, anchor, xOff)
             if ns.Print then ns.Print(("You just raised a mug to %s. Wait %ds."):format(FirstName(who.name), left)) end
             return
         end
-        G.Raise(who, nil, false, 1, "toast", "", false)
+        G.Raise(who, nil, false, 1, "toast", "", false, p)
         G.CounterRefresh()
     end)
     p:SetScript("OnMouseWheel", function(_, d)
@@ -701,6 +754,7 @@ function G.AttachPip(hud, anchor, xOff)
     p:SetScript("OnEnter", function(self)
         if ns.Boxes and ns.Boxes.Hover then ns.Boxes.Hover(hud) end
         if TargetCompanion() and self.ring then self.ring:Show() end
+        if hud == S.hud and ns.Tour and ns.Tour.OnInteract then ns.Tour.OnInteract("mugs") end
         G.CounterTip(self)
     end)
     p:SetScript("OnLeave", function(self)
@@ -817,19 +871,24 @@ end
 ---------------------------------------------------------------------------
 -- Coalescing Arrivals, Display Queue, Tight Clink-Off-The-HUD & Chain Clinks
 ---------------------------------------------------------------------------
-local arrive, fly, chainFly
+local arrive, fly, chainFly, backFly, sendFly
 local arriveQueue = {}
 G.arriveQueue = arriveQueue
-local drops, chainDrops = {}, {}
+local drops, chainDrops, backDrops, backFans, sendPuffs = {}, {}, {}, {}, {}
 
 G.TIER = {
-    { tex = "mug",  size = 54, mini = 44, burst = 74, drops = 6,  nudge = 3.0 },
-    { tex = "mug2", size = 60, mini = 48, burst = 86, drops = 8,  nudge = 3.5 },
-    { tex = "keg",  size = 68, mini = 52, burst = 98, drops = 10, nudge = 4.5 },
+    { tex = "mug",  size = 86,  mini = 68, burst = 116, drops = 6,  nudge = 3.0 },
+    { tex = "mug2", size = 96,  mini = 75, burst = 136, drops = 8,  nudge = 3.5 },
+    { tex = "keg",  size = 108, mini = 82, burst = 156, drops = 10, nudge = 4.5 },
 }
 
 local function Rot(tex, deg)
     if tex and tex.SetRotation then tex:SetRotation(math.rad(deg)) end
+end
+
+local function Mirror(tex, flip)
+    if not (tex and tex.SetTexCoord) then return end
+    if flip then tex:SetTexCoord(1, 0, 0, 1) else tex:SetTexCoord(0, 1, 0, 1) end
 end
 
 local HEAD = {
@@ -916,7 +975,7 @@ local function UpdateStackBadge(pop)
     end
 end
 
-local ApplyArriveText -- forward declaration
+local ApplyArriveText, BackClink -- forward declarations
 function G.AnswerArrival(name, typed)
     if not (arrive and (arrive.state == "shown" or arrive:IsShown()) and arrive.senders and #arrive.senders > 0) or arrive.answered or arrive.isBack or arrive.sample then
         return false
@@ -933,17 +992,22 @@ function G.AnswerArrival(name, typed)
     if matchedIdx and #arrive.senders > 1 then
         local s = table.remove(arrive.senders, matchedIdx)
         G.Raise({ name = s.name, class = s.class }, arrive.reason, true, s.tier or arrive.tier, arrive.kind, arrive.detail, typed)
+        if BackClink then BackClink(arrive, s.tier or arrive.tier, 1) end
         arrive.from = arrive.senders[1]
         if ApplyArriveText then ApplyArriveText() end
         return true
     end
     arrive.answered = true
     local list = matchedIdx and { arrive.senders[matchedIdx] } or arrive.senders
+    local tier, n = arrive.tier or 1, #list
+    local label = n > 1 and ("Raised back to " .. n .. " companions")
+        or ("Raised back to " .. Inked(FirstName(list[1].name), list[1].class))
     for i, s in ipairs(list) do
         -- One emote total (first sender) and individual whispers back
         G.Raise({ name = s.name, class = s.class }, arrive.reason, true, s.tier or arrive.tier, arrive.kind, arrive.detail, typed or (i > 1))
     end
-    Leave(arrive)
+    if BackClink then BackClink(arrive, tier, n) end
+    CelebrateLeave(arrive, label)
     return true
 end
 
@@ -974,7 +1038,16 @@ local function CreateArrive()
     arrive.float:Hide()
     arrive.back = Button(arrive, "Raise back")
     arrive.back:SetScript("OnClick", function()
-        if arrive.sample then return end
+        if arrive.sample then
+            if arrive.answered or arrive.isBack then return end
+            arrive.answered = true
+            local s = arrive.senders and arrive.senders[1]
+            local label = s and ("Raised back to " .. Inked(FirstName(s.name), s.class)) or "Raised back"
+            if BackClink then BackClink(arrive, arrive.tier or 1, 1) end
+            CelebrateLeave(arrive, label)
+            if ns.Tour and ns.Tour.OnSampleAction then ns.Tour.OnSampleAction("mugarrive", "cheers") end
+            return
+        end
         G.AnswerArrival()
     end)
     arrive:EnableMouse(true)
@@ -1000,6 +1073,7 @@ local function CreateArrive()
         GameTooltip_Hide()
     end)
     arrive:SetScript("OnHide", function(self)
+        if self.icon then self.icon:Show() end
         if self.state == "shown" or self.state == "leaving" then
             self.state = "idle"
             self.phase = nil
@@ -1009,32 +1083,43 @@ local function CreateArrive()
         end
     end)
     arrive.state = "idle"
-    -- Main flying mug (Tight Clink-Off-The-HUD, 1.42 s)
+    -- Main flying mug (Tight Clink-Off-The-HUD 1.90 s & Twin-Mug Cheers Clink 2.24 s)
     fly = CreateFrame("Frame", "WarpathMugFly", UIParent)
     fly:SetFrameStrata("HIGH")
-    fly:SetSize(54, 54)
+    fly:SetSize(86, 86)
     fly:EnableMouse(false)
+    fly.leftMug = fly:CreateTexture(nil, "ARTWORK")
+    fly.leftMug:SetTexture(ART .. "mug")
+    fly.leftMug:Hide()
     fly.mug = fly:CreateTexture(nil, "ARTWORK")
     fly.mug:SetAllPoints()
     fly.mug:SetTexture(ART .. "mug")
+    fly.ring = fly:CreateTexture(nil, "OVERLAY")
+    fly.ring:SetTexture(ART .. "ring")
+    fly.ring:SetBlendMode("ADD")
+    fly.ring:SetVertexColor(1, 0.78, 0.22)
+    fly.ring:SetAlpha(0)
+    fly.ring:Hide()
     fly.clink = fly:CreateTexture(nil, "OVERLAY")
     fly.clink:SetTexture(ART .. "clink")
     fly.clink:SetBlendMode("ADD")
-    fly.clink:SetSize(74, 74)
+    fly.clink:SetSize(116, 116)
     fly.clink:SetPoint("CENTER", fly, "LEFT", 4, 4)
     fly.clink:SetAlpha(0)
     fly:SetScript("OnHide", function(self)
         self:SetScript("OnUpdate", nil)
+        if self.leftMug then self.leftMug:Hide() end
+        if self.ring then self.ring:SetAlpha(0); self.ring:Hide() end
         if G.hidePip then
             G.hidePip = nil
             G.CounterRefresh()
         end
     end)
     fly:Hide()
-    -- Chain-clink mini mug (0.78 s off the open toast card)
+    -- Chain-clink mini mug (1.10 s off the open toast card)
     chainFly = CreateFrame("Frame", "WarpathMugChainFly", UIParent)
     chainFly:SetFrameStrata("HIGH")
-    chainFly:SetSize(44, 44)
+    chainFly:SetSize(68, 68)
     chainFly:EnableMouse(false)
     chainFly.mug = chainFly:CreateTexture(nil, "ARTWORK")
     chainFly.mug:SetAllPoints()
@@ -1042,27 +1127,53 @@ local function CreateArrive()
     chainFly.clink = chainFly:CreateTexture(nil, "OVERLAY")
     chainFly.clink:SetTexture(ART .. "clink")
     chainFly.clink:SetBlendMode("ADD")
-    chainFly.clink:SetSize(56, 56)
+    chainFly.clink:SetSize(88, 88)
     chainFly.clink:SetPoint("CENTER", chainFly, "LEFT", 4, 4)
     chainFly.clink:SetAlpha(0)
     chainFly:Hide()
 end
 
--- Exact Tight Clink-Off-The-HUD timeline (1.42 s):
---  0.00-0.28 Tight Arc In (+110 px right / +40 px up, fade 0.08 s, +28 -> -12 deg)
---  0.28-0.42 HUD CLINK THUNK (squash 1.22x0.80, keg 1.28x0.74, nudge, flash, burst, foam, trigger card)
---  0.42-0.88 Rebound + Cheers Tip (+14 px right, 1.18x, +24 -> 0 deg)
---  0.88-1.42 Zip-Arc into Mug Pip (size -> 15 px, pop pip on landing)
-local T1, T2, T3, T4 = 0.28, 0.42, 0.88, 1.42
-local function Fly(targetFrame, onImpact, tier, silent)
+-- Shared easing helpers for bouncy slow-mo anticipation -> acceleration
+local function Anticipate(u, s)
+    s = s or 1.25
+    return (s + 1) * u * u * u - s * u * u
+end
+local function EaseInOutQuad(v)
+    return v < 0.5 and 2 * v * v or 1 - 2 * (1 - v) ^ 2
+end
+local function EaseInOutCubic(v)
+    return v < 0.5 and 4 * v * v * v or 1 - (-2 * v + 2) ^ 3 / 2
+end
+-- Fast slam into squash (1.0), slow-mo hitstop linger (1.0 -> 0.86), then spring
+-- back through 0 with a subtle tall-stretch overshoot (-0.18).
+local function ImpactSpring(u)
+    if u < 0.22 then
+        local q = u / 0.22
+        return 1 - (1 - q) * (1 - q)
+    elseif u < 0.65 then
+        local q = (u - 0.22) / 0.43
+        return 1 - 0.14 * q * q
+    else
+        local q = (u - 0.65) / 0.35
+        return 0.86 * (1 - q) * (1 - q) - 0.18 * math.sin(math.pi * q) * (1 - q)
+    end
+end
+
+-- Tight Clink-Off-The-HUD timeline (1.90 s: slow-mo wind-up -> accelerate in,
+-- hitstop squash/spring bounce, bouncy cheers tip, slow-mo release -> zip to pip)
+-- and Twin-Mug Cheers Clink (2.24 s) when isBack == true:
+--  isBack:
+--   0.00-0.44 Slow-mo wind-up -> accelerating convergence (both mugs anticipate & snap in)
+--   0.44-0.80 Hitstop twin rim-to-rim CLINK! (squash, linger, bounce, ring, 8 foam, card)
+--   0.80-1.48 Bouncy cheers tip-back with soft apex hang
+--   1.48-2.24 Merge into mug2 and slow-mo release -> zip-arc into Mug Pip (+1)
+local T1, T2, T3, T4 = 0.38, 0.72, 1.30, 1.90
+local BT1, BT2, BT3, BT4 = 0.44, 0.80, 1.48, 2.24
+local function Fly(targetFrame, onImpact, tier, silent, isBack)
     local R = G.TIER[tier or 1] or G.TIER[1]
-    local MUGSZ = R.size
-    local sqW, sqH = tier == 3 and 1.28 or 1.22, tier == 3 and 0.74 or 0.80
-    fly.mug:SetTexture(ART .. R.tex)
     local tk = ScreenScale(targetFrame)
     local x1 = (targetFrame:GetRight() or 200) * tk
     local y1 = ((targetFrame:GetTop() or 400) - math.min(34, (targetFrame:GetHeight() or 100) * 0.35)) * tk
-    local x0, y0 = x1 + 110, y1 + 40
     local targetPip = ActivePip()
     local px, py = PipPos(targetPip)
     for i = 1, 10 do
@@ -1071,24 +1182,174 @@ local function Fly(targetFrame, onImpact, tier, silent)
         drops[i]:Hide()
     end
     fly.t = 0
+    local impacted = false
+    if isBack then
+        local SZ = 84
+        local meetX, meetY = x1 + 84, y1 - 4
+        fly:ClearAllPoints()
+        fly:SetSize(1, 1)
+        fly:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0)
+        fly:SetAlpha(1)
+        fly.leftMug:SetTexture(ART .. "mug")
+        Mirror(fly.leftMug, true)
+        fly.leftMug:SetAlpha(0)
+        fly.leftMug:Show()
+        fly.mug:SetTexture(ART .. "mug")
+        Mirror(fly.mug, false)
+        fly.mug:SetAlpha(0)
+        fly.mug:Show()
+        fly.clink:SetAlpha(0)
+        fly.ring:SetAlpha(0)
+        fly.ring:Show()
+        fly:Show()
+        fly:SetScript("OnUpdate", function(self, el)
+            self.t = self.t + el
+            local t = self.t
+            if t < BT1 then
+                local v = t / BT1
+                local u = Anticipate(v, 1.15)
+                local lx = (x1 - 12) + (meetX - 28 - (x1 - 12)) * u
+                local ly = y1 + (meetY - y1) * v + 24 * math.sin(math.pi * v)
+                local ls = 42 + (SZ - 42) * v
+                self.leftMug:ClearAllPoints()
+                self.leftMug:SetPoint("CENTER", self, "BOTTOMLEFT", lx, ly)
+                self.leftMug:SetSize(ls, ls)
+                self.leftMug:SetAlpha(math.min(1, t / 0.12))
+                Rot(self.leftMug, -22 * u)
+                local rx = (meetX + 160) + (meetX + 28 - (meetX + 160)) * u
+                local ry = (meetY + 50) + (meetY - (meetY + 50)) * v + 22 * math.sin(math.pi * v)
+                self.mug:ClearAllPoints()
+                self.mug:SetPoint("CENTER", self, "BOTTOMLEFT", rx, ry)
+                self.mug:SetSize(SZ, SZ)
+                self.mug:SetAlpha(math.min(1, t / 0.14))
+                Rot(self.mug, -28 + 50 * u)
+            elseif t < BT2 then
+                local u = (t - BT1) / (BT2 - BT1)
+                local sq = ImpactSpring(u)
+                if not impacted then
+                    impacted = true
+                    if not silent then Play(ns.SOUNDS.mug[tier or 1] or ns.SOUNDS.mug[1]) end
+                    if onImpact then onImpact() end
+                    Nudge(targetFrame, 3.0)
+                end
+                local sw = SZ * (1 + 0.18 * sq)
+                local sh = SZ * (1 - 0.16 * sq)
+                self.leftMug:ClearAllPoints()
+                self.leftMug:SetPoint("CENTER", self, "BOTTOMLEFT", meetX - 25 - 6 * (1 - sq), meetY)
+                self.leftMug:SetSize(sw, sh)
+                self.leftMug:SetAlpha(1)
+                Rot(self.leftMug, -22 * sq)
+                self.mug:ClearAllPoints()
+                self.mug:SetPoint("CENTER", self, "BOTTOMLEFT", meetX + 25 + 6 * (1 - sq), meetY)
+                self.mug:SetSize(sw, sh)
+                self.mug:SetAlpha(1)
+                Rot(self.mug, 22 * sq)
+            elseif t < BT3 then
+                local u = (t - BT2) / (BT3 - BT2)
+                local lift = math.sin(math.pi * u) ^ 0.85
+                local s = SZ * (1 + 0.16 * lift)
+                self.leftMug:ClearAllPoints()
+                self.leftMug:SetPoint("CENTER", self, "BOTTOMLEFT", meetX - 31 - 12 * lift, meetY + 14 * lift)
+                self.leftMug:SetSize(s, s)
+                Rot(self.leftMug, 18 * lift)
+                self.mug:ClearAllPoints()
+                self.mug:SetPoint("CENTER", self, "BOTTOMLEFT", meetX + 31 + 12 * lift, meetY + 14 * lift)
+                self.mug:SetSize(s, s)
+                Rot(self.mug, -18 * lift)
+            elseif t < BT4 then
+                local v = (t - BT3) / (BT4 - BT3)
+                local u = EaseInOutCubic(v)
+                self.leftMug:Hide()
+                self.mug:SetTexture(ART .. "mug2")
+                Mirror(self.mug, false)
+                px, py = PipPos(targetPip)
+                local x = meetX + (px - meetX) * u
+                local y = meetY + (py - meetY) * u + 32 * math.sin(math.pi * u)
+                local s = (SZ + 4) + (16 - (SZ + 4)) * u
+                self.mug:ClearAllPoints()
+                self.mug:SetPoint("CENTER", self, "BOTTOMLEFT", x, y)
+                self.mug:SetSize(s, s)
+                self.mug:SetAlpha(1)
+                Rot(self.mug, 10 * u)
+            else
+                self:SetScript("OnUpdate", nil)
+                self.clink:SetAlpha(0)
+                self.ring:SetAlpha(0)
+                self.ring:Hide()
+                self.leftMug:Hide()
+                for _, d in ipairs(drops) do d:Hide() end
+                G.hidePip = nil
+                self:Hide()
+                G.CounterRefresh()
+                PopPip(targetPip or ActivePip())
+                return
+            end
+            local c = t - BT1
+            if c > 0 and c < 0.68 then
+                local u = c / 0.68
+                local eu = 1 - (1 - u) ^ 2
+                local cs = 140 * (0.50 + 0.55 * u)
+                self.clink:ClearAllPoints()
+                self.clink:SetPoint("CENTER", self, "BOTTOMLEFT", meetX, meetY + 14)
+                self.clink:SetSize(cs, cs)
+                self.clink:SetAlpha(1 - u)
+                Rot(self.clink, -16 * u)
+                local rs = 46 + 108 * eu
+                self.ring:ClearAllPoints()
+                self.ring:SetPoint("CENTER", self, "BOTTOMLEFT", meetX, meetY + 12)
+                self.ring:SetSize(rs, rs)
+                self.ring:SetAlpha((1 - u) * 0.78)
+                for i = 1, 8 do
+                    local d = drops[i]
+                    local a = math.rad(170 - (i - 1) * 160 / 7)
+                    local sp = 88 * (0.85 + ((i - 1) % 3) * 0.14)
+                    local sz = (11.5 + ((i - 1) % 2) * 2.5) * (1 - 0.25 * u)
+                    d:ClearAllPoints()
+                    d:SetPoint("CENTER", self, "BOTTOMLEFT", meetX + math.cos(a) * sp * u, meetY + 16 + math.sin(a) * sp * u + 34 * u - 118 * u * u)
+                    d:SetSize(sz, sz)
+                    d:SetAlpha((1 - u) * 0.95)
+                    d:Show()
+                end
+            elseif c >= 0.68 and (self.clink:GetAlpha() > 0 or self.ring:GetAlpha() > 0) then
+                self.clink:SetAlpha(0)
+                self.ring:SetAlpha(0)
+                for _, d in ipairs(drops) do d:Hide() end
+            end
+        end)
+        return
+    end
+    local MUGSZ = R.size
+    local sqW, sqH = tier == 3 and 1.28 or 1.22, tier == 3 and 0.74 or 0.80
+    fly.leftMug:Hide()
+    fly.ring:SetAlpha(0)
+    fly.ring:Hide()
+    fly.mug:ClearAllPoints()
+    fly.mug:SetAllPoints(fly)
+    fly.mug:SetTexture(ART .. R.tex)
+    fly.mug:SetAlpha(1)
+    Mirror(fly.mug, false)
+    fly.clink:ClearAllPoints()
+    fly.clink:SetPoint("CENTER", fly, "LEFT", 4, 4)
+    local x0, y0 = x1 + 156, y1 + 56
     fly:SetAlpha(0)
     fly:Show()
-    local impacted = false
     fly:SetScript("OnUpdate", function(self, el)
         self.t = self.t + el
         local t = self.t
         local x, y, w, h, deg = x1, y1, MUGSZ, MUGSZ, 0
         if t < T1 then
-            local u = 1 - (1 - t / T1) ^ 2
+            local v = t / T1
+            local u = Anticipate(v, 1.25)
             x = x0 + (x1 - x0) * u
-            y = y0 + (y1 - y0) * u * u + 16 * math.sin(math.pi * u)
-            deg = 28 - 40 * u
-            self:SetAlpha(math.min(1, t / 0.08))
+            y = y0 + (y1 - y0) * v * v + 22 * math.sin(math.pi * v)
+            deg = 28 - 42 * u
+            self:SetAlpha(math.min(1, t / 0.12))
         elseif t < T2 then
             local u = (t - T1) / (T2 - T1)
-            w = MUGSZ * (sqW + (1 - sqW) * u)
-            h = MUGSZ * (sqH + (1 - sqH) * u)
-            deg = -12 * (1 - u)
+            local sq = ImpactSpring(u)
+            w = MUGSZ * (1 + (sqW - 1) * sq)
+            h = MUGSZ * (1 + (sqH - 1) * sq)
+            deg = -14 * sq
             if not impacted then
                 impacted = true
                 if not silent then Play(ns.SOUNDS.mug[tier or 1] or ns.SOUNDS.mug[1]) end
@@ -1098,16 +1359,17 @@ local function Fly(targetFrame, onImpact, tier, silent)
             end
         elseif t < T3 then
             local u = (t - T2) / (T3 - T2)
-            x = x1 + 14 * math.sin(math.pi * math.min(1, u * 0.9))
-            local peak = 1 + 0.18 * math.sin(math.pi * u)
+            local bounce = math.sin(math.pi * u) ^ 0.85
+            x = x1 + 18 * math.sin(math.pi * math.min(1, u * 0.92))
+            local peak = 1 + 0.20 * bounce
             w, h = MUGSZ * peak, MUGSZ * peak
-            deg = 24 * math.sin(math.pi * u)
+            deg = 26 * bounce
         elseif t < T4 then
             local v = (t - T3) / (T4 - T3)
-            local u = v < 0.5 and 2 * v * v or 1 - 2 * (1 - v) ^ 2
+            local u = EaseInOutCubic(v)
             px, py = PipPos(targetPip)
             x = x1 + (px - x1) * u
-            y = y1 + (py - y1) * u + 26 * math.sin(math.pi * u)
+            y = y1 + (py - y1) * u + 30 * math.sin(math.pi * u)
             w = MUGSZ + (15 - MUGSZ) * u
             h = w
         else
@@ -1125,8 +1387,8 @@ local function Fly(targetFrame, onImpact, tier, silent)
         self:SetSize(w, h)
         Rot(self.mug, deg)
         local c = t - T1
-        if c > 0 and c < 0.34 then
-            local u = c / 0.34
+        if c > 0 and c < 0.62 then
+            local u = c / 0.62
             self.clink:SetAlpha(1 - u)
             self.clink:SetSize(R.burst * (0.55 + 0.45 * u), R.burst * (0.55 + 0.45 * u))
             for i = 1, R.drops do
@@ -1139,15 +1401,331 @@ local function Fly(targetFrame, onImpact, tier, silent)
                 d:SetAlpha(1 - u)
                 d:Show()
             end
-        elseif c >= 0.34 and self.clink:GetAlpha() > 0 then
+        elseif c >= 0.62 and self.clink:GetAlpha() > 0 then
             self.clink:SetAlpha(0)
             for _, d in ipairs(drops) do d:Hide() end
         end
     end)
 end
 
--- Brisk 0.78 s chain-clink mini mug off the open toast card's right edge
-local C1, C2, C3 = 0.22, 0.34, 0.78
+-- Two-Mug Cheers Clink on Raise back (2.58 s, Concept A):
+--  0.00-0.40 Slow-mo wind-up -> accelerating hop-up convergence
+--  0.40-0.78 Hitstop rim-to-rim CLINK! (squash, linger, bounce, clink sound, starburst, amber ring, 8 foam)
+--  0.78-1.38 Victory cheers tip-back of both mugs (soft apex hang)
+--  1.38-1.92 Their mug zips to Mug Pip while your mug coils back in slow-mo & holds
+--  1.92-2.58 Mug Pip pops and your mug accelerates out up-and-right (fan volley on bursts)
+local B1, B2, B3, B4, B5 = 0.40, 0.78, 1.38, 1.92, 2.58
+BackClink = function(cardFrame, tier, sendCount)
+    if not backFly then
+        backFly = CreateFrame("Frame", "WarpathMugBack", UIParent)
+        backFly:SetFrameStrata("HIGH")
+        backFly:SetSize(1, 1)
+        backFly:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0)
+        backFly:EnableMouse(false)
+        backFly.leftMug = backFly:CreateTexture(nil, "ARTWORK")
+        backFly.rightMug = backFly:CreateTexture(nil, "ARTWORK")
+        backFly.ring = backFly:CreateTexture(nil, "OVERLAY")
+        backFly.ring:SetTexture(ART .. "ring")
+        backFly.ring:SetBlendMode("ADD")
+        backFly.ring:SetVertexColor(1, 0.78, 0.22)
+        backFly.clink = backFly:CreateTexture(nil, "OVERLAY")
+        backFly.clink:SetTexture(ART .. "clink")
+        backFly.clink:SetBlendMode("ADD")
+        for i = 1, 8 do
+            backDrops[i] = backFly:CreateTexture(nil, "OVERLAY")
+            backDrops[i]:SetTexture(ART .. "foam")
+            backDrops[i]:Hide()
+        end
+        for i = 1, 4 do
+            backFans[i] = backFly:CreateTexture(nil, "ARTWORK")
+            backFans[i]:SetTexture(ART .. "mug")
+            backFans[i]:Hide()
+        end
+        backFly:SetScript("OnHide", function(self)
+            self:SetScript("OnUpdate", nil)
+            self.clink:SetAlpha(0)
+            self.ring:SetAlpha(0)
+            for _, d in ipairs(backDrops) do d:Hide() end
+            for _, fm in ipairs(backFans) do fm:Hide() end
+        end)
+        backFly:Hide()
+    end
+    local R = G.TIER[tier or 1] or G.TIER[1]
+    local SZ = tier == 3 and 96 or tier == 2 and 88 or 80
+    local nSend = math.min(4, math.max(1, sendCount or 1))
+    local targetPip = ActivePip()
+    local ak = ScreenScale(cardFrame)
+    local cL = (cardFrame and cardFrame:GetLeft() or 26) * ak
+    local cR = (cardFrame and cardFrame:GetRight() or 236) * ak
+    local cT = (cardFrame and cardFrame:GetTop() or 400) * ak
+    local cB = (cardFrame and cardFrame:GetBottom() or 324) * ak
+    local iconX, iconY = cL + 27 * ak, cT - 26 * ak
+    local btnX, btnY = cR - 64 * ak, cB + 19 * ak
+    local meetX, meetY = cR + 84, (cT + cB) * 0.5 + 10
+    local flipLeft = R.tex == "mug"
+    backFly.leftMug:SetTexture(ART .. R.tex)
+    Mirror(backFly.leftMug, flipLeft)
+    backFly.leftMug:SetAlpha(1)
+    backFly.leftMug:Show()
+    backFly.rightMug:SetTexture(ART .. "mug")
+    Mirror(backFly.rightMug, false)
+    backFly.rightMug:SetAlpha(0)
+    backFly.rightMug:Show()
+    backFly.clink:SetAlpha(0)
+    backFly.ring:SetAlpha(0)
+    for _, d in ipairs(backDrops) do d:Hide() end
+    for _, fm in ipairs(backFans) do fm:Hide() end
+    backFly.t = 0
+    backFly:Show()
+    local clinked, popped = false, false
+    backFly:SetScript("OnUpdate", function(self, el)
+        self.t = self.t + el
+        local t = self.t
+        if t < B1 then
+            local v = t / B1
+            local u = Anticipate(v, 1.10)
+            local lx = iconX + (meetX - 28 - iconX) * u
+            local ly = iconY + (meetY - iconY) * v + 30 * math.sin(math.pi * v)
+            local ls = 48 + (SZ - 48) * v
+            self.leftMug:ClearAllPoints()
+            self.leftMug:SetPoint("CENTER", self, "BOTTOMLEFT", lx, ly)
+            self.leftMug:SetSize(ls, ls)
+            Rot(self.leftMug, -20 * u)
+            local rx = (btnX + 124) + (meetX + 28 - (btnX + 124)) * u
+            local ry = (btnY - 18) + (meetY - (btnY - 18)) * v + 26 * math.sin(math.pi * v)
+            local rs = 46 + (SZ - 46) * v
+            self.rightMug:ClearAllPoints()
+            self.rightMug:SetPoint("CENTER", self, "BOTTOMLEFT", rx, ry)
+            self.rightMug:SetSize(rs, rs)
+            self.rightMug:SetAlpha(math.min(1, t / 0.14))
+            Rot(self.rightMug, 24 - 4 * u)
+        elseif t < B2 then
+            local u = (t - B1) / (B2 - B1)
+            local sq = ImpactSpring(u)
+            if not clinked then
+                clinked = true
+                Play(ns.SOUNDS.mug[tier or 1] or ns.SOUNDS.mug[1])
+                if cardFrame and cardFrame:IsShown() then Nudge(cardFrame, 3.0) end
+            end
+            local sw, sh = SZ * (1 + 0.18 * sq), SZ * (1 - 0.16 * sq)
+            self.leftMug:ClearAllPoints()
+            self.leftMug:SetPoint("CENTER", self, "BOTTOMLEFT", meetX - 25 - 6 * (1 - sq), meetY)
+            self.leftMug:SetSize(sw, sh)
+            Rot(self.leftMug, -20 * sq)
+            self.rightMug:ClearAllPoints()
+            self.rightMug:SetPoint("CENTER", self, "BOTTOMLEFT", meetX + 25 + 6 * (1 - sq), meetY)
+            self.rightMug:SetSize(sw, sh)
+            self.rightMug:SetAlpha(1)
+            Rot(self.rightMug, 20 * sq)
+        elseif t < B3 then
+            local u = (t - B2) / (B3 - B2)
+            local lift = math.sin(math.pi * u) ^ 0.85
+            local s = SZ * (1 + 0.16 * lift)
+            self.leftMug:ClearAllPoints()
+            self.leftMug:SetPoint("CENTER", self, "BOTTOMLEFT", meetX - 31 - 12 * lift, meetY + 14 * lift)
+            self.leftMug:SetSize(s, s)
+            Rot(self.leftMug, 16 * lift)
+            self.rightMug:ClearAllPoints()
+            self.rightMug:SetPoint("CENTER", self, "BOTTOMLEFT", meetX + 31 + 12 * lift, meetY + 14 * lift)
+            self.rightMug:SetSize(s, s)
+            Rot(self.rightMug, -18 * lift)
+        elseif t < B4 then
+            local v = (t - B3) / (B4 - B3)
+            local u = EaseInOutCubic(v)
+            local px, py = PipPos(targetPip)
+            local lx = (meetX - 31) + (px - (meetX - 31)) * u
+            local ly = meetY + (py - meetY) * u + 30 * math.sin(math.pi * u)
+            local ls = SZ + (16 - SZ) * u
+            self.leftMug:ClearAllPoints()
+            self.leftMug:SetPoint("CENTER", self, "BOTTOMLEFT", lx, ly)
+            self.leftMug:SetSize(ls, ls)
+            self.leftMug:SetAlpha(1)
+            Rot(self.leftMug, 10 * u)
+            -- Slow-mo pull-back coil (winds back smoothly, then holds compressed briefly)
+            local cv = math.min(1, v / 0.78)
+            local cu = EaseInOutQuad(cv)
+            self.rightMug:ClearAllPoints()
+            self.rightMug:SetPoint("CENTER", self, "BOTTOMLEFT", meetX + 31 - 20 * cu, meetY - 8 * cu)
+            self.rightMug:SetSize(SZ * (1 - 0.14 * cu), SZ * (1 + 0.12 * cu))
+            self.rightMug:SetAlpha(1)
+            Rot(self.rightMug, 22 * cu)
+        elseif t < B5 then
+            if not popped then
+                popped = true
+                self.leftMug:Hide()
+                PopPip(targetPip or ActivePip())
+            end
+            local u = (t - B4) / (B5 - B4)
+            if nSend == 1 then
+                local seu = u ^ 1.75
+                local sx = (meetX + 11) + 210 * seu
+                local sy = (meetY - 8) + 76 * seu + 28 * math.sin(math.pi * u)
+                local ss = SZ + (46 - SZ) * seu
+                self.rightMug:ClearAllPoints()
+                self.rightMug:SetPoint("CENTER", self, "BOTTOMLEFT", sx, sy)
+                self.rightMug:SetSize(ss, ss)
+                self.rightMug:SetAlpha(math.min(1, math.max(0, (1 - u) * 1.35)))
+                Rot(self.rightMug, 22 - 58 * seu)
+            else
+                self.rightMug:Hide()
+                for i = 1, nSend do
+                    local fm = backFans[i]
+                    local delay = (i - 1) * 0.08
+                    local su = math.max(0, math.min(1, (u - delay) / (1 - delay)))
+                    if su > 0 then
+                        local seu = su ^ 1.75
+                        local fanY = (i - (nSend + 1) * 0.5) * 38
+                        local sx = (meetX + 11) + 210 * seu
+                        local sy = (meetY - 8) + 76 * seu + 28 * math.sin(math.pi * su) - fanY * seu
+                        local ss = SZ * 0.80 + (42 - SZ * 0.80) * seu
+                        fm:ClearAllPoints()
+                        fm:SetPoint("CENTER", self, "BOTTOMLEFT", sx, sy)
+                        fm:SetSize(ss, ss)
+                        fm:SetAlpha(math.min(1, math.max(0, (1 - su) * 1.35)))
+                        Rot(fm, 22 - 58 * seu)
+                        fm:Show()
+                    end
+                end
+            end
+        else
+            if not popped then
+                popped = true
+                self.leftMug:Hide()
+                PopPip(targetPip or ActivePip())
+            end
+            self:Hide()
+            return
+        end
+        local c = t - B1
+        if c > 0 and c < 0.72 then
+            local u = c / 0.72
+            local eu = 1 - (1 - u) ^ 2
+            local cs = 138 * (0.50 + 0.55 * u)
+            self.clink:ClearAllPoints()
+            self.clink:SetPoint("CENTER", self, "BOTTOMLEFT", meetX, meetY + 16)
+            self.clink:SetSize(cs, cs)
+            self.clink:SetAlpha(1 - u)
+            Rot(self.clink, -18 * u)
+            local rs = 44 + 108 * eu
+            self.ring:ClearAllPoints()
+            self.ring:SetPoint("CENTER", self, "BOTTOMLEFT", meetX, meetY + 14)
+            self.ring:SetSize(rs, rs)
+            self.ring:SetAlpha((1 - u) * 0.75)
+            for i = 1, 8 do
+                local d = backDrops[i]
+                local a = math.rad(170 - (i - 1) * 160 / 7)
+                local sp = 88 * (0.85 + ((i - 1) % 3) * 0.14)
+                local sz = (11.5 + ((i - 1) % 2) * 2.5) * (1 - 0.25 * u)
+                d:ClearAllPoints()
+                d:SetPoint("CENTER", self, "BOTTOMLEFT", meetX + math.cos(a) * sp * u, meetY + 16 + math.sin(a) * sp * u + 34 * u - 120 * u * u)
+                d:SetSize(sz, sz)
+                d:SetAlpha((1 - u) * 0.95)
+                d:Show()
+            end
+        elseif c >= 0.72 and (self.clink:GetAlpha() > 0 or self.ring:GetAlpha() > 0) then
+            self.clink:SetAlpha(0)
+            self.ring:SetAlpha(0)
+            for _, d in ipairs(backDrops) do d:Hide() end
+        end
+    end)
+end
+
+-- Clean Send-Out launch when initiating a mug (Offer [Raise a mug], Mug Pip,
+-- or /toast): slow-mo pull-back & brief hold -> accelerating release -> ballistic
+-- arc out (1.56 s — intentionally no clink starburst, no cheers tip, and no sound).
+local S1, S2, S3 = 0.48, 0.78, 1.56
+SendOut = function(origin, tier)
+    if not (origin and origin.IsShown and origin:IsShown()) then return end
+    if not sendFly then
+        sendFly = CreateFrame("Frame", "WarpathMugSend", UIParent)
+        sendFly:SetFrameStrata("HIGH")
+        sendFly:SetSize(1, 1)
+        sendFly:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0)
+        sendFly:EnableMouse(false)
+        sendFly.mug = sendFly:CreateTexture(nil, "ARTWORK")
+        for i = 1, 3 do
+            sendPuffs[i] = sendFly:CreateTexture(nil, "OVERLAY")
+            sendPuffs[i]:SetTexture(ART .. "foam")
+            sendPuffs[i]:Hide()
+        end
+        sendFly:SetScript("OnHide", function(self)
+            self:SetScript("OnUpdate", nil)
+            for _, p in ipairs(sendPuffs) do p:Hide() end
+        end)
+        sendFly:Hide()
+    end
+    local R = G.TIER[tier or 1] or G.TIER[1]
+    local SZ = tier == 3 and 92 or tier == 2 and 84 or 76
+    local ok = ScreenScale(origin)
+    local l, r, t0, b0 = origin:GetLeft(), origin:GetRight(), origin:GetTop(), origin:GetBottom()
+    local sx = (l and r) and ((l + r) * 0.5 * ok) or ((l or 140) * ok + 16)
+    local sy = (t0 and b0) and ((t0 + b0) * 0.5 * ok) or ((t0 or 380) * ok - 10)
+    if origin == ActivePip() then PopPip(origin) end
+    sendFly.mug:SetTexture(ART .. R.tex)
+    Mirror(sendFly.mug, false)
+    for _, p in ipairs(sendPuffs) do p:Hide() end
+    sendFly.t = 0
+    sendFly:Show()
+    sendFly:SetScript("OnUpdate", function(self, el)
+        self.t = self.t + el
+        local t = self.t
+        if t < S1 then
+            local v = math.min(1, (t / S1) / 0.72)
+            local u = EaseInOutQuad(v)
+            local x = sx - 26 * u
+            local y = sy - 11 * u
+            local sc = 0.58 + 0.42 * u
+            self.mug:ClearAllPoints()
+            self.mug:SetPoint("CENTER", self, "BOTTOMLEFT", x, y)
+            self.mug:SetSize(SZ * sc * (1 - 0.16 * u), SZ * sc * (1 + 0.14 * u))
+            self.mug:SetAlpha(math.min(1, t / 0.12))
+            Rot(self.mug, 26 * u)
+        elseif t < S2 then
+            local u = (t - S1) / (S2 - S1)
+            local eu = u * u
+            local x = (sx - 26) + 80 * eu
+            local y = (sy - 11) + 28 * eu
+            self.mug:ClearAllPoints()
+            self.mug:SetPoint("CENTER", self, "BOTTOMLEFT", x, y)
+            self.mug:SetSize(SZ * (1.26 - 0.20 * eu), SZ * (0.78 + 0.18 * eu))
+            self.mug:SetAlpha(1)
+            Rot(self.mug, 26 - 56 * eu)
+        elseif t < S3 then
+            local u = (t - S2) / (S3 - S2)
+            local eu = 1 - (1 - u) ^ 1.6
+            local x = sx + 54 + 215 * eu
+            local y = sy + 17 + 88 * u + 32 * math.sin(math.pi * u)
+            local s = SZ + (38 - SZ) * u
+            self.mug:ClearAllPoints()
+            self.mug:SetPoint("CENTER", self, "BOTTOMLEFT", x, y)
+            self.mug:SetSize(s, s)
+            self.mug:SetAlpha(math.min(1, math.max(0, (1 - u) * 1.45)))
+            Rot(self.mug, -30 - 20 * u)
+            for i = 1, 3 do
+                local pf = sendPuffs[i]
+                local pu = u - i * 0.07
+                if pu > 0 and pu < 1 then
+                    local peu = 1 - (1 - pu) ^ 1.6
+                    local px = sx + 54 + 215 * peu - 12
+                    local py = sy + 17 + 88 * pu + 32 * math.sin(math.pi * pu) - 6
+                    local ps = 14 - i * 2.2
+                    pf:ClearAllPoints()
+                    pf:SetPoint("CENTER", self, "BOTTOMLEFT", px, py)
+                    pf:SetSize(ps, ps)
+                    pf:SetAlpha((1 - u) * 0.50)
+                    pf:Show()
+                else
+                    pf:Hide()
+                end
+            end
+        else
+            self:Hide()
+        end
+    end)
+end
+
+-- Bouncy 1.10 s chain-clink mini mug (slow-mo wind-up, hitstop impact, zip to pip)
+local C1, C2, C3 = 0.30, 0.56, 1.10
 local function ChainFly(tier)
     if not (arrive and arrive:IsShown() and arrive.state == "shown" and chainFly) then return end
     local R = G.TIER[tier or 1] or G.TIER[1]
@@ -1156,7 +1734,7 @@ local function ChainFly(tier)
     local ak = ScreenScale(arrive)
     local x1 = (arrive:GetRight() or 220) * ak
     local y1 = ((arrive:GetTop() or 400) - (arrive:GetHeight() or 76) * 0.5) * ak
-    local x0, y0 = x1 + 86, y1 + 26
+    local x0, y0 = x1 + 124, y1 + 38
     local targetPip = ActivePip()
     local px, py = PipPos(targetPip)
     for i = 1, 6 do
@@ -1181,32 +1759,34 @@ local function ChainFly(tier)
         local t = self.t
         local x, y, w, h, deg = x1, y1, SZ, SZ, 0
         if arrive.float and arrive.float:IsShown() then
-            local fu = math.min(1, t / 0.6)
+            local fu = math.min(1, t / 0.90)
             arrive.float:ClearAllPoints()
-            arrive.float:SetPoint("LEFT", arrive, "RIGHT", 6, 16 * fu)
+            arrive.float:SetPoint("LEFT", arrive, "RIGHT", 6, 20 * fu)
             arrive.float:SetAlpha(1 - fu)
             if fu >= 1 then arrive.float:Hide() end
         end
         if t < C1 then
-            local u = 1 - (1 - t / C1) ^ 2
+            local v = t / C1
+            local u = Anticipate(v, 1.15)
             x = x0 + (x1 - x0) * u
-            y = y0 + (y1 - y0) * u * u + 12 * math.sin(math.pi * u)
+            y = y0 + (y1 - y0) * v * v + 16 * math.sin(math.pi * v)
             deg = 24 - 36 * u
-            self:SetAlpha(math.min(1, t / 0.06))
+            self:SetAlpha(math.min(1, t / 0.10))
         elseif t < C2 then
             local u = (t - C1) / (C2 - C1)
-            w, h = SZ * (1.20 - 0.20 * u), SZ * (0.82 + 0.18 * u)
-            deg = -10 * (1 - u)
+            local sq = ImpactSpring(u)
+            w, h = SZ * (1 + 0.20 * sq), SZ * (1 - 0.18 * sq)
+            deg = -12 * sq
             if not clinked then
                 clinked = true
                 Nudge(arrive, 3)
             end
         elseif t < C3 then
             local v = (t - C2) / (C3 - C2)
-            local u = v < 0.5 and 2 * v * v or 1 - 2 * (1 - v) ^ 2
+            local u = EaseInOutCubic(v)
             px, py = PipPos(targetPip)
             x = x1 + (px - x1) * u
-            y = y1 + (py - y1) * u + 20 * math.sin(math.pi * u)
+            y = y1 + (py - y1) * u + 26 * math.sin(math.pi * u)
             w = SZ + (14 - SZ) * u
             h = w
         else
@@ -1223,20 +1803,20 @@ local function ChainFly(tier)
         self:SetSize(w, h)
         Rot(self.mug, deg)
         local c = t - C1
-        if c > 0 and c < 0.28 then
-            local u = c / 0.28
+        if c > 0 and c < 0.48 then
+            local u = c / 0.48
             self.clink:SetAlpha(1 - u)
-            self.clink:SetSize(56 * (0.55 + 0.45 * u), 56 * (0.55 + 0.45 * u))
+            self.clink:SetSize(88 * (0.55 + 0.45 * u), 88 * (0.55 + 0.45 * u))
             for i = 1, 6 do
                 local d = chainDrops[i]
                 local a = math.rad(200 - (i - 1) * 220 / 5)
                 d:ClearAllPoints()
-                d:SetPoint("CENTER", self, "LEFT", math.cos(a) * 38 * u + 5, math.sin(a) * 38 * u + 16 * u - 54 * u * u)
-                d:SetSize(6, 6)
+                d:SetPoint("CENTER", self, "LEFT", math.cos(a) * 58 * u + 6, math.sin(a) * 58 * u + 22 * u - 74 * u * u)
+                d:SetSize(9.5, 9.5)
                 d:SetAlpha(1 - u)
                 d:Show()
             end
-        elseif c >= 0.28 and self.clink:GetAlpha() > 0 then
+        elseif c >= 0.48 and self.clink:GetAlpha() > 0 then
             self.clink:SetAlpha(0)
             for _, d in ipairs(chainDrops) do d:Hide() end
         end
@@ -1253,9 +1833,9 @@ function G.Clink(icon, size, n)
     local t = 0
     f.clinkTicker = C_Timer.NewTicker(0.02, function(tk)
         t = t + 0.02
-        f.clink:SetAlpha(math.max(0, 1 - t / 0.3))
+        f.clink:SetAlpha(math.max(0, 1 - t / 0.38))
         f.clink:SetSize(size * (0.6 + t), size * (0.6 + t))
-        if t >= 0.3 then tk:Cancel() f.clinkTicker = nil end
+        if t >= 0.38 then tk:Cancel() f.clinkTicker = nil end
     end)
 end
 
@@ -1263,7 +1843,8 @@ ApplyArriveText = function()
     if not arrive then return end
     arrive.line:SetText(arrive.isBack and "Cheers!" or G.Headline(arrive.reason))
     arrive.why:SetText(FormatSenders(arrive.senders, arrive.tier, arrive.isBack))
-    arrive.icon:SetTexture(ART .. (G.TIER[arrive.tier or 1] or G.TIER[1]).tex)
+    arrive.icon:SetTexture(ART .. (arrive.isBack and "mug2" or (G.TIER[arrive.tier or 1] or G.TIER[1]).tex))
+    arrive.icon:Show()
     arrive.back:SetShown(not arrive.isBack)
     local n = #arrive.senders
     arrive.back:SetText(n > 1 and ("Raise back (" .. n .. ")") or "Raise back")
@@ -1385,12 +1966,12 @@ local function ShowArriveCard(entry, sample)
         arrive.state = "flying"
         G.hidePip = true
         G.CounterRefresh()
-        Fly(anchor, ShowCard, arrive.tier, arrive.isBack)
+        Fly(anchor, ShowCard, arrive.tier, arrive.isBack, arrive.isBack)
     else
         ShowCard()
         if not arrive.isBack then Play(ns.SOUNDS.mug[arrive.tier or 1] or ns.SOUNDS.mug[1]) end
         -- Clink off the right edge of the toast card itself when HUD is hidden
-        Fly(arrive, nil, arrive.tier, true)
+        Fly(arrive, nil, arrive.tier, true, arrive.isBack)
     end
 end
 
@@ -1481,7 +2062,7 @@ end
 
 -- Received-only counting: sending records p.g (for mugsup ladder & log) only
 -- when M.Send succeeds, and never bumps db.campaign.mugs or the HUD pip counter.
-function G.Raise(who, why, back, tier, kind, detail, typed)
+function G.Raise(who, why, back, tier, kind, detail, typed, origin)
     if not who then return false end
     local M = ns.Mugs
     if not typed and M then M.Emote(who) end
@@ -1489,6 +2070,9 @@ function G.Raise(who, why, back, tier, kind, detail, typed)
     if M then
         ok = M.Send(who, kind or "toast", detail or "", back, tier) and true or false
         if ok then M.Record(who, kind or "toast", "gave") end
+    end
+    if ok and not back and SendOut then
+        SendOut(origin or ActivePip(), tier)
     end
     G.CounterRefresh()
     return ok
