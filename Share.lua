@@ -277,6 +277,7 @@ function Roster.Refresh()
     end
     Roster.set, Roster.online, Roster.names, Roster.loaded = set, online, names, true
     if #held > 0 then ReleaseHeld() end
+    if ns.Mugs and ns.Mugs.OnRoster then pcall(ns.Mugs.OnRoster) end
     -- whatever waits for a guildmate the roster shows offline goes
     for _, key in ipairs(Wire.Targets()) do
         if online[key] == false then Wire.DropTarget(key, "went offline") end
@@ -508,7 +509,9 @@ function Wire.Pump()
     if not cfg then return end
     local shareOn, alliesOn, mugOn = cfg.share, AlliesOn(), cfg.mugOn ~= false
     if not mugOn and Wire.Pending() > 0 then
-        Remove(function(item) return IsMug(item) end, "mugs off")
+        -- Turning off automatic mug offers stops outgoing M|n notes (MN),
+        -- while keeping explicit manual raises and raise-backs (MG, AM) working.
+        Remove(function(item) return item.tag == "MN" end, "mugs off")
     end
     if not shareOn and Wire.Pending() > 0 then
         Remove(function(item) return not item.ally and not IsMug(item) end, "sharing off")
@@ -516,7 +519,7 @@ function Wire.Pump()
     if not alliesOn and #queues[4] > 0 then
         Remove(function(item) return item.ally and not IsMug(item) end, "allies off")
     end
-    if not (shareOn or alliesOn or mugOn) then return end
+    if not (shareOn or alliesOn or mugOn) and Wire.Count("MG") == 0 and Wire.Count("AM") == 0 then return end
     if Wire.held then return end
     local now = GetTime()
     tokens = math.min(Wire.BURST, tokens + (now - (filled or now)) * Wire.RATE)
@@ -534,7 +537,7 @@ function Wire.Pump()
             r = "refused" -- an ally's whisper the client won't take: dropped below, no pause
         elseif r == "retry" then
             item.tries = item.tries + 1
-            local most = item.ally and 3 or Wire.MAX_TRIES
+            local most = (item.ally and item.tag ~= "AM") and 3 or Wire.MAX_TRIES
             if item.tries >= most then table.remove(list, idx) Drop(item, "refused too often") end
             pause = math.min(Wire.MAX_PAUSE, pause > 0 and pause * 2 or 1)
             pauseUntil = now + pause
@@ -854,11 +857,6 @@ function Receive(prefix, text, channel, sender, replay)
         diag.channels[channel] = (diag.channels[channel] or 0) + 1
     end
     if prefix ~= C.COMM then return end
-    -- 3.10.1: anyone a Warpath message comes from runs Warpath (mug offers
-    -- name only them, Mugs.lua)
-    if not replay and type(sender) == "string" and not Secret(sender) and ns.Mugs and ns.Mugs.Heard then
-        pcall(ns.Mugs.Heard, FullSender(sender))
-    end
     if not replay then
         diag.ours = diag.ours + 1
         if inside then diag.oursInside = diag.oursInside + 1 end

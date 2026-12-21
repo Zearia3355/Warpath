@@ -39,22 +39,30 @@ local function Tooltip(self)
     GameTooltip:Show()
 end
 
--- A small menu: items = { { text, checked = fn|nil, func } }. Uses the newer
--- menu API when the client has it, else the classic dropdown.
+-- A small menu: items = { { text, checked = fn|nil, func, sub = { ... }, title = bool } }.
+-- Uses the newer menu API when the client has it, else the classic dropdown.
 local dropdown, dropItems, dropTitle
+local function AddMenuUtilItems(root, items)
+    for _, it in ipairs(items) do
+        if it.sep then
+            if root.CreateDivider then root:CreateDivider() end
+        elseif it.title then
+            if root.CreateTitle then root:CreateTitle(it.text) end
+        elseif it.sub then
+            local sub = root:CreateButton(it.text)
+            if sub then AddMenuUtilItems(sub, it.sub) end
+        elseif it.checked then
+            root:CreateCheckbox(it.text, it.checked, it.func)
+        else
+            root:CreateButton(it.text, it.func)
+        end
+    end
+end
 local function Menu(owner, title, items)
     if MenuUtil and MenuUtil.CreateContextMenu then
         MenuUtil.CreateContextMenu(owner, function(_, root)
             root:CreateTitle(title)
-            for _, it in ipairs(items) do
-                if it.sep then
-                    if root.CreateDivider then root:CreateDivider() end
-                elseif it.checked then
-                    root:CreateCheckbox(it.text, it.checked, it.func)
-                else
-                    root:CreateButton(it.text, it.func)
-                end
-            end
+            AddMenuUtilItems(root, items)
         end)
         return true
     end
@@ -62,13 +70,24 @@ local function Menu(owner, title, items)
     dropItems, dropTitle = items, title
     if not dropdown then
         dropdown = CreateFrame("Frame", "WarpathMenu", UIParent, "UIDropDownMenuTemplate")
-        UIDropDownMenu_Initialize(dropdown, function(_, level)
-            local head = UIDropDownMenu_CreateInfo()
-            head.text, head.isTitle, head.notCheckable = dropTitle, true, true
-            UIDropDownMenu_AddButton(head, level)
-            for _, it in ipairs(dropItems) do
+        UIDropDownMenu_Initialize(dropdown, function(_, level, menuList)
+            local list = (level == 1 or not menuList) and dropItems or menuList
+            if level == 1 then
+                local head = UIDropDownMenu_CreateInfo()
+                head.text, head.isTitle, head.notCheckable = dropTitle, true, true
+                UIDropDownMenu_AddButton(head, level)
+            end
+            for _, it in ipairs(list or {}) do
                 if it.sep then
                     if UIDropDownMenu_AddSeparator then UIDropDownMenu_AddSeparator(level) end
+                elseif it.title then
+                    local h = UIDropDownMenu_CreateInfo()
+                    h.text, h.isTitle, h.notCheckable = it.text, true, true
+                    UIDropDownMenu_AddButton(h, level)
+                elseif it.sub then
+                    local info = UIDropDownMenu_CreateInfo()
+                    info.text, info.hasArrow, info.notCheckable, info.menuList = it.text, true, true, it.sub
+                    UIDropDownMenu_AddButton(info, level)
                 else
                     local info = UIDropDownMenu_CreateInfo()
                     info.text = it.text
@@ -79,7 +98,7 @@ local function Menu(owner, title, items)
                     else
                         info.notCheckable = true
                     end
-                    info.func = function() it.func() end
+                    info.func = function() if it.func then it.func() end end
                     UIDropDownMenu_AddButton(info, level)
                 end
             end

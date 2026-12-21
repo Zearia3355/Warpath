@@ -1,6 +1,95 @@
 Warpath changelog
 
 =====================================================================
+3.10.3
+=====================================================================
+
+Dungeon & Raid overlays
+- Live Dungeon overlay: shows your run clock against your personal
+  best or average, boss progress with split tooltips, wipes, deaths,
+  mobs, loot value and roll counts. Stays up on corpse runs and
+  survives /reload.
+- Live Raid overlay: tracks bosses cleared tonight, live boss pull
+  count and pull timer (with an amber combat border), wipes, deaths,
+  loot and rolls.
+- Right-click the overlay to toggle individual sections or pick the
+  one-click FDJ Companion preset.
+- Both overlays can be switched on or off in Settings > Zones &
+  panels.
+
+Loot roll tracker
+- Built-in Loot Roll Tracker ("Who Rolled What") docks under the
+  active overlay and works in dungeons, raids and the open world.
+- Shows live Need, Greed and Pass rolls with countdowns, class
+  colours, winner bands, per-item collapse, raid Pass folding and
+  hover summaries.
+- Choose Auto, Always or Off per context, resize width and height
+  from the corner grip, or click Rolls on the overlay to toggle it.
+
+The war table & HUD
+- Renamed the header to "War Table". Hover any overlay for compact
+  collapse and hide buttons, or right-click anywhere on it for its
+  menu (Chronicle, collapse, hide, lock layout, reset, tour,
+  Settings).
+- Shift-left-click or middle-click the minimap button to toggle the
+  overlay for where you are.
+- Drag a box's bottom-right corner grip to resize it independently;
+  Ctrl + mouse wheel still scales uniformly (now defaulting to 120%
+  for easier reading). Lock HUD positions in Settings or the
+  right-click menu.
+- Click campaign rows on the War Table to open that campaign in the
+  Chronicle, or zone rows for My Lands (Shift-click for the world
+  map).
+- Enemies nearby keeps foes dimmed for 25 seconds when you pan the
+  camera, scans your group's and target's targets, and notes in its
+  tooltip if enemy nameplates are off (V).
+- Clicking the grudge skull while targeting a player now toggles
+  holding or forgiving the grudge. Forgiving keeps their history for
+  the rest of your session so clicking the skull again restores it.
+
+Raise a mug
+- Tighter, faster clink animation off whichever overlay is up (or
+  off the card if your HUD is hidden), with chain clinks when
+  several mugs arrive together. The green centre-screen mug banner
+  is retired and "Cheers!" replies stay silent.
+- Mugs send immediately, work inside dungeons, raids and
+  battlegrounds, and still deliver when guild sharing is off.
+- Anti-spam cooldowns, a silent combat queue (shown as +N beside
+  the mug pip and flushed 1.5 s after combat), and bursts for the
+  same moment merge onto one card with "Raise back (N)".
+- The mug pip now counts mugs received across all your characters,
+  lights up gold when targeting a Warpath companion so you can click
+  to toast, and lists your last 5 mugs with reasons on hover.
+- Out-of-combat run, boss and loot mug offers now fire live inside
+  dungeons and raids without firing twice at the end.
+
+Fixes
+- Fixed dungeon/raid overlays and Who Rolled What vanishing when
+  snapped or scaled (prevented circular anchor loops and refreshed
+  backdrop borders on scale change).
+- Fixed dungeon runs failing to save in the Chronicle when that
+  dungeon already had an older estimated entry without kill/death
+  counts (such as Scholomance).
+- Fixed loot value tracking on Forever (uses C_Item.GetItemInfo and
+  combat-safe bag deltas, with optional Auctionator estimates).
+- Fixed Forever loot-link parsing and shortened boss names (such as
+  "Kirtonos" matching "Kirtonos the Herald") across overlays, feats
+  and the Chronicle.
+- Fixed Warpath peer detection when two players share a first name,
+  and added party presence pings so non-guild Warpath players are
+  recognised automatically.
+- Crisp 1 px HUD dividers at any UI scale, and removed old
+  development probe files.
+
+Your saved data: everything is kept; nothing is changed or removed.
+New overlay preferences, roll-tracker settings and account-wide mug
+totals are added alongside your existing data (existing mug counts
+seed the account total automatically). Ambiguous first-name-only
+Warpath peer tags are retired and repopulate cleanly as you play.
+Guildmates and allies on 3.10.2 and 3.10.3 continue to work together
+without interruption.
+
+=====================================================================
 3.10.2
 =====================================================================
 

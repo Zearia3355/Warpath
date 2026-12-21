@@ -44,18 +44,42 @@ B.SNAP, B.GAP = 14, 3
 B.HINT = "Drag to move this box"
 B.SIZE_HINT = "Ctrl + mouse wheel to resize"
 B.MIN, B.MAX, B.STEP = 0.7, 2.0, 0.1
+B.DEF_SCALE = 1.2
 
 local db, gdb, cfg
 ns.OnBind(function() db, gdb, cfg = ns.db, ns.gdb, ns.cfg end)
 
 if ns.C and ns.C.CFG_DEFAULTS then
-    for k, v in pairs({ dgHud = true, raidHud = true, hudLocked = false }) do
+    for k, v in pairs({
+        dgHud = true, raidHud = true, hudLocked = false,
+        dgRolls = "on", raidRolls = "on", worldRolls = "auto",
+        rollsFoldPass = true, rollsAutoCollapse = true, rollsCombatFade = true,
+    }) do
         if ns.C.CFG_DEFAULTS[k] == nil then ns.C.CFG_DEFAULTS[k] = v end
     end
 end
 
+-- Keep 1 px rules visible when a HUD frame is scaled below 100%.
+function B.CrispLine(tex)
+    if not tex then return end
+    if tex.SetSnapToPixelGrid then pcall(tex.SetSnapToPixelGrid, tex, false) end
+    if tex.SetTexelSnappingBias then pcall(tex.SetTexelSnappingBias, tex, 0) end
+end
+
 local reg, order = {}, {}   -- name -> { f, secure }; registration order
 local reminded = {}         -- ctx -> true once hide reminder printed
+-- Primary context HUDs are root snap targets (like WarpathHUD), never snapped to child/popout boxes.
+local PRIMARY = {
+    WarpathHUD = true,
+    WarpathDungeonHUD = true,
+    WarpathRaidHUD = true,
+    WarpathBattleHUD = true,
+}
+
+local function IsPrimary(f)
+    local n = f and f.GetName and f:GetName()
+    return n and PRIMARY[n] and true or false
+end
 
 -- Active primary overlay (War Table, Dungeon, Raid, BG), or nil when hidden.
 function B.ActiveHUD()
@@ -83,9 +107,27 @@ function B.SetCollapsed(ctx, on)
     db.hudCollapsed[ctx] = on and true or nil
 end
 
+-- True when the open-world War Table should stay hidden: inside any instance,
+-- or while dead and spirit-running back to an active dungeon/raid run.
+function B.HideWarTable()
+    if S.inInstance then return true end
+    return (ns.Deeds and ns.Deeds.IsSpiritRun and ns.Deeds.IsSpiritRun()) and true or false
+end
+ns.HideWarTable = B.HideWarTable
+
 function B.ToggleActiveHUD()
     local c = ns.cfg
     if not c then return end
+    local rk = ns.Deeds and ns.Deeds.ActiveRunKind and ns.Deeds.ActiveRunKind()
+    if rk == "party" then
+        c.dgHud = (c.dgHud == false) and true or false
+        if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
+        return
+    elseif rk == "raid" then
+        c.raidHud = (c.raidHud == false) and true or false
+        if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
+        return
+    end
     local ok, inside, kind = pcall(IsInInstance or function() return false, "none" end)
     if ok and inside == true and kind == "party" then
         c.dgHud = (c.dgHud == false) and true or false
@@ -98,7 +140,7 @@ function B.ToggleActiveHUD()
         if ns.HudBattle and ns.HudBattle.Relayout then ns.HudBattle.Relayout() end
     else
         c.hudShown = not c.hudShown
-        if S.hud then S.hud:SetShown(c.hudShown and not S.inInstance) end
+        if S.hud then S.hud:SetShown(c.hudShown and not B.HideWarTable()) end
         if ns.UpdateHUD then ns.UpdateHUD() end
     end
 end
@@ -127,6 +169,10 @@ function B.HUDMenu(owner, opts)
             end
         end }
     end
+    if opts.extraItems then
+        items[#items + 1] = { sep = true }
+        for _, it in ipairs(opts.extraItems) do items[#items + 1] = it end
+    end
     items[#items + 1] = { sep = true }
     items[#items + 1] = { text = "Lock HUD positions",
         checked = function() return c and c.hudLocked == true or false end,
@@ -147,9 +193,9 @@ function B.AttachChrome(f, opts)
     if not (f and opts) then return end
     local col = CreateFrame("Button", nil, f)
     col:SetSize(14, 14)
-    col:SetPoint("TOPRIGHT", -24, -7)
+    col:SetPoint("TOPRIGHT", -24, -8)
     col:SetFrameLevel((f:GetFrameLevel() or 1) + 10)
-    col.tx = col:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    col.tx = col:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     col.tx:SetPoint("CENTER")
     col.tx:SetTextColor(1, 0.82, 0)
     col:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
@@ -171,9 +217,9 @@ function B.AttachChrome(f, opts)
 
     local cls = CreateFrame("Button", nil, f)
     cls:SetSize(14, 14)
-    cls:SetPoint("TOPRIGHT", -8, -7)
+    cls:SetPoint("TOPRIGHT", -8, -8)
     cls:SetFrameLevel((f:GetFrameLevel() or 1) + 10)
-    cls.tx = cls:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    cls.tx = cls:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     cls.tx:SetPoint("CENTER")
     cls.tx:SetText("×")
     cls.tx:SetTextColor(0.85, 0.72, 0.35)
@@ -198,29 +244,194 @@ function B.AttachChrome(f, opts)
     end)
 
     local function UpdateGlyph()
-        col.tx:SetText(B.Collapsed(opts.ctx) and "▸" or "▾")
+        -- ASCII +/- render crisply in Forever's Friz font (triangle glyphs draw as boxes)
+        local collapsed = opts.ctx and B.Collapsed(opts.ctx) or false
+        col.tx:SetText(collapsed and "+" or "-")
+        col:ClearAllPoints()
+        cls:ClearAllPoints()
+        if collapsed then
+            col:SetPoint("RIGHT", -22, 0)
+            cls:SetPoint("RIGHT", -6, 0)
+        else
+            col:SetPoint("TOPRIGHT", -24, -8)
+            cls:SetPoint("TOPRIGHT", -8, -8)
+        end
     end
     UpdateGlyph()
+
+    local grip
+    if not opts.noGrip then
+        grip = B.AttachResizeGrip(f, {
+            ctx = opts.ctx,
+            resize = opts.resize,
+            onChromeHover = function(on) f.chromeHover = on end,
+        })
+    end
 
     local alpha = 0
     local fade = CreateFrame("Frame", nil, f)
     fade:SetScript("OnUpdate", function(_, el)
         local hideInCombat = B.IsLocked() and InCombatLockdown and InCombatLockdown()
-        local want = (not hideInCombat and (f.chromeHover or (f.IsMouseOver and f:IsMouseOver()))) and 1 or 0
+        local collapsed = opts.ctx and B.Collapsed(opts.ctx) or false
+        local want = (not hideInCombat and (f.sizing or f.chromeHover or (f.IsMouseOver and f:IsMouseOver()))) and 1 or 0
+        local wantGrip = (not collapsed and not B.IsLocked()) and want or 0
+        if grip then grip:EnableMouse(not collapsed and not B.IsLocked()) end
         if math.abs(alpha - want) < 0.01 then
             alpha = want
             col:SetAlpha(alpha)
             cls:SetAlpha(alpha)
+            if grip then grip:SetAlpha(wantGrip) end
             if opts.crest and opts.crest.SetAlpha then opts.crest:SetAlpha(1 - 0.65 * alpha) end
+            if opts.fadeCompact and f.compact and f.compact.SetAlpha then f.compact:SetAlpha(1 - alpha) end
             return
         end
         local step = el / 0.15
         if want > alpha then alpha = math.min(1, alpha + step) else alpha = math.max(0, alpha - step) end
         col:SetAlpha(alpha)
         cls:SetAlpha(alpha)
+        if grip then grip:SetAlpha((not collapsed and not B.IsLocked()) and alpha or 0) end
         if opts.crest and opts.crest.SetAlpha then opts.crest:SetAlpha(1 - 0.65 * alpha) end
+        if opts.fadeCompact and f.compact and f.compact.SetAlpha then f.compact:SetAlpha(1 - alpha) end
     end)
-    f.collapseBtn, f.hideBtn, f.UpdateChromeGlyph = col, cls, UpdateGlyph
+    f.collapseBtn, f.hideBtn, f.resizeGrip, f.UpdateChromeGlyph = col, cls, grip, UpdateGlyph
+end
+
+-- Attach a bottom-right resize grip. When opts.resize = { minW, maxW, minH,
+-- maxH, onResize } is given, dragging adjusts width and height independently
+-- within those bounds (while Ctrl+wheel continues to scale uniformly). Without
+-- opts.resize, dragging scales uniformly as before.
+function B.AttachResizeGrip(f, opts)
+    opts = opts or {}
+    local grip = CreateFrame("Button", nil, f)
+    grip:SetSize(12, 12)
+    grip:SetPoint("BOTTOMRIGHT", -2, 2)
+    grip:SetFrameLevel((f:GetFrameLevel() or 1) + 10)
+    grip.tx = grip:CreateTexture(nil, "OVERLAY")
+    grip.tx:SetAllPoints()
+    grip.tx:SetTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip.tx:SetVertexColor(1, 0.82, 0, 0.9)
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up", "ADD")
+    grip:SetAlpha(opts.alwaysShow and 0.65 or 0)
+    local drag = nil
+    local function StopResize(commit)
+        if not drag then return end
+        local d = drag
+        drag = nil
+        f.sizing = nil
+        grip:SetScript("OnUpdate", nil)
+        if commit then
+            if d.dims then
+                B.SetDims(f, d.w, d.hasH and d.h or nil)
+                if opts.resize and opts.resize.onResize then opts.resize.onResize(d.w, d.hasH and d.h or nil) end
+            elseif d.scale then
+                B.SetSize(f, d.scale, true)
+            end
+        end
+        GameTooltip_Hide()
+    end
+    grip:SetScript("OnMouseDown", function(self, button)
+        if button ~= "LeftButton" or B.Locked(f) or (opts.ctx and B.Collapsed(opts.ctx)) then return end
+        local L0, T0 = B.Left(f), B.Top(f)
+        if not (L0 and T0) then return end
+        local ue = (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
+        if ue == 0 then ue = 1 end
+        local cx0, cy0 = 0, 0
+        if GetCursorPosition then cx0, cy0 = GetCursorPosition() end
+        local w0, h0 = f:GetWidth() or 210, f:GetHeight() or 100
+        local r = opts.resize
+        if r then
+            local k = B.K(f)
+            if k == 0 then k = 1 end
+            local minH = type(r.minH) == "function" and r.minH() or r.minH
+            local maxH = type(r.maxH) == "function" and r.maxH() or r.maxH
+            local hasH = minH and maxH and maxH > minH
+            drag = { dims = true, hasH = hasH, minH = minH, maxH = maxH, L0 = L0, T0 = T0, ue = ue, k = k,
+                cx0 = cx0 / ue, cy0 = cy0 / ue, w0 = w0, h0 = h0, w = w0, h = h0 }
+            f.sizing = true
+            self:SetScript("OnUpdate", function()
+                if not drag then return end
+                local cx, cy = GetCursorPosition()
+                local dw = ((cx / drag.ue) - drag.cx0) / drag.k
+                local dh = (drag.cy0 - (cy / drag.ue)) / drag.k
+                local nw = drag.w0
+                if r.minW and r.maxW then
+                    nw = math.floor(math.max(r.minW, math.min(r.maxW, drag.w0 + dw)) + 0.5)
+                end
+                local nh = drag.h0
+                if drag.hasH then
+                    nh = math.floor(math.max(drag.minH, math.min(drag.maxH, drag.h0 + dh)) + 0.5)
+                end
+                drag.w, drag.h = nw, nh
+                f:SetWidth(nw)
+                if drag.hasH then f:SetHeight(nh) end
+                if r.onResize then r.onResize(nw, drag.hasH and nh or nil) end
+                GameTooltip:SetOwner(grip, "ANCHOR_RIGHT")
+                if drag.hasH then
+                    GameTooltip:SetText(("Size: %d x %d"):format(nw, nh), 1, 0.82, 0)
+                else
+                    GameTooltip:SetText(("Width: %d px"):format(nw), 1, 0.82, 0)
+                end
+                GameTooltip:Show()
+            end)
+            return
+        end
+        local s0 = (f == S.hud and (f:GetScale() or 1)) or B.Size(f)
+        local dx0 = math.max(20, (cx0 / ue) - L0)
+        local dy0 = math.max(20, T0 - (cy0 / ue))
+        drag = { L0 = L0, T0 = T0, ue = ue, w0 = w0, h0 = h0, s0 = s0,
+            denom = dx0 * w0 + dy0 * h0, scale = s0 }
+        f.sizing = true
+        self:SetScript("OnUpdate", function()
+            if not drag then return end
+            local cx, cy = GetCursorPosition()
+            local dx = math.max(10, (cx / drag.ue) - drag.L0)
+            local dy = math.max(10, drag.T0 - (cy / drag.ue))
+            local ratio = (dx * drag.w0 + dy * drag.h0) / drag.denom
+            local ns_scale = math.max(B.MIN, math.min(B.MAX, drag.s0 * ratio))
+            drag.scale = ns_scale
+            f:SetScale(ns_scale)
+            local k1 = B.K(f)
+            f:ClearAllPoints()
+            if f == S.hud then
+                local top = UIParent and UIParent.GetTop and UIParent:GetTop()
+                top = top and top * B.K(UIParent) or drag.T0
+                f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", drag.L0 / k1, (drag.T0 - top) / k1)
+            else
+                f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", drag.L0 / k1, drag.T0 / k1)
+            end
+            GameTooltip:SetOwner(grip, "ANCHOR_RIGHT")
+            GameTooltip:SetText(("Size: %d%%"):format(math.floor(ns_scale * 100 + 0.5)), 1, 0.82, 0)
+            GameTooltip:Show()
+        end)
+    end)
+    grip:SetScript("OnMouseUp", function(_, button)
+        if button == "LeftButton" then StopResize(true) end
+    end)
+    grip:SetScript("OnHide", function() StopResize(false) end)
+    grip:SetScript("OnEnter", function(self)
+        if opts.onChromeHover then opts.onChromeHover(true) end
+        if opts.alwaysShow then self:SetAlpha(1) end
+        if B.Locked(f) or (opts.ctx and B.Collapsed(opts.ctx)) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        local r = opts.resize
+        local minH = r and (type(r.minH) == "function" and r.minH() or r.minH)
+        local maxH = r and (type(r.maxH) == "function" and r.maxH() or r.maxH)
+        if r and minH and maxH and maxH > minH then
+            GameTooltip:AddLine("Drag to resize width & height", 1, 0.82, 0)
+        elseif r then
+            GameTooltip:AddLine("Drag to resize width", 1, 0.82, 0)
+        else
+            GameTooltip:AddLine("Drag to resize", 1, 0.82, 0)
+        end
+        GameTooltip:AddLine("Ctrl + mouse wheel to scale text", 0.63, 0.63, 0.63)
+        GameTooltip:Show()
+    end)
+    grip:SetScript("OnLeave", function(self)
+        if opts.onChromeHover then opts.onChromeHover(false) end
+        if opts.alwaysShow then self:SetAlpha(0.65) end
+        if not drag then GameTooltip_Hide() end
+    end)
+    return grip
 end
 
 local function Saved()
@@ -241,13 +452,31 @@ function B.Spot(f)
     return nil
 end
 
--- The box's saved size (1 when never sized).
+-- The box's saved size (B.DEF_SCALE when never sized).
 function B.Size(f)
     local n = Name(f)
     local s = n and Saved()[n]
     local k = type(s) == "table" and tonumber(s.scale) or nil
-    if not k then return 1 end
+    if not k then return B.DEF_SCALE end
     return math.max(B.MIN, math.min(B.MAX, k))
+end
+
+-- Saved independent width / height for a resizable box (nil when default).
+function B.Dims(f)
+    local n = Name(f)
+    local s = n and Saved()[n]
+    if type(s) ~= "table" then return nil, nil end
+    return tonumber(s.w), tonumber(s.h)
+end
+
+function B.SetDims(f, w, h)
+    local n = Name(f)
+    if not n or B.Locked(f) then return end
+    local saved = Saved()
+    local s = type(saved[n]) == "table" and saved[n] or {}
+    if w then s.w = math.floor(w + 0.5) end
+    if h then s.h = math.floor(h + 0.5) end
+    saved[n] = s
 end
 
 -- How many screen units one of the box's own units is: its sized scale
@@ -268,26 +497,67 @@ function B.Height(f) return (f:GetHeight() or 0) * B.K(f) end
 -- still in the column (never moved, or put back)
 function B.Joined(f) return B.Spot(f) == nil end
 
--- t hangs (directly or through others) from f: snapping f to t would loop
+-- t hangs (directly or through others, or implicitly via joined docking) from f:
+-- snapping f to t would create a circular anchor loop (collapsing both frames in WoW).
 local function HangsFrom(t, f)
-    local seen, n = {}, Name(t)
+    local fn = Name(f)
+    if not (t and fn) then return false end
+    local tn = Name(t)
+    if tn == fn then return true end
+    -- A joined (unmoved) non-primary box implicitly docks to the active primary HUD (or WarpathHUD).
+    if tn and not PRIMARY[tn] and B.Joined(t) then
+        local active = B.ActiveHUD()
+        if fn == Name(active) or fn == "WarpathHUD" or PRIMARY[fn] then return true end
+    end
+    local seen, n = {}, tn
     while n and not seen[n] do
-        if n == Name(f) then return true end
+        if n == fn then return true end
         seen[n] = true
         local s = Saved()[n]
         n = s and s.to or nil
     end
+    -- Also check live WoW anchor chain so no circular SetPoint can ever happen.
+    local visited = {}
+    local cur = t
+    while cur and not visited[cur] do
+        if cur == f then return true end
+        visited[cur] = true
+        if cur.GetPoint then
+            local _, rel = cur:GetPoint(1)
+            cur = (rel and rel ~= UIParent) and rel or nil
+        else
+            cur = nil
+        end
+    end
     return false
+end
+
+local function RefreshBackdrop(f)
+    if f and f.OnBackdropSizeChanged then pcall(f.OnBackdropSizeChanged, f) end
 end
 
 -- Anchor a moved box at its saved spot. false: it's joined to the column
 -- (the caller docks it as before).
 function B.Place(f)
     local size = B.Size(f)
-    if f.GetScale and math.abs((f:GetScale() or 1) - size) > 0.001 then f:SetScale(size) end
+    if f.GetScale and math.abs((f:GetScale() or 1) - size) > 0.001 then
+        f:SetScale(size)
+        RefreshBackdrop(f)
+    end
     local s = B.Spot(f)
     if not s then return false end
+    local n = Name(f)
+    -- Self-heal: primary overlays are root anchors and must never hang from another box.
+    if n and PRIMARY[n] and s.to then
+        s.to, s.side, s.dx, s.dy = nil, nil, nil, nil
+        if not (s.x and s.y) then
+            if not (s.scale or s.w or s.h) then Saved()[n] = nil end
+            return false
+        end
+    end
     local t = s.to and _G[s.to]
+    -- Don't anchor to a hidden primary HUD from another context (e.g. Dungeon HUD while outdoors).
+    if t and s.to and PRIMARY[s.to] and t.IsShown and not t:IsShown() then t = nil end
     local k = B.K(f)   -- saved offsets are screen units; SetPoint takes the box's own
     f:ClearAllPoints()
     if t and t ~= f and not HangsFrom(t, f) then
@@ -299,6 +569,7 @@ function B.Place(f)
     else
         f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (s.x or 0) / k, (s.y or 0) / k)
     end
+    RefreshBackdrop(f)
     return true
 end
 
@@ -371,6 +642,7 @@ function B.Relayout()
     if ns.Gesture and ns.Gesture.Redock then ns.Gesture.Redock() end
     if ns.Gesture and ns.Gesture.CounterRefresh then ns.Gesture.CounterRefresh() end
     if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
+    if ns.HudRolls and ns.HudRolls.Relayout then ns.HudRolls.Relayout() end
 end
 
 -- Where a dropped box goes: snapped to a box, back in the column, or free.
@@ -390,14 +662,25 @@ function B.Drop(f)
     else
         spot = { x = me[1], y = me[2] }
     end
+    -- Primary HUD overlays are root snap targets (like WarpathHUD): never save a
+    -- `to` snap onto a child/popout box, which would form a circular anchor loop.
+    if spot and IsPrimary(f) then
+        spot.to, spot.side, spot.dx, spot.dy = nil, nil, nil, nil
+        to, side = nil, nil
+    end
     -- enemies nearby keeps a place of its own (its secure buttons follow it
     -- only out of combat, so it never hangs from a box that could move in one)
     if spot and reg[n] and reg[n].secure then spot.to, spot.side = nil, nil end
-    -- the box keeps its size wherever it goes (3.10.2)
+    -- the box keeps its size & dims wherever it goes (3.10.2 / 3.10.3)
+    local prev = Saved()[n]
     local size = B.Size(f)
-    if math.abs(size - 1) > 0.001 then
+    if math.abs(size - B.DEF_SCALE) > 0.001 then
         spot = spot or {}
         spot.scale = size
+    end
+    if type(prev) == "table" and (prev.w or prev.h) then
+        spot = spot or {}
+        spot.w, spot.h = prev.w, prev.h
     end
     Saved()[n] = spot
     if to then B.Flash(f) end
@@ -452,17 +735,33 @@ end
 -- hover: the move cursor, a brighter edge, the hint in the box's hover
 local HOVER = { 1, 0.92, 0.45, 1 }
 local hovered   -- the box under the mouse (it takes the wheel while Ctrl is down)
+local function KeepsWheel(f)
+    local n = Name(f)
+    return n and reg[n] and reg[n].keepWheel and true or false
+end
 local function WheelFor(f)
     if f and f.EnableMouseWheel then
+        if KeepsWheel(f) then
+            f:EnableMouseWheel(true)
+            return
+        end
         f:EnableMouseWheel((not B.IsLocked() and IsControlKeyDown and IsControlKeyDown()) and true or false)
     end
+end
+function B.Hover(f)
+    hovered = f
+    WheelFor(f)
+end
+function B.Unhover(f)
+    if hovered == f then hovered = nil end
+    if f and f.EnableMouseWheel and not KeepsWheel(f) then f:EnableMouseWheel(false) end
 end
 local function Enter(f)
     hovered = f
     WheelFor(f)
     if B.Locked(f) then return end
     if SetCursor then pcall(SetCursor, "UI_MOVE_CURSOR") end
-    if f.GetBackdropBorderColor and f.SetBackdropBorderColor then
+    if not f.edgeWas and f.GetBackdropBorderColor and f.SetBackdropBorderColor then
         local r, g, b, a = f:GetBackdropBorderColor()
         f.edgeWas = { r, g, b, a }
         f:SetBackdropBorderColor(unpack(HOVER))
@@ -475,7 +774,7 @@ local function Enter(f)
 end
 local function Leave(f)
     if hovered == f then hovered = nil end
-    if f.EnableMouseWheel then f:EnableMouseWheel(false) end
+    if f.EnableMouseWheel and not KeepsWheel(f) then f:EnableMouseWheel(false) end
     if ResetCursor then pcall(ResetCursor) end
     local w = f.edgeWas
     f.edgeWas = nil
@@ -487,14 +786,16 @@ local function Leave(f)
         end
     end
 end
+B.Enter, B.Leave = Enter, Leave
 
 -- opts.secure: holds still in a fight. opts.solo: never rejoins the column
 -- by a drop (the mug counter sits on top of the table, not in the column).
+-- opts.keepWheel: frame owns its own OnMouseWheel (scrolling) and forwards Ctrl+wheel to B.Wheel.
 function B.Register(f, opts)
     local n = Name(f)
     if not n or reg[n] then return end
     opts = opts or {}
-    reg[n] = { f = f, secure = opts.secure, solo = opts.solo }
+    reg[n] = { f = f, secure = opts.secure, solo = opts.solo, keepWheel = opts.keepWheel }
     order[#order + 1] = n
     f:SetMovable(true)
     f:SetClampedToScreen(true)
@@ -504,7 +805,7 @@ function B.Register(f, opts)
     f:SetScript("OnDragStop", B.DragStop)
     f:HookScript("OnEnter", Enter)
     f:HookScript("OnLeave", Leave)
-    f:SetScript("OnMouseWheel", B.Wheel)
+    if not opts.keepWheel then f:SetScript("OnMouseWheel", B.Wheel) end
     B.Place(f)
 end
 
@@ -532,16 +833,27 @@ local function SizeTable(hud, size)
 end
 
 -- Size a box (or the war table) to `size` (clamped, to the step), save it.
-function B.SetSize(f, size)
+function B.SetSize(f, size, smooth)
     local n = Name(f)
     if not n or f.dragging or B.Locked(f) then return end
-    size = math.max(B.MIN, math.min(B.MAX, math.floor(size / B.STEP + 0.5) * B.STEP))
+    local step = smooth and 0.02 or B.STEP
+    size = math.max(B.MIN, math.min(B.MAX, math.floor(size / step + 0.5) * step))
     local saved = Saved()
     local s = type(saved[n]) == "table" and saved[n] or nil
-    if math.abs(size - 1) < 0.001 then
+    -- Keep unmoved solo overlays anchored at their current screen top-left when resized
+    if f ~= S.hud and not (s and (s.x or s.to)) and reg[n] and reg[n].solo and f.GetLeft and f.GetTop then
+        local l, t, k0 = f:GetLeft(), f:GetTop(), B.K(f)
+        if l and t then
+            s = s or {}
+            s.x, s.y = l * k0, t * k0
+            saved[n] = s
+        end
+    end
+    if math.abs(size - B.DEF_SCALE) < (smooth and 0.015 or 0.001) then
+        size = B.DEF_SCALE
         if s then
             s.scale = nil
-            if not (s.x or s.to) then saved[n] = nil end
+            if not (s.x or s.to or s.w or s.h) then saved[n] = nil end
         end
     else
         if not s then s = {} saved[n] = s end
@@ -550,6 +862,7 @@ function B.SetSize(f, size)
     if f == S.hud then SizeTable(f, size)
     else
         f:SetScale(size)
+        RefreshBackdrop(f)
     end
     B.Relayout()
     if f.home and f.GetPoint then f.home = { f:GetPoint() } end   -- a mug block's countdown slides from here
@@ -567,11 +880,8 @@ end
 function B.Table(hud)
     local size = B.Size(hud)
     if math.abs(size - 1) > 0.001 then hud:SetScale(size) end
-    hud:HookScript("OnEnter", function(self) hovered = self WheelFor(self) end)
-    hud:HookScript("OnLeave", function(self)
-        if hovered == self then hovered = nil end
-        if self.EnableMouseWheel then self:EnableMouseWheel(false) end
-    end)
+    hud:HookScript("OnEnter", Enter)
+    hud:HookScript("OnLeave", Leave)
     hud:SetScript("OnMouseWheel", B.Wheel)
 end
 
@@ -716,7 +1026,16 @@ end
 -- the war table at its own size where it is.
 function B.Reset()
     if db then db.hudBoxes = {} end
-    for _, n in ipairs(order) do reg[n].f:SetScale(1) end
-    if S.hud and math.abs((S.hud:GetScale() or 1) - 1) > 0.001 then SizeTable(S.hud, 1) end
+    for _, n in ipairs(order) do
+        local f = reg[n].f
+        f:SetScale(B.DEF_SCALE)
+        RefreshBackdrop(f)
+        if f.ResetDims then pcall(f.ResetDims, f) end
+    end
+    if S.hud then
+        if math.abs((S.hud:GetScale() or 1) - B.DEF_SCALE) > 0.001 then SizeTable(S.hud, B.DEF_SCALE) end
+        RefreshBackdrop(S.hud)
+        if S.hud.ResetDims then pcall(S.hud.ResetDims, S.hud) end
+    end
     B.Relayout()
 end

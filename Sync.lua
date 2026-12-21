@@ -166,6 +166,8 @@ Sync.NewestTold = function() return newestTold end -- for tests
 
 local function OnHello(text, sender, channel)
     CheckVersion(text)
+    local _, _, _, ver = strsplit("|", text)
+    if ns.Mugs and ns.Mugs.Heard then pcall(ns.Mugs.Heard, sender, ver or "") end
     -- guild sync: the war log's fields; a reply to someone else's hello
     -- (on GUILD) is for the war log only
     local h = ns.Exchange and ns.Exchange.ParseHello(text)

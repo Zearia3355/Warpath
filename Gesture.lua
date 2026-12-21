@@ -21,7 +21,7 @@ local OFFER_EDGE = { 0.78, 0.64, 0.28, 0.85 }
 local ARRIVE_EDGE = { 1.00, 0.82, 0.00, 0.90 }
 local AMBER_FLASH = { 1.00, 0.78, 0.22, 1.00 }
 local SOUND_GAP = 2.0
-G.MAX_QUEUE = 5
+G.MAX_QUEUE = 10
 G.TIP_ROWS = 5
 
 -- Sounds (quiet clink; keg is a file id behind cfg.sound).
@@ -56,6 +56,7 @@ function G.Count(kind, what)
 end
 
 local function FirstName(name)
+    if ns.Mugs and ns.Mugs.FirstName then return ns.Mugs.FirstName(name) or "?" end
     return (name and (name:match("^%s*(%S+)") or name)) or "?"
 end
 
@@ -94,28 +95,27 @@ local function RestoreBorder(f)
     end
 end
 
--- Physical horizontal nudge (left then spring back) without touching saved coords.
+-- Physical horizontal nudge (left then spring back) without touching saved coords
+-- or mutating scale (SetScale shifts anchored SetPoint offsets in WoW).
 local nudges = {}
 local nudgeFrame
+local function CancelNudge(f)
+    local st = f and nudges[f]
+    if not st then return end
+    nudges[f] = nil
+    if st.base and not f.dragging then
+        f:ClearAllPoints()
+        f:SetPoint(st.base[1], st.base[2], st.base[3], st.base[4] or 0, st.base[5] or 0)
+    end
+    RestoreBorder(f)
+    if not next(nudges) and nudgeFrame then nudgeFrame:Hide() end
+end
 local function StepNudges(el)
     for f, st in pairs(nudges) do
         st.t = st.t + el
         local dur = st.dur or 0.22
-        if f.dragging or (st.base and not f:IsShown()) then
-            if st.base and not f.dragging then
-                f:ClearAllPoints()
-                f:SetPoint(st.base[1], st.base[2], st.base[3], st.base[4] or 0, st.base[5] or 0)
-            end
-            RestoreBorder(f)
-            nudges[f] = nil
-        elseif st.t >= dur then
-            if st.base then
-                f:ClearAllPoints()
-                f:SetPoint(st.base[1], st.base[2], st.base[3], st.base[4] or 0, st.base[5] or 0)
-            end
-            if f.SetScale and st.scale0 then f:SetScale(st.scale0) end
-            RestoreBorder(f)
-            nudges[f] = nil
+        if f.dragging or (st.base and not f:IsShown()) or st.t >= dur then
+            CancelNudge(f)
         else
             local u = st.t / dur
             local damp = (1 - u) * (1 - u)
@@ -124,15 +124,12 @@ local function StepNudges(el)
                 f:ClearAllPoints()
                 f:SetPoint(st.base[1], st.base[2], st.base[3], (st.base[4] or 0) + dx, st.base[5] or 0)
             end
-            if st.pop and f.SetScale and st.scale0 then
-                f:SetScale(st.scale0 * (1 + (st.pop - 1) * math.sin(math.pi * math.min(1, u * 1.4)) * (1 - u)))
-            end
         end
     end
     if not next(nudges) and nudgeFrame then nudgeFrame:Hide() end
 end
 
-local function Nudge(f, dist, pop)
+local function Nudge(f, dist)
     if not f or f.dragging or f.phase == "in" or f.phase == "out" then return end
     if InCombatLockdown and InCombatLockdown() and f:IsProtected() then return end
     local existing = nudges[f]
@@ -141,14 +138,17 @@ local function Nudge(f, dist, pop)
         local p, rel, rp, x, y = f:GetPoint(1)
         if p then base = { p, rel, rp, x or 0, y or 0 } end
     end
-    local scale0 = existing and existing.scale0 or (f.GetScale and f:GetScale() or 1)
-    nudges[f] = { t = 0, dur = 0.24, dist = dist or 3, pop = pop, base = base, scale0 = scale0 }
+    nudges[f] = { t = 0, dur = 0.24, dist = dist or 3, base = base }
     if f.SetBackdropBorderColor then f:SetBackdropBorderColor(unpack(AMBER_FLASH)) end
     if not nudgeFrame then
         nudgeFrame = CreateFrame("Frame")
         nudgeFrame:SetScript("OnUpdate", function(_, el) StepNudges(el) end)
     end
     nudgeFrame:Show()
+end
+
+local function ScreenScale(f)
+    return (ns.Boxes and ns.Boxes.K and ns.Boxes.K(f)) or 1
 end
 
 ---------------------------------------------------------------------------
@@ -220,7 +220,7 @@ local function Dock(f)
     local low, lowB = ref, Edge(ref, anchor and ref:GetBottom() or ref:GetTop())
     for _, n in ipairs({ "WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathSightings", "WarpathMugOffer" }) do
         local b = _G[n]
-        if b and b ~= f and b:IsShown() and not (f:GetName() == "WarpathMugOffer" and n == "WarpathMugOffer")
+        if b and b ~= f and b:IsShown() and b.phase ~= "out" and not (f:GetName() == "WarpathMugOffer" and n == "WarpathMugOffer")
             and not (Bx and not Bx.Joined(b)) then
             local bot = Edge(b, b:GetBottom())
             if bot and (not lowB or bot < lowB) then low, lowB = b, bot end
@@ -267,9 +267,35 @@ G.Unhook = Unhook
 local ShowNextQueued -- forward declaration
 local function Leave(f)
     if f.phase == "out" then return end
-    nudges[f] = nil
+    CancelNudge(f)
+    if f.float then f.float:Hide() end
+    if f == G.arrive then f.state = "leaving" end
     f.phase, f.pt = "out", 0
     Unhook(f)
+end
+
+-- Match a docked mug card's width to the active primary HUD (War Table,
+-- Dungeon, Raid, or BG) so cards sit flush edge to edge.
+local function SyncCardWidth(f)
+    if not f then return W end
+    local Bx = ns.Boxes
+    local joined = not (Bx and Bx.Joined) or Bx.Joined(f)
+    local anchor = joined and ActiveHUD() or nil
+    local aw = anchor and anchor.GetWidth and anchor:GetWidth() or nil
+    if type(aw) == "number" and Bx and Bx.K then
+        local fk = Bx.K(f)
+        if fk and fk > 0 then aw = aw * Bx.K(anchor) / fk end
+    end
+    local w = (type(aw) == "number" and aw >= W) and math.floor(aw + 0.5) or W
+    f.cardW = w
+    f:SetWidth(w)
+    if f.line and type(f.line) == "table" and f.line.SetWidth then f.line:SetWidth(w - TX - 10) end
+    if f.why and type(f.why) == "table" and f.why.SetWidth then f.why:SetWidth(w - TX - 10) end
+    if f.bar then
+        local frac = (f.maxLeft and f.maxLeft > 0 and f.left) and math.max(0, math.min(1, f.left / f.maxLeft)) or 1
+        f.bar:SetWidth(math.max(1, (w - 16) * frac))
+    end
+    return w
 end
 
 local function Timer(f, secs, onTimeUp, opts)
@@ -278,8 +304,12 @@ local function Timer(f, secs, onTimeUp, opts)
     f.left, f.maxLeft, f.phase, f.pt = secs, secs, "in", 0
     local startDx = opts.glideRight and -GLIDE_DX or -26
     Place(f, startDx)
-    f.count:SetText(secs .. (f.countS or ""))
-    f.bar:SetWidth(W - 16)
+    if opts.hideCount then
+        f.count:SetText("")
+    else
+        f.count:SetText(secs .. (f.countS or ""))
+    end
+    f.bar:SetWidth((f.cardW or W) - 16)
     f:SetScript("OnUpdate", function(self, el)
         self.pt = self.pt + el
         if self.phase == "in" then
@@ -300,8 +330,12 @@ local function Timer(f, secs, onTimeUp, opts)
         elseif self.phase == "wait" then
             if self.sample or self.hovered then el = 0 end
             self.left = self.left - el
-            self.count:SetText(math.max(1, math.ceil(self.left)) .. (self.countS or ""))
-            self.bar:SetWidth(math.max(1, (W - 16) * self.left / (self.maxLeft or secs)))
+            if opts.hideCount then
+                self.count:SetText("")
+            else
+                self.count:SetText(math.max(1, math.ceil(self.left)) .. (self.countS or ""))
+            end
+            self.bar:SetWidth(math.max(1, ((self.cardW or W) - 16) * self.left / (self.maxLeft or secs)))
             if self.left <= 0 then
                 if onTimeUp then onTimeUp() end
                 Leave(self)
@@ -312,10 +346,12 @@ local function Timer(f, secs, onTimeUp, opts)
             self:SetAlpha(1 - u)
             if u >= 1 then
                 Place(self, 0)
+                self.phase = nil
+                if self == G.arrive then self.state = "idle" end
+                if self.float then self.float:Hide() end
                 self:Hide()
                 self:SetAlpha(1)
                 self:SetScript("OnUpdate", nil)
-                self.phase = nil
                 if ns.Boxes then ns.Boxes.Relayout() elseif G.Redock then G.Redock() end
                 if self == G.arrive and ShowNextQueued then ShowNextQueued() end
             end
@@ -339,14 +375,16 @@ local function CreateOffer()
     offer.count:ClearAllPoints()
     offer.count:SetPoint("TOP", offer.icon, "BOTTOM", 0, -1)
     offer.raise:SetScript("OnClick", function()
-        if offer.sample then return end
+        if offer.sample or offer.answered then return end
+        offer.answered = true
         G.Count(offer.kind, "raised")
         G.Raise(offer.who, offer.why, nil, offer.tier, offer.kind, offer.detail)
         Leave(offer)
     end)
     offer.no = Button(offer, "Not now", 74, "BOTTOMRIGHT", -10)
     offer.no:SetScript("OnClick", function()
-        if offer.sample then return end
+        if offer.sample or offer.answered then return end
+        offer.answered = true
         G.Count(offer.kind, "declined")
         Leave(offer)
     end)
@@ -366,9 +404,11 @@ local function CreateOffer()
 end
 
 function G.Offer(who, why, tier, kind, detail, sample)
-    if (InCombatLockdown and InCombatLockdown()) or not (ActiveHUD() or S.hud) then return end
+    if (InCombatLockdown and InCombatLockdown()) or not (ActiveHUD() or S.hud) then return false end
     if not offer then CreateOffer() end
+    CancelNudge(offer)
     offer.sample = sample and true or nil
+    offer.answered = nil
     offer.hovered = false
     offer.who, offer.why, offer.tier, offer.kind, offer.detail = who, why, tier, kind, detail
     offer.icon:SetTexture(ART .. (G.TIER[tier or 1] or G.TIER[1]).tex)
@@ -377,12 +417,14 @@ function G.Offer(who, why, tier, kind, detail, sample)
     local first = FirstName(who.name)
     local at, to = why:find(first, 1, true)
     offer.line:SetText(at and (why:sub(1, at - 1) .. Inked(first, who.class) .. why:sub(to + 1)) or why)
+    SyncCardWidth(offer)
     offer:SetHeight(math.max(OFFER_H, 9 + Lines(offer.line) * LINE + 8 + 29))
     offer:Show()
     Dock(offer)
     if not sample then G.Count(offer.kind, "offered") end
     Timer(offer, OFFER_FOR, function() if not offer.sample then G.Count(offer.kind, "timed out") end end, { quiet = true })
     G.Redock()
+    return true
 end
 
 ---------------------------------------------------------------------------
@@ -437,12 +479,15 @@ local function PipPos(targetPip)
     local p = targetPip or ActivePip()
     if p and p:IsShown() then
         local l, t, b = p:GetLeft(), p:GetTop(), p:GetBottom()
-        if l and t and b then return l + 8, (t + b) / 2 end
+        local k = ScreenScale(p)
+        if l and t and b then return (l + 8) * k, ((t + b) / 2) * k end
     end
     local hud = ActiveHUD() or S.hud
     if hud then
+        local k = ScreenScale(hud)
         local tt = hud.title
-        return ((tt and tt:GetRight()) or (hud:GetLeft() or 0) + 60) + 6, (hud:GetTop() or 0) - 18
+        local rx = (tt and tt:GetRight()) or ((hud:GetLeft() or 0) + 60)
+        return (rx + 6) * k, ((hud:GetTop() or 0) - 18) * k
     end
     return 0, 0
 end
@@ -469,6 +514,79 @@ local function Campaign()
     return c.mugs
 end
 
+local function ShortReason(s, maxLen)
+    s = tostring(s or "")
+    maxLen = maxLen or 28
+    if #s <= maxLen then return s end
+    return s:sub(1, maxLen - 3) .. "..."
+end
+
+-- Build up to 5 recent mug lines, folding reciprocated replies into the
+-- originating mug so each exchange reads clearly on one line.
+local function RecentRows(M, log)
+    local entries = {}
+    for i = 1, #log do
+        local e = M.ReadLog(i)
+        if e then entries[#entries + 1] = e end
+    end
+    local used = {}
+    local rows = {}
+    for i = #entries, 1, -1 do
+        if not used[i] then
+            local e = entries[i]
+            local ek = M.Key and M.Key(e.who) or tostring(e.who or ""):lower()
+            local status = nil
+            if e.back then
+                -- Try to pair this reply with the immediately preceding opposite-direction mug
+                local paired = nil
+                for j = i - 1, math.max(1, i - 12), -1 do
+                    if not used[j] then
+                        local o = entries[j]
+                        local ok = M.Key and M.Key(o.who) or tostring(o.who or ""):lower()
+                        if ok == ek and o.dir ~= e.dir and not o.back and math.abs((e.t or 0) - (o.t or 0)) <= 600 then
+                            paired = j
+                            break
+                        end
+                    end
+                end
+                if paired then
+                    used[paired] = true
+                    local orig = entries[paired]
+                    rows[#rows + 1] = {
+                        dir = orig.dir, who = orig.who, kind = orig.kind, detail = orig.detail,
+                        t = e.t, status = orig.dir == "g" and "cheered back" or "raised back",
+                    }
+                else
+                    rows[#rows + 1] = {
+                        dir = e.dir, who = e.who, kind = e.kind, detail = e.detail,
+                        t = e.t, status = e.dir == "r" and "cheers back" or "raised back",
+                    }
+                end
+            else
+                -- Older 6-field log entries lack e.back; detect close opposite-direction pairs within BACK_WAIT
+                for j = i - 1, math.max(1, i - 6), -1 do
+                    if not used[j] then
+                        local o = entries[j]
+                        local ok = M.Key and M.Key(o.who) or tostring(o.who or ""):lower()
+                        if ok == ek and o.dir ~= e.dir and not o.back and math.abs((e.t or 0) - (o.t or 0)) <= (M.BACK_WAIT or 120) then
+                            used[j] = true
+                            status = o.dir == "g" and "cheered back" or "raised back"
+                            e = o
+                            break
+                        end
+                    end
+                end
+                rows[#rows + 1] = {
+                    dir = e.dir, who = e.who, kind = e.kind, detail = e.detail,
+                    t = entries[i].t, status = status,
+                }
+            end
+            if #rows >= 5 then break end
+        end
+    end
+    return rows
+end
+
 function G.CounterTip(self)
     local M = ns.Mugs
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -485,25 +603,33 @@ function G.CounterTip(self)
     GameTooltip:AddLine("Mugs received, all time", 1, 0.82, 0)
     local charT = M and M.CharTotal and M.CharTotal() or 0
     local allT = M and M.Total and M.Total() or 0
-    GameTooltip:AddLine(("This character: %d · All characters: %d"):format(charT, allT), 0.63, 0.63, 0.63)
+    local charSent = 0
+    for _, p in pairs(M and M.Pairs and M.Pairs() or {}) do charSent = charSent + (p.g or 0) end
+    GameTooltip:AddLine(("This character: %d · All characters: %d"):format(charT, allT), 0.82, 0.78, 0.70)
+    if charSent > 0 then
+        GameTooltip:AddLine(("Raised by this character: %d"):format(charSent), 0.63, 0.63, 0.63)
+    end
     local camp = 0
     for _, x in pairs(G.raised) do if type(x) == "table" then camp = camp + (x.n or 0) end end
     if camp > 0 then GameTooltip:AddLine(("This campaign: %d"):format(camp), 0.63, 0.63, 0.63) end
-    -- Recent 5 mugs from this character's log
+    -- Recent 5 mugs from this character's log (clean two-column layout, no broken arrow glyphs)
     local log = ns.db and ns.db.mugs and ns.db.mugs.log
     if M and M.ReadLog and type(log) == "table" and #log > 0 then
-        GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("Recent", 1, 0.82, 0)
-        local shown = 0
-        for i = #log, 1, -1 do
-            local e = M.ReadLog(i)
-            if e then
-                local arrow = e.dir == "r" and "←" or "→"
-                local _, _, why = M.Words(e.kind, e.detail)
-                local reason = G.Headline(why or "A toast")
-                GameTooltip:AddLine(("%s %s · %s · %s"):format(arrow, FirstName(e.who), reason, Ago(e.t)), 0.82, 0.78, 0.70, true)
-                shown = shown + 1
-                if shown >= 5 then break end
+        local rows = RecentRows(M, log)
+        if #rows > 0 then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine("Recent", 1, 0.82, 0)
+            local pairsTbl = M.Pairs and M.Pairs() or {}
+            for _, r in ipairs(rows) do
+                local _, _, why = M.Words(r.kind, r.detail)
+                local reason = ShortReason(G.Headline(why or "A toast"), 26)
+                local pk = M.Key and M.Key(r.who) or ""
+                local cls = pairsTbl[pk] and pairsTbl[pk].c or nil
+                local who = cls and Inked(FirstName(r.who), cls) or FirstName(r.who)
+                local dirTag = r.dir == "r" and "|cffffd100From|r " or "|cffa1a1a1To|r "
+                local left = dirTag .. who .. " |cffa1a1a1·|r " .. reason
+                local right = r.status and ("|cffffc738" .. r.status .. "|r · " .. Ago(r.t)) or Ago(r.t)
+                GameTooltip:AddDoubleLine(left, right, 0.90, 0.86, 0.78, 0.63, 0.63, 0.63)
             end
         end
     end
@@ -523,24 +649,33 @@ function G.CounterTip(self)
     GameTooltip:Show()
 end
 
+local function SizePip(p)
+    if not p then return end
+    local nw = (p.n and p.n.GetStringWidth and p.n:GetStringWidth()) or 10
+    local qw = (p.q and p.q:IsShown() and p.q.GetStringWidth and (p.q:GetStringWidth() + 4)) or 0
+    p:SetSize(math.max(16, 16 + 3 + nw + qw + 2), 18)
+end
+
 function G.AttachPip(hud, anchor, xOff)
     if not hud then return nil end
     if pips[hud] then return pips[hud] end
     local name = hud == S.hud and "WarpathMugPip" or nil
     local p = CreateFrame("Button", name, hud)
-    p:SetSize(16, 16)
+    p:SetSize(28, 18)
     p:SetPoint("LEFT", anchor or hud.title, "RIGHT", xOff or 6, 1)
     p.t = p:CreateTexture(nil, "ARTWORK")
-    p.t:SetPoint("CENTER")
+    p.t:SetPoint("LEFT", p, "LEFT", 0, 0)
     p.t:SetSize(16, 16)
     p.t:SetTexture(ART .. "mug")
     p.ring = p:CreateTexture(nil, "OVERLAY")
-    p.ring:SetColorTexture(1, 0.82, 0, 0.35)
-    p.ring:SetPoint("CENTER")
-    p.ring:SetSize(20, 20)
+    p.ring:SetTexture(ART .. "ring")
+    p.ring:SetBlendMode("ADD")
+    p.ring:SetVertexColor(1, 0.82, 0, 0.75)
+    p.ring:SetPoint("CENTER", p.t, "CENTER", 0, 0)
+    p.ring:SetSize(22, 22)
     p.ring:Hide()
     p.n = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    p.n:SetPoint("LEFT", p, "RIGHT", 3, -1)
+    p.n:SetPoint("LEFT", p.t, "RIGHT", 3, -1)
     p.n:SetTextColor(unpack(GREY))
     p.q = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     p.q:SetPoint("LEFT", p.n, "RIGHT", 4, 0)
@@ -560,11 +695,16 @@ function G.AttachPip(hud, anchor, xOff)
         G.Raise(who, nil, false, 1, "toast", "", false)
         G.CounterRefresh()
     end)
+    p:SetScript("OnMouseWheel", function(_, d)
+        if ns.Boxes and ns.Boxes.Wheel then ns.Boxes.Wheel(hud, d) end
+    end)
     p:SetScript("OnEnter", function(self)
+        if ns.Boxes and ns.Boxes.Hover then ns.Boxes.Hover(hud) end
         if TargetCompanion() and self.ring then self.ring:Show() end
         G.CounterTip(self)
     end)
     p:SetScript("OnLeave", function(self)
+        if ns.Boxes and ns.Boxes.Unhover then ns.Boxes.Unhover(hud) end
         if self.ring then self.ring:Hide() end
         GameTooltip_Hide()
     end)
@@ -637,6 +777,7 @@ function G.CounterRefresh()
             end
             p:Show()
             p.t:SetShown(not G.hidePip)
+            SizePip(p)
         else
             p:Hide()
         end
@@ -775,20 +916,29 @@ local function UpdateStackBadge(pop)
     end
 end
 
+local ApplyArriveText -- forward declaration
 function G.AnswerArrival(name, typed)
-    if not (arrive and arrive:IsShown() and arrive.senders and #arrive.senders > 0) or arrive.answered or arrive.isBack or arrive.sample then
+    if not (arrive and (arrive.state == "shown" or arrive:IsShown()) and arrive.senders and #arrive.senders > 0) or arrive.answered or arrive.isBack or arrive.sample then
         return false
     end
     local M = ns.Mugs
-    local matched = nil
+    local matchedIdx = nil
     if name and M then
-        for _, s in ipairs(arrive.senders) do
-            if M.Key(name) == M.Key(s.name) then matched = s break end
+        local want = M.Key(M.ResolveName and M.ResolveName(name) or name)
+        for i, s in ipairs(arrive.senders) do
+            if M.Key(s.name) == want then matchedIdx = i break end
         end
-        if not matched then return false end
+        if not matchedIdx then return false end
+    end
+    if matchedIdx and #arrive.senders > 1 then
+        local s = table.remove(arrive.senders, matchedIdx)
+        G.Raise({ name = s.name, class = s.class }, arrive.reason, true, s.tier or arrive.tier, arrive.kind, arrive.detail, typed)
+        arrive.from = arrive.senders[1]
+        if ApplyArriveText then ApplyArriveText() end
+        return true
     end
     arrive.answered = true
-    local list = matched and { matched } or arrive.senders
+    local list = matchedIdx and { arrive.senders[matchedIdx] } or arrive.senders
     for i, s in ipairs(list) do
         -- One emote total (first sender) and individual whispers back
         G.Raise({ name = s.name, class = s.class }, arrive.reason, true, s.tier or arrive.tier, arrive.kind, arrive.detail, typed or (i > 1))
@@ -808,7 +958,7 @@ local function CreateArrive()
     arrive.why:SetWordWrap(true)
     arrive.why:SetTextColor(unpack(GREY))
     arrive.count:ClearAllPoints()
-    arrive.count:SetPoint("BOTTOMLEFT", 12, 14)
+    arrive.count:SetPoint("BOTTOMLEFT", 12, 13)
     arrive.countS = " s left"
     arrive.stackBadge = arrive:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     arrive.stackBadge:SetPoint("BOTTOMLEFT", arrive.icon, "BOTTOMRIGHT", -10, -2)
@@ -849,6 +999,16 @@ local function CreateArrive()
         self.hovered = false
         GameTooltip_Hide()
     end)
+    arrive:SetScript("OnHide", function(self)
+        if self.state == "shown" or self.state == "leaving" then
+            self.state = "idle"
+            self.phase = nil
+            self:SetScript("OnUpdate", nil)
+            if self.float then self.float:Hide() end
+            CancelNudge(self)
+        end
+    end)
+    arrive.state = "idle"
     -- Main flying mug (Tight Clink-Off-The-HUD, 1.42 s)
     fly = CreateFrame("Frame", "WarpathMugFly", UIParent)
     fly:SetFrameStrata("HIGH")
@@ -863,6 +1023,13 @@ local function CreateArrive()
     fly.clink:SetSize(74, 74)
     fly.clink:SetPoint("CENTER", fly, "LEFT", 4, 4)
     fly.clink:SetAlpha(0)
+    fly:SetScript("OnHide", function(self)
+        self:SetScript("OnUpdate", nil)
+        if G.hidePip then
+            G.hidePip = nil
+            G.CounterRefresh()
+        end
+    end)
     fly:Hide()
     -- Chain-clink mini mug (0.78 s off the open toast card)
     chainFly = CreateFrame("Frame", "WarpathMugChainFly", UIParent)
@@ -892,8 +1059,9 @@ local function Fly(targetFrame, onImpact, tier, silent)
     local MUGSZ = R.size
     local sqW, sqH = tier == 3 and 1.28 or 1.22, tier == 3 and 0.74 or 0.80
     fly.mug:SetTexture(ART .. R.tex)
-    local x1 = (targetFrame:GetRight() or 200)
-    local y1 = (targetFrame:GetTop() or 400) - math.min(34, (targetFrame:GetHeight() or 100) * 0.35)
+    local tk = ScreenScale(targetFrame)
+    local x1 = (targetFrame:GetRight() or 200) * tk
+    local y1 = ((targetFrame:GetTop() or 400) - math.min(34, (targetFrame:GetHeight() or 100) * 0.35)) * tk
     local x0, y0 = x1 + 110, y1 + 40
     local targetPip = ActivePip()
     local px, py = PipPos(targetPip)
@@ -924,8 +1092,9 @@ local function Fly(targetFrame, onImpact, tier, silent)
             if not impacted then
                 impacted = true
                 if not silent then Play(ns.SOUNDS.mug[tier or 1] or ns.SOUNDS.mug[1]) end
-                Nudge(targetFrame, R.nudge)
+                -- Show/dock the card BEFORE nudging the HUD so arrive.home doesn't capture a nudged offset
                 if onImpact then onImpact() end
+                Nudge(targetFrame, R.nudge)
             end
         elseif t < T3 then
             local u = (t - T2) / (T3 - T2)
@@ -942,11 +1111,11 @@ local function Fly(targetFrame, onImpact, tier, silent)
             w = MUGSZ + (15 - MUGSZ) * u
             h = w
         else
-            self:Hide()
             self:SetScript("OnUpdate", nil)
             self.clink:SetAlpha(0)
             for _, d in ipairs(drops) do d:Hide() end
             G.hidePip = nil
+            self:Hide()
             G.CounterRefresh()
             PopPip(targetPip or ActivePip())
             return
@@ -980,12 +1149,13 @@ end
 -- Brisk 0.78 s chain-clink mini mug off the open toast card's right edge
 local C1, C2, C3 = 0.22, 0.34, 0.78
 local function ChainFly(tier)
-    if not (arrive and arrive:IsShown() and chainFly) then return end
+    if not (arrive and arrive:IsShown() and arrive.state == "shown" and chainFly) then return end
     local R = G.TIER[tier or 1] or G.TIER[1]
     local SZ = R.mini
     chainFly.mug:SetTexture(ART .. R.tex)
-    local x1 = arrive:GetRight() or 220
-    local y1 = (arrive:GetTop() or 400) - (arrive:GetHeight() or 76) * 0.5
+    local ak = ScreenScale(arrive)
+    local x1 = (arrive:GetRight() or 220) * ak
+    local y1 = ((arrive:GetTop() or 400) - (arrive:GetHeight() or 76) * 0.5) * ak
     local x0, y0 = x1 + 86, y1 + 26
     local targetPip = ActivePip()
     local px, py = PipPos(targetPip)
@@ -999,9 +1169,24 @@ local function ChainFly(tier)
     chainFly:Show()
     local clinked = false
     chainFly:SetScript("OnUpdate", function(self, el)
+        if not (arrive and arrive:IsShown() and arrive.state == "shown") then
+            self:Hide()
+            self:SetScript("OnUpdate", nil)
+            self.clink:SetAlpha(0)
+            for _, d in ipairs(chainDrops) do d:Hide() end
+            if arrive and arrive.float then arrive.float:Hide() end
+            return
+        end
         self.t = self.t + el
         local t = self.t
         local x, y, w, h, deg = x1, y1, SZ, SZ, 0
+        if arrive.float and arrive.float:IsShown() then
+            local fu = math.min(1, t / 0.6)
+            arrive.float:ClearAllPoints()
+            arrive.float:SetPoint("LEFT", arrive, "RIGHT", 6, 16 * fu)
+            arrive.float:SetAlpha(1 - fu)
+            if fu >= 1 then arrive.float:Hide() end
+        end
         if t < C1 then
             local u = 1 - (1 - t / C1) ^ 2
             x = x0 + (x1 - x0) * u
@@ -1014,7 +1199,7 @@ local function ChainFly(tier)
             deg = -10 * (1 - u)
             if not clinked then
                 clinked = true
-                Nudge(arrive, 3, 1.055)
+                Nudge(arrive, 3)
             end
         elseif t < C3 then
             local v = (t - C2) / (C3 - C2)
@@ -1060,20 +1245,21 @@ end
 
 function G.Clink(icon, size, n)
     local f = icon:GetParent()
+    if f.clinkTicker and f.clinkTicker.Cancel then f.clinkTicker:Cancel() end
     f.clink = f.clink or f:CreateTexture(nil, "OVERLAY")
     f.clink:SetTexture(ART .. "clink") f.clink:SetBlendMode("ADD")
     f.clink:SetPoint("CENTER", icon, "CENTER")
     f.clink:SetSize(size, size) f.clink:SetAlpha(1)
     local t = 0
-    C_Timer.NewTicker(0.02, function(tk)
+    f.clinkTicker = C_Timer.NewTicker(0.02, function(tk)
         t = t + 0.02
         f.clink:SetAlpha(math.max(0, 1 - t / 0.3))
         f.clink:SetSize(size * (0.6 + t), size * (0.6 + t))
-        if t >= 0.3 then tk:Cancel() end
+        if t >= 0.3 then tk:Cancel() f.clinkTicker = nil end
     end)
 end
 
-local function ApplyArriveText()
+ApplyArriveText = function()
     if not arrive then return end
     arrive.line:SetText(arrive.isBack and "Cheers!" or G.Headline(arrive.reason))
     arrive.why:SetText(FormatSenders(arrive.senders, arrive.tier, arrive.isBack))
@@ -1086,8 +1272,50 @@ local function ApplyArriveText()
     UpdateQueueBadge()
 end
 
+local function AddUniqueSender(list, s)
+    local M = ns.Mugs
+    local k = (M and M.Key and M.Key(s.name)) or tostring(s.name or ""):lower()
+    for _, x in ipairs(list) do
+        local xk = (M and M.Key and M.Key(x.name)) or tostring(x.name or ""):lower()
+        if xk == k then
+            x.tier = math.max(x.tier or 1, s.tier or 1)
+            x.class = x.class or s.class
+            return false
+        end
+    end
+    list[#list + 1] = { name = s.name, class = s.class, tier = s.tier or 1 }
+    return true
+end
+
+local function QueueEntry(entry)
+    for _, q in ipairs(arriveQueue) do
+        if (q.kind or "") == (entry.kind or "") and (q.detail or "") == (entry.detail or "")
+            and (q.back and true or false) == (entry.back and true or false) then
+            q.tier = math.max(q.tier or 1, entry.tier or 1)
+            for _, s in ipairs(entry.senders or {}) do AddUniqueSender(q.senders, s) end
+            UpdateQueueBadge()
+            return
+        end
+    end
+    if #arriveQueue < G.MAX_QUEUE then
+        local senders = {}
+        for _, s in ipairs(entry.senders or {}) do AddUniqueSender(senders, s) end
+        arriveQueue[#arriveQueue + 1] = {
+            from = senders[1] or entry.from, why = entry.why, back = entry.back and true or false,
+            tier = entry.tier or 1, kind = entry.kind, detail = entry.detail,
+            senders = senders,
+        }
+        UpdateQueueBadge()
+    end
+end
+
+local function ArriveBusy()
+    return arrive ~= nil and not arrive.sample
+        and (arrive.state == "flying" or arrive.state == "shown" or arrive.state == "leaving")
+end
+
 local function CanMergeIntoOpen(kind, detail, back)
-    if not (arrive and arrive:IsShown() and arrive.phase ~= "out" and not arrive.answered and not arrive.sample) then
+    if not (arrive and (arrive.state == "flying" or arrive.state == "shown") and not arrive.answered and not arrive.sample) then
         return false
     end
     return (arrive.kind or "") == (kind or "")
@@ -1096,21 +1324,13 @@ local function CanMergeIntoOpen(kind, detail, back)
 end
 
 local function MergeSender(from, tier, back)
-    local M = ns.Mugs
-    local k = M and M.Key(from.name) or from.name:lower()
-    local found = false
-    for _, s in ipairs(arrive.senders) do
-        if (M and M.Key(s.name) or s.name:lower()) == k then
-            s.tier = math.max(s.tier or 1, tier or 1)
-            found = true
-            break
-        end
-    end
-    if not found then
-        arrive.senders[#arrive.senders + 1] = { name = from.name, class = from.class, tier = tier or 1 }
-    end
+    AddUniqueSender(arrive.senders, { name = from.name, class = from.class, tier = tier or 1 })
     arrive.tier = math.max(arrive.tier or 1, tier or 1)
     arrive.from = arrive.senders[1]
+    if arrive.state == "flying" then
+        -- Still in the 0.28 s Fly arc: ShowCard() will render all merged senders on impact
+        return
+    end
     arrive.left = ARRIVE_FOR
     arrive.maxLeft = ARRIVE_FOR
     ApplyArriveText()
@@ -1128,6 +1348,8 @@ end
 
 local function ShowArriveCard(entry, sample)
     if not arrive then CreateArrive() end
+    CancelNudge(arrive)
+    if arrive.float then arrive.float:Hide() end
     arrive.sample = sample and true or nil
     arrive.hovered = false
     arrive.answered = nil
@@ -1136,18 +1358,19 @@ local function ShowArriveCard(entry, sample)
     arrive.tier = entry.tier or 1
     arrive.senders = {}
     for _, s in ipairs(entry.senders or { { name = entry.from.name, class = entry.from.class, tier = entry.tier or 1 } }) do
-        arrive.senders[#arrive.senders + 1] = { name = s.name, class = s.class, tier = s.tier or 1 }
+        AddUniqueSender(arrive.senders, s)
     end
     arrive.from = arrive.senders[1]
     arrive:SetBackdropBorderColor(unpack(ARRIVE_EDGE))
 
     local function ShowCard()
+        arrive.state = "shown"
+        SyncCardWidth(arrive)
         ApplyArriveText()
         arrive:Show()
         Dock(arrive)
-        Timer(arrive, arrive.isBack and 4 or ARRIVE_FOR, nil, { quiet = true, noFlash = true, glideRight = true, elastic = true })
-        if arrive.isBack then arrive.count:SetText("") end
         G.Redock()
+        Timer(arrive, arrive.isBack and 4 or ARRIVE_FOR, nil, { quiet = true, noFlash = true, glideRight = true, elastic = true, hideCount = arrive.isBack and true or false })
         if sample then
             G.hidePip = nil
             G.CounterRefresh()
@@ -1159,6 +1382,7 @@ local function ShowArriveCard(entry, sample)
 
     local anchor = ActiveHUD()
     if anchor then
+        arrive.state = "flying"
         G.hidePip = true
         G.CounterRefresh()
         Fly(anchor, ShowCard, arrive.tier, arrive.isBack)
@@ -1186,24 +1410,12 @@ function G.Arrive(from, reason, back, tier, kind, detail, sample)
         MergeSender(from, tier, back)
         return
     end
-    if not sample and arrive:IsShown() and arrive.phase ~= "out" and not arrive.sample then
-        -- Distinct reason while card is up: coalesce into queued entry or append (max 5)
-        for _, q in ipairs(arriveQueue) do
-            if (q.kind or "") == (kind or "") and (q.detail or "") == (detail or "") and (q.back and true or false) == (back and true or false) then
-                q.tier = math.max(q.tier or 1, tier or 1)
-                q.senders[#q.senders + 1] = { name = from.name, class = from.class, tier = tier or 1 }
-                UpdateQueueBadge()
-                return
-            end
-        end
-        if #arriveQueue < G.MAX_QUEUE then
-            arriveQueue[#arriveQueue + 1] = {
-                from = from, why = reason, back = back and true or false,
-                tier = tier or 1, kind = kind, detail = detail,
-                senders = { { name = from.name, class = from.class, tier = tier or 1 } },
-            }
-            UpdateQueueBadge()
-        end
+    if not sample and ArriveBusy() then
+        QueueEntry({
+            from = from, why = reason, back = back and true or false,
+            tier = tier or 1, kind = kind, detail = detail,
+            senders = { { name = from.name, class = from.class, tier = tier or 1 } },
+        })
         return
     end
     ShowArriveCard({
@@ -1223,24 +1435,18 @@ function G.ArriveBatch(batch)
     end
     local senders = {}
     for _, e in ipairs(batch.entries) do
-        senders[#senders + 1] = { name = e.from.name, class = e.from.class, tier = e.tier or 1 }
+        AddUniqueSender(senders, { name = e.from.name, class = e.from.class, tier = e.tier or 1 })
     end
-    if arrive:IsShown() and arrive.phase ~= "out" and not arrive.sample then
-        if #arriveQueue < G.MAX_QUEUE then
-            arriveQueue[#arriveQueue + 1] = {
-                from = first.from, why = batch.why or first.why, back = batch.back and true or false,
-                tier = batch.tier or first.tier or 1, kind = batch.kind, detail = batch.detail,
-                senders = senders,
-            }
-            UpdateQueueBadge()
-        end
-        return
-    end
-    ShowArriveCard({
-        from = first.from, why = batch.why or first.why, back = batch.back and true or false,
+    local entry = {
+        from = senders[1] or first.from, why = batch.why or first.why, back = batch.back and true or false,
         tier = batch.tier or first.tier or 1, kind = batch.kind, detail = batch.detail,
         senders = senders,
-    }, false)
+    }
+    if ArriveBusy() then
+        QueueEntry(entry)
+        return
+    end
+    ShowArriveCard(entry, false)
 end
 
 function G.Keep(who, count)
@@ -1250,8 +1456,8 @@ function G.Keep(who, count)
         r.n, r.class = r.n + 1, who.class or r.class
         G.raised[who.name] = r
     end
+    if not (fly and fly:IsShown()) then G.hidePip = nil end
     G.CounterRefresh()
-    G.hidePip = nil
 end
 
 function G.Restore()
@@ -1259,25 +1465,31 @@ function G.Restore()
     if ns.Mugs and ns.Mugs.Total() > 0 then G.Keep({ name = "" }, false) end
 end
 ns.OnBind(function()
+    if not (ns.myName or ns.myFull) then return end
     if C_Timer and C_Timer.After then C_Timer.After(1, function() pcall(G.Restore) end) end
 end)
 
 function G.Redock()
     for _, f in ipairs({ offer or false, arrive or false }) do
-        if f and f:IsShown() and (ActiveHUD() or S.hud) and not f.dragging then
+        if f and f:IsShown() and f.phase ~= "out" and (ActiveHUD() or S.hud) and not f.dragging then
+            SyncCardWidth(f)
             Dock(f)
             f.home = { f:GetPoint() }
         end
     end
 end
 
--- Received-only counting: sending records p.g (for mugsup ladder & log) but
--- never bumps db.campaign.mugs or the HUD pip counter.
+-- Received-only counting: sending records p.g (for mugsup ladder & log) only
+-- when M.Send succeeds, and never bumps db.campaign.mugs or the HUD pip counter.
 function G.Raise(who, why, back, tier, kind, detail, typed)
-    if not who then return end
+    if not who then return false end
     local M = ns.Mugs
     if not typed and M then M.Emote(who) end
-    if M then M.Record(who, kind or "toast", "gave") end
+    local ok = false
+    if M then
+        ok = M.Send(who, kind or "toast", detail or "", back, tier) and true or false
+        if ok then M.Record(who, kind or "toast", "gave") end
+    end
     G.CounterRefresh()
-    if M then M.Send(who, kind or "toast", detail or "", back, tier) end
+    return ok
 end

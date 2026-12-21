@@ -1,5 +1,14 @@
 # Warpath open items
 
+## 3.10.3 "Overhauled HUD & mugs": built on `release-3.10.3`, ready to tag and publish
+
+What it is: `docs/design/hud-and-mugs-revamp.md` and `docs/how-it-works.md` (War table, Raise a mug). Iterated through `3.10.3-test1`–`test8` with in-dungeon playtesting and feedback; probes (`BgProbe`, `DeedProbe`, `MendProbe`) stripped.
+
+To watch live once released:
+- Raid Overlay (`WarpathRaidHUD`) in a live raid night: active boss pull timer, amber border, pull counter, raid Pass-row folding in the Loot Roll Tracker, and silent `+N` combat mug queue flushing 1.5 s after boss kills/wipes.
+- Multi-sender mug bursts (3+ guildmates raising on a level/achievement) coalescing on one card with chain clinks and `Raise back (N)`.
+- Non-guild party Warpath discovery via party presence ping, and ally mugs inside dungeons/raids.
+
 ## 3.9.0-test3 (allies step 1): built on branch `friends`, merged into 3.9.0-test3, not in the game yet
 
 What it is: `docs/design/allies.md` (step 1) and `how-it-works.md` (The guild war log, 3.9.0). To check in game on Lethality:

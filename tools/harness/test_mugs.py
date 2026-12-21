@@ -241,8 +241,8 @@ class Travel(unittest.TestCase):
         self.assertEqual(b.eval("__H.tip[1]"), "|cffc69b6dAnn Lee|r", "the full name in the hover")
         self.assertEqual(counts(a, "lvl")["raised"], 1)
         self.assertEqual(counts(b, "lvl")["got"], 1)
-        self.assertEqual(a.eval("ns.db.mugs.pairs.rowena.g"), 1)
-        self.assertEqual(b.eval("ns.db.mugs.pairs.ann.r"), 1)
+        self.assertEqual(a.eval("ns.db.mugs.pairs.rowenaashby.g"), 1)
+        self.assertEqual(b.eval("ns.db.mugs.pairs.annlee.r"), 1)
         # received-only counting: sending does not bump db.campaign.mugs
         self.assertIsNone(a.eval(f"ns.db.campaign.mugs[{lua_str(ROW)}]"))
         # raised back: one only
@@ -392,8 +392,12 @@ class WarpathOnly(unittest.TestCase):
 
     def test_the_list_is_capped(self):
         g, a, b = two()
-        a.run("ns.Mugs.WP_CAP = 5 for i = 1, 9 do ns.db.mugs.wp['p' .. i] = i end ns.Mugs.Heard('Newcomer Q')")
-        a.run("local n = 0 for _ in pairs(ns.db.mugs.wp) do n = n + 1 end __H.wpN = n")
+        a.run("""ns.Mugs.WP_CAP = 5
+            ns.gdb.mugPeers = {}
+            local now = time()
+            for i = 1, 9 do ns.gdb.mugPeers['peer' .. i] = { t = now - 100 + i } end
+            ns.Mugs.Heard('Newcomer Q')""")
+        a.run("local n = 0 for _ in pairs(ns.gdb.mugPeers) do n = n + 1 end __H.wpN = n")
         n = a.eval("__H.wpN")
         self.assertEqual(n, 5)
         self.assertTrue(a.eval("ns.Mugs.HasWarpath('Newcomer Q')"))
@@ -686,7 +690,7 @@ class MoreMoments(unittest.TestCase):
     def test_the_sender_cap_and_rarest_first_after_an_instance(self):
         g, a, b = two()
         a.run("ns.Mugs.ResetCap() ns.S.inInstance = true")
-        for key in ("roll1", "greed100", "need100", "twice"):   # three Uncommon, one Rare
+        for key in ("dry", "outbid", "afk", "hhome"):   # three Uncommon, one Rare (non-INSIDE_DEEDS)
             a.run(f"ns.Mugs.Did('{key}')")
         self.assertEqual([r for r in g.sent(sender=ANN) if b"|M|n|do:" in r[3]], [], "held while inside")
         a.run("ns.S.inInstance = false")
@@ -695,7 +699,7 @@ class MoreMoments(unittest.TestCase):
         told = [r[3] for r in g.sent(sender=ANN) if b"|M|n|do:" in r[3]]
         kinds = sorted({t.split(b"|")[3] for t in told})
         self.assertEqual(len(kinds), 2, "2 Uncommon-sized slots... the Rare one first, then one Uncommon")
-        self.assertIn(b"do:twice", kinds)
+        self.assertIn(b"do:hhome", kinds)
         a.run("ns.Mugs.Did('duels')")   # a Rare one still finds the third slot
         a.run("ns.Mugs.Did('ghost')")   # and nothing past three an hour
         g.step(5)
@@ -1033,7 +1037,8 @@ class Forever(unittest.TestCase):
         a.advance(4)
         g.step(5)
         subs = {t.split(b"|")[4] for t in told(g, "fullset")}
-        self.assertEqual(len(subs), 2, "green and blue, the empty off hand behind a two-hander")
+        self.assertEqual(subs, {b"blue"}, "only the highest newly-reached set tier fires (green marked quietly)")
+        self.assertTrue(a.eval("ns.db.mugs.firsts['do:fullset:green'] ~= nil"))
 
     def test_a_run_with_a_fishing_pole_reads_c_item(self):
         a, g = self.a, self.g
@@ -1360,6 +1365,374 @@ class Fit(unittest.TestCase):
             self.fits("WarpathMugArrive", "why", "Cheers")
         finally:
             w.run("ns.S.hud:Show()")
+
+
+class TriggerAuditFixes(unittest.TestCase):
+    """Regression tests for the MUG trigger audit fixes."""
+
+    def test_back_wait_is_120_and_away_wait_is_30(self):
+        g, a, b = two()
+        self.assertEqual(a.eval("ns.Mugs.BACK_WAIT"), 120)
+        self.assertEqual(a.eval("ns.Mugs.AWAY_WAIT"), 30)
+        a.run(f"ns.Gesture.Raise({{ name = {lua_str(ROW)}, class = 'DRUID' }}, nil, false, 1, 'toast', '')")
+        a.advance(60)
+        a.run(f"ns.Mugs.OnEmote('Rowena raises a drink to you. Cheers!', {lua_str(ROW)})")
+        land(a)
+        self.assertTrue(shown(a, "WarpathMugArrive"), "emote reply at 60 s should still count")
+        self.assertEqual(a.eval("WarpathMugArrive.line:GetText()"), "Cheers!")
+
+    def test_regular_runs_matches_short_name_keys(self):
+        _, a, _ = two()
+        a.run("""local key = ns.myFull or ns.myName
+            ns.gdb.dgChars = { [key] = { dg = {}, mates = { Rowena = { n = 3 } } } }""")
+        self.assertEqual(a.eval(f"ns.Mugs.RegularRuns({lua_str(ROW)})"), 3)
+        self.assertEqual(a.eval("ns.Mugs.RegularRuns('Rowena')"), 3)
+
+    def test_capped_queue_and_matches_still_trigger(self):
+        g, a, b = two()
+        a.advance(6)
+        a.run("ns.Mugs.ResetCap() ns.Mugs.SEND_CAP, ns.Mugs.SEND_CAP_U = 99, 99")
+        a.run("""local key = ns.myFull or ns.myName
+            ns.gdb.bgChars = ns.gdb.bgChars or {}
+            local B = ns.gdb.bgChars[key] or {}
+            ns.gdb.bgChars[key] = B
+            B.queue = {}
+            for i = 1, 300 do B.queue[i] = { bg = 'WSG', at = i, w = 600 } end
+            B.matches = {}
+            for i = 1, 43 do B.matches[i] = { bg = 'WSG', res = 'won', team = {} } end
+            for i = 44, 50 do B.matches[i] = { bg = 'WSG', res = 'lost', team = {} } end""")
+        a.advance(6)
+        a.run("""local B = ns.gdb.bgChars[ns.myFull or ns.myName]
+            table.remove(B.queue, 1)
+            B.queue[#B.queue + 1] = { bg = 'WSG', at = 999, w = 3700 }
+            table.remove(B.matches, 1)
+            B.matches[#B.matches + 1] = { bg = 'WSG', res = 'lost', team = {} }""")
+        a.advance(6)
+        g.step(5)
+        self.assertGreaterEqual(len(told(g, "queue")), 1, "queue at cap 300 still fires do:queue")
+        self.assertGreaterEqual(len(told(g, "bglost8")), 1, "matches at cap 50 still fires do:bglost8")
+
+    def test_capped_matches_still_trigger_bg_win(self):
+        _, a, _ = two()
+        a.run("""local key = ns.myFull or ns.myName
+            ns.gdb.bgChars = { [key] = { matches = {}, totals = { AB = { n = 50, w = 25 } } } }
+            local M = ns.gdb.bgChars[key].matches
+            for i = 1, 50 do M[i] = { bg = 'AB', res = 'lost', team = {} } end""")
+        a.advance(6)
+        a.run(f"""local B = ns.gdb.bgChars[ns.myFull or ns.myName]
+            table.remove(B.matches, 1)
+            B.matches[#B.matches + 1] = {{ bg = 'AB', res = 'won', team = {{ {lua_str(ROW)} }}, teamC = {{ [{lua_str(ROW)}] = 'DRUID' }} }}
+            B.totals.AB.n = 51 B.totals.AB.w = 26""")
+        a.advance(6)
+        self.assertIn("Won Arathi Basin with", offer_line(a))
+
+    def test_pole_requires_clear(self):
+        g, a, b = two()
+        a.run("""__H.items = { [6256] = { class = 2, sub = 20, loc = "INVTYPE_2HWEAPON" } }
+            GetInventoryItemLink = function(_, slot) if slot == 16 then return "|Hitem:6256|h[Fishing Pole]|h" end end
+            local key = ns.myFull or ns.myName
+            ns.gdb.dgChars = { [key] = { dg = { [289] = { name = "Scholomance", runs = 1, log = { { t = time(), len = 60, clear = false, wipes = 0, deaths = 0, bosses = {}, party = {}, drops = {} } } } }, mates = {} } }""")
+        a.advance(6)
+        g.step(5)
+        self.assertEqual(len(told(g, "pole")), 0, "aborted run does not fire do:pole")
+
+    def test_held_tick_respects_daily_welcome_cap(self):
+        g, a, b = two()
+        b.run("ns.Mugs.session.last = GetTime()")
+        b.run(f"ns.Mugs.OnMessage('M|n|do:welcome|Zed-Forever|MAGE|0||', {lua_str(ANN)}, 'GUILD')")
+        b.advance(2)
+        self.assertEqual(b.eval("next(ns.Mugs.held) ~= nil"), True)
+        b.run("ns.db.mugs.n.welK = date('%Y-%m-%d') ns.db.mugs.n.welN = ns.Mugs.WELCOME_DAY")
+        g.step(200)
+        self.assertFalse(shown(b, "WarpathMugOffer"), "held welcome must not exceed WELCOME_DAY")
+
+    def test_inside_deeds_has_no_dead_epic_and_includes_blues3(self):
+        _, a, _ = two()
+        self.assertFalse(a.eval("ns.Mugs.INSIDE_DEEDS.epic == true"))
+        self.assertTrue(a.eval("ns.Mugs.INSIDE_DEEDS.blues3 == true"))
+
+    def test_typed_toast_other_name_does_not_copy_target_class(self):
+        g, a, b = two()
+        a.run("""UnitName = function(u) if u == 'target' then return 'Stranger' elseif u == 'player' then return 'Ann' end end
+            UnitIsPlayer = function(u) return u == 'target' end
+            UnitClass = function(u) if u == 'target' then return 'Mage', 'MAGE' else return 'Warrior', 'WARRIOR' end end
+            ns.FullName = function(u) if u == 'target' then return 'Stranger One' end end
+            ns.Mugs.Reset() ns.Rebind()""")
+        a.run(f"SlashCmdList.WARPATHTOAST({lua_str(ROW)})")
+        g.step(2)
+        self.assertEqual(a.eval("ns.Mugs.Pairs()[ns.Mugs.Key('Rowena Ashby')].c"), None, "must not copy target's MAGE class")
+
+    def test_chat_msg_loot_parses_forever_cniq_and_legacy_hex(self):
+        g, a, b = two()
+        a.run("ns.Mugs.ResetCap() ns.Mugs.SEND_CAP, ns.Mugs.SEND_CAP_U = 99, 99 ns.S.inInstance = false")
+        a.run("ns.Mugs.events_test_loot = nil")
+        # Forever |cnIQ4 outdoors fires wepic; inside does not
+        a.run("""local f = CreateFrame('Frame')""")
+        a.fire("CHAT_MSG_LOOT", "You receive loot: |cnIQ4:|Hitem:278215::::::::60:1484:::::::::|h[Drape]|h|r.")
+        g.step(3)
+        self.assertEqual(len(told(g, "wepic")), 1, "|cnIQ4 outdoors fires do:wepic")
+        a.run("ns.S.inInstance = true")
+        a.fire("CHAT_MSG_LOOT", "You receive loot: |cnIQ4:|Hitem:278216::::::::60:1484:::::::::|h[Belt]|h|r.")
+        g.step(3)
+        self.assertEqual(len(told(g, "wepic")), 1, "|cnIQ4 inside does not fire do:wepic")
+        # Forever |cnIQ5 fires legend even inside
+        a.fire("CHAT_MSG_LOOT", "You receive loot: |cnIQ5:|Hitem:19019::::::::60:::::::::|h[Thunderfury]|h|r.")
+        g.step(3)
+        self.assertEqual(len(told(g, "legend")), 1, "|cnIQ5 fires do:legend")
+        # Legacy hex fallback still fires wepic outdoors
+        a.run("ns.S.inInstance = false")
+        a.fire("CHAT_MSG_LOOT", "You receive loot: |cffa335ee|Hitem:12345::::::::60:::::::::|h[Old Epic]|h|r.")
+        g.step(3)
+        wepics = [r for r in g.sent(sender=ANN) if b"|M|n|do:wepic|" in r[3] and r[1] == "GUILD"]
+        self.assertEqual(len(wepics), 2, "legacy |cffa335ee still fires do:wepic")
+
+    def test_inside_deeds_send_live_and_do_not_double_fire_at_run_close(self):
+        g, a, b = two()
+        a.run("ns.Mugs.ResetCap() ns.Mugs.SEND_CAP, ns.Mugs.SEND_CAP_U = 99, 99 ns.S.inInstance = true")
+        a.run("""ns.db.mugs.firsts['do:blue1'] = nil
+            __drops = {
+                { q = 3, roll = 99, kind = 'need', me = false, all = { 'Ann;WARRIOR;99;need', 'Rowena;DRUID;100;need' } },
+                { q = 3, roll = 99, kind = 'need', me = true,  all = { 'Ann;WARRIOR;99;need', 'Rowena;DRUID;50;need' } },
+                { q = 3, roll = 80, kind = 'need', me = true,  all = { 'Ann;WARRIOR;80;need' } },
+                { q = 3, roll = 70, kind = 'need', me = true,  all = { 'Ann;WARRIOR;70;need' } },
+            }
+            __run = { t = time() }
+            for _, d in ipairs(__drops) do ns.Mugs.OnDrop(d, __run) end""")
+        g.step(3)
+        self.assertEqual(len(told(g, "roll99")), 1, "roll99 sent live inside instance")
+        self.assertEqual(len(told(g, "twice")), 1, "twice sent live inside instance")
+        self.assertEqual(len(told(g, "blue1")), 1, "blue1 sent live inside instance")
+        self.assertEqual(len(told(g, "blues3")), 1, "blues3 sent live inside instance")
+        self.assertEqual(a.eval("#ns.Mugs.outbox"), 0, "INSIDE_DEEDS bypass outbox")
+        # Closing the run with the same drop tables must not double-fire any of them
+        a.run("ns.Mugs.MyRun(289, { name = 'Scholomance', log = {} }, { t = __run.t, len = 1800, clear = true, wipes = 0, drops = __drops })")
+        g.step(3)
+        self.assertEqual(len(told(g, "roll99")), 1, "no double-fire for roll99")
+        self.assertEqual(len(told(g, "twice")), 1, "no double-fire for twice")
+        self.assertEqual(len(told(g, "blues3")), 1, "no double-fire for blues3")
+
+
+class RobustnessAudit(unittest.TestCase):
+    """Deep audit regression tests: full-name identity, zero upgrade/backlog
+    floods, transport delivery, trigger hygiene, and Gesture UI state machine."""
+
+    def test_no_first_name_collision_in_has_warpath_or_levels(self):
+        g, a, b = two()
+        a.run("ns.Mugs.Heard('The Tank')")
+        self.assertTrue(a.eval("ns.Mugs.HasWarpath('The Tank')"))
+        self.assertFalse(a.eval("ns.Mugs.HasWarpath('The Daedra')"), "same first word must not match")
+        self.assertFalse(a.eval("ns.Mugs.HasWarpath('The')"), "bare ambiguous first word must not match")
+        # Seeing "The Lowbie" at 39 then "The Tank" at 60 must not fire level 60
+        group(a, "party2", "The Lowbie", "WARRIOR", 39)
+        a.fire("UNIT_LEVEL", "party2")
+        group(a, "party3", "The Tank", "WARRIOR", 60)
+        a.fire("UNIT_LEVEL", "party3")
+        a.advance(2)
+        self.assertFalse(shown(a, "WarpathMugOffer"), "different player sharing first name must not fire 60")
+
+    def test_version_gating_and_ttl_for_peers(self):
+        g, a, b = two()
+        a.run("ns.Mugs.Heard('Old Guildie', '3.9.0')")
+        self.assertFalse(a.eval("ns.Mugs.HasWarpath('Old Guildie')"), "pre-3.10 client is not mug-capable")
+        a.run("ns.Mugs.Heard('Fresh Guildie', '3.10.3-test5')")
+        self.assertTrue(a.eval("ns.Mugs.HasWarpath('Fresh Guildie')"))
+        # Downgrading / old version clears stale entry
+        a.run("ns.Mugs.Heard('Fresh Guildie', '3.8.6')")
+        self.assertFalse(a.eval("ns.Mugs.HasWarpath('Fresh Guildie')"))
+        # Expired beyond 30-day TTL returns false
+        a.run("ns.gdb.mugPeers.stalepeer = { t = time() - (31 * 86400), v = '3.10.2' }")
+        self.assertFalse(a.eval("ns.Mugs.HasWarpath('Stale Peer')"))
+
+    def test_migration_preserves_counts_retires_first_name_wp_and_causes_no_backlog_flood(self):
+        g, a, b = two()
+        since = len(g.log)
+        a.run("""
+            ns.db.mugs.v3 = nil
+            ns.db.mugs.pairs = { rowena = { n = 'Rowena Ashby', g = 4, r = 2, c = 'DRUID', f = 100, l = 200 } }
+            ns.db.mugs.wp = { the = time() }
+            ns.db.mugs.lv = { rowena = 60 }
+            ns.db.mugs.firsts['welc:sneedle'] = 100
+            ns.db.mugs.firsts['do:fullset:green'] = nil
+            ns.db.mugs.firsts['do:fullset:blue'] = nil
+            ns.db.mugs.firsts['do:fullset:epic'] = nil
+            ns.db.mugs.firsts.epic = nil
+            ns.db.mugs.firsts['do:legend'] = nil
+            GetInventoryItemQuality = function(_, slot) return slot == 16 and 5 or 4 end
+            ns.Mugs.Reset()
+            ns.Rebind()
+        """)
+        # Pair counts preserved under full key; old ambiguous wp["the"] retired
+        self.assertEqual(a.eval("ns.db.mugs.pairs.rowenaashby.g"), 4)
+        self.assertEqual(a.eval("ns.db.mugs.pairs.rowenaashby.r"), 2)
+        self.assertEqual(a.eval("ns.db.mugs.lv.rowenaashby"), 60)
+        self.assertFalse(a.eval("ns.Mugs.HasWarpath('The Daedra')"))
+        # Already-equipped epics/legendary/fullset seeded quietly — zero flood on login or gear swap
+        a.fire("PLAYER_EQUIPMENT_CHANGED", 16)
+        a.advance(6)
+        g.step(5)
+        notes = [r[3] for r in g.sent(since, sender=ANN) if b"|M|n|" in r[3]]
+        self.assertEqual(notes, [], "existing gear must not trigger any backlog notes after upgrade")
+        # Reloading while already grouped with a level-60 ally does not fire join or level 60
+        group(a, "party1", ROW, "DRUID", 60)
+        a.run("ns.Mugs.Reset() ns.Rebind()")
+        a.fire("UNIT_LEVEL", "party1")
+        a.advance(3)
+        self.assertFalse(shown(a, "WarpathMugOffer"), "existing groupmates at login must not fire join or lvl 60")
+
+    def test_best_skips_non_warpath_and_new_run_resolves_short_party_name_for_whisper(self):
+        g, a, b = two()
+        a.advance(6)
+        # Non-Warpath party member has higher mate time, yet Best picks Warpath companion Rowena
+        a.run("""
+            local key = ns.myFull or ns.myName
+            ns.gdb.dgChars = { [key] = { dg = { [289] = { name = 'Scholomance', runs = 1, log = { {
+                t = time(), deaths = 0, bosses = { 'Gandling' }, clear = true,
+                party = { { name = 'NoAddon', class = 'WARRIOR' }, { name = 'Rowena', class = 'DRUID' } },
+                drops = {},
+            } } } }, mates = {} } }
+        """)
+        a.advance(8)
+        self.assertIn("Good run with", offer_line(a) or "")
+        since = len(g.log)
+        click(a, "WarpathMugOffer.raise")
+        g.step(2)
+        land(b)
+        sent = [r for r in g.sent(since, sender=ANN, channel="WHISPER") if b"|M|r|" in r[3]]
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0][2], ROW, "whisper target resolved to full name 'Rowena Ashby'")
+        self.assertTrue(shown(b, "WarpathMugArrive"), "mug actually reaches the other player")
+
+    def test_mug_off_stops_auto_notes_but_manual_toast_and_raise_back_still_deliver(self):
+        g, a, b = two()
+        a.run("ns.cfg.mugOn = false")
+        self.assertEqual(a.eval("ns.Mugs.Tell('do:roll99', '', false)"), 0, "auto notes off when mugOn=false")
+        since = len(g.log)
+        a.run(f"SlashCmdList.WARPATHTOAST({lua_str(ROW)})")
+        g.step(2)
+        land(b)
+        self.assertTrue(shown(b, "WarpathMugArrive"), "manual /toast still reaches target when mugOn=false")
+        b.run("ns.cfg.mugOn = false")
+        click(b, "WarpathMugArrive.back")
+        g.step(2)
+        land(a)
+        self.assertTrue(shown(a, "WarpathMugArrive"), "Raise back still delivers when mugOn=false")
+
+    def test_manual_toast_at_non_warpath_companion_only_plays_emote(self):
+        g, a, b = two()
+        group(a, "party2", "NoAddon Pal", "MAGE", 60)
+        since = len(g.log)
+        a.run("SlashCmdList.WARPATHTOAST('NoAddon Pal')")
+        g.step(2)
+        sent = [r for r in g.sent(since, sender=ANN, channel="WHISPER") if b"|M|r|" in r[3]]
+        self.assertEqual(sent, [], "no dead whisper to non-Warpath companion")
+        self.assertEqual(a.eval("ns.Mugs.Pairs()[ns.Mugs.Key('NoAddon Pal')]"), None, "no fake pair/log entry")
+        self.assertEqual(a.eval("__H.emotes[#__H.emotes][1]"), "DRINK", "game emote still plays")
+
+    def test_roster_unloaded_holds_guild_whisper_and_accepts_guild_channel(self):
+        g, a, b = two()
+        b.run("ns.Roster.loaded = false ns.Roster.set = {}")
+        # GUILD channel note accepted immediately even before roster loads
+        b.run(f"ns.Mugs.OnMessage('M|n|do:roll99||WARRIOR|0||', {lua_str(ANN)}, 'GUILD')")
+        b.advance(1)
+        self.assertTrue(shown(b, "WarpathMugOffer"), "GUILD note accepted before roster loads")
+        # WHISPER from non-grouped guildmate held until roster loads, then delivered
+        b.run("__H.grp = {}")
+        b.run(f"ns.Mugs.OnMessage('M|r|1|0|toast||WARRIOR', {lua_str(ANN)}, 'WHISPER')")
+        self.assertEqual(b.eval("ns.Mugs.CharTotal()"), 0, "held while roster unloaded")
+        b.run("ns.Roster.Refresh()")
+        land(b)
+        self.assertEqual(b.eval("ns.Mugs.CharTotal()"), 1, "replayed once roster loads")
+        self.assertTrue(shown(b, "WarpathMugArrive"))
+
+    def test_ally_mug_from_ungreeted_alt_accepted_via_proof(self):
+        g, (a, b) = net(ANN, ROW)
+        pair(g, a, b)
+        # Simulate Ann logging on an alt that Rowena hasn't received a greeting from yet
+        b.run("""
+            local p = ns.Allies.Find('Ann Lee')
+            local proof = ns.Allies.Proof(p.key, 'Ann Alt')
+            ns.Allies.OnMessage('1|W|' .. proof .. '|M|r|1|0|toast||MAGE', 'Ann Alt')
+        """)
+        land(b)
+        self.assertTrue(shown(b, "WarpathMugArrive"), "proven ally alt mug is accepted without prior greeting")
+
+    def test_party_presence_ping_discovers_non_guild_warpath_peer(self):
+        g, (a, c) = net(ANN, CID)   # different guilds, not allies
+        group(a, "party1", CID, "MAGE", 60)
+        group(c, "party1", ANN, "WARRIOR", 60)
+        self.assertFalse(a.eval(f"ns.Mugs.HasWarpath({lua_str(CID)})"))
+        a.run("ns.Mugs.PingGroup(true)")
+        g.step(5)
+        self.assertTrue(c.eval(f"ns.Mugs.HasWarpath({lua_str(ANN)})"), "receiver discovers sender from M|p")
+        self.assertTrue(a.eval(f"ns.Mugs.HasWarpath({lua_str(CID)})"), "sender discovers receiver from M|P reply")
+
+    def test_level_up_inside_instance_still_sends(self):
+        g, a, b = two()
+        a.run("ns.S.inInstance = true")
+        since = len(g.log)
+        a.fire("PLAYER_LEVEL_UP", 60)
+        g.step(3)
+        sent = [r for r in g.sent(since, sender=ANN) if b"|M|n|lvl|60|" in r[3]]
+        self.assertTrue(sent, "level-up inside an instance is no longer dropped")
+        self.assertTrue(shown(b, "WarpathMugOffer"))
+
+    def test_loot_skips_greed_and_non_equippable_and_fill_handles_percent(self):
+        g, a, b = two()
+        a.advance(6)
+        a.run(FOREVER)
+        a.run("""
+            __H.items = { [9001] = { class = 7, sub = 0, loc = '' }, [9002] = { class = 4, sub = 1, loc = 'INVTYPE_HEAD' } }
+            local key = ns.myFull or ns.myName
+            ns.gdb.dgChars = { [key] = { dg = { [289] = { name = 'Scholomance', runs = 1, log = { {
+                t = time(), deaths = 0, bosses = { 'Gandling' }, clear = true,
+                party = {},
+                drops = {
+                    { item = '|Hitem:9001|h[Omenfur Pelt]|h', q = 4, winner = 'Rowena Ashby', wclass = 'DRUID', wkind = 'need' },
+                    { item = '|Hitem:9002|h[Epic Helm]|h', q = 4, winner = 'Rowena Ashby', wclass = 'DRUID', wkind = 'greed' },
+                },
+            } } } }, mates = {} } }
+        """)
+        a.advance(8)
+        self.assertEqual(counts(a, "loot").get("fired", 0), 0, "crafting mats and Greed epics do not fire loot")
+        # Percent sign in incoming detail must not throw a Lua gsub error
+        _, o, w = a.eval("{ ns.Mugs.Words('loot', '100% Pure Blade', 'Rowena') }").values()
+        self.assertEqual(o, "Rowena won 100% Pure Blade")
+        self.assertEqual(w, "for winning 100% Pure Blade")
+
+    def test_flush_arrive_multi_batch_and_mid_flight_merge_do_not_clobber(self):
+        g, a, b = two()
+        # Queue 3 distinct reasons during combat, then flush all 3 in one frame
+        a.run("__H.combat = true")
+        a.run(f"ns.Mugs.OnMessage('M|r|1|0|lvl|40|DRUID', {lua_str(ROW)}, 'WHISPER')")
+        a.run(f"ns.Mugs.OnMessage('M|r|1|0|duel||DRUID', {lua_str(ROW)}, 'WHISPER')")
+        a.run(f"ns.Mugs.OnMessage('M|r|1|0|toast||DRUID', {lua_str(ROW)}, 'WHISPER')")
+        a.run("__H.combat = false")
+        a.fire("PLAYER_REGEN_ENABLED")
+        a.advance(2.0)
+        # First batch is in Fly() (state == 'flying'); batches 2 and 3 MUST be queued, not overwritten!
+        self.assertEqual(a.eval("WarpathMugArrive.state"), "flying")
+        self.assertEqual(a.eval("WarpathMugArrive.kind"), "lvl")
+        self.assertEqual(a.eval("#ns.Gesture.arriveQueue"), 2, "distinct batches queued cleanly while first is flying")
+        # Same-reason mug arriving mid-flight merges into the flying card cleanly
+        a.run("ns.Gesture.Arrive({ name = 'Cid Roe', class = 'MAGE' }, 'for reaching 40', false, 2, 'lvl', '40')")
+        self.assertEqual(a.eval("#WarpathMugArrive.senders"), 2)
+        self.assertEqual(a.eval("WarpathMugArrive.tier"), 2)
+        land(a)
+        self.assertEqual(a.eval("WarpathMugArrive.state"), "shown")
+        self.assertEqual(a.eval("WarpathMugArrive.back:GetText()"), "Raise back (2)")
+        self.assertEqual(a.eval("WarpathMugArrive.qBadge:GetText()"), "+2 more")
+
+    def test_offer_double_click_only_raises_or_declines_once(self):
+        g, a, b = two()
+        moment(a, "duel")
+        a.advance(2)
+        since = len(g.log)
+        click(a, "WarpathMugOffer.raise")
+        click(a, "WarpathMugOffer.raise")
+        g.step(2)
+        sent = [r for r in g.sent(since, sender=ANN, channel="WHISPER") if b"|M|r|" in r[3]]
+        self.assertEqual(len(sent), 1, "double-clicking Raise only sends once")
+        self.assertEqual(counts(a, "duel")["raised"], 1)
 
 
 if __name__ == "__main__":

@@ -142,7 +142,7 @@ function H.table(arg)
     local v = OnOff(arg, cfg.hudShown)
     if v == nil then Print("usage: /warpath table [on|off|reset]") return end
     cfg.hudShown = v
-    if S.hud then S.hud:SetShown(cfg.hudShown and not S.inInstance) end
+    if S.hud then S.hud:SetShown(cfg.hudShown and not (ns.HideWarTable and ns.HideWarTable() or S.inInstance)) end
     UpdateHUD()
     Print("war table " .. State(v) .. ".")
 end

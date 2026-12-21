@@ -459,6 +459,36 @@ class Deeds(unittest.TestCase):
         self.assertTrue(kept)
         self.assertEqual(self.w.eval("#ns.db.campaigns"), 1)
 
+    def test_close_run_handles_legacy_dungeon_without_kills_or_deaths(self):
+        # 3.10.3: pre-3.10 estimated dungeon records (e.g. Scholomance from Dec 16)
+        # had no kills/deaths fields; CloseRun previously threw nil arithmetic on
+        # d.kills + r.kills and dropped the completed run before logging it.
+        self.w.run("""
+            local R = ns.Deeds.Rec()
+            R.dg[289] = {
+                name = "Scholomance", runs = 1, secs = 2492, best = 2492, bestOld = true,
+                bosses = { ["Darkmaster Gandling"] = 1 },
+                first = 1000, last = 1000,
+                log = { { t = 1000, len = 2492, estimated = true, bosses = { "Darkmaster Gandling" } } },
+            }
+        """)
+        self.enter("Scholomance")
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.w.advance(30)
+        self.ev("ENCOUNTER_START", 1853, "Darkmaster Gandling", 1, 5)
+        self.w.advance(45)
+        self.ev("ENCOUNTER_END", 1853, "Darkmaster Gandling", 1, 5, 1)
+        self.ev("PLAYER_REGEN_ENABLED")
+        self.gone()
+        d = self.rec("dg[289]")
+        self.assertEqual(d.runs, 2)
+        self.assertEqual(d.kills, 0)
+        self.assertEqual(d.deaths, 0)
+        self.assertEqual(d.bosses["Darkmaster Gandling"], 2)
+        self.assertEqual(self.w.eval("#ns.Deeds.Rec().dg[289].log"), 2)
+        self.assertEqual(self.db("deeds[1].kind"), "run")
+        self.assertEqual(self.db("deeds[1].bosses"), 1)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

@@ -72,11 +72,80 @@ local Deeds = {}
 ns.Deeds = Deeds
 
 local run                        -- the open run (db.run, kept across /reload)
+local world = { coin = 0, goods = 0, market = 0, rolls = { n = 0, won = 0, sum = 0 }, drops = {} }
 local outside                    -- the last zone outside an instance
 local money, moneyUntil = nil, 0 -- loot money: PLAYER_MONEY right after a loot line
 local looting = false
+local bagSnap, bagReady = nil, false
+local nonLootUI = {}             -- merchant/bank/mail/trade open -> suppress bag-delta loot
 local clock0                     -- GetTime() when the played clock last ticked
+local questCoinUntil = 0         -- suppress PLAYER_MONEY briefly after a quest turn-in reward
+local pendingMoney, pendingMoneyAt = 0, 0 -- PLAYER_MONEY firing just before CHAT_MSG_MONEY
 local seen = {}                  -- loot drops already counted (this session)
+
+local function GetItemInfoFn()
+    return (C_Item and C_Item.GetItemInfo) or GetItemInfo
+end
+
+local function ContainerSlots(bag)
+    if C_Container and C_Container.GetContainerNumSlots then
+        local ok, n = pcall(C_Container.GetContainerNumSlots, bag)
+        if ok and type(n) == "number" then return n end
+    elseif GetContainerNumSlots then
+        local ok, n = pcall(GetContainerNumSlots, bag)
+        if ok and type(n) == "number" then return n end
+    end
+end
+
+local function ContainerItem(bag, slot)
+    if C_Container and C_Container.GetContainerItemInfo then
+        local ok, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+        if ok and type(info) == "table" then
+            return info.itemID, info.stackCount or 1, info.hyperlink
+        end
+    elseif GetContainerItemInfo then
+        local ok, _, count, _, _, _, _, link, _, _, id = pcall(GetContainerItemInfo, bag, slot)
+        if ok and (id or link) then
+            id = id or (type(link) == "string" and tonumber(link:match("item:(%d+)")))
+            return id, count or 1, link
+        end
+    end
+end
+
+local function HasContainerAPI()
+    return (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo)
+        or (GetContainerNumSlots and GetContainerItemInfo)
+end
+
+local function ScanBags()
+    if not HasContainerAPI() then return nil end
+    local counts, links = {}, {}
+    for bag = 0, 4 do
+        local n = ContainerSlots(bag) or 0
+        for slot = 1, n do
+            local id, cnt, link = ContainerItem(bag, slot)
+            if type(id) == "number" and type(cnt) == "number" and cnt > 0 then
+                counts[id] = (counts[id] or 0) + cnt
+                if type(link) == "string" and not Secret(link) then links[id] = link end
+            end
+        end
+    end
+    return counts, links
+end
+
+local function ResetBagSnap()
+    if HasContainerAPI() then
+        bagSnap = ScanBags()
+        bagReady = bagSnap ~= nil
+    else
+        bagSnap, bagReady = nil, false
+    end
+end
+
+local function NonLootOpen()
+    for _, v in pairs(nonLootUI) do if v then return true end end
+    return false
+end
 
 local function Get(fn, ...)
     if type(fn) ~= "function" then return nil end
@@ -87,6 +156,33 @@ local function Str(v) return type(v) == "string" and not Secret(v) and v or nil 
 
 ---------------------------------------------------------------- storage
 
+local function ResetWorld()
+    local campStart = db and db.campaign and db.campaign.start or nil
+    world = { campStart = campStart, coin = 0, goods = 0, market = 0, rolls = { n = 0, won = 0, sum = 0 }, drops = {} }
+    if db then db.worldSession = world end
+    return world
+end
+
+local function EnsureWorld()
+    if not db then return world end
+    local campStart = db.campaign and db.campaign.start or nil
+    if type(db.worldSession) ~= "table" then
+        return ResetWorld()
+    end
+    world = db.worldSession
+    -- Reset open-world session counters only when a brand-new campaign starts
+    if campStart and world.campStart and world.campStart ~= campStart then
+        return ResetWorld()
+    end
+    if campStart and not world.campStart then world.campStart = campStart end
+    world.coin = world.coin or 0
+    world.goods = world.goods or 0
+    world.market = world.market or 0
+    world.rolls = type(world.rolls) == "table" and world.rolls or { n = 0, won = 0, sum = 0 }
+    world.drops = type(world.drops) == "table" and world.drops or {}
+    return world
+end
+
 local function Bind()
     db, gdb = ns.db, ns.gdb
     if not db then return end
@@ -96,6 +192,7 @@ local function Bind()
     db.rollSeen = db.rollSeen or {}
     for _, k in ipairs(db.rollSeen) do seen[k] = true end
     run = db.run
+    EnsureWorld()
     -- 3.10: every best saved so far was door to door, from any run with a
     -- boss. Marked old once, account-wide (no db.v bump: tables only change).
     if gdb and gdb.dgClock ~= CLOCK and type(gdb.dgChars) == "table" then
@@ -216,7 +313,9 @@ local function Mates()
         if type(name) == "string" and name ~= "" and name ~= UNKNOWNOBJECT then
             local _, class = pcall(UnitClass, "party" .. i)
             local guild = Get(GetGuildInfo, "party" .. i)
-            list[#list + 1] = { name = name, class = (not Secret(class)) and class or nil,
+            local full = ns.FullName and ns.FullName("party" .. i)
+            full = (type(full) == "string" and full ~= "" and not Secret(full) and ns.DisplayName and ns.DisplayName(full)) or nil
+            list[#list + 1] = { name = name, full = full, class = (not Secret(class)) and class or nil,
                 guild = type(guild) == "string" and guild ~= "" and guild or nil }
         end
     end
@@ -241,7 +340,7 @@ local function CloseRun()
     r.away, r.seen = nil, nil
     local inside = math.max(0, r.stop - r.t - (r.outSecs or 0))
     local len = Clocked(r)
-    local bosses = #r.bosses
+    local bosses = #(r.bosses or {})
     r.kind = bosses == 0 and (not r.go or inside < PEEK) and "peek" or "run"
     local coin, items = r.gold or 0, r.goods or 0
     local gold = coin + items
@@ -253,32 +352,35 @@ local function CloseRun()
         R.dg[r.id] = d
     end
     d.name, d.last = r.name, r.t
-    d.kills, d.deaths, d.gold = d.kills + r.kills, d.deaths + r.deaths, (d.gold or 0) + gold
+    d.first = d.first or r.t
+    d.bosses = d.bosses or {}
+    local rk, rd = r.kills or 0, r.deaths or 0
+    d.kills, d.deaths, d.gold = (d.kills or 0) + rk, (d.deaths or 0) + rd, (d.gold or 0) + gold
     if items > 0 then d.goods = (d.goods or 0) + items end
     d.wipes = (d.wipes or 0) + (r.wipes or 0)
     if r.rolls then
         d.rolls = d.rolls or { n = 0, won = 0, sum = 0 }
-        d.rolls.n, d.rolls.sum, d.rolls.won = d.rolls.n + r.rolls.n, d.rolls.sum + r.rolls.sum, d.rolls.won + r.rolls.won
+        d.rolls.n, d.rolls.sum, d.rolls.won = (d.rolls.n or 0) + (r.rolls.n or 0), (d.rolls.sum or 0) + (r.rolls.sum or 0), (d.rolls.won or 0) + (r.rolls.won or 0)
     end
     d.bwipes, d.bfast = d.bwipes or {}, d.bfast or {}
     for b, n in pairs(r.wiped or {}) do d.bwipes[b] = (d.bwipes[b] or 0) + n end
-    for _, b in ipairs(r.bosses) do
+    for _, b in ipairs(r.bosses or {}) do
         d.bosses[b.name] = (d.bosses[b.name] or 0) + 1
         if b.dur and b.dur > 0 and (not d.bfast[b.name] or b.dur < d.bfast[b.name]) then d.bfast[b.name] = b.dur end
     end
     if r.kind == "run" then
-        d.runs, d.secs = d.runs + 1, (d.secs or 0) + inside
+        d.runs, d.secs = (d.runs or 0) + 1, (d.secs or 0) + inside
         if len > 0 then
             d.clk = d.clk or { n = 0, secs = 0 }
-            d.clk.n, d.clk.secs = d.clk.n + 1, d.clk.secs + len
+            d.clk.n, d.clk.secs = (d.clk.n or 0) + 1, (d.clk.secs or 0) + len
         end
         -- the run itself, for the dungeon's page
         local names = {}
-        for _, b in ipairs(r.bosses) do names[#names + 1] = b.name end
+        for _, b in ipairs(r.bosses or {}) do names[#names + 1] = b.name end
         d.log = d.log or {}
         -- the dungeon's own feats (DungeonLore.lua): what this run earned
         local feats = ns.DungeonLore and ns.DungeonLore.Earned(r.id, { t = r.t, len = len, bosses = r.bosses,
-            deaths = r.deaths, wipes = r.wipes or 0 }, d) or {}
+            deaths = rd, wipes = r.wipes or 0 }, d) or {}
         d.feats = d.feats or {}
         for _, k in ipairs(feats) do
             local e = d.feats[k] or { n = 0, first = r.t }
@@ -286,7 +388,7 @@ local function CloseRun()
             d.feats[k] = e
         end
         d.log[#d.log + 1] = { t = r.t, len = len, clk = CLOCK, door = r.stop - r.t, clear = r.clear, wing = r.wing,
-            bosses = names, kills = r.kills, deaths = r.deaths,
+            bosses = names, kills = rk, deaths = rd,
             wipes = r.wipes or 0, gold = gold > 0 and gold or nil, coin = coin > 0 and coin or nil,
             goods = items > 0 and items or nil, party = r.party or Mates(), drops = r.drops,
             feats = #feats > 0 and feats or nil }
@@ -302,11 +404,11 @@ local function CloseRun()
             end
         end
         -- runs of note: fastest (with a boss), longest, hardest (most falls)
-        local note = { t = r.t, dg = r.id, len = len, deaths = r.deaths }
+        local note = { t = r.t, dg = r.id, len = len, deaths = rd }
         local N = R.notes
         if r.clear and len > 0 and (not N.fast or N.fast.old or len < N.fast.len) then N.fast = note end
         if not N.long or len > N.long.len then N.long = note end
-        if r.deaths > 0 and (not N.hard or r.deaths > N.hard.deaths) then N.hard = note end
+        if rd > 0 and (not N.hard or rd > (N.hard.deaths or 0)) then N.hard = note end
     end
     -- guildmates and allies hear of it once you're out (DgShare.lua)
     if r.kind == "run" and ns.DgShare then ns.DgShare.Announce(5) end
@@ -319,7 +421,7 @@ local function CloseRun()
         if d2.t < r.t then break end
     end
     if deed then
-        deed.stop, deed.kind, deed.kills, deed.deaths = r.stop, r.kind, r.kills, r.deaths
+        deed.stop, deed.kind, deed.kills, deed.deaths = r.stop, r.kind, rk, rd
         deed.bosses = bosses
         deed.last = bosses > 0 and r.bosses[bosses].name or nil
     end
@@ -330,18 +432,63 @@ local function Over(r)
     return r.out and (r.done or time() - r.out > RESUME)
 end
 
+local function IsDeadOrGhost()
+    return UnitIsDeadOrGhost and Get(UnitIsDeadOrGhost, "player") == true or false
+end
+
+local function InferKind(r)
+    if not r then return nil end
+    if r.kind == "party" or r.kind == "raid" then return r.kind end
+    local d = type(r.diff) == "string" and r.diff:lower() or ""
+    if d:find("raid", 1, true) or d:find("40", 1, true) or d:find("20", 1, true) then
+        return "raid"
+    end
+    return "party"
+end
+
+local function IsInsideAny()
+    if not IsInInstance then return false, nil end
+    local ok, inside, kind = pcall(IsInInstance)
+    if not ok or Secret(inside) or Secret(kind) then return false, nil end
+    return inside == true, kind
+end
+
+-- Active dungeon/raid run bucket: while inside, or while spirit-running back
+-- to a run you died inside. When you stepped out alive, loot/coin/rolls go to world.
+local function RunTarget()
+    if run and (not run.out or run.deadOut) then return run end
+    if not (ns.S and ns.S.inInstance) then return world end
+end
+
+local function RefreshInstanceHUDs()
+    if ns.HudInstance and ns.HudInstance.Refresh then pcall(ns.HudInstance.Refresh) end
+    if ns.S and ns.S.hud then
+        local hide = ns.HideWarTable and ns.HideWarTable() or (ns.S.inInstance and true or false)
+        ns.S.hud:SetShown(ns.cfg and ns.cfg.hudShown and not hide or false)
+    end
+    if ns.UpdateHUD then pcall(ns.UpdateHUD) end
+end
+
 local function OpenRun(inst)
     if run and run.id == inst.id and not Over(run) then
         -- back in (a release after a wipe, a hearth to repair): the same run,
         -- and the time outside stays on its clock
         if run.out then run.outSecs, run.out = (run.outSecs or 0) + math.max(0, time() - run.out), nil end
+        if not run.kind and inst.kind then run.kind = inst.kind end
+        if not IsDeadOrGhost() then run.deadOut = nil end
+        ResetBagSnap()
         return
     end
     if run then CloseRun() end
-    run = { t = time(), id = inst.id, name = inst.name, diff = inst.diff, z = outside,
+    run = { t = time(), id = inst.id, kind = inst.kind, name = inst.name, diff = inst.diff, z = outside,
         bosses = {}, kills = 0, deaths = 0 }
     Deed({ k = "run", t = run.t, z = outside, dg = inst.id, name = inst.name, diff = inst.diff })
     db.run = run
+    ResetBagSnap()
+    if ns.HudInstance and ns.HudInstance.Refresh then pcall(ns.HudInstance.Refresh) end
+    if (inst.kind == "party" or inst.kind == "raid") and ns.HudRolls and ns.HudRolls.OnNewRun then
+        pcall(ns.HudRolls.OnNewRun, inst.kind)
+    end
 end
 
 local function Where()
@@ -463,15 +610,17 @@ local function OnDrop(encounterID, key)
             if r.isWinner then top = r end
         end
     end
-    if run then
+    local dropTarget = RunTarget()
+    if dropTarget == world then EnsureWorld() end
+    if dropTarget then
         local item = Str(drop.itemHyperlink)
         local q = item and tonumber(item:match("|cnIQ(%d)")) or nil
         if not q and item and C_Item then
             local id = tonumber(item:match("item:(%d+)"))
             q = id and Get(C_Item.GetItemQualityByID, id)
         end
-        run.drops = run.drops or {}
-        local e = { item = item, q = q, boss = Boss() }
+        dropTarget.drops = dropTarget.drops or {}
+        local e = { item = item, q = q, boss = run and Boss() or nil }
         if w and not Secret(w.playerName) then
             e.winner, e.wclass, e.wroll, e.wkind = Str(w.playerName), Str(w.playerClass),
                 type(w.roll) == "number" and w.roll or nil, NEED[w.state]
@@ -490,8 +639,9 @@ local function OnDrop(encounterID, key)
             end
         end
         if #all > 0 then e.all = all end
-        run.drops[#run.drops + 1] = e
-        while #run.drops > 40 do table.remove(run.drops, 1) end
+        dropTarget.drops[#dropTarget.drops + 1] = e
+        while #dropTarget.drops > 40 do table.remove(dropTarget.drops, 1) end
+        if run and ns.Mugs and ns.Mugs.OnDrop then pcall(ns.Mugs.OnDrop, e, run) end
     end
     if not mine or type(mine.roll) ~= "number" then return end
     local kind = NEED[mine.state]
@@ -541,11 +691,18 @@ local function OnDrop(encounterID, key)
             RL.nemesis[who] = e
         end
     end
-    -- and per dungeon
-    if run then
-        local b = run.rolls or { n = 0, won = 0, sum = 0 }
-        b.n, b.sum, b.won = b.n + 1, b.sum + mine.roll, b.won + (won and 1 or 0)
-        run.rolls = b
+    -- and per dungeon or open-world session (overall + need/greed breakdown)
+    local rollTarget = RunTarget()
+    if rollTarget == world then EnsureWorld() end
+    if rollTarget then
+        local b = rollTarget.rolls or { n = 0, won = 0, sum = 0 }
+        b.n, b.sum, b.won = (b.n or 0) + 1, (b.sum or 0) + mine.roll, (b.won or 0) + (won and 1 or 0)
+        b[kind] = b[kind] or { n = 0, won = 0, sum = 0 }
+        b[kind].n = (b[kind].n or 0) + 1
+        b[kind].sum = (b[kind].sum or 0) + mine.roll
+        b[kind].won = (b[kind].won or 0) + (won and 1 or 0)
+        rollTarget.rolls = b
+        if rollTarget == world and ns.UpdateHUD then pcall(ns.UpdateHUD) end
     end
     if won then
         bucket.won = bucket.won + 1
@@ -618,31 +775,105 @@ local function LinePattern(fmt)
 end
 local LOOT_ONE, LOOT_MANY, RESET
 
--- What an item you looted is worth: its vendor price (GetItemInfo's
--- sellPrice), the same for everyone. An item the client hasn't cached yet is
--- asked again a few times. It goes on the run you were in when it came.
+-- Optional AH market price via Auctionator (when installed), for tradeable items.
+local function MarketPrice(link, id)
+    local api = Auctionator and Auctionator.API and Auctionator.API.v1
+    if not api then return nil end
+    local ok, p
+    if link and api.GetAuctionPriceByItemLink then
+        ok, p = pcall(api.GetAuctionPriceByItemLink, ADDON, link)
+        if ok and type(p) == "number" and p > 0 then return p end
+    end
+    if id and api.GetAuctionPriceByItemID then
+        ok, p = pcall(api.GetAuctionPriceByItemID, ADDON, id)
+        if ok and type(p) == "number" and p > 0 then return p end
+    end
+end
+
+-- Look up an item's unit vendor price and optional Auctionator AH market price.
+-- Returns vendor (copper), ah (copper or nil), boP (boolean).
+function Deeds.ItemValue(link)
+    local gii = GetItemInfoFn()
+    if not link or type(gii) ~= "function" then return 0, nil, false end
+    local ok, name, ilink, _, _, _, _, _, _, _, _, price, _, _, bindType = pcall(gii, link)
+    if not ok or not name then return 0, nil, false end
+    price = (not Secret(price)) and tonumber(price) or 0
+    local id = type(link) == "number" and link or (type(ilink) == "string" and tonumber(ilink:match("item:(%d+)")))
+    local boP = (not Secret(bindType)) and bindType == 1
+    local mkt = not boP and MarketPrice(type(ilink) == "string" and ilink or (type(link) == "string" and link), id) or nil
+    return price, mkt, boP
+end
+
+-- What an item you looted is worth: its vendor price (C_Item.GetItemInfo's
+-- sellPrice, fallback global GetItemInfo), the same for everyone. An item the
+-- client hasn't cached yet is asked again a few times. Also tracks optional AH
+-- market value in r.market when Auctionator is installed.
 local function Worth(link, n, r, tries)
-    local ok, name, _, _, _, _, _, _, _, _, _, price = pcall(GetItemInfo, link)
+    local gii = GetItemInfoFn()
+    if type(gii) ~= "function" then return end
+    local ok, name, ilink, _, _, _, _, _, _, _, _, price, _, _, bindType = pcall(gii, link)
     if not ok or not name then
         if (tries or 0) < 5 and C_Timer then
-            C_Timer.After(1, function() if run == r then Worth(link, n, r, (tries or 0) + 1) end end)
+            C_Timer.After(1, function() if run == r or world == r then Worth(link, n, r, (tries or 0) + 1) end end)
         end
         return
     end
     price = (not Secret(price)) and tonumber(price) or 0
     if price > 0 then r.goods = (r.goods or 0) + price * n end
+    local id = type(link) == "number" and link or (type(ilink) == "string" and tonumber(ilink:match("item:(%d+)")))
+    local boP = (not Secret(bindType)) and bindType == 1
+    local mkt = not boP and MarketPrice(type(ilink) == "string" and ilink or (type(link) == "string" and link), id) or nil
+    local unit = (mkt and mkt > price) and mkt or price
+    if unit > 0 then r.market = (r.market or 0) + unit * n end
+    if r == world and ns.UpdateHUD then pcall(ns.UpdateHUD) end
+end
+
+local function LootTarget()
+    return RunTarget()
+end
+
+local function OnBagsChanged()
+    if not HasContainerAPI() then return end
+    local now, links = ScanBags()
+    if not now then return end
+    local target = LootTarget()
+    if not target or not bagSnap or NonLootOpen() then
+        bagSnap, bagReady = now, true
+        return
+    end
+    for id, cnt in pairs(now) do
+        local prev = bagSnap[id] or 0
+        if cnt > prev then
+            Worth(links[id] or id, cnt - prev, target)
+        end
+    end
+    bagSnap, bagReady = now, true
 end
 
 local function OnLoot(text)
+    if bagReady then return end -- combat-safe bag-delta tracking already values every looted item
     text = Str(text)
-    if not (text and run) or run.out or type(GetItemInfo) ~= "function" then return end
+    local target = LootTarget()
+    if not (text and target) or type(GetItemInfoFn()) ~= "function" then return end
     LOOT_ONE = LOOT_ONE or LinePattern(LOOT_ITEM_SELF)
     LOOT_MANY = LOOT_MANY or LinePattern(LOOT_ITEM_SELF_MULTIPLE)
     local link, n
     if LOOT_MANY then link, n = text:match(LOOT_MANY) end
     if not link and LOOT_ONE then link = text:match(LOOT_ONE) end
     link = link and link:match("|Hitem:[^|]+|h.-|h") and link
-    if link then Worth(link, math.max(1, tonumber(n) or 1), run) end
+    if link then Worth(link, math.max(1, tonumber(n) or 1), target) end
+end
+
+local function RecordCoin(delta, target)
+    if not delta or delta <= 0 or not target then return end
+    Add("gold", delta, target == run and run.z or nil)
+    if target == run then
+        run.gold = (run.gold or 0) + delta
+    elseif target == world then
+        EnsureWorld()
+        world.coin = (world.coin or 0) + delta
+        if ns.UpdateHUD then pcall(ns.UpdateHUD) end
+    end
 end
 
 local function OnMoney()
@@ -651,9 +882,21 @@ local function OnMoney()
     local was = money
     money = now
     if not was or now <= was then return end
-    if looting or GetTime() <= moneyUntil then
-        Add("gold", now - was, run and run.z)
-        if run then run.gold = (run.gold or 0) + now - was end
+    local delta = now - was
+    local tnow = GetTime and GetTime() or 0
+    if tnow <= questCoinUntil or NonLootOpen() then return end
+    local target = RunTarget()
+    -- Inside a dungeon or raid, every positive money delta while vendor/mail/
+    -- bank/trade are closed is loot (catches party coin splits and combat-
+    -- delayed CHAT_MSG_MONEY, just like FDJ, plus NonLootOpen guards).
+    if target == run and not run.out then
+        RecordCoin(delta, run)
+        return
+    end
+    if looting or tnow <= moneyUntil then
+        RecordCoin(delta, target)
+    else
+        pendingMoney, pendingMoneyAt = delta, tnow
     end
 end
 
@@ -661,6 +904,9 @@ end
 
 local function OnQuest(questID, xp, coin)
     if Secret(questID) then return end
+    if type(coin) == "number" and not Secret(coin) and coin > 0 then
+        questCoinUntil = (GetTime and GetTime() or 0) + 2
+    end
     local title = C_QuestLog and Str(Get(C_QuestLog.GetTitleForQuestID, questID))
     Add("quests", 1)
     Deed({ k = "quest", id = questID, name = title })
@@ -677,9 +923,12 @@ end
 local frame = CreateFrame("Frame")
 local EVENTS = {
     "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ENCOUNTER_START", "ENCOUNTER_END", "PARTY_KILL", "PLAYER_DEAD",
+    "PLAYER_ALIVE", "PLAYER_UNGHOST",
     "CHAT_MSG_COMBAT_XP_GAIN", "CHAT_MSG_MONEY", "PLAYER_MONEY", "LOOT_OPENED", "LOOT_CLOSED",
     "PLAYER_LEVEL_UP", "PLAYER_EQUIPMENT_CHANGED", "LOOT_HISTORY_UPDATE_DROP", "QUEST_TURNED_IN",
     "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "CHAT_MSG_LOOT", "CHAT_MSG_SYSTEM",
+    "BAG_UPDATE_DELAYED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
+    "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "TRADE_SHOW", "TRADE_CLOSED",
 }
 for _, e in ipairs(EVENTS) do pcall(frame.RegisterEvent, frame, e) end
 
@@ -696,6 +945,7 @@ local HANDLERS = {
         if run then run.away = nil end
         money = Get(GetMoney)
         Snapshot()
+        ResetBagSnap()
     end,
     ZONE_CHANGED_NEW_AREA = Where,
     ENCOUNTER_START = function(id, name)
@@ -703,6 +953,9 @@ local HANDLERS = {
         Fought()
         name = Str(name)
         if name then
+            if ns.DungeonLore and ns.DungeonLore.CanonicalBoss then
+                name = ns.DungeonLore.CanonicalBoss(run.id, run.name, name)
+            end
             run.pull = run.pull or {}
             run.pull[name] = time()
             run.pulls = run.pulls or {}
@@ -717,9 +970,17 @@ local HANDLERS = {
         if not run or Secret(success) then return end
         name = Str(name)
         if not name then return end
+        if ns.DungeonLore and ns.DungeonLore.CanonicalBoss then
+            name = ns.DungeonLore.CanonicalBoss(run.id, run.name, name)
+        end
         local pulled = run.pull and run.pull[name]
         if run.pull then run.pull[name] = nil end
+        local pullNum = run.activePull and run.activePull.n or (run.pulls and run.pulls[name] and run.pulls[name].n) or 1
         run.activePull = nil
+        local dur = pulled and math.max(0, time() - pulled) or nil
+        run.pullLog = run.pullLog or {}
+        run.pullLog[#run.pullLog + 1] = { name = name, n = pullNum, dur = dur, kill = (success == 1) and true or false, t = time() }
+        while #run.pullLog > 40 do table.remove(run.pullLog, 1) end
         -- a fight that ends without a kill: a wipe on that boss
         if success ~= 1 then
             run.wipes = (run.wipes or 0) + 1
@@ -728,7 +989,6 @@ local HANDLERS = {
             if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
             return
         end
-        local dur = pulled and math.max(0, time() - pulled) or nil
         local list = run.bosses
         list[#list + 1] = { name = name, t = time(), enc = (not Secret(id)) and id or nil, dur = dur }
         local isBest = false
@@ -741,10 +1001,14 @@ local HANDLERS = {
         end
         if not run.out then run.go = run.go or pulled or time() end
         -- an end boss: the run is a clear, and over once you leave (a wing's
-        -- end that leads on to another part stays open: DungeonLore.IsEnd)
+        -- end that leads on to another part stays open: DungeonLore.IsEnd).
+        -- Raids without explicit lore don't close on the first boss kill, so
+        -- releasing spirit after a wipe on boss #2 keeps the raid night open.
         local DL = ns.DungeonLore
-        local isEnd, goesOn = true, false
-        if DL then isEnd, goesOn = DL.IsEnd(run.id, run.name, name) end
+        local isEnd, goesOn = (run.kind ~= "raid"), false
+        if DL and (run.kind ~= "raid" or (DL.Adopt and DL.Adopt(run.id, run.name))) then
+            isEnd, goesOn = DL.IsEnd(run.id, run.name, name)
+        end
         if isEnd then
             run.clear, run.wing = true, name
             if not goesOn then run.done = true end
@@ -771,10 +1035,35 @@ local HANDLERS = {
         if run and run.out and text and RESET and text:match(RESET) then CloseRun() end
     end,
     PLAYER_DEAD = function()
-        if run then run.deaths = run.deaths + 1 end
+        if run and not run.out then
+            run.deaths = run.deaths + 1
+            run.deadOut = true
+        end
+    end,
+    PLAYER_ALIVE = function()
+        if run and run.deadOut and not IsDeadOrGhost() then
+            run.deadOut = nil
+            RefreshInstanceHUDs()
+        end
+    end,
+    PLAYER_UNGHOST = function()
+        if run and run.deadOut and not IsDeadOrGhost() then
+            run.deadOut = nil
+            RefreshInstanceHUDs()
+        end
     end,
     CHAT_MSG_COMBAT_XP_GAIN = OnXP,
-    CHAT_MSG_MONEY = function() moneyUntil = GetTime() + 2 end,
+    CHAT_MSG_MONEY = function()
+        local tnow = GetTime and GetTime() or 0
+        moneyUntil = tnow + 2
+        if pendingMoney > 0 and tnow - pendingMoneyAt <= 2 then
+            local delta = pendingMoney
+            pendingMoney, pendingMoneyAt = 0, 0
+            if tnow > questCoinUntil and not NonLootOpen() then
+                RecordCoin(delta, RunTarget())
+            end
+        end
+    end,
     PLAYER_MONEY = OnMoney,
     LOOT_OPENED = function() looting = true end,
     LOOT_CLOSED = function() looting = false moneyUntil = GetTime() + 1 end,
@@ -782,6 +1071,15 @@ local HANDLERS = {
     PLAYER_EQUIPMENT_CHANGED = OnEquip,
     LOOT_HISTORY_UPDATE_DROP = OnDrop,
     QUEST_TURNED_IN = OnQuest,
+    BAG_UPDATE_DELAYED = OnBagsChanged,
+    MERCHANT_SHOW = function() nonLootUI.merchant = true end,
+    MERCHANT_CLOSED = function() nonLootUI.merchant = nil ResetBagSnap() end,
+    MAIL_SHOW = function() nonLootUI.mail = true end,
+    MAIL_CLOSED = function() nonLootUI.mail = nil ResetBagSnap() end,
+    BANKFRAME_OPENED = function() nonLootUI.bank = true end,
+    BANKFRAME_CLOSED = function() nonLootUI.bank = nil ResetBagSnap() end,
+    TRADE_SHOW = function() nonLootUI.trade = true end,
+    TRADE_CLOSED = function() nonLootUI.trade = nil ResetBagSnap() end,
 }
 
 frame:SetScript("OnEvent", function(_, event, ...)
@@ -829,33 +1127,95 @@ function Deeds.Average(kind)
     if b and b.n > 0 then return b.sum / b.n end
 end
 
+-- Active instance HUD context: "party" or "raid" when inside, OR when dead
+-- and spirit-running back to a dungeon/raid run you died inside.
+function Deeds.IsSpiritRun()
+    if not run or not run.deadOut then return false end
+    local inside = IsInsideAny()
+    if inside then return false end
+    return IsDeadOrGhost()
+end
+
+function Deeds.ActiveRunKind()
+    local inside, kind = IsInsideAny()
+    if inside then
+        if kind == "party" or kind == "raid" then return kind end
+        return nil
+    end
+    if run and run.deadOut and IsDeadOrGhost() then
+        return InferKind(run)
+    end
+    return nil
+end
+
 -- Read-only snapshot of the active dungeon or raid run (for HudInstance.lua).
 function Deeds.Live()
     if not run then return nil end
     local R = Rec()
     local d = R and R.dg and R.dg[run.id] or nil
     local DL = ns.DungeonLore
-    local lore = DL and DL.BY and DL.BY[run.id] or nil
+    local lore = DL and DL.Adopt and DL.Adopt(run.id, run.name) or (DL and DL.BY and DL.BY[run.id]) or nil
+    local avgRun = nil
+    if d and d.clk and (d.clk.n or 0) > 0 and (d.clk.secs or 0) > 0 then
+        avgRun = math.floor(d.clk.secs / d.clk.n + 0.5)
+    elseif d and (d.runs or 0) > 0 and (d.secs or 0) > 0 then
+        avgRun = math.floor(d.secs / d.runs + 0.5)
+    end
+    local coin, goods = run.gold or 0, run.goods or 0
+    local market = (run.market and run.market > goods) and run.market or nil
     return {
         id = run.id,
+        kind = InferKind(run),
+        spiritRun = Deeds.IsSpiritRun(),
         name = run.name,
         diff = run.diff,
         t = run.t,
         go = run.go,
         fight = run.fight,
         elapsed = run.go and math.max(0, time() - run.go) or 0,
+        doorElapsed = run.t and math.max(0, time() - run.t) or 0,
         best = (d and not d.bestOld) and d.best or nil,
         bestOld = d and d.bestOld or nil,
+        avgRun = avgRun,
         bfast = d and d.bfast or {},
+        careerBosses = d and d.bosses or {},
+        careerWipes = d and d.bwipes or {},
+        mates = R and R.mates or {},
         bosses = run.bosses or {},
         bossList = lore and lore.bosses or nil,
+        extraBosses = lore and lore.extra or nil,
+        wings = lore and lore.wings or nil,
+        wingNames = lore and lore.wingNames or nil,
         wipes = run.wipes or 0,
+        wiped = run.wiped or {},
         deaths = run.deaths or 0,
         kills = run.kills or 0,
-        gold = (run.gold or 0) + (run.goods or 0),
+        gold = coin + goods,
+        coin = coin,
+        goods = goods,
+        market = market,
         rolls = run.rolls,
+        drops = run.drops or {},
         activePull = run.activePull,
         pulls = run.pulls or {},
+        pullLog = run.pullLog or {},
+    }
+end
+
+-- Read-only snapshot of open-world session loot & rolls (for War Table HUD).
+function Deeds.WorldLive()
+    EnsureWorld()
+    local coin = world.coin or 0
+    local goods = world.goods or 0
+    local mkt = (world.market and world.market > goods) and world.market or nil
+    return {
+        world = true,
+        coin = coin,
+        goods = goods,
+        gold = coin + goods,
+        market = mkt,
+        rolls = world.rolls,
+        drops = world.drops,
     }
 end
 

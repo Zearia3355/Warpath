@@ -11857,7 +11857,7 @@ class HudAlerts(unittest.TestCase):
     view or dangerous ground; orange for 2-4 or contested ground; gold
     otherwise. Red is drawn 2 px (a rim inside the border)."""
 
-    RED, ORANGE, GOLD = (1, 0.18, 0.08), (1, 0.5, 0.1), (1, 0.82, 0)
+    RED, ORANGE, GOLD = (0.78, 0.2, 0.14), (1, 0.5, 0.1), (1, 0.82, 0)
 
     def boot(self):
         wow = Wow().login()
@@ -12096,22 +12096,22 @@ class HudAlerts(unittest.TestCase):
         self.plate(wow, "Foe2", realm="")
         self.assertEqual(wow.eval("WarpathSightingsTarget1.__template"), "SecureActionButtonTemplate")
         self.assertEqual(wow.eval("WarpathSightingsTarget1:GetAttribute('type')"), "macro")
-        self.assertEqual(self.macro(wow, 1), "/targetexact Foe1-Dawnmere")   # another realm: the full name
-        self.assertEqual(self.macro(wow, 2), "/targetexact Foe2")            # your own (Forever: empty) realm
+        self.assertEqual(self.macro(wow, 1), "/targetexact Foe1 Dawnmere")   # Forever: First Last (no realms)
+        self.assertEqual(self.macro(wow, 2), "/targetexact Foe2")            # single-word name
         self.assertTrue(self.btn_shown(wow, 1))
         self.assertTrue(self.btn_shown(wow, 2))
         self.assertFalse(self.btn_shown(wow, 3))
-        # laid over its row: the block's left + 6, the row's line
-        l, t = wow.eval("WarpathSightings:GetLeft()"), wow.eval("WarpathSightings:GetTop()")
+        # laid over its row: the block's left + 6, the row's line (in screen units * scale)
+        l, t, k = wow.eval("WarpathSightings:GetLeft()"), wow.eval("WarpathSightings:GetTop()"), wow.eval("ns.Boxes.K(WarpathSightings)")
         p = wow.eval("{ WarpathSightingsTarget2:GetPoint(1) }")
         if isinstance(l, (int, float)) and isinstance(t, (int, float)):
-            self.assertEqual((round(p[4], 1), round(p[5], 1)), (round(l + 6, 1), round(t - 26 - 15, 1)))
+            self.assertEqual((round(p[4], 1), round(p[5], 1)), (round((l + 6) * k, 1), round((t - 26 - 15) * k, 1)))
 
     def test_a_name_gone_unsets_its_button(self):
         wow = self.boot()
         u = self.plate(wow, "Foe1")
         self.gone(wow, u)
-        self.assertEqual(self.macro(wow, 1), "/targetexact Foe1-Dawnmere", "still clickable during 25 s grace")
+        self.assertEqual(self.macro(wow, 1), "/targetexact Foe1 Dawnmere", "still clickable during 25 s grace")
         wow.advance(26)
         self.tick(wow)
         self.assertEqual(self.macro(wow, 1), "")
@@ -12238,10 +12238,12 @@ class HudBoxes(unittest.TestCase):
         wow.advance(5)
         wow.run("""
             function __Rect(f, l, t, w, h)
-                f.GetLeft = function() return l end
-                f.GetTop = function() return t end
-                f.GetRight = function() return l + w end
-                f.GetBottom = function() return t - h end
+                local k = (ns.Boxes and ns.Boxes.K and ns.Boxes.K(f)) or 1
+                if k == 0 then k = 1 end
+                f.GetLeft = function() return l / k end
+                f.GetTop = function() return t / k end
+                f.GetRight = function() return (l + w) / k end
+                f.GetBottom = function() return (t - h) / k end
             end
             __Rect(WarpathHUD, 20, 900, 210, 152)
             ns.cfg.grudge.auto = "offer"
@@ -12302,15 +12304,18 @@ class HudBoxes(unittest.TestCase):
     def test_a_box_never_moved_stays_in_the_column(self):
         wow = self.boot()
         self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"))
-        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD BOTTOMLEFT 0 -3")
+        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD BOTTOMLEFT 0 -2.5")
 
     def test_a_dropped_box_stays_where_you_put_it_and_is_saved(self):
         wow = self.boot()
         self.drop(wow, "WarpathGrudgeOffer", 700, 600)
-        self.assertEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.x"), 700)
-        self.assertEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.y"), 600)
+        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.x"), 700, places=3)
+        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.y"), 600, places=3)
         wow.run("ns.UpdateHUD()")   # the offer's refresh no longer docks it
-        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT UIParent BOTTOMLEFT 700 600")
+        p = self.point(wow, "WarpathGrudgeOffer").split()
+        self.assertEqual(p[:3], ["TOPLEFT", "UIParent", "BOTTOMLEFT"])
+        self.assertAlmostEqual(float(p[3]) * 1.2, 700, places=2)
+        self.assertAlmostEqual(float(p[4]) * 1.2, 600, places=2)
 
     def test_a_box_dropped_by_another_snaps_to_it_and_follows_it(self):
         wow = self.boot()
@@ -12320,19 +12325,19 @@ class HudBoxes(unittest.TestCase):
         self.drop(wow, "WarpathMugOffer", 706, 600 - 84 - 3 - 5, h=90)
         self.assertEqual(wow.eval("ns.db.hudBoxes.WarpathMugOffer.to"), "WarpathGrudgeOffer")
         self.assertEqual(wow.eval("ns.db.hudBoxes.WarpathMugOffer.side"), "below")
-        self.assertEqual(self.point(wow, "WarpathMugOffer"), "TOPLEFT WarpathGrudgeOffer BOTTOMLEFT 0 -3")
+        self.assertEqual(self.point(wow, "WarpathMugOffer"), "TOPLEFT WarpathGrudgeOffer BOTTOMLEFT 0 -2.5")
 
     def test_snapping_beside_the_war_table(self):
         wow = self.boot()
         self.drop(wow, "WarpathGrudgeOffer", 236, 895)
-        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD TOPRIGHT 3 0")
+        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD TOPRIGHT 2.5 0")
 
     def test_a_drop_under_the_table_joins_the_column_again(self):
         wow = self.boot()
         self.drop(wow, "WarpathGrudgeOffer", 700, 600)
         self.drop(wow, "WarpathGrudgeOffer", 24, 900 - 152 - 3 - 4)
         self.assertIsNone(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer"))
-        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD BOTTOMLEFT 0 -3")
+        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD BOTTOMLEFT 0 -2.5")
 
     def test_a_loop_of_snaps_falls_back_to_its_own_spot(self):
         wow = self.boot()
@@ -12340,7 +12345,10 @@ class HudBoxes(unittest.TestCase):
             WarpathGrudgeOffer = { to = "WarpathAllyAsk", side = "below", dx = 0, x = 500, y = 400 },
             WarpathAllyAsk = { to = "WarpathGrudgeOffer", side = "below", dx = 0, x = 50, y = 60 } }
             ns.UpdateHUD()""")
-        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT UIParent BOTTOMLEFT 500 400")
+        p = self.point(wow, "WarpathGrudgeOffer").split()
+        self.assertEqual(p[:3], ["TOPLEFT", "UIParent", "BOTTOMLEFT"])
+        self.assertAlmostEqual(float(p[3]) * 1.2, 500, places=2)
+        self.assertAlmostEqual(float(p[4]) * 1.2, 400, places=2)
 
     def test_enemies_nearby_holds_still_in_a_fight(self):
         wow = self.boot()
@@ -12371,15 +12379,16 @@ class HudBoxes(unittest.TestCase):
         wow = self.boot()
         wow.run('ns.db.hudBoxes = { WarpathMugOffer = { x = 900, y = 700 } }')
         wow.run('ns.Gesture.Offer({ name = "Thokk Ironhide", class = "WARRIOR" }, "Thokk reached 40!", 1, "lvl", "40")')
-        self.assertEqual(wow.eval("WarpathMugOffer.home[2] == UIParent and WarpathMugOffer.home[4]"), 900)
-        self.assertEqual(wow.eval("WarpathMugOffer.home[5]"), 700)
+        self.assertEqual(wow.eval("WarpathMugOffer.home[2] == UIParent"), True)
+        self.assertAlmostEqual(wow.eval("WarpathMugOffer.home[4]") * 1.2, 900, places=2)
+        self.assertAlmostEqual(wow.eval("WarpathMugOffer.home[5]") * 1.2, 700, places=2)
 
     def test_reset_puts_every_box_back(self):
         wow = self.boot()
         self.drop(wow, "WarpathGrudgeOffer", 700, 600)
         wow.run('SlashCmdList.WARPATH("table reset")')
         self.assertEqual(wow.eval("next(ns.db.hudBoxes) == nil"), True)
-        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD BOTTOMLEFT 0 -3")
+        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD BOTTOMLEFT 0 -2.5")
         self.assertIn("back with the war table", wow.chat[-1])
 
     # -- sizing (3.10.2, Joe 02:15Z Dec 20: Ctrl + wheel, 70% to 200%) ---------
@@ -12391,8 +12400,8 @@ class HudBoxes(unittest.TestCase):
     def test_ctrl_and_the_wheel_size_a_box_in_steps_and_save_it(self):
         wow = self.boot()
         self.wheel(wow, "WarpathGrudgeOffer", 1, 3)
-        self.assertAlmostEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 1.3)
-        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.scale"), 1.3)
+        self.assertAlmostEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 1.5)
+        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.scale"), 1.5)
         # sized, it still stays in the column (a size alone is not a spot)
         self.assertTrue(wow.eval("ns.Boxes.Joined(WarpathGrudgeOffer)"))
         self.assertEqual(self.point(wow, "WarpathGrudgeOffer").split()[:3], ["TOPLEFT", "WarpathHUD", "BOTTOMLEFT"])
@@ -12400,7 +12409,7 @@ class HudBoxes(unittest.TestCase):
     def test_the_wheel_without_ctrl_does_nothing(self):
         wow = self.boot()
         self.wheel(wow, "WarpathGrudgeOffer", 1, 3, ctrl=False)
-        self.assertEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 1)
+        self.assertAlmostEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 1.2)
         self.assertIsNone(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer"))
 
     def test_sizes_stop_at_70_and_200_percent(self):
@@ -12419,60 +12428,60 @@ class HudBoxes(unittest.TestCase):
     def test_a_moved_box_grows_from_its_top_left_corner(self):
         wow = self.boot()
         self.drop(wow, "WarpathGrudgeOffer", 700, 600)
-        self.wheel(wow, "WarpathGrudgeOffer", 1, 5)   # 150%
+        self.wheel(wow, "WarpathGrudgeOffer", 1, 3)   # 120% -> 150%
         # its spot is in screen units; SetPoint takes the box's own (x / 1.5)
         p = self.point(wow, "WarpathGrudgeOffer").split()
         self.assertEqual(p[:3], ["TOPLEFT", "UIParent", "BOTTOMLEFT"])
-        self.assertAlmostEqual(float(p[3]) * 1.5, 700)
-        self.assertAlmostEqual(float(p[4]) * 1.5, 600)
-        self.assertEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.x"), 700)
+        self.assertAlmostEqual(float(p[3]) * 1.5, 700, places=2)
+        self.assertAlmostEqual(float(p[4]) * 1.5, 600, places=2)
+        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.x"), 700, places=2)
 
     def test_a_sized_box_keeps_its_size_when_dropped(self):
         wow = self.boot()
-        self.wheel(wow, "WarpathGrudgeOffer", 1, 5)
-        self.drop(wow, "WarpathGrudgeOffer", 700 / 1.5, 600 / 1.5)
+        self.wheel(wow, "WarpathGrudgeOffer", 1, 3)   # 120% -> 150%
+        self.drop(wow, "WarpathGrudgeOffer", 700, 600)
         self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.scale"), 1.5)
-        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.x"), 700)
+        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.x"), 700, places=2)
         self.assertAlmostEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 1.5)
 
     def test_snapping_measures_a_sized_box_by_its_screen_edges(self):
         wow = self.boot()
         self.wheel(wow, "WarpathGrudgeOffer", 1, 10)   # 200%
-        # own units: left 10, top 370.5 -> on screen 20, 741: 4 under the table, lined up
-        self.drop(wow, "WarpathGrudgeOffer", 10, (900 - 152 - 3 - 4) / 2, w=105, h=42)
+        # screen units: left 20, top 741: 4 under the table, lined up
+        self.drop(wow, "WarpathGrudgeOffer", 20, 900 - 152 - 3 - 4, w=210, h=84)
         self.assertTrue(wow.eval("ns.Boxes.Joined(WarpathGrudgeOffer)"))
         self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.scale"), 2.0)
         # beside the table: snapped, its gap 3 screen units (1.5 of its own)
-        self.drop(wow, "WarpathGrudgeOffer", 236 / 2, 895 / 2, w=105, h=42)
+        self.drop(wow, "WarpathGrudgeOffer", 236, 895, w=210, h=84)
         self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD TOPRIGHT 1.5 0")
 
     def test_the_war_table_sizes_too_and_keeps_its_corner(self):
         wow = self.boot()
         wow.run("__Rect(UIParent, 0, 1200, 1920, 1200)")
-        # one 20% change (the harness keeps the rect it was given; the client re-measures after each step)
-        wow.run("ns.Boxes.SetSize(WarpathHUD, 1.2)")
-        self.assertAlmostEqual(wow.eval("WarpathHUD:GetScale()"), 1.2)
-        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathHUD.scale"), 1.2)
+        # one 20% change above default 1.2 (the harness keeps the rect it was given)
+        wow.run("ns.Boxes.SetSize(WarpathHUD, 1.4)")
+        self.assertAlmostEqual(wow.eval("WarpathHUD:GetScale()"), 1.4)
+        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathHUD.scale"), 1.4)
         p = self.point(wow, "WarpathHUD").split()
         self.assertEqual(p[:3], ["TOPLEFT", "UIParent", "TOPLEFT"])
-        self.assertAlmostEqual(float(p[3]) * 1.2, 20)
-        self.assertAlmostEqual(float(p[4]) * 1.2, 900 - 1200)
+        self.assertAlmostEqual(float(p[3]) * 1.4, 20, places=2)
+        self.assertAlmostEqual(float(p[4]) * 1.4, 900 - 1200, places=2)
         self.assertEqual(wow.eval("ns.db.hud[1]"), "TOPLEFT")
-        self.assertAlmostEqual(wow.eval("ns.db.hud[2]") * 1.2, 20)
+        self.assertAlmostEqual(wow.eval("ns.db.hud[2]") * 1.4, 20, places=2)
         # the war table is never a moved box: a size alone keeps everything joined
         self.assertFalse(wow.eval("ns.Boxes.Spot(WarpathHUD) ~= nil"))
         # and Ctrl + wheel over it steps it like any box
         self.wheel(wow, "WarpathHUD", 1)
-        self.assertAlmostEqual(wow.eval("WarpathHUD:GetScale()"), 1.3)
+        self.assertAlmostEqual(wow.eval("WarpathHUD:GetScale()"), 1.5)
 
     def test_enemies_nearby_keeps_its_size_in_a_fight(self):
         wow = self.boot()
         wow.run("__H.lockdown = true")
         self.wheel(wow, "WarpathSightings", 1, 3)
-        self.assertEqual(wow.eval("WarpathSightings:GetScale()"), 1)
+        self.assertAlmostEqual(wow.eval("WarpathSightings:GetScale()"), 1.2)
         wow.run("__H.lockdown = false")
         self.wheel(wow, "WarpathSightings", 1, 3)
-        self.assertAlmostEqual(wow.eval("WarpathSightings:GetScale()"), 1.3)
+        self.assertAlmostEqual(wow.eval("WarpathSightings:GetScale()"), 1.5)
 
     def test_the_wheel_is_taken_only_while_ctrl_is_held_over_a_box(self):
         wow = self.boot()
@@ -12504,8 +12513,8 @@ class HudBoxes(unittest.TestCase):
         self.wheel(wow, "WarpathGrudgeOffer", 1, 4)
         self.wheel(wow, "WarpathHUD", 1, 4)
         wow.run('SlashCmdList.WARPATH("table reset")')
-        self.assertEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 1)
-        self.assertEqual(wow.eval("WarpathHUD:GetScale()"), 1)
+        self.assertAlmostEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 1.2)
+        self.assertAlmostEqual(wow.eval("WarpathHUD:GetScale()"), 1.2)
         self.assertEqual(wow.eval("next(ns.db.hudBoxes) == nil"), True)
 
     def test_a_sized_table_comes_back_sized_after_a_reload(self):
@@ -12605,10 +12614,13 @@ class HudBoxes(unittest.TestCase):
                 "ns.Gesture.Arrive({ name = 'Thokk Ironhide', class = 'WARRIOR' }, 'for a raid', false, 1)")
         self.assertTrue(wow.eval("WarpathMugCounter:IsShown()"))
         self.drop(wow, "WarpathMugCounter", 600, 400, h=44)
-        self.assertEqual(self.point(wow, "WarpathMugCounter"), "TOPLEFT UIParent BOTTOMLEFT 600 400")
+        p = self.point(wow, "WarpathMugCounter").split()
+        self.assertEqual(p[:3], ["TOPLEFT", "UIParent", "BOTTOMLEFT"])
+        self.assertAlmostEqual(float(p[3]) * 1.2, 600, places=2)
+        self.assertAlmostEqual(float(p[4]) * 1.2, 400, places=2)
         wow.run("ns.Boxes.Reset() ns.Gesture.CounterRefresh()")   # /warpath table reset
         self.assertIsNone(wow.eval("ns.db.hudBoxes.WarpathMugCounter"))
-        self.assertEqual(self.point(wow, "WarpathMugCounter"), "BOTTOMLEFT WarpathHUD TOPLEFT 0 3")
+        self.assertEqual(self.point(wow, "WarpathMugCounter"), "BOTTOMLEFT WarpathHUD TOPLEFT 0 2.5")
 
 
 class CentreMessages(unittest.TestCase):
@@ -13040,10 +13052,10 @@ class WarTableTour(unittest.TestCase):
         self.rects(wow)
         # a box the player dragged right beside the table, where the card would go
         wow.run("""local f = CreateFrame("Frame", "WarpathMugCounter", UIParent)   -- a counter dragged beside the table
-            f.IsShown = function() return true end __Box(f, 240, 760, 210, 84)
+            f.IsShown = function() return true end __Box(f, 280, 960, 210, 120)
             ns.Tour.Show(3)""")
         l, t, r, b = self.card(wow)
-        self.assertGreaterEqual(l, 450 + 14)
+        self.assertGreaterEqual(l, 490 + 14)
 
     def test_a_box_that_comes_later_gets_the_card_after_it(self):
         wow = self.boot()

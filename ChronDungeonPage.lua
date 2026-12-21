@@ -303,25 +303,40 @@ local function Look(o)
     local info = ns.DungeonLore and ns.DungeonLore.Adopt(o.id, o.name)
     local v = { bosses = {}, drops = {}, mates = {}, slain = 0, main = 0, flawless = 0 }
     -- bosses: the dungeon's own in order, its side fights (Forever's extra
-    -- rares: listed, not counted in "N of M"), then any it doesn't know
+    -- rares: listed, not counted in "N of M"), then any it doesn't know.
+    -- Fold shortened ENCOUNTER_END names (e.g. "Kirtonos" -> "Kirtonos the Herald").
+    local Canon = ns.DungeonLore and ns.DungeonLore.CanonicalBoss
+    local bKills, bWipes, bFast = {}, {}, {}
+    for b, n in pairs(o.bosses or {}) do
+        local cb = Canon and Canon(o.id, o.name, b) or b
+        bKills[cb] = (bKills[cb] or 0) + n
+    end
+    for b, n in pairs(o.bwipes or {}) do
+        local cb = Canon and Canon(o.id, o.name, b) or b
+        bWipes[cb] = (bWipes[cb] or 0) + n
+    end
+    for b, s in pairs(o.bfast or {}) do
+        local cb = Canon and Canon(o.id, o.name, b) or b
+        if not bFast[cb] or s < bFast[cb] then bFast[cb] = s end
+    end
     local seen = {}
     for _, b in ipairs(info and info.bosses or {}) do
-        v.bosses[#v.bosses + 1] = { name = b, n = o.bosses[b] or 0, wipes = o.bwipes[b] or 0, fast = o.bfast[b] }
+        v.bosses[#v.bosses + 1] = { name = b, n = bKills[b] or 0, wipes = bWipes[b] or 0, fast = bFast[b] }
         seen[b] = true
     end
     -- (the table holds 20: unkilled side fights are left off when they won't fit)
     local room = 20 - #v.bosses - #(info and info.extra or {}) >= 0
     for _, b in ipairs(info and info.extra or {}) do
-        if not seen[b] and (room or (o.bosses[b] or 0) > 0) then
-            v.bosses[#v.bosses + 1] = { name = b, n = o.bosses[b] or 0, wipes = o.bwipes[b] or 0, fast = o.bfast[b], extra = true }
+        if not seen[b] and (room or (bKills[b] or 0) > 0) then
+            v.bosses[#v.bosses + 1] = { name = b, n = bKills[b] or 0, wipes = bWipes[b] or 0, fast = bFast[b], extra = true }
             seen[b] = true
         end
     end
-    for b, n in pairs(o.bosses) do
-        if not seen[b] then v.bosses[#v.bosses + 1] = { name = b, n = n, wipes = o.bwipes[b] or 0, fast = o.bfast[b] } end
+    for b, n in pairs(bKills) do
+        if not seen[b] then v.bosses[#v.bosses + 1] = { name = b, n = n, wipes = bWipes[b] or 0, fast = bFast[b] } seen[b] = true end
     end
-    for b, n in pairs(o.bwipes) do
-        if not seen[b] and not o.bosses[b] then v.bosses[#v.bosses + 1] = { name = b, n = 0, wipes = n } end
+    for b, n in pairs(bWipes) do
+        if not seen[b] and not bKills[b] then v.bosses[#v.bosses + 1] = { name = b, n = 0, wipes = n } end
     end
     v.main = 0
     for _, b in ipairs(v.bosses) do

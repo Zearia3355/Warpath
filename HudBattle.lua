@@ -647,7 +647,7 @@ local function Build()
     if ns.Gesture and ns.Gesture.AttachPip then ns.Gesture.AttachPip(M, M.title, 6) end
     if ns.Boxes and ns.Boxes.AttachChrome then
         ns.Boxes.AttachChrome(M, {
-            ctx = "bg", label = "Battleground HUD", crest = M.crest,
+            ctx = "bg", label = "Battleground HUD", crest = M.crest, noGrip = true,
             onCollapse = function() H.Relayout() end,
             onHide = function()
                 if InCombatLockdown and InCombatLockdown() then

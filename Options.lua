@@ -213,6 +213,19 @@ local NEW_IN = {
     "Text fits its card everywhere in the book.",
     "Replays draw a zeppelin ride as a zeppelin, not a boat.",
   } },
+  { "3.10.3", title = "Overhauled HUD & mugs", {
+    "Live Dungeon and Raid overlays track time, bosses, wipes and loot.",
+    "Built-in Loot Roll Tracker shows who rolled Need, Greed or Pass.",
+    "Collapse or hide any overlay on hover; right-click for its menu.",
+    "Shift-click or middle-click the minimap button to toggle the HUD.",
+    "Drag a box corner to resize; lock layout in Settings or the menu.",
+    "Enemies nearby keeps foes for 25 s and scans your group's targets.",
+    "Click the grudge skull to add or forgive; re-clicking restores it.",
+    "Tighter mug clinks on every overlay, plus bursts on one card.",
+    "Mugs arrive instantly, work in instances and queue during combat.",
+    "Account-wide received mug count; click the mug pip to toast.",
+    "Fixes for Forever loot links, boss names and loot value tracking.",
+  } },
 }
 
 local Older = ns.VersionOlder
@@ -611,7 +624,7 @@ local P = { section = "alerts", panels = {}, items = {} }
 
 local function Apply()
     if ns.Grudge then ns.Grudge.RefreshMarks() end
-    if S.hud then S.hud:SetShown(cfg.hudShown and not S.inInstance) end
+    if S.hud then S.hud:SetShown(cfg.hudShown and not (ns.HideWarTable and ns.HideWarTable() or S.inInstance)) end
     UpdateHUD()
     S.dirty = true
     ns.Redraw()

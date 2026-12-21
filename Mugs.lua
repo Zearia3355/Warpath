@@ -95,24 +95,48 @@ end
 
 ---------------------------------------------------------------------------
 -- Names. On Forever UnitName gives the first name, senders and the roster
--- "First Last" (some stores "First-Last"): a companion is matched on the
--- first name, shown as ns.DisplayName shows it.
+-- "First Last" (some stores "First-Last"): match on the full normalized name
+-- (like Share.lua / Allies.lua / Log.lua) so players sharing a first word
+-- ("The ...", "Mr ...", "Traic ...") never collide. Bare first names from
+-- legacy sources are upgraded via ResolveName only when unambiguous.
 ---------------------------------------------------------------------------
-local function Key(name)
+local function Show(name) return ns.DisplayName and ns.DisplayName(name) or name end
+local NAME_PREFIX = {
+    the = true, sir = true, mr = true, mrs = true, ms = true, dr = true,
+    st = true, lil = true, big = true, old = true, young = true,
+    lady = true, lord = true, king = true, queen = true, captain = true, cap = true,
+}
+function M.FirstName(name)
+    name = Str(name)
+    if not name then return name end
+    local d = Show(name) or name
+    local first = d:match("^%s*([^%s%-]+)") or d
+    if NAME_PREFIX[first:lower()] and d:find("[%s%-]") then
+        return d
+    end
+    return first
+end
+local function FirstKey(name)
     name = Str(name)
     if not name then return "" end
     return (name:match("^%s*([^%s%-]+)") or name):lower()
 end
+local function Key(name)
+    name = Str(name)
+    if not name then return "" end
+    local d = Show(name) or name
+    return (d:gsub("[%s%-]", ""):lower())
+end
 M.Key = Key
-local function Show(name) return ns.DisplayName and ns.DisplayName(name) or name end
-function M.FirstName(name) return Str(name) and (name:match("^%s*(%S+)") or name) or name end
+M.FirstKey = FirstKey
 local function IsMe(name)
     if not Str(name) then return false end
     if ns.IsMe and ns.IsMe(name) then return true end
-    return Key(name) == Key(ns.myName or Get(UnitName, "player"))
+    local me = ns.myFull or ns.myName or Get(UnitName, "player")
+    return me ~= nil and Key(name) == Key(me)
 end
 
--- { unit, name, class, key } for everyone in your group
+-- { unit, name, short, class, key } for everyone in your group
 local function Units()
     local list = {}
     if not Get(IsInGroup) then return list end
@@ -124,38 +148,137 @@ local function Units()
     end
     for _, u in ipairs(units) do
         local short = Str(Get(UnitName, u))
-        if short and short ~= UNKNOWNOBJECT and not IsMe(short) then
+        if short and short ~= UNKNOWNOBJECT then
             local full = ns.FullName and ns.FullName(u)
-            local _, class = Get(UnitClass, u)
-            list[#list + 1] = { unit = u, name = Show(full or short), class = Str(class), key = Key(short) }
+            local disp = Show(full or short)
+            if disp and not IsMe(disp) and not (Get(UnitIsUnit, u, "player")) then
+                local _, class = Get(UnitClass, u)
+                list[#list + 1] = { unit = u, name = disp, short = short, class = Str(class), key = Key(disp) }
+            end
         end
     end
     return list
 end
 M.Units = Units
 
+-- Upgrade a bare first name (or "First-Forever") to a full "First Last" when
+-- there is an unambiguous single match in party/raid, guild roster, or allies.
+-- Never guesses when multiple candidates share the first word.
+local function ResolveName(name)
+    name = Str(name)
+    if not name then return nil, nil end
+    local d = Show(name) or name
+    local k = Key(d)
+    local hasSpace = d:find(" ", 1, true) ~= nil
+    if hasSpace then
+        for _, p in ipairs(Units()) do
+            if p.key == k then return p.name, p.class end
+        end
+        if ns.Roster and ns.Roster.Find then
+            local r = ns.Roster.Find(d)
+            if r then return Show(r), nil end
+        end
+        if ns.Allies and ns.Allies.Find then
+            local p = ns.Allies.Find(d)
+            if p and p.st == "ok" and type(p.chars) == "table" then
+                local c = p.chars[ns.Roster and ns.Roster.Key and ns.Roster.Key(d) or k]
+                if c and Str(c.n) then return Show(c.n), c.k end
+            end
+        end
+        -- Handle "First-Forever" or "First-<Realm>" in emotes/events when no
+        -- exact two-word match exists in group/roster/allies.
+        local realm = Str(Get(GetNormalizedRealmName))
+        local tail = d:match("%s+(%S+)$")
+        if tail and (tail == "Forever" or (realm and tail:lower() == realm:lower())) then
+            local fk = FirstKey(d)
+            local hit, n = nil, 0
+            for _, p in ipairs(Units()) do
+                if FirstKey(p.name) == fk then hit, n = p, n + 1 end
+            end
+            if n == 1 then return hit.name, hit.class end
+        end
+        return d, nil
+    end
+    local fk = FirstKey(d)
+    if fk == "" then return d, nil end
+    -- 1. Party / raid
+    local hit, n = nil, 0
+    for _, p in ipairs(Units()) do
+        if FirstKey(p.name) == fk then hit, n = p, n + 1 end
+    end
+    if n == 1 then return hit.name, hit.class end
+    if n > 1 then return d, nil end
+    -- 2. Guild roster (online first, else full roster)
+    if ns.Roster and ns.Roster.loaded and type(ns.Roster.names) == "table" then
+        local onHit, onN, allHit, allN = nil, 0, nil, 0
+        for rk, full in pairs(ns.Roster.names) do
+            if FirstKey(full) == fk then
+                allHit, allN = full, allN + 1
+                if ns.Roster.online and ns.Roster.online[rk] then onHit, onN = full, onN + 1 end
+            end
+        end
+        if onN == 1 then return Show(onHit), nil end
+        if onN == 0 and allN == 1 then return Show(allHit), nil end
+        if allN > 1 then return d, nil end
+    end
+    -- 3. Accepted allies (online first, else all)
+    if ns.Allies and ns.Allies.List then
+        local onHit, onN, allHit, allN = nil, 0, nil, 0
+        for _, p in ipairs(ns.Allies.List()) do
+            if p.st == "ok" and p.key and type(p.chars) == "table" then
+                for _, c in pairs(p.chars) do
+                    if Str(c.n) and FirstKey(c.n) == fk then
+                        allHit, allN = c, allN + 1
+                        if ns.Allies.Online and ns.Allies.Online(c.n) then onHit, onN = c, onN + 1 end
+                    end
+                end
+            end
+        end
+        if onN == 1 then return Show(onHit.n), onHit.k end
+        if onN == 0 and allN == 1 then return Show(allHit.n), allHit.k end
+    end
+    return d, nil
+end
+M.ResolveName = ResolveName
+
 local function InGroup(name)
-    local k = Key(name)
+    name = Str(name)
+    if not name then return nil end
+    local r = ResolveName(name) or Show(name)
+    local k = Key(r)
     for _, p in ipairs(Units()) do if p.key == k then return p end end
 end
 
 local function Ally(name)
     local A = ns.Allies
-    local p = A and A.Find and A.Find(name)
+    if not (A and A.Find and Str(name)) then return nil end
+    local r = ResolveName(name) or Show(name)
+    local p = A.Find(r)
     if p and p.st == "ok" and p.key then return p end
 end
 
 local function Guildmate(name)
-    return ns.Roster and ns.Roster.Known and ns.Roster.Known(name) == true
+    if not (ns.Roster and ns.Roster.Known and Str(name)) then return false end
+    local r = ResolveName(name) or Show(name)
+    return ns.Roster.Known(r) == true
 end
 
 -- A companion: grouped with you, a guildmate, or a Warpath ally. Nearness
 -- for the last two comes with their note (Near below).
 local function Companion(name)
     if not Str(name) or IsMe(name) then return false end
-    return InGroup(name) ~= nil or Guildmate(name) or Ally(name) ~= nil
+    local r = ResolveName(name) or Show(name)
+    if IsMe(r) then return false end
+    return InGroup(r) ~= nil or Guildmate(r) or Ally(r) ~= nil
 end
 M.Companion = Companion
+
+local function GroupChannel()
+    if LE_PARTY_CATEGORY_INSTANCE and Get(IsInGroup, LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
+    if Get(IsInRaid) then return "RAID" end
+    if Get(IsInGroup) then return "PARTY" end
+    return nil
+end
 
 local function Pos()
     local map = Num(Get(C_Map and C_Map.GetBestMapForUnit, "player"))
@@ -300,7 +423,7 @@ Def("deed", 6, "mugFirsts")   -- every "do:<key>" below (the gate and the switch
 -- Out-of-combat run-relevant deeds allowed to offer inside dungeons and raids
 M.INSIDE_DEEDS = {
     roll99 = true, roll1 = true, lowwin = true, greed100 = true, need100 = true,
-    twice = true, lost10 = true, epic = true, blue1 = true, wipes3 = true,
+    twice = true, lost10 = true, blue1 = true, blues3 = true, wipes3 = true,
     dgclear = true, fast = true,
 }
 
@@ -387,8 +510,9 @@ M.DEEDS = {
 
 local function Fill(fmt, name, d2, d3)
     if not fmt then return nil end
-    local s = fmt:gsub("%%2", d2 or ""):gsub("%%3", d3 or "")
-    return name and (s:gsub("%%s", name, 1)) or s
+    local map = { ["2"] = d2 or "", ["3"] = d3 or "" }
+    if name then map.s = name end
+    return (fmt:gsub("%%([s23])", map))
 end
 
 local function Split(detail)
@@ -398,7 +522,7 @@ end
 
 -- The rung's words: %n the ordinal, %c the plain count
 local function RungWords(fmt, n)
-    return (fmt:gsub("%%n", Nth(n)):gsub("%%c", Comma(n)))
+    return (fmt:gsub("%%([nc])", { n = Nth(n), c = Comma(n) }))
 end
 
 -- a ladder's steps: its leading numbers (the offer and why follow them)
@@ -435,7 +559,7 @@ function M.Words(kind, detail, name, class)
         local f = M.FIRSTS[d2 or ""]
         if not f then return 1, nil, nil end
         local a, b = Split(d3)   -- the first's own subject (a city, a skill and its step)
-        local sub = function(s) return (s:gsub("%%2", a or ""):gsub("%%3", b or "")) end
+        local sub = function(s) return (s:gsub("%%([23])", { ["2"] = a or "", ["3"] = b or "" })) end
         return 1, Fill(sub(f[1]), name), sub(f[2])
     end
     local e = T[kind]
@@ -505,11 +629,13 @@ end
 -- first, l last. Cap PAIRS: the longest unseen goes.
 function M.Pair(name, class, create)
     if not store then return nil end
-    local k = Key(name)
+    local rName, rCls = ResolveName(name)
+    local full = Show(rName or name)
+    local k = Key(full)
     if k == "" then return nil end
     local p = store.pairs[k]
     if not p and create then
-        p = { n = Show(name), g = 0, r = 0, f = time() }
+        p = { n = full, g = 0, r = 0, f = time() }
         store.pairs[k] = p
         local n = 0
         for _ in pairs(store.pairs) do n = n + 1 end
@@ -523,8 +649,8 @@ function M.Pair(name, class, create)
         end
     end
     if p then
-        p.c = class or p.c
-        if Str(name) and name:find(" ", 1, true) then p.n = Show(name) end
+        p.c = class or rCls or p.c
+        if Str(full) and full:find(" ", 1, true) then p.n = full end
     end
     return p
 end
@@ -581,56 +707,106 @@ function M.Record(who, kind, dir)
 end
 
 -- The reason log (FINAL.md section 6): the last LOG mugs, given ("g") and
--- received ("r"): "time|dir|who|kind|detail|tier". Internal for now; the
+-- received ("r"): "time|dir|who|kind|detail|tier|back". Internal for now; the
 -- stat keeper reads it at reviews (M.ReadLog).
 M.LOG = 200
-function M.Log(dir, who, kind, detail, tier)
+function M.Log(dir, who, kind, detail, tier, back)
     if not (store and type(who) == "table") then return end
     local log = store.log
     log[#log + 1] = table.concat({ time(), dir == "got" and "r" or "g", (tostring(who.name or ""):gsub("[|~%%\n]", ""):sub(1, 40)),
         (tostring(kind or ""):gsub("[|%%\n]", ""):sub(1, 16)), (tostring(detail or ""):gsub("[|%%\n]", ""):sub(1, 80)),
-        tonumber(tier) or 1 }, "|")
+        tonumber(tier) or 1, back and "1" or "0" }, "|")
     while #log > M.LOG do table.remove(log, 1) end
 end
--- M.ReadLog(i) -> { t, dir ("g"/"r"), who, kind, detail, tier }; i = 1 oldest
+-- M.ReadLog(i) -> { t, dir ("g"/"r"), who, kind, detail, tier, back }; i = 1 oldest
 function M.ReadLog(i)
     local s = store and store.log[i]
     if type(s) ~= "string" then return nil end
-    local t, dir, who, kind, detail, tier = s:match("^(%d+)|([gr])|([^|]*)|([^|]*)|([^|]*)|(%d)$")
+    local t, dir, who, kind, detail, tier, back = s:match("^(%d+)|([gr])|([^|]*)|([^|]*)|([^|]*)|(%d)|?([01]?)$")
     if not t then return nil end
-    return { t = tonumber(t), dir = dir, who = who, kind = kind, detail = detail, tier = tonumber(tier) }
+    return { t = tonumber(t), dir = dir, who = who, kind = kind, detail = detail, tier = tonumber(tier), back = back == "1" }
 end
 
 ---------------------------------------------------------------------------
--- Who runs Warpath (Joe 22:52Z Dec 19: a mug is offered only to a player
--- who has Warpath; the mug only lands for them). Anyone a Warpath message
--- has come from (guild hello, a note, a raise, an ally's envelope; Share.lua
--- calls M.Heard for each), and every Warpath ally. Kept per character; the
--- longest unheard goes past WP_CAP.
+-- Who runs Warpath 3.10+ (mug-capable peers). Stored account-wide in
+-- WarpathGlobal.mugPeers, keyed by full normalized name ("firstlast"), with
+-- version gating (>= 3.10.0) and a 30-day TTL so old clients, uninstalled
+-- players, and unrelated players sharing a first word never cause false offers.
 ---------------------------------------------------------------------------
 M.WP_CAP = 400
-function M.Heard(name)
-    if not (store and Str(name)) or IsMe(name) then return end
-    local k = Key(name)
+M.WP_TTL = 30 * 86400
+M.MIN_VER = "3.10.0"
+local oldPeers = {}   -- full key -> true when explicitly seen on Warpath < 3.10.0
+
+local function Peers()
+    local g = ns.gdb
+    if type(g) == "table" then
+        g.mugPeers = type(g.mugPeers) == "table" and g.mugPeers or {}
+        return g.mugPeers
+    end
+    return store and store.wp or nil
+end
+M.Peers = Peers
+
+local function PeerFresh(e, now)
+    local t, v
+    if type(e) == "table" then t, v = tonumber(e.t) or 0, Str(e.v)
+    elseif type(e) == "number" then t = e
+    else return false end
+    if t <= 0 or (now - t) > M.WP_TTL then return false end
+    if v and ns.VersionOlder and ns.VersionOlder(v, M.MIN_VER) then return false end
+    return true
+end
+
+function M.Heard(name, ver)
+    if not Str(name) then return end
+    local r = ResolveName(name) or Show(name)
+    if IsMe(r) then return end
+    local k = Key(r)
     if k == "" then return end
-    local had = store.wp[k]
-    store.wp[k] = time()
-    if had then return end
+    local peers = Peers()
+    if not peers then return end
+    if ver ~= nil then
+        ver = Str(ver)
+        if not ver or (ns.VersionOlder and ns.VersionOlder(ver, M.MIN_VER)) then
+            oldPeers[k] = true
+            peers[k] = nil
+            return
+        end
+        oldPeers[k] = nil
+    else
+        oldPeers[k] = nil
+    end
+    local now = time()
+    local prev = peers[k]
+    local keepVer = ver or (type(prev) == "table" and Str(prev.v)) or nil
+    peers[k] = { t = now, v = keepVer }
+    if prev then return end
     local n = 0
-    for _ in pairs(store.wp) do n = n + 1 end
+    for k2, e in pairs(peers) do
+        if not PeerFresh(e, now) then peers[k2] = nil else n = n + 1 end
+    end
     while n > M.WP_CAP do
         local worst, wt
-        for k2, t in pairs(store.wp) do
-            if k2 ~= k and (not wt or (tonumber(t) or 0) < wt) then worst, wt = k2, tonumber(t) or 0 end
+        for k2, e in pairs(peers) do
+            local et = type(e) == "table" and (tonumber(e.t) or 0) or (tonumber(e) or 0)
+            if k2 ~= k and (not wt or et < wt) then worst, wt = k2, et end
         end
         if not worst then break end
-        store.wp[worst], n = nil, n - 1
+        peers[worst], n = nil, n - 1
     end
 end
+
 function M.HasWarpath(name)
     if not Str(name) then return false end
-    if store and store.wp[Key(name)] then return true end
-    return Ally(name) ~= nil
+    local r = ResolveName(name) or Show(name)
+    if IsMe(r) then return false end
+    local k = Key(r)
+    if k == "" then return false end
+    if oldPeers[k] then return false end
+    local peers = Peers()
+    if peers and PeerFresh(peers[k], time()) then return true end
+    return Ally(r) ~= nil
 end
 
 ---------------------------------------------------------------------------
@@ -696,15 +872,19 @@ end
 -- moment's fields (M.Detail). Fired moments are counted even when the gate
 -- turns them away, so the stat keeper sees what really happens.
 function M.Moment(kind, who, detail)
-    if not (store and type(who) == "table" and Str(who.name)) or IsMe(who.name) then return end
+    if not (store and type(who) == "table" and Str(who.name)) then return end
+    local rName, rCls = ResolveName(who.name)
+    local full = Show(rName or who.name)
+    if not Str(full) or IsMe(full) then return end
+    local cls = Str(who.class) or rCls
     -- the HUD line names them by first name (AD 23:16Z: glanceable, no lone
     -- word on a second line); the full name is in the block's hover and the receipt
-    local tier, line, why = M.Words(kind, detail, M.FirstName(Show(who.name)), who.class)
+    local tier, line, why = M.Words(kind, detail, M.FirstName(full), cls)
     if not line then return end
     M.Count(kind, "fired")
-    -- only a player with Warpath is offered a mug (Joe 22:52Z Dec 19)
-    if not M.HasWarpath(who.name) then M.noWarpath = (M.noWarpath or 0) + 1 return end
-    waiting[#waiting + 1] = { kind = kind, who = { name = Show(who.name), class = who.class }, detail = detail,
+    -- only a player with Warpath 3.10+ is offered a mug (Joe 22:52Z Dec 19)
+    if not M.HasWarpath(full) then M.noWarpath = (M.noWarpath or 0) + 1 return end
+    waiting[#waiting + 1] = { kind = kind, who = { name = full, class = cls }, detail = detail,
         tier = tier, line = line, why = why, at = GetTime() }
     if #waiting == 1 and C_Timer and C_Timer.After then C_Timer.After(M.PICK, Pick) end
 end
@@ -712,18 +892,41 @@ M.Pick = Pick
 
 -- 3.10.1 fix (Joe 22:56Z Dec 19, "they upgraded and we didn't get their
 -- welcome"; then "it came through really delayed"): a welcome heard while
--- the gate was shut (3 min after another offer, in combat, inside, 8 a
--- session, or beaten by another moment in the same 1.5 s) was dropped like
--- any moment, and the sender only tells it again when who's online changes,
--- 10 min apart at least. Joe's own saved variables showed three welcomes
--- heard and none offered. Now a welcome waits (WELCOME_HOLD) and is offered
--- the moment the gate opens. Your own switches and "Not now"s still win.
+-- the gate was shut waits (WELCOME_HOLD) and is offered the moment the gate
+-- opens. Welcomes are tracked account-wide in WarpathGlobal.mugWelc so alts
+-- never re-offer an already-welcomed peer.
 M.WELCOME_HOLD = 1800
 local held = {}   -- welcome key -> the moment
 M.held = held
-local function WelKey(c) return "welc:" .. Key(c.detail ~= "" and c.detail or c.who.name) end
+local function WelId(detail, fallback)
+    local raw = (Str(detail) and detail ~= "") and detail or fallback
+    return Key(raw), FirstKey(raw)
+end
+local function WelKey(c)
+    local fk = WelId(c.detail, c.who and c.who.name)
+    return "welc:" .. fk
+end
+local function WelcomeSeen(detail, fallback)
+    local fk, first = WelId(detail, fallback)
+    if fk == "" then return false end
+    local g = ns.gdb
+    if type(g) == "table" and type(g.mugWelc) == "table" and g.mugWelc[fk] then return true end
+    if store and (store.firsts["welc:" .. fk] or (first ~= "" and first == fk and store.firsts["welc:" .. first])) then return true end
+    return false
+end
+local function MarkWelcomed(detail, fallback)
+    local fk = WelId(detail, fallback)
+    if fk == "" then return end
+    local now = time()
+    if store then store.firsts["welc:" .. fk] = now end
+    local g = ns.gdb
+    if type(g) == "table" then
+        g.mugWelc = type(g.mugWelc) == "table" and g.mugWelc or {}
+        g.mugWelc[fk] = now
+    end
+end
 function M.Hold(c)
-    if not store or store.firsts[WelKey(c)] then return end
+    if not store or WelcomeSeen(c.detail, c.who and c.who.name) then return end
     local _, why = Allowed(c.kind, c.who)
     if why == "off" or why == "switch" or why == "muted" or why == "unknown" then return end
     local k = WelKey(c)
@@ -734,26 +937,33 @@ end
 function M.HeldTick()
     if not store or next(held) == nil then return end
     local now = GetTime()
+    local today = date("%Y-%m-%d")
+    if store.n.welK ~= today then store.n.welK, store.n.welN = today, 0 end
     for k, c in pairs(held) do
-        if store.firsts[k] or now - c.heldAt > M.WELCOME_HOLD then held[k] = nil end
+        if WelcomeSeen(c.detail, c.who and c.who.name) or now - c.heldAt > M.WELCOME_HOLD then held[k] = nil end
     end
+    if (store.n.welN or 0) >= M.WELCOME_DAY then return end
     for k, c in pairs(held) do
         if Allowed(c.kind, c.who) then
-            held[k] = nil
-            M.Offer(c)
+            if M.Offer(c) ~= false then held[k] = nil end
             return
         end
     end
 end
 
 function M.Offer(c)
+    if ns.Gesture and ns.Gesture.Offer then
+        if ns.Gesture.Offer(c.who, c.line, c.tier, c.kind, c.detail) == false then return false end
+    end
     session.n, session.last = session.n + 1, GetTime()
     if (c.kind == "do:welcome" or c.kind == "do:joined") and store then   -- each account's welcome is offered once
-        store.firsts["welc:" .. Key(c.detail ~= "" and c.detail or c.who.name)] = time()
+        local today = date("%Y-%m-%d")
+        if store.n.welK ~= today then store.n.welK, store.n.welN = today, 0 end
+        MarkWelcomed(c.detail, c.who and c.who.name)
         store.n.welN = (store.n.welN or 0) + 1
     end
     session.pair[Key(c.who.name)] = GetTime()
-    if ns.Gesture and ns.Gesture.Offer then ns.Gesture.Offer(c.who, c.line, c.tier, c.kind, c.detail) end
+    return true
 end
 
 -- the offer's answers (Gesture.lua): three "Not now"s in a row mute it
@@ -775,18 +985,21 @@ end
 local function MyClass() local _, c = Get(UnitClass, "player") return Str(c) or "" end
 
 local function Send(to, body)
-    if Ally(to) and ns.AlliesSync and ns.AlliesSync.Mug then
-        if ns.AlliesSync.Mug(Ally(to), to, body) then return true end
+    local target = ResolveName(to) or Show(to)
+    if not Str(target) or IsMe(target) then return false end
+    local ally = Ally(target)
+    if ally and ns.Allies and ns.Allies.On and ns.Allies.On() and ns.AlliesSync and ns.AlliesSync.Mug then
+        return ns.AlliesSync.Mug(ally, target, body)
     end
     local W = ns.Wire
     if not (W and W.Send) then return false end
-    return W.Send(C.PROTO .. "|" .. body, "WHISPER", to, W.LIVE, nil, "MG")
+    return W.Send(C.PROTO .. "|" .. body, "WHISPER", target, W.LIVE, nil, "MG")
 end
 
 -- Per-target manual send cooldown check
 function M.CanSendManual(name)
     if not Str(name) then return false, 0 end
-    local at = session.manualSent[Key(name)]
+    local at = session.manualSent[Key(ResolveName(name) or name)]
     if at then
         local left = M.MANUAL_SEND_CD - (GetTime() - at)
         if left > 0 then return false, math.ceil(left) end
@@ -796,15 +1009,21 @@ end
 
 -- Raise (or raise back) to who: the gesture, by whisper
 function M.Send(who, kind, detail, back, tier)
-    if not (who and Str(who.name)) then return end
+    if not (who and Str(who.name)) then return false end
+    local rName, rCls = ResolveName(who.name)
+    local target = Show(rName or who.name)
+    if not Str(target) or IsMe(target) then return false end
     local body = ("M|r|%d|%d|%s|%s|%s"):format(tier or 1, back and 1 or 0, Clean(kind, 16), Fields(detail), MyClass())
-    M.Log("gave", who, kind, detail, tier)
+    local ok = Send(target, body)
+    if not ok then return false end
+    local outWho = { name = target, class = Str(who.class) or rCls }
+    M.Log("gave", outWho, kind, detail, tier, back)
     -- 3.10.2 (Joe 03:31Z Dec 20): a mug you raise waits BACK_WAIT for one back
     if not back then
-        session.gave[Key(who.name)] = { at = GetTime(), tier = tier or 1 }
-        if kind == "toast" then session.manualSent[Key(who.name)] = GetTime() end
+        session.gave[Key(target)] = { at = GetTime(), tier = tier or 1 }
+        if kind == "toast" then session.manualSent[Key(target)] = GetTime() end
     end
-    return Send(who.name, body)
+    return true
 end
 
 -- The sender cap (FINAL.md): at most SEND_CAP notes an hour that reach
@@ -827,37 +1046,40 @@ function M.ResetCap() for i = #sentAt, 1, -1 do sentAt[i] = nil end end
 -- false for an Uncommon moment (the cap above).
 function M.Tell(kind, detail, rare)
     local W = ns.Wire
-    if not (W and W.Send) then return 0 end
+    if not (W and W.Send) or (cfg and cfg.mugOn == false) then return 0 end
     rare = rare ~= false
+    local deed = kind:match("^do:(%w+)$")
+    local insideOk = kind == "lvl" or kind == "first" or (deed and M.INSIDE_DEEDS[deed])
     if kind ~= "lvl" then
-        if S.inInstance then
-            -- inside: held until you're out (a run's rolls, a first raid)
+        if S.inInstance and not insideOk then
+            -- inside: held until you're out (non-run deeds, a first raid)
             if #outbox < M.OUTBOX then
                 outbox[#outbox + 1] = { kind = kind, detail = detail, rare = rare, tier = (M.Words(kind, detail)), at = #outbox }
             end
             return 0
         end
         if not Room(rare) then M.capped = (M.capped or 0) + 1 return 0 end
-    elseif S.inInstance then
-        return 0
     end
     local map, x, y = Pos()
     local body = ("M|n|%s|%s|%s|%s|%s|%s"):format(Clean(kind, 16), Fields(detail), MyClass(),
         map or 0, x and ("%.4f"):format(x) or "", y and ("%.4f"):format(y) or "")
     local sent = 0
-    if Get(IsInGroup) then
-        W.Send(C.PROTO .. "|" .. body, Get(IsInRaid) and "RAID" or "PARTY", nil, W.NORMAL, nil, "MN")
+    local gch = GroupChannel()
+    if gch then
+        W.Send(C.PROTO .. "|" .. body, gch, nil, W.NORMAL, nil, "MN")
         sent = sent + 1
     end
+    local sentGuild = false
     if cfg and cfg.share and Get(IsInGuild) then
         W.Send(C.PROTO .. "|" .. body, "GUILD", nil, W.NORMAL, nil, "MN")
         sent = sent + 1
+        sentGuild = true
     end
     if cfg and cfg.allyShare ~= false and ns.Allies and ns.AlliesSync and ns.AlliesSync.Mug then
         for _, p in ipairs(ns.Allies.List()) do
             if p.st == "ok" and p.key then
                 for _, c in pairs(p.chars or {}) do
-                    if Str(c.n) and ns.Allies.Online(c.n) and not InGroup(c.n) and not Guildmate(c.n) then
+                    if Str(c.n) and ns.Allies.Online(c.n) and not InGroup(c.n) and not (sentGuild and Guildmate(c.n)) then
                         if ns.AlliesSync.Mug(p, c.n, body) then sent = sent + 1 end
                     end
                 end
@@ -921,7 +1143,7 @@ end
 local function RecordGot(a)
     if (a.kind == "do:welcome" or a.kind == "do:joined") and not a.back then M.Welcomed(a.from) end
     M.Count(a.kind, "got")
-    M.Log("got", a.from, a.kind, a.detail, a.tier)
+    M.Log("got", a.from, a.kind, a.detail, a.tier, a.back)
     M.Record(a.from, a.kind, "got")
 end
 
@@ -978,42 +1200,128 @@ end
 function M.OnEmote(text, sender)
     text, sender = Str(text), Str(sender)
     if not (text and sender and store) or IsMe(sender) then return end
-    local k = Key(sender)
+    local resolved, rCls = ResolveName(sender)
+    local full = Show(resolved or sender)
+    if IsMe(full) then return end
+    local k = Key(full)
     local g = session.gave[k]
     if not g or GetTime() - g.at > M.BACK_WAIT then return end
     local low = " " .. text:lower():gsub("[%p]", " ") .. " "
     if not low:find(" you ", 1, true) then return end   -- aimed at you
     local drink = false
     for _, w in ipairs(M.BACK_WORDS) do if low:find(w, 1, true) then drink = true break end end
-    if not drink or not M.BackOnce(sender) then return end
-    local u = InGroup(sender)
-    local a = { from = { name = Show((u and u.name) or sender), class = u and u.class or nil }, why = T.toast.why,
+    if not drink or not M.BackOnce(full) then return end
+    local u = InGroup(full)
+    local a = { from = { name = Show((u and u.name) or full), class = (u and u.class) or rCls }, why = T.toast.why,
         back = true, tier = g.tier, kind = "toast", detail = "" }
     if InCombat() then EnqueueArrive(a) return end
     Land(a)
 end
 
+-- Lightweight group presence ping (1|M|p|<ver>, reply 1|M|P|<ver>) so
+-- Warpath 3.10.3+ party/raid members outside your guild/allies are discovered.
+M.PING_GAP, M.PING_RENEW = 60, 300
+local pingAt, pingReplyAt, pingSig = -1e9, -1e9, nil
+function M.PingGroup(force)
+    if not store or (cfg and cfg.mugOn == false) then return false end
+    local ch = GroupChannel()
+    if not ch then pingSig = nil return false end
+    local W = ns.Wire
+    if not (W and W.Send) then return false end
+    local units = Units()
+    if #units == 0 then return false end
+    local keys, need = {}, false
+    for _, p in ipairs(units) do
+        keys[#keys + 1] = p.key
+        if not M.HasWarpath(p.name) then need = true end
+    end
+    table.sort(keys)
+    local sig = table.concat(keys, ",")
+    local now = GetTime()
+    if not force then
+        if not need then pingSig = sig return false end
+        if sig == pingSig and now - pingAt < M.PING_RENEW then return false end
+        if now - pingAt < M.PING_GAP then return false end
+    end
+    pingAt, pingSig = now, sig
+    return W.Send(C.PROTO .. "|M|p|" .. Clean(ns.VERSION or "", 20), ch, nil, W.NORMAL, nil, "MN")
+end
+
 -- what came in: text without "1|" ("M|..."), sender "First Last" or
--- "First-Last", channel WHISPER / PARTY / RAID / GUILD / ALLY
+-- "First-Last", channel WHISPER / PARTY / RAID / INSTANCE_CHAT / GUILD / ALLY
 local heard = {}
-function M.OnMessage(text, sender, channel)
+local rosterHeld = {}   -- mug whispers waiting for the guild roster to load (cap 20, 30 s TTL)
+M.ROSTER_HOLD_MAX, M.ROSTER_HOLD_TTL = 20, 30
+
+function M.OnRoster()
+    if #rosterHeld == 0 then return end
+    local list = rosterHeld
+    rosterHeld = {}
+    local now = GetTime()
+    for _, h in ipairs(list) do
+        if now - h.at <= M.ROSTER_HOLD_TTL then
+            pcall(M.OnMessage, h.text, h.sender, h.channel, true)
+        end
+    end
+end
+
+local TRUSTED_CH = { ALLY = true, GUILD = true, PARTY = true, RAID = true, INSTANCE_CHAT = true }
+function M.OnMessage(text, sender, channel, replayed)
     if type(text) ~= "string" or #text > 200 or not Str(sender) or IsMe(sender) then return end
     local ally = channel == "ALLY"
-    if not (ally or Companion(sender)) then M.dropped = (M.dropped or 0) + 1 return end
-    local op, rest = text:match("^M|(%l)|(.*)$")
+    if not TRUSTED_CH[channel] then
+        if not Companion(sender) then
+            if channel == "WHISPER" and not replayed and ns.Roster and not ns.Roster.loaded and Get(IsInGuild) then
+                if #rosterHeld < M.ROSTER_HOLD_MAX then
+                    rosterHeld[#rosterHeld + 1] = { text = text, sender = sender, channel = channel, at = GetTime() }
+                end
+                if ns.Roster.Ask then ns.Roster.Ask() end
+                return
+            end
+            if channel == "WHISPER" and ns.Roster and ns.Roster.Ask and Get(IsInGuild) then ns.Roster.Ask() end
+            M.dropped = (M.dropped or 0) + 1
+            return
+        end
+    end
+    local op, rest = text:match("^M|([rnpP])|(.*)$")
+    if op == "p" or op == "P" then
+        if channel ~= "PARTY" and channel ~= "RAID" and channel ~= "INSTANCE_CHAT" and channel ~= "WHISPER" then return end
+        local ver = rest:match("^([%w%.%-]*)$")
+        if not ver or #ver > 20 then M.dropped = (M.dropped or 0) + 1 return end
+        M.Heard(sender, ver ~= "" and ver or nil)
+        if op == "p" then
+            local now = GetTime()
+            local ch = GroupChannel()
+            if ch and now - pingReplyAt >= M.PING_GAP and now - pingAt >= M.PING_GAP then
+                pingReplyAt = now
+                local function Reply()
+                    local gch = GroupChannel()
+                    if gch and ns.Wire and ns.Wire.Send then
+                        ns.Wire.Send(C.PROTO .. "|M|P|" .. Clean(ns.VERSION or "", 20), gch, nil, ns.Wire.NORMAL, nil, "MN")
+                    end
+                end
+                if C_Timer and C_Timer.After then C_Timer.After(1 + math.random() * 2, Reply) else Reply() end
+            end
+        end
+        return
+    end
     if op == "r" then
         if channel ~= "WHISPER" and not ally then return end
         local tier, back, kind, detail, class = rest:match("^([123])|([01])|([%w:]*)|([^|]*)|(%u*)$")
         if not tier then M.dropped = (M.dropped or 0) + 1 return end
-        local from = { name = Show(sender), class = class ~= "" and class or nil }
+        M.Heard(sender)
+        local rName, rCls = ResolveName(sender)
+        local full = Show(rName or sender)
+        local u = InGroup(full)
+        local from = { name = full, class = (class ~= "" and class) or (u and u.class) or rCls or nil }
         -- the reason, said from your side ("for reaching 60")
         local _, _, why = M.Words(kind, detail)
         local a = { from = from, why = why or T.toast.why, back = back == "1", tier = tonumber(tier), kind = kind, detail = detail }
         if a.back then
-            if not M.BackOnce(sender) then return end   -- its emote already showed it
+            if not M.BackOnce(full) then return end   -- its emote already showed it
         else
             local now = GetTime()
-            local sk = Key(sender)
+            local sk = Key(full)
             if a.kind == "toast" or a.kind == "" then
                 if session.inManual[sk] and now - session.inManual[sk] < M.IN_MANUAL_CD then
                     M.spam = (M.spam or 0) + 1
@@ -1034,10 +1342,18 @@ function M.OnMessage(text, sender, channel)
     elseif op == "n" then
         local kind, detail, class, map, x, y = rest:match("^([%w:]+)|([^|]*)|(%u*)|(%d+)|([%d.]*)|([%d.]*)$")
         if not kind then M.dropped = (M.dropped or 0) + 1 return end
+        M.Heard(sender)
         -- the same note on GUILD and PARTY: once
+        local now = GetTime()
         local hk = Key(sender) .. "|" .. kind .. "|" .. detail
-        if heard[hk] and GetTime() - heard[hk] < 60 then return end
-        heard[hk] = GetTime()
+        if heard[hk] and now - heard[hk] < 60 then return end
+        heard[hk] = now
+        -- sweep stale heard keys periodically
+        local hn = 0
+        for _ in pairs(heard) do hn = hn + 1 end
+        if hn > 100 then
+            for k2, t2 in pairs(heard) do if now - t2 >= 60 then heard[k2] = nil end end
+        end
         -- reach (Joe 04:35Z Dec 19): firsts, rungs and big levels reach
         -- everyone at any distance; only a plain level-up needs your group
         -- or 40 yards
@@ -1050,7 +1366,7 @@ function M.OnMessage(text, sender, channel)
         if kind == "do:welcome" or kind == "do:joined" then
             -- guild, group and allies (Joe 06:47Z); one offer per account; WELCOME_DAY a day
             if not store then return end
-            if store.firsts["welc:" .. Key(detail ~= "" and detail or sender)] then return end
+            if WelcomeSeen(detail, sender) then return end
             local today = date("%Y-%m-%d")
             if store.n.welK ~= today then store.n.welK, store.n.welN = today, 0 end
             if (store.n.welN or 0) >= M.WELCOME_DAY then return end
@@ -1140,18 +1456,27 @@ local function Totals()
     return t
 end
 
--- The companion a group moment goes to: an ally, then a guildmate, then the
--- one you've spent the most time with; one asked within 10 minutes is passed over.
+-- The companion a group moment goes to: only Warpath 3.10+ peers are
+-- eligible (so a non-Warpath party member can't crowd out a Warpath friend).
+-- Prefers allies, then guildmates, then time spent together; passes over
+-- anyone asked within 10 minutes.
 local function Best(names)
     local best, bs
     for _, p in ipairs(names) do
-        if Str(p.name) and not IsMe(p.name) then
-            local s = (Ally(p.name) and 3e9 or 0) + (Guildmate(p.name) and 1e9 or 0)
-            local mate = ns.Life and ns.Life.Mate and ns.Life.Mate(p.name)
-            s = s + (mate and mate.s or 0)
-            local t = session.pair[Key(p.name)]
-            if t and GetTime() - t < M.PAIR_GAP then s = s - 1e10 end
-            if not bs or s > bs then best, bs = p, s end
+        local raw = Str(p.full) or Str(p.name)
+        if raw then
+            local rName, rCls = ResolveName(raw)
+            local full = Show(rName or raw)
+            if Str(full) and not IsMe(full) and M.HasWarpath(full) then
+                local s = (Ally(full) and 3e9 or 0) + (Guildmate(full) and 1e9 or 0)
+                local mate = ns.Life and ns.Life.Mate and (ns.Life.Mate(full) or ns.Life.Mate(M.FirstName(full)))
+                s = s + (mate and mate.s or 0)
+                local t = session.pair[Key(full)]
+                if t and GetTime() - t < M.PAIR_GAP then s = s - 1e10 end
+                if not bs or s > bs then
+                    best, bs = { name = full, class = Str(p.class) or rCls }, s
+                end
+            end
         end
     end
     return best
@@ -1159,6 +1484,13 @@ end
 
 local function Item(link)
     return Str(link) and (link:match("%[(.-)%]") or link) or nil
+end
+
+local function IsEquippable(link)
+    if not Str(link) or not link:find("item:%d+") then return true end
+    local _, _, _, _, _, classID = ItemInstant(link)
+    if not classID then return true end
+    return classID == 2 or classID == 4   -- weapon or armor (skip crafting mats/patterns/quest items)
 end
 
 local function NewRun(id, d, e, t)
@@ -1170,21 +1502,25 @@ local function NewRun(id, d, e, t)
             or (e.deaths == 0 and #(e.bosses or {}) > 0) and "no deaths"
             or ((e.wipes or 0) > 0 and e.clear) and "came back from a wipe" or nil
         M.Moment("run", { name = who.name, class = who.class }, Detail(name, note))
-        -- a blue or better won by one of them, offered at the run's end
-        for _, drop in ipairs(type(e.drops) == "table" and e.drops or {}) do
-            -- next version: epic only (a blue+ came most runs); a first blue is the winner's own note
-            if (drop.q or 0) >= 4 and Str(drop.winner) and not IsMe(drop.winner) then
-                M.Moment("loot", { name = drop.winner, class = drop.wclass }, Detail(Item(drop.item)))
-            end
+    end
+    -- an equippable epic won on Need by a companion (skip Greed / crafting mats)
+    for _, drop in ipairs(type(e.drops) == "table" and e.drops or {}) do
+        if (drop.q or 0) >= 4 and Str(drop.winner) and not IsMe(drop.winner)
+            and (drop.wkind == nil or drop.wkind == "need") and IsEquippable(drop.item) then
+            local rName, rCls = ResolveName(drop.winner)
+            M.Moment("loot", { name = Show(rName or drop.winner), class = Str(drop.wclass) or rCls }, Detail(Item(drop.item)))
         end
-        -- runs together: the pair ladder (Deeds counts a run with a boss)
-        for _, p in ipairs(party) do
-            local m = t.mates[p.name]
-            local was = seen and seen.mates[p.name]
-            local n, n0 = m and m.n or 0, was or 0
-            for i = 1, 3 do
-                local mark = M.LADDERS.pruns[i]
-                if n0 < mark and n >= mark then M.Moment("rung:pruns", { name = p.name, class = p.class }, Detail(mark)) end
+    end
+    -- runs together: the pair ladder (Deeds counts a run with a boss)
+    for _, p in ipairs(party) do
+        local m = t.mates[p.name]
+        local was = seen and seen.mates[p.name]
+        local n, n0 = m and m.n or 0, was or 0
+        local rName, rCls = ResolveName(p.full or p.name)
+        for i = 1, 3 do
+            local mark = M.LADDERS.pruns[i]
+            if n0 < mark and n >= mark then
+                M.Moment("rung:pruns", { name = Show(rName or p.full or p.name), class = Str(p.class) or rCls }, Detail(mark))
             end
         end
     end
@@ -1220,7 +1556,7 @@ local function Scan()
             if lv >= 50 then store.firsts.epic = 0 end
             store.base = time()
         end
-        seen = { mates = mates, dg = {}, matches = #t.matchList, kos = {}, kills = t.kills,
+        seen = { mates = mates, dg = {}, matches = #t.matchList, matchTotal = t.matches or 0, matchLast = t.matchList[#t.matchList], kos = {}, kills = t.kills,
             camp = ns.db and ns.db.campaign or nil }
         for id, d in pairs(t.dg) do seen.dg[id] = d.runs end
         for n, v in pairs(t.kos) do seen.kos[n] = v end
@@ -1246,19 +1582,20 @@ local function Scan()
     end
     seen.mates = mates
     -- battlegrounds won together
-    if #t.matchList > seen.matches then
-        local m = t.matchList[#t.matchList]
-        if type(m) == "table" and m.res == "won" then
+    local matchLast = t.matchList[#t.matchList]
+    local matchTotal = t.matches or 0
+    if #t.matchList > seen.matches or matchTotal > (seen.matchTotal or 0) or (matchLast and matchLast ~= seen.matchLast) then
+        if type(matchLast) == "table" and matchLast.res == "won" then
             local team = {}
-            for _, n in ipairs(type(m.team) == "table" and m.team or {}) do
-                if Companion(n) then team[#team + 1] = { name = n, class = m.teamC and m.teamC[n] } end
+            for _, n in ipairs(type(matchLast.team) == "table" and matchLast.team or {}) do
+                if Companion(n) then team[#team + 1] = { name = n, class = matchLast.teamC and matchLast.teamC[n] } end
             end
             local who = Best(team)
-            local f = ns.Battle and ns.Battle.BY and ns.Battle.BY[m.bg]
+            local f = ns.Battle and ns.Battle.BY and ns.Battle.BY[matchLast.bg]
             if who then M.Moment("bg", who, Detail(f and f.name or "the battleground")) end
         end
-        seen.matches = #t.matchList
     end
+    seen.matches, seen.matchTotal, seen.matchLast = #t.matchList, matchTotal, matchLast
     -- grudges settled with a companion at your side
     for name, n in pairs(t.kos) do
         if n > (seen.kos[name] or 0) then
@@ -1335,8 +1672,11 @@ function M.NewAllies()
         for main, p in pairs(now) do
             if not allySeen[main] then
                 local c = p.chars and p.chars[main]
-                local name = c and c.n or main
-                if Str(name) then M.Moment("ally", { name = name, class = c and c.k }) end
+                local name = c and c.n
+                if not Str(name) and type(p.chars) == "table" then
+                    for _, x in pairs(p.chars) do if Str(x.n) then name, c = x.n, x break end end
+                end
+                if Str(name) then M.Moment("ally", { name = Show(name), class = c and c.k }) end
             end
         end
     end
@@ -1354,16 +1694,18 @@ local function Together(dt)
         groupT[p.key] = (groupT[p.key] or 0) + dt
         if groupT[p.key] >= M.TONIGHT and groupT[p.key] - dt < M.TONIGHT then M.Moment("tonight", p) end
         -- hours on the road together (Life counts them)
-        local mate = ns.Life and ns.Life.Mate and ns.Life.Mate(Get(UnitName, p.unit) or p.name)
-        if mate then
+        local mate = ns.Life and ns.Life.Mate and (ns.Life.Mate(p.name) or ns.Life.Mate(p.short))
+        if mate and M.HasWarpath(p.name) then
             local pr = M.Pair(p.name, p.class, true)
-            local h = math.floor((mate.s or 0) / 3600)
-            local had = pr.h or h
-            for i = 1, 3 do
-                local mark = M.LADDERS.phours[i]
-                if had < mark and h >= mark then M.Moment("rung:phours", p, Detail(mark)) end
+            if pr then
+                local h = math.floor((mate.s or 0) / 3600)
+                local had = pr.h or h
+                for i = 1, 3 do
+                    local mark = M.LADDERS.phours[i]
+                    if had < mark and h >= mark then M.Moment("rung:phours", p, Detail(mark)) end
+                end
+                pr.h = h
             end
-            pr.h = h
         end
         if not metToday[p.key] then
             metToday[p.key] = true
@@ -1373,12 +1715,13 @@ local function Together(dt)
 end
 
 function M.Joined(p, mate)
+    if not M.HasWarpath(p.name) then return end
     local now = time()
     local last = lastSeen[p.key]   -- from before this session (Life moves mate.l on as you play)
     local first = mate and mate.f ~= 0 and mate.f or nil
     local pr = M.Pair(p.name, p.class, true)
     -- a year (or a month) since you met, once each
-    if first then
+    if first and pr then
         local days = (now - first) / 86400
         if days >= 365 and not pr.y then
             pr.y = now
@@ -1400,8 +1743,20 @@ function M.RegularRuns(name)
     local key = ns.myFull or ns.myName
     local gdb = ns.gdb
     local R = key and gdb and type(gdb.dgChars) == "table" and gdb.dgChars[key]
-    local m = type(R) == "table" and type(R.mates) == "table" and R.mates[name]
-    return type(m) == "table" and m.n or 0
+    local mates = type(R) == "table" and type(R.mates) == "table" and R.mates
+    if not mates then return 0 end
+    local m = mates[name]
+    if type(m) == "table" then return m.n or 0 end
+    -- Deeds keys R.mates by UnitName (first name only on Forever), while M.Units uses full names
+    local want, wantFirst = Key(name), FirstKey(name)
+    if want == "" then return 0 end
+    local best = 0
+    for k, e in pairs(mates) do
+        if type(e) == "table" and (Key(k) == want or (not k:find("[%s%-]") and FirstKey(k) == wantFirst)) then
+            best = math.max(best, e.n or 0)
+        end
+    end
+    return best
 end
 
 ---------------------------------------------------------------------------
@@ -1448,8 +1803,10 @@ local function DuelLine(text)
     end
     local other = IsMe(a) and b or IsMe(b) and a or nil
     if other and Companion(other) then
-        local u = InGroup(other)
-        M.Moment("duel", { name = other, class = u and u.class })
+        local rName, rCls = ResolveName(other)
+        local full = Show(rName or other)
+        local u = InGroup(full)
+        M.Moment("duel", { name = full, class = (u and u.class) or rCls })
     end
 end
 
@@ -1459,7 +1816,10 @@ local function System(text)
     DuelLine(text)
     local p = Pat("ERR_GUILD_JOIN_S", "%s has joined the guild.")
     local who = p and text:match(p)
-    if who and not IsMe(who) then M.Moment("guild", { name = who }) end
+    if who and not IsMe(who) then
+        local rName, rCls = ResolveName(who)
+        M.Moment("guild", { name = Show(rName or who), class = rCls })
+    end
     p = Pat("ERR_AUCTION_SOLD_S", "A buyer has been found for your auction of %s.")
     if p and text:match(p) then First("ah") end
 end
@@ -1659,7 +2019,7 @@ M.Skills = Skills
 -- (100% = 14 yd/s) for FAST_SECS. It's told only if Warpath saw this
 -- character on a slow mount first (60% = 11.2 yd/s, carrot and spurs
 -- included); a first look already fast is marked quietly, as old news.
-M.FAST_SPEED, M.SLOW_SPEED, M.FAST_SECS = 13.5, 9.5, 3
+M.FAST_SPEED, M.SLOW_SPEED, M.FAST_SECS = 13.8, 9.5, 3
 function M.FastMount()
     if not store or store.firsts["do:fastmount"] then return end
     if store.n.slow then
@@ -1674,8 +2034,9 @@ local function RideSpeed()
     local okI, inside = pcall(IsInInstance)
     if okI and inside == true then return nil end
     local cur, run = Get(GetUnitSpeed, "player")
-    cur, run = Num(cur) or 0, Num(run) or 0
-    return math.max(cur, run)
+    run, cur = Num(run), Num(cur)
+    -- Use ground runSpeed (avoids falling/knockback spikes in currentSpeed)
+    return (run and run > 0) and run or cur or 0
 end
 function M.Ride()
     if not store or store.firsts["do:fastmount"] then return end
@@ -1844,6 +2205,7 @@ function M.Mine(t, look)
 
     if X.quiet then
         store.v2 = time()
+        pcall(M.Gear, true)   -- seed already-equipped epics/legendaries/full sets quietly (no upgrade flood)
         -- a seasoned character has won a blue before
         local lv = Num(Get(UnitLevel, "player")) or 1
         if lv >= 30 or (t.runs or 0) >= 5 then store.firsts["do:blue1"] = store.firsts["do:blue1"] or 0 end
@@ -1855,26 +2217,38 @@ function M.Mine(t, look)
     -- what changed since the last look
     local victims = ns.db and type(ns.db.victims) == "table" and ns.db.victims or {}
     local queue = type(B.queue) == "table" and B.queue or {}
-    local now = { matches = #t.matchList, queue = #queue, kos = {}, vic = {} }
+    local matchLast = t.matchList[#t.matchList]
+    local qLast = queue[#queue]
+    local now = { matches = #t.matchList, matchTotal = t.matches or 0, matchLast = matchLast,
+        queue = #queue, qLast = qLast, kos = {}, vic = {} }
     for n, v in pairs(t.kos) do now.kos[n] = v end
     for n, v in pairs(victims) do if Num(v) then now.vic[n] = v end end
     if snap and not look then
         -- battlegrounds in a row
-        if now.matches > snap.matches then
-            local m = t.matchList[#t.matchList]
-            if type(m) == "table" and m.res == "won" then
+        if now.matches > snap.matches or now.matchTotal > (snap.matchTotal or 0) or (matchLast and matchLast ~= snap.matchLast) then
+            if type(matchLast) == "table" and matchLast.res == "won" then
                 local s = Streak(t.matchList, "won")
                 if s == 5 or s == 10 or s == 20 then Did("bgrow", nil, s) end
-            elseif type(m) == "table" and m.res == "lost" then
+            elseif type(matchLast) == "table" and matchLast.res == "lost" then
                 if Streak(t.matchList, "lost") == 8 then Did("bglost8") end
             end
         end
         -- an hour in the queue: the first, then each new longest
-        if now.queue > snap.queue then
-            local w = queue[#queue]
-            if type(w) == "table" and Num(w.w) and w.w >= 3600 and w.w > (store.n.qmax or 0) then
-                store.n.qmax = w.w
-                Did("queue", nil, math.floor(w.w / 60))
+        if now.queue > snap.queue or (qLast and qLast ~= snap.qLast) then
+            local start = 1
+            if snap.qLast then
+                for i = #queue, 1, -1 do
+                    if queue[i] == snap.qLast then start = i + 1 break end
+                end
+            elseif now.queue > snap.queue then
+                start = math.max(1, snap.queue + 1)
+            end
+            for i = start, #queue do
+                local w = queue[i]
+                if type(w) == "table" and Num(w.w) and w.w >= 3600 and w.w > (store.n.qmax or 0) then
+                    store.n.qmax = w.w
+                    Did("queue", nil, math.floor(w.w / 60))
+                end
             end
         end
         -- a grudge 30 days old settled at last
@@ -1899,9 +2273,59 @@ function M.Mine(t, look)
     X.snap = now
 end
 
--- A run that just closed (Deeds' log entry e): your rolls, your loot, the
--- wipes, the clock, the fishing pole.
+-- A run's drops and rolls: evaluated live in M.OnDrop(drop, run) as each roll
+-- finishes, and checked again on run close in M.MyRun(id, d, e) for any unseen
+-- drops (e.g. after a /reload) without double-firing.
 M.CONTESTED = 2   -- Need rolls on a drop (yours included) for it to be contested
+local seenDrops = setmetatable({}, { __mode = "k" })
+local runBlues = {}   -- run.t -> { n = count, b3 = fired blues3 }
+
+local function EvalDrop(drop)
+    if type(drop) ~= "table" or seenDrops[drop] then return false end
+    seenDrops[drop] = true
+    local q = drop.q or 0
+    local mine, kind = tonumber(drop.roll), drop.kind
+    if mine and (kind == "need" or kind == "greed") then
+        local needs = 0
+        for _, s in ipairs(type(drop.all) == "table" and drop.all or {}) do
+            local _, _, _, k = strsplit(";", tostring(s))
+            if k == "need" then needs = needs + 1 end
+        end
+        local contested = kind == "need" and needs >= M.CONTESTED
+        local won = drop.me and true or false
+        if kind == "need" and mine == 100 then Did("need100") end
+        if kind == "need" and mine == 99 and not won then Did("roll99") end
+        if kind == "greed" and mine == 100 then Did("greed100") end
+        if contested and q >= 3 then
+            if mine == 1 then Did("roll1") end
+            if won and mine <= 5 then Did("lowwin", nil, mine) end
+        end
+        -- any loot roll, Need or Greed (Gemini 05:29Z: blue+ Need only was near unreachable)
+        if store.n.lastRoll == mine then Did("twice", nil, mine) end
+        store.n.lastRoll = mine
+        if won then store.n.lost = 0 else
+            store.n.lost = (store.n.lost or 0) + 1
+            if store.n.lost == 10 then Did("lost10") end
+        end
+    end
+    return drop.me and q >= 3 and true or false
+end
+
+function M.OnDrop(drop, run)
+    if not (store and type(drop) == "table") then return end
+    if EvalDrop(drop) then
+        Once("blue1")
+        local rt = type(run) == "table" and run.t or 0
+        local st = runBlues[rt] or { n = 0, b3 = false }
+        st.n = st.n + 1
+        if st.n >= 3 and not st.b3 then
+            st.b3 = true
+            Did("blues3")
+        end
+        runBlues[rt] = st
+    end
+end
+
 function M.MyRun(id, d, e)
     if not (store and type(e) == "table") then return end
     local name = Clean(d.name or "the dungeon")
@@ -1926,48 +2350,33 @@ function M.MyRun(id, d, e)
         store.n.best[id] = math.min(prev or e.len, e.len)
         clr[id] = clr[id] + 1
     end
-    -- rolls, in the order they came
+    -- rolls, in the order they came (drops already evaluated live are skipped)
+    local rt = e.t or 0
+    local st = runBlues[rt]
+    runBlues[rt] = nil
     local blues = 0
     for _, drop in ipairs(type(e.drops) == "table" and e.drops or {}) do
-        local q = drop.q or 0
-        local mine, kind = tonumber(drop.roll), drop.kind
-        if mine and (kind == "need" or kind == "greed") then
-            local needs = 0
-            for _, s in ipairs(type(drop.all) == "table" and drop.all or {}) do
-                local _, _, _, k = strsplit(";", tostring(s))
-                if k == "need" then needs = needs + 1 end
-            end
-            local contested = kind == "need" and needs >= M.CONTESTED
-            local won = drop.me and true or false
-            if kind == "need" and mine == 100 then Did("need100") end
-            if kind == "need" and mine == 99 and not won then Did("roll99") end
-            if kind == "greed" and mine == 100 then Did("greed100") end
-            if contested and q >= 3 then
-                if mine == 1 then Did("roll1") end
-                if won and mine <= 5 then Did("lowwin", nil, mine) end
-            end
-            -- any loot roll, Need or Greed (Gemini 05:29Z: blue+ Need only was near unreachable)
-            if store.n.lastRoll == mine then Did("twice", nil, mine) end
-            store.n.lastRoll = mine
-            if won then store.n.lost = 0 else
-                store.n.lost = (store.n.lost or 0) + 1
-                if store.n.lost == 10 then Did("lost10") end
-            end
+        if seenDrops[drop] then
+            if type(drop) == "table" and drop.me and (drop.q or 0) >= 3 then blues = blues + 1 end
+        elseif EvalDrop(drop) then
+            blues = blues + 1
         end
-        if drop.me and q >= 3 then blues = blues + 1 end
     end
+    if st and st.n > blues then blues = st.n end
     if blues > 0 then Once("blue1") end
-    if blues >= 3 then Did("blues3") end
+    if blues >= 3 and not (st and st.b3) then Did("blues3") end
     if blues == 0 then
         if Count("dry") == 10 then Did("dry") end
     else
         store.n.dry = 0
     end
-    -- the main hand when the run ended
-    local link = Str(Get(GetInventoryItemLink, "player", 16))
-    if link then
-        local _, _, _, _, _, classID, subID = ItemInstant(link)
-        if classID == 2 and subID == 20 then Did("pole") end
+    -- the main hand when a cleared run ended
+    if e.clear then
+        local link = Str(Get(GetInventoryItemLink, "player", 16))
+        if link then
+            local _, _, _, _, _, classID, subID = ItemInstant(link)
+            if classID == 2 and subID == 20 then Did("pole") end
+        end
     end
 end
 
@@ -1976,22 +2385,36 @@ end
 M.SET_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }
 M.ARMOUR = { 1, 3, 5, 6, 7, 8, 9, 10 }
 M.RAGS_MIN = 5
-function M.Gear()
+function M.Gear(quiet)
     if not store then return end
-    local low = 9
+    local low, high = 9, 0
     for _, slot in ipairs(M.SET_SLOTS) do
         local q = Num(Get(GetInventoryItemQuality, "player", slot))
+        if q and q > high then high = q end
         if not q and slot == 17 then
             local link = Str(Get(GetInventoryItemLink, "player", 16))
             local loc = link and select(4, ItemInstant(link))
             q = loc == "INVTYPE_2HWEAPON" and low or nil
         end
-        if not q then low = 0 break end
-        low = math.min(low, q)
+        if not q then low = 0 else low = math.min(low, q) end
     end
-    if low >= 2 then Once("fullset", "green") end
-    if low >= 3 then Once("fullset", "blue") end
-    if low >= 4 then Once("fullset", "epic") end
+    if quiet or X.quiet then
+        if high >= 4 and not store.firsts.epic then store.firsts.epic = 0 end
+        if high >= 5 and not store.firsts["do:legend"] then store.firsts["do:legend"] = 0 end
+        if low >= 2 and not store.firsts["do:fullset:green"] then store.firsts["do:fullset:green"] = 0 end
+        if low >= 3 and not store.firsts["do:fullset:blue"] then store.firsts["do:fullset:blue"] = 0 end
+        if low >= 4 and not store.firsts["do:fullset:epic"] then store.firsts["do:fullset:epic"] = 0 end
+        return
+    end
+    -- Only fire the highest newly-reached set tier (mark lower tiers quietly
+    -- so equipping a missing slot never burns all 3 hourly notes at once).
+    local top
+    if low >= 4 and not store.firsts["do:fullset:epic"] then top = "epic"
+    elseif low >= 3 and not store.firsts["do:fullset:blue"] then top = "blue"
+    elseif low >= 2 and not store.firsts["do:fullset:green"] then top = "green" end
+    if low >= 2 and top ~= "green" and not store.firsts["do:fullset:green"] then store.firsts["do:fullset:green"] = time() end
+    if low >= 3 and top ~= "blue" and not store.firsts["do:fullset:blue"] then store.firsts["do:fullset:blue"] = time() end
+    if top then Once("fullset", top) end
 end
 function M.Rags()
     if not store then return end
@@ -2048,8 +2471,10 @@ local events = {
         local okI, inside = pcall(IsInInstance)
         if S.inInstance or (okI and inside == true) then rez = nil return end
         if name and Companion(name) then
-            local u = InGroup(name)
-            rez = { who = { name = name, class = u and u.class }, at = GetTime() }
+            local rName, rCls = ResolveName(name)
+            local full = Show(rName or name)
+            local u = InGroup(full)
+            rez = { who = { name = full, class = (u and u.class) or rCls }, at = GetTime() }
         end
     end,
     PLAYER_ALIVE = function()
@@ -2061,10 +2486,17 @@ local events = {
         if fell and GetTime() - fell.at < 120 then fell.up = true end
     end,
     PLAYER_DEAD = function()
-        -- fell together: a companion in your group died within the last ten seconds, or is dead now
+        -- fell together: only outside instances, and only a nearby Warpath companion
+        if S.inInstance then fell = nil return end
         for _, p in ipairs(Units()) do
-            if Get(UnitIsDeadOrGhost, p.unit) then fell = { who = p, at = GetTime() } return end
+            if M.HasWarpath(p.name) and Get(UnitIsDeadOrGhost, p.unit) and (Get(UnitIsVisible, p.unit) ~= false) then
+                fell = { who = p, at = GetTime() }
+                return
+            end
         end
+    end,
+    GROUP_ROSTER_UPDATE = function()
+        pcall(M.PingGroup)
     end,
     PLAYER_UPDATE_RESTING = function()
         -- once a session, and only after a run or a battleground
@@ -2160,6 +2592,19 @@ Also("PLAYER_EQUIPMENT_CHANGED", function(slot)
     if q and q >= 5 then Once("legend") end
     X.gearDue = GetTime() + 2
 end)
+local function LinkQuality(link)
+    local iq = tonumber(link:match("|cnIQ(%d)"))
+    if iq then return iq end
+    local c = link:lower()
+    if c:find("|cffff8000", 1, true) then return 5 end
+    if c:find("|cffa335ee", 1, true) then return 4 end
+    local id = tonumber(link:match("item:(%d+)"))
+    if id and C_Item and C_Item.GetItemQualityByID then
+        local q = Num(Get(C_Item.GetItemQualityByID, id))
+        if q then return q end
+    end
+    return nil
+end
 Also("CHAT_MSG_LOOT", function(text)
     text = Str(text)
     if not text then return end
@@ -2167,9 +2612,9 @@ Also("CHAT_MSG_LOOT", function(text)
     local p2 = Pat("LOOT_ITEM_SELF_MULTIPLE", "You receive loot: %sx%d.")
     local link = (p and text:match(p)) or (p2 and text:match(p2))
     if not link then return end
-    local c = link:lower()
-    if c:find("|cffff8000", 1, true) then Once("legend")
-    elseif c:find("|cffa335ee", 1, true) and not S.inInstance then Did("wepic") end
+    local q = LinkQuality(link)
+    if q and q >= 5 then Once("legend")
+    elseif q == 4 and not S.inInstance and IsEquippable(link) then Did("wepic") end
     M.ScanSoon()
 end)
 Also("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spell)
@@ -2270,7 +2715,7 @@ end
 
 -- At login: when Warpath first saw you, money, and a long time away.
 M.AWAY = 30 * 86400
-M.BACK_WAIT = 30   -- seconds after login, so the guild channel is up
+M.AWAY_WAIT = 30   -- seconds after login, so the guild channel is up
 function M.Bound()
     if not store then return end
     X.born, X.money, X.peak, X.snap, X.sess = Born(), nil, nil, nil, 0
@@ -2278,7 +2723,7 @@ function M.Bound()
     pcall(M.Money)
     local last = Num(store.n.seen)
     if last and time() - last >= M.AWAY then
-        X.back = { at = GetTime() + M.BACK_WAIT, days = math.floor((time() - last) / 86400) }
+        X.back = { at = GetTime() + M.AWAY_WAIT, days = math.floor((time() - last) / 86400) }
     end
     store.n.seen = time()
 end
@@ -2297,10 +2742,14 @@ end
 function M.TheyKilled(sender, victim)
     if not (killer and Str(victim) and Str(sender)) or IsMe(sender) then return end
     if GetTime() - killer.at > M.AVENGE_SECS then killer = nil return end
-    if Key(victim) == Key(killer.name) and Companion(sender) then
+    local match = Key(victim) == Key(killer.name)
+        or (not victim:find("[%s%-]") and FirstKey(victim) == FirstKey(killer.name))
+    if match and Companion(sender) then
         killer = nil
-        local u = InGroup(sender)
-        M.Moment("avenged", { name = sender, class = u and u.class })
+        local rName, rCls = ResolveName(sender)
+        local full = Show(rName or sender)
+        local u = InGroup(full)
+        M.Moment("avenged", { name = full, class = (u and u.class) or rCls })
     end
 end
 
@@ -2328,14 +2777,24 @@ end
 function M.EmoteSlash() return "/" .. M.EmoteToken():lower() end
 
 M.raising = false
--- The companion a /toast is aimed at: the name typed, else your target
+-- The Warpath 3.10+ companion a /toast or /drink is aimed at: the name typed,
+-- else your player target. Returns nil for non-Warpath targets so the game's
+-- emote still plays without sending dead whispers or faking mug history.
 local function Aimed(name)
-    local target = Str(name) or Str(Get(UnitName, "target"))
-    if not target or not Get(UnitIsPlayer, "target") and not name then return nil end
-    if not Companion(target) then return nil end
-    local u = InGroup(target)
-    local _, class = Get(UnitClass, "target")
-    return { name = Show((u and u.name) or (ns.FullName and ns.FullName("target")) or target), class = (u and u.class) or Str(class) }
+    local isTgtPlayer = Get(UnitIsPlayer, "target") and true or false
+    local tFull = isTgtPlayer and ns.FullName and Str(ns.FullName("target")) or nil
+    local tName = Str(Get(UnitName, "target"))
+    local raw = Str(name) or tFull or tName
+    if not raw or (not name and not isTgtPlayer) then return nil end
+    local rName, rCls = ResolveName(raw)
+    local full = Show(rName or raw)
+    if not Str(full) or IsMe(full) or not Companion(full) or not M.HasWarpath(full) then return nil end
+    local u = InGroup(full)
+    local tDisp = Show(tFull or tName)
+    local isTgt = isTgtPlayer and tDisp and Key(tDisp) == Key(full)
+    local _, class = nil, nil
+    if isTgt then _, class = Get(UnitClass, "target") end
+    return { name = (u and u.name) or full, class = (u and u.class) or Str(class) or rCls }
 end
 -- Joe 01:05Z Dec 20: "/drink and all synonyms that have valid emotes":
 -- any slash word the client routes to these tokens (/drink, /shindig...)
@@ -2385,7 +2844,11 @@ end
 -- (how Forever spells a name for an emote is a probe question).
 function M.Emote(who)
     M.raising = true
-    local okT = Str(Get(UnitName, "target")) and Key(Get(UnitName, "target")) == Key(who.name)
+    local isPlayer = Get(UnitIsPlayer, "target")
+    local tFull = isPlayer and ns.FullName and Str(ns.FullName("target")) or nil
+    local tName = isPlayer and Str(Get(UnitName, "target")) or nil
+    local tDisp = Show(tFull or tName)
+    local okT = isPlayer and tDisp and who and Str(who.name) and Key(tDisp) == Key(who.name)
     if DoEmote then
         local t = M.EmoteToken()
         if okT then pcall(DoEmote, t) else pcall(DoEmote, t, who.name) end
@@ -2426,14 +2889,15 @@ function M.Welcome()
     return w
 end
 
--- allies online outside your group and guild (with ally sharing on): { p, name }
+-- allies online outside your group (and outside guild when guild sharing is on): { p, name }
 function M.WelcomeAllies()
     local out = {}
     if not (cfg and cfg.allyShare ~= false and ns.Allies and ns.Allies.List and ns.AlliesSync and ns.AlliesSync.Mug) then return out end
+    local guildOn = cfg.share and Get(IsInGuild) and true or false
     for _, p in ipairs(ns.Allies.List()) do
         if p.st == "ok" and p.key then
             for _, c in pairs(p.chars or {}) do
-                if Str(c.n) and ns.Allies.Online(c.n) and not InGroup(c.n) and not Guildmate(c.n) then out[#out + 1] = { p = p, name = c.n } end
+                if Str(c.n) and ns.Allies.Online(c.n) and not InGroup(c.n) and not (guildOn and Guildmate(c.n)) then out[#out + 1] = { p = p, name = c.n } end
             end
         end
     end
@@ -2468,7 +2932,8 @@ function M.WelcomeTick()
     local W = ns.Wire
     if not (W and W.Send) then return end
     local body = ("M|n|do:%s|%s|%s|0||"):format(w.kind == "joined" and "joined" or "welcome", Fields(w.by), MyClass())
-    if Get(IsInGroup) then W.Send(C.PROTO .. "|" .. body, Get(IsInRaid) and "RAID" or "PARTY", nil, W.NORMAL, nil, "MN") end
+    local gch = GroupChannel()
+    if gch then W.Send(C.PROTO .. "|" .. body, gch, nil, W.NORMAL, nil, "MN") end
     if cfg.share and Get(IsInGuild) then W.Send(C.PROTO .. "|" .. body, "GUILD", nil, W.NORMAL, nil, "MN") end
     for _, c in ipairs(M.WelcomeAllies()) do ns.AlliesSync.Mug(c.p, c.name, body) end
     wel.sent, wel.on, w.n, w.last = now, on, (w.n or 0) + 1, time()
@@ -2527,7 +2992,9 @@ local function Tick()
     if sinceScan >= M.SCAN then sinceScan = 0 pcall(Scan) end
     if fell and fell.up then
         local p = fell.who
-        if p and not Get(UnitIsDeadOrGhost, p.unit) then M.Moment("fell", p) fell = nil end
+        local cur = p and InGroup(p.name)
+        if cur and not Get(UnitIsDeadOrGhost, cur.unit) then M.Moment("fell", cur) fell = nil
+        elseif not cur then fell = nil end
     end
     if fell and GetTime() - fell.at > 300 then fell = nil end
     -- first flight, first ride, first time in a capital
@@ -2544,23 +3011,108 @@ local function Tick()
     pcall(M.MineTick, dt)
     pcall(M.StreakTick)
     pcall(M.HeldTick)
+    pcall(M.PingGroup)
+end
+
+-- One-time quiet migration from pre-3.10.3 first-name keys to full-name keys
+-- and quiet seeding of already-equipped gear so upgrading never causes a
+-- backlog flood of level-60, epic, fullset, or welcome mugs.
+local function MigrateV3()
+    if not store or store.v3 then return end
+    local oldToFull = {}
+    local migratedPairs = {}
+    for k, p in pairs(store.pairs) do
+        if type(p) == "table" then
+            local nk = (Str(p.n) and Key(p.n) ~= "") and Key(p.n) or k
+            if nk ~= k then oldToFull[k] = (oldToFull[k] == nil) and nk or false end
+            local dst = migratedPairs[nk]
+            if not dst then
+                migratedPairs[nk] = p
+            else
+                dst.g = (dst.g or 0) + (p.g or 0)
+                dst.r = (dst.r or 0) + (p.r or 0)
+                dst.h = math.max(dst.h or 0, p.h or 0)
+                dst.f = math.min(dst.f or math.huge, p.f or math.huge)
+                if dst.f == math.huge then dst.f = nil end
+                dst.l = math.max(dst.l or 0, p.l or 0)
+                if dst.l == 0 then dst.l = nil end
+                dst.c = dst.c or p.c
+                dst.y = dst.y or p.y
+                dst.mo = dst.mo or p.mo
+                if Str(p.n) and p.n:find(" ", 1, true) then dst.n = Show(p.n) end
+            end
+        end
+    end
+    store.pairs = migratedPairs
+    -- Migrate unambiguous lv keys to full-name keys (retaining old keys only if unresolved)
+    local migratedLv = {}
+    for k, lv in pairs(store.lv) do
+        local mapped = oldToFull[k]
+        local nk = (type(mapped) == "string" and mapped ~= "") and mapped or k
+        migratedLv[nk] = math.max(migratedLv[nk] or 0, tonumber(lv) or 0)
+    end
+    store.lv = migratedLv
+    -- Copy already-welcomed accounts into account-wide WarpathGlobal.mugWelc
+    local g = ns.gdb
+    if type(g) == "table" then
+        g.mugWelc = type(g.mugWelc) == "table" and g.mugWelc or {}
+        for k, t in pairs(store.firsts) do
+            local wk = type(k) == "string" and k:match("^welc:(.+)$")
+            if wk then
+                local mapped = oldToFull[wk]
+                local nk = (type(mapped) == "string" and mapped ~= "") and mapped or wk
+                g.mugWelc[nk] = g.mugWelc[nk] or t
+            end
+        end
+    end
+    -- Retire ambiguous first-name-only db.mugs.wp entries (e.g. "the"); live
+    -- Warpath 3.10+ peers repopulate WarpathGlobal.mugPeers cleanly.
+    store.wp = {}
+    -- Quietly seed gear already worn so level 60s never flood epics / fullset
+    pcall(M.Gear, true)
+    store.v3 = time()
+end
+
+-- Seed everyone already in your party/raid at login or /reload so joining a
+-- session already grouped never floods "joins you", reunions, or level-60 offers.
+local function SeedGroup()
+    if not store then return end
+    for _, p in ipairs(Units()) do
+        metToday[p.key] = true
+        local lv = Num(Get(UnitLevel, p.unit))
+        if lv and lv >= 10 then
+            session.lv[p.key] = math.max(session.lv[p.key] or 0, lv)
+            if (store.lv[p.key] or 0) < lv then store.lv[p.key] = lv end
+        end
+    end
 end
 
 ns.OnBind(function()
     db, cfg = ns.db, ns.cfg
     local ok, m = pcall(Store)
     store = ok and m or nil
+    -- Wait for PLAYER_LOGIN (when ns.myName / ns.myFull exist) before running
+    -- migrations, seeding, scans, or the 1 s ticker. ADDON_LOADED calls Rebind
+    -- before player identity, money, or level are ready.
+    if not (store and (ns.myName or ns.myFull)) then return end
     seen, lastTick, sinceScan = nil, nil, 0
+    pcall(MigrateV3)
     -- who you were last with, before this session's ticks move it on
     lastSeen = {}
     local life = db and db.life
     if type(life) == "table" and type(life.mates) == "table" and ns.Life and ns.Life.UnpackMate then
         for name, s in pairs(life.mates) do
             local mm = ns.Life.UnpackMate(s)
-            if mm and mm.l and mm.l > 0 then lastSeen[Key(name)] = mm.l end
+            if mm and mm.l and mm.l > 0 then
+                local r = ResolveName(name)
+                if r and r:find(" ", 1, true) then lastSeen[Key(r)] = math.max(lastSeen[Key(r)] or 0, mm.l) end
+            end
         end
     end
-    if store then pcall(SyncGlobal) pcall(M.Bound) pcall(Scan) end
+    pcall(SeedGroup)
+    pcall(SyncGlobal)
+    pcall(M.Bound)
+    pcall(Scan)
     Hook()
     if not ticking and C_Timer and C_Timer.NewTicker then
         ticking = true
@@ -2574,6 +3126,8 @@ function M.Reset()
     M.session = session
     waiting, groupT, metToday, hks, heard = {}, {}, {}, {}, {}
     arriveQ, flushToken, scanDue = {}, flushToken + 1, nil
+    rosterHeld, oldPeers = {}, {}
+    pingAt, pingReplyAt, pingSig = -1e9, -1e9, nil
     seen, rez, fell, killer, allySeen = nil, nil, nil, nil, nil
     M.ResetCap()
     for i = #outbox, 1, -1 do outbox[i] = nil end
@@ -2581,5 +3135,6 @@ function M.Reset()
     for k in pairs(X) do X[k] = nil end
     for k in pairs(wel) do wel[k] = nil end
     for k in pairs(held) do held[k] = nil end
+    for k in pairs(runBlues) do runBlues[k] = nil end
     X.quiet, X.actN = false, -1
 end

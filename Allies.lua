@@ -306,9 +306,9 @@ A.Lockdown = Lockdown
 
 -- Whisper one message to a name, exactly "First Last". Nothing inside an
 -- instance (unless allowInside, used for ally mugs) or during chat lockdown
--- (dropped, counted); live goes before catch-up, both behind every guild message.
+-- (except live ally mugs AM, which queue and retry via Wire.Pump).
 local function Whisper(name, msg, bulk, tag, allowInside)
-    if not On() or (S.inInstance and not allowInside) or Lockdown() then stats.dropped = stats.dropped + 1 return false end
+    if not On() or (S.inInstance and not allowInside) or (tag ~= "AM" and Lockdown()) then stats.dropped = stats.dropped + 1 return false end
     local W = ns.Wire
     return W.Send(msg, "WHISPER", name, W.ALLY, nil, tag or (bulk and "AB" or "AJ"))
 end
@@ -609,7 +609,16 @@ function A.OnMessage(text, sender)
     if text:sub(3, 3) == "W" then
         local proof = text:match("^%d|W|(%w+)|")
         local p = ByProof(proof, sender)
-        if not (p and p.chars[Key(sender)]) then stats.dropped = stats.dropped + 1 return end
+        if not p then stats.dropped = stats.dropped + 1 return end
+        if not p.chars[Key(sender)] then
+            -- Proven by pair key: allow live ally mugs from un-greeted alts / inside instances
+            if text:match("^%d|W|%w+|M|") then
+                Note(p, sender)
+            else
+                stats.dropped = stats.dropped + 1
+                return
+            end
+        end
         Heard(sender)
         if ns.AlliesSync then ns.AlliesSync.OnMessage(text, sender, p) end
         return
@@ -618,9 +627,15 @@ function A.OnMessage(text, sender)
     if #f > 12 then stats.dropped = stats.dropped + 1 return end
     for _, v in ipairs(f) do if #v > 40 then stats.dropped = stats.dropped + 1 return end end
     local op = f[3]
-    if op == "R" then OnRequest(sender, f)
-    elseif op == "A" then OnKey(sender, f)
-    elseif op == "G" or op == "g" then OnGreeting(sender, f, op == "g")
+    if op == "R" then
+        if ns.Mugs and ns.Mugs.Heard then pcall(ns.Mugs.Heard, sender, f[4] or "") end
+        OnRequest(sender, f)
+    elseif op == "A" then
+        if ns.Mugs and ns.Mugs.Heard then pcall(ns.Mugs.Heard, sender, f[5] or "") end
+        OnKey(sender, f)
+    elseif op == "G" or op == "g" then
+        if ns.Mugs and ns.Mugs.Heard then pcall(ns.Mugs.Heard, sender, f[5] or "") end
+        OnGreeting(sender, f, op == "g")
     else stats.dropped = stats.dropped + 1 end
 end
 

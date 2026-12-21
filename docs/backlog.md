@@ -32,7 +32,7 @@ Last checked against branches, worktrees and design docs: **2026-12-20**. **3.10
 
 | Item | State | Where |
 |---|---|---|
-| `3.10.3` prep & bugfixes | **building.** Probes stripped (`BgProbe`, `DeedProbe`, `MendProbe`), CI `test.yml` switched to `run_full.py`, `docs/visual-language.md` and `docs/backlog.md` synced. Queued next: HUD title `"Warpath"` → `"War table"`, `"Cheers!"` mug reply silent, HUD/Mugs polish from Joe's review of silent mug GIFs. | branch `release-3.10.3` |
+| `3.10.3` HUD & MUG revamp + Loot Roll Tracker | **ready for release.** Built and verified through `3.10.3-test8` (HUD & MUG revamp, Dungeon/Raid overlays, native Loot Roll Tracker `HudRolls.lua`, combat-safe loot & boss-name fixes, probes stripped). Release notes, `NEW_IN`, and version bump to `3.10.3` complete; awaiting final full test run and tag. | branch `release-3.10.3`, `docs/design/hud-and-mugs-revamp.md` |
 
 ---
 

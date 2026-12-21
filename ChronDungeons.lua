@@ -147,7 +147,10 @@ local function Early(id, d, r)
     if rl.robbery and ItemID(rl.robbery.item) ~= ItemID(rl.best and rl.best.item) then Won(rl.robbery) end
     for id, e in pairs(r.loot or {}) do
         if type(e) == "table" and not got[id] and In(e.t) and (not e.dg or e.dg == id) then
-            local link = GetItemInfo and select(2, GetItemInfo(id)) or nil
+            local gii = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+            local ok, link
+            if gii then ok, _, link = pcall(gii, id) end
+            if not ok or type(link) ~= "string" then link = nil end
             run.drops[#run.drops + 1] = { item = link or ("item:" .. id), q = Q(link), me = true, roll = e.roll, kind = e.kind,
                 wroll = e.roll, wkind = e.kind, t = e.t, early = true }
         end

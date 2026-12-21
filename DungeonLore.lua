@@ -14,9 +14,37 @@ local ADDON, ns = ...
 local DL = {}
 ns.DungeonLore = DL
 
+-- Known boss name spelling variants sent by WoW Forever ENCOUNTER_END.
+local BOSS_ALIAS = {
+    ["ras frostwhisperer"] = "ras frostwhisper",
+}
+
+-- Normalize and match boss names when ENCOUNTER_END sends a shortened title
+-- (e.g. Forever sends "Kirtonos" for "Kirtonos the Herald") or variant spelling.
+local function NormBoss(s)
+    if type(s) ~= "string" then return "" end
+    local n = s:lower():gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " ")
+    return BOSS_ALIAS[n] or n
+end
+
+local function SameBoss(a, b)
+    local na, nb = NormBoss(a), NormBoss(b)
+    if na == "" or nb == "" then return false end
+    if na == nb then return true end
+    local short, long = na, nb
+    if #na > #nb then short, long = nb, na end
+    if #short < 4 then return false end
+    local sep = long:sub(#short + 1, #short + 1)
+    return long:sub(1, #short) == short and (sep == " " or sep == "," or sep == ":")
+end
+DL.SameBoss = SameBoss
+
 -- run: { t, len, bosses = { { name, t, dur } }, deaths, wipes }
 local function Has(run, name)
-    for _, b in ipairs(run.bosses) do if b.name == name then return b end end
+    for _, b in ipairs(run.bosses or {}) do
+        local bn = type(b) == "table" and b.name or b
+        if SameBoss(bn, name) then return type(b) == "table" and b or { name = bn } end
+    end
 end
 local function All(run, list)
     for _, n in ipairs(list) do if not Has(run, n) then return false end end
@@ -34,7 +62,15 @@ end
 local function Ever(rec, id, list)
     local d = rec.dg[id]
     if not d then return false end
-    for _, n in ipairs(list) do if not (d.bosses[n] and d.bosses[n] > 0) then return false end end
+    for _, n in ipairs(list) do
+        local found = (d.bosses[n] and d.bosses[n] > 0)
+        if not found then
+            for b, cnt in pairs(d.bosses or {}) do
+                if cnt > 0 and SameBoss(b, n) then found = true break end
+            end
+        end
+        if not found then return false end
+    end
     return true
 end
 local function Kill(name) return function(run) return Has(run, name) ~= nil end end
@@ -243,6 +279,51 @@ local WINGS = {
 }
 for id, w in pairs(WINGS) do if DL.BY[id] then DL.BY[id].wings = w end end
 
+local WING_NAMES = {
+    [189] = { "Graveyard", "Library", "Armory", "Cathedral" },
+    [429] = { "East", "West", "North" },
+    [229] = { "Lower", "Upper" },
+    [329] = { "Live", "Undead" },
+}
+for id, wn in pairs(WING_NAMES) do if DL.BY[id] then DL.BY[id].wingNames = wn end end
+
+-- Resolve a raw ENCOUNTER_START/END boss name to the dungeon's canonical boss
+-- name (e.g. "Kirtonos" -> "Kirtonos the Herald"). Returns raw unchanged if no match.
+function DL.CanonicalBoss(id, dgName, raw)
+    if type(raw) ~= "string" or raw == "" then return raw end
+    local info = DL.Adopt(id, dgName)
+    if not info then return raw end
+    for _, list in ipairs({ info.bosses, info.extra }) do
+        if list then
+            for _, b in ipairs(list) do if b == raw then return b end end
+            for _, b in ipairs(list) do if SameBoss(b, raw) then return b end end
+        end
+    end
+    return raw
+end
+
+-- For multi-wing dungeons, identify which wing the party is actively clearing
+-- once at least one boss from a single wing has died.
+function DL.ActiveWing(id, dgName, bosses)
+    local info = DL.Adopt(id, dgName)
+    if not (info and info.wings and bosses and #bosses > 0) then return nil end
+    local hit = {}
+    for _, b in ipairs(bosses) do
+        local bn = type(b) == "table" and b.name or b
+        for wi, w in ipairs(info.wings) do
+            for _, wb in ipairs(w) do
+                if SameBoss(bn, wb) then hit[wi] = true break end
+            end
+        end
+    end
+    local idx, count = nil, 0
+    for wi in pairs(hit) do idx, count = wi, count + 1 end
+    if count == 1 and idx then
+        return info.wings[idx], info.wingNames and info.wingNames[idx] or ("Wing " .. idx), idx
+    end
+    return nil
+end
+
 -- Where a run ends (3.10 run clock, Deeds.lua): the boss whose death makes
 -- it a clear. A dungeon run a wing at a time ends at any wing's last boss.
 -- ON: an end that often leads on to the rest (Stratholme's live side, then
@@ -275,7 +356,7 @@ function DL.IsEnd(id, name, boss)
     local ends = info.ends or (info.bosses and #info.bosses > 0 and { info.bosses[#info.bosses] }) or nil
     if not ends then return true, false end
     for _, b in ipairs(ends) do
-        if b == boss then return true, (info.on and info.on[boss]) and true or false end
+        if SameBoss(b, boss) then return true, (info.on and info.on[b]) and true or false end
     end
     return false, false
 end
@@ -343,6 +424,74 @@ function DL.Feats(id)
     return out
 end
 
+-- Live feat status for the active dungeon run (for HudInstance tooltips).
+-- Returns list of { key, name, state = "done"|"progress"|"timed"|"failed", text }.
+local FEAT_SETS = {
+    fanglords = { "Lady Anacondra", "Lord Cobrahn", "Lord Pythas", "Lord Serpentis" },
+    whitemane = { "Scarlet Commander Mograine", "High Inquisitor Whitemane" },
+    bar = { "Hurley Blackbreath", "Ribbly Screwspigot", "Plugger Spazzring" },
+    barov = { "Jandice Barov", "Lord Alexei Barov", "Lady Illucia Barov" },
+    faculty = { "Instructor Malicia", "Doctor Theolen Krastinov", "Lorekeeper Polkelt", "The Ravenian" },
+    city = { "Balnazzar", "Baron Rivendare" },
+    loosemagic = { "Arcane Anomaly", "Mana Elemental", "Mana Devourer" },
+}
+local FEAT_TIMED = {
+    ysida = { secs = 2700, boss = "Baron Rivendare" },
+    emperor60 = { secs = 3600, boss = "Emperor Dagran Thaurissan" },
+}
+local TRIBUTE_GUARDS = { "Guard Mol'dar", "Stomper Kreeg", "Guard Fengus", "Guard Slip'kik", "Captain Kromcrush" }
+
+function DL.FeatProgress(id, dgName, live)
+    local info = DL.Adopt(id, dgName)
+    if not (info and live) then return {} end
+    local r = { t = live.t, len = live.elapsed or 0, deaths = live.deaths or 0, wipes = live.wipes or 0, bosses = live.bosses or {} }
+    local out = {}
+    for _, f in ipairs(DL.Feats(id)) do
+        if f.test and not f.career then
+            local ok, done = pcall(f.test, r, info)
+            if ok and done then
+                out[#out + 1] = { key = f.key, name = f.name, state = "done", text = "Done" }
+            elseif f.key == "untouched" then
+                if (r.deaths or 0) > 0 then
+                    out[#out + 1] = { key = f.key, name = f.name, state = "failed", text = "Died" }
+                else
+                    out[#out + 1] = { key = f.key, name = f.name, state = "progress", text = "0 deaths" }
+                end
+            elseif f.key == "sweep" then
+                local w = DL.ActiveWing(id, dgName, r.bosses)
+                local list = w or info.bosses or {}
+                local got = 0
+                for _, bn in ipairs(list) do if Has(r, bn) then got = got + 1 end end
+                if #list > 0 then
+                    out[#out + 1] = { key = f.key, name = f.name, state = "progress", text = ("%d/%d"):format(got, #list) }
+                end
+            elseif f.key == "tribute" then
+                local deadGuard = false
+                for _, g in ipairs(TRIBUTE_GUARDS) do if Has(r, g) then deadGuard = true break end end
+                out[#out + 1] = { key = f.key, name = f.name, state = deadGuard and "failed" or "progress",
+                    text = deadGuard and "Guard slain" or "Guards alive" }
+            elseif FEAT_TIMED[f.key] then
+                local tm = FEAT_TIMED[f.key]
+                local left = tm.secs - math.max(0, time() - (live.t or time()))
+                if left > 0 then
+                    out[#out + 1] = { key = f.key, name = f.name, state = "timed", left = left,
+                        text = ("%d:%02d left"):format(math.floor(left / 60), left % 60) }
+                else
+                    out[#out + 1] = { key = f.key, name = f.name, state = "failed", text = "Expired" }
+                end
+            elseif FEAT_SETS[f.key] then
+                local set = FEAT_SETS[f.key]
+                local got = 0
+                for _, bn in ipairs(set) do if Has(r, bn) then got = got + 1 end end
+                out[#out + 1] = { key = f.key, name = f.name, state = "progress", text = ("%d/%d"):format(got, #set) }
+            else
+                out[#out + 1] = { key = f.key, name = f.name, state = "progress", text = f.short or "In progress" }
+            end
+        end
+    end
+    return out
+end
+
 -- The feats one finished run earned (keys), for Deeds.lua.
 -- run.bosses here: { { name, t, dur } } or plain names.
 function DL.Earned(id, run, d)
@@ -354,6 +503,74 @@ function DL.Earned(id, run, d)
         if f.test then
             local ok, yes = pcall(f.test, r, info)
             if ok and yes then out[#out + 1] = f.key end
+        end
+    end
+    return out
+end
+
+-- Live feat status for the active dungeon run (for HudInstance tooltips).
+-- Returns list of { key, name, state = "done"|"progress"|"timed"|"failed", text }.
+local FEAT_SETS = {
+    fanglords = { "Lady Anacondra", "Lord Cobrahn", "Lord Pythas", "Lord Serpentis" },
+    whitemane = { "Scarlet Commander Mograine", "High Inquisitor Whitemane" },
+    bar = { "Hurley Blackbreath", "Ribbly Screwspigot", "Plugger Spazzring" },
+    barov = { "Jandice Barov", "Lord Alexei Barov", "Lady Illucia Barov" },
+    faculty = { "Instructor Malicia", "Doctor Theolen Krastinov", "Lorekeeper Polkelt", "The Ravenian" },
+    city = { "Balnazzar", "Baron Rivendare" },
+    loosemagic = { "Arcane Anomaly", "Mana Elemental", "Mana Devourer" },
+}
+local FEAT_TIMED = {
+    ysida = { secs = 2700, boss = "Baron Rivendare" },
+    emperor60 = { secs = 3600, boss = "Emperor Dagran Thaurissan" },
+}
+local TRIBUTE_GUARDS = { "Guard Mol'dar", "Stomper Kreeg", "Guard Fengus", "Guard Slip'kik", "Captain Kromcrush" }
+
+function DL.FeatProgress(id, dgName, live)
+    local info = DL.Adopt(id, dgName)
+    if not (info and live) then return {} end
+    local r = { t = live.t, len = live.elapsed or 0, deaths = live.deaths or 0, wipes = live.wipes or 0, bosses = live.bosses or {} }
+    local out = {}
+    for _, f in ipairs(DL.Feats(id)) do
+        if f.test and not f.career then
+            local ok, done = pcall(f.test, r, info)
+            if ok and done then
+                out[#out + 1] = { key = f.key, name = f.name, state = "done", text = "Done" }
+            elseif f.key == "untouched" then
+                if (r.deaths or 0) > 0 then
+                    out[#out + 1] = { key = f.key, name = f.name, state = "failed", text = "Died" }
+                else
+                    out[#out + 1] = { key = f.key, name = f.name, state = "progress", text = "0 deaths" }
+                end
+            elseif f.key == "sweep" then
+                local w = DL.ActiveWing(id, dgName, r.bosses)
+                local list = w or info.bosses or {}
+                local got = 0
+                for _, bn in ipairs(list) do if Has(r, bn) then got = got + 1 end end
+                if #list > 0 then
+                    out[#out + 1] = { key = f.key, name = f.name, state = "progress", text = ("%d/%d"):format(got, #list) }
+                end
+            elseif f.key == "tribute" then
+                local deadGuard = false
+                for _, g in ipairs(TRIBUTE_GUARDS) do if Has(r, g) then deadGuard = true break end end
+                out[#out + 1] = { key = f.key, name = f.name, state = deadGuard and "failed" or "progress",
+                    text = deadGuard and "Guard slain" or "Guards alive" }
+            elseif FEAT_TIMED[f.key] then
+                local tm = FEAT_TIMED[f.key]
+                local left = tm.secs - math.max(0, time() - (live.t or time()))
+                if left > 0 then
+                    out[#out + 1] = { key = f.key, name = f.name, state = "timed", left = left,
+                        text = ("%d:%02d left"):format(math.floor(left / 60), left % 60) }
+                else
+                    out[#out + 1] = { key = f.key, name = f.name, state = "failed", text = "Expired" }
+                end
+            elseif FEAT_SETS[f.key] then
+                local set = FEAT_SETS[f.key]
+                local got = 0
+                for _, bn in ipairs(set) do if Has(r, bn) then got = got + 1 end end
+                out[#out + 1] = { key = f.key, name = f.name, state = "progress", text = ("%d/%d"):format(got, #set) }
+            else
+                out[#out + 1] = { key = f.key, name = f.name, state = "progress", text = f.short or "In progress" }
+            end
         end
     end
     return out

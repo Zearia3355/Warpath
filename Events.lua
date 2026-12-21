@@ -48,7 +48,7 @@ local function RefreshInstance()
     if S.inInstance and cur.stroke then CloseStroke() end
     if was ~= S.inInstance and ns.Minimap then ns.Minimap.Refresh() end
     if was ~= S.inInstance and db then
-        if S.hud then S.hud:SetShown(cfg.hudShown and not S.inInstance) end
+        if S.hud then S.hud:SetShown(cfg.hudShown and not (ns.HideWarTable and ns.HideWarTable() or S.inInstance)) end
         if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
         if ns.GrudgeOfferRefresh then ns.GrudgeOfferRefresh() end
         if S.inInstance then
@@ -335,6 +335,10 @@ f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         if not UnitIsDeadOrGhost("player") then
             Foes.dead = false
             ns.Feats.OnAlive()
+            if db then
+                if S.hud then S.hud:SetShown(cfg.hudShown and not (ns.HideWarTable and ns.HideWarTable() or S.inInstance)) end
+                if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
+            end
         end
     elseif event == "PLAYER_PVP_KILLS_CHANGED" then
         if S.ready and (arg1 == nil or arg1 == "player") then Foes.OnCredit() end

@@ -21,9 +21,14 @@ local function Bottom(f) local v = f:GetBottom() return v and v * K(f) end
 -- War table (HUD)
 ---------------------------------------------------------------------------
 
+local HUD_W, HUD_H = 240, 182
+local HUD_MIN_W, HUD_MAX_W = 200, 340
+local HUD_MIN_H, HUD_MAX_H = 168, 320
+local HUD_COL_W, HUD_COL_H = 260, 30
+
 local function CreateHUD()
     S.hud = CreateFrame("Frame", "WarpathHUD", UIParent, "BackdropTemplate")
-    S.hud:SetSize(210, 152) -- 3.10 concept A4: campaign rows, then all-time rows
+    S.hud:SetSize(HUD_W, HUD_H) -- 3.10 concept A4: campaign rows, then all-time rows
     S.hud:SetBackdrop({
         bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -57,6 +62,9 @@ local function CreateHUD()
     end)
     local function TableMenu(owner)
         if ns.Boxes and ns.Boxes.HUDMenu then
+            local extra = ns.HudInstance and ns.HudInstance.RollMenuSub and {
+                { text = "Who Rolled What panel", sub = ns.HudInstance.RollMenuSub("world") },
+            } or nil
             ns.Boxes.HUDMenu(owner, {
                 ctx = "world", label = "War Table", chronLabel = "Open Chronicle (this campaign)",
                 openChronicle = function() if ns.Chronicle then ns.Chronicle.Open(false, "campaigns") end end,
@@ -66,19 +74,24 @@ local function CreateHUD()
                     S.hud:Hide()
                     UpdateHUD()
                 end,
+                extraItems = extra,
             })
         end
     end
     S.hud.OpenMenu = TableMenu
     S.hud:SetScript("OnMouseUp", function(self, button)
-        if button == "RightButton" and not self.dragging then
+        if self.dragging or (ns.Boxes and ns.Boxes.JustDropped and ns.Boxes.JustDropped(self)) then return end
+        if button == "RightButton" then
             GameTooltip:Hide()
             TableMenu(self)
+        elseif button == "LeftButton" then
+            if ns.Chronicle then ns.Chronicle.Open(false, "campaigns") end
         end
     end)
-    S.hud:SetScript("OnEnter", function(self)
+    S.hud:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
         GameTooltip:AddLine("War Table", 1, 0.82, 0)
+        GameTooltip:AddLine("Left-click: open Chronicle", 1, 1, 1)
         if not (ns.Boxes and ns.Boxes.IsLocked and ns.Boxes.IsLocked()) then
             GameTooltip:AddLine("Drag to move · Ctrl + wheel to resize", 1, 1, 1)
         end
@@ -86,7 +99,7 @@ local function CreateHUD()
         GameTooltip:AddLine("/warpath help for everything else", 0.8, 0.8, 0.8)
         GameTooltip:Show()
     end)
-    S.hud:SetScript("OnLeave", GameTooltip_Hide)
+    S.hud:HookScript("OnLeave", GameTooltip_Hide)
 
     local crest = S.hud:CreateTexture(nil, "ARTWORK")
     crest:SetTexture(faction.crest)
@@ -101,26 +114,40 @@ local function CreateHUD()
 
     -- Compact collapsed strip metric (shown when db.hudCollapsed.world == true)
     S.hud.compact = S.hud:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    S.hud.compact:SetPoint("RIGHT", -10, 0)
+    S.hud.compact:SetPoint("RIGHT", crest, "LEFT", -6, 0)
     S.hud.compact:SetJustifyH("RIGHT")
     S.hud.compact:SetWordWrap(false)
     S.hud.compact:Hide()
 
-    local Y = { -30, -45, -60, -84, -99, -114, -129 }
+    S.hud.compactRollBtn = CreateFrame("Button", nil, S.hud)
+    S.hud.compactRollBtn:SetPoint("RIGHT", S.hud.compact, "LEFT", -6, 0)
+    S.hud.compactRollBtn:SetSize(24, 18)
+    S.hud.compactRollIcon = S.hud.compactRollBtn:CreateTexture(nil, "ARTWORK")
+    S.hud.compactRollIcon:SetTexture("Interface\\Buttons\\UI-GroupLoot-Dice-Up")
+    S.hud.compactRollIcon:SetSize(12, 12)
+    S.hud.compactRollIcon:SetPoint("LEFT", 0, 0)
+    S.hud.compactRollText = S.hud.compactRollBtn:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    S.hud.compactRollText:SetPoint("LEFT", S.hud.compactRollIcon, "RIGHT", 2, 0)
+    S.hud.compactRollText:SetTextColor(1.00, 0.78, 0.22)
+    S.hud.compactRollBtn:Hide()
+
+    local Y = { -32, -48, -64, -90, -106, -122, -138 }
+    local W = { HUD_W - 60, HUD_W - 24, HUD_W - 24, HUD_W - 74, HUD_W - 24, HUD_W - 50, HUD_W - 50 }
     S.hud.rows = {}
     for i = 1, 7 do
         local fs = S.hud:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         fs:SetPoint("TOPLEFT", 12, Y[i])
         fs:SetJustifyH("LEFT")
-        fs:SetWidth(i >= 6 and 160 or (i <= 1 and 150 or 186)) -- 6-7 leave room for the grudge button
+        fs:SetWidth(W[i]) -- 1 leaves room for crest, 4 for standing bars, 6-7 for grudge button
         fs:SetWordWrap(false)
         S.hud.rows[i] = fs
     end
     S.hud.rows[1]:SetTextColor(0.63, 0.63, 0.63)
     local rule = S.hud:CreateTexture(nil, "ARTWORK")
     rule:SetColorTexture(1, 0.82, 0, 0.25)
-    rule:SetPoint("TOPLEFT", 12, -77)
-    rule:SetSize(186, 1)
+    rule:SetPoint("TOPLEFT", 12, -82)
+    rule:SetSize(HUD_W - 24, 1)
+    if ns.Boxes and ns.Boxes.CrispLine then ns.Boxes.CrispLine(rule) end
     S.hud.rule = rule
     local function WireRow(row, onLeft)
         row:EnableMouse(true)
@@ -145,11 +172,17 @@ local function CreateHUD()
                 onLeft()
             end
         end)
+        row:HookScript("OnEnter", function()
+            if ns.Boxes and ns.Boxes.Enter then ns.Boxes.Enter(S.hud) end
+        end)
+        row:HookScript("OnLeave", function()
+            if ns.Boxes and ns.Boxes.Leave then ns.Boxes.Leave(S.hud) end
+        end)
     end
     -- the campaign rows answer the mouse: what a campaign is; click opens Chronicle
     local cr = CreateFrame("Frame", nil, S.hud)
     cr:SetPoint("TOPLEFT", 8, -28)
-    cr:SetSize(150, 46)
+    cr:SetSize(HUD_W - 16, 52)
     cr:SetScript("OnEnter", function(self)
         if S.hud.EnableMouseWheel then S.hud:EnableMouseWheel((not (ns.Boxes and ns.Boxes.IsLocked()) and IsControlKeyDown and IsControlKeyDown()) and true or false) end
         ns.CampaignTip(self)
@@ -161,8 +194,8 @@ local function CreateHUD()
     S.hud.campRow = cr
     -- the zone rows (name + tally) answer the mouse: who's fighting here; click opens My Lands (Shift: World Map)
     local zr = CreateFrame("Frame", nil, S.hud)
-    zr:SetPoint("TOPLEFT", 8, -82)
-    zr:SetSize(194, 30)
+    zr:SetPoint("TOPLEFT", 8, -88)
+    zr:SetSize(HUD_W - 16, 32)
     zr:SetScript("OnEnter", function(self) ns.ZoneShareTip(self) end)
     zr:SetScript("OnLeave", GameTooltip_Hide)
     WireRow(zr, function()
@@ -174,14 +207,46 @@ local function CreateHUD()
         end
     end)
     S.hud.zoneRow = zr
-    -- row 6 hover shows the nameplates-off hint when relevant
+    -- row 6 hover explains enemies nearby, dangerous/contested ground, or nameplates-off hint
     local nr = CreateFrame("Frame", nil, S.hud)
-    nr:SetPoint("TOPLEFT", 8, -112)
-    nr:SetSize(164, 15)
+    nr:SetPoint("TOPLEFT", 8, -120)
+    nr:SetSize(HUD_W - 44, 16)
     nr:EnableMouse(true)
     nr:SetScript("OnEnter", function(self)
         local n = #(SeenNearby())
-        if n == 0 and GetCVar and GetCVar("nameplateShowEnemies") == "0" then
+        local ground = S.hud and S.hud.ground
+        local platesOff = GetCVar and GetCVar("nameplateShowEnemies") == "0"
+        if n > 0 then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(("%d enem%s nearby"):format(n, n == 1 and "y" or "ies"), 1, 0.5, 0.1)
+            GameTooltip:AddLine("Enemy players detected via nameplates, target, focus, mouseover, or group targets.", 1, 1, 1, true)
+            if ground == "danger" then
+                GameTooltip:AddLine("Nearby fighting ground is dangerous (deaths at least twice kills).", 0.9, 0.35, 0.25, true)
+            elseif ground == "contested" then
+                GameTooltip:AddLine("Nearby fighting ground is contested (kills and deaths roughly even).", 1, 0.62, 0.16, true)
+            end
+            GameTooltip:Show()
+        elseif ground == "danger" then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("Dangerous ground nearby", 0.9, 0.35, 0.25)
+            GameTooltip:AddLine("Deaths are at least twice the kills on fighting ground near your position.", 1, 1, 1, true)
+            local shared = cfg.share or (ns.Allies and ns.Allies.On and ns.Allies.On())
+            GameTooltip:AddLine(shared and "Counts your fights and shared guild/ally fights in this zone." or "Counts your fights in this zone.", 0.63, 0.63, 0.63, true)
+            if platesOff then
+                GameTooltip:AddLine("Enemy nameplates are off (press V) — only targets and group targets are detected.", 0.85, 0.80, 0.70, true)
+            end
+            GameTooltip:Show()
+        elseif ground == "contested" then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("Contested ground nearby", 1, 0.62, 0.16)
+            GameTooltip:AddLine("Kills and deaths are roughly even on fighting ground near your position.", 1, 1, 1, true)
+            local shared = cfg.share or (ns.Allies and ns.Allies.On and ns.Allies.On())
+            GameTooltip:AddLine(shared and "Counts your fights and shared guild/ally fights in this zone." or "Counts your fights in this zone.", 0.63, 0.63, 0.63, true)
+            if platesOff then
+                GameTooltip:AddLine("Enemy nameplates are off (press V) — only targets and group targets are detected.", 0.85, 0.80, 0.70, true)
+            end
+            GameTooltip:Show()
+        elseif platesOff then
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:AddLine("No enemies nearby", 1, 0.82, 0)
             GameTooltip:AddLine("Enemy nameplates are off (press V) — only targets and group targets are detected.", 0.85, 0.80, 0.70, true)
@@ -191,20 +256,190 @@ local function CreateHUD()
     nr:SetScript("OnLeave", GameTooltip_Hide)
     WireRow(nr, nil)
     S.hud.nearRow = nr
+
+    -- Open-world Loot & Rolls row (same UX as Dungeon/Raid HUDs)
+    local rule2 = S.hud:CreateTexture(nil, "ARTWORK")
+    rule2:SetColorTexture(1, 0.82, 0, 0.22)
+    rule2:SetPoint("TOPLEFT", 12, -153)
+    rule2:SetSize(HUD_W - 24, 1)
+    if ns.Boxes and ns.Boxes.CrispLine then ns.Boxes.CrispLine(rule2) end
+    S.hud.rule2 = rule2
+
+    local lootText = S.hud:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    lootText:SetPoint("TOPLEFT", 12, -160)
+    lootText:SetWidth(math.floor((HUD_W - 24) * 0.48))
+    lootText:SetJustifyH("LEFT")
+    lootText:SetWordWrap(false)
+    S.hud.lootText = lootText
+
+    local rollText = S.hud:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    rollText:SetPoint("TOPRIGHT", -12, -160)
+    rollText:SetWidth(math.floor((HUD_W - 24) * 0.52))
+    rollText:SetJustifyH("RIGHT")
+    rollText:SetWordWrap(false)
+    S.hud.rollText = rollText
+
+    local lr = CreateFrame("Frame", nil, S.hud)
+    lr:SetPoint("TOPLEFT", 8, -158)
+    lr:SetSize(math.floor((HUD_W - 16) * 0.48), 16)
+    lr:SetScript("OnEnter", function(self)
+        local live = ns.Deeds and ns.Deeds.WorldLive and ns.Deeds.WorldLive()
+        if not live then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Loot value", 1, 0.82, 0)
+        if ns.HudInstance and ns.HudInstance.AddLootBreakdown then
+            ns.HudInstance.AddLootBreakdown(live)
+        end
+        GameTooltip:Show()
+    end)
+    lr:SetScript("OnLeave", GameTooltip_Hide)
+    WireRow(lr, function()
+        if ns.Chronicle then ns.Chronicle.Open(false, "campaigns") end
+    end)
+    S.hud.lootRow = lr
+
+    local function ShowWorldRollsTip(self)
+        local HR = ns.HudRolls
+        if not HR then return end
+        if HR.ActiveCount and HR.ActiveCount() > 0 and HR.ShowActiveTip then
+            HR.ShowActiveTip(self)
+        elseif HR.ShowSummaryTip then
+            local live = ns.Deeds and ns.Deeds.WorldLive and ns.Deeds.WorldLive()
+            HR.ShowSummaryTip(self, live, "Loot rolls")
+        end
+    end
+    local function HideWorldRollsTip()
+        GameTooltip_Hide()
+        if ns.HudRolls and ns.HudRolls.HideTip then ns.HudRolls.HideTip() end
+    end
+    local function ToggleWorldRolls()
+        if ns.HudRolls and ns.HudRolls.Toggle then ns.HudRolls.Toggle() end
+    end
+
+    local rr = CreateFrame("Frame", nil, S.hud)
+    rr:SetPoint("TOPRIGHT", -8, -158)
+    rr:SetSize(math.ceil((HUD_W - 16) * 0.52), 16)
+    rr:SetScript("OnEnter", ShowWorldRollsTip)
+    rr:SetScript("OnLeave", HideWorldRollsTip)
+    WireRow(rr, ToggleWorldRolls)
+    S.hud.rollRow = rr
+
+    S.hud.compactRollBtn:SetScript("OnEnter", ShowWorldRollsTip)
+    S.hud.compactRollBtn:SetScript("OnLeave", HideWorldRollsTip)
+    WireRow(S.hud.compactRollBtn, ToggleWorldRolls)
     -- the zone's standing, as the map's zone scores: red losing, yellow close, blue winning
     S.hud.stand = {}
     local SC = { { 1, 0.25, 0.19 }, { 1, 0.82, 0 }, { 0.25, 0.55, 1 } }
     for i = 1, 3 do
         local t = S.hud:CreateTexture(nil, "ARTWORK")
         t:SetSize(12, 5)
-        t:SetPoint("TOPLEFT", 156 + (i - 1) * 14, -88)
+        t:SetPoint("TOPRIGHT", -12 - (3 - i) * 14, -94)
         t.rgb = SC[i]
         S.hud.stand[i] = t
     end
     ns.CreateGrudgeButton(S.hud)
+    local function ApplyWarTableDims(w, h)
+        w = math.max(HUD_MIN_W, math.min(HUD_MAX_W, math.floor((w or S.hud.curW or HUD_W) + 0.5)))
+        h = math.max(HUD_MIN_H, math.min(HUD_MAX_H, math.floor((h or S.hud.curH or HUD_H) + 0.5)))
+        S.hud.curW, S.hud.curH = w, h
+        local collapsed = ns.Boxes and ns.Boxes.Collapsed and ns.Boxes.Collapsed("world") or false
+        local ws = { w - 60, w - 24, w - 24, w - 74, w - 24, w - 50, w - 50 }
+        for i = 1, 7 do
+            if S.hud.rows[i] then S.hud.rows[i]:SetWidth(math.max(60, ws[i])) end
+        end
+        if S.hud.rule then S.hud.rule:SetWidth(w - 24) end
+        if S.hud.rule2 then S.hud.rule2:SetWidth(w - 24) end
+        if S.hud.campRow then S.hud.campRow:SetWidth(w - 16) end
+        if S.hud.zoneRow then S.hud.zoneRow:SetWidth(w - 16) end
+        if S.hud.nearRow then S.hud.nearRow:SetWidth(w - 44) end
+        if S.hud.lootText then S.hud.lootText:SetWidth(math.max(60, math.floor((w - 24) * 0.48))) end
+        if S.hud.rollText then S.hud.rollText:SetWidth(math.max(60, math.ceil((w - 24) * 0.52))) end
+        if S.hud.lootRow then S.hud.lootRow:SetWidth(math.max(60, math.floor((w - 16) * 0.48))) end
+        if S.hud.rollRow then S.hud.rollRow:SetWidth(math.max(60, math.ceil((w - 16) * 0.52))) end
+        if not collapsed then
+            local extra = h - HUD_H
+            local function YAt(base, frac) return math.floor(base - extra * frac + 0.5) end
+            local ys = {
+                YAt(-32, 0.08),
+                YAt(-48, 0.17),
+                YAt(-64, 0.26),
+                YAt(-90, 0.44),
+                YAt(-106, 0.54),
+                YAt(-122, 0.64),
+                YAt(-138, 0.85),
+            }
+            local ruleY = YAt(-82, 0.36)
+            local rule2Y = -(h - 29)
+            local lootY = -(h - 22)
+            for i = 1, 7 do
+                if S.hud.rows[i] then
+                    S.hud.rows[i]:ClearAllPoints()
+                    S.hud.rows[i]:SetPoint("TOPLEFT", 12, ys[i])
+                end
+            end
+            if S.hud.rule then
+                S.hud.rule:ClearAllPoints()
+                S.hud.rule:SetPoint("TOPLEFT", 12, ruleY)
+            end
+            if S.hud.rule2 then
+                S.hud.rule2:ClearAllPoints()
+                S.hud.rule2:SetPoint("TOPLEFT", 12, rule2Y)
+            end
+            if S.hud.lootText then
+                S.hud.lootText:ClearAllPoints()
+                S.hud.lootText:SetPoint("TOPLEFT", 12, lootY)
+            end
+            if S.hud.rollText then
+                S.hud.rollText:ClearAllPoints()
+                S.hud.rollText:SetPoint("TOPRIGHT", -12, lootY)
+            end
+            if S.hud.campRow then
+                S.hud.campRow:ClearAllPoints()
+                S.hud.campRow:SetPoint("TOPLEFT", 8, ys[1] + 4)
+                S.hud.campRow:SetHeight(math.max(40, (ys[1] - ys[3]) + 20))
+            end
+            if S.hud.zoneRow then
+                S.hud.zoneRow:ClearAllPoints()
+                S.hud.zoneRow:SetPoint("TOPLEFT", 8, ys[4] + 2)
+                S.hud.zoneRow:SetHeight(math.max(26, (ys[4] - ys[5]) + 16))
+            end
+            if S.hud.nearRow then
+                S.hud.nearRow:ClearAllPoints()
+                S.hud.nearRow:SetPoint("TOPLEFT", 8, ys[6] + 2)
+            end
+            if S.hud.lootRow then
+                S.hud.lootRow:ClearAllPoints()
+                S.hud.lootRow:SetPoint("TOPLEFT", 8, lootY + 2)
+            end
+            if S.hud.rollRow then
+                S.hud.rollRow:ClearAllPoints()
+                S.hud.rollRow:SetPoint("TOPRIGHT", -8, lootY + 2)
+            end
+            if S.hud.stand then
+                for i, t in ipairs(S.hud.stand) do
+                    t:ClearAllPoints()
+                    t:SetPoint("TOPRIGHT", -12 - (3 - i) * 14, ys[4] - 4)
+                end
+            end
+            if gbtn then
+                gbtn:ClearAllPoints()
+                gbtn:SetPoint("TOPRIGHT", -9, ys[6])
+            end
+        end
+        if ns.SightRefresh then ns.SightRefresh() end
+        if ns.HudRolls and ns.HudRolls.IsShown and ns.HudRolls.IsShown() and ns.HudRolls.Relayout then
+            ns.HudRolls.Relayout()
+        end
+    end
+    S.hud.ApplyDims = ApplyWarTableDims
+    S.hud.ResetDims = function()
+        S.hud:SetSize(HUD_W, HUD_H)
+        ApplyWarTableDims(HUD_W, HUD_H)
+    end
     if ns.Boxes and ns.Boxes.AttachChrome then
         ns.Boxes.AttachChrome(S.hud, {
-            ctx = "world", label = "War Table", crest = crest,
+            ctx = "world", label = "War Table", crest = crest, fadeCompact = true,
+            resize = { minW = HUD_MIN_W, maxW = HUD_MAX_W, minH = HUD_MIN_H, maxH = HUD_MAX_H, onResize = ApplyWarTableDims },
             onCollapse = function() UpdateHUD() end,
             onHide = function()
                 cfg.hudShown = false
@@ -213,10 +448,17 @@ local function CreateHUD()
             end,
         })
     end
+    if ns.Boxes and ns.Boxes.Dims then
+        local sw, sh = ns.Boxes.Dims(S.hud)
+        if sw or sh then
+            S.hud:SetSize(sw or HUD_W, sh or HUD_H)
+            ApplyWarTableDims(sw, sh)
+        end
+    end
     local function Counter() if ns.Gesture and ns.Gesture.CounterRefresh then ns.Gesture.CounterRefresh() end end
     S.hud:HookScript("OnShow", Counter)
     S.hud:HookScript("OnHide", Counter)
-    S.hud:SetShown(cfg.hudShown and not S.inInstance)
+    S.hud:SetShown(cfg.hudShown and not (ns.HideWarTable and ns.HideWarTable() or S.inInstance))
 end
 
 ---------------------------------------------------------------------------
@@ -648,7 +890,7 @@ ns.AllyAskRefresh = AllyAskRefresh
 ---------------------------------------------------------------------------
 
 local seenBox
-local SEEN_ROWS, SEEN_W, SEEN_TICK = 3, 210, 0.25
+local SEEN_ROWS, SEEN_W, SEEN_TICK = 3, HUD_W, 0.25
 local GRACE, HEAT_GRACE = 25, 15
 local GREY = "|cffa1a1a1"
 
@@ -811,10 +1053,16 @@ local function HeatCount()
     return n
 end
 
--- The name a /targetexact macro wants: the bare name on your own realm.
+-- The name a /targetexact macro wants: on Forever (no realms: empty
+-- GetNormalizedRealmName()), UnitFullName returns (first, last), so l.full is
+-- "First-Last" while the targetable player name is "First Last". On realmed
+-- clients, keep "Name-Realm" for cross-realm players and bare name for same-realm.
 local function TargetName(l)
-    local realm = l.full:match("%-([^%-]*)$")
     local mine = GetNormalizedRealmName and GetNormalizedRealmName()
+    if not mine or mine == "" then
+        return (ns.DisplayName and ns.DisplayName(l.full)) or l.short or l.full
+    end
+    local realm = l.full:match("%-([^%-]*)$")
     if l.short and (not realm or realm == "" or realm == mine) then return l.short end
     return l.full
 end
@@ -893,8 +1141,9 @@ local function SyncTargets()
             local m = "/targetexact " .. TargetName(live[full])
             if b:GetAttribute("macrotext") ~= m then b:SetAttribute("macrotext", m) end
             b:ClearAllPoints()
+            local bw = (f.GetWidth and f:GetWidth()) or SEEN_W
             b:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (l + 6) * k, (t - 26 - (i - 1) * 15) * k)
-            b:SetSize((SEEN_W - 12) * k, 15 * k)
+            b:SetSize((bw - 12) * k, 15 * k)
             b:Show()
             armed[i] = full
         elseif b then
@@ -956,7 +1205,7 @@ end
 -- Red is drawn 2 px: the border plus a 1 px rim inside it at inset 4.
 ---------------------------------------------------------------------------
 
-local HEAT_RED, HEAT_ORANGE, GOLD_EDGE = { 1, 0.18, 0.08, 1 }, { 1, 0.5, 0.1, 0.9 }, { 1, 0.82, 0, 0.9 }
+local HEAT_RED, HEAT_ORANGE, GOLD_EDGE = { 0.78, 0.20, 0.14, 0.85 }, { 1, 0.5, 0.1, 0.9 }, { 1, 0.82, 0, 0.9 }
 
 local function Rim(f)
     if f.heatRim then return f.heatRim end
@@ -975,7 +1224,7 @@ local function Heat(f, heat)
     local c = heat >= 2 and HEAT_RED or heat == 1 and HEAT_ORANGE or GOLD_EDGE
     f:SetBackdropBorderColor(c[1], c[2], c[3], c[4])
     for _, t in ipairs(Rim(f)) do
-        t:SetColorTexture(HEAT_RED[1], HEAT_RED[2], HEAT_RED[3], 0.9)
+        t:SetColorTexture(HEAT_RED[1], HEAT_RED[2], HEAT_RED[3], 0.35)
         t:SetShown(heat >= 2)
     end
 end
@@ -1103,6 +1352,15 @@ function SightRefresh(skip)
     if f.rows[SEEN_ROWS + 1].age then f.rows[SEEN_ROWS + 1].age:SetText("") end
     local lines = more > 0 and (SEEN_ROWS + 1) or last
     local h = 28 + lines * 15 + 6
+    if not (pin and Locked()) then
+        local w = (S.hud.curW or (S.hud.GetWidth and S.hud:GetWidth()) or HUD_W)
+        if not Locked() then
+            f:SetWidth(w)
+            for i = 1, SEEN_ROWS + 1 do
+                if f.rows[i] and f.rows[i].who then f.rows[i].who:SetWidth(math.max(60, w - 44)) end
+            end
+        end
+    end
     f:SetHeight(h)
     f:ClearAllPoints()
     if pin and Locked() then
@@ -1216,7 +1474,7 @@ function ns.CreateGrudgeButton(hud)
     CreateSightings()
     gbtn = CreateFrame("Button", nil, hud)
     gbtn:SetSize(24, 24)
-    gbtn:SetPoint("BOTTOMRIGHT", -9, 9)
+    gbtn:SetPoint("TOPRIGHT", -9, -122)
     gbtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     local edge = gbtn:CreateTexture(nil, "BACKGROUND")
     edge:SetColorTexture(1, 0.82, 0, 0.6)
@@ -1404,19 +1662,66 @@ function UpdateHUD()
     end
     local collapsed = ns.Boxes and ns.Boxes.Collapsed and ns.Boxes.Collapsed("world") or false
     if S.hud.UpdateChromeGlyph then S.hud.UpdateChromeGlyph() end
-    S.hud:SetHeight(collapsed and 30 or 152)
+    local savedW, savedH
+    if ns.Boxes and ns.Boxes.Dims then savedW, savedH = ns.Boxes.Dims(S.hud) end
+    local expW = savedW and math.max(HUD_MIN_W, math.min(HUD_MAX_W, savedW)) or S.hud.curW or HUD_W
+    local expH = savedH and math.max(HUD_MIN_H, math.min(HUD_MAX_H, savedH)) or S.hud.curH or HUD_H
+    S.hud:SetSize(collapsed and math.max(HUD_COL_W, expW) or expW, collapsed and HUD_COL_H or expH)
+    if not collapsed and S.hud.ApplyDims then S.hud.ApplyDims(expW, expH) end
+    if S.hud.title then
+        S.hud.title:ClearAllPoints()
+        if collapsed then
+            S.hud.title:SetPoint("LEFT", 12, 0)
+        else
+            S.hud.title:SetPoint("TOPLEFT", 12, -10)
+        end
+    end
+    if S.hud.crest then
+        S.hud.crest:ClearAllPoints()
+        if collapsed then
+            S.hud.crest:SetSize(18, 18)
+            S.hud.crest:SetPoint("RIGHT", -8, 0)
+        else
+            S.hud.crest:SetSize(26, 26)
+            S.hud.crest:SetPoint("TOPRIGHT", -8, -8)
+        end
+    end
     for i = 1, 7 do if S.hud.rows[i] then S.hud.rows[i]:SetShown(not collapsed) end end
     if S.hud.rule then S.hud.rule:SetShown(not collapsed) end
+    if S.hud.rule2 then S.hud.rule2:SetShown(not collapsed) end
     if S.hud.campRow then S.hud.campRow:SetShown(not collapsed) end
     if S.hud.zoneRow then S.hud.zoneRow:SetShown(not collapsed) end
     if S.hud.nearRow then S.hud.nearRow:SetShown(not collapsed) end
+    if S.hud.lootText then S.hud.lootText:SetShown(not collapsed) end
+    if S.hud.rollText then S.hud.rollText:SetShown(not collapsed) end
+    if S.hud.lootRow then S.hud.lootRow:SetShown(not collapsed) end
+    if S.hud.rollRow then S.hud.rollRow:SetShown(not collapsed) end
     if gbtn then gbtn:SetShown(not collapsed) end
+    local actRolls = ns.HudRolls and ns.HudRolls.ActiveCount and ns.HudRolls.ActiveCount() or 0
     if collapsed then
         for _, t in ipairs(S.hud.stand) do t:Hide() end
         local nFoe = #SeenNearby()
         if S.hud.compact then
+            S.hud.compact:ClearAllPoints()
+            if S.hud.crest then
+                S.hud.compact:SetPoint("RIGHT", S.hud.crest, "LEFT", -6, 0)
+            else
+                S.hud.compact:SetPoint("RIGHT", -10, 0)
+            end
             S.hud.compact:SetText(("K |cff40ff40%d|r · D |cffff4030%d|r · %d foe"):format(session.kills, session.deaths, nFoe))
             S.hud.compact:Show()
+        end
+        if S.hud.compactRollBtn then
+            if actRolls > 0 then
+                S.hud.compactRollText:SetText(tostring(actRolls))
+                local rw = 14 + math.max(8, (S.hud.compactRollText.GetStringWidth and S.hud.compactRollText:GetStringWidth()) or 8) + 2
+                S.hud.compactRollBtn:SetWidth(rw)
+                S.hud.compactRollBtn:ClearAllPoints()
+                S.hud.compactRollBtn:SetPoint("RIGHT", S.hud.compact, "LEFT", -6, 0)
+                S.hud.compactRollBtn:Show()
+            else
+                S.hud.compactRollBtn:Hide()
+            end
         end
         local heat = HeatLevel(HeatCount())
         Heat(S.hud, heat)
@@ -1424,6 +1729,7 @@ function UpdateHUD()
         return
     end
     if S.hud.compact then S.hud.compact:Hide() end
+    if S.hud.compactRollBtn then S.hud.compactRollBtn:Hide() end
     S.hud.rows[1]:SetText("This campaign")
     S.hud.rows[2]:SetText(("Kills |cff40ff40%d|r   Deaths |cffff4030%d|r   Streak %s%d|r"):format(session.kills, session.deaths, C.GOLD, session.streak))
     S.hud.rows[3]:SetText(("%.1f miles marched"):format((session.yards or 0) / 1760))
@@ -1463,6 +1769,19 @@ function UpdateHUD()
         S.hud.rows[6]:SetText("")
     end
     S.hud.rows[7]:SetText(("|cffa1a1a1All time|r  Best %s%d|r   %.0f miles"):format(C.GOLD, db.bestStreak, db.yards / 1760))
+    if S.hud.lootText and S.hud.rollText then
+        local wlive = ns.Deeds and ns.Deeds.WorldLive and ns.Deeds.WorldLive()
+        local coins = ns.HudInstance and ns.HudInstance.Coins and ns.HudInstance.Coins(wlive and wlive.gold or 0) or "0c"
+        S.hud.lootText:SetText("Loot " .. coins)
+        local r = wlive and wlive.rolls
+        if actRolls > 0 then
+            S.hud.rollText:SetText(("|cff66ccffRolling (%d)|r"):format(actRolls))
+        elseif r and (r.n or 0) > 0 then
+            S.hud.rollText:SetText(("Rolls %d/%d won"):format(r.won or 0, r.n or 0))
+        else
+            S.hud.rollText:SetText("Rolls 0")
+        end
+    end
     GrudgeButtonRefresh()
     if ns.Gesture and ns.Gesture.CounterRefresh then ns.Gesture.CounterRefresh() end
 end

@@ -351,3 +351,24 @@ Files: `HudInstance.lua` *(new — add to `Warpath.toc` right after `HudBoxes.lu
   7. Dungeon Overlay & Raid Overlay visibility gating, `Deeds.Live()` clock/PB/bosses, raid `ENCOUNTER_START`/`END` pull tracking, `ns.ActiveHUD()` anchoring & HUD-hidden fallback.
 - Run `python tools/harness/affected.py --run` during each phase, and one full `python tools/harness/run_full.py` + `tools/harness/check.py` when complete.
 - Do **not** install into `Interface\AddOns\Warpath` until Joe says to rev/install.
+
+---
+
+## 10. In-Dungeon Feedback Round 1 (2026-12-20, Approved on `release-3.10.3`)
+
+1. **Root-cause fixes broadened across the addon**:
+   - **Item info (`C_Item.GetItemInfo`) & combat-safe loot value (`Deeds.lua`, `ChronDungeons.lua`)**: Replace nil global `GetItemInfo` with `(C_Item and C_Item.GetItemInfo) or GetItemInfo`, add `BAG_UPDATE_DELAYED` bag-delta tracking (works even during combat chat lockdown; ignores merchant/mail/bank/trade), and optional Auctionator market estimate alongside canonical vendor value.
+   - **Boss name canonicalization (`DungeonLore.lua`, `Deeds.lua`, `HudInstance.lua`, `ChronDungeonPage.lua`)**: Normalize shortened `ENCOUNTER_END` names (e.g. `"Kirtonos"` → `"Kirtonos the Herald"`) so live tooltips, boss splits, Chronicle boss tables, and dungeon feats all match cleanly.
+   - **Mug Pip full hitbox (`Gesture.lua`)**: Dynamically size the Mug Pip button across all overlays to wrap icon + count + queued badge.
+   - **Crisp 1 px dividers (`HudBoxes.lua`, `Hud.lua`, `HudInstance.lua`, `HudRolls.lua`)**: Disable pixel-grid snapping on 1 px gold rules so they stay visible under `SetScale`.
+2. **Independent resize & interactive collapsed strip (`HudBoxes.lua`, `HudInstance.lua`)**:
+   - Corner drag grip resizes width (and height independently on scrollable boxes like `WarpathRollsHUD`) within bounds; `Ctrl + mouse wheel` remains uniform scale.
+   - Collapsed Dungeon/Raid strips render dedicated hoverable Timer, Bosses, and active-Roll buttons placed clear of the `+`/`×` chrome slot so metrics never fade out on hover.
+3. **FDJ-friendly configurable sections & richer tooltips (`HudInstance.lua`)**:
+   - Right-click `Sections` submenu toggles `Wipes / Deaths / Mobs`, `Loot value`, `Rolls summary`, `Boss-kill split pop-up`, plus a 1-click `FDJ Companion` preset (hides `Loot value`); overlay height compacts dynamically.
+   - Row 1 middle space shows active boss pull timer mid-fight (with amber border), or PB / Average run / timed-feat countdown between pulls.
+   - Dedicated tooltips for Header (party + Warpath companions + past runs), Timer (first-fight vs door clock, PB, average, mobs/min), Bosses (PB deltas, career bests, multi-wing grouping, live Run Feats), Loot (coin/vendor/AH breakdown), and Rolls (active rolls, Run Roll Karma, click to toggle Roll Tracker).
+4. **Native Loot Roll Tracker (`HudRolls.lua` — *Who Rolled What* folded into Warpath)**:
+   - Docked modular `WarpathRollsHUD` box (independent W×H resize, scroll, drag/snap, `Auto` / `Always` / `Off` modes per context, click `Rolls` to toggle).
+   - Tracks live `START_LOOT_ROLL`, `C_LootHistory`, and `CHAT_MSG_LOOT` rolls with countdown, pending count, Need/Greed/Pass icons, class colors, gold winner band, per-item `-`/`+` collapse, auto-collapse of older items, raid Pass-row folding, and optional combat dimming.
+   - **Explicit veto**: No one-click Mug button on roll rows (declined by Joe).

@@ -301,10 +301,9 @@ end
 
 -- 3.10: a mug (Mugs.lua), body "M|r|..." or "M|n|...", to one ally character
 -- online. Live, like a kill: it goes before catch-up and is exempt from the
--- in-instance send freeze (still respecting Lockdown()).
+-- in-instance send freeze (Wire.Pump retries if the client is in lockdown).
 function AS.Mug(p, to, body)
     if not (A() and A().On()) or not (p and p.st == "ok" and p.key) or type(body) ~= "string" or #body > 160 then return false end
-    if A().Lockdown() then return false end
     return A().Whisper(to, Head(p) .. body, false, "AM", true) and true or false
 end
 
