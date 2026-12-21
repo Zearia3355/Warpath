@@ -96,7 +96,7 @@ H.S = Plan.Build(H.src({ deeds = deeds, inside = inside }))
         kinds = self.lua("(function() local o = {} for _, h in ipairs(H.S.hops) do o[#o+1] = h.kind end return table.concat(o, ',') end)()")
         self.assertNotIn("later", kinds)
         run_hold = self.lua("(function() for _, e in ipairs(H.S.deeds) do if e.kind == 'run' then return e.u1 - e.u end end end)()")
-        self.assertAlmostEqual(run_hold, 2.6 + 0.55 * 2, places=3)
+        self.assertAlmostEqual(run_hold, 2.0 + 0.45 * 2, places=3)
 
     def test_deeds_in_time_order_and_placed_on_the_trail(self):
         self.build("")

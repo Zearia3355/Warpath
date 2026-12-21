@@ -233,6 +233,115 @@ class Roll(Base):
         self.assertEqual(self.w.eval("ns.ReplayHud.Who({ n = 'X' })"), "")
 
 
+class Pacing(Base):
+    def test_repeat_zeppelins_step_down_and_teleports_stay_immune(self):
+        # 3.10.4: repeat zeppelin/boat crossings step down (3.2 -> 2.2 -> 1.6 -> 1.3),
+        # while teleports and hearths stay immune at 2.2 s.
+        strokes = [
+            (TIRISFAL, None, line(0.62, 0.65, 0.78, 0.668, 0, 120)),
+            (STV, None, line(0.146, 0.271, 0.322, 0.284, 123, 240) + line(0.322, 0.284, 0.146, 0.271, 250, 370)[1:]),
+            (TIRISFAL, None, line(0.78, 0.668, 0.62, 0.65, 373, 490) + line(0.62, 0.65, 0.78, 0.668, 500, 620)[1:]),
+            (STV, None, line(0.146, 0.271, 0.322, 0.284, 623, 740) + line(0.322, 0.284, 0.146, 0.271, 750, 870)[1:]),
+            (TIRISFAL, None, line(0.78, 0.668, 0.62, 0.65, 873, 990)),
+            (DUROTAR, None, line(0.52, 0.42, 0.6, 0.5, 1020, 1200)),
+            (DUSKWOOD, None, line(0.3, 0.5, 0.5, 0.5, 1230, 1500)),
+        ]
+        night(self.w, strokes, trips=[(1005, 8690)])
+        durs = self.w.run("local o = {} for _, h in ipairs(S.hops) do o[#o+1] = h.kind .. ':' .. string.format('%.2f', h.u1 - h.u0) end return table.concat(o, ',')")
+        self.assertEqual(durs, "zeppelin:3.20,zeppelin:2.20,zeppelin:1.60,zeppelin:1.30,hearth:2.20,teleport:2.20")
+
+    def test_back_to_back_teleports_get_an_orientation_breather(self):
+        # Quick Undercity -> Thunder Bluff -> STV chain leaves >= PORT_ORIENT of open map
+        # between the two irises so the viewer can orient where they landed.
+        TB = 1456
+        strokes = [
+            (HILLSBRAD, None, line(0.3, 0.3, 0.5, 0.5, 0, 300)),
+            (TB, None, line(0.45, 0.5, 0.48, 0.52, 320, 338, 6)),
+            (STV, None, line(0.3, 0.5, 0.6, 0.5, 355, 700)),
+        ]
+        night(self.w, strokes, trips=[(345, 8690)])
+        gap = float(self.w.eval("S.hops[2].u0 - S.hops[1].u1"))
+        self.assertGreaterEqual(gap, float(self.w.eval("ns.ReplayPlan.PORT_ORIENT")) - 0.01)
+
+    def test_waiting_at_zeppelin_tower_is_trimmed_from_deck(self):
+        # Walk up to the tower, wait 3 minutes stationary, then board and fly out over water.
+        approach = line(0.55, 0.64, 0.615, 0.64, 0, 30, 8)
+        wait = [(0.615, 0.64, t) for t in range(45, 210, 15)]
+        takeoff = line(0.615, 0.64, 0.78, 0.668, 210, 245, 15)[1:]
+        night(self.w, [(TIRISFAL, None, approach + wait + takeoff), (STV, None, line(0.146, 0.271, 0.322, 0.284, 250, 330))])
+        self.assertEqual(self.kinds(), "zeppelin")
+        deck_dt = float(self.w.eval("S.st[1].p[S.st[1].deck[2]][3] - S.st[1].p[S.st[1].deck[1]][3]"))
+        self.assertLess(deck_dt, 60, "tower wait trimmed out of deck")
+        self.assertGreater(deck_dt, 15, "actual over-water takeoff kept on deck")
+
+    def test_streaks_and_streak_ends_use_declarative_beats_and_smart_ramping(self):
+        # 3-streak kill and streak-ending death get promoted beats with impact freeze-frames;
+        # EffectiveRate stays 0.5x at 0.5x and dampens 4x cleanly on hits/milestones.
+        ev = [
+            ("kill", 300, DUSKWOOD, 0.25, 0.5, "Ann"),
+            ("kill", 600, DUSKWOOD, 0.35, 0.5, "Bob"),
+            ("kill", 900, DUSKWOOD, 0.45, 0.5, "Cal"),
+            ("death", 1200, DUSKWOOD, 0.55, 0.5, "Judge"),
+        ]
+        night(self.w, [(DUSKWOOD, None, line(0.2, 0.5, 0.8, 0.5, 0, 1800, 120))], ev)
+        self.assertEqual(self.w.eval("S.ev[1].beat .. ',' .. S.ev[3].beat .. ',' .. S.ev[4].beat"), "kill,streak,streakEnd")
+        u_end = float(self.w.eval("S.ev[4].u"))
+        # Impact freeze-frame right after the streak-end lands
+        self.assertAlmostEqual(float(self.w.eval(f"ns.ReplayPlan.EffectiveRate(S, {u_end + 0.15}, 1)")), 0.24, places=2)
+        # 0.5x slow-mo is never overridden
+        self.assertEqual(float(self.w.eval(f"ns.ReplayPlan.EffectiveRate(S, {u_end + 0.15}, 0.5)")), 0.5)
+        # 4x fast-forward slows down on the streak-end and runs full speed far from beats
+        self.assertLess(float(self.w.eval(f"ns.ReplayPlan.EffectiveRate(S, {u_end + 0.6}, 4)")), 1.5)
+        self.assertGreaterEqual(float(self.w.eval("ns.ReplayPlan.EffectiveRate(S, 0.1, 4)")), 3.9)
+
+    def test_blind_anticipation_pockets_and_mark_backfill(self):
+        # Pre-impact lead & rIn are identical across combat & death outcomes so
+        # nothing telegraphs kill vs death vs PvE gag before impact.
+        leads = self.w.run("""local B, o = ns.ReplayPlan.BEATS, {}
+            for _, k in ipairs({ 'kill', 'streak', 'death', 'streakEnd', 'fall' }) do
+                o[#o + 1] = B[k].lead[1] .. ':' .. B[k].rIn
+            end
+            return table.concat(o, ',')""")
+        self.assertEqual(leads, "92:0.16,92:0.16,92:0.16,92:0.16,92:0.16")
+
+        # Dense 4-event warzone vs sparse event, plus PvE creep-in & mark backfill.
+        self.w.run("""
+            ns.db.maps[1434] = { marks = {
+                { 0.35, 0.30, 500, k = 'kill', my = 36, odds = { 2, 1 }, pl = 'Mizjah Ruins' },
+                { 0.36, 0.30, 120, k = 'other', how = 'beast', cause = "Mosh'Ogg Brute", clv = 36, pl = 'Mizjah Ruins' },
+            } }
+            local c = { start = 0, stop = 1800,
+                kl = {
+                    { n = 'Ann', f = 'Ann-X', c = 'HUNTER', lv = 39, z = 1434, x = 0.35, y = 0.30, t = 500, mk = 2 },
+                    { n = 'Bob', f = 'Bob-X', c = 'ROGUE',  lv = 38, z = 1434, x = 0.36, y = 0.30, t = 540 },
+                    { n = 'Cal', f = 'Cal-X', c = 'MAGE',   lv = 37, z = 1434, x = 0.37, y = 0.30, t = 580 },
+                    { n = 'Dan', f = 'Dan-X', c = 'WARRIOR',lv = 37, z = 1434, x = 0.65, y = 0.60, t = 1400 },
+                },
+                dl = {
+                    { n = 'Ann', f = 'Ann-X', c = 'HUNTER', lv = 39, z = 1434, x = 0.37, y = 0.30, t = 588 },
+                },
+                other = {
+                    { z = 1434, x = 0.36, y = 0.30, t = 120, how = 'beast', cause = "Mosh'Ogg Brute" },
+                },
+            }
+            ns.db.campaign = c
+            local src = ns.ReplayPlan.FromCampaign(c)
+            local p = {} for i = 0, 60 do p[#p + 1] = { 0.30 + i * 0.006, 0.30 + i * 0.005, i * 30 } end
+            src.strokes = { { z = 1434, p = p } }
+            S = ns.ReplayPlan.Build(src)""")
+        # Every event including PvE fall gets a blind creep-in span, and whip is suppressed during creep-in
+        self.assertEqual(int(self.w.eval("#S.creeps")), int(self.w.eval("#S.ev")))
+        self.assertLess(float(self.w.eval("ns.ReplayPlan.EffectiveRate(S, S.ev[1].u - 0.5, 1)")), 1.0)
+        # Backfilled odds, level diff, subzone, trade, and 3-tier pockets
+        self.assertEqual(int(self.w.eval("S.ev[2].lvDiff")), 3)
+        self.assertEqual(int(self.w.eval("S.ev[2].odds[1]")), 2)
+        self.assertEqual(self.w.eval("S.ev[1].clv"), 36)
+        self.assertEqual(self.w.eval("S.ev[5].trade"), "Cal")
+        self.assertEqual(int(self.w.eval("S.ev[2].tier")), 3, "4-event cluster is tier 3 warzone")
+        self.assertEqual(int(self.w.eval("S.ev[6].tier")), 1, "isolated kill is tier 1 sparse")
+        self.steady(ride(self.w))
+
+
 @unittest.skipUnless(os.environ.get("WARPATH_NIGHT"), "WARPATH_NIGHT not set")
 class RealNight(unittest.TestCase):
     def test_every_campaign_with_a_path_plays(self):

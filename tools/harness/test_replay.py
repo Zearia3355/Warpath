@@ -246,11 +246,41 @@ class Moments(Base):
         start(self.w, NIGHT)
         ready(self.w)
         self.w.run("ns.Replay.Seek(0) ns.Replay.Jump(1)")
-        self.assertAlmostEqual(float(self.w.eval("ns.Replay.u")), self.ev(1) - 1.2, places=3)
+        self.assertAlmostEqual(float(self.w.eval("ns.Replay.u")), self.ev(1) - 2.4, places=3)
         self.w.run("ns.Replay.Jump(1)")
-        self.assertAlmostEqual(float(self.w.eval("ns.Replay.u")), self.ev(2) - 1.2, places=3)
+        self.assertAlmostEqual(float(self.w.eval("ns.Replay.u")), self.ev(2) - 2.4, places=3)
         self.w.run("ns.Replay.Jump(-1)")
-        self.assertAlmostEqual(float(self.w.eval("ns.Replay.u")), self.ev(1) - 1.2, places=3)
+        self.assertAlmostEqual(float(self.w.eval("ns.Replay.u")), self.ev(1) - 2.4, places=3)
+
+    def test_spoiler_free_timeline_reveals_ticks_only_when_passed(self):
+        start(self.w, NIGHT)
+        ready(self.w)
+        self.w.run("ns.Replay.Seek(0) WarpathReplay.__scripts.OnUpdate(WarpathReplay, 0)")
+        self.assertEqual(self.w.eval("ns.Replay.bar.evTicks[1].revealed"), False)
+        self.w.run(f"ns.Replay.Seek({self.ev(1) + 0.1}) WarpathReplay.__scripts.OnUpdate(WarpathReplay, 0)")
+        self.assertEqual(self.w.eval("ns.Replay.bar.evTicks[1].revealed"), True)
+        self.assertEqual(self.w.eval("ns.Replay.bar.evTicks[2].revealed"), False)
+
+    def test_unified_pve_comedic_banner_and_on_map_crit_pops(self):
+        self.w.run("""
+            local src = { title = 'Test', day = '20 December', trips = {}, deeds = {}, inside = {},
+                strokes = { { z = 1434, p = { { 0.30, 0.30, 0 }, { 0.40, 0.35, 300 }, { 0.50, 0.40, 600 } } } },
+                events = {
+                    { kind = 'fall', how = 'beast', cause = "Mosh'Ogg Brute", clv = 36, pl = 'Mizjah Ruins', z = 1434, x = 0.35, y = 0.32, t = 150 },
+                    { kind = 'kill', n = 'Duecemix', key = 'Duecemix-X', c = 'HUNTER', lv = 39, my = 36, mk = 2, tag = 'grudge', z = 1434, x = 0.45, y = 0.37, t = 450 },
+                } }
+            ns.Replay.Play({ src = src, S = ns.ReplayPlan.Build(src) })
+        """)
+        ready(self.w)
+        self.w.run("ns.Replay.Seek(ns.Replay.S.ev[1].u + 0.35) WarpathReplay.__scripts.OnUpdate(WarpathReplay, 0)")
+        words1 = self.w.run("local o = {} for i = 1, ns.ReplayHud.V.words.last do o[#o + 1] = ns.ReplayHud.V.words.list[i].fs:GetText() or '' end return table.concat(o, '|')")
+        self.assertIn("OUTSMARTED BY AN OGRE", words1)
+        self.assertIn("NOT A PLAYER!", words1)
+        self.w.run("ns.Replay.Seek(ns.Replay.S.ev[2].u + 0.35) WarpathReplay.__scripts.OnUpdate(WarpathReplay, 0)")
+        words2 = self.w.run("local o = {} for i = 1, ns.ReplayHud.V.words.last do o[#o + 1] = ns.ReplayHud.V.words.list[i].fs:GetText() or '' end return table.concat(o, '|')")
+        self.assertIn("DUECEMIX FALLS", words2)
+        self.assertIn("DOUBLE KILL!", words2)
+        self.assertIn("GRUDGE SETTLED!", words2)
 
     def test_follow_and_stay_keep_the_moment(self):
         start(self.w, ROAD)
@@ -279,15 +309,18 @@ class Sound(Base):
         ready(self.w)
         self.w.H.kits = None
         self.play_to(self.ev(1) + 0.1)
-        self.assertEqual(kits(self.w), [(46, 0.5), (956, 0.25)])
+        # Quiet pre-impact tension rumble (0.12 share * 0.5 = 0.06) precedes the first fight after quiet travel
+        self.assertEqual(kits(self.w), [(3090, 0.06), (46, 0.5), (956, 0.25)])
 
     def test_grim_and_few_a_streak_thunders_a_death_tolls(self):
         start(self.w, NIGHT)
         ready(self.w)
         self.w.H.kits = None
         self.play_to(self.ev(4) + 0.1)
+        # 1 quiet tension rumble before fight 1 (9s anti-spam gate suppresses it on rapid follow-ups)
+        # + 3 kills (3rd thunders) + 1 death toll
         got = sorted(k for k, _ in kits(self.w))
-        self.assertEqual(got, sorted([46, 956, 46, 956, 46, 956, 3090, 956, 6595]))
+        self.assertEqual(got, sorted([3090, 46, 956, 46, 956, 46, 956, 3090, 956, 6595]))
 
     def test_silence_when_jumping_or_turned_off(self):
         start(self.w, NIGHT)
