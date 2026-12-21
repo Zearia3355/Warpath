@@ -88,7 +88,7 @@ class Wow:
         # Where maps sit on each other in the real client: the committed
         # capture (map_rects.lua), plus any fresher capture found in the
         # account's saved data (WarpathGlobal.mapRects), which wins. See
-        # CLAUDE.md, Testing. A pair known from neither is treated as
+        # docs/testing.md. A pair known from neither is treated as
         # "no overlap" and reported, so a render never invents placement.
         fixture = self._exec(read_lua(HERE / "map_rects.lua"), "@map_rects.lua")
         self.call(self.lua.eval("""

@@ -170,6 +170,10 @@ def main():
 
     print()
     print(f"{len(listed)} files, {failures} problem(s)")
+    # A nudge, not a failure: every session reads CLAUDE.md, and it once grew to 55 KB
+    guide = REPO / "CLAUDE.md"
+    if guide.exists() and guide.stat().st_size > 10_000:
+        print(f"warning: CLAUDE.md is {guide.stat().st_size / 1000:.0f} KB; keep it under 10 (see its last section)")
     return 1 if failures else 0
 
 

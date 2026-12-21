@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The full suite, for a beta or release build only ("When to run what", CLAUDE.md, Testing).
+"""The full suite, once, before a release (CLAUDE.md, Testing).
 
     python tools/harness/run_full.py              # check.py, then every test file, in parallel
     python tools/harness/run_full.py --jobs 6
@@ -8,6 +8,7 @@
 Exactly the tests a serial run has (every class of test_warpath.py, every other tools/harness/test_*.py
 and mutate_*.py), split across processes by class. Each test boots its own stubbed client, so classes
 are independent; only wall time changes. Logs go to tools/out/full-run/. Never sets WARPATH_TABS.
+affected.py --run uses the same runner for its shorter list.
 """
 import argparse, os, re, subprocess, sys, time
 from pathlib import Path
@@ -15,8 +16,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 
-# Seconds per class from a profile (3.9.0-test9, cloud sandbox, Lethality's data only). Only the
-# split uses them; a class not listed counts as 5 s. Re-profile with --durations if the split drifts.
+# Rough seconds for the slow classes, so they start first. Every class is its own job, so a stale number
+# costs little; each run prints its slowest jobs.
 WEIGHT = {
     "CampaignsRealData": 204, "BookSafe": 206, "LedgerSwitchClear": 173, "LedgerPages": 140,
     "CampaignsPage": 80, "SettingsPage": 75, "WarpathPage": 60, "BookTabs": 42, "LedgerContents": 36,
@@ -30,64 +31,89 @@ def classes():
     return re.findall(r"(?m)^class (\w+)\((?:unittest\.TestCase|\w+)\)", src)
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--jobs", type=int, default=max(1, min(8, (os.cpu_count() or 2) - 1)))
-    ap.add_argument("--skip", action="append", default=[],
-                    help="script stems to skip (e.g. Windows-font layout checks on Linux CI)")
-    a = ap.parse_args()
-    skip = {"test_warpath", *a.skip}
+def warpath_jobs(names, tabs=None):
+    """One job per test_warpath.py class, longest first."""
+    env = {"WARPATH_TABS": tabs} if tabs else {}
+    return [(f"warpath-{c}", ["tools/harness/test_warpath.py", c], env)
+            for c in sorted(set(names), key=lambda c: (-WEIGHT.get(c, 5), c))]
+
+
+def script_jobs(stems, tabs=None):
+    """One job per script, except test_spacing.py: each real character's book is its own job, first
+    in line (one after another they took longer than everything else together)."""
+    jobs = []
+    for stem in stems:
+        if stem != "test_spacing":
+            jobs.append((stem, [f"tools/harness/{stem}.py"], {}))
+            continue
+        env = {"WARPATH_TABS": tabs} if tabs else {}
+        src = (HERE / "test_spacing.py").read_text(encoding="utf-8")
+        rest = [c for c in re.findall(r"(?m)^class (\w+)\(unittest\.TestCase\)", src) if c != "RealBooks"]
+        first = [("test_spacing", ["tools/harness/test_spacing.py", *rest], env)]
+        root = os.environ.get("WARPATH_WTF")
+        for path in sorted(Path(root).glob("*/*/SavedVariables/Warpath.lua")) if root else []:
+            who = path.parents[1].name
+            first.append((f"test_spacing-{who}", ["tools/harness/test_spacing.py", "RealBooks"], {**env, "WARPATH_CHAR": who}))
+        jobs = first + jobs
+    return jobs
+
+
+def run_jobs(jobs, n, out):
+    """Run [(name, args, env)] n at a time, logs in out. Prints the result; returns the exit code."""
     py = sys.executable or "python"
-    out = REPO / "tools" / "out" / "full-run"
     out.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ)
-    env.pop("WARPATH_TABS", None)
-
+    base = {k: v for k, v in os.environ.items() if k not in ("WARPATH_TABS", "WARPATH_CHAR")}
     t0 = time.time()
-    if subprocess.run([py, "tools/harness/check.py"], cwd=REPO).returncode:
-        print("check.py failed; not running the suite.")
-        return 1
-
-    # longest first onto the least-loaded worker
-    bins = [[0.0, []] for _ in range(a.jobs)]
-    for c in sorted(classes(), key=lambda c: -WEIGHT.get(c, 5)):
-        b = min(bins, key=lambda b: b[0])
-        b[0] += WEIGHT.get(c, 5)
-        b[1].append(c)
-    jobs = [(f"warpath-{i + 1}", [py, "tools/harness/test_warpath.py", *b[1]]) for i, b in enumerate(bins) if b[1]]
-    for p in sorted(HERE.glob("test_*.py")) + sorted(HERE.glob("mutate_*.py")):
-        if p.stem not in skip:
-            jobs.append((p.stem, [py, f"tools/harness/{p.name}"]))
-
-    running, results = [], {}
+    running, results, took = [], {}, {}
     queue = list(jobs)
     while queue or running:
-        while queue and len(running) < a.jobs:
-            name, cmd = queue.pop(0)
+        while queue and len(running) < n:
+            name, args, env = queue.pop(0)
             log = open(out / f"{name}.log", "w", encoding="utf-8")
-            running.append((name, subprocess.Popen(cmd, cwd=REPO, env=env, stdout=log, stderr=subprocess.STDOUT), log))
-        time.sleep(1)
+            running.append((name, subprocess.Popen([py, *args], cwd=REPO, env={**base, **env}, stdout=log, stderr=subprocess.STDOUT), log, time.time()))
+        time.sleep(0.5)
         for r in running[:]:
             if r[1].poll() is not None:
                 r[2].close()
                 results[r[0]] = r[1].returncode
+                took[r[0]] = time.time() - r[3]
                 running.remove(r)
 
-    total = {"ran": 0, "fail": 0}
-    bad = []
-    for name, _ in jobs:
+    ran, bad = 0, []
+    for name, _, _ in jobs:
         text = (out / f"{name}.log").read_text(encoding="utf-8", errors="replace")
         m = re.search(r"Ran (\d+) tests?", text)
-        total["ran"] += int(m.group(1)) if m else 0
+        ran += int(m.group(1)) if m else 0
         for line in re.findall(r"(?m)^(?:FAIL|ERROR): .*$", text):
             bad.append(f"{name}: {line}")
         if results[name] and not re.search(r"(?m)^(?:FAIL|ERROR): ", text):
             bad.append(f"{name}: exited {results[name]} (see {out / (name + '.log')})")
-    print(f"{total['ran']} tests in {time.time() - t0:.0f} s across {a.jobs} processes; logs in {out}")
+    print(f"{ran} tests in {time.time() - t0:.0f} s across {n} processes; logs in {out}")
+    print("slowest: " + ", ".join(f"{k} {took[k]:.0f} s" for k in sorted(took, key=took.get, reverse=True)[:5]))
     for b in bad:
         print("  " + b)
     print("GREEN" if not bad else f"{len(bad)} problem(s)")
     return 1 if bad else 0
+
+
+JOBS = max(1, min(8, (os.cpu_count() or 2) - 1))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--jobs", type=int, default=JOBS)
+    ap.add_argument("--skip", action="append", default=[],
+                    help="script stems to skip (e.g. Windows-font layout checks on Linux CI)")
+    a = ap.parse_args()
+    if subprocess.run([sys.executable or "python", "tools/harness/check.py"], cwd=REPO).returncode:
+        print("check.py failed; not running the suite.")
+        return 1
+    skip = {"test_warpath", *a.skip}
+    stems = [p.stem for p in sorted(HERE.glob("test_*.py")) + sorted(HERE.glob("mutate_*.py")) if p.stem not in skip]
+    scripts = script_jobs(stems)
+    spacing = [j for j in scripts if j[0].startswith("test_spacing")]
+    jobs = spacing + warpath_jobs(classes()) + [j for j in scripts if j not in spacing]
+    return run_jobs(jobs, a.jobs, REPO / "tools" / "out" / "full-run")
 
 
 if __name__ == "__main__":

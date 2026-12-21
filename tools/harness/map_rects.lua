@@ -4,7 +4,7 @@
 -- the client returns 0,0,0,0 for every other pair, which the stub treats as
 -- "no overlap". On this client no zone overlaps another zone; all of these
 -- place zones on a continent (1414 Kalimdor, 1415 Eastern Kingdoms).
--- To extend, see CLAUDE.md, Testing.
+-- To extend, see docs/testing.md, Map rects.
 -- known: every map in the capture; pairs among them not listed in rects
 -- definitely do not overlap.
 return {

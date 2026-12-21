@@ -1,5 +1,5 @@
 """Break each guild-log reader in a copy of the addon and check its test in
-test_logview.py fails (CLAUDE.md: prove each new test can fail).
+test_logview.py fails (docs/testing.md: prove it can fail).
 
     python tools/harness/mutate_logview.py              # every mutation
     python tools/harness/mutate_logview.py "shared"     # one, by name

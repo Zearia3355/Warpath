@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Which tests a change needs: the iteration tiers of "When to run what" (CLAUDE.md, Testing).
+"""Which tests a change needs: before a commit (CLAUDE.md, Testing).
 
     python tools/harness/affected.py                  # working copy vs HEAD (git diff --name-only HEAD)
     python tools/harness/affected.py --base release-3.9
     python tools/harness/affected.py --patch my.diff  # a patch file (what a sandbox thread hands over)
     python tools/harness/affected.py Map.lua ChronLedgerWilds.lua
-    python tools/harness/affected.py --run            # run what it prints
+    python tools/harness/affected.py --run            # run what it prints, in parallel (logs in tools/out/affected-run)
     python tools/harness/affected.py --patch my.diff --real-only   # the PC, landing a patch a sandbox thread
                                                       # already tested: only the real-character tests
 
@@ -15,6 +15,8 @@ for this. A file it doesn't know prints UNMAPPED: add it to MAP below rather tha
 """
 import argparse, os, re, subprocess, sys
 from pathlib import Path
+
+import run_full
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -27,7 +29,7 @@ LEDGER = "Ledger LedgerSnapshot LedgerPages LedgerContents LedgerSwitchClear Led
 # sharing or probe tests, which never touch the book).
 BOOK = ("BookRender BookSafe BookTabs SmallCaps GiltInitial BookFonts ArtTextures CampaignsPage WorldPrint CampaignsRealData "
         "GrudgesPage GrudgesScales GrudgesRealData WarpathPage SettingsPage SettingsTab " + LEDGER + " Battlegrounds")
-ALL = None  # every class in test_warpath.py (the fast way is still one tier below the full suite: no WTF)
+ALL = None  # every class in test_warpath.py
 
 # (pattern on the repo-relative path, test_warpath classes, BookSafe tabs, other scripts)
 MAP = [
@@ -184,35 +186,28 @@ def main():
         print("No changes.")
         return 0
     everything, classes, tabs, scripts, unmapped = plan(files, diff_text)
-    py = sys.executable or "python"
-    cmds = [[py, "tools/harness/check.py"]]
-    env = {}
+    names = run_full.classes() if everything else sorted(classes)
     if everything:
-        cmds.append([py, "tools/harness/test_warpath.py"])
-        print("Core or harness file changed: every test_warpath class (without WARPATH_WTF unless the change is about saved data).")
-    elif classes:
-        cmds.append([py, "tools/harness/test_warpath.py", *sorted(classes)])
-    if args.real_only and len(cmds) > 1:
-        cmds[1] += ["-k", "real", "-k", "Real"]
-        scripts = set()
-    if tabs:
-        env["WARPATH_TABS"] = ",".join(sorted(tabs))
-    for s in sorted(scripts):
-        for p in sorted(HERE.glob(s)):
-            cmds.append([py, f"tools/harness/{p.name}"])
+        print("Core or harness file changed: every test_warpath class.")
+    tabs = ",".join(sorted(tabs)) or None
+    stems = {p.stem for s in scripts for p in HERE.glob(s)} - {"test_warpath"}
+    if args.real_only:
+        # one process: a class with no real-character test would count as a failure on its own
+        jobs = [("warpath-real", ["tools/harness/test_warpath.py", *([] if everything else names), "-k", "real", "-k", "Real"],
+                 {"WARPATH_TABS": tabs} if tabs else {})] if names else []
+    else:
+        jobs = run_full.script_jobs(sorted(stems), tabs) + run_full.warpath_jobs(names, tabs)
     print("Changed:", ", ".join(files))
     if unmapped:
         print("UNMAPPED (add to affected.py MAP; until then run what covers it by hand):", ", ".join(unmapped))
-    for c in cmds:
-        pre = " ".join(f"{k}={v}" for k, v in env.items())
-        print("  " + (pre + " " if pre and c[1].endswith(("test_warpath.py", "test_spacing.py")) else "") + " ".join(c))
+    print("  tools/harness/check.py")
+    for name, cmd, env in jobs:
+        print("  " + " ".join([f"{k}={v}" for k, v in env.items()] + cmd))
     if not args.run:
         return 0
-    rc = 0
-    for c in cmds:
-        e = dict(os.environ, **env) if c[1].endswith(("test_warpath.py", "test_spacing.py")) else os.environ
-        rc |= subprocess.run(c, cwd=REPO, env=e).returncode
-    return rc
+    if subprocess.run([sys.executable or "python", "tools/harness/check.py"], cwd=REPO).returncode:
+        return 1
+    return run_full.run_jobs(jobs, run_full.JOBS, REPO / "tools" / "out" / "affected-run") if jobs else 0
 
 
 if __name__ == "__main__":

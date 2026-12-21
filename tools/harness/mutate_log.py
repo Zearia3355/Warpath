@@ -1,5 +1,5 @@
 """Break each guild-log feature in a copy of the addon and check its test in
-test_log.py fails (CLAUDE.md: prove each new test can fail).
+test_log.py fails (docs/testing.md: prove it can fail).
 
     python tools/harness/mutate_log.py            # every mutation
     python tools/harness/mutate_log.py "dup check"  # one, by name

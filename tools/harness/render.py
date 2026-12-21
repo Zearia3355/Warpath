@@ -479,7 +479,7 @@ def main():
         if stats["unplaced"]:
             label += f"  -  {stats['unplaced']} other zones not placed (no map rects)"
             print(f"note: {stats['unplaced']} other zones with data have no known rect on this map and are "
-                  "left out; in game, any that overlap it would be drawn. Capture rects in game (CLAUDE.md, Testing).")
+                  "left out; in game, any that overlap it would be drawn. Capture rects in game (docs/testing.md, Map rects).")
         print(label)
         panels.append(caption(img, label))
 

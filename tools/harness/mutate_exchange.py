@@ -1,5 +1,5 @@
 """Break each exchange feature in a copy of the addon and check its test in
-test_sync_exchange.py fails (CLAUDE.md: prove each new test can fail).
+test_sync_exchange.py fails (docs/testing.md: prove it can fail).
 
     python tools/harness/mutate_exchange.py              # every mutation
     python tools/harness/mutate_exchange.py "busy"       # one, by name
