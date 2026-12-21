@@ -1,54 +1,16 @@
 # Warpath backlog
 
-Future work that nobody is building yet: reported bugs, enhancements to existing features, and new feature ideas. Work in progress and release checks live in `open-items.md`; shipped behaviour lives in `how-it-works.md`.
+Work nobody is doing yet. Work in progress and checks waiting on Joe are in `open-items.md`.
 
-## How to use this file
-
-- **Add** an entry under the right heading, newest at the top of its section. Use the template below; one entry per idea or bug.
-- **Bugs** are things that behave wrongly today. **Enhancements** change or tune an existing feature. **Feature requests** are new things.
-- **When work starts**, move the entry to `open-items.md` (under its release or rework) and delete it here. Don't keep two copies.
-- **When an idea is declined or dropped**, move it to "Declined and dropped" with the date and the reason, so it isn't rediscovered.
-- `From` says who raised it: Joe, a guildmate (by character name), the test harness, or Claude ("offered, not asked for").
-
-- **Keep it honest.** Status must say what exists, not what was true when the entry was written. Starting any work on an entry (a design doc, a branch or worktree, a probe or test build) updates its Status, and the "In progress" table, in the same turn. Work on a branch is invisible to `main`, so the table is the only place it shows here. Before reporting the backlog, check `git branch`, `git worktree list` and `docs/design/` against it.
-
-Status values: **not started** (nothing exists) · **needs a design** (wanted, no design yet) · **designing** (a design doc or wireframes exist; name them) · **building** (code on a branch; name it and the latest test build) · **needs a test in game** (blocked on a check only Joe can do) · **only if it becomes a problem** (parked).
-
-Template:
-
-```
-### Short title
-- From: Joe, 2026-11-24
-- Status: one of the values above; for designing or building, add the branch and the doc
-- What: one or two plain sentences: what happens (bugs: what you expected instead, and where).
-- Notes: anything known so far (cause, constraints, first step). Optional.
-```
-
----
-
-## In progress
-
-Last checked against branches, worktrees and design docs: **2026-12-20**. **3.10.2** (`80abca1`) is live on CurseForge. 3.11+ feature work is parked ("no scope creep").
-
-| Item | State | Where |
-|---|---|---|
-| `3.10.3` HUD & MUG revamp + Loot Roll Tracker | **ready for release.** Built and verified through `3.10.3-test8` (HUD & MUG revamp, Dungeon/Raid overlays, native Loot Roll Tracker `HudRolls.lua`, combat-safe loot & boss-name fixes, probes stripped). Release notes, `NEW_IN`, and version bump to `3.10.3` complete; awaiting final full test run and tag. | branch `release-3.10.3`, `docs/design/hud-and-mugs-revamp.md` |
-
----
+- Add one entry per bug or idea: who raised it, what happens or what's wanted, and anything known so far.
+- When work starts, move the entry to `open-items.md`. When it ships, delete it. When it's declined, move it to the end with the reason.
+- **New feature work is parked until Joe un-parks it** ("no scope creep").
 
 ## Bugs
 
-_No open bugs. The guild-sharing-in-battlegrounds problem is an open investigation in `open-items.md`._
-
----
+None open. Guild sharing inside battlegrounds is an investigation in `open-items.md`.
 
 ## Enhancements
-
-### A better bar chart style, and a timescale control
-- From: Joe, 2026-12-17 03:46Z, approving the etching rule for charts: "add backlog to improve bar chart style and add a timescale control"
-- Status: needs a design
-- What: the Chronicle's bar charts (the Ledger's and the Battlegrounds Tally) get a better style, plus a control for the time span they cover.
-- Notes: 3.9.0 ships the current bars on cardstock plates, with the etching kept clear of them (style guide 6l).
 
 ### The Guild's War list in a large guild
 - From: Claude, 2026-11-29, after Joe asked whether the list gets a scroll bar; Joe: "add both to the backlog, not important now"
@@ -67,17 +29,11 @@ _No open bugs. The guild-sharing-in-battlegrounds problem is an open investigati
 - Status: not started
 - What: rows are sorted by kills, then fewest deaths, then name, so your own row can sit far down a long list. It's highlighted, but nothing scrolls to it or keeps it in view. Pin it (top or foot of the frame) or open the list scrolled to it.
 
-### Record flight legs as whole routes (3.9)
+### Record flight legs as whole routes
 - From: Joe, 2026-11-26 (Kalimdor's continent flights around Thunder Bluff and the Crossroads: "I just don't get what the heck is happening in this region visually")
 - Status: wanted, needs a design; changes saved data, so Joe agrees the upgrade before it's built
 - What: one route should be one leg. Today a flight that strays more than 100 yards (`AIR_SNAP`) from a leg starts a new one, so a few real routes are stored as many fragments (Lethality's Thunder Bluff approach is 9 legs, 1412#1 to #9), each with its own days flown, and the landing circles at a flight master are recorded as tiny legs of their own (1413#3, #27, #28, #30). On a continent that draws as broken pieces starting and stopping, which drawing can tidy (3.8.3) but not join.
 - Notes: candidates: legs between flight masters (a flight's start and end are taxi nodes); a wider snap scaled to the map (yards are tiny on a continent); merging existing legs once on upgrade (like the 3.7.12 lane merge, hiding over deleting). The 3.8.3 continent drawing (fitted dashes, tiny legs hidden, one look) stays useful on top. The per-leg diagnostic render that found this is in the 2026-11-26 trail session (each leg its own colour, labelled zone#leg and days flown); worth adding to `render.py` as a layer.
-
-### Flesh out replay, and advertise it on the map
-- From: Joe, 2026-11-26 (didn't know replay existed: "when did we add this feature?"; wants it fleshed out and advertised on the map)
-- Status: wanted, needs a design
-- What: `/warpath replay [hours]` has animated your last hours of trail on the map since 3.0.0 (20 s, up to 24 h, `Map.lua` `StartReplay`), but it's listed only in `/warpath help all`, so nobody finds it. Joe wants it **fleshed out** and **advertised on the world map, next to Warpath's map button** (crossed swords, top-right of the map; Claude's reading of "near the mini map toggle", confirm with Joe). Fleshing out is open: candidates are play/pause and speed, a time scrubber, a clock showing the time reached, kills and deaths appearing as the line reaches them, choosing the window (1 h, 6 h, today).
-- Notes: replay draws the march "as one line" (`DrawReplay`) and predates the 3.8 lingering areas, trail-gives-way-to-roads and flight legs. Check in game and in a render that it still looks right with them before advertising it. It's also the base for match replay in battleground mode (Feature requests).
 
 ### A clown icon for deaths to mobs
 - From: feedback passed on by Joe, 2026-11-24
@@ -85,53 +41,30 @@ _No open bugs. The guild-sharing-in-battlegrounds problem is an open investigati
 - What: a pin for dying to a mob would show a clown instead of the grey cross.
 - Notes: today it's the raid-marker sheet's cross, desaturated (`TEX_RAID`, texcoords 0.5–0.75, 0.25–0.5; `Map.lua`, pin kind `mob`). Warpath uses only the game's own art, so this needs a Blizzard texture that reads as a clown, with its path checked in the Forever client; no candidate is known yet. Check at normal map size, where pins are small. Falls share the `mob` pin today, so decide whether they get the clown too.
 
-### Tuning knobs, if Joe asks
-- From: Claude
-- Status: new
-- What: zone line under the zone name too central → move or shrink it. Rebuilt haze too strong → `BATTLE_ALPHA`, `BATTLE_FULL`, patch size.
-
----
+### Smaller items
+- **Foes of Note (`Book.Plate`)**: its two tables print on bare paper (Ledger spread 5, left page). Put them on `Book.Plate` (6i), re-laying columns inside a 12 px pad.
+- **Reckoning strip size**: in the Reckoning's tight band the Alliance strip draws smaller than the Horde one (`Book.HAND_TIGHT`). To draw both at one size (`hw 112`), move rows 4 px lower (514..644).
+- **Hover grow vs S4**: the 4 px hover grow on Ledger contents cards and 2 px grow on Dungeons tiles leave 6 px to neighbours, tripping S4 (8 px wanted) when hovered.
+- **Own emblems for Forever's 8 dungeons** (Hall of Thanes, Ruins of Lordaeron, Excavation Site: Wetlands, Krol'dok Stronghold, Alcaz Prison, Blackmaw Hold, Shaper's Terrace, The Drowned City): replace the shared stand-in portal-arch emblem; real instance IDs still unknown (`DungeonLore` adopts by name).
+- **AB HUD ideas**: resize each AB HUD block on its own (today one grip sets every block's width, 180–320); a "grudge this player" button on the BG HUD.
+- **Bar chart style & timescale control**: Joe, 2026-12-17: a better bar style and a control for the time span, across the Ledger's and the Tally's charts. The battleground charts got a Bars/Line toggle in 3.10.
+- **Atlas / My Travels / roads**: Joe noted it is "good enough for 3.9 but absolutely not done overall".
+- **Warpath page dress-up ideas (D/E/C)** parked: cartographer's legend + printer's device, release seals, What's New frontispiece. (Settings plaques A shipped in 3.10.)
+- **Harness:** share renders in `CampaignsRealData` (about 100 s); replay and campaign fixtures that carry class, level, race and guild like `Record.lua`.
+- **`z.roadOld`:** drop the pre-3.8 roads kept as a fallback (Joe agreed 2026-11-24; about 0.6 MB on Lethality). It deletes data, so say so in that release's notes.
 
 ## Feature requests
 
-### Share with friends outside the guild
-- From: Joe, 2026-11-29 ("What if in the future I want a "Friends list" feature where this addon can be used with people outside of the guild I'm in?")
-- Status: in progress as "allies", branch `friends` (worktree `.claude/worktrees/friends`), design `docs/design/allies.md`: steps 1, 1b, 3 and 4 built (3.8.7-test1, the Ledger in circles, pairing and the Allies page, the allies' exchange), not in the game yet; step 2 (the whisper probe) skipped by Joe; for 3.9.0.
-- What: share kills, deaths and the war log with chosen players who aren't in your guild.
-- Notes:
-  - `docs/design/guild-sync-plan.md` builds the guild sync on "circles": a guild is one circle; friends would be another kind, with its own log. Nothing crosses between circles.
-  - No group channel: friends sync by whisper. A hidden custom chat channel could carry a bigger group; whether addon messages work on custom channels on Forever is untested.
-  - Both sides must add each other, or anyone could add you and receive your positions.
-  - Friendships aren't shared groups (Ann and Bob may both be your friends and not each other's), so friends sync directly only, never relayed: a friend you never overlap with stays behind. An invite-only named group (a "warband") with one agreed member list could relay safely.
-  - Same faction only: the game blocks most cross-faction messages, and sharing positions across factions would be spying. Battle.net game data (cross-realm and faction elsewhere) is unchecked on Forever.
+### The other battlegrounds
+- From: Joe, 2026-11-26. Arathi Basin, its overlay, match history, laurels and its replay have shipped.
+- What: pages for Warsong Gulch, Darkspear and Alterac Valley. Every match is already recorded, so the pages will open with history.
+- Also picked by Joe and not built: flag carriers in Warsong, healer marks on nameplates, the grudge skull on nameplates inside a match, a victory screenshot, a guild group record.
+- Notes: `docs/design/battlegrounds-*.md`. More research (per-place stats, laurels, art) is on branch `claude/bg-data-f1367f`, and the in-game probe on `claude/xenodochial-heisenberg-640dde`. Honourable kills aren't kills: count killing blows from the scoreboard.
 
 ### A pin for deaths to the wilds
 - From: Joe, 2026-12-15 ("Don't add pins for this yet. I think we will at some point, though, and it's going to have a unique pin different from a PvP death")
 - Status: new. The wilds event (3.8.7) already carries the spot, so nothing sent needs to change.
 - What: guildmates' and allies' deaths to the wilds as a map pin of their own, unlike a PvP death's.
-
-### Battleground mode (3.9.x main feature)
-- From: Joe, 2026-11-26 ("we are not done tinkering with 3.8.x, but let's begin planning")
-- Status: building. Branch `battlegrounds`, 3.9.0-test1, Arathi Basin first; designs in `docs/design/battlegrounds-*.md`; the in-game probe is done (3.8.6-probe3). The design there supersedes the lists below where they differ. See "In progress".
-- What: Warpath does something useful in battlegrounds instead of resting. Today it records and sends nothing in any instance and draws nothing on the instance's own map (`Events.lua` `InsideMatch`; other maps draw from 3.8.3).
-- Research (2026-11-26), what other addons do: objective timers (Capping, Capped), enemy frames (BattleGroundEnemies, Gladius, sArena), flag carriers (Warsong Flag Carrier, Zurk Maps), incoming calls (BG Defender), enemy detection (Spy), healer marks (Healers Have To Die), honour standing (HonorSpy), match history (REFlex, now retail-only; PVPHistoryClassic+, BG Historian, small on Classic). Nothing remembers a player's battlegrounds over time. Joe's picks from these (2026-11-26): match history, grudges, objective timers, flag carrier tracking, healer marks. Not picked: enemy frames, enemy detection, incoming calls, honour tracking.
-- Targets (Joe, 2026-11-26):
-  - **Match replay** (Joe: "amazing"): after a match, play your path through it on the battleground map, built on the existing replay. Keep only the last few matches.
-  - **Match history and battleground stats**, in the chronicle: a page per match (result, length, killing blows, deaths, nemesis, grudges met) and totals per battleground, with win rates by battleground and faction and personal bests folded in (most killing blows, longest life, least time dead, fastest win).
-  - **Grudges inside battlegrounds**: the skull on nameplates and the target frame when a grudge is on the other team (the code exists, switched off by `S.inInstance` in `Grudge.lua`), the match noted in their ledger entry. No banners or sounds mid-fight unless Joe wants them.
-  - **Objective timers**: capture countdowns for bases and towers, flag respawn in Warsong Gulch. Built from the game's own status-bar art. Source to find on this client: the battleground system chat messages, or the map's landmark/POI timers.
-  - **Flag carrier tracking** (Warsong Gulch): who carries each flag, from the "picked up by" system messages, which needs no addon messages. Health only while the carrier is your target, mouseover or nameplate. Sharing the carrier's health with teammates (Warsong Flag Carrier's trick) needs messages inside: wait for the open investigation.
-  - **Healer marks**: mark enemy healers on nameplates, like the grudge skull. Detecting them is the open question: the scoreboard's healing column and class (no combat reads) if this client has it; the combat log likely hides it in combat.
-  - **Enemies you meet again** ("decent idea"): count enemy names from the scoreboard across matches ("faced Thrall in 14 matches, your side won 9"), group by guild to spot premades. Ties in with grudges.
-  - **Time spent dead**: share of the match dead, and the graveyard you came back at most. Pairs with spirit healers on the map (built 2026-11-26, see `open-items.md`).
-  - **Victory screenshot**: the scoreboard open at the match's end, through the kill-shot pipeline.
-  - **War table for battlegrounds**: this match's killing blows and deaths, your current life, grudges on the other team.
-  - **Guild group record**: wins together when two or more guildmates share a match; an opt-in line to guild chat. Depends on messages getting through inside (open investigation in `open-items.md`).
-- Known risks:
-  - Honourable kills aren't kills: everyone nearby gets credit, so Warpath's kill counting (kill count going up) would inflate inside. Stats need killing blows from the scoreboard (`GetBattlefieldScore`) instead.
-  - The game hides values in combat (`ns.Foes.Safe`); battlegrounds are mostly combat.
-  - Battleground maps aren't in the harness's captured map rects.
-- To check in game first: does the scoreboard API exist and update during the match (`UPDATE_BATTLEFIELD_SCORE`); is there a map ID and player position inside; can the winner be read at the end (`GetBattlefieldWinner`, `PVP_MATCH_COMPLETE`); which battleground system messages arrive (flag pickups, base assaults) and whether they're readable mid-fight; does the scoreboard show healing done; do enemy nameplates show inside. Run the share diagnostics in the same session (open investigation).
 
 ### What you did in a lingering area, on hover
 - From: Joe, 2026-11-25
@@ -166,24 +99,7 @@ _No open bugs. The guild-sharing-in-battlegrounds problem is an open investigati
   - Prefer **copying** into a Warpath folder over renaming, since renaming breaks the hover file name on the map unless written back, which is only safe with WoW closed.
   - Non-kill screenshots untouched. PowerShell (nothing to install) or Python (easier to maintain).
 
----
-
-## 3.11 & 4.0 (imported from Claude's BACKLOG.md, 2026-12-20)
-
-All new 3.11+ feature work is **parked** until Joe un-parks it ("no scope creep"). Older shipped items from Claude's list are omitted; only open, held, and parked items are carried over here.
-
-### Older open items still relevant
-- **Foes of Note (`Book.Plate`)**: its two tables print on bare paper (Ledger spread 5, left page). Put them on `Book.Plate` (6i), re-laying columns inside a 12 px pad.
-- **Reckoning strip size**: in the Reckoning's tight band the Alliance strip draws smaller than the Horde one (`Book.HAND_TIGHT`). To draw both at one size (`hw 112`), move rows 4 px lower (514..644).
-- **Hover grow vs S4**: the 4 px hover grow on Ledger contents cards and 2 px grow on Dungeons tiles leave 6 px to neighbours, tripping S4 (8 px wanted) when hovered.
-- **Own emblems for Forever's 8 dungeons** (Hall of Thanes, Ruins of Lordaeron, Excavation Site: Wetlands, Krol'dok Stronghold, Alcaz Prison, Blackmaw Hold, Shaper's Terrace, The Drowned City): replace the shared stand-in portal-arch emblem; real instance IDs still unknown (`DungeonLore` adopts by name).
-- **AB HUD ideas**: resize each AB HUD block on its own (today one grip sets every block's width, 180–320); a "grudge this player" button on the BG HUD.
-- **Bar chart style & timescale control**: improve per-match bar chart styling and add timescale controls across charts. (BG charts got Bars/Line toggle in 3.10.)
-- **Atlas / My Travels / roads**: Joe noted it is "good enough for 3.9 but absolutely not done overall".
-- **Warpath page dress-up ideas (D/E/C)** parked: cartographer's legend + printer's device, release seals, What's New frontispiece. (Settings plaques A shipped in 3.10.)
-- **Test harness follow-ups**: `affected.py` treats adding files to `.toc` as "run everything"; share renders in `CampaignsRealData` (~100 s); replay/campaign fixtures carrying class/level/race/guild like `Record.lua`; 1.0–1.15× font-width sweep in cloud. (`check.py` lint for `local a, b = x and f()` is already implemented.)
-
-### 3.11 (parked / held)
+## 3.11 (parked)
 - **Grudges banner names shrink slightly before dropping a word** (art director, 2026-12-18): let a banner name shrink up to ~1 pt (5%) before dropping a second word (e.g. `"Savage Druiduser"` 67 px vs `nameW` 66). Needs Joe's OK (changes approved B6 r6 rule).
 - **Harness `GetChildren` / `GetRegions` fidelity**: stub `GetChildren` to return frames only and `GetRegions` regions only, like the client (hid the 3.10 cover bug from mocks). Test-only; needs a full run.
 - **Chronicle story hooks in `db.life`**: seven Chronicle story hooks (plus personal choices/ribbons toward 4.0).
@@ -197,14 +113,12 @@ All new 3.11+ feature work is **parked** until Joe un-parks it ("no scope creep"
 - **Replay world tour of several campaigns** (parked, Joe 2026-12-20 "skipping world tour for now, out of scope"): includes the unapproved `foot.diff` moving Replay/Share to the Campaigns footer.
 - **Streak / multi-kill / Slayer / BG laurel mugs items 2–9** (parked, Joe 2026-12-20 "no scope creep"; 5+ kill-streak mugs already shipped in 3.10.2).
 
-### 3.12 (planned)
+## 3.12 (planned)
 - **Raids in the Chronicle**: placement B picked by Joe (2026-12-18) — `Dungeons | Raids` hanging tabs under the Dungeons contents list. Hyjal raid probe data is already captured in `WarpathGlobal.raidProbe`. Order: recorder + `RaidLore`, mock, build.
 
-### 4.0 (future)
+## 4.0 (future)
 - **One-time Forever Dungeon Journal import**: read FDJ SavedVariables once, read-only, shape-checked, marked "from the Dungeon Journal". Not supported past 4.0.
 - **Campaign page prose (`Chronicler.lua`)**: rework into the scribe's voice (backlogged 2026-12-18).
-
----
 
 ## Declined and dropped
 
