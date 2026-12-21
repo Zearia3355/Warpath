@@ -194,6 +194,13 @@ class Scan:
             # a run that carries on a sentence: starts with a space or
             # punctuation, or the run before it ends with a space
             run = raw[:1] == " " or raw[:1] in ",.;:!?)" or raw[-1:] == " "
+            # a word of hand-laid prose (bprose: Campaigns' story, one string a
+            # word, a measured space apart): its ink may meet the next word's
+            # at the client's widest Friz (3.10.2 full run, Derelect's
+            # "Highlands went" at 0 px), as words of one sentence do
+            # (punctuation after a name, "Thrall" then ".", stays a run: its
+            # ink may overhang RUN px, as anywhere)
+            run = run or ("prose" if o["bprose"] else False)
             ink = r.get("ink")
             if not text or not ink or o["btwin"]:
                 continue
@@ -287,18 +294,21 @@ def check(text, boxes=(), foot=(), art=(), buttons=(), columns=None, initials=()
                 # runs of one sentence on one line (a coloured name, then ", "
                 # or " sighted") abut: the client's ink can reach a px or two
                 # past a run's measured width. Apart, they need clear air.
-                if dy < -0.5 and dx < -RUN:
+                # words of laid prose may meet but never overlap (art director,
+                # 2026-12-20: 3 px of ink over reads as one merged word in game)
+                prose = ra == "prose" and rb == "prose"
+                if dy < -0.5 and dx < (-TOL if prose else -RUN):
                     out.append(("S1", f"{ta!r} and {tb!r} overlap"))
                 # two strings that touch with no space between are two labels
                 # run together ("KILLING BLOWSHONOUR KILLS", test13's
                 # "DAMAGEHEALING"), unless one carries on the other's sentence
-                elif dy < -0.5 and dx < TOUCH and not (ra or rb):
+                elif dy < -0.5 and dx < TOUCH and not (ra is True or rb is True) and not (ra == "prose" and rb == "prose"):
                     out.append(("S1", f"{ta!r} and {tb!r} touch on one line ({dx:.0f} px; want {APART}, "
                                       f"or a word space as one sentence)"))
                 # words of one sentence set one string each (the prose, the
                 # Warpath tab) sit a Friz space apart, 2-3 px at game width:
                 # same face and size on one line is one sentence
-                elif dy < -0.5 and 1 < dx < APART - TOL and not (ra or rb) and not (fa and fa == fb):
+                elif dy < -0.5 and 1 < dx < APART - TOL and not (ra is True or rb is True) and not (ra == "prose" and rb == "prose") and not (fa and fa == fb):
                     out.append(("S1", f"{ta!r} and {tb!r} {dx:.0f} px apart on one line (want {APART}, or abut as one sentence)"))
             elif dx < -0.5:
                 # stacked: one label's lines (a shared bgroup) may sit close;
@@ -542,11 +552,18 @@ def books(wtf=None):
     for lua in FULL + (DG_SAMPLE,):
         wow.run(lua)
     yield ("full", wow, typ, False)
+    yield from real_books(wtf)
+
+
+def real_books(wtf=None):
+    """The real characters' part of books(); WARPATH_CHAR (run_full.py) picks one."""
     root = wtf or os.environ.get("WARPATH_WTF")
     if not root:
         return
     account = Path(root) / "SavedVariables" / "Warpath.lua"
     for path in sorted(Path(root).glob("*/*/SavedVariables/Warpath.lua")):
+        if os.environ.get("WARPATH_CHAR", path.parents[1].name) != path.parents[1].name:
+            continue
         wow, typ = B.boot(path, account if account.exists() else None, path.parents[1].name.split("-")[0],
                           path.stat().st_mtime, fonts="worst")
         yield (path.parents[1].name, wow, typ, False)
@@ -639,9 +656,9 @@ def blind(cov, root=None):
 
 
 class BookSpacing(unittest.TestCase):
-    """The sample book, the full book (every footer view of the chapters that
-    have them) and, with WARPATH_WTF, each real character's, at the game's
-    widest widths; and the text no book draws, which may only shrink."""
+    """The sample book and the full book (every footer view of the chapters
+    that have them), at the game's widest widths; and the text no book draws,
+    which may only shrink."""
 
     @classmethod
     def setUpClass(cls):
@@ -684,13 +701,16 @@ class BookSpacing(unittest.TestCase):
                                      f"them. Undrawn now:\n{listing}")
                 self.assertGreaterEqual(n, budget, f"{f} draws more now: lower BLIND['{f}'] to {n}")
 
+
+class RealBooks(unittest.TestCase):
+    """With WARPATH_WTF, each real character's book. run_full.py runs one
+    process per character (this class is why the split is by name)."""
+
     def test_every_real_characters_book_keeps_its_spacing(self):
         if not os.environ.get("WARPATH_WTF"):
             self.skipTest("set WARPATH_WTF to check real characters' books")
         used = set()
-        for i, (who, wow, typ, preview) in enumerate(books()):
-            if i < 2:
-                continue
+        for who, wow, typ, preview in real_books():
             seen = 0
             for name in views(wow, preview):
                 _, painter = B.render_book(wow, typ)
@@ -700,6 +720,28 @@ class BookSpacing(unittest.TestCase):
                     bad = [v for v in Scan(wow, painter).violations() if not pending(name, v[0], v[1], used)]
                     self.assertEqual(bad, [])
             self.assertGreater(seen, 0 if TABS_ONLY else 10)
+
+
+class ProseWords(unittest.TestCase):
+    """Words of hand-laid prose (bprose) may meet but never overlap; a label
+    beside them may not (3.10.2 full run: Derelect's Campaigns "Highlands
+    went" at 0 px, laid a measured space apart, flagged by S1 TOUCH)."""
+
+    def test_prose_words_may_meet_but_a_label_may_not(self):
+        a = {"name": "Highlands", "box": (100, 100, 177, 112), "face": "friz", "px": 16, "run": "prose"}
+        b = {"name": "went", "box": (177, 100, 210, 112), "face": "friz", "px": 16, "run": "prose"}
+        c = {"name": "LABEL", "box": (177, 100, 210, 112), "face": "friz", "px": 16}
+        self.assertEqual(check([a, b]), [])
+        b2 = dict(b, box=(175, 100, 208, 112))      # 2 px of ink over: one merged word
+        self.assertEqual([r for r, _ in check([a, b2])], ["S1"])
+        self.assertEqual([r for r, _ in check([a, c])], ["S1"])
+
+    def test_the_campaign_story_marks_its_words(self):
+        wow, typ = B.boot(fonts="worst")
+        B.open_book(wow, "campaigns", preview=True)
+        _, painter = B.render_book(wow, typ)
+        words = [t for t in Scan(wow, painter).text if t[8] == "prose"]
+        self.assertGreater(len(words), 20)
 
 
 class TextFit(unittest.TestCase):

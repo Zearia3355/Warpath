@@ -353,7 +353,9 @@ local function Pooled(list, i, make)
 end
 
 local function ProseStr(i)
-    return Pooled(P.lines, i, function() return Str(P.CL, "friz", G.prose.px, INK) end)
+    -- bprose: a word of laid prose, a measured space from the next (the
+    -- spacing check lets its ink meet its neighbour's, as one sentence's)
+    return Pooled(P.lines, i, function() local fs = Str(P.CL, "friz", G.prose.px, INK) fs.bprose = true return fs end)
 end
 
 local function Hover(i)
