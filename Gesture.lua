@@ -211,6 +211,9 @@ local function Button(f, label, w, point, x)
     b:SetSize(w or 112, 20)
     b:SetPoint(point or "BOTTOMRIGHT", x or -10, 9)
     b:SetText(label)
+    -- the card's own OnLeave runs as the mouse reaches a button on it
+    b:HookScript("OnEnter", function() f.hovered = true end)
+    b:HookScript("OnLeave", function() f.hovered = false end)
     return b
 end
 
@@ -663,6 +666,7 @@ function G.CounterTip(self)
         GameTooltip:AddLine(("Raised by this character: %d"):format(charSent), 0.63, 0.63, 0.63)
     end
     local camp = 0
+    G.raised = Campaign()
     for _, x in pairs(G.raised) do if type(x) == "table" then camp = camp + (x.n or 0) end end
     if camp > 0 then GameTooltip:AddLine(("This campaign: %d"):format(camp), 0.63, 0.63, 0.63) end
     -- Recent 5 mugs from this character's log (clean two-column layout, no broken arrow glyphs)
@@ -1072,7 +1076,10 @@ local function CreateArrive()
         self.hovered = false
         GameTooltip_Hide()
     end)
+    -- Hiding the whole interface (Alt-Z, a cutscene) runs OnHide too, with the
+    -- frame still marked shown: it goes on when the interface is back.
     arrive:SetScript("OnHide", function(self)
+        if self:IsShown() then return end
         if self.icon then self.icon:Show() end
         if self.state == "shown" or self.state == "leaving" then
             self.state = "idle"
@@ -1107,6 +1114,7 @@ local function CreateArrive()
     fly.clink:SetPoint("CENTER", fly, "LEFT", 4, 4)
     fly.clink:SetAlpha(0)
     fly:SetScript("OnHide", function(self)
+        if self:IsShown() then return end
         self:SetScript("OnUpdate", nil)
         if self.leftMug then self.leftMug:Hide() end
         if self.ring then self.ring:SetAlpha(0); self.ring:Hide() end
@@ -1114,6 +1122,10 @@ local function CreateArrive()
             G.hidePip = nil
             G.CounterRefresh()
         end
+        -- put away before it landed (the tour's cleanup): the card still comes
+        local impact = self.impact
+        self.impact = nil
+        if impact and arrive.state == "flying" and not arrive.sample then impact() end
     end)
     fly:Hide()
     -- Chain-clink mini mug (1.10 s off the open toast card)
@@ -1182,7 +1194,17 @@ local function Fly(targetFrame, onImpact, tier, silent, isBack)
         drops[i]:Hide()
     end
     fly.t = 0
+    fly.impact = onImpact
     local impacted = false
+    -- on the clock, not on a frame drawn during the clink: a stutter can skip that
+    local function Impact(self, nudge)
+        if impacted then return end
+        impacted, self.impact = true, nil
+        if not silent then Play(ns.SOUNDS.mug[tier or 1] or ns.SOUNDS.mug[1]) end
+        -- Show/dock the card BEFORE nudging the HUD so arrive.home doesn't capture a nudged offset
+        if onImpact then onImpact() end
+        Nudge(targetFrame, nudge)
+    end
     if isBack then
         local SZ = 84
         local meetX, meetY = x1 + 84, y1 - 4
@@ -1205,6 +1227,7 @@ local function Fly(targetFrame, onImpact, tier, silent, isBack)
         fly:SetScript("OnUpdate", function(self, el)
             self.t = self.t + el
             local t = self.t
+            if t >= BT1 then Impact(self, 3.0) end
             if t < BT1 then
                 local v = t / BT1
                 local u = Anticipate(v, 1.15)
@@ -1226,12 +1249,6 @@ local function Fly(targetFrame, onImpact, tier, silent, isBack)
             elseif t < BT2 then
                 local u = (t - BT1) / (BT2 - BT1)
                 local sq = ImpactSpring(u)
-                if not impacted then
-                    impacted = true
-                    if not silent then Play(ns.SOUNDS.mug[tier or 1] or ns.SOUNDS.mug[1]) end
-                    if onImpact then onImpact() end
-                    Nudge(targetFrame, 3.0)
-                end
                 local sw = SZ * (1 + 0.18 * sq)
                 local sh = SZ * (1 - 0.16 * sq)
                 self.leftMug:ClearAllPoints()
@@ -1337,6 +1354,7 @@ local function Fly(targetFrame, onImpact, tier, silent, isBack)
         self.t = self.t + el
         local t = self.t
         local x, y, w, h, deg = x1, y1, MUGSZ, MUGSZ, 0
+        if t >= T1 then Impact(self, R.nudge) end
         if t < T1 then
             local v = t / T1
             local u = Anticipate(v, 1.25)
@@ -1350,13 +1368,6 @@ local function Fly(targetFrame, onImpact, tier, silent, isBack)
             w = MUGSZ * (1 + (sqW - 1) * sq)
             h = MUGSZ * (1 + (sqH - 1) * sq)
             deg = -14 * sq
-            if not impacted then
-                impacted = true
-                if not silent then Play(ns.SOUNDS.mug[tier or 1] or ns.SOUNDS.mug[1]) end
-                -- Show/dock the card BEFORE nudging the HUD so arrive.home doesn't capture a nudged offset
-                if onImpact then onImpact() end
-                Nudge(targetFrame, R.nudge)
-            end
         elseif t < T3 then
             local u = (t - T2) / (T3 - T2)
             local bounce = math.sin(math.pi * u) ^ 0.85
@@ -1442,6 +1453,7 @@ BackClink = function(cardFrame, tier, sendCount)
             backFans[i]:Hide()
         end
         backFly:SetScript("OnHide", function(self)
+            if self:IsShown() then return end
             self:SetScript("OnUpdate", nil)
             self.clink:SetAlpha(0)
             self.ring:SetAlpha(0)
@@ -1649,6 +1661,7 @@ SendOut = function(origin, tier)
             sendPuffs[i]:Hide()
         end
         sendFly:SetScript("OnHide", function(self)
+            if self:IsShown() then return end
             self:SetScript("OnUpdate", nil)
             for _, p in ipairs(sendPuffs) do p:Hide() end
         end)
@@ -1976,13 +1989,17 @@ local function ShowArriveCard(entry, sample)
 end
 
 ShowNextQueued = function()
-    if #arriveQueue == 0 then
+    if #arriveQueue == 0 or (ns.Mugs and ns.Mugs.InCombat()) then   -- after a fight: M.FlushArrive
         UpdateQueueBadge()
         return
     end
     local nextItem = table.remove(arriveQueue, 1)
     UpdateQueueBadge()
     ShowArriveCard(nextItem, false)
+end
+
+function G.Next()
+    if not ArriveBusy() then ShowNextQueued() end
 end
 
 function G.Arrive(from, reason, back, tier, kind, detail, sample)

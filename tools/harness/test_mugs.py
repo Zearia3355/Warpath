@@ -487,6 +487,7 @@ class RaiseBack(unittest.TestCase):
     def test_their_drink_emote_back_shows_cheers_once(self):
         g, a, b = self.raised()
         a.fire("CHAT_MSG_TEXT_EMOTE", self.EMOTE, "Rowena-Forever")
+        a.advance(3)   # it waits a moment for a mug it may belong to
         land(a)
         self.assertEqual(self.cheers(a), "Cheers!")
         self.assertIn("One back from", a.eval("WarpathMugArrive.why:GetText()"))
@@ -494,6 +495,7 @@ class RaiseBack(unittest.TestCase):
         # a second drink is just an emote
         a.run("WarpathMugArrive:Hide()")
         a.fire("CHAT_MSG_TEXT_EMOTE", self.EMOTE, "Rowena-Forever")
+        a.advance(3)
         land(a)
         self.assertFalse(shown(a, "WarpathMugArrive"))
         self.assertEqual(counts(a, "toast")["got"], 1)
@@ -502,6 +504,7 @@ class RaiseBack(unittest.TestCase):
         g, a, b = self.raised()
         click(b, "WarpathMugArrive.back")
         a.fire("CHAT_MSG_TEXT_EMOTE", self.EMOTE, "Rowena-Forever")   # the emote often beats the whisper
+        g.step(3)
         land(a)
         self.assertEqual(self.cheers(a), "Cheers!")
         a.run("WarpathMugArrive:Hide()")
@@ -529,10 +532,12 @@ class RaiseBack(unittest.TestCase):
         a.run(f"SlashCmdList.WARPATHTOAST({lua_str(ROW)})")
         a.fire("CHAT_MSG_TEXT_EMOTE", "Rowena raises a drink. Cheers!", "Rowena-Forever")
         a.fire("CHAT_MSG_TEXT_EMOTE", "Rowena waves at you.", "Rowena-Forever")
+        a.advance(3)
         land(a)
         self.assertFalse(shown(a, "WarpathMugArrive"))
         a.advance(121)
         a.fire("CHAT_MSG_TEXT_EMOTE", self.EMOTE, "Rowena-Forever")
+        a.advance(3)
         land(a)
         self.assertFalse(shown(a, "WarpathMugArrive"), "too late to count")
 
@@ -1379,6 +1384,7 @@ class TriggerAuditFixes(unittest.TestCase):
         a.run(f"ns.Gesture.Raise({{ name = {lua_str(ROW)}, class = 'DRUID' }}, nil, false, 1, 'toast', '')")
         a.advance(60)
         a.run(f"ns.Mugs.OnEmote('Rowena raises a drink to you. Cheers!', {lua_str(ROW)})")
+        a.advance(3)
         land(a)
         self.assertTrue(shown(a, "WarpathMugArrive"), "emote reply at 60 s should still count")
         self.assertEqual(a.eval("WarpathMugArrive.line:GetText()"), "Cheers!")
@@ -1638,7 +1644,7 @@ class RobustnessAudit(unittest.TestCase):
         b.advance(1)
         self.assertTrue(shown(b, "WarpathMugOffer"), "GUILD note accepted before roster loads")
         # WHISPER from non-grouped guildmate held until roster loads, then delivered
-        b.run("__H.grp = {}")
+        b.run("__H.grp = {} ns.Mugs.session.withYou = {}")
         b.run(f"ns.Mugs.OnMessage('M|r|1|0|toast||WARRIOR', {lua_str(ANN)}, 'WHISPER')")
         self.assertEqual(b.eval("ns.Mugs.CharTotal()"), 0, "held while roster unloaded")
         b.run("ns.Roster.Refresh()")
@@ -1735,6 +1741,219 @@ class RobustnessAudit(unittest.TestCase):
         sent = [r for r in g.sent(since, sender=ANN, channel="WHISPER") if b"|M|r|" in r[3]]
         self.assertEqual(len(sent), 1, "double-clicking Raise only sends once")
         self.assertEqual(counts(a, "duel")["raised"], 1)
+
+
+class Audit(unittest.TestCase):
+    """The mug audit (Dec 21): each of these failed on 3.10.4."""
+    EMOTE = "Rowena raises a drink to you. Cheers!"
+
+    def got(self, w):
+        return w.eval("ns.Mugs.CharTotal()")
+
+    # -- one mug, counted once -------------------------------------------
+    def both_raise(self, emote_first):
+        g, a, b = two()
+        a.run(f"ns.Gesture.Raise({{ name = {lua_str(ROW)}, class = 'DRUID' }}, nil, false, 1, 'run', 'Scholomance')")
+        g.step(2)
+        b.run("ns.Mugs.session.inMoment = {}")
+        # Rowena was offered the same run and raises too, before seeing yours
+        if emote_first:
+            a.fire("CHAT_MSG_TEXT_EMOTE", self.EMOTE, "Rowena-Forever")
+        b.run(f"ns.Gesture.Raise({{ name = {lua_str(ANN)}, class = 'WARRIOR' }}, nil, false, 1, 'run', 'Scholomance')")
+        g.step(1)
+        if not emote_first:
+            a.fire("CHAT_MSG_TEXT_EMOTE", self.EMOTE, "Rowena-Forever")
+        g.step(4)
+        return a
+
+    def test_you_both_raise_and_the_emote_comes_first(self):
+        a = self.both_raise(True)
+        self.assertEqual(self.got(a), 1, "one mug was raised to you, one is counted")
+        self.assertEqual(counts(a, "run")["got"], 1, "and it keeps its reason")
+
+    def test_you_both_raise_and_the_whisper_comes_first(self):
+        a = self.both_raise(False)
+        self.assertEqual(self.got(a), 1)
+        self.assertEqual(counts(a, "run")["got"], 1)
+
+    # -- mugs that came in a fight -----------------------------------------
+    def fight(self):
+        g, a, b = two()
+        a.run("__H.combat = true")
+        a.run(f"ns.Mugs.OnMessage('M|r|1|0|lvl|40|DRUID', {lua_str(ROW)}, 'WHISPER')")
+        self.assertEqual(a.eval("ns.Mugs.QueuedCount()"), 1)
+        return a
+
+    def test_a_mug_from_a_long_fight_still_counts(self):
+        a = self.fight()
+        a.advance(700)
+        self.assertEqual(a.eval("ns.Mugs.QueuedCount()"), 0)
+        self.assertEqual(self.got(a), 1, "too old to show, still yours")
+
+    def test_mugs_past_the_cap_still_count(self):
+        a = self.fight()
+        for lv in range(41, 53):
+            a.run(f"ns.Mugs.OnMessage('M|r|1|0|lvl|{lv}|DRUID', {lua_str(ROW)}, 'WHISPER')")
+        a.run("__H.combat = false")
+        a.fire("PLAYER_REGEN_ENABLED")
+        a.advance(2)
+        self.assertEqual(self.got(a), 13)
+
+    def test_a_logout_mid_fight_keeps_the_mug(self):
+        a = self.fight()
+        a.fire("PLAYER_LOGOUT")
+        self.assertEqual(self.got(a), 1)
+
+    def test_a_mug_that_lands_as_the_fight_ends_isnt_stuck(self):
+        g, a, b = two()
+        a.fire("PLAYER_REGEN_ENABLED")
+        a.run("__H.combat = true")   # UnitAffectingCombat trails the event
+        a.run(f"ns.Mugs.OnMessage('M|r|1|0|lvl|40|DRUID', {lua_str(ROW)}, 'WHISPER')")
+        a.run("__H.combat = false")
+        a.advance(5)
+        self.assertEqual(a.eval("ns.Mugs.QueuedCount()"), 0, "shown without waiting for another fight")
+        self.assertEqual(self.got(a), 1)
+
+    def test_the_next_card_waits_for_the_fight(self):
+        g, a, b = two()
+        a.run(f"ns.Mugs.OnMessage('M|r|1|0|lvl|40|DRUID', {lua_str(ROW)}, 'WHISPER')")
+        a.run(f"ns.Mugs.OnMessage('M|r|1|0|duel||DRUID', {lua_str(ROW)}, 'WHISPER')")
+        land(a)
+        self.assertEqual(a.eval("#ns.Gesture.arriveQueue"), 1)
+        a.run("__H.combat = true __H.lockdown = true")
+        drive(a, "WarpathMugArrive", 40, dt=0.25)
+        self.assertEqual(a.eval("#ns.Gesture.arriveQueue"), 1, "nothing flies in mid-fight")
+        self.assertEqual(a.eval("WarpathMugArrive.state"), "idle")
+        a.run("__H.combat = false __H.lockdown = false")
+        a.fire("PLAYER_REGEN_ENABLED")
+        a.advance(3)
+        self.assertEqual(a.eval("#ns.Gesture.arriveQueue"), 0)
+        self.assertEqual(a.eval("WarpathMugArrive.kind"), "duel")
+
+    # -- the interface hidden (Alt-Z, a cutscene): the client runs OnHide on
+    #    every visible child, though each still says it's shown
+    def ui_hidden(self, w, frame):
+        w.run(f"local f = {frame} local fn = f:GetScript('OnHide') if fn then fn(f) end")
+
+    def test_hiding_the_interface_mid_flight_doesnt_jam_mugs(self):
+        g, a, b = two()
+        a.run(f"ns.Mugs.OnMessage('M|r|1|0|lvl|40|DRUID', {lua_str(ROW)}, 'WHISPER')")
+        drive(a, "WarpathMugFly", 0.1)
+        self.ui_hidden(a, "WarpathMugFly")
+        drive(a, "WarpathMugFly", 3)
+        self.assertEqual(a.eval("WarpathMugArrive.state"), "shown", "the card still comes")
+        self.assertFalse(shown(a, "WarpathMugFly"), "and no mug hangs in the air")
+
+    def test_hiding_the_interface_doesnt_freeze_the_card(self):
+        g, a, b = two()
+        a.run(f"ns.Mugs.OnMessage('M|r|1|0|lvl|40|DRUID', {lua_str(ROW)}, 'WHISPER')")
+        land(a)
+        self.ui_hidden(a, "WarpathMugArrive")
+        drive(a, "WarpathMugArrive", 40, dt=0.25)
+        self.assertFalse(shown(a, "WarpathMugArrive"), "its countdown goes on once you're back")
+
+    def test_a_stutter_doesnt_jam_mugs(self):
+        g, a, b = two()
+        a.run(f"ns.Mugs.OnMessage('M|r|1|0|lvl|40|DRUID', {lua_str(ROW)}, 'WHISPER')")
+        drive(a, "WarpathMugFly", 0.1)
+        drive(a, "WarpathMugFly", 3, dt=0.9)   # one slow frame, right over the clink
+        self.assertEqual(a.eval("WarpathMugArrive.state"), "shown")
+
+    # -- the cards -----------------------------------------------------------
+    def test_the_countdown_waits_while_you_reach_for_the_button(self):
+        g, a, b = two()
+        moment(a, "duel")
+        a.advance(2)
+        a.run("local f = WarpathMugOffer f:GetScript('OnEnter')(f) f:GetScript('OnLeave')(f) f.raise:GetScript('OnEnter')(f.raise)")
+        drive(a, "WarpathMugOffer", 40, dt=0.25)
+        self.assertTrue(shown(a, "WarpathMugOffer"), "over the button is still over the card")
+
+    def test_the_campaign_line_follows_the_campaign(self):
+        g, a, b = two()
+        a.run(f"ns.Gesture.Keep({{ name = {lua_str(ROW)}, class = 'DRUID' }})")
+        a.run("ns.db.campaign = { start = time() } __H.tip = {} GameTooltip.AddLine = function(_, t) __H.tip[#__H.tip + 1] = t end "
+              "ns.Gesture.CounterTip(ns.Gesture.pip)")
+        tip = [a.H.tip[i] for i in range(1, len(a.H.tip) + 1)]
+        self.assertFalse([t for t in tip if "This campaign" in t], "a new campaign has none yet")
+
+    # -- who gets asked, and who is heard ---------------------------------
+    def test_a_ding_isnt_swallowed_by_the_first_sight_of_them(self):
+        g, a, b = two()
+        a.run("ns.db.mugs.lv = {} ns.Mugs.session.lv = {} __H.grp.party1.level = 31")
+        a.fire("UNIT_LEVEL", "party1")   # they joined after your login: first seen as they ding
+        b.fire("PLAYER_LEVEL_UP", 31)
+        g.step(3)
+        self.assertIn("reached 31", offer_line(a) or "")
+
+    def test_a_mug_from_a_groupmate_who_just_left(self):
+        g, a, b = two(guilds={ANN: "Red", ROW: "Blue"})
+        b.advance(3)
+        a.run("__H.grp = {}")
+        b.run("__H.grp = {}")
+        b.fire("GROUP_ROSTER_UPDATE")
+        a.run(f"ns.Mugs.Send({{ name = {lua_str(ROW)}, class = 'DRUID' }}, 'run', 'Scholomance', false, 1)")
+        g.step(3)
+        self.assertEqual(self.got(b), 1, "the run's offer comes as the group breaks up")
+
+    def test_a_reunion_with_someone_not_heard_from_in_months(self):
+        g, a, b = two(guilds={ANN: "Red", ROW: "Blue"})
+        k = a.eval(f"ns.Mugs.Key({lua_str(ROW)})")
+        a.run(f"""ns.Mugs.Reset() ns.gdb.mugPeers = {{}} __H.grp = {{}} __H.fired = {{}}
+            local M = ns.Mugs local old = M.Joined
+            M.Joined = function(p, mate) __H.fired[#__H.fired + 1] = M.HasWarpath(p.name) return old(p, mate) end""")
+        a.advance(2)
+        a.run(f"__H.grp.party1 = {{ first = 'Rowena', last = 'Ashby', class = 'DRUID', level = 30 }}")
+        a.advance(3)                        # not known to run Warpath yet
+        a.run(f"ns.Mugs.Heard({lua_str(ROW)}, '3.10.4')")   # their answer to the ping
+        a.advance(3)
+        self.assertTrue(a.eval("__H.fired[#__H.fired]"), "looked at again once their Warpath answers")
+
+    def test_a_resurrect_after_you_released(self):
+        g, a, b = two()
+        a.run("__H.ghost = true UnitIsGhost = function() return __H.ghost end")
+        a.fire("RESURRECT_REQUEST", "Rowena")
+        a.run("__H.ghost = false")
+        a.fire("PLAYER_UNGHOST")
+        a.advance(2)
+        self.assertEqual(counts(a, "rez").get("offered"), 1)
+
+    def test_a_raid_ends_with_a_friend_in_another_subgroup(self):
+        g, a, b = two()
+        a.advance(6)
+        a.run("""__H.grp.raid7 = __H.grp.party1 __H.grp.party1 = nil IsInRaid = function() return true end
+            GetNumGroupMembers = function() return 10 end
+            local key = ns.myFull or ns.myName
+            ns.gdb.dgChars = ns.gdb.dgChars or {}
+            local R = ns.gdb.dgChars[key] or { dg = {}, mates = {} }
+            ns.gdb.dgChars[key] = R
+            R.dg = R.dg or {}
+            R.dg[249] = { name = "Onyxia's Lair", runs = 1, log = { { t = time(), deaths = 1, bosses = { "Onyxia" }, clear = true,
+                party = { { name = "Bob", full = "Bob Stranger", class = "MAGE" } } } } }""")
+        a.advance(8)
+        self.assertIn("Good run with", offer_line(a) or "")
+
+    def test_a_raid_isnt_read_over_and_over_each_second(self):
+        g, a, b = two()
+        a.run("""__H.grp = {} for i = 1, 40 do __H.grp["raid" .. i] = { first = "Name" .. i, last = "Last" .. i, class = "MAGE", level = 60 } end
+            IsInRaid = function() return true end GetNumGroupMembers = function() return 40 end
+            __H.reads = 0 local un = UnitName UnitName = function(u) __H.reads = __H.reads + 1 return un(u) end""")
+        a.advance(3)
+        a.run("__H.reads = 0")
+        a.advance(10)
+        self.assertLess(a.eval("__H.reads") / 10, 400, "names read a second in a 40-player raid")
+
+    def test_a_companion_you_have_mugs_with_is_never_pruned(self):
+        g, a, b = two()
+        a.run(f"""ns.Mugs.Record({{ name = {lua_str(ROW)}, class = 'DRUID' }}, 'duel', 'got')
+            ns.db.mugs.pairs[ns.Mugs.Key({lua_str(ROW)})].l = 1
+            for i = 1, 220 do ns.Mugs.Pair("Name" .. i .. " Last", "MAGE", true).l = time() end""")
+        self.assertEqual(self.got(a), 1, "the count never goes down")
+
+    def test_a_rare_note_finds_room_in_a_full_outbox(self):
+        g, a, b = two()
+        a.run("ns.S.inInstance = true for i = 1, 8 do ns.Mugs.Tell('do:queue', '~' .. 60 + i, false) end ns.Mugs.Tell('do:legend', '', true)")
+        n = a.eval("(function() for _, o in ipairs(ns.Mugs.outbox) do if o.kind == 'do:legend' then return true end end return false end)()")
+        self.assertTrue(n)
 
 
 if __name__ == "__main__":

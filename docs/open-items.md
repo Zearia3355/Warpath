@@ -20,9 +20,16 @@ Joe, 2026-11-24: find the cause before designing a fix.
 - **Next:** a guildmate sends `/warpath share test` while Joe is inside, then Joe reads `/warpath share status`.
 - The war log already catches up on leaving, so what's missed is live kills only.
 
+### Mug fixes (3.10.5)
+In a test build. Not released.
+
 ## To check in game
 
 When they come up in normal play; none blocks a release.
+
+**3.10.5**
+- You and a friend both raise a mug after a run: theirs shows and counts once.
+- Alt-Z, or a cutscene, while a mug is flying in: it carries on when the interface is back, and later mugs still arrive.
 
 **3.10.4**
 - `/warpath tour` with the War Table locked or collapsed: every step completes, and both states come back at the end or on pause.

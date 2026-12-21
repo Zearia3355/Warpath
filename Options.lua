@@ -237,6 +237,14 @@ local NEW_IN = {
     "Grudge-in-sight avoids overlapping Who Rolled What.",
     "Replays hide low-quality Greed rolls while keeping Need and Rare+.",
   } },
+  { "3.10.5", title = "Mug fixes", {
+    "Every mug raised to you now counts, even one you were too busy to see.",
+    "You both raise a mug for the same moment: it counts once.",
+    "Mugs no longer get stuck after a fight, a cutscene or Alt-Z.",
+    "No mug flies in while you're fighting.",
+    "Mugs still arrive from a groupmate after the group breaks up.",
+    "Offers you should have seen: level-ups, reunions, late resurrects.",
+  } },
 }
 
 local Older = ns.VersionOlder

@@ -56,6 +56,8 @@ M.MANUAL_SEND_CD = 15 -- per-target outgoing cooldown for manual quick-raises (s
 M.ARRIVE_CAP = 10     -- bounded combat arrival queue
 M.ARRIVE_TTL = 600    -- 10 minute expiry for queued combat arrivals
 M.COMBAT_BREATHER = 1.5 -- wait after combat ends before flushing queued mugs
+M.LATELY = 600        -- a mug still lands from someone you were grouped with this recently
+M.JOIN_WAIT = 70      -- seconds in your group for someone's Warpath to answer the ping
 M.REUNION = 14 * 86400
 M.TONIGHT = 3 * 3600  -- grouped time with one companion this session
 M.FOUGHT = 3          -- honourable kills within FOUGHT_SECS while grouped
@@ -136,8 +138,19 @@ local function IsMe(name)
     return me ~= nil and Key(name) == Key(me)
 end
 
--- { unit, name, short, class, key } for everyone in your group
+-- { unit, name, short, class, key } for everyone in your group. Read once per
+-- tick or event (Held): every name lookup asks for it, which in a raid was
+-- 13,000 name reads a second.
+local holding, units1 = 0, nil
+local function Held(fn, ...)
+    holding = holding + 1
+    local ok, err = pcall(fn, ...)
+    holding = holding - 1
+    if holding == 0 then units1 = nil end
+    return ok, err
+end
 local function Units()
+    if units1 then return units1 end
     local list = {}
     if not Get(IsInGroup) then return list end
     local units = {}
@@ -157,6 +170,7 @@ local function Units()
             end
         end
     end
+    if holding > 0 then units1 = list end
     return list
 end
 M.Units = Units
@@ -626,7 +640,8 @@ function M.Counts(kind)
 end
 
 -- A pair's record: c class, g mugs you raised to them, r raised to you, f
--- first, l last. Cap PAIRS: the longest unseen goes.
+-- first, l last. Cap PAIRS: the longest unseen goes, never one with mugs
+-- (the counter by the war table is their sum).
 function M.Pair(name, class, create)
     if not store then return nil end
     local rName, rCls = ResolveName(name)
@@ -642,7 +657,7 @@ function M.Pair(name, class, create)
         while n > M.PAIRS do
             local worst, wl
             for k2, x in pairs(store.pairs) do
-                if k2 ~= k and (not wl or (x.l or 0) < wl) then worst, wl = k2, x.l or 0 end
+                if k2 ~= k and (x.g or 0) + (x.r or 0) == 0 and (not wl or (x.l or 0) < wl) then worst, wl = k2, x.l or 0 end
             end
             if not worst then break end
             store.pairs[worst], n = nil, n - 1
@@ -813,12 +828,13 @@ end
 -- The gate
 ---------------------------------------------------------------------------
 local session = { n = 0, last = -1e9, pair = {}, no = {}, muted = {}, fired = {}, lv = {}, gave = {}, backAt = {},
-    inManual = {}, inMoment = {}, manualSent = {} }
+    inManual = {}, inMoment = {}, manualSent = {}, mugAt = {}, drinkAt = {}, unsaid = {}, withYou = {} }
 M.session = session
 
 local function InCombat()
     return (InCombatLockdown and InCombatLockdown()) or Get(UnitAffectingCombat, "player") and true or false
 end
+M.InCombat = InCombat
 
 local function Allowed(kind, who)
     -- rungs: your own ladders count as firsts, a pair's as time together
@@ -1053,9 +1069,11 @@ function M.Tell(kind, detail, rare)
     if kind ~= "lvl" then
         if S.inInstance and not insideOk then
             -- inside: held until you're out (non-run deeds, a first raid)
-            if #outbox < M.OUTBOX then
-                outbox[#outbox + 1] = { kind = kind, detail = detail, rare = rare, tier = (M.Words(kind, detail)), at = #outbox }
+            local at = #outbox < M.OUTBOX and #outbox + 1 or nil
+            if not at and rare then   -- full: a Rare one takes the last Uncommon one's place
+                for i, o in ipairs(outbox) do if not o.rare then at = i end end
             end
+            if at then outbox[at] = { kind = kind, detail = detail, rare = rare, tier = (M.Words(kind, detail)), at = at } end
             return 0
         end
         if not Room(rare) then M.capped = (M.capped or 0) + 1 return 0 end
@@ -1108,12 +1126,22 @@ end
 local arriveQ = {}   -- bounded queue of incoming mugs while in combat
 local flushToken = 0
 local scanDue = nil
+local calm = 0       -- seconds out of combat with mugs still waiting
 
+local function RecordGot(a)
+    if (a.kind == "do:welcome" or a.kind == "do:joined") and not a.back then M.Welcomed(a.from) end
+    M.Count(a.kind, "got")
+    M.Log("got", a.from, a.kind, a.detail, a.tier, a.back)
+    M.Record(a.from, a.kind, "got")
+end
+
+-- A mug too old to show, past the cap or waiting at logout isn't shown, but
+-- it was raised to you: it still counts.
 local function PruneArriveQ(now)
     now = now or GetTime()
     for i = #arriveQ, 1, -1 do
         if now - (arriveQ[i].at or 0) > M.ARRIVE_TTL then
-            table.remove(arriveQ, i)
+            RecordGot(table.remove(arriveQ, i))
         end
     end
 end
@@ -1131,20 +1159,14 @@ local function EnqueueArrive(a)
         if Key(e.from.name) == sk and e.kind == a.kind and e.detail == a.detail and (e.back and true or false) == (a.back and true or false) then
             e.tier = math.max(e.tier or 1, a.tier or 1)
             e.at = now
+            RecordGot(a)   -- shown as one, counted as two
             return
         end
     end
-    while #arriveQ >= M.ARRIVE_CAP do table.remove(arriveQ, 1) end
+    while #arriveQ >= M.ARRIVE_CAP do RecordGot(table.remove(arriveQ, 1)) end
     a.at = now
     arriveQ[#arriveQ + 1] = a
     if ns.Gesture and ns.Gesture.CounterRefresh then pcall(ns.Gesture.CounterRefresh) end
-end
-
-local function RecordGot(a)
-    if (a.kind == "do:welcome" or a.kind == "do:joined") and not a.back then M.Welcomed(a.from) end
-    M.Count(a.kind, "got")
-    M.Log("got", a.from, a.kind, a.detail, a.tier, a.back)
-    M.Record(a.from, a.kind, "got")
 end
 
 local function Land(a)
@@ -1152,8 +1174,15 @@ local function Land(a)
     if ns.Gesture and ns.Gesture.Arrive then ns.Gesture.Arrive(a.from, a.why, a.back, a.tier, a.kind, a.detail) end
 end
 
+-- anything held back by a fight: mugs that came in it, or cards still queued
+local function Waiting()
+    local q = ns.Gesture and ns.Gesture.arriveQueue
+    return #arriveQ > 0 or (q and #q > 0) or false
+end
+
 function M.FlushArrive()
     PruneArriveQ()
+    if ns.Gesture and ns.Gesture.Next then ns.Gesture.Next() end   -- a card the fight held back
     if #arriveQ == 0 then
         if ns.Gesture and ns.Gesture.CounterRefresh then pcall(ns.Gesture.CounterRefresh) end
         return
@@ -1190,6 +1219,11 @@ end
 -- "Cheers! One back from <name>"; the other is dropped.
 M.BACK_WAIT, M.BACK_DUP = 120, 30
 M.BACK_WORDS = { "drink", "toast" }
+-- Every mug plays that emote, so it may belong to a mug on its way (you both
+-- raised one for the same run): the emote waits DRINK_WAIT for the whisper,
+-- and within DRINK_SAME of it they're one mug.
+M.DRINK_WAIT, M.DRINK_SAME = 2, 10
+local drinkDue = {}   -- key -> the emote waiting for its whisper
 function M.BackOnce(name)
     local k = Key(name)
     local at = session.backAt[k]
@@ -1210,12 +1244,22 @@ function M.OnEmote(text, sender)
     if not low:find(" you ", 1, true) then return end   -- aimed at you
     local drink = false
     for _, w in ipairs(M.BACK_WORDS) do if low:find(w, 1, true) then drink = true break end end
-    if not drink or not M.BackOnce(full) then return end
-    local u = InGroup(full)
-    local a = { from = { name = Show((u and u.name) or full), class = (u and u.class) or rCls }, why = T.toast.why,
-        back = true, tier = g.tier, kind = "toast", detail = "" }
-    if InCombat() then EnqueueArrive(a) return end
-    Land(a)
+    if not drink or drinkDue[k] then return end
+    local mug = session.mugAt[k]
+    if mug and GetTime() - mug < M.DRINK_SAME then return end   -- that mug's own emote
+    local due = {}
+    drinkDue[k] = due
+    C_Timer.After(M.DRINK_WAIT, function()
+        if drinkDue[k] ~= due then return end   -- the whisper came
+        drinkDue[k] = nil
+        if not store or not M.BackOnce(full) then return end
+        session.drinkAt[k] = GetTime()
+        local u = InGroup(full)
+        local a = { from = { name = Show((u and u.name) or full), class = (u and u.class) or rCls }, why = T.toast.why,
+            back = true, tier = g.tier, kind = "toast", detail = "" }
+        if InCombat() then EnqueueArrive(a) return end
+        Land(a)
+    end)
 end
 
 -- Lightweight group presence ping (1|M|p|<ver>, reply 1|M|P|<ver>) so
@@ -1270,7 +1314,8 @@ function M.OnMessage(text, sender, channel, replayed)
     if type(text) ~= "string" or #text > 200 or not Str(sender) or IsMe(sender) then return end
     local ally = channel == "ALLY"
     if not TRUSTED_CH[channel] then
-        if not Companion(sender) then
+        local with = session.withYou[Key(ResolveName(sender) or sender)]   -- the group often breaks up before the mug for its run
+        if not Companion(sender) and not (channel == "WHISPER" and with and GetTime() - with < M.LATELY) then
             if channel == "WHISPER" and not replayed and ns.Roster and not ns.Roster.loaded and Get(IsInGuild) then
                 if #rosterHeld < M.ROSTER_HOLD_MAX then
                     rosterHeld[#rosterHeld + 1] = { text = text, sender = sender, channel = channel, at = GetTime() }
@@ -1317,11 +1362,15 @@ function M.OnMessage(text, sender, channel, replayed)
         -- the reason, said from your side ("for reaching 60")
         local _, _, why = M.Words(kind, detail)
         local a = { from = from, why = why or T.toast.why, back = back == "1", tier = tonumber(tier), kind = kind, detail = detail }
+        local sk = Key(full)
+        drinkDue[sk] = nil
         if a.back then
             if not M.BackOnce(full) then return end   -- its emote already showed it
         else
             local now = GetTime()
-            local sk = Key(full)
+            session.mugAt[sk] = now
+            local drank = session.drinkAt[sk]
+            if drank and now - drank < M.DRINK_SAME then session.drinkAt[sk] = nil return end   -- its emote already showed it
             if a.kind == "toast" or a.kind == "" then
                 if session.inManual[sk] and now - session.inManual[sk] < M.IN_MANUAL_CD then
                     M.spam = (M.spam or 0) + 1
@@ -1391,9 +1440,12 @@ function M.Level(who, level, told)
     local k = Key(who.name)
     local sawNow = session.lv[k]
     session.lv[k] = math.max(sawNow or 0, level)
-    if (store.lv[k] or 0) >= level then return end   -- once per companion per level
+    -- once per companion per level; but a level first seen as they reached it
+    -- (UNIT_LEVEL beats their note) is still news when the note says so
+    if (store.lv[k] or 0) >= level and not (told and session.unsaid[k] == level) then return end
     store.lv[k] = level
-    if not told and not (sawNow and sawNow < level) then return end
+    if not told and not (sawNow and sawNow < level) then session.unsaid[k] = level return end
+    session.unsaid[k] = nil
     local cl = who.class and M.CLASS[who.class] and M.CLASS[who.class][level]
     local kind = cl and "class" or M.LEVELS[level] and "mile" or "lvl"
     M.Moment(kind, who, Detail(level))
@@ -1495,7 +1547,8 @@ end
 
 local function NewRun(id, d, e, t)
     local party = type(e.party) == "table" and e.party or {}
-    local who = Best(party)
+    -- in a raid the run's party is only your own subgroup
+    local who = Best(party) or (Get(IsInRaid) and Best(Units())) or nil
     local name = d.name or "the dungeon"
     if who then
         local note = d.runs == 1 and ("first time through " .. name)
@@ -1628,7 +1681,7 @@ function M.ScanSoon()
     scanDue = true
     C_Timer.After(0.2, function()
         scanDue = nil
-        if store then pcall(Scan) end
+        if store then Held(Scan) end
     end)
 end
 
@@ -1691,6 +1744,7 @@ local function Together(dt)
     local here = {}
     for _, p in ipairs(list) do
         here[p.key] = true
+        session.withYou[p.key] = GetTime()
         groupT[p.key] = (groupT[p.key] or 0) + dt
         if groupT[p.key] >= M.TONIGHT and groupT[p.key] - dt < M.TONIGHT then M.Moment("tonight", p) end
         -- hours on the road together (Life counts them)
@@ -1707,7 +1761,9 @@ local function Together(dt)
                 pr.h = h
             end
         end
-        if not metToday[p.key] then
+        -- someone you haven't met in a while isn't known to run Warpath until
+        -- they answer the ping
+        if not metToday[p.key] and (M.HasWarpath(p.name) or groupT[p.key] >= M.JOIN_WAIT) then
             metToday[p.key] = true
             M.Joined(p, mate)
         end
@@ -2485,6 +2541,14 @@ local events = {
         end
         if fell and GetTime() - fell.at < 120 then fell.up = true end
     end,
+    PLAYER_UNGHOST = function()
+        -- raised after you'd released: only this event says so
+        if rez and GetTime() - rez.at < 60 and not Get(UnitIsDeadOrGhost, "player") then M.Moment("rez", rez.who) end
+        rez = nil
+    end,
+    PLAYER_LOGOUT = function()
+        for i = #arriveQ, 1, -1 do RecordGot(table.remove(arriveQ, i)) end
+    end,
     PLAYER_DEAD = function()
         -- fell together: only outside instances, and only a nearby Warpath companion
         if S.inInstance then fell = nil return end
@@ -2518,7 +2582,7 @@ local events = {
         flushToken = flushToken + 1   -- cancel any pending breather flush
     end,
     PLAYER_REGEN_ENABLED = function()
-        if #arriveQ > 0 then
+        if Waiting() then
             flushToken = flushToken + 1
             local tok = flushToken
             if C_Timer and C_Timer.After then
@@ -2540,7 +2604,7 @@ local events = {
 }
 frame:SetScript("OnEvent", function(_, event, ...)
     local fn = events[event]
-    if fn and store then pcall(fn, ...) end
+    if fn and store then Held(fn, ...) end
 end)
 
 -- Next version: the events your own moments listen to (added beside the
@@ -2982,7 +3046,7 @@ function M.StreakTick()
     end
 end
 
-local function Tick()
+local function TickNow()
     local now = GetTime()
     local dt = lastTick and now - lastTick or 0
     lastTick = now
@@ -3012,6 +3076,14 @@ local function Tick()
     pcall(M.StreakTick)
     pcall(M.HeldTick)
     pcall(M.PingGroup)
+    -- the combat flag can trail the event that ends a fight: what came between
+    -- the two would wait for the next fight
+    calm = Waiting() and not InCombat() and calm + dt or 0
+    if calm > M.COMBAT_BREATHER + 1 then calm = 0 M.FlushArrive() end
+end
+local function Tick()
+    local ok, err = Held(TickNow)
+    if not ok then error(err, 0) end
 end
 
 -- One-time quiet migration from pre-3.10.3 first-name keys to full-name keys
@@ -3122,7 +3194,7 @@ end)
 
 function M.Reset()
     session = { n = 0, last = -1e9, pair = {}, no = {}, muted = {}, fired = {}, lv = {}, gave = {}, backAt = {},
-        inManual = {}, inMoment = {}, manualSent = {} }
+        inManual = {}, inMoment = {}, manualSent = {}, mugAt = {}, drinkAt = {}, unsaid = {}, withYou = {} }
     M.session = session
     waiting, groupT, metToday, hks, heard = {}, {}, {}, {}, {}
     arriveQ, flushToken, scanDue = {}, flushToken + 1, nil
@@ -3136,5 +3208,6 @@ function M.Reset()
     for k in pairs(wel) do wel[k] = nil end
     for k in pairs(held) do held[k] = nil end
     for k in pairs(runBlues) do runBlues[k] = nil end
+    for k in pairs(drinkDue) do drinkDue[k] = nil end
     X.quiet, X.actN = false, -1
 end

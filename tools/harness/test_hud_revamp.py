@@ -112,7 +112,7 @@ class CombatQueueAndCoalescing(unittest.TestCase):
         for i in range(12):
             a.run(f"ns.Mugs.OnMessage('M|r|1|0|lvl|{20 + i}|DRUID', {lua_str(ROW)}, 'WHISPER')")
         self.assertEqual(a.eval("ns.Mugs.QueuedCount()"), 10, "bounded at cap 10")
-        self.assertEqual(a.eval("ns.Mugs.CharTotal()"), 0, "silent during combat")
+        self.assertEqual(a.eval("ns.Mugs.CharTotal()"), 2, "the 2 past the cap aren't shown, but count")
         # Leave combat, re-enter before 1.5 s breather: flush must cancel!
         a.run("__H.combat = false")
         a.fire("PLAYER_REGEN_ENABLED")
@@ -126,7 +126,7 @@ class CombatQueueAndCoalescing(unittest.TestCase):
         a.fire("PLAYER_REGEN_ENABLED")
         a.advance(2.0)
         self.assertEqual(a.eval("ns.Mugs.QueuedCount()"), 0)
-        self.assertEqual(a.eval("ns.Mugs.CharTotal()"), 10)
+        self.assertEqual(a.eval("ns.Mugs.CharTotal()"), 12)
         # TTL expiry (10 min)
         a.run("__H.combat = true")
         a.run(f"ns.Mugs.OnMessage('M|r|1|0|lvl|50|DRUID', {lua_str(ROW)}, 'WHISPER')")

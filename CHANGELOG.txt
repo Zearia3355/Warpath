@@ -1,6 +1,34 @@
 Warpath changelog
 
 =====================================================================
+3.10.5
+=====================================================================
+
+Mug fixes
+- A mug that waited too long in a fight, was one of more than ten, or
+  was still waiting when you logged out now counts. It used to be lost.
+- When you and a friend both raise a mug for the same moment, theirs
+  counts and shows once, not twice.
+- Mugs no longer get stuck after a fight, a cutscene, Alt-Z or a
+  stutter, and a waiting mug no longer flies in mid-fight.
+- A mug from someone outside your guild still arrives in the ten
+  minutes after your group breaks up.
+- You're now offered a mug for some moments that were missed: a
+  groupmate's level-up, a reunion with someone who just joined you, a
+  resurrect you took after releasing, and a raid shared with someone
+  in another subgroup.
+- Your received count can no longer drop when Warpath tidies its list
+  of old companions.
+- A rare achievement inside a dungeon is no longer dropped because
+  smaller ones filled the waiting list.
+- The countdown pauses while the mouse is on a mug button, and the
+  tooltip's "This campaign" starts again with each campaign.
+- Mugs do far less work in a 40-player raid.
+
+Your saved data: everything is kept; nothing is changed or removed.
+Guildmates and allies on 3.10.2 and later keep working with you.
+
+=====================================================================
 3.10.4
 =====================================================================
 
