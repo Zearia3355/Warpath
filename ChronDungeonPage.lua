@@ -437,10 +437,12 @@ local function Feats(pen, v)
     for i, f in ipairs(v.feats) do
         local x = F.x + (i - 1) * step
         pen:Pic(ART .. "feat-ring", x - r, F.y - r, x + r, F.y + r, { f.got and 0.5 or 0, f.got and 1 or 0.5, 0, 1 }, { sub = 1 })
+        local often = f.got and not f.got.career and f.got.n > 1
         local k, q = MARKS[DG.FEATMARK[f.key] or "slay"] or 0, r * 14 / 18
-        pen:Pic(ART .. "feat-marks", x - q, F.y - q, x + q, F.y + q, { k / 8, (k + 1) / 8, f.got and 0 or 0.5, f.got and 0.5 or 1 }, { sub = 2, art = true })
+        pen:Pic(ART .. "feat-marks", x - q, F.y - q, x + q, F.y + q, { k / 8, (k + 1) / 8, f.got and 0 or 0.5, f.got and 0.5 or 1 },
+            { sub = 2, art = not often })     -- with a count, an opaque seal lies on it on purpose (S6)
         -- how often, on a small seal at its foot (once needs no number)
-        if f.got and not f.got.career and f.got.n > 1 then
+        if often then
             local q = math.max(9, Book.Measure("friz", 12, f.got.n) / 2 + 3)
             local tx, ty = x + r - 5, F.y + r - 7
             pen:Disc({ 64, 22, 8 }, 1, tx, ty, q, 3)

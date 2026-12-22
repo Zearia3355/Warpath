@@ -526,7 +526,10 @@ def _views(wow, preview):
                     for kind in ("line", "bars"):
                         wow.run(f"local s = ns.ChronDungeons.state s.metric, s.graph, s.trend = '{metric}', '{kind}', true ns.Chron.Render()")
                         yield f"dungeon {dg} chart {metric} {kind}"
-                wow.run("local s = ns.ChronDungeons.state s.metric, s.graph, s.trend = nil")
+                # and runs from before a figure was kept
+                wow.run("local s = ns.ChronDungeons.state s.metric, s.graph, s.trend, s.span = 'mobs', nil, nil, 10 ns.Chron.Render() s.skip = 40 ns.Chron.Render()")
+                yield f"dungeon {dg} chart without a figure"
+                wow.run("local s = ns.ChronDungeons.state s.metric, s.span, s.skip = nil")
                 old = wow.eval(f"(function() local o = ns.ChronDungeons.Frames().rec.dg[{dg}] return o and o.old and o.old[1] and o.old[1].t end)()")
                 if old:
                     wow.run(f"ns.ChronDungeons.Night({old})")
