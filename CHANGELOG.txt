@@ -80,10 +80,11 @@ The dungeons and raids journal
 - New: a run history, every run by month, with its time, bosses,
   deaths and gold. A month folds when you click it. From now on every
   run stays in it; before, only the last ten of a dungeon were kept.
-- A dungeon's page shows its last six runs boss by boss, and its feats
-  in one row. Its tabs are now runs, bosses, loot and party.
-- The run times graph is at the top of the Runs tab. It goes back up to
-  36 runs, and clicking one opens it.
+- A dungeon's page has its runs as a graph: time, gold an hour, mobs an
+  hour, or time for each boss. Click a figure to change the graph, and
+  a run to open it. It goes back up to 40 runs.
+- The same place turns to your last six runs, boss by boss. The feats
+  are in one row, and the tabs are now runs, bosses, loot and party.
 - Hover a boss, or an item, wherever loot is listed: what dropped, who
   won it, and what everyone rolled.
 - A list with more than fits has a red bar at its right edge. Turn the

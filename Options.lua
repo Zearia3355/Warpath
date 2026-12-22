@@ -265,7 +265,7 @@ local NEW_IN = {
     "## Dungeons and raids journal",
     "Raids have a tab, a record and a page each, night by night.",
     "The Record is in columns, with a run history that keeps every run.",
-    "A dungeon's page shows its last six runs, boss by boss.",
+    "A dungeon's runs as a graph: click a figure, or a run.",
     "Hover a boss or an item: who won what, and everyone's rolls.",
     "A red bar beside a list: there's more, turn the wheel over it.",
     "## Arathi Basin overlay",

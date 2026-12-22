@@ -85,24 +85,36 @@ class DungeonRollsFit(unittest.TestCase):
         self.assertTrue(self.find("Hat 9"), "the wheel brings the rest up")
         self.assertTrue(self.find("Crown"), "and moves no other list")
 
-    def test_the_run_times_are_a_graph_whose_stems_open_their_run(self):
-        """Joe 2026-12-22: "we lost run vs time graph?" A stem a run, and a click on one opens it below."""
+    def test_the_runs_are_a_graph_that_answers_the_mouse(self):
+        """Joe 2026-12-22: "we lost run vs time graph?", then: under the banners, with stats, interactive."""
         self.w.run("""
             local d = ns.gdb.dgChars[ns.myFull or ns.myName].dg[289]
             local t = d.log[1].t
-            d.runs, d.log = 60, {}
-            for i = 1, 10 do d.log[i] = { t = t - (10 - i) * 86400, len = 2000 + i * 60, clk = 2, bosses = {}, party = {} } end
-            d.hist = {}
-            for i = 1, 50 do d.hist[i] = ("%d,%d,2,8,0,100"):format(t - (60 - i) * 86400, 1500 + i * 30) end
-            for i = 1, 10 do d.hist[50 + i] = ("%d,%d,2,0,0,"):format(d.log[i].t, d.log[i].len) end
+            d.runs, d.log, d.hist = 60, {}, {}
+            for i = 1, 10 do d.log[i] = { t = t - (10 - i) * 86400, len = 2000 + i * 60, clk = 2, bosses = { "Rattlegore" }, kills = 200, gold = 90000 + i, party = {} } end
+            for i = 1, 50 do d.hist[i] = ("%d,%d,2,8,0,100000"):format(t - (60 - i) * 86400, 1500 + i * 30) end
+            for i = 1, 10 do d.hist[50 + i] = ("%d,%d,2,1,0,90000"):format(d.log[i].t, d.log[i].len) end
             ns.ChronDungeons.Topic('runs') ns.Chron.Render()
-            M = ns.ChronDungeons.Frames().rp.pool.mark""")
+            -- the rows over the graph, newest first; the chooser's are the four before them
+            function Rows()
+                local p, out = ns.ChronDungeons.Frames().lp.pool.row, {}
+                for i = 1, p.n do out[i] = p[i] end
+                return out
+            end""")
         self.assertTrue(self.find("average"))
-        self.assertEqual(self.w.eval("M.n"), 36, "as many as fit, the latest")
-        self.assertEqual(self.w.eval("(M[1].cx > M[2].cx) and M[36].cx >= 712 and M[1].cx <= 980"), True, "newest on the right, inside the page")
-        self.w.run("M[3].click()")
-        self.assertEqual(self.w.eval("ns.ChronDungeons.state.run == ns.gdb.dgChars[ns.myFull or ns.myName].dg[289].log[8].t"), True)
-        self.assertFalse(self.w.eval("M[3].click"), "the open run has nothing to open")
+        self.assertEqual(self.w.eval("#Rows()"), 1 + 4 + 40, "the other drawing, four figures, and as many runs as fit")
+        self.assertTrue(self.w.eval("Rows()[1 + 4 + 1].click ~= nil"))
+        self.w.run("Rows()[1 + 4 + 3].click()")
+        self.assertTrue(self.w.eval("ns.ChronDungeons.state.run == ns.gdb.dgChars[ns.myFull or ns.myName].dg[289].log[8].t"), "a stem opens its run")
+        self.assertFalse(self.w.eval("Rows()[2].click"), "the chosen figure has nothing to choose")
+        self.w.run("Rows()[4].click()")
+        self.assertEqual(self.w.eval("ns.ChronDungeons.state.metric"), "mobs")
+        self.assertEqual(self.w.eval("#Rows()"), 1 + 4 + 10, "mobs are known for the runs kept whole")
+        self.w.run("Rows()[1].click()")
+        self.assertEqual(self.w.eval("ns.ChronDungeons.state.draw"), "bosses")
+        self.assertFalse(self.find("average"))
+        self.w.run("Rows()[1].click()")
+        self.assertTrue(self.find("average"), "and back")
 
 
 # The client's GameTooltip as far as these tips need it: hiding it drops its

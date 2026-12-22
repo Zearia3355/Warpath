@@ -249,11 +249,11 @@ function Pen:Row(x0, y0, x1, y1, tip, click)
     h:Show()
     return h
 end
-function Pen:Mark(x, y, r, tip, click)
+function Pen:Mark(x, y, r, tip)
     local h = self:Take("mark", Hot(self, function(h)
         Book.Hover.Mark(h, self.parent, { at = function() return h.cx, h.cy, h.r end })
     end), Away)
-    h.cx, h.cy, h.r, h.tip, h.click = x, y, r, tip, click
+    h.cx, h.cy, h.r, h.tip = x, y, r, tip
     Book.Box(h, x - r, y - r, x + r, y + r, self.rel, self.ox, self.oy)
     h:Show()
     return h
