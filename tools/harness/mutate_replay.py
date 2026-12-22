@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Break the replay's window one way at a time; test_replay.py must notice each."""
+"""Break the replay's window one way at a time; test_replay.py must notice each.
+
+    python tools/harness/mutate_replay.py        # every mutant
+    python tools/harness/mutate_replay.py 2/3    # the second of three parts (run_full.py runs them side by side)
+"""
 
 import os
 import shutil
@@ -59,7 +63,8 @@ MUTANTS = [
 
 def main():
     missed = 0
-    for name, file, a, b in MUTANTS:
+    part, parts = map(int, sys.argv[1].split("/")) if len(sys.argv) > 1 else (1, 1)
+    for name, file, a, b in MUTANTS[part - 1::parts]:
         with tempfile.TemporaryDirectory() as tmp:
             at = Path(tmp) / "Warpath"
             shutil.copytree(REPO, at, ignore=shutil.ignore_patterns(".git", ".claude", "tools", "docs", "Art"))
@@ -68,7 +73,7 @@ def main():
                 assert src.count(x) == 1, (name, src.count(x))
                 src = src.replace(x, y)
             (at / file).write_text(src, encoding="utf-8", newline="\n")
-            run = subprocess.run([sys.executable, str(HERE / "test_replay.py")], capture_output=True, text=True,
+            run = subprocess.run([sys.executable, str(HERE / "test_replay.py"), "-f"], capture_output=True, text=True,
                                  env={**os.environ, "WARPATH_ADDON": str(at)})
             caught = run.returncode != 0
             missed += not caught

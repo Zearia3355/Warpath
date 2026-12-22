@@ -24,9 +24,6 @@ Joe, 2026-11-24: find the cause before designing a fix.
 ### Mugs to raise, mug and dungeon run fixes, Arathi overlay (3.10.5)
 In a test build. Not released.
 
-### Dungeon runs before raids
-- Joe decides: a probe for the dungeon copy's own number in creature IDs, which could replace the 30-minute rule.
-
 ## To check in game
 
 When they come up in normal play; none blocks a release.

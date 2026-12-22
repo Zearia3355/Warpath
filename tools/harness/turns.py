@@ -20,7 +20,8 @@ from pathlib import Path
 
 HOME = Path(os.environ.get("WARPATH_TURNS") or Path.home() / ".warpath-turns")   # the variable is for test_turns.py
 SLOTS = 8               # harness processes at once, PC-wide
-JOBS = 6                # of those, how many one run uses
+JOBS = 6                # of those, how many one run uses. The full suite, 2026-12-21, WoW running: 6 took 255 s, 8 took
+                        # 217 s but leaves no slot for anyone else
 POLL = 1.0              # seconds between looks while waiting
 REMIND = 300            # seconds between "still waiting" lines
 FAR = 1 << 30           # the locked byte: far past the text, because Windows won't let others read a locked byte

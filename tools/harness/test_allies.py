@@ -818,7 +818,7 @@ class Pages(unittest.TestCase):
 
     def test_long_names_clear_the_buttons(self):
         w, typ, B = self.book()
-        _, painter = B.render_book(w, typ)
+        painter = B.measure_book(w, typ)
         self.assertIsNone(w.H.errors)
         recs = painter.records
         btns = [r for r in recs if r["kind"] == "text" and r.get("text") in ("Accept", "Decline")]
@@ -842,7 +842,7 @@ class Pages(unittest.TestCase):
         self.assertIsNone(w.H.errors)
         rows = w.eval("(function() local n = 0 for _, p in ipairs(ns.Allies.List()) do n = n + 1 end return n end)()")
         self.assertEqual(rows, 30)
-        _, painter = B.render_book(w, typ)
+        painter = B.measure_book(w, typ)
         add = [r for r in painter.records if r["kind"] == "text" and r.get("text") == "Add an ally..."]
         self.assertEqual(len(add), 1)
         self.assertLess(add[0]["box"][3], 640, "the Add button stays above the switch")

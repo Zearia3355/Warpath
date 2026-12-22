@@ -35,7 +35,7 @@ def main():
             src = (at / file).read_text(encoding="utf-8")
             assert src.count(a) == 1, (name, src.count(a))
             (at / file).write_text(src.replace(a, b), encoding="utf-8", newline="\n")
-            run = subprocess.run([sys.executable, str(HERE / "test_path.py")], capture_output=True, text=True,
+            run = subprocess.run([sys.executable, str(HERE / "test_path.py"), "-f"], capture_output=True, text=True,
                                  env={**os.environ, "WARPATH_ADDON": str(at)})
             caught = run.returncode != 0
             missed += not caught

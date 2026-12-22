@@ -122,6 +122,7 @@ None open. Guild sharing inside battlegrounds is an investigation in `open-items
 
 ## Declined and dropped
 
+- Can't be done, 2026-12-22: telling two copies of a dungeon apart by the number in creature IDs (server and zone fields), to replace the 30-minute rule. It worked until about 2026-11-17; from 2026-11-27 on the client gives every creature its own random numbers (Forever Dungeon Journal's saved IDs on both characters, the latest 2026-12-20). No probe needed.
 - Declined 2026-11-26: kill pins on battleground maps from scoreboard killing blows. Too much activity in battlegrounds; the map would fill with pins.
 - Declined 2026-11-26: lingering areas on battleground maps (which bases you held). Joe doesn't want to muddy the battleground map.
 - Not picked by Joe 2026-11-26 for battleground mode: enemy frames (BattleGroundEnemies, Gladius), enemy detection (Spy), incoming calls (BG Defender), honour tracking (HonorSpy).

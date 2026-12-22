@@ -1523,7 +1523,7 @@ class FormerGuildsPage(unittest.TestCase):
         return w, B, typ
 
     def paint(self, w, B, typ):
-        img, painter = B.render_book(w, typ)
+        painter = B.measure_book(w, typ)
         return [r for r in painter.records if r["kind"] == "text"]
 
     def boxes(self, recs, words):

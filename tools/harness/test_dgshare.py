@@ -170,6 +170,25 @@ class DgShare(unittest.TestCase):
         self.assertEqual(self.w.eval("H_r.dg[329].bosses['Timmy the Cruel']"), 1)
         self.assertEqual(self.w.eval("H_r.dg[2981].runs"), 1)
 
+    def test_an_older_guildmate_answers_a_hello_with_no_runs_and_shows_nothing_for_it(self):
+        from render import addon_from_ref
+        self.w.run("H_raw = ns.DgShare.Pack({}) H_n = #ns.Exchange.Pieces('1|U|1|', H_raw)")
+        self.assertEqual(self.w.eval("H_n"), 1)
+        hello = self.w.eval("ns.Exchange.Pieces('1|U|1|', H_raw)[1]")
+        for ref in ("3.10.2", "3.10.4"):
+            old = harness.Wow(addon_dir=addon_from_ref(ref))
+            old.login()
+            old.run(SEED)
+            old.run("""GetGuildInfo = function() return 'Dryads' end IsInGuild = function() return true end
+                ns.cfg.share = true math.random = function(a) return a and 1 or 0 end H_out = {}
+                ns.Wire.Send = function(m, ch, to) if m:sub(1, 6) == '1|U|0|' then H_out[#H_out + 1] = m:sub(1, 6) .. ch .. (to or '') end end""")
+            old.run("ns.DgShare.OnMessage(%r, 'Morgrath Ash', 'GUILD')" % hello)
+            old.advance(20)
+            self.assertEqual(old.eval("H_out[1]"), "1|U|0|WHISPERMorgrath Ash", ref)
+            self.assertIsNone(old.eval("next(ns.gdb.dgShared.guild['Morgrath Ash'].dg)"), ref)
+            old.run("ns.ChronDungeons.state.who = 'guild' ns.Chronicle.Open('dungeons')")
+            old.advance(1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -472,7 +472,7 @@ class Page(unittest.TestCase):
         self.assertIn("Alliance", self.w.eval(f"{self.P}.rows[2].crest:GetTexture()"))
 
     def test_the_longest_name_and_place_clear_the_buttons(self):
-        _, painter = self.B.render_book(self.w, self.typ)
+        painter = self.B.measure_book(self.w, self.typ)
         recs = {}
         for r in painter.records:
             recs.setdefault(r["obj"]["__seq"], r["box"])
@@ -568,7 +568,7 @@ class Page(unittest.TestCase):
     def test_the_footer_row_does_not_overlap(self):
         for i in (1, 2):
             self.side(i)
-            _, painter = self.B.render_book(self.w, self.typ)
+            painter = self.B.measure_book(self.w, self.typ)
             recs = {r["obj"]["__seq"]: r["box"] for r in painter.records}
             ins = recs[self.w.eval(f"{self.P}.inscribe.__seq")]
             self.assertLess(ins[2] + 4, self.w.eval(f"{self.P}.sides.halves[1].x0"))

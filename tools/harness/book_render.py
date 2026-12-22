@@ -132,10 +132,15 @@ class Type:
 
     def __init__(self, fonts="standin"):
         self.mode = fonts
-        self._fonts, self._widths, self.used = {}, {}, {}
+        self._fonts, self._widths, self._faces, self.used = {}, {}, {}, {}
 
     def face(self, path):
         """(file, small caps?, label) for a font path as the addon gives it."""
+        if path not in self._faces:      # asked for every string, and looking means asking the disk
+            self._faces[path] = self._find_face(path)
+        return self._faces[path]
+
+    def _find_face(self, path):
         p = str(path or "").replace("/", "\\")
         low = p.lower()
         if low.startswith("interface\\addons\\warpath\\"):
@@ -719,9 +724,13 @@ CONTINENT_ON_WORLD = {1414: (-0.182, 0.644, 0.071, 0.897), 1415: (0.338, 1.164, 
 
 # ---------------------------------------------------------------------------- painting
 class Painter:
-    def __init__(self, tree, origin, ss=2):
-        self.tree, self.ox, self.oy, self.ss = tree, origin[0], origin[1], ss
-        self.im = Image.new("RGBA", (CANVAS[0] * ss, CANVAS[1] * ss), BACKGROUND + (255,))
+    """Draws the tree and records where everything went. pixels=False records
+    only: the same records (BookRender holds them to it) in a small
+    part of the time, for checks that never look at the picture."""
+
+    def __init__(self, tree, origin, ss=2, pixels=True):
+        self.tree, self.ox, self.oy, self.ss, self.pixels = tree, origin[0], origin[1], ss, pixels
+        self.im = Image.new("RGBA", (CANVAS[0] * ss, CANVAS[1] * ss), BACKGROUND + (255,)) if pixels else None
         self.records = []
         self.clip = None
         self.standins = {}
@@ -745,7 +754,13 @@ class Painter:
         self.records.append(rec)
 
     # -- compositing
+    def tile(self, w, h):
+        """A clear picture to draw a part on (without pixels a dot, so what's drawn on it costs nothing)."""
+        return Image.new("RGBA", (w, h) if self.pixels else (1, 1), (0, 0, 0, 0))
+
     def composite(self, tile, x, y, blend="BLEND"):
+        if not self.pixels:
+            return
         W, H = self.im.size
         x, y = int(round(x)), int(round(y))
         l, t = max(0, x), max(0, y)
@@ -784,6 +799,10 @@ class Painter:
         w, h = int(round(x1) - round(x0)), int(round(y1) - round(y0))
         if w <= 0 or h <= 0:
             return
+        if not self.pixels:
+            if not self.undrawn(o):
+                self.record("texture", o, (x0, y0, x1, y1), path=str(tex))
+            return
         tile = self.texture_tile(o, tex, w, h)
         if tile is None:
             return
@@ -799,6 +818,11 @@ class Painter:
             tile = big
         self.composite(tile, x, y, o["__blend"] or "BLEND")
         self.record("texture", o, (x0, y0, x1, y1), path=str(tex))
+
+    @staticmethod
+    def undrawn(o):
+        """A masked ADD texture: the client draws nothing at all (shade)."""
+        return o["__blend"] == "ADD" and bool(lua_list(o["__masks"]))
 
     def texture_tile(self, o, tex, w, h):
         if tex == "color":
@@ -886,7 +910,7 @@ class Painter:
             # all (the prints came out as their MOD layer alone).
             if blend == "MOD":
                 return tile
-            if blend == "ADD":
+            if self.undrawn(o):
                 self.standins["masked ADD texture: not drawn, as in game"] = True
                 return None
             tile = self.apply_masks(o, tile, masks)
@@ -944,10 +968,8 @@ class Painter:
         top = r[1] if jv == "TOP" else (r[3] - block * k if jv == "BOTTOM" else (r[1] + r[3]) / 2 - block * k / 2)
         (sx, sy), scol = tree.shadow(o)
         stroke = 2 if "THICKOUTLINE" in flags else (1 if "OUTLINE" in flags else 0)
-        layer = Image.new("RGBA", self.im.size, (0, 0, 0, 0))
-        d = ImageDraw.Draw(layer)
         asc = typ.ascent(path, lpx)
-        bases, inks = [], []
+        bases, inks, placed = [], [], []
         for i, line in enumerate(lines):
             lw = typ.text_px(file, caps, px, "".join(t for t, _ in line))
             lx = self.X(r[0]) if "LEFT" in jh else (self.X(r[2]) - lw if "RIGHT" in jh else
@@ -956,18 +978,28 @@ class Painter:
             bases.append(ly / ss)
             if lw > 0:
                 inks.append((lx, lw))
+                placed.append((line, lx, ly))
+        # drawn on a tile round the text, not on a canvas-sized layer: a full
+        # layer for every string was most of a render's time
+        if self.pixels and placed:
+            pad = 2 * max(px, lpx) + 2 * stroke * ss + max(abs(sx), abs(sy)) * k * SCALE * ss
+            ox, oy = math.floor(min(x for x, _ in inks) - pad), math.floor(placed[0][2] - pad)
+            layer = self.tile(math.ceil(max(x + w for x, w in inks) + pad) - ox, math.ceil(placed[-1][2] + pad) - oy)
+            d = ImageDraw.Draw(layer)
+        for line, lx, ly in placed if self.pixels else ():
             passes = []
             if sx or sy:
                 passes.append(((sx * k * SCALE * ss, -sy * k * SCALE * ss), scol, True))
             passes.append(((0, 0), None, False))
             for (dx, dy), pcol, is_shadow in passes:
-                x = lx
+                x = lx - ox
                 for t, c in line:
                     col = pcol if is_shadow else (c or base[:3])
                     alpha = (pcol[3] if is_shadow else 1) * a
                     fill = tuple(int(round(255 * max(0, min(1, v)))) for v in col[:3]) + (int(round(255 * alpha)),)
-                    x = self.draw_run(d, file, caps, px, x + dx, ly + dy, t, fill, stroke * ss) - dx
-        self.composite(layer, 0, 0)
+                    x = self.draw_run(d, file, caps, px, x + dx, ly - oy + dy, t, fill, stroke * ss) - dx
+        if self.pixels and placed:
+            self.composite(layer, ox, oy)
         # what the text covers (canvas px): its lines' widths, from the first
         # line's cap height (0.72 of the size) to the last one's descender
         ink = None
@@ -1006,7 +1038,7 @@ class Painter:
             return
         a = self.tree.alpha(f)
         ss = self.ss
-        tile = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        tile = self.tile(w, h)
         d = ImageDraw.Draw(tile)
         enabled = not f["__disabled"]
         drew = None
@@ -1099,7 +1131,7 @@ class Painter:
         edge = bd["edgeSize"] or 16
         x0, y0, x1, y1 = self.px_box(r)
         w, h = int(round(x1 - x0)), int(round(y1 - y0))
-        tile = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        tile = self.tile(w, h)
         d = ImageDraw.Draw(tile)
         u = SCALE * self.ss
 
@@ -1144,7 +1176,7 @@ class Painter:
                     self.text(reg)
             self.furniture(f, "over")
         self.clip = None
-        return self.im.convert("RGB").resize(CANVAS, Image.LANCZOS)
+        return self.im.convert("RGB").resize(CANVAS, Image.LANCZOS) if self.pixels else None
 
 
 def gradient(orient, lo, hi, size):
@@ -1256,7 +1288,7 @@ def lua_str(s):
     return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def render_book(wow, typ, origin="shot", ss=2):
+def render_book(wow, typ, origin="shot", ss=2, pixels=True):
     """Paint the open chronicle. Returns (image at 1092x748, painter)."""
     root = wow.lua.globals()["WarpathChronicle"]
     if root is None:
@@ -1264,9 +1296,14 @@ def render_book(wow, typ, origin="shot", ss=2):
     if isinstance(origin, str):
         origin = ORIGINS[origin]
     tree = Tree(wow, root, typ)
-    painter = Painter(tree, origin, ss)
+    painter = Painter(tree, origin, ss, pixels)
     img = painter.paint()
     return img, painter
+
+
+def measure_book(wow, typ, origin="shot"):
+    """The open chronicle's painter with its records and no picture: many times faster than render_book."""
+    return render_book(wow, typ, origin, pixels=False)[1]
 
 
 # ---------------------------------------------------------------------------- comparing with a design

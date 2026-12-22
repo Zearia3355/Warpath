@@ -3132,12 +3132,26 @@ class BookRender(unittest.TestCase):
         import book_render as B
         cls.B = B
         cls.wow, cls.typ = B.boot(fonts="repo")
-        cls.renders = {}
+        cls.renders, cls.measured = {}, {}
         for tab in B.TABS:
             B.open_book(cls.wow, tab)
             if tab == "warpath":
                 cls.wow.run(PROBE_WRAP)
             cls.renders[tab] = B.render_book(cls.wow, cls.typ)
+            cls.measured[tab] = B.measure_book(cls.wow, cls.typ)
+
+    def same_records(self, painted, measured):
+        plain = [[{**r, "obj": r["obj"]["__seq"]} for r in p.records] for p in (painted, measured)]
+        self.assertEqual(len(plain[0]), len(plain[1]))
+        for a, b in zip(*plain):
+            self.assertEqual(a, b)
+
+    def test_measuring_records_what_painting_does(self):
+        """The page checks measure without painting (measure_book), so the two must agree."""
+        for tab, (_, painter) in self.renders.items():
+            with self.subTest(tab=tab):
+                self.assertIsNone(self.measured[tab].im)
+                self.same_records(painter, self.measured[tab])
 
     def text(self, tab, s):
         """A text drawn on the pages (below the tabs, which share some names)."""
@@ -3247,8 +3261,11 @@ class BookRender(unittest.TestCase):
             k:AddMaskTexture(mask)
             local h = CreateFrame("Frame", nil, f) h:SetAllPoints() h:Hide()
             local x = h:CreateTexture(nil, "OVERLAY") x:SetAllPoints() x:SetColorTexture(1, 0, 1, 1)
+            local add = f:CreateTexture(nil, "OVERLAY") add:SetSize(20, 20) add:SetPoint("BOTTOMLEFT") add:SetColorTexture(1, 0, 1, 1)
+            add:SetBlendMode("ADD") add:AddMaskTexture(mask)
             __H.testFrame = f""")
-        img, _ = B.render_book(wow, self.typ)
+        img, painter = B.render_book(wow, self.typ)
+        self.same_records(painter, B.measure_book(wow, self.typ))   # a masked ADD texture is in neither
         wow.run("__H.testFrame:Hide()")
         P = lambda ux, uy: img.getpixel((round(20.5 + (100 + ux) * 1.2), round(40.4 + (300 + uy) * 1.2)))
         left, right = P(3, 10), P(97, 10)
@@ -3300,7 +3317,7 @@ class BookRender(unittest.TestCase):
             for tab in self.B.TABS:
                 with self.subTest(character=path.parents[1].name, tab=tab):
                     self.B.open_book(wow, tab)
-                    img, painter = self.B.render_book(wow, typ)
+                    _, painter = self.B.render_book(wow, typ)
                     self.assertIsNone(wow.H.errors)
                     self.assertTrue(any(r["kind"] == "text" and r["top"] > 60 for r in painter.records))
             self.assertEqual(before, [hashlib.md5(p.read_bytes()).hexdigest() for p in files])
@@ -3488,7 +3505,7 @@ class BookSafe(unittest.TestCase):
     def check_book(self, wow, typ, preview, who, used=None):
         seen, used = 0, used if used is not None else set()
         for name in self.views(wow, preview):
-            img, painter = self.B.render_book(wow, typ)
+            painter = self.B.measure_book(wow, typ)
             seen += 1
             with self.subTest(book=who, view=name):
                 self.assertIsNone(wow.H.errors)
@@ -3643,7 +3660,7 @@ class BookSafe(unittest.TestCase):
                     pick = f"ns.ChronLedger.state.cont = {cont} ns.ChronLedger.state.land = nil " if cont else ""
                     wow.run(f"ns.ChronLedger.state.account = {acct} ns.ChronLedger.state.page = {p} {pick}"
                             "ns.ChronLedger.Invalidate() ns.Chron.Render()")
-                    _, painter = self.B.render_book(wow, typ)
+                    painter = self.B.measure_book(wow, typ)
                     view = dict(book=who, account=acct, page=p, continent=cont)
                     with self.subTest(check="safe rects", **view):
                         self.assertIsNone(wow.H.errors)
@@ -3743,7 +3760,7 @@ class BookSafe(unittest.TestCase):
             for acct in ("false", "true"):
                 wow.run(f"ns.ChronLedger.state.account = {acct} ns.ChronLedger.state.page = 1 "
                         "ns.ChronLedger.Invalidate() ns.Chron.Render()")
-                _, painter = self.B.render_book(wow, typ)
+                painter = self.B.measure_book(wow, typ)
                 with self.subTest(account=acct):
                     self.ledger_extras(wow, painter, 1, acct == "true")
         finally:
@@ -3770,11 +3787,11 @@ class BookSafe(unittest.TestCase):
         # be reported, on top of what the page already reports.
         wow, typ = self.B.boot(fonts="repo")
         self.B.open_book(wow, "campaigns", preview=True)
-        _, painter = self.B.render_book(wow, typ)
+        painter = self.B.measure_book(wow, typ)
         before = set(self.offenders(wow, painter))
 
         def new():
-            _, p = self.B.render_book(wow, typ)
+            p = self.B.measure_book(wow, typ)
             return [o for o in self.offenders(wow, p) if o not in before]
         wow.run("WarpathChronicle.camp.sheet.print:Set(600, 150, 1010, 400)")
         bad = new()
@@ -3853,7 +3870,7 @@ class FooterMargin(unittest.TestCase):
         wow, typ = self.B.boot(fonts="game")
         l, r = wow.eval("ns.Book.SAFE.L[1]"), wow.eval("ns.Book.SAFE.R[3]")
         for name in BookSafe.views(self, wow, True):
-            _, painter = self.B.render_book(wow, typ)
+            painter = self.B.measure_book(wow, typ)
             for label, box in self.buttons(painter, False):
                 with self.subTest(view=name, button=label):
                     self.assertGreaterEqual(box[0], l - 0.5)
@@ -3865,7 +3882,7 @@ class FooterMargin(unittest.TestCase):
         spine = wow.eval("ns.Book.GEO.spine")
         seen = 0
         for name in BookSafe.views(self, wow, True):
-            _, painter = self.B.render_book(wow, typ)
+            painter = self.B.measure_book(wow, typ)
             for label, box in self.buttons(painter):
                 seen += 1
                 with self.subTest(view=name, button=label):
@@ -3884,7 +3901,7 @@ class FooterMargin(unittest.TestCase):
         # widest right row there is, plus one
         wow.run("local P = WarpathChronicle.gr P.way:Show() P.forgive:Show() P.move:Hide() "
                 "P.way:SetText('Waypoint to last sighting, far away') P.foot:Lay()")
-        _, painter = self.B.render_book(wow, typ)
+        painter = self.B.measure_book(wow, typ)
         right = [b for _, b in self.buttons(painter) if b[0] > wow.eval("ns.Book.GEO.spine")]
         self.assertEqual(len(right), 2)
         self.assertLessEqual(max(b[2] for b in right), wow.eval("ns.Book.SAFE.R[3]") + 0.5)
@@ -3913,7 +3930,7 @@ class BookTabs(unittest.TestCase):
         n = wow.eval("#WarpathChronicle.tabs")
         if state != "off":
             wow.run(f"for _, t in ipairs(WarpathChronicle.tabs) do if t.state ~= 'on' then t:Lay('{state}') end end")
-        _, painter = self.B.render_book(wow, typ)
+        painter = self.B.measure_book(wow, typ)
         recs = {r["obj"]["__seq"]: r for r in painter.records if r["kind"] in ("text", "texture")}
         out = {}
         for i in range(1, n + 1):
@@ -4087,7 +4104,7 @@ class NameHovers(unittest.TestCase):
                            ("all", "nil")):
             wow.run(f"ns.ChronBattle.SetCircle('{view}') ns.ChronBattle.state.tally = 'people' "
                     f"if {page} then ns.ChronBattle.Open({page}) else ns.ChronBattle.Turn(1) end ns.Chron.Render()")
-            _, painter = self.B.render_book(wow, typ)
+            painter = self.B.measure_book(wow, typ)
             with self.subTest(view=view, page=page):
                 self.assertEqual(self.gaps(wow, painter), [])
             checked += self.checked
@@ -4108,7 +4125,7 @@ class NameHovers(unittest.TestCase):
         checked = 0
         for topic in ("runs", "loot", "with"):
             wow.run(f"ns.ChronDungeons.Open(289) ns.ChronDungeons.Topic('{topic}') ns.Chron.Render()")
-            _, painter = self.B.render_book(wow, typ)
+            painter = self.B.measure_book(wow, typ)
             with self.subTest(topic=topic):
                 self.assertIsNone(wow.H.errors)
                 self.assertEqual(self.gaps(wow, painter), [])
@@ -4145,7 +4162,7 @@ class NameHovers(unittest.TestCase):
     def check_book(self, wow, typ, preview, who):
         seen = 0
         for name in self.views(wow, preview):
-            img, painter = self.B.render_book(wow, typ)
+            painter = self.B.measure_book(wow, typ)
             seen += 1
             with self.subTest(book=who, view=name):
                 self.assertEqual(self.gaps(wow, painter), [])
@@ -4184,7 +4201,7 @@ class CampaignsPage(unittest.TestCase):
         self.paint()
 
     def paint(self):
-        self.img, self.painter = self.B.render_book(self.wow, self.typ)
+        self.painter = self.B.measure_book(self.wow, self.typ)
         self.recs = {}
         for r in self.painter.records:
             self.recs.setdefault(r["obj"]["__seq"], r)
@@ -4977,7 +4994,7 @@ class WorldPrint(unittest.TestCase):
         self.wow, self.typ = B.boot(name="Lethality", fonts="repo")
         self.wow.run(REF_CAMPAIGN)
         self.wow.run("ns.Chronicle.Open(false, 'campaigns')")
-        self.img, self.painter = B.render_book(self.wow, self.typ)
+        self.painter = B.measure_book(self.wow, self.typ)
         self.prints = [r for r in self.painter.records if r["kind"] == "texture"
                        and (r["path"].startswith("worldmap:") or (r["obj"]["__blend"] == "ADD" and r["path"] == "color"))]
 
@@ -5000,6 +5017,7 @@ class WorldPrint(unittest.TestCase):
             px = list(self.img.crop((x0, y0, x1, y1)).get_flattened_data())
             return [sum(p[i] for p in px) / len(px) for i in range(3)]
         x, y = rect
+        self.img, _ = self.B.render_book(self.wow, self.typ)
         mid = avg(x + 120, y + 60, x + 260, y + 120)
         # the design's print there: about (200, 132, 61); test4 drew (155, 115, 55)
         # (3.8.5-test7: the v4 paper's red is 213, was 226; the print is page x
@@ -5037,7 +5055,7 @@ class CampaignsRealData(unittest.TestCase):
                     wow.run("local P = ns.ChronCampaigns.Frames() for _, z in ipairs(P.zones) do "
                             "if z:IsShown() then z:GetScript('OnClick')(z) z:GetScript('OnClick')(z) end end "
                             "P.sheet:SetScroll(9999)")
-                    img, painter = B.render_book(wow, typ)
+                    painter = B.measure_book(wow, typ)
                     self.assertIsNone(wow.H.errors, f"campaign {i + 1}")
                     # the map ends above the footer row (from 661), by 652
                     self.assertLessEqual(wow.eval("ns.ChronCampaigns.Frames().mapRect[4]"), 652, f"campaign {i + 1}")
@@ -5086,7 +5104,7 @@ class CampaignsRealData(unittest.TestCase):
             wow.run("ns.cfg.chronQuiet = true ns.Chronicle.Open(false, 'campaigns')")
             for i in range(1, wow.eval("#ns.Chron.view.list") + 1):
                 wow.run(f"ns.Chron.view.page = {i} ns.Chron.Render()")
-                img, painter = B.render_book(wow, typ)
+                painter = B.measure_book(wow, typ)
                 recs = {}
                 for r in painter.records:
                     recs.setdefault(r["obj"]["__seq"], r)
@@ -5159,7 +5177,7 @@ class GrudgesPage(unittest.TestCase):
         self.paint()
 
     def paint(self):
-        self.img, self.painter = self.B.render_book(self.wow, self.typ)
+        self.painter = self.B.measure_book(self.wow, self.typ)
         self.recs = {}
         for r in self.painter.records:
             self.recs.setdefault(r["obj"]["__seq"], r)
@@ -5649,7 +5667,7 @@ class GrudgesScales(unittest.TestCase):
     def score(self, kills, deaths, who="Wreckless"):
         self.w.run(f"for i, it in ipairs(ns.Chron.view.grudges) do if it.full:find('{who}') then "
                    f"it.r.kills = {kills} it.r.deaths = {deaths} ns.ChronGrudges.Choose(i, true) end end")
-        img, painter = self.B.render_book(self.w, self.typ)
+        painter = self.B.measure_book(self.w, self.typ)
         self.assertIsNone(self.w.H.errors)
         self.recs = {}
         for r in painter.records:
@@ -5755,7 +5773,7 @@ class GrudgesScales(unittest.TestCase):
             self.w.run("local t = time() WarpathGlobal.kos['Friendly-Dawnmere'] = { added = t, kills = 0, deaths = 0, "
                        "settled = 0, log = {}, side = 'Horde', class = 'MAGE' } ns.Chronicle.Refresh()")
         self.w.run("ns.ChronGrudges.Choose(1, true)")
-        self.B.render_book(self.w, self.typ)
+        self.B.measure_book(self.w, self.typ)
         self.assertIsNone(self.w.H.errors)
         if not self.w.eval("ns.Grudge.Own(ns.Chron.view.grudges[1].r) and true or false"):
             self.skipTest("the sample list has no grudge on your own side")
@@ -5799,12 +5817,12 @@ class GrudgesRealData(unittest.TestCase):
                     wow.run(f"local h = ns.ChronGrudges.Frames().sides.halves[{half}] h:GetScript('OnClick')(h)")
                     n = wow.eval("#ns.Chron.view.grudges")
                     self.assertEqual(n, expect[half], "enemy page" if half == 1 else "own side's page")
-                    B.render_book(wow, typ)
+                    B.measure_book(wow, typ)
                     self.assertIsNone(wow.H.errors)
                     for i in range(1, n + 1):
                         wow.run(f"ns.ChronGrudges.Choose({i}, true) local P = ns.ChronGrudges.Frames() "
                                 "P.lsheet:SetScroll(9999) P.log:SetScroll(9999)")
-                        B.render_book(wow, typ)
+                        B.measure_book(wow, typ)
                         self.assertIsNone(wow.H.errors, f"side {half} grudge {i}")
                         self.assertEqual(wow.eval("ns.Chron.view.pick"), i)
                 self.assertEqual(wow.eval(keys), before)
@@ -5844,7 +5862,7 @@ class WarpathPage(unittest.TestCase):
         return w
 
     def paint(self):
-        self.img, self.painter = self.B.render_book(self.wow, self.typ)
+        self.painter = self.B.measure_book(self.wow, self.typ)
         self.recs = {}
         for r in self.painter.records:
             self.recs.setdefault(r["obj"]["__seq"], r)
@@ -7231,7 +7249,7 @@ class SettingsPage(unittest.TestCase):
         self.paint()
 
     def paint(self):
-        self.img, self.painter = self.B.render_book(self.wow, self.typ)
+        self.painter = self.B.measure_book(self.wow, self.typ)
         self.recs = {}
         for r in self.painter.records:
             self.recs.setdefault(r["obj"]["__seq"], r)
@@ -7596,7 +7614,7 @@ class SettingsPage(unittest.TestCase):
                 self.B.open_book(wow, "settings", section=key)
                 with self.subTest(fonts=fonts, section=key):
                     self.assertLessEqual(wow.eval(f"ns.Settings.Bottom({lua_str(key)})"), 654)
-                    _, painter = self.B.render_book(wow, typ)
+                    painter = self.B.measure_book(wow, typ)
                     over = [r["text"] for r in painter.records if r["kind"] == "text" and r["box"][0] > 560
                             and 150 < r["box"][1] and r["box"][3] < 650 and r["box"][2] > 1001]
                     self.assertEqual(over, [], "every right-page text ends by x 1001")
@@ -8601,7 +8619,7 @@ class LedgerPages(unittest.TestCase):
         self.paint()
 
     def paint(self):
-        self.img, self.painter = self.B.render_book(self.wow, self.typ)
+        self.painter = self.B.measure_book(self.wow, self.typ)
         self.recs = {}
         for r in self.painter.records:
             self.recs.setdefault(r["obj"]["__seq"], r)
@@ -8746,23 +8764,23 @@ class LedgerPages(unittest.TestCase):
     # -- the toggles: T1, a segmented control (Joe, 2026-11-28) -------------------------
     def halves(self, seg):
         """The two halves' frames as drawn: (record, mean colour of its middle)."""
-        out = []
+        out, img = [], self.B.render_book(self.wow, self.typ)[0]
         for i in (1, 2):
             h = f"{seg}.halves[{i}]"
             r = self.rec(f"{h}.frame" if self.wow.eval(f"{h}.frame:IsShown()") else f"{h}.wellTex[1]")
             x0, y0, x1, y1 = r["box"]
             box = (round(x0 + 8), round(y0 + 5), round(x1 - 8), round(y0 + 8))   # above the label
-            px = list(self.img.crop(box).convert("RGB").getdata())
+            px = list(img.crop(box).convert("RGB").getdata())
             out.append((r, tuple(sum(c[k] for c in px) / len(px) for k in range(3))))
         return out
 
     def fhalves(self, sw):
         """The footer switch's halves (Book.Footer): (record, mean colour above the label)."""
-        out = []
+        out, img = [], self.B.render_book(self.wow, self.typ)[0]
         for i in (1, 2):
             r = self.rec(f"{sw}.halves[{i}].fill")
             x0, y0, x1, y1 = r["box"]
-            px = list(self.img.crop((round(x0 + 8), round(y0 + 4), round(x1 - 8), round(y0 + 7))).convert("RGB").getdata())
+            px = list(img.crop((round(x0 + 8), round(y0 + 4), round(x1 - 8), round(y0 + 7))).convert("RGB").getdata())
             out.append((r, tuple(sum(c[k] for c in px) / len(px) for k in range(3))))
         return out
 
@@ -9336,7 +9354,7 @@ class LedgerPages(unittest.TestCase):
                      ("ns.ChronLedger.WILDS.P7.landHeads[1]", "ns.ChronLedger.WILDS.P7.landHeads[2]")]}
         for n, ps in pairs.items():
             wow.run(f"ns.ChronLedger.state.page = {n} ns.Chron.Render()")
-            self.B.render_book(wow, typ)
+            self.B.measure_book(wow, typ)
             for a, b in ps:
                 with self.subTest(page=n, head=b):
                     # a Caps' width runs from its x0; the first ends before the second starts
@@ -9362,7 +9380,7 @@ class LedgerPages(unittest.TestCase):
         wow, typ = self.B.boot(name="Derelect", fonts="repo")
         wow.run("ns.ChronLedger.state.page = 2 ns.ChronLedger.state.account = false ns.ChronLedger.state.whoFolded = nil "
                 "ns.Chronicle.Open(false, 'ledger')")
-        img, painter = self.B.render_book(wow, typ)
+        painter = self.B.measure_book(wow, typ)
         # 3.10 (the scribe's welcome, Joe's pick B): a character with no fights gets the welcome spread,
         # and the right page one line of what it will hold, not "None yet." three times
         right = [r["text"] for r in painter.records if r["kind"] == "text" and r["box"][0] > 560]
@@ -9391,7 +9409,7 @@ class LedgerPages(unittest.TestCase):
             table.insert(WarpathDB.maps[1423].marks, { 0.5, 0.5, time({ year = 2026, month = 11, day = 25, hour = 23,
                 min = 29 }), 'kill', f = 'Xylanthian-Warcaster', n = 'Xylanthian', c = 'SHAMAN', lv = 49, gu = 'Bon Matin' })""")
         wow.run("ns.ChronLedger.state.page = 2 ns.ChronLedger.state.account = false ns.Chronicle.Open(false, 'ledger')")
-        img, painter = self.B.render_book(wow, typ)
+        painter = self.B.measure_book(wow, typ)
         recs = {r["obj"]["__seq"]: r for r in painter.records}
         R = "ns.ChronLedger.CLASSES.P5.slain.rows[1]"
         self.assertEqual(wow.eval(f"{R}.hot.f"), "Xylanthian-Warcaster")
@@ -9565,7 +9583,7 @@ class LedgerPages(unittest.TestCase):
         texts = {}
         for n in range(1, 8):
             wow.run(f"ns.ChronLedger.state.page = {n} ns.Chron.Render()")
-            img, painter = self.B.render_book(wow, self.typ)
+            painter = self.B.measure_book(wow, self.typ)
             texts[n] = " | ".join(r["text"] for r in painter.records if r["kind"] == "text")
         self.assertIsNone(wow.H.errors)
         self.assertIn("No records yet. The first blood will be written here.", texts[1])
@@ -9586,7 +9604,7 @@ class LedgerPages(unittest.TestCase):
         for tab, line in (("battlegrounds", "Your first battleground match begins this record:"),
                           ("dungeons", "The first dungeon you enter begins this record:")):
             self.B.open_book(wow, tab)
-            img, painter = self.B.render_book(wow, typ)
+            painter = self.B.measure_book(wow, typ)
             texts = [r for r in painter.records if r["kind"] == "text"]
             self.assertIn(line, " ".join(r["text"] for r in texts), tab)
             self.assertNotIn("MATCHES", [r["text"] for r in texts], tab)
@@ -9622,7 +9640,7 @@ class LedgerPages(unittest.TestCase):
                 for n in range(1, 8):
                     with self.subTest(character=path.parents[1].name, page=n, account=acct):
                         wow.run(f"ns.ChronLedger.state.page = {n} ns.Chron.Render()")
-                        self.B.render_book(wow, typ)
+                        self.B.measure_book(wow, typ)
                         self.assertIsNone(wow.H.errors)
             self.assertEqual(before, [hashlib.md5(p.read_bytes()).hexdigest() for p in files])
 
@@ -9731,7 +9749,7 @@ class LedgerContents(unittest.TestCase):
         self.paint()
 
     def paint(self):
-        self.img, self.painter = self.B.render_book(self.wow, self.typ)
+        self.painter = self.B.measure_book(self.wow, self.typ)
         self.recs = {}
         for r in self.painter.records:
             self.recs.setdefault(r["obj"]["__seq"], r)
@@ -9758,7 +9776,7 @@ class LedgerContents(unittest.TestCase):
                 wow.run(LEDGER_SEED)
                 wow.run("ns.ChronLedger.state.page = 0 ns.ChronLedger.state.account = false")
                 wow.run("ns.Chronicle.Open(false, 'ledger')")
-                self.B.render_book(wow, typ)
+                self.B.measure_book(wow, typ)
                 for i in range(1, 8):
                     c = f"ns.ChronLedger.CONTENTS.P.cards[{i}]"
                     for part in ("name", "pages", "line"):
@@ -9933,7 +9951,7 @@ class LedgerTravels(unittest.TestCase):
         self.paint()
 
     def paint(self):
-        self.img, self.painter = self.B.render_book(self.wow, self.typ)
+        self.painter = self.B.measure_book(self.wow, self.typ)
 
     def texts(self):
         return [r["text"] for r in self.painter.records if r["kind"] == "text"]
@@ -10312,7 +10330,7 @@ class LedgerSwitchClear(unittest.TestCase):
             for view in views:
                 for p in range(1, 8):
                     set_view(wow, view, p)
-                    _, painter = B.render_book(wow, typ, "shot")
+                    painter = B.measure_book(wow, typ, "shot")
                     self.assertIsNone(wow.H.errors)
                     # 3.9.0 (Joe's pick "A"): one row of view tabs under the book
                     spans = [tuple(wow.eval(f"ns.ChronLedger.Frames().views.span[{i}]") for i in range(1, 5))]
@@ -10360,7 +10378,7 @@ class LedgerCircles(unittest.TestCase):
 
     def texts(self, view, page):
         set_view(self.wow, view, page)
-        _, painter = self.B.render_book(self.wow, self.typ)
+        painter = self.B.measure_book(self.wow, self.typ)
         self.assertIsNone(self.wow.H.errors)
         return [r["text"] for r in painter.records if r["kind"] == "text"]
 
@@ -10447,7 +10465,7 @@ class LedgerCircles(unittest.TestCase):
         P = "ns.ChronLedger.CLASSES.P5"
         set_view(self.wow, "allies", 2)
         self.assertFalse(self.ev("ns.LedgerCircle.Data('allies').othersFought"), "the sample: no ally has fought")
-        _, painter = self.B.render_book(self.wow, self.typ)
+        painter = self.B.measure_book(self.wow, self.typ)
         NOTE = "No ally has shared a fight yet, so these are your own characters' foes."
         foot = self.ev(f"{P}.struck.sheet.win[4]")
         note = [r for r in painter.records if r["kind"] == "text" and r["text"].strip() and r["text"].strip() in NOTE
@@ -10456,7 +10474,7 @@ class LedgerCircles(unittest.TestCase):
         self.assertGreaterEqual(min(r["box"][1] for r in note), foot + 12 - 1, "12 px under the window")
         self.assertLessEqual(max(r["box"][3] for r in note), 640 + 1, "inside the plate (S3)")
         set_view(self.wow, "guild", 2)
-        _, painter = self.B.render_book(self.wow, self.typ)
+        painter = self.B.measure_book(self.wow, self.typ)
         self.assertFalse([r for r in painter.records if r["kind"] == "text" and r["text"].startswith("No ally has shared")])
         self.assertIsNone(self.wow.H.errors)
 
@@ -10561,7 +10579,7 @@ class LedgerCircles(unittest.TestCase):
 
     def test_the_level_keeps_its_gap_after_a_long_name(self):
         set_view(self.wow, "guild", 7)
-        _, painter = self.B.render_book(self.wow, self.typ)
+        painter = self.B.measure_book(self.wow, self.typ)
         recs = [r for r in painter.records if r["kind"] == "text"]
         name = [r for r in recs if r["text"].startswith("Boomshakala")][0]
         lv = [r for r in recs if r["text"] == "60" and abs(r["box"][3] - name["box"][3]) < 8 and r["box"][0] > name["box"][0]]
@@ -11382,7 +11400,7 @@ class Battlegrounds(unittest.TestCase):
         wow, typ = B.boot(name="Lethality", fonts="game")
         B.open_book(wow, "battlegrounds")
         wow.run("ns.ChronBattle.Open('ABT') ns.ChronBattle.TallyPick('basin') ns.Chron.Render()")
-        _, painter = B.render_book(wow, typ)
+        painter = B.measure_book(wow, typ)
         box = [r["box"] for r in painter.records if r["kind"] == "text" and r["text"] == "left early"]
         self.assertTrue(box, "the Results key is drawn")
         self.assertLessEqual(box[0][2], 996 - 12 + 0.5)
@@ -11768,7 +11786,7 @@ class BattlegroundsMapFrame(unittest.TestCase):
         self.P, self.G = "ns.ChronBattle.PAB", "ns.ChronBattle.ABGEO"
 
     def render(self):
-        img, painter = self.B.render_book(self.w, self.typ)
+        painter = self.B.measure_book(self.w, self.typ)
         self.assertIsNone(self.w.H.errors)
         self.recs = {}
         for r in painter.records:
@@ -14013,7 +14031,7 @@ class BattleShare(unittest.TestCase):
                                  ("guild", "'AB'", "Thrand"), ("guild", "'ABL'", None)):
             wow.run(f"ns.ChronBattle.SetCircle('{view}') ns.ChronBattle.state.tally = 'people' "
                     f"if {page} then ns.ChronBattle.Open({page}) else ns.ChronBattle.Turn(1) end ns.Chron.Render()")
-            _, painter = B.render_book(wow, typ)
+            painter = B.measure_book(wow, typ)
             self.assertIsNone(wow.H.errors, view)
             texts = " ".join(r["text"] for r in painter.records if r["kind"] == "text")
             if name:
@@ -14187,7 +14205,7 @@ class BattleQueue(unittest.TestCase):
         wow.run("ns.Chronicle.Open(false, 'battlegrounds')")
         for view in ("nil", "'guild'", "'allies'"):
             wow.run(f"ns.ChronBattle.SetCircle({view}) ns.ChronBattle.Turn(1) ns.Chron.Render()")
-            _, painter = B.render_book(wow, typ)
+            painter = B.measure_book(wow, typ)
             self.assertIsNone(wow.H.errors, view)
             texts = " ".join(r["text"] for r in painter.records if r["kind"] == "text")
             flat = texts.upper().replace(" ", "")   # small caps are letter-spaced

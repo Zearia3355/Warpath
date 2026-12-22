@@ -245,6 +245,7 @@ class Queue(unittest.TestCase):
         self.assertIn("|K|", sent(self.wow, before)[0]["msg"])
 
     def test_the_rate_holds_after_a_burst(self):
+        self.wow.advance(60)  # past the login hellos: the dungeon one goes out 40 s in
         before = len(self.wow.sent)
         self.wow.run("ns.Wire.Spent()")
         self.wow.advance(30)  # a fresh burst
@@ -641,7 +642,8 @@ class Probes(unittest.TestCase):
 class OldGuildmates(unittest.TestCase):
     """A guildmate on 3.8.5: its messages still pin and print here, and
     nothing this version sends (outside phase 0's commands) is anything it
-    can't read."""
+    can't read, but the dungeon records (1|U|, since 3.9.0): it counts one
+    as malformed and does nothing else with it."""
 
     @classmethod
     def setUpClass(cls):
@@ -680,7 +682,7 @@ class OldGuildmates(unittest.TestCase):
         new.advance(40)
         out = outbox(new, at)[0]
         kinds = {bytes.fromhex(h)[:4] for h, _, _ in out}
-        self.assertEqual(kinds, {b"1|K|", b"1|D|", b"1|S|", b"1|T|", b"1|H|", b"1|B|"}, kinds)
+        self.assertEqual(kinds, {b"1|K|", b"1|D|", b"1|S|", b"1|T|", b"1|H|", b"1|B|", b"1|U|"}, kinds)
         old = self.old()
         for h, ch, _ in out:
             deliver(old, h, ch, "Tester")
@@ -688,7 +690,8 @@ class OldGuildmates(unittest.TestCase):
         n = len(old.chat)
         old.run("ns.DiagStatus()")
         diag = " ".join(old.chat[n:])
-        self.assertIn("0 malformed", diag)
+        records = sum(bytes.fromhex(h)[:4] == b"1|U|" for h, _, _ in out)
+        self.assertIn(f" {records} malformed", diag)  # the records, and nothing else
         self.assertIn("0 errors", diag)
         self.assertEqual(gmarks(old), 2)
         self.assertGreater(int(old.eval("""(function() local n = 0
