@@ -32,7 +32,6 @@ When they come up in normal play; none blocks a release.
 
 **3.10.5**
 - First login of each character with the Dungeon Journal on: one chat line with how many runs were added (57 for Lethality, 14 for Derelect), Dec 17's Scholomance among them, and no mugs or firsts for them.
-- Aggem Thorncurse (Razorfen Kraul), the Lordaeron Captain (Ruins of Lordaeron) and Blackmaw Hold's first three bosses: no run has them yet. If the game never reports them, they belong in `OPTIONAL`, or Fastest stays empty there.
 - A raid night with a break of over 30 minutes: one night on its page, with everyone in the hover's count.
 - Leave a dungeon with a boss down and no end boss: the run is in the Dungeons tab straight away.
 - Arathi: left-click and right-click on a base post Inc and Help, in and out of a fight.

@@ -222,19 +222,21 @@ DL.BY = {
 -- Forever's other dungeons, known by name until their instanceIDs are seen
 -- (the Forever Dungeon Journal's lists, 2026-12-17; its order is by level).
 -- Gather and the recorder adopt one under its ID the first time it's run.
-local function F(place, levels, bosses) return { place = place, levels = levels, bosses = bosses, forever = true, feats = {} } end
+-- (rares: as the Warcraft Tavern and Method guides mark them, 2026-12-22)
+local function F(place, levels, bosses, rares)
+    return { place = place, levels = levels, bosses = bosses, extra = rares, forever = true, feats = {} }
+end
 DL.BYNAME = {
     ["Hall of Thanes"] = F("Ironforge", "16", { "Faldrim Anvilmar", "Magmatus", "Plunder", "Durgen Dirgehammer" }),
     ["Ruins of Lordaeron"] = F("Tirisfal Glades", "17-20", { "The Baron", "Witherfang", "The Abandoned", "Bjork", "Viktor the Vile",
-        "Lordaeron Captain", "Rath'mael" }),
+        "Rath'mael" }, { "Lordaeron Captain" }),
     ["Excavation Site: Wetlands"] = F("the Wetlands", "28-31", { "Saltspine", "Shadetooth", "Relic Guardian" }),
     ["Krol'dok Stronghold"] = F("the Riverglades", "41-45", { "Kroog", "Slavecrusher Grox", "Bossman Toof", "Twilight Commander Zarmok",
         "War Handler Ashka", "Nar'gurk", "Overlord Mugg" }),
     ["Alcaz Prison"] = F("Dustwallow Marsh", "50-53", { "Overseer Wrex", "Tidemistress Ca'zass", "The Questioner", "Katerina the Cleaner",
         "Blazeroar" }),
-    ["Blackmaw Hold"] = F("Azshara", "55-60", { "Moontouched Wanderer", "Gortek the Apprentice", "Tunnelweb Matriarch",
-        "Impaan the Imprisoner", "Withermaw", "Bonesnout the Unbroken", "Elder Shaman Bloodmane", "Blackmaw Behemoth",
-        "Unbound Spirit", "Varrox Bleakhoof" }),
+    ["Blackmaw Hold"] = F("Azshara", "55-60", { "Impaan the Imprisoner", "Withermaw", "Bonesnout the Unbroken", "Elder Shaman Bloodmane", "Blackmaw Behemoth",
+        "Unbound Spirit", "Varrox Bleakhoof" }, { "Moontouched Wanderer", "Gortek the Apprentice", "Tunnelweb Matriarch" }),
     ["Shaper's Terrace"] = F("Un'Goro Crater", "61-62", { "Titanosaur", "Venomridge", "Thunderhoof", "Direhorn Matriarch", "Cinder",
         "Izha'Rel and Tor'Rel", "Bolt", "Snowtalon", "Vitrix", "Nanaya" }),
     ["The Drowned City"] = F("Stranglethorn Vale", nil, { "Zul'Alai", "Primeval Elemental", "Var'Taka", "Captain Dreadrise",
@@ -388,8 +390,9 @@ end
 
 -- Fastest is a full-clear record (Joe, 2026-12-22). Not needed for one: a boss
 -- that only comes when called (an item, or an event you choose to start), that
--- one side can't fight, or that the game never reports.
-local OPTIONAL = {   -- open-items.md lists a few still to be seen
+-- one side can't fight, or that the game never reports. Rares are in extra.
+-- Checked against the Forever guides, not one player's runs.
+local OPTIONAL = {
     [48] = { "Baron Aquanis" }, [70] = { "Ironaya", "The Lost Dwarves" }, [209] = { "Gahz'rilla" },
     [109] = { "Atal'alarion", "Avatar of Hakkar", "Weaver", "Hazzas" },   -- the last two die with their mates, unreported
     [229] = { "Urok Doomhowl", "Solakar Flamewreath" }, [289] = { "Kirtonos the Herald" },

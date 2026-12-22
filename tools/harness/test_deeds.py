@@ -271,6 +271,8 @@ class Deeds(unittest.TestCase):
         self.assertEqual(full(429, "King Gordok"), "w3")      # a tribute run spares the guards
         self.assertEqual(full(33, "Rethilgore", "Razorclaw the Butcher", "Baron Silverlaine", "Commander Springvale",
                               "Odo the Blindwatcher", "Fenrus the Devourer", "Wolf Master Nandos", "Archmage Arugal"), "all")
+        self.w.run("ns.DungeonLore.Adopt(2999, 'Ruins of Lordaeron')")
+        self.assertEqual(full(2999, "The Baron", "Witherfang", "The Abandoned", "Bjork", "Viktor the Vile", "Rath'mael"), "all")   # its Captain is a rare
         self.assertIsNone(full(999999, "Anyone"), "a dungeon whose bosses aren't known has no full clear")
         self.assertEqual(self.w.eval("ns.DungeonLore.FullName(189, 'w1w3')"), "Graveyard and Armory")
 
