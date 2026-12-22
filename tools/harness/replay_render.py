@@ -124,6 +124,12 @@ def tick_to(w, u, lead=1.5):
 
 
 # ---------------------------------------------------------------------------- painting
+def client_art(path):
+    """A picture of the game's own, asked for by its path (places.py keeps them)."""
+    f = ASSETS / "client" / (str(path).lower().replace("/", "\\").replace("\\", "_") + ".png")
+    return Image.open(f).convert("RGBA") if f.exists() else None
+
+
 class Tree(BR.Tree):
     pass
 
@@ -167,7 +173,7 @@ class Painter(BR.Painter):
             else:
                 self.standins[f"map {mid}: no art in assets"] = True
         elif t != "color":
-            im = BR.load_addon_texture(t)
+            im = client_art(t) or BR.load_addon_texture(t)
         if im is not None:
             im = self.crop_coords(o, im)
         self._src[key] = im
@@ -258,7 +264,7 @@ class Painter(BR.Painter):
     def mask_alpha(self, m, box, size):
         out = Image.new("L", size, 0)
         mr = self.tree.rect(m)
-        src = BR.load_addon_texture(m["__texture"]) if m["__texture"] else None
+        src = (client_art(m["__texture"]) or BR.load_addon_texture(m["__texture"])) if m["__texture"] else None
         if mr is None or src is None:
             return Image.new("L", size, 255)
         mx0, my0, mx1, my1 = self.px_box(mr)
@@ -322,9 +328,18 @@ class Painter(BR.Painter):
         self.composite(tile, x0, y0)
         self.standins["backdrop: the tooltip's, drawn plain"] = True
 
+    def window(self, f):
+        """What a frame that clips its children (a dungeon's map, opening) lets show of f."""
+        w = f["__parent"]
+        while w is not None:
+            if w["__clips"]:
+                r = self.tree.rect(w)
+                return self.px_box(r) if r else None
+            w = w["__parent"]
+
     def paint(self):
         for f, regs in self.tree.walk():
-            self.clip = None
+            self.clip = self.window(f)
             self.furniture(f, "under")
             for reg in regs:
                 kind = reg["__kind"]

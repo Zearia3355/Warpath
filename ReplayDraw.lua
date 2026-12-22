@@ -186,6 +186,8 @@ local function Tile(f, file, c, r, tw, th, LW, LH, sub)
     return t
 end
 
+D.Tile = Tile
+
 -- The game's explored areas, laid out as Blizzard's MapExplorationDataProvider
 -- does: a row's last tile is cut, its file the next power of two from 16.
 local function Explored(f, mapID, tw, th, mask, out)

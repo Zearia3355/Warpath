@@ -222,7 +222,33 @@ ART = {
     "slash": slash, "ring": ring, "spark": spark, "vignette": vignette, "band": band, "iris": iris,
     "splat1": lambda: splat(3), "splat2": lambda: splat(8), "splat3": lambda: splat(21),
     "arrow": arrow, "wings": wings, "zeppelin": zeppelin, "boat": boat, "play": play,
+    "medal": lambda: medal(),
 }
+
+
+def medal():
+    """A boss's medallion in two halves: the dark disc behind the portrait,
+    and the gold rim over it (ReplayInside.lua)."""
+    def disc(x, y):
+        return clamp((0.425 - math.hypot(x - 0.5, y - 0.5)) * 128)
+    n = 128
+    back = Image.new("RGBA", (n, n))
+    hi, lo = (107, 86, 54), (29, 20, 11)
+    back.putdata([tuple(int(a + (b - a) * clamp(math.hypot(x - 63.5, y - 48) / 58)) for a, b in zip(hi, lo))
+                  + (int(255 * disc((x + 0.5) / n, (y + 0.5) / n)),) for y in range(n) for x in range(n)])
+
+    def paint(d, s):
+        u = 0.8 * s                                   # drawn on a square of 160
+        def arc(r, w, col, a=0, b=360):
+            q = r + w / 2
+            d.arc([(80 - q) * u, (80 - q) * u, (80 + q) * u, (80 + q) * u], a, b, fill=col, width=max(1, round(w * u)))
+        arc(71, 11, (26, 15, 6, 255))
+        arc(71, 6, (200, 154, 60, 255))
+        arc(73, 1.6, (255, 227, 154, 255), 162, 331)
+    im = Image.new("RGBA", (2 * n, n))
+    im.paste(back, (0, 0))
+    im.paste(drawn(n, n, paint), (n, 0))
+    return im
 
 
 def main():

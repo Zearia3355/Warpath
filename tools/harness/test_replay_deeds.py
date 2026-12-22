@@ -520,5 +520,182 @@ ns.ReplayHud.Frame(S, 5, o, 0)
         self.w.run("local b = ns.ReplayHud.V.pileBtns[2] b:GetScript('OnEnter')(b)")
         self.assertTrue(self.lua("GameTooltip:IsShown()"))
 
+
+class InsideTheMap(unittest.TestCase):
+    """A dungeon run on the dungeon's own floor map (ReplayInside.lua, ReplayPlaces.lua)."""
+
+    def setUp(self):
+        self.w = harness.Wow()
+        self.w.login()
+        self.w.run("H = __H")
+        self.w.run(SEED)
+
+    def lua(self, code):
+        return self.w.eval(code)
+
+    def build(self, dg, name, bosses):
+        rows = ", ".join('{ n = "%s", t = T + %d }' % (b, 1000 + 200 * i) for i, b in enumerate(bosses))
+        self.w.run("""
+local T = H.T
+local run = { kind = "run", t = T + 905, stop = T + 905 + 3500, z = 1429, n = "%s", dg = %d, count = %d,
+    deaths = 0, bosses = { %s }, who = { "MAGE", "PRIEST" } }
+run.drops = H.drops
+local deeds = { run }
+for _, d in ipairs(H.rolls or {}) do d.t = T + d.t deeds[#deeds + 1] = d end
+H.S = ns.ReplayPlan.Build(H.src({ deeds = deeds, inside = { run } }))
+for _, e in ipairs(H.S.deeds) do if e.kind == "run" then H.e = e end end
+""" % (name, dg, len(bosses), rows))
+
+    def frame(self, v):
+        """What the dungeon's map shows v seconds from the door: its words and portraits."""
+        self.w.run(FRAME.replace("__u", "(H.e.u + %f)" % v) + """
+local V = ns.ReplayInside.V
+H.in_, H.faces = {}, {}
+for _, c in ipairs({ V.now, V.next, V.over }) do
+    for i = 1, c.words.last do H.in_[#H.in_ + 1] = c.words.list[i].fs:GetText() end
+    for i = 1, c.face.last do H.faces[#H.faces + 1] = tostring(c.face.list[i]:GetTexture()):match("[^\\\\]+$") end
+end
+H.in_, H.faces = table.concat(H.in_, "|"), table.concat(H.faces, "|")
+""")
+        return self.lua("H.in_"), self.lua("H.faces")
+
+    def ready(self):
+        self.w.run("""
+local r = CreateFrame("Frame", nil, UIParent)
+r:SetSize(1002, 668)
+ns.ReplayDraw.Build(r, 10)
+ns.ReplayInside.Build(ns.ReplayDraw.V.stage, 28)
+ns.ReplayHud.Build(ns.ReplayDraw.V.stage, 22)
+ns.ReplayDraw.Layout()
+ns.ReplayDraw.Load(H.S)
+""")
+
+    def test_every_boss_of_the_lore_has_a_room_and_no_room_is_a_typo(self):
+        self.assertEqual(self.lua("""(function()
+            local bad = {}
+            for id, place in pairs(ns.ReplayPlaces.BY) do
+                local d, known = ns.DungeonLore.BY[id], {}
+                for _, list in ipairs({ d.bosses, d.extra or {} }) do
+                    for _, b in ipairs(list) do
+                        known[b] = true
+                        if not ns.ReplayPlaces.Room(place, b) then bad[#bad + 1] = "no room: " .. b end
+                    end
+                end
+                for b in pairs(ns.ReplayPlaces.Net(place).room) do if not known[b] then bad[#bad + 1] = "unknown: " .. b end end
+                for b in pairs(place.faceless or {}) do if not known[b] then bad[#bad + 1] = "faceless: " .. b end end
+            end
+            return table.concat(bad, ", ")
+        end)()"""), "")
+
+    def test_any_order_of_bosses_has_a_way_between_them(self):
+        self.assertTrue(self.lua("""(function()
+            local R = ns.ReplayPlaces
+            for _, place in pairs(R.BY) do
+                for _, a in pairs(R.Net(place).room) do for _, b in pairs(R.Net(place).room) do
+                    local p, moved = R.Route(place, a, b)
+                    local s, l = p[1], p[#p]
+                    if l[1] ~= b.x or l[2] ~= b.y then return false end
+                    if not moved and (s[1] ~= a.x or s[2] ~= a.y) then return false end
+                    if moved and (s[1] ~= b.door.x or s[2] ~= b.door.y) then return false end
+                end end
+            end
+            return true
+        end)()"""))
+
+    def test_the_run_takes_as_long_as_its_plan_and_keeps_the_order(self):
+        order = ["Rattlegore", "Kirtonos the Herald", "Jandice Barov", "Darkmaster Gandling"]
+        self.build(289, "Scholomance", order)
+        self.assertAlmostEqual(self.lua("H.e.u1 - H.e.u"), self.lua("H.e.trip.L"), places=3)
+        got = self.lua("(function() local o, l = {}, 0 for _, k in ipairs(H.e.trip.kills) do assert(k.a > l) l = k.a o[#o+1] = k.name end return table.concat(o, '|') end)()")
+        self.assertEqual(got, "|".join(order))
+        self.assertEqual(self.lua("H.e.trip.stop"), "SCHOLOMANCE CLEARED")
+
+    def test_a_run_that_stopped_short_says_no_clear(self):
+        self.build(289, "Scholomance", ["Kirtonos the Herald"])
+        self.assertEqual(self.lua("H.e.trip.stop"), "SCHOLOMANCE")
+        self.build(189, "Scarlet Monastery", ["Houndmaster Loksey", "Arcanist Doan"])
+        self.assertEqual(self.lua("H.e.trip.stop"), "LIBRARY CLEARED")
+
+    def test_a_boss_without_a_room_keeps_the_card(self):
+        self.build(289, "Scholomance", ["Kirtonos the Herald", "Somebody New"])
+        self.assertFalse(self.lua("H.e.trip"))
+        self.assertAlmostEqual(self.lua("H.e.u1 - H.e.u"), 2.0 + 0.45 * 2, places=3)
+
+    def test_nobody_shows_before_they_fall(self):
+        self.build(289, "Scholomance", ["Jandice Barov", "Rattlegore", "Darkmaster Gandling"])
+        self.ready()
+        a, last = self.lua("H.e.trip.kills[2].a"), self.lua("H.e.trip.last")
+        for v in (0.1, 0.7, self.lua("H.e.trip.kills[1].a") - 0.03):
+            words, faces = self.frame(v)
+            self.assertNotRegex(words, "JANDICE|RATTLEGORE|GANDLING|CLEARED|3 bosses")
+            self.assertEqual(faces, "")
+        words, faces = self.frame(a - 0.03)
+        self.assertNotIn("RATTLEGORE", words)
+        self.assertNotIn("Rattlegore", faces)
+        words, faces = self.frame(a + 0.1)
+        self.assertIn("RATTLEGORE", words)
+        self.assertIn("Rattlegore", faces)
+        words, faces = self.frame(last - 0.03)
+        self.assertNotIn("GANDLING", words + faces.upper())
+        self.assertIn("SCHOLOMANCE CLEARED", self.frame(self.lua("H.e.trip.done") + 1)[0])
+
+    def test_it_folds_away_after_the_run(self):
+        self.build(289, "Scholomance", ["Jandice Barov"])
+        self.ready()
+        self.frame(2)
+        self.assertTrue(self.lua("ns.ReplayInside.Shown()"))
+        self.frame(self.lua("H.e.trip.L") + 0.2)
+        self.assertFalse(self.lua("ns.ReplayInside.Shown()"))
+
+    def test_a_boss_pauses_the_run_and_shows_what_they_dropped(self):
+        self.w.run("""
+C_Item = C_Item or {}
+C_Item.GetItemInfoInstant = function(id) return id, "", "", "", 0, id == 3 and 4 or 7 end
+local function I(id, q, n) return "|cnIQ" .. q .. ":|Hitem:" .. id .. "::::|h[" .. n .. "]|h|r" end
+H.drops = {
+    { item = I(1, 3, "Phantasmal Cloak"), q = 3, boss = "Jandice Barov", winner = "A B", wkind = "greed", wroll = 96, me = true },
+    { item = I(2, 2, "Dark Rune"), q = 2, boss = "Jandice Barov", winner = "A B", wkind = "greed", wroll = 9, me = true },
+    { item = I(3, 2, "Green Gloves"), q = 2, boss = "Jandice Barov", winner = "C D", wclass = "MAGE", wkind = "greed", wroll = 50 },
+    { item = I(4, 4, "Nobody's Staff"), q = 4 } }
+H.rolls = {
+    { kind = "roll", t = 1003, z = 1429, n = "Phantasmal Cloak", link = H.drops[1].item, id = 1, q = 3, roll = 96, how = "greed", dg = 289 },
+    { kind = "roll", t = 1500, z = 1429, n = "Nobody's Staff", link = H.drops[4].item, id = 4, q = 4, roll = 7, how = "need", dg = 289 } }""")
+        self.build(289, "Scholomance", ["Jandice Barov", "Rattlegore"])
+        self.ready()
+        self.assertEqual(self.lua("(function() local o = {} for _, d in ipairs(H.e.trip.kills[1].loot) do o[#o+1] = d.n end return table.concat(o, '|') end)()"),
+                         "Phantasmal Cloak|Green Gloves")
+        a, hold = self.lua("H.e.trip.kills[1].a"), self.lua("H.e.trip.kills[1].hold")
+        self.assertGreater(hold, self.lua("H.e.trip.kills[2].hold"))
+        self.assertNotIn("Phantasmal", self.frame(a - 0.03)[0])
+        words = self.frame(a + 1)[0]
+        self.assertIn("Phantasmal Cloak", words)
+        self.assertIn("Yours", words)
+        self.assertNotIn("Phantasmal", self.frame(a + hold + 0.2)[0])
+        # you stand over them the whole time
+        self.assertEqual(self.lua("(ns.ReplayInside.You(H.e.trip, %f))" % (a + 0.01)),
+                         self.lua("(ns.ReplayInside.You(H.e.trip, %f))" % (a + hold - 0.01)))
+        # shown at the boss, so no toast at the door; the one with no boss keeps its toast
+        self.assertEqual(self.lua("(function() local o = {} for _, d in ipairs(H.S.deeds) do if d.kind == 'roll' then o[#o+1] = d.n end end return table.concat(o, '|') end)()"),
+                         "Nobody's Staff")
+
+    def test_the_door_opens_on_a_painting_that_turns_into_the_map(self):
+        for place in ("289", "189"):
+            self.assertTrue(self.lua("ns.ReplayPlaces.BY[%s].scene ~= nil" % place))
+        self.build(289, "Scholomance", ["Jandice Barov"])
+        self.ready()
+        self.frame(1)
+        self.assertTrue(self.lua("ns.ReplayInside.V.scene.f:IsShown()"))
+        self.assertAlmostEqual(self.lua("ns.ReplayInside.V.box:GetAlpha()"), 0)
+        self.frame(2.1)
+        self.assertFalse(self.lua("ns.ReplayInside.V.scene.f:IsShown()"))
+        self.assertAlmostEqual(self.lua("ns.ReplayInside.V.box:GetAlpha()"), 1)
+
+    def test_the_group_comes_from_the_runs_own_log(self):
+        self.w.run("""local r = ns.Deeds.Rec()
+            r.dg[289] = { log = { { t = 5, party = { { name = "Aa", class = "Shaman" }, { name = ns.myName, class = "MAGE" }, { name = "Bb", class = "WARLOCK" } } } } }""")
+        self.assertEqual(self.lua("table.concat((ns.ReplayInside.Log(289, 5)), ',')"), "SHAMAN,WARLOCK")
+        self.assertIsNone(self.lua("ns.ReplayInside.Log(289, 6)"))
+
+
 if __name__ == "__main__":
     unittest.main()

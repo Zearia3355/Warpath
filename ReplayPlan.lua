@@ -184,7 +184,7 @@ local function ShowLoot(e)
 end
 Plan.ShowLoot = ShowLoot
 
-local function AddDeeds(src, t0, t1, list)
+local function AddDeeds(src, t0, t1, list, own)
     local runs = {}
     for _, d in ipairs(list or {}) do
         if type(d) == "table" and d.t and d.t >= t0 and d.t <= t1 then
@@ -192,6 +192,7 @@ local function AddDeeds(src, t0, t1, list)
             if d.k == "run" and d.kind ~= "peek" then
                 o = { kind = "run", t = d.t, stop = math.max(d.t, d.stop or d.t), z = d.z, n = d.name, dg = d.dg,
                     count = d.bosses or 0, last = d.last, deaths = d.deaths or 0, bosses = {} }
+                if own and ns.ReplayInside then o.who, o.drops = ns.ReplayInside.Log(d.dg, d.t) end
                 src.inside[#src.inside + 1] = o
                 runs[#runs + 1] = o
             elseif d.k == "lvl" and d.lvl then
@@ -241,7 +242,7 @@ local function Deeds(src, c, t0, t1)
         return
     end
     if c and not Own(c) then return end
-    AddDeeds(src, t0, t1, ns.Deeds and ns.Deeds.Between and ns.Deeds.Between(t0, t1))
+    AddDeeds(src, t0, t1, ns.Deeds and ns.Deeds.Between and ns.Deeds.Between(t0, t1), true)
     AddMatches(src, t0, t1)
 end
 
@@ -489,6 +490,8 @@ local BEATS = {
     death     = { hold = 1.70, freeze = 0.12, rIn = 0.16, rOut = 0.14, f1 = 0.94, f2 = 1.08, f4 = 1.28, shape = "punch",  lead = { 92, 14, 1.12 } },
     streakEnd = { hold = 2.15, freeze = 0.30, rIn = 0.16, rOut = 0.14, f1 = 0.86, f2 = 0.95, f4 = 1.10, shape = "punch",  lead = { 92, 14, 1.12 } },
     fall      = { hold = 2.10, freeze = 0.00, rIn = 0.16, rOut = 0.18, f1 = 0.82, f2 = 0.96, f4 = 1.15, shape = "flat",   lead = { 92, 16, 1.12 } },
+    -- a dungeon run on its own map: quicker at the quicker speeds, still readable
+    inside    = {              freeze = 0.00, rIn = 0.26, rOut = 0.22, f1 = 1.00, f2 = 1.50, f4 = 2.40, shape = "flat" },
     milestone = {              freeze = 0.00, rIn = 0.26, rOut = 0.22, f1 = 1.00, f2 = 1.00, f4 = 1.05, shape = "matrix" },
     loot      = { hold = 0.60, freeze = 0.00, rIn = 0.20, rOut = 0.20, f1 = 1.00, f2 = 1.05, f4 = 1.25, shape = "flat" },
     driveby   = { hold = 0.00, freeze = 0.00, rIn = 0.24, rOut = 0.24, f1 = 0.90, f2 = 1.05, f4 = 1.35, shape = "flat" },
@@ -527,8 +530,10 @@ Plan.TOAST_FOR, Plan.TOAST_RATE = 3.3, 0.35
 -- the clock walks the burst's own minutes SPREE.rush times quicker.
 local SPREE = { n = 3, t = 300, yd = 600, max = 8, lead = 0.3, step = 0.42, slam = 0.45, linger = 1.15, rush = 4 }
 Plan.SPREE = SPREE
--- a run's card stays longer for each boss it names
+-- a run on its dungeon's own map takes as long as its plan
+-- (ReplayInside.lua); the card of one without stays longer for each boss it names
 local function Hold1(e)
+    if e.trip then return e.trip.L end
     if e.kind == "run" then return 2.0 + 0.45 * min(5, #e.bosses) end
     if e.kind == "spree" then return SPREE.lead + SPREE.step * min(#e.quests, SPREE.max) + SPREE.slam + SPREE.linger end
     return HOLD[e.kind] or 0
@@ -764,7 +769,7 @@ local function BuildBeats(S, orient)
         if e.kind == "gear" or e.kind == "roll" then
             beats[#beats + 1] = { u0 = e.u, u1 = e.u + 1.8, kind = "loot" }
         elseif not e.quiet then
-            beats[#beats + 1] = { u0 = e.u, u1 = e.u1, kind = "milestone" }
+            beats[#beats + 1] = { u0 = e.u, u1 = e.u1, kind = e.trip and "inside" or "milestone" }
         elseif not e.spree then
             beats[#beats + 1] = { u0 = max(0, e.u - 0.1), u1 = e.u + 1.25, kind = "driveby" }
         end
@@ -844,6 +849,21 @@ function Plan.Build(src, stay)
         end
     end
     table.sort(S.deeds, function(a, b) return a.t < b.t end)
+    -- a run on its dungeon's own map shows what its bosses dropped there: a
+    -- roll shown there needs no toast at the door
+    for _, r in ipairs(S.deeds) do
+        if r.kind == "run" and ns.ReplayInside then
+            r.trip = ns.ReplayInside.Plan(r) or false
+            for i = #S.deeds, 1, -1 do
+                local o = S.deeds[i]
+                if r.trip and o.kind == "roll" and o.dg == r.dg and o.t >= r.t and o.t <= r.stop + 300
+                    and r.trip.shown[o.id or 0] then
+                    o.gone = true
+                end
+            end
+        end
+    end
+    for i = #S.deeds, 1, -1 do if S.deeds[i].gone then table.remove(S.deeds, i) end end
     -- open as you set out, not on an evening's shopping
     if not stay then
         local first

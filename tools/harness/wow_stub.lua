@@ -182,6 +182,7 @@ function Widget:SetAllPoints(target)
     self.__points = { { "ALL", target } }
     if target then self.__w, self.__h = target.__w, target.__h end
 end
+function Widget:SetClipsChildren(on) self.__clips = on end -- replay_render.py clips to it
 function Widget:SetDrawLayer(layer, sub) self.__drawLayer, self.__sub = layer, sub or 0 end
 function Widget:GetDrawLayer() return self.__drawLayer or "ARTWORK", self.__sub or 0 end
 function Widget:SetBlendMode(mode) self.__blend = mode end

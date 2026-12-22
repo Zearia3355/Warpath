@@ -262,6 +262,13 @@ The combat look Joe locked in on 2026-12-21, "Clean Cut". It is built on branch 
 - **Streaks heat the trail itself:** crimson, hot crimson, ember orange, molten gold, with embers off the path. A broken streak cools to ash.
 - **Text:** one torn band at the bottom for every kill and death, crit pops at the spot, and the streak headline at the top. Deaths to creatures get the same build-up and a dry punchline.
 
+Dungeon runs, "Into the Map" (Joe, 2026-12-21; same branch line, not shipped):
+- The door opens on a painting of the place, in a brass frame with its fires flickering; it grows and turns into the dungeon's own floor map. Your arrow and your group's class dots run it from room to room in the real kill order, then it folds back into the door.
+- A boss's portrait and name appear only as they fall. The run's title says where you are, never how it went.
+- The run pauses over each boss, and what they dropped springs out of them: icons edged in their quality, the best one named, and who won it. Greed rolls on junk stay out.
+- Each dungeon has its own light and its own death effect (Scholomance: green, souls rising; Scarlet Monastery: red, a bell's rings).
+- The ending is a dark torn band: every portrait in a gold rim, "CLEARED" only when the end boss fell, bosses, minutes and falls.
+
 ## 11. Words
 
 - The player's words, never our design vocabulary ("spreads", "cards", "sheets").

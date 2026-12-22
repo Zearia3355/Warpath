@@ -146,6 +146,15 @@ local function Listen(u)
     end
     for _, e in ipairs(S.deeds or {}) do
         if e.u > R.heard and e.u <= u and SFX[e.kind] then SFX[e.kind](e) end
+        if e.trip and e.u <= u and e.u1 > R.heard then
+            if e.u > R.heard then Play(3090, 0.25) end -- the way in
+            for _, k in ipairs(e.trip.kills) do
+                local at = e.u + k.a
+                if at > R.heard and at <= u then
+                    if k.last then SFX.kill({ run = 3 }) else Play(46, 0.6) end
+                end
+            end
+        end
     end
     -- Quiet, earned pre-impact tension cue: single low distant rumble gated on
     -- a 9s cooldown and suppressed during rapid back-to-back fights.
@@ -870,8 +879,11 @@ local function Setup()
     root:Hide()
     R.root = root
     D.Build(root, L)
-    H.Build(D.V.stage, L)
-    BuildBar(D.V.stage, L)
+    -- the map, then a dungeon's own map over it, then the words and the bar
+    ns.ReplayInside.Build(D.V.stage, L + 18)
+    H.Build(D.V.stage, L + 12)
+    H.V.layers[#H.V.layers + 1] = ns.ReplayInside.V.root
+    BuildBar(D.V.stage, L + 14)
     -- the plate's sepia over the whole window, draining as it lands (concept A)
     local veil = CreateFrame("Frame", nil, root)
     veil:SetAllPoints(root)

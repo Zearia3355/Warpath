@@ -10,6 +10,7 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 Branch `replay-pacing`, one commit on top of 3.10.4. Not in Joe's game, not playtested. The look is in `docs/visual-language.md`, 10b.
 - Left: run `mutate_replay.py` and `mutate_replay_plan.py`, make a test build, and have Joe watch it on Derelect's real campaigns.
 - Joe decides whether it ships as 3.10.5 or waits for 3.11.
+- Branch `replay-dungeons`, on top of it: dungeon runs play on the dungeon's own maps ("Into the Map"). Scholomance and Scarlet Monastery are in. Left: Joe's refinements, the other dungeons, wipes (need each run's pulls, below), raids (Hyjal has no floor map or portraits in the client), then battlegrounds.
 - The approved motion previews are `tools/out/design/replay/*.html`, on Joe's PC only.
 
 ## Investigation: guildmates' kills don't reach Joe inside battlegrounds

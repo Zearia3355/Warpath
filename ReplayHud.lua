@@ -37,6 +37,8 @@ local function NewWord(parent)
     return f
 end
 
+H.NewWord = NewWord
+
 -- Text with its baseline at y (as the mock places it), scaled by k about
 -- its anchor. how: "c" centred, "l" from x, "r" to x.
 local function Say(text, x, y, size, color, alpha, k, how, face, flags)
@@ -61,7 +63,7 @@ local function Say(text, x, y, size, color, alpha, k, how, face, flags)
     k = max(0.05, k)
     w:SetScale(k)
     w:ClearAllPoints()
-    w:SetPoint("CENTER", V.stage, "TOPLEFT", x / k, -(y - size * 0.34) / k)
+    w:SetPoint("CENTER", V.on or V.stage, "TOPLEFT", x / k, -(y - size * 0.34) / k)
     return w
 end
 H.Say = Say
@@ -77,6 +79,8 @@ local function Width(text, size, face)
     fs:SetText(text)
     return fs:GetStringWidth() or (#text * size * 0.6)
 end
+
+H.Width = Width
 
 -- Words that land: big, then settle with a small bounce. The opening size
 -- is capped so a long name still fits the width. Optional driftY floats
@@ -378,6 +382,7 @@ local function Span(s)
     return (("%.1f"):format(s / 3600):gsub("%.0$", "")) .. " hours"
 end
 
+H.Span = Span
 local function Name(z) return ns.MapName(z) end
 
 -- How you got there: a card at the foot, and for a jump an eye of light
@@ -655,6 +660,11 @@ end
 local TOAST_MAX, GAPY, LEAVE = 3, 86, 0.35
 -- dark blue on the dark plate is hard to read: rare text is lifted
 local LIFT = { ["#0070dd"] = "#288cff" }
+H.Icon = Icon
+function H.LootHex(q, link)
+    local col = q and QUALITY[q] or LinkHex(link)
+    return LIFT[col] or col
+end
 local function Toasts(S)
     if V.tFor == S then return V.tList end
     local Plan = ns.ReplayPlan
@@ -990,10 +1000,12 @@ local function Deed(S, u, X, Y, SH, fx)
         if not d.quiet and u < (d.u1 or d.u) then e = d end
     end
     if not (e and e.kind == "run" and #e.bosses > 0) then V.bosses:Hide() end
+    if not (e and e.trip) then ns.ReplayInside.Hide() end
     if not e then return end
     local a, dur = u - e.u, e.u1 - e.u
     local cardA = Ease(a * 5) * Ease((dur - a) * 4)
     if e.kind == "gear" or e.kind == "roll" then return end -- its toast (Toast, above)
+    if e.trip then return ns.ReplayInside.Draw(e, a, X + e.px * V.k, Y + e.py * V.k, SH, fx) end
     if e.kind == "spree" then return Spree(e, a, dur, X, Y, SH, fx) end
     -- the moment happens where you are (Joe, round 3): its emblem over your
     -- spot, its words with it, and they land like the game's crit text, big
@@ -1255,7 +1267,7 @@ function H.Frame(S, u, o, f, stay, show)
     -- the zone's name as you arrive (following only)
     local m = o.map
     local zu = u - m.u
-    if not stay and zu >= 0 and zu < 2 and u < S.over and (not e0 or age > 1.8) and (not me.h or me.h.kind == "spirit") then
+    if not stay and not ns.ReplayInside.Shown() and zu >= 0 and zu < 2 and u < S.over and (not e0 or age > 1.8) and (not me.h or me.h.kind == "spirit") then
         Say(Name(m.z), W / 2, 92, 40, "#ffd100", Ease(zu * 4) * Ease((2 - zu) * 2), 1, "c")
     end
     V.pool = V.pwords
@@ -1295,6 +1307,7 @@ function H.Clear()
         if p then p.n = 0 Done(p) end
     end
     if V.stats then V.stats:Hide() V.roll:Hide() V.bosses:Hide() end
+    ns.ReplayInside.Hide()
     for _, t in ipairs(V.toasts or {}) do t:Hide() end
     for _, b in ipairs(V.pileBtns or {}) do b:Hide() end
 end

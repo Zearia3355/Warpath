@@ -52,6 +52,8 @@ MapButton.lua
 ReplayDraw.lua
 AtlasMap.lua
 ReplayHud.lua
+ReplayPlaces.lua
+ReplayInside.lua
 Replay.lua
 Minimap.lua
 Hud.lua
