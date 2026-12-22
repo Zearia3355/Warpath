@@ -294,6 +294,13 @@ Dungeon runs, "Into the Map" (Joe, 2026-12-21; same branch line, not shipped):
 - Runs of one dungeon in a row are one stop: the first in full, each further one quicker than the last (Joe, 2026-12-22). From the third the count "RUN 3" stays on top and the bosses stamp in without names, flashes or slashes, the camera holding each floor still. What's worth stopping for still stops it. The finished screen reads "SCHOLOMANCE x2" with the loot of them all.
 - The ending mirrors the way in, 1.6 times as fast: over the finished map lands a dark torn band, the map turns back into the painting behind it, and the painting closes into the door as it opened. The band: every portrait in a gold rim, "CLEARED" only when the end boss fell, bosses, minutes and falls.
 
+Between the fights, the Announcer with Dry Wit (Joe, 2026-12-22):
+- A trip's message and its remark are one piece that pops like the game's crit text, fixed to the screen, near the middle, never where you, a quest or loot is. The camera never leaves it behind.
+- Remarks are meta ("Back so soon?", "Got a loyalty card yet?"), never about the way of travel: there's nothing special about a portal. No clock times. One that's forced, or doesn't make sense where it stands, is cut.
+- Always from where to where. Short breaks aren't worth telling.
+- Commentary shouldn't feel like flash cards: time to read, a slow fade, a pause before the next.
+- A teleport is a streak of light, and its weight is on the arrival. Its pictures must be recognizable at a glance: crests, not the city portal icons.
+
 Battlegrounds, "Through the Gates" (Joe, 2026-12-22):
 - Two great banners, Alliance left and Horde right as the game's score has them, part when the gates open and close when it ends. The loser's loses its colour and falls; the winner's slides to the middle and carries the result.
 - A flag gets who took it in their side's ink, and over it at most one line on why it mattered (first to a flag, saved with seconds left, four bases, turned again), from what had happened by then.

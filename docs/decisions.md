@@ -255,3 +255,5 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-22 | Both battleground replays approved as built, from the renders ("This is good."); the sounds are still to be judged in game | Joe |
 | 2026-12-22 | A level gained inside a dungeon gets its own moment in the replay | Joe |
 | 2026-12-22 | That moment: 2.2 s at 1x (1.6 s in a quick repeat), the zone map's ding and its sound; on a boss's kill the light goes up over the boss first and what they dropped follows, 1.1 s later | Claude's call |
+| 2026-12-22 | Replay narration, over four rounds: the Announcer with Dry Wit; teleport A, the streak of light, weight on the arrival; round 4 approved ("All good."), and moved into 3.10.5 | Joe |
+| 2026-12-22 | Those, details: breaks are told from 15 minutes; the crests are the game's tournament banners, with a purple portal where you leave; a jump takes 3.7 s; the clock slows to as little as 0.8x while a line is up, so a replay with many trips runs about a sixth longer; no peace is claimed in one zone's replay; the last hours are never called a campaign | Claude's call |
