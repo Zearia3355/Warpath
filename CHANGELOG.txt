@@ -59,6 +59,9 @@ Dungeon run fixes
   wing has its own time, and Blackrock Depths and Maraudon time the
   Emperor and Princess runs. Rare bosses and ones you have to summon
   aren't needed. Hover a dungeon for its times, or a run to see what it left alive.
+- The Reckoning's dungeon count is the runs the campaign's page lists.
+  It could say fewer, and a step inside that came to nothing could be
+  listed as a run.
 - If you use the Forever Dungeon Journal addon, the dungeon runs it saw
   before Warpath did are added to your record, once a character, and
   marked as coming from it. Its own data isn't touched.
@@ -131,6 +134,11 @@ Favorite campaigns
 - A Favorites tab under the book lists them, with Replay and Read it.
 - Favorites are kept until you take them off, with everything their
   page and replay show. Of the others, Warpath keeps your last 30.
+
+Who Rolled What
+- Dragging the window no longer fights you. It used to jump back to its
+  old place about once a second until you let go. Resizing it had the
+  same problem, and so did moving the small boxes by the War Table.
 
 The Chronicle
 - The mouse-over is quicker and smoother everywhere in the book: it

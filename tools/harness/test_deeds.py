@@ -106,6 +106,33 @@ class Deeds(unittest.TestCase):
         self.assertEqual(self.rec("notes.hard.deaths"), 1)
         self.assertEqual(self.w.eval("ns.db.campaign.pve.runs"), 1)
 
+    def test_a_campaign_counts_the_runs_its_page_lists(self):
+        self.enter()
+        self.w.advance(1800)
+        self.boss("Darkmaster Gandling")
+        self.leave()
+        runs = lambda: self.w.eval("ns.ChronCampaigns.Runs(ns.db.campaign)")
+        self.assertEqual(runs(), 1)
+        # one put back later: in the list, never in the counter
+        self.w.run("""local d = ns.db.deeds table.insert(d, 1, { t = d[1].t - 1, k = 'run', kind = 'run', dg = 289, name = 'Scholomance',
+            stop = d[1].t - 1, bosses = 9 }) ns.db.campaign.start = d[1].t - 1""")
+        self.assertEqual((self.w.eval("ns.db.campaign.pve.runs"), runs()), (1, 2))
+        # cut from the list since: the counter still knows
+        self.w.run("ns.db.campaign.pve.runs = 5 for i = 1, 3000 do ns.db.deeds[i] = { t = time(), k = 'quest' } end")
+        self.assertEqual(runs(), 5)
+
+    def test_a_door_whose_run_was_lost_is_a_look_in(self):
+        self.w.run("""local t = time() - 9000 ns.db.campaign.start = t - 1 ns.db.deeds = {
+            { t = t, k = 'run', dg = 289, name = 'Scholomance' },
+            { t = t + 800, k = 'run', dg = 289, name = 'Scholomance' }, { t = t + 900, k = 'boss', dg = 289, name = 'Rattlegore' },
+            { t = t + 3000, k = 'run', dg = 289, name = 'Scholomance' }, { t = t + 6000, k = 'run', kind = 'run', dg = 289, name = 'Scholomance' } }
+            ns.db.runsHeld = { { t = t + 3000, id = 289 } }""")
+        self.ev("PLAYER_ENTERING_WORLD", False, True)
+        kinds = [self.db(f"deeds[{i}].kind") for i in (1, 2, 4, 5)]
+        self.assertEqual(kinds[:2], ["peek", None])   # the second had a boss: still a run
+        self.assertNotEqual(kinds[2], "peek")          # held, to be filed later
+        self.assertEqual(self.w.eval("ns.ChronCampaigns.Runs(ns.db.campaign)"), 3)
+
     def test_no_boss_no_companions(self):
         self.H.party["party1"] = "Pug"
         self.enter()

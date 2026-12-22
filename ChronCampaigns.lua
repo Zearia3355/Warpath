@@ -111,7 +111,7 @@ local function QuietReckoning(camp)
     local sm = Campaign.Summary(camp)
     local pve = type(camp.pve) == "table" and camp.pve
     return (sm.kills or 0) == 0 and (sm.deaths or 0) == 0
-        and not (pve and ((pve.mobs or 0) + (pve.runs or 0) + (pve.quests or 0) + (pve.gold or 0)) > 0)
+        and not (pve and ((pve.mobs or 0) + Page.Runs(camp) + (pve.quests or 0) + (pve.gold or 0)) > 0)
 end
 
 -- The newest always shows, so the book never opens on nothing; a favorite
@@ -1289,6 +1289,16 @@ function Page.Deeds(camp)
     return out
 end
 
+-- The dungeon runs of a campaign: those its page lists. The counter
+-- (camp.pve.runs) misses a run put back later, so it's only for the ones the
+-- list can't show: deeds cut since, or a friend's that came without them.
+function Page.Runs(camp)
+    local n, own = 0, Own(camp)
+    for _, d in ipairs(Page.Deeds(camp)) do if d.k == "run" then n = n + 1 end end
+    if own and ns.Deeds and ns.Deeds.Whole and ns.Deeds.Whole(camp) then return n end
+    return math.max(n, type(camp.pve) == "table" and camp.pve.runs or 0)
+end
+
 -- Coin as the game writes it, short: 41g 12s, 8s 40c.
 local function Coin(c)
     c = math.floor(c or 0)
@@ -1648,7 +1658,7 @@ local function LayReckoning(camp)
     -- quests and gold join in, in place of the best streak and screenshots
     local pve = type(camp.pve) == "table" and camp.pve
     if pve then
-        local runs = pve.runs or 0
+        local runs = Page.Runs(camp)
         rows = { rows[1], rows[2], { "Creatures slain", (pve.mobs or 0) == 0 and "none" or tostring(pve.mobs) },
             { "Dungeons", runs == 0 and "none" or runs == 1 and "1 run" or (runs .. " runs") },
             { "Quests turned in", (pve.quests or 0) == 0 and "none" or tostring(pve.quests) },
@@ -1791,7 +1801,7 @@ local function Render()
     -- a new character's first ride, nothing in it yet: two plain lines in
     -- place of a Reckoning of noughts (3.10)
     local fresh = not guest and #view.list == 1 and sm.kills == 0 and sm.deaths == 0
-        and not (type(camp.pve) == "table" and ((camp.pve.mobs or 0) + (camp.pve.runs or 0) + (camp.pve.quests or 0)) > 0)
+        and not (type(camp.pve) == "table" and ((camp.pve.mobs or 0) + Page.Runs(camp) + (camp.pve.quests or 0)) > 0)
     P.reckHead:SetShown(not fresh)
     if fresh then
         Book.OrnamentShown(P.reckOrn, false)

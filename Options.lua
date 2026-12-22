@@ -268,6 +268,7 @@ local NEW_IN = {
     "A dungeon's runs as a graph: click a figure, or a run.",
     "Hover a boss or an item: who won what, and everyone's rolls.",
     "A red bar beside a list: there's more, turn the wheel over it.",
+    "Who Rolled What no longer jumps back while you drag it.",
     "## Arathi Basin overlay",
     "Click a base to call Inc. Right-click it to call for Help.",
     "One Stats box: the match on top, you below.",

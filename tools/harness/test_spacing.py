@@ -205,6 +205,11 @@ class Scan:
             if not text or not ink or o["btwin"]:
                 continue
             box, cut = tuple(ink), False
+            # a run's own space (" sighted", "Inscribed ") is air, not ink: the string beside it may reach into it
+            if raw != text and len(r["lines"]) == 1:
+                sp = lambda s: self.painter.tree.type.width(r["font"], r["size"], s) * B.SCALE if s else 0
+                box = (box[0] + sp(raw[:len(raw) - len(raw.lstrip())]), box[1],
+                       box[2] - sp(raw[len(raw.rstrip()):]), box[3])
             if r.get("clip"):
                 cl = r["clip"]
                 clipped = (max(box[0], cl[0]), max(box[1], cl[1]), min(box[2], cl[2]), min(box[3], cl[3]))

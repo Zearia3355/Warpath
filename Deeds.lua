@@ -881,6 +881,19 @@ local function FileHeld()
     end
 end
 
+-- A door whose run was never filed (a build before 3.10.5 lost it), with
+-- nothing written down before the next one: a look in, not a run.
+local function LostDoors()
+    for i, d in ipairs(db.deeds) do
+        local after = db.deeds[i + 1]
+        if d.k == "run" and not d.kind and not d.stop and after and after.k == "run" and not (run and run.t == d.t) then
+            local held = false
+            for _, r in ipairs(db.runsHeld or {}) do if r.t == d.t then held = true end end
+            if not held then d.kind = "peek" end
+        end
+    end
+end
+
 -- Once a character: the runs the Forever Dungeon Journal saw and Warpath
 -- didn't (from before Warpath kept runs, or lost since) join the record. Its
 -- file is only read. All or nothing: an error leaves the record as it was.
@@ -1551,6 +1564,7 @@ local HANDLERS = {
             OldRaids()
             FileHeld()
             TakeJournal()
+            LostDoors()
         end
         -- a run left open by logging out inside ends where it was last seen,
         -- unless this is a /reload in the same dungeon
@@ -1736,6 +1750,12 @@ function Deeds.Between(t0, t1)
         if d.t >= t0 and d.t <= t1 then out[#out + 1] = d end
     end
     return out
+end
+
+-- Does the list still hold every deed of this campaign?
+function Deeds.Whole(c)
+    local since = DeedsSince()
+    return not since or (c.start or 0) >= since
 end
 
 function Deeds.Any(t0, t1)

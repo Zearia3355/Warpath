@@ -1519,15 +1519,16 @@ function SightRefresh(skip)
         end
     end
     f:SetHeight(h)
-    f:ClearAllPoints()
     if pin and Locked() then
         -- a fight with clickable rows: the block holds still over its buttons
+        f:ClearAllPoints()
         f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pin[1], pin[2])
     elseif ns.Boxes and ns.Boxes.Place(f) then
         -- 3.11: moved, it stays where you put it
     else
         -- joined to the bottom of the column (6b modular blocks); over the table when there's no room
         local low, bottom = ColumnBottom()
+        f:ClearAllPoints()
         if bottom and bottom < h * K(f) + 6 then
             f:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 0)
         else
