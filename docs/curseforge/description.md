@@ -1,6 +1,6 @@
 # Watch your night in Azeroth play back
 
-![Replays of a kill streak, a dungeon and a battleground, then the marked map and the book](replay-hero.gif)
+![Replays of a kill streak, a dungeon and a battleground, then the marked map and the book](https://media.forgecdn.net/attachments/2458/50/replay-hero-webp.webp)
 
 Warpath records your fights, dungeon runs and battlegrounds in WoW Forever and **replays them on your world map**. It marks the map with what happened to you, and writes it all up in a book.
 
@@ -14,23 +14,23 @@ Open your map and press play. The camera follows you through the night: every ki
 - **Dungeons and raids:** your run on the dungeon's own map, boss by boss.
 - **Arathi Basin:** the bases changing hands, from the gates to the final score.
 
-![A Scholomance run and an Arathi Basin match, replayed](replay-duo.gif)
+![A Scholomance run and an Arathi Basin match, replayed](https://media.forgecdn.net/attachments/2458/89/replay-duo-webp.webp)
 
 ## A book of everything you've done
 
 Each session of play becomes a page with its story, its map and its score. Beside it are your dungeons, raids, battlegrounds and travels, down to the rolls you lost.
 
-![A session in Stranglethorn Vale, written up in the book](book-campaign.jpg)
+![A session in Stranglethorn Vale, written up in the book](https://media.forgecdn.net/attachments/2458/65/book-campaign-jpg.jpg)
 
 It remembers people too. Keep a list of the players who killed you, and Warpath keeps the score and warns you when one is near.
 
-![Hyjal Summit in the raid journal, and the list of players who killed you](book-pair.jpg)
+![Hyjal Summit in the raid journal, and the list of players who killed you](https://media.forgecdn.net/attachments/2458/90/book-pair-jpg.jpg)
 
 ## A map that remembers
 
 Your kills and deaths are marked where they happened, and the ground you fight over turns red. Switch on more when you want it: today's path and how long you stayed in each place, your flights, and an atlas of the roads you use most.
 
-![Warpath's marks on the world map, labelled](map-marks.jpg)
+![Warpath's marks on the world map, labelled](https://media.forgecdn.net/attachments/2458/64/map-marks-jpg.jpg)
 
 ## Overlays while you play
 
@@ -38,7 +38,7 @@ Your kills and deaths are marked where they happened, and the ground you fight o
 - **Dungeons and raids:** your time against your best, and who rolled what.
 - **Arathi Basin:** who wins at this pace and when, with a countdown on each base being taken.
 
-![Warpath's overlays for the open world, dungeons and Arathi Basin](overlays.jpg)
+![Warpath's overlays for the open world, dungeons and Arathi Basin](https://media.forgecdn.net/attachments/2458/58/overlays-jpg.jpg)
 
 *Player names are changed in every picture here, and the overlays show example numbers.*
 
