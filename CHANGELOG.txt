@@ -92,6 +92,8 @@ The dungeons and raids journal
   history: drag across it, or drag its brass handles, to look closer;
   drag the frame to move along. The mouse wheel on the chart works too,
   and so do the words last 5, 10, 25 and all.
+- The party tab has whole names. Under My characters and Everyone it
+  lists your own characters as well.
 - Click a column's head to sort a table by it; click again for the
   other way, and once more for the page's own order.
 - The feats are in one row, each with how often you've earned it, and

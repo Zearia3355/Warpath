@@ -229,6 +229,20 @@ class DungeonRollsFit(unittest.TestCase):
         self.assertEqual(ev(name), "Zed Alpha Ann Omega", "a first name alone is the one companion who has it")
         self.w.run("Click('name')")
         self.assertEqual(ev(name), "Ann Omega Zed Alpha")
+        # Joe 2026-12-22: "why doesn't Lethality Starunner show up on the everyone filter": your own character,
+        # by all its runs, wherever your characters are together; not on its own record
+        self.w.run("""
+            local P = getmetatable(DG.Frames().rp)
+            local title = P.Title
+            function P.Title(pen, text, kick, ...) if pen == DG.Frames().rp then KICK = kick end return title(pen, text, kick, ...) end
+            ST.sort = {} ST.who = 'circles' ns.Chron.Render()""")
+        me = ev("ns.DisplayName(ns.myFull or ns.myName)")
+        self.assertEqual(ev(name), f"{me} Zed Alpha Ann Omega")
+        self.assertEqual(ev("KICK"), "2 companions in 3 runs", "but is no companion")
+        self.w.run("ST.who = 'all' ns.Chron.Render()")
+        self.assertIn(me, ev(name))
+        self.w.run("ST.who = 'me' ns.Chron.Render()")
+        self.assertNotIn(me, ev(name))
         self.assertFalse(self.w.H.errors and list(self.w.H.errors.values()))
 
 

@@ -376,6 +376,10 @@ local function Look(rec, o)
         e.all = math.max(e.n, rec.namesakes[e.first] and (rec.whole[e.name] or 0) or all and all.n or 0)
         v.mateList[#v.mateList + 1] = e
     end
+    v.company = #v.mateList         -- without your own characters
+    for _, c in ipairs(o.own or {}) do
+        if not v.mates[c.by.name] then v.mateList[#v.mateList + 1] = { name = c.by.name, class = c.by.class, n = c.n, all = c.by.all, t = c.t } end
+    end
     table.sort(v.mateList, function(a, b)
         if a.n ~= b.n then return a.n > b.n end
         if a.all ~= b.all then return a.all > b.all end
@@ -808,7 +812,7 @@ function DG.DungeonPage(lp, rp, rec, o)
     if topic == "bosses" then BossView(rp, o, v)
     elseif topic == "loot" then DG.LootView(rp, o, v.drops, v.early)
     elseif topic == "with" then
-        rp:Title("The Party", #v.mateList > 0 and (U.Plural(#v.mateList, "companion") .. " in " .. U.Plural(#o.log, "run")) or nil, RCX)
+        rp:Title("The Party", v.company > 0 and (U.Plural(v.company, "companion") .. " in " .. U.Plural(#o.log, "run")) or nil, RCX)
         if #v.mateList == 0 then U.Nothing(rp, RCX, 400, #o.log == 0 and "Only their totals are shared, not their parties." or "Your party is written down with each run.")
         else
             DG.MateView(rp, o.id, v.mateList, { { "Runs here", 822, function(m) return m.n end, "n" }, { "In all", 896, function(m) return m.all end, "all", "runs in all" },

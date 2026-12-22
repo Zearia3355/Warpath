@@ -198,6 +198,10 @@ local function Gather()
     for key, r in pairs(chars) do
         if type(r) == "table" and (not mine or key == me) then
             r = ns.Deeds.View(r)
+            -- your characters together: each is in its own dungeons' Party tabs
+            -- (Joe, 2026-12-22; a run writes down only who was with you)
+            local own = (who == "all" or who == "circles") and gdb and gdb.dgChars and gdb.dgChars[key]
+                and { name = ns.DisplayName and ns.DisplayName(key) or key, class = r.class, all = 0 }
             for id, d in pairs(r.dg or {}) do
                 local raid = ns.Deeds.IsRaid(id) or d.raid
                 -- a shared record has no names, only IDs
@@ -215,6 +219,13 @@ local function Gather()
                 o.goods = (o.goods or 0) + (d.goods or 0)
                 -- the 3.10 run clock: first fight to last boss (d.clk); older times were door to door
                 if d.clk then o.cn, o.csecs = (o.cn or 0) + (d.clk.n or 0), (o.csecs or 0) + (d.clk.secs or 0) end
+                if own and not raid and (d.runs or 0) > 0 then
+                    local last = d.last or 0
+                    for _, run in ipairs(d.log or {}) do last = math.max(last, run.t or 0) end
+                    own.all = own.all + d.runs
+                    o.own = o.own or {}
+                    o.own[#o.own + 1] = { by = own, n = d.runs, t = last }
+                end
                 local logged = {}
                 for _, run in ipairs(d.log or {}) do o.log[#o.log + 1] = run logged[run.t or 0] = true end
                 -- runs the log has let go: one line each (Deeds.Hist)
