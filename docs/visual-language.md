@@ -267,6 +267,7 @@ Dungeon runs, "Into the Map" (Joe, 2026-12-21; same branch line, not shipped):
 - The door opens on a painting of the place, in a brass frame with its fires flickering; it grows and turns into the dungeon's own floor map. Your arrow and your group's class dots run it from room to room in the real kill order, then it folds back into the door.
 - A boss's portrait and name appear only as they fall. The run's title says where you are, never how it went.
 - The camera never chases the arrow: one still shot per floor frames every room you visit, and floors fade into each other. The run pauses over each boss, and what they dropped springs out of them: icons edged in their quality, the best one named, and who won it. Greed rolls on junk stay out.
+- Crit text tells the rest, where it happened: the kill time beside each portrait, and over the name at most one shout (a level, the try it took, your fastest, an epic, a perfect 100, bosses falling together). WIPE counts up without naming the boss, before you run back; YOU DIED and levels land on the way. What the run earned lands one by one over the ending.
 - Each dungeon has its own light and its own death effect (Scholomance: green, souls rising; Scarlet Monastery: red, a bell's rings).
 - The ending is a dark torn band: every portrait in a gold rim, "CLEARED" only when the end boss fell, bosses, minutes and falls.
 

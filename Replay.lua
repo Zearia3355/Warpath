@@ -154,6 +154,10 @@ local function Listen(u)
                     if k.last then SFX.kill({ run = 3 }) else Play(46, 0.6) end
                 end
             end
+            for _, q in ipairs(e.trip.pops) do -- a wipe or a death tolls; a level doesn't
+                local at = e.u + q.a
+                if (q.wipe or q.skull) and at > R.heard and at <= u then Play(956, q.wipe and 0.7 or 0.45) end
+            end
         end
     end
     -- Quiet, earned pre-impact tension cue: single low distant rumble gated on

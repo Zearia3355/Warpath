@@ -192,7 +192,7 @@ local function AddDeeds(src, t0, t1, list, own)
             if d.k == "run" and d.kind ~= "peek" then
                 o = { kind = "run", t = d.t, stop = math.max(d.t, d.stop or d.t), z = d.z, n = d.name, dg = d.dg,
                     count = d.bosses or 0, last = d.last, deaths = d.deaths or 0, bosses = {} }
-                if own and ns.ReplayInside then o.who, o.drops = ns.ReplayInside.Log(d.dg, d.t) end
+                if own and ns.ReplayInside then o.who, o.log = ns.ReplayInside.Log(d.dg, d.t) end
                 src.inside[#src.inside + 1] = o
                 runs[#runs + 1] = o
             elseif d.k == "lvl" and d.lvl then
@@ -213,7 +213,7 @@ local function AddDeeds(src, t0, t1, list, own)
         if type(d) == "table" and d.k == "boss" and d.t then
             for _, r in ipairs(runs) do
                 if d.t >= r.t and d.t <= r.stop + 5 and (not d.dg or d.dg == r.dg) then
-                    r.bosses[#r.bosses + 1] = { n = d.name, t = d.t }
+                    r.bosses[#r.bosses + 1] = { n = d.name, t = d.t, enc = d.enc }
                     break
                 end
             end
@@ -853,11 +853,17 @@ function Plan.Build(src, stay)
     -- roll shown there needs no toast at the door
     for _, r in ipairs(S.deeds) do
         if r.kind == "run" and ns.ReplayInside then
+            r.lvls = {}
+            for _, o in ipairs(S.deeds) do
+                if o.kind == "lvl" and o.t >= r.t and o.t <= r.stop then r.lvls[#r.lvls + 1] = o end
+            end
             r.trip = ns.ReplayInside.Plan(r) or false
             for i = #S.deeds, 1, -1 do
                 local o = S.deeds[i]
                 if r.trip and o.kind == "roll" and o.dg == r.dg and o.t >= r.t and o.t <= r.stop + 300
                     and r.trip.shown[o.id or 0] then
+                    o.gone = true
+                elseif r.trip and o.kind == "lvl" and o.t >= r.t and o.t <= r.stop and r.trip.lvls[o.lvl] then
                     o.gone = true
                 end
             end

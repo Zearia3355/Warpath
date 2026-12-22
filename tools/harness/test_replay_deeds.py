@@ -539,7 +539,7 @@ class InsideTheMap(unittest.TestCase):
 local T = H.T
 local run = { kind = "run", t = T + 905, stop = T + 905 + 3500, z = 1429, n = "%s", dg = %d, count = %d,
     deaths = 0, bosses = { %s }, who = { "MAGE", "PRIEST" } }
-run.drops = H.drops
+run.log = H.log or { drops = H.drops }
 local deeds = { run }
 for _, d in ipairs(H.rolls or {}) do d.t = T + d.t deeds[#deeds + 1] = d end
 H.S = ns.ReplayPlan.Build(H.src({ deeds = deeds, inside = { run } }))
@@ -691,6 +691,73 @@ H.rolls = {
         self.frame(3.3)
         self.assertFalse(self.lua("ns.ReplayInside.V.scene.f:IsShown()"))
         self.assertAlmostEqual(self.lua("ns.ReplayInside.V.box:GetAlpha()"), 1)
+
+    def test_kill_times_and_what_made_a_kill_special(self):
+        self.w.run("""H.log = { pulls = {
+            { t = H.T + 1000 - 700, dur = 60, name = "Jandice Barov" }, { t = H.T + 1000 - 500, dur = 125, name = "Jandice Barov" },
+            { t = H.T + 1000 - 100, dur = 102, kill = true, name = "Jandice Barov" },
+            { t = H.T + 1150, dur = 50, kill = true, name = "Rattlegore" } },
+            best = { Rattlegore = 80 }, died = { 60 }, feats = { "Clean sweep" }, fastest = true }""")
+        self.build(289, "Scholomance", ["Jandice Barov", "Rattlegore"])
+        self.assertEqual(self.lua("H.e.trip.kills[1].when .. '|' .. H.e.trip.kills[1].tag"), "1:42|DOWN ON TRY 3")
+        self.assertEqual(self.lua("H.e.trip.kills[2].when .. '|' .. H.e.trip.kills[2].tag"), "0:50|YOUR FASTEST YET")
+        self.assertEqual(self.lua("(function() local o = {} for _, q in ipairs(H.e.trip.pops) do o[#o+1] = q.text or ('WIPE' .. q.wipe .. q.sub) end return table.concat(o, '|') end)()"),
+                         "YOU DIED|WIPE2after 2:05")
+        self.ready()
+        w, k = self.lua("H.e.trip.pops[2].a"), self.lua("H.e.trip.kills[1].a")
+        self.assertNotIn("WIPE", self.frame(w - 0.02)[0])
+        words = self.frame(w + 0.3)[0]
+        self.assertIn("WIPE", words)
+        self.assertNotIn("JANDICE", words)
+        self.assertIn("WIPE  x2", self.frame(w + 0.7)[0])
+        words = self.frame(k + 0.5)[0]
+        self.assertIn("1:42", words)
+        self.assertIn("DOWN ON TRY 3", words)
+        words = self.frame(self.lua("H.e.trip.done") + 3)[0]
+        self.assertIn("YOUR FASTEST CLEAR", words)
+        self.assertIn("CLEAN SWEEP", words)
+
+    def test_an_old_run_says_when_each_boss_fell(self):
+        self.build(289, "Scholomance", ["Jandice Barov", "Rattlegore"])
+        self.assertEqual(self.lua("H.e.trip.kills[1].when"), "1:35 in")
+        self.assertIsNone(self.lua("H.e.trip.kills[1].tag"))
+        self.assertEqual(self.lua("#H.e.trip.pops + #H.e.trip.earned"), 0)
+
+    def test_a_boss_left_standing_is_a_wipe_and_never_a_kill(self):
+        self.w.run("""H.log = { pulls = { { t = H.T + 1000, dur = 1, kill = true, name = "Jandice Barov" },
+            { t = H.T + 2000, dur = 90, name = "Darkmaster Gandling" } } }""")
+        self.build(289, "Scholomance", ["Jandice Barov"])
+        self.assertEqual(self.lua("#H.e.trip.kills .. H.e.trip.pops[1].wipe .. H.e.trip.stop"), "11SCHOLOMANCE")
+        self.ready()
+        for v in range(3, 14):
+            words, faces = self.frame(v)
+            self.assertNotIn("GANDLING", words + faces.upper())
+
+    def test_a_level_gained_inside_pops_there_and_not_again_at_the_door(self):
+        self.w.run("""H.rolls = { { kind = "lvl", t = 1000, z = 1429, lvl = 36 }, { kind = "lvl", t = 1100, z = 1429, lvl = 37 } }""")
+        self.build(289, "Scholomance", ["Jandice Barov", "Rattlegore"])
+        self.assertEqual(self.lua("H.e.trip.kills[1].tag .. '|' .. H.e.trip.pops[1].text"), "LEVEL 36|LEVEL 37")
+        self.assertFalse(self.lua("(function() for _, d in ipairs(H.S.deeds) do if d.kind == 'lvl' then return true end end return false end)()"))
+
+    def test_bosses_falling_together_are_a_double_kill(self):
+        self.build(289, "Scholomance", ["Vectus", "Marduk Blackpool"])
+        self.w.run("H.e.bosses[2].t = H.e.bosses[1].t + 14 H.p = ns.ReplayInside.Plan(H.e)")
+        self.assertEqual(self.lua("H.p.kills[2].tag"), "DOUBLE KILL")
+
+    def test_the_log_finds_your_best_and_your_fastest(self):
+        self.w.run("""local r = ns.Deeds.Rec()
+            local g = { "Darkmaster Gandling" }
+            r.dg[289] = { name = "Scholomance", log = {
+                { t = 100, len = 900, bosses = g, pulls = "150,80,1,1,Darkmaster Gandling" },
+                { t = 5000, len = 700, bosses = g, pulls = "5100,30,0,1,Darkmaster Gandling;5200,60,1,1,Darkmaster Gandling", feats = { "untouched" } },
+                { t = 9000, len = 800, bosses = g } } }
+            _, H.a = ns.ReplayInside.Log(289, 100)
+            _, H.b = ns.ReplayInside.Log(289, 5000)
+            _, H.c = ns.ReplayInside.Log(289, 9000)""")
+        self.assertFalse(self.lua("H.a.fastest"))
+        self.assertTrue(self.lua("H.b.fastest"))
+        self.assertFalse(self.lua("H.c.fastest"))
+        self.assertEqual(self.lua("H.b.best['Darkmaster Gandling'] .. H.b.feats[1] .. #H.b.pulls"), "80Untouched2")
 
     def test_the_camera_stays_still_on_a_floor(self):
         self.build(289, "Scholomance", ["Jandice Barov", "Rattlegore", "Darkmaster Gandling"])
