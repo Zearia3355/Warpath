@@ -262,6 +262,7 @@ local NEW_IN = {
     "A raid is one entry a night, apart from your dungeon totals.",
     "Fastest is your fastest full clear, wing by wing.",
     "Older runs come in from the Forever Dungeon Journal addon.",
+    "Who Rolled What no longer jumps back while you drag it.",
     "## Arathi Basin overlay",
     "Click a base to call Inc. Right-click it to call for Help.",
     "One Stats box: the match on top, you below.",

@@ -1053,6 +1053,84 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
         self.assertEqual(a.eval("select(2, WarpathDungeonHUD:GetPoint(1)) == UIParent"), True)
         self.assertEqual(a.eval("select(2, WarpathRollsHUD:GetPoint(1)) == WarpathDungeonHUD"), True)
 
+    # Players on 3.10.4: the Who Rolled What window fought back while dragged.
+    # The dungeon overlay's one-second refresh put it back at its last place.
+    def held_rolls(self, kind="party"):
+        g, (a,) = net(ANN)
+        a.run(f"""
+            ns.HudRolls._Reset()
+            ns.cfg.dgRolls, ns.cfg.raidRolls = "on", "on"
+            ns.cfg.dgHud, ns.cfg.raidHud = true, true
+            IsInInstance = function() return true, "{kind}" end
+            GetInstanceInfo = function() return "Scarlet Monastery", "{kind}", 1, "Normal", 5, 0, false, 189 end
+            ns.S.inInstance = true
+            ns.HudInstance.Refresh()
+            function __At(f, l, t, w, h)
+                local k = ns.Boxes.K(f)
+                f.GetLeft = function() return l / k end
+                f.GetTop = function() return t / k end
+                f.GetRight = function() return (l + w) / k end
+                f.GetBottom = function() return (t - h) / k end
+            end
+            function __Point(f)
+                local p, rel, rp, x, y = f:GetPoint(1)
+                return ("%s %s %s %.2f %.2f"):format(p, rel and rel.GetName and rel:GetName() or "UIParent", rp, x, y)
+            end
+        """)
+        return a
+
+    def refresh_all(self, a):
+        """Everything that lays the window out again during a run."""
+        a.run("""ns.HudInstance.Refresh()
+            ns.HudRolls._OnStartRoll(77, 60000)
+            ns.HudRolls.Relayout()
+            ns.Boxes.Relayout()""")
+
+    def test_rolls_window_stays_in_your_hand_while_dragged(self):
+        for kind in ("party", "raid"):
+            for spot in ("nil", "{ x = 100, y = 500 }", '{ to = "WarpathDungeonHUD", side = "below", dx = 0, x = 100, y = 500 }'):
+                with self.subTest(kind=kind, spot=spot):
+                    a = self.held_rolls(kind)
+                    a.run(f"ns.db.hudBoxes = {{ WarpathRollsHUD = {spot} }} ns.Boxes.Relayout()")
+                    a.run("""__At(WarpathRollsHUD, 640, 420, 170, 140)
+                        WarpathRollsHUD:GetScript("OnDragStart")(WarpathRollsHUD)""")
+                    held = a.eval("__Point(WarpathRollsHUD)")
+                    self.assertTrue(held.startswith("TOPLEFT UIParent BOTTOMLEFT"), held)
+                    self.refresh_all(a)
+                    self.assertEqual(a.eval("__Point(WarpathRollsHUD)"), held, "nothing moves it while you hold it")
+                    a.run('WarpathRollsHUD:GetScript("OnDragStop")(WarpathRollsHUD)')
+                    self.refresh_all(a)
+                    self.assertAlmostEqual(a.eval("ns.db.hudBoxes.WarpathRollsHUD.x"), 640, places=2)
+                    self.assertAlmostEqual(a.eval("ns.db.hudBoxes.WarpathRollsHUD.y"), 420, places=2)
+                    self.assertEqual(a.eval("__Point(WarpathRollsHUD)"), held, "and it stays where you let go")
+
+    def test_rolls_window_keeps_the_size_in_your_hand_while_resized(self):
+        a = self.held_rolls()
+        a.run("""ns.db.hudBoxes = { WarpathRollsHUD = { x = 100, y = 500, w = 200, h = 150 } }
+            ns.Boxes.Relayout()
+            __At(WarpathRollsHUD, 100, 500, 180, 135)
+            __cx, __cy = 280, 365
+            GetCursorPosition = function() return __cx, __cy end
+            local grip = WarpathRollsHUD.resizeGrip
+            grip:GetScript("OnMouseDown")(grip, "LeftButton")
+            __cx, __cy = 340, 325
+            grip:GetScript("OnUpdate")(grip, 0.02)""")
+        size = a.eval("WarpathRollsHUD:GetWidth() .. 'x' .. WarpathRollsHUD:GetHeight()")
+        self.assertNotEqual(size, "200x150")
+        self.refresh_all(a)
+        self.assertEqual(a.eval("WarpathRollsHUD:GetWidth() .. 'x' .. WarpathRollsHUD:GetHeight()"), size)
+
+    def test_rolls_window_hidden_mid_drag_is_let_go(self):
+        a = self.held_rolls()
+        a.run("""__At(WarpathRollsHUD, 640, 420, 170, 140)
+            WarpathRollsHUD:GetScript("OnDragStart")(WarpathRollsHUD)
+            IsInInstance = function() return false, "none" end
+            ns.S.inInstance = false
+            ns.HudRolls.Relayout()""")
+        self.assertFalse(a.eval("WarpathRollsHUD:IsShown()"))
+        self.assertFalse(a.eval("WarpathRollsHUD.dragging == true"), "not stuck as held")
+        self.assertAlmostEqual(a.eval("ns.db.hudBoxes.WarpathRollsHUD.x"), 640, places=2)
+
 
 class MugRaiseAndCheersAnimations(unittest.TestCase):
     """Raise-Back Two-Mug Cheers Clink (Concept A), Twin-Mug Cheers! Arrival,
