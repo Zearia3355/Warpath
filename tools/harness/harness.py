@@ -23,6 +23,8 @@ from pathlib import Path
 
 from lupa.lua51 import LuaRuntime
 
+import turns
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 ADDON = "Warpath"
@@ -53,6 +55,7 @@ class Wow:
         """addon_dir: load the addon from another checkout instead of this
         repo, e.g. an older release extracted with `git archive`, so the same
         saved data can be rendered before and after a change."""
+        turns.slot()   # at most turns.SLOTS harness processes on this PC at once
         self.addon_dir = Path(addon_dir)
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         g = self.lua.globals()

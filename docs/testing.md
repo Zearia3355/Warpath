@@ -14,12 +14,15 @@ Set this so real characters boot too (the path is in `CLAUDE.local.md`). Tests o
 | `test_warpath.py [Class[.test]]` | The main suite. `test_*.py` beside it cover one system each |
 | `affected.py [files] [--run]` | Picks the tests that cover your changes. `--run` runs them in parallel, core files included. It prints UNMAPPED for a file it doesn't know: add the file to its `MAP` |
 | `run_full.py` | Everything, in parallel, each real character's spacing check in its own process. Logs in `tools/out/full-run/` |
+| `turns.py` | Who has the test turn, who is waiting, and how many slots are in use |
 | `mutate_*.py` | Put known bugs back and check the tests catch them |
 | `upgrade_matrix.py [tags]` | Every past release saves a session, then today's code upgrades it. Also the `Upgrades` test |
 | `render.py --char Name-Realm [--map ID]` | The map from real saved data. Repeat `--ref` for before and after; `--ref work` is the working copy; `--backdrop shot.png --canvas x1,y1,x2,y2` draws over a screenshot |
 | `render.py --book <tab> [--char ...] [--page N]` | The Chronicle from the real code. `--fonts game` sizes text to the client's measured widths |
 | `replay_render.py` | Frames of a replay |
 | `test_spacing.py --audit` | Every spacing violation in the book. `--layout mock.json` checks a mockup's boxes |
+
+**Big runs take turns across the whole PC**, every worktree included: a second `affected.py --run` or `run_full.py` waits, says who has the turn, and starts by itself. So run them in the background and never start a second copy. Single tests and renders don't queue, but at most 8 harness processes run at once (`turns.py`).
 
 CI runs the full set on every push to `main`, except `test_spacing` and `test_dungeon_loot`, which need Windows fonts. Those two run only on the PC, so a local `run_full.py` before a release is not optional.
 

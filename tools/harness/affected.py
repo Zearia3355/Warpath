@@ -42,7 +42,8 @@ MAP = [
     (r"tools/harness/test_warpath\.py$", "<hunks>", "", []),                            # the classes the hunks are in
     (r"tools/harness/(test_\w+|mutate_\w+)\.py$", "", "", ["<self>"]),
     (r"tools/harness/check\.py$", "", "", []),
-    (r"tools/harness/affected\.py$|tools/harness/run_full\.py$", "", "", []),
+    (r"tools/harness/affected\.py$", "", "", []),
+    (r"tools/harness/(run_full|turns)\.py$", "", "", ["test_turns.py"]),
     (r"tools/art/", "ArtTextures BookRender", "*", []),
     (r"(docs/|CHANGELOG|\.md$|\.pkgmeta|LICENSE|\.github/)", "", "", []),
     # addon core: loading, saved data, commands
