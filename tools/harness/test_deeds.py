@@ -111,7 +111,7 @@ class Deeds(unittest.TestCase):
         self.w.advance(1800)
         self.boss("Darkmaster Gandling")
         self.leave()
-        runs = lambda: self.w.eval("ns.ChronCampaigns.Runs(ns.db.campaign)")
+        runs = lambda: self.w.eval("(ns.ChronCampaigns.Runs(ns.db.campaign))")
         self.assertEqual(runs(), 1)
         # one put back later: in the list, never in the counter
         self.w.run("""local d = ns.db.deeds table.insert(d, 1, { t = d[1].t - 1, k = 'run', kind = 'run', dg = 289, name = 'Scholomance',
@@ -131,7 +131,7 @@ class Deeds(unittest.TestCase):
         kinds = [self.db(f"deeds[{i}].kind") for i in (1, 2, 4, 5)]
         self.assertEqual(kinds[:2], ["peek", None])   # the second had a boss: still a run
         self.assertNotEqual(kinds[2], "peek")          # held, to be filed later
-        self.assertEqual(self.w.eval("ns.ChronCampaigns.Runs(ns.db.campaign)"), 3)
+        self.assertEqual(self.w.eval("(ns.ChronCampaigns.Runs(ns.db.campaign))"), 3)
 
     def test_no_boss_no_companions(self):
         self.H.party["party1"] = "Pug"
@@ -814,6 +814,36 @@ class Deeds(unittest.TestCase):
         self.w.run("ns.ChronDungeons.state.who = 'me' H_g = ns.ChronDungeons.Gather()")
         self.assertEqual((self.w.eval("H_g.runs"), self.w.eval("H_g.bosses"), self.w.eval("H_g.dg[2981].runs")), (0, 0, 1))
         self.assertIsNone(self.w.eval("H_g.dg[2981].best"))
+
+    def test_a_campaign_lists_a_raid_night_once(self):
+        row = lambda: tuple(self.w.eval("table.concat(ns.ChronCampaigns.RunsRow(ns.db.campaign), '|')").split("|"))
+        self.w.run("ns.db.campaign.start = time() - 1")
+        self.raid()
+        self.w.advance(1800)
+        self.pull(3337, "Bandalar, Summit Guardian")
+        self.raid(False)
+        self.w.advance(45 * 60)
+        self.raid()
+        self.assertEqual(row(), ("Raids", "1 night"), "back in: still the one night")
+        self.w.advance(1800)
+        self.pull(3338, "Old Gloomlurker")
+        self.raid(False)
+        self.w.advance(RESUME + 60)
+        self.assertEqual(self.w.eval("#ns.db.deeds"), 4, "both visits are still saved")   # two doors, two bosses
+        self.assertEqual(self.w.eval("#ns.ChronCampaigns.Deeds(ns.db.campaign)"), 1)
+        e = self.w.eval("ns.ChronCampaigns.Deeds(ns.db.campaign)[1]")
+        self.assertTrue(e.what.startswith("1h 0") and e.what.endswith("2 bosses slain"), e.what)
+        self.assertEqual(row(), ("Raids", "1 night"))
+        # a second night with the same boss, and a dungeon
+        self.raid()
+        self.pull(3337, "Bandalar, Summit Guardian")
+        self.raid(False)
+        self.w.advance(RESUME + 60)
+        self.assertEqual(row(), ("Raids", "2 nights"))
+        self.enter()
+        self.boss("Darkmaster Gandling")
+        self.leave()
+        self.assertEqual(row(), ("Dungeons", "1 run, 2 raids"))
 
     def test_the_same_raid_boss_again_is_another_night(self):
         for _ in range(2):

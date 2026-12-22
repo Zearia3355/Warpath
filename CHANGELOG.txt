@@ -70,6 +70,7 @@ Dungeon run fixes
 Raids
 - Raids have their own record: one entry a night, however many breaks
   you take, with everyone who was there and your progress boss by boss.
+  A campaign's page lists the night once too, apart from its dungeons.
 - Raids no longer count in your dungeon totals. They keep their place in
   the list until they get pages of their own.
 - Raid nights already recorded are carried over: three "runs" of one
