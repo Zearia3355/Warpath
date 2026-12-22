@@ -175,9 +175,7 @@ local function Ribbons(f)
         red:Place(3)
         red:SetVertexColor(1.12, 1.06, 1.0)
         if GameTooltip then
-            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-            GameTooltip:SetText("Back to where you left off")
-            GameTooltip:Show()
+            Book.Tip.Control(self, "ANCHOR_BOTTOM", "Back to where you left off")
         end
     end)
     b:SetScript("OnLeave", function()

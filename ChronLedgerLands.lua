@@ -96,9 +96,9 @@ local function HotLand(parent)
     b:SetScript("OnEnter", function(self)
         Hover(self.land, true)
         if GameTooltip then
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            Book.Tip.Open(self, "ANCHOR_RIGHT")
             LandTip(self)
-            GameTooltip:Show()
+            Book.Tip.Show()
         end
     end)
     b:SetScript("OnLeave", function(self)

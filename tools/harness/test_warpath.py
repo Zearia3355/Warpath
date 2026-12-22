@@ -4673,7 +4673,7 @@ class CampaignsPage(unittest.TestCase):
         w.run(f"local r = {self.P}.rows[1] r:GetScript('OnEnter')(r)")
         self.assertEqual(w.eval("__H.tip[1]"), "Bluey Vitruvius")
         # 3.10 tooltip language: figures are label | value double lines after the hairline
-        self.assertIn("Slain this campaign|once", [w.eval(f"__H.tip[{i}]") for i in range(1, 8)])
+        self.assertIn("You slew them|once", [w.eval(f"__H.tip[{i}]") for i in range(1, 8)])
         w.run("__H.tip = {}")
         w.run(f"local h = {self.P}.hovers[1] h:GetScript('OnEnter')(h)")
         self.assertEqual(w.eval("__H.tip[1]"), "Bluey Vitruvius", "a name in the prose has the same tooltip")
@@ -8868,7 +8868,9 @@ class LedgerPages(unittest.TestCase):
         self.page(7)
         a, me = f"{F}.all", f"{F}.me"
         self.assertFalse(ev(f"{a}:IsEnabled()"), "greyed")
-        self.assertFalse(ev(f"{a}:IsMouseEnabled()"), "no hover, no click")
+        self.assertTrue(ev(f"{a}:IsMouseEnabled()"), "its hover says why it's grey")
+        ev(f"{a}:GetScript('OnClick')({a})")
+        self.assertEqual(ev(f"{a}.how"), "dead", "and a click does nothing")
         self.assertEqual(ev(f"{a}.how"), "dead", "not drawn pressed")
         self.assertEqual([round(v * 255) for v in ev(f"{{{a}.label:GetTextColor()}}").values()][:3], [120, 106, 82])
         run(f"{a}:GetScript('OnClick')({a})")

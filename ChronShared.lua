@@ -175,25 +175,16 @@ function SH.Build(camp, L, R)
 
     local ft = P.foot
     S.replay = ft:Button("Replay", function() SH.Act("replay") end, "right", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine("Replay")
-        GameTooltip:AddLine(self.why or "Play it on the map, the way it went.", 0.8, 0.8, 0.8, true)
-        GameTooltip:Show()
+        Book.Tip.Control(self, "ANCHOR_TOP", "Replay", "Play it on the map, the way it went.", self.why)
     end)
     if S.replay.SetMotionScriptsWhileDisabled then S.replay:SetMotionScriptsWhileDisabled(true) end
     S.read = ft:Button("Read it", function() SH.Act("read") end, "right", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine("Read it")
-        GameTooltip:AddLine(self.why or "Open its page in the book.", 0.8, 0.8, 0.8, true)
-        GameTooltip:Show()
+        Book.Tip.Control(self, "ANCHOR_TOP", "Read it", "Open its page in the book.", self.why)
     end)
     if S.read.SetMotionScriptsWhileDisabled then S.read:SetMotionScriptsWhileDisabled(true) end
     S.remove = ft:Button("Remove", function() SH.Act("remove") end, "right", function(self)
         if not Fav() then return end
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine("Remove")
-        GameTooltip:AddLine("Take it off your favorites.", 0.8, 0.8, 0.8, true)
-        GameTooltip:Show()
+        Book.Tip.Control(self, "ANCHOR_TOP", "Remove", "Take it off your favorites.")
     end)
     SH.Show(false)
 end

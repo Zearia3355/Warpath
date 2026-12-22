@@ -739,10 +739,7 @@ function BG.ShareButton(parent, onClick, tip)
     b:SetText("Share")
     b:SetScript("OnClick", onClick)
     b:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:AddLine(tip())
-        GameTooltip:AddLine("One line in guild, party, say or a whisper.", 0.8, 0.8, 0.8)
-        GameTooltip:Show()
+        Book.Tip.Control(self, "ANCHOR_LEFT", tip(), "One line in guild, party, say or a whisper.")
     end)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     return b
@@ -980,10 +977,7 @@ local function Card(i)
     hot:SetScript("OnEnter", function(self)
         -- a climb line the card had to shorten (Book.FitText): the whole climb here (art director)
         if self.climb and GameTooltip then
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            LG.Tip(self.climbName or "")
-            LG.Tip(self.climb, 0.8, 0.8, 0.8, true)
-            GameTooltip:Show()
+            Book.Tip.Control(self, "ANCHOR_TOP", self.climbName or "", self.climb)
         end
     end)
     hot:SetScript("OnLeave", function(self)
@@ -1511,10 +1505,7 @@ local function Build(book)
     -- back to the index, The Record (Foot:Home; Joe 2026-12-17: "no easy
     -- way to jump back to the BG index page")
     P.home = ft:Home(BG.Pages()[1].name, function() Turn(1) end, function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        LG.Tip(BG.Pages()[1].name)
-        LG.Tip("Back to the battlegrounds' index.", 0.8, 0.8, 0.8, true)
-        GameTooltip:Show()
+        Book.Tip.Control(self, "ANCHOR_TOP", BG.Pages()[1].name, "Back to the battlegrounds' index.")
     end)
     -- whose battles, as the Ledger's row: yours, all your characters |
     -- the guild's, your allies', both (3.9.0: matches shared through the
@@ -1524,24 +1515,13 @@ local function Build(book)
         "Your allies' battles and your own characters'. Matches fought together count once.",
         "You, your guild and your allies together, each match once.",
     }
-    local CDEAD = {
-        "Turn on sharing with the guild (Settings) to see the guild's battles.",
-        "Turn on sharing with allies (Settings) to see your allies' battles.",
-        "Turn on sharing with the guild or allies (Settings) to see their battles.",
-    }
     local tips = { nil, function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        LG.Tip(LG.MINE_LABEL)
-        LG.Tip("Every character's battles added together. Standing stays this character's.", 0.8, 0.8, 0.8, true)
-        GameTooltip:Show()
+        Book.Tip.Control(self, "ANCHOR_TOP", LG.MINE_LABEL, "Every character's battles added together. Standing stays this character's.")
     end }
     for i, view in ipairs(BG.CIRCLES) do
         tips[2 + i] = function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            LG.Tip(LG.CIRCLE_LABELS[i])
             local open = ns.BattleShare and ns.BattleShare.Open(view)
-            LG.Tip(open and CTIPS[i] or CDEAD[i], 0.8, 0.8, 0.8, true)
-            GameTooltip:Show()
+            Book.Tip.Control(self, "ANCHOR_TOP", LG.CIRCLE_LABELS[i], CTIPS[i], not open and LG.WhyShut(view) or nil)
         end
     end
     P.toggle = ft:Switch(function(i)

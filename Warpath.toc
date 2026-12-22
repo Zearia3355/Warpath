@@ -69,6 +69,7 @@ Tour.lua
 Book.lua
 BookChrome.lua
 BookHover.lua
+BookTip.lua
 Etch.lua
 Chronicle.lua
 ChronCampaigns.lua

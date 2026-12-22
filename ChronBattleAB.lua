@@ -217,11 +217,7 @@ local function BuildRight(R)
     if rp.SetMotionScriptsWhileDisabled then rp:SetMotionScriptsWhileDisabled(true) end
     rp:SetScript("OnClick", function() local m = P.shown if m and BG.PlayMatch then BG.PlayMatch(m) end end)
     rp:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Replay")
-        GameTooltip:AddLine(self.why or "The match on the basin's map: the bases changing hands, both scores, and where you fell.",
-            0.8, 0.8, 0.8, true)
-        GameTooltip:Show()
+        Book.Tip.Control(self, "ANCHOR_RIGHT", "Replay", "The match on the basin's map: the bases changing hands, both scores, and where you fell.", self.why)
     end)
     rp:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     P.replay = rp

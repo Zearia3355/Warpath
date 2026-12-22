@@ -65,7 +65,7 @@ MAP = [
     (r"^(Allies|AlliesSync|ChronAllies)\.lua$", SHARE + " LedgerPages", "ledger", ["test_*allies*.py"]),
     (r"^Options\.lua$", SETTINGS + " WarpathPage BookTabs", "settings warpath", []),
     (r"^Chronicler\.lua$", "Chronicler CampaignsPage RealData", "campaigns", []),
-    (r"^(Book|BookChrome|BookHover|Chronicle|ChronShared|Etch)\.lua$", BOOK, "*", ["test_etch_speed.py", "test_hover.py", "test_favorites.py"]),
+    (r"^(Book|BookChrome|BookHover|BookTip|Chronicle|ChronShared|Etch)\.lua$", BOOK, "*", ["test_etch_speed.py", "test_hover.py", "test_favorites.py", "test_tips.py"]),
     (r"^(Art/book/|Fonts/)", BOOK, "*", []),
     (r"^(ChronCampaigns|Campaign)\.lua$", "CampaignsPage WorldPrint CampaignsRealData BookSafe", "campaigns", ["test_favorites.py"]),
     (r"^CampShare\.lua$", "CampaignsPage BookSafe", "campaigns", ["test_campshare.py"]),

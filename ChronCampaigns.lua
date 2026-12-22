@@ -204,17 +204,14 @@ local function DrawMark(k)
     b.shown = len
 end
 
+local SAMPLE = "These are sample pages: your own campaigns open it."
 local function MarkTip(self)
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     if P.camp.fav then
-        GameTooltip:AddLine("One of your favorites")
-        GameTooltip:AddLine("Kept until you take it off. Click to take it off.", 0.8, 0.8, 0.8, true)
+        Book.Tip.Control(self, "ANCHOR_RIGHT", "One of your favorites", "Kept until you take it off. Click to take it off.")
     else
-        GameTooltip:AddLine("Add to your favorites")
-        GameTooltip:AddLine("Lists it under Favorites and keeps it for good. Of the others, Warpath keeps your last "
-            .. C.CAMPAIGN_KEEP .. ".", 0.8, 0.8, 0.8, true)
+        Book.Tip.Control(self, "ANCHOR_RIGHT", "Add to your favorites",
+            "Lists it under Favorites and keeps it for good. Of the others, Warpath keeps your last " .. C.CAMPAIGN_KEEP .. ".")
     end
-    GameTooltip:Show()
 end
 
 -- On or off the list; asks first when taking it off means losing it soon.
@@ -339,15 +336,12 @@ local function BuildRight(R)
     share:SetText("Share")
     share:SetScript("OnClick", ShareClick)
     share:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         if view.guest then
-            GameTooltip:AddLine("Remove this campaign")
-            GameTooltip:AddLine("From your Shared campaigns. Ask them to share it again to get it back.", 0.8, 0.8, 0.8, true)
+            Book.Tip.Control(self, "ANCHOR_LEFT", "Remove this campaign", "From your Shared campaigns. Ask them to share it again to get it back.")
         else
-            GameTooltip:AddLine("Share this campaign")
-            GameTooltip:AddLine("Two lines in guild, party, say or a whisper. Friends with Warpath can click the first to get the whole campaign, its replay included.", 0.8, 0.8, 0.8, true)
+            Book.Tip.Control(self, "ANCHOR_LEFT", "Share this campaign",
+                "Two lines in guild, party, say or a whisper. Friends with Warpath can click the first to get the whole campaign, its replay included.")
         end
-        GameTooltip:Show()
     end)
     share:SetScript("OnLeave", GameTooltip_Hide)
     P.share = share
@@ -362,14 +356,7 @@ local function BuildRight(R)
     if replay.SetMotionScriptsWhileDisabled then replay:SetMotionScriptsWhileDisabled(true) end
     replay:SetScript("OnClick", ReplayClick)
     replay:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Replay")
-        if self.why then
-            GameTooltip:AddLine(self.why, 0.8, 0.8, 0.8, true)
-        else
-            GameTooltip:AddLine("Play this campaign on the map.", 0.8, 0.8, 0.8, true)
-        end
-        GameTooltip:Show()
+        Book.Tip.Control(self, "ANCHOR_RIGHT", "Replay", "Play this campaign on the map.", self.why)
     end)
     replay:SetScript("OnLeave", GameTooltip_Hide)
     P.replay = replay
@@ -414,16 +401,10 @@ local function BuildFooter(L)
     end, {
         nil,
         function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:AddLine("Favorite campaigns")
-            GameTooltip:AddLine("The campaigns you bookmarked, kept until you take them off.", 0.8, 0.8, 0.8, true)
-            GameTooltip:Show()
+            Book.Tip.Control(self, "ANCHOR_TOP", "Favorite campaigns", "The campaigns you bookmarked, kept until you take them off.", self.how == "dead" and SAMPLE or nil)
         end,
         function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:AddLine("Shared campaigns")
-            GameTooltip:AddLine("Campaigns friends sent you, and the ones you shared.", 0.8, 0.8, 0.8, true)
-            GameTooltip:Show()
+            Book.Tip.Control(self, "ANCHOR_TOP", "Shared campaigns", "Campaigns friends sent you, and the ones you shared.", self.how == "dead" and SAMPLE or nil)
         end,
     }, 3)
     P.quiet = ft:Check(function()
@@ -434,10 +415,7 @@ local function BuildFooter(L)
         P.folded, P.sheet.scroll = {}, 0
         Chron.Render()
     end, function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine("Quiet campaigns")
-        GameTooltip:AddLine("Patrols and clashes: rides with little or no fighting. Hidden, never deleted.", 0.8, 0.8, 0.8, true)
-        GameTooltip:Show()
+        Book.Tip.Control(self, "ANCHOR_TOP", "Quiet campaigns", "Patrols and clashes: rides with little or no fighting. Hidden, never deleted.")
     end)
     P.count = ft:Count("")
 end

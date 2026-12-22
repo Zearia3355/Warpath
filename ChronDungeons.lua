@@ -876,10 +876,7 @@ local function Build(book)
     P.foot = ft
     local function Say(title, text)
         return function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            LG.Tip(title)
-            LG.Tip(text, 0.8, 0.8, 0.8, true)
-            GameTooltip:Show()
+            Book.Tip.Control(self, "ANCHOR_TOP", title, text)
         end
     end
     P.toggle = ft:Switch(function(i)
