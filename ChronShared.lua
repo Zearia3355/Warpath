@@ -559,7 +559,23 @@ local function LayMap(c)
         end
     end
     local ground = ns.Campaign.Summary(c).groundName
-    if ground then Set(S.place, ground) Put(S.place, (m[1] + m[3]) / 2, m[4] - 18, "m") S.place:Show() end
+    if ground then
+        -- its name at the foot, or where the fewest marks lie over it
+        local half, spot, least = Book.Measure("friz", 13, ground) / 2 + 8, nil, nil
+        for _, at in ipairs({ { 0, m[4] - 18 }, { 0, m[2] + 26 }, { -w / 4, m[4] - 18 }, { w / 4, m[4] - 18 } }) do
+            local x, y, n = (m[1] + m[3]) / 2 + at[1], at[2], 0
+            for i, p in ipairs(pts) do
+                if i > 40 then break end
+                local px = m[1] + (p[1] - crop[1]) / (crop[3] - crop[1]) * w
+                local py = m[2] + (p[2] - crop[2]) / (crop[4] - crop[2]) * h
+                if math.abs(px - x) < half and math.abs(py - (y - 5)) < 16 then n = n + 1 end
+            end
+            if not least or n < least then spot, least = { x, y }, n end
+        end
+        Set(S.place, ground)
+        Put(S.place, spot[1], spot[2], "m")
+        S.place:Show()
+    end
     return true
 end
 

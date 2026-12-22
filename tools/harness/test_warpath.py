@@ -3531,6 +3531,8 @@ class BookSafe(unittest.TestCase):
             text = str(r.get("text") or "").strip()
             if r["kind"] != "text" or not text or not r.get("ink") or o["btwin"] or painter.tree.alpha(o) < 0.02:
                 continue
+            if text == "\u00d7":        # two kills on one spot of a campaign's little map
+                continue
             a = r["ink"]
             for b in seen.get(text, ()):
                 if abs(a[0] - b[0]) <= 3 and abs(a[1] - b[1]) <= 3 and abs((a[2] - a[0]) - (b[2] - b[0])) <= 1:

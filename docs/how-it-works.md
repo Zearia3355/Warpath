@@ -197,7 +197,7 @@ Design and reasons: `docs/design/replay.md`; how it's built and what's left: `do
   - A battleground with no timeline gets its banners and its result, over the campaign's map.
 - **The bar** (`Replay.lua`, 44 units at the foot, slides in and out): play or pause, previous and next fight (to 1.2 s before it), the timeline (kills gold, deaths white, falls grey; the zones under it, the current one lit; drag to any moment), the clock, speed (0.5, 1, 2, 4), "Follow me" (switching keeps the moment: the plan is rebuilt and the same real time found in it), Sound (volume), close. A click on the picture pauses.
 - **Sound:** the game's sound kits through `C_Sound.PlaySoundWithOptions` with `volumeOverride` (falling back to `PlaySound` without volume): kill 46 (axe) with 956 at half, 3090 from three in a row; death 956 and 6595 (the Horde's bell); a fall 956; zeppelin 362252; hearthstone and teleport 3226. Only while playing forward; a jump or a drag is silent. Off with Warpath's sound setting.
-- **Remembered** in `cfg.replay`: `vol` (60), `fx` (true; no control yet: off keeps the words, drops flashes, shake and blood), `speed` (1). Follow or stay isn't: where you start decides.
+- **Remembered** in `cfg.replay`: `vol` (60), `fx` (true; no control yet: off keeps the words, drops flashes, shake and blood), `speed` (2; everyone set to it once in 3.10.5). Follow or stay isn't: where you start decides.
 - **Seeing it outside the game:** `tools/harness/replay_render.py` renders it from real saved data beside the mock (headless Chrome) at six moments, and `--seam start|end` sets its first and last frame beside the game's own map. Tests: `test_replay.py` (40), each proven able to fail by `mutate_replay.py` (34 mutants).
 
 ## Kills, deaths, streaks

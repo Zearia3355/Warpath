@@ -6,16 +6,11 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 
 ## In progress
 
-### Replay pacing and combat presentation
-Branch `replay-dungeons` (it holds `replay-pacing`). In Joe's game since 3.10.5-test9 (2026-12-21), now as test20 with favorite campaigns, not in `main`, not playtested yet. The look is in `docs/visual-language.md`, 10b.
-- Left: Joe watches it on his real campaigns.
-- Joe decides whether it ships as 3.10.5 or waits for 3.11.
-- Dungeon runs play on the dungeon's own maps ("Into the Map"). Joe settled the look on 2026-12-22; all 19 classic dungeons, City of Dalaran, Hall of Thanes, Ruins of Lordaeron, Excavation Site: Wetlands and the seven classic raids are in. Hyjal Summit and the Barrow Deeps play over their painting (check that the Barrow Deeps opens on the right one), and repeats go quicker each time. Left: the same for Krol'dok Stronghold, Blackmaw Hold, Shaper's Terrace and the Drowned City, whose paintings the game can draw (they keep the card, as does Alcaz Prison, which has none); a look in game at the faces drawn from models, the top-down floors, and wipes and fight lengths from a real run (none saved yet with its pulls); then battlegrounds.
+### 3.10.5
+All of it is on local `main`, not pushed: mugs, dungeon runs and raids, the journal, dungeon and raid replays, the Arathi overlay, favorites. **Waiting on Joe's go** to push, tag and publish.
+- Left in the replays, for later: the same treatment for Krol'dok Stronghold, Blackmaw Hold, Shaper's Terrace and the Drowned City, whose paintings the game can draw (they keep the card, as does Alcaz Prison, which has none).
 - The approved motion previews are `tools/out/design/replay/*.html`, on Joe's PC only.
-
-### Battleground replays
-Branch `replay-battlegrounds`, for the release after 3.10.5: it lands only once 3.10.5 is out (Joe). Built and tested, not in Joe's game.
-- Left: a test build then, with its changelog entry; how the sounds sit together, which nobody has heard in game yet.
+- Battleground replays are in, approved as built: how the sounds sit together is still to be judged in game.
 
 ## Investigation: guildmates' kills don't reach Joe inside battlegrounds
 Joe, 2026-11-24: find the cause before designing a fix.
@@ -25,9 +20,6 @@ Joe, 2026-11-24: find the cause before designing a fix.
 - **Next:** a guildmate sends `/warpath share test` while Joe is inside, then Joe reads `/warpath share status`.
 - The war log already catches up on leaving, so what's missed is live kills only.
 
-### Mugs to raise, mug and dungeon run fixes, Arathi overlay (3.10.5)
-In a test build. Not released.
-
 ## To check in game
 
 When they come up in normal play; none blocks a release.
@@ -36,6 +28,9 @@ When they come up in normal play; none blocks a release.
 - The dungeons and raids journal on Lethality: does all the text fit, do the lists scroll by wheel and bar, and do the new plates and emblems load after a /reload (a full restart if they're blank)? And a dungeon's chart: are its lines smooth now (test18; a new picture, so restart the game if they're missing), does the strip look and feel draggable, with the resize cursor on its handles, and does the wheel zoom?
 - After the next dungeon: the run is on top of the Run history, and a death on a boss is in the Bosses tab's Deaths column.
 - After the next raid night: Hyjal's Nights tab has two rows, and each opens its own night.
+- Who Rolled What: drag it and resize it; it should stay under the mouse and where you leave it.
+- Dungeon and raid replays: the faces drawn from models, the top-down floors, whether the Barrow Deeps opens on the right painting, and wipes and fight lengths from a run made on this version.
+- Battleground replays, from the Battlegrounds tab and inside a campaign: how the gates, horn, flags and victory sound together; the two banners load after a /reload (a full restart if they're blank); names over flags, the result band and the team lists fit; a match played since test17 names who took each flag.
 - "Save to favorites" at the end of a replay (the ribbon and the Favorites tab are confirmed).
 - First login of each character with the Dungeon Journal on: one chat line with how many runs were added (57 for Lethality, 14 for Derelect), Dec 17's Scholomance among them, and no mugs or firsts for them.
 - A raid night with a break of over 30 minutes: one night on its page, with everyone in the hover's count.

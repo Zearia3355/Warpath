@@ -131,6 +131,15 @@ Replays
   one after it goes quicker, and the loot is summed up at the end. Wipes,
   epics, level-ups and your fastest clear still slow it down. A hearth or
   a repair in between is shown as it was.
+- Arathi Basin has a new replay. The two sides' banners part as the
+  gates open, the map shows each flag as it's taken, with who took it,
+  and the banners close on the result.
+- In a campaign's replay a match is a short version of that, with its
+  biggest moments. Each further match in a row goes quicker. The other
+  battlegrounds show their banners and the result there.
+- The Replay button in the Battlegrounds tab plays the whole match, now
+  with sound and a volume control, at the same speed setting as your
+  campaign replays. "Only mine" stops only for what you did.
 - Raid bosses get a longer pause and their accolades: first kills, tries,
   the longest fight, epics and lucky rolls.
 - Replays play at 2x speed from now on, which was the most natural one.
@@ -138,6 +147,15 @@ Replays
 - Fights build up the same way whoever wins, and the timeline doesn't
   give the result away.
 - The longer your streak, the hotter your trail: crimson, orange, gold.
+- Between the fights, a replay has something to say: where your trips
+  take you, how you're doing in the zone you come back to, and a dry
+  remark now and then, about your eighth zeppelin or running in circles.
+  The replay slows a little while a message is up, so you can read it.
+- A teleport or a hearthstone is now a streak of light across the map.
+  It comes down where you land, under the city's crest or your
+  hearthstone, and the camera stays there a moment.
+- A break of less than 15 minutes is no longer announced, and quick
+  zeppelin rides there and back share one message.
 
 Arathi Basin overlay
 - Calls no longer need a button. Click a base's row to post "Inc" to
@@ -163,8 +181,8 @@ Arathi Basin stats fixes
   tied. It used to name one of them.
 - A death on a very short visit to a base now shows.
 - Matches now also save who took or defended each flag, and when your
-  honor came in, for a fuller replay in a later version. It stays on
-  your PC.
+  honor came in, for the new replay. Matches from before this version
+  show only which side took a flag. It stays on your PC.
 
 Favorite campaigns
 - New: a ribbon at the top of each of your campaigns. Click it to make
@@ -187,7 +205,7 @@ The Chronicle
   click it), a medal or mark is ringed, a link or a name is underlined
   or turns red.
 
-Your saved data: everything is kept; nothing is changed or removed.
+Your saved data: everything is kept, and nothing is removed.
 Guildmates and allies on 3.10.2 and later keep working with you. The
 record-sharing fixes work best once your guildmates update too.
 
