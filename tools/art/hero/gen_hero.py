@@ -1,7 +1,7 @@
 """Dungeon hero plates (stylist, 2026-12-17; Joe picked B + side banners).
 Writes Art/book/hero-frame.tga (shared: laurel medallion frame, banner, ribbon,
 arch) and Art/book/hero-scenes-N.tga (one engraved roundel per dungeon, 192 px
-cells, 5 x 2 per 1024 x 512 sheet). All drawn 1:1 at game size. MIT.
+cells, 5 x 2 per 1024 x 512 sheet), and the still-*.tga tailpieces (stills.py). All drawn 1:1 at game size. MIT.
 usage: gen_hero.py TREE_ROOT [--sheet out.png]"""
 import math, sys, os
 import numpy as np
@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from engrave import Plate, WASH, INK, vgrad
 import scenes
 scenes._more()
+from stills import stills
 
 SS = 4
 INKA = INK + (255,)
@@ -155,13 +156,14 @@ def main():
     fr.alpha_composite(ribbon(), (0, 256)); fr.alpha_composite(arch(), (0, 288))
     save_tga(fr, os.path.join(book, "hero-frame.tga"))
     keys = [k for k in ORDER if k in scenes.SCENES]
-    for sheet in range(3):
+    for sheet in range(4):
         sh = Image.new("RGBA", (1024, 512), (0, 0, 0, 0))
         for i in range(10):
             j = sheet * 10 + i
             if j < len(keys):
                 sh.alpha_composite(roundel(keys[j]), ((i % 5) * CELL, (i // 5) * CELL))
         save_tga(sh, os.path.join(book, "hero-scenes-%d.tga" % (sheet + 1)))
+    stills(book)
     print("keys", keys)
 
 if __name__ == "__main__":

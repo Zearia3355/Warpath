@@ -513,6 +513,20 @@ def _views(wow, preview):
                     wow.run(f"ns.ChronDungeons.Open({dg}) ns.ChronDungeons.Topic('{topic}') ns.Chron.Render()")
                     yield f"dungeon {dg} {topic}"
                 wow.run("ns.ChronDungeons.Open(nil)")
+            # the run history, the raids, and each page of the first raid with a night (3.10.5)
+            for hall, tab in (("dungeons", "history"), ("raids", "glance")):
+                wow.run(f"local s = ns.ChronDungeons.state s.hall, s.tab = '{hall}', '{tab}' ns.Chron.Render()")
+                yield f"dungeons {hall} {tab}"
+            raid = wow.eval("(function() for _, r in ipairs(ns.DungeonLore.RAID) do "
+                            "local d = ns.ChronDungeons.Frames().rec.dg[r.id] if d and d.log[1] then return r.id end end end)()")
+            if raid:
+                wow.run(f"ns.ChronDungeons.Open({raid}) ns.ChronDungeons.Night(ns.ChronDungeons.Frames().rec.dg[{raid}].log[1].t)")
+                yield f"raid {raid} night"
+                wow.run("ns.ChronDungeons.state.run = nil")
+            for topic in ("runs", "bosses", "loot", "with"):
+                wow.run(f"ns.ChronDungeons.Open({raid or 533}) ns.ChronDungeons.Topic('{topic}') ns.Chron.Render()")
+                yield f"raid {raid or 533} {topic}"
+            wow.run("local s = ns.ChronDungeons.state s.hall, s.tab = 'dungeons', 'glance' ns.ChronDungeons.Topic('runs') ns.ChronDungeons.Open(nil)")
         else:
             yield tab
 

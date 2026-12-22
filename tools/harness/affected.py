@@ -82,7 +82,7 @@ MAP = [
     # 3.10.2: the war table tour
     (r"^Tour\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour", "", ["test_mugs.py"]),
     # 3.9.0: the Dungeons tab and its lore, Deeds and its sharing, the Atlas and My Travels
-    (r"^(ChronDungeons|ChronDungeonPage|DungeonLore)\.lua$", "BookTabs BookSafe LedgerTravels", "dungeons",
+    (r"^(ChronDungeons|ChronDungeonPage|ChronRaids|BookPen|DungeonLore)\.lua$", "BookTabs BookSafe LedgerTravels", "dungeons",
      ["test_dungeon_hero.py", "test_dungeon_lore.py", "test_dgshare.py", "test_dungeon_loot.py", "test_deeds.py", "test_hud_revamp.py"]),
     (r"^(Deeds|OldJournal)\.lua$", "Boot CampaignsPage LedgerTravels", "campaigns ledger dungeons",
      ["test_deeds.py", "test_replay_deeds.py", "test_dgshare.py"]),

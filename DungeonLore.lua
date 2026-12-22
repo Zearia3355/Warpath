@@ -266,6 +266,42 @@ local NAMES = {
 }
 DL.RAIDS = { [2981] = true, [3052] = true, [249] = true, [409] = true, [469] = true, [309] = true, [509] = true,
     [531] = true, [533] = true }
+
+-- The journal's raids, in the order they opened, each with its bosses in the
+-- order they're met. Kept apart from DL.BY on purpose: that table also decides
+-- when a run ends (DL.IsEnd). Names as the client's encounters have them where
+-- Joe has met them; the Barrow Deeps' last four are from the raid's guides.
+DL.RAID = {
+    { id = 2981, name = "Hyjal Summit", place = "Mount Hyjal", art = "hyjal", bosses = { "Bandalar, Summit Guardian", "Old Gloomlurker",
+        "Time-Lost Battalion", "Sylvestris and Stormwraith", "Priestess of the Eclipse", "The Restoration of Ala'ro", "Tracker Stillwind",
+        "Ancient of Decay", "Gharalis the Abyssal", "Kathris the Haunted", "Council of Thorns", "Nythus the Dreambound", "The Wild King" } },
+    { id = 3052, name = "The Barrow Deeps", place = "Winterspring", art = "barrow", bosses = { "Chillhowl", "Amethrax", "Elder Tangleclaw",
+        "Khalith the Dreadspinner", "Well of Sorrow", "Ravus and Darlissa", "Del'lynar Songwood", "Sonya Darkhallow", "Umbrinoth" } },
+    { id = 249, name = "Onyxia's Lair", place = "Dustwallow Marsh", art = "onyxia", bosses = { "Onyxia" } },
+    { id = 409, name = "Molten Core", place = "Blackrock Mountain", art = "core", bosses = { "Lucifron", "Magmadar", "Gehennas", "Garr",
+        "Baron Geddon", "Shazzrah", "Sulfuron Harbinger", "Golemagg the Incinerator", "Majordomo Executus", "Ragnaros" } },
+    { id = 469, name = "Blackwing Lair", place = "Blackrock Mountain", art = "blackwing", bosses = { "Razorgore the Untamed",
+        "Vaelastrasz the Corrupt", "Broodlord Lashlayer", "Firemaw", "Ebonroc", "Flamegor", "Chromaggus", "Nefarian" } },
+    { id = 309, name = "Zul'Gurub", place = "Stranglethorn Vale", art = "zulgurub", bosses = { "High Priestess Jeklik", "High Priest Venoxis",
+        "High Priestess Mar'li", "Bloodlord Mandokir", "Edge of Madness", "High Priest Thekal", "High Priestess Arlokk", "Gahz'ranka",
+        "Jin'do the Hexxer", "Hakkar" } },
+    { id = 509, name = "Ruins of Ahn'Qiraj", place = "Silithus", art = "ruins", bosses = { "Kurinnaxx", "General Rajaxx", "Moam",
+        "Buru the Gorger", "Ayamiss the Hunter", "Ossirian the Unscarred" } },
+    { id = 531, name = "Temple of Ahn'Qiraj", place = "Silithus", art = "temple", bosses = { "The Prophet Skeram", "Silithid Royalty",
+        "Battleguard Sartura", "Fankriss the Unyielding", "Viscidus", "Princess Huhuran", "Twin Emperors", "Ouro", "C'thun" } },
+    { id = 533, name = "Naxxramas", place = "Eastern Plaguelands", art = "naxxramas", bosses = { "Anub'Rekhan", "Grand Widow Faerlina", "Maexxna",
+        "Noth the Plaguebringer", "Heigan the Unclean", "Loatheb", "Instructor Razuvious", "Gothik the Harvester", "The Four Horsemen",
+        "Patchwerk", "Grobbulus", "Gluth", "Thaddius", "Sapphiron", "Kel'Thuzad" } },
+}
+function DL.Raid(id) for _, r in ipairs(DL.RAID) do if r.id == id then return r end end end
+-- A raid boss by the name the raid's list has it under (a record may have
+-- shortened it, or lost its comma when it was shared).
+function DL.RaidBoss(id, name)
+    local r = DL.Raid(id)
+    for _, b in ipairs(r and r.bosses or {}) do if b == name or b:gsub("[,;:|]", "") == name then return b end end
+    for _, b in ipairs(r and r.bosses or {}) do if SameBoss(b, name) then return b end end
+    return name
+end
 function DL.NameOf(id)
     if DL.BY[id] then return DL.BY[id].name end
     if NAMES[id] then return NAMES[id] end

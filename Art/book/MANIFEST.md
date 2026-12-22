@@ -137,7 +137,9 @@ All BLEND, drawn 1:1 on the book frame between the paper and the spine columns. 
 ## Dungeon pages: hero plates and feat marks (3.9.x, stylist 2026-12-17)
 
 - `hero-frame.tga` 512x512: laurel medallion frame (0,0 256), banner (256,0 92x234; mirrored for the right), ribbon (0,256 208x28), rod (0,288 406x16).
-- `hero-scenes-1..3.tga` 1024x512: one engraved roundel per dungeon, 192 px cells. Generator tools/art/hero/.
+- `hero-scenes-1..4.tga` 1024x512: one engraved roundel per dungeon, then the nine raids (from sheet 3's tenth cell), 192 px cells. Generator tools/art/hero/.
+- `still-{scholomance,hyjal}.tga` 256x256 and `-mask.tga` (white, its alpha the piece's soft shape): the small still life at a page's foot. Generator tools/art/hero/stills.py.
+- `dungeon-cards.tga` 1024x512, `dungeon-tiles.tga` 512x512 (run, unrun), `dungeons.tga` 256x256: the emblems; the nine raids after the 22 dungeons, from tools/art/raid_emblems.py.
 - `feat-marks.tga` 512x128: the feat wells' marks, 64 px cells, earned row over unearned row.
 
 ## Illuminated initials (3.10, Joe picked B3 2026-12-18)

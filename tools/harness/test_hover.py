@@ -116,7 +116,11 @@ class Hover(unittest.TestCase):
         pages = [f"ns.Chron.Go('ledger') ns.ChronLedger.Turn({i})" for i in range(8)]
         pages += [f"ns.Chron.Go('{t}')" for t in ("battlegrounds", "dungeons", "campaigns", "grudges", "warpath")]
         pages += [f"ns.Chron.Go('battlegrounds') ns.ChronBattle.Open('{k}')" for k in ("AB", "ABT", "ABL")]
-        pages += ["ns.Chron.Go('dungeons') local t = ns.Chron.book.dg.tiles[1] t.hot:GetScript('OnClick')(t.hot)", "ns.ShowSetup()"]
+        pages += ["ns.Chron.Go('dungeons') local t = ns.Chron.book.dg.tiles[1] t.hot:GetScript('OnClick')(t.hot)"]
+        pages += [f"ns.ChronDungeons.Topic('{t}') ns.Chron.Render()" for t in ("bosses", "loot", "with", "runs")]
+        pages += ["local s = ns.ChronDungeons.state s.hall, s.open = 'raids', nil ns.Chron.Render()", "ns.ChronDungeons.Open(2981)",
+                  "ns.ChronDungeons.Open(nil) local s = ns.ChronDungeons.state s.hall, s.tab = 'dungeons', 'history' ns.Chron.Render()",
+                  "ns.ChronDungeons.state.tab = 'glance'", "ns.ShowSetup()"]
         for page in pages:
             w.run(page)
             got = w.eval("""(function() local out, any = {}, 0

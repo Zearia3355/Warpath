@@ -32,6 +32,11 @@
 --                           party = { { name, class, guild } },
 --                           drops = { { item, q, boss, winner, wclass, wroll, wkind, roll, kind, all = { "name;class;roll;kind" } } } } } } },
 --                 the last RUNS_KEEP runs, newest last (the dungeon's own page)
+--     hist = { "t,length,clock,bosses,deaths,gold" ... } one short line for
+--            every run (Deeds.Hist reads it), so the Run history keeps the
+--            ones the log has let go; begins with the runs still in the log
+--     bdeaths = { [boss] = n } your deaths while that boss was being fought,
+--            also on a log run, a night, and a raid boss (deaths)
 --   rolls = { need = { n, sum, won }, greed = { n, sum, won },
 --             best = { roll, item, t, kind }, cruel = { roll, beat, item, t, kind } },
 --   mates = { [name] = { n, class, guild, last } }   party members when a run with a boss ends
@@ -85,6 +90,7 @@ local PEEK = 10 * 60             -- a run under this with no boss is a peek
 local RESUME = 30 * 60           -- out and back in within this: the same run
 local NIGHT = 4 * 3600           -- a raid's visits this close together are one night
 local NIGHTS_KEEP, ROLLS_KEEP, PULLS_KEEP = 50, 10, 200
+local HIST_KEEP = 1000           -- one-line runs a dungeon (about 40 bytes each)
 local CLOCK = 2                  -- the run clock log runs carry: 2 = first fight to last boss
 local SKIP_SLOT = { [0] = true, [4] = true, [19] = true, [20] = true, [21] = true, [22] = true, [23] = true }
 
@@ -419,6 +425,30 @@ function Deeds.Pulls(s)
     return out
 end
 
+-- A run in one line for d.hist; "~" on the clock: its length is an estimate.
+local function HistLine(e)
+    return ("%d,%d,%s,%d,%s,%s"):format(e.t or 0, e.len or 0, e.estimated and "~" or e.clk or "", #(e.bosses or {}),
+        e.deaths or "", e.gold and math.floor(e.gold) or "")
+end
+-- { t, len, clk, estimated, n (bosses), deaths, gold } a run, as it was written.
+function Deeds.Hist(d)
+    local out = {}
+    for _, s in ipairs(type(d) == "table" and type(d.hist) == "table" and d.hist or {}) do
+        local t, len, clk, n, deaths, gold = tostring(s):match("^(%d+),(%d+),([^,]*),(%d+),(%d*),(%d*)$")
+        if t then
+            out[#out + 1] = { t = tonumber(t), len = tonumber(len), clk = tonumber(clk), estimated = clk == "~" or nil,
+                n = tonumber(n), deaths = tonumber(deaths), gold = tonumber(gold) }
+        end
+    end
+    return out
+end
+local function AddTo(into, from)
+    if not (from and next(from)) then return into end
+    into = into or {}
+    for k, n in pairs(from) do into[k] = (into[k] or 0) + n end
+    return into
+end
+
 -- Everyone in the raid (or party), by full name: { [name] = class or "" }.
 local function Roster(into)
     local raid = IsInRaid and Get(IsInRaid)
@@ -516,6 +546,13 @@ local function WriteNight(R, id, name, v)
         if b.dur and b.dur > 0 and (not e.best or b.dur < e.best) then e.best = b.dur end
     end
     table.sort(night.bosses, function(a, b) return (a.t or 0) < (b.t or 0) end)
+    for b, n in pairs(v.bdeaths or {}) do
+        local enc
+        for _, p in ipairs(Deeds.Pulls(v.pulls)) do if p.name == b then enc = p.enc or enc end end
+        local e = RaidBoss(X, enc, b)
+        e.deaths = (e.deaths or 0) + n
+    end
+    night.bdeaths = AddTo(night.bdeaths, v.bdeaths)
     for _, p in ipairs(Deeds.Pulls(v.pulls)) do
         if not p.kill then local e = RaidBoss(X, p.enc, p.name) e.wipes = e.wipes + 1 end
     end
@@ -565,7 +602,7 @@ local function WriteRun(r, R)
         d.raid = true
         WriteNight(R, r.id, r.name, { t = r.t, stop = r.stop, secs = inside, go = r.go, fight = r.fight, kills = r.kills,
             deaths = r.deaths, wipes = r.wipes, coin = coin, goods = items, bosses = r.bosses or {}, pulls = pulls,
-            run = r.kind == "run", roster = r.roster, party = r.party, drops = r.drops })
+            run = r.kind == "run", roster = r.roster, party = r.party, drops = r.drops, bdeaths = r.bdeaths })
     end
     d.first = math.min(d.first or r.t, r.t)
     d.bosses = d.bosses or {}
@@ -579,6 +616,7 @@ local function WriteRun(r, R)
     end
     d.bwipes, d.bfast = d.bwipes or {}, d.bfast or {}
     for b, n in pairs(r.wiped or {}) do d.bwipes[b] = (d.bwipes[b] or 0) + n end
+    d.bdeaths = AddTo(d.bdeaths, r.bdeaths)
     for _, b in ipairs(r.bosses or {}) do
         d.bosses[b.name] = (d.bosses[b.name] or 0) + 1
         if b.dur and b.dur > 0 and (not d.bfast[b.name] or b.dur < d.bfast[b.name]) then d.bfast[b.name] = b.dur end
@@ -607,11 +645,19 @@ local function WriteRun(r, R)
             e.n, e.first, e.last = e.n + 1, math.min(e.first or r.t, r.t), math.max(e.last or 0, r.t)
             d.feats[k] = e
         end
+        if not d.raid and not d.hist then
+            d.hist = {}
+            for i, e in ipairs(d.log) do d.hist[i] = HistLine(e) end
+        end
         d.log[#d.log + 1] = { t = r.t, len = len, clk = CLOCK, door = r.stop - r.t, clear = r.clear, wing = r.wing,
             bosses = names, kills = rk, deaths = rd,
             wipes = r.wipes or not r.journal and 0 or nil, journal = r.journal, gold = gold > 0 and gold or nil, coin = coin > 0 and coin or nil,
             goods = items > 0 and items or nil, party = r.party or {}, drops = r.drops, pulls = pulls,
-            feats = #feats > 0 and feats or nil }
+            feats = #feats > 0 and feats or nil, bdeaths = r.bdeaths and Copy(r.bdeaths) or nil }
+        if d.hist then
+            d.hist[#d.hist + 1] = HistLine(d.log[#d.log])
+            while #d.hist > HIST_KEEP do table.remove(d.hist, 1) end
+        end
         table.sort(d.log, function(a, b) return (a.t or 0) < (b.t or 0) end)
         while #d.log > RUNS_KEEP do table.remove(d.log, 1) end
         if r.clear then d.cleared = true end
@@ -723,13 +769,15 @@ function Deeds.View(R)
             if b.n > 0 then d.bosses[b.name] = b.n end
             if b.wipes > 0 then d.bwipes[b.name] = b.wipes end
             d.bfast[b.name] = b.best
+            if b.deaths then d.bdeaths = d.bdeaths or {} d.bdeaths[b.name] = b.deaths end
         end
         for i, n in ipairs(X.log) do
             local names = {}
             for k, b in ipairs(n.bosses) do names[k] = b.name end
             d.log[i] = { raid = true, open = n.open, clk = CLOCK, t = n.t, len = n.go and math.max(0, n.fight - n.go) or n.len or 0, bosses = names,
                 kills = n.kills, deaths = n.deaths, wipes = n.wipes, gold = n.gold, coin = n.coin, goods = n.goods,
-                party = n.party, roster = n.roster, drops = n.drops, pulls = n.pulls }
+                party = n.party, roster = n.roster, drops = n.drops, pulls = n.pulls,
+                secs = n.secs, stop = n.stop, fell = n.bosses, bdeaths = n.bdeaths }
         end
         V.dg[id] = d
     end
@@ -1574,6 +1622,8 @@ local HANDLERS = {
     PLAYER_DEAD = function()
         if run and not run.out then
             run.deaths = run.deaths + 1
+            local b = run.activePull and run.activePull.name
+            if b then run.bdeaths = AddTo(run.bdeaths, { [b] = 1 }) end
             run.deadOut = true
         end
     end,

@@ -1,5 +1,5 @@
-"""A dungeon page's Loot view. Its rows' tooltips show (3.9.0-test14: none did), and "Your rolls here" (Loot view) stays inside the page's margin (3.9.0-test14: the
-Need bar's "100% won · 1 rolled" ran to the page's edge and "Luckiest win  won on an 80" past it).
+"""A dungeon page's Loot view: its rows' tooltips show (3.9.0-test14: none did), its text stays inside the margin
+and clear of the next word, and a list with more than it shows has a bar of its own (3.10.5).
 Measured at the widths the game draws, with the longest figures a dungeon can hold."""
 import sys, os, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -58,41 +58,33 @@ class DungeonRollsFit(unittest.TestCase):
     def find(self, text):
         return [r for s, r in self.strings() if text in s]
 
-    def test_the_notes_and_the_luckiest_win_end_inside_the_margin(self):
-        x1 = self.w.eval("ns.ChronDungeons.PAGE.hist.x1")
-        notes = self.find("rolled")
-        self.assertEqual(len(notes), 2, "a note beside each bar")
-        for r in notes:
-            self.assertLessEqual(r[2], x1 + 0.5, "a bar's note runs past the margin")
+    def test_nothing_on_the_page_runs_past_the_margin_or_into_the_next_word(self):
+        self.assertEqual(len(self.find(" rolled, won ")), 2, "a note beside each bar")
+        self.assertTrue(self.find("99 to 100"), "the cruellest loss")
+        rows = {}
         for s, r in self.strings():
-            if r[0] > 594 and r[3] > 480:
-                self.assertLessEqual(r[2], x1 + 0.5, f"{s!r} runs past the margin")
+            if r[0] > 594 and r[3] > 200 and len(s) > 1:      # a caption is drawn letter by letter
+                self.assertLessEqual(r[2], 980, f"{s!r} runs past the margin")
+                rows.setdefault(round(r[3]), []).append((r[0], r[2], s))
+        for y, row in rows.items():
+            row.sort()
+            for (_, x1, a), (x0, _, b) in zip(row, row[1:]):
+                self.assertGreaterEqual(x0 - x1, 4, f"{a!r} runs into {b!r}")
 
-    def test_the_luckiest_win_stays_clear_of_the_cruellest_loss(self):
-        # the widest loss, "99 lost to 100", beside a luckiest win of 100
-        cruel = max(self.find(" lost to "), key=lambda r: r[2])
-        row = [r for s, r in self.strings() if abs(r[3] - cruel[3]) < 1 and r[0] > cruel[2]]
-        self.assertTrue(row, "the luckiest win shares the loss's row")
-        self.assertGreaterEqual(min(r[0] for r in row) - cruel[2], 8, "under 8 px between the pair")
-    def test_the_loot_tables_heads_and_columns_stay_apart(self):
-        # test14: the ROLL and YOURS heads touched. Heads 10 px apart; a column's
-        # widest cell ("greed 100", a cut winner's name) 8 px clear of the next
-        self.w.run("""
-            local C, h, fs = ns.ChronDungeons.LOOTCOLS, ns.ChronLedger.Head(UIParent, 10, ns.Book.FADED), ns.Book.Str(UIParent, 'friz', 13, ns.Book.INK)
-            local function span(x, w, al) if al == 'r' then return x - w, x end return x, x + w end
-            S = {}
-            for i, c in ipairs(C) do
-                local l, r = span(c[2], h:Set(c[1], 0, 0, 'l'), c[3])
-                S[i] = { hl = l, hr = r }
-            end
-            ns.Book.Set(fs, 'greed 100') S[3].cl = C[3][2] - ns.Book.Wpx(fs)
-            S[1].cr, S[2].cr = C[1][2] + C[1][4], C[2][2] + C[2][4]
-        """)
-        for i in (1, 2, 3):
-            gap = self.w.eval(f"S[{i + 1}].hl - S[{i}].hr")
-            self.assertGreaterEqual(gap, 10, f"heads {i} and {i + 1} are {gap:.1f} px apart")
-        self.assertGreaterEqual(self.w.eval("ns.ChronDungeons.LOOTCOLS[2][2]") - self.w.eval("S[1].cr"), 10)
-        self.assertGreaterEqual(self.w.eval("S[3].cl") - self.w.eval("S[2].cr"), 8, "a winner's name runs into the widest roll")
+    def test_a_list_with_more_than_it_shows_has_its_own_bar(self):
+        """Joe 2026-12-22: "how do I scroll down": a red bar at the right edge, on the list that overflows only."""
+        won, lost = "ns.ChronDungeons.Frames().rp.lists.won", "ns.ChronDungeons.Frames().rp.lists.lost"
+        self.assertEqual(self.w.eval(won + ".n"), 23)
+        self.assertTrue(self.w.eval(won + ".s.bar:IsShown()"))
+        self.assertFalse(self.w.eval(lost + ".s.bar:IsShown()"), "one row needs no bar")
+        self.assertTrue(self.find("Blade 1"))
+        self.assertFalse(self.find("Hat 9"), "past the fold")
+        for _ in range(12):
+            self.w.run(f"local f = {won}.s.frame f:GetScript('OnMouseWheel')(f, -1)")
+            self.w.advance(0.5)
+        self.assertTrue(self.find("Hat 9"), "the wheel brings the rest up")
+        self.assertTrue(self.find("Crown"), "and moves no other list")
+
 
 # The client's GameTooltip as far as these tips need it: hiding it drops its
 # owner; with no owner, lines and Show do nothing; SetHyperlink fills it from
@@ -125,42 +117,48 @@ class DungeonItemTips(unittest.TestCase):
         B.open_book(self.w, "dungeons")
         self.w.run("ns.ChronDungeons.Open(289) ns.ChronDungeons.Topic('loot') ns.Chron.Render()")
 
-    def hover_row(self, k):
-        """Hover the Loot table's k-th row; the tooltip's lines, or None if it didn't show."""
+    def tip_of(self, first):
+        """The tooltip whose first line has this in it, of everything on the page that takes the mouse; or None."""
         self.w.run("""
             local function vis(o) while o do if o.__shown == false then return false end o = o.__parent end return true end
-            HOT = nil
+            H_L = nil
             local function walk(o)
                 for _, c in ipairs(o.__children or {}) do
-                    if c.__kind == "FontString" and c.__text == "Hat 1" and vis(c) then
-                        local n = 0     -- the table's shown hot areas, row by row
-                        for _, h in ipairs(o.__children) do
-                            if h.__kind == "Button" and vis(h) then n = n + 1 if n == """ + str(k) + """ then HOT = HOT or h end end
-                        end
+                    local on = c.GetScript and c:GetScript('OnEnter')
+                    if on and vis(c) and not H_L then
+                        GameTooltip:Hide() on(c)
+                        if GameTooltip:IsShown() and GameTooltip.L[1]:find('%s') then H_L = GameTooltip.L end
                     end
                     walk(c)
                 end
             end
-            walk(WarpathChronicle)""")
-        self.assertIsNotNone(self.w.eval("HOT"), f"no row {k}")
-        self.w.run("HOT:GetScript('OnEnter')(HOT)")
-        if not self.w.eval("GameTooltip:IsShown()"):
-            return None
-        n = self.w.eval("#GameTooltip.L")
-        return [self.w.eval(f"GameTooltip.L[{i}]") for i in range(1, n + 1)]
+            walk(WarpathChronicle)""" % first)
+        n = self.w.eval("H_L and #H_L")
+        return n and [self.w.eval(f"H_L[{i}]") for i in range(1, n + 1)]
 
     def test_an_item_shows_the_games_tooltip_then_everyones_rolls(self):
-        lines = self.hover_row(1)
+        lines = self.tip_of("ITEM 13566")
         self.assertIsNotNone(lines, "no tooltip on the item's row")
-        self.assertEqual(lines[0], "ITEM 133441")
-        self.assertTrue(any("Lethality" in l and "Greed 100" in l and "Won" in l for l in lines), lines)
+        self.assertTrue(any("Lethality" in l and "Need 100" in l and "Won" in l for l in lines), lines)
 
     def test_an_item_the_game_cant_show_still_gets_its_name_and_rolls(self):
-        self.w.run("local set = GameTooltip.SetHyperlink function GameTooltip:SetHyperlink(h) self:Hide() end")
-        lines = self.hover_row(2)
+        self.w.run("function GameTooltip:SetHyperlink(h) self:Hide() end")
+        lines = self.tip_of("^Blade %d")
         self.assertIsNotNone(lines, "a failed item lookup took the whole tooltip with it")
-        self.assertEqual(lines[0], "Hat 2")
-        self.assertTrue(any("Lethality" in l and "Greed 100" in l and "Won" in l for l in lines), lines)
+        self.assertTrue(any("Lethality" in l and "Need 100" in l and "Won" in l for l in lines), lines)
+
+    def test_a_bosss_row_shows_its_drops_and_who_won_them(self):
+        """Joe 2026-12-22: "tooltip over that should show who won and other roll stuff", wherever drops are shown."""
+        self.w.run("""for _, d in ipairs(ns.gdb.dgChars[ns.myFull or ns.myName].dg[289].log[1].drops) do d.boss = 'Rattlegore' end
+            ns.gdb.dgChars[ns.myFull or ns.myName].dg[289].log[1].bosses = { 'Rattlegore' }
+            ns.gdb.dgChars[ns.myFull or ns.myName].dg[289].bosses = { Rattlegore = 1 }""")
+        for topic in ("bosses", "runs"):
+            self.w.run(f"ns.ChronDungeons.Open(289) ns.ChronDungeons.Topic('{topic}') ns.Chron.Render()")
+            lines = self.tip_of("^Rattlegore")
+            self.assertIsNotNone(lines, topic)
+            self.assertTrue(any("Crown" in l and "Goonie" in l and "need 100" in l for l in lines), (topic, lines))
+            self.assertTrue(any("you 99" in l for l in lines), (topic, "your own losing roll", lines))
+            self.assertTrue(any(l.startswith("and ") for l in lines), (topic, "a long list says how many more", lines))
 
 
 if __name__ == "__main__":

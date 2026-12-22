@@ -28,6 +28,9 @@ In a test build. Not released.
 When they come up in normal play; none blocks a release.
 
 **3.10.5**
+- The dungeons and raids journal on Lethality: does all the text fit, do the lists scroll by wheel and bar, and do the new plates and emblems load after a /reload (a full restart if they're blank)?
+- After the next dungeon: the run is on top of the Run history, and a death on a boss is in the Bosses tab's Deaths column.
+- After the next raid night: Hyjal's Nights tab has two rows, and each opens its own night.
 - First login of each character with the Dungeon Journal on: one chat line with how many runs were added (57 for Lethality, 14 for Derelect), Dec 17's Scholomance among them, and no mugs or firsts for them.
 - A raid night with a break of over 30 minutes: one night on its page, with everyone in the hover's count.
 - Leave a dungeon with a boss down and no end boss: the run is in the Dungeons tab straight away.

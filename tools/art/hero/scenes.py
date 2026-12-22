@@ -283,12 +283,14 @@ def scholomance(seed=3, k=3.0):
 SCENES = {"stratholme": stratholme, "brd": brd, "scholomance": scholomance}
 def _more():
     from scenes2 import SCENES2
-    SCENES.update(SCENES2)
+    from scenes3 import RAIDS
+    SCENES.update(SCENES2); SCENES.update(RAIDS)
 
 # atlas order (never reorder: Lua indexes cells by this list); FOCUS shifts the square crop (units)
 ORDER = ["scholomance", "stratholme", "brd", "diremaul", "deadmines", "zulfarrak", "wailing", "shadowfang", "ragefire", "blackfathom",
          "stockade", "gnomeregan", "kraul", "scarlet", "downs", "uldaman", "maraudon", "sunken", "lbrs",
-         "dalaran", "forever", "thanes", "lordaeron", "excavation", "kroldok", "alcaz", "blackmaw", "shaper", "drowned"]
+         "dalaran", "forever", "thanes", "lordaeron", "excavation", "kroldok", "alcaz", "blackmaw", "shaper", "drowned",
+         "hyjal", "barrow", "onyxia", "core", "blackwing", "zulgurub", "ruins", "temple", "naxxramas"]     # the raids (scenes3.py)
 FOCUS = {}
 # per-scene square crop (centre x, centre y, side) in units, so the subject fills the roundel
 CROP = {"stockade": (300, 262, 316), "blackfathom": (300, 250, 330), "sunken": (300, 250, 320), "drowned": (300, 250, 330),

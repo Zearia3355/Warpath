@@ -66,10 +66,28 @@ Dungeon run fixes
 Raids
 - Raids have their own record: one entry a night, however many breaks
   you take, with everyone who was there and your progress boss by boss.
-- Raids no longer count in your dungeon totals. They keep their place in
-  the list until they get pages of their own.
+- Raids no longer count in your dungeon totals.
 - Raid nights already recorded are carried over: three "runs" of one
   evening become one night, without a false fastest time.
+
+The dungeons and raids journal
+- Raids have a tab beside the dungeons: a card for each of the nine,
+  and a record of their own with your latest nights and best kills.
+- Each raid has a page: every night in a list, click one to see who
+  came, each boss in order, the wipes before it and what it dropped.
+  Tabs for bosses, loot and raiders cover all your nights.
+- The Record is laid out in columns, with its totals in a panel on top.
+- New: a run history, every run by month, with its time, bosses,
+  deaths and gold. A month folds when you click it. From now on every
+  run stays in it; before, only the last ten of a dungeon were kept.
+- A dungeon's page shows its last six runs boss by boss, and its feats
+  in one row. Its tabs are now runs, bosses, loot and party.
+- Hover a boss, or an item, wherever loot is listed: what dropped, who
+  won it, and what everyone rolled.
+- A list with more than fits has a red bar at its right edge. Turn the
+  mouse wheel over the list, or drag the bar.
+- Your deaths are put down to the boss you were fighting.
+- Nine new raid plates and emblems, drawn for the book.
 
 Guildmates' dungeon records
 - A character with no runs yet now asks guildmates for theirs.

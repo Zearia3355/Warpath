@@ -84,8 +84,10 @@ ChronWarpath.lua
 ChronBattle.lua
 ChronBattleAB.lua
 BattleReplay.lua
+BookPen.lua
 ChronDungeons.lua
 ChronDungeonPage.lua
+ChronRaids.lua
 HudBattle.lua
 ChronShared.lua
 Options.lua
