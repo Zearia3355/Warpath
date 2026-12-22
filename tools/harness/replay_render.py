@@ -90,12 +90,17 @@ def boot(night, start):
     return w, typ
 
 
+BEFORE = []     # Lua run before the replay starts
+
+
 def play(w, stay=None, mapid=None):
+    for code in BEFORE:
+        w.run(code)
     if mapid:
         w.H.mapShown = mapid
     w.run(f"""local src = ns.ReplayPlan.FromCampaign(NIGHT)
         local S = ns.ReplayPlan.Build(src, {stay or 'nil'})
-        ns.Replay.Play({{ src = src, S = S, stay = {stay or 'nil'} }})""")
+        ns.Replay.Play({{ src = src, S = S, stay = {stay or 'nil'}, c = NIGHT }})""")
 
 
 def moment_u(w, at):
@@ -466,6 +471,7 @@ def main():
     ap.add_argument("--no-mock", action="store_true")
     ap.add_argument("--seam", choices=["start", "end"], help="the first or last frame beside the game's map")
     ap.add_argument("--from-map", type=int, help="the map open when it starts (default: the stay zone, or 1415)")
+    ap.add_argument("--saved", action="store_true", help="the campaign is one of the favorites")
     ap.add_argument("--out")
     o = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
@@ -477,6 +483,8 @@ def main():
         img.save(dest)
         print(dest, "| stand-ins:", ", ".join(sorted(p.standins)))
         return
+    if o.saved:
+        BEFORE.append("NIGHT.fav = 1")
     todo = MOMENTS if o.moments else [o.at or "first-blood"]
     for at in todo:
         try:

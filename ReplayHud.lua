@@ -205,6 +205,7 @@ function H.Build(stage, L)
     local wordFrames = Layer(28)
     V.words = Pool(wordFrames, "word")
     V.words.make = NewWord
+    V.saveLayer = wordFrames
     V.measure = wordFrames:CreateFontString(nil, "OVERLAY")
     V.measure:SetFont(FRIZ, 14, "THICKOUTLINE")
     V.measure:SetAlpha(0)
@@ -1174,6 +1175,56 @@ local function Roll(S, u, f, fx)
     if more > 0 then Say(("and %d more"):format(more), x + 12, y + 44 + n * 23 + 2, 14, "#d9c79d", 1, 1, "l") end
 end
 
+-- Under the totals (3.10.5; Joe, 2026-12-22): the game's button saves the
+-- campaign to your favorites, and gives way to words that say it's there.
+-- Nothing on a friend's campaign, or on the last hours.
+local SAVE = { w = 168, h = 26, at = 1.6 }
+local function SaveTip(self)
+    self.over = true
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine("Save to favorites", 1, 0.82, 0)
+    GameTooltip:AddLine("Keeps this campaign for good, and lists it under Favorites in your Chronicle.", 1, 1, 1, true)
+    GameTooltip:Show()
+end
+local function SaveLeft(self)
+    if self.over then GameTooltip:Hide() end
+    self.over = false
+end
+function H.SaveHeld() return V.save and V.save:IsShown() and V.save.over or false end
+
+local function Save(a, y)
+    local c, b = ns.Replay.camp, V.save
+    if not c or a < SAVE.at then
+        if b then b:Hide() end
+        return
+    end
+    if c.fav then
+        if b then b:Hide() end
+        local mine = V.saved == c
+        Slam(mine and "Saved to your favorites" or "One of your favorites", W / 2, y, 20, "#ffd100",
+            mine and GetTime() - V.savedAt or a - SAVE.at, 1e9, nil, "THICKOUTLINE")
+        return
+    end
+    if not b then
+        b = CreateFrame("Button", nil, V.saveLayer, "UIPanelButtonTemplate")
+        b:SetText("Save to favorites")
+        b:SetScript("OnEnter", SaveTip)
+        b:SetScript("OnLeave", SaveLeft)
+        b:SetScript("OnHide", SaveLeft)
+        b:SetScript("OnClick", function()
+            local camp = ns.Replay.camp
+            if not camp then return end
+            ns.Campaign.SetFavorite(camp, true)
+            V.saved, V.savedAt = camp, GetTime()
+            ns.Replay.idle = 0
+            ns.Replay.PlayKit(877, 0.8)
+        end)
+        V.save = b
+    end
+    Place(b, W / 2 - SAVE.w / 2, y - SAVE.h / 2, SAVE.w, SAVE.h)
+    b:SetAlpha(Ease((a - SAVE.at) * 4))
+end
+
 -- The end: the totals, the best streak, the top rival, the whole roll.
 local function End(S, a, SH)
     -- 3.10 short ending: the day's route shows through as the camera pulls
@@ -1182,7 +1233,7 @@ local function End(S, a, SH)
     local L = S.ev[#S.ev]
     local title = S.stay and (Name(S.stay) .. ", " .. S.src.day) or S.src.title
     Slam(title, W / 2, SH / 2 - 50, 36, "#ffd100", a - 0.15, 99, MORPH)
-    if not L then return end
+    if not L then return Save(a, SH / 2 + 14) end
     Slam(L.k .. " slain", W / 2 - 130, SH / 2 + 14, 42, "#ffd100", a - 0.45, 99)
     Slam(L.d .. " fallen", W / 2 + 130, SH / 2 + 14, 42, "#ff6a5c", a - 0.65, 99)
     local rival
@@ -1211,6 +1262,7 @@ local function End(S, a, SH)
     local lines = { table.concat(s, DOT, 1, min(6, #s)), #s > 6 and table.concat(s, DOT, 7, #s) or "" }
     if #all > 12 then lines[2] = lines[2] .. DOT .. ("and %d more"):format(#all - 12) end
     for i, text in ipairs(lines) do Slam(text, W / 2, SH / 2 + 112 + (i - 1) * 28, 17, "#d9c79d", a - 1.2, 99, nil, "THICKOUTLINE") end
+    Save(a, SH / 2 + 112 + (#s > 6 and 2 or #s > 0 and 1 or 0) * 28 + 12)
 end
 
 ---------------------------------------------------------------------------
@@ -1275,7 +1327,7 @@ function H.Frame(S, u, o, f, stay, show)
     Roll(S, u, f, fx)
     V.pool = V.words
     local a = u - S.over
-    if a > 0 then End(S, a, SH) end
+    if a > 0 then End(S, a, SH) elseif V.save then V.save:Hide() end
     -- flashes: 1-frame dark beat on big impacts, warm kill/death flash, jump light, end dark
     local fr, fg, fb, fa = 0, 0, 0, 0
     if fx and e0 then
@@ -1307,6 +1359,7 @@ function H.Clear()
         if p then p.n = 0 Done(p) end
     end
     if V.stats then V.stats:Hide() V.roll:Hide() V.bosses:Hide() end
+    if V.save then V.save:Hide() end
     ns.ReplayInside.Hide()
     for _, t in ipairs(V.toasts or {}) do t:Hide() end
     for _, b in ipairs(V.pileBtns or {}) do b:Hide() end

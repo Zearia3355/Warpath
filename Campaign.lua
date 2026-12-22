@@ -108,6 +108,14 @@ function Campaign.FavoriteAt(t)
     end
 end
 
+-- One of your own campaigns, not a friend's or the sample.
+function Campaign.Mine(c)
+    if not c then return false end
+    if c == db.campaign then return true end
+    for _, o in ipairs(db.campaigns) do if o == c then return true end end
+    return false
+end
+
 -- Newest first.
 function Campaign.Favorites()
     local out = {}

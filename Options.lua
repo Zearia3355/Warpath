@@ -278,6 +278,7 @@ local NEW_IN = {
     "A streak heats your trail from crimson to gold.",
     "## Favorite campaigns",
     "Click the ribbon at the top of a campaign to make it a favorite.",
+    "Or save it from the end of its replay.",
     "Favorites have their own tab, and are kept for good.",
     "## This book",
     "The mouse-over is quicker, smoother and the same on every page.",
