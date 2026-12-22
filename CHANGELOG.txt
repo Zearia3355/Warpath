@@ -57,8 +57,8 @@ Dungeon run fixes
 - Every run keeps its boss pulls: when, how long, and kill or wipe.
 - Fastest is now your fastest full clear. Each wing of a dungeon run by
   wing has its own time, and Blackrock Depths and Maraudon time the
-  Emperor and Princess runs. Bosses you have to summon aren't needed.
-  Hover a dungeon for its times, or a run to see what it left alive.
+  Emperor and Princess runs. Rare bosses and ones you have to summon
+  aren't needed. Hover a dungeon for its times, or a run to see what it left alive.
 - If you use the Forever Dungeon Journal addon, the dungeon runs it saw
   before Warpath did are added to your record, once a character, and
   marked as coming from it. Its own data isn't touched.
