@@ -129,6 +129,7 @@ function Pen:Pic(file, x0, y0, x1, y1, tc, o)
     t:SetTexture(file)
     if tc then t:SetTexCoord(tc[1], tc[2], tc[3], tc[4]) else t:SetTexCoord(0, 1, 0, 1) end
     t:SetBlendMode("BLEND")
+    t:SetVertexColor(1, 1, 1, 1)
     t:SetAlpha(o and o.a or 1)
     Book.Box(t, x0, y0, x1, y1, self.rel, self.ox, self.oy)
     t.bart = o and o.art or nil
@@ -203,6 +204,32 @@ function Pen:Money(copper, x, y, px, al)
         self:Disc(COIN[e[2]][2], 1, x + r, y - px * 0.3, r - 1, 4)
         x = x + r * 2 + 4
     end
+end
+
+---------------------------------------------------------------- charts, as the battlegrounds' are engraved (ChronBattleAB.lua)
+
+-- An engraved box: a hatched column in its outline; cross: hatched both ways.
+function Pen:Engr(x0, y0, x1, y1, col, cross)
+    local e = self:Take("engr", function() return BG.Engr(self.parent, 1) end, BG.EngrHide)
+    BG.EngrSet(e, x0, y0, x1, y1, col, cross)
+end
+function Pen:Dash(x0, x1, y, col, a)
+    local t = self:Take("dash", function() return BG.Dash(self.parent) end, Away)
+    BG.DashSet(t, x0, x1, math.floor(y), col, a)
+end
+-- An ink line from one point to another.
+local atan2 = math.atan2 or math.atan
+function Pen:Stroke(xa, ya, xb, yb, w)
+    local t = self:Take("stroke", function() return Book.Solid(self.parent, "ARTWORK", INK, 0.95, 6) end, Away)
+    local dx, dy = xb - xa, yb - ya
+    local len, mx, my = math.sqrt(dx * dx + dy * dy), (xa + xb) / 2, (ya + yb) / 2
+    Book.Box(t, mx - len / 2 - 0.5, my - w / 2, mx + len / 2 + 0.5, my + w / 2, self.rel, self.ox, self.oy)
+    t:SetRotation(atan2(-dy, dx))
+    t:Show()
+end
+function Pen:Dot(x, y, r, col)
+    local t = self:Pic(Book.ART .. "hatch-dot", x - r, y - r, x + r, y + r, nil, { sub = 7 })
+    t:SetVertexColor(col[1] / 255, col[2] / 255, col[3] / 255, 1)
 end
 
 ---------------------------------------------------------------- stock and hovers

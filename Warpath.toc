@@ -89,6 +89,7 @@ BattleReplay.lua
 BookPen.lua
 ChronDungeons.lua
 ChronDungeonPage.lua
+ChronDungeonGraph.lua
 ChronRaids.lua
 HudBattle.lua
 ChronShared.lua

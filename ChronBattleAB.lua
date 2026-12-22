@@ -835,7 +835,7 @@ local function DashSet(t, x0, x1, y, col, a)
 end
 local function Tint(t, col, a) Rgb(t, col, a) end
 local function ResCol(res) return res == "won" and BG.GOOD or res == "lost" and BG.BAD or FADED end
-BG.Engr, BG.EngrSet, BG.EngrHide = Engr, EngrSet, EngrHide
+BG.Engr, BG.EngrSet, BG.EngrHide, BG.Dash, BG.DashSet = Engr, EngrSet, EngrHide, Dash, DashSet
 
 -- An engraved column chart over x0..x1 (cols: { parts = { {v, col}, ... },
 -- has, day?, trend? }). (3.10 A+C) The trend is C's ink line drawn over the
@@ -852,6 +852,7 @@ local LINE_HATCH, HATCH_A, HATCH_GAP = true, 0.2, 3
 -- (Art/book/chart-kind.tga, white on clear, tinted: tools/art/chart_kind.py;
 -- left cell the bars glyph, right cell the line glyph)
 local KIND_ART = "Interface\\AddOns\\Warpath\\Art\\book\\chart-kind"
+BG.KIND_ART, BG.HATCH = KIND_ART, HATCH
 local CHIP = { w = 18, h = 16, clear = 8 }
 local function Engraved(R)
     local c = { sub = LG.Sub(R), r1 = Solid(R, SEPIA, 0.9, 5), r2 = Solid(R, SEPIA, 0.55, 5), boxes = {}, ticks = {}, segs = {}, halos = {}, dots = {}, hat = {}, avgD = Dash(R),
