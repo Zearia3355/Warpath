@@ -14562,13 +14562,13 @@ class BookMotion(unittest.TestCase):
         self.assertEqual(self.wow.eval("ns.Book.Motion.Count()"), 0, "the lift is at once")
         self.assertAlmostEqual(rest - self.wow.eval(f"{C}.card.rect[1]"), 4, places=3, msg="and whole")
 
-    def test_closing_mid_fade_ends_everything_and_reopening_fades_in(self):
+    def test_closing_ends_everything_and_the_book_opens_without_a_fade(self):
         self.wow.run("ns.Chron.book:Hide()")
         self.assertEqual(self.wow.eval("ns.Book.Motion.Count()"), 0)
         self.wow.run("ns.Chronicle.Open(false, 'ledger')")
-        self.assertLess(self.wow.eval("ns.Chron.book:GetAlpha()"), 0.5)
-        self.step(0.2)
+        # 3.10.6 (Joe, 2026-12-22): simply there
         self.assertEqual(self.wow.eval("ns.Chron.book:GetAlpha()"), 1)
+        self.assertEqual(self.wow.eval("ns.Book.Motion.Count()"), 0)
 
 
 class TopTabsOpenFirstPage(unittest.TestCase):

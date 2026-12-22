@@ -309,7 +309,7 @@ local NEW_IN = {
     "A grey tab says why it's grey.",
     "## Replays",
     "Battleground replays: a calmer camera, with every base in view.",
-    "A campaign's map grows into its replay, and the book comes back to the same page.",
+    "A campaign's replay hands you back to the page you left.",
   } },
 }
 
