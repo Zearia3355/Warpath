@@ -10,7 +10,7 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 All of it is on local `main`, not pushed: mugs, dungeon runs and raids, the journal, the replays (dungeons, raids, battlegrounds, narration), the Arathi overlay, favorites. **Waiting on Joe's go** to push, tag and publish.
 - Left in the replays, for later: the same treatment for Krol'dok Stronghold, Blackmaw Hold, Shaper's Terrace and the Drowned City, whose paintings the game can draw (they keep the card, as does Alcaz Prison, which has none).
 - The approved motion previews are `tools/out/design/replay/*.html`, on Joe's PC only.
-- Battleground replays are in, approved as built: how the sounds sit together is still to be judged in game.
+- Battleground replays: a calmer camera, on branch `replay-battlegrounds`, for the release after 3.10.5 (Joe, who has played them: the rest works).
 
 ## Investigation: guildmates' kills don't reach Joe inside battlegrounds
 Joe, 2026-11-24: find the cause before designing a fix.
@@ -31,7 +31,6 @@ When they come up in normal play; none blocks a release.
 - Who Rolled What: drag it and resize it; it should stay under the mouse and where you leave it.
 - Dungeon and raid replays: the faces drawn from models, the top-down floors, whether the Barrow Deeps opens on the right painting, and wipes and fight lengths from a run made on this version.
 - What a replay says between the fights: is there time to read it, does it stay clear of you and the fights, and does the text fit? And a teleport or hearthstone: the streak of light, and the crest where you land.
-- Battleground replays, from the Battlegrounds tab and inside a campaign: how the gates, horn, flags and victory sound together; the two banners load after a /reload (a full restart if they're blank); names over flags, the result band and the team lists fit; a match played since test17 names who took each flag.
 - "Save to favorites" at the end of a replay (the ribbon and the Favorites tab are confirmed).
 - First login of each character with the Dungeon Journal on: one chat line with how many runs were added (57 for Lethality, 14 for Derelect), Dec 17's Scholomance among them, and no mugs or firsts for them.
 - A raid night with a break of over 30 minutes: one night on its page, with everyone in the hover's count.
