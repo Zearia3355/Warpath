@@ -80,11 +80,13 @@ MAP = [
     (r"^HudBattle\.lua$", "BattleHUD Battlegrounds", "", []),
     (r"^(Replay|ReplayDraw|ReplayHud|ReplayPlan|ReplayPlaces|ReplayInside|ReplayVoice|BattleFilm)\.lua$|^Art/replay/", "Boot", "",
      ["test_replay.py", "test_replay_plan.py", "test_replay_deeds.py", "test_replay_voice.py", "mutate_replay.py", "mutate_replay_plan.py"]),
-    (r"^Hud\.lua$|^Linger\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour " + MAPS, "", []),
+    (r"^Hud\.lua$|^Linger\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour " + MAPS, "", ["test_screen.py"]),
     (r"^HudBoxes\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour", "", ["test_mugs.py", "test_hud_revamp.py"]),
     (r"^(HudInstance|HudRolls)\.lua$", "Boot HudBoxes", "", ["test_hud_revamp.py"]),
     # 3.10.2: the war table tour
-    (r"^Tour\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour", "", ["test_mugs.py"]),
+    (r"^Tour\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour", "", ["test_mugs.py", "test_screen.py"]),
+    # 3.10.6: how much stays on screen, the setup card, the realm's kind
+    (r"^Screen\.lua$", "Boot HudBoxes WarTableTour " + SETTINGS, "", ["test_screen.py"]),
     # 3.9.0: the Dungeons tab and its lore, Deeds and its sharing, the Atlas and My Travels
     (r"^(ChronDungeons|ChronDungeonPage|ChronDungeonGraph|ChronRaids|BookPen|DungeonLore)\.lua$", "BookTabs BookSafe LedgerTravels", "dungeons",
      ["test_dungeon_list.py", "test_dungeon_hero.py", "test_dungeon_lore.py", "test_dgshare.py", "test_dungeon_loot.py", "test_deeds.py", "test_hud_revamp.py"]),
@@ -96,7 +98,7 @@ MAP = [
     # 3.10: the silent life recorder and its probe (no page, no chat, nothing sent)
     (r"^(Life|LifeProbe)\.lua$", "Boot", "", ["test_life.py"]),
     # 3.10: raise a mug (the gesture, its moments and its transport)
-    (r"^(Mugs|Gesture)\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour", "", ["test_mugs.py", "test_chat_patterns.py"]),
+    (r"^(Mugs|Gesture)\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour", "", ["test_mugs.py", "test_chat_patterns.py", "test_screen.py"]),
     # raid probe build only: what a raid lets an addon read
     (r"^(glow\.tga|Art/)", "ArtTextures", "", []),
 ]
