@@ -303,6 +303,19 @@ cards["control"] = (Card(gold=False).text("(nothing: a grey tab never answers)",
     Card([("Guild", (150, 150, 150), 14)]).text("Your guildmates' battles.", GREY).text("Turn on sharing with the guild in Settings.", DEATH),
     Card([("Sort by bosses", WHITE, 14)]).text("The most first. Click again to turn it round.", GREY)])
 
+# the battleground tab's own: a base (its Tally row's figures) and a match (its stored record, Dec 18)
+FIELD = ("fields", (0, 0, 128, 128), None)
+WON = (30, 255, 0)
+base = Card([("Farm", WHITE, 14), ("Arathi Basin", WHITE, 12)], FIELD).rule()
+base.fig("Your time there", "57m", GOLD).bar("Share of your time", .44, "44%").bar("Won when held", .80, "80% of 5").rule()
+base.fig("Taken by you", "once").fig("Saved by you", "never").fig("You fell here", "7 times", DEATH)
+g = F["match"]
+spot = max(g["place"].items(), key=lambda e: e[1]["secs"])
+match = Card([("Arathi Basin", WHITE, 14), (day(g["at"]) + ", " + clock(g["at"]), WHITE, 12), ("Won, {:,} to {:,}".format(*g["score"]), WON, 12)], FIELD).rule()
+match.fig("Honor", str(g["honor"]), GOLD).fig("Honor kills", str(g["hk"])).fig("Most time at", "%s, %s" % ({"FA": "Farm"}[spot[0]], fine(spot[1]["secs"])))
+match.fig("You fell", "twice at the Farm, once on the road", DEATH).fig("Laurel", "Runaway", (0, 112, 221)).hint("Click to read the match")
+cards["bg"] = (Card(gold=False).text("(nothing)", FAINT), [base, match])
+
 if __name__ == "__main__":
     for k, (a, bs) in cards.items():
         a = a if isinstance(a, list) else [a]

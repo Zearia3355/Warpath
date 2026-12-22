@@ -69,26 +69,49 @@ HAVE = [
     ("Raids", "Cards, nights, bosses, loot, raiders", "Priestess of the Eclipse / 3:05 / Eventide Blade: Wolf, need 80 / Jim 64 / 9 greeded, 8 passed", "Place, Outing, Loot, Person", "Cards repeat the page. A greed-only item lists up to 18 raiders."),
     ("Map legend", "All seven marks", "A kill / An enemy player you killed. Hover it on the map to see who.", "Control", "Plain edge only. The words are good."),
 ]
-MISSING = [
-    ("Grey Guild, Allies and Everyone tabs", "Why it is grey and what to turn on. Those lines are already written, but a grey tab ignores the mouse, so nobody has ever seen them.", "Control"),
-    ("All 24 medals on the battleground laurels page", "The same tooltip the summary page's laurels already have.", "Honor"),
-    ("Battleground match rows", "Score, length, your killing blows and deaths, laurels earned.", "Outing"),
-    ("Companions and raiders", "Runs or nights together, last one, guild. Today only a class.", "Person"),
-    ("Gear you put on, in Campaigns", "The full item tooltip. Today the row only repeats the item's name.", "Loot"),
-    ("Item names on a raid night", "The full item tooltip on each name. Today they all open the boss's list of drops, so you can't see an item's stats there.", "Loot"),
-    ("Grudge rows", "The whole row should answer, not just the name.", "Person"),
-    ("Dungeon and raid totals", "Who contributed how much. The dungeons thread has built this one.", "Figure"),
-    ("Text cut with \u201c\u2026\u201d (Smallest prey, some guild names)", "The whole line.", "Person"),
+SECTIONS = [
+    ("Every section", "The tabs along the bottom of the book.", [
+        ("Grey Guild, Allies and Everyone tabs", "Why it is grey and what to turn on. The battleground pages already have that text written, but a grey tab ignores the mouse, so it never shows.", "Control", 1)]),
+    ("Battlegrounds", "The biggest gap. Outside the laurels on the summary and the queue times, almost nothing here answers the mouse.", [
+        ("The five bases", "On the basin map, in the Bases table and in both sets of bars: your time there, share, win rate when held, taken, saved, times you fell.", "Place", 1),
+        ("Match rows", "Honor, where you spent the match, where you fell, laurels earned.", "Outing", 1),
+        ("The 24 medals on the laurels page, and the matches listed for each", "The laurel tooltip the summary already has. The matches get the match tooltip.", "Honor, Outing", 1),
+        ("The match by match charts", "The match behind each point. The dungeon charts already do this.", "Outing", 1),
+        ("Win rate conditions", "What \u201cBy day\u201d or \u201cYour first match of a sitting\u201d counts, and your rate in those so far.", "Figure", 1),
+        ("Your best matches", "The whole match behind the best damage, healing or killing blows.", "Outing", 0),
+        ("The record's totals", "Average a match and your best.", "Figure", 0),
+        ("Week, length, hour and weekday bars", "Matches, wins and win rate in that bar.", "Figure", 0),
+        ("The reputation bar", "Reputation still to go, and what a match earns you.", "Figure", 0)]),
+    ("Dungeons", "Best covered of all, but some of what it says is thin.", [
+        ("The figures on a dungeon's two banners", "Which run was fastest and slowest, and what \u201cFlawless\u201d means. The dungeons thread is already adding who contributed.", "Figure", 1),
+        ("Companions, and Party rows", "Runs together and the last one, on the whole row. Today only the name answers, with a class.", "Person", 1),
+        ("Dungeon and raid totals", "Who contributed how much. The dungeons thread has built this one.", "Figure", 1),
+        ("Boss rows with no drops", "Wipes and deaths there, where they were recorded. Today they repeat the kill count.", "Figure", 0),
+        ("Need and Greed bars", "Rolls, wins, average and best.", "Figure", 0),
+        ("Who beat you most", "The items you lost to them.", "Person", 0)]),
+    ("Raids", "Loot and bosses are covered. The rest is not.", [
+        ("Item names on a raid night", "The full item tooltip on each name. Today they all open the boss's list of drops, so you can't see an item's stats there.", "Loot", 1),
+        ("Raider rows", "Nights together, the last one, guild.", "Person", 1),
+        ("The figures on a raid's two banners", "How fighting time differs from time inside, and which nights they came from.", "Figure", 1),
+        ("Best and worst", "The night of the fastest, longest and hardest kill. Only \u201cCruellest loss\u201d answers today.", "Outing", 0)]),
+    ("Campaigns", "Names and kills are covered.", [
+        ("Gear you put on", "The full item tooltip. Today the row only repeats the item's name.", "Loot", 1),
+        ("Dungeon and battleground rows", "The run or match tooltip. Today they repeat the row.", "Outing", 1),
+        ("Marks on the campaign map", "Who fell there, and when.", "Place", 1),
+        ("The Reckoning", "Kills by class, when the best streak was, coin and vendor value apart.", "Figure", 0)]),
+    ("Grudges", "Only names answer.", [
+        ("The whole grudge row", "Same tooltip as the name.", "Person", 1),
+        ("Encounters", "Where it happened. The page shows only a time.", "Outing", 1),
+        ("Blood owed and Avenged", "How the score is counted.", "Figure", 0)]),
+    ("Ledger", "Rows are covered. Most bars and the map are not.", [
+        ("Zones on the My Lands and Travels map", "The zone tooltip that the list beside the map has.", "Place", 1),
+        ("Text cut with \u201c\u2026\u201d (Smallest prey, some guild names)", "The whole line.", "Person", 1),
+        ("Class bars", "Slain, slain by, and share of all your kills.", "Figure", 0),
+        ("Level, race and guild bars under Who They Were", "Which foes are in that bar.", "Figure", 0),
+        ("Weekdays under The Hours", "Kills that day, share, and its busiest hour.", "Figure", 0)]),
 ]
-ADD = [
-    ("Class bars in the Ledger", "Slain, slain by, and share of all your kills.", "Figure"),
-    ("Weekdays under The Hours", "Kills that day, share, and its busiest hour.", "Figure"),
-    ("Need and Greed bars", "Rolls, wins, average and best.", "Figure"),
-    ("Battleground charts and weekly bars", "The match or week behind the bar.", "Outing"),
-    ("The Fields cards", "Matches, share won, last played.", "Place"),
-    ("The Reckoning figures in Campaigns", "Who and where the number comes from.", "Figure"),
-    ("Kill and death marks on the campaign map", "Who, where and when.", "Person"),
-]
+
+
 RULES = [
     ("One order", "Emblem and name, what it is, a gold line, figures, a gold line, the detail, then the click hint. Always in that order."),
     ("One look", "The dark box, gold edge and gold line you picked on December 18, on every tooltip in the book. No plain edges."),
@@ -140,7 +163,7 @@ figcaption{color:var(--soft);margin-bottom:8px;font-weight:700}figcaption.new{co
 .rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px 32px}.rules b{color:var(--gold);font-size:18px}.rules p{margin:2px 0}
 .scroll{overflow-x:auto;margin-top:14px}table{border-collapse:collapse;width:100%;min-width:640px;font-size:16px}
 th{text-align:left;color:var(--soft);font-weight:700;border-bottom:1px solid var(--line);padding:6px 14px 6px 0}td{vertical-align:top;border-bottom:1px solid var(--line);padding:9px 14px 9px 0}
-td:first-child{font-weight:700;min-width:130px}
+td:first-child{font-weight:700;min-width:130px}.must{color:var(--gold);font-weight:700}.nice{color:var(--soft)}
 details{border-bottom:1px solid var(--line)}summary{cursor:pointer;padding:9px 0;font-weight:700}summary span{color:var(--soft);font-weight:400;margin-left:6px}summary:focus-visible{outline:2px solid var(--gold)}
 .words{list-style:none;margin:0 0 16px;padding:0;columns:3 270px;column-gap:16px}.words li{break-inside:avoid;background:var(--panel);border:1px solid #8a7430;border-radius:3px;padding:7px 10px;margin:0 0 10px;font-size:14px;line-height:1.35;overflow-wrap:anywhere}.words li.plain{border-color:#8b9088}
 @media(max-width:760px){.pair{grid-template-columns:1fr}h1{font-size:31px}dl{grid-template-columns:1fr}dd{margin-bottom:6px}}
@@ -170,9 +193,14 @@ for _, name, used, shows, pics in TYPES:
     parts.append(f'<section class="type"><h3>{name}</h3><dl><dt>Used on</dt><dd>{used}</dd><dt>Shows</dt><dd>{shows}</dd></dl>{pics}</section>')
 parts.append("<h2>Rules for all of them</h2><div class=\"rules\">" + "".join(f"<div><b>{a}</b><p>{b}</p></div>" for a, b in RULES) + "</div>")
 parts.append("<h2>Where we have them</h2><p>One example from each page. A slash marks a new line.</p>" + table(("Page", "On", "Says today", "Becomes", "What changes"), HAVE))
-parts.append("<h2>Missing: should be there</h2>" + table(("On", "Would say", "Type"), MISSING))
-parts.append("<h2>Worth adding</h2>" + table(("On", "Would say", "Type"), ADD))
-parts.append("<p class=\"note\">Best left without one: view buttons and tabs that already say what they do, the Ledger's contents cards, and Settings, where the text is on the page.</p>")
+total = [r for _, _, rows in SECTIONS for r in rows]
+parts.append(f"<h2>What is missing, by section</h2><p>I went through each section again for everything it shows that has no tooltip, or one that says nothing new. That gives {len(total)} places: {sum(r[3] for r in total)} should have one, and {sum(1 - r[3] for r in total)} would be nice to add.</p>")
+for name, line, rows in SECTIONS:
+    parts.append(f'<section class="type"><h3>{name}</h3><p class="note">{line}</p>')
+    if name == "Battlegrounds":
+        parts.append(f'<div class="tips">{img("bg-1", "The Farm, proposed")}{img("bg-2", "A match, proposed")}</div>')
+    parts.append(table(("On", "Would say", "Type", ""), [(a, b, c, '<span class="must">Should</span>' if m else '<span class="nice">Could</span>') for a, b, c, m in rows]) + "</section>")
+parts.append("<p class=\"note\">Best left without one: page headings, view buttons and tabs that already say what they do, battlegrounds that are still \u201ccoming in a later update\u201d, the Ledger's contents cards, and Settings, where the text is on the page.</p>")
 parts.append("<h2>Today's wording, page by page</h2><p>One example of each different kind of tooltip, from Lethality's book. Grey borders mark the plain-edged ones. Your own name's tooltip (level, class, guild and \u201cYou\u201d) is on every page and left out.</p>" + appendix())
 parts.append("</main></body></html>")
 (OUT / "index.html").write_text("\n".join(parts), encoding="utf-8")

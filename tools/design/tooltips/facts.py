@@ -48,6 +48,9 @@ LUA = r"""
     end
   end
   for _, m in ipairs(rec.mateList) do if m.name == 'Danika' then out.mate.total = m.n end end
+  local M = ns.Battle.Store().matches
+  local m = M[#M]
+  out.match = { at = m.at, honor = m.honor, hk = m.hk, score = m.score, place = m.place, road = m.road }
   return J(out)
 end)()
 """
