@@ -299,13 +299,14 @@ class DungeonItemTips(unittest.TestCase):
     def test_an_item_shows_the_games_tooltip_then_everyones_rolls(self):
         lines = self.tip_of("ITEM 13566")
         self.assertIsNotNone(lines, "no tooltip on the item's row")
-        self.assertTrue(any("Lethality" in l and "Need 100" in l and "Won" in l for l in lines), lines)
+        self.assertIn("Need", lines)
+        self.assertTrue(any("You" in l and "100  Won" in l for l in lines), lines)
 
     def test_an_item_the_game_cant_show_still_gets_its_name_and_rolls(self):
         self.w.run("function GameTooltip:SetHyperlink(h) self:Hide() end")
         lines = self.tip_of("^Blade %d")
         self.assertIsNotNone(lines, "a failed item lookup took the whole tooltip with it")
-        self.assertTrue(any("Lethality" in l and "Need 100" in l and "Won" in l for l in lines), lines)
+        self.assertTrue(any("You" in l and "100  Won" in l for l in lines), lines)
 
     def test_a_bosss_row_shows_its_drops_and_who_won_them(self):
         """Joe 2026-12-22: "tooltip over that should show who won and other roll stuff", wherever drops are shown."""

@@ -172,26 +172,4 @@ function BG.RepTip(bg)
         T.Note(("Averaged over your last %s."):format(BG.Plural(r.est.from, "match", "matches")))
     end
 end
-
----------------------------------------------------------------------------
--- Targets laid afresh each time a page is drawn: h:Start(), then h:Row(...)
--- for each, then h:Done(). tip() builds the tooltip (false: none); click().
----------------------------------------------------------------------------
-local Hots = {}
-Hots.__index = Hots
-function BG.Hots(parent) return setmetatable({ p = parent, n = 0 }, Hots) end
-function Hots:Start() self.n = 0 end
-function Hots:Row(x0, y0, x1, y1, tip, click)
-    self.n = self.n + 1
-    local h = self[self.n]
-    if not h then
-        h = LG.Hot(self.p)
-        Book.Hover.Row(h, { click = function() return h.click ~= nil end })
-        self[self.n] = h
-    end
-    h.tip, h.click = tip, click
-    Book.Box(h, x0, y0, x1, y1)
-    h:Show()
-    return h
-end
-function Hots:Done() for i = self.n + 1, #self do self[i]:Hide() end end
+BG.Hots = LG.Hots

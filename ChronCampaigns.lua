@@ -1158,6 +1158,13 @@ local function LayMap(camp, after)
         end
     end
     for q = nc + 1, #m.counts do m.counts[q]:Hide() end
+    -- each mark answers the mouse: who fell there
+    m.hots = m.hots or ns.ChronLedger.Hots(P.map)
+    m.hots:Start()
+    for _, p in ipairs(view.preview and {} or pts) do
+        m.hots:Row(x0 + p.x - 11, y0 + p.y - 11, x0 + p.x + 11, y0 + p.y + 11, function() return Page.StopTip(p, camp, P.me) end)
+    end
+    m.hots:Done()
     -- what the names keep clear of, on the page (for the tests)
     local obst = { marks = {}, road = {} }
     for _, b in ipairs(boxes) do obst.marks[#obst.marks + 1] = { x0 + b[1], y0 + b[2], x0 + b[3], y0 + b[4] } end
@@ -1248,7 +1255,7 @@ function Page.Deeds(camp)
             local night = raid and ns.Deeds.Night(d.dg, d.t)
             local e = night and nights[night]
             if not e then
-                e = { k = "run", t = d.t, z = d.z, n = d.name or "A dungeon", icon = "gate", raid = raid, secs = 0, bosses = 0 }
+                e = { k = "run", t = d.t, z = d.z, n = d.name or "A dungeon", icon = "gate", raid = raid, secs = 0, bosses = 0, dg = d.dg }
                 out[#out + 1] = e
                 if night then nights[night] = e end
             end
@@ -1262,7 +1269,7 @@ function Page.Deeds(camp)
             bits[#bits + 1] = SLOT[d.slot]
             bits[#bits + 1] = rolls[d.id] and ("won on " .. rolls[d.id]) or (d.ilvl and ("item level " .. d.ilvl))
             out[#out + 1] = { k = "gear", t = d.t, z = d.z, n = Item(d.item), q = d.q, what = table.concat(bits, DOT), icon = "gear",
-                slot = d.slot }
+                slot = d.slot, item = d.item }
         end
     end
     local b = ns.Battle and ns.Battle.Store and ns.Battle.Store()
@@ -1272,7 +1279,7 @@ function Page.Deeds(camp)
             local sc = type(m.score) == "table" and m.score[1] and m.score[2] and (" " .. m.score[1] .. " to " .. m.score[2]) or ""
             local what = m.res == "won" and ("won" .. sc) or m.res == "lost" and ("lost" .. sc) or "left early"
             out[#out + 1] = { k = "bg", t = m.at, n = f and f.name or "A battleground", what = what, icon = "banner", res = m.res,
-                score = sc ~= "" and m.score or nil }
+                score = sc ~= "" and m.score or nil, m = m }
         end
     end
     return out
@@ -1394,17 +1401,7 @@ local function Row(i)
         r:SetScript("OnEnter", function(self)
             local it = self.item
             if not it or view.preview then return end
-            local e = it.e
-            local key, slain, slew = e.f or e.n, 0, 0
-            for _, k in ipairs(P.camp.kl or {}) do if key and (k.f or k.n) == key then slain = slain + 1 end end
-            for _, d in ipairs(P.camp.dl or {}) do if key and (d.f or d.n) == key then slew = slew + 1 end end
-            Book.FoeTooltip(self, { slain = slain, slew = slew, name = e.f and ns.DisplayName(e.f) or e.n and ns.DisplayName(e.n) or nil,
-                text = e.n, key = e.f or e.n, class = e.c, level = e.lv, race = e.ra, guild = e.gu, shot = e.shot,
-                waypoint = e.z and e.x and true }, P.me)
-            if self.tipTag then
-                GameTooltip:AddLine(self.tipTag:sub(1, 1):upper() .. self.tipTag:sub(2), 1, 0.82, 0)
-                GameTooltip:Show()
-            end
+            Page.RowTip(self, it, P.camp, P.me, not view.guest, self.tipTag)
         end)
         r:SetScript("OnLeave", GameTooltip_Hide)
         r:SetScript("OnClick", function(self)
@@ -1682,6 +1679,14 @@ local function LayReckoning(camp)
         Put(P.quietLine, G.RCX, G.reck.y + #rows * G.reck.lh + G.reck.quiet, "m")
     end
     local R = G.reck
+    -- the rows with more to say answer the mouse
+    P.reckHots = P.reckHots or ns.ChronLedger.Hots(P.CR)
+    P.reckHots:Start()
+    local tips = view.preview and {} or Page.ReckTips(camp)
+    for i, tip in pairs({ tips.slain or false, tips.fell or false, false, pve and not quiet and tips.runs or false }) do
+        if tip and not quiet then P.reckHots:Row(R.x0 - 6, R.y + (i - 1) * R.lh - 17, R.x1 + 6, R.y + (i - 1) * R.lh + 7, tip) end
+    end
+    P.reckHots:Done()
     -- Horde and Alliance flavour: the Reckoning is the reader's own tally, so
     -- it wears the reader's side, never the foe's (Joe 03:18Z, style guide 6j:
     -- "it's my reckoning and I'm Horde"). Unknown reader: the house ornament.

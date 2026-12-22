@@ -730,6 +730,36 @@ local function KeptTip(k, rec)
 end
 DG.KeptTip = KeptTip
 
+-- For the Campaigns tab: this character's run of a dungeon (or night of a
+-- raid) that was going at t, as DG.RunTip takes it; nil when it isn't kept.
+local function MyRecord()
+    local who = state.who
+    state.who = "me"
+    local ok, rec = pcall(Gather)
+    state.who = who
+    return ok and rec or nil
+end
+function DG.Find(id, t)
+    local best
+    for _, o in ipairs((MyRecord() or { rows = {} }).rows) do
+        if math.floor(o.id) == math.floor(id) then
+            for _, e in ipairs(Runs(o)) do
+                local over = (e.run and e.run.stop or e.t + (e.len or 0)) + 600
+                local d = math.abs(e.t - t)
+                if (d <= 600 or t >= e.t and t <= over) and (not best or d < best.d) then best = { d = d, e = e } end
+            end
+        end
+    end
+    return best and best.e
+end
+-- The same for a piece you won and kept on: shows its tooltip, true if it's kept.
+function DG.FindKept(link, t)
+    local id, rec = tostring(link):match("item:(%d+)"), MyRecord()
+    for _, k in ipairs(rec and rec.kept or {}) do
+        if id and tostring(k.item):match("item:(%d+)") == id and math.abs(k.t - t) < 86400 then return KeptTip(k, rec) end
+    end
+end
+
 ---------------------------------------------------------------- whose the totals are
 
 -- Each player's share of the dungeons' totals (raid: the raids'), over the

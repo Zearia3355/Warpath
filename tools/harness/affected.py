@@ -67,7 +67,7 @@ MAP = [
     (r"^Chronicler\.lua$", "Chronicler CampaignsPage RealData", "campaigns", []),
     (r"^(Book|BookChrome|BookHover|BookTip|Chronicle|ChronShared|Etch)\.lua$", BOOK, "*", ["test_etch_speed.py", "test_hover.py", "test_favorites.py", "test_tips.py"]),
     (r"^(Art/book/|Fonts/)", BOOK, "*", []),
-    (r"^(ChronCampaigns|Campaign)\.lua$", "CampaignsPage WorldPrint CampaignsRealData BookSafe", "campaigns", ["test_favorites.py"]),
+    (r"^(ChronCamp\w*|Campaign)\.lua$", "CampaignsPage WorldPrint CampaignsRealData BookSafe", "campaigns", ["test_favorites.py"]),
     (r"^CampShare\.lua$", "CampaignsPage BookSafe", "campaigns", ["test_campshare.py"]),
     (r"^(ChronGrudges|Grudge)\.lua$", "GrudgesPage GrudgesScales GrudgesRealData BookSafe CentreMessages", "grudges", ["test_grudges.py"]),
     (r"^ChronLedgerTravels\.lua$", LEDGER + " LedgerTravels AtlasMapMode BookSafe " + MAPS, "ledger", []),   # before ChronLedger\w*

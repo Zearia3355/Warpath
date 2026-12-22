@@ -286,7 +286,7 @@ function DG.RunTip(e, hint, fig)
     T.Title(o.name or "?")
     T.What(T.When(e.t))
     local kind, short
-    if run and not o.raid and not run.open then kind, short = Full(o, run) end
+    if run and not o.raid and not run.open then kind, short = Full(o, run) if kind then short = nil end end
     if run and run.open then T.Note("Not over yet")
     elseif kind then local name = DL.FullName(o.id, kind) T.Note(name:sub(1, 1):upper() .. name:sub(2)) end
     T.Rule()
