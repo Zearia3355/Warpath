@@ -309,6 +309,7 @@ local NEW_IN = {
     "A grey tab says why it's grey.",
     "## Replays",
     "Battleground replays: a calmer camera, with every base in view.",
+    "A campaign's replay hands you back to the page you left.",
     "## Campaigns",
     "Days with a dungeon, raid, match, level or quest stay in view.",
     "They're named for what you did, and their totals lead with it.",
@@ -504,7 +505,7 @@ local SPEC = {
         { "topic", "This book" },
         { "note", "At login, after two hours or more away:" },
         { "pair", { "chronLogin", "Headline in chat" }, { "chronOpen", "Open this book" } },
-        { "check", "animate", "Animate the book", "The book fades in; cards lift under the mouse." },
+        { "check", "animate", "Animate the book", "The cover turns open after an update; cards lift under the mouse." },
     },
     grudges = {
         { "topic", "When I see a grudge" },

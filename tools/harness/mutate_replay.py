@@ -19,7 +19,7 @@ MUTANTS = [
     ("the real map isn't handed back", "Replay.lua", "pcall(WorldMapFrame.SetMapID, WorldMapFrame, R.outZone)", "local _ = 0"),
     ("its own map change stops it", "Replay.lua", "                R.ourChange = true\n", ""),
     ("combat doesn't stop it", "Replay.lua", 'ev:RegisterEvent("PLAYER_REGEN_DISABLED")', ""),
-    ("closing the map doesn't stop it", "Replay.lua", 'WorldMapFrame:HookScript("OnHide", R.Stop)', ""),
+    ("closing the map doesn't stop it", "Replay.lua", 'WorldMapFrame:HookScript("OnHide", R.MapHidden)', ""),
     ("the opening cuts", "Replay.lua", "cam = Blend(R.from, Shot(0), Ease(R.a / into))", "cam = Shot(0)"),
     ("the ending cuts", "Replay.lua", "cam = Blend(R.outFrom, R.outTo, f)", "cam = R.outTo"),
     ("a long way is as quick as a short one", "Replay.lua", "return Clamp(0.6 + 0.45 * far, least, 3)", "return least"),

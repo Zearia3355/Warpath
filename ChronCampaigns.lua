@@ -297,12 +297,14 @@ end
 -- 3.9.0: Replay plays the campaign on the map; on a friend's campaign
 -- Share becomes Remove (CampShare.lua).
 -- 3.10 (Joe 2026-12-18, concept A): what the page lends the replay to lift
--- into the map window: its map frame and the plate's rect on it (page units).
+-- into the map window: its map frame and the plate's rect on it (UI units, y
+-- down from the page's top; 3.10.6: they were the art's own px, 1.2 to a
+-- unit, so the plate flew off to the upper left instead of onto the window).
 function Page.LiftFrom()
     local m = P.mapPool
     local r = m and m.plate and m.plate.rect
     if not (r and P.map and P.map:IsVisible()) then return end
-    return { frame = P.map, home = P.map:GetParent(), page = P.L, rect = { r[1], r[2], r[3], r[4] }, guest = view.guest }
+    return { frame = P.map, home = P.map:GetParent(), page = P.L, rect = { Book.X(r[1]), -Book.Y(r[2]), Book.X(r[3]), -Book.Y(r[4]) }, guest = view.guest }
 end
 
 local function ReplayClick()

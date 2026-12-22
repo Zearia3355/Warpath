@@ -522,7 +522,7 @@ class CoverOpening(unittest.TestCase):
     book is given the client's split for these tests."""
 
     SWING = """local b = ns.Chron.book
-        for i = 0, 27 do ns.Book.Motion.CoverPose(b, b.cover, i * 0.04) end
+        for i = 0, 27 do if b.cover:IsShown() then ns.Book.Motion.CoverPose(b, b.cover, i * 0.02) end end
         ns.Book.Motion.CoverPose(b, b.cover, 99)"""
 
     def setUp(self):
@@ -558,7 +558,7 @@ class CoverOpening(unittest.TestCase):
 
     def test_the_left_page_print_comes_with_the_board_and_stays_after(self):
         w = self.wow
-        w.run("local b = ns.Chron.book ns.Book.Motion.CoverPose(b, b.cover, 0.30)")
+        w.run("local b = ns.Chron.book ns.Book.Motion.CoverPose(b, b.cover, 0.20)")
         self.assertEqual(self.lit_left(), 0, "the left page's print ahead of the board")
         w.run(self.SWING)
         self.assertFalse(w.eval("ns.Chron.book.cover:IsShown()"))
@@ -610,9 +610,9 @@ class CoverOpening(unittest.TestCase):
         w.run("ns.Chron.Render() ns.Book.EtchLay() ns.Chronicle.Refresh() ns.Book.EtchLay()")
         new = set(w.eval(self.LIT).split(";")) - before
         self.assertEqual(new, set(), "parts of the open book lit beside the shut cover")
-        w.run("local b = ns.Chron.book ns.Book.Motion.CoverPose(b, b.cover, 0.40)")
+        w.run("local b = ns.Chron.book ns.Book.Motion.CoverPose(b, b.cover, 0.25)")
         w.run("ns.Chron.Render() ns.Book.EtchLay()")
-        w.run("local b = ns.Chron.book ns.Book.Motion.CoverPose(b, b.cover, 0.40)")
+        w.run("local b = ns.Chron.book ns.Book.Motion.CoverPose(b, b.cover, 0.26)")
         self.assertTrue(w.eval("ns.Chron.book.cover:IsShown()"))
 
     def test_a_drawing_that_waited_for_the_cover_happens_once_it_lands(self):
@@ -663,7 +663,7 @@ class CoverOpening(unittest.TestCase):
             walk(P.L, 0) return n end)()""")
         self.assertEqual(left, 0, "MOD prints on the left page draw beside the shut cover (alpha can't hide them): " + lit)
         w = self.wow
-        w.run("local b = ns.Chron.book ns.Book.Motion.CoverPose(b, b.cover, 0.40)")
+        w.run("local b = ns.Chron.book ns.Book.Motion.CoverPose(b, b.cover, 0.25)")
         self.assertEqual(w.eval("""(function() local P = ns.Chron.book.news local n = 0
             local function walk(o, d) for _, k in ipairs(o.__children or {}) do
                 if k.__kind == "Texture" and k:GetBlendMode() == "MOD" and k:IsVisible() and k.__texture then n = n + 1 end
@@ -686,10 +686,36 @@ class CoverOpening(unittest.TestCase):
     def test_a_second_opening_carries_the_left_page_on_the_board(self):
         w = self.wow
         w.run(self.SWING)
-        w.run("ns.Chronicle.PlayCover() local b = ns.Chron.book ns.Book.Motion.CoverPose(b, b.cover, 0.80)")
-        self.assertTrue(w.eval("""(function() local n = 0 for _, q in ipairs(ns.Chron.book.cover.sw.left) do
-            if q.tex:IsShown() and q.tex:GetAlpha() > 0.99 then n = n + 1 end end return n > 0 end)()"""),
+        w.run("ns.Chronicle.PlayCover() local b = ns.Chron.book ns.Book.Motion.CoverPose(b, b.cover, 0.40)")
+        self.assertTrue(w.eval("""(function() local n = 0 for _, t in ipairs(ns.Chron.book.cover.sw.strips) do
+            if t:IsShown() and t:GetAlpha() > 0.99 and tostring(t:GetTexture()):find("book$") then n = n + 1 end end return n > 15 end)()"""),
             "the board's inside (the open book's left half) shows as it lands")
+
+    def test_the_board_stands_taller_at_its_far_edge(self):
+        # 3.10.6 (Joe's pick B): a real turn, not a flat squeeze
+        w = self.wow
+        w.run("local b = ns.Chron.book ns.Book.Motion.CoverPose(b, b.cover, 0.22)")
+        far = "ns.Chron.book.cover.sw.strips[22].__voff"
+        self.assertGreater(w.eval(f"{far}[3][2]"), 0, "its top corner goes up")
+        self.assertLess(w.eval(f"{far}[4][2]"), 0, "its foot goes down")
+
+    def test_without_moved_corners_it_still_turns(self):
+        w = self.wow
+        w.run("""local b = ns.Chron.book ns.Book.Motion.CoverPose(b, b.cover, 0.01)
+            for _, t in ipairs(b.cover.sw.strips) do t.SetVertexOffset = false end""")
+        w.run(self.SWING)
+        self.assertFalse(w.eval("ns.Chron.book.cover:IsShown()"))
+
+    def test_the_whole_opening_is_about_a_second(self):
+        w = self.wow
+        self.assertLessEqual(w.eval("ns.Book.COVER.hold + ns.Book.Motion.T.swing"), 1)
+
+    def test_every_other_time_the_book_is_simply_there(self):
+        w = self.wow
+        w.run(self.SWING)
+        w.run("ns.Chronicle.Hide() ns.Chronicle.Open(false, 'warpath')")
+        self.assertEqual(w.eval("ns.Chron.book:GetAlpha()"), 1)
+        self.assertEqual(w.eval("ns.Book.Motion.Count()"), 0, "no fade")
 
 
 class AlertSettings(unittest.TestCase):
@@ -14496,7 +14522,7 @@ class BookSounds(unittest.TestCase):
 class BookMotion(unittest.TestCase):
     """The book's motion (Joe picked B, "the turning leaf", at real speed,
     2026-12-17 05:03Z); 3.10 scraps every page turn (Joe 2026-12-18 01:08Z:
-    "its just jank"): pages and chapters change at once; the book fades in and a
+    "its just jank"): pages and chapters change at once; a
     card eases into its lift. Never in the way: the new page is drawn at 0 ms under the leaf, a
     click mid-turn ends the leaf there and turns the next (Joe 05:03Z: "spam
     clicking pages"), and "Turn pages and lift cards" off makes every change
@@ -14521,7 +14547,7 @@ class BookMotion(unittest.TestCase):
         self.wow.run(f"local b = {self.NEXT} b:GetScript('OnClick')(b)")
 
     def test_every_motion_stays_under_a_quarter_second(self):
-        for k in ("lift", "drop", "open"):
+        for k in ("lift", "drop"):
             self.assertLessEqual(self.wow.eval(f"ns.Book.Motion.T.{k}"), 0.25, k)
 
     def test_no_page_turns_anywhere_in_the_book(self):
@@ -14567,13 +14593,13 @@ class BookMotion(unittest.TestCase):
         self.assertEqual(self.wow.eval("ns.Book.Motion.Count()"), 0, "the lift is at once")
         self.assertAlmostEqual(rest - self.wow.eval(f"{C}.card.rect[1]"), 4, places=3, msg="and whole")
 
-    def test_closing_mid_fade_ends_everything_and_reopening_fades_in(self):
+    def test_closing_ends_everything_and_the_book_opens_without_a_fade(self):
         self.wow.run("ns.Chron.book:Hide()")
         self.assertEqual(self.wow.eval("ns.Book.Motion.Count()"), 0)
         self.wow.run("ns.Chronicle.Open(false, 'ledger')")
-        self.assertLess(self.wow.eval("ns.Chron.book:GetAlpha()"), 0.5)
-        self.step(0.2)
+        # 3.10.6 (Joe, 2026-12-22): simply there
         self.assertEqual(self.wow.eval("ns.Chron.book:GetAlpha()"), 1)
+        self.assertEqual(self.wow.eval("ns.Book.Motion.Count()"), 0)
 
 
 class TopTabsOpenFirstPage(unittest.TestCase):
