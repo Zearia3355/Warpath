@@ -971,49 +971,40 @@ end
 -- A level gained: the game's "ding". A column of gold light goes up from
 -- you, rings run out at your feet and motes rise through it (Joe, round 2).
 local DING = 1.7
+-- put(texture, x, y, w, h, r, g, b, a, turn) and ring(x, y, a, reach, colour)
+-- draw; a run on a dungeon's own map (ReplayInside.lua) brings its own.
+function D.Ding(put, ring, x, y, a, fx)
+    if a < 0 or a >= DING then return end
+    local al = fx and C01(a / 0.12) * C01((DING - a) / 0.5) or 1
+    local pulse = fx and (1 + 0.12 * sin(a * 12)) or 1
+    local H = 240 * (fx and Ease(a / 0.25) or 1)
+    -- the column, its core brighter (beam.tga: soft sides, fading up); it
+    -- rises from above you, so your arrow stays clear (art director)
+    put(ART .. "beam", x, y - 44 - H / 2, 90 * pulse, H, 1, 0.72, 0.25, 0.6 * al, 0)
+    put(ART .. "beam", x, y - 44 - H * 0.45, 24 * pulse, H * 0.9, 1, 0.86, 0.5, 0.5 * al, 0)
+    -- the glow at your feet
+    put(C.TEX_DOT, x, y, 100 * pulse, 100 * pulse, 0.9, 0.6, 0.18, 0.3 * al, 0)
+    if fx then
+        ring(x, y, a, 120, "#ffd100", 0.9)
+        ring(x, y, a - 0.3, 90, "#fff1b0", 0.9)
+    end
+    -- motes rising through the light
+    for i = 0, 15 do
+        local ph = (a * (0.7 + Rnd(i + 3) * 0.6) + Rnd(i)) % 1
+        put(ART .. "spark", x + (Rnd(i + 17) - 0.5) * 46, y - ph * H, 12, 4, 1, 0.9, 0.55, al * sin(ph * 3.1416), 1.5708)
+    end
+end
+local function Lit(tex, x, y, w, h, r, g, b, a, turn)
+    local t = Take(V.add)
+    t:SetTexture(tex)
+    t:SetRotation(turn)
+    t:SetVertexColor(r, g, b, a)
+    Box(t, V.add.f, x, y, w, h)
+end
 local function DrawDing(S, u, me, k, X0, Y0, fx)
     for _, e in ipairs(S.deeds or {}) do
         if e.u > u then break end
-        local a = u - e.u
-        if e.kind == "lvl" and a < DING then
-            local x, y = X0 + me.x * k, Y0 + me.y * k
-            local al = fx and C01(a / 0.12) * C01((DING - a) / 0.5) or 1
-            local pulse = fx and (1 + 0.12 * sin(a * 12)) or 1
-            local H = 240 * (fx and Ease(a / 0.25) or 1)
-            -- the column, its core brighter (beam.tga: soft sides, fading up); it
-            -- rises from above you, so your arrow stays clear (art director)
-            local t = Take(V.add)
-            t:SetTexture(ART .. "beam")
-            t:SetRotation(0)
-            t:SetVertexColor(1, 0.72, 0.25, 0.6 * al)
-            Box(t, V.add.f, x, y - 44 - H / 2, 90 * pulse, H)
-            t = Take(V.add)
-            t:SetTexture(ART .. "beam")
-            t:SetRotation(0)
-            t:SetVertexColor(1, 0.86, 0.5, 0.5 * al)
-            Box(t, V.add.f, x, y - 44 - H * 0.45, 24 * pulse, H * 0.9)
-            -- the glow at your feet
-            t = Take(V.add)
-            t:SetTexture(C.TEX_DOT)
-            t:SetRotation(0)
-            t:SetVertexColor(0.9, 0.6, 0.18, 0.3 * al)
-            Box(t, V.add.f, x, y, 100 * pulse, 100 * pulse)
-            if fx then
-                Ring(x, y, a, 120, "#ffd100", 0.9)
-                Ring(x, y, a - 0.3, 90, "#fff1b0", 0.9)
-            end
-            -- motes rising through the light
-            for i = 0, 15 do
-                local ph = (a * (0.7 + Rnd(i + 3) * 0.6) + Rnd(i)) % 1
-                local mx = x + (Rnd(i + 17) - 0.5) * 46
-                local my = y - ph * H
-                local m = Take(V.add)
-                m:SetTexture(ART .. "spark")
-                m:SetRotation(1.5708)
-                m:SetVertexColor(1, 0.9, 0.55, al * sin(ph * 3.1416))
-                Box(m, V.add.f, mx, my, 12, 4)
-            end
-        end
+        if e.kind == "lvl" then D.Ding(Lit, Ring, X0 + me.x * k, Y0 + me.y * k, u - e.u, fx) end
     end
 end
 D._DrawDing = DrawDing

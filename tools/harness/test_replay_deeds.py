@@ -991,6 +991,31 @@ H.rolls = {
         self.assertEqual(self.lua("H.e.trip.kills[1].tag .. '|' .. H.e.trip.pops[1].text"), "LEVEL 36|LEVEL 37")
         self.assertFalse(self.lua("(function() for _, d in ipairs(H.S.deeds) do if d.kind == 'lvl' then return true end end return false end)()"))
 
+    def test_a_level_gained_on_the_way_stops_the_run_for_its_ding(self):
+        # Joe (2026-12-22): one in Scarlet Monastery was "not given a moment to breathe whatsoever"
+        self.w.run("""H.rolls = { { kind = "lvl", t = 1100, z = 1429, lvl = 37 } }""")
+        self.build(289, "Scholomance", ["Jandice Barov", "Rattlegore"])
+        self.w.run("for _, s in ipairs(H.e.trip.seg) do if s.t == 'lvl' then H.up = s end end")
+        self.assertGreater(self.lua("H.up.d"), 1.5)
+        a, d = self.lua("H.up.a"), self.lua("H.up.d")
+        self.assertEqual(self.lua("(function() local I, p = ns.ReplayInside, H.e.trip local x, y = I.You(p, %f) local q, r = I.You(p, %f) return x == q and y == r end)()"
+                                  % (a + 0.05, a + d - 0.05)), True, "you stand still for it")
+        self.ready()
+        beam = """(function() local c = ns.ReplayInside.V.now for i = 1, c.glow.last do
+            if tostring(c.glow.list[i]:GetTexture()):find("beam") then return true end end return false end)()"""
+        self.assertIn("LEVEL 37", self.frame(a + 0.6)[0])
+        self.assertTrue(self.lua(beam), "the ding's column of light")
+        self.frame(a + d + 0.3)
+        self.assertFalse(self.lua(beam))
+
+    def test_a_level_gained_on_a_boss_lights_up_over_it(self):
+        self.build(289, "Scholomance", ["Jandice Barov", "Rattlegore"])
+        plain = self.lua("(function() for _, s in ipairs(H.e.trip.seg) do if s.t == 'kill' then return s.d end end end)()")
+        self.w.run("""H.rolls = { { kind = "lvl", t = 1000, z = 1429, lvl = 36 } }""")
+        self.build(289, "Scholomance", ["Jandice Barov", "Rattlegore"])
+        self.assertEqual(self.lua("H.e.trip.kills[1].lvl"), 36)
+        self.assertGreater(self.lua("(function() for _, s in ipairs(H.e.trip.seg) do if s.t == 'kill' then return s.d end end end)()"), plain + 0.5)
+
     def test_bosses_falling_together_are_a_double_kill(self):
         self.build(289, "Scholomance", ["Vectus", "Marduk Blackpool"])
         self.w.run("H.e.bosses[2].t = H.e.bosses[1].t + 14 H.p = ns.ReplayInside.Plan(H.e)")

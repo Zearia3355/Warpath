@@ -121,6 +121,8 @@ Replays
 - Each boss shows how long the fight took, what dropped and who won it.
   Wipes, deaths, level-ups and records show where they happened. Older
   runs show how far into the run each boss fell.
+- A level gained inside stops the run for a moment: the light goes up,
+  the sound plays, and you go on.
 - Every classic dungeon and raid, City of Dalaran, Hall of Thanes, Ruins
   of Lordaeron and Excavation Site: Wetlands. Hyjal Summit and the Barrow
   Deeps play over their painting. The rest of Forever's own dungeons
