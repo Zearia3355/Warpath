@@ -84,6 +84,7 @@ local function ClassTable(F, side)
             unseen = Str(parent, "gari", G.classes.px - 2, FADED) }   -- 3.10: Unseen's count, faded italic
     end
     t.foot = LG.Lines(parent, G.classes.footPx, FADED)
+    t.hots = LG.Hots(parent)
     return t
 end
 
@@ -101,13 +102,14 @@ local function Sorted(counts)
     return rows
 end
 
-local function LayTable(t, counts)
+local function LayTable(t, counts, ctx)
     local g = G.classes
     local rows = Sorted(counts)
     -- the bars' scale: the seen classes only, so Unseen can't squash them
     local top = 1
     for _, r in ipairs(rows) do if r[1] ~= "unknown" then top = math.max(top, r[2]) end end
     local y = g.y
+    t.hots:Start()
     for i, r in ipairs(rows) do
         local row, c, n = t.rows[i], r[1], r[2]
         LG.SetTile(row.tile, c, t.x0 + 2, y - 23, g.tile)
@@ -137,8 +139,10 @@ local function LayTable(t, counts)
             Set(row.unseen, tostring(n))
             Put(row.unseen, bx + g.zero, y - 2, "r")
         end
+        t.hots:Row(t.x0 - 2, y - 24, t.x1 + 2, y + 9, function() LG.ClassTip(Plural(c), c, ctx.s, ctx) end)
         y = y + g.step
     end
+    t.hots:Done()
     return rows, y
 end
 
@@ -199,9 +203,9 @@ local function Render3(F, ctx)
         local over = last + 5 - foot
         if over > 0 then t:Set(text, cx, y0 - math.min(over, g.foot - 6), w - 4, g.footLh) end
     end
-    local rows, y = LayTable(P3.L, s.slain or {})
+    local rows, y = LayTable(P3.L, s.slain or {}, ctx)
     Foot(P3.L.foot, SlainLine(ctx, rows), CX, y + g.foot, LR - L0, "L")
-    rows, y = LayTable(P3.R, s.slew or {})
+    rows, y = LayTable(P3.R, s.slew or {}, ctx)
     Foot(P3.R.foot, SlewLine(ctx, rows, (s.slew or {}).unknown or 0), RCX, y + g.foot, RR - R0, "R")
 end
 
@@ -342,7 +346,11 @@ end
 local function BarRow(i)
     return Pool(P5.bars, i, function()
         local ch, w = P5.sheet.child, G.who
-        local f = CreateFrame("Frame", nil, ch)
+        local f = LG.Hot(ch, function(self)
+            if not self.title then return false end
+            LG.CountTip(self.title, self.note, "Slain", self.n, self.total, "Share of the kills")
+        end)
+        Book.Hover.Row(f, { click = false })
         local o = { ch, w.win[1], w.win[2] }
         return { frame = f, label = Str(f, "friz", 16, INK), italic = Str(f, "gari", 16, FADED),
             bar = LG.Bar(f, RUBRIC, 0.78, o[1], o[2], o[3]), num = LG.Num(f, 18, INK, o[1], o[2], o[3]),
@@ -351,7 +359,7 @@ local function BarRow(i)
 end
 
 -- rows: { label, n }; extra: { label, n } as a faded figure-only row.
-local function LayBars(k, y, rows, extra, labw)
+local function LayBars(k, y, rows, extra, labw, what)
     local w = G.who
     local ch, ox, oy = P5.sheet.child, w.win[1], w.win[2]
     local x0 = w.x0 + w.inset
@@ -365,6 +373,9 @@ local function LayBars(k, y, rows, extra, labw)
         labw = math.max(labw, math.ceil(Book.Measure("friz", 16, r[1])) + w.labGap)
     end
     labw = math.min(labw, w.labMax)
+    local total = extra and extra[2] or 0
+    for _, r in ipairs(rows) do total = total + r[2] end
+    local function Say(r, title, n, note) r.frame.title, r.frame.n, r.frame.note, r.frame.total = title, n, note, total end
     local span = w.x1 - x0 - labw - 34
     local function Place(r, f) Book.Box(f, w.x0, y - 18, w.x1, y + 6, ch, ox, oy) P5.sheet:Add(f, y - 18 - oy, y + 6 - oy) end
     local any = extra and extra[2] > 0
@@ -373,6 +384,7 @@ local function LayBars(k, y, rows, extra, labw)
         k = k + 1
         local r = BarRow(k)
         r.label:Hide() r.bar:Hide() r.num:Hide() r.faded:Hide()
+        Say(r)
         Set(r.italic, "None yet.")
         Put(r.italic, x0, y, "l", ch, ox, oy)
         r.italic:Show()
@@ -383,6 +395,7 @@ local function LayBars(k, y, rows, extra, labw)
     for _, row in ipairs(rows) do
         k = k + 1
         local r = BarRow(k)
+        Say(r, what == 1 and "Level " .. row[1] or what == 3 and "<" .. row[1] .. ">" or row[1], row[2])
         Fit(r.label, row[1], "friz", 16, labw - w.labGap)
         Put(r.label, x0, y, "l", ch, ox, oy)
         r.label:Show()
@@ -399,6 +412,8 @@ local function LayBars(k, y, rows, extra, labw)
         k = k + 1
         local r = BarRow(k)
         r.label:Hide() r.faded:Hide()
+        Say(r, what == 3 and "No guild" or what == 1 and "Level unknown" or "Race unknown", extra[2],
+            what == 3 and "They wore no guild's name, or it wasn't seen." or "The game didn't show it.")
         Set(r.italic, extra[1])
         Put(r.italic, x0, y, "l", ch, ox, oy)
         r.italic:Show()
@@ -449,7 +464,7 @@ local function LayWho(ctx)
         y = y + w.section
         if open then
             local d = data[i]
-            k, y = LayBars(k, y, d[1], d[2], w.labw[i])
+            k, y = LayBars(k, y, d[1], d[2], w.labw[i], i)
             y = y + w.after
         end
     end

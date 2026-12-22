@@ -13,6 +13,17 @@ Dungeons journal
 - Guild and Allies now count you and your characters too.
 - Hover a total to see who it's made of.
 
+Tooltips
+- Every tooltip in the Chronicle has one look: the name with its
+  emblem, the figures in a column, bars for shares.
+- Many more things answer the mouse: Arathi's bases, each match, charts
+  and medals, a run's best and worst, whole rows of companions, class
+  bars, weekdays, and the marks on a campaign's map.
+- An item shows the game's own tooltip with everyone's rolls under it.
+- In a campaign, a run, a match or a piece of gear shows the same
+  tooltip as in its own tab.
+- A greyed-out tab or button says why.
+
 Replays
 - A calmer camera in battleground replays. It leans slowly towards the
   next flag instead of swinging from one to the next, and every base

@@ -2,7 +2,7 @@
 ## Title: |cffffd100Warpath|r
 ## Notes: Your war, written down: a book of your battlegrounds, dungeons, campaigns and grudges, shared with your guild and allies. Replays on the world map, battle haze, kill and death pins, enemy sightings and feats.
 ## Author: Joe + Claude
-## Version: 3.10.6-test3
+## Version: 3.10.6-test6
 ## SavedVariables: WarpathGlobal
 ## SavedVariablesPerCharacter: WarpathDB
 ## X-Embeds: LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDBIcon-1.0
@@ -69,10 +69,12 @@ Tour.lua
 Book.lua
 BookChrome.lua
 BookHover.lua
+BookTip.lua
 Etch.lua
 Chronicle.lua
 ChronCampaigns.lua
 ChronLedger.lua
+ChronLedgerTips.lua
 LedgerLandsData.lua
 LedgerLandsMap.lua
 ChronLedgerTally.lua
@@ -86,6 +88,8 @@ ChronAllies.lua
 ChronGrudges.lua
 ChronWarpath.lua
 ChronBattle.lua
+ChronBattleTips.lua
+ChronCampTips.lua
 ChronBattleAB.lua
 BattleReplay.lua
 BookPen.lua

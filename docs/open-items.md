@@ -6,6 +6,9 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 
 ## In progress
 
+### Tooltips: the Grudges tab
+- The last one in the old style (`ChronGrudges.lua`). It waits until Joe decides what that tab becomes.
+
 ### Replays, for the next release
 - Krol'dok Stronghold, Blackmaw Hold, Shaper's Terrace and the Drowned City could play over their paintings, which the game can draw. They keep the card for now, as does Alcaz Prison, which has none.
 - The approved motion previews are `tools/out/design/replay/*.html`, on Joe's PC only.
@@ -23,7 +26,7 @@ Joe, 2026-11-24: find the cause before designing a fix.
 When they come up in normal play; none blocks a release.
 
 **3.10.6**
-- Battleground replays: is the camera calm enough in play (the look is approved from a preview)?
+- The tooltips (test6), all but the Grudges tab: does the emblem sit beside the name and do the bars line up, in game's fonts? Is any of them too long, or in the way?
 - The dungeon list by level (test3): does it scroll smoothly by wheel and bar, does a hovered card grow cleanly, and do all the names fit? After the next Blackrock Spire run: it's on the right page, Lower or Upper, without a "~" of its own.
 
 **3.10.5**

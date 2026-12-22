@@ -248,15 +248,22 @@ function BG.LaurelTip(e)
     local T, l = Book.Tip, e.l
     local tier = Laurels.Tier(l, e.step)
     local at = EMB_AT[l.key] or EMB_AT[l.bg] or EMB_AT.any
-    local ex, ey = (at % 8) * 128, math.floor(at / 8) * 128
-    T.Title(l.name .. (e.step and l.steps and (" " .. Book.Roman(e.step):upper()) or ""),
-        T.TIER[tier] or T.WHAT, T.Icon("laurels", ex + 20, ey + 20, ex + 108, ey + 108, 1024, 512, T.HEAD))
+    -- a hidden laurel keeps its secret until it's earned
+    if l.hidden and not e.e then
+        T.Title("A hidden laurel")
+        T.What("Its deed is told once you've done it.")
+        return
+    end
+    T.Emblem(T.Cell("laurels", at, 1024, 512, T.INK, 16))
+    T.Title(l.name .. (e.step and l.steps and (" " .. Book.Roman(e.step):upper()) or ""), T.TIER[tier] or T.WHAT)
     local where = l.bg == "*" and "any battleground" or (ns.Battle.BY[l.bg] and ns.Battle.BY[l.bg].name) or l.bg
     T.What(("%s laurel, %s"):format(((tier or "common"):gsub("^%l", string.upper)), where))
     local goal = l.steps and l.steps[e.step or 1]
-    T.Note(l.rule .. (goal and (": " .. goal) or "") .. ".")
     T.Rule()
-    if e.reach then T.Fig("So far", ("%d of %d"):format(e.v, e.goal), T.HEAD)
+    GameTooltip:AddLine(l.rule .. (goal and (": " .. goal) or "") .. ".", 1, 1, 1, true)
+    T.Rule()
+    if e.reach then T.Bar("Not earned yet", e.v / e.goal, ("%d of %d"):format(e.v, e.goal), T.HEAD)
+    elseif not e.e then T.State("Not earned yet", T.GREY)
     else
         T.Fig("Earned", T.Times(e.e.n), T.HEAD)
         T.Fig("Latest", BG.Day(e.e.last))
@@ -399,7 +406,8 @@ end
 local function WonRow(w, i)
     local r = w.rows[i]
     if r then return r end
-    local f = CreateFrame("Frame", nil, w.o[1])
+    local f = LG.Hot(w.o[1], function(self) return self.c and BG.CondTip(self.c, self.own) end)
+    Book.Hover.Row(f, { click = false })
     r = { frame = f, label = Str(f, "friz", 13, INK), weak = Str(f, "gari", 12, FADED), of = Str(f, "friz", 12, FADED),
         rate = Book.Bold(Str(f, "garb", 15, RUBRIC)), so = Str(f, "gari", 13, Book.FADED2),
         edge = Book.Solid(f, "ARTWORK", FADED, 0.5), track = Book.Solid(f, "ARTWORK", BG.TRACK, BG.TRACKA, 1),
@@ -424,6 +432,7 @@ function WonBox:Set(own, rows)
     local y = y0 + 40
     local function Row(i, c)
         local r = WonRow(self, i)
+        r.frame.c, r.frame.own = c, own
         local label = c.label
         local room = (c.short and rx - 130 or bx0 - 92) - lx - (c.weak and 34 or 0)
         while #label > 4 and Book.Measure("friz", 13, label) > room do label = LG.Shorten(label) end
@@ -739,10 +748,7 @@ function BG.ShareButton(parent, onClick, tip)
     b:SetText("Share")
     b:SetScript("OnClick", onClick)
     b:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:AddLine(tip())
-        GameTooltip:AddLine("One line in guild, party, say or a whisper.", 0.8, 0.8, 0.8)
-        GameTooltip:Show()
+        Book.Tip.Control(self, "ANCHOR_LEFT", tip(), "One line in guild, party, say or a whisper.")
     end)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     return b
@@ -915,13 +921,14 @@ local function Build1(F)
     P1.qHot:SetScript("OnEnter", function(self)
         Book.Tip.Open(self, "ANCHOR_BOTTOM")
         BG.QueueTip()
-        GameTooltip:Show()
+        Book.Tip.Show()
     end)
     Book.Hover.Row(P1.qHot, { click = false })
     P1.bestCtx = {}
     for i = 1, 4 do
         P1.bests[i] = BG.Tile(RL)
-        local hot = LG.Hot(RL, nil, function(self) if self.m then BG.OpenMatch(self.m) end end)
+        local hot = LG.Hot(RL, function(self) return BG.MatchTip(self.m, { full = true, hint = "Click to read the match" }) end,
+            function(self) if self.m then BG.OpenMatch(self.m) end end)
         hot:Hide()
         P1.bestCtx[i] = { fs = Str(RL, "friz", 11, FADED), who = Book.Bold(Str(RL, "friz", 11, INK)), hot = hot }
         Book.Hover.Words(hot, P1.bestCtx[i].fs, { ink = function() return FADED end })
@@ -980,10 +987,7 @@ local function Card(i)
     hot:SetScript("OnEnter", function(self)
         -- a climb line the card had to shorten (Book.FitText): the whole climb here (art director)
         if self.climb and GameTooltip then
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            LG.Tip(self.climbName or "")
-            LG.Tip(self.climb, 0.8, 0.8, 0.8, true)
-            GameTooltip:Show()
+            Book.Tip.Control(self, "ANCHOR_TOP", self.climbName or "", self.climb)
         end
     end)
     hot:SetScript("OnLeave", function(self)
@@ -1511,10 +1515,7 @@ local function Build(book)
     -- back to the index, The Record (Foot:Home; Joe 2026-12-17: "no easy
     -- way to jump back to the BG index page")
     P.home = ft:Home(BG.Pages()[1].name, function() Turn(1) end, function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        LG.Tip(BG.Pages()[1].name)
-        LG.Tip("Back to the battlegrounds' index.", 0.8, 0.8, 0.8, true)
-        GameTooltip:Show()
+        Book.Tip.Control(self, "ANCHOR_TOP", BG.Pages()[1].name, "Back to the battlegrounds' index.")
     end)
     -- whose battles, as the Ledger's row: yours, all your characters |
     -- the guild's, your allies', both (3.9.0: matches shared through the
@@ -1524,24 +1525,13 @@ local function Build(book)
         "Your allies' battles and your own characters'. Matches fought together count once.",
         "You, your guild and your allies together, each match once.",
     }
-    local CDEAD = {
-        "Turn on sharing with the guild (Settings) to see the guild's battles.",
-        "Turn on sharing with allies (Settings) to see your allies' battles.",
-        "Turn on sharing with the guild or allies (Settings) to see their battles.",
-    }
     local tips = { nil, function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        LG.Tip(LG.MINE_LABEL)
-        LG.Tip("Every character's battles added together. Standing stays this character's.", 0.8, 0.8, 0.8, true)
-        GameTooltip:Show()
+        Book.Tip.Control(self, "ANCHOR_TOP", LG.MINE_LABEL, "Every character's battles added together. Standing stays this character's.")
     end }
     for i, view in ipairs(BG.CIRCLES) do
         tips[2 + i] = function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            LG.Tip(LG.CIRCLE_LABELS[i])
             local open = ns.BattleShare and ns.BattleShare.Open(view)
-            LG.Tip(open and CTIPS[i] or CDEAD[i], 0.8, 0.8, 0.8, true)
-            GameTooltip:Show()
+            Book.Tip.Control(self, "ANCHOR_TOP", LG.CIRCLE_LABELS[i], CTIPS[i], not open and LG.WhyShut(view) or nil)
         end
     end
     P.toggle = ft:Switch(function(i)

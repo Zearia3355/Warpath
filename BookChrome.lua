@@ -891,9 +891,11 @@ local function Half(sw, f, i, onPick, tips)
     h.art.lip = Book.Tex(h, "ARTWORK", 3)
     h.label = Book.Bold(Book.Str(h, "friz", A.vtab.px, A.tab.off.label, "OVERLAY"))
     h:SetScript("OnClick", function() if h.how == "off" and onPick then onPick(i) end end)
+    -- a grey tab doesn't light, but it says why it's grey
+    if h.SetMotionScriptsWhileDisabled then h:SetMotionScriptsWhileDisabled(true) end
     h:SetScript("OnEnter", function(self)
-        if h.how ~= "off" then return end
-        sw:Paint(h, "hover")
+        if h.how ~= "off" and h.how ~= "dead" then return end
+        if h.how == "off" then sw:Paint(h, "hover") end
         if tips and tips[i] then tips[i](self) end
     end)
     h:SetScript("OnLeave", function()
@@ -1053,7 +1055,7 @@ function Switch:Set(labels, chosen, dead, breaks)
             Book.Set(h.label, labels[i])
             h.side = (self.sides and Book.IsSide(labels[i])) and labels[i] or nil
             self:Paint(h, how)
-            h:EnableMouse(how == "off")
+            h:EnableMouse(how == "off" or how == "dead" and self.tips and self.tips[i] ~= nil or false)
             if how == "dead" then h:Disable() else h:Enable() end
         end
     end

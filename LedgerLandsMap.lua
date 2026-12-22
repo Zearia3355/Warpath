@@ -98,9 +98,9 @@ function M:Over(id)
     if self.hooks.hover then self.hooks.hover(id) else self:Hover(id) end
     if GameTooltip then
         if id and self.hooks.tip then
-            GameTooltip:SetOwner(self.hot, "ANCHOR_CURSOR")
+            Book.Tip.Open(self.hot, "ANCHOR_CURSOR")
             self.hooks.tip(id)
-            GameTooltip:Show()
+            Book.Tip.Show()
         else
             GameTooltip:Hide()
         end

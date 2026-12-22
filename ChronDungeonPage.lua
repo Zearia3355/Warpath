@@ -29,6 +29,7 @@ local G = {
 DG.PAGE = G
 
 -- the right page's views; a raid has the same four under its own names
+local DungeonFigs
 local TOPICS = { "runs", "bosses", "loot", "with" }
 local LABELS = { "Runs", "Bosses", "Loot", "Party" }
 local topic = "runs"
@@ -188,46 +189,66 @@ local function Rest(rows, from)
     return g > 0 and (g .. " greeded") or p > 0 and (p .. " passed") or nil
 end
 
+-- The rolls as bars, the winner's gold. Everyone who needed is named; when
+-- nobody did, the four highest greeds; your own always; the rest counted.
+local function RollBars(rows)
+    local T, kind = Book.Tip, "greed"
+    for _, e in ipairs(rows) do if e.kind == "need" then kind = "need" end end
+    local top, out = {}, {}
+    for _, e in ipairs(rows) do if e.kind == kind then top[#top + 1] = e end end
+    if #top == 0 then return end
+    local max = kind == "need" and 8 or 4
+    local show = {}
+    for i = 1, math.min(max, #top) do show[i] = top[i] end
+    for i = max + 1, #top do if top[i].me or top[i].won then show[max] = top[i] end end
+    T.Rule()
+    T.Head(kind == "need" and "Need" or "Greed")
+    for _, e in ipairs(show) do
+        T.Bar(U.ClassHex(e.class) .. (e.me and "You" or U.Short(e.name)) .. "|r", (e.roll or 0) / 100, (e.roll or "?") .. (e.won and "  Won" or ""),
+            e.won and T.HEAD or T.WHAT, T.WHAT, not e.won and T.BAR.rest or nil)
+    end
+    if #top > #show then out[1] = (#top - #show) .. " more" end
+    local g, p, mine = 0, 0, nil
+    for _, e in ipairs(rows) do
+        if e.kind ~= kind and e.kind == "greed" then g = g + 1 elseif e.kind == "pass" then p = p + 1 end
+        if e.me and e.kind ~= kind then mine = e.kind == "pass" and "You passed" or e.kind == "greed" and "You greeded, " .. (e.roll or "?") or nil end
+    end
+    if g > 0 then out[#out + 1] = g .. " greeded" end
+    if p > 0 then out[#out + 1] = p .. " passed" end
+    if mine then T.Note(mine) end
+    if #out > 0 then T.Note(table.concat(out, ", ")) end
+end
+
 -- One item (Joe 23:30Z: "I kind of want to see what everyone else rolled"):
--- the game's own tooltip, a gilt hairline, then who rolled what. A party's
--- rolls are listed whole; a raid's name everyone who needed and count the rest.
-function DG.RollTip(d, note)
+-- the game's own tooltip, a gilt hairline, where it fell, then who rolled
+-- what. from: { place, day }; more: another figure of the page's.
+function DG.RollTip(d, from, more)
     local T = Book.Tip
     DG.ItemTip(d.item)
-    T.Rule()
-    if d.boss then T.Note("Dropped by " .. d.boss) end
-    if note then T.Note(note) end
-    local rows = Rolls(d)
-    if #rows > 0 then T.Head("Everyone's rolls") end
-    local KIND = { need = "Need", greed = "Greed" }
-    local need = 0
-    for _, e in ipairs(rows) do if e.kind == "need" then need = need + 1 end end
-    local from = #rows <= 6 and 5 or need > 0 and 2 or 3       -- kinds from here on are counted, not named
-    for _, e in ipairs(rows) do
-        if e.won or (ORDER[e.kind] or 4) < from then
-            local what = e.kind == "pass" and "Passed" or ((KIND[e.kind] or e.kind or "") .. " " .. (e.roll or "?"))
-            local c = e.won and T.HEAD or T.GREY
-            GameTooltip:AddDoubleLine(U.ClassHex(e.class) .. (e.name:match("^[^%-]+") or e.name) .. "|r",
-                what .. (e.won and D .. "Won" or ""), 1, 1, 1, c[1], c[2], c[3])
-        end
-    end
-    local rest = from < 5 and Rest(rows, from)
-    if rest then T.Note(rest) end
+    if d.boss or from or more then T.Rule() end
+    if d.boss then T.Fig("Dropped by", d.boss) end
+    if from then if from[2] ~= "" then T.Fig(from[1], from[2]) else T.Fig("Where", from[1]) end end
+    if more then T.Fig(more[1], more[2]) end
+    RollBars(Rolls(d))
     return true
 end
 
 -- Everything a boss dropped (Joe, 2026-12-22): who won each piece, the other
 -- need rolls, and how many greeded or passed.
 local QC = { [2] = { 0.12, 1, 0 }, [3] = { 0, 0.44, 0.87 }, [4] = { 0.64, 0.21, 0.93 }, [5] = { 1, 0.5, 0 } }
-function DG.DropsTip(title, note, drops)
+function DG.QualityColor(q)
+    local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q or 1]
+    return c and { c.r, c.g, c.b } or QC[q] or { 1, 1, 1 }
+end
+function DG.DropsTip(title, note, drops, o)
     local T = Book.Tip
+    if o then T.Emblem(DG.PlaceEmblem(o)) end
     T.Title(title)
-    if note then T.Note(note) end
+    if note then T.What((note:gsub("^%l", string.upper))) end
     if #drops > 0 then T.Rule() end
     for i, d in ipairs(drops) do
         if i > 8 then T.Note("and " .. (#drops - 8) .. " more") break end
-        local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[d.q or 1]
-        c = c and { c.r, c.g, c.b } or QC[d.q] or { 1, 1, 1 }
+        local c = DG.QualityColor(d.q)
         local rows = Rolls(d)
         local who = "nobody"
         if d.winner or d.me then
@@ -257,58 +278,76 @@ end
 local function Full(o, run) return DL.Full(o.id, o.name, run.bosses) end
 DG.Full = Full
 
--- One run or raid night; e: U.Runs' entry.
-function DG.RunTip(e)
-    local o, run = e.o, e.run
-    LG.Tip(o.name .. D .. U.Day(e.t))
+-- One run or raid night; e: U.Runs' entry. hint: what a click does; fig: a
+-- figure of the page's own, { label, value } (a chart's).
+function DG.RunTip(e, hint, fig)
+    local T, o, run = Book.Tip, e.o, e.run
+    T.Emblem(DG.PlaceEmblem(o))
+    T.Title(o.name or "?")
+    T.What(T.When(e.t))
+    local kind, short
+    if run and not o.raid and not run.open then kind, short = Full(o, run) if kind then short = nil end end
+    if run and run.open then T.Note("Not over yet")
+    elseif kind then local name = DL.FullName(o.id, kind) T.Note(name:sub(1, 1):upper() .. name:sub(2)) end
+    T.Rule()
+    if fig then T.Fig(fig[1], fig[2], T.HEAD) end
     local len, mark = U.Time(o, run or e.line)
-    LG.Tip((mark ~= "" and "about " or "") .. U.Dur(len) .. D .. U.Plural(e.n, "boss", "bosses")
-        .. (run and run.kills and (D .. U.Plural(run.kills, "mob") .. " slain") or ""), 0.8, 0.8, 0.8)
+    if not (fig and fig[1] == "Time") then T.Fig("Time", (mark ~= "" and "about " or "") .. U.Dur(len), not fig and T.HEAD or nil) end
+    T.Fig("Bosses", e.n)
+    if run and short and #short > 0 and #short <= 2 and e.n > 0 then T.Fig("Left alive", table.concat(short, ", ")) end
+    local deaths, wipes = e.deaths or run and run.deaths, run and run.wipes
+    if (wipes or 0) > 0 then T.Fig("Wipes", wipes, T.DEATH) end
+    if (deaths or 0) > 0 then T.Fig("Deaths", deaths, T.DEATH) end
     if not run then
-        LG.Tip("An older run: its figures are kept, not its party or loot.", 0.6, 0.6, 0.6, true)
+        T.Note("An older run: its figures are kept, not its party or loot.", true)
+        if hint then T.Hint(hint) end
         return true
     end
-    if not o.raid and not run.open then
-        local kind, short = Full(o, run)
-        if not kind and short and #(run.bosses or {}) > 0 then
-            LG.Tip("Not a full clear, so not timed for Fastest: " .. (#short <= 3 and (table.concat(short, ", ") .. " left alive.")
-                or (#short .. " bosses left alive.")), 0.6, 0.6, 0.6, true)
-        end
-    end
-    if run.open then LG.Tip("Not over yet: it closes half an hour after you leave, or at a reset.", 0.6, 0.6, 0.6, true) end
-    if run.estimated then LG.Tip("Restored from an early test: its start and length are estimates.", 0.6, 0.6, 0.6, true)
-    elseif run.early then LG.Tip("Saved by an early test: only its totals were kept.", 0.6, 0.6, 0.6, true)
-    elseif run.journal then LG.Tip("From the Forever Dungeon Journal: timed from the first kill, without its wipes or loot.", 0.6, 0.6, 0.6, true)
-    elseif not run.clk then LG.Tip("An older run, timed from the door: waiting and the walk out count.", 0.6, 0.6, 0.6, true) end
     -- the run's gold, coin and items apart (3.10: items at their vendor price)
     if run.goods and run.goods > 0 then
-        GameTooltip:AddDoubleLine("Coin looted", U.Gold(run.coin or 0), 0.8, 0.8, 0.8, 1, 1, 1)
-        GameTooltip:AddDoubleLine("Items, at vendor price", U.Gold(run.goods), 0.8, 0.8, 0.8, 1, 1, 1)
+        T.Fig("Coin looted", U.Gold(run.coin or 0))
+        T.Fig("Items, at vendor price", U.Gold(run.goods))
     end
     if run.party and #run.party > 0 then
         local names, raid = {}, 0
-        for _, m in ipairs(run.party) do names[#names + 1] = U.ClassHex(m.class) .. (m.name:match("^[^%-]+")) .. "|r" end
+        for i, m in ipairs(run.party) do if i <= 4 then names[i] = U.ClassHex(m.class) .. U.Short(m.name) .. "|r" end end
         for _ in pairs(ns.Deeds.Roster(run.roster)) do raid = raid + 1 end
-        LG.Tip("With " .. table.concat(names, ", ") .. (raid > 0 and (D .. raid .. " in the raid") or ""), 1, 1, 1, true)
+        T.Fig("Party", table.concat(names, ", "))
+        if raid > 0 then T.Fig("In the raid", raid) end
     end
-    for _, d in ipairs(run.drops or {}) do
-        if d.me then LG.Tip("You won " .. U.ItemName(d.item) .. (d.roll and (" (" .. (d.kind or "") .. " " .. d.roll .. ")") or ""), 0.9, 0.82, 0.5) end
-    end
+    local feats = {}
     for _, k in ipairs(run.feats or {}) do
-        for _, f in ipairs(DL.Feats(o.id)) do if f.key == k then LG.Tip("Feat: " .. f.name, 0.9, 0.82, 0.5) end end
+        for _, f in ipairs(DL.Feats(o.id)) do if f.key == k then feats[#feats + 1] = f.name end end
     end
+    if #feats > 0 then T.Fig(#feats > 1 and "Feats" or "Feat", feats[1] .. (#feats > 1 and " and " .. (#feats - 1) .. " more" or ""), T.HEAD) end
+    -- what the figures leave out, in one line
+    local why = run.open and "It closes half an hour after you leave, or at a reset."
+        or run.estimated and "Restored from an early test: its start and length are estimates."
+        or run.early and "Saved by an early test: only its totals were kept."
+        or run.journal and "From the Forever Dungeon Journal: timed from the first kill, without its wipes or loot."
+        or not run.clk and "An older run, timed from the door: waiting and the walk out count."
+        or short and #short > 0 and e.n > 0 and not o.raid and "Not a full clear, so not timed for Fastest." or nil
+    if why then T.Note(why, true) end
+    local won = {}
+    for _, d in ipairs(run.drops or {}) do if d.me then won[#won + 1] = d end end
+    if #won > 0 then
+        table.sort(won, function(a, b) if (a.q or 0) ~= (b.q or 0) then return (a.q or 0) > (b.q or 0) end return (a.roll or 0) > (b.roll or 0) end)
+        T.Rule()
+        T.Fig("You won", U.Plural(#won, "drop"), nil, T.HEAD)
+        T.List(won, 3, function(d) T.Fig(U.ItemName(d.item), d.roll and (d.kind or "") .. " " .. d.roll or " ", T.GREY, DG.QualityColor(d.q)) end)
+    end
+    if hint then T.Hint(hint) end
     return true
 end
 
 ---------------------------------------------------------------- what's known of a dungeon
 
-local WholeName
 local function Pct(won, n) return n > 0 and (math.floor(won / n * 100 + 0.5) .. "%") or "none" end
 
 -- A companion's whole name (Joe, 2026-12-22: the Party tab had first names
 -- only). A run written before whole names were kept has the first name: it is
 -- the one companion who has it, when there is just one.
-function WholeName(rec, m)
+local function WholeName(rec, m)
     if not rec.whole then
         rec.whole, rec.byFirst, rec.namesakes = {}, {}, {}
         for _, o in ipairs(rec.rows) do
@@ -326,6 +365,7 @@ function WholeName(rec, m)
     end
     return m.full or not rec.namesakes[m.name] and rec.byFirst[m.name] or m.name
 end
+DG.WholeName = WholeName
 
 -- Everything about one dungeon from its merged runs.
 local function Look(rec, o)
@@ -482,12 +522,19 @@ local function Feats(pen, v)
             pen:Text("friz", 12, { 250, 232, 196 }, f.got.n, tx, ty + 4, "m")
         end
         pen:Mark(x, F.y, r, function()
-            LG.Tip(f.name)
-            if f.about then LG.Tip(f.about, 0.8, 0.8, 0.8, true) end
-            LG.Tip(f.how, 1, 1, 1, true)
-            if f.got and f.got.career then LG.Tip("Earned", 0.9, 0.82, 0.5)
-            elseif f.got then LG.Tip("Earned " .. U.Times(f.got.n) .. D .. "first " .. U.Day(f.got.first), 0.9, 0.82, 0.5)
-            else LG.Tip("Not earned yet", 0.6, 0.6, 0.6) end
+            local T = Book.Tip
+            T.Emblem({ "feat-marks", k * 64, 0, k * 64 + 64, 64, 512, 128 })
+            T.Title(f.name)
+            T.What("Feat of " .. (v.info and v.info.name or "this dungeon"))
+            T.Rule()
+            GameTooltip:AddLine(f.how, 1, 1, 1, true)
+            if f.about then T.Note(f.about, true) end
+            T.Rule()
+            if f.got and f.got.career then T.State("Earned", T.HEAD)
+            elseif f.got then
+                T.Fig("Earned", U.Times(f.got.n), T.HEAD)
+                T.Fig("First", U.Day(f.got.first))
+            else T.State("Not earned yet", T.GREY) end
             return true
         end)
     end
@@ -498,7 +545,7 @@ local function BossTip(o, v, b)
     local all, last = {}, v.last[b.name]
     for _, x in ipairs(v.drops) do all[#all + 1] = x.d end
     return DG.DropsTip(b.name, b.n > 0 and ("slain " .. U.Times(b.n) .. (last and (D .. "last " .. U.Day(last)) or "")) or "not slain yet",
-        DG.DropsOf(all, b.name, function(n) return DL.CanonicalBoss(o.id, o.name, n) end))
+        DG.DropsOf(all, b.name, function(n) return DL.CanonicalBoss(o.id, o.name, n) end), o)
 end
 
 ---------------------------------------------------------------- the right page
@@ -524,7 +571,7 @@ local function RunsView(pen, o)
         local on = e == open
         local c = on and U.CREAM or INK
         if on then p:Bar(R.x0, 0, x1, 23, 0.9) elseif i % 2 == 1 then p:Band(R.x0, 0, x1, 23) end
-        p:Row(R.x0, 0, x1, 23, function() return DG.RunTip(e) end, not on and function() DG.Night(e.t) end or nil)
+        p:Row(R.x0, 0, x1, 23, function() return DG.RunTip(e, not on and "Click to open the run" or nil) end, not on and function() DG.Night(e.t) end or nil)
         local len, mark = U.Time(o, e.run or e.line)
         p:Text("friz", 13, on and c or RUBRIC, U.Day(e.t), 608, 16)
         p:Gauge(662, 722, 7, 9, len / mx, on and U.CREAM or RUBRIC)
@@ -557,7 +604,7 @@ local function RunsView(pen, o)
             local b, x = l[n], 620 + c * 188
             if b then
                 local drops = DG.DropsOf(run.drops, b, Is)
-                p:Row(x - 11, 0, x + 170, 19, function() return DG.DropsTip(b, U.Day(open.t), drops) end)
+                p:Row(x - 11, 0, x + 170, 19, function() return DG.DropsTip(b, U.Day(open.t), drops, o) end)
                 p:Seal(n, x, 9.5, 8.5, true)
                 p:Text("friz", 12, INK, b, x + 14, 14, "l", { room = 154 })
             end
@@ -584,7 +631,8 @@ function DG.Items(pen, list, x0, y, x1, px, pitch, rows, ink, under)
             if last then pen:Text("gari", px, FADED, "and " .. (#list - i + 1) .. " more", x, y) return end
             x, y, row = x0, y + pitch, row + 1
         end
-        if not under then pen:Row(x - 3, y - 13, x + w + 2, y + 5, function() return DG.RollTip(d) end) end
+        local hot = pen:Row(x - 3, y - 13, x + w + 2, y + 5, function() return DG.RollTip(d) end)
+        if under then hot:SetFrameLevel(under:GetFrameLevel() + 3) end      -- over the row it stands on
         local tw = pen:Text("gari", px, ink and ink(d) or DG.QUALITY[d.q] or INK, t, x, y)
         w = math.max(w, tw)
         x = x + w * 1.03 + 8          -- a slanted line draws a little past its measure
@@ -687,6 +735,17 @@ function DG.LootView(pen, o, drops, early)
             local x, b = 612 + (i - 1) * 190, st[k]
             pen:Text("friz", 13, INK, i == 1 and "Need" or "Greed", x, 184)
             pen:Text("gari", 14, FADED, b.n > 0 and (b.n .. " rolled, won " .. b.won) or "no rolls yet", x + 46, 184)
+            if b.n > 0 then
+                pen:Row(x - 4, 170, x + 178, 207, function()
+                    local T = Book.Tip
+                    T.Title(i == 1 and "Need rolls" or "Greed rolls")
+                    T.Rule()
+                    T.Bar("Won", b.won / b.n, b.won .. " of " .. b.n, T.HEAD)
+                    T.Bar("Average roll", b.sum / b.n / 100, Avg(b), nil, nil, T.BAR.rest)
+                    T.Note("Anyone's average comes to about 50.")
+                    return true
+                end)
+            end
             pen:Gauge(x, x + 122, 193, 8, b.n > 0 and b.sum / b.n / 100 or 0, nil, 0.5)
             if b.n > 0 then pen:Text("garb", 15, RUBRIC, "avg " .. Avg(b), x + 174, 203, "r") end
         end
@@ -694,8 +753,8 @@ function DG.LootView(pen, o, drops, early)
         pen:Cap("Cruellest loss", 612, 228) pen:Cap("Luckiest win", 742, 228) pen:Cap("Beat you most", 858, 228)
         pen:Text("friz", 13, c and INK or FADED, c and (c.roll .. " to " .. c.wroll) or "none yet", 612, 245)
         pen:Text("friz", 13, l and INK or FADED, l and l.roll or "none yet", 742, 245)
-        if c then pen:Row(608, 218, 730, 250, function() return DG.RollTip(c) end) end
-        if l then pen:Row(738, 218, 846, 250, function() return DG.RollTip(l) end) end
+        if c then pen:Row(608, 218, 730, 250, function() return DG.RollTip(c, { o.name or "?", c.t and U.Day(c.t) or "" }) end) end
+        if l then pen:Row(738, 218, 846, 250, function() return DG.RollTip(l, { o.name or "?", l.t and U.Day(l.t) or "" }) end) end
         if r then
             local w = pen:Text("friz", 13, Book.ClassInk(r.class) or INK, U.Short(r.name), 858, 245, "l", { room = 70, who = U.NameHover(r) })
             pen:Text("gari", 14, FADED, U.Times(r.n), 866 + w, 245)
@@ -709,7 +768,7 @@ function DG.LootView(pen, o, drops, early)
             local e = list[i]
             local d = e.d
             if i % 2 == 1 then p:Band(596, 0, x1, h) end
-            p:Row(596, 0, x1, h, function() return DG.RollTip(d, U.Day(e.t) .. (e.n > 1 and (D .. "seen " .. U.Times(e.n)) or "")) end)
+            p:Row(596, 0, x1, h, function() return DG.RollTip(d, { o.name or "?", U.Day(e.t) }, e.n > 1 and { "Seen", U.Times(e.n) } or nil) end)
             p:Text("friz", 13, DG.QUALITY[d.q] or INK, U.ItemName(d.item) .. (e.n > 1 and (" x" .. e.n) or ""), 612, 15, "l", { room = id == "won" and 194 or 178 })
             draw(p, e, d)
         end, y, y + n * h)
@@ -749,8 +808,10 @@ function DG.MateView(pen, id, list, cols)
     DG.Rows(pen, "with", id .. DG.state.who .. U.SortSig("with"), #list, 22, function(p, i, x1)
         local m = list[i]
         if i % 2 == 1 then p:Band(R.x0, 0, x1, 22) end
+        local who = U.NameHover(m)
+        if who then p:Row(R.x0, 0, x1, 22, function() Book.Tip.Person(who) return true end) end
         local ink = Book.ClassInk(m.class) or INK
-        local w = p:Text("friz", 13, ink, m.name:match("^[^%-]+"), 612, 16, "l", { room = cols[1][2] - 36 - 612, who = U.NameHover(m) })
+        local w = p:Text("friz", 13, ink, m.name:match("^[^%-]+"), 612, 16, "l", { room = cols[1][2] - 36 - 612 })
         local class = (m.class or ""):lower()
         if 620 + w + Book.Measure("gari", 14, class) < cols[1][2] - 36 then p:Text("gari", 14, FADED, class, 620 + w, 16) end
         for _, c in ipairs(cols) do
@@ -770,18 +831,109 @@ function DG.PageTabs(pen, id, labels)
     end)
 end
 
+-- The bosses a figure fell on, as bars, the most first: list { name, [key] }.
+function DG.ByBoss(list, key, sum)
+    local T, by, known = Book.Tip, {}, 0
+    for _, b in ipairs(list) do if (b[key] or 0) > 0 then by[#by + 1] = b known = known + b[key] end end
+    if #by == 0 then return end
+    table.sort(by, function(a, b) if a[key] ~= b[key] then return a[key] > b[key] end return a.name < b.name end)
+    T.Rule()
+    T.List(by, 4, function(b) T.Bar(b.name, b[key] / math.max(sum, known), b[key]) end)
+    if sum > known then T.Fig("Elsewhere", sum - known) end
+end
+-- Need and greed: how often each won.
+function DG.RollsTip(rs)
+    local T = Book.Tip
+    T.Title("Rolls won")
+    T.Rule()
+    if rs.n == 0 then T.Note("Its single rolls weren't kept.") return true end
+    T.Fig("In all", rs.won .. " of " .. rs.n, T.HEAD)
+    for i, k in ipairs({ "need", "greed" }) do
+        local b = rs[k]
+        if b.n > 0 then T.Bar(i == 1 and "Need" or "Greed", b.won / b.n, b.won .. " of " .. b.n) end
+    end
+    return true
+end
+-- The banners' figures on one character's own page (in a circle, whose they
+-- are: DG.WhoTip).
+function DungeonFigs(o, v, rs, slow)
+    local T = Book.Tip
+    local function Of(len)
+        for _, run in ipairs(o.log) do if (U.Time(o, run)) == len then return run end end
+    end
+    local function One(run)
+        if not run then return end
+        T.Fig("Run", T.When(run.t))
+        T.Fig("Bosses", #U.Seen(o, run))
+        local names = {}
+        for i, m in ipairs(run.party or {}) do if i <= 4 then names[i] = U.ClassHex(m.class) .. U.Short(m.name) .. "|r" end end
+        if #names > 0 then T.Fig("Party", table.concat(names, ", ")) end
+    end
+    return {
+        runs = function()
+            T.Title("Runs")
+            T.Rule()
+            local list = U.Runs(o)
+            if #list > 0 then
+                T.Fig("First", T.Day(o.first or list[#list].t))
+                T.Fig("Last", T.Day(list[1].t))
+            end
+            local full = 0
+            for _, run in ipairs(o.log) do if Full(o, run) then full = full + 1 end end
+            if #o.log > 0 then T.Bar("Full clears", full / #o.log, full .. " of " .. #o.log) end
+            return true
+        end,
+        best = function()
+            T.Title("Fastest")
+            T.Note("Full clears only.")
+            T.Rule()
+            DG.FastTip(o)
+            One(o.best and Of(o.best))
+            return true
+        end,
+        avg = function()
+            T.Title("Average run")
+            T.Rule()
+            if (o.cn or 0) > 0 then T.Fig("Runs timed", o.cn) T.Note("From the first fight to the last boss.")
+            else T.Note("About: your time inside over your runs.") end
+            return true
+        end,
+        slow = function()
+            T.Title("Slowest")
+            T.Rule()
+            One(slow and Of(slow))
+            return true
+        end,
+        flawless = function()
+            T.Title("Flawless")
+            T.Note("A boss down and no death of yours.")
+            T.Rule()
+            T.Bar("Of the runs kept", v.flawless / math.max(1, #o.log), v.flawless .. " of " .. #o.log)
+            return true
+        end,
+        wipes = function()
+            T.Title("Wipes")
+            if o.wipes == 0 then T.Note("None yet.") end
+            DG.ByBoss(v.bosses, "wipes", o.wipes)
+            return true
+        end,
+        deaths = function()
+            T.Title("Deaths")
+            if (o.deaths or 0) == 0 then T.Note("None yet.") return true end
+            DG.ByBoss(v.bosses, "deaths", o.deaths)
+            T.Rule()
+            if o.runs > 0 then T.Fig("A run, on average", ("%.1f"):format(o.deaths / o.runs)) end
+            return true
+        end,
+        rolls = function() return DG.RollsTip(rs) end,
+    }
+end
+
 function DG.DungeonPage(lp, rp, rec, o)
-    DG.rec = rec
     local v = Look(rec, o)
     local info = v.info
     lp:Title(o.name or "?", (info and info.place or "") .. (o.entered and (D .. U.Plural(o.runs, "run")) or ""), CX)
-    local function Tip()
-        LG.Tip(o.name or "?")
-        if info and info.place then LG.Tip(info.place, 0.8, 0.8, 0.8) end
-        if info and info.levels then LG.Tip("Levels " .. info.levels, 0.8, 0.8, 0.8) end
-        DG.FastTip(o)
-        return true
-    end
+    local function Tip() return DG.DungeonTip(o) end
     if o.entered then
         local rs = RollStats(v.drops)
         local timed, mark = Timed(o.log)
@@ -792,11 +944,12 @@ function DG.DungeonPage(lp, rp, rec, o)
         -- wipes nobody counted (every run from the Dungeon Journal) aren't none
         local counted = o.wipes > 0 or #o.log == 0 and not o.guess
         for _, run in ipairs(o.log) do if run.wipes then counted = true end end
-        local function W(label, key) return DG.WhoTip(label, o.by, key) end
+        local figs = DungeonFigs(o, v, rs, slow)
+        local function W(label, key) return #(o.by or {}) > 1 and DG.WhoTip(label, o.by, key) or figs[key] end
         DG.Hero(lp, o, { { "Runs", o.runs, tip = W("Runs", "runs") }, { "Fastest", o.best and ((o.bestOld and "~" or "") .. U.Dur(o.best)), tip = W("Fastest", "best") },
-            { "Average", avg, tip = W("Average", "avg") }, { "Slowest", slow and (mark .. U.Dur(slow)) },
-            { "Flawless", #o.log > 0 and v.flawless }, { "Wipes", counted and U.Guess(o) .. o.wipes, tip = counted and W("Wipes", "wipes") }, { "Deaths", U.Guess(o) .. (o.deaths or 0), tip = W("Deaths", "deaths") },
-            { "Rolls won", rs.n > 0 and Pct(rs.won, rs.n) or o.rolls.n > 0 and Pct(o.rolls.won, o.rolls.n) } }, Tip)
+            { "Average", avg, tip = W("Average", "avg") }, { "Slowest", slow and (mark .. U.Dur(slow)), tip = figs.slow },
+            { "Flawless", #o.log > 0 and v.flawless, tip = figs.flawless }, { "Wipes", counted and U.Guess(o) .. o.wipes, tip = counted and W("Wipes", "wipes") }, { "Deaths", U.Guess(o) .. (o.deaths or 0), tip = W("Deaths", "deaths") },
+            { "Rolls won", rs.n > 0 and Pct(rs.won, rs.n) or o.rolls.n > 0 and Pct(o.rolls.won, o.rolls.n), tip = figs.rolls } }, Tip)
     else
         DG.Hero(lp, o, nil, Tip)
     end

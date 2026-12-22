@@ -715,13 +715,36 @@ function LG.Hot(parent, tip, click)
     b:SetScript("OnEnter", function(self)
         if self.tip and GameTooltip then
             Book.Tip.Open(self, "ANCHOR_RIGHT")
-            if self.tip(self) ~= false then GameTooltip:Show() else GameTooltip:Hide() end
+            if self.tip(self) ~= false then Book.Tip.Show() else GameTooltip:Hide() end
         end
     end)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     b:SetScript("OnClick", function(self) if self.click then self.click(self) end end)
     return b
 end
+
+---------------------------------------------------------------------------
+-- Targets laid afresh each time a page is drawn: h:Start(), then h:Row(...)
+-- for each, then h:Done(). tip() builds the tooltip (false: none); click().
+---------------------------------------------------------------------------
+local Hots = {}
+Hots.__index = Hots
+function LG.Hots(parent) return setmetatable({ p = parent, n = 0 }, Hots) end
+function Hots:Start() self.n = 0 end
+function Hots:Row(x0, y0, x1, y1, tip, click)
+    self.n = self.n + 1
+    local h = self[self.n]
+    if not h then
+        h = LG.Hot(self.p)
+        Book.Hover.Row(h, { click = function() return h.click ~= nil end })
+        self[self.n] = h
+    end
+    h.tip, h.click = tip, click
+    Book.Box(h, x0, y0, x1, y1)
+    h:Show()
+    return h
+end
+function Hots:Done() for i = self.n + 1, #self do self[i]:Hide() end end
 
 -- A two-way choice as one segmented control (T1; Joe, 2026-11-28: the C3
 -- pair of buttons "do NOT look like toggles, but buttons", then "T1"): two
@@ -830,31 +853,10 @@ end
 local function Tip(line, r, g, b, wrap) GameTooltip:AddLine(line, r or 1, g or 1, b or 1, wrap) end
 LG.Tip = Tip
 
--- A foe: name, level, class, race and guild, then this character's kills
--- of them and deaths to them, and the grudge state.
+-- A foe of the Ledger's (e: { n, c, lv, ra, gu, last }): the person's tooltip.
 function LG.FoeTip(f, e)
-    local T = Book.Tip
-    local c = { 0.9, 0.9, 0.9 }
-    if e.c and e.c ~= "unknown" and ns.ClassColor then c = { ns.ClassColor(e.c) } end
-    -- a foe is always the other side
-    local ok, mine = pcall(UnitFactionGroup, "player")
-    local side = ok and (mine == "Horde" and "Alliance" or mine == "Alliance" and "Horde") or nil
-    T.Title(LG.Name(f) or e.n or "Unknown", c, T.Banner(side))
-    local desc = ns.Foes.Describe(type(e.lv) == "number" and e.lv > 0 and e.lv or nil, e.ra,
-        e.c ~= "unknown" and e.c or nil, nil)
-    if desc ~= "" then T.What((type(e.lv) == "number" and e.lv > 0 and "Level " or "") .. desc) end
-    if e.gu then T.Note("<" .. e.gu .. ">") end
-    local slain = f and db and db.victims and db.victims[f] or 0
-    local slew = f and gdb and gdb.killers and gdb.killers[f] or 0
-    local grudge = f and ns.Grudge.Get(f)
-    if slain > 0 or slew > 0 or grudge then T.Rule() end
-    local me = Me()
-    if slain > 0 then T.Fig((me == "You" and "You" or me) .. " slew them", LG.Times(slain), T.HEAD) end
-    if slew > 0 then T.Fig("They slew " .. (me == "You" and "you" or me), LG.Times(slew), T.DEATH) end
-    if grudge then
-        T.State("Grudge held", T.GRUDGE)
-        T.Hint("Click to open the grudge")
-    end
+    Book.Tip.Person({ key = f, name = LG.Name(f) or e.n or "Unknown", class = e.c, level = e.lv, race = e.ra, guild = e.gu, foe = true,
+        last = e.last, hint = f and ns.Grudge.Get(f) and "Click to open the grudge" or nil })
 end
 
 -- An hour's span as a clock reads it, quick to scan (Joe 02:48Z Dec 18:
@@ -872,12 +874,8 @@ end
 -- (the hour with the most) add its share and say when it's the busiest;
 -- share: what the share is of (default "Share of your kills").
 function LG.HourTip(h, n, what, total, busiest, share)
-    local T = Book.Tip
-    T.Title(LG.HourSpan(h))
-    if busiest == h and (n or 0) > 0 then T.Note("The busiest hour") end
-    T.Rule()
-    T.Fig(Cap(what or "slain"), n or 0, T.HEAD)
-    if (total or 0) > 0 and (n or 0) > 0 then T.Fig(share or "Share of your kills", math.floor(100 * n / total + 0.5) .. "%") end
+    LG.CountTip(LG.HourSpan(h), busiest == h and (n or 0) > 0 and "The busiest hour" or nil, Cap(what or "slain"), n, total,
+        share or "Share of your kills")
 end
 
 ---------------------------------------------------------------------------
@@ -960,6 +958,27 @@ local function Can(n, view)
 end
 LG.Can = Can
 
+-- Why a circle has nothing to show, and how to turn it on (the grey tabs).
+function LG.WhyShut(view)
+    local cfg = ns.cfg or {}
+    if view == "guild" and not (IsInGuild and IsInGuild()) then return "You aren't in a guild." end
+    if view == "guild" and cfg.share == false then return "Turn on \"Share with my guild\" in Settings, Sharing, to see it." end
+    if view == "allies" and cfg.allyShare == false then return "Turn on \"Share with allies\" in Settings, Sharing, to see it." end
+    if view == "all" and cfg.share == false and cfg.allyShare == false then return "Turn on sharing with your guild or your allies in Settings to see it." end
+    return "Nothing is shared with you here yet."
+end
+
+-- Why this spread's tab for view is grey; nil when it isn't.
+function LG.WhyDead(view)
+    local n = state.page
+    if Can(n, view) then return nil end
+    local yours = view == "me" or view == "account"
+    if LG.Travelling(n) then return "Travels are this character's own: nobody's trail is shared." end
+    if n == 0 then return "The contents lists your own ledger. Open a chapter to see theirs." end
+    if yours then return "This chapter is about the others. Yours are in the chapters before it." end
+    return LG.WhyShut(view)
+end
+
 -- The view a spread shows: the choice, where the spread can answer it;
 -- else the spread's own (The Guild: Guild; the rest: yours). The choice
 -- is kept for the next spread.
@@ -1000,10 +1019,7 @@ local function BuildFooter(L)
     -- "Contents" after the count (3.9.0): back to page 0 from any chapter
     -- back to the contents (page 0): the red button (Foot:Home)
     P.toc = ft:Home(LG.TOC_WORD, function() LG.TurnLeaf(-1, 0) end, function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        Tip("Contents")
-        Tip("Back to the Ledger's contents.", 0.8, 0.8, 0.8, true)
-        GameTooltip:Show()
+        Book.Tip.Control(self, "ANCHOR_TOP", "Contents", "Back to the Ledger's contents.")
     end)
     -- 3.9.0 (Joe's pick "A", 2026-12-16): one row of view tabs under the
     -- book, yours (your character, All characters) then the circles (Guild,
@@ -1011,18 +1027,11 @@ local function BuildFooter(L)
     -- switches stacked in the control slot
     local CTIPS = { "The guild's war log: every guildmate's kills, deaths and deaths to the wilds.",
         "Your allies' war, and your own characters'.", "You, your guild and your allies together, each fight once." }
-    local tips = { nil, function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        Tip(LG.MINE_LABEL)
-        Tip("Every character's ledger added together.", 0.8, 0.8, 0.8, true)
-        GameTooltip:Show()
-    end }
+    local tips = { function(self) Book.Tip.Control(self, "ANCHOR_TOP", Me(), "This character's own ledger.", LG.WhyDead("me")) end,
+        function(self) Book.Tip.Control(self, "ANCHOR_TOP", LG.MINE_LABEL, "Every character's ledger added together.", LG.WhyDead("account")) end }
     for i = 1, 3 do
         tips[2 + i] = function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-            Tip(LG.CIRCLE_LABELS[i])
-            Tip(CTIPS[i], 0.8, 0.8, 0.8, true)
-            GameTooltip:Show()
+            Book.Tip.Control(self, "ANCHOR_TOP", LG.CIRCLE_LABELS[i], CTIPS[i], LG.WhyDead(LG.CIRCLES[i]))
         end
     end
     P.views = ft:Switch(function(i)

@@ -225,6 +225,7 @@ local function Gather()
                 local secs = Secs(d)
                 o.runs, o.secs = o.runs + (d.runs or 0), o.secs + secs
                 o.entered, o.raid = true, raid or nil
+                if d.last and d.last > (o.last or 0) then o.last = d.last end
                 o.guess = o.guess or d.guess
                 o.kills, o.deaths, o.gold = o.kills + (d.kills or 0), o.deaths + (d.deaths or 0), o.gold + (d.gold or 0)
                 o.goods = (o.goods or 0) + (d.goods or 0)
@@ -545,8 +546,43 @@ end
 local function Nothing(pen, x, y, ...)
     for i, text in ipairs({ ... }) do pen:Text("gari", 15, FADED, text, x, y + (i - 1) * 20, "m") end
 end
+-- What you've done with each companion, from the runs and nights still kept:
+-- [whole or first name] = { nights, t (the last), place }.
+local function Together(rec)
+    if rec.together then return rec.together end
+    local by = {}
+    rec.together = by
+    local function See(name, run, o, raid)
+        local e = by[name] or { nights = 0, t = 0 }
+        by[name] = e
+        if raid then e.nights = e.nights + 1 end
+        if run.t > e.t then e.t, e.place = run.t, Name(o) end
+    end
+    for _, o in ipairs(rec.rows or {}) do
+        for _, run in ipairs(o.log or {}) do
+            if o.raid then for name in pairs(ns.Deeds.Roster(run.roster)) do See(name, run, o, true) end
+            else for _, p in ipairs(run.party or {}) do See(DG.WholeName(rec, p), run, o) end end
+        end
+    end
+    return by
+end
 local function NameHover(m)
-    return m.class and m.class ~= "" and Book.WhoIs(m.name:match("^[^%-]+"), m.class, { key = m.name, guild = m.guild }) or nil
+    if not m.class or m.class == "" then return nil end
+    local who = Book.WhoIs(m.name:match("^[^%-]+"), m.class, { key = m.name, guild = m.guild })
+    local rec = DG.rec
+    if rec and not who.me then
+        local key = DG.WholeName(rec, m)
+        local first, e = m.first or m.name, Together(rec)[key]
+        -- the totals know first names only: two who share one are counted by their runs
+        local all = rec.mates[first]
+        local runs = m.all or rec.namesakes[first] and rec.whole[key] or all and all.n
+        if runs and runs > 0 then who.runs = runs end
+        if e then
+            who.lastRun, who.place = e.t, e.place
+            if e.nights > 0 then who.lines = { { "Raid nights together", e.nights, not who.runs and Book.Tip.HEAD or nil } } end
+        end
+    end
+    return who
 end
 
 -- A list by month, each month a bar with its sums that folds on a click.
@@ -569,8 +605,8 @@ local function MonthBar(pen, m, what, x, x0, x1, h, sums)
     local shut = state.folded[m.fold]
     pen:Bar(x0, 0, x1, h - 1)
     pen:Row(x0, 0, x1, h - 1, function()
-        LG.Tip(m.name)
-        LG.Tip(shut and "Click to show its " .. what .. "s." or "Click to fold it away.", 0.8, 0.8, 0.8)
+        Book.Tip.Title(m.name)
+        Book.Tip.Hint(shut and "Click to show its " .. what .. "s" or "Click to fold it away")
         return true
     end, function()
         state.folded[m.fold] = not shut or nil
@@ -584,46 +620,67 @@ end
 
 ---------------------------------------------------------------- tooltips
 
--- "Fastest (full clear) 1h 14m", a line for each kind (each wing, or the
+-- A place's emblem: its card's engraving.
+function DG.PlaceEmblem(o)
+    local c = DG.CARD[o.art or "forever"] or DG.CARD.forever
+    return { "dungeon-cards", c.x, c.y, c.x + c.w, c.y + c.h, c.sw, c.sh }
+end
+
+-- "Fastest, full clear   1h 14m", a line for each kind (each wing, or the
 -- Emperor run). A shared record sends one time and not its kind.
 local function FastTip(o)
-    local keys = {}
+    local T, keys = Book.Tip, {}
     for k in pairs(o.fast or {}) do keys[#keys + 1] = k end
     table.sort(keys)
-    for _, k in ipairs(keys) do
+    for i, k in ipairs(keys) do
         local f = o.fast[k]
-        LG.Tip("Fastest (" .. ns.DungeonLore.FullName(o.id, k) .. ") " .. (f.old and "about " or "") .. Dur(f.len), 0.8, 0.8, 0.8)
+        if i > 3 then T.Note("and " .. (#keys - 3) .. " more times") break end
+        T.Fig("Fastest, " .. ns.DungeonLore.FullName(o.id, k), (f.old and "about " or "") .. Dur(f.len))
     end
-    if #keys == 0 and o.best then LG.Tip("Fastest " .. (o.bestOld and "about " or "") .. Dur(o.best), 0.8, 0.8, 0.8) end
+    if #keys == 0 and o.best then T.Fig("Fastest", (o.bestOld and "about " or "") .. Dur(o.best)) end
 end
 DG.FastTip = FastTip
 
-local function DungeonTip(o, click)
-    LG.Tip(o.name or "?")
-    local info = not o.raid and ns.DungeonLore and (ns.DungeonLore.BY[o.id] or ns.DungeonLore.Adopt(nil, o.name))
-    if info then LG.Tip(info.place:gsub("^t", "T") .. (info.levels and (D .. "levels " .. info.levels:gsub("%-", " to ")) or ""), 0.8, 0.8, 0.8) end
+-- A dungeon or a raid. hint: what a click does (none: nothing). bosses: a
+-- raid page's own list ({ name, n }).
+local function DungeonTip(o, hint, bosses)
+    local T, DL = Book.Tip, ns.DungeonLore
+    local info = o.raid and DL.Raid(o.id) or not o.raid and (DL.BY[o.id] or DL.Adopt(nil, o.name)) or nil
+    T.Emblem(DG.PlaceEmblem(o))
+    T.Title(o.name or "?")
+    if info and info.place and info.place ~= "" then T.What((info.place:gsub("^t", "T"))) end
+    if info and info.levels then T.Note("Levels " .. info.levels:gsub("%-", " to ")) end
     if not o.entered then
-        LG.Tip(state.who ~= "me" and "Not yet entered on any character." or "Not yet entered on this character.", 0.8, 0.8, 0.8, true)
-        return
+        T.State(state.who ~= "me" and "Not yet entered on any character" or "Not yet entered on this character", T.GREY)
+        if hint then T.Hint(hint) end
+        return true
     end
-    LG.Tip(Plural(o.runs, o.raid and "night" or "run") .. (o.secs > 0 and (D .. Guess(o) .. Dur(o.secs) .. " inside") or ""), 0.8, 0.8, 0.8)
+    T.Rule()
+    T.Fig(o.raid and "Nights" or "Runs", o.runs, T.HEAD)
+    if o.secs > 0 then T.Fig("Time inside", Guess(o) .. Dur(o.secs)) end
     if not o.raid then
-        if o.guess then LG.Tip("~: your older runs weren't kept as Lower or Upper, so their time and spoils are shared out.", 0.6, 0.6, 0.6, true) end
-        if (o.cn or 0) > 0 then LG.Tip("Average run " .. Dur(o.csecs / o.cn), 0.8, 0.8, 0.8)
-        elseif o.runs > 0 and o.secs > 0 then LG.Tip("Average run about " .. Dur(o.secs / o.runs), 0.8, 0.8, 0.8) end
+        if (o.cn or 0) > 0 then T.Fig("Average run", Dur(o.csecs / o.cn))
+        elseif o.runs > 0 and o.secs > 0 then T.Fig("Average run", "about " .. Dur(o.secs / o.runs)) end
         FastTip(o)
     end
-    local list = {}
-    for b, n in pairs(o.bosses) do list[#list + 1] = { b, n } end
-    table.sort(list, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
-    if #list > 0 then
-        LG.Tip(" ")
-        for _, e in ipairs(list) do GameTooltip:AddDoubleLine(e[1], "slain " .. Times(e[2]), 1, 0.82, 0, 1, 1, 1) end
+    local last = o.log and o.log[1] and o.log[1].t or o.last
+    if last then T.Fig(o.raid and "Last night" or "Last run", T.Day(last)) end
+    -- its bosses: how many are done, who still stands, the one slain most
+    local n, most = {}, nil
+    local function Is(b) if o.raid then return DL.RaidBoss(o.id, b) end return DL.CanonicalBoss(o.id, o.name, b) end
+    for b, k in pairs(o.bosses or {}) do b = Is(b) n[b] = (n[b] or 0) + k end
+    for b, k in pairs(n) do if k > 0 and (not most or k > n[most] or k == n[most] and b < most) then most = b end end
+    local all, left = info and info.bosses or {}, {}
+    for _, b in ipairs(all) do if (n[b] or 0) == 0 then left[#left + 1] = b end end
+    if #all > 0 or most and n[most] > 1 then T.Rule() end
+    if #all > 0 then
+        T.Bar("Bosses", (#all - #left) / #all, (#all - #left) .. " of " .. #all)
+        if #left > 0 and #left < #all then T.Fig("Still standing", #left <= 2 and table.concat(left, ", ") or left[1] .. " and " .. (#left - 1) .. " more") end
     end
-    if click ~= false then
-        LG.Tip(" ")
-        LG.Tip("Click to open its page.", 0.5, 0.8, 1)
-    end
+    if most and n[most] > 1 then T.Fig("Most slain", most .. ", " .. Times(n[most])) end
+    if o.guess then T.Note("~: your older runs weren't kept as Lower or Upper, so their time and spoils are shared out.", true) end
+    if hint then T.Hint(hint) end
+    return true
 end
 DG.DungeonTip = DungeonTip
 
@@ -669,10 +726,52 @@ local function KeptTip(k, rec)
         for _, r in ipairs(k.rivals or {}) do all[#all + 1] = ("%s;%s;%s;%s"):format(r.name or "?", r.class or "", r.roll or "", r.kind or "") end
         drop = { item = k.item, boss = k.boss, me = true, winner = me, all = all }
     end
-    DG.RollTip(drop, NameOf(rec, k.dg) .. D .. Day(k.t) .. (SLOT[k.slot] and (D .. "kept on as your " .. SLOT[k.slot]) or ""))
+    DG.RollTip(drop, { NameOf(rec, k.dg), Day(k.t) }, SLOT[k.slot] and { "Kept on as", "your " .. SLOT[k.slot] } or nil)
     return true
 end
 DG.KeptTip = KeptTip
+
+-- For the Campaigns tab: this character's run of a dungeon (or night of a
+-- raid) that was going at t, as DG.RunTip takes it; nil when it isn't kept.
+local function MyRecord()
+    local who = state.who
+    state.who = "me"
+    local ok, rec = pcall(Gather)
+    state.who = who
+    return ok and rec or nil
+end
+function DG.Find(id, t)
+    local best
+    for _, o in ipairs((MyRecord() or { rows = {} }).rows) do
+        if math.floor(o.id) == math.floor(id) then
+            for _, e in ipairs(Runs(o)) do
+                local over = (e.run and e.run.stop or e.t + (e.len or 0)) + 600
+                local d = math.abs(e.t - t)
+                if (d <= 600 or t >= e.t and t <= over) and (not best or d < best.d) then best = { d = d, e = e } end
+            end
+        end
+    end
+    return best and best.e
+end
+-- This character's own record of a dungeon by the game's ID; nil when it
+-- isn't one place here (Blackrock Spire's two halves).
+function DG.MyPlace(id)
+    local got
+    for _, o in ipairs((MyRecord() or { rows = {} }).rows) do
+        if o.entered and math.floor(o.id) == id then
+            if got then return nil end
+            got = o
+        end
+    end
+    return got
+end
+-- The same for a piece you won and kept on: shows its tooltip, true if it's kept.
+function DG.FindKept(link, t)
+    local id, rec = tostring(link):match("item:(%d+)"), MyRecord()
+    for _, k in ipairs(rec and rec.kept or {}) do
+        if id and tostring(k.item):match("item:(%d+)") == id and math.abs(k.t - t) < 86400 then return KeptTip(k, rec) end
+    end
+end
 
 ---------------------------------------------------------------- whose the totals are
 
@@ -698,7 +797,7 @@ end
 -- (Joe, 2026-12-22). The one place its layout lives. by: DG.Shares' list or a
 -- place's o.by; key: the figure. nil for one character's own record.
 local WHO = {   -- the figure to sort by and how it reads; sum: it adds up, so a share is shown; up: least first
-    runs = { sum = true }, bosses = { sum = true }, deaths = { sum = true }, kills = { sum = true },
+    runs = { sum = true, main = true }, bosses = { sum = true }, deaths = { sum = true }, kills = { sum = true },
     wipes = { sum = true, lacks = "Wipes" }, gold = { sum = true, fmt = Gold, lacks = "Gold" }, secs = { sum = true, fmt = function(v) return Dur(v) end },
     avg = { fmt = function(v) return Dur(v) end, of = function(e) if (e.cn or 0) > 0 then return e.csecs / e.cn end return (e.runs or 0) > 0 and e.secs > 0 and e.secs / e.runs or nil end },
     best = { up = true, fmt = function(v) return Dur(v) end },
@@ -719,14 +818,16 @@ function DG.WhoTip(title, by, key)
             return a.e.part.name < b.e.part.name
         end)
         T.Title(title)
+        T.Rule()
+        if F.sum and #list > 1 then T.Fig("In all", F.fmt and F.fmt(sum) or tostring(sum), T.HEAD) end
         for i, x in ipairs(list) do
-            if i > 12 then T.Note("and " .. (#list - 12) .. " more") break end
+            if i > 8 then T.Note("and " .. (#list - 8) .. " more") break end
             local text = (F.sum and key ~= "runs" and key ~= "bosses" and x.e.guess and "~" or "") .. (F.fmt and F.fmt(x.v, x.e) or tostring(x.v))
+            local name = ClassHex(x.e.part.class) .. x.e.part.name .. "|r"
             if F.sum and sum > 0 and #list > 1 then
                 local pct = x.v / sum * 100
-                text = text .. D .. (pct > 0 and pct < 1 and "under 1%" or math.floor(pct + 0.5) .. "%")
-            end
-            GameTooltip:AddDoubleLine(ClassHex(x.e.part.class) .. x.e.part.name .. "|r", text, 1, 1, 1, 1, 1, 1)
+                T.Bar(name, x.v / sum, text .. ", " .. (pct > 0 and pct < 1 and "under 1%" or math.floor(pct + 0.5) .. "%"), nil, T.WHAT)
+            else T.Fig(name, text, nil, T.WHAT) end
         end
         if #list == 0 then T.Note("Nothing yet.") end
         if lack > 0 then T.Note(F.lacks .. (F.lacks == "Gold" and " isn't shared: only your own is counted." or " aren't shared: only your own are counted.")) end
@@ -759,9 +860,11 @@ local function Glance(pen, rec)
     for i, e in ipairs(rows) do
         local y = 296 + i * 18 - 5
         pen:Row(102, y - 13, 496, y + 5, function()
-            if e.o then DungeonTip(e.o, false) return true end
-            LG.Tip(e.name)
-            for _, o in ipairs(e.list) do GameTooltip:AddDoubleLine(o.name or "?", Plural(o.runs, "run") .. D .. Dur(o.secs), 1, 0.82, 0, 1, 1, 1) end
+            if e.o then return DungeonTip(e.o) end
+            local T = Book.Tip
+            T.Title((e.name:gsub("others", "other dungeons")))
+            T.Rule()
+            T.List(e.list, 8, function(o) T.Bar(o.name or "?", e.secs > 0 and o.secs / e.secs or 0, Plural(o.runs, "run") .. ", " .. Dur(o.secs)) end)
             return true
         end)
         local runs = Book.Measure("friz", 13, tostring(e.runs))
@@ -795,10 +898,11 @@ local function Glance(pen, rec)
         pen:Row(102, 453, 496, 489, function()
             local T = Book.Tip
             T.Title("Your luck")
+            T.Rule()
             for _, e in ipairs({ { "Cruellest loss", rec.cruel, "%d lost to %d" }, { "Luckiest win", rec.robbery, "%d beat %d" } }) do
                 if e[2] then
-                    T.Fig(e[1], (e[3]):format(e[2].roll or 0, e[2].beat or 0))
-                    if e[2].item then T.Note(ItemName(e[2].item)) end
+                    T.Fig(e[1], (e[3]):format(e[2].roll or 0, e[2].beat or 0), e[1] == "Cruellest loss" and T.DEATH or T.HEAD)
+                    if e[2].item then T.Fig(" ", ItemName(e[2].item), T.GREY) end
                 end
             end
             T.Fig("Rolled 100", rec.hundreds > 0 and Times(rec.hundreds) or "never")
@@ -828,9 +932,11 @@ local function Glance(pen, rec)
     pen:List("mates", state.who, { 102, 518, 268, 632 }, #mates, 19, function(p, i, xr)
         local m = mates[i]
         if i % 2 == 1 then p:Band(102, 0, xr, 19) end
+        local who = NameHover(m)
+        if who then p:Row(102, 0, xr, 19, function() Book.Tip.Person(who) return true end) end
         local ink, n = Book.ClassInk(m.class) or INK, tostring(m.n)
         local room = xr - 4 - Book.Measure("friz", 13, n) - 10 - 110
-        local w = p:Text("friz", 13, ink, Short(m.name), 110, 14, "l", { room = room, who = NameHover(m) })
+        local w = p:Text("friz", 13, ink, Short(m.name), 110, 14, "l", { room = room })
         local class = m.class and m.class:lower() or ""
         if w + 7 + Book.Measure("gari", 14, class) <= room then p:Text("gari", 14, ink, class, 117 + w, 14) end
         Num(p, n, xr - 4, 14)
@@ -891,7 +997,7 @@ local function History(pen, rec)
         end
         local e = f.e
         if f.k % 2 == 1 then p:Band(x0, 0, x1, h) end
-        p:Row(x0, 0, x1, h, function() return DG.RunTip(e) end, function() DG.Open(e.o.id, e.t, true) end)
+        p:Row(x0, 0, x1, h, function() return DG.RunTip(e, "Click to open the run") end, function() DG.Open(e.o.id, e.t, true) end)
         local len, mark = Time(e.o, e.run or e.line)
         p:Text("friz", 13, INK, Day(e.t), 112, 15)
         p:Text("friz", 13, RUBRIC, Name(e.o), 162, 15, "l", { room = 112 })
@@ -996,7 +1102,7 @@ local function Cards(pen, rec)
             if e then
                 local o, x0 = e.o, C.x[k]
                 local x1, on = x0 + C.w, o.entered or false
-                local hot = p:Card(x0, y0, x1, y0 + C.h, function() DungeonTip(o) return true end, function() DG.Open(o.id) end)
+                local hot = p:Card(x0, y0, x1, y0 + C.h, function() return DungeonTip(o, "Click to open its page") end, function() DG.Open(o.id) end)
                 for j, t in pairs(P.tiles) do if t.hot == hot then P.tiles[j] = nil end end
                 P.tiles[e.n] = { o = o, hot = hot }
                 Emblem(p, o, x0 + 3, y0 + 2, C.art)
@@ -1023,10 +1129,7 @@ local function Build(book)
     P.foot = ft
     local function Say(title, text)
         return function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            LG.Tip(title)
-            LG.Tip(text, 0.8, 0.8, 0.8, true)
-            GameTooltip:Show()
+            Book.Tip.Control(self, "ANCHOR_TOP", title, text)
         end
     end
     P.toggle = ft:Switch(function(i)
@@ -1056,6 +1159,7 @@ local function Render()
     local book = Chron.book
     book.left.number:SetText("") book.right.number:SetText("")
     local rec = Gather()
+    DG.rec = rec
     P.rec = rec
     local o = state.open and Find(rec, state.open)
     if not o then state.open, state.run = nil, nil end

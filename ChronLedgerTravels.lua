@@ -174,15 +174,20 @@ local function Portcullis(di, x, y)
 end
 
 local function DoorTip(self)
-    local d = self.door
+    local d, DG = self.door, ns.ChronDungeons
     if not d then return false end
-    LG.Tip(d.name)
-    LG.Tip("Dungeon, entered from " .. (ns.MapName(d.zone) or "?"), 0.8, 0.8, 0.8)
-    LG.Tip(d.runs .. (d.runs == 1 and " run" or " runs"), 1, 0.82, 0)
-    LG.Tip(d.bosses .. (d.bosses == 1 and " boss" or " bosses") .. " felled, " .. d.deaths
-        .. (d.deaths == 1 and " death" or " deaths") .. " inside", 0.8, 0.8, 0.8)
-    if d.last then LG.Tip("Last run " .. Atlas.When(d.last), 0.8, 0.8, 0.8) end
-    if d.best then LG.Tip("Fastest run " .. math.max(1, math.floor(d.best / 60 + 0.5)) .. " min", 0.8, 0.8, 0.8) end
+    -- the dungeon as its own tab knows it, else what the atlas has
+    local o = DG and DG.MyPlace and DG.MyPlace(d.id)
+    if o then return DG.DungeonTip(o) end
+    local T = Book.Tip
+    T.Title(d.name)
+    T.What(ns.MapName(d.zone) or "?")
+    T.Rule()
+    T.Fig("Runs", d.runs, T.HEAD)
+    T.Fig("Bosses slain", d.bosses)
+    if d.deaths > 0 then T.Fig("Deaths", d.deaths, T.DEATH) end
+    if d.best then T.Fig("Fastest", (d.bestOld and "about " or "") .. math.max(1, math.floor(d.best / 60 + 0.5)) .. "m") end
+    if d.last then T.Fig("Last run", T.Day(d.last)) end
 end
 
 local function Roads(si, cont, pic)
@@ -237,15 +242,8 @@ local function Choose(cont, land)
 end
 
 local function LandTip(self)
-    local l = self.land and P.s.lands[self.land]
-    LG.Tip(ns.MapName(self.land) or "?")
-    if not l then return end
-    local miles, runs = Atlas.Miles(self.land), Atlas.Runs(self.land)
-    LG.Tip(miles .. (miles == 1 and " mile" or " miles") .. " travelled", 1, 0.82, 0)
-    local spent = Atlas.Time(Atlas.Secs(self.land))
-    LG.Tip(spent and (spent .. " spent here") or "Time here: counted from 3.9.0", 0.8, 0.8, 0.8)
-    if runs > 0 then LG.Tip(runs .. (runs == 1 and " dungeon run" or " dungeon runs") .. " from here", 0.8, 0.8, 0.8) end
-    if self.land ~= state.land then LG.Tip("Click to open its account", 0.1, 1, 0.1) end
+    LG.LandTip(self.land, self.land and P.s.lands[self.land], { s = P.s, own = true, travel = true,
+        hint = self.land ~= state.land and "Click to open its account" or nil })
 end
 
 -- Hover: the land's row and its shape on the map light together, whichever
@@ -270,9 +268,9 @@ local function HotLand(parent)
     b:SetScript("OnEnter", function(self)
         Hover(self.land, true)
         if GameTooltip then
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            Book.Tip.Open(self, "ANCHOR_RIGHT")
             LandTip(self)
-            GameTooltip:Show()
+            Book.Tip.Show()
         end
     end)
     b:SetScript("OnLeave", function(self)
@@ -847,41 +845,37 @@ end
 local function MissTip(self)
     local miss, field = P.missed, self.field
     if not (miss and field and miss[field] > 0) then return false end
-    LG.Tip(field == "mobs" and "Creatures slain here" or "Gold looted here")
-    LG.Tip(Missed(miss, field), 0.8, 0.8, 0.8, true)
+    LG.RowTip(field == "mobs" and "Creatures slain here" or "Gold looted here", Missed(miss, field))
 end
 
 -- Creature names only come from XP lines (the kill event hides them), so
 -- this is a levelling stat: the tip says so, and at 60 the row is quiet.
 local function HuntTip()
-    local id = state.land
-    LG.Tip("Hunted here while levelling")
-    local list = Hunted(Atlas.Stat(id))
+    local T, list = Book.Tip, Hunted(Atlas.Stat(state.land))
+    T.Title("Hunted here while levelling")
     if #list == 0 then
         -- test13 T4: plain words, for players who don't know the jargon
-        LG.Tip("A creature counts when it gives you experience, so none count at the top level.", 0.8, 0.8, 0.8, true)
+        T.Note("A creature counts when it gives you experience, so none count at the top level.", true)
         local miss = P.missed
-        if miss and miss.mobs > 0 then
-            LG.Tip(Missed(miss, "mobs"), 0.8, 0.8, 0.8, true)
-        end
+        if miss and miss.mobs > 0 then T.Note(Missed(miss, "mobs"), true) end
         return
     end
+    T.Rule()
     for i, e in ipairs(list) do
-        if i > 5 then break end
-        local r, g, b = 0.8, 0.8, 0.8
-        if i == 1 then r, g, b = 1, 0.82, 0 end
-        LG.Tip(e[1] .. " \195\151 " .. e[2], r, g, b)
+        if i > 5 then T.Note("and " .. (#list - 5) .. " more") break end
+        T.Bar(e[1], e[2] / list[1][2], LG.Comma(e[2]), i == 1 and T.HEAD or nil, T.WHAT, i > 1 and T.BAR.rest or nil)
     end
 end
 
 local function GearTip()
-    local list = Atlas.Gear(state.land)
+    local T, list = Book.Tip, Atlas.Gear(state.land)
     if #list == 0 then return false end
-    LG.Tip("Gear found here and kept on")
-    for i, d in ipairs(list) do
-        if i > 6 then break end
-        LG.Tip((Atlas.ItemName(d.item) or "?") .. "  \194\183  " .. Atlas.When(d.t), 0.8, 0.8, 0.8)
-    end
+    T.Title("Gear found here and kept on")
+    T.Rule()
+    T.List(list, 6, function(d)
+        local DG = ns.ChronDungeons
+        T.Fig(Atlas.ItemName(d.item) or "?", T.Day(d.t), T.GREY, DG and DG.QualityColor and DG.QualityColor(d.q) or T.WHAT)
+    end)
 end
 
 -- The rows' value fits beside its label and a few dots; else shorter.

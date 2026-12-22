@@ -165,8 +165,7 @@ local function Build6(F)
     P6.takers = LG.Lines(L, w.notePx, Book.FADED2)
     P6.spot = LG.Lines(L, w.notePx, Book.FADED2)
     P6.spotHot = LG.Hot(L, function(self)
-        LG.Tip("The deadliest spots")
-        for _, line in ipairs(self.lines or {}) do LG.Tip(line, 0.8, 0.8, 0.8, true) end
+        LG.RowTip("The deadliest spots", nil, self.lines)
     end)
     Book.Hover.Row(P6.spotHot, { click = false })
     P6.skull = Book.Emblem(L, "skull")
@@ -223,54 +222,36 @@ local function What(e)
 end
 
 local function CauseTip(self)
-    local e, ctx = self.e, self.ctx
+    local e, ctx, T = self.e, self.ctx, Book.Tip
     if not (e and ctx) then return false end
-    local GREY = 0.8
     if e.none then
-        LG.Tip("Not recorded")
-        LG.Tip("Warpath began noting what struck each blow in 3.8.5; deaths before that have no cause.",
-            GREY, GREY, GREY, true)
+        LG.RowTip("Not recorded", "Warpath began noting what struck each blow in 3.8.5; deaths before that have no cause.")
         return
     end
-    LG.Tip(e.how == "beast" and (e.cause or "A creature") or CAUSE[e.how] or e.cause or "?")
+    T.Title(e.how == "beast" and (e.cause or "A creature") or CAUSE[e.how] or e.cause or "?")
     local what = e.how == "beast" and What(e) or WORLD[e.how]
-    if what then LG.Tip(what, GREY, GREY, GREY) end
-    LG.Tip("Killed " .. ctx.who .. " " .. LG.Times(e.n), 1, 0.82, 0)
+    if what then T.What(what) end
+    T.Rule()
+    -- several characters or players: how many it killed, never "all six" when one died
     local many = e.takers and (ctx.circle or ctx.plural) and #e.takers > 0
+    T.Fig(many and "Deaths to it" or "Killed " .. ctx.who, many and e.n or T.Times(e.n), T.DEATH)
     if many then
-        LG.Tip(" ")
-        for _, t in ipairs(e.takers) do
-            GameTooltip:AddDoubleLine(WhoOf(ctx, t.name), tostring(t.n), 1, 1, 1, GREY, GREY, GREY)
-        end
-    end
-    local where = e.where or {}
-    if #where > 0 then
-        LG.Tip(" ")
-        if #where == 1 then
-            LG.Tip("In " .. Where(where[1]), GREY, GREY, GREY)
-        else
-            LG.Tip("Where", 1, 1, 1)
-            for _, at in ipairs(where) do
-                GameTooltip:AddDoubleLine(Where(at), tostring(at.n), GREY, GREY, GREY, GREY, GREY, GREY)
-            end
-        end
+        T.List(e.takers, 4, function(t) T.Bar(WhoOf(ctx, t.name), t.n / e.n, t.n, nil, T.WHAT, T.DEATH) end)
     end
     if e.last then
-        if #where ~= 1 then LG.Tip(" ") end
-        if e.n == 1 or not e.first or e.first == e.last then
-            LG.Tip(When(e.last), GREY, GREY, GREY)
+        if e.n == 1 or not e.first or e.first == e.last then T.Fig("When", T.When(e.last))
         else
-            local y0, y1 = date("*t", e.first).year, date("*t", e.last).year
-            LG.Tip("First " .. LG.Day(e.first, "short") .. (y0 ~= y1 and (", " .. y0) or "") .. ", last "
-                .. LG.Day(e.last, "short") .. ", " .. y1, GREY, GREY, GREY)
-        end
-        if many and e.lastWho and e.n > 1 then
-            LG.Tip("Last: " .. WhoOf(ctx, e.lastWho), GREY, GREY, GREY)
+            T.Fig("First", T.Day(e.first))
+            T.Fig("Last", T.When(e.last) .. (many and e.lastWho and #e.takers > 1 and ", " .. WhoOf(ctx, e.lastWho) or ""))
         end
     end
-    if e.lo and not many then
-        local lv = e.lo == e.hi and ("level " .. e.lo) or ("level " .. e.lo .. " to " .. e.hi)
-        LG.Tip(LG.Cap(ctx.who) .. " " .. (ctx.plural and "were " or "was ") .. lv, GREY, GREY, GREY)
+    if e.lo and not many then T.Fig("Level then", e.lo == e.hi and e.lo or e.lo .. " to " .. e.hi) end
+    local where = e.where or {}
+    if #where == 1 then T.Fig("Where", Where(where[1]))
+    elseif #where > 1 then
+        T.Rule()
+        T.Head("Where")
+        T.List(where, 4, function(at) T.Fig(Where(at), at.n, nil, T.GREY) end)
     end
 end
 
@@ -349,8 +330,12 @@ local function LandRow(i, sheet, list, win, leader)
     return Pool(list, i, function()
         local ch, ox, oy = sheet.child, win[1], win[2]
         local f = LG.Hot(ch, function(self)
-            LG.Tip(ns.MapName(self.land) or "?")
-            LG.Tip(self.text, 1, 0.82, 0)
+            local T = Book.Tip
+            T.Title(ns.MapName(self.land) or "?")
+            T.Rule()
+            for _, f in ipairs(self.figs or {}) do
+                if f[4] and f[4] > 0 then T.Bar(f[1], f[2] / f[4], f[2] .. ", " .. LG.Percent(f[2] / f[4]), f[3], nil, f[3]) else T.Fig(f[1], f[2], f[3]) end
+            end
         end)
         Book.Hover.Row(f, { click = false })
         local r = { frame = f, name = Str(f, "gari", 17, INK), a = LG.Num(f, 18, INK, ch, ox, oy),
@@ -380,10 +365,11 @@ local function LayWhere(wilds)
     sheet:Clear()
     P6.landHead:Set("DEATHS TO THE WILDS", g.count, g.head, "r", ch, ox, oy)
     local list = Ranked(wilds.lands, function(v) return v end)
-    local y = g.first
+    local y, all = g.first, 0
+    for _, e in ipairs(list) do all = all + e[3] end
     for i, e in ipairs(list) do
         local r = LandRow(i, sheet, P6.landRows, g.win, true)
-        r.frame.land, r.frame.text = e[1], e[3] .. (e[3] == 1 and " death" or " deaths") .. " to the wilds"
+        r.frame.land, r.frame.figs = e[1], { { "Deaths to the wilds", e[3], Book.Tip.DEATH, all } }
         Set(r.name, ns.MapName(e[1]) or "?")
         Put(r.name, g.name, y, "l", ch, ox, oy)
         local a = math.floor(g.name + 6 + Wpx(r.name))
@@ -422,7 +408,12 @@ local function LaySpot(ctx, wilds, y)
     local y1 = P6.spot:Set(SpotText(ctx, top), CX, y, LR - L0 - 60, w.noteLh)
     local lines = {}
     for i = 2, #spots do
-        if spots[i].n >= 2 then lines[#lines + 1] = SpotText(ctx, spots[i]) end
+        local g = spots[i]
+        if g.n >= 2 and #lines < 8 then
+            local many = ctx.circle or ctx.plural
+            lines[#lines + 1] = { g.place or "One spot in " .. (ns.MapName(g.map) or "the wilds"),
+                (many and WhoOf(ctx, g.who) .. ", " or "") .. Book.Tip.Times(g.n), Book.Tip.DEATH }
+        end
     end
     P6.spotHot.lines = lines
     P6.spotHot:SetShown(#lines > 0)
@@ -480,25 +471,16 @@ local P7
 local REACHED = "as it reached you"
 
 local function MateTip(self)
-    local e = self.e
+    local e, T = self.e, Book.Tip
     if not e then return false end
-    local r, g, b = 0.9, 0.9, 0.9
-    if e.class and ns.ClassColor then r, g, b = ns.ClassColor(e.class) end
-    LG.Tip(LG.Name(e.name) or e.name, r, g, b)
-    local desc = ns.Foes.Describe(e.level, nil, e.class, nil)
-    if desc ~= "" then LG.Tip((e.level and "Level " or "") .. desc) end
-    if e.rank then LG.Tip(e.rank, 0.8, 0.8, 0.8) end
-    if e.note and e.note ~= "" then LG.Tip("\226\128\156" .. e.note .. "\226\128\157", 0.8, 0.8, 0.8) end
-    LG.Tip(e.kills .. " slain, " .. e.deaths .. " fallen", 1, 0.82, 0)
-    if e.pins and self.log then LG.Tip("Counted from the kills and deaths that reached you", 0.6, 0.6, 0.6) end
+    local lines = not (e.ask or e.wait) and { { "Slain", e.kills, T.HEAD }, { "Fallen", e.deaths, e.deaths > 0 and T.DEATH or nil } } or nil
+    T.Person({ key = e.name, name = LG.Name(e.name) or e.name, class = e.class, level = e.level, rank = e.rank, me = e.me, lines = lines,
+        quote = e.note and e.note ~= "" and "\226\128\156" .. e.note .. "\226\128\157" or nil })
+    if e.pins and self.log then T.Note("Counted from the kills and deaths that reached you.", true) end
     if #(e.victims or {}) > 0 then
-        LG.Tip("Slew:", 1, 1, 1)
-        for i = 1, math.min(10, #e.victims) do
-            local v = e.victims[i]
-            local name = LG.Name(v.n) or "a hand unseen"
-            if v.c and ns.ClassName then name = name .. " (" .. ns.ClassName(v.c) .. ")" end
-            LG.Tip("  " .. name, 0.8, 0.8, 0.8)
-        end
+        T.Rule()
+        T.Head("Their latest kills")
+        T.List(e.victims, 4, function(v) T.State(LG.Name(v.n) or "a hand unseen", v.c and v.c ~= "unknown" and ns.ClassColor and { ns.ClassColor(v.c) } or T.WHAT) end)
     end
 end
 
@@ -620,10 +602,11 @@ local function LayGuildLands(guild)
     sheet:Clear()
     local list = Ranked(guild.lands, function(v) return v.kills + v.deaths end)
     P7.noWord:SetShown(#list == 0)
-    local y = gl.first
+    local y, ks, ds = gl.first, 0, 0
+    for _, e in ipairs(list) do ks, ds = ks + e[2].kills, ds + e[2].deaths end
     for i, e in ipairs(list) do
         local r = LandRow(i, sheet, P7.landRows, gl.win)
-        r.frame.land, r.frame.text = e[1], e[2].kills .. " slain, " .. e[2].deaths .. " fallen"
+        r.frame.land, r.frame.figs = e[1], { { "Slain", e[2].kills, Book.Tip.HEAD, ks }, { "Fallen", e[2].deaths, Book.Tip.DEATH, ds } }
         Set(r.name, ns.MapName(e[1]) or "?")
         Put(r.name, gl.name, y, "l", ch, ox, oy)
         r.a:Set(e[2].kills, gl.slain, y, "r")

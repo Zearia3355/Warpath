@@ -157,10 +157,18 @@ local function Tiers(F, n)
         cols[i] = { medal = LG.Medal(F.L), names = { Str(F.L, "friz", G.tiers.namePx, INK),
             Str(F.L, "friz", G.tiers.namePx, INK) },
             hot = LG.Hot(F.L, function(self)
-                LG.Tip(self.title)
-                LG.Tip(self.how, 0.8, 0.8, 0.8)
-                if (self.n or 0) > 0 then LG.Tip("Reached " .. LG.Times(self.n), 1, 0.82, 0) end
-                LG.Tip(self.last and ("Last reached " .. LG.Day(self.last)) or "Not reached yet", 0.8, 0.8, 0.8)
+                local T, BG = Book.Tip, ns.ChronBattle
+                local at = BG and BG.LAUREL_ART and BG.LAUREL_ART[self.streak and "unfallen" or "blade"]
+                if at then T.Emblem(T.Cell("laurels", at, 1024, 512, T.INK, 16)) end
+                T.Title(self.title)
+                T.What(self.streak and "Killing streak" or "Multi-kill")
+                T.Rule()
+                T.State(self.how)
+                T.Rule()
+                if (self.n or 0) > 0 then
+                    T.Fig("Reached", T.Times(self.n), T.HEAD)
+                    if self.last then T.Fig("Latest", T.Day(self.last)) end
+                else T.State("Not reached yet", T.GREY) end
             end) }
         local c = cols[i]
         Book.Hover.Mark(c.hot, F.L, { at = function() return c.cx, c.cy, LG.MEDAL.r + 3 end })
@@ -201,9 +209,7 @@ local function Build(F)
     P.late, P.lateHot = {}, {}
     local function LateTip(self)
         if not self.lines then return false end
-        for k, l in ipairs(self.lines) do
-            if k == 1 then LG.Tip(l) else LG.Tip(l, 0.8, 0.8, 0.8) end
-        end
+        LG.RowTip(self.title, nil, self.lines)
     end
     for i = 1, 3 do
         P.late[i] = Late(L)
@@ -214,8 +220,7 @@ local function Build(F)
     for i = 1, 11 do
         P.rows[i] = LG.Row(L, G.rows.lpx, G.rows.vpx)
         P.rowHot[i] = LG.Hot(L, function(self)
-            LG.Tip(self.label) LG.Tip(self.def, 0.8, 0.8, 0.8, true)
-            for _, l in ipairs(self.more or {}) do LG.Tip(l, 0.8, 0.8, 0.8) end
+            LG.RowTip(self.label, self.def, self.more)
         end)
         Book.Hover.Row(P.rowHot[i], { click = false, pad = 6 })
     end
@@ -249,10 +254,12 @@ local function Build(F)
         P.recs[i] = LG.Row(R, G.rec.lpx, G.rec.vpx)
         P.details[i] = Str(R, "friz", G.rec.dpx, Book.FADED2)
         P.recHot[i] = LG.Hot(R, function(self)
-            LG.Tip(self.label)
-            LG.Tip(self.def, 0.8, 0.8, 0.8, true)
-            if self.shot then LG.Tip(("Screenshot #%d"):format(self.shot), 1, 1, 1) end
-            if self.start then LG.Tip("Click to open that campaign", 0.1, 1, 0.1) end
+            local T = Book.Tip
+            T.Title(self.label)
+            T.Note(self.def, true)
+            -- the line under it whole, where the page had to cut it
+            if self.whole then T.Rule() GameTooltip:AddLine(self.whole, 1, 1, 1, true) end
+            if self.start then T.Hint("Click to open that campaign") end
         end, function(self) if self.start then LG.OpenCampaign(self.start) end end)
         local hot = P.recHot[i]
         Book.Hover.Row(hot, { pad = 6, click = function() return hot.start ~= nil end })
@@ -337,6 +344,7 @@ local function LayGrid(cols, list, counts, last, y)
             end
         end
         c.hot.title, c.hot.how, c.hot.n, c.hot.last = tier[1], tier[3], v, last[tier[2]]
+        c.hot.streak = true
         Book.Box(c.hot, x0, cy - LG.MEDAL.r - 1, x0 + cw - 2, cy + LG.MEDAL.r + 1)
     end
 end
@@ -367,15 +375,18 @@ function LG.SlayerTip(e)
     local T, l, Ls = Book.Tip, LG.SLAYER, ns.Laurels
     local tier = Ls and Ls.Tier(l, math.max(1, e.step)) or "common"
     local at = ns.ChronBattle.LAUREL_ART[l.emblem] or 0
-    local ex, ey = (at % 8) * 128, math.floor(at / 8) * 128
+    T.Emblem(T.Cell("laurels", at, 1024, 512, T.INK, 16))
     T.Title(l.name .. (e.step > 0 and (" " .. Book.Roman(e.step):upper()) or ""),
-        e.step > 0 and (T.TIER[tier] or T.WHAT) or T.WHAT, T.Icon("laurels", ex + 20, ey + 20, ex + 108, ey + 108, 1024, 512, T.HEAD))
-    T.What(e.step > 0 and (("%s laurel"):format((tier:gsub("^%l", string.upper)))) or "Laurel, not earned yet")
-    T.Note(("%s: %s. Battlegrounds and dungeons don't count."):format(l.rule,
-        LG.Comma(l.steps[math.max(1, e.step)])))
+        e.step > 0 and (T.TIER[tier] or T.WHAT) or T.WHAT)
+    T.What(("%s laurel, the open world"):format((tier:gsub("^%l", string.upper))))
     T.Rule()
-    T.Fig("Killed", LG.Comma(e.n), T.HEAD)
-    if e.goal then T.Fig("Next", LG.Comma(e.goal)) end
+    GameTooltip:AddLine(("%s: %s. Battlegrounds and dungeons don't count."):format(l.rule,
+        LG.Comma(l.steps[math.max(1, e.step)])), 1, 1, 1, true)
+    T.Rule()
+    if e.step > 0 then T.Fig("Killed", LG.Comma(e.n), T.HEAD) end
+    if e.goal then
+        T.Bar(e.step > 0 and "To the next step" or "Not earned yet", e.n / e.goal, LG.Comma(e.n) .. " of " .. LG.Comma(e.goal), e.step == 0 and T.HEAD or nil)
+    end
 end
 
 -- The Slayer laurel in the Streaks grid's sixth cell (y: the grid's heading)
@@ -431,22 +442,23 @@ local function LayTally(ctx)
     local late = ns.Ledger.Lately(s.calendar)
     local cmpOn = s.first ~= nil and s.first < late.curStart
     local month, before = ns.MonthName(late.month), ns.MonthName(late.prevMonth)
-    local keys = { { "k", "slain", 1 }, { "d", "fallen", -1 }, { "best", "best streak", 1 } }
+    local keys = { { "k", 1 }, { "d", -1 }, { "best", 1 } }
     for i, f in ipairs(figs) do
         local cx = L0 + third * (i - 1) + third / 2
         Set(P.great[i], tostring(f[1]))
         Put(P.great[i], cx, G.great.y, "m")
         P.caps[i]:Set(f[2]:upper(), cx, G.great.cap, "m")
-        local key, noun, sense = keys[i][1], keys[i][2], keys[i][3]
+        local key, sense = keys[i][1], keys[i][2]
         local a, b = late.cur[key], late.prev[key]
         local cmp = cmpOn and a ~= b and (a > b and 1 or -1) or nil
         local x, w = LayLate(P.late[i], tostring(a), cmp, cmp and cmp * sense > 0, cx, G.lately.y, "m")
         local hot = P.lateHot[i]
-        local function Say(n) return key == "best" and (n > 0 and ("best streak " .. n) or "no streak") or (n .. " " .. noun) end
-        hot.lines = { month .. " so far: " .. Say(a) }
+        local function Say(n) return key == "best" and n == 0 and "none" or tostring(n) end
+        hot.title = key == "k" and "Slain this month" or key == "d" and "Fallen this month" or "Best streak this month"
+        hot.lines = { { month .. " so far", Say(a), Book.Tip.HEAD } }
         if cmpOn then
-            hot.lines[2] = before .. " 1-" .. math.min(late.day, 31) .. ": " .. Say(b)
-            hot.lines[3] = "All of " .. before .. ": " .. Say(late.whole[key])
+            hot.lines[2] = { before .. " 1 to " .. math.min(late.day, 31), Say(b) }
+            hot.lines[3] = { "All of " .. before, Say(late.whole[key]) }
         end
         Book.Box(hot, x - 2, G.lately.y - 11, x + w + 2, G.lately.y + 3)
     end
@@ -471,9 +483,9 @@ local function LayTally(ctx)
                 -- director: two ratios on one row read as one going down)
                 if row[6] == "kd" then
                     local a, b = KD(late.cur), KD(late.prev)
-                    hot.more = { month .. " so far: " .. (a and ("%.2f"):format(a) or (late.cur.k > 0 and "no deaths" or "none")) }
+                    hot.more = { { month .. " so far", a and ("%.2f"):format(a) or (late.cur.k > 0 and "no deaths" or "none"), Book.Tip.HEAD } }
                     if cmpOn then
-                        hot.more[2] = before .. " 1-" .. late.day .. ": " .. (b and ("%.2f"):format(b) or "none")
+                        hot.more[2] = { before .. " 1 to " .. late.day, b and ("%.2f"):format(b) or "none" }
                     end
                 end
                 Book.Box(hot, r.x0, y - 15, r.x1, y + 4)
@@ -650,6 +662,7 @@ local function LayRecords(ctx)
         if e then
             row:Set(e[1], e[2], g.x0, g.x1, y, e[2] == "none yet")
             d:SetShown(e[3] ~= nil)
+            hot.whole = nil
             if e[3] then
                 -- a long detail is cut short with "..." at the value's right edge
                 local text = e[3]
@@ -658,6 +671,7 @@ local function LayRecords(ctx)
                     text = LG.Shorten(text)
                     Set(d, text)
                 end
+                if text ~= e[3] then hot.whole = e[3] end
                 Set(d, Book.InkWords(text, e[7]))
                 Put(d, g.dx, y + g.dy, "l")
                 Book.HoverInked(d, e[7], hot)
