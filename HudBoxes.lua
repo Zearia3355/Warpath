@@ -561,8 +561,10 @@ local function RefreshBackdrop(f)
 end
 
 -- Anchor a moved box at its saved spot. false: it's joined to the column
--- (the caller docks it as before).
+-- (the caller docks it as before). A box in your hand is left alone: the
+-- refreshes that run while you drag must not pull it back.
 function B.Place(f)
+    if f.dragging then return true end
     local size = B.Size(f)
     if f.GetScale and math.abs((f:GetScale() or 1) - size) > 0.001 then
         f:SetScale(size)

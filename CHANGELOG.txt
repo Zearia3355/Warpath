@@ -111,6 +111,11 @@ Favorite campaigns
 - Favorites are kept until you take them off, with everything their
   page and replay show. Of the others, Warpath keeps your last 30.
 
+Who Rolled What
+- Dragging the window no longer fights you. It used to jump back to its
+  old place about once a second until you let go. Resizing it had the
+  same problem, and so did moving the small boxes by the War Table.
+
 The Chronicle
 - The mouse-over is quicker and smoother everywhere in the book: it
   answers at once, moves as one piece and never jumps.

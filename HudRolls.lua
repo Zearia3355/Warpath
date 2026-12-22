@@ -1441,18 +1441,30 @@ function HR.Render()
     end
 end
 
+-- Hiding it mid-drag lets go of it first, so it never stays marked as held.
+local function HideWindow()
+    if not frame then return end
+    if frame.dragging and ns.Boxes and ns.Boxes.DragStop then ns.Boxes.DragStop(frame) end
+    frame:Hide()
+end
+
 function HR.Relayout()
     local want = ShouldShow()
     if not want then
-        if frame then frame:Hide() end
+        HideWindow()
         if ns.GrudgeSight and ns.GrudgeSight.Redock then ns.GrudgeSight.Redock() end
         return
     end
     local f = CreateFrameUI()
     local sw, sh
     if ns.Boxes and ns.Boxes.Dims then sw, sh = ns.Boxes.Dims(f) end
-    local placed = ns.Boxes and ns.Boxes.Place and ns.Boxes.Place(f)
-    if placed then
+    -- The instance overlay calls this every second: while you drag or resize the
+    -- window, its place and size are yours and only the list inside is updated.
+    local held = f.dragging or f.sizing
+    local placed = not held and ns.Boxes and ns.Boxes.Place and ns.Boxes.Place(f)
+    if held then
+        -- left where it is
+    elseif placed then
         if sw and sh then f:SetSize(sw, sh)
         elseif sw then f:SetWidth(sw)
         elseif sh then f:SetHeight(sh) end
@@ -2042,7 +2054,7 @@ if C_Timer and C_Timer.NewTicker then
                 HR.ShowActiveTip(tip.owner)
             end
         elseif frame and frame:IsShown() and pinned == nil then
-            if not ShouldShow() then frame:Hide() end
+            if not ShouldShow() then HideWindow() end
         end
     end)
 end
