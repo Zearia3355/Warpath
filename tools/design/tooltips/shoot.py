@@ -1,7 +1,7 @@
 """Real tooltips, as the addon builds them: fires a target's OnEnter on a page of a real character's book and draws what
 the client's GameTooltip would show, the emblem, bars and gold lines where BookTip.lua put them.
 
-    python shoot.py Lethality-Starunner FRIZ.ttf border.png out.png "<page code>" "<lua returning the target frame>" [...pairs]
+    python shoot.py Lethality-Starunner FRIZ.ttf border.png out.png "<page code, or ->" "<pattern its tooltip has>" [...pairs]
 """
 import json
 import re
@@ -146,7 +146,7 @@ def main():
         if code != page and code != "-":
             wow.run(code)
             page = code
-        got = wow.eval("(function() GameTooltip:Hide() local f = (function() " + target + " end)() if type(f) == 'table' then f:GetScript('OnEnter')(f) end return __TT() end)()")
+        got = wow.eval("(function() local f = __FIND([==[" + target + "]==]) GameTooltip:Hide() if f then f:GetScript('OnEnter')(f) end return __TT() end)()")
         if not got:
             print("no tooltip:", target)
             continue

@@ -73,6 +73,24 @@ function __TT()
     end
     return '{"lines":[' .. table.concat(L, ",") .. '],"tex":[' .. table.concat(X, ",") .. "]}"
 end
+-- The nth target in the book whose tooltip has a line matching pat (its text as __TIPTEXT gives it).
+function __FIND(pat, nth)
+    for _, f in ipairs(__H.frames) do
+        local p = f
+        while p and p ~= WarpathChronicle do p = p:GetParent() end
+        if p and f:IsVisible() and f:GetScript("OnEnter") then
+            G:Hide()
+            f:GetScript("OnEnter")(f)
+            local hit = __TIPTEXT():find(pat)
+            local off = f:GetScript("OnLeave")
+            if off then off(f) end
+            if hit then
+                nth = (nth or 1) - 1
+                if nth <= 0 then return f end
+            end
+        end
+    end
+end
 function __TIPTEXT()
     local out = {}
     if G:IsShown() then for _, l in ipairs(lines) do out[#out + 1] = Plain(l.left.text) .. (l.right and "=" .. Plain(l.right.text) or "") end end

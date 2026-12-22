@@ -87,6 +87,7 @@ ChronAllies.lua
 ChronGrudges.lua
 ChronWarpath.lua
 ChronBattle.lua
+ChronBattleTips.lua
 ChronBattleAB.lua
 BattleReplay.lua
 BookPen.lua

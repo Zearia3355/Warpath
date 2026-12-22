@@ -185,6 +185,16 @@ local function LayPlate(S, pg, ringKey, picked)
     end
 end
 
+-- Each base on a plate answers the mouse: its mark, and the figure under it.
+local function BaseHots(hots, S, list)
+    hots:Start()
+    for _, p in ipairs(BG.Bases(KEY, list)) do
+        local b = S.bases[p.key]
+        if b then hots:Row(b.x - 16, b.y - 14, b.x + 16, b.y + 14, function() return BG.BaseTip(p) end) end
+    end
+    hots:Done()
+end
+
 local function BuildLeft(L)
     P.head = BG.Head(L, CX, G.head, true)
     NewPlate(L, P)
@@ -197,6 +207,7 @@ local function BuildLeft(L)
         P.figs[p.key] = { fs = Book.Bold(Str(P.marks, "friz", 12, INK, "OVERLAY")) }
     end
     P.sections = BG.Sections(L)
+    P.baseHots = BG.Hots(P.marks)
 end
 
 local function BuildRight(R)
@@ -257,6 +268,7 @@ local function BuildRight(R)
     P.repStand = Str(R, "friz", 12, FADED)
     P.repBar = BG.StandBar(R)
     P.repEst = Str(R, "friz", 12, FADED)
+    P.repHots = BG.Hots(R)
 end
 
 local function Build(F)
@@ -423,6 +435,9 @@ local function LayShelf()
 end
 
 local function LayRep()
+    P.repHots:Start()
+    P.repHots:Row(G.rep.x0 - 4, G.rep.y - 26, G.rep.x1, G.rep.y + 22, function() return BG.RepTip(KEY) end)
+    P.repHots:Done()
     local r = Stats.RepEstimate(KEY)
     local rep = r.rep
     local g = G.rep
@@ -471,7 +486,9 @@ local function Row(i)
     local r = P.rows[i]
     if r then return r end
     local ch, ox, oy = P.o[1], P.o[2], P.o[3]
-    local f = LG.Hot(ch, nil, function(self)
+    local f = LG.Hot(ch, function(self)
+        return BG.MatchTip(self.m, { hint = self.m ~= P.chosen and "Click to read the match" or nil })
+    end, function(self)
         if not self.m then return end
         P.chosen = (P.chosen == self.m) and nil or self.m
         BG.state.pick[KEY] = P.chosen and P.chosen.at or nil
@@ -687,6 +704,7 @@ local function Render(F)
     for k, T in pairs(t and t.place or {}) do if (T.secs or 0) > mostSecs then most, mostSecs = k, T.secs end end
     LayPlate(P, G.plate, most)
     P.frame:Lay(G.plate.x0, G.plate.y0, G.plate.x1, G.plate.y1)
+    BaseHots(P.baseHots, P, matches)
     LayHeld(matches)
     LayGlance(matches)
     P.mhead:Set("The Matches")
@@ -1197,6 +1215,7 @@ V.basin = {
         v.note2 = Str(R, "gari", 13, FADED)
         v.few = LG.Lines(R, 14, FADED)
         v.readNote = LG.Lines(v.sheet.over, 12, FADED)
+        v.wkHots, v.colHots = BG.Hots(v.sheet.over), BG.Hots(R)
         return v
     end,
     title = "Match by match",
@@ -1296,6 +1315,14 @@ V.basin = {
             e.fs:SetShown(lbl and true or false)
             if lbl then Put(e.fs, 112 + (i - 1) * cw, by + 16, "l") end
         end
+        v.wkHots:Start()
+        for i, k in ipairs(order) do
+            local e, x = weeks[k], 112 + (i - 1) * cw
+            v.wkHots:Row(x, by - hh - 2, x + cw - 4, by + 2, function()
+                return BG.BarTip("Week of " .. BG.Day(k * 604800 + 388800), nil, e.w + e.l, e.w, decided)
+            end)
+        end
+        v.wkHots:Done()
         local fw, lw = order[1] and weeks[order[1]], order[#order] and weeks[order[#order]]
         Set(v.wkL[1], "green won, red lost") Put(v.wkL[1], 482, 540, "r")
         v.wkL[2]:Hide()
@@ -1398,6 +1425,20 @@ V.basin = {
             end
         end
         for i = ci + 1, #v.cells do v.cells[i]:Hide() end
+        -- every column answers the mouse, on each chart: its match, or its week
+        v.colHots:Start()
+        local function ColHots(y0, y1)
+            for i, c in ipairs(cols) do
+                local x = X(i)
+                v.colHots:Row(math.floor(x - step / 2), y0, math.floor(x + step / 2), y1, function()
+                    if c.m then return BG.MatchTip(c.m, { full = true, hint = "Click to read the match" }) end
+                    local w = 0
+                    for _, m in ipairs(c.ms) do if m.res == "won" then w = w + 1 end end
+                    return BG.BarTip("Week of " .. BG.Day(c.at + 43200), nil, #c.ms, w, #chrono)
+                end, c.m and function() BG.OpenMatch(c.m) end or nil)
+            end
+        end
+        ColHots(sy0 - 2, sy1 + 2)
         for i = (week and n or 0) + 1, #v.wkN do v.wkN[i]:Hide() end
         -- C's runs: three or more of a result in a row bracketed and named,
         -- one form for every label (art director): "4 lost in a row" if all
@@ -1487,8 +1528,10 @@ V.basin = {
                     end
                 end
                 yb = v.trends[k]:Set(sr[1], cs, sr[3], X, cw, x0, x1, top + (k - 1) * gap, ch, week and "best week" or "best", KindOf(sr[2]), sr[2])
+                ColHots(top + (k - 1) * gap + 12, yb + 6)
             else v.trends[k]:Hide() end
         end
+        v.colHots:Done()
         if not charted then
             v.few:Set(("Damage, healing and killing blows are charted here match by match once three matches have the scoreboard's figures. So far: %s."):format(
                 withFig == 0 and "none" or ns.NumberWord(withFig)), 606, top, 380, 18, "l")
@@ -1563,24 +1606,13 @@ V.bases = {
         end
         v.line = Solid(R, INK, 0.9, 4)
         v.note = Str(R, "gari", 13, FADED)
+        v.rowHots, v.barHots, v.baseHots = BG.Hots(v.sheet.over), BG.Hots(R), BG.Hots(v.plate.marks)
         return v
     end,
     Lay = function(v, list)
-        local places = {}
-        for _, p in ipairs(Battle.PLACES[KEY]) do places[#places + 1] = { key = p.key, name = p.name } end
-        places[#places + 1] = { key = "road", name = "The roads", road = true }
-        local all = 0
-        for _, m in ipairs(list) do all = all + (m.len or 0) end
-        for _, p in ipairs(places) do
-            p.secs, p.held, p.hw, p.t, p.s, p.f = 0, 0, 0, 0, 0, 0
-            for _, m in ipairs(list) do
-                local e = p.road and m.road or (m.place and m.place[p.key])
-                if e then
-                    p.secs, p.t, p.s, p.f = p.secs + (e.secs or 0), p.t + (e.t or 0), p.s + (e.s or 0), p.f + (e.f or 0)
-                    if Decided(m) and (e.held or 0) > 0 then p.held = p.held + 1 if m.res == "won" then p.hw = p.hw + 1 end end
-                end
-            end
-        end
+        local places = BG.Bases(KEY, list)
+        v.rowHots:Start() v.barHots:Start()
+        local function Hot(hots, p, x0, y0, x1, y1) hots:Row(x0, y0, x1, y1, function() return BG.BaseTip(p) end) end
         v.sheet:Repaint()
         local dash = "\226\128\147"
         local function Vals(p)
@@ -1612,7 +1644,9 @@ V.bases = {
             end
             r.rule:SetShown(i < #v.rows)
             Book.Box(r.rule, 104, y + 6, 488, y + 7)
+            Hot(v.rowHots, p, 104, y - 15, 492, y + 6)
         end
+        v.rowHots:Done()
         -- a shared match carries the bases held, not each player's time or
         -- captures there: those stay your own characters' in a circle
         v.key:Set(BG.Words() and ("Held and won: %s. Time, taken, saved and fell: your own characters' alone."):format(BG.Words().matches)
@@ -1621,6 +1655,7 @@ V.bases = {
         -- the map, beneath: the same bases
         -- the map beneath conveys the same: your time under each base
         LayPlate(v.plate, { x0 = 116, y0 = 404, x1 = 476, y1 = 586, crop = { 0.2, 0.2, 0.75, 0.66 }, lighten = 0.4 })
+        BaseHots(v.baseHots, v.plate, list)
         for _, p in ipairs(places) do
             local f, b = v.figs[p.key], v.plate.bases[p.key]
             if f then
@@ -1654,6 +1689,8 @@ V.bases = {
             Set(r.name, p.name) Put(r.name, 626, y, "l")
             Set(r.fig, (tot > 0 and p.secs >= 30) and ("%s \194\183 %s"):format(BG.Hours(p.secs), BG.Pct(p.secs / tot)) or dash)
             Put(r.fig, 986, y, "r")
+            if w > 0 then Hot(v.barHots, p, x - w, 116 + RT, math.min(986, x - 1), 138 + RT) end
+            Hot(v.barHots, p, 602, y - 15, 990, y + 6)
         end
         -- right 2: won when your side held it, against your rate
         v.s2:Set("Won when your side held it", 606, 324 + RT, 986)
@@ -1671,8 +1708,10 @@ V.bases = {
                 b.won:SetColorTexture(ink[1] / 255, ink[2] / 255, ink[3] / 255, 0.95)
                 Set(b.count, p.held > 0 and ("%s of %d"):format(BG.Pct(p.hw / p.held), p.held) or dash)
                 Put(b.count, 986, y, "r")
+                Hot(v.barHots, p, 602, y - 16, 990, y + 6)
             end
         end
+        v.barHots:Done()
         local lx = BAR.x0 + math.floor((BAR.x1 - BAR.x0) * (N > 0 and W / N or 0) + 0.5)
         local anyHeld = false
         for _, p in ipairs(places) do if not p.road and p.held > 0 then anyHeld = true end end
@@ -1714,6 +1753,7 @@ V.win = {
         end
         v.mid = Solid(L, INK, 0.9, 3)
         v.none = Str(L, "gari", 14, FADED)
+        v.hots = BG.Hots(L)
         v.s1 = LG.Sub(R)
         v.tiles = {}
         for i = 1, 3 do v.tiles[i] = BG.Tile(R) end
@@ -1741,6 +1781,7 @@ V.win = {
         local k, dmax = 0, 0.1
         for _, c in ipairs(out) do dmax = math.max(dmax, math.abs(c.rate - (own.rate or 0))) end
         local step = math.max(22, math.min(32, math.floor((584 - top) / math.max(1, #out))))
+        v.hots:Start()
         for _, c in ipairs(out) do
             if k < #v.rows then
                 k = k + 1
@@ -1757,8 +1798,10 @@ V.win = {
                 if d >= 0 then Book.Box(r.bar, mid, yy - 12, mid + w, yy + 1) else Book.Box(r.bar, mid - w, yy - 12, mid, yy + 1) end
                 Set(r.fs, BG.Pct(c.rate)) Book.Color(r.fs, BG.RateCol(c.rate)) r.fs:Show()
                 Put(r.fs, 482, yy, "r")
+                v.hots:Row(104, yy - 15, 490, yy + 6, function() return BG.CondTip(c, own) end)
             end
         end
+        v.hots:Done()
         for i = k + 1, #v.rows do local r = v.rows[i] r.label:Hide() r.bar:Hide() r.fs:Hide() end
         v.mid:SetShown(k > 0)
         Book.Box(v.mid, mid - 1, top - 18, mid + 1, top + (math.max(1, k) - 1) * step + 6)
@@ -1806,6 +1849,7 @@ V.times = {
         for h = 1, 24 do v.hE[h] = { Engr(R), Engr(R) } v.hT[h] = Solid(R, SEPIA, 0.8, 5) end
         for i = 1, 7 do v.dE[i] = { Engr(R), Engr(R) } end
         v.base2 = Solid(R, SEPIA, 0.55, 5)
+        v.lenHots, v.dayHots = BG.Hots(L), BG.Hots(R)
         return v
     end,
     Lay = function(v, list)
@@ -1821,6 +1865,16 @@ V.times = {
             max = math.max(max, n)
         end
         for i, b in ipairs(LENS) do SetBar(v.lens[i], b[1], counts[i][1], counts[i][2], max, GT.top + 56 + (i - 1) * 24, -494) end
+        v.lenHots:Start()
+        local function LenHot(i, x0, y0, x1, y1)
+            v.lenHots:Row(x0, y0, x1, y1, function() return BG.BarTip(LENS[i][1], "Matches this long", counts[i][1], counts[i][2], #dec) end)
+        end
+        for i = 1, #LENS do
+            local y = GT.top + 56 + (i - 1) * 24
+            LenHot(i, 106, y - 16, 488, y + 6)
+            LenHot(i, 112 + (i - 1) * 74 + 4, 520, 112 + i * 74 - 8, 600)
+        end
+        v.lenHots:Done()
         local lo, hi, sum = nil, nil, 0
         for _, m in ipairs(dec) do lo, hi, sum = math.min(lo or m.len, m.len), math.max(hi or m.len, m.len), sum + m.len end
         BG.Tiles(v.tiles, { { "FASTEST", lo and BG.Mins(lo) or nil }, { "AVERAGE", #dec > 0 and BG.Mins(sum / #dec) or nil },
@@ -1849,7 +1903,7 @@ V.times = {
             Set(e.lbl, short[i]) Put(e.lbl, x + cw / 2 - 2, by + 16, "m")
         end
         v.s3:Set("The day", 606, 272 + RT, 986)
-        counts, max = {}, 0
+        local counts, max = {}, 0             -- their own: the lengths' tooltips keep the ones above
         for i = 1, 7 do
             local n, w = 0, 0
             for _, m in ipairs(list) do
@@ -1859,7 +1913,8 @@ V.times = {
             counts[i] = { n, w }
             max = math.max(max, n)
         end
-        local dBest = 0
+        local dBest, all = 0, 0
+        for i = 1, 7 do all = all + counts[i][1] end
         for i = 1, 7 do dBest = math.max(dBest, counts[i][1]) end
         for i = 1, 7 do
             -- (3.10 A+C) a row every 27 px: the bars get the per-match charts' air
@@ -1875,6 +1930,11 @@ V.times = {
             local best = n > 0 and n == dBest
             if ww >= 2 then EngrSet(v.dE[i][1], BAR.x0, y - 11, BAR.x0 + ww + (ww < W and 1 or 0), y + 1, BG.GOOD, best) else EngrHide(v.dE[i][1]) end
             if W - ww >= 2 then EngrSet(v.dE[i][2], BAR.x0 + ww, y - 11, BAR.x0 + W, y + 1, BG.BAD, best) else EngrHide(v.dE[i][2]) end
+        end
+        v.dayHots:Start()
+        for i = 1, 7 do
+            local y = 302 + RT + (i - 1) * 27
+            v.dayHots:Row(602, y - 17, 990, y + 7, function() return BG.BarTip(DAYS[i], nil, counts[i][1], counts[i][2], all) end)
         end
         v.s4:Set("Hour by hour", 606, 100 + RT, 986)
         local hn, hw, hm = {}, {}, 1
@@ -1902,7 +1962,11 @@ V.times = {
             if a - b >= 2 then EngrSet(v.hE[h + 1][2], x, cy1 - a, x + cw - 3, cy1 - b + (b >= 2 and 1 or 1), BG.BAD, best) else EngrHide(v.hE[h + 1][2]) end
             local tx = math.floor(x + (cw - 3) / 2)
             Book.Box(v.hT[h + 1], tx, cy1 + 3, tx + 1, cy1 + (h % 6 == 0 and 10 or 6)) v.hT[h + 1]:Show()
+            v.dayHots:Row(x - 1, cy1 - ch - 4, x + cw - 1, cy1 + 6, function()
+                return BG.BarTip(LG.HourSpan(h), hn[h] == hm and "The busiest hour" or nil, hn[h], hw[h], all)
+            end)
         end
+        v.dayHots:Done()
         for i, h in ipairs({ 0, 6, 12, 18, 23 }) do
             Set(v.ticks[i], h == 23 and "11 pm" or h == 0 and "midnight" or h == 12 and "noon" or (h < 12 and (h .. " am") or ((h - 12) .. " pm")))
             Put(v.ticks[i], 606 + h * cw + (cw - 3) / 2, cy1 + 18, i == 1 and "l" or i == 5 and "r" or "m")
@@ -2220,7 +2284,7 @@ local function BuildL(F)
     for i = 1, 25 do
         local c = { medal = BG.Medal(L), ring = L:CreateTexture(nil, "OVERLAY"), name = LG.Lines(L, 12, INK) }
         c.ring:SetTexture(Book.ART .. "medal-arc")
-        c.hot = LG.Hot(L, nil, function(self) state.laurel = self.key ns.Chron.Render() end)
+        c.hot = LG.Hot(L, function(self) return self.e and BG.LaurelTip(self.e) end, function(self) state.laurel = self.key ns.Chron.Render() end)
         Book.Hover.Mark(c.hot, L, { sound = true, on = function() return not c.ring:IsShown() end,
             at = function() return c.cx, c.cy, GL.r + 4 end })
         LP.cells[i] = c
@@ -2237,7 +2301,8 @@ local function BuildL(F)
     LP.rec = Str(R, "friz", 13, INK)
     LP.ms = {}
     for i = 1, 4 do
-        local hot = LG.Hot(R, nil, function(self) if self.m then BG.OpenMatch(self.m) end end)
+        local hot = LG.Hot(R, function(self) return BG.MatchTip(self.m, { full = true, hint = "Click to read the match" }) end,
+            function(self) if self.m then BG.OpenMatch(self.m) end end)
         Book.Hover.Row(hot, { pad = 4 })
         LP.ms[i] = { hot = hot, day = Str(R, "friz", 13, INK), line = Str(R, "gari", 14, INK) }
     end
@@ -2300,6 +2365,7 @@ local function RenderL(F)
                 c.ring:SetVertexColor(cr, cg, cb, 0.95)
             end
             c.hot.key, c.cx, c.cy = l.key, cx, cy
+            c.hot.e = { l = l, e = e, step = earned and e.step or step and step + 1 or nil, reach = not earned and goal and v and true or false, v = v, goal = goal }
             Book.Hover.Refresh(c.hot)
             Book.Box(c.hot, cx - 39, cy - GL.r - 6, cx + 39, cy + GL.name + 18)
             c.hot:Show()
