@@ -587,7 +587,7 @@ local function AddRows(rows, list)
             for _, p in ipairs(hit.people) do if M.Key(p.name) == M.Key(c.who.name) then had = true end end
             if not had then hit.people[#hit.people + 1] = c.who end
         else
-            local r = { kind = c.kind, detail = c.detail or "", tier = c.tier or 1, why = c.line, people = { c.who } }
+            local r = { kind = c.kind, detail = c.detail or "", tier = c.tier or 1, why = c.line, t = c.t or time(), people = { c.who } }
             local at = #rows + 1   -- after the others of its size
             for i, x in ipairs(rows) do if (x.tier or 1) < r.tier then at = i break end end
             table.insert(rows, at, r)
@@ -722,7 +722,9 @@ DrawOffer = function()
 end
 
 local function TimedOut()
-    if not offer.sample then Settle("timed out") end
+    if offer.sample then return end
+    if ns.Mugs and ns.Mugs.InCombat() then ns.Mugs.Requeue(offer.rows) end   -- no time to answer in a fight
+    Settle("timed out")
 end
 
 -- Who's on the card that's up and waiting for an answer: { [key] = true }

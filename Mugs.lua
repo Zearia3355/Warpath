@@ -31,9 +31,8 @@
 --
 --  * Next version (stat keeper's FINAL.md, Dec 19; Joe's picks 04:41-05:18Z):
 --    many more moments of your own, funny ones too ("do:<key>" notes, M.DEEDS),
---    retuned ladders (value-based now: db.mugs.reach), a sender cap (3 notes
---    an hour, 2 of them for Uncommon ones; notes made inside an instance wait
---    until you're out, rarest first) and db.mugs.log, the last 200 mugs given
+--    retuned ladders (value-based now: db.mugs.reach), notes made inside an
+--    instance wait until you're out, biggest first, and db.mugs.log, the last 200 mugs given
 --    and received with their reason (internal; the stat keeper reads it).
 --
 -- Reads only; nothing here changes another module's data. No
@@ -448,8 +447,10 @@ M.INSIDE_DEEDS = {
 -- dungeon) waits and comes with the next card, unless it's in NOW: small, or
 -- funny only while it's happening. Two mugs or a keg is big: it waits longer,
 -- and its sender keeps it until someone with Warpath is there to hear it.
-M.WAIT, M.WAIT_BIG, M.WAIT_FIGHT = 1800, 7200, 600
-M.NOW = { lvl = true, run = true, bg = true, duel = true, loot = true, inn = true, join = true, rez = true, fell = true,
+-- A run or a battleground won is a round for the whole group: it waits out a
+-- fight or the last card, so nobody is left off it.
+M.WAIT, M.WAIT_BIG, M.WAIT_FIGHT, M.WAIT_ROUND = 1800, 7200, 600, 300
+M.NOW = { lvl = true, duel = true, loot = true, inn = true, join = true, rez = true, fell = true,
     ["do:dgclear"] = true, ["do:bgfirst"] = true, ["do:late"] = true, ["do:long8"] = true, ["do:afk"] = true,
     ["do:queue"] = true, ["do:rags"] = true, ["do:broke"] = true }
 M.NOW_FIRSTS = { flight = true, ah = true, city = true, ride = true, dg = true, bgwin = true }
@@ -457,6 +458,7 @@ M.FIGHT = { grudge = true, avenged = true, record = true, fought = true }   -- u
 function M.WaitFor(kind, tier, detail)
     if (tier or 1) >= 2 then return M.WAIT_BIG end
     if M.NOW[kind] or (kind == "first" and M.NOW_FIRSTS[tostring(detail or ""):match("^[^~]*")]) then return nil end
+    if kind == "run" or kind == "bg" then return M.WAIT_ROUND end
     return M.FIGHT[kind] and M.WAIT_FIGHT or M.WAIT
 end
 
@@ -864,7 +866,8 @@ M.InCombat = InCombat
 
 -- waits: it can wait (M.WaitFor), so the limits that keep small talk small
 -- (one a companion per PAIR_GAP, SESSION a session) don't hold it back.
-local function Allowed(kind, who, waits)
+-- A keg (tier 3) doesn't wait out the GAP since the last card (Joe, Dec 22).
+local function Allowed(kind, who, waits, tier)
     -- rungs: your own ladders count as firsts, a pair's as time together
     local deed = kind:match("^do:(%w+)$")
     local e = T[kind:match("^rung:p") and "reunion" or kind:match("^rung:") and "first" or deed and "deed" or kind]
@@ -881,7 +884,7 @@ local function Allowed(kind, who, waits)
         local t = session.pair[Key(who.name)]
         if t and now - t < M.PAIR_GAP then return false, "pair" end
     end
-    if now - session.last < M.GAP then return false, "gap" end
+    if (tier or 1) < 3 and now - session.last < M.GAP then return false, "gap" end
     return true
 end
 M.Allowed = Allowed
@@ -923,10 +926,16 @@ local function Away(name)
     return not (with and GetTime() - with < M.LATELY)
 end
 
--- What's waiting and may be offered now. open: a card is up, so these join it.
+-- What's waiting and may be offered now. open: a card is up (or about to be),
+-- so these join it. A keg opens one, and the rest come with it.
 local function Ready(open)
     local out, now = {}, time()
     local list = store.wait
+    for _, e in ipairs(list) do
+        if not open and type(e) == "table" and (tonumber(e.r) or 1) >= 3 and Str(e.k) and Str(e.n)
+            and now - (tonumber(e.t) or 0) <= (tonumber(e.w) or 0) and not Away(e.n)
+            and Allowed(e.k, { name = e.n }, true, 3) then open = true end
+    end
     for i = #list, 1, -1 do
         local e = list[i]
         if type(e) ~= "table" or not (Str(e.k) and Str(e.n)) or now - (tonumber(e.t) or 0) > (tonumber(e.w) or 0) then
@@ -976,13 +985,14 @@ local function Pick()
     if not store then return end
     local G = ns.Gesture
     local open = G and G.OfferOpen and G.OfferOpen() or nil   -- who's on the card that's up, or nil
-    local now = {}
+    local now, keg = {}, false
+    for _, c in ipairs(list) do if (c.tier or 1) >= 3 and Allowed(c.kind, c.who, true, 3) then keg = true end end
     for _, c in ipairs(list) do
         local secs = M.WaitFor(c.kind, c.tier, c.detail)
-        local ok, why = Allowed(c.kind, c.who, secs ~= nil)
+        local ok, why = Allowed(c.kind, c.who, secs ~= nil, c.tier)
         if c.kind == "do:welcome" or c.kind == "do:joined" then
             if ok then now[#now + 1] = c else M.Hold(c) end   -- a welcome has its own wait
-        elseif ok or (open and why == "gap") then
+        elseif ok or ((open or keg) and why == "gap") then
             c.w = secs
             now[#now + 1] = c
         elseif secs and (why == "combat" or why == "gap") then
@@ -990,13 +1000,15 @@ local function Pick()
         end
     end
     if #now == 0 then return end
-    for _, c in ipairs(Ready(open)) do now[#now + 1] = c end
+    for _, c in ipairs(Ready(open or keg)) do now[#now + 1] = c end
     now = Trim(now, open)
     if #now == 0 then return end
     for i, c in ipairs(now) do c.n = i end
     table.sort(now, ByRank)
     if M.OfferAll(now, open ~= nil) == false then
-        for _, c in ipairs(now) do if c.w then Enqueue(c, c.w) end end
+        for _, c in ipairs(now) do
+            if c.w then Enqueue(c, c.w) elseif c.kind == "do:welcome" or c.kind == "do:joined" then M.Hold(c) end
+        end
         return
     end
     return now[1]
@@ -1120,7 +1132,23 @@ function M.OfferAll(list, join)
     end
     return true
 end
-function M.Offer(c) return M.OfferAll({ c }) end
+function M.Offer(c)
+    local G = ns.Gesture
+    return M.OfferAll({ c }, G and G.OfferOpen and G.OfferOpen() ~= nil)
+end
+
+-- A card you couldn't answer (it ran out in a fight, or was up at a /reload
+-- or logout): what's left on it goes back to waiting, with its own date.
+function M.Requeue(rows)
+    if not store then return end
+    for _, r in ipairs(rows or {}) do
+        local secs = not r.done and M.WaitFor(r.kind, r.tier, r.detail)
+        if r.kind == "do:welcome" or r.kind == "do:joined" then secs = nil end   -- offered once
+        if secs then
+            for _, who in ipairs(r.people) do Enqueue({ kind = r.kind, who = who, detail = r.detail, tier = r.tier, t = r.t }, secs) end
+        end
+    end
+end
 
 -- the offer's answers (Gesture.lua): three "Not now"s in a row mute it
 function M.Answered(kind, what)
@@ -1256,10 +1284,14 @@ end
 
 -- Out of the instance: the notes that waited, biggest first. A big one with
 -- nobody there stays (Tell keeps it again, with its own date).
+local noneAt
 function M.Flush()
     local out = store and store.out
     if S.inInstance or not out or #out == 0 then return end
+    if noneAt and GetTime() - noneAt < 10 then return end   -- nobody was there a moment ago
+    noneAt = nil
     local heardBy, list = Audience(), {}
+    if not heardBy then noneAt = GetTime() end
     for i = #out, 1, -1 do
         local o = out[i]
         if type(o) ~= "table" or not Str(o.k) or time() - (tonumber(o.t) or 0) > M.OUT_KEEP then table.remove(out, i)
@@ -2716,6 +2748,8 @@ local events = {
         rez = nil
     end,
     PLAYER_LOGOUT = function()
+        local G = ns.Gesture
+        if G and G.OfferOpen and G.OfferOpen() then M.Requeue(G.offer.rows) end
         for i = #arriveQ, 1, -1 do RecordGot(table.remove(arriveQ, i)) end
     end,
     PLAYER_DEAD = function()

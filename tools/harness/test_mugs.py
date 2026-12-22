@@ -2128,7 +2128,7 @@ class Waiting(unittest.TestCase):
         self.assertEqual(len(told(g, "legend")), 0)
         self.assertEqual(a.eval("#ns.db.mugs.out"), 1, "the joke isn't kept")
         a.run("ns.Mugs.HasWarpath = __peers")
-        a.advance(3)
+        a.advance(12)
         g.step(3)
         self.assertEqual(len(told(g, "legend")), 1)
         self.assertEqual(a.eval("#ns.db.mugs.out"), 0)
@@ -2161,6 +2161,88 @@ class Waiting(unittest.TestCase):
         a.fire("ENCOUNTER_END", 1, "Archimonde", 9, 20, 1)
         a.advance(25)
         self.assertEqual(a.eval("__asked"), 2)
+
+    def test_a_keg_opens_a_card_right_away(self):
+        """Joe, Dec 22: a level 60 doesn't sit out the 3 minutes."""
+        a = self.a
+        moment(a, "do:roll99")
+        a.advance(2)
+        click(a, "WarpathMugOffer.no")
+        close_offer(a)
+        moment(a, "do:revered", detail="Thunder Bluff")   # one mug: waits out the 3 minutes
+        a.advance(3)
+        self.assertFalse(shown(a, "WarpathMugOffer"))
+        moment(a, "mile", name=CID, cls="MAGE", detail="60")
+        a.advance(2)
+        self.assertEqual([r[0] for r in rows(a)], ["Cid", "Rowena"], "and what waits comes with it")
+
+    def test_a_keg_from_a_fight_comes_right_after_it(self):
+        a = self.a
+        moment(a, "do:roll99")
+        a.advance(2)
+        click(a, "WarpathMugOffer.no")
+        close_offer(a)
+        a.run("__H.combat = true")
+        moment(a, "mile", name=CID, cls="MAGE", detail="60")
+        a.advance(5)
+        self.assertFalse(shown(a, "WarpathMugOffer"), "never in a fight")
+        a.run("__H.combat = false")
+        a.advance(2)
+        self.assertTrue(shown(a, "WarpathMugOffer"))
+
+    def test_a_round_leaves_nobody_out(self):
+        a = self.a
+        moment(a, "do:roll99")            # Rowena was offered one a moment ago
+        a.advance(2)
+        click(a, "WarpathMugOffer.no")
+        close_offer(a)
+        for n, c in ((ROW, "DRUID"), (CID, "MAGE")):
+            moment(a, "run", name=n, cls=c, detail="Gnomeregan")
+        a.advance(200)
+        self.assertEqual(a.eval("WarpathMugOffer.raise:GetText()"), "Raise to both")
+
+    def test_a_card_that_ran_out_in_a_fight_comes_back(self):
+        a = self.a
+        moment(a, "do:legend")
+        a.advance(2)
+        a.run("__H.combat = true")
+        drive(a, "WarpathMugOffer", 40)
+        self.assertFalse(shown(a, "WarpathMugOffer"))
+        a.run("__H.combat = false")
+        a.advance(200)
+        self.assertIn("got a legendary", offer_line(a) or "")
+        drive(a, "WarpathMugOffer", 40)                # out of a fight it's your answer
+        a.advance(200)
+        self.assertFalse(shown(a, "WarpathMugOffer"))
+
+    def test_a_card_up_at_a_reload_comes_back(self):
+        a = self.a
+        moment(a, "do:legend")
+        moment(a, "do:roll99", name=CID, cls="MAGE")
+        a.advance(2)
+        click(a, "WarpathMugOffer.pool[1].raise")
+        a.fire("PLAYER_LOGOUT")
+        self.assertEqual(a.eval("#ns.db.mugs.wait"), 1, "only the one not raised")
+        self.assertEqual(a.eval("ns.db.mugs.wait[1].k"), "do:roll99")
+
+    def test_a_welcome_joins_the_card_that_is_up(self):
+        a = self.a
+        moment(a, "do:legend")
+        a.advance(2)
+        a.run("WarpathMugOffer.hovered = true")
+        a.advance(200)                    # read for longer than the gap
+        moment(a, "do:welcome", name=CID, cls="MAGE", detail="Cid Roe")
+        a.advance(3)
+        self.assertEqual(sorted(r[0] for r in rows(a)), ["Cid", "Rowena"])
+
+    def test_a_welcome_with_the_hud_hidden_is_not_lost(self):
+        a = self.a
+        a.run("__om = ns.Gesture.OfferMany ns.Gesture.OfferMany = function() return false end")
+        moment(a, "do:welcome", name=CID, cls="MAGE", detail="Cid Roe")
+        a.advance(3)
+        a.run("ns.Gesture.OfferMany = __om")
+        a.advance(3)
+        self.assertTrue(shown(a, "WarpathMugOffer"))
 
     def test_miles_walked_dead(self):
         g, a = self.g, self.a
