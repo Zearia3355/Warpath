@@ -246,7 +246,7 @@ Everything in the book that takes the mouse answers it in one of four ways, all 
 - **Timing** (Joe, 2026-12-21: "Snappiest 4px"): lit in 70 ms, already 55% lit on the first frame; gone in 110 ms. Every part of the look moves together, and it turns round from wherever it is.
 - The soft tick is only for what a click acts on.
 - What's already chosen, or can't be opened, doesn't answer.
-- The game's own red buttons, the tabs and the ribbons keep their own hover.
+- The game's own red buttons, the tabs, the ribbons and the Friends & Foes medallions keep their own hover (the last in their picture).
 
 ### 8b. The tooltip
 Joe, 2026-12-22 ("Yes" to the seven types and this look). Every tooltip in the book is the game's own, dressed by `Book.Tip` (`BookTip.lua`). Never call `GameTooltip` from a page.

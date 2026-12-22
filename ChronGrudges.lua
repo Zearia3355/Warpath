@@ -536,6 +536,7 @@ local function BuildSwitch(L)
             LaySwitch()
             GameTooltip_Hide()
         end)
+        b.art = w.art            -- like the tabs, its hover is in its own picture (8a, test_hover.py)
         w.hit[i] = b
     end
 end

@@ -82,7 +82,7 @@ A.tab = {
     left = { 36, 419 }, right = { 675, 1041 },
     off = C(353, 202, 123, 30, -4, 15, { label = { 232, 184, 96 }, shadow = { 1.00, 1.00, 1.00, dx = 2, dy = 2 }, base = 42 }),
     hover = C(158, 202, 123, 34, -4, 11, { label = { 255, 238, 160 }, shadow = { 10, 3, 0 }, base = 38 }),
-    on = { label = { 40, 22, 8 }, bold = true, base = 33,
+    on = { label = { 40, 22, 8 }, bold = true, base = 33, hit = { 6, 77 },
         campaigns = C(241, 2, 123, 75, -4, 3), grudges = C(368, 2, 123, 75, -4, 3), ledger = C(2, 123, 123, 75, -4, 3),
         settings = C(129, 123, 123, 75, -4, 3), warpath = C(256, 123, 123, 75, -4, 3) },
 }
@@ -452,9 +452,10 @@ local Tab = {}
 
 -- spec = { label, key, x0, x1 }; onClick(key). Book.LayTabs then sizes and
 -- places the row (x0 and x1 are where the tab would go at the art's width).
--- The button covers the tallest state; it takes clicks only on the unchosen
--- tab's visible rect (x0 to x1, y 18 to 45), so a click lands the same
--- whatever the state.
+-- The button covers the tallest state; it takes clicks on the tab you see
+-- (x0 to x1): the unchosen one's y 18 to 45, also while hovered, so its rise
+-- doesn't move the edge under the mouse; the chosen one's 6 down to the page
+-- at 77 (3.10.6, Joe: "that hitbox is weirdly short, not the whole tab").
 function Book.Tab(book, spec, onClick)
     local t = CreateFrame("Button", nil, book)
     for k, v in pairs(Tab) do t[k] = v end
@@ -524,12 +525,12 @@ function Tab:Lay(state)
     local S = state == "on" and T.on or T[state]
     local piece = state == "on" and T.on[self.key] or S
     local grow = self.x1 - self.x0 - self.base
-    -- the button: the chosen piece's rect at this width; clicks on x0..x1, y 18..45
-    local on = T.on[self.key]
+    -- the button: the chosen piece's rect at this width; clicks on the visible tab
+    local on, hit = T.on[self.key], S.hit or T.hit
     local bx0, by0, bx1 = self.x0 + on.at[1], on.at[2], self.x0 + on.at[1] + on.w + grow
     Book.Box(self, bx0, by0, bx1, by0 + on.h, book)
-    self:SetHitRectInsets((self.x0 - bx0) / 1.2, (bx1 - self.x1) / 1.2, (T.hit[1] - by0) / 1.2,
-        (by0 + on.h - T.hit[2]) / 1.2)
+    self:SetHitRectInsets((self.x0 - bx0) / 1.2, (bx1 - self.x1) / 1.2, (hit[1] - by0) / 1.2,
+        (by0 + on.h - hit[2]) / 1.2)
     -- unchosen tabs are cut at the cover's top edge (y 45), so they read as
     -- tucked behind it; the chosen one runs down over the cover, under the
     -- corners' gold and the plate (Book.Corners)

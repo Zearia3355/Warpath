@@ -29,7 +29,7 @@ When they come up in normal play; none blocks a release.
 - The battle haze (test18): is a busy zone calm enough now, and does the haze on a continent read without being loud?
 - The map's marks (test16): do the coloured edges read at normal size, is a battle's sword easy to hover beside its skulls, and does zooming split and gather battles smoothly? If the edges look wrong after a /reload, restart the game (the picture file changed).
 - The tooltips (test10): are they solid enough to read over a page? Does the emblem sit beside the name and do the bars line up, in game's fonts? Is any of them too long, or in the way?
-- Friends & Foes (test19): is it plain at a glance which medallion is chosen and that the other can be pressed? Are the right people online, in the right zones, and does the list keep up as they come and go? Do long enemy names fit their two columns on a fight's page?
+- Friends & Foes (test22): is it plain at a glance which medallion is chosen and that the other can be pressed? Are the right people online, in the right zones, and does the list keep up as they come and go? Do long enemy names fit their two columns on a fight's page?
 - Enemies Nearby (test12): die to a player, then meet them again. Is "killed you" noticed, and is an hour right?
 - The dungeon list by level (test3): does it scroll smoothly by wheel and bar, does a hovered card grow cleanly, and do all the names fit? After the next Blackrock Spire run: it's on the right page, Lower or Upper, without a "~" of its own.
 
