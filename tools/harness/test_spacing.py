@@ -120,6 +120,9 @@ def centre_in(box, r):
     return r[0] <= cx <= r[2] and r[1] <= cy <= r[3]
 
 
+BLOOD = "\u00d7"
+
+
 class Scan:
     """What one render shows: page strings, footer strings and boxes."""
 
@@ -238,7 +241,11 @@ class Scan:
             # a hanging tab's label (btab on it or its frame): the tab art is its box, not the card it hangs from
             if o["btab"] or (o["__parent"] is not None and o["__parent"]["btab"]):
                 self.tabs = getattr(self, "tabs", set()); self.tabs.add(o["__seq"])
-            (self.foot if where == "foot" else self.text).append([text, box, where, o["__seq"], px, face, cut, grp, run])
+            # the kills and deaths on a chosen campaign's little map, a lone cross
+            # each: they stand where they happened, so they may lie over each other
+            # (one id, as one string), but over nothing else
+            key = "blood" if text == BLOOD else o["__seq"]
+            (self.foot if where == "foot" else self.text).append([text, box, where, key, px, face, cut, grp, run])
 
     # -- the rules ------------------------------------------------------------
     def violations(self):
@@ -816,6 +823,30 @@ class ProseWords(unittest.TestCase):
         painter = B.measure_book(wow, typ)
         words = [t for t in Scan(wow, painter).text if t[8] == "prose"]
         self.assertGreater(len(words), 20)
+
+
+class MapMarks(unittest.TestCase):
+    """The crosses on a chosen campaign's little map (Derelect's favorites,
+    2026-12-22: two kills on one spot): over each other, never over words."""
+
+    def test_marks_may_meet_but_the_lands_name_keeps_clear(self):
+        wow, typ = B.boot(name="Lethality", fonts="worst", faction="Horde")
+        for lua in FULL:
+            wow.run(lua)
+        B.open_book(wow, "campaigns", preview=False)
+        wow.run("""C_Map.GetMapRectOnMap = function() return 0.4, 0.6, 0.1, 0.9 end   -- a tall land
+            local c = ns.Campaign.List()[1]
+            c.kl = { { z = 1429, x = 0.5, y = 0.1, t = c.t0 }, { z = 1429, x = 0.5, y = 0.1, t = c.t0 }, { z = 1429, x = 0.5, y = 0.9, t = c.t0 } }
+            c.dl, c.zones = {}, { [1429] = { k = 3, d = 0, s = 0 } }
+            ns.Campaign.SetFavorite(c, true) ns.Chron.view.campMode = 'fav' ns.Chron.Render()""")
+        scan = Scan(wow, B.measure_book(wow, typ))
+        marks = [t for t in scan.text if t[0] == BLOOD]
+        self.assertEqual(len(marks), 3)
+        self.assertEqual([v for v in scan.violations() if BLOOD in v[1]], [])
+        # a word under a mark is still caught
+        name = next(t for t in scan.text if t[0] == "Elwynn Forest" and t[1][0] > 600)
+        name[1] = marks[-1][1]
+        self.assertTrue([v for v in scan.violations() if BLOOD in v[1]])
 
 
 class TextFit(unittest.TestCase):

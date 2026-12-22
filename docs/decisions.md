@@ -252,3 +252,4 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-22 | Those, details: an errand is anything further than 250 yards from the door; a raid's night stays one stop. The lines: FIRST KILL (, FIRST TRY), DOWN ON TRY n, OUR FASTEST YET, LONGEST FIGHT SO FAR, n EPICS (three or more), AN EPIC FOR YOU, WON WITH A n; between bosses 19 STRONG, n DOWN, HOUR n | Claude's call |
 | 2026-12-22 | A level gained inside a dungeon gets its own moment in the replay | Joe |
 | 2026-12-22 | That moment: 2.2 s at 1x (1.6 s in a quick repeat), the zone map's ding and its sound; on a boss's kill the light goes up over the boss first and what they dropped follows, 1.1 s later | Claude's call |
+| 2026-12-22 | Favorites, Shared: on the chosen campaign's little map, kills on one spot may lie over each other, since they stand where they happened; the land's name moves off them (top, left or right) when they'd cross it | Claude's call |
