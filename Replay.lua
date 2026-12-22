@@ -744,6 +744,8 @@ end
 local function LiftTick(dt)
     local L = R.lift
     if not L then return end
+    -- the book closed on the way back (Escape): nothing to land on
+    if L.dir < 0 and not ns.Chronicle.Shown() then return R.LiftEnd() end
     L.a = L.a + dt * L.dir
     LiftApply(L)
     if (L.dir > 0 and L.a >= LIFT.len) or (L.dir < 0 and L.a <= 0) then

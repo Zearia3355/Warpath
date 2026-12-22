@@ -121,7 +121,19 @@ function Widget:GetObjectType() return self.__kind end
 function Widget:IsObjectType(t) return self.__kind == t end
 function Widget:GetName() return self.__name end
 function Widget:GetParent() return self.__parent end
-function Widget:SetParent(p) self.__parent = p end
+-- (the renderer walks __children: a frame lent elsewhere is drawn there)
+function Widget:SetParent(p)
+    local old = self.__parent
+    if old == p then return end
+    if old and old.__children then
+        for i, k in ipairs(old.__children) do if k == self then table.remove(old.__children, i) break end end
+    end
+    self.__parent = p
+    if p then
+        p.__children = p.__children or {}
+        p.__children[#p.__children + 1] = self
+    end
+end
 function Widget:Show() self.__shown = true end
 -- as in the client, hiding a shown frame runs its OnHide
 function Widget:Hide()
