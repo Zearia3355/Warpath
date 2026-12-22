@@ -61,8 +61,10 @@ end
 local function Stride(f) return Ease(f) * 0.6 + 0.4 * f end
 
 -- The painting is open at OPEN and turns into the map from TURN; you set off
--- at INTRO. After the last boss's pause: the whole floor, how it ended, home.
-local OPEN, TURN, INTRO, TAIL = 0.5, 1.45, 2.0, 2.9
+-- at INTRO. After the last boss's pause: the whole floor (BACK seconds to pull
+-- back), how it ended, and home (FOLD). Longer at both ends, Joe 2026-12-22.
+local OPEN, TURN, INTRO = 0.5, 2.6, 3.2
+local BACK, FOLD, TAIL = 0.9, 0.8, 4.7
 
 -- What a boss dropped that's worth a look, best first, four at most: rare or
 -- better, anything won on Need, and greens you could wear or learn. Tokens
@@ -101,7 +103,7 @@ function I.Plan(e)
     local n, seg, raw = #e.bosses, {}, 0
     local function Push(s)
         seg[#seg + 1] = s
-        raw = raw + s.d
+        raw = raw + (s.d or 0)
     end
     local DL = ns.DungeonLore
     local at, lx, ly, lf
@@ -127,7 +129,7 @@ function I.Plan(e)
         for j = 2, #pts do long = long + sqrt((pts[j][1] - pts[j - 1][1]) ^ 2 + (pts[j][2] - pts[j - 1][2]) ^ 2) end
         local p = Smooth(pts)
         if lf and (moved or not at) then
-            Push({ t = "fly", f = room.f, from = lf, x = lx, y = ly, p = p, d = lf ~= room.f and 0.3 or 0.2 })
+            Push({ t = "fly", f = room.f, from = lf, x = lx, y = ly, p = p, set = lf ~= room.f and 0.45 or 0.3 })
         end
         Push({ t = "go", f = room.f, p = p, d = Clamp(long / (n < 4 and 620 or 760), 0.16, 1.5) })
         loot[i] = Loot(e, b.n, name)
@@ -139,7 +141,7 @@ function I.Plan(e)
     local k = min(1.05, 2.05 / raw + 0.42)
     local v = INTRO
     for _, s in ipairs(seg) do
-        s.d = s.hold and (s.b < n and s.hold or 0) or s.d * k
+        s.d = s.set or s.hold and (s.b < n and s.hold or 0) or s.d * k
         s.a = v
         v = v + s.d
         s.z = v
@@ -157,6 +159,18 @@ function I.Plan(e)
             kills[#kills + 1] = { a = s.a, f = s.f, x = s.x, y = s.y, name = names[s.b], up = names[s.b]:upper(),
                 face = Places.Face(place, names[s.b]), last = s.b == n, hold = s.hold, loot = loot[s.b] }
         end
+    end
+    -- what each stay on a floor covers: one still shot frames all of it
+    for _, l in ipairs(vis) do
+        local b = { 1e9, 1e9, -1e9, -1e9 }
+        for _, s in ipairs(seg) do
+            if s.a >= l.a and s.z <= l.z and s.f == l.f then
+                for _, q in ipairs(s.p) do
+                    b[1], b[2], b[3], b[4] = min(b[1], q[1]), min(b[2], q[2]), max(b[3], q[1]), max(b[4], q[2])
+                end
+            end
+        end
+        l.box = b
     end
     -- how it ends: cleared, or as far as you got
     local wing, clear
@@ -417,11 +431,11 @@ local function Crit(a, fx) return fx and 1 + 1.1 * exp(-a * 12) or 1 end
 
 -- What a boss dropped springs out of them into a row under (or, low on the
 -- map, over) them; the best of it is named, and who won it.
-local function Drops(c, kill, x, y, a, al, fx, up)
+local function Drops(c, kill, x, y, a, al, fx, up, under)
     local list, sz = kill.loot, 46
     if #list == 0 or a < 0.38 or al <= 0 then return end
     local r = kill.last and 48 or 36
-    local ry = up and y - r - 84 or y + r + 38
+    local ry = up and y - r - 84 or y + r + (under and 82 or 38) -- under: their name is there
     local best = list[1]
     local wide = max(H.Width(best.n, 23), #list * (sz + 10), 170) + 90
     local mid = Clamp(x, wide / 2, W - wide / 2)
@@ -480,35 +494,32 @@ local function Trail(c, p, v, f, X, Y, z)
     end
 end
 
-local function DrawFloor(c, p, v, vis, SH, slide, fx)
+-- The shot for a stay on a floor: as close as shows every room you go to
+-- there, clear of the bar. It doesn't move (Joe 2026-12-22: the camera
+-- chasing the arrow from boss to boss was jarring).
+local function Shot(l, SH)
+    local b, top, foot = l.box, 96, 126
+    local z = Clamp(min((W - 240) / max(1, b[3] - b[1]), (SH - top - foot) / max(1, b[4] - b[2])), 1, 1.6)
+    local X = Clamp(W / 2 - (b[1] + b[3]) / 2 * z, W - W * z, 0)
+    local Y = Clamp((SH + top - foot) / 2 - (b[2] + b[4]) / 2 * z, SH - 46 - MAPH * z, 0)
+    return z, X, Y
+end
+I.Shot = Shot
+
+local function DrawFloor(c, p, v, vis, SH, alpha, fx)
     SetFloor(c, p.place, vis.f)
     c.root:ClearAllPoints()
-    c.root:SetPoint("TOPLEFT", V.box, "TOPLEFT", 0, -slide)
+    c.root:SetPoint("TOPLEFT", V.box, "TOPLEFT", 0, 0)
     c.root:SetSize(W, SH)
+    c.root:SetAlpha(alpha)
     c.root:Show()
     local n = p.n
     local t0 = vis.a + vis.d * 0.98
     local t1 = max(t0, min(vis.z - 1e-3, p.last))
-    -- the camera looks a little ahead of and behind the arrow, so it glides
-    -- (but not off a boss before their pause is over)
-    local cx, cy, ahead = 0, 0, 0.45
-    for _, k in ipairs(p.kills) do
-        local go = k.a + k.hold
-        if v >= k.a then ahead = v < go and min(0.45, go - v) or min(0.45, (v - go) * 1.5) end
-    end
-    for i = 0, 10 do
-        local x, y = You(p, Clamp(v - 0.25 + i / 10 * (0.25 + ahead), t0, t1))
-        cx, cy = cx + x / 11, cy + y / 11
-    end
-    local far = Ease((v - p.done) / 0.55)
-    local near = vis.from and 1 or Ease((v - (INTRO - 0.35)) / 0.5)
-    local z = Mix(Mix(1, n < 4 and 1.5 or 1.6, near), 1, far)
-    local lk = v - p.last
-    if lk > -0.5 then z = z * (1 + 0.16 * Ease((lk + 0.5) / 0.45) * (1 - far)) end
-    local hw, hh = W / 2 / z, SH / 2 / z
-    local tx = Clamp(Mix(Mix(W / 2, cx, near), W / 2, far), hw, max(hw, W - hw))
-    local ty = Clamp(Mix(Mix(MAPH / 2, cy, near), MAPH / 2, far), hh, max(hh, MAPH - hh + 26 * (1 - far) * near))
-    local X, Y = W / 2 - tx * z, SH / 2 - ty * z
+    local z, X, Y = Shot(vis, SH)
+    -- once it's over, back to see the whole floor
+    local far = Ease((v - p.done) / BACK)
+    z, X, Y = Mix(z, 1, far), Mix(X, 0, far), Mix(Y, 0, far)
     c.sheet:SetScale(z)
     c.sheet:ClearAllPoints()
     c.sheet:SetPoint("TOPLEFT", c.root, "TOPLEFT", X / z, -Y / z)
@@ -541,15 +552,18 @@ local function DrawFloor(c, p, v, vis, SH, slide, fx)
                 Slash(c, x, y, k.last and 250 or 160, -0.62 + ((i - 1) % 2) * 1.15, a)
                 if k.last then Slash(c, x, y, 250, 0.6, a - 0.1) end
             end
-            local al = 1 - Ease((a - k.hold + 0.06) / 0.16)
+            local al = 1 - Ease((a - k.hold + 0.18) / 0.16) -- gone before you leave
             if al > 0 then
                 local up = k.last and 78 or 56
                 local ny = y - up
-                if ny < 26 then ny = y + up end
+                local under = ny < 26
+                if under then ny = y + up end
                 local size = k.last and 34 or 25
                 local half = H.Width(k.up, size) / 2 + 12
-                Say(c, k.up, Clamp(x, half, W - half), ny, size, k.last and LAST or GOLD, al, Crit(a, fx))
-                Drops(c, k, x, y, a, al, fx, y + 185 > SH - 46)
+                local nx = Clamp(x, half, W - half)
+                Say(c, k.up, nx, ny, size, k.last and LAST or GOLD, al,
+                    min(Crit(a, fx), min(nx, W - nx) / half)) -- never past the edge as it lands
+                Drops(c, k, x, y, a, al, fx, y + 185 > SH - 46, under)
             end
         end
     end
@@ -591,7 +605,7 @@ function I.Draw(e, v, dx, dy, SH, fx)
         pic.f:SetPoint("CENTER", V.root, "TOPLEFT", px, -py)
         pic.f:SetAlpha(pa)
         -- as much of the picture as the frame shows, drawing slowly nearer
-        local near = 1.02 + 0.09 * v + 0.25 * q
+        local near = 1.02 + 0.05 * v + 0.25 * q
         local kx = PW * near / (sc.r - sc.l) -- stage units to one of the picture's
         local cu, cv, hu, hv = (sc.l + sc.r) / 2, (sc.t + sc.b) / 2, pw / 2 / kx, ph / 2 / kx
         hu, hv = min(hu, (sc.r - sc.l) / 2), min(hv, (sc.b - sc.t) / 2)
@@ -609,7 +623,7 @@ function I.Draw(e, v, dx, dy, SH, fx)
     end
     Done(pic.glow)
     -- the map: over the painting's place as that fades, home to the door at the end
-    local open = 1 - Ease((v - (p.L - 0.5)) / 0.5)
+    local open = 1 - Ease((v - (p.L - FOLD)) / FOLD)
     local s, a, mx, my
     if v < INTRO then
         s, a, mx, my = pw / W, Ease(q / 0.35), W / 2, Mix(PY, SH / 2, q)
@@ -623,12 +637,11 @@ function I.Draw(e, v, dx, dy, SH, fx)
     while p.vis[i + 1] and v >= p.vis[i + 1].a do i = i + 1 end
     local c = p.vis[i]
     if c.from and v < c.a + c.d then
-        -- down the stairs the next floor slides over from below; up, from above
-        local q, way = Ease((v - c.a) / c.d), c.f > c.from and 1 or -1
-        DrawFloor(V.now, p, c.a - 1e-3, p.vis[i - 1], SH, -way * q * SH * 0.35, fx)
-        DrawFloor(V.next, p, v, c, SH, way * (1 - q) * SH, fx)
+        -- another floor: one still fades into the next
+        DrawFloor(V.now, p, c.a - 1e-3, p.vis[i - 1], SH, 1, fx)
+        DrawFloor(V.next, p, v, c, SH, Ease((v - c.a) / c.d), fx)
     else
-        DrawFloor(V.now, p, v, c, SH, 0, fx)
+        DrawFloor(V.now, p, v, c, SH, 1, fx)
         V.next.root:Hide()
         if p.vis[i + 1] then SetFloor(V.next, p.place, p.vis[i + 1].f) end -- ready before it's needed
     end
@@ -641,9 +654,9 @@ function I.Draw(e, v, dx, dy, SH, fx)
             floor(255 * Mix(g[3], 1, 0.35)))
         Say(o, p.title, W / 2, PY - PH / 2 + 62, 40, pale, Ease(ta * 8) * (1 - Ease((v - TURN - 0.1) / 0.25)), Crit(ta, fx))
     end
-    local ea = v - p.done - 0.3
+    local ea = v - p.done - 0.7
     if ea > 0 then
-        local go = 1 - Ease((v - p.L + 0.45) / 0.2)
+        local go = 1 - Ease((v - p.L + FOLD + 0.1) / 0.3)
         local many = p.n > 4
         Put(o.band, ART .. "band", W / 2, low - (many and 84 or 62), 980, many and 190 or 130, 0.063, 0.039, 0.024,
             Ease(ea * 8) * go * 0.92)

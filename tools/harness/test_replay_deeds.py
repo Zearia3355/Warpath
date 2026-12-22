@@ -686,9 +686,39 @@ H.rolls = {
         self.frame(1)
         self.assertTrue(self.lua("ns.ReplayInside.V.scene.f:IsShown()"))
         self.assertAlmostEqual(self.lua("ns.ReplayInside.V.box:GetAlpha()"), 0)
-        self.frame(2.1)
+        self.frame(2.4)
+        self.assertTrue(self.lua("ns.ReplayInside.V.scene.f:IsShown()"))
+        self.frame(3.3)
         self.assertFalse(self.lua("ns.ReplayInside.V.scene.f:IsShown()"))
         self.assertAlmostEqual(self.lua("ns.ReplayInside.V.box:GetAlpha()"), 1)
+
+    def test_the_camera_stays_still_on_a_floor(self):
+        self.build(289, "Scholomance", ["Jandice Barov", "Rattlegore", "Darkmaster Gandling"])
+        self.ready()
+        shots = set()
+        v, done = self.lua("H.e.trip.vis[2].a") + 0.5, self.lua("H.e.trip.done")
+        while v < done:
+            self.frame(v)
+            shots.add(self.lua("(function() local s = ns.ReplayInside.V.now.sheet local p = s.__points[1] return s:GetScale() .. ':' .. p[4] .. ':' .. p[5] end)()"))
+            v += 0.4
+        self.assertEqual(len(shots), 1)
+
+    def test_a_shot_shows_every_room_you_go_to(self):
+        self.assertEqual(self.lua("""(function()
+            local out = {}
+            for id, place in pairs(ns.ReplayPlaces.BY) do
+                for boss, n in pairs(ns.ReplayPlaces.Net(place).room) do
+                    local box = { n.x, n.y, n.x, n.y }
+                    for _, o in pairs(ns.ReplayPlaces.Net(place).room) do
+                        if o.f == n.f then box = { math.min(box[1], o.x), math.min(box[2], o.y), math.max(box[3], o.x), math.max(box[4], o.y) } end
+                    end
+                    local z, X, Y = ns.ReplayInside.Shot({ box = box }, 668)
+                    local x, y = X + n.x * z, Y + n.y * z
+                    if x < 30 or x > 972 or y < 20 or y > 668 - 46 - 20 then out[#out + 1] = boss .. " " .. x .. "," .. y end
+                end
+            end
+            return table.concat(out, "; ")
+        end)()"""), "")
 
     def test_the_group_comes_from_the_runs_own_log(self):
         self.w.run("""local r = ns.Deeds.Rec()
