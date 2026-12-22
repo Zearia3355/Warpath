@@ -513,8 +513,8 @@ local function PileTip(self)
     GameTooltip:Show()
 end
 
-local function Piles()
-    local piles = D.piles or {}
+local function Piles(film) -- (none over a battleground's film)
+    local piles = not film and D.piles or {}
     for i, pile in ipairs(piles) do
         local b = V.pileBtns[i]
         if not b then
@@ -567,16 +567,8 @@ local function Burst(x, y, a, reach, al, r0, g0, b0)
     Tex(V.mShine, ART .. "ring", x, y, r * 2, r * 2, r0, min(1, g0 + 0.06), min(1, b0 + 0.1), al * (1 - a / 0.9))
     Tex(V.mGlow, C.TEX_DOT, x, y, reach * 2.2, reach * 2.2, r0, g0, b0, al * 0.9 * (1 - a / 0.9))
 end
--- Dungeons read green, battlegrounds red (Joe, round 2): a green-enamel
--- roundel and a red-enamel war shield, each with light of its colour
-local PLATE = {
-    run = { art = "plate-dg", glow = { 0.35, 1, 0.5 }, dy = 0 },
-    bg = { art = "plate-bg", glow = { 1, 0.3, 0.2 }, dy = -8 },
-}
 
--- What each emblem is: a dungeon's own (Dungeons tab art, style guide 6e),
--- a battleground's lore emblem (the Fields cards'), on its plate.
-local FIELD = { AB = 0, WSG = 1, AV = 2, DI = 3 }
+-- A dungeon's own emblem (Dungeons tab art, style guide 6e).
 local function DungeonArt(dg)
     local DG = ns.ChronDungeons
     if not (DG and DG.LIST and DG.CARD) then return end
@@ -586,64 +578,21 @@ local function DungeonArt(dg)
 end
 H._DungeonArt = DungeonArt
 
-local function Side()
-    local s = UnitFactionGroup and UnitFactionGroup("player")
-    return s == "Alliance" and "Alliance" or "Horde"
-end
-
--- The emblem above a run's or a match's card: it springs up as you go in,
--- and flares again as the last boss falls (a run) or as a match is won.
+-- The emblem above a run's card, on a green-enamel roundel lit its colour
+-- (Joe, round 2: dungeons read green): it springs up as you go in, and flares
+-- again as the last boss falls.
 Emblem = function(e, a, al, cx, cy, fx)
-    local R = 128
-    local s = Pop(a, fx)
-    local pl = PLATE[e.kind]
-    local gr, gg, gb = pl.glow[1], pl.glow[2], pl.glow[3]
+    local R, gr, gg, gb = 128, 0.35, 1, 0.5
+    local n, r = #e.bosses, R * Pop(a, fx)
     if fx then Burst(cx, cy, a, 150, al, gr, gg, gb) end
     Tex(V.mGlow, C.TEX_DOT, cx, cy, R * 2.2, R * 2.2, gr, gg, gb, al * 0.45)
-    local flare
-    if e.kind == "run" then
-        local n = #e.bosses
-        flare = n > 0 and (0.35 + (min(5, n) - 1) * 0.5) or nil
+    if fx and n > 0 then Burst(cx, cy, a - 0.35 - (min(5, n) - 1) * 0.5, 190, al, gr, gg, gb) end
+    Tex(V.mArt, ART .. "plate-dg", cx, cy, r, r, 1, 1, 1, al)
+    local em, c = r * 0.58, DungeonArt(e.dg)
+    if c then
+        Tex(V.mTop, c.file, cx, cy, em, em, 1, 1, 1, al, c.x / c.sw, (c.x + c.w) / c.sw, c.y / c.sh, (c.y + c.h) / c.sh)
     else
-        flare = e.res == "won" and 0.6 or nil
-    end
-    if fx and flare then Burst(cx, cy, a - flare, 190, al, gr, gg, gb) end
-    if e.kind == "bg" then
-        -- the two sides' banners either side: the winner's up, the loser's faint
-        local me = Side()
-        local them = me == "Horde" and "Alliance" or "Horde"
-        local win = e.res == "won" and me or e.res == "lost" and them or nil
-        for i, side in ipairs({ me, them }) do
-            local up = side == win or not win
-            local bs = (up and 112 or 92) * s
-            local bx = cx + (i == 1 and -1 or 1) * (R * 0.5 + 62)
-            local t = Take(V.mBack)
-            if ns.Book and ns.Book.SetSigil(t, side) then
-                local v = up and 1 or 0.5 -- the loser's hangs dimmed
-                t:SetVertexColor(v, v, v, al * (up and 1 or 0.85))
-                t:SetRotation(0)
-                Box(t, V.mBack.f, bx, cy + (up and -6 or 8), bs, bs)
-            end
-        end
-    end
-    local r = R * s
-    Tex(V.mArt, ART .. pl.art, cx, cy, r, r, 1, 1, 1, al)
-    cy = cy + pl.dy * s
-    local em = r * 0.58
-    if e.kind == "run" then
-        local c = DungeonArt(e.dg)
-        if c then
-            Tex(V.mTop, c.file, cx, cy, em, em, 1, 1, 1, al, c.x / c.sw, (c.x + c.w) / c.sw, c.y / c.sh, (c.y + c.h) / c.sh)
-        else
-            Tex(V.mTop, ART .. "deeds", cx, cy, em, em, 1, 1, 1, al, 0, 1 / 8, 0, 1)
-        end
-    else
-        local col = FIELD[e.bg]
-        if col then
-            Tex(V.mTop, ns.Book.ART .. "fields", cx, cy, em * 1.1, em * 1.1, 1, 1, 1, al, col / 8, (col + 1) / 8, 0, 0.5)
-        else
-            Tex(V.mTop, ART .. "deeds", cx, cy, em, em, 1, 1, 1, al, 1 / 8, 2 / 8, 0, 1)
-        end
+        Tex(V.mTop, ART .. "deeds", cx, cy, em, em, 1, 1, 1, al, 0, 1 / 8, 0, 1)
     end
 end
 
@@ -1002,11 +951,16 @@ local function Deed(S, u, X, Y, SH, fx)
     end
     if not (e and e.kind == "run" and #e.bosses > 0) then V.bosses:Hide() end
     if not (e and e.trip) then ns.ReplayInside.Hide() end
+    if not (e and e.film) then ns.BattleFilm.Hide(V.match) end
     if not e then return end
     local a, dur = u - e.u, e.u1 - e.u
     local cardA = Ease(a * 5) * Ease((dur - a) * 4)
     if e.kind == "gear" or e.kind == "roll" then return end -- its toast (Toast, above)
     if e.trip then return ns.ReplayInside.Draw(e, a, X + e.px * V.k, Y + e.py * V.k, SH, fx) end
+    if e.film then
+        ns.BattleFilm.Draw(V.match, e.film, a, SH, fx, X + e.px * V.k, Y + e.py * V.k)
+        return e.film, a
+    end
     if e.kind == "spree" then return Spree(e, a, dur, X, Y, SH, fx) end
     -- the moment happens where you are (Joe, round 3): its emblem over your
     -- spot, its words with it, and they land like the game's crit text, big
@@ -1122,14 +1076,14 @@ local function Fit(s, px, w)
     return out .. MORE
 end
 
-local function Roll(S, u, f, fx)
+local function Roll(S, u, f, fx, al)
     if V.namesAt ~= D.V.evN then
         V.names, V.namesAt = Plan.Names(S, u), D.V.evN
         V.fit = {}
     end
     local l = V.names
     V.nameBtns = V.nameBtns or {}
-    if #l == 0 then
+    if #l == 0 or al <= 0.004 then
         V.roll:Hide()
         for _, b in ipairs(V.nameBtns) do b:Hide() end
         return
@@ -1138,18 +1092,19 @@ local function Roll(S, u, f, fx)
     local x, y = W - w - 14, 14 + 33 * Ease(f)
     local more, n = #l - ROWS, min(#l, ROWS)
     Place(V.roll, x, y, w, 38 + n * 23 + (more > 0 and 22 or 0))
-    Pin("kill", x + w - 62, y + 17, 12)
-    Pin("death", x + w - 24, y + 16, 13)
-    Say("Names", x + 12, y + 22, 15, "#ffd100", 1, 1, "l")
+    V.roll:SetAlpha(al)
+    Pin("kill", x + w - 62, y + 17, 12, al)
+    Pin("death", x + w - 24, y + 16, 13, al)
+    Say("Names", x + 12, y + 22, 15, "#ffd100", al, 1, "l")
     local grow = Ease((u - l[1].u) / 0.35)
     for i = 1, n do
         local v = l[i]
         local q, a = y + 46 + (i - 1) * 23, u - v.u
         local hot = (i == 1 and fx) and 1 + 0.5 * exp(-a * 6) or 1
-        local alpha = i == 1 and grow or 1
+        local alpha = i == 1 and grow * al or al
         if i == 1 then
             local t = Take(V.rows)
-            t:SetColorTexture(1, 0.745, 0.235, 0.34 * exp(-a * 1.4))
+            t:SetColorTexture(1, 0.745, 0.235, 0.34 * exp(-a * 1.4) * al)
             t:ClearAllPoints()
             t:SetPoint("TOPLEFT", V.stage, "TOPLEFT", x + 3, -(q - 16))
             t:SetSize(w - 6, 22)
@@ -1172,7 +1127,7 @@ local function Roll(S, u, f, fx)
         if was ~= v and GameTooltip.IsOwned and GameTooltip:IsOwned(b) then NameTip(b) end
     end
     for i = n + 1, #V.nameBtns do V.nameBtns[i]:Hide() end
-    if more > 0 then Say(("and %d more"):format(more), x + 12, y + 44 + n * 23 + 2, 14, "#d9c79d", 1, 1, "l") end
+    if more > 0 then Say(("and %d more"):format(more), x + 12, y + 44 + n * 23 + 2, 14, "#d9c79d", al, 1, "l") end
 end
 
 -- Under the totals (3.10.5; Joe, 2026-12-22): the game's button saves the
@@ -1312,19 +1267,27 @@ function H.Frame(S, u, o, f, stay, show)
         V.top:Hide() V.bottom:Hide()
     end
     -- the toasts first: a trip card takes the lane above them
-    Deed(S, u, o.X0, o.Y0, SH, fx)
+    local film, fv = Deed(S, u, o.X0, o.Y0, SH, fx)
     Trip(me, u, o.X0, o.Y0, SH)
-    Piles()
+    Piles(film)
     if e0 then Tell(e0, age, SH, o.X0 + e0.px * o.k, o.Y0 + e0.py * o.k) end
     -- the zone's name as you arrive (following only)
     local m = o.map
     local zu = u - m.u
-    if not stay and not ns.ReplayInside.Shown() and zu >= 0 and zu < 2 and u < S.over and (not e0 or age > 1.8) and (not me.h or me.h.kind == "spirit") then
+    if not stay and not ns.ReplayInside.Shown() and not film and zu >= 0 and zu < 2 and u < S.over and (not e0 or age > 1.8) and (not me.h or me.h.kind == "spirit") then
         Say(Name(m.z), W / 2, 92, 40, "#ffd100", Ease(zu * 4) * Ease((2 - zu) * 2), 1, "c")
+    end
+    -- a battleground's banners come down over the count, and its field has no
+    -- room for the names
+    local seen = film and 1 - ns.BattleFilm.Covered(film, fv) or 1
+    if V.counted ~= seen * show then
+        V.counted = seen * show
+        V.marks.f:SetAlpha(V.counted)
+        V.stats:SetAlpha(seen)
     end
     V.pool = V.pwords
     Stats(S, u, me.t, e0, f, fx)
-    Roll(S, u, f, fx)
+    Roll(S, u, f, fx, film and max(1 - Ease(fv / 0.25), Ease((fv - film.L + 0.35) / 0.35)) or 1)
     V.pool = V.words
     local a = u - S.over
     if a > 0 then End(S, a, SH) elseif V.save then V.save:Hide() end
@@ -1361,6 +1324,7 @@ function H.Clear()
     if V.stats then V.stats:Hide() V.roll:Hide() V.bosses:Hide() end
     if V.save then V.save:Hide() end
     ns.ReplayInside.Hide()
+    ns.BattleFilm.Hide(V.match)
     for _, t in ipairs(V.toasts or {}) do t:Hide() end
     for _, b in ipairs(V.pileBtns or {}) do b:Hide() end
 end

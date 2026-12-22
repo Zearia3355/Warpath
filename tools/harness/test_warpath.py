@@ -10880,8 +10880,8 @@ class Battlegrounds(unittest.TestCase):
         zs = [e[2] for e in tl if e[1] == "z"]
         self.assertIn("FA", zs)
         self.assertIn("LM", zs)
-        # and it plays (BattleReplay.lua)
-        self.assertIsNotNone(wow.eval("ns.BattleReplay.Plan(ns.Battle.Store().matches[#ns.Battle.Store().matches])"))
+        # and it plays (BattleFilm.lua)
+        self.assertIsNotNone(wow.eval("ns.BattleFilm.Read(ns.Battle.Store().matches[#ns.Battle.Store().matches])"))
 
     def test_the_timeline_holds_nothing_the_game_hides(self):
         # a hidden release spot is left out, never stored or compared
@@ -10920,7 +10920,7 @@ class Battlegrounds(unittest.TestCase):
         wow.run("""local ms = ns.Battle.Store().matches local tl = {}
             for _, e in ipairs(ms[#ms].tl) do if e[2] ~= "k" then tl[#tl + 1] = { e[1], e[2], e[3], e[4], e[5] or nil } end end
             ms[#ms].tl = tl""")
-        old = wow.eval("(function() local ms = ns.Battle.Store().matches return ns.BattleReplay.Plan(ms[#ms]) end)()")
+        old = wow.eval("(function() local ms = ns.Battle.Store().matches return ns.BattleFilm.Read(ms[#ms]) end)()")
         self.assertIsNotNone(old)
         self.assertTrue(any(old.ev[i].me for i in range(1, len(old.ev) + 1)))
 
@@ -10970,7 +10970,7 @@ class Battlegrounds(unittest.TestCase):
         self.assertEqual(has[0], True)
         self.assertEqual(has[-6:], [False, True, True, True, True, True])
 
-    # -- the replay itself (BattleReplay.lua, 3.10) ------------------------------
+    # -- the replay itself (BattleFilm.lua reads and draws it, BattleReplay.lua plays it) ------------------------------
     SAMPLE = """SAMPLE = { bg = "AB", at = 1, side = "Horde", res = "lost", kb = 5, d = 1, hk = 71, dmg = 64724,
         heal = 20317, honor = 718, score = { 1500, 2000 }, tl = {
         {0, "z", "-"}, {60, "g"},
@@ -10981,38 +10981,69 @@ class Battlegrounds(unittest.TestCase):
         {420, "x", "BS", 0.5, 0.5}, {451, "v"}, {456, "z", "-"},
         {500, "h", "Alliance"}, {600, "s", 1500, 2000}, {600, "e"} } }"""
 
-    def test_a_plan_shows_what_was_recorded(self):
+    def test_a_film_shows_what_was_recorded(self):
         wow = self.boot()
-        wow.run(self.SAMPLE + " P = ns.BattleReplay.Plan(SAMPLE)")
+        wow.run(self.SAMPLE + " F = ns.BattleFilm P = F.Read(SAMPLE)")
         self.assertEqual(wow.eval("P.len"), 540)                       # gates to the end
         # the Farm: yours from 80 s (u 20); contested by you, then held by the Horde
-        self.assertEqual(wow.eval("ns.BattleReplay.BasesAt(P, 30).FA.cont"), "Horde")
-        self.assertEqual(wow.eval("ns.BattleReplay.BasesAt(P, 81).FA.own"), "Horde")
-        self.assertIsNone(wow.eval("ns.BattleReplay.BasesAt(P, 81).FA.cont"))
-        self.assertEqual(wow.eval("ns.BattleReplay.BasesAt(P, 160).ST.own"), "Alliance")
+        self.assertEqual(wow.eval("F.Bases(P, 30).FA.cont"), "Horde")
+        self.assertEqual(wow.eval("F.Bases(P, 81).FA.own"), "Horde")
+        self.assertIsNone(wow.eval("F.Bases(P, 81).FA.cont"))
+        self.assertEqual(wow.eval("F.Bases(P, 160).ST.own"), "Alliance")
         # the score eases between reads (yours, theirs)
-        self.assertEqual(wow.eval("select(1, ns.BattleReplay.ScoreAt(P, 90))"), 5)
-        # you: at a base, then on the road, then hidden while dead
-        self.assertEqual(wow.eval("select(3, ns.BattleReplay.YouAt(P, 30))"), "base")
-        self.assertEqual(wow.eval("select(3, ns.BattleReplay.YouAt(P, 250))"), "road")
-        self.assertIsNone(wow.eval("ns.BattleReplay.YouAt(P, 370)"))
-        # the toasts: your claim, your banner that held, your defence, your death
-        texts = wow.eval("(function() local o = {} for _, t in ipairs(P.toasts) do local k, ti, sub = "
-                         "ns.BattleReplay.ToastText(P, t) o[#o + 1] = k .. '|' .. ti .. '|' .. (sub or '') end "
-                         "return table.concat(o, ';') end)()").split(";")
-        self.assertEqual(texts, ["YOU ASSAULTED|Farm|it turns in 60 s unless they defend it",
-                                 "YOUR BANNER HELD|Farm|the Farm is the Horde's",
-                                 "YOU DEFENDED|Blacksmith|saved with 20 s to spare",
-                                 "YOU FELL|at the Blacksmith|back in the fight 31 s later"])
-        # the lines: the Alliance's take of the Stables, the lead, near victory; never your own deeds
-        lines = wow.eval("(function() local o = {} for _, l in ipairs(P.lines) do o[#o + 1] = l.k .. (l.b or '') .. l.s end "
-                         "return table.concat(o, ',') end)()")
-        self.assertEqual(lines, "tSTAlliance,leadAlliance,hAlliance")
+        self.assertEqual(wow.eval("(F.Score(P, 90))"), 5)
+        # you: at a base, then on the road to the next, then down, then back at a graveyard
+        self.assertEqual(wow.eval("F.You(P, 30).b"), "FA")
+        self.assertIsNone(wow.eval("F.You(P, 30).go"))
+        self.assertTrue(wow.eval("F.You(P, 262).go"))
+        self.assertTrue(wow.eval("F.You(P, 370).dead"))
+        self.assertEqual(wow.eval("F.You(P, 392).b"), "rest")
+        # what's said at each flag, and why it was special
+        said = wow.eval("(function() local o = {} for _, e in ipairs(P.flags) do "
+                        "o[#o + 1] = F.Who(e) .. '|' .. (F.Shout(e) or '') end return table.concat(o, ';') end)()").split(";")
+        self.assertEqual(said, ["YOU|FIRST TO A FLAG", "THE HORDE HOLDS IT|YOUR BANNER HELD",
+                                "THE ALLIANCE ASSAULTS|", "THE ALLIANCE HOLDS IT|",
+                                "THE ALLIANCE ASSAULTS|", "YOU|SAVED, 20 SECONDS TO SPARE"])
         self.assertIsNone(wow.H.errors)
+
+    def test_a_film_names_whoever_took_the_flag(self):
+        wow = self.boot()
+        wow.run(self.SAMPLE + """ local tl = SAMPLE.tl
+            for _, e in ipairs(tl) do if e[2] == "a" or e[2] == "d" then e[5], e[6] = false, "Retnuh Mage-Armstrong" end end
+            tl[#tl + 1] = { 201, "k", 2 } tl[#tl + 1] = { 202, "k", 80 } tl[#tl + 1] = { 203, "k", 81 } tl[#tl + 1] = { 204, "k", 240 }
+            F = ns.BattleFilm P = F.Read(SAMPLE)""")
+        self.assertEqual(wow.eval("F.Who(P.flags[1])"), "RETNUH MAGE")
+        self.assertEqual(wow.eval("F.Shout(P.flags[3])"), "AGAIN")
+        self.assertEqual(wow.eval("#P.hits"), 2)               # a kill, and one with the bonus; not the bonus, not the end's
+        self.assertEqual(wow.eval("P.hits[2].life"), 2)
+
+    def test_a_match_in_a_campaign_goes_quicker_each_time(self):
+        # Joe, 2026-12-22: the medium length, "but further speed up tier beyond 2 in a row"
+        wow = self.boot()
+        wow.run(self.SAMPLE + """ F = ns.BattleFilm L, N = {}, {}
+            for i = 1, 4 do local f = F.Cut(SAMPLE, i) L[i], N[i] = f.L, #f.moms end
+            BARE = F.Cut({ bg = "WSG", side = "Alliance", res = "left", at = 1 }, 1)""")
+        got = [wow.eval(f"L[{i}]") for i in range(1, 5)]
+        self.assertGreater(got[0], got[1])
+        self.assertGreater(got[1], got[2])
+        self.assertEqual(got[2], got[3])
+        self.assertLess(got[2] / 2, 2.5)                       # seconds at 2x
+        self.assertLessEqual(wow.eval("N[1]"), 2)
+        self.assertLessEqual(wow.eval("N[2]"), 1)
+        self.assertEqual(wow.eval("N[3]"), 0)
+        self.assertTrue(wow.eval("BARE.flat"))                 # nothing kept of the match itself: its banners and result
+        self.assertLess(wow.eval("BARE.L"), got[0])
+
+    def test_nothing_on_the_way_tells_who_wins(self):
+        # the same match, won and lost: the same clock and camera until the end
+        wow = self.boot()
+        wow.run(self.SAMPLE + """ F = ns.BattleFilm A = F.Full(SAMPLE) SAMPLE.res = "won" B = F.Full(SAMPLE) SAME = A.over == B.over
+            for i, c in ipairs(A.cam) do for k = 1, 3 do SAME = SAME and c[k] == B.cam[i][k] end end""")
+        self.assertTrue(wow.eval("SAME"))
 
     def test_an_old_match_says_why(self):
         wow = self.boot()
-        self.assertEqual(wow.eval("select(2, ns.BattleReplay.Plan({ bg = 'AB' }))"), "This match has no replay.")
+        self.assertEqual(wow.eval("select(2, ns.BattleFilm.Full({ bg = 'AB' }))"), "This match has no replay.")
         self.assertIsNone(wow.eval("ns.BattleReplay.Play({ bg = 'AB' })"))
         self.assertIsNone(wow.H.errors)
 
@@ -11026,8 +11057,9 @@ class Battlegrounds(unittest.TestCase):
         self.assertFalse(wow.eval("ns.Chronicle.Shown() and true or false"))
         # play it through, a frame at a time
         wow.run("local f = WarpathBattleReplay.__scripts.OnUpdate for i = 1, 30 * 120 do f(WarpathBattleReplay, 1 / 30) end")
-        self.assertGreaterEqual(wow.eval("ns.BattleReplay.u"), wow.eval("ns.BattleReplay.P.len"))
-        self.assertTrue(wow.eval("ns.BattleReplay.root and true"))
+        self.assertGreaterEqual(wow.eval("ns.BattleReplay.v"), wow.eval("ns.BattleReplay.film.L"))
+        self.assertGreaterEqual(wow.eval("ns.BattleReplay.u"), wow.eval("ns.BattleReplay.film.P.len"))
+        self.assertFalse(wow.eval("ns.BattleReplay.playing"))
         self.assertIsNone(wow.H.errors)
         wow.run("ns.BattleReplay.Close()")
         self.assertFalse(wow.eval("WarpathBattleReplay:IsShown()"))
@@ -11041,23 +11073,37 @@ class Battlegrounds(unittest.TestCase):
         self.assertFalse(wow.eval("ns.BattleReplay.active"))
         self.assertFalse(wow.eval("WarpathBattleReplay:IsShown()"))
 
-    def test_your_deed_slows_the_clock(self):
+    def test_the_clock_slows_at_a_flag(self):
         wow = self.boot()
-        wow.run(self.SAMPLE)
-        wow.run("ns.BattleReplay.Play(SAMPLE) local BR = ns.BattleReplay BR.Seek(19.5) BR.playing = true "
-                "local f = WarpathBattleReplay.__scripts.OnUpdate for i = 1, 30 do f(WarpathBattleReplay, 1 / 30) end")
-        # one real second past your claim (u 20) at 0.35x, not the full rate
-        u, rate = wow.eval("ns.BattleReplay.u"), wow.eval("ns.BattleReplay.rate")
-        self.assertLess(u, 19.5 + rate * 0.5)
-        self.assertGreater(u, 19.5 + rate * 0.3)
-
-    def test_only_mine_hides_the_other_lines(self):
-        wow = self.boot()
-        wow.run(self.SAMPLE)
-        wow.run("ns.BattleReplay.Play(SAMPLE) ns.BattleReplay.Seek(150.5)")
-        self.assertTrue(wow.eval("WarpathBattleReplay and ns.BattleReplay.LineAt(ns.BattleReplay.P, 150.5, ns.BattleReplay.rate) ~= nil"))
-        wow.run("ns.BattleReplay.onlyMine = true ns.BattleReplay.Seek(150.5)")
+        wow.run(self.SAMPLE + " ns.BattleReplay.Play(SAMPLE) BR = ns.BattleReplay BR.Seek(20) BR.speed, BR.playing = 1, true "
+                "BR.Tick(0.1) BR.Tick(0.1)")
+        self.assertEqual(wow.eval("BR.u"), 20)                 # your claim holds the match's clock
+        wow.run("for i = 1, 6 do BR.Tick(0.1) end")
+        self.assertGreater(wow.eval("BR.u"), 21)
         self.assertIsNone(wow.H.errors)
+
+    def test_only_mine_stops_only_for_what_you_did(self):
+        wow = self.boot()
+        wow.run(self.SAMPLE + " ns.BattleReplay.Play(SAMPLE) BR = ns.BattleReplay ALL = #BR.film.moms BR.Seek(150) BR.OnlyMine(true) "
+                "U, MINE = BR.u, true for _, m in ipairs(BR.film.moms) do MINE = MINE and (m.d or m.e and (m.e.me or m.e.yours)) and true end")
+        self.assertLess(wow.eval("#BR.film.moms"), wow.eval("ALL"))
+        self.assertTrue(wow.eval("MINE"))
+        self.assertAlmostEqual(wow.eval("U"), 150, delta=1)    # the same moment
+        self.assertIsNone(wow.H.errors)
+
+    def test_the_speed_and_volume_are_the_campaign_replays(self):
+        wow = self.boot()
+        wow.run(self.SAMPLE + " ns.cfg.replay.speed = 4 ns.BattleReplay.Play(SAMPLE)")
+        self.assertEqual(wow.eval("ns.BattleReplay.speed"), 4)
+        self.assertIsNone(wow.H.errors)
+
+    def test_what_a_match_sounds_like(self):
+        wow = self.boot()
+        wow.run(self.SAMPLE + """ HEARD = {} ns.Replay.PlayKit = function(kit) HEARD[kit] = (HEARD[kit] or 0) + 1 end
+            local f = ns.BattleFilm.Full(SAMPLE) for v = 0, f.L, 0.05 do ns.BattleFilm.Listen(f, v, v + 0.05) end""")
+        self.assertEqual(wow.eval("HEARD[8455]"), 1)           # the Alliance wins, once
+        self.assertIsNone(wow.eval("HEARD[8454]"))
+        self.assertEqual(wow.eval("HEARD[8212]"), 1)           # the Horde raises one flag
 
     # -- recording -------------------------------------------------------------
     def test_a_match_is_recorded_with_its_bases(self):

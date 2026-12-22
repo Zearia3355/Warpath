@@ -73,10 +73,10 @@ MAP = [
     (r"^ChronLedgerTravels\.lua$", LEDGER + " LedgerTravels AtlasMapMode BookSafe " + MAPS, "ledger", []),   # before ChronLedger\w*
     (r"^(Ledger|LedgerCircle|LedgerLands\w*|ChronLedger\w*)\.lua$", LEDGER + " LedgerTravels BookSafe", "ledger", []),   # 3.10 LedgerLands*: the political map
     (r"^ChronWarpath\.lua$", "WarpathPage NewIn BookSafe", "warpath", []),
-    (r"^(ChronBattle\w*|Battle|BattleStats|BattleReplay|Queue)\.lua$", "Battlegrounds BattlegroundsMapFrame BattleQueue BookSafe", "battlegrounds", []),
+    (r"^(ChronBattle\w*|Battle|BattleStats|BattleReplay|BattleFilm|Queue)\.lua$", "Battlegrounds BattlegroundsMapFrame BattleQueue BookSafe", "battlegrounds", []),
     (r"^BattleShare\.lua$|^tools/harness/bg_\w+_sample\.lua$", "Battlegrounds BattleShare BattleQueue BookSafe", "battlegrounds", []),
     (r"^HudBattle\.lua$", "BattleHUD Battlegrounds", "", []),
-    (r"^(Replay|ReplayDraw|ReplayHud|ReplayPlan|ReplayPlaces|ReplayInside)\.lua$|^Art/replay/", "Boot", "",
+    (r"^(Replay|ReplayDraw|ReplayHud|ReplayPlan|ReplayPlaces|ReplayInside|BattleFilm)\.lua$|^Art/replay/", "Boot", "",
      ["test_replay.py", "test_replay_plan.py", "test_replay_deeds.py", "mutate_replay.py", "mutate_replay_plan.py"]),
     (r"^Hud\.lua$|^Linger\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour " + MAPS, "", []),
     (r"^HudBoxes\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour", "", ["test_mugs.py", "test_hud_revamp.py"]),

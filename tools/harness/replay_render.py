@@ -232,7 +232,8 @@ class Painter(BR.Painter):
             return
         W, H = self.im.size
         box = (max(x0, 0), max(y0, 0), min(x1, W), min(y1, H))
-        w, h = int(round(box[2] - box[0])), int(round(box[3] - box[1]))
+        # to the pixel its neighbour starts at, or tiles part by a hair
+        w, h = round(box[2]) - round(box[0]), round(box[3]) - round(box[1])
         if w < 1 or h < 1:
             return
         if tex == "color":
@@ -249,6 +250,14 @@ class Painter(BR.Painter):
             return
         self.composite(tile, round(box[0]), round(box[1]), o["__blend"] or "BLEND")
         self.record("texture", o, (x0, y0, x1, y1), path=str(tex))
+
+    def shade(self, o, tile):
+        amt = o["__desatAmount"]         # SetDesaturation, which the book never uses
+        if amt and not o["__desat"]:
+            a = tile.getchannel("A")
+            tile = Image.blend(tile, tile.convert("L").convert("RGBA"), _clip(float(amt), 0, 1))
+            tile.putalpha(a)
+        return super().shade(o, tile)
 
     def shade_clip(self, o, tile, box):
         amt = o["__desatAmount"]

@@ -13,6 +13,10 @@ Branch `replay-dungeons` (it holds `replay-pacing`). In Joe's game since 3.10.5-
 - Dungeon runs play on the dungeon's own maps ("Into the Map"). Joe settled the look on 2026-12-22; all 19 classic dungeons, City of Dalaran, Hall of Thanes, Ruins of Lordaeron, Excavation Site: Wetlands and the seven classic raids are in. Hyjal Summit and the Barrow Deeps play over their painting (check that the Barrow Deeps opens on the right one), and repeats go quicker each time. Left: the same for Krol'dok Stronghold, Blackmaw Hold, Shaper's Terrace and the Drowned City, whose paintings the game can draw (they keep the card, as does Alcaz Prison, which has none); a look in game at the faces drawn from models, the top-down floors, and wipes and fight lengths from a real run (none saved yet with its pulls); then battlegrounds.
 - The approved motion previews are `tools/out/design/replay/*.html`, on Joe's PC only.
 
+### Battleground replays
+Branch `replay-battlegrounds`, for the release after 3.10.5: it lands only once 3.10.5 is out (Joe). Built and tested, not in Joe's game.
+- Left: a test build then, with its changelog entry; how the sounds sit together, which nobody has heard in game yet.
+
 ## Investigation: guildmates' kills don't reach Joe inside battlegrounds
 Joe, 2026-11-24: find the cause before designing a fix.
 - In Alterac, `/warpath share status` showed 0 received while a guildmate outside sent a test. Outside, delivery works.

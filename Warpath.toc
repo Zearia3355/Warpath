@@ -55,6 +55,7 @@ AtlasMap.lua
 ReplayHud.lua
 ReplayPlaces.lua
 ReplayInside.lua
+BattleFilm.lua
 Replay.lua
 Minimap.lua
 Hud.lua
