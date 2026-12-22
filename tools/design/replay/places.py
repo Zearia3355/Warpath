@@ -33,13 +33,13 @@ def main():
 
     def fetch(path):
         nonlocal bad
-        raw = c.get(path.replace("\\", "/") + ".blp")
+        raw = c.get(path if isinstance(path, int) else path.replace("\\", "/") + ".blp")
         if not raw:
             print("MISSING", path)
             bad += 1
             return None
         im = Image.open(io.BytesIO(raw)).convert("RGBA")
-        im.save(OUT / (path.lower().replace("\\", "_") + ".png"))
+        im.save(OUT / (str(path).lower().replace("\\", "_") + ".png"))
         return im
 
     fetch(SKULL)

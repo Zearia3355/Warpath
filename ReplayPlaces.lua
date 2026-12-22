@@ -21,7 +21,8 @@ ns.ReplayPlaces = P
 -- (one or more of ReplayInside.lua's FX)
 -- scene: the painting the door opens on, a part (l, t, r, b, in pixels) of the
 -- client's 512 x 512 Interface\EncounterJournal\UI-EJ-LOREBG-<art>, and the
--- lights that flicker in it (x, y, how wide, on the same picture)
+-- lights that flicker in it (x, y, how wide, on the same picture); or of
+-- another picture of the client's, by file ID and size (file, w, h)
 -- faces: bosses the client has no portrait of, by the look (creature display
 -- ID) the game can draw one from; false: nobody to draw, so a skull
 P.BY = {
@@ -401,8 +402,9 @@ P.BY = {
     },
     [2959] = { -- City of Dalaran: Forever's own, on the client's maps of the city and its sewers
         art = "Dalaran", glow = { 0.8, 0.52, 1 }, fx = { "rune", "bolt" },
-        scene = { art = "VioletHold", l = 26, t = 84, r = 356, b = 287, light = { 1, 0.45, 1 }, flicker = 0.4,
-            fires = { 165, 262, 34, 246, 255, 38, 336, 245, 42 } },
+        -- its own loading screen
+        scene = { file = 7963775, w = 2992, h = 1684, l = 980, t = 270, r = 2840, b = 1414, light = { 1, 0.75, 1 }, flicker = 0.8,
+            fires = { 2304, 1060, 90, 2600, 1070, 90, 2434, 530, 90, 1816, 1315, 80, 1280, 1055, 70, 2050, 430, 220 } },
         ways = {
             { 2, 335, 395, 395, 340, 440, 345, "Atrexis the Grave Knight", 492, 298 },
             { 1, 615, 357, 640, 405, "Mana Devourer", 655, 462 },
@@ -503,7 +505,7 @@ function P.Tile(place, floor, i)
     return "Interface\\WorldMap\\" .. (own or place.art .. "\\" .. place.art .. (floor > 0 and floor .. "_" or "")) .. i
 end
 
-function P.Painting(place) return "Interface\\EncounterJournal\\UI-EJ-LOREBG-" .. place.scene.art end
+function P.Painting(place) return place.scene.file or "Interface\\EncounterJournal\\UI-EJ-LOREBG-" .. place.scene.art end
 
 -- A boss's portrait in the client, or nil.
 function P.Face(place, boss)

@@ -115,7 +115,7 @@ class Clock(Base):
     def test_a_bloody_night_doesnt_drag(self):
         ev = [("kill", 100 + i * 170, DUSKWOOD, 0.2 + i * 0.01, 0.5, f"Foe{i}") for i in range(40)]
         night(self.w, [(DUSKWOOD, None, line(0.2, 0.5, 0.7, 0.5, 0, 7200, 400))], ev)
-        self.assertLess(self.w.eval("S.len"), 150)
+        self.assertLess(self.w.eval("S.len"), 125)   # 140 without the quicker fights
 
 
 class Trips(Base):

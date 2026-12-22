@@ -976,7 +976,8 @@ function I.Draw(e, v, dx, dy, SH, fx)
         local cu, cv, hu, hv = (sc.l + sc.r) / 2, (sc.t + sc.b) / 2, pw / 2 / kx, ph / 2 / kx
         hu, hv = min(hu, (sc.r - sc.l) / 2), min(hv, (sc.b - sc.t) / 2)
         pic.pic:SetTexture(Places.Painting(p.place))
-        pic.pic:SetTexCoord((cu - hu) / 512, (cu + hu) / 512, (cv - hv) / 512, (cv + hv) / 512)
+        local fw, fh = sc.w or 512, sc.h or 512
+        pic.pic:SetTexCoord((cu - hu) / fw, (cu + hu) / fw, (cv - hv) / fh, (cv + hv) / fh)
         local gx, gy = pw / 2 / hu, ph / 2 / hv
         for i = 1, #sc.fires, 3 do
             local x, y = (sc.fires[i] - cu) * gx, (sc.fires[i + 1] - cv) * gy

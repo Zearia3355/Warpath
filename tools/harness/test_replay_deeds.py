@@ -92,7 +92,7 @@ H.S = Plan.Build(H.src({ deeds = deeds, inside = inside }))
         return self.w
 
     def test_run_card_replaces_the_later_jump(self):
-        self.build("")
+        self.build("ns.ReplayPlaces.BY[36] = nil")   # a dungeon with no floor maps still gets the card
         kinds = self.lua("(function() local o = {} for _, h in ipairs(H.S.hops) do o[#o+1] = h.kind end return table.concat(o, ',') end)()")
         self.assertNotIn("later", kinds)
         run_hold = self.lua("(function() for _, e in ipairs(H.S.deeds) do if e.kind == 'run' then return e.u1 - e.u end end end)()")
@@ -164,7 +164,8 @@ H.src2 = ns.ReplayPlan.FromCampaign(H.c)
         self.assertEqual(self.lua("#ns.ReplayPlan.FromCampaign({ start = H.T, stop = H.T + 9000 }).deeds"), 0)
 
     def test_plays_through_with_cards_and_pins(self):
-        self.build('''deeds[#deeds + 1] = { kind = "roll", t = T + 4700, z = 1429, n = "Thing", link = "[Thing]", roll = 97, how = "need" }
+        self.build('''ns.ReplayPlaces.BY[36] = nil   -- a dungeon with no floor maps gets the card
+deeds[#deeds + 1] = { kind = "roll", t = T + 4700, z = 1429, n = "Thing", link = "[Thing]", roll = 97, how = "need" }
 deeds[#deeds + 1] = { kind = "bg", t = T + 5100, stop = T + 5200, n = "Arathi Basin", bg = "AB", res = "won", score = { 2000, 1450 } }''')
         w = self.w
         w.run(r'''
