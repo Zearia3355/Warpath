@@ -250,13 +250,14 @@ end
 
 local function Kills(c) return Plural(c.kills or 0, "slain", "slain") end
 
-local function Runs(c) return ns.ChronCampaigns.Runs(c) end
-
 -- A favorite's second line: "6 slain, 3 fell . 2 dungeon runs . 7h 13m"
 local function Facts(c)
-    local out, k, d, runs = {}, c.kills or 0, c.deaths or 0, Runs(c)
+    local out, k, d = {}, c.kills or 0, c.deaths or 0
+    local runs, raids = ns.ChronCampaigns.Runs(c)
     if k + d > 0 then out[1] = (k == 0 and "none" or k) .. " slain, " .. (d == 0 and "none" or d) .. " fell" end
-    if runs > 0 then out[#out + 1] = Plural(runs, "dungeon run", "dungeon runs") end
+    if runs > 0 and raids > 0 then out[#out + 1] = Plural(runs, "run", "runs") .. ", " .. Plural(raids, "raid", "raids")
+    elseif runs > 0 then out[#out + 1] = Plural(runs, "dungeon run", "dungeon runs")
+    elseif raids > 0 then out[#out + 1] = Plural(raids, "raid", "raids") end
     out[#out + 1] = ns.Campaign.Duration((c.played or 0) + (c.cur or 0))
     return table.concat(out, " \194\183 ")
 end
@@ -590,8 +591,10 @@ local function LayPick(p)
     foe = (foe == "Alliance" or foe == "Horde") and foe or "Foes"
     local rows = { { foe .. " slain", s.kills == 0 and "none" or tostring(s.kills) }, { who .. " fell", s.deaths == 0 and "none" or tostring(s.deaths) },
         { "Best streak", s.best == 0 and "none" or tostring(s.best) }, { Book.Voice("afield", "In the saddle"), ns.Campaign.Duration(s.played) } }
-    local runs = Fav() and s.kills + s.deaths == 0 and Runs(c) or 0
-    if runs > 0 then rows[3] = { "Dungeons", Plural(runs, "run", "runs") } end     -- no streak without a fight
+    if Fav() and s.kills + s.deaths == 0 then     -- no streak without a fight
+        local row = ns.ChronCampaigns.RunsRow(c)
+        if row[2] ~= "none" then rows[3] = row end
+    end
     for i, row in ipairs(S.reck) do
         local y = G.reck.y + (i - 1) * G.reck.lh
         Set(row.label, rows[i][1]) Put(row.label, G.reck.x0, y, "l") row.label:Show()
