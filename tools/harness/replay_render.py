@@ -66,6 +66,13 @@ def zone_rects(w):
 def boot(night, start):
     typ = BR.Type("game")
     w = Wow()
+    # a dungeon's map opens in a frame that clips its children: window() honours it
+    w.run("""local make = CreateFrame
+        CreateFrame = function(...)
+            local f = make(...)
+            f.SetClipsChildren = function(self, on) self.__clips = on end
+            return f
+        end""")
     w.H.measure = lambda path, size, text: typ.width(path, size, text)
     zone_rects(w)
     w.run(Path(night).read_text(encoding="utf-8", errors="replace"))

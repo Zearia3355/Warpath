@@ -45,6 +45,7 @@ MAP = [
     (r"tools/harness/affected\.py$", "", "", []),
     (r"tools/harness/(run_full|turns)\.py$", "", "", ["test_turns.py"]),
     (r"tools/art/", "ArtTextures BookRender", "*", []),
+    (r"tools/design/", "", "", []),   # previews and checks against the client: no tests pin them
     (r"(docs/|CHANGELOG|\.md$|\.pkgmeta|LICENSE|\.github/)", "", "", []),
     # addon core: loading, saved data, commands
     (r"^(Warpath\.lua|Warpath\.toc|Events\.lua|Record\.lua|Commands\.lua)$", ALL, "*", []),
