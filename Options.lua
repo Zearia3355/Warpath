@@ -296,6 +296,9 @@ local NEW_IN = {
     "The mouse-over is quicker, smoother and the same on every page.",
     "A red bar beside a line means you can click it.",
   } },
+  { "3.10.6", {
+    "Battleground replays: a calmer camera, with every base in view.",
+  } },
 }
 
 local Older = ns.VersionOlder

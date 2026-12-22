@@ -2,15 +2,13 @@
 
 Only what is open: work in progress, investigations, and checks waiting on Joe. Delete an item when it closes. What shipped is in `CHANGELOG.txt`.
 
-**Released: 3.10.4** (2026-12-21, tag on `91790e8`, uploaded to CurseForge).
+**Released: 3.10.5** (2026-12-22, tag on `47ea37b`, uploaded to CurseForge).
 
 ## In progress
 
-### 3.10.5
-All of it is on local `main`, not pushed: mugs, dungeon runs and raids, the journal, the replays (dungeons, raids, battlegrounds, narration), the Arathi overlay, favorites. **Waiting on Joe's go** to push, tag and publish.
-- Left in the replays, for later: the same treatment for Krol'dok Stronghold, Blackmaw Hold, Shaper's Terrace and the Drowned City, whose paintings the game can draw (they keep the card, as does Alcaz Prison, which has none).
+### Replays, for the next release
+- Krol'dok Stronghold, Blackmaw Hold, Shaper's Terrace and the Drowned City could play over their paintings, which the game can draw. They keep the card for now, as does Alcaz Prison, which has none.
 - The approved motion previews are `tools/out/design/replay/*.html`, on Joe's PC only.
-- Battleground replays: a calmer camera, on branch `replay-battlegrounds`, for the release after 3.10.5 (Joe, who has played them: the rest works).
 
 ## Investigation: guildmates' kills don't reach Joe inside battlegrounds
 Joe, 2026-11-24: find the cause before designing a fix.
@@ -24,13 +22,14 @@ Joe, 2026-11-24: find the cause before designing a fix.
 
 When they come up in normal play; none blocks a release.
 
+**3.10.6**
+- Battleground replays: is the camera calm enough in play (the look is approved from a preview)?
+
 **3.10.5**
 - The dungeons and raids journal on Lethality: does all the text fit, do the lists scroll by wheel and bar, and do the new plates and emblems load after a /reload (a full restart if they're blank)? And a dungeon's chart: are its lines smooth now (test18; a new picture, so restart the game if they're missing), does the strip look and feel draggable, with the resize cursor on its handles, and does the wheel zoom?
 - After the next dungeon: the run is on top of the Run history, and a death on a boss is in the Bosses tab's Deaths column.
 - After the next raid night: Hyjal's Nights tab has two rows, and each opens its own night.
-- Who Rolled What: drag it and resize it; it should stay under the mouse and where you leave it.
 - Dungeon and raid replays: the faces drawn from models, the top-down floors, whether the Barrow Deeps opens on the right painting, and wipes and fight lengths from a run made on this version.
-- What a replay says between the fights: is there time to read it, does it stay clear of you and the fights, and does the text fit? And a teleport or hearthstone: the streak of light, and the crest where you land.
 - "Save to favorites" at the end of a replay (the ribbon and the Favorites tab are confirmed).
 - First login of each character with the Dungeon Journal on: one chat line with how many runs were added (57 for Lethality, 14 for Derelect), Dec 17's Scholomance among them, and no mugs or firsts for them.
 - A raid night with a break of over 30 minutes: one night on its page, with everyone in the hover's count.
