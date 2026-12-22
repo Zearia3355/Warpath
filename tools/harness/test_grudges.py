@@ -443,7 +443,7 @@ class Fights(unittest.TestCase):
 
 
 class Page(unittest.TestCase):
-    """The Friends & Foes tab: its four views, measured at the widths the game draws."""
+    """The Friends & Foes tab: its two views, measured at the widths the game draws."""
 
     P = "ns.ChronGrudges.Frames()"
 
@@ -565,49 +565,125 @@ class Page(unittest.TestCase):
         self.assertEqual(self.w.eval('ns.Grudge.Get("Enemy-One").side'), "Horde")
         self.assertEqual(self.w.eval("ns.Chron.view.grudges[ns.Chron.view.pick].full"), "Enemy-One", "and stays chosen")
 
-    # -- the other views ----------------------------------------------------------
-    def ally(self, **more):
-        self.w.run("""ns.gdb.allies = { { st = "ok", main = "sneedlemire", at = time() - 86400, inst = {},
-            chars = { sneedlemire = { n = "Sneedle Mire", k = "ROGUE", l = 57, at = time() - 600 },
-                      danikapatrik = { n = "Danika Patrik", k = "DRUID", l = 60, at = time() - 9000 } } } }
-            __H.allies = ns.gdb.allies
-            ns.Allies.List = function() return __H.allies end ns.Allies.Online = function(n) return n == "Sneedle Mire" end""")
+    # -- friends -----------------------------------------------------------------
+    def ally(self):
+        self.w.run("""__H.allies = { { st = "ok", main = "sneedlemire", at = time() - 86400, inst = {},
+            chars = { sneedlemire = { n = "Sneedle Mire", k = "ROGUE", l = 57, at = time() - 9000 },
+                      danikapatrik = { n = "Danika Patrik", k = "DRUID", l = 60, at = time() - 600 } } },
+              { st = "ok", main = "thekaroney", at = time() - 86400, inst = {},
+            chars = { thekaroney = { n = "The Karoney", k = "WARLOCK", l = 55, at = time() - 300 } } } }
+            __H.on = { ["Sneedle Mire"] = "Badlands" }
+            ns.Allies.List = function() return __H.allies end
+            ns.Allies.Online = function(n) return __H.on[n] ~= nil end
+            local zone = ns.Allies.ZoneOf
+            ns.Allies.ZoneOf = function(n) return __H.on[n] or zone(n) end""")
 
-    def test_no_ally_yet_says_what_one_is_and_how_to_add_one(self):
-        self.view(2)
+    def sub(self, i):
+        return self.w.eval(f"{self.P}.rows[{i}].sub:GetText()")
+
+    def press(self, i):
+        self.w.run(f"local b = {self.P}.switch.hit[{i}] b:GetScript('OnClick')(b)")
+
+    def test_no_friend_yet_opens_on_foes_and_friends_says_how_to_add_one(self):
+        self.assertEqual(self.w.eval("ns.ChronGrudges.View()"), 1)
+        self.press(1)
         P = self.P
+        self.assertEqual(self.w.eval("ns.ChronGrudges.View()"), 2)
         self.assertFalse(self.shown(f"{P}.listF"))
-        self.assertEqual(self.w.eval(f"{P}.holds:GetText()"), "No allies yet.")
+        self.assertEqual(self.w.eval(f"{P}.holds:GetText()"), "No friends here yet.")
         self.assertTrue(self.shown(f"{P}.add"))
         self.assertFalse(self.shown(f"{P}.inscribe"))
 
-    def test_an_allys_characters_are_listed_under_them(self):
+    def test_the_tab_opens_on_friends_each_time_and_the_medallions_switch_it(self):
+        self.ally()
+        P, view = self.P, "ns.ChronGrudges.View()"
+        self.w.run("ns.Chronicle.Open(false, 'grudges')")
+        self.assertEqual(self.w.eval(view), 2)
+        self.press(2)
+        self.assertEqual(self.w.eval(view), 1)
+        self.assertTrue(self.shown(f"{P}.switch.big[2]"))
+        self.assertFalse(self.shown(f"{P}.switch.big[1]"))
+        self.w.run("ns.Chronicle.Open(false, 'grudges')")
+        self.assertEqual(self.w.eval(view), 2)
+
+    def test_only_the_medallion_not_chosen_lights(self):
+        self.ally()
+        self.w.run("ns.Chronicle.Open(false, 'grudges')")
+        self.w.run(f"local a = {self.P}.switch.art local set = a.SetTexCoord a.SetTexCoord = function(s, u0, u1, v0, v1) __H.v = v0 return set(s, u0, u1, v0, v1) end")
+        art = lambda: self.w.eval("__H.v")
+        over = lambda i, how: self.w.run(f"local b = {self.P}.switch.hit[{i}] b:GetScript('{how}')(b)")
+        over(1, "OnEnter")
+        self.assertEqual(art(), 0, "the chosen one is still")
+        over(1, "OnLeave")
+        over(2, "OnEnter")
+        self.assertAlmostEqual(art(), 160 / 512)
+        over(2, "OnLeave")
+        self.assertEqual(art(), 0)
+
+    def test_a_friend_is_one_row_on_the_character_they_play_now(self):
         self.ally()
         self.view(2)
-        self.assertEqual(self.keys(), ["All allies", "Sneedle Mire", "Danika Patrik"])
-        self.assertEqual(self.keys("head")[1], "Sneedle, online now")
-        self.w.run("ns.ChronGrudges.Choose(3)")
-        self.assertEqual(self.w.eval(f"{self.P}.who:GetText()").count("Sneedle's other character"), 1)
+        self.assertEqual(self.keys(), ["Sneedle Mire", "The Karoney"])
+        self.assertEqual(self.keys("head"), ["Allies", "Allies"])
+        self.assertEqual([self.sub(1), self.sub(2)], ["Rogue  \u00b7  Badlands", "Warlock  \u00b7  last on 5 minutes ago"])
+        self.assertEqual(self.w.eval("(select(2, ns.FoesList.Rows(2)))"), "One online  \u00b7  one away")
+        self.assertIn("Also plays Danika.", self.w.eval("ns.FoesList.Page(ns.Chron.view.grudges[1]).prose"))
+        self.assertIn("one other character", self.w.eval(f"{self.P}.who:GetText()"))
         for b in ("hide", "whisper", "remove"):
             self.assertTrue(self.shown(f"{self.P}.{b}"), b)
-        self.w.run("ns.cfg.allyOne = true ns.Chronicle.Refresh()")
-        self.assertEqual(self.keys(), ["All allies", "Sneedle Mire"], "one row a player")
+        # away, the character they were on last; and the row stays theirs
+        self.w.run("ns.ChronGrudges.Choose(1) __H.on = {} ns.Chronicle.Refresh()")
+        self.assertEqual(self.keys(), ["The Karoney", "Danika Patrik"])
+        self.assertEqual(self.w.eval("ns.Chron.view.pick"), 2)
+
+    def test_a_hidden_ally_is_last_and_says_so(self):
+        self.ally()
+        self.w.run("__H.allies[1].hide = true")
+        self.view(2)
+        self.assertEqual(self.keys(), ["The Karoney", "Sneedle Mire"])
+        self.assertEqual(self.w.eval("ns.Chron.view.grudges[2].sub"), "hidden from your pages")
+
+    def test_a_guildmate_has_the_rosters_zone_class_and_last_time_on(self):
+        self.ally()
+        self.w.run("""
+            local people = { { name = "Sir Boof", kills = 3, deaths = 0, rows = {} }, { name = "Plains Stomper", kills = 0, deaths = 0, rows = {}, last = time() - 86400 * 9 },
+                { name = "Lethality", mine = true, kills = 9, deaths = 0, rows = {} }, { name = "Sneedle Mire", kills = 1, deaths = 0, rows = {} } }
+            local week = ns.Fights.Week
+            ns.Fights.Week = function(c) if c == "guild" then return { people = people, rows = {}, kills = 4, deaths = 0 } end return week(c) end
+            IsInGuild = function() return true end
+            GetNumGuildMembers = function() return 2 end
+            GetGuildRosterInfo = function(i)
+                if i == 1 then return "Sir Boof", "", 1, 41, "Warrior", "Tanaris", "", "", true, 0, "WARRIOR" end
+                return "Plains Stomper", "", 1, 33, "Druid", "Durotar", "", "", false, 0, "DRUID"
+            end
+            GetGuildRosterLastOnline = function(i) if i == 2 then return 0, 0, 2, 5 end end
+            ns.Roster.Refresh()""")
+        self.view(2)
+        self.assertEqual(self.keys(), ["Sneedle Mire", "The Karoney", "Sir Boof", "Plains Stomper"], "an ally is not listed twice, nor are you")
+        self.assertEqual(self.keys("head")[2:], ["Guild", "Guild"])
+        self.assertEqual([self.sub(3), self.sub(4)], ["Warrior  \u00b7  Tanaris", "Druid  \u00b7  last on 2 days ago"])
+        self.assertEqual(self.w.eval("ns.Chron.view.grudges[4].lv"), 33)
+        self.w.run("ns.ChronGrudges.Choose(3)")
+        self.assertTrue(self.shown(f"{self.P}.whisper"))
+        self.assertFalse(self.shown(f"{self.P}.remove"))
+
+    def test_a_short_lists_card_ends_with_it(self):
+        self.ally()
+        self.view(1)
+        self.view(2)
+        s = f"{self.P}.lsheet"
+        self.assertEqual(self.w.eval(f"{s}.rect[4]") + 1, 244 + 10 + 26 + 2 * 46 + 34)
+        self.assertEqual(self.w.eval(f"{s}.raised.rect[4]"), self.w.eval(f"{s}.rect[4]") + 1, "the card is drawn as tall as the list")
 
     def test_a_request_is_answered_from_its_row(self):
         self.ally()
         self.w.run("__H.allies[1].st = 'req' ns.Allies.Accept = function(p) __H.took = p.main end")
         self.w.run("ns.Chron.OpenAllies()")
         self.assertEqual(self.w.eval("ns.ChronGrudges.View()"), 2)
-        self.assertEqual(self.keys("head"), ["Wants to be your ally"])
+        self.assertEqual(self.keys("head"), ["Wants to be your ally", "Allies"])
+        self.assertEqual(self.w.eval("ns.Chron.view.pick"), 1)
         self.w.run(f"local b = {self.P}.rows[1].accept b:GetScript('OnClick')(b)")
         self.assertEqual(self.w.eval("__H.took"), "sneedlemire")
-
-    def test_the_guild_view_is_shut_without_one_and_says_why(self):
-        halves = f"{self.P}.sides.halves"
-        self.w.run("""local why = ns.ChronLedger.WhyShut("guild")
-            assert(type(why) == "string" and why ~= "", "a reason")""")
-        self.assertFalse(self.w.eval("ns.FoesList.Open(3) and true or false"))
-        self.assertTrue(self.w.eval(f"#{halves}") == 4)
 
     def test_the_footer_row_does_not_overlap(self):
         self.ally()

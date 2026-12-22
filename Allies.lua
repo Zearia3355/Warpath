@@ -213,12 +213,19 @@ local function InGroup(name)
 end
 
 local function FriendOnline(name)
-    local info
+    local info, zone
     if C_FriendList and C_FriendList.GetFriendInfo then
         local ok, i = pcall(C_FriendList.GetFriendInfo, name)
-        if ok and type(i) == "table" then info = i.connected end
+        if ok and type(i) == "table" then info, zone = i.connected, i.area end
     end
-    return info == true
+    return info == true, info == true and type(zone) == "string" and zone ~= "" and zone or nil
+end
+-- Where someone online is, where the guild roster or the friends list says.
+function A.ZoneOf(name)
+    local r = ns.Roster and ns.Roster.Online(name) == true and ns.Roster.Info(name)
+    if r and r.zone then return r.zone end
+    local _, zone = FriendOnline(name)
+    return zone
 end
 
 -- Known to be online now: heard this session and not gone since, on the
@@ -228,7 +235,7 @@ local function Online(name)
     if gone[k] then return false end
     if heard[k] then return true end
     if ns.Roster and ns.Roster.Online(name) == true then return true end
-    return InGroup(name) or FriendOnline(name)
+    return InGroup(name) or (FriendOnline(name))
 end
 A.Online = Online
 A.InGroup = InGroup

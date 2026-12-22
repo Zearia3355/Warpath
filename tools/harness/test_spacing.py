@@ -582,7 +582,7 @@ def _views(wow, preview):
             wow.run("local g = ns.gdb g.dgChars, g.dgShared, H_dg = H_dg[1], H_dg[2], nil ns.ChronDungeons.state.hall = 'dungeons' ns.ChronDungeons.Open(nil)")
         elif tab == "grudges":
             # Friends & Foes: each view as it opens, then one row of every kind it lists
-            for v in (1, 2, 3, 4):
+            for v in (1, 2):
                 wow.run(f"ns.ChronGrudges.ShowView({v})")
                 yield f"grudges {v}"
                 rows = wow.eval("""(function() local o, had = {}, {} for i, r in ipairs(ns.Chron.view.grudges) do

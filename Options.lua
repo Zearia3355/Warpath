@@ -298,9 +298,9 @@ local NEW_IN = {
   } },
   { "3.10.6", title = "Friends & Foes", {
     "## Friends & Foes",
-    "The Grudges tab is now your fights, and who fought with you.",
+    "The Grudges tab is now your friends and your fights.",
+    "Friends: allies and guild, who's online and where.",
     "Foes: each fight, who was in it and what happened.",
-    "Allies, Guild and Everyone: the week's kills, side by side.",
     "Enemies nearby names your killer, for an hour. No more asking.",
     "## Dungeons journal",
     "Dungeons go by level, highest first, with bigger pictures.",

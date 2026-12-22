@@ -5253,41 +5253,34 @@ class GrudgesPage(unittest.TestCase):
     # -- geometry -------------------------------------------------------------
     def test_the_left_page_lands_where_the_spec_says(self):
         P = self.P
-        h = self.rec(f"{P}.head.letters[1]")
-        self.near(h["baseline"], 134, "Grudges")   # the page-top rule (Book.TOP)
-        # 3.9.0 (6k): the gilt initial and the rest centre as a whole (.x0 is the initial's left)
-        self.near(self.wow.eval(f"{P}.head.x0") + self.wow.eval(f"{P}.head.width") / 2, 299, "heading centred (3.9.0 axis)")
-        k = self.rec(f"{P}.kicker.caps.letters[1]")
-        self.near(k["baseline"], 172, "kicker")
-        # this kicker is too wide for its rules inside the page: they go, or (at the PC's
-        # wider Friz capitals) it keeps its first part and they come back, inside the page
-        if self.shown(f"{P}.kicker.rules[1]"):
-            for i in (1, 2):
-                box = self.rec(f"{P}.kicker.rules[{i}]")["box"]
-                self.assertGreaterEqual(box[0], 96 - 0.5)
-                self.assertLessEqual(box[2], 502 + 0.5)
-        # 3.8.5-test7: the printed frame inside Book.FRAME (90-502); eleven
+        # 3.10.6-test15: the medallion switch over the list, no printed heading
+        art = self.rec(f"{P}.switch.art")["box"]
+        for got, want, what in zip(art, (96, 90, 502, 240), ("left", "top", "right", "bottom")):
+            self.near(got, want, "switch " + what)
+        self.near(self.rec(f"{P}.switch.big[2]")["baseline"], 219, "Foes, on the chosen ribbon")
+        self.near(self.rec(f"{P}.switch.small[1]")["baseline"], 204, "Friends, on the other")
+        # the printed frame inside Book.FRAME (90-502); eleven
         # rows overflow, so it runs to its most (652) and the bar shows
-        for got, want, what in zip(sheet_box(self.wow, f"{P}.lsheet"), (96, 190, 502, 652), ("left", "top", "right", "bottom")):
+        for got, want, what in zip(sheet_box(self.wow, f"{P}.lsheet"), (96, 244, 502, 652), ("left", "top", "right", "bottom")):
             self.near(got, want, "list frame " + what)
         self.assertTrue(self.shown(f"{P}.lsheet.bar"))
         self.assertEqual(self.wow.eval(f"{P}.x1"), 468, "the right column steps in 6 px for the bar")
         name = self.rec(f"{P}.rows[1].name")
-        self.near(name["baseline"], 271, "first row's name (row top 249, under its heading)")
+        self.near(name["baseline"], 311, "first row's name (row top 289, under its heading)")
         self.near(name["box"][0], 146, "name x")
-        self.near(self.rec(f"{P}.rows[2].name")["baseline"], 317, "rows 46 px apart")
+        self.near(self.rec(f"{P}.rows[2].name")["baseline"], 357, "rows 46 px apart")
         self.near(self.rec(f"{P}.rows[1].level")["box"][0], name["box"][2] + 10, "level 10 px after the name")
-        self.near(self.rec(f"{P}.rows[1].sub")["baseline"], 288, "sub-line")
+        self.near(self.rec(f"{P}.rows[1].sub")["baseline"], 328, "sub-line")
         for i in (1, 2, 3):          # a mark avenged this week has the gold tile, its light rim 3 px out
             gold = 3 if self.wow.eval(f"ns.ChronGrudges.SettledLately(ns.Chron.view.grudges[{i}].r)") else 0
             tile = self.rec(f"{P}.rows[{i}].tile.known.parts[2]")
             self.near(tile["box"][0], 110 - gold, "tile x")
-            self.near(tile["box"][1], 249 + (i - 1) * 46 + 9 - gold, "tile top")
-        self.near(self.rec(f"{P}.rows[1].rule")["box"][1], 294, "row rule")
+            self.near(tile["box"][1], 289 + (i - 1) * 46 + 9 - gold, "tile top")
+        self.near(self.rec(f"{P}.rows[1].rule")["box"][1], 334, "row rule")
         wash = self.rec(f"{P}.rows[1].wash")["box"]
         self.near(wash[0], 102, "wash from 6 px before the tile")
-        self.near(wash[3], 249 + 44, "wash 44 px")
-        self.assertEqual(self.wow.eval(f"{P}.ribbonY"), 249)
+        self.near(wash[3], 289 + 44, "wash 44 px")
+        self.assertEqual(self.wow.eval(f"{P}.ribbonY"), 289)
         self.assertGreater(self.wow.eval(f"{P}.ribbon.n"), 20)
         self.assertFalse(self.shown(f"{P}.howtoOrn"), "no how-to under a full list")
         # the footer row's buttons fill from the left of the page they act on
@@ -5298,34 +5291,24 @@ class GrudgesPage(unittest.TestCase):
         self.near(ins["box"][3], 688, "Inscribe foot")
 
     def test_a_short_list_fits_its_frame_with_the_how_to_below(self):
-        """The approved mock: the frame as tall as its rows (24 + a
-        heading 26 for each group + 46 a row + 34), the how-to 40 px under it, its ornament 66 px under that."""
+        """The approved mock: the frame as tall as its rows (10 + a
+        heading 26 for each group + 46 a row + 34), the how-to 40 px under it."""
         w, P = self.wow, self.P
         w.run("local keep = { ['Wreckless-Dawnmere'] = 1, ['Thornhelm-Ironjaw'] = 1, ['Elowen-Starfall'] = 1, "
               "['Brask-Holloway'] = 1 } for k in pairs(WarpathGlobal.kos) do if not keep[k] then "
               "WarpathGlobal.kos[k] = nil end end ns.Chronicle.Refresh()")
         self.paint()
-        for got, want, what in zip(sheet_box(w, f"{P}.lsheet"), (96, 190, 502, 190 + 24 + 2 * 26 + 4 * 46 + 34),
+        for got, want, what in zip(sheet_box(w, f"{P}.lsheet"), (96, 244, 502, 244 + 10 + 2 * 26 + 4 * 46 + 34),
                                    ("left", "top", "right", "bottom")):
             self.near(got, want, "fitted frame " + what)
         self.assertFalse(self.shown(f"{P}.lsheet.bar"))
         self.assertEqual(w.eval(f"{P}.x1"), 474)
         first = self.rec(f"{P}.howto[1]")
-        self.near(first["baseline"], 484 + 40, "how-to")
+        self.near(first["baseline"], 524 + 40, "how-to")
         self.near((first["box"][0] + first["box"][2]) / 2, 299, "how-to centred", 2)
         self.assertTrue(w.eval(f"{P}.howto[1]:GetText()").startswith("Your fights out in the world"))
-        self.assertTrue(self.shown(f"{P}.howtoOrn"))
-        self.assertEqual(w.eval(f"{P}.howtoAt"), 484)
-        k = self.rec(f"{P}.kicker.caps.letters[1]")
-        if not self.shown(f"{P}.kicker.rules[1]"):
-            # 3.9.0's wider margin (left edge 96): a kicker this long leaves
-            # its rules no room, so both go
-            self.assertFalse(self.shown(f"{P}.kicker.rules[2]"), "both alike")
-            self.assertLess(k["box"][0] - 12, 96 + 1, "no room for a rule")
-            return
-        rules = [self.rec(f"{P}.kicker.rules[{i}]")["box"] for i in (1, 2)]
-        self.near(rules[0][2], k["box"][0] - 12, "kicker rule 12 px off", 1.5)
-        self.assertLessEqual(rules[1][2], 502, "the kicker's rules stay on the page")
+        self.assertFalse(self.shown(f"{P}.howtoOrn"), "its ornament only where the page has room for it")
+        self.assertEqual(w.eval(f"{P}.howtoAt"), 524)
         self.assertEqual(rules[0][2] - rules[0][0], rules[1][2] - rules[1][0], "both alike")
     def test_the_right_page_lands_where_the_spec_says(self):
         P = self.P
@@ -5487,7 +5470,7 @@ class GrudgesPage(unittest.TestCase):
         w, P = self.wow, self.P
         w.run("ns.ChronGrudges.Choose(2)")
         self.assertEqual([self.shown(f"{P}.rows[{i}].wash") for i in range(1, 5)], [False, True, False, False])
-        self.assertEqual(w.eval(f"{P}.ribbonY"), 249 + 46)
+        self.assertEqual(w.eval(f"{P}.ribbonY"), 289 + 46)
         # test13 G1: the log is all the chosen foe's, so no line is washed
         shown = [i for i in range(1, w.eval(f"#{P}.lines") + 1) if self.shown(f"{P}.lines[{i}]")]
         self.assertTrue(shown)
@@ -5618,10 +5601,10 @@ class GrudgesPage(unittest.TestCase):
         self.assertTrue(self.shown(f"{P}.emptyR"))
         mod = self.rec(f"{P}.banner.mod")["box"]
         self.near((mod[0] + mod[2]) / 2, 299, "banner centred", 1)
-        self.near((mod[1] + mod[3]) / 2, 272, "banner at y 272", 1)
+        self.near((mod[1] + mod[3]) / 2, 330, "banner at y 330", 1)
         self.assertEqual(w.eval(f"{P}.holds:GetText()"), "Lethality has fought nobody yet.")
-        self.near(self.rec(f"{P}.holds")["baseline"], 380, "the line")
-        self.near(self.rec(f"{P}.emptyHow[1]")["baseline"], 412, "the how-to")
+        self.near(self.rec(f"{P}.holds")["baseline"], 438, "the line")
+        self.near(self.rec(f"{P}.emptyHow[1]")["baseline"], 470, "the how-to")
         self.near(self.rec(f"{P}.kept[1]")["baseline"], 300, "the right page's lines")
         self.assertEqual(w.eval(f"{P}.kept[2]:GetText()"), "the fight is kept here.")
 
@@ -5792,7 +5775,7 @@ class GrudgesScales(unittest.TestCase):
 
 
 class GrudgesRealData(unittest.TestCase):
-    """Every real character's four views open, each row chosen, both sheets
+    """Every real character's two views open, each row chosen, both sheets
     scrolled, without a Lua error (WARPATH_WTF). Nothing is written, and
     the saved keys stay as they were (names are display only)."""
 
@@ -5809,7 +5792,7 @@ class GrudgesRealData(unittest.TestCase):
                                   fonts="repo")
                 before = wow.eval(keys)
                 wow.run("ns.Chronicle.Open(false, 'grudges')")
-                for v in (1, 2, 3, 4):
+                for v in (1, 2):
                     wow.run(f"ns.ChronGrudges.ShowView({v})")
                     n = wow.eval("#ns.Chron.view.grudges")
                     if v == 1:

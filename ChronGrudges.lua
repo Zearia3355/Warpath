@@ -26,18 +26,19 @@ ns.ChronGrudges = Page
 -- Frames are half-open { x0, y0, x1, y1 }; windows likewise.
 local G = {
     CX = 299, RCX = 793,
-    -- the page-top rule (Book.TOP, test13 A1): the title on 134, all below it 14 px lower
-    head = { y = Book.TOP.title, px = 25, orn = Book.TOP.title + 13, half = 110 },
-    kicker = { y = 172, px = 12, track = 1.2, rule = 18, gap = 12, dy = -4, empty = 40 },
-    -- the list's frame: from y 176, as tall as its rows (24 head + 46 a row
-    -- + 34 foot), at most to 652; the window 11 px in, from y 206 to 12 px
-    -- above the frame's foot; the bar's groove at x 480
-    list = { x0 = 96, x1 = 502, top = 190, max = 652, head = 24, foot = 34, win = 220, inset = 11, winFoot = 12,
+    kicker = { px = 12, track = 1.2, gap = 12, dy = -4 },
+    -- the switch over the list (friends-switch.tga, gen_friends_switch.py): the picture's box, the two medallions'
+    -- centres in it, and each name's baseline and size, on the chosen ribbon and on the other
+    switch = { x = 96, y = 90, w = 406, h = 150, cx = { 93, 313 }, on = { 129, 20 }, off = { 114, 17 }, hit = { 72, 6, 136 } },
+    -- the list's frame, under the switch: as tall as its rows (10 head + 46 a row
+    -- + 34 foot), at most to 652; the window 11 px in, from 16 px under the frame's
+    -- top to 12 px above its foot; the bar's groove at x 480
+    list = { x0 = 96, x1 = 502, top = 244, max = 652, head = 10, foot = 34, win = 260, inset = 11, winFoot = 12,
         bar = 480, barIn = 16 },
     row = { h = 46, pad = 3, tail = 10, x0 = 108, x1 = 474, over = 6, tdy = 9, size = 26, name = 146, ndy = 22,
         gap = 10, sdy = 39, pic = 30, rdy = 45, wash = 44, out = 6, outR = 4 },   -- gap 10 (was 6): a name and its level keep the spacing rules' 4 px at game widths
     -- group headings: words and a rule; a side's crest on a tile's corner
-    group = { h = 26, x = 108, px = 15, ty = 17, rule = 12, badge = { 17, 13, 18 } },
+    group = { h = 26, x = 108, px = 15, ty = 17, rule = 12, badge = { 17, 13, 18 }, dot = { 17, 13, 17 } },
     ribbon = { x = 96, dy0 = 4, dy1 = 40, low = 30 },
     howto = { dy = 40, px = 16, lh = 20, w = 368, orn = 66, half = 40, room = 560 },
     -- the right page: the foe's name on the page title's baseline
@@ -91,7 +92,7 @@ local G = {
     log = { x = { 590, 995 }, foot = 654, least = 80, inset = 11, low = 9, bar = 973, barIn = 16,
         x0 = 612, x1 = 962, line = 23, pad = 3, tail = 18, time = 664, glyph = 712, gdy = -5, text = 724,
         slewGap = 5, pic = 18, gate = 14, gap = 8, band = { 606, 966, -17, 6 }, rule = -19 },
-    empty = { emblem = { 299, 272 }, line = 380, px = 18, howto = 412, hpx = 17, hlh = 21, hw = 358,
+    empty = { emblem = { 299, 330 }, line = 438, px = 18, howto = 470, hpx = 17, hlh = 21, hw = 358,
         right = { 300, 324 }, rpx = 19, gem = 348 },
 }
 Page.GEOMETRY = G
@@ -152,7 +153,7 @@ Page.FitZone = FitZone
 -- What's shown
 ---------------------------------------------------------------------------
 
-local VIEW = FL.FOES            -- which of FL.VIEWS
+local VIEW                       -- which of FL.VIEWS; nil: as the tab opens (FL.Opening)
 local tops, heads = {}, {}      -- each row's top in the list, and the group headings
 local P                         -- the page's frames and pools, once built
 
@@ -401,7 +402,7 @@ end
 
 -- A name's tooltip: the Chronicle's own for a player, with what the page
 -- knows: a mark's last sighting, its note and why. guess: on a death's line.
-local function PersonTip(owner, full, class, r, guess)
+local function PersonTip(owner, full, class, r, guess, chars)
     if not full then return end
     local more = { key = Grudge.Key(full) or full }
     if r then
@@ -409,6 +410,14 @@ local function PersonTip(owner, full, class, r, guess)
         more.side = Grudge.Side(r)
         more.lines = { { "Last seen", FL.LastSeen(r) } }
         more.quote = r.note and ("\226\128\156" .. r.note .. "\226\128\157") or Grudge.Why(r)
+    end
+    if chars and #chars > 1 then
+        more.lines = more.lines or {}
+        for _, c in ipairs(chars) do
+            if c.n ~= full then
+                more.lines[#more.lines + 1] = { ns.DisplayName(c.n), (c.l > 0 and c.l .. " " or "") .. (c.k and ns.ClassName(c.k) or "class unknown") }
+            end
+        end
     end
     if guess then more.hint = "The game hides who struck the blow: this is the best guess." end
     Book.FoeTooltip(owner, Book.WhoIs(ns.DisplayName(full), class, more))
@@ -454,27 +463,85 @@ end
 -- The allies list (/warpath allies, Settings, a request's chat line).
 function Chron.OpenAllies()
     if not (Chron.book and Chron.book:IsShown() and view.section == "grudges") then ns.Chronicle.Open(false, "grudges") end
-    VIEW = FL.ALLIES
+    VIEW = FL.FRIENDS
     if P then P.pickKey, P.order = nil, nil end
     Chron.Render()
 end
 
 local function Live() return not view.preview end
 
+-- Who is online: ask as Friends comes up.
+local function AskOnline()
+    if VIEW ~= FL.FRIENDS or not Live() then return end
+    if ns.Roster then ns.Roster.Ask() end
+    if C_FriendList and C_FriendList.ShowFriends then pcall(C_FriendList.ShowFriends) end
+end
+
 local function ShowView(i)
-    if not Live() then return end
+    if not Live() or i == VIEW then return end
     VIEW = i
     P.pickKey, P.order, P.lsheet.scroll = nil, nil, 0
     for _, b in pairs(P.logs) do b.sheet.scroll = 0 end
     Book.Sound("view")
+    AskOnline()
     Render()
+end
+
+-- The switch: Friends and Foes as two medallions joined by a branch and a
+-- blade (Joe, 2026-12-22). One picture a state; the one not chosen lights
+-- under the pointer and is the one to press.
+local SIDES = { FL.FRIENDS, FL.FOES }
+local SWITCH_ON, SWITCH_OFF = { 255, 236, 190 }, { 70, 40, 16 }
+local function LaySwitch()
+    local w, s = P.switch, G.switch
+    local on = VIEW == FL.FOES and 2 or 1
+    local lit = w.over ~= nil and w.over ~= on and Live()
+    local u, v = (on - 1) * 512, lit and 160 or 0
+    w.art:SetTexCoord(u / 1024, (u + s.w) / 1024, v / 512, (v + s.h) / 512)
+    for i = 1, 2 do
+        local how = i == on and s.on or s.off
+        w.big[i]:SetShown(i == on)
+        w.small[i]:SetShown(i ~= on)
+        local f = i == on and w.big[i] or w.small[i]
+        Book.Color(f, i == on and SWITCH_ON or lit and RUBRIC or SWITCH_OFF)
+        Put(f, s.x + s.cx[i], s.y + how[1], "m", w.F)
+    end
+end
+Page.LaySwitch = LaySwitch
+
+local function BuildSwitch(L)
+    local s = G.switch
+    local F = CreateFrame("Frame", nil, L)
+    F:SetAllPoints(L)
+    local w = { F = F, art = Book.Tex(F, "ARTWORK", 1), big = {}, small = {}, hit = {} }
+    P.switch = w
+    w.art:SetTexture(Book.ART .. "friends-switch")
+    Book.Box(w.art, s.x, s.y, s.x + s.w, s.y + s.h)
+    for i, v in ipairs(SIDES) do
+        for _, k in ipairs({ "big", "small" }) do
+            w[k][i] = Book.Bold(Str(F, "morph", k == "big" and s.on[2] or s.off[2], INK, "OVERLAY"))
+            Set(w[k][i], FL.VIEWS[v])
+        end
+        local b = CreateFrame("Button", nil, F)
+        Book.Box(b, s.x + s.cx[i] - s.hit[1], s.y + s.hit[2], s.x + s.cx[i] + s.hit[1], s.y + s.hit[3])
+        b:SetScript("OnClick", function() ShowView(v) end)
+        b:SetScript("OnEnter", function(self)
+            w.over = i
+            LaySwitch()
+            Tip.Control(self, "ANCHOR_TOP", FL.VIEWS[v], (select(2, FL.Rows(v, view.preview))))
+        end)
+        b:SetScript("OnLeave", function()
+            w.over = nil
+            LaySwitch()
+            GameTooltip_Hide()
+        end)
+        w.hit[i] = b
+    end
 end
 
 local function BuildLeft(L)
     local l, g = G.list, G.row
-    -- a chapter opener: gold-leaf title (style guide 6k)
-    P.head = Book.GiltHeading(L, FL.VIEWS[VIEW], G.CX, G.head.y, G.head.px, G.head.orn - G.head.y, G.head.half)
-    P.kicker = Kicker(L)
+    BuildSwitch(L)
 
     -- the list, in its frame (hidden with it when nothing is held)
     local F = CreateFrame("Frame", nil, L)
@@ -509,14 +576,6 @@ local function BuildLeft(L)
     P.inscribe = P.foot:Button("Mark a name...", function() if Live() then StaticPopup_Show("WARPATH_GRUDGE_NAME") end end, "left",
         function(self) Tip.Control(self, "ANCHOR_TOP", "Mark a name", "Hold a grudge against someone, on either side. You're told when you see them, or when they join your group.") end)
     P.add = P.foot:Button("Add an ally...", function() if ns.Allies then ns.Allies.AskName() end end, "left")
-    local tips = {}
-    for i = FL.GUILD, FL.ALL do
-        tips[i] = function(self)
-            if FL.Open(i) then return end
-            Tip.Control(self, "ANCHOR_BOTTOM", FL.VIEWS[i], nil, ns.ChronLedger.WhyShut(FL.CIRCLE[i]))
-        end
-    end
-    P.sides = P.foot:Switch(ShowView, tips, #FL.VIEWS)
 end
 
 local function BuildNote(E)
@@ -691,7 +750,8 @@ local function BuildEntry(R)
     end)
     P.whisper = P.foot:Button("Whisper", function()
         local e = P.page
-        if e and e.ally then ns.Allies.WhisperTo(e.char and e.char.n or ns.Allies.NameOf(e.ally)) end
+        if e and e.ally then ns.Allies.WhisperTo(e.char and e.char.n or ns.Allies.NameOf(e.ally))
+        elseif e and e.whisper then ns.Allies.WhisperTo(e.whisper) end
     end, "right")
     P.remove = P.foot:Button("Remove ally...", function() if Ally() then ns.Allies.AskRemove(Ally()) end end, "right")
     P.takeBack = P.foot:Button("Take back the request", function()
@@ -795,12 +855,12 @@ local function ListRow(i)
         cf:SetFrameLevel(r:GetFrameLevel() + 3)
         r.crest = cf:CreateTexture(nil, "OVERLAY")
         r.crest:SetTexCoord(0, 0.62, 0, 0.62)
+        r.dot = cf:CreateTexture(nil, "OVERLAY", nil, 1)      -- a friend: on or away, the game's own mark
         r.name = Str(r, "friz", 18, INK)
         r.level = Str(r, "friz", 14, Book.LEVEL2)
         r.sub = Str(r, "gari", 15, FADED2)
         r.kills = Book.Bold(Str(r, "garb", 19, WON))
         r.deaths = Book.Bold(Str(r, "garb", 19, RUBRIC))
-        r.many = Book.Bold(Str(r, "garb", 17, WON))
         r.note = Str(r, "gari", 15, FADED2)
         r.rule = Book.Solid(r, "ARTWORK", FADED, 0.16)
         Book.Hover.Row(r, { on = function() return not r.chosen end, inset = 5 })
@@ -809,7 +869,7 @@ local function ListRow(i)
         hit:SetPoint("TOPLEFT", r.name, "TOPLEFT")
         hit:SetPoint("BOTTOMRIGHT", r.name, "BOTTOMRIGHT")
         hit.under = r                              -- the row under the name stays lit
-        hit:SetScript("OnEnter", function(self) if self.under then r:GetScript("OnEnter")(r) end if r.item and r.item.who and Live() then PersonTip(self, r.item.who, r.item.class, r.item.r) end end)
+        hit:SetScript("OnEnter", function(self) if self.under then r:GetScript("OnEnter")(r) end if r.item and r.item.who and Live() then PersonTip(self, r.item.who, r.item.class, r.item.r, nil, r.item.chars) end end)
         hit:SetScript("OnLeave", function(self)
             GameTooltip_Hide()
             if self.under and not r:IsMouseOver() then r:GetScript("OnLeave")(r) end
@@ -868,25 +928,30 @@ local function LayHeads(scroll, h)
     for j = n + 1, #P.heads do P.heads[j]:Hide() end
 end
 
--- What stands at a row's right: a fight's score, or the week's kills.
+-- What stands at a row's right: a fight's score, or a friend's week.
 local function LayTally(r, item, x, y)
     local ch, ox, oy = P.lsheet.child, P.lsheet.win[1], P.lsheet.win[2]
-    local s, n = item.score, item.n or 0
+    local s = item.score
     r.kills:SetShown(s ~= nil)
     r.deaths:SetShown(s ~= nil)
-    r.many:SetShown(not s and n > 0)
-    local note = item.note or not s and n > 0 and "this week" or nil
     if s then
         Set(r.deaths, tostring(s[2]))
         Put(r.deaths, x - 1, y, "r", ch, ox, oy)
         Set(r.kills, s[1] .. FL.DASH)
         Put(r.kills, x - 1 - Wpx(r.deaths), y, "r", ch, ox, oy)
-    elseif n > 0 then
-        Set(r.many, n .. (n == 1 and " kill" or " kills"))
-        Put(r.many, x - 1, y, "r", ch, ox, oy)
     end
-    r.note:SetShown(note ~= nil)
-    if note then Set(r.note, note) Put(r.note, x, y + G.row.sdy - G.row.ndy, "r", ch, ox, oy) end
+    r.note:SetShown(item.note ~= nil)
+    if item.note then Set(r.note, item.note) Put(r.note, x, y + G.row.sdy - G.row.ndy, "r", ch, ox, oy) end
+end
+
+-- A friend's second line: the class, then where they are or when they were
+-- last on; without the class (the tile shows it) where the week's kills
+-- leave no room for both.
+local function FriendSub(r, item, room)
+    local sub = item.sub or ""
+    if not item.cls then return Set(r.sub, sub) end
+    Set(r.sub, item.cls .. "  \194\183  " .. sub)
+    if item.note and Wpx(r.sub) + 12 + Wpx(r.note) > room then Set(r.sub, FL.Cap(sub)) end
 end
 
 local function LayRow(r, i, item, n)
@@ -908,7 +973,7 @@ local function LayRow(r, i, item, n)
     r.crest:SetShown(item.crest ~= nil)
     if item.pic then
         HideTile(r.tile)
-        if item.pic == "crest" then SideCrest(r.pic, Grudge.MySide()) else Cell(r.pic, item.pic == "mugs" and GP.mugs or GP.grudge) end
+        Cell(r.pic, GP.grudge)
         Book.Box(r.pic, g.x0, top + g.tdy - 2, g.x0 + g.pic, top + g.tdy - 2 + g.pic, ch, ox, oy)
     else
         SetTile(r.tile, item.r or item, g.x0 + 2, top + g.tdy, g.size)
@@ -918,15 +983,22 @@ local function LayRow(r, i, item, n)
         SideCrest(r.crest, item.crest)
         Book.Box(r.crest, g.x0 + b[1], top + g.tdy + b[2], g.x0 + b[1] + b[3], top + g.tdy + b[2] + b[3], ch, ox, oy)
     end
+    r.dot:SetShown(item.friend ~= nil)
+    if item.friend then
+        local b = G.group.dot
+        r.dot:SetTexture("Interface\\FriendsFrame\\StatusIcon-" .. (item.on and "Online" or "Offline"))
+        Book.Box(r.dot, g.x0 + b[1], top + g.tdy + b[2], g.x0 + b[1] + b[3], top + g.tdy + b[2] + b[3], ch, ox, oy)
+    end
     LayTally(r, item, x1, top + g.ndy)
     Set(r.name, item.name)
-    Book.NameColor(r.name, item.class)
+    -- someone away is in faded ink, as on the game's own friends list
+    if item.friend and not item.on then Book.Color(r.name, FADED2) else Book.NameColor(r.name, item.class) end
     Put(r.name, g.name, top + g.ndy, "l", ch, ox, oy)
     r.hit:SetShown(item.who ~= nil)
     Set(r.level, item.lv and (item.lv == -1 and "??" or tostring(item.lv)) or "")
     Put(r.level, g.name + Wpx(r.name) + g.gap, top + g.ndy, "l", ch, ox, oy)
-    Set(r.sub, item.sub or "")
-    Book.Color(r.sub, item.green and WON or FADED2)
+    if item.friend then FriendSub(r, item, x1 - g.name) else Set(r.sub, item.sub or "") end
+    Book.Color(r.sub, item.on and WON or FADED2)
     Put(r.sub, g.name, top + g.sdy, "l", ch, ox, oy)
     if item.ask then
         local x = r.decline:Set("Decline", x1, top + g.sdy)
@@ -974,6 +1046,7 @@ local function LayList(list)
     local bot = math.min(l.max, l.top + l.head + Measure(list) - g.pad + l.foot)
     s.print:Set(l.x0, l.top, l.x1, bot)
     s.rect = { l.x0, l.top, l.x1 - 1, bot - 1 }
+    s:Repaint()
     s.win[4] = bot - l.winFoot
     Book.Box(s.frame, s.win[1], s.win[2], s.win[3], s.win[4])
     P.listBot = bot
@@ -1003,8 +1076,7 @@ end
 
 local function LayEmpty()
     local e = G.empty
-    Set(P.holds, VIEW == FL.FOES and FL.Me() .. " has fought nobody yet." or VIEW == FL.ALLIES and "No allies yet."
-        or ns.ChronLedger.WhyShut(FL.CIRCLE[VIEW]))
+    Set(P.holds, VIEW == FL.FOES and FL.Me() .. " has fought nobody yet." or "No friends here yet.")
     Put(P.holds, G.CX, e.line, "m", P.emptyL)
     Lines(P.emptyHow, P.emptyL, e.hpx, Wrap("gari", e.hpx, FL.HowTo(VIEW), e.hw), G.CX, e.howto, e.hlh)
 end
@@ -1534,7 +1606,7 @@ end
 local function LayFoot(e)
     local r = e and e.mark and Grudge.Get(e.mark)
     P.inscribe:SetShown(VIEW == FL.FOES)
-    P.add:SetShown(VIEW == FL.ALLIES)
+    P.add:SetShown(VIEW == FL.FRIENDS)
     -- Waypoint needs a sighting; without one its place holds the side's correction
     P.way:SetShown(r ~= nil and r.seen ~= nil)
     P.move:SetShown(r ~= nil and r.seen == nil)
@@ -1544,20 +1616,18 @@ local function LayFoot(e)
     local p = e and e.ally
     P.hide:SetShown(p ~= nil and p.st == "ok")
     P.hide:SetText(p and p.hide and "Show" or "Hide")
-    P.whisper:SetShown(p ~= nil)
+    P.whisper:SetShown(p ~= nil or e ~= nil and e.whisper ~= nil)
     P.remove:SetShown(p ~= nil and p.st == "ok")
     P.takeBack:SetShown(p ~= nil and p.st == "asked")
     if Live() then P.inscribe:Enable() else P.inscribe:Disable() end
-    local dead = {}
-    for i = 1, #FL.VIEWS do if not FL.Open(i) and i ~= VIEW then dead[i] = true end end
-    P.sides:Set(FL.VIEWS, VIEW, dead)
     P.foot:Lay()
 end
 
 function Render()
     if not P then return end
-    if view.preview then VIEW = FL.FOES end
-    local list, words = FL.Rows(VIEW, view.preview)
+    if view.preview then VIEW = FL.FOES
+    elseif not VIEW then VIEW = FL.Opening() AskOnline() end
+    local list = FL.Rows(VIEW, view.preview)
     view.grudges = list
     ResolvePick(list)
     local item = list[view.pick]
@@ -1569,11 +1639,7 @@ function Render()
     book.left.number:SetText("")
     book.right.number:SetText("")
     local empty = item == nil
-    if P.headed ~= VIEW then
-        P.headed = VIEW
-        P.head:Set(FL.VIEWS[VIEW], G.CX, G.head.y)
-    end
-    SetKicker(P.kicker, words, G.CX, G.kicker.y, empty and G.kicker.empty or G.kicker.rule)
+    LaySwitch()
     P.listF:SetShown(not empty)
     P.emptyL:SetShown(empty)
     P.entry:SetShown(not empty)
@@ -1599,7 +1665,7 @@ end
 Chron.pages.grudges = {
     Build = Build,
     Render = function() Render() end,
-    Open = function() if P then P.pickKey, P.order = nil, nil end end,
+    Open = function() VIEW = nil if P then P.pickKey, P.order = nil, nil end end,
     Reset = function()
         if not P then return end
         P.lsheet.scroll, P.log.scroll = 0, 0
@@ -1607,14 +1673,30 @@ Chron.pages.grudges = {
     end,
     -- the top bookmark: where the view opens
     First = function()
+        VIEW = nil
         if not P then return end
         P.pickKey, P.order = nil, nil
         P.lsheet.scroll, P.log.scroll = 0, 0
     end,
 }
 
+-- The roster or the game's friends list answered: draw Friends again, once
+-- the roster itself is read (Events.lua).
+local ev, waiting = CreateFrame("Frame"), false
+ev:SetScript("OnEvent", function()
+    if waiting or VIEW ~= FL.FRIENDS or view.section ~= "grudges" then return end
+    waiting = true
+    C_Timer.After(0.1, function()
+        waiting = false
+        if VIEW == FL.FRIENDS and view.section == "grudges" and Chron.book and Chron.book:IsShown() then Chron.Render() end
+    end)
+end)
+for _, e in ipairs({ "GUILD_ROSTER_UPDATE", "FRIENDLIST_UPDATE" }) do
+    if ev.RegisterEvent then pcall(ev.RegisterEvent, ev, e) end
+end
+
 function Page.Frames() return P end
 
--- Which view is up, and showing another (1 Foes, 2 Allies, 3 Guild, 4 Everyone).
+-- Which view is up, and showing another (1 Foes, 2 Friends).
 function Page.View() return VIEW end
 Page.ShowView = ShowView

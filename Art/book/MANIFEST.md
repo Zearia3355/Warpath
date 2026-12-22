@@ -151,6 +151,7 @@ All BLEND, drawn 1:1 on the book frame between the paper and the spine columns. 
 - `grudge-plate.tga` 512x512: the briar wreath round the gilt ring, with the beam's post (0,0 160) and without it for your own side (160,120 160); the score ribbon (160,40 210x34) and its white silhouette for the banners' contact shadow (160,80); beam-end knobs (336,0 14 px, 16 apart: Horde, Alliance, house rubric, house ink); the device's rule (336,16 64x8); the grudge mark (0,288 64); a sword and a skull (64,288 / 86,288 22 px); two mugs raised (0,384 64) and one (64,384 22 px), for allies (3.10.6, drawn by us with the same generator).
 - `grudge-banners.tga` 512x512: the side banners 106x152 at 106*i,0 (Horde, Alliance, house rubric, house ink); name patches 82 px cells at 84*i,160 (one line) and 84*i,200 (two); the tuck mask (0,256 146x200).
 - `grudge-beam.tga` 512x512: the beam at 0, 5, 10 and 12 degrees, 300x128 at 0,128*i, pivot at the cell's centre.
+- `friends-switch.tga` 1024x512: the Friends & Foes medallions, four whole pictures 406x150: Friends chosen (0,0), Foes chosen (512,0), and the same with the other under the pointer (0,160 and 512,160). The names are laid on the ribbons at run time. By `tools/art/hero/gen_friends_switch.py`; drawn by us, MIT.
 - Generator: tools/art/hero/gen_grudge_plate.py Art/book (engrave.py's burin, as the dungeon plates).
 
 ## Battlegrounds charts (3.10, toggle r2, Joe 2026-12-18)

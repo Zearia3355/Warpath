@@ -1,13 +1,14 @@
 -- Warpath: what the Friends & Foes tab lists and says (3.10.6)
--- Four views under one swapper: Foes (your fights by day, then the names you
--- marked), Allies, Guild and Everyone (their week, then each of them). For a
--- view, Rows() gives the left page's rows; Page(item) gives the right page
--- for one of them. ChronGrudges.lua draws both; nothing here touches a frame.
+-- Two views under one switch: Friends (your allies, then the guildmates who
+-- share their war, whoever is online first) and Foes (your fights by day,
+-- then the names you marked). For a view, Rows() gives the left page's rows;
+-- Page(item) gives the right page for one of them. ChronGrudges.lua draws
+-- both; nothing here touches a frame.
 -- The numbers come from Fights.lua, the marks from Grudge.lua.
 --
 -- A row: { full = its key, kind, head = its group's heading, name, class, lv,
--- pic ("blades", "mugs", "crest") or crest (a side), sub, green, score or n,
--- note, r = a mark's record }.
+-- pic ("blades") or crest (a side), sub, score, note, r = a mark's record;
+-- a friend: friend = true, on, away and class word for a tight row }.
 local ADDON, ns = ...
 local Grudge, Fights = ns.Grudge, ns.Fights
 local Book = ns.Book
@@ -18,10 +19,8 @@ ns.OnBind(function() cfg, myName = ns.cfg, ns.myName end)
 local FL = {}
 ns.FoesList = FL
 
-FL.VIEWS = { "Foes", "Allies", "Guild", "Everyone" }
-FL.FOES, FL.ALLIES, FL.GUILD, FL.ALL = 1, 2, 3, 4
-local CIRCLE = { [2] = "allies", [3] = "guild", [4] = "all" }
-FL.CIRCLE = CIRCLE
+FL.VIEWS = { "Foes", "Friends" }
+FL.FOES, FL.FRIENDS = 1, 2
 local DOT, DASH = "  \194\183  ", "\226\128\147"
 FL.DASH = DASH
 local WEEK, NIGHT = 7 * 86400, 6 * 3600      -- a day runs to six in the morning
@@ -74,14 +73,13 @@ local function Me()
     return (me and me:match("^%S+")) or "You"
 end
 
--- "Sneedle, Karoney and you"; past three names, "and four others"
-local function Names(list, last)
+-- "Sneedle, Karoney and Danika"; past three names, "and four others"
+local function Names(list)
     local out = {}
     for i, n in ipairs(list) do
         if i == 3 and #list > 3 then out[i] = Num(#list - 2) .. " others" break end
         out[i] = n
     end
-    if last then out[#out + 1] = last end
     if #out < 2 then return out[1] or "" end
     return table.concat(out, ", ", 1, #out - 1) .. " and " .. out[#out]
 end
@@ -116,11 +114,9 @@ FL.Cap, FL.Num, FL.Times, FL.MonthDay, FL.LongDate, FL.Clock, FL.AgoWords, FL.Zo
 
 -- What to do, under a short list and on an empty page.
 function FL.HowTo(v)
-    if v == FL.ALLIES then
+    if v == FL.FRIENDS then
         return "An ally shares the war with you from any guild: kills, deaths and sightings, both ways."
             .. " Both of you need the newest Warpath, and they must accept."
-    elseif v ~= FL.FOES then
-        return "Everyone here runs Warpath and shares their fights."
     end
     local g = cfg and cfg.grudge or {}
     local s = "Your fights out in the world are set down here."
@@ -312,12 +308,8 @@ local function MarkPage(it)
 end
 
 ---------------------------------------------------------------------------
--- A circle's week
+-- Friends: allies, then the guildmates who share their war
 ---------------------------------------------------------------------------
-
-local function Together(v, w, name, sub, pic)
-    return { full = "all", kind = "week", view = v, week = w, head = "Together", name = name, sub = sub, pic = pic, n = w.kills }
-end
 
 -- What's known of someone's class and level: the log's, else your own
 -- characters' or an ally's.
@@ -327,61 +319,20 @@ local function Known(name, class, lv)
     local k = Fights.Norm(name)
     local p = not (class and lv) and ns.Allies and ns.Allies.Player(k)
     if p then class, lv = class or p.chars[k].k, lv or p.chars[k].l end
+    local g = ns.Roster and ns.Roster.Info(name)
+    if g then class, lv = class or g.class, math.max(lv or 0, g.level or 0) end
     return class, lv and lv > 0 and lv or nil
 end
 
--- own: one person's fights, so a line says where and how many, not who.
-local function FightLines(rows, own)
+-- One person's fights: where, and how many they met.
+local function FightLines(rows)
     local out = {}
     for i, f in ipairs(rows) do
-        out[i] = { t = f.t, k = "fr", z = f.z, kills = f.kills, deaths = f.deaths, j = i }
-        if own then
-            local n = Enemies(f)
-            out[i].right = #f.foes > 0 and n .. (n == 1 and " enemy" or " enemies") or ""
-        else
-            out[i].full, out[i].class = f.who, (Known(f.who, f.class))
-        end
+        local n = Enemies(f)
+        out[i] = { t = f.t, k = "fr", z = f.z, kills = f.kills, deaths = f.deaths, j = i,
+            right = #f.foes > 0 and n .. (n == 1 and " enemy" or " enemies") or "" }
     end
     return out
-end
-
-local function Best(b)
-    if not b then return nil end
-    return (b.mine and "Your best" or First(b.who) .. "'s best") .. " was " .. Score(b.kills, b.deaths) .. " in " .. Zone(b.z)
-        .. ", on " .. MonthDay(b.t) .. "."
-end
-
--- The allies among a circle's people, by first name.
-local function AlliesIn(people)
-    local out, seen = {}, {}
-    for _, m in ipairs(people) do
-        local p = not m.mine and ns.Allies and ns.Allies.Player(Fights.Norm(m.name))
-        if p and not seen[p] then seen[p] = true out[#out + 1] = First(ns.Allies.NameOf(p) or m.name) end
-    end
-    return out
-end
-
-local function WeekPage(it)
-    local w, v = it.week, it.view
-    local foe, mine = ns.faction.foe, Grudge.MySide()
-    local prose = Best(w.best)
-    if v == FL.GUILD then
-        local top = w.people[1]
-        prose = nil
-        if top and top.kills > 0 then
-            prose = (top.mine and "You" or First(top.name)) .. " made " .. (top.kills == w.kills and (w.kills == 1 and "the only kill" or "all " .. w.kills .. " kills")
-                or top.kills .. " of the " .. w.kills .. " kills") .. "."
-        end
-        local also = AlliesIn(w.people)
-        if #also > 0 then
-            prose = (prose and prose .. " " or "") .. Names(also) .. (#also == 1 and " is an ally too." or " are allies too.")
-        end
-    end
-    local quiet = w.kills + w.deaths == 0
-    return { geo = "total", title = "This Week", who = Cap(it.sub), kick = MonthDay(time() - WEEK) .. " to " .. MonthDay(time()), side = mine,
-        mugs = v == FL.ALLIES, left = { name = FL.VIEWS[v], n = w.kills }, right = { name = tostring(foe), n = w.deaths, lost = true },
-        lead = w.deaths - w.kills, cap = quiet and "A quiet week" or Lead(w.kills, w.deaths) .. DOT .. w.kills .. DASH .. w.deaths,
-        prose = prose or "No kills this week.", logHead = "Latest fights", rows = FightLines(w.rows), none = "Nobody has fought yet." }
 end
 
 local function Sum(week, keep)
@@ -389,10 +340,6 @@ local function Sum(week, keep)
     for _, m in ipairs(week.people) do if keep(m) then n = n + m.kills end end
     return n
 end
-
----------------------------------------------------------------------------
--- Allies
----------------------------------------------------------------------------
 
 local function CharsOf(p, week)
     local list = {}
@@ -404,67 +351,82 @@ local function CharsOf(p, week)
     end
     table.sort(list, function(a, b)
         if a.on ~= b.on then return a.on end
-        if a.kills ~= b.kills then return a.kills > b.kills end
         if a.at ~= b.at then return a.at > b.at end
+        if a.kills ~= b.kills then return a.kills > b.kills end
         return tostring(a.n) < tostring(b.n)
     end)
     return list
 end
 
-local function Heard(c)
-    return c.on and "online now" or c.at > 0 and "last heard from " .. AgoWords(c.at) or "no word yet"
+-- How long someone has been gone: the guild roster's word, else the last
+-- that was heard of them.
+local function Away(name, at)
+    local h = ns.Roster and ns.Roster.HoursAway(name)
+    if h then return h < 1 and "last on within the hour" or "last on " .. AgoWords(time() - h * 3600) end
+    return (at or 0) > 0 and "last on " .. AgoWords(at) or nil
 end
 
-local function AllyRow(p, c, head, chars)
-    return { full = "ally:" .. c.key, kind = "ally", ally = p, char = c, chars = chars, head = head, name = Shown(c.n), who = c.n,
-        class = c.k, lv = c.l > 0 and c.l or nil, crest = Grudge.MySide(), sub = p.hide and "hidden from your pages" or Heard(c),
-        green = c.on and not p.hide, n = c.kills }
+-- One friend's row. on: online now; at: when they were last heard of.
+local function FriendRow(key, name, class, lv, on, at, kills)
+    local zone = on and ns.Allies and ns.Allies.ZoneOf(name)
+    return { full = key, friend = true, name = Shown(name), who = name, class = class, lv = lv and lv > 0 and lv or nil,
+        on = on or nil, at = at or 0, kills = kills, cls = class and ns.ClassName(class) or nil,
+        sub = on and (zone and (SHORT[zone] or zone) or "online now") or Away(name, at) or "no word yet",
+        note = kills > 0 and kills .. (kills == 1 and " kill" or " kills") .. " this week" or nil }
 end
 
-local function AlliesRows()
+-- Online first, then whoever was on last.
+local function Nearest(a, b)
+    if (a.hide or false) ~= (b.hide or false) then return not a.hide end
+    if (a.on or false) ~= (b.on or false) then return a.on or false end
+    if a.at ~= b.at then return a.at > b.at end
+    return a.name < b.name
+end
+
+local function FriendRows()
     local A, week = ns.Allies, Fights.Week("allies")
-    local asks, waits, players, count = {}, {}, {}, 0
+    local asks, waits, allies, mates, seen = {}, {}, {}, {}, {}
     for _, p in ipairs(A and A.List() or {}) do
-        local name = A.NameOf(p) or "Someone"
-        local c = p.chars and p.chars[p.main] or {}
+        for k in pairs(p.chars or {}) do seen[k] = p.st == "ok" or nil end
         if p.st == "req" or p.st == "asked" then
-            local req = p.st == "req"
+            local req, name, c = p.st == "req", A.NameOf(p) or "Someone", p.chars and p.chars[p.main] or {}
             local list = req and asks or waits
             list[#list + 1] = { full = "ally:" .. tostring(p.main), kind = "asking", ally = p, head = req and "Wants to be your ally" or "Asked, no answer yet",
-                name = Shown(name), who = name, class = c.k, lv = c.l, crest = Grudge.MySide(), ask = req or nil,
+                name = Shown(name), who = name, class = c.k, lv = c.l and c.l > 0 and c.l or nil, crest = Grudge.MySide(), ask = req or nil,
                 sub = req and AgoWords(p.at or time()) or "asked " .. AgoWords(p.at or time()) }
         else
-            local e = { p = p, name = name, chars = CharsOf(p, week), kills = 0 }
-            for _, x in ipairs(e.chars) do e.kills, e.on = e.kills + x.kills, e.on or x.on end
-            count = count + #e.chars
-            players[#players + 1] = e
+            -- one row a person: the character they're on, or were on last
+            local chars, kills = CharsOf(p, week), 0
+            for _, c in ipairs(chars) do kills = kills + c.kills end
+            local c = chars[1]
+            if c then
+                local it = FriendRow("ally:" .. tostring(p.main), c.n, c.k, c.l, c.on, c.at, kills)
+                it.kind, it.head, it.ally, it.char, it.chars = "ally", "Allies", p, c, chars
+                if p.hide then it.hide, it.on, it.note, it.sub = true, nil, nil, "hidden from your pages" end
+                allies[#allies + 1] = it
+            end
         end
     end
-    table.sort(players, function(a, b)
-        if (a.p.hide or false) ~= (b.p.hide or false) then return not a.p.hide end
-        if (a.on or false) ~= (b.on or false) then return a.on end
-        if a.kills ~= b.kills then return a.kills > b.kills end
-        return a.name < b.name
-    end)
-    local out, names = {}, {}
-    for _, it in ipairs(asks) do out[#out + 1] = it end
-    for _, e in ipairs(players) do if not e.p.hide then names[#names + 1] = First(e.name) end end
-    if #names > 0 then out[#out + 1] = Together(FL.ALLIES, week, "All allies", Names(names, "you"), "mugs") end
-    for _, e in ipairs(players) do
-        local state = e.p.hide and "hidden" or e.on and "online now" or "away"
-        if cfg and cfg.allyOne then
-            local main = e.chars[1]
-            for _, c in ipairs(e.chars) do if c.key == e.p.main then main = c end end
-            local it = AllyRow(e.p, main, Cap(state), e.chars)
-            it.n, it.green = e.kills, e.on and not e.p.hide
-            if not e.p.hide then it.sub = (e.on and "online now" or Heard(e.chars[1])) .. (#e.chars > 1 and " \194\183 " .. #e.chars .. " characters" or "") end
+    for _, m in ipairs(Fights.Week("guild").people) do
+        local k = Fights.Norm(m.name)
+        if not m.mine and not seen[k] then
+            local class, lv = Known(m.name, m.class, m.level)
+            local it = FriendRow("who:" .. k, m.name, class, lv, ns.Roster ~= nil and ns.Roster.Online(m.name) == true, m.last, m.kills)
+            it.kind, it.head, it.person = "person", "Guild", m
+            mates[#mates + 1] = it
+        end
+    end
+    table.sort(allies, Nearest)
+    table.sort(mates, Nearest)
+    local out, on = {}, 0
+    for _, l in ipairs({ asks, allies, waits, mates }) do
+        for _, it in ipairs(l) do
             out[#out + 1] = it
-        else
-            for _, c in ipairs(e.chars) do out[#out + 1] = AllyRow(e.p, c, First(e.name) .. ", " .. state, e.chars) end
+            if it.on then on = on + 1 end
         end
     end
-    for _, it in ipairs(waits) do out[#out + 1] = it end
-    local k = #players == 0 and "No allies yet" or Cap(Many(#players, "ally", "allies")) .. DOT .. Many(count, "character")
+    local n = #allies + #mates
+    local k = n == 0 and "No friends yet" or on == 0 and Cap(Many(n, "friend")) .. ", all away" or Cap(Num(on)) .. " online" .. DOT .. Num(n - on) .. " away"
     if #asks > 0 then k = Cap(Many(#asks, "request")) .. DOT .. k:sub(1, 1):lower() .. k:sub(2) end
     return out, k
 end
@@ -488,7 +450,7 @@ local function AllyPage(it)
     local main = p.chars[p.main]
     local mainName = Shown(ns.Allies.NameOf(p) or c.n)
     local others = #it.chars - 1
-    local more = c.key == p.main and (others > 0 and Many(others, "other character") or nil) or First(mainName) .. "'s other character"
+    local more = others > 0 and Many(others, "other character") or nil
     local theirs = 0
     for _, x in ipairs(it.chars) do theirs = theirs + x.kills end
     local rows = {}
@@ -507,8 +469,13 @@ local function AllyPage(it)
         end
     end
     local prose = {}
-    if top then prose[1] = "Busiest in " .. Zone(top) .. " this week." end
-    for _, e in ipairs(t.ev) do
+    if others > 0 then
+        local also = {}
+        for _, x in ipairs(it.chars) do if x.key ~= c.key then also[#also + 1] = First(x.n) end end
+        prose[1] = "Also plays " .. Names(also) .. "."
+    end
+    if top then prose[#prose + 1] = "Busiest in " .. Zone(top) .. " this week." end
+    for _, e in ipairs(others == 0 and t.ev or {}) do
         if e.k == "dg" then prose[#prose + 1] = "Your last dungeon together was " .. MonthDay(e.t) .. "." break end
     end
     if #prose == 0 then
@@ -539,49 +506,21 @@ local function AskingPage(it)
         rows = {} }
 end
 
----------------------------------------------------------------------------
--- Guild and Everyone
----------------------------------------------------------------------------
-
-local function PeopleRows(v)
-    local week = Fights.Week(CIRCLE[v])
-    local out = {}
-    local guild = GetGuildInfo and GetGuildInfo("player")
-    if type(guild) ~= "string" or guild == "" then guild = nil end
-    if #week.people == 0 then return out, "Nobody shares their war yet" end
-    out[1] = Together(v, week, v == FL.GUILD and "The whole guild" or "Everyone", v == FL.GUILD and (guild or "Your guild") or "your guild and your allies", "crest")
-    local me = Fights.Norm(Shown(ns.myFull or myName or ""))
-    for pass = 1, 2 do
-        for _, m in ipairs(week.people) do
-            if m.week == (pass == 1) then
-                local k = Fights.Norm(m.name)
-                local p = not m.mine and ns.Allies and ns.Allies.Player(k)
-                local class, lv = Known(m.name, m.class, m.level)
-                local mine = m.mine and ((k == me or k == Fights.Norm(myName)) and "you" or "your other character")
-                out[#out + 1] = { full = "who:" .. k, kind = "person", view = v, person = m, head = pass == 1 and "Fought this week" or "Quiet this week",
-                    name = Shown(m.name), who = m.name, class = class, lv = lv, crest = Grudge.MySide(),
-                    sub = mine or (m.last and "last fight " .. MonthDay(m.last) or "no fights yet") .. (p and v == FL.ALL and " \194\183 ally" or ""), n = m.kills }
-            end
-        end
-    end
-    return out, Cap(Num(#week.people)) .. (#week.people == 1 and " shares" or " share") .. " their war"
-end
-
 local function PersonPage(it)
     local m = it.person
     local who = (it.lv and "Level " .. it.lv .. " " or "") .. (it.class and ns.ClassName(it.class) or "Class unknown")
-    local p = not m.mine and ns.Allies and ns.Allies.Player(Fights.Norm(m.name))
-    if m.mine then who = who .. DOT .. it.sub elseif p then who = who .. DOT .. "your ally" end
+    local p = ns.Allies and ns.Allies.Player(Fights.Norm(m.name))
+    if p then who = who .. DOT .. "your ally" end
     local best
     for _, f in ipairs(m.rows) do if f.kills > 0 and (not best or f.kills > best.kills or f.kills == best.kills and f.deaths < best.deaths) then best = f end end
     local prose = m.week and best and "Best fight: " .. Score(best.kills, best.deaths) .. " in " .. Zone(best.z) .. ", on " .. MonthDay(best.t) .. "."
         or m.last and "Last fight: " .. MonthDay(m.last) .. (m.rows[1] and " in " .. Zone(m.rows[1].z) or "") .. "."
         or "No fights of theirs have reached you yet."
-    local rows = FightLines(m.rows, true)
+    local rows = FightLines(m.rows)
     return { geo = "total", title = it.name, class = it.class, who = who, kick = MonthDay(time() - WEEK) .. " to " .. MonthDay(time()), side = Grudge.MySide(),
         left = { name = it.name, class = it.class, key = m.name, n = m.kills }, right = { name = tostring(ns.faction.foe), n = m.deaths, lost = true },
         lead = m.deaths - m.kills, cap = m.kills + m.deaths == 0 and "A quiet week" or Lead(m.kills, m.deaths) .. DOT .. m.kills .. DASH .. m.deaths,
-        prose = prose, logHead = "Latest fights", rows = rows, none = "No fights yet." }
+        prose = prose, logHead = "Latest fights", rows = rows, none = "No fights yet.", whisper = m.name }
 end
 
 ---------------------------------------------------------------------------
@@ -591,14 +530,12 @@ end
 -- A view's rows and the words under its heading.
 function FL.Rows(v, preview)
     if v == FL.FOES then return FoesRows(preview) end
-    if v == FL.ALLIES then return AlliesRows() end
-    return PeopleRows(v)
+    return FriendRows()
 end
 
--- Can a view say anything? Foes and Allies always can.
-function FL.Open(v)
-    if not CIRCLE[v] or v == FL.ALLIES then return true end
-    return #(ns.Log and ns.Log.Circles and ns.Log.Circles(CIRCLE[v]) or {}) > 0
+-- The view the tab opens on: Friends, or Foes while there is nobody to list.
+function FL.Opening()
+    return #FriendRows() > 0 and FL.FRIENDS or FL.FOES
 end
 
 -- The row a view opens on: a request, else the week's biggest fight, else the first.
@@ -608,7 +545,7 @@ function FL.Start(rows)
     return 1
 end
 
-local PAGE = { fight = FightPage, mark = MarkPage, week = WeekPage, ally = AllyPage, asking = AskingPage, person = PersonPage }
+local PAGE = { fight = FightPage, mark = MarkPage, ally = AllyPage, asking = AskingPage, person = PersonPage }
 function FL.Page(item) return PAGE[item.kind](item) end
 
 ---------------------------------------------------------------------------

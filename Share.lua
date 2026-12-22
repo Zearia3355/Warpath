@@ -180,7 +180,7 @@ end
 ---------------------------------------------------------------------------
 local HOLD_FOR, HOLD_MAX = 60, 100
 local held = {}
-Roster.set, Roster.online, Roster.names, Roster.loaded, Roster.asked = {}, {}, {}, false, -1000
+Roster.set, Roster.online, Roster.names, Roster.info, Roster.loaded, Roster.asked = {}, {}, {}, {}, false, -1000
 
 local function NameKey(s)
     if type(s) ~= "string" or Secret(s) then return "" end
@@ -212,6 +212,19 @@ end
 -- False only when the roster says this guildmate is offline.
 function Roster.Online(name)
     return Roster.online[NameKey(name)]
+end
+
+-- A guildmate's { zone, level, class } as the roster has them, or nil.
+function Roster.Info(name)
+    return Roster.info[NameKey(name)]
+end
+-- Hours since a guildmate was last on (0: within the hour), or nil.
+function Roster.HoursAway(name)
+    local e = Roster.info[NameKey(name)]
+    if not (e and GetGuildRosterLastOnline) then return nil end
+    local ok, y, m, d, h = pcall(GetGuildRosterLastOnline, e.i)
+    if not ok or type(h) ~= "number" or Secret(h) then return nil end
+    return (((y or 0) * 12 + (m or 0)) * 30.5 + (d or 0)) * 24 + h
 end
 
 -- "ok", "hold" (the roster hasn't loaded) or "drop" (a stranger's whisper).
@@ -264,18 +277,21 @@ function Roster.Refresh()
     if not (IsInGuild and IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo) then return end
     local ok, n = pcall(GetNumGuildMembers)
     if not ok or type(n) ~= "number" or Secret(n) or n <= 0 then return end
-    local set, online, names = {}, {}, {}
+    local set, online, names, info = {}, {}, {}, {}
     for i = 1, n do
-        local ok2, name, _, _, _, _, _, _, _, on = pcall(GetGuildRosterInfo, i)
+        local ok2, name, _, _, lv, _, zone, _, _, on, _, class = pcall(GetGuildRosterInfo, i)
         if ok2 and type(name) == "string" and not Secret(name) then
             local k = NameKey(name)
             if k ~= "" then
                 set[k], names[k] = true, (name:gsub("%-$", ""))
                 if not Secret(on) then online[k] = on and true or false end
+                info[k] = { i = i, zone = type(zone) == "string" and not Secret(zone) and zone ~= "" and zone or nil,
+                    level = type(lv) == "number" and not Secret(lv) and lv > 0 and lv or nil,
+                    class = type(class) == "string" and not Secret(class) and class or nil }
             end
         end
     end
-    Roster.set, Roster.online, Roster.names, Roster.loaded = set, online, names, true
+    Roster.set, Roster.online, Roster.names, Roster.info, Roster.loaded = set, online, names, info, true
     if #held > 0 then ReleaseHeld() end
     if ns.Mugs and ns.Mugs.OnRoster then pcall(ns.Mugs.OnRoster) end
     -- whatever waits for a guildmate the roster shows offline goes
