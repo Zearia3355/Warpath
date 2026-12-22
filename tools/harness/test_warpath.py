@@ -3491,6 +3491,9 @@ class BookSafe(unittest.TestCase):
                     if not wow.eval("WarpathChronicle.camp.earlier:IsEnabled()"):
                         break
                     wow.run("local b = WarpathChronicle.camp.earlier b:GetScript('OnClick')(b)")
+                if not preview:
+                    from test_spacing import favorites
+                    yield from favorites(wow)
             else:
                 yield tab
 
@@ -8411,7 +8414,7 @@ class ArtTextures(unittest.TestCase):
     # name: (width, height). Anything else in Art/book is a stray file that would ship.
     BOOK = {"book.tga": (1024, 1024), "book-shadow.tga": (256, 256),
             "sheet-shadow.tga": (64, 64), "map-mask.tga": (128, 128),
-            "chrome.tga": (512, 512), "print.tga": (1024, 512), "dress.tga": (1024, 1024),
+            "chrome.tga": (512, 512), "print.tga": (1024, 512), "dress.tga": (1024, 1024), "bookmark.tga": (256, 256),
             # 3.9.0, the page etching (tools/art/etch.py, Etch.lua)
             "etch.tga": (1024, 1024), "etch-run.tga": (1024, 1024), "etch-hole.tga": (128, 128),
             **{"etch-fade-%s.tga" % k: (32, 32) for k in ("t", "b", "l", "r", "tl", "tr", "bl", "br")},
@@ -10907,6 +10910,19 @@ class Battlegrounds(unittest.TestCase):
         ms = wow.eval("ns.Battle.Store().matches")
         has = [ms[i].tl is not None for i in range(1, len(ms) + 1)]
         self.assertEqual(has, [False, True, True, True, True, True])
+
+    def test_a_favorite_campaigns_matches_keep_their_timelines(self):
+        """3.10.5: what a favorite's page and replay read is spared (Campaign.FavoriteAt)."""
+        wow = self.boot()
+        self.match(wow)
+        wow.run("""local m = ns.Battle.Store().matches[1]
+            table.insert(ns.db.campaigns, 1, { id = 1, start = m.at - 60, stop = m.at + 60, fav = 1, kills = 1, deaths = 0, zones = {} })""")
+        for _ in range(6):
+            self.match(wow)
+        ms = wow.eval("ns.Battle.Store().matches")
+        has = [ms[i].tl is not None for i in range(1, len(ms) + 1)]
+        self.assertEqual(has[0], True)
+        self.assertEqual(has[-6:], [False, True, True, True, True, True])
 
     # -- the replay itself (BattleReplay.lua, 3.10) ------------------------------
     SAMPLE = """SAMPLE = { bg = "AB", at = 1, side = "Horde", res = "lost", kb = 5, d = 1, hk = 71, dmg = 64724,

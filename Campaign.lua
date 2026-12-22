@@ -63,23 +63,73 @@ function Campaign.Save()
     end
 end
 
+-- The last CAMPAIGN_KEEP campaigns stay, and every favorite beside them.
+-- 3.9.0: a campaign you shared stays, so its link keeps working and its row
+-- on the Shared page with it (at most 20 more than the limit).
+local function Trim()
+    local list, n = db.campaigns, 0
+    for _, c in ipairs(list) do if not c.fav then n = n + 1 end end
+    while n > C.CAMPAIGN_KEEP do
+        local drop
+        for i = #list, 1, -1 do
+            local c = list[i]
+            if not c.fav and not (c.sent and n <= C.CAMPAIGN_KEEP + 20) then drop = i break end
+        end
+        if not drop then break end
+        table.remove(list, drop)
+        n = n - 1
+    end
+end
+
 local function Close(c)
     if not c then return end
     c.played, c.cur = Played(c), 0
-    if not HadFighting(c) then return end
+    if not (c.fav or HadFighting(c)) then return end
     c.lv1 = c.lv1 or Level() -- the level you logged out at: nothing changes offline
     table.insert(db.campaigns, 1, c)
-    -- 3.9.0: a campaign you shared stays, so its link keeps working and its
-    -- row on the Shared page with it (at most 20 more than the limit)
-    while #db.campaigns > C.CAMPAIGN_KEEP do
-        local drop = #db.campaigns
-        if #db.campaigns <= C.CAMPAIGN_KEEP + 20 then
-            while drop > 0 and db.campaigns[drop].sent do drop = drop - 1 end
-        end
-        if drop == 0 then break end
-        table.remove(db.campaigns, drop)
-    end
+    Trim()
     return true
+end
+
+---------------------------------------------------------------------------
+-- Favorites (3.10.5): c.fav is when you bookmarked it. A favorite is kept
+-- until you take it off, with what the book and the replay read for it:
+-- its deeds (Deeds.lua), its dungeon runs' details (c.runlog) and its
+-- matches (Battle.lua) are spared when those lists are cut to length.
+---------------------------------------------------------------------------
+
+-- The favorite that was running at time t, or nil.
+function Campaign.FavoriteAt(t)
+    if not (db and t) then return end
+    local o = db.campaign
+    if o and o.fav and t >= (o.start or 0) then return o end
+    for _, c in ipairs(db.campaigns or {}) do
+        if c.fav and t >= (c.start or 0) and t <= (c.stop or 0) then return c end
+    end
+end
+
+-- Newest first.
+function Campaign.Favorites()
+    local out = {}
+    if db.campaign and db.campaign.fav then out[1] = db.campaign end
+    for _, c in ipairs(db.campaigns) do if c.fav then out[#out + 1] = c end end
+    return out
+end
+
+function Campaign.SetFavorite(c, on)
+    if c and not c.sample then c.fav = on and time() or nil end
+end
+
+-- Would this favorite, once off the list, be let go when the next campaign
+-- is filed (it's older than the ones kept anyway)?
+function Campaign.Slips(c)
+    if not c or c.sent or c == db.campaign then return false end
+    local newer = 0
+    for _, o in ipairs(db.campaigns) do
+        if o == c then break end
+        if not o.fav then newer = newer + 1 end
+    end
+    return newer >= C.CAMPAIGN_KEEP - 1
 end
 
 -- At login and /reload: back within two hours continues the campaign.
@@ -358,7 +408,7 @@ end
 function Campaign.List()
     Campaign.Save()
     local list = {}
-    if db.campaign and (HadFighting(db.campaign) or #db.campaigns == 0) then list[1] = db.campaign end
+    if db.campaign and (db.campaign.fav or HadFighting(db.campaign) or #db.campaigns == 0) then list[1] = db.campaign end
     for _, c in ipairs(db.campaigns) do list[#list + 1] = c end
     return list
 end

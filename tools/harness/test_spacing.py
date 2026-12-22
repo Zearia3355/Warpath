@@ -491,6 +491,8 @@ def _views(wow, preview):
                 if not wow.eval("WarpathChronicle.camp.earlier:IsEnabled()"):
                     break
                 wow.run("local b = WarpathChronicle.camp.earlier b:GetScript('OnClick')(b)")
+            if not preview:
+                yield from favorites(wow)
         elif tab == "battlegrounds":
             # every spread (the Record, then each battleground's: 3.10's
             # Arathi summary plate, charts and laurels), not only the first
@@ -529,6 +531,21 @@ def _views(wow, preview):
             wow.run("local s = ns.ChronDungeons.state s.hall, s.tab = 'dungeons', 'glance' ns.ChronDungeons.Topic('runs') ns.ChronDungeons.Open(nil)")
         else:
             yield tab
+
+
+def favorites(wow):
+    """Favorites (3.10.5): the empty tab, the ribbon dropped down a page, and the tab with every
+    campaign on it (each kind of row, the longest titles), its first and last one chosen."""
+    wow.run("ns.Chron.view.campMode = 'fav' ns.Chron.Render()")
+    yield "campaigns favorites empty"
+    wow.run("ns.Chron.view.campMode = nil for _, c in ipairs(ns.Campaign.List()) do ns.Campaign.SetFavorite(c, true) end ns.Chron.Render()")
+    yield "campaigns bookmarked"
+    wow.run("ns.Chron.view.campMode = 'fav' ns.Chron.Render()")
+    yield "campaigns favorites"
+    wow.run("local l = ns.Campaign.Favorites() ns.ChronShared.Click({ kind = 'fav', c = l[#l] })")
+    yield "campaigns favorites last"
+    wow.run("for _, c in ipairs(ns.Campaign.Favorites()) do ns.Campaign.SetFavorite(c, false) end "
+            "ns.Chron.view.campMode = nil ns.Chron.Render()")
 
 
 DG_SAMPLE = r"""local me = ns.myFull or ns.myName
@@ -646,10 +663,10 @@ end, "l")"""
 # function heads). Lower a count when your sample data draws more; never
 # raise one: draw the new line instead. 2026-12-20 (spacing keeper): first count.
 BLIND = {
-    "ChronAllies.lua": 2, "ChronBattle.lua": 10, "ChronBattleAB.lua": 13, "ChronCampaigns.lua": 10,
+    "ChronAllies.lua": 2, "ChronBattle.lua": 10, "ChronBattleAB.lua": 13, "ChronCampaigns.lua": 9,
     "ChronDungeonPage.lua": 7, "ChronDungeons.lua": 8, "ChronGrudges.lua": 5, "ChronLedger.lua": 5,
     "ChronLedgerClasses.lua": 14, "ChronLedgerContents.lua": 1, "ChronLedgerHours.lua": 9, "ChronLedgerLands.lua": 8,
-    "ChronLedgerTally.lua": 6, "ChronLedgerTravels.lua": 25, "ChronLedgerWilds.lua": 22, "ChronShared.lua": 27,
+    "ChronLedgerTally.lua": 6, "ChronLedgerTravels.lua": 25, "ChronLedgerWilds.lua": 22, "ChronShared.lua": 16,
     "ChronWarpath.lua": 10, "Chronicle.lua": 1,
 }
 

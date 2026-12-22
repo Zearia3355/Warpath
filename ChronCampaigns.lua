@@ -114,11 +114,12 @@ local function QuietReckoning(camp)
         and not (pve and ((pve.mobs or 0) + (pve.runs or 0) + (pve.quests or 0) + (pve.gold or 0)) > 0)
 end
 
--- The newest always shows, so the book never opens on nothing.
+-- The newest always shows, so the book never opens on nothing; a favorite
+-- always shows too.
 local function Filter(all, showQuiet)
     local out, hidden = {}, 0
     for i, c in ipairs(all) do
-        if i == 1 or showQuiet or not Quiet(c) then out[#out + 1] = c else hidden = hidden + 1 end
+        if i == 1 or showQuiet or c.fav or not Quiet(c) then out[#out + 1] = c else hidden = hidden + 1 end
     end
     return out, hidden
 end
@@ -132,7 +133,7 @@ local function Load(preview, keep)
     view.all = all
     keep = keep and view.list and view.list[view.page]
     local quietN = 0
-    for i = 2, #all do if Quiet(all[i]) then quietN = quietN + 1 end end
+    for i = 2, #all do if not all[i].fav and Quiet(all[i]) then quietN = quietN + 1 end end
     view.quietN = quietN
     view.list = Filter(all, preview or (cfg and cfg.chronQuiet))
     view.page = 1
@@ -166,7 +167,117 @@ local function Turn(delta)
     Chron.Render()
 end
 
+---------------------------------------------------------------------------
+-- The bookmark (3.10.5; Joe approved the preview, 2026-12-22): a silk
+-- ribbon over the left page's top edge, by the spine. A plain end shows on
+-- a campaign that isn't a favorite; the mouse turns it red and draws it
+-- down a little; a click drops it down the page, with its gilt star.
+-- Art/book/bookmark.tga (tools/art/bookmark.py), at twice the canvas size:
+-- cells of 32 x 112 canvas px, red with the star, plain linen, red.
+---------------------------------------------------------------------------
+local MARK = { x = 503, y = 71, w = 32, h = 112, silk = { 5, 25 }, tail = 96, sheet = 128,
+    off = 30, hover = 40, on = 92, pull = 4, drop = 0.14 }
+Page.MARK = MARK
+
+-- A length of ribbon: the cloth slides over the page's edge, so its foot
+-- shows and the rest of it is behind the page.
+local function Cloth(t, cell, len, a)
+    t:SetShown(a > 0)
+    if a <= 0 then return end
+    local m = MARK
+    local cut = m.tail - len
+    t:SetTexCoord(cell * m.w / m.sheet, (cell + 1) * m.w / m.sheet, cut / m.sheet, m.h / m.sheet)
+    Book.Box(t, m.x, m.y, m.x + m.w, m.y + m.h - cut, P.L)
+    t:SetAlpha(a)
+end
+
+-- k: how lit by the mouse. b.len is where a drop or a lift has got to.
+local function DrawMark(k)
+    local b, m = P.mark, MARK
+    local on = P.camp and P.camp.fav
+    local len = b.len or (on and m.on + m.pull * k or m.off + (m.hover - m.off) * k)
+    Cloth(b.star, 0, len, on and 1 or 0)
+    Cloth(b.plain, 1, len, on and 0 or 1)
+    Cloth(b.red, 2, len, on and 0 or k)
+    b.shown = len
+end
+
+local function MarkTip(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if P.camp.fav then
+        GameTooltip:AddLine("One of your favorites")
+        GameTooltip:AddLine("Kept until you take it off. Click to take it off.", 0.8, 0.8, 0.8, true)
+    else
+        GameTooltip:AddLine("Add to your favorites")
+        GameTooltip:AddLine("Lists it under Favorites and keeps it for good. Of the others, Warpath keeps your last "
+            .. C.CAMPAIGN_KEEP .. ".", 0.8, 0.8, 0.8, true)
+    end
+    GameTooltip:Show()
+end
+
+-- On or off the list; asks first when taking it off means losing it soon.
+function Page.Favorite(camp, on, done)
+    local function Go()
+        Campaign.SetFavorite(camp, on)
+        Book.Sound("pick")
+        if done then done() else Chron.Render() end
+    end
+    if on or not Campaign.Slips(camp) then Go() return end
+    if StaticPopupDialogs and not StaticPopupDialogs.WARPATH_FAV_REMOVE then
+        StaticPopupDialogs.WARPATH_FAV_REMOVE = {
+            text = "Take %s off your favorites?\nIt's older than the campaigns Warpath keeps, so it will be deleted when your next one ends.",
+            button1 = REMOVE or "Remove", button2 = CANCEL or "Cancel",
+            OnAccept = function(_, go) if go then go() end end,
+            timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+        }
+    end
+    if StaticPopup_Show then
+        local d = StaticPopup_Show("WARPATH_FAV_REMOVE", Campaign.Summary(camp).title)
+        if d then d.data = Go end
+    end
+end
+
+local function MarkClick(b)
+    local camp, from = P.camp, b.shown
+    Page.Favorite(camp, not camp.fav, function()
+        Chron.Render()
+        if P.camp ~= camp then return end
+        local to = b.shown
+        Book.Motion.Run(b.star, MARK.drop, function(p)
+            b.len = p < 1 and from + (to - from) * Book.Motion.Out(p) or nil
+            Book.Hover.Refresh(b)
+        end)
+        if GameTooltip:IsOwned(b) then MarkTip(b) end
+    end)
+end
+
+local function BuildMark(L)
+    local b, m = CreateFrame("Button", nil, L), MARK
+    P.mark = b
+    b.bsoft = true      -- it hangs over the page's edge, by the spine, outside the text's margins
+    for i, k in ipairs({ "plain", "red", "star" }) do
+        b[k] = b:CreateTexture(nil, "ARTWORK", nil, i)
+        b[k]:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\Art\\book\\bookmark")
+        b[k].bart = true
+    end
+    b:SetScript("OnEnter", MarkTip)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    b:SetScript("OnClick", MarkClick)
+    Book.Hover.Attach(b, DrawMark, { kind = "ribbon", sound = true })
+end
+
+-- The ribbon of the campaign on the page: none on a friend's or the sample.
+local function LayMark()
+    local b, m = P.mark, MARK
+    local mine = not view.guest and not view.preview
+    b:SetShown(mine)
+    if not mine then return end
+    Book.Box(b, m.x + m.silk[1] - 2, m.y, m.x + m.silk[2] + 2, m.y + (P.camp.fav and m.on or m.hover) + 2, P.L)
+    Book.Hover.Refresh(b)
+end
+
 local function BuildLeft(L)
+    BuildMark(L)
     P.date = Book.Caps(L, "friz", G.date.px, FADED, { track = G.date.track })
     P.dateRules = { Book.Rule(L, 0, 1, 0, RUBRIC, 0.55), Book.Rule(L, 0, 1, 0, RUBRIC, 0.55) }
     P.title = {}
@@ -289,12 +400,12 @@ local function BuildFooter(L)
     P.foot = ft
     P.earlier = ft:Arrow("prev", function() Turn(1) end)
     P.later = ft:Arrow("next", function() Turn(-1) end)
-    -- 3.9.0: Your campaigns | Shared (Joe's approved round 2 mock) takes
-    -- the control slot; the quiet box stays (Joe), on the right page by
+    -- 3.9.0: Your campaigns | Shared (Joe's approved round 2 mock; Favorites
+    -- between them from 3.10.5) takes the control slot; the quiet box stays (Joe), on the right page by
     -- the spine
     P.switch = ft:Switch(function(i)
         if view.preview then return end
-        view.campMode = i == 2 and "shared" or nil
+        view.campMode = i == 2 and "fav" or i == 3 and "shared" or nil
         view.guest = nil
         Book.Sound("view")
         Chron.Render()
@@ -302,11 +413,17 @@ local function BuildFooter(L)
         nil,
         function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine("Favorite campaigns")
+            GameTooltip:AddLine("The campaigns you bookmarked, kept until you take them off.", 0.8, 0.8, 0.8, true)
+            GameTooltip:Show()
+        end,
+        function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:AddLine("Shared campaigns")
             GameTooltip:AddLine("Campaigns friends sent you, and the ones you shared.", 0.8, 0.8, 0.8, true)
             GameTooltip:Show()
         end,
-    }, 2)
+    }, 3)
     P.quiet = ft:Check(function()
         if view.preview or not cfg then return end
         cfg.chronQuiet = not cfg.chronQuiet or nil
@@ -393,6 +510,8 @@ local function LayHead(camp, w)
     -- middle part (the campaign's kind).
     local g = G.date
     local room = 2 * math.min(G.CX - G.L0, G.LR - G.CX) - 4
+    -- the bookmark hangs beside it on your own campaigns (3.10.5)
+    if not view.guest and not view.preview then room = math.min(room, 2 * (MARK.x + MARK.silk[1] - 5 - G.CX)) end
     local sep, status, day = "  \194\183  ", Status(camp), d.month .. " " .. d.day
     local forms = {
         d.weekday .. ", " .. day .. sep .. d.tag .. status,
@@ -544,7 +663,7 @@ local function LayProse(runs, top, indents, maxLines)
     P.endMark = P.endMark or Book.EndMark(P.L)
     -- concept C (stylist round 2): after a campaign the reader's side won in
     -- blood, the scribe ends on the side's war-cry in rubric capitals
-    P.cry = P.cry or Book.Caps(P.L, "friz", 12, RUBRIC, { track = 1.2 })
+    P.cry = P.cry or Book.Caps(P.CL, "friz", 12, RUBRIC, { track = 1.2 })
     for _, l in ipairs(P.cry.letters) do l:Hide() end
     local cry = P.cryText
     local cw = cry and Book.RunWidth("friz", 12, cry:upper()) + 4 or 0
@@ -1594,8 +1713,9 @@ end
 
 Page.Turn = function(d) Turn(d) end   -- for mocks: page through campaigns
 
+local TABS = { "Your campaigns", "Favorites", "Shared" }
 local function LayFooter()
-    P.switch:Set({ "Your campaigns", "Shared" }, view.campMode == "shared" and 2 or 1, view.preview and 2 or nil)
+    P.switch:Set(TABS, view.guest and view.campMode == "shared" and 3 or 1, view.preview and { [2] = true, [3] = true } or nil)
     if view.guest then
         local list, at = ns.ChronShared.FromSame(view.guest)
         P.foot:Count("from " .. ns.CampShare.Short(view.guest.from) .. " \194\183 " .. at .. " of " .. #list)
@@ -1636,13 +1756,13 @@ end
 ---------------------------------------------------------------------------
 
 local function Render()
-    local shared = view.campMode == "shared" and not view.guest and not view.preview
+    local shared = view.campMode and not view.guest and not view.preview   -- "shared" or "fav": the list spread
     P.CL:SetShown(not shared)
     P.CR:SetShown(not shared)
     if ns.ChronShared then ns.ChronShared.Show(shared) end
     if shared then
         ns.ChronShared.Render()
-        P.switch:Set({ "Your campaigns", "Shared" }, 2)
+        P.switch:Set(TABS, view.campMode == "fav" and 2 or 3)
         P.quiet:Hide()
         P.earlier:Hide()
         P.later:Hide()
@@ -1694,6 +1814,7 @@ local function Render()
             Put(fs, G.RCX, G.reck.head + (i - 1) * 20, "m")
         end
     end
+    LayMark()
     LayFooter()
     P.share:SetText(guest and "Remove" or "Share")
     if view.preview then P.share:Disable() else P.share:Enable() end
@@ -1710,7 +1831,7 @@ Chron.pages.campaigns = {
     Open = function(preview) Load(preview) view.campMode, view.guest = nil, nil end,
     Reset = function() if P then P.folded = {} P.sheet.scroll = 0 end end,
     Refresh = function() Load(false, true) end,
-    -- the top bookmark: the newest campaign (or the Shared list), at its top
+    -- the top bookmark: the newest campaign (or the Favorites or Shared list), at its top
     First = function()
         view.page, view.guest = 1, nil
         if P then P.folded = {} P.sheet.scroll = 0 end

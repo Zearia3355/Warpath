@@ -802,7 +802,8 @@ local function Keep(m)
     for i = #b.matches, 1, -1 do
         if b.matches[i].bg == m.bg then
             n = n + 1
-            if n > Battle.KEEP then table.remove(b.matches, i)
+            if ns.Campaign and ns.Campaign.FavoriteAt(b.matches[i].at) then   -- a favorite campaign keeps its matches
+            elseif n > Battle.KEEP then table.remove(b.matches, i)
             elseif n > Battle.TL_KEEP then b.matches[i].tl = nil end
         end
     end
