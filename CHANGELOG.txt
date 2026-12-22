@@ -30,6 +30,13 @@ Replays
 - A calmer camera in battleground replays. It leans slowly towards the
   next flag instead of swinging from one to the next, and every base
   stays in view.
+- Replaying a campaign from the book is smooth now: its map grows into
+  the replay and shrinks back onto the page. However you leave the
+  replay, the book comes back to the page as you left it.
+
+The book
+- After an update the cover opens in one quick turn, about a second in
+  all. Every other time the book is simply there.
 
 Your saved data: nothing is changed or removed.
 

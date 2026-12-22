@@ -581,7 +581,7 @@ class ChronicleButton(Base):
             return (out and 'lent' or 'home') .. ':' .. pinned
         end)()""")
 
-    def test_the_page_plate_grows_into_the_map_and_the_book_sinks(self):
+    def test_the_page_plate_grows_into_the_map_over_the_book(self):
         # Joe 2026-12-18 (concept A): the printed plate lifts off the page into the replay
         self.show(int(self.w.H.now) - 90000)
         home = self.lent()
@@ -591,18 +591,20 @@ class ChronicleButton(Base):
         state, pinned = self.lent().split(":")
         self.assertEqual(state, "lent")
         self.assertGreater(int(pinned), int(home.split(":")[1]), "the print moves with its frame")
+        self.w.run("ns.Replay.lift.covers = true")
         tick(self.w, 0.3)
-        a = self.w.eval("ns.Chron.book:GetAlpha()")
-        self.assertLess(a, 1, "the book sinks away")
-        self.assertTrue(self.w.eval("ns.Chron.book:IsShown()"))
-        self.assertLess(self.w.eval("ns.Chron.book:GetScale()"), 1)
+        # 3.10.6: the client can't fade a MOD print, so neither the book nor the plate ever fades
+        self.assertTrue(self.w.eval("ns.Chron.book:IsShown()"), "the book lies still until the plate covers it")
+        self.assertEqual(self.w.eval("ns.Chron.book:GetAlpha()"), 1)
+        self.assertEqual(self.w.eval("ns.Chron.book:GetScale()"), 1)
+        self.assertEqual(self.w.eval("ns.ChronCampaigns.Frames().map:GetAlpha()"), 1)
+        tick(self.w, 0.15)
+        self.assertFalse(self.w.eval("ns.Chron.book:IsShown()"), "and goes under it")
         self.assertTrue(self.w.eval("ns.Replay.sepia:IsShown()"), "the map comes in sepia")
         tick(self.w, float(self.w.eval("ns.Replay.LIFT.len")))
-        self.assertTrue(self.w.eval("ns.Replay.lift == nil"), "landed within its 0.85 s")
+        self.assertTrue(self.w.eval("ns.Replay.lift == nil"), "landed in time")
         self.assertEqual(self.lent(), home, "the page has its map frame back, pinned to the page again")
-        self.assertFalse(self.w.eval("ns.Chron.book:IsShown()"))
-        self.assertEqual(self.w.eval("ns.Chron.book:GetAlpha()"), 1)
-        self.assertEqual(self.w.eval("ns.Chron.book:GetScale()"), self.w.eval("ns.Replay.page and 1 or 1"))
+        self.assertEqual(self.w.eval("WarpathReplay:GetAlpha()"), 1)
         self.assertFalse(self.w.eval("ns.Replay.sepia:IsShown()"))
 
     def test_a_click_skips_the_lift(self):
@@ -642,14 +644,75 @@ class ChronicleButton(Base):
         self.assertEqual(self.lent(), home)
         self.assertEqual(self.w.eval("ns.Chron.book:GetAlpha()"), 1)
 
+    def test_the_plate_is_measured_as_the_page_lays_it(self):
+        # 3.10.6: its rect went over in the art's px, so it landed to the upper left of the map window
+        got = self.w.eval("""(function() ns.Chron.Render()
+            local P = ns.ChronCampaigns.Frames()
+            local r, f = P.mapPool.plate.rect, ns.ChronCampaigns.LiftFrom().rect
+            local t = P.map:CreateTexture() ns.Book.Box(t, r[1], r[2], r[3], r[4], P.map)
+            local _, _, _, x, y = t:GetPoint(1)
+            return math.abs(f[1] - x) + math.abs(f[2] + y) + math.abs(f[3] - f[1] - t:GetWidth()) + math.abs(f[4] - f[2] - t:GetHeight()) end)()""")
+        self.assertLess(got, 0.01)
+
+    def leave(self, how):
+        """Watch from the page with a scrolled box, then leave; one frame later."""
+        start = int(self.w.H.now) - 90000
+        self.show(start)
+        self.w.run("local P = ns.ChronCampaigns.Frames() P.sheet.scroll = 7 P.folded.x = true")
+        self.click()
+        tick(self.w, 1)
+        self.assertFalse(self.w.eval("ns.Chron.book:IsShown()"))
+        self.w.run(how)
+        self.w.advance(0.1)
+        tick(self.w, 1)
+        return start
+
+    def test_the_book_comes_back_as_you_left_it_however_you_leave(self):
+        for how in ("ns.Replay.Close()", "WorldMapFrame:Hide()", "ToggleWorldMap()"):
+            with self.subTest(how):
+                start = self.leave(how)
+                self.assertFalse(self.w.eval("ns.Replay.active"))
+                self.assertFalse(self.w.eval("WorldMapFrame:IsShown()"))
+                self.assertTrue(self.w.eval("ns.Chron.book:IsShown()"))
+                self.assertEqual(self.w.eval("ns.Chron.view.list[ns.Chron.view.page].start"), start)
+                self.assertTrue(self.w.eval("ns.ChronCampaigns.Frames().folded.x"), "its folds are kept")
+                self.assertTrue(self.w.eval("WarpathReplay:GetParent() == WorldMapFrame.ScrollContainer"), "the replay's frame is back on the map")
+
+    def test_a_fight_ends_the_replay_and_leaves_the_book_shut(self):
+        self.leave("ns.Replay.Stop()")
+        self.assertFalse(self.w.eval("ns.Chron.book:IsShown()"))
+        self.w.run("WorldMapFrame:Hide()")
+        self.w.advance(0.1)
+        self.assertFalse(self.w.eval("ns.Chron.book:IsShown()"), "nor later, when the map is closed")
+
+    def test_a_click_on_the_way_back_ends_it(self):
+        # it used to leave the replay running for good, on top of the page
+        self.show(int(self.w.H.now) - 90000)
+        self.click()
+        tick(self.w, 1)
+        self.w.run("ns.Replay.Close()")
+        tick(self.w, 0.1)
+        self.w.run("WarpathReplay.__scripts.OnMouseDown(WarpathReplay)")
+        self.assertFalse(self.w.eval("ns.Replay.active"))
+        self.assertTrue(self.w.eval("ns.Chron.book:IsShown()"))
+
+    def test_the_book_closed_on_the_way_back_ends_it(self):
+        self.show(int(self.w.H.now) - 90000)
+        self.click()
+        tick(self.w, 1)
+        self.w.run("ns.Replay.Close()")
+        tick(self.w, 0.1)
+        self.w.run("ns.Chronicle.Hide()")
+        tick(self.w, 0.1)
+        self.assertFalse(self.w.eval("ns.Replay.active"))
+        self.assertFalse(self.w.eval("ns.Chron.book:IsShown()"))
+
     def test_lift_timing(self):
         L = self.w.eval("ns.Replay.LIFT")
         self.assertLessEqual(L["len"], 0.85, "art director: 0.85 s ceiling")
         o = self.w.eval("ns.Replay.LiftAt(0, {0, 0, 10, 10}, {0, 0, 100, 60})")
-        self.assertEqual(o["plate"], 1)
         self.assertEqual(o["map"], 0)
         o = self.w.eval("ns.Replay.LiftAt(ns.Replay.LIFT.len, {0, 0, 10, 10}, {0, 0, 100, 60})")
-        self.assertEqual(o["plate"], 0)
         self.assertEqual(o["sepia"], 0)
         self.assertEqual(o["map"], 1)
         self.assertEqual([o["rect"][i] for i in (1, 2, 3, 4)], [0, 0, 100, 60])

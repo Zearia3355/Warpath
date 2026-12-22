@@ -43,7 +43,8 @@ The Chronicle has a narrator: a scribe of the reader's side who knows them like 
 - One spread per campaign. Other tabs may have several spreads with page arrows.
 - Prose is third person, past tense. No prose on battleground pages.
 - A figure that matters goes on the page. A hover adds the detail behind it, never the headline.
-- **Motion in the book:** the cover opening, the book's fade-in and the mouse-over (8a). No page turns or leaf riffles. The cover holds shut for 1 s, only on your own first open after an install or update.
+- **Motion in the book:** the cover opening and the mouse-over (8a). No page turns or leaf riffles, and no fade: the book is simply there. The cover holds shut for 0.4 s and opens in one 0.55 s turn in perspective, straight onto the page, with no bounce; only on your own first open after an install or update.
+- **Never fade a frame that holds a print.** The game draws MOD art at full strength whatever its alpha, so a fading page leaves its prints standing. Hide it, or fade something over it.
 - Flat navigation: one click, no hanging dropdowns for main actions.
 
 ## 3. Units and geometry
