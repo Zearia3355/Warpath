@@ -537,21 +537,26 @@ end
 ---------------------------------------------------------------------------
 -- From the page into the world (3.10, Joe 2026-12-18, concept A): Replay on
 -- a campaign's page lifts the page's printed map plate off the book; it
--- grows into the map window as the book sinks away, and its sepia drains
--- into the live replay. When the replay finishes, the same cut runs back
--- onto the page. 0.85 s each way; a click skips to the end. The plate is
--- the page's own map frame, lent to the screen for the move.
+-- grows into the map window over the book, and the live replay comes up over
+-- it, its sepia draining. When the replay finishes, the same cut runs back
+-- onto the page. A click skips to the end. The plate is the page's own map
+-- frame, lent to the screen for the move.
+-- 3.10.6 (Joe, 2026-12-22: "weird book pop-off / pop-up behavior"): nothing
+-- printed is ever faded. The client draws a MOD texture whatever its alpha,
+-- so the sinking book and the dissolving plate left their prints dark over
+-- the map until they were hidden. The book lies still until the plate
+-- covers it, and the replay fades over the plate, not the plate over it.
 ---------------------------------------------------------------------------
 
-local LIFT = { len = 0.85, up = 0.15, grow0 = 0.12, grow1 = 0.68, drain0 = 0.42, book = 0.4, map0 = 0.3, map1 = 0.7, rise = 6 }
+local LIFT = { len = 0.6, up = 0.08, grow0 = 0.04, grow1 = 0.42, map0 = 0.36, map1 = 0.56, drain0 = 0.4, rise = 6 }
 R.LIFT = LIFT
 local SEPIA = { 0.85, 0.7, 0.5 }
 R.SEPIA = SEPIA
 
 -- How it looks a seconds in (0 .. LIFT.len), from the plate's rect to the
 -- map window's (screen units, left/bottom/right/top): the window the plate
--- shows through, how much of the plate and the map show, the sepia, the
--- book's alpha and scale. The way back plays the same with a running down.
+-- shows through, how much of the replay shows over it, and the replay's
+-- sepia. The way back plays the same with a running down.
 function R.LiftAt(a, from, to)
     local g = Ease((a - LIFT.grow0) / (LIFT.grow1 - LIFT.grow0))
     local up = Ease(a / LIFT.up) * (1 - g) * LIFT.rise
@@ -559,13 +564,11 @@ function R.LiftAt(a, from, to)
     for i = 1, 4 do rect[i] = Mix(from[i], to[i], g) end
     rect[2], rect[4] = rect[2] + up, rect[4] + up
     local drain = Ease((a - LIFT.drain0) / (LIFT.len - LIFT.drain0))
-    local sink = Ease(a / LIFT.book)
+    local map = Ease((a - LIFT.map0) / (LIFT.map1 - LIFT.map0))
     return {
         rect = rect, grow = g,
-        plate = 1 - drain,                       -- the print dissolves into the map
-        sepia = 1 - drain,                       -- and the map's sepia drains to colour
-        map = Ease((a - LIFT.map0) / (LIFT.map1 - LIFT.map0)),
-        bookA = 1 - sink, bookS = Mix(1, 0.92, sink),
+        map = map,                               -- the replay comes up over the print
+        sepia = map * (1 - drain),               -- in sepia (MOD: its strength is its colour), draining to colour
     }
 end
 
@@ -593,8 +596,6 @@ local function Lay(L, o)
     f:ClearAllPoints()
     local cx, cy = (r[1] + r[3]) / 2, (r[2] + r[4]) / 2
     f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", cx / k - (p[1] + p[3]) / 2, cy / k + (p[2] + p[4]) / 2)
-    f:SetAlpha(o.plate)
-    holder:SetAlpha(o.plate > 0.004 and 1 or 0)
 end
 
 local function Book() return _G.WarpathChronicle end
@@ -602,11 +603,8 @@ local function Book() return _G.WarpathChronicle end
 local function LiftApply(L)
     local o = R.LiftAt(Clamp(L.a, 0, LIFT.len), L.from, L.to)
     Lay(L, o)
-    local b = Book()
-    if b and L.bookShown then
-        b:SetAlpha(o.bookA)
-        b:SetScale(L.bookScale * o.bookS)
-    end
+    -- the way in: the book goes once the plate lies over all of it
+    if L.dir > 0 and L.covers and o.grow >= 1 then ns.Chronicle.Shut() end
     if R.sepia then
         local s = o.sepia
         R.sepia:SetVertexColor(Mix(1, SEPIA[1], s), Mix(1, SEPIA[2], s), Mix(1, SEPIA[3], s), 1)
@@ -614,6 +612,41 @@ local function LiftApply(L)
     end
     if root then root:SetAlpha(o.map) end
     return o
+end
+
+-- The replay's picture off the map window, where it stood (so the window can
+-- close under it on the way back), and onto it again.
+local function Free(on)
+    if not root or (R.free or false) == on then return end
+    local host = Host()
+    if on then
+        local r = ScreenRect(root)
+        if not r then return end
+        local k = root:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        R.free = true
+        root:SetParent(UIParent)
+        root:SetScale(k)
+        root:ClearAllPoints()
+        root:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", r[1] / k, r[2] / k)
+        root:SetSize((r[3] - r[1]) / k, (r[4] - r[2]) / k)
+    else
+        R.free = nil
+        root:SetParent(host)
+        root:SetScale(1)
+        root:ClearAllPoints()
+        root:SetAllPoints(host)
+        root:SetFrameStrata("HIGH")
+        root:SetFrameLevel(R.level)
+    end
+end
+
+-- The replay over the plate for the move (both over the book, which lies
+-- over the map window), and back in its place after.
+local function Above(on)
+    if not root then return end
+    root:SetFrameStrata(on and "FULLSCREEN_DIALOG" or "HIGH")
+    root:SetFrameLevel(R.level)
+    R.curtain:SetShown(on and not R.free)
 end
 
 -- The page lays its map out against the page itself (Book.Box with P.L),
@@ -656,20 +689,22 @@ local function LiftEnd(L, keepBook)
     end
     f:SetParent(L.home)
     f:SetScale(1)
-    f:SetAlpha(1)
     f:ClearAllPoints()
     f:SetAllPoints(L.home)
     if holder then holder:Hide() end
     if R.sepia then R.sepia:Hide() end
-    local b = Book()
-    if b then
-        if not keepBook and b:IsShown() then ns.Chronicle.Hide() end
-        b:SetAlpha(1)
-        b:SetScale(L.bookScale)
-    end
+    if not keepBook then ns.Chronicle.Shut() end
     if R.lift == L then R.lift = nil end
+    Above(false)
+    if root then root:SetAlpha(1) end
 end
-R.LiftEnd = function() LiftEnd(R.lift, R.lift and R.lift.dir < 0) end
+-- A click skips the move, either way.
+R.LiftEnd = function()
+    local L = R.lift
+    if not L then return end
+    LiftEnd(L, L.dir < 0)
+    if L.dir < 0 then R.Back() end
+end
 
 -- src: the page's { frame, home, rect } (ChronCampaigns.LiftFrom). to: the
 -- map window. dir 1 into the world, -1 back onto the page.
@@ -691,11 +726,17 @@ local function LiftBegin(src, to, dir)
     local from = { home[1] + p[1] * k, home[4] - p[4] * k, home[1] + p[3] * k, home[4] - p[2] * k }
     local b = Book()
     local L = { frame = f, home = src.home or f:GetParent(), plate = p, k0 = k, from = from, to = to,
-        dir = dir, a = dir > 0 and 0 or LIFT.len, bookScale = b and b:GetScale() or 1, bookShown = b and b:IsShown() }
+        dir = dir, a = dir > 0 and 0 or LIFT.len }
+    -- a large map window hides the whole book behind the plate; beside a
+    -- small one the book would be left standing, so it goes as the plate lifts
+    local at = b and ScreenRect(b)
+    L.covers = at and to[1] <= at[1] and to[2] <= at[2] and to[3] >= at[3] and to[4] >= at[4]
     L.moved = Rehome(f, { [L.home] = true, [src.page or L.home] = true }, f)
     f:SetParent(holder)
     holder:Show()
     R.lift = L
+    Above(true)
+    if dir > 0 and not L.covers then ns.Chronicle.Shut() end
     LiftApply(L)
     return L
 end
@@ -706,14 +747,13 @@ local function LiftTick(dt)
     L.a = L.a + dt * L.dir
     LiftApply(L)
     if (L.dir > 0 and L.a >= LIFT.len) or (L.dir < 0 and L.a <= 0) then
-        local back = L.dir < 0
-        LiftEnd(L, back)
-        if back then R.Back() end
+        R.LiftEnd()
     end
 end
 
 local function Finish()
     if R.lift then LiftEnd(R.lift, R.lift.dir < 0) end
+    Free(false)
     R.active, R.phase, R.playing = false, "off", false
     ns.replay.active = false
     if root then
@@ -725,9 +765,25 @@ local function Finish()
     if ns.Redraw then ns.Redraw() end
 end
 
--- At once: the map closed, a fight began, the map was changed.
+-- At once: a fight began, the map was changed.
 function R.Stop()
+    R.page = nil
     if R.active then Finish() end
+end
+
+-- The map window closed under it (its X, the map key, Escape). A replay from
+-- a campaign's page goes back to that page however you leave it (3.10.6;
+-- only its own Close did). A frame later: Escape shuts every window it finds
+-- in one go, the book too if it were back already.
+function R.MapHidden()
+    if R.free or not R.active then return end
+    local pg = R.page
+    R.Stop()
+    if not pg then return end
+    C_Timer.After(0, function()
+        if R.active or WorldMapFrame:IsShown() or InCombatLockdown() then return end
+        ns.Chronicle.Back(pg.c, pg.guest)
+    end)
 end
 
 -- Ease to the whole zone, show the real map there, fade.
@@ -867,7 +923,7 @@ local hooked
 local function Hook()
     if hooked then return end
     hooked = true
-    WorldMapFrame:HookScript("OnHide", R.Stop)
+    WorldMapFrame:HookScript("OnHide", R.MapHidden)
     hooksecurefunc(WorldMapFrame, "OnMapChanged", function()
         if R.active and not R.ourChange then R.Stop() end
     end)
@@ -881,6 +937,17 @@ local function Setup()
     local host = Host()
     if not host then return false end
     local L = host:GetFrameLevel() + 3010
+    R.level = L
+    -- under the plate as it grows: not the live map, which would only flash by
+    local cur = CreateFrame("Frame", nil, host)
+    cur:SetAllPoints(host)
+    cur:SetFrameStrata("HIGH")
+    cur:SetFrameLevel(L - 1)
+    cur.bg = cur:CreateTexture(nil, "BACKGROUND")
+    cur.bg:SetAllPoints(cur)
+    cur.bg:SetColorTexture(0.05, 0.04, 0.035, 1)
+    cur:Hide()
+    R.curtain = cur
     root = CreateFrame("Frame", "WarpathReplay", host)
     root:SetAllPoints(host)
     root:SetFrameStrata("HIGH")
@@ -920,7 +987,7 @@ local function Setup()
 end
 
 -- Play pick { src, S, stay } in the map window.
-function R.Play(pick, lift)
+function R.Play(pick, lift, page)
     if not Setup() then return end
     if R.active then Finish() end
     R.src, R.home = pick.src, pick.stay
@@ -940,11 +1007,8 @@ function R.Play(pick, lift)
     root:Show()
     root:SetScript("OnUpdate", Tick)
     if R.button then R.button:Hide() end
-    R.page = nil
-    if lift then
-        local to = ScreenRect(root)
-        if LiftBegin(lift, to, 1) then R.page = { src = lift, c = lift.c, to = to } end
-    end
+    R.page = page
+    if lift and not LiftBegin(lift, ScreenRect(root), 1) then ns.Chronicle.Shut() end
     Tick(root, 0)
 end
 
@@ -1007,8 +1071,9 @@ end
 -- who: a friend's first name, for a campaign they sent (3.9.0), on the end
 -- card. True when it plays.
 -- 3.10 (concept A): the page that asked lends its map plate (R.liftFrom,
--- set by the Replay button) and the book sinks away as it grows, instead of
--- closing at once.
+-- set by the Replay button), which grows over the book into the map window.
+-- Without a plate to lend (or with the effects off) the book just closes. It
+-- comes back to this page either way (R.page).
 function R.PlayCampaign(c, who)
     local lift = R.liftFrom
     R.liftFrom = nil
@@ -1016,7 +1081,8 @@ function R.PlayCampaign(c, who)
     if not pick then Print(why:lower():gsub("^no replay: ", ""):gsub("%.$", "") .. ".") return end
     if who then pick.src.title = ("%s's campaign of %s"):format(who, pick.src.day) end
     if lift and (InCombatLockdown() or not (cfg.replay and cfg.replay.fx ~= false)) then lift = nil end
-    local hide = not lift and ns.Chronicle and ns.Chronicle.Hide
+    local page = ns.Chronicle.Shown() == "campaigns" and { c = c, guest = ns.Chron.view.guest } or nil
+    local hide = not lift and ns.Chronicle.Shut
     if not WorldMapFrame:IsShown() then
         if InCombatLockdown() then Print("open your map first; I can't do that for you in combat.") return end
         if hide then hide() end
@@ -1025,42 +1091,34 @@ function R.PlayCampaign(c, who)
         hide()
     end
     if R.active then Finish() end
-    if lift then lift.c, lift.who = c, who end
-    R.Play(pick, lift)
+    R.Play(pick, lift, page)
     return true
 end
 
--- The way back (concept A): the book opens again on the same campaign,
--- faded down, and its plate shrinks back onto it from the map window.
+-- The way back (concept A): the map window closes first, under the replay's
+-- picture (it used to stand open behind the book and vanish at the end, black
+-- surround and all); the book lies open where it was, on the same campaign as
+-- you left it, and the picture shrinks back into its plate.
 function R.Return()
     local pg = R.page
-    if not (pg and ns.Chronicle and ns.Chronicle.Open) then return false end
-    local Chron = ns.Chron
-    local view = Chron and Chron.view
-    if not view then return false end
-    -- (the opening's own fade-in would fight the sink)
-    ns.Chronicle.Open(false, "campaigns")
-    local book = Book()
-    if not (book and book:IsShown()) then return false end
-    if ns.Book and ns.Book.Motion and ns.Book.Motion.Finish then ns.Book.Motion.Finish("open") end
-    for i, c in ipairs(view.list or {}) do if c == pg.c then view.page = i end end
-    if pg.src.guest then view.guest = pg.src.guest end
-    if Chron.Render then Chron.Render() end
-    local src = ns.ChronCampaigns and ns.ChronCampaigns.LiftFrom and ns.ChronCampaigns.LiftFrom()
-    local to = ScreenRect(root) or pg.to
-    if not (src and LiftBegin(src, to, -1)) then
-        ns.Chronicle.Hide()
-        return false
+    if not pg then return false end
+    Free(true)
+    if WorldMapFrame:IsShown() then HideUIPanel(WorldMapFrame) end
+    ns.Chronicle.Back(pg.c, pg.guest)
+    local fx = cfg.replay and cfg.replay.fx ~= false
+    local src = fx and R.free and ns.ChronCampaigns.LiftFrom()
+    if not (src and LiftBegin(src, ScreenRect(root), -1)) then
+        R.Back()
+        return true
     end
     R.phase, R.a, R.playing = "back", 0, false
     return true
 end
 
--- Back on the page: the replay is over and the map window goes.
+-- Back on the page: the replay is over.
 function R.Back()
     R.page = nil
     Finish()
-    if WorldMapFrame:IsShown() and not InCombatLockdown() then HideUIPanel(WorldMapFrame) end
 end
 
 -- The Replay button, beside the crossed swords on the map.

@@ -210,7 +210,7 @@ local function BuildBook()
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
     tinsert(UISpecialFrames, "WarpathChronicle")
     f:SetScript("OnHide", function()
-        Book.Sound("close")
+        if not Chron.quiet then Book.Sound("close") end
         if gdb then gdb.ribbon = { section = view.section, page = view.page } end
         -- closing is instant: any leaf or fade ends where it would
         if Book.Motion then Book.Motion.FinishAll() end
@@ -450,6 +450,30 @@ function Chronicle.Toggle()
 end
 
 function Chronicle.Hide() if Chron.book then Chron.book:Hide() end end
+
+-- For a campaign's replay (Replay.lua; 3.10.6): the book goes and comes back
+-- without its own sounds (the map window's are heard), and as you left it.
+-- Opening it afresh put the page's folds and scroll back to the start.
+function Chronicle.Shut()
+    Chron.quiet = true
+    Chronicle.Hide()
+    Chron.quiet = nil
+end
+-- c, guest: the campaign the replay came from (guest: a friend's, as sent)
+function Chronicle.Back(c, guest)
+    local book = Chron.book
+    if not book or book:IsShown() then return end
+    if view.section == "campaigns" and view.guest == guest and ns.ChronCampaigns.Frames().camp == c then
+        book:Show()
+        Chron.Try(Book.EtchLay)
+        return
+    end
+    -- something else was opened and closed meanwhile
+    Chronicle.Open(false, "campaigns")
+    for i, x in ipairs(view.list or {}) do if x == c then view.page = i end end
+    view.guest = guest
+    Render()
+end
 
 -- After an update (or a first install): open on the Warpath tab, marking
 -- the releases newer than `since` (nil on a first install: nothing marked).
