@@ -5455,20 +5455,20 @@ class GrudgesPage(unittest.TestCase):
         self.near(self.rec(f"{P}.noteRules[1]")["box"][1], 508, "note's first rule")
         self.near(self.rec(f"{P}.noteRules[2]")["box"][1], 530, "note's second rule")
         self.assertGreater(self.wow.eval(f"{P}.quill.n"), 15, "the quill")
-        self.near(self.rec(f"{P}.enc.letters[1]")["baseline"], 554, "Encounters")
-        # the printed frame can't be shorter than its 9-slice (80 px): 574-654, two lines in its window
-        for got, want, what in zip(sheet_box(self.wow, f"{P}.log"), (590, 574, 996, 654), ("left", "top", "right", "bottom")):
+        self.near(self.rec(f"{P}.enc.caps.letters[1]")["baseline"], 549, "Encounters")
+        # the printed frame can't be shorter than its 9-slice (80 px): 565-654, three lines in its window
+        for got, want, what in zip(sheet_box(self.wow, f"{P}.log"), (590, 565, 996, 654), ("left", "top", "right", "bottom")):
             self.near(got, want, "log frame " + what)
         day = self.rec(f"{P}.lines[1].day")
         self.assertEqual(day["text"], "Today")
-        self.near(day["baseline"], 609, "first line")
+        self.near(day["baseline"], 600, "first line")
         self.near(day["box"][0], 612, "day in the gutter, 22 px inside the frame")
         tm = self.rec(f"{P}.lines[1].time")
         self.near(tm["box"][0], 664, "time x")
-        self.near(self.rec(f"{P}.lines[2].time")["baseline"], 632, "23 px a line")
+        self.near(self.rec(f"{P}.lines[2].time")["baseline"], 623, "23 px a line")
         self.near(self.rec(f"{P}.lines[1].name")["box"][0], 724, "text x")
-        # two lines show, the third is below the window until the log scrolls (3.10: the plate took the room)
-        self.assertEqual(self.wow.eval(f"{P}.log.win[4] - {P}.log.win[2]"), 60, "two 23 px lines and the pad")
+        # three lines show, the rest are below the window until the log scrolls
+        self.assertEqual(self.wow.eval(f"{P}.log.win[4] - {P}.log.win[2]"), 69, "three 23 px lines")
         self.assertGreater(self.wow.eval(f"{P}.log:Range()"), 0, "Wreckless's log scrolls")
         self.scroll_log_to(7)       # the first lines with a place (7 or 9) are below the two in view
         zl = next(i for i in range(1, self.wow.eval(f"#{P}.lines") + 1)
@@ -5527,7 +5527,7 @@ class GrudgesPage(unittest.TestCase):
         rows = self.log()
         self.assertEqual(rows[0][2:], ("Today", False))
         for k, r in enumerate(rows):
-            self.assertEqual(r[1], 609 + 23 * k, f"line {k}: one 23 px slot each")
+            self.assertEqual(r[1], 600 + 23 * k, f"line {k}: one 23 px slot each")
         days = [r for r in rows if r[2]]
         self.assertEqual(len(days), len({r[2] for r in days}), "the day once, on its first line")
         self.assertIn("Nov 26", [d[2] for d in days])
@@ -14640,6 +14640,24 @@ class TopTabsOpenFirstPage(unittest.TestCase):
         self.click("settings")
         self.assertEqual(ev("ns.Settings.Frames().section"), "alerts")
         self.assertIsNone(self.wow.H.errors)
+
+    def test_the_whole_tab_takes_the_click(self):
+        # 3.10.6 (Joe): the open tab is taller than the others, and all of it answers
+        def area(key):
+            t = f"(function() for _, t in ipairs(WarpathChronicle.tabs) do if t.key == '{key}' then return t end end end)()"
+            l, r, top, foot = (float(self.wow.eval(f"(select({i}, {t}:GetHitRectInsets()))")) * 1.2 for i in range(1, 5))
+            on = f"ns.Book.ARTS.tab.on['{key}']"
+            y0, h = self.wow.eval(on + ".at[2]"), self.wow.eval(on + ".h")
+            x0, w = self.wow.eval(f"{t}.x0 + {on}.at[1]"), float(self.wow.eval(f"{t}:GetWidth()")) * 1.2
+            self.assertAlmostEqual(x0 + l, self.wow.eval(t + ".x0"), places=3)
+            self.assertAlmostEqual(x0 + w - r, self.wow.eval(t + ".x1"), places=3)
+            return round(y0 + top, 3), round(y0 + h - foot, 3)
+        keys = [self.wow.eval(f"WarpathChronicle.tabs[{i}].key") for i in range(1, 7)]
+        for open_ in keys:
+            self.click(open_)
+            for key in keys:
+                with self.subTest(open=open_, tab=key):
+                    self.assertEqual(area(key), (6, self.wow.eval("ns.Book.ARTS.book.page[2]")) if key == open_ else (18, 45))
 
     def test_filters_and_go_keep_what_they_remember(self):
         ev, run = self.wow.eval, self.wow.run

@@ -510,7 +510,7 @@ class Page(unittest.TestCase):
             right = box(f"foes[{i}].score")[2]
             self.assertLess(right, 620 + 188 if i % 2 else 995, f"enemy {i}")
         self.assertEqual(self.w.eval(f"{self.P}.foesMore:GetText()"), "and six more")
-        self.assertLess(box("foesMore")[3], box("enc.letters[1]")[1])
+        self.assertLess(box("foesMore")[3], box("enc.caps.letters[1]")[1])
 
     def test_one_enemys_fight_can_mark_them(self):
         w, P = self.w, self.P
@@ -688,6 +688,24 @@ class Page(unittest.TestCase):
         self.assertLessEqual(724 + width(1), right + 1)
         self.assertIn("Shaper's Terrace", pre(1))
         self.assertEqual(pre(2), "Maraudon with ")
+
+    def test_the_together_table_has_room_for_five_rows(self):
+        self.ally()
+        self.view(2)
+        P = self.P
+        self.assertGreaterEqual(self.w.eval(f"{P}.logFoot[1] - {P}.logFoot[2] - {P}.log.win[2]"), 5 * 23)
+        L = f"{P}.logs.ally"
+        self.assertTrue(self.shown(f"{L}.sum"))
+        recs = {r["obj"]["__seq"]: r["box"] for r in self.B.measure_book(self.w, self.typ).records}
+        box = lambda lua: recs[self.w.eval(f"{L}.{lua}.__seq")]
+        self.assertAlmostEqual(box("sum")[2], 983, delta=1.2)
+        self.assertLess(box("sum")[3], self.w.eval(f"{P}.log.rect[2]") - 8, "over the table")
+        # all three, in words too long for the line: in figures
+        self.w.run("ns.Fights.Together = function() return { runs = 12, side = 2, mugs = 14, ev = {} } end ns.Chronicle.Refresh()")
+        self.assertEqual(self.w.eval(f"{L}.sum:GetText()"), "12 dungeons  \u00b7  2 kills  \u00b7  14 mugs")
+        recs = {r["obj"]["__seq"]: r["box"] for r in self.B.measure_book(self.w, self.typ).records}
+        self.assertGreater(box("sum")[0], max(recs[self.w.eval(f"{L}.head.caps.letters[{i}].__seq")][2] for i in range(1, self.w.eval(f"#{L}.head.caps.letters") + 1)
+                                                if self.w.eval(f"{L}.head.caps.letters[{i}].__seq") in recs) + 8)
 
     def test_a_short_lists_card_ends_with_it(self):
         self.ally()
