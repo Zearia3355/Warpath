@@ -22,7 +22,8 @@ ns.ReplayPlaces = P
 -- scene: the painting the door opens on, a part (l, t, r, b, in pixels) of the
 -- client's 512 x 512 Interface\EncounterJournal\UI-EJ-LOREBG-<art>, and the
 -- lights that flicker in it (x, y, how wide, on the same picture)
--- faceless: bosses the client has no portrait of
+-- faces: bosses the client has no portrait of, by the look (creature display
+-- ID) the game can draw one from; false: nobody to draw, so a skull
 P.BY = {
     [289] = { -- Scholomance
         art = "ScholomanceOLD", glow = { 0.49, 0.91, 0.47 }, fx = "soul",
@@ -48,7 +49,7 @@ P.BY = {
             { 4, 672, 200, "Lady Illucia Barov", 671, 100 },
             { 4, 672, 200, "The Ravenian", 673, 322 },
         },
-        faceless = { ["Death Knight Darkreaver"] = true },
+        faces = { ["Death Knight Darkreaver"] = 14591 },
     },
     [189] = { -- Scarlet Monastery: a floor for each wing
         art = "ScarletMonastery", glow = { 1, 0.41, 0.28 }, fx = "bell",
@@ -73,7 +74,7 @@ P.BY = {
                 "High Inquisitor Whitemane", 492, 108 },
             { 4, 490, 215, 565, 203, 572, 172, "High Inquisitor Fairbanks", 555, 167 },
         },
-        faceless = { ["Azshir the Sleepless"] = true, ["Fallen Champion"] = true, ["Ironspine"] = true },
+        faces = { ["Azshir the Sleepless"] = 5534, ["Fallen Champion"] = 5230, ["Ironspine"] = 5231 },
     },
     [389] = { -- Ragefire Chasm
         art = "Ragefire", glow = { 1, 0.5, 0.16 }, fx = "ember",
@@ -103,7 +104,7 @@ P.BY = {
                 "Lord Serpentis", 617, 359, "Verdan the Everliving", 553, 312 },
             { 1, 387, 236, 396, 195, 384, 150, 368, 125, "Mutanus the Devourer", 345, 93 },
         },
-        faceless = { ["Deviate Faerie Dragon"] = true },
+        faces = { ["Deviate Faerie Dragon"] = 1267 },
     },
     [36] = { -- The Deadmines
         art = "TheDeadmines", glow = { 1, 0.8, 0.36 }, fx = { "ember", "dust" },
@@ -120,8 +121,8 @@ P.BY = {
                 607, 325, "Edwin VanCleef", 607, 300, "Captain Greenskin", 580, 240 },
             { 2, 590, 350, 640, 345, "Cookie", 667, 288 },
         },
-        faceless = { ["Rhahk'Zor"] = true, ["Sneed's Shredder"] = true, ["Mr. Smite"] = true, ["Captain Greenskin"] = true,
-            ["Edwin VanCleef"] = true, ["Miner Johnson"] = true },
+        faces = { ["Rhahk'Zor"] = 14403, ["Sneed's Shredder"] = 1269, ["Mr. Smite"] = 2026, ["Captain Greenskin"] = 7113,
+            ["Edwin VanCleef"] = 2029, ["Miner Johnson"] = 556 },
     },
     [33] = { -- Shadowfang Keep
         art = "ShadowfangKeep", glow = { 0.56, 0.78, 1 }, fx = "soul",
@@ -142,8 +143,9 @@ P.BY = {
             { 5, 490, 530, 500, 465, 535, 410, "Wolf Master Nandos", 580, 357 },
             { 6, 410, 555, 455, 595, 505, 590, 525, 530, 560, 420, 598, 325, 615, 290, 672, 215, "Archmage Arugal", 632, 140 },
         },
-        faceless = { ["Rethilgore"] = true, ["Razorclaw the Butcher"] = true, ["Odo the Blindwatcher"] = true,
-            ["Fenrus the Devourer"] = true, ["Wolf Master Nandos"] = true, ["Archmage Arugal"] = true, ["Deathsworn Captain"] = true },
+        faces = { ["Rethilgore"] = 524, ["Razorclaw the Butcher"] = 524, ["Odo the Blindwatcher"] = 522,
+            ["Fenrus the Devourer"] = 2352, ["Wolf Master Nandos"] = 11179, ["Archmage Arugal"] = 2353,
+            ["Deathsworn Captain"] = 3224 },
     },
     [48] = { -- Blackfathom Deeps
         art = "BlackFathomDeeps", glow = { 0.3, 0.9, 1 }, fx = "bubble",
@@ -159,7 +161,7 @@ P.BY = {
             { 2, 410, 480, "Baron Aquanis", 445, 497 },
             { 3, 400, 420, 500, 415, 590, 375, 655, 320, 650, 250, "Old Serra'kis", 590, 204 },
         },
-        faceless = { ["Old Serra'kis"] = true, ["Aku'mai"] = true },
+        faces = { ["Old Serra'kis"] = 1816, ["Aku'mai"] = 2837 },
     },
     [34] = { -- The Stockade
         art = "TheStockade", glow = { 0.62, 0.74, 1 }, fx = "dust",
@@ -172,8 +174,8 @@ P.BY = {
             { 1, 501, 240, 600, 238, 680, 254, 742, 282, "Hamhock", 785, 306, "Bazil Thredd", 862, 348 },
             { 1, 680, 254, "Kam Deepfury", 700, 200 },
         },
-        faceless = { ["Targorr the Dread"] = true, ["Kam Deepfury"] = true, ["Hamhock"] = true, ["Bazil Thredd"] = true,
-            ["Dextren Ward"] = true, ["Bruegal Ironknuckle"] = true },
+        faces = { ["Targorr the Dread"] = 517, ["Kam Deepfury"] = 825, ["Hamhock"] = 3250, ["Bazil Thredd"] = 1621,
+            ["Dextren Ward"] = 2149, ["Bruegal Ironknuckle"] = 2142 },
     },
     [90] = { -- Gnomeregan
         art = "Gnomeregan", glow = { 0.55, 1, 0.8 }, fx = "bolt",
@@ -187,7 +189,7 @@ P.BY = {
             { 4, 675, 550, 612, 595, 560, 525, 512, 548, 440, 475, 300, 440, "Dark Iron Ambassador", 262, 400, 288, 305,
                 "Mekgineer Thermaplugg", 314, 198 },
         },
-        faceless = { ["Dark Iron Ambassador"] = true },
+        faces = { ["Dark Iron Ambassador"] = 6669 },
     },
     [47] = { -- Razorfen Kraul
         art = "RazorfenKraul", glow = { 0.85, 0.8, 0.4 }, fx = "thorn",
@@ -200,7 +202,7 @@ P.BY = {
             { 1, 845, 390, "Aggem Thorncurse", 808, 346 },
             { 1, 130, 378, "Blind Hunter", 88, 324, 92, 262, 160, 258, 195, 235, "Charlga Razorflank", 219, 207 },
         },
-        faceless = { ["Blind Hunter"] = true, ["Earthcaller Halmgar"] = true },
+        faces = { ["Blind Hunter"] = 4735, ["Earthcaller Halmgar"] = 6102 },
     },
     [129] = { -- Razorfen Downs
         art = "RazorfenDowns", glow = { 0.42, 0.7, 1 }, fx = { "thorn", "soul" },
@@ -212,7 +214,7 @@ P.BY = {
             { 1, 720, 265, 735, 305, "Ragglesnout", 665, 340, 590, 320, 530, 290, 440, 278, 365, 318, 335, 380,
                 "Glutton", 347, 446, 430, 508, 520, 440, 520, 360, 455, 310, 392, 345, 390, 415, "Amnennar the Coldbringer", 445, 404 },
         },
-        faceless = { ["Tuten'kash"] = true, ["Ragglesnout"] = true, ["Plaguemaw the Rotting"] = true },
+        faces = { ["Tuten'kash"] = 7845, ["Ragglesnout"] = 11382, ["Plaguemaw the Rotting"] = 6124 },
     },
     [70] = { -- Uldaman
         art = "Uldaman", glow = { 0.72, 1, 0.5 }, fx = { "rune", "dust" },
@@ -244,8 +246,9 @@ P.BY = {
             { 0, 535, 262, "Zerillis", 566, 285 },
             { 0, 535, 262, "Sandarr Dunereaver", 522, 298 },
         },
-        faceless = { ["Antu'sul"] = true, ["Witch Doctor Zum'rah"] = true, ["Shadowpriest Sezz'ziz"] = true, ["Sergeant Bly"] = true,
-            ["Gahz'rilla"] = true, ["Zerillis"] = true, ["Sandarr Dunereaver"] = true, ["Dustwraith"] = true },
+        faces = { ["Antu'sul"] = 7353, ["Witch Doctor Zum'rah"] = 6434, ["Shadowpriest Sezz'ziz"] = 6441,
+            ["Sergeant Bly"] = 6433, ["Gahz'rilla"] = 7271, ["Zerillis"] = 9293, ["Sandarr Dunereaver"] = 9291,
+            ["Dustwraith"] = 9292 },
     },
     [349] = { -- Maraudon
         art = "Maraudon", glow = { 0.75, 1, 0.42 }, fx = "spore",
@@ -263,7 +266,7 @@ P.BY = {
                 380, 370, "Landslide", 413, 328, 450, 372, 415, 420, 425, 470, "Rotgrip", 414, 546, 340, 535,
                 "Princess Theradras", 260, 526 },
         },
-        faceless = { ["Meshlok the Harvester"] = true },
+        faces = { ["Meshlok the Harvester"] = 9014 },
     },
     [109] = { -- Sunken Temple: the trolls stand on the balconies round the pit
         art = "TheTempleOfAtalHakkar", glow = { 0.45, 1, 0.45 }, fx = "soul",
@@ -279,9 +282,9 @@ P.BY = {
             { 1, 590, 345, 650, 400, 710, 435, 765, 425, 764, 350, "Jammal'an the Prophet", 762, 305, "Ogom the Wretched", 762, 262 },
             { 1, 545, 388, 503, 420, 501, 540, "Morphaz", 478, 582, "Hazzas", 535, 582, 590, 585, "Shade of Eranikus", 667, 586 },
         },
-        faceless = { ["Atal'alarion"] = true, ["Weaver"] = true, ["Jammal'an the Prophet"] = true, ["Ogom the Wretched"] = true,
-            ["Morphaz"] = true, ["Hazzas"] = true, ["Gasher"] = true, ["Loro"] = true, ["Zolo"] = true, ["Hukku"] = true,
-            ["Mijan"] = true, ["Zul'Lor"] = true },
+        faces = { ["Atal'alarion"] = 7873, ["Weaver"] = 6375, ["Jammal'an the Prophet"] = 6708, ["Ogom the Wretched"] = 6709,
+            ["Morphaz"] = 7975, ["Hazzas"] = 9584, ["Gasher"] = 6698, ["Loro"] = 6700, ["Zolo"] = 6699, ["Hukku"] = 6702,
+            ["Mijan"] = 6707, ["Zul'Lor"] = 6701 },
     },
     [230] = { -- Blackrock Depths
         art = "BlackrockDepths", glow = { 1, 0.4, 0.14 }, fx = "ember",
@@ -313,8 +316,8 @@ P.BY = {
                 "Magmus", 804, 78, 870, 78, "Emperor Dagran Thaurissan", 898, 79,
                 "Princess Moira Bronzebeard", 928, 79 },
         },
-        faceless = { ["Ring of Law"] = true, ["Bael'Gar"] = true, ["The Seven"] = true, ["Emperor Dagran Thaurissan"] = true,
-            ["Ok'thor the Breaker"] = true, ["Anub'shiah"] = true, ["Panzor the Invincible"] = true, ["Theldren"] = true },
+        faces = { ["Ring of Law"] = false, ["Bael'Gar"] = 12162, ["The Seven"] = 8687, ["Emperor Dagran Thaurissan"] = 8807,
+            ["Ok'thor the Breaker"] = 11538, ["Anub'shiah"] = 3004, ["Panzor the Invincible"] = 8270, ["Theldren"] = 15981 },
     },
     [229] = { -- Blackrock Spire: floor 8 is the Upper Spire's own map of the Rookery
         art = "BlackrockSpire", glow = { 1, 0.3, 0.12 }, fx = { "ember", "dust" },
@@ -341,9 +344,10 @@ P.BY = {
             { 7, 488, 238, 548, 238, 550, 312, 600, 310, "Lord Valthalak", 622, 272, "The Beast", 645, 210 },
             { 7, 550, 312, 463, 306, 402, 312, "General Drakkisath", 350, 334 },
         },
-        faceless = { ["Shadow Hunter Vosh'gajin"] = true, ["Solakar Flamewreath"] = true, ["Goraluk Anvilcrack"] = true,
-            ["Spirestone Butcher"] = true, ["Spirestone Battle Lord"] = true, ["Spirestone Lord Magus"] = true, ["Crystal Fang"] = true,
-            ["Bannok Grimaxe"] = true, ["Ghok Bashguud"] = true, ["Jed Runewatcher"] = true, ["Lord Valthalak"] = true },
+        faces = { ["Shadow Hunter Vosh'gajin"] = 9732, ["Solakar Flamewreath"] = 9581, ["Goraluk Anvilcrack"] = 10222,
+            ["Spirestone Butcher"] = 11574, ["Spirestone Battle Lord"] = 11576, ["Spirestone Lord Magus"] = 11578,
+            ["Crystal Fang"] = 9755, ["Bannok Grimaxe"] = 9668, ["Ghok Bashguud"] = 11809, ["Jed Runewatcher"] = 9686,
+            ["Lord Valthalak"] = 14308 },
     },
     [429] = { -- Dire Maul: a floor or more for each wing
         art = "DireMaul", glow = { 0.78, 0.55, 1 }, fx = "rune",
@@ -369,8 +373,8 @@ P.BY = {
             { 6, 395, 190, 404, 330, 392, 420, 405, 505, 480, 595, 530, 600, 548, 560, "Hydrospawn", 538, 477 },
             { 6, 548, 560, "Zevrim Thornhoof", 578, 495 },
         },
-        faceless = { ["Immol'thar"] = true, ["Guard Mol'dar"] = true, ["Guard Slip'kik"] = true, ["Pusillin"] = true,
-            ["Tsu'zee"] = true, ["Lord Hel'nurath"] = true, ["Cho'Rush the Observer"] = true },
+        faces = { ["Immol'thar"] = 14173, ["Guard Mol'dar"] = 11561, ["Guard Slip'kik"] = 11561, ["Pusillin"] = 7552,
+            ["Tsu'zee"] = 11250, ["Lord Hel'nurath"] = 14556, ["Cho'Rush the Observer"] = 11537 },
     },
     [329] = { -- Stratholme: the live side, then the dead
         art = "Stratholme", glow = { 1, 0.48, 0.22 }, fx = { "ember", "soul" },
@@ -391,9 +395,9 @@ P.BY = {
             { 2, 678, 185, 588, 185 },
             { 2, 555, 145, 510, 130, "Ramstein the Gorger", 453, 134, "Baron Rivendare", 392, 137 },
         },
-        faceless = { ["Cannon Master Willey"] = true, ["Archivist Galford"] = true, ["Nerub'enkan"] = true, ["Baron Rivendare"] = true,
-            ["Postmaster Malown"] = true, ["Skul"] = true, ["Crimson Hammersmith"] = true, ["Malor the Zealous"] = true,
-            ["Ezra Grimm"] = true, ["Stonespine"] = true },
+        faces = { ["Cannon Master Willey"] = 10674, ["Archivist Galford"] = 10544, ["Nerub'enkan"] = 9793,
+            ["Baron Rivendare"] = 10729, ["Postmaster Malown"] = 10669, ["Skul"] = 2606, ["Crimson Hammersmith"] = 10637,
+            ["Malor the Zealous"] = 10458, ["Ezra Grimm"] = 10475, ["Stonespine"] = 7856 },
     },
     [2959] = { -- City of Dalaran: Forever's own, on the client's maps of the city and its sewers
         art = "Dalaran", glow = { 0.8, 0.52, 1 }, fx = { "rune", "bolt" },
@@ -407,8 +411,8 @@ P.BY = {
             { 1, 575, 340, 560, 255, 505, 215, "Mana Elemental", 500, 165, 455, 190, "Unstable Sentinel", 402, 228, 395, 290, 370, 330,
                 "Shade of the Archmage", 240, 308 },
         },
-        faceless = { ["Atrexis the Grave Knight"] = true, ["Arcane Anomaly"] = true, ["Mana Elemental"] = true, ["Unstable Sentinel"] = true,
-            ["Fel Ancient"] = true, ["Shade of the Archmage"] = true },
+        faces = { ["Atrexis the Grave Knight"] = 145787, ["Arcane Anomaly"] = 129891, ["Mana Elemental"] = 129900,
+            ["Unstable Sentinel"] = 129954, ["Fel Ancient"] = 129894, ["Shade of the Archmage"] = 130061 },
     },
 }
 
@@ -503,6 +507,7 @@ function P.Painting(place) return "Interface\\EncounterJournal\\UI-EJ-LOREBG-" .
 
 -- A boss's portrait in the client, or nil.
 function P.Face(place, boss)
-    if place.faceless and place.faceless[boss] then return nil end
+    local look = place.faces and place.faces[boss]
+    if look ~= nil then return look end
     return "Interface\\EncounterJournal\\UI-EJ-BOSS-" .. boss
 end

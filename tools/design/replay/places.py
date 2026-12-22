@@ -50,7 +50,7 @@ def main():
         floors = sorted({n.f for n in pts} | ({place.lead[1]} if place.lead else set()))
         for name in net.room:
             face = P.Face(place, name)
-            if face:
+            if isinstance(face, str):
                 fetch(face)
         fetch(P.Painting(place))
         sheets = []

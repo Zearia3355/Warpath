@@ -582,7 +582,7 @@ ns.ReplayDraw.Load(H.S)
                     end
                 end
                 for b in pairs(ns.ReplayPlaces.Net(place).room) do if not known[b] then bad[#bad + 1] = "unknown: " .. b end end
-                for b in pairs(place.faceless or {}) do if not known[b] then bad[#bad + 1] = "faceless: " .. b end end
+                for b in pairs(place.faces or {}) do if not known[b] then bad[#bad + 1] = "a face for: " .. b end end
             end
             return table.concat(bad, ", ")
         end)()"""), "")
@@ -677,6 +677,28 @@ ns.ReplayDraw.Load(H.S)
         words, faces = self.frame(last - 0.03)
         self.assertNotIn("GANDLING", words + faces.upper())
         self.assertIn("SCHOLOMANCE CLEARED", self.frame(self.lua("H.e.trip.done") + 1)[0])
+
+    def test_a_boss_without_a_portrait_is_drawn_from_their_look(self):
+        self.build(36, "The Deadmines", ["Edwin VanCleef", "Cookie"])
+        self.ready()
+        at = self.lua("H.e.trip.kills[1].a") + 0.3
+        self.assertIn("RaidTargetingIcon_8", self.frame(at)[1])  # a client that can't: the skull
+        self.w.run("""
+H.drawn = {}
+function SetPortraitTextureFromCreatureDisplayID(t, look)
+    H.drawn[#H.drawn + 1] = look
+    t:SetTexture("look:" .. look)
+end
+ns.ReplayInside.V.warmed = nil
+""")
+        self.frame(1)
+        self.assertEqual(self.lua("table.concat(H.drawn, ',')"), "2029")  # loaded while the painting is up
+        for _ in range(3):
+            self.assertIn("look:2029", self.frame(at)[1])
+        self.assertEqual(self.lua("#H.drawn"), 2)  # and not again on every frame
+        faces = self.frame(self.lua("H.e.trip.kills[2].a") + 0.3)[1]
+        self.assertIn("look:2029", faces)
+        self.assertIn("UI-EJ-BOSS-Cookie", faces)
 
     def test_it_folds_away_after_the_run(self):
         self.build(289, "Scholomance", ["Jandice Barov"])

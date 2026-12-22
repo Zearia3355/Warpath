@@ -374,7 +374,7 @@ I.You = You
 -- Frames
 ---------------------------------------------------------------------------
 
-local V = {}
+local V = { warm = {} }
 I.V = V
 
 -- A frame that fills its parent, with everything a floor needs to draw.
@@ -501,6 +501,36 @@ local function Say(c, text, x, y, size, color, a, k)
     H.V.on, H.V.pool = on, pool
 end
 
+-- A creature's face, drawn by the game from its look; false when it can't.
+local function Portrait(t, look)
+    if t.look == look then return true end
+    t.look = nil
+    if not SetPortraitTextureFromCreatureDisplayID or not pcall(SetPortraitTextureFromCreatureDisplayID, t, look) then
+        return false
+    end
+    t.look = look
+    return true
+end
+
+-- The first drawing of a look loads its model, which takes a moment: they're
+-- all drawn once, unseen, while the painting is up.
+local function Warm(p)
+    if V.warmed == p then return end
+    V.warmed = p
+    local n = 0
+    for _, k in ipairs(p.kills) do
+        if type(k.face) == "number" then
+            n = n + 1
+            local t = V.warm[n] or V.root:CreateTexture(nil, "BACKGROUND")
+            V.warm[n] = t
+            t:SetSize(1, 1)
+            t:SetPoint("TOPLEFT", V.root, "TOPLEFT", 0, 0)
+            t:SetAlpha(0)
+            Portrait(t, k.face)
+        end
+    end
+end
+
 -- A boss's portrait in a round gold rim. r: half its width; dead: 0 to 1.
 local function Medal(c, kill, x, y, r, dead, a)
     a = C01(a)
@@ -509,12 +539,19 @@ local function Medal(c, kill, x, y, r, dead, a)
     local lit = 1 - 0.2 * dead
     Put(c.back, ART .. "medal", x, y, s, s, lit, lit, lit, a):SetTexCoord(0, 0.5, 0, 1)
     local t = Take(c.face)
-    t:SetTexture(kill.face or SKULL)
-    if kill.face then
+    local look = type(kill.face) == "number"
+    if look and Portrait(t, kill.face) then
+        t:SetTexCoord(0, 1, 0, 1)
+        Box(t, c.face.f, x, y, s * 0.85, s * 0.85)
+    elseif kill.face and not look then
+        t.look = nil
+        t:SetTexture(kill.face)
         -- the middle of the portrait (128 x 64), its shoulders past the rim
         t:SetTexCoord(0.156, 0.742, 0, 1)
         Box(t, c.face.f, x, y + s * 0.069, s * 1.1, s * 0.9375)
     else
+        t.look = nil
+        t:SetTexture(SKULL)
         t:SetTexCoord(0, 1, 0, 1)
         Box(t, c.face.f, x, y, s * 0.525, s * 0.525)
     end
@@ -917,6 +954,7 @@ end
 function I.Draw(e, v, dx, dy, SH, fx)
     local p = e.trip
     V.root:Show()
+    Warm(p)
     -- the painting opens out of the door, then grows into the map; and at the
     -- end the same, backwards
     local sc, pic = p.place.scene, V.scene
