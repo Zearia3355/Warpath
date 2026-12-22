@@ -260,3 +260,4 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-22 | Those, details: breaks are told from 15 minutes; the crests are the game's tournament banners, with a purple portal where you leave; a jump takes 3.7 s; the clock slows to as little as 0.8x while a line is up, so a replay with many trips runs about a sixth longer; no peace is claimed in one zone's replay; the last hours are never called a campaign | Claude's call |
 | 2026-12-22 | Battleground replays, played in game: "The camera sway is a bit much in BG replays, but it all works otherwise"; the fix waits for the release after 3.10.5 | Joe |
 | 2026-12-22 | That fix: half the lean, one zoom, much slower, so the picture slides about a seventh as far in a whole match and a quarter to a half as far in a campaign | Claude's call |
+| 2026-12-22 | The calmer battleground camera approved from the before and after ("Approved.") | Joe |
