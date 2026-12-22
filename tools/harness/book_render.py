@@ -1038,7 +1038,8 @@ class Painter:
             return
         a = self.tree.alpha(f)
         ss = self.ss
-        tile = self.tile(w, h)
+        # (only a template draws one, and a replay has thousands of frames without)
+        tile = self.tile(w, h) if tpl and stage == "under" else self.tile(1, 1)
         d = ImageDraw.Draw(tile)
         enabled = not f["__disabled"]
         drew = None
