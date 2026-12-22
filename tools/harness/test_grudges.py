@@ -667,6 +667,28 @@ class Page(unittest.TestCase):
         self.assertTrue(self.shown(f"{self.P}.whisper"))
         self.assertFalse(self.shown(f"{self.P}.remove"))
 
+    def test_a_row_too_long_for_its_figure_drops_the_class(self):
+        self.ally()
+        self.w.run("__H.on['Sneedle Mire'] = 'The Hinterlands and Beyond' ns.FoesList.Rows = (function(rows) return function(v) "
+                   "local r, s = rows(v) if v == 2 then r[1].note = '75 kills this week' end return r, s end end)(ns.FoesList.Rows)")
+        self.view(2)
+        self.assertEqual(self.sub(1), "The Hinterlands and Beyond")
+        self.assertIn("\u00b7", self.sub(2))
+
+    def test_a_long_dungeon_name_stays_clear_of_the_bar(self):
+        self.ally()
+        self.w.run("""local page = ns.FoesList.Page
+            ns.FoesList.Page = function(it) local p = page(it) p.rows = {
+                { t = time(), k = "dg", name = "The Shaper's Terrace", full = "Danikalongname Patrik", clear = true },
+                { t = time() - 60, k = "dg", name = "Maraudon", full = "Danika Patrik", clear = true } } return p end""")
+        self.view(2)
+        P, right = self.P, self.w.eval("ns.ChronGrudges.GEOMETRY.log.x1")
+        pre = lambda i: self.w.eval(f"{P}.lines[{i}].pre:GetText()")
+        width = lambda i: self.w.eval(f"({P}.lines[{i}].pre:GetStringWidth() + {P}.lines[{i}].name:GetStringWidth()) * 1.2")
+        self.assertLessEqual(724 + width(1), right + 1)
+        self.assertIn("Shaper's Terrace", pre(1))
+        self.assertEqual(pre(2), "Maraudon with ")
+
     def test_a_short_lists_card_ends_with_it(self):
         self.ally()
         self.view(1)

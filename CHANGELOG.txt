@@ -7,9 +7,10 @@ Warpath changelog
 Friends & Foes
 - The Grudges tab is now Friends & Foes. Two medallions at the top of
   the page switch between them, and it opens on your friends.
-- Friends lists your allies and then your guild: who's online and where,
-  when the others were last on, and their kills this week. Open an ally
-  for the dungeons, kills and mugs you've shared.
+- Friends lists your allies, then the guildmates who share with you:
+  who's online and where, when the others were last on, and their kills
+  this week. Open an ally for the dungeons, kills and mugs you've
+  shared.
 - Foes lists your fights: where, how many of them, the score, who was in
   it and what happened, blow by blow. Older fights are there too.
 - The names you've marked are at the foot of Foes, with their notes and

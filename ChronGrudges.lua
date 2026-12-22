@@ -83,7 +83,7 @@ local G = {
     note = { x0 = 616, x1 = 981, lh = 22, rule = 4, rx = 640, text = 644, px = 17, quill = 24 },
     -- a fight's enemies in two columns: the mark, the name, how it stands with them
     foes = { x = 620, col = 188, y = 463, lh = 18, name = 22, px = 14, room = 126, most = 8 },
-    shared = { y = 531, px = 17 },
+    shared = { y = 534, px = 17 },
     -- per kind of page: the prose's (or note's) first baseline and its lines, the log's heading, its frame's top
     -- (the printed frame is at least its 9-slice's 80 px and ends by 654, inside the page's safe foot)
     geo = { fight = { note = 440, lines = 1, enc = 548, top = 573 }, total = { note = 440, lines = 2, enc = 502, top = 526 },
@@ -1510,13 +1510,21 @@ local function LayLine(l, row)
         l.slew:Set("", x, y, "l", ch, ox, oy)
     end
     local verb, fr = VERB[e.k] or { "", "" }, e.k == "fr"
-    Set(l.pre, e.k == "dg" and tostring(e.name) .. " with " or fr and not e.full and FL.Place(e.z) or verb[1])
+    local whom, pre = e.full, fr and not e.full and FL.Place(e.z) or verb[1]
+    if e.k == "dg" then
+        -- a long dungeon's name gives up its "The", then who it was with, to stay clear of the bar
+        local place, who = tostring(e.name), First(e.full or "")
+        local function Fits() return x + Book.Measure("friz", 16, place .. " with " .. who) <= L.x1 end
+        if not Fits() then place = place:gsub("^The ", "") end
+        if whom and Fits() then pre = place .. " with " else whom, pre = nil, tostring(e.name) end
+    end
+    Set(l.pre, pre)
     Put(l.pre, x, y, "l", ch, ox, oy)
     x = x + Wpx(l.pre)
-    Set(l.name, e.full and (SHORTER[e.k] and First(e.full) or ns.DisplayName(e.full)) or "")
+    Set(l.name, whom and (SHORTER[e.k] and First(whom) or ns.DisplayName(whom)) or "")
     Book.NameColor(l.name, e.class)
     Put(l.name, x, y, "l", ch, ox, oy)
-    l.hit:SetShown(e.full ~= nil)
+    l.hit:SetShown(whom ~= nil)
     x = x + Wpx(l.name)
     Set(l.post, verb[2])
     Put(l.post, x, y, "l", ch, ox, oy)
