@@ -139,10 +139,10 @@ local function Strip(pen)
             Light(self)
             if not GameTooltip then return end
             Book.Tip.Open(self, "ANCHOR_RIGHT")
-            LG.Tip("All " .. self.total .. " runs")
+            Book.Tip.Title("All " .. self.total .. " runs")
             LG.Tip(self.n >= self.total and "Drag a handle inward, or drag across the runs you want to see closer. The mouse wheel does it over the chart."
                 or "Drag the frame to look further back, or a handle to show more or fewer. The mouse wheel does it over the chart.", 0.8, 0.8, 0.8, true)
-            GameTooltip:Show()
+            Book.Tip.Show()
         end)
         f:SetScript("OnLeave", function(self)
             self.over = nil
@@ -273,9 +273,12 @@ function DG.Graph(pen, o)
         if x == m then pen:Fill(RUBRIC, 1, cx - 34, GR.fig + 5, cx + 34, GR.fig + 7) end
         if all then
             pen:Row(cx - 47, GR.cap - 11, cx + 47, GR.fig + 8, function()
-                LG.Tip(x.tip)
-                if val then GameTooltip:AddDoubleLine(k < ka and "These " .. U.Plural(k, "run") or "On average", x.say(val), 0.8, 0.8, 0.8, 1, 1, 1) end
-                if k < ka then GameTooltip:AddDoubleLine("All " .. ka .. " runs", x.say(all), 0.8, 0.8, 0.8, 1, 1, 1) end
+                local T = Book.Tip
+                T.Title(x.tip)
+                T.Rule()
+                if val then T.Fig(k < ka and "These " .. U.Plural(k, "run") or "On average", x.say(val), T.HEAD) end
+                if k < ka then T.Fig("All " .. ka .. " runs", x.say(all)) end
+                if x ~= m and ka > 1 then T.Hint("Click to chart it") end
                 return true
             end, x ~= m and ka > 1 and function()
                 DG.state.metric = x.key
@@ -337,9 +340,7 @@ function DG.Graph(pen, o)
         end
         if step >= 4 then
             pen:Row(x - step / 2, GR.top - 1, x + step / 2, GR.base + 1, function()
-                DG.RunTip(e)
-                if a then GameTooltip:AddDoubleLine(m.cap .. (best and best.e == e and (m.key == "time" and D .. "the fastest full clear shown" or D .. "the best shown") or ""), m.say(a), 0.8, 0.8, 0.8, 1, 0.82, 0) end
-                return true
+                return DG.RunTip(e, "Click to open the run", a and { m.cap .. (best and best.e == e and (m.key == "time" and ", the fastest shown" or ", the best shown") or ""), m.say(a) } or nil)
             end, function() DG.Topic("runs") DG.Night(e.t) end)
         end
     end

@@ -126,8 +126,8 @@ local function Extremes(list)
             for _, f in ipairs(n.fell) do
                 if f.dur and f.dur > 0 then
                     timed[f.name] = true
-                    if not x.fast or f.dur < x.fast.dur then x.fast = { dur = f.dur, name = f.name } end
-                    if not x.slow or f.dur > x.slow.dur then x.slow = { dur = f.dur, name = f.name } end
+                    if not x.fast or f.dur < x.fast.dur then x.fast = { dur = f.dur, name = f.name, t = n.t, o = n.o } end
+                    if not x.slow or f.dur > x.slow.dur then x.slow = { dur = f.dur, name = f.name, t = n.t, o = n.o } end
                 end
             end
         end
@@ -154,8 +154,27 @@ local function Facts(pen, x0, x1, y, rows)
     end
 end
 local function KillRows(x)
-    return { { "Fastest kill", x.fast and U.Clock(x.fast.dur), x.fast and x.fast.name }, { "Longest kill", x.slow and U.Clock(x.slow.dur), x.slow and x.slow.name },
-        { "Hardest boss", x.hard and U.Plural(x.hard.wipes, "wipe"), x.hard and x.hard.name, bad = true } }
+    local T = Book.Tip
+    local function Kill(e)
+        return e and e.t and function()
+            T.Emblem(DG.PlaceEmblem(e.o))
+            T.Title(e.name)
+            T.What(e.o.name)
+            T.Rule()
+            T.Fig("Slain in", U.Clock(e.dur), T.HEAD)
+            T.Fig("Night", T.Day(e.t))
+            return true
+        end or nil
+    end
+    return { { "Fastest kill", x.fast and U.Clock(x.fast.dur), x.fast and x.fast.name, tip = Kill(x.fast) }, { "Longest kill", x.slow and U.Clock(x.slow.dur), x.slow and x.slow.name, tip = Kill(x.slow) },
+        { "Hardest boss", x.hard and U.Plural(x.hard.wipes, "wipe"), x.hard and x.hard.name, bad = true, tip = x.hard and function()
+            T.Title(x.hard.name)
+            T.Rule()
+            T.Fig("Wipes", x.hard.wipes, T.DEATH)
+            T.Fig("Slain", x.hard.n > 0 and T.Times(x.hard.n) or "not yet")
+            if x.hard.fast then T.Fig("Fastest kill", U.Clock(x.hard.fast)) end
+            return true
+        end } }
 end
 
 ---------------------------------------------------------------- the cards and their Record
@@ -178,13 +197,7 @@ function DG.RaidCards(pen, rec)
         local on, m, last = o.entered, y0 + h / 2, o.log[1]
         local tile = DG.Frames().tiles
         tile[i] = { o = o, hot = pen:Card(596, y0, 992, y0 + h, function()
-            LG.Tip(o.name)
-            local info = Info(o)
-            LG.Tip(info.place, 0.8, 0.8, 0.8)
-            LG.Tip(on and (v.slain .. " of " .. #v.bosses .. " bosses down, " .. U.Plural(o.runs, "night")) or "Not yet entered.", 0.8, 0.8, 0.8)
-            LG.Tip(" ")
-            LG.Tip("Click to open its page.", 0.5, 0.8, 1)
-            return true
+            return DG.DungeonTip(o, "Click to open its page")
         end, function() DG.Open(o.id) end) }
         U.Emblem(pen, o, 602, m - 18, 36)
         local w = pen:Text("friz", 14, on and RUBRIC or FADED, o.name, 648, on and m - 2 or m + 5, "l", { a = on and 1 or 0.75 })
@@ -242,7 +255,7 @@ function DG.RaidRecord(pen, rec)
     pen:List("latest", who, { 102, 296, 496, 359 }, #all, 21, function(p, i, xr)
         local x = all[i]
         if i % 2 == 1 then p:Band(102, 0, xr, 21) end
-        p:Row(102, 0, xr, 21, function() return DG.RunTip({ o = x.o, run = x.run, t = x.t, n = x.n }) end, function() DG.Open(x.o.id, x.t) end)
+        p:Row(102, 0, xr, 21, function() return DG.RunTip({ o = x.o, run = x.run, t = x.t, n = x.n }, "Click to open the night") end, function() DG.Open(x.o.id, x.t) end)
         p:Text("friz", 13, INK, U.Day(x.t), 110, 15)
         p:Text("friz", 13, RUBRIC, x.o.name, 160, 15, "l", { room = 130 })
         U.Num(p, x.n .. " of " .. x.of, 348, 15)
@@ -259,8 +272,10 @@ function DG.RaidRecord(pen, rec)
     pen:List("side", who, { 102, 484, 496, 560 }, #list, 19, function(p, i, xr)
         local m = list[i]
         if i % 2 == 1 then p:Band(102, 0, xr, 19) end
+        local who = U.NameHover(m)
+        if who then p:Row(102, 0, xr, 19, function() Book.Tip.Person(who) return true end) end
         local ink = Book.ClassInk(m.class) or INK
-        local a = p:Text("friz", 13, ink, m.name:match("^[^%-]+"), 110, 14, "l", { room = 180, who = U.NameHover(m) })
+        local a = p:Text("friz", 13, ink, m.name:match("^[^%-]+"), 110, 14, "l", { room = 180 })
         p:Text("gari", 14, ink, (m.class or ""):lower(), 118 + a, 14)
         U.Num(p, U.Plural(m.n, "night"), xr - 8, 14)
     end)
@@ -280,23 +295,76 @@ end
 
 ---------------------------------------------------------------- a raid's left page
 
+-- The banners' figures, broken down.
+local function RaidFigs(o, v)
+    local T = Book.Tip
+    local function Of(title, draw)
+        return function() T.Title(title) draw() return true end
+    end
+    return {
+        bosses = Of("Bosses", function()
+            local left = {}
+            for _, b in ipairs(v.bosses) do if b.n == 0 then left[#left + 1] = b.name end end
+            T.Rule()
+            T.Bar("Slain", #v.bosses > 0 and v.slain / #v.bosses or 0, v.slain .. " of " .. #v.bosses, T.HEAD)
+            if #left > 0 then
+                T.Head("Still standing")
+                T.List(left, 4, function(b) T.State(b) end)
+            end
+        end),
+        runs = Of("Nights", function()
+            T.Rule()
+            if #v.nights == 0 then T.Note("Only their totals are shared.") return end
+            T.Fig("First", T.Day(o.first or v.nights[#v.nights].t))
+            T.Fig("Last", T.Day(v.nights[1].t))
+            if o.secs > 0 and o.runs > 0 then T.Fig("Average night", U.Dur(o.secs / o.runs)) end
+        end),
+        fight = Of("Fighting", function()
+            T.Note("From the first pull to the last boss.")
+            T.Rule()
+            if o.secs > 0 then T.Bar("Of your time inside", v.fight / o.secs, math.min(100, math.floor(v.fight / o.secs * 100 + 0.5)) .. "%") end
+            if #v.nights > 0 then T.Fig("A night", U.Dur(v.fight / #v.nights)) end
+        end),
+        secs = Of("Time inside", function()
+            T.Rule()
+            if o.runs > 0 then T.Fig("A night", U.Dur(o.secs / o.runs), T.HEAD) end
+            local long
+            for _, x in ipairs(v.nights) do if not long or x.secs > long.secs then long = x end end
+            if long then T.Fig("Longest night", U.Dur(long.secs) .. ", " .. T.Day(long.t)) end
+        end),
+        wipes = Of("Wipes", function() if o.wipes == 0 then T.Note("None yet.") end DG.ByBoss(v.bosses, "wipes", o.wipes) end),
+        deaths = Of("Deaths", function() if o.deaths == 0 then T.Note("None yet.") end DG.ByBoss(v.bosses, "deaths", o.deaths) end),
+        came = Of("Raiders", function()
+            T.Note("Who came most often.")
+            T.Rule()
+            local n = math.max(1, #v.nights)
+            T.List(v.came, 5, function(m) T.Bar(U.ClassHex(m.class) .. U.Short(m.name) .. "|r", m.n / n, U.Plural(m.n, "night"), nil, T.WHAT) end)
+        end),
+        epics = Of("Epics", function()
+            T.Rule()
+            if (v.epics or 0) == 0 then T.Note("None dropped yet.") return end
+            T.Bar("Won by you", v.mine / v.epics, v.mine .. " of " .. v.epics, T.HEAD)
+            local list = {}
+            for _, m in ipairs(v.came) do if m.epics > 0 and not ns.IsMe(m.name) then list[#list + 1] = m end end
+            table.sort(list, function(a, b) if a.epics ~= b.epics then return a.epics > b.epics end return a.name < b.name end)
+            T.List(list, 4, function(m) T.Bar(U.ClassHex(m.class) .. U.Short(m.name) .. "|r", m.epics / v.epics, m.epics, nil, T.WHAT, T.BAR.rest) end)
+        end),
+    }
+end
+
 local function Left(pen, rec, o, v)
     local info = v.info
     pen:Title(o.name, info.place .. (o.entered and (D .. U.Plural(o.runs, "night")) or ""), CX)
-    local function W(label, key) return DG.WhoTip(label, o.by, key) end
-    local figs = o.entered and { { "Bosses", v.slain .. " of " .. #v.bosses }, { "Nights", o.runs, tip = W("Nights", "runs") }, { "Fighting", v.fight > 0 and U.Dur(v.fight) }, { "Inside", o.secs > 0 and U.Dur(o.secs), tip = W("Time inside", "secs") },
-        { "Wipes", o.wipes, tip = W("Wipes", "wipes") }, { "Deaths", o.deaths, tip = W("Deaths", "deaths") }, { "Raiders", #v.came > 0 and #v.came }, { "Epics", v.epics } }
-    DG.Hero(pen, o, figs or nil, function()
-        LG.Tip(o.name)
-        LG.Tip(info.place, 0.8, 0.8, 0.8)
-        LG.Tip(U.Plural(#v.bosses, "boss", "bosses"), 0.8, 0.8, 0.8)
-        return true
-    end)
+    local own = RaidFigs(o, v)
+    local function W(label, key) return #(o.by or {}) > 1 and DG.WhoTip(label, o.by, key) or own[key] end
+    local figs = o.entered and { { "Bosses", v.slain .. " of " .. #v.bosses, tip = own.bosses }, { "Nights", o.runs, tip = W("Nights", "runs") }, { "Fighting", v.fight > 0 and U.Dur(v.fight), tip = own.fight }, { "Inside", o.secs > 0 and U.Dur(o.secs), tip = W("Time inside", "secs") },
+        { "Wipes", o.wipes, tip = W("Wipes", "wipes") }, { "Deaths", o.deaths, tip = W("Deaths", "deaths") }, { "Raiders", #v.came > 0 and #v.came, tip = own.came }, { "Epics", v.epics, tip = own.epics } }
+    DG.Hero(pen, o, figs or nil, function() return DG.DungeonTip(o) end)
     pen:Sub("Best and worst here", 96, 456, 502)
     local st = DG.RollStats(v.drops)
     local rows, top, c = KillRows(Extremes({ v })), v.top, st.cruel
     rows[4] = { "Most epics won", top and top.epics, top and (ns.IsMe(top.name) and "you" or U.Short(top.name)), ink = top and Book.ClassInk(top.class), who = top and U.NameHover(top) }
-    rows[5] = { "Cruellest loss", c and (c.roll .. " to " .. c.wroll), c and U.ItemName(c.item), bad = true, tip = c and function() return DG.RollTip(c) end }
+    rows[5] = { "Cruellest loss", c and (c.roll .. " to " .. c.wroll), c and U.ItemName(c.item), bad = true, tip = c and function() return DG.RollTip(c, { o.name, c.t and U.Day(c.t) or "" }) end }
     Facts(pen, 96, 502, 464, rows)
     pen:Sub("Kept from here", 96, 592, 368)
     local kept = {}
@@ -346,7 +414,7 @@ local function NightsView(pen, o, v)
         end
         local x = f.e
         if f.k % 2 == 1 then p:Band(R.x0, 0, x1, 20) end
-        p:Row(R.x0, 0, x1, 20, function() return DG.RunTip({ o = o, run = x.run, t = x.t, n = x.n }) end, function() DG.Night(x.t) end)
+        p:Row(R.x0, 0, x1, 20, function() return DG.RunTip({ o = o, run = x.run, t = x.t, n = x.n }, "Click to open the night") end, function() DG.Night(x.t) end)
         p:Text("friz", 13, RUBRIC, U.Day(x.t), 608, 15)
         U.Num(p, x.n .. " of " .. #v.bosses, 730, 15)
         if x.wipes then U.Num(p, x.wipes, 784, 15, U.Bad(x.wipes)) end
@@ -381,10 +449,10 @@ local function NightView(pen, o, v, x)
         local drops, epics = DG.DropsOf(run.drops, e.name, Is), {}
         for _, d in ipairs(drops) do if Epic(d) then epics[#epics + 1] = d end end
         if i % 2 == 1 then p:Band(596, 0, x1, h) end
-        p:Row(596, 0, x1, h, function()
+        local hot = p:Row(596, 0, x1, h, function()
             local note = e.stands and (U.Plural(wipes, "wipe") .. ", still standing")
                 or (wipes > 0 and U.Plural(wipes, "wipe") .. ", then " or "") .. (e.dur and U.Clock(e.dur) or "slain")
-            return DG.DropsTip(e.name, note, drops)
+            return DG.DropsTip(e.name, note, drops, o)
         end)
         p:Fill(FADED, 0.6, 659, i == 1 and m or 0, 661, i == #rows and m or h, "ARTWORK", 0)
         if e.t then p:Text("friz", 12, FADED, At(e.t), 638, m + 5, "r") end
@@ -398,7 +466,7 @@ local function NightView(pen, o, v, x)
             p:Text("gari", 14, RUBRIC, tries, 924, 15, "r")
         end
         if e.stands then p:Text("gari", 13, FADED, "still standing", 682, h - 5)
-        else DG.Items(p, #epics > 0 and epics or drops, 682, h - 5, 974, 13, 15, 1, function(d) return d.me and RUBRIC or nil end, true) end
+        else DG.Items(p, #epics > 0 and epics or drops, 682, h - 5, 974, 13, 15, 1, function(d) return d.me and RUBRIC or nil end, hot) end
     end, top, 638)
 end
 
@@ -424,7 +492,7 @@ local function BossView(pen, o, v)
         local b, my = list[i], math.floor(h / 2 + 5)
         if i % 2 == 1 then p:Band(R.x0, 0, x1, h) end
         p:Row(R.x0, 0, x1, h, function()
-            return DG.DropsTip(b.name, b.n > 0 and ("slain " .. U.Times(b.n)) or b.wipes > 0 and "still standing" or "not met yet", DG.DropsOf(all, b.name, Is))
+            return DG.DropsTip(b.name, b.n > 0 and ("slain " .. U.Times(b.n)) or b.wipes > 0 and "still standing" or "not met yet", DG.DropsOf(all, b.name, Is), o)
         end)
         p:Seal(num[b], 616, h / 2, math.min(11, h / 2 - 2), b.n > 0, b.wipes > 0)
         p:Text("friz", 13, b.n > 0 and INK or b.wipes > 0 and RUBRIC or FADED, b.name, 634, my, "l", { room = kx - 30 - 634 })
