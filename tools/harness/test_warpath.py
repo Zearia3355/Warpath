@@ -8447,7 +8447,7 @@ class ArtTextures(unittest.TestCase):
             # 3.10 Battlegrounds charts, toggle r2 (Joe 2026-12-18 06:00Z; tools/art/hatch.py, hatch_dot.py,
             # relief_art.py, chart_kind.py): the bars' engraving, the line's dots, the best's pointer, the view chip's glyphs
             "hatch.tga": (512, 512), "hatch-dot.tga": (64, 64), "relief-pointer.tga": (16, 16),
-            "chart-kind.tga": (128, 64),
+            "chart-kind.tga": (128, 64), "soft-line.tga": (8, 8),
             # 3.10 the battlegrounds' map frame (Joe 2026-12-17 concept T; tools/art/hero/gen_bg_frame.py), a 9-slice
             "bg-frame.tga": (256, 256),
             # 3.10 My Lands' political map: each continent's land shapes, white, packed (generator: project files ledger-merge/r2/tools/political.py)
@@ -10869,10 +10869,10 @@ class Battlegrounds(unittest.TestCase):
         kinds = [e[1] for e in tl]
         self.assertEqual(kinds[0:1], ["z"])                    # where you stood as you came in
         self.assertIn("g", kinds)
-        self.assertIn(("a", "FA", "Horde", 1), [e[1:] for e in tl])     # your claim, marked as yours
+        self.assertIn(("a", "FA", "Horde", 1, "Lethality Starunner"), [e[1:] for e in tl])     # your claim, marked as yours
         self.assertIn(("t", "FA", "Horde"), [e[1:] for e in tl])
-        self.assertIn(("d", "LM", "Horde", 1), [e[1:] for e in tl])
-        self.assertIn(("a", "ST", "Alliance"), [e[1:] for e in tl])     # Retnuh Mage's: not yours
+        self.assertIn(("d", "LM", "Horde", 1, "Lethality Starunner"), [e[1:] for e in tl])
+        self.assertIn(("a", "ST", "Alliance", False, "Retnuh Mage"), [e[1:] for e in tl])     # Retnuh Mage's: not yours
         self.assertIn(("x", "BS", 0.466, 0.452), [e[1:] for e in tl])   # the release spot, rounded
         self.assertIn(("s", 400, 900), [e[1:] for e in tl])             # the score as it changed
         self.assertIn("e", kinds)                              # the end (a last score read may follow)
@@ -10892,6 +10892,37 @@ class Battlegrounds(unittest.TestCase):
         deaths = [e for e in self.tl(self.last(wow)) if e[1] == "x"]
         self.assertEqual(deaths, [deaths[0][:3]])
         self.assertEqual(deaths[0][2], "BS")
+
+    def test_the_timeline_keeps_when_honour_came_in(self):
+        # each honorable kill's line, the bonus and both in one; nothing hidden, nothing after the end
+        wow = self.boot()
+        self.enter(wow)
+        wow.advance(30)
+        self.msg(wow, "neutral", "The Battle for Arathi Basin has begun!")
+        wow.advance(20)
+        for n in (2, 80, 81):
+            wow.fire("CHAT_MSG_COMBAT_HONOR_GAIN", f"You have been awarded {n} Honor.")
+            wow.advance(5)
+        wow.run("ns.Battle.Honor(SECRET) ns.Battle.Honor('Your honor is unchanged.')")
+        tl = wow.eval("ns.Battle.Store().live.tl")
+        got = [(tl[i][1], tl[i][3]) for i in range(1, len(tl) + 1) if tl[i][2] == "k"]
+        self.assertEqual([n for _, n in got], [2, 80, 81])
+        self.assertEqual([t - got[0][0] for t, _ in got], [0, 5, 10])
+        self.msg(wow, "alliance", "Retnuh Mage has assaulted the farm!")
+        wow.fire("PVP_MATCH_COMPLETE")
+        wow.fire("CHAT_MSG_COMBAT_HONOR_GAIN", "You have been awarded 240 Honor.")
+        self.assertEqual(sum(1 for i in range(1, len(tl) + 1) if tl[i][2] == "k"), 3)
+        self.assertIsNone(wow.H.errors)
+
+    def test_a_timeline_from_before_3_10_5_still_plays(self):
+        # no names, no honour: the entries as 3.10 wrote them
+        wow = self.match(self.boot())
+        wow.run("""local ms = ns.Battle.Store().matches local tl = {}
+            for _, e in ipairs(ms[#ms].tl) do if e[2] ~= "k" then tl[#tl + 1] = { e[1], e[2], e[3], e[4], e[5] or nil } end end
+            ms[#ms].tl = tl""")
+        old = wow.eval("(function() local ms = ns.Battle.Store().matches return ns.BattleReplay.Plan(ms[#ms]) end)()")
+        self.assertIsNotNone(old)
+        self.assertTrue(any(old.ev[i].me for i in range(1, len(old.ev) + 1)))
 
     def test_back_in_the_fight_and_the_herald(self):
         wow = self.boot()

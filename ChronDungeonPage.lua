@@ -1,6 +1,6 @@
 -- Warpath: a dungeon's own pages in the Dungeons tab (3.9.0; laid out afresh
 -- in 3.10.5). The left page: its hero plate with the figures on banners, its
--- runs as a graph or boss by boss (Joe, 2026-12-22), its feats as a
+-- runs as a chart (ChronDungeonGraph.lua), its feats as a
 -- row of seals, and a small drawing standing on the page's own engraving.
 -- The right page is one table with its views as tabs (style guide 6g): Runs,
 -- Bosses, Loot, Party. A raid's pages (ChronRaids.lua) borrow the plate, the
@@ -22,10 +22,8 @@ local G = {
     -- Art is 1:1 (tools/art/hero.py); boxes are render px.
     hero = { top = 182, cy = 298, arm = 222, banTop = 234, banW = 92, banH = 194, banL = 98, banR = 408,
         figTop = 263, figStep = 38, ribbon = 384, tag = 401 },
-    -- the last runs, boss by boss: a seal a boss, struck where it fell
-    grid = { sub = 456, x = 172, x1 = 498, step = 26, nums = 476, top = 481, row = 15, runs = 6, r = 5.5 },
-    feats = { sub = 592, x = 116, x1 = 362, y = 624, r = 18, step = 46 },
-    tail = { 380, 570, 498, 688 },
+    feats = { sub = 607, x = 116, x1 = 362, y = 635, r = 17, step = 46 },
+    tail = { 396, 595, 490, 689 },
     right = { 590, 160, 996, 640, x0 = 596, x1 = 990, bar = 985, head = 182, top = 193, foot = 634 },
 }
 DG.PAGE = G
@@ -135,7 +133,8 @@ function DG.Names(pen, list, x0, y, x1, px, pitch, rows)
             end
             x, y, row = x0, y + pitch, row + 1
         end
-        pen:Text("friz", px, Book.ClassInk(m.class) or INK, t, x, y, "l", { who = U.NameHover(m) })
+        pen:Text("friz", px, Book.ClassInk(m.class) or INK, t, x, y, "l",
+            { who = U.NameHover(m.full and { name = m.full, class = m.class, guild = m.guild } or m) })
         x = x + w + 5
     end
     return y
@@ -302,7 +301,30 @@ end
 
 ---------------------------------------------------------------- what's known of a dungeon
 
+local WholeName
 local function Pct(won, n) return n > 0 and (math.floor(won / n * 100 + 0.5) .. "%") or "none" end
+
+-- A companion's whole name (Joe, 2026-12-22: the Party tab had first names
+-- only). A run written before whole names were kept has the first name: it is
+-- the one companion who has it, when there is just one.
+function WholeName(rec, m)
+    if not rec.whole then
+        rec.whole, rec.byFirst, rec.namesakes = {}, {}, {}
+        for _, o in ipairs(rec.rows) do
+            for _, run in ipairs(not o.raid and o.log or {}) do
+                for _, p in ipairs(run.party or {}) do
+                    if p.full then
+                        rec.whole[p.full] = (rec.whole[p.full] or 0) + 1
+                        local was = rec.byFirst[p.name]
+                        if was and was ~= p.full then rec.namesakes[p.name] = true end
+                        rec.byFirst[p.name] = p.full
+                    end
+                end
+            end
+        end
+    end
+    return m.full or not rec.namesakes[m.name] and rec.byFirst[m.name] or m.name
+end
 
 -- Everything about one dungeon from its merged runs.
 local function Look(rec, o)
@@ -341,16 +363,22 @@ local function Look(rec, o)
         for _, b in ipairs(U.Seen(o, run)) do v.last[b] = math.max(v.last[b] or 0, run.t) end
         for _, d in ipairs(run.drops or {}) do v.drops[#v.drops + 1] = { d = d, t = run.t } if d.early then v.early = true end end
         for _, m in ipairs(run.party or {}) do
-            local e = v.mates[m.name] or { name = m.name, class = m.class, guild = m.guild, n = 0, t = 0 }
+            local name = WholeName(rec, m)
+            local e = v.mates[name] or { name = name, first = m.name, class = m.class, guild = m.guild, n = 0, t = 0 }
             e.n, e.t = e.n + 1, math.max(e.t, run.t)
-            v.mates[m.name] = e
+            v.mates[name] = e
         end
     end
     v.mateList = {}
     for _, e in pairs(v.mates) do
-        local all = rec.mates[e.name]
-        e.all = math.max(e.n, all and all.n or 0)
+        -- the totals know first names only: two who share one are counted by their runs
+        local all = rec.mates[e.first]
+        e.all = math.max(e.n, rec.namesakes[e.first] and (rec.whole[e.name] or 0) or all and all.n or 0)
         v.mateList[#v.mateList + 1] = e
+    end
+    v.company = #v.mateList         -- without your own characters
+    for _, c in ipairs(o.own or {}) do
+        if not v.mates[c.by.name] then v.mateList[#v.mateList + 1] = { name = c.by.name, class = c.by.class, n = c.n, all = c.by.all, t = c.t } end
     end
     table.sort(v.mateList, function(a, b)
         if a.n ~= b.n then return a.n > b.n end
@@ -439,8 +467,19 @@ local function Feats(pen, v)
     for i, f in ipairs(v.feats) do
         local x = F.x + (i - 1) * step
         pen:Pic(ART .. "feat-ring", x - r, F.y - r, x + r, F.y + r, { f.got and 0.5 or 0, f.got and 1 or 0.5, 0, 1 }, { sub = 1 })
+        local often = f.got and not f.got.career and f.got.n > 1
         local k, q = MARKS[DG.FEATMARK[f.key] or "slay"] or 0, r * 14 / 18
-        pen:Pic(ART .. "feat-marks", x - q, F.y - q, x + q, F.y + q, { k / 8, (k + 1) / 8, f.got and 0 or 0.5, f.got and 0.5 or 1 }, { sub = 2, art = true })
+        pen:Pic(ART .. "feat-marks", x - q, F.y - q, x + q, F.y + q, { k / 8, (k + 1) / 8, f.got and 0 or 0.5, f.got and 0.5 or 1 },
+            { sub = 2, art = not often })     -- with a count, an opaque seal lies on it on purpose (S6)
+        -- how often, on a small seal at its foot (once needs no number)
+        if often then
+            local q = math.max(9, Book.Measure("friz", 12, f.got.n) / 2 + 3)
+            local tx, ty = x + r - 5, F.y + r - 7
+            pen:Disc({ 64, 22, 8 }, 1, tx, ty, q, 3)
+            pen:Disc({ 200, 150, 66 }, 1, tx, ty, q - 1, 4)
+            pen:Disc({ 96, 20, 10 }, 1, tx, ty, q - 2.5, 5)
+            pen:Text("friz", 12, { 250, 232, 196 }, f.got.n, tx, ty + 4, "m")
+        end
         pen:Mark(x, F.y, r, function()
             LG.Tip(f.name)
             if f.about then LG.Tip(f.about, 0.8, 0.8, 0.8, true) end
@@ -461,167 +500,38 @@ local function BossTip(o, v, b)
         DG.DropsOf(all, b.name, function(n) return DL.CanonicalBoss(o.id, o.name, n) end))
 end
 
--- The same place holds two drawings of its runs: the graph (first, once two
--- runs have a time) and the bosses. The words at the heading's end turn to the
--- other one; DG.state.draw remembers which.
-local function Two(o)
-    local n = 0
-    for _, e in ipairs(U.Runs(o)) do if (U.Time(o, e.run or e.line)) > 0 then n = n + 1 end end
-    return n > 1
-end
-local function Look2(pen, o)
-    if not Two(o) then return end
-    local grid = DG.state.draw == "bosses"
-    local t = grid and "the graph >" or "boss by boss >"
-    local x = 502 - Book.Measure("friz", 12, t)
-    pen:Text("friz", 12, RUBRIC, t, x, G.grid.sub)
-    pen:Row(x - 6, G.grid.sub - 14, 506, G.grid.sub + 6, nil, function()
-        DG.state.draw = not grid and "bosses" or nil
-        Book.Sound("view") ns.Chron.Render()
-    end)
-    return x - 10
-end
-
--- Every run as a stem, oldest on the left (Joe, 2026-12-22: the run times
--- graph, here, "with interesting stats", interactive). The four figures under
--- it choose what the stems measure; the best is in rubric, an estimated time
--- fainter, the average a faint rule across. Hover a stem for its run, click it
--- to read that run on the right. Every run there is a line for, down to 7 px a
--- stem.
-local GR = { top = 474, base = 525, x0 = 218, x1 = 494, wide = 40, least = 7, cap = 544, fig = 562 }
-local function Per(e, n, secs) return n and e.len > 0 and n * secs / e.len or nil end
-local METRICS = {
-    { key = "time", head = "by the clock", cap = "Last 5 runs", of = function(e) return e.len > 0 and e.len or nil end, say = U.Dur, low = "fastest",
-        fits = function(o, e) return e.mark == "" and e.run and DG.Full(o, e.run) end, tip = "How long each run took" },
-    { key = "gold", head = "by its gold", cap = "Gold an hour", of = function(e) return Per(e, e.gold, 3600) end, say = U.Gold, high = "best", money = true, tip = "Gold an hour, run by run" },
-    { key = "mobs", head = "by its kills", cap = "Mobs an hour", of = function(e) return Per(e, e.run and e.run.kills, 3600) end,
-        say = function(n) return tostring(math.floor(n + 0.5)) end, high = "most", tip = "Mobs slain an hour, run by run" },
-    { key = "pace", head = "by its pace", cap = "A boss every", of = function(e) return e.n > 0 and e.len > 0 and e.len / e.n or nil end, say = U.Clock, low = "quickest",
-        tip = "Time for each boss, run by run" },
-}
-local function Graph(pen, o)
-    local list = U.Runs(o)
-    for _, e in ipairs(list) do e.len, e.mark = U.Time(o, e.run or e.line) end
-    local m = METRICS[1]
-    for _, x in ipairs(METRICS) do if x.key == DG.state.metric then m = x end end
-    -- a figure picked on another dungeon that has too little of it here
-    local has = 0
-    for _, e in ipairs(list) do if m.of(e) then has = has + 1 end end
-    if has < 2 then m = METRICS[1] end
-    pen:Sub("Every run, " .. m.head, 96, G.grid.sub, Look2(pen, o) or 502)
-    -- the figures: over every run, but the last five for time (the banner has the average)
-    for i, x in ipairs(METRICS) do
-        local sum, n = 0, 0
-        for _, e in ipairs(list) do
-            local a = x.of(e)
-            if a and (x.key ~= "time" or n < 5) then sum, n = sum + a, n + 1 end
-        end
-        local cx = 96 + 101.5 * (i - 0.5)
-        pen:Cap(x.key == "time" and n < 5 and "Last " .. n .. " runs" or x.cap, cx, GR.cap, "m")
-        local val = n > 0 and sum / n or nil
-        if not val then pen:Text("friz", 15, FADED, "\226\128\148", cx, GR.fig, "m")
-        elseif x.money then pen:Money(val, cx, GR.fig, 15, "m")
-        else pen:Text("friz", 15, x == m and RUBRIC or INK, x.say(val), cx, GR.fig, "m") end
-        if x == m then pen:Fill(RUBRIC, 1, cx - 34, GR.fig + 6, cx + 34, GR.fig + 8) end
-        if val then
-            pen:Row(cx - 49, GR.cap - 12, cx + 49, GR.fig + 9, function() LG.Tip(x.tip) return true end, x ~= m and n > 1 and function()
-                DG.state.metric = x.key
-                Book.Sound("view") ns.Chron.Render()
-            end or nil)
-        end
-    end
-    -- the stems
-    local runs = {}
-    for _, e in ipairs(list) do local a = m.of(e) if a then runs[#runs + 1] = { e = e, a = a } end end
-    local n = math.min(#runs, math.floor((GR.x1 - GR.x0) / GR.least) + 1)
-    local mx, sum, best = 0, 0, nil
-    for i = 1, n do
-        local r = runs[i]
-        mx, sum = math.max(mx, r.a), sum + r.a
-        if (not m.fits or m.fits(o, r.e)) and (not best or (m.low and r.a < best.a or m.high and r.a > best.a)) then best = r end
-    end
-    local h, step = GR.base - GR.top, math.min(GR.wide, (GR.x1 - GR.x0) / (n - 1))
-    local ay = GR.base - h * (sum / n) / math.max(mx, 0.01)
-    pen:Text("gari", 14, FADED, "average", 104, 492)
-    pen:Text("friz", 13, INK, m.say(sum / n), 204, 492, "r")
-    if best then
-        -- the banner's record may be older than the graph goes
-        pen:Text("gari", 14, RUBRIC, m.key == "time" and o.best and best.a > o.best and "best shown" or m.low or m.high, 104, 511)
-        pen:Text("friz", 13, RUBRIC, m.say(best.a), 204, 511, "r")
-    end
-    pen:Fill(FADED, 0.45, 210, ay, 502, ay + 1, "ARTWORK", 1)
-    pen:Line(210, 502, GR.base)
-    local open = DG.state.run
-    for i = 1, n do                     -- newest first
-        local r = runs[i]
-        local e, x, top = r.e, GR.x0 + (n - i) * step, GR.base - math.max(4, h * r.a / math.max(mx, 0.01))
-        local on = topic == "runs" and (open == e.t or not open and i == 1)
-        local c, a, d = r == best and RUBRIC or INK, (m.key ~= "time" or e.mark == "") and 1 or 0.55, on and 4 or 3
-        pen:Fill(c, a, x - 1, top + d, x + 1, GR.base, "ARTWORK", 2)
-        pen:Fill(c, a, x - d, top - d, x + d, top + d, "ARTWORK", 3)
-        local w = math.min(10, step / 2)
-        pen:Row(x - w, GR.top - 5, x + w, GR.base + 1, function()
-            DG.RunTip(e)
-            if m.key ~= "time" then LG.Tip(m.cap .. ": " .. m.say(r.a), 0.9, 0.82, 0.5) end
-            return true
-        end, function() topic = "runs" DG.Night(e.t) end)
-    end
-end
-
--- The last six runs against its bosses in order; the numbers are the Bosses
--- tab's. A long dungeon (Blackrock Depths) numbers every other column.
-local function Grid(pen, o, v)
-    local Q, list = G.grid, {}
-    for _, b in ipairs(v.bosses) do if not b.extra then list[#list + 1] = b end end
-    pen:Sub("Every run, boss by boss", 96, Q.sub, Look2(pen, o) or 502)
-    if #o.log == 0 or #list == 0 then
-        U.Nothing(pen, CX, Q.top + 40, o.entered and "Only its totals are shared, not its runs." or "Each run is drawn here, a seal for every boss.")
-        return
-    end
-    local step = math.min(Q.step, (Q.x1 - Q.x) / #list)
-    for i, b in ipairs(list) do
-        local x = Q.x + (i - 0.5) * step
-        if step >= 20 or i % 2 == 1 then pen:Text("friz", 12, FADED, i, x, Q.nums, "m") end
-        pen:Mark(x, Q.nums - 5, 9, function() return BossTip(o, v, b) end)
-    end
-    for j, e in ipairs(U.Runs(o)) do
-        if j > Q.runs or not e.run then break end
-        local y, got = Q.top + (j - 1) * Q.row, {}
-        for _, b in ipairs(U.Seen(o, e.run)) do got[b] = true end
-        if j % 2 == 1 then pen:Band(96, y, 502, y + Q.row) end
-        pen:Row(96, y, 502, y + Q.row, function() return DG.RunTip(e) end, function() topic = "runs" DG.Night(e.t) end)
-        pen:Text("friz", 12, INK, U.Day(e.t), 104, y + 12)
-        for i, b in ipairs(list) do pen:Seal(nil, Q.x + (i - 0.5) * step, y + Q.row / 2, math.min(Q.r, step / 2 - 1), got[b.name]) end
-    end
-end
-
 ---------------------------------------------------------------- the right page
 
 -- Runs: every run with its time as a bar; one stands open under the list.
 local function RunsView(pen, o)
     local list, R = U.Runs(o), G.right
-    pen:Title("The Runs", #list > 0 and ((o.runs > #list and ("latest " .. #list .. " of " .. o.runs .. ", since ") or (U.Plural(#list, "run") .. " since "))
-        .. U.Day(list[#list].t)) or nil, RCX)
+    pen:Title("The Runs", #list > 0 and ((o.runs > #list and ("latest " .. #list .. " of " .. o.runs) or U.Plural(#list, "run"))
+        .. (#list > 1 and D .. "click one to open it" or " since " .. U.Day(list[1].t))) or nil, RCX)
     if #list == 0 then U.Nothing(pen, RCX, 400, "Only their totals are shared, not their runs.") return end
     local open, mx = list[1], 1
     for _, e in ipairs(list) do
         if e.t == DG.state.run then open = e end
         mx = math.max(mx, (U.Time(o, e.run or e.line)))
     end
-    U.Heads(pen, R.head, 598, 988, { { "Date", 608, "l" }, { "Time", 662, "l" }, { "Bosses", 846 }, { "Deaths", 906 }, { "Gold", 970 } })
-    DG.Rows(pen, "runs", o.id .. DG.state.who, #list, 23, function(p, i, x1)
+    local cols = { { "Date", 608, "l", by = function(e) return e.t end, main = true },
+        { "Time", 662, "l", by = function(e) return (U.Time(o, e.run or e.line)) end }, { "Bosses", 836, by = function(e) return e.n end },
+        { "Deaths", 894, by = function(e) return e.deaths end }, { "Gold", 954, by = function(e) return e.gold end } }
+    U.Heads(pen, R.head, 598, 988, cols, "runs")
+    list = U.Sorted(list, cols, "runs")
+    DG.Rows(pen, "runs", o.id .. DG.state.who .. U.SortSig("runs"), #list, 23, function(p, i, x1)
         local e = list[i]
         local on = e == open
         local c = on and U.CREAM or INK
         if on then p:Bar(R.x0, 0, x1, 23, 0.9) elseif i % 2 == 1 then p:Band(R.x0, 0, x1, 23) end
         p:Row(R.x0, 0, x1, 23, function() return DG.RunTip(e) end, not on and function() DG.Night(e.t) end or nil)
         local len, mark = U.Time(o, e.run or e.line)
-        p:Text("friz", 13, c, U.Day(e.t), 608, 16)
-        p:Gauge(662, 728, 7, 9, len / mx, on and U.CREAM or RUBRIC)
-        U.Num(p, mark .. U.Dur(len), 790, 16, c)
-        U.Num(p, e.n, 846, 16, c)
-        if e.deaths then U.Num(p, e.deaths, 906, 16, on and c or U.Bad(e.deaths)) end
-        if e.gold then U.Num(p, U.Gold(e.gold), 970, 16, c) end
+        p:Text("friz", 13, on and c or RUBRIC, U.Day(e.t), 608, 16)
+        p:Gauge(662, 722, 7, 9, len / mx, on and U.CREAM or RUBRIC)
+        U.Num(p, mark .. U.Dur(len), 782, 16, c)
+        U.Num(p, e.n, 836, 16, c)
+        if e.deaths then U.Num(p, e.deaths, 894, 16, on and c or U.Bad(e.deaths)) end
+        if e.gold then U.Num(p, U.Gold(e.gold), 954, 16, c) end
+        if not on then p:Go(972, 16) end
     end, R.top, R.top + 6 * 23)
     -- the open run
     local run, y = open.run, 362
@@ -685,29 +595,37 @@ local function BossView(pen, o, v)
     local R = G.right
     pen:Title("The Bosses", v.slain .. " of " .. v.main .. " slain", RCX)
     if #v.bosses == 0 then U.Nothing(pen, RCX, 400, "No bosses known here yet.") return end
-    local cols = { { "Boss", 634, "l" } }
+    -- in the order they stand; sorted, the rare ones are among the rest
+    local cols = { { "Boss", 634, "l", by = function(e) return e.at end, up = true, main = true, what = "the order they stand in" } }
     local full = v.wipes or v.fast
+    local function Met(k) return function(e) return e.b.n + e.b.wipes + e.b.deaths > 0 and e.b[k] or nil end end
     if full then
-        cols[#cols + 1] = { "Kills", v.deaths and 816 or 850 }
-        cols[#cols + 1] = { "Wipes", v.deaths and 862 or 906 }
-        if v.deaths then cols[#cols + 1] = { "Deaths", 914 } end
-        cols[#cols + 1] = { "Fastest", 970 }
+        cols[#cols + 1] = { "Kills", v.deaths and 816 or 850, by = Met("n") }
+        cols[#cols + 1] = { "Wipes", v.deaths and 862 or 906, by = Met("wipes") }
+        if v.deaths then cols[#cols + 1] = { "Deaths", 914, by = Met("deaths") } end
+        cols[#cols + 1] = { "Fastest", 970, by = Met("fast"), up = true }
     else
-        cols[#cols + 1] = { "Kills", v.deaths and 822 or 864 }
-        if v.deaths then cols[#cols + 1] = { "Deaths", 890 } end
-        cols[#cols + 1] = { "Last", 970 }
+        cols[#cols + 1] = { "Kills", v.deaths and 822 or 864, by = Met("n") }
+        if v.deaths then cols[#cols + 1] = { "Deaths", 890, by = Met("deaths") } end
+        cols[#cols + 1] = { "Last", 970, by = function(e) return v.last[e.b.name] end, what = "the last kill" }
     end
-    U.Heads(pen, R.head, 598, 988, cols)
+    U.Heads(pen, R.head, 598, 988, cols, "bosses")
     local rows, k = {}, 0
     for _, b in ipairs(v.bosses) do
         if b.extra and not rows.side then rows.side = true rows[#rows + 1] = "Rare and hidden" end
         if not b.extra then k = k + 1 end
-        rows[#rows + 1] = { b = b, n = not b.extra and k or nil }
+        rows[#rows + 1] = { b = b, n = not b.extra and k or nil, at = #rows }
+    end
+    if U.SortSig("bosses") ~= "" then
+        local all = {}
+        for _, e in ipairs(rows) do if type(e) == "table" then all[#all + 1] = e end end
+        local list, by = U.Sorted(all, cols, "bosses")
+        if by then rows = list end
     end
     local foot = full and R.foot or R.foot - 18
     local h = math.max(20, math.min(27, math.floor((foot - R.top) / #rows)))
     local function Is(b) return DL.CanonicalBoss(o.id, o.name, b) end
-    DG.Rows(pen, "bosses", o.id .. DG.state.who, #rows, h, function(p, i, x1)
+    DG.Rows(pen, "bosses", o.id .. DG.state.who .. U.SortSig("bosses"), #rows, h, function(p, i, x1)
         local e, my = rows[i], math.floor(h / 2 + 5)
         if type(e) == "string" then
             p:Sub(e, 608, h - 5, x1 - 8)
@@ -756,6 +674,12 @@ function DG.LootView(pen, o, drops, early)
     end
     table.sort(won, By) table.sort(lost, By)
     won, lost = Merge(won), Merge(lost)
+    -- the best items first, until a head is clicked
+    local function Of(k) return function(e) return e.d[k] end end
+    local wcols = { { "From", 814, "l", by = Of("boss"), up = true, what = "who dropped it" }, { "Your roll", 968, by = Of("roll") } }
+    local lcols = { { "Winner", 796, "l", by = Of("winner"), up = true }, { "Theirs", 916, by = Of("wroll"), what = "their roll" },
+        { "Yours", 964, by = function(e) return e.d.kind ~= "pass" and e.d.roll or nil end, what = "your roll" } }
+    won, lost = U.Sorted(won, wcols, "won"), U.Sorted(lost, lcols, "lost")
     local st = RollStats(drops)
     if st.n > 0 then
         for i, k in ipairs({ "need", "greed" }) do
@@ -780,7 +704,7 @@ function DG.LootView(pen, o, drops, early)
         pen:Text("gari", 14, FADED, "your closest loss were kept.", 612, 216)
     end
     local function List(id, list, y, h, n, draw)
-        DG.Rows(pen, id, o.id .. DG.state.who, #list, h, function(p, i, x1)
+        DG.Rows(pen, id, o.id .. DG.state.who .. U.SortSig(id), #list, h, function(p, i, x1)
             local e = list[i]
             local d = e.d
             if i % 2 == 1 then p:Band(596, 0, x1, h) end
@@ -789,7 +713,8 @@ function DG.LootView(pen, o, drops, early)
             draw(p, e, d)
         end, y, y + n * h)
     end
-    pen:Sub("Won by you", 608, 270, 890) pen:Cap("Your roll", 968, 270, "r")
+    pen:Sub("Won by you", 608, 270, 800)
+    for _, c in ipairs(wcols) do U.Head(pen, "won", c, 271) end
     if #won == 0 then pen:Text("gari", 14, FADED, "Nothing yet.", 612, 293) end
     -- few won leave their room to what got away
     local nw = math.max(1, math.min(8, #won))
@@ -798,7 +723,8 @@ function DG.LootView(pen, o, drops, early)
         p:Text("gari", 14, FADED, d.boss or U.Day(e.t), 814, 15, "l", { room = 122 })
         if d.roll then U.Num(p, d.roll, 968, 15) end
     end)
-    pen:Sub("Got away", 608, y2, 840) pen:Cap("Theirs", 916, y2, "r") pen:Cap("Yours", 964, y2, "r")
+    pen:Sub("Got away", 608, y2, 782)
+    for _, c in ipairs(lcols) do U.Head(pen, "lost", c, y2 + 1) end
     if #lost == 0 then pen:Text("gari", 14, FADED, "Nothing yet.", 612, y2 + 23) end
     List("lost", lost, y2 + 8, 22, math.floor((G.right.foot - y2 - 8) / 22), function(p, _, d)
         if d.winner then
@@ -812,19 +738,20 @@ function DG.LootView(pen, o, drops, early)
 end
 
 -- Who you were here with, a dungeon's party or a raid's raiders.
--- cols: { head, x, value(m) } ...
+-- cols: { head, x, value(m), key } ... (key: what it sorts by), the page's order by the first.
 function DG.MateView(pen, id, list, cols)
     local R = G.right
-    local heads = { { "Name", 612, "l" } }
-    for _, c in ipairs(cols) do heads[#heads + 1] = { c[1], c[2] } end
-    U.Heads(pen, R.head, 598, 988, heads)
-    DG.Rows(pen, "with", id .. DG.state.who, #list, 22, function(p, i, x1)
+    local heads = { { "Name", 612, "l", by = function(m) return m.name end, up = true } }
+    for i, c in ipairs(cols) do heads[#heads + 1] = { c[1], c[2], by = function(m) return m[c[4]] end, main = i == 1, what = c[5] } end
+    U.Heads(pen, R.head, 598, 988, heads, "with")
+    list = U.Sorted(list, heads, "with")
+    DG.Rows(pen, "with", id .. DG.state.who .. U.SortSig("with"), #list, 22, function(p, i, x1)
         local m = list[i]
         if i % 2 == 1 then p:Band(R.x0, 0, x1, 22) end
         local ink = Book.ClassInk(m.class) or INK
-        local w = p:Text("friz", 13, ink, m.name:match("^[^%-]+"), 612, 16, "l", { room = cols[1][2] - 70 - 612, who = U.NameHover(m) })
+        local w = p:Text("friz", 13, ink, m.name:match("^[^%-]+"), 612, 16, "l", { room = cols[1][2] - 36 - 612, who = U.NameHover(m) })
         local class = (m.class or ""):lower()
-        if 620 + w + Book.Measure("gari", 14, class) < cols[1][2] - 60 then p:Text("gari", 14, FADED, class, 620 + w, 16) end
+        if 620 + w + Book.Measure("gari", 14, class) < cols[1][2] - 36 then p:Text("gari", 14, FADED, class, 620 + w, 16) end
         for _, c in ipairs(cols) do
             local v = c[3](m)
             if v then U.Num(p, v, c[2], 16) end
@@ -836,8 +763,7 @@ function DG.PageTabs(pen, id, labels)
     local chosen = 1
     for i, k in ipairs(TOPICS) do if k == topic then chosen = i end end
     pen:Tabs(id, labels, chosen, G.right, DG.Frames().foot, function(i)
-        topic = TOPICS[i]
-        DG.state.run = nil
+        topic = TOPICS[i]           -- an open run or night stays open under the other tabs
         Book.Sound("view")
         ns.Chron.Render()
     end)
@@ -872,7 +798,7 @@ function DG.DungeonPage(lp, rp, rec, o)
     else
         DG.Hero(lp, o, nil, Tip)
     end
-    if Two(o) and DG.state.draw ~= "bosses" then Graph(lp, o) else Grid(lp, o, v) end
+    DG.Graph(lp, o)
     Feats(lp, v)
     DG.Tail(lp, o)
     rp:Sheet(G.right)
@@ -886,11 +812,11 @@ function DG.DungeonPage(lp, rp, rec, o)
     if topic == "bosses" then BossView(rp, o, v)
     elseif topic == "loot" then DG.LootView(rp, o, v.drops, v.early)
     elseif topic == "with" then
-        rp:Title("The Party", #v.mateList > 0 and (U.Plural(#v.mateList, "companion") .. " in " .. U.Plural(#o.log, "run")) or nil, RCX)
+        rp:Title("The Party", v.company > 0 and (U.Plural(v.company, "companion") .. " in " .. U.Plural(#o.log, "run")) or nil, RCX)
         if #v.mateList == 0 then U.Nothing(rp, RCX, 400, #o.log == 0 and "Only their totals are shared, not their parties." or "Your party is written down with each run.")
         else
-            DG.MateView(rp, o.id, v.mateList, { { "Runs here", 822, function(m) return m.n end }, { "In all", 896, function(m) return m.all end },
-                { "Last", 970, function(m) return U.Day(m.t) end } })
+            DG.MateView(rp, o.id, v.mateList, { { "Runs here", 822, function(m) return m.n end, "n" }, { "In all", 896, function(m) return m.all end, "all", "runs in all" },
+                { "Last", 970, function(m) return U.Day(m.t) end, "t", "the last run" } })
         end
     else RunsView(rp, o) end
     DG.PageTabs(rp, "dungeon", LABELS)

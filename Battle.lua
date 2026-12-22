@@ -375,17 +375,21 @@ local ticker
 -- One moment of the replay's timeline (3.10). Each entry is a list:
 -- { seconds since you came in, kind, ... }. Kinds:
 --   g            the gates open
---   a/d base side me   an assault (or a claim) / a defence; me = 1 when it was you
+--   a/d base side me who   an assault (or a claim) / a defence; me = 1 when it
+--                was you, else false; who: the name the message gives (3.10.5)
 --   t base side  a base taken
 --   s mine theirs      the score, when it changed (at most once a tick)
 --   z base       where you are: a base's key, or "-" between the bases
 --   x base x y   you died (base or "-"; x, y on the battleground's map, when read)
 --   v            you're back in the fight
+--   k honour     honour came in (3.10.5): 1 to 7 is an honorable kill, 80 the
+--                match's bonus, 81 to 87 both in one line
 --   h side       a side is near victory (the herald)
 --   r            a /reload, disconnect or crash: the time before it is a gap
 --   e            the match is over
 -- Only what the game lets an addon read mid-match: never anyone's position
--- (yours included), never a kill or death but yours.
+-- (yours included), never a kill or death but yours. It stays on this PC:
+-- nothing here is shared.
 local function TL(...)
     if not live then return end
     live.tl = live.tl or {}
@@ -534,7 +538,7 @@ function Battle.Message(text, side)
     local took = text:match("^The (%a+) has taken the ")
     if verb == "assault" then
         local me = IsMe(who)
-        TL("a", place.key, side, me and 1 or nil)
+        TL("a", place.key, side, me and 1 or false, who)
         b.cont, b.contAt = side, now
         if me then
             P.t = P.t + 1
@@ -545,7 +549,7 @@ function Battle.Message(text, side)
         end
         live.firstClaim = live.firstClaim or side
     elseif verb == "defend" then
-        TL("d", place.key, side, IsMe(who) and 1 or nil)
+        TL("d", place.key, side, IsMe(who) and 1 or false, who)
         if IsMe(who) then
             P.s = P.s + 1
             if b.contAt then
@@ -565,6 +569,15 @@ function Battle.Message(text, side)
         if took == mine then P.held = (P.held or 0) + 1 end
         b.mine, b.owner, b.cont, b.contAt = nil, took, nil, nil
     end
+end
+
+-- An honour line (CHAT_MSG_COMBAT_HONOR_GAIN, readable inside): the only
+-- word the game gives mid-match on when you earned a kill. The amount is
+-- kept as said; the replay tells a kill from a bonus.
+function Battle.Honor(text)
+    if not live or not live.place or live.complete or type(text) ~= "string" or Secret(text) then return end
+    local n = tonumber(text:match("awarded (%d+) [Hh]onou?r"))
+    if n and n > 0 then TL("k", n) end
 end
 
 function Battle.Died()
@@ -997,7 +1010,7 @@ local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "PVP_MATCH_STATE_CHANGED", "PVP_MATCH_COMPLETE",
     "AREA_POIS_UPDATED",
     "CHAT_MSG_BG_SYSTEM_ALLIANCE", "CHAT_MSG_BG_SYSTEM_HORDE", "CHAT_MSG_BG_SYSTEM_NEUTRAL", "PLAYER_DEAD",
-    "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
+    "PLAYER_ALIVE", "PLAYER_UNGHOST", "CHAT_MSG_COMBAT_HONOR_GAIN" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, event, a1)
@@ -1011,6 +1024,7 @@ ev:SetScript("OnEvent", function(_, event, a1)
             if live and st == 3 and not live.gates then live.gates = Now() end
         elseif event == "PLAYER_DEAD" then Battle.Died()
         elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then Battle.Alive()
+        elseif event == "CHAT_MSG_COMBAT_HONOR_GAIN" then Battle.Honor(a1)
         elseif event == "AREA_POIS_UPDATED" then if live then Battle.LearnPlaces() SeedBases() end
         elseif event == "CHAT_MSG_BG_SYSTEM_ALLIANCE" then Battle.Message(a1, "Alliance")
         elseif event == "CHAT_MSG_BG_SYSTEM_HORDE" then Battle.Message(a1, "Horde")

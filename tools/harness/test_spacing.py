@@ -520,14 +520,16 @@ def _views(wow, preview):
                 for topic in ("runs", "bosses", "loot", "with"):
                     wow.run(f"ns.ChronDungeons.Open({dg}) ns.ChronDungeons.Topic('{topic}') ns.Chron.Render()")
                     yield f"dungeon {dg} {topic}"
-                # its runs boss by boss, each figure of the graph, and a run there is only a line for
-                wow.run("ns.ChronDungeons.state.draw = 'bosses' ns.ChronDungeons.Topic('runs') ns.Chron.Render()")
-                yield f"dungeon {dg} grid"
-                wow.run("ns.ChronDungeons.state.draw = nil")
-                for metric in ("gold", "mobs", "pace"):
-                    wow.run(f"ns.ChronDungeons.state.metric = '{metric}' ns.Chron.Render()")
-                    yield f"dungeon {dg} graph {metric}"
-                wow.run("ns.ChronDungeons.state.metric = nil")
+                # each figure of the chart, as a line and as bars, with its trend, and a run there is only a line for
+                wow.run("ns.ChronDungeons.Topic('runs')")
+                for metric in ("time", "gold", "mobs", "pace"):
+                    for kind in ("line", "bars"):
+                        wow.run(f"local s = ns.ChronDungeons.state s.metric, s.graph, s.trend = '{metric}', '{kind}', true ns.Chron.Render()")
+                        yield f"dungeon {dg} chart {metric} {kind}"
+                # and runs from before a figure was kept
+                wow.run("local s = ns.ChronDungeons.state s.metric, s.graph, s.trend, s.span = 'mobs', nil, nil, 10 ns.Chron.Render() s.skip = 40 ns.Chron.Render()")
+                yield f"dungeon {dg} chart without a figure"
+                wow.run("local s = ns.ChronDungeons.state s.metric, s.span, s.skip = nil")
                 old = wow.eval(f"(function() local o = ns.ChronDungeons.Frames().rec.dg[{dg}] return o and o.old and o.old[1] and o.old[1].t end)()")
                 if old:
                     wow.run(f"ns.ChronDungeons.Night({old})")

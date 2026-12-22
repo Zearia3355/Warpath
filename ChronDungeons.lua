@@ -198,6 +198,10 @@ local function Gather()
     for key, r in pairs(chars) do
         if type(r) == "table" and (not mine or key == me) then
             r = ns.Deeds.View(r)
+            -- your characters together: each is in its own dungeons' Party tabs
+            -- (Joe, 2026-12-22; a run writes down only who was with you)
+            local own = (who == "all" or who == "circles") and gdb and gdb.dgChars and gdb.dgChars[key]
+                and { name = ns.DisplayName and ns.DisplayName(key) or key, class = r.class, all = 0 }
             for id, d in pairs(r.dg or {}) do
                 local raid = ns.Deeds.IsRaid(id) or d.raid
                 -- a shared record has no names, only IDs
@@ -215,6 +219,13 @@ local function Gather()
                 o.goods = (o.goods or 0) + (d.goods or 0)
                 -- the 3.10 run clock: first fight to last boss (d.clk); older times were door to door
                 if d.clk then o.cn, o.csecs = (o.cn or 0) + (d.clk.n or 0), (o.csecs or 0) + (d.clk.secs or 0) end
+                if own and not raid and (d.runs or 0) > 0 then
+                    local last = d.last or 0
+                    for _, run in ipairs(d.log or {}) do last = math.max(last, run.t or 0) end
+                    own.all = own.all + d.runs
+                    o.own = o.own or {}
+                    o.own[#o.own + 1] = { by = own, n = d.runs, t = last }
+                end
                 local logged = {}
                 for _, run in ipairs(d.log or {}) do o.log[#o.log + 1] = run logged[run.t or 0] = true end
                 -- runs the log has let go: one line each (Deeds.Hist)
@@ -426,11 +437,64 @@ local function Panel(pen, list)
 end
 -- Bands under every other row of a short table.
 local function Bands(pen, n, y, h, x0, x1) for i = 1, n, 2 do pen:Band(x0, y + (i - 1) * h, x1, y + i * h) end end
--- A table's column heads and the rule under them; cols: { { head, x, align } }.
-local function Heads(pen, y, x0, x1, cols)
-    for _, c in ipairs(cols) do pen:Cap(c[1], c[2], y - 1, c[3] or "r") end
+-- Tables sort by their heads (Joe, 2026-12-22). A column { head, x, align } that
+-- can be sorted by has `by`, its value for an item, nil where there is none
+-- (those stay last); up = true starts from the least, as names do; main = true is the
+-- column the page's own order goes by. What was picked lasts until the reload.
+state.sort = {}
+local function Head(pen, id, c, y)
+    local s, right = state.sort[id], (c[3] or "r") == "r"
+    local on = c.by and (s and s.col == c[1] or not s and c.main)
+    local up = s and s.up or not s and c.up or false
+    local w = pen:Cap(c[1], c[2], y - 1, c[3] or "r", nil, on and RUBRIC or nil)
+    if not c.by then return end
+    local xa = right and c[2] - w - 7 or c[2] + w + 7       -- the arrow's middle
+    if on then
+        for i = 0, 3 do
+            local q = up and i or 3 - i
+            pen:Fill(RUBRIC, 1, xa - q - 0.5, y - 7 + i, xa + q + 0.5, y - 6 + i, "ARTWORK", 2)
+        end
+    end
+    pen:Row(math.min(xa - 4, right and xa or c[2] - 4), y - 13, right and c[2] + 4 or xa + 5, y + 5, function()
+        LG.Tip("Sort by " .. (c.what or c[1]:lower()))
+        if on then LG.Tip(up and "The least first." or "The most first.", 0.8, 0.8, 0.8) end
+        return true
+    end, function()
+        -- its first way, the other way, then the page's own order again
+        local first = c.up or false
+        if not on then state.sort[id] = { col = c[1], up = first }
+        elseif up == first then state.sort[id] = { col = c[1], up = not first }
+        else state.sort[id] = nil end
+        Book.Sound("view")
+        Chron.Render()
+    end)
+end
+-- A table's column heads and the rule under them. id: the table, when it sorts.
+local function Heads(pen, y, x0, x1, cols, id)
+    for _, c in ipairs(cols) do
+        if id then Head(pen, id, c, y) else pen:Cap(c[1], c[2], y - 1, c[3] or "r") end
+    end
     pen:Line(x0, x1, y + 8)
 end
+-- The list as its heads have it (a copy), and the head's name; the list
+-- itself and nil while it's in the page's own order.
+local function Sorted(list, cols, id)
+    local s, by = state.sort[id], nil
+    for _, c in ipairs(cols) do if s and s.col == c[1] then by = c.by end end
+    if not by then return list end
+    local out, val, at = {}, {}, {}
+    for i, e in ipairs(list) do out[i], val[e], at[e] = e, by(e), i end
+    table.sort(out, function(a, b)
+        local x, y = val[a], val[b]
+        if x == y then return at[a] < at[b] end
+        if x == nil or y == nil then return y == nil end
+        if s.up then return x < y end
+        return x > y
+    end)
+    return out, s.col
+end
+-- What a list was sorted by, for its scroll to start again from the top.
+local function SortSig(id) local s = state.sort[id] return s and ("|" .. s.col .. (s.up and "+" or "-")) or "" end
 local function Bad(n) return n and n > 0 and RUBRIC or INK end
 local function Num(pen, v, x, y, col) return pen:Text("friz", 13, col or INK, v, x, y, "r") end
 local function Emblem(pen, o, x, y, s)
@@ -702,15 +766,22 @@ local function History(pen, rec)
     end
     table.sort(all, function(a, b) if a.t ~= b.t then return a.t > b.t end return a.o.id < b.o.id end)
     local x0, x1 = 104, 482
-    Heads(pen, 283, x0, x1, { { "Date", 112, "l" }, { "Dungeon", 162, "l" }, { "Bosses", 308 }, { "Deaths", 362 }, { "Gold", 408 }, { "Time", 474 } })
+    local cols = { { "Date", 112, "l", by = function(e) return e.t end, main = true },
+        { "Dungeon", 162, "l", by = function(e) return Name(e.o) end, up = true },
+        { "Bosses", 298, by = function(e) return e.n end }, { "Deaths", 352, by = function(e) return e.deaths end },
+        { "Gold", 398, by = function(e) return e.gold end }, { "Time", 460, by = function(e) return (Time(e.o, e.run or e.line)) end } }
+    Heads(pen, 283, x0, x1, cols, "history")
     if #all == 0 then
         if state.who == "me" or state.who == "all" then Nothing(pen, CX, 440, "Your runs are written here, one line each.")
         else Nothing(pen, CX, 440, "Totals are shared, single runs aren't.") end
         return
     end
-    local flat = ByMonth(all, "run")
+    -- by month, unless it's sorted by something else than its date
+    local list, by = Sorted(all, cols, "history")
+    local flat = (not by or by == "Date") and ByMonth(list, "run") or {}
+    if by and by ~= "Date" then for k, e in ipairs(list) do flat[k] = { e = e, k = k } end end
     local gone, h = runs - #all, 20
-    pen:List("history", state.who, { x0, 292, x1, 632 }, #flat + (gone > 0 and 1 or 0), h, function(p, i)
+    pen:List("history", state.who .. SortSig("history"), { x0, 292, x1, 632 }, #flat + (gone > 0 and 1 or 0), h, function(p, i)
         local f = flat[i]
         if not f then
             p:Text("gari", 14, FADED, "and " .. Plural(gone, "earlier run") .. ", kept only in the totals", 112, 15)
@@ -719,19 +790,20 @@ local function History(pen, rec)
         if f.month then
             local b, dd, g, s = 0, 0, 0, 0
             for _, e in ipairs(f.month.list) do b, dd, g, s = b + e.n, dd + (e.deaths or 0), g + (e.gold or 0), s + e.len end
-            MonthBar(p, f.month, "run", 112, x0, x1, h, { { b, 308 }, { dd, 362 }, { G0(g), 408 }, { Dur(s), 474 } })
+            MonthBar(p, f.month, "run", 112, x0, x1, h, { { b, 298 }, { dd, 352 }, { G0(g), 398 }, { Dur(s), 460 } })
             return
         end
         local e = f.e
         if f.k % 2 == 1 then p:Band(x0, 0, x1, h) end
-        p:Row(x0, 0, x1, h, function() return DG.RunTip(e) end, function() DG.Open(e.o.id, e.t) end)
+        p:Row(x0, 0, x1, h, function() return DG.RunTip(e) end, function() DG.Open(e.o.id, e.t, true) end)
         local len, mark = Time(e.o, e.run or e.line)
         p:Text("friz", 13, INK, Day(e.t), 112, 15)
-        p:Text("friz", 13, RUBRIC, Name(e.o), 162, 15, "l", { room = 120 })
-        Num(p, e.n, 308, 15)
-        if e.deaths then Num(p, e.deaths, 362, 15, Bad(e.deaths)) end
-        if e.gold then Num(p, G0(e.gold), 408, 15) end
-        Num(p, mark .. Dur(len), 474, 15)
+        p:Text("friz", 13, RUBRIC, Name(e.o), 162, 15, "l", { room = 112 })
+        Num(p, e.n, 298, 15)
+        if e.deaths then Num(p, e.deaths, 352, 15, Bad(e.deaths)) end
+        if e.gold then Num(p, G0(e.gold), 398, 15) end
+        Num(p, mark .. Dur(len), 460, 15)
+        p:Go(477, 15)
     end, 491)
 end
 
@@ -795,29 +867,6 @@ end
 
 ---------------------------------------------------------------- build and draw
 
--- An arrow like the footer's, at the right page's left corner: a raid night's
--- way back to the list of nights.
-local function BackArrow(parent, like)
-    local f = CreateFrame("Frame", nil, parent)
-    f:SetAllPoints(parent)
-    local b = setmetatable({ frame = f, parent = f, buttons = {} }, getmetatable(like)):Arrow("prev", function() DG.Night(nil) end)
-    local moved = false
-    local function Right(fn)
-        return function(...)
-            if moved then return fn(...) end      -- Set paints too
-            local row = Book.Row
-            moved = true
-            Book.Row = function() local q = row() q.prev = q.prev + RCX - CX return q end
-            local ok, err = pcall(fn, ...)
-            Book.Row, moved = row, false
-            if not ok then error(err, 0) end
-        end
-    end
-    b.Paint, b.Set = Right(b.Paint), Right(b.Set)
-    b:Hide()
-    return b
-end
-
 local function Build(book)
     local L = CreateFrame("Frame", nil, book) L:SetAllPoints(book)
     local R = CreateFrame("Frame", nil, book) R:SetAllPoints(book)
@@ -825,8 +874,6 @@ local function Build(book)
     book.dg = P
     local ft = Book.Footer(L)
     P.foot = ft
-    P.prev = ft:Arrow("prev", function() DG.Open(nil) end)
-    P.back = BackArrow(R, ft)
     local function Say(title, text)
         return function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -855,6 +902,9 @@ local function Find(rec, id)
     return r and DG.RaidRow(rec, r) or nil
 end
 
+-- What a place's page goes back to: the cards, or the run history it was opened from.
+local function BackTo(o) return o.raid and "The Raids" or state.via and "Run history" or "The Dungeons" end
+
 local function Render()
     local book = Chron.book
     book.left.number:SetText("") book.right.number:SetText("")
@@ -864,14 +914,20 @@ local function Render()
     if not o then state.open, state.run = nil, nil end
     local lp, rp = P.lp, P.rp
     lp:Start() rp:Start()
-    P.back:Hide()
     P.tiles = {}
     if o and o.raid then DG.RaidPage(lp, rp, rec, o)
     elseif o then DG.DungeonPage(lp, rp, rec, o)
     elseif state.hall == "raids" then DG.RaidRecord(lp, rec) DG.RaidCards(rp, rec) HallTabs(rp)
     else Record(lp, rec) Cards(rp, rec) end
+    if o then
+        -- the ways back, at the top left of each page, whatever the page shows
+        -- (Joe, 2026-12-22): from the place, and from a raid night to its list
+        lp:Back(BackTo(o), 96, 156, function() DG.Open(nil) end)
+        if o.raid and state.run then
+            rp:Back("All nights", 590, 112, function() DG.Topic("runs") DG.Night(nil) end)
+        end
+    end
     lp:Done() rp:Done()
-    if o then P.prev:Set(o.raid and "The Raids" or "The Dungeons", true) else P.prev:Hide() end
     local chosen = 1
     for i, w in ipairs(DG.WHO) do if w == state.who then chosen = i end end
     P.toggle:Set({ BG.Me(), LG.MINE_LABEL, LG.CIRCLE_LABELS[1], LG.CIRCLE_LABELS[2], LG.CIRCLE_LABELS[3] }, chosen, nil, { [2] = true })
@@ -879,10 +935,11 @@ local function Render()
 end
 
 -- Open a place's own page (nil: back to the cards), at a run or night of it.
-function DG.Open(id, t)
+-- via: opened from the Record's run history.
+function DG.Open(id, t, via)
     if id ~= state.open or t then DG.Topic(nil) end
     if id then state.hall = ns.DungeonLore and ns.DungeonLore.Raid(id) and "raids" or "dungeons" end
-    state.open, state.run = id, id and t or nil
+    state.open, state.run, state.via = id, id and t or nil, id and via or nil
     Book.Sound(id and "card" or "back")
     Chron.Render()
 end
@@ -909,6 +966,6 @@ function DG.Frames() return P end
 -- for ChronDungeonPage.lua and ChronRaids.lua
 local function Clock(s) s = math.floor(s + 0.5) return ("%d:%02d"):format(math.floor(s / 60), s % 60) end
 DG.U = { Dur = Dur, Day = Day, Plural = Plural, Gold = Gold, ItemName = ItemName, ClassHex = ClassHex, Times = Times,
-    Clock = Clock, Short = Short, Name = Name, Time = Time, Seen = Seen, Runs = Runs, Panel = Panel, Bands = Bands, Heads = Heads,
+    Clock = Clock, Short = Short, Name = Name, Time = Time, Seen = Seen, Runs = Runs, Panel = Panel, Bands = Bands, Heads = Heads, Head = Head, Sorted = Sorted, SortSig = SortSig,
     Bad = Bad, Num = Num, Emblem = Emblem, Nothing = Nothing, NameHover = NameHover, ByMonth = ByMonth, MonthBar = MonthBar,
     TIME = TIME, EPIC = EPIC, CREAM = CREAM, Mine = Mine, NotYet = NotYet }

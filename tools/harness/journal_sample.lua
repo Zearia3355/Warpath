@@ -18,7 +18,8 @@ return function(ns)
     local S = { "Kirtonos the Herald", "Jandice Barov", "Rattlegore", "Ras Frostwhisper", "Lady Illucia Barov", "Lord Alexei Barov", "The Ravenian",
         "Lorekeeper Polkelt", "Doctor Theolen Krastinov", "Instructor Malicia", "Darkmaster Gandling" }
     local dg = { name = "Scholomance", runs = 63, secs = 63 * 5400, best = 4321, bestAt = now - 40 * day, kills = 9999, deaths = 88, wipes = 27, first = now - 90 * day, last = now - day,
-        cleared = true, gold = 99999999, bosses = {}, bwipes = {}, bdeaths = {}, bfast = {}, log = {}, hist = {} }
+        cleared = true, gold = 99999999, bosses = {}, bwipes = {}, bdeaths = {}, bfast = {}, log = {}, hist = {},
+        feats = { sweep = { n = 888, first = now - 95 * day, last = now }, barov = { n = 12, first = now - 90 * day, last = now } } }
     for i, b in ipairs(S) do dg.bosses[b], dg.bwipes[b], dg.bdeaths[b], dg.bfast[b] = 60 + i, 10 + i, 10 + i, 300 + i end
     for i = 1, 53 do dg.hist[i] = ("%d,%d,2,11,%d,%d"):format(now - (95 - i) * day, 4400 + (i * 777) % 3000, i % 13, 880000 + i * 7777) end
     for i = 1, 10 do
@@ -29,7 +30,7 @@ return function(ns)
         drops[10] = { item = L(3, 14020, "Bonechill Hammer"), q = 3, boss = S[9], rivals = {} }      -- nobody took it
         dg.log[i] = { t = now - (11 - i) * day, len = 5000 + i * 200, clk = 2, clear = true, bosses = S, kills = 288, deaths = i % 3 * 6, wipes = 12,
             gold = 888888, coin = 444444, goods = 444444, party = PARTY, drops = drops }
-        dg.hist[53 + i] = ("%d,%d,2,11,%d,888888"):format(dg.log[i].t, dg.log[i].len, i % 3 * 6)
+        dg.hist[53 + i] = ("%d,%d,2,11,%d,888888,888"):format(dg.log[i].t, dg.log[i].len, i % 3 * 6)
     end
     -- a run an early test kept only in part, and a place with one run and nobody's rolls
     local early = { name = "Stratholme", runs = 1, secs = 3000, best = 3000, bestAt = now - 60 * day, kills = 200, deaths = 0, first = now - 60 * day, last = now - 60 * day, bosses = {}, log = {} }
