@@ -15,12 +15,15 @@ local Book = ns.Book
 --   Tip.Open(owner)  Tip.Emblem(Tip.CREST.Horde)  Tip.Title(name)
 --   Tip.What(..)  Tip.Rule()  Tip.Fig(..)  Tip.Bar(..)  Tip.Hint(..)
 --   Tip.Show()       -- places the emblem and the bars, then shows it
--- The edge goes back to the game's own when the tooltip hides or is taken
+-- The edge and the face go back to the game's own when the tooltip hides or is taken
 -- by anyone else, so the game's and other addons' tooltips are untouched.
 ---------------------------------------------------------------------------
 local Tip = {}
 Book.Tip = Tip
 Tip.EDGE = { 1, 0.82, 0 }                -- the war table's gold edge
+-- a face of our own over the game's: its is see-through, and the book's text
+-- read through it (Joe, 2026-12-22)
+Tip.FACE = { 0.045, 0.045, 0.07, 0.97 }
 Tip.HAIR = { 1, 0.82, 0, 0.75 }          -- the hairline (art director: not too quiet)
 Tip.WHAT = { 1, 1, 1 }
 Tip.GREY = { 0.8, 0.8, 0.8 }
@@ -39,7 +42,7 @@ local dressed, opening, hooked = false, false, false
 local rules, nrules = {}, 0
 local head, inHead, emblem = {}, true, nil   -- the lines before the first rule or figure; the emblem beside them
 local bars, nbars, pool = {}, 0, {}
-local chip
+local chip, face
 
 local function Edge(r, g, b)
     local t = GameTooltip
@@ -51,6 +54,7 @@ local function Undress()
     for i = 1, nrules do rules[i]:Hide() end
     for _, b in ipairs(pool) do for _, x in ipairs(b) do x:Hide() end end
     if chip then for _, x in ipairs(chip) do x:Hide() end end
+    if face then face:Hide() end
     nrules, nbars, head, inHead, emblem = 0, 0, {}, true, nil
     if not dressed then return end
     dressed = false
@@ -58,6 +62,19 @@ local function Undress()
     Edge(c and c.r or 1, c and c.g or 1, c and c.b or 1)
 end
 Tip.Undress = Undress
+
+-- Inside the game's border, under every line.
+local function Face()
+    local t = GameTooltip
+    if type(t.CreateTexture) ~= "function" then return end
+    if not face then
+        face = t:CreateTexture(nil, "BACKGROUND", nil, 7)
+        face:SetPoint("TOPLEFT", t, "TOPLEFT", 4, -4)
+        face:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", -4, 4)
+        face:SetColorTexture(Tip.FACE[1], Tip.FACE[2], Tip.FACE[3], Tip.FACE[4])
+    end
+    face:Show()
+end
 
 -- Open the tooltip on owner (as GameTooltip:SetOwner) and dress it.
 function Tip.Open(owner, anchor)
@@ -73,6 +90,7 @@ function Tip.Open(owner, anchor)
     opening = false
     Undress()
     dressed = true
+    Face()
     Edge(Tip.EDGE[1], Tip.EDGE[2], Tip.EDGE[3])
 end
 
@@ -114,6 +132,11 @@ function Tip.Cell(file, k, w, h, tint, inset)
     return { file, x + i, y + i, x + 128 - i, y + 128 - i, w, h, tint }
 end
 function Tip.Emblem(e) emblem = e end
+-- a class's own icon from the game, for someone whose side isn't known
+function Tip.Class(class)
+    if not class or class == "" or class:lower() == "unknown" then return nil end
+    return { "Interface\\Icons\\ClassIcon_" .. class, 5, 5, 59, 59, 64, 64 }
+end
 
 function Tip.Title(text, c, icon) Line((icon or "") .. text, c or Tip.WHAT) end
 function Tip.What(text, c) Line(text, c or Tip.WHAT) end
@@ -172,7 +195,7 @@ local function LayEmblem(lines)
     chip = chip or { t:CreateTexture(nil, "ARTWORK", nil, 1), t:CreateTexture(nil, "ARTWORK", nil, 2), t:CreateTexture(nil, "ARTWORK", nil, 3) }
     Paint(chip[1], { 0.91, 0.75, 0.29 })
     Paint(chip[2], { 0.87, 0.73, 0.49 })
-    chip[3]:SetTexture(Book.ART .. e[1])
+    chip[3]:SetTexture(e[1]:find("^Interface") and e[1] or Book.ART .. e[1])
     chip[3]:SetTexCoord(e[2] / e[6], e[4] / e[6], e[3] / e[7], e[5] / e[7])
     local tint = e[8] or Tip.WHAT
     chip[3]:SetVertexColor(tint[1], tint[2], tint[3], 1)
@@ -276,8 +299,9 @@ end
 -- what is between you. who: Book.WhoIs's table, or
 --   name, key ("First-Last"), class, level, race, guild, side, me, mine
 --   slain, slew: in the campaign on the page; last, lastz: when and where you met
---   runs, lastRun, place: dungeons done together; lines: more figures ({ label, value, colour })
---   rank, quote, shot, tag, hint
+--   runs, lastRun, place: dungeons done together; share: of how many of the page's runs
+--   often: { { place, n } }, won: { item, q, t }; lines: more figures ({ label, value, colour })
+--   with: they play on your side; rank, quote, shot, tag, hint
 -- me: whose campaign it is, when it isn't yours.
 function Tip.Person(who, me)
     local name = who.name or ns.DisplayName(who.key) or who.text or "Unknown"
@@ -289,13 +313,15 @@ function Tip.Person(who, me)
     if not ok or type(mine) ~= "string" then mine = nil end
     local key, self = who.key, who.me or who.mine
     local db, gdb = ns.db, ns.gdb
-    local slain = not self and yours and key and db and db.victims and db.victims[key] or 0
-    local slew = not self and yours and key and gdb and gdb.killers and gdb.killers[key] or 0
+    -- a groupmate is no foe: a killer the game hid can be blamed on whoever was targeted last
+    local ours = self or who.with
+    local slain = not ours and yours and key and db and db.victims and db.victims[key] or 0
+    local slew = not ours and yours and key and gdb and gdb.killers and gdb.killers[key] or 0
     slain, slew = math.max(slain, who.slain or 0), math.max(slew, who.slew or 0)
     local grudge = not self and key and ns.Grudge and ns.Grudge.Get and ns.Grudge.Get(key)
     local foe = slain > 0 or slew > 0 or grudge or who.foe
-    local side = who.side or (self and mine) or (foe and mine and (mine == "Horde" and "Alliance" or "Horde")) or nil
-    Tip.Emblem(Tip.CREST[side])
+    local side = who.side or ((self or who.with) and mine) or (foe and mine and (mine == "Horde" and "Alliance" or "Horde")) or nil
+    Tip.Emblem(Tip.CREST[side] or Tip.Class(who.class))
     Tip.Title(name, c)
     local level = type(who.level) == "number" and who.level > 0 and who.level or nil
     local desc = ns.Foes and ns.Foes.Describe and ns.Foes.Describe(level, who.race, who.class ~= "unknown" and who.class or nil) or ""
@@ -314,16 +340,27 @@ function Tip.Person(who, me)
         if (who.slew or 0) > 0 then bits[#bits + 1] = "slew you " .. Tip.Times(who.slew) end
         if #bits > 0 then Add("This campaign", table.concat(bits, ", ")) end
     end
+    if who.runs then
+        if (who.share or 0) >= who.runs then figs[#figs + 1] = { "Runs together", ("%d of %d"):format(who.runs, who.share), Tip.HEAD, who.runs / who.share }
+        else Add("Runs together", who.runs, Tip.HEAD) end
+    end
     for _, l in ipairs(who.lines or {}) do Add(l[1], l[2], l[3]) end
-    if who.runs then Add("Runs together", who.runs, Tip.HEAD) end
-    if who.lastRun then Add("Last run", Tip.Day(who.lastRun) .. (who.place and ", " .. who.place or "")) end
+    if who.lastRun then Add("Last together", Tip.Day(who.lastRun) .. (who.place and ", " .. who.place or "")) end
     if foe and yours and key then
         local t, z = LastMet(key, who.last, who.lastz)
         if t then Add("Last met", Tip.Day(t) .. (z and ns.MapName(z) and ", " .. ns.MapName(z) or "")) end
     end
     if who.shot then Add("Screenshot", "#" .. who.shot) end
     if #figs > 0 or grudge or who.tag or who.quote then Tip.Rule() end
-    for _, f in ipairs(figs) do Tip.Fig(f[1], f[2], f[3]) end
+    for _, f in ipairs(figs) do if f[4] then Tip.Bar(f[1], f[4], f[2], f[3]) else Tip.Fig(f[1], f[2], f[3]) end end
+    local often = who.often or {}
+    if who.won then Tip.Fig("Their best win", who.won[1], who.won[2]) end
+    if #often > 0 then
+        Tip.Rule()
+        Tip.Head("Most often in")
+        for i = 1, math.min(3, #often) do Tip.Bar(often[i][1], often[i][2] / often[1][2], often[i][2], nil, Tip.WHAT, Tip.BAR.rest) end
+        if #often > 3 then Tip.Note("and " .. (#often - 3) .. (#often == 4 and " other place" or " other places")) end
+    end
     if grudge then Tip.State("Grudge held", Tip.GRUDGE) end
     if who.tag then Tip.State(who.tag, Tip.HEAD) end
     if who.quote then Tip.Note(who.quote, true) end

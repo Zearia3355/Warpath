@@ -547,16 +547,29 @@ local function Nothing(pen, x, y, ...)
     for i, text in ipairs({ ... }) do pen:Text("gari", 15, FADED, text, x, y + (i - 1) * 20, "m") end
 end
 -- What you've done with each companion, from the runs and nights still kept:
--- [whole or first name] = { nights, t (the last), place }.
+-- [whole or first name] = { nights, runs, t (the last), place, often = { { place,
+-- runs } } the most first, won = the best piece they took home }.
 local function Together(rec)
     if rec.together then return rec.together end
     local by = {}
     rec.together = by
     local function See(name, run, o, raid)
-        local e = by[name] or { nights = 0, t = 0 }
+        local e = by[name] or { nights = 0, runs = 0, t = 0, often = {} }
         by[name] = e
-        if raid then e.nights = e.nights + 1 end
+        if raid then e.nights = e.nights + 1
+        else
+            local at
+            for _, x in ipairs(e.often) do if x[1] == Name(o) then at = x end end
+            if not at then at = { Name(o), 0 } e.often[#e.often + 1] = at end
+            at[2], e.runs = at[2] + 1, e.runs + 1
+        end
         if run.t > e.t then e.t, e.place = run.t, Name(o) end
+        for _, d in ipairs(run.drops or {}) do
+            local q = d.q or 0
+            if q >= 3 and not d.me and d.winner and DG.WholeName(rec, { name = d.winner }) == name and (not e.won or q > e.won.q or q == e.won.q and run.t > e.won.t) then
+                e.won = { item = d.item, q = q, t = run.t }
+            end
+        end
     end
     for _, o in ipairs(rec.rows or {}) do
         for _, run in ipairs(o.log or {}) do
@@ -564,21 +577,30 @@ local function Together(rec)
             else for _, p in ipairs(run.party or {}) do See(DG.WholeName(rec, p), run, o) end end
         end
     end
+    for _, e in pairs(by) do table.sort(e.often, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end) end
     return by
 end
 local function NameHover(m)
     if not m.class or m.class == "" then return nil end
-    local who = Book.WhoIs(m.name:match("^[^%-]+"), m.class, { key = m.name, guild = m.guild })
     local rec = DG.rec
+    -- the whole name where the record has it: the page shows the first
+    local key = rec and DG.WholeName(rec, m) or m.name
+    local who = Book.WhoIs(key:match("^[^%-]+"), m.class, { key = key:gsub(" ", "-", 1), guild = m.guild, with = true })
     if rec and not who.me then
-        local key = DG.WholeName(rec, m)
-        local first, e = m.first or m.name, Together(rec)[key]
+        local first, e = (m.first or m.name):match("^%S+"), Together(rec)[key]
         -- the totals know first names only: two who share one are counted by their runs
         local all = rec.mates[first]
-        local runs = m.all or rec.namesakes[first] and rec.whole[key] or all and all.n
-        if runs and runs > 0 then who.runs = runs end
+        local runs = m.all or rec.namesakes[first] and rec.whole[key] or all and all.n or e and e.runs
+        if runs and runs > 0 then
+            who.runs = runs
+            -- of all your runs: another player's record doesn't say who came
+            if state.who == "me" or state.who == "all" then who.share = rec.runs end
+        end
         if e then
             who.lastRun, who.place = e.t, e.place
+            -- where: only once a place comes back (the older runs aren't kept one by one)
+            if e.often[1] and e.often[1][2] > 1 then who.often = e.often end
+            if e.won then who.won = { ItemName(e.won.item), DG.QualityColor(e.won.q) } end
             if e.nights > 0 then who.lines = { { "Raid nights together", e.nights, not who.runs and Book.Tip.HEAD or nil } } end
         end
     end

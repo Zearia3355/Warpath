@@ -379,6 +379,7 @@ Design and reasons: `docs/design/guild-sync-plan.md`. What's built:
 - **One function a thing:** `Tip.Person`, `BG.MatchTip`, `BG.BaseTip`, `BG.LaurelTip`, `DG.DungeonTip`, `DG.RunTip`, `DG.RollTip`, `DG.DropsTip`, `LG.LandTip`, `LG.ClassTip`, `LG.CountTip`, `LG.RowTip`. A campaign's rows (`Page.RowTip`) find their run, match or item and call those; a friend's shared campaign has only its row's own words.
 - **Targets:** `LG.Hot` for one fixed spot, `LG.Hots` for a page's changing ones (`Start`, `Row`, `Done`).
 - A person's figures come from this character's kills, your grudges and the campaigns kept; "Last met" is the latest of those.
+- A companion's come from the Record's runs and raid nights (`NameHover`, `Together`): the whole name by the first where only one companion has it, "19 of 60" of the runs on the page, never kills between you (the killer is a guess). A guildmate's level and rank come from the guild's roster (`Book.WhoIs`).
 
 ### The dungeons and raids journal (3.10.5; `ChronDungeons.lua`, `ChronDungeonPage.lua`, `ChronDungeonGraph.lua`, `ChronRaids.lua`)
 - **Files:** `BookPen.lua` draws a page's text, bars, seals, cards, tabs and lists from one pool each render; `ChronDungeons.lua` has the Record, the cards and `Gather`; `ChronDungeonPage.lua` a dungeon's spread, the plates and the loot tooltips; `ChronDungeonGraph.lua` its chart; `ChronRaids.lua` the raids. State is `DG.state`: `who`, `hall` (dungeons or raids), `tab` (glance or history), `open` (instance ID), `run` (the chosen run or night), `folded` months.
