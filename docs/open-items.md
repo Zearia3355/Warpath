@@ -26,6 +26,7 @@ Joe, 2026-11-24: find the cause before designing a fix.
 When they come up in normal play; none blocks a release.
 
 **3.10.6**
+- The map's marks (test16): do the coloured edges read at normal size, is a battle's sword easy to hover beside its skulls, and does zooming split and gather battles smoothly? If the edges look wrong after a /reload, restart the game (the picture file changed).
 - The tooltips (test10): are they solid enough to read over a page? Does the emblem sit beside the name and do the bars line up, in game's fonts? Is any of them too long, or in the way?
 - Friends & Foes (test12): does the week's biggest fight read well, do long enemy names fit their two columns, and are Allies and Guild worth having beside the Ledger's own pages?
 - Enemies Nearby (test12): die to a player, then meet them again. Is "killed you" noticed, and is an hour right?

@@ -1,5 +1,5 @@
 
--- Warpath 3.10.6-test14
+-- Warpath 3.10.6-test16
 -- Your war, inked on the map.
 --
 -- Map layers (/warpath layer <name> [on|off], or right-click the map button):
@@ -109,7 +109,6 @@ local C = {
     TRAIL_ROAD_KEEP = 600,    -- trail along a road you can see: kept this many seconds,
     TRAIL_ROAD_FADE = 300,    -- then fades out over this many (3.8.3)
     ROAD_NEAR       = 0.8,    -- "along a road": within this many road cells of it
-    CROWD_MIN       = 3,      -- pins this close together become one big pin (continent and world views)
     CONTINENTS      = { 1414, 1415 }, -- Kalimdor, Eastern Kingdoms: one score each on the world view
     CELL            = 0.04,    -- killing-field grid size
     FIELD_DAYS      = 30,
@@ -335,6 +334,10 @@ local function MarkFade(m, now)
     if m[4] == "death" and not m.pvp then return Fade(age, C.PIN_MINOR, C.PIN_MINOR) end
     local k = (m.av or m.tag or m.mk or m.ft) and C.PIN_NOTABLE or 1
     return Fade(age, C.PIN_FULL * k, C.PIN_FADE * k)
+end
+-- How long your own kill's mark lasts.
+function ns.MarkLife(m)
+    return (C.PIN_FULL + C.PIN_FADE) * ((m.av or m.tag or m.mk or m.ft) and C.PIN_NOTABLE or 1)
 end
 -- A guildmate's kill or death.
 local function GuildFade(g, now)

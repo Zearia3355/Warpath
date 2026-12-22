@@ -51,9 +51,9 @@ local G = {
     -- when long, broken where the halves balance), between two rules
     key = { top = 382, x0 = 106, x1 = 492, rule = { 10, { 120, 84, 44 }, 0.45 }, row1 = 30, pitch = 62, foot = 132,
         sw = 40, sh = 26, px = 14, lh = 14, label = 16,
-        -- 3.10 (A2): the pins are seals, one size; the enemy's crest stays bare.
-        -- shared: a guildmate's and an ally's seal side by side, this far apart
-        pins = { kill = 24, death = 24, sight = 28, shared = 22 }, pair = 26, pinDy = -9 },
+        -- 3.10.6: the pins are edged glyphs; the enemy's crest stays bare.
+        -- shared: a guildmate's and an ally's side by side, this far apart
+        pins = { kill = 20, death = 20, sight = 28, shared = 18 }, pair = 26, pinDy = -9 },
     button = { cx = 108, cy = 539, size = 24, x = 141, y = 544, px = 16, lh = 20, right = 502, last = 564 },
     share = { box = { 96, 575 }, size = 18, x = 124, y = 590, px = 18, state = 19, gap = 10,
         hint = { y = 612, px = 16, lh = 19, width = 372 } },  -- three lines end by 654
@@ -96,9 +96,9 @@ local SHARE_HINT = {
 
 -- The key (spec, "Map key"): kind, label, gloss. Pairs: a mark of the top
 -- row, then one of the bottom row.
--- 3.10 (A2): the marks sit on seals whose shape says whose: round yours (the
--- kill and the fall), and one cell with a guildmate's square beside an ally's
--- shield. "Your roads" left the key: the map hasn't drawn them since 3.9.0
+-- 3.10.6: the marks have a coloured edge that says whose: gold and
+-- red yours (the kill and the fall), and one cell with a guildmate's blue beside
+-- an ally's teal. "Your roads" left the key: the map hasn't drawn them since 3.9.0
 -- (the Atlas replaced them), so the key no longer teaches them.
 local KEY = {
     { "trail", "Today's trail" }, { "kill", "A kill" },
@@ -126,10 +126,10 @@ local SCENE = {
     trail = { { 0.36, 0.95 }, { 0.42, 0.86 }, { 0.45, 0.78 }, { 0.52, 0.74 }, { 0.60, 0.72 } },
     arrow = { 0.45, 0.80 },
     area = { 0.67, 0.70, 32, 20 },              -- centre, radii in px
-    -- 3.10 (A2): seals 18 px; a guildmate's kill (square) and an ally's fall (shield) beside yours
-    pins = { { "kill", 0.56, 0.55, 18 }, { "kill", 0.48, 0.66, 18 }, { "kill", 0.72, 0.68, 18 },
-        { "death", 0.30, 0.62, 18 }, { "sight", 0.74, 0.32, 21 },
-        { "skill", 0.62, 0.36, 18 }, { "sdeath", 0.87, 0.52, 18, { al = true } } },
+    -- 3.10.6: 15 px; a guildmate's kill (blue) and an ally's fall (teal) beside yours
+    pins = { { "kill", 0.56, 0.55, 15 }, { "kill", 0.48, 0.66, 15 }, { "kill", 0.72, 0.68, 15 },
+        { "death", 0.30, 0.62, 15 }, { "sight", 0.74, 0.32, 21 },
+        { "skill", 0.62, 0.36, 15 }, { "sdeath", 0.87, 0.52, 15, { al = true } } },
 }
 Page.SCENE = SCENE
 
@@ -187,9 +187,9 @@ local function Pen(frame, mask, ox, oy)
         d:Show()
         return d
     end
-    -- a pin as DrawMarks pins it (Look.Pin, Look.PinCoords, and 3.10 its
-    -- seal, Look.Seal), size px square: the seal, or a bare crest. d: whose
-    -- (al = an ally's). Returns the glyph; its seal is p.fill and p.rim.
+    -- a pin as DrawMarks pins it (Look.Pin, Look.PinCoords and its edge,
+    -- Look.Seal), the glyph size px square, or a bare crest. d: whose
+    -- (al = an ally's). Returns the glyph; its edges are p.fill and p.rim.
     function pen.pin(kind, x, y, size, fac, d)
         pen.np = pen.np + 1
         local p = pen.pins[pen.np]
@@ -463,7 +463,7 @@ local GLOSS = {
     kill = "An enemy player you killed. Hover it on the map to see who.",
     death = "Where an enemy player killed you.",
     sight = "An enemy player seen nearby.",
-    shared = "A guildmate's mark has a square seal, an ally's a shield.",
+    shared = "A guildmate's mark has a blue edge, an ally's a teal one.",
 }
 Page.GLOSS = GLOSS
 local MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August",
@@ -547,7 +547,7 @@ LayStrip = function(y)
     P.stripLabel:Set("MAP MARKS", x, g.y + 4, "l")
     x = x + lw + g.gap
     pen.reset()
-    local order = { 1, 3, 5, 7, 2, 4, 6, 8 }     -- lines first, then the seals
+    local order = { 1, 3, 5, 7, 2, 4, 6, 8 }     -- lines first, then the pins
     for n, i in ipairs(order) do
         local kind, name = KEY[i][1], KEY[i][2]
         local cx, cy, w, h = x + g.cell / 2, g.y, g.cell, 12
@@ -1052,7 +1052,7 @@ local function LayKey()
         local w, h = k.sw, k.sh
         local bx, by = cx - w / 2, cy - h + 5        -- the cell's top-left
         local kind = row[1]
-        if kind == "shared" then   -- 3.10: whose, by the seal's shape
+        if kind == "shared" then   -- whose, by the edge's colour
             P.keyPins.guild = pen.pin("skill", cx - k.pair / 2, cy + k.pinDy, k.pins.shared, fac)
             P.keyPins.ally = pen.pin("sdeath", cx + k.pair / 2, cy + k.pinDy, k.pins.shared, fac, { al = true })
         elseif k.pins[kind] then

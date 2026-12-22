@@ -1186,9 +1186,10 @@ class Lines(unittest.TestCase):
 
 
 class MapSeals(unittest.TestCase):
-    """3.10 (Joe's pick A2, 2026-12-18): every point mark sits on a seal whose shape says whose it is
-    (round yours, square a guildmate's, shield an ally's); the client glyph says what. Seals never
-    cover each other; an enemy seen stays a bare crest (a shared one carries its sharer's tab)."""
+    """3.10.6 (Joe, 2026-12-22): a mark is the client's glyph with an edge whose colour says whose it is
+    (gold and red yours, blue a guildmate's, teal an ally's). Kills close together share one sword;
+    every death keeps its own skull "placed where they really are". An enemy seen is a bare crest
+    (a shared one carries its sharer's tab)."""
 
     def setUp(self):
         self.wow = map_wow()
@@ -1221,47 +1222,144 @@ class MapSeals(unittest.TestCase):
             WarpathDB.maps[1448] = m m.gmarks = m.gmarks or {{}}
             table.insert(m.gmarks, {{ kind = "{kind}", x = {x}, y = {y}, t = time(), from = "Bob", al = {str(ally).lower()} }})""")
 
-    def test_whose_mark_is_the_seals_shape_and_rim(self):
+    def own(self, x, y, kind="kill", age=0, extra=""):
+        self.wow.run(f"""local m = WarpathDB.maps[1448] or {{ marks = {{}}, gmarks = {{}} }} WarpathDB.maps[1448] = m
+            m.marks = m.marks or {{}} table.insert(m.marks, {{ {x}, {y}, time() - {age}, "{kind}", {extra} }})""")
+
+    def zoom(self, z):
+        """The canvas against the window it scrolls in, then the map's own watcher."""
+        self.wow.run(f"WarpathOverlay.__parent.__uiscale = {z}")
+        self.wow.run("""for _, f in ipairs(WarpathOverlay.__children) do
+            if f.acc and f:GetScript("OnUpdate") then f:GetScript("OnUpdate")(f, 1) f:GetScript("OnUpdate")(f, 1) end end""")
+
+    def shown(self):
+        rows = self.wow.eval("""(function() local t = {}
+            for _, f in ipairs(WarpathOverlay.__children) do
+                if f.kind and f.tex and f:IsShown() then
+                    local _, _, _, x, y = f:GetPoint(1)
+                    t[#t + 1] = table.concat({ f.kind, x, y, f:GetWidth(), f.kind == "many" and f.d.n or 1, f:GetFrameLevel() }, ",")
+                end
+            end return table.concat(t, ";") end)()""")
+        return [[r.split(",")[0]] + [float(v) for v in r.split(",")[1:]] for r in rows.split(";") if r]
+
+    def test_whose_mark_is_the_edges_colour(self):
         self.shared(0.2, 0.2)
         self.shared(0.6, 0.6, ally=True)
-        got = {(p[0], p[1][:5]): p for p in self.pins()}
+        self.own(0.4, 0.8)
+        self.own(0.8, 0.8, "death", extra="pvp = true")
         rows = sorted(self.pins(), key=lambda p: float(p[1]))
-        guild, ally = rows[0], rows[1]
-        self.assertEqual(guild[0], "skill")
-        self.assertEqual([float(v) for v in guild[5:9]], self.seal("square"), "a guildmate's: square")
-        self.assertEqual([round(float(v), 3) for v in guild[9:12]], self.rim("guild"))
-        self.assertEqual([float(v) for v in ally[5:9]], self.seal("shield"), "an ally's: shield")
-        self.assertEqual([round(float(v), 3) for v in ally[9:12]], self.rim("ally"))
-        self.assertTrue(got)
+        for row, kind, art, who in zip(rows, ("skill", "kill", "skill", "death"), ("blade", "blade", "blade", "skull"),
+                                       ("guild", "kill", "ally", "death"), strict=True):
+            with self.subTest(who=who):
+                self.assertEqual(row[0], kind)
+                self.assertEqual([float(v) for v in row[5:9]], self.seal(art))
+                self.assertEqual([round(float(v), 3) for v in row[9:12]], self.rim(who))
 
-    def test_your_kill_is_round_and_gold_and_the_glyph_untinted(self):
-        self.wow.run("""local m = WarpathDB.maps[1448] or { marks = {}, gmarks = {} } WarpathDB.maps[1448] = m
-            m.marks = m.marks or {} table.insert(m.marks, { 0.4, 0.4, time(), "kill" })""")
-        p = [r for r in self.pins() if r[0] == "kill"]
-        self.assertTrue(p, "no kill pin")
-        self.assertEqual([float(v) for v in p[0][5:9]], self.seal("round"))
-        self.assertEqual([round(float(v), 3) for v in p[0][9:12]], self.rim("kill"))
+    def test_every_death_keeps_its_own_skull_on_its_exact_spot(self):
+        spots = [(0.50, 0.50), (0.503, 0.50), (0.50, 0.504), (0.50, 0.50)]
+        for x, y in spots[:2]:
+            self.own(x, y, "death", extra="pvp = true")
+        for x, y in spots[2:]:
+            self.shared(x, y, kind="D")
+        for i in range(12):
+            self.own(0.5 + i * 0.001, 0.5)
+        self.wow.eval("ns.Redraw()")
+        skulls = [p for p in self.shown() if p[0] in ("death", "sdeath")]
+        self.assertEqual(sorted((round(p[1] / 1002, 4), round(-p[2] / 668, 4)) for p in skulls), sorted(spots))
 
-    def test_seals_on_one_spot_are_pushed_apart(self):
-        for _ in range(3):
-            self.shared(0.5, 0.5)
-        rows = self.pins()
-        self.assertEqual(len(rows), 3)
-        k = self.wow.eval("WarpathOverlay:GetEffectiveScale() / UIParent:GetEffectiveScale()")
-        for i in range(3):
-            for j in range(i + 1, 3):
-                a, b = rows[i], rows[j]
-                d = math.hypot(float(a[1]) - float(b[1]), float(a[2]) - float(b[2]))
-                need = (float(a[3]) + float(b[3])) / 2 + 3 / k
-                self.assertGreaterEqual(d + 0.05, need, "seals cover each other")
-        mx = sum(float(r[1]) for r in rows) / 3
-        self.assertAlmostEqual(mx, 0.5 * 1002, delta=1.5, msg="pushed apart round their own spot")
+    def test_kills_close_together_share_one_sword_that_grows_in_steps(self):
+        widths = {}
+        for n in (1, 2, 3, 9, 10, 40):
+            self.setUp()
+            for i in range(n):
+                self.own(0.5 + (i % 5) * 0.001, 0.5)
+            self.own(0.9, 0.9)
+            self.wow.eval("ns.Redraw()")
+            near = [p for p in self.shown() if p[1] < 800]
+            self.assertEqual([(p[0], p[4]) for p in near], [("many" if n > 1 else "kill", n)])
+            widths[n] = near[0][3]
+        self.assertAlmostEqual(widths[2], widths[1], places=3)
+        self.assertAlmostEqual(widths[3], widths[1] * 1.2, places=3)
+        self.assertAlmostEqual(widths[9], widths[3], places=3)
+        self.assertAlmostEqual(widths[10], widths[1] * 1.45, places=3)
+        self.assertAlmostEqual(widths[40], widths[10], places=3)
 
-    def test_a_lone_seal_stays_on_its_spot(self):
+    def test_a_sword_steps_clear_of_a_skull_and_lies_under_it(self):
+        self.own(0.5, 0.5)
+        self.own(0.5, 0.5, "death", extra="pvp = true")
+        self.wow.eval("ns.Redraw()")
+        got = {p[0]: p for p in self.shown()}
+        sword, skull = got["kill"], got["death"]
+        gap = math.hypot(sword[1] - skull[1], sword[2] - skull[2])
+        edge = self.wow.eval("select(4, ns.MapLook.Seal('kill'))")     # the glyph's share of its frame
+        glyphs = (sword[3] + skull[3]) / 2 * edge
+        self.assertGreater(gap, glyphs * 0.8, "the skull covers the sword")
+        self.assertLess(gap, glyphs * 1.6, "the sword left its battle")
+        self.assertGreater(skull[5], sword[5])
+
+    def test_no_sword_moves_as_older_kills_fade_out(self):
+        # the ground rule: only fading. Ages spread, so kills drop out one by one.
+        day = 86400
+        for i in range(24):
+            self.own(0.30 + (i * 7 % 24) * 0.012, 0.5 + (i * 5 % 7) * 0.012, age=i * day // 5)
+        before = None
+        for _ in range(14):
+            self.wow.eval("ns.Redraw()")
+            now = {(round(p[1], 3), round(p[2], 3)): p[3] for p in self.shown()}
+            if before is not None:
+                self.assertLessEqual(set(now), set(before), "a sword moved or appeared")
+                for at in now:
+                    self.assertLessEqual(now[at], before[at] + 1e-6, "a sword grew")
+            before = now
+            self.wow.H.now += day // 2
+        self.assertLess(len(before), 5, "the kills never faded, so nothing was tested")
+
+    def test_zooming_in_splits_a_battle_and_zooming_out_gathers_it(self):
+        for i in range(4):
+            self.own(0.5 + i * 0.025, 0.5)
+        self.zoom(1)
+        self.wow.eval("ns.Redraw()")
+        whole = self.shown()
+        self.zoom(2.14)
+        self.assertGreater(len(self.shown()), len(whole))
+        self.zoom(1)
+        self.assertEqual(sorted(self.shown()), sorted(whole))
+
+    def test_a_mark_keeps_its_size_on_screen_at_any_zoom(self):
+        self.own(0.5, 0.5)
+        self.zoom(1)
+        self.wow.eval("ns.Redraw()")
+        w = self.shown()[0][3]
+        self.zoom(2)
+        self.assertAlmostEqual(self.shown()[0][3] * 2, w, places=3)
+
+    def test_a_lone_mark_stays_on_its_spot(self):
         self.shared(0.25, 0.75)
         r = self.pins()[0]
         self.assertAlmostEqual(float(r[1]), 0.25 * 1002, delta=0.01)
         self.assertAlmostEqual(float(r[2]), -0.75 * 668, delta=0.01)
+
+    def test_a_battles_tooltip_names_the_kills(self):
+        for i in range(5):
+            self.own(0.5, 0.5, age=i * 60, extra=f'n = "Foe{i}", c = "MAGE"')
+        self.shared(0.5, 0.5)
+        self.wow.eval("ns.Redraw()")
+        tip = self.wow.eval("""(function() local out = {}
+            GameTooltip.AddLine = function(_, t) out[#out + 1] = t end
+            GameTooltip.AddDoubleLine = function(_, a, b) out[#out + 1] = a .. "=" .. b end
+            for _, f in ipairs(WarpathOverlay.__children) do
+                if f.kind == "many" and f:IsShown() then f:GetScript("OnEnter")(f) end end
+            return table.concat(out, "|") end)()""")
+        self.assertIn("6 kills here", tip)
+        self.assertIn("Yours 5, guildmates' 1", tip)
+        self.assertIn("Foe0=", tip)
+        self.assertIn("and 2 more", tip)
+
+    def test_the_edges_are_drawn_round_the_glyph_at_its_size(self):
+        src = (REPO / "tools/art/map_seals.py").read_text(encoding="utf-8")
+        glyph = float(re.search(r"^GLYPH = ([\d.]+)", src, re.M)[1])
+        for kind in ("kill", "death", "mob", "skill", "sdeath", "many"):
+            self.assertAlmostEqual(self.wow.eval(f"select(4, ns.MapLook.Seal('{kind}'))"), glyph)
 
     def test_an_enemy_seen_is_a_bare_crest_and_a_shared_one_wears_its_tab(self):
         self.wow.run("""local now = time()
@@ -1337,7 +1435,7 @@ class MapDrawing(unittest.TestCase):
         # Real placement, from the rects captured in game (map_rects.lua):
         # the middle of Felwood is the middle of Felwood's box on Kalimdor.
         x0, x1, y0, y1 = (float(self.wow.eval(f"__H.rects[1448][1414][{i}]")) for i in range(1, 5))
-        self.wow.run("__H.mapShown = 1414")
+        self.wow.run("__H.mapShown = 1414 WarpathOverlay.__parent.__uiscale = 1.38")   # zoomed in: marks show
         self.wow.run("ns.OnComm('WARPATH', '1|K|1448|0.50|0.50', 'GUILD', 'Bob Smith')")
         pins = [p for p in self.primitives() if p[0] == "T"]
         self.assertTrue(pins, "no pin drawn")
@@ -1440,36 +1538,26 @@ class MapDrawing(unittest.TestCase):
         for i in range(n):
             self.wow.run(f"ns.OnComm('WARPATH', '1|{kind}|1448|{x + i * step}|{y}', 'GUILD', 'Bob Smith')")
 
-    def test_crowded_kills_on_a_continent_become_one_big_sword(self):
-        self.guild("K", 0.40, 0.40, n=5, step=0.01)      # a few yards apart in Felwood
-        self.guild("K", 0.90, 0.90)                        # one far away
-        pins = self.pins_on(1414)
-        big = [p for p in pins if p[0] == "many"]
-        self.assertEqual(len(big), 1, pins)
-        self.assertEqual(big[0][1], "5", "the big pin stands for all five")
-        self.assertEqual(len([p for p in pins if p[0] == "skill"]), 1, "the lone kill stays a pin")
-        normal = float([p for p in pins if p[0] == "skill"][0][4])
-        self.assertGreater(float(big[0][4]), normal * 1.2, "the big pin is bigger")
-        self.assertLessEqual(float(big[0][4]), normal * 1.5 + 0.01, "but not by much (Joe: 'a little big')")
+    def zoomed(self, z):
+        self.wow.run(f"WarpathOverlay.__parent.__uiscale = {z}")
 
-    def test_two_crowded_kills_stay_separate_pins(self):
-        self.guild("K", 0.40, 0.40, n=2, step=0.01)
-        pins = self.pins_on(1414)
-        self.assertEqual(sorted(p[0] for p in pins), ["skill", "skill"])
-
-    def test_a_zone_map_never_combines(self):
+    def test_a_whole_continent_shows_no_kills_or_deaths(self):
         self.guild("K", 0.40, 0.40, n=5, step=0.01)
-        pins = self.pins_on(1448)
-        self.assertEqual([p[0] for p in pins], ["skill"] * 5)
+        self.guild("D", 0.60, 0.40)
+        self.assertEqual(self.pins_on(1414), [], "battle haze only (Joe, 2026-12-22)")
+        self.assertEqual(self.pins_on(947), [])
+        self.zoomed(1.38)                                  # the map's first zoom step
+        self.assertEqual(sorted(p[0] for p in self.pins_on(1414)), ["many", "sdeath"])
+        self.zoomed(1)
+        self.assertEqual(self.pins_on(1414), [])
 
-    def test_a_big_sword_and_a_big_skull_do_not_overlap(self):
-        self.guild("K", 0.40, 0.40, n=4, step=0.002)   # one fight: kills and deaths on one spot
-        self.guild("D", 0.40, 0.40, n=4, step=0.002)
-        big = [p for p in self.pins_on(1414) if p[0] == "many"]
-        self.assertEqual(len(big), 2, big)
-        (_, _, x1, y1, w1), (_, _, x2, y2, w2) = big
-        gap = ((float(x1) - float(x2)) ** 2 + (float(y1) - float(y2)) ** 2) ** 0.5
-        self.assertGreaterEqual(gap + 0.01, (float(w1) + float(w2)) / 2)
+    def test_the_haze_still_says_where_on_a_continent(self):
+        self.wow.run("ns.OnComm('WARPATH', '1|K|1448|0.5|0.5', 'GUILD', 'Bob Smith') for _ = 1, 8 do ns.AddBattle(1448, 0.5, 0.5, 1) end __H.mapShown = 1414")
+        self.assertTrue([p for p in self.primitives() if p[0] == "T"], "no haze on the continent")
+
+    def test_an_enemy_seen_still_shows_on_a_whole_continent(self):
+        self.wow.run("table.insert(ns.recentSight, { mapID = 1448, x = 0.3, y = 0.3, t = time() })")
+        self.assertEqual([p[0] for p in self.pins_on(1414)], ["sight"])
 
     def set_record(self, rec):
         for mid, (k, d) in rec.items():
@@ -1477,35 +1565,12 @@ class MapDrawing(unittest.TestCase):
                 ns.OnComm('WARPATH', '1|K|{mid}|0.5|0.5', 'GUILD', 'Bob Smith') end
                 ns.db.maps[{mid}].kills, ns.db.maps[{mid}].pdeaths = {k}, {d}""")
 
-    def test_a_continent_shows_a_small_score_per_zone_in_three_colours(self):
+    def test_a_continent_carries_no_zone_scores(self):
         self.wow.run("__H.rects[1440] = { [1414] = { 0.42, 0.57, 0.33, 0.49 } }")
-        self.wow.run("__H.rects[2482] = { [1414] = { 0.49, 0.58, 0.26, 0.36 } }")
-        self.set_record({1448: (1, 5), 1440: (8, 1), 2482: (2, 2)})
-        got = {s[0]: [round(float(v), 3) for v in s[1:4]] for s in self.scores_on(1414)}
-        self.assertEqual(got, {"1 : 5": self.RED, "8 : 1": self.BLUE, "2 : 2": self.YELLOW})
-
-    def test_scores_that_would_overlap_step_apart(self):
-        self.wow.run("__H.rects[2482] = { [1414] = __H.rects[1448][1414] }")  # same centre as Felwood
-        self.set_record({1448: (1, 5), 2482: (0, 2)})
-        s = {r[0]: (float(r[4]), float(r[5])) for r in self.scores_on(1414)}
-        self.assertEqual(len(s), 2)
-        self.assertGreater(abs(s["1 : 5"][1] - s["0 : 2"][1]), 9, "the smaller one steps away")
-        self.assertGreater(s["1 : 5"][1], s["0 : 2"][1], "the most-fought zone keeps its centre (y is negative down)")
-
-    def test_a_score_stays_put_over_pins_and_draws_above_them(self):
-        self.set_record({1448: (4, 0)})
-        alone = [(float(r[4]), float(r[5])) for r in self.scores_on(1414)]
-        self.guild("K", 0.5, 0.5, n=4, step=0.002)         # a big sword on Felwood's centre
-        self.set_record({1448: (4, 0)})
-        assert [p for p in self.pins_on(1414) if p[0] == "many"]
-        here = [(float(r[4]), float(r[5])) for r in self.scores_on(1414)]
-        self.assertEqual(here, alone, "pins coming and going never move a score (Joe: they jumped about)")
-        top = self.wow.eval("""(function() local s, p = 0, 0
-            for _, f in ipairs(WarpathOverlay.__children) do
-                if f:IsShown() and f.text and f.text:GetText() and f.text:GetText():match(" : ") then s = math.max(s, f:GetFrameLevel()) end
-                if f:IsShown() and f.kind then p = math.max(p, f:GetFrameLevel()) end
-            end return s .. "," .. p end)()""").split(",")
-        self.assertGreater(int(top[0]), int(top[1]), "the score draws above every pin")
+        self.set_record({1448: (1, 5), 1440: (8, 1)})
+        self.assertEqual(self.scores_on(1414), [], "Joe, 2026-12-22: remove numerical zone counters")
+        self.zoomed(2.14)
+        self.assertEqual(self.scores_on(1414), [])
 
     def test_the_world_view_shows_one_score_per_continent(self):
         self.wow.run("""__H.rects[1414] = { [947] = { 0.0, 0.5, 0.1, 0.9 } }
@@ -6255,9 +6320,9 @@ class WarpathPage(unittest.TestCase):
 
     def test_the_keys_pins_use_the_maps_textures(self):
         w = self.boot("settled")
-        # 3.10: kill and death are glyphs on 24 px seals (Look.Seal's share); the crest stays bare at 28
-        g = {k: w.eval(f'select(4, ns.MapLook.Seal("{k}"))') for k in ("kill", "death")}
-        for kind, tex, size in (("kill", "TEX_BLADES", 24 * g["kill"]), ("death", "TEX_SKULL", 24 * g["death"]), ("sight", None, 28)):
+        # 3.10.6: kill and death are glyphs at 20 px in their edges; the crest stays bare at 28
+        g = {k: w.eval(f'(function() local _, _, grow, share = ns.MapLook.Seal("{k}") return grow * share end)()') for k in ("kill", "death")}
+        for kind, tex, size in (("kill", "TEX_BLADES", 20 * g["kill"]), ("death", "TEX_SKULL", 20 * g["death"]), ("sight", None, 28)):
             with self.subTest(kind=kind):
                 p = f"{self.P}.keyPins.{kind}"
                 self.assertEqual(w.eval(f"{p}:GetTexture()"), w.eval(f'(ns.MapLook.Pin("{kind}"))'))
@@ -10289,6 +10354,7 @@ class AtlasMapMode(unittest.TestCase):
         # Joe 2026-12-18: the pins "live on another layer"; the Atlas draws
         # none, so with both on the map shows the same pins as without it
         ev = self.wow.eval
+        self.wow.run("WarpathOverlay.__parent.__uiscale = 1.38")   # zoomed in: a whole continent shows no marks (3.10.6)
         self.wow.run("ns.cfg.layers.atlas = false")
         off = ev("(function() local D = ns.Redraw() return D and D.np or 0 end)()")
         self.wow.run("ns.cfg.layers.atlas = true")
