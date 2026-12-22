@@ -59,6 +59,7 @@ function Pen:Text(face, px, col, text, x, y, al, opt)
             text = text:gsub("%s*%S+$", "")
             -- "Corrupted Boots of the Harbinger" is "Corrupted Boots", never "Corrupted Boots of the"
             while text:find("%s%l%l?%l?%l?$") do text = text:gsub("%s%l+$", "") end
+            text = text:gsub("[:,%-]$", "")
         end
     end
     local fs = self:Take("t" .. face .. px, function() return Book.Str(self.parent, face, px, INK) end, Away)

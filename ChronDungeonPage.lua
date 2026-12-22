@@ -773,7 +773,7 @@ function DG.DungeonPage(lp, rp, rec, o)
         -- nothing to show yet, and it says so plainly (Joe 23:30Z: a bare
         -- list of bosses said nothing)
         rp:Title("The Runs", nil, RCX)
-        U.Nothing(rp, RCX, 400, "You haven't run " .. (o.name or "this dungeon") .. (DG.state.who == "me" and " on this character yet." or " yet."))
+        U.Nothing(rp, RCX, 400, U.NotYet("run", o.name or "this dungeon"))
         return
     end
     if topic == "bosses" then BossView(rp, o, v)

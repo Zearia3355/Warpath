@@ -218,7 +218,7 @@ function DG.RaidRecord(pen, rec)
         end
     end
     table.sort(all, function(a, c) return a.t > c.t end)
-    pen:Title("The Raid Record", n > 0 and "since " .. U.Day(since or all[1] and all[#all].t or time()) or "begins with your first raid", CX, true)
+    pen:Title("The Raid Record", n > 0 and "since " .. U.Day(since or all[1] and all[#all].t or time()) or U.Mine() and "begins with your first raid" or nil, CX, true)
     if n == 0 then
         local who = DG.state.who
         if who == "me" or who == "all" then U.Nothing(pen, CX, 200, "The first raid you enter begins this record:", "its nights, its kills and who was at your side.")
@@ -423,10 +423,12 @@ function DG.RaidPage(lp, rp, rec, o)
     local v, topic = Look(o), DG.TopicNow()
     Left(lp, rec, o, v)
     rp:Sheet(DG.PAGE.right)
-    if not o.entered and topic ~= "bosses" then
-        rp:Title(topic == "loot" and "The Loot" or topic == "with" and "The Raiders" or "The Nights", nil, RCX)
-        U.Nothing(rp, RCX, 400, "You haven't entered " .. o.name .. (DG.state.who == "me" and " on this character yet." or " yet."))
-    elseif topic == "bosses" then BossView(rp, o, v)
+    if not o.entered then       -- as a dungeon not run yet: one line, no tabs
+        rp:Title("The Nights", nil, RCX)
+        U.Nothing(rp, RCX, 400, U.NotYet("entered", o.name))
+        return
+    end
+    if topic == "bosses" then BossView(rp, o, v)
     elseif topic == "loot" then DG.LootView(rp, o, v.drops)
     elseif topic == "with" then
         rp:Title("The Raiders", #v.came > 0 and (U.Plural(#v.came, "raider") .. " in " .. U.Plural(#o.log, "night")) or nil, RCX)

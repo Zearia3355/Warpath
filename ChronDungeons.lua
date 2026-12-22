@@ -437,6 +437,13 @@ local function Emblem(pen, o, x, y, s)
     local E = DG.TILE[o.art or ""] or DG.TILE.forever
     return pen:Cell(o.entered and E.run or E.unrun, x, y, x + s, y + s)
 end
+-- Your own records, not a circle's.
+local function Mine() local who = DG.state.who return who == "me" or who == "all" end
+-- "You haven't run Scholomance on this character yet."
+local function NotYet(verb, name)
+    if not Mine() then return "Nobody here has shared " .. (verb == "run" and "a run of " or "a night in ") .. name .. " yet." end
+    return "You haven't " .. verb .. " " .. name .. (DG.state.who == "me" and " on this character yet." or " yet.")
+end
 -- One quiet line in the middle of an empty table.
 local function Nothing(pen, x, y, ...)
     for i, text in ipairs({ ... }) do pen:Text("gari", 15, FADED, text, x, y + (i - 1) * 20, "m") end
@@ -729,7 +736,7 @@ local function History(pen, rec)
 end
 
 local function Record(pen, rec)
-    pen:Title("The Record", rec.runs > 0 and "since " .. Day(rec.since or time()) or "begins with your first dungeon", CX, true)
+    pen:Title("The Record", rec.runs > 0 and "since " .. Day(rec.since or time()) or Mine() and "begins with your first dungeon" or nil, CX, true)
     if rec.runs == 0 and rec.need.n + rec.greed.n == 0 then
         if state.who == "me" or state.who == "all" then
             Nothing(pen, CX, 200, "The first dungeon you enter begins this record:", "your totals, loot rolls and the friends at your side.")
@@ -904,4 +911,4 @@ local function Clock(s) s = math.floor(s + 0.5) return ("%d:%02d"):format(math.f
 DG.U = { Dur = Dur, Day = Day, Plural = Plural, Gold = Gold, ItemName = ItemName, ClassHex = ClassHex, Times = Times,
     Clock = Clock, Short = Short, Name = Name, Time = Time, Seen = Seen, Runs = Runs, Panel = Panel, Bands = Bands, Heads = Heads,
     Bad = Bad, Num = Num, Emblem = Emblem, Nothing = Nothing, NameHover = NameHover, ByMonth = ByMonth, MonthBar = MonthBar,
-    TIME = TIME, EPIC = EPIC, CREAM = CREAM }
+    TIME = TIME, EPIC = EPIC, CREAM = CREAM, Mine = Mine, NotYet = NotYet }
