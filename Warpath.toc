@@ -74,6 +74,7 @@ Etch.lua
 Chronicle.lua
 ChronCampaigns.lua
 ChronLedger.lua
+ChronLedgerTips.lua
 LedgerLandsData.lua
 LedgerLandsMap.lua
 ChronLedgerTally.lua

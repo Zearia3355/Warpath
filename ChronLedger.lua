@@ -874,12 +874,8 @@ end
 -- (the hour with the most) add its share and say when it's the busiest;
 -- share: what the share is of (default "Share of your kills").
 function LG.HourTip(h, n, what, total, busiest, share)
-    local T = Book.Tip
-    T.Title(LG.HourSpan(h))
-    if busiest == h and (n or 0) > 0 then T.Note("The busiest hour") end
-    T.Rule()
-    T.Fig(Cap(what or "slain"), n or 0, T.HEAD)
-    if (total or 0) > 0 and (n or 0) > 0 then T.Bar(share or "Share of your kills", n / total, math.floor(100 * n / total + 0.5) .. "%") end
+    LG.CountTip(LG.HourSpan(h), busiest == h and (n or 0) > 0 and "The busiest hour" or nil, Cap(what or "slain"), n, total,
+        share or "Share of your kills")
 end
 
 ---------------------------------------------------------------------------

@@ -66,12 +66,7 @@ local function Choose(cont, land)
 end
 
 local function LandTip(self)
-    local l = self.land and P.s.lands[self.land]
-    LG.Tip(ns.MapName(self.land) or "?")
-    if not l then return end
-    LG.Tip(l.kills .. " slain, " .. l.deaths .. " fallen", 1, 0.82, 0)
-    LG.Tip("Best streak here: " .. ((l.best or 0) > 0 and l.best or "none"), 0.8, 0.8, 0.8)
-    if self.land ~= state.land then LG.Tip("Click to open its account", 0.1, 1, 0.1) end
+    LG.LandTip(self.land, self.land and P.s.lands[self.land], { s = P.s, own = P.own, hint = self.land ~= state.land and "Click to open its account" or nil })
 end
 
 -- Hover: the land's row and its shape on the map light together, whichever
@@ -854,7 +849,7 @@ local function Build(F)
 end
 
 local function Render(F, ctx)
-    P.s = ctx.s
+    P.s, P.own = ctx.s, not (ctx.account or ctx.circle)
     -- a circle's lands are everyone's (Claude's call: "Our Lands")
     P.head:Set(ctx.circle and "Our Lands" or "My Lands", CX, LG.G.head.y, "m")
     -- the account view and this character's share a choice only while the

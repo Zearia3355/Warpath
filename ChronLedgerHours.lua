@@ -146,6 +146,7 @@ local function BuildLeft(L)
         Put(fs, x, wk.names, "m")
         P.dayFigs[i] = LG.Num(L, wk.px, INK)
     end
+    P.dayHots = LG.Hots(L)
     P.dayRule = Book.Solid(L, "ARTWORK", DEEP, 0.9)
     P.line = LG.Lines(L, G.line.px, Book.FADED2)
 end
@@ -181,6 +182,15 @@ local function LayLeft(ctx)
         local x = L0 + wk.inset + (i - 1) * step
         P.dayFigs[i]:Set(days[i] or 0, x, wk.figs, "m", i == dbest and DEEP or INK)
     end
+    P.dayHots:Start()
+    for i = 1, 7 do
+        local x = L0 + wk.inset + (i - 1) * step
+        P.dayHots:Row(x - 24, wk.names - 16, x + 24, wk.figs + 6, function()
+            LG.CountTip(ns.DayName(i % 7 + 1), i == dbest and "The bloodiest day" or nil, "Slain", days[i] or 0, P.hourTotal,
+                ctx.account and "Share of the kills" or "Share of your kills")
+        end)
+    end
+    P.dayHots:Done()
     P.dayRule:SetShown(dbest ~= nil)
     if dbest then
         local x = L0 + wk.inset + (dbest - 1) * step
@@ -244,18 +254,25 @@ local function ChooseDay(key)
 end
 
 local function CellTip(self)
-    local c = self.cell
-    LG.Tip(LG.Day(self.t))
+    local c, T = self.cell, Book.Tip
+    T.Title(LG.Day(self.t))
     if not c or (c.k == 0 and c.d == 0) then
-        LG.Tip(c and c.field and "In the field, no blood." or "Not in the field.", 0.8, 0.8, 0.8)
+        T.Note(c and c.field and "In the field, no blood." or "Not in the field.")
         return
     end
-    LG.Tip(c.k .. " slain, " .. c.d .. " fallen", 1, 0.82, 0)
+    T.Rule()
+    T.Fig("Slain", c.k, T.HEAD)
+    if c.d > 0 then T.Fig("Fallen", c.d, T.DEATH) end
+    if (c.best or 0) > 1 then T.Fig("Best streak", c.best) end
     local zones = {}
     for z in pairs(c.zones or {}) do zones[#zones + 1] = ns.MapName(z) or "?" end
     table.sort(zones)
-    if #zones > 0 then LG.Tip(table.concat(zones, ", "), 0.8, 0.8, 0.8, true) end
-    if self.key ~= state.calDay then LG.Tip("Click to choose this day", 0.1, 1, 0.1) end
+    if #zones > 0 then
+        T.Rule()
+        T.Head(#zones == 1 and "Where" or "Where, " .. #zones .. " lands")
+        T.List(zones, 4, function(z) T.What(z) end)
+    end
+    if self.key ~= state.calDay then T.Hint("Click to choose this day") end
 end
 
 -- This character's campaign on a day (noon `t`): one that began that day,
@@ -326,8 +343,7 @@ local function BuildRight(R)
     P.openArrow = Book.Chevron(R)
     P.openHot = LG.Hot(R, function(self)
         if not self.start then return false end
-        LG.Tip("Open this campaign")
-        LG.Tip(LG.Day(self.start), 0.8, 0.8, 0.8)
+        LG.RowTip("Open this campaign", "Begun " .. LG.Day(self.start) .. ".")
     end, function(self) LG.OpenCampaign(self.start) end)
     Book.Hover.Words(P.openHot, nil, { name = function() return RUBRIC end })
     P.figs, P.caps, P.divs = {}, {}, {}

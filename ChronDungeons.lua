@@ -225,6 +225,7 @@ local function Gather()
                 local secs = Secs(d)
                 o.runs, o.secs = o.runs + (d.runs or 0), o.secs + secs
                 o.entered, o.raid = true, raid or nil
+                if d.last and d.last > (o.last or 0) then o.last = d.last end
                 o.guess = o.guess or d.guess
                 o.kills, o.deaths, o.gold = o.kills + (d.kills or 0), o.deaths + (d.deaths or 0), o.gold + (d.gold or 0)
                 o.goods = (o.goods or 0) + (d.goods or 0)
@@ -751,6 +752,18 @@ function DG.Find(id, t)
         end
     end
     return best and best.e
+end
+-- This character's own record of a dungeon by the game's ID; nil when it
+-- isn't one place here (Blackrock Spire's two halves).
+function DG.MyPlace(id)
+    local got
+    for _, o in ipairs((MyRecord() or { rows = {} }).rows) do
+        if o.entered and math.floor(o.id) == id then
+            if got then return nil end
+            got = o
+        end
+    end
+    return got
 end
 -- The same for a piece you won and kept on: shows its tooltip, true if it's kept.
 function DG.FindKept(link, t)

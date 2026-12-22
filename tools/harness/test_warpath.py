@@ -9259,10 +9259,10 @@ class LedgerPages(unittest.TestCase):
         tip = self.cause_tip(1)
         self.assertEqual(tip[0], "Chol'aruk")
         self.assertEqual(tip[1], "Level 52 elite humanoid")
-        self.assertEqual(tip[2], "Killed Lethality once")
-        self.assertIn("In Jaedenar, Felwood", tip)
-        self.assertIn("Saturday, December 12, 2026, 7:14 pm", tip)
-        self.assertEqual(tip[-1], "Lethality was level 51")
+        self.assertIn("Killed Lethality|once", tip)
+        self.assertIn("Where|Jaedenar, Felwood", tip)
+        self.assertIn("When|Dec 12, 7:14 PM", tip)
+        self.assertIn("Level then|51", tip)
 
     def test_hovering_not_recorded_says_why(self):
         self.page(6)
@@ -10089,8 +10089,8 @@ class LedgerTravels(unittest.TestCase):
 
     def test_most_hunted_tip_lists_the_foes(self):
         tip = self.tip("ns.ChronLedger.TRAVELS.P.huntHot")
-        self.assertEqual(tip[:4], ["Hunted here while levelling", "Kolkar Marauder \u00d7 212",
-                                   "Razormane Hunter \u00d7 160", "Savannah Prowler \u00d7 141"])
+        self.assertEqual([t for t in tip if t != " "][:4], ["Hunted here while levelling", "Kolkar Marauder|212",
+                                                            "Razormane Hunter|160", "Savannah Prowler|141"])
 
     def test_a_door_for_each_dungeon_run_with_a_known_entrance(self):
         ev = self.wow.eval
@@ -10100,11 +10100,10 @@ class LedgerTravels(unittest.TestCase):
         i = [k for k in (1, 2) if ev(f"{P}.doorHot[{k}].door.name") == "Wailing Caverns"][0]
         tip = self.tip(f"{P}.doorHot[{i}]")
         self.assertEqual(tip[0], "Wailing Caverns")
-        self.assertEqual(tip[1], "Dungeon, entered from The Barrens")
-        self.assertEqual(tip[2], "14 runs")
-        self.assertEqual(tip[3], "25 bosses felled, 4 deaths inside")
-        self.assertIn("Last run Sunday, December 13, 9:40 pm", tip)
-        self.assertIn("Fastest run 38 min", tip)
+        # the dungeon's own tooltip, as on the Dungeons tab
+        self.assertEqual(tip[1], "The Barrens")
+        self.assertIn("Runs|14", tip)
+        self.assertIn("Last run|Dec 13", tip)
 
     def test_lesser_roads_are_dotted(self):
         ev = self.wow.eval
