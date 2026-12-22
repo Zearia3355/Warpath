@@ -1,0 +1,99 @@
+-- Warpath: OldJournal (3.10.5)
+-- Reads the Forever Dungeon Journal addon's run log, once a character, for the
+-- dungeon runs from before Warpath kept them (Joe, 2026-12-22). Only its saved
+-- table is read, never written, and only what has the shape we know: a run
+-- with anything else in it is left out. Deeds.lua (TakeJournal) files them.
+--   ForeverDungeonJournalCharacterDB.runLog.runs[n] = { map = instance ID,
+--     instanceName, closed, firstKill, lastSeen, deaths, money, itemValue,
+--     kills = { { t, b = boss, r = 1 (a rare), ev = 1 (the game confirmed it) } },
+--     exits = { { t, back } }, party = { ["First-Last"] = CLASS } }
+local ADDON, ns = ...
+local OJ = {}
+ns.OldJournal = OJ
+
+local JOIN = 30 * 60      -- as Deeds: out and back in within this is the same run
+
+local function T(v) return type(v) == "table" and v or {} end
+local function N(v) return type(v) == "number" and v == v and v >= 0 and v or nil end
+local function S(v) return type(v) == "string" and v ~= "" and #v <= 80 and v or nil end
+
+-- One of its runs as Deeds writes one, or nil.
+local function Run(x)
+    if type(x) ~= "table" or x.closed ~= true then return nil end
+    local id, name, go, stop = N(x.map), S(x.instanceName), N(x.firstKill), N(x.lastSeen)
+    if not (id and id > 0 and name and go and stop and go > 1e9 and stop >= go and stop <= time() + 60) then return nil end
+    local r = { id = id, name = name, kind = "party", journal = true, guess = true, t = go, go = go, fight = go, stop = stop,
+        bosses = {}, kills = 0, deaths = N(x.deaths) or 0, gold = N(x.money) or 0, goods = N(x.itemValue) or 0, party = {}, outSecs = 0 }
+    local DL, had = ns.DungeonLore, {}
+    local known = DL.Adopt(id, name)
+    for _, k in ipairs(T(x.kills)) do
+        local t = type(k) == "table" and N(k.t)
+        if t and t >= go and t <= stop then
+            r.kills, r.fight = r.kills + 1, math.max(r.fight, t)
+            local b = S(k.b)
+            -- a rare counts only when the game ran it as a boss fight, as in Warpath's own runs
+            if b and (not k.r or k.ev) then
+                b = DL.CanonicalBoss(id, name, b)
+                local listed = k.ev ~= nil or not known
+                for _, list in ipairs(known and { known.bosses, known.extra } or {}) do
+                    for _, e in ipairs(list) do if e == b then listed = true end end
+                end
+                if listed and not had[b] then
+                    had[b] = true
+                    r.bosses[#r.bosses + 1] = { name = b, t = t }
+                end
+            end
+        end
+    end
+    if r.kills == 0 then return nil end
+    table.sort(r.bosses, function(a, b) return a.t < b.t end)
+    for _, b in ipairs(r.bosses) do
+        local isEnd, on = DL.IsEnd(id, name, b.name)
+        if isEnd then r.clear, r.wing, r.done = true, b.name, not on or nil end
+    end
+    for _, e in ipairs(T(x.exits)) do
+        local out, back = type(e) == "table" and N(e.t), type(e) == "table" and N(e.back)
+        if out and back and back > out and back <= stop then r.outSecs = r.outSecs + back - out end
+    end
+    -- (everyone who was in the group at some point, so it can be more than four)
+    local me = (ns.myFull or ""):gsub("%s", "-")
+    for who, class in pairs(T(x.party)) do
+        if S(who) and who ~= me then
+            r.party[#r.party + 1] = { name = who:match("^[^%-]+") or who, full = (who:gsub("%-", " ")), class = S(class) }
+        end
+    end
+    table.sort(r.party, function(a, b) return a.name < b.name end)
+    return r
+end
+
+-- Its log splits a run when you cross into another wing: joined again unless
+-- the first part was done, or a boss died twice (another copy).
+local function Join(a, b)
+    if not a or a.id ~= b.id or a.done or b.go - a.stop > JOIN then return false end
+    for _, x in ipairs(a.bosses) do for _, y in ipairs(b.bosses) do if x.name == y.name then return false end end end
+    a.outSecs = a.outSecs + math.max(0, b.go - a.stop) + b.outSecs
+    a.stop, a.fight = b.stop, b.fight
+    for _, k in ipairs({ "kills", "deaths", "gold", "goods" }) do a[k] = a[k] + b[k] end
+    for _, y in ipairs(b.bosses) do a.bosses[#a.bosses + 1] = y end
+    if b.clear then a.clear, a.wing, a.done = true, b.wing, b.done end
+    if #b.party > 0 then a.party = b.party end
+    return true
+end
+
+-- Every finished run it holds for this character, oldest first; nil when
+-- that addon isn't loaded or its log isn't one we know.
+function OJ.Read()
+    local db = ForeverDungeonJournalCharacterDB
+    local runs = type(db) == "table" and type(db.runLog) == "table" and db.runLog.runs
+    if type(runs) ~= "table" or #runs == 0 then return nil end
+    local list, out = {}, {}
+    for _, x in ipairs(runs) do
+        local ok, r = pcall(Run, x)
+        if ok and r then list[#list + 1] = r end
+    end
+    table.sort(list, function(a, b) return a.go < b.go end)
+    for _, r in ipairs(list) do
+        if not Join(out[#out], r) then out[#out + 1] = r end
+    end
+    return out
+end

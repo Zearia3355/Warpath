@@ -153,6 +153,23 @@ class DgShare(unittest.TestCase):
         self.w.advance(65)
         self.assertEqual(self.w.eval("#H_out"), 1)
 
+    def test_a_partial_run_is_shared_and_a_raid_counts_nights(self):
+        self.w.run("""
+            local R = ns.gdb.dgChars[ns.myFull or ns.myName]
+            R.open = { id = 329, name = "Stratholme", kind = "party", t = 1000, go = 1000, out = 3000, kills = 4, deaths = 0,
+                       bosses = { { name = "Timmy the Cruel", t = 2000 } } }
+            R.dg[2981] = { name = "Hyjal Summit", runs = 3, best = 900, bosses = {} }
+            R.raids = { [2981] = { name = "Hyjal Summit", nights = 1, secs = 9, kills = 0, deaths = 0, wipes = 0, gold = 0, log = {}, bosses = {} } }
+            H_raw = nil ns.cfg.share = true
+            local real = ns.Exchange.Pieces
+            ns.Exchange.Pieces = function(p, raw) H_raw = raw return real(p, raw) end
+            ns.DgShare.Announce()
+            H_r = ns.DgShare.Unpack(H_raw)
+        """)
+        self.assertEqual(self.w.eval("H_r.dg[329].runs"), 1)
+        self.assertEqual(self.w.eval("H_r.dg[329].bosses['Timmy the Cruel']"), 1)
+        self.assertEqual(self.w.eval("H_r.dg[2981].runs"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

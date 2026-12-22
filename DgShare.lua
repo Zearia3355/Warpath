@@ -163,6 +163,7 @@ end
 -- dungeons never asks for anyone else's.
 local function Mine(hello)
     local r = gdb and type(gdb.dgChars) == "table" and gdb.dgChars[Me()]
+    if type(r) == "table" and ns.Deeds and ns.Deeds.View then r = ns.Deeds.View(r) end
     if type(r) ~= "table" or not next(r.dg or {}) then return hello and DS.Pack(type(r) == "table" and r or {}) or nil end
     return DS.Pack(r)
 end

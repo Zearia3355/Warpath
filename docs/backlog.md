@@ -117,7 +117,7 @@ None open. Guild sharing inside battlegrounds is an investigation in `open-items
 - **Raids in the Chronicle**: placement B picked by Joe (2026-12-18) — `Dungeons | Raids` hanging tabs under the Dungeons contents list. Hyjal raid probe data is already captured in `WarpathGlobal.raidProbe`. Order: recorder + `RaidLore`, mock, build.
 
 ## 4.0 (future)
-- **One-time Forever Dungeon Journal import**: read FDJ SavedVariables once, read-only, shape-checked, marked "from the Dungeon Journal". Not supported past 4.0.
+- **Clean sweep in Sunken Temple can't be earned**: Weaver and Hazzas die with Dreamscythe and Morphaz and the game never reports them. `DungeonLore.OPTIONAL` knows; the feat doesn't use it.
 - **Campaign page prose (`Chronicler.lua`)**: rework into the scribe's voice (backlogged 2026-12-18).
 
 ## Declined and dropped

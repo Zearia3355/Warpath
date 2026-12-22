@@ -109,7 +109,8 @@ local function Secs(d)
     local s = 0
     for _, run in ipairs(d.log or {}) do s = s + (run.len or 0) end
     if s > 0 then return s end
-    if d.best and (d.runs or 0) > 0 then return d.best * d.runs end
+    local best = d.bestWas and d.bestWas.len or d.best
+    if best and (d.runs or 0) > 0 then return best * d.runs end
     return 0
 end
 DG.Secs = Secs
@@ -121,14 +122,15 @@ DG.Secs = Secs
 -- winning and cruellest losing rolls). Its drops are marked early: they're
 -- only the ones that were kept, so they don't count toward rolls won.
 local function Early(id, d, r)
-    local t0 = d.bestAt or d.last or d.first
+    local was = d.bestWas or { len = d.best, t = d.bestAt }
+    local t0 = was.t or d.last or d.first
     if not t0 then return nil end
-    local t1 = t0 + d.best + 300
+    local t1 = t0 + was.len + 300
     local function In(t) return type(t) == "number" and t >= t0 - 60 and t <= t1 end
     local names = {}
     for b, n in pairs(d.bosses or {}) do if n > 0 then names[#names + 1] = b end end
     table.sort(names)
-    local run = { t = t0, len = d.best, bosses = names, kills = d.kills, deaths = d.deaths, early = true, party = {}, drops = {} }
+    local run = { t = t0, len = was.len, bosses = names, kills = d.kills, deaths = d.deaths, early = true, party = {}, drops = {} }
     for name, m in pairs(r.mates or {}) do
         if type(m) == "table" and In(m.last) then run.party[#run.party + 1] = { name = name, class = m.class, guild = m.guild } end
     end
@@ -195,9 +197,19 @@ local function Gather()
     local mine = who == "me"
     local out = { dg = {}, need = { n = 0, sum = 0, won = 0 }, greed = { n = 0, sum = 0, won = 0 },
         mates = {}, kept = {}, nemesis = {}, ones = 0, hairWon = 0, hairLost = 0, dry = 0, hot = 0, hundreds = 0, runs = 0, secs = 0, bosses = 0, kills = 0, deaths = 0, gold = 0 }
+    -- a name with a comma loses it when shared ("Bandalar, Summit Guardian"):
+    -- your own record has it whole
+    local whole = {}
+    for _, r in pairs(gdb and type(gdb.dgChars) == "table" and gdb.dgChars or {}) do
+        for _, d in pairs(type(r) == "table" and r.dg or {}) do
+            for b in pairs(d.bosses or {}) do if b:find("[,;:|]") then whole[(b:gsub("[,;:|]", ""))] = b end end
+        end
+    end
     for key, r in pairs(chars) do
         if type(r) == "table" and (not mine or key == me) then
+            r = ns.Deeds.View(r)
             for id, d in pairs(r.dg or {}) do
+                local raid = ns.Deeds.IsRaid(id) or d.raid
                 -- a shared record has no names, only IDs
                 local name = d.name or (ns.DungeonLore and ns.DungeonLore.NameOf(id))
                 local o = out.dg[id]
@@ -208,7 +220,7 @@ local function Gather()
                 end
                 local secs = Secs(d)
                 o.runs, o.secs = o.runs + (d.runs or 0), o.secs + secs
-                o.entered = true
+                o.entered, o.raid = true, raid or nil
                 o.kills, o.deaths, o.gold = o.kills + (d.kills or 0), o.deaths + (d.deaths or 0), o.gold + (d.gold or 0)
                 o.goods = (o.goods or 0) + (d.goods or 0)
                 -- the 3.10 run clock: first fight to last boss (d.clk); older times were door to door
@@ -218,7 +230,7 @@ local function Gather()
                 if ns.DungeonLore and ns.DungeonLore.Adopt(id, name) and not o.art then
                     o.art = ns.DungeonLore.BY[id].forever and "forever" or nil
                 end
-                local early = (not d.log or #d.log == 0) and (d.runs or 0) == 1 and d.best and Early(id, d, { key = key, class = r.class, mates = r.mates, rolls = r.rolls, loot = r.loot })
+                local early = (not d.log or #d.log == 0) and (d.runs or 0) == 1 and (d.bestWas or d.best) and Early(id, d, { key = key, class = r.class, mates = r.mates, rolls = r.rolls, loot = r.loot })
                 if early then
                     o.log[#o.log + 1] = early
                     -- its feats, worked out now (the old recorder kept none)
@@ -247,18 +259,28 @@ local function Gather()
                 end
                 if not o.first or (d.first and d.first < o.first) then o.first = d.first end
                 -- Fastest: a best on the new clock wins over any older (door-to-door) one
-                if d.best then
+                if d.best and not raid then
                     local k = d.bestOld and "oldBest" or "newBest"
                     if not o[k] or d.best < o[k] then o[k] = d.best end
                     o.best, o.bestOld = o.newBest or o.oldBest, not o.newBest
                 end
-                for b, n in pairs(d.bosses or {}) do
-                    o.bosses[b] = (o.bosses[b] or 0) + n
-                    out.bosses = out.bosses + n
+                -- and by kind of full clear (a shared record has only the one time)
+                for k, f in pairs(not raid and d.fast or {}) do
+                    o.fast = o.fast or {}
+                    local e = o.fast[k]
+                    if not e or (e.old and not f.old) or (not e.old) == (not f.old) and f.len < e.len then o.fast[k] = f end
                 end
-                out.runs, out.secs = out.runs + (d.runs or 0), out.secs + secs
-                out.kills, out.deaths, out.gold = out.kills + (d.kills or 0), out.deaths + (d.deaths or 0), out.gold + (d.gold or 0)
-                if d.first and (not out.since or d.first < out.since) then out.since = d.first end
+                for b, n in pairs(d.bosses or {}) do
+                    b = whole[b] or b
+                    o.bosses[b] = (o.bosses[b] or 0) + n
+                    if not raid then out.bosses = out.bosses + n end
+                end
+                -- raids stay out of the dungeon totals (Joe, 2026-12-21)
+                if not raid then
+                    out.runs, out.secs = out.runs + (d.runs or 0), out.secs + secs
+                    out.kills, out.deaths, out.gold = out.kills + (d.kills or 0), out.deaths + (d.deaths or 0), out.gold + (d.gold or 0)
+                    if d.first and (not out.since or d.first < out.since) then out.since = d.first end
+                end
             end
             local rl = r.rolls or {}
             for _, k in ipairs({ "need", "greed" }) do
@@ -290,7 +312,7 @@ local function Gather()
         end
     end
     -- the contents: every dungeon, then any the list doesn't know
-    local rows, known, entered, top = {}, {}, 0, nil
+    local rows, known, entered, halls, top = {}, {}, 0, 0, nil
     for _, e in ipairs(DG.LIST) do
         local o = out.dg[e.id] or { id = e.id, runs = 0, secs = 0, bosses = {}, log = {}, kills = 0, deaths = 0, gold = 0,
             wipes = 0, bwipes = {}, bfast = {}, feats = {}, rolls = { n = 0, won = 0, sum = 0 } }
@@ -300,11 +322,12 @@ local function Gather()
     end
     for id, o in pairs(out.dg) do if not known[id] then rows[#rows + 1] = o end end
     for _, o in ipairs(rows) do
-        if o.entered then entered = entered + 1 end
-        if o.runs > 0 and (not top or o.runs > top.runs) then top = o end
+        if not o.raid then halls = halls + 1 end
+        if o.entered and not o.raid then entered = entered + 1 end
+        if o.runs > 0 and not o.raid and (not top or o.runs > top.runs) then top = o end
     end
     for _, o in ipairs(rows) do table.sort(o.log, function(a, b) return a.t > b.t end) end
-    out.rows, out.entered, out.top = rows, entered, top
+    out.rows, out.entered, out.halls, out.top = rows, entered, halls, top
     local mates = {}
     for _, m in pairs(out.mates) do if m.n >= G.minRuns then mates[#mates + 1] = m end end
     table.sort(mates, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.name < b.name end)
@@ -341,16 +364,30 @@ end
 
 ---------------------------------------------------------------- tooltips
 
+-- "Fastest (full clear) 1h 14m", a line for each kind (each wing, or the
+-- Emperor run). A shared record sends one time and not its kind.
+local function FastTip(o)
+    local keys = {}
+    for k in pairs(o.fast or {}) do keys[#keys + 1] = k end
+    table.sort(keys)
+    for _, k in ipairs(keys) do
+        local f = o.fast[k]
+        LG.Tip("Fastest (" .. ns.DungeonLore.FullName(o.id, k) .. ") " .. (f.old and "about " or "") .. Dur(f.len), 0.8, 0.8, 0.8)
+    end
+    if #keys == 0 and o.best then LG.Tip("Fastest " .. (o.bestOld and "about " or "") .. Dur(o.best), 0.8, 0.8, 0.8) end
+end
+DG.FastTip = FastTip
+
 local function DungeonTip(o)
     LG.Tip(o.name or "?")
     if not o.entered then
         LG.Tip(state.all and "Not yet entered on any character." or "Not yet entered on this character.", 0.8, 0.8, 0.8, true)
         return
     end
-    LG.Tip(Plural(o.runs, "run") .. (o.secs > 0 and (D .. Dur(o.secs) .. " inside") or ""), 0.8, 0.8, 0.8)
+    LG.Tip(Plural(o.runs, o.raid and "night" or "run") .. (o.secs > 0 and (D .. Dur(o.secs) .. " inside") or ""), 0.8, 0.8, 0.8)
     if (o.cn or 0) > 0 then LG.Tip("Average run " .. Dur(o.csecs / o.cn), 0.8, 0.8, 0.8)
     elseif o.runs > 0 and o.secs > 0 then LG.Tip("Average run about " .. Dur(o.secs / o.runs), 0.8, 0.8, 0.8) end
-    if o.best then LG.Tip("Fastest " .. (o.bestOld and "about " or "") .. Dur(o.best), 0.8, 0.8, 0.8) end
+    FastTip(o)
     local list = {}
     for b, n in pairs(o.bosses) do list[#list + 1] = { b, n } end
     table.sort(list, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
@@ -823,7 +860,7 @@ local function Render()
         -- every row counts: the Classic list plus any other dungeon this realm
         -- has that you've entered (Forever's own, as City of Dalaran)
         P.home:Hide()
-        P.halls:Set("The Dungeons", rec.entered .. " of " .. #rec.rows .. " entered")
+        P.halls:Set("The Dungeons", rec.entered .. " of " .. rec.halls .. " entered")
         local pages = Tiles(rec)
         if state.page > 1 then P.prev:Set("Earlier", true) else P.prev:Hide() end
         if state.page < pages then P.next:Set("More", true) end

@@ -94,7 +94,8 @@ class Deeds(unittest.TestCase):
         d = self.rec("dg[289]")
         self.assertEqual((d.runs, d.kills, d.deaths, d.name), (1, 3, 1, "Scholomance"))
         self.assertEqual(d.bosses["Darkmaster Gandling"], 1)
-        self.assertTrue(1790 <= d.best <= 1830, d.best)
+        self.assertTrue(1790 <= d.log[1].len <= 1830, d.log[1].len)
+        self.assertTrue(d.cleared)
         self.assertEqual(self.rec("mates.Morgrath.n"), 1)
         kinds = [self.db(f"deeds[{i}].k") for i in range(1, self.w.eval("#ns.db.deeds") + 1)]
         self.assertEqual(kinds, ["run", "boss"])
@@ -182,8 +183,6 @@ class Deeds(unittest.TestCase):
         self.assertTrue(1195 <= run.len <= 1205, run.len)
         self.assertTrue(2095 <= run.door <= 2110, run.door)
         self.assertEqual((run.clk, run.clear, run.wing), (2, True, "Darkmaster Gandling"))
-        self.assertEqual(d.best, run.len)
-        self.assertIsNone(d.bestOld)
         self.assertEqual((d.clk.n, d.clk.secs), (1, run.len))
 
     def test_released_and_back_is_one_run(self):
@@ -229,7 +228,21 @@ class Deeds(unittest.TestCase):
         self.assertIsNone(self.db("run"))
         self.assertEqual(self.rec("dg[289]").runs, 1)
 
-    def test_fastest_counts_only_clears_and_replaces_old_bests(self):
+    ALL = ("Jandice Barov", "Rattlegore", "Marduk Blackpool", "Vectus", "Ras Frostwhisper", "Instructor Malicia",
+           "Doctor Theolen Krastinov", "Lorekeeper Polkelt", "The Ravenian", "Lord Alexei Barov", "Lady Illucia Barov")
+
+    def clear(self, secs, skip=()):
+        """A run of Scholomance to Gandling; Kirtonos, who has to be called, stays away."""
+        self.enter()
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.w.advance(secs)
+        for b in self.ALL:
+            if b not in skip:
+                self.boss(b)
+        self.boss("Darkmaster Gandling")
+        self.leave()
+
+    def test_fastest_counts_only_full_clears_and_replaces_old_bests(self):
         self.w.run("local d = ns.Deeds.Rec() d.dg[289] = { name = 'Scholomance', runs = 1, kills = 0, deaths = 0, "
                    "bosses = {}, best = 2400, bestAt = 1, bestOld = true }")
         self.enter()
@@ -238,20 +251,123 @@ class Deeds(unittest.TestCase):
         self.boss("Jandice Barov")                       # not the end: no clear
         self.gone()
         self.assertEqual((self.rec("dg[289]").best, self.rec("dg[289]").bestOld), (2400, True))
-        self.enter()
-        self.ev("PLAYER_REGEN_DISABLED")
-        self.w.advance(2700)                             # slower than the old door-to-door best
-        self.boss("Darkmaster Gandling")
-        self.leave()
+        self.clear(1200, skip=("Vectus",))               # the end boss, but one left alive
+        self.assertEqual((self.rec("dg[289]").best, self.rec("dg[289]").bestOld), (2400, True))
+        self.clear(2700)
         d = self.rec("dg[289]")
         self.assertTrue(2695 <= d.best <= 2705, d.best)
         self.assertIsNone(d.bestOld)
+        self.clear(3000)                                 # slower
+        self.assertEqual(self.rec("dg[289]").best, d.fast["all"].len)
+
+    def test_what_counts_as_a_full_clear(self):
+        def full(id, *bosses):
+            self.w.lua.globals().H_b = self.w.lua.table_from(list(bosses))
+            return self.w.eval(f"(ns.DungeonLore.Full({id}, nil, H_b))")
+        self.assertEqual(full(230, "Lord Roccor", "Emperor Dagran Thaurissan"), "run")
+        self.assertIsNone(full(230, "Lord Roccor"))
+        self.assertEqual(full(189, "Interrogator Vishas", "Bloodmage Thalnos", "Herod"), "w1w3")
+        self.assertIsNone(full(189, "Bloodmage Thalnos"))
+        self.assertEqual(full(429, "King Gordok"), "w3")      # a tribute run spares the guards
+        self.assertEqual(full(33, "Rethilgore", "Razorclaw the Butcher", "Baron Silverlaine", "Commander Springvale",
+                              "Odo the Blindwatcher", "Fenrus the Devourer", "Wolf Master Nandos", "Archmage Arugal"), "all")
+        self.w.run("ns.DungeonLore.Adopt(2999, 'Ruins of Lordaeron')")
+        self.assertEqual(full(2999, "The Baron", "Witherfang", "The Abandoned", "Bjork", "Viktor the Vile", "Rath'mael"), "all")   # its Captain is a rare
+        self.assertIsNone(full(999999, "Anyone"), "a dungeon whose bosses aren't known has no full clear")
+        self.assertEqual(self.w.eval("ns.DungeonLore.FullName(189, 'w1w3')"), "Graveyard and Armory")
+
+    def test_the_best_of_before_is_kept_aside_once(self):
+        self.w.run("""ns.gdb.dgFull = nil ns.gdb.dgChars['Old-Realm'] = { dg = {
+            [289] = { name = 'Scholomance', runs = 2, best = 900, bestAt = 5, bosses = {}, log = {
+                { t = 5, len = 900, clk = 2, clear = true, bosses = { 'Darkmaster Gandling' } } } },
+            [189] = { name = 'Scarlet Monastery', runs = 2, best = 300, bestAt = 9, bosses = {}, log = {
+                { t = 8, len = 500, clk = 2, clear = true, bosses = { 'Houndmaster Loksey', 'Arcanist Doan' } },
+                { t = 9, len = 300, clk = 2, clear = true, bosses = { 'Interrogator Vishas', 'Bloodmage Thalnos' } } } } } }""")
+        for _ in range(2):
+            self.w.run("ns.Rebind()")
+        d = self.w.eval("ns.gdb.dgChars['Old-Realm'].dg")
+        self.assertEqual((d[289].best, d[289].bestWas.len, d[289].cleared), (None, 900, True))
+        self.assertEqual((d[189].best, d[189].fast.w1.len, d[189].fast.w2.len), (300, 300, 500))
+
+    # ---- the Forever Dungeon Journal's runs, once (OldJournal.lua)
+
+    JOURNAL = r"""
+        local t0 = time() - 20 * 86400
+        local function R(at, map, name, bosses, more)
+            local r = { closed = true, map = map, instanceName = name, firstKill = t0 + at, lastSeen = t0 + at + 1300, deaths = 1, money = 100,
+                itemValue = 50, exits = {}, party = { [ns.myFull:gsub("%s", "-") .. ""] = "MAGE", ["Mic-Hael"] = "WARLOCK" }, kills = { { t = t0 + at, m = "x" } } }
+            for i, b in ipairs(bosses) do r.kills[#r.kills + 1] = { t = t0 + at + i * 100, b = b } end
+            for k, v in pairs(more or {}) do r[k] = v end
+            return r
+        end
+        H_t0 = t0
+        ForeverDungeonJournalCharacterDB = { runLog = { runs = {
+            R(0, 189, "Scarlet Monastery", { "Interrogator Vishas", "Bloodmage Thalnos" }),
+            R(9000, 329, "Stratholme", { "The Unforgiven", "Timmy the Cruel", "Cannon Master Willey", "Archivist Galford", "Balnazzar" }),
+            R(10800, 329, "Stratholme", { "Magistrate Barthilas" }),
+            R(86400, 289, "Scholomance", { "Vectus", "Darkmaster Gandling" }),
+            R(2 * 86400, 289, "Scholomance", { "Vectus" }),
+            R(3 * 86400, 2981, "Hyjal Summit", { "Old Gloomlurker" }),
+            R(4 * 86400, 289, "Scholomance", { "Vectus" }, { closed = false }),
+            "nonsense", { closed = true }, R(5 * 86400, "x", "Scholomance", { "Vectus" }), R(6 * 86400, 36, "The Deadmines", {}, { kills = "none" }),
+        } } }
+        ns.Deeds.Rec().journal = nil
+        -- Warpath has the fourth, and lost the end of the fifth
+        ns.db.deeds = { { k = "run", dg = 289, t = t0 + 86000, stop = t0 + 88000, kind = "run", z = 5 },
+                        { k = "run", dg = 289, t = t0 + 2 * 86400 - 600, z = 5 } }
+        ns.db.zstat[5] = { runs = 1 }
+    """
+
+    def journal(self):
+        self.w.run(self.JOURNAL)
+        self.w.run("H_was = {} for i, r in ipairs(ForeverDungeonJournalCharacterDB.runLog.runs) do H_was[i] = r end")
+        self.ev("PLAYER_ENTERING_WORLD", False, True)
+
+    def test_the_journal_brings_back_the_runs_warpath_does_not_have(self):
+        self.journal()
+        d = self.rec("dg")
+        self.assertEqual(self.rec("journal.runs"), 3)
+        self.assertEqual((d[189].runs, d[189].kills, d[189].deaths, d[189].gold), (1, 3, 1, 150))
+        self.assertEqual((d[189].fast.w1.len, d[189].fast.w1.journal), (200, True))
+        # the crossing into the Undead side is the same run, as Warpath would have kept it
+        self.assertEqual((d[329].runs, self.w.eval("#ns.Deeds.Rec().dg[329].log[1].bosses")), (1, 6))
+        # the lost run comes back from its own door; the one Warpath has isn't doubled
+        self.assertEqual((d[289].runs, d[289].log[1].t), (1, self.w.eval("H_t0 + 2 * 86400 - 600")))
+        self.assertTrue(d[289].log[1].journal)
+        self.assertIsNone(d[289].log[1].wipes)
+        self.assertEqual((self.db("deeds[2].kind"), self.db("deeds[2].bosses"), self.db("zstat[5].runs")), ("run", 1, 2))
+        self.assertIsNone(d[2981], "raids aren't taken")
+        self.assertIsNone(d[36])
+        self.assertEqual((self.rec("mates.Mic.n"), self.w.eval("ns.Deeds.Rec().mates[ns.myFull:match('^[^%-]+')]")), (3, None))
+
+    def test_the_journal_is_read_once(self):
+        self.journal()
+        self.w.run("table.insert(ForeverDungeonJournalCharacterDB.runLog.runs, H_was[1])")
+        self.ev("PLAYER_ENTERING_WORLD", False, True)
+        self.assertEqual((self.rec("journal.runs"), self.rec("dg[189].runs")), (3, 1))
+
+    def test_a_journal_of_another_shape_changes_nothing(self):
+        for shape in ("nil", "5", "{}", "{ runLog = 3 }", "{ runLog = { runs = 'x' } }", "{ runLog = { runs = {} } }"):
+            self.w.run(f"ForeverDungeonJournalCharacterDB = {shape} ns.Deeds.Rec().journal = nil")
+            self.ev("PLAYER_ENTERING_WORLD", False, True)
+            self.assertIsNone(self.rec("journal"), shape)
+            self.assertIsNone(self.w.eval("next(ns.Deeds.Rec().dg)"), shape)
+
+    def test_an_error_while_taking_the_journal_leaves_the_record_as_it_was(self):
+        self.w.run(self.JOURNAL)
+        self.w.run("ns.Deeds.Rec().dg[189] = { name = 'Scarlet Monastery', runs = 7, bosses = {}, first = 1, last = 2 } "
+                   "H_e = ns.DungeonLore.Full ns.DungeonLore.Full = function(id, ...) if id == 329 then error('boom') end return H_e(id, ...) end")
+        self.ev("PLAYER_ENTERING_WORLD", False, True)
+        self.assertEqual((self.rec("dg[189].runs"), self.rec("journal"), self.rec("dg[329]")), (7, None, None))
+        self.w.run("ns.DungeonLore.Full = H_e")
+        self.ev("PLAYER_ENTERING_WORLD", False, True)
+        self.assertEqual((self.rec("dg[189].runs"), self.rec("journal.runs")), (8, 3), "tried again at the next login")
 
     def test_old_bests_are_marked_once(self):
         self.w.run("ns.gdb.dgClock = nil ns.gdb.dgChars = ns.gdb.dgChars or {} ns.gdb.dgChars['Old-Realm'] = { dg = { [36] = { best = 1500 } }, "
                    "notes = { fast = { len = 1500 } } }")
         self.w.run("ns.Rebind()")
-        self.assertTrue(self.w.eval("ns.gdb.dgChars['Old-Realm'].dg[36].bestOld"))
+        self.assertTrue(self.w.eval("ns.gdb.dgChars['Old-Realm'].dg[36].bestOld or ns.gdb.dgChars['Old-Realm'].dg[36].bestWas.old"))
         self.assertTrue(self.w.eval("ns.gdb.dgChars['Old-Realm'].notes.fast.old"))
         self.assertEqual(self.w.eval("ns.gdb.dgClock"), 2)
         self.w.run("ns.gdb.dgChars['Old-Realm'].dg[36].bestOld = nil ns.Rebind()")
@@ -602,6 +718,121 @@ class Deeds(unittest.TestCase):
         self.assertIsNotNone(self.w.eval(L + "Adopt(3001, \"The Shaper's Terrace\")"))
         self.assertFalse(self.w.eval(L + "IsEnd(3001, \"The Shaper's Terrace\", 'Cinder') or false"))
         self.assertTrue(self.w.eval(L + "IsEnd(3001, \"The Shaper's Terrace\", 'Nanaya')"))
+
+    def raid(self, on=True):
+        self.w.run("""H_raid = %s
+            if not H_gii0 then
+                H_gii0 = GetInstanceInfo
+                GetInstanceInfo = function() if H_raid then return "Hyjal Summit", "raid", 1, "Normal", 20, 0, false, 2981 end return H_gii0() end
+                IsInRaid = function() return true end
+                local un, uc = UnitName, UnitClass
+                UnitName = function(u) if u == "raid1" then return "Morgrath" elseif u == "raid2" then return H_two end return un(u) end
+                UnitClass = function(u) if u == "raid1" or u == "raid2" then return "Mage", "MAGE" end return uc(u) end
+            end""" % ("true" if on else "false"))
+        self.ev("ZONE_CHANGED_NEW_AREA")
+
+    def pull(self, enc, name, ok=1, secs=60):
+        self.ev("ENCOUNTER_START", enc, name, 1, 20)
+        self.w.advance(secs)
+        self.ev("ENCOUNTER_END", enc, name, 1, 20, ok)
+
+    def test_a_run_keeps_its_pulls(self):
+        self.enter()
+        self.w.advance(30)
+        t = int(self.H.now)
+        self.pull(1, "Rattlegore", ok=0, secs=45)
+        self.pull(1, "Rattlegore")
+        self.pull(2, "Darkmaster Gandling")
+        self.leave()
+        self.w.run("H_p = ns.Deeds.Pulls(ns.Deeds.Rec().dg[289].log[1].pulls)")
+        self.assertEqual(self.w.eval("#H_p"), 3)
+        self.assertEqual([self.w.eval("H_p[1]." + k) for k in ("t", "dur", "kill", "enc", "name")], [t, 45, False, 1, "Rattlegore"])
+        self.assertTrue(self.w.eval("H_p[2].kill"))
+
+    def test_an_open_run_shows_before_it_closes(self):
+        self.enter()
+        self.w.advance(30)
+        self.pull(1, "Rattlegore")
+        self.leave()
+        self.assertIsNone(self.rec("dg[289]"), "not filed yet")
+        self.w.run("H_v = ns.Deeds.View(ns.Deeds.Rec())")
+        self.assertEqual(self.w.eval("H_v.dg[289].runs"), 1)
+        self.assertTrue(self.w.eval("H_v.dg[289].log[1].open"))
+        self.assertIsNone(self.rec("dg[289]"), "reading it files nothing")
+        # what the journal and an alt read is the saved account data alone
+        self.w.run("ns.ChronDungeons.state.who = 'all' H_g = ns.ChronDungeons.Gather()")
+        self.assertEqual(self.w.eval("H_g.dg[289].runs"), 1)
+        self.w.advance(RESUME + 60)
+        self.assertIsNone(self.rec("open"))
+        self.assertEqual(self.w.eval("ns.Deeds.View(ns.Deeds.Rec()).dg[289].runs"), 1, "counted once, not twice")
+        self.assertIsNone(self.w.eval("ns.Deeds.View(ns.Deeds.Rec()).dg[289].log[1].open"))
+
+    def test_a_raid_night_is_one_night_through_long_breaks(self):
+        self.raid()
+        self.pull(3337, "Bandalar, Summit Guardian", ok=0)
+        self.pull(3337, "Bandalar, Summit Guardian")
+        self.raid(False)
+        self.w.advance(45 * 60)
+        self.w.run("H_two = 'Latecomer'")
+        self.raid()
+        self.pull(3338, "Old Gloomlurker")
+        self.raid(False)
+        self.w.advance(RESUME + 60)
+        X = self.rec("raids[2981]")
+        self.assertEqual((X.nights, X.wipes, self.w.eval("#ns.Deeds.Rec().raids[2981].log")), (1, 1, 1))
+        self.assertEqual((X.bosses[3337].name, X.bosses[3337].n, X.bosses[3337].wipes), ("Bandalar, Summit Guardian", 1, 1))
+        self.assertEqual(self.w.eval("#ns.Deeds.Pulls(ns.Deeds.Rec().raids[2981].log[1].pulls)"), 3)
+        self.assertEqual(self.rec("raids[2981].log[1].roster"), "Latecomer;MAGE,Morgrath;MAGE")
+        # out of the dungeon totals, still on its own page
+        self.w.run("ns.ChronDungeons.state.who = 'me' H_g = ns.ChronDungeons.Gather()")
+        self.assertEqual((self.w.eval("H_g.runs"), self.w.eval("H_g.bosses"), self.w.eval("H_g.dg[2981].runs")), (0, 0, 1))
+        self.assertIsNone(self.w.eval("H_g.dg[2981].best"))
+
+    def test_the_same_raid_boss_again_is_another_night(self):
+        for _ in range(2):
+            self.raid()
+            self.pull(3337, "Bandalar, Summit Guardian")
+            self.raid(False)
+            self.w.advance(RESUME + 60)
+        self.assertEqual(self.rec("raids[2981].nights"), 2)
+        self.assertEqual(self.rec("raids[2981].bosses[3337].n"), 2)
+
+    def test_old_raid_visits_become_nights_once(self):
+        self.w.run("""
+            local t = time() - 86400
+            ns.db.deeds = { { k = "boss", dg = 2981, name = "Old Gloomlurker", enc = 3338, t = t + 600 } }
+            ns.Deeds.Rec().raidsFrom = nil
+            ns.Deeds.Rec().dg[2981] = { name = "Hyjal Summit", runs = 2, kills = 9, deaths = 1, wipes = 1, first = t, last = t + 7000, best = 900,
+                bosses = { ["Old Gloomlurker"] = 1, Two = 1 }, bwipes = { Three = 1 }, bfast = { ["Old Gloomlurker"] = 200 },
+                log = { { t = t, len = 900, door = 5000, clear = true, bosses = { "Old Gloomlurker" }, kills = 4, deaths = 1, wipes = 1, coin = 5, gold = 5,
+                          party = {}, drops = { { item = "x", all = { "Mic Hael;WARLOCK;93;need" } } } },
+                        { t = t + 7000, len = 800, door = 1000, clear = true, bosses = { "Two" }, kills = 5, deaths = 0, wipes = 0, party = {} } } }
+        """)
+        for _ in range(2):
+            self.ev("PLAYER_ENTERING_WORLD", False, True)
+        X = self.rec("raids[2981]")
+        self.assertEqual((X.nights, X.kills, X.gold, X.bosses[3338].best, X.bosses["Three"].wipes), (1, 9, 5, 200, 1))
+        self.assertEqual(self.rec("raids[2981].log[1].roster"), "Mic Hael;WARLOCK")
+        self.assertEqual(self.rec("dg[2981].runs"), 2, "the visits stay as they were")
+        # a later kill with an ID takes over an entry known only by name
+        self.raid()
+        self.pull(3340, "Three")
+        self.raid(False)
+        self.w.advance(RESUME + 60)
+        self.assertIsNone(self.rec("raids[2981].bosses.Three"))
+        self.assertEqual((self.rec("raids[2981].bosses[3340].n"), self.rec("raids[2981].bosses[3340].wipes")), (1, 1))
+
+    def test_an_error_in_a_raid_night_holds_the_visit(self):
+        self.raid()
+        self.pull(3337, "Bandalar, Summit Guardian")
+        self.w.run("ns.Deeds.Rec().raids = setmetatable({}, { __newindex = function() error('boom') end })")
+        self.raid(False)
+        self.w.advance(RESUME + 60)
+        self.assertEqual(self.w.eval("#ns.db.runsHeld"), 1)
+        self.assertIsNone(self.rec("dg[2981]"))
+        self.w.run("ns.Deeds.Rec().raids = nil")
+        self.ev("PLAYER_ENTERING_WORLD", False, True)
+        self.assertEqual(self.rec("raids[2981].nights"), 1)
 
 
 if __name__ == "__main__":
