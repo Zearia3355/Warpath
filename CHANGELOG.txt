@@ -187,7 +187,7 @@ The Chronicle
   click it), a medal or mark is ringed, a link or a name is underlined
   or turns red.
 
-Your saved data: everything is kept; nothing is changed or removed.
+Your saved data: everything is kept, and nothing is removed.
 Guildmates and allies on 3.10.2 and later keep working with you. The
 record-sharing fixes work best once your guildmates update too.
 
