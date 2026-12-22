@@ -217,12 +217,7 @@ local function PinEnter(self)
         GameTooltip:AddLine("Enemy sighted", foe.r, foe.g, foe.b)
         GameTooltip:AddLine((d.from and ("Reported by " .. d.from .. (d.al and " (ally)" or "") .. ", ") or "By you, ") .. Ago(d.t), 0.8, 0.8, 0.8)
     elseif self.kind == "many" then
-        local kills = d.kind == "kill"
-        if kills then
-            GameTooltip:AddLine(("%d kills here"):format(d.n), 1, 0.82, 0)
-        else
-            GameTooltip:AddLine(("%d deaths here"):format(d.n), 1, 0.25, 0.2)
-        end
+        GameTooltip:AddLine(("%d kills here"):format(d.n), 1, 0.82, 0)
         if d.guild > 0 then
             local ally = d.ally or 0
             if ally > 0 then -- 3.10: allies' apart (their seals are shields)
@@ -231,7 +226,18 @@ local function PinEnter(self)
                 GameTooltip:AddLine(("Yours %d, guildmates' %d"):format(d.n - d.guild, d.guild), 0.8, 0.8, 0.8)
             end
         end
-        GameTooltip:AddLine("Zoom in to see each one", 0.6, 0.6, 0.6)
+        -- the newest few by name; a guild mark carries only its sharer's
+        for i = 1, math.min(d.n, 4) do
+            local q = d.list[i]
+            local m = q.d
+            if q.kind == "kill" then
+                GameTooltip:AddDoubleLine(m.n or "An enemy player", Ago(m[3]), ClassColor(m.c))
+            else
+                GameTooltip:AddDoubleLine(m.from .. "'s kill", Ago(m.t), 0.6, 0.8, 1)
+            end
+        end
+        if d.n > 4 then GameTooltip:AddLine(("and %d more"):format(d.n - 4), 0.8, 0.8, 0.8) end
+        if d.zoom < 2 then GameTooltip:AddLine("Zoom in to split them up", 0.6, 0.6, 0.6) end
     elseif self.kind == "skill" then
         local with = type(d.with) == "table" and #d.with > 0 and (" with " .. ns.JoinNames(d.with)) or ""
         local ally = (d.ally or d.al) and " (ally)" or "" -- 3.9.0
@@ -248,17 +254,16 @@ end
 -- through to the map (zoom in / out). Waypoints are set from the chronicle,
 -- the Grudges tab or /warpath waypoint.
 
-local PIN_LEVEL = { sight = 1, mob = 2, kill = 3, death = 3, skill = 4, sdeath = 4, many = 5, grudge = 6 }
+-- a death's skull lies over a sword: it stays on its exact spot, the sword steps aside
+local PIN_LEVEL = { sight = 1, mob = 2, kill = 3, skill = 3, many = 3, death = 4, sdeath = 4, grudge = 6 }
 
 -- Pins hold a steady size on screen (3.7): sized in interface pixels and
 -- divided by how much the map is scaled and zoomed, so a bigger map
 -- (Leatrix Maps) or zooming in no longer blows them up. Times the icon size
 -- setting (25% to 200%). Lines, footsteps and the haze still scale with the map.
-local PIN_PX = 18
--- 3.10 (A2): a seal is this much bigger than the bare glyph it replaces, so
--- the glyph inside still reads at the size today's bare one did (art
--- director, r1 at Joe's 75% icon size: 13.5 px seals read too small; A2's ~16)
-local SEAL_UP = 1.2
+-- 13.7 since 3.10.6 (was 18, on seals of 21.6): Joe asked for smaller marks
+-- twice, 2026-12-22; a busy zone was covered by them.
+local PIN_PX = 13.7
 
 -- Look.Pin: a pin's texture and colour (your own marks: a kill, a death; an
 -- enemy seen is the foe's crest), as DrawMarks pins them. fac: whose side.
@@ -277,13 +282,14 @@ function Look.Pin(kind, fac)
     end
 end
 
--- Seals (3.10, Joe's pick A2, 2026-12-18): every point mark sits on a small
--- dark seal (Art/map/seals, tools/art/map_seals.py). The seal's SHAPE says
--- whose mark it is: round = yours, square = a guildmate's, shield = an
--- ally's. The client glyph over it says what (sword, skull, ankh). The rim
--- is white art tinted here. An enemy seen stays a bare crest (no seal); a
+-- Marks (3.10.6, Joe's pick 2026-12-22, instead of 3.10's round, square and
+-- shield seals): the client's own sword or skull with a coloured edge and a
+-- thin dark one round it (Art/map/seals, tools/art/map_seals.py). The glyph
+-- says what, the edge's colour whose: gold your kill, red where you fell,
+-- blue a guildmate's, teal an ally's. An enemy seen stays a bare crest; a
 -- shared one carries a small tab of its sharer's shape. A grudge is a red
--- ticked ring round the skull, with a name flag.
+-- ticked ring round the skull, with a name flag. Spirit healers keep the
+-- round seal (Spirits.lua).
 Look.SEALS_TEX = "Interface\\AddOns\\" .. ADDON .. "\\Art\\map\\seals"
 local function Cell(i)
     local col, row = i % 4, math.floor(i / 4)
@@ -292,6 +298,8 @@ end
 Look.SEAL = {
     round = { fill = Cell(0), rim = Cell(1), solid = Cell(8) }, square = { fill = Cell(2), rim = Cell(3), solid = Cell(9) },
     shield = { fill = Cell(4), rim = Cell(5), solid = Cell(10) }, ring = { fill = Cell(6), rim = Cell(7) },
+    -- fill: the dark edge; rim: the coloured one, tinted here
+    blade = { fill = Cell(12), rim = Cell(13) }, skull = { fill = Cell(14), rim = Cell(15) }, cross = { fill = Cell(11), rim = Cell(11) },
 }
 Look.RIM = {
     kill = { 0.91, 0.73, 0.25 },     -- your kills: gold
@@ -303,39 +311,42 @@ Look.RIM = {
     grudge = { 0.92, 0.20, 0.14 },   -- a grudge seen: red
 }
 Look.SHAPE = { me = "round", guild = "square", ally = "shield" }
--- glyph: the glyph's frame as a share of the seal, from the client art's own
--- margins (the sword fills its 32 px; the skull is 30 of 32 tall), sized as
--- on the A2 board (sword 13 of 18, skull 11 of 18, grudge skull 10 of 22,
--- the mob's cross 9 of 12); dy: nudged down (+) or up
--- (-), as a share; size: the seal against a pin of yours (the A2 board's
--- 18 px: 19 for shared, 12 for mobs and falls, 22 for a grudge)
-local GLYPH = { kill = 0.72, death = 0.65, mob = 0.85, grudge = 0.49 }
+-- The edged art is drawn round the client's glyph, which fills EDGED of the
+-- cell (GLYPH in map_seals.py; a test holds the two together)
+local EDGED = 0.76
 function Look.Whose(d)
     if d and (d.al or d.ally) then return "ally" end
     return "guild"
 end
--- Look.Seal(kind, d): shape, rim colour, size share, glyph share, glyph dy;
--- nil for a mark without a seal (an enemy seen).
+-- Look.Seal(kind, d): art (Look.SEAL), edge colour, size share, glyph share,
+-- glyph dy; nil for a mark without one (an enemy seen). d.owner: whose most
+-- of a battle's kills are.
 function Look.Seal(kind, d)
-    if kind == "kill" or kind == "death" or kind == "mob" then
-        return "round", Look.RIM[kind], kind == "mob" and 12 / 18 or 1, GLYPH[kind], 0
-    elseif kind == "skill" or kind == "sdeath" then
-        local who = Look.Whose(d)
-        local g = kind == "skill" and GLYPH.kill or GLYPH.death
-        return Look.SHAPE[who], Look.RIM[who], 19 / 18, g, who == "ally" and -0.06 or 0
-    elseif kind == "many" then
+    if kind == "kill" then return "blade", Look.RIM.kill, 1 / EDGED, EDGED, 0 end
+    if kind == "death" then return "skull", Look.RIM.death, 0.94 / EDGED, EDGED, 0 end
+    if kind == "mob" then return "cross", Look.RIM.mob, 0.7 / EDGED, EDGED, 0 end
+    if kind == "skill" then return "blade", Look.RIM[Look.Whose(d)], 1 / EDGED, EDGED, 0 end
+    if kind == "sdeath" then return "skull", Look.RIM[Look.Whose(d)], 0.94 / EDGED, EDGED, 0 end
+    if kind == "many" then
         local who = d and d.owner or "me"
-        local rim = who == "me" and Look.RIM[d and d.kind or "kill"] or Look.RIM[who]
-        return Look.SHAPE[who], rim, 1, (d and d.kind == "death") and GLYPH.death or GLYPH.kill, who == "ally" and -0.06 or 0
-    elseif kind == "grudge" then
-        return "ring", Look.RIM.grudge, 22 / 18, GLYPH.grudge, 0.045
+        return "blade", Look.RIM[who == "me" and "kill" or who], 1 / EDGED, EDGED, 0
     end
+    if kind == "grudge" then return "ring", Look.RIM.grudge, 1.47, 0.49, 0.045 end
 end
 
 local activePins = 0
 local function MapScale()
     local k = overlay and overlay:GetEffectiveScale() / UIParent:GetEffectiveScale() or 1
     return (k and k > 0.01) and k or 1
+end
+-- How far the map is zoomed in: 1 when the whole of it shows, about 2.1 at
+-- the most. The canvas against the window it scrolls in, so a bigger map
+-- window (Leatrix Maps) doesn't count as zoomed.
+local function Zoom()
+    local sc = WorldMapFrame and WorldMapFrame.ScrollContainer
+    local seen = sc and (sc:GetWidth() or 0) * (sc:GetEffectiveScale() or 1) or 0
+    if not overlay or seen <= 0 then return 1 end
+    return overlay:GetWidth() * overlay:GetEffectiveScale() / seen
 end
 -- A pin's pieces at its size: f.px is the seal (or the bare glyph) in
 -- interface px at 100% icon size; k turns that into map units.
@@ -353,71 +364,15 @@ local function Lay(f, k)
     end
 end
 
--- Seals never cover each other (A2): seals that overlap are pushed apart
--- along the line between them until a seal's width and a 3 px gap part
--- them. Each starts from its own place (f.hx, f.hy, map units), so when a
--- zoom changes how big the seals are on the map they're laid out afresh.
--- Bare crests (an enemy seen) aren't seals and stay put.
-local NUDGE_GAP = 3   -- px between two seals (the A2 board: 21 apart at 18)
-local function Nudge(k)
-    local list, cell = {}, 1
-    for i = 1, activePins do
-        local f = pins[i]
-        if f and f.hx then
-            f.nx, f.ny = f.hx, f.hy
-            if f.sealed then
-                list[#list + 1] = f
-                cell = math.max(cell, (f.px + NUDGE_GAP) / k)
-            end
-        end
-    end
-    for _ = 1, 6 do
-        local grid, moved = {}, false
-        for i, f in ipairs(list) do
-            local key = math.floor(f.nx / cell) * 100003 + math.floor(f.ny / cell)
-            grid[key] = grid[key] or {}
-            table.insert(grid[key], i)
-        end
-        for i, a in ipairs(list) do
-            local cx, cy = math.floor(a.nx / cell), math.floor(a.ny / cell)
-            for gx = cx - 1, cx + 1 do
-                for gy = cy - 1, cy + 1 do
-                    for _, j in ipairs(grid[gx * 100003 + gy] or {}) do
-                        if j > i then
-                            local b = list[j]
-                            local dx, dy = b.nx - a.nx, b.ny - a.ny
-                            local dist = math.sqrt(dx * dx + dy * dy)
-                            local need = ((a.px + b.px) / 2 + NUDGE_GAP) / k
-                            if dist < need then
-                                if dist < 0.01 then dx, dy, dist = 1, 0, 1 end
-                                local push = (need - dist) / 2 + 0.01 / k
-                                a.nx, a.ny = a.nx - dx / dist * push, a.ny - dy / dist * push
-                                b.nx, b.ny = b.nx + dx / dist * push, b.ny + dy / dist * push
-                                moved = true
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        if not moved then break end
-    end
-    for i = 1, activePins do
-        local f = pins[i]
-        if f and f.hx then
-            f:ClearAllPoints()
-            f:SetPoint("CENTER", overlay, "TOPLEFT", f.nx, -f.ny)
-        end
-    end
-end
-
+-- The map zoomed or the icon size changed: the pins keep their size on
+-- screen at once, and the battles are grouped afresh (RegroupMarks).
+local RegroupMarks
 local function RescalePins()
     local k = MapScale() / ((cfg.iconScale or 100) / 100)
     for i = 1, activePins do
         local f = pins[i]
         if f and f.px then Lay(f, k) end
     end
-    Nudge(k)
     for i = 1, activeTags do if tags[i] then TagAnchor(tags[i]) end end
     ns.Spirits.Rescale(k * ((cfg.iconScale or 100) / 100))
 end
@@ -2364,104 +2319,92 @@ local function DrawRuns(D, scene)
     FlushAir(D, queue)
 end
 
--- Crowded pins on continent and world views (3.8.3). Every pin is still
--- drawn, but kills (yours and guildmates') within a pin's width of each other
--- chain into one group, and so do deaths; a group of C.CROWD_MIN or more is
--- one bigger sword or skull; its tooltip says how many. Groups come from the pins'
--- places alone, so a big pin only changes when pins are added or fade out.
--- Big pins that would overlap are pushed apart. Pin(...) draws one pin.
-local CROWD = { kill = "kill", skill = "kill", death = "death", sdeath = "death" }
+-- Battles (3.10.6, Joe: "keep death skulls independent and placed where they
+-- really are"): kills close together on the screen share one sword, a little
+-- bigger from 3 kills and again from 10; every death keeps its own skull on
+-- its exact spot. Zooming in splits a battle up. A sword stands on the kill
+-- of its battle that will be the last to fade: walked in that order, a kill
+-- that fades out was the last one placed, so no other sword moves or
+-- regroups as time passes. If skulls cover it, the sword takes the nearest
+-- clear spot beside them.
 local FLAT = { ox = 0, oy = 0, sx = 1, sy = 1 }
-local function Crowd(D, Pin, reach)
-    local list = D.crowd
-    if not list or #list == 0 then return end
-    D.crowd = nil
-    -- buckets a reach wide, so each pin only checks its neighbours
-    local grid = {}
-    local function Key(cx, cy) return cx * 100003 + cy end
-    for i, q in ipairs(list) do
-        q.cx, q.cy = math.floor(q.x / reach), math.floor(q.y / reach)
-        local key = Key(q.cx, q.cy)
-        grid[key] = grid[key] or {}
-        table.insert(grid[key], i)
+local STEP, STEPS = 0.3, 6   -- a sword's side steps, in its own sizes
+local function Battles(D, Pin, base)
+    local skulls = {}
+    for _, q in ipairs(D.deaths) do
+        Pin(q.kind, q.d, FLAT, q.x / D.w, q.y / D.h, q.tex, q.size, q.r, q.g, q.b, q.a, true)
+        skulls[#skulls + 1] = q
     end
-    local seen, big = {}, {}
-    for i, first in ipairs(list) do
-        if not seen[i] then
-            seen[i] = true
-            local group, stack = {}, { i }
-            while #stack > 0 do
-                local q = list[table.remove(stack)]
-                group[#group + 1] = q
-                for gx = q.cx - 1, q.cx + 1 do
-                    for gy = q.cy - 1, q.cy + 1 do
-                        for _, m in ipairs(grid[Key(gx, gy)] or {}) do
-                            local o = list[m]
-                            if not seen[m] and CROWD[o.kind] == CROWD[first.kind]
-                                and (o.x - q.x) ^ 2 + (o.y - q.y) ^ 2 < reach * reach then
-                                seen[m] = true
-                                stack[#stack + 1] = m
-                            end
-                        end
-                    end
-                end
-            end
-            if #group < C.CROWD_MIN then
-                for _, q in ipairs(group) do
-                    Pin(q.kind, q.d, FLAT, q.x / D.w, q.y / D.h, q.tex, q.size, q.r, q.g, q.b, q.a, true)
-                end
-            else
-                local n, sx, sy, guild, ally, size, a = #group, 0, 0, 0, 0, 0, 0
-                for _, q in ipairs(group) do
-                    sx, sy = sx + q.x, sy + q.y
-                    if q.kind == "skill" or q.kind == "sdeath" then
-                        if Look.Whose(q.d) == "ally" then ally = ally + 1 else guild = guild + 1 end
-                    end
-                    size, a = math.max(size, q.size), math.max(a, q.a)
-                end
-                -- the big seal's shape: whose marks are the most (yours on a tie)
-                local mine = n - guild - ally
-                local owner = (mine >= guild and mine >= ally) and "me" or (guild >= ally and "guild" or "ally")
-                -- a little bigger than one pin; the tooltip says how many (Joe, 3.8.3: smaller, no count)
-                local grow = math.min(1.5, 1.1 + 0.04 * n)
-                big[#big + 1] = { kind = CROWD[first.kind], x = sx / n, y = sy / n, n = n, guild = guild + ally, ally = ally, owner = owner,
-                    tex = first.tex, size = size * grow, a = a }
-            end
-        end
-    end
-    -- push overlapping big pins apart (twice over, for chains of three)
-    table.sort(big, function(p, q) if p.x ~= q.x then return p.x < q.x end return p.y < q.y end)
-    for _ = 1, 2 do
-        for i = 1, #big do
-            for j = i + 1, #big do
-                local p, q = big[i], big[j]
-                local dx, dy = q.x - p.x, q.y - p.y
-                local dist, need = math.sqrt(dx * dx + dy * dy), (p.size + q.size) / 2 / D.k
-                if dist < need then
-                    if dist < 0.01 then dx, dy, dist = 1, 0, 1 end
-                    local push = (need - dist) / 2
-                    p.x, p.y = p.x - dx / dist * push, p.y - dy / dist * push
-                    q.x, q.y = q.x + dx / dist * push, q.y + dy / dist * push
+    table.sort(D.kills, function(p, q)
+        if p.last ~= q.last then return p.last > q.last end
+        if p.x ~= q.x then return p.x < q.x end
+        return p.y < q.y
+    end)
+    local reach = base * 3.4 / D.k
+    local grid, groups = {}, {}
+    for _, q in ipairs(D.kills) do
+        local cx, cy = math.floor(q.x / reach), math.floor(q.y / reach)
+        local best, bd = nil, reach * reach
+        for gx = cx - 1, cx + 1 do
+            for gy = cy - 1, cy + 1 do
+                for _, g in ipairs(grid[gx * 100003 + gy] or {}) do
+                    local dd = (g.x - q.x) ^ 2 + (g.y - q.y) ^ 2
+                    if dd < bd then best, bd = g, dd end
                 end
             end
         end
+        if not best then
+            best = { x = q.x, y = q.y, n = 0, a = 0, me = 0, guild = 0, ally = 0, list = {}, zoom = D.zoom }
+            local key = cx * 100003 + cy
+            grid[key] = grid[key] or {}
+            table.insert(grid[key], best)
+            groups[#groups + 1] = best
+        end
+        local who = q.kind == "skill" and Look.Whose(q.d) or "me"
+        best.n, best.a, best[who] = best.n + 1, math.max(best.a, q.a), best[who] + 1
+        best.list[best.n] = q
     end
-    for _, g in ipairs(big) do
-        Pin("many", g, FLAT, g.x / D.w, g.y / D.h, g.tex, g.size, 1, 1, 1, g.a, true)
+    for _, g in ipairs(groups) do
+        local q = g.list[1]
+        local size = q.size * (g.n >= 10 and 1.45 or g.n >= 3 and 1.2 or 1)
+        local bx, by, bo = g.x, g.y, math.huge
+        for ring = 0, STEPS do
+            for i = 0, ring == 0 and 0 or 11 do
+                local t, far = i * math.pi / 6, ring * STEP * size / D.k
+                local x, y, over = g.x + math.cos(t) * far, g.y + math.sin(t) * far, 0
+                for _, o in ipairs(skulls) do
+                    local need = (size + o.size) / 2 * 0.85 / D.k
+                    local dx, dy = x - o.x, y - o.y
+                    if dx < need and dx > -need and dy < need and dy > -need then
+                        over = over + math.max(0, need - math.sqrt(dx * dx + dy * dy))
+                    end
+                end
+                if over < bo - 1e-6 then bx, by, bo = x, y, over end
+            end
+            if bo <= 0 then break end
+        end
+        if g.n == 1 then
+            Pin(q.kind, q.d, FLAT, bx / D.w, by / D.h, q.tex, size, q.r, q.g, q.b, q.a, true)
+        else
+            -- the edge: whose kills are the most (yours on a tie)
+            g.owner = (g.me >= g.guild and g.me >= g.ally) and "me" or (g.guild >= g.ally and "guild" or "ally")
+            g.guild = g.guild + g.ally
+            Pin("many", g, FLAT, bx / D.w, by / D.h, q.tex, size, 1, 1, 1, g.a, true)
+        end
     end
 end
 
--- A score on a continent or world view, stepped past any score already placed.
+-- A continent's score on the world view, stepped past any score already placed.
 -- Pins don't move it: they come and fade, and a score that dodged them would
 -- jump about (Joe, test5). It's drawn above every pin, on its dark patch.
-local function Score(D, x, y, k, d, big)
+local function Score(D, x, y, k, d)
     D.nb = D.nb + 1
     local f = GetLabel(D.nb)
-    f.text:SetFontObject(big and GameFontNormal or GameFontNormalSmall)
+    f.text:SetFontObject(GameFontNormal)
     f.text:SetText(("%d : %d"):format(k, d))
     local c = Standing(k, d)
     f.text:SetTextColor(c[1], c[2], c[3])
-    local tw, th = (f.text:GetStringWidth() or 30) + 8, big and 18 or 15
+    local tw, th = (f.text:GetStringWidth() or 30) + 8, 18
     -- nearest clear spot: down a step, up a step, down two, ...
     local y0 = y
     for i = 1, 24 do
@@ -2481,15 +2424,30 @@ local function Score(D, x, y, k, d, big)
     f:Show()
 end
 
+local FIGHT = { kill = "kills", skill = "kills", death = "deaths", sdeath = "deaths" }
+local ZOOMED = 1.2   -- past the map's first zoom step
 local function DrawMarks(D, scene)
     local L, w, h, now = cfg.layers, D.w, D.h, D.now
     local base = PIN_PX * (cfg.iconScale or 100) / 100   -- interface pixels
     local k = MapScale()
-    D.k, D.crowd, D.placed = k, {}, {}
-    -- placed: drawn by Crowd, which has already grouped it
-    local function Pin(kind, d, p, x, y, tex, size, r, g, b, a, placed)
-        if not placed and p.far and CROWD[kind] then
-            D.crowd[#D.crowd + 1] = { kind = kind, d = d, x = (p.ox + x * p.sx) * w, y = (p.oy + y * p.sy) * h,
+    D.k, D.zoom, D.kills, D.deaths, D.placed = k, Zoom(), {}, {}, {}
+    -- no viewed map: the empty scene drawn while hidden or in a battleground.
+    -- GetMapInfo(nil) raises in the client, which left the last drawing up.
+    local info = scene.viewed and C_Map.GetMapInfo(scene.viewed)
+    local level = info and info.mapType or 3   -- 3 a zone, 2 a continent, 1 the world
+    -- 3.10.6 (Joe: "Battle haze only"): a continent shows no kills or deaths
+    -- until you zoom in, the world map never does; the haze says where.
+    -- Deaths to mobs and falls are a zone map's.
+    D.fights = level >= 3 or level == 2 and D.zoom >= ZOOMED
+    D.falls = level >= 3
+    -- placed: drawn by Battles, which has already placed it. last: when it
+    -- will have faded out (only its order counts)
+    local function Pin(kind, d, p, x, y, tex, size, r, g, b, a, placed, last)
+        local fight = not placed and FIGHT[kind]
+        if fight then
+            if not D.fights then return end
+            local list = D[fight]
+            list[#list + 1] = { kind = kind, d = d, x = (p.ox + x * p.sx) * w, y = (p.oy + y * p.sy) * h, last = last,
                 tex = tex, size = size, r = r, g = g, b = b, a = a or 1 }
             return
         end
@@ -2502,7 +2460,6 @@ local function DrawMarks(D, scene)
         f.tex:SetDesaturated(kind == "mob")
         f.tex:SetVertexColor(r or 1, g or 1, b or 1, a or 1)
         local shape, rim, grow, gk, gdy = Look.Seal(kind, d)
-        f.sealed = shape ~= nil
         if shape then
             local cut = Look.SEAL[shape]
             f.fill:SetTexCoord(unpack(cut.fill))
@@ -2511,7 +2468,7 @@ local function DrawMarks(D, scene)
             f.rim:SetVertexColor(rim[1], rim[2], rim[3], a or 1)
             f.fill:Show()
             f.rim:Show()
-            f.px, f.gk, f.gdy = size * grow * SEAL_UP * 100 / (cfg.iconScale or 100), gk, gdy
+            f.px, f.gk, f.gdy = size * grow * 100 / (cfg.iconScale or 100), gk, gdy
         else
             f.fill:Hide()
             f.rim:Hide()
@@ -2540,12 +2497,10 @@ local function DrawMarks(D, scene)
         -- deaths above them, grudges on top.
         f:SetFrameLevel(overlay:GetFrameLevel() + (PIN_LEVEL[kind] or 2))
         Lay(f, k / ((cfg.iconScale or 100) / 100))
-        f.hx, f.hy = (p.ox + x * p.sx) * w, (p.oy + y * p.sy) * h
         At(f, p, x, y, w, h)
         f:Show()
         return f
     end
-    local reach = base * 1.4 / k -- about a pin and a half, in map units
     if L.marks then
         for _, e in ipairs(scene.zones) do
             for _, m in ipairs(e.z.marks) do
@@ -2553,9 +2508,9 @@ local function DrawMarks(D, scene)
                 local f = ns.MarkFade(m, now)
                 if f >= 0.03 then
                     if m[4] == "kill" then
-                        Pin("kill", m, e.p, m[1], m[2], (Look.Pin("kill")), base, 1, 1, 1, f)
+                        Pin("kill", m, e.p, m[1], m[2], (Look.Pin("kill")), base, 1, 1, 1, f, nil, (m[3] or now) + ns.MarkLife(m))
                     elseif not m.pvp then -- mobs and falls: a small grey cross, not a skull (3.7.5)
-                        Pin("mob", m, e.p, m[1], m[2], C.TEX_RAID, base, 0.72, 0.72, 0.72, f)
+                        if D.falls then Pin("mob", m, e.p, m[1], m[2], C.TEX_RAID, base, 0.72, 0.72, 0.72, f) end
                     elseif m.av then
                         Pin("death", m, e.p, m[1], m[2], C.TEX_SKULL, base, 1, 0.82, 0.2, f)
                     else
@@ -2609,7 +2564,7 @@ local function DrawMarks(D, scene)
                 if not (g.log or (g.al and allied) or (not g.al and guild)) then f = 0 end
                 if f >= 0.03 then
                     if g.kind == "K" then
-                        Pin("skill", g, p, g.x, g.y, C.TEX_BLADES, base, 1, 1, 1, f)
+                        Pin("skill", g, p, g.x, g.y, C.TEX_BLADES, base, 1, 1, 1, f, nil, (g.t or now) + C.GPIN_FULL + C.GPIN_FADE)
                     else
                         Pin("sdeath", g, p, g.x, g.y, C.TEX_SKULL, base, 1, 1, 1, f)
                     end
@@ -2617,15 +2572,12 @@ local function DrawMarks(D, scene)
             end
         end
     end
-    Crowd(D, Pin, reach)
+    Battles(D, Pin, base)
     -- Scores (3.8.3). A zone's own map: in its top-left corner (MapButton.lua).
-    -- A continent: each zone with a fight, small, at its centre. The world
-    -- (both continents): one score per continent instead.
-    -- no viewed map: the empty scene drawn while hidden or in a battleground.
-    -- GetMapInfo(nil) raises in the client, which left the last drawing up.
+    -- The world (both continents): one score per continent. A continent's
+    -- zones carry none (3.10.6, Joe: "Remove numerical zone counters").
     if not L.marks or not scene.viewed then return end
-    local info = C_Map.GetMapInfo(scene.viewed)
-    if info and info.mapType and info.mapType <= 1 then
+    if level <= 1 then
         for _, c in ipairs(C.CONTINENTS) do
             local x0, x1, y0, y1 = Projection(c, scene.viewed)
             if x0 then
@@ -2636,28 +2588,14 @@ local function DrawMarks(D, scene)
                     end
                 end
                 -- below the middle, clear of the continent's printed name
-                if kills + deaths > 0 then Score(D, (x0 + x1) / 2 * w, (y0 + 0.62 * (y1 - y0)) * h, kills, deaths, true) end
+                if kills + deaths > 0 then Score(D, (x0 + x1) / 2 * w, (y0 + 0.62 * (y1 - y0)) * h, kills, deaths) end
             end
         end
         return
     end
-    local far = {}
     for _, e in ipairs(scene.zones) do
         local z = e.z
-        if e.p.mapID == scene.viewed and not e.p.far and (info and info.mapType or 3) >= 3 and z.kills + z.pdeaths >= 1 then
-            D.standing = z
-        elseif e.p.far and z.kills + z.pdeaths >= 1 then
-            far[#far + 1] = e
-        end
-    end
-    -- the most fought-over zone keeps its centre; neighbours step down past it
-    table.sort(far, function(a, b)
-        local na, nb = a.z.kills + a.z.pdeaths, b.z.kills + b.z.pdeaths
-        if na ~= nb then return na > nb end
-        return a.p.mapID < b.p.mapID
-    end)
-    for _, e in ipairs(far) do
-        Score(D, (e.p.ox + 0.5 * e.p.sx) * w, (e.p.oy + 0.5 * e.p.sy) * h, e.z.kills, e.z.pdeaths)
+        if e.p.mapID == scene.viewed and not e.p.far and level >= 3 and z.kills + z.pdeaths >= 1 then D.standing = z end
     end
 end
 
@@ -2684,6 +2622,19 @@ local function Animate(self, elapsed)
 end
 
 local EMPTY = { proj = {}, zones = {} }
+
+-- The marks alone, grouped afresh for a new zoom or icon size; the rest of
+-- the drawing scales with the map by itself. Strengths stay as last drawn.
+local drawn = {}
+function RegroupMarks()
+    local D = drawn.D
+    if not D or replay.active then return end
+    D.np, D.nb = 0, 0
+    DrawMarks(D, drawn.scene)
+    for i = D.np + 1, #pins do pins[i]:Hide() end
+    for i = D.nb + 1, #labels do labels[i]:Hide() end
+    activePins = D.np
+end
 
 local function Draw(scene)
     local D = { w = overlay:GetWidth(), h = overlay:GetHeight(), now = time(),
@@ -2729,7 +2680,7 @@ local function Draw(scene)
     for i = D.ng + 1, #glows do glows[i]:Hide() end
     for i = D.np + 1, #pins do pins[i]:Hide() end
     activePins = D.np
-    Nudge(MapScale() / ((cfg.iconScale or 100) / 100))   -- seals never cover each other (3.10, A2)
+    drawn.D, drawn.scene = D, scene
     for i = D.nb + 1, #labels do labels[i]:Hide() end
     for i = D.ntag + 1, #tags do tags[i]:Hide() end
     activeTags = D.ntag
@@ -2787,7 +2738,13 @@ local function SetupMap()
         if self.acc < 0.05 then return end
         self.acc = 0
         local k = MapScale()
-        if math.abs(k - self.k) > 0.001 then self.k = k RescalePins() end
+        if math.abs(k - self.k) > 0.001 then
+            self.k, self.moved = k, true
+            RescalePins()
+        elseif self.moved then -- the zoom has settled
+            self.moved = nil
+            RegroupMarks()
+        end
         UpdateTail()
     end)
     WorldMapFrame:HookScript("OnShow", Redraw)
@@ -2799,7 +2756,7 @@ end
 -- Shared with the other files.
 ns.Redraw = Redraw
 ns.UpdateTail = UpdateTail
-ns.RescalePins = RescalePins
+function ns.RescalePins() RescalePins() RegroupMarks() end
 ns.SetupMap = SetupMap
 ns.MapProj = Proj
 ns.replay = replay

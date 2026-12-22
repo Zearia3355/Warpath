@@ -284,7 +284,8 @@ Kicker above the title everywhere. Two row sizes (section 5). Bars on a track. O
 - Today's trail: crimson dashes on a dark casing. Flights: royal blue dashes on a dark casing. Corpse runs: ice-blue dashes. Scores: blue winning, yellow close, red losing.
 - Horde (1.00, 0.16, 0.10), Alliance (0.25, 0.55, 1.00), neutral gold.
 - Don't clutter, above all in neutral towns. Hide, never erase.
-- **Pins are ringed seals** with the client glyph inside. Shape says whose: round is yours, square a guildmate's, shield an ally's. The enemy crest stays bare. Seals nudge apart and never overlap.
+- **Marks are the client's sword and skull with a coloured edge**, small, with a thin dark line outside it. The glyph says what, the edge whose: gold your kill, red where you fell, blue a guildmate's, teal an ally's. The enemy crest stays bare. Kills close together share one sword (three sizes); a death's skull always sits on its exact spot, and swords step aside for it.
+- **A whole continent shows the battle haze only:** no kills, deaths or zone scores until you zoom in.
 - Judge colours over a real in-game screenshot, at normal size.
 
 ### 10a. Printed maps: My Travels, My Lands and the Atlas

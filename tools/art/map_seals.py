@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""The world map's seals (3.10, Joe's pick A2, 2026-12-18): drawn from scratch, MIT like the rest.
+"""The world map's mark art (3.10; edged marks 3.10.6): drawn from scratch, MIT like the rest.
 
     python tools/art/map_seals.py            # writes Art/map/seals.tga
     python tools/art/map_seals.py --sheet    # and a contact sheet in tools/out/art/map-seals.png
 
-Every point mark on the world map sits on a small dark seal. The seal's SHAPE says whose mark
-it is: round = yours, square = a guildmate's, shield (straight sides, a V point) = an ally's.
-The client glyph drawn over it (sword, skull, ankh) says what it is. The grudge gets a ticked ring.
+Since 3.10.6 (Joe's pick, 2026-12-22) a kill or a death is the client's own sword or skull with a
+coloured edge and a thin dark one round it. The edge is ours: a plain sword, skull and cross drawn
+here by hand (SWORD, SKULL, CROSS) and thickened, a little bigger than the glyph that covers their
+middle. The glyph fills GLYPH of the cell (Map.lua EDGED).
+
+The seals of 3.10 are still used by the spirit healers (round), the tabs on shared sightings
+(square = a guildmate's, shield = an ally's) and the grudge (a ticked ring).
 
 One 256x256 sheet of 64 px cells, each seal in the middle 60 px (Map.lua Look.SEAL holds the coords):
 
     row 0: round fill, round rim, square fill, square rim
     row 1: shield fill, shield rim, grudge-ring fill, grudge-ring rim
-    row 2: round solid, square solid, shield solid (row 3 empty)
+    row 2: round solid, square solid, shield solid, cross edge (dark only)
+    row 3: sword dark edge, sword colour edge, skull dark edge, skull colour edge
 
 A fill cell is the seal's body: a soft dark edge (its shadow on the map) and the dark inside.
 A solid cell is the shape in white inside the same dark edge, for the small tab on a shared
@@ -44,6 +49,57 @@ INNER = (16, 10, 7, 235)         # the body
 def shield(s, i):
     """Straight sides to 62%, then a clear V to the point (the A2 board's shield)."""
     return [(i, i), (s - 1 - i, i), (s - 1 - i, s * 0.62), (s / 2, s - 1 - i * 1.4), (i, s * 0.62)]
+
+
+# The edged marks, on the glyph's own 32 x 32 grid: a plain sword from the top left to the
+# bottom right (blade, guard, grip), a skull (cranium, jaw) and a cross.
+GLYPH = 0.76                     # the glyph's share of the cell
+# how far the coloured edge reaches past the shape, grid units, and the dark one past that
+REACH = {"sword": 3.5, "skull": 2.9}
+LINE = 1.3
+SWORD = [[(1, 1), (6, 2), (21, 14), (22, 21), (14, 21), (2, 6)],            # blade
+         [(24.5, 12), (26, 13), (25, 18), (17.5, 24.5), (15.5, 26.5), (14.5, 24.5), (19, 18)],   # guard
+         [(20, 20), (22, 18), (31, 27), (31, 31), (27, 31)]]                # grip and pommel
+SKULL_BOXES = ((6, 1.5, 24, 21), (5.5, 11, 26, 19), (8, 14, 22, 28), (11, 20, 20, 30.5))
+CROSS = [((4.5, 5), (27, 27)), ((27, 4), (4.5, 27.5))]
+
+
+def edged(shape, reach, colour):
+    """The shape thickened by `reach` grid units, in one colour."""
+    def paint(d, s):
+        g = s * GLYPH / 32
+        o = s * (1 - GLYPH) / 2
+
+        def blob(pts):
+            p = [(o + x * g, o + y * g) for x, y in pts]
+            if len(p) > 2:
+                d.polygon(p, fill=colour)
+            w = reach * g
+            for a, b in zip(p, p[1:] + p[:1]):
+                d.line([a, b], fill=colour, width=round(2 * w))
+            for x, y in p:
+                d.ellipse([x - w, y - w, x + w, y + w], fill=colour)
+
+        if shape == "sword":
+            for part in SWORD:
+                blob(part)
+        elif shape == "skull":
+            for x0, y0, x1, y1 in SKULL_BOXES:
+                box = [o + (x0 - reach) * g, o + (y0 - reach) * g, o + (x1 + reach) * g, o + (y1 + reach) * g]
+                d.rounded_rectangle(box, radius=(min(x1 - x0, y1 - y0) * 0.42 + reach) * g, fill=colour)
+        else:
+            for a, b in CROSS:
+                w = (reach + 2.6) * g
+                (ax, ay), (bx, by) = [(o + x * g, o + y * g) for x, y in (a, b)]
+                d.line([(ax, ay), (bx, by)], fill=colour, width=round(2 * w))
+                for x, y in ((ax, ay), (bx, by)):
+                    d.ellipse([x - w, y - w, x + w, y + w], fill=colour)
+    return cell(paint)
+
+
+DARK, WHITE = (14, 8, 4, 220), (255, 255, 255, 255)
+EDGED = {11: ("cross", 2.2, DARK), 12: ("sword", REACH["sword"] + LINE, DARK), 13: ("sword", REACH["sword"], WHITE),
+         14: ("skull", REACH["skull"] + LINE, DARK), 15: ("skull", REACH["skull"], WHITE)}
 
 
 def cell(paint):
@@ -112,6 +168,8 @@ def sheet():
     for i, (shape, how) in enumerate(ORDER):
         cut = body(shape, False, True) if how == "solid" else body(shape, how)
         im.alpha_composite(cut, ((i % 4) * CELL, (i // 4) * CELL))
+    for i, how in EDGED.items():
+        im.alpha_composite(edged(*how), ((i % 4) * CELL, (i // 4) * CELL))
     return im
 
 

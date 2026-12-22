@@ -50,6 +50,17 @@ Replays
   the replay and shrinks back onto the page. However you leave the
   replay, the book comes back to the page as you left it.
 
+World map
+- Kills and deaths are smaller, and are now a sword or a skull with a
+  coloured edge: gold for your kills, red where you fell, blue for a
+  guildmate's, teal for an ally's.
+- Kills close together share one sword, a little bigger for a bigger
+  battle. Hover it for the names, or zoom in to split it up.
+- Every death keeps its own skull, exactly where it happened.
+- A whole continent shows only the battle haze. Zoom in for the kills
+  and deaths. The score on each zone is gone; a zone's own map keeps
+  its score in the corner.
+
 The book
 - After an update the cover opens in one quick turn, about a second in
   all. Every other time the book is simply there.
