@@ -88,11 +88,26 @@ function Foes.PlayerNearby()
         local unit = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
         if unit and Foes.Safe(UnitIsPlayer, unit) and not Foes.Safe(UnitInParty, unit)
             and not Foes.Safe(UnitInRaid, unit) then
-            local _, _, _, hostile = Foes.Read(unit)
-            if hostile ~= false then return true end
+            if Foes.Hostile(unit) ~= false then return true end
         end
     end
     return false
+end
+
+-- Can unit fight you? true, false, or nil when the game won't say. Asked of
+-- the unit itself, so a stranger whose name is hidden mid-fight still
+-- answers (3.10.6: Read gives up without a name, and a passer-by of your own
+-- side then made a creature's kill a PvP death). Your own side is a no even
+-- when the first question is hidden.
+function Foes.Hostile(unit)
+    if not Foes.Safe(UnitIsPlayer, unit) then return nil end
+    local _, _, _, hostile = Foes.Read(unit)
+    if hostile == nil then hostile = Foes.Safe(UnitCanAttack, "player", unit) end
+    if hostile == nil and UnitFactionGroup then
+        local mine, theirs = Foes.Safe(UnitFactionGroup, "player"), Foes.Safe(UnitFactionGroup, unit)
+        if mine and mine == theirs then hostile = false end
+    end
+    return hostile
 end
 
 function Foes.Track()

@@ -315,6 +315,9 @@ local NEW_IN = {
     "## Replays",
     "Battleground replays: a calmer camera, with every base in view.",
     "A campaign's replay hands you back to the page you left.",
+    "## Campaigns",
+    "Days with a dungeon, raid, match, level or quest stay in view.",
+    "They're named for what you did, and their totals lead with it.",
   } },
 }
 

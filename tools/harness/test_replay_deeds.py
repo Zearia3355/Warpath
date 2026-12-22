@@ -452,6 +452,32 @@ deeds[#deeds + 1] = { kind = "quest", t = T + 800, z = 1429, n = "Q3", quiet = t
         linked = self.lua("(function() for _, e in ipairs(H.S.deeds) do if e.kind == 'gear' and e.n == 'Green Worn' then return e.won and e.won.roll end end end)()")
         self.assertEqual(linked, 77)
 
+    def test_what_a_day_with_little_pvp_is_named_for(self):
+        self.w.run(r'''
+function H.day(deeds, c)
+    for k, v in pairs({ start = 100, stop = 200, kl = {}, dl = {}, kills = 0, deaths = 0 }) do if c[k] == nil then c[k] = v end end
+    c.deeds = deeds
+    local p = ns.Chronicler.Write(c, "Lethality", "Alliance")
+    H.one = p.done and p.done.one
+    return table.concat(p.title, " / ") .. "; " .. p.date.tag .. "; " .. tostring(p.quiet)
+end
+function H.run(n, raid) return { k = "run", n = n, raid = raid, t = 110 } end
+''')
+        day = lambda deeds, c="{}": self.lua(f"H.day({{ {deeds} }}, {c})")
+        self.assertEqual(day(""), "A Patrol; a patrol; true", "nothing done: still a quiet ride")
+        self.assertEqual(day("H.run('Scholomance'), H.run('The Barrow Deeps', true)"), "The Barrow Deeps / and Scholomance; a raid; false")
+        self.assertEqual(day("H.run('A'), H.run('B'), H.run('C'), H.run('A')"), "A / and two more; dungeon runs; false")
+        day("H.run('The Temple of Atal\\'Hakkar'), H.run('Blackrock Depths')")
+        self.assertEqual(self.lua("H.one"), "The Temple of Atal'Hakkar", "on one line, never past the lists' width")
+        day("H.run('Blackrock Depths'), H.run('Lower Blackrock Spire')")
+        self.assertEqual(self.lua("H.one"), "Blackrock Depths and one more")
+        self.assertEqual(day("{ k = 'lvl', n = 'Level 37', t = 110 }"), "The Road / to Level 37; a level gained; false")
+        self.assertEqual(day("", "{ pve = { quests = 6 } }"), "Six Quests; questing; false")
+        self.assertEqual(day("", "{ pve = { mobs = 90, gold = 500 } }"), "A Patrol; a patrol; true")
+        self.assertEqual(day("H.run('A')", "{ deaths = 1, dl = { { t = 120, z = 1448 } } }"), "A; a dungeon run; false")
+        self.assertEqual(day("H.run('A')", "{ kills = 3, kl = { { t = 120, z = 1448 }, { t = 121, z = 1448 }, { t = 122, z = 1448 } } }"),
+                         "The Skirmish / in Felwood; a skirmish; false", "three fights name the day themselves")
+
     def test_campaign_page_and_prose(self):
         w = self.w
         w.run(r'''
@@ -483,9 +509,16 @@ H.prose = ns.Chronicler.Write(H.c, "Lethality", "Alliance").text
             "1436:Arathi Basin:won 2000 to 1450",   # a match sits under the zone you queued in
         ])
         prose = self.lua("H.prose")
-        self.assertIn("Between patrols, Lethality went down into The Deadmines, saw Edwin VanCleef fall, and came out with a new weapon.", prose)
+        self.assertIn("Lethality went down into The Deadmines, saw Edwin VanCleef fall, and came out with a new weapon.", prose)
         self.assertIn("Arathi Basin was won, 2000 to 1450.", prose)
         self.assertIn("Along the way came level 22.", prose)
+        self.assertNotIn("Not a blade", prose)
+        self.assertNotIn("No blood", prose)
+        # 3.10.6: named for what was done, and never one of the quiet ones
+        self.assertEqual(self.lua("""(function()
+            local p, s = ns.Chronicler.Write(H.c, "Lethality", "Alliance"), ns.Campaign.Summary(H.c)
+            return table.concat({ p.title[1], p.title[2], p.date.tag, tostring(p.quiet), s.headline }, "; ") end)()"""),
+            "The Deadmines; and Arathi Basin; a dungeon run; false; The Deadmines and Arathi Basin \u2014 1 dungeon run, 1 battleground")
         self.assertEqual(self.lua("ns.ChronCampaigns.Coin(411200)"), "41g 12s")
         # a friend's campaign: none of yours
         self.assertEqual(self.lua("#ns.ChronCampaigns.Deeds({ start = H.T, stop = H.T + 9000 })"), 0)

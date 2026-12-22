@@ -352,6 +352,7 @@ local function See(unit)
     if S.inInstance or not S.ready then return end
     if Foes.Safe(UnitIsDeadOrGhost, unit) == true then return end
     local full, short, class, hostile = Foes.Read(unit)
+    if hostile == nil then hostile = Foes.Hostile(unit) end
     local friend = ns.Grudge.SeeFriend(unit)     -- by faction: a duel makes a friend attackable
     local now = GetTime()
     if hostile == nil and Foes.Safe(UnitIsPlayer, unit) and not UnitInParty(unit) and not UnitInRaid(unit) then

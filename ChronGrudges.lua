@@ -82,11 +82,11 @@ local G = {
     note = { x0 = 616, x1 = 981, lh = 22, rule = 4, rx = 640, text = 644, px = 17, quill = 24 },
     -- a fight's enemies in two columns: the mark, the name, how it stands with them
     foes = { x = 620, col = 188, y = 463, lh = 18, name = 22, px = 14, room = 126, most = 8 },
-    shared = { y = 535, px = 17 },
+    shared = { y = 531, px = 17 },
     -- per kind of page: the prose's (or note's) first baseline and its lines, the log's heading, its frame's top
     -- (the printed frame is at least its 9-slice's 80 px and ends by 654, inside the page's safe foot)
     geo = { fight = { note = 440, lines = 1, enc = 548, top = 573 }, total = { note = 440, lines = 2, enc = 502, top = 526 },
-        ally = { note = 440, lines = 2, enc = 502, top = 544 }, mark = { note = 504, lines = 2, enc = 554, top = 574 } },
+        ally = { note = 440, lines = 2, enc = 502, top = 548 }, mark = { note = 504, lines = 2, enc = 554, top = 574 } },
     enc = { px = 21, orn = 13, half = 90 },
     log = { x = { 590, 995 }, foot = 654, least = 80, inset = 11, low = 9, bar = 973, barIn = 16,
         x0 = 612, x1 = 962, line = 23, pad = 3, tail = 18, time = 664, glyph = 712, gdy = -5, text = 724,
