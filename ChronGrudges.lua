@@ -87,7 +87,7 @@ local G = {
     -- per kind of page: the prose's (or note's) first baseline and its lines, the log's heading, its frame's top
     -- (the printed frame is at least its 9-slice's 80 px and ends by 654, inside the page's safe foot)
     geo = { fight = { note = 440, lines = 1, enc = 548, top = 573 }, total = { note = 440, lines = 2, enc = 502, top = 526 },
-        ally = { note = 440, lines = 2, enc = 502, top = 548 }, mark = { note = 504, lines = 2, enc = 554, top = 574 } },
+        ally = { note = 440, lines = 2, enc = 502, top = 550 }, mark = { note = 504, lines = 2, enc = 554, top = 574 } },
     enc = { px = 21, orn = 13, half = 90 },
     log = { x = { 590, 995 }, foot = 654, least = 80, inset = 11, low = 9, bar = 973, barIn = 16,
         x0 = 612, x1 = 962, line = 23, pad = 3, tail = 18, time = 664, glyph = 712, gdy = -5, text = 724,

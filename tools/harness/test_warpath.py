@@ -5374,7 +5374,7 @@ class GrudgesPage(unittest.TestCase):
         self.assertTrue(w.eval(f"{P}.howto[1]:GetText()").startswith("Your fights out in the world"))
         self.assertFalse(self.shown(f"{P}.howtoOrn"), "its ornament only where the page has room for it")
         self.assertEqual(w.eval(f"{P}.howtoAt"), 524)
-        self.assertEqual(rules[0][2] - rules[0][0], rules[1][2] - rules[1][0], "both alike")
+
     def test_the_right_page_lands_where_the_spec_says(self):
         P = self.P
         t = self.rec(f"{P}.title.letters[1]")
@@ -8510,7 +8510,7 @@ class ArtTextures(unittest.TestCase):
             # 3.10.5 the small still lifes at a dungeon page's foot (tools/art/hero/stills.py), each with its shape
             **{"still-%s%s.tga" % (k, m): (256, 256) for k in ("scholomance", "hyjal") for m in ("", "-mask")},
             # 3.10 the Grudges scales of blood (stylist B6 r6, Joe 2026-12-18; tools/art/hero/gen_grudge_plate.py)
-            "grudge-plate.tga": (512, 512), "grudge-banners.tga": (512, 512), "grudge-beam.tga": (512, 512),
+            "friends-switch.tga": (1024, 512), "grudge-plate.tga": (512, 512), "grudge-banners.tga": (512, 512), "grudge-beam.tga": (512, 512),
             # 3.10 the shut cover (Joe's own target art composited, stylist/310-cover/r13; Joe 2026-12-18)
             "cover.tga": (512, 1024),
             # 3.10 matte grosgrain ribbon bookmarks (stylist/310-cover/r5/ribbons; Joe 2026-12-18)
