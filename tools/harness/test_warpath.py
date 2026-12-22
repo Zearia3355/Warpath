@@ -5405,20 +5405,20 @@ class GrudgesPage(unittest.TestCase):
         self.near(self.rec(f"{P}.noteRules[1]")["box"][1], 508, "note's first rule")
         self.near(self.rec(f"{P}.noteRules[2]")["box"][1], 530, "note's second rule")
         self.assertGreater(self.wow.eval(f"{P}.quill.n"), 15, "the quill")
-        self.near(self.rec(f"{P}.enc.letters[1]")["baseline"], 554, "Encounters")
-        # the printed frame can't be shorter than its 9-slice (80 px): 574-654, two lines in its window
-        for got, want, what in zip(sheet_box(self.wow, f"{P}.log"), (590, 574, 996, 654), ("left", "top", "right", "bottom")):
+        self.near(self.rec(f"{P}.enc.caps.letters[1]")["baseline"], 549, "Encounters")
+        # the printed frame can't be shorter than its 9-slice (80 px): 565-654, three lines in its window
+        for got, want, what in zip(sheet_box(self.wow, f"{P}.log"), (590, 565, 996, 654), ("left", "top", "right", "bottom")):
             self.near(got, want, "log frame " + what)
         day = self.rec(f"{P}.lines[1].day")
         self.assertEqual(day["text"], "Today")
-        self.near(day["baseline"], 609, "first line")
+        self.near(day["baseline"], 600, "first line")
         self.near(day["box"][0], 612, "day in the gutter, 22 px inside the frame")
         tm = self.rec(f"{P}.lines[1].time")
         self.near(tm["box"][0], 664, "time x")
-        self.near(self.rec(f"{P}.lines[2].time")["baseline"], 632, "23 px a line")
+        self.near(self.rec(f"{P}.lines[2].time")["baseline"], 623, "23 px a line")
         self.near(self.rec(f"{P}.lines[1].name")["box"][0], 724, "text x")
-        # two lines show, the third is below the window until the log scrolls (3.10: the plate took the room)
-        self.assertEqual(self.wow.eval(f"{P}.log.win[4] - {P}.log.win[2]"), 60, "two 23 px lines and the pad")
+        # three lines show, the rest are below the window until the log scrolls
+        self.assertEqual(self.wow.eval(f"{P}.log.win[4] - {P}.log.win[2]"), 69, "three 23 px lines")
         self.assertGreater(self.wow.eval(f"{P}.log:Range()"), 0, "Wreckless's log scrolls")
         self.scroll_log_to(7)       # the first lines with a place (7 or 9) are below the two in view
         zl = next(i for i in range(1, self.wow.eval(f"#{P}.lines") + 1)
@@ -5477,7 +5477,7 @@ class GrudgesPage(unittest.TestCase):
         rows = self.log()
         self.assertEqual(rows[0][2:], ("Today", False))
         for k, r in enumerate(rows):
-            self.assertEqual(r[1], 609 + 23 * k, f"line {k}: one 23 px slot each")
+            self.assertEqual(r[1], 600 + 23 * k, f"line {k}: one 23 px slot each")
         days = [r for r in rows if r[2]]
         self.assertEqual(len(days), len({r[2] for r in days}), "the day once, on its first line")
         self.assertIn("Nov 26", [d[2] for d in days])

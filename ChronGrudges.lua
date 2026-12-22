@@ -83,12 +83,13 @@ local G = {
     note = { x0 = 616, x1 = 981, lh = 22, rule = 4, rx = 640, text = 644, px = 17, quill = 24 },
     -- a fight's enemies in two columns: the mark, the name, how it stands with them
     foes = { x = 620, col = 188, y = 463, lh = 18, name = 22, px = 14, room = 126, most = 8 },
-    shared = { y = 534, px = 17 },
     -- per kind of page: the prose's (or note's) first baseline and its lines, the log's heading, its frame's top
     -- (the printed frame is at least its 9-slice's 80 px and ends by 654, inside the page's safe foot)
-    geo = { fight = { note = 440, lines = 1, enc = 548, top = 573 }, total = { note = 440, lines = 2, enc = 502, top = 526 },
-        ally = { note = 440, lines = 2, enc = 502, top = 550 }, mark = { note = 504, lines = 2, enc = 554, top = 574 } },
-    enc = { px = 21, orn = 13, half = 90 },
+    geo = { fight = { note = 440, lines = 1, enc = 541, top = 557 }, total = { note = 436, lines = 2, enc = 491, top = 507 },
+        ally = { note = 436, lines = 2, enc = 491, top = 507 }, mark = { note = 504, lines = 2, enc = 549, top = 565 } },
+    -- the log's heading: one line on the table's edge, what it adds up to at its right end (Joe, 2026-12-22: the
+    -- centred title, its ornament and a line under them left the table three rows)
+    enc = { x0 = 602, x1 = 983, px = 18, spx = 16, gap = 12 },
     log = { x = { 590, 995 }, foot = 654, least = 80, inset = 11, low = 9, bar = 973, barIn = 16,
         x0 = 612, x1 = 962, line = 23, pad = 3, tail = 18, time = 664, glyph = 712, gdy = -5, text = 724,
         slewGap = 5, pic = 18, gate = 14, gap = 8, band = { 606, 966, -17, 6 }, rule = -19 },
@@ -712,7 +713,6 @@ local function BuildEntry(R)
     BuildNote(E)
     P.foes = {}
     P.foesMore = Str(E, "gari", 15, FADED2)
-    P.shared = Str(E, "gari", G.shared.px, FADED2)
 
     local function Marked()
         local e = P.page
@@ -741,12 +741,12 @@ local function BuildEntry(R)
         local e = P.page
         if e and e.one and Live() then Grudge.Add(e.one, e.oneClass) end
     end, "right")
-    P.hide = P.foot:Button("Hide", function()
+    P.hide = P.foot:Button("Hide kills", function()
         local p = Ally()
         if p then ns.Allies.Hide(p, not p.hide) Render() end
     end, "right", function(self)
         local p = Ally()
-        Tip.Control(self, "ANCHOR_TOP", p and p.hide and "Show" or "Hide", "Whether their war counts on your pages. They aren't told.")
+        Tip.Control(self, "ANCHOR_TOP", p and p.hide and "Show kills" or "Hide kills", "Whether their kills and deaths count in your Allies pages. Their marks stay on your map, and they aren't told.")
     end)
     P.whisper = P.foot:Button("Whisper", function()
         local e = P.page
@@ -789,7 +789,7 @@ local function UseLog(geo)
     local b = P.logs[geo]
     if not b then
         local L, top = G.log, G.geo[geo].top
-        b = { F = CreateFrame("Frame", nil, P.encF), lines = {}, heads = {} }
+        b = { F = CreateFrame("Frame", nil, P.encF), lines = {} }
         b.F:SetAllPoints(P.encF)
         local w = { L.x[1] + L.inset, top + L.low, L.x[2] - L.inset, L.foot - L.inset }
         b.sheet = Book.Sheet(b.F, { L.x[1], top, L.x[2] - 1, L.foot - 1 }, w, { L.bar, w[2] + L.barIn, w[4] - L.barIn })
@@ -804,15 +804,14 @@ local function UseLog(geo)
     return b
 end
 
-local function LogHead(b, geo, text)
-    if text and not b.heads[text] then
-        local e = G.enc
-        local F = CreateFrame("Frame", nil, b.F)
-        F:SetAllPoints(b.F)
-        b.heads[text] = { F = F, h = Book.Heading(F, text, G.RCX, G.geo[geo].enc, e.px, e.orn, e.half) }
-    end
-    for k, h in pairs(b.heads) do h.F:SetShown(k == text) end
-    P.enc = text and b.heads[text].h
+local function LogHead(b, geo, text, sum)
+    local e, y = G.enc, G.geo[geo].enc
+    if not b.head then b.head, b.sum = Book.SubHead(b.F, e.px), Str(b.F, "gari", e.spx, FADED2) end
+    b.sum:SetShown(sum ~= nil)
+    Set(b.sum, sum or "")
+    if sum then Put(b.sum, e.x1, y, "r") end
+    b.head:Set(text or "", e.x0, y, sum and e.x1 - Wpx(b.sum) - e.gap or e.x1)
+    P.enc = text and b.head or nil
 end
 
 local function BuildRight(R)
@@ -1413,8 +1412,6 @@ local function LayEntry(e)
     LayAccount(e)
     LayNote(e)
     LayFoes(e)
-    P.shared:SetShown(e.shared ~= nil)
-    if e.shared then Set(P.shared, e.shared) Put(P.shared, G.RCX, G.shared.y, "m") end
 end
 
 ---------------------------------------------------------------------------
@@ -1570,7 +1567,7 @@ end
 local function LayLog(e, key)
     local b = UseLog(e.geo)
     local s, ev = P.log, e.rows or {}
-    LogHead(b, e.geo, e.logHead)
+    LogHead(b, e.geo, e.logHead, e.shared)
     b.F:SetShown(e.logHead ~= nil)
     local rows, content = LogRows(ev, s.win[2])
     P.logRows = rows
@@ -1623,7 +1620,7 @@ local function LayFoot(e)
     P.markOne:SetShown(e ~= nil and e.one ~= nil and Live() and not Grudge.Get(e.one))
     local p = e and e.ally
     P.hide:SetShown(p ~= nil and p.st == "ok")
-    P.hide:SetText(p and p.hide and "Show" or "Hide")
+    P.hide:SetText(p and p.hide and "Show kills" or "Hide kills")
     P.whisper:SetShown(p ~= nil or e ~= nil and e.whisper ~= nil)
     P.remove:SetShown(p ~= nil and p.st == "ok")
     P.takeBack:SetShown(p ~= nil and p.st == "asked")
