@@ -390,6 +390,21 @@ def campaign(w, start_t, strokes, kills=()):
         table.insert(ns.db.campaigns, 1, c)""")
 
 
+class Speed(unittest.TestCase):
+    """2x is the ordinary speed from 3.10.5 on, set for everyone once (Joe, 2026-12-22)."""
+
+    def speed(self, replay):
+        w = Wow()
+        w.run('WarpathGlobal = { installed = "3.9.0", seenVersion = "3.9.0", cfg = { replay = %s } }' % replay)
+        w.login()
+        return w.eval("ns.cfg.replay.speed"), w.eval("ns.cfg.replay.vol")
+
+    def test_everyone_starts_at_2x_once_and_a_later_choice_stays(self):
+        self.assertEqual(self.speed("nil"), (2, 60))
+        self.assertEqual(self.speed("{ speed = 1, vol = 25 }"), (2, 25), "their volume isn't touched")
+        self.assertEqual(self.speed("{ speed = 0.5, set2x = true, vol = 25 }"), (0.5, 25))
+
+
 class Button(Base):
     def setUp(self):
         super().setUp()

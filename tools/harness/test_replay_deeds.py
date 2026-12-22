@@ -550,6 +550,8 @@ class InsideTheMap(unittest.TestCase):
         self.w.run(SEED)
         # Forever's own are known by name until they're met under their ID
         self.w.run("for id in pairs(ns.ReplayPlaces.BY) do ns.DungeonLore.Adopt(id, ns.DungeonLore.NameOf(id)) end")
+        # the places with rooms on a map; the others play on their painting
+        self.w.run("function H.mapped() local o = {} for id, p in pairs(ns.ReplayPlaces.BY) do if not p.free then o[id] = p end end return o end")
 
     def lua(self, code):
         return self.w.eval(code)
@@ -599,7 +601,7 @@ ns.ReplayDraw.Load(H.S)
         self.assertEqual(self.lua("""(function()
             local bad = {}
             for id in pairs(H.raid) do if not ns.ReplayPlaces.BY[id] then bad[#bad + 1] = "no place: " .. id end end
-            for id, place in pairs(ns.ReplayPlaces.BY) do
+            for id, place in pairs(H.mapped()) do
                 local d, known = ns.DungeonLore.BY[id] or H.raid[id], {}
                 for _, list in ipairs({ d.bosses, d.extra or {} }) do
                     for _, b in ipairs(list) do
@@ -660,11 +662,55 @@ ns.ReplayDraw.Load(H.S)
             for f in (f"floor-{art}.tga", f"floor-{art}-wall.tga"):
                 self.assertTrue((harness.REPO / "Art/replay" / f).exists(), f)
 
+    def visits(self, *runs):
+        """Runs as the plan gets them: (dg, name, start, bosses) each, joined."""
+        self.w.run("H.src2 = H.src({ deeds = {}, inside = {} }) H.src2.events = {}")
+        for dg, name, at, bosses in runs:
+            rows = ", ".join('{ n = "%s", t = H.T + %d }' % (b, at + 60 * (i + 1)) for i, b in enumerate(bosses))
+            self.w.run("""local r = { kind = "run", t = H.T + %d, stop = H.T + %d, z = 1429, n = "%s", dg = %d, count = %d,
+                deaths = 1, bosses = { %s }, who = {}, log = { drops = { { item = "|cnIQ3:|Hitem:5191::|h[Cruel Barb]|h|r",
+                boss = "%s", q = 3, me = true, wkind = "need" } } } }
+                table.insert(H.src2.deeds, r) table.insert(H.src2.inside, r)"""
+                       % (at, at + 60 * len(bosses) + 90, name, dg, len(bosses), rows, bosses[-1]))
+
+    def joined(self):
+        self.w.run("ns.ReplayPlan.Join(H.src2)")
+        return self.lua("""(function() local o = {} for _, r in ipairs(H.src2.deeds) do
+            o[#o + 1] = r.dg .. ":" .. #r.bosses .. ":" .. (r.laps and #r.laps or 0) end return table.concat(o, " ") end)()""")
+
+    def test_runs_of_one_dungeon_in_a_row_are_one_stop(self):
+        j, g = "Jandice Barov", "Darkmaster Gandling"
+        self.visits((289, "Scholomance", 1000, [j, g]), (289, "Scholomance", 1500, [j, g]), (289, "Scholomance", 2000, [j, g]))
+        self.assertEqual(self.joined(), "289:6:3")
+        self.w.run("H.S = ns.ReplayPlan.Build(H.src2) for _, e in ipairs(H.S.deeds) do if e.kind == 'run' then H.e = e end end")
+        self.ready()
+        self.assertIn("SCHOLOMANCE  x3", self.frame(self.lua("H.e.trip.done") + 2)[0])
+        a = float(self.lua("(function() for _, s in ipairs(H.e.trip.seg) do if s.again == 2 then return s.a end end end)()"))
+        self.assertIn("RUN 2", self.frame(a + 0.3)[0])
+        self.assertEqual(self.lua("H.e.trip.haul[1].many"), 3, "the loot is summed up at the end")
+        k = [float(self.lua("H.e.trip.kills[%d].hold" % i)) for i in (1, 3)]
+        self.assertLess(k[1], k[0] / 2, "a repeat goes by quickly")
+
+    def test_a_raids_visits_are_one_night_and_a_fight_between_parts_them(self):
+        self.visits((409, "Molten Core", 1000, ["Lucifron"]), (409, "Molten Core", 1500, ["Magmadar"]))
+        self.assertEqual(self.joined(), "409:2:1", "no boss again: the same night going on")
+        self.visits((289, "Scholomance", 1000, ["Jandice Barov"]), (289, "Scholomance", 1500, ["Jandice Barov"]))
+        self.w.run("H.src2.events = { { t = H.T + 1300, kind = 'kill' } }")
+        self.assertEqual(self.joined(), "289:1:1 289:1:1", "you fought at the door")
+        self.visits((289, "Scholomance", 1000, ["Jandice Barov"]), (289, "Scholomance", 9000, ["Jandice Barov"]))
+        self.assertEqual(self.joined(), "289:1:1 289:1:1", "hours apart")
+
+    def test_a_raid_is_cleared_only_when_its_last_boss_falls(self):
+        self.build(409, "Molten Core", ["Lucifron"])
+        self.assertEqual(self.lua("H.e.trip.stop"), "MOLTEN CORE")
+        self.build(409, "Molten Core", ["Lucifron", "Ragnaros"])
+        self.assertEqual(self.lua("H.e.trip.stop"), "MOLTEN CORE CLEARED")
+
     def test_every_dungeon_plays_from_door_to_door(self):
         """Every boss of every dungeon in one run, drawn at each kill: nothing errors, and it says who fell."""
         self.build(289, "Scholomance", ["Jandice Barov"])
         self.ready()
-        ids = [int(x) for x in self.lua("(function() local o = {} for id in pairs(ns.ReplayPlaces.BY) do o[#o+1] = id end return table.concat(o, ',') end)()").split(",")]
+        ids = [int(x) for x in self.lua("(function() local o = {} for id in pairs(H.mapped()) do o[#o+1] = id end return table.concat(o, ',') end)()").split(",")]
         for dg in ids:
             if dg in RAIDS:
                 name, bosses = RAIDS[dg][0], RAIDS[dg][1].split("|")
@@ -683,7 +729,7 @@ ns.ReplayDraw.Load(H.S)
     def test_any_order_of_bosses_has_a_way_between_them(self):
         self.assertTrue(self.lua("""(function()
             local R = ns.ReplayPlaces
-            for _, place in pairs(R.BY) do
+            for _, place in pairs(H.mapped()) do
                 for _, a in pairs(R.Net(place).room) do for _, b in pairs(R.Net(place).room) do
                     local p, moved = R.Route(place, a, b)
                     local s, l = p[1], p[#p]
@@ -914,14 +960,14 @@ H.rolls = {
         for m in (0.2, 0.5, 1.5, 2.7, 2.9):
             self.frame(m)
             way_in = self.lua(at)
-            self.frame(L - m)
+            self.frame(L - m / self.lua("ns.ReplayInside.OUT"))  # the same, quicker
             self.assertEqual(self.lua(at), way_in, m)
         self.assertIn("SCHOLOMANCE CLEARED", self.frame(L - 1.5)[0])
 
     def test_a_shot_shows_every_room_you_go_to(self):
         self.assertEqual(self.lua("""(function()
             local out = {}
-            for id, place in pairs(ns.ReplayPlaces.BY) do
+            for id, place in pairs(H.mapped()) do
                 for boss, n in pairs(ns.ReplayPlaces.Net(place).room) do
                     local box = { n.x, n.y, n.x, n.y }
                     for _, o in pairs(ns.ReplayPlaces.Net(place).room) do

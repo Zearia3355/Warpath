@@ -20,10 +20,12 @@ ns.OnBind(function()
     local r = cfg.replay
     if r.vol == nil then r.vol = 60 end
     if r.fx == nil then r.fx = true end
-    if r.speed == nil then r.speed = 1 end
+    -- 2x is the ordinary speed from 3.10.5 on, for everyone once (Joe,
+    -- 2026-12-22, after playing it); what they choose after that stays
+    if r.speed == nil or not r.set2x then r.speed, r.set2x = 2, true end
 end)
 
-local R = { active = false, u = 0, rate = 1, phase = "off" }
+local R = { active = false, u = 0, rate = 2, phase = "off" }
 ns.Replay = R
 
 local W, ART = D.W, D.ART
@@ -151,7 +153,7 @@ local function Listen(u)
             for _, k in ipairs(e.trip.kills) do
                 local at = e.u + k.a
                 if at > R.heard and at <= u then
-                    if k.last then SFX.kill({ run = 3 }) else Play(46, 0.6) end
+                    if k.last then SFX.kill({ run = 3 }) else Play(46, k.brief and 0.3 or 0.6) end
                 end
             end
             for _, q in ipairs(e.trip.pops) do -- a wipe or a death tolls; a level doesn't
@@ -908,7 +910,7 @@ function R.Play(pick, lift)
     R.src, R.home = pick.src, pick.stay
     R.active, R.phase, R.a, R.drag, R.idle, R.mapSet = true, "intro", 0, false, 0, false
     ns.replay.active = true
-    R.rate = cfg.replay.speed or 1
+    R.rate = cfg.replay.speed or 2
     R.playing = true
     R.from = not lift and RealView() or nil -- out of the page: the plate brings you to the start
     R.fromMap = R.from and WorldMapFrame:GetMapID() or nil

@@ -236,14 +236,77 @@ local function AddMatches(src, t0, t1)
     end
 end
 
+-- Runs of one place straight after each other, nobody fought between them, are
+-- one stop (Joe, 2026-12-22: "dungeon-spam"). A visit that only kills bosses
+-- the last one left is the same run going on, as a raid's night does; one that
+-- kills a boss again is the next lap. The few steps at the door go with it.
+local JOIN = 45 * 60
+function Plan.Join(src)
+    local Places, DL = ns.ReplayPlaces, ns.DungeonLore
+    local runs, gone, into = {}, {}, nil
+    for _, o in ipairs(src.deeds) do if o.kind == "run" or o.kind == "bg" then runs[#runs + 1] = o end end
+    table.sort(runs, function(a, b) return a.t < b.t end)
+    local function Quiet(t0, t1)
+        for _, e in ipairs(src.events) do if e.t > t0 and e.t < t1 then return false end end
+        return true
+    end
+    local function Name(o, b) return DL and DL.CanonicalBoss and DL.CanonicalBoss(o.dg, o.n, b.n or "?") or b.n end
+    for _, o in ipairs(runs) do
+        if into and o.dg == into.dg and o.kind == "run" and o.t - into.stop <= JOIN and Quiet(into.stop, o.t) then
+            local lap, again = into.laps[#into.laps], #o.bosses == 0 and #into.bosses == 0
+            for _, a in ipairs(lap.bosses) do
+                for _, b in ipairs(o.bosses) do again = again or Name(into, a) == Name(o, b) end
+            end
+            if again and #o.bosses > 0 then
+                lap = { t = o.t, stop = o.stop, len = 0, bosses = {}, log = {} }
+                into.laps[#into.laps + 1] = lap
+            end
+            lap.len, lap.stop = lap.len + o.stop - o.t, o.stop
+            for _, b in ipairs(o.bosses) do
+                lap.bosses[#lap.bosses + 1] = b
+                into.bosses[#into.bosses + 1] = b
+            end
+            local log, more = {}, o.log or {}
+            for k, v in pairs(lap.log) do log[k] = v end
+            for _, k in ipairs({ "drops", "pulls", "died" }) do
+                local all = {}
+                for _, v in ipairs(log[k] or {}) do all[#all + 1] = v end
+                for _, v in ipairs(more[k] or {}) do all[#all + 1] = k == "died" and v + o.t - lap.t or v end
+                log[k] = all
+            end
+            log.best, log.fastest = log.best or more.best, more.fastest
+            lap.log = log
+            into.deaths, into.last = (into.deaths or 0) + (o.deaths or 0), o.last or into.last
+            into.count = (into.count or 0) + (o.count or 0)
+            for i = #src.strokes, 1, -1 do
+                local p = src.strokes[i].p
+                if #p > 0 and p[1][3] >= into.stop and p[#p][3] <= o.t then table.remove(src.strokes, i) end
+            end
+            into.stop, gone[o] = o.stop, true
+        elseif o.kind == "run" and o.dg and Places and Places.BY[o.dg] and #o.bosses > 0 then
+            into = o
+            local b = {}
+            for i, x in ipairs(o.bosses) do b[i] = x end
+            o.laps = { { t = o.t, stop = o.stop, len = o.stop - o.t, bosses = b, log = o.log or {} } }
+        else
+            into = nil
+        end
+    end
+    for _, list in ipairs({ src.deeds, src.inside }) do
+        for i = #list, 1, -1 do if gone[list[i]] then table.remove(list, i) end end
+    end
+end
+
 local function Deeds(src, c, t0, t1)
     if c and c.deeds then -- a campaign that brought its own (sent by a friend)
         AddDeeds(src, t0, t1, c.deeds)
+        Plan.Join(src)
         return
     end
     if c and not Own(c) then return end
     AddDeeds(src, t0, t1, ns.Deeds and ns.Deeds.Between and ns.Deeds.Between(t0, t1), true)
     AddMatches(src, t0, t1)
+    Plan.Join(src)
 end
 
 local function Day(t) return (date("%d %B", t):gsub("^0", "")) end
@@ -851,13 +914,19 @@ function Plan.Build(src, stay)
     table.sort(S.deeds, function(a, b) return a.t < b.t end)
     -- a run on its dungeon's own map shows what its bosses dropped there: a
     -- roll shown there needs no toast at the door
+    local met, busy = {}, 0
+    for _, r in ipairs(S.deeds) do if r.kind == "run" and #r.bosses > 0 then busy = busy + 1 end end
     for _, r in ipairs(S.deeds) do
         if r.kind == "run" and ns.ReplayInside then
+            -- the first look at a place plays in full, shorter on a day of many
+            -- dungeons; a place you've already seen this replay goes by quickly
+            r.pace = met[r.dg or 0] and "brief" or busy > 3 and "short" or "full"
             r.lvls = {}
             for _, o in ipairs(S.deeds) do
                 if o.kind == "lvl" and o.t >= r.t and o.t <= r.stop then r.lvls[#r.lvls + 1] = o end
             end
             r.trip = ns.ReplayInside.Plan(r) or false
+            if r.trip then met[r.dg] = true end
             for i = #S.deeds, 1, -1 do
                 local o = S.deeds[i]
                 if r.trip and o.kind == "roll" and o.dg == r.dg and o.t >= r.t and o.t <= r.stop + 300

@@ -269,6 +269,7 @@ local NEW_IN = {
     "The match clock starts at the gates, not two minutes before.",
     "Join late and it already knows who holds each base.",
     "## Replays",
+    "Replays play at 2x from now on. Your next change to it sticks.",
     "Dungeons and raids play on their own maps, boss by boss.",
     "Kill times, wipes, loot and levels show where they happened.",
     "Fights build up without giving away who wins.",

@@ -90,6 +90,8 @@ Replays
 - Every classic dungeon and raid, City of Dalaran, Hall of Thanes, Ruins
   of Lordaeron and Excavation Site: Wetlands. The rest of Forever's own
   dungeons and raids keep the card with the list of bosses.
+- Replays play at 2x speed from now on, which was the most natural one.
+  Yours is set to it once; change it on the bar and your choice stays.
 - Fights build up the same way whoever wins, and the timeline doesn't
   give the result away.
 - The longer your streak, the hotter your trail: crimson, orange, gold.

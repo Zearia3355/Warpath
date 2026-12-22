@@ -27,6 +27,9 @@ ns.ReplayPlaces = P
 -- the place, so the floor is those, toned to a clean parchment: art, the name
 -- of its shape and its wall in Art\replay (tools/design/replay/floors.py);
 -- size, a picture's side on the map; tiles, each one's file ID and top left
+-- free: no map of the place at all, so the run plays on its painting: the way
+-- through the picture, the bosses spread along it in the order they fell
+-- ends: a raid's last boss, whose fall clears it
 -- faces: bosses the client has no portrait of, by the look (creature display
 -- ID) the game can draw one from; a name: their portrait goes by that; false:
 -- nobody to draw, so a skull
@@ -462,8 +465,23 @@ P.BY = {
         },
         faces = { ["Saltspine"] = 144209, ["Shadetooth"] = 144210, ["Relic Guardian"] = 144224 },
     },
+    [2981] = { -- Hyjal Summit
+        glow = { 0.85, 1, 0.45 }, fx = { "spore", "soul" },
+        scene = { file = 7963778, w = 2992, h = 1684, l = 950, t = 270, r = 2666, b = 1414, light = { 1, 0.95, 0.5 }, flicker = 0.3,
+            fires = { 1918, 560, 300 } },
+        free = { 500, 640, 300, 565, 110, 430, 230, 345, 420, 480, 640, 520, 850, 420, 720, 330, 565, 235 },
+        faces = setmetatable({}, { __index = function() return false end }),
+    },
+    [3052] = { -- The Barrow Deeps
+        glow = { 0.72, 0.6, 1 }, fx = { "soul", "dust" },
+        scene = { file = 7963774, w = 2992, h = 1684, l = 880, t = 270, r = 2596, b = 1414, light = { 0.8, 0.75, 1 }, flicker = 0.5,
+            fires = { 1106, 900, 160, 1724, 1100, 120 } },
+        free = { 960, 640, 846, 568, 700, 600, 560, 560, 430, 520, 280, 470, 146, 420 },
+        faces = setmetatable({}, { __index = function() return false end }),
+    },
     -- The raids. Bosses go by the names the client's encounters have.
     [249] = { -- Onyxia's Lair
+        ends = "Onyxia",
         art = "OnyxiasLair", glow = { 1, 0.5, 0.22 }, fx = { "ember", "bell" },
         scene = { file = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-OnyxiasLair", l = 24, t = 32, r = 372, b = 246,
             light = { 0.62, 1, 0.5 }, flicker = 0.4, fires = { 335, 80, 70, 215, 195, 50 } },
@@ -473,6 +491,7 @@ P.BY = {
         },
     },
     [409] = { -- Molten Core
+        ends = "Ragnaros",
         art = "MoltenCore", glow = { 1, 0.42, 0.16 }, fx = "ember",
         scene = { art = "MoltenCore", l = 26, t = 42, r = 360, b = 246, light = { 1, 0.5, 0.15 }, flicker = 1,
             fires = { 125, 205, 80, 243, 208, 26, 290, 205, 70, 90, 100, 40 } },
@@ -491,6 +510,7 @@ P.BY = {
         },
     },
     [469] = { -- Blackwing Lair
+        ends = "Nefarian",
         art = "BlackwingLair", glow = { 1, 0.55, 0.2 }, fx = { "ember", "rune" },
         scene = { art = "BlackwingLair", l = 26, t = 42, r = 360, b = 246, light = { 1, 0.66, 0.2 }, flicker = 0.8,
             fires = { 165, 126, 50, 165, 178, 50, 210, 128, 34, 210, 180, 34, 120, 76, 30 } },
@@ -503,6 +523,7 @@ P.BY = {
         },
     },
     [309] = { -- Zul'Gurub
+        ends = "Hakkar",
         art = "ZulGurub", glow = { 0.62, 1, 0.42 }, fx = { "soul", "spore" },
         scene = { art = "ZulGurub", l = 26, t = 42, r = 360, b = 246, light = { 0.5, 1, 0.6 }, flicker = 0.4,
             fires = { 217, 80, 40, 120, 215, 60, 270, 225, 60 } },
@@ -523,6 +544,7 @@ P.BY = {
             ["Edge of Madness"] = false }, -- one of four, and the client doesn't say which
     },
     [509] = { -- Ruins of Ahn'Qiraj
+        ends = "Ossirian the Unscarred",
         art = "RuinsofAhnQiraj", glow = { 1, 0.78, 0.34 }, fx = { "dust", "thorn" },
         scene = { art = "RuinsofAhnQiraj", l = 26, t = 42, r = 360, b = 246, light = { 1, 0.8, 0.4 }, flicker = 0.3,
             fires = { 128, 150, 40, 325, 118, 34 } },
@@ -534,6 +556,7 @@ P.BY = {
         },
     },
     [531] = { -- Temple of Ahn'Qiraj
+        ends = "C'thun",
         art = "AhnQiraj", glow = { 0.82, 0.46, 1 }, fx = { "rune", "dust" },
         scene = { art = "TempleofAhnQiraj", l = 26, t = 42, r = 360, b = 246, light = { 1, 0.6, 1 }, flicker = 0.5,
             fires = { 110, 118, 26, 305, 145, 40, 225, 115, 50 } },
@@ -549,6 +572,7 @@ P.BY = {
         faces = { ["C'thun"] = "CThun" },
     },
     [533] = { -- Naxxramas
+        ends = "Kel'Thuzad",
         art = "Naxxramas", glow = { 0.45, 0.85, 1 }, fx = { "soul", "bell" },
         scene = { art = "Naxxramas", l = 26, t = 42, r = 360, b = 246, light = { 0.7, 1, 0.75 }, flicker = 0.5,
             fires = { 328, 222, 40, 113, 172, 26, 60, 70, 60 } },
@@ -627,6 +651,30 @@ local function Net(place)
     return net
 end
 P.Net = Net
+
+-- A place with no map, for one run: its bosses along the way through the
+-- painting, evenly, the last at its end.
+function P.Open(place, bosses)
+    local w, far = place.free, { 0 }
+    for i = 3, #w, 2 do
+        far[#far + 1] = far[#far] + math.sqrt((w[i] - w[i - 2]) ^ 2 + (w[i + 1] - w[i - 1]) ^ 2)
+    end
+    local way, k = { 1, w[1], w[2] }, 1
+    for i = 2, #far do
+        while k <= #bosses and far[#far] * k / #bosses <= far[i] + 1e-6 do
+            local q = (far[#far] * k / #bosses - far[i - 1]) / (far[i] - far[i - 1])
+            way[#way + 1] = bosses[k].n or "?"
+            way[#way + 1] = w[i * 2 - 3] + (w[i * 2 - 1] - w[i * 2 - 3]) * q
+            way[#way + 1] = w[i * 2 - 2] + (w[i * 2] - w[i * 2 - 2]) * q
+            k = k + 1
+        end
+        if i < #far then
+            way[#way + 1] = w[i * 2 - 1]
+            way[#way + 1] = w[i * 2]
+        end
+    end
+    return setmetatable({ ways = { way } }, { __index = place })
+end
 
 function P.Room(place, boss) return Net(place).room[boss] end
 
