@@ -665,7 +665,7 @@ local function LayTitlePage()
             how = "WHAT IT KEEPS",
             line = "Your war, kept in this book and on your map.",
             steps = { "Campaigns: each outing, and its replay.",
-                "Friends & Foes: your fights, and your allies.",
+                "Friends & Foes: fights and allies.",
                 "Ledger, BGs, Dungeons: your record.",
                 "Guild and allies: shared map marks." } })   -- one line at the game's width (beta3: "...both ways." wrapped into the plate)
         LayMapPlate(foot)

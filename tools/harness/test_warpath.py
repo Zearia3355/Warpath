@@ -3947,7 +3947,8 @@ class BookTabs(unittest.TestCase):
     fit, stay apart, and keep between the corners and the title plate."""
 
     PAD = 16           # ink to the tab's edge, px: inside the gold rim with room
-    SHOT = {"Campaigns": 94, "Grudges": 71, "Ledger": 57}   # in-game ink widths (the shot; 3.9.0: no Warpath tab)
+    TIGHT = 14         # the left row at the shot's widths, "Friends & Foes" in it (3.10.6)
+    SHOT = {"Campaigns": 94, "Ledger": 57}   # in-game ink widths (the shot; 3.9.0: no Warpath tab)
     PLATE = (427, 663)  # the title plate's visible rim, px (the shot)
 
     @classmethod
@@ -3978,8 +3979,9 @@ class BookTabs(unittest.TestCase):
                 spans = sorted((x0, x1) for _, x0, x1, _, _ in got.values())
                 for label, (ink, x0, x1, st, art) in got.items():
                     with self.subTest(fonts=who, open=tab, label=label, state=st):
-                        self.assertGreaterEqual(ink[0] - x0, self.PAD, f"{label}: ink {ink[0]:.1f} by edge {x0}")
-                        self.assertGreaterEqual(x1 - ink[2], self.PAD, f"{label}: ink {ink[2]:.1f} by edge {x1}")
+                        pad = self.TIGHT if who == "shot" and x1 < 546 else self.PAD
+                        self.assertGreaterEqual(ink[0] - x0, pad, f"{label}: ink {ink[0]:.1f} by edge {x0}")
+                        self.assertGreaterEqual(x1 - ink[2], pad, f"{label}: ink {ink[2]:.1f} by edge {x1}")
                         self.assertAlmostEqual((ink[0] + ink[2]) / 2, (x0 + x1) / 2, delta=1.5, msg="centred")
                         # the art: 4 px left of the edge to the shadow 9 px right, on whole
                         # px; the middle 1 px under each cap (test8: a seam showed through)
@@ -4033,8 +4035,8 @@ class BookTabs(unittest.TestCase):
         # 3.9.0: Dungeons took the Warpath tab's bookmark (its page now turns
         # from Settings), and like Campaigns it may grow a little for its label
         got = self.measure(wow, typ, "warpath", "off")
-        self.assertEqual({k: v[2] - v[1] for k, v in got.items() if k not in ("Campaigns", "Dungeons")},
-                         {"Grudges": 110, "Ledger": 110, "BGs": 110, "Settings": 110})
+        self.assertEqual({k: v[2] - v[1] for k, v in got.items() if k not in ("Campaigns", "Friends & Foes", "Dungeons")},
+                         {"Ledger": 110, "BGs": 110, "Settings": 110})
         self.assertGreaterEqual(got["Dungeons"][2] - got["Dungeons"][1], 110)
         self.assertEqual((got["Settings"][1], got["Settings"][2]), (931, 1041))
         self.assertGreater(got["Campaigns"][2] - got["Campaigns"][1], 110)
@@ -12226,7 +12228,7 @@ class HudAlerts(unittest.TestCase):
         self.plates(wow, 2)
         self.assertEqual(wow.eval("select(2, WarpathSightings:GetPoint(1)) == WarpathHUD"), True)
         wow.run(ASKING + """ local function At(f, t, b) f.GetTop = function() return t end f.GetBottom = function() return b end end
-            At(WarpathHUD, 900, 750) At(WarpathAllyAsk, 747, 660) ns.UpdateHUD()""")
+            local k = ns.Boxes.K(WarpathAllyAsk) At(WarpathHUD, 900, 750) At(WarpathAllyAsk, 747 / k, 660 / k) ns.UpdateHUD()""")
         self.assertTrue(wow.eval("WarpathAllyAsk:IsShown()"))
         self.assertEqual(wow.eval("select(2, WarpathSightings:GetPoint(1)) == WarpathAllyAsk"), True)
 
@@ -14471,7 +14473,9 @@ class TopTabsOpenFirstPage(unittest.TestCase):
         self.click("settings")
         run("ns.Settings.Frames().section = 'grudges' ns.Chron.Render()")
         self.click("grudges")
-        run("ns.Chron.view.pick = 3")
+        first = ev("ns.Chron.view.pick")
+        run("ns.ChronGrudges.Choose(#ns.Chron.view.grudges, true)")
+        self.assertNotEqual(ev("ns.Chron.view.pick"), first)
         self.click("campaigns")
         run("ns.Chron.view.page = #ns.Chron.view.list")
         # back to each by its bookmark: the first page
@@ -14485,7 +14489,7 @@ class TopTabsOpenFirstPage(unittest.TestCase):
         self.click("settings")
         self.assertEqual(ev("ns.Settings.Frames().section"), "alerts", "the first section")
         self.click("grudges")
-        self.assertEqual(ev("ns.Chron.view.pick"), 1, "the list's first grudge")
+        self.assertEqual((ev("ns.Chron.view.pick"), ev("ns.ChronGrudges.View()")), (first, 1), "as it opens: Foes, the week's biggest")
         self.click("campaigns")
         self.assertEqual(ev("ns.Chron.view.page"), 1, "the newest campaign")
         self.assertIsNone(self.wow.H.errors)
