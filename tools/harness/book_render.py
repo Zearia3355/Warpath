@@ -723,6 +723,24 @@ CONTINENT_ON_WORLD = {1414: (-0.182, 0.644, 0.071, 0.897), 1415: (0.338, 1.164, 
 
 
 # ---------------------------------------------------------------------------- painting
+def _homography(src, dst):
+    """The 8 numbers Image.transform takes to read point dst for each point src."""
+    m = []
+    for (x, y), (u, v) in zip(src, dst):
+        m.append([x, y, 1, 0, 0, 0, -u * x, -u * y, u])
+        m.append([0, 0, 0, x, y, 1, -v * x, -v * y, v])
+    for i in range(8):
+        p = max(range(i, 8), key=lambda j: abs(m[j][i]))
+        m[i], m[p] = m[p], m[i]
+        d = m[i][i]
+        m[i] = [a / d for a in m[i]]
+        for j in range(8):
+            if j != i and m[j][i]:
+                f = m[j][i]
+                m[j] = [a - f * b for a, b in zip(m[j], m[i])]
+    return [row[8] for row in m]
+
+
 class Painter:
     """Draws the tree and records where everything went. pixels=False records
     only: the same records (BookRender holds them to it) in a small
@@ -811,6 +829,15 @@ class Painter:
             return
         rot = o["__rotation"] or 0
         x, y = round(x0), round(y0)
+        off = o["__voff"]
+        if off is not None:              # corners moved (SetVertexOffset): the tile drawn on the moved corners
+            k = (y1 - y0) / max(1e-6, r[3] - r[1])   # px per UI unit
+            q = [(cx + (off[i][1] * k if off[i] else 0), cy - (off[i][2] * k if off[i] else 0))
+                 for i, cx, cy in ((1, x0, y0), (2, x0, y1), (4, x1, y1), (3, x1, y0))]
+            x, y = math.floor(min(p[0] for p in q)), math.floor(min(p[1] for p in q))
+            size = (math.ceil(max(p[0] for p in q)) - x, math.ceil(max(p[1] for p in q)) - y)
+            tile = tile.transform(size, Image.PERSPECTIVE, _homography([(px - x, py - y) for px, py in q],
+                                  [(0, 0), (0, tile.height), (tile.width, tile.height), (tile.width, 0)]), Image.BILINEAR)
         if rot:
             big = tile.rotate(math.degrees(rot), resample=Image.BICUBIC, expand=True)
             x += (tile.width - big.width) / 2

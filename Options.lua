@@ -501,7 +501,7 @@ local SPEC = {
         { "topic", "This book" },
         { "note", "At login, after two hours or more away:" },
         { "pair", { "chronLogin", "Headline in chat" }, { "chronOpen", "Open this book" } },
-        { "check", "animate", "Animate the book", "The book fades in; cards lift under the mouse." },
+        { "check", "animate", "Animate the book", "The cover turns open after an update; cards lift under the mouse." },
     },
     grudges = {
         { "topic", "When I see a grudge" },

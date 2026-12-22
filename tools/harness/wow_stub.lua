@@ -352,6 +352,9 @@ function Widget:SetColorTexture(r, g, b, a) self.__color = { r, g, b, a or 1 } s
 function Widget:SetVertexColor(r, g, b, a) self.__vertex = { r, g, b, a or 1 } self.__gradient = nil end
 function Widget:GetVertexColor() local v = self.__vertex or { 1, 1, 1, 1 } return unpack(v) end
 function Widget:SetTexCoord(...) self.__texcoord = { ... } end
+-- A texture's corners moved, UI units, y up (1 upper left, 2 lower left, 3 upper right, 4 lower right)
+function Widget:SetVertexOffset(i, x, y) self.__voff = self.__voff or {} self.__voff[i] = { x, y } end
+function Widget:ClearVertexOffsets() self.__voff = nil end
 -- Pixel and texel snapping (on by default in the client): recorded, so a
 -- test can see the replay's magnified map turn them off.
 function Widget:SetSnapToPixelGrid(v) self.__snap = v end

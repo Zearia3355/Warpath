@@ -290,7 +290,7 @@ function Render()
     -- would light its parts where the cover hid them. It waits, and draws
     -- once the cover has landed (M.CoverLanded).
     local c = book.cover
-    if c and c.hid and c:IsShown() and book:IsShown() then c.redraw = Render return end
+    if c and c.veil and c:IsShown() and book:IsShown() then c.redraw = Render return end
     -- the reader's name in the game's own class colour: the header sits on the
     -- client's dark plate, not on paper (style guide 1c)
     local who = myName or "you"
@@ -436,7 +436,6 @@ function Chronicle.Open(preview, section)
     -- the etching reads the page as it shows (Etch.lua: a hidden book lays
     -- nothing); a client without OnShow on this path still gets it here
     Chron.Try(Book.EtchLay)
-    if opening and Book.Motion then Book.Motion.Open(book) end
     -- an addon font may apply only after the first draw: lay out again if
     -- what the faces measure changes
     Book.Settle(function() if book:IsShown() then Render() end end)
