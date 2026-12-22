@@ -80,15 +80,6 @@ def vignette():
     return white(field(256, 256, f))
 
 
-def iris():
-    """A dark veil with a round hole, soft at its rim: a teleport's eye of
-    light closing (the hole's radius is 0.44 of the side)."""
-    def f(x, y):
-        r = math.hypot(x - 0.5, y - 0.5) * 2
-        return ease((r - 0.80) / 0.16)
-    return white(field(128, 128, f))
-
-
 def splat(seed):
     rng = random.Random(seed)
 
@@ -270,7 +261,7 @@ ART = {
     "soft": lambda: white(field(128, 128, lambda x, y: edge(x, 0.085, 0.085) * edge(y, 0.085, 0.085))),
     "soft-west": lambda: white(field(128, 128, lambda x, y: edge(x, 0.06, 0.30) * edge(y, 0.06, 0.06))),
     "soft-east": lambda: white(field(128, 128, lambda x, y: edge(x, 0.30, 0.06) * edge(y, 0.06, 0.06))),
-    "slash": slash, "ring": ring, "spark": spark, "vignette": vignette, "band": band, "iris": iris,
+    "slash": slash, "ring": ring, "spark": spark, "vignette": vignette, "band": band,
     "splat1": lambda: splat(3), "splat2": lambda: splat(8), "splat3": lambda: splat(21),
     "arrow": arrow, "wings": wings, "zeppelin": zeppelin, "boat": boat, "play": play,
     "medal": lambda: medal(),

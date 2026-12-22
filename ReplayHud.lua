@@ -159,13 +159,6 @@ function H.Build(stage, L)
     V.hot = veil:CreateTexture(nil, "BORDER", nil, 1)
     V.hot:SetTexture(ART .. "vignette")
     V.hot:SetAllPoints(veil)
-    V.eye = veil:CreateTexture(nil, "ARTWORK")
-    V.eye:SetTexture(ART .. "iris")
-    V.lids = {}
-    for i = 1, 4 do
-        V.lids[i] = veil:CreateTexture(nil, "ARTWORK")
-        V.lids[i]:SetColorTexture(0.024, 0.02, 0.04, 1)
-    end
     V.motes = Pool(veil, "tex", "OVERLAY", 0, "ADD")
     V.flash = veil:CreateTexture(nil, "OVERLAY", nil, 2)
     V.flash:SetAllPoints(veil)
@@ -173,6 +166,18 @@ function H.Build(stage, L)
     V.top = bars:CreateTexture(nil, "ARTWORK")
     V.bottom = bars:CreateTexture(nil, "ARTWORK")
     for _, t in ipairs({ V.top, V.bottom }) do t:SetColorTexture(0.031, 0.024, 0.016, 1) end
+    -- a jump's pictures, over the light so it never washes them out
+    V.rims = Pool(bars, "tex", "OVERLAY", 1)
+    V.stones = Pool(bars, "tex", "OVERLAY", 2)
+    V.crests = Pool(bars, "face")
+    V.crests.make = function(on)
+        local t = on:CreateTexture(nil, "OVERLAY", nil, 2)
+        t:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+        t.round = on:CreateMaskTexture()
+        t.round:SetTexture(C.TEX_STEP, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        t:AddMaskTexture(t.round)
+        return t
+    end
     local words = Layer(22)
     V.bands = Pool(words, "tex", "BACKGROUND")
     -- the panels, their marks and words; the end's dark over them; then
@@ -388,62 +393,168 @@ local function Name(z) return ns.MapName(z) end
 
 -- How you got there: a card at the foot, and for a jump an eye of light
 -- that closes on you and opens somewhere else.
-local function Trip(me, u, X, Y, SH)
-    local h = me.h
-    if not h or h.kind == "spirit" then return end
-    local a, dur = u - h.u0, h.u1 - h.u0
-    local f = a / dur
-    local cardA = Ease(a * 5) * Ease((dur - a) * 4)
-    local trip = Name(h.from) .. " to " .. Name(h.to)
-    -- (3.10, art director: its own lane) over any loot toast, 12 px clear of its top
-    local lift = V.toastTop and min(0, V.toastTop - 12 - (SH - 52)) or 0
-    local function Card(big, small)
-        Say(big, W / 2, SH - 92 + lift, 30, "#ffd100", cardA, 1, "c")
-        Say(small, W / 2, SH - 60 + lift, 19, "#efe2c2", cardA, 1, "c")
+-- A teleport or a hearth (Joe, 2026-12-22): light gathers on you, goes over the
+-- map as one streak, and comes down where you land, which gets most of the
+-- time. Its words are ReplayVoice's.
+local function Jump(me, u, X, Y)
+    local h, a, J = me.h, u - me.h.u0, Plan.JUMP
+    local tr, tg, tb = 0.75, 0.51, 1
+    if h.kind == "hearth" then tr, tg, tb = 0.47, 1, 0.75 end
+    local function Light(tex, px, py, w, hh, al, white)
+        local t = Take(V.motes)
+        t:SetTexture(tex)
+        Box(t, V.motes.f, px, py, w, hh)
+        white = white or 0
+        t:SetVertexColor(Mix(tr, 1, white), Mix(tg, 1, white), Mix(tb, 1, white), al)
     end
-    if h.kind == "zeppelin" then return Card("BY ZEPPELIN", trip) end
-    if h.kind == "boat" then return Card("BY SHIP", trip) end
-    if h.kind == "later" then return Card(Span(h.gap):upper() .. " LATER") end
-    local hearth = h.kind == "hearth"
-    local x, y = X + me.x * V.k, Y + me.y * V.k
-    local o = f < 0.5 and Ease(f / 0.46) or Ease((1 - f) / 0.42)
-    -- the eye: a soft hole round you in a dark veil
-    local r = Mix(760, 6, o)
-    local dark = 0.94 * Ease(o * 1.6)
-    local eye, lids = V.eye, V.lids
-    local d = r * 2 / 0.88 -- the iris's hole is 0.44 of its side
-    Box(eye, V.veil:GetParent(), x, y, d, d)
-    eye:SetVertexColor(0.024, 0.02, 0.04, dark)
-    eye:Show()
-    local L, R, T, B = x - d / 2, x + d / 2, y - d / 2, y + d / 2
-    local SHh = SH
-    local rects = { { -10, -10, W + 10, T }, { -10, B, W + 10, SHh + 10 }, { -10, T, L, B }, { R, T, W + 10, B } }
-    for i, q in ipairs(rects) do
-        local lid = lids[i]
-        if q[3] > q[1] and q[4] > q[2] then
-            lid:ClearAllPoints()
-            lid:SetPoint("TOPLEFT", V.stage, "TOPLEFT", q[1], -q[2])
-            lid:SetPoint("BOTTOMRIGHT", V.stage, "TOPLEFT", q[3], -q[4])
-            lid:SetAlpha(dark)
-            lid:Show()
-        else
-            lid:Hide()
+    local function Dot(px, py, s, al) Light(C.TEX_DOT, px, py, s, s, al) end
+    local function Ring(px, py, s, al) Light(ART .. "ring", px, py, s, s, al) end
+    local function At(g)
+        return X + Mix(h.A[1], h.B[1], g) * V.k, Y + (Mix(h.A[2], h.B[2], g) - Plan.Arc(h, g)) * V.k
+    end
+    local ax, ay = At(0)
+    local bx, by = At(1)
+    -- leaving: light rises off you, and a ring runs out as you go
+    if a < 0.75 then
+        local o = Ease(a / 0.3) * Ease((0.75 - a) / 0.3)
+        for i = 0, 21 do
+            local q = (Rnd(i) + u * (0.7 + Rnd(i + 5))) % 1
+            Dot(ax + (Rnd(i + 7) - 0.5) * 44 * (1 - q * 0.5), ay + 10 - q * 74, 5 + Rnd(i + 9) * 7, o * (1 - q) * 0.9)
+        end
+        Dot(ax, ay, 95 * o, 0.5 * o)
+    end
+    local q0 = (a - 0.36) / 0.6
+    if q0 > 0 and q0 < 1 then Ring(ax, ay, 20 + 150 * (1 - (1 - q0) ^ 3), (1 - q0) * 0.95) end
+    -- on the way: the tail thins out behind, and is gone soon after you land
+    local g, b = me.fly, a - J.land + 0.08
+    local tail = Ease((0.5 - b) / 0.35)
+    if g > 0 and tail > 0 then
+        for i = 0, 70 do
+            local q = g - i * 0.0075
+            if q > 0 and q < 1 then
+                local tx, ty = At(q)
+                local w = 1 - i / 71
+                Dot(tx, ty, 4 + 15 * w * w, 0.85 * w * tail)
+            end
+        end
+        if g < 1 then
+            local x, y = At(g)
+            Dot(x, y, 58, 0.8)
+            Dot(x, y, 26, 1)
         end
     end
-    local cr, cg, cb = 0.47, 1, 0.75
-    if not hearth then cr, cg, cb = 0.75, 0.51, 1 end
-    for i = 0, 25 do
-        local q = Rnd(i) * 6.283 + u * (3 + Rnd(i + 5) * 4)
-        local v = (16 + Rnd(i + 7) * 70) * (1.1 - o * 0.7)
-        local t = Take(V.motes)
-        t:SetTexture(C.TEX_DOT)
-        local s = (1.6 + Rnd(i + 9) * 2.6) * 4
-        Box(t, V.motes.f, x + cos(q) * v, y + sin(q) * v * 0.55 - o * Rnd(i + 3) * 46, s, s)
-        t:SetVertexColor(cr, cg, cb, 0.65 * o)
+    if b <= 0 then return end
+    -- the arrival: a column of light comes down on the spot, rings run out
+    -- from it, and sparks fly up and settle
+    local o, tall = Ease((1.25 - b) / 0.8), 300 * Ease(b / 0.16)
+    if o > 0 then
+        for i, wide in ipairs({ 120, 40 }) do
+            Light(ART .. "beam", bx, by - tall / 2, wide * (1 + 0.25 * (1 - o)), tall, 0.75 * o, i * 0.25)
+        end
     end
-    V.white = max(V.white, 1 - abs(f - 0.5) * 14)
-    V.whiteCol = hearth and "#c9ffe6" or "#ead6ff"
-    Card(hearth and "HEARTHSTONE" or "TELEPORTED", trip)
+    Dot(bx, by, 60 + 170 * Ease(b / 0.12), 0.9 * Ease((0.55 - b) / 0.45))
+    for i = 0, 2 do
+        local q = (b - 0.05 - i * 0.17) / 0.95
+        if q > 0 and q < 1 then Ring(bx, by, 24 + (250 - i * 45) * (1 - (1 - q) ^ 3), (1 - q) * (1 - i * 0.2)) end
+    end
+    for i = 0, 25 do
+        local q = b / (0.7 + Rnd(i + 11) * 0.8)
+        if q < 1 then
+            local w, far = Rnd(i) * 6.283, (30 + Rnd(i + 5) * 85) * (1 - (1 - q) ^ 2)
+            Dot(bx + cos(w) * far, by + sin(w) * far * 0.6 - sin(q * 3.14159) * 34, 5 + Rnd(i + 9) * 7, (1 - q) * 0.95)
+        end
+    end
+end
+
+-- A little picture over the spot you leave and the spot you land on, in the
+-- game's own icons: a portal and the crest of the city it opened on, or your
+-- hearthstone. They stand on the ground and only fade, and make way for the
+-- next fight and for a quest's words. (The city's own portal icons were
+-- "green-blue tinted and not recognizable": Joe, 2026-12-22.)
+local ICON, STONE = "Interface\\Icons\\", "Interface\\Minimap\\Tracking\\Innkeeper"
+local PORTAL, GLADE = ICON .. "INV_Enchant_VoidSphere", ICON .. "Spell_Arcane_TeleportMoonglade"
+local CREST = { [1458] = "Scourge", [1456] = "Tauren", [1454] = "Orc", [1453] = "Human", [1455] = "Dwarf", [1457] = "Nightelf" }
+local function Pictures(S, u, X, Y)
+    for _, h in ipairs(S.hops) do
+        if Plan.Jump(h) and u >= h.u0 and u < h.u1 + 0.8 then
+            local land, stop = h.u0 + Plan.JUMP.land, h.u1 + 0.8
+            for _, e in ipairs(S.ev) do if e.u > h.u1 then stop = max(h.u1, min(stop, e.u - 0.5)) break end end
+            for _, d in ipairs(S.deeds) do
+                if d.kind == "quest" and d.u > h.u1 - 0.3 then stop = max(h.u1, min(stop, d.u + 0.1)) break end
+            end
+            local there = u >= land
+            local a, to = u - (there and land or h.u0), there and stop or land
+            local P, tex, size = h.A, h.kind == "hearth" and STONE or PORTAL, 58
+            if there then
+                P, size = h.B, 78
+                if CREST[h.to] then tex = ICON .. "INV_Misc_Tournaments_Banner_" .. CREST[h.to]
+                elseif h.to == 1450 and h.kind ~= "hearth" then tex = GLADE end
+            end
+            local k
+            if there then -- comes down with the light
+                k = a < 0.16 and Mix(2.6, 0.9, (a / 0.16) ^ 2) or a < 0.28 and Mix(0.9, 1, (a - 0.16) / 0.12) or 1
+            else
+                k = a < 0.14 and Mix(0.2, 1.15, a / 0.14) or a < 0.24 and Mix(1.15, 1, (a - 0.14) / 0.1) or 1
+            end
+            local stone = tex == STONE
+            if stone then size = there and 84 or 72 end
+            local x, y = X + P[1] * V.k, Y + P[2] * V.k - size / 2 - 20
+            local al = C01(a / 0.08) * Ease((to - u) * 2.5)
+            if al > 0.004 then
+                local t = Take(stone and V.stones or V.crests)
+                if not stone then -- a thin gold rim on a dark edge, so it reads over any map
+                    for n = 1, 2 do
+                        local r = Take(V.rims)
+                        r:SetTexture(C.TEX_STEP)
+                        local d = size * k + (n == 1 and 9 or 5)
+                        Box(r, V.rims.f, x, y, d, d)
+                        if n == 1 then r:SetVertexColor(0.08, 0.05, 0.02, al) else r:SetVertexColor(0.93, 0.74, 0.32, al) end
+                    end
+                    Box(t.round, V.crests.f, x, y, size * k, size * k)
+                end
+                t:SetTexture(tex)
+                Box(t, V.crests.f, x, y, size * k, size * k)
+                t:SetVertexColor(1, 1, 1, al)
+            end
+        end
+    end
+end
+
+-- A message that lands as one piece, like a crit: every line grows and settles
+-- about the middle of the whole. Then it hangs there, drifting a little, and
+-- goes as slowly as smoke.
+local function Together(l, a, dur)
+    local wide = 1
+    for _, q in ipairs(l.lines) do wide = max(wide, Width(q[1], q[2])) end
+    local from = Clamp(W * 0.8 / wide, 1, 2.1)
+    local k = a < 0.12 and Mix(from, 0.94, (a / 0.12) ^ 2) or a < 0.20 and Mix(0.94, 1, (a - 0.12) / 0.08) or 1
+    local y, al = l.y + 7 - 14 * C01(a / dur), C01(a / 0.05) * Ease((dur - a) / 0.6)
+    for _, q in ipairs(l.lines) do Say(q[1], l.x, y + q[4] * k + q[2] * 0.34 * (1 - k), q[2], q[3], al, k, "c", nil, "THICKOUTLINE") end
+end
+
+-- What ReplayVoice says at u: its messages where it stood them, a zone's name
+-- and the last fights at the top.
+local function Speak(S, u)
+    for _, l in ipairs(S.lines or {}) do
+        local a, dur = u - l.u0, l.u1 - l.u0
+        if a < 0 then break end
+        if a < dur then
+            if l.lines then Together(l, a, dur)
+            elseif l.lane == "form" then
+                Slam(l.big, W / 2, 84, 24, "#efe2c2", a, dur, nil, "THICKOUTLINE")
+                local n = #l.form
+                for i = 1, 5 do
+                    local won = l.form[n - 5 + i]
+                    Slam(won and "WIN" or "LOSS", W / 2 + (i - 3) * 104, 124, 29, won and "#ffd100" or "#ff6a5c", a - 0.12 * i, dur - 0.12 * i, nil, "THICKOUTLINE")
+                end
+            else
+                local size = floor(42 * min(1, 548 / max(1, Width(l.big, 42)))) -- between the count and the names
+                Slam(l.big, W / 2, 92, size, "#ffd100", a, dur, nil, "THICKOUTLINE")
+                Slam(l.small, W / 2, 126, 20, "#efe2c2", a, dur, nil, "THICKOUTLINE")
+                Slam(l.wit, W / 2, 164, 28, "#fff8e6", a, dur, nil, "THICKOUTLINE")
+            end
+        end
+    end
 end
 
 -- A deed while the clock stands for it (3.9.0): a card at the foot, as a
@@ -716,7 +827,6 @@ Toast = function(S, u, SH, fx)
     end
     -- stacked oldest at the bottom; one leaving lets the rest ease down
     local base = SH - 150
-    V.toastTop = nil
     for k, o in ipairs(on) do
         local lift = 0
         for j = 1, k - 1 do
@@ -735,7 +845,6 @@ Toast = function(S, u, SH, fx)
         n = n + 1
         if n <= #V.toasts and al > 0.004 then
             DrawToast(n, o, u, y0, al, SH, fx)
-            V.toastTop = min(V.toastTop or 1e9, y0)
         else
             n = n - 1
         end
@@ -1187,8 +1296,13 @@ local function End(S, a, SH)
     V.dark = max(V.dark, Ease(a * 3) * 0.5)
     local L = S.ev[#S.ev]
     local title = S.stay and (Name(S.stay) .. ", " .. S.src.day) or S.src.title
-    Slam(title, W / 2, SH / 2 - 50, 36, "#ffd100", a - 0.15, 99, MORPH)
-    if not L then return Save(a, SH / 2 + 14) end
+    local head, calm = ns.ReplayVoice.End(S)
+    Slam(title, W / 2, SH / 2 - 104, 22, "#efe2c2", a - 0.15, 99, MORPH)
+    Slam(head, W / 2, SH / 2 - 50, 46, "#ffd100", a - 0.15, 99, nil, "THICKOUTLINE")
+    if calm then
+        Slam(calm, W / 2, SH / 2, 22, "#efe2c2", a - 0.6, 99, nil, "THICKOUTLINE")
+        return Save(a, SH / 2 + 34)
+    end
     Slam(L.k .. " slain", W / 2 - 130, SH / 2 + 14, 42, "#ffd100", a - 0.45, 99)
     Slam(L.d .. " fallen", W / 2 + 130, SH / 2 + 14, 42, "#ff6a5c", a - 0.65, 99)
     local rival
@@ -1197,9 +1311,12 @@ local function End(S, a, SH)
     end
     local bits = {}
     if (S.best or 0) > 1 then bits[#bits + 1] = "Best streak " .. S.best end
-    if rival then bits[#bits + 1] = ("%s %d to %d"):format(rival.n, rival.vk or 0, rival.vd or 0) end
-    local walked = Plan.Gone(S, 1e12)
-    bits[#bits + 1] = Miles(walked) .. " on foot"
+    bits[#bits + 1] = Miles((Plan.Gone(S, 1e12))) .. " on foot"
+    if rival then
+        local name, k, d = "|cff" .. ClassHex(rival.c):sub(2) .. rival.n .. "|r", rival.vk or 0, rival.vd or 0
+        bits[#bits + 1] = d > k and ("%s leads %d to %d"):format(name, d, k) or k > d and ("You lead %s %d to %d"):format(name, k, d)
+            or ("%s, %d each"):format(name, k)
+    end
     -- (3.10 short ending, art director: over the route the small lines take the title's heavy outline)
     Slam(table.concat(bits, DOT), W / 2, SH / 2 + 66, 20, "#efe2c2", a - 0.9, 99, nil, "THICKOUTLINE")
     local all = {}
@@ -1227,7 +1344,7 @@ end
 -- o: what ReplayDraw.Frame returned. f: how much of a fight the shot is.
 -- show: how much of all this shows (it goes as the replay hands back to
 -- the real map).
-function H.Frame(S, u, o, f, stay, show)
+function H.Frame(S, u, o, f, show)
     show = show or 1
     if V.shown ~= show then
         for _, l in ipairs(V.layers) do l:SetAlpha(show) end
@@ -1235,15 +1352,13 @@ function H.Frame(S, u, o, f, stay, show)
     end
     local SH, fx = D.V.SH, o.fx
     local me, e0, age = o.me, o.e0, o.age
-    V.k, V.white, V.dark = o.k, 0, 0
+    V.k, V.dark = o.k, 0
     -- colour drains when you die, and comes back when you do
     local drain = o.drain
     V.veil:SetColorTexture(0.043, 0.051, 0.071, drain * 0.22)
     local vig = max(drain * 0.78, fx and Clamp(f, 0, 1) * 0.38 or 0, o.creepVig or 0)
     V.vig:SetVertexColor(0, 0, 0, C01(vig))
     V.hot:Hide() -- clean map: no screen-edge colored wash
-    V.eye:Hide()
-    for _, lid in ipairs(V.lids) do lid:Hide() end
     -- the letterbox of a fight (gently squeezes further on high-stakes 3+ streaks)
     local bh = 44 * Clamp(f, 0, 1.25)
     if bh > 0.5 then
@@ -1266,17 +1381,12 @@ function H.Frame(S, u, o, f, stay, show)
     else
         V.top:Hide() V.bottom:Hide()
     end
-    -- the toasts first: a trip card takes the lane above them
     local film, fv = Deed(S, u, o.X0, o.Y0, SH, fx)
-    Trip(me, u, o.X0, o.Y0, SH)
+    if me.fly then Jump(me, u, o.X0, o.Y0) end
+    if not ns.ReplayInside.Shown() then Pictures(S, u, o.X0, o.Y0) end
     Piles(film)
     if e0 then Tell(e0, age, SH, o.X0 + e0.px * o.k, o.Y0 + e0.py * o.k) end
-    -- the zone's name as you arrive (following only)
-    local m = o.map
-    local zu = u - m.u
-    if not stay and not ns.ReplayInside.Shown() and not film and zu >= 0 and zu < 2 and u < S.over and (not e0 or age > 1.8) and (not me.h or me.h.kind == "spirit") then
-        Say(Name(m.z), W / 2, 92, 40, "#ffd100", Ease(zu * 4) * Ease((2 - zu) * 2), 1, "c")
-    end
+    Speak(S, u)
     -- a battleground's banners come down over the count, and its field has no
     -- room for the names
     local seen = film and 1 - ns.BattleFilm.Covered(film, fv) or 1
@@ -1305,11 +1415,10 @@ function H.Frame(S, u, o, f, stay, show)
             fr, fg, fb = Hex(c)
         end
     end
-    if V.white > 0 and V.white > fa then fr, fg, fb = Hex(V.whiteCol) fa = V.white end
     V.flash:SetColorTexture(fr, fg, fb, C01(fa))
     -- the end's dark covers the panels too, under its own words
     V.endVeil:SetColorTexture(0.031, 0.02, 0.012, C01(V.dark))
-    Done(V.motes) Done(V.bands) Done(V.marks) Done(V.rows) Done(V.pwords) Done(V.words)
+    Done(V.motes) Done(V.rims) Done(V.stones) Done(V.crests) Done(V.bands) Done(V.marks) Done(V.rows) Done(V.pwords) Done(V.words)
     for _, p in ipairs({ V.mGlow, V.mBack, V.mArt, V.mTop, V.mShine }) do Done(p) end
 end
 
@@ -1318,7 +1427,7 @@ function H.Reset()
 end
 
 function H.Clear()
-    for _, p in ipairs({ V.motes, V.bands, V.marks, V.rows, V.pwords, V.words, V.mGlow, V.mBack, V.mArt, V.mTop, V.mShine }) do
+    for _, p in ipairs({ V.motes, V.rims, V.stones, V.crests, V.bands, V.marks, V.rows, V.pwords, V.words, V.mGlow, V.mBack, V.mArt, V.mTop, V.mShine }) do
         if p then p.n = 0 Done(p) end
     end
     if V.stats then V.stats:Hide() V.roll:Hide() V.bosses:Hide() end

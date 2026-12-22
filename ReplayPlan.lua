@@ -22,7 +22,7 @@ local function Clamp(v, a, b) return v < a and a or v > b and b or v end
 local function Ease(v) v = Clamp(v, 0, 1) return v * v * (3 - 2 * v) end
 local function Mix(a, b, f) return a + (b - a) * f end
 local function Dist(a, b) return sqrt((a[1] - b[1]) ^ 2 + (a[2] - b[2]) ^ 2) end
-Plan.Clamp, Plan.Ease, Plan.Mix = Clamp, Ease, Mix
+Plan.Clamp, Plan.Ease, Plan.Mix, Plan.Dist = Clamp, Ease, Mix, Dist
 
 ---------------------------------------------------------------------------
 -- One plane
@@ -359,7 +359,7 @@ end
 -- The last hours, across campaigns, from the trail (24 hours at most).
 function Plan.FromRecent(hours)
     local since = time() - hours * 3600
-    local src = { strokes = {}, events = {}, deeds = {}, inside = {}, trips = {}, day = Day(time()),
+    local src = { strokes = {}, events = {}, deeds = {}, inside = {}, trips = {}, day = Day(time()), recent = true,
         title = hours == 1 and "The last hour" or ("The last %d hours"):format(hours) }
     for mapID, z in pairs(db.maps) do
         for _, list in ipairs({ z.strokes or {}, z.runs or {} }) do
@@ -510,6 +510,9 @@ local function TrimDeck(p, i0, i1, outbound)
     return i0, k
 end
 
+-- a break worth a word; a shorter one passes without (Joe, 2026-12-22: five
+-- minutes is "too short to report"; the 15 are Claude's)
+local LATER = 900
 local function Hop(a, b, trips, stay, inside)
     local A, B = a.p[#a.p], b.p[1]
     local h = { A = A, B = B, gap = B[3] - A[3], from = a.z, to = b.z }
@@ -537,7 +540,7 @@ local function Hop(a, b, trips, stay, inside)
         h.kind = h.kind or "teleport"
     elseif b.k == "g" and Dist(A, B) > 80 then
         h.kind = "spirit"
-    elseif h.gap > 240 and not CITY[b.z] then
+    elseif h.gap >= LATER and not CITY[b.z] then
         h.kind = "later"
     end
     return h
@@ -565,10 +568,14 @@ end
 function Plan.Time(S, u) return Find(S.K, u, 1, 2) end
 function Plan.When(S, t) return Find(S.K, t, 2, 1) end
 
-local LONG = { zeppelin = 3.2, boat = 3.2, hearth = 2.2, teleport = 2.2, spirit = 0.9, later = 1.15 }
+local LONG = { zeppelin = 3.2, boat = 3.2, spirit = 0.9, later = 1.15 }
 -- Repeat zeppelin/boat crossings step down so long multi-continent campaigns
--- don't bog down; teleports and hearths stay immune at 2.2 s.
+-- don't bog down; teleports and hearths always take their full time (JUMP).
 local SEA_SEQ = { 3.2, 2.2, 1.6, 1.3 }
+-- A teleport or a hearth is a streak of light (Joe, 2026-12-22): it leaves
+-- after `off` seconds, comes down at `land`, and where you've landed gets the rest.
+Plan.JUMP = { off = 0.45, land = 1.45, len = 3.7 }
+function Plan.Jump(h) return h.kind == "teleport" or h.kind == "hearth" end
 local PORT_ORIENT = 1.4 -- open-map breather between back-to-back teleports/hearths
 Plan.SEA_SEQ, Plan.PORT_ORIENT = SEA_SEQ, PORT_ORIENT
 
@@ -674,6 +681,13 @@ function Plan.EffectiveRate(S, u, rate)
     end
     local cruise = inWhip and (rate == 1 and 1.40 or rate * 1.14) or rate
     local best = cruise
+    -- while a message is up the clock eases off, so it can be read (ReplayVoice.lua)
+    for _, q in ipairs(S.reads or {}) do
+        if u > q[1] - 0.3 and u < q[2] + 0.3 then
+            local cap = q[3] * (rate > 2 and 1 + (rate - 2) * 0.25 or 1)
+            if cap < best then best = Mix(best, cap, Ease(min(u - q[1] + 0.3, q[2] + 0.3 - u) / 0.3)) end
+        end
+    end
     if activeCreep then
         local prog = Clamp((u - activeCreep.u0) / max(0.01, activeCreep.u1 - activeCreep.u0), 0, 1)
         local targetCreep = activeCreep.highStakes and 0.82 or 0.93
@@ -1167,7 +1181,7 @@ function Plan.Build(src, stay)
                     orient[#orient + 1] = { ob0, u }
                 end
                 local from = u
-                local dur = LONG[h.kind]
+                local dur = isPort and Plan.JUMP.len or LONG[h.kind]
                 if h.kind == "zeppelin" or h.kind == "boat" then
                     seaCount = seaCount + 1
                     dur = SEA_SEQ[min(seaCount, #SEA_SEQ)]
@@ -1284,10 +1298,13 @@ local function Stamp(q) return q[3] end
 
 -- out: x, y, a (heading, 0 east, clockwise on screen), and one of h (a trip
 -- under way, f its progress) or s (the stroke being walked; deck on a ride).
+-- how far above the straight way a jump is, g of the way along
+function Plan.Arc(h, g) return math.sin(g * math.pi) * Dist(h.A, h.B) * 0.13 end
+
 function Plan.You(S, u, out)
     out = out or {}
     local t = Plan.Time(S, u)
-    out.t, out.h, out.s, out.f, out.deck = t, nil, nil, nil, nil
+    out.t, out.h, out.s, out.f, out.deck, out.fly = t, nil, nil, nil, nil, nil
     for _, h in ipairs(S.hops) do
         if u >= h.u0 and u < h.u1 then
             local f, A, B = (u - h.u0) / (h.u1 - h.u0), h.A, h.B
@@ -1295,6 +1312,11 @@ function Plan.You(S, u, out)
             if h.kind == "zeppelin" or h.kind == "boat" or h.kind == "spirit" then
                 local e = Ease(f)
                 out.x, out.y, out.a = Mix(A[1], B[1], e), Mix(A[2], B[2], e), atan2(B[2] - A[2], B[1] - A[1])
+            elseif Plan.Jump(h) then
+                -- flown in a low arc; fly goes from 0 to 1, and stays 1 once you've landed
+                local J = Plan.JUMP
+                local g = Ease((u - h.u0 - J.off) / (J.land - J.off))
+                out.fly, out.x, out.y, out.a = g, Mix(A[1], B[1], g), Mix(A[2], B[2], g) - Plan.Arc(h, g), -1.57
             else
                 local q = f < 0.5 and A or B
                 out.x, out.y, out.a = q[1], q[2], -1.57
@@ -1325,21 +1347,19 @@ end
 -- Its whole path is planned, then smoothed forwards and backwards in time,
 -- so it's already moving when something happens and never chases. It frames
 -- where you've just been and where you're about to go; fights close together
--- are one shot; a teleport is a cut.
+-- are one shot; a teleport is flown in one too, coming in close as it lands.
 local STEP = 0.1
 Plan.STEP = STEP
 
-local function Blur(a, sec, cuts)
+local function Blur(a, sec)
     local n, r = #a, math.ceil(sec * 3 / STEP)
     local w, out = {}, {}
     for j = 0, r do w[j] = exp(-0.5 * (j * STEP / sec) ^ 2) end
     for i = 1, n do
-        local s, c, cut = 0, 0, cuts and cuts[i]
+        local s, c = 0, 0
         for j = max(1, i - r), min(n, i + r) do
-            if not cuts or cuts[j] == cut then
-                local k = w[abs(j - i)]
-                s, c = s + a[j] * k, c + k
-            end
+            local k = w[abs(j - i)]
+            s, c = s + a[j] * k, c + k
         end
         out[i] = s / c
     end
@@ -1348,17 +1368,8 @@ end
 
 function Plan.Film(S)
     local n = math.ceil(S.len / STEP) + 2
-    local P, cuts, X, Y, Z, F, INSHOT = {}, {}, {}, {}, {}, {}, {}
-    local jumps = {}
-    for _, h in ipairs(S.hops) do
-        if h.kind == "hearth" or h.kind == "teleport" then jumps[#jumps + 1] = (h.u0 + h.u1) / 2 end
-    end
-    for i = 1, n do
-        local u, c = (i - 1) * STEP, 0
-        P[i] = Plan.You(S, u)
-        for _, j in ipairs(jumps) do if u >= j then c = c + 1 end end
-        cuts[i] = c
-    end
+    local P, X, Y, Z, F, INSHOT = {}, {}, {}, {}, {}, {}
+    for i = 1, n do P[i] = Plan.You(S, (i - 1) * STEP) end
     -- a deed's card: the camera comes in on the spot and holds there (no
     -- letterbox; that's for fights)
     local looks = {}
@@ -1376,13 +1387,12 @@ function Plan.Film(S)
         local u, p = (i - 1) * STEP, P[i]
         local x0, x1, y0, y1 = p.x, p.x, p.y, p.y
         for j = max(1, i - 10), min(n, i + 28) do
-            if cuts[j] == cuts[i] then
-                local q = P[j]
-                x0, x1, y0, y1 = min(x0, q.x), max(x1, q.x), min(y0, q.y), max(y1, q.y)
-            end
+            local q = P[j]
+            x0, x1, y0, y1 = min(x0, q.x), max(x1, q.x), min(y0, q.y), max(y1, q.y)
         end
         local base = 2600
         if p.h and (p.h.kind == "zeppelin" or p.h.kind == "boat") then base = 12000
+        elseif p.fly then base = p.fly < 1 and 7000 or 3000 -- close in where you've landed
         elseif p.deck or (p.s and p.s.k == "f") then base = 6500
         elseif p.s and CITY[p.s.z] then base = 950 end
         local w = max(x1 - x0, (y1 - y0) * 1.5) * 1.45 + base
@@ -1479,34 +1489,34 @@ function Plan.Film(S)
         end
         X[i], Y[i], Z[i], F[i], INSHOT[i] = x, y, log(Clamp(w, 880, 30000)), fBar, inS
     end
-    X, Y = Blur(X, 0.65, cuts), Blur(Y, 0.65, cuts)
-    local calm, near = Blur(Z, 4.5, cuts), Blur(Z, 0.75, cuts)
+    X, Y = Blur(X, 0.65), Blur(Y, 0.65)
+    local calm, near = Blur(Z, 4.5), Blur(Z, 0.75)
     local need = {}
     for i = 1, n do
         local calmW = 0.35 * (1 - INSHOT[i])
         local z = Mix(near[i], max(near[i], calm[i]), calmW)
-        local panW = (i > 1 and cuts[i] == cuts[i - 1]) and (sqrt((X[i] - X[i - 1]) ^ 2 + (Y[i] - Y[i - 1]) ^ 2) / STEP / 0.42) or 1
+        local panW = i > 1 and (sqrt((X[i] - X[i - 1]) ^ 2 + (Y[i] - Y[i - 1]) ^ 2) / STEP / 0.42) or 1
         need[i] = max(z, log(max(1, abs(P[i].x - X[i]) * 2.7, abs(P[i].y - Y[i]) * 4.2, panW)))
     end
     local wide = {}
     for i = 1, n do
         local m, rad = need[i], INSHOT[i] > 0.5 and 3 or 4
-        for j = max(1, i - rad), min(n, i + rad) do if cuts[j] == cuts[i] then m = max(m, need[j]) end end
+        for j = max(1, i - rad), min(n, i + rad) do m = max(m, need[j]) end
         wide[i] = m
     end
-    Z = Blur(wide, 0.52, cuts)
+    Z = Blur(wide, 0.52)
     if stay then
         local top = log(stay.w * 0.97)
         for i = 1, n do Z[i] = min(Z[i], top) end
-        Z = Blur(Z, 0.3, cuts)
+        Z = Blur(Z, 0.3)
         for i = 1, n do
             local w = exp(Z[i])
             X[i] = Clamp(X[i], stay.x + w / 2, stay.x + stay.w - w / 2)
             Y[i] = Clamp(Y[i], stay.y + w / 3, stay.y + stay.h - w / 3)
         end
-        X, Y = Blur(X, 0.4, cuts), Blur(Y, 0.4, cuts)
+        X, Y = Blur(X, 0.4), Blur(Y, 0.4)
     end
-    S.cam = { x = X, y = Y, z = Z, f = Blur(F, 0.24), cuts = cuts, jumps = jumps, n = n }
+    S.cam = { x = X, y = Y, z = Z, f = Blur(F, 0.24), n = n }
 end
 
 -- The view at u: the middle (x, y), the width in yards, and how much of a
@@ -1545,13 +1555,7 @@ local function Shot0(S, u)
     local i = Clamp(u / STEP + 1, 1, c.n - 0.001)
     local a = floor(i)
     local b, f = a + 1, i - a
-    local g = f
-    if c.cuts[a] ~= c.cuts[b] then
-        local cut = 0
-        for _, j in ipairs(c.jumps or {}) do if u >= j then cut = cut + 1 end end
-        g = cut == c.cuts[b] and 1 or 0
-    end
-    return Mix(c.x[a], c.x[b], g), Mix(c.y[a], c.y[b], g), exp(Mix(c.z[a], c.z[b], g)), Mix(c.f[a], c.f[b], f)
+    return Mix(c.x[a], c.x[b], f), Mix(c.y[a], c.y[b], f), exp(Mix(c.z[a], c.z[b], f)), Mix(c.f[a], c.f[b], f)
 end
 
 function Plan.Shot(S, u)

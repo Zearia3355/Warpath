@@ -140,11 +140,10 @@ class Trips(Base):
         self.assertEqual(self.kinds(), "hearth")
         rows = ride(self.w)
         self.steady(rows)
-        mid = self.w.eval("(S.hops[1].u0 + S.hops[1].u1) / 2")
-        for r in rows:
-            if abs(r[0] - mid) < 0.8:
-                self.assertLess(math.hypot(r[2] - r[4], r[3] - r[5]), 1500, "a cut: at one end, then at the other")
-                self.assertLess(r[6], 8000)
+        # flown in one shot (3.10.5, Joe's teleport A): both ends of the way are passed over, no cut
+        seen = [r for r in rows if r[7] == "hearth"]
+        steps = [math.hypot(a[2] - b[2], a[3] - b[3]) for a, b in zip(seen, seen[1:])]
+        self.assertLess(max(steps), 0.2 * math.hypot(seen[0][2] - seen[-1][2], seen[0][3] - seen[-1][3]))
         night(self.w, walks)
         self.assertEqual(self.kinds(), "teleport")
 
@@ -234,9 +233,9 @@ class Roll(Base):
 
 
 class Pacing(Base):
-    def test_repeat_zeppelins_step_down_and_teleports_stay_immune(self):
+    def test_repeat_zeppelins_step_down_and_jumps_keep_their_time(self):
         # 3.10.4: repeat zeppelin/boat crossings step down (3.2 -> 2.2 -> 1.6 -> 1.3),
-        # while teleports and hearths stay immune at 2.2 s.
+        # while teleports and hearths always take 3.7 s (3.10.5: the arrival gets most of it).
         strokes = [
             (TIRISFAL, None, line(0.62, 0.65, 0.78, 0.668, 0, 120)),
             (STV, None, line(0.146, 0.271, 0.322, 0.284, 123, 240) + line(0.322, 0.284, 0.146, 0.271, 250, 370)[1:]),
@@ -248,11 +247,11 @@ class Pacing(Base):
         ]
         night(self.w, strokes, trips=[(1005, 8690)])
         durs = self.w.run("local o = {} for _, h in ipairs(S.hops) do o[#o+1] = h.kind .. ':' .. string.format('%.2f', h.u1 - h.u0) end return table.concat(o, ',')")
-        self.assertEqual(durs, "zeppelin:3.20,zeppelin:2.20,zeppelin:1.60,zeppelin:1.30,hearth:2.20,teleport:2.20")
+        self.assertEqual(durs, "zeppelin:3.20,zeppelin:2.20,zeppelin:1.60,zeppelin:1.30,hearth:3.70,teleport:3.70")
 
     def test_back_to_back_teleports_get_an_orientation_breather(self):
         # Quick Undercity -> Thunder Bluff -> STV chain leaves >= PORT_ORIENT of open map
-        # between the two irises so the viewer can orient where they landed.
+        # between the two jumps so the viewer can orient where they landed.
         TB = 1456
         strokes = [
             (HILLSBRAD, None, line(0.3, 0.3, 0.5, 0.5, 0, 300)),

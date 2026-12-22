@@ -53,6 +53,7 @@ MapButton.lua
 ReplayDraw.lua
 AtlasMap.lua
 ReplayHud.lua
+ReplayVoice.lua
 ReplayPlaces.lua
 ReplayInside.lua
 BattleFilm.lua

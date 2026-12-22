@@ -868,7 +868,7 @@ end
 
 local function DrawYou(u, me, k, X0, Y0, e0, age, heat)
     local x, y = X0 + me.x * k, Y0 + me.y * k
-    local h, port = me.h, me.h and (me.h.kind == "hearth" or me.h.kind == "teleport")
+    local h, up = me.h, me.fly and me.fly > 0 and me.fly < 1 -- up: in the light, on the way
     local arrow, ride, wings, glow = V.arrow, V.ride, V.wings, V.glow
     arrow:Hide() ride:Hide() wings:Hide() glow:Hide()
     if (h and (h.kind == "zeppelin" or h.kind == "boat")) or me.deck then
@@ -888,7 +888,7 @@ local function DrawYou(u, me, k, X0, Y0, e0, age, heat)
         glow:SetVertexColor(0.92, 0.96, 1, 1)
         Box(glow, V.you, x, y, 64, 64)
         glow:Show()
-    elseif not (e0 and e0.kind ~= "kill" and age < 0.9) and not (port and abs(me.f - 0.5) < 0.12) then
+    elseif not (e0 and e0.kind ~= "kill" and age < 0.9) and not up then
         Box(arrow, V.you, x, y, 30, 30)
         arrow:SetRotation(-me.a)
         arrow:SetAlpha(me.s and me.s.k == "g" and 0.6 or 1)

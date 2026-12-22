@@ -778,6 +778,7 @@ end
 local function Use(S, t)
     R.S = S
     D.Load(S)
+    ns.ReplayVoice.Load(S)
     H.Reset()
     R.u = t and Plan.When(S, t) or 0
     R.heard, R.riserHeard = R.u, -99
@@ -810,7 +811,7 @@ local function Tick(_, dt)
         cam = R.cam or Shot(R.u)
         R.cam = cam
         local o = D.Frame(R.u, cam)
-        H.Frame(S, R.u, o, cam.f or 0, S.stay, 1)
+        H.Frame(S, R.u, o, cam.f or 0, 1)
         UpdateBar(R.u, o.me.t)
         return LiftTick(dt)
     end
@@ -854,7 +855,7 @@ local function Tick(_, dt)
     R.cam = cam
     Listen(R.u)
     local o = D.Frame(R.u, cam)
-    H.Frame(S, R.u, o, cam.f or 0, S.stay, R.phase == "outro" and 1 - Ease(R.a / ((R.outT or OUTRO) * 0.7)) or 1)
+    H.Frame(S, R.u, o, cam.f or 0, R.phase == "outro" and 1 - Ease(R.a / ((R.outT or OUTRO) * 0.7)) or 1)
     -- the bar slides up as it starts, and down as it ends
     local slide = R.phase == "intro" and 1 - Ease(R.a / 0.5) or R.phase == "outro" and Ease(R.a / 0.6) or 0
     B.frame:ClearAllPoints()
