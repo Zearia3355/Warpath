@@ -2,7 +2,7 @@
 
 Only what is open: work in progress, investigations, and checks waiting on Joe. Delete an item when it closes. What shipped is in `CHANGELOG.txt`.
 
-**Released: 3.10.4** (2026-12-21, tag on `91790e8`, uploaded to CurseForge).
+**Released: 3.10.5** (2026-12-22, tag on `47ea37b`, uploaded to CurseForge).
 
 ## In progress
 
