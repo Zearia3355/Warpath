@@ -7276,9 +7276,9 @@ class SettingsPage(unittest.TestCase):
     def test_card_titles_take_weight_from_the_font_shadow(self):
         """Joe 00:20Z Dec 18: with the faux bold gone (one string per label,
         3.9.0), the cards' titles get their weight back from the client's own
-        font shadow, still one string, plain and lit alike."""
+        font shadow, still one string."""
         for i in (1, 2):
-            for part in ("name", "lit"):
+            for part in ("name",):
                 fs = f"{self.P}.rows[{i}].{part}"
                 off = self.wow.eval(f"(function() local x, y = {fs}:GetShadowOffset() return x .. ',' .. y end)()")
                 x, y = (float(v) for v in off.split(","))
@@ -7302,11 +7302,11 @@ class SettingsPage(unittest.TestCase):
         keys = ["news", "alerts", "map", "guild", "shots", "zones", "grudges"]
         self.assertEqual([self.wow.eval(f"{P}.rows[{i}].key") for i in range(1, 8)], keys)
         for i, key in enumerate(keys, 1):
-            y0 = 194 + 67 * (i - 1)   # 53 tall (page-top rule: from 194), 14 apart: 8 (S4) clear of a hovered neighbour grown 3
+            y0 = 194 + 67 * (i - 1)   # 53 tall (page-top rule: from 194), 14 apart: 8 (S4) clear of a hovered neighbour
             with self.subTest(row=key):
                 self.assertEqual([self.wow.eval(f"{P}.rows[{i}].rect[{k}]") for k in range(1, 5)], [96, y0, 502, y0 + 53])
                 self.assertEqual([self.wow.eval(f"{P}.rows[{i}].card.rect[{k}]") for k in range(1, 5)], [96, y0, 502, y0 + 53])
-                name = self.rec(f"{P}.rows[{i}].{'lit' if key == 'map' else 'name'}")
+                name = self.rec(f"{P}.rows[{i}].name")
                 self.near(name["baseline"], y0 + 21.5, "name")
                 self.near(name["box"][0], 166, "name x: the well (10 in, 48 wide) and 12 px")
                 arrow = self.rec(f"{P}.rows[{i}].arrow")
@@ -7326,16 +7326,16 @@ class SettingsPage(unittest.TestCase):
         self.near(restore["box"][1], 665, "Restore defaults' top")
 
     def test_hovering_a_closed_section_washes_it_and_a_click_turns_to_it(self):
-        # 3.9.0: hover grows the card 3 px, lifts it, and rims it in gilt; the
+        # hover grows the card 4 px, lifts it, and rims it in gilt (Book.Hover); the
         # open card doesn't; a click turns to the section, and What's New's
         # card opens the Warpath page instead
         P = self.P
         self.hover(f"{P}.rows[4].button")
-        self.assertTrue(self.wow.eval(f"{P}.rows[4].rim[1]:IsShown()"))
-        self.assertEqual([self.wow.eval(f"{P}.rows[4].card.rect[{k}]") for k in range(1, 5)], [93, 392, 505, 451])
+        self.assertTrue(self.wow.eval(f"{P}.rows[4].hoverRim[1]:IsShown()"))
+        self.assertEqual([self.wow.eval(f"{P}.rows[4].card.rect[{k}]") for k in range(1, 5)], [92, 391, 506, 452])
         self.hover(f"{P}.rows[4].button", "OnLeave")
         self.hover(f"{P}.rows[3].button")
-        self.assertFalse(self.wow.eval(f"{P}.rows[3].rim[1]:IsShown()"), "the open section gets no hover")
+        self.assertFalse(self.wow.eval(f"{P}.rows[3].hoverRim[1]:IsShown()"), "the open section gets no hover")
         self.hover(f"{P}.rows[4].button", "OnClick")
         self.assertEqual(self.wow.eval(f"{P}.section"), "guild")
         self.assertTrue(self.wow.eval(f"{P}.rows[4].open:IsShown()"))
@@ -9091,7 +9091,7 @@ class LedgerPages(unittest.TestCase):
 
     def test_my_lands_hover_marks_the_row_and_the_land(self):
         # new in the approved mock: hovering a land (its row or its cross)
-        # bands the row with a pointer and rings the cross; the chosen land's
+        # washes the row with a bar at its left; the chosen land's
         # own row keeps its band and gets no hover ring
         self.page(5)
         P = "ns.ChronLedger.LANDS.P"
@@ -9104,14 +9104,14 @@ class LedgerPages(unittest.TestCase):
         M = f"{P}.pmap"
         self.assertFalse(ev(f"{M}.hoverWash:IsShown()"))
         run(f"{r}:GetScript('OnEnter')({r})")
-        self.assertTrue(ev(f"{r}.hover.strips[1] and {r}.hover.strips[1][1]:IsShown()"), "the row's band")
-        self.assertTrue(ev(f"{r}.pointer.rows[1]:IsShown()"), "and its pointer")
+        self.assertTrue(ev(f"{r}.hoverWash:IsShown()"), "the row's wash")
+        self.assertTrue(ev(f"{r}.hoverBar:IsShown()"), "and its bar")
         self.assertEqual(ev(f"{M}.hoverId"), ev(f"{r}.land"))
         self.assertTrue(ev(f"{M}.hoverWash:IsShown()") and ev(f"{M}.gilt[1]:IsShown()"), "the land lit in gilt")
         self.assertFalse(ev(f"{P}.hoverRing.tex[1]:IsShown()"), "no ring on the political map")
         run(f"{r}:GetScript('OnLeave')({r})")
         self.assertFalse(ev(f"{M}.hoverWash:IsShown()"))
-        self.assertFalse(ev(f"{r}.pointer.rows[1]:IsShown()"))
+        self.assertFalse(ev(f"{r}.hoverBar:IsShown()"))
         # and the map's own hover lights the row: the land under the mouse
         run(f"{M}:Over(1452)")
         self.assertEqual(ev(f"{M}.hoverId"), 1452)
@@ -9871,7 +9871,7 @@ class LedgerContents(unittest.TestCase):
         ev, run = self.wow.eval, self.wow.run
         C = "ns.ChronLedger.CONTENTS.P.cards"
         run(f"{C}[2].hot:GetScript('OnEnter')({C}[2].hot)")
-        self.assertTrue(ev(f"{C}[2].hovered"))
+        self.assertEqual(ev(f"ns.Book.Hover.K({C}[2].hot)"), 1, "lit")
         self.assertTrue(ev(f"{C}[2].rim[1]:IsShown()"), "the gilt rim shows on hover")
         run(f"{C}[2].hot:GetScript('OnLeave')({C}[2].hot)")
         self.assertFalse(ev(f"{C}[2].rim[1]:IsShown()"))
@@ -11668,13 +11668,13 @@ class Battlegrounds(unittest.TestCase):
         wow.call(hot.GetScript(hot, "OnClick"), hot)
         self.assertEqual(wow.eval(f"{st}.heal"), "bars")
         self.assertFalse(wow.eval("ns.ChronBattle.PABT.views.basin.note2:IsShown()"))
-        # hover lifts the chip 2 px and turns its glyph rubric; leave sets it down
-        y = lambda: wow.eval(f"select(5, {T}[1].glyph:GetPoint())")
-        y0, hot = y(), wow.eval(f"{T}[1].hot")
+        # hover grows the chip 2 px a side (Book.Hover.Card, a chip's size); leave sets it back
+        x = lambda: wow.eval(f"{T}[1].chip.rect[1]")
+        x0, hot = x(), wow.eval(f"{T}[1].hot")
         wow.call(hot.GetScript(hot, "OnEnter"), hot)
-        self.assertAlmostEqual(y() - y0, 2 / 1.2, places=3)
+        self.assertAlmostEqual(x0 - x(), 2, places=3)
         wow.call(hot.GetScript(hot, "OnLeave"), hot)
-        self.assertEqual(y(), y0)
+        self.assertEqual(x(), x0)
         self.assertIsNone(wow.eval("WarpathGlobal.bookErrors"))
         self.assertIsNone(wow.H.errors)
 

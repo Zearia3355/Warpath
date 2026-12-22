@@ -104,6 +104,14 @@ Arathi Basin stats fixes
   tied. It used to name one of them.
 - A death on a very short visit to a base now shows.
 
+The Chronicle
+- The mouse-over is quicker and smoother everywhere in the book: it
+  answers at once, moves as one piece and never jumps.
+- It says the same thing on every page. A card that opens a page grows
+  and lights up, a line in a list is shaded (with a red bar if you can
+  click it), a medal or mark is ringed, a link or a name is underlined
+  or turns red.
+
 Your saved data: everything is kept; nothing is changed or removed.
 Guildmates and allies on 3.10.2 and later keep working with you. The
 record-sharing fixes work best once your guildmates update too.

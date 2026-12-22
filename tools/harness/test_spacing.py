@@ -633,9 +633,9 @@ end, "l")"""
 # raise one: draw the new line instead. 2026-12-20 (spacing keeper): first count.
 BLIND = {
     "ChronAllies.lua": 2, "ChronBattle.lua": 10, "ChronBattleAB.lua": 13, "ChronCampaigns.lua": 10,
-    "ChronDungeonPage.lua": 7, "ChronDungeons.lua": 9, "ChronGrudges.lua": 5, "ChronLedger.lua": 5,
+    "ChronDungeonPage.lua": 7, "ChronDungeons.lua": 8, "ChronGrudges.lua": 5, "ChronLedger.lua": 5,
     "ChronLedgerClasses.lua": 14, "ChronLedgerContents.lua": 1, "ChronLedgerHours.lua": 9, "ChronLedgerLands.lua": 8,
-    "ChronLedgerTally.lua": 6, "ChronLedgerTravels.lua": 29, "ChronLedgerWilds.lua": 22, "ChronShared.lua": 27,
+    "ChronLedgerTally.lua": 6, "ChronLedgerTravels.lua": 25, "ChronLedgerWilds.lua": 22, "ChronShared.lua": 27,
     "ChronWarpath.lua": 10, "Chronicle.lua": 1,
 }
 

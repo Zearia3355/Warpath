@@ -86,6 +86,7 @@ function LG.Strip(parent, x0, x1, base, hgt, what, share)
         local b = { bar = Book.Solid(parent, "ARTWORK", RUBRIC, 0.72), dot = Book.Solid(parent, "ARTWORK", FADED, 0.4),
             hot = LG.Hot(parent, function(self) LG.HourTip(self.h, self.n, s.what, s.total, s.busiest, s.share) end) }
         b.hot.h = h
+        Book.Hover.Row(b.hot, { click = false })
         local bx = x0 + h * step
         Book.Box(b.dot, math.floor(bx + step / 2 - 1), base, math.floor(bx + step / 2 + 1), base + 1)
         Book.Box(b.hot, bx, base - hgt - 4, bx + step, base + 4)
@@ -167,6 +168,7 @@ local function Build6(F)
         LG.Tip("The deadliest spots")
         for _, line in ipairs(self.lines or {}) do LG.Tip(line, 0.8, 0.8, 0.8, true) end
     end)
+    Book.Hover.Row(P6.spotHot, { click = false })
     P6.skull = Book.Emblem(L, "skull")
     LG.Heading(R, "Where the Wilds Strike", RCX, LG.G.head.y)
     P6.lands = Book.Sheet(R, g.sheet, g.win, g.cord)
@@ -278,6 +280,7 @@ local function CauseRow(sheet, i)
         local w = G.wilds
         local ch, ox, oy = sheet.child, w.win[1], w.win[2]
         local f = LG.Hot(ch, CauseTip)
+        Book.Hover.Row(f, { click = false })
         return { frame = f, name = Str(f, "friz", 17, INK), kind = Str(f, "gari", 14, Book.FADED2),
             quiet = Str(f, "gari", 16, Book.FADED2), quiet17 = Str(f, "gari", 17, Book.FADED2),
             num = LG.Num(f, 18, INK, ch, ox, oy), o = { ch, ox, oy } }
@@ -349,6 +352,7 @@ local function LandRow(i, sheet, list, win, leader)
             LG.Tip(ns.MapName(self.land) or "?")
             LG.Tip(self.text, 1, 0.82, 0)
         end)
+        Book.Hover.Row(f, { click = false })
         local r = { frame = f, name = Str(f, "gari", 17, INK), a = LG.Num(f, 18, INK, ch, ox, oy),
             b = LG.Num(f, 17, INK, ch, ox, oy) }
         if leader then r.rule = Book.Solid(f, "ARTWORK", FADED, 0.3) end
@@ -542,6 +546,7 @@ local function MateRow(sheet, win, i)
     return Pool(sheet.rows, i, function()
         local ch, ox, oy = sheet.child, win[1], win[2]
         local f = LG.Hot(ch, MateTip)
+        Book.Hover.Row(f, { click = false })
         return { frame = f, band = Book.Band(f, ch, ox, oy, LG.BAND, 64 / 255), pointer = Book.Chevron(f, ch, ox, oy),
             tile = LG.Tile(f, ch, ox, oy), name = LG.NameStr(f, 18, ch, ox, oy), you = Str(f, "gari", 15, RUBRIC),
             detail = Str(f, "gari", 14, Book.FADED2), k = LG.Num(f, 19, INK, ch, ox, oy), d = LG.Num(f, 18, INK, ch, ox, oy) }

@@ -657,6 +657,7 @@ local function BuildNote(E)
     local hit = CreateFrame("Button", nil, E)
     Book.Box(hit, n.x0 - 4, n.y - 20, n.x1, n.y + n.lh + n.rule + 2)
     P.noteHit = hit
+    Book.Hover.Row(hit, { on = function() return P.item ~= nil and not view.preview end })
     local box = CreateFrame("EditBox", nil, E)
     Book.Box(box, n.text, n.y - 18, n.x1, n.y + n.rule + 2)
     box:SetAutoFocus(false)
@@ -753,6 +754,7 @@ local function BuildEntry(R)
     P.seenHit = CreateFrame("Button", nil, E)
     P.seenHit:SetScript("OnEnter", function(self) if not view.preview then Tip(self, P.item, true) end end)
     P.seenHit:SetScript("OnLeave", GameTooltip_Hide)
+    Book.Hover.Row(P.seenHit, { click = false, pad = 6 })
     BuildNote(E)
 
     -- a typed name's side is a guess until you meet them: yours to correct
@@ -838,7 +840,6 @@ local function ListRow(i)
         local ch, ox, oy = P.lsheet.child, P.lsheet.win[1], P.lsheet.win[2]
         local r = CreateFrame("Button", nil, ch)
         r.band = Book.Band(r, ch, ox, oy, BAND_COL, BAND_A)
-        r.hover = Book.Solid(r, "BACKGROUND", WASH, 0.07, 3)
         r.wash = Book.Solid(r, "BACKGROUND", WASH, 0.14, 3)
         r.hair = { Book.Solid(r, "BORDER", RUBRIC, 0.7), Book.Solid(r, "BORDER", RUBRIC, 0.7) }
         r.tile = NewTile(r, ch, ox, oy)
@@ -858,18 +859,18 @@ local function ListRow(i)
         r.none = Str(r, "gari", 15, FADED2)
         Set(r.none, Book.Voice("owed", "still owed"))
         r.rule = Book.Solid(r, "ARTWORK", FADED, 0.16)
-        local function Over(on)
-            r.hover:SetShown(on and not r.chosen)
-            if on and not r.chosen then Book.Sound("hover", r) end
-        end
-        r:SetScript("OnEnter", function() Over(true) end)
-        r:SetScript("OnLeave", function() Over(false) end)
+        Book.Hover.Row(r, { on = function() return not r.chosen end, inset = 5 })
         r:SetScript("OnClick", function(self) Choose(self.index) end)
         local hit = CreateFrame("Button", nil, r)
         hit:SetPoint("TOPLEFT", r.name, "TOPLEFT")
         hit:SetPoint("BOTTOMRIGHT", r.name, "BOTTOMRIGHT")
-        hit:SetScript("OnEnter", function(self) Over(true) if not view.preview then Tip(self, r.item) end end)
-        hit:SetScript("OnLeave", function() Over(false) GameTooltip_Hide() end)
+        hit.under = r                              -- the row under the name stays lit
+        hit:SetScript("OnEnter", function(self) if self.under then r:GetScript("OnEnter")(r) end if not view.preview then Tip(self, r.item) end end)
+        hit:SetScript("OnLeave", function(self)
+            GameTooltip_Hide()
+            if self.under and not r:IsMouseOver() then r:GetScript("OnLeave")(r) end
+        end)
+        Book.Hover.Words(hit, r.name, { name = function() return r.item and Book.ClassInk(r.item.r.class) end })
         hit:SetScript("OnClick", function() Choose(r.index) end)
         r.hit = hit
         r.hold = Book.RowButton(r, function()
@@ -987,13 +988,13 @@ local function LayRow(r, i, item, n)
         r.band:Hide()
     end
     r.chosen = i == view.pick
-    for _, t in ipairs({ r.wash, r.hover }) do Book.Box(t, w0, top, w1, top + g.wash, ch, ox, oy) end
+    Book.Box(r.wash, w0, top, w1, top + g.wash, ch, ox, oy)
     Book.Box(r.hair[1], w0, top, w1, top + 1, ch, ox, oy)
     Book.Box(r.hair[2], w0, top + g.wash - 1, w1, top + g.wash, ch, ox, oy)
     r.wash:SetShown(r.chosen)
     r.hair[1]:SetShown(r.chosen)
     r.hair[2]:SetShown(r.chosen)
-    r.hover:Hide()
+    Book.Hover.Refresh(r)
     SetTile(r.tile, rr, g.x0 + 2, top + g.tdy, g.size)
     Set(r.name, ns.DisplayName(item.full))
     Book.NameColor(r.name, rr.class)
@@ -1156,7 +1157,7 @@ local function LayAccount(r)
         o.dots:End()
         end
     end
-    Book.Box(P.seenHit, a.x1 - Wpx(P.acct[4].value), y - 18, a.x1, y + 5)
+    Book.Box(P.seenHit, a.x0, y - 18, a.x1, y + 5)
 end
 
 -- A banner's name in at most two lines, never smaller: whole if it fits, else the name over its realm
@@ -1460,6 +1461,7 @@ local function LogLine(i)
             local item = l.e and l.e.item
             for k, it in ipairs(view.grudges) do if it == item then Choose(k, true) return end end
         end)
+        Book.Hover.Words(hit, nil, { name = function() local it = l.e and l.e.item return it and Book.ClassInk(it.r.class) end })
         l.hit = hit
         return l
     end)

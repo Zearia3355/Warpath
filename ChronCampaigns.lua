@@ -363,6 +363,7 @@ local function Hover(i)
         local b = CreateFrame("Button", nil, P.CL)
         b:SetScript("OnEnter", function(self) if not view.preview then Book.FoeTooltip(self, self.who, P.me) end end)
         b:SetScript("OnLeave", GameTooltip_Hide)
+        Book.Hover.Words(b, nil, { name = function() return b.who and Book.ClassInk(b.who.class) end })
         return b
     end)
 end
@@ -582,6 +583,7 @@ local function LayChronicle(w, top, maxLines, runs)
             local b = CreateFrame("Button", nil, P.CL)
             b:SetScript("OnEnter", function(self) if self.who and not view.preview then Book.FoeTooltip(self, self.who, P.me) end end)
             b:SetScript("OnLeave", GameTooltip_Hide)
+            Book.Hover.Words(b, nil, { name = function() return b.who and Book.ClassInk(b.who.class) end })
             return b
         end)()
         local head = runs[1] and runs[1].name and runs[1] or nil
@@ -1237,6 +1239,7 @@ local function ZoneLine(i)
             Book.Sound("pick")
             Chron.Render()
         end)
+        Book.Hover.Row(z)
         return z
     end)
 end
@@ -1280,6 +1283,8 @@ local function Row(i)
                 Waypoint(e.z, e.x, e.y, self.item.kill and "a kill from your chronicle" or "a death from your chronicle")
             end
         end)
+        Book.Hover.Row(r, { on = function() return r.item ~= nil and not view.preview end,
+            click = function() local e = r.item and r.item.e return e and e.z and e.x and true or false end })
         return r
     end)
 end

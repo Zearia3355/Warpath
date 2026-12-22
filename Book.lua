@@ -1140,6 +1140,11 @@ local function NameHot(fs, i)
         if not (u and u.IsMouseOver and u:IsMouseOver()) then Under(self, "OnLeave") end
     end)
     h:SetScript("OnClick", function(self, button) Under(self, "OnClick", button) end)
+    -- its class ink, or the ink of the string it sits in
+    Book.Hover.Words(h, fs, { name = function()
+        local cls = h.who and h.who.class
+        return cls and Book.CLASS_INK[cls] and Book.ClassInk(cls) or Book.INK
+    end })
     h:Hide()
     if i == 1 then
         -- the hovers come and go with their string

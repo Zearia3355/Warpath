@@ -28,7 +28,6 @@ local G = {
     -- the contents: two columns of tiles, the emblem large beside the name (Joe:
     -- "I really like the icons"); a tile opens the dungeon's own page
     tiles = { x = { 596, 798 }, w = 194, top = Book.TOP.body + 8, pitch = 48, h = 40, icon = 34, rows = 10 },
-    hover = { 176, 120, 24 },
     empty = { left = 200 },
     mates = 3, kept = 3, minRuns = 2,
     -- a dungeon's own page
@@ -94,11 +93,6 @@ local function Dur(s, long)
     s = math.floor((s or 0) / 60 + 0.5)
     if s < 60 then return s .. (long and (s == 1 and " minute" or " minutes") or "m") end
     return ("%dh %02dm"):format(math.floor(s / 60), s % 60)
-end
-
-local function Rim(rim, x0, y0, x1, y1)
-    Book.Box(rim[1], x0, y0, x1, y0 + 2) Book.Box(rim[2], x0, y1 - 2, x1, y1)
-    Book.Box(rim[3], x0, y0, x0 + 2, y1) Book.Box(rim[4], x1 - 2, y0, x1, y1)
 end
 
 -- Time spent in a dungeon. Runs saved before 3.9.0's recorder kept it
@@ -472,6 +466,7 @@ local function Build(book)
             fill = Book.Solid(I, "ARTWORK", RUBRIC, 1, 2), tick = Book.Solid(I, "ARTWORK", INK, 1, 3) }
         local row = P.rolls[i]
         row.hot = LG.Hot(I, function() if row.k then return row.k() end return false end)
+        Book.Hover.Words(row.hot, nil, { name = function() return row.ink end })
         row.hot:Hide()
     end
     P.with, P.kept = {}, {}
@@ -481,6 +476,7 @@ local function Build(book)
     for i = 1, G.kept do
         local row = { name = Book.Bold(Str(I, "friz", 13, INK)), what = Str(I, "gari", 14, FADED), line = Str(I, "gari", 14, INK) }
         row.hot = LG.Hot(I, function() if row.k then KeptTip(row.k, P.rec) return true end return false end)
+        Book.Hover.Row(row.hot, { click = false })
         P.kept[i] = row
     end
     P.leftNote = { Str(I, "gari", 15, FADED), Str(I, "gari", 15, FADED) }
@@ -489,23 +485,11 @@ local function Build(book)
     P.tiles = {}
     for i = 1, G.tiles.rows * 2 do
         local t = { card = Book.Raised(IR, "card"), icon = Book.Tex(IR, "ARTWORK", 1),
-            name = Book.Bold(Str(IR, "friz", 13, RUBRIC)), line = Str(IR, "gari", 13, FADED), rim = {},
+            name = Book.Bold(Str(IR, "friz", 13, RUBRIC)), line = Str(IR, "gari", 13, FADED),
             go = Book.Bold(Str(IR, "friz", 14, RUBRIC)) }
-        for k = 1, 4 do t.rim[k] = Book.Solid(IR, "BORDER", G.hover, 1, 7) t.rim[k]:Hide() end
         t.hot = LG.Hot(IR, function() if t.o then DungeonTip(t.o) return true end return false end,
             function() if t.o then DG.Open(t.o.id) end end)
-        -- 6h, as the Ledger's contents: the card grows and lifts, edged in gilt
-        local function Hover(on)
-            local r = t.rect
-            if not r then return end
-            local g = on and 2 or 0
-            local x0, y0, x1, y1 = r[1] - g, r[2] - g, r[3] + g, r[4] + g
-            t.card:Set(x0, y0, x1, y1, on)
-            Rim(t.rim, x0, y0, x1, y1)
-            for k = 1, 4 do t.rim[k]:SetShown(on) end
-        end
-        t.hot:HookScript("OnEnter", function() if t.o then Hover(true) Book.Sound("hover", t) end end)
-        t.hot:HookScript("OnLeave", function() Hover(false) end)
+        Book.Hover.Card(t.hot, t, { rim = IR, on = function() return t.o ~= nil end })
         P.tiles[i] = t
     end
     P.empty = Str(IR, "gari", 15, FADED)
@@ -679,7 +663,7 @@ local function Lists(rec)
                     -- a name you can hover: who they are, what they took
                     Set(row.of, e.name) Book.Color(row.of, e.ink or INK) Put(row.of, lx2, y, "l") row.of:Show()
                     lx2 = lx2 + Wpx(row.of) + 6
-                    row.k = e.tip
+                    row.k, row.ink = e.tip, e.ink
                     Book.Box(row.hot, lx + 100, y - 16, lx2, y + 5) row.hot:Show()
                 end
                 Set(row.line, e.line) Book.Color(row.line, FADED) Put(row.line, lx2, y, "l") row.line:Show()
@@ -741,8 +725,6 @@ local function RaisedShown(r, on)
     end
 end
 
--- A gilt rim round a box (the hover).
-
 local function Tiles(rec)
     local T = G.tiles
     local per = #P.tiles
@@ -761,9 +743,8 @@ local function Tiles(rec)
             -- every tile opens its dungeon, so every tile is a raised card
             -- (6h); the ones not yet entered print faded
             RaisedShown(t.card, true)
-            t.card:Set(x0, y0, x1, y1)
             t.rect = { x0, y0, x1, y1 }
-            for k = 1, 4 do t.rim[k]:Hide() end
+            Book.Hover.Refresh(t.hot)
             Set(t.go, ">") Book.Color(t.go, o.entered and RUBRIC or FADED) Put(t.go, x1 - 11, (y0 + y1) / 2 + 6, "r") LG.Show(t.go, true)
             local E = DG.TILE[o.art or ""]
             if E then
@@ -798,9 +779,8 @@ local function Tiles(rec)
             t.line:Hide()
             Book.Box(t.hot, x0, y0, x1, y1) t.hot:Show()
         else
-            RaisedShown(t.card, false) t.icon:Hide() LG.Show(t.name, false) t.line:Hide() t.hot:Hide() LG.Show(t.go, false)
+            t.hot:Hide() RaisedShown(t.card, false) t.icon:Hide() LG.Show(t.name, false) t.line:Hide() LG.Show(t.go, false)
             t.rect = nil
-            for k = 1, 4 do t.rim[k]:Hide() end
         end
     end
     return pages

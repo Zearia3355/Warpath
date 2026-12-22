@@ -44,7 +44,6 @@ None open. Guild sharing inside battlegrounds is an investigation in `open-items
 ### Smaller items
 - **Foes of Note (`Book.Plate`)**: its two tables print on bare paper (Ledger spread 5, left page). Put them on `Book.Plate` (6i), re-laying columns inside a 12 px pad.
 - **Reckoning strip size**: in the Reckoning's tight band the Alliance strip draws smaller than the Horde one (`Book.HAND_TIGHT`). To draw both at one size (`hw 112`), move rows 4 px lower (514..644).
-- **Hover grow vs S4**: the 4 px hover grow on Ledger contents cards and 2 px grow on Dungeons tiles leave 6 px to neighbours, tripping S4 (8 px wanted) when hovered.
 - **Own emblems for Forever's 8 dungeons** (Hall of Thanes, Ruins of Lordaeron, Excavation Site: Wetlands, Krol'dok Stronghold, Alcaz Prison, Blackmaw Hold, Shaper's Terrace, The Drowned City): replace the shared stand-in portal-arch emblem. Instance IDs known from Joe's runs are in `DungeonLore.lua` (`NAMES`); Hall of Thanes, Krol'dok and the Drowned City are still unknown and adopted by name.
 - **AB HUD ideas**: resize each AB HUD block on its own (today one grip sets every block's width, 180–320); a "grudge this player" button on the BG HUD.
 - **Bar chart style & timescale control**: Joe, 2026-12-17: a better bar style and a control for the time span, across the Ledger's and the Tally's charts. The battleground charts got a Bars/Line toggle in 3.10.

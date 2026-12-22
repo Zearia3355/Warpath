@@ -235,28 +235,10 @@ function Card.New(parent, i)
         mod = Book.Tex(art, "ARTWORK", 1), add = Book.Tex(art, "ARTWORK", 2),
         name = Book.Bold(Str(parent, "friz", 18, RUBRIC)), pages = Str(parent, "gari", 13, FADED),
         line = Str(parent, "friz", 13, INK), go = Book.Bold(Str(parent, "friz", 16, RUBRIC)) }, Card)
-    for k = 1, 4 do c.rim[k] = Book.Solid(parent, "BORDER", G.hover.col, 1, 7) c.rim[k]:Hide() end
     c.hot = LG.Hot(parent, nil, function() LG.TurnLeaf(1, LG.CHAPTERS[i].n, "card") end)
-    c.hot:SetScript("OnEnter", function() c:Hover(true) Book.Sound("hover", c) end)
-    c.hot:SetScript("OnLeave", function() c:Hover(false) end)
+    Book.Hover.Card(c.hot, c, { rim = parent })
+    c.rim = c.hoverRim
     return c
-end
-
-function Card:Hover(on)
-    local r = self.rect
-    if not r then return end
-    local g = on and G.hover.grow or 0
-    local x0, y0, x1, y1, w = r[1] - g, r[2] - g, r[3] + g, r[4] + g, G.hover.w
-    self.card:Set(x0, y0, x1, y1, on)
-    -- the printed double rule on the card (Book.RAISED.frame; Joe: "we've
-    -- lost some of the royalness to the border")
-    if Book.RAISED.frame then self.print:Set(x0, y0, x1, y1) else self.print:SetShown(false) end
-    Book.Box(self.rim[1], x0, y0, x1, y0 + w)
-    Book.Box(self.rim[2], x0, y1 - w, x1, y1)
-    Book.Box(self.rim[3], x0, y0, x0 + w, y1)
-    Book.Box(self.rim[4], x1 - w, y0, x1, y1)
-    for k = 1, 4 do self.rim[k]:SetShown(on) end
-    self.hovered = on or nil
 end
 
 local function Fit(aw, ah, x0, y0, x1, y1)
@@ -318,7 +300,8 @@ end
 function Card:Lay(s, x0, y0, x1, y1)
     local ch = LG.CHAPTERS[self.i]
     self.rect = { x0, y0, x1, y1 }
-    self:Hover(false)
+    if not Book.RAISED.frame then self.print:SetShown(false) end
+    Book.Hover.Refresh(self.hot)
     local w = G.well
     local wx0, wy0 = x0 + w.inset, y0 + w.pad
     local wx1, wy1 = wx0 + w.w, y1 - w.pad

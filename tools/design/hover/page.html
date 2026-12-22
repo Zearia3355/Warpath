@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chronicle mouse-over preview</title>
+<meta name="claude:search" content="A playable preview of the mouse-over in the Warpath addon's Chronicle book. Real pages of the book shown twice, today's version beside a new one, to hover with a mouse and compare. Switches for the page, the growth of a card, the speed, and slow motion.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+/* Two copies of one book page, side by side at the size they have in game; everything else stays small above and below. */
+:root {
+  --leather: #1d1512; --board: #2a1e19; --line: #4b3529; --vellum: #e6d3ae; --dim: #b09a78; --gilt: #d9a441; --rubric: #a8321c;
+  --display: "Alegreya SC", Georgia, serif; --body: "Alegreya Sans", "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--leather); color: var(--vellum); font: 17px/1.45 var(--body); }
+main { max-width: 1210px; margin: 0 auto; padding: 22px 20px 48px; }
+h1 { font: 700 28px/1.15 var(--display); margin: 0 0 4px; text-wrap: balance; }
+p { margin: 0; max-width: 68ch; }
+.lead { color: var(--dim); }
+.bar { display: flex; flex-wrap: wrap; gap: 12px 26px; align-items: center; margin: 18px 0 16px; padding: 12px 14px; background: var(--board); border: 1px solid var(--line); border-radius: 6px; }
+fieldset { border: 0; margin: 0; padding: 0; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+legend { float: left; padding: 0 8px 0 0; color: var(--dim); font-size: 15px; }
+fieldset label { cursor: pointer; }
+fieldset input { position: absolute; opacity: 0; }
+fieldset span { display: block; padding: 4px 11px; border-radius: 4px; border: 1px solid transparent; }
+fieldset label:hover span { background: #3a2a22; }
+fieldset input:checked + span { background: var(--gilt); color: #23160b; font-weight: 700; }
+fieldset input:focus-visible + span, .check input:focus-visible { outline: 2px solid var(--vellum); outline-offset: 2px; }
+.check { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.check input { accent-color: var(--gilt); width: 16px; height: 16px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 558px)); gap: 18px 24px; justify-content: center; }
+.side h2 { font: 700 19px/1.2 var(--display); margin: 0 0 6px; }
+.side h2 small { font: 400 15px var(--body); color: var(--dim); }
+.stage { position: relative; }
+.stage canvas { display: block; width: 100%; height: auto; border-radius: 3px; }
+.stage.click { cursor: pointer; }
+.ghost { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid #fff; border-radius: 50%; background: #0006; pointer-events: none; display: none; z-index: 3; }
+.tip { position: absolute; z-index: 4; pointer-events: none; display: none; min-width: 90px; max-width: 300px; padding: 7px 10px; background: rgba(13, 8, 5, .94); border: 1px solid #ffd100; border-radius: 4px; font-size: 15px; line-height: 1.3; }
+.tip div { display: flex; justify-content: space-between; gap: 18px; min-height: 9px; }
+.tip div:first-child { font-size: 17px; }
+.kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px 28px; margin: 30px 0 0; padding: 18px 0 0; border-top: 1px solid var(--line); }
+.kinds h3 { font: 700 18px/1.2 var(--display); margin: 0 0 3px; color: var(--gilt); }
+.kinds p { font-size: 16px; }
+.kinds .try { color: var(--dim); }
+@media (max-width: 760px) { .pair { grid-template-columns: minmax(0, 558px); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Chronicle mouse-over preview</h1>
+  <p class="lead">Move the mouse over both copies. They are Lethality’s own pages, and every frame was drawn by the addon’s code.</p>
+
+  <div class="bar">
+    <fieldset id="page"><legend>Page</legend>
+      <label><input type="radio" id="page-contents" name="page" value="contents" checked><span>Contents</span></label>
+      <label><input type="radio" id="page-foes" name="page" value="foes"><span>Foes of Note</span></label>
+      <label><input type="radio" id="page-grudges" name="page" value="grudges"><span>Grudges</span></label>
+      <label><input type="radio" id="page-calendar" name="page" value="calendar"><span>Calendar</span></label>
+    </fieldset>
+    <fieldset id="grow"><legend>Cards grow</legend>
+      <label><input type="radio" id="grow-4" name="grow" value="4" checked><span>4 px, as now</span></label>
+      <label><input type="radio" id="grow-2" name="grow" value="2"><span>2 px</span></label>
+      <label><input type="radio" id="grow-0" name="grow" value="0"><span>Not at all</span></label>
+    </fieldset>
+    <fieldset id="speed"><legend>Speed</legend>
+      <label><input type="radio" id="speed-snap" name="speed" value="snap"><span>Snappiest</span></label>
+      <label><input type="radio" id="speed-quick" name="speed" value="quick" checked><span>Quick</span></label>
+      <label><input type="radio" id="speed-soft" name="speed" value="soft"><span>Softer</span></label>
+    </fieldset>
+    <label class="check"><input type="checkbox" id="both"> Hover both copies at once</label>
+    <label class="check"><input type="checkbox" id="slow"> Slow motion</label>
+  </div>
+
+  <div class="pair">
+    <section class="side"><h2>Today <small>3.10.5-test7</small></h2>
+      <div class="stage" id="old"><canvas></canvas><div class="ghost"></div><div class="tip"></div></div></section>
+    <section class="side"><h2>New</h2>
+      <div class="stage" id="new"><canvas></canvas><div class="ghost"></div><div class="tip"></div></div></section>
+  </div>
+
+  <div class="kinds">
+    <section><h3>Card</h3><p>Opens a page. It lifts with its shadow, gilt rim and corners all together.</p><p class="try">Try Contents. Sweep down the cards and back.</p></section>
+    <section><h3>Row</h3><p>A line in a list. A red wash, with a red bar at the left if clicking it does something.</p><p class="try">Try Grudges, then the two lists on Foes of Note.</p></section>
+    <section><h3>Mark</h3><p>A seal, a medal or a day. A thin red ring.</p><p class="try">Try the days on Calendar.</p></section>
+    <section><h3>Words</h3><p>A link turns red. A player’s name is underlined in its class colour.</p><p class="try">Try the names on any page, and the footer arrows on Foes of Note.</p></section>
+  </div>
+</main>
+<script src="data.js"></script>
+<script>
+const SS = 2, FRAME = 1000 / 60;
+const SPEED = { snap: { on: 70, off: 110, kick: .55 }, quick: { on: 100, off: 160, kick: .35 }, soft: { on: 170, off: 260, kick: .2 } };
+const opt = { page: "contents", grow: "4", speed: "quick", both: false, slow: false };
+const images = new Map();
+function img(name) {
+  if (!images.has(name)) { const i = new Image(); i.src = name + ".webp"; images.set(name, i); }
+  return images.get(name);
+}
+const ready = i => i.complete && i.naturalWidth > 0;
+
+class Side {
+  constructor(key) {
+    this.key = key; this.el = document.getElementById(key);
+    this.cv = this.el.querySelector("canvas"); this.cx = this.cv.getContext("2d");
+    this.ghost = this.el.querySelector(".ghost"); this.tip = this.el.querySelector(".tip");
+    this.over = null; this.live = new Map(); this.clock = 0;
+  }
+  load() {
+    const d = DATA.pages[opt.page][this.key];
+    this.d = d; this.live.clear(); this.over = null; this.dirty = true;
+    this.cv.width = d.w * SS; this.cv.height = d.h * SS;
+    this.base = img(opt.page + "-" + this.key);
+    this.byId = new Map(d.hots.map(h => [h.id, h]));
+    this.frames = img(opt.page + "-" + this.key + "-frames");
+    this.tip.style.display = "none"; this.el.classList.remove("click");
+  }
+  at(x, y) {
+    let best = null;
+    for (const h of this.d.hots) {
+      const r = h.r;
+      if (x >= r[0] && x < r[2] && y >= r[1] && y < r[3] && (!best || h.z >= best.z)) best = h;
+    }
+    return best;
+  }
+  inside(h, x, y) { const r = h.r; return x >= r[0] && x < r[2] && y >= r[1] && y < r[3]; }
+  move(x, y) {
+    const h = x === null ? null : this.at(x, y);
+    if (h === this.over) return;
+    const was = this.over; this.over = h;
+    // the client's order: the old target's OnLeave, then the new one's OnEnter
+    if (was) {
+      this.leave(was);
+      const u = was.under && this.byId.get(was.under);
+      if (u && !(x !== null && this.inside(u, x, y))) this.leave(u);
+    }
+    if (h) {
+      const u = h.under && this.byId.get(h.under);
+      if (u) this.enter(u);
+      this.enter(h);
+    }
+    this.showTip(h);
+  }
+  enter(h) {
+    if (this.key === "old") { if (h.enter) this.live.set(h, { seq: h.enter, t0: this.clock, hold: true }); }
+    else this.aim(h, 1);
+    this.dirty = true;
+  }
+  leave(h) {
+    if (this.key === "old") { if (h.leave) this.live.set(h, { seq: h.leave, t0: this.clock, hold: false }); }
+    else this.aim(h, 0);
+    this.dirty = true;
+  }
+  aim(h, to) {
+    if (!h.k || !Object.keys(h.k).length) return;
+    const T = SPEED[opt.speed], s = this.live.get(h) || { k: 0, to: 0 };
+    if (s.to === to) return;
+    s.from = to ? Math.max(s.k, T.kick) : s.k;
+    s.dur = to ? T.on * (1 - s.from) / (1 - T.kick) : T.off * s.from;
+    s.k = s.from; s.to = to; s.t0 = this.clock;
+    this.live.set(h, s);
+  }
+  sprite(s, a) {
+    if (!s) return;
+    if (!ready(this.frames)) return;
+    const w = Math.round(s[3] * SS), h = Math.round(s[4] * SS);
+    this.cx.globalAlpha = a;
+    this.cx.drawImage(this.frames, s[5], s[6], w, h, Math.round(s[1] * SS), Math.round(s[2] * SS), w, h);
+  }
+  tick(dt) {
+    this.clock += dt;
+    if (!this.dirty && !this.live.size) return;
+    if (!ready(this.base)) return;
+    const c = this.cx; c.globalAlpha = 1; c.drawImage(this.base, 0, 0);
+    this.dirty = false;
+    for (const [h, s] of this.live) {
+      if (this.key === "old") {
+        const n = Math.floor((this.clock - s.t0) / FRAME);
+        if (n >= s.seq.length && !s.hold) { this.live.delete(h); this.dirty = true; continue; }
+        this.sprite(s.seq[Math.min(n, s.seq.length - 1)], 1);
+      } else {
+        const p = s.dur > 0 ? Math.min(1, (this.clock - s.t0) / s.dur) : 1;
+        s.k = s.from + (s.to - s.from) * (1 - (1 - p) ** 3);
+        if (p >= 1 && s.to === 0) { this.live.delete(h); this.dirty = true; continue; }
+        const seq = h.k[opt.grow] || h.k["4"], K = DATA.ks;
+        let q = K.findIndex(k => k >= s.k - 1e-6); if (q < 0) q = K.length - 1;
+        if (q === 0) this.sprite(seq[0], s.k / K[0]);
+        else { this.sprite(seq[q - 1], 1); this.sprite(seq[q], (s.k - K[q - 1]) / (K[q] - K[q - 1])); }
+      }
+    }
+    c.globalAlpha = 1;
+  }
+  showTip(h) {
+    const t = this.tip;
+    if (!h || !h.tip) { t.style.display = "none"; return; }
+    t.replaceChildren(...h.tip.map(line => {
+      const row = document.createElement("div");
+      for (let i = 0; i < line.length; i += 2) row.append(run(line[i], line[i + 1] || ""));
+      return row;
+    }));
+    t.style.display = "block";
+    const w = this.el.clientWidth, k = w / this.d.w;
+    t.style.left = Math.max(0, Math.min(h.r[2] * k, w - t.offsetWidth)) + "px";
+    const top = h.r[1] * k - t.offsetHeight - 2;
+    t.style.top = (top < 0 ? h.r[3] * k + 4 : top) + "px";
+  }
+}
+// a tooltip line with the game's colour codes
+function run(col, text) {
+  const out = document.createElement("span"); out.style.color = "#" + col;
+  text = text.replace(/\|T.*?\|t\s*/g, "");
+  let pos = 0;
+  for (const m of text.matchAll(/\|c\w\w(\w{6})(.*?)\|r/g)) {
+    out.append(text.slice(pos, m.index));
+    const s = document.createElement("span"); s.style.color = "#" + m[1]; s.textContent = m[2]; out.append(s);
+    pos = m.index + m[0].length;
+  }
+  out.append(text.slice(pos));
+  return out;
+}
+
+const sides = [new Side("old"), new Side("new")];
+for (const s of sides) {
+  const other = sides.find(o => o !== s);
+  s.el.addEventListener("pointermove", e => {
+    const r = s.cv.getBoundingClientRect(), k = s.d.w / r.width;
+    const x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
+    s.move(x, y);
+    if (opt.both) {
+      other.move(x, y);
+      Object.assign(other.ghost.style, { display: "block", left: x / k + "px", top: y / k + "px" });
+    }
+    s.ghost.style.display = "none";
+  });
+  s.el.addEventListener("pointerleave", () => { s.move(null); other.move(null); other.ghost.style.display = "none"; });
+}
+function load() { for (const s of sides) s.load(); }
+for (const id of ["page", "grow", "speed"]) document.getElementById(id).addEventListener("change", e => { opt[id] = e.target.value; if (id === "page") load(); });
+for (const id of ["both", "slow"]) document.getElementById(id).addEventListener("change", e => { opt[id] = e.target.checked; });
+for (const id of ["page", "grow", "speed"]) opt[id] = document.querySelector(`input[name=${id}]:checked`).value;
+for (const id of ["both", "slow"]) opt[id] = document.getElementById(id).checked;
+load();
+let last = performance.now();
+(function loop(now) {
+  const dt = Math.min(50, Math.max(0, (now || last) - last)); last = now || last;
+  for (const s of sides) s.tick(opt.slow ? dt / 6 : dt);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -78,6 +78,14 @@ local function BuildWheel(L)
     for h = 0, 23 do
         P.wedges[h] = { tex = {}, hot = LG.Hot(L, function(self) LG.HourTip(self.h, self.n, nil, P.hourTotal, P.busiest) end) }
         P.wedges[h].hot.h = h
+        local wd = P.wedges[h]
+        -- the hour washed from the hub to the rim, as a chart's bar is
+        Book.Hover.Row(wd.hot, { click = false, lay = function(t)
+            local a, r0 = 2 * math.pi * h / 24, w.r * w.inner + 1
+            local ax, ay = Pt(r0, a)
+            local bx, by = Pt(w.r - 1, a)
+            LG.Line(t, ax, ay, bx, by, 2 * (r0 + w.r) / 2 * math.sin(math.pi / 24), L)
+        end })
     end
     Book.Diamond(L, w.cx, w.cy, 4, RUBRIC, { 60, 10, 4 }, "OVERLAY")
 end
@@ -305,6 +313,7 @@ local function BuildRight(R)
             dash = Book.Solid(R, "ARTWORK", DAYNUM, 0.9),
             hot = LG.Hot(R, CellTip, function(self) ChooseDay(self.key) end),
         }
+        Book.Hover.Mark(cell.hot, R, { at = function() local a = cell.at if a then return a[1], a[2], a[3] + 3 end end })
         P.cells[i] = cell
     end
     P.chosen = LG.Ring(R, 36, "ARTWORK", 1)
@@ -320,6 +329,7 @@ local function BuildRight(R)
         LG.Tip("Open this campaign")
         LG.Tip(LG.Day(self.start), 0.8, 0.8, 0.8)
     end, function(self) LG.OpenCampaign(self.start) end)
+    Book.Hover.Words(P.openHot, nil, { name = function() return RUBRIC end })
     P.figs, P.caps, P.divs = {}, {}, {}
     for i = 1, 3 do
         P.figs[i] = LG.Num(R, G.panel.figPx, INK)
@@ -380,7 +390,8 @@ local function LayCell(cell, x0, y0, cw, day, info, key, chosen)
     Book.Box(cell.hot, x0, y0, x0 + cw, y0 + c.ch)
     cell.hot:Show()
     -- a day with seals is marked by their gilt rims; only a day without wears the ring
-    return ring or { cx, y0 + c.quiet - 6, 12 }, ring ~= nil
+    cell.at = ring or { cx, y0 + c.quiet - 6, 12 }
+    return cell.at, ring ~= nil
 end
 
 -- The default chosen day: the month's bloodiest (the latest on a tie),

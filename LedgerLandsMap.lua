@@ -51,6 +51,7 @@ function LM.New(parent, rel, hooks)
     m.lift = parent:CreateTexture(nil, "ARTWORK", nil, 3)
     m.hoverWash = parent:CreateTexture(nil, "ARTWORK", nil, 4)
     m.chosenName = Book.Caps(parent, "friz", 11, RUBRIC, { track = 1.2, layer = "OVERLAY" })
+    Book.Hover.Drive(m, function(k) m:Lit(k) end, { kind = "card" })
     -- the land under the mouse: one button over the plate, its hit grid
     local hot = CreateFrame("Button", nil, parent)
     m.hot = hot
@@ -179,14 +180,23 @@ function M:Hover(id)
     if d and id and id ~= self.chosen then l = select(2, Index(d, id)) end
     if l then
         self.hoverWash:SetVertexColor(Book.RGB(LM.GILT_WASH))
-        self.hoverWash:SetAlpha(0.22)
         Piece(self, self.hoverWash, l, 0, 0)
         Outline(self, self.gilt, l, LM.GILT, 1, 2.2, 6)
+    end
+    self.hoverId = l and id or nil
+    Book.Hover.Light(self, l ~= nil)
+    Book.Hover.Refresh(self)
+end
+
+-- The hovered land at k (Book.Hover): its wash and gilt outline come and go together.
+function M:Lit(k)
+    if k > 0 then
+        self.hoverWash:SetAlpha(0.22 * k)
+        for _, t in ipairs(self.gilt) do t:SetAlpha(k) end
     else
         self.hoverWash:Hide()
         HideAll(self.gilt)
     end
-    self.hoverId = l and id or nil
 end
 
 -- How strong each land's colour is: nil = a land you haven't (a faint
@@ -365,6 +375,7 @@ end
 function M:Hide()
     self.print:Hide() self.hot:Hide()
     HideAll(self.wash) HideAll(self.lines) HideAll(self.gilt) HideAll(self.names) HideAll(self.figs) HideAll(self.leads or {}) HideAll(self.dots or {})
-    self.shadow:Hide() self.lift:Hide() self.hoverWash:Hide()
+    self.shadow:Hide() self.lift:Hide()
+    Book.Hover.Rest(self)
     self.chosenName:SetShown(false)
 end

@@ -162,6 +162,8 @@ local function Tiers(F, n)
                 if (self.n or 0) > 0 then LG.Tip("Reached " .. LG.Times(self.n), 1, 0.82, 0) end
                 LG.Tip(self.last and ("Last reached " .. LG.Day(self.last)) or "Not reached yet", 0.8, 0.8, 0.8)
             end) }
+        local c = cols[i]
+        Book.Hover.Mark(c.hot, F.L, { at = function() return c.cx, c.cy, LG.MEDAL.r + 3 end })
     end
     return cols
 end
@@ -206,6 +208,7 @@ local function Build(F)
     for i = 1, 3 do
         P.late[i] = Late(L)
         P.lateHot[i] = LG.Hot(L, LateTip)
+        Book.Hover.Row(P.lateHot[i], { click = false, pad = 4 })
     end
     P.rows, P.rowHot = {}, {}
     for i = 1, 11 do
@@ -214,6 +217,7 @@ local function Build(F)
             LG.Tip(self.label) LG.Tip(self.def, 0.8, 0.8, 0.8, true)
             for _, l in ipairs(self.more or {}) do LG.Tip(l, 0.8, 0.8, 0.8) end
         end)
+        Book.Hover.Row(P.rowHot[i], { click = false, pad = 6 })
     end
     P.multiHead, P.streakHead = TierHead(L), TierHead(L)
     local BG = ns.ChronBattle
@@ -226,6 +230,8 @@ local function Build(F)
             if not self.e then return false end
             LG.SlayerTip(self.e)
         end)
+        local hot = P.slayerHot
+        Book.Hover.Mark(hot, L, { at = function() return hot.cx, hot.cy, hot.r end })
     end
     P.multi, P.streaks = Tiers(F, #MULTI), Tiers(F, #STREAKS)
 
@@ -248,6 +254,8 @@ local function Build(F)
             if self.shot then LG.Tip(("Screenshot #%d"):format(self.shot), 1, 1, 1) end
             if self.start then LG.Tip("Click to open that campaign", 0.1, 1, 0.1) end
         end, function(self) if self.start then LG.OpenCampaign(self.start) end end)
+        local hot = P.recHot[i]
+        Book.Hover.Row(hot, { pad = 6, click = function() return hot.start ~= nil end })
     end
     P.noRecords = Str(R, "gari", 17, FADED)
     Set(P.noRecords, "No records yet. The first blood will be written here.")
@@ -278,6 +286,7 @@ local function LayTiers(cols, list, counts, last, y)
         local cx = math.floor(x + widths[i] / 2 + 0.5)
         local v = counts[tier[2]] or 0
         c.medal:Set(v, cx, y + t.medal)
+        c.cx, c.cy = cx, y + t.medal
         local lines = names[i]
         local yy = y + t.name
         for k = 1, 2 do
@@ -313,6 +322,7 @@ local function LayGrid(cols, list, counts, last, y)
         local cx, cy = x0 + LG.MEDAL.r + 1, y + g.first + row * g.pitch
         local v = counts[tier[2]] or 0
         c.medal:Set(v, cx, cy)
+        c.cx, c.cy = cx, cy
         local lines = tier[1]:find("^Legend of") and { "Legend of", "the Warpath" } or { tier[1] }
         local yy = cy + (#lines == 2 and -1 or 5)
         for k = 1, 2 do
@@ -404,6 +414,7 @@ local function LaySlayer(ctx, n, y)
     Put(fs, cx + math.max(M.r, took) + g.gap, cy + 5, "l")   -- clear of the rare's wreath
     fs:Show()
     hot.e = { step = step, n = n, goal = goal }
+    hot.cx, hot.cy, hot.r = cx, cy, math.max(M.r, took) + 3
     Book.Box(hot, x0, cy - M.r - 1, x0 + cw - 2, cy + M.r + 1)
     hot:Show()
 end

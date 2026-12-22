@@ -109,6 +109,7 @@ local function Table(parent, cols, rows)
             row.cells[c] = c == 1 and Book.Bold(Str(top, "friz", 13, INK)) or Str(top, "friz", 13, INK)
         end
         row.hot = LG.Hot(top, function() if row.tip then row.tip() return true end return false end)
+        Book.Hover.Row(row.hot, { click = false })
         t.rows[r] = row
     end
     return t
@@ -176,6 +177,7 @@ function DG.BuildPage(L, R, foot)
     P.hero.tag = Str(over, "gari", 13, INK)
     P.hero.tag:SetTextColor(0.98, 0.91, 0.77)   -- paper-light on the rubric ribbon
     P.hero.hot = LG.Hot(DL, function() if P.hero.tip then return P.hero.tip() end return false end)
+    Book.Hover.Mark(P.hero.hot, over, { at = function() return CX, G.hero.cy, 84 end })
     P.figs = {}
     for i = 1, 8 do P.figs[i] = { label = LG.Head(over, 9, FADED), value = Book.Bold(Str(over, "garb", 16, INK)) } end
     -- before a first run: one quiet line on each banner, as the BG not-yet cards
@@ -190,6 +192,7 @@ function DG.BuildPage(L, R, foot)
         local c = { ring = Book.Tex(DL, "ARTWORK", 1), mark = Book.Tex(DL, "ARTWORK", 2), name = Book.Bold(Str(DL, "friz", 12, INK)),
             name2 = Book.Bold(Str(DL, "friz", 12, INK)) }
         c.hot = LG.Hot(DL, function() if c.f then return c.tip() end return false end)
+        Book.Hover.Mark(c.hot, DL, { at = function() return c.cx, c.cy, G.feats.well / 2 + 2 end })
         P.feats[i] = c
     end
     -- right: one table card, its views as tabs hung from its foot (6g)
@@ -234,6 +237,7 @@ function DG.BuildPage(L, R, foot)
             LG.Tip("Cruellest loss: your highest roll that still lost. Luckiest win: your lowest roll that still won.", 0.8, 0.8, 0.8, true)
             return true
         end)
+        Book.Hover.Row(ru.hot, { click = false })
         for k = 1, 40 do
             ru.dots[k] = Book.Solid(over, "ARTWORK", INK, 1, 3)
             ru.holes[k] = Book.Solid(over, "ARTWORK", BG.TRACK, 1, 5)   -- a loss: a thin ink ring
@@ -806,6 +810,7 @@ local function Feats(o, v)
             local x0 = F.x + col * F.w + (4 - inRow) * F.w / 2
             local y0 = F.top + row * F.h
             local cx, r = x0 + F.w / 2, F.well / 2
+            c.cx, c.cy = cx, y0 + 2 + r
             c.ring:SetTexture(RING) c.ring:SetTexCoord(f.got and 0.5 or 0, f.got and 1 or 0.5, 0, 1)
             Book.Box(c.ring, cx - r, y0 + 2, cx + r, y0 + 2 + F.well) c.ring:Show()
             Mark(c.mark, f)

@@ -212,8 +212,12 @@ local function Roads(si, cont, pic)
                 Roundel(n, x, y)
                 di = Portcullis(di, x, y)
                 local hot = P.doorHot[n]
-                if not hot then hot = LG.Hot(P.map, DoorTip) P.doorHot[n] = hot end
-                hot.door = d
+                if not hot then
+                    hot = LG.Hot(P.map, DoorTip)
+                    P.doorHot[n] = hot
+                    Book.Hover.Mark(hot, P.map, { at = function() return hot.x, hot.y, 12 end })
+                end
+                hot.door, hot.x, hot.y = d, x, y
                 Book.Box(hot, x - 10, y - 10, x + 10, y + 10, P.L)
                 hot:Show()
                 P.doors[#P.doors + 1] = { name = d.name, runs = d.runs, x = x, y = y, zone = d.zone }
@@ -245,16 +249,12 @@ local function LandTip(self)
     if self.land ~= state.land then LG.Tip("Click to open its account", 0.1, 1, 0.1) end
 end
 
--- Hover (new in the mock; test6 has none): the land's row gets a faint
--- band and a pointer, its cross a thin ring. Either side starts it.
+-- Hover: the land's row and its shape on the map light together, whichever
+-- the mouse is on (Book.Hover; silent from the map).
 local function Hover(id, on)
     P.hoverId = on and id or nil
     for _, r in ipairs(P.rows or {}) do
-        local h = on and r:IsShown() and r.land == id and r.land ~= state.land
-        local b = G.list.band
-        if h then r.hover:Set(b[1], b[2], r.y - 19, r.y + 6, true, true) else r.hover:Hide() end
-        r.pointer:SetShown(h and true or false)
-        if h then r.pointer:Set(false, b[1] + 1, r.y - 4) end
+        Book.Hover.Light(r, on and r:IsShown() and r.land == id or false, true)
     end
     if P.political then
         P.hoverRing:SetShown(false)
@@ -263,7 +263,7 @@ local function Hover(id, on)
     end
     local sp = on and P.spots and P.spots[id]
     P.hoverRing:SetShown(sp and id ~= state.land and true or false)
-    if sp and id ~= state.land then P.hoverRing:Set(sp.x, sp.y, sp.r + G.mark.hover, INK, 0.7, 1.2, P.L) end
+    if sp and id ~= state.land then P.hoverRing:Set(sp.x, sp.y, sp.r + G.mark.hover, RUBRIC, 0.85, 1.6, P.L) end
 end
 
 local function HotLand(parent)
@@ -752,6 +752,7 @@ local function BuildRight(R)
     P.mobsHot = LG.Hot(R, function(self) return P.MissTip(self) end)
     P.goldHot = LG.Hot(R, function(self) return P.MissTip(self) end)
     P.mobsHot.field, P.goldHot.field = "mobs", "gold"
+    for _, h in ipairs({ P.huntHot, P.gearHot, P.mobsHot, P.goldHot }) do Book.Hover.Row(h, { click = false, pad = 6 }) end
 end
 
 local function ListRow(i)
@@ -761,8 +762,7 @@ local function ListRow(i)
         local ch, ox, oy = P.sheet.child, g.win[1], g.win[2]
         r = HotLand(ch)
         r.band = Book.Band(r, ch, ox, oy, LG.BAND, 70 / 255)
-        r.hover = Book.Band(r, ch, ox, oy, { 110, 74, 34 }, 40 / 255)
-        r.pointer = Book.Chevron(r, ch, ox, oy)
+        Book.Hover.Row(r, { on = function() return r.land ~= state.land end })
         r.name = Str(r, "gari", g.px, INK)
         r.pick = Book.Bold(Str(r, "friz", g.px, RUBRIC))   -- the chosen land's name
         r.k = LG.Num(r, 18, INK, ch, ox, oy)
@@ -789,10 +789,7 @@ local function LayList(cont)
         local chosen = id == state.land
         Book.Box(r, g.band[1], y - 19, g.band[2], y + 6, ch, ox, oy)
         if chosen then r.band:Set(g.band[1], g.band[2], y - 19, y + 6, true, true) else r.band:Hide() end
-        local hov = P.hoverId == id and not chosen
-        if hov then r.hover:Set(g.band[1], g.band[2], y - 19, y + 6, true, true) else r.hover:Hide() end
-        r.pointer:SetShown(hov)
-        if hov then r.pointer:Set(false, g.band[1] + 1, y - 4) end
+        Book.Hover.Refresh(r)
         local name = ns.MapName(id) or "?"
         Set(r.name, name)
         Set(r.pick, name)
