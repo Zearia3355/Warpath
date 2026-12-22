@@ -21,6 +21,7 @@ local BOSS_ALIAS = {
     ["geilhast"] = "gelihast",                 -- Blackfathom Deeps
     ["the butcher"] = "the baron",             -- Ruins of Lordaeron
     ["ravasaur hunters"] = "izha'rel and tor'rel", -- Shaper's Terrace
+    ["arcanic enigma"] = "mana elemental",    -- City of Dalaran, as the Dungeon Journal has it
 }
 
 -- Normalize and match boss names when ENCOUNTER_END sends a shortened title
@@ -261,6 +262,8 @@ local NAMES = {
     [469] = "Blackwing Lair", [309] = "Zul'Gurub", [509] = "Ruins of Ahn'Qiraj", [531] = "Ahn'Qiraj Temple",
     [533] = "Naxxramas",
 }
+DL.RAIDS = { [2981] = true, [3052] = true, [249] = true, [409] = true, [469] = true, [309] = true, [509] = true,
+    [531] = true, [533] = true }
 function DL.NameOf(id)
     if DL.BY[id] then return DL.BY[id].name end
     if NAMES[id] then return NAMES[id] end
@@ -381,6 +384,74 @@ function DL.IsEnd(id, name, boss)
         if SameBoss(b, boss) then return true, (info.on and info.on[b]) and true or false end
     end
     return false, false
+end
+
+-- Fastest is a full-clear record (Joe, 2026-12-22). Not needed for one: a boss
+-- that only comes when called (an item, or an event you choose to start), that
+-- one side can't fight, or that the game never reports.
+local OPTIONAL = {   -- open-items.md lists a few still to be seen
+    [48] = { "Baron Aquanis" }, [70] = { "Ironaya", "The Lost Dwarves" }, [209] = { "Gahz'rilla" },
+    [109] = { "Atal'alarion", "Avatar of Hakkar", "Weaver", "Hazzas" },   -- the last two die with their mates, unreported
+    [229] = { "Urok Doomhowl", "Solakar Flamewreath" }, [289] = { "Kirtonos the Herald" },
+    [429] = { "Guard Mol'dar", "Stomper Kreeg", "Guard Fengus", "Guard Slip'kik", "Captain Kromcrush" },   -- spared for tribute
+}
+-- Too big to be cleared whole: the run to this boss is the one that's timed.
+local SHORT_RUN = { [230] = { "Emperor Dagran Thaurissan", "Emperor run" }, [349] = { "Princess Theradras", "Princess run" } }
+
+-- What a run counts as for Fastest: a key and its name ("all", "full clear";
+-- "w2", "Library"; "w1w2", "Live and Undead"; "run", "Emperor run"). Or nil
+-- and the bosses it was short of (nil too for a dungeon whose bosses we don't know).
+function DL.Full(id, name, bosses)
+    local info = DL.Adopt(id, name)
+    if not (info and info.bosses and #info.bosses > 0) then return nil end
+    local run = { bosses = bosses or {} }
+    local function Short(list)
+        local out = {}
+        for _, b in ipairs(list) do
+            local free = false
+            for _, o in ipairs(OPTIONAL[id] or {}) do if o == b then free = true break end end
+            if not free and not Has(run, b) then out[#out + 1] = b end
+        end
+        return out
+    end
+    local to = SHORT_RUN[id]
+    if to then
+        if Has(run, to[1]) then return "run", to[2] end
+        return nil, { to[1] }
+    end
+    if not info.wings then
+        local short = Short(info.bosses)
+        if #short == 0 then return "all", "full clear" end
+        return nil, short
+    end
+    local key, names, near = "", {}, nil
+    for i, w in ipairs(info.wings) do
+        local short, some = Short(w), false
+        for _, b in ipairs(w) do if Has(run, b) then some = true break end end
+        if some and #short == 0 then
+            key = key .. "w" .. i
+            names[#names + 1] = info.wingNames and info.wingNames[i] or ("Wing " .. i)
+        elseif some and (not near or #short < #near) then near = short end
+    end
+    if key == "" then return nil, near end
+    return key, table.concat(names, " and ")
+end
+-- The key a run still going is on its way to (nil while that isn't clear).
+function DL.Aim(id, name, bosses)
+    local info = DL.Adopt(id, name)
+    if not info then return nil end
+    if SHORT_RUN[id] then return "run" end
+    if not info.wings then return "all" end
+    local _, _, i = DL.ActiveWing(id, name, bosses)
+    return i and ("w" .. i) or nil
+end
+-- A key's name, for a tooltip.
+function DL.FullName(id, key)
+    if key == "all" then return "full clear" end
+    if key == "run" then return SHORT_RUN[id] and SHORT_RUN[id][2] or "run" end
+    local info, names = DL.BY[id], {}
+    for i in tostring(key):gmatch("w(%d+)") do names[#names + 1] = info and info.wingNames and info.wingNames[tonumber(i)] or ("Wing " .. i) end
+    return table.concat(names, " and ")
 end
 
 -- Every dungeon's own two: all its bosses in one run; and none of your deaths.

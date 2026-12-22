@@ -23,18 +23,18 @@ Joe, 2026-11-24: find the cause before designing a fix.
 ### Mugs to raise, mug and dungeon run fixes, Arathi overlay (3.10.5)
 In a test build. Not released.
 
-### Dungeon runs before raids: Joe decides
-- Restore Lethality's lost Scholomance of 2026-12-17 (about 8:50 to 9:37 pm, 9 bosses, Gandling down) from Forever Dungeon Journal's log. Saved-data edit, game closed.
-- Write a run down as it happens and finish it on the way out, so a partial run shows at once.
-- Raids get their own record (one night per raid, full roster, progress by encounter ID) instead of a dungeon entry.
-- Keep each run's pulls (boss, when, how long, kill or wipe) on its log row: `CloseRun` drops `run.pullLog`, and dungeon replays would show wipes. About 200 bytes a run as one string; older versions ignore the key. Your own deaths are already kept for good (`Life.Run(i).died`); a groupmate's never were.
-- Fastest should need more than the end boss, so a late join or a long disconnect can't set it.
+### Dungeon runs before raids
+- Joe decides: a probe for the dungeon copy's own number in creature IDs, which could replace the 30-minute rule.
 
 ## To check in game
 
 When they come up in normal play; none blocks a release.
 
 **3.10.5**
+- First login of each character with the Dungeon Journal on: one chat line with how many runs were added (57 for Lethality, 14 for Derelect), Dec 17's Scholomance among them, and no mugs or firsts for them.
+- Aggem Thorncurse (Razorfen Kraul), the Lordaeron Captain (Ruins of Lordaeron) and Blackmaw Hold's first three bosses: no run has them yet. If the game never reports them, they belong in `OPTIONAL`, or Fastest stays empty there.
+- A raid night with a break of over 30 minutes: one night on its page, with everyone in the hover's count.
+- Leave a dungeon with a boss down and no end boss: the run is in the Dungeons tab straight away.
 - Arathi: left-click and right-click on a base post Inc and Help, in and out of a fight.
 - Arathi: join late or /reload mid-match: every base shows its holder at once, and the stats clock matches the match.
 - Two partial runs of the same dungeon back to back, someone else resetting: two rows in the run log.

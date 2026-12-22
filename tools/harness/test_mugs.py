@@ -1510,6 +1510,28 @@ class TriggerAuditFixes(unittest.TestCase):
         self.assertEqual(len(told(g, "twice")), 1, "no double-fire for twice")
         self.assertEqual(len(told(g, "blues3")), 1, "no double-fire for blues3")
 
+    def test_old_runs_added_later_are_no_news_but_set_the_time_to_beat(self):
+        g, a, b = two()
+        a.run("ns.Mugs.ResetCap() ns.Mugs.SEND_CAP, ns.Mugs.SEND_CAP_U = 99, 99")
+        a.run("""local R, log, all = ns.Deeds.Rec(), {}, ns.DungeonLore.BY[33].bosses
+            for i = 1, 60 do log[i] = { t = i, len = 2000, clear = true, journal = true, bosses = all } end
+            R.dg[33] = { name = 'Shadowfang Keep', runs = 60, bosses = {}, cleared = true, log = log, best = 2000,
+                         fast = { all = { len = 2000, t = 1, journal = true } } }
+            R.mates.Rowena = { n = 60 }
+            ns.Mugs.OldRuns()""")
+        g.step(30)
+        for key in ("dgclear", "alldg"):
+            self.assertEqual(len(told(g, key)), 0, key)
+        self.assertEqual([r for r in g.sent(sender=ANN) if b"rung:runs" in r[3] or b"rung:pruns" in r[3] or b"~dg" in r[3]], [])
+        # a full clear a tenth faster is a record; a short run isn't
+        run = "ns.Mugs.MyRun(33, ns.Deeds.Rec().dg[33], { t = time(), len = %d, clear = true, wipes = 0, bosses = %s })"
+        a.run(run % (900, "{ 'Archmage Arugal' }"))
+        g.step(3)
+        self.assertEqual(len(told(g, "fast")), 0)
+        a.run(run % (1500, "ns.DungeonLore.BY[33].bosses"))
+        g.step(3)
+        self.assertEqual(len(told(g, "fast")), 1)
+
 
 class RobustnessAudit(unittest.TestCase):
     """Deep audit regression tests: full-name identity, zero upgrade/backlog

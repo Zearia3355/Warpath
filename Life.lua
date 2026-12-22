@@ -374,8 +374,8 @@ local function Totals()
     local key = ns.myFull or ns.myName
     local R = key and gdb and type(gdb.dgChars) == "table" and gdb.dgChars[key]
     for id, d in pairs(type(R) == "table" and type(R.dg) == "table" and R.dg or {}) do
-        t.runs = t.runs + (d.runs or 0)
-        t.dg[id] = { runs = d.runs or 0, clear = d.best ~= nil, name = d.name, log = type(d.log) == "table" and d.log or nil }
+        if not (ns.Deeds and ns.Deeds.IsRaid and ns.Deeds.IsRaid(id)) then t.runs = t.runs + (d.runs or 0) end
+        t.dg[id] = { runs = d.runs or 0, clear = d.cleared or d.best ~= nil, name = d.name, log = type(d.log) == "table" and d.log or nil }
     end
     t.kept = type(R) == "table" and type(R.kept) == "table" and R.kept or nil
     local B = key and gdb and type(gdb.bgChars) == "table" and gdb.bgChars[key]

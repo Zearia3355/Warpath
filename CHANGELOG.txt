@@ -51,6 +51,25 @@ Dungeon run fixes
   counts as cleared, at the first boss.
 - Three bosses the game names differently from the dungeon's list now
   count (Blackfathom Deeps, Ruins of Lordaeron, Shaper's Terrace).
+- A run shows in the Dungeons tab as soon as it has a boss, to your
+  other characters and your guild too. It used to wait until half an
+  hour after you left.
+- Every run keeps its boss pulls: when, how long, and kill or wipe.
+- Fastest is now your fastest full clear. Each wing of a dungeon run by
+  wing has its own time, and Blackrock Depths and Maraudon time the
+  Emperor and Princess runs. Bosses you have to summon aren't needed.
+  Hover a dungeon for its times, or a run to see what it left alive.
+- If you use the Forever Dungeon Journal addon, the dungeon runs it saw
+  before Warpath did are added to your record, once a character, and
+  marked as coming from it. Its own data isn't touched.
+
+Raids
+- Raids have their own record: one entry a night, however many breaks
+  you take, with everyone who was there and your progress boss by boss.
+- Raids no longer count in your dungeon totals. They keep their place in
+  the list until they get pages of their own.
+- Raid nights already recorded are carried over: three "runs" of one
+  evening become one night, without a false fastest time.
 
 Guildmates' dungeon records
 - A character with no runs yet now asks guildmates for theirs.

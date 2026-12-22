@@ -2600,13 +2600,17 @@ function M.MyRun(id, d, e)
         for i = 1, #(d.log or {}) - 1 do if type(d.log[i]) == "table" and d.log[i].clear then n = n + 1 end end
         clr[id] = n
     end
-    if e.clear and Num(e.len) and e.len > 0 then
-        local prev = store.n.best[id]
-        if prev == nil and rec and Num(rec.best) and rec.best < e.len then prev = rec.best end
+    -- (the same rule as Fastest: a full clear, against its own kind)
+    local kind = ns.DungeonLore and ns.DungeonLore.Full(id, d.name, e.bosses)
+    if kind and Num(e.len) and e.len > 0 then
+        local at = id .. kind
+        local prev = store.n.best[at]
+        local f = rec and type(rec.fast) == "table" and rec.fast[kind]
+        if prev == nil and f and Num(f.len) and f.len < e.len then prev = f.len end
         if clr[id] >= 3 and prev and e.len <= prev / M.RECORD_BY then Did("fast", name) end
-        store.n.best[id] = math.min(prev or e.len, e.len)
-        clr[id] = clr[id] + 1
+        store.n.best[at] = math.min(prev or e.len, e.len)
     end
+    if e.clear then clr[id] = clr[id] + 1 end
     -- rolls, in the order they came (drops already evaluated live are skipped)
     local rt = e.t or 0
     local st = runBlues[rt]
@@ -2635,6 +2639,35 @@ function M.MyRun(id, d, e)
             if classID == 2 and subID == 20 then Did("pole") end
         end
     end
+end
+
+-- Runs added from before Warpath kept them (Deeds.lua, TakeJournal): known,
+-- not news. No first, no rung and no pair ladder is told for them.
+function M.OldRuns()
+    local t = store and store.base and Totals()
+    if not t then return end
+    Rungs("runs", t.runs, true)
+    if t.runs > 0 then store.firsts.dg = store.firsts.dg or 0 end
+    local every = true
+    for _, d in pairs(t.dg) do
+        if d.clear and Str(d.name) then
+            local k = "do:dgclear:" .. Clean(d.name)
+            store.firsts[k] = store.firsts[k] or 0
+        end
+    end
+    for _, id in ipairs(M.DUNGEONS5) do if not (t.dg[id] and t.dg[id].clear) then every = false break end end
+    if every then store.firsts["do:alldg"] = store.firsts["do:alldg"] or 0 end
+    -- the times to beat
+    store.n.best = type(store.n.best) == "table" and store.n.best or {}
+    local R = ns.Deeds.Rec()
+    for id, d in pairs(R and R.dg or {}) do
+        for kind, f in pairs(type(d.fast) == "table" and d.fast or {}) do
+            if not f.old then store.n.best[id .. kind] = math.min(store.n.best[id .. kind] or f.len, f.len) end
+        end
+    end
+    if not seen then return end
+    for id, d in pairs(t.dg) do seen.dg[id] = d.runs end
+    for name, m in pairs(t.mates) do seen.mates[name] = type(m) == "table" and m.n or 0 end
 end
 
 -- Gear: a full set by quality (no shirt, tabard or ammo; the off hand may
