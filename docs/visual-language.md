@@ -230,7 +230,7 @@ Every chart, map or strip sits on a `Book.Plate`, and the etching treats it as c
 | Still to come | Printed frame, `BG.DIM` art, no ">", no click |
 | Empty | One faded italic sentence saying what will appear and when. Never "No data" |
 | Disabled control | The game's disabled art, grey label |
-| Tooltip | Only for what needs explaining, or the detail behind a figure |
+| Tooltip | One of the seven in 8b. Only for the detail behind what's shown, or what needs explaining |
 
 ### 8a. The mouse-over
 Everything in the book that takes the mouse answers it in one of four ways, all from `Book.Hover` (`BookHover.lua`). Never write a page's own.
@@ -246,6 +246,29 @@ Everything in the book that takes the mouse answers it in one of four ways, all 
 - The soft tick is only for what a click acts on.
 - What's already chosen, or can't be opened, doesn't answer.
 - The game's own red buttons, the tabs and the ribbons keep their own hover.
+
+### 8b. The tooltip
+Joe, 2026-12-22 ("Yes" to the seven types and this look). Every tooltip in the book is the game's own, dressed by `Book.Tip` (`BookTip.lua`). Never call `GameTooltip` from a page.
+
+**The order never changes:** the emblem on a paper chip beside the name; what it is, white then grey; a gold line; the figures, grey label left and value right; a gold line; the detail; "Click to ..." last, in green.
+
+| Type | For | Shows |
+|---|---|---|
+| **Person** | Every name, and its whole row (`Tip.Person`) | Level, race and class, guild; what's between you; when and where you last met or ran together |
+| **Place** | A dungeon, a base, a land, a map mark | What it is; your time, visits and kills there; how much of it is done |
+| **Outing** | A run, a raid night, a match | When, how it went, its figures, who or what stood out |
+| **Loot** | Every line that shows an item | The game's own item text first, then where it dropped, then the rolls as bars, the winner's gold. A boss lists all its drops |
+| **Figure** | A number, a bar, a record | What it counts in one line, then its share or what it's made of |
+| **Honour** | A laurel, feat or medal | How it's earned, then when, or a bar of how far you are |
+| **Control** | A button, tab or toggle | Its name and one line; greyed out, why in red (`Tip.Control`) |
+
+- **It adds, never repeats.** If the page already says it all, there's no tooltip. A line the page had to cut is whole here.
+- **One thing, one tooltip.** A match, a run or a person reads the same on every page that shows it, from the same function.
+- **Colour:** gold for the main figure, red for deaths and for why a control is grey, green for the click and a win. A name in its class colour, an item in its quality's. Nothing else.
+- **A bar** for every share, in one column. Bars that aren't the point are grey.
+- **Short:** about twelve lines, not counting an item's own text. A list shows its first three to five, then "and n more". Zeros are left out, unless none is the news.
+- **Words:** "Dec 20, 5:04 PM"; "once, twice, 3 times"; "2h 08m". Spelled as the page spells it.
+- It opens to the right of what it's about; a tab's opens above it.
 
 ## 9. Consistency calls
 
