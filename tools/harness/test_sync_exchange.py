@@ -687,7 +687,9 @@ class OldGuildmates(unittest.TestCase):
         n = len(o.chat)
         o.run("ns.DiagStatus()")
         diag = " ".join(o.chat[n:])
-        self.assertIn("0 malformed", diag)
+        # it knows no dungeon records (1|U|, since 3.9.0): counted, not used
+        records = sum(1 for r in g.sent(since, channel="GUILD") if r[3][:4] == b"1|U|")
+        self.assertIn(f" {records} malformed", diag)
         self.assertIn("0 errors", diag)
         self.assertEqual(int(o.eval("#ns.db.maps[1448].gmarks")), 3)  # Ann's kills pinned
         kinds = c.eval("""(function() local out = {} for _, g in ipairs(ns.db.maps[1448].gmarks) do
