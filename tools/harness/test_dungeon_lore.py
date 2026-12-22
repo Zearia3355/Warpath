@@ -69,7 +69,7 @@ class DungeonLore(unittest.TestCase):
         self.assertEqual(self.w.eval("H_o.secs"), 3016)                          # Average run: 50m, not none
         self.assertEqual(self.w.eval("H_o.feats.sweep.n"), 1)                    # all seven: Clean sweep (D2)
         self.assertIsNone(self.w.eval("H_o.feats.untouched"))                    # one death
-        self.assertEqual(self.w.eval("H.entered .. ' of ' .. #H.rows"), "1 of 20")
+        self.assertEqual(self.w.eval("H.entered .. ' of ' .. #H.rows"), "1 of 21")    # (the Spire is two)
 
     def test_logged_runs_are_left_alone(self):
         self.w.run(SEED)

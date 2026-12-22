@@ -57,7 +57,7 @@ DG.TAG = { scholomance = "The school of the dead", stratholme = "The burning cit
     blackfathom = "The drowned temple", stockade = "The city jail", gnomeregan = "The fallen gnome city",
     kraul = "The thorn warrens", scarlet = "The zealots' abbey", downs = "The barrows of the dead",
     uldaman = "The buried vault", maraudon = "The crystal caves", sunken = "The sunken temple",
-    lbrs = "The dragon spire", dalaran = "The city of mages", forever = "A deep of the Forever lands",
+    lbrs = "The dragon spire", ubrs = "The black dragons' court", dalaran = "The city of mages", forever = "A deep of the Forever lands",
     thanes = "The hall of the dwarf lords", lordaeron = "The ruined capital", excavation = "The dig site",
     kroldok = "The ogre stronghold", alcaz = "The island prison", blackmaw = "The furbolg hold",
     shaper = "The terrace of giants", drowned = "The drowned troll city",
@@ -66,7 +66,7 @@ DG.TAG = { scholomance = "The school of the dead", stratholme = "The burning cit
     temple = "The old god's prison", naxxramas = "The floating necropolis" }
 function DG.HeroKey(o)
     local k = o and (BYNAME[o.name or ""] or o.art)
-    if k == "ubrs" then k = "lbrs" end
+    if k == "ubrs" then k = "lbrs" end   -- one mountain, one scene; the ribbon says which half
     return SCENE[k] and k or "forever"
 end
 -- the small drawing at the page's foot: its own where one is drawn, else the
@@ -95,7 +95,7 @@ function DG.Hero(pen, o, figs, tip)
         { (at % 5) * 192 / 1024, (at % 5 + 1) * 192 / 1024, math.floor(at / 5) * 192 / 512, (math.floor(at / 5) + 1) * 192 / 512 }, { sub = 2 })
     F(HF.frame, CX - 128, H.cy - 128, CX + 128, H.cy + 128, 3)
     F(HF.ribbon, CX - 104, H.ribbon, CX + 104, H.ribbon + 28, 4)
-    pen:Text("gari", 13, U.CREAM, DG.TAG[key] or "", CX, H.tag, "m")
+    pen:Text("gari", 13, U.CREAM, DG.TAG[o.art == "ubrs" and "ubrs" or key] or "", CX, H.tag, "m")
     pen:Mark(CX, H.cy, 84, tip)
     for k = 1, 8 do
         local x = (k <= 4 and H.banL or H.banR) + H.banW / 2
@@ -508,7 +508,7 @@ local function RunsView(pen, o)
     local list, R = U.Runs(o), G.right
     pen:Title("The Runs", #list > 0 and ((o.runs > #list and ("latest " .. #list .. " of " .. o.runs) or U.Plural(#list, "run"))
         .. (#list > 1 and D .. "click one to open it" or " since " .. U.Day(list[1].t))) or nil, RCX)
-    if #list == 0 then U.Nothing(pen, RCX, 400, "Only their totals are shared, not their runs.") return end
+    if #list == 0 then U.Nothing(pen, RCX, 400, U.Untold(o, "runs")) return end
     local open, mx = list[1], 1
     for _, e in ipairs(list) do
         if e.t == DG.state.run then open = e end
@@ -665,7 +665,7 @@ function DG.LootView(pen, o, drops, early)
     for _, e in ipairs(drops) do local l = e.d.me and won or lost l[#l + 1] = e end
     pen:Title("The Loot", #drops > 0 and (#won .. " won" .. D .. #lost .. " got away") or nil, RCX)
     if #drops == 0 then
-        U.Nothing(pen, RCX, 400, #o.log == 0 and o.entered and "Only their totals are shared, not their loot." or "Nothing rolled for here yet.")
+        U.Nothing(pen, RCX, 400, #o.log == 0 and o.entered and U.Untold(o, "loot") or "Nothing rolled for here yet.")
         return
     end
     local function By(a, b)
@@ -790,12 +790,12 @@ function DG.DungeonPage(lp, rp, rec, o)
         if (o.cn or 0) > 0 then avg = U.Dur(o.csecs / o.cn)
         elseif o.runs > 0 and o.secs > 0 then avg = "~" .. U.Dur(o.secs / o.runs) end
         -- wipes nobody counted (every run from the Dungeon Journal) aren't none
-        local counted = o.wipes > 0 or #o.log == 0
+        local counted = o.wipes > 0 or #o.log == 0 and not o.guess
         for _, run in ipairs(o.log) do if run.wipes then counted = true end end
         local function W(label, key) return DG.WhoTip(label, o.by, key) end
         DG.Hero(lp, o, { { "Runs", o.runs, tip = W("Runs", "runs") }, { "Fastest", o.best and ((o.bestOld and "~" or "") .. U.Dur(o.best)), tip = W("Fastest", "best") },
             { "Average", avg, tip = W("Average", "avg") }, { "Slowest", slow and (mark .. U.Dur(slow)) },
-            { "Flawless", v.flawless }, { "Wipes", counted and o.wipes, tip = counted and W("Wipes", "wipes") }, { "Deaths", o.deaths or 0, tip = W("Deaths", "deaths") },
+            { "Flawless", #o.log > 0 and v.flawless }, { "Wipes", counted and U.Guess(o) .. o.wipes, tip = counted and W("Wipes", "wipes") }, { "Deaths", U.Guess(o) .. (o.deaths or 0), tip = W("Deaths", "deaths") },
             { "Rolls won", rs.n > 0 and Pct(rs.won, rs.n) or o.rolls.n > 0 and Pct(o.rolls.won, o.rolls.n) } }, Tip)
     else
         DG.Hero(lp, o, nil, Tip)
@@ -815,7 +815,7 @@ function DG.DungeonPage(lp, rp, rec, o)
     elseif topic == "loot" then DG.LootView(rp, o, v.drops, v.early)
     elseif topic == "with" then
         rp:Title("The Party", v.company > 0 and (U.Plural(v.company, "companion") .. " in " .. U.Plural(#o.log, "run")) or nil, RCX)
-        if #v.mateList == 0 then U.Nothing(rp, RCX, 400, #o.log == 0 and "Only their totals are shared, not their parties." or "Your party is written down with each run.")
+        if #v.mateList == 0 then U.Nothing(rp, RCX, 400, #o.log == 0 and U.Untold(o, "parties") or "Your party is written down with each run.")
         else
             DG.MateView(rp, o.id, v.mateList, { { "Runs here", 822, function(m) return m.n end, "n" }, { "In all", 896, function(m) return m.all end, "all", "runs in all" },
                 { "Last", 970, function(m) return U.Day(m.t) end, "t", "the last run" } })

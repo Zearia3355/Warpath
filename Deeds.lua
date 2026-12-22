@@ -620,6 +620,28 @@ local function WriteNight(R, id, name, v)
     end
 end
 
+-- What each half of an instance with two (DungeonLore.HALVES) has of its
+-- totals: d.parts[1 or 2] = { runs, secs, kills, ... , feats = { [key] = n } },
+-- and d.upper[t] = true for a run in the second. New keys (after 3.10.5),
+-- begun from the runs still in the log; runs let go before that aren't in
+-- them, so the parts may come to less than the totals (Deeds.Split).
+local PART = { "runs", "secs", "kills", "deaths", "gold", "goods", "wipes", "cn", "csecs", "rn", "rw", "rs" }
+local function AddPart(parts, upper, i, t, v, feats)
+    local p = parts[i]
+    for _, k in ipairs(PART) do if (v[k] or 0) ~= 0 then p[k] = (p[k] or 0) + v[k] end end
+    for _, k in ipairs(feats or {}) do p.feats[k] = (p.feats[k] or 0) + 1 end
+    if i == 2 then upper[t] = true end
+end
+local function Parts(id, d)
+    if d.parts then return d.parts, d.upper or {} end
+    local parts, upper = { { feats = {} }, { feats = {} } }, {}
+    for _, e in ipairs(d.log or {}) do
+        AddPart(parts, upper, ns.DungeonLore.RunHalf(id, e.bosses), e.t, { runs = 1, secs = e.len, kills = e.kills, deaths = e.deaths,
+            gold = e.gold, goods = e.goods, wipes = e.wipes, cn = e.clk and (e.len or 0) > 0 and 1, csecs = e.clk and e.len }, e.feats)
+    end
+    return parts, upper
+end
+
 -- Write a finished run into a record. Returns true once it's all in.
 local function WriteRun(r, R)
     local inside = math.max(0, r.stop - r.t - (r.outSecs or 0))
@@ -683,6 +705,13 @@ local function WriteRun(r, R)
             local e = d.feats[k] or { n = 0, first = r.t }
             e.n, e.first, e.last = e.n + 1, math.min(e.first or r.t, r.t), math.max(e.last or 0, r.t)
             d.feats[k] = e
+        end
+        local half = not d.raid and ns.DungeonLore and ns.DungeonLore.HALVES[r.id]
+        if half then
+            local rl = r.rolls or {}
+            d.parts, d.upper = Parts(r.id, d)
+            AddPart(d.parts, d.upper, ns.DungeonLore.RunHalf(r.id, names), r.t, { runs = 1, secs = inside, kills = rk, deaths = rd, gold = gold,
+                goods = items, wipes = r.wipes, cn = len > 0 and 1, csecs = len, rn = rl.n, rw = rl.won, rs = rl.sum }, feats)
         end
         if not d.raid and not d.hist then
             d.hist = {}
@@ -819,6 +848,100 @@ function Deeds.View(R)
                 secs = n.secs, stop = n.stop, fell = n.bosses, bdeaths = n.bdeaths }
         end
         V.dg[id] = d
+    end
+    return V
+end
+
+-- One instance's record as its two halves' (each of the same shape; nil for
+-- one never seen). Boss kills say exactly which half they were in. So do
+-- the runs in d.parts; the older ones only have their totals together: as
+-- many are the second's as its bosses fell, the rest are the first's, and
+-- their time is shared by how long each half takes (its fastest run at
+-- least), everything else by that time. guess: such a share is in it.
+function Deeds.Halves(id, d)
+    local DL = ns.DungeonLore
+    local parts, upper = Parts(id, d)
+    local H, met, left = { {}, {} }, { 0, 0 }, {}
+    for i, h in ipairs(H) do
+        h.name, h.first, h.last, h.bosses, h.log, h.feats = DL.BY[DL.HALVES[id][i]].name, d.first, d.last, {}, {}, {}
+        h.fast = {}
+    end
+    local function Sort(key)
+        for b, n in pairs(d[key] or {}) do
+            local h = H[DL.HalfOf(id, b) or 1]
+            h[key] = h[key] or {}
+            h[key][b] = n
+        end
+    end
+    for _, key in ipairs({ "bosses", "bwipes", "bfast", "bdeaths" }) do Sort(key) end
+    for i, h in ipairs(H) do for _, n in pairs(h.bosses) do met[i] = math.max(met[i], n) end end
+    for _, e in ipairs(d.log or {}) do
+        local log = H[DL.RunHalf(id, e.bosses)].log
+        log[#log + 1] = e
+    end
+    for _, s in ipairs(d.hist or {}) do
+        local h = H[upper[tonumber(tostring(s):match("^%d+"))] and 2 or 1]
+        h.hist = h.hist or {}
+        h.hist[#h.hist + 1] = s
+    end
+    for i, h in ipairs(H) do
+        local f = d.fast and d.fast["w" .. i]
+        if f then h.fast.all, h.best, h.bestOld = f, f.len, f.old end
+    end
+    -- the runs and figures d.parts doesn't have
+    local all = { runs = d.runs, secs = d.secs, kills = d.kills, deaths = d.deaths, gold = d.gold, goods = d.goods, wipes = d.wipes,
+        cn = d.clk and d.clk.n, csecs = d.clk and d.clk.secs, rn = d.rolls and d.rolls.n, rw = d.rolls and d.rolls.won, rs = d.rolls and d.rolls.sum }
+    for _, k in ipairs(PART) do left[k] = math.max(0, (all[k] or 0) - (parts[1][k] or 0) - (parts[2][k] or 0)) end
+    local r2 = math.min(left.runs, math.max(0, met[2] - (parts[2].runs or 0)))
+    local r1 = left.runs - r2
+    local guess = r1 > 0 and r2 > 0
+    local share = r2 > 0 and 1 or 0
+    if guess then
+        local a, b = r1 * (H[1].best or 0), r2 * (H[2].best or 0)
+        local spare = left.secs - a - b
+        if spare >= 0 then share = left.secs > 0 and (b + spare * r2 / left.runs) / left.secs or r2 / left.runs
+        else share = b / (a + b) end
+    elseif left.runs == 0 then
+        share = (parts[2].secs or 0) / math.max(1, (parts[1].secs or 0) + (parts[2].secs or 0))
+    end
+    for i, h in ipairs(H) do
+        local p = parts[i]
+        for _, k in ipairs(PART) do
+            local two = math.floor(left[k] * share + 0.5)
+            if k == "runs" then two = r2 elseif guess and (k == "cn" or k == "csecs") then two, left[k] = 0, 0 end
+            local v = (p[k] or 0) + (i == 2 and two or left[k] - two)
+            h[k] = all[k] and v or nil
+        end
+        if h.cn and h.cn > 0 then h.clk = { n = h.cn, secs = h.csecs } end
+        if h.rn then h.rolls = { n = h.rn, won = h.rw, sum = h.rs } end
+        h.cn, h.csecs, h.rn, h.rw, h.rs = nil, nil, nil, nil, nil
+        h.guess = guess or nil
+    end
+    -- a feat of one half is that half's; "Untouched" and "Clean sweep" of a
+    -- run nobody can place go to the half with more of those runs
+    for k, e in pairs(d.feats or {}) do
+        local n = { parts[1].feats[k] or 0, parts[2].feats[k] or 0 }
+        local only
+        for i = 1, 2 do for _, f in ipairs(DL.BY[DL.HALVES[id][i]].feats) do if f.key == k then only = i end end end
+        if only then n[only], n[3 - only] = e.n or 0, 0
+        else local i = r2 > r1 and 2 or 1 n[i] = n[i] + math.max(0, (e.n or 0) - n[1] - n[2]) end
+        for i = 1, 2 do if n[i] > 0 then H[i].feats[k] = { n = n[i], first = e.first, last = e.last } end end
+    end
+    -- a best that's only one number (a shared record) belongs to whichever half was seen
+    for i, h in ipairs(H) do
+        if not h.best and d.best and not next(d.fast or {}) and (H[3 - i].runs or 0) == 0 then h.best, h.bestOld = d.best, d.bestOld end
+    end
+    return (H[1].runs or 0) > 0 and H[1] or next(H[1].bosses) and H[1] or nil, ((H[2].runs or 0) > 0 or next(H[2].bosses)) and H[2] or nil
+end
+-- A view (Deeds.View) with every such instance as its halves; the view's own
+-- table changes, the record doesn't.
+function Deeds.Split(V)
+    for id, half in pairs(ns.DungeonLore and ns.DungeonLore.HALVES or {}) do
+        local d = V.dg[id]
+        if d then
+            V.dg[id], V.dg[half[1]], V.dg[half[2]] = nil, Deeds.Halves(id, d)
+            if not V.dg[half[1]] and not V.dg[half[2]] then V.dg[half[1]] = d end
+        end
     end
     return V
 end

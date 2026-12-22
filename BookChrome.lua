@@ -1250,6 +1250,10 @@ function Book.Raised(parent, kind, look)
     return r
 end
 
+-- A card in a scrolling row (Pen:List): card.rel, card.ox, card.oy as
+-- Book.Box takes them; its rect stays in the page's px at scroll 0.
+function Raised:Box(t, x0, y0, x1, y1) Book.Box(t, x0, y0, x1, y1, self.rel, self.ox, self.oy) end
+
 -- The hover flourish (A.fitting) at the corners of a lifted card.
 function Raised:Fit(on, k)
     local C, r = A.fitting, self.rect
@@ -1267,7 +1271,7 @@ function Raised:Fit(on, k)
             t:SetBlendMode("BLEND")
             local u0, v0 = (i - 1) * 2 * n / C.w, row * 2 * n / C.h
             t:SetTexCoord(u0, u0 + 2 * n / C.w, v0, v0 + 2 * n / C.h)
-            Book.Box(t, at[i][1], at[i][2], at[i][1] + n, at[i][2] + n)
+            self:Box(t, at[i][1], at[i][2], at[i][1] + n, at[i][2] + n)
             t:SetAlpha(k or 1)
         end
         t:SetShown(on and true or false)
@@ -1313,7 +1317,7 @@ function Raised:Draw(x0, y0, x1, y1, lifted, k)
             -- foot it runs on to the footer row, so a card that ends at the
             -- safe rect's foot still shows its shadow (Joe, 2026-12-16:
             -- Settings' card looked flat)
-            if R.clip then
+            if R.clip and not self.rel then      -- (a list's window cuts its own)
                 local s = Book.SAFE[(x0 + x1) / 2 < G.spine and "L" or "R"]
                 local c0, d0, c1, d1 = math.max(a0, s[1]), math.max(b0, s[2]), math.min(a1, s[3]), math.min(b1, Book.SAFE.FOOT[2])
                 if c1 - c0 < 0.01 or d1 - d0 < 0.01 then
@@ -1326,7 +1330,7 @@ function Raised:Draw(x0, y0, x1, y1, lifted, k)
             end
             if a0 then
                 t:SetTexCoord(u0, u1, v0, v1)
-                Book.Box(t, a0, b0, a1, b1)
+                self:Box(t, a0, b0, a1, b1)
                 t:Show()
                 t.cut = nil
             else
@@ -1341,14 +1345,16 @@ function Raised:Draw(x0, y0, x1, y1, lifted, k)
     -- 4 px in) or the frayed edge: test4 sampled the cover above the My
     -- Lands list (Joe, 2026-12-16: "weird text placement")
     local d = R.grain or 0
-    if d ~= 0 then
+    -- far down a list there's no page left to sample: round again from its top
+    if self.rel then d = y0 - 200 - (y0 - 200) % 380 + d end
+    if d ~= 0 and not self.rel then
         local top, foot = 100, 680
         if y0 + 1 - d < top then
             if y1 - 1 + d <= foot then d = -d else d = math.max(0, y0 + 1 - top) end
         end
     end
     Book.Parchment(self.face, x0 + 1, y0 + 1, x1 - 1, y1 - 1, d)
-    Book.Box(self.face, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
+    self:Box(self.face, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
     local style = self.kind == "sheet" and R.sheet or R.style
     if style == "warm" or style == "toned" then
         local c = style == "warm" and R.add or R.mod
@@ -1361,7 +1367,7 @@ function Raised:Draw(x0, y0, x1, y1, lifted, k)
         end
         self.tone:SetColorTexture(c[1] / 255, c[2] / 255, c[3] / 255, 1)
         self.tone:SetBlendMode(style == "warm" and "ADD" or "MOD")
-        Book.Box(self.tone, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
+        self:Box(self.tone, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
         self.tone:Show()
     else
         self.tone:Hide()
@@ -1374,7 +1380,7 @@ function Raised:Draw(x0, y0, x1, y1, lifted, k)
         local c = R.add
         self.warm:SetColorTexture(c[1] * w / 255, c[2] * w / 255, c[3] * w / 255, 1)
         self.warm:SetBlendMode("ADD")
-        Book.Box(self.warm, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
+        self:Box(self.warm, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
         self.warm:Show()
     else
         self.warm:Hide()
@@ -1386,20 +1392,20 @@ function Raised:Draw(x0, y0, x1, y1, lifted, k)
         self.sheen:SetColorTexture(1, 1, 1, 1)
         self.sheen:SetBlendMode("ADD")
         self.sheen:SetGradient("VERTICAL", CreateColor(0, 0, 0, 1), CreateColor(sh, sh * 0.8, sh * 0.5, 1))
-        Book.Box(self.sheen, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
+        self:Box(self.sheen, x0 + 1, y0 + 1, x1 - 1, y1 - 1)
         self.sheen:Show()
     else
         self.sheen:Hide()
     end
     local e = self.edge
-    Book.Box(e[1], x0 + 1, y0, x1 - 1, y0 + 1)
-    Book.Box(e[2], x0 + 1, y1 - 1, x1 - 1, y1)
-    Book.Box(e[3], x0, y0 + 1, x0 + 1, y1 - 1)
-    Book.Box(e[4], x1 - 1, y0 + 1, x1, y1 - 1)
-    Book.Box(self.lipT, x0 + 1, y0 + 1, x1 - 2, y0 + 2)
-    Book.Box(self.lipL, x0 + 1, y0 + 2, x0 + 2, y1 - 2)
-    Book.Box(self.lowB, x0 + 2, y1 - 2, x1 - 1, y1 - 1)
-    Book.Box(self.lowR, x1 - 2, y0 + 2, x1 - 1, y1 - 2)
+    self:Box(e[1], x0 + 1, y0, x1 - 1, y0 + 1)
+    self:Box(e[2], x0 + 1, y1 - 1, x1 - 1, y1)
+    self:Box(e[3], x0, y0 + 1, x0 + 1, y1 - 1)
+    self:Box(e[4], x1 - 1, y0 + 1, x1, y1 - 1)
+    self:Box(self.lipT, x0 + 1, y0 + 1, x1 - 2, y0 + 2)
+    self:Box(self.lipL, x0 + 1, y0 + 2, x0 + 2, y1 - 2)
+    self:Box(self.lowB, x0 + 2, y1 - 2, x1 - 1, y1 - 1)
+    self:Box(self.lowR, x1 - 2, y0 + 2, x1 - 1, y1 - 2)
     -- edge and fleurons follow k, so they come and go with the lift
     local a, b = R.edge, Book.RUBRIC
     for _, t in ipairs(e) do
@@ -1413,7 +1419,7 @@ function Raised:Draw(x0, y0, x1, y1, lifted, k)
     for _, t in ipairs({ self.face, self.lipT, self.lipL, self.lowB, self.lowR }) do t:Show() end
     self:Fit(k > 0.001, k)
     -- the page etching runs on under it (Etch.lua)
-    if Book.EtchMark then Book.EtchMark(self, "raised", self.rect, self.face) end
+    if Book.EtchMark and not self.rel then Book.EtchMark(self, "raised", self.rect, self.face) end
 end
 function Raised:SetShown(on)
     if not on and Book.Motion then Book.Motion.jobs[self] = nil end

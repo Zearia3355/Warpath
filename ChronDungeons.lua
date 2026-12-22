@@ -21,7 +21,7 @@ ns.OnBind(function() gdb = ns.gdb end)
 local G = {
     panel = { 96, 166, 502, 252 }, sheet = { 96, 264, 502, 640 },      -- the Record: its totals, its tables
     right = { 590, 160, 996, 640 },                                    -- the right page's table, and where the cards' tabs hang
-    cards = { x = { 596, 798 }, w = 194, top = 160, pitch = 48, gap = 8, rows = 10 },
+    cards = { x = { 594, 790 }, w = 188, h = 48, gap = 8, art = 44, head = 29, air = 7, pad = 6, win = { 578, 154, 984, 638 }, bar = 989 },
     minRuns = 2,
 }
 local DG = { G = G }
@@ -53,7 +53,8 @@ DG.LIST = {
     { id = 189, name = "Scarlet Monastery", art = "scarlet" }, { id = 129, name = "Razorfen Downs", art = "downs" },
     { id = 70, name = "Uldaman", art = "uldaman" }, { id = 209, name = "Zul'Farrak", art = "zulfarrak" },
     { id = 349, name = "Maraudon", art = "maraudon" }, { id = 109, name = "Sunken Temple", art = "sunken" },
-    { id = 230, name = "Blackrock Depths", art = "brd" }, { id = 229, name = "Blackrock Spire", art = "lbrs" },
+    { id = 230, name = "Blackrock Depths", art = "brd" }, { id = 229.1, name = "Lower Blackrock Spire", art = "lbrs" },
+    { id = 229.2, name = "Upper Blackrock Spire", art = "ubrs" },
     { id = 429, name = "Dire Maul", art = "diremaul" }, { id = 289, name = "Scholomance", art = "scholomance" },
     { id = 329, name = "Stratholme", art = "stratholme" },
 }
@@ -138,8 +139,9 @@ local function Early(id, d, r)
     end
     Won(rl.best)
     if rl.robbery and ItemID(rl.robbery.item) ~= ItemID(rl.best and rl.best.item) then Won(rl.robbery) end
+    local whole = math.floor(id)      -- (a half of Blackrock Spire: its loot is filed under the game's own ID)
     for id, e in pairs(r.loot or {}) do
-        if type(e) == "table" and not got[id] and In(e.t) and (not e.dg or e.dg == id) then
+        if type(e) == "table" and not got[id] and In(e.t) and (not e.dg or e.dg == whole) then
             local gii = (C_Item and C_Item.GetItemInfo) or GetItemInfo
             local ok, link
             if gii then ok, _, link = pcall(gii, id) end
@@ -199,7 +201,7 @@ local function Gather()
     end
     for key, r in pairs(chars) do
         if type(r) == "table" and (not mine or key == me) then
-            r = ns.Deeds.View(r)
+            r = ns.Deeds.Split(ns.Deeds.View(r))
             -- your characters together: each is in its own dungeons' Party tabs
             -- (Joe, 2026-12-22; a run writes down only who was with you)
             local shown = ns.DisplayName and ns.DisplayName(key) or key
@@ -223,13 +225,14 @@ local function Gather()
                 local secs = Secs(d)
                 o.runs, o.secs = o.runs + (d.runs or 0), o.secs + secs
                 o.entered, o.raid = true, raid or nil
+                o.guess = o.guess or d.guess
                 o.kills, o.deaths, o.gold = o.kills + (d.kills or 0), o.deaths + (d.deaths or 0), o.gold + (d.gold or 0)
                 o.goods = (o.goods or 0) + (d.goods or 0)
                 local slain = 0
                 for _, n in pairs(d.bosses or {}) do slain = slain + n end
                 o.by = o.by or {}
                 o.by[#o.by + 1] = { part = part, runs = d.runs or 0, secs = secs, bosses = slain, kills = d.kills or 0, deaths = d.deaths or 0,
-                    gold = d.gold or none, wipes = d.wipes or none, best = not raid and d.best or nil, old = d.bestOld,
+                    guess = d.guess, gold = d.gold or none, wipes = d.wipes or none, best = not raid and d.best or nil, old = d.bestOld,
                     cn = d.clk and d.clk.n, csecs = d.clk and d.clk.secs, rolls = d.rolls and d.rolls.n or none, won = d.rolls and d.rolls.won or none }
                 -- the 3.10 run clock: first fight to last boss (d.clk); older times were door to door
                 if d.clk then o.cn, o.csecs = (o.cn or 0) + (d.clk.n or 0), (o.csecs or 0) + (d.clk.secs or 0) end
@@ -329,7 +332,11 @@ local function Gather()
                 o.n, o.class, o.guild = o.n + (m.n or 0), m.class or o.class, m.guild or o.guild
                 out.mates[name] = o
             end
-            for _, k in ipairs(r.kept or {}) do out.kept[#out.kept + 1] = k end
+            for _, k in ipairs(r.kept or {}) do
+                local half = ns.DungeonLore and ns.DungeonLore.HALVES[k.dg]
+                if half then k = setmetatable({ dg = half[k.boss and ns.DungeonLore.HalfOf(k.dg, k.boss) or 1] }, { __index = k }) end
+                out.kept[#out.kept + 1] = k
+            end
         end
     end
     -- the contents: every dungeon, then any the list doesn't know
@@ -403,7 +410,18 @@ local function Short(name)
     return name:find("^The ") and name or name:match("^%S+") or name
 end
 -- "Hall of Thanes" stays; "The Shaper's Terrace" drops its article in a table.
-local function Name(o) return ((o.name or "?"):gsub("^The Shaper", "Shaper")) end
+local function Name(o)
+    local info = ns.DungeonLore and ns.DungeonLore.BY[o.id]
+    return info and info.brief or ((o.name or "?"):gsub("^The Shaper", "Shaper"))
+end
+-- "~" before a figure that's partly shared out by estimate (Deeds.Halves)
+local function Guess(o) return o.guess and "~" or "" end
+-- Why a place that was entered has no runs to show: a circle's records are
+-- totals; your own runs may be older than the ones kept whole.
+local function Untold(o, what)
+    if o.guess or state.who == "me" or state.who == "all" then return "Only the totals of these older runs were kept." end
+    return "Only " .. (what == "runs of it" and "its totals are shared, not its runs." or "their totals are shared, not their " .. what .. ".")
+end
 
 -- A run's time as every page gives it: seconds, and "~" when it's no more than
 -- a guess. A restored run within minutes of the fastest full clear is that
@@ -582,12 +600,15 @@ DG.FastTip = FastTip
 
 local function DungeonTip(o, click)
     LG.Tip(o.name or "?")
+    local info = not o.raid and ns.DungeonLore and (ns.DungeonLore.BY[o.id] or ns.DungeonLore.Adopt(nil, o.name))
+    if info then LG.Tip(info.place:gsub("^t", "T") .. (info.levels and (D .. "levels " .. info.levels:gsub("%-", " to ")) or ""), 0.8, 0.8, 0.8) end
     if not o.entered then
         LG.Tip(state.who ~= "me" and "Not yet entered on any character." or "Not yet entered on this character.", 0.8, 0.8, 0.8, true)
         return
     end
-    LG.Tip(Plural(o.runs, o.raid and "night" or "run") .. (o.secs > 0 and (D .. Dur(o.secs) .. " inside") or ""), 0.8, 0.8, 0.8)
+    LG.Tip(Plural(o.runs, o.raid and "night" or "run") .. (o.secs > 0 and (D .. Guess(o) .. Dur(o.secs) .. " inside") or ""), 0.8, 0.8, 0.8)
     if not o.raid then
+        if o.guess then LG.Tip("~: your older runs weren't kept as Lower or Upper, so their time and spoils are shared out.", 0.6, 0.6, 0.6, true) end
         if (o.cn or 0) > 0 then LG.Tip("Average run " .. Dur(o.csecs / o.cn), 0.8, 0.8, 0.8)
         elseif o.runs > 0 and o.secs > 0 then LG.Tip("Average run about " .. Dur(o.secs / o.runs), 0.8, 0.8, 0.8) end
         FastTip(o)
@@ -700,7 +721,7 @@ function DG.WhoTip(title, by, key)
         T.Title(title)
         for i, x in ipairs(list) do
             if i > 12 then T.Note("and " .. (#list - 12) .. " more") break end
-            local text = F.fmt and F.fmt(x.v, x.e) or tostring(x.v)
+            local text = (F.sum and key ~= "runs" and key ~= "bosses" and x.e.guess and "~" or "") .. (F.fmt and F.fmt(x.v, x.e) or tostring(x.v))
             if F.sum and sum > 0 and #list > 1 then
                 local pct = x.v / sum * 100
                 text = text .. D .. (pct > 0 and pct < 1 and "under 1%" or math.floor(pct + 0.5) .. "%")
@@ -751,7 +772,7 @@ local function Glance(pen, rec)
         if best and bx + Book.Measure("gari", 14, best) + 8 <= 330 - runs then pen:Text("gari", 14, FADED, best, bx, y) end
         Num(pen, e.runs, 330, y)
         pen:Gauge(344, 420, y - 9, 9, rows[1].secs > 0 and e.secs / rows[1].secs or 0)
-        Num(pen, Dur(e.secs), 488, y)
+        Num(pen, (e.o and Guess(e.o) or "") .. Dur(e.secs), 488, y)
     end
     -- the rolls
     pen:Sub("Loot rolls", x0, 408, x1)
@@ -921,24 +942,73 @@ local function HallTabs(pen)
     end)
 end
 
--- Every dungeon as a card, down the left column, then the right; the ones not
--- yet entered print faded. More of them make the cards shorter, never a second page.
+local function Lore(o)
+    local DL = ns.DungeonLore
+    return DL and (DL.BY[o.id] or DL.Adopt(nil, o.name))
+end
+-- Every dungeon as a card, under headings by level, the highest first (Joe,
+-- 2026-12-22: "you'll spend more time at max level"), two to a row in a list
+-- that scrolls; the ones not yet entered print faded. A dungeon stands under
+-- the level it starts at; one whose levels nobody knows yet comes last.
+local function Shelves(rec)
+    local shelf = {}
+    for _, o in ipairs(rec.rows) do
+        if not o.raid then
+            local info = Lore(o)
+            local lo, hi = ns.DungeonLore.Levels(info)
+            local s = lo and math.max(1, math.min(5, math.floor(lo / 10))) or 0
+            shelf[s] = shelf[s] or {}
+            table.insert(shelf[s], { o = o, lo = lo or 0, hi = hi or 0, name = info and info.card or Name(o),
+                under = (info and info.half and info.half .. (lo and D or "") or "") .. (lo and lo .. " to " .. hi or "") })
+        end
+    end
+    local rows = {}
+    for s = 5, 0, -1 do
+        local list = shelf[s]
+        if list then
+            table.sort(list, function(a, b)
+                if a.lo ~= b.lo then return a.lo > b.lo end
+                if a.hi ~= b.hi then return a.hi > b.hi end
+                return a.name < b.name
+            end)
+            rows[#rows + 1] = { head = s == 0 and "Others" or s == 5 and "Levels 50 to 60" or ("Levels %d0 to %d9"):format(s, s) }
+            for i = 1, #list, 2 do rows[#rows + 1] = { list[i], list[i + 1] } end
+        end
+    end
+    return rows
+end
 local function Cards(pen, rec)
     pen:Title("The Dungeons", rec.entered .. " of " .. rec.halls .. " entered", RCX)
-    local C, list = G.cards, {}
-    for _, o in ipairs(rec.rows) do if not o.raid then list[#list + 1] = o end end
-    local rows = math.max(C.rows, math.ceil(#list / 2))
-    local pitch = math.min(C.pitch, math.floor(C.rows * C.pitch / rows))
-    local h = pitch - C.gap
-    local s = h - 4
-    for i, o in ipairs(list) do
-        local x0, y0 = C.x[i <= rows and 1 or 2], C.top + ((i - 1) % rows) * pitch
-        P.tiles[i] = { o = o, hot = pen:Card(x0, y0, x0 + C.w, y0 + h, function() DungeonTip(o) return true end, function() DG.Open(o.id) end) }
-        Emblem(pen, o, x0 + 5, y0 + 2, s)
-        local tx = x0 + 10 + s
-        pen:Text("friz", 13, o.entered and RUBRIC or FADED, Name(o), tx, y0 + h / 2 + 5, "l", { room = x0 + C.w - 26 - tx, a = o.entered and 1 or 0.75 })
-        pen:Go(x0 + C.w - 10, y0 + h / 2 + 5, o.entered or false)
+    local C, rows = G.cards, Shelves(rec)
+    local tops, y, n = {}, 0, 0
+    for i, r in ipairs(rows) do
+        tops[i] = y
+        y = y + (r.head and C.head + (i > 1 and C.air or 0) or C.h + C.gap)
+        for k = 1, 2 do if r[k] then n = n + 1 r[k].n = n end end
     end
+    tops[#rows + 1] = y
+    local _, sheet = pen:List("cards", state.who, C.win, #rows, tops, function(p, i, _, y0)
+        local r = rows[i]
+        y0 = y0 + C.pad      -- a hovered card grows into it
+        if r.head then return p:Sub(r.head, 596, y0 + 13 + (i > 1 and C.air or 0), C.x[2] + C.w) end
+        for k = 1, 2 do
+            local e = r[k]
+            if e then
+                local o, x0 = e.o, C.x[k]
+                local x1, on = x0 + C.w, o.entered or false
+                local hot = p:Card(x0, y0, x1, y0 + C.h, function() DungeonTip(o) return true end, function() DG.Open(o.id) end)
+                for j, t in pairs(P.tiles) do if t.hot == hot then P.tiles[j] = nil end end
+                P.tiles[e.n] = { o = o, hot = hot }
+                Emblem(p, o, x0 + 3, y0 + 2, C.art)
+                local tx = x0 + C.art + 9
+                p:Text("friz", 13, on and RUBRIC or FADED, e.name, tx, y0 + 19, "l", { room = x1 - 8 - tx, a = on and 1 or 0.75 })
+                p:Text("gari", 14, FADED, e.under, tx, y0 + 35)
+                p:Go(x1 - 11, y0 + 35, on)
+            end
+        end
+    end, C.bar)
+    -- the page's etching stops at the list: cards and headings pass over its window
+    if Book.EtchMark then Book.EtchMark(sheet, "raised", { 590, C.win[2], C.win[3], C.win[4] }, sheet.frame) end
     HallTabs(pen)
 end
 
@@ -1044,5 +1114,5 @@ function DG.Frames() return P end
 local function Clock(s) s = math.floor(s + 0.5) return ("%d:%02d"):format(math.floor(s / 60), s % 60) end
 DG.U = { Dur = Dur, Day = Day, Plural = Plural, Gold = Gold, ItemName = ItemName, ClassHex = ClassHex, Times = Times,
     Clock = Clock, Short = Short, Name = Name, Time = Time, Seen = Seen, Runs = Runs, Panel = Panel, Bands = Bands, Heads = Heads, Head = Head, Sorted = Sorted, SortSig = SortSig,
-    Bad = Bad, Num = Num, Emblem = Emblem, Nothing = Nothing, NameHover = NameHover, ByMonth = ByMonth, MonthBar = MonthBar,
+    Bad = Bad, Num = Num, Emblem = Emblem, Nothing = Nothing, NameHover = NameHover, Guess = Guess, Untold = Untold, ByMonth = ByMonth, MonthBar = MonthBar,
     TIME = TIME, EPIC = EPIC, CREAM = CREAM, Mine = Mine, NotYet = NotYet }

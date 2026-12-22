@@ -227,22 +227,34 @@ local function F(place, levels, bosses, rares)
     return { place = place, levels = levels, bosses = bosses, extra = rares, forever = true, feats = {} }
 end
 DL.BYNAME = {
-    ["Hall of Thanes"] = F("Ironforge", "16", { "Faldrim Anvilmar", "Magmatus", "Plunder", "Durgen Dirgehammer" }),
-    ["Ruins of Lordaeron"] = F("Tirisfal Glades", "17-20", { "The Baron", "Witherfang", "The Abandoned", "Bjork", "Viktor the Vile",
+    ["Hall of Thanes"] = F("Ironforge", "13-20", { "Faldrim Anvilmar", "Magmatus", "Plunder", "Durgen Dirgehammer" }),
+    ["Ruins of Lordaeron"] = F("Tirisfal Glades", "15-22", { "The Baron", "Witherfang", "The Abandoned", "Bjork", "Viktor the Vile",
         "Rath'mael" }, { "Lordaeron Captain" }),
-    ["Excavation Site: Wetlands"] = F("the Wetlands", "28-31", { "Saltspine", "Shadetooth", "Relic Guardian" }),
-    ["Krol'dok Stronghold"] = F("the Riverglades", "41-45", { "Kroog", "Slavecrusher Grox", "Bossman Toof", "Twilight Commander Zarmok",
+    ["Excavation Site: Wetlands"] = F("the Wetlands", "26-33", { "Saltspine", "Shadetooth", "Relic Guardian" }),
+    ["Krol'dok Stronghold"] = F("the Riverglades", "40-47", { "Kroog", "Slavecrusher Grox", "Bossman Toof", "Twilight Commander Zarmok",
         "War Handler Ashka", "Nar'gurk", "Overlord Mugg" }),
-    ["Alcaz Prison"] = F("Dustwallow Marsh", "50-53", { "Overseer Wrex", "Tidemistress Ca'zass", "The Questioner", "Katerina the Cleaner",
+    ["Alcaz Prison"] = F("Dustwallow Marsh", "48-55", { "Overseer Wrex", "Tidemistress Ca'zass", "The Questioner", "Katerina the Cleaner",
         "Blazeroar" }),
     ["Blackmaw Hold"] = F("Azshara", "55-60", { "Impaan the Imprisoner", "Withermaw", "Bonesnout the Unbroken", "Elder Shaman Bloodmane", "Blackmaw Behemoth",
         "Unbound Spirit", "Varrox Bleakhoof" }, { "Moontouched Wanderer", "Gortek the Apprentice", "Tunnelweb Matriarch" }),
-    ["Shaper's Terrace"] = F("Un'Goro Crater", "61-62", { "Titanosaur", "Venomridge", "Thunderhoof", "Direhorn Matriarch", "Cinder",
+    ["Shaper's Terrace"] = F("Un'Goro Crater", "58-60", { "Titanosaur", "Venomridge", "Thunderhoof", "Direhorn Matriarch", "Cinder",
         "Izha'Rel and Tor'Rel", "Bolt", "Snowtalon", "Vitrix", "Nanaya" }),
-    ["The Drowned City"] = F("Stranglethorn Vale", nil, { "Zul'Alai", "Primeval Elemental", "Var'Taka", "Captain Dreadrise",
+    ["The Drowned City"] = F("Stranglethorn Vale", "35-42", { "Zul'Alai", "Primeval Elemental", "Var'Taka", "Captain Dreadrise",
         "Min'loth the Serpent" }),
 }
 for name, e in pairs(DL.BYNAME) do e.name = name end
+
+-- Levels as the game's own group finder gives them (2026-12-22: Warcraft
+-- Tavern's list of it, and the Forever Dungeon Journal's). A dungeon of wings
+-- goes from its first wing's lowest to its last one's highest.
+for id, l in pairs({ [389] = "13-18", [43] = "15-24", [36] = "17-26", [33] = "20-30", [48] = "24-32", [34] = "24-32", [2959] = "28-35",
+    [47] = "29-38", [90] = "29-38", [189] = "30-46", [129] = "37-46", [70] = "41-51", [209] = "44-54", [349] = "46-55", [109] = "50-60",
+    [230] = "52-60", [429] = "54-60", [229] = "55-60", [289] = "58-60", [329] = "58-60" }) do DL.BY[id].levels = l end
+-- The lowest and the highest of them, or nil.
+function DL.Levels(info)
+    local a, b = (info and info.levels or ""):match("^(%d+)%-?(%d*)$")
+    return tonumber(a), tonumber(b) or tonumber(a)
+end
 
 -- A dungeon's lore by ID, or by its name for one of Forever's own not yet
 -- seen under an ID (then kept under that ID).
@@ -351,6 +363,42 @@ local WING_NAMES = {
 }
 for id, wn in pairs(WING_NAMES) do if DL.BY[id] then DL.BY[id].wingNames = wn end end
 
+-- One instance the journal shows as two places (Joe, 2026-12-22: "break apart
+-- LBRS and UBRS"). The game has one ID for both, and the record, the sharing
+-- and the HUD keep to it; only the journal reads it in halves (Deeds.Split),
+-- each under an ID of its own that never leaves the client.
+DL.HALVES = { [229] = { 229.1, 229.2 } }
+do
+    local whole = DL.BY[229]
+    local function Half(i, name, brief, wing, levels, feats, extra)
+        local e = { name = name, brief = brief, card = whole.name, half = wing, place = whole.place, group = whole.group, levels = levels,
+            bosses = whole.wings[i], extra = extra, feats = {} }
+        for _, f in ipairs(whole.feats) do if feats[f.key] then e.feats[#e.feats + 1] = f end end
+        DL.BY[DL.HALVES[229][i]] = e
+    end
+    Half(1, "Lower Blackrock Spire", "Lower Spire", "Lower", "55-60", { wyrmthalak = true },
+        { "Spirestone Butcher", "Spirestone Battle Lord", "Spirestone Lord Magus", "Crystal Fang", "Bannok Grimaxe", "Ghok Bashguud" })
+    Half(2, "Upper Blackrock Spire", "Upper Spire", "Upper", "59-60", { rend = true, drakkisath = true },
+        { "Jed Runewatcher", "Gyth", "Lord Valthalak" })
+end
+-- Which half a boss is in (nil: neither), and which one a run was in: where
+-- most of its bosses fell; the Lower Spire when none did.
+function DL.HalfOf(id, boss)
+    for i, half in ipairs(DL.HALVES[id] or {}) do
+        for _, list in ipairs({ DL.BY[half].bosses, DL.BY[half].extra }) do
+            for _, b in ipairs(list) do if SameBoss(b, boss) then return i end end
+        end
+    end
+end
+function DL.RunHalf(id, bosses)
+    local n = { 0, 0 }
+    for _, b in ipairs(bosses or {}) do
+        local i = DL.HalfOf(id, b)
+        if i then n[i] = n[i] + 1 end
+    end
+    return n[2] > n[1] and 2 or 1
+end
+
 -- Resolve a raw ENCOUNTER_START/END boss name to the dungeon's canonical boss
 -- name (e.g. "Kirtonos" -> "Kirtonos the Herald"). Returns raw unchanged if no match.
 function DL.CanonicalBoss(id, dgName, raw)
@@ -432,7 +480,7 @@ end
 local OPTIONAL = {
     [48] = { "Baron Aquanis" }, [70] = { "Ironaya", "The Lost Dwarves" }, [209] = { "Gahz'rilla" },
     [109] = { "Atal'alarion", "Avatar of Hakkar", "Weaver", "Hazzas" },   -- the last two die with their mates, unreported
-    [229] = { "Urok Doomhowl", "Solakar Flamewreath" }, [289] = { "Kirtonos the Herald" },
+    [229] = { "Urok Doomhowl", "Solakar Flamewreath" }, [229.1] = { "Urok Doomhowl" }, [229.2] = { "Solakar Flamewreath" }, [289] = { "Kirtonos the Herald" },
     [429] = { "Guard Mol'dar", "Stomper Kreeg", "Guard Fengus", "Guard Slip'kik", "Captain Kromcrush" },   -- spared for tribute
 }
 -- Too big to be cleared whole: the run to this boss is the one that's timed.
@@ -510,7 +558,8 @@ DL.ALWAYS = {
 DL.GROUPS = {
     mountain = { name = "Mountain master", how = "Kill the Emperor, Wyrmthalak, Rend and Drakkisath, over any runs.",
         career = function(rec) return Ever(rec, 230, { "Emperor Dagran Thaurissan" }) and
-            Ever(rec, 229, { "Overlord Wyrmthalak", "Warchief Rend Blackhand", "General Drakkisath" }) end },
+            (Ever(rec, 229, { "Overlord Wyrmthalak", "Warchief Rend Blackhand", "General Drakkisath" }) or
+             Ever(rec, 229.1, { "Overlord Wyrmthalak" }) and Ever(rec, 229.2, { "Warchief Rend Blackhand", "General Drakkisath" })) end },
 }
 
 -- A dungeon's feats in order: its own, then the two every dungeon has.

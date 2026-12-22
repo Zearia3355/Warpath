@@ -639,7 +639,7 @@ ns.ReplayDraw.Load(H.S)
         self.assertEqual(self.lua("""(function()
             local bad = {}
             for id, d in pairs(ns.DungeonLore.BY) do
-                if not ns.ReplayPlaces.BY[id] then bad[#bad + 1] = "no place: " .. d.name end
+                if not d.half and not ns.ReplayPlaces.BY[id] then bad[#bad + 1] = "no place: " .. d.name end
             end
             for id, p in pairs(ns.ReplayPlaces.BY) do
                 for _, f in ipairs(type(p.fx) == "table" and p.fx or { p.fx or "none" }) do

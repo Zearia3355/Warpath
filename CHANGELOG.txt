@@ -1,6 +1,19 @@
 Warpath changelog
 
 =====================================================================
+3.10.6
+=====================================================================
+
+Dungeons journal
+- The dungeon list goes by level, highest first, with bigger pictures.
+  It scrolls.
+- Lower and Upper Blackrock Spire each have their own card and page.
+  Your older runs are placed by the bosses you killed; a "~" marks
+  figures that had to be shared out between the two.
+- Guild and Allies now count you and your characters too.
+- Hover a total to see who it's made of.
+
+=====================================================================
 3.10.5
 =====================================================================
 
