@@ -1419,7 +1419,7 @@ function ns.CreateGrudgeButton(hud)
         elseif action == "killer" then
             GameTooltip:AddLine("Hold a grudge against " .. short .. " (last killed you)", 1, 0.3, 0.2)
         else
-            GameTooltip:AddLine("Grudges", 1, 0.82, 0)
+            GameTooltip:AddLine("Friends & Foes", 1, 0.82, 0)
             GameTooltip:AddLine("Target a player, then click to hold a grudge.", 1, 1, 1)
         end
         GameTooltip:AddLine("Right-click: open Friends & Foes", 0.8, 0.8, 0.8)

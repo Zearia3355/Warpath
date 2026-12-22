@@ -69,7 +69,7 @@ MAP = [
     (r"^(Art/book/|Fonts/)", BOOK, "*", []),
     (r"^(ChronCamp\w*|Campaign)\.lua$", "CampaignsPage WorldPrint CampaignsRealData BookSafe", "campaigns", ["test_favorites.py"]),
     (r"^CampShare\.lua$", "CampaignsPage BookSafe", "campaigns", ["test_campshare.py"]),
-    (r"^(ChronGrudges|Grudge)\.lua$", "GrudgesPage GrudgesScales GrudgesRealData BookSafe CentreMessages", "grudges", ["test_grudges.py"]),
+    (r"^(ChronGrudges|ChronFoesList|Fights|Grudge)\.lua$", "GrudgesPage GrudgesScales GrudgesRealData BookSafe CentreMessages", "grudges", ["test_grudges.py"]),
     (r"^ChronLedgerTravels\.lua$", LEDGER + " LedgerTravels AtlasMapMode BookSafe " + MAPS, "ledger", []),   # before ChronLedger\w*
     (r"^(Ledger|LedgerCircle|LedgerLands\w*|ChronLedger\w*)\.lua$", LEDGER + " LedgerTravels BookSafe", "ledger", []),   # 3.10 LedgerLands*: the political map
     (r"^ChronWarpath\.lua$", "WarpathPage NewIn BookSafe", "warpath", []),

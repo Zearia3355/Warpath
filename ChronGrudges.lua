@@ -81,7 +81,7 @@ local G = {
     acct = { x0 = 616, x1 = 981, y = 444, lh = 26, dot = 6 },
     note = { x0 = 616, x1 = 981, lh = 22, rule = 4, rx = 640, text = 644, px = 17, quill = 24 },
     -- a fight's enemies in two columns: the mark, the name, how it stands with them
-    foes = { x = 620, col = 188, y = 463, lh = 18, name = 22, px = 14, room = 128, most = 8 },
+    foes = { x = 620, col = 188, y = 463, lh = 18, name = 22, px = 14, room = 126, most = 8 },
     shared = { y = 535, px = 17 },
     -- per kind of page: the prose's (or note's) first baseline and its lines, the log's heading, its frame's top
     -- (the printed frame is at least its 9-slice's 80 px and ends by 654, inside the page's safe foot)
@@ -507,7 +507,7 @@ local function BuildLeft(L)
 
     -- the footer row's buttons (Book.Footer): each under the page it acts on
     P.inscribe = P.foot:Button("Mark a name...", function() if Live() then StaticPopup_Show("WARPATH_GRUDGE_NAME") end end, "left",
-        function(self) Tip.Control(self, "ANCHOR_TOP", "Mark a name", "Someone to look out for, on either side. You're told when you see them, or when they join your group.") end)
+        function(self) Tip.Control(self, "ANCHOR_TOP", "Mark a name", "Hold a grudge against someone, on either side. You're told when you see them, or when they join your group.") end)
     P.add = P.foot:Button("Add an ally...", function() if ns.Allies then ns.Allies.AskName() end end, "left")
     local tips = {}
     for i = FL.GUILD, FL.ALL do
@@ -1349,7 +1349,7 @@ end
 -- Right page: the log
 ---------------------------------------------------------------------------
 
-local VERB = { g = { "Inscribed ", "" }, a = { "", " added automatically" }, s = { "", " sighted" },
+local VERB = { g = { "Marked ", "" }, a = { "", " marked for killing you" }, s = { "", " sighted" },
     k = { "", "" }, d = { "Fell to ", "" }, p = { "", " joined you" }, ["k?"] = { "Slew someone unseen", "" }, ["d?"] = { "Fell to someone unseen", "" },
     side = { "Fought beside ", "" }, mg = { "Mug to ", "" }, mr = { "Mug from ", "" }, dg = { "", "" }, fr = { "", "" } }
 Page.VERB = VERB
