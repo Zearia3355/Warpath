@@ -2,12 +2,11 @@
 
 Only what is open: work in progress, investigations, and checks waiting on Joe. Delete an item when it closes. What shipped is in `CHANGELOG.txt`.
 
-**Released: 3.10.4** (2026-12-21, tag on `91790e8`, uploaded to CurseForge).
+**Released: 3.10.5** (2026-12-22, tag on `47ea37b`, uploaded to CurseForge).
 
 ## In progress
 
 ### Replays, for the next release
-- Battleground replays: the camera sways a bit too much (Joe, 2026-12-22, on 3.10.5-test22).
 - Krol'dok Stronghold, Blackmaw Hold, Shaper's Terrace and the Drowned City could play over their paintings, which the game can draw. They keep the card for now, as does Alcaz Prison, which has none.
 - The approved motion previews are `tools/out/design/replay/*.html`, on Joe's PC only.
 
@@ -22,6 +21,10 @@ Joe, 2026-11-24: find the cause before designing a fix.
 ## To check in game
 
 When they come up in normal play; none blocks a release.
+
+**3.10.6**
+- Battleground replays: is the camera calm enough in play (the look is approved from a preview)?
+- The dungeon list by level (test2): does it scroll smoothly by wheel and bar, does a hovered card grow cleanly, and do all the names fit? After the next Blackrock Spire run: it's on the right page, Lower or Upper, without a "~" of its own.
 
 **3.10.5**
 - The dungeons and raids journal on Lethality: does all the text fit, do the lists scroll by wheel and bar, and do the new plates and emblems load after a /reload (a full restart if they're blank)? And a dungeon's chart: are its lines smooth now (test18; a new picture, so restart the game if they're missing), does the strip look and feel draggable, with the resize cursor on its handles, and does the wheel zoom?

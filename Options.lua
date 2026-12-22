@@ -302,6 +302,8 @@ local NEW_IN = {
     "Lower and Upper Blackrock Spire each have their own page.",
     "Guild and Allies count you and your characters too.",
     "Hover a total to see who it's made of.",
+    "## Replays",
+    "Battleground replays: a calmer camera, with every base in view.",
   } },
 }
 

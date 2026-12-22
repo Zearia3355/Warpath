@@ -13,6 +13,13 @@ Dungeons journal
 - Guild and Allies now count you and your characters too.
 - Hover a total to see who it's made of.
 
+Replays
+- A calmer camera in battleground replays. It leans slowly towards the
+  next flag instead of swinging from one to the next, and every base
+  stays in view.
+
+Your saved data: nothing is changed or removed.
+
 =====================================================================
 3.10.5
 =====================================================================
