@@ -27,8 +27,6 @@ When they come up in normal play; none blocks a release.
 
 **3.10.6**
 - The tooltips (test10), all but the Grudges tab: are they solid enough to read over a page? Does the emblem sit beside the name and do the bars line up, in game's fonts? Is any of them too long, or in the way?
-- The cover (test7; `/warpath cover` replays it): does the board stand up in perspective, its far edge taller, with no thin lines between its strips? Flat means the client lacks `SetVertexOffset`.
-- A campaign's Replay (test7): does the page's map land squarely on the map window, with nothing dark left over the replay? Then leave by Close, Escape and the map key: the book is back on the same page each time.
 - The dungeon list by level (test3): does it scroll smoothly by wheel and bar, does a hovered card grow cleanly, and do all the names fit? After the next Blackrock Spire run: it's on the right page, Lower or Upper, without a "~" of its own.
 
 **3.10.5**
