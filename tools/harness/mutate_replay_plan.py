@@ -11,16 +11,16 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 MUTANTS = [
-    ("fights aren't held", "local held = e.deed and Hold1(e) or HOLD[e.kind] * brisk", "local held = e.deed and Hold1(e) or 0"),
+    ("fights aren't held", "held = (b and b.hold or HOLD[e.kind] or 0) * scale", "held = 0"),
     ("many fights drag", "min(1, 14 / max(1, #ev)) ^ 0.6", "1"),
     ("waiting isn't skipped", "elseif h.gap > 240 and not CITY[b.z] then", "elseif false then"),
     ("towers are unknown", "{ zeppelin = TOWERS, boat = DOCKS }", "{ boat = DOCKS }"),
     ("casts are ignored", "local spell = Cast(trips, A[3], B[3])", "local spell = nil"),
     ("no graveyard flight", 'elseif b.k == "g" and Dist(A, B) > 80 then', "elseif false then"),
-    ("the camera isn't smoothed", "X, Y = Blur(X, 0.7, cuts), Blur(Y, 0.7, cuts)", ""),
+    ("the camera isn't smoothed", "X, Y = Blur(X, 0.65, cuts), Blur(Y, 0.65, cuts)", ""),
     ("a teleport isn't a cut", "for _, j in ipairs(jumps) do if u >= j then c = c + 1 end end", ""),
-    ("a stay leaves the zone", "local stay = S.stay and Plan.Rect(S.stay)\n    local at, lk", "local stay = nil\n    local at, lk"),
-    ("fights are no closer", "* 1.7 + 1150", "* 1.7 + 6000"),
+    ("a stay leaves the zone", "local stay = S.stay and Plan.Rect(S.stay)\n    local pockets", "local stay = nil\n    local pockets"),
+    ("fights are no closer", "if highStakes then tightW = tightW * 0.89 end", "tightW = tightW + 5000"),
     ("names don't move up", "for i, o in ipairs(list) do if o == v then table.remove(list, i) break end end", "goto_ = nil"),
 ]
 

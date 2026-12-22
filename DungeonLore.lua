@@ -256,10 +256,11 @@ end
 
 -- Names by instance ID, for the ones the contents list doesn't hold: a shared
 -- record (DgShare.lua) carries only the ID. IDs from Joe's own runs and the
--- raid mods; Krol'dok, Hall of Thanes and the Drowned City aren't known yet.
+-- raid mods, the Hall of Thanes' from the client's own map list; Krol'dok and
+-- the Drowned City aren't known yet.
 local NAMES = {
     [2974] = "Blackmaw Hold", [2994] = "Alcaz Prison", [2998] = "Excavation Site: Wetlands",
-    [2999] = "Ruins of Lordaeron", [3001] = "The Shaper's Terrace",
+    [2999] = "Ruins of Lordaeron", [3065] = "Hall of Thanes", [3001] = "The Shaper's Terrace",
     [2981] = "Hyjal Summit", [3052] = "The Barrow Deeps", [249] = "Onyxia's Lair", [409] = "Molten Core",
     [469] = "Blackwing Lair", [309] = "Zul'Gurub", [509] = "Ruins of Ahn'Qiraj", [531] = "Ahn'Qiraj Temple",
     [533] = "Naxxramas",

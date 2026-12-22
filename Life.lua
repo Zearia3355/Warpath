@@ -781,6 +781,7 @@ local function UnpackRun(s)
     return r
 end
 Life.UnpackRun = UnpackRun
+function Life.Runs() return L and Life.Count(L.runs) or 0 end
 function Life.Run(i) return L and UnpackRun(Line(L.runs, i)) end
 
 -- Near rolls: lost a Need roll by two or less, or won one by two or less.

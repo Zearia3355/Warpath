@@ -106,6 +106,26 @@ Guildmates' dungeon records
 - Records are asked for again after a run, not only at login.
 - Dungeons and raids you've never entered show their name, not "?".
 
+Replays
+- Dungeon and raid runs play on the dungeon's own map. It opens on a
+  painting of the place, your group runs from boss to boss in the order
+  you killed them, and it ends on what you cleared.
+- Each boss shows how long the fight took, what dropped and who won it.
+  Wipes, deaths, level-ups and records show where they happened. Older
+  runs show how far into the run each boss fell.
+- Every classic dungeon and raid, City of Dalaran, Hall of Thanes, Ruins
+  of Lordaeron and Excavation Site: Wetlands. Hyjal Summit and the Barrow
+  Deeps play over their painting. The rest of Forever's own dungeons
+  keep the card with the list of bosses.
+- Running one dungeon again and again is one stop: the first run plays in
+  full, each one after it goes quicker, and the loot is summed up at the
+  end. Wipes, epics, level-ups and your fastest clear still slow it down.
+- Replays play at 2x speed from now on, which was the most natural one.
+  Yours is set to it once; change it on the bar and your choice stays.
+- Fights build up the same way whoever wins, and the timeline doesn't
+  give the result away.
+- The longer your streak, the hotter your trail: crimson, orange, gold.
+
 Arathi Basin overlay
 - Calls no longer need a button. Click a base's row to post "Inc" to
   your team, right-click it to post "Help". Hover a row to see both.
@@ -133,6 +153,7 @@ Arathi Basin stats fixes
 Favorite campaigns
 - New: a ribbon at the top of each of your campaigns. Click it to make
   that campaign a favorite, click again to take it off.
+- Or press "Save to favorites" at the end of its replay.
 - A Favorites tab under the book lists them, with Replay and Read it.
 - Favorites are kept until you take them off, with everything their
   page and replay show. Of the others, Warpath keeps your last 30.

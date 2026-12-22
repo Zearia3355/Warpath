@@ -732,7 +732,7 @@ local function OnKill(full, short, class)
         if foes > 0 then m.odds = { foes, friends } end
         k.entry = ns.CampaignKill({ n = short, f = full, c = class, z = mapID, x = m[1], y = m[2],
             t = m[3], tag = tag, st = session.streak, grudge = k.grudge, lv = info.lv, ra = info.ra, gu = info.gu,
-            mk = m.mk, ft = k.feat })
+            mk = m.mk, ft = k.feat, my = m.my, odds = m.odds, av = k.avenged, hp = m.hp, pl = m.pl })
     end
     -- a guildmate who also got credit may have said it already (3.8.3);
     -- your own chat line waits for anyone else with credit (3.8.4)
@@ -900,7 +900,8 @@ local function OnDeath()
             end
         end
         ns.CampaignDeath({ n = killer and killer.short, c = killer and killer.class, f = killer and killer.full,
-            lv = ki.lv, ra = ki.ra, gu = ki.gu, z = mapID, x = m and m[1], y = m and m[2], t = time() }, streak)
+            lv = ki.lv, ra = ki.ra, gu = ki.gu, my = m and m.my, pl = m and m.pl,
+            z = mapID, x = m and m[1], y = m and m[2], t = time() }, streak)
         -- 3.9.0: and everyone else who was on you (Joe: killed by two, offered one)
         if killer then ns.Grudge.OnDeath(killer.full, killer.class, mapID, streak, Foes.Assailants(killer)) end
         local fields = Feats.DeathFields(killer and killer.full, streak)

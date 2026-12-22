@@ -348,7 +348,8 @@ function Path.Other(m, mapID)
     local c = db and db.campaign
     if not c or not m then return end
     c.other = c.other or {}
-    c.other[#c.other + 1] = { t = m[3], z = mapID, x = m[1], y = m[2], how = m.how, cause = m.cause }
+    c.other[#c.other + 1] = { t = m[3], z = mapID, x = m[1], y = m[2], how = m.how, cause = m.cause,
+        clv = m.clv, ccl = m.ccl, ct = m.ct, pl = m.pl }
     if #c.other > Path.OTHER then table.remove(c.other, 1) end
 end
 

@@ -139,6 +139,53 @@ class Playing(Base):
         self.assertFalse(self.w.eval("ns.replay.active"))
         self.assertEqual(self.w.H.mapShown, STV, "the real map is set to the last zone")
 
+    SAVE = "ns.ReplayHud.V.save"
+
+    def to_the_end_of(self, c):
+        """Play a campaign's own replay to its end card. c: Lua for the campaign."""
+        self.w.H.mapShown = EK
+        self.w.run(f"""local src, c = {ROAD}, {c}
+            ns.Replay.Play({{ src = src, S = ns.ReplayPlan.Build(src), c = c }})""")
+        ready(self.w)
+        self.w.run("ns.Replay.Seek(ns.Replay.S.len) WarpathReplay.__scripts.OnUpdate(WarpathReplay, 0)")
+
+    def saving(self):
+        return bool(self.w.eval(f"{self.SAVE} ~= nil and {self.SAVE}:IsShown()"))
+
+    def test_the_end_card_saves_your_campaign_to_your_favorites(self):
+        ev = self.w.eval
+        self.w.run("ns.db.campaigns = { { id = 1, start = 10, stop = 20, kills = 1, zones = {} } } ns.Campaign.Save()")
+        self.to_the_end_of("ns.Campaign.List()[1]")
+        self.assertTrue(self.saving())
+        # it waits while the mouse is on the button, then closes as before
+        self.w.run(f"{self.SAVE}:GetScript('OnEnter')({self.SAVE})")
+        tick(self.w, 15)
+        self.assertTrue(ev("ns.Replay.active"), "the end card stays under the mouse")
+        self.w.run(f"{self.SAVE}:GetScript('OnClick')({self.SAVE})")
+        tick(self.w, 0.5)
+        self.assertTrue(ev("ns.Replay.camp.fav ~= nil"))
+        self.assertEqual(ev("#ns.Campaign.Favorites()"), 1)
+        self.assertFalse(self.saving(), "the button gives way to words")
+        self.assertTrue(ev("ns.Replay.active"), "a click on it doesn't play the replay again or close it")
+        tick(self.w, 10)
+        self.assertFalse(ev("ns.Replay.active"), "and it still ends by itself")
+        # one of them already: no button
+        self.to_the_end_of("ns.Campaign.Favorites()[1]")
+        self.assertFalse(self.saving())
+        self.assertIsNone(self.w.H.errors)
+
+    def test_only_your_own_campaign_can_be_saved_and_only_at_the_end(self):
+        self.to_the_end_of("{ start = 1, stop = 2, zones = {} }")       # a friend's
+        self.assertFalse(self.saving())
+        self.to_the_end_of("nil")                                       # the last hours
+        self.assertFalse(self.saving())
+        self.to_the_end_of("ns.db.campaign")
+        self.assertTrue(self.saving())
+        self.w.run("ns.Replay.Seek(0) WarpathReplay.__scripts.OnUpdate(WarpathReplay, 0)")
+        self.assertFalse(self.saving(), "not while it plays")
+        self.w.run("ns.Replay.Seek(ns.Replay.S.len) WarpathReplay.__scripts.OnUpdate(WarpathReplay, 0) ns.Replay.Stop()")
+        self.assertFalse(self.saving())
+
     def test_a_kill_and_a_named_death_with_class_colours_play_through(self):
         # test13 next build: ClassHex kept only GameColor's first value, so the
         # first kill a replay showed (and a death to a named foe) raised a Lua error
@@ -246,11 +293,41 @@ class Moments(Base):
         start(self.w, NIGHT)
         ready(self.w)
         self.w.run("ns.Replay.Seek(0) ns.Replay.Jump(1)")
-        self.assertAlmostEqual(float(self.w.eval("ns.Replay.u")), self.ev(1) - 1.2, places=3)
+        self.assertAlmostEqual(float(self.w.eval("ns.Replay.u")), self.ev(1) - 2.4, places=3)
         self.w.run("ns.Replay.Jump(1)")
-        self.assertAlmostEqual(float(self.w.eval("ns.Replay.u")), self.ev(2) - 1.2, places=3)
+        self.assertAlmostEqual(float(self.w.eval("ns.Replay.u")), self.ev(2) - 2.4, places=3)
         self.w.run("ns.Replay.Jump(-1)")
-        self.assertAlmostEqual(float(self.w.eval("ns.Replay.u")), self.ev(1) - 1.2, places=3)
+        self.assertAlmostEqual(float(self.w.eval("ns.Replay.u")), self.ev(1) - 2.4, places=3)
+
+    def test_spoiler_free_timeline_reveals_ticks_only_when_passed(self):
+        start(self.w, NIGHT)
+        ready(self.w)
+        self.w.run("ns.Replay.Seek(0) WarpathReplay.__scripts.OnUpdate(WarpathReplay, 0)")
+        self.assertEqual(self.w.eval("ns.Replay.bar.evTicks[1].revealed"), False)
+        self.w.run(f"ns.Replay.Seek({self.ev(1) + 0.1}) WarpathReplay.__scripts.OnUpdate(WarpathReplay, 0)")
+        self.assertEqual(self.w.eval("ns.Replay.bar.evTicks[1].revealed"), True)
+        self.assertEqual(self.w.eval("ns.Replay.bar.evTicks[2].revealed"), False)
+
+    def test_unified_pve_comedic_banner_and_on_map_crit_pops(self):
+        self.w.run("""
+            local src = { title = 'Test', day = '20 December', trips = {}, deeds = {}, inside = {},
+                strokes = { { z = 1434, p = { { 0.30, 0.30, 0 }, { 0.40, 0.35, 300 }, { 0.50, 0.40, 600 } } } },
+                events = {
+                    { kind = 'fall', how = 'beast', cause = "Mosh'Ogg Brute", clv = 36, pl = 'Mizjah Ruins', z = 1434, x = 0.35, y = 0.32, t = 150 },
+                    { kind = 'kill', n = 'Duecemix', key = 'Duecemix-X', c = 'HUNTER', lv = 39, my = 36, mk = 2, tag = 'grudge', z = 1434, x = 0.45, y = 0.37, t = 450 },
+                } }
+            ns.Replay.Play({ src = src, S = ns.ReplayPlan.Build(src) })
+        """)
+        ready(self.w)
+        self.w.run("ns.Replay.Seek(ns.Replay.S.ev[1].u + 0.35) WarpathReplay.__scripts.OnUpdate(WarpathReplay, 0)")
+        words1 = self.w.run("local o = {} for i = 1, ns.ReplayHud.V.words.last do o[#o + 1] = ns.ReplayHud.V.words.list[i].fs:GetText() or '' end return table.concat(o, '|')")
+        self.assertIn("OUTSMARTED BY AN OGRE", words1)
+        self.assertIn("NOT A PLAYER!", words1)
+        self.w.run("ns.Replay.Seek(ns.Replay.S.ev[2].u + 0.35) WarpathReplay.__scripts.OnUpdate(WarpathReplay, 0)")
+        words2 = self.w.run("local o = {} for i = 1, ns.ReplayHud.V.words.last do o[#o + 1] = ns.ReplayHud.V.words.list[i].fs:GetText() or '' end return table.concat(o, '|')")
+        self.assertIn("DUECEMIX FALLS", words2)
+        self.assertIn("DOUBLE KILL!", words2)
+        self.assertIn("GRUDGE SETTLED!", words2)
 
     def test_follow_and_stay_keep_the_moment(self):
         start(self.w, ROAD)
@@ -279,15 +356,18 @@ class Sound(Base):
         ready(self.w)
         self.w.H.kits = None
         self.play_to(self.ev(1) + 0.1)
-        self.assertEqual(kits(self.w), [(46, 0.5), (956, 0.25)])
+        # Quiet pre-impact tension rumble (0.12 share * 0.5 = 0.06) precedes the first fight after quiet travel
+        self.assertEqual(kits(self.w), [(3090, 0.06), (46, 0.5), (956, 0.25)])
 
     def test_grim_and_few_a_streak_thunders_a_death_tolls(self):
         start(self.w, NIGHT)
         ready(self.w)
         self.w.H.kits = None
         self.play_to(self.ev(4) + 0.1)
+        # 1 quiet tension rumble before fight 1 (9s anti-spam gate suppresses it on rapid follow-ups)
+        # + 3 kills (3rd thunders) + 1 death toll
         got = sorted(k for k, _ in kits(self.w))
-        self.assertEqual(got, sorted([46, 956, 46, 956, 46, 956, 3090, 956, 6595]))
+        self.assertEqual(got, sorted([3090, 46, 956, 46, 956, 46, 956, 3090, 956, 6595]))
 
     def test_silence_when_jumping_or_turned_off(self):
         start(self.w, NIGHT)
@@ -355,6 +435,21 @@ def campaign(w, start_t, strokes, kills=()):
     w.run(f"""local c = {{ start = {start_t}, stop = {start_t + 4000}, kl = {{ {kl} }}, dl = {{}}, path = {{ v = ns.Path.VERSION }} }}
         {chr(10).join(parts)}
         table.insert(ns.db.campaigns, 1, c)""")
+
+
+class Speed(unittest.TestCase):
+    """2x is the ordinary speed from 3.10.5 on, set for everyone once (Joe, 2026-12-22)."""
+
+    def speed(self, replay):
+        w = Wow()
+        w.run('WarpathGlobal = { installed = "3.9.0", seenVersion = "3.9.0", cfg = { replay = %s } }' % replay)
+        w.login()
+        return w.eval("ns.cfg.replay.speed"), w.eval("ns.cfg.replay.vol")
+
+    def test_everyone_starts_at_2x_once_and_a_later_choice_stays(self):
+        self.assertEqual(self.speed("nil"), (2, 60))
+        self.assertEqual(self.speed("{ speed = 1, vol = 25 }"), (2, 25), "their volume isn't touched")
+        self.assertEqual(self.speed("{ speed = 0.5, set2x = true, vol = 25 }"), (0.5, 25))
 
 
 class Button(Base):
