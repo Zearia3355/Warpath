@@ -560,9 +560,10 @@ local function DrawFloor(c, p, v, vis, SH, alpha, fx)
                 if under then ny = y + up end
                 local size = k.last and 34 or 25
                 local half = H.Width(k.up, size) / 2 + 12
-                local nx = Clamp(x, half, W - half)
+                local left = ny < 195 and 216 or 0 -- clear of the running count
+                local nx = Clamp(x, left + half, W - half)
                 Say(c, k.up, nx, ny, size, k.last and LAST or GOLD, al,
-                    min(Crit(a, fx), min(nx, W - nx) / half)) -- never past the edge as it lands
+                    min(Crit(a, fx), min(nx - left, W - nx) / half)) -- never past the edge as it lands
                 Drops(c, k, x, y, a, al, fx, y + 185 > SH - 46, under)
             end
         end
