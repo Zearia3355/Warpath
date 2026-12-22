@@ -724,6 +724,59 @@ ns.ReplayDraw.Load(H.S)
             else:
                 apart = self.lua(far)
 
+    WAY = """table.insert(H.src2.strokes, { z = 1429, k = "%s", p = { { 0.10, 0.40, H.T + 1230 },
+        { 0.90, 0.40, H.T + 1260 }, { 0.12, 0.40, H.T + 1290 } } })"""
+
+    def test_a_hearth_between_runs_is_shown_and_the_next_still_goes_quicker(self):
+        j, g = "Jandice Barov", "Darkmaster Gandling"
+        runs = [(289, "Scholomance", 1000, [j, g]), (289, "Scholomance", 1500, [j, g])]
+        self.visits(*runs)
+        self.w.run(self.WAY % "g")
+        self.assertEqual(self.joined(), "289:4:2", "a ghost's run back is no errand")
+        self.visits(*runs)
+        self.w.run(self.WAY % "r")
+        n = self.lua("#H.src2.strokes")
+        self.assertEqual(self.joined(), "289:2:1 289:2:1")
+        self.assertEqual(self.lua("#H.src2.strokes"), n, "the way there and back is walked on the map")
+        self.w.run("""H.S, H.two = ns.ReplayPlan.Build(H.src2), {}
+            for _, e in ipairs(H.S.deeds) do if e.kind == 'run' then H.two[#H.two + 1] = e end end H.e = H.two[2]""")
+        self.ready()
+        self.assertLess(self.lua("H.two[2].trip.L"), 0.7 * self.lua("H.two[1].trip.L"))
+        self.assertIn("RUN 2", self.frame(self.lua("H.e.trip.way.intro") + 0.2)[0])
+        self.assertIn("run 2", self.lua("H.e.trip.sum"))
+
+    def test_the_same_night_going_on_after_an_errand_isnt_hurried(self):
+        self.visits((409, "Molten Core", 1000, ["Lucifron"]), (409, "Molten Core", 1500, ["Magmadar"]))
+        self.w.run(self.WAY % "r")
+        self.assertEqual(self.joined(), "409:2:1", "a raid's night is one stop, as on the campaign's page")
+        self.visits((289, "Scholomance", 1000, ["Jandice Barov"]), (289, "Scholomance", 1500, ["Rattlegore"]))
+        self.w.run(self.WAY % "r")
+        self.joined()
+        self.w.run("H.S = ns.ReplayPlan.Build(H.src2) for _, e in ipairs(H.S.deeds) do if e.kind == 'run' then H.e = e end end")
+        self.assertIsNone(self.lua("H.e.trip.run"))
+        self.assertGreater(self.lua("H.e.trip.kills[1].hold"), 0.6)
+
+    def test_a_raids_boss_gets_a_longer_pause_and_its_accolades(self):
+        self.build(289, "Scholomance", ["Jandice Barov"])
+        dungeon = self.lua("H.e.trip.kills[1].hold")
+        self.visits((409, "Molten Core", 1000, ["Lucifron", "Magmadar", "Gehennas", "Garr"]))
+        self.w.run("""local r = H.src2.deeds[1]
+            for i = 1, 11 do r.who[i] = "MAGE" end
+            r.log = { raid = true, drops = {
+                { item = "|cnIQ4:|Hitem:1::|h[A]|h|r", boss = "Magmadar", q = 4, winner = "Bob", wkind = "need", wroll = 3 },
+                { item = "|cnIQ4:|Hitem:2::|h[B]|h|r", boss = "Garr", q = 4, me = true, wkind = "need", wroll = 60 } },
+              known = { Lucifron = { first = r.bosses[1].t, dur = 100, wipes = 0 }, Magmadar = { first = r.bosses[2].t, dur = 90, wipes = 2 },
+                Gehennas = { first = 5, dur = 200 }, Garr = { first = r.bosses[4].t, dur = 80, wipes = 0 } } }""")
+        self.joined()
+        self.w.run("H.S = ns.ReplayPlan.Build(H.src2) for _, e in ipairs(H.S.deeds) do if e.kind == 'run' then H.e = e end end")
+        says = self.lua("""(function() local o = {} for _, k in ipairs(H.e.trip.kills) do local s = {}
+            for _, x in ipairs(k.says or {}) do s[#s + 1] = x[1] end o[#o + 1] = table.concat(s, "/") end return table.concat(o, "|") end)()""")
+        self.assertEqual(says, "FIRST KILL, FIRST TRY|FIRST KILL/DOWN ON TRY 3/WON WITH A 3|LONGEST FIGHT SO FAR"
+                               "|FIRST KILL, FIRST TRY/AN EPIC FOR YOU")
+        self.assertGreater(self.lua("H.e.trip.kills[1].hold"), 1.8 * dungeon)
+        self.assertEqual(self.lua("H.e.trip.pops[1].text"), "12 STRONG")
+        self.assertEqual(self.lua("H.e.trip.kills[1].when"), "1:40", "the fight, not how far in")
+
     def test_a_raids_visits_are_one_night_and_a_fight_between_parts_them(self):
         self.visits((409, "Molten Core", 1000, ["Lucifron"]), (409, "Molten Core", 1500, ["Magmadar"]))
         self.assertEqual(self.joined(), "409:2:1", "no boss again: the same night going on")

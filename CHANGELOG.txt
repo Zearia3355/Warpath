@@ -117,9 +117,12 @@ Replays
   of Lordaeron and Excavation Site: Wetlands. Hyjal Summit and the Barrow
   Deeps play over their painting. The rest of Forever's own dungeons
   keep the card with the list of bosses.
-- Running one dungeon again and again is one stop: the first run plays in
-  full, each one after it goes quicker, and the loot is summed up at the
-  end. Wipes, epics, level-ups and your fastest clear still slow it down.
+- Running one dungeon again and again: the first run plays in full, each
+  one after it goes quicker, and the loot is summed up at the end. Wipes,
+  epics, level-ups and your fastest clear still slow it down. A hearth or
+  a repair in between is shown as it was.
+- Raid bosses get a longer pause and their accolades: first kills, tries,
+  the longest fight, epics and lucky rolls.
 - Replays play at 2x speed from now on, which was the most natural one.
   Yours is set to it once; change it on the bar and your choice stays.
 - Fights build up the same way whoever wins, and the timeline doesn't

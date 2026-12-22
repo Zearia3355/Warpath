@@ -280,6 +280,7 @@ local NEW_IN = {
     "Dungeons and raids play on their own maps, boss by boss.",
     "Kill times, wipes, loot and levels show where they happened.",
     "The same dungeon again and again goes quicker each run.",
+    "Raid bosses get longer pauses, and their accolades.",
     "Fights build up without giving away who wins.",
     "A streak heats your trail from crimson to gold.",
     "## Favorite campaigns",
