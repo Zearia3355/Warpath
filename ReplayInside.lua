@@ -405,7 +405,9 @@ function I.Log(dg, t)
         for _, b in ipairs(r.bosses or {}) do if DL and DL.IsEnd and DL.IsEnd(dg, d.name, b) then return (r.len or 0) > 0 end end
     end
     local best, before = {}, 0
-    for _, r in ipairs(d and d.log or {}) do
+    -- in time order; a favorite campaign's runs are kept past the dungeon's last 10
+    local runs = d and ns.Deeds.RunLog(dg) or {}
+    for _, r in ipairs(runs) do
         if r.t == t then
             local who = {}
             for _, m in ipairs(r.party or {}) do
@@ -416,7 +418,7 @@ function I.Log(dg, t)
             local log = { drops = r.drops, pulls = Pulls(r), best = best, died = {} }
             for _, l in ipairs(log.pulls) do l.name = DL and DL.CanonicalBoss and DL.CanonicalBoss(dg, d.name, l.name) or l.name end
             log.fastest = Clear(r) and not d.raid and before > 0
-            for _, x in ipairs(log.fastest and d.log or {}) do
+            for _, x in ipairs(log.fastest and runs or {}) do
                 if x.t < t and Clear(x) and x.len <= r.len then log.fastest = false end
             end
             local Life = ns.Life

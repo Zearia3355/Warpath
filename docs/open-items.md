@@ -7,7 +7,7 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 ## In progress
 
 ### Replay pacing and combat presentation
-Branch `replay-dungeons` (it holds `replay-pacing`). In Joe's game as 3.10.5-test9 since 2026-12-21, not in `main`, not playtested yet. The look is in `docs/visual-language.md`, 10b.
+Branch `replay-dungeons` (it holds `replay-pacing`). In Joe's game since 3.10.5-test9 (2026-12-21), now as test10 with favorite campaigns, not in `main`, not playtested yet. The look is in `docs/visual-language.md`, 10b.
 - Left: Joe watches it on his real campaigns.
 - Joe decides whether it ships as 3.10.5 or waits for 3.11.
 - Dungeon runs play on the dungeon's own maps ("Into the Map"). Joe settled the look on 2026-12-22; all 19 classic dungeons, City of Dalaran, Hall of Thanes, Ruins of Lordaeron, Excavation Site: Wetlands and the seven classic raids are in. Hyjal Summit and the Barrow Deeps play over their painting (check that the Barrow Deeps opens on the right one), and repeats go quicker each time. Left: the same for Krol'dok Stronghold, Blackmaw Hold, Shaper's Terrace and the Drowned City, whose paintings the game can draw (they keep the card, as does Alcaz Prison, which has none); a look in game at the faces drawn from models, the top-down floors, and wipes and fight lengths from a real run (none saved yet with its pulls); then battlegrounds.
@@ -29,6 +29,7 @@ In a test build. Not released.
 When they come up in normal play; none blocks a release.
 
 **3.10.5**
+- Bookmark a campaign with the ribbon at the top of its page: does it drop smoothly, and is it clear before the first click that it can be clicked? Then the Favorites tab: Replay, Read it, Remove.
 - First login of each character with the Dungeon Journal on: one chat line with how many runs were added (57 for Lethality, 14 for Derelect), Dec 17's Scholomance among them, and no mugs or firsts for them.
 - A raid night with a break of over 30 minutes: one night on its page, with everyone in the hover's count.
 - Leave a dungeon with a boss down and no end boss: the run is in the Dungeons tab straight away.

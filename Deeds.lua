@@ -332,12 +332,50 @@ local function Add(field, n, mapID)
     if p and p[field] then p[field] = p[field] + n end
 end
 
+-- A favorite campaign keeps its deeds: the list is cut from its oldest deed
+-- that no favorite owns.
+local function Favored(t) return ns.Campaign and ns.Campaign.FavoriteAt(t) end
+local function TrimDeeds(list)
+    local i = 1
+    while #list > DEEDS_KEEP and i <= #list do
+        if Favored(list[i].t) then i = i + 1 else table.remove(list, i) end
+    end
+end
+-- How far back the list is whole: before this, only favorites' deeds are left.
+local function DeedsSince()
+    if #db.deeds < DEEDS_KEEP then return nil end
+    for _, d in ipairs(db.deeds) do if not Favored(d.t) then return d.t end end
+end
+
+-- A run leaving its dungeon's log goes with the favorite campaign it was in,
+-- if there is one (c.runlog), so that campaign's replay keeps its details.
+local function LetGo(id, e)
+    local c = Favored(e.t)
+    if not c then return end
+    c.runlog = c.runlog or {}
+    c.runlog[#c.runlog + 1] = { dg = id, run = e }
+end
+-- A dungeon's runs with their details, oldest first: its log and the ones
+-- favorites still hold. For the replay; the dungeon's page shows the log.
+function Deeds.RunLog(id)
+    local R = Rec()
+    local d = R and R.dg and R.dg[id]
+    local out = {}
+    for _, c in ipairs(ns.Campaign and ns.Campaign.Favorites() or {}) do
+        for _, e in ipairs(c.runlog or {}) do if e.dg == id then out[#out + 1] = e.run end end
+    end
+    if #out == 0 then return d and d.log or out end
+    for _, e in ipairs(d and d.log or {}) do out[#out + 1] = e end
+    table.sort(out, function(a, b) return (a.t or 0) < (b.t or 0) end)
+    return out
+end
+
 local function Deed(d)
     d.t = d.t or time()
     d.z = d.z or Here()
     local list = db.deeds
     list[#list + 1] = d
-    while #list > DEEDS_KEEP do table.remove(list, 1) end
+    TrimDeeds(list)
     if ns.Deeds.OnDeed then pcall(ns.Deeds.OnDeed, d) end
     return d
 end
@@ -613,7 +651,7 @@ local function WriteRun(r, R)
             goods = items > 0 and items or nil, party = r.party or {}, drops = r.drops, pulls = pulls,
             feats = #feats > 0 and feats or nil }
         table.sort(d.log, function(a, b) return (a.t or 0) < (b.t or 0) end)
-        while #d.log > RUNS_KEEP do table.remove(d.log, 1) end
+        while #d.log > RUNS_KEEP do LetGo(r.id, table.remove(d.log, 1)) end
         if r.clear then d.cleared = true end
         if not d.raid then Fast(d, r.id, len, r.t, names, nil, r.journal) end
         -- companions: the party at the last boss (a run can close half an hour
@@ -818,7 +856,7 @@ local function TakeJournal()
         for _, h in ipairs(db.runsHeld or {}) do if h.id == r.id and h.t <= r.stop and (h.stop or h.t) >= r.go then return true end end
         if run and run.id == r.id and run.t <= r.stop then return true end
         -- too long ago for the deeds still kept, and Warpath had runs here by then: can't tell
-        local since = #db.deeds >= DEEDS_KEEP and db.deeds[1].t
+        local since = DeedsSince()
         return since and r.go < since and d and d.first and r.go >= d.first or false
     end
     local dg, mates, notes = Copy(R.dg), Copy(R.mates), Copy(R.notes)
