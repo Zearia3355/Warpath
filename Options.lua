@@ -237,8 +237,15 @@ local NEW_IN = {
     "Grudge-in-sight avoids overlapping Who Rolled What.",
     "Replays hide low-quality Greed rolls while keeping Need and Rare+.",
   } },
-  { "3.10.5", title = "Mug and dungeon fixes", {
-    "## Mugs",
+  { "3.10.5", title = "Rounds of mugs, dungeon fixes", {
+    "## Mugs to raise",
+    "Finish a dungeon together: one button raises a mug to everyone.",
+    "Several moments at once: a list, the biggest on top.",
+    "Moments during a fight or a dungeon wait until it's calm.",
+    "Your biggest moments wait until a friend is online.",
+    "New: a raid's first full clear, and miles walked as a ghost.",
+    "Bigger mugs for 40, 60, a fast mount and a first epic.",
+    "## Mug fixes",
     "Every mug raised to you now counts, even one you were too busy to see.",
     "You both raise a mug for the same moment: it counts once.",
     "Mugs no longer get stuck after a fight, a cutscene or Alt-Z.",

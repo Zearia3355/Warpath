@@ -4,6 +4,19 @@ Warpath changelog
 3.10.5
 =====================================================================
 
+Mugs to raise
+- When a group shares a moment, such as a finished dungeon, one card
+  raises a mug to everyone. Before, only one groupmate was offered.
+- Different moments at once show as a list, the biggest on top, with a
+  button for each and one for all. A long list scrolls.
+- Moments that come up in a fight or a dungeon now wait for a calm
+  one instead of being lost, and last through a /reload.
+- There's no hourly limit on your own moments any more, and your
+  biggest ones wait until someone with Warpath is online.
+- New: each raid's first full clear, and miles walked as a ghost.
+- Bigger mugs for reaching 40 and 60, a fast mount, a first epic,
+  Exalted and the longest-running funny totals.
+
 Mug fixes
 - A mug that waited too long in a fight, was one of more than ten, or
   was still waiting when you logged out now counts. It used to be lost.

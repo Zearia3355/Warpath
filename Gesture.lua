@@ -409,6 +409,47 @@ G.Leave = Leave
 ---------------------------------------------------------------------------
 local SendOut -- forward declaration (used by CreateOffer and G.Raise)
 local offer
+-- The card has three faces (Joe, Dec 21): one person's moment (as since 3.10);
+-- one moment shared by several, with one button; and, for different moments,
+-- a list with a button a row, big ones on top, that scrolls past VIEW_H.
+-- offer.rows holds what's on it: { kind, detail, tier, people = { who }, done }.
+local ROW_ICON, ROW_TX, ROW_BTN, VIEW_H, HEAD_Y = 22, 28, 50, 152, 28
+local RAISE_WORDS = { "Raise a mug", "Raise two mugs", "Roll out a keg" }
+
+local function Left()   -- mugs still to answer
+    local n = 0
+    for _, r in ipairs(offer.rows or {}) do if not r.done then n = n + #r.people end end
+    return n
+end
+
+-- the time to read a card: longer for a longer list
+local function OfferTime() return math.min(60, OFFER_FOR + 5 * math.max(0, #(offer.rows or {}) - 1)) end
+
+-- Raise a mug to everyone on a row; the emote and the flying mug play once.
+local function RaiseRow(r, quiet, origin)
+    if r.done then return quiet end
+    r.done = true
+    for _, who in ipairs(r.people) do
+        G.Count(r.kind, "raised")
+        G.Raise(who, r.why, nil, r.tier, r.kind, r.detail, quiet, not quiet and origin or false)
+        quiet = true
+    end
+    return quiet
+end
+
+local function Settle(what)   -- the rest is declined or timed out
+    local M = ns.Mugs
+    for _, r in ipairs(offer.rows or {}) do
+        if not r.done then
+            r.done = true
+            for _ in ipairs(r.people) do
+                -- a Not now to a whole list isn't three to one kind of moment
+                if #offer.rows == 1 and _ == 1 then G.Count(r.kind, what) elseif M then M.Count(r.kind, what) end
+            end
+        end
+    end
+end
+
 local function CreateOffer()
     offer = Block("WarpathMugOffer", OFFER_H, OFFER_EDGE)
     G.offer = offer
@@ -417,8 +458,6 @@ local function CreateOffer()
     offer.line:SetWordWrap(true)
     offer.raise = Button(offer, "Raise a mug", 112, "BOTTOMLEFT", 10)
     offer.countS = " s"
-    offer.count:ClearAllPoints()
-    offer.count:SetPoint("TOP", offer.icon, "BOTTOM", 0, -1)
     offer.raise:SetScript("OnClick", function()
         if offer.answered then return end
         offer.answered = true
@@ -428,8 +467,8 @@ local function CreateOffer()
             if ns.Tour and ns.Tour.OnSampleAction then ns.Tour.OnSampleAction("mugoffer", "raised") end
             return
         end
-        G.Count(offer.kind, "raised")
-        G.Raise(offer.who, offer.why, nil, offer.tier, offer.kind, offer.detail, nil, offer.raise)
+        local quiet = false
+        for _, r in ipairs(offer.rows) do quiet = RaiseRow(r, quiet, offer.raise) end
         Leave(offer)
     end)
     offer.no = Button(offer, "Not now", 74, "BOTTOMRIGHT", -10)
@@ -441,16 +480,50 @@ local function CreateOffer()
             if ns.Tour and ns.Tour.OnSampleAction then ns.Tour.OnSampleAction("mugoffer", "declined") end
             return
         end
-        G.Count(offer.kind, "declined")
+        Settle("declined")
         Leave(offer)
+    end)
+    -- the list
+    offer.head = offer:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    offer.head:SetPoint("TOPLEFT", 10, -9)
+    offer.view = CreateFrame("Frame", nil, offer)
+    offer.view:SetPoint("TOPLEFT", 8, -HEAD_Y)
+    if offer.view.SetClipsChildren then offer.view:SetClipsChildren(true) end
+    offer.track = offer.view:CreateTexture(nil, "OVERLAY")
+    offer.track:SetColorTexture(1, 0.82, 0, 0.12)
+    offer.track:SetPoint("TOPRIGHT", 0, 0)
+    offer.track:SetPoint("BOTTOMRIGHT", 0, 0)
+    offer.track:SetWidth(3)
+    offer.thumb = offer.view:CreateTexture(nil, "OVERLAY")
+    offer.thumb:SetColorTexture(1, 0.82, 0, 0.65)
+    offer.thumb:SetWidth(3)
+    offer.pool, offer.off, offer.maxOff = {}, 0, 0
+    offer:SetScript("OnMouseWheel", function(_, delta)
+        if offer.maxOff <= 0 then return end
+        offer.off = math.max(0, math.min(offer.maxOff, offer.off - delta * 24))
+        G.OfferScroll()
     end)
     offer:EnableMouse(true)
     offer:SetScript("OnEnter", function(self)
         self.hovered = true
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Raise a mug to " .. (self.who and self.who.name or "?"), 1, 0.82, 0)
-        GameTooltip:AddLine(G.EmoteWords() .. ", and a mug lands on their screen.", 1, 1, 1, true)
-        GameTooltip:AddLine("Paused while hovering · expires in " .. OFFER_FOR .. " s.", 0.63, 0.63, 0.63)
+        local rows = not self.sample and self.rows or {}
+        if #rows > 1 or (rows[1] and #rows[1].people > 1) then
+            GameTooltip:AddLine("Raise a mug to", 1, 0.82, 0)
+            local n = 0
+            for _, r in ipairs(rows) do
+                for _, who in ipairs(r.people) do
+                    n = n + 1
+                    if n <= 12 then GameTooltip:AddLine(Inked(who.name, who.class)) end
+                end
+            end
+            if n > 12 then GameTooltip:AddLine(("and %d more"):format(n - 12), 0.63, 0.63, 0.63) end
+            GameTooltip:AddLine("A mug lands on each one's screen.", 1, 1, 1, true)
+        else
+            GameTooltip:AddLine("Raise a mug to " .. (self.who and self.who.name or "?"), 1, 0.82, 0)
+            GameTooltip:AddLine(G.EmoteWords() .. ", and a mug lands on their screen.", 1, 1, 1, true)
+        end
+        GameTooltip:AddLine("Paused while hovering · expires in " .. (self.maxLeft or OFFER_FOR) .. " s.", 0.63, 0.63, 0.63)
         GameTooltip:Show()
     end)
     offer:SetScript("OnLeave", function(self)
@@ -459,26 +532,258 @@ local function CreateOffer()
     end)
 end
 
+-- "Mira, Tolven and 3 more", each name in its class colour
+local function NameList(people, max)
+    local out = {}
+    for i = 1, math.min(#people, #people > max and max or #people) do
+        out[i] = Inked(FirstName(people[i].name), people[i].class)
+    end
+    if #people > max then return table.concat(out, ", ") .. (" and %d more"):format(#people - max) end
+    if #out == 1 then return out[1] end
+    return table.concat(out, ", ", 1, #out - 1) .. " and " .. out[#out]
+end
+
+-- The moment's words around the name: before and after it, for one or several
+local MARK = "\1"
+local function Around(r)
+    local line = r.kind and select(2, ns.Mugs.Words(r.kind, r.detail, MARK, r.people[1].class))
+    if not line then   -- no moment behind it: the words as they were given
+        local why, first = r.why or "", FirstName(r.people[1].name)
+        local a, b = why:find(first, 1, true)
+        line = a and (why:sub(1, a - 1) .. MARK .. why:sub(b + 1)) or why
+    end
+    local at = line:find(MARK, 1, true)
+    if not at then return line, "" end
+    local pre, post = line:sub(1, at - 1), line:sub(at + 1)
+    if #r.people > 1 then
+        post = post:gsub("^ is ", " are "):gsub("^ has ", " have "):gsub("^ wears ", " wear ")
+            :gsub(" a first ", " their first "):gsub(" an old ", " old ")
+    end
+    return pre, post
+end
+
+-- A row's second line: the same words without the name ("cleared Hyjal
+-- Summit", "Good run: no deaths")
+local function RowWords(r)
+    local pre, post = Around(r)
+    pre = pre:gsub("[%s,]+$", "")
+    pre = pre:gsub("%s+with$", ""):gsub("%s+for$", ""):gsub("%s+beside$", " beside you")
+    if pre == "" then post = post:gsub("^'s%s+", ""):gsub("^[%s:,%.]+", "") else post = post:gsub("^'s%s+", " ") end
+    local words = (pre .. post):gsub("!$", ""):gsub("^%s+", "")
+    return words
+end
+
+-- group the moments: people who share one share a row
+local function AddRows(rows, list)
+    local M = ns.Mugs
+    for _, c in ipairs(list) do
+        local hit
+        for _, r in ipairs(rows) do
+            if not r.done and r.kind == c.kind and r.detail == (c.detail or "")
+                and (c.kind ~= "class" or r.people[1].class == c.who.class) then hit = r break end
+        end
+        if hit then
+            local had = false
+            for _, p in ipairs(hit.people) do if M.Key(p.name) == M.Key(c.who.name) then had = true end end
+            if not had then hit.people[#hit.people + 1] = c.who end
+        else
+            local r = { kind = c.kind, detail = c.detail or "", tier = c.tier or 1, why = c.line, people = { c.who } }
+            local at = #rows + 1   -- after the others of its size
+            for i, x in ipairs(rows) do if (x.tier or 1) < r.tier then at = i break end end
+            table.insert(rows, at, r)
+        end
+    end
+end
+
+function G.OfferScroll()
+    for _, b in ipairs(offer.pool) do
+        if b:IsShown() then
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", 0, -(b.y - offer.off))
+            b:SetPoint("TOPRIGHT", offer.maxOff > 0 and -6 or 0, -(b.y - offer.off))
+        end
+    end
+    local over = offer.maxOff > 0
+    offer.track:SetShown(over)
+    offer.thumb:SetShown(over)
+    if over then
+        local h = offer.viewH
+        local th = math.max(18, math.floor(h * h / (h + offer.maxOff) + 0.5))
+        offer.thumb:SetHeight(th)
+        offer.thumb:ClearAllPoints()
+        offer.thumb:SetPoint("TOPRIGHT", offer.view, "TOPRIGHT", 0, -math.floor((h - th) * offer.off / offer.maxOff + 0.5))
+    end
+end
+
+local DrawOffer
+local function RowFrame(i)
+    local b = offer.pool[i]
+    if b then return b end
+    b = CreateFrame("Frame", nil, offer.view)
+    b.rule = b:CreateTexture(nil, "ARTWORK")
+    b.rule:SetColorTexture(OFFER_EDGE[1], OFFER_EDGE[2], OFFER_EDGE[3], 0.22)
+    b.rule:SetHeight(1)
+    b.rule:SetPoint("TOPLEFT", 0, 0)
+    b.rule:SetPoint("TOPRIGHT", 0, 0)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(ROW_ICON, ROW_ICON)
+    b.icon:SetPoint("TOPLEFT", 1, -4)
+    b.name = b:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    b.name:SetPoint("TOPLEFT", ROW_TX, -4)
+    b.name:SetJustifyH("LEFT")
+    b.name:SetWordWrap(false)
+    b.what = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    b.what:SetPoint("TOPLEFT", ROW_TX, -4 - SMALL_LINE)
+    b.what:SetJustifyH("LEFT")
+    b.what:SetWordWrap(true)
+    b.done = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    b.done:SetPoint("TOPRIGHT", -6, -9)
+    b.done:SetText("raised")
+    b.done:SetTextColor(0.56, 0.82, 0.42)
+    b.raise = CreateFrame("Button", nil, b, "UIPanelButtonTemplate")
+    b.raise:SetSize(ROW_BTN, 18)
+    b.raise:SetPoint("TOPRIGHT", 0, -6)
+    if b.raise.SetNormalFontObject then
+        b.raise:SetNormalFontObject("GameFontNormalSmall")
+        b.raise:SetHighlightFontObject("GameFontHighlightSmall")
+    end
+    b.raise:SetScript("OnEnter", function() offer.hovered = true end)
+    b.raise:SetScript("OnLeave", function() offer.hovered = false end)
+    b.raise:SetScript("OnClick", function()
+        local r = b.row
+        if offer.answered or not r or r.done then return end
+        RaiseRow(r, false, b.raise)
+        if Left() == 0 then
+            offer.answered = true
+            Leave(offer)
+            return
+        end
+        DrawOffer()
+        offer.maxLeft = OfferTime()
+        offer.left = offer.maxLeft
+    end)
+    offer.pool[i] = b
+    return b
+end
+
+-- Draw offer.rows on the card and size it. The width is the HUD's.
+DrawOffer = function()
+    local rows = offer.rows
+    local n, w = Left(), SyncCardWidth(offer)
+    local list = #rows > 1
+    offer.icon:SetShown(not list)
+    offer.line:SetShown(not list)
+    offer.head:SetShown(list)
+    offer.view:SetShown(list)
+    offer.count:ClearAllPoints()
+    if not list then
+        local r = rows[1]
+        offer.off, offer.maxOff = 0, 0
+        offer:EnableMouseWheel(false)
+        offer.count:SetPoint("TOP", offer.icon, "BOTTOM", 0, -1)
+        offer.icon:SetTexture(ART .. (G.TIER[r.tier or 1] or G.TIER[1]).tex)
+        local pre, post = Around(r)
+        offer.line:SetText(pre .. NameList(r.people, 4) .. post)
+        offer.raise:SetText(#r.people > 2 and ("Raise to all " .. #r.people) or #r.people == 2 and "Raise to both"
+            or RAISE_WORDS[r.tier or 1] or RAISE_WORDS[1])
+        offer:SetHeight(math.max(OFFER_H, 9 + Lines(offer.line) * LINE + 8 + 29))
+        return
+    end
+    offer.count:SetPoint("TOPRIGHT", -10, -10)
+    offer.head:SetText(n == 1 and "1 mug to raise" or n .. " mugs to raise")
+    offer.raise:SetText(n == 1 and "Raise it" or n == 2 and "Raise both" or "Raise all " .. n)
+    local y, inner = 0, w - 16
+    for i, r in ipairs(rows) do
+        local b = RowFrame(i)
+        b.row, b.y = r, y
+        b.icon:SetTexture(ART .. (G.TIER[r.tier or 1] or G.TIER[1]).tex)
+        local tw = inner - 6 - ROW_TX - ROW_BTN - 4
+        b.name:SetWidth(tw)
+        b.what:SetWidth(tw)
+        b.name:SetText(#r.people > 2 and NameList(r.people, 1) or NameList(r.people, 2))
+        b.what:SetText(RowWords(r))
+        b.raise:SetText(#r.people > 1 and "Raise " .. #r.people or "Raise")
+        b.raise:SetShown(not r.done)
+        b.done:SetShown(r.done and true or false)
+        for _, o in ipairs({ b.icon, b.name, b.what }) do o:SetAlpha(r.done and 0.45 or 1) end
+        local h = b.what:GetStringHeight() or 0
+        b:SetHeight(math.max(32, 4 + SMALL_LINE + math.max(SMALL_LINE, math.ceil(h)) + 4))
+        b:Show()
+        y = y + b:GetHeight()
+    end
+    for i = #rows + 1, #offer.pool do offer.pool[i]:Hide() end
+    offer.viewH = math.min(VIEW_H, y)
+    offer.maxOff = math.max(0, y - offer.viewH)
+    offer.off = math.max(0, math.min(offer.maxOff, offer.off))
+    offer.view:SetSize(inner, offer.viewH)
+    offer:EnableMouseWheel(offer.maxOff > 0)
+    G.OfferScroll()
+    offer:SetHeight(HEAD_Y + offer.viewH + 6 + 29)
+end
+
+local function TimedOut()
+    if not offer.sample then Settle("timed out") end
+end
+
+-- Who's on the card that's up and waiting for an answer: { [key] = true }
+function G.OfferOpen()
+    if not (offer and offer:IsShown() and offer.rows and not offer.answered and not offer.sample
+        and (offer.phase == "in" or offer.phase == "wait")) then return nil end
+    local on = {}
+    for _, r in ipairs(offer.rows) do for _, who in ipairs(r.people) do on[ns.Mugs.Key(who.name)] = true end end
+    return on
+end
+
+-- list: { kind, who, detail, tier, line } (Mugs.lua, biggest first). join:
+-- added to the card that's up, which starts its time again.
+function G.OfferMany(list, join)
+    if (InCombatLockdown and InCombatLockdown()) or not (ActiveHUD() or S.hud) then return false end
+    if join and not G.OfferOpen() then join = false end
+    if not offer then CreateOffer() end
+    if not join then
+        CancelNudge(offer)
+        offer.sample, offer.answered, offer.hovered = nil, nil, false
+        offer.rows, offer.off = {}, 0
+        offer:SetBackdropBorderColor(unpack(OFFER_EDGE))
+    end
+    AddRows(offer.rows, list)
+    for _, c in ipairs(list) do G.Count(c.kind, "offered") end
+    local r = offer.rows[1]
+    offer.who, offer.why, offer.tier, offer.kind, offer.detail = r.people[1], r.why, r.tier, r.kind, r.detail
+    DrawOffer()
+    offer:Show()
+    if join then
+        Place(offer, 0)
+        Dock(offer)
+        offer.home = { offer:GetPoint() }
+        offer.maxLeft = OfferTime()
+        offer.left = offer.maxLeft
+    else
+        Dock(offer)
+        Timer(offer, OfferTime(), TimedOut, { quiet = true })
+    end
+    G.Redock()
+    return true
+end
+
+-- One moment, or the tour's sample (its words are the tour's own)
 function G.Offer(who, why, tier, kind, detail, sample)
+    if not sample then return G.OfferMany({ { who = who, line = why, tier = tier, kind = kind, detail = detail } }) end
     if (InCombatLockdown and InCombatLockdown()) or not (ActiveHUD() or S.hud) then return false end
     if not offer then CreateOffer() end
     CancelNudge(offer)
-    offer.sample = sample and true or nil
-    offer.answered = nil
-    offer.hovered = false
+    offer.sample, offer.answered, offer.hovered = true, nil, false
     offer.who, offer.why, offer.tier, offer.kind, offer.detail = who, why, tier, kind, detail
-    offer.icon:SetTexture(ART .. (G.TIER[tier or 1] or G.TIER[1]).tex)
+    offer.rows = { { kind = "toast", detail = "", tier = tier or 1, why = why, people = { who } } }
     offer:SetBackdropBorderColor(unpack(OFFER_EDGE))
-    offer.raise:SetText(({ "Raise a mug", "Raise two mugs", "Roll out a keg" })[tier or 1] or "Raise a mug")
+    DrawOffer()
     local first = FirstName(who.name)
     local at, to = why:find(first, 1, true)
     offer.line:SetText(at and (why:sub(1, at - 1) .. Inked(first, who.class) .. why:sub(to + 1)) or why)
-    SyncCardWidth(offer)
     offer:SetHeight(math.max(OFFER_H, 9 + Lines(offer.line) * LINE + 8 + 29))
     offer:Show()
     Dock(offer)
-    if not sample then G.Count(offer.kind, "offered") end
-    Timer(offer, OFFER_FOR, function() if not offer.sample then G.Count(offer.kind, "timed out") end end, { quiet = true })
+    Timer(offer, OFFER_FOR, TimedOut, { quiet = true })
     G.Redock()
     return true
 end
@@ -2088,7 +2393,7 @@ function G.Raise(who, why, back, tier, kind, detail, typed, origin)
         ok = M.Send(who, kind or "toast", detail or "", back, tier) and true or false
         if ok then M.Record(who, kind or "toast", "gave") end
     end
-    if ok and not back and SendOut then
+    if ok and not back and SendOut and origin ~= false then   -- false: another's mug already flew (a round for several)
         SendOut(origin or ActivePip(), tier)
     end
     G.CounterRefresh()

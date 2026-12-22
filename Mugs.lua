@@ -341,6 +341,7 @@ M.LEVELS = {
     [40] = "%s reached 40: go get a mount!",
     [60] = "%s reached 60, the top!",
 }
+M.LEVEL_TIER = { [40] = 2, [60] = 3 }   -- Joe, Dec 21: 60 is a big deal (the rest are 1 mug)
 M.CLASS = {
     DRUID = { [10] = "Bear form! Go get it, %s", [16] = "%s can swim as a seal now", [20] = "Cat form, %s",
         [30] = "Travel form: get moving, %s" },
@@ -366,9 +367,9 @@ M.FIRSTS = {
     bgwin  = { "%s's first battleground win", "for your first battleground win" },
     hk     = { "%s's first player kill", "for your first player kill" },   -- Warpath's own count (db.kills)
     grudge = { "%s settled a first grudge", "for your first grudge settled" },
-    epic   = { "%s's first epic!", "for your first epic" },
+    epic   = { "%s's first epic!", "for your first epic", t = 2 },
     skill  = { "%s hit %3 in %2", "for %3 in %2" },
-    exalted = { "%s is Exalted with %2", "for Exalted with %2" },
+    exalted = { "%s is Exalted with %2", "for Exalted with %2", t = 2 },
 }
 
 -- Ladders (Joe 22:14Z: rungs on a ladder): 1 mug, 2 mugs, a keg.
@@ -394,6 +395,7 @@ M.LADDERS = {
     hearth  = { 100, 500, 1000, "%s has gone home %c times", "You've gone home %c times", own = true },
     mugsup  = { 100, 500, 1000, "%s raised %c mugs. Pace!", "%c mugs raised. Pace yourself.", own = true },
     sales   = { 250, 1000, 5000, "%s's %n auction sale", "%n sale. A true merchant.", own = true },
+    gmiles  = { 50, 100, 250, "%s has walked %c miles dead", "%c miles walked as a ghost", tiers = { 2, 2, 3 }, own = true },
     pruns   = { 10, 50, 100, "Your %n run with %s", "for %c runs together" },
     phours  = { 10, 100, 500, "%c hours on the road with %s", "for %c hours together" },
 }
@@ -438,8 +440,25 @@ Def("deed", 6, "mugFirsts")   -- every "do:<key>" below (the gate and the switch
 M.INSIDE_DEEDS = {
     roll99 = true, roll1 = true, lowwin = true, greed100 = true, need100 = true,
     twice = true, lost10 = true, blue1 = true, blues3 = true, wipes3 = true,
-    dgclear = true, fast = true,
+    dgclear = true, fast = true, raidclear = true,
 }
+
+-- What waits (3.10.5, Joe Dec 21: "shouldn't it just queue on the raise a mug
+-- list?"). A moment you can't be offered now (a fight, a card just gone, a
+-- dungeon) waits and comes with the next card, unless it's in NOW: small, or
+-- funny only while it's happening. Two mugs or a keg is big: it waits longer,
+-- and its sender keeps it until someone with Warpath is there to hear it.
+M.WAIT, M.WAIT_BIG, M.WAIT_FIGHT = 1800, 7200, 600
+M.NOW = { lvl = true, run = true, bg = true, duel = true, loot = true, inn = true, join = true, rez = true, fell = true,
+    ["do:dgclear"] = true, ["do:bgfirst"] = true, ["do:late"] = true, ["do:long8"] = true, ["do:afk"] = true,
+    ["do:queue"] = true, ["do:rags"] = true, ["do:broke"] = true }
+M.NOW_FIRSTS = { flight = true, ah = true, city = true, ride = true, dg = true, bgwin = true }
+M.FIGHT = { grudge = true, avenged = true, record = true, fought = true }   -- until the fight's over
+function M.WaitFor(kind, tier, detail)
+    if (tier or 1) >= 2 then return M.WAIT_BIG end
+    if M.NOW[kind] or (kind == "first" and M.NOW_FIRSTS[tostring(detail or ""):match("^[^~]*")]) then return nil end
+    return M.FIGHT[kind] and M.WAIT_FIGHT or M.WAIT
+end
 
 -- Next version: your own moments, told to companions as "do:<key>" with the
 -- detail "subject~number" (%2 the subject, %3 the number). o: the offer on
@@ -467,14 +486,15 @@ M.DEEDS = {
         o = "%s has played %2", w = "You've played %2" },
     fullset  = { t = function(_, sub) return sub == "epic" and 3 or sub == "blue" and 2 or 1 end, rare = true,
         o = "%s wears a full %2 set", w = "A full %2 set" },
-    fastmount = { t = 2, rare = true, o = "%s got a fast mount!", w = "You got a fast mount" },
-    raid     = { t = 2, rare = true, o = "%s's first raid!", w = "Your first raid" },
+    fastmount = { t = 3, rare = true, o = "%s got a fast mount!", w = "You got a fast mount" },
+    raid     = { t = 2, rare = true, o = "%s's first raid!", w = "Your first raid" },   -- heard from 3.10.4 and older; not told since 3.10.5
+    raidclear = { t = 3, rare = true, o = "%s cleared %2!", w = "Your first clear of %2" },   -- each raid's first full clear
     legend   = { t = 3, rare = true, o = "%s got a legendary!", w = "You got a legendary" },
     wepic    = { t = 2, rare = true, o = "%s found an epic outdoors", w = "An epic, out in the world" },
     gold1k   = { t = 2, rare = true, o = "%s has 1,000 gold on hand", w = "You have 1,000 gold on hand" },
     cff      = { t = 2, rare = true, o = "%s maxed all three hobbies", w = "Cooking, First Aid, Fishing: maxed" },
     enemycap = { t = 1, rare = true, o = "%s walked into %2!", w = "You walked into %2" },
-    duels    = { t = 1, rare = true, o = "%s won 10 duels in a row", w = "You won 10 duels in a row" },
+    duels    = { t = 2, rare = true, o = "%s won 10 duels in a row", w = "You won 10 duels in a row" },
     oldgrudge = { t = 2, rare = true, o = "%s settled an old grudge", w = "Old grudge settled: %2" },
     year     = { t = 3, rare = true, o = "A year of Warpath for %s!", w = "A year since Warpath first saw you" },
     blue1    = { t = 1, rare = false, o = "%s won their first blue!", w = "Your first blue" },
@@ -489,8 +509,8 @@ M.DEEDS = {
     lost10   = { t = 1, rare = false, o = "%s lost 10 rolls in a row", w = "10 lost rolls. The dice hate you." },
     dry      = { t = 1, rare = false, o = "10 runs, no blue for %s", w = "10 dungeons and not one blue" },
     blues3   = { t = 1, rare = false, o = "Three blues for %s. Share?", w = "Three blues in one run. Share?" },
-    air      = { t = 1, rare = true, o = "%s: %2 on flight paths", w = "%2 on flight paths" },
-    town     = { t = 1, rare = true, o = "%s: a whole day in town", w = "A whole day standing around in town" },
+    air      = { t = 2, rare = true, o = "%s: %2 on flight paths", w = "%2 on flight paths" },
+    town     = { t = 2, rare = true, o = "%s: a whole day in town", w = "A whole day standing around in town" },
     afk      = { t = 1, rare = false, o = "2 hours AFK today, %s", w = "2 hours AFK today" },
     hhome    = { t = 1, rare = true, o = "%s hearthed home from home", w = "Hearthed home from home. 10 times." },
     spend    = { t = 2, rare = true, o = "%s spent 500 gold at once", w = "500 gold in one go. Worth it?" },
@@ -499,13 +519,13 @@ M.DEEDS = {
     bglost8  = { t = 1, rare = false, o = "8 losses in a row for %s", w = "8 losses in a row. On the house." },
     late     = { t = 1, rare = false, o = "Still up at 3 AM, %s?", w = "Still up at 3 AM?" },
     long8    = { t = 1, rare = false, o = "8 hours straight, %s. Water?", w = "8 hours straight. Water break?" },
-    ghost    = { t = 1, rare = true, o = "5 hours as a ghost, %s", w = "5 hours as a ghost" },
+    ghost    = { t = 2, rare = true, o = "5 hours as a ghost, %s", w = "5 hours as a ghost" },
     corpse   = { t = 1, rare = false, o = "%s's longest corpse run: %3 min", w = "Longest corpse run yet: %3 min" },
     wipes3   = { t = 1, rare = false, o = "%s wiped %3 times, then won", w = "Wiped %3 times and still finished" },
     outbid   = { t = 1, rare = false, o = "%s, outbid 5 times today", w = "Outbid 5 times on one thing today" },
     back     = { t = 1, rare = true, o = "%s is back after %3 days!", w = "Back after %3 days. Welcome!" },
     pole     = { t = 1, rare = true, o = "%s ran a dungeon holding a rod", w = "A whole dungeon with a fishing pole" },
-    unarmed  = { t = 1, rare = true, o = "%s hit 300 Unarmed!", w = "300 Unarmed. Who needs a weapon?" },
+    unarmed  = { t = 2, rare = true, o = "%s hit 300 Unarmed!", w = "300 Unarmed. Who needs a weapon?" },
     rags     = { t = 1, rare = true, o = "Fighting in rags, %s?", w = "Fighting in rags? Time to repair." },
     respec   = { t = 1, rare = true, o = "%s reset talents 5 times", w = "5 talent resets. Still deciding?" },
     slow     = { t = 1, rare = true, o = "Not 60 after 15 days, %s?", w = "15 days played. Enjoying the view?" },
@@ -574,7 +594,7 @@ function M.Words(kind, detail, name, class)
         if not f then return 1, nil, nil end
         local a, b = Split(d3)   -- the first's own subject (a city, a skill and its step)
         local sub = function(s) return (s:gsub("%%([23])", { ["2"] = a or "", ["3"] = b or "" })) end
-        return 1, Fill(sub(f[1]), name), sub(f[2])
+        return f.t or 1, Fill(sub(f[1]), name), sub(f[2])
     end
     local e = T[kind]
     if not e then return 1, nil, nil end
@@ -587,7 +607,8 @@ function M.Words(kind, detail, name, class)
     elseif kind == "run" and d3 then
         offer = "Good run with %s: " .. d3
     end
-    return 1, Fill(offer, name, d2, d3), Fill(e.why, nil, d2, d3)
+    local lv = (kind == "mile" or kind == "class") and tonumber(d2) or 0
+    return M.LEVEL_TIER[lv] or 1, Fill(offer, name, d2, d3), Fill(e.why, nil, d2, d3)
 end
 
 local function Clean(s, n) return (tostring(s or ""):gsub("[|~%%\n]", ""):sub(1, n or 40)) end
@@ -613,7 +634,9 @@ local function Store()
     -- sk (3.10.1): this character's skills as the skill-up lines tell them
     -- wp (3.10.1): who runs Warpath, by first name: the last time any
     -- Warpath message came from them (M.Heard)
-    for _, k in ipairs({ "counts", "pairs", "firsts", "rungs", "lv", "reach", "n", "mo", "log", "sk", "wp" }) do
+    -- wait (3.10.5): offers waiting for a calm moment; out: notes of your own
+    -- waiting for you to be out of an instance, or for someone to hear them
+    for _, k in ipairs({ "counts", "pairs", "firsts", "rungs", "lv", "reach", "n", "mo", "log", "sk", "wp", "wait", "out" }) do
         m[k] = type(m[k]) == "table" and m[k] or {}
     end
     return m
@@ -773,6 +796,7 @@ local function PeerFresh(e, now)
     return true
 end
 
+M.newGuild = {}
 function M.Heard(name, ver)
     if not Str(name) then return end
     local r = ResolveName(name) or Show(name)
@@ -796,6 +820,8 @@ function M.Heard(name, ver)
     local prev = peers[k]
     local keepVer = ver or (type(prev) == "table" and Str(prev.v)) or nil
     peers[k] = { t = now, v = keepVer }
+    local fresh = M.newGuild[k]   -- joined your guild before you knew they run Warpath
+    if fresh then M.newGuild[k] = nil M.Moment("guild", fresh) end
     if prev then return end
     local n = 0
     for k2, e in pairs(peers) do
@@ -836,7 +862,9 @@ local function InCombat()
 end
 M.InCombat = InCombat
 
-local function Allowed(kind, who)
+-- waits: it can wait (M.WaitFor), so the limits that keep small talk small
+-- (one a companion per PAIR_GAP, SESSION a session) don't hold it back.
+local function Allowed(kind, who, waits)
     -- rungs: your own ladders count as firsts, a pair's as time together
     local deed = kind:match("^do:(%w+)$")
     local e = T[kind:match("^rung:p") and "reunion" or kind:match("^rung:") and "first" or deed and "deed" or kind]
@@ -845,13 +873,15 @@ local function Allowed(kind, who)
     if e.group and cfg[e.group] == false then return false, "switch" end
     if session.muted[kind] then return false, "muted" end
     if InCombat() then return false, "combat" end
-    local insideOk = e.inside or (deed and M.INSIDE_DEEDS[deed])
+    local insideOk = waits or e.inside or (deed and M.INSIDE_DEEDS[deed])
     if S.inInstance and not insideOk then return false, "inside" end
     local now = GetTime()
-    if session.n >= M.SESSION then return false, "session" end
+    if not waits then
+        if session.n >= M.SESSION then return false, "session" end
+        local t = session.pair[Key(who.name)]
+        if t and now - t < M.PAIR_GAP then return false, "pair" end
+    end
     if now - session.last < M.GAP then return false, "gap" end
-    local t = session.pair[Key(who.name)]
-    if t and now - t < M.PAIR_GAP then return false, "pair" end
     return true
 end
 M.Allowed = Allowed
@@ -864,24 +894,126 @@ local function Rank(c)
     return (T[c.kind] or { rank = 99 }).rank
 end
 
+-- The list of offers that wait (db.mugs.wait: it lasts through a /reload).
+M.LIST_MAX = 30
+local function Enqueue(c, secs)
+    local list, now = store.wait, time()
+    local k = Key(c.who.name)
+    for _, e in ipairs(list) do
+        if e.k == c.kind and e.d == (c.detail or "") and Key(e.n) == k then return end
+    end
+    list[#list + 1] = { k = c.kind, n = c.who.name, c = c.who.class, d = c.detail or "", t = c.t or now, w = secs, r = c.tier or 1 }
+    while #list > M.LIST_MAX do   -- full: the smallest goes, the oldest of those
+        local out = 1
+        for i, e in ipairs(list) do if (e.r or 1) < (list[out].r or 1) then out = i end end
+        table.remove(list, out)
+    end
+end
+
+-- Someone in your guild or an ally who has logged off: a mug can't reach
+-- them, so theirs waits until they're back.
+local function Away(name)
+    if InGroup(name) then return false end
+    local r = ResolveName(name) or name
+    if ns.Allies and ns.Allies.Online and ns.Allies.Online(r) then return false end
+    if Get(IsInGuild) and ns.Roster and not ns.Roster.loaded then return true end   -- not known yet (just logged in)
+    if Guildmate(r) then return ns.Roster.Online(r) == false end
+    if Ally(r) then return true end
+    local with = session.withYou[Key(r)]   -- a stranger you grouped with takes a mug only for a while (M.LATELY)
+    return not (with and GetTime() - with < M.LATELY)
+end
+
+-- What's waiting and may be offered now. open: a card is up, so these join it.
+local function Ready(open)
+    local out, now = {}, time()
+    local list = store.wait
+    for i = #list, 1, -1 do
+        local e = list[i]
+        if type(e) ~= "table" or not (Str(e.k) and Str(e.n)) or now - (tonumber(e.t) or 0) > (tonumber(e.w) or 0) then
+            table.remove(list, i)
+        elseif not Away(e.n) then
+            local who = { name = e.n, class = Str(e.c) }
+            local ok, why = Allowed(e.k, who, true)
+            if why == "off" or why == "switch" or why == "muted" or why == "unknown" then table.remove(list, i)
+            elseif ok or (open and why == "gap") then
+                local tier, line, w = M.Words(e.k, e.d, M.FirstName(e.n), who.class)
+                if line then table.insert(out, 1, { kind = e.k, who = who, detail = e.d, tier = tier, line = line, why = w, t = e.t, w = e.w }) end
+                table.remove(list, i)
+            end
+        end
+    end
+    return out
+end
+
+-- One card, one row a moment: "good run" and a dungeon's first clear say
+-- little beside anything else about the same person.
+M.SMALL_TALK = { run = true, bg = true, ["do:dgclear"] = true, ["do:bgfirst"] = true }
+local function Trim(list, shown)
+    local best = {}
+    for _, c in ipairs(list) do
+        local k = Key(c.who.name)
+        if not M.SMALL_TALK[c.kind] then best[k] = c
+        elseif not best[k] then best[k] = c end
+    end
+    local out = {}
+    for _, c in ipairs(list) do
+        local k = Key(c.who.name)
+        if not M.SMALL_TALK[c.kind] or (best[k] == c and not (shown and shown[k])) then out[#out + 1] = c end
+    end
+    return out
+end
+
+local function ByRank(a, b)
+    if (a.tier or 1) ~= (b.tier or 1) then return (a.tier or 1) > (b.tier or 1) end   -- the big ones on top
+    local ra, rb = Rank(a), Rank(b)
+    if ra ~= rb then return ra < rb end
+    return (a.n or 0) < (b.n or 0)
+end
+
 local function Pick()
     local list = waiting
     waiting = {}
-    table.sort(list, function(a, b)
-        local ra, rb = Rank(a), Rank(b)
-        if ra ~= rb then return ra < rb end
-        return a.at < b.at
-    end)
-    local chosen
+    if not store then return end
+    local G = ns.Gesture
+    local open = G and G.OfferOpen and G.OfferOpen() or nil   -- who's on the card that's up, or nil
+    local now = {}
     for _, c in ipairs(list) do
-        if not chosen and Allowed(c.kind, c.who) then
-            M.Offer(c)
-            chosen = c   -- the rest are dropped (MOMENTS.md: "not queued")
-        elseif c.kind == "do:welcome" or c.kind == "do:joined" then
-            M.Hold(c)    -- ...except a welcome, which waits for the gate
+        local secs = M.WaitFor(c.kind, c.tier, c.detail)
+        local ok, why = Allowed(c.kind, c.who, secs ~= nil)
+        if c.kind == "do:welcome" or c.kind == "do:joined" then
+            if ok then now[#now + 1] = c else M.Hold(c) end   -- a welcome has its own wait
+        elseif ok or (open and why == "gap") then
+            c.w = secs
+            now[#now + 1] = c
+        elseif secs and (why == "combat" or why == "gap") then
+            Enqueue(c, secs)
         end
     end
-    return chosen
+    if #now == 0 then return end
+    for _, c in ipairs(Ready(open)) do now[#now + 1] = c end
+    now = Trim(now, open)
+    if #now == 0 then return end
+    for i, c in ipairs(now) do c.n = i end
+    table.sort(now, ByRank)
+    if M.OfferAll(now, open ~= nil) == false then
+        for _, c in ipairs(now) do if c.w then Enqueue(c, c.w) end end
+        return
+    end
+    return now[1]
+end
+
+-- Each second: what waits comes out at the first calm moment.
+function M.WaitTick()
+    if not store or #store.wait == 0 or #waiting > 0 then return end
+    local G = ns.Gesture
+    local open = G and G.OfferOpen and G.OfferOpen() or nil
+    local now = Ready(open)
+    if #now == 0 then return end
+    for i, c in ipairs(now) do c.n = i end
+    table.sort(now, ByRank)
+    if M.OfferAll(now, open ~= nil) == false then
+        for _, c in ipairs(now) do Enqueue(c, c.w) end
+    end
 end
 
 -- Something worth a mug happened with who = { name, class }. detail: the
@@ -899,7 +1031,11 @@ function M.Moment(kind, who, detail)
     if not line then return end
     M.Count(kind, "fired")
     -- only a player with Warpath 3.10+ is offered a mug (Joe 22:52Z Dec 19)
-    if not M.HasWarpath(full) then M.noWarpath = (M.noWarpath or 0) + 1 return end
+    if not M.HasWarpath(full) then
+        M.noWarpath = (M.noWarpath or 0) + 1
+        if kind == "guild" then M.newGuild[Key(full)] = { name = full, class = cls } end   -- offered once their Warpath speaks
+        return
+    end
     waiting[#waiting + 1] = { kind = kind, who = { name = full, class = cls }, detail = detail,
         tier = tier, line = line, why = why, at = GetTime() }
     if #waiting == 1 and C_Timer and C_Timer.After then C_Timer.After(M.PICK, Pick) end
@@ -967,20 +1103,24 @@ function M.HeldTick()
     end
 end
 
-function M.Offer(c)
-    if ns.Gesture and ns.Gesture.Offer then
-        if ns.Gesture.Offer(c.who, c.line, c.tier, c.kind, c.detail) == false then return false end
+-- list: the moments for one card (Gesture.lua groups and draws them).
+-- join: they're added to the card that's up.
+function M.OfferAll(list, join)
+    local G = ns.Gesture
+    if not (G and G.OfferMany) or G.OfferMany(list, join) == false then return false end
+    if not join then session.n, session.last = session.n + 1, GetTime() end
+    for _, c in ipairs(list) do
+        if (c.kind == "do:welcome" or c.kind == "do:joined") and store then   -- each account's welcome is offered once
+            local today = date("%Y-%m-%d")
+            if store.n.welK ~= today then store.n.welK, store.n.welN = today, 0 end
+            MarkWelcomed(c.detail, c.who and c.who.name)
+            store.n.welN = (store.n.welN or 0) + 1
+        end
+        session.pair[Key(c.who.name)] = GetTime()
     end
-    session.n, session.last = session.n + 1, GetTime()
-    if (c.kind == "do:welcome" or c.kind == "do:joined") and store then   -- each account's welcome is offered once
-        local today = date("%Y-%m-%d")
-        if store.n.welK ~= today then store.n.welK, store.n.welN = today, 0 end
-        MarkWelcomed(c.detail, c.who and c.who.name)
-        store.n.welN = (store.n.welN or 0) + 1
-    end
-    session.pair[Key(c.who.name)] = GetTime()
     return true
 end
+function M.Offer(c) return M.OfferAll({ c }) end
 
 -- the offer's answers (Gesture.lua): three "Not now"s in a row mute it
 function M.Answered(kind, what)
@@ -1042,41 +1182,48 @@ function M.Send(who, kind, detail, back, tier)
     return true
 end
 
--- The sender cap (FINAL.md): at most SEND_CAP notes an hour that reach
--- everyone, and an Uncommon one only while fewer than SEND_CAP_U went out,
--- so a Rare one always finds room. A plain level-up isn't counted.
-M.SEND_CAP, M.SEND_CAP_U, M.SEND_HOUR, M.OUTBOX = 3, 2, 3600, 8
-local sentAt = {}   -- time() of each note this hour
-local outbox = {}   -- notes made inside an instance, told once you're out
-M.outbox = outbox
-local function Room(rare)
-    local now = time()
-    while sentAt[1] and now - sentAt[1] > M.SEND_HOUR do table.remove(sentAt, 1) end
-    return #sentAt < (rare and M.SEND_CAP or M.SEND_CAP_U)
+-- Notes of your own that wait (db.mugs.out): made inside an instance, or big
+-- ones with nobody there to hear. Until 3.10.5 a sender told at most 3 an hour,
+-- which could lose a legendary to three jokes; the other side's list sorts
+-- them now.
+M.OUTBOX, M.OUT_KEEP = 20, 7 * 86400
+local function Keep(kind, detail, tier)
+    local out = store and store.out
+    if not out then return end
+    for _, o in ipairs(out) do if o.k == kind and o.d == (detail or "") then return end end
+    out[#out + 1] = { k = kind, d = detail or "", r = tier or 1, t = time() }
+    while #out > M.OUTBOX do   -- full: the smallest goes, the oldest of those
+        local low = 1
+        for i, o in ipairs(out) do if (o.r or 1) < (out[low].r or 1) then low = i end end
+        table.remove(out, low)
+    end
 end
-function M.ResetCap() for i = #sentAt, 1, -1 do sentAt[i] = nil end end
+
+-- Is someone with Warpath there to hear a note?
+local function Audience()
+    for _, p in ipairs(Units()) do if M.HasWarpath(p.name) then return true end end
+    local R = ns.Roster
+    if cfg and cfg.share and Get(IsInGuild) and R and R.loaded then
+        for k, on in pairs(R.online) do
+            if on and R.names[k] and not IsMe(R.names[k]) and M.HasWarpath(R.names[k]) then return true end
+        end
+    end
+    return #M.WelcomeAllies() > 0
+end
+M.Audience = Audience
 
 -- A note of your own first, rung, level or deed: to your group, your guild
 -- (with sharing on) and allies online (with ally sharing on). Your place
--- goes with it, so a guildmate or ally can tell they're with you. rare:
--- false for an Uncommon moment (the cap above).
-function M.Tell(kind, detail, rare)
+-- goes with it, so a guildmate or ally can tell they're with you.
+function M.Tell(kind, detail)
     local W = ns.Wire
     if not (W and W.Send) or (cfg and cfg.mugOn == false) then return 0 end
-    rare = rare ~= false
     local deed = kind:match("^do:(%w+)$")
     local insideOk = kind == "lvl" or kind == "first" or (deed and M.INSIDE_DEEDS[deed])
-    if kind ~= "lvl" then
-        if S.inInstance and not insideOk then
-            -- inside: held until you're out (non-run deeds, a first raid)
-            local at = #outbox < M.OUTBOX and #outbox + 1 or nil
-            if not at and rare then   -- full: a Rare one takes the last Uncommon one's place
-                for i, o in ipairs(outbox) do if not o.rare then at = i end end
-            end
-            if at then outbox[at] = { kind = kind, detail = detail, rare = rare, tier = (M.Words(kind, detail)), at = at } end
-            return 0
-        end
-        if not Room(rare) then M.capped = (M.capped or 0) + 1 return 0 end
+    local tier = kind == "lvl" and (M.LEVEL_TIER[tonumber(detail) or 0] or 1) or (M.Words(kind, detail))
+    if (S.inInstance and not insideOk) or ((tier or 1) >= 2 and not Audience()) then
+        Keep(kind, detail, tier)
+        return 0
     end
     local map, x, y = Pos()
     local body = ("M|n|%s|%s|%s|%s|%s|%s"):format(Clean(kind, 16), Fields(detail), MyClass(),
@@ -1104,23 +1251,25 @@ function M.Tell(kind, detail, rare)
             end
         end
     end
-    if sent > 0 and kind ~= "lvl" then sentAt[#sentAt + 1] = time() end
     return sent
 end
 
--- Out of the instance: the held notes, rarest and biggest first; the cap
--- drops the rest.
+-- Out of the instance: the notes that waited, biggest first. A big one with
+-- nobody there stays (Tell keeps it again, with its own date).
 function M.Flush()
-    if S.inInstance or #outbox == 0 then return end
-    local list = {}
-    for i, o in ipairs(outbox) do list[i] = o end
-    for i = #outbox, 1, -1 do outbox[i] = nil end
+    local out = store and store.out
+    if S.inInstance or not out or #out == 0 then return end
+    local heardBy, list = Audience(), {}
+    for i = #out, 1, -1 do
+        local o = out[i]
+        if type(o) ~= "table" or not Str(o.k) or time() - (tonumber(o.t) or 0) > M.OUT_KEEP then table.remove(out, i)
+        elseif heardBy or (o.r or 1) < 2 then list[#list + 1] = table.remove(out, i) end
+    end
     table.sort(list, function(a, b)
-        if a.rare ~= b.rare then return a.rare end
-        if (a.tier or 1) ~= (b.tier or 1) then return (a.tier or 1) > (b.tier or 1) end
-        return a.at < b.at
+        if (a.r or 1) ~= (b.r or 1) then return (a.r or 1) > (b.r or 1) end
+        return (a.t or 0) < (b.t or 0)
     end)
-    for _, o in ipairs(list) do M.Tell(o.kind, o.detail, o.rare) end
+    for _, o in ipairs(list) do M.Tell(o.k, o.d) end
 end
 
 local arriveQ = {}   -- bounded queue of incoming mugs while in combat
@@ -1477,7 +1626,7 @@ local function Rungs(ladder, n, quiet)
     if had == nil or quiet then store.reach[rk] = math.max(had or 0, top) return end
     if top > had then
         store.reach[rk] = top
-        M.Tell("rung:" .. ladder, Detail(top), L.rare ~= false)
+        M.Tell("rung:" .. ladder, Detail(top))
     end
 end
 M.Rungs = Rungs
@@ -1534,6 +1683,17 @@ local function Best(names)
     return best
 end
 
+-- Everyone of them with Warpath: a run or a win is shared by all.
+local function Everyone(names)
+    local out, had = {}, {}
+    for _, p in ipairs(names) do
+        local who = Best({ p })
+        local k = who and Key(who.name)
+        if k and not had[k] then had[k] = true out[#out + 1] = who end
+    end
+    return out
+end
+
 local function Item(link)
     return Str(link) and (link:match("%[(.-)%]") or link) or nil
 end
@@ -1548,13 +1708,19 @@ end
 local function NewRun(id, d, e, t)
     local party = type(e.party) == "table" and e.party or {}
     -- in a raid the run's party is only your own subgroup
-    local who = Best(party) or (Get(IsInRaid) and Best(Units())) or nil
+    local all = Everyone(party)
+    if Get(IsInRaid) then
+        local more = {}
+        for _, p in ipairs(party) do more[#more + 1] = p end
+        for _, p in ipairs(Units()) do more[#more + 1] = p end
+        all = Everyone(more)
+    end
     local name = d.name or "the dungeon"
-    if who then
+    if #all > 0 then
         local note = d.runs == 1 and ("first time through " .. name)
             or (e.deaths == 0 and #(e.bosses or {}) > 0) and "no deaths"
             or ((e.wipes or 0) > 0 and e.clear) and "came back from a wipe" or nil
-        M.Moment("run", { name = who.name, class = who.class }, Detail(name, note))
+        for _, who in ipairs(all) do M.Moment("run", who, Detail(name, note)) end
     end
     -- an equippable epic won on Need by a companion (skip Greed / crafting mats)
     for _, drop in ipairs(type(e.drops) == "table" and e.drops or {}) do
@@ -1643,9 +1809,8 @@ local function Scan()
             for _, n in ipairs(type(matchLast.team) == "table" and matchLast.team or {}) do
                 if Companion(n) then team[#team + 1] = { name = n, class = matchLast.teamC and matchLast.teamC[n] } end
             end
-            local who = Best(team)
             local f = ns.Battle and ns.Battle.BY and ns.Battle.BY[matchLast.bg]
-            if who then M.Moment("bg", who, Detail(f and f.name or "the battleground")) end
+            for _, who in ipairs(Everyone(team)) do M.Moment("bg", who, Detail(f and f.name or "the battleground")) end
         end
     end
     seen.matches, seen.matchTotal, seen.matchLast = #t.matchList, matchTotal, matchLast
@@ -1921,7 +2086,7 @@ M.X = X
 local function Did(key, sub, n)
     local d = M.DEEDS[key]
     if not (store and d) or X.quiet then return end
-    M.Tell("do:" .. key, Detail(sub or "", n), d.rare)
+    M.Tell("do:" .. key, Detail(sub or "", n))
 end
 M.Did = Did
 
@@ -2047,6 +2212,9 @@ M.ZONES = {
 }
 -- The 5-player dungeons with a known end (DungeonLore's own list)
 M.DUNGEONS5 = { 389, 43, 36, 33, 48, 34, 90, 47, 189, 129, 70, 209, 349, 109, 230, 229, 429, 289, 329, 2959 }
+-- Raids: Molten Core, Onyxia, Blackwing Lair, Zul'Gurub, both Ahn'Qirajs,
+-- Naxxramas, Hyjal Summit, the Barrow Deeps
+M.RAIDS = { [409] = true, [249] = true, [469] = true, [309] = true, [509] = true, [531] = true, [533] = true, [2981] = true, [3052] = true }
 M.CAPITALS = { Horde = { [1453] = "Stormwind", [1455] = "Ironforge", [1457] = "Darnassus" },
     Alliance = { [1454] = "Orgrimmar", [1456] = "Thunder Bluff", [1458] = "the Undercity" } }
 -- epic class mounts (Paladin Charger, Warlock Dreadsteed): a fast mount
@@ -2192,6 +2360,7 @@ function M.Mine(t, look)
     Rungs("quests", Quests(t), X.quiet)
     Rungs("flights", Num(ns.db and ns.db.flights) or 0, X.quiet)
     Rungs("hearth", Num(odd.hearth) or 0, X.quiet)
+    Rungs("gmiles", math.floor((Num(ns.db and ns.db.ghostYards) or 0) / 1760), X.quiet)
     Rungs("met", Num(odd.metN) or 0, X.quiet)
     local given, people = 0, 0
     for _, p in pairs(M.Pairs()) do
@@ -2237,8 +2406,8 @@ function M.Mine(t, look)
     if all then Once("world") end
 
     -- dungeons: each first clear, then all of them
-    for _, d in pairs(t.dg) do
-        if d.clear and Str(d.name) then Once("dgclear", Clean(d.name)) end
+    for id, d in pairs(t.dg) do
+        if d.clear and Str(d.name) and not M.RAIDS[id] then Once("dgclear", Clean(d.name)) end
     end
     local every = true
     for _, id in ipairs(M.DUNGEONS5) do if not (t.dg[id] and t.dg[id].clear) then every = false break end end
@@ -2748,7 +2917,7 @@ function M.MineTick(dt)
     if X.sess >= 8 * 3600 then Monthly("long8") end
     if X.sess >= 600 and date("%H") == "03" then Monthly("late") end
     local okI, inside, kind = pcall(IsInInstance)
-    if okI and inside == true and kind == "raid" then Once("raid") end
+    if okI and inside == true and kind == "raid" then store.firsts["do:raid"] = store.firsts["do:raid"] or time() end   -- the clear is the moment (RaidLook)
     if not S.inInstance then
         local side = Str(Get(UnitFactionGroup, "player"))
         local map = Num(Get(C_Map and C_Map.GetBestMapForUnit, "player"))
@@ -2785,12 +2954,40 @@ function M.Bound()
     X.born, X.money, X.peak, X.snap, X.sess = Born(), nil, nil, nil, 0
     X.points = Num(Get(UnitCharacterPoints, "player"))
     pcall(M.Money)
+    AskRaids()
     local last = Num(store.n.seen)
     if last and time() - last >= M.AWAY then
         X.back = { at = GetTime() + M.AWAY_WAIT, days = math.floor((time() - last) / 86400) }
     end
     store.n.seen = time()
 end
+
+-- A raid's first full clear, over one night or several: the game's own list
+-- of saved raids says how many bosses there are and how many you've killed
+-- (Joe's probe, Dec 19: "Hyjal Summit", 13 bosses, 2 down). The first look
+-- marks what's already cleared quietly.
+function M.RaidLook()
+    if not store then return end
+    local n = Num(Get(GetNumSavedInstances))
+    if not n then return end
+    for i = 1, n do
+        local ok, name, _, _, _, _, _, _, isRaid, _, _, bosses, down = pcall(GetSavedInstanceInfo, i)
+        bosses, down = Num(bosses), Num(down)
+        if ok and Str(name) and isRaid and bosses and down and bosses > 0 and down >= bosses then
+            local k = "do:raidclear:" .. Clean(name)
+            if store.n.raidLook then Once("raidclear", Clean(name)) else store.firsts[k] = store.firsts[k] or 0 end
+        end
+    end
+    store.n.raidLook = store.n.raidLook or time()
+end
+local function AskRaids() Get(RequestRaidInfo) end
+Also("UPDATE_INSTANCE_INFO", function() M.RaidLook() end)
+Also("ENCOUNTER_END", function(_, _, _, _, won)
+    local okI, inside, kind = pcall(IsInInstance)
+    if won ~= 1 or not (okI and inside == true and kind == "raid") or not (C_Timer and C_Timer.After) then return end
+    C_Timer.After(3, AskRaids)    -- the list is brought up to date a moment later
+    C_Timer.After(20, AskRaids)
+end)
 
 for e in pairs(events) do pcall(frame.RegisterEvent, frame, e) end
 
@@ -3075,6 +3272,7 @@ local function TickNow()
     pcall(M.MineTick, dt)
     pcall(M.StreakTick)
     pcall(M.HeldTick)
+    pcall(M.WaitTick)
     pcall(M.PingGroup)
     -- the combat flag can trail the event that ends a fight: what came between
     -- the two would wait for the next fight
@@ -3201,8 +3399,7 @@ function M.Reset()
     rosterHeld, oldPeers = {}, {}
     pingAt, pingReplyAt, pingSig = -1e9, -1e9, nil
     seen, rez, fell, killer, allySeen = nil, nil, nil, nil, nil
-    M.ResetCap()
-    for i = #outbox, 1, -1 do outbox[i] = nil end
+    for k in pairs(M.newGuild) do M.newGuild[k] = nil end
     for k in pairs(open) do open[k] = nil end
     for k in pairs(X) do X[k] = nil end
     for k in pairs(wel) do wel[k] = nil end
