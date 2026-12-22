@@ -1,5 +1,5 @@
 
--- Warpath 3.10.6-test17
+-- Warpath 3.10.6-test18
 -- Your war, inked on the map.
 --
 -- Map layers (/warpath layer <name> [on|off], or right-click the map button):
@@ -137,7 +137,10 @@ local C = {
     BATTLE_FULL     = 4,       -- ...and is darkest from here (was 6 before 3.6.4)
     BATTLE_SPREAD   = 1.2,     -- each fight also warms the cells around it (Gaussian,
     BATTLE_REACH    = 2,       -- this many cells each way), so a running fight adds up
-    BATTLE_ALPHA    = { 0.16, 0.42 }, -- faintest and darkest drawn patch (was 0.07-0.32)
+    BATTLE_ALPHA    = { 0.14, 0.22 }, -- faintest and darkest drawn patch (was 0.16-0.42 before
+                               -- 3.10.6: patches pile up, and a busy zone went solid red)
+    -- on a continent or the world: one patch a square of `grid` px, this big and strong
+    BATTLE_FAR      = { grid = 14, size = { 26, 40 }, alpha = { 0.40, 0.70 } },
     BATTLE_W        = { kill = 1, death = 1 }, -- heat each of your fights adds (3.7: sightings don't)
     -- Guildmates' haze (3.7): 3/4 of the strongest guildmate's heat on a spot,
     -- plus a little of everyone else's, never above this, so your own fights

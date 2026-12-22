@@ -535,8 +535,60 @@ function Look.Haze(t)
         C.BATTLE_ALPHA[1] + (C.BATTLE_ALPHA[2] - C.BATTLE_ALPHA[1]) * t
 end
 
+-- A continent or the world (3.10.6): a zone's heat cells are a pixel or two
+-- there, too small to see, and the haze is all those maps show of the
+-- fighting. So the cells are gathered on a coarse grid fixed to the map, and
+-- each square with a fight draws one patch, on its hottest cell. That cell is
+-- picked by plain summed heat, which all fades at one rate, so a patch never
+-- moves as time passes; the drawn heat has a cap on guildmates' share.
+local function PlainHeat(z, c)
+    local n = z.battle and z.battle[c] and Long(z.battle[c]) or 0
+    if not cfg.guildHaze then return n end
+    for _, layers in ipairs({ cfg.share and z.guildBattle or {}, ns.Allies and ns.Allies.On() and z.allyBattle or {} }) do
+        for _, cells in pairs(layers) do if cells[c] then n = n + Long(cells[c]) end end
+    end
+    return n
+end
+local function DrawHazeFar(D, scene)
+    local w, h, span, F = D.w, D.h, C.BATTLE_FULL - C.BATTLE_MIN, C.BATTLE_FAR
+    local hot, order = {}, {}
+    for _, e in ipairs(scene.zones) do
+        local p = e.p
+        for c, v in pairs(ns.BattleField(e.z)) do
+            local x, y = CellXY(c, C.SW, C.SH)
+            local n = PlainHeat(e.z, c)
+            x, y = (p.ox + x * p.sx) * w, (p.oy + y * p.sy) * h
+            local key = math.floor(x / F.grid) * 1000 + math.floor(y / F.grid)
+            local q = hot[key]
+            if not q then
+                q = { v = 0, n = 0, x = 0, y = 0 }
+                hot[key], order[#order + 1] = q, q
+            end
+            q.v = math.max(q.v, v)
+            if n > q.n or n == q.n and (x < q.x or x == q.x and y < q.y) then q.n, q.x, q.y = n, x, y end
+        end
+    end
+    for _, q in ipairs(order) do
+        if D.nd >= C.DOT_BUDGET then break end
+        if q.v >= C.BATTLE_MIN then
+            D.nd = D.nd + 1
+            local d, t = GetDot(D.nd), Clamp((q.v - C.BATTLE_MIN) / span)
+            local r, g, b = Look.Haze(t)
+            d:SetVertexColor(r, g, b)
+            d:SetAlpha(Lerp(F.alpha[1], F.alpha[2], t))
+            local size = Lerp(F.size[1], F.size[2], t)
+            d:SetSize(size, size)
+            d:ClearAllPoints()
+            d:SetPoint("CENTER", overlay, "TOPLEFT", q.x, -q.y)
+            d:Show()
+        end
+    end
+end
+
 local function DrawHaze(D, scene)
     if not cfg.layers.battle then return end
+    local info = scene.viewed and C_Map.GetMapInfo(scene.viewed)
+    if info and info.mapType and info.mapType <= 2 then return DrawHazeFar(D, scene) end
     local w, h = D.w, D.h
     local span = C.BATTLE_FULL - C.BATTLE_MIN
     for _, e in ipairs(scene.zones) do
