@@ -74,11 +74,12 @@ A.plate = { file = "Interface\\DialogFrame\\UI-DialogBox-Header", w = 380, h = 6
 -- A tab is the art's 111 px or wider: its label's width plus `pad` each side
 -- (from the tab's edge, past the gold rim), the piece 3-sliced (`cap` px
 -- ends). The left tabs keep inside `left` (the corner's gold to the title
--- plate's dark rim at 427, less a gap), the right inside `right`; `gap`
--- apart, closing to `minGap` before a group would leave its span.
+-- plate's dark rim at 427, less a tab's shadow), the right inside `right`; `gap`
+-- apart, closing to `minGap` before a group would leave its span; then its
+-- tabs go down to their labels, with `minPad` at the least.
 A.tab = {
-    w = 111, hit = { 18, 45 }, pad = 19, cap = 30, gap = 8, minGap = 4,
-    left = { 36, 415 }, right = { 675, 1041 },
+    w = 111, hit = { 18, 45 }, pad = 19, minPad = 16, cap = 30, gap = 8, minGap = 4,
+    left = { 36, 419 }, right = { 675, 1041 },
     off = C(353, 202, 123, 30, -4, 15, { label = { 232, 184, 96 }, shadow = { 1.00, 1.00, 1.00, dx = 2, dy = 2 }, base = 42 }),
     hover = C(158, 202, 123, 34, -4, 11, { label = { 255, 238, 160 }, shadow = { 10, 3, 0 }, base = 38 }),
     on = { label = { 40, 22, 8 }, bold = true, base = 33,
@@ -484,6 +485,14 @@ local function LayGroup(group, span, fromLeft)
     for _, t in ipairs(group) do t.w = t:Need() sum = sum + t.w end
     local n = #group - 1
     local gap = T.gap
+    -- too long even at the closest gap ("Friends & Foes", 3.10.6): give up the art's spare width, then the padding
+    for pad = T.pad, T.minPad, -1 do
+        for _, t in ipairs(group) do
+            local over = sum + n * T.minGap - (span[2] - span[1])
+            local cut = math.max(0, math.min(over, t.w - math.ceil(Book.Wpx(t.text) + 1 + 2 * pad)))
+            t.w, sum = t.w - cut, sum - cut
+        end
+    end
     if n > 0 and sum + n * gap > span[2] - span[1] then
         gap = math.max(T.minGap, math.floor((span[2] - span[1] - sum) / n))
     end

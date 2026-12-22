@@ -3947,7 +3947,8 @@ class BookTabs(unittest.TestCase):
     fit, stay apart, and keep between the corners and the title plate."""
 
     PAD = 16           # ink to the tab's edge, px: inside the gold rim with room
-    SHOT = {"Campaigns": 94, "Grudges": 71, "Ledger": 57}   # in-game ink widths (the shot; 3.9.0: no Warpath tab)
+    TIGHT = 14         # the left row at the shot's widths, "Friends & Foes" in it (3.10.6)
+    SHOT = {"Campaigns": 94, "Ledger": 57}   # in-game ink widths (the shot; 3.9.0: no Warpath tab)
     PLATE = (427, 663)  # the title plate's visible rim, px (the shot)
 
     @classmethod
@@ -3978,8 +3979,9 @@ class BookTabs(unittest.TestCase):
                 spans = sorted((x0, x1) for _, x0, x1, _, _ in got.values())
                 for label, (ink, x0, x1, st, art) in got.items():
                     with self.subTest(fonts=who, open=tab, label=label, state=st):
-                        self.assertGreaterEqual(ink[0] - x0, self.PAD, f"{label}: ink {ink[0]:.1f} by edge {x0}")
-                        self.assertGreaterEqual(x1 - ink[2], self.PAD, f"{label}: ink {ink[2]:.1f} by edge {x1}")
+                        pad = self.TIGHT if who == "shot" and x1 < 546 else self.PAD
+                        self.assertGreaterEqual(ink[0] - x0, pad, f"{label}: ink {ink[0]:.1f} by edge {x0}")
+                        self.assertGreaterEqual(x1 - ink[2], pad, f"{label}: ink {ink[2]:.1f} by edge {x1}")
                         self.assertAlmostEqual((ink[0] + ink[2]) / 2, (x0 + x1) / 2, delta=1.5, msg="centred")
                         # the art: 4 px left of the edge to the shadow 9 px right, on whole
                         # px; the middle 1 px under each cap (test8: a seam showed through)
@@ -4033,8 +4035,8 @@ class BookTabs(unittest.TestCase):
         # 3.9.0: Dungeons took the Warpath tab's bookmark (its page now turns
         # from Settings), and like Campaigns it may grow a little for its label
         got = self.measure(wow, typ, "warpath", "off")
-        self.assertEqual({k: v[2] - v[1] for k, v in got.items() if k not in ("Campaigns", "Dungeons")},
-                         {"Grudges": 110, "Ledger": 110, "BGs": 110, "Settings": 110})
+        self.assertEqual({k: v[2] - v[1] for k, v in got.items() if k not in ("Campaigns", "Friends & Foes", "Dungeons")},
+                         {"Ledger": 110, "BGs": 110, "Settings": 110})
         self.assertGreaterEqual(got["Dungeons"][2] - got["Dungeons"][1], 110)
         self.assertEqual((got["Settings"][1], got["Settings"][2]), (931, 1041))
         self.assertGreater(got["Campaigns"][2] - got["Campaigns"][1], 110)
@@ -5189,11 +5191,11 @@ class CampaignsRealData(unittest.TestCase):
 
 
 class GrudgesPage(unittest.TestCase):
-    """The Grudges tab (3.8.5, ChronGrudges.lua) against its spec,
-    docs/design/chronicle-grudges.md (R2a, empty page E1), whose tables are
-    the page's GEOMETRY. Laid out by the book renderer with EB Garamond for
+    """The Friends & Foes tab's marked names (the Grudges tab of 3.8.5,
+    ChronGrudges.lua): the list, and a mark's page. Its other pages are in
+    test_grudges.py. Laid out by the book renderer with EB Garamond for
     every face (--fonts repo); the list is the design's made-up busy one
-    (ns.ChronGrudges.Samples) at the design renders' moment, 27 Nov 21:30."""
+    (ns.FoesList.Samples), saved, so there are no fights, at the design renders' moment, 27 Nov 21:30."""
 
     AT = 1795843800   # time.mktime((2026, 11, 27, 21, 30, 0, 0, 0, -1)) on Joe's machine
 
@@ -5270,22 +5272,17 @@ class GrudgesPage(unittest.TestCase):
             self.near(got, want, "list frame " + what)
         self.assertTrue(self.shown(f"{P}.lsheet.bar"))
         self.assertEqual(self.wow.eval(f"{P}.x1"), 468, "the right column steps in 6 px for the bar")
-        leg = self.rec(f"{P}.legend")
-        self.near(leg["baseline"], 214, "legend")
-        self.near(leg["box"][2], 468, "legend right")
         name = self.rec(f"{P}.rows[1].name")
-        self.near(name["baseline"], 271, "first row's name (row top 249, under its side's heading)")
+        self.near(name["baseline"], 271, "first row's name (row top 249, under its heading)")
         self.near(name["box"][0], 146, "name x")
         self.near(self.rec(f"{P}.rows[2].name")["baseline"], 317, "rows 46 px apart")
         self.near(self.rec(f"{P}.rows[1].level")["box"][0], name["box"][2] + 10, "level 10 px after the name")
         self.near(self.rec(f"{P}.rows[1].sub")["baseline"], 288, "sub-line")
-        rim = self.rec(f"{P}.rows[2].tile.known.parts[2]")    # row 2 is gilt: the gold tile's light rim
-        self.near(rim["box"][0], 110 - 3, "gold tile x")
-        tile = self.rec(f"{P}.rows[3].tile.known.parts[2]")
-        self.near(tile["box"][0], 110, "tile x")
-        self.near(tile["box"][1], 249 + 2 * 46 + 9, "tile top")
-        self.near(tile["box"][2] - tile["box"][0], 27, "tile 26 px inclusive")
-        self.near(self.rec(f"{P}.rows[1].deaths")["box"][2], 468, "tally right")
+        for i in (1, 2, 3):          # a mark avenged this week has the gold tile, its light rim 3 px out
+            gold = 3 if self.wow.eval(f"ns.ChronGrudges.SettledLately(ns.Chron.view.grudges[{i}].r)") else 0
+            tile = self.rec(f"{P}.rows[{i}].tile.known.parts[2]")
+            self.near(tile["box"][0], 110 - gold, "tile x")
+            self.near(tile["box"][1], 249 + (i - 1) * 46 + 9 - gold, "tile top")
         self.near(self.rec(f"{P}.rows[1].rule")["box"][1], 294, "row rule")
         wash = self.rec(f"{P}.rows[1].wash")["box"]
         self.near(wash[0], 102, "wash from 6 px before the tile")
@@ -5301,24 +5298,24 @@ class GrudgesPage(unittest.TestCase):
         self.near(ins["box"][3], 688, "Inscribe foot")
 
     def test_a_short_list_fits_its_frame_with_the_how_to_below(self):
-        """The approved mock: the frame as tall as its rows (24 + the side's
-        heading 26 + 46 a row + 34), the how-to 40 px under it, its ornament 66 px under that."""
+        """The approved mock: the frame as tall as its rows (24 + a
+        heading 26 for each group + 46 a row + 34), the how-to 40 px under it, its ornament 66 px under that."""
         w, P = self.wow, self.P
         w.run("local keep = { ['Wreckless-Dawnmere'] = 1, ['Thornhelm-Ironjaw'] = 1, ['Elowen-Starfall'] = 1, "
               "['Brask-Holloway'] = 1 } for k in pairs(WarpathGlobal.kos) do if not keep[k] then "
               "WarpathGlobal.kos[k] = nil end end ns.Chronicle.Refresh()")
         self.paint()
-        for got, want, what in zip(sheet_box(w, f"{P}.lsheet"), (96, 190, 502, 190 + 24 + 26 + 4 * 46 + 34),
+        for got, want, what in zip(sheet_box(w, f"{P}.lsheet"), (96, 190, 502, 190 + 24 + 2 * 26 + 4 * 46 + 34),
                                    ("left", "top", "right", "bottom")):
             self.near(got, want, "fitted frame " + what)
         self.assertFalse(self.shown(f"{P}.lsheet.bar"))
         self.assertEqual(w.eval(f"{P}.x1"), 474)
         first = self.rec(f"{P}.howto[1]")
-        self.near(first["baseline"], 458 + 40, "how-to")
+        self.near(first["baseline"], 484 + 40, "how-to")
         self.near((first["box"][0] + first["box"][2]) / 2, 299, "how-to centred", 2)
-        self.assertTrue(w.eval(f"{P}.howto[1]:GetText()").startswith("Mark an enemy with the skull"))
+        self.assertTrue(w.eval(f"{P}.howto[1]:GetText()").startswith("Your fights out in the world"))
         self.assertTrue(self.shown(f"{P}.howtoOrn"))
-        self.assertEqual(w.eval(f"{P}.howtoAt"), 458)
+        self.assertEqual(w.eval(f"{P}.howtoAt"), 484)
         k = self.rec(f"{P}.kicker.caps.letters[1]")
         if not self.shown(f"{P}.kicker.rules[1]"):
             # 3.9.0's wider margin (left edge 96): a kicker this long leaves
@@ -5347,15 +5344,13 @@ class GrudgesPage(unittest.TestCase):
         self.near(self.rec(f"{P}.since.caps.letters[1]")["baseline"], 200, "held since")
         # 3.10 scales of blood: the banners carry the kills and deaths, so the account keeps two rows
         # (Avenged, Last seen) under the plate
-        for i in (1, 2):
-            self.assertEqual(self.wow.eval(f"{P}.acct[{i}].label:GetText()"), "", f"row {i} is on the banners")
-        for i, y in ((3, 444), (4, 470)):
+        for i, y in ((1, 444), (2, 470)):
             lab = self.rec(f"{P}.acct[{i}].label")
             self.near(lab["baseline"], y, f"account row {i}")
             self.near(lab["box"][0], 616, "label x")
             self.assertGreater(self.wow.eval(f"{P}.acct[{i}].dots.n"), 3, f"row {i}'s leader dots")
-        self.near(self.rec(f"{P}.acct[3].value")["box"][2], 981, "value right")
-        self.near(self.rec(f"{P}.acct[4].value")["box"][2], 981, "Last seen value right")
+        self.near(self.rec(f"{P}.acct[1].value")["box"][2], 981, "value right")
+        self.near(self.rec(f"{P}.acct[2].value")["box"][2], 981, "Last seen value right")
         note = self.rec(f"{P}.noteText[1]")
         self.near(note["baseline"], 504, "note")
         self.near(note["box"][0], 644, "note x")
@@ -5398,19 +5393,6 @@ class GrudgesPage(unittest.TestCase):
         for b in (way, forgive):
             self.near(b[1], 665, "top")
             self.near(b[3], 688, "foot")
-    def test_the_geometry_table_is_the_specs(self):
-        spec = (Path(__file__).resolve().parents[2] / "docs" / "design" / "chronicle-grudges.md").read_text(encoding="utf-8")
-        for text in ("x 96–502 from y 190", "24 px head, 46 px a row, 34 px foot, at most to y 652",
-                     "y 444, 470", "x 590–996, y 574–654", "23 px a line",
-                     "y 504, rules y 508 and 530", "centred on x 299, y 272", "Encounters, y 554"):
-            with self.subTest(text=text):
-                self.assertIn(text, spec)
-        self.assertEqual([self.G(f"list.{k}") for k in ("x0", "x1", "top", "max", "head", "foot")],
-                         [96, 502, 190, 652, 24, 34])
-        self.assertEqual([self.G(f"log.frame[{i}]") for i in range(1, 5)], [590, 574, 995, 654])
-        self.assertEqual((self.G("row.h"), self.G("acct.y"), self.G("acct.lh")), (46, 444, 26))
-        self.assertEqual((self.G("log.line"), self.G("note.y"), self.G("enc.y")), (23, 504, 554))
-        self.assertEqual((self.G("empty.emblem[1]"), self.G("empty.emblem[2]")), (299, 272))
     # -- the log ----------------------------------------------------------------
     def log(self):
         """[(index, baseline, day or None, ruled)] of the log's rows."""
@@ -5426,7 +5408,7 @@ class GrudgesPage(unittest.TestCase):
         """[(t, kind, key)] of the log's rows."""
         n = self.wow.eval(f"#{self.P}.logRows")
         return [(self.wow.eval(f"{self.P}.logRows[{i}].e.t"), self.wow.eval(f"{self.P}.logRows[{i}].e.k"),
-                 self.wow.eval(f"{self.P}.logRows[{i}].e.item.full")) for i in range(1, n + 1)]
+                 self.wow.eval(f"{self.P}.logRows[{i}].e.full")) for i in range(1, n + 1)]
     def test_the_log_is_the_chosen_foes_newest_first(self):
         # test13 G1 (was: every grudge's log merged): each foe's page lists its own
         # entries, plus one "Inscribed" line where its log is empty (from before the log)
@@ -5485,7 +5467,7 @@ class GrudgesPage(unittest.TestCase):
                 if self.shown(f"{P}.lines[{i}]"):
                     out.append((text(i), w.eval(f"{P}.lines[{i}].e.k"), w.eval(f"{P}.lines[{i}].zone:GetText()")))
             return out
-        for key, want in (("Vexa-Thorne", "Inscribed Vexa Thorne"), ("Elowen-Starfall", "Elowen Starfall added automatically")):
+        for key, want in (("Vexa-Thorne", "Marked Vexa Thorne"), ("Elowen-Starfall", "Elowen Starfall marked for killing you")):
             w.run(f'ns.ChronGrudges.Choose((function() for i, it in ipairs(ns.Chron.view.grudges) do if it.full == "{key}" then return i end end end)())')
             got = lines()
             self.assertIn(want, [g[0] for g in got])
@@ -5495,22 +5477,13 @@ class GrudgesPage(unittest.TestCase):
         self.assertEqual(w.eval("ns.ChronGrudges.SettledLately({ log = { { t = time() - 6.9 * 86400, k = 'k' } } })"), True)
         self.assertEqual(w.eval("ns.ChronGrudges.SettledLately({ log = { { t = time() - 7.1 * 86400, k = 'k' } } })"), False)
         self.assertEqual(w.eval("ns.ChronGrudges.SettledLately({ log = { { t = time() - 60, k = 'd' } } })"), False)
-        gilt = [w.eval(f"{P}.gilt[{i}]") for i in range(1, 12)]
-        self.assertEqual(gilt, [True, True, False, True, False, False, False, False, False, False, False])
-        for i, g in enumerate(gilt[:9], 1):
-            with self.subTest(row=i):
-                self.assertEqual(w.eval(f"{P}.rows[{i}].band.strips[1] ~= nil and {P}.rows[{i}].band.strips[1][1]:IsShown() or false"), g)
-        # neighbouring gilt rows join: row 2's band starts at row 1's foot
-        self.near(self.rec(f"{P}.rows[2].band.strips[1][1]")["box"][1], 249 + 44, "joined band", 0.6)
         for i in range(1, w.eval(f"#{P}.lines") + 1):
             if self.shown(f"{P}.lines[{i}]"):
                 k = w.eval(f"{P}.lines[{i}].e.k")
                 band = w.eval(f"{P}.lines[{i}].band.strips[1] ~= nil and {P}.lines[{i}].band.strips[1][1]:IsShown() or false")
                 self.assertEqual(band, k == "k", f"line {i} ({k})")
-        self.assertEqual(w.eval("ns.ChronGrudges.Summary(ns.Chron.view.grudges)"),
-                         "Eleven grudges held  ·  avenged six times this week")
 
-    def test_the_chosen_grudge_is_washed_in_the_list_and_the_log(self):
+    def test_the_chosen_mark_is_washed_in_the_list(self):
         w, P = self.wow, self.P
         w.run("ns.ChronGrudges.Choose(2)")
         self.assertEqual([self.shown(f"{P}.rows[{i}].wash") for i in range(1, 5)], [False, True, False, False])
@@ -5518,10 +5491,9 @@ class GrudgesPage(unittest.TestCase):
         # test13 G1: the log is all the chosen foe's, so no line is washed
         shown = [i for i in range(1, w.eval(f"#{P}.lines") + 1) if self.shown(f"{P}.lines[{i}]")]
         self.assertTrue(shown)
-        self.assertEqual({w.eval(f"{P}.lines[{i}].e.item.full") for i in shown}, {"Thornhelm-Ironjaw"})
-        self.assertFalse(any(self.shown(f"{P}.lines[{i}].wash") for i in shown))
+        self.assertEqual({w.eval(f"{P}.lines[{i}].e.full") for i in shown}, {w.eval("ns.Chron.view.grudges[2].full")})
         # (a grudge with a class tile takes no gilt initial: 6k)
-        self.assertEqual(w.eval(f"{P}.title.letters[1]:GetText()"), "T")
+        self.assertEqual(w.eval(f"{P}.title.letters[1]:GetText()"), w.eval("ns.Chron.view.grudges[2].name:sub(1, 1)"))
 
     def test_a_name_in_the_log_keeps_its_foe_chosen(self):
         # test13 G1: every line is the chosen foe's (was: a name chose its grudge
@@ -5548,21 +5520,22 @@ class GrudgesPage(unittest.TestCase):
         w = self.wow
         before = self.keys()
         w.run("ns.ChronGrudges.Choose(2)")
-        w.run("ns.Grudge.Forgive('Thornhelm-Ironjaw')")
-        self.assertEqual(self.keys(), [k for k in before if k != "Thornhelm-Ironjaw"])
+        gone = before[1]
+        w.run(f"ns.Grudge.Forgive('{gone}')")
+        self.assertEqual(self.keys(), [k for k in before if k != gone])
         self.assertEqual(w.eval("ns.Chron.view.grudges[ns.Chron.view.pick].full"), before[2], "the next one")
-        self.assertNotIn("Thornhelm-Ironjaw", {r[2] for r in self.entries()})
-        self.assertEqual(w.eval("StaticPopupDialogs.WARPATH_GRUDGE_FORGIVE.text"), "Forgive %s?\nTheir name is struck off.")
+        self.assertNotIn(gone, {r[2] for r in self.entries()})
+        self.assertEqual(w.eval("StaticPopupDialogs.WARPATH_GRUDGE_FORGIVE.text"), "Forgive %s?\nTheir mark is struck off.")
 
     def test_the_chosen_grudge_stays_chosen_when_the_list_resorts(self):
         w = self.wow
-        w.run("ns.ChronGrudges.Choose(3)")
-        self.assertEqual(w.eval("ns.Chron.view.grudges[ns.Chron.view.pick].full"), "Elowen-Starfall")
-        # Vexa is sighted: she moves to the top, and Elowen to fourth
-        w.run("WarpathGlobal.kos['Vexa-Thorne'].seen = { t = time(), z = 1424, x = 0.5, y = 0.5 } ns.Chronicle.Refresh()")
-        self.assertEqual(self.keys()[0], "Vexa-Thorne")
-        self.assertEqual(w.eval("ns.Chron.view.grudges[ns.Chron.view.pick].full"), "Elowen-Starfall")
-        self.assertEqual(w.eval("ns.Chron.view.pick"), 4)
+        before = self.keys()
+        w.run("ns.ChronGrudges.Choose(1)")
+        # the second of the same group is sighted: it moves to the top
+        w.run(f"WarpathGlobal.kos['{before[1]}'].seen = {{ t = time() + 5, z = 1424, x = 0.5, y = 0.5 }} ns.Chronicle.Refresh()")
+        self.assertEqual(self.keys()[:2], [before[1], before[0]])
+        self.assertEqual(w.eval("ns.Chron.view.grudges[ns.Chron.view.pick].full"), before[0])
+        self.assertEqual(w.eval("ns.Chron.view.pick"), 2)
 
     def test_wheel_steps_a_row_and_a_line(self):
         w, P = self.wow, self.P
@@ -5624,16 +5597,15 @@ class GrudgesPage(unittest.TestCase):
         self.near(self.rec(f"{P}.rows[2].tile.blind.parts[1]")["box"][0], 110, "blind tile x")
         self.assertFalse(self.shown(f"{P}.tile.known.parts[2]"))
         self.assertFalse(self.shown(f"{P}.tile.blind.q"))
-        self.assertTrue(self.shown(f"{P}.rows[2].none"))
-        self.assertEqual(w.eval(f"{P}.acct[3].value:GetText()"), "none")
+        self.assertEqual(w.eval(f"{P}.acct[1].value:GetText()"), "none")
         # no blood yet: the beam level, both counts 0 in faded ink, the ribbon says so
         pl = f"{P}.plate"
         self.assertEqual(w.eval(f"{pl}.deg"), 0)
         self.assertEqual(w.eval(f"{pl}.cap:GetText()"), "No blood yet")
         self.assertEqual([w.eval(f"{pl}.pans[{k}].count:GetText()") for k in (1, 2)], ["0", "0"])
-        self.assertTrue(w.eval(f"{P}.acct[4].value:GetText()").startswith("not since "))
+        self.assertTrue(w.eval(f"{P}.acct[2].value:GetText()").startswith("not since "))
         self.assertTrue(w.eval(f"{P}.rows[2].sub:GetText()").startswith("gone since "))
-        self.assertFalse(w.eval(f"{P}.way:IsEnabled() and true or false"))
+        self.assertFalse(self.shown(f"{P}.way"), "no sighting: the side's correction in its place")
         self.assertTrue(w.eval(f"{P}.forgive:IsEnabled() and true or false"))
     def test_the_empty_page_and_its_how_to_follows_the_setting(self):
         w, P = self.wow, self.P
@@ -5642,39 +5614,42 @@ class GrudgesPage(unittest.TestCase):
         self.assertFalse(self.shown(f"{P}.listF"))
         self.assertTrue(self.shown(f"{P}.emptyL"))
         self.assertFalse(self.shown(f"{P}.entry"))
-        self.assertFalse(self.shown(f"{P}.encF"), "no Encounters with nothing held")
+        self.assertFalse(self.shown(f"{P}.encF"), "no log with nothing listed")
         self.assertTrue(self.shown(f"{P}.emptyR"))
         mod = self.rec(f"{P}.banner.mod")["box"]
         self.near((mod[0] + mod[2]) / 2, 299, "banner centred", 1)
         self.near((mod[1] + mod[3]) / 2, 272, "banner at y 272", 1)
-        self.assertEqual(w.eval(f"{P}.holds:GetText()"), "Lethality holds no grudge.")
+        self.assertEqual(w.eval(f"{P}.holds:GetText()"), "Lethality has fought nobody yet.")
         self.near(self.rec(f"{P}.holds")["baseline"], 380, "the line")
         self.near(self.rec(f"{P}.emptyHow[1]")["baseline"], 412, "the how-to")
         self.near(self.rec(f"{P}.kept[1]")["baseline"], 300, "the right page's lines")
-        self.assertEqual(w.eval(f"{P}.kept[2]:GetText()"), "its account is kept here.")
+        self.assertEqual(w.eval(f"{P}.kept[2]:GetText()"), "the fight is kept here.")
 
         def how():
             return " ".join(w.eval(f"{P}.emptyHow[{i}]:GetText()") for i in range(1, w.eval(f"#{P}.emptyHow") + 1)
                             if self.shown(f"{P}.emptyHow[{i}]"))
-        for auto, last in (("offer", "are offered here."), ("add", "are added for you."), ("off", None)):
-            with self.subTest(auto=auto):
-                w.run(f"ns.cfg.grudge.auto = '{auto}' ns.Chronicle.Refresh()")
+        for auto, after, says in (("offer", 1, "Whoever kills you is named in Enemies Nearby for an hour."), ("add", 1, "Whoever kills you is marked for you."),
+                                  ("add", 3, "Whoever kills you again and again is marked for you."), ("off", 1, None)):
+            with self.subTest(auto=auto, after=after):
+                w.run(f"ns.cfg.grudge.auto = '{auto}' ns.cfg.grudge.after = {after} ns.Chronicle.Refresh()")
                 text = how()
-                self.assertTrue(text.startswith("Mark an enemy with the skull on the war table, or inscribe a name below."), text)
-                if last:
-                    self.assertTrue(text.endswith("Any who kill you " + last), text)
-                    w.run("ns.cfg.grudge.after = 3 ns.Chronicle.Refresh()")
-                    self.assertTrue(how().endswith("Any who kill you again and again " + last), how())
-                    w.run("ns.cfg.grudge.after = 1")
+                self.assertTrue(text.startswith("Your fights out in the world are set down here."), text)
+                self.assertTrue(text.endswith("mark their name."), text)
+                if says:
+                    self.assertIn(says, text)
                 else:
-                    self.assertTrue(text.endswith("inscribe a name below."), text)
+                    self.assertNotIn("Whoever", text)
+
     def test_preview_shows_the_samples_with_their_controls_off(self):
         w, P = self.wow, self.P
         w.run("WarpathGlobal.kos = {} ns.Chronicle.Open(true, 'grudges')")
-        self.assertEqual(w.eval("#ns.Chron.view.grudges"), 11)
-        self.assertEqual(w.eval(f"{P}.rows[1].name:GetText()"), "Wreckless Dawnmere")
-        for b in ("way", "forgive", "inscribe", "noteHit"):
-            self.assertFalse(w.eval(f"{P}.{b}:IsEnabled() and true or false"), b)
+        kinds = [w.eval(f"ns.Chron.view.grudges[{i}].kind") for i in range(1, w.eval("#ns.Chron.view.grudges") + 1)]
+        self.assertEqual(kinds.count("mark"), 11)
+        self.assertGreater(kinds.count("fight"), 5, "their encounters as fights")
+        self.assertFalse(w.eval(f"{P}.inscribe:IsEnabled() and true or false"))
+        w.run("ns.ChronGrudges.Choose(#ns.Chron.view.grudges)")
+        for b in ("way", "forgive", "noteHit"):
+            self.assertFalse(w.eval(f"{P}.{b}:IsShown() and {P}.{b}:IsEnabled() and true or false"), b)
 
 
 class GrudgesScales(unittest.TestCase):
@@ -5792,22 +5767,17 @@ class GrudgesScales(unittest.TestCase):
             with self.subTest(kills=k, deaths=d):
                 self.score(k, d)
                 low = max(self.box(f"{pl}.pans[{i}].ban")[3] for i in (1, 2))
-                seq = self.w.eval(f"{self.P}.acct[3].label.__seq")
+                seq = self.w.eval(f"{self.P}.acct[1].label.__seq")
                 ink = self.recs[seq]["ink"]          # the spacing check's measure (S2 is to the ink)
                 self.assertGreaterEqual(ink[1] - low, 12 - 0.5, "S2: 12 px over the first account row")
                 self.assertGreaterEqual(self.box(f"{pl}.cap")[1], self.box(f"{pl}.frame")[1], "caption under the wreath's top")
 
     def test_your_own_side_shows_the_wreath_alone(self):
         pl = f"{self.P}.plate"
-        self.w.run("local h = ns.ChronGrudges.Frames().sides.halves[2] h:GetScript('OnClick')(h)")
-        if self.w.eval("#ns.Chron.view.grudges") == 0:
-            self.w.run("local t = time() WarpathGlobal.kos['Friendly-Dawnmere'] = { added = t, kills = 0, deaths = 0, "
-                       "settled = 0, log = {}, side = 'Horde', class = 'MAGE' } ns.Chronicle.Refresh()")
-        self.w.run("ns.ChronGrudges.Choose(1, true)")
+        self.w.run("local t = time() WarpathGlobal.kos['Friendly-Dawnmere'] = { added = t, kills = 0, deaths = 0, "
+                   "settled = 0, log = {}, side = 'Horde', class = 'MAGE' } ns.Chron.OpenGrudge('Friendly-Dawnmere')")
         self.B.measure_book(self.w, self.typ)
         self.assertIsNone(self.w.H.errors)
-        if not self.w.eval("ns.Grudge.Own(ns.Chron.view.grudges[1].r) and true or false"):
-            self.skipTest("the sample list has no grudge on your own side")
         self.assertEqual(self.w.eval(f"{pl}.cap:GetText()"), "Your own side")
         for part in ("beam", "pans[1].ban", "pans[2].ban", "pans[1].count", "pans[2].patch", "pans[1].names[1]"):
             self.assertFalse(self.w.eval(f"({pl}.{part}):IsShown() and true or false"), part)
@@ -5822,7 +5792,7 @@ class GrudgesScales(unittest.TestCase):
 
 
 class GrudgesRealData(unittest.TestCase):
-    """Every real character's grudges open, each chosen, both sheets
+    """Every real character's four views open, each row chosen, both sheets
     scrolled, without a Lua error (WARPATH_WTF). Nothing is written, and
     the saved keys stay as they were (names are display only)."""
 
@@ -5839,22 +5809,16 @@ class GrudgesRealData(unittest.TestCase):
                                   fonts="repo")
                 before = wow.eval(keys)
                 wow.run("ns.Chronicle.Open(false, 'grudges')")
-                # each side's page lists its own grudges; the enemy's adds what's offered
-                # (a grudge on your own side made Count() one more than the enemy page)
-                own = wow.eval("(function() local n = 0 for _, it in ipairs(ns.Grudge.List()) do "
-                               "if ns.Grudge.Own(it.r) then n = n + 1 end end return n end)()")
-                expect = {1: wow.eval("ns.Grudge.Count()") - own + wow.eval("#ns.Grudge.Offers()"), 2: own}
-                for half in (1, 2):
-                    wow.run(f"local h = ns.ChronGrudges.Frames().sides.halves[{half}] h:GetScript('OnClick')(h)")
+                for v in (1, 2, 3, 4):
+                    wow.run(f"ns.ChronGrudges.ShowView({v})")
                     n = wow.eval("#ns.Chron.view.grudges")
-                    self.assertEqual(n, expect[half], "enemy page" if half == 1 else "own side's page")
-                    B.measure_book(wow, typ)
-                    self.assertIsNone(wow.H.errors)
+                    if v == 1:
+                        self.assertEqual(n, wow.eval("ns.Grudge.Count() + #ns.Fights.List()"))
                     for i in range(1, n + 1):
                         wow.run(f"ns.ChronGrudges.Choose({i}, true) local P = ns.ChronGrudges.Frames() "
                                 "P.lsheet:SetScroll(9999) P.log:SetScroll(9999)")
                         B.measure_book(wow, typ)
-                        self.assertIsNone(wow.H.errors, f"side {half} grudge {i}")
+                        self.assertIsNone(wow.H.errors, f"view {v} row {i}")
                         self.assertEqual(wow.eval("ns.Chron.view.pick"), i)
                 self.assertEqual(wow.eval(keys), before)
 
@@ -12052,15 +12016,19 @@ class BattlegroundsMapFrame(unittest.TestCase):
                 self.assertAlmostEqual(xs[0][0], 118, delta=0.5) ; self.assertAlmostEqual(xs[-1][1], 482, delta=0.5)
 
 
+# Someone asks to be your ally: the box the HUD tests move, size and slide.
+ASKING = """ns.Allies = ns.Allies or {} __ASK = { { st = 'req', at = time() - 120, main = 'w', chars = { w = { n = 'Wreckless Dawnmere', k = 'ROGUE', l = 60 } } } }
+    ns.Allies.List = function() return __ASK end"""
+
+
 class HudAlerts(unittest.TestCase):
-    """3.10 HUD alerts (Joe 05:57Z Dec 18, built on the A4 war table): B2
-    "Grudge in sight" (a block on the table's right edge while a held grudge
-    is near) and E2 "Who's out there", live since Joe 04:24Z Dec 19: the
+    """3.10 HUD alerts (Joe 05:57Z Dec 18, built on the A4 war table): E2
+    "Who's out there", live since Joe 04:24Z Dec 19: the
     enemy players the game shows right now (a nameplate, target, focus or
     mouseover), one row a name, under the table; a name joins the moment it's
     detected and goes the moment it isn't, and a click on it targets them
     (a secure /targetexact button over each row, set only out of combat).
-    One heat rule for the table's border: red for a grudge in sight, 5+ in
+    One heat rule for the table's border: red for a mark or your killer in sight, 5+ in
     view or dangerous ground; orange for 2-4 or contested ground; gold
     otherwise. Red is drawn 2 px (a rim inside the border)."""
 
@@ -12286,15 +12254,14 @@ class HudAlerts(unittest.TestCase):
         self.plate(wow, "Grim")
         self.assertEqual(wow.eval("WarpathSightings.title:GetText()"), "1 enemy nearby")
 
-    def test_the_block_docks_under_the_grudge_offer(self):
+    def test_the_block_docks_under_an_ally_request(self):
         wow = self.boot()
         self.plates(wow, 2)
         self.assertEqual(wow.eval("select(2, WarpathSightings:GetPoint(1)) == WarpathHUD"), True)
-        wow.run("""ns.cfg.grudge.auto = "offer"
-            table.insert(ns.gdb.offers, 1, { full = "Wreckless-Dawnmere", class = "ROGUE", t = time() - 60, n = 1 })
-            ns.UpdateHUD()""")
-        if wow.eval("WarpathGrudgeOffer:IsShown() and select(2, WarpathGrudgeOffer:GetPoint(1)) == WarpathHUD and select(1, WarpathGrudgeOffer:GetPoint(1)) == 'TOPLEFT'"):
-            self.assertEqual(wow.eval("select(2, WarpathSightings:GetPoint(1)) == WarpathGrudgeOffer"), True)
+        wow.run(ASKING + """ local function At(f, t, b) f.GetTop = function() return t end f.GetBottom = function() return b end end
+            local k = ns.Boxes.K(WarpathAllyAsk) At(WarpathHUD, 900, 750) At(WarpathAllyAsk, 747 / k, 660 / k) ns.UpdateHUD()""")
+        self.assertTrue(wow.eval("WarpathAllyAsk:IsShown()"))
+        self.assertEqual(wow.eval("select(2, WarpathSightings:GetPoint(1)) == WarpathAllyAsk"), True)
 
     # -- click to target ------------------------------------------------------
     def test_each_row_targets_its_name(self):
@@ -12384,108 +12351,60 @@ class HudAlerts(unittest.TestCase):
                 wow.run(f'__G = "{ground}" ns.UpdateHUD()')
                 self.assertEqual(self.border(wow), want)
 
-    # -- B2: grudge in sight -----------------------------------------------
-    def grudge(self, wow):
-        wow.run("""ns.gdb.kos["Grimtusk-Dawnmere"] = { added = time() - 86400, class = "WARRIOR", kills = 1, deaths = 3, settled = 1, log = {} }""")
+    # -- who killed you (3.10.6): named in the list for an hour, no box, no cue ---
+    def died(self, wow, full="Grim-Dawnmere", n=1):
+        wow.run(f'ns.cfg.grudge.auto = "offer" for _ = 1, {n} do ns.Grudge.OnDeath("{full}", "ROGUE", 1448) end')
 
-    def test_a_grudge_in_sight_shows_who_and_your_history(self):
+    def test_your_killer_in_sight_is_named_first_and_reddens_the_table(self):
         wow = self.boot()
-        self.grudge(wow)
-        wow.run('ns.Grudge.OnSighted("Grimtusk-Dawnmere", "Grimtusk", "WARRIOR")')
-        self.assertTrue(wow.eval("WarpathGrudgeSight:IsShown()"))
-        self.assertIn("Grimtusk", wow.eval("WarpathGrudgeSight.who:GetText()"))
-        self.assertIn("is nearby", wow.eval("WarpathGrudgeSight.who:GetText()"))
-        self.assertEqual(wow.eval("WarpathGrudgeSight.hist:GetText()"), "killed you 3 times  \u00b7  you killed them once")
-        self.assertEqual(wow.eval("select(1, WarpathGrudgeSight:GetPoint(1)) .. ' ' .. select(3, WarpathGrudgeSight:GetPoint(1))"), "TOPLEFT TOPRIGHT")
-
-    def test_a_grudge_in_sight_is_red_through_the_one_rule_and_clears_after(self):
-        wow = self.boot()
-        self.grudge(wow)
-        wow.run('ns.GrudgeSight.Show("Grimtusk-Dawnmere", { place = "Crossroads" })')
+        self.plate(wow, "Trader")
+        self.assertEqual(self.border(wow), self.GOLD)
+        self.died(wow, n=2)
+        self.plate(wow, "Grim")
+        self.assertIn("Grim", self.rows(wow)[0])
+        self.assertIn("killed you twice", self.rows(wow)[0])
+        self.assertNotIn("killed you", self.rows(wow)[1])
         self.assertEqual(self.border(wow), self.RED)
         self.assertTrue(self.rim(wow))
         wow.run("ns.UpdateHUD()")
         self.assertEqual(self.border(wow), self.RED)
-        wow.advance(31)
-        wow.run("WarpathGrudgeSight:GetScript('OnUpdate')(WarpathGrudgeSight, 1)")
-        self.assertFalse(wow.eval("WarpathGrudgeSight:IsShown()"))
-        self.assertEqual(self.border(wow), self.GOLD)
-        self.assertFalse(self.rim(wow))
 
-    def test_a_grudge_gone_falls_back_to_the_count(self):
+    def test_a_killer_you_paid_back_is_avenged_and_calls_no_more(self):
         wow = self.boot()
-        self.grudge(wow)
+        self.died(wow)
+        wow.run('ns.Grudge.Blood("Grim-Dawnmere")')
+        self.plate(wow, "Grim")
+        self.assertIn("avenged", self.rows(wow)[0])
+        self.assertEqual(self.border(wow), self.GOLD)
+
+    def test_an_hour_later_they_are_an_enemy_like_any_other(self):
+        wow = self.boot()
+        self.died(wow)
+        wow.advance(3601)
+        self.plate(wow, "Grim")
+        self.assertNotIn("killed you", self.rows(wow)[0])
+        self.assertEqual(self.border(wow), self.GOLD)
+
+    def test_a_marked_name_in_sight_reddens_the_table_and_a_gone_one_falls_back(self):
+        wow = self.boot()
+        wow.run('ns.Grudge.Add("Grim-Dawnmere", "WARRIOR")')
         self.plates(wow, 3)
-        wow.run('ns.GrudgeSight.Show("Grimtusk-Dawnmere", {})')
+        self.assertEqual(self.border(wow), self.ORANGE)
+        u = self.plate(wow, "Grim")
+        self.assertIn("grudge", self.rows(wow)[0])
         self.assertEqual(self.border(wow), self.RED)
-        wow.run("WarpathGrudgeSight:Hide()")
+        self.gone(wow, u)
+        wow.advance(26)
         self.assertEqual(self.border(wow), self.ORANGE)
 
-    def test_same_side_grudge_says_your_side(self):
+    def test_a_neutral_town_shows_your_killer_too(self):
         wow = self.boot()
-        self.grudge(wow)
-        wow.run('ns.GrudgeSight.Show("Grimtusk-Dawnmere", { place = "Crossroads", own = true })')
-        self.assertIn("your side", wow.eval("WarpathGrudgeSight.seen:GetText()"))
-
-    def test_grudge_in_sight_avoids_rolls_hud_and_restores(self):
-        wow = self.boot()
-        self.grudge(wow)
-        wow.run("""
-            ns.HudRolls._Reset()
-            ns.cfg.worldRolls = "on"
-            ns.S.inInstance = false
-            ns.HudRolls.Relayout()
-            WarpathRollsHUD.GetLeft = function() return 310 end
-            WarpathRollsHUD.GetRight = function() return 530 end
-            WarpathRollsHUD.GetTop = function() return 520 end
-            WarpathRollsHUD.GetBottom = function() return 372 end
-            ns.GrudgeSight.Show("Grimtusk-Dawnmere", { place = "Crossroads" })
-        """)
-        # Default UIParent height (768) has room above WarpathRollsHUD -> dock above it.
-        pt = wow.eval("{ select(1, WarpathGrudgeSight:GetPoint(1)), select(2, WarpathGrudgeSight:GetPoint(1)) == WarpathRollsHUD, select(3, WarpathGrudgeSight:GetPoint(1)) }")
-        self.assertEqual(pt[1], "BOTTOMLEFT")
-        self.assertTrue(pt[2])
-        self.assertEqual(pt[3], "TOPLEFT")
-        # Near top edge with no room above -> dock below WarpathRollsHUD.
-        wow.run("""
-            local sh = UIParent:GetHeight() or 768
-            -- own units: the box's screen rect hugs the top edge whatever its size
-            local k = ns.Boxes.K(WarpathRollsHUD)
-            WarpathRollsHUD.GetTop = function() return (sh - 8) / k end
-            WarpathRollsHUD.GetBottom = function() return (sh - 156) / k end
-            ns.GrudgeSight.Redock()
-        """)
-        pt = wow.eval("{ select(1, WarpathGrudgeSight:GetPoint(1)), select(2, WarpathGrudgeSight:GetPoint(1)) == WarpathRollsHUD, select(3, WarpathGrudgeSight:GetPoint(1)) }")
-        self.assertEqual(pt[1], "TOPLEFT")
-        self.assertTrue(pt[2])
-        self.assertEqual(pt[3], "BOTTOMLEFT")
-        # Hiding WarpathRollsHUD returns WarpathGrudgeSight to the War Table's right edge.
-        wow.run('ns.cfg.worldRolls = "off" ns.HudRolls.Relayout()')
-        self.assertFalse(wow.eval("WarpathRollsHUD:IsShown()"))
-        self.assertEqual(wow.eval("select(1, WarpathGrudgeSight:GetPoint(1)) .. ' ' .. select(3, WarpathGrudgeSight:GetPoint(1))"), "TOPLEFT TOPRIGHT")
-        self.assertTrue(wow.eval("select(2, WarpathGrudgeSight:GetPoint(1)) == ns.S.hud"))
-        # Tour.BOXES tracks WarpathRollsHUD so tour cards avoid it too.
-        self.assertTrue(wow.eval("""
-            (function()
-                for _, n in ipairs(ns.Tour.BOXES) do
-                    if n == "WarpathRollsHUD" then return true end
-                end
-                return false
-            end)()
-        """))
-
-    def test_grudge_in_sight_skips_rolls_hud_that_hangs_from_it(self):
-        wow = self.boot()
-        self.grudge(wow)
-        wow.run("""
-            ns.HudRolls._Reset()
-            ns.cfg.worldRolls = "on"
-            ns.S.inInstance = false
-            ns.db.hudBoxes = { WarpathRollsHUD = { to = "WarpathGrudgeSight", side = "below", dx = 0, x = 310, y = 520 } }
-            ns.HudRolls.Relayout()
-            ns.GrudgeSight.Show("Grimtusk-Dawnmere", { place = "Crossroads" })
-        """)
-        self.assertTrue(wow.eval("select(2, WarpathGrudgeSight:GetPoint(1)) == ns.S.hud"))
+        wow.run("ns.InNeutralTown = function() return true end")
+        self.died(wow)
+        self.plate(wow, "Trader")
+        self.assertFalse(wow.eval("WarpathSightings:IsShown()"))
+        self.plate(wow, "Grim")
+        self.assertEqual(wow.eval("WarpathSightings.title:GetText()"), "1 enemy nearby")
 
 
 class HudBoxes(unittest.TestCase):
@@ -12513,10 +12432,7 @@ class HudBoxes(unittest.TestCase):
                 f.GetBottom = function() return (t - h) / k end
             end
             __Rect(WarpathHUD, 20, 900, 210, 152)
-            ns.cfg.grudge.auto = "offer"
-            table.insert(ns.gdb.offers, 1, { full = "Wreckless-Dawnmere", class = "ROGUE", t = time() - 120, n = 2, lv = 60, my = 60 })
-            ns.UpdateHUD()
-        """)
+        """ + ASKING + " ns.UpdateHUD()")
         return wow
 
     def point(self, wow, name):
@@ -12563,30 +12479,30 @@ class HudBoxes(unittest.TestCase):
         wow.run('ns.Gesture.Offer({ name = "Thokk Ironhide", class = "WARRIOR" }, "Thokk reached 40!", 1, "lvl", "40")')
         wow.run('ns.Gesture.Arrive({ name = "Thokk Ironhide", class = "WARRIOR" }, "for reaching 40", false, 1, "lvl", "40")')
         wow.run('ns.Mugs.Total = function() return 5 end ns.Gesture.CounterRefresh()')
-        for n in ("WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathSightings", "WarpathMugOffer", "WarpathMugArrive", "WarpathMugCounter"):
+        for n in ("WarpathAllyAsk", "WarpathSightings", "WarpathMugOffer", "WarpathMugArrive", "WarpathMugCounter"):
             with self.subTest(box=n):
                 self.assertTrue(wow.eval(f'ns.Boxes.Registered("{n}") ~= nil'))
                 self.assertTrue(wow.eval(f'{n}:GetScript("OnDragStart") ~= nil'))
 
     def test_a_box_never_moved_stays_in_the_column(self):
         wow = self.boot()
-        self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"))
-        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD BOTTOMLEFT 0 -2.5")
+        self.assertTrue(wow.eval("WarpathAllyAsk:IsShown()"))
+        self.assertEqual(self.point(wow, "WarpathAllyAsk"), "TOPLEFT WarpathHUD BOTTOMLEFT 0 -2.5")
 
     def test_a_dropped_box_stays_where_you_put_it_and_is_saved(self):
         wow = self.boot()
-        self.drop(wow, "WarpathGrudgeOffer", 700, 600)
-        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.x"), 700, places=3)
-        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.y"), 600, places=3)
-        wow.run("ns.UpdateHUD()")   # the offer's refresh no longer docks it
-        p = self.point(wow, "WarpathGrudgeOffer").split()
+        self.drop(wow, "WarpathAllyAsk", 700, 600)
+        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathAllyAsk.x"), 700, places=3)
+        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathAllyAsk.y"), 600, places=3)
+        wow.run("ns.UpdateHUD()")   # its refresh no longer docks it
+        p = self.point(wow, "WarpathAllyAsk").split()
         self.assertEqual(p[:3], ["TOPLEFT", "UIParent", "BOTTOMLEFT"])
         self.assertAlmostEqual(float(p[3]) * 1.2, 700, places=2)
         self.assertAlmostEqual(float(p[4]) * 1.2, 600, places=2)
 
     def test_a_box_in_your_hand_is_not_put_back(self):
         wow = self.boot()
-        for name in ("WarpathGrudgeOffer", "WarpathSightings"):
+        for name in ("WarpathAllyAsk", "WarpathSightings"):
             for spot in ("nil", "{ x = 100, y = 500 }"):
                 with self.subTest(box=name, spot=spot):
                     wow.run(f"""ns.db.hudBoxes = {{ {name} = {spot} }}
@@ -12595,39 +12511,39 @@ class HudBoxes(unittest.TestCase):
                         {name}:GetScript("OnDragStart")({name})""")
                     self.assertTrue(wow.eval(f"{name}.dragging == true"))
                     held = self.point(wow, name)
-                    wow.run("ns.UpdateHUD() ns.SightRefresh() ns.GrudgeOfferRefresh() ns.Boxes.Relayout()")
+                    wow.run("ns.UpdateHUD() ns.SightRefresh() ns.AllyAskRefresh() ns.Boxes.Relayout()")
                     self.assertEqual(self.point(wow, name), held)
                     wow.run(f'{name}:GetScript("OnDragStop")({name})')
 
     def test_a_box_dropped_by_another_snaps_to_it_and_follows_it(self):
         wow = self.boot()
-        self.drop(wow, "WarpathGrudgeOffer", 700, 600)
+        self.drop(wow, "WarpathAllyAsk", 700, 600)
         wow.run('ns.Gesture.Offer({ name = "Thokk Ironhide", class = "WARRIOR" }, "Thokk reached 40!", 1, "lvl", "40")')
         wow.run("WarpathMugOffer:GetScript('OnUpdate')(WarpathMugOffer, 1)")   # in place (no drag while it slides in)
         self.drop(wow, "WarpathMugOffer", 706, 600 - 84 - 3 - 5, h=90)
-        self.assertEqual(wow.eval("ns.db.hudBoxes.WarpathMugOffer.to"), "WarpathGrudgeOffer")
+        self.assertEqual(wow.eval("ns.db.hudBoxes.WarpathMugOffer.to"), "WarpathAllyAsk")
         self.assertEqual(wow.eval("ns.db.hudBoxes.WarpathMugOffer.side"), "below")
-        self.assertEqual(self.point(wow, "WarpathMugOffer"), "TOPLEFT WarpathGrudgeOffer BOTTOMLEFT 0 -2.5")
+        self.assertEqual(self.point(wow, "WarpathMugOffer"), "TOPLEFT WarpathAllyAsk BOTTOMLEFT 0 -2.5")
 
     def test_snapping_beside_the_war_table(self):
         wow = self.boot()
-        self.drop(wow, "WarpathGrudgeOffer", 236, 895)
-        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD TOPRIGHT 2.5 0")
+        self.drop(wow, "WarpathAllyAsk", 236, 895)
+        self.assertEqual(self.point(wow, "WarpathAllyAsk"), "TOPLEFT WarpathHUD TOPRIGHT 2.5 0")
 
     def test_a_drop_under_the_table_joins_the_column_again(self):
         wow = self.boot()
-        self.drop(wow, "WarpathGrudgeOffer", 700, 600)
-        self.drop(wow, "WarpathGrudgeOffer", 24, 900 - 152 - 3 - 4)
-        self.assertIsNone(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer"))
-        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD BOTTOMLEFT 0 -2.5")
+        self.drop(wow, "WarpathAllyAsk", 700, 600)
+        self.drop(wow, "WarpathAllyAsk", 24, 900 - 152 - 3 - 4)
+        self.assertIsNone(wow.eval("ns.db.hudBoxes.WarpathAllyAsk"))
+        self.assertEqual(self.point(wow, "WarpathAllyAsk"), "TOPLEFT WarpathHUD BOTTOMLEFT 0 -2.5")
 
     def test_a_loop_of_snaps_falls_back_to_its_own_spot(self):
         wow = self.boot()
         wow.run("""ns.db.hudBoxes = {
-            WarpathGrudgeOffer = { to = "WarpathAllyAsk", side = "below", dx = 0, x = 500, y = 400 },
-            WarpathAllyAsk = { to = "WarpathGrudgeOffer", side = "below", dx = 0, x = 50, y = 60 } }
+            WarpathAllyAsk = { to = "WarpathMugOffer", side = "below", dx = 0, x = 500, y = 400 },
+            WarpathMugOffer = { to = "WarpathAllyAsk", side = "below", dx = 0, x = 50, y = 60 } }
             ns.UpdateHUD()""")
-        p = self.point(wow, "WarpathGrudgeOffer").split()
+        p = self.point(wow, "WarpathAllyAsk").split()
         self.assertEqual(p[:3], ["TOPLEFT", "UIParent", "BOTTOMLEFT"])
         self.assertAlmostEqual(float(p[3]) * 1.2, 500, places=2)
         self.assertAlmostEqual(float(p[4]) * 1.2, 400, places=2)
@@ -12645,18 +12561,6 @@ class HudBoxes(unittest.TestCase):
         self.assertIsNone(wow.eval("ns.db.hudBoxes.WarpathSightings.to"))
         self.assertEqual(wow.eval("ns.db.hudBoxes.WarpathSightings.x"), 236)
 
-    def test_a_drag_ending_on_the_grudge_in_sight_is_not_a_click(self):
-        wow = self.boot()
-        wow.run("""ns.gdb.kos["Grimtusk-Dawnmere"] = { added = time() - 86400, class = "WARRIOR", kills = 1, deaths = 3, settled = 1, log = {} }
-            ns.GrudgeSight.Show("Grimtusk-Dawnmere", {})
-            __opened = 0 ns.Chronicle.Open = function() __opened = __opened + 1 end""")
-        self.drop(wow, "WarpathGrudgeSight", 600, 500, h=56)
-        wow.run('WarpathGrudgeSight:GetScript("OnMouseUp")(WarpathGrudgeSight, "LeftButton")')
-        self.assertEqual(wow.eval("__opened"), 0)
-        wow.advance(1)
-        wow.run('WarpathGrudgeSight:GetScript("OnMouseUp")(WarpathGrudgeSight, "LeftButton")')
-        self.assertEqual(wow.eval("__opened"), 1)
-
     def test_a_mug_offer_comes_up_where_you_left_the_last(self):
         wow = self.boot()
         wow.run('ns.db.hudBoxes = { WarpathMugOffer = { x = 900, y = 700 } }')
@@ -12667,10 +12571,10 @@ class HudBoxes(unittest.TestCase):
 
     def test_reset_puts_every_box_back(self):
         wow = self.boot()
-        self.drop(wow, "WarpathGrudgeOffer", 700, 600)
+        self.drop(wow, "WarpathAllyAsk", 700, 600)
         wow.run('SlashCmdList.WARPATH("table reset")')
         self.assertEqual(wow.eval("next(ns.db.hudBoxes) == nil"), True)
-        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD BOTTOMLEFT 0 -2.5")
+        self.assertEqual(self.point(wow, "WarpathAllyAsk"), "TOPLEFT WarpathHUD BOTTOMLEFT 0 -2.5")
         self.assertIn("back with the war table", wow.chat[-1])
 
     # -- sizing (3.10.2, Joe 02:15Z Dec 20: Ctrl + wheel, 70% to 200%) ---------
@@ -12681,61 +12585,61 @@ class HudBoxes(unittest.TestCase):
 
     def test_ctrl_and_the_wheel_size_a_box_in_steps_and_save_it(self):
         wow = self.boot()
-        self.wheel(wow, "WarpathGrudgeOffer", 1, 3)
-        self.assertAlmostEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 1.5)
-        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.scale"), 1.5)
+        self.wheel(wow, "WarpathAllyAsk", 1, 3)
+        self.assertAlmostEqual(wow.eval("WarpathAllyAsk:GetScale()"), 1.5)
+        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathAllyAsk.scale"), 1.5)
         # sized, it still stays in the column (a size alone is not a spot)
-        self.assertTrue(wow.eval("ns.Boxes.Joined(WarpathGrudgeOffer)"))
-        self.assertEqual(self.point(wow, "WarpathGrudgeOffer").split()[:3], ["TOPLEFT", "WarpathHUD", "BOTTOMLEFT"])
+        self.assertTrue(wow.eval("ns.Boxes.Joined(WarpathAllyAsk)"))
+        self.assertEqual(self.point(wow, "WarpathAllyAsk").split()[:3], ["TOPLEFT", "WarpathHUD", "BOTTOMLEFT"])
 
     def test_the_wheel_without_ctrl_does_nothing(self):
         wow = self.boot()
-        self.wheel(wow, "WarpathGrudgeOffer", 1, 3, ctrl=False)
-        self.assertAlmostEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 1.2)
-        self.assertIsNone(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer"))
+        self.wheel(wow, "WarpathAllyAsk", 1, 3, ctrl=False)
+        self.assertAlmostEqual(wow.eval("WarpathAllyAsk:GetScale()"), 1.2)
+        self.assertIsNone(wow.eval("ns.db.hudBoxes.WarpathAllyAsk"))
 
     def test_sizes_stop_at_70_and_200_percent(self):
         wow = self.boot()
-        self.wheel(wow, "WarpathGrudgeOffer", 1, 20)
-        self.assertAlmostEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 2.0)
-        self.wheel(wow, "WarpathGrudgeOffer", -1, 30)
-        self.assertAlmostEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 0.7)
+        self.wheel(wow, "WarpathAllyAsk", 1, 20)
+        self.assertAlmostEqual(wow.eval("WarpathAllyAsk:GetScale()"), 2.0)
+        self.wheel(wow, "WarpathAllyAsk", -1, 30)
+        self.assertAlmostEqual(wow.eval("WarpathAllyAsk:GetScale()"), 0.7)
 
     def test_back_at_100_percent_nothing_is_saved(self):
         wow = self.boot()
-        self.wheel(wow, "WarpathGrudgeOffer", 1, 2)
-        self.wheel(wow, "WarpathGrudgeOffer", -1, 2)
-        self.assertIsNone(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer"))
+        self.wheel(wow, "WarpathAllyAsk", 1, 2)
+        self.wheel(wow, "WarpathAllyAsk", -1, 2)
+        self.assertIsNone(wow.eval("ns.db.hudBoxes.WarpathAllyAsk"))
 
     def test_a_moved_box_grows_from_its_top_left_corner(self):
         wow = self.boot()
-        self.drop(wow, "WarpathGrudgeOffer", 700, 600)
-        self.wheel(wow, "WarpathGrudgeOffer", 1, 3)   # 120% -> 150%
+        self.drop(wow, "WarpathAllyAsk", 700, 600)
+        self.wheel(wow, "WarpathAllyAsk", 1, 3)   # 120% -> 150%
         # its spot is in screen units; SetPoint takes the box's own (x / 1.5)
-        p = self.point(wow, "WarpathGrudgeOffer").split()
+        p = self.point(wow, "WarpathAllyAsk").split()
         self.assertEqual(p[:3], ["TOPLEFT", "UIParent", "BOTTOMLEFT"])
         self.assertAlmostEqual(float(p[3]) * 1.5, 700, places=2)
         self.assertAlmostEqual(float(p[4]) * 1.5, 600, places=2)
-        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.x"), 700, places=2)
+        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathAllyAsk.x"), 700, places=2)
 
     def test_a_sized_box_keeps_its_size_when_dropped(self):
         wow = self.boot()
-        self.wheel(wow, "WarpathGrudgeOffer", 1, 3)   # 120% -> 150%
-        self.drop(wow, "WarpathGrudgeOffer", 700, 600)
-        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.scale"), 1.5)
-        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.x"), 700, places=2)
-        self.assertAlmostEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 1.5)
+        self.wheel(wow, "WarpathAllyAsk", 1, 3)   # 120% -> 150%
+        self.drop(wow, "WarpathAllyAsk", 700, 600)
+        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathAllyAsk.scale"), 1.5)
+        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathAllyAsk.x"), 700, places=2)
+        self.assertAlmostEqual(wow.eval("WarpathAllyAsk:GetScale()"), 1.5)
 
     def test_snapping_measures_a_sized_box_by_its_screen_edges(self):
         wow = self.boot()
-        self.wheel(wow, "WarpathGrudgeOffer", 1, 10)   # 200%
+        self.wheel(wow, "WarpathAllyAsk", 1, 10)   # 200%
         # screen units: left 20, top 741: 4 under the table, lined up
-        self.drop(wow, "WarpathGrudgeOffer", 20, 900 - 152 - 3 - 4, w=210, h=84)
-        self.assertTrue(wow.eval("ns.Boxes.Joined(WarpathGrudgeOffer)"))
-        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathGrudgeOffer.scale"), 2.0)
+        self.drop(wow, "WarpathAllyAsk", 20, 900 - 152 - 3 - 4, w=210, h=84)
+        self.assertTrue(wow.eval("ns.Boxes.Joined(WarpathAllyAsk)"))
+        self.assertAlmostEqual(wow.eval("ns.db.hudBoxes.WarpathAllyAsk.scale"), 2.0)
         # beside the table: snapped, its gap 3 screen units (1.5 of its own)
-        self.drop(wow, "WarpathGrudgeOffer", 236, 895, w=210, h=84)
-        self.assertEqual(self.point(wow, "WarpathGrudgeOffer"), "TOPLEFT WarpathHUD TOPRIGHT 1.5 0")
+        self.drop(wow, "WarpathAllyAsk", 236, 895, w=210, h=84)
+        self.assertEqual(self.point(wow, "WarpathAllyAsk"), "TOPLEFT WarpathHUD TOPRIGHT 1.5 0")
 
     def test_the_war_table_sizes_too_and_keeps_its_corner(self):
         wow = self.boot()
@@ -12767,24 +12671,24 @@ class HudBoxes(unittest.TestCase):
 
     def test_the_wheel_is_taken_only_while_ctrl_is_held_over_a_box(self):
         wow = self.boot()
-        wow.run("""WarpathGrudgeOffer.EnableMouseWheel = function(self, v) self.__wheel = v end
-            WarpathGrudgeOffer:GetScript("OnEnter")(WarpathGrudgeOffer)""")
-        self.assertFalse(wow.eval("WarpathGrudgeOffer.__wheel"))   # the camera keeps its zoom
+        wow.run("""WarpathAllyAsk.EnableMouseWheel = function(self, v) self.__wheel = v end
+            WarpathAllyAsk:GetScript("OnEnter")(WarpathAllyAsk)""")
+        self.assertFalse(wow.eval("WarpathAllyAsk.__wheel"))   # the camera keeps its zoom
         wow.run("__H.ctrl = true")
         wow.fire("MODIFIER_STATE_CHANGED", "LCTRL", 1)
-        self.assertTrue(wow.eval("WarpathGrudgeOffer.__wheel"))
+        self.assertTrue(wow.eval("WarpathAllyAsk.__wheel"))
         wow.run("__H.ctrl = false")
         wow.fire("MODIFIER_STATE_CHANGED", "LCTRL", 0)
-        self.assertFalse(wow.eval("WarpathGrudgeOffer.__wheel"))
-        wow.run("""__H.ctrl = true WarpathGrudgeOffer:GetScript("OnLeave")(WarpathGrudgeOffer)""")
-        self.assertFalse(wow.eval("WarpathGrudgeOffer.__wheel"))
+        self.assertFalse(wow.eval("WarpathAllyAsk.__wheel"))
+        wow.run("""__H.ctrl = true WarpathAllyAsk:GetScript("OnLeave")(WarpathAllyAsk)""")
+        self.assertFalse(wow.eval("WarpathAllyAsk.__wheel"))
 
     def test_the_hover_says_how_to_resize(self):
         wow = self.boot()
         wow.run("""__tip = {}
             GameTooltip.IsOwned = function() return true end
             GameTooltip.AddLine = function(_, text) __tip[#__tip + 1] = text end
-            WarpathGrudgeOffer:GetScript("OnEnter")(WarpathGrudgeOffer)""")
+            WarpathAllyAsk:GetScript("OnEnter")(WarpathAllyAsk)""")
         lines = wow.eval("table.concat(__tip, '|')")
         self.assertIn("Drag to move this box", lines)
         self.assertIn("Ctrl + mouse wheel to resize", lines)
@@ -12792,11 +12696,11 @@ class HudBoxes(unittest.TestCase):
     def test_reset_puts_every_size_back_too(self):
         wow = self.boot()
         wow.run("__Rect(UIParent, 0, 1200, 1920, 1200)")
-        self.wheel(wow, "WarpathGrudgeOffer", 1, 4)
+        self.wheel(wow, "WarpathAllyAsk", 1, 4)
         self.wheel(wow, "WarpathHUD", 1, 4)
         wow.run("ns.db.hud = { 'TOPLEFT', 420, -310 } WarpathHUD:ClearAllPoints() WarpathHUD:SetPoint('TOPLEFT', UIParent, 'TOPLEFT', 420, -310)")
         wow.run('SlashCmdList.WARPATH("table reset")')
-        self.assertAlmostEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 1.2)
+        self.assertAlmostEqual(wow.eval("WarpathAllyAsk:GetScale()"), 1.2)
         # 3.10.4 (Joe): the War Table resets to his own 100% and default spot
         self.assertAlmostEqual(wow.eval("WarpathHUD:GetScale()"), 1.0)
         self.assertIsNone(wow.eval("ns.db.hud"))
@@ -12805,10 +12709,10 @@ class HudBoxes(unittest.TestCase):
 
     def test_a_sized_table_comes_back_sized_after_a_reload(self):
         wow = Wow().login()
-        wow.run('ns.db.hudBoxes = { WarpathHUD = { scale = 1.4 }, WarpathGrudgeOffer = { scale = 0.8 } }')
+        wow.run('ns.db.hudBoxes = { WarpathHUD = { scale = 1.4 }, WarpathAllyAsk = { scale = 0.8 } }')
         self.assertAlmostEqual(wow.eval("ns.Boxes.Size(WarpathHUD)"), 1.4)
-        wow.run("ns.cfg.grudge.auto = 'offer' table.insert(ns.gdb.offers, 1, { full = 'Wreckless-Dawnmere', class = 'ROGUE', t = time() - 120, n = 2 }) ns.UpdateHUD()")
-        self.assertAlmostEqual(wow.eval("WarpathGrudgeOffer:GetScale()"), 0.8)
+        wow.run(ASKING + " ns.UpdateHUD()")
+        self.assertAlmostEqual(wow.eval("WarpathAllyAsk:GetScale()"), 0.8)
 
     # -- the mug counter -----------------------------------------------------
     def counter(self, wow, total=27):
@@ -12881,7 +12785,7 @@ class HudBoxes(unittest.TestCase):
     def test_in_an_instance_the_counter_shows_only_with_a_mug_up(self):
         wow = self.boot()
         self.counter(wow)
-        wow.run("ns.S.inInstance = true WarpathHUD:Hide() ns.UpdateHUD()")   # a raid: the table and the grudge offer hide
+        wow.run("ns.S.inInstance = true WarpathHUD:Hide() ns.UpdateHUD()")   # a raid: the table hides
         self.assertFalse(wow.eval("WarpathMugCounter:IsShown()"))
         wow.run('ns.Gesture.Arrive({ name = "Thokk Ironhide", class = "WARRIOR" }, "for your first raid", false, 2, "first", "raid")')
         self.assertTrue(wow.eval("WarpathMugArrive:IsShown()"))
@@ -12936,10 +12840,8 @@ class CentreMessages(unittest.TestCase):
         n = wow.eval("#__CUES")
         return [wow.eval(f"__CUES[{i}].title .. '|' .. (__CUES[{i}].sub or '')") for i in range(1, n + 1)]
 
-    def offer(self, wow, full="Wreckless-Dawnmere", n=2):
-        wow.run(f"""ns.cfg.grudge.auto = "offer"
-            table.insert(ns.gdb.offers, 1, {{ full = "{full}", class = "ROGUE", t = time() - 5, n = {n}, lv = 60, my = 60 }})
-            ns.UpdateHUD()""")
+    def ask(self, wow):
+        wow.run(ASKING + " ns.UpdateHUD()")
 
     def done(self, wow):
         """Let the message on screen run out."""
@@ -12986,18 +12888,20 @@ class CentreMessages(unittest.TestCase):
         self.assertEqual(plain(wow.eval("ns.Ground.Short(3, 5)")), "You 3 : 5")
 
     # -- the cues ---------------------------------------------------------------
-    def test_a_grudge_offer_cues_once(self):
+    def test_a_death_says_nothing_about_grudges(self):
+        """3.10.6: your killer is remembered without a word; no question, no cue."""
         wow = self.boot()
-        self.offer(wow)
-        c = [x for x in self.cues(wow) if x.startswith("HOLD A GRUDGE?")]
-        self.assertEqual(len(c), 1, self.cues(wow))
-        self.assertIn("Wreckless", c[0])
-        self.assertNotIn("war table", c[0], "read in a second: no tail (Joe 05:46Z Dec 20)")
-        self.assertIn("Wreckless Dawnmere killed you twice", c[0])
-        self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"))
+        chat = len(wow.chat)
+        wow.run('ns.cfg.grudge.auto = "offer" ns.Grudge.OnDeath("Wreckless-Dawnmere", "ROGUE", 1448) ns.UpdateHUD()')
+        self.assertEqual(self.cues(wow), [])
+        self.assertEqual(len(wow.chat), chat)
+
+    def test_an_ally_request_cues_once(self):
+        wow = self.boot()
+        self.ask(wow)
         self.done(wow)
         wow.run("ns.UpdateHUD() ns.UpdateHUD()")
-        self.assertEqual(len([x for x in self.cues(wow) if x.startswith("HOLD A GRUDGE?")]), 1, "a refresh of the same offer cues again")
+        self.assertEqual(len([x for x in self.cues(wow) if x.startswith("Ally request")]), 1, "a refresh of the same request cues again")
 
     def test_an_ally_request_cues(self):
         wow = self.boot()
@@ -13036,44 +12940,44 @@ class CentreMessages(unittest.TestCase):
     def test_a_cue_waits_for_the_message_on_screen_then_gives_up(self):
         wow = self.boot()
         wow.run("ns.Overlay.Show({ title = 'DOUBLE KILL', hold = 10 })")
-        self.offer(wow)
-        self.assertFalse(any(x.startswith("HOLD A GRUDGE?") for x in self.cues(wow)), "a cue never covers a message on screen")
+        self.ask(wow)
+        self.assertFalse(any(x.startswith("Ally request") for x in self.cues(wow)), "a cue never covers a message on screen")
         wow.advance(3)
         self.done(wow)
         wow.advance(1)
-        self.assertFalse(any(x.startswith("HOLD A GRUDGE?") for x in self.cues(wow)), "after CUE_WAIT the cue is dropped, not shown late")
-        self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"))
+        self.assertFalse(any(x.startswith("Ally request") for x in self.cues(wow)), "after CUE_WAIT the cue is dropped, not shown late")
+        self.assertTrue(wow.eval("WarpathAllyAsk:IsShown()"))
 
     def test_a_cue_shows_once_the_message_clears_in_time(self):
         wow = self.boot()
         wow.run("ns.Overlay.Show({ title = 'DOUBLE KILL', hold = 10 })")
-        self.offer(wow)
+        self.ask(wow)
         self.done(wow)
         wow.advance(0.5)
-        self.assertTrue(any(x.startswith("HOLD A GRUDGE?") for x in self.cues(wow)), self.cues(wow))
+        self.assertTrue(any(x.startswith("Ally request") for x in self.cues(wow)), self.cues(wow))
 
     def test_cues_off(self):
         wow = self.boot()
         wow.run("SlashCmdList.WARPATH('cues off')")
         self.assertFalse(wow.eval("ns.cfg.centreCues"))
-        self.offer(wow)
-        self.assertFalse(any(x.startswith("HOLD A GRUDGE?") for x in self.cues(wow)))
-        self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"), "the box still comes")
+        self.ask(wow)
+        self.assertFalse(any(x.startswith("Ally request") for x in self.cues(wow)))
+        self.assertTrue(wow.eval("WarpathAllyAsk:IsShown()"), "the box still comes")
         wow.run("SlashCmdList.WARPATH('cues on')")
         self.assertTrue(wow.eval("ns.cfg.centreCues"))
 
     def test_no_cues_with_centre_messages_off(self):
         wow = self.boot()
         wow.run("ns.cfg.announce = false")
-        self.offer(wow)
+        self.ask(wow)
         self.assertEqual(self.cues(wow), [])
 
 
 class HudSlides(unittest.TestCase):
-    """3.10.2 (BUILD.md section 4): the grudge offer, the ally request,
-    enemies nearby and the grudge in sight slide in from the left and fade
+    """3.10.2 (BUILD.md section 4): the ally request and enemies nearby
+    slide in from the left and fade
     in over SLIDE_T s, and slide back out the same way. A box that's up
-    already and changes (a new name, another offer) does not slide again.
+    already and changes (a new name, another request) does not slide again.
     The harness steps no frames, so these tests step ns.Boxes.SlideStep."""
 
     plate, plates, gone, rows = HudAlerts.plate, HudAlerts.plates, HudAlerts.gone, HudAlerts.rows
@@ -13086,10 +12990,8 @@ class HudSlides(unittest.TestCase):
     def x(self, wow, name):
         return wow.eval(f"select(4, {name}:GetPoint(1))")
 
-    def offer(self, wow, full="Wreckless-Dawnmere"):
-        wow.run(f"""ns.cfg.grudge.auto = "offer"
-            table.insert(ns.gdb.offers, 1, {{ full = "{full}", class = "ROGUE", t = time() - 5, n = 2, lv = 60, my = 60 }})
-            ns.UpdateHUD()""")
+    def ask(self, wow):
+        wow.run(ASKING + " ns.UpdateHUD()")
 
     def step(self, wow, el, n=1):
         for _ in range(n):
@@ -13097,55 +12999,55 @@ class HudSlides(unittest.TestCase):
 
     def test_a_box_slides_in_and_fades_in(self):
         wow = self.boot()
-        self.offer(wow)
-        self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"))
-        self.assertEqual(wow.eval("WarpathGrudgeOffer.phase"), "in")
-        self.assertLess(wow.eval("WarpathGrudgeOffer:GetAlpha()"), 0.01)
-        x0 = self.x(wow, "WarpathGrudgeOffer")
+        self.ask(wow)
+        self.assertTrue(wow.eval("WarpathAllyAsk:IsShown()"))
+        self.assertEqual(wow.eval("WarpathAllyAsk.phase"), "in")
+        self.assertLess(wow.eval("WarpathAllyAsk:GetAlpha()"), 0.01)
+        x0 = self.x(wow, "WarpathAllyAsk")
         self.step(wow, 0.15)
-        x1, a1 = self.x(wow, "WarpathGrudgeOffer"), wow.eval("WarpathGrudgeOffer:GetAlpha()")
+        x1, a1 = self.x(wow, "WarpathAllyAsk"), wow.eval("WarpathAllyAsk:GetAlpha()")
         self.assertGreater(x1, x0)
         self.assertTrue(0.3 < a1 < 0.7, a1)
         self.step(wow, 0.2)
-        self.assertIsNone(wow.eval("WarpathGrudgeOffer.phase"))
-        self.assertEqual(wow.eval("WarpathGrudgeOffer:GetAlpha()"), 1)
-        self.assertAlmostEqual(self.x(wow, "WarpathGrudgeOffer") - x0, 120, delta=0.5)
+        self.assertIsNone(wow.eval("WarpathAllyAsk.phase"))
+        self.assertEqual(wow.eval("WarpathAllyAsk:GetAlpha()"), 1)
+        self.assertAlmostEqual(self.x(wow, "WarpathAllyAsk") - x0, 120, delta=0.5)
 
     def test_an_update_while_up_does_not_replay_the_slide(self):
         wow = self.boot()
-        self.offer(wow)
+        self.ask(wow)
         self.step(wow, 0.4)
-        x = self.x(wow, "WarpathGrudgeOffer")
-        self.offer(wow, "Grimtusk-Dawnmere")
+        x = self.x(wow, "WarpathAllyAsk")
+        wow.run("__ASK[1].at = time() __ASK[1].chars.w.n = 'Grimtusk Dawnmere'")
         wow.run("ns.UpdateHUD()")
-        self.assertIsNone(wow.eval("WarpathGrudgeOffer.phase"))
-        self.assertEqual(wow.eval("WarpathGrudgeOffer:GetAlpha()"), 1)
-        self.assertEqual(self.x(wow, "WarpathGrudgeOffer"), x)
+        self.assertIsNone(wow.eval("WarpathAllyAsk.phase"))
+        self.assertEqual(wow.eval("WarpathAllyAsk:GetAlpha()"), 1)
+        self.assertEqual(self.x(wow, "WarpathAllyAsk"), x)
 
     def test_a_box_slides_out_then_hides(self):
         wow = self.boot()
-        self.offer(wow)
+        self.ask(wow)
         self.step(wow, 0.4)
-        wow.run("wipe(ns.gdb.offers) ns.UpdateHUD()")
-        self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"), "it slides out, it doesn't vanish")
-        self.assertEqual(wow.eval("WarpathGrudgeOffer.phase"), "out")
+        wow.run("wipe(__ASK) ns.UpdateHUD()")
+        self.assertTrue(wow.eval("WarpathAllyAsk:IsShown()"), "it slides out, it doesn't vanish")
+        self.assertEqual(wow.eval("WarpathAllyAsk.phase"), "out")
         self.step(wow, 0.15)
-        self.assertLess(wow.eval("WarpathGrudgeOffer:GetAlpha()"), 0.9)
+        self.assertLess(wow.eval("WarpathAllyAsk:GetAlpha()"), 0.9)
         self.step(wow, 0.2)
-        self.assertFalse(wow.eval("WarpathGrudgeOffer:IsShown()"))
-        self.assertEqual(wow.eval("WarpathGrudgeOffer:GetAlpha()"), 1)
+        self.assertFalse(wow.eval("WarpathAllyAsk:IsShown()"))
+        self.assertEqual(wow.eval("WarpathAllyAsk:GetAlpha()"), 1)
 
     def test_coming_back_while_sliding_out_turns_around(self):
         wow = self.boot()
-        self.offer(wow)
+        self.ask(wow)
         self.step(wow, 0.4)
-        wow.run("ns.Boxes.Slide(WarpathGrudgeOffer, false)")
+        wow.run("ns.Boxes.Slide(WarpathAllyAsk, false)")
         self.step(wow, 0.1)
-        wow.run("ns.Boxes.Slide(WarpathGrudgeOffer, true)")
-        self.assertEqual(wow.eval("WarpathGrudgeOffer.phase"), "in")
+        wow.run("ns.Boxes.Slide(WarpathAllyAsk, true)")
+        self.assertEqual(wow.eval("WarpathAllyAsk.phase"), "in")
         self.step(wow, 0.4)
-        self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"))
-        self.assertEqual(wow.eval("WarpathGrudgeOffer:GetAlpha()"), 1)
+        self.assertTrue(wow.eval("WarpathAllyAsk:IsShown()"))
+        self.assertEqual(wow.eval("WarpathAllyAsk:GetAlpha()"), 1)
 
     def test_enemies_nearby_slides_too(self):
         wow = self.boot()
@@ -13160,9 +13062,9 @@ class HudSlides(unittest.TestCase):
 
     def test_a_box_cannot_be_dragged_while_it_slides(self):
         wow = self.boot()
-        self.offer(wow)
-        wow.run("WarpathGrudgeOffer:GetScript('OnDragStart')(WarpathGrudgeOffer)")
-        self.assertFalse(wow.eval("WarpathGrudgeOffer.dragging == true"))
+        self.ask(wow)
+        wow.run("WarpathAllyAsk:GetScript('OnDragStart')(WarpathAllyAsk)")
+        self.assertFalse(wow.eval("WarpathAllyAsk.dragging == true"))
 
 
 class WarTableTour(unittest.TestCase):
@@ -13170,7 +13072,7 @@ class WarTableTour(unittest.TestCase):
     first-run tour of the war table, once per account ever (gdb.tour; a new
     install or the 3.10.2 update), never in a fight, a dungeon or while dead,
     paused and resumed at the same step. Every step shows its box with sample
-    data that is inert: nothing reaches gdb.offers, the allies list, the mug
+    data that is inert: nothing reaches db.hunt, the allies list, the mug
     count or a chat channel. /warpath tour plays it again."""
 
     plate, plates, gone, rows = HudAlerts.plate, HudAlerts.plates, HudAlerts.gone, HudAlerts.rows
@@ -13250,15 +13152,15 @@ class WarTableTour(unittest.TestCase):
         seen = set()
         for _ in range(T_STEPS + 1):
             self.next(wow)
-            for n in ("WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathSightings", "WarpathMugOffer", "WarpathMugArrive"):
+            for n in ("WarpathAllyAsk", "WarpathSightings", "WarpathMugOffer", "WarpathMugArrive"):
                 if wow.eval(f"{n} ~= nil and {n}:IsShown()"):
                     seen.add(n)
-        self.assertEqual(seen, {"WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathSightings", "WarpathMugOffer", "WarpathMugArrive"})
+        self.assertEqual(seen, {"WarpathAllyAsk", "WarpathSightings", "WarpathMugOffer", "WarpathMugArrive"})
         self.assertEqual(wow.eval("ns.gdb.tour.how"), "done")
-        self.assertEqual(wow.eval("#ns.gdb.offers"), 0)
+        self.assertEqual(wow.eval("ns.db.hunt == nil"), True)
         self.assertEqual(wow.eval("ns.Mugs.Total()"), mugs)
         self.assertEqual(wow.sent, [], "a sample never sends anything")
-        for n in ("WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathMugOffer", "WarpathMugArrive"):
+        for n in ("WarpathAllyAsk", "WarpathMugOffer", "WarpathMugArrive"):
             self.assertFalse(wow.eval(f"{n} ~= nil and {n}:IsShown()"), f"{n} still up after the tour")
 
     def test_no_cues_during_the_tour(self):
@@ -13289,11 +13191,9 @@ class WarTableTour(unittest.TestCase):
             end
             __Box(WarpathHUD, 20, 900, 210, 152)
             __Box(WarpathSightings, 20, 745, 210, 84)
-            __Box(WarpathGrudgeOffer, 20, 745, 210, 84)
             __Box(WarpathAllyAsk, 20, 745, 210, 84)
             __Box(WarpathMugOffer, 20, 745, 210, 84)
             __Box(WarpathMugArrive, 20, 745, 210, 84)
-            __Box(WarpathGrudgeSight, 20, 745, 210, 84)
             __Box(WarpathMugCounter, 20, 947, 210, 44)
             __Box(WarpathRollsHUD, 233, 900, 220, 148)
         """)
@@ -13325,8 +13225,8 @@ class WarTableTour(unittest.TestCase):
             self.rects(wow)
             wow.run(f"ns.Tour.Show({i})")
             l, t, r, b = self.card(wow)
-            for n in ("WarpathHUD", "WarpathSightings", "WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathMugOffer",
-                      "WarpathMugArrive", "WarpathGrudgeSight", "WarpathMugCounter", "WarpathRollsHUD"):
+            for n in ("WarpathHUD", "WarpathSightings", "WarpathAllyAsk", "WarpathMugOffer",
+                      "WarpathMugArrive", "WarpathMugCounter", "WarpathRollsHUD"):
                 if not wow.eval(f"{n} ~= nil and {n}:IsShown()"):
                     continue
                 box_r = wow.eval(f"ns.Boxes.Rect({n})")
@@ -13355,8 +13255,8 @@ class WarTableTour(unittest.TestCase):
         wow.run("UIParent.GetHeight = function() return 1080 end")
         # the stub column below was laid out for a 120% table (3.10.4 starts it at 100%)
         wow.run("ns.Boxes.SetSize(WarpathHUD, 1.2)")
-        wow.run("ns.Tour.Show(11) ns.Tour.Next(true)")   # 12: a mug for you, which lands first
-        self.assertEqual(wow.eval("ns.Tour.Step()"), 12)
+        wow.run("ns.Tour.Show(9) ns.Tour.Next(true)")   # 10: a mug for you, which lands first
+        self.assertEqual(wow.eval("ns.Tour.Step()"), 10)
         self.rects(wow)
         wow.run("__PLACED = 0 local p = WarpathTourCard.SetPoint WarpathTourCard.SetPoint = function(...) __PLACED = __PLACED + 1 return p(...) end")
         wow.run("local fl = WarpathMugFly for i = 1, 40 do if fl and fl:IsShown() and fl:GetScript('OnUpdate') then fl:GetScript('OnUpdate')(fl, 0.1) end end")
@@ -13403,6 +13303,7 @@ class WarTableTour(unittest.TestCase):
         self.next(wow)
         wow.run("ns.Tour.Show(8)")   # step 8: Enemies nearby
         self.assertTrue(wow.eval("WarpathSightings:IsShown()"))
+        self.assertTrue(any("killed you twice" in x for x in self.rows(wow)), "the sample shows what red means")
         self.assertTrue(wow.eval("WarpathSightingsSample1 ~= nil and WarpathSightingsSample1:IsShown()"))
         wow.run("WarpathSightingsSample1:GetScript('OnClick')(WarpathSightingsSample1)")
         self.assertTrue(wow.eval("WarpathTourTarget ~= nil and WarpathTourTarget:IsShown()"), "shows fake target frame")
@@ -13415,19 +13316,6 @@ class WarTableTour(unittest.TestCase):
         wow.run("ns.Tour.Show(9)")
         self.assertFalse(wow.eval("WarpathTourTarget:IsShown()"))
         self.assertEqual(wow.eval("#WarpathSightings.list"), 0, "sample enemies do not linger in 25s grace")
-
-    def test_grudge_sight_does_not_double_offset_left(self):
-        wow = self.boot()
-        wow.run("ns.Boxes.SLIDE_T = 0.3")
-        self.start(wow)
-        self.next(wow)
-        wow.run("ns.Tour.Show(9)")   # step 9: A grudge in sight (informational, no click gate)
-        self.assertTrue(wow.eval("WarpathGrudgeSight:IsShown()"))
-        self.assertTrue(wow.eval("ns.Tour.CanAdvance()"), "grudge alert step does not require clicking to advance")
-        wow.run("ns.Boxes.SlideStep(0.35)")
-        pt = wow.eval("{ WarpathGrudgeSight:GetPoint(1) }")
-        self.assertEqual(pt[3], "TOPRIGHT", "grudge sight anchors right of the War Table")
-        self.assertAlmostEqual(pt[4], 2, delta=0.1, msg="grudge sight does not get stuck offset -120 left")
 
     def test_tour_covers_controls_zone_grudgebtn_loot_and_rolls(self):
         wow = self.boot()
@@ -13455,24 +13343,8 @@ class WarTableTour(unittest.TestCase):
         self.start(wow)
         self.next(wow)
 
-        # Step 10: Hold a grudge sample button responds, shows Replay, and saves nothing
-        wow.run("ns.Tour.Show(10)")
-        self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"))
-        self.assertFalse(wow.eval("ns.Tour.CanAdvance()"), "cannot advance before interacting with sample")
-        wow.run("WarpathGrudgeOffer.hold:GetScript('OnClick')(WarpathGrudgeOffer.hold)")
-        self.assertTrue(wow.eval("ns.Tour.CanAdvance()"), "interacting unlocks Next")
-        self.assertIn("Grudge held!", wow.eval("WarpathGrudgeOffer.what:GetText()"))
-        self.assertTrue(wow.eval("WarpathTourCard.replay:IsShown()"))
-        self.assertEqual(wow.eval("ns.Grudge.Count()"), 0, "sample grudge never saves")
-        wow.advance(0.8)
-        self.assertFalse(wow.eval("WarpathGrudgeOffer:IsShown()"), "sample grudge offer slides away")
-        # Replay brings it back fresh
-        wow.run("WarpathTourCard.replay:GetScript('OnClick')(WarpathTourCard.replay)")
-        self.assertTrue(wow.eval("WarpathGrudgeOffer:IsShown()"))
-        self.assertFalse(wow.eval("WarpathTourCard.replay:IsShown()"))
-
-        # Step 11: Raise a mug sample button launches WarpathMugSend animation and sends nothing
-        wow.run("ns.Tour.Show(11)")
+        # Step 9: Raise a mug sample button launches WarpathMugSend animation and sends nothing
+        wow.run("ns.Tour.Show(9)")
         self.assertTrue(wow.eval("WarpathMugOffer:IsShown()"))
         self.assertFalse(wow.eval("ns.Tour.CanAdvance()"))
         wow.run("WarpathMugOffer.raise:GetScript('OnClick')(WarpathMugOffer.raise)")
@@ -13483,8 +13355,8 @@ class WarTableTour(unittest.TestCase):
         self.assertEqual(wow.sent, [], "sample mug raise never sends a whisper")
         self.assertEqual(wow.eval("ns.Mugs.Total()"), mugs, "sample mug raise never changes total")
 
-        # Step 12: Raise back sample button plays WarpathMugBack clink + Cheers! celebration and sends nothing
-        wow.run("ns.Tour.Show(12)")
+        # Step 10: Raise back sample button plays WarpathMugBack clink + Cheers! celebration and sends nothing
+        wow.run("ns.Tour.Show(10)")
         wow.run("local fl = WarpathMugFly for i = 1, 40 do if fl and fl:IsShown() and fl:GetScript('OnUpdate') then fl:GetScript('OnUpdate')(fl, 0.1) end end")
         self.assertTrue(wow.eval("WarpathMugArrive:IsShown()"))
         self.assertFalse(wow.eval("ns.Tour.CanAdvance()"))
@@ -13497,8 +13369,8 @@ class WarTableTour(unittest.TestCase):
         self.assertEqual(wow.sent, [], "sample raise back never sends a whisper")
         self.assertEqual(wow.eval("ns.Mugs.Total()"), mugs, "sample raise back never changes total")
 
-        # Step 13: Ally request Accept sample button responds and adds no real ally
-        wow.run("ns.Tour.Show(13)")
+        # Step 11: Ally request Accept sample button responds and adds no real ally
+        wow.run("ns.Tour.Show(11)")
         self.assertTrue(wow.eval("WarpathAllyAsk:IsShown()"))
         self.assertFalse(wow.eval("ns.Tour.CanAdvance()"))
         wow.run("WarpathAllyAsk.accept:GetScript('OnClick')(WarpathAllyAsk.accept)")
@@ -13620,7 +13492,7 @@ class WarTableTour(unittest.TestCase):
         self.assertLessEqual(t, 1060 - 156 - 14, "layout tour card falls back below when top has no room")
 
 
-T_STEPS = 14
+T_STEPS = 12
 
 
 class BattleHUD(unittest.TestCase):
@@ -14632,7 +14504,9 @@ class TopTabsOpenFirstPage(unittest.TestCase):
         self.click("settings")
         run("ns.Settings.Frames().section = 'grudges' ns.Chron.Render()")
         self.click("grudges")
-        run("ns.Chron.view.pick = 3")
+        first = ev("ns.Chron.view.pick")
+        run("ns.ChronGrudges.Choose(#ns.Chron.view.grudges, true)")
+        self.assertNotEqual(ev("ns.Chron.view.pick"), first)
         self.click("campaigns")
         run("ns.Chron.view.page = #ns.Chron.view.list")
         # back to each by its bookmark: the first page
@@ -14646,7 +14520,7 @@ class TopTabsOpenFirstPage(unittest.TestCase):
         self.click("settings")
         self.assertEqual(ev("ns.Settings.Frames().section"), "alerts", "the first section")
         self.click("grudges")
-        self.assertEqual(ev("ns.Chron.view.pick"), 1, "the list's first grudge")
+        self.assertEqual((ev("ns.Chron.view.pick"), ev("ns.ChronGrudges.View()")), (first, 1), "as it opens: Foes, the week's biggest")
         self.click("campaigns")
         self.assertEqual(ev("ns.Chron.view.page"), 1, "the newest campaign")
         self.assertIsNone(self.wow.H.errors)

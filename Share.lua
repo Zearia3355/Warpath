@@ -806,6 +806,7 @@ local function Land(text, channel, sender, liveId, ally)
             if f9 and f9 ~= "" then g.vn = f9 end
             -- 3.10: they killed your killer: a mug (Mugs.lua)
             if f9 and f9 ~= "" and ns.Mugs then pcall(ns.Mugs.TheyKilled, sender, f9) end
+            if ns.Grudge then ns.Grudge.PaidBy(full, f9) end
             if f10 and VICTIM_CLASS[f10] then g.vc = f10 end
         end
         z.gmarks[#z.gmarks + 1] = g

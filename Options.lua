@@ -296,7 +296,12 @@ local NEW_IN = {
     "The mouse-over is quicker, smoother and the same on every page.",
     "A red bar beside a line means you can click it.",
   } },
-  { "3.10.6", title = "Dungeons by level", {
+  { "3.10.6", title = "Friends & Foes", {
+    "## Friends & Foes",
+    "The Grudges tab is now your fights, and who fought with you.",
+    "Foes: each fight, who was in it and what happened.",
+    "Allies, Guild and Everyone: the week's kills, side by side.",
+    "Enemies nearby names your killer, for an hour. No more asking.",
     "## Dungeons journal",
     "Dungeons go by level, highest first, with bigger pictures.",
     "Lower and Upper Blackrock Spire each have their own page.",
@@ -353,7 +358,7 @@ local SECTIONS = {
     { "guild",   "Sharing",        "Your war shared with your guild and your allies" },
     { "shots",   "Screenshots",    "Kill screenshots and their captions" },
     { "zones",   "Zones & panels", "Zone stats, the war table, the minimap button" },
-    { "grudges", "Grudges",        "Grudge alerts, and making grudges" },
+    { "grudges", "Grudges",        "Who killed you, and the names you've marked" },
 }
 local OLD_TABS = { "alerts", "map", "shots", "zones", "grudges" } -- the options window's tab numbers
 
@@ -513,14 +518,14 @@ local SPEC = {
         { "radios", "grudge.again", "Again after", { { 1, "1 min" }, { 5, "5 min" }, { 15, "15 min" } }, indent = 24, when = On("grudge.alert") },
         { "check", "grudge.map", "Show where on the map", "Enemies only: their crest and name, for 15 minutes." },
         { "check", "grudge.plates", "Skull on their nameplate", "And on their portrait when you target them." },
-        { "topic", "Making grudges" },
-        { "note", "When one player has killed my characters:", ink = true },
-        { "radios", "grudge.auto", nil, { { "off", "Do nothing" }, { "offer", "Ask me first" }, { "add", "Add a grudge" } } },
+        { "topic", "When someone kills me" },
+        { "note", "Enemies nearby names whoever killed me:", ink = true },
+        { "radios", "grudge.auto", nil, { { "off", "Never" }, { "offer", "For an hour" }, { "add", "And hold a grudge" } } },
         -- test13 K1: "2 deaths" x4 didn't fit beside "after" and the end caps
         -- cut the labels; the count alone in the button, the word after it
         { "radios", "grudge.after", "after", { { 1, "1" }, { 2, "2" }, { 3, "3" }, { 5, "5" } }, tail = "deaths", min = 44,
-            when = function() return cfg.grudge.auto ~= "off" end },
-        { "note", "Killing a grudge settles it. A name is struck off only when you forgive it, on the Grudges tab." },
+            when = function() return cfg.grudge.auto == "add" end },
+        { "note", "The hour starts again with each kill or death. A grudge lasts until you forgive it, on the Friends & Foes tab." },
     },
 }
 

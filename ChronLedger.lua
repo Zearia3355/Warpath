@@ -894,19 +894,6 @@ function LG.OpenCampaign(start)
     Chron.Render()
 end
 
--- Open the Allies page: the Ledger's last spread, Allies (3.9.0:
--- /warpath allies, Settings > Sharing, a request's chat line).
-function LG.OpenAllies()
-    state.page, state.circle, state.account = LG.GUILD, "allies", false
-    Chron.who = 4
-    if not (Chron.book and Chron.book:IsShown() and view.section == "ledger") then
-        ns.Chronicle.Open(false, "ledger")
-        state.page, state.circle = LG.GUILD, "allies"
-    end
-    LG.Invalidate()
-    Chron.Render()
-end
-
 -- Open a grudge on the Grudges tab (the page's own hook when it has one).
 function LG.OpenGrudge(f)
     if view.preview or not f then return end

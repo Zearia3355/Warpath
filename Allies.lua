@@ -707,7 +707,7 @@ function A.TargetName()
 end
 
 function A.Open()
-    if ns.ChronLedger and ns.ChronLedger.OpenAllies then ns.ChronLedger.OpenAllies() end
+    if ns.Chron and ns.Chron.OpenAllies then ns.Chron.OpenAllies() end
 end
 
 local function Popups()

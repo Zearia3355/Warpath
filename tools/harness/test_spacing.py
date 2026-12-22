@@ -68,6 +68,7 @@ FALLBACK_WIDTH) when the mock doesn't draw it with the game's face.
 """
 
 import os
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -202,6 +203,8 @@ class Scan:
             # a run that carries on a sentence: starts with a space or
             # punctuation, or the run before it ends with a space
             run = raw[:1] == " " or raw[:1] in ",.;:!?)" or raw[-1:] == " "
+            # a score is one figure in two inks: "7–" runs on to its "4"
+            run = run or re.fullmatch(r"\d+–", raw) is not None
             # a word of hand-laid prose (bprose: Campaigns' story, one string a
             # word, a measured space apart): its ink may meet the next word's
             # at the client's widest Friz (3.10.2 full run, Derelect's
@@ -577,6 +580,18 @@ def _views(wow, preview):
             wow.run("ns.ChronDungeons.Open(nil) ns.ChronDungeons.state.hall = 'raids' ns.Chron.Render()")
             yield "dungeons theirs raids"
             wow.run("local g = ns.gdb g.dgChars, g.dgShared, H_dg = H_dg[1], H_dg[2], nil ns.ChronDungeons.state.hall = 'dungeons' ns.ChronDungeons.Open(nil)")
+        elif tab == "grudges":
+            # Friends & Foes: each view as it opens, then one row of every kind it lists
+            for v in (1, 2, 3, 4):
+                wow.run(f"ns.ChronGrudges.ShowView({v})")
+                yield f"grudges {v}"
+                rows = wow.eval("""(function() local o, had = {}, {} for i, r in ipairs(ns.Chron.view.grudges) do
+                    local k = r.kind .. tostring(r.st) .. tostring(r.r and (r.r.why and r.r.why.k or r.r.auto or r.r.note ~= nil))
+                    if not had[k] then had[k] = true o[#o + 1] = i end end return table.concat(o, ",") end)()""")
+                for i in filter(None, rows.split(",")):
+                    wow.run(f"ns.ChronGrudges.Choose({i}, true)")
+                    yield f"grudges {v} row {i}"
+            wow.run("ns.ChronGrudges.ShowView(1)")
         else:
             yield tab
 
@@ -632,6 +647,7 @@ FULL = (
     "dofile(%s)(ns)" % B.lua_str(str(HERE / "bg_share_sample.lua")) if B else "",
     "dofile(%s)(ns)" % B.lua_str(str(HERE / "bg_queue_sample.lua")) if B else "",
     "dofile(%s)(ns)" % B.lua_str(str(HERE / "journal_sample.lua")) if B else "",
+    "assert(loadfile(%s))(ns)" % B.lua_str(str(HERE / "foes_sample.lua")) if B else "",
 )
 
 
@@ -722,11 +738,11 @@ end, "l")"""
 # function heads). Lower a count when your sample data draws more; never
 # raise one: draw the new line instead. 2026-12-20 (spacing keeper): first count.
 BLIND = {
-    "ChronAllies.lua": 2, "ChronBattle.lua": 10, "ChronBattleAB.lua": 13, "ChronCampaigns.lua": 9,
-    "ChronDungeonPage.lua": 3, "ChronDungeons.lua": 2, "ChronGrudges.lua": 5, "ChronLedger.lua": 5,
-    "ChronLedgerClasses.lua": 14, "ChronLedgerContents.lua": 1, "ChronLedgerHours.lua": 9, "ChronLedgerLands.lua": 8,
-    "ChronLedgerTally.lua": 6, "ChronLedgerTravels.lua": 25, "ChronLedgerWilds.lua": 22, "ChronShared.lua": 16,
-    "ChronWarpath.lua": 10,
+    "ChronAllies.lua": 1, "ChronBattle.lua": 10, "ChronBattleAB.lua": 13, "ChronCampaigns.lua": 9,
+    "ChronDungeonPage.lua": 3, "ChronDungeons.lua": 2, "ChronGrudges.lua": 2, "ChronLedger.lua": 2,
+    "ChronLedgerClasses.lua": 7, "ChronLedgerContents.lua": 1, "ChronLedgerHours.lua": 3, "ChronLedgerLands.lua": 8,
+    "ChronLedgerTally.lua": 2, "ChronLedgerTravels.lua": 25, "ChronLedgerWilds.lua": 18, "ChronShared.lua": 16,
+    "ChronWarpath.lua": 9,
 }
 
 

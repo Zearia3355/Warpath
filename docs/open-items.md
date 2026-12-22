@@ -6,8 +6,8 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 
 ## In progress
 
-### Tooltips: the Grudges tab
-- The last one in the old style (`ChronGrudges.lua`). It waits until Joe decides what that tab becomes.
+### Who killed you, for certain
+- The killer is a guess. A small addon of its own, Warpath Recap Probe (branch `death-recap-probe`), notes what the game's death recap says when Joe dies to a player. If it names the killer, use that (`Record.lua`, `Foes.Assailants`).
 
 ### Replays, for the next release
 - Krol'dok Stronghold, Blackmaw Hold, Shaper's Terrace and the Drowned City could play over their paintings, which the game can draw. They keep the card for now, as does Alcaz Prison, which has none.
@@ -26,7 +26,9 @@ Joe, 2026-11-24: find the cause before designing a fix.
 When they come up in normal play; none blocks a release.
 
 **3.10.6**
-- The tooltips (test10), all but the Grudges tab: are they solid enough to read over a page? Does the emblem sit beside the name and do the bars line up, in game's fonts? Is any of them too long, or in the way?
+- The tooltips (test10): are they solid enough to read over a page? Does the emblem sit beside the name and do the bars line up, in game's fonts? Is any of them too long, or in the way?
+- Friends & Foes (test12): does the week's biggest fight read well, do long enemy names fit their two columns, and are Allies and Guild worth having beside the Ledger's own pages?
+- Enemies Nearby (test12): die to a player, then meet them again. Is "killed you" noticed, and is an hour right?
 - The dungeon list by level (test3): does it scroll smoothly by wheel and bar, does a hovered card grow cleanly, and do all the names fit? After the next Blackrock Spire run: it's on the right page, Lower or Upper, without a "~" of its own.
 
 **3.10.5**

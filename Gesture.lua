@@ -236,7 +236,7 @@ local function Dock(f)
     local function K(x) return Bx and Bx.K(x) or 1 end
     local function Edge(x, v) return v and v * K(x) end
     local low, lowB = ref, Edge(ref, anchor and ref:GetBottom() or ref:GetTop())
-    for _, n in ipairs({ "WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathSightings", "WarpathMugOffer" }) do
+    for _, n in ipairs({ "WarpathAllyAsk", "WarpathSightings", "WarpathMugOffer" }) do
         local b = _G[n]
         if b and b ~= f and b:IsShown() and b.phase ~= "out" and not (f:GetName() == "WarpathMugOffer" and n == "WarpathMugOffer")
             and not (Bx and not Bx.Joined(b)) then
@@ -263,7 +263,7 @@ local function Place(f, dx)
     f:SetPoint(p, rel, rp, (x or 0) + dx, y or 0)
 end
 
-local UNHOOK = { "WarpathMugOffer", "WarpathMugArrive", "WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathGrudgeSight", "WarpathMugCounter", "WarpathSightings" }
+local UNHOOK = { "WarpathMugOffer", "WarpathMugArrive", "WarpathAllyAsk", "WarpathMugCounter", "WarpathSightings" }
 local function Unhook(f)
     local hud = ActiveHUD() or S.hud
     local top = hud and hud:GetTop()

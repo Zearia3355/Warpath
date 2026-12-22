@@ -10,13 +10,13 @@
 --    tour puts it away, and it comes back at the same step afterwards.
 --  * A hello card at the middle of the screen, at 1.5x: "Show me" flies it
 --    to the war table, which flares; "Skip tour" ends it.
---  * Then 10 steps, each a card beside the box it explains, one line of
---    words, "n of 10", "Skip tour" and "Next" ("Done" on the last). Step 1
+--  * Then the steps, each a card beside the box it explains, one line of
+--    words, "n of 12", "Skip tour" and "Next" ("Done" on the last). Step 1
 --    is VERY explicit (Joe 03:14Z): a big "THIS IS YOUR WAR TABLE" tag pinned
 --    to the table, a strong flare, the card under it.
 --  * Each box shows as a SAMPLE: the real frame with made-up people. Samples
 --    are inert: nothing counted, no emote, no whisper, nothing saved in
---    gdb.offers, Allies or db.mugs, buttons do nothing. Real news that comes
+--    db.hunt, Allies or db.mugs, buttons do nothing. Real news that comes
 --    meanwhile waits under the sample, and the centre cues keep quiet.
 --  * On the big-moments step the card sits ABOVE the lane, never under it
 --    (beside it when the screen has no room above).
@@ -35,17 +35,13 @@ local DOT = "  \194\183  "
 
 -- The made-up people the samples show (never saved anywhere).
 local SAMPLE = {
-    offer = function()
-        return { { full = "Wreckless Dawnmere", class = "ROGUE", t = time() - 5, n = 2, lv = 36, my = 35,
-            z = C_Map.GetBestMapForUnit("player"), sample = true } }
-    end,
     ally = function()
         return { { st = "req", main = "tour", at = time() - 60, inst = {}, sample = true,
             chars = { tour = { n = "Thalgrim Ashveil", k = "SHAMAN", l = 38, at = time() - 60 } } } }
     end,
     nearby = function()
         return { ["Grimtusk Dawnmere"] = { short = "Grimtusk", class = "WARRIOR", lv = 36 },
-                 ["Wreckless Dawnmere"] = { short = "Wreckless", class = "ROGUE", lv = 37 },
+                 ["Wreckless Dawnmere"] = { short = "Wreckless", class = "ROGUE", lv = 37, killed = 2 },
                  ["Starfall Dawnmere"] = { short = "Starfall", class = "DRUID", lv = 35 } }
     end,
     mugs = function()
@@ -112,7 +108,7 @@ T.STEPS = {
     { key = "zone", title = "Zone stats", lines = { "Zone kills:deaths and standing bars.", "Hover: who fought. Click: My Lands." },
       box = function() return S.hud and S.hud.zoneRow end, focus = true,
       req = "zone", prompt = "Hover the zone stats row" },
-    { key = "grudgebtn", title = "Grudge button", lines = { "Target a player, click to hold or forgive.", "Right-click: open your Grudges." },
+    { key = "grudgebtn", title = "Grudge button", lines = { "Target a player, click to hold or forgive.", "Right-click: open Friends & Foes." },
       box = function() return S.hud and S.hud.grudgeBtn end, focus = true },
     { key = "lootrolls", title = "Loot & rolls", lines = { "Hover Loot for value. Click Rolls for", "Who Rolled What." },
       box = function() return S.hud and S.hud.rollRow end, focus = true, avoidRolls = true, sampleRolls = true,
@@ -120,14 +116,9 @@ T.STEPS = {
     { key = "layout", title = "Move, resize & collapse", lines = { "Drag, resize and scale any Warpath box", "independently (try War Table or Rolls):" },
       box = function() return S.hud end, avoidRolls = true, preferAbove = true, sampleRolls = true, openRolls = true, moveCue = true, chrome = true,
       req = "layout" },
-    { key = "nearby", title = "Enemies nearby", lines = { "Enemies near you. Click one to target." },
+    { key = "nearby", title = "Enemies nearby", lines = { "Enemies near you. Click one to target.", "Red: they killed you in the last hour." },
       box = function() return _G.WarpathSightings end, sample = "nearby", focus = true,
       req = "nearby", prompt = "Click an enemy name in the list" },
-    { key = "sight", title = "A grudge in sight", lines = { "Someone you hold a grudge on is close." },
-      box = function() return _G.WarpathGrudgeSight end, sample = "sight" },
-    { key = "offer", title = "Hold a grudge?", lines = { "Someone killed you. Mark them, or not." },
-      box = function() return _G.WarpathGrudgeOffer end, sample = "offer", focus = true,
-      req = "offer", prompt = "Click 'Hold a grudge' or 'Let it go'" },
     { key = "mugoffer", title = "Raise a mug?", lines = { "A friend did well. Send them a mug." },
       box = function() return _G.WarpathMugOffer end, sample = "mugoffer", below = true, focus = true,
       req = "mugoffer", prompt = "Click 'Raise a mug' or 'Not now'" },
@@ -642,8 +633,8 @@ end
 
 -- Every HUD box up now, but `skip` (the tour's own card and tag go in as
 -- they're placed).
-T.BOXES = { "WarpathHUD", "WarpathMugCounter", "WarpathGrudgeOffer", "WarpathAllyAsk", "WarpathSightings",
-    "WarpathGrudgeSight", "WarpathRollsHUD", "WarpathMugOffer", "WarpathMugArrive", "WarpathTourTag" }
+T.BOXES = { "WarpathHUD", "WarpathMugCounter", "WarpathAllyAsk", "WarpathSightings",
+    "WarpathRollsHUD", "WarpathMugOffer", "WarpathMugArrive", "WarpathTourTag" }
 local function Taken(skip)
     local out = {}
     for _, n in ipairs(T.BOXES) do
@@ -972,7 +963,6 @@ end
 -- Samples: put up the step's, put away the last one's
 ---------------------------------------------------------------------------
 local function Refresh()
-    if ns.GrudgeOfferRefresh then ns.GrudgeOfferRefresh() end
     if ns.AllyAskRefresh then ns.AllyAskRefresh() end
     if ns.SightRefresh then ns.SightRefresh() end
     if ns.Gesture and ns.Gesture.CounterRefresh then ns.Gesture.CounterRefresh() end
@@ -995,18 +985,16 @@ local function PutAway(keepRolls)
         local fly = _G[n]
         if fly and fly:IsShown() then fly:Hide() end
     end
-    for _, n in ipairs({ "WarpathGrudgeOffer", "WarpathAllyAsk" }) do
-        local f = _G[n]
+    do
+        local f = _G.WarpathAllyAsk
         if f then
             if f.sampleDone then
                 f.sampleDone = nil
                 f:SetBackdropBorderColor(1, 0.82, 0, 0.9)
-                if f.hold then f.hold:Enable() end
-                if f.letgo then f.letgo:Enable() end
                 if f.accept then f.accept:Enable() end
                 if f.decline then f.decline:Enable() end
             end
-            if (f.offer and f.offer.sample) or (f.p and f.p.sample) then
+            if f.p and f.p.sample then
                 if ns.Boxes then ns.Boxes.Unslide(f, false) else f:Hide() end
             end
         end
@@ -1018,10 +1006,6 @@ local function PutAway(keepRolls)
     if fakeTarget then fakeTarget:Hide() end
     HideFocus()
     if G then G.hidePip = nil end
-    local sight = _G.WarpathGrudgeSight
-    if sight and sight.info and sight.info.sample then
-        if ns.Boxes then ns.Boxes.Unslide(sight, false) else sight:Hide() end
-    end
     if run and run.big then ns.Overlay.Hide() run.big = nil end
     if run and run.lit and S.hud then run.lit = nil end
     if not keepRolls and run and run.openedRolls then
@@ -1040,11 +1024,8 @@ end
 local function PutUp(i)
     local st = T.STEPS[i]
     local G = ns.Gesture
-    Refresh()   -- the sample boxes (offer, ally, nearby, mugs) come from T.Sample
-    if st.sample == "sight" and ns.GrudgeSight then
-        ns.GrudgeSight.Show("Grimtusk Dawnmere", { class = "WARRIOR", t = time() - 20, place = ns.GrudgeSight.Place(),
-            record = { deaths = 3, kills = 1, class = "WARRIOR" } })
-    elseif st.sample == "mugoffer" and G then
+    Refresh()   -- the sample boxes (ally, nearby, mugs) come from T.Sample
+    if st.sample == "mugoffer" and G then
         G.Offer({ name = "Thokk", class = "WARRIOR" }, "Thokk just hit level 40", 1, "level", "40", true)
     elseif st.sample == "mugarrive" and G then
         G.Arrive({ name = "Thokk", class = "WARRIOR" }, "for your first dungeon", false, 1, "first", "dungeon", true)

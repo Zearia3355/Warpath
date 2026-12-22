@@ -336,9 +336,8 @@ local function Finish(A)
 end
 
 -- Every originator of the circles once by identity: per originator key,
--- the fold that reaches furthest, then every event it doesn't cover, each
--- (session, number) once whichever circle holds it.
-function LC.Build(circles)
+-- the fold that reaches furthest, and the circles that hold it.
+local function Origins(circles)
     local Log = ns.Log
     local by, order = {}, {}
     for _, c in ipairs(circles) do
@@ -354,6 +353,48 @@ function LC.Build(circles)
             end
         end
     end
+    return order
+end
+
+-- fn(e) for every event of one originator, each (session, number) once
+-- whichever circle holds it; folded: those its fold covers too.
+local function EachEvent(b, folded, fn)
+    local seen, cover = {}, not folded and b.foldTo or {}
+    for _, co in ipairs(b.list) do
+        for _, e in ipairs(Decoded(co[1], co[2])) do
+            local id = e.session .. ":" .. e.num
+            if not seen[id] and not (cover[e.session] and e.num <= cover[e.session]) then
+                seen[id] = true
+                fn(e)
+            end
+        end
+    end
+end
+
+-- 3.10.6: everyone in a view and each of their kills and deaths still held
+-- one by one (Fights.lua): { { name, class, level, mine, ev = { e } } }.
+function LC.People(view)
+    local Log = ns.Log
+    local out, by = {}, {}
+    for _, b in ipairs(Origins(Log and Log.Circles and Log.Circles(view) or {})) do
+        -- a reinstalled Warpath is a new originator but the same person
+        local p = by[b.o.norm]
+        if not p then
+            p = { name = b.o.name, mine = Log.Mine and Log.Mine(b.o) or false, ev = {} }
+            by[b.o.norm], out[#out + 1] = p, p
+        end
+        for _, co in ipairs(b.list) do
+            p.class = p.class or co[2].cls
+            if (co[2].lvl or 0) > (p.level or 0) then p.level = co[2].lvl end
+        end
+        EachEvent(b, true, function(e) if e.kind == "K" or e.kind == "D" then p.ev[#p.ev + 1] = e end end)
+    end
+    return out
+end
+
+function LC.Build(circles)
+    local Log = ns.Log
+    local order = Origins(circles)
     local A = NewAcc()
     for _, b in ipairs(order) do
         local row = Row(A, b.o)
@@ -362,21 +403,14 @@ function LC.Build(circles)
         -- fight, so the Allies view can say when it only holds yours
         local theirs = not (Log.Mine and Log.Mine(b.o))
         if b.fold then Fold(A, b.fold, row) if theirs then A.s.othersFought = true end end
-        local seen, cover = {}, b.foldTo or {}
-        for _, co in ipairs(b.list) do
-            Row(A, co[2])
-            for _, e in ipairs(Decoded(co[1], co[2])) do
-                local id = e.session .. ":" .. e.num
-                if not seen[id] and not (cover[e.session] and e.num <= cover[e.session]) then
-                    seen[id] = true
-                    if not A.s.first or e.t < A.s.first then A.s.first = e.t end
-                    if theirs and (e.kind == "K" or e.kind == "D") then A.s.othersFought = true end
-                    if e.kind == "K" then Kill(A, e, who, row)
-                    elseif e.kind == "D" then Death(A, e, who, row)
-                    elseif e.kind == "W" then Wilds(A, e, who) end
-                end
-            end
-        end
+        for _, co in ipairs(b.list) do Row(A, co[2]) end
+        EachEvent(b, false, function(e)
+            if not A.s.first or e.t < A.s.first then A.s.first = e.t end
+            if theirs and (e.kind == "K" or e.kind == "D") then A.s.othersFought = true end
+            if e.kind == "K" then Kill(A, e, who, row)
+            elseif e.kind == "D" then Death(A, e, who, row)
+            elseif e.kind == "W" then Wilds(A, e, who) end
+        end)
     end
     local s = Finish(A)
     s.T = A.T
@@ -408,6 +442,9 @@ function LC.Data(view)
     cache[view] = { sig = sig, s = s }
     return s
 end
+
+-- What a view holds, as a word that changes when it does.
+function LC.Sig(view) return ns.Log and ns.Log.Circles and Sig(ns.Log.Circles(view)) or "" end
 
 function LC.Invalidate() cache = {} end
 

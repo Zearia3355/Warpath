@@ -1274,9 +1274,6 @@ local function CreateFrameUI()
             })
         end
     end
-    f:SetScript("OnHide", function()
-        if ns.GrudgeSight and ns.GrudgeSight.Redock then ns.GrudgeSight.Redock() end
-    end)
     f:Hide()
     frame = f
     return f
@@ -1452,7 +1449,6 @@ function HR.Relayout()
     local want = ShouldShow()
     if not want then
         HideWindow()
-        if ns.GrudgeSight and ns.GrudgeSight.Redock then ns.GrudgeSight.Redock() end
         return
     end
     local f = CreateFrameUI()
@@ -1505,7 +1501,6 @@ function HR.Relayout()
     f:Show()
     HR.Render()
     ApplyCombatFade()
-    if ns.GrudgeSight and ns.GrudgeSight.Redock then ns.GrudgeSight.Redock() end
     if ns.Tour and ns.Tour.OnRollsShown then ns.Tour.OnRollsShown() end
 end
 

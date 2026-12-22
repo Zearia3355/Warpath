@@ -432,7 +432,7 @@ def main():
     ap.add_argument("--night", choices=["design"], help="--book campaigns: give Lethality's 25 November campaign the "
                     "design renders' made-up 21-kill night (type/overflow.py LONG), to compare the right page")
     ap.add_argument("--grudges", choices=["design", "none"], help="--book grudges: the design's made-up busy "
-                    "list (grudges/gdata.py BUSY, ns.ChronGrudges.Samples) or no grudges at all, in place of the saved ones")
+                    "list (grudges/gdata.py BUSY, ns.FoesList.Samples) or no grudges at all, in place of the saved ones")
     ap.add_argument("--run", help="--book: Lua to run after opening, before the render (fold a zone, scroll...)")
     args = ap.parse_args()
     if args.book:

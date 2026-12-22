@@ -1309,7 +1309,7 @@ end"""
 # saved as real grudges (so Waypoint and Forgive work, unlike the preview).
 DESIGN_GRUDGES = r"""
 WarpathGlobal.kos = {}
-for _, it in ipairs(ns.ChronGrudges.Samples(time())) do WarpathGlobal.kos[it.full] = it.r end"""
+for _, it in ipairs(ns.FoesList.Samples(time())) do WarpathGlobal.kos[it.full] = it.r end"""
 
 
 def lua_str(s):

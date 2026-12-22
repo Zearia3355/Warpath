@@ -205,8 +205,8 @@ function H.grudge(arg)
         end
         return
     end
-    local offer = Grudge.Pending()
-    if offer then Grudge.Add(offer.full, offer.class) return end
+    local k = Grudge.LastKiller()
+    if k then Grudge.Add(k.full, k.class) return end
     Print("target a player, or use /warpath grudge <name>.")
 end
 
@@ -665,7 +665,7 @@ local LIST = {
     { nil,         "trail clear",                   "clear today's trail and lingering areas", "Map" },
     { "grudge",    "grudge [name]",                 "hold a grudge (default: your target)", "Grudges", true, H.grudge },
     { nil,         "grudge forgive [name]",         "forgive a grudge and strike the name off", "Grudges" },
-    { "grudges",   "grudges [chat]",                "your grudges (book, or chat)",       "Grudges", false, H.grudges },
+    { "grudges",   "grudges [chat]",                "your fights and marked names (book, or chat)",       "Grudges", false, H.grudges },
     { "bg",        "bg",                            "your battlegrounds (the chronicle's tab)", "Stats", false, H.battlegrounds },
     { nil,         "bg on|off",                     "the battleground HUD",               "Map" },
     { nil,         "bg debug",                      "the battleground match being recorded", "Troubleshooting" },

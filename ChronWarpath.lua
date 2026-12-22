@@ -438,7 +438,7 @@ Page.SO_FAR = {
     function() return "Enemies slain", ns.db and (ns.db.kills or 0) end,
     function() return "Times fallen", ns.db and (ns.db.deaths or 0) end,
     function() return "Dungeon runs", A_RUNS() end,
-    function() local Gr = ns.Grudge return "Grudges held", Gr and Gr.Count and Gr.Count() end,
+    function() local Gr = ns.Grudge return "Names marked", Gr and Gr.Count and Gr.Count() end,
 }
 
 -- The first mark in this character's saved maps (the Ledger's s.first)
@@ -665,7 +665,7 @@ local function LayTitlePage()
             how = "WHAT IT KEEPS",
             line = "Your war, kept in this book and on your map.",
             steps = { "Campaigns: each outing, and its replay.",
-                "Grudges: who killed you, and the score.",
+                "Friends & Foes: fights and allies.",
                 "Ledger, BGs, Dungeons: your record.",
                 "Guild and allies: shared map marks." } })   -- one line at the game's width (beta3: "...both ways." wrapped into the plate)
         LayMapPlate(foot)
