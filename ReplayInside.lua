@@ -538,32 +538,145 @@ local function Slash(c, x, y, l, rot, a)
     Put(c.top, ART .. "slash", x, y, l * s, l * 0.05, 1, 1, 1, f, -rot)
 end
 
--- What a kill sets loose, a seconds after it: light, a ring, and the
--- place's own (souls rising, a bell's rings).
+-- What a boss's death sets loose, each place its own (ReplayPlaces.lua, fx):
+-- drawn round x, y, a seconds after the kill, k its size, seed its own chance.
+local FX = {}
+-- souls rising
+function FX.soul(c, x, y, a, k, col, seed)
+    for i = 0, 2 do
+        local t = a - 0.05 - i * 0.07
+        if t > 0 then
+            local px = x + sin(t * 5 + i * 2.1 + seed) * 11 * k + (i - 1) * 9 * k
+            local py = y - 10 * k - t * (80 + i * 18) * k
+            local f = (1 - Ease(t / 1.05)) * 0.8
+            for j = 0, 4 do
+                Glow(c, px - sin(t * 5 - j * 0.35 + i * 2.1 + seed) * 1.5 * k * j, py + j * 7 * k,
+                    (9 - j * 1.3) * k, col, f * (1 - j * 0.18))
+            end
+        end
+    end
+end
+-- a bell's rings
 local BELL = { 1, 0.75, 0.43 }
+function FX.bell(c, x, y, a, k)
+    for i = 0, 2 do
+        local t = a - i * 0.16
+        if t > 0 then Ring(c, x, y, (20 + 150 * Out(t / 0.9)) * k, BELL, 0.5 * (1 - Ease(t / 0.8)) * (1 - i * 0.22)) end
+    end
+end
+-- sparks thrown up, falling back
+local SPARK = { 1, 0.86, 0.55 }
+function FX.ember(c, x, y, a, k, col, seed)
+    for i = 1, 16 do
+        local r, s, u = Rnd(seed * 31 + i), Rnd(seed * 31 + i + 40), Rnd(seed * 31 + i + 80)
+        local life = 0.7 + 0.55 * u
+        if a < life then
+            local px, py = x + (r - 0.5) * 230 * a * k, y - ((90 + 150 * s) * a - 170 * a * a) * k
+            local f = 1 - Ease(a / life)
+            Glow(c, px, py, (4 + 5 * u) * k, col, 0.9 * f)
+            Glow(c, px, py, 2.4 * k, SPARK, f)
+        end
+    end
+end
+-- spores drifting off in a slow turn
+function FX.spore(c, x, y, a, k, col, seed)
+    for i = 1, 14 do
+        local r, s = Rnd(seed * 17 + i), Rnd(seed * 17 + i + 40)
+        local w = r * 6.283 + a * (0.6 + s)
+        local d = (18 + (45 + 60 * s) * Out(a / 1.3)) * k
+        Glow(c, x + cos(w) * d, y + sin(w) * d * 0.8 - 26 * a * k, (3 + 5 * s) * k, col,
+            0.85 * Ease(a * 7) * (1 - Ease((a - 0.4 - 0.3 * r) / 0.6)) * (0.7 + 0.3 * sin(a * 9 + i)))
+    end
+end
+-- bubbles, wobbling up
+function FX.bubble(c, x, y, a, k, col, seed)
+    for i = 1, 11 do
+        local r, s = Rnd(seed * 23 + i), Rnd(seed * 23 + i + 40)
+        local t = a - r * 0.3
+        if t > 0 then
+            local px = x + ((s - 0.5) * 84 + sin(t * 7 + i) * 5) * k
+            local py = y + 16 * k - t * (70 + 70 * s) * k
+            local f = Ease(t * 8) * (1 - Ease((t - 0.45) / 0.45))
+            Ring(c, px, py, (5 + 7 * r) * k * (1 + 0.3 * t), col, 0.9 * f)
+            Glow(c, px - 2 * k, py - 2 * k, 2.6 * k, col, 0.8 * f)
+        end
+    end
+end
+-- a stroke of light from one point to another
+local function Stroke(c, x1, y1, x2, y2, h, col, a)
+    local l = sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+    Put(c.glow, ART .. "slash", (x1 + x2) / 2, (y1 + y2) / 2, l * 1.25, h, col[1], col[2], col[3], a, -atan2(y2 - y1, x2 - x1))
+end
+-- lightning, jumping six times
+function FX.bolt(c, x, y, a, k, col, seed)
+    local n = floor(a * 11)
+    if n > 5 then return end
+    local f = 1 - (a * 11 - n) * 0.7
+    for i = 1, 4 do
+        local w = (i + Rnd(seed * 13 + n * 7 + i) * 0.8) * 1.571
+        local px, py = x + cos(w) * 22 * k, y + sin(w) * 22 * k
+        for j = 1, 4 do
+            local v = w + (Rnd(seed * 13 + n * 29 + i * 5 + j) - 0.5) * 1.9
+            local d = (14 + 10 * Rnd(seed + n * 3 + i + j)) * k
+            local qx, qy = px + cos(v) * d, py + sin(v) * d
+            Stroke(c, px, py, qx, qy, 8 * k, col, f)
+            Stroke(c, px, py, qx, qy, 3.5 * k, SPARK, f)
+            px, py = qx, qy
+        end
+    end
+end
+-- dust rolling out along the ground
+function FX.dust(c, x, y, a, k, col, seed)
+    for i = 1, 12 do
+        local r, s = Rnd(seed * 19 + i), Rnd(seed * 19 + i + 40)
+        local w = (i + r * 0.7) * 0.5236
+        local d = (20 + (70 + 40 * s) * Out(a / 1.1)) * k
+        Glow(c, x + cos(w) * d, y + 8 * k + sin(w) * d * 0.62, (14 + 26 * Out(a)) * k, col,
+            0.34 * Ease(a * 9) * (1 - Ease((a - 0.15) / 0.95)))
+    end
+end
+-- thorns bursting out of the ground, and drawing back
+function FX.thorn(c, x, y, a, k, col, seed)
+    local g = Out(a / 0.22) * (1 - Ease((a - 0.55) / 0.6))
+    if g <= 0.01 then return end
+    for i = 1, 9 do
+        local r, s = Rnd(seed * 29 + i), Rnd(seed * 29 + i + 40)
+        local w = (i + r * 0.6) * 0.698
+        local l = (34 + 40 * s) * g * k
+        local x1, y1 = x + cos(w) * 24 * k, y + sin(w) * 24 * k
+        Stroke(c, x1, y1, x1 + cos(w + (s - 0.5) * 0.5) * l, y1 + sin(w + (s - 0.5) * 0.5) * l, (9 + 4 * r) * k, col, 0.9 * g)
+    end
+end
+-- a turning circle of runes
+function FX.rune(c, x, y, a, k, col)
+    local f = Ease(a * 6) * (1 - Ease((a - 0.65) / 0.6))
+    local r = (58 + 14 * Out(a / 0.5)) * k
+    Ring(c, x, y, r, col, 0.6 * f)
+    Ring(c, x, y, r * 0.8, col, 0.35 * f)
+    for i = 0, 7 do
+        local w = i * 0.785 + a * 0.9
+        local px, py = x + cos(w) * r * 0.9, y + sin(w) * r * 0.9
+        -- each a little mark: a stem and a bar, no two neighbours alike
+        local ux, uy = cos(w) * 7 * k, sin(w) * 7 * k
+        Stroke(c, px - ux, py - uy, px + ux, py + uy, 4 * k, col, f)
+        local b = i % 3 - 1
+        local bx, by = px + ux * 0.6 * b, py + uy * 0.6 * b
+        Stroke(c, bx - uy * 0.7, by + ux * 0.7, bx + uy * 0.7, by - ux * 0.7, 3.5 * k, col, f)
+        Glow(c, px, py, 8 * k, col, 0.35 * f)
+    end
+end
+I.FX = FX
+
+-- A kill's light and ring, then the place's own.
 local function Burst(c, place, x, y, a, k, seed)
     if a < 0 or a > 1.3 then return end
     local col = place.glow
     Ring(c, x, y, (16 + 74 * Out(a / 0.45)) * k, col, 0.8 * (1 - Ease(a / 0.5)))
     Glow(c, x, y, 62 * k * (1 + a), col, 0.75 * (1 - Ease(a / 0.4)))
-    if place.fx == "soul" then
-        for i = 0, 2 do
-            local t = a - 0.05 - i * 0.07
-            if t > 0 then
-                local px = x + sin(t * 5 + i * 2.1 + seed) * 11 * k + (i - 1) * 9 * k
-                local py = y - 10 * k - t * (80 + i * 18) * k
-                local f = (1 - Ease(t / 1.05)) * 0.8
-                for j = 0, 4 do
-                    Glow(c, px - sin(t * 5 - j * 0.35 + i * 2.1 + seed) * 1.5 * k * j, py + j * 7 * k,
-                        (9 - j * 1.3) * k, col, f * (1 - j * 0.18))
-                end
-            end
-        end
-    elseif place.fx == "bell" then
-        for i = 0, 2 do
-            local t = a - i * 0.16
-            if t > 0 then Ring(c, x, y, (20 + 150 * Out(t / 0.9)) * k, BELL, 0.5 * (1 - Ease(t / 0.8)) * (1 - i * 0.22)) end
-        end
+    if type(place.fx) == "table" then
+        for _, f in ipairs(place.fx) do FX[f](c, x, y, a, k, col, seed) end
+    else
+        FX[place.fx](c, x, y, a, k, col, seed)
     end
 end
 

@@ -26,15 +26,15 @@ MUTANTS = [
     ("the end card stays as it hands over", "Replay.lua",
      'R.phase == "outro" and 1 - Ease(R.a / ((R.outT or OUTRO) * 0.7)) or 1)', "1)"),
     ("it never ends by itself", "Replay.lua", "if R.idle >= HOLD then R.Close() end", ""),
-    ("a jump plays its sounds", "Replay.lua", ["or u - R.heard > 0.6 then", "    R.heard, R.idle = R.u, 0\n"],
+    ("a jump plays its sounds", "Replay.lua", ["or u - R.heard > 0.6 then", "    R.heard, R.riserHeard, R.idle = R.u, -99, 0\n"],
      ["or u - R.heard > 1e9 then", "    R.idle = 0\n"]),
     ("volume ignored", "Replay.lua", "local v = (cfg.replay.vol or 60) / 100 * share", "local v = share"),
     ("sound setting ignored", "Replay.lua", "    if not cfg.sound then return end\n    local v", "    local v"),
     ("a kill isn't the axe", "Replay.lua", "Play(46, 1)\n        Play(956", "Play(956, 1)\n        Play(956"),
-    ("no thunder for a streak", "Replay.lua", "if (e.run or 0) >= 3 then", "if false then"),
+    ("no thunder for a streak", "Replay.lua", "if (e.run or 0) >= 3 or (e.mk or 0) >= 2 or", "if (e.mk or 0) >= 2 or"),
     ("no horn", "Replay.lua", "zeppelin = function() Play(362252, 0.4) end,", ""),
-    ("every deck is one vessel", "ReplayPlan.lua", "a.deck, b.deck = { ia, #a.p, kind }, { 1, ib, kind }",
-     "a.deck, b.deck = { ia, #a.p, 'boat' }, { 1, ib, 'boat' }"),
+    ("every deck is one vessel", "ReplayPlan.lua", "a.deck, b.deck = { a0, a1, kind }, { b0, b1, kind }",
+     "a.deck, b.deck = { a0, a1, 'boat' }, { b0, b1, 'boat' }"),
     ("the button never greys", "Replay.lua", "b.can = Pick(id, true) and true or false", "b.can = true"),
     ("the layer can't hide the button", "Replay.lua", "cfg.layers.replay ~= false and not R.active", "true and not R.active"),
     ("a zone plays an older campaign", "Replay.lua", "for _, c in ipairs(Campaigns()) do\n        if HasPath(c, zone) then",
@@ -57,7 +57,7 @@ MUTANTS = [
     ("tiles filter in past their edge", "ReplayDraw.lua",
      "t:SetTexCoord(0.5 / tw, (w - 0.5) / tw, 0.5 / th, (h - 0.5) / th)", "t:SetTexCoord(0, w / tw, 0, h / th)"),
     ("neighbours climb over the trail", "ReplayDraw.lua", "local lv = min(w[4] or i, 9)", "local lv = i"),
-    ("long names spill out", "ReplayHud.lua", "Clamp(W * 0.96 / max(1, Width(s, size, face)), 1, 2.6)", "2.6"),
+    ("long names spill out", "ReplayHud.lua", "Clamp(W * 0.96 / max(1, Width(s, size, face)), 1, 2.35)", "2.35"),
 ]
 
 

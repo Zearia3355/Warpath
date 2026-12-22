@@ -587,6 +587,45 @@ ns.ReplayDraw.Load(H.S)
             return table.concat(bad, ", ")
         end)()"""), "")
 
+    def test_every_dungeon_of_the_lore_has_its_place(self):
+        self.assertEqual(self.lua("""(function()
+            local bad = {}
+            for id, d in pairs(ns.DungeonLore.BY) do
+                local p = ns.ReplayPlaces.BY[id]
+                if not p then bad[#bad + 1] = "no place: " .. d.name
+                else
+                    for _, f in ipairs(type(p.fx) == "table" and p.fx or { p.fx or "none" }) do
+                        if not ns.ReplayInside.FX[f] then bad[#bad + 1] = d.name .. " has no such effect: " .. f end
+                    end
+                    if not p.scene or #p.scene.fires % 3 ~= 0 then bad[#bad + 1] = d.name .. "'s painting" end
+                end
+            end
+            return table.concat(bad, ", ")
+        end)()"""), "")
+
+    def test_a_floors_pictures_by_name(self):
+        tile = lambda dg, f: self.lua("ns.ReplayPlaces.Tile(ns.ReplayPlaces.BY[%d], %d, 12)" % (dg, f)).split("WorldMap\\")[1]
+        self.assertEqual(tile(389, 1), "Ragefire\\Ragefire1_12")
+        self.assertEqual(tile(209, 0), "ZulFarrak\\ZulFarrak12")
+        self.assertEqual(tile(229, 7), "BlackrockSpire\\BlackrockSpire7_12")
+        self.assertEqual(tile(229, 8), "UpperBlackrockSpire\\UpperBlackrockSpire2_12")
+
+    def test_every_dungeon_plays_from_door_to_door(self):
+        """Every boss of every dungeon in one run, drawn at each kill: nothing errors, and it says who fell."""
+        self.build(289, "Scholomance", ["Jandice Barov"])
+        self.ready()
+        ids = [int(x) for x in self.lua("(function() local o = {} for id in pairs(ns.ReplayPlaces.BY) do o[#o+1] = id end return table.concat(o, ',') end)()").split(",")]
+        for dg in ids:
+            name, bosses = self.lua("ns.DungeonLore.BY[%d].name" % dg), self.lua("table.concat(ns.DungeonLore.BY[%d].bosses, '|')" % dg).split("|")
+            with self.subTest(name):
+                self.build(dg, name, bosses)
+                self.assertTrue(self.lua("H.e.trip and true"))
+                self.w.run("ns.ReplayDraw.Load(H.S)")
+                for i in (1, len(bosses) // 2 + 1, len(bosses)):
+                    words, _ = self.frame(self.lua("H.e.trip.kills[%d].a" % i) + 0.3)
+                    self.assertIn(bosses[i - 1].upper(), words)
+                self.frame(self.lua("H.e.trip.done") + 1)
+
     def test_any_order_of_bosses_has_a_way_between_them(self):
         self.assertTrue(self.lua("""(function()
             local R = ns.ReplayPlaces

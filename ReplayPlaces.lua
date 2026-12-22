@@ -15,8 +15,10 @@ local P = {}
 ns.ReplayPlaces = P
 
 -- art: the folder of Interface\WorldMap that holds the floors' pictures
+-- maps: a floor whose pictures are another folder's
 -- lead: the way in from the door, walked first
 -- glow, fx: the place's own light, and what a boss's death sets loose there
+-- (one or more of ReplayInside.lua's FX)
 -- scene: the painting the door opens on, a part (l, t, r, b, in pixels) of the
 -- client's 512 x 512 Interface\EncounterJournal\UI-EJ-LOREBG-<art>, and the
 -- lights that flicker in it (x, y, how wide, on the same picture)
@@ -53,12 +55,12 @@ P.BY = {
         scene = { art = "ScarletMonastery", l = 22, t = 66, r = 362, b = 275, light = { 0.47, 0.78, 1 }, flicker = 0.4,
             fires = { 244, 192, 30, 265, 192, 30, 254, 217, 30 } },
         ways = {
-            -- the Graveyard; its three rares walk the cloister, so their spots are near enough
+            -- the Graveyard, its three rares out on the grass
             { 1, 842, 552, 830, 528, 760, 528, 760, 437, 735, 437, "Interrogator Vishas", 722, 398, 668, 405, 648, 400,
                 648, 375, 565, 375, 440, 375, 340, 375, "Bloodmage Thalnos", 243, 374 },
-            { 1, 440, 375, "Fallen Champion", 420, 435 },
-            { 1, 340, 375, "Ironspine", 330, 440 },
-            { 1, 340, 375, "Azshir the Sleepless", 340, 318 },
+            { 1, 440, 375, "Fallen Champion", 394, 320 },
+            { 1, 340, 375, "Ironspine", 319, 452 },
+            { 1, 340, 375, "Azshir the Sleepless", 282, 316 },
             -- the Library
             { 2, 131, 166, 147, 166, 147, 118, 207, 118, 207, 332, 255, 332, 255, 466, 308, 466, 308, 515,
                 "Houndmaster Loksey", 295, 562 },
@@ -72,6 +74,341 @@ P.BY = {
             { 4, 490, 215, 565, 203, 572, 172, "High Inquisitor Fairbanks", 555, 167 },
         },
         faceless = { ["Azshir the Sleepless"] = true, ["Fallen Champion"] = true, ["Ironspine"] = true },
+    },
+    [389] = { -- Ragefire Chasm
+        art = "Ragefire", glow = { 1, 0.5, 0.16 }, fx = "ember",
+        scene = { art = "RagefireChasm", l = 26, t = 70, r = 356, b = 273, light = { 1, 0.6, 0.2 }, flicker = 1,
+            fires = { 180, 133, 30, 210, 150, 20, 62, 192, 36, 92, 200, 22, 288, 214, 32, 326, 184, 26 } },
+        ways = {
+            { 1, 612, 48, 680, 62, 700, 95, 664, 145, 657, 260, 652, 370, 655, 435, 620, 462, 583, 435, 575, 330,
+                "Oggleflint", 565, 258 },
+            { 1, 583, 435, 608, 420, 606, 300, 603, 225, 575, 190, 535, 205, 520, 265, 532, 325, 515, 375, 480, 408,
+                "Taragaman the Hungerer", 409, 386, 412, 452, 345, 470, 322, 500, "Jergosh the Invoker", 344, 546 },
+            -- the upper level, over Jergosh's head
+            { 1, 409, 386, 362, 378, 325, 388, 290, 415, 270, 480, 262, 560, 300, 598, 375, 602, "Bazzalan", 425, 575 },
+        },
+    },
+    [43] = { -- Wailing Caverns
+        art = "WailingCaverns", glow = { 0.35, 1, 0.72 }, fx = "spore",
+        scene = { art = "WailingCaverns", l = 26, t = 46, r = 356, b = 249, light = { 0.3, 1, 0.85 }, flicker = 0.3,
+            fires = { 285, 212, 44, 285, 150, 26, 212, 112, 34 } },
+        ways = {
+            { 1, 462, 396, 476, 352, 430, 326, 385, 315, 380, 270, "Kresh", 387, 236, 310, 248, 285, 268, 262, 296, 210, 306,
+                150, 306, 122, 312, 126, 345, "Lord Cobrahn", 160, 380 },
+            { 1, 310, 248, "Lady Anacondra", 308, 289 },
+            { 1, 150, 306, 95, 262, 62, 196, 100, 160, 150, 158, 176, 195, "Lord Pythas", 191, 267 },
+            { 1, 387, 236, 470, 262, 512, 300, 528, 370, 505, 415, 528, 475, 545, 520, 595, 535, "Skum", 621, 495 },
+            { 1, 621, 495, 598, 445, "Deviate Faerie Dragon", 580, 405 },
+            { 1, 595, 535, 660, 556, 718, 525, 742, 450, 705, 390, 650, 372,
+                "Lord Serpentis", 617, 359, "Verdan the Everliving", 553, 312 },
+            { 1, 387, 236, 396, 195, 384, 150, 368, 125, "Mutanus the Devourer", 345, 93 },
+        },
+        faceless = { ["Deviate Faerie Dragon"] = true },
+    },
+    [36] = { -- The Deadmines
+        art = "TheDeadmines", glow = { 1, 0.8, 0.36 }, fx = { "ember", "dust" },
+        scene = { art = "Deadmines", l = 26, t = 82, r = 356, b = 285, light = { 1, 0.8, 0.35 }, flicker = 1,
+            fires = { 237, 206, 26, 56, 166, 26, 66, 238, 44, 104, 262, 34 } },
+        ways = {
+            { 1, 299, 88, 250, 92, 248, 170, 255, 240, 295, 285, 290, 350, 330, 385, "Rhahk'Zor", 365, 411, 430, 402, 478, 405,
+                495, 445, 445, 485, 440, 535, 460, 580, "Sneed's Shredder", 495, 582, "Sneed", 522, 556, 560, 580, 625, 604,
+                660, 595, 650, 560, 612, 535, 612, 485, 570, 470, 555, 425 },
+            { 1, 478, 405, 484, 358, "Miner Johnson", 528, 335 },
+            -- down the foundry's ramp, along the docks, and up the ship
+            { 2, 125, 590, "Gilnid", 124, 507, 124, 430, 135, 395, 225, 380, 270, 325, 335, 305, 410, 312, 425, 270, 424, 210,
+                445, 145, 480, 125, "Mr. Smite", 517, 118, 540, 140, 556, 180, 540, 230, 536, 290, 558, 330, 590, 350,
+                607, 325, "Edwin VanCleef", 607, 300, "Captain Greenskin", 580, 240 },
+            { 2, 590, 350, 640, 345, "Cookie", 667, 288 },
+        },
+        faceless = { ["Rhahk'Zor"] = true, ["Sneed's Shredder"] = true, ["Mr. Smite"] = true, ["Captain Greenskin"] = true,
+            ["Edwin VanCleef"] = true, ["Miner Johnson"] = true },
+    },
+    [33] = { -- Shadowfang Keep
+        art = "ShadowfangKeep", glow = { 0.56, 0.78, 1 }, fx = "soul",
+        scene = { art = "ShadowfangKeep", l = 26, t = 50, r = 356, b = 253, light = { 0.75, 1, 0.8 }, flicker = 0.4,
+            fires = { 226, 215, 40, 183, 134, 16, 250, 134, 16, 312, 134, 16, 315, 71, 18 } },
+        ways = {
+            { 1, 705, 405, 696, 384, 640, 380, 612, 384, 600, 432, 632, 438, "Rethilgore", 667, 483 },
+            -- the courtyard, the way round, and the Commander's hall
+            { 1, 600, 432, 565, 443, 530, 400, 440, 340, 405, 270, 370, 205, 330, 205, 290, 255, 262, 312, 200, 292, 170, 350,
+                146, 400, 115, 480, 88, 565, 200, 612, 240, 500, 268, 470, 290, 450, "Commander Springvale", 280, 402 },
+            -- the kitchen and the dining hall
+            { 2, 600, 80, 555, 95, "Razorclaw the Butcher", 480, 165, 448, 235, 400, 300, 345, 420, "Baron Silverlaine", 304, 514 },
+            -- the ramparts
+            { 7, 465, 110, 512, 135, 480, 210, 455, 268, 436, 295, 475, 312, 560, 338, "Deathsworn Captain", 635, 362, 700, 392, 722, 425,
+                700, 495, 684, 545, "Odo the Blindwatcher", 599, 553 },
+            -- Arugal's tower
+            { 4, 535, 605, 535, 545, 497, 505, 505, 465, "Fenrus the Devourer", 545, 359 },
+            { 5, 490, 530, 500, 465, 535, 410, "Wolf Master Nandos", 580, 357 },
+            { 6, 410, 555, 455, 595, 505, 590, 525, 530, 560, 420, 598, 325, 615, 290, 672, 215, "Archmage Arugal", 632, 140 },
+        },
+        faceless = { ["Rethilgore"] = true, ["Razorclaw the Butcher"] = true, ["Odo the Blindwatcher"] = true,
+            ["Fenrus the Devourer"] = true, ["Wolf Master Nandos"] = true, ["Archmage Arugal"] = true, ["Deathsworn Captain"] = true },
+    },
+    [48] = { -- Blackfathom Deeps
+        art = "BlackFathomDeeps", glow = { 0.3, 0.9, 1 }, fx = "bubble",
+        scene = { art = "BlackFathomDeeps", l = 26, t = 60, r = 356, b = 263, light = { 0.35, 0.95, 1 }, flicker = 0.4,
+            fires = { 221, 190, 44, 216, 160, 24, 235, 88, 18, 256, 104, 14 } },
+        ways = {
+            { 1, 456, 74, 500, 90, 525, 150, 530, 195, 470, 225, 425, 262, 408, 318, 375, 350, "Ghamoo-ra", 330, 404, 270, 335,
+                222, 282, 180, 282, "Lady Sarevess", 114, 266 },
+            { 1, 330, 404, 322, 500, 308, 585, 360, 595, 420, 620, 500, 600, 555, 555, 580, 490, 570, 430, "Gelihast", 545, 381 },
+            -- Moonshrine: Aquanis comes to the stone under its water
+            { 2, 390, 130, 393, 200, 383, 300, 350, 360, 306, 420, "Lorgus Jett", 332, 455, 380, 440, 410, 480, 415, 550, 465, 548,
+                "Twilight Lord Kelris", 529, 548, 610, 540, 640, 572, 700, 570, 780, 575, "Aku'mai", 860, 578 },
+            { 2, 410, 480, "Baron Aquanis", 445, 497 },
+            { 3, 400, 420, 500, 415, 590, 375, 655, 320, 650, 250, "Old Serra'kis", 590, 204 },
+        },
+        faceless = { ["Old Serra'kis"] = true, ["Aku'mai"] = true },
+    },
+    [34] = { -- The Stockade
+        art = "TheStockade", glow = { 0.62, 0.74, 1 }, fx = "dust",
+        scene = { art = "TheStockade", l = 26, t = 58, r = 356, b = 261, light = { 1, 0.68, 0.3 }, flicker = 1,
+            fires = { 185, 154, 34, 185, 154, 12 } },
+        ways = {
+            { 1, 501, 543, 501, 420, 501, 360, 501, 240, 400, 238, 320, 215, 262, 195, "Dextren Ward", 218, 177 },
+            { 1, 501, 360, "Targorr the Dread", 450, 360 },
+            { 1, 320, 215, "Bruegal Ironknuckle", 294, 288 },
+            { 1, 501, 240, 600, 238, 680, 254, 742, 282, "Hamhock", 785, 306, "Bazil Thredd", 862, 348 },
+            { 1, 680, 254, "Kam Deepfury", 700, 200 },
+        },
+        faceless = { ["Targorr the Dread"] = true, ["Kam Deepfury"] = true, ["Hamhock"] = true, ["Bazil Thredd"] = true,
+            ["Dextren Ward"] = true, ["Bruegal Ironknuckle"] = true },
+    },
+    [90] = { -- Gnomeregan
+        art = "Gnomeregan", glow = { 0.55, 1, 0.8 }, fx = "bolt",
+        scene = { art = "Gnomeregan", l = 26, t = 58, r = 356, b = 261, light = { 0.75, 1, 0.75 }, flicker = 1,
+            fires = { 200, 108, 26, 187, 250, 30, 322, 82, 30, 62, 165, 28 } },
+        ways = {
+            { 1, 644, 185, 625, 225, 575, 270, 586, 310, 584, 385, 625, 445, 690, 470, "Grubbis", 776, 446 },
+            { 2, 780, 500, 760, 425, "Viscous Fallout", 760, 311, 655, 306, 580, 312, 545, 345, 540, 410, 500, 445, 390, 450, 350, 430,
+                330, 370, 245, 338, 165, 370, 130, 430, 165, 445, "Electrocutioner 6000", 243, 455 },
+            { 3, 275, 262, 335, 270, 385, 318, 340, 368, 378, 425, 368, 500, 362, 575, "Crowd Pummeler 9-60", 433, 588 },
+            { 4, 675, 550, 612, 595, 560, 525, 512, 548, 440, 475, 300, 440, "Dark Iron Ambassador", 262, 400, 288, 305,
+                "Mekgineer Thermaplugg", 314, 198 },
+        },
+        faceless = { ["Dark Iron Ambassador"] = true },
+    },
+    [47] = { -- Razorfen Kraul
+        art = "RazorfenKraul", glow = { 0.85, 0.8, 0.4 }, fx = "thorn",
+        scene = { art = "RazorfenKraul", l = 26, t = 66, r = 356, b = 269, light = { 0.5, 1, 0.8 }, flicker = 0.3,
+            fires = { 178, 106, 40, 208, 194, 40, 200, 250, 30 } },
+        ways = {
+            { 1, 716, 560, 660, 542, 625, 515, 626, 475, 700, 475, 780, 440, 845, 390, 868, 325, "Death Speaker Jargba", 876, 278,
+                830, 232, 750, 205, 690, 215, 640, 222, "Overlord Ramtusk", 575, 207, 592, 255, 580, 292, 540, 298, "Earthcaller Halmgar", 500, 313, 460, 328,
+                "Roogug", 435, 380, 395, 345, 315, 322, 232, 320, 205, 370, 130, 378, 68, 400, "Agathelos the Raging", 80, 456 },
+            { 1, 845, 390, "Aggem Thorncurse", 808, 346 },
+            { 1, 130, 378, "Blind Hunter", 88, 324, 92, 262, 160, 258, 195, 235, "Charlga Razorflank", 219, 207 },
+        },
+        faceless = { ["Blind Hunter"] = true, ["Earthcaller Halmgar"] = true },
+    },
+    [129] = { -- Razorfen Downs
+        art = "RazorfenDowns", glow = { 0.42, 0.7, 1 }, fx = { "thorn", "soul" },
+        scene = { art = "RazorfenDowns", l = 26, t = 86, r = 356, b = 289, light = { 0.35, 0.75, 1 }, flicker = 0.6,
+            fires = { 190, 208, 36, 222, 110, 26, 214, 138, 26, 75, 140, 26, 125, 122, 22, 236, 214, 24 } },
+        ways = {
+            { 1, 236, 126, 330, 130, 375, 185, 410, 135, 470, 125, "Plaguemaw the Rotting", 472, 158, 435, 185, 455, 228, 505, 228, 540, 200,
+                "Tuten'kash", 593, 228, 645, 280, 720, 265, 780, 255, "Mordresh Fire Eye", 860, 313 },
+            { 1, 720, 265, 735, 305, "Ragglesnout", 665, 340, 590, 320, 530, 290, 440, 278, 365, 318, 335, 380,
+                "Glutton", 347, 446, 430, 508, 520, 440, 520, 360, 455, 310, 392, 345, 390, 415, "Amnennar the Coldbringer", 445, 404 },
+        },
+        faceless = { ["Tuten'kash"] = true, ["Ragglesnout"] = true, ["Plaguemaw the Rotting"] = true },
+    },
+    [70] = { -- Uldaman
+        art = "Uldaman", glow = { 0.72, 1, 0.5 }, fx = { "rune", "dust" },
+        scene = { art = "Uldaman", l = 26, t = 62, r = 356, b = 265, light = { 0.6, 1, 0.45 }, flicker = 0.2,
+            fires = { 102, 180, 40, 262, 125, 44, 300, 90, 40 } },
+        ways = {
+            { 1, 681, 485, 650, 485, 590, 485, "Revelosh", 534, 485, 490, 485, 440, 492, 405, 500, "Ironaya", 371, 494 },
+            { 1, 534, 485, 545, 540, 570, 545, 580, 580, "The Lost Dwarves", 587, 616 },
+            { 1, 440, 492, 440, 440, 380, 432, 365, 405, 430, 382, 450, 355, 488, 350, "Ancient Stone Keeper", 476, 296, 430, 283, 405, 250,
+                345, 268, 330, 228, "Galgann Firehammer", 267, 218 },
+            { 1, 345, 268, 342, 200, 315, 170, 283, 142, 252, 172, "Grimlok", 221, 174 },
+            { 1, 345, 268, 310, 290, 330, 350, "Obsidian Sentinel", 290, 402 },
+            { 2, 650, 275, 672, 330, 697, 385, 640, 420, 590, 440, 582, 405, "Archaedas", 554, 339 },
+        },
+    },
+    [209] = { -- Zul'Farrak: one map, no floors
+        art = "ZulFarrak", glow = { 1, 0.78, 0.3 }, fx = "dust",
+        scene = { art = "ZulFarrak", l = 26, t = 50, r = 356, b = 253, light = { 1, 0.65, 0.2 }, flicker = 1,
+            fires = { 55, 222, 40, 218, 216, 40, 138, 170, 26, 282, 170, 26 } },
+        ways = {
+            { 0, 567, 603, 578, 540, 588, 460, 590, 400, 560, 345, 540, 292, 535, 262, 600, 262, 660, 250, "Antu'sul", 645, 185 },
+            { 0, 600, 262, 575, 208, "Theka the Martyr", 529, 177, 490, 158, "Witch Doctor Zum'rah", 443, 118, 385, 115, 345, 100,
+                "Shadowpriest Sezz'ziz", 318, 136, "Nekrum Gutchewer", 295, 100 },
+            { 0, 318, 136, "Sergeant Bly", 262, 128 },
+            { 0, 385, 115, 385, 170, "Ruuzlu", 408, 208, "Chief Ukorz Sandscalp", 438, 230 },
+            { 0, 535, 262, 480, 300, 455, 350, 400, 335, 345, 298, "Gahz'rilla", 312, 277, "Hydromancer Velratha", 288, 248,
+                "Dustwraith", 252, 268 },
+            { 0, 345, 298, 340, 235, 345, 165, 385, 115 },
+            { 0, 535, 262, "Zerillis", 566, 285 },
+            { 0, 535, 262, "Sandarr Dunereaver", 522, 298 },
+        },
+        faceless = { ["Antu'sul"] = true, ["Witch Doctor Zum'rah"] = true, ["Shadowpriest Sezz'ziz"] = true, ["Sergeant Bly"] = true,
+            ["Gahz'rilla"] = true, ["Zerillis"] = true, ["Sandarr Dunereaver"] = true, ["Dustwraith"] = true },
+    },
+    [349] = { -- Maraudon
+        art = "Maraudon", glow = { 0.75, 1, 0.42 }, fx = "spore",
+        scene = { art = "Maraudon", l = 26, t = 46, r = 356, b = 249, light = { 1, 0.92, 0.35 }, flicker = 0.4,
+            fires = { 72, 68, 44, 150, 62, 30, 175, 72, 36 } },
+        ways = {
+            -- the orange way in
+            { 1, 623, 187, 622, 130, 570, 140, 515, 165, 480, 205, 440, 175, 395, 170, 378, 120, "Noxxion", 360, 68 },
+            { 1, 395, 170, 375, 235, 325, 258, 235, 232, "Razorlash", 164, 228, 150, 290, 175, 362, 235, 345, 278, 385, 256, 450,
+                250, 525, "Meshlok the Harvester", 247, 584 },
+            -- the purple
+            { 1, 769, 439, 758, 392, 700, 380, 648, 450, 640, 400, 600, 345, 560, 312, "Tinkerer Gizlock", 506, 350 },
+            { 1, 560, 312, 555, 385, 512, 440, 508, 510, 480, 575, 420, 580, 410, 525, "Lord Vyletongue", 379, 475 },
+            { 2, 290, 40, "Celebras the Cursed", 246, 93, 262, 150, 285, 200, 282, 256, 290, 320, 340, 372,
+                380, 370, "Landslide", 413, 328, 450, 372, 415, 420, 425, 470, "Rotgrip", 414, 546, 340, 535,
+                "Princess Theradras", 260, 526 },
+        },
+        faceless = { ["Meshlok the Harvester"] = true },
+    },
+    [109] = { -- Sunken Temple: the trolls stand on the balconies round the pit
+        art = "TheTempleOfAtalHakkar", glow = { 0.45, 1, 0.45 }, fx = "soul",
+        scene = { art = "SunkenTemple", l = 26, t = 74, r = 356, b = 277, light = { 1, 0.85, 0.3 }, flicker = 0.7,
+            fires = { 110, 143, 36, 292, 143, 36, 113, 178, 20, 294, 178, 20 } },
+        ways = {
+            { 1, 499, 71, 501, 150, 501, 205, "Gasher", 545, 222, "Loro", 590, 262, "Zul'Lor", 590, 345, "Hukku", 545, 388,
+                "Zolo", 457, 388, "Mijan", 412, 345, 412, 262, 457, 222, 501, 205 },
+            { 1, 501, 205, 501, 255, "Atal'alarion", 501, 303 },
+            { 1, 501, 255, "Dreamscythe", 460, 285 },
+            { 1, 501, 255, "Weaver", 542, 285 },
+            { 1, 412, 262, 372, 210, 300, 170, 238, 175, 240, 240, "Avatar of Hakkar", 242, 305 },
+            { 1, 590, 345, 650, 400, 710, 435, 765, 425, 764, 350, "Jammal'an the Prophet", 762, 305, "Ogom the Wretched", 762, 262 },
+            { 1, 545, 388, 503, 420, 501, 540, "Morphaz", 478, 582, "Hazzas", 535, 582, 590, 585, "Shade of Eranikus", 667, 586 },
+        },
+        faceless = { ["Atal'alarion"] = true, ["Weaver"] = true, ["Jammal'an the Prophet"] = true, ["Ogom the Wretched"] = true,
+            ["Morphaz"] = true, ["Hazzas"] = true, ["Gasher"] = true, ["Loro"] = true, ["Zolo"] = true, ["Hukku"] = true,
+            ["Mijan"] = true, ["Zul'Lor"] = true },
+    },
+    [230] = { -- Blackrock Depths
+        art = "BlackrockDepths", glow = { 1, 0.4, 0.14 }, fx = "ember",
+        scene = { art = "BlackrockDepths", l = 26, t = 48, r = 356, b = 251, light = { 1, 0.8, 0.3 }, flicker = 0.5,
+            fires = { 212, 75, 44, 210, 120, 40, 206, 165, 40, 204, 215, 44 } },
+        ways = {
+            { 1, 333, 530, 366, 548, 372, 515, 405, 505, 445, 525, 460, 560, 470, 590, "High Interrogator Gerstahn", 477, 617 },
+            { 1, 405, 505, 470, 492, 520, 482, "Lord Roccor", 562, 448, 572, 410, "Houndmaster Grebmar", 536, 383 },
+            { 1, 372, 515, 362, 440, 358, 405, 300, 385, "Bael'Gar", 257, 354 },
+            { 1, 358, 405, 400, 350, 480, 280, "Lord Incendius", 567, 208, 600, 175, "Fineous Darkvire", 636, 140 },
+            -- the Ring of the Law, whoever comes out of the gate
+            { 2, 552, 599, 540, 599, "Ring of Law", 505, 599, 465, 599, 432, 597, 446, 560, 468, 522, 440, 482, 400, 490, 388, 518, 366, 520,
+                "General Angerforge", 367, 554 },
+            { 2, 505, 599, "Gorosh the Dervish", 505, 574 },
+            { 2, 505, 599, "Grizzle", 527, 587 },
+            { 2, 505, 599, "Eviscerator", 527, 612 },
+            { 2, 505, 599, "Ok'thor the Breaker", 505, 624 },
+            { 2, 505, 599, "Anub'shiah", 483, 612 },
+            { 2, 505, 599, "Hedrum the Creeper", 483, 587 },
+            { 2, 505, 599, "Theldren", 530, 599 },
+            { 2, 552, 599, 566, 602, "Pyromancer Loregrain", 552, 636 },
+            { 2, 566, 602, 568, 505, 560, 460, "Warder Stilgiss", 597, 440 },
+            { 2, 366, 520, 366, 472, "Golem Lord Argelmach", 365, 434 },
+            -- the Grim Guzzler, and the road to the throne
+            { 2, 366, 472, 412, 452, 465, 428, "Hurley Blackbreath", 468, 402, "Ribbly Screwspigot", 486, 382,
+                "Plugger Spazzring", 502, 408, "Phalanx", 526, 424 },
+            { 2, 486, 382, 508, 362, "Ambassador Flamelash", 541, 325, 508, 285, 484, 262,
+                "Panzor the Invincible", 496, 230, 508, 192, "The Seven", 537, 165, 580, 142, 610, 122, 660, 80, 745, 78,
+                "Magmus", 804, 78, 870, 78, "Emperor Dagran Thaurissan", 898, 79,
+                "Princess Moira Bronzebeard", 928, 79 },
+        },
+        faceless = { ["Ring of Law"] = true, ["Bael'Gar"] = true, ["The Seven"] = true, ["Emperor Dagran Thaurissan"] = true,
+            ["Ok'thor the Breaker"] = true, ["Anub'shiah"] = true, ["Panzor the Invincible"] = true, ["Theldren"] = true },
+    },
+    [229] = { -- Blackrock Spire: floor 8 is the Upper Spire's own map of the Rookery
+        art = "BlackrockSpire", glow = { 1, 0.3, 0.12 }, fx = { "ember", "dust" },
+        maps = { [8] = "UpperBlackrockSpire\\UpperBlackrockSpire2_" },
+        scene = { art = "BlackrockSpire", l = 26, t = 48, r = 356, b = 251, light = { 1, 0.25, 0.12 }, flicker = 0.5,
+            fires = { 69, 100, 16, 104, 104, 14 } },
+        ways = {
+            { 3, 455, 305, 498, 305, 540, 262, 600, 285, 658, 305, 655, 345, 600, 375, 560, 386, "Spirestone Butcher", 502, 387, 425, 385,
+                "Highlord Omokk", 387, 394, "Spirestone Battle Lord", 356, 382 },
+            { 3, 387, 394, "Spirestone Lord Magus", 379, 424 },
+            { 2, 545, 345, 545, 395, 556, 425, "Shadow Hunter Vosh'gajin", 556, 465, 575, 498, "Mother Smolderweb", 620, 496,
+                "Crystal Fang", 655, 472 },
+            { 2, 575, 498, "Bannok Grimaxe", 532, 500 },
+            { 1, 655, 318, 640, 390, 560, 408, 525, 408, "War Master Voone", 525, 367 },
+            { 4, 465, 440, 455, 410, "Urok Doomhowl", 455, 370 },
+            { 5, 430, 498, 430, 532, 525, 535, "Quartermaster Zigris", 542, 566 },
+            { 5, 430, 532, 402, 532, 378, 532, "Halycon", 381, 566 },
+            { 5, 402, 532, "Gizrul the Slavener", 410, 548 },
+            { 6, 340, 402, "Ghok Bashguud", 365, 402, 440, 402, 530, 403, "Overlord Wyrmthalak", 577, 406 },
+            -- the Upper Spire
+            { 8, 305, 120, "Pyroguard Emberseer", 303, 181, 304, 228, 340, 256, "Solakar Flamewreath", 382, 256 },
+            { 7, 290, 265, 283, 226, 330, 225, 330, 180, "Goraluk Anvilcrack", 340, 160, "Jed Runewatcher", 385, 165, 425, 168, 426, 236,
+                488, 238, "Warchief Rend Blackhand", 488, 171, "Gyth", 488, 126 },
+            { 7, 488, 238, 548, 238, 550, 312, 600, 310, "Lord Valthalak", 622, 272, "The Beast", 645, 210 },
+            { 7, 550, 312, 463, 306, 402, 312, "General Drakkisath", 350, 334 },
+        },
+        faceless = { ["Shadow Hunter Vosh'gajin"] = true, ["Solakar Flamewreath"] = true, ["Goraluk Anvilcrack"] = true,
+            ["Spirestone Butcher"] = true, ["Spirestone Battle Lord"] = true, ["Spirestone Lord Magus"] = true, ["Crystal Fang"] = true,
+            ["Bannok Grimaxe"] = true, ["Ghok Bashguud"] = true, ["Jed Runewatcher"] = true, ["Lord Valthalak"] = true },
+    },
+    [429] = { -- Dire Maul: a floor or more for each wing
+        art = "DireMaul", glow = { 0.78, 0.55, 1 }, fx = "rune",
+        scene = { art = "DireMaul", l = 26, t = 48, r = 356, b = 251, light = { 0.8, 0.65, 1 }, flicker = 0.2,
+            fires = { 150, 70, 60, 262, 126, 34, 262, 196, 34 } },
+        ways = {
+            -- North, Gordok Commons
+            { 1, 720, 618, 698, 588, "Guard Mol'dar", 696, 506, 640, 495, "Stomper Kreeg", 620, 440, 584, 498, "Guard Fengus", 497, 522,
+                410, 522, 300, 522, 268, 482, 252, 442, "Guard Slip'kik", 265, 383 },
+            { 1, 252, 442, 300, 434, 318, 400, "Captain Kromcrush", 320, 334, 320, 275, "Cho'Rush the Observer", 320, 222,
+                "King Gordok", 319, 168 },
+            -- West, the Capital Gardens
+            { 2, 938, 341, 930, 295, 860, 300, 820, 360, 805, 555, 560, 555, 500, 540, "Illyanna Ravenoak", 209, 523 },
+            { 2, 820, 360, 805, 160, 580, 160, 535, 230, 500, 352, 440, 354, "Tendris Warpwood", 334, 357 },
+            { 3, 445, 85, "Tsu'zee", 338, 90, 340, 190, "Magister Kalendris", 339, 299 },
+            { 4, 765, 250, 712, 262, 690, 340, 625, 385, 480, 385, "Immol'thar", 350, 384 },
+            { 4, 480, 385, 585, 240, 602, 205, "Prince Tortheldrin", 623, 156 },
+            { 4, 350, 384, "Lord Hel'nurath", 350, 430 },
+            -- East, the Warpwood Quarter
+            { 5, 70, 262, 118, 262, 118, 175, 165, 140, 320, 140, 440, 162, 440, 200, "Lethtendris", 440, 319 },
+            { 5, 440, 162, 530, 168, 572, 218, 615, 248, "Pusillin", 740, 240 },
+            { 6, 282, 370, 285, 308, 345, 285, 395, 190, 460, 185, "Alzzin the Wildshaper", 566, 192 },
+            { 6, 395, 190, 404, 330, 392, 420, 405, 505, 480, 595, 530, 600, 548, 560, "Hydrospawn", 538, 477 },
+            { 6, 548, 560, "Zevrim Thornhoof", 578, 495 },
+        },
+        faceless = { ["Immol'thar"] = true, ["Guard Mol'dar"] = true, ["Guard Slip'kik"] = true, ["Pusillin"] = true,
+            ["Tsu'zee"] = true, ["Lord Hel'nurath"] = true, ["Cho'Rush the Observer"] = true },
+    },
+    [329] = { -- Stratholme: the live side, then the dead
+        art = "Stratholme", glow = { 1, 0.48, 0.22 }, fx = { "ember", "soul" },
+        scene = { art = "Stratholme", l = 26, t = 60, r = 356, b = 263, light = { 1, 0.5, 0.16 }, flicker = 1,
+            fires = { 130, 118, 36, 44, 98, 26, 180, 175, 40, 185, 225, 36, 172, 95, 26 } },
+        ways = {
+            { 1, 690, 587, 667, 560, 667, 420, 650, 372, 605, 340, 603, 270, "Hearthsinger Forresten", 605, 218, 585, 178, 525, 150,
+                "Timmy the Cruel", 495, 122, 430, 150, 365, 170, 330, 212, "Malor the Zealous", 299, 273, 250, 300, 205, 330, "Crimson Hammersmith", 130, 338, 90, 330,
+                "Cannon Master Willey", 42, 341 },
+            { 1, 205, 330, 212, 380, 252, 432, 222, 470, 248, 500, "Archivist Galford", 273, 501 },
+            { 1, 248, 500, "Balnazzar", 205, 548 },
+            { 1, 605, 218, 655, 170, "The Unforgiven", 737, 136, 800, 115, 832, 170, "Skul", 850, 222, 820, 300,
+                "Postmaster Malown", 735, 352, 650, 372 },
+            { 1, 605, 340, 578, 395, "Ezra Grimm", 562, 440 },
+            { 2, 660, 605, 690, 568, 640, 510, 638, 450, 612, 385, 680, 345, "Baroness Anastari", 747, 310, 705, 245, 678, 185,
+                "Maleki the Pallid", 678, 145 },
+            { 2, 680, 345, "Stonespine", 645, 328, "Nerub'enkan", 573, 309, 588, 250, 588, 185, 555, 145, "Magistrate Barthilas", 569, 105 },
+            { 2, 678, 185, 588, 185 },
+            { 2, 555, 145, 510, 130, "Ramstein the Gorger", 453, 134, "Baron Rivendare", 392, 137 },
+        },
+        faceless = { ["Cannon Master Willey"] = true, ["Archivist Galford"] = true, ["Nerub'enkan"] = true, ["Baron Rivendare"] = true,
+            ["Postmaster Malown"] = true, ["Skul"] = true, ["Crimson Hammersmith"] = true, ["Malor the Zealous"] = true,
+            ["Ezra Grimm"] = true, ["Stonespine"] = true },
+    },
+    [2959] = { -- City of Dalaran: Forever's own, on the client's maps of the city and its sewers
+        art = "Dalaran", glow = { 0.8, 0.52, 1 }, fx = { "rune", "bolt" },
+        scene = { art = "VioletHold", l = 26, t = 84, r = 356, b = 287, light = { 1, 0.45, 1 }, flicker = 0.4,
+            fires = { 165, 262, 34, 246, 255, 38, 336, 245, 42 } },
+        ways = {
+            { 2, 335, 395, 395, 340, 440, 345, "Atrexis the Grave Knight", 492, 298 },
+            { 1, 615, 357, 640, 405, "Mana Devourer", 655, 462 },
+            { 1, 615, 357, 660, 330, "Arcane Anomaly", 729, 305 },
+            { 1, 615, 357, 575, 340, "Fel Ancient", 500, 330 },
+            { 1, 575, 340, 560, 255, 505, 215, "Mana Elemental", 500, 165, 455, 190, "Unstable Sentinel", 402, 228, 395, 290, 370, 330,
+                "Shade of the Archmage", 240, 308 },
+        },
+        faceless = { ["Atrexis the Grave Knight"] = true, ["Arcane Anomaly"] = true, ["Mana Elemental"] = true, ["Unstable Sentinel"] = true,
+            ["Fel Ancient"] = true, ["Shade of the Archmage"] = true },
     },
 }
 
@@ -155,9 +492,11 @@ function P.Route(place, a, b)
     return out, moved
 end
 
--- The twelve pictures of a floor, four to a row.
+-- The twelve pictures of a floor, four to a row. A place that's all one map
+-- (floor 0) has no floor in their names.
 function P.Tile(place, floor, i)
-    return "Interface\\WorldMap\\" .. place.art .. "\\" .. place.art .. floor .. "_" .. i
+    local own = place.maps and place.maps[floor]
+    return "Interface\\WorldMap\\" .. (own or place.art .. "\\" .. place.art .. (floor > 0 and floor .. "_" or "")) .. i
 end
 
 function P.Painting(place) return "Interface\\EncounterJournal\\UI-EJ-LOREBG-" .. place.scene.art end
