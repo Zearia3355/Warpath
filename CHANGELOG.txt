@@ -4,6 +4,21 @@ Warpath changelog
 3.10.6
 =====================================================================
 
+Friends & Foes
+- The Grudges tab is now Friends & Foes, with a switch along the bottom
+  for Foes, Allies, Guild and Everyone.
+- Foes lists your fights: where, how many of them, the score, who was in
+  it and what happened, blow by blow. Older fights are there too.
+- Allies is your friends list: who's online, their kills this week beside
+  yours, and the dungeons, kills and mugs you've shared.
+- Guild and Everyone show the week against the enemy, and who fought it.
+- The names you've marked are at the foot of Foes, with their notes and
+  history as before.
+- Enemies Nearby names whoever killed you, in red, for an hour. Each kill
+  or death starts the hour again. Warpath no longer asks if you want to
+  hold a grudge. (The game hides who struck the last blow, so it's the
+  best guess.)
+
 Dungeons journal
 - The dungeon list goes by level, highest first, with bigger pictures.
   It scrolls.
