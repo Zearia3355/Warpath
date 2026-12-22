@@ -22,9 +22,15 @@ ns.ReplayPlaces = P
 -- scene: the painting the door opens on, a part (l, t, r, b, in pixels) of the
 -- client's 512 x 512 Interface\EncounterJournal\UI-EJ-LOREBG-<art>, and the
 -- lights that flicker in it (x, y, how wide, on the same picture); or of
--- another picture of the client's, by file ID and size (file, w, h)
+-- another picture of the client's, by file ID or path, and its size (file, w, h)
+-- own: a dungeon the client has no floor map of. It has top-down pictures of
+-- the place, so the floor is those, toned to a clean parchment: art, the name
+-- of its shape and its wall in Art\replay (tools/design/replay/floors.py);
+-- size, a picture's side on the map; tiles, each one's file ID and top left
 -- faces: bosses the client has no portrait of, by the look (creature display
--- ID) the game can draw one from; false: nobody to draw, so a skull
+-- ID) the game can draw one from; a name: their portrait goes by that; false:
+-- nobody to draw, so a skull
+local PAGE = { [1] = "Uldaman\\Uldaman2_" } -- a parchment with its corners clear, under a floor of our own
 P.BY = {
     [289] = { -- Scholomance
         art = "ScholomanceOLD", glow = { 0.49, 0.91, 0.47 }, fx = "soul",
@@ -416,6 +422,159 @@ P.BY = {
         faces = { ["Atrexis the Grave Knight"] = 145787, ["Arcane Anomaly"] = 129891, ["Mana Elemental"] = 129900,
             ["Unstable Sentinel"] = 129954, ["Fel Ancient"] = 129894, ["Shade of the Archmage"] = 130061 },
     },
+    [3065] = { -- Hall of Thanes
+        glow = { 1, 0.66, 0.3 }, fx = { "rune", "ember" }, maps = PAGE,
+        own = { art = "thanes", size = 430.1, tiles = { 7726086, 44.3, -305, 7726092, 474.4, -305, 7726140, 44.3, 125.1,
+            7726146, 474.4, 125.1, 7726194, 44.3, 555.2, 7726200, 474.4, 555.2 } },
+        scene = { file = 7963781, w = 2992, h = 1684, l = 570, t = 270, r = 2430, b = 1414, light = { 1, 0.72, 0.3 }, flicker = 0.9,
+            fires = { 1500, 780, 260, 560, 1170, 110, 2430, 1170, 110 } },
+        ways = {
+            { 1, 473, 636, 473, 585, "Faldrim Anvilmar", 473, 510, 540, 510, 598, 510, 610, 470, 612, 445, "Magmatus", 628, 408,
+                560, 425, 510, 432, "Plunder", 473, 440, 473, 330, "Durgen Dirgehammer", 473, 271 },
+        },
+        faces = { ["Faldrim Anvilmar"] = 142826, ["Magmatus"] = false, ["Plunder"] = 142840, ["Durgen Dirgehammer"] = 142837 },
+    },
+    [2999] = { -- Ruins of Lordaeron
+        glow = { 0.5, 1, 0.72 }, fx = { "soul", "spore" }, maps = PAGE,
+        own = { art = "lordaeron", size = 553, tiles = { 7255736, 185.8, -219.4, 7255742, 738.7, -219.4, 7255754, 185.8, 333.5,
+            7255760, 738.7, 333.5 } },
+        scene = { file = 7963782, w = 2992, h = 1684, l = 900, t = 270, r = 2760, b = 1414, light = { 0.7, 1, 0.85 }, flicker = 0.5,
+            fires = { 1780, 1100, 240, 1230, 900, 200, 2560, 1050, 140 } },
+        ways = {
+            { 1, 575, 116, 600, 150, 640, 166, "Witherfang", 665, 221, 640, 260, 640, 312, 600, 350, 575, 400, "The Baron", 559, 454,
+                500, 470, 440, 480, 380, 460, "Viktor the Vile", 335, 422, 300, 412, 335, 385, 385, 385, "Rath'mael", 420, 392 },
+            { 1, 385, 385, 335, 350, 335, 312, "The Abandoned", 378, 327 },
+            { 1, 335, 312, 335, 165, "Bjork", 303, 120 },
+            { 1, 575, 116, 520, 122, 488, 130, "Lordaeron Captain", 461, 175 },
+        },
+        faces = { ["Witherfang"] = 144189, ["The Baron"] = 144188, ["Viktor the Vile"] = 139455, ["Rath'mael"] = 144175,
+            ["The Abandoned"] = 138667, ["Bjork"] = 144170, ["Lordaeron Captain"] = false },
+    },
+    [2998] = { -- Excavation Site: Wetlands
+        glow = { 0.6, 1, 0.5 }, fx = { "bubble", "dust" }, maps = PAGE,
+        own = { art = "excavation", size = 440.3, tiles = { 7287260, -327.5, -221.6, 7287262, 112.8, -221.6, 7287264, 553.2, -221.6,
+            7287266, -327.5, 218.8, 7287268, 112.8, 218.8, 7287270, 553.2, 218.8 } },
+        scene = { file = 7963777, w = 2992, h = 1684, l = 1130, t = 270, r = 2990, b = 1414, light = { 1, 0.7, 0.3 }, flicker = 0.8,
+            fires = { 2250, 1290, 130 } },
+        ways = {
+            { 1, 796, 207, 758, 190, 698, 181, 622, 212, "Saltspine", 520, 262, 433, 327, 375, 338, "Shadetooth", 316, 336, 295, 300,
+                259, 346, 200, 330, 150, 328, 144, 391, 180, 435, 237, 463, 328, 463, "Relic Guardian", 364, 439 },
+        },
+        faces = { ["Saltspine"] = 144209, ["Shadetooth"] = 144210, ["Relic Guardian"] = 144224 },
+    },
+    -- The raids. Bosses go by the names the client's encounters have.
+    [249] = { -- Onyxia's Lair
+        art = "OnyxiasLair", glow = { 1, 0.5, 0.22 }, fx = { "ember", "bell" },
+        scene = { file = "Interface\\EncounterJournal\\UI-EJ-BACKGROUND-OnyxiasLair", l = 24, t = 32, r = 372, b = 246,
+            light = { 0.62, 1, 0.5 }, flicker = 0.4, fires = { 335, 80, 70, 215, 195, 50 } },
+        ways = {
+            { 1, 340, 137, 372, 170, 392, 215, 428, 240, 430, 330, 470, 420, 530, 500, 582, 552, 640, 560, 677, 520, 677, 400,
+                "Onyxia", 672, 215 },
+        },
+    },
+    [409] = { -- Molten Core
+        art = "MoltenCore", glow = { 1, 0.42, 0.16 }, fx = "ember",
+        scene = { art = "MoltenCore", l = 26, t = 42, r = 360, b = 246, light = { 1, 0.5, 0.15 }, flicker = 1,
+            fires = { 125, 205, 80, 243, 208, 26, 290, 205, 70, 90, 100, 40 } },
+        ways = {
+            { 1, 262, 150, 270, 184, 300, 178, 332, 130, 352, 100, 400, 72, 448, 88, 482, 130, 488, 180, 462, 215 },
+            -- over the bridges to Magmadar's cavern
+            { 1, 462, 215, 505, 212, 548, 198, 592, 212, 606, 262, 636, 284, "Lucifron", 657, 246, "Magmadar", 688, 158 },
+            -- down the west side, and round the south
+            { 1, 462, 215, 410, 240, 362, 282, "Gehennas", 333, 325 },
+            { 1, 362, 282, 372, 330, 336, 385, "Garr", 308, 466, 370, 470, 412, 484, 456, 466, 492, 482, "Baron Geddon", 523, 517,
+                "Shazzrah", 551, 564 },
+            { 1, 523, 517, 570, 478, 622, 446, 690, 436, "Golemagg the Incinerator", 684, 389 },
+            { 1, 690, 436, 728, 446, 742, 484, 772, 520, "Sulfuron Harbinger", 826, 552 },
+            { 1, 684, 389, 690, 330, 742, 312, 788, 348, 800, 400, "Majordomo Executus", 838, 439 },
+            { 1, 622, 446, 632, 400, 604, 372, "Ragnaros", 558, 360 },
+        },
+    },
+    [469] = { -- Blackwing Lair
+        art = "BlackwingLair", glow = { 1, 0.55, 0.2 }, fx = { "ember", "rune" },
+        scene = { art = "BlackwingLair", l = 26, t = 42, r = 360, b = 246, light = { 1, 0.66, 0.2 }, flicker = 0.8,
+            fires = { 165, 126, 50, 165, 178, 50, 210, 128, 34, 210, 180, 34, 120, 76, 30 } },
+        ways = {
+            { 1, 526, 556, 490, 500, "Razorgore the Untamed", 417, 402, 345, 305, "Vaelastrasz the Corrupt", 330, 185 },
+            { 3, 560, 530, 540, 470, "Broodlord Lashlayer", 501, 411, 492, 352, "Firemaw", 461, 285, 385, 236, 318, 284, 262, 246, 300, 180,
+                "Ebonroc", 347, 140 },
+            { 4, 170, 390, 250, 345, 308, 312, "Flamegor", 353, 247, 408, 330, 446, 400, "Chromaggus", 394, 479 },
+            { 4, 446, 400, 500, 400, 552, 390, 602, 430, "Nefarian", 702, 481 },
+        },
+    },
+    [309] = { -- Zul'Gurub
+        art = "ZulGurub", glow = { 0.62, 1, 0.42 }, fx = { "soul", "spore" },
+        scene = { art = "ZulGurub", l = 26, t = 42, r = 360, b = 246, light = { 0.5, 1, 0.6 }, flicker = 0.4,
+            fires = { 217, 80, 40, 120, 215, 60, 270, 225, 60 } },
+        ways = {
+            { 0, 293, 324, 345, 318, 400, 330, 428, 342 },
+            { 0, 428, 342, 412, 385, 410, 440, "High Priestess Jeklik", 390, 500 },
+            { 0, 428, 342, 462, 340, "High Priest Venoxis", 508, 360, 540, 385, 504, 415, 500, 470, "High Priestess Mar'li", 485, 515 },
+            { 0, 540, 385, 566, 410, 570, 480, "Bloodlord Mandokir", 602, 532 },
+            { 0, 540, 385, 542, 335, 572, 312, "Jin'do the Hexxer", 597, 307 },
+            { 0, 572, 312, 586, 250, "Edge of Madness", 615, 245 },
+            { 0, 586, 250, 576, 200, 520, 184, 476, 184, "High Priestess Arlokk", 476, 137 },
+            { 0, 520, 184, "Gahz'ranka", 537, 216 },
+            { 0, 476, 184, 420, 188, 362, 180, "High Priest Thekal", 315, 163 },
+            { 0, 420, 188, 424, 236, 446, 264, "Hakkar", 498, 265 },
+        },
+        faces = { ["High Priestess Jeklik"] = 15219, ["High Priestess Mar'li"] = 15220, ["High Priest Thekal"] = 15216,
+            ["High Priestess Arlokk"] = 15218, ["Gahz'ranka"] = 15288, ["Jin'do the Hexxer"] = 11311, ["Hakkar"] = 15295,
+            ["Edge of Madness"] = false }, -- one of four, and the client doesn't say which
+    },
+    [509] = { -- Ruins of Ahn'Qiraj
+        art = "RuinsofAhnQiraj", glow = { 1, 0.78, 0.34 }, fx = { "dust", "thorn" },
+        scene = { art = "RuinsofAhnQiraj", l = 26, t = 42, r = 360, b = 246, light = { 1, 0.8, 0.4 }, flicker = 0.3,
+            fires = { 128, 150, 40, 325, 118, 34 } },
+        ways = {
+            { 0, 612, 76, 612, 130, 576, 162, 572, 200, "Kurinnaxx", 560, 238, 586, 285, "General Rajaxx", 584, 328 },
+            { 0, 584, 328, 540, 285, 500, 240, 440, 216, 380, 222, "Moam", 329, 243 },
+            { 0, 584, 328, 640, 368, "Buru the Gorger", 698, 415, 690, 480, 640, 530, "Ayamiss the Hunter", 616, 600 },
+            { 0, 640, 530, 566, 548, 512, 500, "Ossirian the Unscarred", 432, 460 },
+        },
+    },
+    [531] = { -- Temple of Ahn'Qiraj
+        art = "AhnQiraj", glow = { 0.82, 0.46, 1 }, fx = { "rune", "dust" },
+        scene = { art = "TempleofAhnQiraj", l = 26, t = 42, r = 360, b = 246, light = { 1, 0.6, 1 }, flicker = 0.5,
+            fires = { 110, 118, 26, 305, 145, 40, 225, 115, 50 } },
+        ways = {
+            { 2, 524, 180, 470, 150, 410, 160, 400, 220, "The Prophet Skeram", 458, 345 },
+            { 1, 376, 480, 380, 440, 330, 380, 332, 335, "Silithid Royalty", 284, 330 },
+            { 1, 332, 335, 312, 264, 380, 244, "Battleguard Sartura", 443, 222, 466, 150, 510, 98, 560, 96,
+                "Fankriss the Unyielding", 620, 150, 668, 118, "Viscidus", 720, 118 },
+            { 1, 620, 150, 575, 215, 568, 275, 535, 335, "Princess Huhuran", 433, 332, 470, 395, 535, 450, "Twin Emperors", 606, 465 },
+            { 1, 606, 465, 545, 520, 485, 555, 412, 526, 376, 480, "Ouro", 299, 542 },
+            { 3, 400, 430, 432, 500, 500, 560, 560, 600, 622, 575, 604, 510, "C'thun", 568, 416 },
+        },
+        faces = { ["C'thun"] = "CThun" },
+    },
+    [533] = { -- Naxxramas
+        art = "Naxxramas", glow = { 0.45, 0.85, 1 }, fx = { "soul", "bell" },
+        scene = { art = "Naxxramas", l = 26, t = 42, r = 360, b = 246, light = { 0.7, 1, 0.75 }, flicker = 0.5,
+            fires = { 328, 222, 40, 113, 172, 26, 60, 70, 60 } },
+        ways = {
+            -- the Arachnid Quarter
+            { 2, 322, 512, 362, 465, 318, 420, 304, 370, "Anub'Rekhan", 305, 312 },
+            { 2, 362, 465, 430, 392, 502, 338, 530, 270, 505, 222, "Grand Widow Faerlina", 440, 240 },
+            { 2, 502, 338, 552, 335, 592, 372, 594, 460, 648, 470, 680, 445, 678, 350, 675, 280, 640, 215, 622, 188, 656, 150,
+                "Maexxna", 685, 102 },
+            -- the Plague Quarter
+            { 4, 336, 156, 350, 212, 337, 272, "Noth the Plaguebringer", 347, 375, 430, 376, 430, 250, 446, 200, 515, 200, 500, 252,
+                "Heigan the Unclean", 497, 304, 565, 305, 572, 240, 575, 192, 660, 189, "Loatheb", 757, 189 },
+            -- the Military Quarter
+            { 3, 650, 162, 600, 215, 530, 214, 500, 260, 445, 236, "Instructor Razuvious", 427, 304, 430, 355, 510, 372, 566, 292, 640, 288,
+                666, 300, "Gothik the Harvester", 674, 392, 625, 420, 620, 478, 520, 480, 450, 480, 385, 430, 350, 460,
+                "The Four Horsemen", 302, 512 },
+            -- the Construct Quarter
+            { 1, 668, 500, 612, 442, 525, 440, 455, 445, 480, 370, 532, 325, "Patchwerk", 539, 278 },
+            { 1, 539, 278, 572, 270, "Grobbulus", 616, 340, 606, 392, 574, 404, 508, 336, "Gluth", 459, 294, 422, 252, 378, 208,
+                342, 178, "Thaddius", 265, 98 },
+            { 1, 612, 442, 606, 392 },
+            -- Frostwyrm Lair
+            { 6, 740, 486, 680, 475, "Sapphiron", 565, 450, 470, 425, 400, 415, 345, 350, 338, 290, "Kel'Thuzad", 366, 152 },
+        },
+        faces = { ["Anub'Rekhan"] = 15931, ["The Four Horsemen"] = 10729, ["Kel'Thuzad"] = 15945 },
+    },
 }
 
 ---------------------------------------------------------------------------
@@ -510,6 +669,6 @@ function P.Painting(place) return place.scene.file or "Interface\\EncounterJourn
 -- A boss's portrait in the client, or nil.
 function P.Face(place, boss)
     local look = place.faces and place.faces[boss]
-    if look ~= nil then return look end
-    return "Interface\\EncounterJournal\\UI-EJ-BOSS-" .. boss
+    if look ~= nil and type(look) ~= "string" then return look end
+    return "Interface\\EncounterJournal\\UI-EJ-BOSS-" .. (look or boss)
 end

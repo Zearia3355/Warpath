@@ -61,6 +61,13 @@ def main():
                 if t:
                     im.paste(t, ((i - 1) % 4 * 256, (i - 1) // 4 * 256))
             im = im.crop((0, 0, 1002, 668)).convert("RGB")
+            if place.own:  # no floor map: the pictures it's made of, before their toning
+                fetch("Interface\\AdventureMap\\AdventureMapParchmentTile")
+                t, s = list(place.own.tiles.values()), round(place.own.size)
+                for file, x, y in zip(t[0::3], t[1::3], t[2::3]):
+                    got = fetch(file)
+                    if got:
+                        im.paste(got.convert("RGB").resize((s, s)), (round(x), round(y)))
             d = ImageDraw.Draw(im)
             if place.lead and place.lead[1] == f:
                 p = list(place.lead.values())[1:]
@@ -82,7 +89,7 @@ def main():
         for i, im in enumerate(sheets):
             out.paste(im, (i % cols * 1002, i // cols * 668))
         out.save(OUT.parent / f"places-{pid}.png")
-        print(pid, place.art, len(floors), "floors,", len(list(net.room)), "rooms")
+        print(pid, place.own.art if place.own else place.art, len(floors), "floors,", len(list(net.room)), "rooms")
     print("client", c.version, "|", bad, "missing")
     return 1 if bad else 0
 

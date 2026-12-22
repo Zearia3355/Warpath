@@ -63,6 +63,24 @@ for i, p in ipairs(H2.V.toasts) do
 end
 '''
 
+# the raids' bosses, by the names the client's own encounters have (DungeonEncounter, 1.60.1)
+RAIDS = {
+    249: ("Onyxia's Lair", "Onyxia"),
+    409: ("Molten Core", "Lucifron|Magmadar|Gehennas|Garr|Baron Geddon|Shazzrah|Golemagg the Incinerator|Sulfuron Harbinger"
+                         "|Majordomo Executus|Ragnaros"),
+    469: ("Blackwing Lair", "Razorgore the Untamed|Vaelastrasz the Corrupt|Broodlord Lashlayer|Firemaw|Ebonroc|Flamegor|Chromaggus"
+                            "|Nefarian"),
+    309: ("Zul'Gurub", "High Priestess Jeklik|High Priest Venoxis|High Priestess Mar'li|Bloodlord Mandokir|Edge of Madness"
+                       "|High Priest Thekal|Gahz'ranka|High Priestess Arlokk|Jin'do the Hexxer|Hakkar"),
+    509: ("Ruins of Ahn'Qiraj", "Kurinnaxx|General Rajaxx|Moam|Buru the Gorger|Ayamiss the Hunter|Ossirian the Unscarred"),
+    531: ("Temple of Ahn'Qiraj", "The Prophet Skeram|Silithid Royalty|Battleguard Sartura|Fankriss the Unyielding|Viscidus"
+                                 "|Princess Huhuran|Twin Emperors|Ouro|C'thun"),
+    533: ("Naxxramas", "Anub'Rekhan|Grand Widow Faerlina|Maexxna|Noth the Plaguebringer|Heigan the Unclean|Loatheb"
+                       "|Instructor Razuvious|Gothik the Harvester|The Four Horsemen|Patchwerk|Grobbulus|Gluth|Thaddius|Sapphiron"
+                       "|Kel'Thuzad"),
+}
+
+
 class ReplayDeeds(unittest.TestCase):
     def setUp(self):
         self.w = harness.Wow()
@@ -530,6 +548,8 @@ class InsideTheMap(unittest.TestCase):
         self.w.login()
         self.w.run("H = __H")
         self.w.run(SEED)
+        # Forever's own are known by name until they're met under their ID
+        self.w.run("for id in pairs(ns.ReplayPlaces.BY) do ns.DungeonLore.Adopt(id, ns.DungeonLore.NameOf(id)) end")
 
     def lua(self, code):
         return self.w.eval(code)
@@ -572,10 +592,15 @@ ns.ReplayDraw.Load(H.S)
 """)
 
     def test_every_boss_of_the_lore_has_a_room_and_no_room_is_a_typo(self):
+        for dg, (_, names) in RAIDS.items():
+            self.w.run('H.raid = H.raid or {} H.raid[%d] = { bosses = {} }' % dg)
+            for b in names.split("|"):
+                self.w.run('table.insert(H.raid[%d].bosses, "%s")' % (dg, b))
         self.assertEqual(self.lua("""(function()
             local bad = {}
+            for id in pairs(H.raid) do if not ns.ReplayPlaces.BY[id] then bad[#bad + 1] = "no place: " .. id end end
             for id, place in pairs(ns.ReplayPlaces.BY) do
-                local d, known = ns.DungeonLore.BY[id], {}
+                local d, known = ns.DungeonLore.BY[id] or H.raid[id], {}
                 for _, list in ipairs({ d.bosses, d.extra or {} }) do
                     for _, b in ipairs(list) do
                         known[b] = true
@@ -592,14 +617,13 @@ ns.ReplayDraw.Load(H.S)
         self.assertEqual(self.lua("""(function()
             local bad = {}
             for id, d in pairs(ns.DungeonLore.BY) do
-                local p = ns.ReplayPlaces.BY[id]
-                if not p then bad[#bad + 1] = "no place: " .. d.name
-                else
-                    for _, f in ipairs(type(p.fx) == "table" and p.fx or { p.fx or "none" }) do
-                        if not ns.ReplayInside.FX[f] then bad[#bad + 1] = d.name .. " has no such effect: " .. f end
-                    end
-                    if not p.scene or #p.scene.fires % 3 ~= 0 then bad[#bad + 1] = d.name .. "'s painting" end
+                if not ns.ReplayPlaces.BY[id] then bad[#bad + 1] = "no place: " .. d.name end
+            end
+            for id, p in pairs(ns.ReplayPlaces.BY) do
+                for _, f in ipairs(type(p.fx) == "table" and p.fx or { p.fx or "none" }) do
+                    if not ns.ReplayInside.FX[f] then bad[#bad + 1] = id .. " has no such effect: " .. f end
                 end
+                if not p.scene or #p.scene.fires % 3 ~= 0 then bad[#bad + 1] = id .. "'s painting" end
             end
             return table.concat(bad, ", ")
         end)()"""), "")
@@ -611,13 +635,42 @@ ns.ReplayDraw.Load(H.S)
         self.assertEqual(tile(229, 7), "BlackrockSpire\\BlackrockSpire7_12")
         self.assertEqual(tile(229, 8), "UpperBlackrockSpire\\UpperBlackrockSpire2_12")
 
+    def test_a_dungeon_without_a_floor_map_stands_on_the_games_pictures_of_it(self):
+        def ground():
+            return self.lua("""(function()
+                local g = ns.ReplayInside.V.now.ground
+                if not g then return "none" end
+                local n = 0
+                for _, t in ipairs(g.all) do if t:IsShown() then n = n + 1 end end
+                if n == 0 then return "hidden" end
+                return tostring(g.pics[1]:GetTexture()) .. "|" .. tostring(g.shape:GetTexture()):match("[^\\\\]+$")
+            end)()""")
+        def at_a_kill(dg, name, boss):
+            self.build(dg, name, [boss])
+            self.w.run("ns.ReplayDraw.Load(H.S)")
+            self.frame(self.lua("H.e.trip.kills[1].a") + 0.3)
+            return ground()
+        self.build(289, "Scholomance", ["Jandice Barov"])
+        self.ready()
+        self.assertEqual(at_a_kill(289, "Scholomance", "Jandice Barov"), "none")
+        self.assertEqual(at_a_kill(3065, "Hall of Thanes", "Plunder"), "7726086|floor-thanes")
+        self.assertEqual(at_a_kill(2999, "Ruins of Lordaeron", "Bjork"), "7255736|floor-lordaeron")
+        self.assertEqual(at_a_kill(289, "Scholomance", "Jandice Barov"), "hidden")
+        for art in ("thanes", "lordaeron", "excavation"):
+            for f in (f"floor-{art}.tga", f"floor-{art}-wall.tga"):
+                self.assertTrue((harness.REPO / "Art/replay" / f).exists(), f)
+
     def test_every_dungeon_plays_from_door_to_door(self):
         """Every boss of every dungeon in one run, drawn at each kill: nothing errors, and it says who fell."""
         self.build(289, "Scholomance", ["Jandice Barov"])
         self.ready()
         ids = [int(x) for x in self.lua("(function() local o = {} for id in pairs(ns.ReplayPlaces.BY) do o[#o+1] = id end return table.concat(o, ',') end)()").split(",")]
         for dg in ids:
-            name, bosses = self.lua("ns.DungeonLore.BY[%d].name" % dg), self.lua("table.concat(ns.DungeonLore.BY[%d].bosses, '|')" % dg).split("|")
+            if dg in RAIDS:
+                name, bosses = RAIDS[dg][0], RAIDS[dg][1].split("|")
+            else:
+                name = self.lua("ns.DungeonLore.BY[%d].name" % dg)
+                bosses = self.lua("table.concat(ns.DungeonLore.BY[%d].bosses, '|')" % dg).split("|")
             with self.subTest(name):
                 self.build(dg, name, bosses)
                 self.assertTrue(self.lua("H.e.trip and true"))

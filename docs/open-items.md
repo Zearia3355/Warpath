@@ -10,7 +10,7 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 Branch `replay-pacing`, one commit on top of 3.10.4. Not in Joe's game, not playtested. The look is in `docs/visual-language.md`, 10b.
 - Left: run `mutate_replay.py` and `mutate_replay_plan.py`, make a test build, and have Joe watch it on Derelect's real campaigns.
 - Joe decides whether it ships as 3.10.5 or waits for 3.11.
-- Branch `replay-dungeons`, on top of it: dungeon runs play on the dungeon's own maps ("Into the Map"). Joe settled the look on 2026-12-22; all 19 classic dungeons and City of Dalaran are in. Left: maps for Forever's own dungeons, which the client has none for (show Joe one first); a look in game at the faces drawn from models; a look at wipes and fight lengths from a real run (none saved yet with its pulls); raids; then battlegrounds.
+- Branch `replay-dungeons`, on top of it: dungeon runs play on the dungeon's own maps ("Into the Map"). Joe settled the look on 2026-12-22; all 19 classic dungeons, City of Dalaran, Hall of Thanes, Ruins of Lordaeron, Excavation Site: Wetlands and the seven classic raids are in. Left: what Forever's seven dungeons and raids with no readable map should show (they keep the card; six have a locked painting the game can draw); a look in game at the faces drawn from models, the top-down floors, and wipes and fight lengths from a real run (none saved yet with its pulls); then battlegrounds.
 - The approved motion previews are `tools/out/design/replay/*.html`, on Joe's PC only.
 
 ## Investigation: guildmates' kills don't reach Joe inside battlegrounds

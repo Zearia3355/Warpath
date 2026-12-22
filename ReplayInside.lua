@@ -467,9 +467,72 @@ function I.Build(stage, L)
     V.root:Hide()
 end
 
+-- A floor the client has no map of: clean parchment, the place's dark wall,
+-- and the game's top-down pictures of it, warmed, lifted and cut to its shape.
+local function Ground(c, own)
+    local g, s = c.ground, c.sheet
+    if not g then
+        if not own then return end
+        g = { page = {}, pics = {}, lift = {}, all = {} }
+        c.ground = g
+        local function Mask()
+            local m = D.NoSnap(s:CreateMaskTexture())
+            m:SetAllPoints(s)
+            return m
+        end
+        function g.New(layer, sub, mask, blend)
+            local t = D.NoSnap(s:CreateTexture(nil, layer, nil, sub))
+            t:AddMaskTexture(mask)
+            if blend then t:SetBlendMode(blend) end
+            g.all[#g.all + 1] = t
+            return t
+        end
+        g.inner, g.shape = Mask(), Mask()
+        g.inner:SetTexture(ART .. "floor-page", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        for i = 0, 3 do
+            local t = g.New("BORDER", 0, g.inner)
+            local x, y = i % 2 * 512, floor(i / 2) * 512
+            local w, h = min(512, W - x), min(512, MAPH - y)
+            t:SetTexture("Interface\\AdventureMap\\AdventureMapParchmentTile", nil, nil, "TRILINEAR")
+            t:SetTexCoord(0, w / 512, 0, h / 512)
+            t:SetSize(w, h)
+            t:SetPoint("TOPLEFT", s, "TOPLEFT", x, -y)
+        end
+        g.wall = D.NoSnap(s:CreateTexture(nil, "BORDER", nil, 1))
+        g.wall:SetAllPoints(s)
+        g.wall:SetVertexColor(0.24, 0.14, 0.06, 0.88)
+        g.all[#g.all + 1] = g.wall
+        g.tint = g.New("ARTWORK", 2, g.shape)
+        g.tint:SetAllPoints(s)
+        g.tint:SetColorTexture(0.86, 0.66, 0.36, 0.12)
+    end
+    for _, t in ipairs(g.all) do t:SetShown(own ~= nil) end
+    if not own then return end
+    g.shape:SetTexture(ART .. "floor-" .. own.art, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    g.wall:SetTexture(ART .. "floor-" .. own.art .. "-wall")
+    for i = 1, max(#own.tiles / 3, #g.pics) do
+        local file, x, y = own.tiles[i * 3 - 2], own.tiles[i * 3 - 1], own.tiles[i * 3]
+        if not g.pics[i] then
+            g.pics[i], g.lift[i] = g.New("ARTWORK", 0, g.shape), g.New("ARTWORK", 1, g.shape, "ADD")
+        end
+        for _, t in ipairs({ g.pics[i], g.lift[i] }) do
+            t:SetShown(file ~= nil)
+            if file then
+                t:SetTexture(file, nil, nil, "TRILINEAR")
+                t:SetDesaturation(0.4)
+                t:SetVertexColor(1, 0.86, 0.64, t == g.lift[i] and 0.8 or 1)
+                t:SetSize(own.size, own.size)
+                t:ClearAllPoints()
+                t:SetPoint("TOPLEFT", s, "TOPLEFT", x, -y)
+            end
+        end
+    end
+end
+
 local function SetFloor(c, place, f)
     if c.place == place and c.floor == f then return end
     c.place, c.floor = place, f
+    Ground(c, place.own)
     for i, t in ipairs(c.tiles) do t:SetTexture(Places.Tile(place, f, i), nil, nil, "TRILINEAR") end
 end
 
@@ -1012,7 +1075,8 @@ function I.Draw(e, v, dx, dy, SH, fx)
     if ta > 0 and v < INTRO then
         local pale = ("#%02x%02x%02x"):format(floor(255 * Mix(g[1], 1, 0.35)), floor(255 * Mix(g[2], 1, 0.35)),
             floor(255 * Mix(g[3], 1, 0.35)))
-        Say(o, p.title, W / 2, PY - PH / 2 + 62, 40, pale, Ease(ta * 8) * (1 - Ease((v - TURN - 0.1) / 0.25)), Crit(ta, fx))
+        -- a long name is set smaller, to stay clear of the counts in the corner
+        Say(o, p.title, W / 2, PY - PH / 2 + 62, 40 * min(1, 500 / H.Width(p.title, 40)), pale, Ease(ta * 8) * (1 - Ease((v - TURN - 0.1) / 0.25)), Crit(ta, fx))
     end
     local ea = v - p.done - 0.7
     if ea > 0 then
