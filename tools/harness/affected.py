@@ -28,7 +28,8 @@ LEDGER = "Ledger LedgerSnapshot LedgerPages LedgerContents LedgerSwitchClear Led
 # The book's shared kit: every page draws with it, so every page's tests run (but not the map,
 # sharing or probe tests, which never touch the book).
 BOOK = ("BookRender BookSafe BookTabs SmallCaps GiltInitial BookFonts ArtTextures CampaignsPage WorldPrint CampaignsRealData "
-        "GrudgesPage GrudgesScales GrudgesRealData WarpathPage SettingsPage SettingsTab " + LEDGER + " Battlegrounds")
+        "GrudgesPage GrudgesScales GrudgesRealData WarpathPage SettingsPage SettingsTab " + LEDGER + " Battlegrounds "
+        "BookMotion BookSounds CoverOpening NameHovers ClassInkRule FooterMargin FooterWho TopTabsOpenFirstPage")
 ALL = None  # every class in test_warpath.py
 
 # (pattern on the repo-relative path, test_warpath classes, BookSafe tabs, other scripts)
