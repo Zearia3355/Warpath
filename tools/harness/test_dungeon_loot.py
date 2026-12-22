@@ -85,36 +85,92 @@ class DungeonRollsFit(unittest.TestCase):
         self.assertTrue(self.find("Hat 9"), "the wheel brings the rest up")
         self.assertTrue(self.find("Crown"), "and moves no other list")
 
-    def test_the_runs_are_a_graph_that_answers_the_mouse(self):
-        """Joe 2026-12-22: "we lost run vs time graph?", then: under the banners, with stats, interactive."""
+    def test_the_runs_are_a_chart_with_a_range(self):
+        """Joe 2026-12-22: the battlegrounds' chart style, per run, its history "controllable - like a stock chart"."""
         self.w.run("""
             local d = ns.gdb.dgChars[ns.myFull or ns.myName].dg[289]
             local t = d.log[1].t
+            T0 = t
             d.runs, d.log, d.hist = 60, {}, {}
             for i = 1, 10 do d.log[i] = { t = t - (10 - i) * 86400, len = 2000 + i * 60, clk = 2, bosses = { "Rattlegore" }, kills = 200, gold = 90000 + i, party = {} } end
-            for i = 1, 50 do d.hist[i] = ("%d,%d,2,8,0,100000"):format(t - (60 - i) * 86400, 1500 + i * 30) end
-            for i = 1, 10 do d.hist[50 + i] = ("%d,%d,2,1,0,90000"):format(d.log[i].t, d.log[i].len) end
+            -- the first 20 lines are from before a line had its mobs
+            for i = 1, 50 do d.hist[i] = ("%d,%d,2,8,0,100000%s"):format(t - (60 - i) * 86400, 1500 + i * 30, i > 20 and ",150" or "") end
+            for i = 1, 10 do d.hist[50 + i] = ("%d,%d,2,1,0,90000,200"):format(d.log[i].t, d.log[i].len) end
+            ST, G = ns.ChronDungeons.state, ns.ChronDungeons.GRAPH
             ns.ChronDungeons.Topic('runs') ns.Chron.Render()
-            -- the rows over the graph, newest first; the chooser's are the four before them
-            function Rows()
-                local p, out = ns.ChronDungeons.Frames().lp.pool.row, {}
-                for i = 1, p.n do out[i] = p[i] end
+            function Pool(k) return ns.ChronDungeons.Frames().lp.pool[k] or { n = 0 } end
+            -- the runs' own hovers, oldest first: the ones that start at the chart's top
+            function Runs()
+                local p, out = Pool('row'), {}
+                for i = 1, p.n do if p[i].by0 == G.top - 1 then out[#out + 1] = p[i] end end
                 return out
-            end""")
-        self.assertTrue(self.find("average"))
-        self.assertEqual(self.w.eval("#Rows()"), 1 + 4 + 40, "the other drawing, four figures, and as many runs as fit")
-        self.assertTrue(self.w.eval("Rows()[1 + 4 + 1].click ~= nil"))
-        self.w.run("Rows()[1 + 4 + 3].click()")
-        self.assertTrue(self.w.eval("ns.ChronDungeons.state.run == ns.gdb.dgChars[ns.myFull or ns.myName].dg[289].log[8].t"), "a stem opens its run")
-        self.assertFalse(self.w.eval("Rows()[2].click"), "the chosen figure has nothing to choose")
-        self.w.run("Rows()[4].click()")
-        self.assertEqual(self.w.eval("ns.ChronDungeons.state.metric"), "mobs")
-        self.assertEqual(self.w.eval("#Rows()"), 1 + 4 + 10, "mobs are known for the runs kept whole")
-        self.w.run("Rows()[1].click()")
-        self.assertEqual(self.w.eval("ns.ChronDungeons.state.draw"), "bosses")
-        self.assertFalse(self.find("average"))
-        self.w.run("Rows()[1].click()")
-        self.assertTrue(self.find("average"), "and back")
+            end
+            local box = ns.Book.Box
+            ns.Book.Box = function(o, x0, y0, ...) o.by0 = y0 return box(o, x0, y0, ...) end
+            ns.Chron.Render()""")
+        ev = self.w.eval
+        self.assertEqual(ev("#Runs()"), 25, "the last 25 to start with")
+        self.w.run("Runs()[24].click()")
+        self.assertEqual(ev("ST.run"), ev("T0 - 86400"), "a run on the chart opens on the right")
+        # the wheel shows fewer, or more, up to all of them
+        self.w.run("local w = Pool('wheel')[1] w:GetScript('OnMouseWheel')(w, 1)")
+        self.assertEqual(ev("#Runs()"), 20)
+        self.w.run("for _ = 1, 12 do local w = Pool('wheel')[1] w:GetScript('OnMouseWheel')(w, -1) end")
+        self.assertEqual(ev("ST.span"), "all")
+        self.assertEqual(ev("#Runs()"), 60)
+        self.w.run("for _ = 1, 30 do local w = Pool('wheel')[1] w:GetScript('OnMouseWheel')(w, 1) end")
+        self.assertEqual(ev("#Runs()"), 3, "never fewer than three")
+        # mobs: known for the whole runs and the lines that have them
+        self.w.run("ST.span, ST.metric = 'all', 'mobs' ns.Chron.Render()")
+        self.assertEqual(ev("Pool('stroke').n"), 40 - 1, "a line through the 40 runs whose mobs are known")
+        # a run's gold is its own, not an hour's
+        self.w.run("ST.metric = 'gold' ns.Chron.Render()")
+        self.assertTrue(self.find("10g"))
+        # the trend, on and off
+        n = ev("Pool('stroke').n")
+        self.w.run("ST.trend = true ns.Chron.Render()")
+        self.assertEqual(ev("Pool('stroke').n"), n + 1)
+        self.assertTrue(self.find("trend -"), "gold went down: it says by how much")
+        # bars, one a run
+        self.w.run("ST.graph = 'bars' ns.Chron.Render()")
+        self.assertEqual(ev("Pool('engr').n"), 60)
+        self.assertFalse(self.w.H.errors and list(self.w.H.errors.values()))
+
+    def test_the_charts_strip_is_dragged(self):
+        """The frame on the strip moves, its ends resize it, and it stays put while the page is written again."""
+        self.w.run("""
+            local d = ns.gdb.dgChars[ns.myFull or ns.myName].dg[289]
+            local t = d.log[1].t
+            d.runs, d.hist = 61, {}
+            for i = 1, 59 do d.hist[i] = ("%d,%d,2,8,0,100000,150"):format(t - (60 - i) * 86400, 1500 + i * 30) end
+            ST, G = ns.ChronDungeons.state, ns.ChronDungeons.GRAPH
+            ST.span = 10 ns.ChronDungeons.Topic('runs') ns.Chron.Render()
+            H = ns.ChronDungeons.Frames().lp.pool.strip[1]
+            H.GetLeft = function() return 0 end
+            H.GetEffectiveScale = function() return 1 end
+            DOWN, CX = true, 0
+            IsMouseButtonDown = function() return DOWN end
+            GetCursorPosition = function() return CX, 0 end
+            -- the cursor over run k from the newest (1 = the newest)
+            function At(k) CX = (G.s1 - (k - 0.5) * (G.s1 - G.s0) / 60 - G.s0 + 6) / 1.2 end
+            function Edge(k) CX = (G.s1 - k * (G.s1 - G.s0) / 60 - G.s0 + 6) / 1.2 end
+            function Press() DOWN = true H:GetScript('OnMouseDown')(H, 'LeftButton') end
+            function Step() local f = H:GetScript('OnUpdate') if f then f(H, 0.02) end end""")
+        ev = self.w.eval
+        self.assertEqual(ev("H.total"), 60)
+        self.w.run("At(5) Press() At(25) Step()")
+        self.assertEqual((ev("ST.span"), ev("ST.skip")), (10, 20), "the frame follows the mouse")
+        self.assertTrue(ev("H:IsShown() and H.drag ~= nil"), "and is still held")
+        self.w.run("At(500) Step()")
+        self.assertEqual(ev("ST.skip"), 50, "as far as the first run")
+        self.w.run("DOWN = false Step()")
+        self.assertTrue(ev("H.drag == nil and H:GetScript('OnUpdate') == nil"), "let go")
+        self.w.run("ST.skip = 0 ns.Chron.Render() Edge(10) Press() Edge(30) Step()")
+        self.assertEqual((ev("ST.span"), ev("ST.skip")), (30, 0), "the older end shows more")
+        self.w.run("DOWN = false Step() Edge(0) Press() Edge(12) Step() DOWN = false Step()")
+        self.assertEqual((ev("ST.span"), ev("ST.skip")), (18, 12), "the newer end leaves the latest out")
+        self.w.run("At(50) Press() DOWN = false Step()")
+        self.assertGreater(ev("ST.skip"), 30, "a click on the strip brings the frame there")
 
 
 # The client's GameTooltip as far as these tips need it: hiding it drops its

@@ -32,7 +32,7 @@
 --                           party = { { name, class, guild } },
 --                           drops = { { item, q, boss, winner, wclass, wroll, wkind, roll, kind, all = { "name;class;roll;kind" } } } } } } },
 --                 the last RUNS_KEEP runs, newest last (the dungeon's own page)
---     hist = { "t,length,clock,bosses,deaths,gold" ... } one short line for
+--     hist = { "t,length,clock,bosses,deaths,gold,mobs" ... } one short line for
 --            every run (Deeds.Hist reads it), so the Run history keeps the
 --            ones the log has let go; begins with the runs still in the log
 --     bdeaths = { [boss] = n } your deaths while that boss was being fought,
@@ -465,17 +465,18 @@ end
 
 -- A run in one line for d.hist; "~" on the clock: its length is an estimate.
 local function HistLine(e)
-    return ("%d,%d,%s,%d,%s,%s"):format(e.t or 0, e.len or 0, e.estimated and "~" or e.clk or "", #(e.bosses or {}),
-        e.deaths or "", e.gold and math.floor(e.gold) or "")
+    return ("%d,%d,%s,%d,%s,%s,%s"):format(e.t or 0, e.len or 0, e.estimated and "~" or e.clk or "", #(e.bosses or {}),
+        e.deaths or "", e.gold and math.floor(e.gold) or "", e.kills or "")
 end
--- { t, len, clk, estimated, n (bosses), deaths, gold } a run, as it was written.
+-- { t, len, clk, estimated, n (bosses), deaths, gold, kills } a run, as it was written.
 function Deeds.Hist(d)
     local out = {}
     for _, s in ipairs(type(d) == "table" and type(d.hist) == "table" and d.hist or {}) do
-        local t, len, clk, n, deaths, gold = tostring(s):match("^(%d+),(%d+),([^,]*),(%d+),(%d*),(%d*)$")
+        -- (its mobs came a build later: a line may end at its gold)
+        local t, len, clk, n, deaths, gold, kills = tostring(s):match("^(%d+),(%d+),([^,]*),(%d+),(%d*),(%d*),?(%d*)$")
         if t then
             out[#out + 1] = { t = tonumber(t), len = tonumber(len), clk = tonumber(clk), estimated = clk == "~" or nil,
-                n = tonumber(n), deaths = tonumber(deaths), gold = tonumber(gold) }
+                n = tonumber(n), deaths = tonumber(deaths), gold = tonumber(gold), kills = tonumber(kills) }
         end
     end
     return out

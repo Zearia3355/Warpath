@@ -85,11 +85,15 @@ The dungeons and raids journal
 - New: a run history, every run by month, with its time, bosses,
   deaths and gold. A month folds when you click it. From now on every
   run stays in it; before, only the last ten of a dungeon were kept.
-- A dungeon's page has its runs as a graph: time, gold an hour, mobs an
-  hour, or time for each boss. Click a figure to change the graph, and
-  a run to open it. It goes back up to 40 runs.
-- The same place turns to your last six runs, boss by boss. The feats
-  are in one row, and the tabs are now runs, bosses, loot and party.
+- A dungeon's page has its runs as a chart: time, gold or mobs a run,
+  or time for each boss. Click a figure to change the chart, and a run
+  to open it. Show it as a line or as bars, with a trend line if you
+  like.
+- Choose how far back the chart goes: the last 5, 10, 25 or more runs,
+  or all of them. The strip under it is your whole history: drag the
+  frame on it, or an end of the frame, or turn the wheel on the chart.
+- The feats are in one row, each with how often you've earned it, and
+  the tabs are now runs, bosses, loot and party.
 - Hover a boss, or an item, wherever loot is listed: what dropped, who
   won it, and what everyone rolled.
 - A list with more than fits has a red bar at its right edge. Turn the
@@ -152,6 +156,9 @@ Arathi Basin stats fixes
 - When several players share the most assaults it says how many are
   tied. It used to name one of them.
 - A death on a very short visit to a base now shows.
+- Matches now also save who took or defended each flag, and when your
+  honor came in, for a fuller replay in a later version. It stays on
+  your PC.
 
 Favorite campaigns
 - New: a ribbon at the top of each of your campaigns. Click it to make
