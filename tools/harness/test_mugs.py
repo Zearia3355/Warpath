@@ -1512,7 +1512,6 @@ class TriggerAuditFixes(unittest.TestCase):
 
     def test_old_runs_added_later_are_no_news_but_set_the_time_to_beat(self):
         g, a, b = two()
-        a.run("ns.Mugs.ResetCap() ns.Mugs.SEND_CAP, ns.Mugs.SEND_CAP_U = 99, 99")
         a.run("""local R, log, all = ns.Deeds.Rec(), {}, ns.DungeonLore.BY[33].bosses
             for i = 1, 60 do log[i] = { t = i, len = 2000, clear = true, journal = true, bosses = all } end
             R.dg[33] = { name = 'Shadowfang Keep', runs = 60, bosses = {}, cleared = true, log = log, best = 2000,

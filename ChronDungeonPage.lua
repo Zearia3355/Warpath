@@ -486,7 +486,7 @@ local function Strip(o)
     -- older door-to-door runs are left off once newer ones exist: say so, or the count looks wrong
     local left = false
     for _, run in ipairs(o.log) do if mark == "" and not run.clk and run.len and run.len > 0 then left = true end end
-    S.sub:Set(left and "Run times (newer runs only)" or "Run times", H.x0 - 10, H.sub, H.x1 + 10) S.sub:SetShown(true)
+    S.sub:Set(left and "Run times (newer runs only)" or o.runs > #o.log and ("Run times (latest " .. #o.log .. ")") or "Run times", H.x0 - 10, H.sub, H.x1 + 10) S.sub:SetShown(true)
     Book.Box(S.base, H.x0, H.base, H.x1, H.base + 1) S.base:Show()
     local mx, sum, best = 0, 0, nil
     for _, run in ipairs(runs) do
@@ -918,10 +918,13 @@ function DG.RenderPage(rec, o)
     local avg
     if (o.cn or 0) > 0 then avg = u.Dur(o.csecs / o.cn)
     elseif o.runs > 0 and o.secs > 0 then avg = "~" .. u.Dur(o.secs / o.runs) end
+    -- wipes nobody counted (every run from the Dungeon Journal) aren't none
+    local counted = o.wipes > 0 or #o.log == 0
+    for _, run in ipairs(o.log) do if run.wipes then counted = true end end
     local figs = {
         { o.raid and "Nights" or "Runs", tostring(o.runs) }, { "Fastest", o.best and ((o.bestOld and "~" or "") .. u.Dur(o.best)) or nil },
         { "Average", avg }, { "Slowest", slow and (mark .. u.Dur(slow)) or nil },
-        { "Flawless", tostring(v.flawless) }, { "Wipes", tostring(o.wipes) }, { "Deaths", tostring(o.deaths or 0) },
+        { "Flawless", tostring(v.flawless) }, { "Wipes", counted and tostring(o.wipes) or nil }, { "Deaths", tostring(o.deaths or 0) },
         { "Rolls won", rs.n > 0 and Pct(rs.won, rs.n) or nil },
     }
     Hero(o, figs)
