@@ -22,8 +22,8 @@ local G = {
     -- Art is 1:1 (tools/art/hero.py); boxes are render px.
     hero = { top = 182, cy = 298, arm = 222, banTop = 234, banW = 92, banH = 194, banL = 98, banR = 408,
         figTop = 263, figStep = 38, ribbon = 384, tag = 401 },
-    feats = { sub = 601, x = 116, x1 = 362, y = 630, r = 18, step = 46 },
-    tail = { 394, 592, 492, 690 },
+    feats = { sub = 607, x = 116, x1 = 362, y = 635, r = 17, step = 46 },
+    tail = { 396, 595, 490, 689 },
     right = { 590, 160, 996, 640, x0 = 596, x1 = 990, bar = 985, head = 182, top = 193, foot = 634 },
 }
 DG.PAGE = G

@@ -219,12 +219,14 @@ function Pen:Dash(x0, x1, y, col, a)
 end
 -- An ink line from one point to another.
 local atan2 = math.atan2 or math.atan
-function Pen:Stroke(xa, ya, xb, yb, w)
+function Pen:Stroke(xa, ya, xb, yb, w, col)
     local t = self:Take("stroke", function() return Book.Solid(self.parent, "ARTWORK", INK, 0.95, 6) end, Away)
     local dx, dy = xb - xa, yb - ya
     local len, mx, my = math.sqrt(dx * dx + dy * dy), (xa + xb) / 2, (ya + yb) / 2
     Book.Box(t, mx - len / 2 - 0.5, my - w / 2, mx + len / 2 + 0.5, my + w / 2, self.rel, self.ox, self.oy)
     t:SetRotation(atan2(-dy, dx))
+    local r, g, b = Book.RGB(col or INK)
+    t:SetColorTexture(r, g, b, 0.95)
     t:Show()
 end
 function Pen:Dot(x, y, r, col)

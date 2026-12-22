@@ -15,22 +15,22 @@ local DG = ns.ChronDungeons
 local U = DG.U
 
 -- render px
-local GR = { x0 = 96, x1 = 502, head = 456, cap = 473, fig = 489, note = 508, top = 513, base = 556,
-    s0 = 152, s1 = 446, strip = 571, stripH = 12, date = 581,
+local GR = { x0 = 96, x1 = 502, p1 = 448, head = 449, cap = 465, fig = 480, top = 492, base = 562,   -- p1: the scale's figures are right of it
+    s0 = 152, s1 = 446, strip = 577, stripH = 11, date = 587,
     wide = 34, fewest = 3, line = 100,      -- a column's widest pitch; the shortest look; more runs than this are a line
     spans = { 5, 10, 25, 50, 100, 250 }, start = 25 }
 DG.GRAPH = GR
 
 local function Per(e, n) return n and n > 0 and n or nil end
 local METRICS = {
-    { key = "time", head = "Run by run, the time", cap = "Time a run", col = { 126, 44, 22 }, of = function(e) return Per(e, e.len) end, say = U.Dur, low = "fastest full clear", worst = "slowest",
+    { key = "time", head = "Time by run", cap = "Time a run", col = { 126, 44, 22 }, of = function(e) return Per(e, e.len) end, say = U.Dur, low = true,
         fits = function(o, e) return e.mark == "" and e.run and DG.Full(o, e.run) end, tip = "How long each run took" },
-    { key = "gold", head = "Run by run, the gold", cap = "Gold a run", col = { 160, 108, 14 }, of = function(e) return Per(e, e.gold) end, say = U.Gold, high = "most", worst = "least", money = true,
+    { key = "gold", head = "Gold by run", cap = "Gold a run", col = { 160, 108, 14 }, of = function(e) return Per(e, e.gold) end, say = U.Gold, high = true, money = true,
         tip = "Gold from each run: coin, and items at vendor price" },
-    { key = "mobs", head = "Run by run, the mobs", cap = "Mobs a run", col = { 70, 74, 86 }, of = function(e) return Per(e, e.kills) end,
-        say = function(n) return tostring(math.floor(n + 0.5)) end, high = "most", worst = "fewest", tip = "Mobs your party killed on each run" },
-    { key = "pace", head = "Run by run, the pace", cap = "Time a boss", col = { 58, 104, 82 }, of = function(e) return e.n > 0 and e.len > 0 and e.len / e.n or nil end, say = U.Clock,
-        low = "quickest", worst = "slowest", tip = "Each run's time, shared among its bosses" },
+    { key = "mobs", head = "Mobs by run", cap = "Mobs a run", col = { 70, 74, 86 }, of = function(e) return Per(e, e.kills) end,
+        say = function(n) return tostring(math.floor(n + 0.5)) end, high = true, tip = "Mobs your party killed on each run" },
+    { key = "pace", head = "Pace by run", cap = "Time a boss", col = { 58, 104, 82 }, of = function(e) return e.n > 0 and e.len > 0 and e.len / e.n or nil end, say = U.Clock,
+        low = true, tip = "Each run's time, shared among its bosses" },
 }
 
 -- What is shown: `n` runs, `skip` newer ones left out at the right.
@@ -111,7 +111,7 @@ local function Wheel(pen, n, skip, total)
         return f
     end, function(f) f:Hide() end)
     w.n, w.skip, w.total = n, skip, total
-    Book.Box(w, GR.x0, GR.note - 12, GR.x1, GR.strip + GR.stripH + 3)
+    Book.Box(w, GR.x0, GR.top, GR.x1, GR.strip + GR.stripH + 3)
     w:Show()
 end
 
@@ -175,7 +175,32 @@ function DG.Graph(pen, o)
         g:SetVertexColor(BG.SEPIA[1] / 255, BG.SEPIA[2] / 255, BG.SEPIA[3] / 255, 1)
         left = GR.x1 - 30
     end
-    pen:Sub(m.head, GR.x0, GR.head, Spans(pen, n, skip, total, left))
+    left = Spans(pen, n, skip, total, left)
+    -- the trend: the straight line that fits the runs shown best, and how far it goes
+    local xs, ys, xx, xy, c = 0, 0, 0, 0, 0
+    for i, e in ipairs(shown) do
+        local a = m.of(e)
+        if a then xs, ys, xx, xy, c = xs + i, ys + a, xx + i * i, xy + i * a, c + 1 end
+    end
+    local slope = c > 2 and (c * xy - xs * ys) / (c * xx - xs * xs) or nil
+    local at = slope and (ys - slope * xs) / c
+    if slope then
+        local on = DG.state.trend
+        local by = slope * (n - 1)
+        local t = on and "trend " .. (by < 0 and "-" or "+") .. m.say(math.abs(by)) or "trend"
+        local w = Book.Measure("friz", 12, t)
+        local x = left - 10
+        pen:Text("friz", 12, on and INK or RUBRIC, t, x, GR.head, "r")
+        if on then pen:Fill(RUBRIC, 1, x - w, GR.head + 4, x, GR.head + 6) end
+        pen:Row(x - w - 5, GR.head - 13, x + 5, GR.head + 6, function()
+            LG.Tip("Trend line")
+            LG.Tip(on and "From the first run shown to the last, the line goes " .. (by < 0 and "down" or "up") .. " by " .. m.say(math.abs(by)) .. ". Click to hide it."
+                or "Draws a straight line through the runs shown.", 0.8, 0.8, 0.8, true)
+            return true
+        end, function() DG.state.trend = not on or nil Book.Sound("view") ns.Chron.Render() end)
+        left = x - w - 10
+    end
+    pen:Sub(m.head, GR.x0, GR.head, left)
     -- the four figures, over the runs shown
     for i, x in ipairs(METRICS) do
         local function Of(from)
@@ -185,14 +210,14 @@ function DG.Graph(pen, o)
         end
         local val, k = Of(shown)
         local all, ka = Of(list)
-        local cx = GR.x0 + 101.5 * (i - 0.5)
+        local cx = GR.x0 + 96 * (i - 0.5)
         pen:Cap(x.cap, cx, GR.cap, "m")
         if not val then pen:Text("friz", 15, FADED, "\226\128\148", cx, GR.fig, "m")
         elseif x.money then pen:Money(val, cx, GR.fig, 15, "m")
         else pen:Text("friz", 15, INK, x.say(val), cx, GR.fig, "m") end
         if x == m then pen:Fill(RUBRIC, 1, cx - 34, GR.fig + 5, cx + 34, GR.fig + 7) end
         if all then
-            pen:Row(cx - 49, GR.cap - 11, cx + 49, GR.fig + 8, function()
+            pen:Row(cx - 47, GR.cap - 11, cx + 47, GR.fig + 8, function()
                 LG.Tip(x.tip)
                 if val then GameTooltip:AddDoubleLine(k < ka and "These " .. U.Plural(k, "run") or "On average", x.say(val), 0.8, 0.8, 0.8, 1, 1, 1) end
                 if k < ka then GameTooltip:AddDoubleLine("All " .. ka .. " runs", x.say(all), 0.8, 0.8, 0.8, 1, 1, 1) end
@@ -204,17 +229,16 @@ function DG.Graph(pen, o)
         end
     end
     -- the scale
-    local mx, mn, sum, k, best, worst = 0, math.huge, 0, 0, nil, nil
+    local mx, mn, sum, k, best = 0, math.huge, 0, 0, nil
     for _, e in ipairs(shown) do
         local a = m.of(e)
         if a then
             mx, mn, sum, k = math.max(mx, a), math.min(mn, a), sum + a, k + 1
-            if not worst or (m.low and a > worst or m.high and a < worst) then worst = a end
             if (not m.fits or m.fits(o, e)) and (not best or (m.low and a < best.a or m.high and a > best.a)) then best = { e = e, a = a } end
         end
     end
-    local h, step = GR.base - GR.top, math.min(GR.wide, (GR.x1 - GR.x0) / n)
-    local x0 = (GR.x0 + GR.x1) / 2 - step * n / 2
+    local h, step = GR.base - GR.top, math.min(GR.wide, (GR.p1 - GR.x0) / n)
+    local x0 = (GR.x0 + GR.p1) / 2 - step * n / 2
     local function X(i) return x0 + (i - 0.5) * step end
     -- bars stand on zero; the line runs from the lowest run to the highest, as a
     -- stock's does, so a change of a few minutes shows
@@ -223,24 +247,18 @@ function DG.Graph(pen, o)
         return mx > mn and GR.base - 5 - (h - 8) * (a - mn) / (mx - mn) or GR.base - h / 2
     end
     if k > 0 then
-        pen:Dash(GR.x0, GR.x1, Y(sum / k), BG.SEPIA, 0.9)
-        -- left the worst, right the best, between them what the dashes are
-        local a, b = GR.x0, GR.x1
-        if k > 1 and mx > mn then
-            a = a + pen:Text("gari", 14, FADED, m.worst, a, GR.note) + 6
-            a = a + pen:Text("friz", 12, INK, m.say(worst), a, GR.note)
+        -- the scale at the right, as a stock's: the highest, the lowest and the
+        -- average, which gives way when it would touch either
+        pen:Dash(GR.x0, GR.p1, Y(sum / k), BG.SEPIA, 0.9)
+        local yh, yl, ya = Y(mx) + 4, (line and Y(mn) or GR.base) + 4, Y(sum / k) + 4
+        local function Ink(a) return best and best.a == a and RUBRIC or INK end
+        yh, yl = math.max(yh, GR.top + 9), math.min(yl, GR.base + 1)
+        pen:Text("friz", 12, Ink(mx), m.say(mx), GR.x1, yh, "r")
+        if mx > mn then
+            if line then pen:Text("friz", 12, Ink(mn), m.say(mn), GR.x1, yl, "r") end
+            if ya - yh >= 14 and (not line or yl - ya >= 14) then pen:Text("friz", 12, FADED, m.say(sum / k), GR.x1, ya, "r") end
         end
-        if best then
-            b = b - pen:Text("friz", 12, RUBRIC, m.say(best.a) .. " on " .. U.Day(best.e.t), b, GR.note, "r") - 6
-            b = b - pen:Text("gari", 14, RUBRIC, m.low or m.high, b, GR.note, "r")
-        end
-        local w = Book.Measure("gari", 14, "average") + 24
-        if b - a > w + 28 then
-            local x = math.floor((a + b - w) / 2)
-            pen:Dash(x, x + 18, GR.note - 4, BG.SEPIA, 0.9)
-            pen:Text("gari", 14, FADED, "average", x + 24, GR.note)
-        end
-    else pen:Text("gari", 14, FADED, "not written down for these runs", 299, GR.note + 26, "m") end
+    else pen:Text("gari", 14, FADED, "not written down for these runs", 299, (GR.top + GR.base) / 2 + 4, "m") end
     -- the columns, or the line through the runs
     local open = DG.state.run or list[1].t
     local cw = step >= 12 and math.floor(step * 0.66) or math.max(2, math.floor(step) - 1)
@@ -264,10 +282,16 @@ function DG.Graph(pen, o)
         if step >= 4 then
             pen:Row(x - step / 2, GR.top - 1, x + step / 2, GR.base + 1, function()
                 DG.RunTip(e)
-                if a then GameTooltip:AddDoubleLine(m.cap, m.say(a), 0.8, 0.8, 0.8, 1, 0.82, 0) end
+                if a then GameTooltip:AddDoubleLine(m.cap .. (best and best.e == e and (m.key == "time" and D .. "the fastest full clear shown" or D .. "the best shown") or ""), m.say(a), 0.8, 0.8, 0.8, 1, 0.82, 0) end
                 return true
             end, function() DG.Topic("runs") DG.Night(e.t) end)
         end
+    end
+    if slope and DG.state.trend then
+        -- cut where it would leave the chart
+        local function T(i) return at + slope * i end
+        local xa, ya, xb, yb = X(1), Y(T(1)), X(n), Y(T(n))
+        pen:Stroke(xa, math.max(GR.top, math.min(GR.base, ya)), xb, math.max(GR.top, math.min(GR.base, yb)), 2, RUBRIC)
     end
     if #pts > 1 then
         local q = 1
@@ -278,8 +302,8 @@ function DG.Graph(pen, o)
             if GR.base - y >= 1 then pen:Fill(FADED, 0.2, x, y, x + 1, GR.base, "ARTWORK", 1) end
         end
     end
-    pen:Fill(BG.SEPIA, 0.9, GR.x0, GR.base, GR.x1, GR.base + 1, "ARTWORK", 5)
-    pen:Fill(BG.SEPIA, 0.55, GR.x0, GR.base + 2, GR.x1, GR.base + 3, "ARTWORK", 5)
+    pen:Fill(BG.SEPIA, 0.9, GR.x0, GR.base, GR.p1, GR.base + 1, "ARTWORK", 5)
+    pen:Fill(BG.SEPIA, 0.55, GR.x0, GR.base + 2, GR.p1, GR.base + 3, "ARTWORK", 5)
     -- the whole history
     pen:Text("friz", 12, FADED, U.Day(shown[1].t), GR.x0, GR.date)
     pen:Text("friz", 12, FADED, U.Day(shown[n].t), GR.x1, GR.date, "r")

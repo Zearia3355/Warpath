@@ -32,7 +32,7 @@
 --                           party = { { name, class, guild } },
 --                           drops = { { item, q, boss, winner, wclass, wroll, wkind, roll, kind, all = { "name;class;roll;kind" } } } } } } },
 --                 the last RUNS_KEEP runs, newest last (the dungeon's own page)
---     hist = { "t,length,clock,bosses,deaths,gold" ... } one short line for
+--     hist = { "t,length,clock,bosses,deaths,gold,mobs" ... } one short line for
 --            every run (Deeds.Hist reads it), so the Run history keeps the
 --            ones the log has let go; begins with the runs still in the log
 --     bdeaths = { [boss] = n } your deaths while that boss was being fought,
