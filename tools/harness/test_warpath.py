@@ -8447,7 +8447,7 @@ class ArtTextures(unittest.TestCase):
             # 3.10 Battlegrounds charts, toggle r2 (Joe 2026-12-18 06:00Z; tools/art/hatch.py, hatch_dot.py,
             # relief_art.py, chart_kind.py): the bars' engraving, the line's dots, the best's pointer, the view chip's glyphs
             "hatch.tga": (512, 512), "hatch-dot.tga": (64, 64), "relief-pointer.tga": (16, 16),
-            "chart-kind.tga": (128, 64),
+            "chart-kind.tga": (128, 64), "soft-line.tga": (8, 8),
             # 3.10 the battlegrounds' map frame (Joe 2026-12-17 concept T; tools/art/hero/gen_bg_frame.py), a 9-slice
             "bg-frame.tga": (256, 256),
             # 3.10 My Lands' political map: each continent's land shapes, white, packed (generator: project files ledger-merge/r2/tools/political.py)

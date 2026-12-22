@@ -87,11 +87,13 @@ The dungeons and raids journal
   run stays in it; before, only the last ten of a dungeon were kept.
 - A dungeon's page has its runs as a chart: time, gold or mobs a run,
   or time for each boss. Click a figure to change the chart, and a run
-  to open it. Show it as a line or as bars, with a trend line if you
-  like.
-- Choose how far back the chart goes: the last 5, 10, 25 or more runs,
-  or all of them. The strip under it is your whole history: drag the
-  frame on it, or an end of the frame, or turn the wheel on the chart.
+  to open it. Show it as a line or as bars, with or without its trend.
+- The chart starts with every run. The strip under it is your whole
+  history: drag across it, or drag its brass handles, to look closer;
+  drag the frame to move along. The mouse wheel on the chart works too,
+  and so do the words last 5, 10, 25 and all.
+- Click a column's head to sort a table by it; click again for the
+  other way, and once more for the page's own order.
 - The feats are in one row, each with how often you've earned it, and
   the tabs are now runs, bosses, loot and party.
 - Hover a boss, or an item, wherever loot is listed: what dropped, who
