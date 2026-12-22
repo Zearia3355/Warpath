@@ -1,9 +1,8 @@
 -- Warpath: HudBoxes
 -- 3.11 (Joe 22:58Z Dec 19: "Can those HUD boxes be dragged around
 -- independently? They should"; 23:08Z: "Include snapping to each other").
--- Every box around the war table can be dragged on its own: the grudge
--- offer, the ally request, enemies nearby, the grudge in sight, the mug
--- offer, the mug arrival and the mug counter.
+-- Every box around the war table can be dragged on its own: the ally
+-- request, enemies nearby, the mug offer, the mug arrival and the mug counter.
 --
 --  * A box you never moved stays joined to the war table's column, as
 --    before, and rides along when you drag the table.
@@ -662,14 +661,12 @@ function B.Relayout()
         local f = reg[n].f
         if not (f.dragging or (reg[n].secure and InCombatLockdown and InCombatLockdown())) then B.Place(f) end
     end
-    if ns.GrudgeOfferRefresh then ns.GrudgeOfferRefresh() end
     if ns.AllyAskRefresh then ns.AllyAskRefresh() end
     if ns.SightRefresh then ns.SightRefresh() end
     if ns.Gesture and ns.Gesture.Redock then ns.Gesture.Redock() end
     if ns.Gesture and ns.Gesture.CounterRefresh then ns.Gesture.CounterRefresh() end
     if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
     if ns.HudRolls and ns.HudRolls.Relayout then ns.HudRolls.Relayout() end
-    if ns.GrudgeSight and ns.GrudgeSight.Redock then ns.GrudgeSight.Redock() end
 end
 
 -- Where a dropped box goes: snapped to a box, back in the column, or free.
@@ -753,8 +750,7 @@ function B.DragStop(f)
     if ns.Tour and ns.Tour.OnLayoutAction then ns.Tour.OnLayoutAction("move") end
 end
 
--- A click that ends a drag isn't a click (the grudge in sight opens the
--- Grudges page on a click).
+-- A click that ends a drag isn't a click.
 function B.JustDropped(f)
     local now = GetTime and GetTime() or 0
     return f.droppedAt and now - f.droppedAt < 0.3 or false
@@ -926,14 +922,13 @@ end
 
 ---------------------------------------------------------------------------
 -- Slides (3.10.2, Joe 01:37Z Dec 20: "boxes should animate on/off"; AD
--- 01:50Z): the grudge offer, the ally request, enemies nearby and the grudge
--- in sight come and go as the mug blocks do (Gesture.lua): in from SLIDE
+-- 01:50Z): the ally request and enemies nearby come and go as the mug blocks do (Gesture.lua): in from SLIDE
 -- units left of their place, fading in, and back out the same way, SLIDE_T s
 -- each. Only appearing and leaving animate: a box that's already up and
 -- changes (new names, a new offer) stays where it is (AD's build rule).
 -- The refresh code still places a box as before; B.Placed(f) after it keeps
 -- a slide under way going from the new place. One driver frame moves them
--- all (the grudge in sight has its own OnUpdate).
+-- all.
 ---------------------------------------------------------------------------
 B.SLIDE, B.SLIDE_T = -120, 0.3
 local sliding = {}   -- frame -> true while it slides

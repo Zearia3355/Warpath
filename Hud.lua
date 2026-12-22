@@ -488,13 +488,13 @@ end
 
 ---------------------------------------------------------------------------
 -- The grudge button on the war table: 1-click toggle (add / forgive) when
--- targeting a player; pending-offer add only (never forgives). Right-click
--- opens the chronicle's Grudges tab.
+-- targeting a player; with no target, whoever killed you last (add only).
+-- Right-click opens the chronicle's Friends & Foes tab.
 ---------------------------------------------------------------------------
 
 -- gbtn is forward-declared at the top of this file so ApplyWarTableDims sees it.
 
--- What a click would do now: "add" | "forgive" | "offer" | nil, full, short.
+-- What a click would do now: "add" | "forgive" | "killer" | nil, full, short.
 local function GrudgeAction()
     if UnitExists("target") and UnitIsPlayer("target") then
         local full, short = ns.FullName("target")
@@ -502,14 +502,12 @@ local function GrudgeAction()
             return ns.Grudge.Get(full) and "forgive" or "add", full, short
         end
     end
-    local offer = ns.Grudge.Pending()
-    if offer then return "offer", offer.full, ns.Grudge.Short(offer.full) end
+    local k = ns.Grudge.LastKiller()
+    if k then return "killer", k.full, ns.Grudge.Short(k.full) end
 end
 
-local OfferRefresh, SightRefresh, Rising
-local grudgeBox   -- 3.10 B2 "Grudge in sight" block (made on first sighting)
+local SightRefresh, Rising
 local function GrudgeButtonRefresh()
-    OfferRefresh()
     SightRefresh()
     if not gbtn then return end
     local action = GrudgeAction()
@@ -520,291 +518,8 @@ local function GrudgeButtonRefresh()
 end
 
 ---------------------------------------------------------------------------
--- An offered grudge, in a panel under the war table until you answer it
--- (Joe's pick, 2026-12-15; before, it was one chat line). It shows where the
--- war table is even with the table switched off, so it can't be missed.
----------------------------------------------------------------------------
-
-local offerBox
-local OFFER_H = 84
--- 3.9.0: several enemies on one death (Joe's pick, 2026-12-16): a ticked
--- row each, answered together. Mock: project files grudge-all-attackers.
-local GROUP_W, HEAD_H, ROW_H = 232, 48, 22
-local COUNT = { "One", "Two", "Three", "Four", "Five", "Six" }
-
-local function CreateOffer(hud)
-    local f = CreateFrame("Button", "WarpathGrudgeOffer", UIParent, "BackdropTemplate")
-    f:SetSize(210, OFFER_H)
-    f:SetBackdrop({
-        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 16, edgeSize = 16,
-        insets = { left = 4, right = 4, top = 4, bottom = 4 },
-    })
-    f:SetBackdropColor(0.05, 0.03, 0.02, 0.85)
-    f:SetBackdropBorderColor(1, 0.82, 0, 0.9)
-    f.skull = f:CreateTexture(nil, "ARTWORK")
-    f.skull:SetTexture(C.TEX_SKULL)
-    f.skull:SetSize(22, 22)
-    local function Text(template, x, y, w, parent)
-        local fs = (parent or f):CreateFontString(nil, "ARTWORK", template)
-        fs:SetPoint("TOPLEFT", x, y)
-        fs:SetWidth(w)
-        fs:SetJustifyH("LEFT")
-        fs:SetWordWrap(false)
-        return fs
-    end
-    -- one enemy
-    f.name = Text("GameFontNormal", 38, -8, 164)      -- the whole line: names run long
-    f.what = Text("GameFontHighlightSmall", 38, -23, 110)
-    f.where = Text("GameFontHighlightSmall", 12, -38, 186)
-    f.more = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    f.more:SetPoint("TOPRIGHT", -12, -23)
-    f.where:SetTextColor(0.63, 0.63, 0.63)
-    f.more:SetTextColor(0.63, 0.63, 0.63)
-    -- several
-    f.title = Text("GameFontNormal", 40, -11, GROUP_W - 52)
-    f.sub = Text("GameFontHighlightSmall", 40, -28, GROUP_W - 52)
-    f.sub:SetTextColor(0.63, 0.63, 0.63)
-    f.ticked = {}           -- full -> false when you untick them
-    f.rows = {}
-    for i = 1, C.GRUDGE_ASSAILANTS do
-        local row = CreateFrame("Frame", nil, f)
-        row:SetSize(GROUP_W - 24, 18)
-        row:SetPoint("TOPLEFT", 12, -(HEAD_H + (i - 1) * ROW_H))
-        row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-        row.check:SetSize(22, 22)
-        row.check:SetPoint("LEFT", -3, 0)
-        row.check:SetScript("OnClick", function(self)
-            if row.offer then f.ticked[row.offer.full] = self:GetChecked() and true or false end
-            f.Count()
-        end)
-        row.name = Text("GameFontNormal", 24, -2, 112, row)
-        row.tag = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        row.tag:SetPoint("TOPRIGHT", 0, -3)
-        row.tag:SetJustifyH("RIGHT")
-        row.tag:SetTextColor(0.63, 0.63, 0.63)
-        row:EnableMouse(true)
-        row:SetScript("OnEnter", function(self)
-            local o = self.offer
-            if not o then return end
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(ns.DisplayName(o.full), 1, 0.3, 0.2)
-            GameTooltip:AddLine(ns.Grudge.Why({ why = ns.Grudge.Reason(o.full, {}, o), deaths = o.n }) or "", 1, 1, 1, true)
-            GameTooltip:Show()
-        end)
-        row:SetScript("OnLeave", GameTooltip_Hide)
-        row:Hide()
-        f.rows[i] = row
-    end
-    local function Answer(label, w, point, x, fn, sampleKind)
-        local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        b:SetSize(w, 20)
-        b:SetPoint(point, x, 9)
-        b:SetText(label)
-        b:SetScript("OnClick", function()
-            if not f.offer then return end
-            if f.offer.sample then
-                if f.sampleDone then return end
-                f.sampleDone = true
-                if f.hold then f.hold:Disable() end
-                if f.letgo then f.letgo:Disable() end
-                if sampleKind == "hold" then
-                    f.what:SetText("|cffff4030Grudge held!|r")
-                    f:SetBackdropBorderColor(0.95, 0.25, 0.15, 1)
-                else
-                    f.what:SetText("Let go.")
-                end
-                if ns.Tour and ns.Tour.OnSampleAction then ns.Tour.OnSampleAction("offer", sampleKind) end
-                local delay = sampleKind == "hold" and 0.7 or 0.45
-                C_Timer.After(delay, function()
-                    if f.sampleDone and f.offer and f.offer.sample then
-                        if ns.Boxes then ns.Boxes.Slide(f, false) else f:Hide() end
-                    end
-                end)
-                return
-            end
-            fn(f.offer)
-        end)
-        return b
-    end
-    -- Hold: every ticked one; the unticked are let go, so the panel is answered.
-    f.hold = Answer("Hold a grudge", 112, "BOTTOMLEFT", 10, function()
-        local group, ticked = f.group, f.ticked     -- each answer redraws the panel
-        for _, o in ipairs(group) do
-            if ticked[o.full] ~= false then ns.Grudge.Add(o.full, o.class) else ns.Grudge.Decline(o.full) end
-        end
-    end, "hold")
-    f.letgo = Answer("Let it go", 74, "BOTTOMRIGHT", -10, function()
-        local group = f.group
-        for _, o in ipairs(group) do ns.Grudge.Decline(o.full) end
-    end, "letgo")
-    -- the Hold button counts what's ticked
-    function f.Count()
-        if not f.several then return end
-        local n = 0
-        for _, o in ipairs(f.group) do if f.ticked[o.full] ~= false then n = n + 1 end end
-        f.hold:SetText(n == 0 and "Hold none" or ("Hold " .. n .. (n == 1 and " grudge" or " grudges")))
-        f.hold:SetEnabled(n > 0)
-    end
-    f:SetScript("OnClick", function(self)
-        if self.offer and self.offer.sample then
-            if self.sampleDone then return end
-            self:SetBackdropBorderColor(1, 0.92, 0.45, 1)
-            C_Timer.After(0.25, function()
-                if not self.sampleDone then self:SetBackdropBorderColor(1, 0.82, 0, 0.9) end
-            end)
-            return
-        end
-        ns.Chronicle.Open(false, "grudges")
-    end)
-    f:SetScript("OnEnter", function(self)
-        local o = self.offer
-        if not o then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if #self.group > 1 then
-            GameTooltip:AddLine(self.title:GetText(), 1, 0.3, 0.2)
-        else
-            GameTooltip:AddLine(ns.DisplayName(o.full), 1, 0.3, 0.2)
-            GameTooltip:AddLine(ns.Grudge.Why({ why = ns.Grudge.Reason(o.full, {}, o), deaths = o.n }) or "", 1, 1, 1, true)
-        end
-        GameTooltip:AddLine("Click: open your grudges", 0.8, 0.8, 0.8)
-        GameTooltip:Show()
-    end)
-    f:SetScript("OnLeave", GameTooltip_Hide)
-    f.group = {}
-    f:Hide()
-    offerBox = f
-    ns.GrudgeOffer = f
-    if ns.Boxes then ns.Boxes.Register(f) end
-end
-
-local function Layout(f, several)
-    f.several = several
-    for _, fs in ipairs({ f.name, f.what, f.where, f.more }) do fs:SetShown(not several) end
-    f.title:SetShown(several)
-    f.sub:SetShown(several)
-    f.skull:ClearAllPoints()
-    f.skull:SetPoint("TOPLEFT", several and 12 or 10, several and -11 or -9)
-    f.hold:SetWidth(several and 124 or 112)
-    f.letgo:SetWidth(several and 80 or 74)
-    f.hold:ClearAllPoints()
-    f.hold:SetPoint("BOTTOMLEFT", several and 12 or 10, several and 12 or 9)
-    f.letgo:ClearAllPoints()
-    f.letgo:SetPoint("BOTTOMRIGHT", several and -12 or -10, several and 12 or 9)
-    f.letgo:SetText(several and "Let them go" or "Let it go")
-    if not several then
-        f.hold:SetText("Hold a grudge")
-        f.hold:SetEnabled(true)
-    end
-end
-
-function OfferRefresh()
-    local f = offerBox
-    if not f then return end
-    -- 3.10.2: the tour shows a SAMPLE offer (Tour.lua), real offers wait under it
-    local list = (ns.Tour and ns.Tour.Sample("offer")) or ns.Grudge.Offers()
-    local o = not S.inInstance and list[1] or nil
-    if o and o.sample and f.sampleDone then return end
-    if not o or not f.offer or o.g ~= f.offer.g or (not o.g and o.full ~= f.offer.full) then f.ticked = {} end
-    f.sampleDone = nil
-    if f.hold then f.hold:Enable() end
-    if f.letgo then f.letgo:Enable() end
-    f:SetBackdropBorderColor(1, 0.82, 0, 0.9)
-    f.offer = o
-    if not o then
-        f.group = {}
-        if ns.Boxes then ns.Boxes.Slide(f, false) else f:Hide() end
-        return
-    end
-    f.group = ns.Grudge.Together(o, list)
-    -- those of the same death you already hold a grudge against
-    local held = {}
-    if o.g then
-        local mine = {}
-        for _, x in ipairs(f.group) do mine[ns.Grudge.Plain(x.full)] = true end
-        for _, e in ipairs(o.with or {}) do
-            if not mine[ns.Grudge.Plain(e.full)] and ns.Grudge.Get(e.full) then held[#held + 1] = e end
-        end
-    end
-    local several = #f.group + #held > 1
-    Layout(f, several)
-    local nrows = math.min(#f.group + #held, C.GRUDGE_ASSAILANTS)
-    local h = several and (HEAD_H + nrows * ROW_H + 8 + 20 + 12) or OFFER_H
-    f:SetSize(several and GROUP_W or 210, h)
-    -- under the table; over it when there's no room below
-    -- 3.11: a box you moved stays where you put it (HudBoxes.lua)
-    if not (ns.Boxes and ns.Boxes.Place(f)) then
-        local anchor = (ns.ActiveHUD and ns.ActiveHUD()) or S.hud
-        local bottom = anchor and Bottom(anchor)
-        f:ClearAllPoints()
-        if bottom and bottom < h * K(f) + 6 then
-            f:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 3 / K(f))
-        elseif anchor then
-            f:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -3 / K(f))
-        end
-    end
-    -- 3.10.2: place FIRST, then slide in/keep sliding (avoids spawning at stale/unplaced coords)
-    if ns.Boxes then
-        if f.slide and f.slide.dir == "in" then ns.Boxes.Placed(f) else ns.Boxes.Slide(f, true) end
-    else
-        f:Show()
-    end
-    -- 3.10.2: a new offer says so in the middle too (Overlay.Cue); the box stays the place to answer
-    local key = o.g or (o.full .. ":" .. tostring(o.t))
-    if key ~= f.cued then
-        f.cued = key
-        if not o.sample and ns.Overlay and ns.Overlay.Cue then
-            local n = #f.group + #held
-            local who = n > 1 and ((COUNT[n] or tostring(n)) .. " of them killed you")
-                or (ns.DisplayName(o.full) .. " " .. ((o.n or 1) == 1 and "killed you" or (o.n == 2 and "killed you twice" or ("killed you " .. o.n .. " times"))))
-            ns.Overlay.Cue(ns.Overlay.Tone({ title = "HOLD A GRUDGE?", sub = who .. ns.Overlay.ANSWER }, ns.Overlay.HOSTILE))
-        end
-    end
-    local where = (o.z and (MapName(o.z) .. ", ") or "") .. ns.Ago(o.t)
-    for i, row in ipairs(f.rows) do
-        local x = f.group[i] or (several and held[i - #f.group]) or nil
-        row:SetShown(several and x ~= nil)
-        row.offer = nil
-        if several and x then
-            local r, g, b = 1, 0.82, 0
-            if x.class then r, g, b = ns.ClassColor(x.class) end
-            row.name:SetText(ns.DisplayName(x.full))
-            if f.group[i] then
-                row.offer = x
-                row.check:Show()
-                row.check:SetChecked(f.ticked[x.full] ~= false)
-                row.name:SetTextColor(r, g, b)
-                row.tag:SetText(ns.Foes.Describe(x.lv, nil, x.class))
-            else
-                row.check:Hide()
-                row.name:SetTextColor(r * 0.6, g * 0.6, b * 0.6)
-                row.tag:SetText("already held")
-            end
-        end
-    end
-    if several then
-        f.title:SetText((COUNT[#f.group + #held] or tostring(#f.group + #held)) .. " of them killed you")
-        f.sub:SetText(where)
-        f.Count()
-        local rest = #list - #f.group
-        if rest > 0 then f.sub:SetText(where .. "  \194\183  +" .. rest .. " more") end
-        return
-    end
-    f.name:SetText(ns.DisplayName(o.full))
-    local r, g, b = 1, 0.82, 0
-    if o.class then r, g, b = ns.ClassColor(o.class) end
-    f.name:SetTextColor(r, g, b)
-    local n = o.n or 1
-    f.what:SetText(n == 1 and "killed you" or n == 2 and "killed you twice" or ("killed you " .. n .. " times"))
-    f.where:SetText(where)
-    f.more:SetText(#list > 1 and ("+" .. (#list - 1) .. " more") or "")
-end
-ns.GrudgeOfferRefresh = function() OfferRefresh() end
-
----------------------------------------------------------------------------
--- 3.10: someone asks to be your ally. A panel in the same place as the
--- grudge offer (under it when both show) until you answer. Like the
+-- 3.10: someone asks to be your ally. A panel under the war table until you
+-- answer (where the table is even with the table switched off). Like the
 -- request's chat line, it waits until you're out of combat and out of
 -- instances. Decline is silent, as on the Allies page.
 ---------------------------------------------------------------------------
@@ -834,7 +549,7 @@ local function CreateAllyAsk()
     })
     f:SetBackdropColor(0.05, 0.03, 0.02, 0.85)
     f:SetBackdropBorderColor(1, 0.82, 0, 0.9)
-    -- a social mark (the client's friend-request icon); the grudge offer has the skull
+    -- a social mark (the client's friend-request icon)
     f.icon = f:CreateTexture(nil, "ARTWORK")
     f.icon:SetSize(24, 24)
     f.icon:SetPoint("TOPLEFT", 9, -8)
@@ -858,7 +573,6 @@ local function CreateAllyAsk()
     f.more = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     f.more:SetPoint("TOPRIGHT", -12, -23)
     f.more:SetTextColor(0.63, 0.63, 0.63)
-    -- the grudge offer's widths, so stacked pairs line up in a column
     local function Answer(label, w, point, x, fn)
         local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
         b:SetSize(w, 20)
@@ -941,18 +655,15 @@ local function AllyAskRefresh()
         if ns.Boxes then ns.Boxes.Slide(f, false) else f:Hide() end
         return
     end
-    -- under the grudge offer when it shows, else under the table; over them when there's no room
+    -- under the table; over it when there's no room
     if not (ns.Boxes and ns.Boxes.Place(f)) then
         local anchor = (ns.ActiveHUD and ns.ActiveHUD()) or S.hud
-        local inCol = offerBox and offerBox:IsShown() and offerBox.phase ~= "out" and (not ns.Boxes or ns.Boxes.Joined(offerBox))
-        local above = inCol and offerBox or anchor
-        local bottom = above and Bottom(above)
+        local bottom = anchor and Bottom(anchor)
         f:ClearAllPoints()
         if bottom and bottom < ASK_H * K(f) + 6 then
-            local top = (inCol and (Top(offerBox) or 0) > (Top(anchor) or 0)) and offerBox or anchor
-            f:SetPoint("BOTTOMLEFT", top, "TOPLEFT", 0, 3 / K(f))
-        elseif above then
-            f:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -3 / K(f))
+            f:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 3 / K(f))
+        elseif anchor then
+            f:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -3 / K(f))
         end
     end
     if ns.Boxes then
@@ -988,7 +699,7 @@ ns.AllyAskRefresh = AllyAskRefresh
 -- 3.10 E2 "Who's out there", live (Joe 04:24Z Dec 19): the enemy players
 -- the game shows you right now (a nameplate, your target, focus or
 -- mouseover), in a block joined to the bottom of the column under the war
--- table (under the grudge offer and the ally request when they show). A
+-- table (under the ally request when it shows). A
 -- name joins the moment one is detected and goes the moment none is; the
 -- block folds away when nobody's in view. Click a name to target them.
 --
@@ -1014,6 +725,14 @@ local armed = {}       -- row -> full its target button was set for (nil: unset)
 local liveSeq = 0
 local pin              -- in a fight with armed rows: the block's top-left, held
 
+-- Someone to look out for: a held grudge, or whoever killed you in the last
+-- hour of blood and hasn't fallen since (Grudge.Killer).
+local function Wanted(s)
+    if s.sample then return s.killed ~= nil end
+    local k = ns.Grudge.Killer(s.full)
+    return ns.Grudge.Get(s.full) ~= nil or (k ~= nil and not k.paid)
+end
+
 local function Locked() return (InCombatLockdown and InCombatLockdown()) and true or false end
 
 -- One unit as the live list reads it: a living enemy player, or nil.
@@ -1035,7 +754,7 @@ local function Detect(skip)
     local sample = ns.Tour and ns.Tour.Sample("nearby")   -- 3.10.2: the tour's SAMPLE names
     if sample then
         local out = {}
-        for full, f in pairs(sample) do out[full] = { short = f.short, class = f.class, lv = f.lv, via = "plate", sample = true } end
+        for full, f in pairs(sample) do out[full] = { short = f.short, class = f.class, lv = f.lv, via = "plate", sample = true, killed = f.killed } end
         return out, {}
     end
     local found, dead = {}, {}
@@ -1073,17 +792,17 @@ local function Detect(skip)
     if IsInRaid and ns.Foes.Safe(IsInRaid) then
         for i = 1, 40 do Add("raid" .. i .. "target", "group") end
     end
-    -- neutral towns keep no sightings (Record.lua); only a held grudge shows there
+    -- neutral towns keep no sightings (Record.lua); only a mark or your killer shows there
     if next(found) and ns.InNeutralTown and ns.InNeutralTown() then
         for full in pairs(found) do
-            if not ns.Grudge.Get(full) then found[full] = nil end
+            if not Wanted({ full = full }) then found[full] = nil end
         end
     end
     return found, dead
 end
 
 -- Grace decay: units leaving view dim as inView=false for GRACE (25s), sorted
--- below live entries (grudges always float first), pruned on death or expiry.
+-- below live entries (whoever is wanted always floats first), pruned on death or expiry.
 -- Zero chat output on pan/decay.
 local function Arrange(found, dead)
     local now = GetTime()
@@ -1103,7 +822,7 @@ local function Arrange(found, dead)
         if not l then
             liveSeq = liveSeq + 1
             live[full] = { full = full, short = f.short, class = f.class, lv = f.lv,
-                at = liveSeq, seenAt = now, inView = true, via = f.via, sample = f.sample }
+                at = liveSeq, seenAt = now, inView = true, via = f.via, sample = f.sample, killed = f.killed }
         else
             l.class, l.lv = f.class or l.class, f.lv or l.lv
             l.seenAt, l.inView, l.via, l.sample = now, true, f.via, f.sample
@@ -1115,12 +834,12 @@ local function Arrange(found, dead)
         if slots[i] and not live[slots[i]] then slots[i] = nil end
         if slots[i] then placed[slots[i]] = true end
     end
-    -- out of a fight, repack slots sorted by grudge > inView > arrival
+    -- out of a fight, repack slots sorted by wanted > inView > arrival
     if not locked then
         local all = {}
         for _, l in pairs(live) do all[#all + 1] = l end
         table.sort(all, function(a, b)
-            local ga, gb = ns.Grudge.Get(a.full) and 1 or 0, ns.Grudge.Get(b.full) and 1 or 0
+            local ga, gb = Wanted(a) and 1 or 0, Wanted(b) and 1 or 0
             if ga ~= gb then return ga > gb end
             local va, vb = a.inView and 1 or 0, b.inView and 1 or 0
             if va ~= vb then return va > vb end
@@ -1132,7 +851,7 @@ local function Arrange(found, dead)
     local waiting = {}
     for full, l in pairs(live) do if not placed[full] then waiting[#waiting + 1] = l end end
     table.sort(waiting, function(a, b)
-        local ga, gb = ns.Grudge.Get(a.full) and 1 or 0, ns.Grudge.Get(b.full) and 1 or 0
+        local ga, gb = Wanted(a) and 1 or 0, Wanted(b) and 1 or 0
         if ga ~= gb then return ga > gb end
         local va, vb = a.inView and 1 or 0, b.inView and 1 or 0
         if va ~= vb then return va > vb end
@@ -1182,13 +901,25 @@ local function TargetName(l)
     return l.full
 end
 
-local function SeenLine(s)
+-- "killed you" (and how often) while the hour runs, "avenged" once they've
+-- fallen, else "grudge" for one you marked.
+local function Tag(s)
+    local k = s.sample and s.killed and { n = s.killed } or not s.sample and ns.Grudge.Killer(s.full)
+    if k and k.paid then return "|cff40c040avenged|r" end
+    if k then return "|cffdb422ekilled you" .. (k.n == 2 and " twice" or k.n > 2 and (" " .. k.n .. " times") or "") .. "|r" end
+    if ns.Grudge.Get(s.full) then return "|cffdb422egrudge|r" end
+end
+
+-- bare: the first name only, for a line whose tag would run off its row
+local function SeenLine(s, bare)
     local name = ns.DisplayName(s.full) or "Someone"
+    if bare then name = name:match("^%S+") or name end
     local r, g, b = 1, 0.82, 0
     if s.class then r, g, b = ns.ClassColor(s.class) end
     local k = s.inView == false and 0.55 or 1.0
     local text = ("|cff%02x%02x%02x%s|r"):format(r * 255 * k, g * 255 * k, b * 255 * k, name)
-    if ns.Grudge.Get(s.full) then text = text .. " |cffdb422egrudge|r" end
+    local mark = Tag(s)
+    if mark then text = text .. " " .. mark end
     if s.inView ~= false and s.via == "group" then text = text .. " " .. GREY .. "· party|r" end
     local age = s.inView == false and (math.max(0, math.floor(GetTime() - (s.seenAt or GetTime()))) .. "s") or ""
     return text, ns.Foes.Describe(s.lv, nil, s.class), age
@@ -1355,7 +1086,7 @@ end
 ---------------------------------------------------------------------------
 -- The one heat rule for the war table's border (A4 + B2 + E2, Joe 05:57Z
 -- Dec 18; colours and the 2 px red from the art director, 18:59Z Dec 17):
---   red    a grudge in sight, 5+ enemies seen nearby, or dangerous ground
+--   red    a grudge or your killer in sight, 5+ enemies seen nearby, or dangerous ground
 --   orange 2-4 enemies seen nearby, or contested ground
 --   gold   otherwise
 -- The sightings block wears the same heat, so the two read as one warning.
@@ -1386,21 +1117,29 @@ local function Heat(f, heat)
     end
 end
 
+local function WantedNear()
+    local now = GetTime()
+    for _, l in pairs(live) do
+        if (l.inView or now - (l.seenAt or now) < HEAT_GRACE) and Wanted(l) then return true end
+    end
+    return false
+end
+
 -- n: enemies seen nearby (by name); the ground comes from UpdateHUD
 local function HeatLevel(n)
     local ground = S.hud and S.hud.ground
-    if (grudgeBox and grudgeBox:IsShown()) or n >= 5 or ground == "danger" then return 2 end
+    if WantedNear() or n >= 5 or ground == "danger" then return 2 end
     if n >= 2 or ground == "contested" then return 1 end
     return 0
 end
 ns.HeatLevel = HeatLevel
 
--- The lowest block of the column under the war table (offer, ally request),
+-- The lowest block of the column under the war table (the ally request),
 -- or the table itself; nil-safe on frames that haven't been placed yet.
 local function ColumnBottom()
     local low, lowB = S.hud, Bottom(S.hud)
     local hudB = lowB
-    for _, b in ipairs({ offerBox, askBox }) do
+    for _, b in ipairs({ askBox }) do
         if b and b:IsShown() and b.phase ~= "out" and (not ns.Boxes or ns.Boxes.Joined(b)) then
             local top, bot = Top(b), Bottom(b)
             if top and bot and hudB and top <= hudB + 0.5 and (not lowB or bot < lowB) then low, lowB = b, bot end
@@ -1496,7 +1235,9 @@ function SightRefresh(skip)
         local s = slots[i] and live[slots[i]]
         if s then
             local line, _, age = SeenLine(s)
-            f.rows[i].who:SetText(line)
+            local who = f.rows[i].who
+            who:SetText(line)
+            if Tag(s) and (who:GetStringWidth() or 0) > (who:GetWidth() or 0) then who:SetText((SeenLine(s, true))) end
             if f.rows[i].age then f.rows[i].age:SetText(age or "") end
             last, inRows = i, inRows + 1
         else
@@ -1631,7 +1372,6 @@ end
 ns.SightRefresh = function() SightRefresh() end
 
 function ns.CreateGrudgeButton(hud)
-    CreateOffer(hud)
     CreateAllyAsk()
     CreateSightings()
     gbtn = CreateFrame("Button", nil, hud)
@@ -1660,10 +1400,10 @@ function ns.CreateGrudgeButton(hud)
             ns.Grudge.Add(full)
         elseif action == "forgive" then
             ns.Grudge.Forgive(full)
-        elseif action == "offer" then
+        elseif action == "killer" then
             ns.Grudge.Add(full)
         else
-            Print("target a player to hold a grudge against them. Right-click the skull to see your grudges.")
+            Print("target a player to hold a grudge against them. Right-click the skull to see your fights.")
         end
         GrudgeButtonRefresh()
     end)
@@ -1676,13 +1416,13 @@ function ns.CreateGrudgeButton(hud)
             GameTooltip:AddLine("Hold a grudge against " .. short .. " · Click to add", 1, 0.3, 0.2)
         elseif action == "forgive" then
             GameTooltip:AddLine("Holding a grudge against " .. short .. " · Click to forgive", 1, 0.3, 0.2)
-        elseif action == "offer" then
+        elseif action == "killer" then
             GameTooltip:AddLine("Hold a grudge against " .. short .. " (last killed you)", 1, 0.3, 0.2)
         else
             GameTooltip:AddLine("Grudges", 1, 0.82, 0)
             GameTooltip:AddLine("Target a player, then click to hold a grudge.", 1, 1, 1)
         end
-        GameTooltip:AddLine("Right-click: open your grudges", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Right-click: open Friends & Foes", 0.8, 0.8, 0.8)
         GameTooltip:Show()
     end)
     gbtn:SetScript("OnLeave", function()
@@ -1822,7 +1562,6 @@ end
 
 function UpdateHUD()
     Campaign.Save()
-    OfferRefresh()      -- "4 min ago" moves on, also with the table hidden
     AllyAskRefresh()
     if not S.hud or not S.hud:IsShown() then
         SightRefresh()
@@ -1977,198 +1716,6 @@ local function Stats()
     if who then Print(("Favourite victim: %s (%d kills)."):format(who, most)) end
     Print("|cffa0a0a0Type /warpath help for commands.|r")
 end
-
----------------------------------------------------------------------------
--- 3.10 concept B2 "Grudge in sight": a grudge is seen, a slim block on the
--- war table's right edge says who, where and your history; the table's
--- border is red while it's up (the one heat rule, HeatLevel). Goes 30 s after the last sighting; a thin
--- gold line along the bottom shows the time left.
----------------------------------------------------------------------------
-
-local SIGHT_W, SIGHT_H, SIGHT_HOLD = 236, 60, 30
-
-local function Times(n) return n == 1 and "once" or n == 2 and "twice" or (n .. " times") end
-
-local function SightTick(f)
-    local i = f.info
-    if not i then return end
-    local left = SIGHT_HOLD - (time() - i.t)
-    if i.sample then left = SIGHT_HOLD * 0.7 end   -- the tour's holds still
-    if left <= 0 then
-        if ns.Boxes then ns.Boxes.Slide(f, false) else f:Hide() end   -- 3.10.2: it slides out
-        return
-    end
-    local where = i.place or ""
-    f.seen:SetText("seen " .. ns.Ago(i.t) .. (where ~= "" and ("  \194\183  " .. where) or "")
-        .. (i.own and "  \194\183  your side" or ""))
-    f.bar:SetWidth(math.max(1, (SIGHT_W - 16) * left / SIGHT_HOLD))
-end
-
-local function CreateSight()
-    local f = CreateFrame("Frame", "WarpathGrudgeSight", UIParent, "BackdropTemplate")
-    f:SetSize(SIGHT_W, SIGHT_H)
-    f:SetBackdrop({
-        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 16, edgeSize = 16,
-        insets = { left = 4, right = 4, top = 4, bottom = 4 },
-    })
-    f:SetBackdropColor(0.05, 0.03, 0.02, 0.85)
-    f:SetBackdropBorderColor(1, 0.82, 0, 0.9)
-    local function Text(template, y)
-        local fs = f:CreateFontString(nil, "ARTWORK", template)
-        fs:SetPoint("TOPLEFT", 12, y)
-        fs:SetWidth(SIGHT_W - 24)
-        fs:SetJustifyH("LEFT")
-        fs:SetWordWrap(false)
-        return fs
-    end
-    f.who = Text("GameFontNormal", -9)
-    f.seen = Text("GameFontHighlightSmall", -24)
-    f.seen:SetTextColor(0.63, 0.63, 0.63)
-    f.hist = Text("GameFontHighlightSmall", -37)
-    f.bar = f:CreateTexture(nil, "ARTWORK")
-    f.bar:SetColorTexture(1, 0.82, 0, 0.8)
-    f.bar:SetHeight(1)
-    f.bar:SetPoint("BOTTOMLEFT", 8, 6)
-    local acc = 0
-    f:SetScript("OnUpdate", function(self, el)
-        acc = acc + el
-        if acc < 0.25 then return end
-        acc = 0
-        SightTick(self)
-    end)
-    -- the war table's border follows the one heat rule: a grudge in sight is red
-    f:SetScript("OnShow", function() SightRefresh() end)
-    f:SetScript("OnHide", function(self)
-        self.info = nil
-        SightRefresh()
-    end)
-    f:EnableMouse(true)
-    f:SetScript("OnMouseUp", function(self)
-        if ns.Boxes and ns.Boxes.JustDropped(self) then return end   -- the end of a drag, not a click
-        if self.info and self.info.sample then                       -- a tour sample: visual pulse only
-            if ns.Tour and ns.Tour.OnInteract then ns.Tour.OnInteract("sight") end
-            self:SetBackdropBorderColor(1, 0.92, 0.45, 1)
-            C_Timer.After(0.25, function()
-                if self:IsShown() then self:SetBackdropBorderColor(0.78, 0.20, 0.14, 0.95) end
-            end)
-            return
-        end
-        ns.Chronicle.Open(false, "grudges")
-    end)
-    f:Hide()
-    grudgeBox = f
-    if ns.Boxes then ns.Boxes.Register(f) end
-    return f
-end
-
-local function RollsOverlapSight(f, anchor, rolls, gap)
-    if not (rolls and rolls:IsShown()) then return false end
-    -- Never anchor back onto a frame that depends on WarpathGrudgeSight (no circular loop).
-    local cur, vis = rolls, {}
-    while cur and not vis[cur] do
-        if cur == f then return false end
-        vis[cur] = true
-        local pRel
-        if cur.GetPoint then _, pRel = cur:GetPoint(1) end
-        cur = (pRel and pRel ~= UIParent) and pRel or nil
-    end
-    if ns.Boxes and ns.Boxes.Saved then
-        local saved, seen, n = ns.Boxes.Saved(), {}, rolls.GetName and rolls:GetName()
-        while n and not seen[n] do
-            if n == "WarpathGrudgeSight" then return false end
-            seen[n] = true
-            local s = saved[n]
-            n = type(s) == "table" and s.to or nil
-        end
-    end
-    local rel, rp
-    if rolls.GetPoint then _, rel, rp = rolls:GetPoint(1) end
-    if rel == anchor and rp == "TOPRIGHT" then return true end
-    local br = ns.Boxes and ns.Boxes.BaseRect
-    local ar = anchor and (br and br(anchor) or (ns.Boxes and ns.Boxes.Rect and ns.Boxes.Rect(anchor)))
-    local rr = br and br(rolls) or (ns.Boxes and ns.Boxes.Rect and ns.Boxes.Rect(rolls))
-    if ar and rr then
-        local fk = K(f)
-        local l = ar[3] + gap
-        local t = ar[2]
-        local r = l + (f:GetWidth() or SIGHT_W) * fk
-        local b = t - (f:GetHeight() or SIGHT_H) * fk
-        return l < rr[3] + gap and r + gap > rr[1] and t > rr[4] - gap and b - gap < rr[2]
-    end
-    return false
-end
-
-local function SightRedock(force)
-    local f = grudgeBox
-    if not f or f.dragging or (not force and not f:IsShown()) then return end
-    if ns.Boxes and ns.Boxes.Place(f) then
-        if f.slide and f.slide.dir == "in" then ns.Boxes.Placed(f) end
-        return
-    end
-    local anchor = (ns.ActiveHUD and ns.ActiveHUD()) or S.hud
-    if not anchor then return end
-    local rolls = _G.WarpathRollsHUD
-    local gap = (ns.Boxes and ns.Boxes.GAP) or 3
-    local fk = K(f)
-    f:ClearAllPoints()
-    if RollsOverlapSight(f, anchor, rolls, gap) then
-        local br = ns.Boxes and ns.Boxes.BaseRect
-        local rr = br and br(rolls) or (ns.Boxes and ns.Boxes.Rect and ns.Boxes.Rect(rolls))
-        local ar = br and br(anchor) or (ns.Boxes and ns.Boxes.Rect and ns.Boxes.Rect(anchor))
-        local uk = (ns.Boxes and ns.Boxes.K and ns.Boxes.K(UIParent)) or 1
-        local sh = (UIParent and UIParent.GetHeight and UIParent:GetHeight() or 768) * uk
-        local topY = (rr and rr[2]) or (ar and ar[2])
-        local needTop = topY and (topY + gap + (f:GetHeight() or SIGHT_H) * fk)
-        if needTop and needTop <= sh - 4 then
-            f:SetPoint("BOTTOMLEFT", rolls, "TOPLEFT", 0, gap / fk)
-        else
-            f:SetPoint("TOPLEFT", rolls, "BOTTOMLEFT", 0, -gap / fk)
-        end
-    else
-        f:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 2, 0)
-    end
-    if ns.Boxes and f.slide and f.slide.dir == "in" then ns.Boxes.Placed(f) end
-end
-
--- info: { class, t (time seen, default now), place (subzone, else zone), own (same faction) }
-local function SightShow(full, info)
-    if not S.hud or not S.hud:IsShown() or S.inInstance then return end
-    -- info.record: the tour's SAMPLE grudge (Tour.lua), never saved
-    local r = (info and info.record) or ns.Grudge.Get(full)
-    if not r then return end
-    info = info or {}
-    local f = grudgeBox or CreateSight()
-    local class = info.class or r.class
-    local cr, cg, cb = 1, 0.82, 0
-    if class then cr, cg, cb = ns.ClassColor(class) end
-    f.info = { t = info.t or time(), place = info.place, own = info.own, full = full, class = class, sample = info.record and true or nil }
-    f.who:SetText(("|cff%02x%02x%02x%s|r is nearby"):format(cr * 255, cg * 255, cb * 255, ns.DisplayName(full)))
-    local parts = {}
-    if (r.deaths or 0) > 0 then parts[#parts + 1] = "killed you " .. Times(r.deaths) end
-    if (r.kills or 0) > 0 then parts[#parts + 1] = "you killed them " .. Times(r.kills) end
-    f.hist:SetText(#parts > 0 and table.concat(parts, "  \194\183  ") or "you haven't fought yet")
-    SightRedock(true)
-    if ns.Boxes then
-        if f.slide and f.slide.dir == "in" then ns.Boxes.Placed(f) else ns.Boxes.Slide(f, true) end
-    else
-        f:Show()
-    end
-    SightRefresh()
-    SightTick(f)
-end
-
--- Where you are now, as a sighting reads it: the subzone, else the zone.
-local function SightPlace()
-    local mapID = C_Map.GetBestMapForUnit("player")
-    local zone = mapID and not Secret(mapID) and MapName(mapID) or nil
-    local sub = GetSubZoneText and ns.Foes.Safe(GetSubZoneText)
-    if type(sub) ~= "string" or sub == "" then return zone end
-    return sub
-end
-
-ns.GrudgeSight = { Show = SightShow, Place = SightPlace, Redock = SightRedock }
 
 -- Shared with the other files.
 ns.CreateHUD = CreateHUD

@@ -50,7 +50,6 @@ local function RefreshInstance()
     if was ~= S.inInstance and db then
         if S.hud then S.hud:SetShown(cfg.hudShown and not (ns.HideWarTable and ns.HideWarTable() or S.inInstance)) end
         if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
-        if ns.GrudgeOfferRefresh then ns.GrudgeOfferRefresh() end
         if S.inInstance then
             -- guild sync: kills, deaths and history wait to go out on leaving;
             -- only sightings are dropped (until 3.8.5 everything was)

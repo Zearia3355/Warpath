@@ -749,6 +749,7 @@ local function OnKill(full, short, class)
         if ns.AlliesSync then ns.AlliesSync.LiveShare("K", mapID, m[1], m[2], kfields, ls, ln) end -- 3.9.0
     elseif line then ns.Print(line) end
     if k.grudge then ns.Grudge.OnKill(full, mapID, true) end
+    ns.Grudge.Blood(full)
 
     -- One line per kill: the big text for multi-kills and streak milestones,
     -- else the banner; with "Announce on screen" off, one chat line. Sounds
@@ -902,6 +903,7 @@ local function OnDeath()
         ns.CampaignDeath({ n = killer and killer.short, c = killer and killer.class, f = killer and killer.full,
             lv = ki.lv, ra = ki.ra, gu = ki.gu, my = m and m.my, pl = m and m.pl,
             z = mapID, x = m and m[1], y = m and m[2], t = time() }, streak)
+        ns.Grudge.Blood()
         -- 3.9.0: and everyone else who was on you (Joe: killed by two, offered one)
         if killer then ns.Grudge.OnDeath(killer.full, killer.class, mapID, streak, Foes.Assailants(killer)) end
         local fields = Feats.DeathFields(killer and killer.full, streak)

@@ -86,6 +86,7 @@ ChronLedgerTravels.lua
 ChronLedgerWilds.lua
 ChronLedgerContents.lua
 ChronAllies.lua
+ChronFoesList.lua
 ChronGrudges.lua
 ChronWarpath.lua
 ChronBattle.lua

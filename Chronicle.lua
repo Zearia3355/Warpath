@@ -54,7 +54,7 @@ end
 
 -- The five tabs (ledger/lbase.py TABS_A): 92 units wide, render px.
 local TABS = {
-    { "Campaigns", "campaigns", 65, 175 }, { "Grudges", "grudges", 183, 293 }, { "Ledger", "ledger", 301, 411 },
+    { "Campaigns", "campaigns", 65, 175 }, { "Friends & Foes", "grudges", 183, 293 }, { "Ledger", "ledger", 301, 411 },
     { "Battlegrounds", "battlegrounds", 695, 805 },
     { "Dungeons", "dungeons", 813, 923 }, { "Settings", "settings", 931, 1041 },
 }
@@ -334,8 +334,8 @@ local function Popups()
     if not StaticPopupDialogs or StaticPopupDialogs.WARPATH_GRUDGE_NAME then return end
     local function EditBoxOf(self) return self.editBox or self.EditBox end
     StaticPopupDialogs.WARPATH_GRUDGE_NAME = {
-        text = "Inscribe a grudge against whom?\n(First and last name)",
-        button1 = "Inscribe", button2 = CANCEL or "Cancel",
+        text = "Whose name should be marked?\n(First and last name)",
+        button1 = "Mark", button2 = CANCEL or "Cancel",
         hasEditBox = true, maxLetters = 60,
         OnAccept = function(self)
             local name = EditBoxOf(self):GetText():match("^%s*(.-)%s*$")
@@ -351,7 +351,7 @@ local function Popups()
         timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
     }
     StaticPopupDialogs.WARPATH_GRUDGE_FORGIVE = {
-        text = "Forgive %s?\nTheir name is struck off.",
+        text = "Forgive %s?\nTheir mark is struck off.",
         button1 = "Forgive", button2 = CANCEL or "Cancel",
         OnAccept = function(_, full) if full then Grudge.Forgive(full) end end,
         timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,

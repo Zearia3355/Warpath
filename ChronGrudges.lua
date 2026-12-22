@@ -1,28 +1,23 @@
--- Warpath: the chronicle's Grudges tab (3.8.5)
--- 3.8.5-test7 (review 2, the approved combined_grudges mock-up; Joe,
--- 2026-11-28): the grudges in a printed frame as tall as their rows, the
--- chosen one's ribbon and band, a how-to under a short list (left); the
--- chosen foe's name as the page title, the account on dotted leaders, the
--- note on ruled lines with a quill, then every grudge's encounters merged in
--- a second printed frame, the day in a gutter, the chosen one's lines washed
--- (right). With no grudge held: the printed banner, one line and the how-to
--- (left), and what the right page will keep.
+-- Warpath: the Friends & Foes tab (3.10.6; the Grudges tab until then)
+-- Joe, 2026-12-22: "I imagined a list side and a results side, maybe with a
+-- global swapper". The left page lists, the right page is about the chosen
+-- row, and one swapper under the book picks Foes, Allies, Guild or Everyone.
+-- What is listed and said is ChronFoesList.lua's; this file draws it. The
+-- look is the Grudges page's: the list in its printed frame (3.8.5), the
+-- scales (3.10 concept B6), the log below.
 --
--- Every position is the mock's (review2/pages/grud.py), in render px on the
--- 1092x748 design canvas, pulled inside the kit's safe rects (Book.SAFE,
--- Book.FRAME); GEOMETRY below is that table, and docs/design/
--- chronicle-grudges.md carries it. Names are shown only through
--- ns.DisplayName; the saved keys are never changed here.
+-- Positions are render px on the 1092x748 design canvas, inside the kit's
+-- safe rects (Book.SAFE, Book.FRAME). Names are shown only through
+-- ns.DisplayName; the saved keys are never changed here. The section's key
+-- is still "grudges".
 local ADDON, ns = ...
-local MapName, UISound, Waypoint = ns.MapName, ns.UISound, ns.Waypoint
-local Grudge = ns.Grudge
+local Waypoint = ns.Waypoint
+local Grudge, FL = ns.Grudge, ns.FoesList
 local Book, Chron = ns.Book, ns.Chron
 local view = Chron.view
+local Tip = Book.Tip
 local Put, Set, Str, Wpx = Book.Put, Book.Set, Book.Str, Book.Wpx
 local INK, FADED, FADED2, RUBRIC, SHADOW = Book.INK, Book.FADED, Book.FADED2, Book.RUBRIC, Book.SHADOW
-
-local cfg, myName
-ns.OnBind(function() cfg, myName = ns.cfg, ns.myName end)
 
 local Page = {}
 ns.ChronGrudges = Page
@@ -39,13 +34,10 @@ local G = {
     -- above the frame's foot; the bar's groove at x 480
     list = { x0 = 96, x1 = 502, top = 190, max = 652, head = 24, foot = 34, win = 220, inset = 11, winFoot = 12,
         bar = 480, barIn = 16 },
-    legend = { y = 214, px = 14 },
     row = { h = 46, pad = 3, tail = 10, x0 = 108, x1 = 474, over = 6, tdy = 9, size = 26, name = 146, ndy = 22,
-        gap = 10, sdy = 39, side = 6, rdy = 45, wash = 44, out = 6, outR = 4 },   -- gap 10 (was 6): a name and its level keep the spacing rules' 4 px at game widths
-    -- group headings: a crest and a name over a rule; the crest on a tile's corner
-    group = { h = 26, x = 108, crest = 22, text = 136, px = 15, ty = 17, rule = 12, badge = { 17, 13, 18 } },
-    -- the Alliance / Horde switch, clear of "Inscribe a name..."
-    switch = 366,
+        gap = 10, sdy = 39, pic = 30, rdy = 45, wash = 44, out = 6, outR = 4 },   -- gap 10 (was 6): a name and its level keep the spacing rules' 4 px at game widths
+    -- group headings: words and a rule; a side's crest on a tile's corner
+    group = { h = 26, x = 108, px = 15, ty = 17, rule = 12, badge = { 17, 13, 18 } },
     ribbon = { x = 96, dy0 = 4, dy1 = 40, low = 30 },
     howto = { dy = 40, px = 16, lh = 20, w = 368, orn = 66, half = 40, room = 560 },
     -- the right page: the foe's name on the page title's baseline
@@ -87,13 +79,18 @@ local G = {
         ribbon = 374, ribW = 210, ribH = 34, caption = 394, capPx = 17,
         ribEnd = 34, ribTail = 26, ribPad = 10, ribClear = 4, ribEdge = 50, ribNudge = 10, shadow = 7, shadowA = 0.55 },
     acct = { x0 = 616, x1 = 981, y = 444, lh = 26, dot = 6 },
-    note = { x0 = 616, x1 = 981, y = 504, lh = 22, rule = 4, rx = 640, text = 644, px = 17, quill = 24 },
-    -- (build: the log's printed frame is at least its 9-slice's 80 px, so it starts at 574 to end by 654, inside
-    -- the page's safe foot; Encounters moves up with it)
-    enc = { y = 554, px = 21, orn = 13, half = 90 },
-    log = { frame = { 590, 574, 995, 654 }, win = { 601, 583, 984, 643 }, bar = 973, barIn = 16,
+    note = { x0 = 616, x1 = 981, lh = 22, rule = 4, rx = 640, text = 644, px = 17, quill = 24 },
+    -- a fight's enemies in two columns: the mark, the name, how it stands with them
+    foes = { x = 620, col = 188, y = 463, lh = 18, name = 22, px = 14, room = 128, most = 8 },
+    shared = { y = 535, px = 17 },
+    -- per kind of page: the prose's (or note's) first baseline and its lines, the log's heading, its frame's top
+    -- (the printed frame is at least its 9-slice's 80 px and ends by 654, inside the page's safe foot)
+    geo = { fight = { note = 440, lines = 1, enc = 548, top = 573 }, total = { note = 440, lines = 2, enc = 502, top = 526 },
+        ally = { note = 440, lines = 2, enc = 502, top = 544 }, mark = { note = 504, lines = 2, enc = 554, top = 574 } },
+    enc = { px = 21, orn = 13, half = 90 },
+    log = { x = { 590, 995 }, foot = 654, least = 80, inset = 11, low = 9, bar = 973, barIn = 16,
         x0 = 612, x1 = 962, line = 23, pad = 3, tail = 18, time = 664, glyph = 712, gdy = -5, text = 724,
-        slewGap = 5, band = { 606, 966, -17, 6 }, rule = -19 },
+        slewGap = 5, pic = 18, gate = 14, gap = 8, band = { 606, 966, -17, 6 }, rule = -19 },
     empty = { emblem = { 299, 272 }, line = 380, px = 18, howto = 412, hpx = 17, hlh = 21, hw = 358,
         right = { 300, 324 }, rpx = 19, gem = 348 },
 }
@@ -102,69 +99,19 @@ Page.GEOMETRY = G
 local WASH = { 70, 50, 44 }            -- the chosen wash: 14% toward it (hover 7%)
 local BAND_COL, BAND_A = { 206, 152, 70 }, 95 / 255   -- the calm paper's gilt (pbase.honour_band)
 local NOTE_RULE = { 120, 84, 44 }
-local ALLIANCE = { 28, 58, 132 }       -- the Alliance's heading; the Horde's is RUBRIC
-local NEAR = 3600                      -- a sighting under an hour old: the sub-line in rubric
 local WEEK = 7 * 86400
 
 ---------------------------------------------------------------------------
 -- Words
 ---------------------------------------------------------------------------
 
-local function Cap(s) return (s:gsub("^%l", string.upper)) end
-
-local function Times(n) return n == 1 and "once" or n == 2 and "twice" or (ns.NumberWord(n) .. " times") end
-
-local function Me()
-    local me = ns.DisplayName and ns.DisplayName(myName or "") or myName
-    return (me and me:match("^%S+")) or "You"
-end
+local Clock, Zone, First = FL.Clock, FL.Zone, FL.First
 
 -- "Nov 19"
 local function ShortDate(t)
     local d = date("*t", t)
     return ns.MonthName(d.month):sub(1, 3) .. " " .. d.day
 end
-
--- "Saturday, November 21"
-local function LongDate(t)
-    local d = date("*t", t)
-    return ns.DayName(d.wday) .. ", " .. ns.MonthName(d.month) .. " " .. d.day
-end
-
-local function Clock(t) return date("%H:%M", t) end
-
--- "20 minutes ago", "an hour ago", "3 hours ago", "yesterday", "5 days ago"
-local function AgoWords(t)
-    local s = math.max(0, time() - t)
-    if s < 3600 then return math.max(1, math.floor(s / 60)) .. " minutes ago" end
-    if s < 86400 then return s >= 7200 and (math.floor(s / 3600) .. " hours ago") or "an hour ago" end
-    local d = math.floor(s / 86400)
-    return d == 1 and "yesterday" or (d .. " days ago")
-end
-
-local function Zone(z) return z and Cap(MapName(z) or "") or "" end
-
-local function LastSeen(r)
-    if Grudge.Own(r) then
-        local met
-        for _, e in ipairs(r.log or {}) do if e.k == "p" and (not met or e.t > met) then met = e.t end end
-        if met and met >= (r.seen and r.seen.t or 0) then return "in your group " .. AgoWords(met) end
-    end
-    if r.seen then return Zone(r.seen.z) .. ", " .. AgoWords(r.seen.t) end
-    return Book.Voice("seen", "unseen since ") .. ShortDate(r.added or time())
-end
-Page.LastSeen = LastSeen
-
-local function WhoLine(r)
-    local bits = {}
-    if r.lv then bits[#bits + 1] = "Level " .. (r.lv == -1 and "??" or tostring(r.lv)) end
-    if r.ra then bits[#bits + 1] = r.ra end
-    if r.class then bits[#bits + 1] = ns.ClassName(r.class) end
-    local s = #bits > 0 and table.concat(bits, " ") or "Class unknown"
-    if r.gu then s = s .. "  \194\183  <" .. r.gu .. ">" end
-    return s
-end
-Page.WhoLine = WhoLine
 
 local function SettledLately(r)
     local now = time()
@@ -174,22 +121,6 @@ local function SettledLately(r)
     return false
 end
 Page.SettledLately = SettledLately
-
--- The how-to's last sentence follows the auto-grudge setting (offer, add, off).
-local function HowTo(lead, own)
-    if own then
-        return lead .. " target a player on your side and click the skull on the war table, or inscribe a name below."
-            .. " You'll be told when you see them."
-    end
-    local auto = cfg and cfg.grudge and cfg.grudge.auto or "offer"
-    local s = Book.Voice("howMark", lead .. " mark an enemy with the skull on the war table, or set a name down below.")
-    local again = (cfg and cfg.grudge and cfg.grudge.after or 1) > 1
-    local who = Book.Voice(again and "howWhoAgain" or "howWho", again and " Whoever slays you again and again" or " Whoever slays you")
-    if auto == "add" then return s .. who .. Book.Voice("howAdd", " is written in for you.") end
-    if auto ~= "off" then return s .. who .. Book.Voice("howOffer", " is offered here.") end
-    return s
-end
-Page.HowTo = HowTo
 
 -- Wrapped by hand at a width (EB Garamond is the addon's own, so its
 -- measure is the game's).
@@ -210,91 +141,28 @@ end
 
 -- A place said the way players shorten it when the line is full; never cut
 -- mid-word: nothing when even that doesn't fit (grud.py fit_zone).
-local SHORT = { ["Hillsbrad Foothills"] = "Hillsbrad", ["Eastern Plaguelands"] = "E. Plaguelands",
-    ["Western Plaguelands"] = "W. Plaguelands", ["Stranglethorn Vale"] = "Stranglethorn",
-    ["Arathi Highlands"] = "Arathi", ["Alterac Mountains"] = "Alterac", ["Dustwallow Marsh"] = "Dustwallow",
-    ["The Hinterlands"] = "Hinterlands" }
 local function FitZone(z, room)
     if z == "" or Book.Measure("gari", 15, z) <= room then return z end
-    local s = SHORT[z]
+    local s = FL.SHORT[z]
     return s and Book.Measure("gari", 15, s) <= room and s or ""
 end
 Page.FitZone = FitZone
 
 ---------------------------------------------------------------------------
--- The data: the list, the global log
+-- What's shown
 ---------------------------------------------------------------------------
 
-local Samples
-
--- Which side the page shows: false the enemy (and what's offered), true your own.
-local ownSide = false
+local VIEW = FL.FOES            -- which of FL.VIEWS
 local tops, heads = {}, {}      -- each row's top in the list, and the group headings
-
--- The offers as list items: not grudges yet, so no history and no log.
-local function OfferItems(list)
-    for i, o in ipairs(Grudge.Offers()) do
-        local info = { class = o.class, lv = o.lv, added = o.t, kills = 0, deaths = o.n or 1, settled = 0, log = {},
-            side = ns.faction.foe }
-        info.why = Grudge.Reason(o.full, info, o)
-        table.insert(list, i, { full = o.full, r = info, offer = o })
-    end
-    return list
-end
-
-local function GrudgeList()
-    if view.preview then ownSide = false return Samples(time()) end
-    local list = {}
-    for _, it in ipairs(Grudge.List()) do
-        if Grudge.Own(it.r) == ownSide then list[#list + 1] = it end
-    end
-    table.sort(list, function(a, b)
-        local ta = a.r.seen and a.r.seen.t or a.r.added or 0
-        local tb = b.r.seen and b.r.seen.t or b.r.added or 0
-        if ta ~= tb then return ta > tb end
-        return a.full < b.full
-    end)
-    return ownSide and list or OfferItems(list)
-end
-Page.List = GrudgeList
-
--- The chosen foe's encounters, newest first (test13 G1: the page is about
--- one foe, so its log is too). A grudge whose log has no inscription (from
--- before the log, 3.5) gets one line, dated when it was added (Claude's call).
--- A death that made the grudge (its reason) and isn't in the log (an offer,
--- or a grudge taken from one before 3.9.0 logged it) gets its line too.
-local function FoeLog(item)
-    local ev = {}
-    if not item then return ev end
-    local r = item.r
-    local has, fell = item.offer ~= nil, false     -- an offer isn't inscribed
-    for j, e in ipairs(r.log or {}) do
-        if e.k == "g" or e.k == "a" then has = true end
-        if e.k == "d" then fell = true end
-        ev[#ev + 1] = { t = e.t or 0, k = e.k, z = e.z, item = item, j = j }
-    end
-    local w = r.why
-    if not fell and w and w.k == "kill" and w.t then
-        ev[#ev + 1] = { t = w.t, k = "d", z = w.z, item = item, j = 0 }
-    end
-    if not has then
-        ev[#ev + 1] = { t = r.added or 0, k = r.auto and "a" or "g", item = item, j = math.huge }
-    end
-    table.sort(ev, function(a, b)
-        if a.t ~= b.t then return a.t > b.t end
-        return a.j > b.j
-    end)
-    return ev
-end
-Page.FoeLog = FoeLog
+local P                         -- the page's frames and pools, once built
 
 -- The log as rows, one 23 px line each, with its baseline (render px,
 -- unscrolled); the day ("Today", "Nov 21") sits in the gutter of a day's
 -- first line, with a faint rule above it from the second day on. Returns
 -- the rows and the content's height.
-local function LogRows(ev)
+local function LogRows(ev, top)
     local L = G.log
-    local rows, day, y = {}, nil, L.win[2] + L.pad
+    local rows, day, y = {}, nil, top + L.pad
     local today = date("%Y%m%d")
     for _, e in ipairs(ev) do
         local d = date("%Y%m%d", e.t)
@@ -306,7 +174,7 @@ local function LogRows(ev)
         end
         rows[#rows + 1] = row
     end
-    return rows, #ev > 0 and (y + L.tail - L.win[2]) or 0
+    return rows, #ev > 0 and (y + L.tail - top) or 0
 end
 Page.LogRows = LogRows
 
@@ -491,8 +359,6 @@ local function HideTile(t) t.known:Hide() t.blind:Hide() end
 -- Building
 ---------------------------------------------------------------------------
 
-local P   -- the page's frames and pools, once built
-
 local function Pooled(list, i, make)
     local x = list[i]
     if not x then x = make() list[i] = x end
@@ -533,27 +399,21 @@ local function Lines(list, parent, px, texts, cx, y, lh)
     for i = #texts + 1, #list do list[i]:Hide() end
 end
 
-local function Tip(owner, item, coords)
-    if not (item and GameTooltip) then return end
-    local r = item.r
-    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-    local cr, cg, cb = 0.9, 0.9, 0.9
-    if r.class then cr, cg, cb = ns.ClassColor(r.class) end
-    GameTooltip:AddLine(ns.DisplayName(item.full), cr, cg, cb)
-    GameTooltip:AddLine(WhoLine(r), 1, 1, 1)
-    if not Grudge.Own(r) then GameTooltip:AddLine(("Slain %s \194\183 fell %s \194\183 settled %s"):format(Times(r.kills or 0), Times(r.deaths or 0),
-        Times(r.settled or 0)), 1, 0.82, 0) end
-    local seen = "Last seen: " .. LastSeen(r)
-    if coords and r.seen and r.seen.x and r.seen.y then
-        seen = seen .. (" (%.1f, %.1f)"):format(r.seen.x * 100, r.seen.y * 100)
+-- A name's tooltip: the Chronicle's own for a player, with what the page
+-- knows: a mark's last sighting, its note and why. guess: on a death's line.
+local function PersonTip(owner, full, class, r, guess)
+    if not full then return end
+    local more = { key = Grudge.Key(full) or full }
+    if r then
+        more.level, more.race, more.guild = r.lv and r.lv > 0 and r.lv or nil, r.ra, r.gu
+        more.side = Grudge.Side(r)
+        more.lines = { { "Last seen", FL.LastSeen(r) } }
+        more.quote = r.note and ("\226\128\156" .. r.note .. "\226\128\157") or Grudge.Why(r)
     end
-    GameTooltip:AddLine(seen, 0.8, 0.8, 0.8)
-    local why = Grudge.Why(r)
-    if r.note then GameTooltip:AddLine("\226\128\156" .. r.note .. "\226\128\157", 1, 1, 1, true) end
-    if why then GameTooltip:AddLine(why, 0.8, 0.8, 0.8, true) end
-    GameTooltip:Show()
+    if guess then more.hint = "The game hides who struck the blow: this is the best guess." end
+    Book.FoeTooltip(owner, Book.WhoIs(ns.DisplayName(full), class, more))
 end
-Page.Tip = Tip
+Page.PersonTip = PersonTip
 
 local Render
 -- Scroll the list so row i is in view.
@@ -576,23 +436,44 @@ local function Choose(i, scrollList)
 end
 Page.Choose = Choose
 
--- Another page opens a grudge here (the Ledger's foes, by saved key): the
--- page keeps its choice by key, so the key is what's set.
-function Chron.OpenGrudge(key)
-    view.section = "grudges"
-    local r = Grudge.Get(key)
-    if r then ownSide = Grudge.Own(r) end
+-- Pick a row by its key, if it's listed: another page's way in.
+local function Pick(key)
     if P then P.pickKey = key end
     Chron.Render()
     for i, it in ipairs(view.grudges or {}) do
-        if it.full == key then ScrollTo(i) Chron.Render() return end
+        if it.full == key then ScrollTo(i) Chron.Render() return true end
     end
+end
+
+-- The Ledger's foes open the name you marked, by its saved key.
+function Chron.OpenGrudge(key)
+    view.section, VIEW = "grudges", FL.FOES
+    return Pick(key)
+end
+
+-- The allies list (/warpath allies, Settings, a request's chat line).
+function Chron.OpenAllies()
+    if not (Chron.book and Chron.book:IsShown() and view.section == "grudges") then ns.Chronicle.Open(false, "grudges") end
+    VIEW = FL.ALLIES
+    if P then P.pickKey, P.order = nil, nil end
+    Chron.Render()
+end
+
+local function Live() return not view.preview end
+
+local function ShowView(i)
+    if not Live() then return end
+    VIEW = i
+    P.pickKey, P.order, P.lsheet.scroll = nil, nil, 0
+    for _, b in pairs(P.logs) do b.sheet.scroll = 0 end
+    Book.Sound("view")
+    Render()
 end
 
 local function BuildLeft(L)
     local l, g = G.list, G.row
     -- a chapter opener: gold-leaf title (style guide 6k)
-    P.head = Book.GiltHeading(L, "Grudges", G.CX, G.head.y, G.head.px, G.head.orn - G.head.y, G.head.half)
+    P.head = Book.GiltHeading(L, FL.VIEWS[VIEW], G.CX, G.head.y, G.head.px, G.head.orn - G.head.y, G.head.half)
     P.kicker = Kicker(L)
 
     -- the list, in its frame (hidden with it when nothing is held)
@@ -603,8 +484,6 @@ local function BuildLeft(L)
         { l.x0 + l.inset, l.win, l.x1 - l.inset, l.max - l.winFoot },
         { l.bar, l.win + l.barIn, l.max - l.winFoot - l.barIn })
     P.lsheet.step = g.h
-    P.legend = Str(F, "gari", G.legend.px, FADED2)
-    Set(P.legend, "slew \194\183 fell")
     P.rows, P.heads = {}, {}
     local rf = CreateFrame("Frame", nil, F)
     rf:SetAllPoints(F)
@@ -617,7 +496,7 @@ local function BuildLeft(L)
     P.howtoOrn = CreateFrame("Frame", nil, F)
     P.howtoOrn:SetAllPoints(F)
 
-    -- no grudge held: the printed banner, one line, the how-to
+    -- nothing listed: the printed banner, one line, the how-to
     local E = CreateFrame("Frame", nil, L)
     E:SetAllPoints(L)
     P.emptyL = E
@@ -627,39 +506,34 @@ local function BuildLeft(L)
     P.emptyHow = {}
 
     -- the footer row's buttons (Book.Footer): each under the page it acts on
-    P.inscribe = P.foot:Button("Inscribe a name...",
-        function() if not view.preview then StaticPopup_Show("WARPATH_GRUDGE_NAME") end end, "left")
-    P.sides = P.foot:Switch(function(i)
-        if view.preview then return end
-        ownSide = i == 2
-        P.pickKey, P.lsheet.scroll, P.log.scroll = nil, 0, 0
-        view.pick = 1
-        Book.Sound("view")
-        Render()
-    end, nil, 2, G.switch)
+    P.inscribe = P.foot:Button("Mark a name...", function() if Live() then StaticPopup_Show("WARPATH_GRUDGE_NAME") end end, "left",
+        function(self) Tip.Control(self, "ANCHOR_TOP", "Mark a name", "Someone to look out for, on either side. You're told when you see them, or when they join your group.") end)
+    P.add = P.foot:Button("Add an ally...", function() if ns.Allies then ns.Allies.AskName() end end, "left")
+    local tips = {}
+    for i = FL.GUILD, FL.ALL do
+        tips[i] = function(self)
+            if FL.Open(i) then return end
+            Tip.Control(self, "ANCHOR_BOTTOM", FL.VIEWS[i], nil, ns.ChronLedger.WhyShut(FL.CIRCLE[i]))
+        end
+    end
+    P.sides = P.foot:Switch(ShowView, tips, #FL.VIEWS)
 end
 
 local function BuildNote(E)
     local n = G.note
     P.quill = NewSpans(E, "ARTWORK")
-    P.quill:Begin(E)
-    Quill(P.quill, n.x0 - 2, n.y + 7 - n.quill, n.quill)
-    P.quill:End()
     P.noteRules = {}
     for k = 1, 2 do
-        P.noteRules[k] = Book.Rule(E, n.rx, n.x1, n.y + n.rule + (k - 1) * n.lh, NOTE_RULE, 0.55)
+        P.noteRules[k] = Book.Rule(E, n.rx, n.x1, k, NOTE_RULE, 0.55)
     end
     P.noteText = {}
     for k = 1, 2 do P.noteText[k] = Str(E, "gari", n.px, INK) end
     P.noteHint = Str(E, "gari", n.px, FADED2)
     Set(P.noteHint, "Write a note about them...")
-    Put(P.noteHint, n.text, n.y, "l")
     local hit = CreateFrame("Button", nil, E)
-    Book.Box(hit, n.x0 - 4, n.y - 20, n.x1, n.y + n.lh + n.rule + 2)
     P.noteHit = hit
-    Book.Hover.Row(hit, { on = function() return P.item ~= nil and not view.preview end })
+    Book.Hover.Row(hit, { on = function() return P.page ~= nil and P.page.mark ~= nil and Live() end })
     local box = CreateFrame("EditBox", nil, E)
-    Book.Box(box, n.text, n.y - 18, n.x1, n.y + n.rule + 2)
     box:SetAutoFocus(false)
     box:SetMaxLetters(120)
     Book.Face(box, "gari", n.px)        -- a game font first; Garamond once it loads
@@ -668,9 +542,10 @@ local function BuildNote(E)
     box:Hide()
     P.noteBox = box
     hit:SetScript("OnClick", function()
-        if view.preview or not P.item then return end
-        box.full, box.cancel = P.item.full, nil
-        box:SetText(P.item.r.note or "")
+        local e = P.page
+        if not (e and e.mark and Live()) then return end
+        box.full, box.cancel = e.mark, nil
+        box:SetText(e.note or "")
         for k = 1, 2 do P.noteText[k]:Hide() end
         P.noteHint:Hide()
         box:Show()
@@ -678,13 +553,30 @@ local function BuildNote(E)
     end)
     local function Done(self)
         if not self:IsShown() then return end
-        if not self.cancel and self.full and not view.preview then Grudge.SetNote(self.full, self:GetText()) end
+        if not self.cancel and self.full and Live() then Grudge.SetNote(self.full, self:GetText()) end
         self:Hide()
         Render()
     end
     box:SetScript("OnEnterPressed", function(self) self:ClearFocus() Done(self) end)
     box:SetScript("OnEscapePressed", function(self) self.cancel = true self:ClearFocus() Done(self) end)
     box:SetScript("OnEditFocusLost", Done)
+end
+
+-- The note's place moves with the kind of page.
+local function PlaceNote(y)
+    if P.noteY == y then return end
+    P.noteY = y
+    local n, E = G.note, P.entry
+    P.quill:Begin(E)
+    Quill(P.quill, n.x0 - 2, y + 7 - n.quill, n.quill)
+    P.quill:End()
+    for k = 1, 2 do
+        local ry = y + n.rule + (k - 1) * n.lh
+        Book.Box(P.noteRules[k], n.rx, ry, n.x1, ry + 1)
+    end
+    Put(P.noteHint, n.text, y, "l")
+    Book.Box(P.noteHit, n.x0 - 4, y - 20, n.x1, y + n.lh + n.rule + 2)
+    Book.Box(P.noteBox, n.text, y - 18, n.x1, y + n.rule + 2)
 end
 
 -- An account row: label, leader dots, value (EB Garamond Bold ink; the
@@ -696,7 +588,7 @@ local function AcctRow(E, italic)
 end
 
 -- grudge-plate.tga (512 x 512): the wreath, the score ribbon, the beam-end knobs, the device's rule, the
--- grudge mark, the two small marks. grudge-banners.tga: the side banners, 106 x 152 (Horde, Alliance, house
+-- grudge mark, the two small marks, the mugs and one mug. grudge-banners.tga: the side banners, 106 x 152 (Horde, Alliance, house
 -- rubric, house ink), each with its name patch below: one line at (84 i, 160), two at (84 i, 200), the
 -- patch + 4 px (patch at 1, 1). grudge-beam.tga: the beam at 0, 5, 10 and 12 degrees, right end down, 300 x 128 each,
 -- the pivot at the cell's centre.
@@ -706,7 +598,7 @@ local SIDE_CELL = { Horde = 0, Alliance = 1, rubric = 2, ink = 3 }
 -- (its box at cell x 40..146, rows 0..152), mirrored for the left banner.
 local HOLE = { 0, 256, 146, 200, 40 }
 local GP = { frame = { 0, 0, 160, 160 }, bare = { 160, 120, 160, 160 }, ribbon = { 160, 40, 210, 34 }, ribsil = { 160, 80, 210, 34 }, rule = { 336, 16, 64, 8 },
-    grudge = { 0, 288, 64, 64 }, won = { 64, 288, 22, 22 }, lost = { 86, 288, 22, 22 } }
+    grudge = { 0, 288, 64, 64 }, mugs = { 0, 384, 64, 64 }, mug = { 64, 384, 22, 22 }, won = { 64, 288, 22, 22 }, lost = { 86, 288, 22, 22 } }
 local LIGHT = { 250, 233, 198 }       -- paper-light words on the rubric ribbon
 -- the counts in the book's own won/lost inks (AD r5): BG.GOOD's green (ChronBattle) and the rubric
 local WON, LOST = { 34, 80, 26 }, RUBRIC
@@ -750,30 +642,60 @@ local function BuildEntry(R)
     BuildPlate(E)
     P.since = Kicker(E)
     P.acct = {}
-    for i = 1, 4 do P.acct[i] = AcctRow(E, i == 4) end
+    for i = 1, 2 do P.acct[i] = AcctRow(E, i == 2) end
     P.seenHit = CreateFrame("Button", nil, E)
-    P.seenHit:SetScript("OnEnter", function(self) if not view.preview then Tip(self, P.item, true) end end)
+    P.seenHit:SetScript("OnEnter", function(self)
+        local e = P.page
+        if e and e.mark and Live() then PersonTip(self, e.mark, e.class, Grudge.Get(e.mark)) end
+    end)
     P.seenHit:SetScript("OnLeave", GameTooltip_Hide)
     Book.Hover.Row(P.seenHit, { click = false, pad = 6 })
     BuildNote(E)
+    P.foes = {}
+    P.foesMore = Str(E, "gari", 15, FADED2)
+    P.shared = Str(E, "gari", G.shared.px, FADED2)
 
+    local function Marked()
+        local e = P.page
+        if e and e.mark and Live() then return e.mark, Grudge.Get(e.mark) end
+    end
+    local function Ally() return P.page and P.page.ally end
     -- a typed name's side is a guess until you meet them: yours to correct
     P.move = P.foot:Button("Move to Alliance", function()
-        if P.item and not P.item.offer and not view.preview then
-            local r = P.item.r
+        local _, r = Marked()
+        if r then
             r.side = Grudge.Own(r) and ns.faction.foe or Grudge.MySide()
-            ownSide = Grudge.Own(r)
             Grudge.Changed()
         end
     end, "right")
     P.way = P.foot:Button("Waypoint to last sighting", function()
-        local s = P.item and P.item.r.seen
-        if s and not view.preview then Waypoint(s.z, s.x, s.y, "where you last saw " .. ns.DisplayName(P.item.full)) end
+        local full, r = Marked()
+        local s = r and r.seen
+        if s then Waypoint(s.z, s.x, s.y, "where you last saw " .. ns.DisplayName(full)) end
     end, "right")
     P.forgive = P.foot:Button("Forgive", function()
-        if P.item and not view.preview then
-            StaticPopup_Show("WARPATH_GRUDGE_FORGIVE", ns.DisplayName(P.item.full), nil, P.item.full)
-        end
+        local full = Marked()
+        if full then StaticPopup_Show("WARPATH_GRUDGE_FORGIVE", ns.DisplayName(full), nil, full) end
+    end, "right")
+    -- a fight with one enemy: mark them from here
+    P.markOne = P.foot:Button("Mark this name", function()
+        local e = P.page
+        if e and e.one and Live() then Grudge.Add(e.one, e.oneClass) end
+    end, "right")
+    P.hide = P.foot:Button("Hide", function()
+        local p = Ally()
+        if p then ns.Allies.Hide(p, not p.hide) Render() end
+    end, "right", function(self)
+        local p = Ally()
+        Tip.Control(self, "ANCHOR_TOP", p and p.hide and "Show" or "Hide", "Whether their war counts on your pages. They aren't told.")
+    end)
+    P.whisper = P.foot:Button("Whisper", function()
+        local e = P.page
+        if e and e.ally then ns.Allies.WhisperTo(e.char and e.char.n or ns.Allies.NameOf(e.ally)) end
+    end, "right")
+    P.remove = P.foot:Button("Remove ally...", function() if Ally() then ns.Allies.AskRemove(Ally()) end end, "right")
+    P.takeBack = P.foot:Button("Take back the request", function()
+        if Ally() then ns.Allies.Remove(Ally()) Render() end
     end, "right")
 end
 
@@ -783,31 +705,15 @@ local function BuildEmptyRight(R)
     P.emptyR = E
     local e = G.empty
     P.kept = {}
-    Lines(P.kept, E, e.rpx, { "When a name is set down,", "its account is kept here." }, G.RCX, e.right[1],
+    Lines(P.kept, E, e.rpx, { "When you've fought someone,", "the fight is kept here." }, G.RCX, e.right[1],
         e.right[2] - e.right[1])
     Book.Diamond(E, G.RCX, e.gem, 3, Book.GILT, Book.GILT_EDGE)
     Book.Rule(E, G.RCX - 50, G.RCX - 10, e.gem, RUBRIC, 0.5)
     Book.Rule(E, G.RCX + 10, G.RCX + 50, e.gem, RUBRIC, 0.5)
 end
 
-local function BuildRight(R)
-    BuildEntry(R)
-    BuildEmptyRight(R)
-    local L = G.log
-    local F = CreateFrame("Frame", nil, R)
-    F:SetAllPoints(R)
-    P.encF = F
-    P.enc = Book.Heading(F, "Encounters", G.RCX, G.enc.y, G.enc.px, G.enc.orn, G.enc.half)
-    local f, w = L.frame, L.win
-    P.log = Book.Sheet(F, { f[1], f[2], f[3] - 1, f[4] - 1 }, w, { L.bar, w[2] + L.barIn, w[4] - L.barIn })
-    P.log.step = L.line
-    -- the frame's fitted foot and the window's inset above it, for sizing to the rows (G3)
-    P.logFoot = { P.log.rect[4] + 1, P.log.rect[4] + 1 - P.log.win[4] }
-    P.lines = {}
-end
-
--- The sheets lay out only what's in view, again at each scroll.
 local LayRows, LayLines
+-- The sheets lay out only what's in view, again at each scroll.
 local function OnScroll(sheet, lay)
     local base = sheet.SetScroll
     sheet.SetScroll = function(self, px)
@@ -815,6 +721,47 @@ local function OnScroll(sheet, lay)
         lay(self.scroll)
         base(self, self.scroll)
     end
+end
+
+-- A log per kind of page: its frame starts where that page's words end.
+local function UseLog(geo)
+    for k, b in pairs(P.logs) do b.F:SetShown(k == geo) end
+    local b = P.logs[geo]
+    if not b then
+        local L, top = G.log, G.geo[geo].top
+        b = { F = CreateFrame("Frame", nil, P.encF), lines = {}, heads = {} }
+        b.F:SetAllPoints(P.encF)
+        local w = { L.x[1] + L.inset, top + L.low, L.x[2] - L.inset, L.foot - L.inset }
+        b.sheet = Book.Sheet(b.F, { L.x[1], top, L.x[2] - 1, L.foot - 1 }, w, { L.bar, w[2] + L.barIn, w[4] - L.barIn })
+        b.sheet.step = L.line
+        -- the frame's fitted foot and the window's inset above it, for sizing to the rows (G3)
+        b.foot = { b.sheet.rect[4] + 1, b.sheet.rect[4] + 1 - b.sheet.win[4] }
+        b.none = Str(b.F, "gari", 17, FADED2)
+        OnScroll(b.sheet, function(s) if P.log == b.sheet then LayLines(s) end end)
+        P.logs[geo] = b
+    end
+    P.log, P.lines, P.logFoot, P.logNone, P.logGeo = b.sheet, b.lines, b.foot, b.none, geo
+    return b
+end
+
+local function LogHead(b, geo, text)
+    if text and not b.heads[text] then
+        local e = G.enc
+        local F = CreateFrame("Frame", nil, b.F)
+        F:SetAllPoints(b.F)
+        b.heads[text] = { F = F, h = Book.Heading(F, text, G.RCX, G.geo[geo].enc, e.px, e.orn, e.half) }
+    end
+    for k, h in pairs(b.heads) do h.F:SetShown(k == text) end
+    P.enc = text and b.heads[text].h
+end
+
+local function BuildRight(R)
+    BuildEntry(R)
+    BuildEmptyRight(R)
+    local F = CreateFrame("Frame", nil, R)
+    F:SetAllPoints(R)
+    P.encF, P.logs = F, {}
+    UseLog("total")
 end
 
 local function Build(book)
@@ -828,7 +775,6 @@ local function Build(book)
     BuildLeft(L)
     BuildRight(R)
     OnScroll(P.lsheet, function(s) LayRows(s) end)
-    OnScroll(P.log, function(s) LayLines(s) end)
 end
 
 ---------------------------------------------------------------------------
@@ -839,10 +785,10 @@ local function ListRow(i)
     return Pooled(P.rows, i, function()
         local ch, ox, oy = P.lsheet.child, P.lsheet.win[1], P.lsheet.win[2]
         local r = CreateFrame("Button", nil, ch)
-        r.band = Book.Band(r, ch, ox, oy, BAND_COL, BAND_A)
         r.wash = Book.Solid(r, "BACKGROUND", WASH, 0.14, 3)
         r.hair = { Book.Solid(r, "BORDER", RUBRIC, 0.7), Book.Solid(r, "BORDER", RUBRIC, 0.7) }
         r.tile = NewTile(r, ch, ox, oy)
+        r.pic = Book.Tex(r, "ARTWORK", 3)
         -- over the tile's own layers
         local cf = CreateFrame("Frame", nil, r)
         cf:SetAllPoints(r)
@@ -852,12 +798,10 @@ local function ListRow(i)
         r.name = Str(r, "friz", 18, INK)
         r.level = Str(r, "friz", 14, Book.LEVEL2)
         r.sub = Str(r, "gari", 15, FADED2)
-        r.kills = Book.Bold(Str(r, "garb", 19, INK))
-        r.dot = Str(r, "gari", 17, FADED2)
-        Set(r.dot, "\194\183")
+        r.kills = Book.Bold(Str(r, "garb", 19, WON))
         r.deaths = Book.Bold(Str(r, "garb", 19, RUBRIC))
-        r.none = Str(r, "gari", 15, FADED2)
-        Set(r.none, Book.Voice("owed", "still owed"))
+        r.many = Book.Bold(Str(r, "garb", 17, WON))
+        r.note = Str(r, "gari", 15, FADED2)
         r.rule = Book.Solid(r, "ARTWORK", FADED, 0.16)
         Book.Hover.Row(r, { on = function() return not r.chosen end, inset = 5 })
         r:SetScript("OnClick", function(self) Choose(self.index) end)
@@ -865,25 +809,16 @@ local function ListRow(i)
         hit:SetPoint("TOPLEFT", r.name, "TOPLEFT")
         hit:SetPoint("BOTTOMRIGHT", r.name, "BOTTOMRIGHT")
         hit.under = r                              -- the row under the name stays lit
-        hit:SetScript("OnEnter", function(self) if self.under then r:GetScript("OnEnter")(r) end if not view.preview then Tip(self, r.item) end end)
+        hit:SetScript("OnEnter", function(self) if self.under then r:GetScript("OnEnter")(r) end if r.item and r.item.who and Live() then PersonTip(self, r.item.who, r.item.class, r.item.r) end end)
         hit:SetScript("OnLeave", function(self)
             GameTooltip_Hide()
             if self.under and not r:IsMouseOver() then r:GetScript("OnLeave")(r) end
         end)
-        Book.Hover.Words(hit, r.name, { name = function() return r.item and Book.ClassInk(r.item.r.class) end })
+        Book.Hover.Words(hit, r.name, { name = function() return r.item and Book.ClassInk(r.item.class) end })
         hit:SetScript("OnClick", function() Choose(r.index) end)
         r.hit = hit
-        r.hold = Book.RowButton(r, function()
-            local it = r.item
-            if it and it.offer and not view.preview then
-                P.pickKey = it.full
-                Grudge.Add(it.full, it.offer.class)
-            end
-        end, ch, ox, oy)
-        r.letgo = Book.RowButton(r, function()
-            local it = r.item
-            if it and it.offer and not view.preview then Grudge.Decline(it.full) end
-        end, ch, ox, oy)
+        r.accept = Book.RowButton(r, function() if r.item and r.item.ask then ns.Allies.Accept(r.item.ally) Render() end end, ch, ox, oy)
+        r.decline = Book.RowButton(r, function() if r.item and r.item.ask then ns.Allies.Decline(r.item.ally) Render() end end, ch, ox, oy)
         return r
     end)
 end
@@ -893,10 +828,9 @@ local function Measure(list)
     tops, heads = {}, {}
     local y, last = G.row.pad, nil
     for i, item in ipairs(list) do
-        local kind = item.offer and "offer" or "held"
-        if kind ~= last then
-            heads[#heads + 1] = { y = y, offer = item.offer ~= nil }
-            y, last = y + G.group.h, kind
+        if item.head ~= last then
+            heads[#heads + 1] = { y = y, text = item.head }
+            y, last = y + G.group.h, item.head
         end
         tops[i] = y
         y = y + G.row.h
@@ -911,82 +845,57 @@ local function SideCrest(tex, side)
     tex:SetTexCoord(0, 0.62, 0, 0.62)
 end
 
-local function LayHeads()
+local function LayHeads(scroll, h)
     local g, ch, ox, oy = G.group, P.lsheet.child, P.lsheet.win[1], P.lsheet.win[2]
-    for j, hd in ipairs(heads) do
-        local f = Pooled(P.heads, j, function()
-            local f = CreateFrame("Frame", nil, ch)
-            f.crest = f:CreateTexture(nil, "ARTWORK")
-            f.crest:SetTexCoord(0, 0.62, 0, 0.62)
-            f.text = Str(f, "friz", g.px, RUBRIC)
-            f.rule = Book.Solid(f, "ARTWORK", RUBRIC, 0.45)
-            return f
-        end)
-        local top = oy + hd.y
-        Book.Box(f, G.row.x0 - G.row.out, top, P.x1, top + g.h, ch, ox, oy)
-        local side = ownSide and Grudge.MySide() or ns.faction.foe
-        local x = hd.offer and g.x or g.text
-        f.crest:SetShown(not hd.offer)
-        if not hd.offer then
-            SideCrest(f.crest, side)
-            Book.Box(f.crest, g.x, top + 1, g.x + g.crest, top + 1 + g.crest, ch, ox, oy)
+    local n = 0
+    for _, hd in ipairs(heads) do
+        if hd.y + g.h > scroll - g.h and hd.y < scroll + h + g.h then
+            n = n + 1
+            local f = Pooled(P.heads, n, function()
+                local f = CreateFrame("Frame", nil, ch)
+                f.text = Str(f, "friz", g.px, RUBRIC)
+                f.rule = Book.Solid(f, "ARTWORK", RUBRIC, 0.45)
+                return f
+            end)
+            local top = oy + hd.y
+            Book.Box(f, G.row.x0 - G.row.out, top, P.x1, top + g.h, ch, ox, oy)
+            Set(f.text, hd.text)
+            Put(f.text, g.x, top + g.ty, "l", ch, ox, oy)
+            Book.Box(f.rule, g.x + Wpx(f.text) + 10, top + g.rule, P.x1, top + g.rule + 1, ch, ox, oy)
+            f:Show()
         end
-        Set(f.text, hd.offer and "Killed you lately. Hold a grudge?"
-            or ("The " .. tostring(side) .. (ownSide and ", your own side" or "")))
-        Book.Color(f.text, not hd.offer and side == "Alliance" and ALLIANCE or RUBRIC)
-        Put(f.text, x, top + g.ty, "l", ch, ox, oy)
-        Book.Box(f.rule, x + Wpx(f.text) + 10, top + g.rule, P.x1, top + g.rule + 1, ch, ox, oy)
-        local ink = not hd.offer and Book.SideInk(side) or nil
-        local cr, cg, cb = Book.RGB(ink or RUBRIC)
-        f.rule:SetColorTexture(cr, cg, cb, ink and 0.6 or 0.45)
-        f:Show()
     end
-    for j = #heads + 1, #P.heads do P.heads[j]:Hide() end
+    for j = n + 1, #P.heads do P.heads[j]:Hide() end
 end
 
--- An offer's line: where, and how often ("Burning Steppes, twice").
-local function OfferLine(o)
-    local n = o.n or 1
-    local often = n == 1 and "" or n == 2 and "twice" or (n .. " times")
-    local zone = Zone(o.z)
-    return zone .. (zone ~= "" and often ~= "" and ", " or "") .. often
-end
-
-local function LayTally(r, rr, x, y)
+-- What stands at a row's right: a fight's score, or the week's kills.
+local function LayTally(r, item, x, y)
     local ch, ox, oy = P.lsheet.child, P.lsheet.win[1], P.lsheet.win[2]
-    local quiet = r.item.offer ~= nil or Grudge.Own(rr)      -- an offer has buttons; your own side no tally
-    local blood = not quiet and (rr.kills or 0) + (rr.deaths or 0) > 0
-    r.none:SetShown(not blood and not quiet)
-    r.kills:SetShown(blood)
-    r.deaths:SetShown(blood)
-    r.dot:SetShown(blood)
-    if not blood then
-        Put(r.none, x, y, "r", ch, ox, oy)
-        return
+    local s, n = item.score, item.n or 0
+    r.kills:SetShown(s ~= nil)
+    r.deaths:SetShown(s ~= nil)
+    r.many:SetShown(not s and n > 0)
+    local note = item.note or not s and n > 0 and "this week" or nil
+    if s then
+        Set(r.deaths, tostring(s[2]))
+        Put(r.deaths, x - 1, y, "r", ch, ox, oy)
+        Set(r.kills, s[1] .. FL.DASH)
+        Put(r.kills, x - 1 - Wpx(r.deaths), y, "r", ch, ox, oy)
+    elseif n > 0 then
+        Set(r.many, n .. (n == 1 and " kill" or " kills"))
+        Put(r.many, x - 1, y, "r", ch, ox, oy)
     end
-    Set(r.deaths, tostring(rr.deaths or 0))
-    Put(r.deaths, x - 1, y, "r", ch, ox, oy)
-    x = x - Wpx(r.deaths) - 1 - G.row.side
-    Put(r.dot, x, y, "r", ch, ox, oy)
-    x = x - Wpx(r.dot) - G.row.side
-    Set(r.kills, tostring(rr.kills or 0))
-    Put(r.kills, x - 1, y, "r", ch, ox, oy)
+    r.note:SetShown(note ~= nil)
+    if note then Set(r.note, note) Put(r.note, x, y + G.row.sdy - G.row.ndy, "r", ch, ox, oy) end
 end
 
 local function LayRow(r, i, item, n)
     local g, ch, ox, oy = G.row, P.lsheet.child, P.lsheet.win[1], P.lsheet.win[2]
     local top = oy + (tops[i] or g.pad)
     local x1 = P.x1
-    local rr = item.r
     r.index, r.item = i, item
     local w0, w1 = g.x0 - g.out, x1 + g.outR
     Book.Box(r, w0, top, w1, top + g.h, ch, ox, oy)
-    local gilt, prev, nxt = P.gilt[i], P.gilt[i - 1], P.gilt[i + 1]
-    if gilt then
-        r.band:Set(w0, w1, prev and top - (g.h - g.wash) or top, top + g.wash, not prev, not nxt)
-    else
-        r.band:Hide()
-    end
     r.chosen = i == view.pick
     Book.Box(r.wash, w0, top, w1, top + g.wash, ch, ox, oy)
     Book.Box(r.hair[1], w0, top, w1, top + 1, ch, ox, oy)
@@ -995,25 +904,36 @@ local function LayRow(r, i, item, n)
     r.hair[1]:SetShown(r.chosen)
     r.hair[2]:SetShown(r.chosen)
     Book.Hover.Refresh(r)
-    SetTile(r.tile, rr, g.x0 + 2, top + g.tdy, g.size)
-    Set(r.name, ns.DisplayName(item.full))
-    Book.NameColor(r.name, rr.class)
-    Put(r.name, g.name, top + g.ndy, "l", ch, ox, oy)
-    Set(r.level, rr.lv and (rr.lv == -1 and "??" or tostring(rr.lv)) or "")
-    Put(r.level, g.name + Wpx(r.name) + g.gap, top + g.ndy, "l", ch, ox, oy)
-    local b = G.group.badge
-    SideCrest(r.crest, Grudge.Side(rr))
-    Book.Box(r.crest, g.x0 + b[1], top + g.tdy + b[2], g.x0 + b[1] + b[3], top + g.tdy + b[2] + b[3], ch, ox, oy)
-    Set(r.sub, item.offer and OfferLine(item.offer) or LastSeen(rr) .. (rr.auto and "  \194\183  added automatically" or ""))
-    Book.Color(r.sub, rr.seen and time() - rr.seen.t < NEAR and RUBRIC or FADED2)
-    Put(r.sub, g.name, top + g.sdy, "l", ch, ox, oy)
-    LayTally(r, rr, x1, top + g.ndy)
-    if item.offer then
-        local x = r.letgo:Set("Let go", x1, top + g.sdy)
-        r.hold:Set("Hold", x - Book.ARTS.rowButton.gap, top + g.sdy)
+    r.pic:SetShown(item.pic ~= nil)
+    r.crest:SetShown(item.crest ~= nil)
+    if item.pic then
+        HideTile(r.tile)
+        if item.pic == "crest" then SideCrest(r.pic, Grudge.MySide()) else Cell(r.pic, item.pic == "mugs" and GP.mugs or GP.grudge) end
+        Book.Box(r.pic, g.x0, top + g.tdy - 2, g.x0 + g.pic, top + g.tdy - 2 + g.pic, ch, ox, oy)
     else
-        r.hold:Hide()
-        r.letgo:Hide()
+        SetTile(r.tile, item.r or item, g.x0 + 2, top + g.tdy, g.size)
+    end
+    if item.crest then
+        local b = G.group.badge
+        SideCrest(r.crest, item.crest)
+        Book.Box(r.crest, g.x0 + b[1], top + g.tdy + b[2], g.x0 + b[1] + b[3], top + g.tdy + b[2] + b[3], ch, ox, oy)
+    end
+    LayTally(r, item, x1, top + g.ndy)
+    Set(r.name, item.name)
+    Book.NameColor(r.name, item.class)
+    Put(r.name, g.name, top + g.ndy, "l", ch, ox, oy)
+    r.hit:SetShown(item.who ~= nil)
+    Set(r.level, item.lv and (item.lv == -1 and "??" or tostring(item.lv)) or "")
+    Put(r.level, g.name + Wpx(r.name) + g.gap, top + g.ndy, "l", ch, ox, oy)
+    Set(r.sub, item.sub or "")
+    Book.Color(r.sub, item.green and WON or FADED2)
+    Put(r.sub, g.name, top + g.sdy, "l", ch, ox, oy)
+    if item.ask then
+        local x = r.decline:Set("Decline", x1, top + g.sdy)
+        r.accept:Set("Accept", x - Book.ARTS.rowButton.gap, top + g.sdy)
+    else
+        r.accept:Hide()
+        r.decline:Hide()
     end
     Book.Box(r.rule, g.name, top + g.rdy, x1, top + g.rdy + 1, ch, ox, oy)
     r.rule:SetShown(i < n)
@@ -1035,7 +955,7 @@ function LayRows(scroll)
         end
     end
     for j = k + 1, #P.rows do P.rows[j]:Hide() end
-    LayHeads()
+    LayHeads(scroll, h)
     P.ribbon:Begin(P.listF, Book.OX, Book.OY)
     local y = s.win[2] + (tops[view.pick] or g.pad) - scroll
     local rb = G.ribbon
@@ -1051,8 +971,6 @@ end
 local function LayList(list)
     local l, g, s = G.list, G.row, P.lsheet
     P.list = list
-    P.gilt = {}
-    for i, item in ipairs(list) do P.gilt[i] = SettledLately(item.r) end
     local bot = math.min(l.max, l.top + l.head + Measure(list) - g.pad + l.foot)
     s.print:Set(l.x0, l.top, l.x1, bot)
     s.rect = { l.x0, l.top, l.x1 - 1, bot - 1 }
@@ -1061,12 +979,10 @@ local function LayList(list)
     P.listBot = bot
     local content = Measure(list) + g.tail
     P.x1 = content > s.win[4] - s.win[2] and g.x1 - g.over or g.x1
-    Put(P.legend, P.x1, G.legend.y, "r")
-    P.legend:SetShown(not ownSide)
     s:SetContent(content)
     local h = G.howto
     local short = bot < h.room
-    local lines = short and Wrap("gari", h.px, HowTo("To hold a grudge,", ownSide), h.w) or {}
+    local lines = short and Wrap("gari", h.px, FL.HowTo(VIEW), h.w) or {}
     Lines(P.howto, P.listF, h.px, lines, G.CX, bot + h.dy, h.lh)
     if short and P.howtoAt ~= bot then
         P.howtoOrn:Hide()
@@ -1082,34 +998,19 @@ local function LayList(list)
 end
 
 ---------------------------------------------------------------------------
--- Left page: the heading's kicker, and the empty page
+-- Left page: nothing to list
 ---------------------------------------------------------------------------
-
-local function Summary(list)
-    local now, week, n = time(), 0, 0
-    for _, item in ipairs(list) do
-        if not item.offer then n = n + 1 end
-        for _, e in ipairs(item.r.log or {}) do
-            if e.k == "k" and now - (e.t or 0) < WEEK then week = week + 1 end
-        end
-    end
-    if n == 0 then return "No grudges held", week end
-    local held = n == 1 and "One grudge" or (Cap(ns.NumberWord(n)) .. " grudges")
-    if ownSide then return held .. " held on your own side", week end
-    local sworn, paid = Book.Voice("gHeld", "held"), Book.Voice("gPaid", "settled")
-    return held .. " " .. sworn .. "  \194\183  " .. (week == 0 and ("none " .. paid .. " this week") or (paid .. " " .. Times(week) .. " this week")), week
-end
-Page.Summary = Summary
 
 local function LayEmpty()
     local e = G.empty
-    Set(P.holds, Me() .. " holds no grudge" .. (ownSide and " on your own side." or "."))
+    Set(P.holds, VIEW == FL.FOES and FL.Me() .. " has fought nobody yet." or VIEW == FL.ALLIES and "No allies yet."
+        or ns.ChronLedger.WhyShut(FL.CIRCLE[VIEW]))
     Put(P.holds, G.CX, e.line, "m", P.emptyL)
-    Lines(P.emptyHow, P.emptyL, e.hpx, Wrap("gari", e.hpx, HowTo("To hold one,", ownSide), e.hw), G.CX, e.howto, e.hlh)
+    Lines(P.emptyHow, P.emptyL, e.hpx, Wrap("gari", e.hpx, FL.HowTo(VIEW), e.hw), G.CX, e.howto, e.hlh)
 end
 
 ---------------------------------------------------------------------------
--- Right page: the chosen grudge
+-- Right page: the chosen row's page (FL.Page)
 ---------------------------------------------------------------------------
 
 local function Title(px)
@@ -1127,37 +1028,28 @@ local function TitleSize(name, bare)
 end
 Page.TitleSize = TitleSize
 
-local function LayAccount(r)
-    local a, me = G.acct, P.me
-    local function V(n) return (n or 0) == 0 and "none" or tostring(n) end
-    local rows = { false, false, { Book.Voice("settledRow", "Settled"), V(r.settled) },
-        { "Last seen", (LastSeen(r):gsub("^unseen since", "not since"):gsub("^gone since", "not since"):gsub("^last seen ", "")) } }
-    if Grudge.Own(r) then       -- nobody slays their own side: what you know of them instead
-        local n = 0
-        for _, e in ipairs(r.log or {}) do if e.k == "p" then n = n + 1 end end
-        rows = { { "Joined your group", n == 0 and "never" or Times(n) }, false, false, { "Last seen", (LastSeen(r):gsub("^unseen since", "not since"):gsub("^gone since", "not since"):gsub("^last seen ", "")) } }
-    end
+-- A mark's account: two rows on dotted leaders, between the scales and the note.
+local function LayAccount(e)
+    local a = G.acct
     local y = a.y - a.lh
-    for i = 1, 4 do
-        local o, row = P.acct[i], rows[i]
+    for i = 1, 2 do
+        local o, row = P.acct[i], e.acct and e.acct[i]
         Set(o.label, row and Book.InkWords(row[1]) or "")
         Book.HoverInked(o.label)
         Set(o.value, row and row[2] or "")
         o.dots:Begin(P.entry)
-        o.dots:End()
         if row then
-        y = y + a.lh
-        Put(o.label, a.x0, y, "l")
-        Set(o.value, row[2])
-        local italic = i == 4
-        Put(o.value, italic and a.x1 or a.x1 - 1, y, "r")
-        local vw = Wpx(o.value) + (italic and 0 or 1)
-        o.dots:Begin(P.entry)
-        o.dots:Dots(a.x0 + Wpx(o.label) + 10 - 4, a.x1 - vw - 10 + 4, y, italic and 0.5 or 0.75)
-        o.dots:End()
+            y = y + a.lh
+            local italic = i == 2
+            Put(o.label, a.x0, y, "l")
+            Put(o.value, italic and a.x1 or a.x1 - 1, y, "r")
+            local vw = Wpx(o.value) + (italic and 0 or 1)
+            o.dots:Dots(a.x0 + Wpx(o.label) + 10 - 4, a.x1 - vw - 10 + 4, y, italic and 0.5 or 0.75)
         end
+        o.dots:End()
     end
-    Book.Box(P.seenHit, a.x0, y - 18, a.x1, y + 5)
+    P.seenHit:SetShown(e.acct ~= nil)
+    if e.acct then Book.Box(P.seenHit, a.x0, y - 18, a.x1, y + 5) end
 end
 
 -- A banner's name in at most two lines, never smaller: whole if it fits, else the name over its realm
@@ -1270,11 +1162,10 @@ end
 
 -- The scales: your banner on the left, theirs on the right, each hung from its end of the beam; the beam
 -- tips toward the side with more kills (Joe, r3: a little less, so the banners can be longer).
-local function LayPlate(r, item)
+local function LayPlate(e)
     local g, h, cx = G.plate, P.plate, G.RCX
-    local own = Grudge.Own(r)
-    local kills, deaths = r.kills or 0, r.deaths or 0
-    local lead = own and 0 or (deaths - kills)          -- > 0: they lead, the right end hangs
+    local own, lead = e.own, e.lead or 0                 -- lead > 0: they lead, the right end hangs
+    if own then lead = 0 end
     local n = math.min(3, math.abs(lead))
     local deg = math.min(g.cap, n * g.step)
     local sgn = lead > 0 and 1 or lead < 0 and -1 or 0
@@ -1284,22 +1175,21 @@ local function LayPlate(r, item)
     Book.Box(h.beam, cx - 150, g.pivot - 64, cx + 150, g.pivot + 64)
     Cell(h.frame, own and GP.bare or GP.frame)        -- your own side: no beam, so no post for it
     Book.Box(h.frame, cx - 80, g.cy - 80, cx + 80, g.cy + 80)
-    Cell(h.grudge, GP.grudge)                             -- the grudge mark for every foe (Joe, r2)
+    Cell(h.grudge, e.mugs and GP.mugs or GP.grudge)       -- the grudge mark for every foe (Joe, r2), the mugs for allies
     Book.Box(h.grudge, cx - 32, g.cy - 32, cx + 32, g.cy + 32)
-    local score = " \194\183 " .. kills .. "\226\128\147" .. deaths
-    local cap = own and "Your own side" or lead > 0 and "Blood owed" .. score or lead < 0 and "Avenged" .. score
-        or kills == 0 and "No blood yet" or "Even" .. score
-    Set(h.cap, cap) Book.Color(h.cap, LIGHT)
+    Set(h.cap, e.cap) Book.Color(h.cap, LIGHT)
     LayRibbon(h, g, cx, a, own)
-    -- whose side each banner is: the sides' own colours, or the house rubric and ink when both are one side
-    local mine, theirs = Book.Reader() or Grudge.MySide(), Grudge.Side(r)
-    local split = mine ~= theirs and SIDE_CELL[mine] and SIDE_CELL[theirs]
+    -- each banner in its side's own colour, or the house rubric and ink where a side is unknown or both are one
+    local mine, theirs = Book.Reader() or Grudge.MySide(), e.right and e.right.side or ns.faction.foe
+    local split = SIDE_CELL[mine] and SIDE_CELL[theirs] and (mine ~= theirs or e.geo == "ally")
     local _, myClass = UnitClass("player")
-    local side = {
-        { name = Me(), class = myClass, ink = WON, side = split and mine, cell = split and SIDE_CELL[mine] or SIDE_CELL.rubric, n = kills, mark = GP.won,
-            who = Book.WhoIs(Me(), myClass) },
-        { name = ns.DisplayName(item.full), class = r.class, ink = LOST, side = split and theirs, cell = split and SIDE_CELL[theirs] or SIDE_CELL.ink,
-            n = deaths, mark = GP.lost, who = r.class and Book.WhoIs((ns.DisplayName(item.full) or ""):match("^%S+") or item.full, r.class, { key = item.full }) } }
+    local side = {}
+    for k, w in ipairs({ e.left or {}, e.right or {} }) do
+        local class = w.class or w.me and type(myClass) == "string" and myClass or nil
+        side[k] = { name = w.name or "", class = class, n = w.n or 0, ink = w.lost and LOST or WON, mark = w.lost and GP.lost or GP.won,
+            side = split and (k == 1 and mine or theirs) or nil, cell = split and SIDE_CELL[k == 1 and mine or theirs] or k == 1 and SIDE_CELL.rubric or SIDE_CELL.ink,
+            who = (w.me or w.key) and class and Book.WhoIs(w.me and w.name or ns.DisplayName(w.key):match("^%S+"), class, { key = w.key and (Grudge.Key(w.key) or w.key) }) or nil }
+    end
     for k, sd in ipairs(side) do
         local o, s = h.pans[k], k == 1 and -1 or 1
         local x = cx + s * g.arm * math.cos(a)
@@ -1350,89 +1240,118 @@ local function LayPlate(r, item)
     h.beam:SetShown(not own)
 end
 
-local function LayNote(r)
-    local n = G.note
+-- Your words in ink and quotes; else what Warpath tells, faded. On a mark, a click writes over it.
+local function LayNote(e)
+    local n, most = G.note, G.geo[e.geo].lines
+    PlaceNote(G.geo[e.geo].note)
     local editing = P.noteBox:IsShown()
-    local noted = (r.note or "") ~= ""
-    -- your words in ink and quotes; else what Warpath knows, faded: click to write over it
-    local told = noted and ("\226\128\156" .. r.note .. "\226\128\157") or Grudge.Why(r)
+    local noted = (e.note or "") ~= ""
+    local told = noted and ("\226\128\156" .. e.note .. "\226\128\157") or e.prose
     local has = told ~= nil
     local lines = has and Wrap("gari", n.px, told, n.x1 - n.text) or {}
-    if #lines > 2 then      -- a long note: the second line ends "...", the tooltip has it all (Claude's call)
+    if #lines > most and e.prose2 and not noted then lines = Wrap("gari", n.px, e.prose2, n.x1 - n.text) end
+    if #lines > most then      -- too long: the last line ends "...", the tooltip has a note whole (Claude's call)
         local words = {}
-        for w in table.concat(lines, " ", 2):gmatch("%S+") do words[#words + 1] = w end
+        for w in table.concat(lines, " ", most):gmatch("%S+") do words[#words + 1] = w end
         repeat
             words[#words] = nil
-            lines[2] = table.concat(words, " ") .. "..."
-        until #words <= 1 or Book.Measure("gari", n.px, lines[2]) <= n.x1 - n.text
-        lines[3] = nil
+            lines[most] = table.concat(words, " ") .. "..."
+        until #words <= 1 or Book.Measure("gari", n.px, lines[most]) <= n.x1 - n.text
+        for k = most + 1, #lines do lines[k] = nil end
     end
     for k = 1, 2 do
         local fs = P.noteText[k]
         Set(fs, lines[k] or "")
-        Put(fs, n.text, n.y + (k - 1) * n.lh, "l")
+        Put(fs, n.text, P.noteY + (k - 1) * n.lh, "l")
         Book.Color(fs, noted and INK or FADED2)
         fs:SetShown(lines[k] ~= nil and not editing)
+        P.noteRules[k]:SetShown(k <= most and (e.mark ~= nil or lines[k] ~= nil))
     end
-    P.noteHint:SetShown(not has and not editing)
-    if view.preview then P.noteHit:Disable() else P.noteHit:Enable() end
+    P.noteHint:SetShown(not has and e.mark ~= nil and not editing)
+    P.noteHit:SetShown(e.mark ~= nil)
+    if Live() then P.noteHit:Enable() else P.noteHit:Disable() end
 end
 
-local function LayEntry(item)
-    local r = item.r
-    P.item = item
-    local name = ns.DisplayName(item.full)
-    local px = TitleSize(name, r.class ~= nil)
+-- A fight's enemies: a skull for one who got the better of you, a sword for
+-- one who fell, the name, and how it stands.
+local function LayFoes(e)
+    local f, list = G.foes, e.foes or {}
+    local most = #list > f.most and f.most - 1 or #list
+    for i = 1, math.max(most, #P.foes) do
+        local o = Pooled(P.foes, i, function()
+            return { mark = Book.Tex(P.entry, "ARTWORK", 1), name = Str(P.entry, "friz", f.px, INK), score = Str(P.entry, "friz", f.px - 1, INK) }
+        end)
+        local w = i <= most and list[i] or nil
+        o.mark:SetShown(w ~= nil) o.name:SetShown(w ~= nil) o.score:SetShown(w ~= nil)
+        if w then
+            local x, y = f.x + (i - 1) % 2 * f.col, f.y + math.floor((i - 1) / 2) * f.lh
+            Cell(o.mark, w.k > 0 and w.k >= w.d and GP.won or GP.lost)
+            Book.Box(o.mark, x - 1, y - 14, x + 17, y + 4)
+            Set(o.name, ns.DisplayName(w.full))
+            if Wpx(o.name) > f.room then Set(o.name, First(w.full)) end
+            Book.NameColor(o.name, w.class)
+            Put(o.name, x + f.name, y, "l")
+            Set(o.score, w.k .. FL.DASH .. w.d)
+            Book.Color(o.score, w.d > w.k and RUBRIC or WON)
+            Put(o.score, x + f.name + Wpx(o.name) + 7, y, "l")
+        end
+        Book.HoverName(o.name, w and Book.WhoIs(ns.DisplayName(w.full), w.class,
+            { key = Grudge.Key(w.full) or w.full, level = w.lv and w.lv > 0 and w.lv or nil, race = w.ra, guild = w.gu }) or nil)
+    end
+    local more = #list - most
+    P.foesMore:SetShown(more > 0)
+    if more > 0 then
+        Set(P.foesMore, "and " .. FL.Num(more) .. " more")
+        Put(P.foesMore, f.x + (most % 2) * f.col + f.name, f.y + math.floor(most / 2) * f.lh, "l")
+    end
+end
+
+local function LayEntry(e)
+    P.page = e
+    local tile = e.class ~= nil
+    local bare = tile or e.bare or false
+    local px = TitleSize(e.title, bare)
     for size, caps in pairs(P.titles) do if size ~= px then caps:SetShown(false) end end
-    local t = Title(px)
-    local n = G.name
+    local t, n = Title(px), G.name
     -- 3.9.0 (axis 793): a long name with its class tile in front would push the tile past the right page's safe
-    -- edge (its frame sits 4 px outside x); the name then moves right just enough to keep the tile inside (mockup keeper, BookSafe on p2)
-    -- a one-side page's initial takes the side's ground (style guide 6k)
-    -- (art director: with a class tile in front, the tile is the title's mark, so no initial)
-    local ground = not item.offer and Grudge.Side(r) or nil
-    local opt = { bare = r.class ~= nil }
-    local w = t:Set(name, G.RCX, n.y, ground, nil, opt)
-    if r.class and G.RCX - w / 2 - n.tile < Book.SAFE.R[1] + 4 then
-        w = t:Set(name, Book.SAFE.R[1] + 4 + n.tile + math.ceil(w / 2), n.y, ground, nil, opt)
+    -- edge (its frame sits 4 px outside x); the name then moves right just enough to keep the tile inside
+    -- a one-side page's initial takes the side's ground (style guide 6k); with a class tile the tile is the
+    -- title's mark, so no initial
+    local opt = { bare = bare }
+    local w = t:Set(e.title, G.RCX, n.y, e.side, nil, opt)
+    if tile and G.RCX - w / 2 - n.tile < Book.SAFE.R[1] + 4 then
+        w = t:Set(e.title, Book.SAFE.R[1] + 4 + n.tile + math.ceil(w / 2), n.y, e.side, nil, opt)
     end
     P.title, P.titlePx = t, px
-    if r.class then
-        P.tile.blind:Hide()
-        P.tile.known:Set(SettledLately(r) and "gold" or "red", r.class, math.max(Book.SAFE.R[1] + 4, math.floor(G.RCX - w / 2 - n.tile)),
+    P.tile.blind:Hide()
+    if tile then
+        local r = e.mark and Grudge.Get(e.mark)
+        P.tile.known:Set(r and SettledLately(r) and "gold" or "red", e.class, math.max(Book.SAFE.R[1] + 4, math.floor(G.RCX - w / 2 - n.tile)),
             n.y + n.tdy, n.size)
     else
-        HideTile(P.tile)        -- nothing known: no tile, the name leads
+        P.tile.known:Hide()        -- nothing known: no tile, the name leads
     end
-    Set(P.who, Book.InkWords(WhoLine(r)))
+    Set(P.who, Book.InkWords(e.who or ""))
     Put(P.who, G.RCX, G.who.y, "m")
     Book.HoverInked(P.who)
-    local offer = item.offer
-    local heldWord = (not offer and not Grudge.Own(r)) and Book.Voice("held", "Held since ") or "Held since "
-    SetKicker(P.since, offer and "Killed you lately" or heldWord .. LongDate(r.added or time()) .. (r.auto and ", added automatically" or ""),
-        G.RCX, G.since.y, G.since.rule)
+    SetKicker(P.since, e.kick or "", G.RCX, G.since.y, G.since.rule)
     -- Horde and Alliance flavour: the page is about one side
-    local side = not offer and Grudge.Side(r) or nil
-    Book.OrnamentSide(P.orn, side, G.orn.pennant, true, G.orn.top)   -- the Alliance fleurs drop toward the who line: their tight span
-    local ink = side and Book.SideInk(side)
-    Book.CapsColor(P.since.caps, ink or FADED)
-    local cr, cg, cb = Book.RGB(ink or RUBRIC)
-    for _, rr in ipairs(P.since.rules) do rr:SetColorTexture(cr, cg, cb, ink and 0.7 or 0.55) end
-    LayPlate(r, item)
-    LayAccount(r)
-    LayNote(r)
-    if r.seen and not view.preview then P.way:Enable() else P.way:Disable() end
-    if view.preview or offer then P.forgive:Disable() else P.forgive:Enable() end
-    if view.preview or offer then P.move:Disable() else P.move:Enable() end
-    if offer then P.noteHit:Disable() end
+    Book.OrnamentSide(P.orn, e.side, G.orn.pennant, true, G.orn.top)   -- the Alliance fleurs drop toward the who line: their tight span
+    LayPlate(e)
+    LayAccount(e)
+    LayNote(e)
+    LayFoes(e)
+    P.shared:SetShown(e.shared ~= nil)
+    if e.shared then Set(P.shared, e.shared) Put(P.shared, G.RCX, G.shared.y, "m") end
 end
 
 ---------------------------------------------------------------------------
--- Right page: the encounters
+-- Right page: the log
 ---------------------------------------------------------------------------
 
 local VERB = { g = { "Inscribed ", "" }, a = { "", " added automatically" }, s = { "", " sighted" },
-    k = { "", "" }, d = { "Fell to ", "" }, p = { "", " joined you" } }
+    k = { "", "" }, d = { "Fell to ", "" }, p = { "", " joined you" }, ["k?"] = { "Slew someone unseen", "" }, ["d?"] = { "Fell to someone unseen", "" },
+    side = { "Fought beside ", "" }, mg = { "Mug to ", "" }, mr = { "Mug from ", "" }, dg = { "", "" }, fr = { "", "" } }
 Page.VERB = VERB
 
 local function LogLine(i)
@@ -1440,10 +1359,9 @@ local function LogLine(i)
         local ch, ox, oy = P.log.child, P.log.win[1], P.log.win[2]
         local l = CreateFrame("Frame", nil, ch)
         l.band = Book.Band(l, ch, ox, oy, BAND_COL, BAND_A)
-        l.wash = Book.Solid(l, "BACKGROUND", WASH, 0.14, 3)
-        l.hair = { Book.Solid(l, "BORDER", RUBRIC, 0.7), Book.Solid(l, "BORDER", RUBRIC, 0.7) }
         l.rule = Book.Solid(l, "ARTWORK", FADED, 0.22)
         l.glyph = NewSpans(l, "ARTWORK", 1)
+        l.pic = Book.Tex(l, "ARTWORK", 2)
         l.dia = Book.Diamond(l, 0, 0, 4, Book.GILT, Book.GILT_EDGE, "ARTWORK", ch, ox, oy)
         l.day = Str(l, "gari", 15, FADED2)
         l.time = Str(l, "gari", 15, FADED2)
@@ -1452,53 +1370,64 @@ local function LogLine(i)
         l.name = Str(l, "friz", 16, INK)
         l.post = Str(l, "friz", 16, INK)
         l.zone = Str(l, "gari", 15, FADED2)
+        l.kills = Book.Bold(Str(l, "garb", 18, WON))
+        l.deaths = Book.Bold(Str(l, "garb", 18, RUBRIC))
         local hit = CreateFrame("Button", nil, l)
         hit:SetPoint("TOPLEFT", l.name, "TOPLEFT")
         hit:SetPoint("BOTTOMRIGHT", l.name, "BOTTOMRIGHT")
-        hit:SetScript("OnEnter", function(self) if not view.preview then Tip(self, l.e and l.e.item) end end)
+        hit:SetScript("OnEnter", function(self)
+            local e = l.e
+            if e and e.full and Live() then PersonTip(self, e.full, e.class, Grudge.Get(e.full), e.k == "d") end
+        end)
         hit:SetScript("OnLeave", GameTooltip_Hide)
         hit:SetScript("OnClick", function()
-            local item = l.e and l.e.item
-            for k, it in ipairs(view.grudges) do if it == item then Choose(k, true) return end end
+            -- to the row about them, where the list has one
+            local e = l.e
+            for k, it in ipairs(e and e.full and view.grudges or {}) do
+                if k ~= view.pick and (it.kind == "person" or it.kind == "ally" or it.kind == "mark") and ns.Fights.Norm(it.who) == ns.Fights.Norm(e.full) then
+                    Choose(k, true)
+                    return
+                end
+            end
         end)
-        Book.Hover.Words(hit, nil, { name = function() local it = l.e and l.e.item return it and Book.ClassInk(it.r.class) end })
+        Book.Hover.Words(hit, nil, { name = function() return l.e and Book.ClassInk(l.e.class) end })
         l.hit = hit
         return l
     end)
 end
 
--- The right column: where it happened.
-local function Right(e, x)
-    -- (test13 G1: one foe's log; the account above holds the standing, so an
-    -- inscription's line ends with its name)
-    if e.k ~= "g" and e.k ~= "a" then return FitZone(Zone(e.z), G.log.x1 - x - 12) end
-    return ""
+-- A line's small picture: a blade or a skull for a fight, a mug, a dungeon's gate.
+local function LinePic(l, e, y)
+    local L, ch, ox, oy = G.log, P.log.child, P.log.win[1], P.log.win[2]
+    local cell = e.k == "fr" and (e.kills >= e.deaths and GP.won or GP.lost) or e.k == "side" and GP.won or (e.k == "mg" or e.k == "mr") and GP.mug or nil
+    l.pic:SetShown(cell ~= nil or e.k == "dg")
+    if cell then Cell(l.pic, cell)
+    elseif e.k == "dg" then l.pic:SetTexture(ART .. "deed-gate") l.pic:SetTexCoord(0, 1, 0, 1)
+    else return end
+    local h = (e.k == "dg" and L.gate or L.pic) / 2
+    Book.Box(l.pic, L.glyph - h, y + L.gdy - h, L.glyph + h, y + L.gdy + h, ch, ox, oy)
 end
+
+-- The log's names: whole in a fight's and a mark's log, the first alone where a line says more.
+local SHORTER = { fr = true, dg = true, side = true, mg = true, mr = true }
 
 local function LayLine(l, row)
     local L = G.log
     local ch, ox, oy = P.log.child, P.log.win[1], P.log.win[2]
-    local e, y = row.e, row.y
-    local item, b = e.item, L.band
+    local e, y, b = row.e, row.y, L.band
     l.e, l.row = e, row
     Book.Box(l, P.log.win[1], y + b[3], P.log.win[3], y + b[4], ch, ox, oy)
-    if e.k == "k" then l.band:Set(b[1], b[2], y + b[3], y + b[4], true, true) else l.band:Hide() end
-    local chosen = false        -- every line is the chosen foe's (G1): no wash
-    Book.Box(l.wash, b[1], y + b[3], b[2], y + b[4], ch, ox, oy)
-    Book.Box(l.hair[1], b[1], y + b[3], b[2], y + b[3] + 1, ch, ox, oy)
-    Book.Box(l.hair[2], b[1], y + b[4] - 1, b[2], y + b[4], ch, ox, oy)
-    l.wash:SetShown(chosen)
-    l.hair[1]:SetShown(chosen)
-    l.hair[2]:SetShown(chosen)
+    if e.k == "k" and P.page.mark then l.band:Set(b[1], b[2], y + b[3], y + b[4], true, true) else l.band:Hide() end
     Book.Box(l.rule, L.x0, y + L.rule, L.x1, y + L.rule + 1, ch, ox, oy)
     l.rule:SetShown(row.ruled or false)
     Set(l.day, row.day or "")
     Put(l.day, L.x0, y, "l", ch, ox, oy)
     l.glyph:Begin(ch, ox, oy)
-    Glyph(l.glyph, e.k, L.glyph, y + L.gdy)
+    Glyph(l.glyph, e.k == "d?" and "d" or e.k, L.glyph, y + L.gdy)
     l.glyph:End()
     Book.MoveDiamond(l.dia, L.glyph, y + L.gdy)
-    Book.ShowDiamond(l.dia, e.k == "k")
+    Book.ShowDiamond(l.dia, e.k == "k" or e.k == "k?")
+    LinePic(l, e, y)
     Set(l.time, Clock(e.t))
     Put(l.time, L.time, y, "l", ch, ox, oy)
     local x = L.text
@@ -1508,19 +1437,36 @@ local function LayLine(l, row)
     else
         l.slew:Set("", x, y, "l", ch, ox, oy)
     end
-    local verb = VERB[e.k] or { "", "" }
-    Set(l.pre, verb[1])
+    local verb, fr = VERB[e.k] or { "", "" }, e.k == "fr"
+    Set(l.pre, e.k == "dg" and tostring(e.name) .. " with " or fr and not e.full and FL.Place(e.z) or verb[1])
     Put(l.pre, x, y, "l", ch, ox, oy)
     x = x + Wpx(l.pre)
-    Set(l.name, ns.DisplayName(item.full))
-    Book.NameColor(l.name, item.r.class)
+    Set(l.name, e.full and (SHORTER[e.k] and First(e.full) or ns.DisplayName(e.full)) or "")
+    Book.NameColor(l.name, e.class)
     Put(l.name, x, y, "l", ch, ox, oy)
+    l.hit:SetShown(e.full ~= nil)
     x = x + Wpx(l.name)
     Set(l.post, verb[2])
     Put(l.post, x, y, "l", ch, ox, oy)
     x = x + Wpx(l.post)
-    Set(l.zone, Right(e, x))
-    Put(l.zone, L.x1, y, "r", ch, ox, oy)
+    l.kills:SetShown(fr)
+    l.deaths:SetShown(fr)
+    if fr then
+        Set(l.deaths, tostring(e.deaths))
+        Put(l.deaths, L.x1 - 1, y, "r", ch, ox, oy)
+        Set(l.kills, e.kills .. FL.DASH)
+        Put(l.kills, L.x1 - 1 - Wpx(l.deaths), y, "r", ch, ox, oy)
+        Set(l.zone, e.right or FitZone(FL.Place(e.z), L.x1 - Wpx(l.deaths) - Wpx(l.kills) - 2 * L.gap - x))
+        Put(l.zone, x + L.gap, y, "l", ch, ox, oy)
+    else
+        -- the right column: where it happened, or a few words on a mug or a dungeon
+        local room, right = L.x1 - x - 12, e.right
+        if right then right = Book.Measure("gari", 15, right) <= room and right or ""
+        elseif e.k == "g" or e.k == "a" then right = ""
+        else right = FitZone(Zone(e.z), room) end
+        Set(l.zone, right)
+        Put(l.zone, L.x1, y, "r", ch, ox, oy)
+    end
     l:Show()
 end
 
@@ -1541,19 +1487,26 @@ function LayLines(scroll)
 end
 
 -- The sheet as tall as its rows (test13 G3), at most to its frame's foot.
-local function LayLog(item)
-    local s = P.log
-    local rows, content = LogRows(FoeLog(item))
+local function LayLog(e, key)
+    local b = UseLog(e.geo)
+    local s, ev = P.log, e.rows or {}
+    LogHead(b, e.geo, e.logHead)
+    b.F:SetShown(e.logHead ~= nil)
+    local rows, content = LogRows(ev, s.win[2])
     P.logRows = rows
+    local none = #ev == 0 and e.logHead and (e.none or "Nothing yet.") or nil
+    P.logNone:SetShown(none ~= nil)
+    if none then content = G.log.line + G.log.tail end
     local max, inset = P.logFoot[1], P.logFoot[2]
-    local bot = math.min(max, s.win[2] + content + inset)
+    -- (never under the printed frame's own least height, G.geo)
+    local bot = math.min(max, math.max(s.win[2] + content + inset, s.rect[2] + G.log.least))
     s.print:Set(s.rect[1], s.rect[2], s.rect[3] + 1, bot)
     s.rect[4] = bot - 1
     s.win[4] = bot - inset
     Book.Box(s.frame, s.win[1], s.win[2], s.win[3], s.win[4])
     s:Repaint()
-    local key = item and item.full
-    if key ~= P.logFor then s.scroll, P.logFor = 0, key end     -- a new foe's log opens at its newest
+    if none then Set(P.logNone, none) Put(P.logNone, G.RCX, math.floor((s.rect[2] + bot) / 2) + 6, "m") end
+    if key ~= P.logFor then s.scroll, P.logFor = 0, key end     -- a new page's log opens at its newest
     s:SetContent(content)
 end
 Page.LayLog = LayLog
@@ -1562,8 +1515,9 @@ Page.LayLog = LayLog
 -- Rendering
 ---------------------------------------------------------------------------
 
--- The chosen grudge stays chosen by its key while the list re-sorts; when
--- it's forgiven, the one after it is chosen.
+-- The chosen row stays chosen by its key while the list changes; when it goes
+-- (a mark forgiven, an ally removed), the one after it is chosen. A view opens
+-- on its start (FL.Start).
 local function ResolvePick(list)
     if P.pickKey then
         for i, it in ipairs(list) do if it.full == P.pickKey then view.pick = i return end end
@@ -1573,55 +1527,73 @@ local function ResolvePick(list)
             for i, it in ipairs(list) do if it.full == P.order[j] then view.pick = i return end end
         end
     end
-    view.pick = math.max(1, math.min(view.pick or 1, #list))
+    view.pick = P.pickKey and math.max(1, math.min(view.pick or 1, #list)) or FL.Start(list)
+end
+
+-- The footer: each button under the page it acts on, only where it applies.
+local function LayFoot(e)
+    local r = e and e.mark and Grudge.Get(e.mark)
+    P.inscribe:SetShown(VIEW == FL.FOES)
+    P.add:SetShown(VIEW == FL.ALLIES)
+    -- Waypoint needs a sighting; without one its place holds the side's correction
+    P.way:SetShown(r ~= nil and r.seen ~= nil)
+    P.move:SetShown(r ~= nil and r.seen == nil)
+    if r then P.move:SetText("Move to " .. tostring(Grudge.Own(r) and ns.faction.foe or Grudge.MySide() or ns.faction.foe)) end
+    P.forgive:SetShown(r ~= nil)
+    P.markOne:SetShown(e ~= nil and e.one ~= nil and Live() and not Grudge.Get(e.one))
+    local p = e and e.ally
+    P.hide:SetShown(p ~= nil and p.st == "ok")
+    P.hide:SetText(p and p.hide and "Show" or "Hide")
+    P.whisper:SetShown(p ~= nil)
+    P.remove:SetShown(p ~= nil and p.st == "ok")
+    P.takeBack:SetShown(p ~= nil and p.st == "asked")
+    if Live() then P.inscribe:Enable() else P.inscribe:Disable() end
+    local dead = {}
+    for i = 1, #FL.VIEWS do if not FL.Open(i) and i ~= VIEW then dead[i] = true end end
+    P.sides:Set(FL.VIEWS, VIEW, dead)
+    P.foot:Lay()
 end
 
 function Render()
     if not P then return end
-    local list = GrudgeList()
+    if view.preview then VIEW = FL.FOES end
+    local list, words = FL.Rows(VIEW, view.preview)
     view.grudges = list
     ResolvePick(list)
-    P.pickKey = list[view.pick] and list[view.pick].full
+    local item = list[view.pick]
+    local opening = P.pickKey == nil
+    P.pickKey, P.item = item and item.full, item
     P.order = {}
     for i, it in ipairs(list) do P.order[i] = it.full end
-    P.me = Me()
     local book = Chron.book
     book.left.number:SetText("")
     book.right.number:SetText("")
-    local empty = #list == 0
-    SetKicker(P.kicker, (Summary(list)), G.CX, G.kicker.y, empty and G.kicker.empty or G.kicker.rule)
+    local empty = item == nil
+    if P.headed ~= VIEW then
+        P.headed = VIEW
+        P.head:Set(FL.VIEWS[VIEW], G.CX, G.head.y)
+    end
+    SetKicker(P.kicker, words, G.CX, G.kicker.y, empty and G.kicker.empty or G.kicker.rule)
     P.listF:SetShown(not empty)
     P.emptyL:SetShown(empty)
     P.entry:SetShown(not empty)
     P.encF:SetShown(not empty)
-    P.emptyR:SetShown(empty)
-    P.item = list[view.pick]
+    P.emptyR:SetShown(empty and VIEW == FL.FOES)
+    P.page = nil
     if empty then
         P.list = {}
         LayEmpty()
     else
         LayList(list)
-        LayEntry(list[view.pick])
+        if opening and view.pick > 1 then        -- where it opens is in view
+            ScrollTo(view.pick)
+            P.lsheet:SetScroll(P.lsheet.scroll)
+        end
+        local e = FL.Page(item)
+        LayEntry(e)
+        LayLog(e, item.full)
     end
-    LayLog(P.item)
-    if view.preview then P.inscribe:Disable() else P.inscribe:Enable() end
-    P.way:SetShown(not empty)
-    P.forgive:SetShown(not empty)
-    -- Waypoint needs a sighting; without one its place holds the side's correction
-    local seen = P.item and P.item.r.seen
-    P.way:SetShown(not empty and (seen ~= nil or P.item.offer ~= nil))
-    P.move:SetShown(not empty and not P.way:IsShown())
-    P.move:SetText("Move to " .. (ownSide and ns.faction.foe or Grudge.MySide() or ns.faction.foe))
-    P.sides.sides = Book.FX.tabs
-    P.sides:Set({ ns.faction.foe, Grudge.MySide() or ns.faction.foe }, ownSide and 2 or 1)
-    P.foot:Lay()
-end
-
--- The side of the tab being read, while this page is open (not the preview):
--- where a typed name goes when the game can't tell its side (Joe, 2026-12-17).
-function Grudge.TabSide()
-    if not P or view.preview or not ns.Chronicle or ns.Chronicle.Shown() ~= "grudges" then return end
-    return ownSide and Grudge.MySide() or ns.faction.foe
+    LayFoot(P.page)
 end
 
 Chron.pages.grudges = {
@@ -1633,9 +1605,8 @@ Chron.pages.grudges = {
         P.lsheet.scroll, P.log.scroll = 0, 0
         if P.noteBox:IsShown() then P.noteBox.cancel = true P.noteBox:ClearFocus() P.noteBox:Hide() end
     end,
-    -- the top bookmark: the list from its top, the first grudge picked
+    -- the top bookmark: where the view opens
     First = function()
-        view.pick = 1
         if not P then return end
         P.pickKey, P.order = nil, nil
         P.lsheet.scroll, P.log.scroll = 0, 0
@@ -1644,52 +1615,6 @@ Chron.pages.grudges = {
 
 function Page.Frames() return P end
 
----------------------------------------------------------------------------
--- The samples (the book's preview): the design's made-up busy list
--- (grudges/gdata.py BUSY), First Last names, times from now
----------------------------------------------------------------------------
-
-local BUSY = {
-    -- name, class, level, race, guild, kills, deaths, settled, added (days ago), seen {ago, zone}, note, auto, log
-    { "Wreckless-Dawnmere", "ROGUE", 60, "Human", "Stormwind Guard", 3, 5, 3, 6, { 20 * 60, 1424 },
-        "Camped me at the Tarren Mill flight master. Twice.", nil,
-        { { 6 * 86400 + 7200, "d", 1424 }, { 6 * 86400 + 7140, "g" }, { 5 * 86400, "s", 1424 },
-            { 5 * 86400 - 600, "d", 1424 }, { 4 * 86400, "k", 1416 }, { 3 * 86400 + 18000, "s", 1417 },
-            { 3 * 86400 + 14400, "d", 1417 }, { 2 * 86400, "k", 1424 }, { 2 * 86400 - 1800, "d", 1424 },
-            { 86400 + 10800, "s", 1424 }, { 86400 + 7200, "k", 1424 }, { 45 * 60, "d", 1424 }, { 20 * 60, "s", 1424 } } },
-    { "Thornhelm-Ironjaw", "PALADIN", 60, "Dwarf", "Ironforge Vanguard", 2, 1, 2, 3, { 3 * 3600, 1423 }, nil, nil,
-        { { 3 * 86400, "d", 1423 }, { 3 * 86400 - 60, "g" }, { 2 * 86400, "k", 1423 }, { 3 * 3600, "k", 1423 } } },
-    { "Elowen-Starfall", "PRIEST", 58, "Night Elf", nil, 0, 3, 0, 2, { 86400 + 6 * 3600, 1440 }, nil, true,
-        { { 2 * 86400, "a" }, { 86400 + 6 * 3600, "s", 1440 } } },
-    { "Brask-Holloway", "WARRIOR", 60, "Human", "Lions of Lordaeron", 1, 2, 1, 9, { 2 * 86400, 1434 },
-        "Always with a healer.", nil,
-        { { 9 * 86400, "g" }, { 2 * 86400 + 3 * 3600, "d", 1434 }, { 2 * 86400 + 2 * 3600, "k", 1434 },
-            { 2 * 86400, "s", 1434 }, { 8 * 86400, "d", 1434 } } },
-    { "Mirielle-Cogsworth", "MAGE", 59, "Gnome", nil, 4, 0, 4, 12, { 3 * 86400, 1452 }, nil, nil,
-        { { 12 * 86400, "g" }, { 3 * 86400, "s", 1452 }, { 11 * 86400, "k", 1452 } } },
-    { "Corvane-Ashby", "WARLOCK", 60, "Human", "Shadowfall", 0, 2, 0, 4, { 4 * 86400, 1448 }, nil, nil,
-        { { 4 * 86400 + 3600, "d", 1448 }, { 4 * 86400 + 3540, "g" }, { 4 * 86400, "d", 1448 } } },
-    { "Hask-Stonebeard", "HUNTER", 57, "Dwarf", nil, 1, 1, 1, 10, { 5 * 86400, 1425 }, nil, nil, {} },
-    { "Lyssa-Moonbrook", "DRUID", 60, "Night Elf", "Moonwardens", 0, 0, 0, 8, nil, nil, nil, {} },
-    { "Tobren-Fizzlewick", "ROGUE", 55, "Gnome", nil, 2, 4, 2, 14, { 8 * 86400, 1445 }, nil, nil, {} },
-    { "Aldric-Vale", "PALADIN", 60, "Human", "Stormwind Guard", 0, 1, 0, 15, { 9 * 86400, 1424 }, nil, nil, {} },
-    { "Vexa-Thorne", "MAGE", 60, "Human", nil, 1, 0, 1, 16, nil, nil, nil, {} },
-}
-
--- As saved records { full, r } (the design's order, which is the sort's).
-function Samples(now)
-    local out = {}
-    for i, s in ipairs(BUSY) do
-        local r = { class = s[2], lv = s[3], ra = s[4], gu = s[5], kills = s[6], deaths = s[7], settled = s[8],
-            side = ns.faction.foe,
-            added = now - s[9] * 86400, note = s[11], auto = s[12], log = {} }
-        for j, e in ipairs(s[13]) do
-            r.log[j] = { t = now - e[1], k = e[2], z = e[3] }
-            if e[2] == "g" or e[2] == "a" then r.added = now - e[1] end
-        end
-        if s[10] then r.seen = { t = now - s[10][1], z = s[10][2], x = 0.5, y = 0.5 } end
-        out[i] = { full = s[1], r = r }
-    end
-    return out
-end
-Page.Samples = Samples
+-- Which view is up, and showing another (1 Foes, 2 Allies, 3 Guild, 4 Everyone).
+function Page.View() return VIEW end
+Page.ShowView = ShowView

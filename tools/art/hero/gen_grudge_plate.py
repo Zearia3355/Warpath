@@ -11,6 +11,9 @@ Writes Art/book/grudge-plate.tga (512 x 512):
   rule    336,16 64x8    the device's rule: a fine line each side of the mark, ending in a gilt lozenge
   grudge  0,288 64x64    the grudge mark (skull over crossed blades), the centre for every foe
   marks   64,288 / 86,288  22x22  a raised sword (your kills) and a skull (your deaths), over the numerals
+  mugs    0,384 64x64    two mugs raised together: the emblem on an ally's page and for everyone together (3.10.6)
+  mug     64,384 22x22   one mug, for a line in the log
+  Both are added to the sheet by --mugs, which leaves the rest of it as it is.
 Art/book/grudge-banners.tga (512 x 512): a side's banner, 106x152 at 106*i,0 (Horde, Alliance, house rubric,
   house ink). A gilt slat hung by cords from (48, 2); a head panel (rows 16..76) in the side's colour, painted
   on the cloth, left plain for the name's patch (r5: no crest; the colour carries the side). Below it the body,
@@ -28,7 +31,7 @@ Art/book/grudge-beam.tga (512 x 512): the beam pre-drawn at 0, 5, 10 and 12 degr
                          its half-transparent body
 Engraved with engrave.py; washes rubric/ochre/slate (+ gilt) and the two side colours (style guide 6j).
 All 1:1 at game size. Drawn by us, MIT.
-usage: gen_grudge_plate.py OUT_DIR [--sheet out.png]   (OUT_DIR: the tree's Art/book)"""
+usage: gen_grudge_plate.py OUT_DIR [--sheet out.png] [--mugs]   (OUT_DIR: the tree's Art/book)"""
 import math, sys, os
 import numpy as np
 from PIL import Image, ImageDraw
@@ -459,8 +462,51 @@ def loss_mark():
     skull(p, 11, 11.5, 17)
     return p.render(out=(22, 22))
 
+def mug(p, cx, cy, s, tilt, flip=1):
+    """A foaming tankard, s = the height of its body, tilted by tilt degrees; flip -1: the handle on the left."""
+    a = math.radians(tilt); ca, sa = math.cos(a), math.sin(a)
+    def pt(x, y): x *= flip * s; y *= s; return (cx + ca * x - sa * y, cy + sa * x + ca * y)
+    def arc(r0, r1): return [pt(0.36 + r0 * math.sin(math.pi * k / 12), 0.04 - r1 * math.cos(math.pi * k / 12)) for k in range(13)]
+    ring = p.poly(arc(0.32, 0.31) + arc(0.17, 0.17)[::-1])
+    p.region(ring, 0.35, ang=45, sp=2.0, cross=0); p.wash(ring, "ochre", 0.75); p.outline(ring, 1.0)
+    body = p.poly([pt(-0.38, -0.42), pt(0.38, -0.42), pt(0.42, 0.5), pt(-0.42, 0.5)])
+    p.region(body, 0.16, ang=tilt + 90, sp=2.4, cross=0); p.wash(body, "gilt", 0.8); p.outline(body, 1.1)
+    for x in (-0.14, 0.14): p.stroke([pt(x, -0.3), pt(x * 1.1, 0.4)], 0.7)
+    for y in (0.36, 0.44): p.stroke([pt(-0.4, y), pt(0.4, y)], 0.6)
+    foam = None
+    for x, y, r in ((-0.36, -0.46, 0.17), (-0.12, -0.55, 0.21), (0.15, -0.54, 0.2), (0.37, -0.45, 0.16), (0.0, -0.42, 0.2)):
+        q = pt(x, y); e = p.ellipse(q[0] - r * s, q[1] - r * s, q[0] + r * s, q[1] + r * s)
+        foam = e if foam is None else np.maximum(foam, e)
+    p.region(foam, 0.03, ang=100, sp=2.4, cross=0); p.wash(foam, (248, 238, 214), 1.0); p.outline(foam, 1.0)
+
+def mugs_mark():
+    """Two mugs meeting, on the grudge mark's hatched field."""
+    N = 64
+    p = Plate(N, N, k=6.0, seed=11, spmul=1.0)
+    fld = p.ellipse(0, 0, N, N)
+    p.region(fld, lambda q: 0.04 + 0.12 * np.clip(np.hypot(q.X - 32, q.Y - 32) / 32, 0, 1) ** 2, ang=0, sp=2.6, wav=0.5, cross=0)
+    mug(p, 21.5, 35, 23, 12, -1)
+    mug(p, 42.5, 35, 23, -12, 1)
+    im = p.render(out=(N, N))
+    mk = Image.new("L", (N * SS, N * SS), 0)
+    ImageDraw.Draw(mk).ellipse([0, 0, N * SS - 1, N * SS - 1], fill=255)
+    a = np.asarray(im).copy()
+    a[..., 3] = (a[..., 3].astype(np.float32) * np.asarray(mk.resize((N, N), Image.LANCZOS), np.float32) / 255).astype(np.uint8)
+    return Image.fromarray(a)
+
+def log_mug():
+    p = Plate(22, 22, k=8.0, seed=12, spmul=0.8)
+    mug(p, 9.5, 13, 14, 0, 1)
+    return p.render(out=(22, 22))
+
 def main():
     out = sys.argv[1]
+    if "--mugs" in sys.argv:
+        f = os.path.join(out, "grudge-plate.tga")
+        sh = Image.open(f).convert("RGBA")
+        sh.paste(mugs_mark(), (0, 384)); sh.paste(log_mug(), (64, 384))
+        sh.save(f, compression="tga_rle")
+        return
     sh = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
     sh.alpha_composite(frame(), (0, 0))
     sh.alpha_composite(frame(post=False), (160, 120))
@@ -478,6 +524,7 @@ def main():
     bn.alpha_composite(hole(bn.crop((0, 0, BAN_W, BAN_H))), (0, 256))
     sh.alpha_composite(grudge_mark(), (0, 288))
     sh.alpha_composite(win_mark(), (64, 288)); sh.alpha_composite(loss_mark(), (86, 288))
+    sh.alpha_composite(mugs_mark(), (0, 384)); sh.alpha_composite(log_mug(), (64, 384))
     sh.save(os.path.join(out, "grudge-plate.tga"), compression="tga_rle")
     bn.save(os.path.join(out, "grudge-banners.tga"), compression="tga_rle")
     bm = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
