@@ -283,6 +283,12 @@ function Campaign.Summary(c)
     end
     s.title = where and ("The " .. where .. " " .. word) or ("A " .. word:lower())
     s.tally = ("%d kill%s, %d death%s"):format(s.kills, s.kills == 1 and "" or "s", s.deaths, s.deaths == 1 and "" or "s")
+    -- 3.10.6: little or no PvP but a dungeon, a match, a level or quests: named for that
+    s.done = ns.Chronicler and ns.Chronicler.Done(c) or nil
+    if s.done then
+        s.title = table.concat(s.done.title, " ")
+        s.tally = fights == 0 and s.done.tally or (s.tally .. ", " .. s.done.tally)
+    end
     s.headline = s.title .. DASH .. s.tally
     return s
 end
@@ -467,7 +473,8 @@ function Campaign.ShareLines(c)
     -- 3.9.0: the campaign's link, which a Warpath reader can click to get
     -- the whole campaign with its replay (CampShare.lua); plain text to anyone else
     local link = ns.CampShare and not c.sample and ns.CampShare.Link(c) or "[Warpath] " .. s.title .. DASH
-    local one = ("%s %s, best streak %d, %.1f miles."):format(link, s.tally, s.best, s.miles)
+    local one = s.done and s.best == 0 and ("%s %s, %.1f miles."):format(link, s.tally, s.miles)
+        or ("%s %s, best streak %d, %.1f miles."):format(link, s.tally, s.best, s.miles)
     local bits = {}
     if s.nemesis then bits[#bits + 1] = "Nemesis: " .. s.nemesis .. "." end
     if s.victim then bits[#bits + 1] = "Favourite victim: " .. s.victim .. "." end

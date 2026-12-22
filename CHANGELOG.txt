@@ -29,6 +29,16 @@ Replays
   next flag instead of swinging from one to the next, and every base
   stays in view.
 
+Campaigns
+- A campaign with a dungeon, a raid, a battleground, a level or a quest
+  is no longer hidden as a "quiet ride" when it had little PvP.
+- It is named for what you did ("The Barrow Deeps and Scholomance"
+  instead of "A Patrol"), and its Reckoning leads with it.
+
+Fixes
+- A creature killing you beside a friendly player whose name the game
+  hides mid-fight no longer counts as a PvP death.
+
 Your saved data: nothing is changed or removed.
 
 =====================================================================

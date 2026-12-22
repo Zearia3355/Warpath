@@ -97,11 +97,13 @@ local TAGS = { first = "first blood", grudge = "grudge", avenged = "revenge" }
 local quietOf = setmetatable({}, { __mode = "k" })
 
 local function Quiet(c)
-    if quietOf[c] == nil then
+    local q = quietOf[c]
+    if q == nil then
         local ok, p = pcall(ns.Chronicler.Write, c, myName)
-        quietOf[c] = ok and p.quiet or false
+        q = ok and p.quiet or false
+        if not Campaign.IsOpen(c) then quietOf[c] = q end     -- the open one can still find a fight or a dungeon
     end
-    return quietOf[c]
+    return q
 end
 
 -- 3.10 (stat keeper 9): a quiet Reckoning, for a ride with no kill, no
@@ -415,7 +417,7 @@ local function BuildFooter(L)
         P.folded, P.sheet.scroll = {}, 0
         Chron.Render()
     end, function(self)
-        Book.Tip.Control(self, "ANCHOR_TOP", "Quiet campaigns", "Patrols and clashes: rides with little or no fighting. Hidden, never deleted.")
+        Book.Tip.Control(self, "ANCHOR_TOP", "Quiet campaigns", "Little or no fighting, and no dungeon, battleground, level or quest. Hidden, never deleted.")
     end)
     P.count = ft:Count("")
 end
@@ -1237,6 +1239,7 @@ local function Own(camp)
     for _, c in ipairs(db.campaigns or {}) do if c == camp then return true end end
     return false
 end
+Page.Own = Own
 local function Item(link) return type(link) == "string" and (link:match("%[(.-)%]") or link) or "An item" end
 
 function Page.Deeds(camp)
@@ -1666,7 +1669,19 @@ local function LayReckoning(camp)
     if guest and not pve then rows[6] = { "Enemies sighted", (camp.sightings or 0) == 0 and "none" or tostring(camp.sightings) } end
     -- 3.10 (stat keeper 9, Joe 22:01Z Dec 18): a ride with no fight shows
     -- its miles and time, then one line, in place of a column of "none"
-    local quiet = QuietReckoning(camp)
+    local done = P.written and P.written.done
+    local quiet = QuietReckoning(camp) and not done
+    rows[1].tip, rows[1].foe, rows[2].tip = "slain", true, "fell"
+    if pve then rows[4].tip = "runs" end
+    -- 3.10.6: a day named for its dungeons or quests leads with them; its
+    -- fights follow, and every row of "none" goes last
+    if done then
+        local order = pve and { 4, 5, 3, 6, 7, 8, 1, 2 } or { 4, 5, 1, 2, 3, 6 }
+        local first, last = {}, {}
+        for _, i in ipairs(order) do local l = rows[i][2] == "none" and last or first l[#l + 1] = rows[i] end
+        for _, r in ipairs(last) do first[#first + 1] = r end
+        rows = first
+    end
     if quiet then
         local keep = { rows[#rows - (pve and 1 or 2)], rows[#rows - (pve and 0 or 1)] }
         if not pve and rows[6][2] ~= "none" then keep[3] = rows[6] end
@@ -1683,7 +1698,8 @@ local function LayReckoning(camp)
     P.reckHots = P.reckHots or ns.ChronLedger.Hots(P.CR)
     P.reckHots:Start()
     local tips = view.preview and {} or Page.ReckTips(camp)
-    for i, tip in pairs({ tips.slain or false, tips.fell or false, false, pve and not quiet and tips.runs or false }) do
+    for i, row in ipairs(rows) do
+        local tip = row.tip and tips[row.tip]
         if tip and not quiet then P.reckHots:Row(R.x0 - 6, R.y + (i - 1) * R.lh - 17, R.x1 + 6, R.y + (i - 1) * R.lh + 7, tip) end
     end
     P.reckHots:Done()
@@ -1706,7 +1722,7 @@ local function LayReckoning(camp)
         Put(r.label, R.x0, y, "l")
         Book.HoverInked(r.label, P.meWho)
         local lx = R.x0 + Wpx(r.label) + 10
-        r.ink = i == 1 and side and Book.SideInk(side) or nil
+        r.ink = rows[i].foe and side and Book.SideInk(side) or nil
         local none = value == "none"
         local vw
         if none then

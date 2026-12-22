@@ -309,6 +309,9 @@ local NEW_IN = {
     "A grey tab says why it's grey.",
     "## Replays",
     "Battleground replays: a calmer camera, with every base in view.",
+    "## Campaigns",
+    "Days with a dungeon, raid, match, level or quest stay in view.",
+    "They're named for what you did, and their totals lead with it.",
   } },
 }
 

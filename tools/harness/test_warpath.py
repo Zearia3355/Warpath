@@ -7914,6 +7914,37 @@ class Ledger(unittest.TestCase):
         self.assertTrue(self.last_mark("pvp"))
         self.assertIsNone(self.last_mark("how"))
 
+    def stranger(self, attackable):
+        """A player's nameplate beside you in a fight, their name hidden."""
+        self.wow.run("""
+            local SECRET = {}
+            issecretvalue = function(v) return v == SECRET end
+            local function on(name, f) local was = _G[name] _G[name] = function(u, ...) if u == "nameplate1" then return f() end return was(u, ...) end end
+            on("UnitExists", function() return true end) on("UnitIsPlayer", function() return true end)
+            on("UnitFullName", function() return SECRET, SECRET end) on("UnitName", function() return SECRET end)
+            local was = UnitCanAttack
+            UnitCanAttack = function(a, u) if u == "nameplate1" then return %s end return was(a, u) end
+            C_NamePlate = { GetNamePlates = function() return { { namePlateUnitToken = "nameplate1" } } end }
+        """ % attackable)
+        self.wow.H.combat = True
+        self.wow.fire("PLAYER_REGEN_DISABLED")
+        self.wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+        self.wow.advance(2)
+        self.die()
+
+    def test_a_nameless_friend_beside_you_is_no_pvp_death(self):
+        self.stranger("false")
+        self.assertFalse(self.last_mark("pvp"))
+
+    def test_a_nameless_enemy_beside_you_still_is(self):
+        self.stranger("true")
+        self.assertTrue(self.last_mark("pvp"))
+
+    def test_a_stranger_the_game_says_nothing_about_still_counts(self):
+        self.wow.run("UnitFactionGroup = nil")
+        self.stranger("nil")
+        self.assertTrue(self.last_mark("pvp"))
+
     # -- the kill message ------------------------------------------------------
     def kill_sent(self):
         self.wow.run("ns.cfg.share = true")

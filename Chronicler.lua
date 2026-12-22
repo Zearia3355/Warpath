@@ -457,7 +457,7 @@ local function Reckoning(w, ev, out)
         out[#out + 1] = { Pick(w, 30, {
             "When it was over, " .. Word(k) .. " of the " .. foe .. " had fallen, at a cost of " .. Word(d) .. (d == 1 and " death." or " deaths."),
             CapS(Word(k)) .. " slain, " .. Times(d) .. " fallen: so the day was reckoned." }) }
-    else
+    elseif not w.done then      -- a day in a raid is no day without a blade drawn
         out[#out + 1] = { Pick(w, 30, { "No blood was spilled.", "Not a blade was drawn in anger." }) }
     end
     local best = c.best or 0
@@ -468,6 +468,64 @@ local function Reckoning(w, ev, out)
             out[#out + 1] = { "The streak of " .. Word(best) .. " was never broken." }
         end
     end
+end
+
+-- What a campaign with little or no PvP was about (3.10.6): its raids and
+-- dungeons, its battlegrounds, a level, its quests. nil when it held none of
+-- them, or had enough fights (3 or more) to be named for those. A campaign
+-- with a Done is never "quiet": the book shows it, titled by what was done.
+--   title = one or two lines; tag = "a raid"; tally = "1 raid, 2 dungeon runs"
+function Chronicler.Done(c)
+    if (c.kills or 0) + (c.deaths or 0) > 2 then return nil end
+    local Page = ns.ChronCampaigns
+    local pve = type(c.pve) == "table" and c.pve or {}
+    local runs, raids, bgs, lvl = {}, {}, {}, nil
+    for _, d in ipairs(Page and Page.Deeds and Page.Deeds(c) or {}) do
+        if d.k == "run" then local l = d.raid and raids or runs l[#l + 1] = d
+        elseif d.k == "bg" then bgs[#bgs + 1] = d
+        elseif d.k == "lvl" then lvl = d end
+    end
+    local nr, quests = #runs, pve.quests or 0
+    if Page and Page.Runs then nr = Page.Runs(c) end     -- runs the list can't show any more
+    if nr + #raids + #bgs + quests == 0 and not lvl then return nil end
+
+    local names, seen = {}, {}
+    for _, l in ipairs({ raids, runs, bgs }) do
+        for _, d in ipairs(l) do
+            if not seen[d.n] then seen[d.n] = true names[#names + 1] = d.n end
+        end
+    end
+    local title, tag
+    if #names > 0 then
+        title = { names[1], #names == 2 and ("and " .. names[2]) or #names > 2 and ("and " .. Word(#names - 1) .. " more") or nil }
+    elseif nr > 0 then
+        title = { nr == 1 and "A Dungeon Run" or (CapS(Word(nr)) .. " Dungeon Runs") }
+    elseif lvl then
+        title = { "The Road", "to " .. lvl.n }
+    else
+        title = { quests == 1 and "A Quest" or (CapS(Word(quests)) .. " Quests") }
+        -- where most of them were turned in
+        local count, top = {}, nil
+        for _, d in ipairs(Page and Page.Own and Page.Own(c) and ns.Deeds and ns.Deeds.Between
+            and ns.Deeds.Between(c.start or 0, c.stop or time()) or {}) do
+            if d.k == "quest" and d.z then
+                count[d.z] = (count[d.z] or 0) + 1
+                if not top or count[d.z] > count[top] then top = d.z end
+            end
+        end
+        if top then title[2] = (ON[top] or "in ") .. ZoneName(top) end
+    end
+    tag = #raids > 0 and "a raid" or nr > 0 and (nr == 1 and "a dungeon run" or "dungeon runs")
+        or #bgs > 0 and (#bgs == 1 and "a battleground" or "battlegrounds") or lvl and "a level gained" or "questing"
+
+    local bits = {}
+    local function Bit(n, one, many) if n > 0 then bits[#bits + 1] = n .. " " .. (n == 1 and one or many) end end
+    Bit(#raids, "raid", "raids")
+    Bit(nr, "dungeon run", "dungeon runs")
+    Bit(#bgs, "battleground", "battlegrounds")
+    if #bits == 0 and lvl then bits[1] = lvl.n:lower() end
+    if #bits == 0 then Bit(quests, "quest", "quests") end
+    return { title = title, tag = tag, tally = table.concat(bits, ", "), quests = quests, named = #names > 0 or lvl ~= nil }
 end
 
 -- What else the night held (3.9.0, Deeds.lua): dungeon runs, a match,
@@ -488,10 +546,10 @@ local function Pve(w, out)
         for _, r in ipairs(runs) do
             if not seen[r.n] then names[#names + 1] = r.n seen[r.n] = true end
         end
-        local s = ((w.c.kills or 0) + (w.c.deaths or 0) > 0 and "Between fights, " or "Between patrols, ")
+        local s = ((w.c.kills or 0) + (w.c.deaths or 0) > 0 and "Between fights, " or "")
             .. me .. " went down into " .. Plain(Flatten(Join(names)))
         local boss = runs[#runs].boss
-        if boss then s = s .. ", saw " .. boss .. " fall" end
+        if boss then s = s .. (gear and ", saw " or ", and saw ") .. boss .. " fall" end
         if gear then s = s .. (boss and "," or "") .. " and came out " .. (WEAPON[gear.slot] and "with a new weapon" or "in new armour") end
         out[#out + 1] = { s .. "." }
     end
@@ -501,6 +559,11 @@ local function Pve(w, out)
             or ("A match in " .. b.n .. " was left before the end.") }
     end
     if lvl then out[#out + 1] = { "Along the way came " .. lvl.n:lower() .. "." } end
+    -- quests get their sentence only when they were the whole of it
+    if w.done and not w.done.named and w.done.quests > 0 then
+        local q = w.done.quests
+        out[#out + 1] = { CapS(Word(q)) .. (q == 1 and " quest was" or " quests were") .. " turned in." }
+    end
 end
 
 -- The page's words for campaign c, written about the character me (a name in
@@ -510,6 +573,7 @@ end
 --             scale = "skirmish", tag = "a skirmish" }
 --   title = { "From Searing Gorge", "to Dustwallow Marsh" } (one or two lines)
 --   scale = "patrol" | "clash" | "skirmish" | "battle" | "war"; quiet = patrol or clash
+--     with nothing else done; done = Chronicler.Done(c), whose title and tag the page then wears
 --   runs  = { { text = "Lethality set out ... the rogue " },
 --             { text = "Bluey", name = "Bluey Vitruvius", key = "Bluey-Vitruvius",
 --               class = "ROGUE", level = 57, race, guild, slain = 1, slew = 0 }, ... }
@@ -525,6 +589,7 @@ function Chronicler.Write(c, me, foe)
     end
 
     local w = Writer(c, me, foe)
+    w.done = Chronicler.Done(c)
     local ev = Events(c)
     local scale = Scale((c.kills or 0) + (c.deaths or 0))
     local sentences = {}
@@ -544,9 +609,9 @@ function Chronicler.Write(c, me, foe)
     local weekday, month = ns.DayName(t.wday), ns.MonthName(t.month)
     return {
         date = { weekday = weekday, month = month, day = t.day, text = weekday .. ", " .. month .. " " .. t.day,
-            scale = scale, tag = "a " .. scale },
-        title = Title(ev, scale),
-        scale = scale, quiet = scale == "patrol" or scale == "clash",
+            scale = scale, tag = w.done and w.done.tag or ("a " .. scale) },
+        title = w.done and w.done.title or Title(ev, scale),
+        scale = scale, quiet = (scale == "patrol" or scale == "clash") and not w.done, done = w.done,
         runs = runs, text = Plain(runs),
     }
 end
