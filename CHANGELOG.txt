@@ -82,6 +82,8 @@ The dungeons and raids journal
   run stays in it; before, only the last ten of a dungeon were kept.
 - A dungeon's page shows its last six runs boss by boss, and its feats
   in one row. Its tabs are now runs, bosses, loot and party.
+- The run times graph is at the top of the Runs tab. It goes back up to
+  36 runs, and clicking one opens it.
 - Hover a boss, or an item, wherever loot is listed: what dropped, who
   won it, and what everyone rolled.
 - A list with more than fits has a red bar at its right edge. Turn the

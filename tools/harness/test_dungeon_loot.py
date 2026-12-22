@@ -85,6 +85,25 @@ class DungeonRollsFit(unittest.TestCase):
         self.assertTrue(self.find("Hat 9"), "the wheel brings the rest up")
         self.assertTrue(self.find("Crown"), "and moves no other list")
 
+    def test_the_run_times_are_a_graph_whose_stems_open_their_run(self):
+        """Joe 2026-12-22: "we lost run vs time graph?" A stem a run, and a click on one opens it below."""
+        self.w.run("""
+            local d = ns.gdb.dgChars[ns.myFull or ns.myName].dg[289]
+            local t = d.log[1].t
+            d.runs, d.log = 60, {}
+            for i = 1, 10 do d.log[i] = { t = t - (10 - i) * 86400, len = 2000 + i * 60, clk = 2, bosses = {}, party = {} } end
+            d.hist = {}
+            for i = 1, 50 do d.hist[i] = ("%d,%d,2,8,0,100"):format(t - (60 - i) * 86400, 1500 + i * 30) end
+            for i = 1, 10 do d.hist[50 + i] = ("%d,%d,2,0,0,"):format(d.log[i].t, d.log[i].len) end
+            ns.ChronDungeons.Topic('runs') ns.Chron.Render()
+            M = ns.ChronDungeons.Frames().rp.pool.mark""")
+        self.assertTrue(self.find("average"))
+        self.assertEqual(self.w.eval("M.n"), 36, "as many as fit, the latest")
+        self.assertEqual(self.w.eval("(M[1].cx > M[2].cx) and M[36].cx >= 712 and M[1].cx <= 980"), True, "newest on the right, inside the page")
+        self.w.run("M[3].click()")
+        self.assertEqual(self.w.eval("ns.ChronDungeons.state.run == ns.gdb.dgChars[ns.myFull or ns.myName].dg[289].log[8].t"), True)
+        self.assertFalse(self.w.eval("M[3].click"), "the open run has nothing to open")
+
 
 # The client's GameTooltip as far as these tips need it: hiding it drops its
 # owner; with no owner, lines and Show do nothing; SetHyperlink fills it from
