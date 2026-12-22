@@ -73,6 +73,15 @@ end
 -- A zone's counters from Deeds (nil before any).
 function Atlas.Stat(id) return db and db.zstat and db.zstat[id] end
 
+-- Dungeon runs from a land: those of the dungeons with a door in it. The
+-- land's own counter misses runs put back or brought in later, but knows the
+-- dungeons whose door we don't.
+function Atlas.Runs(id)
+    local st, n = Atlas.Stat(id), 0
+    for _, d in ipairs(Atlas.Doors()) do if d.zone == id then n = n + d.runs end end
+    return math.max(n, st and st.runs or 0)
+end
+
 -- The days seen in a land from what is saved: its lingering visits (kept 24
 -- hours), its deeds, and the start of each campaign that went through it.
 -- Returns the set ({ [yyyymmdd] = true }), its size and the latest day.

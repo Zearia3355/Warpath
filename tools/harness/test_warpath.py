@@ -10007,6 +10007,19 @@ class LedgerTravels(unittest.TestCase):
         tip = self.tip("ns.ChronLedger.TRAVELS.P.huntHot")
         self.assertEqual(tip[0], "Hunted here while levelling")
 
+    def test_a_lands_dungeon_runs_are_never_fewer_than_its_dungeons_say(self):
+        w = self.wow
+        runs = lambda: w.eval("ns.Atlas.Runs(1413)")
+        self.assertEqual(runs(), 20)
+        w.run("WarpathDB.zstat[1413].runs = 1")     # runs put back later never reached the counter
+        self.assertEqual(runs(), 20)                 # 14 + 6
+        w.run("WarpathDB.zstat[1413].runs = 25")    # and it knows doors we don't
+        self.assertEqual(runs(), 25)
+        w.run("WarpathDB.zstat[1413] = nil ns.ChronLedger.Invalidate() ns.ChronLedger.TRAVELS.state.land = 1413 ns.Chron.Render()")
+        self.assertEqual(runs(), 20)
+        self.assertEqual(w.eval("ns.Atlas.Runs(1452)"), 0)
+        self.assertIsNone(w.H.errors)
+
     def test_a_land_its_campaign_counted_never_says_none_yet(self):
         # test13 T2: Hillsbrad read "none yet" for creatures and gold while
         # its campaign counted 16 creatures and 15s 75c
@@ -14394,16 +14407,16 @@ class BookMotion(unittest.TestCase):
         self.wow.run("ns.ChronLedger.Turn(0)")
         C = "ns.ChronLedger.CONTENTS.P.cards[2]"
         rest = self.wow.eval(f"{C}.card.rect[1]")
-        self.wow.run(f"{C}:Hover(true)")
-        self.step(0.04)
+        self.wow.run(f"local h = {C}.hot h:GetScript('OnEnter')(h)")
+        self.step(0.02)
         mid = self.wow.eval(f"{C}.card.rect[1]")
         self.step(0.1)
         up = self.wow.eval(f"{C}.card.rect[1]")
         self.assertLess(up, rest, "the lifted card is bigger")
-        self.assertTrue(up < mid < rest, f"halfway at 40 ms: {up} < {mid} < {rest}")
+        self.assertTrue(up < mid < rest, f"on its way at 20 ms: {up} < {mid} < {rest}")
         self.assertAlmostEqual(self.wow.eval(f"{C}.card.fit[1]:GetAlpha()"), 1)
-        self.wow.run(f"{C}:Hover(false)")
-        self.step(0.1)
+        self.wow.run(f"local h = {C}.hot h:GetScript('OnLeave')(h)")
+        self.step(0.12)
         self.assertEqual(self.wow.eval(f"{C}.card.rect[1]"), rest)
 
     def test_3_10_moves_and_offers_the_setting(self):
@@ -14415,8 +14428,10 @@ class BookMotion(unittest.TestCase):
         self.wow.run("ns.cfg.animate = false")
         self.wow.run("ns.ChronLedger.Turn(1)")
         C = "ns.ChronLedger.CONTENTS.P.cards[2]"
-        self.wow.run(f"ns.ChronLedger.Turn(0) {C}:Hover(true)")
+        rest = self.wow.eval(f"(function() ns.ChronLedger.Turn(0) return {C}.card.rect[1] end)()")
+        self.wow.run(f"local h = {C}.hot h:GetScript('OnEnter')(h)")
         self.assertEqual(self.wow.eval("ns.Book.Motion.Count()"), 0, "the lift is at once")
+        self.assertAlmostEqual(rest - self.wow.eval(f"{C}.card.rect[1]"), 4, places=3, msg="and whole")
 
     def test_closing_mid_fade_ends_everything_and_reopening_fades_in(self):
         self.wow.run("ns.Chron.book:Hide()")
