@@ -78,6 +78,14 @@ local function BuildWheel(L)
     for h = 0, 23 do
         P.wedges[h] = { tex = {}, hot = LG.Hot(L, function(self) LG.HourTip(self.h, self.n, nil, P.hourTotal, P.busiest) end) }
         P.wedges[h].hot.h = h
+        local wd = P.wedges[h]
+        -- the hour washed from the hub to the rim, as a chart's bar is
+        Book.Hover.Row(wd.hot, { click = false, lay = function(t)
+            local a, r0 = 2 * math.pi * h / 24, w.r * w.inner + 1
+            local ax, ay = Pt(r0, a)
+            local bx, by = Pt(w.r - 1, a)
+            LG.Line(t, ax, ay, bx, by, 2 * (r0 + w.r) / 2 * math.sin(math.pi / 24), L)
+        end })
     end
     Book.Diamond(L, w.cx, w.cy, 4, RUBRIC, { 60, 10, 4 }, "OVERLAY")
 end
@@ -321,6 +329,7 @@ local function BuildRight(R)
         LG.Tip("Open this campaign")
         LG.Tip(LG.Day(self.start), 0.8, 0.8, 0.8)
     end, function(self) LG.OpenCampaign(self.start) end)
+    Book.Hover.Words(P.openHot, nil, { name = function() return RUBRIC end })
     P.figs, P.caps, P.divs = {}, {}, {}
     for i = 1, 3 do
         P.figs[i] = LG.Num(R, G.panel.figPx, INK)

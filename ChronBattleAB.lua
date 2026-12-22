@@ -251,6 +251,8 @@ local function BuildRight(R)
             if not e then return false end
             BG.LaurelTip(e)
         end)
+        local hot = P.medalHot[i]
+        Book.Hover.Mark(hot, R, { at = function() return hot.cx, hot.cy, hot.r end })
     end
     P.shelfNone = Str(R, "gari", 14, FADED)
     P.allLaurels = BG.Link(R)
@@ -410,7 +412,7 @@ local function LayShelf()
             Book.Color(nm, e.reach and Book.FADED2 or INK)
             Put(nm, cx, s.y + 60, "m")
             nm:Show()
-            hot.e = e
+            hot.e, hot.cx, hot.cy, hot.r = e, cx, cy, r + 4
             Book.Box(hot, cx - 40, cy - r - 4, cx + 40, s.y + 64)
             hot:Show()
         else
@@ -480,6 +482,7 @@ local function Row(i)
         BG.state.pickWho = P.chosen and P.chosen.who or nil
         ns.Chron.Render()
     end)
+    Book.Hover.Row(f, { on = function() return f.m ~= P.chosen end })
     r = { frame = f, band = Book.Solid(f, "BACKGROUND", BG.BAND, BG.BANDA), pick = Book.Solid(f, "BACKGROUND", BG.PICK, BG.PICKA, 1),
         edge = Book.Solid(f, "BORDER", RUBRIC, 0.8), rule = Book.Solid(f, "BORDER", BG.LINE, BG.LINEA),
         date = Str(f, "friz", 13, INK), res = Str(f, "friz", 13, INK), resB = Book.Bold(Str(f, "friz", 13, RUBRIC)),
@@ -605,6 +608,7 @@ local function LayMatches(matches)
         local on = m == P.chosen
         r.pick:SetShown(on)
         r.edge:SetShown(on)
+        Book.Hover.Refresh(r.frame)
     end
     P.none:SetShown(#matches == 0)
     if #matches == 0 then
@@ -871,18 +875,9 @@ local function Engraved(R)
         Book.Sound("view")
         ns.Chron.Render()
     end)
-    c.hot:HookScript("OnEnter", function(self) c:Chip(true) Book.Sound("hover", self) end)
-    c.hot:HookScript("OnLeave", function() c:Chip(false) end)
-    -- the chip at rest or lifted (2 px, the kit's lit edge), the glyph with it
-    function c:Chip(lift)
-        local r = self.chipAt
-        if not r then return end
-        local d = lift and 2 or 0
-        self.chip:Set(r[1], r[2] - d, r[3], r[4] - d, lift)
-        local gx, gy = math.floor((r[1] + r[3]) / 2) - 6, math.floor((r[2] + r[4]) / 2) - 6 - d
-        Book.Box(self.glyph, gx, gy, gx + 12, gy + 12)
-        Tint(self.glyph, lift and RUBRIC or SEPIA, 1)
-    end
+    -- a card too small to grow 4: it grows 2, its glyph turning red with it
+    c.card = c.chip
+    Book.Hover.Card(c.hot, c, { rim = R, grow = 2, also = function(k) Tint(c.glyph, Book.Hover.Mix(SEPIA, RUBRIC, k), 1) end })
     function c:Box(i, j)
         local k = (i - 1) * 3 + j
         self.boxes[k] = self.boxes[k] or Engr(R)
@@ -918,12 +913,15 @@ local function Engraved(R)
         -- CHIP.clear short of it; its glyph is the view a click turns to
         local cx1 = 986
         self.chipAt = { cx1 - CHIP.w, y - 6 - CHIP.h / 2, cx1, y - 6 + CHIP.h / 2 }
+        self.rect = self.chipAt
         self.sub:Set(title, 606, y, cx1 - CHIP.w - CHIP.clear)
         self.chip:SetShown(true) self.glyph:Show()
         self.glyph:SetTexCoord((line and 2 or 66) / 128, (line and 62 or 126) / 128, 2 / 64, 62 / 64)
         self.hot.key, self.hot.to = key, line and "bars" or "line"
-        Book.Box(self.hot, self.chipAt[1], self.chipAt[2] - 2, self.chipAt[3], self.chipAt[4]) self.hot:Show()
-        self:Chip(false)
+        Book.Box(self.hot, self.chipAt[1], self.chipAt[2], self.chipAt[3], self.chipAt[4]) self.hot:Show()
+        local gx, gy = math.floor((cx1 - CHIP.w + cx1) / 2) - 6, math.floor(y - 6) - 6
+        Book.Box(self.glyph, gx, gy, gx + 12, gy + 12)
+        Book.Hover.Refresh(self.hot)
         local y1 = y + 24 + h
         Book.Box(self.r1, x0, y1, 986, y1 + 1) Book.Box(self.r2, x0, y1 + 2, 986, y1 + 3)
         self.r1:Show() self.r2:Show()
@@ -2226,6 +2224,8 @@ local function BuildL(F)
         local c = { medal = BG.Medal(L), ring = L:CreateTexture(nil, "OVERLAY"), name = LG.Lines(L, 12, INK) }
         c.ring:SetTexture(Book.ART .. "medal-arc")
         c.hot = LG.Hot(L, nil, function(self) state.laurel = self.key ns.Chron.Render() end)
+        Book.Hover.Mark(c.hot, L, { sound = true, on = function() return not c.ring:IsShown() end,
+            at = function() return c.cx, c.cy, GL.r + 4 end })
         LP.cells[i] = c
     end
     -- the right page: the one picked
@@ -2241,6 +2241,7 @@ local function BuildL(F)
     LP.ms = {}
     for i = 1, 4 do
         local hot = LG.Hot(R, nil, function(self) if self.m then BG.OpenMatch(self.m) end end)
+        Book.Hover.Row(hot, { pad = 4 })
         LP.ms[i] = { hot = hot, day = Str(R, "friz", 13, INK), line = Str(R, "gari", 14, INK) }
     end
 end
@@ -2301,7 +2302,8 @@ local function RenderL(F)
                 local cr, cg, cb = Book.RGB(RUBRIC)
                 c.ring:SetVertexColor(cr, cg, cb, 0.95)
             end
-            c.hot.key = l.key
+            c.hot.key, c.cx, c.cy = l.key, cx, cy
+            Book.Hover.Refresh(c.hot)
             Book.Box(c.hot, cx - 39, cy - GL.r - 6, cx + 39, cy + GL.name + 18)
             c.hot:Show()
         end

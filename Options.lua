@@ -268,6 +268,9 @@ local NEW_IN = {
     "Collapse it to a strip: who holds each base, and the time left.",
     "The match clock starts at the gates, not two minutes before.",
     "Join late and it already knows who holds each base.",
+    "## This book",
+    "The mouse-over is quicker, smoother and the same on every page.",
+    "A red bar beside a line means you can click it.",
   } },
 }
 
@@ -532,10 +535,10 @@ local G = {
     -- the sections as raised cards, as the Ledger's contents, one line of
     -- description each (two were shortened to fit it: Claude's proposal)
     -- x 96-502: centred on the etched axis, 299 (style guide 6i, A1)
-    cards = { x0 = 96, x1 = 502, top = 194, bottom = 650, gap = 14,   -- 14: 8 (S4) clear of a hovered neighbour grown 3 a side
+    cards = { x0 = 96, x1 = 502, top = 194, bottom = 650, gap = 14,   -- clear of a hovered neighbour (Book.Hover grows it 4 a side)
         well = { inset = 10, w = 48, pad = 3 }, text = 12, go = 18, room = 12,
         namePx = 16, titleShadow = { 160, 120, 70 }, descPx = 14, lh = 16, one = { -5, 13 }, two = { 21, 39 },
-        grow = 3, rim = 2, gilt = { 176, 120, 24 }, pick = 0.12 },
+        pick = 0.12 },
     -- each card's printed art (Book.ARTS.emblem, or a continent's uiMapID)
     art = { news = "st_whatsnew", alerts = "st_alerts", map = "st_map", guild = "st_sharing", shots = "st_screenshots", zones = "st_zones", grudges = "st_grudges" },
     open = { x0 = 96, x1 = 502, top = 28, bottom = 32, a = 0.12, fade = 60 },
@@ -1233,8 +1236,8 @@ end
 -- the raised stock and the printed double rule; a well with the section's
 -- printed art; the name in bold Friz, the description in italic (one line,
 -- or two); a rubric ">" where it opens. The open section's card carries a
--- rubric wash and its name in rubric; a hovered card grows, lifts and is
--- edged in gilt (the contents' hover).
+-- rubric wash and its name in rubric; a hovered card is Book.Hover.Card. Too
+-- short for the printed double rule (Book.Frame needs 80 px).
 local LayRow
 local function Fit(aw, ah, x0, y0, x1, y1)
     local k = math.min((x1 - x0) / aw, (y1 - y0) / ah)
@@ -1250,17 +1253,16 @@ local function SectionRow(L, i, sec)
     under:SetFrameLevel(math.max(0, L:GetFrameLevel() - 1))
     local art = CreateFrame("Frame", nil, L)
     art:SetAllPoints(L)
-    local row = { key = sec[1], go = sec.go, i = i, card = Book.Raised(under, "card"), print = Book.Frame(under), art = art,
+    local row = { key = sec[1], go = sec.go, i = i, card = Book.Raised(under, "card"), art = art,
         well = Book.Solid(L, "BORDER", FADED, 0.1), mod = Book.Tex(art, "ARTWORK", 1), add = Book.Tex(art, "ARTWORK", 2), gilt = Book.Tex(art, "ARTWORK", 3),
-        maps = {}, rim = {},
-        name = Book.Bold(Str(L, "friz", g.namePx, INK)), lit = Book.Bold(Str(L, "friz", g.namePx, RUBRIC)),
+        maps = {},
+        name = Book.Bold(Str(L, "friz", g.namePx, INK)),
         desc = NewLines(L, "gari", g.descPx, FADED, sec[3]), arrow = Book.Bold(Str(L, "friz", 16, RUBRIC)),
         open = Book.Solid(L, "BORDER", RUBRIC, g.pick) }
-    for k = 1, 4 do row.rim[k] = Book.Solid(L, "BORDER", g.gilt, 1, 7) row.rim[k]:Hide() end
     -- the title's weight from the client's own font shadow: one string, so it can't double
     -- (Joe 00:20Z Dec 18, after the faux bold went)
-    Book.Shadow(row.name, g.titleShadow) Book.Shadow(row.lit, g.titleShadow)
-    Set(row.name, sec[2]) Set(row.lit, sec[2]) Set(row.arrow, ">")
+    Book.Shadow(row.name, g.titleShadow)
+    Set(row.name, sec[2]) Set(row.arrow, ">")
     row.button = CreateFrame("Button", nil, L)
     row.button:SetScript("OnClick", function()
         if row.go then
@@ -1271,8 +1273,14 @@ local function SectionRow(L, i, sec)
             P.Render()
         end
     end)
-    row.button:SetScript("OnEnter", function() row.hot = true LayRow(row) Book.Sound("hover", row) end)
-    row.button:SetScript("OnLeave", function() row.hot = nil LayRow(row) end)
+    -- the open section doesn't answer: its name stays red, its keyline lit
+    Book.Hover.Card(row.button, row, { rim = L, name = row.name, on = function() return row.key ~= P.section end,
+        ink = function() return row.key == P.section and RUBRIC or INK end,
+        also = function(k)
+            local a = row.key == P.section and 1 or k
+            row.gilt:SetShown(row.plaque and a > 0 or false)
+            row.gilt:SetAlpha(a)
+        end })
     return row
 end
 
@@ -1305,12 +1313,10 @@ local function CardArt(row, x0, y0, x1, y1)
         end
         if E.plaque then
             row.well:Hide()
-            if row.key == P.section or row.hot then
-                Book.Sub(row.gilt, GILT)
-                row.gilt:SetBlendMode("BLEND")
-                Book.Box(row.gilt, a0, b0, a1, b1)
-                row.gilt:Show()
-            end
+            row.plaque = true
+            Book.Sub(row.gilt, GILT)
+            row.gilt:SetBlendMode("BLEND")
+            Book.Box(row.gilt, a0, b0, a1, b1)
         end
     elseif a then
         local function Get(i, blend)
@@ -1334,18 +1340,8 @@ function LayRow(row)
     local h = math.floor((g.bottom - g.top - g.gap * (#SECTIONS - 1)) / #SECTIONS)
     local x0, y0 = g.x0, g.top + (row.i - 1) * (h + g.gap)
     local x1, y1 = g.x1, y0 + h
-    local on, hot = row.key == P.section, row.hot and row.key ~= P.section
-    local k = hot and g.grow or 0
-    local c0, d0, c1, d1 = x0 - k, y0 - k, x1 + k, y1 + k
-    row.card:Set(c0, d0, c1, d1, hot)
-    -- the printed double rule needs 80 px (Book.Frame's least height): these
-    -- cards are shorter, so they go without it, as the BGs tab's cards do
-    if Book.RAISED.frame and d1 - d0 >= 80 then row.print:Set(c0, d0, c1, d1) else row.print:SetShown(false) end
-    Book.Box(row.rim[1], c0, d0, c1, d0 + g.rim)
-    Book.Box(row.rim[2], c0, d1 - g.rim, c1, d1)
-    Book.Box(row.rim[3], c0, d0, c0 + g.rim, d1)
-    Book.Box(row.rim[4], c1 - g.rim, d0, c1, d1)
-    for i = 1, 4 do row.rim[i]:SetShown(hot) end
+    local on = row.key == P.section
+    row.rect = { x0, y0, x1, y1 }
     Book.Box(row.open, x0 + 4, y0 + 4, x1 - 4, y1 - 4)
     row.open:SetShown(on)
     local w = g.well
@@ -1356,16 +1352,13 @@ function LayRow(row)
     local room = x1 - g.go - g.room - tx
     local lines = #Wrap("gari", g.descPx, row.desc.text, room)
     local at = lines > 1 and { y0 + g.two[1], y0 + g.two[2] } or { (y0 + y1) / 2 + g.one[1], (y0 + y1) / 2 + g.one[2] }
-    local lit = on or hot
-    Put(row.name, tx, at[1], "l") Put(row.lit, tx, at[1], "l")
-    row.name:SetShown(not lit)
-    row.lit:SetShown(lit)
+    Put(row.name, tx, at[1], "l")
     row.desc:Lay(tx, at[2], room, g.lh)
     local opens = true   -- the chosen card keeps its ">" too, so the column holds (art director)
     Put(row.arrow, x1 - g.go, (y0 + y1) / 2 + 6, "r")
     row.arrow:SetShown(opens)
     Book.Box(row.button, x0, y0, x1, y1)
-    row.rect = { x0, y0, x1, y1 }
+    Book.Hover.Refresh(row.button)
 end
 
 -- Restore defaults: the footer row's button on the left page (Book.Footer),

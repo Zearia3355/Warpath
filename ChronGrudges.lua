@@ -657,6 +657,7 @@ local function BuildNote(E)
     local hit = CreateFrame("Button", nil, E)
     Book.Box(hit, n.x0 - 4, n.y - 20, n.x1, n.y + n.lh + n.rule + 2)
     P.noteHit = hit
+    Book.Hover.Row(hit, { on = function() return P.item ~= nil and not view.preview end })
     local box = CreateFrame("EditBox", nil, E)
     Book.Box(box, n.text, n.y - 18, n.x1, n.y + n.rule + 2)
     box:SetAutoFocus(false)
@@ -753,6 +754,7 @@ local function BuildEntry(R)
     P.seenHit = CreateFrame("Button", nil, E)
     P.seenHit:SetScript("OnEnter", function(self) if not view.preview then Tip(self, P.item, true) end end)
     P.seenHit:SetScript("OnLeave", GameTooltip_Hide)
+    Book.Hover.Row(P.seenHit, { click = false, pad = 6 })
     BuildNote(E)
 
     -- a typed name's side is a guess until you meet them: yours to correct
@@ -1155,7 +1157,7 @@ local function LayAccount(r)
         o.dots:End()
         end
     end
-    Book.Box(P.seenHit, a.x1 - Wpx(P.acct[4].value), y - 18, a.x1, y + 5)
+    Book.Box(P.seenHit, a.x0, y - 18, a.x1, y + 5)
 end
 
 -- A banner's name in at most two lines, never smaller: whole if it fits, else the name over its realm
@@ -1459,6 +1461,7 @@ local function LogLine(i)
             local item = l.e and l.e.item
             for k, it in ipairs(view.grudges) do if it == item then Choose(k, true) return end end
         end)
+        Book.Hover.Words(hit, nil, { name = function() local it = l.e and l.e.item return it and Book.ClassInk(it.r.class) end })
         l.hit = hit
         return l
     end)

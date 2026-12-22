@@ -578,9 +578,11 @@ LayStrip = function(y)
                 GameTooltip:Show()
             end)
             hot:SetScript("OnLeave", GameTooltip_Hide)
+            Book.Hover.Mark(hot, P.strip, { at = function() return hot.cx, hot.cy, 14 end })
             P.stripHot[n] = hot
         end
         hot.name, hot.gloss, hot.cx = name, GLOSS[kind], cx
+        hot.cy = cy
         Book.Box(hot, cx - g.pitch / 2, cy - 13, cx + g.pitch / 2, cy + 13, T)
         hot:Show()
         x = x + g.pitch

@@ -328,6 +328,7 @@ local function BuildWho(R)
         f.caps = Book.Caps(f, "morph", 16, RUBRIC, { ratio = 0.76, track = 0.6, shadow = Book.SHADOW })
         f.rule = Book.Solid(f, "ARTWORK", FADED, 0.3)
         f.title, f.index = title, i
+        Book.Hover.Row(f)
         f:SetScript("OnClick", function(self)
             state.whoFolded = state.whoFolded or {}
             state.whoFolded[self.index] = not state.whoFolded[self.index] or nil

@@ -94,6 +94,53 @@ class Hover(unittest.TestCase):
         finally:
             self.w.run("ns.cfg.animate = true")
 
+    def test_a_row_only_ticks_and_shows_its_bar_when_a_click_does_something(self):
+        w = self.w
+        w.run("""__f = CreateFrame('Button', nil, WarpathChronicle) __f:SetSize(100, 20) __f:Show() __on = false
+            ns.Book.Hover.Row(__f, { click = function() return __on end })
+            __n = 0 __was = ns.Book.Sound ns.Book.Sound = function() __n = __n + 1 end""")
+        try:
+            for on in (False, True):
+                w.run(f"__on = {str(on).lower()} __n = 0 __f:GetScript('OnEnter')(__f)")
+                self.assertTrue(w.eval("__f.hoverWash:IsShown()"))
+                self.assertEqual(w.eval("__f.hoverBar:IsShown()"), on)
+                self.assertEqual(w.eval("__n"), 1 if on else 0)
+                w.run("ns.Book.Hover.Rest(__f)")
+        finally:
+            w.run("ns.Book.Sound = __was __f:Hide()")
+
+    def test_everything_in_the_book_that_takes_the_mouse_is_one_of_the_four(self):
+        """A new page's own hover, or a target with a tooltip and no answer, fails here (visual-language.md, 8a).
+        The game's red buttons, the tabs (they carry their art) and the ribbon keep their own."""
+        w = self.w
+        pages = [f"ns.Chron.Go('ledger') ns.ChronLedger.Turn({i})" for i in range(8)]
+        pages += [f"ns.Chron.Go('{t}')" for t in ("battlegrounds", "dungeons", "campaigns", "grudges", "warpath")]
+        pages += [f"ns.Chron.Go('battlegrounds') ns.ChronBattle.Open('{k}')" for k in ("AB", "ABT", "ABL")]
+        pages += ["ns.Chron.Go('dungeons') local t = ns.Chron.book.dg.tiles[1] t.hot:GetScript('OnClick')(t.hot)", "ns.ShowSetup()"]
+        for page in pages:
+            w.run(page)
+            got = w.eval("""(function() local out, any = {}, 0
+                local lands = ns.ChronLedger.LANDS.P
+                for _, f in ipairs(__H.frames) do
+                    if f:IsVisible() and f:GetScript('OnEnter') then
+                        local p = f while p and p ~= WarpathChronicle do p = p:GetParent() end
+                        if p then
+                            any = any + 1
+                            local own = f.__template or f.art or f == WarpathChronicle.ribbons.button
+                                or lands and lands.pmap and f == lands.pmap.hot
+                            if not own and not ns.Book.Hover.Kind(f) then
+                                out[#out + 1] = ('%dx%d at %d,%d'):format(f:GetWidth(), f:GetHeight(), f:GetLeft() or 0, f:GetTop() or 0)
+                            end
+                        end
+                    end
+                end
+                return any .. ':' .. table.concat(out, '; ') end)()""")
+            with self.subTest(page=page):
+                n, bare = got.split(":", 1)
+                self.assertGreater(int(n), 5)
+                self.assertEqual(bare, "")
+        w.run("ns.Chron.Go('ledger') ns.ChronLedger.Turn(0)")
+
 
 if __name__ == "__main__":
     unittest.main()

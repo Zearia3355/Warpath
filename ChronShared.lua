@@ -196,7 +196,6 @@ local function Row(i)
         local ch = S.sheet.child
         local o = { ch, G.win[1], G.win[2] }
         local r = CreateFrame("Button", nil, ch)
-        r.band = Book.Solid(r, "BACKGROUND", BG.BAND, 0.10)
         r.pick = Book.Solid(r, "BACKGROUND", BG.BAND, 0.18)
         r.chev = Book.Chevron(r, o[1], o[2], o[3])
         r.caps = Book.Caps(r, "morph", 16, RUBRIC, { ratio = 0.76, track = 0.6, shadow = SHADOW })
@@ -210,14 +209,13 @@ local function Row(i)
         r.right = Str(r, "gari", 15, FADED2)
         r.fig = Str(r, "garb", 14, INK)
         r:SetScript("OnClick", function(self) SH.Click(self.node) end)
-        r:SetScript("OnEnter", function(self) if self.node and self.node.kind ~= "top" and not self.node.picked then self.band:Show() Book.Sound("hover", self) end end)
-        r:SetScript("OnLeave", function(self) self.band:Hide() end)
+        Book.Hover.Row(r, { on = function() return r.node ~= nil and not r.node.picked end })
         return r
     end)
 end
 
 local function Hide(r)
-    r.band:Hide() r.pick:Hide() r.chev:SetShown(false) r.rule:Hide()
+    r.pick:Hide() r.chev:SetShown(false) r.rule:Hide()
     r.caps:Set("", 0, 0, "l") r.tile:Hide()
     for _, f in ipairs({ r.name, r.date, r.title, r.ally, r.right, r.fig }) do f:Hide() end
     r.new:Set("", 0, 0, "l")
@@ -300,7 +298,6 @@ local function LayRow(r, n, y)
     Hide(r)
     r.node = n
     Book.Box(r, G.win[1], y - 19, G.win[3], y + 7, ch, ox, oy)
-    Book.Box(r.band, x0 - 6, y - 19, x1 + 4, y + 7, ch, ox, oy)
     if n.kind == "top" then
         r.chev:Set(n.open, x0, y)
         r.chev:SetShown(true)
@@ -343,6 +340,7 @@ local function LayRow(r, n, y)
             if n.new then r.new:Set("NEW", x1 - Wpx(r.fig) - 8, y - 1, "r", ch, ox, oy) end
         end
     end
+    Book.Hover.Refresh(r)
     r:Show()
 end
 

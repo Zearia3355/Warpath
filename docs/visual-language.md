@@ -43,7 +43,7 @@ The Chronicle has a narrator: a scribe of the reader's side who knows them like 
 - One spread per campaign. Other tabs may have several spreads with page arrows.
 - Prose is third person, past tense. No prose on battleground pages.
 - A figure that matters goes on the page. A hover adds the detail behind it, never the headline.
-- **Motion in the book:** the cover opening, the book's fade-in and the card hover lift. No page turns or leaf riffles. The cover holds shut for 1 s, only on your own first open after an install or update.
+- **Motion in the book:** the cover opening, the book's fade-in and the mouse-over (8a). No page turns or leaf riffles. The cover holds shut for 1 s, only on your own first open after an install or update.
 - Flat navigation: one click, no hanging dropdowns for main actions.
 
 ## 3. Units and geometry
@@ -220,14 +220,28 @@ Every chart, map or strip sits on a `Book.Plate`, and the etching treats it as c
 
 | State | Look |
 |---|---|
-| Card hover | Grows 4 px a side with a deeper shadow and a 2 px gilt border, corner flourishes, the name in rubric. Flourishes never show at rest |
-| Row hover | A faint band |
+| Mouse-over | One of the four in 8a |
 | Chosen row | A stronger band; plus the red ribbon only where it fills the facing page |
 | Chosen item in a grid | A rubric ring and rubric name; on red seals the ring is gilt. Obvious at a glance |
 | Still to come | Printed frame, `BG.DIM` art, no ">", no click |
 | Empty | One faded italic sentence saying what will appear and when. Never "No data" |
 | Disabled control | The game's disabled art, grey label |
 | Tooltip | Only for what needs explaining, or the detail behind a figure |
+
+### 8a. The mouse-over
+Everything in the book that takes the mouse answers it in one of four ways, all from `Book.Hover` (`BookHover.lua`). Never write a page's own.
+
+| Kind | For | Look |
+|---|---|---|
+| **Card** | What opens a page | Grows 4 px a side with a deeper shadow, a 2 px gilt rim and corner flourishes, its name to rubric. A small chip grows 2. A land on the map: gilt wash and outline. Flourishes never show at rest |
+| **Row** | A line in a list or table, a fold, a chart's bar or hour | A 10% rubric wash. If a click does something, a 2 px rubric bar at its left too |
+| **Mark** | A seal, medal, laurel, roundel or map key | A thin rubric ring |
+| **Words** | Links and names | An ink link turns rubric; a rubric link or a name is underlined in its own ink |
+
+- **Timing** (Joe, 2026-12-21: "Snappiest 4px"): lit in 70 ms, already 55% lit on the first frame; gone in 110 ms. Every part of the look moves together, and it turns round from wherever it is.
+- The soft tick is only for what a click acts on.
+- What's already chosen, or can't be opened, doesn't answer.
+- The game's own red buttons, the tabs and the ribbon keep their own hover.
 
 ## 9. Consistency calls
 

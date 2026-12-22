@@ -660,6 +660,7 @@ end
 function BG.Link(parent)
     local e = { fs = Str(parent, "friz", 12, RUBRIC) }
     e.hot = LG.Hot(parent, nil, function(self) if self.to then BG.Open(self.to) end end)
+    Book.Hover.Words(e.hot, nil, { name = function() return RUBRIC end })
     function e:Set(text, to, x, y, align)
         Set(self.fs, text .. "  >")
         Put(self.fs, x, y, align or "r")
@@ -916,16 +917,19 @@ local function Build1(F)
         BG.QueueTip()
         GameTooltip:Show()
     end)
+    Book.Hover.Row(P1.qHot, { click = false })
     P1.bestCtx = {}
     for i = 1, 4 do
         P1.bests[i] = BG.Tile(RL)
         local hot = LG.Hot(RL, nil, function(self) if self.m then BG.OpenMatch(self.m) end end)
         hot:Hide()
         P1.bestCtx[i] = { fs = Str(RL, "friz", 11, FADED), who = Book.Bold(Str(RL, "friz", 11, INK)), hot = hot }
+        Book.Hover.Words(hot, P1.bestCtx[i].fs, { ink = function() return FADED end })
     end
     P1.lauRows = {}
     for i = 1, 2 do
         local hot = LG.Hot(RL, nil, function(self) if self.to then BG.Open(self.to) end end)
+        Book.Hover.Row(hot)
         P1.lauRows[i] = { name = Str(RL, "friz", 13, INK), count = Str(RL, "friz", 13, RUBRIC), hot = hot, medal = BG.Medal(RL) }
     end
     P1.bestCard = BG.Card(RL)
@@ -974,7 +978,6 @@ local function Card(i)
     local R = P1.artFrame
     local hot = LG.Hot(R, nil, function(self) if self.key then BG.Open(self.key) end end)
     hot:SetScript("OnEnter", function(self)
-        if self.key then Book.Color(self.c.name, RUBRIC) self.c.card:Lift(true) Book.Sound("hover", self) end
         -- a climb line the card had to shorten (Book.FitText): the whole climb here (art director)
         if self.climb and GameTooltip then
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -984,7 +987,6 @@ local function Card(i)
         end
     end)
     hot:SetScript("OnLeave", function(self)
-        if self.key then Book.Color(self.c.name, self.theme or INK) self.c.card:Lift(false) end
         if self.climb and GameTooltip then GameTooltip:Hide() end
     end)
     local under = CreateFrame("Frame", nil, R)
@@ -995,7 +997,7 @@ local function Card(i)
         soon = Str(R, "gari", 15, BG.DIM), rep = Str(R, "friz", 12, FADED), bar = BG.StandBar(R),
         go = Book.Bold(Str(R, "friz", 16, RUBRIC)), medal = BG.Medal(R), well = Book.Solid(R, "BORDER", FADED, 0.1), em = R:CreateTexture(nil, "ARTWORK", nil, 2) }
     c.em:SetTexture(Book.ART .. "fields")
-    hot.c = c
+    Book.Hover.Card(hot, c, { rim = R, name = c.name, ink = function() return c.ink end, on = function() return hot.key ~= nil end })
     P1.cards[i] = c
     return c
 end
@@ -1012,9 +1014,12 @@ local function LayCard(c, f, y0, ch, ti)
     -- faded (one cardstock, covering the etching: style guide 6i; art
     -- director, r7)
     c.frame:SetShown(false)
-    c.card:Set(g.x0, y0, g.x1, y1)
-    BG.Fade(c.card, not open)
     local dim = not open
+    c.rect = { g.x0, y0, g.x1, y1 }
+    c.ink = dim and FADED or BG.THEME[f.key] or INK
+    c.hot.key = open and f.key or nil
+    Book.Hover.Refresh(c.hot)
+    BG.Fade(c.card, dim)
     local t = f.key ~= "guild" and Stats.Total(f.key) or nil
     -- the well: the battleground's lore emblem (Art/book/fields.tga, stylist/bg-emblems), hand-tinted
     -- for a field you can open, its faint printed outline for one still to come
@@ -1037,13 +1042,9 @@ local function LayCard(c, f, y0, ch, ti)
     -- a page to come reads as printed, not as greyed out (Joe, test11: the
     -- light grey text "doesn't make sense"): its words in faded ink, its
     -- picture and frame faint
-    local theme = BG.THEME[f.key]
-    c.hot.theme = theme
-    Book.Color(c.name, dim and FADED or theme or INK)
     c.name:SetAlpha(dim and 0.7 or 1)
     Put(c.name, x, y0 + 26, "l")
     LG.Show(c.name, true)
-    c.hot.key = open and f.key or nil
     c.hot:EnableMouse(open and true or false)
     Book.Box(c.hot, g.x0, y0, g.x1, y1)
     c.hot:Show()

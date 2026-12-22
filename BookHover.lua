@@ -5,9 +5,11 @@ local Book = ns.Book
 -- The mouse-over (visual-language.md, section 8a). One component, so every
 -- page answers the mouse the same way. Four kinds, one timing:
 --   Card   goes somewhere: the card grows and lifts, gilt rim, fleurons
---   Row    a line in a list: a red wash; a red bar at its left if it's clicked
+--   Row    a line in a list, or a chart's bar: a red wash, silent; if it's
+--          clicked, a red bar at its left too
 --   Mark   a seal, medal or figure: a thin red ring
---   Words  a link turns red; a name in class ink is underlined in its own ink
+--   Words  a link in ink turns red; a red link, or a name in class ink, is
+--          underlined in its own ink
 --
 -- How it moves: one number a target, k, from 0 (rest) to 1 (lit), and every
 -- part of the look is drawn from k, so nothing arrives before anything else.
@@ -17,7 +19,7 @@ local Book = ns.Book
 ---------------------------------------------------------------------------
 
 local H = {
-    T = { on = 0.10, off = 0.16, kick = 0.35 },   -- seconds up, seconds down, lit at once
+    T = { on = 0.07, off = 0.11, kick = 0.55 },   -- seconds up, seconds down, lit at once (Joe, 2026-12-21: "Snappiest 4px")
     RIM = { 176, 120, 24 },                       -- the gilt round a lit card (the contents cards' own)
     GROW = 4,                                     -- a card's growth a side, render px
     BAND = 0.10, BAR = 2,                         -- a row's wash and its bar's width
@@ -42,20 +44,35 @@ local function Aim(s, to)
     M.Run(s, dur, function(p) Paint(s, p >= 1 and to or from + (to - from) * M.Out(p)) end)
 end
 
--- hot: the frame that takes the mouse. paint(k) draws the look. opt.on():
--- false where there is nothing to answer (a chosen row, an empty slot).
--- opt.sound: the book's soft tick (cards and rows that are clicked).
+-- Something lit by other means than its own mouse (a land's row and its
+-- shape on the map light together): H.Light(key, on). paint(k) draws the look.
+-- opt.on(): false where there is nothing to answer (a chosen row, an empty
+-- slot). opt.sound: the book's soft tick (cards and rows that are clicked).
+function H.Drive(key, paint, opt)
+    at[key] = { k = 0, to = 0, paint = paint, opt = opt or {} }
+    return at[key]
+end
+function H.Light(key, on, quiet)
+    local s = at[key]
+    if on and s.opt.on and not s.opt.on() then return end
+    local tick = s.opt.sound
+    if type(tick) == "function" then tick = tick() end
+    if on and tick and not quiet and s.to == 0 then Book.Sound("hover", s) end
+    Aim(s, on and 1 or 0)
+end
+
+-- hot: the frame that takes the mouse. Its scripts are set, not hooked, so a
+-- name on it can run them whole by GetScript (Book.HoverName's under).
 function H.Attach(hot, paint, opt)
-    opt = opt or {}
-    local s = { k = 0, to = 0, paint = paint, opt = opt }
-    at[hot] = s
-    hot:HookScript("OnEnter", function()
-        if opt.on and not opt.on() then return end
-        if opt.sound and s.to == 0 then Book.Sound("hover", s) end
-        Aim(s, 1)
-    end)
-    hot:HookScript("OnLeave", function() Aim(s, 0) end)
-    hot:HookScript("OnHide", function() H.Rest(hot) end)
+    local s = H.Drive(hot, paint, opt)
+    for ev, on in pairs({ OnEnter = true, OnLeave = false }) do
+        local was = hot:GetScript(ev)
+        hot:SetScript(ev, function(self, ...)
+            H.Light(hot, on)
+            if was then was(self, ...) end
+        end)
+    end
+    hot:HookScript("OnHide", function() if s.to ~= 0 or s.k ~= 0 then H.Rest(hot) end end)
     return s
 end
 
@@ -90,6 +107,7 @@ H.Mix = Mix
 
 -- c: { card = Book.Raised, print = Book.Frame or nil, rect = { x0, y0, x1, y1 } }
 -- (rect read each time). opt.name: a string that turns red; opt.ink(): its ink at rest.
+-- opt.grow: less for a chip (its rim thins with it). opt.also(k, g): what else is drawn on it.
 function H.Card(hot, c, opt)
     opt = opt or {}
     opt.kind = "card"
@@ -101,7 +119,8 @@ function H.Card(hot, c, opt)
     return H.Attach(hot, function(k)
         local r = c.rect
         if not r then return end
-        local g, w = H.GROW * k, 2
+        local grow = opt.grow or H.GROW
+        local g, w = grow * k, grow / 2
         local x0, y0, x1, y1 = r[1] - g, r[2] - g, r[3] + g, r[4] + g
         c.card:Pose(x0, y0, x1, y1, k)
         if c.print and Book.RAISED.frame then c.print:Set(x0, y0, x1, y1) end
@@ -111,25 +130,32 @@ function H.Card(hot, c, opt)
             Book.Box(rim[3], x0, y0 + w, x0 + w, y1 - w) Book.Box(rim[4], x1 - w, y0 + w, x1, y1 - w)
         end
         if opt.name then Book.Color(opt.name, Mix(opt.ink and opt.ink() or Book.INK, Book.RUBRIC, k)) end
+        if opt.also then opt.also(k, g) end
     end, opt)
 end
 
--- The wash fills the row's own frame. opt.click(): the row does something.
+-- The wash fills the row's own frame. opt.click(): the row does something
+-- (left out: always; false: never, it only has a tooltip).
 -- opt.inset: px of the frame's left end hidden behind its window's edge.
+-- opt.pad: px the wash runs past the words of a row printed on the bare page.
+-- opt.lay(wash): lays it itself (a wheel's hour).
 function H.Row(hot, opt)
     opt = opt or {}
     opt.kind = "row"
-    if opt.sound == nil then opt.sound = true end
+    if opt.sound == nil then opt.sound = opt.click == nil or opt.click end
     local wash = Book.Solid(hot, "BACKGROUND", Book.RUBRIC, 1, 3)
-    wash:SetAllPoints(hot)
+    local p = (opt.pad or 0) / 1.2
+    wash:SetPoint("TOPLEFT", hot, "TOPLEFT", -p, 0)
+    wash:SetPoint("BOTTOMRIGHT", hot, "BOTTOMRIGHT", p, 0)
     local bar = Book.Solid(hot, "BORDER", Book.RUBRIC, 1, 3)
-    local x = (opt.inset or 0) / 1.2
+    local x = (opt.inset or 0) / 1.2 - p
     bar:SetPoint("TOPLEFT", hot, "TOPLEFT", x, 0)
     bar:SetPoint("BOTTOMRIGHT", hot, "BOTTOMLEFT", x + H.BAR / 1.2, 0)
     wash:Hide() bar:Hide()
     hot.hoverWash, hot.hoverBar = wash, bar
     return H.Attach(hot, function(k)
-        local click = opt.click == nil or opt.click()
+        local click = opt.click == nil or opt.click and opt.click()
+        if opt.lay and k > 0 then opt.lay(wash) end
         wash:SetShown(k > 0) wash:SetAlpha(H.BAND * k)
         bar:SetShown(k > 0 and click and true or false) bar:SetAlpha(0.8 * k)
     end, opt)
@@ -144,12 +170,13 @@ function H.Mark(hot, parent, opt)
             local x, y, r = opt.at()
             if not x then return end
             ring = ring or ns.ChronLedger.Ring(parent, 36, "ARTWORK", 7)
-            if not ring.on then ring:Set(x, y, r, Book.RUBRIC, 1, 1.6) end
-            ring.on = true
+            if ring.x ~= x or ring.y ~= y or ring.r ~= r then
+                ring.x, ring.y, ring.r = x, y, r
+                ring:Set(x, y, r, Book.RUBRIC, 1, 1.6)
+            end
             for _, t in ipairs(ring.tex) do t:SetAlpha(0.85 * k) end
             ring:SetShown(true)
         elseif ring then
-            ring.on = nil
             ring:SetShown(false)
         end
     end, opt)
