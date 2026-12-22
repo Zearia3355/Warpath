@@ -10007,6 +10007,19 @@ class LedgerTravels(unittest.TestCase):
         tip = self.tip("ns.ChronLedger.TRAVELS.P.huntHot")
         self.assertEqual(tip[0], "Hunted here while levelling")
 
+    def test_a_lands_dungeon_runs_are_never_fewer_than_its_dungeons_say(self):
+        w = self.wow
+        runs = lambda: w.eval("ns.Atlas.Runs(1413)")
+        self.assertEqual(runs(), 20)
+        w.run("WarpathDB.zstat[1413].runs = 1")     # runs put back later never reached the counter
+        self.assertEqual(runs(), 20)                 # 14 + 6
+        w.run("WarpathDB.zstat[1413].runs = 25")    # and it knows doors we don't
+        self.assertEqual(runs(), 25)
+        w.run("WarpathDB.zstat[1413] = nil ns.ChronLedger.Invalidate() ns.ChronLedger.TRAVELS.state.land = 1413 ns.Chron.Render()")
+        self.assertEqual(runs(), 20)
+        self.assertEqual(w.eval("ns.Atlas.Runs(1452)"), 0)
+        self.assertIsNone(w.H.errors)
+
     def test_a_land_its_campaign_counted_never_says_none_yet(self):
         # test13 T2: Hillsbrad read "none yet" for creatures and gold while
         # its campaign counted 16 creatures and 15s 75c
