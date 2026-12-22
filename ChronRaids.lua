@@ -172,7 +172,7 @@ function DG.RaidCards(pen, rec)
     for _, o in ipairs(list) do o.look = Look(o) if o.look.slain > 0 then down = down + 1 end end
     pen:Title("The Raids", "bosses down in " .. down .. " of " .. #list, RCX)
     local pitch = math.min(53, math.floor(477 / #list))
-    local h = pitch - 7
+    local h = pitch - 8
     for i, o in ipairs(list) do
         local y0, v = 160 + (i - 1) * pitch, o.look
         local on, m, last = o.entered, y0 + h / 2, o.log[1]
@@ -187,11 +187,13 @@ function DG.RaidCards(pen, rec)
             return true
         end, function() DG.Open(o.id) end) }
         U.Emblem(pen, o, 602, m - 18, 36)
-        pen:Text("friz", 14, on and RUBRIC or FADED, o.name, 648, on and m - 3 or m + 5, "l", { a = on and 1 or 0.75 })
+        local w = pen:Text("friz", 14, on and RUBRIC or FADED, o.name, 648, on and m - 2 or m + 5, "l", { a = on and 1 or 0.75 })
         if on then
             pen:Pips(648, m + 4, v.slain, #v.bosses, math.min(14, 210 / math.max(1, #v.bosses)), 10)
-            pen:Text("garb", 16, INK, v.slain .. " of " .. #v.bosses, 966, m - 3, "r")
-            pen:Text("gari", 13, FADED, U.Plural(o.runs, "night") .. (last and (D .. U.Day(last.t)) or ""), 966, m + 14, "r")
+            pen:Text("garb", 16, INK, v.slain .. " of " .. #v.bosses, 966, m + 6, "r")
+            local n = U.Plural(o.runs, "night")
+            local long = last and n .. D .. U.Day(last.t) or n
+            pen:Text("gari", 14, FADED, 656 + w + Book.Measure("gari", 14, long) < 900 and long or n, 656 + w, m - 2)
         end
         pen:Go(982, m + 5, on or false)
     end
@@ -226,7 +228,7 @@ function DG.RaidRecord(pen, rec)
         return
     end
     U.Panel(pen, { { "Nights", n, INK }, { "Time inside", U.Dur(secs), U.TIME }, { "Per night", U.Dur(secs / n), U.TIME }, { "Epics dropped", ep, U.EPIC },
-        { "Bosses slain", b, BG.GOOD }, { "Wipes", w, U.Bad(w) }, { DG.state.who == "me" and "Your deaths" or "Deaths", dd, U.Bad(dd) }, { "Epics you won", ep and mine, U.EPIC } })
+        { "Bosses slain", b, BG.GOOD }, { "Wipes", w, U.Bad(w) }, { DG.state.who == "me" and "Your deaths" or "Deaths", dd, U.Bad(dd) }, { "Epics won", ep and mine, U.EPIC } })
     pen:Sheet(DG.G.sheet)
     local x0, x1 = 106, 492
     local who = DG.state.who
@@ -255,7 +257,7 @@ function DG.RaidRecord(pen, rec)
         if i % 2 == 1 then p:Band(102, 0, xr, 19) end
         local ink = Book.ClassInk(m.class) or INK
         local a = p:Text("friz", 13, ink, m.name:match("^[^%-]+"), 110, 14, "l", { room = 180, who = U.NameHover(m) })
-        p:Text("gari", 14, ink, (m.class or ""):lower(), 116 + a, 14)
+        p:Text("gari", 14, ink, (m.class or ""):lower(), 118 + a, 14)
         U.Num(p, U.Plural(m.n, "night"), xr - 8, 14)
     end)
     pen:Sub("Kept from the raids", x0, 582, x1)
@@ -360,7 +362,7 @@ local function NightView(pen, o, v, x)
     for _, b in ipairs(v.bosses) do if not seen[b.name] and x.tried[b.name] then rows[#rows + 1] = { name = b.name, stands = true } end end
     if #rows == 0 then U.Nothing(pen, RCX, 420, "No boss was fought this night.") return end
     local function Is(b) return DL.RaidBoss(o.id, b) end
-    local h = math.max(31, math.min(38, math.floor((636 - top) / #rows)))
+    local h = math.max(36, math.min(38, math.floor((636 - top) / #rows)))
     DG.Rows(pen, "fell", o.id .. x.t, #rows, h, function(p, i, x1)
         local e = rows[i]
         local wipes, m = x.tried[e.name] or 0, h / 2

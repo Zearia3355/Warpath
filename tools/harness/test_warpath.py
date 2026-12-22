@@ -8435,7 +8435,9 @@ class ArtTextures(unittest.TestCase):
             "st-gilt.tga": (128, 128),     # 3.10 Settings plaques: the open card's gilt keyline (concept A)
             # the dungeon pages' hero plates (stylist, Joe 2026-12-17) and the feat wells' marks
             "hero-frame.tga": (512, 512), "hero-scenes-1.tga": (1024, 512), "hero-scenes-2.tga": (1024, 512),
-            "hero-scenes-3.tga": (1024, 512), "feat-marks.tga": (512, 128),
+            "hero-scenes-3.tga": (1024, 512), "hero-scenes-4.tga": (1024, 512), "feat-marks.tga": (512, 128),
+            # 3.10.5 the small still lifes at a dungeon page's foot (tools/art/hero/stills.py), each with its shape
+            **{"still-%s%s.tga" % (k, m): (256, 256) for k in ("scholomance", "hyjal") for m in ("", "-mask")},
             # 3.10 the Grudges scales of blood (stylist B6 r6, Joe 2026-12-18; tools/art/hero/gen_grudge_plate.py)
             "grudge-plate.tga": (512, 512), "grudge-banners.tga": (512, 512), "grudge-beam.tga": (512, 512),
             # 3.10 the shut cover (Joe's own target art composited, stylist/310-cover/r13; Joe 2026-12-18)

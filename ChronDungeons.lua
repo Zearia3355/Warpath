@@ -21,7 +21,7 @@ ns.OnBind(function() gdb = ns.gdb end)
 local G = {
     panel = { 96, 166, 502, 252 }, sheet = { 96, 264, 502, 640 },      -- the Record: its totals, its tables
     right = { 590, 160, 996, 640 },                                    -- the right page's table, and where the cards' tabs hang
-    cards = { x = { 596, 798 }, w = 194, top = 160, pitch = 40, gap = 6, rows = 12 },
+    cards = { x = { 596, 798 }, w = 194, top = 160, pitch = 48, gap = 8, rows = 10 },
     minRuns = 2,
 }
 local DG = { G = G }
@@ -417,7 +417,7 @@ local function Panel(pen, list)
     local p = G.panel
     pen:Sheet(p)
     for i, e in ipairs(list) do
-        local x, y = p[1] + 8 + 97.5 * ((i - 1) % 4 + 0.5), p[2] + 19 + math.floor((i - 1) / 4) * 40
+        local x, y = p[1] + 8 + 97.5 * ((i - 1) % 4 + 0.5), p[2] + 17 + math.floor((i - 1) / 4) * 37
         pen:Cap(e[1], x, y, "m")
         if e[3] == "money" and (e[2] or 0) > 0 then pen:Money(e[2], x, y + 18, 17, "m")
         else pen:Text("garb", 17, e[2] and e[3] ~= "money" and e[3] or FADED, e[3] == "money" and "none" or e[2] or "none", x, y + 18, "m") end
@@ -665,14 +665,14 @@ local function Glance(pen, rec)
         pen:Text("gari", 14, FADED, "Anyone you clear a", 110, 533)
         pen:Text("gari", 14, FADED, "boss with twice.", 110, 551)
     end
-    pen:List("mates", state.who, { 102, 520, 268, 634 }, #mates, 19, function(p, i, xr)
+    pen:List("mates", state.who, { 102, 518, 268, 632 }, #mates, 19, function(p, i, xr)
         local m = mates[i]
         if i % 2 == 1 then p:Band(102, 0, xr, 19) end
         local ink, n = Book.ClassInk(m.class) or INK, tostring(m.n)
         local room = xr - 4 - Book.Measure("friz", 13, n) - 10 - 110
         local w = p:Text("friz", 13, ink, Short(m.name), 110, 14, "l", { room = room, who = NameHover(m) })
         local class = m.class and m.class:lower() or ""
-        if w + 5 + Book.Measure("gari", 14, class) <= room then p:Text("gari", 14, ink, class, 115 + w, 14) end
+        if w + 7 + Book.Measure("gari", 14, class) <= room then p:Text("gari", 14, ink, class, 117 + w, 14) end
         Num(p, n, xr - 4, 14)
     end)
     pen:Sub("Kept from the dungeons", 282, 512, 492)
@@ -681,7 +681,7 @@ local function Glance(pen, rec)
         pen:Text("gari", 14, FADED, "Gear you win and wear for", 282, 533)
         pen:Text("gari", 14, FADED, "half an hour is written here.", 282, 551)
     end
-    pen:List("kept", state.who, { 278, 520, 496, 634 }, #kept, 19, function(p, i, xr)
+    pen:List("kept", state.who, { 278, 518, 496, 632 }, #kept, 19, function(p, i, xr)
         local k = kept[i]
         if i % 2 == 1 then p:Band(278, 0, xr, 19) end
         p:Row(278, 0, xr, 19, function() return KeptTip(k, rec) end)
@@ -702,7 +702,7 @@ local function History(pen, rec)
     end
     table.sort(all, function(a, b) if a.t ~= b.t then return a.t > b.t end return a.o.id < b.o.id end)
     local x0, x1 = 104, 482
-    Heads(pen, 284, x0, x1, { { "Date", 112, "l" }, { "Dungeon", 162, "l" }, { "Bosses", 308 }, { "Deaths", 362 }, { "Gold", 408 }, { "Time", 474 } })
+    Heads(pen, 283, x0, x1, { { "Date", 112, "l" }, { "Dungeon", 162, "l" }, { "Bosses", 308 }, { "Deaths", 362 }, { "Gold", 408 }, { "Time", 474 } })
     if #all == 0 then
         if state.who == "me" or state.who == "all" then Nothing(pen, CX, 440, "Your runs are written here, one line each.")
         else Nothing(pen, CX, 440, "Totals are shared, single runs aren't.") end
@@ -710,7 +710,7 @@ local function History(pen, rec)
     end
     local flat = ByMonth(all, "run")
     local gone, h = runs - #all, 20
-    pen:List("history", state.who, { x0, 293, x1, 633 }, #flat + (gone > 0 and 1 or 0), h, function(p, i)
+    pen:List("history", state.who, { x0, 292, x1, 632 }, #flat + (gone > 0 and 1 or 0), h, function(p, i)
         local f = flat[i]
         if not f then
             p:Text("gari", 14, FADED, "and " .. Plural(gone, "earlier run") .. ", kept only in the totals", 112, 15)

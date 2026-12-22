@@ -88,13 +88,13 @@ function DG.Hero(pen, o, figs, tip)
     local function F(r, x0, y0, x1, y1, sub, flip)
         local a, b = r[1] / 512, (r[1] + r[3]) / 512
         if flip then a, b = b, a end
-        pen:Pic(ART .. "hero-frame", x0, y0, x1, y1, { a, b, r[2] / 512, (r[2] + r[4]) / 512 }, { sub = sub, art = true })
+        pen:Pic(ART .. "hero-frame", x0, y0, x1, y1, { a, b, r[2] / 512, (r[2] + r[4]) / 512 }, { sub = sub })
     end
     F(HF.arch, CX - 202, H.arm - 14, CX + 202, H.arm + 26, 0)    -- arms off the wreath; the ring's top half is the arch
     F(HF.banner, H.banL, H.banTop, H.banL + H.banW, H.banTop + H.banH, 1)
     F(HF.banner, H.banR, H.banTop, H.banR + H.banW, H.banTop + H.banH, 1, true)
     pen:Pic(ART .. "hero-scenes-" .. (math.floor(i / 10) + 1), CX - 96, H.cy - 96, CX + 96, H.cy + 96,
-        { (at % 5) * 192 / 1024, (at % 5 + 1) * 192 / 1024, math.floor(at / 5) * 192 / 512, (math.floor(at / 5) + 1) * 192 / 512 }, { sub = 2, art = true })
+        { (at % 5) * 192 / 1024, (at % 5 + 1) * 192 / 1024, math.floor(at / 5) * 192 / 512, (math.floor(at / 5) + 1) * 192 / 512 }, { sub = 2 })
     F(HF.frame, CX - 128, H.cy - 128, CX + 128, H.cy + 128, 3)
     F(HF.ribbon, CX - 104, H.ribbon, CX + 104, H.ribbon + 28, 4)
     pen:Text("gari", 13, U.CREAM, DG.TAG[key] or "", CX, H.tag, "m")
@@ -728,7 +728,7 @@ local function BossView(pen, o, v)
         if full then if b.fast then U.Num(p, U.Clock(b.fast), 970, my, U.TIME) end
         elseif v.last[b.name] then U.Num(p, U.Day(v.last[b.name]), 970, my) end
     end, R.top, foot)
-    if not full then pen:Text("gari", 13, FADED, "Wipes and kill times join the table once a run has recorded them.", 608, 629) end
+    if not full then pen:Text("gari", 13, FADED, "Wipes and kill times join the table once a run has recorded them.", 608, 626) end
 end
 
 -- Loot, a dungeon's or a raid's: your rolls as two bars, what you won and
@@ -773,7 +773,7 @@ function DG.LootView(pen, o, drops, early)
         if l then pen:Row(738, 218, 846, 250, function() return DG.RollTip(l) end) end
         if r then
             local w = pen:Text("friz", 13, Book.ClassInk(r.class) or INK, U.Short(r.name), 858, 245, "l", { room = 70, who = U.NameHover(r) })
-            pen:Text("gari", 14, FADED, U.Times(r.n), 864 + w, 245)
+            pen:Text("gari", 14, FADED, U.Times(r.n), 866 + w, 245)
         else pen:Text("friz", 13, FADED, "none yet", 858, 245) end
     elseif early then
         pen:Text("gari", 14, FADED, "An early run: only the rolls you won and", 612, 196)
@@ -824,7 +824,7 @@ function DG.MateView(pen, id, list, cols)
         local ink = Book.ClassInk(m.class) or INK
         local w = p:Text("friz", 13, ink, m.name:match("^[^%-]+"), 612, 16, "l", { room = cols[1][2] - 70 - 612, who = U.NameHover(m) })
         local class = (m.class or ""):lower()
-        if 618 + w + Book.Measure("gari", 14, class) < cols[1][2] - 60 then p:Text("gari", 14, FADED, class, 618 + w, 16) end
+        if 620 + w + Book.Measure("gari", 14, class) < cols[1][2] - 60 then p:Text("gari", 14, FADED, class, 620 + w, 16) end
         for _, c in ipairs(cols) do
             local v = c[3](m)
             if v then U.Num(p, v, c[2], 16) end
