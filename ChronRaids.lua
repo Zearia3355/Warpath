@@ -227,8 +227,12 @@ function DG.RaidRecord(pen, rec)
         else U.Nothing(pen, CX, 200, "Nothing shared yet. Their raid records", "arrive when they're online with Warpath.") end
         return
     end
-    U.Panel(pen, { { "Nights", n, INK }, { "Time inside", U.Dur(secs), U.TIME }, { "Per night", U.Dur(secs / n), U.TIME }, { "Epics dropped", ep, U.EPIC },
-        { "Bosses slain", b, BG.GOOD }, { "Wipes", w, U.Bad(w) }, { DG.state.who == "me" and "Your deaths" or "Deaths", dd, U.Bad(dd) }, { "Epics won", ep and mine, U.EPIC } })
+    local by = DG.Shares(rec, true)
+    local function W(label, key) return DG.WhoTip(label, by, key) end
+    U.Panel(pen, { { "Nights", n, INK, tip = W("Nights", "runs") }, { "Time inside", U.Dur(secs), U.TIME, tip = W("Time inside", "secs") },
+        { "Per night", U.Dur(secs / n), U.TIME, tip = W("Per night", "avg") }, { "Epics dropped", ep, U.EPIC },
+        { "Bosses slain", b, BG.GOOD, tip = W("Bosses slain", "bosses") }, { "Wipes", w, U.Bad(w), tip = W("Wipes", "wipes") },
+        { DG.state.who == "me" and "Your deaths" or "Deaths", dd, U.Bad(dd), tip = W("Deaths", "deaths") }, { "Epics won", ep and mine, U.EPIC } })
     pen:Sheet(DG.G.sheet)
     local x0, x1 = 106, 492
     local who = DG.state.who
@@ -279,8 +283,9 @@ end
 local function Left(pen, rec, o, v)
     local info = v.info
     pen:Title(o.name, info.place .. (o.entered and (D .. U.Plural(o.runs, "night")) or ""), CX)
-    local figs = o.entered and { { "Bosses", v.slain .. " of " .. #v.bosses }, { "Nights", o.runs }, { "Fighting", v.fight > 0 and U.Dur(v.fight) }, { "Inside", o.secs > 0 and U.Dur(o.secs) },
-        { "Wipes", o.wipes }, { "Deaths", o.deaths }, { "Raiders", #v.came > 0 and #v.came }, { "Epics", v.epics } }
+    local function W(label, key) return DG.WhoTip(label, o.by, key) end
+    local figs = o.entered and { { "Bosses", v.slain .. " of " .. #v.bosses }, { "Nights", o.runs, tip = W("Nights", "runs") }, { "Fighting", v.fight > 0 and U.Dur(v.fight) }, { "Inside", o.secs > 0 and U.Dur(o.secs), tip = W("Time inside", "secs") },
+        { "Wipes", o.wipes, tip = W("Wipes", "wipes") }, { "Deaths", o.deaths, tip = W("Deaths", "deaths") }, { "Raiders", #v.came > 0 and #v.came }, { "Epics", v.epics } }
     DG.Hero(pen, o, figs or nil, function()
         LG.Tip(o.name)
         LG.Tip(info.place, 0.8, 0.8, 0.8)

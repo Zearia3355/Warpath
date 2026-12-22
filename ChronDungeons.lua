@@ -26,7 +26,8 @@ local G = {
 }
 local DG = { G = G }
 ns.ChronDungeons = DG
--- who: "me", "all" (every character), "guild" or "allies" (what they shared),
+-- who: "me", "all" (every character), "guild" or "allies" (what they shared
+-- and your own characters among them: Joe, 2026-12-22, "the whole group together"),
 -- "circles" (3.9.0, test13 D6/K2: yours, the guild's and your allies' together,
 -- each player once, like the Ledger's and BGs' last tab);
 -- open: the instanceID of the place whose page is open, or nil for the cards;
@@ -168,25 +169,26 @@ local function ItemName(link) return link and link:match("%[(.-)%]") or "an item
 local function Gather()
     -- me / all: this account's characters; guild / allies: what they shared
     -- (WarpathGlobal.dgShared[who][their name] = a record of the same shape)
+    -- and your characters among them; circles: all of these. Every record
+    -- once, keyed by player: your own win over what was shared, and a
+    -- guildmate who's also an ally counts once.
     local who = state.who
-    local chars
-    if who == "guild" or who == "allies" then
-        chars = ns.DgShare and ns.DgShare.Records(who) or {}
-    elseif who == "circles" then
-        -- every record once, keyed by player: your own characters win over
-        -- what was shared, and a guildmate who's also an ally counts once
+    local mychars = gdb and type(gdb.dgChars) == "table" and gdb.dgChars or {}
+    local chars = mychars
+    if who ~= "me" and who ~= "all" then
         chars = {}
-        for _, circle in ipairs({ "allies", "guild" }) do
+        for _, circle in ipairs(who == "circles" and { "allies", "guild" } or { who }) do
             for k, r in pairs(ns.DgShare and ns.DgShare.Records(circle) or {}) do chars[k] = r end
         end
-        for k, r in pairs(gdb and type(gdb.dgChars) == "table" and gdb.dgChars or {}) do chars[k] = r end
-    else
-        chars = gdb and type(gdb.dgChars) == "table" and gdb.dgChars or {}
+        -- without a guild, Guild has nobody in it
+        local In = who == "circles" and function() return true end
+            or not (who == "guild" and not IsInGuild()) and ns.BattleStats.MineIn(who) or function() end
+        for k, r in pairs(mychars) do if In(k) then chars[k] = r end end
     end
     local me = ns.myFull or ns.myName
     local mine = who == "me"
     local out = { dg = {}, need = { n = 0, sum = 0, won = 0 }, greed = { n = 0, sum = 0, won = 0 },
-        mates = {}, kept = {}, nemesis = {}, ones = 0, hairWon = 0, hairLost = 0, dry = 0, hot = 0, hundreds = 0, runs = 0, secs = 0, bosses = 0, kills = 0, deaths = 0, gold = 0 }
+        by = {}, mates = {}, kept = {}, nemesis = {}, ones = 0, hairWon = 0, hairLost = 0, dry = 0, hot = 0, hundreds = 0, runs = 0, secs = 0, bosses = 0, kills = 0, deaths = 0, gold = 0 }
     -- a name with a comma loses it when shared ("Bandalar, Summit Guardian"):
     -- your own record has it whole
     local whole = {}
@@ -200,8 +202,14 @@ local function Gather()
             r = ns.Deeds.View(r)
             -- your characters together: each is in its own dungeons' Party tabs
             -- (Joe, 2026-12-22; a run writes down only who was with you)
-            local own = (who == "all" or who == "circles") and gdb and gdb.dgChars and gdb.dgChars[key]
-                and { name = ns.DisplayName and ns.DisplayName(key) or key, class = r.class, all = 0 }
+            local shown = ns.DisplayName and ns.DisplayName(key) or key
+            local own = not mine and mychars[key] and { name = shown, class = r.class, all = 0 }
+            -- whose the figures are (DG.WhoTip); what isn't shared stays nil
+            local none = mychars[key] and 0 or nil
+            local pr = r.rolls or {}
+            local part = { name = shown, class = r.class, rolls = (pr.need and pr.need.n or 0) + (pr.greed and pr.greed.n or 0),
+                won = (pr.need and pr.need.won or 0) + (pr.greed and pr.greed.won or 0) }
+            out.by[#out.by + 1] = part
             for id, d in pairs(r.dg or {}) do
                 local raid = ns.Deeds.IsRaid(id) or d.raid
                 -- a shared record has no names, only IDs
@@ -217,6 +225,12 @@ local function Gather()
                 o.entered, o.raid = true, raid or nil
                 o.kills, o.deaths, o.gold = o.kills + (d.kills or 0), o.deaths + (d.deaths or 0), o.gold + (d.gold or 0)
                 o.goods = (o.goods or 0) + (d.goods or 0)
+                local slain = 0
+                for _, n in pairs(d.bosses or {}) do slain = slain + n end
+                o.by = o.by or {}
+                o.by[#o.by + 1] = { part = part, runs = d.runs or 0, secs = secs, bosses = slain, kills = d.kills or 0, deaths = d.deaths or 0,
+                    gold = d.gold or none, wipes = d.wipes or none, best = not raid and d.best or nil, old = d.bestOld,
+                    cn = d.clk and d.clk.n, csecs = d.clk and d.clk.secs, rolls = d.rolls and d.rolls.n or none, won = d.rolls and d.rolls.won or none }
                 -- the 3.10 run clock: first fight to last boss (d.clk); older times were door to door
                 if d.clk then o.cn, o.csecs = (o.cn or 0) + (d.clk.n or 0), (o.csecs or 0) + (d.clk.secs or 0) end
                 if own and not raid and (d.runs or 0) > 0 then
@@ -429,6 +443,7 @@ local function Panel(pen, list)
     pen:Sheet(p)
     for i, e in ipairs(list) do
         local x, y = p[1] + 8 + 97.5 * ((i - 1) % 4 + 0.5), p[2] + 17 + math.floor((i - 1) / 4) * 37
+        if e.tip then pen:Row(x - 46, y - 12, x + 46, y + 23, e.tip) end
         pen:Cap(e[1], x, y, "m")
         if e[3] == "money" and (e[2] or 0) > 0 then pen:Money(e[2], x, y + 18, 17, "m")
         else pen:Text("garb", 17, e[2] and e[3] ~= "money" and e[3] or FADED, e[3] == "money" and "none" or e[2] or "none", x, y + 18, "m") end
@@ -505,7 +520,7 @@ end
 local function Mine() local who = DG.state.who return who == "me" or who == "all" end
 -- "You haven't run Scholomance on this character yet."
 local function NotYet(verb, name)
-    if not Mine() then return "Nobody here has shared " .. (verb == "run" and "a run of " or "a night in ") .. name .. " yet." end
+    if not Mine() then return "Nobody here has " .. verb .. " " .. name .. " yet." end
     return "You haven't " .. verb .. " " .. name .. (DG.state.who == "me" and " on this character yet." or " yet.")
 end
 -- One quiet line in the middle of an empty table.
@@ -637,6 +652,66 @@ local function KeptTip(k, rec)
     return true
 end
 DG.KeptTip = KeptTip
+
+---------------------------------------------------------------- whose the totals are
+
+-- Each player's share of the dungeons' totals (raid: the raids'), over the
+-- places they've been: o.by's figures added up. A figure nobody shares (a
+-- guildmate's gold or wipes) stays nil.
+function DG.Shares(rec, raid)
+    local by, list = {}, {}
+    for _, o in ipairs(rec.rows) do
+        for _, e in ipairs((o.raid or false) == raid and o.by or {}) do
+            local s = by[e.part]
+            if not s then
+                s = { part = e.part, rolls = e.part.rolls, won = e.part.won }
+                by[e.part], list[#list + 1] = s, s
+            end
+            for _, k in ipairs({ "runs", "secs", "bosses", "kills", "deaths", "gold", "wipes" }) do if e[k] then s[k] = (s[k] or 0) + e[k] end end
+        end
+    end
+    return list
+end
+
+-- A total's tooltip: who it's made of, the most first, with each one's share
+-- (Joe, 2026-12-22). The one place its layout lives. by: DG.Shares' list or a
+-- place's o.by; key: the figure. nil for one character's own record.
+local WHO = {   -- the figure to sort by and how it reads; sum: it adds up, so a share is shown; up: least first
+    runs = { sum = true }, bosses = { sum = true }, deaths = { sum = true }, kills = { sum = true },
+    wipes = { sum = true, lacks = "Wipes" }, gold = { sum = true, fmt = Gold, lacks = "Gold" }, secs = { sum = true, fmt = Dur },
+    avg = { fmt = Dur, of = function(e) if (e.cn or 0) > 0 then return e.csecs / e.cn end return (e.runs or 0) > 0 and e.secs > 0 and e.secs / e.runs or nil end },
+    best = { up = true, fmt = Dur },
+    rolls = { of = function(e) return (e.rolls or 0) > 0 and e.won / e.rolls or nil end,
+        fmt = function(v, e) return math.floor(v * 100 + 0.5) .. "% of " .. e.rolls end },
+}
+function DG.WhoTip(title, by, key)
+    if state.who == "me" or not by or #by == 0 then return nil end
+    return function()
+        local T, F, list, sum, lack = Book.Tip, WHO[key], {}, 0, 0
+        for _, e in ipairs(by) do
+            local v
+            if F.of then v = F.of(e) else v = e[key] end
+            if v then list[#list + 1] = { e = e, v = v } sum = sum + v elseif F.lacks then lack = lack + 1 end
+        end
+        table.sort(list, function(a, b)
+            if a.v ~= b.v then if F.up then return a.v < b.v end return a.v > b.v end
+            return a.e.part.name < b.e.part.name
+        end)
+        T.Title(title)
+        for i, x in ipairs(list) do
+            if i > 12 then T.Note("and " .. (#list - 12) .. " more") break end
+            local text = F.fmt and F.fmt(x.v, x.e) or tostring(x.v)
+            if F.sum and sum > 0 and #list > 1 then
+                local pct = x.v / sum * 100
+                text = text .. D .. (pct > 0 and pct < 1 and "under 1%" or math.floor(pct + 0.5) .. "%")
+            end
+            GameTooltip:AddDoubleLine(ClassHex(x.e.part.class) .. x.e.part.name .. "|r", text, 1, 1, 1, 1, 1, 1)
+        end
+        if #list == 0 then T.Note("Nothing yet.") end
+        if lack > 0 then T.Note(F.lacks .. (F.lacks == "Gold" and " isn't shared: only your own is counted." or " aren't shared: only your own are counted.")) end
+        return true
+    end
+end
 
 ---------------------------------------------------------------- the Record
 
@@ -819,11 +894,13 @@ local function Record(pen, rec)
     end
     local n = rec.need.n + rec.greed.n
     local rate = n > 0 and (rec.need.won + rec.greed.won) / n
-    Panel(pen, { { "Runs", rec.runs, INK }, { "Time inside", rec.secs > 0 and Dur(rec.secs), TIME },
-        { "Average run", rec.runs > 0 and Dur(rec.secs / rec.runs), TIME }, { "Gold looted", rec.gold, "money" },
-        { "Bosses slain", rec.bosses, BG.GOOD }, { "Mobs slain", rec.kills, BG.GOOD },
-        { state.who == "me" and "Your deaths" or "Deaths", rec.deaths, Bad(rec.deaths) },
-        { "Rolls won", rate and math.floor(rate * 100 + 0.5) .. "%", rate and (rate >= 0.2 and BG.GOOD or RUBRIC) or INK } })
+    local by = DG.Shares(rec, false)
+    local function W(label, key) return DG.WhoTip(label, by, key) end
+    Panel(pen, { { "Runs", rec.runs, INK, tip = W("Runs", "runs") }, { "Time inside", rec.secs > 0 and Dur(rec.secs), TIME, tip = W("Time inside", "secs") },
+        { "Average run", rec.runs > 0 and Dur(rec.secs / rec.runs), TIME, tip = W("Average run", "avg") }, { "Gold looted", rec.gold, "money", tip = W("Gold looted", "gold") },
+        { "Bosses slain", rec.bosses, BG.GOOD, tip = W("Bosses slain", "bosses") }, { "Mobs slain", rec.kills, BG.GOOD, tip = W("Mobs slain", "kills") },
+        { state.who == "me" and "Your deaths" or "Deaths", rec.deaths, Bad(rec.deaths), tip = W("Deaths", "deaths") },
+        { "Rolls won", rate and math.floor(rate * 100 + 0.5) .. "%", rate and (rate >= 0.2 and BG.GOOD or RUBRIC) or INK, tip = W("Rolls won", "rolls") } })
     pen:Sheet(G.sheet)
     if state.tab == "history" then History(pen, rec) else Glance(pen, rec) end
     pen:Tabs("record", { "At a glance", "Run history" }, state.tab == "history" and 2 or 1, G.sheet, P.foot, function(i)
@@ -890,8 +967,8 @@ local function Build(book)
         Book.Sound("view")
         Chron.Render()
     end, { nil, Say(LG.MINE_LABEL, "Every character's dungeon runs, raid nights and loot rolls added together."),
-        Say("Guild", "The dungeon records your guildmates with Warpath have shared."),
-        Say("Allies", "The dungeon records your allies have shared."),
+        Say("Guild", "Your dungeon records and those your guildmates with Warpath have shared, added together."),
+        Say("Allies", "Your dungeon records and those your allies have shared, added together."),
         Say(LG.CIRCLE_LABELS[3], "Your characters, your guild and your allies together, each player once.") }, 5)
 end
 

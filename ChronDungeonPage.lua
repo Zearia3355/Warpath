@@ -102,6 +102,7 @@ function DG.Hero(pen, o, figs, tip)
         local y = H.figTop + ((k - 1) % 4) * H.figStep
         local e = figs and figs[k]
         if e then
+            if e.tip then pen:Row(x - 38, y - 12, x + 38, y + 24, e.tip) end
             pen:Cap(e[1], x, y, "m")
             pen:Text("garb", 16, e[2] and INK or FADED, e[2] or "\226\128\147", x, y + 19, "m")
         elseif not figs and k % 4 == 1 then
@@ -791,9 +792,10 @@ function DG.DungeonPage(lp, rp, rec, o)
         -- wipes nobody counted (every run from the Dungeon Journal) aren't none
         local counted = o.wipes > 0 or #o.log == 0
         for _, run in ipairs(o.log) do if run.wipes then counted = true end end
-        DG.Hero(lp, o, { { "Runs", o.runs }, { "Fastest", o.best and ((o.bestOld and "~" or "") .. U.Dur(o.best)) },
-            { "Average", avg }, { "Slowest", slow and (mark .. U.Dur(slow)) },
-            { "Flawless", v.flawless }, { "Wipes", counted and o.wipes }, { "Deaths", o.deaths or 0 },
+        local function W(label, key) return DG.WhoTip(label, o.by, key) end
+        DG.Hero(lp, o, { { "Runs", o.runs, tip = W("Runs", "runs") }, { "Fastest", o.best and ((o.bestOld and "~" or "") .. U.Dur(o.best)), tip = W("Fastest", "best") },
+            { "Average", avg, tip = W("Average", "avg") }, { "Slowest", slow and (mark .. U.Dur(slow)) },
+            { "Flawless", v.flawless }, { "Wipes", counted and o.wipes, tip = counted and W("Wipes", "wipes") }, { "Deaths", o.deaths or 0, tip = W("Deaths", "deaths") },
             { "Rolls won", rs.n > 0 and Pct(rs.won, rs.n) or o.rolls.n > 0 and Pct(o.rolls.won, o.rolls.n) } }, Tip)
     else
         DG.Hero(lp, o, nil, Tip)

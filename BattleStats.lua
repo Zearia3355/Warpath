@@ -83,21 +83,27 @@ local function Norm(s) return (tostring(s or ""):gsub("[%s%-]", ""):lower()) end
 -- Your characters in a view: the one you're on, and in the guild's view
 -- your others the guild's log knows; in your allies' all of them (unless
 -- "Include my other characters" is off), as the allies are sent.
-local function OwnIn(view)
-    local chars = ns.gdb and type(ns.gdb.bgChars) == "table" and ns.gdb.bgChars or {}
+-- Stats.MineIn(view) -> function(key) -> whether that character of yours is
+-- one of the view's (the Dungeons tab asks too, so a circle means the same
+-- people in every chapter).
+function Stats.MineIn(view)
     local me = Battle.MyKey and Battle.MyKey() or ns.myName
     local inGuild = {}
     for _, c in ipairs(ns.Log and ns.Log.Circles and ns.Log.Circles("guild") or {}) do
         for _, o in ipairs(c.origins) do if ns.Log.Mine(o) then inGuild[o.norm] = true end end
     end
     local alts = not (ns.cfg and ns.cfg.allyAlts == false)
-    local out = {}
+    return function(key)
+        return key == me or (view == "guild" or view == "all") and inGuild[Norm(key)]
+            or (view == "allies" or view == "all") and alts or false
+    end
+end
+local function OwnIn(view)
+    local chars = ns.gdb and type(ns.gdb.bgChars) == "table" and ns.gdb.bgChars or {}
+    local ok, out = Stats.MineIn(view), {}
     for key, b in pairs(chars) do
         if type(b) == "table" and type(b.matches) == "table" then
-            local ok = key == me
-            if not ok and (view == "guild" or view == "all") and inGuild[Norm(key)] then ok = true end
-            if not ok and (view == "allies" or view == "all") and alts then ok = true end
-            if ok then out[#out + 1] = { who = key, c = b.class, matches = b.matches, mine = true, queue = b.queue } end
+            if ok(key) then out[#out + 1] = { who = key, c = b.class, matches = b.matches, mine = true, queue = b.queue } end
         end
     end
     return out
