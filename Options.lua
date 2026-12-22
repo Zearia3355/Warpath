@@ -237,7 +237,7 @@ local NEW_IN = {
     "Grudge-in-sight avoids overlapping Who Rolled What.",
     "Replays hide low-quality Greed rolls while keeping Need and Rare+.",
   } },
-  { "3.10.5", title = "Rounds of mugs, dungeon fixes", {
+  { "3.10.5", title = "Mugs, dungeons and Arathi", {
     "## Mugs to raise",
     "Finish a dungeon together: one button raises a mug to everyone.",
     "Several moments at once: a list, the biggest on top.",
@@ -258,6 +258,12 @@ local NEW_IN = {
     "Die on the last boss and run back: the loot stays with the run.",
     "Companions are who you ran with, not your next group.",
     "Guildmates' dungeon records reach you more often.",
+    "## Arathi Basin overlay",
+    "Click a base to call Inc. Right-click it to call for Help.",
+    "One Stats box: the match on top, you below.",
+    "Collapse it to a strip: who holds each base, and the time left.",
+    "The match clock starts at the gates, not two minutes before.",
+    "Join late and it already knows who holds each base.",
   } },
 }
 

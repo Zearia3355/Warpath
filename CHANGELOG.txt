@@ -61,6 +61,30 @@ Guildmates' dungeon records
 - Records are asked for again after a run, not only at login.
 - Dungeons and raids you've never entered show their name, not "?".
 
+Arathi Basin overlay
+- Calls no longer need a button. Click a base's row to post "Inc" to
+  your team, right-click it to post "Help". Hover a row to see both.
+- Stats and Places are one Stats box: the match on top, you below.
+- The minus button works: it collapses to one strip with the five bases
+  in their holders' colours and the time left.
+- Ctrl + mouse wheel sizes it, like the other overlays, and the reset
+  and lock settings now cover it.
+- Shift-click on the minimap button brings it back after you hide it.
+- Hiding it during a fight waits for the fight to end, so no unseen
+  call buttons are left on the screen.
+
+Arathi Basin stats fixes
+- The match clock starts when the gates open. It ran two minutes ahead.
+- The wait before the gates no longer counts as time on the roads, and
+  neither does the scoreboard at the end.
+- Join late, or reload, and it already knows who holds each base. It
+  used to say "No base held yet" until the next flag was touched.
+- The score and clock move every second, not every five.
+- The lead chart keeps going while the overlay is hidden.
+- When several players share the most assaults it says how many are
+  tied. It used to name one of them.
+- A death on a very short visit to a base now shows.
+
 Your saved data: everything is kept; nothing is changed or removed.
 Guildmates and allies on 3.10.2 and later keep working with you. The
 record-sharing fixes work best once your guildmates update too.

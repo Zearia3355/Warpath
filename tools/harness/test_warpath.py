@@ -13437,38 +13437,34 @@ class BattleHUD(unittest.TestCase):
         self.assertTrue(wow.eval("WarpathBattleHUD ~= nil and WarpathBattleHUD:IsShown()"))
         return wow
 
+    def stat_rows(self, wow):
+        out = {}
+        for i in range(1, 7):
+            row = f"WarpathBattleHUD.stats.rows[{i}]"
+            if wow.eval(f"{row}.k:IsShown()"):
+                out[wow.eval(f"{row}.k:GetText()")[10:-2]] = wow.eval(f"{row}.v:GetText()")
+        return out
+
     def click(self, wow, i):
         wow.run(f"local bt = WarpathBattleHUD.callBlock.calls[{i}]; bt:GetScript('OnClick')(bt)")
         wow.advance(1)
 
-    def test_stats_and_places_open_with_the_figures_hidden(self):
+    def test_stats_open_with_the_figures_hidden(self):
         wow = self.live()
         self.click(wow, 2)
-        self.click(wow, 3)
         self.assertTrue(wow.eval("WarpathBattleHUD.stats:IsShown()"))
-        self.assertTrue(wow.eval("WarpathBattleHUD.places:IsShown()"), "a block after Stats froze")
         # assaults and defends counted live from the battleground's messages
         # (the scoreboard hides its columns until the end; Joe, 3.9.1)
         self.assertEqual(wow.eval("WarpathBattleHUD.stats.splits[1].hn:GetText()"), "1")
         self.assertEqual(wow.eval("WarpathBattleHUD.stats.splits[1].an:GetText()"), "1")
         self.assertEqual(wow.eval("WarpathBattleHUD.stats.splits[2].hn:GetText()"), "0")
         self.assertFalse(wow.eval("WarpathBattleHUD.stats.splits[2].h:IsShown()"), "no defends yet: an empty track")
-        rows = {}
-        for i in range(1, 7):
-            if wow.eval(f"WarpathBattleHUD.stats.rows[{i}].k:IsShown()"):
-                rows[wow.eval(f"WarpathBattleHUD.stats.rows[{i}].k:GetText()")[10:-2]] = wow.eval(f"WarpathBattleHUD.stats.rows[{i}].v:GetText()")
-        self.assertIn("Lethality Starunner", rows.get("Top assaulter") or rows.get("Top"))
-        # one row when it fits, else split into its own rows (a narrow HUD)
-        if "You" in rows:
-            self.assertTrue(rows["You"].startswith("1 assaulted · 0 defended"), rows)
-        else:
-            self.assertEqual((rows["Your assaults"], rows["Your defends"]), ("1", "0"), rows)
-        # narrow: never a key running into its value
-        wow.run("WarpathBattleHUD:SetWidth(180); ns.HudBattle.Relayout()")
-        self.assertIn("Your assaults", [wow.eval(f"WarpathBattleHUD.stats.rows[{i}].k:GetText()")[10:-2] for i in range(1, 7)
-                                        if wow.eval(f"WarpathBattleHUD.stats.rows[{i}].k:IsShown()")])
+        self.assertEqual(self.stat_rows(wow)["Captures"], "0")
+        self.assertIn("2|cffa0a0a0 tied at |r1", self.stat_rows(wow).values(), "one each: naming either is a guess")
+        you = [wow.eval(f"WarpathBattleHUD.stats.did[{i}]:GetText()") for i in (1, 2, 3)]
+        self.assertEqual([t[-1] for t in you], ["1", "0", "0"], you)
         share = "WarpathBattleHUD.callBlock.calls[1]:GetText()"
-        for w, label in ((200, "Share"), (226, "Share timers"), (200, "Share"), (226, "Share timers")):
+        for w, label in ((150, "Share"), (226, "Share timers"), (150, "Share"), (226, "Share timers")):
             # 8 px of face round each label (S7): the short label when it won't fit, and back
             wow.run(f"WarpathBattleHUD:SetWidth({w}); ns.HudBattle.Relayout()")
             self.assertEqual(wow.eval(share), label, w)
@@ -13479,9 +13475,6 @@ class BattleHUD(unittest.TestCase):
         wow.run("ns.HudBattle.Relayout()")
         self.assertEqual(wow.eval("WarpathBattleHUD.stats.splits[2].an:GetText()"), "1")
         self.assertFalse(wow.eval("WarpathGlobal.bgHud.faults ~= nil"), wow.eval("WarpathGlobal.bgHud.faults and WarpathGlobal.bgHud.faults[1]"))
-        # the stats clock is the match's, in seconds (the client gives ms)
-        wow.run("__AB.runtime = 846252; ns.Battle.Store().live.runtime = 846252; ns.HudBattle.Relayout()")
-        self.assertEqual(wow.eval("WarpathBattleHUD.stats.clock:GetText()"), "14:06")
 
     def test_the_lead_chart_runs_on_the_matchs_clock(self):
         """Left edge = the gates, right edge = now (Joe, 3.9.1): a lead that
@@ -13523,9 +13516,9 @@ class BattleHUD(unittest.TestCase):
         wow = self.live()
         wow.run("ns.HudBattle.stat.by = 5")   # a broken stat: pairs() throws in the stats block
         self.click(wow, 2)
-        self.click(wow, 3)
+        wow.run("ns.HudBattle.Lay({ size = 'standard', live = ns.HudBattle.Live(), wave = 12 })")
         self.assertFalse(wow.eval("WarpathBattleHUD.stats:IsShown()"))
-        self.assertTrue(wow.eval("WarpathBattleHUD.places:IsShown()"))
+        self.assertTrue(wow.eval("WarpathBattleHUD.healer:IsShown()"), "a block after Stats froze")
         self.assertIn("stats: ", wow.eval("WarpathGlobal.bgHud.faults[1]"))
         said = [l for l in wow.chat if "stats block hit an error" in l]
         self.assertEqual(len(said), 1, "said once a match, not every second")
@@ -13562,12 +13555,247 @@ class BattleHUD(unittest.TestCase):
         calls = wow.eval("ns.HudBattle.calls")
         self.assertTrue(calls["built"])
         self.assertEqual(sorted(calls["rows"].keys()), ["BS", "FA", "GM", "LM", "ST"])
-        # the HUD's own Inc/Help are the picture only, and nothing posts from addon code
-        self.assertFalse(wow.eval("WarpathBattleHUD.main.bases.FA.calls[1]:IsMouseEnabled()"))
         self.click(wow, 1)
         self.assertFalse(wow.eval("__H.said ~= nil"))
+        # a row: left-click Inc, right-click Help (Joe's pick, 3.10.5)
+        wow.run("IsInGroup = function() return true end LE_PARTY_CATEGORY_INSTANCE = 2 ns.HudBattle.Relayout()")
+        row = "ns.HudBattle.calls.rows.LM"
+        for i, text in ((1, "Inc Lumber Mill!"), (2, "Help at Lumber Mill!")):
+            self.assertEqual(wow.eval(f"{row}:GetAttribute('type{i}')"), "macro")
+            self.assertTrue(wow.eval(f"{row}:GetAttribute('macrotext{i}')").endswith(" " + text))
+        # five rows, none over another, and none past the block's edge
+        at = [[float(v) for v in wow.eval(f"ns.HudBattle.calls.rows.{k}.at").split()] for k in "ST GM BS LM FA".split()]
+        for (_, top, _, high), (_, under, _, _) in zip(at, at[1:]):
+            self.assertGreaterEqual(top - high + 0.1, under)
+        self.assertLess(at[0][2], wow.eval("WarpathBattleHUD.main:GetWidth()"))
+        # they still drag the HUD and turn its wheel
+        wow.run(f"local r = {row} r:GetScript('OnMouseWheel')(r, -2)")
+        self.assertAlmostEqual(wow.eval("ns.HudBattle.AlphaOf()"), 0.75)
+        wow.run(f"local r = {row} r:GetScript('OnDragStart')(r)")
+        self.assertTrue(wow.eval("WarpathBattleHUD.moving"))
+        wow.run(f"local r = {row} r:GetScript('OnDragStop')(r)")
+        self.assertFalse(wow.eval("WarpathBattleHUD.moving or false"))
         self.assertEqual(wow.eval("ns.HudBattle.CallText('LM', 1)"), "Inc Lumber Mill!")
         self.assertEqual(wow.eval("ns.HudBattle.CallText('FA', 2)"), "Help at Farm!")
+
+    def test_hidden_or_off_it_comes_back_the_way_chat_says(self):
+        wow = self.live()
+        shown = "WarpathBattleHUD:IsShown()"
+        wow.run("local b = WarpathBattleHUD.main.hideBtn; b:GetScript('OnClick')(b)")
+        wow.advance(2)
+        self.assertFalse(wow.eval(shown))
+        wow.run("ns.ToggleActiveHUD()")      # shift-click, /wpath hud
+        self.assertTrue(wow.eval(shown), "hidden for the match: the first press brings it back")
+        self.assertTrue(wow.eval("ns.cfg.bgHud ~= false"))
+        wow.run("ns.ToggleActiveHUD()")
+        self.assertFalse(wow.eval(shown))
+        wow.run("ns.ToggleActiveHUD()")
+        wow.advance(2)
+        self.assertTrue(wow.eval(shown))
+
+    def test_a_fight_never_leaves_unseen_call_buttons(self):
+        """The game's own Inc and Help can't be hidden in a fight: the HUD
+        they're laid over waits for the end of it too."""
+        wow = self.live()
+        wow.run("IsInGroup = function() return true end LE_PARTY_CATEGORY_INSTANCE = 2")
+        wow.advance(2)
+        farm = "ns.HudBattle.calls.rows.FA:IsShown()"
+        self.assertTrue(wow.eval(farm))
+        wow.H.lockdown = True
+        wow.run("local b = WarpathBattleHUD.main.hideBtn; b:GetScript('OnClick')(b)")
+        self.assertFalse(wow.eval("ns.HudBattle.hiddenFor ~= nil"))
+        wow.run("ns.ToggleActiveHUD()")
+        wow.advance(2)
+        self.assertTrue(wow.eval("WarpathBattleHUD:IsShown()"), "gone, with its call buttons left behind")
+        wow.H.lockdown = False
+        wow.advance(2)
+        self.assertFalse(wow.eval("WarpathBattleHUD:IsShown()"))
+        self.assertFalse(wow.eval(farm))
+
+    def test_reset_and_lock_cover_it(self):
+        wow = self.live()
+        wow.run("WarpathBattleHUD:SetWidth(300); ns.HudBattle.pos.calls = { 300, 40 }; ns.HudBattle.SetAlpha(nil, 0.6)")
+        wow.run("ns.Boxes.Reset()")
+        self.assertEqual(wow.eval("WarpathBattleHUD:GetWidth()"), wow.eval("ns.HudBattle.W"))
+        self.assertIsNone(wow.eval("ns.HudBattle.pos.calls"))
+        self.assertAlmostEqual(wow.eval("ns.HudBattle.AlphaOf()"), 0.6)
+        wow.run("ns.cfg.hudLocked = true; local g = WarpathBattleHUD.main.resizeGrip; g:GetScript('OnMouseDown')(g, 'LeftButton')")
+        self.assertFalse(wow.eval("WarpathBattleHUD.main.sizing or false"))
+
+    def test_collapsed_it_is_one_strip(self):
+        wow = self.live()
+        wow.run("IsInGroup = function() return true end LE_PARTY_CATEGORY_INSTANCE = 2")
+        self.click(wow, 2)
+        press = "local b = WarpathBattleHUD.main.collapseBtn; b:GetScript('OnClick')(b)"
+        wow.H.lockdown = True
+        wow.run(press)                       # its call buttons can't leave in a fight
+        self.assertGreater(wow.eval("WarpathBattleHUD.main:GetHeight()"), 100)
+        self.assertFalse(wow.eval("ns.Boxes.Collapsed('bg')"))
+        wow.H.lockdown = False
+        wow.run(press)
+        wow.advance(2)
+        self.assertEqual(wow.eval("WarpathBattleHUD:GetHeight()"), 30)
+        self.assertTrue(wow.eval("WarpathBattleHUD.main.strip:IsShown()"))
+        for hidden in ("callBlock", "stats", "main.rule", "main.crest", "main.bases.FA.name"):
+            self.assertFalse(wow.eval(f"WarpathBattleHUD.{hidden}:IsShown()"), hidden)
+        self.assertFalse(wow.eval("ns.HudBattle.calls.rows.FA:IsShown()"))
+        wow.run(press)
+        wow.advance(2)
+        self.assertGreater(wow.eval("WarpathBattleHUD.main:GetHeight()"), 100)
+        self.assertTrue(wow.eval("WarpathBattleHUD.stats:IsShown()"))
+
+    def test_ctrl_and_the_wheel_size_it(self):
+        wow = self.live()
+        wow.run("""
+            IsControlKeyDown = function() return true end
+            local M = WarpathBattleHUD.main
+            M:GetScript('OnMouseWheel')(M, 2)
+        """)
+        self.assertAlmostEqual(wow.eval("WarpathBattleHUD:GetScale()"), 1.2)
+        self.assertAlmostEqual(wow.eval("WarpathGlobal.bgHud.scale"), 1.2)
+        self.assertAlmostEqual(wow.eval("ns.HudBattle.AlphaOf()"), 0.85)
+        wow.H.lockdown = True
+        wow.run("local M = WarpathBattleHUD.main M:GetScript('OnMouseWheel')(M, 2)")
+        self.assertAlmostEqual(wow.eval("WarpathBattleHUD:GetScale()"), 1.2)
+        wow.H.lockdown = False
+        wow.run("ns.Boxes.Reset()")
+        self.assertAlmostEqual(wow.eval("WarpathBattleHUD:GetScale()"), 1)
+
+    def test_mugs_land_on_its_counter_and_leave_the_wheel_alone(self):
+        wow = self.live()
+        self.assertTrue(wow.eval("ns.ActiveHUD() == WarpathBattleHUD"))
+        self.assertTrue(wow.eval("ns.Gesture.pips[ns.ActiveHUD()] ~= nil"), "a mug flies to a guessed spot")
+        wow.run("""
+            local M, p = WarpathBattleHUD.main, ns.Gesture.pips[WarpathBattleHUD]
+            M.EnableMouseWheel = function(_, on) __wheel = on end
+            p:GetScript('OnEnter')(p) p:GetScript('OnLeave')(p)
+            p:GetScript('OnMouseWheel')(p, -2)
+        """)
+        self.assertIsNone(wow.eval("__wheel"), "the main block's opacity wheel was switched off")
+        self.assertAlmostEqual(wow.eval("ns.HudBattle.AlphaOf()"), 0.75)
+
+    def test_stats_looks_off_until_opened(self):
+        wow = self.live()
+        off = "WarpathBattleHUD.callBlock.calls[%d].lookOff == true"
+        self.assertTrue(wow.eval(off % 2), "never clicked: Stats looks open")
+        self.click(wow, 2)
+        self.assertFalse(wow.eval(off % 2))
+
+    def test_a_narrow_grudge_block_keeps_its_title_inside(self):
+        wow = self.live()
+        wow.run("""
+            ns.HudBattle.Field = function() return { grudges = { { name = "Foe", fac = 1 } }, mates = {} } end
+            ns.HudBattle.Relayout()
+            local t = WarpathBattleHUD.grudge.title
+            t.GetStringWidth = function(s) return #s:GetText() * 5.8 end
+        """)
+        for w, title in ((226, "A grudge is in this match"), (180, "A grudge is here")):
+            wow.run(f"WarpathBattleHUD:SetWidth({w}); ns.HudBattle.Relayout()")
+            self.assertEqual(wow.eval("WarpathBattleHUD.grudge.title:GetText()"), title)
+
+    def test_the_grudge_block_names_them_all_on_hover(self):
+        wow = self.live()
+        wow.run("""
+            local all = {}
+            for i = 1, 5 do all[i] = { name = "Foe" .. i, fac = 1 } end
+            ns.HudBattle.Field = function() return { grudges = all, mates = {} } end
+            ns.HudBattle.Relayout()
+            __names = {}
+            GameTooltip.AddDoubleLine = function(_, l) __names[#__names + 1] = l end
+            local G = WarpathBattleHUD.grudge
+            G:GetScript('OnEnter')(G)
+        """)
+        self.assertEqual(wow.eval("table.concat(__names, ' ')"), "Foe1 Foe2 Foe3 Foe4 Foe5")
+
+    # The stats audit (3.10.5, Joe: "I'm concerned the stats information is
+    # bugged"), against his five probed matches.
+
+    def test_the_stats_clock_starts_at_the_gates(self):
+        """It ran on the client's own clock, two minutes ahead of the match."""
+        wow = self.live()
+        self.click(wow, 2)
+        wow.run("""
+            local L = ns.Battle.Store().live
+            __AB.runtime = 846252 L.runtime = 846252
+            L.gates = GetServerTime() - 723
+            ns.HudBattle.Relayout()
+        """)
+        self.assertEqual(wow.eval("WarpathBattleHUD.stats.clock:GetText()"), "12:03")
+
+    def test_the_countdown_is_no_time_on_the_roads(self):
+        wow = Battlegrounds.boot(self)
+        Battlegrounds.enter(self, wow)
+        wow.advance(100)
+        self.assertEqual(wow.eval("ns.Battle.State().road and ns.Battle.State().road.secs or 0"), 0)
+        wow.run("__AB.state = 3")
+        Battlegrounds.msg(self, wow, "neutral", "The Battle for Arathi Basin has begun!")
+        wow.advance(20)
+        self.assertEqual(wow.eval("ns.Battle.State().road.secs"), 20)
+        wow.H.subzone = "Farm"
+        wow.advance(30)
+        # nor is the scoreboard afterwards time at a base
+        wow.fire("PVP_MATCH_COMPLETE")
+        wow.advance(30)
+        self.assertEqual(wow.eval("ns.Battle.State().place.FA.secs"), 30)
+
+    def landmarks(self, wow, tex):
+        wow.run("C_AreaPoiInfo = { GetAreaPOIForMap = function() return { 1, 2, 3, 4, 5 } end, GetAreaPOIInfo = function(_, i) return ({"
+                + ", ".join(f"{{ name = '{n}', textureIndex = {t} }}" for n, t in tex.items()) + "})[i] end }")
+
+    def test_joining_late_it_knows_who_holds_what(self):
+        """It said "No base held yet" until the next message named a base."""
+        wow = Battlegrounds.boot(self)
+        self.landmarks(wow, {"Stables": 38, "Gold Mine": 18, "Blacksmith": 30, "Lumber Mill": 22, "Farm": 35})
+        wow.run("__AB.state = 3 __AB.runtime = 700000 __AB.A, __AB.Hd = 540, 860")
+        Battlegrounds.enter(self, wow, "Farm")
+        wow.advance(10)
+        base = "ns.Battle.State().base"
+        self.assertEqual([wow.eval(f"{base}.{k}.owner") for k in ("ST", "GM", "BS", "FA")], ["Alliance", "Alliance", "Horde", "Horde"])
+        self.assertEqual((wow.eval(f"{base}.LM.cont"), wow.eval(f"{base}.LM.contAt")), ("Alliance", None))
+        self.assertIn("wins in", wow.eval("WarpathBattleHUD.main.lead:GetText()"))
+        self.assertIn("contested", wow.eval("WarpathBattleHUD.main.bases.LM.state:GetText()"))
+        # read once: from here the messages carry it
+        Battlegrounds.msg(self, wow, "alliance", "The Alliance has taken the lumber mill!")
+        wow.fire("AREA_POIS_UPDATED")
+        wow.advance(5)
+        self.assertEqual(wow.eval(f"{base}.LM.owner"), "Alliance")
+
+    def test_a_reload_over_the_gates_still_knows_when_they_opened(self):
+        wow = Battlegrounds.boot(self)
+        Battlegrounds.enter(self, wow)
+        wow.advance(60)
+        wow.fire("PLAYER_LEAVING_WORLD")
+        wow.advance(40)
+        wow.run("__AB.state = 3 __AB.runtime = 143000")      # 20 s after they opened
+        wow.fire("PLAYER_ENTERING_WORLD", False, True)
+        self.assertAlmostEqual(wow.eval("GetServerTime() - ns.Battle.State().gates"), 20, delta=1)
+
+    def test_the_lead_is_followed_while_the_hud_is_hidden(self):
+        wow = self.live()
+        wow.run("local b = WarpathBattleHUD.main.hideBtn; b:GetScript('OnClick')(b)")
+        for a, h in ((1200, 1210), (1300, 1290), (1300, 1400)):
+            wow.run(f"__AB.A, __AB.Hd = {a}, {h}")
+            wow.advance(2)          # and every second, not every 5
+        self.assertEqual(wow.eval("ns.HudBattle.stat.leads"), 3)
+
+    def test_a_tie_names_no_one_and_a_short_visits_death_shows(self):
+        wow = self.live()
+        wow.run("WarpathBattleHUD:SetWidth(320)")
+        self.click(wow, 2)
+        self.assertEqual(self.stat_rows(wow)["Captures"], "0")
+        Battlegrounds.msg(self, wow, "horde", "The Horde has taken the farm!")
+        wow.run("ns.HudBattle.Relayout()")
+        self.assertIn("Farm", self.stat_rows(wow)["Captures"])
+        Battlegrounds.msg(self, wow, "alliance", "The Alliance has taken the stables!")
+        Battlegrounds.msg(self, wow, "alliance", "Rib Pal claims the mine!")
+        wow.H.subzone = "Lumber Mill"
+        wow.fire("PLAYER_DEAD")
+        wow.run("ns.Battle.State().place.LM.secs = 0 ns.HudBattle.Relayout()")
+        rows = self.stat_rows(wow)
+        self.assertEqual(rows["Captures"], "2")
+        self.assertIn("Rib Pal", rows.get("Top assaulter") or rows.get("Top"))
+        self.assertTrue(wow.eval("WarpathBattleHUD.stats.places[4].dead:IsShown()"))
+        self.assertIn("1", wow.eval("WarpathBattleHUD.stats.places[4].dead:GetText()"))
 
 
 class BattleShare(unittest.TestCase):

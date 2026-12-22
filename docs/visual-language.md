@@ -147,7 +147,8 @@ Everything shown over the game world: the War Table, the dungeon, raid and battl
 
 **Behaviour**
 - One shared shell (`HudBoxes.lua`): drag, snap, a corner grip for size, Ctrl + wheel for scale (70% to 200%), lock layout, and a right-click menu. Collapse and hide show on hover only.
-- Collapsed is one slim summary bar, whose figures stay readable and hoverable.
+- Collapsed is one slim summary bar, whose figures stay readable and hoverable. No bare "3–2": in a battleground it reads as kills and deaths, so the Arathi strip shows the five base icons in their holders' colours.
+- Nothing you need mid-fight appears only on hover. A clickable row lights up and says in its tooltip what each click does.
 - Small by default. Extra information comes as its own small box docked under the active overlay (`ns.ActiveHUD()`), and leaves when it's done. Don't grow the main panel.
 - Boxes slide in from the left with a fade (0.3 s each way). A box that updates while shown doesn't replay it.
 - Boxes wrap and grow to fit text. Aim for two lines by wording it shorter.
