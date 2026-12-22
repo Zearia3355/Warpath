@@ -229,6 +229,7 @@ class DgShare(unittest.TestCase):
         self.assertEqual(lines[0], "Total")
         self.assertTrue(lines[1].startswith("Otheralt") and lines[1].endswith("= 3 \u00b7 43%"), lines)
         self.assertEqual(len(lines), 4)
+        self.assertIn("= 15m \u00b7", self.w.eval("Tip('allies', 'secs')"), "short, as the figure over it")
         gold = self.w.eval("Tip('allies', 'gold')")
         self.assertIn("Gold isn't shared: only your own is counted.", gold)
         self.assertNotIn("Shazzra", gold)

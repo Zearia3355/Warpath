@@ -678,9 +678,9 @@ end
 -- place's o.by; key: the figure. nil for one character's own record.
 local WHO = {   -- the figure to sort by and how it reads; sum: it adds up, so a share is shown; up: least first
     runs = { sum = true }, bosses = { sum = true }, deaths = { sum = true }, kills = { sum = true },
-    wipes = { sum = true, lacks = "Wipes" }, gold = { sum = true, fmt = Gold, lacks = "Gold" }, secs = { sum = true, fmt = Dur },
-    avg = { fmt = Dur, of = function(e) if (e.cn or 0) > 0 then return e.csecs / e.cn end return (e.runs or 0) > 0 and e.secs > 0 and e.secs / e.runs or nil end },
-    best = { up = true, fmt = Dur },
+    wipes = { sum = true, lacks = "Wipes" }, gold = { sum = true, fmt = Gold, lacks = "Gold" }, secs = { sum = true, fmt = function(v) return Dur(v) end },
+    avg = { fmt = function(v) return Dur(v) end, of = function(e) if (e.cn or 0) > 0 then return e.csecs / e.cn end return (e.runs or 0) > 0 and e.secs > 0 and e.secs / e.runs or nil end },
+    best = { up = true, fmt = function(v) return Dur(v) end },
     rolls = { of = function(e) return (e.rolls or 0) > 0 and e.won / e.rolls or nil end,
         fmt = function(v, e) return math.floor(v * 100 + 0.5) .. "% of " .. e.rolls end },
 }
