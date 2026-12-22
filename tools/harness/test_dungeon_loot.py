@@ -109,7 +109,10 @@ class DungeonRollsFit(unittest.TestCase):
             ns.Book.Box = function(o, x0, y0, ...) o.by0 = y0 return box(o, x0, y0, ...) end
             ns.Chron.Render()""")
         ev = self.w.eval
-        self.assertEqual(ev("#Runs()"), 25, "the last 25 to start with")
+        self.assertEqual(ev("#Runs()"), 60, "every run to start with")
+        self.assertTrue(self.find("trend +") or self.find("trend -"), "with its trend")
+        self.w.run("ST.span = 25 ns.Chron.Render()")
+        self.assertEqual(ev("#Runs()"), 25)
         self.w.run("Runs()[24].click()")
         self.assertEqual(ev("ST.run"), ev("T0 - 86400"), "a run on the chart opens on the right")
         # the wheel shows fewer, or more, up to all of them
@@ -122,15 +125,16 @@ class DungeonRollsFit(unittest.TestCase):
         self.assertEqual(ev("#Runs()"), 3, "never fewer than three")
         # mobs: known for the whole runs and the lines that have them
         self.w.run("ST.span, ST.metric = 'all', 'mobs' ns.Chron.Render()")
-        self.assertEqual(ev("Pool('stroke').n"), 40 - 1, "a line through the 40 runs whose mobs are known")
+        self.assertEqual(ev("Pool('stroke').n"), 40 - 1 + 1, "the trend, and a line through the 40 runs whose mobs are known")
         # a run's gold is its own, not an hour's
         self.w.run("ST.metric = 'gold' ns.Chron.Render()")
         self.assertTrue(self.find("10g"))
         # the trend, on and off
         n = ev("Pool('stroke').n")
-        self.w.run("ST.trend = true ns.Chron.Render()")
-        self.assertEqual(ev("Pool('stroke').n"), n + 1)
         self.assertTrue(self.find("trend -"), "gold went down: it says by how much")
+        self.w.run("ST.trend = false ns.Chron.Render()")
+        self.assertEqual(ev("Pool('stroke').n"), n - 1)
+        self.w.run("ST.trend = nil")
         # bars, one a run
         self.w.run("ST.graph = 'bars' ns.Chron.Render()")
         self.assertEqual(ev("Pool('engr').n"), 60)
@@ -152,8 +156,8 @@ class DungeonRollsFit(unittest.TestCase):
             IsMouseButtonDown = function() return DOWN end
             GetCursorPosition = function() return CX, 0 end
             -- the cursor over run k from the newest (1 = the newest)
-            function At(k) CX = (G.s1 - (k - 0.5) * (G.s1 - G.s0) / 60 - G.s0 + 6) / 1.2 end
-            function Edge(k) CX = (G.s1 - k * (G.s1 - G.s0) / 60 - G.s0 + 6) / 1.2 end
+            function At(k) CX = (G.s1 - (k - 0.5) * (G.s1 - G.s0) / 60 - G.s0 + G.grip + 2) / 1.2 end
+            function Edge(k) CX = (G.s1 - k * (G.s1 - G.s0) / 60 - G.s0 + G.grip + 2) / 1.2 end
             function Press() DOWN = true H:GetScript('OnMouseDown')(H, 'LeftButton') end
             function Step() local f = H:GetScript('OnUpdate') if f then f(H, 0.02) end end""")
         ev = self.w.eval
@@ -171,6 +175,75 @@ class DungeonRollsFit(unittest.TestCase):
         self.assertEqual((ev("ST.span"), ev("ST.skip")), (18, 12), "the newer end leaves the latest out")
         self.w.run("At(50) Press() DOWN = false Step()")
         self.assertGreater(ev("ST.skip"), 30, "a click on the strip brings the frame there")
+        # with every run shown, a drag across the strip picks the runs it crosses
+        self.w.run("ST.span, ST.skip = nil, 0 ns.Chron.Render() At(30) Press() Step()")
+        self.assertIsNone(ev("ST.span"), "a click alone picks nothing")
+        self.w.run("At(11) Step() DOWN = false Step()")
+        self.assertEqual((ev("ST.span"), ev("ST.skip")), (20, 10))
+        # what the mouse is over lights up
+        self.w.run("Edge(10) H:GetScript('OnEnter')(H)")
+        self.assertEqual((ev("H.part"), ev("H.lit:IsShown()")), ("new", True))
+        self.w.run("At(20) H:GetScript('OnUpdate')(H)")
+        self.assertEqual(ev("H.part"), "all")
+        self.w.run("H:GetScript('OnLeave')(H)")
+        self.assertFalse(ev("H.lit:IsShown() or H:GetScript('OnUpdate') ~= nil"))
+
+    def test_a_table_sorts_by_its_heads(self):
+        """Joe 2026-12-22: "are the tables in the dungeons tab not sortable"; and whole names in the Party tab."""
+        self.w.run("""
+            local d = ns.gdb.dgChars[ns.myFull or ns.myName].dg[289]
+            local t = d.log[1].t
+            local function P(name, full) return { name = name, full = full, class = "MAGE" } end
+            d.runs, d.hist = 3, nil
+            d.log = {
+                { t = t - 200, len = 3000, clk = 2, bosses = { "Rattlegore" }, deaths = 5, gold = 300, party = { P("Zed", "Zed Alpha"), P("Ann", "Ann Omega") } },
+                { t = t - 100, len = 1000, clk = 2, bosses = {}, gold = 100, party = { P("Zed") } },
+                { t = t, len = 2000, clk = 2, bosses = { "Rattlegore", "Vectus" }, deaths = 1, gold = 200, party = { P("Zed", "Zed Alpha") } } }
+            ST, DG = ns.ChronDungeons.state, ns.ChronDungeons
+            function Click(head)      -- the head's own hover, by its tooltip
+                local p = DG.Frames().rp.pool.row
+                for i = 1, p.n do
+                    GameTooltip.L, GameTooltip.own, GameTooltip.on = {}, UIParent, false
+                    if p[i].click and p[i].tip then p[i].tip() if GameTooltip.L[1] == "Sort by " .. head then p[i].click() return true end end
+                end
+            end""")
+        self.w.run(CLIENT_TOOLTIP)
+        ev = self.w.eval
+        rows = """(function() local l, out = DG.Frames().rp.lists.%s, {}
+            for _, r in ipairs(l.rows) do if r.i then out[r.i] = r.pen.pool.tfriz13[%d]:GetText() end end return table.concat(out, ' ') end)()"""
+        self.w.run("DG.Topic('runs') ns.Chron.Render()")
+        time = rows % ("runs", 2)
+        self.assertEqual(ev(time), "33m 17m 50m", "newest first")
+        self.assertTrue(ev("Click('time')"))
+        self.assertEqual(ev(time), "50m 33m 17m")
+        self.w.run("Click('time')")
+        self.assertEqual(ev(time), "17m 33m 50m", "then the other way")
+        self.w.run("Click('time')")
+        self.assertEqual(ev(time), "33m 17m 50m", "then as it was")
+        self.w.run("Click('deaths')")
+        self.assertEqual(ev(time), "50m 33m 17m", "a run with no count comes last")
+        self.w.run("Click('deaths')")
+        self.assertEqual(ev(time), "33m 50m 17m", "both ways")
+        self.w.run("ST.sort = {} DG.Topic('with') ns.Chron.Render()")
+        name = rows % ("with", 1)
+        self.assertEqual(ev(name), "Zed Alpha Ann Omega", "a first name alone is the one companion who has it")
+        self.w.run("Click('name')")
+        self.assertEqual(ev(name), "Ann Omega Zed Alpha")
+        # Joe 2026-12-22: "why doesn't Lethality Starunner show up on the everyone filter": your own character,
+        # by all its runs, wherever your characters are together; not on its own record
+        self.w.run("""
+            local P = getmetatable(DG.Frames().rp)
+            local title = P.Title
+            function P.Title(pen, text, kick, ...) if pen == DG.Frames().rp then KICK = kick end return title(pen, text, kick, ...) end
+            ST.sort = {} ST.who = 'circles' ns.Chron.Render()""")
+        me = ev("ns.DisplayName(ns.myFull or ns.myName)")
+        self.assertEqual(ev(name), f"{me} Zed Alpha Ann Omega")
+        self.assertEqual(ev("KICK"), "2 companions in 3 runs", "but is no companion")
+        self.w.run("ST.who = 'all' ns.Chron.Render()")
+        self.assertIn(me, ev(name))
+        self.w.run("ST.who = 'me' ns.Chron.Render()")
+        self.assertNotIn(me, ev(name))
+        self.assertFalse(self.w.H.errors and list(self.w.H.errors.values()))
 
 
 # The client's GameTooltip as far as these tips need it: hiding it drops its

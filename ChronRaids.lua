@@ -321,11 +321,17 @@ end
 local function NightsView(pen, o, v)
     local R = DG.PAGE.right
     local list = v.nights
-    pen:Title("The Nights", #list > 0 and (U.Plural(#list, "night") .. " since " .. U.Day(list[#list].t)) or nil, RCX)
+    pen:Title("The Nights", #list > 0 and (U.Plural(#list, "night") .. D .. "click a night to open it") or nil, RCX)
     if #list == 0 then U.Nothing(pen, RCX, 400, "Only their totals are shared, not their nights.") return end
-    U.Heads(pen, R.head, 598, 988, { { "Date", 608, "l" }, { "Bosses", 730 }, { "Wipes", 784 }, { "Deaths", 842 }, { "Epics", 892 }, { "Time", 956 } })
-    local flat = U.ByMonth(list, "night" .. o.id)
-    DG.Rows(pen, "nights", o.id .. DG.state.who, #flat, 20, function(p, i, x1)
+    local cols = { { "Date", 608, "l", by = function(x) return x.t end, main = true }, { "Bosses", 730, by = function(x) return x.n end },
+        { "Wipes", 784, by = function(x) return x.wipes end }, { "Deaths", 842, by = function(x) return x.deaths end },
+        { "Epics", 892, by = function(x) return x.epics end }, { "Time", 956, by = function(x) return x.secs end } }
+    U.Heads(pen, R.head, 598, 988, cols, "nights")
+    -- by month, unless it's sorted by something else than its date
+    local sorted, by = U.Sorted(list, cols, "nights")
+    local flat = (not by or by == "Date") and U.ByMonth(sorted, "night" .. o.id) or {}
+    if by and by ~= "Date" then for k, x in ipairs(sorted) do flat[k] = { e = x, k = k } end end
+    DG.Rows(pen, "nights", o.id .. DG.state.who .. U.SortSig("nights"), #flat, 20, function(p, i, x1)
         local f = flat[i]
         if f.month then
             local w, dd, ep, s = 0, 0, 0, 0
@@ -336,7 +342,7 @@ local function NightsView(pen, o, v)
         local x = f.e
         if f.k % 2 == 1 then p:Band(R.x0, 0, x1, 20) end
         p:Row(R.x0, 0, x1, 20, function() return DG.RunTip({ o = o, run = x.run, t = x.t, n = x.n }) end, function() DG.Night(x.t) end)
-        p:Text("friz", 13, INK, U.Day(x.t), 608, 15)
+        p:Text("friz", 13, RUBRIC, U.Day(x.t), 608, 15)
         U.Num(p, x.n .. " of " .. #v.bosses, 730, 15)
         if x.wipes then U.Num(p, x.wipes, 784, 15, U.Bad(x.wipes)) end
         if x.deaths then U.Num(p, x.deaths, 842, 15, U.Bad(x.deaths)) end
@@ -351,7 +357,8 @@ end
 local function NightView(pen, o, v, x)
     local function At(t) return (date("%I:%M", t):gsub("^0", "")) end
     local run = x.run
-    pen:Title("The Night of " .. U.Day(x.t), x.n .. " of " .. #v.bosses .. (run.stop and (D .. At(x.t) .. " to " .. At(run.stop)) or (D .. U.Dur(x.secs))), RCX)
+    -- the whole date, short enough to leave the way back its corner (ChronDungeons.lua, Render)
+    pen:Title((date("%B %d", x.t):gsub(" 0", " ")), x.n .. " of " .. #v.bosses .. (run.stop and (D .. At(x.t) .. " to " .. At(run.stop)) or (D .. U.Dur(x.secs))), RCX)
     local top = 178
     if #x.came > 0 then
         pen:Sub(U.Plural(#x.came, "raider"), 608, 186, 984)
@@ -388,30 +395,33 @@ local function NightView(pen, o, v, x)
         if e.stands then p:Text("gari", 13, FADED, "still standing", 682, h - 5)
         else DG.Items(p, #epics > 0 and epics or drops, 682, h - 5, 974, 13, 15, 1, function(d) return d.me and RUBRIC or nil end, true) end
     end, top, 638)
-    DG.Frames().back:Set("All nights", true)
 end
 
 local function BossView(pen, o, v)
     local R = DG.PAGE.right
     pen:Title("The Bosses", v.slain .. " of " .. #v.bosses .. " slain", RCX)
     local kx, wx = v.deaths and 804 or 860, v.deaths and 856 or 912
-    local cols = { { "Boss", 634, "l" }, { "Kills", kx }, { "Wipes", wx } }
-    if v.deaths then cols[#cols + 1] = { "Deaths", 912 } end
-    cols[#cols + 1] = { "Fastest", 974 }
-    U.Heads(pen, R.head, 598, 988, cols)
+    local function Met(k) return function(b) return b.n + b.wipes + b.deaths > 0 and b[k] or nil end end
+    local num = {}
+    for i, b in ipairs(v.bosses) do num[b] = i end
+    local cols = { { "Boss", 634, "l", by = function(b) return num[b] end, up = true, main = true, what = "the order they stand in" }, { "Kills", kx, by = Met("n") }, { "Wipes", wx, by = Met("wipes") } }
+    if v.deaths then cols[#cols + 1] = { "Deaths", 912, by = Met("deaths") } end
+    cols[#cols + 1] = { "Fastest", 974, by = Met("fast"), up = true }
+    U.Heads(pen, R.head, 598, 988, cols, "bosses")
     local n = #v.bosses
     if n == 0 then U.Nothing(pen, RCX, 400, "No bosses known here yet.") return end
     local function Is(b) return DL.RaidBoss(o.id, b) end
     local all = {}
     for _, e in ipairs(v.drops) do all[#all + 1] = e.d end
     local h = math.max(22, math.min(34, math.floor(441 / n)))
-    DG.Rows(pen, "bosses", o.id .. DG.state.who, n, h, function(p, i, x1)
-        local b, my = v.bosses[i], math.floor(h / 2 + 5)
+    local list = U.Sorted(v.bosses, cols, "bosses")
+    DG.Rows(pen, "bosses", o.id .. DG.state.who .. U.SortSig("bosses"), n, h, function(p, i, x1)
+        local b, my = list[i], math.floor(h / 2 + 5)
         if i % 2 == 1 then p:Band(R.x0, 0, x1, h) end
         p:Row(R.x0, 0, x1, h, function()
             return DG.DropsTip(b.name, b.n > 0 and ("slain " .. U.Times(b.n)) or b.wipes > 0 and "still standing" or "not met yet", DG.DropsOf(all, b.name, Is))
         end)
-        p:Seal(i, 616, h / 2, math.min(11, h / 2 - 2), b.n > 0, b.wipes > 0)
+        p:Seal(num[b], 616, h / 2, math.min(11, h / 2 - 2), b.n > 0, b.wipes > 0)
         p:Text("friz", 13, b.n > 0 and INK or b.wipes > 0 and RUBRIC or FADED, b.name, 634, my, "l", { room = kx - 30 - 634 })
         if b.n + b.wipes + b.deaths == 0 then p:Text("gari", 14, FADED, "not met yet", 970, my, "r") return end
         U.Num(p, b.n, kx, my, b.n > 0 and BG.GOOD or FADED)
@@ -436,8 +446,8 @@ function DG.RaidPage(lp, rp, rec, o)
         rp:Title("The Raiders", #v.came > 0 and (U.Plural(#v.came, "raider") .. " in " .. U.Plural(#o.log, "night")) or nil, RCX)
         if #v.came == 0 then U.Nothing(rp, RCX, 400, #o.log == 0 and "Only their totals are shared, not who came." or "Who came is written down with each night.")
         else
-            DG.MateView(rp, o.id, v.came, { { "Nights", 826, function(m) return m.n end }, { "Epics won", 902, function(m) return m.epics > 0 and m.epics or nil end },
-                { "Last", 970, function(m) return U.Day(m.t) end } })
+            DG.MateView(rp, o.id, v.came, { { "Nights", 826, function(m) return m.n end, "n" }, { "Epics won", 902, function(m) return m.epics > 0 and m.epics or nil end, "epics" },
+                { "Last", 970, function(m) return U.Day(m.t) end, "t", "the last night" } })
         end
     else
         local night

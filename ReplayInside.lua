@@ -57,6 +57,20 @@ local function Along(p, f)
     local q = C01((d - far[i - 1]) / max(1e-6, far[i] - far[i - 1]))
     return Mix(a[1], b[1], q), Mix(a[2], b[2], q), atan2(b[2] - a[2], b[1] - a[1]), i
 end
+-- a way in two at the point f along it
+local function Split(p, f)
+    local x, y, _, n = Along(p, f)
+    local one, two = {}, { { x, y } }
+    for i, q in ipairs(p) do
+        if i < n then one[#one + 1] = q else two[#two + 1] = q end
+    end
+    one[#one + 1] = { x, y }
+    for _, o in ipairs({ one, two }) do
+        o.far = { 0 }
+        for i = 2, #o do o.far[i] = o.far[i - 1] + sqrt((o[i][1] - o[i - 1][1]) ^ 2 + (o[i][2] - o[i - 1][2]) ^ 2) end
+    end
+    return one, two
+end
 -- how much of a way is behind you, f of its time in
 local function Stride(f) return Ease(f) * 0.6 + 0.4 * f end
 
@@ -158,6 +172,9 @@ end
 -- the bosses only stamp in: no names, no flashes, one count on top.
 local BRIEF, SHOUT = 0.24, 0.62
 local QUICK = 3
+-- A level gained stops the run for the game's own ding (Joe, 2026-12-22: it
+-- was "not given a moment to breathe"), on the walk or over the boss.
+local DING, DINGED = 2.2, 1.1
 local function Hurry(n) return max(0.1, 0.74 ^ max(0, n - 2)) end
 
 -- What a run shows, or nil when a boss of it has no room on the maps.
@@ -269,8 +286,37 @@ function I.Plan(e)
             Push({ t = "fly", f = room.f, from = lf, x = lx, y = ly, p = p, again = li > 1 and i == 1 and li or nil,
                 set = li > 1 and i == 1 and max(0.22, 0.9 * hurry) or max(0.12, (lf ~= room.f and 0.45 or 0.3) * hurry) })
         end
-        local go = { t = "go", f = room.f, p = p, d = Clamp(long / (n < 4 and 620 or 760), 0.16, 1.5) }
-        Push(go)
+        -- the walk, in pieces where a level was gained on the way: ways = {
+        -- { from, to (shares of its time), the piece } }
+        local since = i > 1 and stops[i - 1].t or lap.t
+        local function Share(when)
+            if when <= since or when > s.t or (s.from and when >= s.from and when <= s.to + 5) then return nil end
+            return Clamp((when - since) / max(1, s.t - since), 0.15, 0.9)
+        end
+        local ways, rest, done = {}, p, 0
+        local walk = Clamp(long / (n < 4 and 620 or 760), 0.16, 1.5)
+        local function Walk(piece, to)
+            local go = { t = "go", f = room.f, p = piece, d = max(0.16, walk * (to - done)) }
+            Push(go)
+            ways[#ways + 1] = { done, to, go }
+            done = to
+        end
+        for _, l in ipairs(e.lvls or {}) do
+            local on = not lvls[l.lvl] and Share(l.t)
+            if on then
+                lvls[l.lvl] = true
+                on = max(on, done + 0.05)
+                local one, two = Split(rest, min(1, (on - done) / (1 - done)))
+                Walk(one, on)
+                rest = two
+                local at2 = one[#one]
+                local up = { t = "lvl", f = room.f, p = one, x = at2[1], y = at2[2], set = brief and 1.6 or DING }
+                Push(up)
+                pops[#pops + 1] = { seg = up, ding = true, text = "LEVEL " .. l.lvl }
+            end
+        end
+        Walk(rest, 1)
+        local go = ways[1][3]
         if s.fails > 0 then
             -- wiped: the word lands where you stood, once for each time, and
             -- you run back from the door
@@ -283,8 +329,6 @@ function I.Plan(e)
                 Push({ t = "go", f = room.f, p = back, set = Clamp(back.far[#back] / 1300, 0.2, 0.7) })
             end
         end
-        -- on the way: where you died, a level gained
-        local since = i > 1 and stops[i - 1].t or lap.t
         -- a raid's night as it goes: how many went in, how many bosses are
         -- down, another hour gone
         if raid and not brief then
@@ -298,15 +342,15 @@ function I.Plan(e)
                 pops[#pops + 1] = { seg = go, at = 0.12, text = text, col = CREAM, size = 32 }
             end
         end
-        local function OnTheWay(when, pop)
-            if when <= since or when > s.t or (s.from and when >= s.from and when <= s.to + 5) then return false end
-            pop.seg, pop.at = go, Clamp((when - since) / max(1, s.t - since), 0.15, 0.9)
-            pops[#pops + 1] = pop
-            return true
-        end
-        for _, off in ipairs(log.died or {}) do OnTheWay(lap.t + off, { text = "YOU DIED", col = RED, size = 30, skull = true }) end
-        for _, l in ipairs(e.lvls or {}) do
-            if not lvls[l.lvl] and OnTheWay(l.t, { text = "LEVEL " .. l.lvl, col = GOLD, size = 32 }) then lvls[l.lvl] = true end
+        -- on the way: where you died
+        for _, off in ipairs(log.died or {}) do
+            local on = Share(lap.t + off)
+            for _, w in ipairs(ways) do
+                if on and on <= w[2] then
+                    pops[#pops + 1] = { seg = w[3], at = (on - w[1]) / (w[2] - w[1]), text = "YOU DIED", col = RED, size = 30, skull = true }
+                    break
+                end
+            end
         end
         if s.b then
             s.try, s.last = s.fails + 1, i == #stops and li == #laps
@@ -335,6 +379,7 @@ function I.Plan(e)
             else
                 for _, d in ipairs(s.loot) do haul[#haul + 1] = d end
             end
+            if s.lvl then set = max(set + (brief and 0 or DINGED), 1.6) end
             Push({ t = "kill", f = room.f, p = p, s = s, x = room.x, y = room.y, set = set })
         end
         at, lf, lx, ly = room, room.f, room.x, room.y
@@ -363,12 +408,12 @@ function I.Plan(e)
         if s.t == "kill" then
             local b = s.s
             kills[#kills + 1] = { lap = s.lap, brief = s.brief, plain = b.plain, a = s.a, f = s.f, x = s.x, y = s.y, name = b.name, up = b.name:upper(),
-                face = Places.Face(place, b.name), last = b.last, hold = s.d, loot = b.loot, says = b.says, tag = b.tag, tcol = b.tcol, when = b.when }
+                face = Places.Face(place, b.name), last = b.last, hold = s.d, loot = b.loot, says = b.says, lvl = b.lvl, tag = b.tag, tcol = b.tcol, when = b.when }
         end
     end
     for _, q in ipairs(pops) do
         local s = q.seg
-        q.f, q.a, q.hold, q.lap = s.f, s.a, q.wipe and s.d or 0.95, s.lap
+        q.f, q.a, q.hold, q.lap = s.f, s.a, (q.wipe or q.ding) and s.d or 0.95, s.lap
         if q.at then
             q.a = s.a + q.at * s.d
             q.x, q.y = Along(s.p, Stride(q.at))
@@ -409,7 +454,7 @@ function I.Plan(e)
                     l.look[#l.look + 1] = { s.a - 0.2, (c[1] + c[3]) / 2, (c[2] + c[4]) / 2 }
                     l.look[#l.look + 1] = { s.a + 0.75 * s.d, q[1], q[2] }
                 end
-                if not s.quick and (s.t == "kill" or s.t == "wipe") then l.near[#l.near + 1] = { s.a, s.t == "kill" and s.s.last and 1e9 or s.z } end
+                if not s.quick and (s.t == "kill" or s.t == "wipe" or s.t == "lvl") then l.near[#l.near + 1] = { s.a, s.t == "kill" and s.s.last and 1e9 or s.z } end
             end
         end
     end
@@ -536,7 +581,7 @@ local function You(p, v)
     if not c then return Along(p.seg[1].p, 0) end
     local f = C01((v - c.a) / max(1e-6, c.d))
     if c.t == "go" then return Along(c.p, Stride(f)) end
-    if c.t == "kill" or c.t == "wipe" then return Along(c.p, 1) end
+    if c.t == "kill" or c.t == "wipe" or c.t == "lvl" then return Along(c.p, 1) end
     if c.from ~= c.f then return Along(c.p, 0) end
     local q, s0 = Ease(f), c.p[1]
     return Mix(c.x, s0[1], q), Mix(c.y, s0[2], q), atan2(s0[2] - c.y, s0[1] - c.x), nil, true
@@ -814,6 +859,14 @@ local function Ring(c, x, y, r, col, a)
 end
 local function Glow(c, x, y, r, col, a)
     Put(c.glow, C.TEX_DOT, x, y, r * 2, r * 2, col[1], col[2], col[3], a)
+end
+
+-- the ding, here: ReplayDraw.lua's own, on this floor
+local function Ding(c, x, y, a, fx)
+    D.Ding(function(tex, px, py, w, h, r, g, b, al, turn) Put(c.glow, tex, px, py, w, h, r, g, b, al, turn) end,
+        function(px, py, ra, reach, col)
+            if ra > 0 and ra < 0.58 then Ring(c, px, py, 5 + reach * (1 - exp(-ra * 7)), { D.Hex(col) }, 1 - ra / 0.58) end
+        end, x, y, a, fx)
 end
 
 local function Slash(c, x, y, l, rot, a)
@@ -1123,7 +1176,14 @@ local function DrawFloor(c, p, v, vis, SH, alpha, fx)
             local a, x, y = v - q.a, X + q.x * z, Y + q.y * z
             local al = 1 - Ease((a - q.hold + 0.2) / 0.2)
             if q.skull then Put(c.rim, SKULL, x, y, 20, 20, 1, 0.75, 0.7, 0.85 * Ease(a * 8)) end
-            if al > 0 then
+            if q.ding then
+                -- the light goes up from you, its words at your feet (or over
+                -- your head, low on the map)
+                Ding(c, x, y, a, fx)
+                local half = H.Width(q.text, 34) / 2 + 12
+                local ty = y + 46 > SH - 46 - 24 and y - 52 or y + 46 - (fx and 8 * Ease(a * 2) or 8)
+                Say(c, q.text, Clamp(x, (ty < 195 and 216 or 0) + half, W - half), ty, 34, GOLD, al, fx and 1 + 1.3 * exp(-a * 11) or 1)
+            elseif al > 0 then
                 local text, size, hit = q.text, q.size, a
                 if q.wipe then
                     local m = min(q.wipe, 1 + floor(max(0, a - 0.2) / 0.28))
@@ -1152,6 +1212,7 @@ local function DrawFloor(c, p, v, vis, SH, alpha, fx)
             local big, small = k.last and 48 or n < 4 and 38 or 33, k.last and 28 or n < 4 and 24 or 20
             local set = Ease((a - k.hold) / 0.3) -- the pause over, they stay behind
             local lit = fx and not k.plain
+            if k.lvl then Ding(c, x, y, a - 0.2, fx) end
             if lit then Burst(c, p.place, x, y, a, k.last and 1.875 or 1.25, i) end
             Medal(c, k, x, y, Mix(big, small, set) * (1 + 0.2 * far) * (lit and 1 + 0.7 * exp(-a * 16) or 1), k.last and 0 or set, 1)
             if lit then
@@ -1205,7 +1266,8 @@ local function DrawFloor(c, p, v, vis, SH, alpha, fx)
                     local tx = Clamp(x, l3 + h3, W - h3)
                     Say(c, k.tag, tx, ty, 27, k.tcol, al, min(Crit(ta, fx), min(tx - l3, W - tx) / h3))
                 end
-                Drops(c, k, x, y, a, al, fx, hy + 185 > SH - 46, under, more)
+                -- (a level's light first, then what dropped)
+                Drops(c, k, x, y, a - (k.lvl and DINGED or 0), al, fx, hy + 185 > SH - 46, under, more)
             end
         end
     end

@@ -188,6 +188,18 @@ function Pen:Pips(x, y, n, total, step, size)
         self:Fill(on and RUBRIC or HOLE, 1, x0 + 1, y + 1, x0 + size - 1, y + size - 1, "ARTWORK", 3)
     end
 end
+-- The round brass arrow of the footer, with its words, on a raised card at the
+-- top of a page: the way back (Joe, 2026-12-22: at the foot it wasn't noticed).
+-- x, y: the card's top left. Returns its right edge.
+function Pen:Back(label, x, y, click)
+    local x1 = x + 32 + math.ceil(Book.Measure("friz", 13, label) * 1.04) + 12
+    self:Card(x, y, x1, y + 33, nil, click)
+    local t = self:Take("back", function() return Book.Tex(self.parent, "ARTWORK", 7) end, Away)
+    Book.Place(t, Book.ARTS.arrow.prev.normal, x + 15, y + 16, self.rel)
+    t:Show()
+    self:Text("friz", 13, RUBRIC, label, x + 32, y + 20)
+    return x1
+end
 function Pen:Go(x, y, on) self:Text("friz", 14, on == false and FADED or RUBRIC, ">", x, y, "r") end
 -- A sum in drawn coins, gold and silver, centred at x (or ending there).
 local COIN = { { { 122, 74, 4 }, { 214, 160, 52 } }, { { 78, 82, 92 }, { 190, 192, 196 } }, { { 120, 60, 28 }, { 196, 112, 62 } } }
@@ -217,21 +229,45 @@ function Pen:Dash(x0, x1, y, col, a)
     local t = self:Take("dash", function() return BG.Dash(self.parent) end, Away)
     BG.DashSet(t, x0, x1, math.floor(y), col, a)
 end
--- An ink line from one point to another.
+-- An ink line from one point to another, w px wide, its edges soft
+-- (soft-line.tga; Joe, 2026-12-22: a strip of plain colour looked jagged).
 local atan2 = math.atan2 or math.atan
 function Pen:Stroke(xa, ya, xb, yb, w, col)
-    local t = self:Take("stroke", function() return Book.Solid(self.parent, "ARTWORK", INK, 0.95, 6) end, Away)
+    local t = self:Take("stroke", function()
+        local t = Book.Tex(self.parent, "ARTWORK", 6)
+        t:SetTexture(Book.ART .. "soft-line")
+        -- snapped to whole pixels, each piece would step off the next
+        if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) t:SetTexelSnappingBias(0) end
+        return t
+    end, Away)
+    local h = w * 0.8       -- half the strip: the line and its soft edges
     local dx, dy = xb - xa, yb - ya
     local len, mx, my = math.sqrt(dx * dx + dy * dy), (xa + xb) / 2, (ya + yb) / 2
-    Book.Box(t, mx - len / 2 - 0.5, my - w / 2, mx + len / 2 + 0.5, my + w / 2, self.rel, self.ox, self.oy)
+    Book.Box(t, mx - len / 2 - w * 0.3, my - h, mx + len / 2 + w * 0.3, my + h, self.rel, self.ox, self.oy)
     t:SetRotation(atan2(-dy, dx))
     local r, g, b = Book.RGB(col or INK)
-    t:SetColorTexture(r, g, b, 0.95)
+    t:SetVertexColor(r, g, b, 1)
     t:Show()
 end
-function Pen:Dot(x, y, r, col)
-    local t = self:Pic(Book.ART .. "hatch-dot", x - r, y - r, x + r, y + r, nil, { sub = 7 })
-    t:SetVertexColor(col[1] / 255, col[2] / 255, col[3] / 255, 1)
+function Pen:Dot(x, y, r, col) self:Disc(col, 1, x, y, r, 7) end
+-- A wash of colour that thins from a0 at its top to a1 at its foot.
+local WASH = {}
+local function Wash(r, g, b, a)
+    a = math.floor(a * 100 + 0.5) / 100
+    local k = r .. "," .. g .. "," .. b .. "," .. a
+    WASH[k] = WASH[k] or CreateColor(r, g, b, a)
+    return WASH[k]
+end
+function Pen:Shade(col, a0, a1, x0, y0, x1, y1)
+    local t = self:Take("shade", function()
+        local t = Book.Tex(self.parent, "ARTWORK", 1)
+        t:SetColorTexture(1, 1, 1, 1)
+        return t
+    end, Away)
+    local r, g, b = Book.RGB(col)
+    t:SetGradient("VERTICAL", Wash(r, g, b, a1), Wash(r, g, b, a0))
+    Book.Box(t, x0, y0, x1, y1, self.rel, self.ox, self.oy)
+    t:Show()
 end
 
 ---------------------------------------------------------------- stock and hovers

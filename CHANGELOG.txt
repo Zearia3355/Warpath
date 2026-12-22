@@ -87,11 +87,15 @@ The dungeons and raids journal
   run stays in it; before, only the last ten of a dungeon were kept.
 - A dungeon's page has its runs as a chart: time, gold or mobs a run,
   or time for each boss. Click a figure to change the chart, and a run
-  to open it. Show it as a line or as bars, with a trend line if you
-  like.
-- Choose how far back the chart goes: the last 5, 10, 25 or more runs,
-  or all of them. The strip under it is your whole history: drag the
-  frame on it, or an end of the frame, or turn the wheel on the chart.
+  to open it. Show it as a line or as bars, with or without its trend.
+- The chart starts with every run. The strip under it is your whole
+  history: drag across it, or drag its brass handles, to look closer;
+  drag the frame to move along. The mouse wheel on the chart works too,
+  and so do the words last 5, 10, 25 and all.
+- The party tab has whole names. Under My characters and Everyone it
+  lists your own characters as well.
+- Click a column's head to sort a table by it; click again for the
+  other way, and once more for the page's own order.
 - The feats are in one row, each with how often you've earned it, and
   the tabs are now runs, bosses, loot and party.
 - Hover a boss, or an item, wherever loot is listed: what dropped, who
@@ -117,6 +121,8 @@ Replays
 - Each boss shows how long the fight took, what dropped and who won it.
   Wipes, deaths, level-ups and records show where they happened. Older
   runs show how far into the run each boss fell.
+- A level gained inside stops the run for a moment: the light goes up,
+  the sound plays, and you go on.
 - Every classic dungeon and raid, City of Dalaran, Hall of Thanes, Ruins
   of Lordaeron and Excavation Site: Wetlands. Hyjal Summit and the Barrow
   Deeps play over their painting. The rest of Forever's own dungeons

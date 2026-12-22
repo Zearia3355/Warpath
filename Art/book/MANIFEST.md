@@ -161,6 +161,7 @@ All white on clear, 32-bit RLE, tinted in code (ChronBattleAB.lua).
 |---|---|---|
 | hatch.tga | 512 x 512 | the bars' engraving: "/" every 4 px at 0..255, cross-hatch at 256..511 (the best), the dashed rule on row 300; repeats every 16 px (tools/art/hatch.py) |
 | hatch-dot.tga | 64 x 64 | the line view's dot, a hatched disc in a grey ring, shown at 5 px (tools/art/hatch_dot.py) |
+| soft-line.tga | 8 x 8 | a line's cross-section, white with soft edges, for the dungeon chart's lines (tools/art/soft_line.py) |
 | relief-pointer.tga | 16 x 16 | the best figure's pointer, a hatched wedge (tools/art/relief_art.py) |
 | chart-kind.tga | 128 x 64 | the view chip's 12 px glyphs: bars (left cell), line and dots (right cell) (tools/art/chart_kind.py) |
 

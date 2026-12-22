@@ -5,8 +5,10 @@
 -- four figures, averages of the runs shown, which choose what is charted;
 -- the chart, engraved as the battlegrounds' are (style guide, Copperplate);
 -- and the whole history as a strip with the part shown framed on it: drag the
--- frame along, or an end of it to show more or fewer. The wheel over the chart
--- does that too. A column is a run: hover it for the run, click to open it.
+-- frame along, or a handle of it to show more or fewer; with everything shown,
+-- drag across the runs you want. The wheel over the chart does that too.
+-- It starts as a line through every run, with its trend (Joe, 2026-12-22).
+-- A column is a run: hover it for the run, click to open it.
 local ADDON, ns = ...
 local Book, LG, BG = ns.Book, ns.ChronLedger, ns.ChronBattle
 local INK, FADED, RUBRIC = Book.INK, Book.FADED, Book.RUBRIC
@@ -16,9 +18,9 @@ local U = DG.U
 
 -- render px
 local GR = { x0 = 96, x1 = 502, p1 = 448, head = 449, cap = 465, fig = 480, top = 492, base = 562,   -- p1: the scale's figures are right of it
-    s0 = 152, s1 = 446, strip = 577, stripH = 11, date = 587,
+    s0 = 158, s1 = 442, strip = 575, stripH = 15, date = 587, grip = 9,     -- grip: a handle's width, outside the frame
     wide = 34, fewest = 3, line = 100,      -- a column's widest pitch; the shortest look; more runs than this are a line
-    spans = { 5, 10, 25, 50, 100, 250 }, start = 25 }
+    spans = { 5, 10, 25, 50, 100, 250 } }
 DG.GRAPH = GR
 
 local function Per(e, n) return n and n > 0 and n or nil end
@@ -37,7 +39,7 @@ local METRICS = {
 local function Window(o, total)
     local s = DG.state
     if s.graphOf ~= o.id then s.graphOf, s.skip = o.id, 0 end
-    local n = s.span == "all" and total or s.span or GR.start
+    local n = tonumber(s.span) or total
     n = math.max(math.min(GR.fewest, total), math.min(total, n))
     s.skip = math.max(0, math.min(total - n, s.skip or 0))
     return n, s.skip
@@ -52,51 +54,104 @@ local function Show(n, skip, total)
     ns.Chron.Render()
 end
 
--- The strip's own mouse: the frame's body moves it, an end resizes it, a click
--- outside brings it there. Kept on screen while it is held (the page is
--- written again at every step).
+-- The strip's own mouse: the frame's body moves it, a handle resizes it, a click
+-- outside brings it there; with every run shown, a drag across it picks the
+-- runs it crosses. Kept on screen while it is held (the page is written again
+-- at every step). What the mouse would take lights up, with the game's own
+-- resize or move cursor (Joe, 2026-12-22: "not obvious enough I can click and
+-- drag the timeline").
+local EDGE = GR.grip + 2        -- the mouse's reach past the strip's ends
 local function Strip(pen)
     local h = pen:Take("strip", function()
         local f = CreateFrame("Button", nil, pen.parent)
         local function X()
             local x = GetCursorPosition()
-            return (x / (f:GetEffectiveScale() or 1) - (f:GetLeft() or 0)) * 1.2 + GR.s0 - 6
+            return (x / (f:GetEffectiveScale() or 1) - (f:GetLeft() or 0)) * 1.2 + GR.s0 - EDGE
         end
+        -- the frame's ends on the strip, and which part of it x is on
+        local function Ends(self)
+            local step = (GR.s1 - GR.s0) / self.total
+            return GR.s1 - (self.n + self.skip) * step, GR.s1 - self.skip * step
+        end
+        local function Part(self, x)
+            local a, b = Ends(self)
+            if x >= a - EDGE and x <= a + 3 then return "old" end
+            if x >= b - 3 and x <= b + EDGE then return "new" end
+            if self.n >= self.total then return "pick" end
+            return x > a and x < b and "all" or "out"
+        end
+        local lit = Book.Solid(f, "OVERLAY", { 255, 244, 214 }, 0.4, 7)
+        lit:SetBlendMode("ADD")
+        lit:Hide()
+        f.lit = lit
+        local function Light(self)
+            local part = self.drag and self.drag.part or self.over and Part(self, X()) or nil
+            local a, b = Ends(self)
+            if part == "old" then Book.Box(lit, a - GR.grip, GR.strip - 3, a, GR.strip + GR.stripH + 3)
+            elseif part == "new" then Book.Box(lit, b, GR.strip - 3, b + GR.grip, GR.strip + GR.stripH + 3)
+            elseif part == "all" then Book.Box(lit, a, GR.strip, b, GR.strip + GR.stripH) end
+            lit:SetAlpha(part == "all" and 0.45 or 1)
+            lit:SetShown(part == "old" or part == "new" or part == "all")
+            if self.part ~= part and SetCursor then
+                pcall(SetCursor, (part == "old" or part == "new" or part == "pick") and "UI_RESIZE_CURSOR" or part and "UI_MOVE_CURSOR" or nil)
+            end
+            self.part = part
+        end
+        f.Light = Light
         local function Move(self)
             if not IsMouseButtonDown("LeftButton") or not pen.parent:IsVisible() then
                 self.drag = nil
-                self:SetScript("OnUpdate", nil)
+                if not self:IsVisible() then self.over = nil end
+                self:SetScript("OnUpdate", self.over and Light or nil)
+                Light(self)
                 return
             end
             local g, step = self.drag, (GR.s1 - GR.s0) / self.total
+            if g.part == "pick" then
+                local x = math.max(GR.s0, math.min(GR.s1, X()))
+                if math.abs(x - g.x) < 5 and not g.on then return end
+                g.on = true
+                local skip = math.floor((GR.s1 - math.max(x, g.x)) / step)
+                Show(math.ceil((GR.s1 - math.min(x, g.x)) / step) - skip, skip, self.total)
+                return
+            end
             local by = math.floor((X() - g.x) / step + 0.5)
             if g.part == "old" then Show(math.min(g.n - by, self.total - g.skip), g.skip, self.total)
             elseif g.part == "new" then
                 local n = math.max(GR.fewest, math.min(g.n + by, g.n + g.skip))
                 Show(n, g.skip + g.n - n, self.total)
             else Show(g.n, g.skip - by, self.total) end
+            Light(self)
         end
         f:SetScript("OnMouseDown", function(self, button)
             if button ~= "LeftButton" then return end
             if GameTooltip then GameTooltip:Hide() end
             local x, step = X(), (GR.s1 - GR.s0) / self.total
-            local a, b = GR.s1 - (self.n + self.skip) * step, GR.s1 - self.skip * step
-            local part = math.abs(x - a) <= 6 and "old" or math.abs(x - b) <= 6 and "new" or "all"
-            if part == "all" and (x < a or x > b) then Show(self.n, (GR.s1 - x) / step - self.n / 2, self.total) end
+            local part = Part(self, x)
+            if part == "out" then part = "all" Show(self.n, (GR.s1 - x) / step - self.n / 2, self.total) end
             self.drag = { x = x, n = self.n, skip = DG.state.skip, part = part }
             self:SetScript("OnUpdate", Move)
         end)
         f:SetScript("OnEnter", function(self)
-            if self.drag or not GameTooltip then return end
+            self.over = true
+            if self.drag then return end
+            self:SetScript("OnUpdate", Light)
+            Light(self)
+            if not GameTooltip then return end
             Book.Tip.Open(self, "ANCHOR_RIGHT")
             LG.Tip("All " .. self.total .. " runs")
-            LG.Tip("Drag the frame to look further back, or one of its ends to show more or fewer. The mouse wheel does it over the chart.", 0.8, 0.8, 0.8, true)
+            LG.Tip(self.n >= self.total and "Drag a handle inward, or drag across the runs you want to see closer. The mouse wheel does it over the chart."
+                or "Drag the frame to look further back, or a handle to show more or fewer. The mouse wheel does it over the chart.", 0.8, 0.8, 0.8, true)
             GameTooltip:Show()
         end)
-        f:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        f:SetScript("OnLeave", function(self)
+            self.over = nil
+            if not self.drag then self:SetScript("OnUpdate", nil) Light(self) end
+            if GameTooltip then GameTooltip:Hide() end
+        end)
         return f
     end, function(f) if not f.drag then f:Hide() end end)
-    Book.Box(h, GR.s0 - 6, GR.strip - 3, GR.s1 + 6, GR.strip + GR.stripH + 3)
+    Book.Box(h, GR.s0 - EDGE, GR.strip - 4, GR.s1 + EDGE, GR.strip + GR.stripH + 4)
     h:Show()
     return h
 end
@@ -185,7 +240,7 @@ function DG.Graph(pen, o)
     local slope = c > 2 and (c * xy - xs * ys) / (c * xx - xs * xs) or nil
     local at = slope and (ys - slope * xs) / c
     if slope then
-        local on = DG.state.trend
+        local on = DG.state.trend ~= false
         local by = slope * (n - 1)
         local t = on and "trend " .. (by < 0 and "-" or "+") .. m.say(math.abs(by)) or "trend"
         local w = Book.Measure("friz", 12, t)
@@ -197,7 +252,7 @@ function DG.Graph(pen, o)
             LG.Tip(on and "From the first run shown to the last, the line goes " .. (by < 0 and "down" or "up") .. " by " .. m.say(math.abs(by)) .. ". Click to hide it."
                 or "Draws a straight line through the runs shown.", 0.8, 0.8, 0.8, true)
             return true
-        end, function() DG.state.trend = not on or nil Book.Sound("view") ns.Chron.Render() end)
+        end, function() if on then DG.state.trend = false else DG.state.trend = nil end Book.Sound("view") ns.Chron.Render() end)
         left = x - w - 10
     end
     pen:Sub(m.head, GR.x0, GR.head, left)
@@ -269,10 +324,11 @@ function DG.Graph(pen, o)
         if a then
             local y = Y(a)
             if line then
-                if px then pen:Stroke(px, py, x, y, 1.2) end
+                if px then pen:Stroke(px, py, x, y, 1.7) end
                 px, py = x, y
                 pts[#pts + 1] = { x, y }
-                if n <= GR.line then pen:Dot(x, y, best and best.e == e and 2.5 or step >= 10 and 2.5 or 1.5, best and best.e == e and RUBRIC or INK) end
+                -- a dot a run while they stand apart; the best always has one
+                if best and best.e == e then pen:Dot(x, y, 3, RUBRIC) elseif step >= 9 then pen:Dot(x, y, 2.2, INK) end
             else pen:Engr(x - cw / 2, math.min(y, GR.base - 3), x + cw / 2, GR.base + 1, (m.key == "time" or m.key == "pace") and e.mark ~= "" and FADED or m.col, best and best.e == e) end
         elseif step >= 5 then pen:Fill(FADED, 0.5, x - 2, GR.base - 4, x + 2, GR.base - 3) end
         if step >= 4 or i % 5 == 0 then
@@ -287,19 +343,28 @@ function DG.Graph(pen, o)
             end, function() DG.Topic("runs") DG.Night(e.t) end)
         end
     end
-    if slope and DG.state.trend then
+    if slope and DG.state.trend ~= false then
         -- cut where it would leave the chart
-        local function T(i) return at + slope * i end
-        local xa, ya, xb, yb = X(1), Y(T(1)), X(n), Y(T(n))
-        pen:Stroke(xa, math.max(GR.top, math.min(GR.base, ya)), xb, math.max(GR.top, math.min(GR.base, yb)), 2, RUBRIC)
+        local xa, ya, xb, yb = X(1), Y(at + slope), X(n), Y(at + slope * n)
+        local function Cut(x, y, x2, y2)
+            local to = math.max(GR.top, math.min(GR.base, y))
+            return y == to and x or x + (x2 - x) * (to - y) / (y2 - y), to
+        end
+        local x1, y1 = Cut(xa, ya, xb, yb)
+        local x2, y2 = Cut(xb, yb, xa, ya)
+        pen:Stroke(x1, y1, x2, y2, 2, RUBRIC)
     end
+    -- under the line a wash of the figure's own colour, deepest at the line and
+    -- gone at the foot: columns side by side, their tops under the line
     if #pts > 1 then
-        local q = 1
-        for x = math.ceil(pts[1][1]), pts[#pts][1], 3 do
-            while pts[q + 2] and x > pts[q + 1][1] do q = q + 1 end
+        local q, w = 1, 1.2
+        local tall = GR.base - GR.top
+        for x = pts[1][1], pts[#pts][1] - w / 2, w do
+            local mid = x + w / 2
+            while pts[q + 2] and mid > pts[q + 1][1] do q = q + 1 end
             local a, b = pts[q], pts[q + 1]
-            local y = math.floor(a[2] + (b[2] - a[2]) * (x - a[1]) / math.max(0.01, b[1] - a[1]) + 3)
-            if GR.base - y >= 1 then pen:Fill(FADED, 0.2, x, y, x + 1, GR.base, "ARTWORK", 1) end
+            local y = a[2] + (b[2] - a[2]) * (mid - a[1]) / math.max(0.01, b[1] - a[1])
+            if GR.base - y > 0.5 then pen:Shade(m.col, 0.06 + 0.34 * (GR.base - y) / tall, 0.06, x, y, x + w, GR.base) end
         end
     end
     pen:Fill(BG.SEPIA, 0.9, GR.x0, GR.base, GR.p1, GR.base + 1, "ARTWORK", 5)
@@ -328,12 +393,17 @@ function DG.Graph(pen, o)
     pen:Fill(RUBRIC, 0.10, fa, GR.strip, fb, S, "ARTWORK", 2)
     pen:Fill(RUBRIC, 0.9, fa, GR.strip - 1, fb, GR.strip, "ARTWORK", 3)
     pen:Fill(RUBRIC, 0.9, fa, S, fb, S + 1, "ARTWORK", 3)
-    for _, x in ipairs({ fa, fb }) do
-        pen:Fill(BG.SEPIA, 1, x - 3, GR.strip - 2, x + 3, S + 2, "ARTWORK", 4)
-        pen:Fill(RUBRIC, 1, x - 2, GR.strip - 1, x + 2, S + 1, "ARTWORK", 5)
-        pen:Fill({ 246, 226, 186 }, 0.8, x - 0.5, GR.strip + 3, x + 0.5, S - 3, "ARTWORK", 6)
+    -- a brass handle at each end, ridged where the thumb goes
+    for _, x in ipairs({ fa - GR.grip, fb }) do
+        local x1, t, f = x + GR.grip, GR.strip - 3, S + 3
+        pen:Fill({ 58, 30, 8 }, 1, x, t, x1, f, "ARTWORK", 4)
+        pen:Fill({ 206, 156, 62 }, 1, x + 1, t + 1, x1 - 1, f - 1, "ARTWORK", 5)
+        pen:Fill({ 246, 214, 134 }, 1, x + 1, t + 1, x1 - 1, t + 2, "ARTWORK", 6)
+        pen:Fill({ 138, 90, 26 }, 1, x + 1, f - 2, x1 - 1, f - 1, "ARTWORK", 6)
+        for _, dx in ipairs({ 3, 5 }) do pen:Fill({ 86, 48, 12 }, 1, x + dx, t + 5, x + dx + 1, f - 5, "ARTWORK", 6) end
     end
     local hot = Strip(pen)
     hot.total, hot.n, hot.skip = total, n, skip
+    if hot.over or hot.drag then hot:Light() end
     Wheel(pen, n, skip, total)
 end
