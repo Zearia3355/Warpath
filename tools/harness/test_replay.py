@@ -139,6 +139,53 @@ class Playing(Base):
         self.assertFalse(self.w.eval("ns.replay.active"))
         self.assertEqual(self.w.H.mapShown, STV, "the real map is set to the last zone")
 
+    SAVE = "ns.ReplayHud.V.save"
+
+    def to_the_end_of(self, c):
+        """Play a campaign's own replay to its end card. c: Lua for the campaign."""
+        self.w.H.mapShown = EK
+        self.w.run(f"""local src, c = {ROAD}, {c}
+            ns.Replay.Play({{ src = src, S = ns.ReplayPlan.Build(src), c = c }})""")
+        ready(self.w)
+        self.w.run("ns.Replay.Seek(ns.Replay.S.len) WarpathReplay.__scripts.OnUpdate(WarpathReplay, 0)")
+
+    def saving(self):
+        return bool(self.w.eval(f"{self.SAVE} ~= nil and {self.SAVE}:IsShown()"))
+
+    def test_the_end_card_saves_your_campaign_to_your_favorites(self):
+        ev = self.w.eval
+        self.w.run("ns.db.campaigns = { { id = 1, start = 10, stop = 20, kills = 1, zones = {} } } ns.Campaign.Save()")
+        self.to_the_end_of("ns.Campaign.List()[1]")
+        self.assertTrue(self.saving())
+        # it waits while the mouse is on the button, then closes as before
+        self.w.run(f"{self.SAVE}:GetScript('OnEnter')({self.SAVE})")
+        tick(self.w, 15)
+        self.assertTrue(ev("ns.Replay.active"), "the end card stays under the mouse")
+        self.w.run(f"{self.SAVE}:GetScript('OnClick')({self.SAVE})")
+        tick(self.w, 0.5)
+        self.assertTrue(ev("ns.Replay.camp.fav ~= nil"))
+        self.assertEqual(ev("#ns.Campaign.Favorites()"), 1)
+        self.assertFalse(self.saving(), "the button gives way to words")
+        self.assertTrue(ev("ns.Replay.active"), "a click on it doesn't play the replay again or close it")
+        tick(self.w, 10)
+        self.assertFalse(ev("ns.Replay.active"), "and it still ends by itself")
+        # one of them already: no button
+        self.to_the_end_of("ns.Campaign.Favorites()[1]")
+        self.assertFalse(self.saving())
+        self.assertIsNone(self.w.H.errors)
+
+    def test_only_your_own_campaign_can_be_saved_and_only_at_the_end(self):
+        self.to_the_end_of("{ start = 1, stop = 2, zones = {} }")       # a friend's
+        self.assertFalse(self.saving())
+        self.to_the_end_of("nil")                                       # the last hours
+        self.assertFalse(self.saving())
+        self.to_the_end_of("ns.db.campaign")
+        self.assertTrue(self.saving())
+        self.w.run("ns.Replay.Seek(0) WarpathReplay.__scripts.OnUpdate(WarpathReplay, 0)")
+        self.assertFalse(self.saving(), "not while it plays")
+        self.w.run("ns.Replay.Seek(ns.Replay.S.len) WarpathReplay.__scripts.OnUpdate(WarpathReplay, 0) ns.Replay.Stop()")
+        self.assertFalse(self.saving())
+
     def test_a_kill_and_a_named_death_with_class_colours_play_through(self):
         # test13 next build: ClassHex kept only GameColor's first value, so the
         # first kill a replay showed (and a death to a named foe) raised a Lua error

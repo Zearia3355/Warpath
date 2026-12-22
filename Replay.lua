@@ -818,7 +818,7 @@ local function Tick(_, dt)
         if R.drag then R.u = Clamp(CursorU(), 0, S.len) R.heard = R.u end
         if R.u >= S.len and not R.drag then
             R.playing = false
-            R.idle = (R.idle or 0) + dt
+            R.idle = H.SaveHeld() and 0 or (R.idle or 0) + dt   -- not while the mouse is on its button
             if R.idle >= HOLD then R.Close() end
         end
         cam = Shot(R.u)
@@ -908,6 +908,7 @@ function R.Play(pick, lift)
     if not Setup() then return end
     if R.active then Finish() end
     R.src, R.home = pick.src, pick.stay
+    R.camp = ns.Campaign.Mine(pick.c) and pick.c or nil -- yours: the end card can save it to your favorites
     R.active, R.phase, R.a, R.drag, R.idle, R.mapSet = true, "intro", 0, false, 0, false
     ns.replay.active = true
     R.rate = cfg.replay.speed or 2

@@ -131,6 +131,7 @@ Arathi Basin stats fixes
 Favorite campaigns
 - New: a ribbon at the top of each of your campaigns. Click it to make
   that campaign a favorite, click again to take it off.
+- Or press "Save to favorites" at the end of its replay.
 - A Favorites tab under the book lists them, with Replay and Read it.
 - Favorites are kept until you take them off, with everything their
   page and replay show. Of the others, Warpath keeps your last 30.
