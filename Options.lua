@@ -320,6 +320,7 @@ local NEW_IN = {
     "Kills close together share one sword. Zoom in to split it.",
     "Every death keeps its skull where it happened.",
     "Continents show the battle haze alone until you zoom in.",
+    "A lighter battle haze, so busy zones stay readable.",
     "## Campaigns",
     "Days with a dungeon, raid, match, level or quest stay in view.",
     "They're named for what you did, and their totals lead with it.",

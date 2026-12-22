@@ -1555,6 +1555,56 @@ class MapDrawing(unittest.TestCase):
         self.wow.run("ns.OnComm('WARPATH', '1|K|1448|0.5|0.5', 'GUILD', 'Bob Smith') for _ = 1, 8 do ns.AddBattle(1448, 0.5, 0.5, 1) end __H.mapShown = 1414")
         self.assertTrue([p for p in self.primitives() if p[0] == "T"], "no haze on the continent")
 
+    def haze(self, viewed):
+        self.wow.run(f"__H.mapShown = {viewed}")
+        self.wow.eval("ns.Redraw()")
+        rows = self.wow.eval("""(function() local t = {}
+            for _, o in ipairs(WarpathOverlay.__children) do
+                if o:IsShown() and not o.kind and o.GetTexture and o:GetTexture() == ns.C.TEX_DOT then
+                    local _, _, _, x, y = o:GetPoint(1)
+                    t[#t + 1] = table.concat({ x, y, o:GetWidth(), o:GetAlpha() }, ",")
+                end
+            end return table.concat(t, ";") end)()""")
+        return {tuple(round(float(v), 2) for v in r.split(",")[:2]): tuple(float(v) for v in r.split(",")[2:]) for r in rows.split(";") if r}
+
+    def test_one_fight_can_be_seen_on_a_whole_continent(self):
+        # Joe, 2026-12-22: "is STV really the only continent-level zone with battle haze?"
+        self.wow.run("ns.AddBattle(1448, 0.5, 0.5, 1)")
+        (size, alpha), = self.haze(1414).values()
+        self.assertGreaterEqual(size, 20)
+        self.assertGreaterEqual(alpha, 0.35)
+
+    def test_haze_on_a_continent_only_fades(self):
+        # Two spots in one square. At first your own heat decides which is drawn
+        # hotter, because the guild's share is capped on both; once the cap lets
+        # go the other is. The patch must stay where it was all the same.
+        self.wow.run("""ns.cfg.guildHaze, ns.cfg.share = true, true
+            ns.AddBattle(1448, 0.5, 0.42, 2)
+            local z = ns.db.maps[1448]
+            local c, e = next(z.battle)
+            HOT, COOL = c + 3 * ns.C.SW, c
+            z.battle[HOT] = { l = 1, tl = e.tl, ts = e.ts }
+            z.guildBattle = { Bob = { [COOL] = { l = 5, tl = e.tl, ts = e.ts },
+                                      [HOT] = { l = 40, tl = e.tl, ts = e.ts } } }""")
+        drawn = "(function() local f = ns.BattleField(ns.db.maps[1448]) return f[HOT] > f[COOL] end)()"
+        self.assertFalse(self.wow.eval(drawn))
+        before = self.haze(1414)
+        self.assertEqual(len(before), 1, "the two spots must share a square")
+        start, flipped = before, False
+        for _ in range(60):
+            self.wow.run("""for _, z in pairs(ns.db.maps) do
+                for _, cells in ipairs({ z.battle, (z.guildBattle or {}).Bob or {} }) do
+                    for _, e in pairs(cells) do e.tl = e.tl - 2 * 86400 end end end""")
+            now = self.haze(1414)
+            flipped = flipped or (now and self.wow.eval(drawn))
+            self.assertLessEqual(set(now), set(start), "the patch moved")
+            for at, (size, alpha) in now.items():
+                self.assertLessEqual(size, before[at][0] + 1e-6)
+                self.assertLessEqual(alpha, before[at][1] + 1e-6)
+            before = now or before
+        self.assertTrue(flipped, "the hotter spot never changed, so nothing was tested")
+        self.assertEqual(now, {}, "it never faded out")
+
     def test_an_enemy_seen_still_shows_on_a_whole_continent(self):
         self.wow.run("table.insert(ns.recentSight, { mapID = 1448, x = 0.3, y = 0.3, t = time() })")
         self.assertEqual([p[0] for p in self.pins_on(1414)], ["sight"])
