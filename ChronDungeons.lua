@@ -990,7 +990,7 @@ local function Cards(pen, rec)
     local _, sheet = pen:List("cards", state.who, C.win, #rows, tops, function(p, i, _, y0)
         local r = rows[i]
         y0 = y0 + C.pad      -- a hovered card grows into it
-        if r.head then return p:Sub(r.head, 596, y0 + 13 + (i > 1 and C.air or 0), C.x[2] + C.w) end
+        if r.head then p:Sub(r.head, 596, y0 + 13 + (i > 1 and C.air or 0), C.x[2] + C.w) return true end
         for k = 1, 2 do
             local e = r[k]
             if e then

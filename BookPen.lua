@@ -393,11 +393,12 @@ function List:Write()
                 Book.Box(row, s.win[1], y0, s.win[3], y1, s.child, s.win[1], s.win[2])
                 row.pen.ox, row.pen.oy = s.win[1], tops and y0 or 0
                 row.pen:Start()
-                self.draw(row.pen, i, self.right, y0)
+                row.whole = self.draw(row.pen, i, self.right, y0) == true
                 row.pen:Done()
             end
             row:Show()
-            s:Add(row, tops and tops[i] or (i - 1) * h, tops and tops[i + 1] or i * h)
+            local foot = tops and tops[i + 1] or i * h
+            s:Add(row, row.whole and foot or tops and tops[i] or (i - 1) * h, foot)
         elseif row then
             row:Hide()
             row.i = nil
@@ -409,7 +410,8 @@ end
 -- draw(pen, i, x1): row i, y from 0 to h, x as on the page, to x1.
 -- Rows of different heights: h is a list of their tops (px from the first's,
 -- and the last one's foot after it), and draw(pen, i, x1, y) writes row i
--- from y, the page's px at scroll 0. Raised cards (pen:Card) go in either.
+-- from y, the page's px at scroll 0; true from it: never shown cut at the
+-- window's foot (a heading). Raised cards (pen:Card) go in either.
 -- bar: the bar's x (default: inside the window's right edge, the rows ending
 -- short of it; given, the rows keep the window's whole width).
 function Pen:List(id, sig, win, n, h, draw, bar)

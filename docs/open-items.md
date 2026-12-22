@@ -24,7 +24,7 @@ When they come up in normal play; none blocks a release.
 
 **3.10.6**
 - Battleground replays: is the camera calm enough in play (the look is approved from a preview)?
-- The dungeon list by level (test2): does it scroll smoothly by wheel and bar, does a hovered card grow cleanly, and do all the names fit? After the next Blackrock Spire run: it's on the right page, Lower or Upper, without a "~" of its own.
+- The dungeon list by level (test3): does it scroll smoothly by wheel and bar, does a hovered card grow cleanly, and do all the names fit? After the next Blackrock Spire run: it's on the right page, Lower or Upper, without a "~" of its own.
 
 **3.10.5**
 - The dungeons and raids journal on Lethality: does all the text fit, do the lists scroll by wheel and bar, and do the new plates and emblems load after a /reload (a full restart if they're blank)? And a dungeon's chart: are its lines smooth now (test18; a new picture, so restart the game if they're missing), does the strip look and feel draggable, with the resize cursor on its handles, and does the wheel zoom?
