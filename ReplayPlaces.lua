@@ -466,6 +466,7 @@ P.BY = {
         faces = { ["Saltspine"] = 144209, ["Shadetooth"] = 144210, ["Relic Guardian"] = 144224 },
     },
     [2981] = { -- Hyjal Summit
+        raid = true,
         glow = { 0.85, 1, 0.45 }, fx = { "spore", "soul" },
         scene = { file = 7963778, w = 2992, h = 1684, l = 950, t = 270, r = 2666, b = 1414, light = { 1, 0.95, 0.5 }, flicker = 0.3,
             fires = { 1918, 560, 300 } },
@@ -473,6 +474,7 @@ P.BY = {
         faces = setmetatable({}, { __index = function() return false end }),
     },
     [3052] = { -- The Barrow Deeps
+        raid = true,
         glow = { 0.72, 0.6, 1 }, fx = { "soul", "dust" },
         scene = { file = 7963774, w = 2992, h = 1684, l = 880, t = 270, r = 2596, b = 1414, light = { 0.8, 0.75, 1 }, flicker = 0.5,
             fires = { 1106, 900, 160, 1724, 1100, 120 } },

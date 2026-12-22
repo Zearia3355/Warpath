@@ -236,13 +236,17 @@ local function AddMatches(src, t0, t1)
     end
 end
 
--- Runs of one place after each other, with only errands between them (a hearth,
--- a repair, a rest: no fight, no quest handed in, no other instance), are
+-- Runs of one place after each other, when you walked straight back in (or
+-- rested at the door: no fight, no quest handed in, no other instance), are
 -- one stop (Joe, 2026-12-22: "dungeon-spam"). A visit that only kills bosses
 -- the last one left is the same run going on, as a raid's night does; one that
 -- kills a boss again is the next lap. The few steps at the door go with it,
--- and are kept in src.errands for the miles you'd gone.
-local JOIN = 90 * 60
+-- and are kept in src.errands for the miles you'd gone. A hearth, a repair or
+-- any other way further than DOOR yards is shown, at its ordinary pace (Joe,
+-- 2026-12-22), and parts them into two stops; the second still goes quicker.
+-- A raid's visits are one night, as the campaign's page has them, so an errand
+-- halfway doesn't part those.
+local JOIN, NIGHT, DOOR = 90 * 60, 4 * 3600, 250
 function Plan.Join(src)
     local Places, DL = ns.ReplayPlaces, ns.DungeonLore
     local runs, gone, into = {}, {}, nil
@@ -253,9 +257,29 @@ function Plan.Join(src)
         for _, e in ipairs(src.deeds) do if e.kind == "quest" and e.t > t0 and e.t < t1 then return false end end
         return true
     end
+    -- (a ghost's run back from the graveyard is no errand)
+    local function Away(t0, t1)
+        local x0, y0
+        local all = {}
+        for _, s in ipairs(src.strokes) do
+            if s.k ~= "g" and Plan.Rect(s.z) then
+                for _, q in ipairs(s.p) do if q[3] > t0 and q[3] < t1 then all[#all + 1] = { q[3], s.z, q[1], q[2] } end end
+            end
+        end
+        table.sort(all, function(a, b) return a[1] < b[1] end)
+        for _, q in ipairs(all) do
+            local x, y = Put(q[2], q[3], q[4])
+            x0, y0 = x0 or x, y0 or y
+            if abs(x - x0) > DOOR or abs(y - y0) > DOOR then return true end
+        end
+        return false
+    end
     local function Name(o, b) return DL and DL.CanonicalBoss and DL.CanonicalBoss(o.dg, o.n, b.n or "?") or b.n end
     for _, o in ipairs(runs) do
-        if into and o.dg == into.dg and o.kind == "run" and o.t - into.stop <= JOIN and Quiet(into.stop, o.t) then
+        local place = o.dg and Places and Places.BY[o.dg]
+        local raid = place and (place.raid or place.ends) and true or false
+        if into and o.dg == into.dg and o.kind == "run" and o.t - into.stop <= (raid and NIGHT or JOIN)
+            and Quiet(into.stop, o.t) and (raid or not Away(into.stop, o.t)) then
             local lap, again = into.laps[#into.laps], #o.bosses == 0 and #into.bosses == 0
             for _, a in ipairs(lap.bosses) do
                 for _, b in ipairs(o.bosses) do again = again or Name(into, a) == Name(o, b) end
@@ -277,7 +301,7 @@ function Plan.Join(src)
                 for _, v in ipairs(more[k] or {}) do all[#all + 1] = k == "died" and v + o.t - lap.t or v end
                 log[k] = all
             end
-            log.best, log.fastest = log.best or more.best, more.fastest
+            log.best, log.fastest, log.raid = log.best or more.best, more.fastest, log.raid or more.raid
             lap.log = log
             into.deaths, into.last = (into.deaths or 0) + (o.deaths or 0), o.last or into.last
             into.count = (into.count or 0) + (o.count or 0)
@@ -926,14 +950,23 @@ function Plan.Build(src, stay)
         if r.kind == "run" and ns.ReplayInside then
             -- the first look at a place plays in full, shorter on a day of many
             -- dungeons; a place you've already seen this replay goes by quickly
-            r.nth = met[r.dg or 0] or 0
-            r.pace = r.nth > 0 and "brief" or busy > 3 and "short" or "full"
+            local was = met[r.dg or 0]
+            r.nth, r.again = was and was.laps or 0, false
+            for _, b in ipairs(r.bosses) do r.again = r.again or was and was.fell[b.n or "?"] or false end
+            r.pace = was and "brief" or busy > 3 and "short" or "full"
             r.lvls = {}
             for _, o in ipairs(S.deeds) do
                 if o.kind == "lvl" and o.t >= r.t and o.t <= r.stop then r.lvls[#r.lvls + 1] = o end
             end
             r.trip = ns.ReplayInside.Plan(r) or false
-            if r.trip then met[r.dg] = r.nth + r.trip.laps end
+            if r.trip then
+                -- (a visit that kills nobody again is the same run going on)
+                was = was or { laps = 0, fell = {} }
+                if r.again then was.fell = {} end
+                was.laps = was.laps + r.trip.laps - (r.nth > 0 and not r.again and 1 or 0)
+                for _, b in ipairs(r.bosses) do was.fell[b.n or "?"] = true end
+                met[r.dg] = was
+            end
             for i = #S.deeds, 1, -1 do
                 local o = S.deeds[i]
                 if r.trip and o.kind == "roll" and o.dg == r.dg and o.t >= r.t and o.t <= r.stop + 300

@@ -119,6 +119,34 @@ local function Tag(k)
     if k.chain > 1 then return CHAIN[k.chain] or k.chain .. " IN A ROW", FIRE end
 end
 
+-- A raid's boss gets more than one line, one after the other, each pushing the
+-- last one up (Joe, 2026-12-22: "raid-accolades and other commentary"). They
+-- say only what's known by the time that boss falls.
+local SAYS, STEP = 4, 0.55
+local function Says(k)
+    local out, epics, pick, mine = {}, 0, nil, nil
+    local function Add(text, col) if #out < SAYS then out[#out + 1] = { text, col } end end
+    for _, d in ipairs(k.loot) do
+        if (d.q or 0) >= 4 then
+            epics = epics + 1
+            if d.me then mine = d end
+            if d.how == "need" and d.roll and (d.roll <= 10 or d.roll >= 98) and not pick then pick = d end
+        end
+    end
+    if k.lvl then Add("LEVEL " .. k.lvl, GOLD) end
+    if k.first and k.try == 1 and k.sure then Add("FIRST KILL, FIRST TRY", GOLD)
+    elseif k.first then Add("FIRST KILL", GOLD) end
+    if k.try > 1 then Add("DOWN ON TRY " .. k.try, FIRE) end
+    if k.quick then Add("OUR FASTEST YET", SPEED) end
+    if k.long then Add("LONGEST FIGHT SO FAR", CREAM) end
+    if epics > 0 then Add(epics == 1 and "EPIC DROP" or epics .. " EPICS", EPIC) end
+    if mine then Add("ONE OF THEM IS YOURS", GOLD) end
+    if mine and epics == 1 then out[#out][1] = "AND IT'S YOURS" end
+    if pick and not mine then Add(pick.roll <= 10 and "WON WITH A " .. pick.roll or "NEEDED A " .. pick.roll, CREAM) end
+    for _, d in ipairs(k.loot) do if d.me and d.roll == 100 then Add("PERFECT 100", GOLD) break end end
+    return #out > 0 and out or nil
+end
+
 -- How long a boss gets in a lap of a place you've already seen: a beat, or
 -- a moment when there's something to shout about. Each further lap goes
 -- quicker than the last (Joe, 2026-12-22), down to a flicker;
@@ -142,9 +170,11 @@ function I.Plan(e)
         place = Places.Open(place, all)
     end
     local n, seg, raw = #e.bosses, {}, 0
-    local lapNo, brief = 1, e.pace == "brief"
-    -- (e.nth: how many laps of it this replay has already shown)
-    local hurry, quick, nth = 1, false, e.nth or 0
+    local lapNo, brief = 1, e.again and true or false
+    local raid = place.raid or place.ends or laps[1].log and laps[1].log.raid
+    -- (e.nth: how many laps of it this replay has already shown; e.again: this
+    -- stop is one more, and not the last one going on)
+    local hurry, quick, nth = 1, false, e.again and e.nth or 0
     local fastest
     for li, lap in ipairs(laps) do if lap.log and lap.log.fastest then fastest = li end end
     local function Push(s)
@@ -170,6 +200,7 @@ function I.Plan(e)
         return room, name
     end
     local names, pops, lvls, haul, clears = {}, {}, {}, {}, 0
+    local longest = 0
     for li, lap in ipairs(laps) do
     local log, from = lap.log or {}, #names
     lapNo = li
@@ -185,6 +216,13 @@ function I.Plan(e)
         local k = { b = i, t = b.t, room = room, name = name, fails = 0, chain = 1, loot = Loot({ log = log }, b.n, name) }
         if prev and b.t - prev.t <= 45 then k.chain = prev.chain + 1 end
         for _, d in ipairs(k.loot) do shown[d.id] = true end
+        -- a raid's own record: whether you'd ever killed it, and for a night
+        -- from before the pulls were kept, its fight and its wipes
+        local rec = log.known and log.known[name]
+        if rec then
+            k.first, k.sure = abs(rec.first - b.t) <= 120, #(log.pulls or {}) > 0 or rec.wipes ~= nil
+            if #(log.pulls or {}) == 0 then k.dur, k.fails = rec.dur, rec.wipes or 0 end
+        end
         stops[i], prev = k, k
     end
     for _, q in ipairs(log.pulls or {}) do
@@ -243,6 +281,19 @@ function I.Plan(e)
         end
         -- on the way: where you died, a level gained
         local since = i > 1 and stops[i - 1].t or lap.t
+        -- a raid's night as it goes: how many went in, how many bosses are
+        -- down, another hour gone
+        if raid and not brief then
+            local text
+            local hour = floor((s.t - lap.t) / 3600)
+            if i == 1 and li == 1 and nth == 0 and #(e.who or {}) >= 9 then text = #e.who + 1 .. " STRONG"
+            elseif i > 1 and i - 1 < #stops and (i - 1 == 3 or (i - 1) % 5 == 0) and stops[i - 1].b then text = i - 1 .. " DOWN"
+            elseif i > 1 and hour > floor((stops[i - 1].t - lap.t) / 3600) then text = "HOUR " .. hour + 1 end
+            if text then
+                go.set = max(go.d, 1.15)
+                pops[#pops + 1] = { seg = go, at = 0.12, text = text, col = CREAM, size = 32 }
+            end
+        end
         local function OnTheWay(when, pop)
             if when <= since or when > s.t or (s.from and when >= s.from and when <= s.to + 5) then return false end
             pop.seg, pop.at = go, Clamp((when - since) / max(1, s.t - since), 0.15, 0.9)
@@ -257,9 +308,18 @@ function I.Plan(e)
             s.try, s.last = s.fails + 1, i == #stops and li == #laps
             s.record = fastest == li and s.b == #lap.bosses
             if brief then s.quick, s.chain = nil, 1 end -- only what's worth slowing for
-            s.tag, s.tcol = Tag(s)
+            if raid and not brief then
+                s.long = s.dur and s.dur > longest and longest > 0
+                longest = max(longest, s.dur or 0)
+                s.says = Says(s)
+                s.tag = s.says and s.says[1][1]
+            else
+                s.tag, s.tcol = Tag(s)
+            end
             s.when = s.dur and s.dur > 0 and MMSS(s.dur) or s.t > lap.t and MMSS(s.t - lap.t) .. " in" or nil
             local set = Pause(#lap.bosses, s.loot, s.tag)
+            -- a raid's boss is a rare thing: stay longer over it
+            if raid then set = 1.7 + STEP * max(0, #(s.says or {}) - 1) + (#s.loot > 0 and 0.9 + 0.12 * #s.loot or 0) end
             if brief then
                 -- what it dropped waits for the end, but for an epic or a won 100
                 local big = s.tag == "EPIC DROP" or s.tag == "PERFECT 100"
@@ -299,7 +359,7 @@ function I.Plan(e)
         if s.t == "kill" then
             local b = s.s
             kills[#kills + 1] = { lap = s.lap, brief = s.brief, plain = b.plain, a = s.a, f = s.f, x = s.x, y = s.y, name = b.name, up = b.name:upper(),
-                face = Places.Face(place, b.name), last = b.last, hold = s.d, loot = b.loot, tag = b.tag, tcol = b.tcol, when = b.when }
+                face = Places.Face(place, b.name), last = b.last, hold = s.d, loot = b.loot, says = b.says, tag = b.tag, tcol = b.tcol, when = b.when }
         end
     end
     for _, q in ipairs(pops) do
@@ -386,11 +446,37 @@ function I.Plan(e)
             end
         end
     end
-    return { way = way, laps = #laps, haul = #sum > 0 and sum or nil, place = place, seg = seg, vis = vis, kills = kills, n = n, last = kills[n].a, done = v, k = k,
+    if e.again then bits[#bits + 1] = "run " .. nth + 1 end
+    return { way = way, run = e.again and nth + 1 or nil, plainRun = e.again and nth + 1 >= QUICK, laps = #laps, haul = #sum > 0 and sum or nil, place = place, seg = seg, vis = vis, kills = kills, n = n, last = kills[n].a, done = v, k = k,
         L = v + BACK + (e.pace == "brief" and #sum == 0 and 0.8 or READ + (#sum > 0 and 0.5 or 0)) + way.intro / OUT,
         shown = shown, pops = pops, lvls = lvls,
         title = (e.n or "A dungeon"):upper(), stop = (wing or e.n or "The dungeon"):upper() .. (#laps > 1 and "  x" .. #laps or clear and " CLEARED" or ""),
         sum = table.concat(bits, DOT), who = e.who or {} }
+end
+
+-- What the raid's own record adds to a visit's log: known = { [boss] = { first
+-- (when you first killed it), dur, wipes (both only while it's sure they
+-- belong to that kill) } }. Returns the classes of everyone who came.
+local function Raid(rec, dg, name, t, log)
+    local X, DL = rec.raids and rec.raids[dg], ns.DungeonLore
+    if not X then return nil end
+    log.known = {}
+    for _, b in pairs(X.bosses or {}) do
+        if (b.n or 0) > 0 and b.first then
+            local n = DL and DL.CanonicalBoss and DL.CanonicalBoss(dg, name, b.name) or b.name
+            local once = b.n == 1
+            log.known[n] = { first = b.first, dur = once and b.best or nil, wipes = once and X.nights == 1 and (b.wipes or 0) or nil }
+        end
+    end
+    for _, night in ipairs(X.log or {}) do
+        if type(night.roster) == "string" and night.t <= t and t <= (night.stop or night.t) then
+            local who = {}
+            for one, class in night.roster:gmatch("([^;,]+);(%a*)") do
+                if one ~= ns.myName and one ~= ns.myFull and not (ns.IsMe and ns.IsMe(one)) then who[#who + 1] = class end
+            end
+            return who
+        end
+    end
 end
 
 -- What the run's own log kept of the run that began at t: your group's
@@ -415,7 +501,8 @@ function I.Log(dg, t)
                     who[#who + 1] = ((m.class or "?"):upper():gsub(" ", ""))
                 end
             end
-            local log = { drops = r.drops, pulls = Pulls(r), best = best, died = {} }
+            local log = { drops = r.drops, pulls = Pulls(r), best = best, died = {}, raid = d.raid }
+            who = Raid(rec, dg, d.name, t, log) or who
             for _, l in ipairs(log.pulls) do l.name = DL and DL.CanonicalBoss and DL.CanonicalBoss(dg, d.name, l.name) or l.name end
             log.fastest = Clear(r) and not d.raid and before > 0
             for _, x in ipairs(log.fastest and runs or {}) do
@@ -1073,7 +1160,7 @@ local function DrawFloor(c, p, v, vis, SH, alpha, fx)
             if al > 0 then
                 local up = k.last and 78 or 56
                 local ny = y - up
-                local under = ny < 26
+                local under = ny < (k.says and 98 or 26)
                 if under then ny = y + up end
                 local size = k.last and 34 or 25
                 local half = H.Width(k.up, size) / 2 + 12
@@ -1088,9 +1175,23 @@ local function DrawFloor(c, p, v, vis, SH, alpha, fx)
                     local side = x + big + 12 + 2 * half2 < W - 8 and 1 or -1
                     Say(c, k.when, x + side * (big + 12 + half2), y, 21, CREAM, al, Crit(ta, fx))
                 end
-                local more = k.tag and 40 or 0
+                local more = k.says and 6 + 34 * min(2, #k.says) or k.tag and 40 or 0
                 ta = a - 0.26
-                if k.tag and ta > 0 then
+                for j, one in ipairs(k.says or {}) do
+                    local sa = ta - (j - 1) * STEP
+                    if sa > 0 then
+                        -- how far the ones after it have pushed it
+                        local push = 0
+                        for q = j + 1, #k.says do push = push + Ease((ta - (q - 1) * STEP) / 0.18) end
+                        local ty = ny + (under and 38 + 34 * push or -(size + 13) - 34 * push)
+                        local h3 = H.Width(one[1], 27) / 2 + 12
+                        local l3 = ty < 195 and 216 or 0
+                        local tx = Clamp(x, l3 + h3, W - h3)
+                        Say(c, one[1], tx, ty, 27 - 3 * min(1, push), one[2], al * (1 - C01(push - 1)),
+                            min(Crit(sa, fx), min(tx - l3, W - tx) / h3))
+                    end
+                end
+                if k.tag and not k.says and ta > 0 then
                     local ty = ny + (under and 38 or -(size + 13))
                     if ty < 18 then ty = ny + 38 end
                     local h3 = H.Width(k.tag, 27) / 2 + 12
@@ -1192,7 +1293,7 @@ function I.Draw(e, v, dx, dy, SH, fx)
     -- another lap: its number, big, as you go round again
     -- (on quick laps it stays up and counts, small and still)
     for _, s in ipairs(p.seg) do
-        if s.again and v >= s.a and v < p.done then
+        if s.again and v >= s.a and v < p.done then -- (its number)
             if s.quick then
                 if LapAt(p, v) == s.lap then
                     Say(o, "RUN " .. s.again, W / 2, 96, 40, GOLD, 1 - Ease((v - p.done + 0.25) / 0.25), 1 + (fx and 0.25 * exp(-(v - s.a) * 12) or 0))
@@ -1200,6 +1301,14 @@ function I.Draw(e, v, dx, dy, SH, fx)
             elseif v < s.z then
                 Say(o, "RUN " .. s.again, W / 2, 150, 48, GOLD, 1 - Ease((v - s.z + 0.25) / 0.25), Crit(v - s.a, fx))
             end
+        end
+    end
+    if p.run and v >= way.intro - 0.25 and v < p.done then
+        local ra = v - way.intro + 0.25
+        if p.plainRun then
+            Say(o, "RUN " .. p.run, W / 2, 96, 40, GOLD, 1 - Ease((v - p.done + 0.25) / 0.25), 1 + (fx and 0.25 * exp(-ra * 12) or 0))
+        elseif ra < 0.95 then
+            Say(o, "RUN " .. p.run, W / 2, 150, 48, GOLD, 1 - Ease((ra - 0.7) / 0.25), Crit(ra, fx))
         end
     end
     local ea = v - p.done - 0.7
