@@ -437,7 +437,11 @@ local function Look(f, v)
     q = q - i
     return Mix(a[1], b[1], q), Mix(a[2], b[2], q), Mix(a[3], b[3], q)
 end
-local function Lean(p, by, z) return { Mix(REST[1], p[1], by), Mix(REST[2], p[2], by), z } end
+-- It leans towards what's happening and never chases it: the five bases stay
+-- in the picture, at one zoom. Joe, 2026-12-22, over a camera that went from
+-- flag to flag: "The camera sway is a bit much."
+local LEAN, NEAR = 0.3, 1.24
+local function Lean(p) return { Mix(REST[1], p[1], LEAN), Mix(REST[2], p[2], LEAN), NEAR } end
 
 ---------------------------------------------------------------------------
 -- What's said at a flag
@@ -486,7 +490,7 @@ end
 
 -- The whole match (the Battlegrounds tab), in seconds at 1x. mine: it stops
 -- only for what you did.
-local FULL = { open = 2.95, part = 0.95, v0 = 4.1, tail = 7.25, lean = 0.6, soft = 0.62,
+local FULL = { open = 2.95, part = 0.95, v0 = 4.1, tail = 7.25, soft = 2.2,
     a = 0.42, t = 0.62, big = 1.25, lead = 0.55, die = 1.0, near = 0.7 }
 function Film.Full(m, mine)
     local P, why = Film.Read(m)
@@ -509,13 +513,12 @@ function Film.Full(m, mine)
         if v < 3 or v > f.over + 0.4 then return REST end
         for _, q in ipairs(moms) do
             if v < q.v + q.h * 0.9 then
-                if q.l or q.near then return REST end
                 local p = q.e and P.F.base[q.e.b]
-                if not p then
+                if not p and q.d then
                     local y = Film.You(P, q.u)
                     p = { y.x, y.y }
                 end
-                return Lean(p, FULL.lean, v > q.v - 0.5 and 1.6 or 1.4)
+                if p then return Lean(p) end -- (a lead change is nowhere: on to what's next)
             end
         end
         return REST
@@ -582,11 +585,12 @@ function Film.Cut(m, nth)
             cut.grow + cut.hold + cut.part * 0.7, CLOSE + cut.read + OUT))
         f.close = CLOSE
         Camera(f, function(v)
+            if v > f.over then return REST end
             for _, q in ipairs(f.moms) do
-                if q.b and v > q.v - 0.45 and v < q.v + q.h - 0.1 then return Lean(P.F.base[q.b], 0.55, 1.42) end
+                if q.b and v < q.v + q.h then return Lean(P.F.base[q.b]) end
             end
             return REST
-        end, 0.24)
+        end, 0.6)
     else
         -- nothing of the match itself was kept: its banners and its result
         local side, winner = Sides(m)

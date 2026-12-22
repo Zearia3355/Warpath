@@ -11036,6 +11036,27 @@ class Battlegrounds(unittest.TestCase):
         self.assertTrue(wow.eval("BARE.flat"))                 # nothing kept of the match itself: its banners and result
         self.assertLess(wow.eval("BARE.L"), got[0])
 
+    def test_the_camera_leans_and_never_chases(self):
+        # Joe, 2026-12-22, over a camera that went from flag to flag: "The camera sway is a bit much"
+        wow = self.boot()
+        wow.run(self.SAMPLE + """ F = ns.BattleFilm
+            function CAM(f)                                     -- fastest slide in px a second at 2x, and every base in the picture
+                local top, a, all = 0, nil, true
+                for _, c in ipairs(f.cam) do
+                    if a then top = math.max(top, math.sqrt((c[1] - a[1]) ^ 2 + (c[2] - a[2]) ^ 2) * c[3] * 40) end
+                    for _, b in pairs(f.P.F.base) do
+                        all = all and math.abs(b[1] - c[1]) * c[3] < 501 and math.abs(b[2] - c[2]) * c[3] < 312
+                    end
+                    a = c
+                end
+                return top, all
+            end
+            T1, A1 = CAM(F.Full(SAMPLE)) T2, A2 = CAM(F.Cut(SAMPLE, 1))""")
+        self.assertGreater(wow.eval("T1"), 5)                  # it still moves
+        self.assertLess(wow.eval("T1"), 60)
+        self.assertLess(wow.eval("T2"), 180)
+        self.assertTrue(wow.eval("A1 and A2"))
+
     def test_nothing_on_the_way_tells_who_wins(self):
         # the same match, won and lost: the same clock and camera until the end
         wow = self.boot()

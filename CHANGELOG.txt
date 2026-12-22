@@ -1,6 +1,17 @@
 Warpath changelog
 
 =====================================================================
+3.10.6
+=====================================================================
+
+Replays
+- A calmer camera in battleground replays. It leans slowly towards the
+  next flag instead of swinging from one to the next, and every base
+  stays in view.
+
+Your saved data: nothing is changed or removed.
+
+=====================================================================
 3.10.5
 =====================================================================
 

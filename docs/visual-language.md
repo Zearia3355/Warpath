@@ -304,6 +304,7 @@ Between the fights, the Announcer with Dry Wit (Joe, 2026-12-22):
 Battlegrounds, "Through the Gates" (Joe, 2026-12-22):
 - Two great banners, Alliance left and Horde right as the game's score has them, part when the gates open and close when it ends. The loser's loses its colour and falls; the winner's slides to the middle and carries the result.
 - A flag gets who took it in their side's ink, and over it at most one line on why it mattered (first to a flag, saved with seconds left, four bases, turned again), from what had happened by then.
+- The camera leans a little towards the next thing worth seeing, slowly and at one zoom, with all five bases always in the picture. It never goes from flag to flag (Joe, 2026-12-22: "The camera sway is a bit much").
 - The bar never shows who led. Its marks stay bronze until they've been played.
 - In a campaign a match is short, and shorter each time in a row (5.3, 3.8, then 2.3 s at 2x).
 
