@@ -28,6 +28,7 @@ In a test build. Not released.
 When they come up in normal play; none blocks a release.
 
 **3.10.5**
+- Bookmark a campaign with the ribbon at the top of its page: does it drop smoothly, and is it clear before the first click that it can be clicked? Then the Favorites tab: Replay, Read it, Remove.
 - First login of each character with the Dungeon Journal on: one chat line with how many runs were added (57 for Lethality, 14 for Derelect), Dec 17's Scholomance among them, and no mugs or firsts for them.
 - A raid night with a break of over 30 minutes: one night on its page, with everyone in the hover's count.
 - Leave a dungeon with a boss down and no end boss: the run is in the Dungeons tab straight away.

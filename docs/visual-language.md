@@ -213,6 +213,7 @@ Every chart, map or strip sits on a `Book.Plate`, and the etching treats it as c
 - **Laurels:** common printed in ink, uncommon struck in rubric, rare gilt in leaves; not yet earned is a faint broken ring.
 - **Icons:** the client's own class icons on a small tile; an item shows its real in-game icon. Never a grey placeholder.
 - **View tabs** (`Foot:Switch`, `Book.HangTab`): the chapter tabs' art turned over, hung under the book at 70% (Friz 12), one width a group, 8 px apart, 10 px clear of the rim. Two groups split on the spine. The chosen one stands about 6 px proud. Ribbons hang in the clear gaps, never behind a tab.
+- **Bookmark ribbon** (`ChronCampaigns.lua`, `MARK`; `Art/book/bookmark.tga`): silk over the left page's top edge, by the spine. Off: 30 px of plain linen. Mouse-over: red, 40 px. On: red with a gilt star, 92 px. It drops and lifts in 0.14 s from wherever it hangs.
 - **Footer:** arrow and destination, the switch in the middle, "page N of M" italic, destination and arrow.
 - **Scroll bar:** crimson thumb (146, 24, 14), lit (206, 72, 48), edged (46, 6, 4), on a red-tinted cord.
 
@@ -241,7 +242,7 @@ Everything in the book that takes the mouse answers it in one of four ways, all 
 - **Timing** (Joe, 2026-12-21: "Snappiest 4px"): lit in 70 ms, already 55% lit on the first frame; gone in 110 ms. Every part of the look moves together, and it turns round from wherever it is.
 - The soft tick is only for what a click acts on.
 - What's already chosen, or can't be opened, doesn't answer.
-- The game's own red buttons, the tabs and the ribbon keep their own hover.
+- The game's own red buttons, the tabs and the ribbons keep their own hover.
 
 ## 9. Consistency calls
 

@@ -6,7 +6,9 @@
 -- campaign: its title, who it's from, its lands printed with the blood on
 -- them, The Reckoning and a line on when it came and who replayed it. The
 -- footer's buttons: Replay, Read it, Remove. Reached by the footer's switch,
--- Your campaigns | Shared (ChronCampaigns.lua).
+-- Your campaigns | Favorites | Shared (ChronCampaigns.lua).
+-- 3.10.5: the Favorites tab is the same spread (view.campMode "fav"; Joe,
+-- 2026-12-22): one flat list of the campaigns you bookmarked, two lines each.
 local ADDON, ns = ...
 local Book, Chron = ns.Book, ns.Chron
 local LG, BG = ns.ChronLedger, ns.ChronBattle
@@ -27,6 +29,7 @@ local G = {
     CX = 299, RCX = 793, head = Book.TOP.title,
     sheet = { 96, Book.TOP.body, 500, 628 }, win = { 102, 164, 486, 620 }, cord = { 491, 178, 606 },
     x0 = 104, x1 = 484, first = 184, row = 26, gap = 10,
+    fav = { x0 = 116, x1 = 476, line = 20, foot = 29, step = 52 },     -- a favorite's two lines
     map = { 612, Book.TOP.body, 990, 338 }, reck = { sub = 378, y = 412, lh = 26, x0 = 616, x1 = 987 },
     empty = { 299, 300 }, pickNone = { 793, 380 }, how = 200, howLh = 24,
 }
@@ -43,6 +46,12 @@ local HOW = {
     "and replay it on their map.",
 }
 local NOTHING = "Nothing has been shared yet."
+local FAV_HOW = {
+    "Open one of your campaigns and click the",
+    "ribbon at the top of its page. It is listed",
+    "here and kept until you take it off.",
+}
+local NO_FAV = "You have no favorites yet."
 local P, S       -- the campaign page's frames; this spread's
 
 ---------------------------------------------------------------------------
@@ -50,6 +59,10 @@ local P, S       -- the campaign page's frames; this spread's
 ---------------------------------------------------------------------------
 
 local function Received() return CS().Store().recv end
+local function Fav() return view.campMode == "fav" end
+
+-- The chosen campaign of the list that's open: { r } a friend's, { c } yours.
+local function Chosen() if Fav() then return view.favPick end return view.sharedPick end
 
 -- Received, by friend: { { key, from, class, list = { entry, ... }, new }, ... }
 local function ByFriend()
@@ -120,7 +133,7 @@ end
 
 function SH.Build(camp, L, R)
     P = camp
-    S = { rows = {}, dots = {}, marks = {}, arts = {}, reck = {} }
+    S = { rows = {}, dots = {}, marks = {}, lands = {}, arts = {}, reck = {} }
     S.L = CreateFrame("Frame", nil, L)
     S.L:SetAllPoints(L)
     S.R = CreateFrame("Frame", nil, R)
@@ -132,6 +145,7 @@ function SH.Build(camp, L, R)
     -- Grudges list's bookmark); outside the sheet, so it follows the scroll
     local rf = CreateFrame("Frame", nil, S.L)
     rf:SetAllPoints(S.L)
+    rf.bmark = 10      -- it hangs this far past the frame's edge (BookSafe)
     rf:SetFrameLevel(S.sheet.frame:GetFrameLevel() + 3)
     S.rib = { Book.Solid(rf, "OVERLAY", { 46, 6, 4 }, 1), Book.Solid(rf, "OVERLAY", { 146, 24, 14 }, 1),
         Book.Solid(rf, "OVERLAY", { 206, 72, 48 }, 1) }
@@ -174,7 +188,13 @@ function SH.Build(camp, L, R)
         GameTooltip:Show()
     end)
     if S.read.SetMotionScriptsWhileDisabled then S.read:SetMotionScriptsWhileDisabled(true) end
-    S.remove = ft:Button("Remove", function() SH.Act("remove") end, "right")
+    S.remove = ft:Button("Remove", function() SH.Act("remove") end, "right", function(self)
+        if not Fav() then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Remove")
+        GameTooltip:AddLine("Take it off your favorites.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
     SH.Show(false)
 end
 
@@ -230,8 +250,31 @@ end
 
 local function Kills(c) return Plural(c.kills or 0, "slain", "slain") end
 
+-- The dungeon runs a campaign's page lists.
+local function Runs(c)
+    local n = 0
+    for _, e in ipairs(ns.ChronCampaigns.Deeds(c)) do if e.k == "run" then n = n + 1 end end
+    return n
+end
+
+-- A favorite's second line: "6 slain, 3 fell . 2 dungeon runs . 7h 13m"
+local function Facts(c)
+    local out, k, d, runs = {}, c.kills or 0, c.deaths or 0, Runs(c)
+    if k + d > 0 then out[1] = (k == 0 and "none" or k) .. " slain, " .. (d == 0 and "none" or d) .. " fell" end
+    if runs > 0 then out[#out + 1] = Plural(runs, "dungeon run", "dungeon runs") end
+    out[#out + 1] = ns.Campaign.Duration((c.played or 0) + (c.cur or 0))
+    return table.concat(out, " \194\183 ")
+end
+
 -- The list as rows: { kind, text..., open, key, r or c }
 local function Nodes()
+    if Fav() then
+        local nodes = {}
+        for i, c in ipairs(ns.Campaign.Favorites()) do
+            nodes[i] = { kind = "fav", c = c, text = ns.Campaign.Summary(c).title, date = Day(c.start), sub = Facts(c) }
+        end
+        return nodes
+    end
     local open = view.sharedOpen or {}
     view.sharedOpen = open
     local nodes = {}
@@ -286,10 +329,30 @@ local function Nodes()
 end
 
 local function IsPick(n)
-    local p = view.sharedPick
+    local p = Chosen()
     if not p then return false end
     if n.r then return p.r == n.r end
     return p.c ~= nil and p.c == n.c
+end
+
+local function LayFav(r, n, y)
+    local ch, ox, oy, F = S.sheet.child, G.win[1], G.win[2], G.fav
+    Book.Box(r, G.win[1], y - 19, G.win[3], y + F.foot, ch, ox, oy)
+    n.picked = IsPick(n)
+    if n.picked then
+        Book.Box(r.pick, G.x0 - 2, y - 19, G.x1 + 2, y + F.foot, ch, ox, oy) r.pick:Show()
+        S.ribY = y + 10
+    end
+    Set(r.name, n.text)
+    Book.Color(r.name, n.picked and RUBRIC or INK)
+    Book.HoverName(r.name, nil, r)
+    Put(r.name, F.x0, y, "l", ch, ox, oy) r.name:Show()
+    Set(r.right, n.date)
+    Book.Color(r.right, FADED2)
+    Put(r.right, F.x1, y, "r", ch, ox, oy) r.right:Show()
+    Set(r.date, n.sub) Put(r.date, F.x0, y + F.line, "l", ch, ox, oy) r.date:Show()
+    Book.Hover.Refresh(r)
+    r:Show()
 end
 
 local function LayRow(r, n, y)
@@ -297,6 +360,7 @@ local function LayRow(r, n, y)
     local x0, x1 = G.x0, G.x1
     Hide(r)
     r.node = n
+    if n.kind == "fav" then LayFav(r, n, y) return end
     Book.Box(r, G.win[1], y - 19, G.win[3], y + 7, ch, ox, oy)
     if n.kind == "top" then
         r.chev:Set(n.open, x0, y)
@@ -368,8 +432,9 @@ local function LayList()
         if n.kind == "top" and i > 1 then y = y + G.gap end
         local r = Row(i)
         LayRow(r, n, y)
-        sheet:Add(r, y - 19 - G.win[2], y + 7 - G.win[2])
-        y = y + G.row
+        local fav = n.kind == "fav"
+        sheet:Add(r, y - 19 - G.win[2], y + (fav and G.fav.foot or 7) - G.win[2])
+        y = y + (fav and G.fav.step or G.row)
     end
     for k = #nodes + 1, #S.rows do S.rows[k]:Hide() end
     local empty = #nodes == 0
@@ -377,18 +442,20 @@ local function LayList()
     S.empty2:SetShown(false)   -- its line moved to the right page (HOW)
     S.emblem:SetShown(empty)
     if empty then
-        Set(S.empty, "When a friend sends you a campaign, it is kept here.")
+        Set(S.empty, Fav() and "The campaigns you bookmark are kept here." or "When a friend sends you a campaign, it is kept here.")
         Put(S.empty, G.empty[1], G.empty[2], "m")
         S.emblem:Set(G.empty[1], G.empty[2] + 100)
     end
-    sheet:SetContent(empty and 0 or (y - G.row + 12 - G.win[2]))
+    sheet:SetContent(empty and 0 or (y - (Fav() and G.fav.step - G.fav.foot or G.row) + 12 - G.win[2]))
     SH.Ribbon()
     return nodes
 end
 
 function SH.Click(n)
     if not n then return end
-    if n.kind == "camp" then
+    if n.kind == "fav" then
+        view.favPick = { c = n.c }
+    elseif n.kind == "camp" then
         view.sharedPick = { r = n.r, c = (not n.r) and n.c or nil }
         if n.r and n.r.new then n.r.new = nil end
     else
@@ -459,6 +526,15 @@ local function LayMap(c)
     end
     for _, k in ipairs(c.kl or {}) do Add(k, true) end
     for _, d in ipairs(c.dl or {}) do Add(d, false) end
+    for _, d in ipairs(S.lands) do Book.ShowDiamond(d, false) end
+    -- a favorite with no blood: a lozenge on each land its deeds were done in
+    local quiet = #pts == 0 and Fav()
+    if quiet then
+        local seen = {}
+        for _, e in ipairs(ns.ChronCampaigns.Deeds(c)) do
+            if e.z and not seen[e.z] then seen[e.z] = true Add({ z = e.z, x = 0.5, y = 0.5 }) end
+        end
+    end
     if #pts == 0 then return false end
     -- a crop round the blood, the frame's shape, at least a zone wide
     local cw = math.max(0.22, (x1 - x0) * 1.5)
@@ -473,11 +549,18 @@ local function LayMap(c)
     Book.WorldPrint(Thumb, 1, crop, m[1], m[2], w, h, S.mapF, { map = WORLD, frac = true })
     for i, p in ipairs(pts) do
         if i > 40 then break end
-        local s = Mark(i)
-        Set(s, "\195\151")
-        Book.Color(s, p[3] and { 150, 26, 14 } or { 70, 40, 14 })
-        Put(s, m[1] + (p[1] - crop[1]) / (crop[3] - crop[1]) * w, m[2] + (p[2] - crop[2]) / (crop[4] - crop[2]) * h + 7, "m")
-        s:Show()
+        local x, y = m[1] + (p[1] - crop[1]) / (crop[3] - crop[1]) * w, m[2] + (p[2] - crop[2]) / (crop[4] - crop[2]) * h
+        if quiet then
+            local d = Pool(S.lands, i, function() return Book.Diamond(S.mapF, 0, 0, 5, { 150, 26, 14 }, { 70, 12, 6 }, "OVERLAY", S.mapF) end)
+            Book.MoveDiamond(d, x, y)
+            Book.ShowDiamond(d, true)
+        else
+            local s = Mark(i)
+            Set(s, "\195\151")
+            Book.Color(s, p[3] and { 150, 26, 14 } or { 70, 40, 14 })
+            Put(s, x, y + 7, "m")
+            s:Show()
+        end
     end
     local ground = ns.Campaign.Summary(c).groundName
     if ground then Set(S.place, ground) Put(S.place, (m[1] + m[3]) / 2, m[4] - 18, "m") S.place:Show() end
@@ -512,6 +595,8 @@ local function LayPick(p)
     foe = (foe == "Alliance" or foe == "Horde") and foe or "Foes"
     local rows = { { foe .. " slain", s.kills == 0 and "none" or tostring(s.kills) }, { who .. " fell", s.deaths == 0 and "none" or tostring(s.deaths) },
         { "Best streak", s.best == 0 and "none" or tostring(s.best) }, { Book.Voice("afield", "In the saddle"), ns.Campaign.Duration(s.played) } }
+    local runs = Fav() and s.kills + s.deaths == 0 and Runs(c) or 0
+    if runs > 0 then rows[3] = { "Dungeons", Plural(runs, "run", "runs") } end     -- no streak without a fight
     for i, row in ipairs(S.reck) do
         local y = G.reck.y + (i - 1) * G.reck.lh
         Set(row.label, rows[i][1]) Put(row.label, G.reck.x0, y, "l") row.label:Show()
@@ -519,7 +604,9 @@ local function LayPick(p)
         Dots(row, G.reck.x0 + Wpx(row.label) + 8, G.reck.x1 - Wpx(row.value) - 8, y - 4)
     end
     local note
-    if r then
+    if Fav() then
+        note = "A favorite since " .. (date("%B %d", c.fav or time()):gsub(" 0", " ")) .. " \194\183 kept until you take it off"
+    elseif r then
         local n = r.replays or 0
         note = "Received " .. (date("%B %d", r.at or time()):gsub(" 0", " ")) .. " \194\183 "
             .. (n > 0 and ("replayed " .. Times(n)) or "not replayed yet") .. " \194\183 kept until you remove it"
@@ -543,11 +630,13 @@ local function LayPick(p)
     if pick then S.replay:Enable() else S.replay:Disable() end
     S.read.why = nil
     S.read:Enable()
-    S.remove:SetShown(r ~= nil)
+    S.remove:SetShown(r ~= nil or Fav())
 end
 
 local function LayNone()
-    S.title:Set("Share a Campaign", nil)
+    local how = Fav() and FAV_HOW or HOW
+    S.title:Set(Fav() and "Bookmark a Campaign" or "Share a Campaign", nil)
+    for _, d in ipairs(S.lands) do Book.ShowDiamond(d, false) end
     for _, t in ipairs(S.arts) do t:Hide() end
     for _, m in ipairs(S.marks) do m:Hide() end
     S.place:Hide()
@@ -560,20 +649,26 @@ local function LayNone()
     S.none:Hide()
     S.rEmblem:SetShown(false)   -- one horn on the spread: the left page's
     for i, l in ipairs(S.how) do
-        Set(l, HOW[i])
+        Set(l, how[i] or "")
         Put(l, G.RCX, G.how + (i - 1) * G.howLh, "m")
-        l:Show()
+        l:SetShown(how[i] ~= nil)
     end
     -- greyed, with the reason on hover (style guide 1a #11; test13 C9)
-    S.replay.why = NOTHING .. " When a friend sends you one, replay it from here."
+    S.replay.why = Fav() and NO_FAV or NOTHING .. " When a friend sends you one, replay it from here."
     S.replay:Disable()
-    S.read.why = NOTHING .. " When a friend sends you one, read it from here."
+    S.read.why = Fav() and NO_FAV or NOTHING .. " When a friend sends you one, read it from here."
     S.read:Disable()
     S.remove:Hide()
 end
 
 -- The pick still there? Else the newest received, else the newest sent.
 local function CheckPick()
+    if Fav() then
+        local list, p = ns.Campaign.Favorites(), view.favPick
+        for _, c in ipairs(list) do if p and p.c == c then return p end end
+        view.favPick = list[1] and { c = list[1] } or nil
+        return view.favPick
+    end
     local p = view.sharedPick
     if p and p.r then
         for _, r in ipairs(Received()) do if r == p.r then return p end end
@@ -589,7 +684,15 @@ end
 
 function SH.Render()
     if not S then return end
+    if S.mode ~= view.campMode then S.mode = view.campMode S.sheet.scroll = 0 end
     local p = CheckPick()
+    if Fav() then
+        local n = #ns.Campaign.Favorites()
+        S.head:Set("Favorite Campaigns", n > 0 and Plural(n, "campaign", "campaigns") or nil)
+        LayList()
+        if p then LayPick(p) else LayNone() end
+        return
+    end
     local nr, ns_ = #Received(), #CS().Sent()
     -- no "0 received · 0 sent" kicker over an empty list (test13 C7)
     S.head:Set("Shared Campaigns", (nr + ns_ > 0) and (Plural(nr, "received", "received") .. " \194\183 " .. Plural(ns_, "sent", "sent")) or nil)
@@ -602,7 +705,7 @@ end
 ---------------------------------------------------------------------------
 
 function SH.Act(what)
-    local p = view.sharedPick
+    local p = Chosen()
     if not p then return end
     if what == "replay" then
         if p.r then CS().Replay(p.r) else ns.Replay.PlayCampaign(p.c) end
@@ -616,6 +719,8 @@ function SH.Act(what)
         end
         Book.Sound("card")
         Chron.Render()
+    elseif what == "remove" and Fav() then
+        ns.ChronCampaigns.Favorite(p.c, false)
     elseif what == "remove" and p.r then
         SH.AskRemove(p.r)
     end
