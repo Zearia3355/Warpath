@@ -726,7 +726,7 @@ BLIND = {
     "ChronDungeonPage.lua": 3, "ChronDungeons.lua": 2, "ChronGrudges.lua": 5, "ChronLedger.lua": 5,
     "ChronLedgerClasses.lua": 14, "ChronLedgerContents.lua": 1, "ChronLedgerHours.lua": 9, "ChronLedgerLands.lua": 8,
     "ChronLedgerTally.lua": 6, "ChronLedgerTravels.lua": 25, "ChronLedgerWilds.lua": 22, "ChronShared.lua": 16,
-    "ChronWarpath.lua": 10, "Chronicle.lua": 1,
+    "ChronWarpath.lua": 10,
 }
 
 
