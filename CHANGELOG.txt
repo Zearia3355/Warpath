@@ -64,6 +64,8 @@ World map
 The book
 - After an update the cover opens in one quick turn, about a second in
   all. Every other time the book is simply there.
+- The whole of the open tab takes your click, not just its top half.
+  Clicking it goes back to that tab's first page, as before.
 
 Campaigns
 - A campaign with a dungeon, a raid, a battleground, a level or a quest

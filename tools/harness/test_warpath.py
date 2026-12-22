@@ -14591,6 +14591,24 @@ class TopTabsOpenFirstPage(unittest.TestCase):
         self.assertEqual(ev("ns.Settings.Frames().section"), "alerts")
         self.assertIsNone(self.wow.H.errors)
 
+    def test_the_whole_tab_takes_the_click(self):
+        # 3.10.6 (Joe): the open tab is taller than the others, and all of it answers
+        def area(key):
+            t = f"(function() for _, t in ipairs(WarpathChronicle.tabs) do if t.key == '{key}' then return t end end end)()"
+            l, r, top, foot = (float(self.wow.eval(f"(select({i}, {t}:GetHitRectInsets()))")) * 1.2 for i in range(1, 5))
+            on = f"ns.Book.ARTS.tab.on['{key}']"
+            y0, h = self.wow.eval(on + ".at[2]"), self.wow.eval(on + ".h")
+            x0, w = self.wow.eval(f"{t}.x0 + {on}.at[1]"), float(self.wow.eval(f"{t}:GetWidth()")) * 1.2
+            self.assertAlmostEqual(x0 + l, self.wow.eval(t + ".x0"), places=3)
+            self.assertAlmostEqual(x0 + w - r, self.wow.eval(t + ".x1"), places=3)
+            return round(y0 + top, 3), round(y0 + h - foot, 3)
+        keys = [self.wow.eval(f"WarpathChronicle.tabs[{i}].key") for i in range(1, 7)]
+        for open_ in keys:
+            self.click(open_)
+            for key in keys:
+                with self.subTest(open=open_, tab=key):
+                    self.assertEqual(area(key), (6, self.wow.eval("ns.Book.ARTS.book.page[2]")) if key == open_ else (18, 45))
+
     def test_filters_and_go_keep_what_they_remember(self):
         ev, run = self.wow.eval, self.wow.run
         # the footer's choice is the shared Chron.who since 3.10 footer-who (Guild = 3)
