@@ -41,6 +41,7 @@ MAP = [
     (r"tools/harness/(render|replay_render|chronicler_samples)\.py$", "", "", []),   # render tools: no tests pin them
     (r"tools/harness/map_rects\.lua$", MAPS, "", []),
     (r"tools/harness/tooltip_sim\.lua$", "", "", ["test_tips.py"]),
+    (r"tools/harness/foes_sample\.lua$", "", "", ["test_spacing.py"]),
     (r"tools/harness/test_warpath\.py$", "<hunks>", "", []),                            # the classes the hunks are in
     (r"tools/harness/(test_\w+|mutate_\w+)\.py$", "", "", ["<self>"]),
     (r"tools/harness/check\.py$", "", "", []),
