@@ -20,14 +20,17 @@ import turns
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 
-# Rough seconds for the slow classes, so they start first. Every class is its own job, so a stale number
-# costs little; each run prints its slowest jobs.
+# Rough seconds for the slow jobs, so they start first (a long one left for last runs on alone). A stale
+# number costs little; each run prints its slowest jobs. Measured 2026-12-21, 6 workers, with WARPATH_WTF.
 WEIGHT = {
-    "CampaignsRealData": 204, "BookSafe": 206, "LedgerSwitchClear": 173, "LedgerPages": 140,
-    "CampaignsPage": 80, "SettingsPage": 75, "WarpathPage": 60, "BookTabs": 42, "LedgerContents": 36,
-    "GrudgesPage": 30, "BookRender": 25, "Lingering": 30, "GrudgesRealData": 18, "WorldPrint": 16,
-    "LedgerCircles": 20, "Ledger": 10, "Share": 8, "MapDrawing": 8, "Battlegrounds": 10,
+    "mutate_replay-1": 100, "mutate_replay-2": 100, "mutate_replay-3": 100, "test_spacing": 95, "mutate_log": 95,
+    "warpath-BookRender": 92, "warpath-Battlegrounds": 82, "mutate_path": 80, "mutate_exchange": 75,
+    "warpath-Lingering": 73, "test_mugs": 73, "warpath-BookSafe": 59, "mutate_replay_plan": 48,
+    "test_sync_exchange": 44, "warpath-LedgerPages": 44, "warpath-NameHovers": 41, "test_log": 39,
+    "warpath-CampaignsRealData": 28, "test_allies": 28, "mutate_logview": 27, "warpath-Upgrades": 26,
+    "warpath-GrudgesRealData": 26, "warpath-CampaignsPage": 25, "warpath-WarpathPage": 25, "test_deeds": 25,
 }
+PARTS = {"mutate_replay": 3}     # scripts long enough to run in parts
 
 
 def classes():
@@ -36,29 +39,30 @@ def classes():
 
 
 def warpath_jobs(names, tabs=None):
-    """One job per test_warpath.py class, longest first."""
+    """One job per test_warpath.py class."""
     env = {"WARPATH_TABS": tabs} if tabs else {}
-    return [(f"warpath-{c}", ["tools/harness/test_warpath.py", c], env)
-            for c in sorted(set(names), key=lambda c: (-WEIGHT.get(c, 5), c))]
+    return [(f"warpath-{c}", ["tools/harness/test_warpath.py", c], env) for c in sorted(set(names))]
 
 
 def script_jobs(stems, tabs=None):
-    """One job per script, except test_spacing.py: each real character's book is its own job, first
-    in line (one after another they took longer than everything else together)."""
+    """One job per script, except test_spacing.py (each real character's book is its own job) and PARTS."""
     jobs = []
     for stem in stems:
+        if stem in PARTS:
+            n = PARTS[stem]
+            jobs += [(f"{stem}-{i}", [f"tools/harness/{stem}.py", f"{i}/{n}"], {}) for i in range(1, n + 1)]
+            continue
         if stem != "test_spacing":
             jobs.append((stem, [f"tools/harness/{stem}.py"], {}))
             continue
         env = {"WARPATH_TABS": tabs} if tabs else {}
         src = (HERE / "test_spacing.py").read_text(encoding="utf-8")
         rest = [c for c in re.findall(r"(?m)^class (\w+)\(unittest\.TestCase\)", src) if c != "RealBooks"]
-        first = [("test_spacing", ["tools/harness/test_spacing.py", *rest], env)]
+        jobs.append(("test_spacing", ["tools/harness/test_spacing.py", *rest], env))
         root = os.environ.get("WARPATH_WTF")
         for path in sorted(Path(root).glob("*/*/SavedVariables/Warpath.lua")) if root else []:
             who = path.parents[1].name
-            first.append((f"test_spacing-{who}", ["tools/harness/test_spacing.py", "RealBooks"], {**env, "WARPATH_CHAR": who}))
-        jobs = first + jobs
+            jobs.append((f"test_spacing-{who}", ["tools/harness/test_spacing.py", "RealBooks"], {**env, "WARPATH_CHAR": who}))
     return jobs
 
 
@@ -67,7 +71,7 @@ SMALL = 2           # a run of this many jobs or fewer needs no turn: the slots 
 
 
 def run_jobs(jobs, n, out):
-    """Run [(name, args, env)] n at a time, logs in out. Prints the result; returns the exit code."""
+    """Run [(name, args, env)] n at a time, the longest first, logs in out. Prints the result; returns the exit code."""
     turns.calm(whole_run=True)
     with turns.Turn() if len(jobs) > SMALL else nullcontext() as turn:
         return _run_jobs(jobs, min(n, turns.SLOTS), out, turn)
@@ -79,7 +83,7 @@ def _run_jobs(jobs, n, out, turn):
     base = {k: v for k, v in os.environ.items() if k not in ("WARPATH_TABS", "WARPATH_CHAR")}
     t0 = time.time()
     running, results, took = [], {}, {}
-    queue = list(jobs)
+    queue = sorted(jobs, key=lambda j: -WEIGHT.get(j[0], 5))
     while queue or running:
         while queue and len(running) < n:
             name, args, env = queue.pop(0)
@@ -129,10 +133,7 @@ def main():
         return 1
     skip = {"test_warpath", *a.skip}
     stems = [p.stem for p in sorted(HERE.glob("test_*.py")) + sorted(HERE.glob("mutate_*.py")) if p.stem not in skip]
-    scripts = script_jobs(stems)
-    spacing = [j for j in scripts if j[0].startswith("test_spacing")]
-    jobs = spacing + warpath_jobs(classes()) + [j for j in scripts if j not in spacing]
-    return run_jobs(jobs, a.jobs, REPO / "tools" / "out" / "full-run")
+    return run_jobs(script_jobs(stems) + warpath_jobs(classes()), a.jobs, REPO / "tools" / "out" / "full-run")
 
 
 if __name__ == "__main__":

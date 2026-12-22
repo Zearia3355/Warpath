@@ -579,7 +579,7 @@ def audit(wtf=None, chars=None):
         if own:
             cover_start(wow)
         for name in views(wow, preview, who == "full"):
-            _, painter = B.render_book(wow, typ)
+            painter = B.measure_book(wow, typ)
             v = Scan(wow, painter).violations()
             if v:
                 out[(who, name)] = v
@@ -606,14 +606,26 @@ def pending(view, rule, what, used):
 # lines no book draws may only go down. A new string needs sample data that
 # draws it (FULL above, or the fixture its own test uses, added to FULL).
 TEXT_LINE = r"(\bSet\(|:SetText\(|:SetFormattedText\(|:Set\()"
+# The hook sees every Lua line that runs, so it only looks up which file it is
+# in for a line number still wanted, and a line once seen is no longer wanted
+# (asking for every line took ten times as long as the rest of the check).
 COVER_HOOK = r"""
 __COV = {}
-local want = {}
+local want, getinfo = {}, debug.getinfo
+for file, line in __COVLINES:gmatch("(%S+):(%d+)") do
+    line = tonumber(line)
+    want[line] = want[line] or {}
+    want[line]["@" .. file] = true
+end
 debug.sethook(function(_, line)
-    local s = debug.getinfo(2, "S").source
-    local w = want[s]
-    if w == nil then w = s:match("^@Chron[%w]*%.lua$") ~= nil want[s] = w end
-    if w then local t = __COV[s] if not t then t = {} __COV[s] = t end t[line] = true end
+    local w = want[line]
+    if not w then return end
+    local s = getinfo(2, "S").source
+    if not w[s] then return end
+    __COV[s] = __COV[s] or {}
+    __COV[s][line] = true
+    w[s] = nil
+    if not next(w) then want[line] = nil end
 end, "l")"""
 
 # Text lines no book draws, per file (TEXT_LINE outside comments and
@@ -629,6 +641,7 @@ BLIND = {
 
 
 def cover_start(wow):
+    wow.lua.globals()["__COVLINES"] = " ".join(f"{f}:{i}" for f, lines in text_lines().items() for i, _ in lines)
     wow.lua.execute(COVER_HOOK)
 
 
@@ -639,20 +652,24 @@ def cover_take(wow, into):
         into.setdefault(str(src)[1:], set()).update(int(k) for k in C[src].keys())
 
 
-def blind(cov, root=None):
-    """{file: [(line no, text)]}: the page files' text lines no render ran."""
+def text_lines(root=None):
+    """{file: [(line no, text)]}: the page files' lines that write text."""
     import re
     pat = re.compile(TEXT_LINE)
     out = {}
     for f in sorted(Path(root or B.REPO).glob("Chron*.lua")):
-        ran = cov.get(f.name, set())
         for i, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
             t = line.strip()
             if t.startswith("--") or "function" in t or not pat.search(t):
                 continue
-            if i not in ran:
-                out.setdefault(f.name, []).append((i, t[:100]))
+            out.setdefault(f.name, []).append((i, t[:100]))
     return out
+
+
+def blind(cov, root=None):
+    """{file: [(line no, text)]}: the page files' text lines no render ran."""
+    out = {f: [(i, t) for i, t in lines if i not in cov.get(f, ())] for f, lines in text_lines(root).items()}
+    return {f: lines for f, lines in out.items() if lines}
 
 
 class BookSpacing(unittest.TestCase):
@@ -667,7 +684,7 @@ class BookSpacing(unittest.TestCase):
             cover_start(wow)
             found, seen = [], 0
             for name in views(wow, preview, who == "full"):
-                _, painter = B.render_book(wow, typ)
+                painter = B.measure_book(wow, typ)
                 seen += 1
                 found.append((name, Scan(wow, painter).violations(), wow.H.errors))
             cover_take(wow, cls.cov)
@@ -713,7 +730,7 @@ class RealBooks(unittest.TestCase):
         for who, wow, typ, preview in real_books():
             seen = 0
             for name in views(wow, preview):
-                _, painter = B.render_book(wow, typ)
+                painter = B.measure_book(wow, typ)
                 seen += 1
                 with self.subTest(book=who, view=name):
                     self.assertIsNone(wow.H.errors)
@@ -739,7 +756,7 @@ class ProseWords(unittest.TestCase):
     def test_the_campaign_story_marks_its_words(self):
         wow, typ = B.boot(fonts="worst")
         B.open_book(wow, "campaigns", preview=True)
-        _, painter = B.render_book(wow, typ)
+        painter = B.measure_book(wow, typ)
         words = [t for t in Scan(wow, painter).text if t[8] == "prose"]
         self.assertGreater(len(words), 20)
 
@@ -755,7 +772,7 @@ class TextFit(unittest.TestCase):
             wow.run(lua)
         B.open_book(wow, "battlegrounds")
         wow.run("ns.ChronBattle.Turn(1) ns.Chron.Render()")
-        B.render_book(wow, typ)
+        B.measure_book(wow, typ)
         line = wow.eval("""(function() for _, c in ipairs(ns.ChronBattle.P1.cards) do
             if c.hot.key == "AB" then return c.rep:GetText() end end end)()""")
         self.assertTrue(line and line.endswith(" matches"), line)

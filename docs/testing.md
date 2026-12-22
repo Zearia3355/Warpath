@@ -37,7 +37,7 @@ CI runs the full set on every push to `main`, except `test_spacing` and `test_du
 ## Writing a test
 
 - **Prove it can fail** by putting the bug back for a moment. Several first versions passed against their own bug.
-- Measure what is drawn (lines, positions), not pixel brightness.
+- Measure what is drawn (lines, positions), not pixel brightness. `book_render.measure_book` gives a page's records without painting it, about 40 times faster than `render_book`: paint only when the test reads pixels.
 - Layout tests use the game's font widths and the longest wording a view can show. If a fix depends on how wide the client draws a font, it's the wrong fix: use a second line or a fixed slot.
 - `Steadiness`, `RoadFading` and `Lingering` guard "anchored and only fades": time passes, nothing is walked, and no ink may appear or strengthen.
 - A string no sample book draws is never measured. Give `FULL` in `test_spacing.py` data that draws it.
