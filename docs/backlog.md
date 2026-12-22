@@ -112,9 +112,6 @@ None open. Guild sharing inside battlegrounds is an investigation in `open-items
 - **Replay world tour of several campaigns** (parked, Joe 2026-12-20 "skipping world tour for now, out of scope"): includes the unapproved `foot.diff` moving Replay/Share to the Campaigns footer.
 - **Streak / multi-kill / Slayer / BG laurel mugs items 2–9** (parked, Joe 2026-12-20 "no scope creep"; 5+ kill-streak mugs already shipped in 3.10.2).
 
-## 3.12 (planned)
-- **Raids in the Chronicle**: placement B picked by Joe (2026-12-18) — `Dungeons | Raids` hanging tabs under the Dungeons contents list. Hyjal raid probe data is already captured in `WarpathGlobal.raidProbe`. Order: recorder + `RaidLore`, mock, build.
-
 ## 4.0 (future)
 - **Clean sweep in Sunken Temple can't be earned**: Weaver and Hazzas die with Dreamscythe and Morphaz and the game never reports them. `DungeonLore.OPTIONAL` knows; the feat doesn't use it.
 - **Campaign page prose (`Chronicler.lua`)**: rework into the scribe's voice (backlogged 2026-12-18).

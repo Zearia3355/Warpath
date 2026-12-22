@@ -509,8 +509,9 @@ def _views(wow, preview):
         elif tab == "dungeons":
             yield "dungeons"
             # the first dungeon with runs, on each of its pages
-            dg = wow.eval("(function() for _, c in pairs(ns.gdb and ns.gdb.dgChars or {}) do "
-                          "for id, d in pairs(c.dg or {}) do if (d.runs or 0) > 0 then return id end end end end)()")
+            # (the one with the most runs, so the pages are full)
+            dg = wow.eval("(function() local id, n = nil, 0 for _, c in pairs(ns.gdb and ns.gdb.dgChars or {}) do "
+                          "for i, d in pairs(c.dg or {}) do if (d.runs or 0) > n and not d.raid then id, n = i, d.runs end end end return id end)()")
             if not dg:
                 # no runs on record: a sample run (the NameHovers fixture) so the pages are drawn
                 wow.run(DG_SAMPLE)
@@ -519,7 +520,38 @@ def _views(wow, preview):
                 for topic in ("runs", "bosses", "loot", "with"):
                     wow.run(f"ns.ChronDungeons.Open({dg}) ns.ChronDungeons.Topic('{topic}') ns.Chron.Render()")
                     yield f"dungeon {dg} {topic}"
+                # its runs boss by boss, each figure of the graph, and a run there is only a line for
+                wow.run("ns.ChronDungeons.state.draw = 'bosses' ns.ChronDungeons.Topic('runs') ns.Chron.Render()")
+                yield f"dungeon {dg} grid"
+                wow.run("ns.ChronDungeons.state.draw = nil")
+                for metric in ("gold", "mobs", "pace"):
+                    wow.run(f"ns.ChronDungeons.state.metric = '{metric}' ns.Chron.Render()")
+                    yield f"dungeon {dg} graph {metric}"
+                wow.run("ns.ChronDungeons.state.metric = nil")
+                old = wow.eval(f"(function() local o = ns.ChronDungeons.Frames().rec.dg[{dg}] return o and o.old and o.old[1] and o.old[1].t end)()")
+                if old:
+                    wow.run(f"ns.ChronDungeons.Night({old})")
+                    yield f"dungeon {dg} older run"
+                    wow.run("ns.ChronDungeons.state.run = nil")
                 wow.run("ns.ChronDungeons.Open(nil)")
+            # the run history, the raids, and each page of the first raid with a night (3.10.5)
+            for hall, tab in (("dungeons", "history"), ("raids", "glance")):
+                wow.run(f"local s = ns.ChronDungeons.state s.hall, s.tab = '{hall}', '{tab}' ns.Chron.Render()")
+                yield f"dungeons {hall} {tab}"
+            raid = wow.eval("(function() for _, r in ipairs(ns.DungeonLore.RAID) do "
+                            "local d = ns.ChronDungeons.Frames().rec.dg[r.id] if d and d.log[1] then return r.id end end end)()")
+            if raid:
+                wow.run(f"ns.ChronDungeons.Open({raid}) ns.ChronDungeons.Night(ns.ChronDungeons.Frames().rec.dg[{raid}].log[1].t)")
+                yield f"raid {raid} night"
+                wow.run("ns.ChronDungeons.state.run = nil")
+            for topic in ("runs", "bosses", "loot", "with"):
+                wow.run(f"ns.ChronDungeons.Open({raid or 533}) ns.ChronDungeons.Topic('{topic}') ns.Chron.Render()")
+                yield f"raid {raid or 533} {topic}"
+            other = wow.eval(f"(function() for id, d in pairs(ns.ChronDungeons.Frames().rec.dg) do if d.raid and d.log[1] and id ~= {raid or 0} then return id end end end)()")
+            if other:                  # a second raid, for a page with less on it
+                wow.run(f"ns.ChronDungeons.Open({other}) ns.ChronDungeons.Topic('runs') ns.Chron.Render()")
+                yield f"raid {other} runs"
+            wow.run("local s = ns.ChronDungeons.state s.hall, s.tab = 'dungeons', 'glance' ns.ChronDungeons.Topic('runs') ns.ChronDungeons.Open(nil)")
         else:
             yield tab
 
@@ -564,6 +596,7 @@ HERE = Path(__file__).resolve().parent
 FULL = (
     "dofile(%s)(ns)" % B.lua_str(str(HERE / "bg_share_sample.lua")) if B else "",
     "dofile(%s)(ns)" % B.lua_str(str(HERE / "bg_queue_sample.lua")) if B else "",
+    "dofile(%s)(ns)" % B.lua_str(str(HERE / "journal_sample.lua")) if B else "",
 )
 
 
@@ -571,7 +604,7 @@ def books(wtf=None):
     """(who, wow, typ, preview) for the sample book, the full book and each real character."""
     yield ("samples",) + B.boot(fonts="worst") + (True,)
     wow, typ = B.boot(name="Lethality", fonts="worst", faction="Horde")
-    for lua in FULL + (DG_SAMPLE,):
+    for lua in FULL:
         wow.run(lua)
     yield ("full", wow, typ, False)
     yield from real_books(wtf)
@@ -627,7 +660,7 @@ def pending(view, rule, what, used):
 # files' text lines ran (a Lua line hook), and each file's count of text
 # lines no book draws may only go down. A new string needs sample data that
 # draws it (FULL above, or the fixture its own test uses, added to FULL).
-TEXT_LINE = r"(\bSet\(|:SetText\(|:SetFormattedText\(|:Set\()"
+TEXT_LINE = r"(\bSet\(|:SetText\(|:SetFormattedText\(|:Set\(|\b(pen|p|lp|rp):(Text|Cap|Title|Sub|Money)\(|\bU\.(Num|Nothing)\()"
 # The hook sees every Lua line that runs, so it only looks up which file it is
 # in for a line number still wanted, and a line once seen is no longer wanted
 # (asking for every line took ten times as long as the rest of the check).
@@ -655,7 +688,7 @@ end, "l")"""
 # raise one: draw the new line instead. 2026-12-20 (spacing keeper): first count.
 BLIND = {
     "ChronAllies.lua": 2, "ChronBattle.lua": 10, "ChronBattleAB.lua": 13, "ChronCampaigns.lua": 9,
-    "ChronDungeonPage.lua": 7, "ChronDungeons.lua": 8, "ChronGrudges.lua": 5, "ChronLedger.lua": 5,
+    "ChronDungeonPage.lua": 4, "ChronDungeons.lua": 4, "ChronGrudges.lua": 5, "ChronLedger.lua": 5,
     "ChronLedgerClasses.lua": 14, "ChronLedgerContents.lua": 1, "ChronLedgerHours.lua": 9, "ChronLedgerLands.lua": 8,
     "ChronLedgerTally.lua": 6, "ChronLedgerTravels.lua": 25, "ChronLedgerWilds.lua": 22, "ChronShared.lua": 16,
     "ChronWarpath.lua": 10, "Chronicle.lua": 1,

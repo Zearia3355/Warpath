@@ -815,6 +815,59 @@ class Deeds(unittest.TestCase):
         self.assertEqual((self.w.eval("H_g.runs"), self.w.eval("H_g.bosses"), self.w.eval("H_g.dg[2981].runs")), (0, 0, 1))
         self.assertIsNone(self.w.eval("H_g.dg[2981].best"))
 
+    def test_a_death_is_put_down_to_the_boss_it_was_on(self):
+        self.enter()
+        self.w.advance(30)
+        self.ev("PLAYER_DEAD")                           # on the way: no boss's
+        self.ev("ENCOUNTER_START", 1, "Rattlegore", 1, 5)
+        self.w.advance(20)
+        self.ev("PLAYER_DEAD")
+        self.ev("ENCOUNTER_END", 1, "Rattlegore", 1, 5, 0)
+        self.pull(1, "Rattlegore")
+        self.pull(2, "Darkmaster Gandling")
+        self.gone()
+        d = self.rec("dg[289]")
+        self.assertEqual(d.deaths, 2)
+        self.assertEqual((d.bdeaths["Rattlegore"], d.bdeaths["Darkmaster Gandling"]), (1, None))
+        self.assertEqual(d.log[1].bdeaths["Rattlegore"], 1)
+        self.w.run("H_v = ns.Deeds.View(ns.Deeds.Rec())")
+        self.assertEqual(self.w.eval("H_v.dg[289].bdeaths['Rattlegore']"), 1)
+
+    def test_a_raid_death_is_put_down_to_its_boss(self):
+        self.raid()
+        self.ev("ENCOUNTER_START", 3337, "Bandalar, Summit Guardian", 1, 20)
+        self.w.advance(20)
+        self.ev("PLAYER_DEAD")
+        self.ev("ENCOUNTER_END", 3337, "Bandalar, Summit Guardian", 1, 20, 0)
+        self.pull(3337, "Bandalar, Summit Guardian")
+        self.raid(False)
+        self.w.advance(RESUME + 60)
+        self.assertEqual(self.rec("raids[2981].bosses[3337].deaths"), 1)
+        self.w.run("H_v = ns.Deeds.View(ns.Deeds.Rec())")
+        self.assertEqual(self.w.eval("H_v.dg[2981].bdeaths['Bandalar, Summit Guardian']"), 1)
+
+    def test_every_run_keeps_a_line_when_its_details_are_gone(self):
+        """3.10.5: the run log holds the latest few; the history keeps one short line for each run."""
+        self.enter()
+        self.boss("Rattlegore")
+        self.boss("Darkmaster Gandling")
+        self.gone()
+        self.assertEqual(self.w.eval("#ns.Deeds.Rec().dg[289].hist"), 1)
+        # an older record without lines starts from the runs its log still has
+        self.w.run("local d = ns.Deeds.Rec().dg[289] d.hist = nil for i = 1, 3 do table.insert(d.log, 1, { t = 1000 - i, len = 600 + i, bosses = { 'Rattlegore' }, deaths = 1, gold = 5 }) end")
+        self.w.advance(3600)
+        self.enter()
+        self.boss("Darkmaster Gandling")
+        self.gone()
+        self.assertEqual(self.w.eval("#ns.Deeds.Rec().dg[289].hist"), 5)
+        self.w.run("H_h = ns.Deeds.Hist(ns.Deeds.Rec().dg[289])")
+        self.assertEqual(self.w.eval("#H_h"), 5)
+        ts = [self.w.eval(f"H_h[{i}].t") for i in range(1, 6)]
+        self.assertTrue(ts == sorted(ts) or ts == sorted(ts, reverse=True), ts)
+        self.assertIn(601, [self.w.eval(f"H_h[{i}].len") for i in range(1, 6)])
+        # shared records stay as they were: no line leaves this computer
+        self.assertNotIn("hist", self.w.eval("ns.DgShare.Pack(ns.Deeds.Rec())"))
+
     def test_a_campaign_lists_a_raid_night_once(self):
         row = lambda: tuple(self.w.eval("table.concat(ns.ChronCampaigns.RunsRow(ns.db.campaign), '|')").split("|"))
         self.w.run("ns.db.campaign.start = time() - 1")

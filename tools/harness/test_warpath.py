@@ -8435,7 +8435,9 @@ class ArtTextures(unittest.TestCase):
             "st-gilt.tga": (128, 128),     # 3.10 Settings plaques: the open card's gilt keyline (concept A)
             # the dungeon pages' hero plates (stylist, Joe 2026-12-17) and the feat wells' marks
             "hero-frame.tga": (512, 512), "hero-scenes-1.tga": (1024, 512), "hero-scenes-2.tga": (1024, 512),
-            "hero-scenes-3.tga": (1024, 512), "feat-marks.tga": (512, 128),
+            "hero-scenes-3.tga": (1024, 512), "hero-scenes-4.tga": (1024, 512), "feat-marks.tga": (512, 128),
+            # 3.10.5 the small still lifes at a dungeon page's foot (tools/art/hero/stills.py), each with its shape
+            **{"still-%s%s.tga" % (k, m): (256, 256) for k in ("scholomance", "hyjal") for m in ("", "-mask")},
             # 3.10 the Grudges scales of blood (stylist B6 r6, Joe 2026-12-18; tools/art/hero/gen_grudge_plate.py)
             "grudge-plate.tga": (512, 512), "grudge-banners.tga": (512, 512), "grudge-beam.tga": (512, 512),
             # 3.10 the shut cover (Joe's own target art composited, stylist/310-cover/r13; Joe 2026-12-18)
@@ -14468,7 +14470,7 @@ class TopTabsOpenFirstPage(unittest.TestCase):
         run("ns.ChronBattle.Turn(2)")
         self.assertEqual(ev("ns.ChronBattle.state.page"), 2)
         self.click("dungeons")
-        run("ns.ChronDungeons.state.page = 2 ns.ChronDungeons.state.open = 'x'")
+        run("local s = ns.ChronDungeons.state s.hall = 'raids' s.tab = 'history' s.open = 2981")
         self.click("settings")
         run("ns.Settings.Frames().section = 'grudges' ns.Chron.Render()")
         self.click("grudges")
@@ -14482,7 +14484,7 @@ class TopTabsOpenFirstPage(unittest.TestCase):
         self.assertEqual(ev("ns.ChronBattle.state.page"), 1, "The Record, the index")
         self.click("dungeons")
         self.assertIsNone(ev("ns.ChronDungeons.state.open"))
-        self.assertEqual(ev("ns.ChronDungeons.state.page"), 1)
+        self.assertEqual((ev("ns.ChronDungeons.state.hall"), ev("ns.ChronDungeons.state.tab")), ("dungeons", "glance"))
         self.click("settings")
         self.assertEqual(ev("ns.Settings.Frames().section"), "alerts", "the first section")
         self.click("grudges")

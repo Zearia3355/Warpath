@@ -872,6 +872,9 @@ function Book.HangTab(ts, label, how, x, top, w, rel, k, onPage)
     Book.Color(label, how == "dead" and V.deadLabel or T.label)
     if T.shadow and how ~= "dead" then Book.Shadow(label, T.shadow) else label:SetShadowOffset(0, 0) end
     local base = onPage and S.pageBase or S.base
+    -- where the word rests: the etching reads it there, so a hover's 1 px dip
+    -- doesn't lay the page's etching again (Etch.lua, TextRect)
+    label.brest = onPage and how == "hover" and top + V.off.pageBase * k or nil
     Book.Put(label, x + w / 2, top + base * k, "m", rel)
 end
 -- A tab hung from a table card's foot (6c, 6g): tuck, its top that far up

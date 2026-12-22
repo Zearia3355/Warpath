@@ -215,6 +215,9 @@ Every chart, map or strip sits on a `Book.Plate`, and the etching treats it as c
 - **View tabs** (`Foot:Switch`, `Book.HangTab`): the chapter tabs' art turned over, hung under the book at 70% (Friz 12), one width a group, 8 px apart, 10 px clear of the rim. Two groups split on the spine. The chosen one stands about 6 px proud. Ribbons hang in the clear gaps, never behind a tab.
 - **Bookmark ribbon** (`ChronCampaigns.lua`, `MARK`; `Art/book/bookmark.tga`): silk over the left page's top edge, by the spine. Off: 30 px of plain linen. Mouse-over: red, 40 px. On: red with a gilt star, 92 px. It drops and lifts in 0.14 s from wherever it hangs.
 - **Footer:** arrow and destination, the switch in the middle, "page N of M" italic, destination and arrow.
+- **Lists that overflow** (Joe, 2026-12-22): each list scrolls on its own, by the wheel over it or its bar. The bar stands at the list's right edge and shows only when there is more than fits; the last row fades. No bar means that's all of it.
+- **Tables** (Joe, 2026-12-22): the Record's lettering in columns, figures right-aligned under their heads, every other row toned, bars in rubric. No blue bars, and no ticks under a bar for each roll. The totals sit in a bordered panel of their own above the table. A figure on a page's banner isn't repeated below it.
+- **Loot** (Joe, 2026-12-22): every line that shows a drop has the tooltip with who won it and the rolls.
 - **Scroll bar:** crimson thumb (146, 24, 14), lit (206, 72, 48), edged (46, 6, 4), on a red-tinted cord.
 
 ## 8. States
