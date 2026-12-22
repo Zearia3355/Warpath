@@ -12788,13 +12788,16 @@ class HudBoxes(unittest.TestCase):
         wow.run("ns.S.inInstance = true WarpathHUD:Hide() ns.UpdateHUD()")   # a raid: the table hides
         self.assertFalse(wow.eval("WarpathMugCounter:IsShown()"))
         wow.run('ns.Gesture.Arrive({ name = "Thokk Ironhide", class = "WARRIOR" }, "for your first raid", false, 2, "first", "raid")')
-        self.assertTrue(wow.eval("WarpathMugArrive:IsShown()"))
         self.assertTrue(wow.eval("WarpathMugCounter:IsShown()"))
-        # the arrival takes the table's place, under the counter
-        self.assertEqual(self.point(wow, "WarpathMugArrive").split()[:3], ["TOPLEFT", "WarpathHUD", "TOPLEFT"])
+        wow.run("WarpathMugCounter.GetBottom = function() return 400 end "
+                "for i = 1, 60 do local fn = WarpathMugFly:IsShown() and WarpathMugFly:GetScript('OnUpdate') if fn then fn(WarpathMugFly, 0.05) end end")
+        self.assertTrue(wow.eval("WarpathMugArrive:IsShown()"))
+        # the arrival hangs under the counter (3.10.6)
+        self.assertEqual(self.point(wow, "WarpathMugArrive").split()[:3], ["TOPLEFT", "WarpathMugCounter", "BOTTOMLEFT"])
         wow.run("WarpathMugArrive:GetScript('OnUpdate')(WarpathMugArrive, 1) ns.Gesture.Leave(WarpathMugArrive) "
                 "WarpathMugArrive:GetScript('OnUpdate')(WarpathMugArrive, 1)")
         self.assertFalse(wow.eval("WarpathMugArrive:IsShown()"))
+        wow.advance(4)   # it stays 3 s after the card
         self.assertFalse(wow.eval("WarpathMugCounter:IsShown()"))
 
     def test_the_strip_drags_and_a_reset_puts_it_back(self):
@@ -13079,7 +13082,7 @@ class WarTableTour(unittest.TestCase):
 
     def boot(self, due=True):
         wow = HudAlerts.boot(self)
-        wow.run("ns.Tour.AUTO = true" + ("" if due else " ns.gdb.tour = { seen = '3.10.1' }"))
+        wow.run("ns.gdb.setup = nil ns.Tour.AUTO = true" + ("" if due else " ns.gdb.tour = { seen = '3.10.1' }"))
         return wow
 
     def start(self, wow):

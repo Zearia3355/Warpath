@@ -1221,7 +1221,7 @@ function G.CounterRefresh()
                 LeaveStrip(counter)
             end
         end
-        if not (counter and counter:IsShown()) then return end
+        if not counter and total <= 0 then return end
     end
     local c = counter or CreateCounter()
     if want then c.leaving = nil end
