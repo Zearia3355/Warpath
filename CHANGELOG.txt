@@ -61,7 +61,8 @@ Dungeon run fixes
   aren't needed. Hover a dungeon for its times, or a run to see what it left alive.
 - The Reckoning's dungeon count is the runs the campaign's page lists.
   It could say fewer, and a step inside that came to nothing could be
-  listed as a run.
+  listed as a run. A land's dungeon runs in My Travels are counted
+  from your dungeon record too.
 - If you use the Forever Dungeon Journal addon, the dungeon runs it saw
   before Warpath did are added to your record, once a character, and
   marked as coming from it. Its own data isn't touched.
@@ -69,6 +70,7 @@ Dungeon run fixes
 Raids
 - Raids have their own record: one entry a night, however many breaks
   you take, with everyone who was there and your progress boss by boss.
+  A campaign's page lists the night once too, apart from its dungeons.
 - Raids no longer count in your dungeon totals.
 - Raid nights already recorded are carried over: three "runs" of one
   evening become one night, without a false fastest time.

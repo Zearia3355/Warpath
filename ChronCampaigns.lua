@@ -110,8 +110,10 @@ end
 local function QuietReckoning(camp)
     local sm = Campaign.Summary(camp)
     local pve = type(camp.pve) == "table" and camp.pve
+    local runs, raids = 0, 0
+    if pve then runs, raids = Page.Runs(camp) end
     return (sm.kills or 0) == 0 and (sm.deaths or 0) == 0
-        and not (pve and ((pve.mobs or 0) + Page.Runs(camp) + (pve.quests or 0) + (pve.gold or 0)) > 0)
+        and not (pve and ((pve.mobs or 0) + runs + raids + (pve.quests or 0) + (pve.gold or 0)) > 0)
 end
 
 -- The newest always shows, so the book never opens on nothing; a favorite
@@ -1257,15 +1259,24 @@ function Page.Deeds(camp)
     if not (Own(camp) and ns.Deeds and ns.Deeds.Between) then return {} end
     local t0, t1 = camp.start or 0, camp.stop or time()
     local out, rolls = {}, {}
-    local list = ns.Deeds.Between(t0, t1)
+    local list, nights = ns.Deeds.Between(t0, t1), {}
     for _, d in ipairs(list) do
         if d.k == "roll" and d.id and d.roll then rolls[d.id] = d.roll end
     end
     for _, d in ipairs(list) do
         if d.k == "run" and d.kind ~= "peek" then
-            local what = Short((d.stop or d.t) - d.t)
-            if d.last then what = what .. DOT .. d.last .. " slain" end
-            out[#out + 1] = { k = "run", t = d.t, z = d.z, n = d.name or "A dungeon", what = what, icon = "gate", boss = d.last }
+            -- a raid's visits are one entry a night, as in its record
+            local raid = ns.Deeds.IsRaid(d.dg) or nil
+            local night = raid and ns.Deeds.Night(d.dg, d.t)
+            local e = night and nights[night]
+            if not e then
+                e = { k = "run", t = d.t, z = d.z, n = d.name or "A dungeon", icon = "gate", raid = raid, secs = 0, bosses = 0 }
+                out[#out + 1] = e
+                if night then nights[night] = e end
+            end
+            e.secs, e.bosses, e.boss = e.secs + (d.stop or d.t) - d.t, e.bosses + (d.bosses or 0), d.last or e.boss
+            local won = raid and e.bosses > 1 and (e.bosses .. " bosses") or e.boss
+            e.what = Short(e.secs) .. (won and (DOT .. won .. " slain") or "")
         elseif d.k == "lvl" and d.lvl then
             out[#out + 1] = { k = "lvl", t = d.t, z = d.z, n = "Level " .. d.lvl, what = "", icon = "level" }
         elseif d.k == "gear" and d.item then
@@ -1292,11 +1303,23 @@ end
 -- The dungeon runs of a campaign: those its page lists. The counter
 -- (camp.pve.runs) misses a run put back later, so it's only for the ones the
 -- list can't show: deeds cut since, or a friend's that came without them.
+-- Returns the dungeon runs and the raid nights.
 function Page.Runs(camp)
-    local n, own = 0, Own(camp)
-    for _, d in ipairs(Page.Deeds(camp)) do if d.k == "run" then n = n + 1 end end
-    if own and ns.Deeds and ns.Deeds.Whole and ns.Deeds.Whole(camp) then return n end
-    return math.max(n, type(camp.pve) == "table" and camp.pve.runs or 0)
+    local runs, raids = 0, 0
+    for _, d in ipairs(Page.Deeds(camp)) do
+        if d.k == "run" then if d.raid then raids = raids + 1 else runs = runs + 1 end end
+    end
+    if Own(camp) and ns.Deeds and ns.Deeds.Whole and ns.Deeds.Whole(camp) then return runs, raids end
+    -- (the counter knows no raids: with some listed, it can't add to the runs)
+    return raids > 0 and runs or math.max(runs, type(camp.pve) == "table" and camp.pve.runs or 0), raids
+end
+-- The Reckoning's row for them.
+function Page.RunsRow(camp)
+    local runs, raids = Page.Runs(camp)
+    local r = runs == 0 and "none" or runs == 1 and "1 run" or (runs .. " runs")
+    if raids == 0 then return { "Dungeons", r } end
+    if runs == 0 then return { "Raids", raids == 1 and "1 night" or (raids .. " nights") } end
+    return { "Dungeons", r .. ", " .. raids .. (raids == 1 and " raid" or " raids") }
 end
 
 -- Coin as the game writes it, short: 41g 12s, 8s 40c.
@@ -1341,7 +1364,7 @@ local function Groups(camp)
         it.plain, it.raised = plain, raised
         it.honour = #raised > 0
         g.items[#g.items + 1] = it
-        if it.deed then if it.e.k == "run" then g.runs = (g.runs or 0) + 1 end
+        if it.deed then if it.e.k == "run" then local k = it.e.raid and "raids" or "runs" g[k] = (g[k] or 0) + 1 end
         elseif it.kill then g.slain = g.slain + 1 else g.fell = g.fell + 1 end
         if it.honour then g.honours = g.honours + 1 end
     end
@@ -1440,6 +1463,7 @@ local function LayZoneLine(z, g, y, open)
     if g.slain > 0 then tally[#tally + 1] = g.slain .. " slain" end
     if g.fell > 0 then tally[#tally + 1] = g.fell .. " fell" end
     if (g.runs or 0) > 0 then tally[#tally + 1] = g.runs .. (g.runs == 1 and " dungeon" or " dungeons") end
+    if (g.raids or 0) > 0 then tally[#tally + 1] = g.raids .. (g.raids == 1 and " raid" or " raids") end
     Set(z.tally, table.concat(tally, ", "))
     Put(z.tally, x1, y, "r", ch, ox, oy)
     local rx = x1 - Wpx(z.tally) - 10
@@ -1658,9 +1682,8 @@ local function LayReckoning(camp)
     -- quests and gold join in, in place of the best streak and screenshots
     local pve = type(camp.pve) == "table" and camp.pve
     if pve then
-        local runs = Page.Runs(camp)
         rows = { rows[1], rows[2], { "Creatures slain", (pve.mobs or 0) == 0 and "none" or tostring(pve.mobs) },
-            { "Dungeons", runs == 0 and "none" or runs == 1 and "1 run" or (runs .. " runs") },
+            Page.RunsRow(camp),
             { "Quests turned in", (pve.quests or 0) == 0 and "none" or tostring(pve.quests) },
             { "Gold looted", Coin(pve.gold) }, rows[4], rows[5] }
     end
@@ -1800,8 +1823,9 @@ local function Render()
     LayReckoning(camp)
     -- a new character's first ride, nothing in it yet: two plain lines in
     -- place of a Reckoning of noughts (3.10)
+    local runs, raids = Page.Runs(camp)
     local fresh = not guest and #view.list == 1 and sm.kills == 0 and sm.deaths == 0
-        and not (type(camp.pve) == "table" and ((camp.pve.mobs or 0) + Page.Runs(camp) + (camp.pve.quests or 0)) > 0)
+        and not (type(camp.pve) == "table" and ((camp.pve.mobs or 0) + runs + raids + (camp.pve.quests or 0)) > 0)
     P.reckHead:SetShown(not fresh)
     if fresh then
         Book.OrnamentShown(P.reckOrn, false)

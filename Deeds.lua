@@ -1752,6 +1752,16 @@ function Deeds.Between(t0, t1)
     return out
 end
 
+-- The raid night a visit belongs to (its row in the raid's log), if any. The
+-- one you're in joins the night it would be filed under.
+function Deeds.Night(id, t)
+    local R = Rec()
+    local X = R and R.raids and R.raids[id]
+    for _, n in ipairs(X and X.log or {}) do
+        if t >= n.t and t <= n.stop + (run and run.t == t and NIGHT or 0) then return n end
+    end
+end
+
 -- Does the list still hold every deed of this campaign?
 function Deeds.Whole(c)
     local since = DeedsSince()

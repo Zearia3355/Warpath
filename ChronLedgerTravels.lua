@@ -240,11 +240,10 @@ local function LandTip(self)
     local l = self.land and P.s.lands[self.land]
     LG.Tip(ns.MapName(self.land) or "?")
     if not l then return end
-    local miles, st = Atlas.Miles(self.land), Atlas.Stat(self.land)
+    local miles, runs = Atlas.Miles(self.land), Atlas.Runs(self.land)
     LG.Tip(miles .. (miles == 1 and " mile" or " miles") .. " travelled", 1, 0.82, 0)
     local spent = Atlas.Time(Atlas.Secs(self.land))
     LG.Tip(spent and (spent .. " spent here") or "Time here: counted from 3.9.0", 0.8, 0.8, 0.8)
-    local runs = st and st.runs or 0
     if runs > 0 then LG.Tip(runs .. (runs == 1 and " dungeon run" or " dungeon runs") .. " from here", 0.8, 0.8, 0.8) end
     if self.land ~= state.land then LG.Tip("Click to open its account", 0.1, 1, 0.1) end
 end
@@ -896,7 +895,7 @@ local function LayLand()
     P.title:Set(l and (ns.MapName(id) or "?") or "", RCX, h.head, "m")
     local st = id and Atlas.Stat(id)
     local figs = { { id and Atlas.Miles(id) or 0, "MILES HERE" }, { id and Atlas.Days(id) or 0, "DAYS VISITED" },
-                   { st and st.runs or 0, "DUNGEON RUNS" } }
+                   { id and Atlas.Runs(id) or 0, "DUNGEON RUNS" } }
     local third = (RR - R0) / #figs
     for i, rule in ipairs(P.dividers) do
         local x = math.floor(R0 + third * i)
