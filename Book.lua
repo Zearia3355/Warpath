@@ -936,6 +936,18 @@ local function Plain(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 -- What the book knows of a name: the reader, the account's characters, a
 -- grudge, someone read this session. more: what the page knows already
 -- (key, level, race, guild, slain, slew, ...), which wins.
+-- Your guild's roster by whole name, read again at most once a minute.
+local guildies, readAt
+local function Guildmate(name)
+    local R, now = ns.Roster, GetTime()
+    if not (R and R.loaded and R.Known(name)) then return nil end
+    if not guildies or now - readAt > 60 then
+        guildies, readAt = {}, now
+        for _, r in ipairs(ns.Ledger.Roster()) do guildies[R.Key(r[1])] = r end
+    end
+    return guildies[R.Key(name)]
+end
+
 function Book.WhoIs(name, class, more)
     local who = {}
     for k, v in pairs(more or {}) do who[k] = v end
@@ -973,6 +985,12 @@ function Book.WhoIs(name, class, more)
     local i = ns.Foes and ns.Foes.info and ns.Foes.info[key]
     if type(i) == "table" then
         who.level, who.race, who.guild = who.level or i.lv, who.race or i.ra, who.guild or i.gu
+    end
+    local g = not who.foe and Guildmate(name)
+    if g then
+        who.with, who.class, who.level, who.rank = true, who.class or g[4], who.level or g[3], who.rank or g[2]
+        local ok, guild = pcall(GetGuildInfo, "player")
+        if ok and type(guild) == "string" and guild ~= "" then who.guild = who.guild or guild end
     end
     return who
 end

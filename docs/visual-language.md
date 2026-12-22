@@ -255,7 +255,7 @@ Joe, 2026-12-22 ("Yes" to the seven types and this look). Every tooltip in the b
 
 | Type | For | Shows |
 |---|---|---|
-| **Person** | Every name, and its whole row (`Tip.Person`) | Level, race and class, guild; what's between you; when and where you last met or ran together |
+| **Person** | Every name, and its whole row (`Tip.Person`) | The whole name, level, race and class, guild; what's between you; when and where you last met or ran together. A friend: your runs together, their best win, the places you went most |
 | **Place** | A dungeon, a base, a land, a map mark | What it is; your time, visits and kills there; how much of it is done |
 | **Outing** | A run, a raid night, a match | When, how it went, its figures, who or what stood out |
 | **Loot** | Every line that shows an item | The game's own item text first, then where it dropped, then the rolls as bars, the winner's gold. A boss lists all its drops |
@@ -267,6 +267,8 @@ Joe, 2026-12-22 ("Yes" to the seven types and this look). Every tooltip in the b
 - **One thing, one tooltip.** A match, a run or a person reads the same on every page that shows it, from the same function.
 - **Colour:** gold for the main figure, red for deaths and for why a control is grey, green for the click and a win. A name in its class colour, an item in its quality's. Nothing else.
 - **A bar** for every share, in one column. Bars that aren't the point are grey.
+- **The face is solid** (0.045, 0.045, 0.07 at 0.97), inside the game's border: the page must not read through it (Joe, 2026-12-22).
+- **The emblem** is the side's crest, for friends as for foes; the class icon when the side isn't known.
 - **Short:** about twelve lines, not counting an item's own text. A list shows its first three to five, then "and n more". Zeros are left out, unless none is the news.
 - **Words:** "Dec 20, 5:04 PM"; "once, twice, 3 times"; "2h 08m". Spelled as the page spells it.
 - It opens to the right of what it's about; a tab's opens above it.

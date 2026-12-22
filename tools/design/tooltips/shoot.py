@@ -4,6 +4,7 @@ the client's GameTooltip would show, the emblem, bars and gold lines where BookT
     python shoot.py Lethality-Starunner FRIZ.ttf border.png out.png "<page code, or ->" "<pattern its tooltip has>" [...pairs]
 """
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -74,7 +75,11 @@ class Drawer:
             yy = at[t["n"] - 1] + (r[0] / 2 if t["rel"] == "RIGHT" else 0) - t["y"]
             tw = W - 10 - x if t["span"] else t["w"]
             box = [round(v * S) for v in (x, yy, x + tw, yy + t["h"])]
-            if t["file"]:
+            if (t["file"] or "").startswith("Interface\\Icons"):   # the game's own icon, from WARPATH_ICONS, else a grey square
+                icon = Path(os.environ.get("WARPATH_ICONS", "")) / (re.split(r"[\\/]", t["file"])[-1] + ".png")
+                a = Image.open(icon).convert("RGB") if icon.is_file() else Image.new("RGB", (64, 64), (110, 110, 120))
+                im.paste(a.resize((max(1, box[2] - box[0]), max(1, box[3] - box[1]))), box[:2])
+            elif t["file"]:
                 a = Image.open(ROOT / "Art/book" / (re.split(r"[\\/]", t["file"])[-1] + ".tga")).convert("RGBA")
                 c = t["coord"]
                 a = a.crop((round(c[0] * a.width), round(c[2] * a.height), round(c[1] * a.width), round(c[3] * a.height)))

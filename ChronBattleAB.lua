@@ -2050,7 +2050,7 @@ V.people = {
             if e then
                 local y = GT.top + 54 + (i - 1) * 22
                 Set(r.name, Name(e.name)) Book.Color(r.name, BG.ClassCol(e.c)) Put(r.name, 112, y, "l")
-                Book.HoverName(r.name, e.c and Book.WhoIs(Name(e.name), e.c) or nil)
+                Book.HoverName(r.name, e.c and Book.WhoIs(Name(e.name), e.c, { with = true }) or nil)
                 if g then Set(r.tag, "guild") Put(r.tag, 112 + Wpx(r.name) + 6, y, "l") end
                 Set(r.n, ("%d \194\183 won %d"):format(e.n, e.w)) Put(r.n, 482, y, "r")
                 MiniBar(r.bar, e.n, e.w, mates[1].n, 300, 400, y)
@@ -2078,7 +2078,7 @@ V.people = {
             if e then
                 local yy = fy + 28 + (i - 1) * 22
                 Set(r.name, Name(e.n)) Book.Color(r.name, BG.ClassCol(e.c)) Put(r.name, 606, yy, "l")
-                Book.HoverName(r.name, e.c and Book.WhoIs(Name(e.n), e.c) or nil)
+                Book.HoverName(r.name, e.c and Book.WhoIs(Name(e.n), e.c, { foe = true }) or nil)
                 Set(r.n, ("against you %d \194\183 won %d"):format(e.met, e.won)) Put(r.n, 986, yy, "r")
                 MiniBar(r.bar, e.met, e.won, foes[1].met, 766, 830, yy)
             else NoBar(r.bar) end
@@ -2148,7 +2148,7 @@ function V.people.LayCircle(v, list, W)
         if e then
             local y = fy + 28 + (i - 1) * 22
             Set(r.name, e.n) Book.Color(r.name, BG.ClassCol(e.c)) Put(r.name, 112, y, "l")
-            Book.HoverName(r.name, e.c and Book.WhoIs(e.n, e.c) or nil)
+            Book.HoverName(r.name, e.c and Book.WhoIs(e.n, e.c, { foe = true }) or nil)
             Set(r.n, ("met %d \194\183 won %d"):format(e.met, e.won)) Put(r.n, 482, y, "r")
             MiniBar(r.bar, e.met, e.won, foes[1].met, 272, 336, y)
         else NoBar(r.bar) end

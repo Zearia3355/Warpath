@@ -19,6 +19,8 @@ Tooltips
 - Many more things answer the mouse: Arathi's bases, each match, charts
   and medals, a run's best and worst, whole rows of companions, class
   bars, weekdays, and the marks on a campaign's map.
+- A companion's name shows how many of your runs you did together, where
+  you went most, when you last did and the best piece they won.
 - An item shows the game's own tooltip with everyone's rolls under it.
 - In a campaign, a run, a match or a piece of gear shows the same
   tooltip as in its own tab.
