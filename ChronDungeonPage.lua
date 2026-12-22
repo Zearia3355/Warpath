@@ -350,15 +350,25 @@ local function Pct(won, n) return n > 0 and (math.floor(won / n * 100 + 0.5) .. 
 local function WholeName(rec, m)
     if not rec.whole then
         rec.whole, rec.byFirst, rec.namesakes = {}, {}, {}
+        local function First(name, full)
+            local was = rec.byFirst[name]
+            if was and was ~= full then rec.namesakes[name] = true end
+            rec.byFirst[name] = full
+        end
         for _, o in ipairs(rec.rows) do
             for _, run in ipairs(not o.raid and o.log or {}) do
                 for _, p in ipairs(run.party or {}) do
                     if p.full then
                         rec.whole[p.full] = (rec.whole[p.full] or 0) + 1
-                        local was = rec.byFirst[p.name]
-                        if was and was ~= p.full then rec.namesakes[p.name] = true end
-                        rec.byFirst[p.name] = p.full
+                        First(p.name, p.full)
                     end
+                end
+            end
+            -- a raid's roster has whole names too
+            for _, run in ipairs(o.raid and o.log or {}) do
+                for full in pairs(ns.Deeds.Roster(run.roster)) do
+                    local name = full:match("^(%S+)%s+%S")
+                    if name then First(name, full) end
                 end
             end
         end

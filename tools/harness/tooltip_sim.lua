@@ -36,8 +36,8 @@ function G:AddDoubleLine(a, b, r, g, bl, r2, g2, b2)
     l.right:SetText(b)
 end
 function G:SetHyperlink(h) self.simLink = h Add("[item: " .. tostring(h):match("|h%[(.-)%]") .. "]", 1, 1, 1) end
-function G:CreateTexture()
-    local t = { shown = true }
+function G:CreateTexture(_, layer)
+    local t = { shown = true, layer = layer }
     function t:SetColorTexture(r, g, b, a) self.color = { r, g, b, a or 1 } end
     function t:SetTexture(f) self.file = f end
     function t:SetTexCoord(...) self.coord = { ... } end
@@ -53,6 +53,13 @@ function G:CreateTexture()
     return t
 end
 
+-- the book's own face over the game's see-through one: its alpha, or nil while it's off
+function __FACE()
+    for _, t in ipairs(texs) do
+        if t.shown and t.layer == "BACKGROUND" and t.points and t.points[1] and t.points[1][2] == G then return t.color[4] end
+    end
+end
+
 local function Esc(s) return (tostring(s):gsub('[%z\1-\31"\\]', function(c) return ("\\u%04x"):format(c:byte()) end)) end
 local function Col(c) return ("[%.3f,%.3f,%.3f,%.3f]"):format(c[1], c[2], c[3], c[4] or 1) end
 function __TT()
@@ -63,7 +70,7 @@ function __TT()
             l.right and ('"' .. Esc(l.right.text) .. '"') or "null", l.c2 and Col(l.c2) or "null")
     end
     for _, t in ipairs(texs) do
-        if t.shown and t.points and t.points[1] then
+        if t.shown and t.points and t.points[1] and t.points[1][2].n then     -- (the face hangs from the frame, not a line)
             local p = t.points[1]
             local fs = p[2]
             X[#X + 1] = ('{"n":%d,"side":"%s","rel":"%s","x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f,"span":%s,"color":%s,"file":%s,"coord":%s,"tint":%s}'):format(

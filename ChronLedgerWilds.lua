@@ -475,6 +475,7 @@ local function MateTip(self)
     if not e then return false end
     local lines = not (e.ask or e.wait) and { { "Slain", e.kills, T.HEAD }, { "Fallen", e.deaths, e.deaths > 0 and T.DEATH or nil } } or nil
     T.Person({ key = e.name, name = LG.Name(e.name) or e.name, class = e.class, level = e.level, rank = e.rank, me = e.me, lines = lines,
+        with = ns.Roster and ns.Roster.Known(e.name) == true,
         quote = e.note and e.note ~= "" and "\226\128\156" .. e.note .. "\226\128\157" or nil })
     if e.pins and self.log then T.Note("Counted from the kills and deaths that reached you.", true) end
     if #(e.victims or {}) > 0 then

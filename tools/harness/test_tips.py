@@ -50,8 +50,10 @@ class Tips(unittest.TestCase):
         self.tip("T.Emblem(T.CREST.Horde) T.Title('A') T.Rule() T.Bar('B', 0.5, '50%')")
         self.assertEqual(self.tip("T.Title('A')")["tex"], [])
         self.tip("T.Emblem(T.CREST.Horde) T.Title('A') T.Bar('B', 0.5, '50%')")
+        self.assertGreater(self.w.eval("__FACE() or 0"), 0.95, "the page doesn't read through it")
         self.w.run("GameTooltip:SetOwner(UIParent, 'ANCHOR_TOP') GameTooltip:AddLine('the game') GameTooltip:Show()")
         self.assertEqual(json.loads(self.w.eval("__TT()"))["tex"], [], "the game's own tooltip is untouched")
+        self.assertIsNone(self.w.eval("__FACE()"))
 
     def test_a_person_reads_the_same_wherever_the_name_is(self):
         self.w.run("local k = next(ns.db.victims) __k = k ns.Book.FoeTooltip(UIParent, { key = k, name = 'Foe', class = 'MAGE', level = 60, guild = 'G' })")
@@ -100,6 +102,41 @@ class Tips(unittest.TestCase):
         self.assertIn("Slain here", a)
         self.assertTrue([x for x in a if "Ann" in x and x.endswith("=twice")], a)
         self.assertFalse([x for x in a if "Bo" in x], a)
+
+    def test_a_companion_has_a_crest_a_whole_name_and_what_you_did_together(self):
+        self.w.run("""
+            local t = time({ year = 2026, month = 12, day = 12, hour = 19 })
+            local function Run(at, ...) return { t = at, len = 1800, bosses = {}, drops = {}, party = { ... } } end
+            local plains = { name = "Plains", full = "Plains Stomper", class = "DRUID" }
+            local once = { name = "Once", full = "Once Only", class = "MAGE" }
+            __was, __chars = ns.ChronDungeons.rec, ns.gdb.dgChars
+            ns.gdb.dgChars = { [ns.myFull or ns.myName] = { class = "DRUID", runs = 10, secs = 100,
+                mates = { Plains = { n = 7, class = "DRUID", last = t } },
+                dg = { [329] = { name = "Stratholme", runs = 10, log = { Run(t, plains, once), Run(t - 86400, plains) } } },
+                raids = {} } }
+            ns.ChronDungeons.rec = ns.ChronDungeons.Gather()
+            __H.roster = { { "Plains Stomper", "Officer", 60, "DRUID", "" } }
+            __guild, __H.player.guild = __H.player.guild, "The Guild"
+            ns.Roster.Refresh()
+        """)
+        who = "ns.Book.Tip.Person(ns.ChronDungeons.U.NameHover({ name = '%s', class = '%s' }))"
+        try:
+            a = self.lines(who % ("Plains", "DRUID"))
+            t = json.loads(self.w.eval("__TT()"))
+            b = self.lines(who % ("Plains Stomper", "DRUID"))
+            c = self.lines(who % ("Once", "MAGE"))
+        finally:
+            self.w.run("ns.ChronDungeons.rec, ns.gdb.dgChars = __was, __chars __H.roster, __H.player.guild = nil, __guild ns.Roster.Refresh()")
+        self.assertEqual(a[0], "Plains Stomper")
+        self.assertTrue(any("60" in x for x in a[1:3]), a)       # the level, from the guild's roster
+        self.assertTrue(any("The Guild" in x for x in a), a)
+        self.assertEqual(sum(1 for x in t["tex"] if x["file"]), 1, "the crest")
+        self.assertIn("Runs together=7 of 10", a)
+        self.assertIn("Last together=Dec 12, Stratholme", a)
+        self.assertIn("Stratholme=2", a)
+        self.assertEqual(a, b, "the same by first or whole name")
+        self.assertIn("Runs together=1 of 10", c)       # met too seldom for the totals: from the run
+        self.assertNotIn("Most often in", c)
 
     def test_a_class_reads_both_ways(self):
         s = "{ slain = { MAGE = 3, ROGUE = 1 }, slew = { MAGE = 1, unknown = 1 } }"
