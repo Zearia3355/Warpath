@@ -278,6 +278,15 @@ The combat look Joe locked in on 2026-12-21, "Clean Cut". It is built on branch 
 - **Streaks heat the trail itself:** crimson, hot crimson, ember orange, molten gold, with embers off the path. A broken streak cools to ash.
 - **Text:** one torn band at the bottom for every kill and death, crit pops at the spot, and the streak headline at the top. Deaths to creatures get the same build-up and a dry punchline.
 
+Dungeon runs, "Into the Map" (Joe, 2026-12-21; same branch line, not shipped):
+- The door opens on a painting of the place, in a brass frame with its fires flickering; it grows and turns into the dungeon's own floor map. Your arrow and your group's class dots run it from room to room in the real kill order, then it folds back into the door.
+- A boss's portrait and name appear only as they fall. The run's title says where you are, never how it went.
+- The camera leans, it never chases: from a wide shot of the floor it drifts towards the room you're heading for, one soft move a walk, and comes a touch closer while you stand over a boss. It follows rooms, not the arrow. Joe found the chase jarring and a still shot too static. Floors fade into each other. The run pauses over each boss, and what they dropped springs out of them: icons edged in their quality, the best one named, and who won it. Greed rolls on junk stay out.
+- Crit text tells the rest, where it happened: the kill time beside each portrait, and over the name at most one shout (a level, the try it took, your fastest, an epic, a perfect 100, bosses falling together). WIPE counts up without naming the boss, before you run back; YOU DIED and levels land on the way.
+- Each dungeon has its own light and its own death effect (`fx` in `ReplayPlaces.lua`: souls, a bell's rings, embers, spores, bubbles, lightning, dust, thorns, runes, or two of them). They burst from the boss and are gone in 1.3 s; never at the screen's edges.
+- A place the game has no floor map of stands on its own top-down pictures, warmed and dulled to sit on the parchment, with a dark soft wall round its shape (Joe, 2026-12-22: "It's fine as in preview!").
+- The ending mirrors the way in: over the finished map lands a dark torn band, the map turns back into the painting behind it, and the painting closes into the door as it opened. The band: every portrait in a gold rim, "CLEARED" only when the end boss fell, bosses, minutes and falls.
+
 ## 11. Words
 
 - The player's words, never our design vocabulary ("spreads", "cards", "sheets").

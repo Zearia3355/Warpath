@@ -45,6 +45,7 @@ MAP = [
     (r"tools/harness/affected\.py$", "", "", []),
     (r"tools/harness/(run_full|turns)\.py$", "", "", ["test_turns.py"]),
     (r"tools/art/", "ArtTextures BookRender", "*", []),
+    (r"tools/design/", "", "", []),   # previews and checks against the client: no tests pin them
     (r"(docs/|CHANGELOG|\.md$|\.pkgmeta|LICENSE|\.github/)", "", "", []),
     # addon core: loading, saved data, commands
     (r"^(Warpath\.lua|Warpath\.toc|Events\.lua|Record\.lua|Commands\.lua)$", ALL, "*", []),
@@ -74,8 +75,8 @@ MAP = [
     (r"^(ChronBattle\w*|Battle|BattleStats|BattleReplay|Queue)\.lua$", "Battlegrounds BattlegroundsMapFrame BattleQueue BookSafe", "battlegrounds", []),
     (r"^BattleShare\.lua$|^tools/harness/bg_\w+_sample\.lua$", "Battlegrounds BattleShare BattleQueue BookSafe", "battlegrounds", []),
     (r"^HudBattle\.lua$", "BattleHUD Battlegrounds", "", []),
-    (r"^(Replay|ReplayDraw|ReplayHud|ReplayPlan)\.lua$|^Art/replay/", "Boot", "",
-     ["test_replay.py", "test_replay_plan.py", "mutate_replay.py", "mutate_replay_plan.py"]),
+    (r"^(Replay|ReplayDraw|ReplayHud|ReplayPlan|ReplayPlaces|ReplayInside)\.lua$|^Art/replay/", "Boot", "",
+     ["test_replay.py", "test_replay_plan.py", "test_replay_deeds.py", "mutate_replay.py", "mutate_replay_plan.py"]),
     (r"^Hud\.lua$|^Linger\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour " + MAPS, "", []),
     (r"^HudBoxes\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour", "", ["test_mugs.py", "test_hud_revamp.py"]),
     (r"^(HudInstance|HudRolls)\.lua$", "Boot HudBoxes", "", ["test_hud_revamp.py"]),

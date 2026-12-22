@@ -80,6 +80,20 @@ Guildmates' dungeon records
 - Records are asked for again after a run, not only at login.
 - Dungeons and raids you've never entered show their name, not "?".
 
+Replays
+- Dungeon and raid runs play on the dungeon's own map. It opens on a
+  painting of the place, your group runs from boss to boss in the order
+  you killed them, and it ends on what you cleared.
+- Each boss shows how long the fight took, what dropped and who won it.
+  Wipes, deaths, level-ups and records show where they happened. Older
+  runs show how far into the run each boss fell.
+- Every classic dungeon and raid, City of Dalaran, Hall of Thanes, Ruins
+  of Lordaeron and Excavation Site: Wetlands. The rest of Forever's own
+  dungeons and raids keep the card with the list of bosses.
+- Fights build up the same way whoever wins, and the timeline doesn't
+  give the result away.
+- The longer your streak, the hotter your trail: crimson, orange, gold.
+
 Arathi Basin overlay
 - Calls no longer need a button. Click a base's row to post "Inc" to
   your team, right-click it to post "Help". Hover a row to see both.

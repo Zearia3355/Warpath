@@ -80,19 +80,62 @@ end
 local function AddEvents(out, c, since)
     for _, k in ipairs(c.kl or {}) do
         if k.t and k.x and k.y and k.z and k.t >= since then
-            out[#out + 1] = { kind = "kill", t = k.t, z = k.z, x = k.x, y = k.y, n = k.n, key = k.f or k.n, c = k.c, tag = k.tag,
-                lv = k.lv, ra = k.ra, gu = k.gu }
+            out[#out + 1] = { kind = "kill", t = k.t, z = k.z, x = k.x, y = k.y, n = k.n, key = k.f or k.n, c = k.c,
+                tag = k.tag, lv = k.lv, ra = k.ra, gu = k.gu, mk = k.mk, ft = k.ft, hp = k.hp, my = k.my,
+                odds = k.odds, av = k.av, pl = k.pl, dur = k.dur, grudge = k.grudge }
         end
     end
     for _, k in ipairs(c.dl or {}) do
         if k.t and k.x and k.y and k.z and k.t >= since then
             out[#out + 1] = { kind = "death", t = k.t, z = k.z, x = k.x, y = k.y, n = k.n, key = k.f or k.n, c = k.c,
-                lv = k.lv, ra = k.ra, gu = k.gu }
+                lv = k.lv, ra = k.ra, gu = k.gu, my = k.my, pl = k.pl, dur = k.dur, grudge = k.grudge }
         end
     end
     for _, k in ipairs(c.other or {}) do
         if k.t and k.x and k.y and k.z and k.t >= since then
-            out[#out + 1] = { kind = "fall", fell = k.how == "fall", t = k.t, z = k.z, x = k.x, y = k.y, cause = k.cause }
+            out[#out + 1] = { kind = "fall", fell = k.how == "fall", how = k.how, t = k.t, z = k.z, x = k.x, y = k.y,
+                cause = k.cause, clv = k.clv, ccl = k.ccl, ct = k.ct, pl = k.pl }
+        end
+    end
+end
+
+-- Backfill richer combat metadata already recorded in db.maps[z].marks (my level,
+-- odds, avenge seconds, subzone, mob level/rank, hp) and grudge status for
+-- campaigns saved before those fields were copied into c.kl / c.dl / c.other.
+local function BackfillMarks(events)
+    if not (db and db.maps) then return end
+    local getGrudge = ns.Grudge and ns.Grudge.Get
+    for _, e in ipairs(events) do
+        local zm = db.maps[e.z]
+        local marks = zm and zm.marks
+        if marks then
+            local want = e.kind == "kill" and "kill" or e.kind == "death" and "death" or "other"
+            local best, bestDt = nil, 5
+            for _, m in ipairs(marks) do
+                local mk = m.k or m.kind or (m.cause and "other" or nil)
+                if m[3] and (mk == want or (want == "other" and (mk == "other" or mk == "fall" or m.how))) then
+                    local dt = abs(m[3] - e.t)
+                    if dt < bestDt then best, bestDt = m, dt end
+                end
+            end
+            if best then
+                e.my = e.my or best.my
+                e.odds = e.odds or best.odds
+                e.av = e.av or best.av
+                e.pl = e.pl or best.pl
+                e.hp = e.hp or best.hp
+                e.mk = e.mk or best.mk
+                e.ft = e.ft or best.ft
+                e.tag = e.tag or best.tag
+                e.how = e.how or best.how
+                e.clv = e.clv or best.clv
+                e.ccl = e.ccl or best.ccl
+                e.ct = e.ct or best.ct
+                if best.how == "fall" then e.fell = true end
+            end
+        end
+        if not e.grudge and getGrudge and e.key and e.kind ~= "fall" then
+            if getGrudge(e.key) then e.grudge = true end
         end
     end
 end
@@ -141,7 +184,7 @@ local function ShowLoot(e)
 end
 Plan.ShowLoot = ShowLoot
 
-local function AddDeeds(src, t0, t1, list)
+local function AddDeeds(src, t0, t1, list, own)
     local runs = {}
     for _, d in ipairs(list or {}) do
         if type(d) == "table" and d.t and d.t >= t0 and d.t <= t1 then
@@ -149,6 +192,7 @@ local function AddDeeds(src, t0, t1, list)
             if d.k == "run" and d.kind ~= "peek" then
                 o = { kind = "run", t = d.t, stop = math.max(d.t, d.stop or d.t), z = d.z, n = d.name, dg = d.dg,
                     count = d.bosses or 0, last = d.last, deaths = d.deaths or 0, bosses = {} }
+                if own and ns.ReplayInside then o.who, o.log = ns.ReplayInside.Log(d.dg, d.t) end
                 src.inside[#src.inside + 1] = o
                 runs[#runs + 1] = o
             elseif d.k == "lvl" and d.lvl then
@@ -169,7 +213,7 @@ local function AddDeeds(src, t0, t1, list)
         if type(d) == "table" and d.k == "boss" and d.t then
             for _, r in ipairs(runs) do
                 if d.t >= r.t and d.t <= r.stop + 5 and (not d.dg or d.dg == r.dg) then
-                    r.bosses[#r.bosses + 1] = { n = d.name, t = d.t }
+                    r.bosses[#r.bosses + 1] = { n = d.name, t = d.t, enc = d.enc }
                     break
                 end
             end
@@ -198,7 +242,7 @@ local function Deeds(src, c, t0, t1)
         return
     end
     if c and not Own(c) then return end
-    AddDeeds(src, t0, t1, ns.Deeds and ns.Deeds.Between and ns.Deeds.Between(t0, t1))
+    AddDeeds(src, t0, t1, ns.Deeds and ns.Deeds.Between and ns.Deeds.Between(t0, t1), true)
     AddMatches(src, t0, t1)
 end
 
@@ -214,6 +258,7 @@ function Plan.FromCampaign(c)
         src.strokes[#src.strokes + 1] = { z = s.map, k = s.k, p = p }
     end
     AddEvents(src.events, c, 0)
+    if Own(c) then BackfillMarks(src.events) end
     Deeds(src, c, c.start or 0, c.stop or time())
     return src
 end
@@ -243,6 +288,7 @@ function Plan.FromRecent(hours)
         AddEvents(src.events, c, since)
         for _, trip in ipairs(c.trips or {}) do if trip[1] >= since then src.trips[#src.trips + 1] = trip end end
     end
+    BackfillMarks(src.events)
     Deeds(src, nil, since, time())
     return src
 end
@@ -348,6 +394,29 @@ local function Within(inside, t0, t1)
     end
 end
 
+-- Trim waiting-at-tower points from a deck span so only the moving over-water
+-- departure/arrival stays at deck speed (the wait beforehand zips past).
+local function TrimDeck(p, i0, i1, outbound)
+    if outbound then
+        local k = i1
+        while k > i0 do
+            local A, B = p[k - 1], p[k]
+            local dt = max(0.01, B[3] - A[3])
+            if Dist(A, B) / dt < 4 and p[i1][3] - B[3] > 15 then break end
+            k = k - 1
+        end
+        return k, i1
+    end
+    local k = i0
+    while k < i1 do
+        local A, B = p[k], p[k + 1]
+        local dt = max(0.01, B[3] - A[3])
+        if Dist(A, B) / dt < 4 and A[3] - p[i0][3] > 15 then break end
+        k = k + 1
+    end
+    return i0, k
+end
+
 local function Hop(a, b, trips, stay, inside)
     local A, B = a.p[#a.p], b.p[1]
     local h = { A = A, B = B, gap = B[3] - A[3], from = a.z, to = b.z }
@@ -366,7 +435,9 @@ local function Hop(a, b, trips, stay, inside)
                 local db_, ib, kb = Nearest(b.p, list, false, B[3], B[3] + RIDE)
                 if da < NEAR and db_ < NEAR and ka ~= kb and not h.kind then
                     h.kind = kind
-                    a.deck, b.deck = { ia, #a.p, kind }, { 1, ib, kind }
+                    local a0, a1 = TrimDeck(a.p, ia, #a.p, true)
+                    local b0, b1 = TrimDeck(b.p, 1, ib, false)
+                    a.deck, b.deck = { a0, a1, kind }, { b0, b1, kind }
                 end
             end
         end
@@ -401,11 +472,55 @@ end
 function Plan.Time(S, u) return Find(S.K, u, 1, 2) end
 function Plan.When(S, t) return Find(S.K, t, 2, 1) end
 
-local LONG = { zeppelin = 3.4, boat = 3.4, hearth = 2.2, teleport = 2.2, spirit = 0.9, later = 1.15 }
+local LONG = { zeppelin = 3.2, boat = 3.2, hearth = 2.2, teleport = 2.2, spirit = 0.9, later = 1.15 }
+-- Repeat zeppelin/boat crossings step down so long multi-continent campaigns
+-- don't bog down; teleports and hearths stay immune at 2.2 s.
+local SEA_SEQ = { 3.2, 2.2, 1.6, 1.3 }
+local PORT_ORIENT = 1.4 -- open-map breather between back-to-back teleports/hearths
+Plan.SEA_SEQ, Plan.PORT_ORIENT = SEA_SEQ, PORT_ORIENT
+
+-- Declarative pacing beats: every moment type's hold, optional impact
+-- freeze-frame, ramp in/out, effective speed floors at 1x/2x/4x, curve
+-- shape ("flat" | "punch" | "matrix"), and blind pre-impact travel brake
+-- { beforeSec, afterSec, curvePow }. Pre-impact lead & rIn are identical
+-- across all combat & death outcomes so nothing spoils kill vs death.
+local BEATS = {
+    kill      = { hold = 1.25, freeze = 0.04, rIn = 0.16, rOut = 0.14, f1 = 1.00, f2 = 1.15, f4 = 1.38, shape = "punch",  lead = { 92, 14, 1.12 } },
+    streak    = { hold = 1.55, freeze = 0.22, rIn = 0.16, rOut = 0.13, f1 = 0.92, f2 = 1.00, f4 = 1.16, shape = "punch",  lead = { 92, 14, 1.12 } },
+    death     = { hold = 1.70, freeze = 0.12, rIn = 0.16, rOut = 0.14, f1 = 0.94, f2 = 1.08, f4 = 1.28, shape = "punch",  lead = { 92, 14, 1.12 } },
+    streakEnd = { hold = 2.15, freeze = 0.30, rIn = 0.16, rOut = 0.14, f1 = 0.86, f2 = 0.95, f4 = 1.10, shape = "punch",  lead = { 92, 14, 1.12 } },
+    fall      = { hold = 2.10, freeze = 0.00, rIn = 0.16, rOut = 0.18, f1 = 0.82, f2 = 0.96, f4 = 1.15, shape = "flat",   lead = { 92, 16, 1.12 } },
+    -- a dungeon run on its own map: quicker at the quicker speeds, still readable
+    inside    = {              freeze = 0.00, rIn = 0.26, rOut = 0.22, f1 = 1.00, f2 = 1.50, f4 = 2.40, shape = "flat" },
+    milestone = {              freeze = 0.00, rIn = 0.26, rOut = 0.22, f1 = 1.00, f2 = 1.00, f4 = 1.05, shape = "matrix" },
+    loot      = { hold = 0.60, freeze = 0.00, rIn = 0.20, rOut = 0.20, f1 = 1.00, f2 = 1.05, f4 = 1.25, shape = "flat" },
+    driveby   = { hold = 0.00, freeze = 0.00, rIn = 0.24, rOut = 0.24, f1 = 0.90, f2 = 1.05, f4 = 1.35, shape = "flat" },
+    port      = {              freeze = 0.00, rIn = 0.24, rOut = 0.22, f1 = 1.00, f2 = 1.00, f4 = 1.12, shape = "flat" },
+    sea       = {              freeze = 0.00, rIn = 0.18, rOut = 0.18, f1 = 1.00, f2 = 1.35, f4 = 1.85, shape = "flat" },
+}
+Plan.BEATS = BEATS
+
+local function BeatKind(e)
+    if e.kind == "kill" then
+        local big = (e.run or 0) >= 3 or (e.mk or 0) >= 2 or (e.vk or 0) >= 2
+            or e.tag == "avenged" or e.tag == "grudge" or e.ft == "grudge"
+            or e.ft == "underdog" or e.ft == "clutch" or e.ft == "outnum"
+            or e.ft == "payback" or e.payback
+            or (type(e.odds) == "table" and (e.odds[1] or 0) > (e.odds[2] or 1))
+        return big and "streak" or "kill"
+    end
+    if e.kind == "death" then
+        local big = (e.ended or 0) >= 3 or (e.vk or 0) > 0 or (e.vd or 0) > 1 or e.camped or e.trade
+        return big and "streakEnd" or "death"
+    end
+    return "fall"
+end
+Plan.BeatKind = BeatKind
+
 -- 3.10 (Joe 2026-12-18, concept G): an item's hold is short; its toast
 -- stays up TOAST_FOR seconds while the clock runs at TOAST_RATE, so it can
 -- be read without the map freezing.
-local HOLD = { kill = 1.25, death = 1.7, fall = 0.95, lvl = 1.7, gear = 0.6, roll = 0.6, bg = 3.2 }
+local HOLD = { kill = 1.25, death = 1.7, fall = 1.2, lvl = 1.7, gear = 0.6, roll = 0.6, bg = 3.2 }
 Plan.HOLD = HOLD
 Plan.TOAST_FOR, Plan.TOAST_RATE = 3.3, 0.35
 -- 3.10 (Joe 2026-12-18, concept F): a burst of quests handed in (SPREE.n
@@ -415,13 +530,87 @@ Plan.TOAST_FOR, Plan.TOAST_RATE = 3.3, 0.35
 -- the clock walks the burst's own minutes SPREE.rush times quicker.
 local SPREE = { n = 3, t = 300, yd = 600, max = 8, lead = 0.3, step = 0.42, slam = 0.45, linger = 1.15, rush = 4 }
 Plan.SPREE = SPREE
--- a run's card stays longer for each boss it names
+-- a run on its dungeon's own map takes as long as its plan
+-- (ReplayInside.lua); the card of one without stays longer for each boss it names
 local function Hold1(e)
-    if e.kind == "run" then return 2.6 + 0.55 * min(5, #e.bosses) end
+    if e.trip then return e.trip.L end
+    if e.kind == "run" then return 2.0 + 0.45 * min(5, #e.bosses) end
     if e.kind == "spree" then return SPREE.lead + SPREE.step * min(#e.quests, SPREE.max) + SPREE.slam + SPREE.linger end
     return HOLD[e.kind] or 0
 end
 Plan.Hold1 = Hold1
+
+-- Stationary dead air inside a stroke (waiting on a tower, AFK, vending):
+-- dt >= 25 s, total move < 6 yd, and speed < 0.25 yd/s on real-sized maps.
+local function IsStill(s, t)
+    local r = Plan.Rect(s.z)
+    if not r or r.w < 800 then return false end
+    local p = s.p
+    local lo, hi = 1, #p
+    while lo < hi do
+        local m = math.ceil((lo + hi) / 2)
+        if p[m][3] <= t then lo = m else hi = m - 1 end
+    end
+    if lo >= #p then return false end
+    local A, B = p[lo], p[lo + 1]
+    local dt = B[3] - A[3]
+    if dt < 25 then return false end
+    local d = Dist(A, B)
+    return d < 6 and d / dt < 0.25
+end
+
+-- Effective playback rate at replay second u for a chosen speed (0.5x/1x/2x/4x).
+-- 0.5x stays uniform slow-mo; 1x+ ramps smoothly using S.beats and S.whipZones.
+local function BeatFloor(b, rate)
+    if rate <= 1 then return b.f1 end
+    if rate <= 2 then return Mix(b.f1, b.f2, rate - 1) end
+    return Mix(b.f2, b.f4, Clamp((rate - 2) / 2, 0, 1))
+end
+
+function Plan.EffectiveRate(S, u, rate)
+    if not S or not S.beats or rate < 1 then return rate end
+    local inWhip, activeCreep = false, nil
+    for _, z in ipairs(S.whipZones or {}) do
+        if u >= z[1] and u <= z[2] then inWhip = true break end
+    end
+    for _, cr in ipairs(S.creeps or {}) do
+        if u >= cr.u0 and u < cr.u1 then activeCreep = cr inWhip = false break end
+    end
+    local cruise = inWhip and (rate == 1 and 1.40 or rate * 1.14) or rate
+    local best = cruise
+    if activeCreep then
+        local prog = Clamp((u - activeCreep.u0) / max(0.01, activeCreep.u1 - activeCreep.u0), 0, 1)
+        local targetCreep = activeCreep.highStakes and 0.82 or 0.93
+        local crRate = Mix(rate, min(rate, targetCreep * min(rate, 1.35)), Ease(prog))
+        if crRate < best then best = crRate end
+    end
+    for _, sp in ipairs(S.beats) do
+        local b = BEATS[sp.kind]
+        if b then
+            local f = 1
+            if u >= sp.u0 and u <= sp.u1 then f = 0
+            elseif u < sp.u0 and sp.u0 - u < b.rIn then f = Ease((sp.u0 - u) / b.rIn)
+            elseif u > sp.u1 and u - sp.u1 < b.rOut then f = Ease((u - sp.u1) / b.rOut) end
+            if f < 1 then
+                local fl = BeatFloor(b, rate)
+                if f == 0 then
+                    local age = u - sp.u0
+                    local prog = Clamp(age / max(0.1, sp.u1 - sp.u0), 0, 1)
+                    if (b.freeze or 0) > 0 and age >= 0.05 and age < 0.05 + b.freeze then
+                        fl = 0.24
+                    elseif b.shape == "punch" then
+                        fl = Mix(fl * 0.82, fl * 1.16, Ease(prog))
+                    elseif b.shape == "matrix" and b.f1 < 1 then
+                        fl = Mix(fl * 1.04, fl * 0.86, math.sin(prog * math.pi))
+                    end
+                end
+                local r = Mix(fl, cruise, f)
+                if r < best then best = r end
+            end
+        end
+    end
+    return best
+end
 
 -- Fold each burst of quests into one spree (concept F). Its quests stay in
 -- the list (their seals stay on the ground) but no longer pop on their own.
@@ -477,6 +666,144 @@ local function Worn(S)
     end
 end
 
+-- The score, the streak, rivalries, trades, camping, guild retaliation, and
+-- 3-tier combat pockets — computed before the clock so big moments and
+-- dense regions frame and pace cleanly without spoiling outcomes.
+local function ScoreEvents(S)
+    local k, d, run, fell, pveN, vs = 0, 0, 0, 0, 0, {}
+    local lastDeathBy, guilds = {}, {}
+    local pockets = {}
+    for idx, e in ipairs(S.ev) do
+        e.prevRun = run
+        local v = e.key and (vs[e.key] or { k = 0, d = 0 })
+        if e.key then vs[e.key] = v end
+        if e.kind == "kill" then
+            k, run = k + 1, run + 1
+            if v then
+                local prevD = lastDeathBy[e.key]
+                if v.d > 0 and (v.k == 0 or (prevD and e.t - prevD.t <= 600)) then e.payback = true end
+                v.k = v.k + 1
+            end
+            if e.gu then
+                local gi = guilds[e.gu] or { k = 0, d = 0, names = {} }
+                guilds[e.gu] = gi
+                if gi.d > 0 and e.n and not gi.names[e.n] then e.guildRetal = "kill" end
+                gi.k = gi.k + 1
+                if e.n then gi.names[e.n] = true end
+            end
+        elseif e.kind == "death" then
+            d, e.ended, run = d + 1, run, 0
+            local prev = S.ev[idx - 1]
+            if not e.trade and prev and prev.kind == "kill" and e.t - prev.t <= 12 then
+                e.trade = prev.n or "one"
+            end
+            if v then
+                local prevD = lastDeathBy[e.key]
+                if prevD and e.t - prevD.t <= 360 and Dist({ prevD.px, prevD.py }, { e.px, e.py }) < 350 then
+                    e.camped = true
+                end
+                lastDeathBy[e.key] = e
+                v.d = v.d + 1
+            end
+            if e.gu then
+                local gi = guilds[e.gu] or { k = 0, d = 0, names = {} }
+                guilds[e.gu] = gi
+                if gi.k > 0 and e.n and not gi.names[e.n] then e.guildRetal = "death" end
+                gi.d = gi.d + 1
+                if e.n then gi.names[e.n] = true end
+            end
+        else
+            pveN = pveN + 1
+            e.pveNth = pveN
+            fell = fell + ((e.fell or e.how == "fall") and 1 or 0)
+            e.nth = fell
+            e.tier = 0
+        end
+        e.k, e.d, e.run = k, d, run
+        if v then e.vk, e.vd = v.k, v.d end
+        if type(e.my) == "number" and e.my > 0 and type(e.lv) == "number" and e.lv > 0 then
+            e.lvDiff = e.lv - e.my
+        end
+        if e.kind ~= "fall" then
+            local l = pockets[#pockets]
+            if l and (e.t - l.t1 <= 450) and Dist({ l.cx, l.cy }, { e.px, e.py }) <= 780 then
+                l.ev[#l.ev + 1] = e
+                l.t1 = e.t
+                l.x0, l.x1 = min(l.x0, e.px), max(l.x1, e.px)
+                l.y0, l.y1 = min(l.y0, e.py), max(l.y1, e.py)
+                l.cx, l.cy = (l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2
+                if e.pl and not l.pl then l.pl = e.pl end
+            else
+                pockets[#pockets + 1] = { ev = { e }, t0 = e.t, t1 = e.t, x0 = e.px, x1 = e.px, y0 = e.py, y1 = e.py,
+                    cx = e.px, cy = e.py, pl = e.pl }
+            end
+        end
+        e.beat = BeatKind(e)
+        S.best = max(S.best or 0, run)
+    end
+    for _, pk in ipairs(pockets) do
+        local n = #pk.ev
+        pk.tier = n >= 4 and 3 or n >= 2 and 2 or 1
+        for idx, e in ipairs(pk.ev) do
+            e.pocket, e.tier, e.pocketIdx = pk, pk.tier, idx
+        end
+    end
+    S.pockets = pockets
+end
+
+-- Build the declarative speed-ramping beats, action whip zones, and blind
+-- pre-impact creep-in spans used by Plan.EffectiveRate during playback.
+local function BuildBeats(S, orient)
+    for _, pk in ipairs(S.pockets or {}) do
+        if pk.ev[1] then
+            pk.u0, pk.u1 = pk.ev[1].u, pk.ev[#pk.ev].u1
+        end
+    end
+    local beats, creeps = {}, {}
+    for _, e in ipairs(S.ev) do
+        beats[#beats + 1] = { u0 = e.u, u1 = e.u1, kind = e.beat or e.kind }
+        local cdur = e.kind == "fall" and 2.05 or (e.tier == 3 and 2.25 or e.tier == 2 and 2.05 or 1.95)
+        creeps[#creeps + 1] = { u0 = max(0, e.u - cdur), u1 = e.u, ev = e, highStakes = (e.prevRun or 0) >= 3 }
+    end
+    for _, e in ipairs(S.deeds or {}) do
+        if e.kind == "gear" or e.kind == "roll" then
+            beats[#beats + 1] = { u0 = e.u, u1 = e.u + 1.8, kind = "loot" }
+        elseif not e.quiet then
+            beats[#beats + 1] = { u0 = e.u, u1 = e.u1, kind = e.trip and "inside" or "milestone" }
+        elseif not e.spree then
+            beats[#beats + 1] = { u0 = max(0, e.u - 0.1), u1 = e.u + 1.25, kind = "driveby" }
+        end
+    end
+    for _, h in ipairs(S.hops or {}) do
+        if h.kind == "teleport" or h.kind == "hearth" then
+            beats[#beats + 1] = { u0 = h.u0, u1 = h.u1, kind = "port" }
+        elseif h.kind == "zeppelin" or h.kind == "boat" or h.kind == "later" then
+            beats[#beats + 1] = { u0 = h.u0, u1 = h.u1, kind = "sea" }
+        end
+    end
+    for _, ob in ipairs(orient or {}) do
+        beats[#beats + 1] = { u0 = ob[1], u1 = ob[2], kind = "port" }
+    end
+    beats[#beats + 1] = { u0 = S.over, u1 = S.len, kind = "milestone" }
+    S.beats, S.creeps = beats, creeps
+
+    local pts = {}
+    for _, e in ipairs(S.ev) do pts[#pts + 1] = e end
+    for _, e in ipairs(S.deeds or {}) do if not e.quiet then pts[#pts + 1] = e end end
+    table.sort(pts, function(a, b) return a.u < b.u end)
+    local whip = {}
+    for _, e in ipairs(pts) do
+        local a, b = max(0, e.u - 1.8), (e.u1 or e.u) + 1.8
+        local l = whip[#whip]
+        if l and a <= l[2] + 1.5 then
+            l[2] = max(l[2], b)
+        else
+            whip[#whip + 1] = { a, b }
+        end
+    end
+    S.whipZones = whip
+end
+
 -- src: from FromCampaign / FromRecent. stay: a map to stay on, or nil to
 -- follow. Returns the plan, or nil when there's nothing to show.
 function Plan.Build(src, stay)
@@ -522,6 +849,27 @@ function Plan.Build(src, stay)
         end
     end
     table.sort(S.deeds, function(a, b) return a.t < b.t end)
+    -- a run on its dungeon's own map shows what its bosses dropped there: a
+    -- roll shown there needs no toast at the door
+    for _, r in ipairs(S.deeds) do
+        if r.kind == "run" and ns.ReplayInside then
+            r.lvls = {}
+            for _, o in ipairs(S.deeds) do
+                if o.kind == "lvl" and o.t >= r.t and o.t <= r.stop then r.lvls[#r.lvls + 1] = o end
+            end
+            r.trip = ns.ReplayInside.Plan(r) or false
+            for i = #S.deeds, 1, -1 do
+                local o = S.deeds[i]
+                if r.trip and o.kind == "roll" and o.dg == r.dg and o.t >= r.t and o.t <= r.stop + 300
+                    and r.trip.shown[o.id or 0] then
+                    o.gone = true
+                elseif r.trip and o.kind == "lvl" and o.t >= r.t and o.t <= r.stop and r.trip.lvls[o.lvl] then
+                    o.gone = true
+                end
+            end
+        end
+    end
+    for i = #S.deeds, 1, -1 do if S.deeds[i].gone then table.remove(S.deeds, i) end end
     -- open as you set out, not on an evening's shopping
     if not stay then
         local first
@@ -551,6 +899,11 @@ function Plan.Build(src, stay)
         if not ShowLoot(S.deeds[i]) then table.remove(S.deeds, i) end
     end
     local sprees = Sprees(S)
+    ScoreEvents(S)
+    local singleQuests = {}
+    for _, e in ipairs(S.deeds) do
+        if e.quiet and not e.spree then singleQuests[#singleQuests + 1] = e end
+    end
     -- what stops the clock: fights, and the deeds that aren't quiet
     local stops = {}
     for _, e in ipairs(ev) do stops[#stops + 1] = e end
@@ -561,22 +914,43 @@ function Plan.Build(src, stay)
     for _, s in ipairs(st) do
         if s.k ~= "f" and not CITY[s.z] then foot = foot + s.p[#s.p][3] - s.p[1][3] end
     end
-    local fast = Clamp(foot / (stay and 26 or 36), 40, 700)
+    local fast = Clamp(foot / (stay and 18 or 22), 60, 950)
     local brisk = min(1, 14 / max(1, #ev)) ^ 0.6 -- many fights: each a little quicker
+    local fightFloor = 24 / brisk
     local lastFight = ev[#ev] and ev[#ev].t or 1e12
 
     local K, u = { { 0, st[1].p[1][3] } }, 0
-    local near = 1 -- first event that can still slow the clock
+    local near, nearQ = 1, 1 -- first event / single quest that can still slow the clock
     local function Pace(t, top)
         while ev[near] and ev[near].t + 40 < t do near = near + 1 end
         local c = 0
         for i = near, #ev do
-            local d = ev[i].t - t
+            local e = ev[i]
+            local lead = BEATS[e.beat] and BEATS[e.beat].lead
+            local lb, la, lp = lead and lead[1] or 52, lead and lead[2] or 12, lead and lead[3] or 1.85
+            local d = e.t - t
             if d > 130 then break end
-            d = d > 0 and d / 130 or -d / 40
-            if d < 1 then c = max(c, Ease(1 - d) ^ 0.6) end
+            if d <= lb then
+                d = d > 0 and d / lb or -d / la
+                if d < 1 then c = max(c, Ease(1 - d) ^ lp) end
+            end
         end
-        return exp(Mix(log(top), log(min(top, 24 / brisk)), c))
+        local spd = exp(Mix(log(top), log(min(top, fightFloor)), c))
+        -- slow-down-drive-by past standalone quest turn-ins without stopping dead
+        if #singleQuests > 0 then
+            while singleQuests[nearQ] and singleQuests[nearQ].t + 24 < t do nearQ = nearQ + 1 end
+            local qc = 0
+            for i = nearQ, #singleQuests do
+                local d = singleQuests[i].t - t
+                if d > 14 then break end
+                d = d > 0 and d / 14 or -d / 24
+                if d < 1 then qc = max(qc, Ease(1 - d) ^ 1.1) end
+            end
+            if qc > 0.01 then
+                spd = min(spd, exp(Mix(log(top), log(min(top, 42)), qc)))
+            end
+        end
+        return spd
     end
     -- after a spree, its own minutes go by quicker (concept F); while a
     -- loot toast is up, the clock runs slow (concept G), easing back over
@@ -588,12 +962,27 @@ function Plan.Build(src, stay)
         end
         return 1
     end
-    local function Go(a, b, top)
+    local function NearAction(t)
+        for i = near, #ev do
+            local d = ev[i].t - t
+            if d >= 0 and d < 25 then return true end
+            if d >= 25 then break end
+        end
+        for i = nearQ, #singleQuests do
+            local d = abs(singleQuests[i].t - t)
+            if d < 15 then return true end
+            if singleQuests[i].t - t >= 15 then break end
+        end
+        return false
+    end
+    local function Go(a, b, top, s)
         local n = max(1, math.ceil((b - a) / 3))
         local d = (b - a) / n
         for i = 1, n do
             local t = a + d * (i - 0.5)
-            local du = d / Pace(t, (type(top) == "function" and top(t) or top) * Rush(t))
+            local baseTop = (type(top) == "function" and top(t) or top) * Rush(t)
+            local spd = (s and not NearAction(t) and IsStill(s, t)) and max(baseTop, 1500) or Pace(t, baseTop)
+            local du = d / spd
             if u < slowTo then du = du / Mix(1, Plan.TOAST_RATE, Ease((slowTo - u) / 0.4)) end
             u = u + du
             K[#K + 1] = { u, a + d * i }
@@ -610,11 +999,18 @@ function Plan.Build(src, stay)
             -- walking pace across the gap, the clock jumps to it
             if e.t > t then if e.deed and gap then Hold(0.12, e.t) else Go(t, e.t, 60) end end
             e.u = u
-            local held = e.deed and Hold1(e) or HOLD[e.kind] * brisk
+            local held
+            if e.deed then
+                held = Hold1(e)
+            else
+                local b = BEATS[e.beat]
+                local scale = (e.beat == "streak" or e.beat == "streakEnd" or e.beat == "fall") and max(0.92, brisk) or brisk
+                held = (b and b.hold or HOLD[e.kind] or 0) * scale
+            end
             Hold(held, max(t, e.t))
             e.u1 = u
-            -- a toast's reading time; anything louder ends it
-            if e.kind == "gear" or e.kind == "roll" then
+            -- a toast's reading time; skip dragging empty door gaps after in-dungeon rolls
+            if (e.kind == "gear" or e.kind == "roll") and not gap then
                 slowTo = e.u + Plan.TOAST_FOR
             else
                 slowTo = -1
@@ -632,32 +1028,49 @@ function Plan.Build(src, stay)
     end
     local hops = {}
     for _, h in ipairs(S.hops) do hops[h.B] = h end
+    local seaCount, lastPortEnd, orient = 0, -99, {}
     for i, s in ipairs(st) do
         local t0, t1 = s.p[1][3], s.p[#s.p][3]
         if i > 1 then
             local h = hops[s.p[1]]
             Fire(t0, true)
-            local from = u
             if h then
-                Hold(LONG[h.kind], max(t0, K[#K][2]))
+                local isPort = h.kind == "teleport" or h.kind == "hearth"
+                if isPort and u - lastPortEnd < PORT_ORIENT then
+                    local ob0 = u
+                    Hold(PORT_ORIENT - (u - lastPortEnd), K[#K][2])
+                    orient[#orient + 1] = { ob0, u }
+                end
+                local from = u
+                local dur = LONG[h.kind]
+                if h.kind == "zeppelin" or h.kind == "boat" then
+                    seaCount = seaCount + 1
+                    dur = SEA_SEQ[min(seaCount, #SEA_SEQ)]
+                end
+                Hold(dur, max(t0, K[#K][2]))
                 h.u0, h.u1 = from, u
+                if isPort then lastPortEnd = u end
             else
-                Hold(Clamp((t0 - st[i - 1].p[#st[i - 1].p][3]) / 300, 0, 0.12), max(t0, K[#K][2]))
+                local gap = t0 - st[i - 1].p[#st[i - 1].p][3]
+                if gap >= 15 then
+                    Hold(Clamp(gap / 300, 0, 0.12), max(t0, K[#K][2]))
+                end
             end
         end
-        local top = s.k == "f" and (s.home and 86 or 48) or CITY[s.z] and 1500 or fast * (s.home and 3 or 1)
+        local flSpd = s.home and Clamp(fast * 0.55, 95, 135) or Clamp(fast * 0.38, 60, 112)
+        local top = s.k == "f" and flSpd or CITY[s.z] and 1500 or fast * (s.home and 3 or 1)
         if s.deck then
             local r0, r1, usual = s.p[s.deck[1]][3], s.p[s.deck[2]][3], top
-            top = function(t) return t >= r0 and t <= r1 and 70 or usual end
+            top = function(t) return t >= r0 and t <= r1 and 90 or usual end
         end
         local t = max(t0, K[#K][2])
         while stops[nextEv] and stops[nextEv].t <= t1 do
             local e = stops[nextEv]
-            if e.t > t then Go(t, e.t, top) end
+            if e.t > t then Go(t, e.t, top, s) end
             Fire(e.t)
             t = max(t, e.t)
         end
-        if t1 > t then Go(t, t1, top) end
+        if t1 > t then Go(t, t1, top, s) end
     end
     Fire(1e12, true)
     S.over = u               -- the story ends; the end card follows
@@ -674,26 +1087,7 @@ function Plan.Build(src, stay)
     for _, e in ipairs(S.deeds) do
         if not e.u then e.u = Plan.When(S, e.t) e.u1 = e.u end
     end
-
-    -- the score, the streak, and who you keep meeting
-    local k, d, run, fell, vs = 0, 0, 0, 0, {}
-    for _, e in ipairs(ev) do
-        local v = e.key and (vs[e.key] or { k = 0, d = 0 })
-        if e.key then vs[e.key] = v end
-        if e.kind == "kill" then
-            k, run = k + 1, run + 1
-            if v then v.k = v.k + 1 end
-        elseif e.kind == "death" then
-            d, e.ended, run = d + 1, run, 0
-            if v then v.d = v.d + 1 end
-        else
-            fell = fell + (e.fell and 1 or 0)
-            e.nth = fell
-        end
-        e.k, e.d, e.run = k, d, run
-        if v then e.vk, e.vd = v.k, v.d end
-        S.best = max(S.best or 0, run)
-    end
+    BuildBeats(S, orient)
 
     -- how far you'd gone by each moment, on foot and by air or sea
     local gone, walked, rode = {}, 0, 0
@@ -709,12 +1103,13 @@ function Plan.Build(src, stay)
     if #gone == 0 then gone[1] = { st[1].p[1][3], 0, 0 } end
     S.gone = gone
 
-    -- which zone's map is open: ones you only clip don't count
-    local hot = {}
+    -- which zone's map is open: ones you only clip don't count (except a teleport landing)
+    local hot, portTo = {}, {}
     for _, e in ipairs(ev) do hot[e.z] = true end
+    for _, h in ipairs(S.hops) do if h.kind == "teleport" or h.kind == "hearth" then portTo[h.to] = true end end
     for _, s in ipairs(st) do
         local long = s.p[#s.p][3] - s.p[1][3] >= 60
-        if (long or stay or hot[s.z]) and (not S.maps[1] or S.maps[#S.maps].z ~= s.z) then
+        if (long or stay or hot[s.z] or portTo[s.z]) and (not S.maps[1] or S.maps[#S.maps].z ~= s.z) then
             S.maps[#S.maps + 1] = { z = s.z, t = s.p[1][3] }
         end
     end
@@ -816,7 +1211,7 @@ end
 
 function Plan.Film(S)
     local n = math.ceil(S.len / STEP) + 2
-    local P, cuts, X, Y, Z, F = {}, {}, {}, {}, {}, {}
+    local P, cuts, X, Y, Z, F, INSHOT = {}, {}, {}, {}, {}, {}, {}
     local jumps = {}
     for _, h in ipairs(S.hops) do
         if h.kind == "hearth" or h.kind == "teleport" then jumps[#jumps + 1] = (h.u0 + h.u1) / 2 end
@@ -827,77 +1222,142 @@ function Plan.Film(S)
         for _, j in ipairs(jumps) do if u >= j then c = c + 1 end end
         cuts[i] = c
     end
-    -- shots: fights close in time and place
-    local shots = {}
-    for _, e in ipairs(S.ev) do
-        local a, b, l = e.u - 2.3, e.u + (e.kind == "death" and 2.3 or 1.9), shots[#shots]
-        if l and a - l.b < 2 and Dist({ l.lx, l.ly }, { e.px, e.py }) < 700 then
-            l.b, l.lx, l.ly = b, e.px, e.py
-            l.x0, l.x1, l.y0, l.y1 = min(l.x0, e.px), max(l.x1, e.px), min(l.y0, e.py), max(l.y1, e.py)
-        else
-            shots[#shots + 1] = { a = a, b = b, lx = e.px, ly = e.py, x0 = e.px, x1 = e.px, y0 = e.py, y1 = e.py }
-        end
-    end
     -- a deed's card: the camera comes in on the spot and holds there (no
     -- letterbox; that's for fights)
     local looks = {}
     for _, e in ipairs(S.deeds or {}) do
         if e.kind == "spree" then
-            -- in close on the hub, you a little under the middle so the count stands over you (concept F)
             looks[#looks + 1] = { a = e.u - 0.75, b = e.u1, x = e.px, y = e.py - 60, w = 1100 }
-        elseif not e.quiet then looks[#looks + 1] = { a = e.u - 0.9, b = e.u1, x = e.px, y = e.py, w = (e.kind == "run" or e.kind == "bg") and 1300 or 1800 } end
+        elseif not e.quiet then
+            looks[#looks + 1] = { a = e.u - 0.9, b = e.u1, x = e.px, y = e.py, w = (e.kind == "run" or e.kind == "bg") and 1300 or 1800 }
+        end
     end
     local stay = S.stay and Plan.Rect(S.stay)
-    local at, lk = 1, 1
+    local pockets = S.pockets or {}
+    local lk = 1
     for i = 1, n do
         local u, p = (i - 1) * STEP, P[i]
         local x0, x1, y0, y1 = p.x, p.x, p.y, p.y
-        for j = max(1, i - 12), min(n, i + 32) do
+        for j = max(1, i - 10), min(n, i + 28) do
             if cuts[j] == cuts[i] then
                 local q = P[j]
                 x0, x1, y0, y1 = min(x0, q.x), max(x1, q.x), min(y0, q.y), max(y1, q.y)
             end
         end
         local base = 2600
-        if p.h and (p.h.kind == "zeppelin" or p.h.kind == "boat") then base = 9000
+        if p.h and (p.h.kind == "zeppelin" or p.h.kind == "boat") then base = 12000
         elseif p.deck or (p.s and p.s.k == "f") then base = 6500
         elseif p.s and CITY[p.s.z] then base = 950 end
         local w = max(x1 - x0, (y1 - y0) * 1.5) * 1.45 + base
         local x, y = Mix((x0 + x1) / 2, p.x, 0.35), Mix((y0 + y1) / 2, p.y, 0.35)
-        while shots[at] and shots[at].b < u do at = at + 1 end
-        local s = shots[at]
-        if s and u >= s.a then
-            x, y = Mix((s.x0 + s.x1) / 2, p.x, 0.4), Mix((s.y0 + s.y1) / 2, p.y, 0.4)
-            w = max(s.x1 - s.x0, (s.y1 - s.y0) * 1.5) * 1.7 + 1150
-            F[i] = 1
-        else
-            F[i] = 0
+        local fBar, inS = 0, 0
+
+        -- 3-tier combat pocket framing (Skirmish tier 2 / Warzone tier 3)
+        local activePocket
+        for _, pk in ipairs(pockets) do
+            if pk.tier >= 2 and pk.u0 and u >= pk.u0 - 2.3 and u <= pk.u1 + 1.8
+                and Dist({ p.x, p.y }, { pk.cx, pk.cy }) < 950 then
+                activePocket = pk
+                break
+            end
+        end
+        if activePocket then
+            local spanW = max(activePocket.x1 - activePocket.x0, (activePocket.y1 - activePocket.y0) * 1.5) * 1.65
+            local targetW = activePocket.tier == 3 and Clamp(spanW + 1250, 1550, 2050) or Clamp(spanW + 1150, 1280, 1750)
+            w = min(w, targetW)
+            x, y = Mix(activePocket.cx, p.x, 0.55), Mix(activePocket.cy, p.y, 0.55)
+            fBar = activePocket.tier == 3 and 0.65 or 0.78
+            inS = 0.7
+        end
+
+        -- Per-event progressive blind creep-in (PvP + PvE setup -> subversion)
+        local bestEv, bestScore = nil, -1
+        for _, e in ipairs(S.ev) do
+            if e.kind == "fall" then
+                if u >= e.u - 2.05 and u <= (e.u1 or e.u) + 1.1 then
+                    local sc = u <= (e.u1 or e.u) and 2 or 1
+                    if sc >= bestScore then bestScore, bestEv = sc, e end
+                end
+            else
+                local creep = e.tier == 3 and 2.25 or e.tier == 2 and 2.05 or 1.95
+                local tail = e.kind == "death" and 1.55 or 1.15
+                if u >= e.u - creep and u <= (e.u1 or e.u) + tail then
+                    local sc = u <= (e.u1 or e.u) and 2 or 1
+                    if sc >= bestScore then bestScore, bestEv = sc, e end
+                end
+            end
+        end
+
+        if bestEv then
+            local eU1 = bestEv.u1 or bestEv.u
+            if bestEv.kind == "fall" then
+                local creep, tightW = 2.05, 1220
+                if u < bestEv.u then
+                    local prog = Clamp((u - (bestEv.u - creep)) / creep, 0, 1)
+                    local g = prog * prog * (2 - prog)
+                    w = exp(Mix(log(min(w, 2500)), log(tightW), g))
+                    x, y = Mix(x, Mix(bestEv.px, p.x, 0.62), g), Mix(y, Mix(bestEv.py, p.y, 0.62), g)
+                    fBar = max(fBar, 0.56 * Ease(prog * 1.15))
+                    inS = max(inS, min(1, prog * 1.25))
+                else
+                    local after = u > eU1 and Clamp((u - eU1) / 1.1, 0, 1) or 0
+                    w = exp(Mix(log(tightW), log(min(w, 2400)), Ease(after)))
+                    x, y = Mix(bestEv.px, p.x, 0.38), Mix(bestEv.py, p.y, 0.38)
+                    fBar = 0 -- cinema bars snap back open -> comedic subversion
+                    inS = max(inS, 1 - after)
+                end
+            else
+                local creep = bestEv.tier == 3 and 2.25 or bestEv.tier == 2 and 2.05 or 1.95
+                local tightW = bestEv.tier == 1 and 1340 or bestEv.tier == 2 and ((bestEv.pocketIdx or 1) > 1 and 980 or 1100) or 1000
+                local highStakes = (bestEv.prevRun or 0) >= 3
+                if highStakes then tightW = tightW * 0.89 end
+                local barTarget = bestEv.tier == 1 and 0.56 or (highStakes and 1.20 or bestEv.tier == 3 and 1.0 or 0.88)
+                if u < bestEv.u then
+                    local prog = Clamp((u - (bestEv.u - creep)) / creep, 0, 1)
+                    local g = prog * prog * (2 - prog)
+                    local startW = activePocket and w or min(w, bestEv.tier == 1 and 2500 or 2200)
+                    w = exp(Mix(log(startW), log(tightW), g))
+                    x, y = Mix(x, Mix(bestEv.px, p.x, 0.62), g), Mix(y, Mix(bestEv.py, p.y, 0.62), g)
+                    fBar = max(fBar, barTarget * Ease(prog * 1.15))
+                    inS = max(inS, prog)
+                else
+                    local tail = bestEv.kind == "death" and 1.55 or 1.15
+                    local after = u > eU1 and Clamp((u - eU1) / tail, 0, 1) or 0
+                    local outW = activePocket and w or min(w, 2200)
+                    w = exp(Mix(log(tightW), log(outW), Ease(after)))
+                    x, y = Mix(bestEv.px, p.x, 0.45), Mix(bestEv.py, p.y, 0.45)
+                    fBar = max(fBar, barTarget * (1 - Ease(after) * 0.85))
+                    inS = max(inS, 1 - after)
+                end
+            end
+        elseif not activePocket then
             while looks[lk] and looks[lk].b < u do lk = lk + 1 end
             local o = looks[lk]
             if o and u >= o.a then x, y, w = o.x, o.y, o.w end
         end
+
         if stay then
             w = min(w, stay.w * 0.94)
             x, y = Clamp(x, stay.x + w / 2, stay.x + stay.w - w / 2), Clamp(y, stay.y + w / 3, stay.y + stay.h - w / 3)
         end
-        X[i], Y[i], Z[i] = x, y, log(Clamp(w, 950, 30000))
+        X[i], Y[i], Z[i], F[i], INSHOT[i] = x, y, log(Clamp(w, 880, 30000)), fBar, inS
     end
-    X, Y = Blur(X, 0.7, cuts), Blur(Y, 0.7, cuts)
-    -- take the edge off repeated swings in and out
-    local calm, near = Blur(Z, 5, cuts), Blur(Z, 0.9, cuts)
+    X, Y = Blur(X, 0.65, cuts), Blur(Y, 0.65, cuts)
+    local calm, near = Blur(Z, 4.5, cuts), Blur(Z, 0.75, cuts)
     local need = {}
     for i = 1, n do
-        local z = Mix(near[i], max(near[i], calm[i]), 0.35)
-        -- and never lose you from the frame
-        need[i] = max(z, log(max(1, abs(P[i].x - X[i]) * 2.7, abs(P[i].y - Y[i]) * 4.2)))
+        local calmW = 0.35 * (1 - INSHOT[i])
+        local z = Mix(near[i], max(near[i], calm[i]), calmW)
+        local panW = (i > 1 and cuts[i] == cuts[i - 1]) and (sqrt((X[i] - X[i - 1]) ^ 2 + (Y[i] - Y[i - 1]) ^ 2) / STEP / 0.42) or 1
+        need[i] = max(z, log(max(1, abs(P[i].x - X[i]) * 2.7, abs(P[i].y - Y[i]) * 4.2, panW)))
     end
     local wide = {}
     for i = 1, n do
-        local m = need[i]
-        for j = max(1, i - 4), min(n, i + 4) do if cuts[j] == cuts[i] then m = max(m, need[j]) end end
+        local m, rad = need[i], INSHOT[i] > 0.5 and 3 or 4
+        for j = max(1, i - rad), min(n, i + rad) do if cuts[j] == cuts[i] then m = max(m, need[j]) end end
         wide[i] = m
     end
-    Z = Blur(wide, 0.35, cuts)
+    Z = Blur(wide, 0.52, cuts)
     if stay then
         local top = log(stay.w * 0.97)
         for i = 1, n do Z[i] = min(Z[i], top) end
@@ -909,7 +1369,7 @@ function Plan.Film(S)
         end
         X, Y = Blur(X, 0.4, cuts), Blur(Y, 0.4, cuts)
     end
-    S.cam = { x = X, y = Y, z = Z, f = Blur(F, 0.28), cuts = cuts, n = n }
+    S.cam = { x = X, y = Y, z = Z, f = Blur(F, 0.24), cuts = cuts, jumps = jumps, n = n }
 end
 
 -- The view at u: the middle (x, y), the width in yards, and how much of a
@@ -948,7 +1408,12 @@ local function Shot0(S, u)
     local i = Clamp(u / STEP + 1, 1, c.n - 0.001)
     local a = floor(i)
     local b, f = a + 1, i - a
-    local g = c.cuts[a] == c.cuts[b] and f or 0
+    local g = f
+    if c.cuts[a] ~= c.cuts[b] then
+        local cut = 0
+        for _, j in ipairs(c.jumps or {}) do if u >= j then cut = cut + 1 end end
+        g = cut == c.cuts[b] and 1 or 0
+    end
     return Mix(c.x[a], c.x[b], g), Mix(c.y[a], c.y[b], g), exp(Mix(c.z[a], c.z[b], g)), Mix(c.f[a], c.f[b], f)
 end
 
@@ -987,6 +1452,7 @@ function Plan.Names(S, u)
             end
             v.c = e.c or v.c
             v.lv, v.ra, v.gu = e.lv or v.lv, e.ra or v.ra, e.gu or v.gu
+            if e.grudge or e.tag == "grudge" or e.ft == "grudge" then v.grudge = true end
             if e.kind == "kill" then v.k = v.k + 1 else v.d = v.d + 1 end
             v.u = e.u
             table.insert(list, 1, v)

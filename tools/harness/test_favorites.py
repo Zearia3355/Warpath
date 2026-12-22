@@ -105,6 +105,8 @@ class Kept(unittest.TestCase):
         self.assertEqual(self.w.eval("#ns.db.campaigns[1].runlog"), 1, "only the favorite's own run is held")
         self.assertEqual(self.w.eval("ns.Deeds.RunLog(289)[1].t"), t)
         self.assertEqual(self.w.eval("#ns.Deeds.RunLog(289)"), 11)
+        self.w.lua.globals()["__t"] = t
+        self.assertTrue(self.w.eval("(select(2, ns.ReplayInside.Log(289, __t))) ~= nil"), "its replay still finds the run's details")
         self.assertIsNone(self.w.eval("ns.CampShare.Clean(ns.db.campaigns[1]).runlog"), "never sent to a friend")
         self.assertIsNone(self.w.eval("ns.CampShare.Clean(ns.db.campaigns[1]).fav"))
 

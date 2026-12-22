@@ -118,10 +118,12 @@ local SFX = {
     kill = function(e)
         Play(46, 1)
         Play(956, 0.5, 0.02)
-        if (e.run or 0) >= 3 then Play(3090, 0.25 + 0.05 * min(5, e.run), 0.1) end
+        if (e.run or 0) >= 3 or (e.mk or 0) >= 2 or e.tag == "grudge" or e.ft == "grudge" or e.tag == "avenged" then
+            Play(3090, 0.25 + 0.05 * min(5, e.run or 3), 0.1)
+        end
     end,
-    death = function() Play(956, 0.9) Play(6595, 0.8, 0.15) end,
-    fall = function() Play(956, 0.8) end,
+    death = function(e) Play(956, 0.9) Play(6595, (e and (e.ended or 0) >= 3) and 1.0 or 0.8, 0.15) end,
+    fall = function() Play(956, 0.55) end,
     zeppelin = function() Play(362252, 0.4) end,
     lvl = function() Play(888, 0.6) end,
     hearth = function() Play(3226, 0.5, 0.5) end,
@@ -144,6 +146,36 @@ local function Listen(u)
     end
     for _, e in ipairs(S.deeds or {}) do
         if e.u > R.heard and e.u <= u and SFX[e.kind] then SFX[e.kind](e) end
+        if e.trip and e.u <= u and e.u1 > R.heard then
+            if e.u > R.heard then Play(3090, 0.25) end -- the way in
+            for _, k in ipairs(e.trip.kills) do
+                local at = e.u + k.a
+                if at > R.heard and at <= u then
+                    if k.last then SFX.kill({ run = 3 }) else Play(46, 0.6) end
+                end
+            end
+            for _, q in ipairs(e.trip.pops) do -- a wipe or a death tolls; a level doesn't
+                local at = e.u + q.a
+                if (q.wipe or q.skull) and at > R.heard and at <= u then Play(956, q.wipe and 0.7 or 0.45) end
+            end
+        end
+    end
+    -- Quiet, earned pre-impact tension cue: single low distant rumble gated on
+    -- a 9s cooldown and suppressed during rapid back-to-back fights.
+    if (R.rate or 1) <= 2 and u - (R.riserHeard or -99) >= 9.0 then
+        local creeps = S.creeps or {}
+        for i, cr in ipairs(creeps) do
+            local at = cr.u1 - 0.88
+            if at > R.heard and at <= u then
+                local prev = i > 1 and creeps[i - 1].ev or nil
+                local gap = prev and (cr.u1 - (prev.u1 or prev.u)) or 99
+                if gap >= 5.5 or (cr.highStakes and gap >= 4.2) then
+                    R.riserHeard = u
+                    Play(3090, 0.12)
+                    break
+                end
+            end
+        end
     end
     R.heard = u
 end
@@ -332,19 +364,34 @@ end
 
 local function UX(u) return 7 + (B.lineW - 14) * Clamp(u / R.S.len, 0, 1) end
 
--- marks and zones, for a new plan
-local function Marks()
-    local S = R.S
-    B.marks.n = 0
-    for _, e in ipairs(S.ev) do
-        local t = D.Take(B.marks)
+-- marks and zones, for a new plan (combat ticks start neutral bronze until passed
+-- so the timeline never spoils whether an upcoming encounter is a kill, death, or gag)
+local function PaintTick(tk, revealed)
+    local t, e = tk.t, tk.e
+    if not revealed then
+        t:SetColorTexture(0.72, 0.58, 0.34, 1)
+        t:SetSize(3, 16)
+    else
         local big = e.kind ~= "fall"
         if e.kind == "kill" then t:SetColorTexture(1, 0.82, 0, 1)
         elseif e.kind == "death" then t:SetColorTexture(1, 1, 1, 1)
         else t:SetColorTexture(0.55, 0.53, 0.47, 1) end
-        t:ClearAllPoints()
-        t:SetPoint("CENTER", B.line, "TOPLEFT", UX(e.u), -(big and 10 or 10))
         t:SetSize(3, big and 18 or 11)
+    end
+    tk.revealed = revealed
+end
+
+local function Marks()
+    local S = R.S
+    B.marks.n = 0
+    B.evTicks = {}
+    for _, e in ipairs(S.ev) do
+        local t = D.Take(B.marks)
+        t:ClearAllPoints()
+        t:SetPoint("CENTER", B.line, "TOPLEFT", UX(e.u), -10)
+        local tk = { t = t, e = e }
+        PaintTick(tk, e.u <= (R.u or 0))
+        B.evTicks[#B.evTicks + 1] = tk
     end
     -- deeds that stop the clock: a run or match spans its card, the rest a tick
     for _, e in ipairs(S.deeds or {}) do
@@ -401,6 +448,10 @@ local function UpdateBar(u, t)
     B.play.tri:SetShown(not playing)
     for _, t2 in ipairs(B.play.bars) do t2:SetShown(playing) end
     B.clock:SetText(date("%H:%M", t))
+    for _, tk in ipairs(B.evTicks or {}) do
+        local rev = tk.e.u <= u
+        if tk.revealed ~= rev then PaintTick(tk, rev) end
+    end
     local m = Plan.MapAt(R.S, u)
     if B.lastMap ~= m then
         for i, z in ipairs(R.S.maps) do
@@ -686,13 +737,13 @@ function R.Toggle()
     else
         R.playing = not R.playing
     end
-    R.heard = R.u
+    R.heard, R.riserHeard = R.u, -99
 end
 
 function R.Seek(u)
     if not R.active then return end
     R.u = Clamp(u, 0, R.S.len)
-    R.heard, R.idle = R.u, 0
+    R.heard, R.riserHeard, R.idle = R.u, -99, 0
     if R.phase == "intro" then R.phase = "play" end
 end
 
@@ -701,7 +752,7 @@ function R.Jump(dir)
     if not R.active then return end
     local u, to = R.u, nil
     for _, e in ipairs(R.S.ev) do
-        local a = max(0, e.u - 1.2)
+        local a = max(0, e.u - 2.4)
         if dir > 0 and a > u + 0.15 then to = a break end
         if dir < 0 and a < u - 0.8 then to = a end
     end
@@ -714,7 +765,7 @@ local function Use(S, t)
     D.Load(S)
     H.Reset()
     R.u = t and Plan.When(S, t) or 0
-    R.heard = R.u
+    R.heard, R.riserHeard = R.u, -99
     Marks()
     B.follow:SetChecked(not S.stay)
 end
@@ -758,7 +809,10 @@ local function Tick(_, dt)
         if R.a >= into then R.phase = "play" end
     elseif R.phase == "play" then
         root:SetAlpha(1)
-        if R.playing and not R.drag then R.u = min(S.len, R.u + dt * R.rate) end
+        if R.playing and not R.drag then
+            local eff = Plan.EffectiveRate and Plan.EffectiveRate(S, R.u, R.rate) or R.rate
+            R.u = min(S.len, R.u + dt * eff)
+        end
         if R.drag then R.u = Clamp(CursorU(), 0, S.len) R.heard = R.u end
         if R.u >= S.len and not R.drag then
             R.playing = false
@@ -829,8 +883,11 @@ local function Setup()
     root:Hide()
     R.root = root
     D.Build(root, L)
-    H.Build(D.V.stage, L)
-    BuildBar(D.V.stage, L)
+    -- the map, then a dungeon's own map over it, then the words and the bar
+    ns.ReplayInside.Build(D.V.stage, L + 18)
+    H.Build(D.V.stage, L + 12)
+    H.V.layers[#H.V.layers + 1] = ns.ReplayInside.V.root
+    BuildBar(D.V.stage, L + 14)
     -- the plate's sepia over the whole window, draining as it lands (concept A)
     local veil = CreateFrame("Frame", nil, root)
     veil:SetAllPoints(root)

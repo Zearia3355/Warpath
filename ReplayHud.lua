@@ -37,6 +37,8 @@ local function NewWord(parent)
     return f
 end
 
+H.NewWord = NewWord
+
 -- Text with its baseline at y (as the mock places it), scaled by k about
 -- its anchor. how: "c" centred, "l" from x, "r" to x.
 local function Say(text, x, y, size, color, alpha, k, how, face, flags)
@@ -61,7 +63,7 @@ local function Say(text, x, y, size, color, alpha, k, how, face, flags)
     k = max(0.05, k)
     w:SetScale(k)
     w:ClearAllPoints()
-    w:SetPoint("CENTER", V.stage, "TOPLEFT", x / k, -(y - size * 0.34) / k)
+    w:SetPoint("CENTER", V.on or V.stage, "TOPLEFT", x / k, -(y - size * 0.34) / k)
     return w
 end
 H.Say = Say
@@ -78,13 +80,17 @@ local function Width(text, size, face)
     return fs:GetStringWidth() or (#text * size * 0.6)
 end
 
+H.Width = Width
+
 -- Words that land: big, then settle with a small bounce. The opening size
--- is capped so a long name still fits the width.
-local function Slam(s, x, y, size, color, a, dur, face, flags)
+-- is capped so a long name still fits the width. Optional driftY floats
+-- upward like WoW scrolling combat text.
+local function Slam(s, x, y, size, color, a, dur, face, flags, driftY)
     if not s or s == "" or a < 0 or a > dur then return end
-    local from = Clamp(W * 0.96 / max(1, Width(s, size, face)), 1, 2.6)
-    local k = a < 0.13 and Mix(from, 0.94, (a / 0.13) ^ 2) or a < 0.22 and Mix(0.94, 1, (a - 0.13) / 0.09) or 1
-    Say(s, x, y, size, color, C01(a / 0.06) * Ease((dur - a) * 5), k, "c", face, flags)
+    local from = Clamp(W * 0.96 / max(1, Width(s, size, face)), 1, 2.35)
+    local k = a < 0.12 and Mix(from, 0.94, (a / 0.12) ^ 2) or a < 0.20 and Mix(0.94, 1, (a - 0.12) / 0.08) or 1
+    local dy = driftY and driftY ~= 0 and (driftY * Ease(C01(a / max(0.05, dur)))) or 0
+    Say(s, x, y + dy, size, color, C01(a / 0.05) * Ease((dur - a) * 4.5), k, "c", face, flags)
 end
 H.Slam = Slam
 
@@ -210,7 +216,51 @@ end
 
 local ORD = { "Once", "Twice", "Three times", "Four times" }
 local function Ord(n) return ORD[n] or (n .. " times") end
-local FALL = { "A LONG WAY DOWN", "GRAVITY AGAIN", "GRAVITY WINS, THREE NIL" }
+local FALL_HEAD = { "GRAVITY WINS", "A LONG WAY DOWN", "GRAVITY WINS, THREE NIL" }
+local FALL_SUB = { "The ground never even moved.", "Gravity remains undefeated.", "Still undefeated." }
+local STREAK_NAME = { [3] = "BLOODTHIRSTY", [5] = "RAMPAGE", [7] = "UNRELENTING", [10] = "WARMONGER", [15] = "UNSTOPPABLE", [20] = "LEGEND" }
+local MK_NAME = { [2] = "DOUBLE KILL", [3] = "TRIPLE KILL", [4] = "QUAD KILL" }
+local MID = "  \194\183  "
+
+-- Dry sarcastic PvE death lines on the same Classic Bottom aesthetic.
+local function ComedicPvE(e)
+    local cause = tostring(e.cause or ""):lower()
+    if e.how == "fall" or e.fell then
+        local idx = Clamp(e.nth or 1, 1, 3)
+        return FALL_HEAD[idx], e.pl or "", FALL_SUB[idx] .. " Not counted.", "GRAVITY 1 \194\183 YOU 0"
+    end
+    if e.how == "drown" then
+        return "FORGOT TO BREATHE", e.pl or "", "Water: 1 \194\183 Lungs: 0. Not counted.", "DROWNED!"
+    end
+    if e.how == "fatigue" then
+        return "SWAM TOO FAR", e.pl or "", "The ocean kept you. Not counted.", "EXHAUSTED!"
+    end
+    local rank = e.ccl == "elite" and " Elite" or ""
+    local bits = {}
+    if type(e.clv) == "number" and e.clv > 0 then bits[#bits + 1] = "Level " .. e.clv .. rank end
+    if e.cause and e.cause ~= "" then bits[#bits + 1] = tostring(e.cause) end
+    if e.pl and e.pl ~= "" then bits[#bits + 1] = "(" .. e.pl .. ")" end
+    local desc = table.concat(bits, " ")
+    if cause:find("weed", 1, true) or cause:find("lasher", 1, true) or cause:find("vine", 1, true) then
+        return "DEFEATED BY A PLANT", desc, "A salad won. Not counted.", "BOTANY WINS!"
+    end
+    if cause:find("mosh", 1, true) or cause:find("ogre", 1, true) or cause:find("brute", 1, true) then
+        if e.ccl == "elite" then return "BIT OFF TOO MUCH", desc, "Bold choice. Not counted.", "ELITE WIPE!" end
+        return "OUTSMARTED BY AN OGRE", desc, "Mercifully not counted.", "NOT A PLAYER!"
+    end
+    if cause:find("brinescale", 1, true) or cause:find("murloc", 1, true) then
+        return "MURLOC VICTIM", desc, "Mrglgrlgrl. Not counted.", "MRGLGRL!"
+    end
+    if cause:find("spider", 1, true) or cause:find("creeper", 1, true) then
+        return "WRAPPED UP", desc, "No enemy player. Not counted.", "BUG SQUASHED YOU!"
+    end
+    if e.ccl == "elite" then
+        return "AMBITION EXCEEDED ARMOR", desc, "No enemy player. Not counted.", "ELITE WIPE!"
+    end
+    local head = (e.cause and e.cause ~= "") and ("HUMBLED BY " .. tostring(e.cause):upper()) or "THE WILDS CLAIM YOU"
+    local sub = (e.pveNth or 0) > 1 and ("PvE Death #" .. e.pveNth .. ". Still not a player.") or "No enemy player. Not counted."
+    return head, desc, sub, "NOT COUNTED"
+end
 
 -- the game's class colour on the dark map: the book's one class-colour rule
 -- (Book.GameColor, style guide 1c)
@@ -240,41 +290,89 @@ local function Score(e)
     return ("They lead %d to %d"):format(d, k)
 end
 
-local function Tell(e, a, SH)
-    local y = SH - 112
-    -- who they were takes the line under the banner; a second line below
-    -- it lifts the whole banner so both stay clear of the bar
-    local who = e.kind ~= "fall" and e.n and Who(e) or ""
-    if e.kind == "kill" then
+local function Tell(e, a, SH, sx, sy)
+    local dur, bandCol, title, titleCol, who, sub, subCol = 1.75, "#3d0d08", "", "#ffffff", "", "", "#ffd98a"
+    local crits, streakCrit = {}, nil
+    if e.kind == "fall" then
+        local head, desc, psub, crit = ComedicPvE(e)
+        dur, bandCol, title, titleCol, who, sub, subCol = 2.30, "#2b2620", head, "#ebe2cc", desc, psub, "#cfc4aa"
+        crits[1] = { t = crit, col = "#dcd0b4", sz = 28 }
+    elseif e.kind == "kill" then
         local again = (e.vk or 0) > 1
-        if who ~= "" and (again or e.tag == "first") then y = y - 26 end
-        Band(y - 44, 62, again and "#6d1208" or e.run >= 5 and "#8a4a05" or "#3d0d08", a, 1.75)
-        Slam((e.n or "An enemy"):upper() .. (again and " AGAIN" or " FALLS"), W / 2, y + 2, 44, ClassHex(e.c), a, 1.75)
-        Slam(who, W / 2, y + 36, 20, ClassHex(e.c), a - 0.16, 1.75)
-        Slam(again and (Ord(e.vk) .. " tonight") or e.tag == "first" and "First blood on this player" or "",
-            W / 2, y + (who ~= "" and 62 or 36), 20, "#ffd98a", a - 0.16, 1.55)
-        if e.run > 1 then
-            Slam(e.run .. " IN A ROW", W / 2, 150, 30 + e.run * 4, e.run >= 5 and "#ff9a1f" or "#ffd100", a - 0.3, 1.35)
+        local run = e.run or 0
+        local isGrudge = e.tag == "grudge" or e.ft == "grudge"
+        dur = e.beat == "streak" and 2.05 or 1.75
+        bandCol = isGrudge and "#6b2b06" or again and "#6d1208" or run >= 5 and "#7a3f06" or "#3d0d08"
+        title = (e.n or "An enemy"):upper() .. (again and " AGAIN" or " FALLS")
+        titleCol = ClassHex(e.c)
+        who = e.n and Who(e) or ""
+        local bits = {}
+        if e.payback then bits[#bits + 1] = Score(e)
+        elseif again then bits[#bits + 1] = Ord(e.vk) .. " tonight"
+        elseif e.tag == "first" then bits[#bits + 1] = "First blood on this player" end
+        if e.av then bits[#bits + 1] = "Avenged in " .. floor(e.av + 0.5) .. "s"
+        elseif e.ft == "rezkill" then bits[#bits + 1] = "Right off the rez" end
+        if e.dur and e.dur >= 25 then bits[#bits + 1] = floor(e.dur + 0.5) .. "s duel" end
+        sub = table.concat(bits, MID, 1, min(2, #bits))
+
+        if (e.mk or 0) >= 2 then crits[#crits + 1] = { t = (MK_NAME[e.mk] or ("BLOODBATH " .. TIMES .. e.mk)) .. "!", col = "#ffd100", sz = 34 } end
+        if isGrudge then crits[#crits + 1] = { t = "GRUDGE SETTLED!", col = "#ff9a1f", sz = 32 }
+        elseif e.tag == "avenged" then crits[#crits + 1] = { t = "AVENGED!", col = "#ffd100", sz = 30 }
+        elseif e.payback then crits[#crits + 1] = { t = "PAYBACK!", col = "#ffae33", sz = 30 } end
+        if e.ft == "clutch" and e.hp then crits[#crits + 1] = { t = "CLUTCH " .. e.hp .. "% HP!", col = "#ff6e66", sz = 30 } end
+        if type(e.odds) == "table" and (e.odds[1] or 0) > (e.odds[2] or 1) then
+            crits[#crits + 1] = { t = (e.odds[2] or 1) .. "v" .. e.odds[1] .. " CLUTCH!", col = "#7ee0ff", sz = 29 }
         end
-    elseif e.kind == "death" then
-        local back = e.n and (e.vk or 0) > 0
-        local over = (e.ended or 0) > 2 and ("your streak of " .. e.ended .. " is over") or ""
-        local sub = back and (Score(e) .. (over ~= "" and (", but " .. over) or ""))
-            or (over ~= "" and (over:sub(1, 1):upper() .. over:sub(2)) or "")
-        if who ~= "" and sub ~= "" then y = y - 26 end
-        Band(y - 44, 62, "#000000", a, 2.2)
-        Slam(back and (e.n:upper() .. " STRIKES BACK") or e.n and (e.n:upper() .. " ENDS YOU") or "YOU FALL",
-            W / 2, y + 2, 44, "#ff4a3a", a, 2.2)
-        Slam(who, W / 2, y + 36, 20, ClassHex(e.c), a - 0.2, 2.2)
-        Slam(sub, W / 2, y + (who ~= "" and 62 or 36), 20, "#ffb3a8", a - 0.2, 1.95)
+        if e.ft == "underdog" or (e.lvDiff and e.lvDiff >= 3) then
+            crits[#crits + 1] = { t = "UNDERDOG +" .. (e.lvDiff or 3) .. "!", col = "#dda6ff", sz = 28 }
+        end
+        if run > 1 then
+            local stName = STREAK_NAME[run] and (" \194\183 " .. STREAK_NAME[run]) or ""
+            streakCrit = { t = run .. " IN A ROW" .. stName, col = run >= 5 and "#ff8c1a" or "#ffd100", sz = min(44, 30 + run * 2.5) }
+        end
     else
-        Band(y - 40, 54, "#2b2620", a, 1.5)
-        if e.fell then
-            Slam(FALL[e.nth] or "GRAVITY WINS", W / 2, y, 38, "#e2dccf", a, 1.5)
-            Slam("A fall. Not counted.", W / 2, y + 32, 18, "#c9c0ae", a - 0.15, 1.35)
-        else
-            Slam(e.cause and ("SLAIN BY " .. tostring(e.cause):upper()) or "YOU DIE", W / 2, y, 38, "#e2dccf", a, 1.5)
-            Slam("No enemy player. Not counted.", W / 2, y + 32, 18, "#c9c0ae", a - 0.15, 1.35)
+        local back = e.n and (e.vk or 0) > 0
+        local againD = e.n and (e.vd or 0) > 1
+        dur = e.beat == "streakEnd" and 2.45 or 2.15
+        bandCol, titleCol, subCol = "#080505", "#ff4a3a", "#ffb3a8"
+        title = back and (e.n:upper() .. " STRIKES BACK") or againD and (e.n:upper() .. " AGAIN")
+            or e.n and (e.n:upper() .. " ENDS YOU") or "YOU FALL"
+        who = e.n and Who(e) or ""
+        local bits = {}
+        if back then bits[#bits + 1] = Score(e)
+        elseif againD then bits[#bits + 1] = Ord(e.vd) .. " tonight" end
+        if (e.ended or 0) > 2 then bits[#bits + 1] = "Your streak of " .. e.ended .. " is over" end
+        if e.trade then bits[#bits + 1] = "Took " .. e.trade .. " down with you" end
+        if e.pl and e.pl ~= "" then bits[#bits + 1] = e.pl end
+        sub = table.concat(bits, MID, 1, min(2, #bits))
+
+        if (e.ended or 0) >= 3 then crits[#crits + 1] = { t = e.ended .. "-STREAK BROKEN!", col = "#ff5c4d", sz = 34 } end
+        if e.camped then crits[#crits + 1] = { t = "CAMPED!", col = "#ff4a3a", sz = 32 } end
+        if e.trade then crits[#crits + 1] = { t = "MUTUAL TRADE!", col = "#ffd100", sz = 30 } end
+        if e.lvDiff and e.lvDiff >= 8 then crits[#crits + 1] = { t = "+" .. e.lvDiff .. " LVL GANK!", col = "#ffbe66", sz = 29 } end
+        if e.guildRetal == "death" and e.gu then crits[#crits + 1] = { t = "<" .. e.gu .. "> REVENGE!", col = "#ff9e94", sz = 26 } end
+    end
+
+    if a < 0 or a > dur then return end
+    -- 1. Unified Classic Bottom torn-band
+    local y = (who ~= "" and sub ~= "") and (SH - 136) or (SH - 114)
+    Band(y - 42, 60, bandCol, a, dur)
+    Slam(title, W / 2, y + 2, 42, titleCol, a, dur, nil, "THICKOUTLINE")
+    if who ~= "" then Slam(who, W / 2, y + 34, 19, e.kind == "fall" and "#d9ceb4" or ClassHex(e.c), a - 0.14, dur - 0.08) end
+    if sub ~= "" then Slam(sub, W / 2, y + (who ~= "" and 58 or 34), 19, subCol, a - 0.16, dur - 0.16) end
+
+    -- 2. Style B: Top Streak headline + On-Map Crit Pops bursting off the combat pin
+    if streakCrit then
+        Slam(streakCrit.t, W / 2, 102, streakCrit.sz, streakCrit.col, a - 0.16, dur - 0.16, nil, "THICKOUTLINE", -10)
+    end
+    if #crits > 0 then
+        local fx = Clamp(sx or (W / 2), 235, W - 235)
+        local fy = Clamp((sy or (SH / 2)) - 34, 152, SH - 198)
+        for idx = 1, min(2, #crits) do
+            local c = crits[idx]
+            local ox = idx == 1 and 0 or ((sx or W / 2) > W / 2 and -34 or 34)
+            local oy = idx == 1 and 0 or -40
+            Slam(c.t, fx + ox, fy + oy, min(31, c.sz - 1), c.col, a - (0.06 + (idx - 1) * 0.12), dur - 0.10, nil, "THICKOUTLINE", -38)
         end
     end
 end
@@ -284,6 +382,7 @@ local function Span(s)
     return (("%.1f"):format(s / 3600):gsub("%.0$", "")) .. " hours"
 end
 
+H.Span = Span
 local function Name(z) return ns.MapName(z) end
 
 -- How you got there: a card at the foot, and for a jump an eye of light
@@ -561,6 +660,11 @@ end
 local TOAST_MAX, GAPY, LEAVE = 3, 86, 0.35
 -- dark blue on the dark plate is hard to read: rare text is lifted
 local LIFT = { ["#0070dd"] = "#288cff" }
+H.Icon = Icon
+function H.LootHex(q, link)
+    local col = q and QUALITY[q] or LinkHex(link)
+    return LIFT[col] or col
+end
 local function Toasts(S)
     if V.tFor == S then return V.tList end
     local Plan = ns.ReplayPlan
@@ -896,10 +1000,12 @@ local function Deed(S, u, X, Y, SH, fx)
         if not d.quiet and u < (d.u1 or d.u) then e = d end
     end
     if not (e and e.kind == "run" and #e.bosses > 0) then V.bosses:Hide() end
+    if not (e and e.trip) then ns.ReplayInside.Hide() end
     if not e then return end
     local a, dur = u - e.u, e.u1 - e.u
     local cardA = Ease(a * 5) * Ease((dur - a) * 4)
     if e.kind == "gear" or e.kind == "roll" then return end -- its toast (Toast, above)
+    if e.trip then return ns.ReplayInside.Draw(e, a, X + e.px * V.k, Y + e.py * V.k, SH, fx) end
     if e.kind == "spree" then return Spree(e, a, dur, X, Y, SH, fx) end
     -- the moment happens where you are (Joe, round 3): its emblem over your
     -- spot, its words with it, and they land like the game's crit text, big
@@ -1126,19 +1232,13 @@ function H.Frame(S, u, o, f, stay, show)
     -- colour drains when you die, and comes back when you do
     local drain = o.drain
     V.veil:SetColorTexture(0.043, 0.051, 0.071, drain * 0.22)
-    local vig = 1 - (1 - drain * 0.75) * (1 - (fx and f * 0.45 or 0))
-    V.vig:SetVertexColor(0, 0, 0, vig)
-    local heat = o.heat
-    if heat >= 3 and drain <= 0 then
-        V.hot:SetVertexColor(0.745, 0.275, 0, 0.16 + 0.07 * min(4, heat - 2) + 0.05 * sin(u * 5))
-        V.hot:Show()
-    else
-        V.hot:Hide()
-    end
+    local vig = max(drain * 0.78, fx and Clamp(f, 0, 1) * 0.38 or 0, o.creepVig or 0)
+    V.vig:SetVertexColor(0, 0, 0, C01(vig))
+    V.hot:Hide() -- clean map: no screen-edge colored wash
     V.eye:Hide()
     for _, lid in ipairs(V.lids) do lid:Hide() end
-    -- the letterbox of a fight
-    local bh = 44 * Ease(f)
+    -- the letterbox of a fight (gently squeezes further on high-stakes 3+ streaks)
+    local bh = 44 * Clamp(f, 0, 1.25)
     if bh > 0.5 then
         V.top:ClearAllPoints()
         V.top:SetPoint("TOPLEFT", V.stage, "TOPLEFT", 0, 0)
@@ -1147,6 +1247,15 @@ function H.Frame(S, u, o, f, stay, show)
         V.bottom:SetPoint("BOTTOMLEFT", V.stage, "TOPLEFT", 0, -SH)
         V.bottom:SetSize(W, bh)
         V.top:Show() V.bottom:Show()
+        if bh > 22 then
+            for _, pk in ipairs(S.pockets or {}) do
+                if pk.tier == 3 and pk.pl and pk.pl ~= "" and pk.u0 and u >= pk.u0 - 2 and u <= pk.u1 + 1.2 then
+                    local pa = Ease((u - (pk.u0 - 2)) * 2.5) * Ease((pk.u1 + 1.2 - u) * 2)
+                    Say("WARZONE   \194\183   " .. pk.pl:upper(), W / 2, bh / 2 + 4, 12, "#e8c47a", pa * 0.92, 1, "c", nil, "OUTLINE")
+                    break
+                end
+            end
+        end
     else
         V.top:Hide() V.bottom:Hide()
     end
@@ -1154,11 +1263,11 @@ function H.Frame(S, u, o, f, stay, show)
     Deed(S, u, o.X0, o.Y0, SH, fx)
     Trip(me, u, o.X0, o.Y0, SH)
     Piles()
-    if e0 then Tell(e0, age, SH) end
+    if e0 then Tell(e0, age, SH, o.X0 + e0.px * o.k, o.Y0 + e0.py * o.k) end
     -- the zone's name as you arrive (following only)
     local m = o.map
     local zu = u - m.u
-    if not stay and zu >= 0 and zu < 2 and u < S.over and (not e0 or age > 1.8) and (not me.h or me.h.kind == "spirit") then
+    if not stay and not ns.ReplayInside.Shown() and zu >= 0 and zu < 2 and u < S.over and (not e0 or age > 1.8) and (not me.h or me.h.kind == "spirit") then
         Say(Name(m.z), W / 2, 92, 40, "#ffd100", Ease(zu * 4) * Ease((2 - zu) * 2), 1, "c")
     end
     V.pool = V.pwords
@@ -1167,12 +1276,19 @@ function H.Frame(S, u, o, f, stay, show)
     V.pool = V.words
     local a = u - S.over
     if a > 0 then End(S, a, SH) end
-    -- flashes: a kill's white, a death's red, the light of a jump, the end's dark
+    -- flashes: 1-frame dark beat on big impacts, warm kill/death flash, jump light, end dark
     local fr, fg, fb, fa = 0, 0, 0, 0
     if fx and e0 then
-        local c = e0.kind == "death" and "#b3120c" or "#fff4d0"
-        fa = ({ kill = 0.85, death = 0.9, fall = 0.5 })[e0.kind] - age * (e0.kind == "kill" and 9 or 5)
-        fr, fg, fb = Hex(c)
+        local isBig = e0.beat == "streak" or e0.beat == "streakEnd"
+        if isBig and age < 0.045 then
+            fr, fg, fb, fa = 0.02, 0.012, 0.008, 0.42
+        else
+            local adj = isBig and (age - 0.045) or age
+            local c = e0.kind == "death" and "#b8140d" or ((e0.run or 0) >= 5 and "#ffaa44" or "#fff0c4")
+            local base = e0.kind == "fall" and 0.10 or e0.kind == "death" and 0.80 or (e0.tier == 1 and 0.38 or 0.64)
+            fa = base - adj * (e0.kind == "kill" and 10 or 5.5)
+            fr, fg, fb = Hex(c)
+        end
     end
     if V.white > 0 and V.white > fa then fr, fg, fb = Hex(V.whiteCol) fa = V.white end
     V.flash:SetColorTexture(fr, fg, fb, C01(fa))
@@ -1191,6 +1307,7 @@ function H.Clear()
         if p then p.n = 0 Done(p) end
     end
     if V.stats then V.stats:Hide() V.roll:Hide() V.bosses:Hide() end
+    ns.ReplayInside.Hide()
     for _, t in ipairs(V.toasts or {}) do t:Hide() end
     for _, b in ipairs(V.pileBtns or {}) do b:Hide() end
 end

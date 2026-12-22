@@ -42,7 +42,7 @@ local DASH, GAP = 50, 40 -- yards: flights and rides
 D.FRESH = FRESH
 
 -- Everything this file keeps: the frames, the pools, the plan being shown.
-V = { sheets = {}, free = {}, me = {} }
+V = { sheets = {}, free = {}, me = {}, emberPt = {} }
 D.V = V
 
 ---------------------------------------------------------------------------
@@ -185,6 +185,8 @@ local function Tile(f, file, c, r, tw, th, LW, LH, sub)
     t:SetPoint("TOPLEFT", f, "TOPLEFT", c * tw, -r * th)
     return t
 end
+
+D.Tile = Tile
 
 -- The game's explored areas, laid out as Blizzard's MapExplorationDataProvider
 -- does: a row's last tile is cut, its file the next power of two from 16.
@@ -575,12 +577,18 @@ local function Pass(list, key, delay, u)
     V[key] = n
 end
 
+-- Escalating trail palette: crimson (0-1) -> hot crimson (2) -> ember-orange (3-4) -> molten gold (5+)
+local TRAIL_BASE = { { 122, 30, 20 }, { 142, 36, 18 }, { 168, 58, 16 }, { 196, 94, 18 } }
+local TRAIL_HOT  = { { 236, 64, 26 }, { 252, 92, 22 }, { 255, 138, 24 }, { 255, 212, 56 } }
+
 -- The newest trail, redrawn each tick: a dark casing and a bright line
 -- that cools as it ages, the last piece reaching you.
 local function DrawFresh(u, t, me, k, X0, Y0, heat)
     local lw = V.lw
     local walk = V.walk
     local drawn = 0
+    local hTier = heat >= 5 and 4 or heat >= 3 and 3 or heat >= 2 and 2 or 1
+    local tb, th = TRAIL_BASE[hTier], TRAIL_HOT[hTier]
     for j = V.wp + 1, #walk do
         local seg = walk[j]
         local A, B = seg.A, seg.B
@@ -598,14 +606,14 @@ local function DrawFresh(u, t, me, k, X0, Y0, heat)
         local x1, y1, x2, y2 = X0 + A[1] * k, Y0 + A[2] * k, X0 + bx * k, Y0 + by * k
         if not ((x1 < -20 and x2 < -20) or (x1 > W + 20 and x2 > W + 20) or (y1 < -20 and y2 < -20)
             or (y1 > V.SH + 20 and y2 > V.SH + 20)) then
-            local w = Mix(1.7, lw + 2, fr)
+            local w = Mix(1.7, lw + 2 + (heat >= 3 and fr * 1.1 or 0), fr)
             local cr, cg, cb, r, g, b
             if seg.kind == "g" then
                 cr, cg, cb = 0.275, 0.33, 0.353
                 if fr > 0.05 then r, g, b = 0.847, 0.925, 0.96 else r, g, b = 0.624, 0.694, 0.702 end
             else
                 cr, cg, cb = (70 - fr * 30) / 255, (40 - fr * 22) / 255, (20 - fr * 10) / 255
-                r, g, b = (122 + fr * 118) / 255, (30 + fr * (34 + heat * 14)) / 255, (20 + fr * 4) / 255
+                r, g, b = Mix(tb[1], th[1], fr) / 255, Mix(tb[2], th[2], fr) / 255, Mix(tb[3], th[3], fr) / 255
             end
             Ink(Take(V.case), V.world, x1, y1, x2, y2, w + Mix(1.8, 3.2, fr), cr, cg, cb)
             Ink(Take(V.ink), V.world, x1, y1, x2, y2, w, r, g, b)
@@ -811,6 +819,53 @@ local function DrawDeeds(S, u, k, X0, Y0, fx)
 end
 D._DrawDeeds = DrawDeeds -- tests
 
+-- World-space streak trail embers shedding directly off the hot marching path
+-- (and snuffing to cooling grey ash right along the path if a 3+ streak breaks).
+local function DrawTrailEmbers(S, u, me, k, X0, Y0, e0, age, heat)
+    local onFoot = not me.h and not me.deck and (not me.s or (me.s.k ~= "f" and me.s.k ~= "g"))
+    local snuff = e0 and e0.kind == "death" and (e0.ended or 0) >= 3 and age < 1.35
+    if not ((onFoot and heat >= 2) or snuff) then return end
+    local count = snuff and 18 or (heat >= 5 and 26 or heat >= 3 and 17 or 10)
+    local span, pt = 1.45, V.emberPt
+    for i = 1, count do
+        local cyc = 0.65 + Rnd(i + 7) * 0.75
+        local ph = snuff and C01(age / 1.35) or ((u / cyc + Rnd(i + 19)) % 1)
+        local emitU = snuff and max(0, e0.u - Rnd(i + 3) * span) or max(0, u - ph * span)
+        Plan.You(S, emitU, pt)
+        if not pt.h and not pt.deck and (not pt.s or (pt.s.k ~= "f" and pt.s.k ~= "g")) then
+            local ex = X0 + pt.x * k + (Rnd(i + 31) - 0.5) * 28 * ph
+            local ey = Y0 + pt.y * k - (9 + Rnd(i + 43) * 24) * ph
+            if ex > -20 and ex < W + 20 and ey > -20 and ey < V.SH + 20 then
+                local al = sin(ph * 3.1416) * (snuff and (1 - ph) * 0.9 or (heat >= 5 and 0.96 or heat >= 3 and 0.88 or 0.72))
+                if al > 0.02 then
+                    local sz = (4.2 + Rnd(i + 53) * 4.4) * (1 - ph * 0.42)
+                    local rim = Take(V.fx)
+                    rim:SetTexture(C.TEX_STEP)
+                    rim:SetRotation(0)
+                    rim:SetVertexColor(0.08, 0.04, 0.02, al * 0.78)
+                    Box(rim, V.fx.f, ex, ey, sz + 2.2, sz + 2.2)
+                    local dot = Take(V.fx)
+                    dot:SetTexture(C.TEX_STEP)
+                    dot:SetRotation(0)
+                    local cr, cg, cb
+                    if snuff then
+                        if ph < 0.32 then cr, cg, cb = 0.77, 0.48, 0.29 else cr, cg, cb = 0.72, 0.75, 0.77 end
+                    elseif heat >= 5 then
+                        if ph < 0.45 then cr, cg, cb = 1, 0.94, 0.63 else cr, cg, cb = 1, 0.60, 0.14 end
+                    elseif heat >= 3 then
+                        if ph < 0.42 then cr, cg, cb = 1, 0.88, 0.47 else cr, cg, cb = 1, 0.44, 0.10 end
+                    else
+                        cr, cg, cb = 1, 0.61, 0.22
+                    end
+                    cr, cg, cb = Tone(cr, cg, cb)
+                    dot:SetVertexColor(cr, cg, cb, al)
+                    Box(dot, V.fx.f, ex, ey, sz, sz)
+                end
+            end
+        end
+    end
+end
+
 local function DrawYou(u, me, k, X0, Y0, e0, age, heat)
     local x, y = X0 + me.x * k, Y0 + me.y * k
     local h, port = me.h, me.h and (me.h.kind == "hearth" or me.h.kind == "teleport")
@@ -838,9 +893,9 @@ local function DrawYou(u, me, k, X0, Y0, e0, age, heat)
         arrow:SetRotation(-me.a)
         arrow:SetAlpha(me.s and me.s.k == "g" and 0.6 or 1)
         arrow:Show()
-        if heat > 0 then
-            local r = 12 * (2 + heat * 0.35) * 2.4
-            glow:SetVertexColor(1, 0.59, 0.12, 0.3 + heat * 0.08)
+        if heat >= 3 then
+            local r = 12 * (1.8 + min(3, heat - 2) * 0.25) * 2.1
+            glow:SetVertexColor(1, 0.76, 0.22, 0.24 + min(3, heat - 2) * 0.06)
             Box(glow, V.you, x, y, r, r)
             glow:Show()
         end
@@ -851,43 +906,65 @@ end
 -- Impact: a: seconds since it landed
 ---------------------------------------------------------------------------
 
-local function Slash(x, y, a, s, ang)
-    if a < 0 or a > 0.5 then return end
-    local f = C01(a / 0.1)
+-- Compact, tight, escalating kill slashes (geometry + warm saturated color
+-- scale with streak; never cover half the map) and crimson death fracture.
+local function Slash(x, y, a, s, ang, col, thickMul)
+    if a < 0 or a > 0.42 then return end
+    local f = C01(a / 0.085)
     local mid = -s + s * f
     local t = Take(V.add)
     t:SetTexture(ART .. "slash")
-    Box(t, V.add.f, x + cos(ang) * mid, y + sin(ang) * mid, max(1, 2 * s * f), s * 0.13)
+    Box(t, V.add.f, x + cos(ang) * mid, y + sin(ang) * mid, max(1, 2 * s * f), s * (thickMul or 0.16))
     t:SetRotation(-ang)
-    t:SetVertexColor(1, 0.95, 0.82, 1 - C01((a - 0.12) / 0.38))
+    local cr, cg, cb = Hex(col or "#ffe585")
+    t:SetVertexColor(cr, cg, cb, 1 - C01((a - 0.10) / 0.32))
 end
 
 local function Ring(x, y, a, reach, color, dur)
-    dur = dur or 0.7
+    dur = dur or 0.58
     if a < 0 or a > dur then return end
     local t = Take(V.fx)
     t:SetTexture(ART .. "ring")
-    local r = 8 + reach * (1 - exp(-a * 6))
-    Box(t, V.fx.f, x, y, r * 2.1, r * 2.1)
+    local r = 5 + reach * (1 - exp(-a * 7))
+    Box(t, V.fx.f, x, y, r * 2.05, r * 2.05)
     t:SetRotation(0)
     local cr, cg, cb = Tone(Hex(color))
     t:SetVertexColor(cr, cg, cb, 1 - a / dur)
 end
 
-local function Sparks(x, y, a, n, color, seed, reach)
-    if a < 0 or a > 0.8 then return end
+local function Sparks(x, y, a, n, color, seed, reach, rise)
+    if a < 0 or a > 0.68 then return end
     local cr, cg, cb = Tone(Hex(color))
     for i = 0, n - 1 do
         local q = Rnd(seed + i) * 6.283
         local v = reach * (0.35 + Rnd(seed + i + 9))
-        local r = v * (1 - exp(-a * 6))
-        local l = v * 0.22 * (1 - a / 0.8)
+        local r = v * (1 - exp(-a * 7))
+        local l = v * 0.20 * (1 - a / 0.68)
+        local dy = rise and (-a * 32) or (a * a * 44)
         local t = Take(V.add)
         t:SetTexture(ART .. "spark")
-        local mx, my = x + cos(q) * (r + l / 2), y + sin(q) * (r + l / 2) + a * a * 60
-        Box(t, V.add.f, mx, my, max(2, l * 1.6), 3 + Rnd(i) * 4)
+        local mx, my = x + cos(q) * (r + l / 2), y + sin(q) * (r + l / 2) + dy
+        Box(t, V.add.f, mx, my, max(2, l * 1.5), 2.5 + Rnd(i) * 3.5)
         t:SetRotation(-q)
-        t:SetVertexColor(cr, cg, cb, 1 - a / 0.8)
+        t:SetVertexColor(cr, cg, cb, 1 - a / 0.68)
+    end
+end
+
+local function DeathFracture(x, y, a, reach, seed, big)
+    if a < 0 or a > 0.68 then return end
+    local fade, f = 1 - C01((a - 0.14) / 0.54), Ease(a / 0.13)
+    local rays = big and 7 or 5
+    local cr, cg, cb = Tone(Hex("#d91e14"))
+    for i = 0, rays - 1 do
+        local ang = (i / rays) * 6.283 + (Rnd(seed + i) - 0.5) * 0.45
+        local len = reach * (0.55 + Rnd(seed + i + 13) * 0.45) * f
+        if len > 2 then
+            local t = Take(V.add)
+            t:SetTexture(ART .. "spark")
+            Box(t, V.add.f, x + cos(ang) * (len * 0.5), y + sin(ang) * (len * 0.5), len, (big and 5.2 or 3.8) * fade + 1)
+            t:SetRotation(-ang)
+            t:SetVertexColor(cr, cg, cb, fade * 0.92)
+        end
     end
 end
 
@@ -943,19 +1020,53 @@ D._DrawDing = DrawDing
 
 local function DrawImpact(e0, age, k, X0, Y0)
     local x, y, q = X0 + e0.px * k, Y0 + e0.py * k, floor(e0.t) % 91
-    if e0.kind == "kill" then
-        local s = 250 + e0.run * 18
-        Slash(x, y, age, s, -0.62)
-        Slash(x, y, age - 0.09, s, 0.7)
-        Ring(x, y, age, 150 + e0.run * 22, "#ffd100")
-        Sparks(x, y, age, 18 + e0.run * 5, "#ffcf5a", q, 190)
-    elseif e0.kind == "death" then
-        Ring(x, y, age, 260, "#c01812", 0.9)
-        Ring(x, y, age - 0.12, 180, "#5d0a07", 0.9)
-        Sparks(x, y, age, 20, "#a3150f", q, 170)
+    if e0.kind == "fall" then
+        Ring(x, y, age, 46, "#c7bca3", 0.50)
+        Sparks(x, y, age, 6, "#a89b80", q, 44)
+        return
+    end
+    if e0.kind == "death" then
+        local big = (e0.ended or 0) >= 3 or e0.camped
+        DeathFracture(x, y, age, big and 82 or 60, q, big)
+        Ring(x, y, age, big and 128 or 94, "#c81c14", 0.75)
+        Ring(x, y, age - 0.09, big and 86 or 64, "#590906", 0.70)
+        Sparks(x, y, age, big and 18 or 11, "#b81a12", q, big and 98 or 74)
+        return
+    end
+    local run, mk = e0.run or 1, e0.mk or 1
+    local isGrudge = e0.tag == "grudge" or e0.ft == "grudge" or e0.tag == "avenged"
+    local tier = (run >= 5 or mk >= 4) and 4 or (run >= 3 or mk >= 3) and 3 or (run >= 2 or mk >= 2) and 2 or 1
+    local baseAng = -0.78 + Rnd(q) * 0.65
+    if isGrudge and tier <= 2 then
+        Slash(x, y, age, 54, 1.32, "#ffe099", 0.16)
+        Slash(x, y, age - 0.055, 46, -0.56, "#ffb648", 0.14)
+        Ring(x, y, age, 68, "#ff881a", 0.58)
+        Ring(x, y, age - 0.08, 48, "#d92414", 0.52)
+        Sparks(x, y, age, 14, "#ff9a2e", q, 80, true)
+    elseif tier == 1 then
+        Slash(x, y, age, 38, baseAng, "#f5dfa0", 0.16)
+        Ring(x, y, age, 44, "#e6be58", 0.44)
+        Sparks(x, y, age, 7, "#f0cc6e", q, 56)
+    elseif tier == 2 then
+        Slash(x, y, age, 48, baseAng, "#ffe585", 0.16)
+        Slash(x, y, age - 0.06, 46, baseAng + 1.38, "#ffd147", 0.15)
+        Ring(x, y, age, 60, "#ffd100", 0.52)
+        Sparks(x, y, age, 11, "#ffb833", q, 74)
+    elseif tier == 3 then
+        Slash(x, y, age, 58, baseAng - 0.55, "#ffd875", 0.15)
+        Slash(x, y, age - 0.05, 58, baseAng + 0.55, "#ffb03a", 0.15)
+        Slash(x, y, age - 0.10, 60, baseAng + 1.55, "#ff8f24", 0.16)
+        Ring(x, y, age, 76, "#ff8c1a", 0.58)
+        Ring(x, y, age - 0.08, 54, "#ffd147", 0.50)
+        Sparks(x, y, age, 16, "#ff8e24", q, 92, true)
     else
-        Ring(x, y, age, 90, "#d9d2c2")
-        Sparks(x, y, age, 12, "#b9a583", q, 90)
+        Slash(x, y, age, 70, -0.68, "#ffe280", 0.15)
+        Slash(x, y, age - 0.045, 70, 0.68, "#ff9824", 0.15)
+        Slash(x, y, age - 0.09, 60, 0.00, "#ff6418", 0.13)
+        Slash(x, y, age - 0.09, 60, 1.57, "#ff6418", 0.13)
+        Ring(x, y, age, 96, "#ff5214", 0.66)
+        Ring(x, y, age - 0.07, 70, "#ffd100", 0.58)
+        Sparks(x, y, age, 22, "#ff771c", q, 112, true)
     end
 end
 
@@ -1013,14 +1124,26 @@ function D.Frame(u, cam)
     local t = me.t
     local e0 = EventsTo(S, u)
     local age = e0 and u - e0.u or 99
-    local push = (e0 and age < 1.6 and fx) and 1 + 0.05 * Ease(age / 1.6) * Ease((1.6 - age) * 3) or 1
+    local push = 1
+    if e0 and age < 1.6 and fx then
+        if e0.kind == "kill" then
+            local amp = e0.beat == "streak" and 0.11 or (e0.tier == 1 and 0.055 or 0.08)
+            local snap = age < 0.07 and Ease(age / 0.07) or exp(-(age - 0.07) * 2.5)
+            push = 1 + amp * snap
+        elseif e0.kind == "death" then
+            local amp = e0.beat == "streakEnd" and 0.07 or 0.045
+            local dip = age < 0.11 and Ease(age / 0.11) or exp(-(age - 0.11) * 2.0)
+            push = 1 - amp * dip
+        end
+    end
     local k = W / cam.w * push
     local X0, Y0 = W / 2 - cam.x * k, V.SH / 2 - cam.y * k
     local sx, sy = 0, 0
     if fx and e0 then
         local run = e0.run or 0
-        sx, sy = Shake(age, e0.kind == "kill" and 13 + min(5, run) * 2.5 or e0.kind == "death" and 24 or 9,
-            e0.kind == "death" and 22 or 36)
+        local mag = e0.kind == "kill" and (e0.beat == "streak" and 13 + min(4, run) * 1.6 or (e0.tier == 1 and 7 or 10))
+            or e0.kind == "death" and (e0.beat == "streakEnd" and 25 or 17) or 4
+        sx, sy = Shake(age, mag, e0.kind == "death" and 19 or 38)
     end
     V.world:ClearAllPoints()
     V.world:SetPoint("TOPLEFT", V.stage, "TOPLEFT", sx, -sy)
@@ -1051,13 +1174,26 @@ function D.Frame(u, cam)
         if (e.kind == "run" or e.kind == "bg") and u < e.u1 then inside = true end
     end
     if inside then V.arrow:Hide() V.ride:Hide() V.wings:Hide() V.glow:Hide()
-    else DrawYou(u, me, k, X0, Y0, e0, age, heat) end
-    if fx and e0 and age < 1.2 then DrawImpact(e0, age, k, X0, Y0) end
+    else
+        if fx then DrawTrailEmbers(S, u, me, k, X0, Y0, e0, age, heat) end
+        DrawYou(u, me, k, X0, Y0, e0, age, heat)
+    end
+    if fx and e0 and age < 1.05 then DrawImpact(e0, age, k, X0, Y0) end
     if not inside then DrawDing(S, u, me, k, X0, Y0, fx) end
     Done(V.fx) Done(V.add)
+    local creepVig = 0
+    if fx then
+        for _, cr in ipairs(S.creeps or {}) do
+            if u >= cr.u0 and u < cr.u1 then
+                local prog = C01((u - cr.u0) / max(0.01, cr.u1 - cr.u0))
+                creepVig = Ease(prog) * (cr.highStakes and 0.34 or 0.20)
+                break
+            end
+        end
+    end
     local o = V.out or {}
     V.out = o
-    o.me, o.e0, o.age, o.map, o.drain, o.heat, o.k, o.X0, o.Y0, o.fx = me, e0, age, m, drain, heat, k, X0, Y0, fx
+    o.me, o.e0, o.age, o.map, o.drain, o.heat, o.k, o.X0, o.Y0, o.fx, o.creepVig = me, e0, age, m, drain, heat, k, X0, Y0, fx, creepVig
     return o
 end
 
