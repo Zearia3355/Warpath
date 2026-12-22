@@ -1187,8 +1187,8 @@ function I.Draw(e, v, dx, dy, SH, fx)
     end
     -- another lap: its number, big, as you go round again
     for _, s in ipairs(p.seg) do
-        if s.again and v >= s.a and v < s.z + 0.5 then
-            Say(o, "RUN " .. s.again, W / 2, 150, 48, GOLD, 1 - Ease((v - s.z - 0.2) / 0.3), Crit(v - s.a, fx))
+        if s.again and v >= s.a and v < s.z then
+            Say(o, "RUN " .. s.again, W / 2, 150, 48, GOLD, 1 - Ease((v - s.z + 0.25) / 0.25), Crit(v - s.a, fx))
         end
     end
     local ea = v - p.done - 0.7
