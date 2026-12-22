@@ -458,6 +458,7 @@ function H.day(deeds, c)
     for k, v in pairs({ start = 100, stop = 200, kl = {}, dl = {}, kills = 0, deaths = 0 }) do if c[k] == nil then c[k] = v end end
     c.deeds = deeds
     local p = ns.Chronicler.Write(c, "Lethality", "Alliance")
+    H.one = p.done and p.done.one
     return table.concat(p.title, " / ") .. "; " .. p.date.tag .. "; " .. tostring(p.quiet)
 end
 function H.run(n, raid) return { k = "run", n = n, raid = raid, t = 110 } end
@@ -466,6 +467,10 @@ function H.run(n, raid) return { k = "run", n = n, raid = raid, t = 110 } end
         self.assertEqual(day(""), "A Patrol; a patrol; true", "nothing done: still a quiet ride")
         self.assertEqual(day("H.run('Scholomance'), H.run('The Barrow Deeps', true)"), "The Barrow Deeps / and Scholomance; a raid; false")
         self.assertEqual(day("H.run('A'), H.run('B'), H.run('C'), H.run('A')"), "A / and two more; dungeon runs; false")
+        day("H.run('The Temple of Atal\\'Hakkar'), H.run('Blackrock Depths')")
+        self.assertEqual(self.lua("H.one"), "The Temple of Atal'Hakkar", "on one line, never past the lists' width")
+        day("H.run('Blackrock Depths'), H.run('Lower Blackrock Spire')")
+        self.assertEqual(self.lua("H.one"), "Blackrock Depths and one more")
         self.assertEqual(day("{ k = 'lvl', n = 'Level 37', t = 110 }"), "The Road / to Level 37; a level gained; false")
         self.assertEqual(day("", "{ pve = { quests = 6 } }"), "Six Quests; questing; false")
         self.assertEqual(day("", "{ pve = { mobs = 90, gold = 500 } }"), "A Patrol; a patrol; true")

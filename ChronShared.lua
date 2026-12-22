@@ -159,6 +159,7 @@ function SH.Build(camp, L, R)
     S.emblem = Book.Emblem(S.L, "horn")
 
     S.title = BG.Head(S.R, G.RCX, G.head)
+    S.title.room = G.map[3] - G.map[1]
     S.mapF = CreateFrame("Frame", nil, S.R)
     S.mapF:SetAllPoints(S.R)
     S.place = Str(S.mapF, "friz", 13, { 62, 25, 4 }, "OVERLAY")

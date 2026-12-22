@@ -772,6 +772,11 @@ function BG.Head(parent, cx, y, crest, gilt, drop)
     return h
 end
 function Head:Set(title, kick, side)
+    if self.room then      -- a long title shrinks to its page (3.10.6), as a campaign's does
+        self.title.px = 25
+        local w = self.title:Set(title, self.cx, self.ty, "m") or 0
+        if w > self.room then self.title.px = math.floor(25 * self.room / w) end
+    end
     local w = self.gilt and self.title:Set(title, self.cx, self.ty, nil, nil)
         or self.title:Set(title, self.cx, self.ty, "m")
     for _, l in ipairs(self.kick.letters) do l:Hide() end

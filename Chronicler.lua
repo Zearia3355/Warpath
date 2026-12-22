@@ -474,7 +474,8 @@ end
 -- dungeons, its battlegrounds, a level, its quests. nil when it held none of
 -- them, or had enough fights (3 or more) to be named for those. A campaign
 -- with a Done is never "quiet": the book shows it, titled by what was done.
---   title = one or two lines; tag = "a raid"; tally = "1 raid, 2 dungeon runs"
+--   title = one or two lines; one = the title on one line, short enough for
+--   the Favorites and Shared lists; tag = "a raid"; tally = "1 raid, 2 dungeon runs"
 function Chronicler.Done(c)
     if (c.kills or 0) + (c.deaths or 0) > 2 then return nil end
     local Page = ns.ChronCampaigns
@@ -525,7 +526,11 @@ function Chronicler.Done(c)
     Bit(#bgs, "battleground", "battlegrounds")
     if #bits == 0 and lvl then bits[1] = lvl.n:lower() end
     if #bits == 0 then Bit(quests, "quest", "quests") end
-    return { title = title, tag = tag, tally = table.concat(bits, ", "), quests = quests, named = #names > 0 or lvl ~= nil }
+    -- no longer than "The Eastern Plaguelands Skirmish", the lists' longest
+    local one, MAX = table.concat(title, " "), 34
+    if #one > MAX and #names > 1 then one = title[1] .. " and " .. Word(#names - 1) .. " more" end
+    if #one > MAX then one = title[1] end
+    return { title = title, one = one, tag = tag, tally = table.concat(bits, ", "), quests = quests, named = #names > 0 or lvl ~= nil }
 end
 
 -- What else the night held (3.9.0, Deeds.lua): dungeon runs, a match,

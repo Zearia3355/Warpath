@@ -286,7 +286,7 @@ function Campaign.Summary(c)
     -- 3.10.6: little or no PvP but a dungeon, a match, a level or quests: named for that
     s.done = ns.Chronicler and ns.Chronicler.Done(c) or nil
     if s.done then
-        s.title = table.concat(s.done.title, " ")
+        s.title = s.done.one
         s.tally = fights == 0 and s.done.tally or (s.tally .. ", " .. s.done.tally)
     end
     s.headline = s.title .. DASH .. s.tally
