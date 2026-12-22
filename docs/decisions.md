@@ -287,3 +287,4 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-22 | That, details: its heading becomes one line on the table's edge with the totals at its right end, on all four kinds of page in Friends & Foes, so a friend's table shows five rows, not three; the button "Hide" is "Hide kills" | Claude's call |
 | 2026-12-22 | The zone maps' battle haze is too loud ("Can we make the zone-level battle haze less loud?") | Joe |
 | 2026-12-22 | How: the darkest patch goes from 0.42 to 0.22 and the faintest from 0.16 to 0.14, so busy zones calm down and light fighting still shows. On continents and the world map the haze is drawn bigger, one patch a 14 px square: only Stranglethorn really stood out, though 12 Eastern Kingdoms zones and 13 in Kalimdor had some | Claude's call |
+| 2026-12-22 | Friends & Foes approved in game: the medallion switch, the friends list and the taller table (test22: "Approved") | Joe |
