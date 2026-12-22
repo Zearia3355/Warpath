@@ -17,6 +17,10 @@ ns.DungeonLore = DL
 -- Known boss name spelling variants sent by WoW Forever ENCOUNTER_END.
 local BOSS_ALIAS = {
     ["ras frostwhisperer"] = "ras frostwhisper",
+    -- from Joe's own kills (Nov 2026): the lists' names, as the client says them
+    ["geilhast"] = "gelihast",                 -- Blackfathom Deeps
+    ["the butcher"] = "the baron",             -- Ruins of Lordaeron
+    ["ravasaur hunters"] = "izha'rel and tor'rel", -- Shaper's Terrace
 }
 
 -- Normalize and match boss names when ENCOUNTER_END sends a shortened title
@@ -239,11 +243,29 @@ for name, e in pairs(DL.BYNAME) do e.name = name end
 
 -- A dungeon's lore by ID, or by its name for one of Forever's own not yet
 -- seen under an ID (then kept under that ID).
+-- (the client says "The Shaper's Terrace", the list "Shaper's Terrace")
 function DL.Adopt(id, name)
     if id and DL.BY[id] then return DL.BY[id] end
-    local e = name and DL.BYNAME[name]
+    local e = name and (DL.BYNAME[name] or DL.BYNAME[name:gsub("^The ", "")])
     if e and id then DL.BY[id] = e end
     return e
+end
+
+-- Names by instance ID, for the ones the contents list doesn't hold: a shared
+-- record (DgShare.lua) carries only the ID. IDs from Joe's own runs and the
+-- raid mods; Krol'dok, Hall of Thanes and the Drowned City aren't known yet.
+local NAMES = {
+    [2974] = "Blackmaw Hold", [2994] = "Alcaz Prison", [2998] = "Excavation Site: Wetlands",
+    [2999] = "Ruins of Lordaeron", [3001] = "The Shaper's Terrace",
+    [2981] = "Hyjal Summit", [3052] = "The Barrow Deeps", [249] = "Onyxia's Lair", [409] = "Molten Core",
+    [469] = "Blackwing Lair", [309] = "Zul'Gurub", [509] = "Ruins of Ahn'Qiraj", [531] = "Ahn'Qiraj Temple",
+    [533] = "Naxxramas",
+}
+function DL.NameOf(id)
+    if DL.BY[id] then return DL.BY[id].name end
+    if NAMES[id] then return NAMES[id] end
+    local ok, name = pcall(function() return GetRealZoneText(id) end)
+    return ok and type(name) == "string" and name ~= "" and name or nil
 end
 
 -- Bosses the Forever journal lists that are often rares or side fights: shown

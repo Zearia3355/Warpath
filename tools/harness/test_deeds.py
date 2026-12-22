@@ -489,6 +489,120 @@ class Deeds(unittest.TestCase):
         self.assertEqual(self.db("deeds[1].kind"), "run")
         self.assertEqual(self.db("deeds[1].bosses"), 1)
 
+    # --- the Dec 2026 stress test: runs that used to be lost, split or merged ---
+
+    def runs(self, id=289):
+        """The log of a dungeon as (bosses, kills, party) rows."""
+        return self.w.eval("""(function() local o = {}
+            for _, l in ipairs((ns.Deeds.Rec().dg[%d] or {}).log or {}) do
+                local p = {} for _, m in ipairs(l.party or {}) do p[#p + 1] = m.name end
+                o[#o + 1] = table.concat(l.bosses, "+") .. "|" .. l.kills .. "|" .. table.concat(p, ",") .. "|" .. #(l.drops or {})
+            end return table.concat(o, "; ") end)()""" % id)
+
+    def test_an_error_in_filing_holds_the_run_and_files_it_at_the_next_login(self):
+        self.enter()
+        self.ev("PARTY_KILL", "secret", "secret")
+        self.w.advance(600)
+        self.boss("Darkmaster Gandling")
+        self.w.run("H_note = ns.Deeds.Rec().notes setmetatable(H_note, { __newindex = function() error('boom') end })")
+        self.leave()
+        self.assertIsNone(self.rec("dg[289]"), "nothing half written")
+        self.assertEqual(self.w.eval("#ns.db.runsHeld"), 1)
+        self.w.run("ns.Deeds.Rec().notes = {}")
+        self.ev("PLAYER_ENTERING_WORLD", False, True)
+        self.assertEqual(self.runs(), "Darkmaster Gandling|1||0")
+        self.assertEqual(self.rec("dg[289].runs"), 1)
+        self.assertIsNone(self.db("runsHeld"))
+        self.assertEqual(self.db("deeds[1].kind"), "run")
+
+    def test_released_on_the_end_boss_the_run_waits_for_you(self):
+        self.w.run("H_dead = false UnitIsDeadOrGhost = function() return H_dead end")
+        self.enter()
+        self.w.advance(600)
+        self.ev("PLAYER_DEAD")
+        self.w.run("H_dead = true")
+        self.boss("Darkmaster Gandling")
+        self.leave()
+        self.w.advance(120)
+        self.assertIsNotNone(self.db("run"), "still that run on the way back")
+        self.enter()
+        self.w.run("H_dead = false")
+        self.ev("PLAYER_ALIVE")
+        self.H.money = 5100
+        self.ev("PLAYER_MONEY")
+        self.leave()
+        self.assertIsNone(self.db("run"))
+        self.assertEqual(self.rec("dg[289].runs"), 1)
+        self.assertEqual(self.rec("dg[289].gold"), 5000)
+
+    def test_companions_are_the_party_at_the_boss_not_the_next_group(self):
+        self.H.party["party1"] = "Alice"
+        self.enter()
+        self.w.advance(600)
+        self.boss("Rattlegore")
+        self.leave()
+        self.H.party["party1"] = "Newguy"
+        self.w.advance(RESUME + 60)
+        self.assertEqual(self.rec("mates.Alice.n"), 1)
+        self.assertIsNone(self.rec("mates.Newguy"))
+
+    def test_a_dead_boss_standing_again_starts_a_new_run(self):
+        # someone else reset the dungeon: no message reaches you
+        self.H.party["party1"] = "Alice"
+        self.enter()
+        for _ in range(3):
+            self.ev("PARTY_KILL", "secret", "secret")
+        self.w.advance(300)
+        self.boss("Rattlegore")
+        self.leave()
+        self.w.advance(300)
+        self.enter()
+        back = self.db("run.back")
+        self.ev("PARTY_KILL", "secret", "secret")
+        self.w.advance(200)
+        self.boss("Marduk Blackpool")     # another boss first
+        self.w.advance(200)
+        self.ev("ENCOUNTER_START", 1, "Rattlegore", 1, 5)
+        self.assertEqual(self.runs(), "Rattlegore|3|Alice|0", "the first run, as it stood at the door")
+        self.boss("Rattlegore")
+        self.gone()
+        self.assertEqual(self.runs(), "Rattlegore|3|Alice|0; Marduk Blackpool+Rattlegore|1|Alice|0")
+        self.assertEqual(self.rec("dg[289].runs"), 2)
+        self.assertEqual(self.rec("dg[289].kills"), 4)
+        self.assertEqual(self.rec("mates.Alice.n"), 2)
+        kinds = self.w.eval("(function() local o = {} for _, d in ipairs(ns.db.deeds) do o[#o + 1] = d.k end return table.concat(o, ' ') end)()")
+        self.assertEqual(kinds, "run boss run boss boss")
+        self.assertEqual(self.db("deeds[3].t"), back)
+
+    def test_a_boss_pulled_twice_without_leaving_is_one_run(self):
+        self.enter()
+        self.w.advance(300)
+        self.boss("Rattlegore")
+        self.boss("Rattlegore")
+        self.leave()
+        self.w.advance(60)
+        self.enter()                      # back in, on to a boss still standing
+        self.boss("Darkmaster Gandling")
+        self.leave()
+        self.assertEqual(self.rec("dg[289].runs"), 1)
+
+    def test_a_hidden_place_changes_nothing(self):
+        self.enter()
+        self.w.advance(600)
+        self.w.run("""H_sec = {} issecretvalue = function(v) return v == H_sec end
+            H_gii = GetInstanceInfo GetInstanceInfo = function() return "x", H_sec, 1, "Normal", 5, 0, false, 289 end""")
+        self.ev("ZONE_CHANGED_NEW_AREA")
+        self.assertIsNone(self.db("run.out"))
+        self.w.run("GetInstanceInfo = H_gii")
+        self.leave()
+        self.assertIsNotNone(self.db("run.out"))
+
+    def test_shapers_terrace_is_known_by_the_name_the_client_uses(self):
+        L = "ns.DungeonLore."
+        self.assertIsNotNone(self.w.eval(L + "Adopt(3001, \"The Shaper's Terrace\")"))
+        self.assertFalse(self.w.eval(L + "IsEnd(3001, \"The Shaper's Terrace\", 'Cinder') or false"))
+        self.assertTrue(self.w.eval(L + "IsEnd(3001, \"The Shaper's Terrace\", 'Nanaya')"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

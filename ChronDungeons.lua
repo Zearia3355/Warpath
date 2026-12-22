@@ -198,9 +198,11 @@ local function Gather()
     for key, r in pairs(chars) do
         if type(r) == "table" and (not mine or key == me) then
             for id, d in pairs(r.dg or {}) do
+                -- a shared record has no names, only IDs
+                local name = d.name or (ns.DungeonLore and ns.DungeonLore.NameOf(id))
                 local o = out.dg[id]
                 if not o then
-                    o = { id = id, name = d.name, runs = 0, secs = 0, bosses = {}, log = {}, kills = 0, deaths = 0, gold = 0,
+                    o = { id = id, name = name, runs = 0, secs = 0, bosses = {}, log = {}, kills = 0, deaths = 0, gold = 0,
                         wipes = 0, bwipes = {}, bfast = {}, feats = {}, rolls = { n = 0, won = 0, sum = 0 } }
                     out.dg[id] = o
                 end
@@ -213,7 +215,7 @@ local function Gather()
                 if d.clk then o.cn, o.csecs = (o.cn or 0) + (d.clk.n or 0), (o.csecs or 0) + (d.clk.secs or 0) end
                 for _, run in ipairs(d.log or {}) do o.log[#o.log + 1] = run end
                 -- a dungeon Forever added: its lore by name (Dalaran is known by ID)
-                if ns.DungeonLore and ns.DungeonLore.Adopt(id, d.name) and not o.art then
+                if ns.DungeonLore and ns.DungeonLore.Adopt(id, name) and not o.art then
                     o.art = ns.DungeonLore.BY[id].forever and "forever" or nil
                 end
                 local early = (not d.log or #d.log == 0) and (d.runs or 0) == 1 and d.best and Early(id, d, { key = key, class = r.class, mates = r.mates, rolls = r.rolls, loot = r.loot })

@@ -9,8 +9,9 @@
 -- How it travels (everything through ns.Wire, as bulk):
 --   Guild (needs "Share with my guild", cfg.share): once a session after
 --   login and after each dungeon run, on GUILD:
---       1|U|new|i|n|piece      new = 1 on the session's first: a few of the
---                              guildmates who hear it whisper theirs back
+--       1|U|new|i|n|piece      new = 1 on the session's first, and after a run
+--                              half an hour later: a few of the guildmates who
+--                              hear it whisper theirs back
 --       (a reply is the same message, whispered, new = 0)
 --   Allies: in the allies' envelope, whispered on each greeting and after
 --   each run to allies online:
@@ -25,6 +26,8 @@ local DS = {
     REPLY_POOL = 6,             -- about this many guildmates online answer a new hello
     REPLY_MIN = 3, REPLY_MAX = 15,
     LOGIN_DELAY = 40,           -- the first send waits this long after login
+    ASK_GAP = 30 * 60,          -- after a run, guildmates are asked for theirs again (played seconds)
+    MAX = 7800,                 -- the longest record sent: every version refuses one over 8000
     KEEP = 300,                 -- records kept per circle (the oldest go)
     NAME_MAX = 40,
 }
@@ -59,6 +62,7 @@ function DS.Pack(r)
     local ids = {}
     for id in pairs(r.dg or {}) do if type(id) == "number" then ids[#ids + 1] = id end end
     table.sort(ids)
+    local base, size = #out, 0
     for _, id in ipairs(ids) do
         local d = r.dg[id]
         local bl = {}
@@ -66,6 +70,17 @@ function DS.Pack(r)
         table.sort(bl)
         out[#out + 1] = ("%d:%d:%d:%d:%d:%d:%d:%d:%s"):format(id, d.runs or 0, d.secs or 0, d.best or 0,
             d.kills or 0, d.deaths or 0, d.first or 0, d.last or 0, concat(bl, ","))
+    end
+    -- too long (every dungeon and a few raids): the ones run longest ago go
+    -- without their boss names, rather than the whole record being refused
+    for _, s in ipairs(out) do size = size + #s + 1 end
+    local old = {}
+    for i, id in ipairs(ids) do old[i] = { at = base + i, last = r.dg[id].last or 0 } end
+    table.sort(old, function(a, b) if a.last ~= b.last then return a.last < b.last end return a.at < b.at end)
+    for _, e in ipairs(old) do
+        if size <= DS.MAX then break end
+        local short = out[e.at]:match("^" .. ("%d+:"):rep(8))
+        size, out[e.at] = size - #out[e.at] + #short, short
     end
     return concat(out, ";")
 end
@@ -112,6 +127,7 @@ end
 local function File(circle, sender, raw)
     local r = DS.Unpack(raw)
     if not r then stats.bad = stats.bad + 1 return end
+    if not next(r.dg) then return end -- a hello from someone with no runs yet
     r.got = time()
     if circle == "guild" then r.guild = GetGuildInfo and GetGuildInfo("player") or nil end
     local s = Store(circle)
@@ -143,19 +159,22 @@ end
 -- Sending
 ---------------------------------------------------------------------------
 
-local function Mine()
+-- hello: a record with no runs in it still goes out, or a player new to
+-- dungeons never asks for anyone else's.
+local function Mine(hello)
     local r = gdb and type(gdb.dgChars) == "table" and gdb.dgChars[Me()]
-    if type(r) ~= "table" or not next(r.dg or {}) then return nil end
+    if type(r) ~= "table" or not next(r.dg or {}) then return hello and DS.Pack(type(r) == "table" and r or {}) or nil end
     return DS.Pack(r)
 end
 
 local function Guild(new, to)
     if not (cfg and cfg.share) or not IsInGuild() or S.inInstance then return end
-    local raw = Mine()
+    local raw = Mine(new)
     local list = raw and Ex() and Ex().Pieces(("%s|U|%d|"):format(C.PROTO, new and 1 or 0), raw)
     if not list then return end
     for _, m in ipairs(list) do Wire().Send(m, to and "WHISPER" or "GUILD", to, Wire().BULK, nil, "U") end
     stats.sent = stats.sent + 1
+    return true
 end
 
 local toldAlly = {} -- name key -> true: sent this session
@@ -172,13 +191,22 @@ function DS.ToAlly(p, name, again)
     stats.sent = stats.sent + 1
 end
 
-local hello
+local asked, waiting
 -- After login (once) and after each run: guild, then allies online.
 function DS.Announce(after)
     if after then C_Timer.After(after, function() DS.Announce() end) return end
-    if S.inInstance then return end
-    Guild(not hello)
-    hello = true
+    if S.inInstance then
+        -- logged in inside, or straight into the next run: once you're out
+        if not waiting then
+            waiting = true
+            C_Timer.After(60, function() waiting = nil DS.Announce() end)
+        end
+        return
+    end
+    -- the first of the session asks for theirs; so does one after a run, for
+    -- what they sent while you couldn't hear it
+    local ask = not asked or GetTime() - asked >= DS.ASK_GAP
+    if Guild(ask) and ask then asked = GetTime() end
     local A = ns.Allies
     if A and A.On and A.On() then
         for _, p in ipairs(A.List()) do
@@ -196,6 +224,17 @@ end
 ---------------------------------------------------------------------------
 
 local replied = {}
+-- Guildmates online known to run Warpath (Mugs.lua keeps who said hello),
+-- at least one. Counting everyone online left a guild with a few Warpath
+-- players among many mostly unanswered.
+local function Peers()
+    local n = 0
+    for k in pairs(gdb and type(gdb.mugPeers) == "table" and gdb.mugPeers or {}) do
+        if ns.Roster.online[k] then n = n + 1 end
+    end
+    return math.max(n, 1)
+end
+DS.Peers = Peers
 -- Share.lua hands every 1|U| here (guild roster checked, not your own).
 function DS.OnMessage(text, sender, channel)
     if #sender > DS.NAME_MAX then stats.bad = stats.bad + 1 return end
@@ -204,12 +243,10 @@ function DS.OnMessage(text, sender, channel)
     local raw = Ex() and Ex().Collect("U" .. sender, i, n, piece)
     if not raw then return end
     File("guild", sender, raw)
-    -- a guildmate's first of the session: a few of us answer with ours
-    if new == "1" and channel == "GUILD" and not replied[sender] then
-        replied[sender] = true
-        local online = 0
-        for _, on in pairs(ns.Roster.online or {}) do if on then online = online + 1 end end
-        if math.random() * math.max(online, 1) < DS.REPLY_POOL then
+    -- a guildmate asks: a few of us answer with ours
+    if new == "1" and channel == "GUILD" and not (replied[sender] and GetTime() - replied[sender] < DS.ASK_GAP - 60) then
+        replied[sender] = GetTime()
+        if math.random() * Peers() < DS.REPLY_POOL then
             stats.replies = stats.replies + 1
             C_Timer.After(DS.REPLY_MIN + math.random() * (DS.REPLY_MAX - DS.REPLY_MIN), function() Guild(false, sender) end)
         end

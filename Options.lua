@@ -237,13 +237,20 @@ local NEW_IN = {
     "Grudge-in-sight avoids overlapping Who Rolled What.",
     "Replays hide low-quality Greed rolls while keeping Need and Rare+.",
   } },
-  { "3.10.5", title = "Mug fixes", {
+  { "3.10.5", title = "Mug and dungeon fixes", {
+    "## Mugs",
     "Every mug raised to you now counts, even one you were too busy to see.",
     "You both raise a mug for the same moment: it counts once.",
     "Mugs no longer get stuck after a fight, a cutscene or Alt-Z.",
     "No mug flies in while you're fighting.",
     "Mugs still arrive from a groupmate after the group breaks up.",
     "Offers you should have seen: level-ups, reunions, late resurrects.",
+    "## Dungeon runs",
+    "A run is never lost if something goes wrong while saving it.",
+    "Runs back to back are counted apart when someone else resets.",
+    "Die on the last boss and run back: the loot stays with the run.",
+    "Companions are who you ran with, not your next group.",
+    "Guildmates' dungeon records reach you more often.",
   } },
 }
 

@@ -20,14 +20,23 @@ Joe, 2026-11-24: find the cause before designing a fix.
 - **Next:** a guildmate sends `/warpath share test` while Joe is inside, then Joe reads `/warpath share status`.
 - The war log already catches up on leaving, so what's missed is live kills only.
 
-### Mug fixes (3.10.5)
+### Mug and dungeon run fixes (3.10.5)
 In a test build. Not released.
+
+### Dungeon runs before raids: Joe decides
+- Restore Lethality's lost Scholomance of 2026-12-17 (about 8:50 to 9:37 pm, 9 bosses, Gandling down) from Forever Dungeon Journal's log. Saved-data edit, game closed.
+- Write a run down as it happens and finish it on the way out, so a partial run shows at once.
+- Raids get their own record (one night per raid, full roster, progress by encounter ID) instead of a dungeon entry.
+- Keep each run's pulls (boss, when, how long, kill or wipe) on its log row: `CloseRun` drops `run.pullLog`, and dungeon replays would show wipes. About 200 bytes a run as one string; older versions ignore the key. Your own deaths are already kept for good (`Life.Run(i).died`); a groupmate's never were.
+- Fastest should need more than the end boss, so a late join or a long disconnect can't set it.
 
 ## To check in game
 
 When they come up in normal play; none blocks a release.
 
 **3.10.5**
+- Two partial runs of the same dungeon back to back, someone else resetting: two rows in the run log.
+- Die on the last boss, release, run back and loot: one run, with the loot.
 - You and a friend both raise a mug after a run: theirs shows and counts once.
 - Alt-Z, or a cutscene, while a mug is flying in: it carries on when the interface is back, and later mugs still arrive.
 

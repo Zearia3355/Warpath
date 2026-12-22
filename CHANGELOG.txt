@@ -25,8 +25,32 @@ Mug fixes
   tooltip's "This campaign" starts again with each campaign.
 - Mugs do far less work in a 40-player raid.
 
+Dungeon run fixes
+- If anything goes wrong while a finished run is being saved, the run
+  is kept and saved at your next login. It used to be lost.
+- Two partial runs back to back, with someone else resetting the
+  dungeon, are now two runs. They used to merge into one.
+- If you die on the last boss, release and run back, the loot and coin
+  you pick up belong to that run.
+- The companions of a run are the party at its last boss, not whoever
+  you're grouped with when the run closes.
+- The Shaper's Terrace is recognised, so its run no longer ends, or
+  counts as cleared, at the first boss.
+- Three bosses the game names differently from the dungeon's list now
+  count (Blackfathom Deeps, Ruins of Lordaeron, Shaper's Terrace).
+
+Guildmates' dungeon records
+- A character with no runs yet now asks guildmates for theirs.
+- In a big guild with a few Warpath players, someone nearly always
+  answers. Before, most asks went unanswered.
+- Someone who has run nearly every dungeon and several raids no longer
+  has their whole record refused for being too long.
+- Records are asked for again after a run, not only at login.
+- Dungeons and raids you've never entered show their name, not "?".
+
 Your saved data: everything is kept; nothing is changed or removed.
-Guildmates and allies on 3.10.2 and later keep working with you.
+Guildmates and allies on 3.10.2 and later keep working with you. The
+record-sharing fixes work best once your guildmates update too.
 
 =====================================================================
 3.10.4

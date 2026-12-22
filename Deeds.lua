@@ -147,6 +147,13 @@ local function NonLootOpen()
     return false
 end
 
+local function Copy(v)
+    if type(v) ~= "table" then return v end
+    local t = {}
+    for k, x in pairs(v) do t[k] = Copy(x) end
+    return t
+end
+
 local function Get(fn, ...)
     if type(fn) ~= "function" then return nil end
     local ok, v = pcall(fn, ...)
@@ -293,7 +300,8 @@ end
 
 local function Instance()
     local ok, name, kind, diff, diffName, _, _, _, id = pcall(GetInstanceInfo)
-    if not ok or Secret(kind) or Secret(id) then return nil end
+    if not ok then return nil end
+    if Secret(kind) or Secret(id) then return nil, true end   -- hidden: no telling where you are
     if kind == "party" or kind == "raid" then
         return { kind = kind, id = id, name = Str(name) or "?", diff = Str(diffName) }
     end
@@ -331,13 +339,8 @@ local function Clocked(r)
     return math.max(0, stop - r.go)
 end
 
-local function CloseRun()
-    local r = run
-    if not r then return end
-    run, db.run = nil, nil
-    -- out of the door: when you left; logged out inside: the last time seen there
-    r.stop = r.out or (r.away and (r.seen or r.t)) or time()
-    r.away, r.seen = nil, nil
+-- Write a finished run into the record. Returns true once it's all in.
+local function WriteRun(r)
     local inside = math.max(0, r.stop - r.t - (r.outSecs or 0))
     local len = Clocked(r)
     local bosses = #(r.bosses or {})
@@ -351,7 +354,7 @@ local function CloseRun()
         d = { name = r.name, runs = 0, kills = 0, deaths = 0, bosses = {}, first = r.t }
         R.dg[r.id] = d
     end
-    d.name, d.last = r.name, r.t
+    d.name, d.last = r.name, math.max(d.last or 0, r.t)
     d.first = d.first or r.t
     d.bosses = d.bosses or {}
     local rk, rd = r.kills or 0, r.deaths or 0
@@ -379,8 +382,11 @@ local function CloseRun()
         for _, b in ipairs(r.bosses or {}) do names[#names + 1] = b.name end
         d.log = d.log or {}
         -- the dungeon's own feats (DungeonLore.lua): what this run earned
-        local feats = ns.DungeonLore and ns.DungeonLore.Earned(r.id, { t = r.t, len = len, bosses = r.bosses,
-            deaths = rd, wipes = r.wipes or 0 }, d) or {}
+        local okF, feats = pcall(function()
+            return ns.DungeonLore and ns.DungeonLore.Earned(r.id, { t = r.t, len = len, bosses = r.bosses,
+                deaths = rd, wipes = r.wipes or 0 }, d)
+        end)
+        feats = okF and feats or {}
         d.feats = d.feats or {}
         for _, k in ipairs(feats) do
             local e = d.feats[k] or { n = 0, first = r.t }
@@ -394,10 +400,10 @@ local function CloseRun()
             feats = #feats > 0 and feats or nil }
         while #d.log > RUNS_KEEP do table.remove(d.log, 1) end
         if r.clear and len > 0 and (d.bestOld or not d.best or len < d.best) then d.best, d.bestAt, d.bestOld = len, r.t, nil end
-        Add("runs", 1, r.z)
-        -- companions: only a run that killed a boss counts
+        -- companions: the party at the last boss (a run can close half an hour
+        -- after you left, in another group by then)
         if bosses > 0 then
-            for _, m in ipairs(Mates()) do
+            for _, m in ipairs(r.party or {}) do
                 local e = R.mates[m.name] or { n = 0 }
                 e.n, e.class, e.guild, e.last = e.n + 1, m.class or e.class, m.guild or e.guild, r.t
                 R.mates[m.name] = e
@@ -410,6 +416,24 @@ local function CloseRun()
         if not N.long or len > N.long.len then N.long = note end
         if rd > 0 and (not N.hard or rd > (N.hard.deaths or 0)) then N.hard = note end
     end
+    return true
+end
+
+-- File a finished run. Anything that goes wrong puts the record back as it
+-- was and keeps the run in db.runsHeld, to be tried again at the next login:
+-- a run is never dropped (an error here lost Joe's Dec 17 Scholomance).
+local HELD_KEEP = 20
+local function FileRun(r)
+    local R = Rec()
+    local dg, mates, notes
+    if R then dg, mates, notes = Copy(R.dg[r.id]), Copy(R.mates), Copy(R.notes) end
+    local ok, done = pcall(WriteRun, r)
+    if not (ok and done) then
+        if R then R.dg[r.id], R.mates, R.notes = dg, mates, notes end
+        if not ok and ns.Debug then ns.Debug("Deeds run held: " .. tostring(done)) end
+        return false
+    end
+    if r.kind == "run" then Add("runs", 1, r.z) end
     -- guildmates and allies hear of it once you're out (DgShare.lua)
     if r.kind == "run" and ns.DgShare then ns.DgShare.Announce(5) end
     if ns.Mugs and ns.Mugs.ScanSoon then ns.Mugs.ScanSoon() end
@@ -421,15 +445,45 @@ local function CloseRun()
         if d2.t < r.t then break end
     end
     if deed then
-        deed.stop, deed.kind, deed.kills, deed.deaths = r.stop, r.kind, rk, rd
+        local bosses = #(r.bosses or {})
+        deed.stop, deed.kind, deed.kills, deed.deaths = r.stop, r.kind, r.kills or 0, r.deaths or 0
         deed.bosses = bosses
         deed.last = bosses > 0 and r.bosses[bosses].name or nil
     end
+    return true
 end
 
--- Out of the door and not back in time, or done: the run is over.
+local function CloseRun()
+    local r = run
+    if not r then return end
+    run, db.run = nil, nil
+    -- out of the door: when you left; logged out inside: the last time seen there
+    r.stop = r.out or (r.away and (r.seen or r.t)) or time()
+    r.away, r.seen, r.left, r.back, r.again = nil, nil, nil, nil, nil
+    if not FileRun(r) then
+        db.runsHeld = db.runsHeld or {}
+        db.runsHeld[#db.runsHeld + 1] = r
+        while #db.runsHeld > HELD_KEEP do table.remove(db.runsHeld, 1) end
+    end
+end
+
+-- At login: runs that couldn't be filed get another try.
+local function FileHeld()
+    local held = db.runsHeld
+    if type(held) ~= "table" then return end
+    db.runsHeld = nil
+    for _, r in ipairs(held) do
+        if not FileRun(r) then
+            db.runsHeld = db.runsHeld or {}
+            db.runsHeld[#db.runsHeld + 1] = r
+        end
+    end
+end
+
+-- Out of the door and not back in time, or done: the run is over. Released
+-- after the end boss, you're on your way back to the loot: still that run.
 local function Over(r)
-    return r.out and (r.done or time() - r.out > RESUME)
+    return r.out and ((r.done and not r.deadOut) or time() - r.out > RESUME)
 end
 
 local function IsDeadOrGhost()
@@ -473,7 +527,10 @@ local function OpenRun(inst)
     if run and run.id == inst.id and not Over(run) then
         -- back in (a release after a wipe, a hearth to repair): the same run,
         -- and the time outside stays on its clock
-        if run.out then run.outSecs, run.out = (run.outSecs or 0) + math.max(0, time() - run.out), nil end
+        if run.out then
+            run.outSecs, run.out = (run.outSecs or 0) + math.max(0, time() - run.out), nil
+            if run.left and not run.back then run.back = time() end
+        end
         if not run.kind and inst.kind then run.kind = inst.kind end
         if not IsDeadOrGhost() then run.deadOut = nil end
         ResetBagSnap()
@@ -491,11 +548,84 @@ local function OpenRun(inst)
     end
 end
 
+-- Leaving alive keeps the run as it stood (run.left), in case the next time
+-- in is a new copy of the dungeon (NewCopy). A ghost only comes back.
+local function Leave()
+    if not run.party then
+        local party = Mates()
+        if #party > 0 then run.party = party end
+    end
+    run.out = run.away and (run.seen or run.t) or time()
+    if not IsDeadOrGhost() then run.deadOut = nil end   -- died, but walked out alive
+    if not run.deadOut then
+        run.left, run.back, run.again = nil, nil, nil
+        run.left = Copy(run)
+    end
+end
+
+local function Minus(now, was)
+    local d = (now or 0) - (was or 0)
+    return d ~= 0 and d or nil
+end
+local function MinusRolls(now, was)
+    if not now then return nil end
+    was = was or {}
+    local b = { n = Minus(now.n, was.n) or 0, won = Minus(now.won, was.won) or 0, sum = Minus(now.sum, was.sum) or 0 }
+    for _, k in ipairs({ "need", "greed" }) do if now[k] then b[k] = MinusRolls(now[k], was[k]) end end
+    return b.n > 0 and b or nil
+end
+local function Tail(list, t)
+    local out = {}
+    for _, e in ipairs(list or {}) do if e.t and e.t >= t then out[#out + 1] = e end end
+    return out
+end
+
+-- A boss dead before you last left stands again: somebody reset the dungeon,
+-- and only the one who resets it is told. Without this, runs back to back that stop
+-- short of the end boss are one long run (8 of 14 in Joe's own LBRS, ZF and
+-- SFK history). The run as it stood at the door is filed; what came since the
+-- way back in is the new run.
+local function NewCopy(name)
+    local was, r = run and run.left, run
+    if not (was and r.back) then return end
+    local dead = false
+    for _, b in ipairs(was.bosses or {}) do if b.name == name then dead = true break end end
+    if not dead then return end
+    local t = r.back
+    local new = { t = t, id = r.id, kind = r.kind, name = r.name, diff = r.diff, z = r.z, go = r.again, fight = r.again and r.fight,
+        bosses = Tail(r.bosses, t), pullLog = Tail(r.pullLog, t), kills = Minus(r.kills, was.kills) or 0,
+        deaths = Minus(r.deaths, was.deaths) or 0, wipes = Minus(r.wipes, was.wipes), gold = Minus(r.gold, was.gold),
+        goods = Minus(r.goods, was.goods), market = Minus(r.market, was.market), rolls = MinusRolls(r.rolls, was.rolls),
+        outSecs = Minus((r.outSecs or 0) - math.max(0, t - was.out), was.outSecs), seen = r.seen, deadOut = r.deadOut }
+    for b, n in pairs(r.wiped or {}) do
+        local more = Minus(n, was.wiped and was.wiped[b])
+        if more then new.wiped = new.wiped or {} new.wiped[b] = more end
+    end
+    for i = #(was.drops or {}) + 1, #(r.drops or {}) do
+        new.drops = new.drops or {}
+        new.drops[#new.drops + 1] = r.drops[i]
+    end
+    if #new.bosses > 0 then new.party = r.party end
+    for _, b in ipairs(new.bosses) do
+        if r.kind ~= "raid" and ns.DungeonLore and ns.DungeonLore.IsEnd(r.id, r.name, b.name) then
+            new.clear, new.wing = true, b.name
+        end
+    end
+    run = was
+    CloseRun()
+    run, db.run = new, new
+    -- its deed, in its place: before the bosses it has already killed
+    local at = #db.deeds + 1
+    while at > 1 and db.deeds[at - 1].t > t do at = at - 1 end
+    table.insert(db.deeds, at, { k = "run", t = t, z = new.z, dg = new.id, name = new.name, diff = new.diff })
+end
+
 local function Where()
-    local inst = Instance()
+    local inst, hidden = Instance()
+    if hidden then return end
     if inst then OpenRun(inst)
     else
-        if run and not run.out then run.out = run.away and (run.seen or run.t) or time() end
+        if run and not run.out then Leave() end
         if run and Over(run) then CloseRun() end
         Outdoor()
     end
@@ -508,6 +638,7 @@ local function Fought(t)
         t = t or time()
         run.go = run.go or t
         run.fight = t
+        if run.back then run.again = run.again or t end
     end
 end
 
@@ -940,6 +1071,7 @@ for _, e in ipairs(EVENTS) do pcall(frame.RegisterEvent, frame, e) end
 
 local HANDLERS = {
     PLAYER_ENTERING_WORLD = function(login, reload)
+        if login or reload then FileHeld() end
         -- a run left open by logging out inside ends where it was last seen,
         -- unless this is a /reload in the same dungeon
         if run and login and not reload then
@@ -962,6 +1094,7 @@ local HANDLERS = {
             if ns.DungeonLore and ns.DungeonLore.CanonicalBoss then
                 name = ns.DungeonLore.CanonicalBoss(run.id, run.name, name)
             end
+            NewCopy(name)
             run.pull = run.pull or {}
             run.pull[name] = time()
             run.pulls = run.pulls or {}
@@ -979,6 +1112,7 @@ local HANDLERS = {
         if ns.DungeonLore and ns.DungeonLore.CanonicalBoss then
             name = ns.DungeonLore.CanonicalBoss(run.id, run.name, name)
         end
+        NewCopy(name)
         local pulled = run.pull and run.pull[name]
         if run.pull then run.pull[name] = nil end
         local pullNum = run.activePull and run.activePull.n or (run.pulls and run.pulls[name] and run.pulls[name].n) or 1
