@@ -214,6 +214,57 @@ def play():
     return drawn(64, 64, paint)
 
 
+# The great war banner of a battleground's replay (BattleFilm.lua), 560 x 900:
+# a swallow tail, tinted in game to its side's colour. The cloth and its gilt
+# hem are two pieces, so the hem keeps its gold.
+BANNER_W, BANNER_H, TAIL = 560, 900, 150
+
+
+def banner_shape(m):
+    w, h = BANNER_W, BANNER_H
+    return [(m, 0), (w - m, 0), (w - m, h - m * 1.6), (w / 2, h - TAIL - m * 0.4), (m, h - m * 1.6)]
+
+
+def banner_cloth():
+    """Uneven folds, a little weave, darker at the head and the foot."""
+    w, h, rng = 256, 512, random.Random(5)
+    folds = [(.07, .05, -1), (.17, .07, 1), (.31, .06, -1), (.42, .10, 1), (.58, .05, -1), (.70, .08, 1), (.84, .06, -1), (.94, .05, 1)]
+    weave = [[0.0] * w for _ in range(h)]
+    for _ in range(3400):
+        x, y, n, d = rng.randrange(w), rng.randrange(h), rng.randrange(3, 14), rng.choice((0.02, -0.045))
+        for i in range(x, min(w, x + n)):
+            weave[y][i] += d
+    shape = Image.new("L", (w * SS, h * SS), 0)
+    ImageDraw.Draw(shape).polygon([(x / BANNER_W * w * SS, y / BANNER_H * h * SS) for x, y in banner_shape(3)], fill=255)
+    shape = shape.resize((w, h), Image.LANCZOS)
+    px = []
+    for j in range(h):
+        y = (j + 0.5) / h
+        for i in range(w):
+            x, v = (i + 0.5) / w, 0.80
+            for at, r, k in folds:
+                q = 1 - abs(x - at - (at - 0.5) * 0.05 * y * BANNER_H / BANNER_W) / r
+                if q > 0:
+                    v = v + (1.15 - v) * 0.36 * q if k > 0 else v * (1 - 0.34 * q)
+            v *= 1 - 0.45 * clamp(1 - y / 0.09)
+            v *= 1 - 0.45 * clamp((y - 0.5) / 0.5)
+            px.append(int(255 * clamp(v + weave[j][i]) + 0.5))
+    g = Image.new("L", (w, h))
+    g.putdata(px)
+    return Image.merge("RGBA", (g, g, g, shape))
+
+
+def banner_hem():
+    """Its gold edge: dark, gold, a bright line, and a thin one inside."""
+    w, h, s = 512, 1024, 2
+    im = Image.new("RGBA", (BANNER_W * s, BANNER_H * s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    for m, wide, col in ((9, 15, (58, 36, 12)), (9, 10, (185, 138, 58)), (7, 3, (232, 199, 122)), (25, 2.5, (141, 102, 40))):
+        p = [(x * s, y * s) for x, y in banner_shape(m)]
+        d.line(p + p[:2], fill=col + (255,), width=round(wide * s), joint="curve")
+    return im.resize((w, h), Image.LANCZOS)
+
+
 ART = {
     # soft edges for the maps: a zone; Kalimdor (its east melts into the sea); the Eastern Kingdoms (its west)
     "soft": lambda: white(field(128, 128, lambda x, y: edge(x, 0.085, 0.085) * edge(y, 0.085, 0.085))),
@@ -223,6 +274,7 @@ ART = {
     "splat1": lambda: splat(3), "splat2": lambda: splat(8), "splat3": lambda: splat(21),
     "arrow": arrow, "wings": wings, "zeppelin": zeppelin, "boat": boat, "play": play,
     "medal": lambda: medal(),
+    "banner-cloth": banner_cloth, "banner-hem": banner_hem,
 }
 
 
@@ -263,7 +315,7 @@ def main():
     total = sum(p.stat().st_size for p in OUT.glob("*.tga"))
     print(len(made), "files,", total // 1024, "KB")
     if "--sheet" in sys.argv:
-        sheet = Image.new("RGB", (4 * 270, 4 * 150), (126, 104, 62))
+        sheet = Image.new("RGB", (4 * 270, 6 * 150), (126, 104, 62))
         for i, (name, im) in enumerate(made.items()):
             t = im.copy()
             t.thumbnail((258, 128))

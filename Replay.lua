@@ -148,6 +148,7 @@ local function Listen(u)
     end
     for _, e in ipairs(S.deeds or {}) do
         if e.u > R.heard and e.u <= u and SFX[e.kind] then SFX[e.kind](e) end
+        if e.film and e.u <= u and e.u1 > R.heard then ns.BattleFilm.Listen(e.film, R.heard - e.u, u - e.u) end
         if e.trip and e.u <= u and e.u1 > R.heard then
             if e.u > R.heard then Play(3090, 0.25) end -- the way in
             for _, k in ipairs(e.trip.kills) do
@@ -208,6 +209,48 @@ local function Button(parent, w, h, x, tip)
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
     Tip(b, tip)
     return b
+end
+
+-- The replays' volume, on a bar at x: the game's slider art, its own little
+-- track. slider.Load() shows what's saved.
+function R.Volume(bar, x)
+    local label = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetPoint("LEFT", bar, "LEFT", x, 0)
+    label:SetText("Sound")
+    local vol = CreateFrame("Slider", nil, bar)
+    vol:SetOrientation("HORIZONTAL")
+    vol:EnableMouse(true)
+    vol:SetSize(74, 16)
+    vol:SetPoint("LEFT", bar, "LEFT", x + 42, 0)
+    vol:SetMinMaxValues(0, 100)
+    vol:SetValueStep(5)
+    if vol.SetObeyStepOnDrag then vol:SetObeyStepOnDrag(true) end
+    vol:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+    local groove = vol:CreateTexture(nil, "BACKGROUND")
+    groove:SetColorTexture(0.047, 0.031, 0.02, 1)
+    groove:SetPoint("LEFT", vol, "LEFT", 0, 0)
+    groove:SetSize(74, 5)
+    local fill = vol:CreateTexture(nil, "BORDER")
+    fill:SetColorTexture(0.64, 0.16, 0.11, 1)
+    fill:SetPoint("LEFT", vol, "LEFT", 0, 0)
+    fill:SetHeight(5)
+    local loading, test
+    vol:SetScript("OnValueChanged", function(_, v)
+        v = floor(v / 5 + 0.5) * 5
+        fill:SetWidth(max(0.5, 74 * v / 100))
+        if loading or cfg.replay.vol == v then return end
+        cfg.replay.vol = v
+        if test then test:Cancel() end
+        test = C_Timer.NewTimer(0.25, function() test = nil Play(46, 1) end)
+    end)
+    function vol.Load()
+        loading = true
+        vol:SetValue(cfg.replay.vol or 60)
+        fill:SetWidth(max(0.5, 74 * (cfg.replay.vol or 60) / 100))
+        loading = false
+    end
+    Tip(vol, "Sound volume")
+    return vol
 end
 
 -- u at a point of the timeline, from the cursor
@@ -321,39 +364,7 @@ local function BuildBar(stage, L)
     Tip(follow, "Follow you across zones, or stay in one")
     B.follow = follow
 
-    -- volume: the game's slider art, its own little track
-    local vlabel = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    vlabel:SetPoint("LEFT", bar, "LEFT", right + 196, 0)
-    vlabel:SetText("Sound")
-    local vol = CreateFrame("Slider", nil, bar)
-    vol:SetOrientation("HORIZONTAL")
-    vol:EnableMouse(true)
-    vol:SetSize(74, 16)
-    vol:SetPoint("LEFT", bar, "LEFT", right + 238, 0)
-    vol:SetMinMaxValues(0, 100)
-    vol:SetValueStep(5)
-    if vol.SetObeyStepOnDrag then vol:SetObeyStepOnDrag(true) end
-    vol:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
-    local groove = vol:CreateTexture(nil, "BACKGROUND")
-    groove:SetColorTexture(0.047, 0.031, 0.02, 1)
-    groove:SetPoint("LEFT", vol, "LEFT", 0, 0)
-    groove:SetSize(74, 5)
-    B.volFill = vol:CreateTexture(nil, "BORDER")
-    B.volFill:SetColorTexture(0.64, 0.16, 0.11, 1)
-    B.volFill:SetPoint("LEFT", vol, "LEFT", 0, 0)
-    B.volFill:SetHeight(5)
-    vol:SetScript("OnValueChanged", function(_, v)
-        v = floor(v / 5 + 0.5) * 5
-        B.volFill:SetWidth(max(0.5, 74 * v / 100))
-        if B.loading or cfg.replay.vol == v then return end
-        cfg.replay.vol = v
-        if R.active then
-            if B.testAt then B.testAt:Cancel() end
-            B.testAt = C_Timer.NewTimer(0.25, function() B.testAt = nil Play(46, 1) end)
-        end
-    end)
-    Tip(vol, "Sound volume")
-    B.vol = vol
+    B.vol = R.Volume(bar, right + 196)
 
     local close = CreateFrame("Button", nil, bar, "UIPanelCloseButton")
     close:SetSize(28, 28)
@@ -887,10 +898,12 @@ local function Setup()
     root:Hide()
     R.root = root
     D.Build(root, L)
-    -- the map, then a dungeon's own map over it, then the words and the bar
+    -- the map, then a dungeon's own map or a battleground's film over it, then the words and the bar
     ns.ReplayInside.Build(D.V.stage, L + 18)
     H.Build(D.V.stage, L + 12)
     H.V.layers[#H.V.layers + 1] = ns.ReplayInside.V.root
+    H.V.match = ns.BattleFilm.Build(D.V.stage, L + 18)
+    H.V.layers[#H.V.layers + 1] = H.V.match.root
     BuildBar(D.V.stage, L + 14)
     -- the plate's sepia over the whole window, draining as it lands (concept A)
     local veil = CreateFrame("Frame", nil, root)
@@ -921,10 +934,7 @@ function R.Play(pick, lift)
     Use(pick.S)
     R.into = Travel(R.from, Shot(0), INTRO)
     R.ShowSpeed()
-    B.loading = true
-    B.vol:SetValue(cfg.replay.vol or 60)
-    B.volFill:SetWidth(max(0.5, 74 * (cfg.replay.vol or 60) / 100))
-    B.loading = false
+    B.vol.Load()
     root:SetAlpha(0)
     root:Show()
     root:SetScript("OnUpdate", Tick)

@@ -282,6 +282,8 @@ local NEW_IN = {
     "Kill times, wipes, loot and levels show where they happened.",
     "The same dungeon again and again goes quicker each run.",
     "Raid bosses get longer pauses, and their accolades.",
+    "Arathi Basin replays: banners, every flag and who took it.",
+    "In a campaign, battlegrounds play short, quicker each in a row.",
     "Fights build up without giving away who wins.",
     "A streak heats your trail from crimson to gold.",
     "## Favorite campaigns",

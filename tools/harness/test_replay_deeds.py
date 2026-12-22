@@ -181,6 +181,20 @@ H.src2 = ns.ReplayPlan.FromCampaign(H.c)
         # a friend's campaign without deeds of its own shows none of yours
         self.assertEqual(self.lua("#ns.ReplayPlan.FromCampaign({ start = H.T, stop = H.T + 9000 }).deeds"), 0)
 
+    def test_matches_in_a_row_go_quicker(self):
+        # Joe, 2026-12-22: 5.3 s at 2x for the first, less for the second, less again "beyond 2 in a row"
+        self.build('''for i = 1, 3 do
+    deeds[#deeds + 1] = { kind = "bg", t = T + 5000 + i * 100, stop = T + 5080 + i * 100, n = "Arathi Basin", bg = "AB", res = "won", score = { 2000, 1450 } }
+end
+deeds[#deeds + 1] = { kind = "roll", t = T + 5190, z = 1429, n = "Thing", link = "[Thing]", roll = 97, how = "need" }
+deeds[#deeds + 1] = { kind = "lvl", t = T + 5400, z = 1429, lvl = 23 }
+deeds[#deeds + 1] = { kind = "bg", t = T + 5500, stop = T + 5580, n = "Arathi Basin", bg = "AB", res = "lost", score = { 1450, 2000 } }''')
+        self.assertEqual(self.lua("(function() local o = {} for _, e in ipairs(H.S.deeds) do if e.film then "
+                                  "o[#o + 1] = e.film.nth end end return table.concat(o, ',') end)()"), "1,2,3,1")   # loot doesn't part them, a level does
+        # its seconds are its own: twice as quick at 2x whatever is near
+        self.assertEqual(self.lua("(function() for _, e in ipairs(H.S.deeds) do if e.film then "
+                                  "return ns.ReplayPlan.EffectiveRate(H.S, e.u1 - 0.05, 2) end end end)()"), 2)
+
     def test_plays_through_with_cards_and_pins(self):
         self.build('''ns.ReplayPlaces.BY[36] = nil   -- a dungeon with no floor maps gets the card
 deeds[#deeds + 1] = { kind = "roll", t = T + 4700, z = 1429, n = "Thing", link = "[Thing]", roll = 97, how = "need" }
@@ -211,6 +225,14 @@ for _, e in ipairs(H.S.deeds) do
     end
     H.art = H.art or {}
     H.art[e.kind] = table.concat(art, "|")
+    local film = {}
+    if hv.match.root:IsShown() then
+        for _, wf in ipairs(hv.match.cur.words.list) do
+            if wf:IsShown() and wf.fs:GetText() then film[#film + 1] = wf.fs:GetText() end
+        end
+    end
+    H.film = H.film or {}
+    H.film[e.kind] = table.concat(film, "|")
     H.toast = H.toast or {}
     H.toast[e.kind] = hv.toast:IsShown()
 end
@@ -226,10 +248,8 @@ end
         run = self.lua("H.art.run").split("|")
         self.assertIn("plate-dg", run)                         # dungeons: the green roundel
         self.assertIn("dungeon-cards", run)                        # the Deadmines' own emblem
-        bg = self.lua("H.art.bg").split("|")
-        self.assertIn("fields", bg)                                 # Arathi Basin's sheaf
-        self.assertIn("plate-bg", bg)                               # battlegrounds: the red shield
-        self.assertEqual(bg.count("faction"), 2)                    # both sides' banners
+        self.assertIn("VICTORY", self.lua("H.film.bg"))             # a battleground: its film (BattleFilm.lua)
+        self.assertEqual(self.lua("H.film.run"), "")                # and nobody else's moment
         self.assertTrue(self.lua("H.toast.gear"))                   # gear and rolls: the loot toast
         self.assertTrue(self.lua("H.toast.roll"))
         self.assertFalse(self.lua("H.toast.run"))

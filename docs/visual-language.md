@@ -272,7 +272,7 @@ Kicker above the title everywhere. Two row sizes (section 5). Bars on a track. O
 - **A cinematic feature, not a log.** Keep and grow its film moments. It plays inside the game's own map, never a separate window.
 - Its words are WoW combat text: bold game font, dark outline, popping where it happened. The end re-draws the day with totals landing, not a summary panel.
 - Map art never shows blown-up pixels or a zone as a hard rectangle. The flight icon is flight blue (#8fb4ff over #4a78e0), not the arrow's gold.
-- Dungeon moments sit on a green-enamel roundel, battleground moments on a red-enamel shield. Items show their real icon. Low-quality Greed rolls are left out.
+- Dungeon moments sit on a green-enamel roundel. Items show their real icon. Low-quality Greed rolls are left out.
 
 The combat look Joe locked in on 2026-12-21, "Clean Cut". It is built on branch `replay-pacing` and has not shipped:
 - **Clean map:** no screen-edge wash, focus ring, battle haze or edge particles.
@@ -293,6 +293,12 @@ Dungeon runs, "Into the Map" (Joe, 2026-12-21; same branch line, not shipped):
 - A hearth or a repair between two runs plays on the map at its ordinary pace; only the dungeon goes quicker (Joe, 2026-12-22).
 - Runs of one dungeon in a row are one stop: the first in full, each further one quicker than the last (Joe, 2026-12-22). From the third the count "RUN 3" stays on top and the bosses stamp in without names, flashes or slashes, the camera holding each floor still. What's worth stopping for still stops it. The finished screen reads "SCHOLOMANCE x2" with the loot of them all.
 - The ending mirrors the way in, 1.6 times as fast: over the finished map lands a dark torn band, the map turns back into the painting behind it, and the painting closes into the door as it opened. The band: every portrait in a gold rim, "CLEARED" only when the end boss fell, bosses, minutes and falls.
+
+Battlegrounds, "Through the Gates" (Joe, 2026-12-22):
+- Two great banners, Alliance left and Horde right as the game's score has them, part when the gates open and close when it ends. The loser's loses its colour and falls; the winner's slides to the middle and carries the result.
+- A flag gets who took it in their side's ink, and over it at most one line on why it mattered (first to a flag, saved with seconds left, four bases, turned again), from what had happened by then.
+- The bar never shows who led. Its marks stay bronze until they've been played.
+- In a campaign a match is short, and shorter each time in a row (5.3, 3.8, then 2.3 s at 2x).
 
 ## 11. Words
 

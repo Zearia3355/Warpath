@@ -131,6 +131,15 @@ Replays
   one after it goes quicker, and the loot is summed up at the end. Wipes,
   epics, level-ups and your fastest clear still slow it down. A hearth or
   a repair in between is shown as it was.
+- Arathi Basin has a new replay. The two sides' banners part as the
+  gates open, the map shows each flag as it's taken, with who took it,
+  and the banners close on the result.
+- In a campaign's replay a match is a short version of that, with its
+  biggest moments. Each further match in a row goes quicker. The other
+  battlegrounds show their banners and the result there.
+- The Replay button in the Battlegrounds tab plays the whole match, now
+  with sound and a volume control, at the same speed setting as your
+  campaign replays. "Only mine" stops only for what you did.
 - Raid bosses get a longer pause and their accolades: first kills, tries,
   the longest fight, epics and lucky rolls.
 - Replays play at 2x speed from now on, which was the most natural one.
@@ -163,8 +172,8 @@ Arathi Basin stats fixes
   tied. It used to name one of them.
 - A death on a very short visit to a base now shows.
 - Matches now also save who took or defended each flag, and when your
-  honor came in, for a fuller replay in a later version. It stays on
-  your PC.
+  honor came in, for the new replay. Matches from before this version
+  show only which side took a flag. It stays on your PC.
 
 Favorite campaigns
 - New: a ribbon at the top of each of your campaigns. Click it to make

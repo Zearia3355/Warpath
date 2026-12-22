@@ -229,7 +229,7 @@ local function AddMatches(src, t0, t1)
             local f = ns.Battle.BY and ns.Battle.BY[m.bg]
             local stop = m.over or (m.at + (m.len or 0) + 120)
             local o = { kind = "bg", t = m.at, stop = math.max(m.at, stop), n = f and f.name or "A battleground",
-                bg = m.bg, res = m.res, honor = m.honor, score = m.score, len = m.len, tl = m.tl }
+                bg = m.bg, res = m.res, honor = m.honor, score = m.score, len = m.len, m = m }
             src.inside[#src.inside + 1] = o
             src.deeds[#src.deeds + 1] = o
         end
@@ -585,6 +585,8 @@ local BEATS = {
     fall      = { hold = 2.10, freeze = 0.00, rIn = 0.16, rOut = 0.18, f1 = 0.82, f2 = 0.96, f4 = 1.15, shape = "flat",   lead = { 92, 16, 1.12 } },
     -- a dungeon run on its own map: quicker at the quicker speeds, still readable
     inside    = {              freeze = 0.00, rIn = 0.26, rOut = 0.22, f1 = 1.00, f2 = 1.50, f4 = 2.40, shape = "flat" },
+    -- a battleground's film: its seconds are Joe's, so 2x is just twice as quick
+    match     = {              freeze = 0.00, rIn = 0.26, rOut = 0.22, f1 = 1.00, f2 = 2.00, f4 = 3.20, shape = "flat" },
     milestone = {              freeze = 0.00, rIn = 0.26, rOut = 0.22, f1 = 1.00, f2 = 1.00, f4 = 1.05, shape = "matrix" },
     loot      = { hold = 0.60, freeze = 0.00, rIn = 0.20, rOut = 0.20, f1 = 1.00, f2 = 1.05, f4 = 1.25, shape = "flat" },
     driveby   = { hold = 0.00, freeze = 0.00, rIn = 0.24, rOut = 0.24, f1 = 0.90, f2 = 1.05, f4 = 1.35, shape = "flat" },
@@ -613,7 +615,7 @@ Plan.BeatKind = BeatKind
 -- 3.10 (Joe 2026-12-18, concept G): an item's hold is short; its toast
 -- stays up TOAST_FOR seconds while the clock runs at TOAST_RATE, so it can
 -- be read without the map freezing.
-local HOLD = { kill = 1.25, death = 1.7, fall = 1.2, lvl = 1.7, gear = 0.6, roll = 0.6, bg = 3.2 }
+local HOLD = { kill = 1.25, death = 1.7, fall = 1.2, lvl = 1.7, gear = 0.6, roll = 0.6 }
 Plan.HOLD = HOLD
 Plan.TOAST_FOR, Plan.TOAST_RATE = 3.3, 0.35
 -- 3.10 (Joe 2026-12-18, concept F): a burst of quests handed in (SPREE.n
@@ -627,6 +629,7 @@ Plan.SPREE = SPREE
 -- (ReplayInside.lua); the card of one without stays longer for each boss it names
 local function Hold1(e)
     if e.trip then return e.trip.L end
+    if e.film then return e.film.L end
     if e.kind == "run" then return 2.0 + 0.45 * min(5, #e.bosses) end
     if e.kind == "spree" then return SPREE.lead + SPREE.step * min(#e.quests, SPREE.max) + SPREE.slam + SPREE.linger end
     return HOLD[e.kind] or 0
@@ -686,6 +689,7 @@ function Plan.EffectiveRate(S, u, rate)
             elseif u > sp.u1 and u - sp.u1 < b.rOut then f = Ease((u - sp.u1) / b.rOut) end
             if f < 1 then
                 local fl = BeatFloor(b, rate)
+                if f == 0 and sp.kind == "match" then return fl end -- whatever comes next
                 if f == 0 then
                     local age = u - sp.u0
                     local prog = Clamp(age / max(0.1, sp.u1 - sp.u0), 0, 1)
@@ -862,7 +866,7 @@ local function BuildBeats(S, orient)
         if e.kind == "gear" or e.kind == "roll" then
             beats[#beats + 1] = { u0 = e.u, u1 = e.u + 1.8, kind = "loot" }
         elseif not e.quiet then
-            beats[#beats + 1] = { u0 = e.u, u1 = e.u1, kind = e.trip and "inside" or "milestone" }
+            beats[#beats + 1] = { u0 = e.u, u1 = e.u1, kind = e.trip and "inside" or e.film and "match" or "milestone" }
         elseif not e.spree then
             beats[#beats + 1] = { u0 = max(0, e.u - 0.1), u1 = e.u + 1.25, kind = "driveby" }
         end
@@ -1018,6 +1022,18 @@ function Plan.Build(src, stay)
     for _, e in ipairs(ev) do stops[#stops + 1] = e end
     for _, e in ipairs(S.deeds) do if not e.quiet then stops[#stops + 1] = e end end
     table.sort(stops, function(a, b) if a.t ~= b.t then return a.t < b.t end return (a.deed and 1 or 0) < (b.deed and 1 or 0) end)
+    -- matches one after another, with nothing between them but loot, go
+    -- quicker each time (BattleFilm.lua)
+    local last, row
+    for _, e in ipairs(stops) do
+        if e.kind == "bg" and ns.BattleFilm then
+            row = last and row + 1 or 1
+            e.film = ns.BattleFilm.Cut(e.m or e, row)
+            last = e
+        elseif last and e.kind ~= "gear" and e.kind ~= "roll" and e.t > last.stop then
+            last = nil
+        end
+    end
 
     local foot = 0
     for _, s in ipairs(st) do
