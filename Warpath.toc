@@ -64,6 +64,7 @@ HudRolls.lua
 Tour.lua
 Book.lua
 BookChrome.lua
+BookHover.lua
 Etch.lua
 Chronicle.lua
 ChronCampaigns.lua

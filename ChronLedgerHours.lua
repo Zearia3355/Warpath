@@ -305,6 +305,7 @@ local function BuildRight(R)
             dash = Book.Solid(R, "ARTWORK", DAYNUM, 0.9),
             hot = LG.Hot(R, CellTip, function(self) ChooseDay(self.key) end),
         }
+        Book.Hover.Mark(cell.hot, R, { at = function() local a = cell.at if a then return a[1], a[2], a[3] + 3 end end })
         P.cells[i] = cell
     end
     P.chosen = LG.Ring(R, 36, "ARTWORK", 1)
@@ -380,7 +381,8 @@ local function LayCell(cell, x0, y0, cw, day, info, key, chosen)
     Book.Box(cell.hot, x0, y0, x0 + cw, y0 + c.ch)
     cell.hot:Show()
     -- a day with seals is marked by their gilt rims; only a day without wears the ring
-    return ring or { cx, y0 + c.quiet - 6, 12 }, ring ~= nil
+    cell.at = ring or { cx, y0 + c.quiet - 6, 12 }
+    return cell.at, ring ~= nil
 end
 
 -- The default chosen day: the month's bloodiest (the latest on a tie),

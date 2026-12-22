@@ -644,6 +644,7 @@ function Foot:Arrow(side, onClick)
     end)
     b:SetScript("OnEnter", function(self) if self.on then self:Paint("hover") end end)
     b:SetScript("OnLeave", function(self) self:Paint(self.on and "normal" or "disabled") end)
+    Book.Hover.Words(b, b.label, { on = function() return b.on end })
     self[side] = b
     return b
 end
@@ -1396,14 +1397,18 @@ function Raised:Draw(x0, y0, x1, y1, lifted, k)
     Book.Box(self.lipL, x0 + 1, y0 + 2, x0 + 2, y1 - 2)
     Book.Box(self.lowB, x0 + 2, y1 - 2, x1 - 1, y1 - 1)
     Book.Box(self.lowR, x1 - 2, y0 + 2, x1 - 1, y1 - 2)
-    local col = lifted and Book.RUBRIC or R.edge
-    for _, t in ipairs(e) do t:SetColorTexture(col[1] / 255, col[2] / 255, col[3] / 255, lifted and 0.95 or R.edgeA) end
+    -- edge and fleurons follow k, so they come and go with the lift
+    local a, b = R.edge, Book.RUBRIC
+    for _, t in ipairs(e) do
+        t:SetColorTexture((a[1] + (b[1] - a[1]) * k) / 255, (a[2] + (b[2] - a[2]) * k) / 255, (a[3] + (b[3] - a[3]) * k) / 255,
+            R.edgeA + (0.95 - R.edgeA) * k)
+    end
     local lip, low = R.lip, R.low
     for _, t in ipairs({ self.lipT, self.lipL }) do t:SetColorTexture(lip[1] / 255, lip[2] / 255, lip[3] / 255, R.lipA) end
     for _, t in ipairs({ self.lowB, self.lowR }) do t:SetColorTexture(low[1] / 255, low[2] / 255, low[3] / 255, R.lowA) end
     for _, t in ipairs(e) do t:Show() end
     for _, t in ipairs({ self.face, self.lipT, self.lipL, self.lowB, self.lowR }) do t:Show() end
-    self:Fit(lifted, k)
+    self:Fit(k > 0.001, k)
     -- the page etching runs on under it (Etch.lua)
     if Book.EtchMark then Book.EtchMark(self, "raised", self.rect, self.face) end
 end
@@ -1414,6 +1419,12 @@ function Raised:SetShown(on)
     for _, t in ipairs({ self.face, self.lipT, self.lipL, self.lowB, self.lowR }) do t:SetShown(on) end
     if not on then self.tone:Hide() self.warm:Hide() self.sheen:Hide() end
     for _, t in ipairs(self.fit) do t:SetShown(on and self.fitOn and true or false) end
+end
+-- Drawn at k with no motion of its own: Book.Hover drives it.
+function Raised:Pose(x0, y0, x1, y1, k)
+    if Book.Motion then Book.Motion.jobs[self] = nil end
+    self.pose = { x0, y0, x1, y1, k > 0 }
+    self:Draw(x0, y0, x1, y1, k > 0, k)
 end
 function Raised:Lift(on)
     local r = self.pose or self.rect

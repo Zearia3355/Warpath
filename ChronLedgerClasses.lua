@@ -230,6 +230,7 @@ local function FoeRow(sheet, win, i)
         local ch, ox, oy = sheet.child, win[1], win[2]
         local f = LG.Hot(ch, function(self) LG.FoeTip(self.f, self.e) end,
             function(self) if self.f and ns.Grudge.Get(self.f) then LG.OpenGrudge(self.f) end end)
+        Book.Hover.Row(f, { click = function() return f.f and ns.Grudge.Get(f.f) and true or false end })
         sheet.rows[i] = { frame = f, hot = f, tile = LG.Tile(f, ch, ox, oy), name = LG.NameStr(f, G.foes.namePx, ch, ox, oy),
             guild = Str(f, "gari", 15, FADED), last = Str(f, "gari", 15, Book.FADED2),
             count = LG.Num(f, G.foes.px, INK, ch, ox, oy) }
@@ -471,6 +472,7 @@ local function DuelCard(L)
     Set(c.none, "None yet.")
     c.hot = LG.Hot(L, function(self) LG.FoeTip(self.f, self.e) end,
         function(self) if self.f and ns.Grudge.Get(self.f) then LG.OpenGrudge(self.f) end end)
+    Book.Hover.Card(c.hot, c, { rim = L, on = function() return c.hot.e ~= nil end })
     return c
 end
 
@@ -528,10 +530,12 @@ end
 local function LayCard(c, x0, x1, label, e, word, lines, sub, extra)
     local d = G.duel
     local y0, y1, cx = d.y0, d.y1 + extra, (x0 + x1) / 2
+    c.rect, c.hot.e = { x0, y0, x1, y1 }, e
     c.card:Set(x0, y0, x1, y1)
     c.card:SetShown(true)
     c.print:Set(x0, y0, x1, y1)
     c.print:SetShown(true)
+    Book.Hover.Refresh(c.hot)
     c.label:Set(label, cx, y0 + d.label, "m")
     local on = e ~= nil
     c.none:SetShown(not on)
