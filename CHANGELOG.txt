@@ -156,6 +156,9 @@ Arathi Basin stats fixes
 - When several players share the most assaults it says how many are
   tied. It used to name one of them.
 - A death on a very short visit to a base now shows.
+- Matches now also save who took or defended each flag, and when your
+  honor came in, for a fuller replay in a later version. It stays on
+  your PC.
 
 Favorite campaigns
 - New: a ribbon at the top of each of your campaigns. Click it to make
