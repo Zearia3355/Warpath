@@ -161,7 +161,8 @@ local function TextRect(fs)
     if not t or t == "" or not fs.bx then return end
     local px = fs.bpx or 14
     local w = (fs:GetStringWidth() or 0) * 1.2
-    local top, foot = fs.by - 0.78 * px, fs.by + 0.24 * px
+    local by = fs.brest or fs.by        -- a hanging tab's word dips on hover (Book.HangTab)
+    local top, foot = by - 0.78 * px, by + 0.24 * px
     local lines = fs.GetNumLines and fs:GetNumLines() or 1
     if lines and lines > 1 then
         local bw = (fs:GetWidth() or 0) * 1.2
