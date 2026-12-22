@@ -12411,6 +12411,21 @@ class HudBoxes(unittest.TestCase):
         self.assertAlmostEqual(float(p[3]) * 1.2, 700, places=2)
         self.assertAlmostEqual(float(p[4]) * 1.2, 600, places=2)
 
+    def test_a_box_in_your_hand_is_not_put_back(self):
+        wow = self.boot()
+        for name in ("WarpathGrudgeOffer", "WarpathSightings"):
+            for spot in ("nil", "{ x = 100, y = 500 }"):
+                with self.subTest(box=name, spot=spot):
+                    wow.run(f"""ns.db.hudBoxes = {{ {name} = {spot} }}
+                        ns.UpdateHUD()
+                        __Rect({name}, 700, 600, 210, 84)
+                        {name}:GetScript("OnDragStart")({name})""")
+                    self.assertTrue(wow.eval(f"{name}.dragging == true"))
+                    held = self.point(wow, name)
+                    wow.run("ns.UpdateHUD() ns.SightRefresh() ns.GrudgeOfferRefresh() ns.Boxes.Relayout()")
+                    self.assertEqual(self.point(wow, name), held)
+                    wow.run(f'{name}:GetScript("OnDragStop")({name})')
+
     def test_a_box_dropped_by_another_snaps_to_it_and_follows_it(self):
         wow = self.boot()
         self.drop(wow, "WarpathGrudgeOffer", 700, 600)
