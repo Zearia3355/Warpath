@@ -700,7 +700,12 @@ class Page(unittest.TestCase):
         box = lambda lua: recs[self.w.eval(f"{L}.{lua}.__seq")]
         self.assertAlmostEqual(box("sum")[2], 983, delta=1.2)
         self.assertLess(box("sum")[3], self.w.eval(f"{P}.log.rect[2]") - 8, "over the table")
-        self.w.run("ns.ChronGrudges.ShowView(1)")
+        # all three, in words too long for the line: in figures
+        self.w.run("ns.Fights.Together = function() return { runs = 12, side = 2, mugs = 14, ev = {} } end ns.Chronicle.Refresh()")
+        self.assertEqual(self.w.eval(f"{L}.sum:GetText()"), "12 dungeons  \u00b7  2 kills  \u00b7  14 mugs")
+        recs = {r["obj"]["__seq"]: r["box"] for r in self.B.measure_book(self.w, self.typ).records}
+        self.assertGreater(box("sum")[0], max(recs[self.w.eval(f"{L}.head.caps.letters[{i}].__seq")][2] for i in range(1, self.w.eval(f"#{L}.head.caps.letters") + 1)
+                                                if self.w.eval(f"{L}.head.caps.letters[{i}].__seq") in recs) + 8)
 
     def test_a_short_lists_card_ends_with_it(self):
         self.ally()

@@ -804,11 +804,12 @@ local function UseLog(geo)
     return b
 end
 
-local function LogHead(b, geo, text, sum)
+local function LogHead(b, geo, text, sum, brief)
     local e, y = G.enc, G.geo[geo].enc
     if not b.head then b.head, b.sum = Book.SubHead(b.F, e.px), Str(b.F, "gari", e.spx, FADED2) end
     b.sum:SetShown(sum ~= nil)
     Set(b.sum, sum or "")
+    if sum and brief and e.x0 + b.head:Set(text or "", e.x0, y) + 2 * e.gap + Wpx(b.sum) > e.x1 then Set(b.sum, brief) end
     if sum then Put(b.sum, e.x1, y, "r") end
     b.head:Set(text or "", e.x0, y, sum and e.x1 - Wpx(b.sum) - e.gap or e.x1)
     P.enc = text and b.head or nil
@@ -1567,7 +1568,7 @@ end
 local function LayLog(e, key)
     local b = UseLog(e.geo)
     local s, ev = P.log, e.rows or {}
-    LogHead(b, e.geo, e.logHead, e.shared)
+    LogHead(b, e.geo, e.logHead, e.shared, e.shared2)
     b.F:SetShown(e.logHead ~= nil)
     local rows, content = LogRows(ev, s.win[2])
     P.logRows = rows

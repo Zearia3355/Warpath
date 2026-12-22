@@ -481,17 +481,23 @@ local function AllyPage(it)
     if #prose == 0 then
         prose[1] = ns.Roster and ns.Roster.Known(c.n) and "In your guild too." or "No fights of theirs have reached you this week."
     end
-    local bits = {}
-    if t.runs > 0 then bits[#bits + 1] = Many(t.runs, "dungeon") end
-    if t.side > 0 then bits[#bits + 1] = Many(t.side, "kill side by side", "kills side by side") end
-    if t.mugs > 0 then bits[#bits + 1] = Many(t.mugs, "mug") .. " from them" end
+    -- what you did together: in words, and in figures where the words don't fit
+    local bits, brief = {}, {}
+    local function Did(n, one, many, tail, short)
+        if n == 0 then return end
+        bits[#bits + 1] = Many(n, one, many) .. tail
+        brief[#brief + 1] = n .. " " .. (short or (n == 1 and one or many))
+    end
+    Did(t.runs, "dungeon", "dungeons", "")
+    Did(t.side, "kill side by side", "kills side by side", "", t.side == 1 and "kill" or "kills")
+    Did(t.mugs, "mug", "mugs", " from them")
     return { geo = "ally", title = it.name, class = c.k,
         who = (c.l > 0 and "Level " .. c.l .. " " or "") .. (c.k and ns.ClassName(c.k) or "Class unknown") .. (more and DOT .. more or ""),
         kick = "Ally since " .. LongDate(p.at or time()), side = Grudge.MySide(), mugs = true, ally = p, char = c,
         left = { name = Me(), me = true, n = Sum(week, function(m) return m.mine end) },
         right = { name = mainName, class = main and main.k or c.k, key = mainName, n = theirs, side = Grudge.MySide() },
         lead = 0, cap = "Kills this week", prose = table.concat(prose, " "), logHead = "Together",
-        shared = #bits > 0 and Cap(table.concat(bits, DOT)) or "Nothing yet", rows = rows }
+        shared = #bits > 0 and Cap(table.concat(bits, DOT)) or "Nothing yet", shared2 = table.concat(brief, DOT), rows = rows }
 end
 
 local function AskingPage(it)
