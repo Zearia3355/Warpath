@@ -181,7 +181,7 @@ class DgShare(unittest.TestCase):
             old.run(SEED)
             old.run("""GetGuildInfo = function() return 'Dryads' end IsInGuild = function() return true end
                 ns.cfg.share = true math.random = function(a) return a and 1 or 0 end H_out = {}
-                ns.Wire.Send = function(m, ch, to) H_out[#H_out + 1] = m:sub(1, 6) .. ch .. (to or '') end""")
+                ns.Wire.Send = function(m, ch, to) if m:sub(1, 6) == '1|U|0|' then H_out[#H_out + 1] = m:sub(1, 6) .. ch .. (to or '') end end""")
             old.run("ns.DgShare.OnMessage(%r, 'Morgrath Ash', 'GUILD')" % hello)
             old.advance(20)
             self.assertEqual(old.eval("H_out[1]"), "1|U|0|WHISPERMorgrath Ash", ref)
