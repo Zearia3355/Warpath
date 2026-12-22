@@ -26,7 +26,7 @@ Joe, 2026-11-24: find the cause before designing a fix.
 When they come up in normal play; none blocks a release.
 
 **3.10.6**
-- The tooltips (test5), all but the Grudges tab: does the emblem sit beside the name and do the bars line up, in game's fonts? Is any of them too long, or in the way?
+- The tooltips (test6), all but the Grudges tab: does the emblem sit beside the name and do the bars line up, in game's fonts? Is any of them too long, or in the way?
 - The dungeon list by level (test3): does it scroll smoothly by wheel and bar, does a hovered card grow cleanly, and do all the names fit? After the next Blackrock Spire run: it's on the right page, Lower or Upper, without a "~" of its own.
 
 **3.10.5**
