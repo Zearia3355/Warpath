@@ -250,12 +250,7 @@ end
 
 local function Kills(c) return Plural(c.kills or 0, "slain", "slain") end
 
--- The dungeon runs a campaign's page lists.
-local function Runs(c)
-    local n = 0
-    for _, e in ipairs(ns.ChronCampaigns.Deeds(c)) do if e.k == "run" then n = n + 1 end end
-    return n
-end
+local function Runs(c) return ns.ChronCampaigns.Runs(c) end
 
 -- A favorite's second line: "6 slain, 3 fell . 2 dungeon runs . 7h 13m"
 local function Facts(c)
