@@ -139,10 +139,14 @@ local function Says(k)
     if k.try > 1 then Add("DOWN ON TRY " .. k.try, FIRE) end
     if k.quick then Add("OUR FASTEST YET", SPEED) end
     if k.long then Add("LONGEST FIGHT SO FAR", CREAM) end
-    if epics > 0 then Add(epics == 1 and "EPIC DROP" or epics .. " EPICS", EPIC) end
-    if mine then Add("ONE OF THEM IS YOURS", GOLD) end
-    if mine and epics == 1 then out[#out][1] = "AND IT'S YOURS" end
-    if pick and not mine then Add(pick.roll <= 10 and "WON WITH A " .. pick.roll or "NEEDED A " .. pick.roll, CREAM) end
+    -- (nearly every raid boss drops an epic, and the drops name it)
+    if mine then Add("AN EPIC FOR YOU", EPIC) elseif epics >= 3 then Add(epics .. " EPICS", EPIC) end
+    if pick and not mine then
+        Add("WON WITH A " .. pick.roll, CREAM)
+        -- it's the one the drops name, then
+        for i, d in ipairs(k.loot) do if d == pick then table.remove(k.loot, i) break end end
+        table.insert(k.loot, 1, pick)
+    end
     for _, d in ipairs(k.loot) do if d.me and d.roll == 100 then Add("PERFECT 100", GOLD) break end end
     return #out > 0 and out or nil
 end
@@ -200,7 +204,7 @@ function I.Plan(e)
         return room, name
     end
     local names, pops, lvls, haul, clears = {}, {}, {}, {}, 0
-    local longest = 0
+    local longest, timed = 0, 0
     for li, lap in ipairs(laps) do
     local log, from = lap.log or {}, #names
     lapNo = li
@@ -309,8 +313,8 @@ function I.Plan(e)
             s.record = fastest == li and s.b == #lap.bosses
             if brief then s.quick, s.chain = nil, 1 end -- only what's worth slowing for
             if raid and not brief then
-                s.long = s.dur and s.dur > longest and longest > 0
-                longest = max(longest, s.dur or 0)
+                s.long = s.dur and s.dur > longest and timed >= 2
+                longest, timed = max(longest, s.dur or 0), timed + (s.dur and 1 or 0)
                 s.says = Says(s)
                 s.tag = s.says and s.says[1][1]
             else
@@ -468,15 +472,13 @@ local function Raid(rec, dg, name, t, log)
             log.known[n] = { first = b.first, dur = once and b.best or nil, wipes = once and X.nights == 1 and (b.wipes or 0) or nil }
         end
     end
-    for _, night in ipairs(X.log or {}) do
-        if type(night.roster) == "string" and night.t <= t and t <= (night.stop or night.t) then
-            local who = {}
-            for one, class in night.roster:gmatch("([^;,]+);(%a*)") do
-                if one ~= ns.myName and one ~= ns.myFull and not (ns.IsMe and ns.IsMe(one)) then who[#who + 1] = class end
-            end
-            return who
-        end
+    local night = ns.Deeds.Night and ns.Deeds.Night(dg, t)
+    if not (night and type(night.roster) == "string") then return nil end
+    local who = {}
+    for one, class in night.roster:gmatch("([^;,]+);(%a*)") do
+        if one ~= ns.myName and one ~= ns.myFull and not ns.IsMe(one) then who[#who + 1] = class end
     end
+    return who
 end
 
 -- What the run's own log kept of the run that began at t: your group's
@@ -1160,7 +1162,11 @@ local function DrawFloor(c, p, v, vis, SH, alpha, fx)
             if al > 0 then
                 local up = k.last and 78 or 56
                 local ny = y - up
-                local under = ny < (k.says and 98 or 26)
+                -- which side everything goes is settled once, by where the
+                -- camera has them halfway: it drifts, and nothing may jump
+                local hz, hx, hy = Camera(vis, k.a + k.hold / 2, SH)
+                hx, hy = hx + k.x * hz, hy + k.y * hz
+                local under = hy - up < (k.says and 98 or 26)
                 if under then ny = y + up end
                 local size = k.last and 34 or 25
                 local half = H.Width(k.up, size) / 2 + 12
@@ -1172,7 +1178,7 @@ local function DrawFloor(c, p, v, vis, SH, alpha, fx)
                 local ta = a - 0.14
                 if k.when and ta > 0 then
                     local half2 = H.Width(k.when, 21) / 2
-                    local side = x + big + 12 + 2 * half2 < W - 8 and 1 or -1
+                    local side = hx + big + 12 + 2 * half2 < W - 14 and 1 or -1
                     Say(c, k.when, x + side * (big + 12 + half2), y, 21, CREAM, al, Crit(ta, fx))
                 end
                 local more = k.says and 6 + 34 * min(2, #k.says) or k.tag and 40 or 0
@@ -1199,7 +1205,7 @@ local function DrawFloor(c, p, v, vis, SH, alpha, fx)
                     local tx = Clamp(x, l3 + h3, W - h3)
                     Say(c, k.tag, tx, ty, 27, k.tcol, al, min(Crit(ta, fx), min(tx - l3, W - tx) / h3))
                 end
-                Drops(c, k, x, y, a, al, fx, y + 185 > SH - 46, under, more)
+                Drops(c, k, x, y, a, al, fx, hy + 185 > SH - 46, under, more)
             end
         end
     end
