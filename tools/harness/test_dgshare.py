@@ -189,6 +189,52 @@ class DgShare(unittest.TestCase):
             old.run("ns.ChronDungeons.state.who = 'guild' ns.Chronicle.Open('dungeons')")
             old.advance(1)
 
+    WHO = """
+        local me = ns.myFull or ns.myName
+        local copy = function() return ns.DgShare.Unpack(ns.DgShare.Pack(ns.gdb.dgChars[me])) end
+        ns.gdb.dgChars[me].dg[289].gold = 30000
+        ns.gdb.dgChars["Otheralt-Realm"] = { class = "MAGE", dg = { [289] = { name = "Scholomance", runs = 3, secs = 900, bosses = {} } } }
+        ns.gdb.dgShared = { guild = { ["Morgrath Ash"] = copy() }, allies = { ["Shazzra Vale"] = copy() } }
+        ns.gdb.dgShared.guild["Morgrath Ash"].guild = "Dryads"
+        function See(who) ns.ChronDungeons.state.who = who return ns.ChronDungeons.Gather() end
+        function Tip(who, key)
+            local L, rec = {}, See(who)
+            local tip = ns.ChronDungeons.WhoTip("Total", ns.ChronDungeons.Shares(rec, false), key)
+            if not tip then return "none" end
+            local add, line = GameTooltip.AddDoubleLine, GameTooltip.AddLine
+            GameTooltip.AddDoubleLine = function(_, a, b) L[#L + 1] = a:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. " = " .. b end
+            GameTooltip.AddLine = function(_, a) L[#L + 1] = a end
+            tip()
+            GameTooltip.AddDoubleLine, GameTooltip.AddLine = add, line
+            return table.concat(L, "\\n")
+        end"""
+
+    def test_guild_and_allies_count_your_own_characters(self):
+        """Joe, 2026-12-22: "Yourself should be included in those shared tallies, I view them as the whole group together"."""
+        self.w.run(self.WHO)
+        runs = lambda who: self.w.eval(f"See('{who}').runs")
+        self.assertEqual(runs("me"), 2)
+        self.assertEqual(runs("guild"), 4, "you and Morgrath: the alt isn't known to the guild's log")
+        self.assertEqual(runs("allies"), 7, "you, your alt and Shazzra")
+        self.assertEqual(runs("circles"), 9)
+        self.w.run("ns.cfg.allyAlts = false")
+        self.assertEqual(runs("allies"), 4, "your other characters are left out of what allies see")
+        self.w.run("IsInGuild = function() return false end GetGuildInfo = function() end")
+        self.assertEqual(self.w.eval("See('guild').runs"), 0, "no guild, nobody in it")
+
+    def test_a_total_says_who_it_is_made_of(self):
+        self.w.run(self.WHO)
+        self.assertEqual(self.w.eval("Tip('me', 'secs')"), "none")
+        lines = self.w.eval("Tip('allies', 'runs')").split("\n")
+        self.assertEqual(lines[0], "Total")
+        self.assertTrue(lines[1].startswith("Otheralt") and lines[1].endswith("= 3 \u00b7 43%"), lines)
+        self.assertEqual(len(lines), 4)
+        self.assertIn("= 15m \u00b7", self.w.eval("Tip('allies', 'secs')"), "short, as the figure over it")
+        gold = self.w.eval("Tip('allies', 'gold')")
+        self.assertIn("Gold isn't shared: only your own is counted.", gold)
+        self.assertNotIn("Shazzra", gold)
+        self.assertIn("33% of 6", self.w.eval("Tip('allies', 'rolls')"))
+
 
 if __name__ == "__main__":
     unittest.main()

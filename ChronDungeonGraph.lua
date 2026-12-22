@@ -204,7 +204,7 @@ function DG.Graph(pen, o)
     local total = #list
     if total < 2 then
         pen:Sub("Run by run", GR.x0, GR.head, GR.x1)
-        U.Nothing(pen, 299, 520, total == 0 and o.entered and "Only its totals are shared, not its runs." or total == 0 and "Every run is charted here." or "The chart starts with your second run.")
+        U.Nothing(pen, 299, 520, total == 0 and o.entered and U.Untold(o, "runs of it") or total == 0 and "Every run is charted here." or "The chart starts with your second run.")
         return
     end
     local n, skip = Window(o, total)

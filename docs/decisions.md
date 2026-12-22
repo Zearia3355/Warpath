@@ -261,3 +261,7 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-22 | Battleground replays, played in game: "The camera sway is a bit much in BG replays, but it all works otherwise"; the fix waits for the release after 3.10.5 | Joe |
 | 2026-12-22 | That fix: half the lean, one zoom, much slower, so the picture slides about a seventh as far in a whole match and a quarter to a half as far in a campaign | Claude's call |
 | 2026-12-22 | The calmer battleground camera approved from the before and after ("Approved.") | Joe |
+| 2026-12-22 | Guild and Allies in the Dungeons tab count your own characters ("I view them as the whole group together"), and hovering a total shows who it's made of | Joe |
+| 2026-12-22 | Those, details: which characters of yours is the BGs tab's rule; the averages, fastest times and roll rates list each player's own instead of a share; twelve names, then "and n more" | Claude's call |
+| 2026-12-22 | The dungeon list goes by level, the highest on top, and scrolls, with bigger art; Lower and Upper Blackrock Spire are separate ("you'll spend more time at max level"; "without losing the 'rows' effect") | Joe |
+| 2026-12-22 | Those, details: two columns, not full-width rows (half the scrolling); a dungeon stands under the level it starts at, by the game's group finder; the Spire is split only where it's read, a run with no boss counts as Lower, and older runs' shares carry a "~" | Claude's call |

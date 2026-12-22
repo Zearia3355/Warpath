@@ -186,6 +186,11 @@ class Scan:
                 box = o["bbox"]
                 if box is not None and box["rect"] is not None and where == "page":
                     rect = tuple(float(box["rect"][i]) for i in range(1, 5))
+                    if box["rel"] is not None and r.get("box"):      # a card in a scrolling list: where it's drawn
+                        b, c = r["box"], r.get("clip")
+                        if c and (b[3] <= c[1] or b[1] >= c[3]):
+                            continue
+                        rect = (b[0] - 1, b[1] - 1, b[2] + 1, b[3] + 1)
                     key = tuple(round(v) for v in rect)
                     if key not in seen_boxes and not any(
                             all(abs(a - b) <= 2 for a, b in zip(key, k)) for k in seen_boxes):
@@ -561,6 +566,17 @@ def _views(wow, preview):
                 wow.run(f"ns.ChronDungeons.Open({other}) ns.ChronDungeons.Topic('runs') ns.Chron.Render()")
                 yield f"raid {other} runs"
             wow.run("local s = ns.ChronDungeons.state s.hall, s.tab = 'dungeons', 'glance' ns.ChronDungeons.Topic('runs') ns.ChronDungeons.Open(nil)")
+            # the list by level, turned to its foot
+            wow.run("local f = ns.ChronDungeons.Frames().rp.lists.cards.s.frame for i = 1, 30 do f:GetScript('OnMouseWheel')(f, -1) end")
+            yield "dungeons foot"
+            # and with no record but a guildmate's totals (yours count in Guild too, 2026-12-22)
+            wow.run(DG_THEIRS)
+            for page in ("Open(nil)", "Open(289)", "Open(229.2)", "Open(289) ns.ChronDungeons.Topic('loot')", "Open(289) ns.ChronDungeons.Topic('with')"):
+                wow.run(f"ns.ChronDungeons.{page} ns.Chron.Render()")
+                yield f"dungeons theirs {page}"
+            wow.run("ns.ChronDungeons.Open(nil) ns.ChronDungeons.state.hall = 'raids' ns.Chron.Render()")
+            yield "dungeons theirs raids"
+            wow.run("local g = ns.gdb g.dgChars, g.dgShared, H_dg = H_dg[1], H_dg[2], nil ns.ChronDungeons.state.hall = 'dungeons' ns.ChronDungeons.Open(nil)")
         else:
             yield tab
 
@@ -578,6 +594,16 @@ def favorites(wow):
     yield "campaigns favorites last"
     wow.run("for _, c in ipairs(ns.Campaign.Favorites()) do ns.Campaign.SetFavorite(c, false) end "
             "ns.Chron.view.campMode = nil ns.Chron.Render()")
+
+
+DG_THEIRS = r"""local g = ns.gdb
+    H_dg = { g.dgChars, g.dgShared }
+    g.dgChars = {}
+    g.dgShared = { guild = { ["Morgrath Ash"] = { class = "PRIEST", guild = (GetGuildInfo("player")), at = time(),
+      dg = { [289] = { name = "Scholomance", runs = 12, secs = 42000, best = 2000, kills = 2600, deaths = 11, bosses = { ["Darkmaster Gandling"] = 12 } },
+             [229] = { name = "Blackrock Spire", runs = 7, secs = 32000, best = 2000, kills = 2600, deaths = 11,
+                       bosses = { ["Overlord Wyrmthalak"] = 4, ["General Drakkisath"] = 3 } } },
+      rolls = { need = { n = 0, sum = 0, won = 0 }, greed = { n = 0, sum = 0, won = 0 } } } } }"""
 
 
 DG_SAMPLE = r"""local me = ns.myFull or ns.myName
@@ -697,7 +723,7 @@ end, "l")"""
 # raise one: draw the new line instead. 2026-12-20 (spacing keeper): first count.
 BLIND = {
     "ChronAllies.lua": 2, "ChronBattle.lua": 10, "ChronBattleAB.lua": 13, "ChronCampaigns.lua": 9,
-    "ChronDungeonPage.lua": 4, "ChronDungeons.lua": 4, "ChronGrudges.lua": 5, "ChronLedger.lua": 5,
+    "ChronDungeonPage.lua": 3, "ChronDungeons.lua": 2, "ChronGrudges.lua": 5, "ChronLedger.lua": 5,
     "ChronLedgerClasses.lua": 14, "ChronLedgerContents.lua": 1, "ChronLedgerHours.lua": 9, "ChronLedgerLands.lua": 8,
     "ChronLedgerTally.lua": 6, "ChronLedgerTravels.lua": 25, "ChronLedgerWilds.lua": 22, "ChronShared.lua": 16,
     "ChronWarpath.lua": 10, "Chronicle.lua": 1,

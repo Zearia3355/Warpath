@@ -296,6 +296,7 @@ function Pen:Card(x0, y0, x1, y1, tip, click)
         return o
     end, function(o) o.hot:Hide() Book.Hover.Rest(o.hot) o.card:SetShown(false) end)
     c.rect = { x0, y0, x1, y1 }
+    c.card.rel, c.card.ox, c.card.oy = self.rel, self.ox, self.oy
     c.hot.tip, c.hot.click = tip, click
     c.card:SetShown(true)
     Book.Hover.Refresh(c.hot)
@@ -353,15 +354,29 @@ local function NewList(parent)
         if l.draw then l:Write() end
         base(self)
     end
+    -- rows of different heights stop at a row's top, so nothing is cut off up there
+    local to = s.SetScroll
+    function s:SetScroll(px)
+        if l.tops then
+            local best = 0
+            for i = 1, l.n do if math.abs(l.tops[i] - px) < math.abs(best - px) then best = l.tops[i] end end
+            px = best
+        end
+        to(self, px)
+    end
     return l
 end
 function List:Hide() self.s.frame:Hide() self.s.bar:Hide() self.draw = nil end
 -- Only the rows in the window exist, each a frame with a pen of its own; a
 -- row is written again only when another takes its frame.
 function List:Write()
-    local s, h, n = self.s, self.h, self.n
+    local s, h, n, tops = self.s, self.h, self.n, self.tops
     local count = math.ceil((s.win[4] - s.win[2]) / h) + 1
     local first = math.floor(s.scroll / h)
+    if tops then
+        first = 0
+        while first < n - 1 and tops[first + 2] <= s.scroll do first = first + 1 end
+    end
     s.items = {}
     for k = 0, math.max(count, #self.rows) - 1 do
         local i = first + (k - first) % count + 1
@@ -374,14 +389,16 @@ function List:Write()
             end
             if row.i ~= i then
                 row.i = i
-                Book.Box(row, s.win[1], s.win[2] + (i - 1) * h, s.win[3], s.win[2] + i * h, s.child, s.win[1], s.win[2])
-                row.pen.ox = s.win[1]
+                local y0, y1 = s.win[2] + (tops and tops[i] or (i - 1) * h), s.win[2] + (tops and tops[i + 1] or i * h)
+                Book.Box(row, s.win[1], y0, s.win[3], y1, s.child, s.win[1], s.win[2])
+                row.pen.ox, row.pen.oy = s.win[1], tops and y0 or 0
                 row.pen:Start()
-                self.draw(row.pen, i, self.right)
+                row.whole = self.draw(row.pen, i, self.right, y0) == true
                 row.pen:Done()
             end
             row:Show()
-            s:Add(row, (i - 1) * h, i * h)
+            local foot = tops and tops[i + 1] or i * h
+            s:Add(row, row.whole and foot or tops and tops[i] or (i - 1) * h, foot)
         elseif row then
             row:Hide()
             row.i = nil
@@ -391,18 +408,28 @@ end
 -- id: this list on its page; sig: what it lists (the scroll goes back to the
 -- top when that changes); win: its window; n rows of h px;
 -- draw(pen, i, x1): row i, y from 0 to h, x as on the page, to x1.
+-- Rows of different heights: h is a list of their tops (px from the first's,
+-- and the last one's foot after it), and draw(pen, i, x1, y) writes row i
+-- from y, the page's px at scroll 0; true from it: never shown cut at the
+-- window's foot (a heading). Raised cards (pen:Card) go in either.
 -- bar: the bar's x (default: inside the window's right edge, the rows ending
 -- short of it; given, the rows keep the window's whole width).
 function Pen:List(id, sig, win, n, h, draw, bar)
     local l = self.lists[id]
     if not l then l = NewList(self.parent) self.lists[id] = l end
     local s = l.s
-    local over = n * h > win[4] - win[2]
-    l.used, l.n, l.h, l.draw = true, n, h, nil
+    local tops, tall = nil, nil
+    if type(h) == "table" then
+        tops, tall, h = h, h[n + 1], math.huge
+        for i = 1, n do h = math.min(h, tops[i + 1] - tops[i]) end
+    end
+    tall = tall or n * h
+    local over = tall > win[4] - win[2]
+    l.used, l.n, l.h, l.tops, l.draw = true, n, h, tops, nil
     l.right = win[3] - (over and not bar and List.GAP or 0)
     s.win, s.rect = win, win
     s.cord = { bar or win[3] - 4, win[2] + 6, win[4] - 8 }
-    s.step = h * 2
+    s.step = tops and 56 or h * 2
     Book.Box(s.frame, win[1], win[2], win[3], win[4])
     s.child:SetWidth((win[3] - win[1]) / 1.2)
     Book.Box(s.bar, s.cord[1] - 8, s.cord[2] - 6, s.cord[1] + 10, s.cord[3] + 8)
@@ -410,6 +437,10 @@ function Pen:List(id, sig, win, n, h, draw, bar)
     for _, row in ipairs(l.rows) do row.i = nil end
     if l.sig ~= sig then l.sig, s.scroll = sig, 0 end
     l.draw = draw
-    s:SetContent(n * h)
-    return over
+    if tops and over then
+        -- the last stop: the first row from whose top the rest fits
+        for i = 1, n do if tall - tops[i] <= win[4] - win[2] then tall = tops[i] + win[4] - win[2] break end end
+    end
+    s:SetContent(tall)
+    return over, s
 end

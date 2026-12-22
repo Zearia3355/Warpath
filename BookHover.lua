@@ -126,8 +126,9 @@ function H.Card(hot, c, opt)
         if c.print and Book.RAISED.frame then c.print:Set(x0, y0, x1, y1) end
         for i = 1, 4 do rim[i]:SetShown(k > 0) rim[i]:SetAlpha(k) end
         if k > 0 then
-            Book.Box(rim[1], x0, y0, x1, y0 + w) Book.Box(rim[2], x0, y1 - w, x1, y1)
-            Book.Box(rim[3], x0, y0 + w, x0 + w, y1 - w) Book.Box(rim[4], x1 - w, y0 + w, x1, y1 - w)
+            local card = c.card
+            card:Box(rim[1], x0, y0, x1, y0 + w) card:Box(rim[2], x0, y1 - w, x1, y1)
+            card:Box(rim[3], x0, y0 + w, x0 + w, y1 - w) card:Box(rim[4], x1 - w, y0 + w, x1, y1 - w)
         end
         if opt.name then Book.Color(opt.name, Mix(opt.ink and opt.ink() or Book.INK, Book.RUBRIC, k)) end
         if opt.also then opt.also(k, g) end

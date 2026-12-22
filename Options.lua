@@ -296,7 +296,13 @@ local NEW_IN = {
     "The mouse-over is quicker, smoother and the same on every page.",
     "A red bar beside a line means you can click it.",
   } },
-  { "3.10.6", {
+  { "3.10.6", title = "Dungeons by level", {
+    "## Dungeons journal",
+    "Dungeons go by level, highest first, with bigger pictures.",
+    "Lower and Upper Blackrock Spire each have their own page.",
+    "Guild and Allies count you and your characters too.",
+    "Hover a total to see who it's made of.",
+    "## Replays",
     "Battleground replays: a calmer camera, with every base in view.",
   } },
 }
