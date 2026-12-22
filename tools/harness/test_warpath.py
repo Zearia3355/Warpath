@@ -9871,7 +9871,7 @@ class LedgerContents(unittest.TestCase):
         ev, run = self.wow.eval, self.wow.run
         C = "ns.ChronLedger.CONTENTS.P.cards"
         run(f"{C}[2].hot:GetScript('OnEnter')({C}[2].hot)")
-        self.assertTrue(ev(f"{C}[2].hovered"))
+        self.assertEqual(ev(f"ns.Book.Hover.K({C}[2].hot)"), 1, "lit")
         self.assertTrue(ev(f"{C}[2].rim[1]:IsShown()"), "the gilt rim shows on hover")
         run(f"{C}[2].hot:GetScript('OnLeave')({C}[2].hot)")
         self.assertFalse(ev(f"{C}[2].rim[1]:IsShown()"))

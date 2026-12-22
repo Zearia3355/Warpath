@@ -1,0 +1,99 @@
+"""The book's mouse-over (BookHover.lua) moves as one piece and never jumps (Joe, 2026-12-22: "clunky").
+
+Before it, a card's gilt rim jumped to full size on the first frame and the card caught up over four more, and a card
+left or entered mid-lift snapped to a pose it had not reached. Frames are stepped by hand, as test_etch_speed does.
+"""
+import unittest
+
+from harness import Wow
+
+CARD = "ns.ChronLedger.CONTENTS.P.cards[2]"
+
+
+class Hover(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from test_warpath import LEDGER_SEED
+        cls.w = Wow().login()
+        cls.w.run(LEDGER_SEED)
+        cls.w.run("ns.ChronLedger.state.page = 0 ns.Chronicle.Open(false, 'ledger')")
+        cls.w.advance(0.05)
+        cls.w.run("for _, t in ipairs(__H.timers) do if t.interval then t.cancelled = true end end WARPATH_STILL = nil")
+        cls.w.run(f"__c = {CARD}")
+
+    def setUp(self):
+        self.w.run("ns.Book.Hover.Rest(__c.hot)")
+
+    def fire(self, script):
+        self.w.run(f"__c.hot:GetScript('{script}')(__c.hot)")
+
+    def frame(self, n=1):
+        for _ in range(n):
+            self.w.advance(1 / 60)
+            self.w.run("ns.Book.Motion.Step(GetTime())")
+
+    def k(self):
+        return self.w.eval("ns.Book.Hover.K(__c.hot)")
+
+    def grown(self):
+        return self.w.eval("__c.rect[1] - __c.card.rect[1]")
+
+    def test_the_first_frame_answers_and_every_part_agrees(self):
+        self.fire("OnEnter")
+        self.assertGreater(self.k(), 0.1, "lit on the frame the mouse arrives")
+        for _ in range(12):
+            k = self.k()
+            self.assertAlmostEqual(self.grown(), self.w.eval("ns.Book.Hover.GROW") * k, places=3)
+            self.assertAlmostEqual(self.w.eval("__c.rim[1]:GetAlpha()"), k, places=3)
+            self.assertAlmostEqual(self.w.eval("__c.card.fit[1]:GetAlpha()"), k, places=3)
+            # the rim lies on the card's own edge, not where the card will be
+            self.assertAlmostEqual(self.w.eval("select(4, __c.rim[1]:GetPoint())"), self.w.eval("select(4, __c.card.edge[3]:GetPoint())"), places=3)
+            self.frame()
+        self.assertEqual(self.k(), 1)
+
+    def test_turning_round_starts_from_where_it_is(self):
+        self.fire("OnEnter")
+        self.frame(2)
+        k = self.k()
+        self.assertTrue(0 < k < 1)
+        self.fire("OnLeave")
+        self.assertAlmostEqual(self.k(), k, places=6, msg="leaving mid-lift moves nothing")
+        self.frame()
+        k = self.k()
+        self.fire("OnEnter")
+        self.assertGreaterEqual(self.k(), k - 1e-6, "coming back never drops it")
+        self.frame(20)
+        self.assertEqual(self.k(), 1)
+
+    def test_onto_a_name_on_the_card_it_stays_lit(self):
+        self.fire("OnEnter")
+        self.frame(20)
+        self.fire("OnLeave")     # the client's order when the mouse meets a frame on top: leave, then enter
+        self.fire("OnEnter")
+        self.assertEqual(self.k(), 1)
+
+    def test_it_comes_back_to_rest_and_hiding_ends_it(self):
+        self.fire("OnEnter")
+        self.frame(20)
+        self.fire("OnLeave")
+        self.frame(20)
+        self.assertEqual(self.k(), 0)
+        self.assertEqual(self.grown(), 0)
+        self.assertFalse(self.w.eval("__c.rim[1]:IsShown()"))
+        self.fire("OnEnter")
+        self.fire("OnHide")
+        self.assertEqual(self.k(), 0)
+
+    def test_motion_off_changes_at_once(self):
+        self.w.run("ns.cfg.animate = false")
+        try:
+            self.fire("OnEnter")
+            self.assertEqual(self.k(), 1)
+            self.fire("OnLeave")
+            self.assertEqual(self.k(), 0)
+        finally:
+            self.w.run("ns.cfg.animate = true")
+
+
+if __name__ == "__main__":
+    unittest.main()
