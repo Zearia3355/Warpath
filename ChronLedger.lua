@@ -926,6 +926,14 @@ local function Turn(to, moment)
 end
 LG.Turn = Turn
 
+-- The war table's zone rows: straight to My Lands ("lands") or My Travels
+-- ("travels", your own by nature). The book is open on the Ledger already.
+function LG.Open(which)
+    state.page, state.lmode = LG.PAGE.lands, which == "travels" and "travels" or "war"
+    if which == "travels" then state.account, state.circle = false, nil end
+    Chron.Render()
+end
+
 -- Can spread n answer view ("me", "account", "guild", "allies", "all")?
 local function Can(n, view)
     -- the contents answer your character or all of them; a circle's choice

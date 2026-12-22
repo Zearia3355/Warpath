@@ -59,6 +59,19 @@ Campaigns
 - It is named for what you did ("The Barrow Deeps and Scholomance"
   instead of "A Patrol"), and its Reckoning leads with it.
 
+On screen
+- Settings, Zones & panels has one choice for how much Warpath keeps on
+  screen: Everything, Keep it small (just a mug counter out in the
+  world) or Nothing. /warpath screen opens it too. New players are asked
+  once; yours stays as it is.
+- The mug counter can stay up without the war table. Click it to raise a
+  mug to the companion you're targeting.
+- With nothing on screen, a mug still arrives: the counter slides in, the
+  mug lands in it, and it leaves again. Ally requests wait in the book.
+- On Normal, RP and Hardcore realms the war table counts quests and
+  creatures instead of kills and deaths. Right-click it, "What it
+  counts", for the other one, on any realm.
+
 Fixes
 - A creature killing you beside a friendly player whose name the game
   hides mid-fight no longer counts as a PvP death.

@@ -318,6 +318,11 @@ local NEW_IN = {
     "## Campaigns",
     "Days with a dungeon, raid, match, level or quest stay in view.",
     "They're named for what you did, and their totals lead with it.",
+    "## On screen",
+    "Everything, Keep it small or Nothing: Settings, Zones & panels.",
+    "Keep it small leaves a mug counter. Click it to raise a mug.",
+    "With nothing on screen, a mug brings the counter, then it goes.",
+    "PvE realms: the war table counts quests and creatures.",
   } },
 }
 
@@ -502,6 +507,8 @@ local SPEC = {
         { "check", "zoneChat", "A line in chat with my history there", "Kills, deaths, miles, sightings, streak and rank." },
         { "check", "zoneText", "A line under the zone's name" },
         { "topic", "Panels and buttons" },
+        -- 3.10.6: the setup card's three choices (Screen.lua); each sets the switches under it
+        { "radios", "screen", nil, { { "all", "Everything" }, { "small", "Keep it small" }, { "none", "Nothing" } } },
         { "pair", { "hudShown", "War table" }, { "bgHud", "BG HUD" }, after = function() if ns.HudBattle and ns.HudBattle.Relayout then ns.HudBattle.Relayout() end end },
         { "layer", "plateReach", "Longer nameplate range", "spots enemies sooner", indent = 24, after = function() if ns.PlateReach then ns.PlateReach() end end },
         { "pair", { "dgHud", "Dungeon overlay" }, { "raidHud", "Raid overlay" }, after = function() if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end end },
@@ -510,7 +517,7 @@ local SPEC = {
         { "topic", "This book" },
         { "note", "At login, after two hours or more away:" },
         { "pair", { "chronLogin", "Headline in chat" }, { "chronOpen", "Open this book" } },
-        { "check", "animate", "Animate the book", "The cover turns open after an update; cards lift under the mouse." },
+        { "check", "animate", "Animate the book", "The cover opens after an update; cards lift." },
     },
     grudges = {
         { "topic", "When I see a grudge" },
@@ -531,6 +538,7 @@ local SPEC = {
 
 -- The minimap button keeps its own saved shape.
 local SPECIAL = {
+    screen = { get = function() return ns.Screen.Mode() end, set = function(v) ns.Screen.Set(v) end, def = "all" },
     minimap = { get = function() return ns.Minimap.Shown() end, set = function(v) ns.Minimap.SetShown(v) end, def = true },
 }
 

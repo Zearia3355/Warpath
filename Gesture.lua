@@ -230,12 +230,16 @@ local function Dock(f)
     local Bx = ns.Boxes
     if Bx and Bx.Place(f) then return end
     local anchor = ActiveHUD()
-    local fallback = S.hud
-    local ref = anchor or fallback
+    -- no panel up: under the mug counter while it shows (unless you hung the
+    -- counter from another box), else where the war table would be
+    local strip = not anchor and G.Strip and G.Strip()
+    local spot = strip and Bx and Bx.Spot(strip)
+    if spot and spot.to then strip = nil end
+    local ref = anchor or strip or S.hud
     if not ref then return end
     local function K(x) return Bx and Bx.K(x) or 1 end
     local function Edge(x, v) return v and v * K(x) end
-    local low, lowB = ref, Edge(ref, anchor and ref:GetBottom() or ref:GetTop())
+    local low, lowB = ref, Edge(ref, (anchor or strip) and ref:GetBottom() or ref:GetTop())
     for _, n in ipairs({ "WarpathAllyAsk", "WarpathSightings", "WarpathMugOffer" }) do
         local b = _G[n]
         if b and b ~= f and b:IsShown() and b.phase ~= "out" and not (f:GetName() == "WarpathMugOffer" and n == "WarpathMugOffer")
@@ -246,7 +250,7 @@ local function Dock(f)
     end
     local k = K(f)
     f:ClearAllPoints()
-    if low == ref and not anchor then
+    if low == ref and not anchor and not strip then
         f:SetPoint("TOPLEFT", ref, "TOPLEFT", 0, 0)
     elseif lowB and lowB < f:GetHeight() * k + 6 then
         f:SetPoint("BOTTOMLEFT", ref, "TOPLEFT", 0, 3 / k)
@@ -809,18 +813,24 @@ local function TargetCompanion()
 end
 G.TargetCompanion = TargetCompanion
 
+-- How big a mug is as it lands: the counter's own icon.
+local function LandSize(p, size)
+    return p and p.mugSize and p.mugSize * ScreenScale(p) or size
+end
+
 local function PopPip(p)
     if not p then return end
+    local size = p.mugSize or 16
     p.popT = 0
     if p.t and p.t.SetVertexColor then p.t:SetVertexColor(1, 0.90, 0.35) end
     p:SetScript("OnUpdate", function(self, el)
         self.popT = (self.popT or 0) + el
         local u = math.min(1, self.popT / 0.34)
         local sc = 1 + 0.42 * math.sin(math.pi * u) * (1 - 0.28 * u)
-        if self.t then self.t:SetSize(16 * sc, 16 * sc) end
+        if self.t then self.t:SetSize(size * sc, size * sc) end
         if u >= 1 then
             if self.t then
-                self.t:SetSize(16, 16)
+                self.t:SetSize(size, size)
                 local who = TargetCompanion()
                 if who and self.t.SetVertexColor then self.t:SetVertexColor(1, 0.85, 0.25)
                 elseif self.t.SetVertexColor then self.t:SetVertexColor(1, 1, 1) end
@@ -835,6 +845,8 @@ G.PopPip = PopPip
 local function ActivePip()
     local hud = ActiveHUD()
     if hud and pips[hud] then return pips[hud] end
+    local strip = not hud and G.Strip()
+    if strip then return strip end
     if G.pip then return G.pip end
 end
 
@@ -843,7 +855,7 @@ local function PipPos(targetPip)
     if p and p:IsShown() then
         local l, t, b = p:GetLeft(), p:GetTop(), p:GetBottom()
         local k = ScreenScale(p)
-        if l and t and b then return (l + 8) * k, ((t + b) / 2) * k end
+        if l and t and b then return (l + (p.mugX or 8)) * k, ((t + b) / 2) * k end
     end
     local hud = ActiveHUD() or S.hud
     if hud then
@@ -1020,6 +1032,20 @@ local function SizePip(p)
     p:SetSize(math.max(16, 16 + 3 + nw + qw + 2), 18)
 end
 
+-- A click on a mug counter: a mug to the companion you're targeting.
+function G.Toast(from)
+    local who = TargetCompanion()
+    local M = ns.Mugs
+    if not (who and M) then return end
+    local ok, left = M.CanSendManual(who.name)
+    if not ok then
+        if ns.Print then ns.Print(("You just raised a mug to %s. Wait %ds."):format(FirstName(who.name), left)) end
+        return
+    end
+    G.Raise(who, nil, false, 1, "toast", "", false, from)
+    G.CounterRefresh()
+end
+
 function G.AttachPip(hud, anchor, xOff)
     if not hud then return nil end
     if pips[hud] then return pips[hud] end
@@ -1047,18 +1073,7 @@ function G.AttachPip(hud, anchor, xOff)
     p.q:Hide()
     p:EnableMouse(true)
     p:RegisterForClicks("LeftButtonUp")
-    p:SetScript("OnClick", function()
-        local who = TargetCompanion()
-        local M = ns.Mugs
-        if not (who and M) then return end
-        local ok, left = M.CanSendManual(who.name)
-        if not ok then
-            if ns.Print then ns.Print(("You just raised a mug to %s. Wait %ds."):format(FirstName(who.name), left)) end
-            return
-        end
-        G.Raise(who, nil, false, 1, "toast", "", false, p)
-        G.CounterRefresh()
-    end)
+    p:SetScript("OnClick", function() G.Toast(p) end)
     p:SetScript("OnMouseWheel", function(_, d)
         if ns.Boxes and ns.Boxes.Wheel then ns.Boxes.Wheel(hud, d) end
     end)
@@ -1079,8 +1094,12 @@ function G.AttachPip(hud, anchor, xOff)
 end
 
 ---------------------------------------------------------------------------
--- Floating counter strip (HUD-hidden fallback)
+-- Floating counter strip, while no panel is up. 3.10.6 (Joe, 2026-12-22):
+-- with "Keep it small" (cfg.mugStay) it stays, and a click raises a mug to
+-- your target. Otherwise it slides in when a mug arrives, the mug lands in it
+-- and the number goes up, and it leaves LINGER s after the card.
 ---------------------------------------------------------------------------
+G.LINGER = 3
 local counter, pip
 G.COUNTER_W, G.COUNTER_H = W, 44
 
@@ -1107,13 +1126,56 @@ local function CreateCounter()
     counter.top:SetPoint("LEFT", counter.n, "RIGHT", 8, -1)
     counter.top:SetJustifyH("LEFT")
     counter.top:SetWordWrap(false)
+    counter.DefaultBorder = function(self) self:SetBackdropBorderColor(1, 0.82, 0, 0.9) end
+    counter.mugX, counter.mugSize = 24, 28   -- where a flying mug lands, and how big
     counter:EnableMouse(true)
+    counter:SetScript("OnMouseUp", function(self, button)
+        if self.dragging or (ns.Boxes and ns.Boxes.JustDropped(self)) then return end
+        if button == "RightButton" then
+            GameTooltip_Hide()
+            G.CounterMenu(self)
+        elseif button == "LeftButton" then
+            G.Toast(self)
+        end
+    end)
     counter:SetScript("OnEnter", function(self) G.CounterTip(self) end)
     counter:SetScript("OnLeave", GameTooltip_Hide)
     counter:Hide()
     G.counter = counter
     if ns.Boxes then ns.Boxes.Register(counter, { solo = true }) end
     return counter
+end
+
+-- The strip, while it's up (not on its way out).
+function G.Strip()
+    return counter and counter:IsShown() and counter.phase ~= "out" and counter or nil
+end
+
+function G.CounterMenu(owner)
+    if not (ns.Boxes and ns.Boxes.HUDMenu) then return end
+    local cfg = ns.cfg
+    ns.Boxes.HUDMenu(owner, {
+        label = "Mug counter",
+        openChronicle = function() if ns.Chronicle then ns.Chronicle.Open() end end,
+        onHide = cfg and cfg.mugStay and function()
+            cfg.mugStay = false
+            if counter then ns.Boxes.Slide(counter, false) end
+            ns.Print("mug counter hidden. It still comes up when a mug arrives. |cffffd100/warpath screen|r brings it back.")
+        end or nil,
+    })
+end
+
+local lingers = 0   -- counts up: only the newest wait may close the strip
+local function LeaveStrip(c)
+    if c.leaving then return end
+    lingers = lingers + 1
+    local mine = lingers
+    c.leaving = true
+    C_Timer.After(G.LINGER, function()
+        if mine ~= lingers or not c.leaving then return end
+        c.leaving = nil
+        if ns.Boxes then ns.Boxes.Slide(c, false) else c:Hide() end
+    end)
 end
 
 function G.CounterRefresh()
@@ -1148,13 +1210,23 @@ function G.CounterRefresh()
         end
     end
     local anchor = ActiveHUD()
-    local busy = (offer and offer:IsShown()) or (G.arrive and G.arrive:IsShown())
-    if total <= 0 and not busy then
-        if counter then counter:Hide() end
-        return
+    local stay = ns.cfg and ns.cfg.mugStay and S.hud and S.ready
+    local want = not anchor and (stay or G.landing or (G.arrive and G.arrive:IsShown())) and true or false
+    if not want then
+        if counter and counter:IsShown() and counter.phase ~= "out" then
+            if anchor or (ns.cfg and ns.cfg.hudShown) then   -- a panel's own counter takes over
+                counter.leaving = nil
+                if ns.Boxes then ns.Boxes.Unslide(counter, false) else counter:Hide() end
+            else
+                LeaveStrip(counter)
+            end
+        end
+        if not (counter and counter:IsShown()) then return end
     end
     local c = counter or CreateCounter()
-    c.n:SetText(total == 1 and "1 mug" or (total .. " mugs"))
+    if want then c.leaving = nil end
+    total = math.max(0, total - (G.landing or 0))   -- the mug in the air isn't in yet
+    c.n:SetText(total == 0 and "No mugs yet" or total == 1 and "1 mug" or (total .. " mugs"))
     local mates = Mates()
     local top = mates[1]
     local first = top and FirstName(top.name)
@@ -1162,10 +1234,18 @@ function G.CounterRefresh()
     local room = G.COUNTER_W - 10 - 28 - 8 - (c.n:GetStringWidth() or 0) - 8 - 12
     c.top:SetWidth(math.max(1, room))
     if (c.top:GetStringWidth() or 0) > room then c.top:SetText("") end
-    c:SetShown(not anchor and busy and true or false)
-    if S.hud and not c.dragging and not (ns.Boxes and ns.Boxes.Place(c)) then
-        c:ClearAllPoints()
-        c:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3 / (ns.Boxes and ns.Boxes.K(c) or 1))
+    if c.phase ~= "out" or want then
+        if S.hud and not c.dragging and not (ns.Boxes and ns.Boxes.Place(c)) then
+            c:ClearAllPoints()
+            c:SetPoint("BOTTOMLEFT", S.hud, "TOPLEFT", 0, 3 / (ns.Boxes and ns.Boxes.K(c) or 1))
+        end
+        if ns.Boxes and c.slide then ns.Boxes.Placed(c) end
+    end
+    if want then
+        if not ns.Boxes then c:Show() elseif not (c.slide and c.slide.dir == "in") then ns.Boxes.Slide(c, true) end
+    end
+    if c.t.SetVertexColor and not c:GetScript("OnUpdate") then
+        if okTgt then c.t:SetVertexColor(1, 0.88, 0.25) else c.t:SetVertexColor(1, 1, 1) end
     end
     c.t:SetShown(not G.hidePip)
 end
@@ -1175,7 +1255,7 @@ do
     local tev = CreateFrame("Frame")
     tev:RegisterEvent("PLAYER_TARGET_CHANGED")
     tev:SetScript("OnEvent", function()
-        if next(pips) then pcall(G.CounterRefresh) end
+        if next(pips) or counter then pcall(G.CounterRefresh) end
     end)
 end
 
@@ -1425,8 +1505,8 @@ local function CreateArrive()
         self:SetScript("OnUpdate", nil)
         if self.leftMug then self.leftMug:Hide() end
         if self.ring then self.ring:SetAlpha(0); self.ring:Hide() end
-        if G.hidePip then
-            G.hidePip = nil
+        if G.hidePip or G.landing then
+            G.hidePip, G.landing = nil, nil
             G.CounterRefresh()
         end
         -- put away before it landed (the tour's cleanup): the card still comes
@@ -1589,7 +1669,7 @@ local function Fly(targetFrame, onImpact, tier, silent, isBack)
                 px, py = PipPos(targetPip)
                 local x = meetX + (px - meetX) * u
                 local y = meetY + (py - meetY) * u + 32 * math.sin(math.pi * u)
-                local s = (SZ + 4) + (16 - (SZ + 4)) * u
+                local s = (SZ + 4) + (LandSize(targetPip, 16) - (SZ + 4)) * u
                 self.mug:ClearAllPoints()
                 self.mug:SetPoint("CENTER", self, "BOTTOMLEFT", x, y)
                 self.mug:SetSize(s, s)
@@ -1602,7 +1682,7 @@ local function Fly(targetFrame, onImpact, tier, silent, isBack)
                 self.ring:Hide()
                 self.leftMug:Hide()
                 for _, d in ipairs(drops) do d:Hide() end
-                G.hidePip = nil
+                G.hidePip, G.landing = nil, nil
                 self:Hide()
                 G.CounterRefresh()
                 PopPip(targetPip or ActivePip())
@@ -1688,13 +1768,13 @@ local function Fly(targetFrame, onImpact, tier, silent, isBack)
             px, py = PipPos(targetPip)
             x = x1 + (px - x1) * u
             y = y1 + (py - y1) * u + 30 * math.sin(math.pi * u)
-            w = MUGSZ + (15 - MUGSZ) * u
+            w = MUGSZ + (LandSize(targetPip, 15) - MUGSZ) * u
             h = w
         else
             self:SetScript("OnUpdate", nil)
             self.clink:SetAlpha(0)
             for _, d in ipairs(drops) do d:Hide() end
-            G.hidePip = nil
+            G.hidePip, G.landing = nil, nil
             self:Hide()
             G.CounterRefresh()
             PopPip(targetPip or ActivePip())
@@ -1854,7 +1934,7 @@ BackClink = function(cardFrame, tier, sendCount)
             local px, py = PipPos(targetPip)
             local lx = (meetX - 31) + (px - (meetX - 31)) * u
             local ly = meetY + (py - meetY) * u + 30 * math.sin(math.pi * u)
-            local ls = SZ + (16 - SZ) * u
+            local ls = SZ + (LandSize(targetPip, 16) - SZ) * u
             self.leftMug:ClearAllPoints()
             self.leftMug:SetPoint("CENTER", self, "BOTTOMLEFT", lx, ly)
             self.leftMug:SetSize(ls, ls)
@@ -2107,7 +2187,7 @@ local function ChainFly(tier)
             px, py = PipPos(targetPip)
             x = x1 + (px - x1) * u
             y = y1 + (py - y1) * u + 26 * math.sin(math.pi * u)
-            w = SZ + (14 - SZ) * u
+            w = SZ + (LandSize(targetPip, 14) - SZ) * u
             h = w
         else
             self:Hide()
@@ -2273,7 +2353,7 @@ local function ShowArriveCard(entry, sample)
         G.Redock()
         Timer(arrive, arrive.isBack and 4 or ARRIVE_FOR, nil, { quiet = true, noFlash = true, glideRight = true, elastic = true, hideCount = arrive.isBack and true or false })
         if sample then
-            G.hidePip = nil
+            G.hidePip, G.landing = nil, nil
             G.CounterRefresh()
         else
             for _, s in ipairs(arrive.senders) do G.Keep(s) end
@@ -2288,10 +2368,16 @@ local function ShowArriveCard(entry, sample)
         G.CounterRefresh()
         Fly(anchor, ShowCard, arrive.tier, arrive.isBack, arrive.isBack)
     else
-        ShowCard()
-        if not arrive.isBack then Play(ns.SOUNDS.mug[arrive.tier or 1] or ns.SOUNDS.mug[1]) end
-        -- Clink off the right edge of the toast card itself when HUD is hidden
-        Fly(arrive, nil, arrive.tier, true, arrive.isBack)
+        -- no panel: the counter comes, the mug clinks off it and lands in it
+        -- as the number goes up, and the card opens under it
+        arrive.state = "flying"
+        G.hidePip, G.landing = true, sample and 0 or #arrive.senders
+        local up = G.Strip()
+        G.CounterRefresh()
+        local function Go()
+            Fly(ActiveHUD() or G.Strip() or arrive, ShowCard, arrive.tier, arrive.isBack, arrive.isBack)
+        end
+        if up or not (ns.Boxes and ns.Boxes.SLIDE_T > 0) then Go() else C_Timer.After(ns.Boxes.SLIDE_T + 0.05, Go) end
     end
 end
 

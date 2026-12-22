@@ -29,6 +29,12 @@ local HUD_DEF_X, HUD_DEF_Y = 52, -190
 local HUD_MIN_W, HUD_MAX_W = 200, 340
 local HUD_MIN_H, HUD_MAX_H = 168, 320
 local HUD_COL_W, HUD_COL_H = 260, 30
+-- 3.10.6: a table that counts quests and creatures has two rows fewer
+local PVE_CUT = 34
+local function Cut() return S.hud and S.hud.pve and PVE_CUT or 0 end
+local function MinH() return HUD_MIN_H - Cut() end
+local function MaxH() return HUD_MAX_H - Cut() end
+local function DefH() return HUD_DEF_H - Cut() end
 
 local function CreateHUD()
     S.hud = CreateFrame("Frame", "WarpathHUD", UIParent, "BackdropTemplate")
@@ -69,7 +75,14 @@ local function CreateHUD()
         if ns.Boxes and ns.Boxes.HUDMenu then
             local extra = ns.HudInstance and ns.HudInstance.RollMenuSub and {
                 { text = "Who Rolled What panel", sub = ns.HudInstance.RollMenuSub("world") },
-            } or nil
+            } or {}
+            if ns.Screen then
+                local function Kind(text, kind)
+                    return { text = text, checked = function() return ns.Screen.PveTable() == (kind == "pve") end,
+                        func = function() ns.Screen.SetTable(kind) end }
+                end
+                extra[#extra + 1] = { text = "What it counts", sub = { Kind("Kills and deaths", "pvp"), Kind("Quests and creatures", "pve") } }
+            end
             ns.Boxes.HUDMenu(owner, {
                 ctx = "world", label = "War Table", chronLabel = "Open Chronicle (this campaign)",
                 openChronicle = function() if ns.Chronicle then ns.Chronicle.Open(false, "campaigns") end end,
@@ -214,7 +227,7 @@ local function CreateHUD()
             if ToggleWorldMap then pcall(ToggleWorldMap) end
         elseif ns.Chronicle then
             ns.Chronicle.Open(false, "ledger")
-            if ns.ChronLedger and ns.ChronLedger.Open then pcall(ns.ChronLedger.Open, "lands") end
+            if ns.ChronLedger and ns.ChronLedger.Open then pcall(ns.ChronLedger.Open, S.hud.pve and "travels" or "lands") end
         end
     end)
     S.hud.zoneRow = zr
@@ -353,7 +366,7 @@ local function CreateHUD()
     ns.CreateGrudgeButton(S.hud)
     local function ApplyWarTableDims(w, h)
         w = math.max(HUD_MIN_W, math.min(HUD_MAX_W, math.floor((w or S.hud.curW or HUD_DEF_W) + 0.5)))
-        h = math.max(HUD_MIN_H, math.min(HUD_MAX_H, math.floor((h or S.hud.curH or HUD_DEF_H) + 0.5)))
+        h = math.max(MinH(), math.min(MaxH(), math.floor((h or S.hud.curH or DefH()) + 0.5)))
         S.hud.curW, S.hud.curH = w, h
         local collapsed = ns.Boxes and ns.Boxes.Collapsed and ns.Boxes.Collapsed("world") or false
         local ws = { w - 60, w - 24, w - 24, w - 74, w - 24, w - 52, w - 52 }
@@ -370,7 +383,7 @@ local function CreateHUD()
         if S.hud.lootRow then S.hud.lootRow:SetWidth(math.max(60, math.floor((w - 20) * 0.48))) end
         if S.hud.rollRow then S.hud.rollRow:SetWidth(math.max(60, math.ceil((w - 20) * 0.52))) end
         if not collapsed then
-            local extra = h - HUD_H
+            local extra = h + Cut() - HUD_H
             local function YAt(base, frac) return math.floor(base - extra * frac + 0.5) end
             local ys = {
                 YAt(-32, 0.08),
@@ -450,8 +463,8 @@ local function CreateHUD()
     end
     S.hud.ApplyDims = ApplyWarTableDims
     S.hud.ResetDims = function()
-        S.hud:SetSize(HUD_DEF_W, HUD_DEF_H)
-        ApplyWarTableDims(HUD_DEF_W, HUD_DEF_H)
+        S.hud:SetSize(HUD_DEF_W, DefH())
+        ApplyWarTableDims(HUD_DEF_W, DefH())
     end
     S.hud.ResetPos = function()
         if db then db.hud = nil end
@@ -462,7 +475,7 @@ local function CreateHUD()
     if ns.Boxes and ns.Boxes.AttachChrome then
         ns.Boxes.AttachChrome(S.hud, {
             ctx = "world", label = "War Table", crest = crest, fadeCompact = true,
-            resize = { minW = HUD_MIN_W, maxW = HUD_MAX_W, minH = HUD_MIN_H, maxH = HUD_MAX_H, onResize = ApplyWarTableDims },
+            resize = { minW = HUD_MIN_W, maxW = HUD_MAX_W, minH = MinH, maxH = MaxH, onResize = ApplyWarTableDims },
             onCollapse = function() UpdateHUD() end,
             onHide = function()
                 cfg.hudShown = false
@@ -471,13 +484,14 @@ local function CreateHUD()
             end,
         })
     end
+    S.hud.pve = ns.Screen and ns.Screen.PveTable() or false
     if ns.Boxes and ns.Boxes.Dims then
         local sw, sh = ns.Boxes.Dims(S.hud)
         if sw or sh then
-            S.hud:SetSize(sw or HUD_DEF_W, sh or HUD_DEF_H)
+            S.hud:SetSize(sw or HUD_DEF_W, sh or DefH())
             ApplyWarTableDims(sw, sh)
         else
-            ApplyWarTableDims(HUD_DEF_W, HUD_DEF_H)
+            ApplyWarTableDims(HUD_DEF_W, DefH())
         end
     end
     local function Counter() if ns.Gesture and ns.Gesture.CounterRefresh then ns.Gesture.CounterRefresh() end end
@@ -642,7 +656,7 @@ local function AllyAskRefresh()
     local f = askBox
     if not f then return end
     local list = Asking()
-    local busy = S.inInstance or (InCombatLockdown and InCombatLockdown())
+    local busy = S.inInstance or (InCombatLockdown and InCombatLockdown()) or (ns.Screen and ns.Screen.HoldsAsks())
     local p = not busy and list[1] or nil
     if p and p.sample and f.sampleDone then return end
     f.sampleDone = nil
@@ -1521,7 +1535,8 @@ function ns.CampaignTip(owner)
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:AddLine("This campaign", 1, 0.82, 0)
     GameTooltip:AddLine("Your play since your last two-hour break.", 1, 1, 1)
-    GameTooltip:AddLine("Kills, deaths, streak and miles count from its start.", 1, 1, 1)
+    GameTooltip:AddLine(S.hud and S.hud.pve and "Quests, creatures and miles count from its start."
+        or "Kills, deaths, streak and miles count from its start.", 1, 1, 1)
     if c and c.start then
         local m = math.floor((time() - c.start) / 60)
         GameTooltip:AddLine(("Started %s ago"):format(m >= 60 and (math.floor(m / 60) .. "h " .. (m % 60) .. "m") or (m .. " min")), 0.63, 0.63, 0.63)
@@ -1534,6 +1549,24 @@ function ns.ZoneShareTip(owner)
     local mapID = S.hud and S.hud.zoneMap
     if not mapID then return end
     local z = db.maps[mapID]
+    if S.hud.pve then
+        local land = db.zstat and db.zstat[mapID] or {}
+        GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(MapName(mapID) .. ", all time", 1, 0.82, 0)
+        local function Row(label, v) if v then GameTooltip:AddDoubleLine(label, v, 0.82, 0.78, 0.70, 1, 1, 1) end end
+        local function Some(n) return n and n > 0 and tostring(n) or nil end
+        Row("Quests", tostring(land.quests or 0))
+        Row("Creatures", tostring(land.mobs or 0))
+        Row("Levels", Some(land.lvls))
+        Row("Dungeon runs", Some(land.runs))
+        if (land.gold or 0) > 0 and ns.HudInstance and ns.HudInstance.Coins then Row("Gold", ns.HudInstance.Coins(land.gold)) end
+        Row("Miles", z and (z.yards or 0) > 0 and ("%.1f"):format(z.yards / 1760) or nil)
+        local k, d = z and z.kills or 0, z and z.pdeaths or 0
+        if k + d > 0 then Row("Players", ("|cff40ff40%d|r : |cffff4030%d|r"):format(k, d)) end
+        GameTooltip:AddLine("Click: My Travels", 0.63, 0.63, 0.63)
+        GameTooltip:Show()
+        return
+    end
     local share = ns.ZoneShare(mapID)
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:AddLine(share and (MapName(mapID) .. ", everyone's fighting") or MapName(mapID), 1, 0.82, 0)
@@ -1570,10 +1603,18 @@ function UpdateHUD()
     end
     local collapsed = ns.Boxes and ns.Boxes.Collapsed and ns.Boxes.Collapsed("world") or false
     if S.hud.UpdateChromeGlyph then S.hud.UpdateChromeGlyph() end
+    local pve = ns.Screen and ns.Screen.PveTable() or false
+    if pve ~= S.hud.pve then
+        S.hud.pve, S.hud.curH = pve, S.hud.curH and S.hud.curH + (pve and -PVE_CUT or PVE_CUT) or nil
+        if ns.Boxes and ns.Boxes.Dims then   -- a height of your own keeps its room
+            local w, h = ns.Boxes.Dims(S.hud)
+            if h then ns.Boxes.Saved().WarpathHUD.h = h + (pve and -PVE_CUT or PVE_CUT) end
+        end
+    end
     local savedW, savedH
     if ns.Boxes and ns.Boxes.Dims then savedW, savedH = ns.Boxes.Dims(S.hud) end
     local expW = savedW and math.max(HUD_MIN_W, math.min(HUD_MAX_W, savedW)) or S.hud.curW or HUD_DEF_W
-    local expH = savedH and math.max(HUD_MIN_H, math.min(HUD_MAX_H, savedH)) or S.hud.curH or HUD_DEF_H
+    local expH = savedH and math.max(MinH(), math.min(MaxH(), savedH)) or S.hud.curH or DefH()
     S.hud:SetSize(collapsed and math.max(HUD_COL_W, expW) or expW, collapsed and HUD_COL_H or expH)
     if not collapsed and S.hud.ApplyDims then S.hud.ApplyDims(expW, expH) end
     if S.hud.title then
@@ -1594,17 +1635,18 @@ function UpdateHUD()
             S.hud.crest:SetPoint("TOPRIGHT", -8, -8)
         end
     end
-    for i = 1, 7 do if S.hud.rows[i] then S.hud.rows[i]:SetShown(not collapsed) end end
+    for i = 1, 7 do if S.hud.rows[i] then S.hud.rows[i]:SetShown(not collapsed and not (pve and i > 5)) end end
     if S.hud.rule then S.hud.rule:SetShown(not collapsed) end
     if S.hud.rule2 then S.hud.rule2:SetShown(not collapsed) end
     if S.hud.campRow then S.hud.campRow:SetShown(not collapsed) end
     if S.hud.zoneRow then S.hud.zoneRow:SetShown(not collapsed) end
-    if S.hud.nearRow then S.hud.nearRow:SetShown(not collapsed) end
+    if S.hud.nearRow then S.hud.nearRow:SetShown(not collapsed and not pve) end
     if S.hud.lootText then S.hud.lootText:SetShown(not collapsed) end
     if S.hud.rollText then S.hud.rollText:SetShown(not collapsed) end
     if S.hud.lootRow then S.hud.lootRow:SetShown(not collapsed) end
     if S.hud.rollRow then S.hud.rollRow:SetShown(not collapsed) end
-    if gbtn then gbtn:SetShown(not collapsed) end
+    if gbtn then gbtn:SetShown(not collapsed and not pve) end
+    local did = pve and ns.db.campaign and ns.db.campaign.pve or {}
     local actRolls = ns.HudRolls and ns.HudRolls.ActiveCount and ns.HudRolls.ActiveCount() or 0
     if collapsed then
         for _, t in ipairs(S.hud.stand) do t:Hide() end
@@ -1616,7 +1658,8 @@ function UpdateHUD()
             else
                 S.hud.compact:SetPoint("RIGHT", -10, 0)
             end
-            S.hud.compact:SetText(("K |cff40ff40%d|r · D |cffff4030%d|r · %d foe"):format(session.kills, session.deaths, nFoe))
+            S.hud.compact:SetText(pve and ("Q %s%d|r · C %s%d|r"):format(C.GOLD, did.quests or 0, C.GOLD, did.mobs or 0)
+                or ("K |cff40ff40%d|r · D |cffff4030%d|r · %d foe"):format(session.kills, session.deaths, nFoe))
             S.hud.compact:Show()
         end
         if S.hud.compactRollBtn then
@@ -1639,14 +1682,26 @@ function UpdateHUD()
     if S.hud.compact then S.hud.compact:Hide() end
     if S.hud.compactRollBtn then S.hud.compactRollBtn:Hide() end
     S.hud.rows[1]:SetText("This campaign")
+    if pve then
+        S.hud.rows[2]:SetText(("Quests %s%d|r   Creatures %s%d|r"):format(C.GOLD, did.quests or 0, C.GOLD, did.mobs or 0))
+        local m = db.campaign and db.campaign.start and math.max(0, math.floor((time() - db.campaign.start) / 60)) or 0
+        S.hud.rows[3]:SetText(("%.1f miles   %s"):format((session.yards or 0) / 1760, m >= 60 and (math.floor(m / 60) .. "h " .. (m % 60) .. "m") or (m .. "m")))
+    else
     S.hud.rows[2]:SetText(("Kills |cff40ff40%d|r   Deaths |cffff4030%d|r   Streak %s%d|r"):format(session.kills, session.deaths, C.GOLD, session.streak))
     S.hud.rows[3]:SetText(("%.1f miles marched"):format((session.yards or 0) / 1760))
+    end
     local mapID = C_Map.GetBestMapForUnit("player")
     S.hud.ground = nil  -- read by the heat rule (HeatLevel)
     if mapID and not Secret(mapID) and not S.inInstance then
         S.hud.zoneMap = mapID
         local z = db.maps[mapID]
         S.hud.rows[4]:SetText(MapName(mapID) .. "|cffa1a1a1, all time|r")
+        if pve then
+            local land = db.zstat and db.zstat[mapID] or {}
+            S.hud.rows[5]:SetText(("Quests %s%d|r   Creatures %s%d|r"):format(C.GOLD, land.quests or 0, C.GOLD, land.mobs or 0))
+            S.hud.standLit = nil
+            for _, t in ipairs(S.hud.stand) do t:Hide() end
+        else
         local k, d = z and z.kills or 0, z and z.pdeaths or 0
         local you = ("|cffa0a0a0You|r  |cff40ff40%d|r : |cffff4030%d|r"):format(k, d)
         local share = ns.ZoneShare(mapID)
@@ -1669,6 +1724,7 @@ function UpdateHUD()
         local _, px, py = ns.PlayerPos()
         S.hud.ground = px and ns.Ground.Nearby(mapID, px, py)
         NearbyRow(#SeenNearby())   -- by name, as the sightings block counts them
+        end
     else
         S.hud.zoneMap = nil
         S.hud.rows[4]:SetText("|cff808080Not recording here|r")

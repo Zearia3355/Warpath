@@ -162,7 +162,7 @@ Everything shown over the game world: the War Table, the dungeon, raid and battl
 **Centre-screen messages** share one core style, built on the small big-text line. Only colour, icon and size step differ. Hostile lines are red with caps titles. Friendly ones have a green band (0.06, 0.24, 0.09), green hairlines (0.35, 0.95, 0.45) and a gold sentence-case title. Mugs don't use them.
 
 **Mugs** (`Gesture.lua`)
-- The mug flies in beside the overlay, clinks off its right edge and lands in the mug counter on its header. It never crosses the player's character. With overlays hidden it clinks off the card.
+- The mug flies in beside the overlay, clinks off its right edge and lands in the mug counter on its header. It never crosses the player's character. With no overlay up, the mug counter slides in, the mug clinks off it and lands in it, the card opens below, and the counter leaves 3 s after the card.
 - Wind-up, acceleration, a short hitstop, then bounce. Mug, two mugs and keg are 86, 96 and 108 px. The rim pulses amber gold (1, 0.78, 0.22), never neon green.
 - Raise back plays a two-mug clink with sound. "Cheers!" arrives as a silent twin clink. Sending out launches with no clink.
 - An offer to you is quieter than an arrival. Cards wait 30 s and pause under the mouse. Several mugs for one moment share one card with a count.

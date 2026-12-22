@@ -134,6 +134,37 @@ T.STEPS = {
 }
 T.N = #T.STEPS
 
+-- 3.10.6: on a table that counts quests and creatures, the same steps with
+-- its own words, without the grudge button and the multi-kills.
+do
+    local WORDS = {
+        table = { "Your quests, creatures and miles, live.", "Everything Warpath shows you lands here." },
+        zone = { "Quests and creatures here, all time.", "Hover: more. Click: My Travels." },
+    }
+    local DROP = { grudgebtn = true, big = true }
+    local function Copy(list, pve)
+        local out = {}
+        for _, st in ipairs(list) do
+            if not (pve and DROP[st.key]) then
+                local c = st
+                if pve and WORDS[st.key] then
+                    c = {}
+                    for k, v in pairs(st) do c[k] = v end
+                    c.lines = WORDS[st.key]
+                end
+                out[#out + 1] = c
+            end
+        end
+        return out
+    end
+    T.ALL = { pvp = T.STEPS, pve = Copy(T.STEPS, true) }
+end
+local function PickSteps()
+    T.pve = ns.Screen and ns.Screen.PveTable() or false
+    T.STEPS = T.ALL[T.pve and "pve" or "pvp"]
+    T.N = #T.STEPS
+end
+
 local run   -- { step, paused, hudWas, collapsedWas, lockedWas, manual, done, hudClick, layoutDone, openedRolls }
 
 function T.Active() return run ~= nil and not run.paused end
@@ -460,7 +491,7 @@ local function FillHello()
     card.prev:Hide()
     if card.taskBox then card.taskBox:Hide() end
     if card.replay then card.replay:Hide() end
-    local words = { "Warpath keeps your fights, grudges", "and mugs on a small table on screen.", "|cffa1a1a1A quick tour, " .. T.N .. " short steps.|r" }
+    local words = { T.pve and "Warpath keeps your quests, creatures" or "Warpath keeps your fights, grudges", "and mugs on a small table on screen.", "|cffa1a1a1A quick tour, " .. T.N .. " short steps.|r" }
     for j, fs in ipairs(card.lines) do fs:SetText(words[j] or "") fs:SetShown(words[j] ~= nil) end
     card.n:SetText("")
     card.next:SetWidth(78)
@@ -1300,6 +1331,8 @@ end
 -- manual: /warpath tour (it says why it waits)
 function T.Start(manual)
     if run then T.Finish("restarted") end
+    PickSteps()
+    if ns.Screen then ns.Screen.Hide() end
     if not card then CreateCard() end
     local why = Busy()
     local collapsedWas = ns.Boxes and ns.Boxes.Collapsed and ns.Boxes.Collapsed("world") or false
@@ -1329,6 +1362,10 @@ function T.Due() return T.AUTO and type(gdb) == "table" and gdb.tour == nil end
 
 function T.Maybe()
     if run then T.Resume() return end
+    if ns.Screen and ns.Screen.Due() then   -- a new install is asked first; its answer calls this again
+        if S.ready and not Busy() then ns.Screen.Show() end
+        return
+    end
     if not T.Due() or not S.ready or Busy() then return end
     T.Start(false)
 end
@@ -1339,9 +1376,14 @@ do
         "PLAYER_DEAD", "PLAYER_UNGHOST", "PLAYER_ALIVE" }) do ev:RegisterEvent(e) end
     ev:SetScript("OnEvent", function(_, e)
         if not gdb then return end
-        if e == "PLAYER_REGEN_DISABLED" or e == "PLAYER_DEAD" then T.Pause() return end
+        if e == "PLAYER_REGEN_DISABLED" or e == "PLAYER_DEAD" then
+            if ns.Screen then ns.Screen.Hide() end
+            T.Pause()
+            return
+        end
         -- after a fight, a load or a zone: give the client a moment (the instance flag, the table)
         C_Timer.After(e == "PLAYER_ENTERING_WORLD" and 12 or 2, function()
+            if ns.Screen and ns.Screen.Shown() and Busy() then ns.Screen.Hide() end
             if run and Busy() then T.Pause() return end
             T.Maybe()
         end)

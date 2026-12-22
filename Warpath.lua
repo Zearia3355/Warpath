@@ -1,5 +1,5 @@
 
--- Warpath 3.10.6-test12
+-- Warpath 3.10.6-test14
 -- Your war, inked on the map.
 --
 -- Map layers (/warpath layer <name> [on|off], or right-click the map button):
@@ -213,6 +213,7 @@ local C = {
         guildHaze = true, shareHistory = true, selfChat = true, trailMin = 720, -- 3.8: trail 12 h (was 1 h)
         allyShare = true, allyAlts = true, allyOne = false, allyAsk = true, -- 3.9.0: allies
         plateReach = true, -- 3.10.2: nameplates reach as far as the client allows (Hud.lua)
+        mugStay = false, -- 3.10.6: the mug counter stays up while no panel is (Screen.lua)
         centreCues = true }, -- 3.10.2: a line in the middle when a war-table box comes up (Overlay.lua)
     GRUDGE_DEFAULTS = { alert = true, again = 1, map = true, plates = true, auto = "offer", after = 1 },
     SHOT_DEFAULTS = { on = true, mode = "all", card = "text", delay = 0.5, combat = true },

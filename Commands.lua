@@ -164,6 +164,15 @@ function H.cues(arg)
     Print("centre lines for the war table " .. State(v) .. (v and " (a line in the middle when a box comes up)." or " (the boxes still come up)."))
 end
 
+-- 3.10.6: how much Warpath keeps on screen (Screen.lua)
+function H.screen(arg)
+    local mode = ({ everything = "all", all = "all", small = "small", mugs = "small", nothing = "none", none = "none" })[arg:lower()]
+    if mode then ns.Screen.Choose(mode)
+    elseif arg ~= "" then Print("usage: /warpath screen [everything|small|nothing]")
+    elseif ns.Tour and ns.Tour.Busy() then Print("the screen choices open once you're out of fights and instances.")
+    else ns.Screen.Show() end
+end
+
 -- 3.10.2: the war table tour again (Tour.lua)
 function H.tour()
     if ns.Tour then ns.Tour.Start(true) end
@@ -690,6 +699,7 @@ local LIST = {
     { "fields",    "fields [on|off]",               "ground you've fought on: hunting, contested or dangerous", "Alerts", false, H.fields },
     { nil,         "zone chat|text [on|off]",       "zone stats in chat / under the zone name", "Alerts" },
     { "setup",     "setup",                         "all settings",                       "Settings", true, H.setup },
+    { "screen",    "screen [everything|small|nothing]", "how much Warpath keeps on screen", "Settings", false, H.screen },
     { "memory",    "memory <days>",                 "how fast long memory (roads, haze, routes) fades", "Settings", false, H.memory },
     { "roads",     "roads <days>",                  "how soon roads turn gold (default 2.5; lower is sooner)", "Settings", false, H.roads },
     { "clear",     "clear zone",                    "forget this zone",                   "Data", false, H.clear },

@@ -128,6 +128,8 @@ f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
             -- 3.3: the key settings are account-wide. Seed them from this
             -- character's old settings the first time.
             if not gdb.cfg then
+                -- 3.10.6: a brand-new install is asked how much it wants on screen (Screen.lua)
+                if next(db.maps) == nil and gdb.tour == nil and gdb.setup == nil then gdb.setup = "due" end
                 gdb.cfg = {
                     layers = db.layers or {},
                     share = db.share or false, quiet = db.quiet or false,
