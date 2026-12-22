@@ -246,7 +246,7 @@ for name, e in pairs(DL.BYNAME) do e.name = name end
 -- (the client says "The Shaper's Terrace", the list "Shaper's Terrace")
 function DL.Adopt(id, name)
     if id and DL.BY[id] then return DL.BY[id] end
-    local e = name and (DL.BYNAME[name] or DL.BYNAME[name:gsub("^The ", "")])
+    local e = type(name) == "string" and (DL.BYNAME[name] or DL.BYNAME[name:gsub("^The ", "")])
     if e and id then DL.BY[id] = e end
     return e
 end

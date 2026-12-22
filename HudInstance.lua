@@ -1162,7 +1162,7 @@ end
 
 local function UpdateDungeon()
     local f = CreateDungeonHUD()
-    local live = ns.Deeds and ns.Deeds.Live and ns.Deeds.Live() or { name = (GetInstanceInfo and select(1, pcall(GetInstanceInfo))) or "Dungeon", bosses = {}, wipes = 0, deaths = 0, kills = 0, gold = 0 }
+    local live = ns.Deeds and ns.Deeds.Live and ns.Deeds.Live() or { name = (GetInstanceInfo and select(2, pcall(GetInstanceInfo))) or "Dungeon", bosses = {}, wipes = 0, deaths = 0, kills = 0, gold = 0 }
     local collapsed = ns.Boxes and ns.Boxes.Collapsed and ns.Boxes.Collapsed("party") or false
     if f.UpdateChromeGlyph then f:UpdateChromeGlyph() end
     local actRolls = ns.HudRolls and ns.HudRolls.ActiveCount and ns.HudRolls.ActiveCount() or 0

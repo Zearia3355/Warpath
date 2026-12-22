@@ -161,19 +161,19 @@ class Gate(unittest.TestCase):
         moment(a, "duel")
         a.advance(2)
         close_offer(a)
-        moment(a, "fought")          # same companion, inside 3 minutes
+        moment(a, "inn")          # same companion, inside 3 minutes
         a.advance(2)
         self.assertFalse(shown(a, "WarpathMugOffer"))
         a.advance(200)               # past 3 minutes, inside 10 for this companion
-        moment(a, "fought")
+        moment(a, "inn")
         a.advance(2)
         self.assertFalse(shown(a, "WarpathMugOffer"))
         a.run(f"ns.Mugs.Heard({lua_str(CID)})")   # Cid runs Warpath too
-        moment(a, "fought", name=CID, cls="MAGE")   # someone else may
+        moment(a, "inn", name=CID, cls="MAGE")   # someone else may
         a.advance(2)
         self.assertTrue(shown(a, "WarpathMugOffer"))
-        self.assertEqual(counts(a, "fought")["fired"], 3)
-        self.assertEqual(counts(a, "fought")["offered"], 1)
+        self.assertEqual(counts(a, "inn")["fired"], 3)
+        self.assertEqual(counts(a, "inn")["offered"], 1)
         # 8 a session
         a.run("ns.Mugs.session.n = 8 ns.Mugs.session.last = -1e9 ns.Mugs.session.pair = {}")
         close_offer(a)
@@ -560,9 +560,9 @@ class Scan(unittest.TestCase):
                 party = {{ {{ name = "Rowena", class = "DRUID" }} }},
                 drops = {{ {{ item = "[Robe of the Void]", q = 4, winner = "Rowena", wclass = "DRUID" }} }} }} }} }}""")
         a.advance(8)
-        self.assertEqual(offer_line(a), "Good run with |cffff7c0aRowena|r: first time through Scholomance")
-        self.assertEqual(counts(a, "loot")["fired"], 1, "the loot fired too, and lost to the run")
-        self.assertEqual(counts(a, "loot")["offered"], 0)
+        self.assertEqual(offer_line(a), "|cffff7c0aRowena|r won Robe of the Void", "one row each: the run says less than what they won")
+        self.assertEqual(counts(a, "run")["fired"], 1)
+        self.assertEqual(counts(a, "run")["offered"], 0)
 
     def test_a_battleground_won_with_a_guildmate(self):
         a = self.a
@@ -694,25 +694,22 @@ class MoreMoments(unittest.TestCase):
         b.advance(2)
         self.assertFalse(shown(b, "WarpathMugOffer"))
 
-    def test_the_sender_cap_and_rarest_first_after_an_instance(self):
+    def test_notes_made_inside_go_out_after_it_and_none_is_capped(self):
+        """Joe, Dec 21: "I don't like capping jokes - shouldn't it just queue"."""
         g, a, b = two()
-        a.run("ns.Mugs.ResetCap() ns.S.inInstance = true")
-        for key in ("dry", "outbid", "afk", "hhome"):   # three Uncommon, one Rare (non-INSIDE_DEEDS)
+        a.run("ns.S.inInstance = true")
+        for key in ("dry", "outbid", "afk", "hhome", "spend"):
             a.run(f"ns.Mugs.Did('{key}')")
         self.assertEqual([r for r in g.sent(sender=ANN) if b"|M|n|do:" in r[3]], [], "held while inside")
         a.run("ns.S.inInstance = false")
         a.advance(2)
-        g.step(5)
-        told = [r[3] for r in g.sent(sender=ANN) if b"|M|n|do:" in r[3]]
-        kinds = sorted({t.split(b"|")[3] for t in told})
-        self.assertEqual(len(kinds), 2, "2 Uncommon-sized slots... the Rare one first, then one Uncommon")
-        self.assertIn(b"do:hhome", kinds)
-        a.run("ns.Mugs.Did('duels')")   # a Rare one still finds the third slot
-        a.run("ns.Mugs.Did('ghost')")   # and nothing past three an hour
-        g.step(5)
-        told = {r[3].split(b"|")[3] for r in g.sent(sender=ANN) if b"|M|n|do:" in r[3]}
-        self.assertIn(b"do:duels", told)
-        self.assertNotIn(b"do:ghost", told)
+        g.step(8)
+        order = []
+        for r in g.sent(sender=ANN):
+            if b"|M|n|do:" in r[3] and r[3].split(b"|")[3] not in order:
+                order.append(r[3].split(b"|")[3])
+        self.assertEqual(len(order), 5, "all five, no hourly cap")
+        self.assertEqual(order[0], b"do:spend", "the biggest first")
 
     def test_old_news_is_not_told_at_the_update(self):
         """A seasoned character past many thresholds: the first look after
@@ -775,7 +772,6 @@ class MoreMoments(unittest.TestCase):
                   { item = "[B]", q = 3, roll = 7, kind = "greed", winner = "Rowena", all = { "Ann;WARRIOR;7;greed" } },
                   { item = "[C]", q = 3, roll = 7, kind = "greed", winner = "Rowena", all = { "Ann;WARRIOR;7;greed" } },
                 } } } }""")
-        a.run("ns.Mugs.ResetCap() ns.Mugs.SEND_CAP, ns.Mugs.SEND_CAP_U = 99, 99")
         a.advance(6)
         g.step(5)
         told = {r[3].split(b"|")[3] for r in g.sent(sender=ANN) if b"|M|n|do:" in r[3]}
@@ -821,7 +817,6 @@ class MoreMoments(unittest.TestCase):
     def test_battlegrounds_in_a_row_and_losses(self):
         g, a, b = two()
         a.advance(6)
-        a.run("ns.Mugs.ResetCap() ns.Mugs.SEND_CAP, ns.Mugs.SEND_CAP_U = 99, 99")
         a.run("""local key = ns.myFull or ns.myName
             ns.gdb.bgChars = ns.gdb.bgChars or {}
             local B = ns.gdb.bgChars[key] or {}
@@ -840,7 +835,7 @@ class MoreMoments(unittest.TestCase):
         for _ in range(3):
             a.run("ns.Mugs.Died({ pvp = true, kf = 'Kragg-Forever' })")
         a.advance(6)
-        a.run("ns.Mugs.ResetCap() ns.db.victims = ns.db.victims or {} ns.db.victims['Kragg-Forever'] = 1")
+        a.run("ns.db.victims = ns.db.victims or {} ns.db.victims['Kragg-Forever'] = 1")
         a.advance(6)
         g.step(5)
         told = [r[3] for r in g.sent(sender=ANN) if b"|M|n|do:nemesis|Kragg" in r[3]]
@@ -851,7 +846,6 @@ class MoreMoments(unittest.TestCase):
         a.advance(6)
         a.fire("TIME_PLAYED_MSG", 86400 * 9 + 86000, 100)
         a.advance(6)   # the first reading sets the floor
-        a.run("ns.Mugs.ResetCap()")
         a.fire("TIME_PLAYED_MSG", 86400 * 10 + 5, 100)
         a.advance(6)
         g.step(5)
@@ -899,7 +893,6 @@ class Streaks(unittest.TestCase):
 
     def setUp(self):
         self.g, self.a, self.b = two()
-        self.a.run("ns.Mugs.ResetCap() ns.Mugs.SEND_CAP, ns.Mugs.SEND_CAP_U = 99, 99")
         self.a.advance(6)
 
     def streak(self, n, secs=2):
@@ -981,7 +974,6 @@ class Forever(unittest.TestCase):
     def setUp(self):
         self.g, self.a, self.b = two()
         self.a.run(FOREVER)
-        self.a.run("ns.Mugs.ResetCap() ns.Mugs.SEND_CAP, ns.Mugs.SEND_CAP_U = 99, 99")
         self.a.advance(6)
 
     def skill(self, name, n):
@@ -1235,7 +1227,7 @@ class WelcomeFix(unittest.TestCase):
 
     def test_a_held_welcome_gives_up_after_half_an_hour(self):
         g, a, b = two()
-        b.run("ns.Mugs.session.n = ns.Mugs.SESSION")   # the session's offers are used up
+        b.run("__H.combat = true")
         b.run(f"ns.Mugs.OnMessage('M|n|do:welcome|Zed-Forever|MAGE|0||', {lua_str(ANN)}, 'GUILD')")
         b.advance(2)
         self.assertEqual(b.eval("next(ns.Mugs.held) ~= nil"), True)
@@ -1399,7 +1391,6 @@ class TriggerAuditFixes(unittest.TestCase):
     def test_capped_queue_and_matches_still_trigger(self):
         g, a, b = two()
         a.advance(6)
-        a.run("ns.Mugs.ResetCap() ns.Mugs.SEND_CAP, ns.Mugs.SEND_CAP_U = 99, 99")
         a.run("""local key = ns.myFull or ns.myName
             ns.gdb.bgChars = ns.gdb.bgChars or {}
             local B = ns.gdb.bgChars[key] or {}
@@ -1472,7 +1463,7 @@ class TriggerAuditFixes(unittest.TestCase):
 
     def test_chat_msg_loot_parses_forever_cniq_and_legacy_hex(self):
         g, a, b = two()
-        a.run("ns.Mugs.ResetCap() ns.Mugs.SEND_CAP, ns.Mugs.SEND_CAP_U = 99, 99 ns.S.inInstance = false")
+        a.run("ns.S.inInstance = false")
         a.run("ns.Mugs.events_test_loot = nil")
         # Forever |cnIQ4 outdoors fires wepic; inside does not
         a.run("""local f = CreateFrame('Frame')""")
@@ -1496,7 +1487,7 @@ class TriggerAuditFixes(unittest.TestCase):
 
     def test_inside_deeds_send_live_and_do_not_double_fire_at_run_close(self):
         g, a, b = two()
-        a.run("ns.Mugs.ResetCap() ns.Mugs.SEND_CAP, ns.Mugs.SEND_CAP_U = 99, 99 ns.S.inInstance = true")
+        a.run("ns.S.inInstance = true")
         a.run("""ns.db.mugs.firsts['do:blue1'] = nil
             __drops = {
                 { q = 3, roll = 99, kind = 'need', me = false, all = { 'Ann;WARRIOR;99;need', 'Rowena;DRUID;100;need' } },
@@ -1511,7 +1502,7 @@ class TriggerAuditFixes(unittest.TestCase):
         self.assertEqual(len(told(g, "twice")), 1, "twice sent live inside instance")
         self.assertEqual(len(told(g, "blue1")), 1, "blue1 sent live inside instance")
         self.assertEqual(len(told(g, "blues3")), 1, "blues3 sent live inside instance")
-        self.assertEqual(a.eval("#ns.Mugs.outbox"), 0, "INSIDE_DEEDS bypass outbox")
+        self.assertEqual(a.eval("#ns.db.mugs.out"), 0, "INSIDE_DEEDS bypass outbox")
         # Closing the run with the same drop tables must not double-fire any of them
         a.run("ns.Mugs.MyRun(289, { name = 'Scholomance', log = {} }, { t = __run.t, len = 1800, clear = true, wipes = 0, drops = __drops })")
         g.step(3)
@@ -1949,11 +1940,336 @@ class Audit(unittest.TestCase):
             for i = 1, 220 do ns.Mugs.Pair("Name" .. i .. " Last", "MAGE", true).l = time() end""")
         self.assertEqual(self.got(a), 1, "the count never goes down")
 
-    def test_a_rare_note_finds_room_in_a_full_outbox(self):
+    def test_a_big_note_finds_room_in_a_full_outbox(self):
         g, a, b = two()
-        a.run("ns.S.inInstance = true for i = 1, 8 do ns.Mugs.Tell('do:queue', '~' .. 60 + i, false) end ns.Mugs.Tell('do:legend', '', true)")
-        n = a.eval("(function() for _, o in ipairs(ns.Mugs.outbox) do if o.kind == 'do:legend' then return true end end return false end)()")
-        self.assertTrue(n)
+        a.run("ns.S.inInstance = true for i = 1, 30 do ns.Mugs.Tell('do:queue', '~' .. 60 + i) end ns.Mugs.Tell('do:legend', '') ns.Mugs.Tell('do:outbid', '')")
+        self.assertEqual(a.eval("#ns.db.mugs.out"), a.eval("ns.Mugs.OUTBOX"))
+        self.assertTrue(a.eval("(function() for _, o in ipairs(ns.db.mugs.out) do if o.k == 'do:legend' then return true end end return false end)()"))
+
+
+def rows(w):
+    """The list on the offer card: (who, words, raised) a row, top first."""
+    out = []
+    n = w.eval("WarpathMugOffer and WarpathMugOffer:IsShown() and WarpathMugOffer.view:IsShown() and #WarpathMugOffer.rows or 0")
+    for i in range(1, int(n) + 1):
+        b = f"WarpathMugOffer.pool[{i}]"
+        name = w.eval(f"(({b}.name:GetText()):gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', ''))")
+        out.append((name, w.eval(f"{b}.what:GetText()"), bool(w.eval(f"{b}.row.done or false"))))
+    return out
+
+
+class Waiting(unittest.TestCase):
+    """3.10.5 (Joe, Dec 21): several offers at once, and what can't be offered
+    now waits. Same moment: one card, one button. Different ones: a list, the
+    big ones on top, with a scroll bar when it's long."""
+
+    def setUp(self):
+        self.g, self.a, self.b = two()
+        self.a.run(f"ns.Mugs.Heard({lua_str(CID)}) ns.Mugs.Heard('Dora Finch') ns.Mugs.Heard('Eli Marsh')")
+        for u, n, c in (("party2", CID, "MAGE"), ("party3", "Dora Finch", "PRIEST"), ("party4", "Eli Marsh", "ROGUE")):
+            group(self.a, u, n, c)
+
+    def raised(self):
+        return [r[3].split(b"|M|r|")[1] for r in self.g.sent(sender=ANN) if b"|M|r|" in r[3]]
+
+    def test_a_fight_only_holds_it_back(self):
+        a = self.a
+        a.run("__H.combat = true")
+        moment(a, "do:roll99")
+        a.advance(30)
+        self.assertFalse(shown(a, "WarpathMugOffer"))
+        a.run("__H.combat = false")
+        a.advance(3)
+        self.assertIn("rolled 99 and still lost", offer_line(a))
+        self.assertEqual(a.eval("#ns.db.mugs.wait"), 0)
+
+    def test_small_moments_do_not_wait(self):
+        a = self.a
+        a.run("__H.combat = true")
+        for kind, detail in (("do:dgclear", "Gnomeregan"), ("do:bgfirst", "Arathi Basin"), ("lvl", "33"), ("do:late", ""), ("first", "city~Orgrimmar")):
+            moment(a, kind, detail=detail)
+            a.advance(1)
+        self.assertEqual(a.eval("#ns.db.mugs.wait"), 0)
+
+    def test_it_is_forgotten_after_its_time(self):
+        a = self.a
+        a.run("__H.combat = true")
+        moment(a, "do:roll99")
+        moment(a, "do:legend", name=CID, cls="MAGE")
+        a.advance(1900)
+        a.run("__H.combat = false")
+        a.advance(3)
+        self.assertIn("got a legendary", offer_line(a))
+        self.assertEqual(rows(a), [], "the joke was half an hour old; the legendary keeps for two")
+
+    def test_one_moment_shared_is_one_card_with_one_button(self):
+        a = self.a
+        for n, c in ((ROW, "DRUID"), (CID, "MAGE"), ("Dora Finch", "PRIEST")):
+            moment(a, "run", name=n, cls=c, detail="Gnomeregan")
+        a.advance(2)
+        line = a.eval("(WarpathMugOffer.line:GetText():gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', ''))")
+        self.assertEqual(line, "Good run with Rowena, Cid and Dora")
+        self.assertEqual(rows(a), [])
+        self.assertEqual(a.eval("WarpathMugOffer.raise:GetText()"), "Raise to all 3")
+        click(a, "WarpathMugOffer.raise")
+        self.g.step(3)
+        self.assertEqual(len(self.raised()), 3)
+        self.assertEqual(a.eval("#__H.emotes"), 1, "one toast for the round")
+        self.assertEqual(counts(a, "run")["raised"], 3)
+
+    def test_the_words_fit_several_people(self):
+        a = self.a
+        moment(a, "do:revered", detail="Thunder Bluff")
+        moment(a, "do:revered", name=CID, cls="MAGE", detail="Thunder Bluff")
+        a.advance(2)
+        self.assertIn("|r are Revered with Thunder Bluff", offer_line(a))
+        self.assertEqual(a.eval("WarpathMugOffer.raise:GetText()"), "Raise to both")
+
+    def test_different_moments_are_a_list_with_the_big_ones_on_top(self):
+        a = self.a
+        moment(a, "do:roll99")
+        moment(a, "run", name="Dora Finch", cls="PRIEST", detail="Gnomeregan")
+        moment(a, "run", name="Eli Marsh", cls="ROGUE", detail="Gnomeregan")
+        moment(a, "do:raidclear", name=CID, cls="MAGE", detail="Hyjal Summit")
+        a.advance(2)
+        self.assertEqual(rows(a), [("Cid", "cleared Hyjal Summit", False), ("Dora and Eli", "Good run", False),
+            ("Rowena", "rolled 99 and still lost", False)])
+        self.assertEqual(a.eval("WarpathMugOffer.head:GetText()"), "4 mugs to raise")
+        self.assertEqual(a.eval("WarpathMugOffer.raise:GetText()"), "Raise all 4")
+        click(a, "WarpathMugOffer.pool[1].raise")
+        self.assertTrue(shown(a, "WarpathMugOffer"), "the others are still there")
+        self.assertEqual(rows(a)[0], ("Cid", "cleared Hyjal Summit", True))
+        self.assertEqual(a.eval("WarpathMugOffer.raise:GetText()"), "Raise all 3")
+        click(a, "WarpathMugOffer.pool[1].raise")   # a second press does nothing
+        click(a, "WarpathMugOffer.raise")
+        self.g.step(5)
+        self.assertEqual(sorted(x.split(b"|")[2] for x in self.raised()), [b"do:raidclear", b"do:roll99", b"run", b"run"])
+        self.assertEqual(a.eval("ns.Mugs.Counts('do:raidclear').raised"), 1)
+
+    def test_not_now_to_a_list_does_not_mute(self):
+        a = self.a
+        for _ in range(3):
+            moment(a, "do:roll99")
+            moment(a, "do:roll99", name=CID, cls="MAGE")
+            moment(a, "do:dry", name="Dora Finch", cls="PRIEST")
+            a.advance(2)
+            click(a, "WarpathMugOffer.no")
+            close_offer(a)
+            a.advance(200)
+        self.assertEqual(counts(a, "do:roll99")["declined"], 6)
+        self.assertFalse(a.eval("ns.Mugs.session.muted['do:roll99'] or false"))
+
+    def test_a_new_moment_joins_the_card_that_is_up(self):
+        a = self.a
+        moment(a, "do:roll99")
+        a.advance(2)
+        self.assertEqual(rows(a), [])
+        drive(a, "WarpathMugOffer", 10)
+        moment(a, "do:legend", name=CID, cls="MAGE")
+        a.advance(1)
+        self.assertEqual([r[0] for r in rows(a)], ["Cid", "Rowena"])
+        self.assertEqual(a.eval("WarpathMugOffer.left"), a.eval("WarpathMugOffer.maxLeft"), "its time starts again")
+
+    def test_a_long_list_scrolls(self):
+        a = self.a
+        for i in range(12):
+            a.run(f"ns.Mugs.Heard('Num{i} Last')")
+            group(a, f"raid{i}", f"Num{i} Last", "MAGE")
+        a.run("IsInRaid = function() return true end GetNumGroupMembers = function() return 13 end __H.grp.raid13 = __H.grp.raid0")
+        for i in range(1, 12):
+            moment(a, "do:corpse", name=f"Num{i} Last", cls="MAGE", detail=f"~{i + 5}")
+        a.advance(2)
+        self.assertEqual(len(rows(a)), 11)
+        self.assertTrue(a.eval("WarpathMugOffer.thumb:IsShown()"))
+        self.assertLess(a.eval("WarpathMugOffer:GetHeight()"), 230)
+        off = "WarpathMugOffer.off"
+        a.run("for i = 1, 50 do WarpathMugOffer:GetScript('OnMouseWheel')(WarpathMugOffer, -1) end")
+        self.assertEqual(a.eval(off), a.eval("WarpathMugOffer.maxOff"))
+        a.run("for i = 1, 50 do WarpathMugOffer:GetScript('OnMouseWheel')(WarpathMugOffer, 1) end")
+        self.assertEqual(a.eval(off), 0)
+
+    def test_a_full_list_drops_a_joke_before_a_big_one(self):
+        a = self.a
+        a.run("__H.combat = true")
+        moment(a, "do:legend")
+        a.advance(1)
+        for i in range(35):
+            moment(a, "do:corpse", detail=f"~{i + 5}")
+        a.advance(1)
+        self.assertEqual(a.eval("#ns.db.mugs.wait"), a.eval("ns.Mugs.LIST_MAX"))
+        self.assertEqual(a.eval("ns.db.mugs.wait[1].k"), "do:legend")
+
+    def test_it_lasts_through_a_reload(self):
+        a = self.a
+        a.run("__H.combat = true")
+        moment(a, "do:legend", detail="")
+        a.advance(1)
+        a.run("ns.Mugs.Reset() ns.Rebind() __H.combat = false")   # what's in memory goes; db.mugs stays
+        a.advance(8)
+        self.assertIn("got a legendary", offer_line(a) or "")
+
+    def test_someone_who_logged_off_waits_too(self):
+        a = self.a
+        a.run("__H.grp = {} __H.combat = true")
+        moment(a, "do:legend")
+        a.advance(1)
+        a.run(f"__H.combat = false ns.Roster.online[ns.Roster.Key({lua_str(ROW)})] = false __on = ns.Roster.Online ns.Roster.Online = function() return false end")
+        a.advance(5)
+        self.assertFalse(shown(a, "WarpathMugOffer"), "a mug can't reach them")
+        a.run("ns.Roster.Online = function() return true end")
+        a.advance(3)
+        self.assertTrue(shown(a, "WarpathMugOffer"))
+
+    def test_your_big_one_is_kept_until_someone_is_there(self):
+        g, a = self.g, self.a
+        a.run("__peers = ns.Mugs.HasWarpath ns.Mugs.HasWarpath = function() return false end")
+        a.run("ns.Mugs.Did('legend') ns.Mugs.Did('roll99')")
+        g.step(3)
+        self.assertEqual(len(told(g, "legend")), 0)
+        self.assertEqual(a.eval("#ns.db.mugs.out"), 1, "the joke isn't kept")
+        a.run("ns.Mugs.HasWarpath = __peers")
+        a.advance(12)
+        g.step(3)
+        self.assertEqual(len(told(g, "legend")), 1)
+        self.assertEqual(a.eval("#ns.db.mugs.out"), 0)
+
+    def test_a_raids_first_full_clear_is_a_keg(self):
+        g, a = self.g, self.a
+        a.run("""__R = { { "Onyxia's Lair", 1, 1, 249 }, { 'Hyjal Summit', 13, 12, 2981 } }
+            GetNumSavedInstances = function() return #__R end
+            GetSavedInstanceInfo = function(i) local r = __R[i] return r[1], 1, 0, 9, false, false, 0, true, 20, '20 Player', r[2], r[3], true, r[4] end
+            IsInInstance = function() return true, 'raid' end""")
+        a.fire("UPDATE_INSTANCE_INFO")
+        a.advance(6)
+        g.step(3)
+        self.assertEqual(len(told(g, "raidclear")), 0, "last month's Onyxia is old news")
+        self.assertEqual(len(told(g, "raid")), 0, "walking in isn't the moment any more")
+        a.run("__R[2][3] = 13")
+        a.fire("UPDATE_INSTANCE_INFO")
+        a.fire("UPDATE_INSTANCE_INFO")
+        g.step(3)
+        self.assertEqual(len(told(g, "raidclear")), 1)
+        self.assertIn(b"Hyjal Summit", next(iter(told(g, "raidclear"))))
+        self.assertEqual(a.eval("(ns.Mugs.Words('do:raidclear', 'Hyjal Summit', 'Cid'))"), 3)
+
+    def test_a_raid_boss_down_asks_for_the_saved_raids(self):
+        a = self.a
+        a.run("__asked = 0 RequestRaidInfo = function() __asked = __asked + 1 end IsInInstance = function() return true, 'raid' end")
+        a.fire("ENCOUNTER_END", 1, "Archimonde", 9, 20, 0)
+        a.advance(25)
+        self.assertEqual(a.eval("__asked"), 0, "a wipe")
+        a.fire("ENCOUNTER_END", 1, "Archimonde", 9, 20, 1)
+        a.advance(25)
+        self.assertEqual(a.eval("__asked"), 2)
+
+    def test_a_keg_opens_a_card_right_away(self):
+        """Joe, Dec 22: a level 60 doesn't sit out the 3 minutes."""
+        a = self.a
+        moment(a, "do:roll99")
+        a.advance(2)
+        click(a, "WarpathMugOffer.no")
+        close_offer(a)
+        moment(a, "do:revered", detail="Thunder Bluff")   # one mug: waits out the 3 minutes
+        a.advance(3)
+        self.assertFalse(shown(a, "WarpathMugOffer"))
+        moment(a, "mile", name=CID, cls="MAGE", detail="60")
+        a.advance(2)
+        self.assertEqual([r[0] for r in rows(a)], ["Cid", "Rowena"], "and what waits comes with it")
+
+    def test_a_keg_from_a_fight_comes_right_after_it(self):
+        a = self.a
+        moment(a, "do:roll99")
+        a.advance(2)
+        click(a, "WarpathMugOffer.no")
+        close_offer(a)
+        a.run("__H.combat = true")
+        moment(a, "mile", name=CID, cls="MAGE", detail="60")
+        a.advance(5)
+        self.assertFalse(shown(a, "WarpathMugOffer"), "never in a fight")
+        a.run("__H.combat = false")
+        a.advance(2)
+        self.assertTrue(shown(a, "WarpathMugOffer"))
+
+    def test_a_round_leaves_nobody_out(self):
+        a = self.a
+        moment(a, "do:roll99")            # Rowena was offered one a moment ago
+        a.advance(2)
+        click(a, "WarpathMugOffer.no")
+        close_offer(a)
+        for n, c in ((ROW, "DRUID"), (CID, "MAGE")):
+            moment(a, "run", name=n, cls=c, detail="Gnomeregan")
+        a.advance(200)
+        self.assertEqual(a.eval("WarpathMugOffer.raise:GetText()"), "Raise to both")
+
+    def test_a_card_that_ran_out_in_a_fight_comes_back(self):
+        a = self.a
+        moment(a, "do:legend")
+        a.advance(2)
+        a.run("__H.combat = true")
+        drive(a, "WarpathMugOffer", 40)
+        self.assertFalse(shown(a, "WarpathMugOffer"))
+        a.run("__H.combat = false")
+        a.advance(200)
+        self.assertIn("got a legendary", offer_line(a) or "")
+        drive(a, "WarpathMugOffer", 40)                # out of a fight it's your answer
+        a.advance(200)
+        self.assertFalse(shown(a, "WarpathMugOffer"))
+
+    def test_a_card_up_at_a_reload_comes_back(self):
+        a = self.a
+        moment(a, "do:legend")
+        moment(a, "do:roll99", name=CID, cls="MAGE")
+        a.advance(2)
+        click(a, "WarpathMugOffer.pool[1].raise")
+        a.fire("PLAYER_LOGOUT")
+        self.assertEqual(a.eval("#ns.db.mugs.wait"), 1, "only the one not raised")
+        self.assertEqual(a.eval("ns.db.mugs.wait[1].k"), "do:roll99")
+
+    def test_a_welcome_joins_the_card_that_is_up(self):
+        a = self.a
+        moment(a, "do:legend")
+        a.advance(2)
+        a.run("WarpathMugOffer.hovered = true")
+        a.advance(200)                    # read for longer than the gap
+        moment(a, "do:welcome", name=CID, cls="MAGE", detail="Cid Roe")
+        a.advance(3)
+        self.assertEqual(sorted(r[0] for r in rows(a)), ["Cid", "Rowena"])
+
+    def test_a_welcome_with_the_hud_hidden_is_not_lost(self):
+        a = self.a
+        a.run("__om = ns.Gesture.OfferMany ns.Gesture.OfferMany = function() return false end")
+        moment(a, "do:welcome", name=CID, cls="MAGE", detail="Cid Roe")
+        a.advance(3)
+        a.run("ns.Gesture.OfferMany = __om")
+        a.advance(3)
+        self.assertTrue(shown(a, "WarpathMugOffer"))
+
+    def test_miles_walked_dead(self):
+        g, a = self.g, self.a
+        a.run("ns.db.ghostYards = 40 * 1760")
+        a.advance(6)
+        a.run("ns.db.ghostYards = 51 * 1760")
+        a.advance(6)
+        g.step(3)
+        sent = {r[3] for r in g.sent(sender=ANN) if b"|M|n|rung:gmiles|50|" in r[3]}
+        self.assertEqual(len(sent), 1)
+        r = a.eval("{ ns.Mugs.Words('rung:gmiles', '50', 'Cid') }")
+        self.assertEqual((r[1], r[2]), (2, "Cid has walked 50 miles dead"))
+
+    def test_the_big_ones_are_big(self):
+        a = self.a
+        for kind, detail, tier in (("mile", "60", 3), ("mile", "40", 2), ("mile", "10", 1), ("do:fastmount", "", 3), ("do:ghost", "", 2),
+                                   ("do:town", "", 2), ("do:air", "A whole day", 2), ("first", "epic", 2), ("do:roll1", "", 1)):
+            self.assertEqual(a.eval(f"(ns.Mugs.Words({lua_str(kind)}, {lua_str(detail)}, 'Cid'))"), tier, kind)
+
+    def test_a_new_guildmate_is_welcomed_once_their_warpath_speaks(self):
+        a = self.a
+        moment(a, "guild", name="Fay Holt", cls="")
+        a.advance(3)
+        self.assertFalse(shown(a, "WarpathMugOffer"))
+        a.run("ns.Mugs.Heard('Fay Holt', '3.10.5')")
+        a.advance(2)
+        self.assertIn("Welcome to the guild", offer_line(a) or "")
 
 
 if __name__ == "__main__":

@@ -4,6 +4,19 @@ Warpath changelog
 3.10.5
 =====================================================================
 
+Mugs to raise
+- When a group shares a moment, such as a finished dungeon, one card
+  raises a mug to everyone. Before, only one groupmate was offered.
+- Different moments at once show as a list, the biggest on top, with a
+  button for each and one for all. A long list scrolls.
+- Moments that come up in a fight or a dungeon now wait for a calm
+  one instead of being lost, and last through a /reload.
+- There's no hourly limit on your own moments any more, and your
+  biggest ones wait until someone with Warpath is online.
+- New: each raid's first full clear, and miles walked as a ghost.
+- Bigger mugs for reaching 40 and 60, a fast mount, a first epic,
+  Exalted and the longest-running funny totals.
+
 Mug fixes
 - A mug that waited too long in a fight, was one of more than ten, or
   was still waiting when you logged out now counts. It used to be lost.
@@ -47,6 +60,30 @@ Guildmates' dungeon records
   has their whole record refused for being too long.
 - Records are asked for again after a run, not only at login.
 - Dungeons and raids you've never entered show their name, not "?".
+
+Arathi Basin overlay
+- Calls no longer need a button. Click a base's row to post "Inc" to
+  your team, right-click it to post "Help". Hover a row to see both.
+- Stats and Places are one Stats box: the match on top, you below.
+- The minus button works: it collapses to one strip with the five bases
+  in their holders' colours and the time left.
+- Ctrl + mouse wheel sizes it, like the other overlays, and the reset
+  and lock settings now cover it.
+- Shift-click on the minimap button brings it back after you hide it.
+- Hiding it during a fight waits for the fight to end, so no unseen
+  call buttons are left on the screen.
+
+Arathi Basin stats fixes
+- The match clock starts when the gates open. It ran two minutes ahead.
+- The wait before the gates no longer counts as time on the roads, and
+  neither does the scoreboard at the end.
+- Join late, or reload, and it already knows who holds each base. It
+  used to say "No base held yet" until the next flag was touched.
+- The score and clock move every second, not every five.
+- The lead chart keeps going while the overlay is hidden.
+- When several players share the most assaults it says how many are
+  tied. It used to name one of them.
+- A death on a very short visit to a base now shows.
 
 Your saved data: everything is kept; nothing is changed or removed.
 Guildmates and allies on 3.10.2 and later keep working with you. The

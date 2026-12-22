@@ -148,8 +148,7 @@ function B.ToggleActiveHUD()
         c.raidHud = (c.raidHud == false) and true or false
         if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
     elseif ok and inside == true and (kind == "pvp" or kind == "arena") then
-        c.bgHud = (c.bgHud == false) and true or false
-        if ns.HudBattle and ns.HudBattle.Relayout then ns.HudBattle.Relayout() end
+        if ns.HudBattle and ns.HudBattle.Toggle then ns.HudBattle.Toggle() end
     else
         c.hudShown = not c.hudShown
         if S.hud then S.hud:SetShown(c.hudShown and not B.HideWarTable()) end
@@ -178,7 +177,7 @@ function B.HUDMenu(owner, opts)
     end
     if opts.onHide then
         items[#items + 1] = { text = "Hide " .. (opts.label or "Overlay"), func = function()
-            opts.onHide()
+            if opts.onHide() == false then return end   -- held by a fight, and said so
             if opts.ctx and not reminded[opts.ctx] and ns.Print then
                 reminded[opts.ctx] = true
                 ns.Print((opts.label or "Overlay") .. " hidden. Shift-click the minimap button or type /wpath hud to bring it back.")
@@ -247,7 +246,7 @@ function B.AttachChrome(f, opts)
     cls:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
     cls:SetAlpha(0)
     cls:SetScript("OnClick", function()
-        if opts.onHide then opts.onHide() end
+        if opts.onHide and opts.onHide() == false then return end
         if opts.ctx and not reminded[opts.ctx] and ns.Print then
             reminded[opts.ctx] = true
             ns.Print((opts.label or "Overlay") .. " hidden. Shift-click the minimap button or type /wpath hud to bring it back.")
@@ -362,6 +361,7 @@ function B.AttachResizeGrip(f, opts)
         if GetCursorPosition then cx0, cy0 = GetCursorPosition() end
         local w0, h0 = f:GetWidth() or 210, f:GetHeight() or 100
         local r = opts.resize
+        if r and r.held and r.held() then return end
         if r then
             local k = B.K(f)
             if k == 0 then k = 1 end
@@ -1126,5 +1126,6 @@ function B.Reset()
         RefreshBackdrop(S.hud)
         if S.hud.ResetDims then pcall(S.hud.ResetDims, S.hud) end
     end
+    if ns.HudBattle and ns.HudBattle.ResetPlace then ns.HudBattle.ResetPlace() end
     B.Relayout()
 end

@@ -21,7 +21,7 @@ Joe, 2026-11-24: find the cause before designing a fix.
 - **Next:** a guildmate sends `/warpath share test` while Joe is inside, then Joe reads `/warpath share status`.
 - The war log already catches up on leaving, so what's missed is live kills only.
 
-### Mug and dungeon run fixes (3.10.5)
+### Mugs to raise, mug and dungeon run fixes, Arathi overlay (3.10.5)
 In a test build. Not released.
 
 ### Dungeon runs before raids: Joe decides
@@ -36,8 +36,13 @@ In a test build. Not released.
 When they come up in normal play; none blocks a release.
 
 **3.10.5**
+- Arathi: left-click and right-click on a base post Inc and Help, in and out of a fight.
+- Arathi: join late or /reload mid-match: every base shows its holder at once, and the stats clock matches the match.
 - Two partial runs of the same dungeon back to back, someone else resetting: two rows in the run log.
 - Die on the last boss, release, run back and loot: one run, with the loot.
+- After a dungeon with several Warpath players: one card, "Raise to all N", and each of them gets a mug.
+- Different moments at once, or after a fight: the list, big ones on top. Do the text and buttons fit, and does the wheel scroll it?
+- A raid's last boss dies: a keg goes out for its first full clear.
 - You and a friend both raise a mug after a run: theirs shows and counts once.
 - Alt-Z, or a cutscene, while a mug is flying in: it carries on when the interface is back, and later mugs still arrive.
 

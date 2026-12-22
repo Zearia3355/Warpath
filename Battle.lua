@@ -120,6 +120,7 @@ function Battle.LearnPlaces()
 end
 
 Battle.TURN = 60          -- seconds an Arathi base stays contested before it turns
+Battle.GATES = 123        -- the run time, in seconds, when Arathi's gates open (122.6 to 123.8 in Joe's five probed matches)
 -- The match's timeline for its replay (3.10): kept on the newest TL_KEEP
 -- matches of each battleground, at most TL_MAX entries a match.
 Battle.TL_KEEP, Battle.TL_MAX = 5, 800
@@ -393,6 +394,49 @@ local function TL(...)
 end
 Battle.TL = TL
 
+-- The fight is on: after the gates, before the end. The countdown in your
+-- den and the scoreboard afterwards are no part of where you've been.
+local function Fighting()
+    if live.complete then return false end
+    if live.gates or live.late then return true end
+    local st = Num(Safe(C_PvP and C_PvP.GetActiveMatchState))
+    return st == nil or st >= 3
+end
+
+-- The score for a match's own side: { mine, theirs, max }, or nil. Not once
+-- you've left: the match stays open 5 s more, and what the widget says
+-- outside is no part of it.
+function Battle.ScoreOf(L)
+    local sc = not L.left and Score()
+    if sc then return { sc[L.side], sc[L.side == "Horde" and "Alliance" or "Horde"], sc.max } end
+end
+
+-- Who holds each base when you come in, from the game's own landmarks: a
+-- late join or a /reload missed the messages that said so. Read once; the
+-- messages carry it from there. When a base being taken turns isn't
+-- readable, so it gets no countdown.
+local function SeedBases()
+    local L = live
+    local poi, f = Battle.POI[L.bg], BY[L.bg]
+    if not (L.seed and poi and f and f.map and C_AreaPoiInfo and C_AreaPoiInfo.GetAreaPOIForMap) then return end
+    local ids = Safe(C_AreaPoiInfo.GetAreaPOIForMap, f.map)
+    if type(ids) ~= "table" then return end
+    for _, id in ipairs(ids) do
+        local info = Safe(C_AreaPoiInfo.GetAreaPOIInfo, f.map, id)
+        local p = type(info) == "table" and Str(info.name) and PlaceBy(L.bg, "name", info.name)
+        local i = p and poi[p.key] and Num(info.textureIndex)
+        i = i and i - poi[p.key]
+        if i and i >= 0 and i <= 4 then
+            L.seed = nil
+            local b = L.base[p.key] or {}
+            L.base[p.key] = b
+            local cont = i == 1 and "Alliance" or i == 3 and "Horde" or nil
+            if cont ~= b.cont then b.cont, b.contAt = cont, nil end
+            if i == 2 or i == 4 then b.owner = i == 2 and "Alliance" or "Horde" elseif i == 0 then b.owner = nil end
+        end
+    end
+end
+
 local function PlaceState(bg)
     local s = {}
     for _, p in ipairs(Places(bg) or {}) do s[p.key] = { t = 0, h = 0, s = 0, f = 0, secs = 0, held = 0 } end
@@ -406,7 +450,10 @@ local function Tick()
     if rt then live.runtime = rt end
     local sub = Str(Safe(GetSubZoneText))
     local p = sub and PlaceBy(live.bg, "name", sub)
-    if p and live.place then live.place[p.key].secs = live.place[p.key].secs + 5
+    if live.seed then SeedBases() end
+    if not Fighting() then
+        -- waiting for the gates, or it's over: no time counted
+    elseif p and live.place then live.place[p.key].secs = live.place[p.key].secs + 5
     elseif live.place then
         -- between the bases: the roads (shared with the HUD's "Where you've been")
         live.road = live.road or { secs = 0, f = 0 }
@@ -441,8 +488,9 @@ local function Begin(bg)
     local b = Store()
     local rep = Battle.Rep(bg)
     live = { bg = bg, at = Now(), seen = Now(), side = Side(), rep0 = rep and rep.cur, repId = rep and rep.id,
-        place = PlaceState(bg), base = {}, runtime = RunTime() }
+        place = PlaceState(bg), base = {}, runtime = RunTime(), seed = true }
     b.live = live
+    SeedBases()
     -- the gates: already open when you came in means you joined late
     C_Timer.After(2, function()
         if live and live.bg == bg and not live.gates then
@@ -915,6 +963,13 @@ function Battle.Entered()
             live.seen = Now()
             live.left = nil
             if not live.complete then live.winner = nil end
+            -- the gates opened during the loading screen: when, from the run time
+            local st = Num(Safe(C_PvP and C_PvP.GetActiveMatchState))
+            if rt and st == 3 and not live.gates and not live.late then
+                live.gates = math.min(Now(), math.max(live.at, math.floor(Now() - rt / 1000 + Battle.GATES + 0.5)))
+            end
+            live.seed = true
+            SeedBases()
             TL("r")
             StartTicker()
             return
@@ -955,7 +1010,7 @@ ev:SetScript("OnEvent", function(_, event, a1)
             if live and st == 3 and not live.gates then live.gates = Now() end
         elseif event == "PLAYER_DEAD" then Battle.Died()
         elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then Battle.Alive()
-        elseif event == "AREA_POIS_UPDATED" then if live then Battle.LearnPlaces() end
+        elseif event == "AREA_POIS_UPDATED" then if live then Battle.LearnPlaces() SeedBases() end
         elseif event == "CHAT_MSG_BG_SYSTEM_ALLIANCE" then Battle.Message(a1, "Alliance")
         elseif event == "CHAT_MSG_BG_SYSTEM_HORDE" then Battle.Message(a1, "Horde")
         elseif event == "CHAT_MSG_BG_SYSTEM_NEUTRAL" then Battle.Message(a1, nil) end
