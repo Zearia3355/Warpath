@@ -120,9 +120,13 @@ local function Tag(k)
 end
 
 -- How long a boss gets in a lap of a place you've already seen: a beat, or
--- a moment when there's something to shout about. On a long string of laps,
--- quicker still.
+-- a moment when there's something to shout about. Each further lap goes
+-- quicker than the last (Joe, 2026-12-22), down to a flicker;
+-- what's worth stopping for still gets its moment. From the third on (QUICK)
+-- the bosses only stamp in: no names, no flashes, one count on top.
 local BRIEF, SHOUT = 0.24, 0.62
+local QUICK = 3
+local function Hurry(n) return max(0.1, 0.74 ^ max(0, n - 2)) end
 
 -- What a run shows, or nil when a boss of it has no room on the maps.
 -- e.laps: runs of the same place in a row, played one after another.
@@ -137,14 +141,16 @@ function I.Plan(e)
         end
         place = Places.Open(place, all)
     end
-    local still = place.free and I.STILL
     local n, seg, raw = #e.bosses, {}, 0
     local lapNo, brief = 1, e.pace == "brief"
-    local hurry = #laps > 4 and 0.6 or 1
+    -- (e.nth: how many laps of it this replay has already shown)
+    local hurry, quick, nth = 1, false, e.nth or 0
+    local fastest
+    for li, lap in ipairs(laps) do if lap.log and lap.log.fastest then fastest = li end end
     local function Push(s)
-        s.lap, s.brief = lapNo, brief
+        s.lap, s.brief, s.quick, s.hurry = lapNo, brief, quick, hurry
         seg[#seg + 1] = s
-        raw = raw + (s.d or 0)
+        if lapNo == 1 then raw = raw + (s.d or 0) end
     end
     local DL = ns.DungeonLore
     local at, lx, ly, lf
@@ -157,7 +163,6 @@ function I.Plan(e)
     end
     local function RoomOf(name)
         local room = Places.Room(place, name)
-        if room and still then room = { f = 1, x = W / 2, y = 330, to = {} } room.door = room end
         if not room and DL and DL.CanonicalBoss then
             name = DL.CanonicalBoss(e.dg, e.n, name) or name
             room = Places.Room(place, name)
@@ -169,6 +174,7 @@ function I.Plan(e)
     local log, from = lap.log or {}, #names
     lapNo = li
     if li > 1 then brief, at = true, nil end
+    hurry, quick = Hurry(nth + li), nth + li >= QUICK
     -- where the run stopped, in order: each boss that fell, with the tries it
     -- took, and each you tried and left standing
     local stops, prev = {}, nil
@@ -219,9 +225,9 @@ function I.Plan(e)
         local p = Smooth(pts)
         if lf and (moved or not at) then
             Push({ t = "fly", f = room.f, from = lf, x = lx, y = ly, p = p, again = li > 1 and i == 1 and li or nil,
-                set = li > 1 and i == 1 and (hurry < 1 and 0.6 or 0.9) or lf ~= room.f and 0.45 or 0.3 })
+                set = li > 1 and i == 1 and max(0.22, 0.9 * hurry) or max(0.12, (lf ~= room.f and 0.45 or 0.3) * hurry) })
         end
-        local go = { t = "go", f = room.f, p = p, d = Clamp(long / (n < 4 and 620 or 760), still and 0.45 or 0.16, 1.5) }
+        local go = { t = "go", f = room.f, p = p, d = Clamp(long / (n < 4 and 620 or 760), 0.16, 1.5) }
         Push(go)
         if s.fails > 0 then
             -- wiped: the word lands where you stood, once for each time, and
@@ -249,7 +255,8 @@ function I.Plan(e)
         end
         if s.b then
             s.try, s.last = s.fails + 1, i == #stops and li == #laps
-            s.record = log.fastest and s.b == #lap.bosses
+            s.record = fastest == li and s.b == #lap.bosses
+            if brief then s.quick, s.chain = nil, 1 end -- only what's worth slowing for
             s.tag, s.tcol = Tag(s)
             s.when = s.dur and s.dur > 0 and MMSS(s.dur) or s.t > lap.t and MMSS(s.t - lap.t) .. " in" or nil
             local set = Pause(#lap.bosses, s.loot, s.tag)
@@ -259,6 +266,7 @@ function I.Plan(e)
                 if not big then
                     for _, d in ipairs(s.loot) do haul[#haul + 1] = d end
                     s.loot, set = {}, s.tag and SHOUT or s.last and 0.5 or BRIEF * hurry
+                    s.plain = quick and not s.tag and not s.last
                 end
             else
                 for _, d in ipairs(s.loot) do haul[#haul + 1] = d end
@@ -274,7 +282,7 @@ function I.Plan(e)
     local v = way.intro
     for _, s in ipairs(seg) do
         s.d = s.set and (s.brief and s.t == "fly" and not s.again and s.set * 0.6 or s.set)
-            or s.brief and max(0.1, s.d * k * 0.55 * hurry) or s.d * k
+            or s.brief and max(0.1 * s.hurry, s.d * k * 0.55 * s.hurry) or s.d * k
         s.a = v
         v = v + s.d
         s.z = v
@@ -290,7 +298,7 @@ function I.Plan(e)
         end
         if s.t == "kill" then
             local b = s.s
-            kills[#kills + 1] = { lap = s.lap, brief = s.brief, a = s.a, f = s.f, x = s.x, y = s.y, name = b.name, up = b.name:upper(),
+            kills[#kills + 1] = { lap = s.lap, brief = s.brief, plain = b.plain, a = s.a, f = s.f, x = s.x, y = s.y, name = b.name, up = b.name:upper(),
                 face = Places.Face(place, b.name), last = b.last, hold = s.d, loot = b.loot, tag = b.tag, tcol = b.tcol, when = b.when }
         end
     end
@@ -323,7 +331,12 @@ function I.Plan(e)
             if s.a >= l.a and s.z <= l.z and s.f == l.f then
                 local q = s.p[#s.p]
                 if #l.look == 0 then l.look[1] = { -1e9, s.p[1][1], s.p[1][2] } end
-                if s.t == "go" then
+                if s.quick then
+                    -- a quick lap is watched from where all of it shows
+                    if l.look[#l.look].lap ~= s.lap then
+                        l.look[#l.look + 1] = { s.a - 0.2, (b[1] + b[3]) / 2, (b[2] + b[4]) / 2, lap = s.lap }
+                    end
+                elseif s.t == "go" then
                     -- the middle of the way first, so a long way round stays in view
                     local c = { 1e9, 1e9, -1e9, -1e9 }
                     for _, o in ipairs(s.p) do
@@ -332,7 +345,7 @@ function I.Plan(e)
                     l.look[#l.look + 1] = { s.a - 0.2, (c[1] + c[3]) / 2, (c[2] + c[4]) / 2 }
                     l.look[#l.look + 1] = { s.a + 0.75 * s.d, q[1], q[2] }
                 end
-                if s.t == "kill" or s.t == "wipe" then l.near[#l.near + 1] = { s.a, s.t == "kill" and s.s.last and 1e9 or s.z } end
+                if not s.quick and (s.t == "kill" or s.t == "wipe") then l.near[#l.near + 1] = { s.a, s.t == "kill" and s.s.last and 1e9 or s.z } end
             end
         end
     end
@@ -373,7 +386,7 @@ function I.Plan(e)
             end
         end
     end
-    return { way = way, laps = #laps, haul = #sum > 0 and sum or nil, still = still, place = place, seg = seg, vis = vis, kills = kills, n = n, last = kills[n].a, done = v, k = k,
+    return { way = way, laps = #laps, haul = #sum > 0 and sum or nil, place = place, seg = seg, vis = vis, kills = kills, n = n, last = kills[n].a, done = v, k = k,
         L = v + BACK + (e.pace == "brief" and #sum == 0 and 0.8 or READ + (#sum > 0 and 0.5 or 0)) + way.intro / OUT,
         shown = shown, pops = pops, lvls = lvls,
         title = (e.n or "A dungeon"):upper(), stop = (wing or e.n or "The dungeon"):upper() .. (#laps > 1 and "  x" .. #laps or clear and " CLEARED" or ""),
@@ -868,7 +881,7 @@ local function Crit(a, fx) return fx and 1 + 1.1 * exp(-a * 12) or 1 end
 local function Drops(c, kill, x, y, a, al, fx, up, under, more)
     local list, sz = kill.loot, 46
     if #list == 0 or a < 0.38 or al <= 0 then return end
-    local r = kill.r or kill.last and 48 or 36
+    local r = kill.last and 48 or 36
     local ry = up and y - r - 84 - more or y + r + (under and 82 + more or 38) -- under: their name is there
     local best = list[1]
     local wide = max(H.Width(best.n, 23), #list * (sz + 10), 170) + 90
@@ -992,16 +1005,12 @@ local function DrawFloor(c, p, v, vis, SH, alpha, fx)
     -- once it's over, back to see the whole floor
     local far = Ease((v - p.done) / BACK)
     z, X, Y = Mix(z, 1, far), Mix(X, 0, far), Mix(Y, 0, far)
-    if p.still then
-        z = 1 + 0.14 * C01((v - p.way.intro) / (p.done - p.way.intro)) * (1 - far)
-        X, Y = W / 2 * (1 - z), 330 * (1 - z)
-    end
     c.sheet:SetScale(z)
     c.sheet:ClearAllPoints()
     c.sheet:SetPoint("TOPLEFT", c.root, "TOPLEFT", X / z, -Y / z)
-    if not p.still then Trail(c, p, v, vis.f, X, Y, z) end
+    Trail(c, p, v, vis.f, X, Y, z)
     -- your group behind you, then you
-    for i = p.still and 0 or #p.who, 1, -1 do
+    for i = #p.who, 1, -1 do
         local lag = (0.04 + 0.035 * (i % 7) + 0.0192 * i) * max(0.8, p.k)
         local x, y, _, _, fly = You(p, Clamp(v - lag, t0, t1))
         local al = fly and 0.35 or 1
@@ -1012,7 +1021,7 @@ local function DrawFloor(c, p, v, vis, SH, alpha, fx)
         Put(c.dots, C.TEX_STEP, x, y, 7.8, 7.8, cc and cc.r or 0.8, cc and cc.g or 0.8, cc and cc.b or 0.8, al)
     end
     local gone = p.kills[n].last and p.last + 0.25 or p.done
-    if v < gone and not p.still then
+    if v < gone then
         local x, y, r, _, fly = You(p, Clamp(v, t0, t1))
         Put(c.me, ART .. "arrow", X + x * z, Y + y * z, 38, 38, 1, 1, 1, fly and 0.35 or 1, -r)
     end
@@ -1051,23 +1060,16 @@ local function DrawFloor(c, p, v, vis, SH, alpha, fx)
             local a, x, y = v - k.a, X + k.x * z, Y + k.y * z
             local big, small = k.last and 48 or n < 4 and 38 or 33, k.last and 28 or n < 4 and 24 or 20
             local set = Ease((a - k.hold) / 0.3) -- the pause over, they stay behind
-            if fx then Burst(c, p.place, x, y, a, k.last and 1.875 or 1.25, i) end
-            if p.still then
-                -- they step down into the row of the fallen
-                big, small = k.last and 74 or 62, 24
-                local gap = min(58, 620 / n)
-                k.r = big
-                if i == 1 then Put(c.band, ART .. "band", W / 2, SH - 84, 780, 86, 0.063, 0.039, 0.024, 0.8 * Ease(a * 4) * (1 - far)) end
-                x, y = Mix(x, W / 2 + (i - 1 - (n - 1) / 2) * gap, set), Mix(y, SH - 84, set)
-            end
-            Medal(c, k, x, y, Mix(big, small, set) * (1 + 0.2 * far) * (fx and 1 + 0.7 * exp(-a * 16) or 1), k.last and 0 or set, 1)
-            if fx then
+            local lit = fx and not k.plain
+            if lit then Burst(c, p.place, x, y, a, k.last and 1.875 or 1.25, i) end
+            Medal(c, k, x, y, Mix(big, small, set) * (1 + 0.2 * far) * (lit and 1 + 0.7 * exp(-a * 16) or 1), k.last and 0 or set, 1)
+            if lit then
                 Slash(c, x, y, k.last and 250 or 160, -0.62 + ((i - 1) % 2) * 1.15, a)
                 if k.last then Slash(c, x, y, 250, 0.6, a - 0.1) end
             end
-            local al = 1 - Ease((a - k.hold + 0.18) / 0.16) -- gone before you leave
+            local al = k.plain and 0 or 1 - Ease((a - k.hold + 0.18) / 0.16) -- gone before you leave
             if al > 0 then
-                local up = p.still and (k.last and 108 or 92) or k.last and 78 or 56
+                local up = k.last and 78 or 56
                 local ny = y - up
                 local under = ny < 26
                 if under then ny = y + up end
@@ -1186,15 +1188,22 @@ function I.Draw(e, v, dx, dy, SH, fx)
         Say(o, p.title, W / 2, PY - PH / 2 + 62, 40 * min(1, 500 / H.Width(p.title, 40)), pale, Ease(ta * 8) * (1 - Ease((v - TURN - 0.1) / 0.25)), Crit(ta, fx))
     end
     -- another lap: its number, big, as you go round again
+    -- (on quick laps it stays up and counts, small and still)
     for _, s in ipairs(p.seg) do
-        if s.again and v >= s.a and v < s.z then
-            Say(o, "RUN " .. s.again, W / 2, 150, 48, GOLD, 1 - Ease((v - s.z + 0.25) / 0.25), Crit(v - s.a, fx))
+        if s.again and v >= s.a and v < p.done then
+            if s.quick then
+                if LapAt(p, v) == s.lap then
+                    Say(o, "RUN " .. s.again, W / 2, 96, 40, GOLD, 1 - Ease((v - p.done + 0.25) / 0.25), 1 + (fx and 0.25 * exp(-(v - s.a) * 12) or 0))
+                end
+            elseif v < s.z then
+                Say(o, "RUN " .. s.again, W / 2, 150, 48, GOLD, 1 - Ease((v - s.z + 0.25) / 0.25), Crit(v - s.a, fx))
+            end
         end
     end
     local ea = v - p.done - 0.7
     if ea > 0 then
         local go = Ease((m - OPEN + 0.1) / 0.3) -- gone as the painting closes
-        local many = p.n > 4 or p.still or p.haul
+        local many = p.n > 4 or p.haul
         Put(o.band, ART .. "band", W / 2, low - (many and 84 or 62), 980, many and 190 or 130, 0.063, 0.039, 0.024,
             Ease(ea * 8) * go * 0.92)
         if p.haul then

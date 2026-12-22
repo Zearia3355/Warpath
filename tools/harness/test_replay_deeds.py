@@ -691,12 +691,51 @@ ns.ReplayDraw.Load(H.S)
         k = [float(self.lua("H.e.trip.kills[%d].hold" % i)) for i in (1, 3)]
         self.assertLess(k[1], k[0] / 2, "a repeat goes by quickly")
 
+    def test_each_further_run_goes_quicker_and_still_stops_for_a_wipe(self):
+        names = ["Jandice Barov", "Rattlegore", "Darkmaster Gandling"]
+        self.visits(*[(289, "Scholomance", 1000 + 500 * i, names) for i in range(9)])
+        self.w.run("""local r = H.src2.deeds[6]
+            r.log.pulls = { { t = r.bosses[2].t - 20, dur = 12, name = "Rattlegore" } }""")
+        self.assertEqual(self.joined(), "289:27:9")
+        self.w.run("H.S = ns.ReplayPlan.Build(H.src2) for _, e in ipairs(H.S.deeds) do if e.kind == 'run' then H.e = e end end")
+        self.ready()
+        at = [0.0] + [float(x) for x in self.lua("""(function() local o = {}
+            for _, s in ipairs(H.e.trip.seg) do if s.again then o[#o + 1] = s.a end end
+            return table.concat(o, " ") end)()""").split()]
+        laps = [b - a for a, b in zip(at, at[1:])]
+        self.assertEqual(len(laps), 8)
+        self.assertGreater(laps[5], laps[4], "run 6 stops for its wipe")
+        quiet = laps[:5] + laps[6:]
+        self.assertEqual(quiet, sorted(quiet, reverse=True))
+        self.assertLess(quiet[-1], quiet[1] / 2)
+        self.assertIn("RUN 8", self.frame(at[7] + 0.6 * laps[7])[0], "the count stays up")
+
+    def test_the_miles_of_an_errand_still_count(self):
+        far = """(function() local g = ns.ReplayPlan.Build(H.src2).gone return g[#g][2] end)()"""
+        for joined in (False, True):
+            self.visits((289, "Scholomance", 1000, ["Jandice Barov"]), (289, "Scholomance", 1500, ["Jandice Barov"]))
+            self.w.run("""table.insert(H.src2.strokes, { z = 1429, k = "r", p = { { 0.40, 0.40, H.T + 1200 },
+                { 0.41, 0.40, H.T + 1230 }, { 0.42, 0.40, H.T + 1260 }, { 0.43, 0.40, H.T + 1290 } } })""")
+            if joined:
+                n = self.lua("#H.src2.strokes")
+                self.joined()
+                self.assertEqual(self.lua("#H.src2.strokes"), n - 1, "the errand isn't walked on the map")
+                self.assertAlmostEqual(self.lua(far), apart, delta=apart * 0.02)
+            else:
+                apart = self.lua(far)
+
     def test_a_raids_visits_are_one_night_and_a_fight_between_parts_them(self):
         self.visits((409, "Molten Core", 1000, ["Lucifron"]), (409, "Molten Core", 1500, ["Magmadar"]))
         self.assertEqual(self.joined(), "409:2:1", "no boss again: the same night going on")
         self.visits((289, "Scholomance", 1000, ["Jandice Barov"]), (289, "Scholomance", 1500, ["Jandice Barov"]))
         self.w.run("H.src2.events = { { t = H.T + 1300, kind = 'kill' } }")
         self.assertEqual(self.joined(), "289:1:1 289:1:1", "you fought at the door")
+        self.visits((289, "Scholomance", 1000, ["Jandice Barov"]), (289, "Scholomance", 1500, ["Jandice Barov"]))
+        self.w.run("table.insert(H.src2.deeds, { t = H.T + 1300, kind = 'quest', n = 'A quest' })")
+        self.w.run("ns.ReplayPlan.Join(H.src2)")
+        self.assertEqual(self.lua("#H.src2.inside"), 2, "you were off questing")
+        self.visits((289, "Scholomance", 1000, ["Jandice Barov"]), (289, "Scholomance", 6000, ["Jandice Barov"]))
+        self.assertEqual(self.joined(), "289:2:2", "a long errand is still an errand")
         self.visits((289, "Scholomance", 1000, ["Jandice Barov"]), (289, "Scholomance", 9000, ["Jandice Barov"]))
         self.assertEqual(self.joined(), "289:1:1 289:1:1", "hours apart")
 

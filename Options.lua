@@ -272,6 +272,7 @@ local NEW_IN = {
     "Replays play at 2x from now on. Your next change to it sticks.",
     "Dungeons and raids play on their own maps, boss by boss.",
     "Kill times, wipes, loot and levels show where they happened.",
+    "The same dungeon again and again goes quicker each run.",
     "Fights build up without giving away who wins.",
     "A streak heats your trail from crimson to gold.",
     "## This book",

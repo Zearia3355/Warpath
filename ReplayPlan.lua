@@ -236,11 +236,13 @@ local function AddMatches(src, t0, t1)
     end
 end
 
--- Runs of one place straight after each other, nobody fought between them, are
+-- Runs of one place after each other, with only errands between them (a hearth,
+-- a repair, a rest: no fight, no quest handed in, no other instance), are
 -- one stop (Joe, 2026-12-22: "dungeon-spam"). A visit that only kills bosses
 -- the last one left is the same run going on, as a raid's night does; one that
--- kills a boss again is the next lap. The few steps at the door go with it.
-local JOIN = 45 * 60
+-- kills a boss again is the next lap. The few steps at the door go with it,
+-- and are kept in src.errands for the miles you'd gone.
+local JOIN = 90 * 60
 function Plan.Join(src)
     local Places, DL = ns.ReplayPlaces, ns.DungeonLore
     local runs, gone, into = {}, {}, nil
@@ -248,6 +250,7 @@ function Plan.Join(src)
     table.sort(runs, function(a, b) return a.t < b.t end)
     local function Quiet(t0, t1)
         for _, e in ipairs(src.events) do if e.t > t0 and e.t < t1 then return false end end
+        for _, e in ipairs(src.deeds) do if e.kind == "quest" and e.t > t0 and e.t < t1 then return false end end
         return true
     end
     local function Name(o, b) return DL and DL.CanonicalBoss and DL.CanonicalBoss(o.dg, o.n, b.n or "?") or b.n end
@@ -280,7 +283,10 @@ function Plan.Join(src)
             into.count = (into.count or 0) + (o.count or 0)
             for i = #src.strokes, 1, -1 do
                 local p = src.strokes[i].p
-                if #p > 0 and p[1][3] >= into.stop and p[#p][3] <= o.t then table.remove(src.strokes, i) end
+                if #p > 0 and p[1][3] >= into.stop and p[#p][3] <= o.t then
+                    src.errands = src.errands or {}
+                    src.errands[#src.errands + 1] = table.remove(src.strokes, i)
+                end
             end
             into.stop, gone[o] = o.stop, true
         elseif o.kind == "run" and o.dg and Places and Places.BY[o.dg] and #o.bosses > 0 then
@@ -920,13 +926,14 @@ function Plan.Build(src, stay)
         if r.kind == "run" and ns.ReplayInside then
             -- the first look at a place plays in full, shorter on a day of many
             -- dungeons; a place you've already seen this replay goes by quickly
-            r.pace = met[r.dg or 0] and "brief" or busy > 3 and "short" or "full"
+            r.nth = met[r.dg or 0] or 0
+            r.pace = r.nth > 0 and "brief" or busy > 3 and "short" or "full"
             r.lvls = {}
             for _, o in ipairs(S.deeds) do
                 if o.kind == "lvl" and o.t >= r.t and o.t <= r.stop then r.lvls[#r.lvls + 1] = o end
             end
             r.trip = ns.ReplayInside.Plan(r) or false
-            if r.trip then met[r.dg] = true end
+            if r.trip then met[r.dg] = r.nth + r.trip.laps end
             for i = #S.deeds, 1, -1 do
                 local o = S.deeds[i]
                 if r.trip and o.kind == "roll" and o.dg == r.dg and o.t >= r.t and o.t <= r.stop + 300
@@ -1159,8 +1166,20 @@ function Plan.Build(src, stay)
     BuildBeats(S, orient)
 
     -- how far you'd gone by each moment, on foot and by air or sea
-    local gone, walked, rode = {}, 0, 0
-    for _, s in ipairs(st) do
+    local gone, walked, rode, all = {}, 0, 0, {}
+    for _, s in ipairs(st) do all[#all + 1] = s end
+    for _, s in ipairs(src.errands or {}) do -- between two runs shown as one stop
+        if (not stay or s.z == stay) and #s.p > 1 and not EAST[s.z] then
+            local p = {}
+            for i, q in ipairs(s.p) do
+                local x, y = Put(s.z, q[1], q[2])
+                p[i] = { x, y, q[3] }
+            end
+            all[#all + 1] = { k = s.k, p = p }
+        end
+    end
+    table.sort(all, function(a, b) return a.p[1][3] < b.p[1][3] end)
+    for _, s in ipairs(all) do
         for i = 2, #s.p do
             local far = Dist(s.p[i - 1], s.p[i])
             if far < 600 then

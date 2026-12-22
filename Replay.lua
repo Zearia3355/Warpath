@@ -153,7 +153,7 @@ local function Listen(u)
             for _, k in ipairs(e.trip.kills) do
                 local at = e.u + k.a
                 if at > R.heard and at <= u then
-                    if k.last then SFX.kill({ run = 3 }) else Play(46, k.brief and 0.3 or 0.6) end
+                    if k.last then SFX.kill({ run = 3 }) elseif not k.plain then Play(46, k.brief and 0.3 or 0.6) end
                 end
             end
             for _, q in ipairs(e.trip.pops) do -- a wipe or a death tolls; a level doesn't

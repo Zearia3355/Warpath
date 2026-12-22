@@ -88,8 +88,12 @@ Replays
   Wipes, deaths, level-ups and records show where they happened. Older
   runs show how far into the run each boss fell.
 - Every classic dungeon and raid, City of Dalaran, Hall of Thanes, Ruins
-  of Lordaeron and Excavation Site: Wetlands. The rest of Forever's own
-  dungeons and raids keep the card with the list of bosses.
+  of Lordaeron and Excavation Site: Wetlands. Hyjal Summit and the Barrow
+  Deeps play over their painting. The rest of Forever's own dungeons
+  keep the card with the list of bosses.
+- Running one dungeon again and again is one stop: the first run plays in
+  full, each one after it goes quicker, and the loot is summed up at the
+  end. Wipes, epics, level-ups and your fastest clear still slow it down.
 - Replays play at 2x speed from now on, which was the most natural one.
   Yours is set to it once; change it on the bar and your choice stays.
 - Fights build up the same way whoever wins, and the timeline doesn't
