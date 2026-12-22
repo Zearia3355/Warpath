@@ -140,7 +140,8 @@ Why: on a friend's single hour of questing in Silithus, the trail was a red scri
 - Rebuilt from kill/death marks in 3.7.1 (`db.v` 9). The previous haze is kept hidden as `z.battleOld`, not deleted.
 - **Guild haze**: each guildmate's history kept separately (`z.guildBattle[sender]`, deaths `z.guildDeaths[sender]`). Combined as **0.75 × strongest guildmate + 0.15 × the rest, capped at 3.6** (Claude's deviation in 3.7.0, told to Joe). Own fights always read darkest.
 - Toggles: "Battle haze" (whole layer) and "Guildmates' battle haze" (Map tab + map button menu); "Share my battle history" (General tab), `/warpath share history [on|off]`, `/warpath share sync` (ask everyone again).
-- Tuning knobs if it reads too strong: `BATTLE_ALPHA`, `BATTLE_FULL`, patch size.
+- On a continent or the world map (3.10.6, `DrawHazeFar`), where a heat cell is a pixel or two: cells are gathered on a 14 px grid fixed to the map, and each square with a fight draws one bigger patch on its hottest cell (`C.BATTLE_FAR`).
+- Tuning knobs if it reads too strong: `BATTLE_ALPHA` (patches pile up, so its top end sets how solid a busy zone gets), `BATTLE_FULL`, patch size.
 - Neutral towns: haze hidden there, not erased (3.6.4 fixed 3.6.1–3.6.3's `TownSweep()` wiping town cells).
 - `/warpath debug haze`: strongest spots in this zone.
 
