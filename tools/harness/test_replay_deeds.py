@@ -697,7 +697,7 @@ H.rolls = {
             { t = H.T + 1000 - 700, dur = 60, name = "Jandice Barov" }, { t = H.T + 1000 - 500, dur = 125, name = "Jandice Barov" },
             { t = H.T + 1000 - 100, dur = 102, kill = true, name = "Jandice Barov" },
             { t = H.T + 1150, dur = 50, kill = true, name = "Rattlegore" } },
-            best = { Rattlegore = 80 }, died = { 60 }, feats = { "Clean sweep" }, fastest = true }""")
+            best = { Rattlegore = 80 }, died = { 60 }}""")
         self.build(289, "Scholomance", ["Jandice Barov", "Rattlegore"])
         self.assertEqual(self.lua("H.e.trip.kills[1].when .. '|' .. H.e.trip.kills[1].tag"), "1:42|DOWN ON TRY 3")
         self.assertEqual(self.lua("H.e.trip.kills[2].when .. '|' .. H.e.trip.kills[2].tag"), "0:50|YOUR FASTEST YET")
@@ -713,15 +713,14 @@ H.rolls = {
         words = self.frame(k + 0.5)[0]
         self.assertIn("1:42", words)
         self.assertIn("DOWN ON TRY 3", words)
-        words = self.frame(self.lua("H.e.trip.done") + 3)[0]
-        self.assertIn("YOUR FASTEST CLEAR", words)
-        self.assertIn("CLEAN SWEEP", words)
+        self.w.run("H.log.fastest = true H.p = ns.ReplayInside.Plan(H.e)")
+        self.assertEqual(self.lua("H.p.kills[1].tag .. '|' .. H.p.kills[2].tag"), "DOWN ON TRY 3|YOUR FASTEST CLEAR")
 
     def test_an_old_run_says_when_each_boss_fell(self):
         self.build(289, "Scholomance", ["Jandice Barov", "Rattlegore"])
         self.assertEqual(self.lua("H.e.trip.kills[1].when"), "1:35 in")
         self.assertIsNone(self.lua("H.e.trip.kills[1].tag"))
-        self.assertEqual(self.lua("#H.e.trip.pops + #H.e.trip.earned"), 0)
+        self.assertEqual(self.lua("#H.e.trip.pops"), 0)
 
     def test_a_boss_left_standing_is_a_wipe_and_never_a_kill(self):
         self.w.run("""H.log = { pulls = { { t = H.T + 1000, dur = 1, kill = true, name = "Jandice Barov" },
@@ -757,18 +756,52 @@ H.rolls = {
         self.assertFalse(self.lua("H.a.fastest"))
         self.assertTrue(self.lua("H.b.fastest"))
         self.assertFalse(self.lua("H.c.fastest"))
-        self.assertEqual(self.lua("H.b.best['Darkmaster Gandling'] .. H.b.feats[1] .. #H.b.pulls"), "80Untouched2")
+        self.assertEqual(self.lua("H.b.best['Darkmaster Gandling'] .. '|' .. #H.b.pulls"), "80|2")
 
-    def test_the_camera_stays_still_on_a_floor(self):
-        self.build(289, "Scholomance", ["Jandice Barov", "Rattlegore", "Darkmaster Gandling"])
+    def camera(self):
+        return self.lua("""(function()
+            local I, p = ns.ReplayInside, H.e.trip
+            local peak, travel, out, px, py, pf = 0, 0, {}, nil, nil, nil
+            for v = 3.2, p.done, 0.02 do
+                local l
+                for _, x in ipairs(p.vis) do if x.a <= v then l = x end end
+                local z, X, Y = I.Camera(l, v, 668)
+                local x, y = (501 - X) / z, (311 - Y) / z
+                if pf == l then
+                    local d = math.sqrt((x - px) ^ 2 + (y - py) ^ 2) * z
+                    peak, travel = math.max(peak, d / 0.02), travel + d
+                end
+                px, py, pf = x, y, l
+                if v >= l.a + l.d then
+                    local ax, ay = I.You(p, math.min(v, p.last))
+                    ax, ay = X + ax * z, Y + ay * z
+                    if ax < 15 or ax > 987 or ay < 15 or ay > 607 then out[#out + 1] = ("%.1f: %.0f,%.0f"):format(v, ax, ay) end
+                end
+            end
+            return peak .. ";" .. travel .. ";" .. table.concat(out, " ")
+        end)()""").split(";")
+
+    def test_the_camera_moves_softly_and_keeps_you_in_view(self):
+        for dg, name, bosses in ((289, "Scholomance", ["Jandice Barov", "Rattlegore", "Lorekeeper Polkelt", "Doctor Theolen Krastinov",
+                                                       "Instructor Malicia", "Darkmaster Gandling"]),
+                                 (189, "Scarlet Monastery", ["Houndmaster Loksey", "Arcanist Doan"])):
+            self.build(dg, name, bosses)
+            peak, travel, out = self.camera()
+            self.assertLess(float(peak), 700, name)
+            self.assertGreater(float(travel), 300, name)
+            self.assertEqual(out, "", name)
+
+    def test_the_ending_is_the_way_in_backwards(self):
+        self.build(289, "Scholomance", ["Darkmaster Gandling"])
         self.ready()
-        shots = set()
-        v, done = self.lua("H.e.trip.vis[2].a") + 0.5, self.lua("H.e.trip.done")
-        while v < done:
-            self.frame(v)
-            shots.add(self.lua("(function() local s = ns.ReplayInside.V.now.sheet local p = s.__points[1] return s:GetScale() .. ':' .. p[4] .. ':' .. p[5] end)()"))
-            v += 0.4
-        self.assertEqual(len(shots), 1)
+        at = "(function() local f = ns.ReplayInside.V.scene.f return ('%.0f %.0f %.2f'):format(f:GetWidth(), f:GetHeight(), f:IsShown() and f:GetAlpha() or 0) end)()"
+        L = self.lua("H.e.trip.L")
+        for m in (0.2, 0.5, 1.5, 2.7, 2.9):
+            self.frame(m)
+            way_in = self.lua(at)
+            self.frame(L - m)
+            self.assertEqual(self.lua(at), way_in, m)
+        self.assertIn("SCHOLOMANCE CLEARED", self.frame(L - 1.5)[0])
 
     def test_a_shot_shows_every_room_you_go_to(self):
         self.assertEqual(self.lua("""(function()

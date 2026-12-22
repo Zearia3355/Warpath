@@ -62,9 +62,10 @@ local function Stride(f) return Ease(f) * 0.6 + 0.4 * f end
 
 -- The painting is open at OPEN and turns into the map from TURN; you set off
 -- at INTRO. After the last boss's pause: the whole floor (BACK seconds to pull
--- back), how it ended, and home (FOLD). Longer at both ends, Joe 2026-12-22.
+-- back), how it ended, and out the way you came in: the last INTRO seconds are
+-- the first ones backwards (Joe 2026-12-22, intro and outro mirror each other).
 local OPEN, TURN, INTRO = 0.5, 2.6, 3.2
-local BACK, FOLD, TAIL = 0.9, 0.8, 4.7
+local BACK, TAIL = 0.9, 5.3
 
 -- What a boss dropped that's worth a look, best first, four at most: rare or
 -- better, anything won on Need, and greens you could wear or learn. Tokens
@@ -99,12 +100,14 @@ end
 local RED, FIRE, EPIC, SPEED = "#ff4a38", "#ff9a3c", "#c77dff", "#7dff9b"
 local function MMSS(s) return ("%d:%02d"):format(floor(s / 60), floor(s % 60)) end
 
--- The one thing worth shouting about a kill, or nil: a level gained on it, a
+-- The one thing worth shouting about a kill, or nil: a level gained on it, the
+-- end of your fastest clear, a
 -- boss that took more than one try, your quickest there, an epic, a perfect
 -- roll, or bosses falling within 45 seconds of each other.
 local CHAIN = { nil, "DOUBLE KILL", "TRIPLE KILL", "QUAD KILL" }
 local function Tag(k)
     if k.lvl then return "LEVEL " .. k.lvl, GOLD end
+    if k.record then return "YOUR FASTEST CLEAR", SPEED end
     if k.try > 1 then return "DOWN ON TRY " .. k.try, FIRE end
     if k.quick then return "YOUR FASTEST YET", SPEED end
     for _, d in ipairs(k.loot) do if (d.q or 0) >= 4 then return "EPIC DROP", EPIC end end
@@ -218,6 +221,7 @@ function I.Plan(e)
         end
         if s.b then
             s.try, s.last = s.fails + 1, i == #stops
+            s.record = log.fastest and s.b == n
             s.tag, s.tcol = Tag(s)
             s.when = s.dur and s.dur > 0 and MMSS(s.dur) or s.t > e.t and MMSS(s.t - e.t) .. " in" or nil
             seg[#seg + 1] = { t = "kill", f = room.f, p = p, s = s, x = room.x, y = room.y, set = Pause(n, s.loot, s.tag) }
@@ -270,6 +274,25 @@ function I.Plan(e)
             end
         end
         l.box = b
+        -- what the camera leans to: where you come in, then each way and
+        -- the room at its end; and when you stand over something
+        l.look, l.near = {}, {}
+        for _, s in ipairs(seg) do
+            if s.a >= l.a and s.z <= l.z and s.f == l.f then
+                local q = s.p[#s.p]
+                if #l.look == 0 then l.look[1] = { -1e9, s.p[1][1], s.p[1][2] } end
+                if s.t == "go" then
+                    -- the middle of the way first, so a long way round stays in view
+                    local c = { 1e9, 1e9, -1e9, -1e9 }
+                    for _, o in ipairs(s.p) do
+                        c[1], c[2], c[3], c[4] = min(c[1], o[1]), min(c[2], o[2]), max(c[3], o[1]), max(c[4], o[2])
+                    end
+                    l.look[#l.look + 1] = { s.a - 0.2, (c[1] + c[3]) / 2, (c[2] + c[4]) / 2 }
+                    l.look[#l.look + 1] = { s.a + 0.75 * s.d, q[1], q[2] }
+                end
+                if s.t == "kill" or s.t == "wipe" then l.near[#l.near + 1] = { s.a, s.t == "kill" and s.s.last and 1e9 or s.z } end
+            end
+        end
     end
     -- how it ends: cleared, or as far as you got
     local wing, clear
@@ -282,19 +305,15 @@ function I.Plan(e)
     end
     local bits = { n == 1 and "1 boss" or n .. " bosses", H.Span(max(60, e.stop - e.t)) }
     if (e.deaths or 0) > 0 then bits[3] = e.deaths == 1 and "1 fall" or e.deaths .. " falls" end
-    -- what the run earned, said one by one over the ending
-    local earned = {}
-    if log.fastest then earned[1] = "YOUR FASTEST CLEAR" end
-    for _, name in ipairs(log.feats or {}) do if #earned < 5 then earned[#earned + 1] = name:upper() end end
-    return { place = place, seg = seg, vis = vis, kills = kills, n = n, last = kills[n].a, done = v, L = v + TAIL + 0.3 * #earned, k = k,
-        shown = shown, pops = pops, lvls = lvls, earned = earned, fastest = log.fastest,
+    return { place = place, seg = seg, vis = vis, kills = kills, n = n, last = kills[n].a, done = v, L = v + TAIL, k = k,
+        shown = shown, pops = pops, lvls = lvls,
         title = (e.n or "A dungeon"):upper(), stop = (wing or e.n or "The dungeon"):upper() .. (clear and " CLEARED" or ""),
         sum = table.concat(bits, DOT), who = e.who or {} }
 end
 
 -- What the run's own log kept of the run that began at t: your group's
 -- classes, and { drops, pulls, best (your quickest kill of each boss before
--- it), feats (their names), fastest (it beat every clear before it), died }.
+-- it), fastest (it beat every clear before it), died }.
 function I.Log(dg, t)
     local rec = ns.Deeds and ns.Deeds.Rec and ns.Deeds.Rec()
     local d = rec and rec.dg and rec.dg[dg]
@@ -312,11 +331,8 @@ function I.Log(dg, t)
                     who[#who + 1] = ((m.class or "?"):upper():gsub(" ", ""))
                 end
             end
-            local log = { drops = r.drops, pulls = Pulls(r), best = best, feats = {}, died = {} }
+            local log = { drops = r.drops, pulls = Pulls(r), best = best, died = {} }
             for _, l in ipairs(log.pulls) do l.name = DL and DL.CanonicalBoss and DL.CanonicalBoss(dg, d.name, l.name) or l.name end
-            for _, f in ipairs(DL and DL.Feats and DL.Feats(dg) or {}) do
-                for _, key in ipairs(r.feats or {}) do if f.key == key then log.feats[#log.feats + 1] = f.name end end
-            end
             log.fastest = Clear(r) and not d.raid and before > 0
             for _, x in ipairs(log.fastest and d.log or {}) do
                 if x.t < t and Clear(x) and x.len <= r.len then log.fastest = false end
@@ -442,11 +458,6 @@ function I.Build(stage, L)
     V.root = CreateFrame("Frame", nil, stage)
     V.root:SetAllPoints(stage)
     V.root:SetFrameLevel(L)
-    V.edge = CreateFrame("Frame", nil, V.root) -- the dark rim of the sheet as it opens
-    V.edge:SetFrameLevel(L)
-    local t = V.edge:CreateTexture(nil, "BACKGROUND")
-    t:SetAllPoints(V.edge)
-    t:SetColorTexture(0.078, 0.039, 0.016, 0.8)
     V.box = CreateFrame("Frame", nil, V.root)
     V.box:SetFrameLevel(L + 1)
     if V.box.SetClipsChildren then V.box:SetClipsChildren(true) end
@@ -623,9 +634,8 @@ local function Trail(c, p, v, f, X, Y, z)
     end
 end
 
--- The shot for a stay on a floor: as close as shows every room you go to
--- there, clear of the bar. It doesn't move (Joe 2026-12-22: the camera
--- chasing the arrow from boss to boss was jarring).
+-- The wide shot for a stay on a floor: as close as shows every room you go
+-- to there, clear of the bar.
 local function Shot(l, SH)
     local b, top, foot = l.box, 96, 126
     local z = Clamp(min((W - 240) / max(1, b[3] - b[1]), (SH - top - foot) / max(1, b[4] - b[2])), 1, 1.6)
@@ -634,6 +644,34 @@ local function Shot(l, SH)
     return z, X, Y
 end
 I.Shot = Shot
+
+-- The camera at v: the wide shot, leaning towards the room you're heading
+-- for. Between a chase, which Joe found jarring, and the wide shot held
+-- still, which he found too static (2026-12-22). It follows rooms, never the
+-- arrow: one soft move for each walk, spread over SPAN seconds so it leaves
+-- before you do and is still settling as the boss falls, and a little closer
+-- while you stand over them.
+local CAM = { lean = 0.6, zoom = 0.5, push = 0.07, span = 1.5 }
+I.CAM = CAM
+-- how much of the span around v is over by the time t, 0 to 1, soft at both ends
+local function Before(t, v)
+    local u = C01((t - v) / CAM.span + 0.5)
+    return u - sin(u * 6.28318) / 6.28318
+end
+local function Camera(l, v, SH)
+    local z0, X0, Y0 = Shot(l, SH)
+    local fx, fy, on = 0, 0, 0
+    for i, q in ipairs(l.look) do
+        local w = (l.look[i + 1] and Before(l.look[i + 1][1], v) or 1) - Before(q[1], v)
+        fx, fy = fx + q[2] * w, fy + q[3] * w
+    end
+    for _, q in ipairs(l.near) do on = on + Before(q[2], v) - Before(q[1] - 0.2, v) end
+    local z = Mix(z0, max(1.6, z0 * 1.2), CAM.zoom) * (1 + CAM.push * on)
+    local mid = (SH - 46) / 2 + 20 -- the middle of what the bar leaves
+    local x, y = Mix((W / 2 - X0) / z0, fx, CAM.lean), Mix((mid - Y0) / z0, fy, CAM.lean)
+    return z, Clamp(W / 2 - x * z, W - W * z, 0), Clamp(mid - y * z, SH - 46 - MAPH * z, 0)
+end
+I.Camera = Camera
 
 local function DrawFloor(c, p, v, vis, SH, alpha, fx)
     SetFloor(c, p.place, vis.f)
@@ -645,7 +683,7 @@ local function DrawFloor(c, p, v, vis, SH, alpha, fx)
     local n = p.n
     local t0 = vis.a + vis.d * 0.98
     local t1 = max(t0, min(vis.z - 1e-3, p.done))
-    local z, X, Y = Shot(vis, SH)
+    local z, X, Y = Camera(vis, v, SH)
     -- once it's over, back to see the whole floor
     local far = Ease((v - p.done) / BACK)
     z, X, Y = Mix(z, 1, far), Mix(X, 0, far), Mix(Y, 0, far)
@@ -766,9 +804,11 @@ end
 function I.Draw(e, v, dx, dy, SH, fx)
     local p = e.trip
     V.root:Show()
-    -- the painting opens out of the door, then grows into the map
+    -- the painting opens out of the door, then grows into the map; and at the
+    -- end the same, backwards
     local sc, pic = p.place.scene, V.scene
-    local o, q = Out(v / OPEN), Ease((v - TURN) / 0.5)
+    local m = v < INTRO and v or max(0, p.L - v) -- seconds from the nearer door
+    local o, q = Out(m / OPEN), Ease((m - TURN) / 0.5)
     local pw, ph = Mix(PW * Mix(0.02, 1, o), W, q), Mix(PH * Mix(0.35, 1, Out(o * 1.6)), SH, q)
     local pa = C01(o * 3) * (1 - Ease((q - 0.3) / 0.7))
     pic.dim:SetAlpha(0.5 * o * (1 - q))
@@ -780,7 +820,7 @@ function I.Draw(e, v, dx, dy, SH, fx)
         pic.f:SetPoint("CENTER", V.root, "TOPLEFT", px, -py)
         pic.f:SetAlpha(pa)
         -- as much of the picture as the frame shows, drawing slowly nearer
-        local near = 1.02 + 0.05 * v + 0.25 * q
+        local near = 1.02 + 0.05 * m + 0.25 * q
         local kx = PW * near / (sc.r - sc.l) -- stage units to one of the picture's
         local cu, cv, hu, hv = (sc.l + sc.r) / 2, (sc.t + sc.b) / 2, pw / 2 / kx, ph / 2 / kx
         hu, hv = min(hu, (sc.r - sc.l) / 2), min(hv, (sc.b - sc.t) / 2)
@@ -797,17 +837,10 @@ function I.Draw(e, v, dx, dy, SH, fx)
         end
     end
     Done(pic.glow)
-    -- the map: over the painting's place as that fades, home to the door at the end
-    local open = 1 - Ease((v - (p.L - FOLD)) / FOLD)
-    local s, a, mx, my
-    if v < INTRO then
-        s, a, mx, my = pw / W, Ease(q / 0.35), W / 2, Mix(PY, SH / 2, q)
-    else
-        s, a, mx, my = Mix(0.04, 1, open), C01(open * 4), Mix(dx, W / 2, open), Mix(dy, SH / 2, open)
-    end
-    Fold(V.edge, s, a, mx, my, W + 14, SH + 10)
-    Fold(V.box, s, a, mx, my, W, SH)
-    V.edge:SetShown(v >= INTRO and open < 1)
+    -- the map: over the painting's place as that fades
+    local s, a, my = 1, 1, SH / 2
+    if m < INTRO then s, a, my = pw / W, Ease(q / 0.35), Mix(PY, SH / 2, q) end
+    Fold(V.box, s, a, W / 2, my, W, SH)
     local i = 1
     while p.vis[i + 1] and v >= p.vis[i + 1].a do i = i + 1 end
     local c = p.vis[i]
@@ -824,19 +857,16 @@ function I.Draw(e, v, dx, dy, SH, fx)
     local low = SH - 46
     o = V.over
     local g, ta = p.place.glow, v - 0.28
-    if ta > 0 then
+    if ta > 0 and v < INTRO then
         local pale = ("#%02x%02x%02x"):format(floor(255 * Mix(g[1], 1, 0.35)), floor(255 * Mix(g[2], 1, 0.35)),
             floor(255 * Mix(g[3], 1, 0.35)))
         Say(o, p.title, W / 2, PY - PH / 2 + 62, 40, pale, Ease(ta * 8) * (1 - Ease((v - TURN - 0.1) / 0.25)), Crit(ta, fx))
     end
     local ea = v - p.done - 0.7
     if ea > 0 then
-        local go = 1 - Ease((v - p.L + FOLD + 0.1) / 0.3)
+        local go = Ease((m - OPEN + 0.1) / 0.3) -- gone as the painting closes
         local many = p.n > 4
-        -- what it earned goes two to a row at the top of the band
-        local rows = floor((#p.earned + 1) / 2)
-        local tall = (many and 190 or 130) + 36 * rows
-        Put(o.band, ART .. "band", W / 2, low + (many and 11 or 3) - tall / 2, 980, tall, 0.063, 0.039, 0.024,
+        Put(o.band, ART .. "band", W / 2, low - (many and 84 or 62), 980, many and 190 or 130, 0.063, 0.039, 0.024,
             Ease(ea * 8) * go * 0.92)
         if many then
             local gap = min(56, 820 / p.n)
@@ -846,15 +876,6 @@ function I.Draw(e, v, dx, dy, SH, fx)
                     Medal(o, k, W / 2 + (j - 1 - (p.n - 1) / 2) * gap, low - 126,
                         gap * 0.44 * (fx and 1 + 0.5 * exp(-ka * 14) or 1), 0, go * Ease(ka * 10))
                 end
-            end
-        end
-        for j, text in ipairs(p.earned) do
-            local fa = ea - 0.35 - (j - 1) * 0.3
-            if fa > 0 then
-                local row, alone = floor((j - 1) / 2), j == #p.earned and j % 2 == 1
-                Say(o, text, W / 2 + (alone and 0 or j % 2 == 1 and -205 or 205), low - (many and 178 or 122) - (rows - 1 - row) * 34, 26,
-                    j == 1 and p.fastest and SPEED or FIRE,
-                    go, Crit(fa, fx))
             end
         end
         Say(o, p.stop, W / 2, low - 78, 38, GOLD, Ease(ea * 8) * go, Crit(ea, fx))
