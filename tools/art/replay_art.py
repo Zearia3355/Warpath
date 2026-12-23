@@ -195,6 +195,47 @@ def boat():
     return drawn(128, 128, paint)
 
 
+def _die(edge=False):
+    """A twenty-sided die, drawn once in greys and tinted in game to each
+    roller's colour, its lines staying dark (ReplayDice.lua). edge: only its
+    shape, in white, for the bright rim round yours."""
+    turn = lambda r, a: (130 + r * math.sin(math.radians(a)), 130 - r * math.cos(math.radians(a)))
+    P, T = [turn(100, 60 * i) for i in range(6)], [turn(62, 120 * i) for i in range(3)]
+
+    def paint(d, s):
+        k = 256 / 260 * s
+        at = lambda pts: [(x * k, y * k) for x, y in pts]
+        def line(a, b, w):
+            d.line(at((a, b)), fill=(12, 12, 12, 255), width=round(w * k))
+        def face(pts, v):
+            d.polygon(at(pts), fill=(v, v, v, 255))
+        d.line(at(P + P[:2]), fill=(255,) * 4 if edge else (12, 12, 12, 255), width=round(14 * k), joint="curve")
+        face(P, 255 if edge else 215)
+        if edge:
+            return
+        face([P[2], P[3], P[4], T[2], T[1]], 158)
+        face([P[1], P[2], T[1]], 174)
+        face(T, 255)
+        for i in range(3):
+            line(T[i], T[(i + 1) % 3], 8)
+        for x, y in ((0, 0), (1, 0), (5, 0), (1, 1), (2, 1), (3, 1), (3, 2), (4, 2), (5, 2)):
+            line(T[y], P[x], 5.5)
+        d.line(at(P + P[:2]), fill=(12, 12, 12, 255), width=round(14 * k), joint="curve")
+    return drawn(256, 256, paint)
+
+
+def healer():
+    """The Spirit Healer as a cartoon, like the boats: the second of three Joe
+    looked at (2026-12-22). spirit-healer.svg is the drawing, the picture
+    beside it the same thing large; here she is at the size the replay wants."""
+    im = Image.open(Path(__file__).resolve().parent / "spirit-healer.png").convert("RGBa")
+    k = min(256 / im.width, 128 / im.height)
+    im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS).convert("RGBA")
+    out = Image.new("RGBA", (256, 128), (0, 0, 0, 0))
+    out.paste(im, ((256 - im.width) // 2, (128 - im.height) // 2))
+    return out
+
+
 def play():
     """A play mark for the map button."""
     def paint(d, s):
@@ -264,6 +305,9 @@ ART = {
     "slash": slash, "ring": ring, "spark": spark, "vignette": vignette, "band": band,
     "splat1": lambda: splat(3), "splat2": lambda: splat(8), "splat3": lambda: splat(21),
     "arrow": arrow, "wings": wings, "zeppelin": zeppelin, "boat": boat, "play": play,
+    "die": _die, "die-edge": lambda: _die(True), "healer": healer,
+    # the circle colour comes back in, its edge soft (ReplayDraw.lua, Bloom)
+    "bloom": lambda: white(field(256, 256, lambda x, y: ease((0.485 - math.hypot(x - 0.5, y - 0.5)) / 0.07))),
     "medal": lambda: medal(),
     "banner-cloth": banner_cloth, "banner-hem": banner_hem,
 }

@@ -328,6 +328,17 @@ Between the fights, the Announcer with Dry Wit (Joe, 2026-12-22):
 - Commentary shouldn't feel like flash cards: time to read, a slow fade, a pause before the next.
 - A teleport is a streak of light, and its weight is on the arrival. Its pictures must be recognizable at a glance: crests, not the city portal icons.
 
+Back from the dead (Joe, 2026-12-22):
+- The Spirit Healer is a cartoon like the boats and the zeppelin, never a realistic figure. So are the mounts' stand-ins: the little bird stays, and there are no realistic mounts.
+- Her comments are dry and about how often you come by. She runs out of them after the tenth trip.
+- The world is cold blue while you're dead. Colour comes back in a circle from where you rise.
+
+The roll-off, cartoon dice (Joe, 2026-12-22):
+- Only for a drop worth caring about that was fought over: a pattern nobody wanted gets none.
+- A die for everyone there. Over five, the best five are in front and the rest shrink and fade behind them.
+- **Your die is obvious at once, without reading "You":** the only gold one, bigger, ringed, the map's arrow over it, in the middle of the front row, and never dimmed, whatever you rolled.
+- The numbers land from the lowest up. Nothing names the winner before the last one.
+
 Battlegrounds, "Through the Gates" (Joe, 2026-12-22):
 - Two great banners, Alliance left and Horde right as the game's score has them, part when the gates open and close when it ends. The loser's loses its colour and falls; the winner's slides to the middle and carries the result.
 - A flag gets who took it in their side's ink, and over it at most one line on why it mattered (first to a flag, saved with seconds left, four bases, turned again), from what had happened by then.

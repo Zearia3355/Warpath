@@ -298,7 +298,7 @@ local function Place(S, l, L)
             if d.kind == "quest" and u > d.u - 0.1 and u < d.u + 2.4 then
                 x, y = At(d.px, d.py)
                 Block(x, y - 20, 140, 50)
-            elseif (d.kind == "gear" or d.kind == "roll") and u > d.u - 0.1 and u < d.u + 3.2 then
+            elseif (d.kind == "gear" or d.kind == "roll") and u > d.u - 0.1 and u < d.u + (d.dice and d.dice.L or 3.2) then
                 Block(STAGE_W / 2, 1e4, 1e4, 1e4 - 420)
             end
         end
@@ -336,7 +336,7 @@ local function Quiet(S)
     local busy, out, at = {}, {}, 0.35
     for _, e in ipairs(S.ev) do busy[#busy + 1] = { e.u - 0.45, e.u + (e.kind == "kill" and 1.6 or 1.95) } end
     for _, e in ipairs(S.deeds) do
-        if e.kind == "gear" or e.kind == "roll" then busy[#busy + 1] = { e.u - 0.1, e.u + 1.2 }
+        if e.kind == "gear" or e.kind == "roll" then busy[#busy + 1] = { e.u - 0.1, e.u + (e.dice and e.dice.L or 1.2) }
         elseif not e.quiet then busy[#busy + 1] = { e.u - 0.3, e.u1 + 0.1 } end
     end
     busy[#busy + 1] = { S.over - 0.1, huge }

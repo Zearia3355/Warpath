@@ -42,7 +42,7 @@ MUTANTS = [
     ("following loses the moment", "Replay.lua", "    Use(S, t)\nend", "    Use(S)\nend"),
     ("next fight goes nowhere", "Replay.lua", "if dir > 0 and a > u + 0.15 then to = a break end", ""),
     ("seeking back leaves the trail", "ReplayDraw.lua", "while n > 0 and list[n].u + delay > u do", "while false do"),
-    ("no grey on a death", "ReplayDraw.lua", "local drain = fx and D.Drain(S, u, e0, age) or 0", "local drain = 0"),
+    ("no grey on a death", "ReplayDraw.lua", "    if fx then drain, wave, rose = D.Drain(S, u, e0, age) end\n", ""),
     ("the grey never lifts", "ReplayDraw.lua", "if abs(s.grey - v) < 0.02 and not (v == 0 and s.grey ~= 0) then return end",
      "if v < s.grey then return end"),
     ("effects off still bleeds", "ReplayDraw.lua", 'if fx and e.kind ~= "fall" then', 'if e.kind ~= "fall" then'),
@@ -59,12 +59,24 @@ MUTANTS = [
     ("neighbours climb over the trail", "ReplayDraw.lua", "local lv = min(w[4] or i, 9)", "local lv = i"),
     ("long names spill out", "ReplayHud.lua", "Clamp(W * 0.96 / max(1, Width(s, size, face)), 1, 2.35)", "2.35"),
 ]
+# the dice and the way back from the dead: caught by their own classes
+DEEDS = [
+    ("greens get dice", "ReplayDice.lua", " or (d.q or 0) < QUALITY then", " then"),
+    ("the winner lands early", "ReplayDice.lua", "if a.r ~= b.r then return a.r < b.r end", "if a.r ~= b.r then return a.r > b.r end"),
+    ("your die drops to the back", "ReplayDice.lua", "    me.front = true\n", ""),
+    ("your die dims when you lose", "ReplayDice.lua", "elseif e >= 0 and not mine then", "elseif e >= 0 then"),
+    ("your die has no arrow", "ReplayDice.lua", 'Put(l.sign, ART .. "arrow"', 'Put(l.sign, ART .. "play"'),
+    ("the drops name the winner before the dice", "ReplayInside.lua", "local late = a - (k.late or 0)", "local late = a"),
+    ("the healer never stops talking", "ReplayHud.lua", "local s = HEALS[h.nth or 1]", "local s = HEALS[math.min(h.nth or 1, #HEALS)]"),
+    ("colour comes back all at once", "ReplayDraw.lua", "                Bloom(s, V.rise, x0, y0, sc)\n", ""),
+]
 
 
 def main():
     missed = 0
     part, parts = map(int, sys.argv[1].split("/")) if len(sys.argv) > 1 else (1, 1)
-    for name, file, a, b in MUTANTS[part - 1::parts]:
+    for name, file, a, b in (MUTANTS + DEEDS)[part - 1::parts]:
+        tests = ["test_replay_deeds.py", "Dice", "BackFromTheDead"] if any(name == m[0] for m in DEEDS) else ["test_replay.py"]
         with tempfile.TemporaryDirectory() as tmp:
             at = Path(tmp) / "Warpath"
             shutil.copytree(REPO, at, ignore=shutil.ignore_patterns(".git", ".claude", "tools", "docs", "Art"))
@@ -73,7 +85,7 @@ def main():
                 assert src.count(x) == 1, (name, src.count(x))
                 src = src.replace(x, y)
             (at / file).write_text(src, encoding="utf-8", newline="\n")
-            run = subprocess.run([sys.executable, str(HERE / "test_replay.py"), "-f"], capture_output=True, text=True,
+            run = subprocess.run([sys.executable, str(HERE / tests[0]), *tests[1:], "-f"], capture_output=True, text=True,
                                  env={**os.environ, "WARPATH_ADDON": str(at)})
             caught = run.returncode != 0
             missed += not caught

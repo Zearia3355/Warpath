@@ -571,6 +571,11 @@ function Plan.When(S, t) return Find(S.K, t, 2, 1) end
 local LONG = { zeppelin = 3.2, boat = 3.2, spirit = 0.9, later = 1.15 }
 -- Repeat zeppelin/boat crossings step down so long multi-continent campaigns
 -- don't bog down; teleports and hearths always take their full time (JUMP).
+-- Coming back from the dead (Joe, 2026-12-22), by how many graveyards you've
+-- seen tonight: your soul's flight and the Spirit Healer's word, the least a
+-- ghost's run lasts, and the light as you rise. Each time quicker.
+local SPIRIT = { fly = { 2.0, 1.3, 0.95 }, run = { 1.2, 0.8, 0.5 }, rise = { 0.4, 0.25, 0.12 }, soul = 0.6 }
+Plan.SPIRIT = SPIRIT
 local SEA_SEQ = { 3.2, 2.2, 1.6, 1.3 }
 -- A teleport or a hearth is a streak of light (Joe, 2026-12-22): it leaves
 -- after `off` seconds, comes down at `land`, and where you've landed gets the rest.
@@ -596,6 +601,8 @@ local BEATS = {
     match     = {              freeze = 0.00, rIn = 0.26, rOut = 0.22, f1 = 1.00, f2 = 2.00, f4 = 3.20, shape = "flat" },
     milestone = {              freeze = 0.00, rIn = 0.26, rOut = 0.22, f1 = 1.00, f2 = 1.00, f4 = 1.05, shape = "matrix" },
     loot      = { hold = 0.60, freeze = 0.00, rIn = 0.20, rOut = 0.20, f1 = 1.00, f2 = 1.05, f4 = 1.25, shape = "flat" },
+    -- your soul's way to the graveyard, and the light that puts you back on your feet
+    spirit    = {              freeze = 0.00, rIn = 0.10, rOut = 0.15, f1 = 1.00, f2 = 1.10, f4 = 1.80, shape = "flat" },
     driveby   = { hold = 0.00, freeze = 0.00, rIn = 0.24, rOut = 0.24, f1 = 0.90, f2 = 1.05, f4 = 1.35, shape = "flat" },
     port      = {              freeze = 0.00, rIn = 0.24, rOut = 0.22, f1 = 1.00, f2 = 1.00, f4 = 1.12, shape = "flat" },
     sea       = {              freeze = 0.00, rIn = 0.18, rOut = 0.18, f1 = 1.00, f2 = 1.35, f4 = 1.85, shape = "flat" },
@@ -638,6 +645,7 @@ local function Hold1(e)
     if e.trip then return e.trip.L end
     if e.film then return e.film.L end
     if e.kind == "run" then return 2.0 + 0.45 * min(5, #e.bosses) end
+    if e.dice then return e.dice.L end
     if e.kind == "spree" then return SPREE.lead + SPREE.step * min(#e.quests, SPREE.max) + SPREE.slam + SPREE.linger end
     return HOLD[e.kind] or 0
 end
@@ -878,9 +886,12 @@ local function BuildBeats(S, orient)
     end
     for _, e in ipairs(S.deeds or {}) do
         if e.kind == "gear" or e.kind == "roll" then
-            beats[#beats + 1] = { u0 = e.u, u1 = e.u + 1.8, kind = "loot" }
+            beats[#beats + 1] = { u0 = e.u, u1 = e.u + (e.dice and e.dice.L or 1.8), kind = "loot" }
         elseif not e.quiet then
             beats[#beats + 1] = { u0 = e.u, u1 = e.u1, kind = e.trip and "inside" or e.film and "match" or "milestone" }
+            for _, k in ipairs(e.trip and e.trip.kills or {}) do -- dice inside a run play at their own pace
+                if k.dice then beats[#beats + 1] = { u0 = e.u + k.a + k.diceAt, u1 = e.u + k.a + k.diceAt + k.dice.L, kind = "loot" } end
+            end
         elseif not e.spree then
             beats[#beats + 1] = { u0 = max(0, e.u - 0.1), u1 = e.u + 1.25, kind = "driveby" }
         end
@@ -890,7 +901,12 @@ local function BuildBeats(S, orient)
             beats[#beats + 1] = { u0 = h.u0, u1 = h.u1, kind = "port" }
         elseif h.kind == "zeppelin" or h.kind == "boat" or h.kind == "later" then
             beats[#beats + 1] = { u0 = h.u0, u1 = h.u1, kind = "sea" }
+        elseif h.kind == "spirit" and (h.nth or 9) <= 2 then
+            beats[#beats + 1] = { u0 = h.u0, u1 = h.u1, kind = "spirit" }
         end
+    end
+    for _, z in ipairs(S.rez or {}) do
+        if z.nth <= 2 then beats[#beats + 1] = { u0 = z.u, u1 = z.u + 0.5, kind = "spirit" } end
     end
     for _, ob in ipairs(orient or {}) do
         beats[#beats + 1] = { u0 = ob[1], u1 = ob[2], kind = "port" }
@@ -992,6 +1008,17 @@ function Plan.Build(src, stay)
                     o.gone = true
                 elseif r.trip and o.kind == "lvl" and o.t >= r.t and o.t <= r.stop and r.trip.lvls[o.lvl] then
                     o.gone = true
+                end
+            end
+        end
+    end
+    -- a roll someone else wanted too, in a run that shows no floor of its own:
+    -- everyone's dice instead of the toast (ReplayDice.lua)
+    for _, r in ipairs(S.deeds) do
+        if r.kind == "run" and r.log and ns.ReplayDice then
+            for _, o in ipairs(S.deeds) do
+                if o.kind == "roll" and not o.gone and o.dg == r.dg and o.t >= r.t and o.t <= r.stop + 300 then
+                    o.dice = ns.ReplayDice.Of(r.log.drops, o.id, o.roll) or o.dice
                 end
             end
         end
@@ -1168,6 +1195,9 @@ function Plan.Build(src, stay)
     local hops = {}
     for _, h in ipairs(S.hops) do hops[h.B] = h end
     local seaCount, lastPortEnd, orient = 0, -99, {}
+    local dead = 0       -- graveyards so far
+    S.rez = {}           -- where and when you came back: { u, x, y, nth }
+    local function Nth(list) return list[Clamp(dead, 1, #list)] end
     for i, s in ipairs(st) do
         local t0, t1 = s.p[1][3], s.p[#s.p][3]
         if i > 1 then
@@ -1185,6 +1215,9 @@ function Plan.Build(src, stay)
                 if h.kind == "zeppelin" or h.kind == "boat" then
                     seaCount = seaCount + 1
                     dur = SEA_SEQ[min(seaCount, #SEA_SEQ)]
+                elseif h.kind == "spirit" then
+                    dead = dead + 1
+                    h.nth, dur = dead, Nth(SPIRIT.fly)
                 end
                 Hold(dur, max(t0, K[#K][2]))
                 h.u0, h.u1 = from, u
@@ -1203,6 +1236,11 @@ function Plan.Build(src, stay)
             top = function(t) return t >= r0 and t <= r1 and 90 or usual end
         end
         local t = max(t0, K[#K][2])
+        if i > 1 and st[i - 1].k == "g" and s.k ~= "g" then
+            S.rez[#S.rez + 1] = { u = u, x = s.p[1][1], y = s.p[1][2], nth = max(1, dead) }
+            Hold(Nth(SPIRIT.rise), t)
+        end
+        local k0, u0, ev0 = #K, u, nextEv
         while stops[nextEv] and stops[nextEv].t <= t1 do
             local e = stops[nextEv]
             if e.t > t then Go(t, e.t, top, s) end
@@ -1210,6 +1248,17 @@ function Plan.Build(src, stay)
             t = max(t, e.t)
         end
         if t1 > t then Go(t, t1, top, s) end
+        -- a ghost's run lasts long enough to be seen (nothing stops the clock on one)
+        if s.k == "g" and nextEv == ev0 and u > u0 then
+            local d = 0
+            for j = 2, #s.p do d = d + Dist(s.p[j], s.p[j - 1]) end
+            local want = min(Nth(SPIRIT.run), d / 900)
+            if u - u0 < want then
+                local x = want / (u - u0)
+                for j = k0 + 1, #K do K[j][1] = u0 + (K[j][1] - u0) * x end
+                u = u0 + want
+            end
+        end
     end
     Fire(1e12, true)
     S.over = u               -- the story ends; the end card follows
@@ -1310,7 +1359,8 @@ function Plan.You(S, u, out)
             local f, A, B = (u - h.u0) / (h.u1 - h.u0), h.A, h.B
             out.h, out.f = h, f
             if h.kind == "zeppelin" or h.kind == "boat" or h.kind == "spirit" then
-                local e = Ease(f)
+                -- (a soul is quick: the rest of its time is the Spirit Healer's)
+                local e = Ease(h.kind == "spirit" and (u - h.u0) / SPIRIT.soul or f)
                 out.x, out.y, out.a = Mix(A[1], B[1], e), Mix(A[2], B[2], e), atan2(B[2] - A[2], B[1] - A[1])
             elseif Plan.Jump(h) then
                 -- flown in a low arc; fly goes from 0 to 1, and stays 1 once you've landed

@@ -140,6 +140,10 @@ local function Listen(u)
         R.heard = u
         return
     end
+    -- the game's own sound for a drop you've won, as your die takes it
+    local function Won(o, from)
+        if o.win.me and from + o.won > R.heard and from + o.won <= u then Play(31578, 0.5) end
+    end
     for _, e in ipairs(S.ev) do
         if e.u > R.heard and e.u <= u and SFX[e.kind] then SFX[e.kind](e) end
     end
@@ -148,10 +152,12 @@ local function Listen(u)
     end
     for _, e in ipairs(S.deeds or {}) do
         if e.u > R.heard and e.u <= u and SFX[e.kind] then SFX[e.kind](e) end
+        if e.dice then Won(e.dice, e.u) end
         if e.film and e.u <= u and e.u1 > R.heard then ns.BattleFilm.Listen(e.film, R.heard - e.u, u - e.u) end
         if e.trip and e.u <= u and e.u1 > R.heard then
             if e.u > R.heard then Play(3090, 0.25) end -- the way in
             for _, k in ipairs(e.trip.kills) do
+                if k.dice then Won(k.dice, e.u + k.a + k.diceAt) end
                 local at = e.u + k.a
                 if at > R.heard and at <= u then
                     if k.lvl then SFX.lvl() end
@@ -974,6 +980,8 @@ local function Setup()
     H.V.layers[#H.V.layers + 1] = ns.ReplayInside.V.root
     H.V.match = ns.BattleFilm.Build(D.V.stage, L + 18)
     H.V.layers[#H.V.layers + 1] = H.V.match.root
+    ns.ReplayDice.Build(D.V.stage, L + 38) -- over the words, under the bar
+    H.V.layers[#H.V.layers + 1] = ns.ReplayDice.V.root
     BuildBar(D.V.stage, L + 14)
     -- the plate's sepia over the whole window, draining as it lands (concept A)
     local veil = CreateFrame("Frame", nil, root)

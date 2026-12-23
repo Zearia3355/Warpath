@@ -2,6 +2,7 @@
 import sys, os, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import harness
+from test_path import ADDON_DIR
 
 # Elwynn (1429) then Westfall (1436): a walk, a dungeon in the gap, a walk on.
 SEED = r'''
@@ -83,7 +84,7 @@ RAIDS = {
 
 class ReplayDeeds(unittest.TestCase):
     def setUp(self):
-        self.w = harness.Wow()
+        self.w = harness.Wow(addon_dir=ADDON_DIR)
         self.w.login()
         self.w.run("H = __H")
         self.w.run(SEED)
@@ -597,7 +598,7 @@ class InsideTheMap(unittest.TestCase):
     """A dungeon run on the dungeon's own floor map (ReplayInside.lua, ReplayPlaces.lua)."""
 
     def setUp(self):
-        self.w = harness.Wow()
+        self.w = harness.Wow(addon_dir=ADDON_DIR)
         self.w.login()
         self.w.run("H = __H")
         self.w.run(SEED)
@@ -642,6 +643,7 @@ r:SetSize(1002, 668)
 ns.ReplayDraw.Build(r, 10)
 ns.ReplayInside.Build(ns.ReplayDraw.V.stage, 28)
 ns.ReplayHud.Build(ns.ReplayDraw.V.stage, 22)
+ns.ReplayDice.Build(ns.ReplayDraw.V.stage, 48)
 ns.ReplayDraw.Layout()
 ns.ReplayDraw.Load(H.S)
 """)
@@ -1156,6 +1158,203 @@ H.rolls = {
             r.dg[289] = { log = { { t = 5, party = { { name = "Aa", class = "Shaman" }, { name = ns.myName, class = "MAGE" }, { name = "Bb", class = "WARLOCK" } } } } }""")
         self.assertEqual(self.lua("table.concat((ns.ReplayInside.Log(289, 5)), ',')"), "SHAMAN,WARLOCK")
         self.assertIsNone(self.lua("ns.ReplayInside.Log(289, 6)"))
+
+
+class Dice(InsideTheMap):
+    """A drop you and somebody else both rolled Need on (ReplayDice.lua)."""
+
+    def drop(self, rows, q=4, kind="need", me=False, winner="Mic Hael", item=1, n="Soulrip Staff"):
+        """rows: (name, class, roll or "", kind); yours is "Tester"."""
+        mine = [r for r in rows if r[0] == "Tester"]
+        top = [r for r in rows if r[0] == winner] or mine
+        return ('{ item = "|cnIQ%d:|Hitem:%d::::|h[%s]|h|r", q = %d, boss = "Jandice Barov", winner = "%s", wclass = "%s", wkind = "need", '
+                'wroll = %s, me = %s, roll = %s, kind = "%s", all = { %s } }') % (
+            q, item, n, q, "Tester" if me else winner, top[0][1], top[0][2] or "nil", "true" if me else "nil", mine[0][2] or "nil", kind,
+            ", ".join('"%s;%s;%s;%s"' % r for r in rows))
+
+    FEW = [("Tester", "WARRIOR", 45, "need"), ("Barson Bighorns", "DRUID", 6, "need"), ("Plain Joe", "MAGE", "", "greed")]
+    MANY = [("Michael Antique", "HUNTER", 91, "need"), ("Beefy Tricks", "DRUID", 77, "need"), ("The Daedra", "DRUID", 76, "need"),
+            ("Magicsam Thewise", "MAGE", 57, "need"), ("Sheriff Bob", "HUNTER", 45, "need"), ("Barson Bighorns", "DRUID", 22, "need"),
+            ("Tester", "WARRIOR", 16, "need")] + [("Extra%s One" % c, "PALADIN", "", "pass") for c in "abcdefghij"]
+
+    def plan(self, *a, **k):
+        self.w.run("H.d = ns.ReplayDice.Plan(%s)" % self.drop(*a, **k))
+        return self.lua("H.d ~= nil")
+
+    def test_only_a_fought_over_rare_gets_them(self):
+        self.assertTrue(self.plan(self.FEW, me=True))
+        self.assertFalse(self.plan(self.FEW, me=True, q=2))              # a green
+        self.assertFalse(self.plan(self.FEW[:1] + self.FEW[2:], me=True))  # nobody else on Need
+        greed = [("Tester", "WARRIOR", "", "greed")] + self.FEW[1:]
+        self.assertFalse(self.plan(greed, kind="greed", winner="Barson Bighorns"))
+        self.assertFalse(self.lua("ns.ReplayDice.Plan({ q = 4, kind = 'need', roll = 5 }) ~= nil"))  # an old drop, without everyone's rolls
+
+    def test_the_numbers_land_lowest_first_and_the_winner_last(self):
+        for rows, me, win in ((self.FEW, True, "Tester"), (self.MANY, False, "Michael Antique")):
+            self.assertTrue(self.plan(rows, me=me, winner=win))
+            order = self.lua("""(function() local l = {} for _, p in ipairs(H.d.who) do if p.r then l[#l + 1] = p end end
+                table.sort(l, function(a, b) return a.at < b.at end)
+                local o = {} for _, p in ipairs(l) do o[#o + 1] = p.r end return table.concat(o, ",") end)()""")
+            self.assertEqual(order, ",".join(str(v) for v in sorted(r[2] for r in rows if r[2] != "")))
+            self.assertEqual(self.lua("H.d.win.full"), win)
+        self.assertLess(self.lua("H.d.L"), 5)
+
+    def test_a_tie_goes_to_whoever_the_game_gave_it_to(self):
+        rows = [("Tester", "WARRIOR", 50, "need"), ("Mic Hael", "WARLOCK", 50, "need")]
+        self.plan(rows, me=True)
+        self.assertTrue(self.lua("H.d.win == H.d.me"))
+        self.plan(rows, me=False)
+        self.assertEqual(self.lua("H.d.win.full"), "Mic Hael")
+
+    def test_yours_stands_in_the_middle_of_the_front_row_whatever_you_rolled(self):
+        self.plan(self.MANY, winner="Michael Antique")   # the lowest of seven
+        front = self.lua("(function() local n = 0 for _, p in ipairs(H.d.who) do if p.front then n = n + 1 end end return n end)()")
+        self.assertEqual(front, 6)                       # the five best, and you
+        xs = self.lua("(function() local o = {} for _, p in ipairs(H.d.who) do if p.front then o[#o + 1] = p.x end end table.sort(o) return table.concat(o, ',') end)()")
+        xs = [float(x) for x in xs.split(",")]
+        self.assertEqual(xs.index(self.lua("H.d.me.x")), 2)
+        self.assertGreater(min(xs), 62)
+        self.assertLess(max(xs), 1002 - 62)
+        self.assertLess(self.lua("H.d.me.at"), self.lua("H.d.win.at"))
+
+    def test_a_raid_of_forty_fits(self):
+        self.plan(self.MANY + [("More%d Of" % i, "PRIEST", "", "greed") for i in range(23)], winner="Michael Antique")
+        self.assertEqual(self.lua("#H.d.who"), 40)
+        self.assertEqual(self.lua("""(function() local bad = 0 for _, p in ipairs(H.d.who) do
+            if p.hx < 20 or p.hx > 982 or p.hy < 60 or p.hy > 500 or not p.front and (p.x < 20 or p.x > 982 or p.y > 262) then bad = bad + 1 end end return bad end)()"""), 0)
+
+    def show(self, v):
+        """The dice v seconds from the door: words, and yours as { r, g, b, size, arrow }."""
+        self.frame(v)
+        self.w.run("""local V = ns.ReplayDice.V
+            local o, die = {}, nil
+            H.arrow = 0
+            for _, l in ipairs({ V.back, V.front, V.top }) do
+                for i = 1, l.words.last do o[#o + 1] = l.words.list[i].fs:GetText() end
+                for i = 1, l.sign.last do if tostring(l.sign.list[i]:GetTexture()):match("arrow$") then H.arrow = H.arrow + 1 end end
+                for i = 1, l.rim.last do if tostring(l.rim.list[i]:GetTexture()):match("die%-edge$") then
+                    H.mine = l.die.list[1]
+                    for j = 1, l.die.last do
+                        local d, e = l.die.list[j], l.rim.list[i]
+                        local _, _, _, x, y = d:GetPoint(1)
+                        local _, _, _, x2, y2 = e:GetPoint(1)
+                        if x == x2 and y == y2 then H.mine = d end
+                    end
+                end end
+            end
+            H.said = V.root:IsShown() and table.concat(o, "|") or "" """)
+        return self.lua("H.said")
+
+    def test_in_a_run_they_come_after_the_kill_and_before_what_dropped(self):
+        self.w.run("H.drops = { %s }" % self.drop(self.MANY, winner="Michael Antique"))
+        self.build(289, "Scholomance", ["Jandice Barov", "Rattlegore"])
+        self.ready()
+        k = "H.e.trip.kills[1]"
+        at = self.lua(k + ".a + " + k + ".diceAt")
+        won = at + self.lua(k + ".dice.won")
+        self.assertEqual(self.show(at - 0.1), "")
+        for v in (at - 0.1, at + 0.5, won - 0.05):
+            words = self.show(v) + "|" + self.lua("H.in_")
+            self.assertNotIn("WON", words)
+            self.assertNotIn("Michael Antique", words)
+            self.assertNotIn("EPIC", words)
+        self.assertEqual(self.lua("H.arrow"), 1)
+        gold = [self.lua("select(%d, H.mine:GetVertexColor())" % i) for i in (1, 2, 3)]
+        said = self.show(won + 0.6)
+        self.assertIn("MICHAEL WON", said)
+        self.assertIn("You", said.split("|"))
+        self.assertIn("The Daedra", said)
+        self.assertEqual(self.lua("H.arrow"), 1)
+        self.assertEqual(gold, [self.lua("select(%d, H.mine:GetVertexColor())" % i) for i in (1, 2, 3)])   # it never dims
+        end = at + self.lua(k + ".dice.L")
+        self.assertEqual(self.show(end + 0.8), "")
+        self.assertIn("Michael Antique", self.lua("H.in_"))
+        self.assertGreater(self.lua(k + ".a + " + k + ".hold"), end + 1)
+
+    def test_the_clock_gives_them_their_time(self):
+        self.w.run("H.drops = { %s }" % self.drop(self.FEW, me=True))
+        self.build(289, "Scholomance", ["Jandice Barov"])
+        u = self.lua("H.e.u + H.e.trip.kills[1].a + H.e.trip.kills[1].diceAt + 1")
+        self.assertLess(self.lua("ns.ReplayPlan.EffectiveRate(H.S, %f, 2)" % u), 1.2)
+
+    def test_a_run_without_a_map_plays_them_at_the_door(self):
+        self.w.run("ns.ReplayPlaces.BY[36] = nil H.drops = { %s }" % self.drop(self.FEW, me=True))
+        self.w.run("H.rolls = { { kind = 'roll', t = 1500, z = 1429, n = 'Soulrip Staff', link = H.drops[1].item, id = 1, q = 4, roll = 45, how = 'need', dg = 36 } }")
+        self.build(36, "The Deadmines", ["Rhahk'Zor"])
+        self.ready()
+        self.w.run("for _, d in ipairs(H.S.deeds) do if d.kind == 'roll' then H.r = d end end")
+        self.assertAlmostEqual(self.lua("H.r.u1 - H.r.u"), self.lua("H.r.dice.L"), places=3)
+        self.assertIn("YOU WON", self.show(self.lua("H.r.u + H.r.dice.won + 0.5 - H.e.u")))
+        self.assertEqual(self.lua("#H.toasts"), 0)      # not the toast as well
+
+
+class BackFromTheDead(ReplayDeeds):
+    """The Spirit Healer and the way back (Joe, 2026-12-22)."""
+
+    def setUp(self):
+        self.w = harness.Wow(addon_dir=ADDON_DIR)
+        from test_replay_plan import world
+        world(self.w).login()   # the zones at their real size: a graveyard is a walk away, not a trip
+        self.w.run("H = __H")
+        self.w.run(SEED)
+
+    def night(self, n):
+        self.w.run("""
+local Plan, T = ns.ReplayPlan, H.T
+local function walk(k, x0, y0, x1, y1, t0, t1)
+    local p = {}
+    for i = 0, 20 do local f = i / 20 p[#p + 1] = { x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, t0 + (t1 - t0) * f } end
+    return { z = 1429, k = k, p = p }
+end
+local st, ev = {}, {}
+for i = 0, %d - 1 do
+    local t = T + i * 1000
+    st[#st + 1] = walk("w", 0.30, 0.60, 0.45, 0.55, t, t + 600)
+    ev[#ev + 1] = { kind = "death", t = t + 601, z = 1429, x = 0.45, y = 0.55 }
+    st[#st + 1] = walk("g", 0.60, 0.40, 0.45, 0.55, t + 640, t + 800)
+end
+st[#st + 1] = walk("w", 0.45, 0.55, 0.30, 0.60, T + %d * 1000 - 190, T + %d * 1000 + 300)
+H.S = Plan.Build(H.src({ strokes = st, events = ev }))
+H.h, H.z = {}, H.S.rez
+for _, h in ipairs(H.S.hops) do if h.kind == "spirit" then H.h[#H.h + 1] = h end end
+""" % (n, n, n))
+        InsideTheMap.ready(self)
+
+    def test_each_trip_is_quicker_and_you_rise_once_for_each(self):
+        self.night(4)
+        self.assertEqual(self.lua("#H.h"), 4)
+        self.assertEqual(self.lua("#H.z"), 4)
+        self.assertEqual([round(self.lua("H.h[%d].u1 - H.h[%d].u0" % (i, i)), 2) for i in (1, 2, 3, 4)], [2.0, 1.3, 0.95, 0.95])
+        self.assertGreater(self.lua("H.z[1].u - H.h[1].u1"), 0.3)   # the ghost's run is seen
+
+    def test_she_has_a_line_a_trip_and_keeps_quiet_after_the_tenth(self):
+        self.night(11)
+        for i in (1, 2, 10, 11):
+            self.w.run(FRAME.replace("__u", "(H.h[%d].u0 + 1.1)" % i))
+            words = self.lua("H.words").split("|")
+            self.assertIn("Spirit Healer", words)
+            if i < 11:
+                self.assertIn(self.lua("ns.ReplayHud.HEALS[%d]" % i), words)
+            self.assertEqual(self.lua("ns.ReplayHud.V.bubble:IsShown()"), i < 11)
+
+    def test_the_world_is_cold_until_you_rise_then_colour_runs_out(self):
+        self.night(1)
+        def at(u):
+            self.w.run(FRAME.replace("__u", u))
+            return self.lua("ns.ReplayDraw.V.drain"), self.lua("ns.ReplayDraw.V.rise and ns.ReplayDraw.V.rise.r")
+        self.assertEqual(at("(H.z[1].u - 0.05)"), (1, None))
+        _, r1 = at("(H.z[1].u + 0.2)")
+        self.assertTrue(self.lua("(function() for _, s in pairs(ns.ReplayDraw.V.sheets) do if s and s.bloom and s.bloom.on then return true end end return false end)()"))
+        _, r2 = at("(H.z[1].u + 0.7)")
+        self.assertGreater(r2, r1)
+        self.assertEqual(at("(H.z[1].u + 1)"), (0, None))
+
+
+# (they borrow the helpers, not the tests)
+for sub, base in ((Dice, InsideTheMap), (BackFromTheDead, ReplayDeeds)):
+    for name in dir(base):
+        if name.startswith("test_") and name not in vars(sub):
+            setattr(sub, name, None)
 
 
 if __name__ == "__main__":

@@ -270,7 +270,7 @@ local function Sheet(z)
         end
     end
     Explored(f, z, tw, th, mask, tiles)
-    s = { f = f, z = z, tiles = tiles, r = Plan.Rect(z), LW = LW, grey = 0, files = files, tw = tw, th = th, LH = LH }
+    s = { f = f, z = z, tiles = tiles, r = Plan.Rect(z), LW = LW, grey = 0, files = files, tw = tw, th = th, LH = LH, mask = mask }
     f:Hide()
     s.shown = false
     V.sheets[z] = s
@@ -301,12 +301,56 @@ local function Bare(s, a)
     s.bareOn = a > 0.01
 end
 
+-- While you're dead the world is grey and a little blue, as a ghost sees it.
 local function Grey(s, v)
     if abs(s.grey - v) < 0.02 and not (v == 0 and s.grey ~= 0) then return end
     s.grey = v
     for _, t in ipairs(s.tiles) do
         if t.SetDesaturation then t:SetDesaturation(v) else t:SetDesaturated(v > 0.5) end
+        t:SetVertexColor(1 - 0.36 * v, 1 - 0.20 * v, 1)
     end
+end
+
+-- Colour coming back in a circle that runs out from where you rose: the same
+-- map again, in colour, over the grey one and cut to the circle. at: its
+-- middle and half its width in stage units, or nil for none.
+local function Bloom(s, at, x0, y0, sc)
+    local b = s.bloom
+    if not at then
+        if b and b.on then
+            for _, t in ipairs(b.tiles) do t:Hide() end
+            b.on = false
+        end
+        return
+    end
+    if not b then
+        b = { tiles = {}, round = NoSnap(s.f:CreateMaskTexture()) }
+        b.round:SetTexture(ART .. "bloom", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        local cols = ceil(s.LW / s.tw)
+        for k, file in ipairs(s.files) do
+            local t = Tile(s.f, file, (k - 1) % cols, floor((k - 1) / cols), s.tw, s.th, s.LW, s.LH)
+            if t then
+                t:SetDrawLayer("OVERLAY", -2)
+                t:AddMaskTexture(s.mask)
+                b.tiles[#b.tiles + 1] = t
+            end
+        end
+        local n = #b.tiles
+        Explored(s.f, s.z, s.tw, s.th, s.mask, b.tiles)
+        for i = n + 1, #b.tiles do
+            local _, sub = b.tiles[i]:GetDrawLayer()
+            b.tiles[i]:SetDrawLayer("OVERLAY", sub or 0)
+        end
+        for _, t in ipairs(b.tiles) do t:AddMaskTexture(b.round) end
+        s.bloom, b.on = b, true
+    end
+    if not b.on then
+        for _, t in ipairs(b.tiles) do t:Show() end
+        b.on = true
+    end
+    b.round:ClearAllPoints()
+    b.round:SetPoint("CENTER", s.f, "TOPLEFT", (at.x - x0) / sc, -(at.y - y0) / sc)
+    b.round:SetSize(2.2 * at.r / sc, 2.2 * at.r / sc)
 end
 
 -- The zones with an outline on a continent, found once.
@@ -413,6 +457,7 @@ local function DrawMaps(S, u, cam, k, X0, Y0, grey)
                 if not s.shown then s.f:Show() s.shown = true end
                 Bare(s, w[3] or 0)
                 Grey(s, grey)
+                Bloom(s, V.rise, x0, y0, sc)
                 seen[s] = true
             end
         end
@@ -871,6 +916,8 @@ local function DrawYou(u, me, k, X0, Y0, e0, age, heat)
     local h, up = me.h, me.fly and me.fly > 0 and me.fly < 1 -- up: in the light, on the way
     local arrow, ride, wings, glow = V.arrow, V.ride, V.wings, V.glow
     arrow:Hide() ride:Hide() wings:Hide() glow:Hide()
+    arrow:SetVertexColor(1, 1, 1)
+    arrow:SetDesaturated(false)
     if (h and (h.kind == "zeppelin" or h.kind == "boat")) or me.deck then
         local s = me.deck and 0.75 or 1.15
         -- the ride under way, or the one whose deck you stand on (each its own:
@@ -884,14 +931,24 @@ local function DrawYou(u, me, k, X0, Y0, e0, age, heat)
         Box(wings, V.you, x, y, 48, 48 * (0.75 + 0.25 * sin(u * 14)))
         wings:SetRotation(-me.a)
         wings:Show()
-    elseif h and h.kind == "spirit" then
-        glow:SetVertexColor(0.92, 0.96, 1, 1)
-        Box(glow, V.you, x, y, 64, 64)
+    elseif (h and h.kind == "spirit") or (me.s and me.s.k == "g") then
+        -- dead: a light on its way to the graveyard, then a pale arrow in one
+        local soul = h and u - h.u0 < Plan.SPIRIT.soul
+        glow:SetVertexColor(0.62, 0.86, 1, soul and 1 or 0.55)
+        Box(glow, V.you, x, y, soul and 70 or 58, soul and 70 or 58)
         glow:Show()
+        if not soul then
+            Box(arrow, V.you, x, y, 30, 30)
+            arrow:SetRotation(-me.a)
+            arrow:SetDesaturated(true)
+            arrow:SetVertexColor(0.72, 0.92, 1)
+            arrow:SetAlpha(0.85)
+            arrow:Show()
+        end
     elseif not (e0 and e0.kind ~= "kill" and age < 0.9) and not up then
         Box(arrow, V.you, x, y, 30, 30)
         arrow:SetRotation(-me.a)
-        arrow:SetAlpha(me.s and me.s.k == "g" and 0.6 or 1)
+        arrow:SetAlpha(1)
         arrow:Show()
         if heat >= 3 then
             local r = 12 * (1.8 + min(3, heat - 2) * 0.25) * 2.1
@@ -1009,6 +1066,58 @@ local function DrawDing(S, u, me, k, X0, Y0, fx)
 end
 D._DrawDing = DrawDing
 
+-- The Spirit Healer, at the graveyard your soul went to (Joe, 2026-12-22):
+-- the trip she's there for and how plainly she shows. ReplayHud.lua gives her
+-- her name and her word.
+local HEAL_W, HEAL_H = 168, 84
+function D.Healer(S, u)
+    for _, h in ipairs(S.hops or {}) do
+        if h.kind == "spirit" and h.u0 and u > h.u0 + 0.4 and u < h.u1 + 1.4 then
+            return h, Ease((u - h.u0 - 0.4) / 0.3) * Ease((h.u1 + 1.4 - u) / 0.5)
+        end
+    end
+end
+-- Where she stands on the stage: to the right of the graveyard, or to its left
+-- where the names would cover her, and low enough for her word to fit. Settled
+-- once a trip, from where the camera has it halfway; after that she's part of
+-- the ground, and goes with it.
+local NAMES = 236 -- the names' corner
+function D.HealerAt(S, h, k, X0, Y0)
+    if not h.dx then
+        local cx, cy, cw = Plan.Shot(S, (h.u0 + h.u1) / 2 + 0.3)
+        local z = W / cw
+        local gx, gy = W / 2 + (h.B[1] - cx) * z, V.SH / 2 + (h.B[2] - cy) * z
+        local x = gx + 84 + HEAL_W / 2 > W - NAMES and gx - 84 or gx + 84
+        h.dx = Clamp(x, HEAL_W / 2 + 6, W - HEAL_W / 2 - 6) - gx
+        h.dy = Clamp(gy - 24, 154, V.SH - 100) - gy
+    end
+    return X0 + h.B[1] * k + h.dx, Y0 + h.B[2] * k + h.dy
+end
+local RISE, WAVE = 0.9, 0.95
+local function DrawSpirit(S, u, k, X0, Y0, fx)
+    local h, al = D.Healer(S, u)
+    if h then
+        local x, y = D.HealerAt(S, h, k, X0, Y0)
+        local t = Take(V.fx)
+        t:SetTexture(ART .. "healer")
+        t:SetRotation(0)
+        t:SetVertexColor(1, 1, 1, al)
+        Box(t, V.fx.f, x, y + sin(u * 3) * 3, HEAL_W, HEAL_H)
+    end
+    if not fx then return end
+    -- back on your feet: light comes down on you
+    for _, z in ipairs(S.rez or {}) do
+        local a = u - z.u
+        if a >= 0 and a < RISE then
+            local x, y, l = X0 + z.x * k, Y0 + z.y * k, C01(a / 0.08) * C01((RISE - a) / 0.5)
+            Lit(ART .. "beam", x, y - 110, 100, 230, 1, 0.93, 0.7, 0.75 * l, 0)
+            Lit(C.TEX_DOT, x, y, 130, 130, 1, 0.9, 0.6, 0.6 * l, 0)
+            local r = V.rise and V.rise.r
+            if r then Lit(ART .. "ring", V.rise.x, V.rise.y, r * 2, r * 2, 1, 0.9, 0.6, 0.55 * (1 - a / RISE), 0) end
+        end
+    end
+end
+
 local function DrawImpact(e0, age, k, X0, Y0)
     local x, y, q = X0 + e0.px * k, Y0 + e0.py * k, floor(e0.t) % 91
     if e0.kind == "fall" then
@@ -1093,9 +1202,20 @@ local function EventsTo(S, u)
 end
 D.EventsTo = EventsTo
 
--- How grey the world is: from a death until you're back on your feet.
+-- How grey the world is: from a death until you're back on your feet. When
+-- your ghost's run was seen, it's grey for all of it, and the second value is
+-- how far the colour has run back out from where you rose, with that place.
+local GHOST = 14 -- a run longer than this into the replay is too long to stay grey for
 function D.Drain(S, u, e0, age)
     if not e0 or e0.kind == "kill" then return 0 end
+    for _, z in ipairs(S.rez or {}) do
+        if z.u > e0.u then
+            if z.u - e0.u > GHOST then break end
+            if u < z.u then return Ease(age / 0.18) end
+            if u - z.u >= WAVE then return 0 end
+            return 1, (u - z.u) / WAVE, z
+        end
+    end
     local untilU = e0.u + 2.6
     for _, s in ipairs(S.st) do
         if s.k ~= "g" and s.p[1][3] > e0.t + 3 then
@@ -1138,8 +1258,15 @@ function D.Frame(u, cam)
     end
     V.world:ClearAllPoints()
     V.world:SetPoint("TOPLEFT", V.stage, "TOPLEFT", sx, -sy)
-    local drain = fx and D.Drain(S, u, e0, age) or 0
-    V.drain = drain
+    local drain, wave, rose = 0, nil, nil
+    if fx then drain, wave, rose = D.Drain(S, u, e0, age) end
+    -- (the trail's colours come back all at once with it, V.drain; the map's by the circle)
+    V.drain, V.rise = wave and 1 - Ease(wave) or drain, nil
+    if wave then
+        V.rise = V.ring or {}
+        V.ring = V.rise
+        V.rise.x, V.rise.y, V.rise.r = X0 + rose.x * k, Y0 + rose.y * k, 20 + 1250 * wave ^ 1.5
+    end
     local m = DrawMaps(S, u, cam, k, X0, Y0, drain)
     -- the old trail's frame: UNIT yards a unit, its origin the plane's
     local ps = k * UNIT
@@ -1150,7 +1277,7 @@ function D.Frame(u, cam)
     Pass(V.walk, "wp", FRESH, u)
     Pass(V.dash, "dp", 0, u)
     if not V.psSet or abs(ps / V.psSet - 1) > 0.03 then Rethick() end
-    if abs(drain - (V.toneSet or 0)) > 0.08 or (drain == 0 and (V.toneSet or 0) ~= 0) then Retone() end
+    if abs(V.drain - (V.toneSet or 0)) > 0.08 or (V.drain == 0 and (V.toneSet or 0) ~= 0) then Retone() end
     local heat = (fx and e0) and min(6, e0.run or 0) or 0
     DrawFresh(u, t, me, k, X0, Y0, heat)
     DrawCrossings(S, u, k, X0, Y0)
@@ -1171,6 +1298,7 @@ function D.Frame(u, cam)
     end
     if fx and e0 and age < 1.05 then DrawImpact(e0, age, k, X0, Y0) end
     if not inside then DrawDing(S, u, me, k, X0, Y0, fx) end
+    DrawSpirit(S, u, k, X0, Y0, fx)
     Done(V.fx) Done(V.add)
     local creepVig = 0
     if fx then
@@ -1184,6 +1312,8 @@ function D.Frame(u, cam)
     end
     local o = V.out or {}
     V.out = o
+    -- (the screen's dark lifts as the colour comes back, and a little before it)
+    if wave then drain = 0.6 * (1 - Ease(wave)) elseif drain > 0 then drain = drain * (1 - 0.4 * Ease(age - 1.2)) end
     o.me, o.e0, o.age, o.map, o.drain, o.heat, o.k, o.X0, o.Y0, o.fx, o.creepVig = me, e0, age, m, drain, heat, k, X0, Y0, fx, creepVig
     return o
 end

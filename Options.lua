@@ -315,6 +315,8 @@ local NEW_IN = {
     "## Replays",
     "Battleground replays: a calmer camera, with every base in view.",
     "A campaign's replay hands you back to the page you left.",
+    "Die, and the Spirit Healer has a word with you.",
+    "Rare drops you rolled Need on against others: dice for all.",
     "## World map",
     "Smaller marks: swords and skulls with a coloured edge.",
     "Kills close together share one sword. Zoom in to split it.",

@@ -191,6 +191,9 @@ function H.Build(stage, L)
     -- (3.10, concept G), newest on top
     V.toasts = { Panel(panels), Panel(panels), Panel(panels) }
     V.toast = V.toasts[1]
+    V.bubble = Panel(panels) -- what the Spirit Healer says, pale like the game's own bubbles
+    V.bubble:SetBackdropColor(0.02, 0.02, 0.03, 0.88)
+    V.bubble:SetBackdropBorderColor(0.86, 0.90, 0.96, 0.95)
     -- a moment's art (Joe, round 2: a dungeon's emblem, the field's, a quest's
     -- "?", the loot toast's icon): glow under, plate, emblem, light over
     local moments = Layer(24)
@@ -732,7 +735,8 @@ local function Toasts(S)
     local FOR = Plan.TOAST_FOR or 3.3
     local list, byRoll = {}, {}
     for _, e in ipairs(S.deeds or {}) do
-        if e.kind == "roll" or (e.kind == "gear" and not (e.won and byRoll[e.won] and e.u < byRoll[e.won].u1)) then
+        if e.dice then -- everyone's dice tell it
+        elseif e.kind == "roll" or (e.kind == "gear" and not (e.won and byRoll[e.won] and e.u < byRoll[e.won].u1)) then
             local o = { e = e, u0 = e.u, u1 = e.u + FOR }
             list[#list + 1] = o
             if e.kind == "roll" then byRoll[e] = o end
@@ -744,7 +748,7 @@ local function Toasts(S)
     -- one moment at a time: anything louder takes the spot
     local loud = {}
     for _, d in ipairs(S.deeds or {}) do
-        if not d.quiet and d.kind ~= "gear" and d.kind ~= "roll" then loud[#loud + 1] = d.u end
+        if not d.quiet and (d.dice or d.kind ~= "gear" and d.kind ~= "roll") then loud[#loud + 1] = d.u end
     end
     for _, d in ipairs(S.ev or {}) do if d.u then loud[#loud + 1] = d.u end end
     for i, o in ipairs(list) do
@@ -816,6 +820,26 @@ local function DrawToast(i, o, u, y0, al, SH, fx)
         local q = (a - 0.15) / 0.65
         Tex(V.mShine, ART .. "soft", x0 + w * q, y0 + h / 2, 70, h * 1.3, 1, 0.92, 0.65, al * 0.55 * sin(q * 3.1416))
     end
+end
+
+-- What the Spirit Healer has to say, by how many graveyards you've seen
+-- tonight (Joe: "commentary is great"). After the tenth she keeps quiet.
+local HEALS = { "It is not yet your time.", "You again.", "I kept your spot.", "Same time tomorrow?", "Should I just wait here?",
+    "I named this spot after you.", "...", "I was on my break.", "The tenth one is free.", "That was the free one." }
+H.HEALS = HEALS
+local function Healer(S, u, X, Y)
+    local h, al = D.Healer(S, u)
+    if not h then return V.bubble:Hide() end
+    local x, y = D.HealerAt(S, h, V.k, X, Y)
+    Say("Spirit Healer", x, y - 46, 14, "#1eff00", al, 1, "c")
+    local s = HEALS[h.nth or 1]
+    al = al * Ease((u - h.u0 - Plan.SPIRIT.soul) * 7)
+    if not s or al <= 0.01 then return V.bubble:Hide() end
+    local w = Width(s, 18) * 1.06 + 34
+    x = Clamp(x, w / 2 + 10, W - w / 2 - 10)
+    Place(V.bubble, x - w / 2, y - 102, w, 38)
+    V.bubble:SetAlpha(al)
+    Say(s, x, y - 77, 18, "#ffffff", al, 1, "c")
 end
 
 Toast = function(S, u, SH, fx)
@@ -1064,6 +1088,7 @@ local function Deed(S, u, X, Y, SH, fx)
     if not e then return end
     local a, dur = u - e.u, e.u1 - e.u
     local cardA = Ease(a * 5) * Ease((dur - a) * 4)
+    if e.dice then return ns.ReplayDice.Draw(e.dice, a, SH, fx) end
     if e.kind == "gear" or e.kind == "roll" then return end -- its toast (Toast, above)
     if e.trip then return ns.ReplayInside.Draw(e, a, X + e.px * V.k, Y + e.py * V.k, SH, fx) end
     if e.film then
@@ -1382,6 +1407,7 @@ function H.Frame(S, u, o, f, show)
         V.top:Hide() V.bottom:Hide()
     end
     local film, fv = Deed(S, u, o.X0, o.Y0, SH, fx)
+    Healer(S, u, o.X0, o.Y0)
     if me.fly then Jump(me, u, o.X0, o.Y0) end
     if not ns.ReplayInside.Shown() then Pictures(S, u, o.X0, o.Y0) end
     Piles(film)
@@ -1389,7 +1415,8 @@ function H.Frame(S, u, o, f, show)
     Speak(S, u)
     -- a battleground's banners come down over the count, and its field has no
     -- room for the names
-    local seen = film and 1 - ns.BattleFilm.Covered(film, fv) or 1
+    local free = 1 - ns.ReplayDice.Covered()
+    local seen = (film and 1 - ns.BattleFilm.Covered(film, fv) or 1) * free
     if V.counted ~= seen * show then
         V.counted = seen * show
         V.marks.f:SetAlpha(V.counted)
@@ -1397,7 +1424,7 @@ function H.Frame(S, u, o, f, show)
     end
     V.pool = V.pwords
     Stats(S, u, me.t, e0, f, fx)
-    Roll(S, u, f, fx, film and max(1 - Ease(fv / 0.25), Ease((fv - film.L + 0.35) / 0.35)) or 1)
+    Roll(S, u, f, fx, film and max(1 - Ease(fv / 0.25), Ease((fv - film.L + 0.35) / 0.35)) or free)
     V.pool = V.words
     local a = u - S.over
     if a > 0 then End(S, a, SH) elseif V.save then V.save:Hide() end
@@ -1420,6 +1447,7 @@ function H.Frame(S, u, o, f, show)
     V.endVeil:SetColorTexture(0.031, 0.02, 0.012, C01(V.dark))
     Done(V.motes) Done(V.rims) Done(V.stones) Done(V.crests) Done(V.bands) Done(V.marks) Done(V.rows) Done(V.pwords) Done(V.words)
     for _, p in ipairs({ V.mGlow, V.mBack, V.mArt, V.mTop, V.mShine }) do Done(p) end
+    ns.ReplayDice.Tick()
 end
 
 function H.Reset()
@@ -1432,6 +1460,8 @@ function H.Clear()
     end
     if V.stats then V.stats:Hide() V.roll:Hide() V.bosses:Hide() end
     if V.save then V.save:Hide() end
+    if V.bubble then V.bubble:Hide() end
+    ns.ReplayDice.Tick()
     ns.ReplayInside.Hide()
     ns.BattleFilm.Hide(V.match)
     for _, t in ipairs(V.toasts or {}) do t:Hide() end

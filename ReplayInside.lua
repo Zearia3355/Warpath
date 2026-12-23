@@ -109,6 +109,27 @@ local function Loot(e, boss, name)
     return out
 end
 
+-- The drop off this boss you and somebody else both wanted, as everyone's dice
+-- (ReplayDice.lua): the best of them, and it's always among what's shown.
+local function Fought(e, boss, name, loot)
+    local best
+    for _, d in ipairs(ns.ReplayDice and e.log and e.log.drops or {}) do
+        if d.boss and (d.boss == boss or d.boss == name) then
+            local p = ns.ReplayDice.Plan(d)
+            if p and (not best or (p.q or 0) > (best.q or 0) or (p.q == best.q and #p.who > #best.who)) then best = p best.drop = d end
+        end
+    end
+    if not best then return nil end
+    for _, d in ipairs(loot) do if d.id == best.id then return best end end
+    local d = best.drop
+    loot[min(#loot + 1, 4)] = { id = best.id, link = d.item, q = d.q, n = best.n, me = d.me, who = d.winner, class = d.wclass,
+        roll = d.wroll, how = d.wkind, sort = 0 }
+    return best
+end
+-- the dice wait for the kill to land; what's said and dropped waits for them,
+-- so nothing gives away who won
+local DICE_AT = 0.95
+
 -- How long you stand over a boss before moving on: longer with loot or
 -- something to say, a little shorter in a long run.
 local function Pause(n, loot, tag)
@@ -235,6 +256,7 @@ function I.Plan(e)
         if not room then return nil end
         names[from + i] = name
         local k = { b = i, t = b.t, room = room, name = name, fails = 0, chain = 1, loot = Loot({ log = log }, b.n, name) }
+        k.dice = Fought({ log = log }, b.n, name, k.loot)
         if prev and b.t - prev.t <= 45 then k.chain = prev.chain + 1 end
         for _, d in ipairs(k.loot) do shown[d.id] = true end
         -- a raid's own record: whether you'd ever killed it, and for a night
@@ -380,6 +402,12 @@ function I.Plan(e)
                 for _, d in ipairs(s.loot) do haul[#haul + 1] = d end
             end
             if s.lvl then set = max(set + (brief and 0 or DINGED), 1.6) end
+            if quick then s.dice = nil end -- (a place seen twice already goes by too fast for them)
+            if s.dice then
+                s.diceAt = DICE_AT + (s.lvl and DINGED or 0)
+                s.late = s.diceAt + s.dice.L - 0.26
+                set = max(set, 0.9) + s.late
+            end
             Push({ t = "kill", f = room.f, p = p, s = s, x = room.x, y = room.y, set = set })
         end
         at, lf, lx, ly = room, room.f, room.x, room.y
@@ -408,7 +436,7 @@ function I.Plan(e)
         if s.t == "kill" then
             local b = s.s
             kills[#kills + 1] = { lap = s.lap, brief = s.brief, plain = b.plain, a = s.a, f = s.f, x = s.x, y = s.y, name = b.name, up = b.name:upper(),
-                face = Places.Face(place, b.name), last = b.last, hold = s.d, loot = b.loot, says = b.says, lvl = b.lvl, tag = b.tag, tcol = b.tcol, when = b.when }
+                face = Places.Face(place, b.name), last = b.last, hold = s.d, loot = b.loot, dice = b.dice, diceAt = b.diceAt, late = b.late, says = b.says, lvl = b.lvl, tag = b.tag, tcol = b.tcol, when = b.when }
         end
     end
     for _, q in ipairs(pops) do
@@ -1221,6 +1249,11 @@ local function DrawFloor(c, p, v, vis, SH, alpha, fx)
             end
             local al = k.plain and 0 or 1 - Ease((a - k.hold + 0.18) / 0.16) -- gone before you leave
             if al > 0 then
+                local late = a - (k.late or 0) -- what waits for the dice
+                if k.dice then
+                    local ra = a - k.diceAt
+                    al = al * (1 - Ease(ra / 0.2) * Ease((k.dice.L - ra) / 0.2)) -- they have the stage
+                end
                 local up = k.last and 78 or 56
                 local ny = y - up
                 -- which side everything goes is settled once, by where the
@@ -1243,7 +1276,7 @@ local function DrawFloor(c, p, v, vis, SH, alpha, fx)
                     Say(c, k.when, x + side * (big + 12 + half2), y, 21, CREAM, al, Crit(ta, fx))
                 end
                 local more = k.says and 6 + 34 * min(2, #k.says) or k.tag and 40 or 0
-                ta = a - 0.26
+                ta = late - 0.26
                 for j, one in ipairs(k.says or {}) do
                     local sa = ta - (j - 1) * STEP
                     if sa > 0 then
@@ -1267,7 +1300,7 @@ local function DrawFloor(c, p, v, vis, SH, alpha, fx)
                     Say(c, k.tag, tx, ty, 27, k.tcol, al, min(Crit(ta, fx), min(tx - l3, W - tx) / h3))
                 end
                 -- (a level's light first, then what dropped)
-                Drops(c, k, x, y, a - (k.lvl and DINGED or 0), al, fx, hy + 185 > SH - 46, under, more)
+                Drops(c, k, x, y, late - (k.lvl and not k.dice and DINGED or 0), al, fx, hy + 185 > SH - 46, under, more)
             end
         end
     end
@@ -1357,6 +1390,14 @@ function I.Draw(e, v, dx, dy, SH, fx)
             floor(255 * Mix(g[3], 1, 0.35)))
         -- a long name is set smaller, to stay clear of the counts in the corner
         Say(o, p.title, W / 2, PY - PH / 2 + 62, 40 * min(1, 500 / H.Width(p.title, 40)), pale, Ease(ta * 8) * (1 - Ease((v - TURN - 0.1) / 0.25)), Crit(ta, fx))
+    end
+    -- a drop you fought over: everyone's dice
+    for _, k in ipairs(p.kills) do
+        local ra = k.dice and v - k.a - k.diceAt
+        if ra and ra >= 0 and ra < k.dice.L then
+            Square(o.band, W / 2, SH / 2, W * 1.1, 0.04, 0.024, 0.012, 0.5 * Ease(ra / 0.2) * Ease((k.dice.L - ra) / 0.25))
+            ns.ReplayDice.Draw(k.dice, ra, SH, fx)
+        end
     end
     -- another lap: its number, big, as you go round again
     -- (on quick laps it stays up and counts, small and still)

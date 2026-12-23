@@ -49,6 +49,13 @@ Replays
 - Replaying a campaign from the book is smooth now: its map grows into
   the replay and shrinks back onto the page. However you leave the
   replay, the book comes back to the page as you left it.
+- When you die, the world goes cold and your soul flies to the Spirit
+  Healer. She has something to say about it, for your first ten trips.
+  Colour runs back over the map from where you rise.
+- When you and somebody else both rolled Need on a rare or better drop,
+  the dice come out: one for everyone there, the numbers landing from
+  the lowest to the highest. Yours is the gold one with the arrow over
+  it. In a big group the best five and you stand in front.
 
 World map
 - Kills and deaths are smaller, and are now a sword or a skull with a
