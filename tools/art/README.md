@@ -10,6 +10,8 @@ These scripts draw the textures in `Art/book/`. Nothing here ships, since `.pkgm
 
 Every pixel is drawn by these scripts: noise, polygons, blurs and gradients in Pillow. No screenshot, Blizzard art or outside image is read. The scripts and the textures are the addon's own work, under its MIT licence (`LICENSE`).
 
+One drawing has a model: the replay's Spirit Healer (`spirit-healer.svg`, 3.10.6) was redrawn by hand as vector shapes after a 2D picture Joe had ChatGPT make of the game's own Spirit Healer. That picture isn't in the repo. The character is Blizzard's.
+
 ## Regenerate
 
 From the repo root, with Pillow installed (`pip install pillow`):
