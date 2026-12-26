@@ -444,6 +444,7 @@ local function Clocked(r)
     local stop = last and last.t or r.fight or r.go
     return math.max(0, stop - r.go)
 end
+Deeds.Clocked = Clocked
 
 local function PackPulls(list)
     local out = {}
@@ -1687,7 +1688,12 @@ local HANDLERS = {
             if run then SetRun(run) else local R = Rec() if R then R.open = nil end end
             OldRaids()
             FileHeld()
+            -- (Life counts what was filed so far; the journal's old runs aren't
+            -- growth, and Life takes them itself, with their dates)
+            local Life = ns.Life
+            if Life then pcall(Life.Scan) end
             TakeJournal()
+            if Life then pcall(Life.TakeJournal) end
             LostDoors()
         end
         -- a run left open by logging out inside ends where it was last seen,

@@ -99,8 +99,13 @@ On screen
 Fixes
 - A creature killing you beside a friendly player whose name the game
   hides mid-fight no longer counts as a PvP death.
+- Warpath's quiet record of your time at each level, kept for a later
+  Chronicle, no longer starts a level over when you log out.
 
-Your saved data: nothing is changed or removed.
+Your saved data: nothing is removed. That record is put right once, so
+each level is one entry again, and the old entries are kept beside it.
+If you use Forever Dungeon Journal, its older dungeon runs and Need
+rolls are copied into the record too.
 
 =====================================================================
 3.10.5

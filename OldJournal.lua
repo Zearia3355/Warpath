@@ -5,8 +5,11 @@
 -- with anything else in it is left out. Deeds.lua (TakeJournal) files them.
 --   ForeverDungeonJournalCharacterDB.runLog.runs[n] = { map = instance ID,
 --     instanceName, closed, firstKill, lastSeen, deaths, money, itemValue,
---     kills = { { t, b = boss, r = 1 (a rare), ev = 1 (the game confirmed it) } },
---     exits = { { t, back } }, party = { ["First-Last"] = CLASS } }
+--     kills = { { t, b = boss, r = 1 (a rare), ev = 1 (the game confirmed it),
+--       x = the experience it gave (none at the top level) } },
+--     exits = { { t, back } }, party = { ["First-Last"] = CLASS },
+--     needs = { { at, id = item, res = "won" / "lost", n = what you rolled (older
+--       ones have none), roll = the client's number for the roll, not yours } } }
 local ADDON, ns = ...
 local OJ = {}
 ns.OldJournal = OJ
@@ -30,6 +33,7 @@ local function Run(x)
         local t = type(k) == "table" and N(k.t)
         if t and t >= go and t <= stop then
             r.kills, r.fight = r.kills + 1, math.max(r.fight, t)
+            if (N(k.x) or 0) > 0 then r.xp = true end
             local b = S(k.b)
             -- a rare counts only when the game ran it as a boss fight, as in Warpath's own runs
             if b and (not k.r or k.ev) then
@@ -72,7 +76,7 @@ local function Join(a, b)
     if not a or a.id ~= b.id or a.done or b.go - a.stop > JOIN then return false end
     for _, x in ipairs(a.bosses) do for _, y in ipairs(b.bosses) do if x.name == y.name then return false end end end
     a.outSecs = a.outSecs + math.max(0, b.go - a.stop) + b.outSecs
-    a.stop, a.fight = b.stop, b.fight
+    a.stop, a.fight, a.xp = b.stop, b.fight, a.xp or b.xp
     for _, k in ipairs({ "kills", "deaths", "gold", "goods" }) do a[k] = a[k] + b[k] end
     for _, y in ipairs(b.bosses) do a.bosses[#a.bosses + 1] = y end
     if b.clear then a.clear, a.wing, a.done = true, b.wing, b.done end
@@ -80,12 +84,38 @@ local function Join(a, b)
     return true
 end
 
--- Every finished run it holds for this character, oldest first; nil when
--- that addon isn't loaded or its log isn't one we know.
-function OJ.Read()
+local function Log()
     local db = ForeverDungeonJournalCharacterDB
     local runs = type(db) == "table" and type(db.runLog) == "table" and db.runLog.runs
     if type(runs) ~= "table" or #runs == 0 then return nil end
+    return runs
+end
+
+-- Every Need roll in its finished runs, oldest first: { t, dg, id, won, roll }.
+-- won is nil when it never saw how the roll ended (Life.lua keeps them).
+function OJ.Needs()
+    local out = {}
+    for _, x in ipairs(Log() or {}) do
+        local dg = type(x) == "table" and x.closed == true and N(x.map)
+        for _, d in ipairs(dg and dg > 0 and T(x.needs) or {}) do
+            local t, id = type(d) == "table" and N(d.at), type(d) == "table" and N(d.id)
+            if t and t > 1e9 and t <= time() + 60 and id and id > 0 then
+                local won
+                if d.res == "won" then won = true elseif d.res == "lost" then won = false end
+                local n = N(d.n)
+                out[#out + 1] = { t = t, dg = dg, id = id, won = won, roll = n and n >= 1 and n <= 100 and n or nil }
+            end
+        end
+    end
+    table.sort(out, function(a, b) if a.t ~= b.t then return a.t < b.t end return a.id < b.id end)
+    return out
+end
+
+-- Every finished run it holds for this character, oldest first; nil when
+-- that addon isn't loaded or its log isn't one we know.
+function OJ.Read()
+    local runs = Log()
+    if not runs then return nil end
     local list, out = {}, {}
     for _, x in ipairs(runs) do
         local ok, r = pcall(Run, x)

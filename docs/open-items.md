@@ -26,6 +26,7 @@ Joe, 2026-11-24: find the cause before designing a fix.
 When they come up in normal play; none blocks a release.
 
 **3.10.6**
+- The life recorder (test24; nothing to see in game): after each character's next logout, read its save. One row a level, `db.life.me` filled in, and the Dungeon Journal's runs and Need rolls there (`odd.oldJournal`).
 - The Spirit Healer and the dice in replays (test23): do her four new pictures load after a /reload (restart the game if she or the dice are blank), is your die found at once, is the pace right at 2x, and does the winning sound play?
 - The battle haze on continents (test18): does it read without being loud?
 - The map's marks (test16): do the coloured edges read at normal size, is a battle's sword easy to hover beside its skulls, and does zooming split and gather battles smoothly? If the edges look wrong after a /reload, restart the game (the picture file changed).

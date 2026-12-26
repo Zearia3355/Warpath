@@ -27,6 +27,10 @@
 --     from        the first row only: the level the book began at
 --     ver         the game's version and build when the row opened (kept by
 --                 number in db.life.vers)
+--   db.life.rowsWas = the rows as they were before 3.10.6 mended them (Mend):
+--                   only on a character whose levels had gone back and forth.
+--   db.life.me    = { sex (2 male, 3 female), race, class, faction }: the
+--                   client's own words for them ("NightElf", "DRUID", "Alliance")
 --   db.life.mates = [name] = packed secs, dg, bg, world, first, last, class,
 --                   guild (Life.Mate(name) reads one; guilds are numbered in
 --                   db.life.guilds). Cap 200: the least time goes.
@@ -229,6 +233,7 @@ local function Store()
         l[k] = type(l[k]) == "table" and l[k] or {}
     end
     l.week = type(l.week) == "string" and l.week or nil
+    for _, k in ipairs({ "needs", "me" }) do l[k] = type(l[k]) == "table" and l[k] or {} end   -- 3.10.6
     return l
 end
 
@@ -246,8 +251,8 @@ end
 local function Open() local rows = L and L.rows return rows and type(rows[#rows]) == "table" and rows[#rows] or nil end
 Life.Open = Open
 
-local function Close(r)
-    r.t1 = time()
+-- A row that closes keeps its three top lands (and waters).
+local function TopLands(r)
     if type(r.ln) == "table" then
         local list = {}
         for id, s in pairs(r.ln) do list[#list + 1] = { id = id, s = s } end
@@ -262,6 +267,10 @@ local function Close(r)
         r.fishLands = {}
         for i = 1, math.min(Life.TOP_LANDS, #list) do r.fishLands[i] = list[i] end
     end
+end
+local function Close(r)
+    r.t1 = time()
+    TopLands(r)
     L.rows[#L.rows] = PackRow(r)
 end
 
@@ -304,8 +313,11 @@ local function Row(level)
             if PlayDays() - (r.d0 or 0) < Life.MONTH then return r end
         elseif not top and r.lv == level then
             return r
-        elseif not top and r.mo then
-            return r -- a level read low at the top (never seen); keep the month
+        elseif not top and (r.mo or level < (r.lv or 0)) then
+            -- Nobody loses a level. At logout, and for a moment after a loading
+            -- screen, the client answers with the level you had when you logged
+            -- in: a 34 closed the 35 row at the very second of a logout (Joe's Orc).
+            return r
         end
         Close(r)
     end
@@ -316,6 +328,116 @@ Life.Row = function(i)
     return UnpackRow(L.rows[i])
 end
 Life.Current = Row
+
+-- Once a character (3.10.6): before that a level read low opened a row of its
+-- own, so a level could have several (15 rows for levels 33 to 37). One row
+-- a level again: every second and count added up, from the first start to the
+-- moment the next level began. All or nothing, and the old rows are kept.
+local SUMS = { "grp", "gld", "fish", "casts" }
+for _, list in ipairs({ Life.ACTS, Life.COUNTS }) do for _, k in ipairs(list) do SUMS[#SUMS + 1] = k end end
+local function Sums(rows)
+    local t = {}
+    for _, s in ipairs(rows) do
+        local r = UnpackRow(s)
+        for _, k in ipairs(SUMS) do t[k] = (t[k] or 0) + (r[k] or 0) end
+    end
+    return t
+end
+local function Played(r)
+    local s = 0
+    for _, k in ipairs(Life.ACTS) do s = s + (r[k] or 0) end
+    return s
+end
+
+-- The rows of one level, oldest first, as one open row. A closed row kept only
+-- which lands, not how long: those join with no seconds, busiest row first.
+local function MergeRows(list)
+    local out = {}
+    for _, r in ipairs(list) do
+        for k, v in pairs(r) do if out[k] == nil then out[k] = v end end   -- (lv, ver, from: the first row that has them)
+    end
+    for _, k in ipairs(SUMS) do out[k] = nil end
+    out.t0, out.t1, out.lands, out.fishLands = nil, nil, nil, nil
+    out.ln, out.fl, out.order = {}, {}, {}   -- order: the lands known without seconds
+    for _, r in ipairs(list) do
+        out.t0 = math.min(out.t0 or r.t0, r.t0)
+        out.t1 = math.max(out.t1 or 0, r.t1 or r.t0 + Played(r))
+        for _, k in ipairs(SUMS) do if r[k] then out[k] = (out[k] or 0) + r[k] end end
+        for id, s in pairs(type(r.ln) == "table" and r.ln or {}) do out.ln[id] = (out.ln[id] or 0) + s end
+        for id, s in pairs(type(r.fl) == "table" and r.fl or {}) do out.fl[id] = (out.fl[id] or 0) + s end
+        for _, x in ipairs(r.fishLands or {}) do out.fl[x.id] = (out.fl[x.id] or 0) + x.s end
+    end
+    local by = {}
+    for i, r in ipairs(list) do by[i] = { r = r, s = Played(r), i = i } end
+    table.sort(by, function(a, b) if a.s ~= b.s then return a.s > b.s end return a.i < b.i end)
+    for _, x in ipairs(by) do
+        for _, id in ipairs(x.r.lands or {}) do
+            if not out.ln[id] then out.ln[id] = 0 out.order[#out.order + 1] = id end
+        end
+    end
+    if not next(out.fl) then out.fl = nil end
+    return out
+end
+
+local function Mend()
+    if L.odd.mended then return end
+    local rows, last, bad = L.rows, 0, false
+    for _, s in ipairs(rows) do
+        local lv = (UnpackRow(s) or {}).lv
+        if lv then
+            if lv <= last then bad = true end
+            last = math.max(last, lv)
+        end
+    end
+    if not bad then L.odd.mended = 1 return end
+    local ok, new = pcall(function()
+        local by, levels, months = {}, {}, {}
+        for _, s in ipairs(rows) do
+            local r = UnpackRow(s)
+            if r.lv then
+                if not by[r.lv] then by[r.lv] = {} levels[#levels + 1] = r.lv end
+                table.insert(by[r.lv], r)
+            else months[#months + 1] = s end
+        end
+        table.sort(levels)
+        local out = {}
+        for i, lv in ipairs(levels) do
+            local list = by[lv]
+            local open = i == #levels and #months == 0
+            local after = by[levels[i + 1]] or months[1] and { UnpackRow(months[1]) }
+            local r = #list > 1 and MergeRows(list) or list[1]
+            if open then
+                -- (the row still going, even when a low read had closed it)
+                if r == list[1] and type(r.ln) ~= "table" then r = MergeRows(list) end
+                r.t1, r.order = nil, nil
+                out[i] = r
+            else
+                if not r.t1 then r.t1 = r.t0 + Played(r) end
+                -- it ended when the next level began, whatever a stray row says
+                for _, x in ipairs(after or {}) do r.t1 = math.max(r.t0, math.min(r.t1, x.t0)) end
+                TopLands(r)
+                -- lands with seconds first, then the closed rows' in their order
+                if r.order and #r.order > 0 then
+                    local lands = {}
+                    for _, id in ipairs(r.lands) do if r.ln[id] > 0 then lands[#lands + 1] = id end end
+                    for _, id in ipairs(r.order) do if #lands < Life.TOP_LANDS then lands[#lands + 1] = id end end
+                    r.lands = lands
+                end
+                out[i] = PackRow(r)
+            end
+        end
+        for _, s in ipairs(months) do out[#out + 1] = s end
+        local a, b = Sums(rows), Sums(out)
+        for _, k in ipairs(SUMS) do if a[k] ~= b[k] then error("a sum changed: " .. k) end end
+        return out
+    end)
+    if not ok then
+        if ns.Debug then ns.Debug("Life rows: " .. tostring(new)) end
+        return
+    end
+    L.rowsWas, L.rows, L.odd.mended = rows, new, 1
+end
+Life.Mend = Mend
 
 ---------------------------------------------------------------- marks
 
@@ -360,6 +482,15 @@ Life.MarkCount = function(kind) return L and MarkCount(kind) or 0 end
 
 ---------------------------------------------------------------- counters
 
+local seen -- the totals at the last look (memory only: set at each login)
+
+-- Deeds' record of this character's dungeons.
+local function Record()
+    local key = ns.myFull or ns.myName
+    local R = key and gdb and type(gdb.dgChars) == "table" and gdb.dgChars[key]
+    return type(R) == "table" and type(R.dg) == "table" and R.dg or {}, R
+end
+
 -- What the other modules have counted so far for this character. Life adds
 -- the growth since the last look to the open row, so each count lands where
 -- Record, Deeds and Battle already put it, and never twice.
@@ -372,8 +503,8 @@ local function Totals()
         end
     end
     local key = ns.myFull or ns.myName
-    local R = key and gdb and type(gdb.dgChars) == "table" and gdb.dgChars[key]
-    for id, d in pairs(type(R) == "table" and type(R.dg) == "table" and R.dg or {}) do
+    local dungeons, R = Record()
+    for id, d in pairs(dungeons) do
         if not (ns.Deeds and ns.Deeds.IsRaid and ns.Deeds.IsRaid(id)) then t.runs = t.runs + (d.runs or 0) end
         t.dg[id] = { runs = d.runs or 0, clear = d.cleared or d.best ~= nil, name = d.name, log = type(d.log) == "table" and d.log or nil }
     end
@@ -504,6 +635,13 @@ end
 --   db.life.moments "t|kind|map|data", cap MOMENTS, like marks: evidence
 --                  frozen when it happens (chase won, near roll, grudge
 --                  settled, slain after a kill, first ride).
+--   db.life.needs  3.10.6: every Need roll you made in a dungeon or raid, oldest
+--                  first, chunked like runs: "t,dungeon,item,w or l,roll"
+--                  (Life.Need(i); no w or l = never seen how it ended). Your
+--                  own runs' rolls carry the run's start, the Dungeon
+--                  Journal's (Life.TakeJournal) the moment itself.
+--   db.life.was    runs, who, once and needs as they were before older runs
+--                  joined them (TakeRuns)
 --   db.life.week   168 numbers, seconds played by hour of the week (Monday
 --                  0:00 first, your clock)
 --   db.life.dies   [cause] = n: pvp beast fall drown fatigue other dg bg raid
@@ -719,15 +857,23 @@ local function Party(party, serial)
         end
     end
     -- strangers: the oldest first runs go past the cap
-    local count, oldest, on = 0, nil, nil
-    for name, s in pairs(L.once) do
-        count = count + 1
-        if not on or s < on or (s == on and name < oldest) then oldest, on = name, s end
+    while true do
+        local count, oldest, on = 0, nil, nil
+        for name, s in pairs(L.once) do
+            count = count + 1
+            if not on or s < on or (s == on and name < oldest) then oldest, on = name, s end
+        end
+        if count <= Life.ONCE then break end
+        L.once[oldest] = nil
     end
-    if count > Life.ONCE and oldest then L.once[oldest] = nil end
     return table.concat(nums, ".") .. (strangers > 0 and ("+" .. B36(strangers)) or "")
 end
-local function PackRun(id, e, serial)
+local function Half(id, bosses)
+    local DL = ns.DungeonLore
+    if not (DL and DL.HALVES and DL.HALVES[id] and type(bosses) == "table" and #bosses > 0) then return "" end
+    return B36(DL.RunHalf(id, bosses))
+end
+local function PackRun(id, e, serial, xp)
     local out = {}
     for i, k in ipairs(RUN) do
         local v
@@ -760,6 +906,10 @@ local function PackRun(id, e, serial)
     out[#out + 1] = Within(L.rdeaths, function(off, x) return B36(off) .. ":" .. (x:match(":(%a*)$") or "") end)
     -- only the first boss: enough for "before the first boss", and runs stay small
     out[#out + 1] = (Within(L.rboss, function(off) return B36(off) end):match("^(%w+)")) or ""
+    -- 3.10.6: j = from the Dungeon Journal (no wipes, deaths' times or loot
+    -- known), x = it gave experience (you were still levelling); and which half of a dungeon that is two (1 the Lower Spire, 2 the Upper)
+    out[#out + 1] = (e.journal and "j" or "") .. (xp and "x" or "")
+    out[#out + 1] = Half(id, e.bosses)
     return (table.concat(out, ","):gsub(",+$", ""))
 end
 local function UnpackRun(s)
@@ -778,6 +928,9 @@ local function UnpackRun(s)
     r.died, r.felled = {}, {}
     for off, c in (p[#RUN + 4] or ""):gmatch("(%w+):(%a*)") do r.died[#r.died + 1] = { at = N36(off) or 0, cause = c ~= "" and c or nil } end
     for off in (p[#RUN + 5] or ""):gmatch("%w+") do r.felled[#r.felled + 1] = N36(off) end
+    local how = p[#RUN + 6] or ""
+    r.journal, r.xp = how:find("j", 1, true) and true or nil, how:find("x", 1, true) and true or nil
+    r.half = N36(p[#RUN + 7])
     return r
 end
 Life.UnpackRun = UnpackRun
@@ -813,13 +966,236 @@ local function NearRolls(e)
     end
 end
 
+-- Need rolls, kept for good (db.life.needs).
+local function PackNeed(n)
+    return (table.concat({ TB(n.t), B36(n.dg), B36(n.id), n.won and "w" or n.won == false and "l" or "", n.roll and B36(n.roll) or "" }, ",")
+        :gsub(",+$", ""))
+end
+local function UnpackNeed(s)
+    if type(s) ~= "string" then return nil end
+    local p = Split(s, ",")
+    local won
+    if p[4] == "w" then won = true elseif p[4] == "l" then won = false end
+    return { t = TN(p[1]) or 0, dg = N36(p[2]) or 0, id = N36(p[3]) or 0, won = won, roll = N36(p[5]) }
+end
+Life.PackNeed, Life.UnpackNeed = PackNeed, UnpackNeed
+function Life.Needs() return L and Life.Count(L.needs) or 0 end
+function Life.Need(i) return L and UnpackNeed(Line(L.needs, i)) end
+local function RunNeeds(id, e)
+    local out = {}
+    for _, d in ipairs(type(e.drops) == "table" and e.drops or {}) do
+        local item = d.kind == "need" and ItemId(d.item)
+        if item then
+            local won
+            if d.me then won = true elseif Str(d.winner) then won = false end
+            out[#out + 1] = { t = e.t, dg = id, id = item, won = won, roll = tonumber(d.roll) }
+        end
+    end
+    return out
+end
+
 -- A run Deeds just logged: kept for good, with its near rolls.
 local function KeepRun(id, e)
     local serial = Life.Count(L.runs) + 1
-    Push(L.runs, PackRun(id, e, serial))
+    local r = Open()
+    Push(L.runs, PackRun(id, e, serial, r and r.lv))   -- (a row with a level: still levelling)
+    pcall(function() for _, n in ipairs(RunNeeds(id, e)) do Push(L.needs, PackNeed(n)) end end)
     pcall(NearRolls, e)
 end
 Life.KeepRun = KeepRun
+
+-- Older runs and Need rolls (3.10.6), once a character from each of two places:
+--   Deeds   the runs it still has that Life never took: until 3.10.6 Life
+--           asked at its first login before your full name was known, and got
+--           none; and the Need rolls in them
+--   the Forever Dungeon Journal (OldJournal.lua): 3.10.5 gave its runs to
+--           Deeds, which keeps ten a dungeon, so Life only heard of those ten
+-- Runs go in by date. db.life.once points at runs by number, so its numbers
+-- move with them. All or nothing, and what was there is kept (db.life.was).
+local TAKEN = { "runs", "who", "once", "needs" }
+local function Lines(list)
+    local out = {}
+    for _, c in ipairs(list) do for _, s in ipairs((Split(c, ";"))) do out[#out + 1] = s end end
+    return out
+end
+local function Copy(t)
+    local out = {}
+    for k, v in pairs(t) do out[k] = v end
+    return out
+end
+local function ByTime(a, b) if a.t ~= b.t then return a.t < b.t end return a.i < b.i end
+
+-- list: { dg, e = the run as Deeds logs one, xp = it gave experience }. Returns how many were new, and
+-- whether anything changed.
+local function TakeRuns(list)
+    local all, had, added, changed = {}, {}, 0, false
+    for i, s in ipairs(Lines(L.runs)) do
+        local r = UnpackRun(s)
+        -- (one run twice: 3.10.5's journal import made Life take its newest again)
+        local tag = table.concat({ r.t, r.dg, r.len, r.door, r.kills, r.gold }, ",")
+        if had[tag] then
+            table.insert(had[tag].was, i)
+            changed = true
+        else
+            had[tag] = { t = r.t, dg = r.dg, stop = r.t + math.max(r.door, r.len), door = r.door, line = s, was = { i }, i = i }
+            all[#all + 1] = had[tag]
+        end
+    end
+    local own = #all
+    for _, c in ipairs(list) do
+        local e, known = c.e, nil
+        local stop = e.t + math.max(e.door or 0, e.len or 0)
+        for i = 1, own do
+            local x = all[i]
+            -- the middle of one falls inside the other (Life's times are to the minute)
+            local a, b = (x.t + x.stop) / 2, (e.t + stop) / 2
+            if x.dg == c.dg and ((a >= e.t and a <= stop) or (b >= x.t and b <= x.stop + 60)) then known = x break end
+        end
+        if known then
+            local f = Split(known.line, ",")
+            for i = 1, #RUN + 7 do f[i] = f[i] or "" end
+            if f[#RUN + 7] == "" then f[#RUN + 7] = Half(c.dg, e.bosses) end
+            local how = f[#RUN + 6]
+            local j = how:find("j", 1, true) or e.journal and TB(known.t) == TB(e.t) and known.door == e.door
+            f[#RUN + 6] = (j and "j" or "") .. ((c.xp or how:find("x", 1, true)) and "x" or "")
+            local line = (table.concat(f, ","):gsub(",+$", ""))
+            if line ~= known.line then known.line, changed = line, true end
+        else
+            all[#all + 1] = { t = e.t, dg = c.dg, i = #all + 1, was = {}, new = e, xp = c.xp }
+            added, changed = added + 1, true
+        end
+    end
+    if not changed then return 0, false end
+    table.sort(all, ByTime)
+    L.runs, whoIdx = {}, nil
+    local moved = {}
+    for serial, x in ipairs(all) do
+        for _, i in ipairs(x.was) do moved[i] = serial end
+        local e = x.new
+        if e then
+            -- its party is written once every run has its number
+            local bare = Copy(e)
+            bare.party = nil
+            x.line = PackRun(x.dg, bare, serial, x.xp)
+        end
+        Push(L.runs, x.line)
+    end
+    for name, s in pairs(L.once) do L.once[name] = moved[s] or 0 end
+    for serial, x in ipairs(all) do
+        if x.new then
+            local party, twice = {}, {}
+            for _, p in ipairs(type(x.new.party) == "table" and x.new.party or {}) do
+                if type(p) == "table" and p.name and not twice[p.name] then twice[p.name] = true party[#party + 1] = p end
+            end
+            local who = Party(party, serial)
+            local f = Split(Line(L.runs, serial), ",")
+            for i = 1, #RUN + 1 do f[i] = f[i] or "" end
+            f[#RUN + 1] = who
+            SetLine(L.runs, serial, (table.concat(f, ","):gsub(",+$", "")))
+        end
+    end
+    return added, true
+end
+
+-- Both may have seen a roll: Warpath's carries its run's start, the journal's
+-- the moment itself, which is the better one.
+local function TakeNeeds(list)
+    local all, used, added = {}, {}, 0
+    for i, s in ipairs(Lines(L.needs)) do
+        local n = UnpackNeed(s)
+        n.i = i
+        all[i] = n
+    end
+    for _, sameItem in ipairs({ true, false }) do   -- (the same number rolled will do when the item reads another way)
+        for _, n in ipairs(all) do
+            for j, x in ipairs(list) do
+                if not n.met and not used[j] and x.dg == n.dg and x.t >= n.t - 60 and x.t <= n.t + 4 * 3600
+                    and (sameItem and x.id == n.id and (x.roll == nil or n.roll == nil or x.roll == n.roll)
+                        or not sameItem and x.roll ~= nil and x.roll == n.roll and x.won == n.won) then
+                    used[j], n.met, n.t, n.id = true, true, x.t, x.id
+                    if n.won == nil then n.won = x.won end
+                end
+            end
+        end
+    end
+    for j, x in ipairs(list) do
+        if not used[j] then
+            added = added + 1
+            all[#all + 1] = { t = x.t, dg = x.dg, id = x.id, won = x.won, roll = x.roll, i = #all + 1 }
+        end
+    end
+    table.sort(all, ByTime)
+    L.needs = {}
+    for _, n in ipairs(all) do Push(L.needs, PackNeed(n)) end
+    return added
+end
+
+local function Take(from, runs, needs)
+    local was = {}
+    for _, k in ipairs(TAKEN) do was[k] = Copy(L[k]) end
+    local changed
+    local ok, a, b = pcall(function()
+        local n
+        n, changed = TakeRuns(runs)
+        return n, TakeNeeds(needs)
+    end)
+    if not ok then
+        for _, k in ipairs(TAKEN) do L[k] = was[k] end
+        whoIdx = nil
+        if ns.Debug then ns.Debug("Life, old runs: " .. tostring(a)) end
+        return
+    end
+    if changed then L.was = type(L.was) == "table" and L.was or was end
+    L.odd[from] = a .. "," .. b   -- how many runs and rolls it brought
+end
+
+local function TakeDeeds()
+    if L.odd.oldDeeds then return end
+    local runs, needs = {}, {}
+    for id, d in pairs((Record())) do
+        for _, e in ipairs(type(d) == "table" and type(d.log) == "table" and d.log or {}) do
+            if type(e) == "table" and type(e.t) == "number" then
+                -- (an estimated run was pieced together later: the journal knows it better)
+                if not e.estimated then runs[#runs + 1] = { dg = id, e = e } end
+                for _, n in ipairs(RunNeeds(id, e)) do needs[#needs + 1] = n end
+            end
+        end
+    end
+    Take("oldDeeds", runs, needs)
+end
+
+-- Deeds calls this at each login, right after its own TakeJournal: what that
+-- added to the counters was played long ago, so it isn't growth.
+function Life.TakeJournal()
+    if not (L and db) then return end
+    if seen then
+        local ok, now = pcall(Totals)
+        if ok then seen = now end
+    end
+    if L.odd.oldJournal or not ns.OldJournal then return end
+    local list = ns.OldJournal.Read()
+    if not list then return end
+    -- a run Warpath hasn't filed yet (still open, or held) comes from Deeds when it has
+    local function Coming(dg, t)
+        for _, r in ipairs({ type(db.run) == "table" and db.run or {}, unpack(type(db.runsHeld) == "table" and db.runsHeld or {}) }) do
+            if r.id == dg and type(r.t) == "number" and t >= r.t and t <= (r.stop or math.huge) then return true end
+        end
+    end
+    local runs, needs = {}, {}
+    for _, n in ipairs(ns.OldJournal.Needs()) do if not Coming(n.dg, n.t) then needs[#needs + 1] = n end end
+    for _, r in ipairs(list) do
+        -- (raids and peeks are left out, as in Deeds)
+        if not Coming(r.id, r.stop) and not ns.Deeds.IsRaid(r.id) and (#r.bosses > 0 or r.stop - r.go - r.outSecs >= 600) then
+            local names, len = {}, ns.Deeds.Clocked(r)
+            for i, b in ipairs(r.bosses) do names[i] = b.name end
+            local ok, feats = pcall(ns.DungeonLore.Earned, r.id,
+                { t = r.go - 300, len = len, bosses = r.bosses, deaths = r.deaths, wipes = 0 }, { name = r.name })
+            runs[#runs + 1] = { dg = r.id, xp = r.xp, e = { t = r.go, len = len, door = r.stop - r.go, clear = r.clear, deaths = r.deaths,
+                kills = r.kills, gold = r.gold + r.goods, bosses = names, party = r.party, feats = ok and feats or nil, journal = true } }
+        end
+    end
+    Take("oldJournal", runs, needs)
+end
 
 -- Gear Deeds saw you keep (its "gear" deeds, newest last; they come in the
 -- order you put them on, as each waits the same 30 played minutes).
@@ -1026,15 +1402,15 @@ end
 -- first (the last 30 campaigns, the last 10 runs per dungeon), and a
 -- character that could already ride has no first ride to record.
 local function Begin()
-    if L.odd.s311 then return end
+    if not ns.myFull then return end   -- (the first bind comes before your name is known)
+    if L.odd.s311 then TakeDeeds() return end
     local _, lv = Read(UnitLevel, "player")
     L.odd.s311 = type(lv) == "number" and lv or 0
     if L.odd.s311 >= 40 then L.odd.mount1 = "0" end
     Camps()
-    local key = ns.myFull or ns.myName
-    local R = key and gdb and type(gdb.dgChars) == "table" and gdb.dgChars[key]
+    L.odd.oldDeeds = "0,0"   -- (KeepRun, below, takes them)
     local all = {}
-    for id, d in pairs(type(R) == "table" and type(R.dg) == "table" and R.dg or {}) do
+    for id, d in pairs((Record())) do
         for _, e in ipairs(type(d) == "table" and type(d.log) == "table" and d.log or {}) do
             if type(e) == "table" and type(e.t) == "number" then all[#all + 1] = { id = id, e = e } end
         end
@@ -1125,7 +1501,6 @@ local function StoryEvent(event, a, b, c, d, e)
 end
 Life.StoryEvent = StoryEvent
 
-local seen -- the totals at the last look (memory only: set at each login)
 local function Scan()
     if not (L and db) then return end
     local ok, now = pcall(Totals)
@@ -1392,12 +1767,29 @@ end
 -- Life.Mate("Morgrath") -> { s, dg, bg, w, f, l, class, guild }
 function Life.Mate(name) return L and UnpackMate(L.mates[name]) end
 
+-- Who this is (3.10.6), for the story's he or she, people and calling. The
+-- client's own words, not the translated ones; a read that fails keeps the last.
+local function Me()
+    local me = L.me
+    local ok, sex = Read(UnitSex, "player")
+    if ok and (sex == 2 or sex == 3) then me.sex = sex end
+    for k, fn in pairs({ race = UnitRace or false, class = UnitClass or false }) do
+        local okT, _, token = pcall(fn, "player")
+        me[k] = okT and Str(token) or me[k]
+    end
+    local okF, side = Read(UnitFactionGroup, "player")
+    if okF and (side == "Alliance" or side == "Horde") then me.faction = side end
+end
+Life.Me = Me
+
 ---------------------------------------------------------------- wiring
 
 local frame = CreateFrame("Frame")
 frame:SetScript("OnEvent", function(_, event, level, b, c, d, e)
     if not L then return end
-    if event == "PLAYER_LEVEL_UP" then
+    if event == "PLAYER_ENTERING_WORLD" then
+        pcall(Me)   -- (hidden or not there yet when the addon loaded)
+    elseif event == "PLAYER_LEVEL_UP" then
         pcall(function()
             if type(level) ~= "number" or Secret(level) then return end
             Scan()
@@ -1412,6 +1804,7 @@ frame:SetScript("OnEvent", function(_, event, level, b, c, d, e)
         pcall(StoryEvent, event, level, b, c, d, e)
     end
 end)
+frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("PLAYER_LEVEL_UP")
 frame:RegisterEvent("PLAYER_LOGOUT")
 -- 3.11: read only, like Deeds (the XP line names the creature; never the combat log)
@@ -1430,7 +1823,7 @@ ns.OnBind(function()
     L = ok and l or nil
     seen, last, carry = nil, nil, 0
     week, whoIdx, lastMap, lastYards, wasDead, wasMounted, inCity, fishing, sent = nil, nil, nil, nil, nil, nil, nil, nil, nil
-    if L then pcall(Begin) pcall(Scan) pcall(Row) end
+    if L then pcall(Mend) pcall(Me) pcall(Begin) pcall(Scan) pcall(Row) end
     if not ticking and C_Timer and C_Timer.NewTicker then
         ticking = true
         C_Timer.NewTicker(1, function() pcall(Life.Tick) end)

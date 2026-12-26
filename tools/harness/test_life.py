@@ -5,6 +5,7 @@ of a year of it.
 
     python tools/harness/test_life.py
 """
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -223,6 +224,267 @@ class Life(unittest.TestCase):
         w.run('ns.Life.Mark("lvl", 2) ns.Life.Mark("lvl", 3) ns.Life.Mark("dg1", "A") ns.Life.Mark("lvl", 4) ns.Life.Mark("dg1", "B")')
         got = [(w.eval(f"ns.Life.ReadMark({i})").k, w.eval(f"ns.Life.ReadMark({i})").s) for i in range(1, 5)]
         self.assertEqual(got, [("lvl", "2"), ("lvl", "3"), ("dg1", "A"), ("dg1", "B")])
+
+
+class LevelReadLow(unittest.TestCase):
+    """The client answers with the level you logged in with at logout and for a moment after a loading screen."""
+
+    # a real save's rows: levels 33 to 37, with a stray row at each logout and one after a loading screen
+    ROWS = ["x,,,tq9djh,g8j,,,,,,6bf,4id,1a1,4,,,,1b,1,1ah,,,13d 13b,x,1", "y,,,tq9ts0,2lt,ph,,,,,,2b,1tu,,,,2,n,6,me,,,13d,,1",
+            "x,,,tq9wdt,98,,,,,,,,,,,,,,,,,,,,1", "y,,,tq9wn1,cav,hi,,,,qa,,2y8,7a2,,,4,5,3i,c,6zo,,,13u 14g 14e,,1",
+            "z,,,tqa8xw,6l,,,,,,,3s,2s,,,,,,2,,,,13u,,1", "y,,,tqa94h,scb,,,,,,,,,,,,,,,,,,,,1",
+            "z,,,tqb1gs,2ors,wl,,i0,,2v,1f0,237,74g,2az,,3,3,5g,a,74i,,,13u 14i 13g,,1", "10,,,tqdq8k,jd,,,j9,,,,,,j9,,,,,,3ea,,,,,1",
+            "z,,,tqdqrx,1,,,,,,,,5,5,,,,,,,,,,,1", "10,,,tqdqry,iq,,,,,,,b6,7f,3y,,,,,,,1,,13g 14i 14g,,1",
+            "z,,,tqdrao,55,,,,,,,,,,,,,,,,,,,,1", "10,,,tqdrft,1omv,f8,,,,hh,614,47a,cd5,25,,b,5,3y,c,5t3,e,,13u 14e 143,,1",
+            "11,,,tqfg2o,2ds,4h,,,,,fq,,1t6,,,,1,u,,3de,,,143 21o,,1", "10,,,tqfigg,6n,,,,,,,,,,,,,,,,,,,,1"]
+    OPEN = "{ air = 899, deaths = 1, mobs = 76, dead = 411, town = 640, idle = 184, kills = 1, t0 = 1797913119, gold = 7058, lv = 37, " \
+           "quests = 8, world = 10938, ver = '1.60.1.71542', ln = { [1434] = 996, [1443] = 10869, [1456] = 608 } }"
+    SUM = "(function(rows) local t = {} for _, s in ipairs(rows) do for k, v in pairs(ns.Life.UnpackRow(s)) do " \
+          "if type(v) == 'number' and k ~= 't0' and k ~= 't1' and k ~= 'lv' and k ~= 'mo' and k ~= 'd0' then t[k] = (t[k] or 0) + v end end end return t end)"
+
+    def mend(self, rows, last=None):
+        w = new(level=37)
+        w.run("local L = ns.db.life L.odd.mended, L.rowsWas = nil, nil L.vers = { '1.60.1.71542' } L.rows = { %s } H_rows = L.rows"
+              % ", ".join([repr(r) for r in rows] + [last or self.OPEN]))
+        self.before = dict(w.eval(self.SUM + "(H_rows)").items())
+        w.run("ns.Life.Mend()")
+        return w
+
+    def test_a_lower_level_never_closes_a_row(self):
+        w = new(level=20)
+        w.advance(10)
+        w.H.player.level = 21
+        w.fire("PLAYER_LEVEL_UP", 21)
+        w.advance(10)
+        w.H.player.level = 20          # the loading screen's answer
+        w.advance(3)
+        w.fire("PLAYER_LOGOUT")
+        self.assertEqual(w.eval("#ns.db.life.rows"), 2)
+        self.assertEqual((row(w).lv, acts(row(w))), (21, 13))
+        w.H.player.level = 21
+        w.advance(5)
+        self.assertEqual(w.eval("#ns.db.life.rows"), 2)
+        w.H.player.level = 22
+        w.fire("PLAYER_LEVEL_UP", 22)
+        self.assertEqual((w.eval("#ns.db.life.rows"), row(w).lv), (3, 22))
+
+    def test_old_rows_become_one_a_level_and_nothing_is_lost(self):
+        w = self.mend(self.ROWS)
+        rows = [row(w, i) for i in range(1, w.eval("#ns.db.life.rows") + 1)]
+        self.assertEqual([r.lv for r in rows], [33, 34, 35, 36, 37])
+        self.assertEqual(dict(w.eval(self.SUM + "(ns.db.life.rows)").items()), self.before)
+        self.assertEqual(self.before["gold"], 44130)
+        starts = [r.t0 for r in rows]
+        self.assertEqual([r.t1 for r in rows[:4]], starts[1:], "a level ends when the next begins")
+        self.assertEqual(starts[1], int("tq9ts0", 36), "and begins when it first did")
+        self.assertEqual((rows[0]["from"].lv, rows[1].get("from"), rows[1].ver), (33, None, "1.60.1.71542"))
+        self.assertEqual(list(rows[1].lands.values()), [int(x, 36) for x in ("13u", "14g", "14e")], "the busiest row's lands first")
+        self.assertIsNone(rows[4].t1)
+        self.assertEqual((rows[4].ln[1443], rows[4].ln[int("21o", 36)]), (10869, 0))
+        # the old rows are kept, and it happens once
+        self.assertEqual([w.eval(f"ns.db.life.rowsWas[{i}]") for i in range(1, 15)], self.ROWS)
+        self.assertEqual(w.eval("ns.db.life.rowsWas[15].world"), 10938)
+        w.run("H_new = ns.db.life.rows ns.Life.Mend()")
+        self.assertTrue(w.eval("ns.db.life.rows == H_new"))
+        w.advance(20)
+        self.assertEqual((w.eval("#ns.db.life.rows"), row(w).lv, row(w).town + row(w).world), (5, 37, 640 + 10938 + 2346 + 20))
+
+    def test_a_save_left_on_a_stray_row_goes_on_with_the_real_level(self):
+        w = self.mend(self.ROWS[:13], "{ t0 = 1797912880, lv = 36, idle = 7 }")
+        self.assertEqual([row(w, i).lv for i in range(1, 6)], [33, 34, 35, 36, 37])
+        self.assertEqual(dict(w.eval(self.SUM + "(ns.db.life.rows)").items()), self.before)
+        self.assertEqual((w.eval("type(ns.db.life.rows[4])"), row(w, 4).t1, row(w, 5).t1), ("string", row(w, 5).t0, None))
+        w.advance(5)
+        self.assertEqual(w.eval("#ns.db.life.rows"), 5)
+
+    def test_good_rows_and_months_are_left_alone(self):
+        w = self.mend([self.ROWS[0], self.ROWS[1]], "{ t0 = 1797912880, mo = 1, d0 = 20, town = 7 }")
+        self.assertTrue(w.eval("ns.db.life.rows == H_rows and ns.db.life.rowsWas == nil"))
+
+    def test_an_error_leaves_the_rows_as_they_were(self):
+        w = self.mend(self.ROWS[:4] + [self.ROWS[4].replace("6l", "zz")], self.OPEN.replace("gold = 7058", "gold = 7058.4").replace("37", "34"))
+        self.assertTrue(w.eval("ns.db.life.rows == H_rows"), "half a copper can't be packed: the sums wouldn't match")
+        self.assertIsNone(w.eval("ns.db.life.odd.mended"))
+
+
+class OldRuns(unittest.TestCase):
+    """3.10.6: the runs and Need rolls from before Life kept them, from Deeds and the Forever Dungeon Journal."""
+
+    JOURNAL = r"""
+        H_t0 = math.floor(time() / 60) * 60 - 20 * 86400   -- (Life keeps minutes)
+        local function R(at, map, name, bosses, party, needs, more)
+            local r = { closed = true, map = map, instanceName = name, firstKill = H_t0 + at, lastSeen = H_t0 + at + 1300, deaths = 1, money = 100,
+                itemValue = 50, exits = {}, party = {}, kills = { { t = H_t0 + at, m = "x", x = at == 0 and 52 or at == 9000 and 0 or nil } }, needs = {} }
+            for i, b in ipairs(bosses) do r.kills[#r.kills + 1] = { t = H_t0 + at + i * 100, b = b } end
+            for _, p in ipairs(party) do r.party[p .. "-Last"] = "MAGE" end
+            for i, n in ipairs(needs or {}) do r.needs[i] = { at = H_t0 + at + i * 60, id = n[1], res = n[2], n = n[3], roll = 90 + i, link = "x" } end
+            for k, v in pairs(more or {}) do r[k] = v end
+            return r
+        end
+        ForeverDungeonJournalCharacterDB = { runLog = { runs = {
+            R(0, 229, "Blackrock Spire", { "Highlord Omokk", "Overlord Wyrmthalak" }, { "Ann", "Bob" }, { { 16718, "won", 57 }, { 4500, "lost", 10 } }),
+            R(9000, 229, "Blackrock Spire", { "Pyroguard Emberseer", "General Drakkisath" }, { "Ann", "Cid" }, { { 16718, "won" } }),
+            R(86400, 289, "Scholomance", { "Vectus" }, { "Dee" }, { { 13964, "won", 80 }, { 12843, "lost", 33 } }),
+            R(2 * 86400, 289, "Scholomance", { "Vectus" }, { "Eve" }, { { 1, "won", 3 } }, { closed = false }),
+            R(3 * 86400, 2981, "Hyjal Summit", { "Old Gloomlurker" }, { "Fay" }),
+            R(4 * 86400, 289, "Scholomance", {}, { "Gil" }, { { 5, "maybe", 400 }, { "x", "won" } }),
+            "nonsense", R(5 * 86400, "x", "Scholomance", { "Vectus" }, {}, { { 7, "won", 3 } }),
+        } } }
+    """
+
+    def setUp(self):
+        self.w = new(level=60)
+        # a run Life has (the journal's third, from its door), with a regular and a stranger, and what Deeds has of it
+        self.w.run(self.JOURNAL + """
+            local L, B = ns.db.life, ns.Life.B36
+            L.odd.oldDeeds, L.odd.oldJournal, L.was = nil, nil, nil
+            L.who, L.once = { "Reg" }, { Ann = 1 }
+            H_line = table.concat({ ns.Life.TB(H_t0 + 86400 - 300), B(289), B(900), B(1700), "1", "", "", "", "", "1", "1+1" }, ",")
+            L.runs, L.needs = { H_line }, {}
+            ns.gdb.dgChars = { [ns.myFull] = { journal = {}, dg = { [289] = { name = "Scholomance", runs = 1, bosses = {}, log = {
+                { t = H_t0 + 86400 - 300, len = 900, door = 1700, clk = 2, bosses = { "Vectus" }, party = { { name = "Reg" }, { name = "Ann" } },
+                  drops = { { item = "|Hitem:135661::|h[Witchblade]|h", kind = "need", roll = 80, me = true, winner = "Me" },
+                            { item = "|Hitem:9::|h[Junk]|h", kind = "greed", roll = 80 } } } } } } } }""")
+
+    def login(self):
+        self.w.run("ns.Rebind()")
+        self.w.fire("PLAYER_ENTERING_WORLD", False, True)
+        self.w.advance(12)
+
+    def runs(self):
+        return [self.w.eval(f"ns.Life.Run({i})") for i in range(1, self.w.eval("ns.Life.Runs()") + 1)]
+
+    def needs(self):
+        t0 = self.w.eval("H_t0")
+        return [(n.dg, n.id, n.won, n.roll, round((n.t - t0) / 60)) for n in
+                (self.w.eval(f"ns.Life.Need({i})") for i in range(1, self.w.eval("ns.Life.Needs()") + 1))]
+
+    def test_the_older_runs_go_in_by_date_and_the_names_follow(self):
+        self.w.run("H_was = ns.db.life.runs[1]")
+        self.login()
+        r = self.runs()
+        self.assertEqual([(x.dg, x.half, x.journal, x.bosses, x.clear) for x in r],
+                         [(229, 1, True, 2, True), (229, 2, True, 2, True), (289, None, None, 1, True), (289, None, True, 0, False)])
+        self.assertEqual([x.xp for x in r], [True, None, None, None], "only the first gave experience")
+        self.assertEqual((r[0].door, r[0].len, r[0].deaths, r[0].kills, r[0].gold), (1300, 200, 1, 3, 150))
+        # Ann was a stranger on the run that was number 1 and is now number 3
+        self.assertEqual([sorted(x.party.values()) for x in r], [["Ann"], ["Ann"], ["Ann", "Reg"], []])
+        self.assertEqual([x.strangers for x in r], [1, 1, 0, 1])
+        self.assertEqual((self.w.eval("ns.db.life.once.Bob"), self.w.eval("ns.db.life.once.Cid"), self.w.eval("ns.db.life.once.Ann")), (1, 2, None))
+        self.assertEqual((self.w.eval("ns.db.life.was.runs[1]"), self.w.eval("ns.db.life.was.once.Ann")), (self.w.eval("H_was"), 1))
+        self.assertEqual(self.w.eval("ns.db.life.odd.oldJournal"), "3,5")
+
+    def test_the_need_rolls_are_kept_once_each(self):
+        self.login()
+        # the Witchblade was seen by both (Warpath had another number for it): once, at the journal's time
+        self.assertEqual(self.needs(), [(229, 16718, True, 57, 1), (229, 4500, False, 10, 2), (229, 16718, True, None, 151),
+                                        (289, 13964, True, 80, 1441), (289, 12843, False, 33, 1442), (289, 5, None, None, 5761)])
+
+    def test_once_and_only_read(self):
+        same = "(function() local n = 0 for _ in pairs(ForeverDungeonJournalCharacterDB) do n = n + 1 end return n end)()"
+        text = serialise(self.w, "ForeverDungeonJournalCharacterDB")[0]
+        self.login()
+        first = serialise(self.w, "ns.db.life.runs")[0], serialise(self.w, "ns.db.life.needs")[0], serialise(self.w, "ns.db.life.once")[0]
+        self.login()
+        self.assertEqual(first, (serialise(self.w, "ns.db.life.runs")[0], serialise(self.w, "ns.db.life.needs")[0], serialise(self.w, "ns.db.life.once")[0]))
+        self.assertEqual((self.w.eval(same), text), (1, serialise(self.w, "ForeverDungeonJournalCharacterDB")[0]))
+
+    def test_a_run_life_has_twice_is_counted_once(self):
+        self.w.run("ns.db.life.runs = { H_line .. ';' .. H_line }")
+        self.login()
+        self.assertEqual([x.dg for x in self.runs()], [229, 229, 289, 289])
+
+    def test_other_shapes_and_errors_change_nothing(self):
+        for shape in ("nil", "5", "{ runLog = 3 }", "{ runLog = { runs = {} } }"):
+            self.w.run(f"H_j = H_j or ForeverDungeonJournalCharacterDB ForeverDungeonJournalCharacterDB = {shape}")
+            self.login()
+            self.assertEqual((len(self.runs()), self.w.eval("ns.db.life.odd.oldJournal")), (1, None), shape)
+        self.w.run("ForeverDungeonJournalCharacterDB = H_j H_e = ns.OldJournal.Needs "
+                   "ns.OldJournal.Needs = function() return { { t = 'x', dg = 1, id = 1 } } end")
+        text = [serialise(self.w, "ns.db.life." + k)[0] for k in ("runs", "who", "once", "needs")]
+        self.login()
+        self.assertEqual(text, [serialise(self.w, "ns.db.life." + k)[0] for k in ("runs", "who", "once", "needs")])
+        self.w.run("ns.OldJournal.Needs = H_e")
+        self.login()
+        self.assertEqual(len(self.runs()), 4, "tried again at the next login")
+
+    def test_runs_from_the_journal_are_not_new_runs(self):
+        # 3.10.5's import counted as growth: runs in today's row, first clears dated today
+        self.w.run("ns.db.life = nil ns.gdb.dgChars[ns.myFull].journal = nil")
+        self.login()
+        r = row(self.w)
+        self.assertIsNone(r.runs)
+        self.assertEqual(self.w.eval("ns.Life.MarkCount('dg1')"), 0)
+        self.assertEqual(len(self.runs()), 4)
+
+    def test_a_run_still_open_comes_from_warpath_alone(self):
+        self.w.run("ns.gdb.dgChars[ns.myFull].dg = {} ns.db.life.runs = {} "
+                   "ns.db.runsHeld = { { id = 289, t = H_t0 + 86400 - 300, stop = H_t0 + 86400 + 1400 } } ns.Life.TakeJournal()")
+        self.assertEqual([(x.dg, x.bosses) for x in self.runs()], [(229, 2), (229, 2), (289, 0)])
+        self.assertEqual([n[1] for n in self.needs()], [16718, 4500, 16718, 5])
+
+    def test_a_run_made_while_levelling_says_so(self):
+        for level, want in ((40, True), (60, None)):
+            w = self.w = new(level=level)
+            Story.dungeon(self, w, ["Reg"])
+            self.assertEqual(self.runs()[-1].xp, want, level)
+
+    def test_a_new_run_brings_its_need_rolls(self):
+        self.login()
+        n = len(self.needs())
+        Story.dungeon(self, self.w, ["Reg"], "{ item = '|Hitem:77::|h', kind = 'need', roll = 12, wroll = 90, winner = 'Reg' }")
+        self.assertEqual((len(self.needs()), self.needs()[-1][1:4]), (n + 1, (77, False, 12)))
+        self.assertEqual(self.runs()[-1].half, 1, "a new Blackrock Spire run says which half")
+
+
+class Who(unittest.TestCase):
+    def test_sex_race_class_and_side_are_kept(self):
+        w = new()
+        w.run("UnitSex = function() return 3 end UnitRace = function() return 'Nachtelfe', 'NightElf', 4 end "
+              "UnitClass = function() return 'Druide', 'DRUID', 11 end UnitFactionGroup = function() return 'Alliance', 'Allianz' end")
+        w.fire("PLAYER_ENTERING_WORLD", True, False)
+        want = {"sex": 3, "race": "NightElf", "class": "DRUID", "faction": "Alliance"}
+        self.assertEqual(dict(w.eval("ns.db.life.me").items()), want)
+        w.run("UnitSex = function() error('hidden') end UnitRace = nil UnitClass = function() return nil end UnitFactionGroup = function() return 'Neutral' end")
+        w.fire("PLAYER_ENTERING_WORLD", True, False)
+        self.assertEqual(dict(w.eval("ns.db.life.me").items()), want, "a read that fails keeps the last")
+
+
+class RealSaves(unittest.TestCase):
+    """Every real character under WARPATH_WTF: the mend loses nothing and the journal's runs are all there. Files are only read."""
+
+    def test_the_mend_and_the_imports(self):
+        root = os.environ.get("WARPATH_WTF")
+        if not root:
+            self.skipTest("set WARPATH_WTF to try real characters' saves")
+        for f in sorted(Path(root).glob("*/*/SavedVariables/Warpath.lua")):
+            first, last = f.parents[1].name.split("-")
+            with self.subTest(char=f.parents[1].name):
+                w = harness.Wow(saved=f, saved_global=Path(root) / "SavedVariables" / "Warpath.lua", player={"name": first, "realm": last, "level": 1})
+                journal = f.with_name("ForeverDungeonJournal.lua")
+                if journal.exists():
+                    w._exec(harness.read_lua(journal), "@journal")
+                w.run("WarpathDB = WarpathDB or {} H_rows = WarpathDB.life and WarpathDB.life.rows or {}")
+                before = dict(w.eval(LevelReadLow.SUM + "(H_rows)").items())
+                w.fire("ADDON_LOADED", "Warpath")
+                self.assertEqual(before, dict(w.eval(LevelReadLow.SUM + "(ns.db.life.rows)").items()) if before else before)
+                lvs = [r.lv for r in (row(w, i) for i in range(1, w.eval("#ns.db.life.rows") + 1)) if r.lv]
+                self.assertEqual(lvs, sorted(set(lvs)))
+                w.login()
+                missing = w.eval("""(function()
+                    local miss = 0
+                    for _, r in ipairs(ns.OldJournal.Read() or {}) do
+                        local found = 0
+                        for i = 1, ns.Life.Runs() do
+                            local x = ns.Life.Run(i)
+                            local mid = (r.go + r.stop) / 2
+                            if x.dg == r.id and mid >= x.t and mid <= x.t + math.max(x.door, x.len) + 60 then found = found + 1 end
+                        end
+                        if found ~= 1 and (#r.bosses > 0 or r.stop - r.go >= 600) then miss = miss + 1 end
+                    end
+                    return miss end)()""")
+                self.assertEqual(missing, 0, "each journal run is there once")
+                self.assertGreaterEqual(w.eval("ns.Life.Needs()"), w.eval("#ns.OldJournal.Needs()"))
 
 
 class Meetings(unittest.TestCase):
