@@ -56,8 +56,9 @@
 --           last NIGHTS_KEEP nights, everyone's rolls for the last ROLLS_KEEP.
 --           dg keeps a raid's visits too (marked raid), for older versions and
 --           for what Life.lua and Mugs.lua read; the journal shows the nights.
--- pulls (a log run's or a night's): every boss pull, "t,seconds,1 or 0 (killed),
---   encounter ID,name" joined by ";" (Deeds.Pulls reads it).
+-- pulls (a log run's or a night's): every boss pull, "t,seconds,1 (killed), 0
+--   (a wipe) or 2 (the boss reset, the group lived),encounter ID,name" joined
+--   by ";" (Deeds.Pulls reads it).
 -- Only totals, bosses and dates are sent to anyone (DgShare.lua).
 --
 -- The run clock (3.10, Joe 05:07Z Dec 18, after Forever Dungeon Journal's):
@@ -493,17 +494,17 @@ Deeds.Clocked = Clocked
 local function PackPulls(list)
     local out = {}
     for _, p in ipairs(list or {}) do
-        out[#out + 1] = ("%d,%s,%d,%s,%s"):format(p.t - (p.dur or 0), p.dur or "", p.kill and 1 or 0, p.enc or "",
+        out[#out + 1] = ("%d,%s,%d,%s,%s"):format(p.t - (p.dur or 0), p.dur or "", p.kill and 1 or p.reset and 2 or 0, p.enc or "",
             ((p.name or ""):gsub(";", "")))
     end
     return #out > 0 and table.concat(out, ";") or nil
 end
--- { t (when it was pulled), dur, kill, enc, name } a pull, oldest first.
+-- { t (when it was pulled), dur, kill, reset, enc, name } a pull, oldest first.
 function Deeds.Pulls(s)
     local out = {}
     for x in (type(s) == "string" and s or ""):gmatch("[^;]+") do
-        local t, dur, kill, enc, name = x:match("^(%d+),(%d*),([01]),(%d*),(.*)$")
-        if t then out[#out + 1] = { t = tonumber(t), dur = tonumber(dur), kill = kill == "1", enc = tonumber(enc), name = name } end
+        local t, dur, kill, enc, name = x:match("^(%d+),(%d*),([012]),(%d*),(.*)$")
+        if t then out[#out + 1] = { t = tonumber(t), dur = tonumber(dur), kill = kill == "1", reset = kill == "2" or nil, enc = tonumber(enc), name = name } end
     end
     return out
 end
@@ -547,6 +548,29 @@ local function Roster(into)
         end
     end
     return into
+end
+
+-- The group's units that are in this fight: the dead, and the living in sight
+-- now or when it began (was). Not the offline, nor the ones still in town.
+local function InFight(was)
+    local raid = IsInRaid and Get(IsInRaid)
+    local list = raid and {} or { "player" }
+    for i = 1, raid and 40 or 4 do
+        local u = (raid and "raid" or "party") .. i
+        if Get(UnitExists, u) and Get(UnitIsConnected, u) ~= false and (Get(UnitIsVisible, u) ~= false
+            or Get(UnitIsDeadOrGhost, u) == true or was and was[Str(Get(UnitName, u)) or u]) then list[#list + 1] = u end
+    end
+    return list
+end
+-- Did the group wipe? The game reports a boss that went back to its place just
+-- as it reports a wipe (4 of Joe's 8 failed Hyjal fights on 2026-12-19: at most
+-- a third were dead; in the four wipes over 80%). So: you and four in five are
+-- dead, or everyone but you.
+local function Wiped(units)
+    local dead, me = 0, Get(UnitIsDeadOrGhost, "player") == true
+    for _, u in ipairs(units) do if Get(UnitIsDeadOrGhost, u) == true then dead = dead + 1 end end
+    if me then return dead >= 0.8 * #units end
+    return #units > 1 and dead == #units - 1
 end
 local function PackRoster(set)
     local out = {}
@@ -638,7 +662,7 @@ local function WriteNight(R, id, name, v)
     end
     night.bdeaths = AddTo(night.bdeaths, v.bdeaths)
     for _, p in ipairs(Deeds.Pulls(v.pulls)) do
-        if not p.kill then local e = RaidBoss(X, p.enc, p.name) e.wipes = e.wipes + 1 end
+        if not p.kill and not p.reset then local e = RaidBoss(X, p.enc, p.name) e.wipes = e.wipes + 1 end
     end
     if v.pulls then
         local early = night.pulls and Deeds.Pulls(v.pulls)[1].t < Deeds.Pulls(night.pulls)[1].t
@@ -1774,7 +1798,9 @@ local HANDLERS = {
             local pr = run.pulls[name] or { n = 0 }
             pr.n = (pr.n or 0) + 1
             run.pulls[name] = pr
-            run.activePull = { id = (not Secret(id)) and id or nil, name = name, start = time(), n = pr.n }
+            local there = {}
+            for _, u in ipairs(InFight()) do there[Str(Get(UnitName, u)) or u] = true end
+            run.activePull = { id = (not Secret(id)) and id or nil, name = name, start = time(), n = pr.n, there = there }
             if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
         end
     end,
@@ -1790,18 +1816,30 @@ local HANDLERS = {
         local pulled = run.pull and run.pull[name]
         if run.pull then run.pull[name] = nil end
         local pullNum = run.activePull and run.activePull.n or (run.pulls and run.pulls[name] and run.pulls[name].n) or 1
+        local was = run.activePull and run.activePull.there
         run.activePull = nil
         local dur = pulled and math.max(0, time() - pulled) or nil
         run.pullLog = run.pullLog or {}
         run.pullLog[#run.pullLog + 1] = { name = name, n = pullNum, dur = dur, kill = (success == 1) and true or false, t = time(),
             enc = (not Secret(id)) and id or nil }
         while #run.pullLog > PULLS_KEEP do table.remove(run.pullLog, 1) end
-        -- a fight that ends without a kill: a wipe on that boss
+        -- a fight that ends without a kill: a wipe on that boss, or a reset
         if success ~= 1 then
-            run.wipes = (run.wipes or 0) + 1
-            run.wiped = run.wiped or {}
-            run.wiped[name] = (run.wiped[name] or 0) + 1
-            if ns.HudInstance and ns.HudInstance.Refresh then ns.HudInstance.Refresh() end
+            local r, p, units = run, run.pullLog[#run.pullLog], InFight(was)
+            p.reset = true
+            local function Judge()
+                if r ~= run or not p.reset or not Wiped(units) then return end
+                p.reset = nil
+                r.wipes = (r.wipes or 0) + 1
+                r.wiped = r.wiped or {}
+                r.wiped[name] = (r.wiped[name] or 0) + 1
+            end
+            Judge()
+            -- (the last ones can fall a moment after the game calls it)
+            if p.reset and C_Timer and C_Timer.After then
+                C_Timer.After(2, function() Judge() RefreshInstanceHUDs() end)
+            end
+            RefreshInstanceHUDs()
             return
         end
         local list = run.bosses

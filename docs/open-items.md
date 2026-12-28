@@ -26,6 +26,7 @@ Joe, 2026-11-24: find the cause before designing a fix.
 When they come up in normal play; none blocks a release.
 
 **3.10.6**
+- Wipes (test45): does a boss that resets, or a messy pull the group survives, leave the Wipes count alone, and does a real wipe still count? The raid overlay's pull history says "Reset" for the first.
 - The boss kill line and mug cards (test32): with Who Rolled What right under the overlay, both come up clear of it, also when a roll opens while a mug card is up.
 - Dragging Who Rolled What (test33) during a roll with a mug card up, by its header and by a player's row: does it follow the mouse, and stay where it's dropped once the card leaves?
 - Who Rolled What on Auto (test37): it opens for a roll and stays until you close it, also through a /reload. In the open world too: is that too much there?

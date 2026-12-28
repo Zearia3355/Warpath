@@ -272,9 +272,9 @@ function I.Plan(e)
         local room, name = RoomOf(q.name)
         local s
         for _, x in ipairs(stops) do
-            if x.name == name and (not x.b or q.t <= x.t) then s = x break end
+            if not q.reset and x.name == name and (not x.b or q.t <= x.t) then s = x break end
         end
-        if not s and room and not q.kill then
+        if not s and room and not q.kill and not q.reset then   -- (a reset: nobody wiped, nothing to show)
             s = { t = q.t, room = room, name = name, fails = 0 }
             stops[#stops + 1] = s
         end

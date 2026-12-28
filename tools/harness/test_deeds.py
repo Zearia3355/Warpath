@@ -85,7 +85,9 @@ class Deeds(unittest.TestCase):
         self.enter()
         for _ in range(3):
             self.ev("PARTY_KILL", "secret", "secret")
+        self.H.dead = True
         self.ev("ENCOUNTER_END", 2801, "Darkmaster Gandling", 1, 5, 0)   # a wipe
+        self.H.dead = False
         self.w.advance(1800)
         self.ev("ENCOUNTER_END", 2801, "Darkmaster Gandling", 1, 5, 1)
         self.ev("PLAYER_DEAD")
@@ -168,7 +170,9 @@ class Deeds(unittest.TestCase):
     def test_wipes_kill_times_and_feats(self):
         self.enter()
         self.ev("ENCOUNTER_START", 2801, "Jandice Barov", 1, 5)
+        self.H.dead = True
         self.ev("ENCOUNTER_END", 2801, "Jandice Barov", 1, 5, 0)        # a wipe
+        self.H.dead = False
         self.ev("ENCOUNTER_START", 2801, "Jandice Barov", 1, 5)
         self.w.advance(90)
         self.ev("ENCOUNTER_END", 2801, "Jandice Barov", 1, 5, 1)
@@ -871,7 +875,104 @@ class Deeds(unittest.TestCase):
     def pull(self, enc, name, ok=1, secs=60):
         self.ev("ENCOUNTER_START", enc, name, 1, 20)
         self.w.advance(secs)
+        self.H.dead = not ok                             # a wipe: you're down
         self.ev("ENCOUNTER_END", enc, name, 1, 20, ok)
+        self.H.dead = False
+
+    def group(self, size, raid=True):
+        """A group of `size` in sight, you among them; H_down of them are dead."""
+        self.w.run("""
+            H_down, H_me, H_size, H_away, H_group = 0, false, %d, {}, %s
+            local pre = H_group and "raid" or "party"
+            local un, last = UnitName, H_group and H_size or H_size - 1
+            local function N(u) local n = tonumber(u:match("^" .. pre .. "(%%d+)$")) return n and n <= last and n or nil end
+            local function Me(u) return u == "player" or H_group and N(u) == H_size end
+            IsInRaid = function() return H_group end
+            UnitExists = function(u) return Me(u) or N(u) ~= nil end
+            UnitIsUnit = function(u, v) return u == v or Me(u) and Me(v) end
+            UnitName = function(u) if Me(u) then return un("player") end local n = N(u) return n and "Mate" .. string.char(64 + n) or un(u) end
+            UnitIsConnected = function(u) return H_away[u] ~= "off" end
+            UnitIsVisible = function(u) return H_away[u] == nil end
+            -- the dead: you if H_me, and the first of the others
+            UnitIsDeadOrGhost = function(u)
+                if Me(u) then return H_me end
+                return N(u) ~= nil and N(u) <= H_down - (H_me and 1 or 0)
+            end
+        """ % (size, "true" if raid else "false"))
+
+    def tries(self, enc, name, dead, me, ok=0):
+        self.w.run("H_down, H_me = 0, false")
+        self.ev("ENCOUNTER_START", enc, name, 1, 20)
+        self.w.advance(60)
+        self.w.run(f"H_down, H_me = {dead}, {'true' if me else 'false'}")
+        self.ev("ENCOUNTER_END", enc, name, 1, 20, ok)
+        self.w.advance(5)
+        return self.w.eval("ns.Deeds.Live().wipes")
+
+    def test_a_raid_night_as_the_game_reported_it(self):
+        # Hyjal, 2026-12-19, from the raid probe's log: each failed encounter,
+        # how many of the raid were dead when it ended, and whether you were.
+        # Four were wipes; the others got their dead up again on the spot.
+        self.raid()
+        self.group(18)
+        for enc, name, dead, me, wipes in [
+                (3342, "The Restoration of Ala'ro", 6, False, 0), (3343, "Tracker Stillwind", 17, True, 1),
+                (3345, "Gharalis the Abyssal", 0, False, 1), (3346, "Kathris the Haunted", 16, True, 2),
+                (3346, "Kathris the Haunted", 17, True, 3), (3346, "Kathris the Haunted", 17, True, 4),
+                (3347, "Council of Thorns", 2, False, 4), (3347, "Council of Thorns", 3, False, 4)]:
+            self.assertEqual(self.tries(enc, name, dead, me), wipes, (name, dead))
+        self.raid(False)
+        self.w.advance(RESUME + 60)
+        X = self.rec("raids[2981]")
+        self.assertEqual((X.wipes, X.bosses[3346].wipes, X.bosses[3343].wipes), (4, 3, 1))
+        self.assertEqual(self.w.eval("ns.Deeds.Rec().raids[2981].bosses[3347]"), None)
+
+    def test_a_dicey_pull_is_no_wipe(self):
+        # Joe in Upper Blackrock Spire, 2026-12-27: a trash pull set a boss off,
+        # many of the ten died, he and others lived, and the boss went back
+        self.enter("Blackrock Spire")
+        self.group(10)
+        for dead in (5, 7, 8):
+            self.assertEqual(self.tries(1, "Pyroguard Emberseer", dead, False), 0, dead)
+        self.assertEqual(self.tries(1, "Pyroguard Emberseer", 7, True), 0, "you're down, three stand")
+        self.assertEqual(self.tries(1, "Pyroguard Emberseer", 9, False), 1, "only you got away")
+        self.assertEqual(self.tries(1, "Pyroguard Emberseer", 9, True), 2)
+        self.assertEqual(self.w.eval("ns.Deeds.Live().wiped['Pyroguard Emberseer']"), 2)
+
+    def test_a_wipe_counts_who_is_there(self):
+        self.enter()
+        self.group(5, raid=False)
+        self.w.run("H_away.party3 = 'off' H_away.party4 = 'far'")   # offline, and in town since before the pull
+        self.assertEqual(self.tries(1, "Rattlegore", 3, True), 1)
+        self.w.run("H_away = {}")
+        # the last two fall a moment after the game calls the fight over
+        self.w.run("H_down, H_me = 0, false")
+        self.ev("ENCOUNTER_START", 1, "Rattlegore", 1, 5)
+        self.w.run("H_down, H_me = 3, true")
+        self.ev("ENCOUNTER_END", 1, "Rattlegore", 1, 5, 0)
+        self.assertEqual(self.w.eval("ns.Deeds.Live().wipes"), 1)
+        self.w.run("H_down = 5")
+        self.w.advance(5)
+        self.assertEqual(self.w.eval("ns.Deeds.Live().wipes"), 2)
+        # someone alive out of your sight, in the fight from the start
+        self.w.run("H_down, H_me = 0, false")
+        self.ev("ENCOUNTER_START", 1, "Rattlegore", 1, 5)
+        self.w.run("H_down, H_me, H_away.party2, H_away.party3, H_away.party4 = 2, true, 'far', 'far', 'far'")
+        self.ev("ENCOUNTER_END", 1, "Rattlegore", 1, 5, 0)
+        self.w.advance(5)
+        self.assertEqual(self.w.eval("ns.Deeds.Live().wipes"), 2)
+
+    def test_a_fight_the_boss_left_is_kept_as_a_reset(self):
+        self.enter()
+        self.group(5, raid=False)
+        self.tries(1, "Rattlegore", 2, False)
+        self.tries(1, "Rattlegore", 5, True)
+        self.tries(2, "Darkmaster Gandling", 0, False, ok=1)
+        self.leave()
+        self.w.run("H_p = ns.Deeds.Pulls(ns.Deeds.Rec().dg[289].log[1].pulls)")
+        got = [(self.w.eval(f"H_p[{i}].kill"), self.w.eval(f"H_p[{i}].reset or false")) for i in (1, 2, 3)]
+        self.assertEqual(got, [(False, True), (False, False), (True, False)])
+        self.assertEqual(self.rec("dg[289].log[1].wipes"), 1)
 
     def test_a_run_keeps_its_pulls(self):
         self.enter()

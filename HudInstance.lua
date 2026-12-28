@@ -899,7 +899,7 @@ local function RaidPullTip(self)
             local p = log[i]
             local left = ("%s · Pull #%d"):format(p.name or "Boss", p.n or 1)
             local dstr = p.dur and p.dur > 0 and (" · " .. Clock(p.dur)) or ""
-            local right = (p.kill and "|cff40ff40Kill|r" or "|cffff4030Wipe|r") .. dstr
+            local right = (p.kill and "|cff40ff40Kill|r" or p.reset and "|cffa1a1a1Reset|r" or "|cffff4030Wipe|r") .. dstr
             GameTooltip:AddDoubleLine(left, right, 1, 1, 1, 0.63, 0.63, 0.63)
         end
     elseif next(live.pulls or {}) then
