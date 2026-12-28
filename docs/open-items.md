@@ -28,6 +28,7 @@ When they come up in normal play; none blocks a release.
 **3.10.6**
 - The boss kill line and mug cards (test32): with Who Rolled What right under the overlay, both come up clear of it, also when a roll opens while a mug card is up.
 - Dragging Who Rolled What (test33) during a roll with a mug card up, by its header and by a player's row: does it follow the mouse, and stay where it's dropped once the card leaves?
+- Who Rolled What on Auto (test37): it opens for a roll and stays until you close it, also through a /reload. In the open world too: is that too much there?
 - The run clock (test27): does "PB 1h 12m" fit on the overlay's line, past an hour too? And with a boss pulled, are its name and the fight's time whole?
 - The mug counter (test28): target a friend who just raised one to you and click it. It says "Click to raise one back" and answers theirs.
 - Fewer mugs (test34, test35): an ordinary dungeon with a friend on Warpath brings no "Good run" card; a first clear does. Only the day's first battleground win offers one.

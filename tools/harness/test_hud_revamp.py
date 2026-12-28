@@ -947,8 +947,8 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
         self.assertFalse(a.eval("ns.S.hud:IsShown()"), "War Table stays hidden during raid spirit run")
         a.run("ns.HudRolls._Reset()")
 
-    def test_auto_show_on_roll_after_manual_hide_and_auto_hide_after_finish(self):
-        """In Auto mode, closing Who Rolled What hides it only until the next new roll starts; finishing auto-hides it after 20s."""
+    def test_auto_show_on_roll_after_manual_hide_and_stays_after_finish(self):
+        """In Auto mode, closing Who Rolled What hides it only until the next new roll starts; it stays when the roll is over (until 3.10.6 it hid itself 20 s later)."""
         g, (a,) = net(ANN)
         a.run("""ns.HudRolls._Reset()
             ns.cfg.dgRolls = 'auto'
@@ -981,7 +981,7 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
         self.assertFalse(a.eval("ns.HudRolls.IsShown()"))
         a.run("ns.HudRolls._OnChatLoot('Boof Cake has selected Greed for: |cff1eff00|Hitem:13954::|h[Band of the Steadfast Hero]|h|r')")
         self.assertTrue(a.eval("ns.HudRolls.IsShown()"), "auto-shows on new active CHAT_MSG_LOOT roll")
-        # Resolve all active rolls -> stays visible during 20s delay, then auto-hides
+        # Resolve all active rolls -> stays open
         for enc_idx, iid, nm in ((1, 12753, "Skin of Shadow"), (2, 12843, "Corruptor's Scourgestone"), (3, 13954, "Band of the Steadfast Hero")):
             a.run(f"""ns.HudRolls._IngestDrop(289, {enc_idx}, {{
                 itemHyperlink = "|cff1eff00|Hitem:{iid}::|h[{nm}]|h|r",
@@ -991,7 +991,7 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
         self.assertEqual(a.eval("ns.HudRolls.ActiveCount()"), 0)
         self.assertTrue(a.eval("ns.HudRolls.IsShown()"), "stays visible briefly after roll completes")
         a.advance(22)
-        self.assertFalse(a.eval("ns.HudRolls.IsShown()"), "auto-hides after AUTO_HIDE_DELAY")
+        self.assertTrue(a.eval("ns.HudRolls.IsShown()"), "stays open")
         # Off mode must never auto-show on new rolls
         a.run("ns.HudRolls.SetMode('party', 'off')")
         a.fire("START_LOOT_ROLL", 203, 60000)
@@ -1001,7 +1001,9 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
         self.assertTrue(a.eval("ns.HudRolls.IsShown()"), "switching to auto shows active roll")
         # Explicit manual pin in Auto mode with no active rolls stays open until user closes it
         a.run("ns.HudRolls.Clear()")
-        self.assertFalse(a.eval("ns.HudRolls.IsShown()"), "clearing active rolls hides auto panel")
+        self.assertTrue(a.eval("ns.HudRolls.IsShown()"), "clearing the list leaves the window")
+        a.run("ns.HudRolls.Toggle()")
+        self.assertFalse(a.eval("ns.HudRolls.IsShown()"))
         a.run("ns.HudRolls.Toggle()")
         self.assertTrue(a.eval("ns.HudRolls.IsShown()"))
         a.advance(25)
@@ -1649,6 +1651,162 @@ class RollsWindowDraggedForReal(unittest.TestCase):
         a = self.drag(self.FRIEND, "return l + 5, b - 9", False, card=False)
         self.assertEqual(a.eval("ns.db.hudBoxes.WarpathRollsHUD.to"), "WarpathDungeonHUD")
         self.assertEqual(a.eval("ns.db.hudBoxes.WarpathRollsHUD.side"), "below")
+
+
+class RollsWindowStaysOpen(unittest.TestCase):
+    """Joe, 2026-12-28, in Blackrock Depths on "Auto-show on rolls": "keeps
+    closing on it own". It opens for a roll and is closed by hand only."""
+
+    def play(self, mode="auto"):
+        g, (a,) = net(ANN)
+        a.run(f"""ns.HudRolls._Reset()
+            ns.cfg.dgRolls, ns.cfg.raidRolls, ns.cfg.worldRolls, ns.cfg.dgHud = "{mode}", "{mode}", "{mode}", true""")
+        a.run("""
+            GetLootRollItemInfo = function() return "Interface\\\\Icons\\\\INV_Misc_Gem_Crystal_02", "Skin of Shadow", 1, 2 end
+            GetLootRollItemLink = function(id) return ("|cff1eff00|Hitem:%d::|h[Skin %d]|h|r"):format(12000 + id, id) end
+            function __Go(kind, id)
+                IsInInstance = function() return kind ~= nil, kind or "none" end
+                GetInstanceInfo = function() return "Somewhere", kind or "none", 1, "Normal", 5, 0, false, id or 0 end
+                ns.S.inInstance = kind ~= nil
+            end
+            function __Reload()
+                local rolls, meta = ns.db.rollSessions, ns.db.rollMeta
+                ns.HudRolls._Reset()
+                ns.db.rollSessions, ns.db.rollMeta = rolls, meta
+                if WarpathRollsHUD then WarpathRollsHUD:Hide() end
+                ns.Rebind()
+            end
+            function __Close()
+                for _, b in ipairs({ WarpathRollsHUD:GetChildren() }) do
+                    if b.tx and b.tx:GetText() == "x" then b:GetScript("OnClick")(b) return end
+                end
+                error("no close button")
+            end""")
+        self.go(a, "party", 230)
+        return a
+
+    def go(self, a, kind=None, id=None):
+        a.run(f"__Go({repr(kind) if kind else 'nil'}, {id or 'nil'})")
+        a.fire("PLAYER_ENTERING_WORLD")
+        a.fire("ZONE_CHANGED_NEW_AREA")
+        a.advance(2)
+
+    def roll(self, a, n=1):
+        a.fire("START_LOOT_ROLL", n, 60000)
+        a.advance(5)
+        self.assertTrue(self.up(a), "it opens for a roll")
+        a.run(f"""ns.HudRolls._IngestDrop(230, {n}, {{
+            itemHyperlink = "|cff1eff00|Hitem:{12000 + n}::|h[Skin {n}]|h|r",
+            winner = {{ playerName = "Boof Cake", playerClass = "MAGE", state = 3, roll = 80, isWinner = true }},
+            rollInfos = {{ {{ playerName = "Boof Cake", playerClass = "MAGE", state = 3, roll = 80, isWinner = true }} }} }})""")
+        self.assertEqual(a.eval("ns.HudRolls.ActiveCount()"), 0)
+
+    def up(self, a):
+        return bool(a.eval("ns.HudRolls.IsShown()"))
+
+    def test_after_the_roll(self):
+        a = self.play()
+        self.roll(a)
+        for t in (10, 15, 300):
+            a.advance(t)
+            self.assertTrue(self.up(a), t)
+
+    def test_opened_as_the_run_began(self):
+        a = self.play()
+        a.run("ns.HudRolls.OnNewRun('party')")
+        a.advance(120)
+        self.assertTrue(self.up(a), "before any roll")
+        self.roll(a)
+        a.advance(60)
+        self.assertTrue(self.up(a), "and after the first")
+
+    def test_opened_by_hand_then_a_roll(self):
+        a = self.play()
+        if not self.up(a):
+            a.run("ns.HudRolls.Toggle()")
+        self.roll(a)
+        a.advance(60)
+        self.assertTrue(self.up(a))
+
+    def test_through_a_reload(self):
+        a = self.play()
+        self.roll(a)
+        a.run("__Reload()")
+        self.go(a, "party", 230)
+        self.assertTrue(self.up(a))
+        a.advance(60)
+        self.assertTrue(self.up(a))
+
+    def test_out_of_the_dungeon_and_back(self):
+        a = self.play()
+        a.run("ns.HudRolls.Toggle() if not ns.HudRolls.IsShown() then ns.HudRolls.Toggle() end")
+        self.go(a)
+        self.assertFalse(self.up(a), "the world has its own")
+        self.go(a, "party", 230)
+        self.assertTrue(self.up(a), "as you left it")
+
+    def test_a_loading_screen_that_reads_as_nowhere(self):
+        a = self.play()
+        self.roll(a)
+        a.run("__Go('scenario', 1)")
+        a.fire("PLAYER_ENTERING_WORLD")
+        self.go(a, "party", 230)
+        self.assertTrue(self.up(a))
+
+    def test_cleared_or_set_to_auto_from_its_menu(self):
+        a = self.play()
+        self.roll(a)
+        a.run("ns.HudRolls.Clear()")
+        a.advance(60)
+        self.assertTrue(self.up(a), "cleared")
+        a.run("ns.HudRolls.SetMode('party', 'on') ns.HudRolls.SetMode('party', 'auto')")
+        a.advance(60)
+        self.assertTrue(self.up(a), "set to auto")
+
+    def test_closed_stays_closed_until_a_new_roll(self):
+        a = self.play()
+        self.roll(a)
+        a.run("__Close()")
+        a.advance(60)
+        self.assertFalse(self.up(a))
+        a.run("ns.HudRolls._OnChatLoot('Boof Cake won: |cff1eff00|Hitem:12001::|h[Skin 1]|h|r')")
+        a.run("__Reload()")
+        self.go(a, "party", 230)
+        self.go(a)
+        self.go(a, "party", 230)
+        a.advance(60)
+        self.assertFalse(self.up(a), "not by a reload, a door or an old roll")
+        self.roll(a, 2)
+        a.advance(60)
+        self.assertTrue(self.up(a))
+
+    def test_the_nothing_setup_closes_it(self):
+        a = self.play()
+        self.roll(a)
+        a.run("ns.Screen.Set('none')")
+        a.advance(2)
+        self.assertFalse(self.up(a), "turned off")
+        a.run("ns.Screen.Set('all')")
+        a.advance(2)
+        self.assertTrue(self.up(a), "and on again")
+
+    def test_off_and_always(self):
+        a = self.play("off")
+        a.run("ns.HudRolls.OnNewRun('party')")
+        a.fire("START_LOOT_ROLL", 1, 60000)
+        a.advance(2)
+        self.assertFalse(self.up(a), "off")
+        a.run("ns.HudRolls.Toggle()")
+        a.advance(60)
+        self.assertTrue(self.up(a), "opened by hand")
+        a = self.play("on")
+        self.assertTrue(self.up(a), "always")
+        a.run("__Close()")
+        a.advance(60)
+        self.assertFalse(self.up(a), "closed")
+        self.go(a)
+        self.go(a, "party", 230)
+        self.assertTrue(self.up(a), "always is back the next time in")
 
 
 class MugRaiseAndCheersAnimations(unittest.TestCase):

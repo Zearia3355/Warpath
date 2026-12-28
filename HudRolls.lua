@@ -19,7 +19,6 @@ local MIN_H, MAX_H = 82, 540
 local HEAD_H, ITEM_H, ROW_H = 24, 20, 15
 local MAX_SESSIONS = 25
 local KEEP_EXPANDED = 3
-local AUTO_HIDE_DELAY = 20
 
 local BACKDROP = {
     bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
@@ -49,9 +48,11 @@ local scrollTrack, scrollThumb
 local sessions = {}          -- newest first
 local seq = 0
 local scrollOff, maxScrollOff = 0, 0
-local pinned = nil           -- nil = follow mode, true/false = user click override for current context
-local newRunPin = false      -- keep auto-mode open through OnZoneCheck after HR.OnNewRun
-local autoRunOpen = false    -- true when pinned=true came from HR.OnNewRun (not manual pin)
+-- Open or closed, by place ("party", "raid", "world"). true: you opened it.
+-- "auto": a roll or a new run did, on Auto. Either stays open until you close it
+-- (saved, so a /reload keeps it). false: you closed it. nil: it goes by the mode.
+local pins = {}
+local newRunPin = false      -- a new run's own choice holds through OnZoneCheck
 local lastContext, lastInstanceID, lastRunT = nil, nil, nil
 local seenLootHistory = false
 local itemPool, rowPool = {}, {}
@@ -269,7 +270,9 @@ local function SaveSessions()
         }
     end
     db.rollSessions = out
-    db.rollMeta = { lastInstanceID = lastInstanceID, lastRunT = lastRunT }
+    local open = {}
+    for kind, v in pairs(pins) do if v then open[kind] = v end end
+    db.rollMeta = { lastInstanceID = lastInstanceID, lastRunT = lastRunT, open = open }
 end
 
 local function HydrateFromRunDrops(run)
@@ -347,6 +350,9 @@ local function RestoreSessions()
     if meta then
         lastInstanceID = meta.lastInstanceID or lastInstanceID
         lastRunT = meta.lastRunT or lastRunT
+        for kind, v in pairs(type(meta.open) == "table" and meta.open or {}) do
+            if (v == true or v == "auto") and pins[kind] == nil then pins[kind] = v end
+        end
     end
     local saved = type(db.rollSessions) == "table" and db.rollSessions or nil
     local run = db.run
@@ -616,20 +622,9 @@ function HR.OnNewRun(kind)
     groupClasses = {}
     lastRunT = live and live.t or nil
     lastInstanceID = live and live.id or lastInstanceID
-    local mode = ModeFor(kind or "party")
-    if mode == "off" then
-        pinned = nil
-        newRunPin = false
-        autoRunOpen = false
-    elseif mode == "auto" then
-        pinned = true
-        newRunPin = true
-        autoRunOpen = true
-    else
-        pinned = nil
-        newRunPin = false
-        autoRunOpen = false
-    end
+    kind = kind or "party"
+    newRunPin = ModeFor(kind) == "auto"
+    pins[kind] = newRunPin and "auto" or nil
     SaveSessions()
     HR.Relayout()
 end
@@ -637,15 +632,14 @@ end
 local function ShouldShow()
     local kind = InstanceKind()
     if not kind then return false end
-    if pinned ~= nil then return pinned end
-    local mode = ModeFor(kind)
+    local mode, pin = ModeFor(kind), pins[kind]
+    if pin == "auto" and mode ~= "auto" then pin = nil end   -- turned off since
+    if pin ~= nil then return pin and true end
     if mode == "off" then return false end
     if mode == "on" then return true end
-    -- "auto": show while any roll is active or within AUTO_HIDE_DELAY of finishing
-    local now = GetTime and GetTime() or 0
+    -- "auto": a roll opens it (HR.Relayout then keeps it open)
     for _, s in ipairs(sessions) do
         if not s.done then return true end
-        if s.finishedAt and (now - s.finishedAt) <= AUTO_HIDE_DELAY then return true end
     end
     return false
 end
@@ -655,31 +649,27 @@ function HR.IsShown()
 end
 
 local function WakeForAutoRoll(kind)
-    if ModeFor(kind or InstanceKind()) == "auto" and (pinned == false or autoRunOpen) then
-        pinned = nil
-        autoRunOpen = false
-    end
+    kind = kind or InstanceKind()
+    if kind and ModeFor(kind) == "auto" and pins[kind] == false then pins[kind] = nil end
 end
 
 function HR.Toggle()
     local kind = InstanceKind()
     if not kind then return end
-    autoRunOpen = false
-    if HR.IsShown() then
-        pinned = false
-    else
-        pinned = true
-    end
+    pins[kind] = not HR.IsShown()
+    SaveSessions()
     HR.Relayout()
     RefreshHUDs()
 end
 
 function HR.TourSet(open)
-    autoRunOpen = false
-    if open then
-        pinned = true
-    elseif pinned == true then
-        pinned = nil
+    local kind = InstanceKind()
+    if kind then
+        if open then
+            pins[kind] = true
+        elseif pins[kind] then
+            pins[kind] = nil
+        end
     end
     HR.Relayout()
     RefreshHUDs()
@@ -690,8 +680,9 @@ function HR.SetMode(kind, mode)
     if kind == "party" then ns.cfg.dgRolls = mode
     elseif kind == "raid" then ns.cfg.raidRolls = mode
     else ns.cfg.worldRolls = mode end
-    pinned = nil
-    autoRunOpen = false
+    -- picking Auto while it's up doesn't close it
+    pins[kind] = mode == "auto" and kind == InstanceKind() and HR.IsShown() and "auto" or nil
+    SaveSessions()
     HR.Relayout()
     RefreshHUDs()
 end
@@ -901,30 +892,24 @@ local function OnZoneCheck()
     if (kind == "party" or kind == "raid") and id and lastInstanceID and id ~= lastInstanceID and not sameRun then
         sessions = {}
         scrollOff, maxScrollOff = 0, 0
-        if not newRunPin then pinned = nil autoRunOpen = false end
+        if not newRunPin then pins[kind] = nil end
         seenLootHistory = false
         groupClasses = {}
         lastRunT = live and live.t or nil
         SaveSessions()
     end
     if lastContext and kind ~= lastContext then
-        if not (newRunPin and (kind == "party" or kind == "raid")) then
-            pinned = nil
-            autoRunOpen = false
-        end
+        -- open is kept for when you're back; closed was for that visit
+        if pins[lastContext] == false then pins[lastContext] = nil end
         HR.HideTip()
     end
     if kind == "party" or kind == "raid" then
         newRunPin = false
         if live and live.t then lastRunT = live.t end
     end
-    lastContext = kind
+    lastContext = kind or lastContext
     if (kind == "party" or kind == "raid") and id then lastInstanceID = id end
-    if not kind then
-        pinned = nil
-        autoRunOpen = false
-        HR.HideTip()
-    end
+    if not kind then HR.HideTip() end
     HR.Relayout()
 end
 
@@ -955,6 +940,14 @@ local function ApplyCombatFade()
     if math.abs((frame:GetAlpha() or 1) - want) > 0.02 then frame:SetAlpha(want) end
 end
 
+local function CloseByHand()
+    local kind = InstanceKind()
+    if kind then pins[kind] = false end
+    SaveSessions()
+    if frame then frame:Hide() end
+    RefreshHUDs()
+end
+
 local function OpenRollsMenu(owner)
     if not ns.Menu then return end
     local kind = InstanceKind() or "world"
@@ -977,10 +970,7 @@ local function OpenRollsMenu(owner)
         { sep = true },
         { text = "Clear roll history", func = function() HR.Clear() end },
         { text = "Hide Who Rolled What", func = function()
-            pinned = false
-            autoRunOpen = false
-            if frame then frame:Hide() end
-            RefreshHUDs()
+            CloseByHand()
         end },
     })
 end
@@ -1188,12 +1178,7 @@ local function CreateFrameUI()
     closeBtn.tx:SetText("x")
     closeBtn.tx:SetTextColor(0.85, 0.72, 0.35)
     closeBtn:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-    closeBtn:SetScript("OnClick", function()
-        pinned = false
-        autoRunOpen = false
-        f:Hide()
-        RefreshHUDs()
-    end)
+    closeBtn:SetScript("OnClick", CloseByHand)
     closeBtn:SetScript("OnEnter", function(self)
         f.hovering = true
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -1452,6 +1437,12 @@ function HR.Relayout()
     if not want then
         HideWindow()
         return
+    end
+    -- opened by a roll, it stays up when the roll is over
+    local kind = InstanceKind()
+    if pins[kind] == nil and ModeFor(kind) == "auto" then
+        pins[kind] = "auto"
+        SaveSessions()
     end
     local f = CreateFrameUI()
     local sw, sh
@@ -2052,8 +2043,6 @@ if C_Timer and C_Timer.NewTicker then
             if tip.f and tip.f:IsShown() and tip.mode == "active" and tip.owner then
                 HR.ShowActiveTip(tip.owner)
             end
-        elseif frame and frame:IsShown() and pinned == nil then
-            if not ShouldShow() then HideWindow() end
         end
     end)
 end
@@ -2065,7 +2054,7 @@ HR._OnChatLoot = OnChatLoot
 HR._RollStats = RollStatsFrom
 HR._ScrollOff = function() return scrollOff, maxScrollOff end
 HR._Reset = function()
-    sessions, seq, scrollOff, maxScrollOff, pinned, newRunPin, autoRunOpen, lastContext, lastInstanceID, lastRunT, seenLootHistory, groupClasses = {}, 0, 0, 0, nil, false, false, nil, nil, nil, false, {}
+    sessions, seq, scrollOff, maxScrollOff, pins, newRunPin, lastContext, lastInstanceID, lastRunT, seenLootHistory, groupClasses = {}, 0, 0, 0, {}, false, nil, nil, nil, false, {}
     if ns.db then ns.db.rollSessions = nil ns.db.rollMeta = nil end
     HR.HideTip()
 end
