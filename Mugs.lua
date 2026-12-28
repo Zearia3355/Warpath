@@ -1937,7 +1937,7 @@ local function Scan()
                 if Companion(n) then team[#team + 1] = { name = n, class = matchLast.teamC and matchLast.teamC[n] } end
             end
             local f = ns.Battle and ns.Battle.BY and ns.Battle.BY[matchLast.bg]
-            local all, today = Everyone(team), date("%Y-%m-%d")
+            local all, today = Everyone(team), M.Day()
             if #all > 0 and store.n.bgDay ~= today then   -- the day's first win with a friend, not each one
                 store.n.bgDay = today
                 for _, who in ipairs(all) do M.Moment("bg", who, Detail(f and f.name or "the battleground")) end
@@ -2066,28 +2066,50 @@ local function Together(dt)
     end
 end
 
+-- The day you play: it turns at 6 in the morning, not in the middle of a night.
+function M.Day() return date("%Y-%m-%d", time() - 6 * 3600) end
+
+-- "X joins you" once a day per person, on any of your characters (Joe, Dec 28:
+-- "this should surely only pop once a day or something"). metToday starts over
+-- at a /reload, a login and a swap to another character; this doesn't.
+local function GreetedToday()
+    local g = ns.gdb
+    if type(g) ~= "table" then return {} end
+    local met, day = g.mugMet, M.Day()
+    if type(met) ~= "table" or met.day ~= day or type(met.who) ~= "table" then
+        met = { day = day, who = {} }
+        g.mugMet = met
+    end
+    return met.who
+end
+
 function M.Joined(p, mate)
     if not M.HasWarpath(p.name) then return end
     local now = time()
     local last = lastSeen[p.key]   -- from before this session (Life moves mate.l on as you play)
     local first = mate and mate.f ~= 0 and mate.f or nil
     local pr = M.Pair(p.name, p.class, true)
+    local greeted, k = GreetedToday(), Key(ResolveName(p.name) or p.name)
+    local function Greet(kind, detail)
+        greeted[k] = true
+        M.Moment(kind, p, detail)
+    end
     -- a year (or a month) since you met, once each
     if first and pr then
         local days = (now - first) / 86400
         if days >= 365 and not pr.y then
             pr.y = now
-            M.Moment("anniv", p, Detail("One year", "a year"))
+            Greet("anniv", Detail("One year", "a year"))
         elseif days >= 30 and days < 60 and not pr.mo then
             pr.mo = now
-            M.Moment("anniv", p, Detail("A month", "a month"))
+            Greet("anniv", Detail("A month", "a month"))
         end
     end
     if last and now - last >= M.REUNION then
         local weeks = math.floor((now - last) / (7 * 86400))
-        M.Moment("reunion", p, Detail(weeks >= 2 and (weeks .. " weeks") or "two weeks"))
-    elseif Ally(p.name) or (ns.Life and ns.Life.Mate and (M.RegularRuns(p.name) >= 2)) then
-        M.Moment("join", p)
+        Greet("reunion", Detail(weeks >= 2 and (weeks .. " weeks") or "two weeks"))
+    elseif not greeted[k] and (Ally(p.name) or (ns.Life and ns.Life.Mate and (M.RegularRuns(p.name) >= 2))) then
+        Greet("join")
     end
 end
 

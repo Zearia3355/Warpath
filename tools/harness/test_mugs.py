@@ -586,6 +586,29 @@ class Scan(unittest.TestCase):
         a.advance(8)
         self.assertEqual(counts(a, "bg")["fired"], 2, "the next day's first is")
 
+    def test_joins_you_is_once_a_day_for_each_friend(self):
+        """Joe, Dec 28: "this should surely only pop once a day or something",
+        "like once a day PER person, not overall"."""
+        a = self.a
+        a.run("__H.t9 = time() time = function() return __H.t9 end ns.Mugs.RegularRuns = function() return 5 end")
+
+        def joins(name=ROW, cls="DRUID", relog=True):
+            if relog:   # a /reload or another character: this session's memory is gone
+                a.run("ns.Mugs.Reset() ns.Rebind()")
+            a.run(f"ns.Mugs.Heard({lua_str(name)})")
+            had = counts(a, "join").get("fired", 0)
+            a.run(f"ns.Mugs.Joined({{ name = {lua_str(name)}, key = ns.Mugs.Key({lua_str(name)}), class = '{cls}' }})")
+            return counts(a, "join").get("fired", 0) - had
+        self.assertEqual(joins(), 1)
+        self.assertEqual(joins(), 0, "back in the group after a /reload")
+        self.assertEqual(joins(CID, "MAGE"), 1, "each friend has their own")
+        self.assertEqual((joins(), joins(CID, "MAGE")), (0, 0))
+        a.run("ns.db.mugs.pairs = {}")   # another character of yours
+        self.assertEqual(joins(), 0)
+        a.run("__H.t9 = __H.t9 + 86400")
+        self.assertEqual((joins(), joins()), (1, 0), "the next day")
+        self.assertTrue(a.eval("ns.Mugs.Day() ~= nil"))
+
     def test_an_older_friends_same_roll_twice_is_let_go(self):
         self.a.run(f"ns.Mugs.OnMessage('M|n|do:twice|~42|DRUID|1432|0.5|0.5', {lua_str(ROW)}, 'PARTY')")
         self.a.advance(3)
