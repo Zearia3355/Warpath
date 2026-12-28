@@ -112,6 +112,8 @@ On screen
   counts", for the other one, on any realm.
 
 Fixes
+- The line for a boss you just killed, and a mug card, no longer open on
+  top of Who Rolled What when it sits under the dungeon overlay.
 - A creature killing you beside a friendly player whose name the game
   hides mid-fight no longer counts as a PvP death.
 - Warpath's quiet record of your time at each level, kept for a later

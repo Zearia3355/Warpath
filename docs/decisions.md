@@ -299,3 +299,4 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | The best and the average cover the same runs ("PB and average dont make sense, no?") | Joe |
 | 2026-12-28 | How: full clears only, by kind, kept as new totals; "Any run" where there's no full clear. "1h 11m ahead" became the time left to beat your best, and the overlay's line shows only the best, its colour saying ahead or behind | Claude's call |
 | 2026-12-28 | No sending a new mug while theirs waits for its Cheers: the counter and /toast raise back instead | Joe |
+| 2026-12-28 | The boss kill and grudge lines give way to every box, the boxes never move for them: first free place under the overlay, else over it, else beside it. Mug cards open clear of Who Rolled What | Claude's call |

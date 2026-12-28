@@ -1008,6 +1008,76 @@ function B.BaseRect(f)
     return r
 end
 
+---------------------------------------------------------------------------
+-- Pop-out lines (the boss kill line, a grudge in the group) hang from the
+-- overlay but aren't in the column, so they look for a free place: under it,
+-- past anything already there (Who Rolled What, a mug card), else over it,
+-- else beside it. They always give way; the boxes don't move for them.
+---------------------------------------------------------------------------
+B.POPS = { "WarpathPartyGrudge", "WarpathBossSplit" }
+
+local function Hits(l, t, r, b, c)
+    return l < c[3] - 0.5 and r > c[1] + 0.5 and b < c[2] - 0.5 and t > c[4] + 0.5
+end
+
+-- Every box on screen but f, as screen rects.
+local function Taken(f)
+    local out, seen = {}, { [f] = true }
+    local function Add(o)
+        if not o or seen[o] or not o:IsShown() then return end
+        seen[o] = true
+        out[#out + 1] = B.BaseRect(o)
+    end
+    for n in pairs(PRIMARY) do Add(_G[n]) end
+    for _, n in ipairs(order) do Add(reg[n].f) end
+    for _, n in ipairs(B.POPS) do Add(_G[n]) end
+    return out
+end
+
+-- The first top edge at or under `t` where a w x h box at `l` covers none of `rects`.
+function B.Below(l, t, w, h, rects)
+    for _ = 1, #rects + 1 do
+        local hit
+        for _, c in ipairs(rects) do
+            if Hits(l, t, l + w, t - h, c) then t, hit = c[4] - B.GAP, true end
+        end
+        if not hit then break end
+    end
+    return t
+end
+
+-- Put pop-out f in the first free place round `anchor`, following it.
+function B.PlacePop(f, anchor)
+    local a = B.BaseRect(anchor)
+    if not a then return end
+    local k, G = B.K(f), B.GAP
+    local w, h = (f:GetWidth() or 0) * k, (f:GetHeight() or 0) * k
+    local sw, sh = UIParent:GetWidth() or 1920, UIParent:GetHeight() or 768
+    local rects = Taken(f)
+    local l, t = a[1], B.Below(a[1], a[4] - G, w, h, rects)
+    if t - h < 0 then
+        -- { left, top, step past a box in the way }
+        local tries = {
+            { a[1], a[2] + G + h, function(c, x) return x, c[2] + G + h end },
+            { a[3] + G, a[2], function(c, _, y) return c[3] + G, y end },
+            { a[1] - G - w, a[2], function(c, _, y) return c[1] - G - w, y end },
+        }
+        for _, try in ipairs(tries) do
+            local x, y = try[1], try[2]
+            for _ = 1, #rects + 1 do
+                local hit
+                for _, c in ipairs(rects) do
+                    if Hits(x, y, x + w, y - h, c) then x, y = try[3](c, x, y) hit = true end
+                end
+                if not hit then break end
+            end
+            if x >= 0 and x + w <= sw and y <= sh and y - h >= 0 then l, t = x, y break end
+        end
+    end
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", anchor, "TOPLEFT", (l - a[1]) / k, (t - a[2]) / k)
+end
+
 local function Done(f, out)
     local s = f.slide
     sliding[f] = nil

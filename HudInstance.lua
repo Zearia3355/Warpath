@@ -974,6 +974,19 @@ end
 -- Pop-outs: Grudge in Party & Boss Split Toast
 ---------------------------------------------------------------------------
 
+-- While one is up it keeps clear of whatever opens, moves or grows near it
+-- (a roll window, a mug card): B.PlacePop, ten times a second.
+local function PopTick(self, el)
+    self.acc = (self.acc or 0) + el
+    if self.acc < 0.1 then return end
+    self.acc = 0
+    if self.anchor and self.anchor:IsShown() then ns.Boxes.PlacePop(self, self.anchor) end
+end
+local function PlacePop(p, anchor)
+    p.anchor = anchor
+    ns.Boxes.PlacePop(p, anchor)
+end
+
 local function EnsureGrudgePop()
     if grudgePop then return grudgePop end
     local f = CreateFrame("Frame", "WarpathPartyGrudge", UIParent, "BackdropTemplate")
@@ -997,6 +1010,7 @@ local function EnsureGrudgePop()
         if f.who then dismissedGrudges[f.who] = true end
         f:Hide()
     end)
+    f:SetScript("OnUpdate", PopTick)
     f:Hide()
     grudgePop = f
     return f
@@ -1014,6 +1028,7 @@ local function EnsureSplitPop()
     f.text:SetPoint("RIGHT", -10, 0)
     f.text:SetJustifyH("LEFT")
     f.text:SetWordWrap(true)
+    f:SetScript("OnUpdate", PopTick)
     f:Hide()
     splitPop = f
     return f
@@ -1045,10 +1060,7 @@ local function SyncSplitPop(p, anchor)
     p.text:SetWidth(math.max(80, w - 20))
     local th = (p.text.GetStringHeight and p.text:GetStringHeight()) or 12
     p:SetHeight(math.max(26, math.ceil(th) + 12))
-    local below = (grudgePop and grudgePop:IsShown()) and grudgePop or anchor
-    p:ClearAllPoints()
-    p:SetPoint("TOPLEFT", below, "BOTTOMLEFT", 0, -3)
-    p:SetPoint("TOPRIGHT", below, "BOTTOMRIGHT", 0, -3)
+    PlacePop(p, anchor)
 end
 
 local function UpdatePopouts(f, isRaid)
@@ -1061,9 +1073,7 @@ local function UpdatePopouts(f, isRaid)
         gp:SetWidth(w)
         gp.text:SetWidth(math.max(80, w - 34))
         gp.text:SetText((ns.DisplayName and ns.DisplayName(gname) or gname) .. (isRaid and " is in your raid · grudge" or " is in your party · grudge"))
-        gp:ClearAllPoints()
-        gp:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -3)
-        gp:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -3)
+        PlacePop(gp, f)
         gp:Show()
     elseif grudgePop then
         grudgePop:Hide()

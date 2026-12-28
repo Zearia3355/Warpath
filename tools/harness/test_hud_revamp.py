@@ -924,7 +924,7 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
             ns.HudInstance.Refresh()""")
         self.assertTrue(a.eval("WarpathPartyGrudge ~= nil and WarpathPartyGrudge:IsShown()"))
         self.assertIn("in your raid", a.eval("WarpathPartyGrudge.text:GetText()"))
-        # 5. Boss-kill split pop-up fires in raids (with pull #2) and stacks below grudge pop-out
+        # 5. Boss-kill split pop-up fires in raids (with pull #2); where it goes: test_grudge_line_and_boss_kill_line_stack
         a.fire("ENCOUNTER_START", 663, "Lucifron")
         a.advance(10)
         a.fire("ENCOUNTER_END", 663, "Lucifron", 1, 40, 0)
@@ -934,7 +934,6 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
         self.assertTrue(a.eval("WarpathBossSplit ~= nil and WarpathBossSplit:IsShown()"))
         self.assertIn("Lucifron down", a.eval("WarpathBossSplit.text:GetText()"))
         self.assertIn("pull #2", a.eval("WarpathBossSplit.text:GetText()"))
-        self.assertTrue(a.eval("select(2, WarpathBossSplit:GetPoint(1)) == WarpathPartyGrudge"), "split pop stacks below raid grudge pop")
         # 6. Spirit running outside after a raid death keeps WarpathRaidHUD active with spirit-run indicator
         a.run("__H.dead = true")
         a.fire("PLAYER_DEAD")
@@ -1130,6 +1129,113 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
         self.assertFalse(a.eval("WarpathRollsHUD:IsShown()"))
         self.assertFalse(a.eval("WarpathRollsHUD.dragging == true"), "not stuck as held")
         self.assertAlmostEqual(a.eval("ns.db.hudBoxes.WarpathRollsHUD.x"), 640, places=2)
+
+    # Joe, 2026-12-28: the boss kill line was drawn over Who Rolled What, which
+    # hung in the same place under the overlay.
+    def pop_layout(self, kind="party"):
+        a = self.held_rolls(kind)
+        a.run(f"""
+            HUD = {"WarpathDungeonHUD" if kind == "party" else "WarpathRaidHUD"}
+            UIParent.GetWidth = function() return 1600 end
+            UIParent.GetHeight = function() return 900 end
+            -- where a pop-out or card really is, from its anchor (screen units)
+            function __Rect(f)
+                local p, rel, rp, x, y = f:GetPoint(1)
+                local r, k = ns.Boxes.Rect(rel), ns.Boxes.K(f)
+                local l = r[1] + x * k
+                local t = (rp == "TOPLEFT" and r[2] or r[4]) + y * k
+                if p == "BOTTOMLEFT" then t = t + f:GetHeight() * k end
+                return {{ l, t, l + f:GetWidth() * k, t - f:GetHeight() * k }}
+            end
+            function __Live(f)
+                f.GetLeft = function() return __Rect(f)[1] / ns.Boxes.K(f) end
+                f.GetTop = function() return __Rect(f)[2] / ns.Boxes.K(f) end
+                f.GetRight = function() return __Rect(f)[3] / ns.Boxes.K(f) end
+                f.GetBottom = function() return __Rect(f)[4] / ns.Boxes.K(f) end
+            end
+            function __Over(f, o)
+                local a, b = __Rect(f), ns.Boxes.Rect(o)
+                return a[1] < b[3] - 0.01 and a[3] > b[1] + 0.01 and a[4] < b[2] - 0.01 and a[2] > b[4] + 0.01
+            end
+            function __OnScreen(f)
+                local r = __Rect(f)
+                return r[1] >= 0 and r[3] <= 1600 and r[4] >= 0 and r[2] <= 900
+            end
+            function __Tick(f) f:GetScript("OnUpdate")(f, 0.2) end
+        """)
+        return a
+
+    LONG = "Instructor Malicia the Unusually Long-Winded of Scholomance"
+
+    def test_boss_kill_line_never_covers_the_rolls_window(self):
+        # overlay's top edge and size, and the rolls window's
+        spots = {
+            "under it": ((60, 760, 200, 100), (60, 657, 170, 140)),
+            "under it, taller and wider": ((60, 760, 200, 100), (60, 657, 320, 300)),
+            "beside it": ((60, 760, 200, 100), (263, 760, 170, 140)),
+            "a gap under it": ((60, 760, 200, 100), (60, 640, 170, 140)),
+            "low on the screen": ((60, 250, 200, 100), (60, 147, 170, 140)),
+            "low, the other way up": ((60, 110, 200, 100), (60, 253, 170, 140)),
+        }
+        for kind in ("party", "raid"):
+            a = self.pop_layout(kind)
+            for where, (hud, rolls) in spots.items():
+                for scale in (0.7, 1, 2):
+                    for name in ("Rattlegore", self.LONG):
+                        with self.subTest(kind=kind, where=where, scale=scale, name=name):
+                            a.run(f"""HUD:SetScale({scale})
+                                __At(HUD, {",".join(map(str, hud))}) HUD.curW = {hud[2]} / ns.Boxes.K(HUD)
+                                __At(WarpathRollsHUD, {",".join(map(str, rolls))})
+                                ns.HudInstance.OnBossKill("{name}", 39, true)""")
+                            self.assertTrue(a.eval("WarpathBossSplit:IsShown()"))
+                            self.assertIn("new best!", a.eval("WarpathBossSplit.text:GetText()"))
+                            self.assertFalse(a.eval("__Over(WarpathBossSplit, WarpathRollsHUD)"))
+                            self.assertFalse(a.eval("__Over(WarpathBossSplit, HUD)"))
+                            self.assertTrue(a.eval("__OnScreen(WarpathBossSplit)"))
+
+    def test_boss_kill_line_stays_under_the_overlay_when_its_free(self):
+        a = self.pop_layout()
+        a.run("""__At(HUD, 60, 760, 200, 100) __At(WarpathRollsHUD, 263, 760, 170, 140)
+            HUD.curW = 200 / ns.Boxes.K(HUD)
+            ns.HudInstance.OnBossKill("Rattlegore", 39, true)""")
+        self.assertAlmostEqual(a.eval("__Rect(WarpathBossSplit)[1]"), 60, places=2)
+        self.assertAlmostEqual(a.eval("__Rect(WarpathBossSplit)[2]"), 657, places=2)
+        # a roll window opening there, or dragged there, pushes it on, and back
+        a.run("__At(WarpathRollsHUD, 60, 657, 170, 140) __Tick(WarpathBossSplit)")
+        self.assertAlmostEqual(a.eval("__Rect(WarpathBossSplit)[2]"), 514, places=2)
+        a.run("WarpathRollsHUD:Hide() __Tick(WarpathBossSplit)")
+        self.assertAlmostEqual(a.eval("__Rect(WarpathBossSplit)[2]"), 657, places=2)
+
+    def test_grudge_line_and_boss_kill_line_stack(self):
+        for kind, unit in (("party", "party1"), ("raid", "raid2")):
+            for rolls, top in (("263, 760", 657), ("60, 657", 514)):   # beside the overlay, and right under it
+                with self.subTest(kind=kind, rolls=rolls):
+                    a = self.pop_layout(kind)
+                    a.run(f"""__At(HUD, 60, 760, 200, 100) __At(WarpathRollsHUD, {rolls}, 170, 140)
+                        HUD.curW = 200 / ns.Boxes.K(HUD)
+                        local was = UnitExists
+                        UnitExists = function(u) return u == "{unit}" or was(u) end
+                        ns.FullName = function() return "Vex Thorn" end
+                        ns.Grudge.Get = function(n) return n == "Vex Thorn" and {{}} or nil end
+                        ns.HudInstance.Refresh()
+                        HUD.curW = 200 / ns.Boxes.K(HUD)
+                        WarpathPartyGrudge:SetWidth(HUD.curW) __Live(WarpathPartyGrudge) __Tick(WarpathPartyGrudge)
+                        ns.HudInstance.OnBossKill("Rattlegore", 39, true) __Live(WarpathBossSplit)
+                        for _ = 1, 3 do __Tick(WarpathPartyGrudge) __Tick(WarpathBossSplit) end""")
+                    self.assertTrue(a.eval("WarpathPartyGrudge:IsShown() and WarpathBossSplit:IsShown()"))
+                    self.assertAlmostEqual(a.eval("__Rect(WarpathPartyGrudge)[2]"), top, places=2)
+                    self.assertAlmostEqual(a.eval("__Rect(WarpathBossSplit)[2]"),
+                                           a.eval("__Rect(WarpathPartyGrudge)[4]") - 3, places=2)
+
+    def test_mug_card_opens_clear_of_the_rolls_window(self):
+        a = self.pop_layout()
+        a.run("""__At(HUD, 60, 760, 200, 100) __At(WarpathRollsHUD, 60, 657, 170, 140)
+            ns.Gesture.Offer({ name = "Bob Ross", why = "Rattlegore down" })""")
+        if not a.eval("WarpathMugOffer ~= nil and WarpathMugOffer:IsShown()"):
+            self.fail("no offer card to place")
+        self.assertFalse(a.eval("__Over(WarpathMugOffer, WarpathRollsHUD)"))
+        a.run("__At(WarpathRollsHUD, 500, 760, 170, 140) ns.Gesture.Redock()")
+        self.assertAlmostEqual(a.eval("__Rect(WarpathMugOffer)[2]"), 657, places=2)
 
 
 class MugRaiseAndCheersAnimations(unittest.TestCase):

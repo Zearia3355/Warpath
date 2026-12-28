@@ -249,13 +249,21 @@ local function Dock(f)
         end
     end
     local k = K(f)
+    -- Who Rolled What isn't in the column, but it can hang where the card would open
+    local drop, rolls = 3, _G.WarpathRollsHUD
+    local rr = lowB and Bx and rolls and rolls:IsShown() and Bx.BaseRect(rolls)
+    local left = rr and Edge(ref, ref:GetLeft())
+    if left then
+        local top = Bx.Below(left, lowB - 3, f:GetWidth() * k, f:GetHeight() * k, { rr })
+        drop, lowB = lowB - top, top + 3
+    end
     f:ClearAllPoints()
     if low == ref and not anchor and not strip then
         f:SetPoint("TOPLEFT", ref, "TOPLEFT", 0, 0)
     elseif lowB and lowB < f:GetHeight() * k + 6 then
         f:SetPoint("BOTTOMLEFT", ref, "TOPLEFT", 0, 3 / k)
     else
-        f:SetPoint("TOPLEFT", low, "BOTTOMLEFT", 0, -3 / k)
+        f:SetPoint("TOPLEFT", low, "BOTTOMLEFT", 0, -drop / k)
     end
 end
 
