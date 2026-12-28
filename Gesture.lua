@@ -772,6 +772,33 @@ function G.OfferMany(list, join)
     return true
 end
 
+-- Take off the card what Mine(c) says yes to (c: kind, detail, tier, who). The last
+-- one takes the card with it.
+function G.Withdraw(Mine)
+    if not G.OfferOpen() then return end
+    local cut = false
+    for i = #offer.rows, 1, -1 do
+        local r = offer.rows[i]
+        for j = #r.people, 1, -1 do
+            if not r.done and Mine({ kind = r.kind, detail = r.detail, tier = r.tier, who = r.people[j] }) then
+                table.remove(r.people, j)
+                cut = true
+            end
+        end
+        if #r.people == 0 then table.remove(offer.rows, i) end
+    end
+    if not cut then return end
+    if Left() == 0 then
+        offer.answered = true
+        Leave(offer)
+        return
+    end
+    local r = offer.rows[1]
+    offer.who, offer.why, offer.tier, offer.kind, offer.detail = r.people[1], r.why, r.tier, r.kind, r.detail
+    DrawOffer()
+    G.Redock()
+end
+
 -- One moment, or the tour's sample (its words are the tour's own)
 function G.Offer(who, why, tier, kind, detail, sample)
     if not sample then return G.OfferMany({ { who = who, line = why, tier = tier, kind = kind, detail = detail } }) end

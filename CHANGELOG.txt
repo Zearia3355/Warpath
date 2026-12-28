@@ -4,6 +4,13 @@ Warpath changelog
 3.10.6
 =====================================================================
 
+Mugs
+- One moment, one round. When you and a friend are both offered a mug
+  for the same thing, the first one raised takes the other's offer
+  away, and raising back answers it. Raise at the same time and you
+  both get a Cheers. It used to go around twice.
+- When a friend raises back for two of your mugs in a row, both count.
+
 Friends & Foes
 - The Grudges tab is now Friends & Foes. Two medallions at the top of
   the page switch between them, and it opens on your friends.

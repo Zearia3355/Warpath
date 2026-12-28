@@ -856,7 +856,7 @@ end
 -- The gate
 ---------------------------------------------------------------------------
 local session = { n = 0, last = -1e9, pair = {}, no = {}, muted = {}, fired = {}, lv = {}, gave = {}, backAt = {},
-    inManual = {}, inMoment = {}, manualSent = {}, mugAt = {}, drinkAt = {}, unsaid = {}, withYou = {} }
+    inManual = {}, inMoment = {}, manualSent = {}, mugAt = {}, drinkAt = {}, unsaid = {}, withYou = {}, round = {}, backs = {} }
 M.session = session
 
 local function InCombat()
@@ -1028,6 +1028,43 @@ function M.WaitTick()
     end
 end
 
+-- One moment, one round: one mug each way (Joe, Dec 28: "it seems weird that
+-- he can raise back again and I can cheers... again"). When you both have an
+-- offer about each other for the same thing, the first mug takes the other's
+-- offer away (Raise back is the answer), and if you had both raised, theirs is
+-- the Cheers. The same thing: the same moment, or, in SHARED, one event that
+-- each side may name its own way. A bigger moment of theirs keeps its offer.
+M.ROUND, M.ROUND_OWN = 600, 120   -- seconds a shared event / the same news on both sides is one round
+M.SHARED = { join = "meet", reunion = "meet", anniv = "meet", duel = "duel", record = "record", tonight = "tonight",
+    inn = "inn", fought = "fought", fell = "fell", ally = "ally", mugs50 = "mugs50",
+    run = "run", ["do:dgclear"] = "run", ["do:raidclear"] = "run", ["do:fast"] = "run", bg = "bg", ["do:bgfirst"] = "bg",
+    ["do:wipes3"] = "wipes3", ["rung:pruns"] = "pruns", ["rung:phours"] = "phours" }
+-- a favour one of you did: a second one is another favour
+M.ONE_WAY = { rez = true, avenged = true, guild = true, ["do:welcome"] = true, ["do:joined"] = true, [""] = true }
+local function RoundKey(name, kind, detail)   -- key, shared
+    if M.ONE_WAY[kind] then return nil end
+    local g, sub = M.SHARED[kind], Split(detail)
+    if g == "run" or g == "bg" then return Key(name) .. "|" .. g .. ":" .. Key(sub or ""), true end   -- another dungeon is another round
+    if g then return Key(name) .. "|" .. g, true end
+    if kind == "lvl" or kind == "mile" or kind == "class" then return Key(name) .. "|lvl:" .. (sub or ""), false end
+    if kind:match("^do:") then return Key(name) .. "|" .. kind .. ":" .. (sub or ""), false end   -- 61 min in the queue or 63
+    return Key(name) .. "|" .. kind .. ":" .. (detail or ""), false
+end
+local function Recent(at, secs) return at and GetTime() - at < secs or false end
+-- Their mug came: your offers for the same thing go, on the card and waiting.
+local function Withdraw(key, tier)
+    local function Mine(c) return (c.tier or 1) <= tier and RoundKey(c.who.name, c.kind, c.detail) == key end
+    for i = #waiting, 1, -1 do if Mine(waiting[i]) then table.remove(waiting, i) end end
+    for i = #store.wait, 1, -1 do
+        local e = store.wait[i]
+        if type(e) == "table" and Str(e.k) and Str(e.n) and (tonumber(e.r) or 1) <= tier and RoundKey(e.n, e.k, e.d) == key then
+            table.remove(store.wait, i)
+        end
+    end
+    local G = ns.Gesture
+    if G and G.Withdraw then G.Withdraw(Mine) end
+end
+
 -- Something worth a mug happened with who = { name, class }. detail: the
 -- moment's fields (M.Detail). Fired moments are counted even when the gate
 -- turns them away, so the stat keeper sees what really happens.
@@ -1048,6 +1085,9 @@ function M.Moment(kind, who, detail)
         if kind == "guild" then M.newGuild[Key(full)] = { name = full, class = cls } end   -- offered once their Warpath speaks
         return
     end
+    local rk, shared = RoundKey(full, kind, detail)
+    local r = shared and session.round[rk]
+    if r and Recent(r.got, M.ROUND) and (tier or 1) <= (r.tier or 1) then return end   -- they raised one for it already
     waiting[#waiting + 1] = { kind = kind, who = { name = full, class = cls }, detail = detail,
         tier = tier, line = line, why = why, at = GetTime() }
     if #waiting == 1 and C_Timer and C_Timer.After then C_Timer.After(M.PICK, Pick) end
@@ -1202,6 +1242,11 @@ function M.Send(who, kind, detail, back, tier)
     if not ok then return false end
     local outWho = { name = target, class = Str(who.class) or rCls }
     M.Log("gave", outWho, kind, detail, tier, back)
+    local rk = RoundKey(target, kind, detail)
+    if rk then
+        session.round[rk] = session.round[rk] or {}
+        session.round[rk].gave = GetTime()
+    end
     -- 3.10.2 (Joe 03:31Z Dec 20): a mug you raise waits BACK_WAIT for one back
     if not back then
         session.gave[Key(target)] = { at = GetTime(), tier = tier or 1 }
@@ -1314,6 +1359,28 @@ local function RecordGot(a)
     M.Count(a.kind, "got")
     M.Log("got", a.from, a.kind, a.detail, a.tier, a.back)
     M.Record(a.from, a.kind, "got")
+end
+
+-- A mug of theirs, a the arrival. True: counted, and nothing to show.
+local function OneRound(a, name)
+    local key, shared = RoundKey(name, a.kind, a.detail)
+    if not key then return false end
+    local r = session.round[key] or {}
+    session.round[key] = r
+    local tier = a.tier or 1
+    if shared and Recent(r.got, M.ROUND) and tier <= (r.tier or 1) then   -- a second for it (their Warpath is older)
+        RecordGot(a)
+        if ns.Gesture and ns.Gesture.CounterRefresh then pcall(ns.Gesture.CounterRefresh) end
+        return true
+    end
+    r.got, r.tier = GetTime(), tier
+    Withdraw(key, tier)
+    if not a.back and Recent(r.gave, shared and M.ROUND or M.ROUND_OWN) then   -- you both raised: theirs answers yours
+        a.back = true
+        local k = Key(name)
+        session.backAt[k], session.gave[k] = GetTime(), nil
+    end
+    return false
 end
 
 -- A mug too old to show, past the cap or waiting at logout isn't shown, but
@@ -1546,7 +1613,11 @@ function M.OnMessage(text, sender, channel, replayed)
         local sk = Key(full)
         drinkDue[sk] = nil
         if a.back then
-            if not M.BackOnce(full) then return end   -- its emote already showed it
+            local now, shown = GetTime(), session.drinkAt[sk]
+            if shown and now - shown < M.BACK_DUP then session.drinkAt[sk] = nil return end   -- its emote already showed it
+            local bk = sk .. "|" .. a.kind .. "|" .. a.detail   -- one for each mug you raised, not one for all of them
+            if session.backs[bk] and now - session.backs[bk] < M.BACK_DUP then return end
+            session.backs[bk], session.backAt[sk], session.gave[sk] = now, now, nil
         else
             local now = GetTime()
             session.mugAt[sk] = now
@@ -1567,6 +1638,7 @@ function M.OnMessage(text, sender, channel, replayed)
                 session.inMoment[mk] = now
             end
         end
+        if OneRound(a, full) then return end
         if InCombat() then EnqueueArrive(a) return end
         Land(a)
     elseif op == "n" then
@@ -3459,7 +3531,7 @@ end)
 
 function M.Reset()
     session = { n = 0, last = -1e9, pair = {}, no = {}, muted = {}, fired = {}, lv = {}, gave = {}, backAt = {},
-        inManual = {}, inMoment = {}, manualSent = {}, mugAt = {}, drinkAt = {}, unsaid = {}, withYou = {} }
+        inManual = {}, inMoment = {}, manualSent = {}, mugAt = {}, drinkAt = {}, unsaid = {}, withYou = {}, round = {}, backs = {} }
     M.session = session
     waiting, groupT, metToday, hks, heard = {}, {}, {}, {}, {}
     arriveQ, flushToken, scanDue = {}, flushToken + 1, nil

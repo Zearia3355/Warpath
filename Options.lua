@@ -331,6 +331,7 @@ local NEW_IN = {
     "Keep it small leaves a mug counter. Click it to raise a mug.",
     "With nothing on screen, a mug brings the counter, then it goes.",
     "PvE realms: the war table counts quests and creatures.",
+    "One round of mugs a moment: no raising back twice.",
   } },
 }
 

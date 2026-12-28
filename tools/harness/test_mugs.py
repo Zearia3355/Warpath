@@ -2293,5 +2293,242 @@ class Waiting(unittest.TestCase):
         self.assertIn("Welcome to the guild", offer_line(a) or "")
 
 
+class OneRound(unittest.TestCase):
+    """3.10.6 (Joe, Dec 28: "it seems weird that he can raise back again and I
+    can cheers... again"): a moment you both share is one mug each way."""
+
+    def setUp(self):
+        self.g, self.a, self.b = two()
+
+    def both(self, kind="join", detail="", kind_b=None):
+        moment(self.a, kind, detail=detail)
+        moment(self.b, kind_b or kind, name=ANN, cls="WARRIOR", detail=detail)
+        self.g.step(1)
+        self.assertTrue(shown(self.a, "WarpathMugOffer") and shown(self.b, "WarpathMugOffer"))
+
+    def open(self, w):
+        return bool(w.eval("ns.Gesture.OfferOpen() ~= nil"))
+
+    def got(self, w):
+        return w.eval("(function() local t = 0 for _, p in pairs(ns.db.mugs.pairs) do t = t + (p.r or 0) end return t end)()")
+
+    def arrival(self, w):
+        """Let what flew in land: is it a Cheers, or does it offer Raise back?"""
+        for _ in range(4):
+            drive(w, "WarpathMugFly", 1)
+        if not shown(w, "WarpathMugArrive"):
+            return None
+        return "cheers" if w.eval("WarpathMugArrive.isBack or false") else "raise back"
+
+    def test_a_raise_answers_the_others_offer(self):
+        g, a, b = self.g, self.a, self.b
+        self.both()
+        click(a, "WarpathMugOffer.raise")
+        g.step(2)
+        self.assertFalse(self.open(b), "their mug is here: yours is the answer to it")
+        self.assertEqual(self.arrival(b), "raise back")
+        click(b, "WarpathMugArrive.back")
+        g.step(2)
+        self.assertEqual(self.arrival(a), "cheers")
+        self.assertEqual((self.got(a), self.got(b)), (1, 1))
+
+    def test_both_pressing_raise_is_a_cheers_for_both(self):
+        g, a, b = self.g, self.a, self.b
+        self.both()
+        click(a, "WarpathMugOffer.raise")
+        click(b, "WarpathMugOffer.raise")
+        g.step(2)
+        self.assertEqual((self.arrival(a), self.arrival(b)), ("cheers", "cheers"))
+        self.assertEqual((self.got(a), self.got(b)), (1, 1))
+
+    def test_two_words_for_one_meeting(self):
+        g, a, b = self.g, self.a, self.b
+        self.both("join", kind_b="reunion")
+        click(a, "WarpathMugOffer.raise")
+        g.step(2)
+        self.assertFalse(self.open(b))
+
+    def test_an_offer_that_comes_after_the_mug_is_not_made(self):
+        g, a, b = self.g, self.a, self.b
+        moment(a, "run", detail="Gnomeregan~no deaths")
+        a.advance(1)
+        click(a, "WarpathMugOffer.raise")
+        g.step(2)
+        moment(b, "run", name=ANN, cls="WARRIOR", detail="Gnomeregan")   # b's run closes later
+        b.advance(2)
+        self.assertFalse(self.open(b))
+        b.advance(200)
+        moment(b, "run", name=ANN, cls="WARRIOR", detail="Uldaman")
+        b.advance(2)
+        self.assertTrue(self.open(b), "another dungeon is another round")
+
+    def test_an_offer_waiting_out_a_fight_goes_too(self):
+        g, a, b = self.g, self.a, self.b
+        b.run("__H.combat = true")
+        moment(b, "run", name=ANN, cls="WARRIOR", detail="Gnomeregan")
+        moment(a, "run", detail="Gnomeregan")
+        g.step(1)
+        self.assertEqual(b.eval("#ns.db.mugs.wait"), 1)
+        click(a, "WarpathMugOffer.raise")
+        g.step(2)
+        self.assertEqual(b.eval("#ns.db.mugs.wait"), 0)
+
+    def test_in_a_group_only_the_one_who_raised_leaves_the_card(self):
+        g, a, b = self.g, self.a, self.b
+        b.run(f"ns.Mugs.Heard({lua_str(CID)}) ns.Mugs.Heard('Dora Finch')")
+        group(b, "party2", CID, "MAGE")
+        group(b, "party3", "Dora Finch", "PRIEST")
+        for n, c in ((ANN, "WARRIOR"), (CID, "MAGE"), ("Dora Finch", "PRIEST")):
+            moment(b, "run", name=n, cls=c, detail="Gnomeregan")
+        moment(a, "run", detail="Gnomeregan")
+        g.step(1)
+        self.assertEqual(b.eval("WarpathMugOffer.raise:GetText()"), "Raise to all 3")
+        click(a, "WarpathMugOffer.raise")
+        g.step(2)
+        self.assertEqual(b.eval("WarpathMugOffer.raise:GetText()"), "Raise to both")
+        self.assertNotIn("Ann", offer_line(b))
+
+    def test_an_older_friend_who_raises_after_the_cheers(self):
+        """3.10.5 keeps its own offer: their second mug counts, and asks nothing."""
+        g, a, b = self.g, self.a, self.b
+        self.both()
+        click(a, "WarpathMugOffer.raise")
+        g.step(2)
+        self.arrival(b)
+        click(b, "WarpathMugArrive.back")
+        g.step(2)
+        self.assertEqual(self.arrival(a), "cheers")
+        a.run("WarpathMugArrive:Hide() WarpathMugArrive.state = 'idle'")
+        a.advance(20)
+        a.run(f"ns.Mugs.OnMessage('M|r|1|0|join||DRUID', {lua_str(ROW)}, 'WHISPER')")
+        self.assertIsNone(self.arrival(a))
+        self.assertEqual(self.got(a), 2)
+
+    def test_other_and_bigger_news_keeps_its_offer(self):
+        g, a, b = self.g, self.a, self.b
+        moment(a, "run", detail="Hyjal Summit")                       # Rowena cleared it before
+        moment(b, "do:raidclear", name=ANN, cls="WARRIOR", detail="Hyjal Summit")
+        moment(b, "do:legend", name=ANN, cls="WARRIOR")
+        g.step(1)
+        click(a, "WarpathMugOffer.raise")
+        g.step(2)
+        self.assertTrue(self.open(b), "one mug for the run doesn't answer Ann's first clear")
+        self.assertEqual(b.eval("#WarpathMugOffer.rows"), 2)
+        click(b, "WarpathMugOffer.raise")
+        g.step(2)
+        self.assertEqual(self.got(a), 2)
+        self.assertEqual(self.arrival(a), "cheers", "and it doesn't bounce")
+
+    def test_a_favour_each_is_two_rounds(self):
+        g, a, b = self.g, self.a, self.b
+        moment(a, "rez")
+        a.advance(1)
+        click(a, "WarpathMugOffer.raise")
+        g.step(2)
+        moment(b, "rez", name=ANN, cls="WARRIOR")
+        b.advance(2)
+        self.assertTrue(self.open(b))
+
+    def test_two_answers_in_a_row_both_count(self):
+        """Raise all sent two; both raised back within the 30 s that keep an emote from doubling."""
+        g, a, b = self.g, self.a, self.b
+        for kind in ("do:legend", "do:roll99"):
+            a.run(f"ns.Mugs.OnMessage('M|r|1|1|{kind}||DRUID', {lua_str(ROW)}, 'WHISPER')")
+            a.advance(2)
+        self.assertEqual(self.got(a), 2)
+        a.run(f"ns.Mugs.OnMessage('M|r|1|1|do:legend||DRUID', {lua_str(ROW)}, 'WHISPER')")
+        self.assertEqual(self.got(a), 2, "the same answer twice is one")
+
+
+# Every moment there is, as each side would be offered it: (kind, detail) for you and for them.
+EVERY_MOMENT = r"""(function()
+    local M, out = ns.Mugs, {}
+    local function Add(k, d, k2, d2) out[#out + 1] = k .. "|" .. (d or "") .. "|" .. (k2 or k) .. "|" .. (d2 or d or "") end
+    for k in pairs(M.MOMENTS) do
+        if not M.ONE_WAY[k] and k ~= "deed" and k ~= "first" and k ~= "class" and k ~= "toast" then
+            Add(k, k == "lvl" and "23" or k == "mile" and "60" or "Uldaman~3")
+        end
+    end
+    Add("class", "10") Add("class", "20", "lvl", "20") Add("mile", "10", "class", "10")
+    for k in pairs(M.FIRSTS) do Add("first", k .. "~Uldaman~150") end
+    for k in pairs(M.DEEDS) do if not M.ONE_WAY["do:" .. k] then Add("do:" .. k, "Uldaman~5") end end
+    for k, L in pairs(M.LADDERS) do Add("rung:" .. k, tostring(L[1])) end
+    -- one event, each side with its own words
+    Add("join", "", "reunion", "3 weeks") Add("join", "", "anniv", "A month~a month") Add("reunion", "3 weeks", "reunion", "two weeks")
+    Add("run", "Uldaman", "run", "Uldaman~no deaths") Add("run", "Uldaman", "do:dgclear", "Uldaman")
+    Add("do:fast", "Uldaman", "run", "Uldaman") Add("bg", "Arathi Basin", "do:bgfirst", "Arathi Basin")
+    Add("do:queue", "~61", "do:queue", "~63") Add("do:wipes3", "~3", "do:wipes3", "~4")
+    table.sort(out)
+    return table.concat(out, "\n")
+end)()"""
+
+
+class EveryMoment(OneRound):
+    """Joe, Dec 28: "There's probably a TON of moments like that. Audit it."
+    Whatever two people can be offered about each other, a round of it is one
+    mug each way, and it ends."""
+
+    def fresh(self):
+        for w in (self.a, self.b):
+            w.run("""for _, k in ipairs({ 'round', 'backs', 'backAt', 'gave', 'drinkAt', 'mugAt', 'inMoment', 'pair', 'no', 'muted' }) do
+                    local t = ns.Mugs.session[k] for x in pairs(t) do t[x] = nil end end
+                ns.Mugs.session.last, ns.Mugs.session.n = -1e9, 0 for _, p in pairs(ns.db.mugs.pairs) do p.g, p.r = 0, 0 end
+                for i = #ns.db.mugs.wait, 1, -1 do ns.db.mugs.wait[i] = nil end
+                for _, f in ipairs({ WarpathMugOffer or false, WarpathMugArrive or false, WarpathMugFly or false }) do
+                    if f then f:Hide() f.phase, f.state, f.answered = nil, 'idle', nil end end
+                local q = ns.Gesture.arriveQueue for i = #q, 1, -1 do q[i] = nil end""")
+
+    def every(self, flow):
+        bad = []
+        for w in (self.a, self.b):
+            w.run("ns.cfg.mugFell = true")
+        for line in self.a.eval(EVERY_MOMENT).split("\n"):
+            k, d, k2, d2 = line.split("|")
+            self.fresh()
+            n = (self.got(self.a), self.got(self.b))
+            moment(self.a, k, detail=d)
+            moment(self.b, k2, name=ANN, cls="WARRIOR", detail=d2)
+            self.g.step(1)
+            if not (self.open(self.a) and self.open(self.b)):
+                bad.append((line, "not offered to both"))
+                continue
+            why = flow()
+            mugs = (self.got(self.a) - n[0], self.got(self.b) - n[1])
+            if why or mugs != (1, 1):
+                bad.append((line, why, mugs))
+        self.assertEqual(bad, [])
+
+    def test_one_raises_and_the_other_answers(self):
+        g, a, b = self.g, self.a, self.b
+
+        def flow():
+            # the bigger of the two goes first: a smaller mug doesn't take a bigger moment's offer
+            x, y = (a, b) if a.eval("WarpathMugOffer.tier") >= b.eval("WarpathMugOffer.tier") else (b, a)
+            click(x, "WarpathMugOffer.raise")
+            g.step(1)
+            if self.open(y):
+                return "their offer still stands"
+            if self.arrival(y) != "raise back":
+                return "no way to answer"
+            click(y, "WarpathMugArrive.back")
+            g.step(1)
+            if self.arrival(x) != "cheers":
+                return "the answer asks for an answer"
+        self.every(flow)
+
+    def test_both_raise_at_once(self):
+        def flow():
+            click(self.a, "WarpathMugOffer.raise")
+            click(self.b, "WarpathMugOffer.raise")
+            self.g.step(1)
+            got = (self.arrival(self.a), self.arrival(self.b))
+            return None if got == ("cheers", "cheers") else got
+        self.every(flow)
+
+
+for _n in [n for n in dir(OneRound) if n.startswith("test_")]:
+    setattr(EveryMoment, _n, None)   # only the helpers are shared
+
+
 if __name__ == "__main__":
     unittest.main()
