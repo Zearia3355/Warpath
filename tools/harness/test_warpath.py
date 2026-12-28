@@ -12245,6 +12245,25 @@ class HudAlerts(unittest.TestCase):
         s = wow.eval("ns.recentSight[#ns.recentSight]")
         self.assertEqual((s["full"], s["class"], s["lv"]), ("Wreckless-Dawnmere", "ROGUE", 58))
 
+    def test_a_row_starts_with_the_level_when_the_game_gives_it(self):
+        # Joe, 2026-12-27: "It would be nice if this included his level"
+        import re
+        def plain(t):
+            return re.sub(r"\|c[0-9a-f]{8}|\|r", "", t)
+        wow = self.boot()
+        a = self.plate(wow, "Foe1", lv=23)
+        self.plate(wow, "Foe2", lv=-1)     # far above you
+        c = self.plate(wow, "Foe3", lv=0)  # not read yet
+        self.assertEqual([plain(t) for t in self.rows(wow)[:3]], ["23 Foe1 Dawnmere", "?? Foe2 Dawnmere", "Foe3 Dawnmere"])
+        wow.run(f'__U["{c}"].lv = 31')     # read late: the tick redraws, though nobody came or went
+        self.tick(wow)
+        self.assertEqual(plain(self.rows(wow)[2]), "31 Foe3 Dawnmere")
+        wow.run(f'__U["{a}"].lv = 0')      # hidden mid-fight, then out of view: the last level read stands
+        self.tick(wow)
+        self.assertEqual(plain(self.rows(wow)[0]), "23 Foe1 Dawnmere")
+        self.gone(wow, a)
+        self.assertEqual(plain(self.rows(wow)[2]), "23 Foe1 Dawnmere")
+
     def test_a_name_goes_the_moment_its_plate_does(self):
         wow = self.boot()
         a = self.plate(wow, "Foe1")
