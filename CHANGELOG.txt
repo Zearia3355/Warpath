@@ -119,6 +119,8 @@ On screen
 Fixes
 - The line for a boss you just killed, and a mug card, no longer open on
   top of Who Rolled What when it sits under the dungeon overlay.
+- Who Rolled What stays where you drop it. Let go near a mug card, it
+  jumped away or moved along with the card.
 - A creature killing you beside a friendly player whose name the game
   hides mid-fight no longer counts as a PvP death.
 - Warpath's quiet record of your time at each level, kept for a later

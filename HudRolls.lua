@@ -1266,7 +1266,7 @@ local function CreateFrameUI()
     end)
 
     if ns.Boxes then
-        ns.Boxes.Register(f, { keepWheel = true })
+        ns.Boxes.Register(f, { keepWheel = true, own = true })
         if ns.Boxes.AttachResizeGrip then
             f.resizeGrip = ns.Boxes.AttachResizeGrip(f, {
                 alwaysShow = true,
@@ -1280,7 +1280,9 @@ local function CreateFrameUI()
 end
 
 function HR.Render()
-    if not frame then return end
+    -- Drawing the list hides its rows for a moment, and one of them may be what
+    -- you're dragging the window by. Letting go draws it again.
+    if not frame or frame.dragging then return end
     local fullW = (frame:GetWidth() or DEF_W) - 12
     local viewH = math.max(30, (frame:GetHeight() or DEF_H) - HEAD_H - 11)
     local kind = InstanceKind()
@@ -1455,7 +1457,7 @@ function HR.Relayout()
     local sw, sh
     if ns.Boxes and ns.Boxes.Dims then sw, sh = ns.Boxes.Dims(f) end
     -- The instance overlay calls this every second: while you drag or resize the
-    -- window, its place and size are yours and only the list inside is updated.
+    -- window, its place and size are yours.
     local held = f.dragging or f.sizing
     local placed = not held and ns.Boxes and ns.Boxes.Place and ns.Boxes.Place(f)
     if held then

@@ -580,6 +580,11 @@ function B.Place(f)
             return false
         end
     end
+    -- A box of its own saved on a mug card or the like (before 3.10.6) would
+    -- move with it: it goes by the place it was dropped at.
+    if n and reg[n] and reg[n].own and s.to and not PRIMARY[s.to] and s.x and s.y then
+        s.to, s.side, s.dx, s.dy = nil, nil, nil, nil
+    end
     local t = s.to and _G[s.to]
     -- Don't anchor to a hidden primary HUD from another context (e.g. Dungeon HUD while outdoors).
     if t and s.to and PRIMARY[s.to] and t.IsShown and not t:IsShown() then t = nil end
@@ -641,15 +646,17 @@ end
 B.Rect = Rect
 
 -- Everything a dropped box could snap to: the war table and the other shown
--- boxes, but none hanging from it (they move with it).
+-- boxes, but none hanging from it (they move with it). A box of its own snaps
+-- to the overlays only: the others come, go and move, and would take it along.
 local function Candidates(f)
     local out = {}
     local active = B.ActiveHUD()
     if active and active ~= f and Name(active) then out[Name(active)] = Rect(active) end
     if S.hud and S.hud:IsShown() then out.WarpathHUD = Rect(S.hud) end
+    local own = reg[Name(f)] and reg[Name(f)].own
     for _, n in ipairs(order) do
         local o = reg[n].f
-        if o ~= f and o:IsShown() and not HangsFrom(o, f) then out[n] = Rect(o) end
+        if o ~= f and o:IsShown() and not (own and not PRIMARY[n]) and not HangsFrom(o, f) then out[n] = Rect(o) end
     end
     return out
 end
@@ -676,7 +683,8 @@ function B.Drop(f)
     local to, side, dx, dy = B.FindSnap(me, Candidates(f))
     local spot
     local solo = reg[n] and reg[n].solo
-    if to and dx == 0 and not solo and side == "below"
+    local own = reg[n] and reg[n].own
+    if to and dx == 0 and not solo and not own and side == "below"
         and (to == "WarpathHUD" or (reg[to] and B.Joined(reg[to].f))) then
         spot = nil   -- under the table or the column's last box: joined again
     elseif to and dx == 0 and solo and side == "above" and to == "WarpathHUD" then
@@ -815,12 +823,14 @@ B.Enter, B.Leave = Enter, Leave
 
 -- opts.secure: holds still in a fight. opts.solo: never rejoins the column
 -- by a drop (the mug counter sits on top of the table, not in the column).
+-- opts.own: not part of the column. It snaps to the overlays only and stays
+-- where it's dropped, under one too (Who Rolled What).
 -- opts.keepWheel: frame owns its own OnMouseWheel (scrolling) and forwards Ctrl+wheel to B.Wheel.
 function B.Register(f, opts)
     local n = Name(f)
     if not n or reg[n] then return end
     opts = opts or {}
-    reg[n] = { f = f, secure = opts.secure, solo = opts.solo, keepWheel = opts.keepWheel }
+    reg[n] = { f = f, secure = opts.secure, solo = opts.solo, own = opts.own, keepWheel = opts.keepWheel }
     order[#order + 1] = n
     f:SetMovable(true)
     f:SetClampedToScreen(true)
