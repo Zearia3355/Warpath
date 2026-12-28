@@ -608,7 +608,7 @@ class Reputation(RepCase):
         self.w.fire("QUEST_TURNED_IN", 78, 0, 0)
         self.w.advance(5)
         self.set(76, 3090)
-        self.assertIsNone(self.quest(78))
+        self.assertEqual(self.quest(78), (1, []))
         # one that lowers a standing
         self.w.fire("QUEST_TURNED_IN", 79, 0, 0)
         self.set(87, -6600)
@@ -621,7 +621,7 @@ class Reputation(RepCase):
         self.w.advance(0.5)
         self.w.fire("QUEST_TURNED_IN", 2, 0, 0)
         self.set(76, 3200, wait=5)
-        self.assertEqual((self.quest(1), self.quest(2)), (None, None))
+        self.assertEqual((self.quest(1), self.quest(2)), ((1, []), (1, [])))
         self.assertEqual(self.moved(), {76: (200, 0)}, "the gain itself is kept")
 
     def test_nothing_is_read_during_a_loading_screen(self):
@@ -662,7 +662,8 @@ class Reputation(RepCase):
                 w.fire("QUEST_TURNED_IN", 5, 0, 0)
                 w.fire("UPDATE_FACTION")
                 w.advance(5)
-                self.assertTrue(w.eval("next(ns.db.life.rep) == nil and next(ns.db.life.repq) == nil"))
+                self.assertTrue(w.eval("next(ns.db.life.rep) == nil and ns.db.life.rows[1].rep == nil"))
+                self.assertEqual(self.quest(5, w), (1, []))
 
     def test_secret_values_are_refused(self):
         w = self.w
@@ -736,6 +737,208 @@ class Reputation(RepCase):
             self.set(76, 3010 + 10 * i, wait=5)
         self.assertEqual(self.w.eval(count + "(ns.db.life.repq)"), 3)
         self.assertEqual((self.quest(11)[0], self.quest(12), self.quest(14)[0]), (2, None, 1))
+
+
+class QuestRewards(RepCase):
+    """What a quest gave, all hand-ins together (3.10.6)."""
+    LINES = """
+        LOOT_ITEM_PUSHED_SELF = "You receive item: %s." LOOT_ITEM_PUSHED_SELF_MULTIPLE = "You receive item: %sx%d."
+        function LINK(id) return "|cnIQ1:|Hitem:" .. id .. "::::::::20:::::::::|h[Thing (" .. id .. ")]|h|r" end
+    """
+
+    def setUp(self):
+        self.w = self.start(self.API + self.LINES)
+
+    def got(self, id, n=None):
+        self.w.run(f"__H.Fire('CHAT_MSG_LOOT', {'LOOT_ITEM_PUSHED_SELF_MULTIPLE' if n else 'LOOT_ITEM_PUSHED_SELF'}:format(LINK({id}){f', {n}' if n else ''}))")
+
+    def all(self, id, w=None):
+        q = (w or self.w).eval(f"ns.Life.RepQuest({id})")
+        return q and (q.n, q.coin, q.xp, [(x.id, x.n) for x in q["items"].values()])
+
+    def test_hand_ins_add_up(self):
+        for _ in range(3):
+            self.w.fire("QUEST_TURNED_IN", 3785, 550, 1200)
+            self.got(11018, 5)
+            self.w.advance(10)
+        self.got(11018, 20)                     # bought later, no hand-in near
+        self.w.advance(10)
+        self.assertEqual(self.all(3785), (3, 3600, 1650, [(11018, 15)]))
+        self.assertGreater(self.w.eval("ns.Life.RepQuest(3785).last"), 0)
+
+    def test_an_item_just_before_the_hand_in_and_loot_beside_it(self):
+        self.got(7, None)
+        self.w.advance(1)
+        self.w.fire("QUEST_TURNED_IN", 9, 0, 0)
+        self.w.run("__H.Fire('CHAT_MSG_LOOT', ('You receive loot: %s.'):format(LINK(8)))")
+        self.w.advance(5)
+        self.assertEqual(self.all(9), (1, 0, 0, [(7, 1)]))
+
+    def test_items_near_two_hand_ins_belong_to_neither(self):
+        self.w.fire("QUEST_TURNED_IN", 1, 10, 10)
+        self.w.advance(1)
+        self.got(7)
+        self.w.advance(1)
+        self.w.fire("QUEST_TURNED_IN", 2, 20, 20)
+        self.w.advance(5)
+        self.assertEqual((self.all(1), self.all(2)), ((1, 10, 10, []), (1, 20, 20, [])))
+
+    def test_hidden_or_missing_figures_count_as_nothing(self):
+        self.w.run("SECRET = 77 issecretvalue = function(v) return v == SECRET end")
+        self.w.fire("QUEST_TURNED_IN", 1, 77, 77)
+        self.w.fire("QUEST_TURNED_IN", 2)
+        self.w.fire("QUEST_TURNED_IN", None, 5, 5)
+        self.w.fire("CHAT_MSG_LOOT", None)
+        self.w.fire("CHAT_MSG_LOOT", 77)
+        self.w.advance(5)
+        self.assertEqual((self.all(1), self.all(2)), ((1, 0, 0, []), (1, 0, 0, [])))
+
+    def test_no_experience_at_the_top_level(self):
+        self.w = self.start(self.API + self.LINES, level=60)
+        self.w.fire("QUEST_TURNED_IN", 3785, 550, 1200)
+        self.assertEqual(self.all(3785), (1, 1200, 0, []))
+
+    def test_an_entry_from_test41_goes_on(self):
+        self.w.run("ns.db.life.repq[5510] = '4|ep.6y 24.-1p'")
+        self.assertEqual((self.quest(5510), self.all(5510)), ((4, [(529, 250), (76, -61)]), (4, 0, 0, [])))
+        self.w.fire("QUEST_TURNED_IN", 5510, 100, 50)
+        self.got(12844)
+        self.w.advance(5)
+        self.assertEqual((self.quest(5510), self.all(5510)), ((5, [(529, 250), (76, -61)]), (5, 50, 100, [(12844, 1)])))
+        w = self.start(saved=save_char(self.w, "quest"))
+        self.assertEqual((self.quest(5510, w), self.all(5510, w)), ((5, [(529, 250), (76, -61)]), (5, 50, 100, [(12844, 1)])))
+
+    def test_the_least_repeated_goes_first_then_the_oldest(self):
+        self.w.run("ns.Life.REP_QUESTS = 3")
+        for id in (50, 50, 40, 30, 20):
+            self.w.fire("QUEST_TURNED_IN", id, 0, 0)
+            self.w.advance(120)
+        self.assertEqual([bool(self.all(i)) for i in (50, 40, 30, 20)], [True, False, True, True])
+        for i in range(12):
+            self.w.fire("QUEST_TURNED_IN", 50, 0, 0)
+            self.got(100 + i)
+            self.w.advance(5)
+        self.assertEqual(len(self.all(50)[3]), 8)
+
+
+class FirstMount(unittest.TestCase):
+    GOLD = 10000
+
+    def start(self, level=39, saved=None, money=100, mount=False):
+        w = harness.Wow(saved=saved, player={"level": level, "guild": "Blood Oath"})
+        w.lua.execute(STUBS, w.H)
+        w.run(f"__H.mounted = {str(mount).lower()} IsMounted = function() return __H.mounted end MONEY = {money} * 10000 GetMoney = function() return MONEY end")
+        w.login()
+        w.run("ns.db.yards = ns.db.yards or 0")
+        return w
+
+    def pay(self, w, gold, at=None):
+        if at:
+            w.fire(at + "_SHOW")
+        w.run(f"MONEY = MONEY - {gold} * 10000")
+        w.fire("PLAYER_MONEY")
+        if at:
+            w.fire(at + "_CLOSED")
+        w.advance(5)
+
+    def ride(self, w, yards=60):
+        w.run("__H.mounted = true")
+        w.advance(1)
+        w.run(f"ns.db.yards = ns.db.yards + {yards}")
+        w.advance(2)
+
+    def first(self, w):
+        r = w.eval("ns.Life.FirstRide()")
+        return r and (r.lv, r.money, r.before, list(r.paid.values()) if r.paid else None)
+
+    def test_the_lesson_and_the_mount(self):
+        w = self.start(level=40)
+        w.run("ns.db.life.odd.mount1 = nil")
+        self.pay(w, 2, "TRAINER")                   # a spell
+        self.pay(w, 20, "TRAINER")
+        self.pay(w, 60, "MERCHANT")
+        self.assertIsNone(self.first(w))
+        self.ride(w)
+        self.assertEqual(self.first(w), (40, 18 * self.GOLD, 98 * self.GOLD, [60 * self.GOLD, 20 * self.GOLD]))
+        before = w.eval("ns.db.life.mount")
+        self.pay(w, 10, "MERCHANT")
+        w.run("__H.mounted = false")
+        w.advance(2)
+        self.ride(w)
+        self.assertEqual(w.eval("ns.db.life.mount"), before)
+        again = self.start(level=40, saved=save_char(w, "mount"), money=8)
+        self.assertEqual(self.first(again), self.first(w))
+
+    def test_a_gift_has_no_price(self):
+        w = self.start()
+        self.pay(w, 1, "MERCHANT")                  # repairs
+        self.pay(w, 30)                             # gold mailed to a friend: no shop open
+        self.ride(w)
+        self.assertEqual(self.first(w), (39, 69 * self.GOLD, None, None))
+        self.assertIsNone(w.eval("ns.db.life.mount"))
+
+    def test_a_purchase_long_before_is_not_the_mount(self):
+        w = self.start()
+        self.pay(w, 30, "MERCHANT")
+        w.advance(601)
+        self.ride(w)
+        self.assertIsNone(self.first(w)[3])
+
+    def test_hidden_money_is_no_purchase(self):
+        w = self.start()
+        w.run("REAL = MONEY SECRET = 77 issecretvalue = function(v) return v == SECRET end")
+        w.fire("MERCHANT_SHOW")
+        w.run("MONEY = 77")
+        w.fire("PLAYER_MONEY")
+        w.run("MONEY = REAL - 300000")
+        w.fire("PLAYER_MONEY")
+        self.ride(w)
+        self.assertIsNone(self.first(w)[3])
+
+    def test_a_flight_is_not_a_ride(self):
+        w = self.start()
+        w.run("__H.mounted, __H.taxi = true, true")
+        w.advance(3)
+        w.run("ns.db.yards = ns.db.yards + 400")
+        w.advance(20)
+        w.run("__H.mounted, __H.taxi = false, false")
+        w.advance(2)
+        self.assertIsNone(self.first(w))
+        self.assertIsNone(w.eval("ns.db.life.odd.mount1"))
+        self.ride(w, 30)
+        self.assertIsNone(self.first(w), "a few steps are not yet a ride")
+        self.ride(w, 30)
+        self.assertEqual(self.first(w)[0], 39)
+
+    def test_a_flight_taken_for_a_first_ride_is_put_right(self):
+        w = self.start(level=37)
+        w.run("ns.db.life.moments = { 'ava3|ride1|13d|y,5icj,7v9' } ns.db.life.odd.mount1 = 'ava3' ns.db.life.odd.ride = nil ns.Rebind()")
+        w.advance(2)
+        self.assertIsNone(self.first(w))
+        self.assertEqual((w.eval("ns.db.life.moments[1]"), w.eval("ns.db.life.odd.mountWas")), ("ava3|ride1|13d|y,5icj,7v9", "ava3"))
+        self.ride(w)
+        self.assertEqual(self.first(w)[0], 37)
+        w.run("ns.Rebind()")
+        self.assertEqual(self.first(w)[0], 37, "a real one stays")
+
+    def test_already_riding_records_nothing(self):
+        w = self.start(level=60)
+        self.pay(w, 30, "MERCHANT")
+        self.ride(w)
+        self.assertEqual((self.first(w), w.eval("ns.db.life.mount"), w.eval("ns.db.life.odd.mount1")), (None, None, "0"))
+
+    def test_yards_on_foot_at_each_level(self):
+        w = self.start(level=20)
+        for lv, yards in ((21, 500), (22, 250)):
+            w.run(f"ns.db.yards = ns.db.yards + {yards}")
+            w.advance(2)
+            w.H.player.level = lv
+            w.fire("PLAYER_LEVEL_UP", lv)
+        w.run("ns.db.yards = ns.db.yards + 9")
+        w.advance(2)
+        w.fire("PLAYER_LEVEL_UP", 22)
+        self.assertEqual([w.eval(f"ns.Life.Feet({lv})") for lv in (20, 21, 22)], [None, 500, 750])
+        self.assertEqual(len(w.eval("ns.db.life.feet").split()), 2)
 
 
 class ReputationWeeks(RepCase):

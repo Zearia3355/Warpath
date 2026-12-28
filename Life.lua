@@ -43,10 +43,13 @@
 --                   kept untrimmed by Deeds (dgChars[..].dg[id].bosses).
 --   db.life.rep   = [factionID] = packed standing with every faction the game
 --                   has listed (Life.Rep(id)); db.life.repq = [questID] = packed
---                   factions a quest raised (Life.RepQuest(id)). A level row's `rep`:
+--                   hand-ins and what they gave (Life.RepQuest(id)). A level row's `rep`:
 --                   [factionID] = { gained, lost }, absent when nothing changed.
 --                   At the top level those go by week instead, in db.life.repw =
 --                   [week] = packed (Life.RepWeek(week)).
+--   db.life.feet  = "level.yards ...": yards on foot when each level came
+--                   (Life.Feet(level)); db.life.mount = what the first mount cost
+--                   (Life.FirstRide()).
 --   db.life.odd   = plain counters (idleMax: the longest AFK stretch)
 --   db.life.marks = { "t|kind|map|subject", ... } oldest first, cap 300 (t and
 --                   map in base 36; Life.ReadMark(i) reads one):
@@ -69,6 +72,7 @@ Life.MET = 200
 Life.MEET_GAP = 30 * 60 -- a meeting counts again only after this long apart
 Life.MARKS = 300
 Life.TOP_LANDS = 3
+Life.RIDDEN = 50        -- yards ridden on the ground that make a first ride
 Life.SCAN = 5           -- seconds between reads of the other modules' counters
 Life.ACTS = { "dead", "bg", "dg", "raid", "air", "idle", "town", "world" }
 Life.COUNTS = { "kills", "deaths", "mobs", "quests", "gold", "runs", "matches" }
@@ -257,7 +261,7 @@ local function Store()
         "rdeaths", "rboss", "raised", "tours" }) do
         l[k] = type(l[k]) == "table" and l[k] or {}
     end
-    l.week = type(l.week) == "string" and l.week or nil
+    for _, k in ipairs({ "week", "feet", "mount" }) do l[k] = type(l[k]) == "string" and l[k] or nil end
     for _, k in ipairs({ "needs", "me", "rep", "repq", "repw" }) do l[k] = type(l[k]) == "table" and l[k] or {} end   -- 3.10.6
     return l
 end
@@ -1308,7 +1312,7 @@ local function HourOfWeek()
 end
 
 -- The things a second adds beside its activity.
-local lastMap, lastYards, lastKill, lastXP, lastQuest, wasDead, wasMounted, inCity
+local lastMap, lastYards, lastKill, lastXP, lastQuest, wasDead, inCity
 local fishing -- GetTime() a fishing channel began (nil when not fishing)
 local function StoryTick(act, s, map)
     local h = HourOfWeek()
@@ -1363,14 +1367,16 @@ local function StoryTick(act, s, map)
         L.odd[k] = math.floor((L.odd[k] or 0) + (yards - lastYards) + 0.5)
     end
     lastYards = yards
-    if mounted and not wasMounted and not L.odd.mount1 then
+    -- the first ride: ground really covered, since a flight counts as mounted too
+    -- (3.10.6: Joe's Orc had a "first ride" at 34, on a wind rider)
+    if mounted and act ~= "air" and not L.odd.mount1 and (L.odd.ride or 0) >= Life.RIDDEN then
         L.odd.mount1 = TB(time())
         local _, lv = Read(UnitLevel, "player")
         local _, money = Read(GetMoney)
         Life.Moment("ride1", table.concat({ B36(type(lv) == "number" and lv or 0),
             B36(type(money) == "number" and money or 0), B36(L.odd.foot or 0) }, ","), map)
+        pcall(Life.Bought)
     end
-    wasMounted = mounted
 end
 
 -- Record.lua tells Life of each outdoor death (its death mark m: pvp, kf,
@@ -1820,9 +1826,12 @@ Life.Me = Me
 --     (Hated) to 8 (Exalted). now0, standing0 and t0 are the first reading: where
 --     you already stood when the recorder began, never a gain. Then when each
 --     other standing was first reached with Warpath running, going down too.
---   repq[questID] = "times|faction.amount ...": what a quest gave the last time
---     it could be told apart (an amount can be below zero), and how often it was
---     handed in from then on.
+--   repq[questID] = "times|faction.amount ...|copper|experience|item:count ...|last":
+--     how often a quest was handed in since the recorder began and the coin,
+--     experience (none at the top level) and items of all of them together; the
+--     reputation is only the last time it could be told apart (an amount can be
+--     below zero). An item counts when one quest alone was handed in within
+--     REP_QUEST of it. test38 to test42 wrote only the first two.
 --   repw[week] = "faction.gained.lost ...": a week at the top level, where a row
 --     lasts 30 days of play (Joe, 2026-12-28: "Per month may be too long. How
 --     about per week at 60?"). A week with no change isn't there. Over the cap
@@ -1838,6 +1847,7 @@ do
     -- Weeks turn on Tuesday 15:00 UTC, the American reset: early morning there,
     -- afternoon in Europe, so no evening is cut in two. Counted from 2025-12-30.
     Life.REP_EPOCH = 1767106800
+    Life.QUEST_ITEMS = 8    -- different items kept for one quest
     Life.REP_JUMP = 5000    -- nothing gives this much at once: a misread, taken over as it is
 
     local function Num(v) if type(v) == "number" and not Secret(v) then return v end end
@@ -1864,20 +1874,23 @@ do
     end
     local function UnpackQuest(s)
         if type(s) ~= "string" then return nil end
-        local n, list = s:match("^(%w*)|(.*)$")
-        if not n then return nil end
-        local q = { n = N36(n) or 0, rep = {} }
-        for id, by in list:gmatch("(%w+)%.(%-?%w+)") do q.rep[#q.rep + 1] = { id = N36(id), by = SN(by) } end
+        local p = Split(s, "|")
+        if not p[2] then return nil end
+        local q = { n = N36(p[1]) or 0, rep = {}, coin = N36(p[3]) or 0, xp = N36(p[4]) or 0, items = {}, last = TN(p[6]) }
+        for id, by in p[2]:gmatch("(%w+)%.(%-?%w+)") do q.rep[#q.rep + 1] = { id = N36(id), by = SN(by) } end
+        for id, n in (p[5] or ""):gmatch("(%w+):(%w+)") do q.items[#q.items + 1] = { id = N36(id), n = N36(n) } end
         return q
     end
     local function PackQuest(q)
         local out = {}
         for i, x in ipairs(q.rep) do out[i] = B36(x.id) .. "." .. S36(x.by) end
-        return B36(q.n) .. "|" .. table.concat(out, " ")
+        local items = {}
+        for i, x in ipairs(q.items) do items[i] = B36(x.id) .. ":" .. B36(x.n) end
+        return table.concat({ B36(q.n), table.concat(out, " "), B36(q.coin), B36(q.xp), table.concat(items, " "), TB(q.last) }, "|")
     end
     -- Life.Rep(529) -> { name, now, st, now0, st0, t0, on = { [standing] = when } }
     function Life.Rep(id) return L and UnpackRep(L.rep[id]) end
-    -- Life.RepQuest(id) -> { n, rep = { { id, by }, ... } }
+    -- Life.RepQuest(id) -> { n, coin, xp, last, rep = { { id, by }, ... }, items = { { id, n }, ... } }
     function Life.RepQuest(id) return L and UnpackQuest(L.repq[id]) end
 
     local WEEK = 7 * 86400
@@ -1972,18 +1985,73 @@ do
     local first             -- when the burst now waiting to be read began
     local screen, away, quiet = false, false, 0
 
-    -- The one quest a change that began at `t` can belong to, or nil.
-    local function Quest(t, now)
+    -- The one quest handed in between two moments, or nil.
+    local function Quest(from, to)
         local q, n = nil, 0
-        for i = #hands, 1, -1 do
-            local h = hands[i]
-            if h.t < t - Life.REP_QUEST then
-                if now - h.t > 60 then table.remove(hands, i) end
-            else
-                q, n = h.id, n + 1
-            end
+        for _, h in ipairs(hands) do
+            if h.t >= from and h.t <= to then q, n = h.id, n + 1 end
         end
         if n == 1 then return q end
+    end
+    -- Over the cap the quest handed in least goes, the longest ago first.
+    local function SaveQuest(id, q)
+        L.repq[id] = PackQuest(q)
+        if Size(L.repq) <= Life.REP_QUESTS then return end
+        local worst, wn, wt
+        for k, s in pairs(L.repq) do
+            local x = k ~= id and UnpackQuest(s)
+            if x then
+                local n, t = x.n, x.last or 0
+                if not wn or n < wn or (n == wn and (t < wt or (t == wt and k < worst))) then worst, wn, wt = k, n, t end
+            end
+        end
+        if worst then L.repq[worst] = nil end
+    end
+    local function HandIn(id, xp, coin)
+        local now = GetTime()
+        for i = #hands, 1, -1 do if now - hands[i].t > 60 then table.remove(hands, i) end end
+        hands[#hands + 1] = { id = id, t = now }   -- (a hidden one still counts as a hand-in)
+        if not (L and id) then return end
+        local q = UnpackQuest(L.repq[id]) or { n = 0, rep = {}, coin = 0, xp = 0, items = {} }
+        local r = Open()
+        q.n, q.last = q.n + 1, time()
+        q.coin = q.coin + math.max(coin or 0, 0)
+        if not (r and r.mo) then q.xp = q.xp + math.max(xp or 0, 0) end
+        SaveQuest(id, q)
+    end
+
+    -- A quest's reward comes as "You receive item: [Link]x5.": the chat line
+    -- only, never the bags. Whose it was is clear once REP_QUEST has gone by.
+    local ONE, MANY
+    local function Line(fmt)
+        fmt = Str(fmt)
+        if not fmt then return nil end
+        fmt = fmt:gsub("%%%d?%$?s", "\1"):gsub("%%%d?%$?d", "\2"):gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+        return "^" .. fmt:gsub("\1", "(.+)"):gsub("\2", "(%%d+)") .. "$"
+    end
+    local function Item(text)
+        text = Str(text)
+        if not (L and text and C_Timer and C_Timer.After) then return end
+        ONE, MANY = ONE or Line(LOOT_ITEM_PUSHED_SELF), MANY or Line(LOOT_ITEM_PUSHED_SELF_MULTIPLE)
+        local link, n
+        if MANY then link, n = text:match(MANY) end
+        if not link and ONE then link = text:match(ONE) end
+        local item = link and tonumber(link:match("|Hitem:(%d+)"))
+        if not item then return end
+        local at = GetTime()
+        C_Timer.After(Life.REP_QUEST + 0.1, function()
+            pcall(function()
+                local id = L and Quest(at - Life.REP_QUEST, at + Life.REP_QUEST)
+                local q = id and UnpackQuest(L.repq[id])
+                if not q then return end
+                local x
+                for _, y in ipairs(q.items) do if y.id == item then x = y end end
+                if not x and #q.items < Life.QUEST_ITEMS then x = { id = item, n = 0 } q.items[#q.items + 1] = x end
+                if not x then return end
+                x.n = x.n + (tonumber(n) or 1)
+                L.repq[id] = PackQuest(q)
+            end)
+        end)
     end
 
     local function RepRead(t)
@@ -2021,19 +2089,12 @@ do
                 AddGains(r.rep, x.id, up, down)
             end
         end
-        local id = t and now - t < Life.REP_QUEST + Life.REP_WAIT and Quest(t, now)
-        if not id then return end
+        local id = t and now - t < Life.REP_QUEST + Life.REP_WAIT and Quest(t - Life.REP_QUEST, now)
+        local q = id and UnpackQuest(L.repq[id])
+        if not q then return end
         table.sort(changed, function(a, b) if a.by ~= b.by then return a.by > b.by end return a.id < b.id end)
-        local q = UnpackQuest(L.repq[id])
-        L.repq[id] = PackQuest({ n = q and q.n or 1, rep = changed })
-        if not q and Size(L.repq) > Life.REP_QUESTS then
-            local worst, wn
-            for k, s in pairs(L.repq) do
-                local n = (UnpackQuest(s) or {}).n or 0
-                if k ~= id and (not wn or n < wn or (n == wn and k < worst)) then worst, wn = k, n end
-            end
-            if worst then L.repq[worst] = nil end
-        end
+        q.rep = changed
+        L.repq[id] = PackQuest(q)
     end
 
     local waiting
@@ -2054,7 +2115,7 @@ do
     end
 
     local frame = CreateFrame("Frame")
-    frame:SetScript("OnEvent", function(_, event, id)
+    frame:SetScript("OnEvent", function(_, event, id, xp, coin)
         pcall(function()
             local now = GetTime()
             if event == "LOADING_SCREEN_ENABLED" then screen = true
@@ -2064,18 +2125,112 @@ do
                 quiet, first = now + Life.REP_SETTLE, first or now
                 Wait(Life.REP_SETTLE)
             elseif event == "QUEST_TURNED_IN" then
-                id = Num(id)
-                hands[#hands + 1] = { id = id, t = now }   -- (a hidden one still counts as a hand-in)
-                local q = L and id and UnpackQuest(L.repq[id])
-                if q then q.n = q.n + 1 L.repq[id] = PackQuest(q) end
+                HandIn(Num(id), Num(xp), Num(coin))
+            elseif event == "CHAT_MSG_LOOT" then
+                Item(id)
             else   -- UPDATE_FACTION and the chat line: something changed, whatever they say
                 first = first or now
                 if not (screen or away) then Wait(Life.REP_WAIT) end
             end
         end)
     end)
-    for _, e in ipairs({ "UPDATE_FACTION", "CHAT_MSG_COMBAT_FACTION_CHANGE", "QUEST_TURNED_IN", "PLAYER_ENTERING_WORLD",
+    for _, e in ipairs({ "UPDATE_FACTION", "CHAT_MSG_COMBAT_FACTION_CHANGE", "QUEST_TURNED_IN", "CHAT_MSG_LOOT", "PLAYER_ENTERING_WORLD",
         "PLAYER_LEAVING_WORLD", "LOADING_SCREEN_ENABLED", "LOADING_SCREEN_DISABLED" }) do
+        pcall(frame.RegisterEvent, frame, e)
+    end
+end
+
+---------------------------------------------------------------- the first mount
+
+-- What it took to get there (3.10.6; Joe, 2026-12-28: "The mount is a BIG
+-- moment"). Beside the ride1 moment (time, land, level, money left, yards on
+-- foot), for a character whose first ride is still to come:
+--   feet  = "level.yards ...": yards on foot when each level came
+--   mount = "before,big,next": money before the purchase, then the one or two
+--           largest sums paid to a merchant or trainer in the ten minutes before
+--           that ride (the riding lesson and the mount). Only sums of 5 gold or
+--           more: spells and repairs cost less, and a mount that was a gift has
+--           no price. Not there when nothing like it was paid since login.
+do
+    Life.BIG = 50000            -- 5 gold, in copper
+    Life.BUY_WINDOW = 600
+
+    local function Num(v) if type(v) == "number" and not Secret(v) then return v end end
+    local money, open, closed = nil, {}, -10
+    local spent = {}            -- { t, before, by }, oldest first
+    local SHOP = { MERCHANT_SHOW = "m", TRAINER_SHOW = "t", MERCHANT_CLOSED = "m", TRAINER_CLOSED = "t" }
+
+    function Life.Bought()      -- at the first ride
+        local now, big, nxt = GetTime(), nil, nil
+        for _, x in ipairs(spent) do
+            if now - x.t <= Life.BUY_WINDOW then
+                if not big or x.by > big.by then big, nxt = x, big
+                elseif not nxt or x.by > nxt.by then nxt = x end
+            end
+        end
+        spent = {}
+        if not big then return end
+        local first = nxt and nxt.t < big.t and nxt or big
+        L.mount = table.concat({ B36(first.before), B36(big.by), nxt and B36(nxt.by) or "" }, ",")
+    end
+
+    -- Life.FirstRide() -> { t, z, lv, money, foot, before, paid = { big, next } },
+    -- before and paid only when it was seen bought; nil when it isn't known.
+    function Life.FirstRide()
+        if not L or not L.odd.mount1 or L.odd.mount1 == "0" then return nil end
+        for i = #L.moments, 1, -1 do
+            local m = Life.ReadMoment(i)
+            if m and m.k == "ride1" then
+                local p = Split(m.s or "", ",")
+                local r = { t = m.t, z = m.z, lv = N36(p[1]), money = N36(p[2]) or 0, foot = N36(p[3]) or 0 }
+                if L.mount then
+                    local b = Split(L.mount, ",")
+                    r.before, r.paid = N36(b[1]), { N36(b[2]), N36(b[3]) }
+                end
+                return r
+            end
+        end
+    end
+    function Life.Feet(level)
+        for lv, y in ((L and L.feet) or ""):gmatch("(%w+)%.(%w*)") do
+            if N36(lv) == level then return N36(y) or 0 end
+        end
+    end
+
+    -- Once a login: a first ride from before 3.10.6 without any ground ridden was
+    -- a flight. Its line stays in `moments`; the real one can still come.
+    function Life.NotAFlight()
+        local o = L.odd
+        if o.mount1 and o.mount1 ~= "0" and (o.ride or 0) < Life.RIDDEN then o.mountWas, o.mount1 = o.mount1, nil end
+    end
+
+    local frame = CreateFrame("Frame")
+    frame:SetScript("OnEvent", function(_, event, level)
+        pcall(function()
+            if event == "PLAYER_LEVEL_UP" then
+                level = Num(level)
+                if L and level and not Life.Feet(level) then
+                    L.feet = (L.feet and L.feet .. " " or "") .. B36(level) .. "." .. B36(L.odd.foot or 0)
+                end
+            elseif event == "PLAYER_MONEY" or event == "PLAYER_ENTERING_WORLD" then
+                local ok, now = Read(GetMoney)
+                now = ok and Num(now)
+                if not now then money = nil return end
+                local by = (money or now) - now
+                if event == "PLAYER_MONEY" and by >= Life.BIG and L and not L.odd.mount1
+                    and (next(open) or GetTime() - closed <= 2) then
+                    spent[#spent + 1] = { t = GetTime(), before = money, by = by }
+                end
+                money = now
+            elseif event:find("SHOW") then open[SHOP[event]] = true
+            else
+                open[SHOP[event]] = nil
+                closed = GetTime()
+            end
+        end)
+    end)
+    for _, e in ipairs({ "PLAYER_LEVEL_UP", "PLAYER_MONEY", "PLAYER_ENTERING_WORLD", "MERCHANT_SHOW", "MERCHANT_CLOSED",
+        "TRAINER_SHOW", "TRAINER_CLOSED" }) do
         pcall(frame.RegisterEvent, frame, e)
     end
 end
@@ -2120,8 +2275,8 @@ ns.OnBind(function()
     local ok, l = pcall(Store)
     L = ok and l or nil
     seen, last, carry = nil, nil, 0
-    week, whoIdx, lastMap, lastYards, wasDead, wasMounted, inCity, fishing, sent = nil, nil, nil, nil, nil, nil, nil, nil, nil
-    if L then pcall(Mend) pcall(Me) pcall(Begin) pcall(Scan) pcall(Row) pcall(Life.RepToWeeks) end
+    week, whoIdx, lastMap, lastYards, wasDead, inCity, fishing, sent = nil, nil, nil, nil, nil, nil, nil, nil
+    if L then pcall(Mend) pcall(Me) pcall(Begin) pcall(Scan) pcall(Row) pcall(Life.RepToWeeks) pcall(Life.NotAFlight) end
     if not ticking and C_Timer and C_Timer.NewTicker then
         ticking = true
         C_Timer.NewTicker(1, function() pcall(Life.Tick) end)
