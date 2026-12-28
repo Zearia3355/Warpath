@@ -480,7 +480,9 @@ end
 local OPTIONAL = {
     [48] = { "Baron Aquanis" }, [70] = { "Ironaya", "The Lost Dwarves" }, [209] = { "Gahz'rilla" },
     [109] = { "Atal'alarion", "Avatar of Hakkar", "Weaver", "Hazzas" },   -- the last two die with their mates, unreported
-    [229] = { "Urok Doomhowl", "Solakar Flamewreath" }, [229.1] = { "Urok Doomhowl" }, [229.2] = { "Solakar Flamewreath" }, [289] = { "Kirtonos the Herald" },
+    -- Goraluk: the game doesn't report him, and groups often walk past
+    [229] = { "Urok Doomhowl", "Solakar Flamewreath", "Goraluk Anvilcrack" }, [229.1] = { "Urok Doomhowl" },
+    [229.2] = { "Solakar Flamewreath", "Goraluk Anvilcrack" }, [289] = { "Kirtonos the Herald" },
     [429] = { "Guard Mol'dar", "Stomper Kreeg", "Guard Fengus", "Guard Slip'kik", "Captain Kromcrush" },   -- spared for tribute
 }
 -- Too big to be cleared whole: the run to this boss is the one that's timed.

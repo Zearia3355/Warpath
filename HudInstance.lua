@@ -246,7 +246,7 @@ local function DungeonTimerTip(self)
         GameTooltip:AddDoubleLine("Door to now", Clock(live.doorElapsed), 0.82, 0.78, 0.70, 0.63, 0.63, 0.63)
     end
     -- the best and the average are of the same runs: full clears of the kind
-    -- this one is. None yet: no average (a short visit made one of 5:06, Joe).
+    -- this one is. No average of fewer than two: it would only be the best again.
     if live.best and live.best > 0 then
         GameTooltip:AddDoubleLine("Personal best", Clock(live.best), 0.82, 0.78, 0.70, 1, 0.82, 0)
         if live.cleared then

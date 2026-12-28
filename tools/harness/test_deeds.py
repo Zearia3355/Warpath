@@ -481,6 +481,59 @@ class Deeds(unittest.TestCase):
         self.assertIsNone(d[36])
         self.assertEqual((self.rec("mates.Mic.n"), self.w.eval("ns.Deeds.Rec().mates[ns.myFull:match('^[^%-]+')]")), (3, None))
 
+    UPPER = r"""
+        local t0 = time() - 20 * 86400
+        local U = { "Pyroguard Emberseer", "Warchief Rend Blackhand", "The Beast", "General Drakkisath" }
+        local function R(at, copies, exits)      -- copies: { minutes in, how many of U fell }, a boss every ten minutes
+            local r = { closed = true, map = 229, instanceName = "Blackrock Spire", firstKill = t0 + at, deaths = 2, money = 100, itemValue = 50,
+                exits = exits or {}, party = {}, kills = {} }
+            for _, c in ipairs(copies) do
+                r.kills[#r.kills + 1] = { t = t0 + at + c[1] * 60, m = "x" }
+                for i = 1, c[2] do r.kills[#r.kills + 1] = { t = t0 + at + c[1] * 60 + i * 600, b = U[i], ev = 1 } end
+            end
+            r.lastSeen = r.kills[#r.kills].t + 60
+            return r
+        end
+        ForeverDungeonJournalCharacterDB = { runLog = { runs = {
+            R(0, { { 0, 2 }, { 85, 4 } }, { { t = t0 + 21 * 60 } }),     -- left after Rend, back in a new copy an hour later
+            R(2 * 86400, { { 0, 4 } }),
+        } } }
+        H_t0 = t0
+        ns.Deeds.Rec().journal, ns.Deeds.Rec().timesFrom = nil, nil
+    """
+
+    def test_two_copies_logged_as_one_are_two_runs(self):
+        # Joe, 2026-12-28 ("The 2hr+ data seems odd"): his best Upper Spire was two runs
+        self.w.run(self.UPPER)
+        self.ev("PLAYER_ENTERING_WORLD", False, True)
+        d = self.rec("dg[229]")
+        self.assertEqual((d.runs, d.fast.w2.len, d.full.w2.n, d.full.w2.secs), (3, 2400, 2, 4800))
+        self.assertEqual((d.deaths, d.gold), (4, 300), "one figure for both copies is counted once")
+        self.assertIsNone(d.feats.untouched)
+
+    def test_a_best_already_taken_from_two_copies_is_put_right_once(self):
+        self.w.run(self.UPPER)
+        self.w.run("""local R = ns.Deeds.Rec() R.journal = { t = 1, runs = 2 }
+            R.dg[229] = { name = "Blackrock Spire", runs = 27, bosses = {}, kills = 0, deaths = 0, best = 1895, log = {
+                { t = 5000, len = 1700, clk = 2, bosses = { "Pyroguard Emberseer", "Warchief Rend Blackhand", "The Beast", "General Drakkisath" } } },
+                fast = { w1 = { len = 1895, t = 77 }, w2 = { len = 7500, t = H_t0, journal = true } }, full = { w1 = { n = 1, secs = 1895 }, w2 = { n = 1, secs = 7500 } } }
+            ns.db.mugs = ns.db.mugs or {} ns.db.mugs.n = ns.db.mugs.n or {} ns.db.mugs.n.best = { ["229w2"] = 7500 }""")
+        for _ in range(2):
+            self.ev("PLAYER_ENTERING_WORLD", False, True)
+            d = self.rec("dg[229]")
+            self.assertEqual((d.fast.w2.len, d.full.w2.n, d.full.w2.secs), (1700, 3, 1700 + 4800))
+            self.assertEqual((d.fast.w1.len, d.full.w1.n, d.best), (1895, 1, 1700), "Warpath's own times stand")
+            self.assertEqual((d.fastWas.w2.len, d.runs), (7500, 27))
+            self.assertEqual(self.w.eval("ns.db.mugs.n.best['229w2']"), 1700)
+
+    def test_one_full_clear_has_no_average(self):
+        self.clear(4300)
+        self.enter()
+        self.ev("PLAYER_REGEN_DISABLED")
+        tip, _ = self.tip()
+        self.assertEqual(tip["Personal best"], "1h 11m")
+        self.assertEqual([k for k in tip if "verage" in k], [])
+
     def test_the_journal_is_read_once(self):
         self.journal()
         self.w.run("table.insert(ForeverDungeonJournalCharacterDB.runLog.runs, H_was[1])")

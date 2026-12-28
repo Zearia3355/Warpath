@@ -908,6 +908,7 @@ function DungeonFigs(o, v, rs, slow)
             T.Rule()
             if n > 0 then T.Fig("Full clears timed", n) T.Note("From the first fight to the last boss.")
             else T.Note("None yet.") end
+            if n == 1 then T.Note("It shows from your second.") end
             return true
         end,
         slow = function()
@@ -952,7 +953,7 @@ function DG.DungeonPage(lp, rp, rec, o)
         local timed, mark = Timed(o.log)
         local slow, avg
         for _, run in ipairs(timed) do if Full(o, run) and (not slow or run.len > slow) then slow = run.len end end
-        if (o.fn or 0) > 0 then avg = U.Dur(o.fsecs / o.fn) end   -- the same runs as Fastest, or none
+        if (o.fn or 0) > 1 then avg = U.Dur(o.fsecs / o.fn) end   -- the same runs as Fastest, or none
         -- wipes nobody counted (every run from the Dungeon Journal) aren't none
         local counted = o.wipes > 0 or #o.log == 0 and not o.guess
         for _, run in ipairs(o.log) do if run.wipes then counted = true end end

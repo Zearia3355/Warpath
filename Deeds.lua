@@ -79,6 +79,7 @@
 --     (any end boss) is kept in d.bestWas; d.cleared: an end boss has died.
 --   * the average beside it covers the same runs (3.10.6): d.full = { [key] =
 --     { n, secs } }, every full clear on this clock. d.clk is every timed run.
+--     R.timesFrom: the Dungeon Journal's times worked out again (JournalTimes).
 --   * runs read once from the Forever Dungeon Journal (OldJournal.lua) are
 --     marked journal: their clock starts at the first kill, and they have no
 --     wipes or loot. R.journal = { t, runs, first, last } once that's done.
@@ -247,6 +248,14 @@ local function Bind()
 end
 ns.OnBind(Bind)
 
+local function Best(d)
+    d.best, d.bestAt, d.bestOld = nil, nil, nil
+    for _, f in pairs(d.fast or {}) do
+        if not d.best or (d.bestOld and not f.old) or (not d.bestOld) == (not f.old) and f.len < d.best then
+            d.best, d.bestAt, d.bestOld = f.len, f.t, f.old
+        end
+    end
+end
 -- A time for Fastest, if it's a full clear and the best of its kind.
 local function Fast(d, id, len, t, bosses, old, journal)
     local key = len and len > 0 and ns.DungeonLore and ns.DungeonLore.Full(id, d.name, bosses)
@@ -255,12 +264,7 @@ local function Fast(d, id, len, t, bosses, old, journal)
     local e = d.fast[key]
     if e and (old and not e.old or (not old) == (not e.old) and e.len <= len) then return end
     d.fast[key] = { len = len, t = t, old = old or nil, journal = journal or nil }
-    d.best, d.bestAt, d.bestOld = nil, nil, nil
-    for _, f in pairs(d.fast) do
-        if not d.best or (d.bestOld and not f.old) or (not d.bestOld) == (not f.old) and f.len < d.best then
-            d.best, d.bestAt, d.bestOld = f.len, f.t, f.old
-        end
-    end
+    Best(d)
 end
 
 -- Every full clear on the run clock, by kind: { [key] = { n, secs } }, for the
@@ -323,6 +327,8 @@ ns.OnBind(function()
     for _, r in pairs(gdb and type(gdb.dgChars) == "table" and gdb.dgChars or {}) do
         for id, d in pairs(type(r) == "table" and type(r.dg) == "table" and r.dg or {}) do
             if type(d) == "table" and not d.full and not d.raid then
+                -- (what counts as full can have changed since: OPTIONAL)
+                pcall(function() for _, e in ipairs(d.log or {}) do if e.clk then Fast(d, id, e.len, e.t, e.bosses, nil, e.journal) end end end)
                 local ok, full = pcall(Fulls, id, d)
                 if ok then d.full = full end
             end
@@ -766,7 +772,7 @@ local function WriteRun(r, R)
             -- (a journal run's start is its first kill: five minutes allowed
             -- for the walk in, so a timed feat isn't given on a guess)
             return ns.DungeonLore and ns.DungeonLore.Earned(r.id, { t = r.t - (r.guess and 300 or 0), len = len, bosses = r.bosses,
-                deaths = rd, wipes = r.wipes or 0 }, d)
+                deaths = r.unsure and math.max(1, rd) or rd, wipes = r.wipes or 0 }, d)
         end)
         feats = okF and feats or {}
         d.feats = d.feats or {}
@@ -1159,6 +1165,65 @@ local function TakeJournal()
         ns.Print(("%d older dungeon run%s added from your Dungeon Journal (%s to %s)."):format(n, n == 1 and "" or "s",
             date("%b %d", first), date("%b %d", last)))
     end)
+end
+
+-- Once a character (3.10.6): the times of the runs its Dungeon Journal knows,
+-- worked out again. 3.10.5 took two copies logged as one for one long run
+-- (OldJournal, Copies), and Upper Spire waited for a boss nobody reports.
+-- With them come the full clears the log let go. Only Fastest and its average
+-- change; a fastest that goes is kept in d.fastWas.
+local function JournalTimes()
+    local R = Rec()
+    if not R or R.timesFrom or not R.journal or not ns.OldJournal then return end
+    local list = ns.OldJournal.Read()
+    if not list then return end
+    local was, mugs = Copy(R.dg), type(db.mugs) == "table" and type(db.mugs.n) == "table" and type(db.mugs.n.best) == "table" and db.mugs.n.best
+    local ok, err = pcall(function()
+        local by = {}
+        for _, r in ipairs(list) do by[r.id] = by[r.id] or {} table.insert(by[r.id], r) end
+        for id, runs in pairs(by) do
+            local d = R.dg[id]
+            if type(d) == "table" and not d.raid and not IsRaid(id) then
+                -- Warpath's own times stand: its log's, and a fastest the log let go
+                local own, had = {}, {}
+                for _, e in ipairs(d.log or {}) do
+                    if e.clk and not e.journal and (e.len or 0) > 0 then own[#own + 1] = { t = e.t, stop = e.t + math.max(e.door or 0, e.len), len = e.len, bosses = e.bosses } had[e.t] = true end
+                end
+                local fast = d.fast or {}
+                d.fast, d.full = {}, {}
+                for key, f in pairs(fast) do
+                    if f.old then d.fast[key] = f
+                    elseif not f.journal and not had[f.t] then
+                        own[#own + 1] = { t = f.t, stop = f.t + f.len }
+                        d.fast[key], d.full[key] = f, { n = 1, secs = f.len }
+                    end
+                end
+                for _, e in ipairs(own) do if e.bosses then AddFull(d, id, e.len, e.bosses) Fast(d, id, e.len, e.t, e.bosses) end end
+                for _, r in ipairs(runs) do
+                    local mine
+                    for _, e in ipairs(own) do if e.t <= r.stop and e.stop >= r.go then mine = true end end
+                    if not mine then
+                        local names = {}
+                        for i, b in ipairs(r.bosses) do names[i] = b.name end
+                        AddFull(d, id, Clocked(r), names)
+                        Fast(d, id, Clocked(r), r.t, names, nil, true)
+                    end
+                end
+                Best(d)
+                for key, f in pairs(fast) do
+                    local now = d.fast[key]
+                    if not now or now.len ~= f.len then d.fastWas = d.fastWas or {} d.fastWas[key] = f end
+                    if mugs and mugs[id .. key] == f.len then mugs[id .. key] = now and now.len or nil end
+                end
+            end
+        end
+    end)
+    if not ok then
+        R.dg = was
+        if ns.Debug then ns.Debug("Dungeon Journal times: " .. tostring(err)) end
+        return
+    end
+    R.timesFrom = 1
 end
 
 -- Out of the door and not back in time, or done: the run is over. Released
@@ -1765,6 +1830,7 @@ local HANDLERS = {
             local Life = ns.Life
             if Life then pcall(Life.Scan) end
             TakeJournal()
+            JournalTimes()
             if Life then pcall(Life.TakeJournal) end
             LostDoors()
         end
@@ -2048,7 +2114,7 @@ function Deeds.Live()
         best = aim and not aim.old and aim.len or nil,   -- the fastest full clear of the kind this run is
         bestOld = aim and aim.old or nil,
         aim = kind and DL.FullName(run.id, kind) or nil,   -- "full clear", a wing's name, "Emperor run"
-        avgFull = full and full.n > 0 and math.floor(full.secs / full.n + 0.5) or nil,
+        avgFull = full and full.n > 1 and math.floor(full.secs / full.n + 0.5) or nil,
         fullN = full and full.n or 0,
         cleared = cleared,
         kinds = d and d.fast and next(d.fast) ~= nil or false,
