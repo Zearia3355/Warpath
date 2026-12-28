@@ -1020,13 +1020,38 @@ local function Hits(l, t, r, b, c)
     return l < c[3] - 0.5 and r > c[1] + 0.5 and b < c[2] - 0.5 and t > c[4] + 0.5
 end
 
+-- Where f's anchor puts it, as a screen rect. A box placed a moment ago can
+-- still read as being at its old place (GetLeft and friends, until the game
+-- lays it out), so this goes by the anchor, and by its anchor's, up to one it
+-- can't work out: a box in your hand, or one hung by a middle or by two points.
+local CORNER = { TOPLEFT = { 1, 2 }, TOPRIGHT = { 3, 2 }, BOTTOMLEFT = { 1, 4 }, BOTTOMRIGHT = { 3, 4 } }
+local function Where(f, depth)
+    if f.slide or f.dragging or f.sizing or (depth or 0) > 8 or not f.GetPoint
+        or (f.GetNumPoints and f:GetNumPoints() ~= 1) then return B.BaseRect(f) end
+    local p, rel, rp, x, y = f:GetPoint(1)
+    local mine, theirs = CORNER[p], CORNER[rp]
+    if not (mine and theirs and rel) then return B.BaseRect(f) end
+    local sw, sh = UIParent:GetWidth() or 1920, UIParent:GetHeight() or 768
+    local r = rel == UIParent and { 0, sh, sw, 0 } or Where(rel, (depth or 0) + 1)
+    if not r then return B.BaseRect(f) end
+    local k = B.K(f)
+    local w, h = (f:GetWidth() or 0) * k, (f:GetHeight() or 0) * k
+    local l = r[theirs[1]] + (x or 0) * k - (mine[1] == 3 and w or 0)
+    local t = r[theirs[2]] + (y or 0) * k + (mine[2] == 4 and h or 0)
+    if reg[Name(f) or ""] then   -- the game keeps these on the screen
+        l = math.max(0, math.min(l, sw - w))
+        t = math.min(sh, math.max(t, h))
+    end
+    return { l, t, l + w, t - h }
+end
+
 -- Every box on screen but f, as screen rects.
 local function Taken(f)
     local out, seen = {}, { [f] = true }
     local function Add(o)
         if not o or seen[o] or not o:IsShown() then return end
         seen[o] = true
-        out[#out + 1] = B.BaseRect(o)
+        out[#out + 1] = Where(o)
     end
     for n in pairs(PRIMARY) do Add(_G[n]) end
     for _, n in ipairs(order) do Add(reg[n].f) end
@@ -1048,7 +1073,7 @@ end
 
 -- Put pop-out f in the first free place round `anchor`, following it.
 function B.PlacePop(f, anchor)
-    local a = B.BaseRect(anchor)
+    local a = Where(anchor)
     if not a then return end
     local k, G = B.K(f), B.GAP
     local w, h = (f:GetWidth() or 0) * k, (f:GetHeight() or 0) * k
@@ -1082,7 +1107,7 @@ end
 -- `anchor` instead (round o when no overlay is up). Its saved spot is kept.
 function B.GiveWay(f, o, anchor)
     if f.dragging or not (o and o:IsShown()) or HangsFrom(o, f) then return end
-    local r, c = B.BaseRect(f), B.BaseRect(o)
+    local r, c = Where(f), Where(o)
     if r and c and Hits(r[1], r[2], r[3], r[4], c) then B.PlacePop(f, anchor or o) end
 end
 

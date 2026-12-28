@@ -26,7 +26,7 @@ Joe, 2026-11-24: find the cause before designing a fix.
 When they come up in normal play; none blocks a release.
 
 **3.10.6**
-- The boss kill line and mug cards (test30): with Who Rolled What right under the overlay, both come up clear of it, also when a roll opens while a mug card is up.
+- The boss kill line and mug cards (test32): with Who Rolled What right under the overlay, both come up clear of it, also when a roll opens while a mug card is up.
 - The run clock (test27): does "PB 1h 12m" fit on the overlay's line, past an hour too? And with a boss pulled, are its name and the fight's time whole?
 - The mug counter (test28): target a friend who just raised one to you and click it. It says "Click to raise one back" and answers theirs.
 - One round of mugs a moment (test26): group up with a friend who has it too. One raises, the other's offer goes and Raise back answers it, and that's the end of it.

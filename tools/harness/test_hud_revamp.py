@@ -1138,6 +1138,17 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
             HUD = {"WarpathDungeonHUD" if kind == "party" else "WarpathRaidHUD"}
             UIParent.GetWidth = function() return 1600 end
             UIParent.GetHeight = function() return 900 end
+            -- a box really anchored and sized there, and held against re-docking
+            local at, HOLD = __At, {{ "ClearAllPoints", "SetPoint", "SetSize", "SetWidth", "SetHeight" }}
+            function __At(f, l, t, w, h)
+                for _, m in ipairs(HOLD) do f[m] = nil end
+                local k = ns.Boxes.K(f)
+                f:ClearAllPoints()
+                f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l / k, t / k)
+                f:SetSize(w / k, h / k)
+                for _, m in ipairs(HOLD) do f[m] = function() end end
+                at(f, l, t, w, h)
+            end
             -- where a pop-out or card really is, from its anchor (screen units)
             function __Rect(f)
                 local p, rel, rp, x, y = f:GetPoint(1)
@@ -1302,6 +1313,77 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
         self.assertFalse(a.eval("__Over(WarpathMugOffer, WarpathRollsHUD)"))
         a.run("__At(WarpathRollsHUD, 500, 760, 170, 140) ns.Gesture.Redock()")
         self.assertAlmostEqual(a.eval("__Rect(WarpathMugOffer)[2]"), 657, places=2)
+
+    # Joe's own boxes that evening (Lethality), when "Sneedle wasted a 100 on
+    # Greed" covered the window as the roll ended. Every box is where its real
+    # anchors put it, and time runs a frame at a time. late: a box's edges read
+    # as they were on the last frame drawn, until the game lays it out again.
+    def joes_boxes(self, late):
+        a = self.pop_layout()
+        a.run("""
+            UIParent.GetLeft = function() return 0 end
+            UIParent.GetTop = function() return 894 end
+            UIParent.GetRight = function() return 1589 end
+            UIParent.GetBottom = function() return 0 end
+            UIParent.GetWidth, UIParent.GetHeight = UIParent.GetRight, UIParent.GetTop
+            ns.db.hudBoxes = {
+                WarpathDungeonHUD = { x = 58.33, y = 760.83, w = 185, h = 89, scale = 1.1 },
+                WarpathRollsHUD = { to = "WarpathDungeonHUD", side = "below", dx = 0, x = 58.33, y = 662.43, w = 203, h = 135, scale = 1 },
+                WarpathHUD = { w = 200 },
+            }
+            local live = {}
+            local function Edges(f)
+                local r, k = __Rect(f), ns.Boxes.K(f)
+                return { r[1] / k, r[2] / k, r[3] / k, r[4] / k }
+            end
+            function __Track(f)
+                live[f] = Edges(f)
+                for i, m in ipairs({ "GetLeft", "GetTop", "GetRight", "GetBottom" }) do
+                    f[m] = function() return (LATE and live[f] or Edges(f))[i] end
+                end
+            end
+            function __Drawn() for _ = 1, 4 do for f in pairs(live) do live[f] = Edges(f) end end end
+            ns.Gesture.Offer({ name = "X" }, "sample", 1, nil, nil, true)
+            WarpathMugOffer:SetScript("OnUpdate", nil) WarpathMugOffer:Hide()
+            WarpathMugOffer.phase, WarpathMugOffer.home = nil, nil
+            ns.Boxes.Relayout()
+            __Track(WarpathDungeonHUD) __Track(WarpathRollsHUD) __Track(WarpathMugOffer)
+            WarpathDungeonHUD:SetSize(185, 89) __Drawn()
+            __worst = 0
+            -- a second of play: every frame's animations, the overlay's own refresh
+            function __Play(secs, card)
+                for i = 1, secs * 20 do
+                    for _, n in ipairs({ card, "WarpathBossSplit", "WarpathPartyGrudge", "WarpathMugFly" }) do
+                        local f = _G[n]
+                        local fn = f and f:IsShown() and f:GetScript("OnUpdate")
+                        if fn then fn(f, 0.05) end
+                    end
+                    if i % 20 == 0 then ns.HudInstance.Refresh() end
+                    __Drawn()
+                    local f = _G[card]
+                    if f and f:IsShown() and WarpathRollsHUD:IsShown() and __Over(f, WarpathRollsHUD) then __worst = __worst + 1 end
+                    if f and f:IsShown() and __Over(f, WarpathDungeonHUD) then __worst = __worst + 1 end
+                end
+            end
+        """.replace("LATE", "true" if late else "false"))
+        return a
+
+    def test_offer_as_the_roll_ends_with_joes_boxes(self):
+        for late in (False, True):
+            with self.subTest(late=late):
+                self.offer_as_the_roll_ends(late)
+
+    def offer_as_the_roll_ends(self, late):
+        a = self.joes_boxes(late)
+        a.run("""ns.HudRolls._OnStartRoll(71, 60000) __Play(2, "WarpathMugOffer")
+            ns.Gesture.Offer({ name = "Sneedle Mire", class = "ROGUE" }, "Sneedle wasted a 100 on Greed", 1, "greed100", "1")
+            __Play(3, "WarpathMugOffer")
+            ns.HudRolls._OnStartRoll(72, 60000) __Play(3, "WarpathMugOffer")
+            ns.Boxes.Relayout() __Play(2, "WarpathMugOffer")""")
+        self.assertTrue(a.eval("WarpathMugOffer:IsShown() and WarpathRollsHUD:IsShown()"))
+        self.assertAlmostEqual(a.eval("__Rect(WarpathRollsHUD)[2]"), a.eval("__Rect(WarpathDungeonHUD)[4]") - 3, places=1)
+        self.assertEqual(a.eval("__worst"), 0, "frames in which the card covered a box")
+        self.assertTrue(a.eval("__OnScreen(WarpathMugOffer)"))
 
 
 class MugRaiseAndCheersAnimations(unittest.TestCase):
