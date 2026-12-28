@@ -342,6 +342,7 @@ local NEW_IN = {
     "## Fixes",
     "A boss that resets no longer counts as a wipe.",
     "Who Rolled What stays where you drop it, open until you close it.",
+    "Replays play over another addon's dungeon map, not under it.",
   } },
 }
 

@@ -146,6 +146,8 @@ Fixes
   else dead, or you the only one left. A boss that reset, or that a messy
   trash pull set off, used to count as one. Wipes already in your record
   stay as they are.
+- Replays play over another addon's dungeon map instead of underneath
+  it, and that map is still there afterwards.
 - The line for a boss you just killed, and a mug card, no longer open on
   top of Who Rolled What when it sits under the dungeon overlay.
 - Who Rolled What stays where you drop it. Let go near a mug card, it

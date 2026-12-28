@@ -32,6 +32,7 @@ Joe, 2026-11-24: find the cause before designing a fix.
 
 When they come up in normal play; none blocks a release.
 
+- Replays over another addon's map (e347969): in a dungeon with the Dungeon Journal's map up, play the film, a campaign's replay and a match. Is the replay on top, and is their map back as it was at the end, when closed early and when a fight starts?
 **3.10.6**
 - Wipes (test45): does a boss that resets, or a messy pull the group survives, leave the Wipes count alone, and does a real wipe still count? The raid overlay's pull history says "Reset" for the first.
 - The boss kill line and mug cards (test32): with Who Rolled What right under the overlay, both come up clear of it, also when a roll opens while a mug card is up.

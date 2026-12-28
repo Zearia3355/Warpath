@@ -4038,7 +4038,8 @@ class FooterMargin(unittest.TestCase):
                     else:
                         self.assertGreaterEqual(box[0], spine + 8)
                         self.assertLessEqual(box[2], r + 0.5)
-        self.assertGreater(seen, 0 if self.TABS_ONLY else 2)
+        if not self.TABS_ONLY:   # some tabs have no footer button (Battlegrounds)
+            self.assertGreater(seen, 2)
 
     def test_a_crowded_right_row_slides_back_and_tightens(self):
         wow, typ = self.B.boot(fonts="game")
