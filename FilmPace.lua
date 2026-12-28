@@ -12,7 +12,7 @@ local FAST = 3.8 -- and never faster than this, or the eye loses it
 local STEP, RAMP = 0.05, 0.3 -- the grid, and how long it takes to slow down or pick up, in film seconds
 
 -- how it runs with nothing to read, at 1x
-local RUN = { open = 1, lapse = 2.1, stage = 1.1, zone = 2, montage = 1.4, crawl = 1.5, grind = 1.4, arrive = 1.1, trip = 2.8, life = 1.6, miles = 1, monsters = 1, clock = 1, poster = 1 }
+local RUN = { open = 1, lapse = 2.1, stage = 1.1, zone = 2, montage = 1.4, crawl = 1.5, grind = 1.4, arrive = 1.1, trip = 2.8, life = 1.6, slots = 1.2, striker = 1.1, ghost = 1.3, miles = 1, monsters = 1, clock = 1, poster = 1 }
 
 local function Read(...) -- real seconds for these words
     local n = 0
@@ -78,6 +78,7 @@ local function Words(S)
         elseif k == "life" then
             Hold(a + 0.4, Read("THE WHOLE STORY", "43 days, once more from the top"), 2)
             Hold(s.done, 2.4, a + s.len - s.done)
+        elseif s.play then W.FairWords(s, Hold)
         elseif k == "poster" then Hold(a, 4.5, s.len)
         elseif s.f and s.f.big then Hold(a + 1, 0.8 + Read(s.f.big, s.f.line), s.len - 1.3, 0.8) end
     end
@@ -107,7 +108,7 @@ function W.Pace(S)
             if d < 1 then hold[i] = min(hold[i], q[3]) end
         end
     end
-    S.pace = { soft, hold, open, clock }
+    S.pace = { soft, hold, open, clock, {} } -- and { STEP = true } where a pop-up is up: there the button makes nothing quicker
     local c = 0
     for i = 1, n do
         clock[i] = c
@@ -120,7 +121,11 @@ function W.Speed(u, rate, S)
     local p = S.pace
     local i = min(#p[1], max(1, floor(u / STEP + 0.5) + 1))
     local slow = min(1, rate)
+    if p[5][i] then rate = min(rate, 1) end
     return (p[2][i] + (min(FAST, p[1][i] * max(1, rate)) - p[2][i]) * p[3][i]) * slow
+end
+function W.Steady(S, u, v) -- no quicker than at 1x from u to v
+    for i = floor(u / STEP) + 1, floor(v / STEP) + 2 do S.pace[5][i] = true end
 end
 -- Real seconds from film second u to v with the button at rate; anything past most is just that.
 function W.Until(u, v, rate, most)

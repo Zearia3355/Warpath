@@ -69,6 +69,7 @@ local function CreateHUD()
         self.droppedAt = GetTime and GetTime() or 0
         local point, _, _, x, y = self:GetPoint()
         db.hud = { point, x, y }
+        if ns.Boxes and ns.Boxes.TableTopLeft then ns.Boxes.TableTopLeft(self) end
         if ns.Tour and ns.Tour.OnLayoutAction then ns.Tour.OnLayoutAction("move") end
     end)
     local function TableMenu(owner)
@@ -1622,6 +1623,7 @@ function UpdateHUD()
     local expW = savedW and math.max(HUD_MIN_W, math.min(HUD_MAX_W, savedW)) or S.hud.curW or HUD_DEF_W
     local expH = savedH and math.max(MinH(), math.min(MaxH(), savedH)) or S.hud.curH or DefH()
     S.hud:SetSize(collapsed and math.max(HUD_COL_W, expW) or expW, collapsed and HUD_COL_H or expH)
+    if ns.Boxes and ns.Boxes.TableTopLeft then ns.Boxes.TableTopLeft(S.hud) end   -- a place saved before 3.10.6
     if not collapsed and S.hud.ApplyDims then S.hud.ApplyDims(expW, expH) end
     if S.hud.title then
         S.hud.title:ClearAllPoints()

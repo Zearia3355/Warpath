@@ -22,10 +22,12 @@ Read.Words = Words
 
 -- Real seconds it takes to read this many words; small ones (a level, a place, a name
 -- you know) are skimmed.
--- RESULT: a match's. LEAST: anything. NAME: a boss with nothing to say but who it was. The most a
+-- LEAST: anything. NAME: a boss with nothing to say but who it was, LONG more for each
+-- word of a name beyond two. FIRST: whose drop it is, before the dice. PASS: a word said
+-- on the way. SUMMED: gear and a level, also when something louder follows. The most a
 -- fight and a boss get, however much there is to say: there are many a night,
 -- and a replay mustn't turn into a slide show.
-local LEAST, NAME, FIGHT, BOSS, RESULT = 1.35, 0.7, 2.1, 2.8, 1.9
+local LEAST, NAME, LONG, FIRST, PASS, SUMMED, FIGHT, BOSS = 1.35, 0.75, 0.2, 1.2, 0.95, 1.5, 2.1, 2.8
 function Read.Need(full, small, least) return max(least or LEAST, 0.6 + 0.23 * (full + 0.45 * (small or 0))) end
 
 -- S.holds: { from, to, the most the clock may run at, a stop at a death? }, in order.
@@ -55,7 +57,10 @@ function Read.Load(S)
         if e.dice then Hold(e.u, e.u + e.dice.L, e.dice.L) end
         for i, k in ipairs(e.trip and e.trip.kills or {}) do
             local at = e.u + k.a
-            if k.dice then Hold(at + k.diceAt, at + k.diceAt + k.dice.L, k.dice.L) end
+            if k.dice then
+                Hold(at + 0.1, at + k.diceAt - 0.1, FIRST)
+                Hold(at + k.diceAt, at + k.diceAt + k.dice.L, k.dice.L)
+            end
             -- (a place you've seen already goes by quickly, but for what's worth stopping for)
             if not k.plain and (not k.brief or k.tag) then
                 local n, small, best = 0, Words(k.name) + Words(k.when), k.loot[1]
@@ -63,14 +68,25 @@ function Read.Load(S)
                 if best and not (k.dice and k.dice.id == best.id) then
                     n, small = n + Words(best.n), small + Words(best.who) + (best.roll and 2 or 0)
                 end
-                Hold(at + (k.late or 0) + 0.3, at + k.hold - 0.18, n > 0 and min(BOSS, Read.Need(n, small)) or NAME)
+                Hold(at + (k.late or 0) + 0.3, at + k.hold - 0.18, n > 0 and min(BOSS, Read.Need(n, small)) or NAME + LONG * max(0, Words(k.name) - 2))
             end
         end
         for _, q in ipairs(e.trip and e.trip.pops or {}) do
-            if q.wipe then Hold(e.u + q.a + 0.1, e.u + q.a + q.hold - 0.2, 0.9 + 0.25 * (q.wipe - 1)) end
+            if q.wipe then Hold(e.u + q.a + 0.1, e.u + q.a + q.hold - 0.2, 1.1 + 0.25 * (q.wipe - 1))
+            elseif not q.ding then Hold(e.u + q.a + 0.1, e.u + q.a + q.hold - 0.2, PASS) end
         end
-        local told = e.film and e.film.told
-        if told then Hold(e.u + told[1], e.u + told[2], RESULT) end
+        -- how a run ended, as long as it stands at 1x if there's that much to read
+        local p = e.trip
+        if p then
+            local a, b = e.u + p.done + ns.ReplayInside.BACK, e.u + p.L - p.way.intro / ns.ReplayInside.OUT
+            Hold(a, b, min(b - a, Read.Need(Words(p.stop) + Words(p.sum))))
+        end
+        for _, q in ipairs(e.film and e.film.told or {}) do Hold(e.u + q[1], e.u + q[2], q[3]) end
+        if (e.kind == "gear" or e.kind == "lvl") and not e.quiet then
+            local to = e.u1
+            for _, d in ipairs(S.deeds) do if d ~= e and not d.quiet and d.u > e.u then to = min(to, d.u) end end
+            Hold(e.u + 0.1, to - 0.05, SUMMED)
+        end
         if e.kind == "spree" then
             local P = Plan.SPREE
             Hold(e.u + P.lead + P.step * min(#e.quests, P.max) + P.slam - 0.1, e.u1 - 0.25, Read.Need(4))

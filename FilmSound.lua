@@ -74,6 +74,12 @@ local function Tunes(S)
         local n = S.shots[i + 1]
         if s.kind == "stage" and n and n.c then want[#want + 1] = { s.u0, Mood(n.c), s.z }
         elseif s.kind == "grind" or s.kind == "crawl" then want[#want + 1] = { s.u0, s.kind }
+        elseif s.kind == "slots" then want[#want + 1] = { s.u0 + W.INTRO, "tavern" }
+        elseif s.kind == "striker" then want[#want + 1] = { s.u0 + W.INTRO, "fight" }
+        elseif s.kind == "ghost" then -- the Spirit Healer's own music, or a graveyard land's when a bad day had that
+            local had
+            for _, c in ipairs(S.cut) do had = had or c.form == "beating" end
+            want[#want + 1] = had and { s.u0 + W.INTRO, "land", 1420 } or { s.u0 + W.INTRO, "ghost" }
         elseif s.kind == "arrive" then want[#want + 1] = { s.u0, "dungeon" }
         elseif s.kind == "lapse" and s.len > 5.5 then want[#want + 1] = { s.u0 + 0.8, "road" }
         elseif s.kind == "life" then want[#want + 1] = { s.u0, "end" } end
@@ -150,7 +156,7 @@ local function Effects(S)
         local kind, form = q.kind, q.c and q.c.form
         local first, end_ = c.nth == 1, c.nth == #like
         local gap = like[c.nth + 1] and like[c.nth + 1][1] - u or 9
-        local big = kind == "zone" or kind == "montage"
+        local big = kind == "zone" or kind == "montage" or kind == "striker"
         if n == "hit" then
             local d = Since("hit", u)
             run = d < 4 and run + 1 or 1
@@ -188,6 +194,7 @@ local function Effects(S)
         elseif n == "pan" then Air(u, From(PAN))
         elseif n == "ring" then Air(u, "ring" .. min(5, v))
         elseif n == "land" then Put(DRUM, u, 0.6, 1.0, 500)
+        elseif n == "kit" then Put(v, u, 1, v[3], v[4]) -- its own: { kit, level, length, fade }
         elseif n == "rise" then Put(RISE, u, 0.5) end
     end
     table.sort(out, function(p, q) return p[1] < q[1] end)

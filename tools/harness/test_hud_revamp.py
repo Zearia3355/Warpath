@@ -1103,8 +1103,8 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
                     self.assertEqual(a.eval("__Point(WarpathRollsHUD)"), held, "nothing moves it while you hold it")
                     a.run('WarpathRollsHUD:GetScript("OnDragStop")(WarpathRollsHUD)')
                     self.refresh_all(a)
-                    self.assertAlmostEqual(a.eval("ns.db.hudBoxes.WarpathRollsHUD.x"), 640, places=2)
-                    self.assertAlmostEqual(a.eval("ns.db.hudBoxes.WarpathRollsHUD.y"), 420, places=2)
+                    self.assertAlmostEqual(a.eval("ns.Boxes.Spot(WarpathRollsHUD).x"), 640, places=2)
+                    self.assertAlmostEqual(a.eval("ns.Boxes.Spot(WarpathRollsHUD).y"), 420, places=2)
                     self.assertEqual(a.eval("__Point(WarpathRollsHUD)"), held, "and it stays where you let go")
 
     def test_rolls_window_keeps_the_size_in_your_hand_while_resized(self):
@@ -1204,7 +1204,7 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
             ns.HudRolls.Relayout()""")
         self.assertFalse(a.eval("WarpathRollsHUD:IsShown()"))
         self.assertFalse(a.eval("WarpathRollsHUD.dragging == true"), "not stuck as held")
-        self.assertAlmostEqual(a.eval("ns.db.hudBoxes.WarpathRollsHUD.x"), 640, places=2)
+        self.assertAlmostEqual(a.eval("ns.db.hudBoxes.WarpathRollsHUD.at.party.x"), 640, places=2)
 
     # Joe, 2026-12-28: the boss kill line was drawn over Who Rolled What, which
     # hung in the same place under the overlay.
@@ -1642,7 +1642,7 @@ class RollsWindowDraggedForReal(unittest.TestCase):
                         with self.subTest(who=who, way=way, by="a row" if row else "the edge", late=late):
                             a = self.drag(boxes, spot, row, late)
                             jumps = a.eval("table.concat(__jumps, ' ')")
-                            to = a.eval("tostring((ns.db.hudBoxes.WarpathRollsHUD or {}).to)")
+                            to = a.eval("tostring((ns.Boxes.Spot(WarpathRollsHUD) or {}).to)")
                             if to == "WarpathDungeonHUD":   # let go within reach of the overlay: it lines up with it, once
                                 self.assertRegex(jumps, r"^let go: -?\d,-?\d$")
                                 jumps, to = "", "nil"
@@ -1651,8 +1651,186 @@ class RollsWindowDraggedForReal(unittest.TestCase):
 
     def test_beside_the_overlay_it_still_snaps(self):
         a = self.drag(self.FRIEND, "return l + 5, b - 9", False, card=False)
-        self.assertEqual(a.eval("ns.db.hudBoxes.WarpathRollsHUD.to"), "WarpathDungeonHUD")
-        self.assertEqual(a.eval("ns.db.hudBoxes.WarpathRollsHUD.side"), "below")
+        self.assertEqual(a.eval("ns.Boxes.Spot(WarpathRollsHUD).to"), "WarpathDungeonHUD")
+        self.assertEqual(a.eval("ns.Boxes.Spot(WarpathRollsHUD).side"), "below")
+
+
+class RollsWindowPlaces(RollsWindowDraggedForReal):
+    """Joe, 2026-12-28: "the who rolled what window needs to remember its
+    position in overworld and dungeons and raids etc differently". One spot
+    did for all of them: set under the dungeon overlay, it lay on the war table."""
+
+    # Lethality's save of 2026-12-28 11:04
+    JOE = """{
+        WarpathDungeonHUD = { x = 54.17, y = 721.67, w = 185, h = 89, scale = 1.1 },
+        WarpathMugOffer = { to = "WarpathRollsHUD", side = "below", dx = 0, x = 56.6, y = 526.9 },
+        WarpathRollsHUD = { x = 56.6, y = 621.6, w = 203, h = 135, scale = 1 },
+        WarpathHUD = { w = 200 } }"""
+    test_it_stays_in_your_hand_and_where_you_let_go = None
+    test_beside_the_overlay_it_still_snaps = None
+
+    def start(self, boxes=None, mode="on"):
+        a = self.play(boxes or self.JOE)
+        a.run(f"""ns.cfg.dgRolls, ns.cfg.raidRolls, ns.cfg.worldRolls = "{mode}", "{mode}", "{mode}"
+            ns.cfg.hudShown, ns.cfg.raidHud = true, true
+            function __Go(kind, id)
+                IsInInstance = function() return kind ~= nil, kind or "none" end
+                GetInstanceInfo = function() return "Somewhere", kind or "none", 1, "Normal", 5, 0, false, id or 0 end
+                ns.S.inInstance = kind ~= nil
+                ns.S.hud:SetShown(kind == nil)
+            end
+            function __Spot() local l, t = __Edges(WarpathRollsHUD) return ("%.1f,%.1f"):format(l, t) end
+            function __Over(a, b)
+                local l, t, r, bo = __Edges(a) local l2, t2, r2, b2 = __Edges(b)
+                return l < r2 - 1 and r > l2 + 1 and bo < t2 - 1 and t > b2 + 1
+            end
+            ns.S.hud:ClearAllPoints() ns.S.hud:SetPoint("LEFT", UIParent, "LEFT", 33.33, 229.64)
+            local hud = ns.S.hud
+            for i, m in ipairs({{ "GetLeft", "GetTop", "GetRight", "GetBottom" }}) do
+                hud[m] = function(self) return (select(i, __Edges(self))) / ns.Boxes.K(self) end
+            end""")
+        return a
+
+    def go(self, a, kind=None, id=None):
+        a.run(f"__rest = nil __Go({repr(kind) if kind else 'nil'}, {id or 'nil'})")
+        a.fire("PLAYER_ENTERING_WORLD")
+        a.fire("ZONE_CHANGED_NEW_AREA")
+        a.advance(2)
+        a.run("__Track()")
+        self.assertTrue(a.eval("ns.HudRolls.IsShown()"), kind)
+        return a.eval("__Spot()")
+
+    def carry(self, a, x, y):
+        a.run(f"""local l, t = __Edges(WarpathRollsHUD) __rest = nil __dx, __dy = {x} - l, {y} - t __Grab(false)""")
+        self.frames(a, 1.5, a.eval("__dx"), a.eval("__dy"))
+        self.frames(a, 0.2)
+        a.run("__LetGo()")
+        self.frames(a, 2)
+        return a.eval("__Spot()")
+
+    PLACES = (("party", 229), (None, None), ("raid", 249))
+
+    def test_each_place_starts_from_the_spot_you_have(self):
+        a = self.start()
+        for kind, id in self.PLACES:
+            self.assertEqual(self.go(a, kind, id), "56.6,621.6", kind)
+
+    def test_each_place_keeps_its_own(self):
+        a = self.start()
+        spots = {}
+        for (kind, id), (x, y) in zip(self.PLACES, ((400, 700), (700, 300), (900, 600))):
+            self.go(a, kind, id)
+            spots[kind] = self.carry(a, x, y)
+        self.assertEqual(len(set(spots.values())), 3)
+        for _ in range(2):
+            for kind, id in self.PLACES:
+                self.assertEqual(self.go(a, kind, id), spots[kind], kind)
+            a.run("ns.Rebind()")   # a /reload
+
+    def test_joes_spot_outside_is_on_the_war_table(self):
+        # what he saw: under the dungeon overlay in there, over the war table out here
+        a = self.start()
+        inside = self.go(a, "party", 229)
+        self.assertFalse(a.eval("__Over(WarpathRollsHUD, WarpathDungeonHUD)"))
+        self.go(a)
+        self.assertTrue(a.eval("__Over(WarpathRollsHUD, WarpathHUD)"))
+        self.carry(a, 300, 600)
+        self.assertFalse(a.eval("__Over(WarpathRollsHUD, WarpathHUD)"))
+        self.assertEqual(self.go(a, "party", 229), inside, "moving it outside leaves the dungeon's alone")
+
+    def test_size_is_shared_and_kept(self):
+        a = self.start()
+        self.go(a, "party", 229)
+        spot = self.carry(a, 400, 700)
+        a.run("ns.Boxes.SetSize(WarpathRollsHUD, 1.2) ns.Boxes.SetDims(WarpathRollsHUD, 220, 150)")
+        a.run("ns.Boxes.SetSize(WarpathRollsHUD, ns.Boxes.DefScale(WarpathRollsHUD))")
+        self.go(a)
+        self.assertEqual(a.eval("table.concat({ ns.Boxes.Dims(WarpathRollsHUD) }, 'x')"), "220x150")
+        self.assertEqual(self.go(a, "party", 229), spot)
+
+    def test_never_moved_then_moved_in_one(self):
+        a = self.start("{ WarpathDungeonHUD = { x = 54.17, y = 721.67 } }")
+        outside = self.go(a)
+        self.go(a, "party", 229)
+        self.carry(a, 700, 400)
+        a.run("ns.Boxes.SetSize(WarpathRollsHUD, 1.1) ns.Boxes.SetSize(WarpathRollsHUD, ns.Boxes.DefScale(WarpathRollsHUD))")
+        self.assertEqual(self.go(a), outside, "still beside the war table")
+        self.assertEqual(self.go(a, "party", 229), "700.0,400.0")
+        a.run("ns.Boxes.Reset()")
+        self.assertNotEqual(self.go(a, "party", 229), "700.0,400.0", "/warpath table reset")
+
+    def test_through_a_door_in_your_hand(self):
+        a = self.start()
+        self.go(a)
+        out = self.carry(a, 700, 300)
+        self.go(a, "party", 229)
+        a.run("__rest = nil __Grab(false)")
+        self.frames(a, 1, 200, -100)
+        a.run("__Go(nil)")
+        a.fire("PLAYER_ENTERING_WORLD")
+        a.run("__LetGo() __rest = nil")
+        self.assertEqual(self.go(a), out, "the drag was the dungeon's")
+        self.assertNotEqual(self.go(a, "party", 229), "56.6,621.6")
+
+    def docked(self, a, hud):
+        """Docked under the overlay, which then moves."""
+        a.run(f"local l, t, r, b = __Edges({hud}) __x, __y = l + 2, b - 5")
+        self.carry(a, a.eval("__x"), a.eval("__y"))
+        a.run("function __Gap(n) local l, _, _, b = __Edges(_G[n]) local L, T = __Edges(WarpathRollsHUD) return ('%.1f,%.1f'):format(L - l, b - T) end")
+        self.assertEqual(a.eval(f"__Gap('{hud}')"), "0.0,3.0", "docked")
+
+    def test_docked_it_holds_still_when_the_war_table_hides(self):
+        a = self.start()
+        self.go(a)
+        self.docked(a, "WarpathHUD")
+        a.run("ns.S.hud:ClearAllPoints() ns.S.hud:SetPoint('LEFT', UIParent, 'LEFT', 400, 100)")
+        self.frames(a, 1)
+        spot = a.eval("__Spot()")
+        a.run("ns.S.hud:Hide() ns.Boxes.Relayout()")
+        self.assertEqual(a.eval("__Spot()"), spot)
+        a.run("ns.S.hud:Show() ns.Boxes.Relayout()")
+        self.assertEqual(a.eval("__Spot()"), spot)
+
+    def test_the_old_places_overlay_does_not_hold_it(self):
+        # through the door, the dungeon's overlay is still up for a moment
+        for boxes in ('to = "WarpathDungeonHUD", side = "below", dx = 0, x = 56.6, y = 621.6', "scale = 1"):
+            with self.subTest(boxes=boxes):
+                a = self.start("{ WarpathDungeonHUD = { x = 54.17, y = 721.67 }, WarpathRollsHUD = { %s } }" % boxes)
+                self.go(a, "party", 229)
+                spot = self.go(a)
+                self.assertNotEqual(a.eval("select(2, WarpathRollsHUD:GetPoint(1)) == WarpathDungeonHUD"), True)
+                a.run("ns.HudRolls._OnStartRoll(71, 60000) ns.Boxes.Relayout()")
+                self.frames(a, 2)
+                self.assertEqual(a.eval("__Spot()"), spot)
+
+    def test_collapsing_the_war_table_keeps_its_top(self):
+        for point, x, y in (("LEFT", 33.33, 229.64), ("CENTER", 100, 50), ("BOTTOMRIGHT", -80, 90), ("TOPLEFT", 52, -190)):
+            with self.subTest(point=point):
+                a = self.start()
+                self.go(a)
+                a.run(f'''ns.db.hud = {{ "{point}", {x}, {y} }}
+                    ns.S.hud:ClearAllPoints() ns.S.hud:SetPoint("{point}", UIParent, "{point}", {x}, {y})''')
+                top = "(function() local l, t = __Edges(ns.S.hud) return ('%.1f,%.1f'):format(l, t) end)()"
+                was = a.eval(top)
+                a.run("ns.UpdateHUD()")
+                self.assertEqual(a.eval(top), was, "nothing moves as it is taken over")
+                for on in ("true", "false"):
+                    a.run(f"ns.Boxes.SetCollapsed('world', {on}) ns.UpdateHUD()")
+                    self.assertEqual(a.eval(top), was)
+                self.assertEqual(a.eval("ns.db.hud[1]"), "TOPLEFT")
+
+    def test_docked_it_comes_back_from_a_reload_in_place(self):
+        a = self.start()
+        self.go(a, "party", 229)
+        self.docked(a, "WarpathDungeonHUD")
+        a.run("ns.db.hudBoxes.WarpathDungeonHUD.x, ns.db.hudBoxes.WarpathDungeonHUD.y = 500, 500 ns.Boxes.Relayout()")
+        self.frames(a, 3)
+        spot = a.eval("__Spot()")
+        # the overlay isn't made yet when the window is first placed
+        a.run("__hud = WarpathDungeonHUD WarpathDungeonHUD = nil ns.Boxes.Place(WarpathRollsHUD)")
+        self.assertEqual(a.eval("__Spot()"), spot)
+        a.run("WarpathDungeonHUD = __hud ns.Boxes.Relayout()")
+        self.assertEqual(a.eval("__Spot()"), spot)
 
 
 class RollsWindowStaysOpen(unittest.TestCase):

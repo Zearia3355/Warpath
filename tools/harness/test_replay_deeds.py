@@ -1336,6 +1336,33 @@ class TimeToRead(ReplayDeeds):
         self.assertAlmostEqual(self.lua("ns.ReplayPlan.EffectiveRate(H.S, 1.5, 1)"), 0.5)   # 1x as it was
         self.assertAlmostEqual(self.lua("ns.ReplayPlan.EffectiveRate(H.S, 3.5, 2)"), 0.5)   # the rest gives nothing
 
+    def test_you_see_whose_drop_it_is_before_the_dice(self):
+        d = Dice()
+        d.w = self.w
+        self.w.run("for id in pairs(ns.ReplayPlaces.BY) do ns.DungeonLore.Adopt(id, ns.DungeonLore.NameOf(id)) end")
+        self.w.run("H.drops = { %s }" % d.drop(d.MANY, winner="Michael Antique"))
+        d.build(289, "Scholomance", ["Jandice Barov"])
+        d.ready()
+        self.w.run("ns.ReplayRead.Load(H.S)")
+        k = "H.e.trip.kills[1]"
+        at = "H.e.u + %s.a" % k
+        p = "H.e.trip"
+        for rate in (1, 2, 4):
+            self.assertGreater(self.seconds(at, "%s + %s.diceAt" % (at, k), rate), 1.15, rate)
+            # and how the run ended stands as long as it does at 1x
+            ends = "H.e.u + %s.done + ns.ReplayInside.BACK" % p, "H.e.u + %s.L - %s.way.intro / ns.ReplayInside.OUT" % (p, p)
+            self.assertGreater(self.seconds(*ends, rate), 0.85 * self.seconds(*ends, 1), rate)
+
+    def test_a_matchs_name_moments_and_result_can_be_read(self):
+        self.build("")
+        self.w.run("H.S.holds = nil")
+        self.w.run("""local P = ns.ReplayPlan
+            H.S.deeds = { { kind = 'bg', u = 5, u1 = 12, film = { told = { { 1, 2, 1.1 }, { 4, 6, 2.4 } } } } }
+            ns.ReplayRead.Load(H.S)""")
+        for rate in (1, 2, 4):
+            self.assertGreater(self.seconds(6, 7, rate), 1.0, rate)
+            self.assertGreater(self.seconds(9, 11, rate), 2.2, rate)
+
     def test_the_way_between_isnt_slowed(self):
         self.build("")
         self.w.run("ns.ReplayRead.Load(H.S)")

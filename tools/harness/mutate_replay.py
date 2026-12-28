@@ -62,6 +62,7 @@ MUTANTS = [
 # the dice and the way back from the dead: caught by their own classes
 DEEDS = [
     ("2x hurries the words", "ReplayPlan.lua", "    return Held(S, u, best, rate)\n", "    return best\n"),
+    ("the dice come out of nowhere", "ReplayRead.lua", "Hold(at + 0.1, at + k.diceAt - 0.1, FIRST)", ""),
     ("she lingers at 2x", "ReplayPlan.lua", "local GIVES = 0.4", "local GIVES = 0"),
     ("the winner is gone in a second", "ReplayDice.lua", "L = win.at + STAND + EACH * #front,", "L = win.at + 1.2,"),
     ("greens get dice", "ReplayDice.lua", " or (d.q or 0) < QUALITY then", " then"),

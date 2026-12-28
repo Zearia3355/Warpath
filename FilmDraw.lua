@@ -520,6 +520,7 @@ function Draw.stage(s, a)
     Slam(s.name, WW / 2, ty, 58, GOLD, a - 1.0, out - 1.0, nil, OUT)
     Slam(s.sub, WW / 2, ty + 48, 24, INK, a - 1.3, out - 1.3, nil, OUT)
     if a > HOLD then Streaks(1, 0, sin(pi * dive), true) end
+    if a < 0.7 then W.DrawPops(U) end
 end
 -- The Spirit Healer's visit; her line comes with the plan
 local function Healer(e)
@@ -780,6 +781,7 @@ function Draw.lapse(s, a)
     local p = select(2, ShotAt(U))
     local after = p and (p.kind == "zone" or p.kind == "montage")
     Sky(after and Ease((a - 0.4) / 0.4) or 1)
+    if not show then W.DrawPops(U) end
 end
 
 -- A day of dungeons: each painting out of its door, one on the heels of the next.
@@ -930,7 +932,7 @@ function Draw.trip(s, a)
 end
 -- what FilmEnd.lua draws with
 W.kit = { X = X, Y = Y, Tex = Tex, Rect = Rect, Glow = Glow, Disc = Disc, Width = Width, ClassRGB = ClassRGB, HexOf = HexOf, ClassIcon = ClassIcon,
-    LandAt = LandAt, World = World, Icon = Icon, Vign = Vign, Fits = Fits, Card = Card, Crit = Crit, Sky = Sky, Streaks = Streaks,
+    Pins = Pins, LandAt = LandAt, World = World, Icon = Icon, Vign = Vign, Fits = Fits, Card = Card, Crit = Crit, Sky = Sky, Streaks = Streaks,
     SHAPE = SHAPE, SKULL = SKULL, HEAT = HEAT, FILM = FILM, LAND = LAND, OUT = OUT, GOLD = GOLD, INK = INK, DIM = DIM }
 
 -- Draw film second W.t over the map as D.Map left it. foot: the bar shows.

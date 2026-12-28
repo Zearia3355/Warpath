@@ -11199,6 +11199,11 @@ class Battlegrounds(unittest.TestCase):
         self.assertTrue(wow.eval("ns.BattleReplay.Play(ns.Battle.Store().matches[#ns.Battle.Store().matches])"))
         self.assertTrue(wow.eval("WarpathBattleReplay:IsShown()"))
         self.assertFalse(wow.eval("ns.Chronicle.Shown() and true or false"))
+        # a higher speed hurries the match, not what there is to read (Joe, 2026-12-28)
+        took = lambda rate, a, b: wow.eval("""(function() local f, v, t = ns.BattleReplay.film, %s, 0
+            while v < %s do v = v + ns.ReplayPlan.Held(f, v, %s, %s) / 60 t = t + 1 / 60 end return t end)()""" % (a, b, rate, rate))
+        self.assertAlmostEqual(took(4, 0.95, 2.8), took(1, 0.95, 2.8), delta=0.1)
+        self.assertLess(took(2, 0, "f.L"), took(1, 0, "f.L") * 0.8)
         # play it through, a frame at a time
         wow.run("local f = WarpathBattleReplay.__scripts.OnUpdate for i = 1, 30 * 120 do f(WarpathBattleReplay, 1 / 30) end")
         self.assertGreaterEqual(wow.eval("ns.BattleReplay.v"), wow.eval("ns.BattleReplay.film.L"))

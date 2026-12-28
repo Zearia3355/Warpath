@@ -33,8 +33,10 @@ def art(path):
 RR.client_art = art
 
 
-def start(save, cls, name, side="Horde"):
+def start(save, cls, name, side="Horde", icons=None):
+    """icons: item id to its picture's file id; the client knows them all, here the rest get a question mark."""
     w, typ = RR.boot(save, "2026-12-20 12:00")
+    w.run("local ICON = {" + ",".join(f"[{k}]={v}" for k, v in (icons or {}).items()) + "} C_Item = C_Item or {} C_Item.GetItemIconByID = function(id) return ICON[id] or 134400 end")
     w.run(f"""UnitClass = function() return {RR.BR.lua_str(cls.title())}, {RR.BR.lua_str(cls)} end
         UnitName = function() return {RR.BR.lua_str(name)} end
         UnitFactionGroup = function() return {RR.BR.lua_str(side)}, {RR.BR.lua_str(side)} end

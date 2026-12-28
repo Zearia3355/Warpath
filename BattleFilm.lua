@@ -509,6 +509,14 @@ function Film.Full(m, mine)
     end
     local f = Stamp(Warp(P, moms, function(g) return 0.12 + min(2.2, 0.07 * g ^ 0.75) end, FULL.v0, FULL.tail))
     f.full, f.name = true, Battle.BY[P.bg].name
+    -- what there is to read goes no faster than at 1x, a flag that's no big
+    -- moment a little (BattleReplay.lua; Plan.Held). The end stays up by itself.
+    local holds = { { 0.9, FULL.open - 0.1, 1 } }
+    for _, m in ipairs(moms) do
+        holds[#holds + 1] = { m.v, m.v + (m.big and 1.2 or m.e and 0.7 or 0.9), 1, m.e and not m.big }
+    end
+    holds[#holds + 1] = { f.over, f.over + 1.5, 1 }
+    f.holds = holds
     Camera(f, function(v)
         if v < 3 or v > f.over + 0.4 then return REST end
         for _, q in ipairs(moms) do
@@ -535,7 +543,7 @@ local CUTS = {
     { grow = 0.45, hold = 0.69, part = 0.5, lapse = 1.95, n = 1, read = 2.295, again = true },
     { grow = 0.3, hold = 0.55, part = 0.35, lapse = 1.25, n = 0, read = 1.4, again = true, quick = 1.9 },
 }
-local CLOSE, OUT, STOP = 0.45, 0.42, 1.05
+local CLOSE, OUT, STOP, RESULT = 0.45, 0.42, 1.05, 2.4
 
 -- What's worth stopping for in a match: the best n, in the order they came.
 function Film.Best(P, n)
@@ -602,7 +610,12 @@ function Film.Cut(m, nth)
     f.cut, f.nth = cut, nth
     -- where the result stands whole, to be read (ReplayRead.lua); the third in
     -- a row goes by as quickly as it was made to
-    if nth < 3 then f.told = { f.over + f.close + 1 / (cut.quick or 1), f.L - OUT - 0.05 } end
+    -- (nor does its name or a moment of it: { from, to, real seconds })
+    if nth < 3 then
+        f.told = { { cut.grow * 0.7 + 0.1, cut.grow + cut.hold - 0.1, nth == 1 and 1.15 or 0.7 } }
+        for _, q in ipairs(f.moms) do f.told[#f.told + 1] = { q.v, q.v + q.h, q.h } end
+        f.told[#f.told + 1] = { f.over + f.close + 1 / (cut.quick or 1), f.L - OUT - 0.05, RESULT }
+    end
     f.name = Battle.BY[m.bg or ""] and Battle.BY[m.bg].name or "A battleground"
     return f
 end

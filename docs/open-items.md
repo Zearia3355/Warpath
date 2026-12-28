@@ -10,7 +10,7 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 - The killer is a guess. A small addon of its own, Warpath Recap Probe (branch `death-recap-probe`), notes what the game's death recap says when Joe dies to a player. If it names the killer, use that (`Record.lua`, `Foes.Assailants`).
 
 ### Your film (branch `world-tour`)
-- First in-game test was 3.10.6-test40; test47 has the new music, test48 the new pace and test51 the music a bit louder, whooshes, ring beats and calmer double kills, waiting on Joe. He also asked for more little things popping up while days rush by (never holding the film up), and one or two more full-screen scenes like the pinball, at most twice a film: a playable preview first. `FilmTest.lua` measures it and writes `WarpathGlobal.filmTest`; it never goes on main.
+- Newest is 3.10.6-test54: pop-ups while the days rush by and three full-screen scenes, two at most a film, each saying where and why; waiting on Joe, with test48's pace and test51's music, whooshes and ring beats. `FilmTest.lua` measures it and writes `WarpathGlobal.filmTest`; it never goes on main.
 - Then: a way in from the Chronicle, our own pictures for the dungeons without one, Alliance city music, who isn't offered a film, a test on an invented life, what's new and the changelog.
 
 ### Replays, for the next release
@@ -34,6 +34,7 @@ When they come up in normal play; none blocks a release.
 - The boss kill line and mug cards (test32): with Who Rolled What right under the overlay, both come up clear of it, also when a roll opens while a mug card is up.
 - Dragging Who Rolled What (test33) during a roll with a mug card up, by its header and by a player's row: does it follow the mouse, and stay where it's dropped once the card leaves?
 - Who Rolled What on Auto (test37): it opens for a roll and stays until you close it, also through a /reload. In the open world too: is that too much there?
+- Who Rolled What's place (test53): move it in the open world, then go into a dungeon and back out. Each keeps its own, also after a /reload. Collapse the war table: does its top stay put?
 - /rolls in Who Rolled What (test39): in a group, link an item as the leader and roll. Does the window open at the first roll, with the full names? On a master loot night, is the winner marked when the item is handed out? If nothing shows in a dungeon or raid between bosses, `/run print(C_ChatInfo.InChatMessagingLockdown())` there: true means the client hides the rolls.
 - Upper Blackrock Spire's times (test46): after the first login with the Dungeon Journal on, Fastest says 51m and Average 57m, not 2h 16m.
 - The run clock (test27): does "PB 1h 12m" fit on the overlay's line, past an hour too? And with a boss pulled, are its name and the fight's time whole?
@@ -44,7 +45,7 @@ When they come up in normal play; none blocks a release.
 - The reputation recorder (test38; nothing to see in game): after a session with a quest that gives reputation, read the save. Does `db.life.rep` hold every faction in the reputation window (also under folded headers), did the quest land in `db.life.repq` and its gain in `db.life.repw` (at 60; test41), and are there no false losses after a loading screen?
 - First mount and quest rewards (test44; nothing to see in game): in a save after some quests, do `db.life.repq` lines hold coin, experience and items? When a character buys its first mount, does `Life.FirstRide()` have the price (is it 5 gold or more in Forever?)
 - The Spirit Healer and the dice in replays (test23): do her four new pictures load after a /reload (restart the game if she or the dice are blank), is your die found at once, and does the winning sound play?
-- Time to read in replays (test49): are the dice, a boss with its drops and a fight up long enough at 2x, and does a busy night (Derelect, Dec 16) still keep moving? Is the stop with the Spirit Healer right at 2x now (test50)?
+- Time to read in replays (test49): are the dice, a boss with its drops and a fight up long enough at 2x, and does a busy night (Derelect, Dec 16) still keep moving? Is the stop with the Spirit Healer right at 2x now (test50)? Do the dice still feel fast at 2x, now that the boss's name leads into them (test52)? Do the Battlegrounds tab's replays read well at 2x without dragging?
 - The battle haze on continents (test18): does it read without being loud?
 - The map's marks (test16): do the coloured edges read at normal size, is a battle's sword easy to hover beside its skulls, and does zooming split and gather battles smoothly? If the edges look wrong after a /reload, restart the game (the picture file changed).
 - The tooltips (test10): are they solid enough to read over a page? Does the emblem sit beside the name and do the bars line up, in game's fonts? Is any of them too long, or in the way?

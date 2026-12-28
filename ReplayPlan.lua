@@ -680,7 +680,7 @@ end
 
 -- Words are read by the wall clock (ReplayRead.lua): through a span of S.holds
 -- the replay goes no faster than its words allow, whatever the speed. A stop
--- at a death (q[4]) gives way a little to a higher speed: by 2x you've met
+-- at a death and a plain flag (q[4]) give way a little to a higher speed: by 2x you've met
 -- her before (Joe, 2026-12-28: "lingers too much on 2x", "fine for 1x").
 local GIVES = 0.4 -- so much quicker with each doubling
 local function Held(S, u, rate, speed)
@@ -693,6 +693,8 @@ local function Held(S, u, rate, speed)
     end
     return rate
 end
+
+Plan.Held = Held
 
 function Plan.EffectiveRate(S, u, rate)
     if not S or not S.beats then return rate end

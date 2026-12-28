@@ -101,6 +101,10 @@ local function Spread(E)
     for _, e in ipairs(E) do if e.kind == "run" and OFF[e.dg] then e.px, e.py = OFF[e.dg][1], OFF[e.dg][2] end end
 end
 
+local function Order(S) -- the cues, in time; two at once stay as they were
+    for i, c in ipairs(S.cue) do c.i = i end
+    table.sort(S.cue, function(a, b) if a[1] ~= b[1] then return a[1] < b[1] end return a.i < b.i end)
+end
 -- The whole film for a save: who and class, for the title. The map between the
 -- scenes gets a minute, however long the life: what doesn't fit goes by without
 -- a stop. nil when there's nothing to show.
@@ -123,6 +127,8 @@ function W.Make(db, who, class, want)
     end
     W.Pans(got)
     W.Pace(got)
+    W.Pops(db, got)
+    Order(got)
     return got
 end
 function W.Lay(db, who, class, want, thins)
@@ -529,8 +535,12 @@ function W.Lay(db, who, class, want, thins)
         end
         for _, p in pairs(z) do p.px, p.py = p.px / p.n, p.py / p.n end
     end
-    local DO = { hunt = Zone5, journey = Zone5, beating = Zone5, montage = Montage, climb = Montage, rounds = Montage, crawl = Crawl, grind = Grind, nights = Grind, trip = Trip }
+    local DO = { hunt = Zone5, journey = Zone5, beating = Zone5, montage = Montage, climb = Montage, rounds = Montage, crawl = Crawl, grind = Grind, nights = Grind, trip = Trip,
+        fair = function(c) local s = Shot("fair") Key(c.t0) u = u + W.FairShot(s, c, u, Cue) End(s) end }
     for _, c in ipairs(cut) do for _, e in ipairs(c.all or c.list or { c.e }) do e.used = true end end
+    for _, c in ipairs(W.Fairs(db, E, cut)) do cut[#cut + 1] = c end -- the side shows, each at the end of its day (FilmFair.lua)
+    for i, c in ipairs(cut) do c.i = i end
+    table.sort(cut, function(p, q) if p.t0 ~= q.t0 then return p.t0 < q.t0 end return p.i < q.i end)
     local at = S.t0
     for i, c in ipairs(cut) do
         Lapse(at, c.t0)
@@ -543,7 +553,7 @@ function W.Lay(db, who, class, want, thins)
     S.len = u
     S.scenes = {} -- where the scenes that get a proper look lie in the life, for the bar at the foot
     for _, q in ipairs(S.shots) do
-        if q.kind == "zone" or q.kind == "montage" or q.kind == "trip" or q.kind == "grind" or q.kind == "crawl" then
+        if q.kind == "zone" or q.kind == "montage" or q.kind == "trip" or q.kind == "grind" or q.kind == "crawl" or q.play then
             S.scenes[#S.scenes + 1] = { W.TimeAt(q.u0 + 0.02), W.TimeAt(q.u0 + q.len - 0.02), q }
         end
     end
@@ -694,8 +704,7 @@ function W.Pans(S)
             end
         end
     end
-    for i, c in ipairs(S.cue) do c.i = i end
-    table.sort(S.cue, function(a, b) if a[1] ~= b[1] then return a[1] < b[1] end return a.i < b.i end)
+    Order(S)
 end
 -- middle and width, in yards, at film second u
 function W.Cam(u)

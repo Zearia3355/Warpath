@@ -216,7 +216,8 @@ function BR.Tick(dt)
         BR.v = CursorV()
     elseif BR.playing then
         local was = BR.v
-        BR.v = min(f.L, was + min(dt or 0, 0.1) * (BR.speed or 1))
+        local rate = BR.speed or 1
+        BR.v = min(f.L, was + min(dt or 0, 0.1) * Plan.Held(f, was, rate, rate))
         Film.Listen(f, was, BR.v)
         if BR.v >= f.L then BR.playing = false end
     end

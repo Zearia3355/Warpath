@@ -1165,6 +1165,8 @@ local function OnZoneCheck()
     if (kind == "party" or kind == "raid") and id then lastInstanceID = id end
     if not kind then HR.HideTip() end
     HR.Relayout()
+    -- and once the overlays have changed over
+    if C_Timer and C_Timer.After then C_Timer.After(0, HR.Relayout) end
 end
 
 ---------------------------------------------------------------------------
@@ -1544,7 +1546,7 @@ local function CreateFrameUI()
     end)
 
     if ns.Boxes then
-        ns.Boxes.Register(f, { keepWheel = true, own = true })
+        ns.Boxes.Register(f, { keepWheel = true, own = true, place = function() return (InstanceKind()) end })
         if ns.Boxes.AttachResizeGrip then
             f.resizeGrip = ns.Boxes.AttachResizeGrip(f, {
                 alwaysShow = true,
@@ -1755,7 +1757,7 @@ function HR.Relayout()
         elseif sw then f:SetWidth(sw)
         elseif sh then f:SetHeight(sh) end
     else
-        local anchor = (ns.ActiveHUD and ns.ActiveHUD()) or _G.WarpathDungeonHUD or _G.WarpathRaidHUD or _G.WarpathHUD
+        local anchor = ns.Boxes and ns.Boxes.HomeHUD and ns.Boxes.HomeHUD(kind)
         f:ClearAllPoints()
         local w = sw or DEF_W
         local h = sh or DEF_H

@@ -82,7 +82,7 @@ class RealFilms(unittest.TestCase):
                 local one, two = Real(0, S.len, 1), Real(0, S.len, 2)
                 assert(math.abs(one - W.Clock(S.len)) < 1, "the clock is off: " .. one .. " " .. W.Clock(S.len))
                 assert(one > 100 and one < 300, "length " .. one)
-                assert(two < one * 0.88, "2x saves too little: " .. two .. " of " .. one)
+                assert(two < one * 0.93, "2x saves too little: " .. two .. " of " .. one)
                 assert(math.abs(Real(0, S.len, 0.5) - 2 * one) < 2, "half speed")
                 for _, u in ipairs({ 0, 33.3, 120, S.len }) do assert(math.abs(W.AtClock(W.Clock(u)) - u) < 0.06, "there and back at " .. u) end""")
 
@@ -115,6 +115,34 @@ class RealFilms(unittest.TestCase):
                     local off = land[i] - heard[i][2] - a[3]
                     assert(math.abs(off) < 0.08, ("%%s at %%.1f is %%.2f s off at %%dx"):format(a[2], a[1], off, rate))
                 end""" % rate)
+
+    def test_pop_ups_and_side_shows(self):
+        """Every pop-up says what and where, can be read at 2x and is never over a painting; two full-screen scenes at most."""
+        for who in WHO:
+            save = next(Path(WTF).glob(f"*/{who}/SavedVariables/Warpath.lua"))
+            w, _ = FR.start(save, WHO[who], who.split("-")[0])
+            w.run("""local W, S = ns.Film, ns.Film.S
+                assert(#S.pops >= 3, "pop-ups " .. #S.pops)
+                for i, e in ipairs(S.pops) do
+                    local at = ("%s at %.1f"):format(e.kind, e.u)
+                    assert(e.title and e.title ~= "" and e.place and e.place ~= "" and e.z and e.px and e.py, at .. " doesn't say what or where")
+                    local up = W.Until(e.u, e.to, 2, 99)
+                    assert(up >= 0.4 + 0.042 * #(e.title .. e.place) - 0.12, at .. " is up for " .. up)
+                    for j = 1, i - 1 do local o = S.pops[j] assert(o.lane ~= e.lane or o.to <= e.u or e.to <= o.u, at .. " is over another") end
+                    for _, s in ipairs(S.shots) do if s.kind == "lapse" then for _, v in ipairs(s.ev) do
+                        assert(not (v.paint and v.open) or e.to <= v.u or e.u >= v.u + v.paint, at .. " is over a painting")
+                    end end end
+                end
+                local n = 0
+                for _, s in ipairs(S.shots) do if s.play then
+                    n = n + 1
+                    local a, b = W.Until(s.u0, s.u0 + s.len, 1, 99), W.Until(s.u0, s.u0 + s.len, 2, 99)
+                    assert(math.abs(a - b) < 0.2, s.kind .. " is quicker at 2x: " .. a .. " " .. b)
+                    assert(s.sub:find("^Day %d") and #s.where > 0, s.kind .. " doesn't say when or where")
+                    for _, e in ipairs(s.list) do assert(e.place and e.place ~= "", s.kind .. " has one from nowhere") end
+                    assert(W.DayAt(s.c.last) == s.c.day, s.kind .. " has the wrong day")
+                end end
+                assert(n >= 1 and n <= 2, "side shows " .. n)""")
 
     def test_a_roll_has_its_time(self):
         """A contested roll inside a dungeon scene takes as long at 2x as it needs."""

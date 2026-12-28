@@ -331,3 +331,11 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | The film runs faster between events and slows for words until they can be read, at any speed ("I want to run it at 2x, but then when something happens I want a pause to read it"). The film first; campaign and dungeon replays are in the backlog | Joe; the amounts, and that 2x only quickens the travel: Claude's call |
 | 2026-12-28 | The film's music is a bit louder against its other sounds | Joe; 2 dB up for the music and 2.5 down for the rest, because the calm tracks already play near the most the game allows: Claude's call |
 | 2026-12-28 | The film gets a whoosh for zooming in and fast pans, and a sound for every radiating gold ring; the zoom from one land's map into the next must be seen at 2x too; "DOUBLE KILL" and "AGAIN" were too flashy to read | Joe; big moves only, a soft rising beat for the rings, the double kill told once over the count, "again" beside the name: Claude's call |
+| 2026-12-28 | Everything a viewer is meant to read or watch and understand gets its time at 2x, not just the dice ("or anything else I might not be thinking of (check)") | Joe; what was too quick, by timing five real campaigns, and how long each now gets: Claude's call |
+| 2026-12-28 | Left quick on purpose: boss names on a repeat lap, the quests inside a spree, and a third match in a row. The count and the result are the message | Claude's call |
+| 2026-12-28 | Who Rolled What remembers a place each for the open world, dungeons and raids | Joe |
+| 2026-12-28 | Its size stays shared; a place it hasn't been moved in starts from the spot saved before | Claude's call |
+| 2026-12-28 | The film gets pop-ups while the days rush by, never holding it up, and full-screen scenes like the pinball, twice a film at most | Joe |
+| 2026-12-28 | No murloc; every animation must show WHERE it happened and WHY it's playing | Joe |
+| 2026-12-28 | So each pop-up is a card with what and where on it, a line to the spot and the land lit; each full-screen scene opens on the map with the count, the day and the places marked | Claude's call |
+| 2026-12-28 | Full-screen scenes go to the days with the most rolls won, player kills or deaths, five at least; one may follow the scene that told the same day | Claude's call |

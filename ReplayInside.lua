@@ -83,7 +83,7 @@ local function Stride(f) return Ease(f) * 0.6 + 0.4 * f end
 local WAY = { full = { open = 0.5, turn = 2.6, intro = 3.2 }, short = { open = 0.4, turn = 1.5, intro = 2.1 },
     brief = { open = 0.3, turn = 0.6, intro = 1.15 } }
 local BACK, READ, OUT = 0.9, 1.5, 1.6
-I.WAY, I.OUT = WAY, OUT
+I.WAY, I.OUT, I.BACK = WAY, OUT, BACK
 
 -- What a boss dropped that's worth a look, best first, four at most: rare or
 -- better, anything won on Need, and greens you could wear or learn. Tokens
