@@ -466,14 +466,33 @@ B.Saved = Saved
 
 local function Name(f) return f and f.GetName and f:GetName() end
 
--- the box's spot as saved, nil while it's joined to the column (an entry
--- that only holds a size is still joined)
-function B.Spot(f)
-    local n = Name(f)
+-- Who Rolled What has a spot for each kind of place ("party", "raid", "world"):
+-- entry.at[place]. One you haven't moved it in goes by the entry's own spot, the
+-- single one it had before 3.10.6. The size is shared. A drag belongs to the
+-- place it began in.
+local HOME = { party = "WarpathDungeonHUD", raid = "WarpathRaidHUD", world = "WarpathHUD" }
+local function PlaceOf(n)
+    local r = n and reg[n]
+    if not (r and r.place) then return nil end
+    return r.f.dragPlace or r.place()
+end
+
+-- The overlay of a kind of place, whatever else is still up as you go through a door.
+function B.HomeHUD(place) return _G[HOME[place] or ""] end
+
+local function SpotOf(n)
     local s = n and Saved()[n]
-    if type(s) == "table" and (s.x or s.to) then return s end
+    if type(s) ~= "table" then return nil end
+    local here = type(s.at) == "table" and PlaceOf(n)
+    local at = here and s.at[here]
+    if type(at) == "table" and (at.x or at.to) then return at end
+    if s.x or s.to then return s end
     return nil
 end
+
+-- the box's spot as saved, nil while it's joined to the column (an entry
+-- that only holds a size is still joined)
+function B.Spot(f) return SpotOf(Name(f)) end
 
 -- The box's saved size (B.DEF_SCALE when never sized).
 function B.Size(f)
@@ -536,7 +555,7 @@ local function HangsFrom(t, f)
     while n and not seen[n] do
         if n == fn then return true end
         seen[n] = true
-        local s = Saved()[n]
+        local s = SpotOf(n)
         n = s and s.to or nil
     end
     -- Also check live WoW anchor chain so no circular SetPoint can ever happen.
@@ -585,9 +604,19 @@ function B.Place(f)
     if n and reg[n] and reg[n].own and s.to and not PRIMARY[s.to] and s.x and s.y then
         s.to, s.side, s.dx, s.dy = nil, nil, nil, nil
     end
+    local home = s.to and s.to == HOME[PlaceOf(n) or ""]   -- docked to this place's own overlay
+    if home and s == Saved()[n] then
+        local at = type(s.at) == "table" and s.at or {}
+        s.at = at
+        s = { to = s.to, side = s.side, dx = s.dx, dy = s.dy, x = s.x, y = s.y }
+        at[PlaceOf(n)] = s
+    end
     local t = s.to and _G[s.to]
     -- Don't anchor to a hidden primary HUD from another context (e.g. Dungeon HUD while outdoors).
-    if t and s.to and PRIMARY[s.to] and t.IsShown and not t:IsShown() then t = nil end
+    -- This place's own still says where the box goes: it stays put when that hides.
+    -- (One with a spot for each place goes by its own overlay only: the last place's
+    -- can still be up for a moment as you come through the door.)
+    if t and s.to and PRIMARY[s.to] and not home and (PlaceOf(n) or t.IsShown and not t:IsShown()) then t = nil end
     local k = B.K(f)   -- saved offsets are screen units; SetPoint takes the box's own
     f:ClearAllPoints()
     if t and t ~= f and not HangsFrom(t, f) then
@@ -596,6 +625,16 @@ function B.Place(f)
         elseif s.side == "above" then f:SetPoint("BOTTOMLEFT", t, "TOPLEFT", (s.dx or 0) / k, G)
         elseif s.side == "right" then f:SetPoint("TOPLEFT", t, "TOPRIGHT", G, (s.dy or 0) / k)
         else f:SetPoint("TOPRIGHT", t, "TOPLEFT", -G, (s.dy or 0) / k) end
+        -- the overlay may have moved since the drop: keep up, for the next login,
+        -- when the box can be up before the overlay is
+        local r = home and B.Rect(t)
+        if r then
+            local w, h = (f:GetWidth() or 0) * k, (f:GetHeight() or 0) * k
+            if s.side == "below" then s.x, s.y = r[1] + (s.dx or 0), r[4] - B.GAP
+            elseif s.side == "above" then s.x, s.y = r[1] + (s.dx or 0), r[2] + B.GAP + h
+            elseif s.side == "right" then s.x, s.y = r[3] + B.GAP, r[2] + (s.dy or 0)
+            else s.x, s.y = r[1] - B.GAP - w, r[2] + (s.dy or 0) end
+        end
     else
         f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (s.x or 0) / k, (s.y or 0) / k)
     end
@@ -680,7 +719,10 @@ end
 function B.Drop(f)
     local n, me = Name(f), Rect(f)
     if not (n and me) then return end
+    local here = PlaceOf(n)
+    f.dragPlace = nil
     local to, side, dx, dy = B.FindSnap(me, Candidates(f))
+    if here ~= PlaceOf(n) then to = nil end   -- carried through a door
     local spot
     local solo = reg[n] and reg[n].solo
     local own = reg[n] and reg[n].own
@@ -705,6 +747,15 @@ function B.Drop(f)
     if spot and reg[n] and reg[n].secure then spot.to, spot.side = nil, nil end
     -- the box keeps its size & dims wherever it goes (3.10.2 / 3.10.3)
     local prev = Saved()[n]
+    if here and spot then   -- this place's spot; the rest of the entry stays
+        prev = type(prev) == "table" and prev or {}
+        prev.at = type(prev.at) == "table" and prev.at or {}
+        prev.at[here] = spot
+        Saved()[n] = prev
+        if to then B.Flash(f) end
+        B.Relayout()
+        return to, side
+    end
     local size = B.Size(f)
     if math.abs(size - B.DefScale(f)) > 0.001 then
         spot = spot or {}
@@ -743,6 +794,7 @@ function B.DragStart(f)
     if not (l and t) then return end
     f:ClearAllPoints()
     f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
+    f.dragPlace = PlaceOf(Name(f))
     f.dragging = true
     f:StartMoving()
 end
@@ -825,12 +877,13 @@ B.Enter, B.Leave = Enter, Leave
 -- by a drop (the mug counter sits on top of the table, not in the column).
 -- opts.own: not part of the column. It snaps to the overlays only and stays
 -- where it's dropped, under one too (Who Rolled What).
+-- opts.place: says which kind of place you're in, for a box with a spot in each.
 -- opts.keepWheel: frame owns its own OnMouseWheel (scrolling) and forwards Ctrl+wheel to B.Wheel.
 function B.Register(f, opts)
     local n = Name(f)
     if not n or reg[n] then return end
     opts = opts or {}
-    reg[n] = { f = f, secure = opts.secure, solo = opts.solo, own = opts.own, keepWheel = opts.keepWheel }
+    reg[n] = { f = f, secure = opts.secure, solo = opts.solo, own = opts.own, place = opts.place, keepWheel = opts.keepWheel }
     order[#order + 1] = n
     f:SetMovable(true)
     f:SetClampedToScreen(true)
@@ -867,6 +920,23 @@ local function SizeTable(hud, size)
     end
 end
 
+-- Hang the war table by its top left, where it is. A drag leaves it by whichever
+-- point is nearest, often the middle of an edge: collapsing it then moved its top,
+-- and every box docked to it. Goes by the anchor, not by edges just changed.
+function B.TableTopLeft(hud)
+    local p, _, _, x, y = hud:GetPoint(1)
+    if not p or p == "TOPLEFT" or hud.dragging then return end
+    local k = B.K(hud)
+    local W, H = (UIParent:GetWidth() or 0) / k, (UIParent:GetHeight() or 0) / k
+    if W <= 0 or H <= 0 then return end
+    local w, h = hud:GetWidth() or 0, hud:GetHeight() or 0
+    x = (x or 0) + (p:find("LEFT") and 0 or p:find("RIGHT") and W - w or (W - w) / 2)
+    y = (y or 0) - (p:find("TOP") and 0 or p:find("BOTTOM") and H - h or (H - h) / 2)
+    hud:ClearAllPoints()
+    hud:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x, y)
+    if db and db.hud then db.hud = { "TOPLEFT", x, y } end
+end
+
 -- Size a box (or the war table) to `size` (clamped, to the step), save it.
 function B.SetSize(f, size, smooth)
     local n = Name(f)
@@ -888,7 +958,7 @@ function B.SetSize(f, size, smooth)
         size = B.DefScale(f)
         if s then
             s.scale = nil
-            if not (s.x or s.to or s.w or s.h) then saved[n] = nil end
+            if not (s.x or s.to or s.w or s.h or s.at) then saved[n] = nil end
         end
     else
         if not s then s = {} saved[n] = s end

@@ -324,3 +324,5 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | The stop with the Spirit Healer gets slightly quicker at 2x and up; 1x is fine ("At higher speeds the delay feels *long*") | Joe; 1.4 times as quick at 2x and 1.8 at 4x, your death's card with it, everything else as it was: Claude's call |
 | 2026-12-28 | Everything a viewer is meant to read or watch and understand gets its time at 2x, not just the dice ("or anything else I might not be thinking of (check)") | Joe; what was too quick, by timing five real campaigns, and how long each now gets: Claude's call |
 | 2026-12-28 | Left quick on purpose: boss names on a repeat lap, the quests inside a spree, and a third match in a row. The count and the result are the message | Claude's call |
+| 2026-12-28 | Who Rolled What remembers a place each for the open world, dungeons and raids | Joe |
+| 2026-12-28 | Its size stays shared; a place it hasn't been moved in starts from the spot saved before | Claude's call |

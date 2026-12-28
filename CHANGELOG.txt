@@ -140,14 +140,20 @@ Fixes
   top of Who Rolled What when it sits under the dungeon overlay.
 - Who Rolled What stays where you drop it. Let go near a mug card, it
   jumped away or moved along with the card.
+- Who Rolled What remembers its place in the open world, in dungeons and
+  in raids separately. Each starts from where you have it now.
+- Lined up with the dungeon overlay or the war table, it no longer jumps
+  when that hides, after a /reload or as you go in or out.
+- Collapsing the war table keeps its top where it is. It could slide
+  down, with every box lined up with it.
 - Who Rolled What stays open until you close it, through a /reload too.
+  On "Auto-show on rolls" it closed itself 20 seconds after the last
+  roll. Closed, it opens again for the next roll, as before.
 - Who Rolled What follows /rolls too. When the leader, an assistant or
   the master looter links one item in group chat and people roll, their
   rolls are listed under it, 1-100 first, then the other ranges. Your
   first roll counts, and a tie waits for the tied players to roll again.
   On master loot, the winner is marked when the game says who got it.
-  On "Auto-show on rolls" it closed itself 20 seconds after the last
-  roll. Closed, it opens again for the next roll, as before.
 - A creature killing you beside a friendly player whose name the game
   hides mid-fight no longer counts as a PvP death.
 - Warpath's quiet record of your time at each level, kept for a later
