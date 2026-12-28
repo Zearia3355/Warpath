@@ -132,6 +132,8 @@ Fixes
   hides mid-fight no longer counts as a PvP death.
 - Warpath's quiet record of your time at each level, kept for a later
   Chronicle, no longer starts a level over when you log out.
+- Warpath now also remembers your reputation with each faction, for
+  future features. Nothing to see yet.
 
 Your saved data: nothing is removed. That record is put right once, so
 each level is one entry again, and the old entries are kept beside it.

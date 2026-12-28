@@ -308,3 +308,4 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | Less often too: a battleground win only for the day's first, a plain level only every fifth, no "same roll twice" (also not from friends on older versions). "X joins you" and the 100 on Greed stay | Claude's call |
 | 2026-12-28 | No full clear, no average, on the overlay, its tooltip or the journal ("avg makes no sense": one 5:06 visit was Blackrock Depths' average) | Joe |
 | 2026-12-28 | Who Rolled What no longer closes itself 20 s after the last roll on Auto | Joe ("keeps closing on it own"); staying open in the open world too, and through a /reload: Claude's call |
+| 2026-12-28 | Reputation is recorded now, silently, because past gains can't be recovered: standings, gains per level or month, and what each quest raised. Added before Joe answered; it is one block to take out | Claude's call |

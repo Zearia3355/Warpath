@@ -41,6 +41,10 @@
 --                   every item you rolled Need on, followed for good (see
 --                   Life.Chase). Cap 100. Boss kills per dungeon are already
 --                   kept untrimmed by Deeds (dgChars[..].dg[id].bosses).
+--   db.life.rep   = [factionID] = packed standing with every faction the game
+--                   has listed (Life.Rep(id)); db.life.repq = [questID] = packed
+--                   factions a quest raised (Life.RepQuest(id)). A row's `rep`:
+--                   [factionID] = { gained, lost }, absent when nothing changed.
 --   db.life.odd   = plain counters (idleMax: the longest AFK stretch)
 --   db.life.marks = { "t|kind|map|subject", ... } oldest first, cap 300 (t and
 --                   map in base 36; Life.ReadMark(i) reads one):
@@ -149,6 +153,11 @@ local function PackRow(r)
     local fl = {}
     for i, x in ipairs(type(r.fishLands) == "table" and r.fishLands or {}) do fl[i] = B36(x.id) .. "." .. B36(x.s) end
     out[#out + 1] = table.concat(fl, " ")
+    -- 3.10.6: reputation gained and lost ("faction.gained.lost")
+    local rep = {}
+    for id, x in pairs(type(r.rep) == "table" and r.rep or {}) do rep[#rep + 1] = B36(id) .. "." .. B36(x[1]) .. "." .. B36(x[2]) end
+    table.sort(rep)
+    out[#out + 1] = table.concat(rep, " ")
     return (table.concat(out, ","):gsub(",+$", ""))
 end
 
@@ -170,6 +179,10 @@ local function UnpackRow(s)
     if p[n + 6] and p[n + 6] ~= "" then
         r.fishLands = {}
         for id, sec in p[n + 6]:gmatch("(%w+)%.(%w+)") do r.fishLands[#r.fishLands + 1] = { id = N36(id), s = N36(sec) } end
+    end
+    if p[n + 7] and p[n + 7] ~= "" then
+        r.rep = {}
+        for id, up, down in p[n + 7]:gmatch("(%w+)%.(%w*)%.(%w*)") do r.rep[N36(id)] = { N36(up) or 0, N36(down) or 0 } end
     end
     return r
 end
@@ -233,7 +246,7 @@ local function Store()
         l[k] = type(l[k]) == "table" and l[k] or {}
     end
     l.week = type(l.week) == "string" and l.week or nil
-    for _, k in ipairs({ "needs", "me" }) do l[k] = type(l[k]) == "table" and l[k] or {} end   -- 3.10.6
+    for _, k in ipairs({ "needs", "me", "rep", "repq" }) do l[k] = type(l[k]) == "table" and l[k] or {} end   -- 3.10.6
     return l
 end
 
@@ -357,7 +370,7 @@ local function MergeRows(list)
         for k, v in pairs(r) do if out[k] == nil then out[k] = v end end   -- (lv, ver, from: the first row that has them)
     end
     for _, k in ipairs(SUMS) do out[k] = nil end
-    out.t0, out.t1, out.lands, out.fishLands = nil, nil, nil, nil
+    out.t0, out.t1, out.lands, out.fishLands, out.rep = nil, nil, nil, nil, nil
     out.ln, out.fl, out.order = {}, {}, {}   -- order: the lands known without seconds
     for _, r in ipairs(list) do
         out.t0 = math.min(out.t0 or r.t0, r.t0)
@@ -366,6 +379,11 @@ local function MergeRows(list)
         for id, s in pairs(type(r.ln) == "table" and r.ln or {}) do out.ln[id] = (out.ln[id] or 0) + s end
         for id, s in pairs(type(r.fl) == "table" and r.fl or {}) do out.fl[id] = (out.fl[id] or 0) + s end
         for _, x in ipairs(r.fishLands or {}) do out.fl[x.id] = (out.fl[x.id] or 0) + x.s end
+        for id, x in pairs(r.rep or {}) do
+            out.rep = out.rep or {}
+            local o = out.rep[id] or { 0, 0 }
+            out.rep[id] = { o[1] + x[1], o[2] + x[2] }
+        end
     end
     local by = {}
     for i, r in ipairs(list) do by[i] = { r = r, s = Played(r), i = i } end
@@ -1781,6 +1799,210 @@ local function Me()
     if okF and (side == "Alliance" or side == "Horde") then me.faction = side end
 end
 Life.Me = Me
+
+---------------------------------------------------------------- reputation
+
+-- Your standing with every faction, silently (3.10.6), for a later chapter.
+-- Self-contained: its own frame, db.life.rep and repq, and `rep` on a row.
+--   rep[factionID] = "now,standing,now0,standing0,t0,standing.t ...|name":
+--     now is the client's running total (below zero when hated), standing 1
+--     (Hated) to 8 (Exalted). now0, standing0 and t0 are the first reading: where
+--     you already stood when the recorder began, never a gain. Then when each
+--     other standing was first reached with Warpath running, going down too.
+--   repq[questID] = "times|faction.amount ...": what a quest gave the last time
+--     it could be told apart (an amount can be below zero), and how often it was
+--     handed in from then on.
+-- Only a change seen between two readings of one session is a gain or a loss.
+-- What moved while Warpath wasn't looking is taken over without a word.
+do
+    Life.REPS, Life.REP_QUESTS = 150, 300
+    Life.REP_WAIT = 1       -- UPDATE_FACTION comes in bursts: one read this long after the first
+    Life.REP_SETTLE = 5     -- after a loading screen the client can answer with old figures
+    Life.REP_QUEST = 2      -- a change this soon after a hand-in is the quest's
+    Life.REP_JUMP = 5000    -- nothing gives this much at once: a misread, taken over as it is
+
+    local function Num(v) if type(v) == "number" and not Secret(v) then return v end end
+    local function S36(n) return n < 0 and "-" .. B36(-n) or B36(n) end
+    local function SN(s)
+        if s and s:sub(1, 1) == "-" then return -(N36(s:sub(2)) or 0) end
+        return N36(s) or 0
+    end
+
+    local function UnpackRep(s)
+        if type(s) ~= "string" then return nil end
+        local nums, name = s:match("^([^|]*)|(.*)$")
+        if not nums then return nil end
+        local p = Split(nums, ",")
+        local f = { now = SN(p[1]), st = N36(p[2]), now0 = SN(p[3]), st0 = N36(p[4]), t0 = TN(p[5]), on = {}, name = Str(name) }
+        for st, t in (p[6] or ""):gmatch("(%w+)%.(%w+)") do f.on[N36(st)] = TN(t) end
+        return f
+    end
+    local function PackRep(f)
+        local on = {}
+        for st = 1, 8 do if f.on[st] then on[#on + 1] = B36(st) .. "." .. TB(f.on[st]) end end
+        return table.concat({ S36(f.now), B36(f.st or 0), S36(f.now0), B36(f.st0 or 0), TB(f.t0), table.concat(on, " ") }, ",")
+            .. "|" .. (f.name or ""):gsub("|", "")
+    end
+    local function UnpackQuest(s)
+        if type(s) ~= "string" then return nil end
+        local n, list = s:match("^(%w*)|(.*)$")
+        if not n then return nil end
+        local q = { n = N36(n) or 0, rep = {} }
+        for id, by in list:gmatch("(%w+)%.(%-?%w+)") do q.rep[#q.rep + 1] = { id = N36(id), by = SN(by) } end
+        return q
+    end
+    local function PackQuest(q)
+        local out = {}
+        for i, x in ipairs(q.rep) do out[i] = B36(x.id) .. "." .. S36(x.by) end
+        return B36(q.n) .. "|" .. table.concat(out, " ")
+    end
+    -- Life.Rep(529) -> { name, now, st, now0, st0, t0, on = { [standing] = when } }
+    function Life.Rep(id) return L and UnpackRep(L.rep[id]) end
+    -- Life.RepQuest(id) -> { n, rep = { { id, by }, ... } }
+    function Life.RepQuest(id) return L and UnpackQuest(L.repq[id]) end
+
+    local function Size(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+
+    -- [factionID] = { now, standing, name }. The list leaves out what stands
+    -- under a header folded in the reputation window (never unfolded here), so
+    -- every faction met before is asked for by its number too.
+    local function Standings()
+        local C, out = C_Reputation, {}
+        if type(C) ~= "table" then return out end
+        local function Take(d, id)
+            if Secret(d) or type(d) ~= "table" then return end
+            if not id then
+                local okH, header = Read(function() return d.isHeader end)
+                local okR, own = Read(function() return d.isHeaderWithRep end)
+                if not okH or not okR or (header and not own) then return end
+                id = Num(d.factionID)
+            end
+            local now, st = Num(d.currentStanding), Num(d.reaction)
+            if id and id > 0 and now and st and st >= 1 and st <= 8 then out[id] = { now = now, st = st, name = Str(d.name) } end
+        end
+        local _, n = Read(C.GetNumFactions)
+        for i = 1, math.min(Num(n) or 0, 400) do
+            local ok, d = Read(C.GetFactionDataByIndex, i)
+            if ok then pcall(Take, d) end
+        end
+        for id in pairs(L.rep) do
+            if not out[id] then
+                local ok, d = Read(C.GetFactionDataByID, id)
+                if ok then pcall(Take, d, id) end
+            end
+        end
+        return out
+    end
+
+    local live = {}         -- factions read since login: only their changes count
+    local hands = {}        -- quests handed in a moment ago: { id, t }
+    local first             -- when the burst now waiting to be read began
+    local screen, away, quiet = false, false, 0
+
+    -- The one quest a change that began at `t` can belong to, or nil.
+    local function Quest(t, now)
+        local q, n = nil, 0
+        for i = #hands, 1, -1 do
+            local h = hands[i]
+            if h.t < t - Life.REP_QUEST then
+                if now - h.t > 60 then table.remove(hands, i) end
+            else
+                q, n = h.id, n + 1
+            end
+        end
+        if n == 1 then return q end
+    end
+
+    local function RepRead(t)
+        local now, changed, count = GetTime(), {}, Size(L.rep)
+        for id, x in pairs(Standings()) do
+            local f = UnpackRep(L.rep[id])
+            if not f then
+                if count < Life.REPS then
+                    count = count + 1
+                    L.rep[id] = PackRep({ now = x.now, st = x.st, now0 = x.now, st0 = x.st, t0 = time(), on = {}, name = x.name })
+                    live[id] = true
+                end
+            else
+                local by = x.now - f.now
+                if by ~= 0 or x.st ~= f.st then
+                    if live[id] and math.abs(by) < Life.REP_JUMP then
+                        if by ~= 0 then changed[#changed + 1] = { id = id, by = by } end
+                        if x.st ~= f.st and not f.on[x.st] then f.on[x.st] = time() end
+                    end
+                    f.now, f.st, f.name = x.now, x.st, x.name or f.name
+                    L.rep[id] = PackRep(f)
+                end
+                live[id] = true
+            end
+        end
+        if #changed == 0 then return end
+        local r = Open()
+        if r then
+            r.rep = type(r.rep) == "table" and r.rep or {}
+            for _, x in ipairs(changed) do
+                local o = r.rep[x.id] or { 0, 0 }
+                r.rep[x.id] = { o[1] + math.max(x.by, 0), o[2] + math.max(-x.by, 0) }
+            end
+        end
+        local id = t and now - t < Life.REP_QUEST + Life.REP_WAIT and Quest(t, now)
+        if not id then return end
+        table.sort(changed, function(a, b) if a.by ~= b.by then return a.by > b.by end return a.id < b.id end)
+        local q = UnpackQuest(L.repq[id])
+        L.repq[id] = PackQuest({ n = q and q.n or 1, rep = changed })
+        if not q and Size(L.repq) > Life.REP_QUESTS then
+            local worst, wn
+            for k, s in pairs(L.repq) do
+                local n = (UnpackQuest(s) or {}).n or 0
+                if k ~= id and (not wn or n < wn or (n == wn and k < worst)) then worst, wn = k, n end
+            end
+            if worst then L.repq[worst] = nil end
+        end
+    end
+
+    local waiting
+    local Wait
+    local function Due()
+        waiting = nil
+        if not (L and first) or screen or away then return end   -- (the end of the loading screen asks again)
+        local left = quiet - GetTime()
+        if left > 0 then return Wait(left) end
+        local t = first
+        first = nil
+        RepRead(t)
+    end
+    function Wait(s)
+        if waiting or not (C_Timer and C_Timer.After) then return end
+        waiting = true
+        C_Timer.After(s, function() waiting = nil pcall(Due) end)
+    end
+
+    local frame = CreateFrame("Frame")
+    frame:SetScript("OnEvent", function(_, event, id)
+        pcall(function()
+            local now = GetTime()
+            if event == "LOADING_SCREEN_ENABLED" then screen = true
+            elseif event == "PLAYER_LEAVING_WORLD" then away = true
+            elseif event == "LOADING_SCREEN_DISABLED" or event == "PLAYER_ENTERING_WORLD" then
+                if event == "PLAYER_ENTERING_WORLD" then away = false else screen = false end
+                quiet, first = now + Life.REP_SETTLE, first or now
+                Wait(Life.REP_SETTLE)
+            elseif event == "QUEST_TURNED_IN" then
+                id = Num(id)
+                hands[#hands + 1] = { id = id, t = now }   -- (a hidden one still counts as a hand-in)
+                local q = L and id and UnpackQuest(L.repq[id])
+                if q then q.n = q.n + 1 L.repq[id] = PackQuest(q) end
+            else   -- UPDATE_FACTION and the chat line: something changed, whatever they say
+                first = first or now
+                if not (screen or away) then Wait(Life.REP_WAIT) end
+            end
+        end)
+    end)
+    for _, e in ipairs({ "UPDATE_FACTION", "CHAT_MSG_COMBAT_FACTION_CHANGE", "QUEST_TURNED_IN", "PLAYER_ENTERING_WORLD",
+        "PLAYER_LEAVING_WORLD", "LOADING_SCREEN_ENABLED", "LOADING_SCREEN_DISABLED" }) do
+        pcall(frame.RegisterEvent, frame, e)
+    end
+end
 
 ---------------------------------------------------------------- wiring
 

@@ -487,6 +487,254 @@ class RealSaves(unittest.TestCase):
                 self.assertGreaterEqual(w.eval("ns.Life.Needs()"), w.eval("#ns.OldJournal.Needs()"))
 
 
+class Reputation(unittest.TestCase):
+    """The silent reputation recorder (3.10.6), against a stand-in for C_Reputation."""
+    API = r"""
+        REP = { [76] = { "Orgrimmar", 3000, 5 }, [529] = { "Argent Dawn", 100, 4 }, [87] = { "Bloodsail Buccaneers", -6500, 2 } }
+        LISTED = { 76, 529, 87 }
+        local function data(id)
+            local r = REP[id]
+            return r and { factionID = id, name = r[1], currentStanding = r[2], reaction = r[3], isHeader = false, isHeaderWithRep = false }
+        end
+        C_Reputation = {
+            GetNumFactions = function() return #LISTED + 1 end,
+            GetFactionDataByIndex = function(i)
+                if i == 1 then return { factionID = 1118, name = "Classic", currentStanding = 0, reaction = 4, isHeader = true, isHeaderWithRep = false } end
+                return data(LISTED[i - 1])
+            end,
+            GetFactionDataByID = data,
+            ExpandFactionHeader = function() error("the player's window was touched") end,
+            CollapseFactionHeader = function() error("the player's window was touched") end,
+        }
+    """
+
+    def setUp(self):
+        self.w = self.start()
+
+    def start(self, api=None, saved=None, level=20):
+        w = harness.Wow(saved=saved, player={"level": level, "guild": "Blood Oath"})
+        w.lua.execute(STUBS, w.H)
+        w.run(api or self.API)
+        return w.login()
+
+    def set(self, id, now, st=None, w=None, wait=2):
+        w = w or self.w
+        w.run(f"REP[{id}][2] = {now} REP[{id}][3] = {st or f'REP[{id}][3]'}")
+        w.fire("UPDATE_FACTION")
+        w.advance(wait)
+
+    def rep(self, id, w=None):
+        r = (w or self.w).eval(f"ns.Life.Rep({id})")
+        return r and (r.now, r.st, r.now0, r.st0, dict(r.on.items()))
+
+    def moved(self, w=None, i=None):
+        r = row(w or self.w, i).get("rep")
+        return r and {k: tuple(v.values()) for k, v in r.items()}
+
+    def quest(self, id, w=None):
+        q = (w or self.w).eval(f"ns.Life.RepQuest({id})")
+        return q and (q.n, [(x.id, x.by) for x in q.rep.values()])
+
+    def test_the_first_reading_is_where_you_stood_not_a_gain(self):
+        self.assertEqual(self.rep(76), (3000, 5, 3000, 5, {}))
+        self.assertEqual(self.rep(87), (-6500, 2, -6500, 2, {}))
+        self.assertEqual(self.w.eval("ns.Life.Rep(529).name"), "Argent Dawn")
+        self.assertGreater(self.w.eval("ns.Life.Rep(76).t0"), 0)
+        self.assertIsNone(self.rep(1118), "a plain header is no faction")
+        self.assertIsNone(self.moved())
+
+    def test_gains_and_losses_are_kept_apart(self):
+        chat = len(self.w.chat)
+        self.set(76, 3250)
+        self.set(76, 3200)
+        self.set(87, -6525)
+        self.assertEqual(self.moved(), {76: (250, 50), 87: (0, 25)})
+        self.assertEqual((self.rep(76)[0], self.rep(87)[0]), (3200, -6525))
+        self.assertEqual(len(self.w.chat), chat)
+
+    def test_a_burst_is_one_read(self):
+        self.w.run("READS = 0 local f = C_Reputation.GetNumFactions C_Reputation.GetNumFactions = function() READS = READS + 1 return f() end")
+        for _ in range(20):
+            self.w.fire("UPDATE_FACTION")
+        self.set(76, 3010)
+        self.assertEqual((self.w.eval("READS"), self.moved()), (1, {76: (10, 0)}))
+
+    def test_a_new_standing_keeps_its_first_date_going_down_too(self):
+        self.set(529, 3000, 5)
+        up = self.rep(529)[4]
+        self.assertEqual(list(up), [5])
+        self.w.advance(600)
+        self.set(529, 2990, 4)
+        self.w.advance(600)
+        self.set(529, 3010, 5)
+        on = self.rep(529)[4]
+        self.assertEqual(on[5], up[5])
+        self.assertGreater(on[4], up[5])
+        self.set(87, -5000, 3)
+        self.assertEqual(list(self.rep(87)[4]), [3])
+
+    def test_a_folded_header_and_a_faction_met_later(self):
+        self.w.run("LISTED = { 76 }")
+        self.set(529, 150)
+        self.assertEqual(self.moved(), {529: (50, 0)}, "asked for by its number")
+        self.w.run("REP[59] = { 'Thorium Brotherhood', 700, 4 } LISTED = { 76, 59 }")
+        self.w.fire("UPDATE_FACTION")
+        self.w.advance(2)
+        self.assertEqual(self.rep(59), (700, 4, 700, 4, {}))
+        self.assertEqual(self.moved(), {529: (50, 0)})
+        self.set(59, 725)
+        self.assertEqual(self.moved(), {529: (50, 0), 59: (25, 0)})
+
+    def test_a_quest_is_told_with_what_it_raised(self):
+        self.w.run("REP[76][2], REP[529][2] = 3075, 350")
+        self.w.fire("QUEST_TURNED_IN", 5510, 0, 0)
+        self.w.fire("UPDATE_FACTION")
+        self.w.advance(10)
+        self.assertEqual(self.quest(5510), (1, [(529, 250), (76, 75)]))
+        self.w.fire("QUEST_TURNED_IN", 5510, 0, 0)
+        self.w.advance(1.5)
+        self.set(529, 400, wait=10)
+        self.assertEqual(self.quest(5510), (2, [(529, 50)]), "the latest amounts")
+        # the change can also come just before the hand-in
+        self.w.run("REP[76][2] = 3085")
+        self.w.fire("UPDATE_FACTION")
+        self.w.fire("QUEST_TURNED_IN", 77, 0, 0)
+        self.w.advance(10)
+        self.assertEqual(self.quest(77), (1, [(76, 10)]))
+        # long after a hand-in, it is something else
+        self.w.fire("QUEST_TURNED_IN", 78, 0, 0)
+        self.w.advance(5)
+        self.set(76, 3090)
+        self.assertIsNone(self.quest(78))
+        # one that lowers a standing
+        self.w.fire("QUEST_TURNED_IN", 79, 0, 0)
+        self.set(87, -6600)
+        self.assertEqual(self.quest(79), (1, [(87, -100)]))
+
+    def test_two_quests_at_once_are_not_guessed_at(self):
+        self.w.fire("QUEST_TURNED_IN", 1, 0, 0)
+        self.w.run("REP[76][2] = 3100")
+        self.w.fire("UPDATE_FACTION")
+        self.w.advance(0.5)
+        self.w.fire("QUEST_TURNED_IN", 2, 0, 0)
+        self.set(76, 3200, wait=5)
+        self.assertEqual((self.quest(1), self.quest(2)), (None, None))
+        self.assertEqual(self.moved(), {76: (200, 0)}, "the gain itself is kept")
+
+    def test_nothing_is_read_during_a_loading_screen(self):
+        w = self.w
+        w.fire("LOADING_SCREEN_ENABLED")
+        w.fire("PLAYER_LEAVING_WORLD")
+        self.set(76, 0, 4, wait=20)               # what the client says meanwhile
+        w.fire("PLAYER_ENTERING_WORLD", False, False)
+        w.fire("UPDATE_FACTION")
+        w.advance(20)
+        self.assertEqual(self.rep(76)[0], 3000, "the screen is still up")
+        w.fire("LOADING_SCREEN_DISABLED")
+        w.fire("UPDATE_FACTION")
+        w.advance(3)
+        self.assertEqual(self.rep(76)[0], 3000, "and a moment after it")
+        w.run("REP[76][2], REP[76][3] = 3040, 5")
+        w.advance(5)
+        self.assertEqual((self.rep(76), self.moved()), ((3040, 5, 3000, 5, {}), {76: (40, 0)}))
+
+    def test_a_read_already_waiting_holds_off_too(self):
+        w = self.w
+        w.run("REP[76][2] = 0")
+        w.fire("UPDATE_FACTION")
+        w.fire("LOADING_SCREEN_ENABLED")
+        w.fire("PLAYER_ENTERING_WORLD", False, False)
+        w.fire("LOADING_SCREEN_DISABLED")
+        w.advance(3)
+        self.assertEqual(self.rep(76)[0], 3000)
+        self.set(76, 3040, wait=5)
+        self.assertEqual(self.moved(), {76: (40, 0)})
+
+    def test_a_missing_answer_records_nothing(self):
+        for api in ("C_Reputation = nil", "C_Reputation = {}",
+                    "C_Reputation = { GetNumFactions = function() error('no') end, GetFactionDataByID = function() error('no') end }",
+                    self.API + "C_Reputation.GetFactionDataByIndex = function() end C_Reputation.GetFactionDataByID = function() end"):
+            with self.subTest(api=api[-60:]):
+                w = self.start(api)
+                w.fire("QUEST_TURNED_IN", 5, 0, 0)
+                w.fire("UPDATE_FACTION")
+                w.advance(5)
+                self.assertTrue(w.eval("next(ns.db.life.rep) == nil and next(ns.db.life.repq) == nil"))
+
+    def test_secret_values_are_refused(self):
+        w = self.w
+        w.run("""SECRET, SECRETS = {}, 3500 issecretvalue = function(v) return v == SECRET or v == SECRETS end
+            REP[76][2] = 4000
+            local f = C_Reputation.GetFactionDataByID
+            local function g(id)
+                local d = f(id)
+                if d and id == 76 then
+                    if HIDE == "all" then return SECRET end
+                    d[HIDE] = HIDE == "currentStanding" and SECRETS or SECRET
+                end
+                return d
+            end
+            C_Reputation.GetFactionDataByID = g
+            C_Reputation.GetFactionDataByIndex = function(i) return i > 1 and g(LISTED[i - 1]) or nil end""")
+        for hide in ("all", "currentStanding", "reaction"):
+            w.run(f"HIDE = '{hide}'")
+            w.fire("UPDATE_FACTION")
+            w.advance(2)
+            self.assertEqual((self.rep(76)[0], self.moved()), (3000, None), hide)
+        w.run("HIDE = 'name'")
+        w.fire("QUEST_TURNED_IN", w.eval("SECRET"), 0, 0)
+        w.fire("UPDATE_FACTION")
+        w.advance(2)
+        self.assertEqual((self.moved(), w.eval("ns.Life.Rep(76).name")), ({76: (1000, 0)}, "Orgrimmar"))
+        self.assertTrue(w.eval("next(ns.db.life.repq) == nil"), "a hidden quest has no number to keep")
+
+    def test_a_wild_jump_is_taken_over_not_counted(self):
+        self.set(76, 42999, 8)
+        self.assertEqual((self.rep(76), self.moved()), ((42999, 8, 3000, 5, {}), None))
+
+    def test_a_closed_row_keeps_it_and_a_new_one_starts_empty(self):
+        self.set(76, 3250)
+        self.set(87, -6525)
+        self.w.H.player.level = 21
+        self.w.fire("PLAYER_LEVEL_UP", 21)
+        self.w.advance(3)
+        self.assertEqual(self.w.eval("type(ns.db.life.rows[1])"), "string")
+        self.assertEqual(self.moved(i=1), {76: (250, 0), 87: (0, 25)})
+        self.assertIsNone(self.moved(i=2))
+
+    def test_it_comes_back_after_a_reload(self):
+        self.set(76, 3250)
+        self.w.fire("QUEST_TURNED_IN", 5, 0, 0)
+        self.set(529, 3000, 5)
+        want = self.rep(76), self.rep(529), self.moved(), self.quest(5)
+        saved = save_char(self.w, "rep")
+        w = self.start(self.API + "REP[76][2], REP[529][2], REP[529][3] = 3300, 3000, 5", saved)
+        # 50 more while Warpath wasn't looking: taken over, no gain
+        self.assertEqual((self.rep(76, w)[0], self.moved(w)), (3300, {76: (250, 0), 529: (2900, 0)}))
+        self.assertEqual((self.rep(529, w), self.moved(w), self.quest(5, w)), want[1:])
+        self.set(76, 3310, w=w)
+        self.assertEqual(self.moved(w)[76], (260, 0))
+
+    def test_a_save_from_before_still_loads(self):
+        self.w.run("ns.db.life.rep, ns.db.life.repq = nil, nil")
+        saved = save_char(self.w, "rep")
+        w = self.start(saved=saved)
+        self.assertEqual((self.rep(76, w), self.moved(w)), ((3000, 5, 3000, 5, {}), None))
+        self.assertIsNone(w.eval('ns.Life.UnpackRow("14,,,1abc").rep'))
+
+    def test_the_lists_are_capped(self):
+        self.w.run("ns.Life.REPS, ns.Life.REP_QUESTS = 4, 3 for i = 1, 9 do REP[i] = { 'F' .. i, 0, 4 } LISTED[#LISTED + 1] = i end")
+        self.w.fire("UPDATE_FACTION")
+        self.w.advance(2)
+        count = "(function(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end)"
+        self.assertEqual(self.w.eval(count + "(ns.db.life.rep)"), 4)
+        for i, q in enumerate((11, 11, 12, 13, 14)):
+            self.w.fire("QUEST_TURNED_IN", q, 0, 0)
+            self.set(76, 3010 + 10 * i, wait=5)
+        self.assertEqual(self.w.eval(count + "(ns.db.life.repq)"), 3)
+        self.assertEqual((self.quest(11)[0], self.quest(12), self.quest(14)[0]), (2, None, 1))
+
+
 class Meetings(unittest.TestCase):
     def test_rows_stamp_the_game_version(self):
         w = new()

@@ -34,6 +34,7 @@ When they come up in normal play; none blocks a release.
 - Fewer mugs (test34, test35): an ordinary dungeon with a friend on Warpath brings no "Good run" card; a first clear does. Only the day's first battleground win offers one.
 - One round of mugs a moment (test26): group up with a friend who has it too. One raises, the other's offer goes and Raise back answers it, and that's the end of it.
 - The life recorder (test24; nothing to see in game): after each character's next logout, read its save. One row a level, `db.life.me` filled in, and the Dungeon Journal's runs and Need rolls there (`odd.oldJournal`).
+- The reputation recorder (test38; nothing to see in game): after a session with a quest that gives reputation, read the save. Does `db.life.rep` hold every faction in the reputation window (also under folded headers), did the quest land in `db.life.repq`, and are there no false losses after a loading screen?
 - The Spirit Healer and the dice in replays (test23): do her four new pictures load after a /reload (restart the game if she or the dice are blank), is your die found at once, is the pace right at 2x, and does the winning sound play?
 - The battle haze on continents (test18): does it read without being loud?
 - The map's marks (test16): do the coloured edges read at normal size, is a battle's sword easy to hover beside its skulls, and does zooming split and gather battles smoothly? If the edges look wrong after a /reload, restart the game (the picture file changed).
