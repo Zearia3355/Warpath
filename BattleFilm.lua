@@ -600,6 +600,9 @@ function Film.Cut(m, nth)
         f = { P = P, flat = true, close = 0, over = over, L = over + tail, moms = {}, at = {} }
     end
     f.cut, f.nth = cut, nth
+    -- where the result stands whole, to be read (ReplayRead.lua); the third in
+    -- a row goes by as quickly as it was made to
+    if nth < 3 then f.told = { f.over + f.close + 1 / (cut.quick or 1), f.L - OUT - 0.05 } end
     f.name = Battle.BY[m.bg or ""] and Battle.BY[m.bg].name or "A battleground"
     return f
 end

@@ -61,6 +61,8 @@ MUTANTS = [
 ]
 # the dice and the way back from the dead: caught by their own classes
 DEEDS = [
+    ("2x hurries the words", "ReplayPlan.lua", "    return Held(S, u, best)\n", "    return best\n"),
+    ("the winner is gone in a second", "ReplayDice.lua", "L = win.at + STAND + EACH * #front,", "L = win.at + 1.2,"),
     ("greens get dice", "ReplayDice.lua", " or (d.q or 0) < QUALITY then", " then"),
     ("the winner lands early", "ReplayDice.lua", "if a.r ~= b.r then return a.r < b.r end", "if a.r ~= b.r then return a.r > b.r end"),
     ("your die drops to the back", "ReplayDice.lua", "    me.front = true\n", ""),
@@ -76,7 +78,7 @@ def main():
     missed = 0
     part, parts = map(int, sys.argv[1].split("/")) if len(sys.argv) > 1 else (1, 1)
     for name, file, a, b in (MUTANTS + DEEDS)[part - 1::parts]:
-        tests = ["test_replay_deeds.py", "Dice", "BackFromTheDead"] if any(name == m[0] for m in DEEDS) else ["test_replay.py"]
+        tests = ["test_replay_deeds.py", "Dice", "BackFromTheDead", "TimeToRead"] if any(name == m[0] for m in DEEDS) else ["test_replay.py"]
         with tempfile.TemporaryDirectory() as tmp:
             at = Path(tmp) / "Warpath"
             shutil.copytree(REPO, at, ignore=shutil.ignore_patterns(".git", ".claude", "tools", "docs", "Art"))

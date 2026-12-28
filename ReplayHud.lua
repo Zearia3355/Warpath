@@ -299,7 +299,10 @@ local function Score(e)
     return ("They lead %d to %d"):format(d, k)
 end
 
-local function Tell(e, a, SH, sx, sy)
+-- What fight e says: its title, who it was, a line under them, the shouts on
+-- the map and the streak on top, and how long they stand (ReplayRead.lua
+-- counts their words).
+local function Lines(e)
     local dur, bandCol, title, titleCol, who, sub, subCol = 1.75, "#3d0d08", "", "#ffffff", "", "", "#ffd98a"
     local crits, streakCrit = {}, nil
     if e.kind == "fall" then
@@ -362,7 +365,16 @@ local function Tell(e, a, SH, sx, sy)
         if e.guildRetal == "death" and e.gu then crits[#crits + 1] = { t = "<" .. e.gu .. "> REVENGE!", col = "#ff9e94", sz = 26 } end
     end
 
-    if a < 0 or a > dur then return end
+    return { dur = dur, band = bandCol, title = title, titleCol = titleCol, who = who, sub = sub, subCol = subCol, crits = crits, streak = streakCrit }
+end
+H.Lines = Lines
+
+local function Tell(e, a, SH, sx, sy)
+    if a < 0 or a > 2.5 then return end -- (none stands longer)
+    local l = Lines(e)
+    local dur, bandCol, title, titleCol, who, sub, subCol = l.dur, l.band, l.title, l.titleCol, l.who, l.sub, l.subCol
+    local crits, streakCrit = l.crits, l.streak
+    if a > dur then return end
     -- 1. Unified Classic Bottom torn-band
     local y = (who ~= "" and sub ~= "") and (SH - 136) or (SH - 114)
     Band(y - 42, 60, bandCol, a, dur)

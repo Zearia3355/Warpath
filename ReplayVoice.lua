@@ -220,7 +220,7 @@ end
 
 -- Real seconds at 2x a card needs (place names are skimmed, a remark is
 -- read), and what a fact with its remark gets.
-local function Need(l) return max(1.35, 0.6 + 0.23 * (Words(l.big) + Words(l.wit) + 0.45 * Words(l.small))) end
+local function Need(l) return ns.ReplayRead.Need(Words(l.big) + Words(l.wit), Words(l.small)) end
 local function Want(l) return max(1.9, 1.2 + 0.25 * (Words(l.fact) + Words(l.text))) end
 
 -- While a line is up the clock eases off, so it's read at leisure and not
@@ -233,6 +233,8 @@ local function Reads(L)
             local say = Words(l.wit or l.text)
             local want = (say > 0 and 2.6 or 2.0) + 0.22 * (say + Words(l.big or l.fact)) + 0.1 * Words(l.small)
             out[#out + 1] = { l.u0, l.u1, max(0.8, min(2, (l.u1 - l.u0) / want)) }
+        else
+            out[#out + 1] = { l.u0, l.u1, max(0.8, min(2, (l.u1 - l.u0) / 2.6)) } -- the last five, won and lost
         end
     end
     return out
@@ -339,6 +341,8 @@ local function Quiet(S)
         if e.kind == "gear" or e.kind == "roll" then busy[#busy + 1] = { e.u - 0.1, e.u + (e.dice and e.dice.L or 1.2) }
         elseif not e.quiet then busy[#busy + 1] = { e.u - 0.3, e.u1 + 0.1 } end
     end
+    -- (the Spirit Healer has the word while you're with her)
+    for _, h in ipairs(S.hops) do if h.kind == "spirit" and ns.ReplayHud.HEALS[h.nth or 1] then busy[#busy + 1] = { h.u0, h.u1 + 0.9 } end end
     busy[#busy + 1] = { S.over - 0.1, huge }
     table.sort(busy, function(a, b) return a[1] < b[1] end)
     for _, b in ipairs(busy) do

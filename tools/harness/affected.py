@@ -80,7 +80,7 @@ MAP = [
     (r"^(ChronBattle\w*|Battle|BattleStats|BattleReplay|BattleFilm|Queue)\.lua$", "Battlegrounds BattlegroundsMapFrame BattleQueue BookSafe", "battlegrounds", []),
     (r"^BattleShare\.lua$|^tools/harness/bg_\w+_sample\.lua$", "Battlegrounds BattleShare BattleQueue BookSafe", "battlegrounds", []),
     (r"^HudBattle\.lua$", "BattleHUD Battlegrounds", "", []),
-    (r"^(Replay|ReplayDraw|ReplayHud|ReplayPlan|ReplayPlaces|ReplayInside|ReplayDice|ReplayVoice|BattleFilm)\.lua$|^Art/replay/", "Boot", "",
+    (r"^(Replay|ReplayDraw|ReplayHud|ReplayPlan|ReplayPlaces|ReplayInside|ReplayDice|ReplayRead|ReplayVoice|BattleFilm)\.lua$|^Art/replay/", "Boot", "",
      ["test_replay.py", "test_replay_plan.py", "test_replay_deeds.py", "test_replay_voice.py", "mutate_replay.py", "mutate_replay_plan.py"]),
     (r"^Hud\.lua$|^Linger\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour " + MAPS, "", ["test_screen.py"]),
     (r"^HudBoxes\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour", "", ["test_mugs.py", "test_hud_revamp.py"]),

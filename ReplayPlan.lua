@@ -678,8 +678,21 @@ local function BeatFloor(b, rate)
     return Mix(b.f2, b.f4, Clamp((rate - 2) / 2, 0, 1))
 end
 
+-- Words are read by the wall clock (ReplayRead.lua): through a span of S.holds
+-- the replay goes no faster than its words allow, whatever the speed.
+local function Held(S, u, rate)
+    for _, q in ipairs(S.holds or {}) do
+        if q[1] - 0.1 > u then break end
+        if u < q[2] + 0.1 and q[3] < rate then
+            rate = Mix(rate, q[3], Ease(Clamp(min(u - q[1] + 0.1, q[2] + 0.1 - u) / 0.1, 0, 1)))
+        end
+    end
+    return rate
+end
+
 function Plan.EffectiveRate(S, u, rate)
-    if not S or not S.beats or rate < 1 then return rate end
+    if not S or not S.beats then return rate end
+    if rate < 1 then return Held(S, u, rate) end
     local inWhip, activeCreep = false, nil
     for _, z in ipairs(S.whipZones or {}) do
         if u >= z[1] and u <= z[2] then inWhip = true break end
@@ -692,7 +705,7 @@ function Plan.EffectiveRate(S, u, rate)
     -- while a message is up the clock eases off, so it can be read (ReplayVoice.lua)
     for _, q in ipairs(S.reads or {}) do
         if u > q[1] - 0.3 and u < q[2] + 0.3 then
-            local cap = q[3] * (rate > 2 and 1 + (rate - 2) * 0.25 or 1)
+            local cap = q[3]
             if cap < best then best = Mix(best, cap, Ease(min(u - q[1] + 0.3, q[2] + 0.3 - u) / 0.3)) end
         end
     end
@@ -711,7 +724,7 @@ function Plan.EffectiveRate(S, u, rate)
             elseif u > sp.u1 and u - sp.u1 < b.rOut then f = Ease((u - sp.u1) / b.rOut) end
             if f < 1 then
                 local fl = BeatFloor(b, rate)
-                if f == 0 and sp.kind == "match" then return fl end -- whatever comes next
+                if f == 0 and sp.kind == "match" then return Held(S, u, fl) end -- whatever comes next
                 if f == 0 then
                     local age = u - sp.u0
                     local prog = Clamp(age / max(0.1, sp.u1 - sp.u0), 0, 1)
@@ -728,7 +741,7 @@ function Plan.EffectiveRate(S, u, rate)
             end
         end
     end
-    return best
+    return Held(S, u, best)
 end
 
 -- Fold each burst of quests into one spree (concept F). Its quests stay in

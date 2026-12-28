@@ -318,6 +318,7 @@ local NEW_IN = {
     "A campaign's replay hands you back to the page you left.",
     "Die, and the Spirit Healer has a word with you.",
     "Rare drops you rolled Need on against others: dice for all.",
+    "Words stay up long enough to read, at any speed.",
     "## World map",
     "Smaller marks: swords and skulls with a coloured edge.",
     "Kills close together share one sword. Zoom in to split it.",
