@@ -27,7 +27,7 @@ local FRONT_Y = 325               -- the front row's height
 -- Seconds by the wall clock at every speed (ReplayRead.lua): between two
 -- numbers of the front row, before the last one, and how long they all stand
 -- once it's down (Joe, 2026-12-28: he had to go back and pause on it)
-local BEAT, HUSH, STAND, EACH = 0.45, 0.4, 2.6, 0.25
+local BEAT, HUSH, STAND, EACH = 0.55, 0.4, 2.6, 0.25
 local SIGN = { greed = "Interface\\Buttons\\UI-GroupLoot-Coin-Up", pass = "Interface\\Buttons\\UI-GroupLoot-Pass-Up" }
 
 ---------------------------------------------------------------------------

@@ -86,10 +86,11 @@ Replays
   the dice come out: one for everyone there, the numbers landing from
   the lowest to the highest. Yours is the gold one with the arrow over
   it. In a big group the best five and you stand in front.
-- Time to read. Dice, bosses and what they dropped, fights, a match's
-  result and the Spirit Healer stay up long enough to read, whatever the
-  speed. At 2x and 4x the way between them is quicker, and your stops
-  with the Spirit Healer a little.
+- Time to read. Dice, bosses and what they dropped, fights, gear, how a
+  run or a match ended and the Spirit Healer stay up long enough to
+  read, whatever the speed. At 2x and 4x the way between them is
+  quicker, and your stops with the Spirit Healer a little. The replays
+  in the Battlegrounds tab do the same.
 
 World map
 - Kills and deaths are smaller, and are now a sword or a skull with a
