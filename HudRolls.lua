@@ -1501,6 +1501,8 @@ function HR.Relayout()
     f:Show()
     HR.Render()
     ApplyCombatFade()
+    -- a mug card that's up gives way to it
+    if not held and ns.Gesture and ns.Gesture.Redock then ns.Gesture.Redock() end
     if ns.Tour and ns.Tour.OnRollsShown then ns.Tour.OnRollsShown() end
 end
 

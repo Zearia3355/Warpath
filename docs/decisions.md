@@ -299,6 +299,7 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | The best and the average cover the same runs ("PB and average dont make sense, no?") | Joe |
 | 2026-12-28 | How: full clears only, by kind, kept as new totals; "Any run" where there's no full clear. "1h 11m ahead" became the time left to beat your best, and the overlay's line shows only the best, its colour saying ahead or behind | Claude's call |
 | 2026-12-28 | No sending a new mug while theirs waits for its Cheers: the counter and /toast raise back instead | Joe |
+| 2026-12-28 | The boss kill and grudge lines give way to every box, the boxes never move for them: first free place under the overlay, else over it, else beside it. Mug cards give way to Who Rolled What too, even from a place you gave them (kept, and used again once it is free) | Claude's call |
 | 2026-12-28 | The boss kill and grudge lines give way to every box, the boxes never move for them: first free place under the overlay, else over it, else beside it. Mug cards open clear of Who Rolled What | Claude's call |
 | 2026-12-28 | 10 lost rolls is too low a bar for a mug | Joe |
 | 2026-12-28 | The new bar goes by odds, 20 in a row in a 5-man and the same luck at other sizes (about once in 440 rolls, was 46): a fixed 20 would still come every 83 rolls in a 10-man | Claude's call |

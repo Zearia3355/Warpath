@@ -1227,12 +1227,78 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
                     self.assertAlmostEqual(a.eval("__Rect(WarpathBossSplit)[2]"),
                                            a.eval("__Rect(WarpathPartyGrudge)[4]") - 3, places=2)
 
-    def test_mug_card_opens_clear_of_the_rolls_window(self):
+    # A friend's screenshot, 2026-12-28: "10 lost rolls. The dice hate you.",
+    # with Raise back, over a roll window full of rolls under the overlay.
+    def mug_layout(self, spot="nil", rolls="60, 657"):
+        a = self.pop_layout()
+        a.run(f"""__At(HUD, 60, 760, 200, 100) __At(WarpathRollsHUD, {rolls}, 170, 140)
+            ns.db.hudBoxes.WarpathMugArrive = {spot}
+            for i = 1, 3 do ns.HudRolls._OnStartRoll(70 + i, 60000) end
+            function __Arrive()
+                ns.Gesture.Arrive({{ name = "Bob Ross", class = "MAGE" }}, "10 lost rolls. The dice hate you.", false, 1, "dice", "10")
+                __Live(WarpathMugArrive)
+            end""")
+        return a
+
+    def land(self, a):
+        """The mug's flight, then the card's slide in."""
+        a.advance(1)
+        a.run("""for _ = 1, 40 do
+                if WarpathMugFly and WarpathMugFly:IsShown() then local fn = WarpathMugFly:GetScript("OnUpdate") if fn then fn(WarpathMugFly, 0.05) end end
+            end
+            for _ = 1, 10 do local fn = WarpathMugArrive:GetScript("OnUpdate") if fn then fn(WarpathMugArrive, 0.05) end end""")
+        self.assertTrue(a.eval("WarpathMugArrive:IsShown() and WarpathMugArrive.back:IsShown()"))
+
+    def settle(self, a):
+        a.run("""ns.HudInstance.Refresh()
+            for _ = 1, 10 do local fn = WarpathMugArrive:GetScript("OnUpdate") if fn then fn(WarpathMugArrive, 0.05) end end""")
+
+    SPOTS = {
+        "joined": "nil",
+        "snapped under the overlay": '{ to = "WarpathDungeonHUD", side = "below", dx = 0, x = 60, y = 657 }',
+        "put there by hand": "{ x = 70, y = 640 }",
+    }
+
+    def test_mug_card_opens_clear_of_a_filled_rolls_window(self):
+        for where, spot in self.SPOTS.items():
+            with self.subTest(where=where):
+                a = self.mug_layout(spot)
+                a.run("__Arrive()")
+                self.land(a)
+                self.assertFalse(a.eval("__Over(WarpathMugArrive, WarpathRollsHUD)"))
+                self.assertFalse(a.eval("__Over(WarpathMugArrive, HUD)"))
+                self.assertTrue(a.eval("__OnScreen(WarpathMugArrive)"))
+                self.settle(a)
+                self.assertFalse(a.eval("__Over(WarpathMugArrive, WarpathRollsHUD)"), "and stays clear")
+
+    def test_mug_card_moves_when_the_rolls_window_opens_on_it(self):
+        for where, spot in self.SPOTS.items():
+            with self.subTest(where=where):
+                a = self.mug_layout(spot, "500, 760")
+                a.run("__Arrive()")
+                self.land(a)
+                a.run("__At(WarpathRollsHUD, 60, 657, 170, 140) ns.HudRolls.Relayout()")
+                self.settle(a)
+                self.assertFalse(a.eval("__Over(WarpathMugArrive, WarpathRollsHUD)"))
+                self.assertFalse(a.eval("__Over(WarpathMugArrive, HUD)"))
+
+    def test_mug_card_does_not_run_from_a_rolls_window_hung_on_it(self):
+        a = self.mug_layout("nil", "500, 760")
+        a.run("""__Arrive()""")
+        self.land(a)
+        a.run("""ns.db.hudBoxes.WarpathRollsHUD = { to = "WarpathMugArrive", side = "below", dx = 0, x = 60, y = 500 }
+            __At(WarpathRollsHUD, 60, 640, 170, 140)""")
+        before = a.eval("__Rect(WarpathMugArrive)[2]")
+        for _ in range(3):
+            self.settle(a)
+        self.assertAlmostEqual(a.eval("__Rect(WarpathMugArrive)[2]"), before, places=2)
+
+    def test_mug_offer_opens_clear_of_the_rolls_window(self):
         a = self.pop_layout()
         a.run("""__At(HUD, 60, 760, 200, 100) __At(WarpathRollsHUD, 60, 657, 170, 140)
-            ns.Gesture.Offer({ name = "Bob Ross", why = "Rattlegore down" })""")
-        if not a.eval("WarpathMugOffer ~= nil and WarpathMugOffer:IsShown()"):
-            self.fail("no offer card to place")
+            ns.Gesture.Offer({ name = "Bob Ross" }, "Rattlegore down")
+            __Live(WarpathMugOffer) ns.Gesture.Redock()""")
+        self.assertTrue(a.eval("WarpathMugOffer:IsShown()"))
         self.assertFalse(a.eval("__Over(WarpathMugOffer, WarpathRollsHUD)"))
         a.run("__At(WarpathRollsHUD, 500, 760, 170, 140) ns.Gesture.Redock()")
         self.assertAlmostEqual(a.eval("__Rect(WarpathMugOffer)[2]"), 657, places=2)
