@@ -310,6 +310,9 @@ class Notes(unittest.TestCase):
         c.run("__H.player.x, __H.player.y = 0.9, 0.9")   # far away
         a.fire("PLAYER_LEVEL_UP", 23)
         g.step(3)
+        self.assertFalse(shown(b, "WarpathMugOffer"), "every fifth level, not each one")
+        a.fire("PLAYER_LEVEL_UP", 25)
+        g.step(3)
         self.assertTrue(shown(b, "WarpathMugOffer"), "nearby: a plain level")
         self.assertFalse(shown(c, "WarpathMugOffer"), "far away: no plain level")
         close_offer(b)
@@ -574,6 +577,22 @@ class Scan(unittest.TestCase):
             B.matches[#B.matches + 1] = {{ bg = "AB", res = "won", team = {{ {lua_str(ROW)}, "Someone Else" }}, teamC = {{ [{lua_str(ROW)}] = "DRUID" }} }}""")
         a.advance(8)
         self.assertIn("Won Arathi Basin with", offer_line(a))
+        win = f"""local M = ns.gdb.bgChars[ns.myFull or ns.myName].matches
+            M[#M + 1] = {{ bg = "AB", res = "won", team = {{ {lua_str(ROW)} }}, teamC = {{ [{lua_str(ROW)}] = "DRUID" }} }}"""
+        a.run(win)
+        a.advance(8)
+        self.assertEqual(counts(a, "bg")["fired"], 1, "the day's second win is no news")
+        a.run("ns.db.mugs.n.bgDay = '2000-01-01' " + win)
+        a.advance(8)
+        self.assertEqual(counts(a, "bg")["fired"], 2, "the next day's first is")
+
+    def test_an_older_friends_same_roll_twice_is_let_go(self):
+        self.a.run(f"ns.Mugs.OnMessage('M|n|do:twice|~42|DRUID|1432|0.5|0.5', {lua_str(ROW)}, 'PARTY')")
+        self.a.advance(3)
+        self.assertIsNone(offer_line(self.a) or None)
+        self.a.run(f"ns.Mugs.OnMessage('M|n|do:greed100||DRUID|1432|0.5|0.5', {lua_str(ROW)}, 'PARTY')")
+        self.a.advance(3)
+        self.assertIn("100 on Greed", offer_line(self.a) or "")
 
     def test_the_counter_is_an_overall_total(self):
         """Received-only counting (3.10.3): sending adds +0 to the displayed
@@ -775,7 +794,7 @@ class MoreMoments(unittest.TestCase):
         a.advance(6)
         g.step(5)
         told = {r[3].split(b"|")[3] for r in g.sent(sender=ANN) if b"|M|n|do:" in r[3]}
-        self.assertEqual(told, {b"do:roll99", b"do:twice", b"do:wipes3", b"do:dgclear"})
+        self.assertEqual(told, {b"do:roll99", b"do:wipes3", b"do:dgclear"})
         self.assertEqual(a.eval("ns.db.mugs.n.lost"), 3)
         self.assertEqual(a.eval("ns.db.mugs.n.dry"), 0, "the lone blue ended the dry spell")
 
@@ -1550,7 +1569,7 @@ class TriggerAuditFixes(unittest.TestCase):
             for _, d in ipairs(__drops) do ns.Mugs.OnDrop(d, __run) end""")
         g.step(3)
         self.assertEqual(len(told(g, "roll99")), 1, "roll99 sent live inside instance")
-        self.assertEqual(len(told(g, "twice")), 1, "twice sent live inside instance")
+        self.assertEqual(len(told(g, "twice")), 0, "the same roll twice is no news any more")
         self.assertEqual(len(told(g, "blue1")), 1, "blue1 sent live inside instance")
         self.assertEqual(len(told(g, "blues3")), 1, "blues3 sent live inside instance")
         self.assertEqual(a.eval("#ns.db.mugs.out"), 0, "INSIDE_DEEDS bypass outbox")
@@ -1558,7 +1577,6 @@ class TriggerAuditFixes(unittest.TestCase):
         a.run("ns.Mugs.MyRun(289, { name = 'Scholomance', log = {} }, { t = __run.t, len = 1800, clear = true, wipes = 0, drops = __drops })")
         g.step(3)
         self.assertEqual(len(told(g, "roll99")), 1, "no double-fire for roll99")
-        self.assertEqual(len(told(g, "twice")), 1, "no double-fire for twice")
         self.assertEqual(len(told(g, "blues3")), 1, "no double-fire for blues3")
 
     def test_old_runs_added_later_are_no_news_but_set_the_time_to_beat(self):
@@ -1942,11 +1960,11 @@ class Audit(unittest.TestCase):
     # -- who gets asked, and who is heard ---------------------------------
     def test_a_ding_isnt_swallowed_by_the_first_sight_of_them(self):
         g, a, b = two()
-        a.run("ns.db.mugs.lv = {} ns.Mugs.session.lv = {} __H.grp.party1.level = 31")
+        a.run("ns.db.mugs.lv = {} ns.Mugs.session.lv = {} __H.grp.party1.level = 35")
         a.fire("UNIT_LEVEL", "party1")   # they joined after your login: first seen as they ding
-        b.fire("PLAYER_LEVEL_UP", 31)
+        b.fire("PLAYER_LEVEL_UP", 35)
         g.step(3)
-        self.assertIn("reached 31", offer_line(a) or "")
+        self.assertIn("reached 35", offer_line(a) or "")
 
     def test_a_mug_from_a_groupmate_who_just_left(self):
         g, a, b = two(guilds={ANN: "Red", ROW: "Blue"})

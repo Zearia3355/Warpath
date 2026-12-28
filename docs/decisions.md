@@ -305,3 +305,4 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | Who Rolled What snaps only to the overlays, no longer to mug cards, ally requests, Enemies nearby or the mug counter: those come, go and move, and took it along | Claude's call |
 | 2026-12-28 | "Good run: no deaths" comes up too often | Joe |
 | 2026-12-28 | A run offers a mug on your first time through or a dungeon cleared after a wipe, and raid epics offer none. Replayed on Joe's saved runs: 64 of 64 runs offered one, now 16; one raid night had 22 epics | Claude's call |
+| 2026-12-28 | Less often too: a battleground win only for the day's first, a plain level only every fifth, no "same roll twice" (also not from friends on older versions). "X joins you" and the 100 on Greed stay | Claude's call |

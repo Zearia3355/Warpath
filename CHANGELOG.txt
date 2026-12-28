@@ -14,6 +14,9 @@ Mugs
 - An ordinary dungeon run no longer offers a mug. Your first time
   through one does, and so does clearing one after a wipe. Epics won in
   a raid don't either: there are too many.
+- Fewer small ones: the day's first battleground win instead of every
+  win, a friend's every fifth level (and the big ones) instead of every
+  level, and none for rolling the same number twice.
 - The lost rolls mug takes real bad luck now: 20 in a row in a 5-man,
   more in a raid. It was 10.
 - When a friend raises back for two of your mugs in a row, both count.

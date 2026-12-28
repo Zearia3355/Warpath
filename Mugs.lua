@@ -340,6 +340,7 @@ M.LEVELS = {
     [40] = "%s reached 40: go get a mount!",
     [60] = "%s reached 60, the top!",
 }
+M.LEVEL_EVERY = 5   -- a plain level offers a mug at 15, 25 and so on (3.10.6: every one was about 50 a friend)
 M.LEVEL_TIER = { [40] = 2, [60] = 3 }   -- Joe, Dec 21: 60 is a big deal (the rest are 1 mug)
 M.CLASS = {
     DRUID = { [10] = "Bear form! Go get it, %s", [16] = "%s can swim as a seal now", [20] = "Cat form, %s",
@@ -507,7 +508,7 @@ M.DEEDS = {
     roll1    = { t = 1, rare = false, o = "%s rolled a 1. Ouch.", w = "You rolled a 1. Ouch." },
     lowwin   = { t = 1, rare = false, o = "%s won Need with a %3. How?", w = "Won Need with a %3. How?" },
     greed100 = { t = 1, rare = false, o = "%s wasted a 100 on Greed", w = "You wasted a 100 on Greed" },
-    twice    = { t = 1, rare = true, o = "Same roll twice, %s!", w = "Same number twice in a row" },
+    twice    = { t = 1, rare = true, o = "Same roll twice, %s!", w = "Same number twice in a row" },   -- heard from 3.10.5 and older; not told or offered since
     lost10   = { t = 1, rare = false, o = "%s lost %3 rolls in a row", w = "%3 lost rolls. The dice hate you.", d3 = "10" },   -- d3: up to 3.10.5 it was always 10, and said no number
     dry      = { t = 1, rare = false, o = "10 runs, no blue for %s", w = "10 dungeons and not one blue" },
     blues3   = { t = 1, rare = false, o = "Three blues for %s. Share?", w = "Three blues in one run. Share?" },
@@ -1691,6 +1692,7 @@ function M.OnMessage(text, sender, channel, replayed)
         end
         if kind == "lvl" then
             M.Level(who, tonumber(detail), true)
+        elseif kind == "do:twice" then return
         elseif kind == "first" or kind:match("^rung:%w+$") or kind:match("^do:%w+$") then
             M.Moment(kind, who, detail)
         end
@@ -1717,6 +1719,7 @@ function M.Level(who, level, told)
     session.unsaid[k] = nil
     local cl = who.class and M.CLASS[who.class] and M.CLASS[who.class][level]
     local kind = cl and "class" or M.LEVELS[level] and "mile" or "lvl"
+    if kind == "lvl" and level % M.LEVEL_EVERY ~= 0 then return end
     M.Moment(kind, who, Detail(level))
 end
 
@@ -1934,7 +1937,11 @@ local function Scan()
                 if Companion(n) then team[#team + 1] = { name = n, class = matchLast.teamC and matchLast.teamC[n] } end
             end
             local f = ns.Battle and ns.Battle.BY and ns.Battle.BY[matchLast.bg]
-            for _, who in ipairs(Everyone(team)) do M.Moment("bg", who, Detail(f and f.name or "the battleground")) end
+            local all, today = Everyone(team), date("%Y-%m-%d")
+            if #all > 0 and store.n.bgDay ~= today then   -- the day's first win with a friend, not each one
+                store.n.bgDay = today
+                for _, who in ipairs(all) do M.Moment("bg", who, Detail(f and f.name or "the battleground")) end
+            end
         end
     end
     seen.matches, seen.matchTotal, seen.matchLast = #t.matchList, matchTotal, matchLast
@@ -2654,8 +2661,6 @@ local function EvalDrop(drop)
             if won and mine <= 5 then Did("lowwin", nil, mine) end
         end
         -- any loot roll, Need or Greed (Gemini 05:29Z: blue+ Need only was near unreachable)
-        if store.n.lastRoll == mine then Did("twice", nil, mine) end
-        store.n.lastRoll = mine
         if won then store.n.lost, store.n.lostp = 0, 1
         elseif kind == "need" or needs == 0 then   -- a Greed can't beat a Need: no roll lost
             if not store.n.lostp then store.n.lost = 0 end   -- counted by the old bar until now
