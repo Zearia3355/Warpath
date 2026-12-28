@@ -1,6 +1,7 @@
 -- Warpath: HudRolls (3.10.3)
 -- Live loot roll tracker ("Who Rolled What" folded natively into Warpath).
 -- Tracks in-progress and finished Need/Greed/Pass rolls in dungeons and raids,
+-- and the /rolls for an item the leader or master looter calls,
 -- docks below the active instance HUD via HudBoxes.lua, supports independent
 -- horizontal & vertical resizing, mouse-wheel scrolling, raid Pass-row folding,
 -- auto-collapse of old items, optional combat dimming, and table-formatted
@@ -57,6 +58,7 @@ local lastContext, lastInstanceID, lastRunT = nil, nil, nil
 local seenLootHistory = false
 local itemPool, rowPool = {}, {}
 local groupClasses = {}
+local call = nil             -- the item called for /rolls right now: { id, link, by, at, s }
 local tip = {}               -- custom table hover popover state & pooled widgets
 
 local function Str(v)
@@ -245,6 +247,15 @@ local function UpdateAutoCollapse()
     end
 end
 
+-- A player's saved row. top, res and tied belong to /rolls (see Called items).
+local function CopyPlayer(p)
+    return {
+        name = p.name, class = p.class, choice = p.choice, roll = p.roll,
+        isWinner = p.isWinner and true or false,
+        top = p.top, res = p.res, tied = p.tied,
+    }
+end
+
 local function SaveSessions()
     local db = ns.db
     if not db then return end
@@ -253,10 +264,7 @@ local function SaveSessions()
         if i > MAX_SESSIONS then break end
         local ps = {}
         for k, p in pairs(s.players or {}) do
-            ps[k] = {
-                name = p.name, class = p.class, choice = p.choice,
-                roll = p.roll, isWinner = p.isWinner and true or false,
-            }
+            ps[k] = CopyPlayer(p)
         end
         out[i] = {
             id = s.id, encKey = s.encKey, link = s.link, itemID = s.itemID,
@@ -266,6 +274,7 @@ local function SaveSessions()
             allPassed = s.allPassed and true or false,
             winner = s.winner, wclass = s.wclass,
             collapsed = s.collapsed, autoCollapsed = s.autoCollapsed,
+            called = s.called, tie = s.tie, ml = s.ml, by = s.by,
             players = ps,
         }
     end
@@ -367,14 +376,11 @@ local function RestoreSessions()
                 local ps = {}
                 for k, p in pairs(type(s.players) == "table" and s.players or {}) do
                     if type(p) == "table" then
-                        ps[k] = {
-                            name = p.name, class = p.class, choice = p.choice,
-                            roll = p.roll, isWinner = p.isWinner and true or false,
-                        }
+                        ps[k] = CopyPlayer(p)
                         if p.class and p.class ~= "" then groupClasses[k] = p.class end
                     end
                 end
-                local staleActive = (not s.done) and s.wallAt and (nowT - s.wallAt > 300)
+                local staleActive = (not s.done) and s.wallAt and (nowT - s.wallAt > (s.called and 120 or 300))
                 restored[#restored + 1] = {
                     id = s.id or (seq + 1), encKey = s.encKey, link = s.link, itemID = s.itemID,
                     name = s.name or ItemNameFrom(s.link),
@@ -386,17 +392,28 @@ local function RestoreSessions()
                     allPassed = s.allPassed and true or false,
                     winner = s.winner, wclass = s.wclass,
                     collapsed = s.collapsed, autoCollapsed = s.autoCollapsed,
+                    called = s.called, tie = s.tie, ml = s.ml, by = s.by,
                     players = ps,
                 }
             end
         end
         if #restored > 0 then
             sessions = restored
+            local top = sessions[1]
+            if top.called and not top.done and top.itemID then   -- a /reload mid-roll
+                call = { id = top.itemID, link = top.link, by = top.by, at = top.started, s = top }
+            end
             if run and run.t then lastRunT = run.t end
             UpdateAutoCollapse()
             -- If a drop finished into db.run.drops that wasn't in db.rollSessions, rebuild
-            if run and type(run.drops) == "table" and #run.drops > #sessions then
+            -- (/rolls are never in run.drops: they're not counted, and kept)
+            local calls = {}
+            for _, s in ipairs(sessions) do if s.called then calls[#calls + 1] = s end end
+            if run and type(run.drops) == "table" and #run.drops > #sessions - #calls then
                 HydrateFromRunDrops(run)
+                for i = #calls, 1, -1 do table.insert(sessions, 1, calls[i]) end
+                while #sessions > MAX_SESSIONS do table.remove(sessions) end
+                UpdateAutoCollapse()
                 SaveSessions()
             end
             return
@@ -438,9 +455,10 @@ local function NewSession(opts)
         finishedAt = opts.finishedAt,
         winner = opts.winner and CleanName(opts.winner) or nil,
         wclass = opts.wclass,
+        called = opts.called, ml = opts.ml, by = opts.by,
         players = {},
     }
-    if not s.done then SeedGroupPlayers(s) end
+    if not s.done and not s.called then SeedGroupPlayers(s) end
     table.insert(sessions, 1, s)
     while #sessions > MAX_SESSIONS do table.remove(sessions) end
     UpdateAutoCollapse()
@@ -448,7 +466,9 @@ local function NewSession(opts)
     return s
 end
 
+-- Items called for /rolls keep to themselves: the game's own rolls never land on one.
 local function SameItem(s, id, link)
+    if s.called then return false end
     return (id and s.itemID == id) or (link and s.link == link)
 end
 
@@ -885,6 +905,240 @@ local function OnChatLoot(text)
     if P.passSel then a, b = text:match(P.passSel) if a and b then TouchChatRoll(b, a, "pass", nil, false, false) return end end
 end
 
+---------------------------------------------------------------------------
+-- Called items (3.10.6): /rolls for an item someone hands out. The leader, an
+-- assistant or the master looter links one item in group chat; nothing shows
+-- until someone in the group rolls, so a passing link or a casual /roll does
+-- nothing. It's over when the item is handed out, another item is linked, or
+-- nobody rolls for CALL_QUIET. The first roll counts; a tie's next rolls break
+-- it. Only the game's own loot line names a winner, never the numbers.
+-- The client hides all of these chat lines during chat lockdown (boss fights,
+-- battlegrounds): then nothing is heard, and nothing happens.
+---------------------------------------------------------------------------
+local CALL_QUIET, AWARD_WAIT = 60, 600
+
+local function Yes(fn, ...)
+    if not fn then return false end
+    local ok, v = pcall(fn, ...)
+    return ok and not (Secret and Secret(v)) and v and true or false
+end
+
+-- The group member behind a chat name: unit, "First Last", class. A first name
+-- on its own counts only when a single member has it.
+local function Member(name)
+    name = CleanName(name)
+    if not name or not Yes(IsInGroup) then return nil end
+    local want, first = name:lower(), NormKey(name)
+    local hit, hits = nil, 0
+    local raid = Yes(IsInRaid)
+    for i = raid and 1 or 0, raid and 40 or 4 do
+        local u = raid and ("raid" .. i) or (i == 0 and "player" or "party" .. i)
+        if Yes(UnitExists, u) then
+            local full = CleanName((ns.FullName and ns.FullName(u)) or (UnitName and UnitName(u)))
+            if full then
+                if full:lower() == want then hit, hits = { u, full }, 1 break end
+                if NormKey(full) == first and not (full:find(" ", 1, true) and name:find(" ", 1, true)) then
+                    hit, hits = { u, #full > #name and full or name }, hits + 1
+                end
+            end
+        end
+    end
+    if hits ~= 1 then return nil end
+    local cls
+    if UnitClass then _, cls = UnitClass(hit[1]) end
+    return hit[1], hit[2], Str(cls)
+end
+
+-- The master looter's unit, or nil when the group isn't on master loot.
+local function MasterLooter()
+    local f = C_PartyInfo and C_PartyInfo.GetLootMethod
+    if not f then return nil end
+    local ok, method, party, raid = pcall(f)
+    if not ok or (Secret and (Secret(method) or Secret(party) or Secret(raid))) then return nil end
+    if method ~= ((Enum and Enum.LootMethod and Enum.LootMethod.Masterlooter) or 2) then return nil end
+    if type(raid) == "number" and raid > 0 then return "raid" .. raid end
+    if type(party) == "number" then return party == 0 and "player" or "party" .. party end
+    return nil
+end
+
+local function IsMasterLooter(unit)
+    local ml = MasterLooter()
+    return ml ~= nil and (ml == unit or Yes(UnitIsUnit, ml, unit))
+end
+
+local function EndCall()
+    local s = call and call.s
+    call = nil
+    if s and not s.done then
+        s.done = true
+        s.finishedAt = GetTime and GetTime() or 0
+        UpdateAutoCollapse()
+        SaveSessions()
+        return true
+    end
+end
+
+local function ExpireCall()
+    if call and (GetTime and GetTime() or 0) - call.at > CALL_QUIET then return EndCall() end
+end
+
+-- Who leads, and whether it's a tie: s.tie is the tied number while someone has
+-- still to roll again, p.tied marks everyone in it. Returns the one who leads.
+local function Settle(s)
+    local lead, best = {}, nil
+    local function Rank(p) return p.top == 100 and 1000 or p.top end
+    for _, p in pairs(s.players) do
+        p.tied = nil
+        if p.top and p.roll then
+            local v = Rank(p) * 1000 + p.roll
+            if not best or v > best then lead, best = { p }, v
+            elseif v == best then lead[#lead + 1] = p end
+        end
+    end
+    s.tie = nil
+    local depth = 1
+    while #lead > 1 do
+        local nxt, high = {}, nil
+        for _, p in ipairs(lead) do
+            local r = p.res and p.res[depth]
+            if not r then
+                s.tie = p.roll
+                for _, q in ipairs(lead) do q.tied = true end
+                return nil
+            end
+            if not high or r > high then nxt, high = { p }, r
+            elseif r == high then nxt[#nxt + 1] = p end
+        end
+        lead, depth = nxt, depth + 1
+    end
+    return lead[1], depth
+end
+
+local GROUP_CHAT = {
+    CHAT_MSG_PARTY = true, CHAT_MSG_PARTY_LEADER = true, CHAT_MSG_RAID = true, CHAT_MSG_RAID_LEADER = true,
+    CHAT_MSG_RAID_WARNING = true, CHAT_MSG_INSTANCE_CHAT = true, CHAT_MSG_INSTANCE_CHAT_LEADER = true,
+}
+
+local function OnGroupChat(text, sender)
+    text = Str(text)
+    if not text or not text:find("|Hitem:", 1, true) or not InstanceKind() then return end
+    local id
+    for one in text:gmatch("|Hitem:(%d+)") do
+        if id and id ~= one then return end      -- a list of the loot, not a call
+        id = one
+    end
+    id = tonumber(id)
+    if not id then return end
+    local unit, name = Member(sender)
+    if not unit or not (Yes(UnitIsGroupLeader, unit) or Yes(UnitIsGroupAssistant, unit) or IsMasterLooter(unit)) then return end
+    ExpireCall()
+    local now = GetTime and GetTime() or 0
+    if call and call.id == id then               -- "last call for [it]"
+        call.at = now
+        return
+    end
+    local ended = EndCall()
+    call = { id = id, at = now, by = name,
+        link = text:match("|c[^|]*|Hitem:[^|]*|h%[[^%]]*%]|h|r") or text:match("|Hitem:[^|]*|h%[[^%]]*%]|h") }
+    if ended then
+        HR.Relayout()
+        RefreshHUDs()
+    end
+end
+
+local ROLL_LINE, GOT_LINES
+local function OnSystemRoll(text)
+    if not call then return end
+    text = Str(text)
+    if not text or not InstanceKind() then return end
+    ROLL_LINE = ROLL_LINE or PatternFromGlobal(RANDOM_ROLL_RESULT or "%s rolls %d (%d-%d)")
+    local who, roll, low, top = text:match(ROLL_LINE)
+    roll, low, top = tonumber(roll), tonumber(low), tonumber(top)
+    if not who or not roll or low ~= 1 or not top or top < 2 or top > 999 then return end
+    if ExpireCall() then
+        HR.Relayout()
+        RefreshHUDs()
+    end
+    if not call then return end
+    local unit, name, cls = Member(who)
+    if not unit then return end
+    local now = GetTime and GetTime() or 0
+    local s = call.s
+    if s then                                     -- cleared since: start over
+        local kept
+        for _, x in ipairs(sessions) do if x == s then kept = true break end end
+        if not kept then s = nil end
+    end
+    if not s then
+        s = NewSession({ link = call.link, itemID = call.id, called = true, by = call.by,
+            ml = MasterLooter() and true or nil })
+        call.s = s
+        WakeForAutoRoll(InstanceKind())
+    end
+    local key = name:lower()
+    local p = s.players[key]
+    if not p then
+        s.players[key] = { name = name, class = cls, top = top, roll = roll, isWinner = false }
+    elseif p.tied and top == p.top then
+        -- whoever is waited for: not someone who has already rolled this tie off
+        local least
+        for _, q in pairs(s.players) do
+            if q.tied then least = math.min(least or 99, q.res and #q.res or 0) end
+        end
+        if (p.res and #p.res or 0) > least then return end
+        p.res = p.res or {}
+        p.res[#p.res + 1] = roll
+    else
+        return                                    -- a second roll doesn't count
+    end
+    call.at = now
+    Settle(s)
+    SaveSessions()
+    HR.Relayout()
+    RefreshHUDs()
+end
+
+-- "X receives loot: [item]." On master loot that's the item being handed out.
+-- On other loot it's another copy from a corpse (a called item changes hands by
+-- trade, which the game doesn't announce), so it says nothing about the rolls.
+local function OnAward(text)
+    text = Str(text)
+    local id = text and ItemIDFrom(text)
+    if not id then return end
+    local now, s = GetTime and GetTime() or 0, nil
+    for _, x in ipairs(sessions) do
+        if x.called and x.ml and x.itemID == id and not x.winner
+            and now - (x.finishedAt or x.started or 0) <= AWARD_WAIT then s = x break end
+    end
+    if not s then return end
+    GOT_LINES = GOT_LINES or {
+        PatternFromGlobal(LOOT_ITEM or "%s receives loot: %s."),
+        PatternFromGlobal(LOOT_ITEM_WHILE_PLAYER_INELIGIBLE),
+    }
+    local who
+    for i = 1, 2 do
+        if not who and GOT_LINES[i] then who = text:match(GOT_LINES[i]) end
+    end
+    if not who and text:match(PatternFromGlobal(LOOT_ITEM_SELF or "You receive loot: %s")) then
+        who = (ns.FullName and ns.FullName("player")) or (UnitName and UnitName("player"))
+    end
+    local unit, name = Member(who)
+    local p = unit and s.players[name:lower()]
+    if not p then return end
+    -- the master looter may take it first and trade it on: theirs only if they lead
+    if IsMasterLooter(unit) and Settle(s) ~= p then return end
+    p.isWinner = true
+    s.winner, s.wclass, s.tie = p.name, p.class, nil
+    for _, q in pairs(s.players) do q.tied = nil end
+    if call and call.s == s then call = nil end
+    s.done = true
+    s.finishedAt = now
+    UpdateAutoCollapse()
+    SaveSessions()
+    HR.Relayout()
+    RefreshHUDs()
+end
+
 local function OnZoneCheck()
     local kind, id = InstanceKind()
     local live = ns.Deeds and ns.Deeds.Live and ns.Deeds.Live()
@@ -917,9 +1171,34 @@ end
 -- UI Frame & Rendering (Who Rolled What)
 ---------------------------------------------------------------------------
 
+-- Rolls on 1-100 first, then the other ranges, highest first.
+local function CalledBefore(a, b)
+    if a.isWinner ~= b.isWinner then return a.isWinner end
+    local ta, tb = a.top == 100 and 1000 or a.top or 0, b.top == 100 and 1000 or b.top or 0
+    if ta ~= tb then return ta > tb end
+    if a.roll ~= b.roll then return (a.roll or -1) > (b.roll or -1) end
+    for i = 1, math.max(a.res and #a.res or 0, b.res and #b.res or 0) do
+        local ra, rb = a.res and a.res[i] or -1, b.res and b.res[i] or -1
+        if ra ~= rb then return ra > rb end
+    end
+    return (a.name or "") < (b.name or "")
+end
+
+-- What a called item says beside its name while nobody is known to have it.
+local function CalledStatus(s)
+    if s.tie then return "Tied at " .. s.tie end
+    local n = 0
+    for _ in pairs(s.players) do n = n + 1 end
+    return n .. (n == 1 and " roll" or " rolls")
+end
+
 local function SortedPlayers(s)
     local out = {}
     for _, p in pairs(s.players) do out[#out + 1] = p end
+    if s.called then
+        table.sort(out, CalledBefore)
+        return out
+    end
     table.sort(out, function(a, b)
         if a.isWinner ~= b.isWinner then return a.isWinner end
         local oa = CHOICE_ORDER[a.choice or "pending"] or 5
@@ -1118,6 +1397,20 @@ end
 
 local function StylePlayerRow(r, p, isDone)
     r.winBg:SetShown(p.isWinner and true or false)
+    if p.top then                                 -- a /roll: its range, or the tie it's breaking
+        local again = p.res and p.res[#p.res]
+        r.icon:SetTexture(ICON_NEED) r.icon:Show()
+        r.choice:SetText(again and (p.roll .. " tie") or ("1-" .. p.top))
+        if p.top == 100 and not again then r.choice:SetTextColor(0.95, 0.95, 0.95)
+        else r.choice:SetTextColor(0.63, 0.63, 0.63) end
+        r.who:SetText(p.name or "?")
+        r.who:SetTextColor(ClassRGB(p.class))
+        r.roll:SetText(tostring(again or p.roll))
+        if p.isWinner then r.roll:SetTextColor(1, 0.82, 0)
+        elseif p.tied then r.roll:SetTextColor(0.40, 0.80, 1.00)
+        else r.roll:SetTextColor(0.95, 0.95, 0.95) end
+        return
+    end
     if p.choice == "need" then
         r.icon:SetTexture(ICON_NEED) r.icon:Show()
         r.choice:SetText("Need") r.choice:SetTextColor(0.35, 1.00, 0.35)
@@ -1368,7 +1661,11 @@ function HR.Render()
             b.name:SetText("[" .. (s.name or "Item") .. "]")
             b.name:SetTextColor(qc[1], qc[2], qc[3])
             b.tog:SetText(entry.col and "+" or "-")
-            if not s.done then
+            if s.called and not s.winner then
+                b.status:SetText(CalledStatus(s))
+                if s.done then b.status:SetTextColor(0.63, 0.63, 0.63)
+                else b.status:SetTextColor(0.40, 0.80, 1.00) end
+            elseif not s.done then
                 local left = s.endsAt and math.max(0, math.ceil(s.endsAt - now)) or nil
                 local pend = PendingCount(s)
                 local pstr = pend > 0 and (" (" .. pend .. " left)") or ""
@@ -1756,7 +2053,8 @@ function HR.ShowActiveTip(owner)
         local left = s.endsAt and math.max(0, math.ceil(s.endsAt - now)) or nil
         local pend = PendingCount(s)
         local pstr = pend > 0 and (" (" .. pend .. " left)") or ""
-        b.status:SetText("|cff66ccff" .. (left and (left .. "s") or "Rolling") .. "|r" .. pstr)
+        b.status:SetText("|cff66ccff" .. (s.called and CalledStatus(s) or left and (left .. "s") or "Rolling") .. "|r"
+            .. (s.called and "" or pstr))
         b.status:SetTextColor(0.85, 0.85, 0.85)
         local sw = math.min(innerW * 0.48, (b.status.GetStringWidth and b.status:GetStringWidth()) or 76)
         b.status:SetWidth(math.max(40, sw + 4))
@@ -2004,8 +2302,9 @@ for _, e in ipairs({
     "START_LOOT_ROLL", "CANCEL_LOOT_ROLL", "LOOT_HISTORY_UPDATE_DROP",
     "CHAT_MSG_LOOT", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA",
     "PLAYER_ALIVE", "PLAYER_UNGHOST",
-    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "CHAT_MSG_SYSTEM",
 }) do pcall(ev.RegisterEvent, ev, e) end
+for e in pairs(GROUP_CHAT) do pcall(ev.RegisterEvent, ev, e) end
 
 ev:SetScript("OnEvent", function(_, event, ...)
     if event == "START_LOOT_ROLL" then
@@ -2014,6 +2313,11 @@ ev:SetScript("OnEvent", function(_, event, ...)
         pcall(OnLootHistoryDrop, ...)
     elseif event == "CHAT_MSG_LOOT" then
         pcall(OnChatLoot, ...)
+        pcall(OnAward, ...)
+    elseif event == "CHAT_MSG_SYSTEM" then
+        pcall(OnSystemRoll, ...)
+    elseif GROUP_CHAT[event] then
+        pcall(OnGroupChat, ...)
     elseif event == "CANCEL_LOOT_ROLL" then
         local rid = ...
         for _, s in ipairs(sessions) do
@@ -2036,6 +2340,10 @@ end)
 
 if C_Timer and C_Timer.NewTicker then
     C_Timer.NewTicker(0.5, function()
+        if ExpireCall() then
+            HR.Render()
+            RefreshHUDs()
+        end
         if not InstanceKind() then return end
         local act = HR.ActiveCount()
         if act > 0 then
@@ -2055,6 +2363,7 @@ HR._RollStats = RollStatsFrom
 HR._ScrollOff = function() return scrollOff, maxScrollOff end
 HR._Reset = function()
     sessions, seq, scrollOff, maxScrollOff, pins, newRunPin, lastContext, lastInstanceID, lastRunT, seenLootHistory, groupClasses = {}, 0, 0, 0, {}, false, nil, nil, nil, false, {}
+    call = nil
     if ns.db then ns.db.rollSessions = nil ns.db.rollMeta = nil end
     HR.HideTip()
 end

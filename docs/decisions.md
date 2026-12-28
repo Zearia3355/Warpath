@@ -309,3 +309,5 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | No full clear, no average, on the overlay, its tooltip or the journal ("avg makes no sense": one 5:06 visit was Blackrock Depths' average) | Joe |
 | 2026-12-28 | Who Rolled What no longer closes itself 20 s after the last roll on Auto | Joe ("keeps closing on it own"); staying open in the open world too, and through a /reload: Claude's call |
 | 2026-12-28 | Reputation is recorded now, silently, because past gains can't be recovered: standings, gains per level or month, and what each quest raised. Added before Joe answered; it is one block to take out | Claude's call |
+| 2026-12-28 | Who Rolled What follows /rolls for an item the leader, an assistant or the master looter links, on any loot method, and shows nothing until someone rolls | Joe asked for it ("be smart about when it does"); the rules are Claude's call |
+| 2026-12-28 | /rolls name a winner only on master loot, from the game's own loot line. Off master loot the item is traded, which the game doesn't announce, and a loot line for it is another copy | Claude's call |

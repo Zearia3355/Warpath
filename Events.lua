@@ -88,6 +88,7 @@ for _, ev in ipairs({
 -- "No player named '%s' is currently playing." as a pattern.
 local notFound
 local function NotFoundName(msg)
+    if ns.Secret(msg) then return nil end   -- chat lockdown hides it: even :match is an error
     if not notFound then
         local fmt = ERR_CHAT_PLAYER_NOT_FOUND_S or "No player named '%s' is currently playing."
         notFound = "^" .. fmt:gsub("([%(%)%.%[%]%*%+%-%?%^%$])", "%%%1"):gsub("%%s", "(.+)") .. "$"

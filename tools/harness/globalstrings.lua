@@ -14,9 +14,12 @@ if FACTION_STANDING_CHANGED == nil then FACTION_STANDING_CHANGED = "You are now 
 if FACTION_STANDING_LABEL7 == nil then FACTION_STANDING_LABEL7 = "Revered" end
 if FACTION_STANDING_LABEL8 == nil then FACTION_STANDING_LABEL8 = "Exalted" end
 if INSTANCE_RESET_SUCCESS == nil then INSTANCE_RESET_SUCCESS = "%s has been reset." end
+if LOOT_ITEM == nil then LOOT_ITEM = "%s receives loot: %s." end
 if LOOT_ITEM_SELF == nil then LOOT_ITEM_SELF = "You receive loot: %s." end
 if LOOT_ITEM_SELF_MULTIPLE == nil then LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %sx%d." end
+if LOOT_ITEM_WHILE_PLAYER_INELIGIBLE == nil then LOOT_ITEM_WHILE_PLAYER_INELIGIBLE = "%s receives loot: |TInterface\\Common\\Icon-NoLoot:13:13:0:0|t%s" end
 if LOOT_ROLL_WON == nil then LOOT_ROLL_WON = "|HlootHistory:%d|h[Loot]|h: %s won: %s" end
 if LOOT_ROLL_WON_NO_SPAM_GREED == nil then LOOT_ROLL_WON_NO_SPAM_GREED = "|HlootHistory:%d|h[Loot]|h: %s won: %s |cff818181(Greed - %d)|r" end
 if LOOT_ROLL_WON_NO_SPAM_NEED == nil then LOOT_ROLL_WON_NO_SPAM_NEED = "|HlootHistory:%d|h[Loot]|h: %s won: %s |cff818181(Need - %d)|r" end
+if RANDOM_ROLL_RESULT == nil then RANDOM_ROLL_RESULT = "%s rolls %d (%d-%d)" end
 if SKILL_RANK_UP == nil then SKILL_RANK_UP = "Your skill in %s has increased to %d." end

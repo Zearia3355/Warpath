@@ -82,7 +82,7 @@ MAP = [
      ["test_replay.py", "test_replay_plan.py", "test_replay_deeds.py", "test_replay_voice.py", "mutate_replay.py", "mutate_replay_plan.py"]),
     (r"^Hud\.lua$|^Linger\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour " + MAPS, "", ["test_screen.py"]),
     (r"^HudBoxes\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour", "", ["test_mugs.py", "test_hud_revamp.py"]),
-    (r"^(HudInstance|HudRolls)\.lua$", "Boot HudBoxes", "", ["test_hud_revamp.py"]),
+    (r"^(HudInstance|HudRolls)\.lua$", "Boot HudBoxes", "", ["test_hud_revamp.py", "test_rollcalls.py"]),
     # 3.10.2: the war table tour
     (r"^Tour\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour", "", ["test_mugs.py", "test_screen.py"]),
     # 3.10.6: how much stays on screen, the setup card, the realm's kind
