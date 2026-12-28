@@ -19,37 +19,56 @@ local cfg
 ns.OnBind(function() cfg = ns.cfg end)
 
 ---------------------------------------------------------------------------
--- The music: { kit, level } for each mood, and each land's own
+-- The music: { kit, level, seconds of its shortest track, of its longest }
 ---------------------------------------------------------------------------
+-- Nothing is heard twice in a film (Joe, 2026-12-28: "NOT repeat the ONE track
+-- over and over"): each mood goes down its list, and starts over only when all
+-- of it was played. A kit with several tracks picks one itself, so it gets one
+-- turn as well. No two lists share a recording.
 local MOOD = {
-    title = { { 3402, 0.32 } },
-    road = { { 2901, 0.30 }, { 5354, 0.22 } },
-    fight = { { 8233, 0.25 }, { 6350, 0.31 }, { 6262, 0.22 } },
-    ghost = { { 3820, 0.65 } },
-    grind = { { 6253, 0.30 }, { 6077, 0.32 } },
-    tavern = { { 5234, 0.47 }, { 4516, 0.64 } },
-    crawl = { { 2539, 0.5 } },
-    dungeon = { { 291656, 1.0 } },
-    climb = { { 6081, 0.22 }, { 10763, 0.41 } },
-    ["end"] = { { 6081, 0.22 }, { 6262, 0.22 } },
+    title = { { 3402, 0.50, 41, 42 } },
+    road = { { 2901, 0.42, 63, 71 }, { 2902, 0.45, 69, 70 } },
+    -- battlegrounds, a 1.60 dungeon boss, war drums, then the game's old battle pieces: all there from the first seconds
+    fight = { { 8233, 0.45, 37, 63 }, { 368069, 0.62, 49, 68 }, { 362999, 0.60, 65, 66 }, { 6262, 0.42, 63, 64 }, { 6350, 0.57, 63, 64 }, { 5354, 0.44, 55, 56 }, { 6253, 0.55, 45, 46 } },
+    ghost = { { 3820, 0.90, 62, 63 } },
+    grind = { { 367725, 0.62, 54, 67 }, { 6079, 0.70, 37, 38 } },
+    tavern = { { 5234, 0.65, 40, 50 }, { 4516, 0.85, 48, 53 } },
+    crawl = { { 2539, 0.7, 64, 88 }, { 368065, 0.6, 58, 78 } },
+    dungeon = { { 291656, 1.0, 43, 90 }, { 368267, 0.5, 54, 85 }, { 367726, 0.6, 62, 67 } },
+    climb = { { 10763, 0.60, 68, 69 }, { 6078, 0.63, 28, 29 } },
+    ["end"] = { { 6081, 0.40, 63, 64 }, { 7083, 0.63, 27, 28 } },
 }
+local SAME = { [2529] = 2539 } -- two kits with the same recordings
 local LAND = {}
 for _, l in ipairs({
-    { { 2523, 0.66 }, 1416, 1424, 1433, 1432, 1429, 1425 }, { { 2524, 0.56 }, 1420, 1421, 1431 }, { { 2527, 0.5 }, 1417, 1426, 1452 },
-    { { 2528, 0.65 }, 1411, 1412, 1436, 1441 }, { { 2529, 0.52 }, 1427, 1428 }, { { 2530, 0.5 }, 1438, 1440 },
-    { { 2535, 0.58 }, 1434, 1444 }, { { 2536, 0.56 }, 1413, 1418, 1419, 1442 }, { { 5376, 0.56 }, 1439, 1450 }, { { 5455, 0.66 }, 1448 },
-    { { 4754, 0.43 }, 1443, 1446, 1451 }, { { 6066, 0.56 }, 1422, 1423, 1447 }, { { 6836, 0.5 }, 1435, 1437, 1445, 1449 }, { { 359855, 0.8 }, 2482 },
-}) do for i = 2, #l do LAND[l[i]] = { l[1] } end end
+    { { 2523, 0.92, 57, 74 }, 1416, 1424, 1433, 1432, 1429, 1425 }, { { 2524, 0.78, 59, 77 }, 1420, 1421, 1431 }, { { 2527, 0.7, 63, 121 }, 1417, 1426, 1452 },
+    { { 2528, 0.91, 54, 78 }, 1411, 1412, 1436, 1441 }, { { 2529, 0.73, 64, 88 }, 1427, 1428 }, { { 2530, 0.7, 50, 236 }, 1438, 1440 },
+    { { 2535, 0.81, 46, 101 }, 1434, 1444 }, { { 2536, 0.78, 43, 68 }, 1413, 1418, 1419, 1442 }, { { 5376, 0.78, 44, 63 }, 1439, 1450 }, { { 5455, 0.92, 56, 66 }, 1448 },
+    { { 4754, 0.6, 54, 83 }, 1443, 1446, 1451 }, { { 6066, 0.78, 74, 84 }, 1422, 1423, 1447 }, { { 6836, 0.7, 89, 102 }, 1435, 1437, 1445, 1449 }, { { 359855, 1, 49, 63 }, 2482 },
+}) do for i = 2, #l do LAND[l[i]] = l[1] end end
 
-local SCENE = { hunt = "fight", montage = "fight", beating = "ghost", journey = "land", climb = "climb", rounds = "tavern" }
+-- A scene's music goes by what happens in it (Joe, 2026-12-28: "quaint running
+-- around the world music during high-action moments"): blows struck or taken
+-- by players make it a fight, unless quests and levels far outnumber them; a
+-- land's own music is only for a quiet one.
+local function Mood(c)
+    if c.form == "beating" then return "ghost" end
+    if c.form == "climb" then return "climb" end
+    if c.form == "hunt" or c.form == "montage" then return "fight" end
+    local blows, calm = 0, 0
+    for _, e in ipairs(c.list or {}) do if e.kind == "kill" or e.kind == "death" and e.pvp then blows = blows + 1 elseif e.kind ~= "death" then calm = calm + 1 end end
+    if blows >= 2 and blows * 2 >= calm then return "fight" end
+    return c.form == "rounds" and "tavern" or "land"
+end
 local LEAST, FADE = 11, 1400 -- a tune gets this long at least (film seconds); its fade out, ms
+local RUN = 20               -- a battle track plays on through the next fight until it's had this long, then the next one takes over
 
 -- { u, mood, land } in order: a scene's own music beats the road's
 local function Tunes(S)
     local want = { { 0, "title" } }
     for i, s in ipairs(S.shots) do
         local n = S.shots[i + 1]
-        if s.kind == "stage" and n and n.c then want[#want + 1] = { s.u0, SCENE[n.c.form] or "fight", s.z }
+        if s.kind == "stage" and n and n.c then want[#want + 1] = { s.u0, Mood(n.c), s.z }
         elseif s.kind == "grind" or s.kind == "crawl" then want[#want + 1] = { s.u0, s.kind }
         elseif s.kind == "arrive" then want[#want + 1] = { s.u0, "dungeon" }
         elseif s.kind == "lapse" and s.len > 5.5 then want[#want + 1] = { s.u0 + 0.8, "road" }
@@ -59,10 +78,11 @@ local function Tunes(S)
     for i = 2, #want do
         local w, last = want[i], out[#out]
         local gap, keep = w[1] - last[1], true
-        if gap < LEAST then
-            if w[2] == "road" or last[2] == "title" then keep = false
+        if w[2] == "fight" and last[2] == "fight" then keep = gap >= RUN
+        elseif gap < LEAST then
+            if w[2] == "road" or last[2] == "title" and w[2] ~= "fight" then keep = false
             elseif last[2] == "road" then last[2], last[3], keep = w[2], w[3], false
-            elseif gap < 7 then keep = false end
+            elseif gap < 7 and w[2] ~= "fight" then keep = false end
         end
         if keep and not (w[2] == "road" and last[2] == "road") then out[#out + 1] = w end
     end
@@ -192,23 +212,36 @@ local function Playing(handle)
     return not ok or on
 end
 
-local function Tune(i, u) -- tune i of the plan, its next kit
+-- The next track for a mood: the first on its list not heard in this film, else the one heard longest ago.
+local function Pick(mood, land)
+    local l, best, when = {}, nil, nil
+    if mood == "land" then
+        l[1] = LAND[land]
+        for _, k in ipairs(MOOD.road) do l[#l + 1] = k end
+    else l = MOOD[mood] or MOOD.road end
+    for _, k in ipairs(l) do
+        local w = now.played[SAME[k[1]] or k[1]] or 0
+        if not when or w < when then best, when = k, w end
+    end
+    now.turn = now.turn + 1
+    now.played[SAME[best[1]] or best[1]] = now.turn
+    return best
+end
+local function Tune(i, u, again) -- music for tune i of the plan; again: the same track once more (cut off, or a new volume)
     local t = now.plan.tunes[i]
-    local l = t[2] == "land" and LAND[t[3]] or MOOD[t[2]] or MOOD.road
-    now.turn = now.turn or {}
-    now.turn[l] = (now.turn[l] or 0) + 1
-    local k = l[(now.turn[l] - 1) % #l + 1]
-    now.i, now.kit, now.since = i, k[1], GetTime()
-    now.handle = Kit(k[1], k[2])
-    Snd.log.tunes = Snd.log.tunes + 1
+    if not again or not now.kit then now.kit = Pick(t[2], t[3]) Snd.log.tunes = Snd.log.tunes + 1 end
+    now.i, now.since, now.on = i, GetTime(), false
+    now.handle = Kit(now.kit[1], now.kit[2])
+    local l = Snd.log.list
+    if #l < 40 then l[#l + 1] = ("%.0f %s %d%s%s"):format(u, t[2], now.kit[1], again and " again" or "", now.handle and "" or " refused") end
 end
 
 function Snd.Plan(S) return { tunes = Tunes(S), fx = Effects(S) } end
 
 function Snd.Start(plan)
     Snd.Stop(0)
-    now = { plan = plan, i = 0, heard = 0, vol = cfg.replay.vol }
-    Snd.log = { played = 0, refused = 0, tunes = 0 }
+    now = { plan = plan, i = 0, heard = 0, vol = cfg.replay.vol, played = {}, turn = 0 }
+    Snd.log = { played = 0, refused = 0, tunes = 0, list = {} }
     -- a silent track holds the game's own music back while ours plays
     if PlayMusic and Vol(1) > 0 then
         local ok, did = pcall(PlayMusic, FILM .. "quiet.ogg")
@@ -235,11 +268,18 @@ function Snd.Tick(u, rate, playing)
         end
         if i ~= now.i or now.moved and t - now.moved > 0.4 then
             Stop(now.handle, now.moved and 200 or FADE)
+            local again = now.moved and i == now.i
             now.moved = nil
-            Tune(i, u)
-        elseif t - (now.since or 0) > 3 and not Playing(now.handle) and t - (now.asked or 0) > 1 then
-            now.asked = t
-            Tune(i, u)
+            Tune(i, u, again)
+        else
+            -- Did it end? The client is only believed about that once the track could be over: asked too early, it
+            -- started a new one every few seconds (test40 to test46: 40 of them in two minutes of film).
+            local had, on = t - now.since, Playing(now.handle)
+            if on then now.on, Snd.log.told = true, true end -- told: the client does say when a track is playing
+            if had > now.kit[4] + 1 or not on and now.handle and had >= now.kit[3] - 1 then
+                local n = tunes[i + 1]
+                if not n or (n[1] - u) / max(0.1, rate) > 4 then Stop(now.handle, 300) Tune(i, u) end
+            elseif not on and (now.on or not now.handle) and had > 3 then Tune(i, u, true) end -- cut off, or refused
         end
     end
     -- what came by since the last tick; a jump or a drag is silent

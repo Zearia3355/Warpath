@@ -50,7 +50,7 @@ local function Night(o, run)
     end
     x.n = #x.fell
     local pulls = ns.Deeds.Pulls(run.pulls)
-    for _, p in ipairs(pulls) do if not p.kill then local b = Is(p.name) x.tried[b] = (x.tried[b] or 0) + 1 end end
+    for _, p in ipairs(pulls) do if not p.kill and not p.reset then local b = Is(p.name) x.tried[b] = (x.tried[b] or 0) + 1 end end
     -- a night from before single pulls were kept: with only the one night,
     -- the raid's own counts are that night's
     if #pulls == 0 and #o.log == 1 then

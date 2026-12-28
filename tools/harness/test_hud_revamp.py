@@ -241,7 +241,9 @@ class InstanceOverlaysAndActiveHUD(unittest.TestCase):
             ns.cfg.raidHud = true""")
         a.fire("PLAYER_ENTERING_WORLD")
         a.fire("ENCOUNTER_START", 663, "Lucifron")
+        a.H.dead = True
         a.fire("ENCOUNTER_END", 663, "Lucifron", 1, 40, 0)
+        a.H.dead = False
         a.fire("ENCOUNTER_START", 663, "Lucifron")
         self.assertEqual(a.eval("ns.ActiveHUD():GetName()"), "WarpathRaidHUD")
         self.assertEqual(a.eval("ns.Deeds.Live().activePull.n"), 2, "second pull after wipe")

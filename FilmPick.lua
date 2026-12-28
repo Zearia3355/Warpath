@@ -38,8 +38,25 @@ local function Moments(db)
         end
     end
     local runs = {}
+    -- The Dungeon Journal can log two copies as one run, and the life's list took some in that way before 3.10.6
+    -- (Joe's 2h 16m Upper Spire): where its log, cut right, has two or more runs in one, those are shown instead.
+    local cut = ns.OldJournal and ns.OldJournal.Read and ns.OldJournal.Read() or {}
     for i = 1, ns.Life.Runs() do
         local r = ns.Life.Run(i)
+        local parts = {}
+        if r and r.journal and r.dg and r.t then
+            for _, o in ipairs(cut) do if o.id == r.dg and o.go >= r.t - 60 and o.go < r.t + (r.len or 0) then parts[#parts + 1] = o end end
+        end
+        if #parts > 1 then
+            for _, o in ipairs(parts) do
+                local key = r.dg .. ":" .. o.go
+                if not runs[key] then
+                    runs[key] = true
+                    E[#E + 1] = { t = o.go, kind = "run", dg = r.dg, bosses = #o.bosses, mobs = o.kills, deaths = o.deaths, len = max(o.fight - o.go, 60), clear = o.clear }
+                end
+            end
+            r = nil
+        end
         local key = r and r.dg and r.t and r.dg .. ":" .. r.t
         if key and not runs[key] then
             runs[key] = true

@@ -44,6 +44,29 @@ class RealFilms(unittest.TestCase):
     def test_lethality(self):
         self.play("Lethality-Starunner")
 
+    def music(self, who, deaf):
+        """The kits played as music, in order. deaf: the client never says a sound is playing."""
+        save = next(Path(WTF).glob(f"*/{who}/SavedVariables/Warpath.lua"))
+        w, _ = FR.start(save, WHO[who], who.split("-")[0])
+        return w.eval("""(function()
+            local P, W, clock, born, wait = ns.Film.player, ns.Film, 1000, {}, C_Sound.PlaySoundWithOptions
+            GetTime = function() return clock end
+            C_Sound.PlaySoundWithOptions = function(o) local ok, h = wait(o) born[h] = clock return ok, h end
+            C_Sound.IsPlaying = function(h) return %s and clock - (born[h] or 0) < 50 end
+            W.Close() for i = 1, 10 do if WarpathReplay:IsShown() then STEP(0.1) end end
+            W.Command("")
+            for i = 1, 8 do STEP(0.1) end
+            while W.t < P.S.len do clock = clock + 0.1 STEP(0.1) end
+            return table.concat(ns.FilmSound.log.list, "\\n") end)()""" % ("false" if deaf else "true")).split("\n")
+
+    def test_no_track_twice(self):
+        for deaf in (False, True):
+            got = self.music("Lethality-Starunner", deaf)
+            kits = [l.split()[2] for l in got]
+            self.assertEqual(len(kits), len(set(kits)), got)
+            self.assertFalse([l for l in got if "again" in l or "refused" in l], got)
+            self.assertGreaterEqual(len({l.split()[2] for l in got if l.split()[1] == "fight"}), 3, got)
+
 
 class NoLife(unittest.TestCase):
     def test_too_little_to_show(self):

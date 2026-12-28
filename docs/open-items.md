@@ -10,7 +10,7 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 - The killer is a guess. A small addon of its own, Warpath Recap Probe (branch `death-recap-probe`), notes what the game's death recap says when Joe dies to a player. If it names the killer, use that (`Record.lua`, `Foes.Assailants`).
 
 ### Your film (branch `world-tour`)
-- First in-game test is 3.10.6-test40. `FilmTest.lua` measures it and writes `WarpathGlobal.filmTest`; it never goes on main.
+- First in-game test was 3.10.6-test40; test47 has the new music, waiting on Joe's ears. `FilmTest.lua` measures it and writes `WarpathGlobal.filmTest`; it never goes on main.
 - Then: a way in from the Chronicle, our own pictures for the dungeons without one, Alliance city music, who isn't offered a film, a test on an invented life, what's new and the changelog.
 
 ### Replays, for the next release
@@ -30,16 +30,19 @@ Joe, 2026-11-24: find the cause before designing a fix.
 When they come up in normal play; none blocks a release.
 
 **3.10.6**
+- Wipes (test45): does a boss that resets, or a messy pull the group survives, leave the Wipes count alone, and does a real wipe still count? The raid overlay's pull history says "Reset" for the first.
 - The boss kill line and mug cards (test32): with Who Rolled What right under the overlay, both come up clear of it, also when a roll opens while a mug card is up.
 - Dragging Who Rolled What (test33) during a roll with a mug card up, by its header and by a player's row: does it follow the mouse, and stay where it's dropped once the card leaves?
 - Who Rolled What on Auto (test37): it opens for a roll and stays until you close it, also through a /reload. In the open world too: is that too much there?
 - /rolls in Who Rolled What (test39): in a group, link an item as the leader and roll. Does the window open at the first roll, with the full names? On a master loot night, is the winner marked when the item is handed out? If nothing shows in a dungeon or raid between bosses, `/run print(C_ChatInfo.InChatMessagingLockdown())` there: true means the client hides the rolls.
+- Upper Blackrock Spire's times (test46): after the first login with the Dungeon Journal on, Fastest says 51m and Average 57m, not 2h 16m.
 - The run clock (test27): does "PB 1h 12m" fit on the overlay's line, past an hour too? And with a boss pulled, are its name and the fight's time whole?
 - The mug counter (test28): target a friend who just raised one to you and click it. It says "Click to raise one back" and answers theirs.
-- Fewer mugs (test34, test35): an ordinary dungeon with a friend on Warpath brings no "Good run" card; a first clear does. Only the day's first battleground win offers one.
+- Fewer mugs (test34, test35): an ordinary dungeon with a friend on Warpath brings no "Good run" card; a first clear does. Only the day's first battleground win offers one. "X joins you" (test42) comes once a day per friend, also after a /reload.
 - One round of mugs a moment (test26): group up with a friend who has it too. One raises, the other's offer goes and Raise back answers it, and that's the end of it.
 - The life recorder (test24; nothing to see in game): after each character's next logout, read its save. One row a level, `db.life.me` filled in, and the Dungeon Journal's runs and Need rolls there (`odd.oldJournal`).
-- The reputation recorder (test38; nothing to see in game): after a session with a quest that gives reputation, read the save. Does `db.life.rep` hold every faction in the reputation window (also under folded headers), did the quest land in `db.life.repq`, and are there no false losses after a loading screen?
+- The reputation recorder (test38; nothing to see in game): after a session with a quest that gives reputation, read the save. Does `db.life.rep` hold every faction in the reputation window (also under folded headers), did the quest land in `db.life.repq` and its gain in `db.life.repw` (at 60; test41), and are there no false losses after a loading screen?
+- First mount and quest rewards (test44; nothing to see in game): in a save after some quests, do `db.life.repq` lines hold coin, experience and items? When a character buys its first mount, does `Life.FirstRide()` have the price (is it 5 gold or more in Forever?)
 - The Spirit Healer and the dice in replays (test23): do her four new pictures load after a /reload (restart the game if she or the dice are blank), is your die found at once, is the pace right at 2x, and does the winning sound play?
 - The battle haze on continents (test18): does it read without being loud?
 - The map's marks (test16): do the coloured edges read at normal size, is a battle's sword easy to hover beside its skulls, and does zooming split and gather battles smoothly? If the edges look wrong after a /reload, restart the game (the picture file changed).

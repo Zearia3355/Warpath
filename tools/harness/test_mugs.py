@@ -586,8 +586,32 @@ class Scan(unittest.TestCase):
         a.advance(8)
         self.assertEqual(counts(a, "bg")["fired"], 2, "the next day's first is")
 
-    def test_an_older_friends_same_roll_twice_is_let_go(self):
+    def test_joins_you_is_once_a_day_for_each_friend(self):
+        """Joe, Dec 28: "this should surely only pop once a day or something",
+        "like once a day PER person, not overall"."""
+        a = self.a
+        a.run("__H.t9 = time() time = function() return __H.t9 end ns.Mugs.RegularRuns = function() return 5 end")
+
+        def joins(name=ROW, cls="DRUID", relog=True):
+            if relog:   # a /reload or another character: this session's memory is gone
+                a.run("ns.Mugs.Reset() ns.Rebind()")
+            a.run(f"ns.Mugs.Heard({lua_str(name)})")
+            had = counts(a, "join").get("fired", 0)
+            a.run(f"ns.Mugs.Joined({{ name = {lua_str(name)}, key = ns.Mugs.Key({lua_str(name)}), class = '{cls}' }})")
+            return counts(a, "join").get("fired", 0) - had
+        self.assertEqual(joins(), 1)
+        self.assertEqual(joins(), 0, "back in the group after a /reload")
+        self.assertEqual(joins(CID, "MAGE"), 1, "each friend has their own")
+        self.assertEqual((joins(), joins(CID, "MAGE")), (0, 0))
+        a.run("ns.db.mugs.pairs = {}")   # another character of yours
+        self.assertEqual(joins(), 0)
+        a.run("__H.t9 = __H.t9 + 86400")
+        self.assertEqual((joins(), joins()), (1, 0), "the next day")
+        self.assertTrue(a.eval("ns.Mugs.Day() ~= nil"))
+
+    def test_what_older_friends_still_tell_is_let_go(self):
         self.a.run(f"ns.Mugs.OnMessage('M|n|do:twice|~42|DRUID|1432|0.5|0.5', {lua_str(ROW)}, 'PARTY')")
+        self.a.run(f"ns.Mugs.OnMessage('M|n|do:blues3||DRUID|1432|0.5|0.5', {lua_str(ROW)}, 'PARTY')")
         self.a.advance(3)
         self.assertIsNone(offer_line(self.a) or None)
         self.a.run(f"ns.Mugs.OnMessage('M|n|do:greed100||DRUID|1432|0.5|0.5', {lua_str(ROW)}, 'PARTY')")
@@ -1515,10 +1539,9 @@ class TriggerAuditFixes(unittest.TestCase):
         g.step(200)
         self.assertFalse(shown(b, "WarpathMugOffer"), "held welcome must not exceed WELCOME_DAY")
 
-    def test_inside_deeds_has_no_dead_epic_and_includes_blues3(self):
+    def test_inside_deeds_has_no_dead_epic(self):
         _, a, _ = two()
         self.assertFalse(a.eval("ns.Mugs.INSIDE_DEEDS.epic == true"))
-        self.assertTrue(a.eval("ns.Mugs.INSIDE_DEEDS.blues3 == true"))
 
     def test_typed_toast_other_name_does_not_copy_target_class(self):
         g, a, b = two()
@@ -1571,13 +1594,27 @@ class TriggerAuditFixes(unittest.TestCase):
         self.assertEqual(len(told(g, "roll99")), 1, "roll99 sent live inside instance")
         self.assertEqual(len(told(g, "twice")), 0, "the same roll twice is no news any more")
         self.assertEqual(len(told(g, "blue1")), 1, "blue1 sent live inside instance")
-        self.assertEqual(len(told(g, "blues3")), 1, "blues3 sent live inside instance")
+        self.assertEqual(len(told(g, "blues3")), 0, "three blues is only a colour")
         self.assertEqual(a.eval("#ns.db.mugs.out"), 0, "INSIDE_DEEDS bypass outbox")
         # Closing the run with the same drop tables must not double-fire any of them
         a.run("ns.Mugs.MyRun(289, { name = 'Scholomance', log = {} }, { t = __run.t, len = 1800, clear = true, wipes = 0, drops = __drops })")
         g.step(3)
         self.assertEqual(len(told(g, "roll99")), 1, "no double-fire for roll99")
-        self.assertEqual(len(told(g, "blues3")), 1, "no double-fire for blues3")
+        self.assertEqual(len(told(g, "blue1")), 1, "no double-fire for blue1")
+        self.assertEqual(len(told(g, "blues3")), 0)
+
+    def test_a_first_blue_is_one_you_needed(self):
+        g, a, b = two()
+        a.run("ns.db.mugs.firsts['do:blue1'] = nil")
+        greed = "{ q = 3, roll = 50, kind = 'greed', me = true, all = { 'Ann;WARRIOR;50;greed' } }"
+        a.run(f"ns.Mugs.OnDrop({greed}, {{ t = 1 }})")
+        a.run(f"ns.Mugs.MyRun(289, {{ name = 'Scholomance', log = {{}} }}, {{ t = 2, len = 1800, clear = true, wipes = 0, drops = {{ {greed} }} }})")
+        g.step(3)
+        self.assertEqual(len(told(g, "blue1")), 0, "Greed: nobody wanted it")
+        self.assertEqual(a.eval("ns.db.mugs.n.dry or 0"), 0, "but it isn't a dry run")
+        a.run("ns.Mugs.OnDrop({ q = 3, roll = 50, kind = 'need', me = true, all = { 'Ann;WARRIOR;50;need' } }, { t = 3 })")
+        g.step(3)
+        self.assertEqual(len(told(g, "blue1")), 1)
 
     def test_old_runs_added_later_are_no_news_but_set_the_time_to_beat(self):
         g, a, b = two()

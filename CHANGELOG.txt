@@ -14,9 +14,12 @@ Mugs
 - An ordinary dungeon run no longer offers a mug. Your first time
   through one does, and so does clearing one after a wipe. Epics won in
   a raid don't either: there are too many.
+- "X joins you" comes up once a day for each friend, however often you
+  regroup, reload or change character.
 - Fewer small ones: the day's first battleground win instead of every
   win, a friend's every fifth level (and the big ones) instead of every
-  level, and none for rolling the same number twice.
+  level, and none for rolling the same number twice or winning three
+  blues in a run. A first blue has to be one you rolled Need on.
 - The lost rolls mug takes real bad luck now: 20 in a row in a 5-man,
   more in a raid. It was 10.
 - When a friend raises back for two of your mugs in a row, both count.
@@ -49,8 +52,11 @@ Dungeons journal
 - Hover a total to see who it's made of.
 - A dungeon's average now counts the same runs as its fastest: full
   clears. It used to count short runs too, so it could beat your best.
-  With no full clear yet, no average is shown. Slowest is a full
-  clear too.
+  It shows from the second full clear on. Slowest is a full clear too.
+- Two runs the Forever Dungeon Journal had logged as one no longer count
+  as one very long run. Times already taken from it are put right.
+- Goraluk Anvilcrack isn't needed for a full clear of Upper Blackrock
+  Spire.
 - In a dungeon, hover the run clock for the time left to beat your best.
 
 Tooltips
@@ -121,6 +127,10 @@ On screen
   counts", for the other one, on any realm.
 
 Fixes
+- A wipe is only counted when your group wiped: you and nearly everyone
+  else dead, or you the only one left. A boss that reset, or that a messy
+  trash pull set off, used to count as one. Wipes already in your record
+  stay as they are.
 - The line for a boss you just killed, and a mug card, no longer open on
   top of Who Rolled What when it sits under the dungeon overlay.
 - Who Rolled What stays where you drop it. Let go near a mug card, it
@@ -137,8 +147,10 @@ Fixes
   hides mid-fight no longer counts as a PvP death.
 - Warpath's quiet record of your time at each level, kept for a later
   Chronicle, no longer starts a level over when you log out.
-- Warpath now also remembers your reputation with each faction, for
-  future features. Nothing to see yet.
+- Warpath now also remembers your reputation with each faction, what
+  your quests gave you and what your first mount cost, for future
+  features. Nothing to see yet.
+- Taking a flight no longer counts as your first ride on a mount.
 
 Your saved data: nothing is removed. That record is put right once, so
 each level is one entry again, and the old entries are kept beside it.

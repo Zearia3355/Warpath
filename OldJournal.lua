@@ -26,7 +26,7 @@ local function Run(x)
     local id, name, go, stop = N(x.map), S(x.instanceName), N(x.firstKill), N(x.lastSeen)
     if not (id and id > 0 and name and go and stop and go > 1e9 and stop >= go and stop <= time() + 60) then return nil end
     local r = { id = id, name = name, kind = "party", journal = true, guess = true, t = go, go = go, fight = go, stop = stop,
-        bosses = {}, kills = 0, deaths = N(x.deaths) or 0, gold = N(x.money) or 0, goods = N(x.itemValue) or 0, party = {}, outSecs = 0 }
+        unsure = x.unsure, bosses = {}, kills = 0, deaths = N(x.deaths) or 0, gold = N(x.money) or 0, goods = N(x.itemValue) or 0, party = {}, outSecs = 0 }
     local DL, had = ns.DungeonLore, {}
     local known = DL.Adopt(id, name)
     for _, k in ipairs(T(x.kills)) do
@@ -68,6 +68,54 @@ local function Run(x)
     end
     table.sort(r.party, function(a, b) return a.name < b.name end)
     return r
+end
+
+-- It can log two copies of a dungeon as one run (Joe's two Upper Spires of
+-- Nov 25, an hour apart, 2h 16m together). A boss the game confirmed falls
+-- once a copy, so a second time is another copy. It's cut at the longest
+-- pause between the two that you left the dungeon in, else at the longest.
+-- Returns the kill the second copy begins with.
+local function Second(kills, exits)
+    local had = {}
+    for i, k in ipairs(kills) do
+        local b = type(k) == "table" and k.ev and S(k.b)
+        if b and had[b] then
+            local at, long, left = nil, -1, false
+            for j = had[b] + 1, i do
+                local t0, t1 = N(T(kills[j - 1]).t), N(T(kills[j]).t)
+                if t0 and t1 then
+                    local out = false
+                    for _, e in ipairs(exits) do local t = N(T(e).t) if t and t >= t0 and t <= t1 then out = true end end
+                    if out and not left or out == left and t1 - t0 > long then at, long, left = j, t1 - t0, out end
+                end
+            end
+            return at
+        elseif b then had[b] = i end
+    end
+end
+-- Its deaths, coin and items are one figure for both: they go with the copy
+-- that has more kills, and the other is unsure (no "Untouched" on a guess).
+local Copies
+function Copies(x)
+    if type(x) ~= "table" or type(x.kills) ~= "table" then return { x } end
+    local kills, exits = x.kills, T(x.exits)
+    local at = Second(kills, exits)
+    local go = at and N(kills[at].t)
+    if not go then return { x } end
+    local a, b = {}, {}
+    for k, v in pairs(x) do a[k], b[k] = v, v end
+    a.kills, b.kills, a.exits, b.exits = {}, {}, {}, {}
+    for i, k in ipairs(kills) do local p = i < at and a or b p.kills[#p.kills + 1] = k end
+    a.lastSeen, b.firstKill = N(kills[at - 1].t), go
+    for _, e in ipairs(exits) do
+        local t = N(T(e).t)
+        if t and t < go then a.exits[#a.exits + 1] = e a.lastSeen = math.max(a.lastSeen or t, t) else b.exits[#b.exits + 1] = e end
+    end
+    local less = #a.kills < #b.kills and a or b
+    less.deaths, less.money, less.itemValue, less.unsure = 0, 0, 0, true
+    local out = { a }
+    for _, y in ipairs(Copies(b)) do out[#out + 1] = y end
+    return out
 end
 
 -- Its log splits a run when you cross into another wing: joined again unless
@@ -118,8 +166,11 @@ function OJ.Read()
     if not runs then return nil end
     local list, out = {}, {}
     for _, x in ipairs(runs) do
-        local ok, r = pcall(Run, x)
-        if ok and r then list[#list + 1] = r end
+        local cut, parts = pcall(Copies, x)
+        for _, y in ipairs(cut and parts or { x }) do
+            local ok, r = pcall(Run, y)
+            if ok and r then list[#list + 1] = r end
+        end
     end
     table.sort(list, function(a, b) return a.go < b.go end)
     for _, r in ipairs(list) do

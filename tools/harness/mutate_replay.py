@@ -48,7 +48,7 @@ MUTANTS = [
     ("effects off still bleeds", "ReplayDraw.lua", 'if fx and e.kind ~= "fall" then', 'if e.kind ~= "fall" then'),
     ("effects off still shakes", "ReplayDraw.lua", "    if fx and e0 then\n        local run", "    if e0 then\n        local run"),
     ("no torn border at the seam", "ReplayDraw.lua", "                Bare(s, w[3] or 0)\n", ""),
-    ("no neighbouring zones up close", "ReplayDraw.lua", "    if close > 0.01 then\n        local on", "    if false then\n        local on"),
+    ("no neighbouring zones up close", "ReplayDraw.lua", "    if close > 0.01 then\n        local hw, hh", "    if false then\n        local hw, hh"),
     ("neighbours out of view drawn too", "ReplayDraw.lua",
      "if r.x < cam.x + hw and r.x + r.w > cam.x - hw and r.y < cam.y + hh and r.y + r.h > cam.y - hh then", "if true then"),
     ("a zone fades in again over itself", "ReplayDraw.lua", "Add(m.z, close * (near[m.z] and 1 or came))", "Add(m.z, close * came)"),

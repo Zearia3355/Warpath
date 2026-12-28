@@ -1003,6 +1003,8 @@ H.rolls = {
     def test_kill_times_and_what_made_a_kill_special(self):
         self.w.run("""H.log = { pulls = {
             { t = H.T + 1000 - 700, dur = 60, name = "Jandice Barov" }, { t = H.T + 1000 - 500, dur = 125, name = "Jandice Barov" },
+            { t = H.T + 1000 - 300, dur = 30, reset = true, name = "Jandice Barov" },   -- she went back, nobody wiped
+            { t = H.T + 1000 - 200, dur = 30, reset = true, name = "Darkmaster Gandling" },
             { t = H.T + 1000 - 100, dur = 102, kill = true, name = "Jandice Barov" },
             { t = H.T + 1150, dur = 50, kill = true, name = "Rattlegore" } },
             best = { Rattlegore = 80 }, died = { 60 }}""")

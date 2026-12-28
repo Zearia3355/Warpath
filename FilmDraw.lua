@@ -517,8 +517,7 @@ function Draw.stage(s, a)
     Slam(s.sub, WW / 2, ty + 48, 24, INK, a - 1.3, out - 1.3, nil, OUT)
     if a > HOLD then Streaks(1, 0, sin(pi * dive), true) end
 end
--- What the Spirit Healer has to say, by how often she has seen you in this film: the replays' own lines
-local HEALS = { "It is not yet your time.", "You again.", "I kept your spot.", "Same time tomorrow?", "Should I just wait here?", "I named this spot after you." }
+-- The Spirit Healer's visit; her line comes with the plan
 local function Healer(e)
     local b, T = U - e.u, e.healT
     if not e.heal or b < 0.3 or b > T + 0.5 then return end
@@ -541,7 +540,7 @@ local function Healer(e)
         Glow("h3", hx, hy, 300, 0.55, 0.75, 1, 0.45 * al)
         Tex("h4", ART .. "healer", hx, hy + 3 * sin(U * 3), 252, 126, 1, 1, 1, al)
         Say("Spirit Healer", hx, hy - 66, 19, "#1eff00", al, 1, "c", nil, OUT)
-        local s = HEALS[e.nth]
+        local s = e.line
         local t = al * Ease((b - 0.4 - fly) / 0.12)
         if s and t > 0 then
             local w = Width(s, 26) * 1.06 + 44

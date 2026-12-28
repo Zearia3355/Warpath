@@ -400,6 +400,11 @@ M.LADDERS = {
     phours  = { 10, 100, 500, "%c hours on the road with %s", "for %c hours together" },
 }
 
+-- Dropped in 3.10.6: an older Warpath still tells them (not offered) and still
+-- raises mugs for them (shown with their words). Three blues: Joe, Dec 28,
+-- "a lot of blues are not fantastic": the colour says nothing about the item.
+M.GONE = { ["do:twice"] = true, ["do:blues3"] = true }
+
 -- rank: lower wins. group: the Settings switch. Order (MOMENTS.md): a
 -- resurrect, then a keg, then the run and the battleground, then class and
 -- level milestones with two-mug rungs, then firsts with one-mug rungs, then
@@ -439,7 +444,7 @@ Def("deed", 6, "mugFirsts")   -- every "do:<key>" below (the gate and the switch
 -- Out-of-combat run-relevant deeds allowed to offer inside dungeons and raids
 M.INSIDE_DEEDS = {
     roll99 = true, roll1 = true, lowwin = true, greed100 = true, need100 = true,
-    twice = true, lost10 = true, blue1 = true, blues3 = true, wipes3 = true,
+    lost10 = true, blue1 = true, wipes3 = true,
     dgclear = true, fast = true, raidclear = true,
 }
 
@@ -508,10 +513,10 @@ M.DEEDS = {
     roll1    = { t = 1, rare = false, o = "%s rolled a 1. Ouch.", w = "You rolled a 1. Ouch." },
     lowwin   = { t = 1, rare = false, o = "%s won Need with a %3. How?", w = "Won Need with a %3. How?" },
     greed100 = { t = 1, rare = false, o = "%s wasted a 100 on Greed", w = "You wasted a 100 on Greed" },
-    twice    = { t = 1, rare = true, o = "Same roll twice, %s!", w = "Same number twice in a row" },   -- heard from 3.10.5 and older; not told or offered since
+    twice    = { t = 1, rare = true, o = "Same roll twice, %s!", w = "Same number twice in a row" },   -- M.GONE
     lost10   = { t = 1, rare = false, o = "%s lost %3 rolls in a row", w = "%3 lost rolls. The dice hate you.", d3 = "10" },   -- d3: up to 3.10.5 it was always 10, and said no number
     dry      = { t = 1, rare = false, o = "10 runs, no blue for %s", w = "10 dungeons and not one blue" },
-    blues3   = { t = 1, rare = false, o = "Three blues for %s. Share?", w = "Three blues in one run. Share?" },
+    blues3   = { t = 1, rare = false, o = "Three blues for %s. Share?", w = "Three blues in one run. Share?" },   -- M.GONE
     air      = { t = 2, rare = true, o = "%s: %2 on flight paths", w = "%2 on flight paths" },
     town     = { t = 2, rare = true, o = "%s: a whole day in town", w = "A whole day standing around in town" },
     afk      = { t = 1, rare = false, o = "2 hours AFK today, %s", w = "2 hours AFK today" },
@@ -1692,7 +1697,7 @@ function M.OnMessage(text, sender, channel, replayed)
         end
         if kind == "lvl" then
             M.Level(who, tonumber(detail), true)
-        elseif kind == "do:twice" then return
+        elseif M.GONE[kind] then return
         elseif kind == "first" or kind:match("^rung:%w+$") or kind:match("^do:%w+$") then
             M.Moment(kind, who, detail)
         end
@@ -1937,7 +1942,7 @@ local function Scan()
                 if Companion(n) then team[#team + 1] = { name = n, class = matchLast.teamC and matchLast.teamC[n] } end
             end
             local f = ns.Battle and ns.Battle.BY and ns.Battle.BY[matchLast.bg]
-            local all, today = Everyone(team), date("%Y-%m-%d")
+            local all, today = Everyone(team), M.Day()
             if #all > 0 and store.n.bgDay ~= today then   -- the day's first win with a friend, not each one
                 store.n.bgDay = today
                 for _, who in ipairs(all) do M.Moment("bg", who, Detail(f and f.name or "the battleground")) end
@@ -2066,28 +2071,50 @@ local function Together(dt)
     end
 end
 
+-- The day you play: it turns at 6 in the morning, not in the middle of a night.
+function M.Day() return date("%Y-%m-%d", time() - 6 * 3600) end
+
+-- "X joins you" once a day per person, on any of your characters (Joe, Dec 28:
+-- "this should surely only pop once a day or something"). metToday starts over
+-- at a /reload, a login and a swap to another character; this doesn't.
+local function GreetedToday()
+    local g = ns.gdb
+    if type(g) ~= "table" then return {} end
+    local met, day = g.mugMet, M.Day()
+    if type(met) ~= "table" or met.day ~= day or type(met.who) ~= "table" then
+        met = { day = day, who = {} }
+        g.mugMet = met
+    end
+    return met.who
+end
+
 function M.Joined(p, mate)
     if not M.HasWarpath(p.name) then return end
     local now = time()
     local last = lastSeen[p.key]   -- from before this session (Life moves mate.l on as you play)
     local first = mate and mate.f ~= 0 and mate.f or nil
     local pr = M.Pair(p.name, p.class, true)
+    local greeted, k = GreetedToday(), Key(ResolveName(p.name) or p.name)
+    local function Greet(kind, detail)
+        greeted[k] = true
+        M.Moment(kind, p, detail)
+    end
     -- a year (or a month) since you met, once each
     if first and pr then
         local days = (now - first) / 86400
         if days >= 365 and not pr.y then
             pr.y = now
-            M.Moment("anniv", p, Detail("One year", "a year"))
+            Greet("anniv", Detail("One year", "a year"))
         elseif days >= 30 and days < 60 and not pr.mo then
             pr.mo = now
-            M.Moment("anniv", p, Detail("A month", "a month"))
+            Greet("anniv", Detail("A month", "a month"))
         end
     end
     if last and now - last >= M.REUNION then
         local weeks = math.floor((now - last) / (7 * 86400))
-        M.Moment("reunion", p, Detail(weeks >= 2 and (weeks .. " weeks") or "two weeks"))
-    elseif Ally(p.name) or (ns.Life and ns.Life.Mate and (M.RegularRuns(p.name) >= 2)) then
-        M.Moment("join", p)
+        Greet("reunion", Detail(weeks >= 2 and (weeks .. " weeks") or "two weeks"))
+    elseif not greeted[k] and (Ally(p.name) or (ns.Life and ns.Life.Mate and (M.RegularRuns(p.name) >= 2))) then
+        Greet("join")
     end
 end
 
@@ -2638,7 +2665,7 @@ end
 M.LOST_ODDS = 0.8 ^ 20 * 1.0001
 M.CONTESTED = 2   -- Need rolls on a drop (yours included) for it to be contested
 local seenDrops = setmetatable({}, { __mode = "k" })
-local runBlues = {}   -- run.t -> { n = count, b3 = fired blues3 }
+local runBlues = {}   -- run.t -> blues won so far
 
 local function EvalDrop(drop)
     if type(drop) ~= "table" or seenDrops[drop] then return false end
@@ -2676,15 +2703,9 @@ end
 function M.OnDrop(drop, run)
     if not (store and type(drop) == "table") then return end
     if EvalDrop(drop) then
-        Once("blue1")
+        if drop.kind == "need" then Once("blue1") end   -- one you wanted, not a Greed
         local rt = type(run) == "table" and run.t or 0
-        local st = runBlues[rt] or { n = 0, b3 = false }
-        st.n = st.n + 1
-        if st.n >= 3 and not st.b3 then
-            st.b3 = true
-            Did("blues3")
-        end
-        runBlues[rt] = st
+        runBlues[rt] = (runBlues[rt] or 0) + 1
     end
 end
 
@@ -2718,7 +2739,7 @@ function M.MyRun(id, d, e)
     if e.clear then clr[id] = clr[id] + 1 end
     -- rolls, in the order they came (drops already evaluated live are skipped)
     local rt = e.t or 0
-    local st = runBlues[rt]
+    local live = runBlues[rt] or 0
     runBlues[rt] = nil
     local blues = 0
     for _, drop in ipairs(type(e.drops) == "table" and e.drops or {}) do
@@ -2726,12 +2747,10 @@ function M.MyRun(id, d, e)
             if type(drop) == "table" and drop.me and (drop.q or 0) >= 3 then blues = blues + 1 end
         elseif EvalDrop(drop) then
             blues = blues + 1
+            if drop.kind == "need" then Once("blue1") end
         end
     end
-    if st and st.n > blues then blues = st.n end
-    if blues > 0 then Once("blue1") end
-    if blues >= 3 and not (st and st.b3) then Did("blues3") end
-    if blues == 0 then
+    if math.max(blues, live) == 0 then
         if Count("dry") == 10 then Did("dry") end
     else
         store.n.dry = 0

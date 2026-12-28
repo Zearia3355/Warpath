@@ -272,9 +272,13 @@ function W.Lay(db, who, class, want, thins)
     -- The Spirit Healer: the first time you die in a scene, and after that only when the deaths pile up, for the
     -- last of three or more in one land inside three quarters of an hour. Three visits a film, each quicker. A
     -- bad day is all hers, and doesn't count.
+    -- She stays until her line has been up long enough to read (Joe, 2026-12-28).
+    local HEALS = ns.ReplayHud.HEALS
     local heals, visits = 0, 0
     local function Heal(e, len, first)
         heals = heals + 1
+        e.line = HEALS[heals]
+        if e.line then len = max(len, 2.55 + 0.05 * #e.line) end
         e.heal, e.nth, e.healT = true, heals, len
         local x, y, best = nil, nil, nil
         local foe = UnitFactionGroup("player") == "Alliance" and "H" or "A"
