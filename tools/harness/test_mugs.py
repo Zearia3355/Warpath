@@ -779,6 +779,23 @@ class MoreMoments(unittest.TestCase):
         self.assertEqual(a.eval("ns.db.mugs.n.lost"), 3)
         self.assertEqual(a.eval("ns.db.mugs.n.dry"), 0, "the lone blue ended the dry spell")
 
+    def test_only_a_run_worth_one_offers_a_mug(self):
+        """Joe, Dec 28, on "Good run: no deaths": "this is gonna happen too often"."""
+        def run(dg, name, runs, **e):
+            g, a, b = two()
+            a.advance(6)
+            e = ", ".join(f"{k} = {v}" for k, v in {"deaths": 0, "wipes": 0, "clear": "true", **e}.items())
+            a.run(f"""ns.gdb.dgChars = {{ [ns.myFull or ns.myName] = {{ mates = {{}}, dg = {{ [{dg}] = {{ name = "{name}", runs = {runs}, log = {{ {{
+                t = time(), {e}, bosses = {{ "Boss" }}, party = {{ {{ name = "Rowena", class = "DRUID" }} }},
+                drops = {{ {{ item = "[Robe]", q = 4, winner = "Rowena", wclass = "DRUID", wkind = "need" }} }} }} }} }} }} }} }}""")
+            a.advance(8)
+            return counts(a, "run").get("fired", 0), counts(a, "loot").get("fired", 0)
+        self.assertEqual(run(289, "Scholomance", 5), (0, 1), "another clean run is a run; an epic there is news")
+        self.assertEqual(run(289, "Scholomance", 1), (1, 1), "your first time through")
+        self.assertEqual(run(289, "Scholomance", 1, clear="nil"), (0, 1), "not through it")
+        self.assertEqual(run(289, "Scholomance", 5, wipes=1), (1, 1), "a dungeon you came back from a wipe in")
+        self.assertEqual(run(2981, "Hyjal Summit", 5, wipes=2), (0, 0), "a raid night has wipes and epics")
+
     def test_lost_rolls_go_by_how_unlikely_the_streak_is(self):
         """Joe, Dec 28: "10 rolls lost in a roll might be a little.. low of a bar"."""
         g, a, b = two()

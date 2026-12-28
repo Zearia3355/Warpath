@@ -29,6 +29,7 @@ When they come up in normal play; none blocks a release.
 - The boss kill line and mug cards (test32): with Who Rolled What right under the overlay, both come up clear of it, also when a roll opens while a mug card is up.
 - The run clock (test27): does "PB 1h 12m" fit on the overlay's line, past an hour too? And with a boss pulled, are its name and the fight's time whole?
 - The mug counter (test28): target a friend who just raised one to you and click it. It says "Click to raise one back" and answers theirs.
+- Runs and mugs (test34): an ordinary dungeon with a friend on Warpath brings no "Good run" card; a first clear does.
 - One round of mugs a moment (test26): group up with a friend who has it too. One raises, the other's offer goes and Raise back answers it, and that's the end of it.
 - The life recorder (test24; nothing to see in game): after each character's next logout, read its save. One row a level, `db.life.me` filled in, and the Dungeon Journal's runs and Need rolls there (`odd.oldJournal`).
 - The Spirit Healer and the dice in replays (test23): do her four new pictures load after a /reload (restart the game if she or the dice are blank), is your die found at once, is the pace right at 2x, and does the winning sound play?

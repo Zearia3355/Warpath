@@ -302,3 +302,5 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | The boss kill and grudge lines give way to every box, the boxes never move for them: first free place under the overlay, else over it, else beside it. Mug cards give way to Who Rolled What too, even from a place you gave them (kept, and used again once it is free) | Claude's call |
 | 2026-12-28 | 10 lost rolls is too low a bar for a mug | Joe |
 | 2026-12-28 | The new bar goes by odds, 20 in a row in a 5-man and the same luck at other sizes (about once in 440 rolls, was 46): a fixed 20 would still come every 83 rolls in a 10-man | Claude's call |
+| 2026-12-28 | "Good run: no deaths" comes up too often | Joe |
+| 2026-12-28 | A run offers a mug on your first time through or a dungeon cleared after a wipe, and raid epics offer none. Replayed on Joe's saved runs: 64 of 64 runs offered one, now 16; one raid night had 22 epics | Claude's call |

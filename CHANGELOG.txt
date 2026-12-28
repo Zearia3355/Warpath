@@ -11,6 +11,9 @@ Mugs
   both get a Cheers. It used to go around twice.
 - Click the mug counter, or /toast, at someone whose mug you haven't
   answered yet and it raises back. It no longer starts a new round.
+- An ordinary dungeon run no longer offers a mug. Your first time
+  through one does, and so does clearing one after a wipe. Epics won in
+  a raid don't either: there are too many.
 - The lost rolls mug takes real bad luck now: 20 in a row in a 5-man,
   more in a raid. It was 10.
 - When a friend raises back for two of your mugs in a row, both count.

@@ -1836,14 +1836,18 @@ local function NewRun(id, d, e, t)
         all = Everyone(more)
     end
     local name = d.name or "the dungeon"
-    if #all > 0 then
-        local note = d.runs == 1 and ("first time through " .. name)
-            or (e.deaths == 0 and #(e.bosses or {}) > 0) and "no deaths"
-            or ((e.wipes or 0) > 0 and e.clear) and "came back from a wipe" or nil
+    -- Only a run worth one (Joe, Dec 28, on "no deaths": "this is gonna happen
+    -- too often"; 37 of his 64 runs had none, and every run offered a mug).
+    -- A raid night always has wipes: do:wipes3 is its moment.
+    local raid = M.RAIDS[id]
+    local note = e.clear and (d.runs == 1 and ("first time through " .. name)
+        or not raid and (e.wipes or 0) > 0 and "came back from a wipe") or nil
+    if note then
         for _, who in ipairs(all) do M.Moment("run", who, Detail(name, note)) end
     end
-    -- an equippable epic won on Need by a companion (skip Greed / crafting mats)
-    for _, drop in ipairs(type(e.drops) == "table" and e.drops or {}) do
+    -- an equippable epic won on Need by a companion (skip Greed / crafting mats);
+    -- not in a raid, where every boss drops them (22 in one of Joe's nights)
+    for _, drop in ipairs(not raid and type(e.drops) == "table" and e.drops or {}) do
         if (drop.q or 0) >= 4 and Str(drop.winner) and not IsMe(drop.winner)
             and (drop.wkind == nil or drop.wkind == "need") and IsEquippable(drop.item) then
             local rName, rCls = ResolveName(drop.winner)
