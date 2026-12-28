@@ -246,7 +246,7 @@ local function DungeonTimerTip(self)
         GameTooltip:AddDoubleLine("Door to now", Clock(live.doorElapsed), 0.82, 0.78, 0.70, 0.63, 0.63, 0.63)
     end
     -- the best and the average are of the same runs: full clears of the kind
-    -- this one is. Only a dungeon with none yet shows the average of any run.
+    -- this one is. None yet: no average (a short visit made one of 5:06, Joe).
     if live.best and live.best > 0 then
         GameTooltip:AddDoubleLine("Personal best", Clock(live.best), 0.82, 0.78, 0.70, 1, 0.82, 0)
         if live.cleared then
@@ -266,15 +266,15 @@ local function DungeonTimerTip(self)
     elseif live.bestOld then
         GameTooltip:AddDoubleLine("Personal best", "about " .. Clock(live.bestOld), 0.82, 0.78, 0.70, 1, 0.82, 0)
     elseif live.aim or not live.kinds then
-        GameTooltip:AddDoubleLine("Personal best", "No full clear yet", 0.82, 0.78, 0.70, 0.63, 0.63, 0.63)
+        -- (where the run to one boss is what's timed, it's that run you haven't done)
+        local what = live.aim and live.aim:find(" run$") and live.aim or "full clear"
+        GameTooltip:AddDoubleLine("Personal best", "No " .. what .. " yet", 0.82, 0.78, 0.70, 0.63, 0.63, 0.63)
     elseif #(live.bosses or {}) == 0 then
         -- run by wing: which one shows at the first boss
         GameTooltip:AddDoubleLine("Personal best", "Shown after the first boss", 0.82, 0.78, 0.70, 0.63, 0.63, 0.63)
     end
     if live.avgFull then
         GameTooltip:AddDoubleLine("Average, " .. live.aim, Clock(live.avgFull), 0.82, 0.78, 0.70, 0.82, 0.78, 0.70)
-    elseif live.avgRun and live.avgRun > 0 then
-        GameTooltip:AddDoubleLine("Average, any run", Clock(live.avgRun), 0.82, 0.78, 0.70, 0.82, 0.78, 0.70)
     end
     if live.go and (live.elapsed or 0) >= 60 and (live.kills or 0) > 0 then
         local mpm = (live.kills * 60) / live.elapsed
@@ -1254,12 +1254,10 @@ local function UpdateDungeon()
             f:SetBackdropBorderColor(unpack(GOLD_EDGE))
             if live.best and live.best > 0 then
                 clockStr = clockStr .. ("  |cffa1a1a1PB %s|r"):format(Clock(live.best))   -- its colour says ahead or behind
-            elseif live.avgRun and live.avgRun > 0 then
-                clockStr = clockStr .. ("  |cffa1a1a1Avg %s|r"):format(Clock(live.avgRun))
             elseif ns.DungeonLore and ns.DungeonLore.FeatProgress then
                 for _, ft in ipairs(ns.DungeonLore.FeatProgress(live.id, live.name, live)) do
                     if ft.state == "timed" and ft.left and ft.left > 0 then
-                        clockStr = clockStr .. ("  |cffffc738%s|r"):format(ft.text)
+                        clockStr = clockStr .. ("  |cffffc738%s %s|r"):format(ft.name, ft.text)   -- named, or it's just another clock
                         break
                     end
                 end

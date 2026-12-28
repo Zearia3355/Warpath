@@ -1988,12 +1988,6 @@ function Deeds.Live()
     local d = R and R.dg and R.dg[run.id] or nil
     local DL = ns.DungeonLore
     local lore = DL and DL.Adopt and DL.Adopt(run.id, run.name) or (DL and DL.BY and DL.BY[run.id]) or nil
-    local avgRun = nil
-    if d and d.clk and (d.clk.n or 0) > 0 and (d.clk.secs or 0) > 0 then
-        avgRun = math.floor(d.clk.secs / d.clk.n + 0.5)
-    elseif d and (d.runs or 0) > 0 and (d.secs or 0) > 0 then
-        avgRun = math.floor(d.secs / d.runs + 0.5)
-    end
     local aim = DL and DL.Aim and DL.Aim(run.id, run.name, run.bosses)
     -- the full clear it's on its way to: its fastest, the average of the same
     -- kind, and how long this one took once it is one
@@ -2020,7 +2014,6 @@ function Deeds.Live()
         fullN = full and full.n or 0,
         cleared = cleared,
         kinds = d and d.fast and next(d.fast) ~= nil or false,
-        avgRun = avgRun,                                   -- every timed run, full clear or not
         bfast = d and d.bfast or {},
         careerBosses = d and d.bosses or {},
         careerWipes = d and d.bwipes or {},

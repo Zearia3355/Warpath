@@ -49,7 +49,8 @@ Dungeons journal
 - Hover a total to see who it's made of.
 - A dungeon's average now counts the same runs as its fastest: full
   clears. It used to count short runs too, so it could beat your best.
-  With no full clear yet it's the average of any run, and says so.
+  With no full clear yet, no average is shown. Slowest is a full
+  clear too.
 - In a dungeon, hover the run clock for the time left to beat your best.
 
 Tooltips

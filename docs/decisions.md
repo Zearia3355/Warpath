@@ -297,7 +297,7 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | A moment two people share is one round of mugs: no raising back twice for the same thing, and every kind of moment checked for it | Joe |
 | 2026-12-28 | How: the first mug replaces the other's offer, two at once are a Cheers each, a bigger moment keeps its own offer, favours aren't shared; windows of 2 and 10 min | Claude's call |
 | 2026-12-28 | The best and the average cover the same runs ("PB and average dont make sense, no?") | Joe |
-| 2026-12-28 | How: full clears only, by kind, kept as new totals; "Any run" where there's no full clear. "1h 11m ahead" became the time left to beat your best, and the overlay's line shows only the best, its colour saying ahead or behind | Claude's call |
+| 2026-12-28 | How: full clears only, by kind, kept as new totals. "1h 11m ahead" became the time left to beat your best, and the overlay's line shows only the best, its colour saying ahead or behind | Claude's call |
 | 2026-12-28 | No sending a new mug while theirs waits for its Cheers: the counter and /toast raise back instead | Joe |
 | 2026-12-28 | The boss kill and grudge lines give way to every box, the boxes never move for them: first free place under the overlay, else over it, else beside it. Mug cards give way to Who Rolled What too, even from a place you gave them (kept, and used again once it is free) | Claude's call |
 | 2026-12-28 | 10 lost rolls is too low a bar for a mug | Joe |
@@ -306,3 +306,4 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | "Good run: no deaths" comes up too often | Joe |
 | 2026-12-28 | A run offers a mug on your first time through or a dungeon cleared after a wipe, and raid epics offer none. Replayed on Joe's saved runs: 64 of 64 runs offered one, now 16; one raid night had 22 epics | Claude's call |
 | 2026-12-28 | Less often too: a battleground win only for the day's first, a plain level only every fifth, no "same roll twice" (also not from friends on older versions). "X joins you" and the 100 on Greed stay | Claude's call |
+| 2026-12-28 | No full clear, no average, on the overlay, its tooltip or the journal ("avg makes no sense": one 5:06 visit was Blackrock Depths' average) | Joe |

@@ -330,13 +330,47 @@ class Deeds(unittest.TestCase):
         self.assertEqual(tip["This full clear"], "1h 14m")
         self.assertNotIn("Past your best by", tip)
 
-    def test_the_average_of_any_run_says_so(self):
-        self.clear(2000, skip=("Vectus",))
+    def test_no_average_until_a_full_clear(self):
+        # Joe, 2026-12-28 ("avg makes no sense"): one visit of 5:06 was
+        # Blackrock Depths' average
+        self.clear(306, skip=("Vectus",))
+        self.w.run("local d = ns.Deeds.Rec().dg d[230] = { name = 'Blackrock Depths', runs = 1, secs = 606, kills = 6, deaths = 0, "
+                   "bosses = { ['Lord Roccor'] = 1 }, clk = { n = 1, secs = 306 }, full = {} }")
+        rows = {d.id: d for d in self.w.eval("ns.ChronDungeons.Gather()").rows.values()}
+        for id in (289, 230):
+            self.w.run(f"""H_figs = {{}} Book_tip = ns.Book.Tip.Fig
+                ns.Book.Tip.Fig = function(l, v) H_figs[#H_figs + 1] = l end
+                pcall(ns.ChronDungeons.AvgTip, ns.ChronDungeons.Gather().dg[{id}]) ns.Book.Tip.Fig = Book_tip""")
+            self.assertTrue(rows[id].entered)
+            self.assertEqual(len(self.w.eval("H_figs")), 0, id)
         self.enter()
         self.ev("PLAYER_REGEN_DISABLED")
+        self.w.advance(60)
         tip, line = self.tip()
-        self.assertEqual((tip["Personal best"], tip["Average, any run"]), ("No full clear yet", "33:20"))
-        self.assertIn("Avg 33:20", line)
+        self.assertEqual(tip["Personal best"], "No full clear yet")
+        self.assertEqual([k for k in tip if "verage" in k], [])
+        self.assertRegex(line, r"^1:0\d$")
+        # Blackrock Depths is timed to the Emperor: that's the run not done yet
+        self.w.run("GetInstanceInfo = function() return 'Blackrock Depths', 'party', 1, 'Normal', 5, 0, false, 230 end")
+        self.ev("ZONE_CHANGED_NEW_AREA")
+        self.ev("PLAYER_REGEN_DISABLED")
+        tip, line = self.tip()
+        self.assertEqual(tip["Personal best"], "No Emperor run yet")
+        self.assertNotIn("5:06", line + " ".join(tip.values()))
+
+    def test_the_pages_times_are_all_of_full_clears(self):
+        def figs():
+            self.w.run("""local DG = ns.ChronDungeons
+                H_figs = {} local was = DG.Hero
+                DG.Hero = function(_, _, figs) for _, e in ipairs(figs or {}) do H_figs[e[1]] = e[2] or "none" end end
+                ns.Chronicle.Open(false, "dungeons") DG.Open(289) DG.Hero = was""")
+            return [self.w.eval("H_figs")[k] for k in ("Fastest", "Average", "Slowest")]
+        self.clear(306, skip=("Vectus",))
+        self.assertEqual(figs(), ["none"] * 3)
+        self.clear(3600)
+        self.clear(4800)
+        self.clear(6000, skip=("Vectus",))
+        self.assertEqual(figs(), ["1h 00m", "1h 10m", "1h 20m"])
 
     def test_the_clock_line_is_never_cut_short(self):
         self.clear(4300)

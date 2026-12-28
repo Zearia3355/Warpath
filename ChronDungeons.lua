@@ -672,13 +672,12 @@ local function FastTip(o)
     end
     if #keys == 0 and o.best then T.Fig("Fastest", (o.bestOld and "about " or "") .. Dur(o.best)) end
 end
--- The average of the same runs; with no full clear, of any run, and it says so.
+-- The average of the same runs; with no full clear there is none: a short
+-- visit would make it nonsense (Joe, 2026-12-28).
 local function AvgTip(o)
     local T, n, only = Book.Tip, 0, nil
     for k in pairs(o.full or {}) do n, only = n + 1, k end
-    if n > 0 then T.Fig("Average, " .. (n == 1 and ns.DungeonLore.FullName(o.id, only) or "full clears"), Dur(o.fsecs / o.fn))
-    elseif (o.cn or 0) > 0 then T.Fig("Average, any run", Dur(o.csecs / o.cn))
-    elseif o.runs > 0 and o.secs > 0 then T.Fig("Average, any run", "about " .. Dur(o.secs / o.runs)) end
+    if n > 0 then T.Fig("Average, " .. (n == 1 and ns.DungeonLore.FullName(o.id, only) or "full clears"), Dur(o.fsecs / o.fn)) end
 end
 DG.AvgTip = AvgTip
 DG.FastTip = FastTip
@@ -841,7 +840,7 @@ local WHO = {   -- the figure to sort by and how it reads; sum: it adds up, so a
     runs = { sum = true, main = true }, bosses = { sum = true }, deaths = { sum = true }, kills = { sum = true },
     wipes = { sum = true, lacks = "Wipes" }, gold = { sum = true, fmt = Gold, lacks = "Gold" }, secs = { sum = true, fmt = function(v) return Dur(v) end },
     avg = { fmt = function(v) return Dur(v) end, of = function(e) if (e.cn or 0) > 0 then return e.csecs / e.cn end return (e.runs or 0) > 0 and e.secs > 0 and e.secs / e.runs or nil end },
-    full = { fmt = function(v, e) return Dur(v) .. (e and " over " .. e.fn or "") end, of = function(e) return (e.fn or 0) > 0 and e.fsecs / e.fn or nil end },
+    full = { lacks = "Averages", fmt = function(v, e) return Dur(v) .. (e and " over " .. e.fn or "") end, of = function(e) return (e.fn or 0) > 0 and e.fsecs / e.fn or nil end },
     best = { up = true, fmt = function(v) return Dur(v) end },
     rolls = { of = function(e) return (e.rolls or 0) > 0 and e.won / e.rolls or nil end,
         fmt = function(v, e) return math.floor(v * 100 + 0.5) .. "% of " .. e.rolls end },
@@ -853,7 +852,7 @@ function DG.WhoTip(title, by, key)
         for _, e in ipairs(by) do
             local v
             if F.of then v = F.of(e) else v = e[key] end
-            if v then list[#list + 1] = { e = e, v = v } sum = sum + v elseif F.lacks then lack = lack + 1 end
+            if v then list[#list + 1] = { e = e, v = v } sum = sum + v elseif F.lacks and (key ~= "full" or e.best) then lack = lack + 1 end
         end
         table.sort(list, function(a, b)
             if a.v ~= b.v then if F.up then return a.v < b.v end return a.v > b.v end

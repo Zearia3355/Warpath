@@ -903,18 +903,16 @@ function DungeonFigs(o, v, rs, slow)
         end,
         avg = function()
             local n = o.fn or 0
-            T.Title(n > 0 and "Average full clear" or "Average, any run")
-            T.Note(n > 0 and "The same runs as Fastest: full clears only." or "Full clear or not.")
+            T.Title("Average")
+            T.Note("The same runs as Fastest: full clears only.")
             T.Rule()
-            if n > 0 then T.Fig("Full clears timed", n) end
-            if (o.cn or 0) > 0 then
-                if n > 0 then T.Fig("Any run, on average", U.Dur(o.csecs / o.cn)) end
-                T.Fig("Runs timed", o.cn) T.Note("From the first fight to the last boss.")
-            elseif n == 0 then T.Note("About: your time inside over your runs.") end
+            if n > 0 then T.Fig("Full clears timed", n) T.Note("From the first fight to the last boss.")
+            else T.Note("None yet.") end
             return true
         end,
         slow = function()
             T.Title("Slowest")
+            T.Note("Full clears only.")
             T.Rule()
             One(slow and Of(slow))
             return true
@@ -953,18 +951,15 @@ function DG.DungeonPage(lp, rp, rec, o)
         local rs = RollStats(v.drops)
         local timed, mark = Timed(o.log)
         local slow, avg
-        for _, run in ipairs(timed) do if not slow or run.len > slow then slow = run.len end end
-        local full = (o.fn or 0) > 0   -- the same runs as Fastest, or the two can't be compared
-        if full then avg = U.Dur(o.fsecs / o.fn)
-        elseif (o.cn or 0) > 0 then avg = U.Dur(o.csecs / o.cn)
-        elseif o.runs > 0 and o.secs > 0 then avg = "~" .. U.Dur(o.secs / o.runs) end
+        for _, run in ipairs(timed) do if Full(o, run) and (not slow or run.len > slow) then slow = run.len end end
+        if (o.fn or 0) > 0 then avg = U.Dur(o.fsecs / o.fn) end   -- the same runs as Fastest, or none
         -- wipes nobody counted (every run from the Dungeon Journal) aren't none
         local counted = o.wipes > 0 or #o.log == 0 and not o.guess
         for _, run in ipairs(o.log) do if run.wipes then counted = true end end
         local figs = DungeonFigs(o, v, rs, slow)
         local function W(label, key) return #(o.by or {}) > 1 and DG.WhoTip(label, o.by, key) or figs[key] end
         DG.Hero(lp, o, { { "Runs", o.runs, tip = W("Runs", "runs") }, { "Fastest", o.best and ((o.bestOld and "~" or "") .. U.Dur(o.best)), tip = W("Fastest", "best") },
-            { full and "Average" or "Any run", avg, tip = full and W("Average full clear", "full") or W("Average, any run", "avg") }, { "Slowest", slow and (mark .. U.Dur(slow)), tip = figs.slow },
+            { "Average", avg, tip = W("Average", "full") }, { "Slowest", slow and (mark .. U.Dur(slow)), tip = figs.slow },
             { "Flawless", #o.log > 0 and v.flawless, tip = figs.flawless }, { "Wipes", counted and U.Guess(o) .. o.wipes, tip = counted and W("Wipes", "wipes") }, { "Deaths", U.Guess(o) .. (o.deaths or 0), tip = W("Deaths", "deaths") },
             { "Rolls won", rs.n > 0 and Pct(rs.won, rs.n) or o.rolls.n > 0 and Pct(o.rolls.won, o.rolls.n), tip = figs.rolls } }, Tip)
     else
