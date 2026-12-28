@@ -273,6 +273,7 @@ class Packing(unittest.TestCase):
         self.assertEqual(n, 2)
         self.assertEqual(self.w.eval('ns.Log.Events("bobsmith@abc", 1795400000, 1, 1)'), rec)
         self.assertIn("bobsmith=1/0/0", tally(self.w))  # the known one only
+        self.assertEqual(self.w.eval("ns.Log.Tally().first"), 1795400010)  # nor does the unknown one date the log
         # and it survives a save and a reload, byte for byte
         path, _, _ = save_global(self.w, "unknown")
         w2 = boot(saved_global=path, now=self.w.H.now + 60)
@@ -588,6 +589,12 @@ class Limits(unittest.TestCase):
         w.run("ns.cfg.share = false")
         mint(w, n=2)
         self.assertEqual(file(w, "Bob Smith", "abc", w.H.now, pack_events(w, kills(w, 1, w.H.now), w.H.now)), (None, "off"))
+        # sharing with allies is on by default and still numbers them; with both off nothing is
+        number = "({ns.Log.Me()})[4]"
+        used = w.eval(number)
+        w.run("ns.cfg.allyShare = false")
+        mint(w, n=2)
+        self.assertEqual(w.eval(number), used, "a number was used up")
         w.run("ns.cfg.share = true")
         self.assertNotIn("tester=", tally(w))
 

@@ -52,13 +52,13 @@ M = [
     ("busy", "Exchange.lua", "    return serving and serving.key ~= k and GetTime() - serving.at < Ex.SERVE_MAX", "    return false", "Relay.test_a_busy_relayer_refuses_and_the_asker_moves_on"),
     ("next on refusal", "Exchange.lua", "if r.state == \"asked\" then stats.refused = stats.refused + 1 Choose(r) end", "if r.state == \"asked\" then stats.refused = stats.refused + 1 end", "Relay.test_a_busy_relayer_refuses_and_the_asker_moves_on"),
     ("lost pushed", "Exchange.lua", "        if s < h.session and s > h.cs then", "        if false then", "LostSessions.test_a_crashed_session_comes_back_from_a_guildmate"),
-    ("adopted closes", "Log.lua", "        end\n        CloseOwn(cur)", "        end", "LostSessions.test_a_crashed_session_comes_back_from_a_guildmate"),
+    ("adopted closes", "Log.lua", "        CloseOwn(cur)\n        pcall(Log.NoteRoster)", "        pcall(Log.NoteRoster)", "LostSessions.test_a_crashed_session_comes_back_from_a_guildmate"),
     ("own events asked", "Exchange.lua", "    if #Ranges() == 0 then return end\n    if asked[k]", "    do return end\n    if asked[k]", "LostSessions.test_own_events_are_asked_of_their_maker"),
     ("circle dropped", "Exchange.lua", "    if tag ~= MyTag() then stats.circle = stats.circle + 1 return end\n    stats.got = stats.got + 1\n    local k = NameKey(sender)\n    if kind", "    stats.got = stats.got + 1\n    local k = NameKey(sender)\n    if kind", "Circles.test_another_circles_message_is_dropped_and_counted"),
-    ("nothing sent inside", ["Share.lua", "Exchange.lua"], ["    if S.inInstance or Wire.held then return end",
-        "local function Active() return Log.Active() and not S.inInstance end"], ["    if Wire.held then return end",
+    ("nothing sent inside", ["Share.lua", "Exchange.lua"], ["Next(S.inInstance)",
+        "local function Active() return Log.Active() and not S.inInstance end"], ["Next(false)",
         "local function Active() return Log.Active() end"], "Instances.test_nothing_is_sent_inside_and_the_exit_hello_fires_once"),
-    ("exit hello", "Events.lua", "if was == true and ns.Exchange then ns.Exchange.OnLeaveInstance() end", "", "Instances.test_nothing_is_sent_inside_and_the_exit_hello_fires_once"),
+    ("exit hello", "Events.lua", "if was == true and ns.Exchange and not open then ns.Exchange.OnLeaveInstance() end", "", "Instances.test_leaving_without_a_battleground_match_says_hello_at_once"),
     ("exit hello once", "Exchange.lua", "if not Log.Active() or GetTime() - lastExit < Ex.EXIT_GAP then return end", "if not Log.Active() then return end", "Instances.test_nothing_is_sent_inside_and_the_exit_hello_fires_once"),
     ("old clients get whispers only", "Exchange.lua", 'Wire().Send(msg, to and "WHISPER" or "GUILD", to,', 'Wire().Send(msg, "GUILD", nil,', "OldGuildmates.test_a_3_8_5_guildmate_gets_nothing_it_cant_read_and_still_pins"),
     ("old FoldBefore", "Log.lua", None, None, "Folding.test_folding_on_different_days_gives_identical_folds_past_the_top_50"),
@@ -101,3 +101,4 @@ for name, f, old, new, test in M:
     bad += 0 if failed else 1
     shutil.rmtree(d, ignore_errors=True)
 print("all mutations caught" if not bad else f"{bad} not caught")
+sys.exit(1 if bad else 0)

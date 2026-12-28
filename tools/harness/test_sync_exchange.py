@@ -650,14 +650,31 @@ class Instances(unittest.TestCase):
         g.step(5)
         a.fire("PLAYER_ENTERING_WORLD", False, False)
         g.step(5)
+        def hellos():
+            return len([r for r in g.sent(since, sender="Ann Lee", kinds="H", channel="GUILD") if not r[3].split(b"|")[-1]])
+        self.assertEqual(hellos(), 1)
         for inside in ("true", "false", "true", "false"):  # a loading screen flapping in and out
             a.run(f"__H.instance = {inside}")
             a.fire("PLAYER_ENTERING_WORLD", False, False)
             g.step(2)
-        hellos = [r for r in g.sent(since, sender="Ann Lee", kinds="H", channel="GUILD") if not r[3].split(b"|")[-1]]
-        self.assertEqual(len(hellos), 1)
+        # a battleground's own hello waits a few seconds for its match to close, so count after that
         g.step(60)
+        self.assertEqual(hellos(), 1)
         self.assertEqual(held(a, "Cid Roe"), 1)  # what didn't arrive inside came in
+
+    def test_leaving_without_a_battleground_match_says_hello_at_once(self):
+        # a dungeon or an arena: no match to wait for (Battle.lua sends a battleground's)
+        g = Guild(ROSTER)
+        a = g.join("Ann Lee")
+        a.run('__H.pvpType = "arena"')
+        a.fire("PLAYER_ENTERING_WORLD", False, False)
+        self.assertTrue(a.eval("ns.S.inInstance and not ns.Battle.State()"))
+        g.step(30)
+        since = len(g.log)
+        a.run("__H.pvpType = nil")
+        a.fire("PLAYER_ENTERING_WORLD", False, False)
+        g.step(2)
+        self.assertEqual(len(g.sent(since, sender="Ann Lee", kinds="H", channel="GUILD")), 1)
 
 
 class OldGuildmates(unittest.TestCase):

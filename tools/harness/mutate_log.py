@@ -26,7 +26,7 @@ M = [
     ("install kept", "Log.lua", 'if type(g.log.install) ~= "string" then', "if true then", "Identity.test_the_install_id_is_kept_account_wide"),
     ("level clamp", "LogPack.lua", "return math.min(floor(lv), 62) + 1", "return floor(lv) + 1", "Packing.test_fields_at_their_limits_come_back"),
     ("corrupt people", "Log.lua", 'if people and people ~= "" then ppl = P.SplitPeople(people) end', 'if people and people ~= "" then ppl = P.SplitPeople(people) or {} end', "Packing.test_a_cut_or_corrupted_message_is_refused_without_an_error"),
-    ("record validated", "Log.lua", 'if ver == P.EV and not P.Unpack(text, session) then', "if false then", "Packing.test_a_cut_or_corrupted_message_is_refused_without_an_error"),
+    ("record validated", "Log.lua", 'if (ver == P.EV or ver == P.WILDS or ver == P.MATCH or ver == P.QUEUE) and not P.Unpack(text, session) then', "if false then", "Packing.test_a_cut_or_corrupted_message_is_refused_without_an_error"),
     ("unknown left out", "Log.lua", "            if e and not e.unknown then\n                if not t.first", "            if e then\n                if not t.first", "Packing.test_an_unknown_version_is_kept_passed_on_unchanged_and_left_out"),
     ("shared left out of lands", "Log.lua", "                    if e.shared then t.ks = t.ks + 1\n                    else", "                    if e.shared then t.ks = t.ks + 1 end do", "NoDoubleCounts.test_a_kill_three_guildmates_share_counts_once_in_guild_totals"),
     ("pins of logged mates", "Ledger.lua", "                and not logged[Norm(p.from)] and not (p.full and logged[Norm(p.full)]) then", "                then", "NoDoubleCounts.test_a_guildmate_with_a_log_has_their_old_pins_left_out"),
@@ -38,8 +38,8 @@ M = [
     ("forget", "Log.lua", "cur.forgot[norm] = (not undo) and true or nil", "cur.forgot[norm] = nil", "Forgetting.test_forget_hides_stops_relaying_and_undo_brings_it_back"),
     ("missing ranges", "Log.lua", "                local r = Minus(runs, t and t.s[session])\n                for i = 1, #r, 2 do\n                    give", "                local r = runs\n                for i = 1, #r, 2 do\n                    give", "Exchange.test_have_missing_events_fill_every_hole"),
     ("stranger", "Log.lua", "if not known and not Roster()[norm] then", "if false then", "Limits.test_a_relay_for_a_stranger_is_refused"),
-    ("sharing off", "Log.lua", "if not (cfg and cfg.share) or (S and S.inInstance) or not Root() then return end", "if (S and S.inInstance) or not Root() then return end", "Limits.test_sharing_off_mints_and_files_nothing"),
-    ("instance", "Log.lua", "if not (cfg and cfg.share) or (S and S.inInstance) or not Root() then return end", "if not (cfg and cfg.share) or not Root() then return end", "Limits.test_nothing_is_minted_inside_an_instance"),
+    ("sharing off", "Log.lua", "if not LogOn() or (S and S.inInstance) or not Root() then return end", "if (S and S.inInstance) or not Root() then return end", "Limits.test_sharing_off_mints_and_files_nothing"),
+    ("instance", "Log.lua", "if not LogOn() or (S and S.inInstance) or not Root() then return end", "if not LogOn() or not Root() then return end", "Limits.test_nothing_is_minted_inside_an_instance"),
     ("record shared mark", "Record.lua", "shared = heard or nil,", "shared = nil,", "Recording.test_a_kill_a_guildmate_reported_first_is_marked_shared"),
     ("record death", "Record.lua", 'local ls, ln = ns.Log.Mint("D",', "local ls, ln = (function() end)(", "Recording.test_a_pvp_death_is_minted"),
     ("seed counts once", "LogSeed.lua", "f.kills = math.max(0, (db.kills or 0) - kills)", "f.kills = math.max(0, (db.kills or 0))", "Seeding.test_the_seed_matches_kills_and_deaths"),
@@ -109,3 +109,4 @@ for name, f, old, new, test in M:
     bad += 0 if failed else 1
     shutil.rmtree(d, ignore_errors=True)
 print("all mutations caught" if not bad else f"{bad} not caught")
+sys.exit(1 if bad else 0)
