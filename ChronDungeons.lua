@@ -234,7 +234,18 @@ local function Gather()
                 o.by = o.by or {}
                 o.by[#o.by + 1] = { part = part, runs = d.runs or 0, secs = secs, bosses = slain, kills = d.kills or 0, deaths = d.deaths or 0,
                     guess = d.guess, gold = d.gold or none, wipes = d.wipes or none, best = not raid and d.best or nil, old = d.bestOld,
-                    cn = d.clk and d.clk.n, csecs = d.clk and d.clk.secs, rolls = d.rolls and d.rolls.n or none, won = d.rolls and d.rolls.won or none }
+                    fn = 0, fsecs = 0, cn = d.clk and d.clk.n, csecs = d.clk and d.clk.secs, rolls = d.rolls and d.rolls.n or none, won = d.rolls and d.rolls.won or none }
+                -- the average beside Fastest: the same runs, full clears (a shared record has none)
+                if not raid and ns.Deeds.Fulls then
+                    local e = o.by[#o.by]
+                    for k, f in pairs(ns.Deeds.Fulls(id, d)) do
+                        o.full = o.full or {}
+                        local m = o.full[k] or { n = 0, secs = 0 }
+                        m.n, m.secs = m.n + f.n, m.secs + f.secs
+                        o.full[k], e.fn, e.fsecs = m, e.fn + f.n, e.fsecs + f.secs
+                    end
+                    o.fn, o.fsecs = (o.fn or 0) + e.fn, (o.fsecs or 0) + e.fsecs
+                end
                 -- the 3.10 run clock: first fight to last boss (d.clk); older times were door to door
                 if d.clk then o.cn, o.csecs = (o.cn or 0) + (d.clk.n or 0), (o.csecs or 0) + (d.clk.secs or 0) end
                 if own and not raid and (d.runs or 0) > 0 then
@@ -661,6 +672,15 @@ local function FastTip(o)
     end
     if #keys == 0 and o.best then T.Fig("Fastest", (o.bestOld and "about " or "") .. Dur(o.best)) end
 end
+-- The average of the same runs; with no full clear, of any run, and it says so.
+local function AvgTip(o)
+    local T, n, only = Book.Tip, 0, nil
+    for k in pairs(o.full or {}) do n, only = n + 1, k end
+    if n > 0 then T.Fig("Average, " .. (n == 1 and ns.DungeonLore.FullName(o.id, only) or "full clears"), Dur(o.fsecs / o.fn))
+    elseif (o.cn or 0) > 0 then T.Fig("Average, any run", Dur(o.csecs / o.cn))
+    elseif o.runs > 0 and o.secs > 0 then T.Fig("Average, any run", "about " .. Dur(o.secs / o.runs)) end
+end
+DG.AvgTip = AvgTip
 DG.FastTip = FastTip
 
 -- A dungeon or a raid. hint: what a click does (none: nothing). bosses: a
@@ -681,9 +701,8 @@ local function DungeonTip(o, hint, bosses)
     T.Fig(o.raid and "Nights" or "Runs", o.runs, T.HEAD)
     if o.secs > 0 then T.Fig("Time inside", Guess(o) .. Dur(o.secs)) end
     if not o.raid then
-        if (o.cn or 0) > 0 then T.Fig("Average run", Dur(o.csecs / o.cn))
-        elseif o.runs > 0 and o.secs > 0 then T.Fig("Average run", "about " .. Dur(o.secs / o.runs)) end
         FastTip(o)
+        AvgTip(o)
     end
     local last = o.log and o.log[1] and o.log[1].t or o.last
     if last then T.Fig(o.raid and "Last night" or "Last run", T.Day(last)) end
@@ -822,6 +841,7 @@ local WHO = {   -- the figure to sort by and how it reads; sum: it adds up, so a
     runs = { sum = true, main = true }, bosses = { sum = true }, deaths = { sum = true }, kills = { sum = true },
     wipes = { sum = true, lacks = "Wipes" }, gold = { sum = true, fmt = Gold, lacks = "Gold" }, secs = { sum = true, fmt = function(v) return Dur(v) end },
     avg = { fmt = function(v) return Dur(v) end, of = function(e) if (e.cn or 0) > 0 then return e.csecs / e.cn end return (e.runs or 0) > 0 and e.secs > 0 and e.secs / e.runs or nil end },
+    full = { fmt = function(v, e) return Dur(v) .. (e and " over " .. e.fn or "") end, of = function(e) return (e.fn or 0) > 0 and e.fsecs / e.fn or nil end },
     best = { up = true, fmt = function(v) return Dur(v) end },
     rolls = { of = function(e) return (e.rolls or 0) > 0 and e.won / e.rolls or nil end,
         fmt = function(v, e) return math.floor(v * 100 + 0.5) .. "% of " .. e.rolls end },

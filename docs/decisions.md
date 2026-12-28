@@ -296,3 +296,5 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-27 | Enemies Nearby's rows show the level ("It would be nice if this included his level"). In front of the name and grey, so a long name or tag never cuts it off, is Claude's call | Joe |
 | 2026-12-28 | A moment two people share is one round of mugs: no raising back twice for the same thing, and every kind of moment checked for it | Joe |
 | 2026-12-28 | How: the first mug replaces the other's offer, two at once are a Cheers each, a bigger moment keeps its own offer, favours aren't shared; windows of 2 and 10 min | Claude's call |
+| 2026-12-28 | The best and the average cover the same runs ("PB and average dont make sense, no?") | Joe |
+| 2026-12-28 | How: full clears only, by kind, kept as new totals; "Any run" where there's no full clear. "1h 11m ahead" became the time left to beat your best, and the overlay's line shows only the best, its colour saying ahead or behind | Claude's call |

@@ -1,5 +1,5 @@
 """Deeds.lua: the PvE recorder (dungeon runs, bosses, rolls, gear, quests, levels, coin, creatures)."""
-import sys, unittest
+import re, sys, unittest
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import harness
 
@@ -286,6 +286,82 @@ class Deeds(unittest.TestCase):
         self.assertIsNone(d.bestOld)
         self.clear(3000)                                 # slower
         self.assertEqual(self.rec("dg[289]").best, d.fast["all"].len)
+
+    def tip(self):
+        """The overlay's Run clock tooltip: { label: figure }, and the overlay's clock line."""
+        self.w.lua.globals().H = self.H
+        self.w.run("""
+            H.measure = function(_, size, t) return #t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") * size / 2 end
+            IsInInstance = function() return true, "party" end
+            ns.cfg.dgHud, ns.S.inInstance = true, true
+            ns.HudInstance.Refresh()
+            H_tip = {}
+            GameTooltip.AddDoubleLine = function(_, l, r) H_tip[#H_tip + 1] = l .. "=" .. r end
+            local b = WarpathDungeonHUD.row1Btn
+            b:GetScript("OnEnter")(b)""")
+        plain = re.sub(r"\|c\w{8}|\|r", "", self.w.eval("WarpathDungeonHUD.row1:GetText()"))
+        return dict(x.split("=", 1) for x in self.w.eval("H_tip").values()), plain
+
+    def test_best_and_average_are_of_the_same_runs(self):
+        # Joe, 2026-12-28: a personal best of 1h 12m over an average of 54:56,
+        # which counted the short runs too
+        self.clear(4300)
+        self.clear(2000, skip=("Vectus",))
+        self.clear(4500)
+        d = self.rec("dg[289]")
+        self.assertEqual((d.full["all"].n, d.clk.n), (2, 3))
+        self.enter()
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.w.advance(60)
+        live = self.w.eval("ns.Deeds.Live()")
+        self.assertAlmostEqual(live.avgFull, 4400, delta=10)
+        self.assertGreaterEqual(live.avgFull, live.best)
+        tip, line = self.tip()
+        self.assertEqual((tip["Personal best"], tip["Average, full clear"]), ("1h 11m", "1h 13m"))
+        self.assertEqual(tip["Left to beat it"], "1h 10m")
+        self.assertNotIn("Average, any run", tip)
+        self.assertRegex(line, r"^1:0\d  PB 1h 11m$")
+        self.w.advance(4400)
+        self.assertIn("Past your best by", self.tip()[0])
+        for b in self.ALL + ("Darkmaster Gandling",):    # done: the time it took, however long you stay
+            self.boss(b)
+        self.w.advance(900)
+        tip, _ = self.tip()
+        self.assertEqual(tip["This full clear"], "1h 14m")
+        self.assertNotIn("Past your best by", tip)
+
+    def test_the_average_of_any_run_says_so(self):
+        self.clear(2000, skip=("Vectus",))
+        self.enter()
+        self.ev("PLAYER_REGEN_DISABLED")
+        tip, line = self.tip()
+        self.assertEqual((tip["Personal best"], tip["Average, any run"]), ("No full clear yet", "33:20"))
+        self.assertIn("Avg 33:20", line)
+
+    def test_the_clock_line_is_never_cut_short(self):
+        self.clear(4300)
+        self.enter()
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.w.advance(60)
+        for width in (176, 216, 340):
+            self.w.run(f"WarpathDungeonHUD.curW = {width}" if self.w.eval("WarpathDungeonHUD ~= nil") else "")
+            _, line = self.tip()
+            room = self.w.eval("WarpathDungeonHUD.row1:GetWidth()")
+            self.assertLessEqual(self.w.eval("WarpathDungeonHUD.row1:GetStringWidth()"), room, (width, line))
+            self.assertRegex(line, r"^1:0\d(  PB 1h 11m)?$")
+
+    def test_full_clears_from_before_are_counted_once(self):
+        # a record from before 3.10.6: the log's, and a fastest the log let go
+        self.w.run("""ns.gdb.dgChars['Old-Realm'] = { dg = { [189] = { name = 'Scarlet Monastery', runs = 3, best = 300, bosses = {},
+            fast = { w1 = { len = 300, t = 9 }, w2 = { len = 450, t = 2 }, w3 = { len = 200, t = 1, old = true } }, log = {
+                { t = 8, len = 500, clk = 2, bosses = { 'Houndmaster Loksey', 'Arcanist Doan' } },
+                { t = 9, len = 300, clk = 2, bosses = { 'Interrogator Vishas', 'Bloodmage Thalnos' } },
+                { t = 10, len = 90, clk = 2, bosses = { 'Bloodmage Thalnos' } },
+                { t = 11, len = 700, estimated = true, bosses = { 'Interrogator Vishas', 'Bloodmage Thalnos' } } } } } }""")
+        for _ in range(2):
+            self.w.run("ns.Rebind()")
+        f = self.w.eval("ns.gdb.dgChars['Old-Realm'].dg[189].full")
+        self.assertEqual({k: (v.n, v.secs) for k, v in f.items()}, {"w1": (1, 300), "w2": (2, 950)})
 
     def test_what_counts_as_a_full_clear(self):
         def full(id, *bosses):

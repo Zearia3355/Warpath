@@ -307,6 +307,7 @@ local NEW_IN = {
     "Lower and Upper Blackrock Spire each have their own page.",
     "Guild and Allies count you and your characters too.",
     "Hover a total to see who it's made of.",
+    "A dungeon's average counts full clears only, like its fastest.",
     "## Tooltips",
     "One look for every tooltip in the book.",
     "Bases, matches, charts, medals and map marks have them now.",

@@ -37,6 +37,10 @@ Dungeons journal
   figures that had to be shared out between the two.
 - Guild and Allies now count you and your characters too.
 - Hover a total to see who it's made of.
+- A dungeon's average now counts the same runs as its fastest: full
+  clears. It used to count short runs too, so it could beat your best.
+  With no full clear yet it's the average of any run, and says so.
+- In a dungeon, hover the run clock for the time left to beat your best.
 
 Tooltips
 - Every tooltip in the Chronicle has one look: the name with its

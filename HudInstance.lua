@@ -33,6 +33,7 @@ local dgHUD, raidHUD, grudgePop, splitPop
 local dismissedGrudges = {}
 local lastBoss, lastRaidKey = nil, nil
 local splitUntil = 0
+local CLOSE = 120                -- this near your best time, the clock turns amber
 
 local function Clock(s)
     s = math.max(0, math.floor((s or 0) + 0.5))
@@ -244,15 +245,36 @@ local function DungeonTimerTip(self)
     if (live.doorElapsed or 0) > 0 then
         GameTooltip:AddDoubleLine("Door to now", Clock(live.doorElapsed), 0.82, 0.78, 0.70, 0.63, 0.63, 0.63)
     end
+    -- the best and the average are of the same runs: full clears of the kind
+    -- this one is. Only a dungeon with none yet shows the average of any run.
     if live.best and live.best > 0 then
-        local diff = (live.elapsed or 0) - live.best
-        local dstr = diff <= 0 and ("|cff40ff40-" .. Clock(-diff) .. " ahead|r") or ("|cffa1a1a1+" .. Clock(diff) .. " behind|r")
-        GameTooltip:AddDoubleLine("Personal best", Clock(live.best) .. (live.go and (" · " .. dstr) or ""), 0.82, 0.78, 0.70, 1, 0.82, 0)
-    else
+        GameTooltip:AddDoubleLine("Personal best", Clock(live.best), 0.82, 0.78, 0.70, 1, 0.82, 0)
+        if live.cleared then
+            local r, g, b = 0.63, 0.63, 0.63
+            if live.cleared < live.best then r, g, b = 0.25, 1, 0.25 end
+            GameTooltip:AddDoubleLine("This full clear", Clock(live.cleared), 0.82, 0.78, 0.70, r, g, b)
+        elseif live.go then
+            local left = live.best - (live.elapsed or 0)
+            if left > 0 then
+                local r, g, b = 0.25, 1, 0.25
+                if left < CLOSE then r, g, b = 1, 0.78, 0.22 end
+                GameTooltip:AddDoubleLine("Left to beat it", Clock(left), 0.82, 0.78, 0.70, r, g, b)
+            else
+                GameTooltip:AddDoubleLine("Past your best by", Clock(-left), 0.82, 0.78, 0.70, 0.63, 0.63, 0.63)
+            end
+        end
+    elseif live.bestOld then
+        GameTooltip:AddDoubleLine("Personal best", "about " .. Clock(live.bestOld), 0.82, 0.78, 0.70, 1, 0.82, 0)
+    elseif live.aim or not live.kinds then
         GameTooltip:AddDoubleLine("Personal best", "No full clear yet", 0.82, 0.78, 0.70, 0.63, 0.63, 0.63)
+    elseif #(live.bosses or {}) == 0 then
+        -- run by wing: which one shows at the first boss
+        GameTooltip:AddDoubleLine("Personal best", "Shown after the first boss", 0.82, 0.78, 0.70, 0.63, 0.63, 0.63)
     end
-    if live.avgRun and live.avgRun > 0 then
-        GameTooltip:AddDoubleLine("Average run", Clock(live.avgRun), 0.82, 0.78, 0.70, 0.82, 0.78, 0.70)
+    if live.avgFull then
+        GameTooltip:AddDoubleLine("Average, " .. live.aim, Clock(live.avgFull), 0.82, 0.78, 0.70, 0.82, 0.78, 0.70)
+    elseif live.avgRun and live.avgRun > 0 then
+        GameTooltip:AddDoubleLine("Average, any run", Clock(live.avgRun), 0.82, 0.78, 0.70, 0.82, 0.78, 0.70)
     end
     if live.go and (live.elapsed or 0) >= 60 and (live.kills or 0) > 0 then
         local mpm = (live.kills * 60) / live.elapsed
@@ -1196,7 +1218,7 @@ local function UpdateDungeon()
         bossStr = bossStr .. " " .. wingLabel
     end
 
-    local clockStr, shortClock
+    local clockStr, shortClock, briefStr
     if not live.go then
         clockStr = "|cffa1a1a1Ready|r"
         shortClock = "Ready"
@@ -1205,21 +1227,23 @@ local function UpdateDungeon()
         shortClock = Clock(e)
         local color = "|cffffffff"
         if live.best and live.best > 0 then
-            if e <= live.best - 120 then color = "|cff40ff40"
-            elseif e <= live.best then color = "|cffffc738"
+            local at = live.cleared or e   -- done: judged by the time it took
+            if at <= live.best - CLOSE then color = "|cff40ff40"
+            elseif at <= live.best then color = "|cffffc738"
             else color = "|cffa1a1a1" end
         end
         clockStr = color .. shortClock .. "|r"
+        briefStr = clockStr
         local ap = live.activePull
         if ap then
             local pt = math.max(0, time() - (ap.start or time()))
             clockStr = clockStr .. ("  |cffffc738%s · %s|r"):format(ShortBoss(ap.name), Clock(pt))
+            briefStr = briefStr .. ("  |cffffc738%s|r"):format(Clock(pt))
             f:SetBackdropBorderColor(unpack(AMBER_EDGE))
         else
             f:SetBackdropBorderColor(unpack(GOLD_EDGE))
             if live.best and live.best > 0 then
-                local delta = e <= live.best and " · ahead" or " · behind"
-                clockStr = clockStr .. ("  |cffa1a1a1PB %s%s|r"):format(Clock(live.best), delta)
+                clockStr = clockStr .. ("  |cffa1a1a1PB %s|r"):format(Clock(live.best))   -- its colour says ahead or behind
             elseif live.avgRun and live.avgRun > 0 then
                 clockStr = clockStr .. ("  |cffa1a1a1Avg %s|r"):format(Clock(live.avgRun))
             elseif ns.DungeonLore and ns.DungeonLore.FeatProgress then
@@ -1264,13 +1288,20 @@ local function UpdateDungeon()
         f.title:SetPoint("TOPLEFT", 12, titleY)
         f.row1:ClearAllPoints()
         f.row1:SetPoint("TOPLEFT", 12, row1Y)
+        f.bossText:SetText(bossStr)
+        local bw = math.max(36, (f.bossText.GetStringWidth and f.bossText:GetStringWidth() or 36) + 8)
+        -- all the room up to the bosses; what doesn't fit is left off whole
+        -- (the hover has it) instead of cut short
+        local room = math.max(40, (f.curW or DG_W) - 12 - 10 - bw - 4)
+        f.row1:SetWidth(0)
         f.row1:SetText(clockStr)
+        if briefStr and (f.row1:GetStringWidth() or 0) > room then f.row1:SetText(briefStr) end
+        f.row1:SetWidth(room)
         f.row1:Show()
         f.row1Btn:ClearAllPoints()
         f.row1Btn:SetPoint("TOPLEFT", 10, row1Y + 2)
+        f.row1Btn:SetWidth(room)
         f.row1Btn:Show()
-        f.bossText:SetText(bossStr)
-        local bw = math.max(36, (f.bossText.GetStringWidth and f.bossText:GetStringWidth() or 36) + 8)
         f.bossBtn:ClearAllPoints()
         f.bossBtn:SetPoint("TOPRIGHT", -10, row1Y + 2)
         f.bossBtn:SetWidth(bw)

@@ -76,6 +76,8 @@
 --     Times saved before 3.10 were door to door: marked old, and the first
 --     full clear on the new clock replaces them. The best of before 3.10.5
 --     (any end boss) is kept in d.bestWas; d.cleared: an end boss has died.
+--   * the average beside it covers the same runs (3.10.6): d.full = { [key] =
+--     { n, secs } }, every full clear on this clock. d.clk is every timed run.
 --   * runs read once from the Forever Dungeon Journal (OldJournal.lua) are
 --     marked journal: their clock starts at the first kill, and they have no
 --     wipes or loot. R.journal = { t, runs, first, last } once that's done.
@@ -260,6 +262,38 @@ local function Fast(d, id, len, t, bosses, old, journal)
     end
 end
 
+-- Every full clear on the run clock, by kind: { [key] = { n, secs } }, for the
+-- average beside Fastest. A record from before 3.10.6 begins with the ones it
+-- still knows: the runs in its log, and each fastest the log has let go.
+local function Fulls(id, d)
+    if d.full then return d.full end
+    local out, had, DL = {}, {}, ns.DungeonLore
+    local function Count(key, len)
+        local e = out[key] or { n = 0, secs = 0 }
+        e.n, e.secs = e.n + 1, e.secs + len
+        out[key] = e
+    end
+    for _, e in ipairs(d.log or {}) do
+        local key = e.clk and (e.len or 0) > 0 and DL and DL.Full(id, d.name, e.bosses)
+        if key then Count(key, e.len) had[e.t or 0] = true end
+    end
+    for key, f in pairs(d.fast or {}) do
+        if not f.old and not had[f.t or 0] then Count(key, f.len) end
+    end
+    return out
+end
+Deeds.Fulls = Fulls
+-- One more of them. Before the run goes into the log or Fast, or a record
+-- from before would count it twice.
+local function AddFull(d, id, len, bosses)
+    d.full = Fulls(id, d)
+    local key = len and len > 0 and ns.DungeonLore and ns.DungeonLore.Full(id, d.name, bosses)
+    if not key then return end
+    local e = d.full[key] or { n = 0, secs = 0 }
+    e.n, e.secs = e.n + 1, e.secs + len
+    d.full[key] = e
+end
+
 -- 3.10.5, once, account-wide: Fastest becomes the full-clear record, worked
 -- out again from the runs still in the log. The best so far is kept aside.
 ns.OnBind(function()
@@ -283,6 +317,16 @@ ns.OnBind(function()
         end
     end
     gdb.dgFull = 1
+end)
+ns.OnBind(function()
+    for _, r in pairs(gdb and type(gdb.dgChars) == "table" and gdb.dgChars or {}) do
+        for id, d in pairs(type(r) == "table" and type(r.dg) == "table" and r.dg or {}) do
+            if type(d) == "table" and not d.full and not d.raid then
+                local ok, full = pcall(Fulls, id, d)
+                if ok then d.full = full end
+            end
+        end
+    end
 end)
 
 -- This character's dungeon record, account-wide.
@@ -718,6 +762,7 @@ local function WriteRun(r, R)
             d.hist = {}
             for i, e in ipairs(d.log) do d.hist[i] = HistLine(e) end
         end
+        if not d.raid then AddFull(d, r.id, len, names) end
         d.log[#d.log + 1] = { t = r.t, len = len, clk = CLOCK, door = r.stop - r.t, clear = r.clear, wing = r.wing,
             bosses = names, kills = rk, deaths = rd,
             wipes = r.wipes or not r.journal and 0 or nil, journal = r.journal, gold = gold > 0 and gold or nil, coin = coin > 0 and coin or nil,
@@ -865,7 +910,7 @@ function Deeds.Halves(id, d)
     local H, met, left = { {}, {} }, { 0, 0 }, {}
     for i, h in ipairs(H) do
         h.name, h.first, h.last, h.bosses, h.log, h.feats = DL.BY[DL.HALVES[id][i]].name, d.first, d.last, {}, {}, {}
-        h.fast = {}
+        h.fast, h.full = {}, {}
     end
     local function Sort(key)
         for b, n in pairs(d[key] or {}) do
@@ -885,7 +930,9 @@ function Deeds.Halves(id, d)
         h.hist = h.hist or {}
         h.hist[#h.hist + 1] = s
     end
+    local fulls = Fulls(id, d)
     for i, h in ipairs(H) do
+        h.full.all = fulls["w" .. i]
         local f = d.fast and d.fast["w" .. i]
         if f then h.fast.all, h.best, h.bestOld = f, f.len, f.old end
     end
@@ -1053,6 +1100,7 @@ local function TakeJournal()
             if had and rough and not IsRaid(r.id) then   -- the journal's time is the better one
                 local names = {}
                 for i, b in ipairs(r.bosses) do names[i] = b.name end
+                AddFull(R.dg[r.id], r.id, Clocked(r), names)
                 Fast(R.dg[r.id], r.id, Clocked(r), r.t, names, nil, true)
             elseif not had and not IsRaid(r.id) then
                 -- a run whose door Warpath wrote down but whose end it lost (Joe's Dec 17 Scholomance)
@@ -1947,6 +1995,10 @@ function Deeds.Live()
         avgRun = math.floor(d.secs / d.runs + 0.5)
     end
     local aim = DL and DL.Aim and DL.Aim(run.id, run.name, run.bosses)
+    -- the full clear it's on its way to: its fastest, the average of the same
+    -- kind, and how long this one took once it is one
+    local kind, full, cleared = aim, aim and d and not d.raid and Fulls(run.id, d)[aim], nil
+    if kind and run.go and #(run.bosses or {}) > 0 and DL.Full(run.id, run.name, run.bosses) == kind then cleared = Clocked(run) end
     aim = aim and d and d.fast and d.fast[aim]
     local coin, goods = run.gold or 0, run.goods or 0
     local market = (run.market and run.market > goods) and run.market or nil
@@ -1963,7 +2015,12 @@ function Deeds.Live()
         doorElapsed = run.t and math.max(0, time() - run.t) or 0,
         best = aim and not aim.old and aim.len or nil,   -- the fastest full clear of the kind this run is
         bestOld = aim and aim.old or nil,
-        avgRun = avgRun,
+        aim = kind and DL.FullName(run.id, kind) or nil,   -- "full clear", a wing's name, "Emperor run"
+        avgFull = full and full.n > 0 and math.floor(full.secs / full.n + 0.5) or nil,
+        fullN = full and full.n or 0,
+        cleared = cleared,
+        kinds = d and d.fast and next(d.fast) ~= nil or false,
+        avgRun = avgRun,                                   -- every timed run, full clear or not
         bfast = d and d.bfast or {},
         careerBosses = d and d.bosses or {},
         careerWipes = d and d.bwipes or {},
