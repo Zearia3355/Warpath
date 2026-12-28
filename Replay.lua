@@ -951,11 +951,33 @@ local function Hook()
     ev:SetScript("OnEvent", R.Stop)
 end
 
+-- Over whatever other addons lay on the map window, which stays as it is under
+-- the replay: the Dungeon Journal's dungeon map goes up to 9600, its marks some
+-- 65 more (Joe, 2026-12-28). 10000 is the client's top; a replay needs about 80.
+R.LEVEL = 9800
+
+-- Something big lies on the map window. Then a page's plate can't grow into it:
+-- that move lifts the replay above every window, and the journal's map follows.
+local function Covered()
+    local host = Host()
+    local r = ScreenRect(host)
+    if not r then return false end
+    for _, p in ipairs({ WorldMapFrame, host }) do
+        for _, f in ipairs({ p:GetChildren() }) do
+            if f ~= root and f ~= R.curtain and f:IsVisible() and f:GetFrameLevel() > 5000 then
+                local q = ScreenRect(f)
+                if q and (min(q[3], r[3]) - max(q[1], r[1])) * (min(q[4], r[4]) - max(q[2], r[2])) > 0.5 * (r[3] - r[1]) * (r[4] - r[2]) then return true end
+            end
+        end
+    end
+    return false
+end
+
 local function Setup()
     if root then return true end
     local host = Host()
     if not host then return false end
-    local L = host:GetFrameLevel() + 3010
+    local L = R.LEVEL
     R.level = L
     -- under the plate as it grows: not the live map, which would only flash by
     local cur = CreateFrame("Frame", nil, host)
@@ -1046,7 +1068,7 @@ function R.Play(pick, lift, page)
     root:SetScript("OnUpdate", Tick)
     if R.button then R.button:Hide() end
     R.page = page
-    if lift and not LiftBegin(lift, ScreenRect(root), 1) then ns.Chronicle.Shut() end
+    if lift and (Covered() or not LiftBegin(lift, ScreenRect(root), 1)) then ns.Chronicle.Shut() end
     Tick(root, 0)
 end
 

@@ -142,7 +142,7 @@ local function Setup()
     if root then return true end
     local host = Host()
     if not host then return false end
-    local L = host:GetFrameLevel() + 3010
+    local L = ns.Replay.LEVEL -- over other addons' maps (Replay.lua)
     V = {}
     root = CreateFrame("Frame", "WarpathBattleReplay", host)
     root:SetAllPoints(host)

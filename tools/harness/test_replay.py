@@ -607,6 +607,43 @@ class ChronicleButton(Base):
         self.assertEqual(self.w.eval("WarpathReplay:GetAlpha()"), 1)
         self.assertFalse(self.w.eval("ns.Replay.sepia:IsShown()"))
 
+    # Another addon's map laid over the map window, by the Dungeon Journal's rules: 20 above
+    # whatever it finds there but within 9300 to 9600, in its layer, its marks 65 more.
+    OVERLAY = """OVER = CreateFrame('Frame', nil, WorldMapFrame) OVER:SetAllPoints(WorldMapFrame.ScrollContainer)
+        MARK = CreateFrame('Frame', nil, OVER)
+        function RAISE()
+            local top, high = 1, WorldMapFrame:GetFrameStrata()
+            for _, f in ipairs({ WorldMapFrame.ScrollContainer:GetChildren() }) do
+                if f:IsShown() then top = math.max(top, f:GetFrameLevel()) high = f:GetFrameStrata() end
+            end
+            OVER:SetFrameStrata(high) OVER:SetFrameLevel(math.max(9300, math.min(top + 20, 9600)))
+            MARK:SetFrameLevel(OVER:GetFrameLevel() + 65)
+        end
+        RAISE()"""
+
+    def over(self, frame="WarpathReplay"):
+        self.w.run(f"""RAISE()
+            assert({frame}:IsShown(), "no replay")
+            assert(OVER:IsShown() and OVER:GetParent() == WorldMapFrame, "the other map was touched")
+            assert({frame}:GetFrameStrata() == OVER:GetFrameStrata(), "in another layer")
+            local function Top(f) local t = f:GetFrameLevel() for _, c in ipairs({{ f:GetChildren() }}) do t = math.max(t, Top(c)) end return t end
+            assert({frame}:GetFrameLevel() > Top(OVER), "the other map lies over the replay")
+            assert(Top({frame}) < 10000, "past the client's top: " .. Top({frame}))""")
+
+    def test_another_addons_map_stays_under_the_replay(self):
+        # Joe 2026-12-28: every replay played under the Dungeon Journal's map in a dungeon
+        self.show(int(self.w.H.now) - 90000)
+        self.w.run("ToggleWorldMap() " + self.OVERLAY)
+        self.click()
+        self.assertTrue(self.w.eval("ns.Replay.active and ns.Replay.lift == nil"), "no plate: it can't grow into a covered map")
+        self.assertFalse(self.w.eval("ns.Chron.book:IsShown()"))
+        self.over()
+        tick(self.w, 1)
+        self.over()
+        self.w.H.Fire("PLAYER_REGEN_DISABLED")
+        self.assertFalse(self.w.eval("ns.Replay.active or WarpathReplay:IsShown()"), "a fight ends it")
+        self.assertTrue(self.w.eval("OVER:IsShown() and OVER:GetAlpha() == 1"), "and the other map is there as it was")
+
     def test_a_click_skips_the_lift(self):
         self.show(int(self.w.H.now) - 90000)
         home = self.lent()

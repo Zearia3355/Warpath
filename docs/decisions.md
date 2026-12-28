@@ -339,3 +339,5 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | No murloc; every animation must show WHERE it happened and WHY it's playing | Joe |
 | 2026-12-28 | So each pop-up is a card with what and where on it, a line to the spot and the land lit; each full-screen scene opens on the map with the count, the day and the places marked | Claude's call |
 | 2026-12-28 | Full-screen scenes go to the days with the most rolls won, player kills or deaths, five at least; one may follow the scene that told the same day | Claude's call |
+| 2026-12-28 | Replays play over whatever other addons lay on the map window (Dungeon Journal's dungeon map), and that map is there again afterwards | Joe |
+| 2026-12-28 | So the replay's window sits above them (level 9800) and never hides, moves or puts back another addon's frames: nothing to restore, nothing to fight over. With such a map up, a campaign's plate doesn't grow out of the page; the replay fades in | Claude's call |

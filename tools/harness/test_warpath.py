@@ -11198,6 +11198,7 @@ class Battlegrounds(unittest.TestCase):
         wow.run("ns.Chronicle.Open(nil, 'battlegrounds') ns.ChronBattle.Open('AB')")
         self.assertTrue(wow.eval("ns.BattleReplay.Play(ns.Battle.Store().matches[#ns.Battle.Store().matches])"))
         self.assertTrue(wow.eval("WarpathBattleReplay:IsShown()"))
+        self.assertEqual(wow.eval("WarpathBattleReplay:GetFrameLevel()"), wow.eval("ns.Replay.LEVEL"), "over other addons' maps")
         self.assertFalse(wow.eval("ns.Chronicle.Shown() and true or false"))
         # a higher speed hurries the match, not what there is to read (Joe, 2026-12-28)
         took = lambda rate, a, b: wow.eval("""(function() local f, v, t = ns.BattleReplay.film, %s, 0
