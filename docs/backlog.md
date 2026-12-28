@@ -50,6 +50,7 @@ None open. Guild sharing inside battlegrounds is an investigation in `open-items
 - **Atlas / My Travels / roads**: Joe noted it is "good enough for 3.9 but absolutely not done overall".
 - **Warpath page dress-up ideas (D/E/C)** parked: cartographer's legend + printer's device, release seals, What's New frontispiece. (Settings plaques A shipped in 3.10.)
 - **Harness:** share renders in `CampaignsRealData` (about 100 s); replay and campaign fixtures that carry class, level, race and guild like `Record.lua`.
+- **Mutation scripts that can't fail** (2026-12-27): `mutate_log.py` and `mutate_exchange.py` print "4 not caught" each but exit 0, so `run_full.py` calls them green. Most of the eight are patterns the code has moved past (fixed the same way in `mutate_logview.py`); "exit hello once" and "unknown left out" still pass with the bug in, so those two tests need a look. Then add `sys.exit(1 if bad else 0)`.
 - **`z.roadOld`:** drop the pre-3.8 roads kept as a fallback (Joe agreed 2026-11-24; about 0.6 MB on Lethality). It deletes data, so say so in that release's notes.
 
 ## Feature requests

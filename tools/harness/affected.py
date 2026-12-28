@@ -58,7 +58,9 @@ MAP = [
     # and Linger's HudAlerts were never picked while they shared this one)
     (r"^Path\.lua$", MAPS + " Overlay GroundWarnings SharingOff WarpathPage", "warpath", ["test_path.py", "mutate_path.py"]),
     (r"^Linger\.lua$", "Boot HudAlerts Overlay GroundWarnings SharingOff WarpathPage " + MAPS, "warpath", []),
-    (r"^(Map|Zone|Flights|Spirits)\.lua$", MAPS + " Overlay GroundWarnings SharingOff WarpathPage", "warpath", []),
+    # 3.10.6: guildmates' kills and deaths on the map are pinned down in test_logview.py
+    (r"^Map\.lua$", MAPS + " Overlay GroundWarnings SharingOff WarpathPage", "warpath", ["test_logview.py", "mutate_logview.py"]),
+    (r"^(Zone|Flights|Spirits)\.lua$", MAPS + " Overlay GroundWarnings SharingOff WarpathPage", "warpath", []),
     (r"^(Ground|Overlay|Foes)\.lua$", "Overlay GroundWarnings SharingOff Share CentreMessages", "", []),
     (r"^(Log|LogPack|LogSeed)\.lua$", SHARE, "ledger", ["test_*sync*.py", "test_log.py", "mutate_log.py"]),
     (r"^LogView\.lua$", SHARE, "ledger", ["test_*sync*.py", "test_logview.py", "mutate_logview.py"]),

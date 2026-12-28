@@ -16,7 +16,7 @@ M = [
      "Pins.test_an_event_from_two_days_ago_draws_as_a_guild_pin_at_its_place_with_the_right_fade"),
     ("fade from when it happened", [(LV, "kind = e.kind, x = e.x, y = e.y, t = e.t,", "kind = e.kind, x = e.x, y = e.y, t = time(),")],
      "Pins.test_an_event_from_two_days_ago_draws_as_a_guild_pin_at_its_place_with_the_right_fade"),
-    ("victim on the pin", [(LV, "if not live then Victim(c, d) list", "if not live then list")],
+    ("victim on the pin", [(LV, "if not live then Victim(d.c, d) list", "if not live then list")],
      "Pins.test_an_event_from_two_days_ago_draws_as_a_guild_pin_at_its_place_with_the_right_fade"),
     ("live id dedupe", [(LV, "            if not ids[d.id] then", "            if true then")],
      "Pins.test_a_live_pin_with_the_same_id_is_not_drawn_twice"),
@@ -26,13 +26,13 @@ M = [
      "Pins.test_an_unnumbered_live_pin_of_the_same_kill_is_not_drawn_twice"),
     ("earlier of two times", [(MAP, "(t and t < (g.t or now))", "(false)")],
      "Pins.test_a_pin_doesnt_jump_when_the_same_event_arrives_another_way"),
-    ("shared left out", [(LV, "if not d.bad and not d.shared then", "if not d.bad then")],
+    ("shared left out", [(LV, "if not d.bad and not d.shared and not s.byId", "if not d.bad and not s.byId")],
      "Pins.test_shared_own_and_forgotten_events_are_not_drawn"),
     ("own left out", [(LV, "            if o.norm ~= me then", "            if true then")],
      "Pins.test_shared_own_and_forgotten_events_are_not_drawn"),
-    ("forgotten left out", [(LV, "        if not c.forgot[o.norm] then", "        if true then")],
+    ("forgotten left out", [(LV, "if not c.forgot[o.norm] and not (ally", "if not (ally")],
      "Pins.test_shared_own_and_forgotten_events_are_not_drawn"),
-    ("sharing off", [(LV, "local c = Log and Log.Active() and Log.Mem and Log.Mem()", "local c = Log and Log.Mem and Log.Mem()")],
+    ("sharing off", [(LV, "if Log.Active() and Log.Mem then", "if Log.Mem then")],
      "Pins.test_with_sharing_off_nothing_from_the_log_is_drawn"),
     ("unvisited maps", [(LV, "for mapID in pairs(s and s.byMap or {}) do", "for mapID in pairs({}) do")],
      "Pins.test_a_map_this_character_never_visited_still_shows_them"),
@@ -49,9 +49,9 @@ M = [
      "Near.test_each_event_counts_once_and_since_is_honoured"),
     ("near: off the roster", [(LV, "and (not ns.FromGuild or ns.FromGuild(g)) and not forgot[norm]", "and not forgot[norm]")],
      "Near.test_each_event_counts_once_and_since_is_honoured"),
-    ("near: forgotten", [(LV, "        if not c.forgot[o.norm] then", "        if true then")],
+    ("near: forgotten", [(LV, "if not c.forgot[o.norm] and not (ally", "if not (ally")],
      "Near.test_forgotten_and_own_events_dont_count"),
-    ("ledger: off the roster", [(LED, 'if p.from and (p.kind == "K" or p.kind == "D") and FromGuild(p)', 'if p.from and (p.kind == "K" or p.kind == "D")')],
+    ("ledger: off the roster", [(LED, 'if p.from and (p.kind == "K" or p.kind == "D") and FromGuild(p, on)', 'if p.from and (p.kind == "K" or p.kind == "D")')],
      "GuildPages.test_a_pin_from_off_the_roster_is_left_out_of_guild_counts"),
     ("ledger: lands gkills", [(LED, 'if g.kind == "K" and FromGuild(g) then land.gkills', 'if g.kind == "K" then land.gkills')],
      "GuildPages.test_a_pin_from_off_the_roster_is_left_out_of_guild_counts"),
@@ -102,3 +102,4 @@ for name, edits, test in M:
     bad += 0 if failed else 1
     shutil.rmtree(d, ignore_errors=True)
 print("all mutations caught" if not bad else f"{bad} not caught")
+sys.exit(1 if bad else 0)

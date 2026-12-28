@@ -26,15 +26,26 @@ def map_on(w, viewed=1448):
 
 
 def pins(w):
-    """The guild pins drawn now: {id or from: (kind, x, y, alpha, source)}."""
+    """The guild kills and deaths drawn now: {id or from: (kind, x, y, alpha, source)}.
+
+    Kills close together share one sword (3.10.6, kind "many"): each kill it
+    stands for is listed, at its own spot and strength."""
     w.eval("ns.Redraw()")
     rows = w.eval("""(function() local t = {}
+        local function add(kind, d, x, y, a)
+            if kind ~= "skill" and kind ~= "sdeath" then return end
+            t[#t + 1] = table.concat({ d.id or d.from, kind, x, y, a, d.log and "log" or "live",
+                d.from or "", d.vn or "", d.vc or "" }, ",")
+        end
         for _, f in ipairs(WarpathOverlay.__children) do
-            if f.kind and f.tex and f:IsShown() and (f.kind == "skill" or f.kind == "sdeath") then
-                local _, _, _, a = f.tex:GetVertexColor()
-                local _, _, _, x, y = f:GetPoint(1)
-                t[#t + 1] = table.concat({ f.d.id or f.d.from, f.kind, x, y, a, f.d.log and "log" or "live",
-                    f.d.from or "", f.d.vn or "", f.d.vc or "" }, ",")
+            if f.kind and f.tex and f:IsShown() then
+                if f.kind == "many" then
+                    for _, q in ipairs(f.d.list) do add(q.kind, q.d, q.x, -q.y, q.a) end
+                else
+                    local _, _, _, a = f.tex:GetVertexColor()
+                    local _, _, _, x, y = f:GetPoint(1)
+                    add(f.kind, f.d, x, y, a)
+                end
             end
         end
         return table.concat(t, ";") end)()""")
@@ -47,10 +58,15 @@ def pins(w):
 
 
 def count_pins(w):
+    """How many guild kills and deaths the map shows, counting each kill a shared sword stands for."""
     w.eval("ns.Redraw()")
     return w.eval("""(function() local n = 0
         for _, f in ipairs(WarpathOverlay.__children) do
-            if f.kind and f.tex and f:IsShown() and (f.kind == "skill" or f.kind == "sdeath") then n = n + 1 end
+            if f.kind and f.tex and f:IsShown() then
+                for _, q in ipairs(f.kind == "many" and f.d.list or { f }) do
+                    if q.kind == "skill" or q.kind == "sdeath" then n = n + 1 end
+                end
+            end
         end return n end)()""")
 
 
@@ -118,7 +134,7 @@ class Pins(unittest.TestCase):
         gmark(self.w, "K", 0.3001, 0.7002, t + 40, "Bob Smith")
         put(self.w, "Bob Smith", "seed", 1, [ev(1, t)])
         self.assertEqual(count_pins(self.w), 1)
-        # someone else's kill on the same spot is its own pin
+        # someone else's kill on the same spot is a kill of its own
         put(self.w, "Ann Lee", "a1", NOW - 9000, [ev(1, t)])
         self.assertEqual(count_pins(self.w), 2)
 
