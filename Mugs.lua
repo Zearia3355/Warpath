@@ -508,7 +508,7 @@ M.DEEDS = {
     lowwin   = { t = 1, rare = false, o = "%s won Need with a %3. How?", w = "Won Need with a %3. How?" },
     greed100 = { t = 1, rare = false, o = "%s wasted a 100 on Greed", w = "You wasted a 100 on Greed" },
     twice    = { t = 1, rare = true, o = "Same roll twice, %s!", w = "Same number twice in a row" },
-    lost10   = { t = 1, rare = false, o = "%s lost 10 rolls in a row", w = "10 lost rolls. The dice hate you." },
+    lost10   = { t = 1, rare = false, o = "%s lost %3 rolls in a row", w = "%3 lost rolls. The dice hate you.", d3 = "10" },   -- d3: up to 3.10.5 it was always 10, and said no number
     dry      = { t = 1, rare = false, o = "10 runs, no blue for %s", w = "10 dungeons and not one blue" },
     blues3   = { t = 1, rare = false, o = "Three blues for %s. Share?", w = "Three blues in one run. Share?" },
     air      = { t = 2, rare = true, o = "%s: %2 on flight paths", w = "%2 on flight paths" },
@@ -587,6 +587,7 @@ function M.Words(kind, detail, name, class)
     if deed then
         local e = M.DEEDS[deed]
         if not e then return 1, nil, nil end
+        d3 = d3 or e.d3
         local n = tonumber(d3)
         local tier = type(e.t) == "function" and e.t(n or 0, d2) or e.t or 1
         return tier, Fill(e.o, name, d2, d3), Fill(e.w, nil, d2, d3)
@@ -2620,6 +2621,10 @@ end
 -- A run's drops and rolls: evaluated live in M.OnDrop(drop, run) as each roll
 -- finishes, and checked again on run close in M.MyRun(id, d, e) for any unseen
 -- drops (e.g. after a /reload) without double-firing.
+-- Lost rolls (Joe, Dec 28: "10 rolls lost in a roll might be a little.. low of
+-- a bar"): a streak as unlikely as 20 in a row among five rollers, about 1 in
+-- 87. That's 16 among four and 43 among ten, so a raid night isn't one.
+M.LOST_ODDS = 0.8 ^ 20 * 1.0001
 M.CONTESTED = 2   -- Need rolls on a drop (yours included) for it to be contested
 local seenDrops = setmetatable({}, { __mode = "k" })
 local runBlues = {}   -- run.t -> { n = count, b3 = fired blues3 }
@@ -2630,10 +2635,10 @@ local function EvalDrop(drop)
     local q = drop.q or 0
     local mine, kind = tonumber(drop.roll), drop.kind
     if mine and (kind == "need" or kind == "greed") then
-        local needs = 0
+        local needs, greeds = 0, 0
         for _, s in ipairs(type(drop.all) == "table" and drop.all or {}) do
             local _, _, _, k = strsplit(";", tostring(s))
-            if k == "need" then needs = needs + 1 end
+            if k == "need" then needs = needs + 1 elseif k == "greed" then greeds = greeds + 1 end
         end
         local contested = kind == "need" and needs >= M.CONTESTED
         local won = drop.me and true or false
@@ -2647,9 +2652,13 @@ local function EvalDrop(drop)
         -- any loot roll, Need or Greed (Gemini 05:29Z: blue+ Need only was near unreachable)
         if store.n.lastRoll == mine then Did("twice", nil, mine) end
         store.n.lastRoll = mine
-        if won then store.n.lost = 0 else
-            store.n.lost = (store.n.lost or 0) + 1
-            if store.n.lost == 10 then Did("lost10") end
+        if won then store.n.lost, store.n.lostp = 0, 1
+        elseif kind == "need" or needs == 0 then   -- a Greed can't beat a Need: no roll lost
+            if not store.n.lostp then store.n.lost = 0 end   -- counted by the old bar until now
+            local rollers, was = kind == "need" and needs or greeds, store.n.lostp or 1
+            if rollers < 2 then rollers = 5 end   -- the list didn't come
+            store.n.lost, store.n.lostp = store.n.lost + 1, was * (1 - 1 / rollers)
+            if was > M.LOST_ODDS and store.n.lostp <= M.LOST_ODDS then Did("lost10", nil, store.n.lost) end
         end
     end
     return drop.me and q >= 3 and true or false

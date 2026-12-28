@@ -779,6 +779,40 @@ class MoreMoments(unittest.TestCase):
         self.assertEqual(a.eval("ns.db.mugs.n.lost"), 3)
         self.assertEqual(a.eval("ns.db.mugs.n.dry"), 0, "the lone blue ended the dry spell")
 
+    def test_lost_rolls_go_by_how_unlikely_the_streak_is(self):
+        """Joe, Dec 28: "10 rolls lost in a roll might be a little.. low of a bar"."""
+        g, a, b = two()
+        a.advance(6)
+
+        def lose(n, rollers, kind="greed", others=None, won=False):
+            allr = ['"Ann;WARRIOR;5;%s"' % kind] + ['"P%d;MAGE;50;%s"' % (i, others or kind) for i in range(rollers - 1)]
+            allr += ['"Q%d;MAGE;;pass"' % i for i in range(3)]   # passing isn't rolling
+            for i in range(n):
+                a.run(f"ns.Mugs.OnDrop({{ item = '[X]', q = 2, roll = {i % 40 + 5}, kind = '{kind}', me = {'true' if won else 'nil'}, all = {{ {', '.join(allr)} }} }}, {{ t = 1 }})")
+
+        def told():
+            g.step(3)
+            return list(dict.fromkeys(r[3].split(b"|")[4] for r in g.sent(sender=ANN) if b"|M|n|do:lost10|" in r[3]))   # group and guild
+        a.run("ns.db.mugs.n.lost = 9")          # the old bar's count: one short of it
+        lose(19, 5)
+        self.assertEqual(told(), [])
+        lose(5, 5, others="need")               # a Greed under someone's Need was never yours to win
+        self.assertEqual(told(), [])
+        lose(1, 5)
+        self.assertEqual(told(), [b"~20"])
+        lose(30, 5)
+        self.assertEqual(len(told()), 1, "once a streak")
+        lose(1, 5, won=True)
+        lose(42, 10)
+        self.assertEqual(len(told()), 1, "a raid's rolls are lost more often")
+        lose(1, 10)
+        self.assertEqual(told()[1:], [b"~43"])
+        lose(1, 5, won=True)
+        lose(16, 4, kind="need")
+        self.assertEqual(told()[2:], [b"~16"])
+        self.assertIn("lost 20 rolls in a row", offer_line(b))
+        self.assertEqual(b.eval("select(2, ns.Mugs.Words('do:lost10', '', 'Ann'))"), "Ann lost 10 rolls in a row", "from an older Warpath")
+
     def test_loot_offered_only_for_an_epic(self):
         g, a, b = two()
         a.advance(6)

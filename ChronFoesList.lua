@@ -438,7 +438,7 @@ local function MugWords(e)
     if a == "first" then return what == "city" and "new to " .. more or what == "dg" and "a first dungeon" or "" end
     if a == "ally" then return "new allies" end
     if a == "do:welcome" then return "welcome" end
-    if a == "do:lost10" then return "ten lost rolls" end
+    if a == "do:lost10" then return (more ~= "" and more or "ten") .. " lost rolls" end
     if a == "do:streak" or a == "do:record" then return b:lower() end
     return ""
 end
