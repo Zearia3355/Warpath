@@ -207,7 +207,7 @@ Design and reasons: `docs/design/replay.md`; how it's built and what's left: `do
 - **Remembered** in `cfg.replay`: `vol` (60), `fx` (true; no control yet: off keeps the words, drops flashes, shake and blood), `speed` (2; everyone set to it once in 3.10.5). Follow or stay isn't: where you start decides.
 - **Seeing it outside the game:** `tools/harness/replay_render.py` renders it from real saved data beside the mock (headless Chrome) at six moments, and `--seam start|end` sets its first and last frame beside the game's own map. Tests: `test_replay.py` (40), each proven able to fail by `mutate_replay.py` (34 mutants).
 
-## Your film (branch `world-tour`, not released)
+## Your film (3.11.0; opened only by `/warpath film`)
 
 `/warpath film` plays your character's whole life in 2 to 5 minutes in the map window, over the replay's own window and map (`Replay.R.Lend`, `ReplayDraw.D.Map`). The code calls it `ns.Film`: `ns.Tour` is the war table's first-run tour.
 
@@ -499,7 +499,7 @@ The first player-to-player gesture (Joe approved round 3, 2026-12-18 22:52Z; mom
 
 ## Commands (summary)
 Everyday (`/warpath help`): `/warpath` (totals + "Type /warpath help"), `zone`, `chronicle`, `map`, `grudge`, `setup`, `help all`.
-Full list (`/warpath help all`): built from one table of `{command, description, group, everyday}` so both lists can't drift. Includes everything above plus `layer <name> [on|off]`, `replay [hours]` (3.9.0: in the everyday list; plays your latest campaign in the map window, or with a number the last hours up to 24; again closes it), `waypoint death|kill`, `memory <days>`, `roads <1.5-10>` (scales every road band; replies with days of daily use to full gold, from `db.longDays`), `clear trail` (3.8: strokes and areas on every map, plus the stroke being recorded and the live area; roads, marks, runs kept), `clear zone`, `clear all` (asks to confirm within 10 s; grudges kept), `debug`, `debug kills`, `debug haze`.
+Full list (`/warpath help all`): built from one table of `{command, description, group, everyday}` so both lists can't drift. Includes everything above plus `layer <name> [on|off]`, `replay [hours]` (3.9.0: in the everyday list; plays your latest campaign in the map window, or with a number the last hours up to 24; again closes it), `film` (3.11.0: in the everyday list; your life as a film), `waypoint death|kill`, `memory <days>`, `roads <1.5-10>` (scales every road band; replies with days of daily use to full gold, from `db.longDays`), `clear trail` (3.8: strokes and areas on every map, plus the stroke being recorded and the live area; roads, marks, runs kept), `clear zone`, `clear all` (asks to confirm within 10 s; grudges kept), `debug`, `debug kills`, `debug haze`.
 Principles: noun-first names; every toggle takes `on|off` or toggles bare and replies with the new state; unknown command → one line + "Did you mean…"; old names stay as hidden aliases (`toggle`→`map`, `hud`→`table`, `revenge`/`lastkill`→`waypoint death|kill`, `heat`→`battle`, `recent`→`trail`, `shared`→`guild`).
 
 ## Saved data

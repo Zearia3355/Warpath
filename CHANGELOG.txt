@@ -1,7 +1,7 @@
 Warpath changelog
 
 =====================================================================
-3.10.6
+3.11.0
 =====================================================================
 
 Mugs
@@ -131,6 +131,16 @@ On screen
   creatures instead of kills and deaths. Right-click it, "What it
   counts", for the other one, on any realm.
 
+Your life as a film
+- New: type /warpath film to watch your character's whole life in a few
+  minutes, in the map window: your fights, dungeons, quests and levels,
+  each where it happened, with the game's own music. It ends on a page of
+  figures.
+- Drag either line at the foot to go to any day. At 2x the travel is
+  quicker and the words stay up as long.
+- It's made from what Warpath has written down, so a new character has a
+  short film, or none yet.
+
 Fixes
 - A wipe is only counted when your group wiped: you and nearly everyone
   else dead, or you the only one left. A boss that reset, or that a messy
@@ -162,6 +172,10 @@ Fixes
   your quests gave you and what your first mount cost, for future
   features. Nothing to see yet.
 - Taking a flight no longer counts as your first ride on a mount.
+
+Guildmates on an older version still get your kills, deaths, sightings
+and mugs, and you theirs. One round of mugs a moment needs the new
+version on both sides.
 
 Your saved data: nothing is removed. That record is put right once, so
 each level is one entry again, and the old entries are kept beside it.

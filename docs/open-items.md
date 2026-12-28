@@ -9,9 +9,12 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 ### Who killed you, for certain
 - The killer is a guess. A small addon of its own, Warpath Recap Probe (branch `death-recap-probe`), notes what the game's death recap says when Joe dies to a player. If it names the killer, use that (`Record.lua`, `Foes.Assailants`).
 
-### Your film (branch `world-tour`)
-- Newest is 3.10.6-test54: pop-ups while the days rush by and three full-screen scenes, two at most a film, each saying where and why; waiting on Joe, with test48's pace and test51's music, whooshes and ring beats. `FilmTest.lua` measures it and writes `WarpathGlobal.filmTest`; it never goes on main.
-- Then: a way in from the Chronicle, our own pictures for the dungeons without one, Alliance city music, who isn't offered a film, a test on an invented life, what's new and the changelog.
+### Release 3.11.0, ready on local `main`
+- The test builds were labelled 3.10.6; Joe hasn't confirmed 3.11.0 as the number. It is in `Warpath.toc`, `Warpath.lua`, `CHANGELOG.txt` and `NEW_IN`. Not pushed, tagged or uploaded until he says go.
+
+### Your film
+- Ships with only `/warpath film` leading to it. Joe's verdict on test48's pace, test51's sounds and test54's pop-ups and full-screen scenes is open.
+- Then: a way in from the Chronicle, our own pictures for the dungeons without one, Alliance city music, who isn't offered a film.
 
 ### Replays, for the next release
 - Krol'dok Stronghold, Blackmaw Hold, Shaper's Terrace and the Drowned City could play over their paintings, which the game can draw. They keep the card for now, as does Alcaz Prison, which has none.

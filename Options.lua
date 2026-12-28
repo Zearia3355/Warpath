@@ -296,7 +296,7 @@ local NEW_IN = {
     "The mouse-over is quicker, smoother and the same on every page.",
     "A red bar beside a line means you can click it.",
   } },
-  { "3.10.6", title = "Friends & Foes", {
+  { "3.11.0", title = "Friends & Foes", {
     "## Friends & Foes",
     "The Grudges tab is now your friends and your fights.",
     "Friends: allies and guild, who's online and where.",
@@ -335,6 +335,13 @@ local NEW_IN = {
     "PvE realms: the war table counts quests and creatures.",
     "Who Rolled What follows /rolls for an item your leader links.",
     "One round of mugs a moment: no raising back twice.",
+    "## Your life as a film",
+    "Type /warpath film: your whole life in a few minutes.",
+    "Fights, dungeons and levels, each where it happened.",
+    "A new character has a short film, or none yet.",
+    "## Fixes",
+    "A boss that resets no longer counts as a wipe.",
+    "Who Rolled What stays where you drop it, open until you close it.",
   } },
 }
 

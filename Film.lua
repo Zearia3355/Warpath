@@ -197,21 +197,18 @@ local function Draw()
     end
     B.frame:SetShown(foot)
     B.out:SetShown(last)
-    local s = W.Frame(x0, y0, k, foot)
+    W.Frame(x0, y0, k, foot)
     local going = P.playing and u < P.S.len
     if B.going ~= going then
         B.going = going
         B.play.tri:SetShown(not going)
         for _, t in ipairs(B.play.bars) do t:SetShown(going) end
     end
-    return s
 end
 
 function W.Tick(_, dt)
     if not P.S or not Layout() then return end
-    local real = dt or 0
-    dt = min(real, 0.1)
-    local clock = debugprofilestop and debugprofilestop() or 0
+    dt = min(dt or 0, 0.1)
     P.a = P.a + dt
     if P.phase == "out" then
         D.V.root:SetAlpha(1 - Ease(P.a / FADE))
@@ -226,9 +223,8 @@ function W.Tick(_, dt)
         if W.t >= P.S.len then P.playing = false end
     end
     Warm(W.t)
-    local s = Draw()
+    Draw()
     Snd.Tick(W.t, v, P.playing and not P.drag)
-    if P.test then W.Test(s, real, debugprofilestop and debugprofilestop() - clock or 0) end
 end
 
 -- picture: the click was on the picture, not the button. On the last page
@@ -249,7 +245,6 @@ end
 -- The window is done with it (Replay.lua's Finish), however it ended.
 function W.Ended()
     Snd.Stop(300)
-    if P.test then W.TestDone() end
     W.Show(false)
     B.frame:Hide() B.out:Hide() B.edges:Hide()
     if P.moved then
@@ -262,24 +257,20 @@ function W.Ended()
 end
 
 -- /warpath film: play it, from the start; again to close it.
-function W.Command(arg)
+function W.Command()
     if P.S then return W.Close() end
     if InCombatLockdown() then Print("your film waits until you're out of combat.") return end
-    local clock = debugprofilestop and debugprofilestop() or 0
     local _, class = UnitClass("player")
     local S = W.Make(db, UnitName("player") or "?", class or "WARRIOR")
     if not S or #S.cut == 0 then Print("there isn't enough of your life written down yet for a film. Play on.") return end
     local sound = Snd.Plan(S)
-    P.made = debugprofilestop and debugprofilestop() - clock or 0
     if not WorldMapFrame:IsShown() then ToggleWorldMap() end
     local root, L = R.Lend(W)
     if not root then return end
     W.Build(D.V.stage, L + 12)
     BuildBar(D.V.stage, L + 46)
     P.S, P.phase, P.a, P.playing, P.drag, P.warm, B.going = S, "play", 0, true, nil, Warmup(S), nil
-    P.test = arg ~= "quiet"
     W.t = 0
-    if P.test then W.TestStart() end
     B.vol.Load()
     B.speed:SetText(P.rate .. "x")
     W.Show(true)
