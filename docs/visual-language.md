@@ -326,7 +326,7 @@ Between the fights, the Announcer with Dry Wit (Joe, 2026-12-22):
 - Remarks are meta ("Back so soon?", "Got a loyalty card yet?"), never about the way of travel: there's nothing special about a portal. No clock times. One that's forced, or doesn't make sense where it stands, is cut.
 - Always from where to where. Short breaks aren't worth telling.
 - Commentary shouldn't feel like flash cards: time to read, a slow fade, a pause before the next.
-- **Words are read by the wall clock.** The speed button hurries the way between moments, never what there is to read in one (Joe, 2026-12-28, of the dice: they "did NOT pause long enough for me to understand it").
+- **Words are read by the wall clock.** The speed button hurries the way between moments, never what there is to read in one (Joe, 2026-12-28, of the dice: they "did NOT pause long enough for me to understand it"). A stop at a death is the exception: it gets a little shorter at 2x and up ("lingers too much on 2x").
 - A teleport is a streak of light, and its weight is on the arrival. Its pictures must be recognizable at a glance: crests, not the city portal icons.
 
 Back from the dead (Joe, 2026-12-22):

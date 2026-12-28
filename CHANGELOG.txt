@@ -88,7 +88,8 @@ Replays
   it. In a big group the best five and you stand in front.
 - Time to read. Dice, bosses and what they dropped, fights, a match's
   result and the Spirit Healer stay up long enough to read, whatever the
-  speed. At 2x and 4x only the way between them is quicker.
+  speed. At 2x and 4x the way between them is quicker, and your stops
+  with the Spirit Healer a little.
 
 World map
 - Kills and deaths are smaller, and are now a sword or a skull with a

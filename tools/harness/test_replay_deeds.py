@@ -1318,10 +1318,23 @@ class TimeToRead(ReplayDeeds):
         BackFromTheDead.setUp(self)
         BackFromTheDead.night(self, 10)
         self.w.run("ns.ReplayRead.Load(H.S)")
-        for rate in (1, 2, 4):
+        for rate, least in ((1, 1.25), (2, 1.1), (4, 0.8)):
             for i in (1, 3, 10):
                 h = "H.h[%d]" % i
-                self.assertGreater(self.seconds(h + ".u0 + ns.ReplayPlan.SPIRIT.soul + 0.1", h + ".u1 + 0.9", rate), 1.25, (rate, i))
+                self.assertGreater(self.seconds(h + ".u0 + ns.ReplayPlan.SPIRIT.soul + 0.1", h + ".u1 + 0.9", rate), least, (rate, i))
+
+    def test_a_higher_speed_shortens_the_stop_with_her(self):
+        # Joe, 2026-12-28: "lingers too much on 2x", "fine for 1x"
+        BackFromTheDead.setUp(self)
+        BackFromTheDead.night(self, 10)
+        self.w.run("ns.ReplayRead.Load(H.S)")
+        for i in (1, 3, 10):
+            one, two, four = (self.seconds("H.h[%d].u0" % i, "H.h[%d].u1" % i, r) for r in (1, 2, 4))
+            self.assertLess(two, one * 0.88, i)
+            self.assertLess(four, two * 0.88, i)
+        self.w.run("H.S.holds = { { 1, 2, 0.5, true }, { 3, 4, 0.5 } }")
+        self.assertAlmostEqual(self.lua("ns.ReplayPlan.EffectiveRate(H.S, 1.5, 1)"), 0.5)   # 1x as it was
+        self.assertAlmostEqual(self.lua("ns.ReplayPlan.EffectiveRate(H.S, 3.5, 2)"), 0.5)   # the rest gives nothing
 
     def test_the_way_between_isnt_slowed(self):
         self.build("")

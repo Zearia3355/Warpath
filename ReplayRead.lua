@@ -28,11 +28,11 @@ Read.Words = Words
 local LEAST, NAME, FIGHT, BOSS, RESULT = 1.35, 0.7, 2.1, 2.8, 1.9
 function Read.Need(full, small, least) return max(least or LEAST, 0.6 + 0.23 * (full + 0.45 * (small or 0))) end
 
--- S.holds: { from, to, the most the clock may run at }, in order.
+-- S.holds: { from, to, the most the clock may run at, a stop at a death? }, in order.
 function Read.Load(S)
     local out, seen = {}, {}
-    local function Hold(a, b, need)
-        if b - a > 0.02 then out[#out + 1] = { a, b, min(1, (b - a) / need) } end
+    local function Hold(a, b, need, death)
+        if b - a > 0.02 then out[#out + 1] = { a, b, min(1, (b - a) / need), death } end
     end
     -- a line that has been up twice already is known at a glance
     local function Count(t)
@@ -48,7 +48,7 @@ function Read.Load(S)
         for j = 1, min(2, #l.crits) do n = n + Count(l.crits[j].t) end
         if l.streak then n = n + Count(l.streak.t) end
         local nx = S.ev[i + 1]
-        Hold(e.u + 0.3, min(e.u + l.dur - 0.25, nx and nx.u - 0.1 or 1e9), min(FIGHT, Read.Need(n, Words(l.who)) - 0.3))
+        Hold(e.u + 0.3, min(e.u + l.dur - 0.25, nx and nx.u - 0.1 or 1e9), min(FIGHT, Read.Need(n, Words(l.who)) - 0.3), e.kind ~= "kill")
     end
 
     for _, e in ipairs(S.deeds) do
@@ -86,7 +86,7 @@ function Read.Load(S)
     -- what the Spirit Healer says, while you stand before her
     for _, h in ipairs(S.hops) do
         local line = h.kind == "spirit" and H.HEALS[h.nth or 1]
-        if line then Hold(h.u0 + Plan.SPIRIT.soul + 0.12, h.u1, Read.Need(Words(line), 0, 1.6) - 0.6) end
+        if line then Hold(h.u0 + Plan.SPIRIT.soul + 0.12, h.u1, Read.Need(Words(line), 0, 1.6) - 0.6, true) end
     end
     table.sort(out, function(a, b) return a[1] < b[1] end)
     S.holds = out
