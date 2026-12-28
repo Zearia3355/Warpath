@@ -66,7 +66,7 @@ local function BuildBar(stage, L)
     B.play = play
     local function Along(at) return Clamp(((Cursor() or 0) - at[1]) / (at[2] - at[1]), 0, 1) end
     Line(W.LIFE, function() return W.When(Mix(P.S.t0, P.S.t1, Along(W.LIFE))) end)
-    Line(W.FILMBAR, function() return Along(W.FILMBAR) * P.S.len end)
+    Line(W.FILMBAR, function() return W.AtClock(Along(W.FILMBAR) * W.Clock(P.S.len)) end)
     local speed = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
     speed:SetSize(44, 24)
     speed:SetPoint("LEFT", bar, "LEFT", 796, 0)
@@ -150,17 +150,17 @@ local function Warmup(S)
     for _, s in ipairs(S.shots) do
         if s.kind == "stage" then
             for i, z in ipairs(s.many or { s.z }) do
-                Add(s.u0 - 5 + i * 0.2, "land", z)
-                Add(s.u0 - 3 + i * 0.2, "sheet", z)
+                Add(s.u0 - 9 + i * 0.2, "land", z)
+                Add(s.u0 - 6 + i * 0.2, "sheet", z)
             end
         elseif s.kind == "life" then
             local n = 0
-            for _, p in ipairs(s.ev) do if p.kind == "land" then n = n + 1 Add(s.u0 - 12 + n * 0.25, "land", p.e.z) end end
+            for _, p in ipairs(s.ev) do if p.kind == "land" then n = n + 1 Add(s.u0 - 16 + n * 0.25, "land", p.e.z) end end
         end
     end
     for _, e in ipairs(S.pins) do
         local place = e.kind == "run" and e.paint and ns.ReplayPlaces.BY[e.dg]
-        if place then Add(e.u - 5, "paint", ns.ReplayPlaces.Painting(place)) end
+        if place then Add(e.u - 9, "paint", ns.ReplayPlaces.Painting(place)) end
     end
     table.sort(l, function(a, b) return a[1] < b[1] end)
     return l
@@ -219,14 +219,15 @@ function W.Tick(_, dt)
     else
         D.V.root:SetAlpha(Ease(P.a / FADE))
     end
+    local v = W.Speed(W.t, P.rate) -- it runs between events and slows down for words (FilmPace.lua)
     if P.drag then W.t = P.drag()
     elseif P.playing then
-        W.t = min(P.S.len, W.t + dt * P.rate)
+        W.t = min(P.S.len, W.t + dt * v)
         if W.t >= P.S.len then P.playing = false end
     end
     Warm(W.t)
     local s = Draw()
-    Snd.Tick(W.t, P.rate, P.playing and not P.drag)
+    Snd.Tick(W.t, v, P.playing and not P.drag)
     if P.test then W.Test(s, real, debugprofilestop and debugprofilestop() - clock or 0) end
 end
 

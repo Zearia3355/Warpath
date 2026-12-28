@@ -10,7 +10,7 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 - The killer is a guess. A small addon of its own, Warpath Recap Probe (branch `death-recap-probe`), notes what the game's death recap says when Joe dies to a player. If it names the killer, use that (`Record.lua`, `Foes.Assailants`).
 
 ### Your film (branch `world-tour`)
-- First in-game test was 3.10.6-test40; test47 has the new music, waiting on Joe's ears. `FilmTest.lua` measures it and writes `WarpathGlobal.filmTest`; it never goes on main.
+- First in-game test was 3.10.6-test40; test47 has the new music and test48 the new pace, waiting on Joe. `FilmTest.lua` measures it and writes `WarpathGlobal.filmTest`; it never goes on main.
 - Then: a way in from the Chronicle, our own pictures for the dungeons without one, Alliance city music, who isn't offered a film, a test on an invented life, what's new and the changelog.
 
 ### Replays, for the next release

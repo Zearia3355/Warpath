@@ -306,10 +306,10 @@ local function Foot(s)
     S.from, S.to = S.from or date("%b %d", S.t0), S.to or date("%b %d", S.t1)
     Say(S.from, x0, FOOT + 16, 11, DIM, 1, 1, "l", nil, "")
     Say(S.to, x1, FOOT + 16, 11, DIM, 1, 1, "r", nil, "")
-    local f0, f1, g = FILMBAR[1], FILMBAR[2], C01(U / S.len)
+    local f0, f1, g = FILMBAR[1], FILMBAR[2], C01(W.Clock(U) / W.Clock(S.len))
     Rect("foot2", (f0 + f1) / 2, FOOT + 9, f1 - f0, 5, 0.25, 0.2, 0.13, 1)
     Rect("foot3", f0 + (f1 - f0) * g / 2, FOOT + 9, max(1, (f1 - f0) * g), 5, 0.9, 0.85, 0.7, 1)
-    Say(M(U) .. " / " .. M(S.len), f1, FOOT - 3, 14, INK, 1, 1, "r")
+    Say(M(W.Clock(U)) .. " / " .. M(W.Clock(S.len)), f1, FOOT - 3, 14, INK, 1, 1, "r")
 end
 W.Foot = Foot
 local function Where(z, a) -- the world in the corner, and where on it you are

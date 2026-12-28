@@ -120,6 +120,7 @@ function W.Make(db, who, class, want)
         end
         if ok then break end
     end
+    W.Pace(got)
     return got
 end
 function W.Lay(db, who, class, want, thins)

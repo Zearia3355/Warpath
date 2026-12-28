@@ -67,6 +67,25 @@ class RealFilms(unittest.TestCase):
             self.assertFalse([l for l in got if "again" in l or "refused" in l], got)
             self.assertGreaterEqual(len({l.split()[2] for l in got if l.split()[1] == "fight"}), 3, got)
 
+    def test_time_to_read(self):
+        """At 2x the travel is quicker, and every line in the plan is up as long as at 1x."""
+        for who in WHO:
+            save = next(Path(WTF).glob(f"*/{who}/SavedVariables/Warpath.lua"))
+            w, _ = FR.start(save, WHO[who], who.split("-")[0])
+            w.run("""local W, S = ns.Film, ns.Film.S
+                local function Real(a, b, rate) local t = 0 for u = a + 0.005, b, 0.01 do t = t + 0.01 / W.Speed(u, rate) end return t end
+                assert(#S.words > 40, "words " .. #S.words)
+                for _, q in ipairs(S.words) do
+                    local one, two = Real(q[1], q[2], 1), Real(q[1], q[2], 2)
+                    assert(two > one * 0.97 and one >= (q[2] - q[1]) * 0.93, ("%.1f: %.2f s at 1x, %.2f at 2x, %.2f of film"):format(q[1], one, two, q[2] - q[1]))
+                end
+                local one, two = Real(0, S.len, 1), Real(0, S.len, 2)
+                assert(math.abs(one - W.Clock(S.len)) < 1, "the clock is off: " .. one .. " " .. W.Clock(S.len))
+                assert(one > 100 and one < 300, "length " .. one)
+                assert(two < one * 0.88, "2x saves too little: " .. two .. " of " .. one)
+                assert(math.abs(Real(0, S.len, 0.5) - 2 * one) < 2, "half speed")
+                for _, u in ipairs({ 0, 33.3, 120, S.len }) do assert(math.abs(W.AtClock(W.Clock(u)) - u) < 0.06, "there and back at " .. u) end""")
+
 
 class NoLife(unittest.TestCase):
     def test_too_little_to_show(self):

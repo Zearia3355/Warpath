@@ -60,7 +60,7 @@ local function Mood(c)
     if blows >= 2 and blows * 2 >= calm then return "fight" end
     return c.form == "rounds" and "tavern" or "land"
 end
-local LEAST, FADE = 11, 1400 -- a tune gets this long at least (film seconds); its fade out, ms
+local LEAST, FADE = 11, 1400 -- a tune gets this long at least (seconds); its fade out, ms
 local RUN = 20               -- a battle track plays on through the next fight until it's had this long, then the next one takes over
 
 -- { u, mood, land } in order: a scene's own music beats the road's
@@ -77,7 +77,7 @@ local function Tunes(S)
     local out = { want[1] }
     for i = 2, #want do
         local w, last = want[i], out[#out]
-        local gap, keep = w[1] - last[1], true
+        local gap, keep = W.Clock(w[1]) - W.Clock(last[1]), true -- in real seconds
         if w[2] == "fight" and last[2] == "fight" then keep = gap >= RUN
         elseif gap < LEAST then
             if w[2] == "road" or last[2] == "title" and w[2] ~= "fight" then keep = false
