@@ -206,6 +206,17 @@ Design and reasons: `docs/design/replay.md`; how it's built and what's left: `do
 - **Remembered** in `cfg.replay`: `vol` (60), `fx` (true; no control yet: off keeps the words, drops flashes, shake and blood), `speed` (2; everyone set to it once in 3.10.5). Follow or stay isn't: where you start decides.
 - **Seeing it outside the game:** `tools/harness/replay_render.py` renders it from real saved data beside the mock (headless Chrome) at six moments, and `--seam start|end` sets its first and last frame beside the game's own map. Tests: `test_replay.py` (40), each proven able to fail by `mutate_replay.py` (34 mutants).
 
+## Your film (branch `world-tour`, not released)
+
+`/warpath film` plays your character's whole life in 2 to 5 minutes in the map window, over the replay's own window and map (`Replay.R.Lend`, `ReplayDraw.D.Map`). The code calls it `ns.Film`: `ns.Tour` is the war table's first-run tour.
+
+- **Scenes (`FilmPick.lua`)**: rules only, no writing by hand. It scores what is saved (fights, bad days, dungeon runs, quest days, level climbs) and takes the best while they differ, so its length follows the life. No scenes, no film.
+- **Running order (`FilmPlan.lua`)**: title, then each scene with the days between it rushed through; a land is lifted off the map, inside a halo, only when the camera goes there. A dungeon's painting shows once. Then the whole life on one map, miles, monsters, hours and the last page of figures (`FilmEnd.lua`), which stays until you close it.
+- **Drawing (`FilmDraw.lua`)**: the client's own zone tiles cut along our land outlines (`Art/film/land`), our own dungeon pictures (`Art/film`), the replay's emblems where one isn't drawn yet.
+- **Sound (`FilmSound.lua`)**: planned before it starts. The game's own music tracks play as sound kits, so the replays' volume applies; a silent track holds the zone's music back. Effects play on the cues, never the same hit twice running; the gong sounds twice in all. The rushes are our own files (`Art/film/rush*.ogg`), which take no volume.
+- **Bar**: play, your life by day (drag it), the film's own time (drag it), speed, sound, close.
+- **Spirit Healer**: the first death shown, the last when three or more fall within 45 minutes in one land, and each death of a bad-day scene. Other deaths are a skull.
+
 ## Kills, deaths, streaks
 
 ### Counting

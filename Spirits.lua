@@ -130,6 +130,7 @@ local function Vec(x, y)
     return { x = x, y = y, GetXY = function(v) return v.x, v.y end }
 end
 
+Spirits.LIST = LIST -- your film's Spirit Healer waits at one of these (FilmPlan.lua)
 local function World(mapID, x, y)
     if not (C_Map and C_Map.GetWorldPosFromMapPos) then return end
     local ok, c, wp = pcall(C_Map.GetWorldPosFromMapPos, mapID, Vec(x, y))

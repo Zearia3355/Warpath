@@ -9,6 +9,10 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 ### Who killed you, for certain
 - The killer is a guess. A small addon of its own, Warpath Recap Probe (branch `death-recap-probe`), notes what the game's death recap says when Joe dies to a player. If it names the killer, use that (`Record.lua`, `Foes.Assailants`).
 
+### Your film (branch `world-tour`)
+- First in-game test is 3.10.6-test40. `FilmTest.lua` measures it and writes `WarpathGlobal.filmTest`; it never goes on main.
+- Then: a way in from the Chronicle, our own pictures for the dungeons without one, Alliance city music, who isn't offered a film, a test on an invented life, what's new and the changelog.
+
 ### Replays, for the next release
 - Krol'dok Stronghold, Blackmaw Hold, Shaper's Terrace and the Drowned City could play over their paintings, which the game can draw. They keep the card for now, as does Alcaz Prison, which has none.
 - The approved motion previews are `tools/out/design/replay/*.html`, on Joe's PC only.

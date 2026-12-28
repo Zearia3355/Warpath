@@ -217,6 +217,8 @@ local function Button(parent, w, h, x, tip)
     return b
 end
 
+R.Button, R.Tip = Button, Tip -- your film's bar has them too
+
 -- The replays' volume, on a bar at x: the game's slider art, its own little
 -- track. slider.Load() shows what's saved.
 function R.Volume(bar, x)
@@ -760,6 +762,12 @@ local function LiftTick(dt)
 end
 
 local function Finish()
+    if R.film then
+        local film = R.film
+        R.film = nil
+        film.Ended()
+        B.frame:Show()
+    end
     if R.lift then LiftEnd(R.lift, R.lift.dir < 0) end
     Free(false)
     R.active, R.phase, R.playing = false, "off", false
@@ -797,6 +805,7 @@ end
 -- Ease to the whole zone, show the real map there, fade.
 function R.Close()
     if not R.active then return end
+    if R.film then return R.film.Close() end
     if R.phase == "outro" or R.phase == "back" then return end
     if R.page and not InCombatLockdown() and R.Return() then return end
     local z = R.S.stay or Plan.MapAt(R.S, R.u).z
@@ -809,6 +818,7 @@ end
 
 function R.Toggle()
     if not R.active or R.phase == "outro" then return end
+    if R.film then return R.film.Toggle(true) end
     R.idle = 0
     if R.u >= R.S.len then
         R.Seek(0)
@@ -995,6 +1005,23 @@ local function Setup()
     Hook()
     return true
 end
+
+-- Your film plays in this window too (Film.lua): it draws itself and keeps its
+-- own time; the window's rules stay (a fight, a map change or Escape ends it).
+function R.Lend(film)
+    if not Setup() then return end
+    if R.active then Finish() end
+    R.film, R.page = film, nil
+    R.active, R.phase, R.playing = true, "film", false
+    ns.replay.active = true
+    B.frame:Hide()
+    root:SetAlpha(0)
+    root:Show()
+    root:SetScript("OnUpdate", film.Tick)
+    if R.button then R.button:Hide() end
+    return root, R.level
+end
+R.Finish = Finish
 
 -- Play pick { src, S, stay } in the map window.
 function R.Play(pick, lift, page)

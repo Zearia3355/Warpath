@@ -311,3 +311,6 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | Reputation is recorded now, silently, because past gains can't be recovered: standings, gains per level or month, and what each quest raised. Added before Joe answered; it is one block to take out | Claude's call |
 | 2026-12-28 | Who Rolled What follows /rolls for an item the leader, an assistant or the master looter links, on any loot method, and shows nothing until someone rolls | Joe asked for it ("be smart about when it does"); the rules are Claude's call |
 | 2026-12-28 | /rolls name a winner only on master loot, from the game's own loot line. Off master loot the item is traded, which the game doesn't announce, and a loot line for it is another copy | Claude's call |
+| 2026-12-28 | Build your life's film (world tour) into the addon now, for feedback. It leans to stats and what you did, the Chronicle to a story; whether they share anything is decided later | Joe |
+| 2026-12-28 | The film borrows the replay's window and map and keeps its own clock, bar and sounds, so replays stay as they are. It is `ns.Film` and `/warpath film` in code, because `/warpath tour` was taken | Claude's call |
+| 2026-12-28 | The film's music plays through sound kits, not PlayMusic: only those take a volume and can fade | Claude's call |

@@ -368,6 +368,14 @@ local function ZonesOn(on)
     return list
 end
 D.ZonesOn = ZonesOn
+local both
+local function Everywhere() -- both continents' zones: your film looks across the sea
+    if not both then
+        both = {}
+        for _, on in ipairs({ 1414, 1415 }) do for _, n in ipairs(ZonesOn(on)) do both[#both + 1] = n end end
+    end
+    return both
+end
 
 -- Which maps show, and how strongly, bottom first: both continents (or a
 -- stay's one); up close, every zone in view on your continent, so all the
@@ -379,7 +387,8 @@ local NEAR = 3
 local near, order = {}, {}
 local function Maps(S, u, cam, out, extra)
     for i = #out, 1, -1 do out[i] = nil end
-    local m, prev = Plan.MapAt(S, u)
+    local m, prev = S.film, nil -- your film says which land it's in (Film.lua)
+    if not m then m, prev = Plan.MapAt(S, u) end
     local cw = cam.w
     if S.stay then
         local on = Plan.Rect(S.stay).on
@@ -393,9 +402,8 @@ local function Maps(S, u, cam, out, extra)
     for z in pairs(near) do near[z] = nil end
     for i = #order, 1, -1 do order[i] = nil end
     if close > 0.01 then
-        local on = Plan.Rect(m.z).on
         local hw, hh = cw / 2, cw * V.SH / W / 2
-        for _, n in ipairs(ZonesOn(on)) do
+        for _, n in ipairs(S.film and Everywhere() or ZonesOn(Plan.Rect(m.z).on)) do
             local r = n.r
             if r.x < cam.x + hw and r.x + r.w > cam.x - hw and r.y < cam.y + hh and r.y + r.h > cam.y - hh then
                 near[n.z] = true
@@ -435,6 +443,33 @@ local function Maps(S, u, cam, out, extra)
     end
     return m
 end
+-- One land's art cut out along its border, in a frame of its own (parent, at
+-- level lv): your film lifts it off the map. mask: the outline.
+function D.Land(parent, lv, z, mask)
+    local files = C_Map.GetMapArtLayerTextures and C_Map.GetMapArtLayerTextures(z, 1)
+    local layers = C_Map.GetMapArtLayers and C_Map.GetMapArtLayers(z)
+    local L1 = layers and layers[1]
+    if not (files and L1 and #files > 0) then return end
+    local LW, LH = L1.layerWidth or 1002, L1.layerHeight or 668
+    local tw, th = L1.tileWidth or 256, L1.tileHeight or 256
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(LW, LH)
+    f:SetFrameLevel(lv)
+    local cut = NoSnap(f:CreateMaskTexture())
+    cut:SetTexture(mask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    cut:SetAllPoints(f)
+    local tiles, cols = {}, ceil(LW / tw)
+    for k, file in ipairs(files) do
+        local t = Tile(f, file, (k - 1) % cols, floor((k - 1) / cols), tw, th, LW, LH)
+        if t then
+            t:AddMaskTexture(cut)
+            tiles[#tiles + 1] = t
+        end
+    end
+    Explored(f, z, tw, th, cut, tiles)
+    return { f = f, z = z, tiles = tiles, LW = LW, LH = LH }
+end
+
 local wanted = {}
 
 local function DrawMaps(S, u, cam, k, X0, Y0, grey)
@@ -1316,6 +1351,19 @@ function D.Frame(u, cam)
     if wave then drain = 0.6 * (1 - Ease(wave)) elseif drain > 0 then drain = drain * (1 - 0.4 * Ease(age - 1.2)) end
     o.me, o.e0, o.age, o.map, o.drain, o.heat, o.k, o.X0, o.Y0, o.fx, o.creepVig = me, e0, age, m, drain, heat, k, X0, Y0, fx, creepVig
     return o
+end
+
+-- Only the map, for your film: S.film { z } is the land it's in. Returns where
+-- yards fall on the stage: x0, y0 and stage units a yard.
+function D.Map(S, u, cam)
+    local k = W / cam.w
+    local X0, Y0 = W / 2 - cam.x * k, V.SH / 2 - cam.y * k
+    V.world:ClearAllPoints()
+    V.world:SetPoint("TOPLEFT", V.stage, "TOPLEFT", 0, 0)
+    V.drain, V.rise = 0, nil
+    DrawMaps(S, u, cam, k, X0, Y0, 0)
+    V.arrow:Hide() V.ride:Hide() V.wings:Hide() V.glow:Hide()
+    return X0, Y0, k
 end
 
 -- Forget the drawing (the replay ended): hide what was shown.

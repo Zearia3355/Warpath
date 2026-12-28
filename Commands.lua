@@ -119,6 +119,9 @@ end
 -- the replay plays in the map window (Replay.lua); again to close it
 function H.replay(arg) ns.Replay.Command(arg) end
 
+-- your whole life as a film (Film.lua); again to close it
+function H.film(arg) ns.Film.Command(arg) end
+
 function H.waypoint(arg)
     arg = arg:lower()
     if arg == "death" then
@@ -663,6 +666,7 @@ local LIST = {
     { "map",       "map [on|off]",                  "show / hide everything Warpath draws", "Map", true, H.map },
     { "layer",     "layer <name> [on|off]",         "battle, roads, trail, runs, flights, spirits, marks, sightings, guild", "Map", false, H.layer },
     { "replay",    "replay [hours]",                "replay your latest campaign on the map, or the last hours (up to 24)", "Map", true, H.replay },
+    { "film",      "film",                          "watch your character's whole life as a film, in your map window", "Map", true, H.film },
     { "waypoint",  "waypoint death|kill",           "waypoint to your last death or kill", "Map", false, H.waypoint },
     { "table",     "table [on|off|reset]",          "the war table",                      "Map", false, H.table },
     { "minimap",   "minimap [on|off]",              "the minimap button",                 "Map", false, H.minimap },

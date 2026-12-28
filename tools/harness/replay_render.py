@@ -192,7 +192,10 @@ class Painter(BR.Painter):
         return im
 
     def texture_tile(self, o, tex, w, h):
-        low = BR._short(tex).lower()
+        ca = client_art(tex) if (o["__rotation"] or 0) else None
+        if ca is not None:
+            return self.crop_coords(o, ca).resize((w, h), Image.LANCZOS)
+        low = BR._short(str(tex)).lower()
         if low == "attack":            # the map's kill pin: crossed blades
             im = Image.new("RGBA", (max(w, 1), max(h, 1)), (0, 0, 0, 0))
             d = ImageDraw.Draw(im)
@@ -267,8 +270,11 @@ class Painter(BR.Painter):
             grey = tile.convert("L").convert("RGBA")
             tile = Image.blend(tile, grey, _clip(amt, 0, 1))
             tile.putalpha(a)
+        gr = o["__gradient"]
+        if gr is not None:
+            tile = ImageChops.multiply(tile, BR.gradient(gr[1], gr[2], gr[3], tile.size))
         v = o["__vertex"]
-        if v is not None:
+        if v is not None and gr is None:
             tile = ImageChops.multiply(tile, Image.new("RGBA", tile.size, tuple(
                 int(round(255 * _clip(x if x is not None else 1, 0, 1))) for x in (v[1], v[2], v[3], v[4]))))
         a = self.tree.alpha(o)

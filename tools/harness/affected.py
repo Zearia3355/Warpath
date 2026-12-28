@@ -38,7 +38,7 @@ MAP = [
     (r"tools/harness/(wow_stub\.lua|harness\.py|globalstrings\.lua)$", ALL, "*", ["test_*.py"]),
     (r"tools/harness/make_globalstrings\.py$", "", "", []),
     (r"tools/harness/book_render\.py$", BOOK, "*", []),
-    (r"tools/harness/(render|replay_render|chronicler_samples)\.py$", "", "", []),   # render tools: no tests pin them
+    (r"tools/harness/(render|replay_render|film_render|chronicler_samples)\.py$", "", "", []),   # render tools: no tests pin them
     (r"tools/harness/map_rects\.lua$", MAPS, "", []),
     (r"tools/harness/tooltip_sim\.lua$", "", "", ["test_tips.py"]),
     (r"tools/harness/foes_sample\.lua$", "", "", ["test_spacing.py"]),
@@ -80,6 +80,7 @@ MAP = [
     (r"^(ChronBattle\w*|Battle|BattleStats|BattleReplay|BattleFilm|Queue)\.lua$", "Battlegrounds BattlegroundsMapFrame BattleQueue BookSafe", "battlegrounds", []),
     (r"^BattleShare\.lua$|^tools/harness/bg_\w+_sample\.lua$", "Battlegrounds BattleShare BattleQueue BookSafe", "battlegrounds", []),
     (r"^HudBattle\.lua$", "BattleHUD Battlegrounds", "", []),
+    (r"^Film\w*\.lua$|^Art/film/", "Boot", "", ["test_film.py"]),
     (r"^(Replay|ReplayDraw|ReplayHud|ReplayPlan|ReplayPlaces|ReplayInside|ReplayDice|ReplayVoice|BattleFilm)\.lua$|^Art/replay/", "Boot", "",
      ["test_replay.py", "test_replay_plan.py", "test_replay_deeds.py", "test_replay_voice.py", "mutate_replay.py", "mutate_replay_plan.py"]),
     (r"^Hud\.lua$|^Linger\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour " + MAPS, "", ["test_screen.py"]),
