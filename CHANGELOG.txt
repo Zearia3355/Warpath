@@ -9,6 +9,8 @@ Mugs
   for the same thing, the first one raised takes the other's offer
   away, and raising back answers it. Raise at the same time and you
   both get a Cheers. It used to go around twice.
+- Click the mug counter, or /toast, at someone whose mug you haven't
+  answered yet and it raises back. It no longer starts a new round.
 - When a friend raises back for two of your mugs in a row, both count.
 
 Friends & Foes

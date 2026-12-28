@@ -995,7 +995,9 @@ function G.CounterTip(self)
     local tgt = TargetCompanion()
     if tgt and M then
         local ok, left = M.CanSendManual(tgt.name)
-        if ok then
+        if G.Owes(tgt.name) then
+            GameTooltip:AddLine("Click to raise one back to " .. FirstName(tgt.name), 1, 0.82, 0)
+        elseif ok then
             GameTooltip:AddLine("Click to raise a mug to " .. FirstName(tgt.name), 1, 0.82, 0)
         else
             GameTooltip:AddLine(("Cooldown for %s (%ds)"):format(FirstName(tgt.name), left), 0.63, 0.63, 0.63)
@@ -1059,11 +1061,17 @@ local function SizePip(p)
     p:SetSize(math.max(16, 16 + 3 + nw + qw + 2), 18)
 end
 
--- A click on a mug counter: a mug to the companion you're targeting.
+-- A click on a mug counter: a mug to the companion you're targeting. While
+-- theirs to you is unanswered it's the mug back, never a new round (Joe, Dec 28).
 function G.Toast(from)
     local who = TargetCompanion()
     local M = ns.Mugs
     if not (who and M) then return end
+    if G.AnswerArrival(who.name) then
+        M.HoldManual(who.name)   -- a second click isn't a new round either
+        G.CounterRefresh()
+        return
+    end
     local ok, left = M.CanSendManual(who.name)
     if not ok then
         if ns.Print then ns.Print(("You just raised a mug to %s. Wait %ds."):format(FirstName(who.name), left)) end
@@ -1393,10 +1401,62 @@ local function UpdateStackBadge(pop)
     end
 end
 
-local ApplyArriveText, BackClink -- forward declarations
+local ApplyArriveText, BackClink, QueueEntry -- forward declarations
+-- A mug of theirs you haven't answered that isn't on a card yet: flying in,
+-- behind another card, or waiting out a fight. Their name's place in senders,
+-- and the queued entry (nil: the one flying in).
+local function Unseen(name)
+    local M = ns.Mugs
+    local want = M.Key(M.ResolveName and M.ResolveName(name) or name)
+    local function Find(list)
+        for i, s in ipairs(list or {}) do if M.Key(s.name) == want then return i end end
+    end
+    if arrive and arrive.state == "flying" and not (arrive.isBack or arrive.answered or arrive.sample) then
+        local i = Find(arrive.senders)
+        if i then return i end
+    end
+    for n, q in ipairs(arriveQueue) do
+        local i = not q.back and Find(q.senders)
+        if i then return i, q, n end
+    end
+end
+-- Raised back before it showed: it still comes, as "Cheers!" with no button.
+local function AnswerUnseen(name, typed)
+    local M = ns.Mugs
+    if not (name and M) then return false end
+    local i, q, n = Unseen(name)
+    if not i then
+        local a = M.AnswerWaiting(name)
+        if a then G.Raise(a.from, a.why, true, a.tier, a.kind, a.detail, typed) end
+        return a ~= nil
+    end
+    local e = q or arrive
+    local s, why = e.senders[i], q and q.why or arrive.reason
+    if not q and #e.senders == 1 then
+        arrive.isBack = true
+    else
+        table.remove(e.senders, i)
+        e.from = e.senders[1]
+        if q and #q.senders == 0 then table.remove(arriveQueue, n) end
+        QueueEntry({ from = s, why = why, back = true, tier = s.tier, kind = e.kind, detail = e.detail, senders = { s } })
+    end
+    G.Raise({ name = s.name, class = s.class }, why, true, s.tier or 1, e.kind, e.detail, typed)
+    return true
+end
+-- Do you owe them one?
+function G.Owes(name)
+    local M = ns.Mugs
+    if not (name and M) then return false end
+    if arrive and arrive:IsShown() and arrive.senders and not (arrive.answered or arrive.isBack or arrive.sample) then
+        local want = M.Key(M.ResolveName and M.ResolveName(name) or name)
+        for _, s in ipairs(arrive.senders) do if M.Key(s.name) == want then return true end end
+    end
+    return Unseen(name) ~= nil or M.AnswerWaiting(name, true) ~= nil
+end
 function G.AnswerArrival(name, typed)
-    if not (arrive and (arrive.state == "shown" or arrive:IsShown()) and arrive.senders and #arrive.senders > 0) or arrive.answered or arrive.isBack or arrive.sample then
-        return false
+    if not (arrive and (arrive.state == "shown" or arrive:IsShown()) and arrive.senders and #arrive.senders > 0) or arrive.answered or arrive.isBack or arrive.sample
+        or arrive.state == "flying" then
+        return AnswerUnseen(name, typed)
     end
     local M = ns.Mugs
     local matchedIdx = nil
@@ -1405,7 +1465,7 @@ function G.AnswerArrival(name, typed)
         for i, s in ipairs(arrive.senders) do
             if M.Key(s.name) == want then matchedIdx = i break end
         end
-        if not matchedIdx then return false end
+        if not matchedIdx then return AnswerUnseen(name, typed) end
     end
     if matchedIdx and #arrive.senders > 1 then
         local s = table.remove(arrive.senders, matchedIdx)
@@ -2295,7 +2355,7 @@ local function AddUniqueSender(list, s)
     return true
 end
 
-local function QueueEntry(entry)
+QueueEntry = function(entry)
     for _, q in ipairs(arriveQueue) do
         if (q.kind or "") == (entry.kind or "") and (q.detail or "") == (entry.detail or "")
             and (q.back and true or false) == (entry.back and true or false) then

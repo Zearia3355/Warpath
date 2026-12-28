@@ -1231,6 +1231,8 @@ function M.CanSendManual(name)
     return true, 0
 end
 
+function M.HoldManual(name) session.manualSent[Key(ResolveName(name) or name)] = GetTime() end
+
 -- Raise (or raise back) to who: the gesture, by whisper
 function M.Send(who, kind, detail, back, tier)
     if not (who and Str(who.name)) then return false end
@@ -1397,6 +1399,19 @@ end
 function M.QueuedCount()
     PruneArriveQ()
     return #arriveQ
+end
+
+-- Theirs, waiting out a fight, that you raise back to now (Gesture.lua): it
+-- shows as "Cheers!" after. peek: only look.
+function M.AnswerWaiting(name, peek)
+    PruneArriveQ()
+    local k = Key(ResolveName(name) or name)
+    for _, a in ipairs(arriveQ) do
+        if not a.back and Key(a.from.name) == k then
+            if not peek then a.back = true end
+            return a
+        end
+    end
 end
 
 local function EnqueueArrive(a)

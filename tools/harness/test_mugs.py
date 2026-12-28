@@ -2440,6 +2440,74 @@ class OneRound(unittest.TestCase):
         self.assertEqual(self.got(a), 2, "the same answer twice is one")
 
 
+    # -- the counter (Joe, Dec 28: "the option to SEND a mug shouldnt show
+    #    either, if one has already been sent and you now have offer cheers")
+    def target(self, w, name, cls):
+        first = name.split()[0]
+        w.run(f"""local un, uc, up, ue, fn = UnitName, UnitClass, UnitIsPlayer, UnitExists, ns.FullName
+            UnitName = function(u) if u == 'target' then return '{first}' end return un(u) end
+            UnitClass = function(u) if u == 'target' then return '{cls}', '{cls}' end return uc(u) end
+            UnitIsPlayer = function(u) return u == 'target' or up(u) end
+            UnitExists = function(u) return u == 'target' or ue(u) end
+            UnitIsUnit = function(x, y) return x == y end
+            ns.FullName = function(u) if u == 'target' then return {lua_str(name)} end return fn(u) end""")
+        self.assertTrue(w.eval("ns.Gesture.TargetCompanion() ~= nil"))
+
+    def tip(self, w):
+        w.run("__H.tip = {} GameTooltip.AddLine = function(_, t) __H.tip[#__H.tip + 1] = t end ns.Gesture.CounterTip(ns.Gesture.pip or UIParent)")
+        return w.eval("__H.tip[1]")
+
+    def raised_by_ann(self):
+        moment(self.a, "run", detail="Uldaman")
+        self.a.advance(1)
+        self.target(self.b, ANN, "WARRIOR")
+        self.assertIn("raise a mug to Ann", self.tip(self.b))
+        click(self.a, "WarpathMugOffer.raise")
+
+    def counter_answers(self):
+        g, a, b = self.g, self.a, self.b
+        self.assertIn("raise one back to Ann", self.tip(b))
+        b.run("ns.Gesture.Toast() ns.Gesture.Toast()")
+        self.assertNotIn("Click", self.tip(b), "answered: no new round on offer straight away")
+        g.step(1)
+        self.assertEqual((self.got(a), self.got(b)), (1, 1), "two clicks, one mug back")
+        self.assertEqual(self.arrival(a), "cheers")
+
+    def test_the_counter_raises_back_to_the_card_you_have(self):
+        self.raised_by_ann()
+        self.g.step(1)
+        self.assertEqual(self.arrival(self.b), "raise back")
+        self.counter_answers()
+
+    def test_the_counter_raises_back_while_theirs_is_flying_in(self):
+        self.raised_by_ann()
+        self.g.step(0.1)
+        self.assertEqual(self.b.eval("WarpathMugArrive.state"), "flying")
+        self.counter_answers()
+        self.assertEqual(self.arrival(self.b), "cheers", "it lands with nothing left to press")
+
+    def test_the_counter_raises_back_behind_another_card(self):
+        self.b.run("ns.Gesture.Arrive({ name = 'Zed Other', class = 'MAGE' }, 'for the duel', false, 1, 'duel', '')")
+        self.raised_by_ann()
+        self.g.step(0.1)
+        self.assertEqual(self.b.eval("#ns.Gesture.arriveQueue"), 1)
+        self.counter_answers()
+        self.assertTrue(self.b.eval("ns.Gesture.arriveQueue[1].back"))
+        self.assertEqual(self.arrival(self.b), "raise back", "Zed's still wants its answer")
+
+    def test_the_counter_raises_back_in_a_fight(self):
+        g, b = self.g, self.b
+        b.run("__H.combat = true")
+        self.raised_by_ann()
+        g.step(0.1)
+        self.assertEqual(b.eval("ns.Mugs.QueuedCount()"), 1)
+        self.assertIn("raise one back to Ann", self.tip(b))
+        b.run("ns.Gesture.Toast() ns.Gesture.Toast() __H.combat = false ns.Mugs.FlushArrive()")
+        g.step(1)
+        self.assertEqual((self.got(self.a), self.got(b)), (1, 1))
+        self.assertEqual((self.arrival(self.a), self.arrival(b)), ("cheers", "cheers"))
+
+
 # Every moment there is, as each side would be offered it: (kind, detail) for you and for them.
 EVERY_MOMENT = r"""(function()
     local M, out = ns.Mugs, {}
