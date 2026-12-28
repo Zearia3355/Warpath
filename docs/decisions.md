@@ -313,3 +313,5 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | /rolls name a winner only on master loot, from the game's own loot line. Off master loot the item is traded, which the game doesn't announce, and a loot line for it is another copy | Claude's call |
 | 2026-12-28 | At 60, reputation gains are kept per week ("Per month may be too long") | Joe; only reputation, not the month rows, and weeks turning Tuesday 15:00 UTC: Claude's call |
 | 2026-12-28 | "X joins you" at most once a day per person, not overall (Claude's call: across all your characters, the day turning at 6 in the morning) | Joe |
+| 2026-12-28 | "Three blues" isn't great: "a lot of blues are not fantastic" | Joe |
+| 2026-12-28 | So that mug is dropped (also from friends on older versions), and a first blue counts only on Need. Item colour alone doesn't make a loot mug; epics keep theirs | Claude's call |
