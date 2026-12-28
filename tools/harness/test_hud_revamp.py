@@ -1119,6 +1119,78 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
         self.refresh_all(a)
         self.assertEqual(a.eval("WarpathRollsHUD:GetWidth() .. 'x' .. WarpathRollsHUD:GetHeight()"), size)
 
+    # A friend on 3.10.5 fought the window while moving it off a mug card to reach
+    # its button: let go under the card it flew to the overlay's side, let go
+    # beside it, it hung from the card and left with it.
+    def rolls_by_a_card(self):
+        a = self.held_rolls()
+        a.run("""ns.db.hudBoxes = { WarpathRollsHUD = { to = "WarpathDungeonHUD", side = "below", dx = 0, x = 60, y = 659 } }
+            ns.Gesture.Offer({ name = "X" }, "sample", 1, nil, nil, true)
+            WarpathMugOffer:SetScript("OnUpdate", nil)
+            WarpathMugOffer.phase = "wait"
+            ns.Boxes.Relayout()
+            __At(WarpathDungeonHUD, 60, 760, 200, 98)
+            __At(WarpathMugOffer, 60, 659, 200, 84)""")
+        return a
+
+    def let_go(self, a, l, t):
+        a.run(f"""__At(WarpathRollsHUD, 60, 659, 170, 140)
+            WarpathRollsHUD:GetScript("OnDragStart")(WarpathRollsHUD)
+            __At(WarpathRollsHUD, {l}, {t}, 170, 140)
+            WarpathRollsHUD:GetScript("OnDragStop")(WarpathRollsHUD)
+            ns.HudInstance.Refresh() ns.HudRolls.Relayout() ns.Boxes.Relayout()""")
+
+    def test_rolls_window_let_go_by_a_mug_card_stays_there(self):
+        for where, l, t in (("under it", 64, 570), ("beside it", 267, 650), ("on it", 66, 640)):
+            with self.subTest(where=where):
+                a = self.rolls_by_a_card()
+                self.let_go(a, l, t)
+                k = a.eval("ns.Boxes.K(WarpathRollsHUD)")
+                want = f"TOPLEFT UIParent BOTTOMLEFT {l / k:.2f} {t / k:.2f}"
+                if where == "on it":   # 14 or less under the overlay: it snaps to the overlay, as ever
+                    self.let_go(a, l, 655)
+                    want = "TOPLEFT WarpathDungeonHUD BOTTOMLEFT 0.00 -3.33"
+                self.assertEqual(a.eval("__Point(WarpathRollsHUD)"), want)
+                a.run("WarpathMugOffer:Hide() ns.Boxes.Relayout()")
+                self.assertEqual(a.eval("__Point(WarpathRollsHUD)"), want, "the card going changes nothing")
+
+    def test_rolls_window_saved_on_a_card_goes_by_its_own_spot(self):
+        a = self.rolls_by_a_card()
+        a.run("""ns.db.hudBoxes.WarpathRollsHUD = { to = "WarpathMugOffer", side = "right", dy = 0, x = 270, y = 540 }
+            ns.Boxes.Relayout()""")
+        self.assertEqual(a.eval("__Point(WarpathRollsHUD)"), "TOPLEFT UIParent BOTTOMLEFT 300.00 600.00")
+
+    def test_rolls_window_let_go_under_the_war_table_stays_under_it(self):
+        a = self.held_rolls()
+        a.run("""IsInInstance = function() return false, "none" end
+            ns.S.inInstance = false
+            ns.cfg.worldRolls, ns.cfg.hudShown = "on", true
+            ns.HudInstance.Refresh() ns.S.hud:Show() ns.UpdateHUD() ns.HudRolls.Relayout()
+            __At(WarpathHUD, 60, 760, 200, 150)""")
+        self.let_go(a, 64, 605)
+        self.assertEqual(a.eval("__Point(WarpathRollsHUD)"), "TOPLEFT WarpathHUD BOTTOMLEFT 0.00 -3.33")
+
+    def test_the_row_you_drag_by_is_not_hidden_in_your_hand(self):
+        a = self.held_rolls()
+        a.run("""ns.HudRolls._OnStartRoll(77, 60000)
+            __hid = 0
+            local row
+            for _, c in ipairs({ WarpathRollsHUD:GetChildren() }) do
+                for _, r in ipairs({ c:GetChildren() }) do
+                    if r:IsShown() and r.who and r:GetScript("OnDragStart") then row = row or r end
+                end
+            end
+            assert(row, "a player row to drag by")
+            __At(WarpathRollsHUD, 640, 420, 170, 140)
+            row:GetScript("OnDragStart")(row)
+            local hide = row.Hide
+            row.Hide = function(self) __hid = __hid + 1 return hide(self) end
+            ns.HudInstance.Refresh() ns.HudRolls.Render()
+            __held = __hid
+            row:GetScript("OnDragStop")(row)""")
+        self.assertEqual(a.eval("__held"), 0)
+        self.assertGreater(a.eval("__hid"), 0, "drawn again once you let go")
+
     def test_rolls_window_hidden_mid_drag_is_let_go(self):
         a = self.held_rolls()
         a.run("""__At(WarpathRollsHUD, 640, 420, 170, 140)
@@ -1299,6 +1371,10 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
         self.land(a)
         a.run("""ns.db.hudBoxes.WarpathRollsHUD = { to = "WarpathMugArrive", side = "below", dx = 0, x = 60, y = 500 }
             __At(WarpathRollsHUD, 60, 640, 170, 140)""")
+        # since 3.10.6 the window lets go of the card, and the card settles once
+        a.run("ns.Boxes.Place(WarpathRollsHUD)")
+        self.assertEqual(a.eval("tostring(ns.db.hudBoxes.WarpathRollsHUD.to)"), "nil")
+        self.settle(a)
         before = a.eval("__Rect(WarpathMugArrive)[2]")
         for _ in range(3):
             self.settle(a)
@@ -1384,6 +1460,195 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
         self.assertAlmostEqual(a.eval("__Rect(WarpathRollsHUD)[2]"), a.eval("__Rect(WarpathDungeonHUD)[4]") - 3, places=1)
         self.assertEqual(a.eval("__worst"), 0, "frames in which the card covered a box")
         self.assertTrue(a.eval("__OnScreen(WarpathMugOffer)"))
+
+
+class RollsWindowDraggedForReal(unittest.TestCase):
+    """The window dragged frame by frame, as the client does it: it follows the
+    mouse, the addon's own timers and card animations run, and every edge comes
+    from real anchors. Joe's saved boxes (Lethality, 2026-12-27) and a friend's
+    default mug card."""
+
+    MINE = """{
+        WarpathDungeonHUD = { x = 58.33, y = 760.83, w = 185, h = 89, scale = 1.1 },
+        WarpathMugOffer = { to = "WarpathDungeonHUD", side = "right", dy = 41.6, x = 263.33, y = 802.43 },
+        WarpathRollsHUD = { to = "WarpathDungeonHUD", side = "below", dx = 0, x = 60.83, y = 659.1, w = 203, h = 135, scale = 1 },
+        WarpathHUD = { w = 200 } }"""
+    FRIEND = """{
+        WarpathDungeonHUD = { x = 58.33, y = 760.83 },
+        WarpathRollsHUD = { to = "WarpathDungeonHUD", side = "below", dx = 0, x = 58.33, y = 640 } }"""
+
+    def play(self, boxes, late=False):
+        g, (a,) = net(ANN)
+        a.run(f"""
+            UIParent.GetLeft, UIParent.GetBottom = function() return 0 end, function() return 0 end
+            UIParent.GetRight, UIParent.GetTop = function() return 1589 end, function() return 894 end
+            UIParent.GetWidth, UIParent.GetHeight = UIParent.GetRight, UIParent.GetTop
+            ns.HudRolls._Reset()
+            ns.db.hudBoxes = {boxes}
+            ns.cfg.dgRolls, ns.cfg.dgHud = "on", true
+            IsInInstance = function() return true, "party" end
+            GetInstanceInfo = function() return "Scholomance", "party", 1, "Normal", 5, 0, false, 289 end
+            ns.S.inInstance = true
+        """)
+        a.run("""
+            local X = { LEFT = 0, RIGHT = 1 }
+            local function Part(p) -- how far along the box a point is
+                return p:find("LEFT") and 0 or p:find("RIGHT") and 1 or 0.5, p:find("TOP") and 0 or p:find("BOTTOM") and 1 or 0.5
+            end
+            local HUDS = { "WarpathDungeonHUD", "WarpathRollsHUD", "WarpathMugOffer", "WarpathMugArrive" }
+            function __Edges(f, n)   -- screen units, from the anchors
+                if f == UIParent then return 0, 894, 1589, 0 end
+                assert((n or 0) < 12, "an anchor loop")
+                local p, rel, rp, x, y = f:GetPoint(1)
+                if type(rel) ~= "table" then rel, rp, x, y = UIParent, p, rel, rp end
+                local k = ns.Boxes.K(f)
+                local w, h = f:GetWidth() * k, f:GetHeight() * k
+                local l, t, r, b = __Edges(rel, (n or 0) + 1)
+                local mx, my = Part(p) local tx, ty = Part(rp)
+                local L = l + (r - l) * tx + (x or 0) * k - w * mx
+                local T = t - (t - b) * ty + (y or 0) * k + h * my
+                return L, T, L + w, T - h
+            end
+            -- late: edges read as on the last frame drawn
+            local tracked, drawn, LATE = {}, {}, LATE_
+            function __Track()
+                for _, n in ipairs(HUDS) do
+                    local f = _G[n]
+                    if f and not tracked[f] then
+                        tracked[f] = true
+                        for i, m in ipairs({ "GetLeft", "GetTop", "GetRight", "GetBottom" }) do
+                            f[m] = function(self) if not self:GetPoint(1) then return nil end return (LATE and drawn[self] and drawn[self][i] or (select(i, __Edges(self)))) / ns.Boxes.K(self) end
+                        end
+                    end
+                end
+            end
+            ns.HudInstance.Refresh()
+            -- the client's side of a drag
+            __mx, __my, __mover, __jumps, __ended = 0, 0, nil, {}, 0
+            WarpathRollsHUD.StartMoving = function(f)
+                local l, t = __Edges(f)
+                __mover = { f = f, dx = l - __mx, dy = t - __my, l = l, t = t }
+            end
+            WarpathRollsHUD.StopMovingOrSizing = function(f) if __mover and __mover.f == f then __mover = nil end end
+            __Track()
+            local function Animate(dt)
+                for _, n in ipairs({ "WarpathMugOffer", "WarpathMugArrive", "WarpathMugFly" }) do
+                    local f = _G[n]
+                    local fn = f and f:IsShown() and f:GetScript("OnUpdate")
+                    if fn then fn(f, dt) end
+                end
+            end
+            local function Drawn()
+                for f in pairs(tracked) do drawn[f] = f:GetPoint(1) and { __Edges(f) } or nil end
+            end
+            function __Frame(dt)
+                __Track()
+                Animate(dt)
+                if __mover then
+                    local m = __mover
+                    local l, t = __Edges(m.f)
+                    if math.abs(l - m.l) + math.abs(t - m.t) > 0.5 then __jumps[#__jumps + 1] = ("held: %d,%d"):format(l - m.l, t - m.t) end
+                    m.l, m.t = __mx + m.dx, __my + m.dy
+                    local k = ns.Boxes.K(m.f)
+                    m.f:ClearAllPoints()
+                    m.f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", m.l / k, m.t / k)
+                elseif __rest then
+                    local l, t = __Edges(WarpathRollsHUD)
+                    if math.abs(l - __rest[1]) + math.abs(t - __rest[2]) > 0.5 then
+                        __jumps[#__jumps + 1] = ("let go: %d,%d"):format(l - __rest[1], t - __rest[2])
+                        __rest = { l, t }
+                    end
+                end
+                Drawn()
+            end
+            -- a piece of the window under the mouse, a player's row or its bare edge
+            function __Grab(row)
+                __grab = WarpathRollsHUD
+                if row then
+                    for _, c in ipairs({ WarpathRollsHUD:GetChildren() }) do
+                        for _, r in ipairs({ c:GetChildren() }) do
+                            if r:IsShown() and r.who and r:GetScript("OnDragStart") then __grab = r end
+                        end
+                    end
+                    assert(__grab ~= WarpathRollsHUD, "a player row to drag by")
+                    -- the worst the client could do with the piece you hold going away: end the drag
+                    local g, hide = __grab, __grab.Hide
+                    g.Hide = function(self)
+                        hide(self)
+                        if __mover and __grab == g then __ended = __ended + 1 g:GetScript("OnDragStop")(g) end
+                    end
+                end
+                __grab:GetScript("OnDragStart")(__grab)
+                assert(__mover, "the drag began")
+            end
+            function __LetGo()
+                local l, t = __Edges(WarpathRollsHUD)
+                __rest, __at = { l, t }, { l, t }
+                __grab:GetScript("OnDragStop")(__grab)
+            end
+        """.replace("LATE_", "true" if late else "false"))
+        return a
+
+    def frames(self, a, secs, dx=0, dy=0):
+        n = int(secs * 20)
+        for _ in range(n):
+            a.run(f"__mx, __my = __mx + {dx / n}, __my + {dy / n}")
+            a.advance(0.05)
+            a.run("__Frame(0.05)")
+
+    # Where the window's top left is let go, by the card's own edges when the
+    # drag begins (l, t, r, b), and one spot clear of everything.
+    WAYS = {
+        "under the card": "return l + 4, b - 6",
+        "beside the card": "return r + 5, (t + b) / 2",
+        "over the card": "return l + 30, t - 25",
+        "far off": "return 700, 400",
+    }
+
+    def drag(self, boxes, way, row, late=False, card=True):
+        """A roll is on, a mug card comes, the window is dragged off in 2.5 s,
+        held still a moment and let go; the card runs out and another comes."""
+        a = self.play(boxes, late)
+        a.run("ns.HudRolls._OnStartRoll(71, 60000)")
+        self.frames(a, 1)
+        offer = 'ns.Gesture.Offer({ name = "%s Mire", class = "ROGUE" }, "won the staff", 1, "greed100", "%d")'
+        if card:
+            a.run(offer % ("Sneedle", 1))
+        self.frames(a, 1)
+        a.run(f"""local l, t, r, b = __Edges({'WarpathMugOffer' if card else 'WarpathDungeonHUD'})
+            local x, y = (function(l, t, r, b) {way} end)(l, t, r, b)
+            local wl, wt = __Edges(WarpathRollsHUD)
+            __dx, __dy = x - wl, y - wt
+            __Grab({'true' if row else 'false'})""")
+        self.frames(a, 2.5, a.eval("__dx"), a.eval("__dy"))
+        self.frames(a, 0.2)
+        a.run("__LetGo()")
+        self.frames(a, 33)      # the card's 30 s, and it slides away
+        if card:
+            self.assertFalse(a.eval("WarpathMugOffer:IsShown()"), "the first card is gone")
+            a.run(offer % ("Boof", 2))
+            self.frames(a, 2)
+        return a
+
+    def test_it_stays_in_your_hand_and_where_you_let_go(self):
+        for who, boxes in (("Joe", self.MINE), ("friend", self.FRIEND)):
+            for way, spot in self.WAYS.items():
+                for row in (False, True):
+                    for late in (False, True):
+                        with self.subTest(who=who, way=way, by="a row" if row else "the edge", late=late):
+                            a = self.drag(boxes, spot, row, late)
+                            jumps = a.eval("table.concat(__jumps, ' ')")
+                            to = a.eval("tostring((ns.db.hudBoxes.WarpathRollsHUD or {}).to)")
+                            if to == "WarpathDungeonHUD":   # let go within reach of the overlay: it lines up with it, once
+                                self.assertRegex(jumps, r"^let go: -?\d,-?\d$")
+                                jumps, to = "", "nil"
+                            self.assertEqual((jumps, to, a.eval("__ended")), ("", "nil", 0),
+                                             "jumps, what it hangs on, times the row you hold was hidden")
+
+    def test_beside_the_overlay_it_still_snaps(self):
+        a = self.drag(self.FRIEND, "return l + 5, b - 9", False, card=False)
+        self.assertEqual(a.eval("ns.db.hudBoxes.WarpathRollsHUD.to"), "WarpathDungeonHUD")
+        self.assertEqual(a.eval("ns.db.hudBoxes.WarpathRollsHUD.side"), "below")
 
 
 class MugRaiseAndCheersAnimations(unittest.TestCase):
