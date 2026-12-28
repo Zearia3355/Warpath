@@ -226,7 +226,7 @@ local function Lines(fs)
 end
 G.Lines = Lines
 
-local function Dock(f)
+local function DockCard(f)
     local Bx = ns.Boxes
     if Bx and Bx.Place(f) then return end
     local anchor = ActiveHUD()
@@ -249,22 +249,21 @@ local function Dock(f)
         end
     end
     local k = K(f)
-    -- Who Rolled What isn't in the column, but it can hang where the card would open
-    local drop, rolls = 3, _G.WarpathRollsHUD
-    local rr = lowB and Bx and rolls and rolls:IsShown() and Bx.BaseRect(rolls)
-    local left = rr and Edge(ref, ref:GetLeft())
-    if left then
-        local top = Bx.Below(left, lowB - 3, f:GetWidth() * k, f:GetHeight() * k, { rr })
-        drop, lowB = lowB - top, top + 3
-    end
     f:ClearAllPoints()
     if low == ref and not anchor and not strip then
         f:SetPoint("TOPLEFT", ref, "TOPLEFT", 0, 0)
     elseif lowB and lowB < f:GetHeight() * k + 6 then
         f:SetPoint("BOTTOMLEFT", ref, "TOPLEFT", 0, 3 / k)
     else
-        f:SetPoint("TOPLEFT", low, "BOTTOMLEFT", 0, -drop / k)
+        f:SetPoint("TOPLEFT", low, "BOTTOMLEFT", 0, -3 / k)
     end
+end
+
+-- Who Rolled What isn't in the column, so it can be where the card goes
+-- (docked, or at a place of your own): the card gives way.
+local function Dock(f)
+    DockCard(f)
+    if ns.Boxes then ns.Boxes.GiveWay(f, _G.WarpathRollsHUD, ActiveHUD()) end
 end
 
 local IN_T, OUT_T, GLIDE_DX = 0.28, 0.26, 28

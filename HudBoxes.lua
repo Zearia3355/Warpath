@@ -1078,6 +1078,14 @@ function B.PlacePop(f, anchor)
     f:SetPoint("TOPLEFT", anchor, "TOPLEFT", (l - a[1]) / k, (t - a[2]) / k)
 end
 
+-- f was just placed: if it covers box o, it takes the first free place round
+-- `anchor` instead (round o when no overlay is up). Its saved spot is kept.
+function B.GiveWay(f, o, anchor)
+    if f.dragging or not (o and o:IsShown()) or HangsFrom(o, f) then return end
+    local r, c = B.BaseRect(f), B.BaseRect(o)
+    if r and c and Hits(r[1], r[2], r[3], r[4], c) then B.PlacePop(f, anchor or o) end
+end
+
 local function Done(f, out)
     local s = f.slide
     sliding[f] = nil
