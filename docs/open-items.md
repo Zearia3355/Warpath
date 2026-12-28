@@ -11,6 +11,7 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 
 ### Release 3.11.0, ready on local `main`
 - The test builds were labelled 3.10.6; Joe hasn't confirmed 3.11.0 as the number. It is in `Warpath.toc`, `Warpath.lua`, `CHANGELOG.txt` and `NEW_IN`. Not pushed, tagged or uploaded until he says go.
+- The full suite passed on 73c4026 (2026-12-28). The same code is in his game as 3.11.0-test1.
 
 ### Your film
 - Ships with only `/warpath film` leading to it. Joe's verdict on test48's pace, test51's sounds and test54's pop-ups and full-screen scenes is open.
