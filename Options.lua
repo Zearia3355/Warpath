@@ -301,7 +301,7 @@ local NEW_IN = {
     "The Grudges tab is now your friends and your fights.",
     "Friends: allies and guild, who's online and where.",
     "Foes: each fight, who was in it and what happened.",
-    "Enemies nearby names your killer, for an hour. No more asking.",
+    "Enemies nearby shows levels, and names your killer for an hour.",
     "## Dungeons journal",
     "Dungeons go by level, highest first, with bigger pictures.",
     "Lower and Upper Blackrock Spire each have their own page.",

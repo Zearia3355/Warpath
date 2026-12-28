@@ -26,6 +26,8 @@ Friends & Foes
   or death starts the hour again. Warpath no longer asks if you want to
   hold a grudge. (The game hides who struck the last blow, so it's the
   best guess.)
+- Enemies Nearby shows each enemy's level in front of their name, "??"
+  for one far above you.
 
 Dungeons journal
 - The dungeon list goes by level, highest first, with bigger pictures.

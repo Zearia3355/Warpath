@@ -758,8 +758,8 @@ local function ReadLive(unit)
     if not full or hostile ~= true then return end
     if ns.Grudge.OwnSide and ns.Grudge.OwnSide(unit) then return end   -- a duel isn't an enemy nearby
     if isDead then return nil, nil, nil, nil, full end
-    local lv = ns.Foes.Safe(UnitLevel, unit)
-    return full, short, class, type(lv) == "number" and lv ~= 0 and lv or nil
+    local known = ns.Foes.info[full]   -- Foes.Read just noted it; hidden mid-fight, the last level read stands
+    return full, short, class, known and known.lv
 end
 
 local VIA_RANK = { plate = 3, direct = 3, group = 2, indirect = 1 }
@@ -925,13 +925,19 @@ local function Tag(s)
 end
 
 -- bare: the first name only, for a line whose tag would run off its row
-local function SeenLine(s, bare)
+-- level: their level first, as the block shows it ("??" when far above you,
+-- nothing when it was never read); the hover list has it in Describe
+local function SeenLine(s, bare, level)
     local name = ns.DisplayName(s.full) or "Someone"
     if bare then name = name:match("^%S+") or name end
     local r, g, b = 1, 0.82, 0
     if s.class then r, g, b = ns.ClassColor(s.class) end
     local k = s.inView == false and 0.55 or 1.0
     local text = ("|cff%02x%02x%02x%s|r"):format(r * 255 * k, g * 255 * k, b * 255 * k, name)
+    if level and s.lv then
+        local v = math.floor(0xa0 * k)
+        text = ("|cff%02x%02x%02x%s|r "):format(v, v, v, ns.Foes.Describe(s.lv)) .. text
+    end
     local mark = Tag(s)
     if mark then text = text .. " " .. mark end
     if s.inView ~= false and s.via == "group" then text = text .. " " .. GREY .. "· party|r" end
@@ -1211,7 +1217,7 @@ ns.HudRising = Rising
 local lastSig
 local function Sig(found)
     local k = {}
-    for full in pairs(found) do k[#k + 1] = full end
+    for full, f in pairs(found) do k[#k + 1] = full .. ":" .. (f.lv or "") end   -- a level read late redraws too
     table.sort(k)
     return table.concat(k, "\n")
 end
@@ -1248,10 +1254,10 @@ function SightRefresh(skip)
     for i = 1, SEEN_ROWS do
         local s = slots[i] and live[slots[i]]
         if s then
-            local line, _, age = SeenLine(s)
+            local line, _, age = SeenLine(s, nil, true)
             local who = f.rows[i].who
             who:SetText(line)
-            if Tag(s) and (who:GetStringWidth() or 0) > (who:GetWidth() or 0) then who:SetText((SeenLine(s, true))) end
+            if Tag(s) and (who:GetStringWidth() or 0) > (who:GetWidth() or 0) then who:SetText((SeenLine(s, true, true))) end
             if f.rows[i].age then f.rows[i].age:SetText(age or "") end
             last, inRows = i, inRows + 1
         else
