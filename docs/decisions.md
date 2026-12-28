@@ -311,3 +311,4 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | Reputation is recorded now, silently, because past gains can't be recovered: standings, gains per level or month, and what each quest raised. Added before Joe answered; it is one block to take out | Claude's call |
 | 2026-12-28 | Who Rolled What follows /rolls for an item the leader, an assistant or the master looter links, on any loot method, and shows nothing until someone rolls | Joe asked for it ("be smart about when it does"); the rules are Claude's call |
 | 2026-12-28 | /rolls name a winner only on master loot, from the game's own loot line. Off master loot the item is traded, which the game doesn't announce, and a loot line for it is another copy | Claude's call |
+| 2026-12-28 | At 60, reputation gains are kept per week ("Per month may be too long") | Joe; only reputation, not the month rows, and weeks turning Tuesday 15:00 UTC: Claude's call |

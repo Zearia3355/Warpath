@@ -43,8 +43,10 @@
 --                   kept untrimmed by Deeds (dgChars[..].dg[id].bosses).
 --   db.life.rep   = [factionID] = packed standing with every faction the game
 --                   has listed (Life.Rep(id)); db.life.repq = [questID] = packed
---                   factions a quest raised (Life.RepQuest(id)). A row's `rep`:
+--                   factions a quest raised (Life.RepQuest(id)). A level row's `rep`:
 --                   [factionID] = { gained, lost }, absent when nothing changed.
+--                   At the top level those go by week instead, in db.life.repw =
+--                   [week] = packed (Life.RepWeek(week)).
 --   db.life.odd   = plain counters (idleMax: the longest AFK stretch)
 --   db.life.marks = { "t|kind|map|subject", ... } oldest first, cap 300 (t and
 --                   map in base 36; Life.ReadMark(i) reads one):
@@ -128,6 +130,23 @@ for _, k in ipairs({ "grp", "gld" }) do ROW_KEYS[#ROW_KEYS + 1] = k end
 for _, k in ipairs(Life.COUNTS) do ROW_KEYS[#ROW_KEYS + 1] = k end
 Life.ROW_KEYS = ROW_KEYS
 
+-- Reputation gained and lost, [factionID] = { gained, lost }: "faction.gained.lost ..."
+local function PackGains(rep)
+    local out = {}
+    for id, x in pairs(type(rep) == "table" and rep or {}) do out[#out + 1] = B36(id) .. "." .. B36(x[1]) .. "." .. B36(x[2]) end
+    table.sort(out)
+    return table.concat(out, " ")
+end
+local function UnpackGains(s)
+    local rep = {}
+    for id, up, down in s:gmatch("(%w+)%.(%w*)%.(%w*)") do rep[N36(id)] = { N36(up) or 0, N36(down) or 0 } end
+    return rep
+end
+local function AddGains(rep, id, up, down)
+    local o = rep[id] or { 0, 0 }
+    rep[id] = { o[1] + up, o[2] + down }
+end
+
 local function PackRow(r)
     local out = {}
     for i, k in ipairs(ROW_KEYS) do
@@ -153,11 +172,7 @@ local function PackRow(r)
     local fl = {}
     for i, x in ipairs(type(r.fishLands) == "table" and r.fishLands or {}) do fl[i] = B36(x.id) .. "." .. B36(x.s) end
     out[#out + 1] = table.concat(fl, " ")
-    -- 3.10.6: reputation gained and lost ("faction.gained.lost")
-    local rep = {}
-    for id, x in pairs(type(r.rep) == "table" and r.rep or {}) do rep[#rep + 1] = B36(id) .. "." .. B36(x[1]) .. "." .. B36(x[2]) end
-    table.sort(rep)
-    out[#out + 1] = table.concat(rep, " ")
+    out[#out + 1] = PackGains(r.rep)   -- 3.10.6
     return (table.concat(out, ","):gsub(",+$", ""))
 end
 
@@ -180,10 +195,7 @@ local function UnpackRow(s)
         r.fishLands = {}
         for id, sec in p[n + 6]:gmatch("(%w+)%.(%w+)") do r.fishLands[#r.fishLands + 1] = { id = N36(id), s = N36(sec) } end
     end
-    if p[n + 7] and p[n + 7] ~= "" then
-        r.rep = {}
-        for id, up, down in p[n + 7]:gmatch("(%w+)%.(%w*)%.(%w*)") do r.rep[N36(id)] = { N36(up) or 0, N36(down) or 0 } end
-    end
+    if p[n + 7] and p[n + 7] ~= "" then r.rep = UnpackGains(p[n + 7]) end
     return r
 end
 Life.PackRow, Life.UnpackRow = PackRow, UnpackRow
@@ -246,7 +258,7 @@ local function Store()
         l[k] = type(l[k]) == "table" and l[k] or {}
     end
     l.week = type(l.week) == "string" and l.week or nil
-    for _, k in ipairs({ "needs", "me", "rep", "repq" }) do l[k] = type(l[k]) == "table" and l[k] or {} end   -- 3.10.6
+    for _, k in ipairs({ "needs", "me", "rep", "repq", "repw" }) do l[k] = type(l[k]) == "table" and l[k] or {} end   -- 3.10.6
     return l
 end
 
@@ -381,8 +393,7 @@ local function MergeRows(list)
         for _, x in ipairs(r.fishLands or {}) do out.fl[x.id] = (out.fl[x.id] or 0) + x.s end
         for id, x in pairs(r.rep or {}) do
             out.rep = out.rep or {}
-            local o = out.rep[id] or { 0, 0 }
-            out.rep[id] = { o[1] + x[1], o[2] + x[2] }
+            AddGains(out.rep, id, x[1], x[2])
         end
     end
     local by = {}
@@ -1803,7 +1814,7 @@ Life.Me = Me
 ---------------------------------------------------------------- reputation
 
 -- Your standing with every faction, silently (3.10.6), for a later chapter.
--- Self-contained: its own frame, db.life.rep and repq, and `rep` on a row.
+-- Self-contained: its own frame, db.life.rep, repq and repw, and `rep` on a row.
 --   rep[factionID] = "now,standing,now0,standing0,t0,standing.t ...|name":
 --     now is the client's running total (below zero when hated), standing 1
 --     (Hated) to 8 (Exalted). now0, standing0 and t0 are the first reading: where
@@ -1812,6 +1823,10 @@ Life.Me = Me
 --   repq[questID] = "times|faction.amount ...": what a quest gave the last time
 --     it could be told apart (an amount can be below zero), and how often it was
 --     handed in from then on.
+--   repw[week] = "faction.gained.lost ...": a week at the top level, where a row
+--     lasts 30 days of play (Joe, 2026-12-28: "Per month may be too long. How
+--     about per week at 60?"). A week with no change isn't there. Over the cap
+--     the two oldest become one, under the later week: "first week|...".
 -- Only a change seen between two readings of one session is a gain or a loss.
 -- What moved while Warpath wasn't looking is taken over without a word.
 do
@@ -1819,6 +1834,10 @@ do
     Life.REP_WAIT = 1       -- UPDATE_FACTION comes in bursts: one read this long after the first
     Life.REP_SETTLE = 5     -- after a loading screen the client can answer with old figures
     Life.REP_QUEST = 2      -- a change this soon after a hand-in is the quest's
+    Life.REP_WEEKS = 208    -- weeks with a change in them: four years
+    -- Weeks turn on Tuesday 15:00 UTC, the American reset: early morning there,
+    -- afternoon in Europe, so no evening is cut in two. Counted from 2025-12-30.
+    Life.REP_EPOCH = 1767106800
     Life.REP_JUMP = 5000    -- nothing gives this much at once: a misread, taken over as it is
 
     local function Num(v) if type(v) == "number" and not Secret(v) then return v end end
@@ -1860,6 +1879,60 @@ do
     function Life.Rep(id) return L and UnpackRep(L.rep[id]) end
     -- Life.RepQuest(id) -> { n, rep = { { id, by }, ... } }
     function Life.RepQuest(id) return L and UnpackQuest(L.repq[id]) end
+
+    local WEEK = 7 * 86400
+    local function WeekOf(t) return math.floor((t - Life.REP_EPOCH) / WEEK) end
+    Life.RepWeekOf = WeekOf
+    local function UnpackWeek(s)
+        if type(s) ~= "string" then return nil end
+        local from, list = s:match("^(%w+)|(.*)$")
+        return UnpackGains(list or s), N36(from)
+    end
+    -- The weeks something changed in, oldest first.
+    function Life.RepWeeks()
+        local out = {}
+        for w in pairs(L and L.repw or {}) do out[#out + 1] = w end
+        table.sort(out)
+        return out
+    end
+    -- Life.RepWeek(week) -> { t0, t1, weeks (over 1: joined at the cap), rep = { [factionID] = { gained, lost } } }
+    function Life.RepWeek(w)
+        local rep, from = UnpackWeek(L and L.repw[w])
+        if not rep then return nil end
+        from = from or w
+        return { t0 = Life.REP_EPOCH + from * WEEK, t1 = Life.REP_EPOCH + (w + 1) * WEEK, weeks = w - from + 1, rep = rep }
+    end
+    local function AddWeek(w, id, up, down)
+        local rep, from = UnpackWeek(L.repw[w])
+        rep = rep or {}
+        AddGains(rep, id, up, down)
+        L.repw[w] = (from and B36(from) .. "|" or "") .. PackGains(rep)
+        local list = Life.RepWeeks()
+        while #list > math.max(2, Life.REP_WEEKS) do
+            local a, b = table.remove(list, 1), list[1]
+            local old, first = UnpackWeek(L.repw[a])
+            local into = UnpackWeek(L.repw[b])
+            for k, x in pairs(old) do AddGains(into, k, x[1], x[2]) end
+            L.repw[b], L.repw[a] = B36(first or a) .. "|" .. PackGains(into), nil
+        end
+    end
+
+    -- Once: 3.10.6-test38 kept a top-level row's gains on the row. A faction's
+    -- can't be older than the row or its own first reading: when that is this
+    -- week they go to the week, else they stay on the row, where they are true.
+    function Life.RepToWeeks()
+        local r = Open()
+        if not (r and r.mo and type(r.rep) == "table") then return end
+        local w = WeekOf(time())
+        for id, x in pairs(r.rep) do
+            local f = UnpackRep(L.rep[id])
+            if f and f.t0 and WeekOf(math.max(f.t0, r.t0 or 0)) == w then
+                AddWeek(w, id, x[1], x[2])
+                r.rep[id] = nil
+            end
+        end
+        if not next(r.rep) then r.rep = nil end
+    end
 
     local function Size(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
 
@@ -1938,11 +2011,14 @@ do
         end
         if #changed == 0 then return end
         local r = Open()
-        if r then
-            r.rep = type(r.rep) == "table" and r.rep or {}
-            for _, x in ipairs(changed) do
-                local o = r.rep[x.id] or { 0, 0 }
-                r.rep[x.id] = { o[1] + math.max(x.by, 0), o[2] + math.max(-x.by, 0) }
+        local w = r and r.mo and WeekOf(time() - math.floor(now - (t or now)))   -- (when it changed, not when it was read)
+        for _, x in ipairs(r and changed or {}) do
+            local up, down = math.max(x.by, 0), math.max(-x.by, 0)
+            if w then
+                AddWeek(w, x.id, up, down)
+            else
+                r.rep = type(r.rep) == "table" and r.rep or {}
+                AddGains(r.rep, x.id, up, down)
             end
         end
         local id = t and now - t < Life.REP_QUEST + Life.REP_WAIT and Quest(t, now)
@@ -2045,7 +2121,7 @@ ns.OnBind(function()
     L = ok and l or nil
     seen, last, carry = nil, nil, 0
     week, whoIdx, lastMap, lastYards, wasDead, wasMounted, inCity, fishing, sent = nil, nil, nil, nil, nil, nil, nil, nil, nil
-    if L then pcall(Mend) pcall(Me) pcall(Begin) pcall(Scan) pcall(Row) end
+    if L then pcall(Mend) pcall(Me) pcall(Begin) pcall(Scan) pcall(Row) pcall(Life.RepToWeeks) end
     if not ticking and C_Timer and C_Timer.NewTicker then
         ticking = true
         C_Timer.NewTicker(1, function() pcall(Life.Tick) end)

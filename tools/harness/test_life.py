@@ -487,8 +487,8 @@ class RealSaves(unittest.TestCase):
                 self.assertGreaterEqual(w.eval("ns.Life.Needs()"), w.eval("#ns.OldJournal.Needs()"))
 
 
-class Reputation(unittest.TestCase):
-    """The silent reputation recorder (3.10.6), against a stand-in for C_Reputation."""
+class RepCase(unittest.TestCase):
+    """A stand-in for C_Reputation, and readers for what the recorder kept."""
     API = r"""
         REP = { [76] = { "Orgrimmar", 3000, 5 }, [529] = { "Argent Dawn", 100, 4 }, [87] = { "Bloodsail Buccaneers", -6500, 2 } }
         LISTED = { 76, 529, 87 }
@@ -535,6 +535,9 @@ class Reputation(unittest.TestCase):
         q = (w or self.w).eval(f"ns.Life.RepQuest({id})")
         return q and (q.n, [(x.id, x.by) for x in q.rep.values()])
 
+
+class Reputation(RepCase):
+    """The silent reputation recorder (3.10.6), below the top level."""
     def test_the_first_reading_is_where_you_stood_not_a_gain(self):
         self.assertEqual(self.rep(76), (3000, 5, 3000, 5, {}))
         self.assertEqual(self.rep(87), (-6500, 2, -6500, 2, {}))
@@ -733,6 +736,108 @@ class Reputation(unittest.TestCase):
             self.set(76, 3010 + 10 * i, wait=5)
         self.assertEqual(self.w.eval(count + "(ns.db.life.repq)"), 3)
         self.assertEqual((self.quest(11)[0], self.quest(12), self.quest(14)[0]), (2, None, 1))
+
+
+class ReputationWeeks(RepCase):
+    """At the top level the gains go by week; the month rows stay as they are."""
+    DAY = 86400
+
+    def setUp(self):
+        self.w = self.start(level=60)
+
+    def weeks(self, w=None):
+        w = w or self.w
+        return [(k, {i: tuple(v.values()) for i, v in w.eval(f"ns.Life.RepWeek({k})").rep.items()})
+                for k in w.eval("ns.Life.RepWeeks()").values()]
+
+    def now(self, w=None):
+        return (w or self.w).eval("ns.Life.RepWeekOf(time())")
+
+    def goto(self, before):
+        """Wait until `before` seconds before the week turns (a closed laptop: no ticks)."""
+        left = self.w.eval("(function() local e = ns.Life.REP_EPOCH return (ns.Life.RepWeekOf(time()) + 1) * 604800 + e - time() end)()")
+        self.skip(left - before)
+
+    def skip(self, s):
+        self.w.run(f"__H.gt, __H.now = __H.gt + {s}, __H.now + {s} for _, t in ipairs(__H.timers) do t.due = t.due + {s} end")
+
+    def test_weeks_turn_on_tuesday_at_the_american_reset(self):
+        self.assertEqual(self.w.eval("date('!%A %H:%M', ns.Life.REP_EPOCH)"), "Tuesday 15:00")
+        of = lambda t: self.w.eval(f"ns.Life.RepWeekOf({t})")
+        e = self.w.eval("ns.Life.REP_EPOCH")
+        self.assertEqual([of(e), of(e + 604799), of(e + 604800)], [0, 0, 1])
+
+    def test_gains_go_to_the_week_and_the_row_has_none(self):
+        self.set(76, 3250)
+        self.set(76, 3200)
+        self.assertEqual(self.weeks(), [(self.now(), {76: (250, 50)})])
+        self.assertIsNone(self.moved())
+        self.assertEqual(row(self.w).mo, 1)
+
+    def test_a_session_across_the_turn_and_an_empty_week(self):
+        self.goto(30)
+        first = self.now()
+        self.set(76, 3010)
+        self.w.advance(27.5)                       # changed just before the turn, read just after it
+        self.assertEqual(self.now(), first)
+        self.w.run("REP[76][2] = 3030")
+        self.w.fire("UPDATE_FACTION")
+        self.w.advance(1)
+        self.assertEqual((self.now(), self.rep(76)[0]), (first + 1, 3030))
+        self.set(76, 3100)
+        self.skip(14 * self.DAY)
+        self.set(76, 3101)
+        self.assertEqual(self.weeks(), [(first, {76: (30, 0)}), (first + 1, {76: (70, 0)}), (first + 3, {76: (1, 0)})])
+
+    def test_reaching_the_top_level_mid_week(self):
+        w = self.w = self.start(level=59)
+        self.set(76, 3100)
+        self.assertEqual((self.weeks(), self.moved()), ([], {76: (100, 0)}))
+        w.H.player.level = 60
+        w.fire("PLAYER_LEVEL_UP", 60)
+        self.set(76, 3150)
+        self.assertEqual((self.moved(i=1), self.moved(i=2)), ({76: (100, 0)}, None))
+        self.assertEqual(self.weeks(), [(self.now(), {76: (50, 0)})])
+
+    def test_what_test38_left_on_the_row_moves_when_it_is_from_this_week(self):
+        self.goto(6 * self.DAY)
+        self.set(529, 150)
+        # as test38 wrote it: on the row. 529 first read this week, 76 two weeks ago
+        self.w.run("local r = ns.Life.Open() r.t0 = r.t0 - 40 * 86400 r.rep = { [529] = { 50, 5 }, [76] = { 300, 0 } } ns.db.life.repw = nil "
+                   "ns.db.life.rep[76] = ns.db.life.rep[76]:gsub('^([^,]*,[^,]*,[^,]*,[^,]*,)[^,]*', '%1' .. ns.Life.TB(time() - 14 * 86400))")
+        saved = save_char(self.w, "rep38")
+        w = self.start(self.API + "REP[529][2] = 150", saved, level=60)
+        want = [(self.now(w), {529: (50, 5)})], {76: (300, 0)}
+        self.assertEqual((self.weeks(w), self.moved(w)), want)
+        w.run("ns.Rebind() ns.Life.RepToWeeks()")
+        self.assertEqual((self.weeks(w), self.moved(w)), want, "once")
+
+    def test_a_level_row_keeps_its_gains(self):
+        w = self.start(level=20)
+        self.set(76, 3100, w=w)
+        w.run("ns.Rebind()")
+        self.assertEqual((self.weeks(w), self.moved(w)), ([], {76: (100, 0)}))
+
+    def test_the_oldest_weeks_are_joined_at_the_cap(self):
+        self.w.run("ns.Life.REP_WEEKS = 3")
+        first = self.now()
+        for i in range(5):
+            self.set(76, 3010 + 10 * i)
+            self.set(87, -6501 - i)
+            self.skip(7 * self.DAY)
+        got = self.weeks()
+        self.assertEqual(got, [(first + 2, {76: (30, 0), 87: (0, 3)}), (first + 3, {76: (10, 0), 87: (0, 1)}), (first + 4, {76: (10, 0), 87: (0, 1)})])
+        r = self.w.eval(f"ns.Life.RepWeek({first + 2})")
+        self.assertEqual((r.weeks, r.t1 - r.t0), (3, 21 * self.DAY))
+        self.assertEqual(self.w.eval(f"ns.Life.RepWeek({first + 4}).weeks"), 1)
+
+    def test_weeks_come_back_after_a_reload(self):
+        self.set(76, 3250)
+        want = self.weeks()
+        w = self.start(self.API + "REP[76][2] = 3250", save_char(self.w, "repw"), level=60)
+        self.assertEqual((self.weeks(w), self.moved(w)), (want, None))
+        self.set(76, 3260, w=w)
+        self.assertEqual(self.weeks(w), [(self.now(w), {76: (260, 0)})])
 
 
 class Meetings(unittest.TestCase):
