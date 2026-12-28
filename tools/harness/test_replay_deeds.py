@@ -1199,7 +1199,9 @@ class Dice(InsideTheMap):
                 local o = {} for _, p in ipairs(l) do o[#o + 1] = p.r end return table.concat(o, ",") end)()""")
             self.assertEqual(order, ",".join(str(v) for v in sorted(r[2] for r in rows if r[2] != "")))
             self.assertEqual(self.lua("H.d.win.full"), win)
-        self.assertLess(self.lua("H.d.L"), 5)
+            # time to read them once the last is down
+            self.assertGreater(self.lua("H.d.L - H.d.won"), 3)
+        self.assertLess(self.lua("H.d.L"), 9)
 
     def test_a_tie_goes_to_whoever_the_game_gave_it_to(self):
         rows = [("Tester", "WARRIOR", 50, "need"), ("Mic Hael", "WARLOCK", 50, "need")]
@@ -1290,6 +1292,77 @@ class Dice(InsideTheMap):
         self.assertEqual(self.lua("#H.toasts"), 0)      # not the toast as well
 
 
+class TimeToRead(ReplayDeeds):
+    """What there is to read stays by the wall clock, whatever the speed (ReplayRead.lua)."""
+
+    def seconds(self, a, b, rate):
+        """Real seconds the replay takes from a to b."""
+        return self.lua("""(function() local u, t = %s, 0
+            while u < %s do u = u + ns.ReplayPlan.EffectiveRate(H.S, u, %s) / 60 t = t + 1 / 60 end return t end)()""" % (a, b, rate))
+
+    def test_the_dice_take_as_long_at_every_speed(self):
+        d = Dice()
+        d.w = self.w
+        self.w.run("for id in pairs(ns.ReplayPlaces.BY) do ns.DungeonLore.Adopt(id, ns.DungeonLore.NameOf(id)) end")
+        self.w.run("H.drops = { %s }" % d.drop(d.MANY, winner="Michael Antique"))
+        d.build(289, "Scholomance", ["Jandice Barov"])
+        d.ready()
+        self.w.run("ns.ReplayRead.Load(H.S)")
+        k = "H.e.trip.kills[1]"
+        at = "H.e.u + %s.a + %s.diceAt" % (k, k)
+        for rate in (1, 2, 4):
+            self.assertAlmostEqual(self.seconds(at, "%s + %s.dice.L" % (at, k), rate), self.lua(k + ".dice.L"), delta=0.15)
+            self.assertGreater(self.seconds("%s + %s.dice.won" % (at, k), "%s + %s.dice.L" % (at, k), rate), 3)
+
+    def test_the_spirit_healer_can_be_read_on_every_trip(self):
+        BackFromTheDead.setUp(self)
+        BackFromTheDead.night(self, 10)
+        self.w.run("ns.ReplayRead.Load(H.S)")
+        for rate, least in ((1, 1.25), (2, 1.1), (4, 0.8)):
+            for i in (1, 3, 10):
+                h = "H.h[%d]" % i
+                self.assertGreater(self.seconds(h + ".u0 + ns.ReplayPlan.SPIRIT.soul + 0.1", h + ".u1 + 0.9", rate), least, (rate, i))
+
+    def test_a_higher_speed_shortens_the_stop_with_her(self):
+        # Joe, 2026-12-28: "lingers too much on 2x", "fine for 1x"
+        BackFromTheDead.setUp(self)
+        BackFromTheDead.night(self, 10)
+        self.w.run("ns.ReplayRead.Load(H.S)")
+        for i in (1, 3, 10):
+            one, two, four = (self.seconds("H.h[%d].u0" % i, "H.h[%d].u1" % i, r) for r in (1, 2, 4))
+            self.assertLess(two, one * 0.88, i)
+            self.assertLess(four, two * 0.88, i)
+        self.w.run("H.S.holds = { { 1, 2, 0.5, true }, { 3, 4, 0.5 } }")
+        self.assertAlmostEqual(self.lua("ns.ReplayPlan.EffectiveRate(H.S, 1.5, 1)"), 0.5)   # 1x as it was
+        self.assertAlmostEqual(self.lua("ns.ReplayPlan.EffectiveRate(H.S, 3.5, 2)"), 0.5)   # the rest gives nothing
+
+    def test_the_way_between_isnt_slowed(self):
+        self.build("")
+        self.w.run("ns.ReplayRead.Load(H.S)")
+        free = self.lua("""(function() local S, n, bad = H.S, 0, 0
+            for u = 0, S.over, 0.05 do
+                local near = false
+                for _, q in ipairs(S.holds) do if u > q[1] - 0.11 and u < q[2] + 0.11 then near = true end end
+                if not near then
+                    local a, holds = ns.ReplayPlan.EffectiveRate(S, u, 2), S.holds
+                    S.holds = nil
+                    n = n + 1
+                    if ns.ReplayPlan.EffectiveRate(S, u, 2) ~= a then bad = bad + 1 end
+                    S.holds = holds
+                end
+            end
+            return n > 50 and bad end)()""")
+        self.assertEqual(free, 0)
+
+    def test_words_are_counted_and_slow_motion_stays_slow(self):
+        self.assertEqual(self.lua("ns.ReplayRead.Words('Mic Hael  \\194\\183  Need 2')"), 4)
+        self.build("")
+        self.w.run("H.S.holds = { { 1, 2, 0.8 } }")
+        self.assertAlmostEqual(self.lua("ns.ReplayPlan.EffectiveRate(H.S, 1.5, 0.5)"), 0.5)
+        self.w.run("H.S.holds = { { 1, 2, 0.2 } }")
+        self.assertAlmostEqual(self.lua("ns.ReplayPlan.EffectiveRate(H.S, 1.5, 0.5)"), 0.2)
+
+
 class BackFromTheDead(ReplayDeeds):
     """The Spirit Healer and the way back (Joe, 2026-12-22)."""
 
@@ -1353,10 +1426,11 @@ for _, h in ipairs(H.S.hops) do if h.kind == "spirit" then H.h[#H.h + 1] = h end
 
 
 # (they borrow the helpers, not the tests)
-for sub, base in ((Dice, InsideTheMap), (BackFromTheDead, ReplayDeeds)):
+for sub, base in ((Dice, InsideTheMap), (BackFromTheDead, ReplayDeeds), (TimeToRead, ReplayDeeds)):
     for name in dir(base):
         if name.startswith("test_") and name not in vars(sub):
             setattr(sub, name, None)
+del sub, base   # or the loader runs the last one twice
 
 
 if __name__ == "__main__":

@@ -441,7 +441,7 @@ function I.Plan(e)
     end
     for _, q in ipairs(pops) do
         local s = q.seg
-        q.f, q.a, q.hold, q.lap = s.f, s.a, (q.wipe or q.ding) and s.d or 0.95, s.lap
+        q.f, q.a, q.hold, q.lap = s.f, s.a, (q.wipe or q.ding) and s.d or 1.7, s.lap
         if q.at then
             q.a = s.a + q.at * s.d
             q.x, q.y = Along(s.p, Stride(q.at))
@@ -450,6 +450,14 @@ function I.Plan(e)
         end
     end
     table.sort(pops, function(a, b) return a.a < b.a end)
+    -- one said on the way stays as you walk on, until there's something else to read
+    for i, q in ipairs(pops) do
+        if not (q.wipe or q.ding) then
+            local to = pops[i + 1] and pops[i + 1].a or 1e9
+            for _, k in ipairs(kills) do if k.a > q.a then to = min(to, k.a) end end
+            q.hold = Clamp(to - q.a + 0.1, 0.95, q.hold)
+        end
+    end
     -- what each stay on a floor covers: one still shot frames all of it
     for _, l in ipairs(vis) do
         local b = { 1e9, 1e9, -1e9, -1e9 }

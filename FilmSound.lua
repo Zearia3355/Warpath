@@ -15,6 +15,10 @@ ns.FilmSound = Snd
 local min, max, floor, abs = math.min, math.max, math.floor, math.abs
 local FILM = "Interface\\AddOns\\" .. ADDON .. "\\Art\\film\\"
 
+-- The mix (Joe, 2026-12-28: the music "a bit higher volume relative to the rest of the sound"). The calm tracks
+-- are near the most the game allows as it is, so the rest comes down as well; our own files have it in them.
+local MUSIC, REST = 1.26, 0.75
+
 local cfg
 ns.OnBind(function() cfg = ns.cfg end)
 
@@ -99,8 +103,15 @@ local WOOD = { { 981, .84 }, { 985, .95 }, { 987, .95 }, { 991, .76 } }
 -- The drum: one low hit. The preview's war drum has no kit, so no volume; this is the closest that has.
 local GONG, QUEST, LEVEL, LEVEL2, RISE, BELL, THUNDER, DRUM = { 4654, .89 }, { 618, .86 }, { 1440, .7 }, { 888, .7 }, { 37, .78 }, { 6595, .93 }, { 3090, 1 }, { 130867, 0.97 }
 
--- every cue of the plan as what it plays: { u, kit, volume, length, fade } or { u, rush }
+-- Our own, for the camera and the gold rings (made from noise by tools/art/film_sounds.py): a swell into the
+-- picture, and a rush past you. AIR: seconds into the file where it's loudest; that's when the camera lands.
+local IN, PAN = { "zoom1", "zoom2", "zoom3" }, { "pan1", "pan2", "pan3", "pan4" }
+local AIR = { zoom = 0.62, pan = 0.24, ring = 0.03 }
+
+-- every cue of the plan as what it plays: { u, kit, volume, length, fade } or { u, rush }; and { u, file, its loudest } of our own
 local function Effects(S)
+    local air = {}
+    local function Air(u, file) air[#air + 1] = { u, file, AIR[file:match("%a+")] } end
     local out, bags, seed = {}, {}, 5
     local function From(l) -- out of the bag
         local b = bags[l]
@@ -117,7 +128,7 @@ local function Effects(S)
         if #b > floor(#l * 2 / 3) then table.remove(b, 1) end
         return k
     end
-    local function Put(k, u, v, len, fade) out[#out + 1] = { u, k[1], v * k[2], len, fade } end
+    local function Put(k, u, v, len, fade) out[#out + 1] = { u, k[1], v * k[2] * REST, len, fade } end
     local since, last = {}, {}
     local function Since(k, u) local d = u - (last[k] or -99) last[k] = u return d end
     local cues = {} -- each shot's cues of a kind, in order
@@ -173,10 +184,15 @@ local function Effects(S)
                 seed = (seed * 16807) % 2147483647
                 out[#out + 1] = { max(0, u - 0.12), "rush" .. (seed % 3 + 1) }
             end
+        elseif n == "in" then Air(u, From(IN))
+        elseif n == "pan" then Air(u, From(PAN))
+        elseif n == "ring" then Air(u, "ring" .. min(5, v))
+        elseif n == "land" then Put(DRUM, u, 0.6, 1.0, 500)
         elseif n == "rise" then Put(RISE, u, 0.5) end
     end
     table.sort(out, function(p, q) return p[1] < q[1] end)
-    return out
+    table.sort(air, function(p, q) return p[1] - p[3] < q[1] - q[3] end)
+    return out, air
 end
 
 ---------------------------------------------------------------------------
@@ -203,6 +219,12 @@ local function Kit(kit, v)
         Snd.log.last = kit
     end
     return handle
+end
+local function File(name, sized) -- one of ours. The client plays a file at one volume: sized ones come in three
+    local v = Vol(1)
+    if v <= 0.001 or not PlaySoundFile then return end
+    local ok, did = pcall(PlaySoundFile, FILM .. name .. (sized and (v > 0.8 and "a" or v > 0.42 and "b" or "c") or "") .. ".ogg", "SFX")
+    if ok and did then Snd.log.played = Snd.log.played + 1 end
 end
 local function Stop(handle, fade) if handle and handle ~= true and StopSound then pcall(StopSound, handle, fade or 0) end end
 local function Playing(handle)
@@ -231,12 +253,15 @@ local function Tune(i, u, again) -- music for tune i of the plan; again: the sam
     local t = now.plan.tunes[i]
     if not again or not now.kit then now.kit = Pick(t[2], t[3]) Snd.log.tunes = Snd.log.tunes + 1 end
     now.i, now.since, now.on = i, GetTime(), false
-    now.handle = Kit(now.kit[1], now.kit[2])
+    now.handle = Kit(now.kit[1], now.kit[2] * MUSIC)
     local l = Snd.log.list
     if #l < 40 then l[#l + 1] = ("%.0f %s %d%s%s"):format(u, t[2], now.kit[1], again and " again" or "", now.handle and "" or " refused") end
 end
 
-function Snd.Plan(S) return { tunes = Tunes(S), fx = Effects(S) } end
+function Snd.Plan(S)
+    local fx, air = Effects(S)
+    return { tunes = Tunes(S), fx = fx, air = air }
+end
 
 function Snd.Start(plan)
     Snd.Stop(0)
@@ -273,7 +298,8 @@ function Snd.Tick(u, rate, playing)
             Tune(i, u, again)
         else
             -- Did it end? The client is only believed about that once the track could be over: asked too early, it
-            -- started a new one every few seconds (test40 to test46: 40 of them in two minutes of film).
+            -- started a new one every few seconds. With the game in the background, and its sound off there, it says no as
+            -- well: the same track then starts over, unheard, until you're back.
             local had, on = t - now.since, Playing(now.handle)
             if on then now.on, Snd.log.told = true, true end -- told: the client does say when a track is playing
             if had > now.kit[4] + 1 or not on and now.handle and had >= now.kit[3] - 1 then
@@ -286,8 +312,18 @@ function Snd.Tick(u, rate, playing)
     local from = now.heard
     now.heard = u
     if not playing or u < from or u - from > 0.6 then
-        now.at = nil
+        now.at, now.air = nil, nil
         return
+    end
+    -- the swells begin early, by the wall clock, to be at their loudest when the camera gets there
+    local air = now.plan.air
+    if not now.air then
+        now.air = 1
+        while air[now.air] and W.Until(from, air[now.air][1], W.player.rate, 1) < air[now.air][3] * 0.5 do now.air = now.air + 1 end
+    end
+    while air[now.air] and W.Until(u, air[now.air][1], W.player.rate, 1) <= air[now.air][3] do
+        File(air[now.air][2], true)
+        now.air = now.air + 1
     end
     if not now.at then
         now.at = 1
@@ -297,7 +333,7 @@ function Snd.Tick(u, rate, playing)
         local e = fx[now.at]
         now.at = now.at + 1
         if type(e[2]) == "string" then
-            if Vol(1) > 0 and PlaySoundFile then pcall(PlaySoundFile, FILM .. e[2] .. ".ogg", "SFX") end
+            File(e[2])
         else
             local h = Kit(e[2], e[3])
             if h and e[4] then ends[#ends + 1] = { t + e[4] / max(0.1, rate), h, e[5] or 250 } end

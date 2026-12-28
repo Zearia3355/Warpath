@@ -394,10 +394,10 @@ local HEAT = { "#ffffff", "#ffe07a", "#ffc832", "#ffa41e", "#ff7d14", "#ff5a0a" 
 local function Shout(e, nxt) -- its words, crit off the pin
     local b, x, y = U - e.u, X(e.px), Y(e.py)
     local last = e == e.shot.last
-    local dur = last and 1.9 or 1.15
+    local dur = last and 1.9 or (e.over or e.again) and 1.45 or 1.15
     if nxt then dur = min(dur, nxt.u - (nxt.lead or 0.05) - e.u + 0.12) end
     if e.kind == "death" then
-        if e.heal then dur = 0.62 end
+        if e.heal then dur = 0.8 end
         Crit("YOU FALL", x, y - 96, e.shot.log and 46 or 64, "#ff4030", b, min(dur, 1.35))
         if (e.broke or 0) > 1 then Crit("STREAK OF " .. e.broke .. " BROKEN", x, y - 40, 30, "#ffb3a8", b - 0.22, min(dur, 1.35) - 0.2) end
         return
@@ -409,11 +409,15 @@ local function Shout(e, nxt) -- its words, crit off the pin
         if e.say and not e.shot.log then Crit(e.say, x, y + 40, 25, INK, b - 0.1, dur - 0.05, -8) end
         return
     end
-    Crit(e.words, x, y - 150 - n * 4, SIZE[n], HEAT[n], b - 0.02, dur)
-    if e.over then Crit(e.over, x + (x > WW / 2 and -150 or 150), y - 74, 34, "#ffffff", b - 0.12, dur - 0.1, 60) end
+    if e.words ~= "" then Crit(e.words, x, y - 150 - n * 4, SIZE[n], HEAT[n], b - 0.02, dur, e.over and 0) end
+    if e.over then -- stands still over the count, to be read
+        local size = 44
+        local wide = Width(e.over, size) / 2 + 14
+        Say(e.over, Clamp(x, wide, RIGHT - wide), max(size + 6, y - 162 - n * 4 - SIZE[n]), size, "#ffffff", Ease((b - 0.1) / 0.12) * Ease((dur - b) / 0.25), 1, "c", nil, OUT)
+    end
     if e.n then
         local r, g, bb = ClassRGB(e.c)
-        Crit(e.n, x, y + 44, 26, HexOf(r, g, bb), b - 0.08, min(dur, 1.0), -10)
+        Crit(e.again and e.n .. ", again" or e.n, x, y + 44, e.again and 32 or 26, HexOf(r, g, bb), b - 0.08, e.shot.kind == "montage" and dur or min(dur, 1.0), -10)
     end
 end
 
@@ -497,7 +501,7 @@ function Draw.stage(s, a)
                 Glow("h0", cx, cy, m * 1.5, 1, 0.68, 0.2, 0.30 * on * Ease(b / 0.4))
                 Tex("top", ART .. "ring", cx, cy, m * (1 + 0.02 * sin(U * 6)), m * (1 + 0.02 * sin(U * 6)), 1, 0.84, 0.36, 0.95 * on * Ease(b / 0.3)) -- and stays round it
                 for i = 0, 1 do -- beating outwards
-                    local g = ((b - 0.3) / 1.1 + i * 0.5) % 1
+                    local g = ((b - 0.3) / (2 * W.BEAT) + i * 0.5) % 1
                     if b > 0.3 then Tex("top", ART .. "ring", cx, cy, m * (1 + 0.75 * g), m * (1 + 0.75 * g), 1, 0.78, 0.3, 0.55 * (1 - g) * on) end
                 end
             end
@@ -572,7 +576,7 @@ local function Fight(s)
         if e.heal and not wide then Healer(e) end
         if b >= 0 and b < 0.07 then
             local red = e.kind == "death"
-            Rect("top", WW / 2, SH / 2, WW, SH, 1, red and 0.2 or 0.9, red and 0.15 or 0.7, (e.kind == "quest" and 0.14 or 0.32) * (1 - b / 0.07))
+            Rect("top", WW / 2, SH / 2, WW, SH, 1, red and 0.2 or 0.9, red and 0.15 or 0.7, (e.kind == "quest" and 0.14 or s.kind == "montage" and 0.16 or 0.32) * (1 - b / 0.07))
         end
         if e.mode and p and b < 0 and b > -e.lead then
             local g = C01((b + e.lead) / (e.lead * 0.82))

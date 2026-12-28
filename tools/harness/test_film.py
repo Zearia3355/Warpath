@@ -86,6 +86,49 @@ class RealFilms(unittest.TestCase):
                 assert(math.abs(Real(0, S.len, 0.5) - 2 * one) < 2, "half speed")
                 for _, u in ipairs({ 0, 33.3, 120, S.len }) do assert(math.abs(W.AtClock(W.Clock(u)) - u) < 0.06, "there and back at " .. u) end""")
 
+    def test_whoosh_lands_with_the_camera(self):
+        """Each whoosh and each ring is heard once, and is at its loudest when the camera gets there, at any speed."""
+        for rate in (1, 2):
+            save = next(Path(WTF).glob("*/Lethality-Starunner/SavedVariables/Warpath.lua"))
+            w, _ = FR.start(save, "DRUID", "Lethality")
+            w.run("""local W, P, rate = ns.Film, ns.Film.player, %s
+                P.rate = rate
+                local now, land, heard = 0, {}, {}
+                local air = ns.FilmSound.Plan(P.S).air
+                local play = PlaySoundFile
+                PlaySoundFile = function(f, ...)
+                    local n = f:match("film.(%%a+%%d)[abc]%%.ogg$")
+                    if n then heard[#heard + 1] = { n, now } end
+                    return play(f, ...)
+                end
+                local by = {}
+                for i, a in ipairs(air) do by[i] = a end
+                while W.t < P.S.len - 0.01 do
+                    local was = W.t
+                    STEP(1 / 60)
+                    now = now + 1 / 60
+                    for i, a in pairs(by) do if W.t >= a[1] then land[i] = now by[i] = nil end end
+                end
+                assert(#air > 20 and #heard == #air, #heard .. " heard of " .. #air)
+                for i, a in ipairs(air) do
+                    assert(heard[i][1] == a[2], "out of order at " .. i)
+                    local off = land[i] - heard[i][2] - a[3]
+                    assert(math.abs(off) < 0.08, ("%%s at %%.1f is %%.2f s off at %%dx"):format(a[2], a[1], off, rate))
+                end""" % rate)
+
+    def test_a_roll_has_its_time(self):
+        """A contested roll inside a dungeon scene takes as long at 2x as it needs."""
+        save = next(Path(WTF).glob("*/Lethality-Starunner/SavedVariables/Warpath.lua"))
+        w, _ = FR.start(save, "DRUID", "Lethality")
+        w.run("""local W, S = ns.Film, ns.Film.S
+            local s, q
+            for _, x in ipairs(S.shots) do if x.kind == "trip" then s, q = x, x.e.trip.kills[2] end end
+            q.dice, q.diceAt = { L = 3 }, 0.1
+            W.Pace(S)
+            local a, t = s.u0 + (q.a + 0.1) / s.rate, 0
+            for u = a, a + 3 / s.rate, 0.01 do t = t + 0.01 / W.Speed(u, 2) end
+            assert(t >= 2.9, "the roll is up for " .. t)""")
+
 
 class NoLife(unittest.TestCase):
     def test_too_little_to_show(self):

@@ -12,6 +12,7 @@ local Ease, Mix, Clamp = Plan.Ease, Plan.Mix, Plan.Clamp
 local WW, SH, C01 = D.W, 624, D.C01 -- the picture above the bar at the foot
 local WORLD = { 30000, 12350, 39400 } -- the whole world, a little further out, so the sky has the top to itself
 local HOLD = 3.5 -- how long a stage lasts before the dive
+W.BEAT = 0.55 -- and how far apart the rings beat out from the land it raised
 local DayOf = Pick.DayNo
 W.SH, W.HOLD, W.WORLD = SH, HOLD, WORLD
 local S
@@ -120,6 +121,7 @@ function W.Make(db, who, class, want)
         end
         if ok then break end
     end
+    W.Pans(got)
     W.Pace(got)
     return got
 end
@@ -242,8 +244,8 @@ function W.Lay(db, who, class, want, thins)
                 Took(e)
                 if e.open then
                     e.paint = 2.5
-                    Cue(u, "gong", 0.6)
                     u = u + e.paint
+                    Cue(u - 0.12, "ring", 3) -- back on its door
                     Key(e.t + e.len)
                     t = e.t + e.len
                 else Cue(u, "bump", 0.7) end
@@ -262,10 +264,10 @@ function W.Lay(db, who, class, want, thins)
     local function Stage(z, name, sub, t)
         local s = Shot("stage", { z = z, name = name, sub = sub })
         Key(t)
-        Cue(u + 0.5, "drum", 0.8) Cue(u + 1.0, "gong", 0.8)
-        u = u + HOLD + 0.05
-        Cue(u, "whoosh", 1)
-        u = u + 0.55
+        Cue(u + 0.45, "whoosh", 0.7) Cue(u + 1.0, "land", 1)
+        for i = 0, floor((HOLD - 1.1) / W.BEAT) do Cue(u + 1.0 + i * W.BEAT, "ring", i + 1) end -- each ring that beats outwards
+        u = u + HOLD + 0.6
+        Cue(u, "in", 1)
         End(s)
         Cue(u, "boom", 1)
         return s
@@ -414,15 +416,22 @@ function W.Lay(db, who, class, want, thins)
             local p = l[i - 1]
             local twice = p and e.t - p.t < 30
             local far = p and p.z ~= e.z
-            u = u + (not p and 0.8 or far and 1.6 or twice and 0.38 or 0.9)
-            if far then hop = hop + 1 end
+            if far then
+                hop = hop + 1
+                e.mode, e.fresh = MODE[(hop - 1) % 4 + 1], true
+                e.lead = e.mode == "through" and 0.95 or 0.76
+                Cue(u + 1 + e.lead * 0.41, e.mode == "through" and "in" or "pan", 1) -- halfway: the flash, or the camera at its fastest
+            end
+            u = u + (not p and 0.8 or far and e.lead + 1 or twice and 0.6 or p.over and 1.5 or 1)
             local again
             for j = 1, i - 1 do if l[j].n and l[j].n == e.n then again = true end end
             e.used, e.u, e.shot, e.run, e.words = true, u, s, i, i == 1 and "SLAIN" or i .. " IN A ROW"
-            e.over = c.form == "montage" and (twice and "DOUBLE KILL" or again and "AGAIN") or nil
+            if c.form == "montage" then -- a double kill is told once, on its second blow
+                if twice then e.over = "DOUBLE KILL" if not p.over then p.words = "" end end
+                e.again = again
+            end
             if c.form == "climb" then e.run, e.words, e.say = min(6, i), "LEVEL " .. e.lvl, nil
             elseif c.form == "rounds" then e.run, e.words, e.say = min(5, e.took), e.took == 1 and "QUEST DONE" or e.took .. " QUESTS DONE", e.n end
-            if far then e.mode, e.lead, e.fresh = MODE[(hop - 1) % 4 + 1], 0.76, true Cue(u - 0.76, "whoosh", 0.9) end
             S.stops[#S.stops + 1] = e
             Key(e.t)
             Cue(u, c.form == "climb" and "ding" or c.form == "rounds" and "chime" or "hit", min(1, 0.6 + 0.08 * i))
@@ -485,7 +494,7 @@ function W.Lay(db, who, class, want, thins)
         local dg = c.dg
         local s = Shot("arrive", { dg = dg, name = DgName(dg):upper(), sub = c.of > 1 and "Best run, " .. Day(c.t0) or Day(c.t0) .. ", " .. Plural(c.e.bosses, "boss") })
         Key(c.t0)
-        Cue(u + 0.35, "gong", 0.9)
+        Cue(u + 0.03, "ring", 2) Cue(u + 0.33, "ring", 4) Cue(u + 0.35, "land", 1)
         u = u + 2.1
         End(s)
         local d = c.e.deed
@@ -669,6 +678,24 @@ local function Fighting(s, u)
         end
     end
     return x, y, w
+end
+-- The long, fast pans between two blows in one land: marked, to be seen (FilmPace.lua) and heard.
+function W.Pans(S)
+    for _, s in ipairs(S.shots) do
+        if s.kind == "zone" and not s.log then
+            local _, _, fw = Fit(s)
+            local near, p, last = min(2500, fw * 0.72), nil, -9
+            for _, e in ipairs(s.list) do
+                if p and not p.heal and not e.mode and sqrt((e.px - p.px) ^ 2 + (e.py - p.py) ^ 2) > near * 0.25 and e.u - last > 2.5 then
+                    e.pan, last = true, e.u
+                    S.cue[#S.cue + 1] = { e.u - 0.14, "pan", 0.7 }
+                end
+                p = e
+            end
+        end
+    end
+    for i, c in ipairs(S.cue) do c.i = i end
+    table.sort(S.cue, function(a, b) if a[1] ~= b[1] then return a[1] < b[1] end return a.i < b.i end)
 end
 -- middle and width, in yards, at film second u
 function W.Cam(u)

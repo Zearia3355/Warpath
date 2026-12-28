@@ -852,6 +852,7 @@ end
 local function Use(S, t)
     R.S = S
     D.Load(S)
+    ns.ReplayRead.Load(S)
     ns.ReplayVoice.Load(S)
     H.Reset()
     R.u = t and Plan.When(S, t) or 0

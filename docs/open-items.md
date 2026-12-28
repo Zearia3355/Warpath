@@ -10,7 +10,7 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 - The killer is a guess. A small addon of its own, Warpath Recap Probe (branch `death-recap-probe`), notes what the game's death recap says when Joe dies to a player. If it names the killer, use that (`Record.lua`, `Foes.Assailants`).
 
 ### Your film (branch `world-tour`)
-- First in-game test was 3.10.6-test40; test47 has the new music and test48 the new pace, waiting on Joe. `FilmTest.lua` measures it and writes `WarpathGlobal.filmTest`; it never goes on main.
+- First in-game test was 3.10.6-test40; test47 has the new music, test48 the new pace and test51 the music a bit louder, whooshes, ring beats and calmer double kills, waiting on Joe. He also asked for more little things popping up while days rush by (never holding the film up), and one or two more full-screen scenes like the pinball, at most twice a film: a playable preview first. `FilmTest.lua` measures it and writes `WarpathGlobal.filmTest`; it never goes on main.
 - Then: a way in from the Chronicle, our own pictures for the dungeons without one, Alliance city music, who isn't offered a film, a test on an invented life, what's new and the changelog.
 
 ### Replays, for the next release
@@ -43,7 +43,8 @@ When they come up in normal play; none blocks a release.
 - The life recorder (test24; nothing to see in game): after each character's next logout, read its save. One row a level, `db.life.me` filled in, and the Dungeon Journal's runs and Need rolls there (`odd.oldJournal`).
 - The reputation recorder (test38; nothing to see in game): after a session with a quest that gives reputation, read the save. Does `db.life.rep` hold every faction in the reputation window (also under folded headers), did the quest land in `db.life.repq` and its gain in `db.life.repw` (at 60; test41), and are there no false losses after a loading screen?
 - First mount and quest rewards (test44; nothing to see in game): in a save after some quests, do `db.life.repq` lines hold coin, experience and items? When a character buys its first mount, does `Life.FirstRide()` have the price (is it 5 gold or more in Forever?)
-- The Spirit Healer and the dice in replays (test23): do her four new pictures load after a /reload (restart the game if she or the dice are blank), is your die found at once, is the pace right at 2x, and does the winning sound play?
+- The Spirit Healer and the dice in replays (test23): do her four new pictures load after a /reload (restart the game if she or the dice are blank), is your die found at once, and does the winning sound play?
+- Time to read in replays (test49): are the dice, a boss with its drops and a fight up long enough at 2x, and does a busy night (Derelect, Dec 16) still keep moving? Is the stop with the Spirit Healer right at 2x now (test50)?
 - The battle haze on continents (test18): does it read without being loud?
 - The map's marks (test16): do the coloured edges read at normal size, is a battle's sword easy to hover beside its skulls, and does zooming split and gather battles smoothly? If the edges look wrong after a /reload, restart the game (the picture file changed).
 - The tooltips (test10): are they solid enough to read over a page? Does the emblem sit beside the name and do the bars line up, in game's fonts? Is any of them too long, or in the way?

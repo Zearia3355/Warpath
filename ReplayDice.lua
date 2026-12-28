@@ -23,7 +23,11 @@ local floor, ceil, sin, abs, exp, min, max = math.floor, math.ceil, math.sin, ma
 local FRONT = 5                  -- how many keep the front row
 local QUALITY = 3                -- greens and worse aren't worth the show
 local FRONT_R, MINE, BACK_R = 62, 1.2, 27
-local FRONT_Y, FOOT = 325, 1.75  -- the front row's height; how long the winner stands
+local FRONT_Y = 325               -- the front row's height
+-- Seconds by the wall clock at every speed (ReplayRead.lua): between two
+-- numbers of the front row, before the last one, and how long they all stand
+-- once it's down (Joe, 2026-12-28: he had to go back and pause on it)
+local BEAT, HUSH, STAND, EACH = 0.45, 0.4, 2.6, 0.25
 local SIGN = { greed = "Interface\\Buttons\\UI-GroupLoot-Coin-Up", pass = "Interface\\Buttons\\UI-GroupLoot-Pass-Up" }
 
 ---------------------------------------------------------------------------
@@ -82,8 +86,8 @@ function Dice.Plan(d)
     if low > 0 then at = at + 0.15 end
     for _, p in ipairs(num) do
         if p.best then
-            if p == win then at = at + 0.22 end
-            p.at, at = at, at + 0.24
+            if p == win then at = at + HUSH end
+            p.at, at = at, at + BEAT
         end
     end
     -- the heap they land in, then the front row (you in its middle) and the rest behind
@@ -118,7 +122,7 @@ function Dice.Plan(d)
             p.hr = min(47, sx * 0.36, sy * 0.4)
         end
     end
-    return { who = who, me = me, win = win, go = go, won = win.at, L = win.at + FOOT, id = Id(d), link = d.item, q = d.q,
+    return { who = who, me = me, win = win, go = go, won = win.at, L = win.at + STAND + EACH * #front, id = Id(d), link = d.item, q = d.q,
         n = d.item:match("%[(.-)%]") or "Loot" }
 end
 
