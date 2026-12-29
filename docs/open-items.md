@@ -10,7 +10,7 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 - The killer is a guess. A small addon of its own, Warpath Recap Probe (branch `death-recap-probe`), notes what the game's death recap says when Joe dies to a player. If it names the killer, use that (`Record.lua`, `Foes.Assailants`).
 
 ### Your film
-- Ships with only `/warpath film` leading to it. Joe's verdict on test48's pace, test51's sounds and test54's pop-ups and full-screen scenes is open.
+- Ships with only `/warpath film` leading to it. He found the pace uneven (2026-12-28); evened out in 3.11.1-test1, verdict open, as on the sounds, pop-ups and full-screen scenes.
 - Then: a way in from the Chronicle, our own pictures for the dungeons without one, Alliance city music, who isn't offered a film.
 
 ### Replays, for the next release

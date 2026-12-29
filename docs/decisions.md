@@ -341,3 +341,5 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | Full-screen scenes go to the days with the most rolls won, player kills or deaths, five at least; one may follow the scene that told the same day | Claude's call |
 | 2026-12-28 | Replays play over whatever other addons lay on the map window (Dungeon Journal's dungeon map), and that map is there again afterwards | Joe |
 | 2026-12-28 | So the replay's window sits above them (level 9800) and never hides, moves or puts back another addon's frames: nothing to restore, nothing to fight over. With such a map up, a campaign's plate doesn't grow out of the page; the replay fades in | Claude's call |
+| 2026-12-28 | The film's pace evened out ("sometimes too slow, sometimes too fast") | Joe |
+| 2026-12-28 | One smooth speed instead of braking for every line and dashing to the next (a lurch every two seconds); 1x calmer between words; the camera takes most of a second out of a land; repeat visits to the Spirit Healer and the names in long dungeons quicker | Claude's call |

@@ -525,12 +525,12 @@ end
 -- The Spirit Healer's visit; her line comes with the plan
 local function Healer(e)
     local b, T = U - e.u, e.healT
-    if not e.heal or b < 0.3 or b > T + 0.5 then return end
-    local cold = Ease((b - 0.3) / 0.35) * Ease((T + 0.1 - b) / 0.55)
+    if not e.heal or b < e.go - 0.1 or b > T + 0.5 then return end
+    local cold = Ease((b - e.go + 0.1) / 0.35) * Ease((T + 0.1 - b) / 0.55)
     Rect("h1", WW / 2, SH / 2, WW, SH, 0.05, 0.10, 0.20, 0.62 * cold)
     local x0, y0, gx, gy = X(e.px), Y(e.py), X(e.gx), Y(e.gy)
-    local fly = min(0.75, T * 0.3)
-    local g = Ease((b - 0.4) / fly)
+    local go, fly = e.go, min(e.fly, T * 0.3)
+    local g = Ease((b - go) / fly)
     Tex("h2", SKULL, x0, y0 - 12, 62, 62, 0.6, 0.75, 1, 0.55 * cold)
     local arc = min(90, 40 + abs(gx - x0) * 0.15)
     local function Way(m) return Mix(x0, gx, m), Mix(y0, gy, m) - arc * sin(pi * m) end
@@ -540,17 +540,17 @@ local function Healer(e)
     -- she stands beside the graveyard, on the side with room
     local side = gx + 230 > RIGHT and -1 or 1
     local hx, hy = Clamp(gx + side * 118, 150, RIGHT - 150), Clamp(gy - 40, 220, SH - 130)
-    local al = Ease((b - 0.4 - fly * 0.6) / 0.25) * Ease((T + 0.4 - b) / 0.4)
+    local al = Ease((b - go - fly * 0.6) / 0.25) * Ease((T + 0.4 - b) / 0.4)
     if al > 0 then
         Glow("h3", hx, hy, 300, 0.55, 0.75, 1, 0.45 * al)
         Tex("h4", ART .. "healer", hx, hy + 3 * sin(U * 3), 252, 126, 1, 1, 1, al)
         Say("Spirit Healer", hx, hy - 66, 19, "#1eff00", al, 1, "c", nil, OUT)
         local s = e.line
-        local t = al * Ease((b - 0.4 - fly) / 0.12)
+        local t = al * Ease((b - go - fly) / 0.12)
         if s and t > 0 then
             local w = Width(s, 26) * 1.06 + 44
             local bx, by = Clamp(hx, w / 2 + 12, RIGHT - w / 2 - 12), hy - 116
-            local k = 1 + 0.12 * exp(-(b - 0.4 - fly) * 12)
+            local k = 1 + 0.12 * exp(-(b - go - fly) * 12)
             Rect("h4", bx, by, (w + 4) * k, 52 * k, 0.75, 0.72, 0.6, t)
             Rect("h5", bx, by, w * k, 48 * k, 0.04, 0.04, 0.05, t)
             Tex("h5", ART .. "arrow", 0, 0, 0.1, 0.1, 0, 0, 0, 0)

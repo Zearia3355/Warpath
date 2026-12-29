@@ -1,6 +1,19 @@
 Warpath changelog
 
 =====================================================================
+3.11.1
+=====================================================================
+
+Your film (/warpath film)
+- An even pace. It used to brake for every line and dash to the next;
+  now it speeds up and slows down gently, at 1x and at 2x, and every
+  line still stays up long enough to read.
+- The camera takes its time coming back out of a land, and repeat
+  visits to the Spirit Healer are quicker.
+
+Your saved data: nothing changes.
+
+=====================================================================
 3.11.0
 =====================================================================
 
