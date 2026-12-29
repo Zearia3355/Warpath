@@ -7,9 +7,9 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 ## In progress
 
 ### Who killed you, for certain
-- The killer is a guess, but it needn't be: the probe (branch `death-recap-probe`) shows `C_DeathRecap.GetRecapEvents()` giving readable player names 0.5 s after a death, the killing blow with `overkill` above 0 (2026-12-28, one death to a player; Warpath's guess was right that time). Offered to Joe: use it, and keep the guess for when it's empty.
+- 3.11.1-test7 names the killer from the game's death recap, with the guess as the backup. To check in game: the next death to a player names the right one, and the death still shows up about half a second after falling. The probe addon (`WarpathRecapProbe`, branch `death-recap-probe`) can go from Joe's AddOns folder once he's happy.
 
-### Travels' times (3.11.1-test4)
+### Travels' times (3.11.1-test8)
 - The time column reads "TIME / SINCE DEC 17" on characters from before 3.9.0. Does the head fit in game, over MILES and the first row? Verdict open.
 - About 39 hours outdoors from Nov 22 to Dec 17 could be put back on Lethality from the save backups (Eastern Plaguelands about 4h 25m), roughly 40% of the miles from then. Only if Joe wants it: it writes to his saved data.
 
@@ -33,6 +33,7 @@ Joe, 2026-11-24: find the cause before designing a fix.
 
 When they come up in normal play; none blocks a release.
 
+- Everyone's record on the Ledger's lands (3.11.1-test3, branch `lands-hover`): hover Stranglethorn on Everyone. Is the list right, and not too long?
 - Replays over another addon's map (e347969): in a dungeon with the Dungeon Journal's map up, play the film, a campaign's replay and a match. Is the replay on top, and is their map back as it was at the end, when closed early and when a fight starts?
 **3.10.6**
 - Wipes (test45): does a boss that resets, or a messy pull the group survives, leave the Wipes count alone, and does a real wipe still count? The raid overlay's pull history says "Reset" for the first.

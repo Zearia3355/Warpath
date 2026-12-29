@@ -24,6 +24,12 @@ The Ledger
 Friends & Foes
 - The Whisper button is gone from friends' pages.
 
+Who killed you
+- Now taken from the game's own death recap, so it's whoever landed the
+  killing blow. It used to be a guess, the enemy you were fighting, and
+  that is still the backup when the game names nobody.
+- Everyone else who hit you shares the death, even if you never saw them.
+
 Your saved data: nothing changes.
 
 =====================================================================

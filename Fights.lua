@@ -4,8 +4,8 @@
 -- together. It only reads; nothing here is saved.
 --
 -- A fight is every kill and death in one zone with less than an hour between
--- one and the next. The client hides who landed the killing blow, so a
--- death's name is the recorder's best guess (Record.lua), as everywhere.
+-- one and the next. A death's name is the game's own when it gave one
+-- (sure, 3.11.1), else the recorder's best guess (Record.lua).
 local ADDON, ns = ...
 
 local db, gdb
@@ -73,7 +73,7 @@ local function Mine()
             if m[4] == "kill" then
                 ev[#ev + 1] = { t = m[3], k = "k", z = mapID, full = m.f or m.n, class = m.c, lv = m.lv, ra = m.ra, gu = m.gu }
             elseif m[4] == "death" and (m.pvp or m.kf) then
-                ev[#ev + 1] = { t = m[3], k = "d", z = mapID, full = m.kf or m.kn, class = m.kc, lv = m.lv, ra = m.ra, gu = m.gu }
+                ev[#ev + 1] = { t = m[3], k = "d", z = mapID, full = m.kf or m.kn, class = m.kc, lv = m.lv, ra = m.ra, gu = m.gu, sure = m.ks }
             end
         end
     end
