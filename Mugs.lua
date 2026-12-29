@@ -1063,7 +1063,10 @@ local function Recent(at, secs) return at and GetTime() - at < secs or false end
 -- a round", "he's really sending a MUG to ALL of us for our first onyxia").
 -- Raised to two or more for something you all did, a mug brings the list of
 -- who it went to (M|g). Everyone on it drops their own offers about the
--- others and joins in instead: one press, a Cheers to everyone in the round.
+-- others and answers this one instead. A keg (a raid's first clear) is shared
+-- by all: Join in is a Cheers to everyone, and the group clinks. Anything
+-- smaller goes back to the one who raised, and that's it (Joe, Dec 28: "It
+-- feels weird that EVERYONE gets to participate ... thats a lot, no?").
 -- An older Warpath ignores the list and answers as it always did.
 M.GROUP = { run = true, bg = true, record = true, tonight = true, inn = true, fought = true, fell = true, wipes3 = true }
 local function EventKey(kind, detail)
@@ -1076,10 +1079,14 @@ local function Party(kind, detail)
     local p = ev and session.party[ev]
     return p and Recent(p.at, M.ROUND) and p or nil, ev
 end
-local function JoinParty(kind, detail, tier, people)
+function M.BigRound(kind, detail)
+    local p = Party(kind, detail)
+    return p and p.tier >= 3 or false
+end
+local function JoinParty(kind, detail, tier, people, by)
     local p, ev = Party(kind, detail)
     if not ev then return nil end
-    p = p or { tier = 1, who = {} }
+    p = p or { tier = 1, who = {}, by = by }
     session.party[ev] = p
     p.at, p.tier = GetTime(), math.max(p.tier, tier or 1)
     for _, w in ipairs(people) do p.who[Key(w.name)] = p.who[Key(w.name)] or { name = w.name, class = w.class } end
@@ -1101,7 +1108,7 @@ end
 -- others who are in, if you are and the group hasn't clinked yet; the round.
 function M.RoundIn(kind, detail)
     local p = Party(kind, detail)
-    if not p then return 0, false end
+    if not p or p.tier < 3 then return 0, false end
     local n, all, gave, who = 1, 1, true, {}
     for _, w in pairs(p.who) do
         local r = session.round[RoundKey(w.name, kind, detail) or ""] or {}
@@ -1369,7 +1376,7 @@ local function OnRound(sender, rest, channel)
     for n in names:gmatch("[^;]+") do Add(n) end
     if not me or #people < 2 then return end   -- not for you, or just them and you: a mug like any other
     tier = tonumber(tier)
-    JoinParty(kind, detail, tier, people)
+    JoinParty(kind, detail, tier, people, Key(sender))
     for _, w in ipairs(people) do
         local key = RoundKey(w.name, kind, detail)
         if key then M.Withdraw(key, tier) end
@@ -1497,6 +1504,9 @@ local function OneRound(a, name)
     end
     r.got, r.tier = GetTime(), tier
     Withdraw(key, tier)
+    -- a second one raised for a small round that already has its mug: nothing to answer
+    local p = not a.back and Party(a.kind, a.detail)
+    if p and p.tier < 3 and tier < 3 and p.by and p.by ~= Key(name) and p.who[Key(name)] then a.back = true end
     if not a.back and Recent(r.gave, shared and M.ROUND or M.ROUND_OWN) then   -- you both raised: theirs answers yours
         a.back = true
         local k = Key(name)

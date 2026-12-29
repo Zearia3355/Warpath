@@ -343,3 +343,5 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | So the replay's window sits above them (level 9800) and never hides, moves or puts back another addon's frames: nothing to restore, nothing to fight over. With such a map up, a campaign's plate doesn't grow out of the page; the replay fades in | Claude's call |
 | 2026-12-28 | One shared round for a group moment: one raises to all, the others join in (cards approved), with a group cheers animation | Joe |
 | 2026-12-28 | Joining in is a Cheers to everyone in the round, so each still gets one from each; the group cheers plays when the last one is in, or for those who are in after 10 quiet seconds | Claude's call |
+| 2026-12-28 | Everyone taking part is too much for most moments, "maybe its okay in the first raid clear example" | Joe |
+| 2026-12-28 | So only a keg is shared by all, with the group cheers; for the rest one raises and each answers only them | Claude's call |

@@ -164,7 +164,7 @@ Everything shown over the game world: the War Table, the dungeon, raid and battl
 **Mugs** (`Gesture.lua`)
 - The mug flies in beside the overlay, clinks off its right edge and lands in the mug counter on its header. It never crosses the player's character. With no overlay up, the mug counter slides in, the mug clinks off it and lands in it, the card opens below, and the counter leaves 3 s after the card.
 - Wind-up, acceleration, a short hitstop, then bounce. Mug, two mugs and keg are 86, 96 and 108 px. The rim pulses amber gold (1, 0.78, 0.22), never neon green.
-- Raise back plays a two-mug clink with sound. "Cheers!" arrives as a silent twin clink. Sending out launches with no clink. A group's round ends with every mug meeting at once beside the card, as if around a table, slightly uneven.
+- Raise back plays a two-mug clink with sound. "Cheers!" arrives as a silent twin clink. Sending out launches with no clink. A raid's first clear, shared by the group, ends with every mug meeting at once beside the card, as if around a table, slightly uneven.
 - An offer to you is quieter than an arrival. Cards wait 30 s and pause under the mouse. Several mugs for one moment share one card with a count.
 
 **The tour** points at the real control with a pulsing beacon. Its card never covers what it describes, and samples play without saving or sending anything.

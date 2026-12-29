@@ -2709,6 +2709,38 @@ class GroupRound(unittest.TestCase):
             self.assertEqual(self.got(w), 2)
             self.assertTrue(w.eval("WarpathMugArrive.isBack == true"), "nothing left to answer")
 
+    def test_a_small_round_is_one_answer_each(self):
+        """Joe, Dec 28: "It feels weird that EVERYONE gets to participate in
+        this, maybe its okay in the first raid clear example, but thats a lot"."""
+        self.offer("run", "Gnomeregan~first time through Gnomeregan")
+        click(self.a, "WarpathMugOffer.raise")
+        self.g.step(1)
+        for w in (self.b, self.c):
+            self.assertFalse(self.open(w), "their own offers still go")
+            self.land(w)
+            self.assertEqual(w.eval("WarpathMugArrive.back:GetText()"), "Raise back")
+            click(w, "WarpathMugArrive.back")
+            self.g.step(1)
+        self.land(self.a)
+        self.g.step(12)
+        self.assertEqual([self.got(w) for w in (self.a, self.b, self.c)], [2, 1, 1], "only the one who raised hears back")
+        for w in (self.a, self.b, self.c):
+            self.assertFalse(w.eval("WarpathMugRound ~= nil and WarpathMugRound:IsShown()"), "no group cheers")
+
+    def test_two_raise_a_small_round_at_once(self):
+        self.offer("run", "Gnomeregan~first time through Gnomeregan")
+        for w in (self.a, self.b):
+            click(w, "WarpathMugOffer.raise")
+        self.g.step(1)
+        self.land(self.c)
+        self.assertEqual(self.c.eval("WarpathMugArrive.back:GetText()"), "Raise back", "one to answer")
+        click(self.c, "WarpathMugArrive.back")
+        self.g.step(1)
+        drive(self.c, "WarpathMugArrive", 3)
+        self.land(self.c)
+        self.assertTrue(self.c.eval("WarpathMugArrive.isBack == true"), "the other is a Cheers")
+        self.assertEqual(sorted([self.got(self.a), self.got(self.b)]), [1, 2])
+
     def test_a_level_is_not_a_round(self):
         self.offer("mile", "60")
         click(self.a, "WarpathMugOffer.raise")

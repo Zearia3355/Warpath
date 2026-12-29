@@ -1413,6 +1413,7 @@ local ApplyArriveText, BackClink, QueueEntry -- forward declarations
 -- One round for the group: the others in it get your Cheers too.
 local function JoinRest(senders, why, tier, kind, detail)
     local n = 0
+    if not (ns.Mugs and ns.Mugs.BigRound(kind, detail)) then return n end
     for _, w in ipairs(ns.Mugs and ns.Mugs.RoundMates(kind, detail, senders) or {}) do
         G.Raise(w, why, true, tier, kind, detail, true)
         n = n + 1
@@ -2530,6 +2531,7 @@ local function RoundWords(mates)
     local list = arrive.senders
     if arrive.sample or #list == 0 then return nil end
     if arrive.isBack then
+        if not ns.Mugs.BigRound(arrive.kind, arrive.detail) then return nil end
         for _, s in ipairs(list) do if not ns.Mugs.InRound(arrive.kind, arrive.detail, s.name) then return nil end end
         return NameList(list, 3) .. " joined in"
     end
@@ -2556,7 +2558,7 @@ ApplyArriveText = function()
     arrive.icon:Show()
     arrive.back:SetShown(not arrive.isBack)
     local n = #arrive.senders
-    arrive.back:SetText(#mates > 0 and "Join in" or n > 1 and ("Raise back (" .. n .. ")") or "Raise back")
+    arrive.back:SetText(#mates > 0 and ns.Mugs.BigRound(arrive.kind, arrive.detail) and "Join in" or n > 1 and ("Raise back (" .. n .. ")") or "Raise back")
     SizeArriveCard()
     UpdateStackBadge(false)
     UpdateQueueBadge()
