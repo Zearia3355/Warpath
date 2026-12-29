@@ -1097,18 +1097,21 @@ function M.RoundMates(kind, detail, but)
     table.sort(out, function(a, b) return a.name < b.name end)
     return out
 end
--- How many are in, you too, and whether that's everyone (told once a round).
+-- How many are in, you too; whether that's everyone (told once a round); the
+-- others who are in, if you are and the group hasn't clinked yet; the round.
 function M.RoundIn(kind, detail)
     local p = Party(kind, detail)
     if not p then return 0, false end
-    local n, all, gave = 1, 1, true
+    local n, all, gave, who = 1, 1, true, {}
     for _, w in pairs(p.who) do
         local r = session.round[RoundKey(w.name, kind, detail) or ""] or {}
         all = all + 1
-        if Recent(r.got, M.ROUND) then n = n + 1 end
+        if Recent(r.got, M.ROUND) then n = n + 1 who[#who + 1] = { name = w.name, class = w.class, tier = 1 } end
         gave = gave and Recent(r.gave, M.ROUND)
     end
-    return n, gave and n == all and n >= 3 and not p.done
+    table.sort(who, function(a, b) return a.name < b.name end)
+    local open = gave and n >= 3 and not p.done
+    return n, open and n == all, open and who or nil, p
 end
 function M.RoundCheered(kind, detail)
     local p = Party(kind, detail)

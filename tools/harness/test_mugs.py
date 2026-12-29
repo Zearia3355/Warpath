@@ -2750,6 +2750,34 @@ class GroupRound(unittest.TestCase):
         self.assertGreater(self.c.eval("__H.clinks"), 0, "you pressed: a clink")
         self.assertEqual((self.a.eval("__H.clinks"), self.b.eval("__H.clinks")), (0, 0), "a Cheers arrives silently")
 
+    def test_those_who_are_in_clink_when_someone_is_away(self):
+        dora = "Dora Finch"
+        for w in (self.a, self.b, self.c):
+            group(w, "party3", dora, "PRIEST")
+            w.run(f"ns.Mugs.Heard({lua_str(dora)})")
+            moment(w, self.KIND, name=dora, cls="PRIEST", detail=self.DETAIL)
+        self.offer()
+        click(self.a, "WarpathMugOffer.raise")
+        self.g.step(1)
+        for w in (self.b, self.c):
+            self.land(w)
+            click(w, "WarpathMugArrive.back")
+            self.g.step(1)
+        self.land(self.a)
+        drive(self.a, "WarpathMugArrive", 6)
+        clinked = "WarpathMugRound ~= nil and WarpathMugRound:IsShown()"
+        self.assertFalse(self.a.eval(clinked), "Dora may still join")
+        total = self.a.eval("ns.Mugs.Total()")
+        self.g.step(12)
+        self.assertTrue(self.a.eval(clinked), "nobody new for a while: the three of you")
+        drive(self.a, "WarpathMugRound", 1.5)
+        self.assertRegex(self.a.eval("WarpathMugArrive.why:GetText()"), "Cid.* and .*Rowena.* joined in$")
+        drive(self.a, "WarpathMugRound", 4)
+        self.assertEqual((self.a.eval("ns.Mugs.Total()"), self.got(self.a)), (total, 2), "nobody is counted twice")
+        drive(self.a, "WarpathMugArrive", 6)
+        self.g.step(40)
+        self.assertFalse(self.a.eval(clinked), "once a round")
+
     def test_a_mug_to_answer_goes_before_a_cheers(self):
         self.offer()
         click(self.a, "WarpathMugOffer.raise")

@@ -2613,11 +2613,31 @@ local function CanMergeIntoOpen(kind, detail, back)
         and (arrive.isBack and true or false) == (back and true or false)
 end
 
+-- Someone's away: those who are in clink once nobody new has come for a while.
+local function RoundWait(kind, detail)
+    local M = ns.Mugs
+    local _, _, who, p = M.RoundIn(kind, detail)
+    if not who then return end
+    p.tok = (p.tok or 0) + 1
+    local tok, tries = p.tok, 0
+    local function Late()
+        local _, _, who2, p2 = M.RoundIn(kind, detail)
+        if not who2 or p2 ~= p or p.tok ~= tok then return end
+        tries = tries + 1
+        if M.InCombat() or ArriveBusy() then
+            if tries < 6 then C_Timer.After(G.ROUND_QUIET, Late) end
+            return
+        end
+        G.LateCheers(who2, kind, detail)
+    end
+    C_Timer.After(G.ROUND_QUIET, Late)
+end
 -- Everyone's in: the whole group clinks, once a round, on each one's screen.
 local function GroupCheers(card, kind, detail, tier, silent, onImpact)
     local M = ns.Mugs
     if not M or (arrive and arrive.sample) then return false end
     local n, all = M.RoundIn(kind, detail)
+    RoundWait(kind, detail)
     if not all then return false end
     M.RoundCheered(kind, detail)
     if arrive and arrive.state == "shown" and arrive.isBack then arrive.left = math.max(arrive.left or 0, CHEERS_FOR) end
@@ -2625,6 +2645,7 @@ local function GroupCheers(card, kind, detail, tier, silent, onImpact)
     return true
 end
 G.GroupCheers = GroupCheers
+G.ROUND_QUIET = 10   -- seconds with nobody new
 
 local function MergeSender(from, tier, back)
     AddUniqueSender(arrive.senders, { name = from.name, class = from.class, tier = tier or 1 })
@@ -2632,6 +2653,7 @@ local function MergeSender(from, tier, back)
     arrive.from = arrive.senders[1]
     if arrive.state == "flying" then
         -- Still in the 0.28 s Fly arc: ShowCard() will render all merged senders on impact
+        if back and ns.Mugs and not arrive.sample then RoundWait(arrive.kind, arrive.detail) end
         return
     end
     if not back then
@@ -2681,7 +2703,7 @@ local function ShowArriveCard(entry, sample)
             G.hidePip, G.landing = nil, nil
             G.CounterRefresh()
         else
-            for _, s in ipairs(arrive.senders) do G.Keep(s) end
+            for _, s in ipairs(arrive.senders) do G.Keep(s, not entry.again) end   -- again: counted as they came
         end
         if not arrive.isBack then arrive.lastSoundAt = GetTime()
         elseif not sample and #arrive.senders > 1 then   -- the last ones joined while the first was in the air
@@ -2691,6 +2713,10 @@ local function ShowArriveCard(entry, sample)
         end
     end
     local function Clink(to)
+        if entry.again then
+            ns.Mugs.RoundCheered(arrive.kind, arrive.detail)
+            return G.RoundClink(to, #arrive.senders + 1, 1, true, ShowCard)
+        end
         if arrive.isBack and GroupCheers(to, arrive.kind, arrive.detail, arrive.tier, true, ShowCard) then return end
         Fly(to, ShowCard, arrive.tier, arrive.isBack, arrive.isBack)
     end
@@ -2725,6 +2751,11 @@ ShowNextQueued = function()
     local nextItem = table.remove(arriveQueue, at)
     UpdateQueueBadge()
     ShowArriveCard(nextItem, false)
+end
+
+-- The group's cheers for those who are in, with a card that names them.
+function G.LateCheers(who, kind, detail)
+    ShowArriveCard({ from = who[1], senders = who, back = true, tier = 1, kind = kind, detail = detail, again = true }, false)
 end
 
 function G.Next()
