@@ -238,7 +238,7 @@ local function FightPage(it)
     local rows = {}
     for i = #f.ev, 1, -1 do
         local e = f.ev[i]
-        rows[#rows + 1] = { t = e.t, k = e.full and e.k or e.k .. "?", z = e.z, full = e.full, class = e.class, right = "", j = i }
+        rows[#rows + 1] = { t = e.t, k = e.full and e.k or e.k .. "?", z = e.z, full = e.full, class = e.class, sure = e.sure, right = "", j = i }
     end
     local alone = it.pic == nil
     local w = f.foes[1]

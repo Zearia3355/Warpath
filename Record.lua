@@ -898,7 +898,8 @@ local function RecordDeath(d)
     local ki = killer and Foes.info[killer.full] or {}
     local m, mapID, z = AddMark("death", { pvp = pvp,
         kn = killer and killer.short, kc = killer and killer.class, kf = killer and killer.full,
-        lv = ki.lv, ra = ki.ra, gu = ki.gu, pl = place }, d.at)
+        lv = ki.lv, ra = ki.ra, gu = ki.gu, pl = place,
+        ks = hit and killer.sure }, d.at)       -- ks: the game named the killer (3.11.1); without it, a guess
     if pvp then
         local streak = d.streak
         session.deaths = session.deaths + 1

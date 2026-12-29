@@ -402,7 +402,7 @@ local function Lines(list, parent, px, texts, cx, y, lh)
 end
 
 -- A name's tooltip: the Chronicle's own for a player, with what the page
--- knows: a mark's last sighting, its note and why. guess: on a death's line.
+-- knows: a mark's last sighting, its note and why. guess: on a death's line, when the game didn't name them.
 local function PersonTip(owner, full, class, r, guess, chars)
     if not full then return end
     local more = { key = Grudge.Key(full) or full }
@@ -420,7 +420,7 @@ local function PersonTip(owner, full, class, r, guess, chars)
             end
         end
     end
-    if guess then more.hint = "The game hides who struck the blow: this is the best guess." end
+    if guess then more.hint = "The game didn't say who struck the blow: this is the best guess." end
     Book.FoeTooltip(owner, Book.WhoIs(ns.DisplayName(full), class, more))
 end
 Page.PersonTip = PersonTip
@@ -1443,7 +1443,7 @@ local function LogLine(i)
         hit:SetPoint("BOTTOMRIGHT", l.name, "BOTTOMRIGHT")
         hit:SetScript("OnEnter", function(self)
             local e = l.e
-            if e and e.full and Live() then PersonTip(self, e.full, e.class, Grudge.Get(e.full), e.k == "d") end
+            if e and e.full and Live() then PersonTip(self, e.full, e.class, Grudge.Get(e.full), e.k == "d" and not e.sure) end
         end)
         hit:SetScript("OnLeave", GameTooltip_Hide)
         hit:SetScript("OnClick", function()

@@ -120,8 +120,8 @@ end
 
 ---------------------------------------------------------------------------
 -- Everyone you were fighting (3.9.0). Joe died to two players and was
--- offered a grudge on one: the game hides who landed the blow, so Warpath
--- named only the enemy you were fighting. Now every enemy player you
+-- offered a grudge on one: Warpath named only the enemy you were fighting
+-- (Foes.Recap asks the game itself since 3.11.1). Now every enemy player you
 -- targeted, or whose nameplate had you targeted, is remembered for a
 -- minute, and a death names all who were on you in its last seconds.
 ---------------------------------------------------------------------------
@@ -214,7 +214,8 @@ end
 
 -- Every player among your last hits, the killer first: whoever struck the
 -- killing blow, else (a creature finished it) the last player to hit you. nil
--- when the game names no player, or its recap is of an older death.
+-- when the game names no player, or its recap is of an older death. The
+-- killer's `sure` is set when the killing blow was theirs.
 function Foes.Recap()
     if not Foes.HasRecap() then return end
     local list = Foes.Safe(C_DeathRecap.GetRecapEvents)
@@ -233,7 +234,9 @@ function Foes.Recap()
             local who = (not at or died - at <= C.PVP_WINDOW) and Striker(e) or nil
             if who then
                 local over = e.overkill
-                if not Secret(over) and type(over) == "number" and over > 0 then table.insert(out, 1, who)
+                over = not Secret(over) and type(over) == "number" and over > 0
+                who.sure = over or i == 1 or nil
+                if over then table.insert(out, 1, who)
                 elseif not who.own then out[#out + 1] = who end     -- (a duel's hits don't kill)
             end
         end

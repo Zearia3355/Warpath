@@ -790,6 +790,8 @@ class DeathRecap(unittest.TestCase):
         self.die()
         self.assertEqual([self.mark(k) for k in ("kf", "kn", "kc", "ra", "lv", "pvp")],
                          ["Mana-Mommi", "Mana", "MAGE", "Gnome", 60, True])
+        self.assertTrue(self.mark("ks"))
+        self.assertTrue(self.w.eval("ns.Fights.List()[1].ev[1].sure"), "so its tooltip doesn't call it a guess")
         self.assertEqual(self.killers(), ["Mana-Mommi", "Stabby-Mcdaggr", "Grim-Dawnmere"], "then who else hit you, then who was on you")
         self.assertIsNone(self.w.H.errors)
 
@@ -816,7 +818,7 @@ class DeathRecap(unittest.TestCase):
     def test_a_creatures_last_blow_leaves_the_last_player_to_hit_you(self):
         self.hits(("Creature-0-1", "Ice Thistle Yeti", 20, 0), ("Player-1-B", "Stabby Mcdaggr", -1, 2), ("Player-1-A", "Mana Mommi", -1, 5))
         self.die()
-        self.assertEqual(self.mark("kf"), "Stabby-Mcdaggr")
+        self.assertEqual([self.mark("kf"), self.mark("ks")], ["Stabby-Mcdaggr", None], "a guess still")
 
     def test_the_guess_stands_when_the_game_names_no_player(self):
         for what, recap in (("nothing", "{}"), ("nil", "nil"), ("hidden", "'secret'"),
@@ -828,7 +830,7 @@ class DeathRecap(unittest.TestCase):
                 self.guess()
                 self.w.run(f"__H.recap = {recap}")
                 self.die()
-                self.assertEqual([self.mark("kf"), self.mark("kc")], ["Grim-Dawnmere", "WARRIOR"])
+                self.assertEqual([self.mark("kf"), self.mark("kc"), self.mark("ks")], ["Grim-Dawnmere", "WARRIOR", None])
                 self.assertIsNone(self.w.H.errors)
 
     def test_an_error_in_the_recap_loses_nothing(self):
