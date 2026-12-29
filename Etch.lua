@@ -602,9 +602,14 @@ local function Sig(S)
         local P = S[side]
         for _, k in ipairs({ "raised", "emblems", "charts", "lines", "blocks" }) do
             out[#out + 1] = side .. k
-            for _, r in ipairs(P[k]) do
-                out[#out + 1] = ("%.17g,%.17g,%.17g,%.17g,%s"):format(r[1], r[2], r[3], r[4], tostring(r.name))
+            -- sorted: Read goes through a table in no fixed order, and the same
+            -- page in another order isn't a new one (it was drawn again)
+            local rects = {}
+            for i, r in ipairs(P[k]) do
+                rects[i] = ("%.17g,%.17g,%.17g,%.17g,%s"):format(r[1], r[2], r[3], r[4], tostring(r.name))
             end
+            table.sort(rects)
+            out[#out + 1] = table.concat(rects, ";")
         end
     end
     return table.concat(out, ";")
