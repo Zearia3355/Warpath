@@ -36,7 +36,7 @@ When they come up in normal play; none blocks a release.
 - Dragging Who Rolled What (test33) during a roll with a mug card up, by its header and by a player's row: does it follow the mouse, and stay where it's dropped once the card leaves?
 - Who Rolled What on Auto (test37): it opens for a roll and stays until you close it, also through a /reload. In the open world too: is that too much there?
 - Who Rolled What's place (test53): move it in the open world, then go into a dungeon and back out. Each keeps its own, also after a /reload. Collapse the war table: does its top stay put?
-- /rolls in Who Rolled What (test39): in a group, link an item as the leader and roll. Does the window open at the first roll, with the full names? On a master loot night, is the winner marked when the item is handed out? If nothing shows in a dungeon or raid between bosses, `/run print(C_ChatInfo.InChatMessagingLockdown())` there: true means the client hides the rolls.
+- /rolls in Who Rolled What (test39): works in a raid (Onyxia, 2026-12-28: 35 rolls on one item, full names, class colours). Still to see: is the winner marked when a master looter hands the item out? No winner showed that night; the loot method isn't known.
 - Upper Blackrock Spire's times (test46): after the first login with the Dungeon Journal on, Fastest says 51m and Average 57m, not 2h 16m.
 - The run clock (test27): does "PB 1h 12m" fit on the overlay's line, past an hour too? And with a boss pulled, are its name and the fight's time whole?
 - The mug counter (test28): target a friend who just raised one to you and click it. It says "Click to raise one back" and answers theirs.
