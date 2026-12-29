@@ -504,6 +504,13 @@ def _views(wow, preview):
             for p in range(0, n + 1):
                 wow.run(f"ns.ChronLedger.state.page = {p} ns.Chron.Render()")
                 yield f"ledger {p}"
+            if not preview:
+                # My Lands' other side, never drawn here until 3.11.1
+                for cont in (1414, 1415):
+                    wow.run("local LG = ns.ChronLedger LG.state.page = LG.PAGE.lands LG.state.lmode = 'travels' "
+                            f"LG.TRAVELS.state.cont, LG.TRAVELS.state.land = {cont}, nil ns.Chron.Render()")
+                    yield f"ledger travels {cont}"
+                wow.run("ns.ChronLedger.state.lmode = 'war'")
             wow.run("ns.ChronLedger.state.page = 1 ns.Chron.Render()")
         elif tab == "campaigns":
             for p in range(3):
@@ -648,6 +655,16 @@ FULL = (
     "dofile(%s)(ns)" % B.lua_str(str(HERE / "bg_queue_sample.lua")) if B else "",
     "dofile(%s)(ns)" % B.lua_str(str(HERE / "journal_sample.lua")) if B else "",
     "assert(loadfile(%s))(ns)" % B.lua_str(str(HERE / "foes_sample.lua")) if B else "",
+    # travels from before time was kept: the longest names, three-digit miles,
+    # and the time column's two-line head
+    """for id, l in pairs({ [1413] = { 144, 4 }, [1442] = { 123, 6005 }, [1423] = { 103, 6 }, [1422] = { 176, 725 } }) do
+        local z = WarpathDB.maps[id] or { kills = 0, pdeaths = 0, marks = {}, runs = {}, strokes = {} }
+        z.yards, z.secs, WarpathDB.maps[id] = 1760 * l[1], 60 * l[2], z
+    end
+    WarpathDB.daysFrom = time() - 11 * 86400
+    WarpathDB.play = WarpathDB.play or { days = 0, day = tonumber(date("%y%j")) }
+    WarpathDB.play.base = time() - 40 * 86400
+    ns.ChronLedger.Invalidate()""",
 )
 
 
@@ -741,7 +758,7 @@ BLIND = {
     "ChronAllies.lua": 1, "ChronBattle.lua": 10, "ChronBattleAB.lua": 13, "ChronCampaigns.lua": 9,
     "ChronDungeonPage.lua": 3, "ChronDungeons.lua": 2, "ChronGrudges.lua": 2, "ChronLedger.lua": 2,
     "ChronLedgerClasses.lua": 7, "ChronLedgerContents.lua": 1, "ChronLedgerHours.lua": 3, "ChronLedgerLands.lua": 8,
-    "ChronLedgerTally.lua": 2, "ChronLedgerTravels.lua": 25, "ChronLedgerWilds.lua": 18, "ChronShared.lua": 16,
+    "ChronLedgerTally.lua": 2, "ChronLedgerTravels.lua": 10, "ChronLedgerWilds.lua": 18, "ChronShared.lua": 16,
     "ChronWarpath.lua": 9,
 }
 
