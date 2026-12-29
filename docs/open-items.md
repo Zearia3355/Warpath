@@ -9,6 +9,10 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 ### Who killed you, for certain
 - The killer is a guess. A small addon of its own, Warpath Recap Probe (branch `death-recap-probe`), notes what the game's death recap says when Joe dies to a player. If it names the killer, use that (`Record.lua`, `Foes.Assailants`).
 
+### Travels' times (3.11.1-test4)
+- The time column reads "TIME / SINCE DEC 17" on characters from before 3.9.0. Does the head fit in game, over MILES and the first row? Verdict open.
+- About 39 hours outdoors from Nov 22 to Dec 17 could be put back on Lethality from the save backups (Eastern Plaguelands about 4h 25m), roughly 40% of the miles from then. Only if Joe wants it: it writes to his saved data.
+
 ### Your film
 - Ships with only `/warpath film` leading to it. He found the pace uneven (2026-12-28); evened out in 3.11.1-test1, verdict open, as on the sounds, pop-ups and full-screen scenes.
 - Then: a way in from the Chronicle, our own pictures for the dungeons without one, Alliance city music, who isn't offered a film.

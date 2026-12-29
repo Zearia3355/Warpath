@@ -14,6 +14,13 @@ Your film (/warpath film)
 Friends & Foes
 - The Whisper button is gone from friends' pages.
 
+Ledger, My Lands
+- Travels says since when it counts your time in each land. Warpath
+  started keeping it on 3.9.0, later than your miles, so 103 miles
+  could sit beside 6 minutes. Levels, quests, gold and gear say it too.
+- At the top level, creatures read "not counted": they only count by
+  the experience they give.
+
 Your saved data: nothing changes.
 
 =====================================================================
