@@ -390,11 +390,13 @@ end
 -- Kills and deaths
 ---------------------------------------------------------------------------
 
-local function AddMark(kind, extra)
+-- at: where and when, if it isn't here and now: { mapID, x, y, t }
+local function AddMark(kind, extra, at)
     local mapID, x, y = PlayerPos()
+    if at then mapID, x, y = at[1], at[2], at[3] end
     if not mapID then return end
     local z = ZoneData(mapID)
-    local m = { Q(x), Q(y), time(), kind }
+    local m = { Q(x), Q(y), at and at[4] or time(), kind }
     for k, v in pairs(extra or {}) do m[k] = v end
     -- 3.8.5: your own level, for the Ledger's level-gap records
     local my = Foes.Safe(UnitLevel, "player")
@@ -870,23 +872,35 @@ function Foes.OnCredit()
     C_Timer.After(0.3, function() Settle(cand, 0) end)
 end
 
-local function OnDeath()
-    if S.inInstance then return end
+-- A death is seen in two steps. Here, as you fall: where, when, and what the
+-- game still shows of who was on you. RecordDeath writes it down, once the
+-- game's recap can say who really did it (3.11.1).
+local function SeeDeath()
+    local mapID, x, y = PlayerPos()
     local recentFoe = Foes.last and GetTime() - Foes.last.at < C.PVP_WINDOW and Foes.last or nil
     -- never targeted anyone: an enemy whose nameplate had you targeted
     if not recentFoe and Foes.hunter and GetTime() - Foes.hunter.at < C.PVP_WINDOW then recentFoe = Foes.hunter end
     local pvp = GetTime() - lastHostile < C.PVP_WINDOW or recentFoe or Foes.PlayerNearby()
-    -- The killer: the enemy you were fighting (the game hides who landed the blow).
-    local killer = pvp and recentFoe or nil
-    local ki = killer and Foes.info[killer.full] or {}
     -- 3.9.0: the named place over the minimap ("Fargodeep Mine"), on every death mark
     local place = GetSubZoneText and Foes.Safe(GetSubZoneText)
     if type(place) ~= "string" or place == "" then place = nil end
-    local m, mapID, z = AddMark("death", { pvp = pvp and true or nil,
+    return { at = { mapID, x, y, time() }, pvp = pvp and true or nil, place = place, streak = session.streak,
+        -- the guess: the enemy you were fighting
+        killer = pvp and recentFoe or nil, near = Foes.OnYou(),
+        cause = not pvp and { pcall(Foes.Cause) } or nil }
+end
+
+local function RecordDeath(d)
+    local pvp, killer, place = d.pvp, d.killer, d.place
+    local ok, hit = pcall(Foes.Recap)
+    if not ok then hit = nil end
+    if hit then pvp, killer = true, hit[1] end      -- the game's own answer
+    local ki = killer and Foes.info[killer.full] or {}
+    local m, mapID, z = AddMark("death", { pvp = pvp,
         kn = killer and killer.short, kc = killer and killer.class, kf = killer and killer.full,
-        lv = ki.lv, ra = ki.ra, gu = ki.gu, pl = place })
+        lv = ki.lv, ra = ki.ra, gu = ki.gu, pl = place }, d.at)
     if pvp then
-        local streak = session.streak
+        local streak = d.streak
         session.deaths = session.deaths + 1
         db.deaths = db.deaths + 1
         if streak >= 3 then
@@ -903,10 +917,10 @@ local function OnDeath()
         end
         ns.CampaignDeath({ n = killer and killer.short, c = killer and killer.class, f = killer and killer.full,
             lv = ki.lv, ra = ki.ra, gu = ki.gu, my = m and m.my, pl = m and m.pl,
-            z = mapID, x = m and m[1], y = m and m[2], t = time() }, streak)
+            z = mapID, x = m and m[1], y = m and m[2], t = d.at[4] }, streak)
         ns.Grudge.Blood()
         -- 3.9.0: and everyone else who was on you (Joe: killed by two, offered one)
-        if killer then ns.Grudge.OnDeath(killer.full, killer.class, mapID, streak, Foes.Assailants(killer)) end
+        if killer then ns.Grudge.OnDeath(killer.full, killer.class, mapID, streak, Foes.Assailants(killer, hit, d.near)) end
         local fields = Feats.DeathFields(killer and killer.full, streak)
         -- your own death in chat, worded as your guild sees it (3.7.6)
         if cfg.selfChat then
@@ -914,7 +928,7 @@ local function OnDeath()
             Print(Feats.GuildDeathLine(myName, zone, strsplit("|", fields)))
         end
         Feats.OnDied(true, killer)
-        session.streak = 0
+        session.streak = math.max(0, session.streak - streak)      -- a kill credited since you fell starts the next
         for _, zz in pairs(db.maps) do zz.streak = 0 end
         if m then
             z.pdeaths = z.pdeaths + 1
@@ -931,7 +945,7 @@ local function OnDeath()
         Feats.OnDied(false)
         -- 3.8.5: what killed you, as far as the client can tell
         if m then
-            local ok, cause, how, kind, clv, ccl = pcall(Foes.Cause)
+            local ok, cause, how, kind, clv, ccl = unpack(d.cause, 1, 6)
             if ok then m.cause, m.how, m.ct, m.clv, m.ccl = cause, how, kind, clv, ccl end
             -- 3.9.0: into the war log's circles, never sent live: no chat
             -- line, pin or ground warning for anyone (docs/design/allies.md)
@@ -944,6 +958,23 @@ local function OnDeath()
     if m and ns.Life and ns.Life.Died then pcall(ns.Life.Died, m) end
     body = m and { mapID = mapID, x = m[1], y = m[2] } or nil
     ns.UpdateHUD()
+end
+
+local seen          -- a death not written down yet
+-- Write it down now: its time has come, or you're logging out before it.
+local function DeathDue()
+    local d = seen
+    seen = nil
+    if d then RecordDeath(d) end
+end
+
+local function OnDeath()
+    if S.inInstance then return end
+    DeathDue()
+    seen = SeeDeath()
+    if not Foes.HasRecap() then return DeathDue() end
+    local d = seen
+    C_Timer.After(C.RECAP_WAIT, function() if seen == d then DeathDue() end end)
 end
 
 -- Back from being a ghost (PLAYER_UNGHOST, 3.8.5): at your body, that was a
@@ -989,6 +1020,7 @@ ns.MergeLanes = MergeLanes
 ns.CloseStroke = CloseStroke
 ns.FinishShot = FinishShot
 ns.OnDeath = OnDeath
+ns.DeathDue = DeathDue
 ns.OnUnghost = OnUnghost
 ns.Sample = Sample
 ns.See = See

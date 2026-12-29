@@ -136,10 +136,9 @@ function Foes.Fought(full, short, class)
     e.at = GetTime()
 end
 
--- The others on you when you fell: every enemy player fought in the last
--- C.ASSAIL_WINDOW seconds but `first` (the one named the killer), newest
--- first, so that with `first` there are at most C.GRUDGE_ASSAILANTS.
-function Foes.Assailants(first)
+-- Every enemy player on you right now: fought in the last C.ASSAIL_WINDOW
+-- seconds, newest first.
+function Foes.OnYou()
     local ok, plates = pcall(C_NamePlate.GetNamePlates)
     if ok and type(plates) == "table" then          -- who has you targeted right now
         for _, plate in ipairs(plates) do
@@ -148,18 +147,98 @@ function Foes.Assailants(first)
         end
     end
     local now, list = GetTime(), {}
-    local skip = first and ns.Grudge.Plain(first.full)
-    for full, e in pairs(Foes.fought) do
-        if now - e.at <= C.ASSAIL_WINDOW and ns.Grudge.Plain(full) ~= skip and e.short ~= myName then
-            list[#list + 1] = e
-        end
+    for _, e in pairs(Foes.fought) do
+        if now - e.at <= C.ASSAIL_WINDOW and e.short ~= myName then list[#list + 1] = e end
     end
     table.sort(list, function(a, b)
         if a.at ~= b.at then return a.at > b.at end
         return a.full < b.full
     end)
-    while #list > C.GRUDGE_ASSAILANTS - 1 do table.remove(list) end
     return list
+end
+
+-- The others who share a death with `first` (the one named the killer): those
+-- the game says hit you, then those who were on you. With `first` there are at
+-- most C.GRUDGE_ASSAILANTS.
+function Foes.Assailants(first, hit, near)
+    local list, seen = {}, { [ns.Grudge.Plain(first.full)] = true }
+    for _, from in ipairs({ hit or {}, near or {} }) do
+        for _, e in ipairs(from) do
+            local k = ns.Grudge.Plain(e.full)
+            if not seen[k] and #list < C.GRUDGE_ASSAILANTS - 1 then
+                seen[k] = true
+                list[#list + 1] = e
+            end
+        end
+    end
+    return list
+end
+
+---------------------------------------------------------------------------
+-- Who really killed you (3.11.1): the game's own death recap. Read in
+-- game 2026-12-28 (Joe, Winterspring): half a second after a death to
+-- players its names are readable, the killing blow first. The last hits
+-- only (10 or so), newest first.
+---------------------------------------------------------------------------
+
+function Foes.HasRecap() return type(C_DeathRecap) == "table" and type(C_DeathRecap.GetRecapEvents) == "function" end
+
+-- A hit's player as Warpath knows them: { full, short, class, own (your own
+-- side) }, or nil for a creature, a pet, yourself or a hidden name.
+local function Striker(e)
+    local guid, name = e.sourceGUID, e.sourceName
+    if Secret(guid) or Secret(name) or type(guid) ~= "string" or type(name) ~= "string" then return end
+    if not guid:find("^Player%-") or name == "" or ns.IsMe(name) then return end
+    local plain, full = ns.Grudge.Plain(name), nil
+    for _, known in ipairs({ Foes.fought, Foes.known, Foes.info }) do
+        for f in pairs(known) do if not full and ns.Grudge.Plain(f) == plain then full = f end end
+    end
+    full = full or (name:gsub(" ", "-", 1))          -- "First Last", as FullName spells it
+    local info = Foes.info[full] or {}
+    Foes.info[full] = info
+    local class = Foes.fought[full] and Foes.fought[full].class
+    if type(Foes.known[full]) == "string" then class = class or Foes.known[full] end
+    local own
+    if GetPlayerInfoByGUID then
+        local ok, _, c, race, race2, _, _, _, lv = pcall(GetPlayerInfoByGUID, guid)
+        if ok then
+            if type(c) == "string" and not Secret(c) and c ~= "" then class = class or c end
+            if type(race) == "string" and not Secret(race) and race ~= "" then info.ra = info.ra or race end
+            local side = not Secret(race) and ns.Grudge.SideOfRace(race) or not Secret(race2) and ns.Grudge.SideOfRace(race2)
+            own = side and side == ns.Grudge.MySide() or nil
+            if type(lv) == "number" and not Secret(lv) and lv > 0 then info.lv = info.lv or lv end
+        end
+    end
+    return { full = full, short = name:match("^[^%s%-]+") or name, class = class, own = own }
+end
+
+-- Every player among your last hits, the killer first: whoever struck the
+-- killing blow, else (a creature finished it) the last player to hit you. nil
+-- when the game names no player, or its recap is of an older death.
+function Foes.Recap()
+    if not Foes.HasRecap() then return end
+    local list = Foes.Safe(C_DeathRecap.GetRecapEvents)
+    if type(list) ~= "table" then return end
+    local out, died = {}, nil
+    for i = 1, #list do
+        local e = list[i]
+        if not Secret(e) and type(e) == "table" then
+            local at = e.timestamp
+            if Secret(at) or type(at) ~= "number" then at = nil end
+            if at and not died then
+                died = at
+                -- (the clock is the combat log's: seconds since 1970, when it says so at all)
+                if at > 1e9 and math.abs(time() - at) > 60 then return end
+            end
+            local who = (not at or died - at <= C.PVP_WINDOW) and Striker(e) or nil
+            if who then
+                local over = e.overkill
+                if not Secret(over) and type(over) == "number" and over > 0 then table.insert(out, 1, who)
+                elseif not who.own then out[#out + 1] = who end     -- (a duel's hits don't kill)
+            end
+        end
+    end
+    return out[1] and out or nil
 end
 
 local function Victim()

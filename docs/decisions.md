@@ -344,3 +344,4 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | The film's pace evened out ("sometimes too slow, sometimes too fast") | Joe |
 | 2026-12-28 | One smooth speed instead of braking for every line and dashing to the next (a lurch every two seconds); 1x calmer between words; the camera takes most of a second out of a land; repeat visits to the Spirit Healer and the names in long dungeons quicker | Claude's call |
 | 2026-12-28 | No Whisper button on a friend's page in Friends & Foes, allies and guildmates alike ("I dont think we need a whisper button here"); the Ledger's Allies page keeps its right-click one | Joe |
+| 2026-12-28 | Your killer comes from the game's death recap, the old guess is the backup; if a creature struck the last blow, the last player to hit you is the killer; a death is written down half a second late so the recap can be read; old deaths aren't rewritten | Claude's call |

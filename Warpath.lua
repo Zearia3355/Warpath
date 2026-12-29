@@ -131,6 +131,7 @@ local C = {
     GRUDGE_LOG      = 30,      -- encounters kept per grudge
     GRUDGE_ASSAILANTS = 4,     -- most enemies who share one death (3.9.0)
     ASSAIL_WINDOW   = 10,      -- an enemy on you this recently shares your death (3.9.0)
+    RECAP_WAIT      = 0.5,     -- the game's death recap is read this long after a death (3.11.1)
     GRUDGE_COMPANY  = 7200,    -- people you grouped with are remembered this long (this session)
     BATTLE_MIN      = 0.6,     -- battle heat (spread, below) under this isn't drawn:
                                -- one kill shows faintly, a lone sighting doesn't
