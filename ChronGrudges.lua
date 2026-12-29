@@ -749,11 +749,6 @@ local function BuildEntry(R)
         local p = Ally()
         Tip.Control(self, "ANCHOR_TOP", p and p.hide and "Show kills" or "Hide kills", "Whether their kills and deaths count in your Allies pages. Their marks stay on your map, and they aren't told.")
     end)
-    P.whisper = P.foot:Button("Whisper", function()
-        local e = P.page
-        if e and e.ally then ns.Allies.WhisperTo(e.char and e.char.n or ns.Allies.NameOf(e.ally))
-        elseif e and e.whisper then ns.Allies.WhisperTo(e.whisper) end
-    end, "right")
     P.remove = P.foot:Button("Remove ally...", function() if Ally() then ns.Allies.AskRemove(Ally()) end end, "right")
     P.takeBack = P.foot:Button("Take back the request", function()
         if Ally() then ns.Allies.Remove(Ally()) Render() end
@@ -1623,7 +1618,6 @@ local function LayFoot(e)
     local p = e and e.ally
     P.hide:SetShown(p ~= nil and p.st == "ok")
     P.hide:SetText(p and p.hide and "Show kills" or "Hide kills")
-    P.whisper:SetShown(p ~= nil or e ~= nil and e.whisper ~= nil)
     P.remove:SetShown(p ~= nil and p.st == "ok")
     P.takeBack:SetShown(p ~= nil and p.st == "asked")
     if Live() then P.inscribe:Enable() else P.inscribe:Disable() end
