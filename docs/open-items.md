@@ -9,6 +9,11 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 ### Who killed you, for certain
 - 3.11.1-test7 names the killer from the game's death recap, with the guess as the backup. To check in game: the next death to a player names the right one, and the death still shows up about half a second after falling. The probe addon (`WarpathRecapProbe`, branch `death-recap-probe`) can go from Joe's AddOns folder once he's happy.
 
+### What counts as one run (proposed 2026-12-28, waits for Joe)
+- One run = one copy of the dungeon, judged by proof (reset message, a dead boss alive again, a corpse run, a raid's lock number, nobody of the old group), then by the game's own half hour with everyone outside. Lower and Upper Spire, and wings with their own doors, stay runs of their own.
+- 26 odd cases and both characters' history tried in `tools/out/design/run-rules` (untracked): today's rules get 19, the proposal 26 (24 if the client won't say which groupmates are still inside), and the 79 runs in the history come out the same.
+- Branch `run-rules` holds a first try at two of the rules, not for a build.
+
 ### Film: Lower and Upper Spire (3.11.1-test12)
 - `/warpath film`: the Blackrock Spire scene says Lower Blackrock Spire. Sneedle's day (film showed more Lower Spires than were run) fits the two being added up; to confirm once Sneedle has a version with this.
 
