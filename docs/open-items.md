@@ -9,8 +9,8 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 ### Who killed you, for certain
 - 3.11.1-test7 names the killer from the game's death recap, with the guess as the backup. To check in game: the next death to a player names the right one, and the death still shows up about half a second after falling. The probe addon (`WarpathRecapProbe`, branch `death-recap-probe`) can go from Joe's AddOns folder once he's happy.
 
-### Travels' times (3.11.1-test8)
-- The time column reads "TIME / SINCE DEC 17" on characters from before 3.9.0. Does the head fit in game, over MILES and the first row? Verdict open.
+### Travels' times (3.11.1-test9)
+- The page reads as before; hovering the TIME head, a land or a row says "since Dec 17". Verdict open.
 - About 39 hours outdoors from Nov 22 to Dec 17 could be put back on Lethality from the save backups (Eastern Plaguelands about 4h 25m), roughly 40% of the miles from then. Only if Joe wants it: it writes to his saved data.
 
 ### Your film

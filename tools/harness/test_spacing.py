@@ -655,8 +655,7 @@ FULL = (
     "dofile(%s)(ns)" % B.lua_str(str(HERE / "bg_queue_sample.lua")) if B else "",
     "dofile(%s)(ns)" % B.lua_str(str(HERE / "journal_sample.lua")) if B else "",
     "assert(loadfile(%s))(ns)" % B.lua_str(str(HERE / "foes_sample.lua")) if B else "",
-    # travels from before time was kept: the longest names, three-digit miles,
-    # and the time column's two-line head
+    # travels from before time was kept: the longest names, three-digit miles
     """for id, l in pairs({ [1413] = { 144, 4 }, [1442] = { 123, 6005 }, [1423] = { 103, 6 }, [1422] = { 176, 725 } }) do
         local z = WarpathDB.maps[id] or { kills = 0, pdeaths = 0, marks = {}, runs = {}, strokes = {} }
         z.yards, z.secs, WarpathDB.maps[id] = 1760 * l[1], 60 * l[2], z

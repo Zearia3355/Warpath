@@ -10159,31 +10159,44 @@ class LedgerTravels(unittest.TestCase):
                      f"ns.ChronLedger.Invalidate() ns.ChronLedger.TRAVELS.state.land = {land} ns.Chron.Render()")
         self.paint()
 
-    def test_time_begun_after_the_miles_says_from_when(self):
-        # Joe, 2026-12-28: "6m in eastern plaguelands?" beside 103 miles. The
-        # time in each land was only kept from 3.9.0 on, the miles from the start
+    def test_time_begun_after_the_miles_says_from_when_in_tooltips(self):
+        # Joe, 2026-12-28: "6m in eastern plaguelands?" beside 103 miles. The time in each land was
+        # only kept from 3.9.0 on, the miles from the start. "I dont think we need to SAY that in
+        # the book, maybe a tool tip?": the page keeps its words, the tooltips say since when.
         from datetime import datetime
         at = lambda m, d: int(datetime(2026, m, d, 0, 0).timestamp())
         P = "ns.ChronLedger.TRAVELS.P"
         self.wow.run(f"__H.now = {at(12, 28)}")
         self.since(at(11, 21), at(12, 17) + 41520)
         self.assertTrue(self.wow.eval("ns.Atlas.From()"))
-        self.assertEqual([self.head(i) for i in (1, 3, 2)], ["MILES", "TIME", "SINCE DEC 17"])
-        self.assertEqual([self.row(i)[1] for i in (1, 2, 3, 4, 5, 6)],
-                         ["not counted at 60", "not counted at 60"] + ["none since Dec 17"] * 4)
+        self.assertEqual([self.head(i) for i in (1, 2)], ["MILES", "TIME"])
+        self.assertEqual([self.row(i)[1] for i in range(1, 7)], ["none yet"] * 6)
+        self.assertFalse([t for t in self.texts() if "since" in t.lower()])
         tip = self.tip(f"{P}.rows[1]")
         self.assertIn("Time since Dec 17|5h 02m", tip)
         self.assertTrue([t for t in tip if "The miles go back further" in t], tip)
+        self.assertTrue(self.wow.eval(f"{P}.timeHot:IsShown()"))
+        self.assertIn("Counted since Dec 17. Your miles go back further.", self.tip(f"{P}.timeHot"))
+        for i in (3, 4, 5, 6):
+            self.assertTrue(self.wow.eval(f"{P}.countHots[{i}]:IsShown()"))
+            self.assertIn("Counted since Dec 17.", self.tip(f"{P}.countHots[{i}]"))
+        self.assertIn("none count at the top level", self.tip(f"{P}.countHots[1]")[1])
+        # the gear row with gear keeps its own tip
+        self.wow.run("ns.ChronLedger.TRAVELS.state.land = 1413 ns.Chron.Render()")
+        self.assertFalse(self.wow.eval(f"{P}.countHots[6]:IsShown()"))
+        self.assertTrue(self.wow.eval(f"{P}.gearHot:IsShown()"))
         self.assertIsNone(self.wow.H.errors)
 
     def test_a_character_counted_from_its_first_day_has_no_since(self):
         from datetime import datetime
         day = int(datetime(2026, 12, 17, 0, 0).timestamp())
         self.since(day, day + 41520, level=30)
+        P = "ns.ChronLedger.TRAVELS.P"
         self.assertIsNone(self.wow.eval("ns.Atlas.From()"))
-        self.assertEqual([self.row(i)[1] for i in (1, 2, 3, 4, 5, 6)], ["none yet"] * 6)
-        self.assertEqual([self.head(i) for i in (1, 2, 3)], ["MILES", "TIME", ""])
-        self.assertIn("Time here|5h 02m", self.tip("ns.ChronLedger.TRAVELS.P.rows[1]"))
+        self.assertIn("Time here|5h 02m", self.tip(f"{P}.rows[1]"))
+        self.assertFalse(self.wow.eval(f"{P}.timeHot:IsShown()"))
+        for i in (1, 3, 4, 5, 6):
+            self.assertFalse(self.wow.eval(f"{P}.countHots[{i}]:IsShown()"))
         self.assertIsNone(self.wow.H.errors)
 
     def test_a_land_its_campaign_counted_never_says_none_yet(self):

@@ -129,7 +129,7 @@ end
 -- When the time in each land began to be kept (db.daysFrom, the first login
 -- with 3.9.0), if this character had travelled before it: then the miles
 -- reach further back than the time, the levels, the quests and the gear, and
--- the page has to say so (Joe, 2026-12-28: "6m in eastern plaguelands?"
+-- the tooltips say so (Joe, 2026-12-28: "6m in eastern plaguelands?"
 -- beside 103 miles). nil when everything is counted from the same day. The
 -- play clock's base is the first day Warpath saw this character.
 function Atlas.From()

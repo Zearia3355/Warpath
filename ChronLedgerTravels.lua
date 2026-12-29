@@ -723,11 +723,43 @@ end
 -- Right: the lands on a sheet, the chosen land's account
 ---------------------------------------------------------------------------
 
+-- The top level, when this character is at it (nil below)
+local function AtCap()
+    local ok, top = pcall(function() return GetMaxPlayerLevel and GetMaxPlayerLevel() end)
+    top = ok and type(top) == "number" and top > 0 and top or 60
+    local lv = UnitLevel and UnitLevel("player")
+    return type(lv) == "number" and not ns.Secret(lv) and lv >= top and top or nil
+end
+
+-- A character from before 3.9.0 has miles older than its time, levels,
+-- quests, gold and gear. The page doesn't say so; the tooltips do (Joe,
+-- 2026-12-28: "I dont think we need to SAY that in the book").
+local function TimeTip()
+    local from = Atlas.From()
+    if not from then return false end
+    LG.RowTip("Time in each land", "Counted since " .. LG.Since(from) .. ". Your miles go back further.")
+end
+
+local COUNTED = { [1] = "Creatures slain here", [3] = "Times you levelled here", [4] = "Quests turned in here",
+                  [5] = "Gold looted here", [6] = "Gear found here" }
+local function CountTip(self)
+    local from = Atlas.From()
+    if self.row == 1 and self.none and AtCap() then
+        LG.RowTip(COUNTED[1], "A creature counts when it gives you experience, so none count at the top level.")
+    elseif from then
+        LG.RowTip(COUNTED[self.row], "Counted since " .. LG.Since(from) .. ".")
+    else
+        return false
+    end
+end
+
 local function BuildRight(R)
     local g = G.list
     P.sheet = Book.Sheet(R, g.sheet, g.win, g.cord)
     local ch = P.sheet.child
-    P.heads = { LG.Head(ch, 11, FADED), LG.Head(ch, 11, FADED), LG.Head(ch, 11, FADED) }
+    P.heads = { LG.Head(ch, 11, FADED), LG.Head(ch, 11, FADED) }
+    P.timeHot = LG.Hot(ch, TimeTip)
+    Book.Box(P.timeHot, g.deaths - 44, g.heads - 13, g.deaths + 4, g.heads + 4, ch, g.win[1], g.win[2])
     P.rows = {}
     local h = G.land
     P.title = Book.Caps(R, "morph", h.px, RUBRIC, { ratio = 0.78, track = 0.6, shadow = SHADOW })
@@ -749,6 +781,13 @@ local function BuildRight(R)
     P.mobsHot = LG.Hot(R, function(self) return P.MissTip(self) end)
     P.goldHot = LG.Hot(R, function(self) return P.MissTip(self) end)
     P.mobsHot.field, P.goldHot.field = "mobs", "gold"
+    -- the rows without a tip of their own say since when they count
+    P.countHots = {}
+    for i in pairs(COUNTED) do
+        local b = LG.Hot(R, CountTip)
+        b.row, P.countHots[i] = i, b
+        Book.Hover.Row(b, { click = false, pad = 6 })
+    end
     for _, h in ipairs({ P.huntHot, P.gearHot, P.mobsHot, P.goldHot }) do Book.Hover.Row(h, { click = false, pad = 6 }) end
 end
 
@@ -774,18 +813,10 @@ local function LayList(cont)
     local s, sheet = P.s, P.sheet
     local ch, ox, oy = sheet.child, g.win[1], g.win[2]
     sheet:Clear()
-    -- the time began later than the miles for a character from before 3.9.0:
-    -- the head takes a second line, "SINCE DEC 17", and the rows start 4 px lower for it
-    local from = Atlas.From()
-    if from then
-        LG.HeadPair(P.heads[1], "MILES", g.kills, P.heads[2], "SINCE " .. LG.Since(from):upper(), g.deaths, g.heads + 7, ch, ox, oy)
-        P.heads[3]:Set("TIME", g.deaths, g.heads - 4, "r", ch, ox, oy)
-    else
-        LG.HeadPair(P.heads[1], "MILES", g.kills, P.heads[2], "TIME", g.deaths, g.heads, ch, ox, oy)
-    end
-    P.heads[3]:SetShown(from ~= nil)
+    LG.HeadPair(P.heads[1], "MILES", g.kills, P.heads[2], "TIME", g.deaths, g.heads, ch, ox, oy)
+    P.timeHot:SetShown(Atlas.From() ~= nil)
     local c = s.continents[cont]
-    local y, step = g.first + (from and 4 or 0), from and g.step - 1 or g.step   -- six rows show either way
+    local y = g.first
     local lands = {}
     for _, id in ipairs(c and c.lands or {}) do if not CITY[id] and (s.lands[id].yards or 0) > 1760 then lands[#lands + 1] = id end end
     table.sort(lands, function(a, b) return s.lands[a].yards > s.lands[b].yards end)
@@ -808,7 +839,7 @@ local function LayList(cont)
         r.d:Set(Atlas.Time(Atlas.Secs(id)), g.deaths, y, "r")
         sheet:Add(r, y - 19 - oy, y + 6 - oy)
         r:Show()
-        y = y + step
+        y = y + g.step
     end
     for i = #lands + 1, #P.rows do P.rows[i]:Hide() end
     sheet:SetContent(#lands > 0 and (y - g.heads + 12) or 0)
@@ -892,14 +923,6 @@ local function Fits(label, value, x0, x1)
     return Book.Measure("friz", 17, label) + Book.Measure("garb", 19, value) + 40 <= x1 - x0
 end
 
--- The top level, when this character is at it (nil below)
-local function AtCap()
-    local ok, top = pcall(function() return GetMaxPlayerLevel and GetMaxPlayerLevel() end)
-    top = ok and type(top) == "number" and top > 0 and top or 60
-    local lv = UnitLevel and UnitLevel("player")
-    return type(lv) == "number" and not ns.Secret(lv) and lv >= top and top or nil
-end
-
 local function LayLand()
     local h, id = G.land, state.land
     local l = id and P.s.lands[id]
@@ -963,21 +986,10 @@ local function LayLand()
         dung, dungQuiet = best.name .. " \195\151 " .. best.runs, false
         if not Fits("Most-run dungeon", dung, h.x0, h.x1) then dung = best.name end
     end
-    -- a character from before these were kept may well have levelled or
-    -- quested here: "none since Dec 17", never "none yet"
-    local from = Atlas.From()
-    local none = from and "none since " .. LG.Since(from) or "none yet"
-    if gearQuiet then gearText = none end
-    local function N(v) if (v or 0) <= 0 then return none, true end return LG.Comma(v), false end
+    local function N(v) if (v or 0) <= 0 then return "none yet", true end return LG.Comma(v), false end
     local mobsText, mobsQuiet = N(mobs)
-    if miss.mobs > 0 then mobsText = "not counted here"
-    elseif mobs <= 0 and AtCap() then
-        -- a creature counts by the experience it gives, and at the top
-        -- level it gives none
-        mobsText = "not counted at " .. AtCap()
-        if not hunted[1] then hunt = mobsText end
-    elseif not hunted[1] and huntQuiet then hunt = none end
-    local goldText, goldQuiet = none, true
+    if miss.mobs > 0 then mobsText = "not counted here" end
+    local goldText, goldQuiet = "none yet", true
     if gold > 0 then goldText, goldQuiet = Atlas.Coin(gold), false
     elseif miss.gold > 0 then goldText = "not counted here" end
     local rows = {
@@ -1000,6 +1012,13 @@ local function LayLand()
         if i == 5 then
             P.goldHot:SetShown(miss.gold > 0)
             Book.Box(P.goldHot, h.x0, y - 17, h.x1, y + 5)
+        end
+        local b = P.countHots[i]
+        if b then
+            b.none = r[3]
+            Book.Box(b, h.x0, y - 17, h.x1, y + 5)
+            local own = i == 1 and miss.mobs > 0 or i == 5 and miss.gold > 0 or i == 6 and not gearQuiet
+            b:SetShown(not own and (Atlas.From() ~= nil or i == 1 and r[3] and AtCap() ~= nil))
         end
         if i == 6 then
             P.gearHot:SetShown(not gearQuiet)
