@@ -345,3 +345,4 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | One smooth speed instead of braking for every line and dashing to the next (a lurch every two seconds); 1x calmer between words; the camera takes most of a second out of a land; repeat visits to the Spirit Healer and the names in long dungeons quicker | Claude's call |
 | 2026-12-28 | Hovering a land in the Ledger shows everyone's record there, as the war table's zone hover does | Joe |
 | 2026-12-28 | It follows the tab: that circle's players, or each of your characters on My characters; nothing added on one character's own page. Same on the map and in the list. Ten names, not the war table's six: the book has the room | Claude's call |
+| 2026-12-28 | No Whisper button on a friend's page in Friends & Foes, allies and guildmates alike ("I dont think we need a whisper button here"); the Ledger's Allies page keeps its right-click one | Joe |

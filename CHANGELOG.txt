@@ -16,6 +16,9 @@ The Ledger
   kills and deaths there, as the war table shows them. On My characters
   it lists your characters.
 
+Friends & Foes
+- The Whisper button is gone from friends' pages.
+
 Your saved data: nothing changes.
 
 =====================================================================
