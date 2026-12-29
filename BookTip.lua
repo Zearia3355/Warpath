@@ -300,7 +300,7 @@ end
 --   name, key ("First-Last"), class, level, race, guild, side, me, mine
 --   slain, slew: in the campaign on the page; last, lastz: when and where you met
 --   runs, lastRun, place: dungeons done together; share: of how many of the page's runs
---   often: { { place, n } }, won: { item, q, t }; lines: more figures ({ label, value, colour })
+--   often: { { place, n } }, unplaced: runs whose place isn't known, won: { item, q, t }; lines: more figures ({ label, value, colour })
 --   with: they play on your side; rank, quote, shot, tag, hint
 -- me: whose campaign it is, when it isn't yours.
 function Tip.Person(who, me)
@@ -359,7 +359,11 @@ function Tip.Person(who, me)
         Tip.Rule()
         Tip.Head("Most often in")
         for i = 1, math.min(3, #often) do Tip.Bar(often[i][1], often[i][2] / often[1][2], often[i][2], nil, Tip.WHAT, Tip.BAR.rest) end
-        if #often > 3 then Tip.Note("and " .. (#often - 3) .. (#often == 4 and " other place" or " other places")) end
+        -- the rest in runs too, so the list adds up to the total
+        local more = 0
+        for i = 4, #often do more = more + often[i][2] end
+        if more > 0 then Tip.Note(("and %d more in %s"):format(more, #often == 4 and often[4][1] or (#often - 3) .. " other places")) end
+        if who.unplaced then Tip.Note(who.unplaced == 1 and "One older run: its place wasn't kept." or who.unplaced .. " older runs: their places weren't kept.") end
     end
     if grudge then Tip.State("Grudge held", Tip.GRUDGE) end
     if who.tag then Tip.State(who.tag, Tip.HEAD) end

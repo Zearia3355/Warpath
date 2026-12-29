@@ -29,6 +29,13 @@ Who killed you
   that is still the backup when the game names nobody.
 - Everyone else who hit you shares the death, even if you never saw them.
 
+Dungeons
+- A companion's tooltip counts every run you did together, so "Most
+  often in" and "Last together" fit the total. They only looked at your
+  last ten runs of each dungeon. A dungeon's Party tab counts them too.
+- Raid visits no longer count as dungeon runs together. Raid nights
+  have their own line.
+
 Your saved data: nothing changes.
 
 =====================================================================

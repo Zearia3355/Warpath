@@ -167,6 +167,46 @@ local function ItemName(link) return link and link:match("%[(.-)%]") or "an item
 
 ---------------------------------------------------------------- the data
 
+-- The runs with a boss of the character you're on that its dungeons' logs
+-- have let go (ten a dungeon), from Life's list, which has every one: into
+-- o.older = { { t, party = { first names } } }. Returns how many raid visits
+-- each companion was on.
+local function Older(r, dg)
+    local raids = {}
+    for _, x in ipairs(ns.Life and ns.Life.Company and ns.Life.Company() or {}) do
+        local d = r.dg and r.dg[x.dg]
+        if ns.Deeds.IsRaid(x.dg) or d and d.raid then
+            for _, name in ipairs(x.party) do raids[name] = (raids[name] or 0) + 1 end
+        else
+            local halves, logged = ns.DungeonLore and ns.DungeonLore.HALVES[x.dg], false
+            for _, id in ipairs(halves or { x.dg }) do
+                for _, run in ipairs(r.dg and r.dg[id] and r.dg[id].log or {}) do
+                    -- (Life's times are to the minute)
+                    if run.t <= x.stop + 60 and x.t <= run.t + math.max(run.door or 0, run.len or 0) then logged = true end
+                end
+            end
+            local o = dg[halves and halves[x.half or 1] or x.dg]
+            if o and not logged then
+                o.older = o.older or {}
+                o.older[#o.older + 1] = { t = x.t, party = x.party }
+            end
+        end
+    end
+    return raids
+end
+-- The same from a log, for a character Life isn't open for.
+local function RaidVisits(r)
+    local raids = {}
+    for id, d in pairs(r.dg or {}) do
+        if ns.Deeds.IsRaid(id) or d.raid then
+            for _, run in ipairs(d.log or {}) do
+                for _, p in ipairs(#(run.bosses or {}) > 0 and run.party or {}) do raids[p.name] = (raids[p.name] or 0) + 1 end
+            end
+        end
+    end
+    return raids
+end
+
 -- One record from this character's (or every character's) dgChars.
 local function Gather()
     -- me / all: this account's characters; guild / allies: what they shared
@@ -339,9 +379,13 @@ local function Gather()
                 for _, it in ipairs(e.items or {}) do if #m.items < 3 then m.items[#m.items + 1] = it end end
                 out.nemesis[who] = m
             end
+            -- the saved count has raid visits in it; raids stay out of the dungeon totals
+            local raids = key == me and Older(r, out.dg) or {}
+            if not next(raids) then raids = RaidVisits(r) end
             for name, m in pairs(r.mates or {}) do
                 local o = out.mates[name] or { name = name, n = 0 }
-                o.n, o.class, o.guild = o.n + (m.n or 0), m.class or o.class, m.guild or o.guild
+                o.n, o.class, o.guild = o.n + math.max(0, (m.n or 0) - (raids[name] or 0)), m.class or o.class, m.guild or o.guild
+                if (m.last or 0) > (o.last or 0) then o.last = m.last end
                 out.mates[name] = o
             end
             for _, k in ipairs(r.kept or {}) do
@@ -587,6 +631,9 @@ local function Together(rec)
             if o.raid then for name in pairs(ns.Deeds.Roster(run.roster)) do See(name, run, o, true) end
             else for _, p in ipairs(run.party or {}) do See(DG.WholeName(rec, p), run, o) end end
         end
+        for _, run in ipairs(o.older or {}) do
+            for _, name in ipairs(run.party) do See(DG.WholeName(rec, { name = name }), run, o) end
+        end
     end
     for _, e in pairs(by) do table.sort(e.often, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end) end
     return by
@@ -602,14 +649,18 @@ local function NameHover(m)
         -- the totals know first names only: two who share one are counted by their runs
         local all = rec.mates[first]
         local runs = m.all or rec.namesakes[first] and rec.whole[key] or all and all.n or e and e.runs
+        if e and e.runs > (runs or 0) then runs = e.runs end
         if runs and runs > 0 then
             who.runs = runs
+            -- runs nobody wrote the place of (another character's older ones)
+            if e and runs > e.runs and not rec.namesakes[first] then who.unplaced = runs - e.runs end
             -- of all your runs: another player's record doesn't say who came
             if state.who == "me" or state.who == "all" then who.share = rec.runs end
         end
         if e then
             who.lastRun, who.place = e.t, e.place
-            -- where: only once a place comes back (the older runs aren't kept one by one)
+            if who.unplaced and all and (all.last or 0) > e.t + 60 then who.lastRun, who.place = all.last, nil end
+            -- where: only once a place comes back
             if e.often[1] and e.often[1][2] > 1 then who.often = e.often end
             if e.won then who.won = { ItemName(e.won.item), DG.QualityColor(e.won.q) } end
             if e.nights > 0 then who.lines = { { "Raid nights together", e.nights, not who.runs and Book.Tip.HEAD or nil } } end
