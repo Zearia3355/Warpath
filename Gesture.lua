@@ -1508,7 +1508,7 @@ function G.AnswerArrival(name, typed)
     if JoinRest(list, arrive.reason, tier, arrive.kind, arrive.detail) > 0 then
         label = "Joined " .. Inked(FirstName(list[1].name), list[1].class) .. "'s round"
     end
-    if BackClink then BackClink(arrive, tier, n) end
+    if not (G.GroupCheers and G.GroupCheers(arrive, arrive.kind, arrive.detail, tier)) and BackClink then BackClink(arrive, tier, n) end
     CelebrateLeave(arrive, label)
     return true
 end
@@ -2334,6 +2334,181 @@ local function ChainFly(tier)
     end)
 end
 
+-- The group's cheers (Joe, Dec 28: "we now need a group cheers animation"): a
+-- mug for each one in the round, yours in front. They gather beside the card
+-- as if around a table, lean back, meet in the middle, tip back and drink;
+-- then theirs go into the counter one after another and yours flies off.
+local W1, W2, W3, W4, W5, W6 = 0.75, 1.10, 1.24, 1.68, 2.45, 3.25
+local JIT = { 0, 0.7, -0.5, 0.9, -0.9, 0.35, -0.2, 0.6, -0.75, 0.15 }   -- nobody moves quite alike
+local roundFly
+G.ROUND_MAX = 10
+function G.RoundClink(card, n, tier, silent, onImpact)
+    if not (card and card.GetRight) then if onImpact then onImpact() end return end
+    if not roundFly then
+        roundFly = CreateFrame("Frame", "WarpathMugRound", UIParent)
+        roundFly:SetFrameStrata("HIGH")
+        roundFly:SetSize(1, 1)
+        roundFly:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0)
+        roundFly:EnableMouse(false)
+        roundFly.mugs, roundFly.drops = {}, {}
+        for i = 1, G.ROUND_MAX do
+            roundFly.mugs[i] = roundFly:CreateTexture(nil, "ARTWORK")
+            roundFly.mugs[i]:SetTexture(ART .. "mug")
+        end
+        for i = 1, 14 do
+            roundFly.drops[i] = roundFly:CreateTexture(nil, "OVERLAY")
+            roundFly.drops[i]:SetTexture(ART .. "foam")
+        end
+        for _, k in ipairs({ "ring", "clink" }) do
+            local x = roundFly:CreateTexture(nil, "OVERLAY")
+            x:SetTexture(ART .. k)
+            x:SetBlendMode("ADD")
+            roundFly[k] = x
+        end
+        roundFly.ring:SetVertexColor(1, 0.78, 0.22)
+        roundFly:SetScript("OnHide", function(self)
+            if self:IsShown() then return end
+            self:SetScript("OnUpdate", nil)
+            for _, m in ipairs(self.mugs) do m:Hide() end
+            for _, d in ipairs(self.drops) do d:Hide() end
+            if G.hidePip or G.landing then
+                G.hidePip, G.landing = nil, nil
+                G.CounterRefresh()
+            end
+            local impact = self.impact
+            self.impact = nil
+            if impact and arrive and arrive.state == "flying" and not arrive.sample then impact() end
+        end)
+        roundFly:Hide()
+    end
+    n = math.max(2, math.min(G.ROUND_MAX, n or 3))
+    local k = ScreenScale(card)
+    local SZ = math.max(56, 86 - 3.5 * (n - 2))
+    local RX, RY = 22 + 6.5 * n, 9 + 1.6 * n
+    -- how far from the middle: around the table, and as the rims meet
+    local rest, meet = math.min(1.55, 1.1 + 22 / RX), math.min(0.95, (38 + 2 * n) / RX)
+    local out = RX * rest + SZ * 0.55
+    local cx = (card:GetRight() or 220) * k + out + 4
+    local wide = UIParent:GetWidth()
+    if wide and cx + out > wide then cx = (card:GetLeft() or 0) * k - out - 4 end   -- no room on the right
+    local cy = ((card:GetTop() or 400) + (card:GetBottom() or 320)) * 0.5 * k + 6
+    local pip = ActivePip()
+    local seats, order = {}, {}
+    for i = 1, n do
+        -- around the table from you at the front right; no two spaced alike
+        local a = math.rad(-52 + (i - 1) * 360 / n + (i > 1 and JIT[i] * 7 or 0))
+        seats[i] = { c = math.cos(a), s = math.sin(a), j = JIT[i], size = SZ * (1 - 0.13 * math.sin(a)) }
+        order[i] = i
+    end
+    table.sort(order, function(a, b) return seats[a].s > seats[b].s end)   -- the far side first, behind the rest
+    for z, i in ipairs(order) do
+        local m = roundFly.mugs[i]
+        m:SetDrawLayer("ARTWORK", z - 5)
+        Mirror(m, seats[i].c < 0)
+        m:SetAlpha(0)
+        m:Show()
+    end
+    for i = n + 1, G.ROUND_MAX do roundFly.mugs[i]:Hide() end
+    for _, d in ipairs(roundFly.drops) do d:Hide() end
+    roundFly.clink:SetAlpha(0)
+    roundFly.ring:SetAlpha(0)
+    roundFly.t, roundFly.impact = 0, onImpact
+    local hit, landed = false, 0
+    local function Put(i, x, y, w, h, deg, alpha)
+        local m = roundFly.mugs[i]
+        m:ClearAllPoints()
+        m:SetPoint("CENTER", roundFly, "BOTTOMLEFT", x, y)
+        m:SetSize(w, h)
+        m:SetAlpha(math.max(0, math.min(1, alpha)))
+        Rot(m, deg)
+    end
+    roundFly:Show()
+    roundFly:SetScript("OnUpdate", function(self, el)
+        self.t = self.t + el
+        local t = self.t
+        if t >= W3 and not hit then
+            hit, self.impact = true, nil
+            if not silent then
+                Play(ns.SOUNDS.mug[2])
+                if tier == 3 then Play(ns.SOUNDS.mug[3]) end
+            end
+            if onImpact then onImpact() end
+            Nudge(card, 4)
+        end
+        for i, s in ipairs(seats) do
+            local lean = s.c * 20   -- the rim towards the middle
+            local x, y = cx, cy
+            if t < W1 then
+                local v = math.max(0, math.min(1, (t - 0.10 - 0.09 * s.j) / (W1 - 0.22)))
+                local u = 1 - (1 - v) ^ 3
+                local r = rest + 65 / RX * (1 - u)
+                Put(i, x + s.c * RX * r, y + s.s * RY * r - 34 * (1 - u) + 10 * math.sin(math.pi * v),
+                    s.size * (0.6 + 0.4 * u), s.size * (0.6 + 0.4 * u), -lean * 0.8 * u, v * 3)
+            elseif t < W2 then
+                local u = EaseInOutQuad((t - W1) / (W2 - W1))
+                Put(i, x + s.c * RX * (rest + 0.35 * u), y + s.s * RY * (rest + 0.35 * u) - 5 * u, s.size, s.size, -lean * (0.8 + 0.7 * u), 1)
+            elseif t < W3 then
+                local u = ((t - W2) / (W3 - W2)) ^ 2
+                Put(i, x + s.c * RX * (rest + 0.35 - (rest + 0.35 - meet) * u), y + s.s * RY * (rest + 0.35 - (rest + 0.35 - meet) * u) - 5 + 15 * u, s.size, s.size, -lean * 1.5 + lean * 2.6 * u, 1)
+            elseif t < W4 then
+                local q = ImpactSpring((t - W3) / (W4 - W3))
+                Put(i, x + s.c * RX * (meet - 0.07 * q), y + s.s * RY * meet + 10 + 3 * q, s.size * (1 - 0.10 * q), s.size * (1 + 0.09 * q), lean * 1.1, 1)
+            elseif t < W5 then
+                local v = math.max(0, math.min(1, (t - W4 - 0.03 * (1 + s.j)) / (W5 - W4 - 0.08)))
+                local u = math.sin(math.pi * v * 0.5)
+                Put(i, x + s.c * RX * (meet + (rest - 0.10 - meet) * u), y + s.s * RY * (meet + (rest - 0.10 - meet) * u) + 10 + 14 * math.sin(math.pi * v),
+                    s.size, s.size, lean * 1.1 - (lean * 1.1 + (s.c < 0 and -26 or 26)) * math.sin(math.pi * math.min(1, v * 1.15)), 1)
+            else
+                local wait = i == 1 and 0.30 or 0.30 * (i - 2) / math.max(1, n - 2)
+                local v = math.max(0, math.min(1, (t - W5 - wait * (W6 - W5)) / ((W6 - W5) * 0.68)))
+                local x0, y0 = x + s.c * RX * (rest - 0.10), y + s.s * RY * (rest - 0.10) + 10
+                if i == 1 then   -- yours is off to them
+                    local u = v ^ 1.75
+                    Put(i, x0 + 190 * u, y0 + 76 * u + 28 * math.sin(math.pi * v), s.size + (44 - s.size) * u, s.size + (44 - s.size) * u, -58 * u, (1 - v) * 1.35)
+                else
+                    local u = EaseInOutCubic(v)
+                    local px, py = PipPos(pip)
+                    local w = s.size + (LandSize(pip, 14) - s.size) * u
+                    Put(i, x0 + (px - x0) * u, y0 + (py - y0) * u + 34 * math.sin(math.pi * u), w, w, 0, v >= 1 and 0 or 1)
+                    if v >= 1 and landed < i - 1 then
+                        landed = i - 1
+                        PopPip(pip or ActivePip())
+                    end
+                end
+            end
+        end
+        local c = (t - W3) / 0.80
+        if c > 0 and c < 1 then
+            local eu = 1 - (1 - c) ^ 2
+            local big = SZ * 1.3 + RX
+            self.clink:ClearAllPoints()
+            self.clink:SetPoint("CENTER", self, "BOTTOMLEFT", cx, cy + SZ * 0.42)
+            self.clink:SetSize(big * (0.55 + 0.65 * c), big * (0.55 + 0.65 * c))
+            self.clink:SetAlpha(1 - c)
+            Rot(self.clink, -18 * c)
+            self.ring:ClearAllPoints()
+            self.ring:SetPoint("CENTER", self, "BOTTOMLEFT", cx, cy + SZ * 0.38)
+            self.ring:SetSize(40 + big * 0.85 * eu, 40 + big * 0.85 * eu)
+            self.ring:SetAlpha((1 - c) ^ 1.6 * 0.6)
+            for i, d in ipairs(self.drops) do
+                local j = JIT[(i - 1) % #JIT + 1]
+                local a = math.rad(172 - (i - 1) * 164 / 13 + 6 * j)
+                local sp = (big * 0.62) * (0.95 + 0.25 * j)
+                d:ClearAllPoints()
+                d:SetPoint("CENTER", self, "BOTTOMLEFT", cx + math.cos(a) * sp * c, cy + SZ * 0.42 + math.sin(a) * sp * c + 44 * c - 135 * c * c)
+                d:SetSize((12 + 2.5 * j) * (1 - 0.25 * c), (12 + 2.5 * j) * (1 - 0.25 * c))
+                d:SetAlpha((1 - c) * 0.95)
+                d:Show()
+            end
+        elseif c >= 1 and self.clink:GetAlpha() > 0 then
+            self.clink:SetAlpha(0)
+            self.ring:SetAlpha(0)
+            for _, d in ipairs(self.drops) do d:Hide() end
+        end
+        if t >= W6 then self:Hide() end
+    end)
+end
+
 function G.Clink(icon, size, n)
     local f = icon:GetParent()
     if f.clinkTicker and f.clinkTicker.Cancel then f.clinkTicker:Cancel() end
@@ -2438,6 +2613,19 @@ local function CanMergeIntoOpen(kind, detail, back)
         and (arrive.isBack and true or false) == (back and true or false)
 end
 
+-- Everyone's in: the whole group clinks, once a round, on each one's screen.
+local function GroupCheers(card, kind, detail, tier, silent, onImpact)
+    local M = ns.Mugs
+    if not M or (arrive and arrive.sample) then return false end
+    local n, all = M.RoundIn(kind, detail)
+    if not all then return false end
+    M.RoundCheered(kind, detail)
+    if arrive and arrive.state == "shown" and arrive.isBack then arrive.left = math.max(arrive.left or 0, CHEERS_FOR) end
+    G.RoundClink(card, n, tier, silent, onImpact)
+    return true
+end
+G.GroupCheers = GroupCheers
+
 local function MergeSender(from, tier, back)
     AddUniqueSender(arrive.senders, { name = from.name, class = from.class, tier = tier or 1 })
     arrive.tier = math.max(arrive.tier or 1, tier or 1)
@@ -2461,7 +2649,7 @@ local function MergeSender(from, tier, back)
         end
     end
     if not arrive.sample then G.Keep(from) end
-    ChainFly(tier)
+    if not (back and GroupCheers(arrive, arrive.kind, arrive.detail, tier, true)) then ChainFly(tier) end
 end
 
 local function ShowArriveCard(entry, sample)
@@ -2495,7 +2683,16 @@ local function ShowArriveCard(entry, sample)
         else
             for _, s in ipairs(arrive.senders) do G.Keep(s) end
         end
-        if not arrive.isBack then arrive.lastSoundAt = GetTime() end
+        if not arrive.isBack then arrive.lastSoundAt = GetTime()
+        elseif not sample and #arrive.senders > 1 then   -- the last ones joined while the first was in the air
+            C_Timer.After(BT4 - BT1, function()
+                if arrive.state == "shown" and arrive.isBack then GroupCheers(arrive, arrive.kind, arrive.detail, arrive.tier, true) end
+            end)
+        end
+    end
+    local function Clink(to)
+        if arrive.isBack and GroupCheers(to, arrive.kind, arrive.detail, arrive.tier, true, ShowCard) then return end
+        Fly(to, ShowCard, arrive.tier, arrive.isBack, arrive.isBack)
     end
 
     local anchor = ActiveHUD()
@@ -2503,7 +2700,7 @@ local function ShowArriveCard(entry, sample)
         arrive.state = "flying"
         G.hidePip = true
         G.CounterRefresh()
-        Fly(anchor, ShowCard, arrive.tier, arrive.isBack, arrive.isBack)
+        Clink(anchor)
     else
         -- no panel: the counter comes, the mug clinks off it and lands in it
         -- as the number goes up, and the card opens under it
@@ -2512,7 +2709,7 @@ local function ShowArriveCard(entry, sample)
         local up = G.Strip()
         G.CounterRefresh()
         local function Go()
-            Fly(ActiveHUD() or G.Strip() or arrive, ShowCard, arrive.tier, arrive.isBack, arrive.isBack)
+            Clink(ActiveHUD() or G.Strip() or arrive)
         end
         if up or not (ns.Boxes and ns.Boxes.SLIDE_T > 0) then Go() else C_Timer.After(ns.Boxes.SLIDE_T + 0.05, Go) end
     end

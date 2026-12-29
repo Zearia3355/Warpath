@@ -341,3 +341,5 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | Full-screen scenes go to the days with the most rolls won, player kills or deaths, five at least; one may follow the scene that told the same day | Claude's call |
 | 2026-12-28 | Replays play over whatever other addons lay on the map window (Dungeon Journal's dungeon map), and that map is there again afterwards | Joe |
 | 2026-12-28 | So the replay's window sits above them (level 9800) and never hides, moves or puts back another addon's frames: nothing to restore, nothing to fight over. With such a map up, a campaign's plate doesn't grow out of the page; the replay fades in | Claude's call |
+| 2026-12-28 | One shared round for a group moment: one raises to all, the others join in (cards approved), with a group cheers animation | Joe |
+| 2026-12-28 | Joining in is a Cheers to everyone in the round, so each still gets one from each; the group cheers waits until the last one is in | Claude's call |

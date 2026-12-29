@@ -1012,7 +1012,7 @@ local function PutAway(keepRolls)
             f:SetAlpha(1)
         end
     end
-    for _, n in ipairs({ "WarpathMugFly", "WarpathMugBack", "WarpathMugSend" }) do
+    for _, n in ipairs({ "WarpathMugFly", "WarpathMugBack", "WarpathMugSend", "WarpathMugRound" }) do
         local fly = _G[n]
         if fly and fly:IsShown() then fly:Hide() end
     end

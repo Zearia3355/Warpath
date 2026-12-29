@@ -1097,6 +1097,23 @@ function M.RoundMates(kind, detail, but)
     table.sort(out, function(a, b) return a.name < b.name end)
     return out
 end
+-- How many are in, you too, and whether that's everyone (told once a round).
+function M.RoundIn(kind, detail)
+    local p = Party(kind, detail)
+    if not p then return 0, false end
+    local n, all, gave = 1, 1, true
+    for _, w in pairs(p.who) do
+        local r = session.round[RoundKey(w.name, kind, detail) or ""] or {}
+        all = all + 1
+        if Recent(r.got, M.ROUND) then n = n + 1 end
+        gave = gave and Recent(r.gave, M.ROUND)
+    end
+    return n, gave and n == all and n >= 3 and not p.done
+end
+function M.RoundCheered(kind, detail)
+    local p = Party(kind, detail)
+    if p then p.done = true end
+end
 function M.InRound(kind, detail, name)
     local p = Party(kind, detail)
     return p and p.who[Key(name)] ~= nil or false

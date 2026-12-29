@@ -2722,6 +2722,34 @@ class GroupRound(unittest.TestCase):
         self.b.run(f"ns.Mugs.OnMessage(\"M|g|3|do:raidclear|Onyxia's Lair|{CID};Some Stranger\", {lua_str(ANN)}, 'PARTY')")
         self.assertEqual(self.b.eval("#ns.Mugs.RoundMates('do:raidclear', \"Onyxia's Lair\")"), 0, "a list you aren't on")
 
+    def test_the_group_clinks_once_everyone_is_in(self):
+        """Joe, Dec 28: "we now need a group cheers animation"."""
+        def group_clink(w):
+            return bool(w.eval("WarpathMugRound ~= nil and WarpathMugRound:IsShown()"))
+        self.offer()
+        click(self.a, "WarpathMugOffer.raise")
+        self.g.step(1)
+        self.land(self.b)
+        self.land(self.c)
+        click(self.b, "WarpathMugArrive.back")
+        self.g.step(1)
+        self.land(self.a)
+        self.assertEqual([group_clink(w) for w in (self.a, self.b, self.c)], [False] * 3, "Cid isn't in yet")
+        for w in (self.a, self.b, self.c):
+            w.run("__H.clinks = 0 local p = PlaySound PlaySound = function(...) __H.clinks = __H.clinks + 1 return p and p(...) end")
+        click(self.c, "WarpathMugArrive.back")
+        self.g.step(1)
+        drive(self.b, "WarpathMugArrive", 3)   # her own card slides away first
+        self.assertEqual([group_clink(w) for w in (self.a, self.b, self.c)], [True] * 3)
+        for w in (self.a, self.b, self.c):
+            drive(w, "WarpathMugRound", 4)
+            self.assertFalse(group_clink(w), "it ends by itself")
+            self.assertTrue(w.eval("not ns.Gesture.hidePip"))
+            self.assertFalse(w.eval(f"select(2, ns.Mugs.RoundIn({lua_str(self.KIND)}, {lua_str(self.DETAIL)}))"), "once a round")
+        self.assertTrue(self.b.eval("WarpathMugArrive.isBack == true and (WarpathMugArrive.state == 'shown' or WarpathMugArrive.state == 'idle')"))
+        self.assertGreater(self.c.eval("__H.clinks"), 0, "you pressed: a clink")
+        self.assertEqual((self.a.eval("__H.clinks"), self.b.eval("__H.clinks")), (0, 0), "a Cheers arrives silently")
+
     def test_a_mug_to_answer_goes_before_a_cheers(self):
         self.offer()
         click(self.a, "WarpathMugOffer.raise")
