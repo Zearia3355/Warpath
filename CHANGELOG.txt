@@ -10,6 +10,9 @@ Your film (/warpath film)
   line still stays up long enough to read.
 - The camera takes its time coming back out of a land, and repeat
   visits to the Spirit Healer are quicker.
+- Lower and Upper Blackrock Spire are counted apart. A day of both used
+  to look like that many runs of one of them. The scene of many runs in
+  a row now names the dungeon too.
 
 The Ledger
 - Our Lands: hover a land on the map or in the list to see each player's

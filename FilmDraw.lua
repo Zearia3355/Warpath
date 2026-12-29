@@ -181,6 +181,7 @@ end
 local OWN = { [33] = 1, [43] = 1, [47] = 1, [48] = 1, [70] = 1, [109] = 1, [189] = 1, [209] = 1, [229] = 1, [230] = 1, [289] = 1, [329] = 1, [389] = 1, [429] = 1,
     [2959] = 1, [2974] = 1, [2981] = 1, [2994] = 1, [2998] = 1, [2999] = 1, [3001] = 1, [3052] = 1 }
 local function Icon(p, dg, x, y, w, h, a, turn)
+    dg = ns.FilmPick.Raw(dg)
     if OWN[dg] then return Tex(p, FILM .. dg, x, y, w, h or w, 1, 1, 1, a or 1, 0, 1, 0, 1, turn) end
     local c = H._DungeonArt(dg)
     if c then return Tex(p, c.file, x, y, w * 0.8, (h or w) * 0.8, 1, 1, 1, a or 1, c.x / c.sw, (c.x + c.w) / c.sw, c.y / c.sh, (c.y + c.h) / c.sh) end
@@ -662,7 +663,7 @@ end
 local BOX = { { 760, 468 }, { 470, 290 } }
 local RIM = { { 11, 0.086, 0.051, 0.024 }, { 8.5, 0.478, 0.353, 0.157 }, { 5.5, 0.851, 0.678, 0.333 }, { 2.5, 0.478, 0.353, 0.157 } }
 local function Painting(e, b, big)
-    local L, place = e.paint, Places.BY[e.dg]
+    local L, place = e.paint, Places.BY[ns.FilmPick.Raw(e.dg)]
     local bw, bh = unpack(BOX[big and 1 or 2])
     local g = (1 - (1 - C01(b / 0.28)) ^ 3) * (1 - Ease((b - L + 0.3) / 0.3))
     local x, y = X(e.px), Y(e.py)
@@ -909,7 +910,7 @@ function Draw.grind(s, a)
     local c = U - s.done
     if c > 0 then
         Slam(s.title, cx, head, 54, GOLD, c, s.u0 + s.len - 0.3 - s.done, nil, OUT)
-        Slam(s.boss .. " bosses, " .. (s.time < 5400 and Plural(floor(s.time / 60 + 0.5), "minute") or Plural(floor(s.time / 3600 + 0.5), "hour")) .. " inside", cx, 556, 28, INK, c - 0.3, s.u0 + s.len - 0.6 - s.done, nil, OUT)
+        Slam(DgName(s.dg) .. ": " .. s.boss .. " bosses, " .. (s.time < 5400 and Plural(floor(s.time / 60 + 0.5), "minute") or Plural(floor(s.time / 3600 + 0.5), "hour")) .. " inside", cx, 556, 28, INK, c - 0.3, s.u0 + s.len - 0.6 - s.done, nil, OUT)
     end
 end
 function Draw.arrive(s, a)

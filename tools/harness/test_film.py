@@ -44,6 +44,26 @@ class RealFilms(unittest.TestCase):
     def test_lethality(self):
         self.play("Lethality-Starunner")
 
+    def test_lower_and_upper_spire_are_counted_apart(self):
+        """Sneedle, Dec 28: the film showed more Lower Spires in a day than were run. The game has one ID for both."""
+        save = next(Path(WTF).glob("*/Lethality-Starunner/SavedVariables/Warpath.lua"))
+        w, _ = FR.start(save, "DRUID", "Lethality")
+        got = w.eval("""(function()
+            local Life, P, day = ns.Life, ns.FilmPick, time({ year = 2026, month = 12, day = 28, hour = 9 })
+            local was, wasRun = Life.Runs, Life.Run
+            Life.Runs = function() return 7 end
+            Life.Run = function(i) return { t = day + i * 5400, dg = 229, half = i <= 4 and 1 or 2, bosses = 7, kills = 200, deaths = 0, len = 3000, clear = true } end
+            local db = { maps = {}, campaigns = {}, deeds = {
+                { k = "run", kind = "run", dg = 229, t = day + 12 * 3600, stop = day + 13 * 3600, bosses = 1 },
+                { k = "boss", dg = 229, t = day + 12 * 3600 + 900, name = "General Drakkisath" } } }
+            local _, K, runs = P.Direct(db, P.All(db), 200)
+            Life.Runs, Life.Run = was, wasRun
+            local o = {}
+            for _, c in ipairs(K) do if c.form == "grind" then o[#o + 1] = ns.Film.DgName(c.dg) .. " " .. #c.list end end
+            table.sort(o)
+            return table.concat(o, ", ") end)()""")
+        self.assertEqual(got, "Lower Blackrock Spire 4, Upper Blackrock Spire 4")
+
     def music(self, who, deaf):
         """The kits played as music, in order. deaf: the client never says a sound is playing."""
         save = next(Path(WTF).glob(f"*/{who}/SavedVariables/Warpath.lua"))

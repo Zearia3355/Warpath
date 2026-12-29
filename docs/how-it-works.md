@@ -211,6 +211,7 @@ Design and reasons: `docs/design/replay.md`; how it's built and what's left: `do
 
 `/warpath film` plays your character's whole life in 2 to 5 minutes in the map window, over the replay's own window and map (`Replay.R.Lend`, `ReplayDraw.D.Map`). The code calls it `ns.Film`: `ns.Tour` is the war table's first-run tour.
 
+- **Lower and Upper Spire** are two places in the film as in the journal (3.11.1): their runs carry the half's ID (229.1, 229.2; `P.Raw` gives the game's one back for pictures, doors and boss deeds).
 - **Scenes (`FilmPick.lua`)**: rules only, no writing by hand. It scores what is saved (fights, bad days, dungeon runs, quest days, level climbs) and takes the best while they differ, so its length follows the life. No scenes, no film.
 - **Running order (`FilmPlan.lua`)**: title, then each scene with the days between it rushed through; a land is lifted off the map, inside a halo, only when the camera goes there. A dungeon's painting shows once. Then the whole life on one map, miles, monsters, hours and the last page of figures (`FilmEnd.lua`), which stays until you close it.
 - **Drawing (`FilmDraw.lua`)**: the client's own zone tiles cut along our land outlines (`Art/film/land`), our own dungeon pictures (`Art/film`), the replay's emblems where one isn't drawn yet.

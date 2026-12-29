@@ -9,6 +9,9 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 ### Who killed you, for certain
 - 3.11.1-test7 names the killer from the game's death recap, with the guess as the backup. To check in game: the next death to a player names the right one, and the death still shows up about half a second after falling. The probe addon (`WarpathRecapProbe`, branch `death-recap-probe`) can go from Joe's AddOns folder once he's happy.
 
+### Film: Lower and Upper Spire (3.11.1-test12)
+- `/warpath film`: the Blackrock Spire scene says Lower Blackrock Spire. Sneedle's day (film showed more Lower Spires than were run) fits the two being added up; to confirm once Sneedle has a version with this.
+
 ### Companions (3.11.1-test10)
 - Hover Danika in Companions on The Record: 17 runs, places that add up to it, last together Dec 4 in Lower Spire.
 

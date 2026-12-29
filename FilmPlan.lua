@@ -69,6 +69,8 @@ local OFF = {}
 local function At(dg)
     local o = OFF[dg]
     if not o then
+        local two = ns.DungeonLore.HALVES[dg] -- a roll there doesn't say which half: where the one you know is
+        if two then for _, h in ipairs(two) do if OFF[h] then return OFF[h][1], OFF[h][2] end end end
         local x, y = Place({ dg = dg, x = 0 })
         o = { x or WORLD[1], y or WORLD[2] }
         OFF[dg] = o
@@ -506,11 +508,11 @@ function W.Lay(db, who, class, want, thins)
         u = u + 2.1
         End(s)
         local d = c.e.deed
-        local e = { kind = "run", t = d.t, stop = d.stop, z = d.z, n = d.name, dg = dg, count = d.bosses, last = d.last,
+        local e = { kind = "run", t = d.t, stop = d.stop, z = d.z, n = d.name, dg = Pick.Raw(dg), count = d.bosses, last = d.last,
             deaths = d.deaths or 0, bosses = {}, pace = "brief", lvls = {}, nth = 0 }
-        e.who, e.log = Inside.Log(dg, d.t)
+        e.who, e.log = Inside.Log(e.dg, d.t)
         for _, b in ipairs(db.deeds) do
-            if b.k == "boss" and b.dg == dg and b.t >= e.t and b.t <= e.stop + 5 then e.bosses[#e.bosses + 1] = { t = b.t, n = b.name } end
+            if b.k == "boss" and b.dg == e.dg and b.t >= e.t and b.t <= e.stop + 5 then e.bosses[#e.bosses + 1] = { t = b.t, n = b.name } end
         end
         e.trip = Inside.Plan(e)
         local rate = Clamp(e.trip.L / (6 + 1.0 * #e.bosses), 1.0, 1.5)
