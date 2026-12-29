@@ -2637,6 +2637,107 @@ EVERY_MOMENT = r"""(function()
 end)()"""
 
 
+class GroupRound(unittest.TestCase):
+    """Joe, Dec 28: "I feel like we should all share a round", "he's really
+    sending a MUG to ALL of us for our first onyxia"."""
+    KIND, DETAIL = "do:raidclear", "Onyxia's Lair"
+
+    def setUp(self):
+        self.g, (self.a, self.b, self.c) = net(ANN, ROW, CID, guilds={n: "Blood Oath" for n in (ANN, ROW, CID)})
+        cls = {ANN: "WARRIOR", ROW: "DRUID", CID: "MAGE"}
+        for me, w in zip((ANN, ROW, CID), (self.a, self.b, self.c)):
+            for i, other in enumerate([n for n in cls if n != me], 1):
+                group(w, f"party{i}", other, cls[other])
+                w.run(f"ns.Mugs.Heard({lua_str(other)})")
+        self.cls = cls
+
+    def offer(self, kind=None, detail=None):
+        for me, w in zip((ANN, ROW, CID), (self.a, self.b, self.c)):
+            for other in self.cls:
+                if other != me:
+                    moment(w, kind or self.KIND, name=other, cls=self.cls[other], detail=self.DETAIL if detail is None else detail)
+        self.g.step(2)
+
+    def land(self, w):
+        for _ in range(3):
+            drive(w, "WarpathMugFly", 1)
+
+    def open(self, w):
+        return w.eval("ns.Gesture.OfferOpen() ~= nil")
+
+    def got(self, w):
+        return w.eval("(function() local t = 0 for _, p in pairs(ns.db.mugs.pairs) do t = t + (p.r or 0) end return t end)()")
+
+    def test_one_raises_and_the_others_join_in(self):
+        self.offer()
+        self.assertEqual([self.open(w) for w in (self.a, self.b, self.c)], [True] * 3)
+        click(self.a, "WarpathMugOffer.raise")
+        self.g.step(1)
+        self.assertEqual([self.open(w) for w in (self.b, self.c)], [False] * 2, "their own offers are gone")
+        for w in (self.b, self.c):
+            self.land(w)
+        self.assertEqual(self.b.eval("WarpathMugArrive.back:GetText()"), "Join in")
+        words = self.b.eval("WarpathMugArrive.why:GetText()")
+        self.assertRegex(words, "^A keg from .*Ann.* for you and .*Cid")
+        for w in (self.b, self.c):
+            click(w, "WarpathMugArrive.back")
+            self.g.step(1)
+        for w in (self.a, self.b, self.c):
+            self.land(w)
+            self.assertEqual(self.got(w), 2, "one mug from each of the others")
+            self.assertFalse(self.open(w))
+        self.assertRegex(self.a.eval("WarpathMugArrive.why:GetText()"), "joined in$")
+
+    def test_news_after_the_round_offers_nothing_more(self):
+        self.offer()
+        click(self.a, "WarpathMugOffer.raise")
+        self.g.step(1)
+        moment(self.b, self.KIND, name=CID, cls="MAGE", detail=self.DETAIL)
+        self.g.step(40)
+        self.assertFalse(self.open(self.b))
+        moment(self.b, self.KIND, name=CID, cls="MAGE", detail="Molten Core")
+        self.g.step(40)
+        self.assertTrue(self.open(self.b), "another raid is another round")
+
+    def test_all_raise_at_once(self):
+        self.offer()
+        for w in (self.a, self.b, self.c):
+            click(w, "WarpathMugOffer.raise")
+        self.g.step(2)
+        for w in (self.a, self.b, self.c):
+            self.land(w)
+            self.assertEqual(self.got(w), 2)
+            self.assertTrue(w.eval("WarpathMugArrive.isBack == true"), "nothing left to answer")
+
+    def test_a_level_is_not_a_round(self):
+        self.offer("mile", "60")
+        click(self.a, "WarpathMugOffer.raise")
+        self.g.step(1)
+        self.land(self.b)
+        self.assertEqual(self.b.eval("WarpathMugArrive.back:GetText()"), "Raise back")
+
+    def test_the_list_only_reaches_people_you_were_with(self):
+        self.b.run(f"ns.Mugs.OnMessage(\"M|g|3|do:raidclear|Onyxia's Lair|{ROW};Some Stranger\", {lua_str(ANN)}, 'PARTY')")
+        self.assertEqual(self.b.eval("#ns.Mugs.RoundMates('do:raidclear', \"Onyxia's Lair\")"), 0)
+        self.b.run(f"ns.Mugs.OnMessage(\"M|g|3|do:raidclear|Onyxia's Lair|{CID};Some Stranger\", {lua_str(ANN)}, 'PARTY')")
+        self.assertEqual(self.b.eval("#ns.Mugs.RoundMates('do:raidclear', \"Onyxia's Lair\")"), 0, "a list you aren't on")
+
+    def test_a_mug_to_answer_goes_before_a_cheers(self):
+        self.offer()
+        click(self.a, "WarpathMugOffer.raise")
+        self.g.step(1)
+        self.land(self.b)
+        click(self.b, "WarpathMugArrive.back")
+        self.g.step(1)   # Ann's still flying in at Cid's; Rowena's Cheers is behind it
+        self.land(self.c)
+        self.assertEqual(self.c.eval("WarpathMugArrive.back:GetText()"), "Join in")
+        self.assertTrue(self.c.eval("not WarpathMugArrive.isBack"))
+        click(self.c, "WarpathMugArrive.back")
+        self.g.step(1)
+        self.land(self.a)
+        self.assertLessEqual(self.a.eval("WarpathMugArrive.left"), 4, "a Cheers stays short when another joins it")
+
+
 class EveryMoment(OneRound):
     """Joe, Dec 28: "There's probably a TON of moments like that. Audit it."
     Whatever two people can be offered about each other, a round of it is one

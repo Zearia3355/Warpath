@@ -19,7 +19,7 @@ local ART = "Interface\\AddOns\\" .. ADDON .. "\\Art\\hud\\"
 local W, OFFER_H, ARRIVE_H = 210, 90, 76
 local ICON, TX = 36, 52
 G.ICON = ICON
-local OFFER_FOR, ARRIVE_FOR = 30, 30
+local OFFER_FOR, ARRIVE_FOR, CHEERS_FOR = 30, 30, 4
 local GREY = { 0.63, 0.63, 0.63 }
 local OFFER_EDGE = { 0.78, 0.64, 0.28, 0.85 }
 local ARRIVE_EDGE = { 1.00, 0.82, 0.00, 0.90 }
@@ -440,6 +440,7 @@ local function OfferTime() return math.min(60, OFFER_FOR + 5 * math.max(0, #(off
 local function RaiseRow(r, quiet, origin)
     if r.done then return quiet end
     r.done = true
+    if ns.Mugs then ns.Mugs.SendRound(r.people, r.kind, r.detail, r.tier) end
     for _, who in ipairs(r.people) do
         G.Count(r.kind, "raised")
         G.Raise(who, r.why, nil, r.tier, r.kind, r.detail, quiet, not quiet and origin or false)
@@ -547,7 +548,7 @@ end
 local function NameList(people, max)
     local out = {}
     for i = 1, math.min(#people, #people > max and max or #people) do
-        out[i] = Inked(FirstName(people[i].name), people[i].class)
+        out[i] = people[i].you and "you" or Inked(FirstName(people[i].name), people[i].class)
     end
     if #people > max then return table.concat(out, ", ") .. (" and %d more"):format(#people - max) end
     if #out == 1 then return out[1] end
@@ -1409,6 +1410,15 @@ local function UpdateStackBadge(pop)
 end
 
 local ApplyArriveText, BackClink, QueueEntry -- forward declarations
+-- One round for the group: the others in it get your Cheers too.
+local function JoinRest(senders, why, tier, kind, detail)
+    local n = 0
+    for _, w in ipairs(ns.Mugs and ns.Mugs.RoundMates(kind, detail, senders) or {}) do
+        G.Raise(w, why, true, tier, kind, detail, true)
+        n = n + 1
+    end
+    return n
+end
 -- A mug of theirs you haven't answered that isn't on a card yet: flying in,
 -- behind another card, or waiting out a fight. Their name's place in senders,
 -- and the queued entry (nil: the one flying in).
@@ -1434,7 +1444,10 @@ local function AnswerUnseen(name, typed)
     local i, q, n = Unseen(name)
     if not i then
         local a = M.AnswerWaiting(name)
-        if a then G.Raise(a.from, a.why, true, a.tier, a.kind, a.detail, typed) end
+        if a then
+            G.Raise(a.from, a.why, true, a.tier, a.kind, a.detail, typed)
+            JoinRest({ a.from }, a.why, a.tier, a.kind, a.detail)
+        end
         return a ~= nil
     end
     local e = q or arrive
@@ -1448,6 +1461,7 @@ local function AnswerUnseen(name, typed)
         QueueEntry({ from = s, why = why, back = true, tier = s.tier, kind = e.kind, detail = e.detail, senders = { s } })
     end
     G.Raise({ name = s.name, class = s.class }, why, true, s.tier or 1, e.kind, e.detail, typed)
+    if e.isBack or #e.senders == 0 then JoinRest({ s }, why, s.tier, e.kind, e.detail) end
     return true
 end
 -- Do you owe them one?
@@ -1490,6 +1504,9 @@ function G.AnswerArrival(name, typed)
     for i, s in ipairs(list) do
         -- One emote total (first sender) and individual whispers back
         G.Raise({ name = s.name, class = s.class }, arrive.reason, true, s.tier or arrive.tier, arrive.kind, arrive.detail, typed or (i > 1))
+    end
+    if JoinRest(list, arrive.reason, tier, arrive.kind, arrive.detail) > 0 then
+        label = "Joined " .. Inked(FirstName(list[1].name), list[1].class) .. "'s round"
     end
     if BackClink then BackClink(arrive, tier, n) end
     CelebrateLeave(arrive, label)
@@ -2333,15 +2350,38 @@ function G.Clink(icon, size, n)
     end)
 end
 
+-- "Karoney's round for you, Sneedle and Plains"; on a Cheers: "Sneedle joined in"
+local function RoundWords(mates)
+    local list = arrive.senders
+    if arrive.sample or #list == 0 then return nil end
+    if arrive.isBack then
+        for _, s in ipairs(list) do if not ns.Mugs.InRound(arrive.kind, arrive.detail, s.name) then return nil end end
+        return NameList(list, 3) .. " joined in"
+    end
+    if #mates == 0 or #list > 1 then return nil end
+    local s, all = list[1], { { you = true } }
+    for _, w in ipairs(mates) do all[#all + 1] = w end
+    return ({ "A round", "Two rounds", "A keg" })[arrive.tier or 1] .. " from " .. Inked(FirstName(s.name), s.class)
+        .. " for " .. NameList(all, 3)
+end
+-- The list came after its mug: the card that's up says so.
+function G.RoundCame(kind, detail)
+    if arrive and arrive.state == "shown" and not (arrive.answered or arrive.sample) and arrive.kind == kind and (arrive.detail or "") == (detail or "") then
+        ApplyArriveText()
+        G.Redock()
+    end
+end
+
 ApplyArriveText = function()
     if not arrive then return end
     arrive.line:SetText(arrive.isBack and "Cheers!" or G.Headline(arrive.reason))
-    arrive.why:SetText(FormatSenders(arrive.senders, arrive.tier, arrive.isBack))
+    local mates = not arrive.sample and ns.Mugs and ns.Mugs.RoundMates(arrive.kind, arrive.detail, arrive.senders) or {}
+    arrive.why:SetText(RoundWords(mates) or FormatSenders(arrive.senders, arrive.tier, arrive.isBack))
     arrive.icon:SetTexture(ART .. (arrive.isBack and "mug2" or (G.TIER[arrive.tier or 1] or G.TIER[1]).tex))
     arrive.icon:Show()
     arrive.back:SetShown(not arrive.isBack)
     local n = #arrive.senders
-    arrive.back:SetText(n > 1 and ("Raise back (" .. n .. ")") or "Raise back")
+    arrive.back:SetText(#mates > 0 and "Join in" or n > 1 and ("Raise back (" .. n .. ")") or "Raise back")
     SizeArriveCard()
     UpdateStackBadge(false)
     UpdateQueueBadge()
@@ -2406,8 +2446,11 @@ local function MergeSender(from, tier, back)
         -- Still in the 0.28 s Fly arc: ShowCard() will render all merged senders on impact
         return
     end
-    arrive.left = ARRIVE_FOR
-    arrive.maxLeft = ARRIVE_FOR
+    if not back then
+        arrive.left, arrive.maxLeft = ARRIVE_FOR, ARRIVE_FOR
+    elseif #arriveQueue == 0 then   -- a Cheers stays short, and doesn't hold up a mug behind it
+        arrive.left, arrive.maxLeft = CHEERS_FOR, CHEERS_FOR
+    end
     ApplyArriveText()
     UpdateStackBadge(true)
     if not back then
@@ -2445,7 +2488,7 @@ local function ShowArriveCard(entry, sample)
         arrive:Show()
         Dock(arrive)
         G.Redock()
-        Timer(arrive, arrive.isBack and 4 or ARRIVE_FOR, nil, { quiet = true, noFlash = true, glideRight = true, elastic = true, hideCount = arrive.isBack and true or false })
+        Timer(arrive, arrive.isBack and CHEERS_FOR or ARRIVE_FOR, nil, { quiet = true, noFlash = true, glideRight = true, elastic = true, hideCount = arrive.isBack and true or false })
         if sample then
             G.hidePip, G.landing = nil, nil
             G.CounterRefresh()
@@ -2480,7 +2523,9 @@ ShowNextQueued = function()
         UpdateQueueBadge()
         return
     end
-    local nextItem = table.remove(arriveQueue, 1)
+    local at = 1   -- a mug to answer goes before a Cheers
+    for i, q in ipairs(arriveQueue) do if not q.back then at = i break end end
+    local nextItem = table.remove(arriveQueue, at)
     UpdateQueueBadge()
     ShowArriveCard(nextItem, false)
 end

@@ -863,7 +863,7 @@ end
 -- The gate
 ---------------------------------------------------------------------------
 local session = { n = 0, last = -1e9, pair = {}, no = {}, muted = {}, fired = {}, lv = {}, gave = {}, backAt = {},
-    inManual = {}, inMoment = {}, manualSent = {}, mugAt = {}, drinkAt = {}, unsaid = {}, withYou = {}, round = {}, backs = {} }
+    inManual = {}, inMoment = {}, manualSent = {}, mugAt = {}, drinkAt = {}, unsaid = {}, withYou = {}, round = {}, backs = {}, party = {} }
 M.session = session
 
 local function InCombat()
@@ -1058,6 +1058,49 @@ local function RoundKey(name, kind, detail)   -- key, shared
     return Key(name) .. "|" .. kind .. ":" .. (detail or ""), false
 end
 local function Recent(at, secs) return at and GetTime() - at < secs or false end
+
+-- One round for the whole group (Joe, Dec 28: "I feel like we should all share
+-- a round", "he's really sending a MUG to ALL of us for our first onyxia").
+-- Raised to two or more for something you all did, a mug brings the list of
+-- who it went to (M|g). Everyone on it drops their own offers about the
+-- others and joins in instead: one press, a Cheers to everyone in the round.
+-- An older Warpath ignores the list and answers as it always did.
+M.GROUP = { run = true, bg = true, record = true, tonight = true, inn = true, fought = true, fell = true, wipes3 = true }
+local function EventKey(kind, detail)
+    local g = M.SHARED[kind]
+    if not (g and M.GROUP[g]) then return nil end
+    return g .. ((g == "run" or g == "bg") and ":" .. Key((Split(detail)) or "") or "")
+end
+local function Party(kind, detail)
+    local ev = EventKey(kind, detail)
+    local p = ev and session.party[ev]
+    return p and Recent(p.at, M.ROUND) and p or nil, ev
+end
+local function JoinParty(kind, detail, tier, people)
+    local p, ev = Party(kind, detail)
+    if not ev then return nil end
+    p = p or { tier = 1, who = {} }
+    session.party[ev] = p
+    p.at, p.tier = GetTime(), math.max(p.tier, tier or 1)
+    for _, w in ipairs(people) do p.who[Key(w.name)] = p.who[Key(w.name)] or { name = w.name, class = w.class } end
+    return p
+end
+-- The others in the round you haven't raised one to, but for those in `but`.
+function M.RoundMates(kind, detail, but)
+    local p, out, skip = Party(kind, detail), {}, {}
+    if not p then return out end
+    for _, s in ipairs(but or {}) do skip[Key(s.name)] = true end
+    for k, w in pairs(p.who) do
+        local r = session.round[RoundKey(w.name, kind, detail) or ""]
+        if not skip[k] and not (r and Recent(r.gave, M.ROUND)) then out[#out + 1] = w end
+    end
+    table.sort(out, function(a, b) return a.name < b.name end)
+    return out
+end
+function M.InRound(kind, detail, name)
+    local p = Party(kind, detail)
+    return p and p.who[Key(name)] ~= nil or false
+end
 -- Their mug came: your offers for the same thing go, on the card and waiting.
 local function Withdraw(key, tier)
     local function Mine(c) return (c.tier or 1) <= tier and RoundKey(c.who.name, c.kind, c.detail) == key end
@@ -1071,6 +1114,7 @@ local function Withdraw(key, tier)
     local G = ns.Gesture
     if G and G.Withdraw then G.Withdraw(Mine) end
 end
+M.Withdraw = Withdraw
 
 -- Something worth a mug happened with who = { name, class }. detail: the
 -- moment's fields (M.Detail). Fired moments are counted even when the gate
@@ -1095,6 +1139,8 @@ function M.Moment(kind, who, detail)
     local rk, shared = RoundKey(full, kind, detail)
     local r = shared and session.round[rk]
     if r and Recent(r.got, M.ROUND) and (tier or 1) <= (r.tier or 1) then return end   -- they raised one for it already
+    local party = Party(kind, detail)
+    if party and party.who[Key(full)] and (tier or 1) <= party.tier then return end   -- you're in one round for it
     waiting[#waiting + 1] = { kind = kind, who = { name = full, class = cls }, detail = detail,
         tier = tier, line = line, why = why, at = GetTime() }
     if #waiting == 1 and C_Timer and C_Timer.After then C_Timer.After(M.PICK, Pick) end
@@ -1262,6 +1308,53 @@ function M.Send(who, kind, detail, back, tier)
         if kind == "toast" then session.manualSent[Key(target)] = GetTime() end
     end
     return true
+end
+
+-- Who a round goes to, ahead of its mugs: M|g|tier|kind|detail|name;name.
+-- Once to the group; by whisper when there's no group left or it's long.
+function M.SendRound(people, kind, detail, tier)
+    if #people < 2 or not JoinParty(kind, detail, tier, people) then return end
+    local head = ("M|g|%d|%s|%s|"):format(tier or 1, Clean(kind, 16), Fields(detail))
+    local lists, cur = {}, ""
+    for _, w in ipairs(people) do
+        local n = Show(ResolveName(w.name) or w.name)
+        if #head + #cur + #n > 145 then lists[#lists + 1], cur = cur, "" end
+        cur = cur == "" and n or cur .. ";" .. n
+    end
+    lists[#lists + 1] = cur
+    local W, ch = ns.Wire, GroupChannel()
+    if ch and #lists == 1 and W and W.Send then W.Send(C.PROTO .. "|" .. head .. cur, ch, nil, W.LIVE, nil, "MG") return end
+    for _, w in ipairs(people) do
+        local target = Show(ResolveName(w.name) or w.name)
+        if Str(target) and not IsMe(target) then
+            for _, l in ipairs(lists) do Send(target, head .. l) end
+        end
+    end
+end
+local function OnRound(sender, rest, channel)
+    local tier, kind, detail, names = rest:match("^([123])|([%w:]+)|([^|]*)|([^|]+)$")
+    if not (tier and EventKey(kind, detail)) then M.dropped = (M.dropped or 0) + 1 return end
+    local people, me = {}, channel == "WHISPER" or channel == "ALLY"
+    local function Add(n)
+        local full = Show(ResolveName(n) or n)
+        if Str(full) and IsMe(full) then me = true end
+        if not Str(full) or IsMe(full) or #people >= 40 then return end
+        -- only people you were with: a name on a list isn't enough to raise one to
+        local u, k = InGroup(full), Key(full)
+        if not (u or session.withYou[k]) then return end
+        local _, cls = ResolveName(full)
+        people[#people + 1] = { name = full, class = u and u.class or cls }
+    end
+    Add(sender)
+    for n in names:gmatch("[^;]+") do Add(n) end
+    if not me or #people < 2 then return end   -- not for you, or just them and you: a mug like any other
+    tier = tonumber(tier)
+    JoinParty(kind, detail, tier, people)
+    for _, w in ipairs(people) do
+        local key = RoundKey(w.name, kind, detail)
+        if key then M.Withdraw(key, tier) end
+    end
+    if ns.Gesture and ns.Gesture.RoundCame then ns.Gesture.RoundCame(kind, detail) end
 end
 
 -- Notes of your own that wait (db.mugs.out): made inside an instance, or big
@@ -1598,7 +1691,7 @@ function M.OnMessage(text, sender, channel, replayed)
             return
         end
     end
-    local op, rest = text:match("^M|([rnpP])|(.*)$")
+    local op, rest = text:match("^M|([rnpPg])|(.*)$")
     if op == "p" or op == "P" then
         if channel ~= "PARTY" and channel ~= "RAID" and channel ~= "INSTANCE_CHAT" and channel ~= "WHISPER" then return end
         local ver = rest:match("^([%w%.%-]*)$")
@@ -1618,6 +1711,10 @@ function M.OnMessage(text, sender, channel, replayed)
                 if C_Timer and C_Timer.After then C_Timer.After(1 + math.random() * 2, Reply) else Reply() end
             end
         end
+        return
+    end
+    if op == "g" then
+        if channel ~= "GUILD" then OnRound(sender, rest, channel) end
         return
     end
     if op == "r" then
@@ -3583,7 +3680,7 @@ end)
 
 function M.Reset()
     session = { n = 0, last = -1e9, pair = {}, no = {}, muted = {}, fired = {}, lv = {}, gave = {}, backAt = {},
-        inManual = {}, inMoment = {}, manualSent = {}, mugAt = {}, drinkAt = {}, unsaid = {}, withYou = {}, round = {}, backs = {} }
+        inManual = {}, inMoment = {}, manualSent = {}, mugAt = {}, drinkAt = {}, unsaid = {}, withYou = {}, round = {}, backs = {}, party = {} }
     M.session = session
     waiting, groupT, metToday, hks, heard = {}, {}, {}, {}, {}
     arriveQ, flushToken, scanDue = {}, flushToken + 1, nil
