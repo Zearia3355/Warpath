@@ -1413,8 +1413,8 @@ local ApplyArriveText, BackClink, QueueEntry -- forward declarations
 -- One round for the group: the others in it get your Cheers too.
 local function JoinRest(senders, why, tier, kind, detail)
     local n = 0
-    if not (ns.Mugs and ns.Mugs.BigRound(kind, detail)) then return n end
-    for _, w in ipairs(ns.Mugs and ns.Mugs.RoundMates(kind, detail, senders) or {}) do
+    if not (ns.Mugs and ns.Mugs.BigRound(kind, detail, tier)) then return n end
+    for _, w in ipairs(ns.Mugs and ns.Mugs.RoundMates(kind, detail, senders, tier) or {}) do
         G.Raise(w, why, true, tier, kind, detail, true)
         n = n + 1
     end
@@ -2531,9 +2531,9 @@ local function RoundWords(mates)
     local list = arrive.senders
     if arrive.sample or #list == 0 then return nil end
     if arrive.isBack then
-        if not ns.Mugs.BigRound(arrive.kind, arrive.detail) then return nil end
+        if not ns.Mugs.BigRound(arrive.kind, arrive.detail, arrive.tier) then return nil end
         for _, s in ipairs(list) do if not ns.Mugs.InRound(arrive.kind, arrive.detail, s.name) then return nil end end
-        return NameList(list, 3) .. " joined in"
+        return NameList(list, 3) .. (arrive.again and " are in" or " joined in")   -- again: with the one who raised it
     end
     if #mates == 0 or #list > 1 then return nil end
     local s, all = list[1], { { you = true } }
@@ -2552,13 +2552,13 @@ end
 ApplyArriveText = function()
     if not arrive then return end
     arrive.line:SetText(arrive.isBack and "Cheers!" or G.Headline(arrive.reason))
-    local mates = not arrive.sample and ns.Mugs and ns.Mugs.RoundMates(arrive.kind, arrive.detail, arrive.senders) or {}
+    local mates = not arrive.sample and ns.Mugs and ns.Mugs.RoundMates(arrive.kind, arrive.detail, arrive.senders, arrive.tier) or {}
     arrive.why:SetText(RoundWords(mates) or FormatSenders(arrive.senders, arrive.tier, arrive.isBack))
     arrive.icon:SetTexture(ART .. (arrive.isBack and "mug2" or (G.TIER[arrive.tier or 1] or G.TIER[1]).tex))
     arrive.icon:Show()
     arrive.back:SetShown(not arrive.isBack)
     local n = #arrive.senders
-    arrive.back:SetText(#mates > 0 and ns.Mugs.BigRound(arrive.kind, arrive.detail) and "Join in" or n > 1 and ("Raise back (" .. n .. ")") or "Raise back")
+    arrive.back:SetText(#mates > 0 and ns.Mugs.BigRound(arrive.kind, arrive.detail, arrive.tier) and "Join in" or n > 1 and ("Raise back (" .. n .. ")") or "Raise back")
     SizeArriveCard()
     UpdateStackBadge(false)
     UpdateQueueBadge()
@@ -2637,7 +2637,7 @@ end
 -- Everyone's in: the whole group clinks, once a round, on each one's screen.
 local function GroupCheers(card, kind, detail, tier, silent, onImpact)
     local M = ns.Mugs
-    if not M or (arrive and arrive.sample) then return false end
+    if not M or (arrive and arrive.sample) or (tier or 1) < 3 then return false end
     local n, all = M.RoundIn(kind, detail)
     RoundWait(kind, detail)
     if not all then return false end
@@ -2684,6 +2684,7 @@ local function ShowArriveCard(entry, sample)
     arrive.hovered = false
     arrive.answered = nil
     arrive.isBack = entry.back and true or nil
+    arrive.again = entry.again
     arrive.kind, arrive.detail, arrive.reason = entry.kind, entry.detail, entry.why
     arrive.tier = entry.tier or 1
     arrive.senders = {}
@@ -2757,7 +2758,7 @@ end
 
 -- The group's cheers for those who are in, with a card that names them.
 function G.LateCheers(who, kind, detail)
-    ShowArriveCard({ from = who[1], senders = who, back = true, tier = 1, kind = kind, detail = detail, again = true }, false)
+    ShowArriveCard({ from = who[1], senders = who, back = true, tier = 3, kind = kind, detail = detail, again = true }, false)
 end
 
 function G.Next()

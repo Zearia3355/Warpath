@@ -1074,32 +1074,37 @@ local function EventKey(kind, detail)
     if not (g and M.GROUP[g]) then return nil end
     return g .. ((g == "run" or g == "bg") and ":" .. Key((Split(detail)) or "") or "")
 end
-local function Party(kind, detail)
+-- The keg's round and a smaller one for the same thing are kept apart: an
+-- answer to one isn't an answer to the other.
+local function Party(kind, detail, tier)
     local ev = EventKey(kind, detail)
+    ev = ev and ((tier or 1) >= 3 and "keg:" or "mug:") .. ev
     local p = ev and session.party[ev]
     return p and Recent(p.at, M.ROUND) and p or nil, ev
 end
-function M.BigRound(kind, detail)
-    local p = Party(kind, detail)
-    return p and p.tier >= 3 or false
-end
+function M.BigRound(kind, detail, tier) return (tier or 1) >= 3 and Party(kind, detail, 3) ~= nil end
 local function JoinParty(kind, detail, tier, people, by)
-    local p, ev = Party(kind, detail)
+    local p, ev = Party(kind, detail, tier)
     if not ev then return nil end
-    p = p or { tier = 1, who = {}, by = by }
+    if (tier or 1) < 3 and Party(kind, detail, 3) then return nil end   -- the keg covers it
+    p = p or { tier = 1, who = {}, got = {}, gave = {}, by = by }
     session.party[ev] = p
     p.at, p.tier = GetTime(), math.max(p.tier, tier or 1)
     for _, w in ipairs(people) do p.who[Key(w.name)] = p.who[Key(w.name)] or { name = w.name, class = w.class } end
     return p
 end
+-- A mug of the round went to name, or came from them.
+local function Mark(what, name, kind, detail, tier)
+    local p = Party(kind, detail, tier)
+    if p and p.who[Key(name)] then p[what][Key(name)] = true end
+end
 -- The others in the round you haven't raised one to, but for those in `but`.
-function M.RoundMates(kind, detail, but)
-    local p, out, skip = Party(kind, detail), {}, {}
+function M.RoundMates(kind, detail, but, tier)
+    local p, out, skip = Party(kind, detail, tier), {}, {}
     if not p then return out end
     for _, s in ipairs(but or {}) do skip[Key(s.name)] = true end
     for k, w in pairs(p.who) do
-        local r = session.round[RoundKey(w.name, kind, detail) or ""]
-        if not skip[k] and not (r and Recent(r.gave, M.ROUND)) then out[#out + 1] = w end
+        if not skip[k] and not p.gave[k] then out[#out + 1] = w end
     end
     table.sort(out, function(a, b) return a.name < b.name end)
     return out
@@ -1107,25 +1112,24 @@ end
 -- How many are in, you too; whether that's everyone (told once a round); the
 -- others who are in, if you are and the group hasn't clinked yet; the round.
 function M.RoundIn(kind, detail)
-    local p = Party(kind, detail)
-    if not p or p.tier < 3 then return 0, false end
+    local p = Party(kind, detail, 3)
+    if not p then return 0, false end
     local n, all, gave, who = 1, 1, true, {}
-    for _, w in pairs(p.who) do
-        local r = session.round[RoundKey(w.name, kind, detail) or ""] or {}
+    for k, w in pairs(p.who) do
         all = all + 1
-        if Recent(r.got, M.ROUND) then n = n + 1 who[#who + 1] = { name = w.name, class = w.class, tier = 1 } end
-        gave = gave and Recent(r.gave, M.ROUND)
+        if p.got[k] then n = n + 1 who[#who + 1] = { name = w.name, class = w.class, tier = 1 } end
+        gave = gave and p.gave[k]
     end
     table.sort(who, function(a, b) return a.name < b.name end)
     local open = gave and n >= 3 and not p.done
     return n, open and n == all, open and who or nil, p
 end
 function M.RoundCheered(kind, detail)
-    local p = Party(kind, detail)
+    local p = Party(kind, detail, 3)
     if p then p.done = true end
 end
 function M.InRound(kind, detail, name)
-    local p = Party(kind, detail)
+    local p = Party(kind, detail, 3)
     return p and p.who[Key(name)] ~= nil or false
 end
 -- Their mug came: your offers for the same thing go, on the card and waiting.
@@ -1166,8 +1170,10 @@ function M.Moment(kind, who, detail)
     local rk, shared = RoundKey(full, kind, detail)
     local r = shared and session.round[rk]
     if r and Recent(r.got, M.ROUND) and (tier or 1) <= (r.tier or 1) then return end   -- they raised one for it already
-    local party = Party(kind, detail)
-    if party and party.who[Key(full)] and (tier or 1) <= party.tier then return end   -- you're in one round for it
+    for t = 3, 1, -2 do   -- you're in one round for it: the keg's, or the smaller one
+        local party = Party(kind, detail, t)
+        if party and party.who[Key(full)] and (tier or 1) <= party.tier then return end
+    end
     waiting[#waiting + 1] = { kind = kind, who = { name = full, class = cls }, detail = detail,
         tier = tier, line = line, why = why, at = GetTime() }
     if #waiting == 1 and C_Timer and C_Timer.After then C_Timer.After(M.PICK, Pick) end
@@ -1328,6 +1334,7 @@ function M.Send(who, kind, detail, back, tier)
     if rk then
         session.round[rk] = session.round[rk] or {}
         session.round[rk].gave = GetTime()
+        Mark("gave", target, kind, detail, tier)
     end
     -- 3.10.2 (Joe 03:31Z Dec 20): a mug you raise waits BACK_WAIT for one back
     if not back then
@@ -1376,9 +1383,11 @@ local function OnRound(sender, rest, channel)
     for n in names:gmatch("[^;]+") do Add(n) end
     if not me or #people < 2 then return end   -- not for you, or just them and you: a mug like any other
     tier = tonumber(tier)
-    JoinParty(kind, detail, tier, people, Key(sender))
+    if not JoinParty(kind, detail, tier, people, Key(sender)) then return end
     for _, w in ipairs(people) do
         local key = RoundKey(w.name, kind, detail)
+        local r = key and session.round[key]
+        if r and Recent(r.got, 10) and r.tier == tier then Mark("got", w.name, kind, detail, tier) end   -- its mug beat the list here
         if key then M.Withdraw(key, tier) end
     end
     if ns.Gesture and ns.Gesture.RoundCame then ns.Gesture.RoundCame(kind, detail) end
@@ -1497,6 +1506,7 @@ local function OneRound(a, name)
     local r = session.round[key] or {}
     session.round[key] = r
     local tier = a.tier or 1
+    Mark("got", name, a.kind, a.detail, tier)
     if shared and Recent(r.got, M.ROUND) and tier <= (r.tier or 1) then   -- a second for it (their Warpath is older)
         RecordGot(a)
         if ns.Gesture and ns.Gesture.CounterRefresh then pcall(ns.Gesture.CounterRefresh) end
@@ -1505,9 +1515,11 @@ local function OneRound(a, name)
     r.got, r.tier = GetTime(), tier
     Withdraw(key, tier)
     -- a second one raised for a small round that already has its mug: nothing to answer
-    local p = not a.back and Party(a.kind, a.detail)
-    if p and p.tier < 3 and tier < 3 and p.by and p.by ~= Key(name) and p.who[Key(name)] then a.back = true end
-    if not a.back and Recent(r.gave, shared and M.ROUND or M.ROUND_OWN) then   -- you both raised: theirs answers yours
+    local p = not a.back and Party(a.kind, a.detail, tier)
+    if p and not p.who[Key(name)] then p = nil end
+    if p and tier < 3 and p.by and p.by ~= Key(name) then a.back = true end
+    -- you both raised: theirs answers yours. A keg isn't answered by the small one you raised before it
+    if not a.back and Recent(r.gave, shared and M.ROUND or M.ROUND_OWN) and not (p and tier >= 3 and not p.gave[Key(name)]) then
         a.back = true
         local k = Key(name)
         session.backAt[k], session.gave[k] = GetTime(), nil

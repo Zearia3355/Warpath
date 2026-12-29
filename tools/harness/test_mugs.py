@@ -2741,6 +2741,32 @@ class GroupRound(unittest.TestCase):
         self.assertTrue(self.c.eval("WarpathMugArrive.isBack == true"), "the other is a Cheers")
         self.assertEqual(sorted([self.got(self.a), self.got(self.b)]), [1, 2])
 
+    def test_a_small_mug_is_no_answer_to_the_keg_after_it(self):
+        """Found playing every case out (Dec 28): Sneedle's small mug counted as
+        the answer to Karoney's keg, so it came as a Cheers with no button."""
+        run = "Onyxia's Lair~first time through Onyxia's Lair"
+        self.offer("run", run)
+        click(self.a, "WarpathMugOffer.raise")
+        self.g.step(1)
+        self.land(self.b)
+        self.land(self.c)                       # c's small card stays unanswered
+        click(self.b, "WarpathMugArrive.back")
+        self.g.step(1)
+        drive(self.b, "WarpathMugArrive", 5)
+        self.offer("do:raidclear", "Onyxia's Lair")
+        click(self.b, "WarpathMugOffer.raise")
+        self.g.step(1)
+        self.land(self.a)
+        drive(self.a, "WarpathMugArrive", 5)    # b's Cheers for the small one goes
+        self.g.step(2)
+        self.land(self.a)
+        self.assertEqual(self.a.eval("WarpathMugArrive.back:GetText()"), "Join in", "the keg is there to answer")
+        before = self.got(self.b)
+        self.assertEqual(self.c.eval("WarpathMugArrive.back:GetText()"), "Raise back")
+        click(self.c, "WarpathMugArrive.back")  # the small one: only to a
+        self.g.step(1)
+        self.assertEqual(self.got(self.b), before, "answering the small card doesn't join the keg")
+
     def test_a_level_is_not_a_round(self):
         self.offer("mile", "60")
         click(self.a, "WarpathMugOffer.raise")
@@ -2803,7 +2829,7 @@ class GroupRound(unittest.TestCase):
         self.g.step(12)
         self.assertTrue(self.a.eval(clinked), "nobody new for a while: the three of you")
         drive(self.a, "WarpathMugRound", 1.5)
-        self.assertRegex(self.a.eval("WarpathMugArrive.why:GetText()"), "Cid.* and .*Rowena.* joined in$")
+        self.assertRegex(self.a.eval("WarpathMugArrive.why:GetText()"), "Cid.* and .*Rowena.* are in$")
         drive(self.a, "WarpathMugRound", 4)
         self.assertEqual((self.a.eval("ns.Mugs.Total()"), self.got(self.a)), (total, 2), "nobody is counted twice")
         drive(self.a, "WarpathMugArrive", 6)
