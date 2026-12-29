@@ -111,6 +111,12 @@ function LG.Day(t, how)
     return ns.DayName(d.wday) .. ", " .. month .. " " .. d.day
 end
 
+-- "Dec 17", a year on "Dec 2026": the day a count began
+function LG.Since(t)
+    if time() - t > 330 * 86400 then return ns.MonthName(date("*t", t).month):sub(1, 3) .. " " .. date("%Y", t) end
+    return LG.Day(t, "abbr")
+end
+
 -- 1402.6 -> "1,402.6"; 1696 -> "1,696"
 function LG.Comma(v, places)
     local s = places and ("%." .. places .. "f"):format(v) or tostring(math.floor(v + 0.5))

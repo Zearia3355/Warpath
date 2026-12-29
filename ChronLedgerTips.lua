@@ -59,9 +59,12 @@ function LG.LandTip(id, l, o)
     local function Road()
         local miles, spent, days, runs = Atlas.Miles(id), Atlas.Time(Atlas.Secs(id)), Atlas.Days(id), Atlas.Runs(id)
         T.Fig("Miles travelled", LG.Comma(miles), o.travel and T.HEAD or nil)
-        T.Fig("Time here", spent or "counted from 3.9.0")
+        -- miles from before the time was kept: say from when it counts
+        local from = Atlas.From()
+        T.Fig(from and "Time since " .. LG.Since(from) or "Time here", spent or "none yet")
         if days > 0 then T.Fig("Days visited", days) end
         if runs > 0 then T.Fig("Dungeon runs from here", runs) end
+        if from and o.travel then T.Note("The miles go back further: time in each land wasn't kept before then.", true) end
     end
     if o.travel then
         Road()

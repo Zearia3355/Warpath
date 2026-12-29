@@ -10146,6 +10146,46 @@ class LedgerTravels(unittest.TestCase):
         self.assertEqual(w.eval("ns.Atlas.Runs(1452)"), 0)
         self.assertIsNone(w.H.errors)
 
+    def head(self, i):
+        """What the list's i-th column head shows, letter by letter."""
+        return self.wow.eval(f"(function() local o = '' for _, l in ipairs(ns.ChronLedger.TRAVELS.P.heads[{i}].letters) do "
+                             "if l:IsShown() then o = o .. (l:GetText() or '') end end return o end)()")
+
+    def since(self, base, daysFrom, level=60, land=1452):
+        """The page for a character first seen at base, whose time in each
+        land began to be kept at daysFrom."""
+        self.wow.run(f"__H.player.level = {level} WarpathDB.play.base = {base} WarpathDB.daysFrom = {daysFrom} "
+                     "WarpathDB.zstat[1452].mobs = 0 for _, c in ipairs(WarpathDB.campaigns) do c.pve = nil end "
+                     f"ns.ChronLedger.Invalidate() ns.ChronLedger.TRAVELS.state.land = {land} ns.Chron.Render()")
+        self.paint()
+
+    def test_time_begun_after_the_miles_says_from_when(self):
+        # Joe, 2026-12-28: "6m in eastern plaguelands?" beside 103 miles. The
+        # time in each land was only kept from 3.9.0 on, the miles from the start
+        from datetime import datetime
+        at = lambda m, d: int(datetime(2026, m, d, 0, 0).timestamp())
+        P = "ns.ChronLedger.TRAVELS.P"
+        self.wow.run(f"__H.now = {at(12, 28)}")
+        self.since(at(11, 21), at(12, 17) + 41520)
+        self.assertTrue(self.wow.eval("ns.Atlas.From()"))
+        self.assertEqual([self.head(i) for i in (1, 3, 2)], ["MILES", "TIME", "SINCE DEC 17"])
+        self.assertEqual([self.row(i)[1] for i in (1, 2, 3, 4, 5, 6)],
+                         ["not counted at 60", "not counted at 60"] + ["none since Dec 17"] * 4)
+        tip = self.tip(f"{P}.rows[1]")
+        self.assertIn("Time since Dec 17|5h 02m", tip)
+        self.assertTrue([t for t in tip if "The miles go back further" in t], tip)
+        self.assertIsNone(self.wow.H.errors)
+
+    def test_a_character_counted_from_its_first_day_has_no_since(self):
+        from datetime import datetime
+        day = int(datetime(2026, 12, 17, 0, 0).timestamp())
+        self.since(day, day + 41520, level=30)
+        self.assertIsNone(self.wow.eval("ns.Atlas.From()"))
+        self.assertEqual([self.row(i)[1] for i in (1, 2, 3, 4, 5, 6)], ["none yet"] * 6)
+        self.assertEqual([self.head(i) for i in (1, 2, 3)], ["MILES", "TIME", ""])
+        self.assertIn("Time here|5h 02m", self.tip("ns.ChronLedger.TRAVELS.P.rows[1]"))
+        self.assertIsNone(self.wow.H.errors)
+
     def test_a_land_its_campaign_counted_never_says_none_yet(self):
         # test13 T2: Hillsbrad read "none yet" for creatures and gold while
         # its campaign counted 16 creatures and 15s 75c
