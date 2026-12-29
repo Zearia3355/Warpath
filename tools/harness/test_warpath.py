@@ -10572,6 +10572,44 @@ class LedgerCircles(unittest.TestCase):
             if c[1] == "Pomagranate Swazi" then return c[3] .. ":" .. c[4] end end end)()""")
         self.assertEqual(poma, "5:3", "6 kills less the shared one, 3 deaths, with no pins heard")
 
+    def test_a_lands_hover_lists_each_player_as_the_war_table_does(self):
+        # 3.11.1 (Joe: "I want to see EVERYONE's record there, like on the war table")
+        self.wow.run((Path(__file__).parent / "tooltip_sim.lua").read_text(encoding="utf-8"))
+        self.wow.run("""for i = 1, 9 do
+                local o = ns.Log.Origin(ns.Log.Mem(), "Mate" .. i .. " Orc", "m" .. i)
+                ns.Log.Put(ns.Log.Mem(), o, 1795000000, 1, ns.LogPack.Pack({ num = 1, t = 1795000000 + i, kind = "K",
+                    map = 1448, x = 0.5, y = 0.5, lv = 40, pvp = true }, 1795000000), 1795000000 + i)
+            end""")
+        land = """(function() local LG, T = ns.ChronLedger, ns.Book.Tip T.Open(UIParent)
+            local s = %s LG.LandTip(1448, s.lands[1448], { s = s }) T.Show() return __TIPTEXT() end)()"""
+        want = self.ev("""(function() local out, mine = {}, nil
+            local w = ns.LedgerCircle.Data("all").landWho[1448]
+            for _, r in pairs(w) do if ns.Log.IsMine(r[1]) then mine = "You=" .. r[3] .. " : " .. r[4] end end
+            local g = GetTime GetTime = function() return g() + 31 end
+            out[1] = mine
+            for _, c in ipairs(ns.ZoneShare(1448)) do out[#out + 1] = c[1] .. "=" .. c[3] .. " : " .. c[4] end
+            GetTime = g return table.concat(out, "\\n") end)()""").split("\n")
+        self.assertGreaterEqual(len(want), 10)
+        self.assertTrue(want[0].startswith("You="), want)
+        for view in ("guild", "all"):
+            tip = self.ev(land % f'ns.LedgerCircle.Data("{view}")').split("\n")
+            at = tip.index("Everyone's record=kills : deaths") + 1
+            self.assertEqual(tip[at:], want if len(want) <= 11 else want[:10] + [f"and {len(want) - 10} more"], view)
+        # your own page is yours alone
+        self.assertNotIn("Everyone's record", self.ev(land % "ns.ChronLedger.Data(false)"))
+
+    def test_all_characters_lands_list_each_character(self):
+        self.wow.run((Path(__file__).parent / "tooltip_sim.lua").read_text(encoding="utf-8"))
+        tip = self.ev("""(function() ns.Ledger.Summarize()
+            ns.gdb.chars["Other-One"] = { class = "MAGE", stats = { tally = {}, lands = { [1448] = { kills = 500, deaths = 7 } } } }
+            ns.gdb.chars["Idle-One"] = { class = "MAGE", stats = { tally = {}, lands = { [1448] = { kills = 0, deaths = 0 } } } }
+            ns.ChronLedger.Invalidate()
+            local LG, T = ns.ChronLedger, ns.Book.Tip T.Open(UIParent)
+            local s = LG.Data(true) LG.LandTip(1448, s.lands[1448], { s = s }) T.Show() return __TIPTEXT() end)()""").split("\n")
+        at = tip.index("Everyone's record=kills : deaths") + 1
+        self.assertTrue(tip[at].startswith("You="), tip)
+        self.assertEqual(tip[at + 1:], ["Other One=500 : 7"])
+
     def test_a_circles_causes_know_whom_they_took(self):
         ok = self.data("guild", """(function()
             for _, c in ipairs(s.wilds.causes) do

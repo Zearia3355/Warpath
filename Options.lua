@@ -344,6 +344,9 @@ local NEW_IN = {
     "Who Rolled What stays where you drop it, open until you close it.",
     "Replays play over another addon's dungeon map, not under it.",
   } },
+  { "3.11.1", {
+    "Ledger: hover a land to see each player's kills and deaths there.",
+  } },
 }
 
 local Older = ns.VersionOlder
