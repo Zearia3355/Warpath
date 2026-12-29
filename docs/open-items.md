@@ -7,7 +7,7 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 ## In progress
 
 ### Who killed you, for certain
-- The killer is a guess. A small addon of its own, Warpath Recap Probe (branch `death-recap-probe`), notes what the game's death recap says when Joe dies to a player. If it names the killer, use that (`Record.lua`, `Foes.Assailants`).
+- The killer is a guess, but it needn't be: the probe (branch `death-recap-probe`) shows `C_DeathRecap.GetRecapEvents()` giving readable player names 0.5 s after a death, the killing blow with `overkill` above 0 (2026-12-28, one death to a player; Warpath's guess was right that time). Offered to Joe: use it, and keep the guess for when it's empty.
 
 ### Your film
 - Ships with only `/warpath film` leading to it. He found the pace uneven (2026-12-28); evened out in 3.11.1-test1, verdict open, as on the sounds, pop-ups and full-screen scenes.
