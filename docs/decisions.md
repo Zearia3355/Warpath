@@ -343,3 +343,4 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-28 | So the replay's window sits above them (level 9800) and never hides, moves or puts back another addon's frames: nothing to restore, nothing to fight over. With such a map up, a campaign's plate doesn't grow out of the page; the replay fades in | Claude's call |
 | 2026-12-28 | The film's pace evened out ("sometimes too slow, sometimes too fast") | Joe |
 | 2026-12-28 | One smooth speed instead of braking for every line and dashing to the next (a lurch every two seconds); 1x calmer between words; the camera takes most of a second out of a land; repeat visits to the Spirit Healer and the names in long dungeons quicker | Claude's call |
+| 2026-12-28 | No Whisper button on a friend's page in Friends & Foes, allies and guildmates alike ("I dont think we need a whisper button here"); the Ledger's Allies page keeps its right-click one | Joe |

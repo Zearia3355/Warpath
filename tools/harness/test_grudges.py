@@ -629,7 +629,7 @@ class Page(unittest.TestCase):
         self.assertEqual(self.w.eval("(select(2, ns.FoesList.Rows(2)))"), "One online  \u00b7  one away")
         self.assertIn("Also plays Danika.", self.w.eval("ns.FoesList.Page(ns.Chron.view.grudges[1]).prose"))
         self.assertIn("one other character", self.w.eval(f"{self.P}.who:GetText()"))
-        for b in ("hide", "whisper", "remove"):
+        for b in ("hide", "remove"):
             self.assertTrue(self.shown(f"{self.P}.{b}"), b)
         # away, the character they were on last; and the row stays theirs
         self.w.run("ns.ChronGrudges.Choose(1) __H.on = {} ns.Chronicle.Refresh()")
@@ -664,8 +664,8 @@ class Page(unittest.TestCase):
         self.assertEqual([self.sub(3), self.sub(4)], ["Warrior  \u00b7  Tanaris", "Druid  \u00b7  last on 2 days ago"])
         self.assertEqual(self.w.eval("ns.Chron.view.grudges[4].lv"), 33)
         self.w.run("ns.ChronGrudges.Choose(3)")
-        self.assertTrue(self.shown(f"{self.P}.whisper"))
-        self.assertFalse(self.shown(f"{self.P}.remove"))
+        for b in ("hide", "remove"):
+            self.assertFalse(self.shown(f"{self.P}.{b}"), b)
 
     def test_a_row_too_long_for_its_figure_drops_the_class(self):
         self.ally()
@@ -733,7 +733,7 @@ class Page(unittest.TestCase):
                 self.w.run(f"ns.ChronGrudges.Choose({k}, true)")
                 recs = {r["obj"]["__seq"]: r["box"] for r in self.B.measure_book(self.w, self.typ).records}
                 row = []
-                for b in (first, "way", "move", "forgive", "markOne", "hide", "whisper", "remove", "takeBack"):
+                for b in (first, "way", "move", "forgive", "markOne", "hide", "remove", "takeBack"):
                     seq = self.w.eval(f"{self.P}.{b}.__seq")
                     if self.shown(f"{self.P}.{b}"):
                         row.append((recs[seq][0], recs[seq][2], b))

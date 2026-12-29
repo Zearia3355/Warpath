@@ -11,6 +11,9 @@ Your film (/warpath film)
 - The camera takes its time coming back out of a land, and repeat
   visits to the Spirit Healer are quicker.
 
+Friends & Foes
+- The Whisper button is gone from friends' pages.
+
 Your saved data: nothing changes.
 
 =====================================================================

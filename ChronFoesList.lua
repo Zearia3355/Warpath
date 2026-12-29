@@ -526,7 +526,7 @@ local function PersonPage(it)
     return { geo = "total", title = it.name, class = it.class, who = who, kick = MonthDay(time() - WEEK) .. " to " .. MonthDay(time()), side = Grudge.MySide(),
         left = { name = it.name, class = it.class, key = m.name, n = m.kills }, right = { name = tostring(ns.faction.foe), n = m.deaths, lost = true },
         lead = m.deaths - m.kills, cap = m.kills + m.deaths == 0 and "A quiet week" or Lead(m.kills, m.deaths) .. DOT .. m.kills .. DASH .. m.deaths,
-        prose = prose, logHead = "Latest fights", rows = rows, none = "No fights yet.", whisper = m.name }
+        prose = prose, logHead = "Latest fights", rows = rows, none = "No fights yet." }
 end
 
 ---------------------------------------------------------------------------
