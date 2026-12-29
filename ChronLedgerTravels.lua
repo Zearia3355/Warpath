@@ -785,7 +785,7 @@ local function LayList(cont)
     end
     P.heads[3]:SetShown(from ~= nil)
     local c = s.continents[cont]
-    local y = g.first + (from and 4 or 0)
+    local y, step = g.first + (from and 4 or 0), from and g.step - 1 or g.step   -- six rows show either way
     local lands = {}
     for _, id in ipairs(c and c.lands or {}) do if not CITY[id] and (s.lands[id].yards or 0) > 1760 then lands[#lands + 1] = id end end
     table.sort(lands, function(a, b) return s.lands[a].yards > s.lands[b].yards end)
@@ -808,7 +808,7 @@ local function LayList(cont)
         r.d:Set(Atlas.Time(Atlas.Secs(id)), g.deaths, y, "r")
         sheet:Add(r, y - 19 - oy, y + 6 - oy)
         r:Show()
-        y = y + g.step
+        y = y + step
     end
     for i = #lands + 1, #P.rows do P.rows[i]:Hide() end
     sheet:SetContent(#lands > 0 and (y - g.heads + 12) or 0)
