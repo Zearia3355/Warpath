@@ -11,6 +11,11 @@ Your film (/warpath film)
 - The camera takes its time coming back out of a land, and repeat
   visits to the Spirit Healer are quicker.
 
+The Ledger
+- Our Lands: hover a land on the map or in the list to see each player's
+  kills and deaths there, as the war table shows them. On My characters
+  it lists your characters.
+
 Friends & Foes
 - The Whisper button is gone from friends' pages.
 

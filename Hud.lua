@@ -1475,8 +1475,14 @@ local function ClassOf(name)
             if ok and full then rosterClass[(full:gsub("%-.*", ""))] = token end
         end
     end
-    return rosterClass[(name or ""):gsub("%-.*", "")]
+    local token = rosterClass[(name or ""):gsub("%-.*", "")]
+    if token or not (name and ns.Allies and ns.Allies.Player and ns.Log) then return token end
+    -- an ally outside the guild
+    local k = ns.Log.Norm(name)
+    local p = ns.Allies.Player(k)
+    return p and p.chars[k].k
 end
+ns.MateClass = ClassOf
 
 -- The circles' figures, read at most every 30 s (a rebuild decodes the
 -- whole log; LedgerCircle caches it until the log changes).
@@ -1499,6 +1505,7 @@ local function SortShare(list)
     end)
     return list
 end
+ns.SortShare = SortShare                 -- the Ledger's lands list players in the same order
 
 function ns.ZoneShare(mapID)
     local guild, allies = cfg.share, ns.Allies and ns.Allies.On and ns.Allies.On()

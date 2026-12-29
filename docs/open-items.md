@@ -7,7 +7,7 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 ## In progress
 
 ### Who killed you, for certain
-- The killer is a guess. A small addon of its own, Warpath Recap Probe (branch `death-recap-probe`), notes what the game's death recap says when Joe dies to a player. If it names the killer, use that (`Record.lua`, `Foes.Assailants`).
+- The killer is a guess, but it needn't be: the probe (branch `death-recap-probe`) shows `C_DeathRecap.GetRecapEvents()` giving readable player names 0.5 s after a death, the killing blow with `overkill` above 0 (2026-12-28, one death to a player; Warpath's guess was right that time). Offered to Joe: use it, and keep the guess for when it's empty.
 
 ### Travels' times (3.11.1-test4)
 - The time column reads "TIME / SINCE DEC 17" on characters from before 3.9.0. Does the head fit in game, over MILES and the first row? Verdict open.
