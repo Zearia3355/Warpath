@@ -2,16 +2,12 @@
 
 Only what is open: work in progress, investigations, and checks waiting on Joe. Delete an item when it closes. What shipped is in `CHANGELOG.txt`.
 
-**Released: 3.10.5** (2026-12-22, tag on `47ea37b`, uploaded to CurseForge).
+**Released: 3.11.0** (2026-12-28, tag on `745b9bd`, on CurseForge).
 
 ## In progress
 
 ### Who killed you, for certain
 - The killer is a guess. A small addon of its own, Warpath Recap Probe (branch `death-recap-probe`), notes what the game's death recap says when Joe dies to a player. If it names the killer, use that (`Record.lua`, `Foes.Assailants`).
-
-### Release 3.11.0, ready on local `main`
-- The test builds were labelled 3.10.6; Joe hasn't confirmed 3.11.0 as the number. It is in `Warpath.toc`, `Warpath.lua`, `CHANGELOG.txt` and `NEW_IN`. Not pushed, tagged or uploaded until he says go.
-- The full suite passed on 73c4026 (2026-12-28). The same code is in his game as 3.11.0-test1.
 
 ### Your film
 - Ships with only `/warpath film` leading to it. Joe's verdict on test48's pace, test51's sounds and test54's pop-ups and full-screen scenes is open.
