@@ -55,6 +55,7 @@ end
 local function Refresh()
     if ns.HudInstance and ns.HudInstance.Refresh then pcall(ns.HudInstance.Refresh) end
     if ns.UpdateHUD then pcall(ns.UpdateHUD) end
+    if ns.HudRolls then pcall(ns.HudRolls.Relayout) end   -- (it keeps shut during a farm)
 end
 
 ---------------------------------------------------------------- the record
@@ -193,6 +194,9 @@ function Farm.Now()
     end
     return f
 end
+
+-- Is one going on? Only looks, and ends nothing.
+function Farm.On() return db and db.farm and time() - db.farm.last <= IDLE or false end
 
 -- A fight, some loot or a door. Not in a raid or a battleground.
 function Farm.Touch()

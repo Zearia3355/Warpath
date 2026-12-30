@@ -54,6 +54,9 @@ local scrollOff, maxScrollOff = 0, 0
 -- (saved, so a /reload keeps it). false: you closed it. nil: it goes by the mode.
 local pins = {}
 local newRunPin = false      -- a new run's own choice holds through OnZoneCheck
+local muted = {}             -- by place: it was kept shut (Quiet), and waits for a run or a roll
+local shownFor = nil         -- the place it's up for
+local settleAt = math.huge   -- until then your group may not be known yet (a login)
 local lastContext, lastInstanceID, lastRunT = nil, nil, nil
 local seenLootHistory = false
 local itemPool, rowPool = {}, {}
@@ -633,6 +636,43 @@ function HR.Clear()
     RefreshHUDs()
 end
 
+-- Why it doesn't open by itself here (3.11.1): you're farming, inside or between
+-- runs, or you're alone in a dungeon and nobody else can roll. Never in a raid.
+local function Quiet(kind)
+    if kind ~= "party" and kind ~= "world" then return nil end
+    if ns.Farm and ns.Farm.On() then return "farm" end
+    if kind == "party" and IsInGroup then
+        local ok, grouped = pcall(IsInGroup)
+        if ok and not (Secret and Secret(grouped)) and not grouped then return "alone" end
+    end
+end
+
+-- Kept shut, unless you opened it. When the reason is over it waits for the
+-- next run, roll or door, so it never pops up at that moment. A group that
+-- leaves you doesn't take away the rolls you're looking at; a farm does.
+local function Hushed(kind)
+    local why = Quiet(kind)
+    if not why then return muted[kind] end
+    if why == "alone" and shownFor == kind then return false end
+    if why == "farm" or (GetTime and GetTime() or 0) >= settleAt then
+        muted[kind] = true
+        if pins[kind] == "auto" then
+            pins[kind] = nil
+            SaveSessions()
+        end
+    end
+    return true
+end
+
+-- Opened or closed by hand. A farm is one place, inside and between its runs.
+local function PinByHand(kind, open)
+    pins[kind] = open
+    if Quiet(kind) == "farm" then
+        local other = kind == "party" and "world" or "party"
+        if open then pins[other] = true elseif pins[other] then pins[other] = nil end
+    end
+end
+
 -- Called when Deeds opens a brand-new dungeon run (never on spirit-run resume).
 function HR.OnNewRun(kind)
     local live = ns.Deeds and ns.Deeds.Live and ns.Deeds.Live()
@@ -644,7 +684,9 @@ function HR.OnNewRun(kind)
     lastInstanceID = live and live.id or lastInstanceID
     kind = kind or "party"
     newRunPin = ModeFor(kind) == "auto"
-    pins[kind] = newRunPin and "auto" or nil
+    muted[kind] = nil
+    if Quiet(kind) then shownFor = nil end
+    if not (pins[kind] == true and Quiet(kind)) then pins[kind] = newRunPin and "auto" or nil end
     SaveSessions()
     HR.Relayout()
 end
@@ -652,6 +694,7 @@ end
 local function ShouldShow()
     local kind = InstanceKind()
     if not kind then return false end
+    if pins[kind] ~= true and Hushed(kind) then return false end
     local mode, pin = ModeFor(kind), pins[kind]
     if pin == "auto" and mode ~= "auto" then pin = nil end   -- turned off since
     if pin ~= nil then return pin and true end
@@ -670,13 +713,15 @@ end
 
 local function WakeForAutoRoll(kind)
     kind = kind or InstanceKind()
-    if kind and ModeFor(kind) == "auto" and pins[kind] == false then pins[kind] = nil end
+    if not kind or Quiet(kind) then return end
+    muted[kind] = nil
+    if ModeFor(kind) == "auto" and pins[kind] == false then pins[kind] = nil end
 end
 
 function HR.Toggle()
     local kind = InstanceKind()
     if not kind then return end
-    pins[kind] = not HR.IsShown()
+    PinByHand(kind, not HR.IsShown())
     SaveSessions()
     HR.Relayout()
     RefreshHUDs()
@@ -688,7 +733,7 @@ function HR.TourSet(open)
         if open then
             pins[kind] = true
         elseif pins[kind] then
-            pins[kind] = nil
+            pins[kind], shownFor = nil, nil
         end
     end
     HR.Relayout()
@@ -701,7 +746,10 @@ function HR.SetMode(kind, mode)
     elseif kind == "raid" then ns.cfg.raidRolls = mode
     else ns.cfg.worldRolls = mode end
     -- picking Auto while it's up doesn't close it
-    pins[kind] = mode == "auto" and kind == InstanceKind() and HR.IsShown() and "auto" or nil
+    local here = kind == InstanceKind()
+    muted[kind] = nil
+    if here and mode ~= "off" and Quiet(kind) and (mode == "on" or HR.IsShown()) then PinByHand(kind, true)
+    else pins[kind] = mode == "auto" and here and HR.IsShown() and "auto" or nil end
     SaveSessions()
     HR.Relayout()
     RefreshHUDs()
@@ -1166,7 +1214,7 @@ local function OnZoneCheck()
     if (kind == "party" or kind == "raid") and id and lastInstanceID and id ~= lastInstanceID and not sameRun then
         sessions = {}
         scrollOff, maxScrollOff = 0, 0
-        if not newRunPin then pins[kind] = nil end
+        if not newRunPin and not (pins[kind] == true and Quiet(kind)) then pins[kind] = nil end
         seenLootHistory = false
         groupClasses = {}
         lastRunT = live and live.t or nil
@@ -1175,6 +1223,7 @@ local function OnZoneCheck()
     if lastContext and kind ~= lastContext then
         -- open is kept for when you're back; closed was for that visit
         if pins[lastContext] == false then pins[lastContext] = nil end
+        muted = {}
         HR.HideTip()
     end
     if kind == "party" or kind == "raid" then
@@ -1243,9 +1292,10 @@ end
 
 local function CloseByHand()
     local kind = InstanceKind()
-    if kind then pins[kind] = false end
+    if kind then PinByHand(kind, false) end
     SaveSessions()
     if frame then frame:Hide() end
+    shownFor = nil
     RefreshHUDs()
 end
 
@@ -1746,6 +1796,7 @@ end
 
 -- Hiding it mid-drag lets go of it first, so it never stays marked as held.
 local function HideWindow()
+    shownFor = nil
     if not frame then return end
     if frame.dragging and ns.Boxes and ns.Boxes.DragStop then ns.Boxes.DragStop(frame) end
     frame:Hide()
@@ -1811,6 +1862,7 @@ function HR.Relayout()
         f:SetSize(w, h)
     end
     f:Show()
+    shownFor = kind
     HR.Render()
     ApplyCombatFade()
     -- a mug card that's up gives way to it
@@ -2324,7 +2376,7 @@ for _, e in ipairs({
     "START_LOOT_ROLL", "CANCEL_LOOT_ROLL", "LOOT_HISTORY_UPDATE_DROP",
     "CHAT_MSG_LOOT", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA",
     "PLAYER_ALIVE", "PLAYER_UNGHOST",
-    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "CHAT_MSG_SYSTEM",
+    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "CHAT_MSG_SYSTEM", "GROUP_ROSTER_UPDATE",
 }) do pcall(ev.RegisterEvent, ev, e) end
 for e in pairs(GROUP_CHAT) do pcall(ev.RegisterEvent, ev, e) end
 
@@ -2354,7 +2406,10 @@ ev:SetScript("OnEvent", function(_, event, ...)
         HR.Render()
     elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA"
         or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
+        if event == "PLAYER_ENTERING_WORLD" then settleAt = (GetTime and GetTime() or 0) + 5 end
         pcall(OnZoneCheck)
+    elseif event == "GROUP_ROSTER_UPDATE" then
+        pcall(HR.Relayout)
     elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         ApplyCombatFade()
     end
@@ -2366,7 +2421,9 @@ if C_Timer and C_Timer.NewTicker then
             HR.Render()
             RefreshHUDs()
         end
-        if not InstanceKind() then return end
+        local kind = InstanceKind()
+        if not kind then return end
+        if pins[kind] ~= true then Hushed(kind) end   -- (the overlays don't always ask)
         local act = HR.ActiveCount()
         if act > 0 then
             if frame and frame:IsShown() then HR.Render() end
@@ -2385,7 +2442,7 @@ HR._RollStats = RollStatsFrom
 HR._ScrollOff = function() return scrollOff, maxScrollOff end
 HR._Reset = function()
     sessions, seq, scrollOff, maxScrollOff, pins, newRunPin, lastContext, lastInstanceID, lastRunT, seenLootHistory, groupClasses = {}, 0, 0, 0, {}, false, nil, nil, nil, false, {}
-    call = nil
+    call, muted, shownFor, settleAt = nil, {}, nil, 0
     if ns.db then ns.db.rollSessions = nil ns.db.rollMeta = nil end
     HR.HideTip()
 end

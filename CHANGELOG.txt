@@ -63,6 +63,9 @@ Dungeons
   before it, and farming's own records. A farm run counts in your totals
   but never in Fastest, Average, Slowest, Flawless, the chart or a boss's
   best time. A gold coin marks it in the list of runs.
+- Who Rolled What no longer opens by itself while you're farming, or in
+  a dungeon you're in alone. Open it yourself and it stays open, from run
+  to run, until you close it. Rolls are still recorded.
 - A run where nothing was rolled for, such as a solo run, lists what you
   looted from its bosses, on the run's page and in its tooltip. It said
   "nothing on this run" whatever you took. Runs from before this say it

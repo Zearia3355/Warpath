@@ -25,8 +25,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_sync_exchange import lua_str  # noqa: E402
-from test_allies import net, pair  # noqa: E402
+from test_allies import net as clients, pair  # noqa: E402
 from test_mugs import group, drive, click, shown, ANN, ROW, CID  # noqa: E402
+
+
+def net(*who, **kw):
+    """In a group: Who Rolled What doesn't open by itself in a dungeon alone (test_rolls_quiet.py)."""
+    g, ws = clients(*who, **kw)
+    for w in ws: w.run("IsInGroup = function() return true end")
+    return g, ws
 
 
 class WireSpeedAndExemptions(unittest.TestCase):
