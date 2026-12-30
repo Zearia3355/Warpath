@@ -594,9 +594,10 @@ function I.Log(dg, t)
             local log = { drops = r.drops, pulls = Pulls(r), best = best, died = {}, raid = d.raid }
             who = Raid(rec, dg, d.name, t, log) or who
             for _, l in ipairs(log.pulls) do l.name = DL and DL.CanonicalBoss and DL.CanonicalBoss(dg, d.name, l.name) or l.name end
-            log.fastest = Clear(r) and not d.raid and before > 0
+            -- (a farm's run is no record, and none of them counts for one: Farm.lua)
+            log.fastest = not r.farm and Clear(r) and not d.raid and before > 0
             for _, x in ipairs(log.fastest and runs or {}) do
-                if x.t < t and Clear(x) and x.len <= r.len then log.fastest = false end
+                if x.t < t and not x.farm and Clear(x) and x.len <= r.len then log.fastest = false end
             end
             local Life = ns.Life
             for i = 1, Life and Life.Runs and Life.Runs() or 0 do
@@ -605,11 +606,11 @@ function I.Log(dg, t)
             end
             return who, log
         end
-        for _, l in ipairs(Pulls(r)) do
+        for _, l in ipairs(not r.farm and Pulls(r) or {}) do
             local name = DL and DL.CanonicalBoss and DL.CanonicalBoss(dg, d.name, l.name) or l.name
             if l.kill and (l.dur or 0) > 0 then best[name] = min(best[name] or 1e9, l.dur) end
         end
-        if Clear(r) then before = before + 1 end
+        if Clear(r) and not r.farm then before = before + 1 end
     end
 end
 

@@ -98,6 +98,7 @@ MAP = [
      ["test_dungeon_list.py", "test_dungeon_hero.py", "test_dungeon_lore.py", "test_dgshare.py", "test_dungeon_loot.py", "test_deeds.py", "test_hud_revamp.py"]),
     (r"^(Deeds|OldJournal)\.lua$", "Boot CampaignsPage LedgerTravels", "campaigns ledger dungeons",
      ["test_deeds.py", "test_dungeon_list.py", "test_replay_deeds.py", "test_dgshare.py", "test_favorites.py"]),
+    (r"^Farm\.lua$", "Boot HudBoxes", "dungeons", ["test_farm.py", "test_deeds.py", "test_hud_revamp.py"]),
     (r"^DgShare\.lua$", "Boot", "dungeons", ["test_deeds.py", "test_dgshare.py", "test_*sync*.py"]),
     (r"^(Atlas|AtlasMap|ChronLedgerTravels)\.lua$", "LedgerTravels AtlasMapMode BookSafe " + MAPS, "ledger", []),
     (r"^Art/map/", "MapSeals WarpathPage", "warpath", []),   # 3.10 the map marks' seals

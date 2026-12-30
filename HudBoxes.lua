@@ -358,7 +358,9 @@ function B.AttachResizeGrip(f, opts)
         if ue == 0 then ue = 1 end
         local cx0, cy0 = 0, 0
         if GetCursorPosition then cx0, cy0 = GetCursorPosition() end
-        local w0, h0 = f:GetWidth() or 210, f:GetHeight() or 100
+        -- (farming's lines are under the box's own height: HudInstance, FarmLines)
+        local more = f.farmH or 0
+        local w0, h0 = f:GetWidth() or 210, (f:GetHeight() or 100) - more
         local r = opts.resize
         if r and r.held and r.held() then return end
         if r then
@@ -385,7 +387,7 @@ function B.AttachResizeGrip(f, opts)
                 end
                 drag.w, drag.h = nw, nh
                 f:SetWidth(nw)
-                if drag.hasH then f:SetHeight(nh) end
+                if drag.hasH then f:SetHeight(nh + more) end
                 if r.onResize then r.onResize(nw, drag.hasH and nh or nil) end
                 GameTooltip:SetOwner(grip, "ANCHOR_RIGHT")
                 if drag.hasH then

@@ -226,6 +226,12 @@ function Pen:Money(copper, x, y, px, al)
     end
 end
 
+-- One of those gold coins alone: a farm's run (Farm.lua).
+function Pen:Coin(x, y, r)
+    self:Disc({ 60, 34, 10 }, 1, x, y, r, 3)
+    self:Disc(COIN[1][2], 1, x, y, r - 1, 4)
+end
+
 ---------------------------------------------------------------- charts, as the battlegrounds' are engraved (ChronBattleAB.lua)
 
 -- An engraved box: a hatched column in its outline; cross: hatched both ways.

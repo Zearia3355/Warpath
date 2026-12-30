@@ -167,7 +167,10 @@ function P.All(db)
 end
 
 -- a dungeon's best run: the whole of it first, then more bosses, fewer deaths, less time
+-- (a farm's run only when there is no other: Farm.lua)
 local function Better(a, b)
+    local fa, fb = a.deed and a.deed.farm and 1 or 0, b.deed and b.deed.farm and 1 or 0
+    if fa ~= fb then return fa < fb end
     if (a.clear and 1 or 0) ~= (b.clear and 1 or 0) then return a.clear end
     if a.bosses ~= b.bosses then return a.bosses > b.bosses end
     if (a.deaths or 0) ~= (b.deaths or 0) then return (a.deaths or 0) < (b.deaths or 0) end

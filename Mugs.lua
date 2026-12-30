@@ -2863,11 +2863,12 @@ function M.MyRun(id, d, e)
     local clr = store.n.clr
     if clr[id] == nil then   -- first sight: the clears Deeds still has, before this one
         local n = 0
-        for i = 1, #(d.log or {}) - 1 do if type(d.log[i]) == "table" and d.log[i].clear then n = n + 1 end end
+        for i = 1, #(d.log or {}) - 1 do if type(d.log[i]) == "table" and d.log[i].clear and not d.log[i].farm then n = n + 1 end end
         clr[id] = n
     end
     -- (the same rule as Fastest: a full clear, against its own kind)
-    local kind = ns.DungeonLore and ns.DungeonLore.Full(id, d.name, e.bosses)
+    -- (a farm's run is neither a time to beat nor one that beats it)
+    local kind = not e.farm and ns.DungeonLore and ns.DungeonLore.Full(id, d.name, e.bosses)
     if kind and Num(e.len) and e.len > 0 then
         local at = id .. kind
         local prev = store.n.best[at]
@@ -2876,7 +2877,7 @@ function M.MyRun(id, d, e)
         if clr[id] >= 3 and prev and e.len <= prev / M.RECORD_BY then Did("fast", name) end
         store.n.best[at] = math.min(prev or e.len, e.len)
     end
-    if e.clear then clr[id] = clr[id] + 1 end
+    if e.clear and not e.farm then clr[id] = clr[id] + 1 end
     -- rolls, in the order they came (drops already evaluated live are skipped)
     local rt = e.t or 0
     local live = runBlues[rt] or 0

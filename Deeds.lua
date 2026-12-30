@@ -35,6 +35,9 @@
 --     hist = { "t,length,clock,bosses,deaths,gold,mobs" ... } one short line for
 --            every run (Deeds.Hist reads it), so the Run history keeps the
 --            ones the log has let go; begins with the runs still in the log
+--     farm = what farming it made (Farm.lua); a farm's log run has farm = when
+--            that farm began, and none of best, fast, full, clk, bfast and
+--            notes below has anything of it
 --     bdeaths = { [boss] = n } your deaths while that boss was being fought,
 --            also on a log run, a night, and a raid boss (deaths)
 --   rolls = { need = { n, sum, won }, greed = { n, sum, won },
@@ -290,7 +293,7 @@ local function Fulls(id, d)
         out[key] = e
     end
     for _, e in ipairs(d.log or {}) do
-        local key = e.clk and (e.len or 0) > 0 and DL and DL.Full(id, d.name, e.bosses)
+        local key = e.clk and not e.farm and (e.len or 0) > 0 and DL and DL.Full(id, d.name, e.bosses)
         if key then Count(key, e.len) had[e.t or 0] = true end
     end
     for key, f in pairs(d.fast or {}) do
@@ -339,7 +342,7 @@ ns.OnBind(function()
         for id, d in pairs(type(r) == "table" and type(r.dg) == "table" and r.dg or {}) do
             if type(d) == "table" and not d.full and not d.raid then
                 -- (what counts as full can have changed since: OPTIONAL)
-                pcall(function() for _, e in ipairs(d.log or {}) do if e.clk then Fast(d, id, e.len, e.t, e.bosses, nil, e.journal) end end end)
+                pcall(function() for _, e in ipairs(d.log or {}) do if e.clk and not e.farm then Fast(d, id, e.len, e.t, e.bosses, nil, e.journal) end end end)
                 local ok, full = pcall(Fulls, id, d)
                 if ok then d.full = full end
             end
@@ -554,9 +557,11 @@ function Deeds.Pulls(s)
     return out
 end
 
--- A run in one line for d.hist; "~" on the clock: its length is an estimate.
+-- A run in one line for d.hist; "~" on the clock: its length is an estimate;
+-- "2f" and a time: a run of the farm that began then (3.11.1; an older version
+-- reads it as a run with no clock, and an eighth figure would lose it the run).
 local function HistLine(e)
-    return ("%d,%d,%s,%d,%s,%s,%s"):format(e.t or 0, e.len or 0, e.estimated and "~" or e.clk or "", #(e.bosses or {}),
+    return ("%d,%d,%s,%d,%s,%s,%s"):format(e.t or 0, e.len or 0, e.farm and (e.clk or "") .. "f" .. e.farm or e.estimated and "~" or e.clk or "", #(e.bosses or {}),
         e.deaths or "", e.gold and math.floor(e.gold) or "", e.kills or "")
 end
 -- { t, len, clk, estimated, n (bosses), deaths, gold, kills } a run, as it was written.
@@ -566,7 +571,9 @@ function Deeds.Hist(d)
         -- (its mobs came a build later: a line may end at its gold)
         local t, len, clk, n, deaths, gold, kills = tostring(s):match("^(%d+),(%d+),([^,]*),(%d+),(%d*),(%d*),?(%d*)$")
         if t then
-            out[#out + 1] = { t = tonumber(t), len = tonumber(len), clk = tonumber(clk), estimated = clk == "~" or nil,
+            local on, farm = clk:match("^(%d*)f(%d+)$")
+            clk = on or clk
+            out[#out + 1] = { t = tonumber(t), len = tonumber(len), clk = tonumber(clk), farm = tonumber(farm or ""), estimated = clk == "~" or nil,
                 n = tonumber(n), deaths = tonumber(deaths), gold = tonumber(gold), kills = tonumber(kills) }
         end
     end
@@ -803,18 +810,34 @@ local function Parts(id, d)
     local parts, upper = { { feats = {} }, { feats = {} } }, {}
     for _, e in ipairs(d.log or {}) do
         AddPart(parts, upper, ns.DungeonLore.RunHalf(id, e.bosses), e.t, { runs = 1, secs = e.len, kills = e.kills, deaths = e.deaths,
-            gold = e.gold, goods = e.goods, wipes = e.wipes, cn = e.clk and (e.len or 0) > 0 and 1, csecs = e.clk and e.len }, e.feats)
+            gold = e.gold, goods = e.goods, wipes = e.wipes, cn = e.clk and not e.farm and (e.len or 0) > 0 and 1, csecs = e.clk and not e.farm and e.len }, e.feats)
     end
     return parts, upper
 end
 
--- Write a finished run into a record. Returns true once it's all in.
+-- The log keeps the last RUNS_KEEP runs, and as many of a farm's: an hour of
+-- farming would push out every run you'd want to look back at.
+local function TrimLog(d, id)
+    local n = { [true] = 0, [false] = 0 }
+    for _, e in ipairs(d.log) do local k = e.farm ~= nil n[k] = n[k] + 1 end
+    for k, have in pairs(n) do
+        for _ = RUNS_KEEP + 1, have do
+            for i, e in ipairs(d.log) do if (e.farm ~= nil) == k then LetGo(id, table.remove(d.log, i)) break end end
+        end
+    end
+end
+
+-- Write a finished run into a record. Returns true once it's all in. A farm's
+-- run (r.farm, Farm.lua) counts in the totals, the feats and the company, and
+-- in none of the dungeon's records: those of its farms are in d.farm.
 local function WriteRun(r, R)
     local inside = math.max(0, r.stop - r.t - (r.outSecs or 0))
     local len = Clocked(r)
     local bosses = #(r.bosses or {})
     if r.kind ~= "run" and r.kind ~= "peek" then r.kind0 = r.kind end   -- "party" or "raid"
-    r.kind = bosses == 0 and (not r.go or inside < PEEK) and "peek" or "run"
+    local farm = r.farm and ns.Farm and not IsRaid(r.id, r.kind0) and r.farm or nil
+    -- (a farm's run may be short and need no boss: a fight will do)
+    r.kind = bosses == 0 and (not r.go or inside < PEEK and not farm) and "peek" or "run"
     local coin, items = r.gold or 0, r.goods or 0
     local gold = coin + items
     if not R then return end
@@ -846,11 +869,13 @@ local function WriteRun(r, R)
     d.bdeaths = AddTo(d.bdeaths, r.bdeaths)
     for _, b in ipairs(r.bosses or {}) do
         d.bosses[b.name] = (d.bosses[b.name] or 0) + 1
-        if b.dur and b.dur > 0 and (not d.bfast[b.name] or b.dur < d.bfast[b.name]) then d.bfast[b.name] = b.dur end
+        if farm then
+            if b.dur and b.dur > 0 then ns.Farm.BossTime(d, farm, b.name, b.dur) end
+        elseif b.dur and b.dur > 0 and (not d.bfast[b.name] or b.dur < d.bfast[b.name]) then d.bfast[b.name] = b.dur end
     end
     if r.kind == "run" then
         d.runs, d.secs = (d.runs or 0) + 1, (d.secs or 0) + inside
-        if len > 0 then
+        if len > 0 and not farm then
             d.clk = d.clk or { n = 0, secs = 0 }
             d.clk.n, d.clk.secs = (d.clk.n or 0) + 1, (d.clk.secs or 0) + len
         end
@@ -873,18 +898,21 @@ local function WriteRun(r, R)
             d.feats[k] = e
         end
         local half = not d.raid and ns.DungeonLore and ns.DungeonLore.HALVES[r.id]
+        if farm then
+            ns.Farm.File(d, farm, { t = r.t, secs = inside, len = len, gold = gold, up = half and ns.DungeonLore.RunHalf(r.id, names) == 2 })
+        end
         if half then
             local rl = r.rolls or {}
             d.parts, d.upper = Parts(r.id, d)
             AddPart(d.parts, d.upper, ns.DungeonLore.RunHalf(r.id, names), r.t, { runs = 1, secs = inside, kills = rk, deaths = rd, gold = gold,
-                goods = items, wipes = r.wipes, cn = len > 0 and 1, csecs = len, rn = rl.n, rw = rl.won, rs = rl.sum }, feats)
+                goods = items, wipes = r.wipes, cn = len > 0 and not farm and 1, csecs = not farm and len or 0, rn = rl.n, rw = rl.won, rs = rl.sum }, feats)
         end
         if not d.raid and not d.hist then
             d.hist = {}
             for i, e in ipairs(d.log) do d.hist[i] = HistLine(e) end
         end
-        if not d.raid then AddFull(d, r.id, len, names) end
-        d.log[#d.log + 1] = { t = r.t, len = len, clk = CLOCK, door = r.stop - r.t, clear = r.clear, wing = r.wing,
+        if not d.raid and not farm then AddFull(d, r.id, len, names) end
+        d.log[#d.log + 1] = { t = r.t, len = len, clk = CLOCK, door = r.stop - r.t, clear = r.clear, wing = r.wing, farm = farm,
             bosses = names, kills = rk, deaths = rd,
             wipes = r.wipes or not r.journal and 0 or nil, journal = r.journal, gold = gold > 0 and gold or nil, coin = coin > 0 and coin or nil,
             goods = items > 0 and items or nil, party = r.party or {}, drops = r.drops, calls = not d.raid and r.calls or nil, pulls = pulls,
@@ -894,9 +922,9 @@ local function WriteRun(r, R)
             while #d.hist > HIST_KEEP do table.remove(d.hist, 1) end
         end
         table.sort(d.log, function(a, b) return (a.t or 0) < (b.t or 0) end)
-        while #d.log > RUNS_KEEP do LetGo(r.id, table.remove(d.log, 1)) end
+        TrimLog(d, r.id)
         if r.clear then d.cleared = true end
-        if not d.raid then Fast(d, r.id, len, r.t, names, nil, r.journal) end
+        if not d.raid and not farm then Fast(d, r.id, len, r.t, names, nil, r.journal) end
         -- companions: the party at the last boss (a run can close half an hour
         -- after you left, in another group by then)
         if bosses > 0 then
@@ -908,7 +936,7 @@ local function WriteRun(r, R)
         end
         -- runs of note: fastest (with a boss), longest, hardest (most falls)
         local note = { t = r.t, dg = r.id, len = len, deaths = rd }
-        local N = R.notes
+        local N = farm and {} or R.notes
         if r.clear and not d.raid and len > 0 and (not N.fast or N.fast.old or len < N.fast.len) then N.fast = note end
         if not N.long or len > N.long.len then N.long = note end
         if rd > 0 and (not N.hard or rd > (N.hard.deaths or 0)) then N.hard = note end
@@ -945,7 +973,7 @@ local function FileRun(r)
     if deed then
         local bosses = #(r.bosses or {})
         deed.stop, deed.kind, deed.kills, deed.deaths = r.stop, r.kind, r.kills or 0, r.deaths or 0
-        deed.bosses = bosses
+        deed.bosses, deed.farm = bosses, r.farm
         deed.last = bosses > 0 and r.bosses[bosses].name or nil
     end
     return true
@@ -997,6 +1025,7 @@ function Deeds.View(R)
             if X and #X.log > 0 then X.log[#X.log].open = true end
         end
     end
+    if ns.Farm then ns.Farm.Fold(V, R) end
     for id, X in pairs(V.raids or {}) do
         local was = V.dg[id] or {}
         local d = { raid = true, name = X.name, runs = X.nights, secs = X.secs, kills = X.kills, deaths = X.deaths, wipes = X.wipes,
@@ -1054,6 +1083,7 @@ function Deeds.Halves(id, d)
     end
     local fulls = Fulls(id, d)
     for i, h in ipairs(H) do
+        h.farm = ns.Farm and ns.Farm.Half(d.farm, i, function(b) return DL.HalfOf(id, b) end)
         h.full.all = fulls["w" .. i]
         local f = d.fast and d.fast["w" .. i]
         if f then h.fast.all, h.best, h.bestOld = f, f.len, f.old end
@@ -1277,9 +1307,9 @@ local function JournalTimes()
             local d = R.dg[id]
             if type(d) == "table" and not d.raid and not IsRaid(id) then
                 -- Warpath's own times stand: its log's, and a fastest the log let go
-                local own, had = {}, {}
+                local own, had = {}, {}   -- (a farm's run too, so that the journal's isn't taken for another; without its time)
                 for _, e in ipairs(d.log or {}) do
-                    if e.clk and not e.journal and (e.len or 0) > 0 then own[#own + 1] = { t = e.t, stop = e.t + math.max(e.door or 0, e.len), len = e.len, bosses = e.bosses } had[e.t] = true end
+                    if e.clk and not e.journal and (e.len or 0) > 0 then own[#own + 1] = { t = e.t, stop = e.t + math.max(e.door or 0, e.len), len = e.len, bosses = not e.farm and e.bosses or nil } had[e.t] = true end
                 end
                 local fast = d.fast or {}
                 d.fast, d.full = {}, {}
@@ -1365,6 +1395,7 @@ local function OpenRun(inst)
     if run and run.id == inst.id and not Over(run) then
         -- back in (a release after a wipe, a hearth to repair): the same run,
         -- and the time outside stays on its clock
+        local out = run.out
         if run.out then
             local met = false
             for name in pairs(run.with or {}) do if not (ns.IsMe and ns.IsMe(name)) then met = true end end
@@ -1380,6 +1411,7 @@ local function OpenRun(inst)
         end
         if not run.kind and inst.kind then run.kind = inst.kind end
         if not IsDeadOrGhost() then run.deadOut = nil end
+        if ns.Farm and out then ns.Farm.Entered(run, true) end
         ResetBagSnap()
         return
     end
@@ -1388,6 +1420,10 @@ local function OpenRun(inst)
         bosses = {}, kills = 0, deaths = 0 }
     Deed({ k = "run", t = run.t, z = outside, dg = inst.id, name = inst.name, diff = inst.diff })
     SetRun(run)
+    if ns.Farm then
+        ns.Farm.Door(run.id, run.t)
+        ns.Farm.Entered(run)
+    end
     ResetBagSnap()
     if ns.HudInstance and ns.HudInstance.Refresh then pcall(ns.HudInstance.Refresh) end
     if (inst.kind == "party" or inst.kind == "raid") and ns.HudRolls and ns.HudRolls.OnNewRun then
@@ -1403,6 +1439,10 @@ local function Leave()
         if #party > 0 then run.party = party end
     end
     run.out = run.away and (run.seen or run.t) or time()
+    if ns.Farm and not run.away then
+        ns.Farm.Left(run.id)
+        ns.Farm.Touch()
+    end
     if not IsDeadOrGhost() then run.deadOut = nil end   -- died, but walked out alive
     if not run.deadOut then
         run.left, run.back, run.again = nil, nil, nil
@@ -1456,6 +1496,10 @@ local function Cut(was, t, go)
         end
     end
     new.roster = r.roster
+    if ns.Farm then
+        ns.Farm.Cut(was, new, r.farm)
+        ns.Farm.Door(new.id, t, true)
+    end
     run = was
     CloseRun()
     SetRun(new)
@@ -1527,6 +1571,7 @@ local function Fought(t)
         if run.back then run.again = run.again or t end
         if run.door then run.door.go = run.door.go or t end
     end
+    if ns.Farm then ns.Farm.Touch() end
 end
 
 ---------------------------------------------------------------- gear
@@ -1867,7 +1912,10 @@ local function Worth(link, n, r, tries)
         return
     end
     price = (not Secret(price)) and tonumber(price) or 0
-    if price > 0 then r.goods = (r.goods or 0) + price * n end
+    if price > 0 then
+        r.goods = (r.goods or 0) + price * n
+        if ns.Farm then ns.Farm.Loot(price * n, r ~= world and r or nil) end
+    end
     local id = type(link) == "number" and link or (type(ilink) == "string" and tonumber(ilink:match("item:(%d+)")))
     local boP = (not Secret(bindType)) and bindType == 1
     local mkt = not boP and MarketPrice(type(ilink) == "string" and ilink or (type(link) == "string" and link), id) or nil
@@ -2007,6 +2055,7 @@ end
 local function RecordCoin(delta, target)
     if not delta or delta <= 0 or not target then return end
     Add("gold", delta, target == run and run.z or nil)
+    if ns.Farm then ns.Farm.Loot(delta, target == run and run or nil) end
     if target == run then
         run.gold = (run.gold or 0) + delta
     elseif target == world then
@@ -2077,6 +2126,7 @@ local HANDLERS = {
     PLAYER_ENTERING_WORLD = function(login, reload)
         if login or reload then
             if run then SetRun(run) else local R = Rec() if R then R.open = nil end end
+            if ns.Farm then ns.Farm.Login() end
             OldRaids()
             FileHeld()
             -- (Life counts what was filed so far; the journal's old runs aren't
@@ -2170,6 +2220,12 @@ local HANDLERS = {
             pr.cleared = true
             if not pr.best or dur < pr.best then pr.best = dur isBest = true end
             run.pulls[name] = pr
+            -- (farming, it's against the other farms' kills)
+            if run.farm and isBest then
+                local R = Rec()
+                local F = R and R.dg[run.id] and R.dg[run.id].farm
+                isBest = F and F.bfast[name] and dur < F.bfast[name] or false
+            end
         end
         if not run.out then run.go = run.go or pulled or time() end
         -- an end boss: the run is a clear, and over once you leave (a wing's
@@ -2203,14 +2259,19 @@ local HANDLERS = {
         if run and not IsDeadOrGhost() then run.down = nil end
     end,
     GROUP_ROSTER_UPDATE = function() OtherGroup() With() end,
-    GROUP_LEFT = function() if run then run.regroup = true end end,
-    PLAYER_REGEN_ENABLED = function() if run and run.go then Fought() end end,
+    GROUP_LEFT = function()
+        if run then run.regroup = true end
+        if ns.Farm then ns.Farm.Gone() end
+    end,
+    PLAYER_REGEN_ENABLED = function() if run and run.go then Fought() elseif ns.Farm then ns.Farm.Touch() end end,
     CHAT_MSG_LOOT = function(text) OnLoot(text) end,
     CHAT_MSG_SYSTEM = function(text)
         -- "Scholomance has been reset.": a run you're out of is over
         text = Str(text)
         RESET = RESET or LinePattern(INSTANCE_RESET_SUCCESS)
-        if run and run.out and text and RESET and text:match(RESET) then CloseRun() end
+        if not (text and RESET and text:match(RESET)) then return end
+        if run and run.out then CloseRun() end
+        if ns.Farm then ns.Farm.Gone() end
     end,
     PLAYER_DEAD = function()
         if run and not run.out then
@@ -2304,6 +2365,7 @@ C_Timer.NewTicker(10, function()
     pcall(With)
     pcall(CheckWipe)
     if run and Over(run) then CloseRun() end
+    if ns.Farm then pcall(ns.Farm.Now) end   -- (one left alone ends itself)
     pcall(CheckGear)
 end)
 
@@ -2369,7 +2431,11 @@ function Deeds.ActiveRunKind()
     return nil
 end
 
+-- The open run itself (Farm.lua).
+function Deeds.Current() return run end
+
 -- Read-only snapshot of the active dungeon or raid run (for HudInstance.lua).
+-- A farm's run is held against the other farms' and nothing else.
 function Deeds.Live()
     if not run then return nil end
     local R = Rec()
@@ -2382,6 +2448,13 @@ function Deeds.Live()
     local kind, full, cleared = aim, aim and d and not d.raid and Fulls(run.id, d)[aim], nil
     if kind and run.go and #(run.bosses or {}) > 0 and DL.Full(run.id, run.name, run.bosses) == kind then cleared = Clocked(run) end
     aim = aim and d and d.fast and d.fast[aim]
+    local F
+    if run.farm and ns.Farm then
+        local farms = d and d.farm or {}
+        F = ns.Farm.Records(farms.farms)
+        F.bfast = farms.bfast or {}
+        kind, full, cleared, aim = nil, nil, nil, nil
+    end
     local coin, goods = run.gold or 0, run.goods or 0
     local market = (run.market and run.market > goods) and run.market or nil
     return {
@@ -2402,7 +2475,8 @@ function Deeds.Live()
         fullN = full and full.n or 0,
         cleared = cleared,
         kinds = d and d.fast and next(d.fast) ~= nil or false,
-        bfast = d and d.bfast or {},
+        farm = F,   -- { hour, rich, avg, n ... } its farms' records (Farm.Records), on a farm's run
+        bfast = F and F.bfast or d and d.bfast or {},
         careerBosses = d and d.bosses or {},
         careerWipes = d and d.bwipes or {},
         mates = R and R.mates or {},

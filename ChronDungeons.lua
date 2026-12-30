@@ -275,6 +275,16 @@ local function Gather()
                 o.by[#o.by + 1] = { part = part, runs = d.runs or 0, secs = secs, bosses = slain, kills = d.kills or 0, deaths = d.deaths or 0,
                     guess = d.guess, gold = d.gold or none, wipes = d.wipes or none, best = not raid and d.best or nil, old = d.bestOld,
                     fn = 0, fsecs = 0, cn = d.clk and d.clk.n, csecs = d.clk and d.clk.secs, rolls = d.rolls and d.rolls.n or none, won = d.rolls and d.rolls.won or none }
+                -- your farms here (Farm.lua): their own page, and out of every average
+                if mychars[key] and d.farm and not raid then
+                    local e, fr = o.by[#o.by], ns.Farm.Records(d.farm.farms)
+                    e.farmN, e.farmSecs = fr.runs, fr.secs
+                    out.farmN, out.farmSecs = (out.farmN or 0) + fr.runs, (out.farmSecs or 0) + fr.secs
+                    -- (yours alone: a circle's page has no Farming tab)
+                    o.farm = (mine or who == "all") and (o.farm or { farms = {}, bfast = {} }) or nil
+                    for _, f in ipairs(o.farm and d.farm.farms or {}) do o.farm.farms[#o.farm.farms + 1] = f end
+                    for b, s in pairs(o.farm and d.farm.bfast or {}) do if not o.farm.bfast[b] or s < o.farm.bfast[b] then o.farm.bfast[b] = s end end
+                end
                 -- the average beside Fastest: the same runs, full clears (a shared record has none)
                 if not raid and ns.Deeds.Fulls then
                     local e = o.by[#o.by]
@@ -429,7 +439,10 @@ local function Gather()
         if o.entered and not o.raid then entered = entered + 1 end
         if o.runs > 0 and not o.raid and (not top or o.runs > top.runs) then top = o end
     end
-    for _, o in ipairs(rows) do table.sort(o.log, function(a, b) return a.t > b.t end) end
+    for _, o in ipairs(rows) do
+        table.sort(o.log, function(a, b) return a.t > b.t end)
+        if o.farm then table.sort(o.farm.farms, function(a, b) return a.t > b.t end) end
+    end
     out.rows, out.entered, out.halls, out.top = rows, entered, halls, top
     local mates = {}
     for _, m in pairs(out.mates) do if m.n >= G.minRuns then mates[#mates + 1] = m end end
@@ -506,10 +519,10 @@ end
 local function Runs(o)
     local out = {}
     for _, run in ipairs(o.log) do
-        out[#out + 1] = { o = o, run = run, t = run.t, len = run.len or 0, n = #Seen(o, run), deaths = run.deaths, gold = run.gold }
+        out[#out + 1] = { o = o, run = run, t = run.t, len = run.len or 0, n = #Seen(o, run), deaths = run.deaths, gold = run.gold, farm = run.farm }
     end
     for _, h in ipairs(o.old or {}) do
-        out[#out + 1] = { o = o, t = h.t, len = h.len, n = h.n, deaths = h.deaths, gold = h.gold, line = h }
+        out[#out + 1] = { o = o, t = h.t, len = h.len, n = h.n, deaths = h.deaths, gold = h.gold, line = h, farm = h.farm }
     end
     table.sort(out, function(a, b) return a.t > b.t end)
     return out
@@ -888,7 +901,7 @@ function DG.Shares(rec, raid)
                 s = { part = e.part, rolls = e.part.rolls, won = e.part.won }
                 by[e.part], list[#list + 1] = s, s
             end
-            for _, k in ipairs({ "runs", "secs", "bosses", "kills", "deaths", "gold", "wipes" }) do if e[k] then s[k] = (s[k] or 0) + e[k] end end
+            for _, k in ipairs({ "runs", "secs", "bosses", "kills", "deaths", "gold", "wipes", "farmN", "farmSecs" }) do if e[k] then s[k] = (s[k] or 0) + e[k] end end
         end
     end
     return list
@@ -900,7 +913,9 @@ end
 local WHO = {   -- the figure to sort by and how it reads; sum: it adds up, so a share is shown; up: least first
     runs = { sum = true, main = true }, bosses = { sum = true }, deaths = { sum = true }, kills = { sum = true },
     wipes = { sum = true, lacks = "Wipes" }, gold = { sum = true, fmt = Gold, lacks = "Gold" }, secs = { sum = true, fmt = function(v) return Dur(v) end },
-    avg = { fmt = function(v) return Dur(v) end, of = function(e) if (e.cn or 0) > 0 then return e.csecs / e.cn end return (e.runs or 0) > 0 and e.secs > 0 and e.secs / e.runs or nil end },
+    avg = { fmt = function(v) return Dur(v) end, of = function(e) if (e.cn or 0) > 0 then return e.csecs / e.cn end
+        local n, secs = (e.runs or 0) - (e.farmN or 0), e.secs - (e.farmSecs or 0)
+        return n > 0 and secs > 0 and secs / n or nil end },
     full = { lacks = "Averages", fmt = function(v, e) return Dur(v) .. (e and " over " .. e.fn or "") end, of = function(e) return (e.fn or 0) > 1 and e.fsecs / e.fn or nil end },
     best = { up = true, fmt = function(v) return Dur(v) end },
     rolls = { of = function(e) return (e.rolls or 0) > 0 and e.won / e.rolls or nil end,
@@ -1150,8 +1165,9 @@ local function Record(pen, rec)
     local rate = n > 0 and (rec.need.won + rec.greed.won) / n
     local by = DG.Shares(rec, false)
     local function W(label, key) return DG.WhoTip(label, by, key) end
+    local own, inside = rec.runs - (rec.farmN or 0), rec.secs - (rec.farmSecs or 0)      -- farming's runs aren't in the average
     Panel(pen, { { "Runs", rec.runs, INK, tip = W("Runs", "runs") }, { "Time inside", rec.secs > 0 and Dur(rec.secs), TIME, tip = W("Time inside", "secs") },
-        { "Average run", rec.runs > 0 and Dur(rec.secs / rec.runs), TIME, tip = W("Average run", "avg") }, { "Gold looted", rec.gold, "money", tip = W("Gold looted", "gold") },
+        { "Average run", own > 0 and Dur(inside / own), TIME, tip = W("Average run", "avg") }, { "Gold looted", rec.gold, "money", tip = W("Gold looted", "gold") },
         { "Bosses slain", rec.bosses, BG.GOOD, tip = W("Bosses slain", "bosses") }, { "Mobs slain", rec.kills, BG.GOOD, tip = W("Mobs slain", "kills") },
         { state.who == "me" and "Your deaths" or "Deaths", rec.deaths, Bad(rec.deaths), tip = W("Deaths", "deaths") },
         { "Rolls won", rate and math.floor(rate * 100 + 0.5) .. "%", rate and (rate >= 0.2 and BG.GOOD or RUBRIC) or INK, tip = W("Rolls won", "rolls") } })

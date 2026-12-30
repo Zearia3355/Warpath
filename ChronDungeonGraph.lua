@@ -196,7 +196,8 @@ local function Spans(pen, n, skip, total, x1)
 end
 
 function DG.Graph(pen, o)
-    local list = U.Runs(o)          -- newest first
+    local list = {}                 -- newest first; farming's runs have their own page
+    for _, e in ipairs(U.Runs(o)) do if not e.farm then list[#list + 1] = e end end
     for _, e in ipairs(list) do
         e.len, e.mark = U.Time(o, e.run or e.line)
         e.kills = e.run and e.run.kills or e.line and e.line.kills
@@ -204,7 +205,7 @@ function DG.Graph(pen, o)
     local total = #list
     if total < 2 then
         pen:Sub("Run by run", GR.x0, GR.head, GR.x1)
-        U.Nothing(pen, 299, 520, total == 0 and o.entered and U.Untold(o, "runs of it") or total == 0 and "Every run is charted here." or "The chart starts with your second run.")
+        U.Nothing(pen, 299, 520, total == 0 and #o.log > 0 and "Farming's runs aren't charted here." or total == 0 and o.entered and U.Untold(o, "runs of it") or total == 0 and "Every run is charted here." or "The chart starts with your second run.")
         return
     end
     local n, skip = Window(o, total)

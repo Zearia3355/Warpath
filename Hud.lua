@@ -77,6 +77,7 @@ local function CreateHUD()
             local extra = ns.HudInstance and ns.HudInstance.RollMenuSub and {
                 { text = "Who Rolled What panel", sub = ns.HudInstance.RollMenuSub("world") },
             } or {}
+            if ns.Farm then table.insert(extra, 1, ns.Farm.MenuItem()) end
             if ns.Screen then
                 local function Kind(text, kind)
                     return { text = text, checked = function() return ns.Screen.PveTable() == (kind == "pve") end,
@@ -201,6 +202,7 @@ local function CreateHUD()
             if ns.Boxes and ns.Boxes.Unhover then ns.Boxes.Unhover(S.hud) end
         end)
     end
+    S.hud.WireRow = WireRow
     -- the campaign rows answer the mouse: what a campaign is; click opens Chronicle
     local cr = CreateFrame("Frame", nil, S.hud)
     cr:SetPoint("TOPLEFT", 8, -28)
@@ -1664,6 +1666,7 @@ function UpdateHUD()
     local did = pve and ns.db.campaign and ns.db.campaign.pve or {}
     local actRolls = ns.HudRolls and ns.HudRolls.ActiveCount and ns.HudRolls.ActiveCount() or 0
     if collapsed then
+        for _, k in ipairs({ "farm1", "farm1R", "farm2", "farm2R", "farmBtn" }) do if S.hud[k] then S.hud[k]:Hide() end end
         for _, t in ipairs(S.hud.stand) do t:Hide() end
         local nFoe = #SeenNearby()
         if S.hud.compact then
@@ -1760,6 +1763,21 @@ function UpdateHUD()
         else
             S.hud.rollText:SetText("Rolls 0")
         end
+    end
+    -- farming: its two lines under the rolls, and the loot of the road alone
+    -- would only confuse (Farm.lua counts it)
+    local more = ns.HudInstance and ns.HudInstance.FarmLines and ns.HudInstance.FarmLines(S.hud, -(expH - 24) - 17, 17, S.hud.WireRow) or 0
+    if more > 0 then
+        S.hud:SetHeight(expH + more)
+        S.hud.lootText:Hide()
+        S.hud.lootRow:Hide()
+        S.hud.rollText:ClearAllPoints()
+        S.hud.rollText:SetPoint("TOPLEFT", 12, -(expH - 24))
+        S.hud.rollRow:ClearAllPoints()
+        S.hud.rollRow:SetPoint("TOPLEFT", 8, -(expH - 30))
+    end
+    if S.hud.rollText and S.hud.rollText.SetJustifyH then
+        S.hud.rollText:SetJustifyH(more > 0 and "LEFT" or "RIGHT")
     end
     GrudgeButtonRefresh()
     if ns.Gesture and ns.Gesture.CounterRefresh then ns.Gesture.CounterRefresh() end

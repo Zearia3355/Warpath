@@ -363,3 +363,10 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-30 | /rolls are saved with their run or raid night (`calls`, a new key), beside the drops and apart from every count; one whose winner isn't known is on its boss's line, not under Got away | Claude's call; Joe had passed the question to the roll stats work and hasn't answered on this |
 | 2026-12-30 | A rare in a dungeon gets a silver star on its nameplate, and the dungeon overlay turns silver with the star and its name | Joe ("C+D", "Add the star from B into D though") |
 | 2026-12-30 | The rare's star is the game's own raid star drawn grey, since new art may need more than a /reload; no sound; it works alongside the Forever Dungeon Journal; not in raids or the open world | Claude's call |
+| 2026-12-30 | Farming is a mode you turn on, and its runs keep their records apart from normal ones | Joe |
+| 2026-12-30 | Farming ends by itself 30 min after the last fight, loot or door; standing inside doesn't keep it on. Another dungeon ends it as of its last activity; raids and battlegrounds neither count nor end it | Claude's call |
+| 2026-12-30 | Stopped within a minute with no run done, it never was a farm. Stopped later in a run, that run stays a farm run; started again in the same run, it counts from then, never twice | Claude's call |
+| 2026-12-30 | A farm run needs a fight, not a boss, and a dungeon keeps its last 10 normal and last 10 farm runs in full, so a night's farming doesn't push the others out | Claude's call |
+| 2026-12-30 | Best gold an hour only from farms of 10 minutes or more; the Record's "Average run" leaves farm runs out; a film shows a farm run only where there is no other | Claude's call |
+| 2026-12-30 | Farming's records stand in a strip on the Farming page; the mark for a farm run is the gold coin; Rolls moves left on the war table while farming hides Loot | Claude's call |
+| 2026-12-30 | Zul'Farrak lists Ruuzlu: not needed for a full clear, but part of Clean sweep, as Gahz'rilla is; sweeps already earned stay | Claude's call |

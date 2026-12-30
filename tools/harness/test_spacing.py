@@ -542,6 +542,16 @@ def _views(wow, preview):
                 for topic in ("runs", "bosses", "loot", "with"):
                     wow.run(f"ns.ChronDungeons.Open({dg}) ns.ChronDungeons.Topic('{topic}') ns.Chron.Render()")
                     yield f"dungeon {dg} {topic}"
+                # 3.11.1: a farm just begun, then farms with runs of their own, the widest figures
+                farmed = wow.eval(f"(function() local d = ns.Deeds.Rec().dg[{dg}] return d and d.log and d.log[2] and true or false end)()")
+                if farmed:
+                    wow.run(FARMING % dg)
+                    for step in ("H_farm.begin()", "H_farm.full()"):
+                        wow.run(f"{step} ns.ChronDungeons.Open({dg}) ns.ChronDungeons.Topic('farm') ns.Chron.Render()")
+                        yield f"dungeon {dg} farm {step}"
+                    wow.run("ns.ChronDungeons.Topic('runs') ns.Chron.Render()")
+                    yield f"dungeon {dg} farm runs"
+                    wow.run("H_farm.undo()")
                 # each figure of the chart, as a line and as bars, with its trend, and a run there is only a line for
                 wow.run("ns.ChronDungeons.Topic('runs')")
                 for metric in ("time", "gold", "mobs", "pace"):
@@ -642,6 +652,21 @@ DG_SAMPLE = r"""local me = ns.myFull or ns.myName
                               wclass = "PRIEST", wroll = 88, wkind = "need", roll = 40, kind = "need" } } },
                 { t = 100, len = 2200, party = { { name = "Iheal More", class = "PRIEST", guild = "Dryads" } }, drops = {} } } } },
       mates = { ["Iheal More"] = { n = 2, class = "PRIEST", guild = "Dryads" } } }"""
+
+
+# Farming (Farm.lua) on a dungeon with runs in its log: the open farm alone, or farms of every size.
+FARMING = r"""local d, now = ns.Deeds.Rec().dg[%d], time()
+    local was = {}
+    H_farm = {
+        begin = function() d.farm = { farms = { { t = now - 5000, stop = now - 4900, gold = 0, runs = 0, secs = 0, n = 0, clk = 0 } }, bfast = {} } end,
+        full = function()
+            local F = {}
+            for i = 1, 9 do F[i] = { t = now - (10 - i) * 86400, stop = now - (10 - i) * 86400 + 35940, gold = 9999900 - i * 7, runs = 28, secs = 30000,
+                n = 28, clk = 28 * 3540, rich = 1889900, richT = now - 86400, up = 0 } end
+            d.farm = { farms = F, bfast = { ["Darkmaster Gandling"] = 754 } }
+            for i, e in ipairs(d.log) do was[i] = { e.farm } e.farm = F[9].t end
+        end,
+        undo = function() d.farm = nil for i, e in ipairs(d.log) do e.farm = (was[i] or {})[1] end end }"""
 
 
 HERE = Path(__file__).resolve().parent
@@ -759,7 +784,7 @@ end, "l")"""
 # raise one: draw the new line instead. 2026-12-20 (spacing keeper): first count.
 BLIND = {
     "ChronAllies.lua": 1, "ChronBattle.lua": 10, "ChronBattleAB.lua": 13, "ChronCampaigns.lua": 9,
-    "ChronDungeonPage.lua": 3, "ChronDungeons.lua": 2, "ChronGrudges.lua": 2, "ChronLedger.lua": 2,
+    "ChronDungeonPage.lua": 2, "ChronDungeons.lua": 2, "ChronGrudges.lua": 2, "ChronLedger.lua": 2,
     "ChronLedgerClasses.lua": 7, "ChronLedgerContents.lua": 1, "ChronLedgerHours.lua": 3, "ChronLedgerLands.lua": 8,
     "ChronLedgerTally.lua": 2, "ChronLedgerTravels.lua": 10, "ChronLedgerWilds.lua": 18, "ChronShared.lua": 16,
     "ChronWarpath.lua": 9,

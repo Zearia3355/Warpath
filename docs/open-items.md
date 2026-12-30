@@ -9,6 +9,9 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 ### Who killed you, for certain
 - 3.11.1-test7 names the killer from the game's death recap, with the guess as the backup. To check in game: the next death to a player names the right one, and the death still shows up about half a second after falling. The probe addon (`WarpathRecapProbe`, branch `death-recap-probe`) can go from Joe's AddOns folder once he's happy.
 
+### Farming a dungeon (3.11.1-test22)
+- Tested in simulation only. To check in game: start inside a run and outside one; the two lines on the dungeon overlay and the war table fit; "Runs this hour" matches the game's own limit of 5, above all when the leader resets; selling adds no gold; after a farm the dungeon's Fastest and Average are what they were.
+
 ### Rares in a dungeon (3.11.1-test21)
 - Tested in simulation only. To check in game, with enemy nameplates on: the star sits right on the nameplate, the overlay's silver and the name read at a glance, and both show when the client hides names.
 

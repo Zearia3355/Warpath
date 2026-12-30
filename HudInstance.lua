@@ -247,7 +247,10 @@ local function DungeonTimerTip(self)
     end
     -- the best and the average are of the same runs: full clears of the kind
     -- this one is. No average of fewer than two: it would only be the best again.
-    if live.best and live.best > 0 then
+    if live.farm then      -- a farm's run: only its farms' own figures (Farm.lua)
+        if live.farm.avg then GameTooltip:AddDoubleLine("Average farm run", Clock(live.farm.avg), 0.82, 0.78, 0.70, 0.82, 0.78, 0.70) end
+        GameTooltip:AddLine("A farm run: not counted for your best or average here.", 0.63, 0.63, 0.63, true)
+    elseif live.best and live.best > 0 then
         GameTooltip:AddDoubleLine("Personal best", Clock(live.best), 0.82, 0.78, 0.70, 1, 0.82, 0)
         if live.cleared then
             local r, g, b = 0.63, 0.63, 0.63
@@ -316,6 +319,7 @@ local function DungeonBossTip(self)
     end
 
     local shown = {}
+    local PB = live.farm and "farm best" or "PB"      -- (what live.bfast is, on a farm's run)
     local function AddBossRow(bname, isExtra)
         shown[#shown + 1] = bname
         local k = FindKill(bname)
@@ -328,9 +332,9 @@ local function DungeonBossTip(self)
                 local dstr = Clock(k.dur)
                 if best and best > 0 then
                     if k.dur < best then
-                        dstr = dstr .. " |cff40ff40(-" .. Clock(best - k.dur) .. " PB!)|r"
+                        dstr = dstr .. " |cff40ff40(-" .. Clock(best - k.dur) .. " " .. PB .. "!)|r"
                     elseif k.dur == best then
-                        dstr = dstr .. " |cffffd100(PB)|r"
+                        dstr = dstr .. " |cffffd100(" .. PB .. ")|r"
                     else
                         dstr = dstr .. " |cffa1a1a1(+" .. Clock(k.dur - best) .. ")|r"
                     end
@@ -472,6 +476,7 @@ end
 
 local function DungeonExtraMenu()
     return {
+        ns.Farm.MenuItem(),
         { text = "Who Rolled What panel", sub = RollMenuSub("party") },
         { text = "Point out rares", checked = function() return ns.HudRares and ns.HudRares.On() end,
             func = function() if ns.HudRares then ns.HudRares.Set(not ns.HudRares.On()) end end },
@@ -1110,7 +1115,8 @@ function HI.OnBossKill(name, dur, isBest)
         elseif pnum then extra = " (" .. pnum .. ")"
         elseif isBest then extra = " (new best!)" end
     elseif isBest then
-        extra = " (new best!)"
+        local live = ns.Deeds and ns.Deeds.Live and ns.Deeds.Live()
+        extra = live and live.farm and " (new farm best!)" or " (new best!)"
     end
     p.text:SetText(("%s down · %s%s"):format(name, dstr, extra))
     local anchor = isRaid and (raidHUD and raidHUD:IsShown() and raidHUD) or (dgHUD and dgHUD:IsShown() and dgHUD)
@@ -1210,6 +1216,78 @@ local function Edge(f, color)
     f:SetBackdropBorderColor(unpack(color))
 end
 
+-- Farming's two lines, on the dungeon overlay and the war table: how long and
+-- how much gold an hour; the copies entered this hour, and when there is room
+-- for one more. In a narrow box that last part is in the tooltip only.
+-- Returns the height they take: none while you aren't farming.
+local function FarmTip(self)
+    local F = ns.Farm.Live()
+    if not F then return end
+    local function Two(l, r, gold) GameTooltip:AddDoubleLine(l, r, 0.82, 0.78, 0.70, 1, gold and 0.82 or 1, gold and 0 or 1) end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Farming" .. (F.name and " " .. F.name or ""), 1, 0.82, 0)
+    Two("Gold looted", Coins(F.gold, true), true)
+    Two("An hour", Coins(F.hour, true), true)
+    GameTooltip:AddLine("Coin, and items at vendor price. The time between runs counts.", 0.63, 0.63, 0.63, true)
+    if F.id then
+        local R = ns.Deeds.Rec()
+        local d = R and R.dg[F.id]
+        local best = ns.Farm.Records(d and d.farm and d.farm.farms)
+        if best.hour then Two("Best farm", Coins(best.hour, true) .. " an hour") end
+        GameTooltip:AddLine(" ")
+        Two("Runs this hour", F.n .. " of " .. ns.Farm.LIMIT)
+        if F.free then Two("1 more in", math.max(1, math.ceil(F.free / 60)) .. "m") end
+        GameTooltip:AddLine("The game lets you into 5 new copies of a dungeon an hour.", 0.63, 0.63, 0.63, true)
+    end
+    GameTooltip:AddLine("Right-click the overlay, or /warpath farm, to stop.", 0.63, 0.63, 0.63, true)
+    GameTooltip:Show()
+end
+local FARM = { "farm1", "farm1R", "farm2", "farm2R" }
+function HI.FarmLines(f, y, step, Wire)
+    local F = ns.Farm and ns.Farm.Live()
+    if not F then
+        for _, k in ipairs(FARM) do if f[k] then f[k]:Hide() end end
+        if f.farmBtn then f.farmBtn:Hide() end
+        f.farmH = nil
+        return 0
+    end
+    for _, k in ipairs(FARM) do
+        if not f[k] then
+            f[k] = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+            f[k]:SetWordWrap(false)
+            f[k]:SetJustifyH(k:find("R") and "RIGHT" or "LEFT")
+        end
+        f[k]:ClearAllPoints()
+        f[k]:SetPoint(k:find("R") and "TOPRIGHT" or "TOPLEFT", k:find("R") and -14 or 12, k:find("2") and y - step or y)
+        f[k]:Show()
+    end
+    if not f.farmBtn then
+        f.farmBtn = CreateFrame("Frame", nil, f)
+        if Wire then
+            Wire(f.farmBtn)
+            f.farmBtn:HookScript("OnEnter", FarmTip)
+            f.farmBtn:HookScript("OnLeave", GameTooltip_Hide)
+        else WireHover(f, f.farmBtn, FarmTip) end
+    end
+    f.farmBtn:ClearAllPoints()
+    f.farmBtn:SetPoint("TOPLEFT", 10, y + 2)
+    f.farmBtn:SetPoint("TOPRIGHT", -10, y + 2)
+    f.farmBtn:SetHeight(2 * step)
+    f.farmBtn:Show()
+    local room = (f:GetWidth() or 0) - 26 - 6
+    local function Fits(a, b) return (a:GetStringWidth() or 0) + (b:GetStringWidth() or 0) <= room end
+    f.farm1:SetText("Farming " .. Clock(F.secs))
+    local gold = "|cffffd100" .. ns.Farm.Gold(F.hour) .. "|r"
+    f.farm1R:SetText(gold .. " an hour")
+    if not Fits(f.farm1, f.farm1R) then f.farm1R:SetText(gold .. "/h") end
+    f.farm2:SetText(F.id and ("Runs this hour %d of %d"):format(F.n, ns.Farm.LIMIT) or "|cffa1a1a1No dungeon entered yet|r")
+    f.farm2R:SetTextColor(unpack(GREY))
+    f.farm2R:SetText(F.free and ("1 more in %dm"):format(math.max(1, math.ceil(F.free / 60))) or "")
+    if not Fits(f.farm2, f.farm2R) then f.farm2R:Hide() end
+    f.farmH = 2 * step
+    return f.farmH
+end
+
 local function UpdateDungeon()
     local f = CreateDungeonHUD()
     local live = ns.Deeds and ns.Deeds.Live and ns.Deeds.Live() or { name = (GetInstanceInfo and select(2, pcall(GetInstanceInfo))) or "Dungeon", bosses = {}, wipes = 0, deaths = 0, kills = 0, gold = 0 }
@@ -1291,6 +1369,8 @@ local function UpdateDungeon()
         for _, w in ipairs({ f.row1, f.rule, f.row2, f.row3, f.row3RText, f.row1Btn, f.row2Btn, f.row3Left, f.row3Right, f.bossBtn }) do
             if w then w:Hide() end
         end
+        for _, k in ipairs(FARM) do if f[k] then f[k]:Hide() end end
+        if f.farmBtn then f.farmBtn:Hide() end
         SetCollapsedMetrics(f, shortClock, total and ("%d/%d"):format(nBoss, total) or bossStr, actRolls)
     else
         HideCollapsedMetrics(f)
@@ -1407,6 +1487,7 @@ local function UpdateDungeon()
             f.row3Right:Hide()
         end
 
+        targetH = targetH + HI.FarmLines(f, hasBody and y or ruleY - 7, bodyStep)
         f:SetHeight(targetH)
     end
     FitHeaderTitle(f, collapsed)
@@ -1637,7 +1718,10 @@ end
 if C_Timer and C_Timer.NewTicker then
     C_Timer.NewTicker(1, function()
         local k = InstanceKind()
-        if k == "party" or k == "raid" then pcall(HI.Refresh) end
+        if k == "party" or k == "raid" then pcall(HI.Refresh)
+        elseif ns.S.hud and ns.S.hud.farmH and ns.S.hud:IsShown() and not (ns.Boxes and ns.Boxes.Collapsed("world")) and ns.Farm.Live() then
+            ns.S.hud.farm1:SetText("Farming " .. Clock(ns.Farm.Live().secs))
+        end
     end)
 end
 

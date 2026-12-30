@@ -30,8 +30,9 @@ DG.PAGE = G
 
 -- the right page's views; a raid has the same four under its own names
 local DungeonFigs
-local TOPICS = { "runs", "bosses", "loot", "with" }
+local TOPICS = { "runs", "bosses", "loot", "with", "farm" }
 local LABELS = { "Runs", "Bosses", "Loot", "Party" }
+local FARMED = { "Runs", "Bosses", "Loot", "Party", "Farming" }      -- a dungeon you have farmed
 local topic = "runs"
 function DG.Topic(key) topic = key or "runs" end
 function DG.TopicNow() return topic end
@@ -355,6 +356,7 @@ function DG.RunTip(e, hint, fig)
     local deaths, wipes = e.deaths or run and run.deaths, run and run.wipes
     if (wipes or 0) > 0 then T.Fig("Wipes", wipes, T.DEATH) end
     if (deaths or 0) > 0 then T.Fig("Deaths", deaths, T.DEATH) end
+    if e.farm then T.Note("A farm run: it counts in the totals, not in Fastest or the averages.", true) end
     if not run then
         T.Note("An older run: its figures are kept, not its party or loot.", true)
         if hint then T.Hint(hint) end
@@ -383,7 +385,7 @@ function DG.RunTip(e, hint, fig)
         or run.early and "Saved by an early test: only its totals were kept."
         or run.journal and "From the Forever Dungeon Journal: timed from the first kill, without its wipes or loot."
         or not run.clk and "An older run, timed from the door: waiting and the walk out count."
-        or short and #short > 0 and e.n > 0 and not o.raid and "Not a full clear, so not timed for Fastest." or nil
+        or not e.farm and short and #short > 0 and e.n > 0 and not o.raid and "Not a full clear, so not timed for Fastest." or nil
     if why then T.Note(why, true) end
     local won = {}
     for _, d in ipairs(run.drops or {}) do if d.me then won[#won + 1] = d end end
@@ -437,7 +439,7 @@ DG.WholeName = WholeName
 -- Everything about one dungeon from its merged runs.
 local function Look(rec, o)
     local info = DL.Adopt(o.id, o.name)
-    local v = { info = info, bosses = {}, drops = {}, mates = {}, slain = 0, main = 0, flawless = 0, last = {} }
+    local v = { info = info, bosses = {}, drops = {}, mates = {}, slain = 0, main = 0, flawless = 0, last = {}, log = {} }   -- log: its runs but the farms'
     -- bosses: the dungeon's own in order, its side fights (Forever's extra
     -- rares: listed, not counted in "N of M"), then any it doesn't know.
     -- Fold shortened ENCOUNTER_END names (e.g. "Kirtonos" -> "Kirtonos the Herald").
@@ -467,7 +469,8 @@ local function Look(rec, o)
     end
     -- runs, drops, companions
     for _, run in ipairs(o.log) do
-        if run.deaths == 0 and #(run.bosses or {}) > 0 then v.flawless = v.flawless + 1 end
+        if not run.farm then v.log[#v.log + 1] = run end
+        if not run.farm and run.deaths == 0 and #(run.bosses or {}) > 0 then v.flawless = v.flawless + 1 end
         for _, b in ipairs(U.Seen(o, run)) do v.last[b] = math.max(v.last[b] or 0, run.t) end
         for _, d in ipairs(DG.Loot(run)) do v.drops[#v.drops + 1] = { d = d, t = run.t } if d.early then v.early = true end end
         for _, m in ipairs(run.party or {}) do
@@ -655,6 +658,7 @@ local function RunsView(pen, o)
         U.Num(p, e.n, 836, 16, c)
         if e.deaths then U.Num(p, e.deaths, 894, 16, on and c or U.Bad(e.deaths)) end
         if e.gold then U.Num(p, U.Gold(e.gold), 954, 16, c) end
+        if e.farm then p:Coin(795, 11.5, 4.5) end
         if not on then p:Go(972, 16) end
     end, R.top, R.top + 6 * 23)
     -- the open run
@@ -664,7 +668,7 @@ local function RunsView(pen, o)
         pen:Text("gari", 14, FADED, "An older run: its figures are kept, not its party or loot.", 612, y + 23)
         return
     end
-    local note = run.open and "not over yet" or (not o.bestOld and o.best and Full(o, run) and U.Time(o, run) == o.best and "fastest full clear") or nil
+    local note = run.open and "not over yet" or open.farm and "a farm run" or (not o.bestOld and o.best and Full(o, run) and U.Time(o, run) == o.best and "fastest full clear") or nil
     local nw = note and pen:Text("gari", 14, RUBRIC, note, 978, y + 23, "r") or 0
     if run.party and #run.party > 0 then
         local w = pen:Text("gari", 14, FADED, "with", 612, y + 23)
@@ -904,7 +908,7 @@ end
 
 function DG.PageTabs(pen, id, labels)
     local chosen = 1
-    for i, k in ipairs(TOPICS) do if k == topic then chosen = i end end
+    for i, k in ipairs(TOPICS) do if k == topic and labels[i] then chosen = i end end
     pen:Tabs(id, labels, chosen, G.right, DG.Frames().foot, function(i)
         topic = TOPICS[i]           -- an open run or night stays open under the other tabs
         Book.Sound("view")
@@ -940,7 +944,7 @@ end
 function DungeonFigs(o, v, rs, slow)
     local T = Book.Tip
     local function Of(len)
-        for _, run in ipairs(o.log) do if (U.Time(o, run)) == len then return run end end
+        for _, run in ipairs(v.log) do if (U.Time(o, run)) == len then return run end end
     end
     local function One(run)
         if not run then return end
@@ -960,8 +964,9 @@ function DungeonFigs(o, v, rs, slow)
                 T.Fig("Last", T.Day(list[1].t))
             end
             local full = 0
-            for _, run in ipairs(o.log) do if Full(o, run) then full = full + 1 end end
-            if #o.log > 0 then T.Bar("Full clears", full / #o.log, full .. " of " .. #o.log) end
+            for _, run in ipairs(v.log) do if Full(o, run) then full = full + 1 end end
+            if #v.log > 0 then T.Bar("Full clears", full / #v.log, full .. " of " .. #v.log) end
+            if o.farm then T.Fig("Farming", U.Plural(ns.Farm.Records(o.farm.farms).runs, "run")) end
             return true
         end,
         best = function()
@@ -993,7 +998,7 @@ function DungeonFigs(o, v, rs, slow)
             T.Title("Flawless")
             T.Note("A boss down and no death of yours.")
             T.Rule()
-            T.Bar("Of the runs kept", v.flawless / math.max(1, #o.log), v.flawless .. " of " .. #o.log)
+            T.Bar("Of the runs kept", v.flawless / math.max(1, #v.log), v.flawless .. " of " .. #v.log)
             return true
         end,
         wipes = function()
@@ -1014,6 +1019,115 @@ function DungeonFigs(o, v, rs, slow)
     }
 end
 
+---------------------------------------------------------------- farming (Farm.lua)
+
+local function At(t) return (date("%I:%M %p", t):gsub("^0", "")) end
+local function Rate(e) return ns.Farm.Hourly(e.gold, e.stop - e.t) end
+
+-- One farm, or the one going on.
+local function FarmTip(e)
+    local T = Book.Tip
+    T.Title("Gold farming")
+    T.What(T.When(e.t))
+    if e.on then T.Note("Still going") end
+    T.Rule()
+    T.Fig("Gold an hour", U.Gold(Rate(e)), T.HEAD)
+    T.Fig("Gold", U.Gold(e.gold))
+    T.Fig("From start to stop", U.Dur(e.stop - e.t))
+    if e.secs > 0 then T.Fig("Inside the dungeon", U.Dur(e.secs)) end
+    if e.runs > 0 then T.Fig("Runs", e.runs) end
+    if e.n > 0 then T.Fig("Average run", U.Dur(e.clk / e.n)) end
+    if e.rich then T.Fig("Most gold in a run", U.Gold(e.rich)) end
+    return true
+end
+-- Farming's own records, and the quickest kill of each boss while farming.
+local function RecordsTip(o, r)
+    local T, by = Book.Tip, {}
+    T.Title("Farming records")
+    T.Note("Kept apart from this dungeon's own times.")
+    T.Rule()
+    if r.hour then T.Fig("Best gold an hour", U.Gold(r.hour) .. ", " .. U.Day(r.hourT), T.HEAD)
+    else T.Note("A farm of ten minutes or more is measured for the best gold an hour.", true) end
+    if r.rich then T.Fig("Most gold in a run", U.Gold(r.rich) .. ", " .. U.Day(r.richT)) end
+    if r.avg then T.Fig("Average run", U.Clock(r.avg) .. " over " .. r.n) end
+    for b, s in pairs(o.farm.bfast) do by[#by + 1] = { b = b, s = s } end
+    table.sort(by, function(a, b) if a.s ~= b.s then return a.s < b.s end return a.b < b.b end)
+    if #by > 0 then
+        T.Rule()
+        T.Head("Quickest kills")
+        T.List(by, 5, function(e) T.Fig(e.b, U.Clock(e.s)) end)
+    end
+    return true
+end
+
+-- Farming: the farm going on or the last one, its runs, the ones before it,
+-- and what farming has made its own records.
+function DG.FarmView(pen, o)
+    local R, H, farms = G.right, 22, o.farm.farms      -- newest first
+    local now = farms[1]
+    pen:Title("Gold Farming", now.on and "on since " .. At(now.t) or "last on " .. U.Day(now.t), RCX)
+    pen:Sub(now.on and "This farm" or "The last farm", 608, 186, 978)
+    pen:Row(600, 196, 986, 270, function() return FarmTip(now) end)
+    pen:Text("garb", 44, INK, ns.Farm.Gold(Rate(now)), 686, 234, "m")
+    pen:Cap("Gold an hour", 686, 262, "m")
+    for i, e in ipairs({ { "Runs", now.runs }, { "Time", U.Dur(now.stop - now.t) }, { "Gold", U.Gold(now.gold) } }) do
+        local x = ({ 786, 856, 934 })[i]
+        pen:Cap(e[1], x, 217, "m")
+        pen:Text("garb", 17, INK, e[2], x, 237, "m")
+    end
+    pen:Text("gari", 14, FADED, "resets and selling included", 866, 262, "m")
+
+    -- its runs
+    local runs, mx = {}, 1
+    for _, e in ipairs(U.Runs(o)) do
+        if e.farm == now.t then runs[#runs + 1] = e mx = math.max(mx, e.len) end
+    end
+    local rows = math.max(1, math.min(#farms > 1 and 5 or 9, #runs))
+    pen:Sub("Runs in this farm", 608, 292, 978)
+    U.Heads(pen, 314, 598, 988, { { "Run", 608, "l" }, { "Started", 712 }, { "Bosses", 782 }, { "Time", 888 }, { "Gold", 974 } })
+    if #runs == 0 then pen:Text("gari", 14, FADED, "No run of it is over yet.", 608, 339) end
+    DG.Rows(pen, "farmruns", o.id .. DG.state.who .. now.t, #runs, H, function(p, i, x1)
+        local e = runs[i]
+        if i % 2 == 1 then p:Band(R.x0, 0, x1, H) end
+        p:Row(R.x0, 0, x1, H, function() return DG.RunTip(e, "Click to open the run") end, function() DG.Topic("runs") DG.Night(e.t) end)
+        p:Text("friz", 13, INK, tostring(#runs + 1 - i), 608, 16)
+        U.Num(p, At(e.t), 712, 16)
+        U.Num(p, e.n, 782, 16)
+        p:Gauge(800, 846, 7, 9, e.len / mx)
+        U.Num(p, U.Dur(e.len), 888, 16)
+        U.Num(p, U.Gold(e.gold), 968, 16)
+    end, 323, 323 + rows * H)
+
+    -- the farms before it
+    local y, r = 323 + rows * H + 27, ns.Farm.Records(farms)
+    if #farms > 1 then
+        pen:Sub("Earlier farms", 608, y, 978)
+        U.Heads(pen, y + 22, 598, 988, { { "Date", 608, "l" }, { "Runs", 700 }, { "Time", 776 }, { "Gold", 856 }, { "Gold an hour", 974 } })
+        local best = 1
+        for _, f in ipairs(farms) do best = math.max(best, Rate(f)) end
+        DG.Rows(pen, "farms", o.id .. DG.state.who .. "farms", #farms - 1, H, function(p, i, x1)
+            local f = farms[i + 1]
+            if i % 2 == 1 then p:Band(R.x0, 0, x1, H) end
+            p:Row(R.x0, 0, x1, H, function() return FarmTip(f) end)
+            p:Text("friz", 13, INK, U.Day(f.t), 608, 16)
+            U.Num(p, f.runs, 700, 16)
+            U.Num(p, U.Dur(f.stop - f.t), 776, 16)
+            U.Num(p, U.Gold(f.gold), 856, 16)
+            p:Gauge(876, 932, 7, 9, Rate(f) / best)
+            U.Num(p, ns.Farm.Gold(Rate(f)), 968, 16)
+        end, y + 31, 557)
+    end
+
+    -- farming's own records
+    pen:Sub("Farming records", 608, 584, 978)
+    pen:Row(600, 590, 986, 623, function() return RecordsTip(o, r) end)
+    for i, e in ipairs({ { "Best an hour", r.hour and ns.Farm.Gold(r.hour) }, { "Best run", r.rich and U.Gold(r.rich) }, { "Average run", r.avg and U.Dur(r.avg) } }) do
+        local x = ({ 672, 793, 914 })[i]
+        pen:Cap(e[1], x, 601, "m")
+        pen:Text("garb", 16, e[2] and INK or FADED, e[2] or "\226\128\147", x, 618, "m")
+    end
+end
+
 function DG.DungeonPage(lp, rp, rec, o)
     local v = Look(rec, o)
     local info = v.info
@@ -1021,7 +1135,7 @@ function DG.DungeonPage(lp, rp, rec, o)
     local function Tip() return DG.DungeonTip(o) end
     if o.entered then
         local rs = RollStats(v.drops)
-        local timed, mark = Timed(o.log)
+        local timed, mark = Timed(v.log)
         local slow, avg
         for _, run in ipairs(timed) do if Full(o, run) and (not slow or run.len > slow) then slow = run.len end end
         if (o.fn or 0) > 1 then avg = U.Dur(o.fsecs / o.fn) end   -- the same runs as Fastest, or none
@@ -1032,7 +1146,7 @@ function DG.DungeonPage(lp, rp, rec, o)
         local function W(label, key) return #(o.by or {}) > 1 and DG.WhoTip(label, o.by, key) or figs[key] end
         DG.Hero(lp, o, { { "Runs", o.runs, tip = W("Runs", "runs") }, { "Fastest", o.best and ((o.bestOld and "~" or "") .. U.Dur(o.best)), tip = W("Fastest", "best") },
             { "Average", avg, tip = W("Average", "full") }, { "Slowest", slow and (mark .. U.Dur(slow)), tip = figs.slow },
-            { "Flawless", #o.log > 0 and v.flawless, tip = figs.flawless }, { "Wipes", counted and U.Guess(o) .. o.wipes, tip = counted and W("Wipes", "wipes") }, { "Deaths", U.Guess(o) .. (o.deaths or 0), tip = W("Deaths", "deaths") },
+            { "Flawless", #v.log > 0 and v.flawless, tip = figs.flawless }, { "Wipes", counted and U.Guess(o) .. o.wipes, tip = counted and W("Wipes", "wipes") }, { "Deaths", U.Guess(o) .. (o.deaths or 0), tip = W("Deaths", "deaths") },
             { "Rolls won", rs.n > 0 and Pct(rs.won, rs.n) or o.rolls.n > 0 and Pct(o.rolls.won, o.rolls.n), tip = figs.rolls } }, Tip)
     else
         DG.Hero(lp, o, nil, Tip)
@@ -1048,9 +1162,12 @@ function DG.DungeonPage(lp, rp, rec, o)
         U.Nothing(rp, RCX, 400, U.NotYet("run", o.name or "this dungeon"))
         return
     end
-    if topic == "bosses" then BossView(rp, o, v)
-    elseif topic == "loot" then DG.LootView(rp, o, v.drops, v.early)
-    elseif topic == "with" then
+    local farmed = o.farm and #o.farm.farms > 0
+    local shown = (topic ~= "farm" or farmed) and topic or "runs"      -- another dungeon's farms were open
+    if shown == "farm" then DG.FarmView(rp, o)
+    elseif shown == "bosses" then BossView(rp, o, v)
+    elseif shown == "loot" then DG.LootView(rp, o, v.drops, v.early)
+    elseif shown == "with" then
         rp:Title("The Party", v.company > 0 and (U.Plural(v.company, "companion") .. (o.older and "" or " in " .. U.Plural(#o.log, "run"))) or nil, RCX)
         if #v.mateList == 0 then U.Nothing(rp, RCX, 400, #o.log == 0 and U.Untold(o, "parties") or "Your party is written down with each run.")
         else
@@ -1058,5 +1175,5 @@ function DG.DungeonPage(lp, rp, rec, o)
                 { "Last", 970, function(m) return U.Day(m.t) end, "t", "the last run" } })
         end
     else RunsView(rp, o) end
-    DG.PageTabs(rp, "dungeon", LABELS)
+    DG.PageTabs(rp, "dungeon", farmed and FARMED or LABELS)
 end
