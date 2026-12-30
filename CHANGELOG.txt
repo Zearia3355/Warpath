@@ -33,6 +33,12 @@ Who killed you
 - Everyone else who hit you shares the death, even if you never saw them.
 
 Dungeons
+- Going back into a dungeon with a new group starts a new run. Within
+  half an hour of the last one it used to carry on the old run, with its
+  time, deaths and mobs.
+- A wipe on the way between bosses counts as a wipe. Only a lost boss
+  fight could count as one before, and not if the last of you fell a
+  few seconds after the boss gave up.
 - A companion's tooltip counts every run you did together, so "Most
   often in" and "Last together" fit the total. They only looked at your
   last ten runs of each dungeon. A dungeon's Party tab counts them too.

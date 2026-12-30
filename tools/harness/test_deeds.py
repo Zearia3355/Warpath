@@ -992,6 +992,151 @@ class Deeds(unittest.TestCase):
         self.assertEqual(self.tries(1, "Pyroguard Emberseer", 9, True), 2)
         self.assertEqual(self.w.eval("ns.Deeds.Live().wiped['Pyroguard Emberseer']"), 2)
 
+    def trash(self, dead, me, secs=20):
+        self.w.run("H_down, H_me = 0, false")
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.w.advance(secs)
+        self.w.run(f"H_down, H_me = {dead}, {'true' if me else 'false'}")
+        if me:
+            self.ev("PLAYER_DEAD")
+        self.w.advance(12)
+        return self.w.eval("ns.Deeds.Live().wipes")
+
+    def test_a_wipe_on_trash_is_a_wipe(self):
+        # Joe, 2026-12-29: the group wiped in the Upper Spire, no boss up, and the count stayed 0
+        self.enter("Blackrock Spire")
+        self.group(10)
+        self.assertEqual(self.trash(7, True), 0, "you're down, three stand")
+        self.assertEqual(self.trash(10, True), 1)
+        self.w.advance(120)
+        self.assertEqual(self.w.eval("ns.Deeds.Live().wipes"), 1, "counted once, however long you lie there")
+        self.assertEqual(self.trash(9, False), 2, "only you got away")
+        # you fall first and let go; the last ones, out of your sight by then, hold on for a while
+        self.w.run("H_down, H_me = 0, false")
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.w.run("H_down, H_me = 4, true")
+        self.ev("PLAYER_DEAD")
+        self.w.run("H_far = {} for i = 1, 9 do H_far['raid' .. i] = 'far' end H_away = H_far")
+        self.leave()
+        self.w.advance(20)
+        self.assertEqual(self.w.eval("ns.Deeds.Live().wipes"), 2, "they're still at it")
+        self.w.run("H_down = 10")
+        self.w.advance(3)
+        self.assertEqual(self.w.eval("ns.Deeds.Live().wipes"), 3)
+        self.assertIsNone(self.w.eval("next(ns.Deeds.Live().wiped or {})"), "no boss's")
+
+    def test_a_boss_wipe_is_counted_once_however_late(self):
+        self.enter("Blackrock Spire")
+        self.group(10)
+        self.w.run("H_down, H_me = 0, false")
+        self.ev("ENCOUNTER_START", 1, "Warchief Rend Blackhand", 1, 10)
+        self.w.run("H_down, H_me = 10, true")
+        self.ev("PLAYER_DEAD")                           # all down before the game says the fight is over
+        self.w.advance(8)
+        self.ev("ENCOUNTER_END", 1, "Warchief Rend Blackhand", 1, 10, 0)
+        self.w.advance(5)
+        self.assertEqual(self.w.eval("ns.Deeds.Live().wipes"), 1)
+        self.w.run("H_down, H_me = 0, false")
+        self.ev("ENCOUNTER_START", 1, "Warchief Rend Blackhand", 1, 10)
+        self.w.run("H_down, H_me = 6, true")
+        self.ev("PLAYER_DEAD")
+        self.ev("ENCOUNTER_END", 1, "Warchief Rend Blackhand", 1, 10, 0)   # it went back; four still ran
+        self.w.advance(10)
+        self.w.run("H_down = 10")
+        self.w.advance(5)
+        live = self.w.eval("ns.Deeds.Live()")
+        self.assertEqual((live.wipes, live.wiped["Warchief Rend Blackhand"]), (2, 2))
+        self.assertEqual([p.reset for p in self.db("run.pullLog").values()], [None, None])
+
+    def mates(self, *names, left=False):
+        """Your party from now on; left: you left the old group for it."""
+        self.w.run("H_mates = { %s }" % ", ".join(f'"{n}"' for n in names) + """
+            if not H_un then
+                H_un = UnitName
+                UnitName = function(u)
+                    local n = tonumber(u:match("^party(%d)$"))
+                    if n then return H_mates[n] end
+                    return H_un(u)
+                end
+                UnitExists = function(u) local n = tonumber(u:match("^party(%d)$")) return u == "player" or n ~= nil and H_mates[n] ~= nil end
+                GetNumGroupMembers = function() return #H_mates > 0 and #H_mates + 1 or 0 end
+            end""")
+        if left:
+            self.ev("GROUP_LEFT", 1, "Party-1")
+        self.ev("GROUP_ROSTER_UPDATE")
+
+    def filed(self, name=289):
+        self.gone()
+        return self.rec(f"dg[{name}]")
+
+    def test_a_new_group_is_a_new_run(self):
+        # Joe, 2026-12-29: "im in a NEW run right now with different people and it didnt reset"
+        self.w.run("H_dead = false UnitIsDeadOrGhost = function() return H_dead end")
+        self.mates("Ann", "Bob", "Cid", "Dee")
+        self.enter()
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.ev("PARTY_KILL", "secret", "secret")
+        self.boss("Rattlegore")
+        self.w.advance(600)
+        self.w.run("H_dead = true")
+        self.ev("PLAYER_DEAD")
+        self.leave()                                     # the group broke up at the graveyard
+        self.w.run("H_dead = false")
+        self.w.advance(300)
+        self.mates("Wes", "Xan", "Yve", "Zoe", left=True)
+        self.enter()
+        live = self.w.eval("ns.Deeds.Live()")
+        self.assertEqual((live.deaths, live.kills, len(list(live.bosses.values())), live.elapsed), (0, 0, 0, 0))
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.w.advance(60)
+        self.boss("Jandice Barov")
+        d = self.filed()
+        self.assertEqual((d.runs, d.deaths, d.kills), (2, 1, 1))
+        self.assertEqual([list(e.bosses.values()) for e in d.log.values()], [["Rattlegore"], ["Jandice Barov"]])
+        self.assertEqual([e.len for e in d.log.values()], [0, 60])
+
+    def test_who_is_in_the_group_decides_once_it_is_whole(self):
+        self.mates("Ann", "Bob", "Cid", "Dee")
+        self.enter()
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.boss("Rattlegore")
+        self.leave()
+        self.mates(left=True)
+        self.w.advance(120)
+        self.enter()                                     # alone at first, a fight at the door, then the new group
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.w.advance(60)
+        self.mates("Ann", "Xan", "Yve", "Zoe")
+        self.boss("Vectus")
+        d = self.filed()
+        self.assertEqual((d.runs, [list(e.bosses.values()) for e in d.log.values()]), (2, [["Rattlegore"], ["Vectus"]]))
+        self.assertEqual(d.log[2].len, 60)
+
+    def test_replacements_and_a_reformed_group_are_the_same_run(self):
+        self.mates("Ann", "Bob", "Cid", "Dee")
+        self.enter()
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.boss("Rattlegore")
+        self.leave()
+        self.w.advance(120)
+        self.mates("Ann", "Xan", "Yve", "Zoe")           # three left, you two found others
+        self.enter()
+        self.leave()
+        self.mates("Yve", "Ann", "Zoe", "Wes", left=True)    # made anew, mostly the same
+        self.enter()
+        self.boss("Vectus")
+        self.assertEqual(self.filed().runs, 1)
+
+    def test_a_reload_keeps_who_was_there(self):
+        self.mates("Ann", "Bob", "Cid", "Dee")
+        self.enter()
+        self.assertTrue(self.db("run.with")["Ann"] is not None)
+        self.assertIsNone(self.w.eval("ns.db.run.door"))
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.boss("Rattlegore")
+        self.gone()
+        self.assertIsNone(self.w.eval("ns.Deeds.Rec().dg[289].log[1].with"))
+
     def test_a_wipe_counts_who_is_there(self):
         self.enter()
         self.group(5, raid=False)

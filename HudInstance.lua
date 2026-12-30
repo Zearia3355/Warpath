@@ -924,9 +924,12 @@ local function RaidWipesTip(self)
     if next(live.wiped or {}) then
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine("Wipes by boss", 1, 0.82, 0)
+        local rest = live.wipes or 0
         for bname, n in pairs(live.wiped) do
             GameTooltip:AddDoubleLine(bname, tostring(n), 1, 1, 1, 1, 0.35, 0.25)
+            rest = rest - n
         end
+        if rest > 0 then GameTooltip:AddDoubleLine("Between bosses", tostring(rest), 0.82, 0.78, 0.70, 1, 0.35, 0.25) end
     end
     GameTooltip:Show()
 end

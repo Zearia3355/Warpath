@@ -70,6 +70,7 @@
 --   * leaving and coming back within RESUME (a release after a wipe, a hearth
 --     to repair) is the same run; the clock keeps running while you're out.
 --     An end boss down (DungeonLore.IsEnd), or the reset message, ends it.
+--     So does going back in with another group (OtherGroup).
 --   * Fastest counts only full clears (3.10.5, DungeonLore.Full: every boss
 --     but the optional ones, by wing where a dungeon is run by wing, or the
 --     Emperor's run in Blackrock Depths): d.fast = { [key] = { len, t, old,
@@ -578,6 +579,41 @@ local function Wiped(units)
     if me then return dead >= 0.8 * #units end
     return #units > 1 and dead == #units - 1
 end
+-- A wipe anywhere, not only where the game reports a boss: the group is down
+-- (Wiped, over who was there when the fight began). Counted once, until you're
+-- up again; it's the boss's if one was being fought, or had just been.
+local LATE = 30                  -- seconds after a boss went back that the last ones may fall
+local fightWith                  -- who was in sight in the last fight
+local watching                   -- looking while you're dead
+local function SawFight()
+    fightWith = {}
+    for _, u in ipairs(InFight()) do fightWith[Str(Get(UnitName, u)) or u] = true end
+end
+local function CountWipe(name)
+    run.down = name or true
+    run.wipes = (run.wipes or 0) + 1
+    if name then
+        run.wiped = run.wiped or {}
+        run.wiped[name] = (run.wiped[name] or 0) + 1
+    end
+end
+local function CheckWipe()
+    if not run or (run.out and not run.deadOut) then return end
+    local me = Get(UnitIsDeadOrGhost, "player") == true
+    local pull = run.activePull
+    local was = pull and pull.there or fightWith
+    if not was then return end
+    local units = InFight(was)
+    if #units < (me and 2 or 3) or not Wiped(units) then
+        if not me then run.down = nil end
+        return
+    end
+    if run.down then return end
+    local last = not pull and run.pullLog and run.pullLog[#run.pullLog]
+    if last and last.reset and time() - last.t <= LATE then last.reset = nil else last = nil end
+    CountWipe(pull and pull.name or last and last.name or nil)
+    return true
+end
 local function PackRoster(set)
     local out = {}
     for name, class in pairs(set) do out[#out + 1] = name .. ";" .. class end
@@ -874,6 +910,7 @@ local function CloseRun()
     -- out of the door: when you left; logged out inside: the last time seen there
     r.stop = r.out or (r.away and (r.seen or r.t)) or time()
     r.away, r.seen, r.left, r.back, r.again = nil, nil, nil, nil, nil
+    r.with, r.door, r.regroup, r.down = nil, nil, nil, nil
     if not FileRun(r) then
         db.runsHeld = db.runsHeld or {}
         db.runsHeld[#db.runsHeld + 1] = r
@@ -1274,6 +1311,15 @@ local function OpenRun(inst)
         -- back in (a release after a wipe, a hearth to repair): the same run,
         -- and the time outside stays on its clock
         if run.out then
+            local met = false
+            for name in pairs(run.with or {}) do if not (ns.IsMe and ns.IsMe(name)) then met = true end end
+            -- (not if you're still waiting to see who's here from the last time in)
+            if met and not run.door then
+                local left = run.left
+                run.left = nil
+                local was = Copy(run)
+                run.left, run.door = left, { was = was, t = time() }
+            end
             run.outSecs, run.out = (run.outSecs or 0) + math.max(0, time() - run.out), nil
             if run.left and not run.back then run.back = time() end
         end
@@ -1329,19 +1375,11 @@ local function Tail(list, t)
     return out
 end
 
--- A boss dead before you last left stands again: somebody reset the dungeon,
--- and only the one who resets it is told. Without this, runs back to back that stop
--- short of the end boss are one long run (8 of 14 in Joe's own LBRS, ZF and
--- SFK history). The run as it stood at the door is filed; what came since the
--- way back in is the new run.
-local function NewCopy(name)
-    local was, r = run and run.left, run
-    if not (was and r.back) then return end
-    local dead = false
-    for _, b in ipairs(was.bosses or {}) do if b.name == name then dead = true break end end
-    if not dead then return end
-    local t = r.back
-    local new = { t = t, id = r.id, kind = r.kind, name = r.name, diff = r.diff, z = r.z, go = r.again, fight = r.again and r.fight,
+-- One run turns out to be two: `was`, the run as it stood when the first
+-- ended, is filed, and what came since `t` is the new run (go: its first fight).
+local function Cut(was, t, go)
+    local r = run
+    local new = { t = t, id = r.id, kind = r.kind, name = r.name, diff = r.diff, z = r.z, go = go, fight = go and r.fight,
         bosses = Tail(r.bosses, t), pullLog = Tail(r.pullLog, t), kills = Minus(r.kills, was.kills) or 0,
         deaths = Minus(r.deaths, was.deaths) or 0, wipes = Minus(r.wipes, was.wipes), gold = Minus(r.gold, was.gold),
         goods = Minus(r.goods, was.goods), market = Minus(r.market, was.market), rolls = MinusRolls(r.rolls, was.rolls),
@@ -1370,10 +1408,51 @@ local function NewCopy(name)
     table.insert(db.deeds, at, { k = "run", t = t, z = new.z, dg = new.id, name = new.name, diff = new.diff })
 end
 
+-- A boss dead before you last left stands again: somebody reset the dungeon,
+-- and only the one who resets it is told. Without this, runs back to back that stop
+-- short of the end boss are one long run (8 of 14 in Joe's own LBRS, ZF and
+-- SFK history). The run as it stood at the door is filed; what came since the
+-- way back in is the new run.
+local function NewCopy(name)
+    local was, r = run and run.left, run
+    if not (was and r.back) then return end
+    local dead = false
+    for _, b in ipairs(was.bosses or {}) do if b.name == name then dead = true break end end
+    if not dead then return end
+    Cut(was, r.back, r.again)
+end
+
+-- Another group is another copy of the dungeon, whatever the clock says (Joe,
+-- 2026-12-29: his Upper Spire run went on in the next group's, wipes, time and
+-- all). run.with: everyone met in the run. Settled once you're back in: nobody
+-- of them is there, or you left that group (run.regroup) and fewer than half
+-- of this one are. One old face in a group you never left is the same run.
+-- Until there's a whole group to look at, run.door keeps how it stood.
+local function With()
+    if not run or run.out or run.door then return end
+    run.with = Roster(run.with or {})
+end
+local function OtherGroup()
+    local door = run and not run.out and run.door
+    if not door then return end
+    local now, n, kept, old = Roster({}), 0, 0, door.was.with
+    for name in pairs(now) do if not (ns.IsMe and ns.IsMe(name)) then n = n + 1 if old[name] then kept = kept + 1 end end end
+    local size = GetNumGroupMembers and Get(GetNumGroupMembers) or 0
+    if n == 0 or n < size - 1 then return end   -- alone so far, or names still to come
+    run.door = nil
+    if kept == 0 or (run.regroup and kept * 2 < n) then
+        Cut(door.was, door.t, run.fight and run.fight >= door.t and (door.go or run.fight) or nil)
+        run.roster = nil
+        RefreshInstanceHUDs()
+    end
+    run.regroup = nil
+    With()
+end
+
 local function Where()
     local inst, hidden = Instance()
     if hidden then return end
-    if inst then OpenRun(inst)
+    if inst then OpenRun(inst) OtherGroup() With()
     else
         if run and not run.out then Leave() end
         if run and Over(run) then CloseRun() end
@@ -1389,6 +1468,7 @@ local function Fought(t)
         run.go = run.go or t
         run.fight = t
         if run.back then run.again = run.again or t end
+        if run.door then run.door.go = run.door.go or t end
     end
 end
 
@@ -1810,7 +1890,7 @@ end
 local frame = CreateFrame("Frame")
 local EVENTS = {
     "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ENCOUNTER_START", "ENCOUNTER_END", "PARTY_KILL", "PLAYER_DEAD",
-    "PLAYER_ALIVE", "PLAYER_UNGHOST",
+    "PLAYER_ALIVE", "PLAYER_UNGHOST", "GROUP_ROSTER_UPDATE", "GROUP_LEFT",
     "CHAT_MSG_COMBAT_XP_GAIN", "CHAT_MSG_MONEY", "PLAYER_MONEY", "LOOT_OPENED", "LOOT_CLOSED",
     "PLAYER_LEVEL_UP", "PLAYER_EQUIPMENT_CHANGED", "LOOT_HISTORY_UPDATE_DROP", "QUEST_TURNED_IN",
     "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "CHAT_MSG_LOOT", "CHAT_MSG_SYSTEM",
@@ -1851,6 +1931,7 @@ local HANDLERS = {
     ENCOUNTER_START = function(id, name)
         if not run then return end
         Fought()
+        run.down = nil
         name = Str(name)
         if name then
             if ns.DungeonLore and ns.DungeonLore.CanonicalBoss then
@@ -1896,9 +1977,7 @@ local HANDLERS = {
             local function Judge()
                 if r ~= run or not p.reset or not Wiped(units) then return end
                 p.reset = nil
-                r.wipes = (r.wipes or 0) + 1
-                r.wiped = r.wiped or {}
-                r.wiped[name] = (r.wiped[name] or 0) + 1
+                if not r.down then CountWipe(name) end
             end
             Judge()
             -- (the last ones can fall a moment after the game calls it)
@@ -1944,7 +2023,13 @@ local HANDLERS = {
     PARTY_KILL = function()
         if run then run.kills = run.kills + 1 Fought() end
     end,
-    PLAYER_REGEN_DISABLED = function() Fought() end,
+    PLAYER_REGEN_DISABLED = function()
+        Fought()
+        SawFight()
+        if run and not IsDeadOrGhost() then run.down = nil end
+    end,
+    GROUP_ROSTER_UPDATE = function() OtherGroup() With() end,
+    GROUP_LEFT = function() if run then run.regroup = true end end,
     PLAYER_REGEN_ENABLED = function() if run and run.go then Fought() end end,
     CHAT_MSG_LOOT = function(text) OnLoot(text) end,
     CHAT_MSG_SYSTEM = function(text)
@@ -1959,6 +2044,18 @@ local HANDLERS = {
             local b = run.activePull and run.activePull.name
             if b then run.bdeaths = AddTo(run.bdeaths, { [b] = 1 }) end
             run.deadOut = true
+            for _, u in ipairs(InFight()) do
+                fightWith = fightWith or {}
+                fightWith[Str(Get(UnitName, u)) or u] = true
+            end
+            -- the others may fall after you, or after you've let go
+            if CheckWipe() then RefreshInstanceHUDs() end
+            if not watching and C_Timer and C_Timer.NewTicker then
+                watching = C_Timer.NewTicker(1, function()
+                    if CheckWipe() then RefreshInstanceHUDs() end
+                    if not run or not IsDeadOrGhost() then watching:Cancel() watching = nil end
+                end)
+            end
         end
     end,
     PLAYER_ALIVE = function()
@@ -2019,6 +2116,9 @@ C_Timer.NewTicker(10, function()
     if clock0 then db.deedClock = db.deedClock + math.min(60, now - clock0) end
     clock0 = now
     if run and not run.out then run.seen = time() end
+    pcall(OtherGroup)
+    pcall(With)
+    pcall(CheckWipe)
     if run and Over(run) then CloseRun() end
     pcall(CheckGear)
 end)
