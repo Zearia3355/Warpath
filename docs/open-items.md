@@ -20,8 +20,8 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 ### Boss loot on a solo run (3.11.1-test23)
 - Tested in simulation only; the Dungeon Journal's saved runs show this client does tell addons which corpse loot came from. To check in game: after a solo run, "You looted" on the Runs page has each boss's items with the right boss on hover, also from a corpse looted during the next pull, and nothing from trash.
 
-### Rares in a dungeon (3.11.1-test21)
-- Tested in simulation only. To check in game, with enemy nameplates on: the star sits right on the nameplate, the overlay's silver and the name read at a glance, and both show when the client hides names.
+### Rares in a dungeon (3.11.1-test21, hidden names from test26)
+- Tested in simulation only. To check in game, with enemy nameplates on: the star sits right on the nameplate, the overlay's silver and the name read at a glance. Until test26 a rare whose name the client hides got its star but no silver overlay (five times in Joe's log, 2026-12-30); see it once with one.
 
 ### Barrow Deeps with the guild (3.11.1-test19)
 - The guild's raid is about 2027-01-09. To check then: the night's Loot has every boss's drops, and Ravus and Darlissa count once. The client's name for them, "Torment of the Sayaad", comes from the Dungeon Journal addon's table and hasn't been seen; the raid records have it under encounter 3485.

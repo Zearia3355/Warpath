@@ -4,7 +4,8 @@
 --   the dungeon overlay turns silver for SHOW s, its title the rare's name.
 -- The game says which mobs are rare (UnitClassification), for what this client
 -- can see: nameplates, your target and your mouse. In a dungeon the name may be
--- hidden from addons: it can still be drawn, never compared, joined or measured.
+-- hidden from addons, and its type and GUID with it (never its level or rank):
+-- it can still be drawn, never compared, joined or measured.
 -- Right-click the dungeon overlay to turn it off (cfg.dgRares).
 local ADDON, ns = ...
 
@@ -19,8 +20,9 @@ local AGAIN = 120                        -- the same rare back within this isn't
 HR.SHOW, HR.AGAIN = SHOW, AGAIN
 
 local marks = {}      -- nameplate unit -> its star (a frame on the plate)
-local live = {}       -- nameplate unit -> key of the rare on it
-local seen = {}       -- key -> when it was last in view
+local live = {}       -- nameplate unit -> the rare on it: { key, look }
+local seen = {}       -- key or look -> when it was last in view
+local named = {}      -- look -> how many of that look were named
 local queue = {}      -- rares still to be named on the overlay
 local now             -- the one it names: { name, hidden, at }
 local driver = CreateFrame("Frame")
@@ -30,6 +32,7 @@ local function Safe(fn, ...)
     if not fn then return nil end
     local ok, v = pcall(fn, ...)
     if ok and not Secret(v) then return v end
+    return nil    -- said out loud: tostring(Safe(...)) fails on no value at all
 end
 
 local function InDungeon()
@@ -139,6 +142,7 @@ function HR.Title(f, room, pip)
         if f.rareText and f.rareOn then
             f.rareOn = nil
             f.rareText:Hide()
+            f.rareHidden:Hide()
             f.rareStar:Hide()
             f.title:SetAlpha(1)
             if pip then pip:SetAlpha(1) end
@@ -152,19 +156,25 @@ function HR.Title(f, room, pip)
         f.rareStar:SetVertexColor(unpack(SILVER))
         f.rareStar:SetSize(14, 14)
         f.rareStar:SetPoint("LEFT", f.title, "LEFT", 0, 0)
-        f.rareText = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-        f.rareText:SetPoint("LEFT", f.title, "LEFT", 18, 0)
-        f.rareText:SetJustifyH("LEFT")
-        f.rareText:SetWordWrap(false)
+        -- one for names that can be read, one for hidden ones: a font string that
+        -- has held a hidden name can't be measured again, whatever it holds later
+        for _, k in ipairs({ "rareText", "rareHidden" }) do
+            local t = f:CreateFontString(nil, "ARTWORK", k == "rareText" and "GameFontNormal" or "GameFontNormalSmall")
+            t:SetPoint("LEFT", f.title, "LEFT", 18, 0)
+            t:SetJustifyH("LEFT")
+            t:SetWordWrap(false)
+            f[k] = t
+        end
     end
-    local fs, w = f.rareText, room - 18
-    fs:SetWidth(0)
-    fs:SetFontObject(GameFontNormal)
+    local w = room - 18
+    local fs = now.hidden and f.rareHidden or f.rareText
+    f[now.hidden and "rareText" or "rareHidden"]:Hide()
     if now.hidden then
         -- can't be measured: the small size, which the longest rare's name fits
-        fs:SetFontObject(GameFontNormalSmall)
         fs:SetText(now.name)
     else
+        fs:SetWidth(0)
+        fs:SetFontObject(GameFontNormal)
         local name = now.name or "Rare nearby"
         fs:SetText(now.name and "Rare: " .. name or name)
         if (fs:GetStringWidth() or 0) > w then fs:SetText(name) end
@@ -210,26 +220,28 @@ end
 ---------------------------------------------------------------------------
 -- What's in view
 ---------------------------------------------------------------------------
--- A hidden name's key is what can be read: two rares of one level and type look
--- the same then, so one more on a nameplate of its own is one more rare.
+-- A rare's look is what can always be read, its level and rank; its key is its
+-- name, or the look when the name is hidden. Two rares can share a look, so a
+-- hidden one is news only when more of that look are in view than were named.
 local function Note(unit, plate)
     local ok, name = pcall(UnitName, unit)
     if not ok then name = nil end
     local hidden = Secret(name) and true or false
     if not hidden and (type(name) ~= "string" or name == "") then name = nil end
-    local key = not hidden and name
-        or ("?%s|%s"):format(tostring(Safe(UnitLevel, unit)), tostring(Safe(UnitCreatureType, unit)))
-    local other = false
-    if plate then
-        if hidden then
-            for u, k in pairs(live) do if u ~= unit and k == key then other = true end end
-        end
-        live[unit] = key
+    local look = ("?%s|%s"):format(tostring(Safe(UnitLevel, unit)), tostring(Safe(UnitClassification, unit)))
+    local key = not hidden and name or look
+    if plate then live[unit] = { key, look } end
+    local t, alike = GetTime(), 0
+    for _, r in pairs(live) do if r[2] == look then alike = alike + 1 end end
+    local function Fresh(k) return not seen[k] or t - seen[k] >= AGAIN end
+    if Fresh(look) then named[look] = 0 end
+    local news
+    if key == look then news = math.max(1, alike) > named[look] else news = Fresh(key) end
+    seen[key], seen[look] = t, t
+    if news then
+        named[look] = named[look] + 1
+        Announce(name, hidden)
     end
-    local t = GetTime()
-    local news = other or not seen[key] or t - seen[key] >= AGAIN
-    seen[key] = t
-    if news then Announce(name, hidden) end
 end
 
 function HR.OnPlate(unit, shown)
@@ -246,14 +258,20 @@ end
 
 function HR.Reset()
     for unit in pairs(marks) do marks[unit]:Hide() end
-    marks, live, seen, queue = {}, {}, {}, {}
+    marks, live, seen, named, queue = {}, {}, {}, {}, {}
     if now then Next() end
 end
 
 -- Twice a second while a rare is in view: the dead lose their star.
 local function Watch()
-    for unit, key in pairs(live) do
-        if IsRare(unit) then seen[key] = GetTime() else Unmark(unit) end
+    for unit, r in pairs(live) do
+        if IsRare(unit) then
+            seen[r[1]], seen[r[2]] = GetTime(), GetTime()
+        else
+            -- a dead one makes room: the next of its look is news
+            if Safe(UnitIsDead, unit) == true then named[r[2]] = math.max(0, (named[r[2]] or 0) - 1) end
+            Unmark(unit)
+        end
     end
 end
 HR._Watch = Watch

@@ -16,15 +16,15 @@ GetInstanceInfo = function() return 'Blackrock Spire', 'party', 1, 'Normal', 5, 
 ns.S.inInstance = true
 U, P = {}, {}
 -- a value the client hides: any use but drawing it is an error
-local function boom() error('touched a hidden value') end
-HIDDEN = newproxy(true)
-do local m = getmetatable(HIDDEN) for _, k in ipairs({ '__concat', '__lt', '__le', '__len', '__index', '__call', '__add' }) do m[k] = boom end end
-issecretvalue = function(v) return v == HIDDEN end
+__H.HideValues()
+HIDDEN = __H.HIDDEN
 UnitExists = function(u) return U[u] ~= nil end
 UnitName = function(u) return U[u] and U[u].name end
 UnitClassification = function(u) return U[u] and U[u].rank or 'normal' end
 UnitLevel = function(u) return U[u] and U[u].lv or 0 end
-UnitCreatureType = function(u) return U[u] and U[u].kind or 'Humanoid' end
+-- the client hides these three together (SecretWhenUnitIdentityRestricted), never the level or the rank
+UnitCreatureType = function(u) if U[u] and U[u].name == HIDDEN then return HIDDEN end return 'Humanoid' end
+UnitGUID = function(u) if U[u] and U[u].name == HIDDEN then return HIDDEN end return U[u] and U[u].guid end
 UnitIsDead = function(u) return U[u] and U[u].dead or false end
 UnitIsPlayer = function() return false end
 UnitPlayerControlled = function() return false end
@@ -44,6 +44,8 @@ function SEE(u, name, rank, lv)
 end
 function LOSE(u) __H.Fire('NAME_PLATE_UNIT_REMOVED', u) U[u], P[u] = nil, nil end
 function STAR(u) local m = PLATE[u] and PLATE[u].WarpathRareMark return m and m:IsShown() or false end
+-- the overlay is naming a rare whose name the client hides
+function UNREAD() local f = WarpathDungeonHUD.rareHidden return f and f:IsShown() and __H.Hidden(f:GetText()) or false end
 function RED() return WarpathDungeonHUD.__backdropBorder[1] end
 """
 
@@ -124,18 +126,61 @@ class Rares(unittest.TestCase):
         self.assertIsNone(self.titled())
 
     def test_hidden_names_are_drawn_never_read(self):
-        # the font string must take it as it is, and never be measured or read back
+        # Joe's game, 2026-12-30: "HudRares.lua:221: bad argument #1 to '?' (value expected)", its type hidden too.
+        # The font string must take the name as it is, and never be measured or read back.
         self.a.run("""
             WarpathDungeonHUD:Show()
             SEE('nameplate1', HIDDEN)""")
         self.assertTrue(self.ev("STAR('nameplate1')"))
-        self.assertTrue(self.ev("WarpathDungeonHUD.rareText:IsShown()"))
-        self.assertTrue(self.ev("tostring(WarpathDungeonHUD.rareText:GetText()) == tostring(HIDDEN)"))
-        self.a.run("SEE('nameplate2', HIDDEN)")          # a second one, same level and type
-        self.a.advance(6.5)
-        self.assertTrue(self.ev("WarpathDungeonHUD.rareText:IsShown()"), "the second gets its turn")
+        self.assertTrue(self.ev("UNREAD()"))
+        self.assertTrue(self.ev("WarpathDungeonHUD.rareStar:IsShown()"))
+        self.assertEqual(self.ev("WarpathDungeonHUD.title:GetAlpha()"), 0)
+        self.a.advance(3)
+        self.assertLess(self.ev("RED()"), 0.9, "silver while it's named")
+        self.a.run("SEE('nameplate2', HIDDEN)")          # a second one, same level and rank
+        self.a.advance(3.5)
+        self.assertTrue(self.ev("UNREAD()"), "the second gets its turn")
         self.a.advance(7)
-        self.assertFalse(self.ev("WarpathDungeonHUD.rareText:IsShown()"))
+        self.assertFalse(self.ev("UNREAD()"))
+        self.assertAlmostEqual(self.ev("RED()"), 1.0)
+        self.a.run("U.nameplate1.dead = true")
+        self.a.advance(1)
+        self.assertFalse(self.ev("STAR('nameplate1')"), "its star goes when it dies")
+
+    def test_a_name_read_after_a_hidden_one(self):
+        # a font string that has held a hidden name can't be measured again, so the two have one each
+        self.a.run("SEE('nameplate1', HIDDEN)")
+        self.a.advance(7)
+        self.a.run("SEE('nameplate2', 'Jed Runewatcher', nil, 58)")
+        self.assertIn("Jed Runewatcher", self.titled())
+        self.assertFalse(self.ev("UNREAD()"))
+        self.a.run("ns.HudInstance.Refresh()")
+        self.a.advance(7)
+        self.assertIsNone(self.titled())
+        self.assertEqual(self.ev("WarpathDungeonHUD.title:GetAlpha()"), 1)
+
+    def test_hidden_rares_are_named_once_each(self):
+        # nameplates come and go as the camera turns (four times in five seconds, Joe's game, 2026-12-30)
+        self.a.run("SEE('nameplate1', HIDDEN) SEE('nameplate2', HIDDEN)")
+        for _ in range(4):
+            self.a.run("LOSE('nameplate2')")
+            self.a.advance(1)
+            self.a.run("SEE('nameplate2', HIDDEN)")
+        self.a.advance(8.5)
+        self.assertFalse(self.ev("UNREAD()"), "two rares, two turns")
+        self.assertTrue(self.ev("STAR('nameplate2')"))
+        # one dies: another like it is news
+        self.a.run("U.nameplate1.dead = true")
+        self.a.advance(1)
+        self.a.run("SEE('nameplate3', HIDDEN)")
+        self.assertTrue(self.ev("UNREAD()"))
+
+    def test_a_name_that_becomes_hidden_is_not_a_second_rare(self):
+        self.a.run("SEE('nameplate1', 'Jed Runewatcher')")
+        self.a.advance(7)
+        self.a.run("LOSE('nameplate1') SEE('nameplate1', HIDDEN)")
+        self.assertTrue(self.ev("STAR('nameplate1')"))
+        self.assertFalse(self.ev("UNREAD()"))
 
     def test_hidden_rank_is_not_a_rare(self):
         self.a.run("SEE('nameplate1', HIDDEN, HIDDEN)")
@@ -164,8 +209,7 @@ class Rares(unittest.TestCase):
         self.assertIsNone(self.titled())
 
     def test_ragglesnout_by_id(self):
-        self.a.run("""UnitGUID = function(u) return U[u] and U[u].guid end
-            U.target = { name = 'Ragglesnout', rank = 'elite', lv = 40, guid = 'Creature-0-1-129-7-7354-00001A2B3C' }""")
+        self.a.run("""U.target = { name = 'Ragglesnout', rank = 'elite', lv = 40, guid = 'Creature-0-1-129-7-7354-00001A2B3C' }""")
         self.a.fire("PLAYER_TARGET_CHANGED")
         self.assertIn("Ragglesnout", self.titled())
 

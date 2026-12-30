@@ -266,10 +266,11 @@ function Widget:SetText(t)
     if self.__kind == "FontString" and t ~= nil and not hasFont(self) then
         error("FontString:SetText(): Font not set", 2)
     end
+    if H.Hidden(t) then self.__text, self.__held = "", true return end
     self.__text = t ~= nil and tostring(t) or nil -- the client takes numbers too
 end
 function Widget:SetFormattedText(fmt, ...) self.__text = string.format(fmt, ...) end
-function Widget:GetText() return self.__text end
+function Widget:GetText() if self.__held then return H.HIDDEN end return self.__text end
 -- Text metrics. Plain tests keep the old fixed guess (6 units a character,
 -- one 12-unit line), which their layouts were written against. The book
 -- renderer (book_render.py) sets H.measure and H.lines to real font
@@ -285,6 +286,7 @@ local function fontOf(w)
 end
 H.fontOf = fontOf
 function Widget:GetStringWidth()
+    if self.__held then return H.HIDDEN_NUMBER end
     if H.measure and self.__text then
         local path, size = fontOf(self)
         return H.measure(path, size, self.__text)
@@ -605,6 +607,37 @@ GetFramerate = function() return 60 end
 GetLocale = function() return "enUS" end
 GetBuildInfo = function() return "1.60.1", "00000", "Nov 1 2026", 16001 end
 issecretvalue = nil
+
+-- What the client hides ("secret" values), off until a test calls H.HideValues().
+-- A hidden value may be handed to a font string and nothing else. A font string
+-- that has held one stays that way: its text and width read as hidden from then
+-- on, whatever plain text it gets later. That is how BookTip.lua:219 failed in
+-- Joe's game on 2026-12-30, whose message this repeats.
+function H.Hidden(v) return H.HIDDEN ~= nil and (rawequal(v, H.HIDDEN) or rawequal(v, H.HIDDEN_NUMBER)) end
+function H.HideValues()
+    if H.HIDDEN then return end
+    local function New(kind)
+        local v = newproxy(true)
+        local m = getmetatable(v)
+        for _, k in ipairs({ "__concat", "__lt", "__le", "__len", "__index", "__call", "__add", "__sub", "__mul", "__div", "__unm" }) do
+            m[k] = function() error("attempt to use a secret " .. kind .. " value (execution tainted by 'Warpath')", 2) end
+        end
+        return v
+    end
+    H.HIDDEN, H.HIDDEN_NUMBER = New("string"), New("number")
+    issecretvalue = H.Hidden
+    for _, k in ipairs({ "max", "min", "floor", "ceil", "abs" }) do
+        local was = math[k]
+        math[k] = function(...)
+            for i = 1, select("#", ...) do
+                if H.Hidden((select(i, ...))) then
+                    error("attempt to perform numeric conversion on a secret number value (execution tainted by 'Warpath')", 2)
+                end
+            end
+            return was(...)
+        end
+    end
+end
 
 -- Maps --------------------------------------------------------------------------------
 C_Map = {}
