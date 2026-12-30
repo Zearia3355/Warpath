@@ -145,6 +145,7 @@ Everything shown over the game world: the War Table, the dungeon, raid and battl
 - The one number that matters is big and the rest is small and grey. Only a changing item gets a bar. No instruction text left on screen: put it in the tooltip.
 - 1 px gold dividers turn off pixel-grid snapping, so they stay crisp at any scale.
 - A live boss pull turns the raid or dungeon overlay's edge warm amber.
+- Silver (0.80, 0.88, 1.00) on an overlay means a rare: the dungeon overlay's edge and title for 6 seconds, over gold or amber, and the star on the rare's nameplate until it dies.
 
 **Behaviour**
 - One shared shell (`HudBoxes.lua`): drag, snap, a corner grip for size, Ctrl + wheel for scale (70% to 200%), lock layout, and a right-click menu. Collapse and hide show on hover only.

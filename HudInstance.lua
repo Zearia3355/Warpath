@@ -473,6 +473,8 @@ end
 local function DungeonExtraMenu()
     return {
         { text = "Who Rolled What panel", sub = RollMenuSub("party") },
+        { text = "Point out rares", checked = function() return ns.HudRares and ns.HudRares.On() end,
+            func = function() if ns.HudRares then ns.HudRares.Set(not ns.HudRares.On()) end end },
         { text = "Sections", sub = {
             { text = "Wipes / Deaths / Mobs", checked = function() return DgShow("stats") end,
                 func = function() SetDgShow("stats", not DgShow("stats")) end },
@@ -1137,6 +1139,13 @@ local function FitHeaderTitle(f, collapsed)
         rightW = 44 + bw + cw + rw + dw
     end
     local maxTitle = math.max(54, w - 12 - pipW - rightW)
+    if f == dgHUD and ns.HudRares then
+        if collapsed and ns.HudRares.Showing() then   -- the strip's figures make room too
+            for _, b in ipairs({ f.compactBossBtn, f.compactDot, f.compactClockBtn, f.compactRollBtn }) do b:Hide() end
+            maxTitle, pipW = w - 12 - 46, 0
+        end
+        if ns.HudRares.Title(f, maxTitle + pipW, pip) then return end
+    end
     f.title:SetWidth(0)
     local tw = f.title.GetStringWidth and f.title:GetStringWidth() or 0
     if tw > maxTitle then f.title:SetWidth(maxTitle) end
@@ -1193,6 +1202,12 @@ local function HideCollapsedMetrics(f)
     if f.compactDot then f.compactDot:Hide() end
     if f.compactClockBtn then f.compactClockBtn:Hide() end
     if f.compactRollBtn then f.compactRollBtn:Hide() end
+end
+
+-- The overlay's edge, silver while HudRares.lua names a rare.
+local function Edge(f, color)
+    if ns.HudRares then return ns.HudRares.Edge(f, color) end
+    f:SetBackdropBorderColor(unpack(color))
 end
 
 local function UpdateDungeon()
@@ -1252,9 +1267,9 @@ local function UpdateDungeon()
             local pt = math.max(0, time() - (ap.start or time()))
             clockStr = clockStr .. ("  |cffffc738%s · %s|r"):format(ShortBoss(ap.name), Clock(pt))
             briefStr = briefStr .. ("  |cffffc738%s|r"):format(Clock(pt))
-            f:SetBackdropBorderColor(unpack(AMBER_EDGE))
+            Edge(f, AMBER_EDGE)
         else
-            f:SetBackdropBorderColor(unpack(GOLD_EDGE))
+            Edge(f, GOLD_EDGE)
             if live.best and live.best > 0 then
                 clockStr = clockStr .. ("  |cffa1a1a1PB %s|r"):format(Clock(live.best))   -- its colour says ahead or behind
             elseif ns.DungeonLore and ns.DungeonLore.FeatProgress then
@@ -1267,7 +1282,7 @@ local function UpdateDungeon()
             end
         end
     end
-    if not live.activePull then f:SetBackdropBorderColor(unpack(GOLD_EDGE)) end
+    if not live.activePull then Edge(f, GOLD_EDGE) end
 
     f.title:ClearAllPoints()
     if collapsed then
