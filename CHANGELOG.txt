@@ -45,6 +45,12 @@ Dungeons
 - Raid visits no longer count as dungeon runs together. Raid nights
   have their own line.
 
+Replays
+- What a dungeon boss dropped is up a quarter of a second less on your
+  first run of the day there.
+- The second run of the same dungeon goes by quicker. It was slow next
+  to the ones after it.
+
 Your saved data: nothing changes.
 
 =====================================================================

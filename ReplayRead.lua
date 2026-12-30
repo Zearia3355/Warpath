@@ -24,17 +24,17 @@ Read.Words = Words
 -- you know) are skimmed.
 -- LEAST: anything. NAME: a boss with nothing to say but who it was, LONG more for each
 -- word of a name beyond two. FIRST: whose drop it is, before the dice. PASS: a word said
--- on the way. SUMMED: gear and a level, also when something louder follows. The most a
+-- on the way. AGAIN: of the time a run's end gets, on the second. SUMMED: gear and a level, also when something louder follows. The most a
 -- fight and a boss get, however much there is to say: there are many a night,
 -- and a replay mustn't turn into a slide show.
-local LEAST, NAME, LONG, FIRST, PASS, SUMMED, FIGHT, BOSS = 1.35, 0.75, 0.2, 1.2, 0.95, 1.5, 2.1, 2.8
+local LEAST, NAME, LONG, FIRST, PASS, AGAIN, SUMMED, FIGHT, BOSS = 1.35, 0.75, 0.2, 1.2, 0.95, 0.7, 1.5, 2.1, 2.8
 function Read.Need(full, small, least) return max(least or LEAST, 0.6 + 0.23 * (full + 0.45 * (small or 0))) end
 
 -- S.holds: { from, to, the most the clock may run at, a stop at a death? }, in order.
 function Read.Load(S)
     local out, seen = {}, {}
-    local function Hold(a, b, need, death)
-        if b - a > 0.02 then out[#out + 1] = { a, b, min(1, (b - a) / need), death } end
+    local function Hold(a, b, need, death, top)
+        if b - a > 0.02 then out[#out + 1] = { a, b, min(top or 1, (b - a) / need), death } end
     end
     -- a line that has been up twice already is known at a glance
     local function Count(t)
@@ -68,7 +68,7 @@ function Read.Load(S)
                 if best and not (k.dice and k.dice.id == best.id) then
                     n, small = n + Words(best.n), small + Words(best.who) + (best.roll and 2 or 0)
                 end
-                Hold(at + (k.late or 0) + 0.3, at + k.hold - 0.18, n > 0 and min(BOSS, Read.Need(n, small)) or NAME + LONG * max(0, Words(k.name) - 2))
+                Hold(at + (k.late or 0) + 0.3, at + k.hold - 0.18, (n > 0 and min(BOSS, Read.Need(n, small)) or NAME + LONG * max(0, Words(k.name) - 2)) - (k.trim or 0))
             end
         end
         for _, q in ipairs(e.trip and e.trip.pops or {}) do
@@ -79,7 +79,9 @@ function Read.Load(S)
         local p = e.trip
         if p then
             local a, b = e.u + p.done + ns.ReplayInside.BACK, e.u + p.L - p.way.intro / ns.ReplayInside.OUT
-            Hold(a, b, min(b - a, Read.Need(Words(p.stop) + Words(p.sum))))
+            -- (the second look at a place moves on sooner)
+            local again = p.run == 2 and AGAIN or 1
+            Hold(a, b, min(b - a, Read.Need(Words(p.stop) + Words(p.sum))) * again, nil, 1 / again)
         end
         for _, q in ipairs(e.film and e.film.told or {}) do Hold(e.u + q[1], e.u + q[2], q[3]) end
         if (e.kind == "gear" or e.kind == "lvl") and not e.quiet then
