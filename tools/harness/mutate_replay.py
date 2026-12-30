@@ -82,7 +82,8 @@ def main():
     missed = 0
     part, parts = map(int, sys.argv[1].split("/")) if len(sys.argv) > 1 else (1, 1)
     for name, file, a, b in (MUTANTS + DEEDS)[part - 1::parts]:
-        tests = ["test_replay_deeds.py", "Dice", "BackFromTheDead", "TimeToRead"] if any(name == m[0] for m in DEEDS) else ["test_replay.py"]
+        tests = ["test_replay_deeds.py", "Dice", "BackFromTheDead", "TimeToRead",
+                 "InsideTheMap.test_each_further_run_goes_quicker_and_still_stops_for_a_wipe"] if any(name == m[0] for m in DEEDS) else ["test_replay.py"]
         with tempfile.TemporaryDirectory() as tmp:
             at = Path(tmp) / "Warpath"
             shutil.copytree(REPO, at, ignore=shutil.ignore_patterns(".git", ".claude", "tools", "docs", "Art"))
