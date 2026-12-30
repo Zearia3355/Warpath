@@ -585,13 +585,12 @@ class Overlays(Base):
         self.w.advance(700)
         self.coin(50000)
         self.w.run("ns.HudInstance.Refresh()")
-        self.assertIn("Farming 11:", self.text("WarpathDungeonHUD", "farm1"))
-        self.assertRegex(self.text("WarpathDungeonHUD", "farm1R"), r"\d+g\|r( an hour|/h)$")
-        self.assertEqual(self.text("WarpathDungeonHUD", "farm2"), "Runs this hour 1 of 5")
+        self.assertEqual([r[0].rsplit(":", 1)[0] for r in self.rows(self.DG)], ["This run 11", "Farm 11", "Gold an hour", "Runs this hour 1 of 5", "Wipes 0   Deaths 0   Mobs 0"])
         self.assertEqual(self.w.eval("WarpathDungeonHUD:GetHeight()"), h + self.w.eval("WarpathDungeonHUD.farmH"))
         self.toggle()
         self.assertEqual(self.w.eval("WarpathDungeonHUD:GetHeight()"), h)
         self.assertIsNone(self.text("WarpathDungeonHUD", "farm2"))
+        self.assertIsNone(self.w.eval("WarpathDungeonHUD.farmH"))
 
     def test_war_table(self):
         self.w.run("ns.cfg.hudShown = true ns.S.hud:Show() ns.UpdateHUD()")
@@ -599,7 +598,7 @@ class Overlays(Base):
         self.assertIn("Loot", self.text("ns.S.hud", "lootText"))
         self.toggle()
         self.assertIsNone(self.text("ns.S.hud", "lootText"))
-        self.assertIn("No dungeon", self.text("ns.S.hud", "farm2"))
+        self.assertIn("No dungeon", self.text("ns.S.hud", "farm3"))
         self.assertGreater(self.w.eval("ns.S.hud:GetHeight()"), h)
         self.w.advance(120)
         self.toggle()
@@ -623,7 +622,16 @@ class Overlays(Base):
         t = self.text(f, k)
         return t and re.sub(r"\|c[0-9a-f]{8}|\|r", "", t)
 
-    def gold(self, f): return self.plain(f, "farm0"), self.plain(f, "farm0R")
+    def rows(self, f):
+        """The farming rows from the top: (left, right), and their order on screen."""
+        out = []
+        for l, r in [(f"farm{i}", f"farm{i}R") for i in range(4)] + ([("row2", "bossText"), ("row3RText", None)] if f == self.DG else [("rollText", None)]):
+            if self.text(f, l) is not None:
+                out.append((self.w.eval(f"select(3, {f}.{l}:GetPoint(1))"), self.plain(f, l), r and self.plain(f, r)))
+        ys = [o[0] for o in out]
+        self.assertEqual(len(set(ys)), len(ys), out)
+        return [o[1:] for o in sorted(out, key=lambda o: -o[0])]
+    def gold(self, f): return self.plain(f, "farm0R"), self.plain(f, "farm1R")
     def shown(self, f, k): return bool(self.w.eval(f"{f}.{k} and {f}.{k}:IsShown() or false"))
     def table(self): self.w.run("ns.cfg.hudShown = true ns.S.hud:Show() ns.UpdateHUD()")
     def overlay(self): self.w.run("ns.HudInstance.Refresh()")
@@ -647,16 +655,50 @@ class Overlays(Base):
         self.fight()
         self.coin(29200)
         self.overlay()
-        self.assertEqual(self.gold(self.DG), ("This run 2g 92s", "Farm 16g 93s"))
+        self.assertEqual(self.gold(self.DG), ("2g 92s", "16g 93s"))
         self.assertEqual(self.farm().gold, 169300)
         self.assertIsNone(self.text(self.DG, "row3"))
         self.assertIsNone(self.text(self.DG, "row3RText"))
         self.assertFalse(self.shown(self.DG, "row3Left") or self.shown(self.DG, "row3Right"))
         self.goods(800)                                  # an item: the next tick has it
         self.w.advance(2)
-        self.assertEqual(self.gold(self.DG), ("This run 3g 0s", "Farm 17g 1s"))
-        self.assertIn("Farming", self.text(self.DG, "farm1"))
-        self.assertIn("Runs this hour", self.text(self.DG, "farm2"))
+        self.assertEqual(self.gold(self.DG), ("3g 0s", "17g 1s"))
+        self.assertIsNone(self.text(self.DG, "row1"))        # the bare clock: never the same time twice
+        self.assertFalse(self.shown(self.DG, "row1Btn"))
+
+    def test_the_run_has_its_time(self):
+        """Joe: "I dont see a timer for this reset, only this run on gold"."""
+        self.toggle()
+        self.enter()
+        self.w.advance(40)
+        self.assertEqual(self.rows(self.DG)[0], ("This run 0:00", "0c"))     # nothing fought yet
+        self.fight()
+        self.w.advance(89)
+        self.assertEqual(self.rows(self.DG)[0], ("This run 1:29", "0c"))
+        self.assertEqual(self.w.eval("ns.Deeds.Live().elapsed"), 89)
+        self.boss(ZF[0])
+        self.boss(ZF[1])
+        self.assertEqual(self.rows(self.DG)[-1], ("Wipes 0   Deaths 0   Mobs 0", "2/10"))
+        self.assertEqual(len(self.rows(self.DG)), 5)
+        self.leave()
+        self.reset()
+        self.table()
+        length = self.w.eval(self.d() + ".log[1].len")                       # as the Farming tab has it
+        self.assertEqual(length, 149)
+        self.assertEqual(self.rows(self.WT)[0], ("Last run 2:29", "0c"))
+        self.assertEqual([x[0].split(" ")[0] for x in self.rows(self.WT)], ["Last", "Farm", "Gold", "Runs"])
+
+    def test_a_pull_beside_the_time(self):
+        self.toggle()
+        self.enter()
+        self.fight()
+        self.ev("ENCOUNTER_START", 1, "Antu'sul", 1, 5)
+        self.w.advance(12)
+        self.overlay()
+        self.assertEqual(self.rows(self.DG)[0][0], "This run 0:12  Antu'sul · 0:12")
+        self.letters(5.8)
+        self.w.run("local h = WarpathDungeonHUD h.curW = 176 h:SetWidth(176) ns.db.run.gold = 1284500 ns.HudInstance.Refresh()")
+        self.assertEqual(self.rows(self.DG)[0], ("This run 0:12", "128g 45s"))
 
     def test_same_figures_as_the_rate_and_the_tab(self):
         self.toggle()
@@ -677,33 +719,38 @@ class Overlays(Base):
         self.coin(29200)
         self.goods(800)
         self.overlay()
-        t = self.tip(self.DG, "farm0Btn")
+        self.assertIn("First fight to now", self.tip(self.DG, "farm0Btn"))
+        self.assertIn("Average farm run", self.tip(self.DG, "farm0Btn"))
+        t = self.tip(self.DG, "farm0BtnR")
         for s in ("Loot value, this run", "Coin looted = 2g 92s", "Items (vendor) = 8s", "Total (vendor) = 3g 0s", "The farm so far = 17g 1s"): self.assertIn(s, t)
-        self.assertIn("Gold looted = 17g 1s", self.tip(self.DG, "farm0BtnR"))
+        self.assertIn("Gold looted = 17g 1s", self.tip(self.DG, "farmBtn"))
         self.leave()
         self.table()
-        self.assertIn("Loot value, last run", self.tip(self.WT, "farm0Btn"))
+        self.assertIn("Loot value, last run", self.tip(self.WT, "farm0BtnR"))
+        self.assertIn("Average farm run = 5:00", self.tip(self.WT, "farm0Btn"))
 
     def test_between_runs(self):
         self.table()
         self.toggle()
-        self.assertEqual(self.gold(self.WT), ("", "Farm 0c"))      # before the first
-        self.assertIn("Gold looted", self.tip(self.WT, "farm0Btn"))
+        self.assertEqual(self.gold(self.WT), (None, "0c"))      # before the first
+        self.assertEqual([x[0].split(" ")[0] for x in self.rows(self.WT)], ["Farm", "Gold", "No"])
+        self.assertFalse(self.shown(self.WT, "farm0Btn") or self.shown(self.WT, "farm0BtnR"))
+        self.assertIn("Gold looted", self.tip(self.WT, "farmBtn"))
         self.coin(150)                                             # a wolf on the road
-        self.assertEqual(self.gold(self.WT), ("", "Farm 1s 50c"))
+        self.assertEqual(self.gold(self.WT), (None, "1s 50c"))
         self.run_zf(gold=140100, reset=False)                      # out, and not reset yet
         self.table()
-        self.assertEqual(self.gold(self.WT), ("Last run 14g 1s", "Farm 14g 2s"))
+        self.assertEqual(self.gold(self.WT), ("14g 1s", "14g 2s"))
         self.reset()                                               # and now it's filed
         self.table()
-        self.assertEqual(self.gold(self.WT), ("Last run 14g 1s", "Farm 14g 2s"))
+        self.assertEqual(self.gold(self.WT), ("14g 1s", "14g 2s"))
         self.coin(10000)
-        self.assertEqual(self.gold(self.WT), ("Last run 14g 1s", "Farm 15g 2s"))
+        self.assertEqual(self.gold(self.WT), ("14g 1s", "15g 2s"))
         for k in ("lootText", "lootRow", "rollText", "rollRow"): self.assertFalse(self.shown(self.WT, k), k)
         self.reload()
         self.letters(5.2)
         self.table()
-        self.assertEqual(self.gold(self.WT), ("Last run 14g 1s", "Farm 15g 2s"))
+        self.assertEqual(self.gold(self.WT), ("14g 1s", "15g 2s"))
 
     def test_another_farm_has_no_last_run(self):
         self.toggle()
@@ -712,7 +759,7 @@ class Overlays(Base):
         self.w.advance(100)
         self.toggle()
         self.table()
-        self.assertEqual(self.gold(self.WT), ("", "Farm 0c"))
+        self.assertEqual(self.gold(self.WT), (None, "0c"))
 
     def test_rolls_in_a_group(self):
         self.toggle()
@@ -720,19 +767,19 @@ class Overlays(Base):
         self.fight()
         self.coin(100)
         self.overlay()
-        h = self.w.eval("WarpathDungeonHUD:GetHeight()")
+        h, step = self.w.eval("WarpathDungeonHUD:GetHeight()"), self.w.eval("WarpathDungeonHUD.farmH") / 2
         self.H.grouped = True
         self.overlay()
         self.assertEqual(self.text(self.DG, "row3RText"), "Rolls 0")
         self.assertTrue(self.shown(self.DG, "row3Right"))
-        self.assertEqual(self.gold(self.DG)[1], "Farm 1s")
-        step = self.w.eval("WarpathDungeonHUD.farmH") / 2
+        self.assertEqual(self.gold(self.DG)[1], "1s")
         self.assertEqual(self.w.eval("WarpathDungeonHUD:GetHeight()"), h + step)
-        ys = [self.w.eval(f"select(3, WarpathDungeonHUD.{k}:GetPoint(1))") for k in ("farm0", "row3RText", "farm1", "farm2")]
-        self.assertEqual([a - b for a, b in zip(ys, ys[1:])], [step] * 3)
+        self.assertEqual([x[0].split(" ")[0] for x in self.rows(self.DG)], ["This", "Rolls", "Farm", "Gold", "Runs", "Wipes"])
+        self.assertEqual(self.w.eval("WarpathDungeonHUD.farmH"), 3 * step)      # the grip takes it off the box's own height
         self.leave()
         self.table()
-        self.assertEqual(self.text(self.WT, "rollText"), "Rolls 0")
+        self.assertEqual([x[0].split(" ")[0] for x in self.rows(self.WT)], ["Last", "Rolls", "Farm", "Gold", "Runs"])
+        self.assertEqual(self.w.eval("ns.S.hud.farmH"), 4 * 17)
         self.H.grouped = False
         self.w.run("ns.UpdateHUD()")
         self.assertIsNone(self.text(self.WT, "rollText"))
@@ -771,13 +818,13 @@ class Overlays(Base):
                 self.toggle()
                 self.overlay()
                 self.assertEqual(self.look(self.DG)[0:1] + self.look(self.DG)[2:], dungeon[0:1] + dungeon[2:])
-                self.assertFalse(any(self.shown(self.DG, k) for k in ("farm0", "farm0R", "farm0Btn", "farm0BtnR")))
+                self.assertFalse(any(self.shown(self.DG, k) for k in ("farm0", "farm0R", "farm0Btn", "farm0BtnR", "farm1", "farm2", "farm3", "farmBtn")))
                 self.leave()
                 self.toggle()
                 self.toggle()
                 self.w.run("ns.UpdateHUD()")
                 self.assertEqual(self.look(self.WT), table)
-                self.assertFalse(any(self.shown(self.WT, k) for k in ("farm0", "farm0R", "farm0Btn", "farm0BtnR")))
+                self.assertFalse(any(self.shown(self.WT, k) for k in ("farm0", "farm0R", "farm0Btn", "farm0BtnR", "farm1", "farm2", "farm3", "farmBtn")))
 
     def test_loot_value_hidden(self):
         """He left that section out: farming doesn't bring it back."""
@@ -785,8 +832,12 @@ class Overlays(Base):
         self.toggle()
         self.enter()
         self.overlay()
-        self.assertEqual(self.gold(self.DG), (None, None))
-        self.assertEqual(self.text(self.DG, "row3"), "Rolls 0")
+        self.assertEqual(self.gold(self.DG), ("", ""))         # those halves only
+        self.assertEqual([x[0].split(" ")[0] for x in self.rows(self.DG)], ["This", "Farm", "Gold", "Runs", "Wipes"])
+        self.assertFalse(self.shown(self.DG, "farm0BtnR"))
+        self.w.run("ns.cfg.dgShow = { stats = false } ns.HudInstance.Refresh()")
+        self.assertEqual(self.gold(self.DG), ("0c", "0c"))
+        self.assertEqual(self.rows(self.DG)[-1], ("Bosses", "0/10"))      # the count always stays
 
     def test_collapsed(self):
         self.toggle()
@@ -795,7 +846,7 @@ class Overlays(Base):
         self.table()
         self.w.run("ns.Boxes.Collapsed = function() return true end ns.HudInstance.Refresh() ns.S.hud:Show() ns.UpdateHUD()")
         for f in (self.DG, self.WT):
-            self.assertFalse(any(self.shown(f, k) for k in ("farm0", "farm0R", "farm0Btn", "farm0BtnR", "farm1", "farmBtn")), f)
+            self.assertFalse(any(self.shown(f, k) for k in ("farm0", "farm0R", "farm0Btn", "farm0BtnR", "farm1", "farm2", "farm3", "farmBtn")), f)
 
     def test_large_sums_lose_their_silver(self):
         """The farm's first, then the run's; nothing runs into the other, with 12% wider letters too."""
@@ -806,17 +857,20 @@ class Overlays(Base):
         seen = set()
         for wide in (5.2, 5.2 * 1.12):
             self.letters(wide)
-            for w in (176, 200, 211, 260):
+            for w in (176, 200, 216, 340):
                 for run, farm in ((29200, 150400), (1284500, 1284500), (1284500, 12849900)):
-                    self.w.run(f"local h = WarpathDungeonHUD h.curW = {w} h:SetWidth({w}) ns.db.run.gold, ns.db.farm.gold = {run}, {farm} ns.HudInstance.Refresh()")
-                    a, b = self.gold(self.DG)
-                    got = self.w.eval("WarpathDungeonHUD.farm0:GetStringWidth() + WarpathDungeonHUD.farm0R:GetStringWidth()")
-                    self.assertLessEqual(got, w - 32, (w, a, b))
-                    self.assertIn("%dg" % (run // 10000), a)
-                    self.assertIn("%dg" % (farm // 10000), b)
-                    if " " in b[5:]: self.assertIn("s", a.split()[-1], (a, b))
-                    seen.add((" " in b[5:], a.count(" ")))
-        self.assertGreater(len(seen), 1)
+                    self.w.run(f"""local h, r = WarpathDungeonHUD, ns.db.run h.curW = {w} h:SetWidth({w}) r.gold, ns.db.farm.gold, r.kills = {run}, {farm}, 248
+                        r.go = time() - 6120 ns.HudInstance.Refresh()""")
+                    rows = self.rows(self.DG)
+                    for a, b in rows: self.assertLessEqual((len(a) + len(b)) * wide, w - 32, (w, a, b))
+                    self.assertEqual((rows[0][0], rows[-1][1]), ("This run 1h 42m", "0/10"))
+                    self.assertIn("%dg" % (run // 10000), rows[0][1])
+                    self.assertIn("%dg" % (farm // 10000), rows[1][1])
+                    self.assertRegex(rows[-1][0], r"^W(ipes)? +0 +D(eaths)? +0 +M(obs)? +248$")
+                    seen.add(rows[-1][0][:2])
+                    if w == 340: self.assertEqual((rows[0][1][-1], rows[1][1][-1]), ("s", "s"))
+        self.assertEqual(seen, {"W ", "Wi"})
+        self.assertIn("Mobs = 248", (self.w.run("local h = WarpathDungeonHUD h.curW = 176 h:SetWidth(176) ns.HudInstance.Refresh()"), self.tip(self.DG, "row2Btn"))[1])
 
     def test_menu_items(self):
         self.assertEqual(self.w.eval("ns.Farm.MenuItem().text"), "Start farming")

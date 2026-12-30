@@ -335,20 +335,21 @@ function Farm.Live()
         n = n, free = first and first - time() or nil }
 end
 
--- The run you're in, or the farm's last one: { here, coin, goods, gold, market,
--- drops }, or nil before its first.
+-- The run you're in, or the farm's last one: { here, secs (on its clock), coin,
+-- goods, gold, market, drops }, or nil before its first.
 function Farm.LastRun()
     local f = Farm.Now()
     if not f then return nil end
     local r, R = Run(), Rec()
     if r and r.farm == f.t and (Inside(r) or r.go or (r.gold or 0) + (r.goods or 0) > 0) then
         local v = ns.Deeds.Live()
-        return { here = Inside(r) and true or false, coin = v.coin, goods = v.goods, gold = v.gold, market = v.market, drops = v.drops }
+        local here = Inside(r) and true or false
+        return { here = here, secs = here and v.elapsed or ns.Deeds.Clocked(r), coin = v.coin, goods = v.goods, gold = v.gold, market = v.market, drops = v.drops }
     end
     local d = f.id and R and R.dg[f.id]
     for i = #(d and d.log or {}), 1, -1 do
         local e = d.log[i]
-        if e.farm == f.t then return { here = false, coin = e.coin or 0, goods = e.goods or 0, gold = e.gold or 0, drops = e.drops } end
+        if e.farm == f.t then return { here = false, secs = e.len or 0, coin = e.coin or 0, goods = e.goods or 0, gold = e.gold or 0, drops = e.drops } end
     end
 end
 

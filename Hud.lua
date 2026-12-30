@@ -1764,28 +1764,32 @@ function UpdateHUD()
             S.hud.rollText:SetText("Rolls 0")
         end
     end
-    -- farming: the last run's gold and the farm's instead of the loot of the road
-    -- alone (Farm.lua counts it), the rolls under them in a group, then its lines
-    local HI, y, more = ns.HudInstance, -(expH - 24), 0
-    if HI and HI.FarmGold and HI.FarmGold(S.hud, y, S.hud.WireRow, true) then
-        local rolls = HI.FarmRolls(actRolls)
+    -- farming: the last run and the farm's rows instead of the loot of the road
+    -- alone (Farm.lua counts it), with the rolls between them in a group
+    local HI, y, n = ns.HudInstance, -(expH - 24), 0
+    local F = HI and HI.FarmLines and ns.Farm and ns.Farm.Live()
+    if F then
+        local rolls, last = HI.FarmRolls(actRolls), ns.Farm.LastRun()
         S.hud.lootText:Hide()
         S.hud.lootRow:Hide()
         S.hud.rollText:SetShown(rolls)
         S.hud.rollRow:SetShown(rolls)
+        HI.FarmRun(S.hud, y, S.hud.WireRow, last, true)
+        if last then y, n = y - 17, n + 1 end
         if rolls then
-            y, more = y - 17, 17
             S.hud.rollText:ClearAllPoints()
             S.hud.rollText:SetPoint("TOPLEFT", 12, y)
             S.hud.rollRow:ClearAllPoints()
-            S.hud.rollRow:SetPoint("TOPLEFT", 10, y + 3)
+            S.hud.rollRow:SetPoint("TOPLEFT", 10, y + 2)
             S.hud.rollRow:SetHeight(16)
+            y, n = y - 17, n + 1
         end
-        more = more + HI.FarmLines(S.hud, y - 17, 17, S.hud.WireRow)
-        S.hud:SetHeight(expH + more)
-    elseif HI and HI.FarmLines then HI.FarmLines(S.hud, y, 17) end   -- (puts them away)
+        HI.FarmLines(S.hud, y, 17, S.hud.WireRow, F, true)
+        S.hud.farmH = (n + 2) * 17   -- (three rows, one of them in the Loot row's place)
+        S.hud:SetHeight(expH + S.hud.farmH)
+    elseif HI and HI.FarmHide then HI.FarmHide(S.hud) end
     if S.hud.rollText and S.hud.rollText.SetJustifyH then
-        S.hud.rollText:SetJustifyH(more > 0 and "LEFT" or "RIGHT")
+        S.hud.rollText:SetJustifyH(F and "LEFT" or "RIGHT")
     end
     GrudgeButtonRefresh()
     if ns.Gesture and ns.Gesture.CounterRefresh then ns.Gesture.CounterRefresh() end

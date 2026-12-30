@@ -122,11 +122,12 @@ def shot(p, name):
     return q.im.convert("RGB").crop((0, 0, int(round(r[2] * U)), int(round(r[3] * U))))
 
 if WHAT in ("all", "overlay", "totals"):
-    BIG = "if HK.big then ns.db.farm.gold = 12849900 local r = ns.db.run if r then r.gold = 1284500 r.goods = 0 else local l = ns.Deeds.Rec().dg[209].log l[#l].gold = 1284500 end end"
+    BIG = "if HK.big then ns.db.farm.gold = 12849900 local r = ns.db.run if r then r.gold = 1284500 r.goods = 0 else local l = ns.Deeds.Rec().dg[209].log l[#l].gold = 1284500 end end if HK.big and ns.db.run then ns.db.run.kills = 248 ns.db.run.go = time() - 6120 end if HK.name and ns.db.run then ns.db.run.name = HK.name end"
     GROUP = "if HK.many then IsInGroup = function() return true end end"
-    def dungeon(on, width=None, big=False, many=False):
+    def dungeon(on, width=None, big=False, many=False, name=None):
         p = Play()
-        p.w.H.big, p.w.H.many = big, many
+        p.w.H.big, p.w.H.many, p.w.H.name = big, many, name
+        if name: p.w.run("ns.Mugs.Total = function() return 128 end if ns.Gesture and ns.Gesture.CounterRefresh then ns.Gesture.CounterRefresh() end")
         if on: p.farm(T0, TODAY, 425)
         else: p.run(NOW, SHORT, m(11, 0), 14000, NOW + 425, False); p.at(NOW + 425)
         p.w.run(BIG + " " + GROUP + " ns.HudInstance.Refresh()")
@@ -150,7 +151,7 @@ ns.db.bestStreak, ns.db.yards = 14, 412 * 1760
             ("War table", "Farming off", table(False)), ("War table", "Farming, between runs", table(True)), ("War table", "Farming, narrowest", table(True, 200)), ("War table", "Just started, outside", table(True, None, True))]
     if WHAT == "totals":
         cols = [("Dungeon overlay", "Farming", dungeon(True)), ("Dungeon overlay", "In a group", dungeon(True, None, False, True)), ("Dungeon overlay", "Large sums", dungeon(True, None, True)),
-                ("Dungeon overlay", "Large, narrowest", dungeon(True, 176, True)), ("War table", "Between runs", table(True)), ("War table", "In a group", table(True, None, False, False, True)),
+                ("Dungeon overlay", "Large, narrowest", dungeon(True, 176, True, False, "Temple of Ahn'Qiraj")), ("War table", "Between runs", table(True)), ("War table", "In a group", table(True, None, False, False, True)),
                 ("War table", "Large, narrowest", table(True, 200, False, True)), ("War table", "Before the first run", table(True, None, True))]
     BG, GAP = (24, 22, 18), 60
     f = lambda px, b=True: ImageFont.truetype("C:/Windows/Fonts/" + ("segoeuib.ttf" if b else "segoeui.ttf"), px)
