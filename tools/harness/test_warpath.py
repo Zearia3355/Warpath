@@ -10146,6 +10146,59 @@ class LedgerTravels(unittest.TestCase):
         self.assertEqual(w.eval("ns.Atlas.Runs(1452)"), 0)
         self.assertIsNone(w.H.errors)
 
+    def head(self, i):
+        """What the list's i-th column head shows, letter by letter."""
+        return self.wow.eval(f"(function() local o = '' for _, l in ipairs(ns.ChronLedger.TRAVELS.P.heads[{i}].letters) do "
+                             "if l:IsShown() then o = o .. (l:GetText() or '') end end return o end)()")
+
+    def since(self, base, daysFrom, level=60, land=1452):
+        """The page for a character first seen at base, whose time in each
+        land began to be kept at daysFrom."""
+        self.wow.run(f"__H.player.level = {level} WarpathDB.play.base = {base} WarpathDB.daysFrom = {daysFrom} "
+                     "WarpathDB.zstat[1452].mobs = 0 for _, c in ipairs(WarpathDB.campaigns) do c.pve = nil end "
+                     f"ns.ChronLedger.Invalidate() ns.ChronLedger.TRAVELS.state.land = {land} ns.Chron.Render()")
+        self.paint()
+
+    def test_time_begun_after_the_miles_says_from_when_in_tooltips(self):
+        # Joe, 2026-12-28: "6m in eastern plaguelands?" beside 103 miles. The time in each land was
+        # only kept from 3.9.0 on, the miles from the start. "I dont think we need to SAY that in
+        # the book, maybe a tool tip?": the page keeps its words, the tooltips say since when.
+        from datetime import datetime
+        at = lambda m, d: int(datetime(2026, m, d, 0, 0).timestamp())
+        P = "ns.ChronLedger.TRAVELS.P"
+        self.wow.run(f"__H.now = {at(12, 28)}")
+        self.since(at(11, 21), at(12, 17) + 41520)
+        self.assertTrue(self.wow.eval("ns.Atlas.From()"))
+        self.assertEqual([self.head(i) for i in (1, 2)], ["MILES", "TIME"])
+        self.assertEqual([self.row(i)[1] for i in range(1, 7)], ["none yet"] * 6)
+        self.assertFalse([t for t in self.texts() if "since" in t.lower()])
+        tip = self.tip(f"{P}.rows[1]")
+        self.assertIn("Time since Dec 17|5h 02m", tip)
+        self.assertTrue([t for t in tip if "The miles go back further" in t], tip)
+        self.assertTrue(self.wow.eval(f"{P}.timeHot:IsShown()"))
+        self.assertIn("Counted since Dec 17. Your miles go back further.", self.tip(f"{P}.timeHot"))
+        for i in (3, 4, 5, 6):
+            self.assertTrue(self.wow.eval(f"{P}.countHots[{i}]:IsShown()"))
+            self.assertIn("Counted since Dec 17.", self.tip(f"{P}.countHots[{i}]"))
+        self.assertIn("none count at the top level", self.tip(f"{P}.countHots[1]")[1])
+        # the gear row with gear keeps its own tip
+        self.wow.run("ns.ChronLedger.TRAVELS.state.land = 1413 ns.Chron.Render()")
+        self.assertFalse(self.wow.eval(f"{P}.countHots[6]:IsShown()"))
+        self.assertTrue(self.wow.eval(f"{P}.gearHot:IsShown()"))
+        self.assertIsNone(self.wow.H.errors)
+
+    def test_a_character_counted_from_its_first_day_has_no_since(self):
+        from datetime import datetime
+        day = int(datetime(2026, 12, 17, 0, 0).timestamp())
+        self.since(day, day + 41520, level=30)
+        P = "ns.ChronLedger.TRAVELS.P"
+        self.assertIsNone(self.wow.eval("ns.Atlas.From()"))
+        self.assertIn("Time here|5h 02m", self.tip(f"{P}.rows[1]"))
+        self.assertFalse(self.wow.eval(f"{P}.timeHot:IsShown()"))
+        for i in (1, 3, 4, 5, 6):
+            self.assertFalse(self.wow.eval(f"{P}.countHots[{i}]:IsShown()"))
+        self.assertIsNone(self.wow.H.errors)
+
     def test_a_land_its_campaign_counted_never_says_none_yet(self):
         # test13 T2: Hillsbrad read "none yet" for creatures and gold while
         # its campaign counted 16 creatures and 15s 75c
@@ -10571,6 +10624,44 @@ class LedgerCircles(unittest.TestCase):
         poma = self.ev("""(function() for _, c in ipairs(ns.ZoneShare(1434) or {}) do
             if c[1] == "Pomagranate Swazi" then return c[3] .. ":" .. c[4] end end end)()""")
         self.assertEqual(poma, "5:3", "6 kills less the shared one, 3 deaths, with no pins heard")
+
+    def test_a_lands_hover_lists_each_player_as_the_war_table_does(self):
+        # 3.11.1 (Joe: "I want to see EVERYONE's record there, like on the war table")
+        self.wow.run((Path(__file__).parent / "tooltip_sim.lua").read_text(encoding="utf-8"))
+        self.wow.run("""for i = 1, 9 do
+                local o = ns.Log.Origin(ns.Log.Mem(), "Mate" .. i .. " Orc", "m" .. i)
+                ns.Log.Put(ns.Log.Mem(), o, 1795000000, 1, ns.LogPack.Pack({ num = 1, t = 1795000000 + i, kind = "K",
+                    map = 1448, x = 0.5, y = 0.5, lv = 40, pvp = true }, 1795000000), 1795000000 + i)
+            end""")
+        land = """(function() local LG, T = ns.ChronLedger, ns.Book.Tip T.Open(UIParent)
+            local s = %s LG.LandTip(1448, s.lands[1448], { s = s }) T.Show() return __TIPTEXT() end)()"""
+        want = self.ev("""(function() local out, mine = {}, nil
+            local w = ns.LedgerCircle.Data("all").landWho[1448]
+            for _, r in pairs(w) do if ns.Log.IsMine(r[1]) then mine = "You=" .. r[3] .. " : " .. r[4] end end
+            local g = GetTime GetTime = function() return g() + 31 end
+            out[1] = mine
+            for _, c in ipairs(ns.ZoneShare(1448)) do out[#out + 1] = c[1] .. "=" .. c[3] .. " : " .. c[4] end
+            GetTime = g return table.concat(out, "\\n") end)()""").split("\n")
+        self.assertGreaterEqual(len(want), 10)
+        self.assertTrue(want[0].startswith("You="), want)
+        for view in ("guild", "all"):
+            tip = self.ev(land % f'ns.LedgerCircle.Data("{view}")').split("\n")
+            at = tip.index("Everyone's record=kills : deaths") + 1
+            self.assertEqual(tip[at:], want if len(want) <= 11 else want[:10] + [f"and {len(want) - 10} more"], view)
+        # your own page is yours alone
+        self.assertNotIn("Everyone's record", self.ev(land % "ns.ChronLedger.Data(false)"))
+
+    def test_all_characters_lands_list_each_character(self):
+        self.wow.run((Path(__file__).parent / "tooltip_sim.lua").read_text(encoding="utf-8"))
+        tip = self.ev("""(function() ns.Ledger.Summarize()
+            ns.gdb.chars["Other-One"] = { class = "MAGE", stats = { tally = {}, lands = { [1448] = { kills = 500, deaths = 7 } } } }
+            ns.gdb.chars["Idle-One"] = { class = "MAGE", stats = { tally = {}, lands = { [1448] = { kills = 0, deaths = 0 } } } }
+            ns.ChronLedger.Invalidate()
+            local LG, T = ns.ChronLedger, ns.Book.Tip T.Open(UIParent)
+            local s = LG.Data(true) LG.LandTip(1448, s.lands[1448], { s = s }) T.Show() return __TIPTEXT() end)()""").split("\n")
+        at = tip.index("Everyone's record=kills : deaths") + 1
+        self.assertTrue(tip[at].startswith("You="), tip)
+        self.assertEqual(tip[at + 1:], ["Other One=500 : 7"])
 
     def test_a_circles_causes_know_whom_they_took(self):
         ok = self.data("guild", """(function()

@@ -38,6 +38,34 @@ function LG.ClassTip(title, class, s, ctx)
     if d > 0 then T.Bar(one and "Share of your deaths" or "Share of the deaths", d / ds, LG.Percent(d / ds), nil, nil, T.DEATH) end
 end
 
+-- Each player's kills and deaths in a land, as the war table's zone row
+-- lists them (ns.ZoneShareTip): you first, then who fought most there.
+-- A circle's players from its log, All characters' from their summaries;
+-- nil on one character's own page. { { name, class or nil, kills, deaths, me = } }
+LG.LAND_WHO = 10                         -- so many players, then "and n more"
+function LG.LandWho(id, s)
+    local list, me = {}, nil
+    local function Add(name, class, k, d, mine)
+        if k + d == 0 then return end
+        local r = { name, class or Book.ClassOf(name) or ns.MateClass(name), k, d, me = mine }
+        if mine then me = r else list[#list + 1] = r end
+    end
+    if s and s.landWho then
+        for _, r in pairs(s.landWho[id] or {}) do Add(r[1], r[2], r[3], r[4], ns.Log.IsMine(r[1])) end
+    elseif s and s.chars and #s.chars > 1 then
+        for _, key in ipairs(s.chars) do
+            local c = ns.gdb.chars[key]
+            local l = c.stats.lands and c.stats.lands[id]
+            if l then Add(LG.Name(key), c.class, l.kills or 0, l.deaths or 0, key == ns.myFull) end
+        end
+    else
+        return nil
+    end
+    ns.SortShare(list)
+    if me then table.insert(list, 1, me) end
+    return list
+end
+
 -- A land. l: Ledger's land; o.s: the page's stats; o.travel: your roads
 -- first (My Travels); o.own: this character's own page, so the atlas knows
 -- it; o.hint.
@@ -55,13 +83,25 @@ function LG.LandTip(id, l, o)
         if k > 0 and all > k then T.Bar("Share of the kills", k / all, LG.Percent(k / all)) end
         T.Fig(o.own and "You fell" or "Fallen", d > 0 and T.Times(d) or "never", d > 0 and T.DEATH or nil)
         if (l.best or 0) > 1 then T.Fig("Best streak", l.best) end
+        local who = LG.LandWho(id, o.s)
+        if not who or #who == 0 then return end
+        T.Rule()
+        T.Fig("Everyone's record", "kills : deaths", T.LABEL, T.HEAD)
+        -- never "and 1 more": that line could be the player
+        T.List(who, #who == LG.LAND_WHO + 1 and #who or LG.LAND_WHO, function(r)
+            T.Fig(r.me and "You" or r[1], ("|cff40ff40%d|r : |cffff4030%d|r"):format(r[3], r[4]), nil,
+                r[2] and ns.ClassColor and { ns.ClassColor(r[2]) } or T.WHAT)
+        end)
     end
     local function Road()
         local miles, spent, days, runs = Atlas.Miles(id), Atlas.Time(Atlas.Secs(id)), Atlas.Days(id), Atlas.Runs(id)
         T.Fig("Miles travelled", LG.Comma(miles), o.travel and T.HEAD or nil)
-        T.Fig("Time here", spent or "counted from 3.9.0")
+        -- miles from before the time was kept: say from when it counts
+        local from = Atlas.From()
+        T.Fig(from and "Time since " .. LG.Since(from) or "Time here", spent or "none yet")
         if days > 0 then T.Fig("Days visited", days) end
         if runs > 0 then T.Fig("Dungeon runs from here", runs) end
+        if from and o.travel then T.Note("The miles go back further: time in each land wasn't kept before then.", true) end
     end
     if o.travel then
         Road()

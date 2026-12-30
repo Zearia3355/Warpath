@@ -7,10 +7,36 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 ## In progress
 
 ### Who killed you, for certain
-- The killer is a guess. A small addon of its own, Warpath Recap Probe (branch `death-recap-probe`), notes what the game's death recap says when Joe dies to a player. If it names the killer, use that (`Record.lua`, `Foes.Assailants`).
+- 3.11.1-test7 names the killer from the game's death recap, with the guess as the backup. To check in game: the next death to a player names the right one, and the death still shows up about half a second after falling. The probe addon (`WarpathRecapProbe`, branch `death-recap-probe`) can go from Joe's AddOns folder once he's happy.
+
+### One round for a group (3.11.1-test17)
+- Tested in simulation only: 29 cases, stepped through on the Mug round simulations page. To check in game, with friends on this version: after a run, one raise takes the others' offers away; on a raid's first clear, Join in and the group clink (cards approved, the animation seen only as a GIF).
+
+### Run gold: gear swaps and disenchants (3.11.1-test15)
+- Tested in simulation only. To check in game, inside a dungeon: take a ring off and put it back, wait two seconds, and Loot on the overlay stays the same. Disenchant something just looted: Loot doesn't go up again.
+- Seen on the way, not fixed: a lockbox or clam counts, and then what's in it; things made from what you looted count again (cloth into bandages, ore into bars, lesser essences into greater); items given for a quest count as loot, though its coin doesn't.
+
+### New group, new run; wipes between bosses (3.11.1-test13)
+- To check in game: the overlay starts at zero when Joe goes back in with other people; a wipe on trash adds one to Wipes, once.
+- The run open on 2026-12-29 at 16:30 has two groups in it. Look at what was saved after a /reload; split it only if Joe says so.
+
+### What counts as one run (proposed 2026-12-28, waits for Joe)
+- One run = one copy of the dungeon, judged by proof (reset message, a dead boss alive again, a corpse run, a raid's lock number, nobody of the old group), then by the game's own half hour with everyone outside. Lower and Upper Spire, and wings with their own doors, stay runs of their own.
+- 26 odd cases and both characters' history tried in `tools/out/design/run-rules` (untracked): today's rules get 19, the proposal 26 (24 if the client won't say which groupmates are still inside), and the 79 runs in the history come out the same.
+- Branch `run-rules` holds a first try at two of the rules, not for a build.
+
+### Film: Lower and Upper Spire (3.11.1-test12)
+- `/warpath film`: the Blackrock Spire scene says Lower Blackrock Spire. Sneedle's day (film showed more Lower Spires than were run) fits the two being added up; to confirm once Sneedle has a version with this.
+
+### Companions (3.11.1-test10)
+- Hover Danika in Companions on The Record: 17 runs, places that add up to it, last together Dec 4 in Lower Spire.
+
+### Travels' times (3.11.1-test9)
+- The page reads as before; hovering the TIME head, a land or a row says "since Dec 17". Verdict open.
+- About 39 hours outdoors from Nov 22 to Dec 17 could be put back on Lethality from the save backups (Eastern Plaguelands about 4h 25m), roughly 40% of the miles from then. Only if Joe wants it: it writes to his saved data.
 
 ### Your film
-- Ships with only `/warpath film` leading to it. Joe's verdict on test48's pace, test51's sounds and test54's pop-ups and full-screen scenes is open.
+- Ships with only `/warpath film` leading to it. He found the pace uneven (2026-12-28); evened out in 3.11.1-test1, verdict open, as on the sounds, pop-ups and full-screen scenes.
 - Then: a way in from the Chronicle, our own pictures for the dungeons without one, Alliance city music, who isn't offered a film.
 
 ### Replays, for the next release
@@ -29,6 +55,7 @@ Joe, 2026-11-24: find the cause before designing a fix.
 
 When they come up in normal play; none blocks a release.
 
+- Everyone's record on the Ledger's lands (3.11.1-test3, branch `lands-hover`): hover Stranglethorn on Everyone. Is the list right, and not too long?
 - Replays over another addon's map (e347969): in a dungeon with the Dungeon Journal's map up, play the film, a campaign's replay and a match. Is the replay on top, and is their map back as it was at the end, when closed early and when a fight starts?
 **3.10.6**
 - Wipes (test45): does a boss that resets, or a messy pull the group survives, leave the Wipes count alone, and does a real wipe still count? The raid overlay's pull history says "Reset" for the first.
@@ -46,6 +73,7 @@ When they come up in normal play; none blocks a release.
 - The reputation recorder (test38; nothing to see in game): after a session with a quest that gives reputation, read the save. Does `db.life.rep` hold every faction in the reputation window (also under folded headers), did the quest land in `db.life.repq` and its gain in `db.life.repw` (at 60; test41), and are there no false losses after a loading screen?
 - First mount and quest rewards (test44; nothing to see in game): in a save after some quests, do `db.life.repq` lines hold coin, experience and items? When a character buys its first mount, does `Life.FirstRide()` have the price (is it 5 gold or more in Forever?)
 - The Spirit Healer and the dice in replays (test23): do her four new pictures load after a /reload (restart the game if she or the dice are blank), is your die found at once, and does the winning sound play?
+- Dungeon replays (3.11.1-test14): are the drops gone at the right moment, and does the second run of a place feel quick enough at 2x (Lethality, Dec 29)?
 - Time to read in replays (test49): are the dice, a boss with its drops and a fight up long enough at 2x, and does a busy night (Derelect, Dec 16) still keep moving? Is the stop with the Spirit Healer right at 2x now (test50)? Do the dice still feel fast at 2x, now that the boss's name leads into them (test52)? Do the Battlegrounds tab's replays read well at 2x without dragging?
 - The battle haze on continents (test18): does it read without being loud?
 - The map's marks (test16): do the coloured edges read at normal size, is a battle's sword easy to hover beside its skulls, and does zooming split and gather battles smoothly? If the edges look wrong after a /reload, restart the game (the picture file changed).

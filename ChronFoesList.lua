@@ -238,7 +238,7 @@ local function FightPage(it)
     local rows = {}
     for i = #f.ev, 1, -1 do
         local e = f.ev[i]
-        rows[#rows + 1] = { t = e.t, k = e.full and e.k or e.k .. "?", z = e.z, full = e.full, class = e.class, right = "", j = i }
+        rows[#rows + 1] = { t = e.t, k = e.full and e.k or e.k .. "?", z = e.z, full = e.full, class = e.class, sure = e.sure, right = "", j = i }
     end
     local alone = it.pic == nil
     local w = f.foes[1]
@@ -526,7 +526,7 @@ local function PersonPage(it)
     return { geo = "total", title = it.name, class = it.class, who = who, kick = MonthDay(time() - WEEK) .. " to " .. MonthDay(time()), side = Grudge.MySide(),
         left = { name = it.name, class = it.class, key = m.name, n = m.kills }, right = { name = tostring(ns.faction.foe), n = m.deaths, lost = true },
         lead = m.deaths - m.kills, cap = m.kills + m.deaths == 0 and "A quiet week" or Lead(m.kills, m.deaths) .. DOT .. m.kills .. DASH .. m.deaths,
-        prose = prose, logHead = "Latest fights", rows = rows, none = "No fights yet.", whisper = m.name }
+        prose = prose, logHead = "Latest fights", rows = rows, none = "No fights yet." }
 end
 
 ---------------------------------------------------------------------------

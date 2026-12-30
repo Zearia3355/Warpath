@@ -992,6 +992,151 @@ class Deeds(unittest.TestCase):
         self.assertEqual(self.tries(1, "Pyroguard Emberseer", 9, True), 2)
         self.assertEqual(self.w.eval("ns.Deeds.Live().wiped['Pyroguard Emberseer']"), 2)
 
+    def trash(self, dead, me, secs=20):
+        self.w.run("H_down, H_me = 0, false")
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.w.advance(secs)
+        self.w.run(f"H_down, H_me = {dead}, {'true' if me else 'false'}")
+        if me:
+            self.ev("PLAYER_DEAD")
+        self.w.advance(12)
+        return self.w.eval("ns.Deeds.Live().wipes")
+
+    def test_a_wipe_on_trash_is_a_wipe(self):
+        # Joe, 2026-12-29: the group wiped in the Upper Spire, no boss up, and the count stayed 0
+        self.enter("Blackrock Spire")
+        self.group(10)
+        self.assertEqual(self.trash(7, True), 0, "you're down, three stand")
+        self.assertEqual(self.trash(10, True), 1)
+        self.w.advance(120)
+        self.assertEqual(self.w.eval("ns.Deeds.Live().wipes"), 1, "counted once, however long you lie there")
+        self.assertEqual(self.trash(9, False), 2, "only you got away")
+        # you fall first and let go; the last ones, out of your sight by then, hold on for a while
+        self.w.run("H_down, H_me = 0, false")
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.w.run("H_down, H_me = 4, true")
+        self.ev("PLAYER_DEAD")
+        self.w.run("H_far = {} for i = 1, 9 do H_far['raid' .. i] = 'far' end H_away = H_far")
+        self.leave()
+        self.w.advance(20)
+        self.assertEqual(self.w.eval("ns.Deeds.Live().wipes"), 2, "they're still at it")
+        self.w.run("H_down = 10")
+        self.w.advance(3)
+        self.assertEqual(self.w.eval("ns.Deeds.Live().wipes"), 3)
+        self.assertIsNone(self.w.eval("next(ns.Deeds.Live().wiped or {})"), "no boss's")
+
+    def test_a_boss_wipe_is_counted_once_however_late(self):
+        self.enter("Blackrock Spire")
+        self.group(10)
+        self.w.run("H_down, H_me = 0, false")
+        self.ev("ENCOUNTER_START", 1, "Warchief Rend Blackhand", 1, 10)
+        self.w.run("H_down, H_me = 10, true")
+        self.ev("PLAYER_DEAD")                           # all down before the game says the fight is over
+        self.w.advance(8)
+        self.ev("ENCOUNTER_END", 1, "Warchief Rend Blackhand", 1, 10, 0)
+        self.w.advance(5)
+        self.assertEqual(self.w.eval("ns.Deeds.Live().wipes"), 1)
+        self.w.run("H_down, H_me = 0, false")
+        self.ev("ENCOUNTER_START", 1, "Warchief Rend Blackhand", 1, 10)
+        self.w.run("H_down, H_me = 6, true")
+        self.ev("PLAYER_DEAD")
+        self.ev("ENCOUNTER_END", 1, "Warchief Rend Blackhand", 1, 10, 0)   # it went back; four still ran
+        self.w.advance(10)
+        self.w.run("H_down = 10")
+        self.w.advance(5)
+        live = self.w.eval("ns.Deeds.Live()")
+        self.assertEqual((live.wipes, live.wiped["Warchief Rend Blackhand"]), (2, 2))
+        self.assertEqual([p.reset for p in self.db("run.pullLog").values()], [None, None])
+
+    def mates(self, *names, left=False):
+        """Your party from now on; left: you left the old group for it."""
+        self.w.run("H_mates = { %s }" % ", ".join(f'"{n}"' for n in names) + """
+            if not H_un then
+                H_un = UnitName
+                UnitName = function(u)
+                    local n = tonumber(u:match("^party(%d)$"))
+                    if n then return H_mates[n] end
+                    return H_un(u)
+                end
+                UnitExists = function(u) local n = tonumber(u:match("^party(%d)$")) return u == "player" or n ~= nil and H_mates[n] ~= nil end
+                GetNumGroupMembers = function() return #H_mates > 0 and #H_mates + 1 or 0 end
+            end""")
+        if left:
+            self.ev("GROUP_LEFT", 1, "Party-1")
+        self.ev("GROUP_ROSTER_UPDATE")
+
+    def filed(self, name=289):
+        self.gone()
+        return self.rec(f"dg[{name}]")
+
+    def test_a_new_group_is_a_new_run(self):
+        # Joe, 2026-12-29: "im in a NEW run right now with different people and it didnt reset"
+        self.w.run("H_dead = false UnitIsDeadOrGhost = function() return H_dead end")
+        self.mates("Ann", "Bob", "Cid", "Dee")
+        self.enter()
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.ev("PARTY_KILL", "secret", "secret")
+        self.boss("Rattlegore")
+        self.w.advance(600)
+        self.w.run("H_dead = true")
+        self.ev("PLAYER_DEAD")
+        self.leave()                                     # the group broke up at the graveyard
+        self.w.run("H_dead = false")
+        self.w.advance(300)
+        self.mates("Wes", "Xan", "Yve", "Zoe", left=True)
+        self.enter()
+        live = self.w.eval("ns.Deeds.Live()")
+        self.assertEqual((live.deaths, live.kills, len(list(live.bosses.values())), live.elapsed), (0, 0, 0, 0))
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.w.advance(60)
+        self.boss("Jandice Barov")
+        d = self.filed()
+        self.assertEqual((d.runs, d.deaths, d.kills), (2, 1, 1))
+        self.assertEqual([list(e.bosses.values()) for e in d.log.values()], [["Rattlegore"], ["Jandice Barov"]])
+        self.assertEqual([e.len for e in d.log.values()], [0, 60])
+
+    def test_who_is_in_the_group_decides_once_it_is_whole(self):
+        self.mates("Ann", "Bob", "Cid", "Dee")
+        self.enter()
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.boss("Rattlegore")
+        self.leave()
+        self.mates(left=True)
+        self.w.advance(120)
+        self.enter()                                     # alone at first, a fight at the door, then the new group
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.w.advance(60)
+        self.mates("Ann", "Xan", "Yve", "Zoe")
+        self.boss("Vectus")
+        d = self.filed()
+        self.assertEqual((d.runs, [list(e.bosses.values()) for e in d.log.values()]), (2, [["Rattlegore"], ["Vectus"]]))
+        self.assertEqual(d.log[2].len, 60)
+
+    def test_replacements_and_a_reformed_group_are_the_same_run(self):
+        self.mates("Ann", "Bob", "Cid", "Dee")
+        self.enter()
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.boss("Rattlegore")
+        self.leave()
+        self.w.advance(120)
+        self.mates("Ann", "Xan", "Yve", "Zoe")           # three left, you two found others
+        self.enter()
+        self.leave()
+        self.mates("Yve", "Ann", "Zoe", "Wes", left=True)    # made anew, mostly the same
+        self.enter()
+        self.boss("Vectus")
+        self.assertEqual(self.filed().runs, 1)
+
+    def test_a_reload_keeps_who_was_there(self):
+        self.mates("Ann", "Bob", "Cid", "Dee")
+        self.enter()
+        self.assertTrue(self.db("run.with")["Ann"] is not None)
+        self.assertIsNone(self.w.eval("ns.db.run.door"))
+        self.ev("PLAYER_REGEN_DISABLED")
+        self.boss("Rattlegore")
+        self.gone()
+        self.assertIsNone(self.w.eval("ns.Deeds.Rec().dg[289].log[1].with"))
+
     def test_a_wipe_counts_who_is_there(self):
         self.enter()
         self.group(5, raid=False)
@@ -1207,6 +1352,259 @@ class Deeds(unittest.TestCase):
         self.w.run("ns.Deeds.Rec().raids = nil")
         self.ev("PLAYER_ENTERING_WORLD", False, True)
         self.assertEqual(self.rec("raids[2981].nights"), 1)
+
+
+BAGS = r'''
+local H = ...
+H.bag, H.loot = {}, {}
+C_Container = {
+    GetContainerNumSlots = function(b) return b == 0 and 16 or 0 end,
+    GetContainerItemInfo = function(b, s)
+        local v = b == 0 and H.bag[s]
+        return v and { itemID = v[1], stackCount = v[2], hyperlink = "|cff1eff00|Hitem:" .. v[1] .. "::|h[Item " .. v[1] .. "]|h|r" } or nil
+    end,
+}
+GetNumLootItems = function() return #H.loot end
+GetLootSlotLink = function(i) local v = H.loot[i] return v and ("|cff1eff00|Hitem:" .. v[1] .. "::|h[Item " .. v[1] .. "]|h|r") end
+GetLootSlotInfo = function(i) local v = H.loot[i] if v then return 1, "Item " .. v[1], v[2] end end
+GetLootSourceInfo = function(i) return H.loot[i] and H.from, 1 end
+'''
+
+
+class LootCount(unittest.TestCase):
+    """What a run (and the open world) counts as looted: worn gear moving in and
+    out of the bags isn't, nor is what comes out of a disenchant."""
+    RING, SWORD, ORE, DUST, SHARD = 7001, 7002, 7003, 10940, 10978
+    PRICE = {RING: 1000, SWORD: 3000, ORE: 50, DUST: 7, SHARD: 11}
+
+    ev, db, enter, leave, gone = Deeds.ev, Deeds.db, Deeds.enter, Deeds.leave, Deeds.gone
+
+    def setUp(self):
+        Deeds.setUp(self)
+        self.w.lua.execute(BAGS, harness_H(self.w))
+        for k, v in self.PRICE.items():
+            self.H.price[k] = v
+        self.H.gear[11] = self.RING
+        self.H.gear[16] = self.SWORD
+        self.ev("BAG_UPDATE_DELAYED")
+        self.enter()
+
+    def goods(self):
+        self.w.advance(5)                                # whatever was held back is settled
+        return self.db("run.goods") or 0
+
+    def world(self):
+        self.w.advance(5)
+        return self.db("worldSession.goods") or 0
+
+    def bag(self, slot, item=None, n=1):
+        self.H.bag[slot] = self.w.lua.table(item, n) if item else None
+
+    def bags(self):
+        self.ev("BAG_UPDATE_DELAYED")
+
+    def worn(self, slot, item=None, say=True):
+        self.H.gear[slot] = item
+        if say:
+            self.ev("PLAYER_EQUIPMENT_CHANGED", slot, item is None)
+
+    # -- gear -------------------------------------------------------------
+
+    def test_a_piece_taken_off_is_not_loot(self):
+        # in the bag and off the slot in one go
+        self.H.gear[11] = None
+        self.bag(1, self.RING)
+        self.bags()
+        self.ev("PLAYER_EQUIPMENT_CHANGED", 11, True)
+        self.assertEqual(self.goods(), 0)
+
+    def test_a_piece_in_the_bag_while_the_slot_still_shows_it(self):
+        self.bag(1, self.RING)
+        self.bags()
+        self.w.advance(0.3)
+        self.worn(11)
+        self.assertEqual(self.goods(), 0)
+
+    def test_a_piece_off_the_slot_before_it_is_in_the_bag(self):
+        self.worn(11)
+        self.bags()                                      # a bag update with the ring nowhere
+        self.w.advance(0.5)
+        self.bag(1, self.RING)
+        self.bags()
+        self.assertEqual(self.goods(), 0)
+
+    def test_a_slot_read_late_with_no_event_after(self):
+        self.ev("PLAYER_EQUIPMENT_CHANGED", 11, True)    # said, but the slot still reads the ring
+        self.bag(1, self.RING)
+        self.bags()
+        self.worn(11, say=False)
+        self.assertEqual(self.goods(), 0)
+
+    def test_swapping_back_and_forth_nets_to_zero(self):
+        self.bag(1, self.ORE)                            # looted: a second weapon to swap with
+        self.bags()
+        self.assertEqual(self.goods(), 50)
+        for order in range(6):
+            off, on = (self.SWORD, self.ORE) if order % 2 == 0 else (self.ORE, self.SWORD)
+            if order < 2:                                # bag first
+                self.bag(1, off); self.bags(); self.worn(16, on)
+            elif order < 4:                              # slot first
+                self.worn(16, on); self.bag(1); self.bags(); self.bag(1, off); self.bags()
+            else:                                        # quicker than anything can settle
+                self.worn(16, on); self.bag(1, off); self.bags(); self.w.advance(0.1)
+                self.worn(16, off); self.bag(1, on); self.bags(); self.w.advance(0.1)
+                self.worn(16, on); self.bag(1, off); self.bags()
+        self.assertEqual(self.goods(), 50)
+
+    def test_loot_of_something_you_wear_still_counts(self):
+        self.bag(1, self.RING)                           # a second ring drops
+        self.bags()
+        self.assertEqual(self.goods(), 1000)
+        self.worn(12, self.RING); self.bag(1); self.bags()   # on it goes, beside the first
+        self.assertEqual(self.goods(), 1000)
+        self.worn(11); self.worn(12)                     # both off, and a third looted at that moment
+        self.bag(1, self.RING); self.bag(2, self.RING); self.bag(3, self.RING)
+        self.bags()
+        self.assertEqual(self.goods(), 2000)
+
+    def test_a_destroyed_piece_hides_no_later_loot(self):
+        self.worn(11)                                    # off the slot, and never in the bags
+        self.w.advance(10)
+        self.bag(1, self.RING)
+        self.bags()
+        self.assertEqual(self.goods(), 1000)
+
+    def test_a_hidden_slot_is_not_an_empty_one(self):
+        self.w.run("""local real = issecretvalue
+            HID = {} issecretvalue = function(v) return v == HID or (real and real(v)) or false end""")
+        self.w.run("local g = GetInventoryItemID GetInventoryItemID = function(u, s) if HIDE then return HID end return g(u, s) end HIDE = true")
+        self.ev("PLAYER_EQUIPMENT_CHANGED", 11, False)
+        self.bag(1, self.RING)                           # a real drop while the slots can't be read
+        self.bags()
+        self.assertEqual(self.goods(), 1000)
+
+    def test_a_bag_taken_off_is_not_loot(self):
+        self.H.gear[20] = self.ORE
+        self.ev("PLAYER_EQUIPMENT_CHANGED", 20, False)
+        self.w.advance(5)
+        self.H.gear[20] = None
+        self.bag(1, self.ORE)
+        self.bags()
+        self.assertEqual(self.goods(), 0)
+
+    def test_a_piece_taken_off_first_thing_after_a_reload(self):
+        self.H.gear[13] = 7004                           # worn since before, and never seen by a bag update
+        self.H.price[7004] = 900
+        self.ev("PLAYER_ENTERING_WORLD", False, True)
+        self.H.gear[13] = None
+        self.bag(1, 7004)
+        self.bags()
+        self.assertEqual(self.goods(), 0)
+
+    def test_other_loot_counts_at_once(self):
+        self.bag(1, self.ORE, 3)
+        self.bags()
+        self.assertEqual(self.db("run.goods"), 150)
+
+    # -- disenchanting ----------------------------------------------------
+
+    def lootable(self, source, *items):
+        self.H["from"] = source
+        self.H.loot = self.w.lua.table(*[self.w.lua.table(i, n) for i, n in items])
+
+    def cast(self, spell=13262):
+        self.ev("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", spell)
+
+    def window(self, item, auto=True):
+        self.ev("LOOT_READY", auto)
+        self.ev("LOOT_OPENED", auto, item)
+
+    def close(self):
+        self.lootable(None)
+        self.ev("LOOT_CLOSED")
+
+    def disenchant(self, order="closed last"):
+        """Slot 1 holds a looted sword; it turns into two dust and a shard."""
+        self.bag(1, self.SWORD)
+        self.bags()
+        self.lootable("Item-1-0-400000001", (self.DUST, 2), (self.SHARD, 1))
+        if order == "cast last":
+            self.window(True); self.cast()
+        else:
+            self.cast(); self.window(True)
+        def bagged():
+            self.bag(1, self.DUST, 2); self.bag(2, self.SHARD)
+            self.bags()
+        if order == "closed first":
+            self.close(); self.w.advance(0.5); bagged()
+        elif order == "one by one":
+            self.bag(1, self.DUST, 2); self.bags(); self.w.advance(4)
+            self.bag(2, self.SHARD); self.bags(); self.close()
+        else:
+            bagged(); self.close()
+
+    def test_a_disenchant_counts_the_item_and_not_the_dust(self):
+        for i, order in enumerate(("closed last", "closed first", "one by one", "cast last")):
+            with self.subTest(order):
+                self.bag(1); self.bag(2); self.bags()
+                self.disenchant(order)
+                self.assertEqual(self.goods(), 3000 * (i + 1))
+
+    def test_the_same_in_the_open_world(self):
+        self.gone()
+        was = self.world()
+        self.disenchant()
+        self.assertEqual(self.world() - was, 3000)
+        self.worn(11); self.bag(3, self.RING); self.bags()
+        self.assertEqual(self.world() - was, 3000)
+
+    def test_a_disenchant_without_a_source_or_item_flag(self):
+        for source in ("Player-1-00000001", "", None):   # named otherwise, or not at all
+            with self.subTest(source):
+                self.bag(1); self.bags()
+                self.lootable(source, (self.DUST, 2))
+                self.cast(); self.window(False)
+                self.bag(1, self.DUST, 2); self.bags(); self.close()
+                self.assertEqual(self.goods(), 0)
+
+    def test_an_interrupted_cast_changes_nothing(self):
+        self.ev("UNIT_SPELLCAST_SENT", "player", "", "Cast-1", 13262)
+        self.ev("UNIT_SPELLCAST_INTERRUPTED", "player", "Cast-1", 13262)
+        self.lootable("Creature-0-1-209-1-7272-0000000001", (self.DUST, 2))
+        self.window(False)
+        self.bag(1, self.DUST, 2); self.bags(); self.close()
+        self.assertEqual(self.goods(), 14)
+
+    def test_a_creature_looted_right_after_the_cast_counts(self):
+        self.cast()                                      # nothing came of it (a full bag)
+        self.lootable("Creature-0-1-209-1-7272-0000000001", (self.DUST, 2))
+        self.window(False)
+        self.bag(1, self.DUST, 2); self.bags(); self.close()
+        self.assertEqual(self.goods(), 14)
+
+    def test_loot_straight_after_a_disenchant_counts(self):
+        # dust from a creature, bagged in the same update as the disenchant's
+        self.lootable("Item-1-0-400000001", (self.DUST, 2))
+        self.cast(); self.window(True); self.close()
+        self.lootable("Creature-0-1-209-1-7272-0000000001", (self.DUST, 3), (self.ORE, 1))
+        self.window(False)
+        self.bag(1, self.DUST, 5); self.bag(2, self.ORE); self.bags(); self.close()
+        self.assertEqual(self.goods(), 3 * 7 + 50)
+
+    def test_dust_left_in_the_window_is_forgotten(self):
+        self.lootable("Item-1-0-400000001", (self.DUST, 2))
+        self.cast(); self.window(True); self.close()     # nothing taken
+        self.w.advance(10)
+        self.bag(1, self.DUST, 2); self.bags()
+        self.assertEqual(self.goods(), 14)
+
+    def test_someone_elses_or_another_spell_is_no_disenchant(self):
+        for unit, spell in (("party1", 13262), ("player", 133)):
+            self.ev("UNIT_SPELLCAST_SUCCEEDED", unit, "Cast-1", spell)
+        self.lootable("Item-1-0-400000001", (self.ORE, 1))    # a lockbox
+        self.window(True)
+        self.bag(1, self.ORE); self.bags(); self.close()
+        self.assertEqual(self.goods(), 50)
 
 
 if __name__ == "__main__":

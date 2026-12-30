@@ -70,6 +70,7 @@
 --   * leaving and coming back within RESUME (a release after a wipe, a hearth
 --     to repair) is the same run; the clock keeps running while you're out.
 --     An end boss down (DungeonLore.IsEnd), or the reset message, ends it.
+--     So does going back in with another group (OtherGroup).
 --   * Fastest counts only full clears (3.10.5, DungeonLore.Full: every boss
 --     but the optional ones, by wing where a dungeon is run by wing, or the
 --     Emperor's run in Blackrock Depths): d.fast = { [key] = { len, t, old,
@@ -85,6 +86,8 @@
 --     wipes or loot. R.journal = { t, runs, first, last } once that's done.
 --   * gold = coin looted + the vendor price of every item you looted
 --     (rolls you won too, kept or sold): log runs keep coin and items apart.
+--     Worn gear going into the bags isn't loot, nor what a disenchant makes
+--     (3.11.1): the item it came from was counted when you looted it.
 local ADDON, ns = ...
 local Secret = ns.Secret
 
@@ -164,7 +167,9 @@ local function ScanBags()
     return counts, links
 end
 
+local ScanWorn
 local function ResetBagSnap()
+    ScanWorn()
     if HasContainerAPI() then
         bagSnap = ScanBags()
         bagReady = bagSnap ~= nil
@@ -578,6 +583,41 @@ local function Wiped(units)
     if me then return dead >= 0.8 * #units end
     return #units > 1 and dead == #units - 1
 end
+-- A wipe anywhere, not only where the game reports a boss: the group is down
+-- (Wiped, over who was there when the fight began). Counted once, until you're
+-- up again; it's the boss's if one was being fought, or had just been.
+local LATE = 30                  -- seconds after a boss went back that the last ones may fall
+local fightWith                  -- who was in sight in the last fight
+local watching                   -- looking while you're dead
+local function SawFight()
+    fightWith = {}
+    for _, u in ipairs(InFight()) do fightWith[Str(Get(UnitName, u)) or u] = true end
+end
+local function CountWipe(name)
+    run.down = name or true
+    run.wipes = (run.wipes or 0) + 1
+    if name then
+        run.wiped = run.wiped or {}
+        run.wiped[name] = (run.wiped[name] or 0) + 1
+    end
+end
+local function CheckWipe()
+    if not run or (run.out and not run.deadOut) then return end
+    local me = Get(UnitIsDeadOrGhost, "player") == true
+    local pull = run.activePull
+    local was = pull and pull.there or fightWith
+    if not was then return end
+    local units = InFight(was)
+    if #units < (me and 2 or 3) or not Wiped(units) then
+        if not me then run.down = nil end
+        return
+    end
+    if run.down then return end
+    local last = not pull and run.pullLog and run.pullLog[#run.pullLog]
+    if last and last.reset and time() - last.t <= LATE then last.reset = nil else last = nil end
+    CountWipe(pull and pull.name or last and last.name or nil)
+    return true
+end
 local function PackRoster(set)
     local out = {}
     for name, class in pairs(set) do out[#out + 1] = name .. ";" .. class end
@@ -874,6 +914,7 @@ local function CloseRun()
     -- out of the door: when you left; logged out inside: the last time seen there
     r.stop = r.out or (r.away and (r.seen or r.t)) or time()
     r.away, r.seen, r.left, r.back, r.again = nil, nil, nil, nil, nil
+    r.with, r.door, r.regroup, r.down = nil, nil, nil, nil
     if not FileRun(r) then
         db.runsHeld = db.runsHeld or {}
         db.runsHeld[#db.runsHeld + 1] = r
@@ -1274,6 +1315,15 @@ local function OpenRun(inst)
         -- back in (a release after a wipe, a hearth to repair): the same run,
         -- and the time outside stays on its clock
         if run.out then
+            local met = false
+            for name in pairs(run.with or {}) do if not (ns.IsMe and ns.IsMe(name)) then met = true end end
+            -- (not if you're still waiting to see who's here from the last time in)
+            if met and not run.door then
+                local left = run.left
+                run.left = nil
+                local was = Copy(run)
+                run.left, run.door = left, { was = was, t = time() }
+            end
             run.outSecs, run.out = (run.outSecs or 0) + math.max(0, time() - run.out), nil
             if run.left and not run.back then run.back = time() end
         end
@@ -1329,19 +1379,11 @@ local function Tail(list, t)
     return out
 end
 
--- A boss dead before you last left stands again: somebody reset the dungeon,
--- and only the one who resets it is told. Without this, runs back to back that stop
--- short of the end boss are one long run (8 of 14 in Joe's own LBRS, ZF and
--- SFK history). The run as it stood at the door is filed; what came since the
--- way back in is the new run.
-local function NewCopy(name)
-    local was, r = run and run.left, run
-    if not (was and r.back) then return end
-    local dead = false
-    for _, b in ipairs(was.bosses or {}) do if b.name == name then dead = true break end end
-    if not dead then return end
-    local t = r.back
-    local new = { t = t, id = r.id, kind = r.kind, name = r.name, diff = r.diff, z = r.z, go = r.again, fight = r.again and r.fight,
+-- One run turns out to be two: `was`, the run as it stood when the first
+-- ended, is filed, and what came since `t` is the new run (go: its first fight).
+local function Cut(was, t, go)
+    local r = run
+    local new = { t = t, id = r.id, kind = r.kind, name = r.name, diff = r.diff, z = r.z, go = go, fight = go and r.fight,
         bosses = Tail(r.bosses, t), pullLog = Tail(r.pullLog, t), kills = Minus(r.kills, was.kills) or 0,
         deaths = Minus(r.deaths, was.deaths) or 0, wipes = Minus(r.wipes, was.wipes), gold = Minus(r.gold, was.gold),
         goods = Minus(r.goods, was.goods), market = Minus(r.market, was.market), rolls = MinusRolls(r.rolls, was.rolls),
@@ -1370,10 +1412,51 @@ local function NewCopy(name)
     table.insert(db.deeds, at, { k = "run", t = t, z = new.z, dg = new.id, name = new.name, diff = new.diff })
 end
 
+-- A boss dead before you last left stands again: somebody reset the dungeon,
+-- and only the one who resets it is told. Without this, runs back to back that stop
+-- short of the end boss are one long run (8 of 14 in Joe's own LBRS, ZF and
+-- SFK history). The run as it stood at the door is filed; what came since the
+-- way back in is the new run.
+local function NewCopy(name)
+    local was, r = run and run.left, run
+    if not (was and r.back) then return end
+    local dead = false
+    for _, b in ipairs(was.bosses or {}) do if b.name == name then dead = true break end end
+    if not dead then return end
+    Cut(was, r.back, r.again)
+end
+
+-- Another group is another copy of the dungeon, whatever the clock says (Joe,
+-- 2026-12-29: his Upper Spire run went on in the next group's, wipes, time and
+-- all). run.with: everyone met in the run. Settled once you're back in: nobody
+-- of them is there, or you left that group (run.regroup) and fewer than half
+-- of this one are. One old face in a group you never left is the same run.
+-- Until there's a whole group to look at, run.door keeps how it stood.
+local function With()
+    if not run or run.out or run.door then return end
+    run.with = Roster(run.with or {})
+end
+local function OtherGroup()
+    local door = run and not run.out and run.door
+    if not door then return end
+    local now, n, kept, old = Roster({}), 0, 0, door.was.with
+    for name in pairs(now) do if not (ns.IsMe and ns.IsMe(name)) then n = n + 1 if old[name] then kept = kept + 1 end end end
+    local size = GetNumGroupMembers and Get(GetNumGroupMembers) or 0
+    if n == 0 or n < size - 1 then return end   -- alone so far, or names still to come
+    run.door = nil
+    if kept == 0 or (run.regroup and kept * 2 < n) then
+        Cut(door.was, door.t, run.fight and run.fight >= door.t and (door.go or run.fight) or nil)
+        run.roster = nil
+        RefreshInstanceHUDs()
+    end
+    run.regroup = nil
+    With()
+end
+
 local function Where()
     local inst, hidden = Instance()
     if hidden then return end
-    if inst then OpenRun(inst)
+    if inst then OpenRun(inst) OtherGroup() With()
     else
         if run and not run.out then Leave() end
         if run and Over(run) then CloseRun() end
@@ -1389,6 +1472,7 @@ local function Fought(t)
         run.go = run.go or t
         run.fight = t
         if run.back then run.again = run.again or t end
+        if run.door then run.door.go = run.door.go or t end
     end
 end
 
@@ -1719,8 +1803,96 @@ local function LootTarget()
     return RunTarget()
 end
 
+-- Worn gear taken off lands in the bags, and the bags and the slot don't change
+-- in the same moment or in a fixed order. So whatever leaves a slot (left) is
+-- set against what the bags gain of that item (got) once both have been quiet
+-- for SWAP seconds; only the rest was looted.
+local SWAP = 2
+local worn                       -- slot -> item ID, bags' own slots (20-23) too
+local swaps = {}                 -- item ID -> { left, got, link, target, turn }
+
+local function Swap(id)
+    local s = swaps[id] or { left = 0, got = 0, turn = 0 }
+    swaps[id] = s
+    s.turn = s.turn + 1
+    local turn = s.turn
+    C_Timer.After(SWAP, function()
+        ScanWorn()               -- a slot read late starts the wait again
+        if swaps[id] ~= s or s.turn ~= turn then return end
+        swaps[id] = nil
+        if s.got > s.left and (s.target == run or s.target == world) then Worth(s.link or id, s.got - s.left, s.target) end
+    end)
+    return s
+end
+
+function ScanWorn()
+    if type(GetInventoryItemID) ~= "function" then return end
+    local now, less = {}, {}
+    for slot = 1, 23 do
+        local ok, id = pcall(GetInventoryItemID, "player", slot)
+        if not ok or Secret(id) then id = worn and worn[slot] end   -- can't be read: as it was
+        now[slot] = id
+        if id then less[id] = (less[id] or 0) - 1 end
+    end
+    for _, id in pairs(worn or {}) do less[id] = (less[id] or 0) + 1 end
+    local had = worn
+    worn = now
+    for id, n in pairs(less) do
+        if had and n > 0 then
+            local s = Swap(id)
+            s.left = s.left + n
+        end
+    end
+end
+
+local function Worn(id)
+    for _, w in pairs(worn or {}) do if w == id then return true end end
+    return false
+end
+
+-- Disenchanting: the cast, then a loot window that came from an item. What lies
+-- in it (made) isn't loot when it reaches the bags, which may be a moment after
+-- the window has closed.
+local DISENCHANT, MADE = 13262, 2
+local castAt                     -- when a disenchant went off, until its window is found
+local made, madeUntil = {}, 0    -- item ID -> how many
+
+-- true: an item; false: a creature, a chest...; nil: the client doesn't say.
+local OTHERS = { Creature = true, Vehicle = true, GameObject = true, Corpse = true, Pet = true }
+local function FromItem(flag)
+    local kind = (Str(Get(GetLootSourceInfo, 1)) or ""):match("^%a+")
+    if kind == "Item" or (not Secret(flag) and flag == true) then return true end
+    if OTHERS[kind or ""] then return false end
+end
+
+local function Disenchanted(flag, late)
+    if not castAt or GetTime() - castAt > MADE then return end
+    local item = FromItem(flag)
+    if item == false or (late and not item) then return end
+    local n = tonumber(Get(GetNumLootItems)) or 0
+    if n == 0 then return end
+    castAt = nil
+    if GetTime() > madeUntil then made = {} end
+    madeUntil = math.huge
+    for i = 1, n do
+        local link = Str(Get(GetLootSlotLink, i))
+        local id = link and tonumber(link:match("item:(%d+)"))
+        local ok, _, _, count = pcall(GetLootSlotInfo, i)
+        if id then made[id] = (made[id] or 0) + (ok and not Secret(count) and tonumber(count) or 1) end
+    end
+end
+
+-- How many of these were looted, once a disenchant's are taken off.
+local function NotMade(id, n)
+    if not made[id] or GetTime() > madeUntil then return n end
+    local k = math.min(n, made[id])
+    made[id] = made[id] - k
+    return n - k
+end
+
 local function OnBagsChanged()
     if not HasContainerAPI() then return end
+    ScanWorn()
     local now, links = ScanBags()
     if not now then return end
     local target = LootTarget()
@@ -1730,8 +1902,12 @@ local function OnBagsChanged()
     end
     for id, cnt in pairs(now) do
         local prev = bagSnap[id] or 0
-        if cnt > prev then
-            Worth(links[id] or id, cnt - prev, target)
+        local n = cnt > prev and NotMade(id, cnt - prev) or 0
+        if n > 0 and (swaps[id] or Worn(id)) then
+            local s = Swap(id)
+            s.got, s.link, s.target = s.got + n, links[id], target
+        elseif n > 0 then
+            Worth(links[id] or id, n, target)
         end
     end
     bagSnap, bagReady = now, true
@@ -1810,14 +1986,15 @@ end
 local frame = CreateFrame("Frame")
 local EVENTS = {
     "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ENCOUNTER_START", "ENCOUNTER_END", "PARTY_KILL", "PLAYER_DEAD",
-    "PLAYER_ALIVE", "PLAYER_UNGHOST",
-    "CHAT_MSG_COMBAT_XP_GAIN", "CHAT_MSG_MONEY", "PLAYER_MONEY", "LOOT_OPENED", "LOOT_CLOSED",
+    "PLAYER_ALIVE", "PLAYER_UNGHOST", "GROUP_ROSTER_UPDATE", "GROUP_LEFT",
+    "CHAT_MSG_COMBAT_XP_GAIN", "CHAT_MSG_MONEY", "PLAYER_MONEY", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED",
     "PLAYER_LEVEL_UP", "PLAYER_EQUIPMENT_CHANGED", "LOOT_HISTORY_UPDATE_DROP", "QUEST_TURNED_IN",
     "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "CHAT_MSG_LOOT", "CHAT_MSG_SYSTEM",
     "BAG_UPDATE_DELAYED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
     "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "TRADE_SHOW", "TRADE_CLOSED",
 }
 for _, e in ipairs(EVENTS) do pcall(frame.RegisterEvent, frame, e) end
+if frame.RegisterUnitEvent then pcall(frame.RegisterUnitEvent, frame, "UNIT_SPELLCAST_SUCCEEDED", "player") end
 
 local HANDLERS = {
     PLAYER_ENTERING_WORLD = function(login, reload)
@@ -1851,6 +2028,7 @@ local HANDLERS = {
     ENCOUNTER_START = function(id, name)
         if not run then return end
         Fought()
+        run.down = nil
         name = Str(name)
         if name then
             if ns.DungeonLore and ns.DungeonLore.CanonicalBoss then
@@ -1896,9 +2074,7 @@ local HANDLERS = {
             local function Judge()
                 if r ~= run or not p.reset or not Wiped(units) then return end
                 p.reset = nil
-                r.wipes = (r.wipes or 0) + 1
-                r.wiped = r.wiped or {}
-                r.wiped[name] = (r.wiped[name] or 0) + 1
+                if not r.down then CountWipe(name) end
             end
             Judge()
             -- (the last ones can fall a moment after the game calls it)
@@ -1944,7 +2120,13 @@ local HANDLERS = {
     PARTY_KILL = function()
         if run then run.kills = run.kills + 1 Fought() end
     end,
-    PLAYER_REGEN_DISABLED = function() Fought() end,
+    PLAYER_REGEN_DISABLED = function()
+        Fought()
+        SawFight()
+        if run and not IsDeadOrGhost() then run.down = nil end
+    end,
+    GROUP_ROSTER_UPDATE = function() OtherGroup() With() end,
+    GROUP_LEFT = function() if run then run.regroup = true end end,
     PLAYER_REGEN_ENABLED = function() if run and run.go then Fought() end end,
     CHAT_MSG_LOOT = function(text) OnLoot(text) end,
     CHAT_MSG_SYSTEM = function(text)
@@ -1959,6 +2141,18 @@ local HANDLERS = {
             local b = run.activePull and run.activePull.name
             if b then run.bdeaths = AddTo(run.bdeaths, { [b] = 1 }) end
             run.deadOut = true
+            for _, u in ipairs(InFight()) do
+                fightWith = fightWith or {}
+                fightWith[Str(Get(UnitName, u)) or u] = true
+            end
+            -- the others may fall after you, or after you've let go
+            if CheckWipe() then RefreshInstanceHUDs() end
+            if not watching and C_Timer and C_Timer.NewTicker then
+                watching = C_Timer.NewTicker(1, function()
+                    if CheckWipe() then RefreshInstanceHUDs() end
+                    if not run or not IsDeadOrGhost() then watching:Cancel() watching = nil end
+                end)
+            end
         end
     end,
     PLAYER_ALIVE = function()
@@ -1986,10 +2180,20 @@ local HANDLERS = {
         end
     end,
     PLAYER_MONEY = OnMoney,
-    LOOT_OPENED = function() looting = true end,
-    LOOT_CLOSED = function() looting = false moneyUntil = GetTime() + 1 end,
+    LOOT_READY = function() Disenchanted() end,
+    LOOT_OPENED = function(_, fromItem) looting = true Disenchanted(fromItem) end,
+    LOOT_CLOSED = function()
+        looting = false
+        moneyUntil = GetTime() + 1
+        if madeUntil == math.huge then madeUntil = GetTime() + MADE end
+    end,
+    UNIT_SPELLCAST_SUCCEEDED = function(unit, _, spell)
+        if unit ~= "player" or Secret(spell) or spell ~= DISENCHANT then return end
+        castAt = GetTime()
+        if looting then Disenchanted(nil, true) end
+    end,
     PLAYER_LEVEL_UP = OnLevel,
-    PLAYER_EQUIPMENT_CHANGED = OnEquip,
+    PLAYER_EQUIPMENT_CHANGED = function(slot) ScanWorn() OnEquip(slot) end,
     LOOT_HISTORY_UPDATE_DROP = OnDrop,
     QUEST_TURNED_IN = OnQuest,
     BAG_UPDATE_DELAYED = OnBagsChanged,
@@ -2019,6 +2223,9 @@ C_Timer.NewTicker(10, function()
     if clock0 then db.deedClock = db.deedClock + math.min(60, now - clock0) end
     clock0 = now
     if run and not run.out then run.seen = time() end
+    pcall(OtherGroup)
+    pcall(With)
+    pcall(CheckWipe)
     if run and Over(run) then CloseRun() end
     pcall(CheckGear)
 end)

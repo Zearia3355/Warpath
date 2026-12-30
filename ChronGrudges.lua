@@ -402,7 +402,7 @@ local function Lines(list, parent, px, texts, cx, y, lh)
 end
 
 -- A name's tooltip: the Chronicle's own for a player, with what the page
--- knows: a mark's last sighting, its note and why. guess: on a death's line.
+-- knows: a mark's last sighting, its note and why. guess: on a death's line, when the game didn't name them.
 local function PersonTip(owner, full, class, r, guess, chars)
     if not full then return end
     local more = { key = Grudge.Key(full) or full }
@@ -420,7 +420,7 @@ local function PersonTip(owner, full, class, r, guess, chars)
             end
         end
     end
-    if guess then more.hint = "The game hides who struck the blow: this is the best guess." end
+    if guess then more.hint = "The game didn't say who struck the blow: this is the best guess." end
     Book.FoeTooltip(owner, Book.WhoIs(ns.DisplayName(full), class, more))
 end
 Page.PersonTip = PersonTip
@@ -749,11 +749,6 @@ local function BuildEntry(R)
         local p = Ally()
         Tip.Control(self, "ANCHOR_TOP", p and p.hide and "Show kills" or "Hide kills", "Whether their kills and deaths count in your Allies pages. Their marks stay on your map, and they aren't told.")
     end)
-    P.whisper = P.foot:Button("Whisper", function()
-        local e = P.page
-        if e and e.ally then ns.Allies.WhisperTo(e.char and e.char.n or ns.Allies.NameOf(e.ally))
-        elseif e and e.whisper then ns.Allies.WhisperTo(e.whisper) end
-    end, "right")
     P.remove = P.foot:Button("Remove ally...", function() if Ally() then ns.Allies.AskRemove(Ally()) end end, "right")
     P.takeBack = P.foot:Button("Take back the request", function()
         if Ally() then ns.Allies.Remove(Ally()) Render() end
@@ -1448,7 +1443,7 @@ local function LogLine(i)
         hit:SetPoint("BOTTOMRIGHT", l.name, "BOTTOMRIGHT")
         hit:SetScript("OnEnter", function(self)
             local e = l.e
-            if e and e.full and Live() then PersonTip(self, e.full, e.class, Grudge.Get(e.full), e.k == "d") end
+            if e and e.full and Live() then PersonTip(self, e.full, e.class, Grudge.Get(e.full), e.k == "d" and not e.sure) end
         end)
         hit:SetScript("OnLeave", GameTooltip_Hide)
         hit:SetScript("OnClick", function()
@@ -1623,7 +1618,6 @@ local function LayFoot(e)
     local p = e and e.ally
     P.hide:SetShown(p ~= nil and p.st == "ok")
     P.hide:SetText(p and p.hide and "Show kills" or "Hide kills")
-    P.whisper:SetShown(p ~= nil or e ~= nil and e.whisper ~= nil)
     P.remove:SetShown(p ~= nil and p.st == "ok")
     P.takeBack:SetShown(p ~= nil and p.st == "asked")
     if Live() then P.inscribe:Enable() else P.inscribe:Disable() end

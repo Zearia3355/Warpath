@@ -69,6 +69,8 @@ local OFF = {}
 local function At(dg)
     local o = OFF[dg]
     if not o then
+        local two = ns.DungeonLore.HALVES[dg] -- a roll there doesn't say which half: where the one you know is
+        if two then for _, h in ipairs(two) do if OFF[h] then return OFF[h][1], OFF[h][2] end end end
         local x, y = Place({ dg = dg, x = 0 })
         o = { x or WORLD[1], y or WORLD[2] }
         OFF[dg] = o
@@ -287,7 +289,9 @@ function W.Lay(db, who, class, want, thins)
     local function Heal(e, len, first)
         heals = heals + 1
         e.line = HEALS[heals]
-        if e.line then len = max(len, 2.55 + 0.05 * #e.line) end
+        e.go, e.fly = 0.4, 0.75 -- when your soul sets off, and how long it flies: she speaks when it gets there
+        if heals > 1 then e.go, e.fly = 0.15, 0.4 end -- you know the way
+        if e.line then len = max(len, e.go + e.fly + 1.4 + 0.05 * #e.line) end
         e.heal, e.nth, e.healT = true, heals, len
         local x, y, best = nil, nil, nil
         local foe = UnitFactionGroup("player") == "Alliance" and "H" or "A"
@@ -360,7 +364,7 @@ function W.Lay(db, who, class, want, thins)
             elseif e.kind == "death" then
                 e.run = 0
                 Cue(u, "fall", 0.6)
-                if e.heal then Cue(u + 0.35, "soul", 0.8) Cue(u + e.healT - 0.45, "rise", 0.7) end
+                if e.heal then Cue(u + e.go - 0.05, "soul", 0.8) Cue(u + e.healT - 0.45, "rise", 0.7) end
             elseif e.kind == "quest" then
                 e.run = min(5, #e.names)
                 e.words = #e.names == 1 and "QUEST DONE" or #e.names .. " QUESTS DONE"
@@ -504,11 +508,11 @@ function W.Lay(db, who, class, want, thins)
         u = u + 2.1
         End(s)
         local d = c.e.deed
-        local e = { kind = "run", t = d.t, stop = d.stop, z = d.z, n = d.name, dg = dg, count = d.bosses, last = d.last,
+        local e = { kind = "run", t = d.t, stop = d.stop, z = d.z, n = d.name, dg = Pick.Raw(dg), count = d.bosses, last = d.last,
             deaths = d.deaths or 0, bosses = {}, pace = "brief", lvls = {}, nth = 0 }
-        e.who, e.log = Inside.Log(dg, d.t)
+        e.who, e.log = Inside.Log(e.dg, d.t)
         for _, b in ipairs(db.deeds) do
-            if b.k == "boss" and b.dg == dg and b.t >= e.t and b.t <= e.stop + 5 then e.bosses[#e.bosses + 1] = { t = b.t, n = b.name } end
+            if b.k == "boss" and b.dg == e.dg and b.t >= e.t and b.t <= e.stop + 5 then e.bosses[#e.bosses + 1] = { t = b.t, n = b.name } end
         end
         e.trip = Inside.Plan(e)
         local rate = Clamp(e.trip.L / (6 + 1.0 * #e.bosses), 1.0, 1.5)
@@ -638,7 +642,7 @@ local function OnStop(s, e, u) -- held on a blow, creeping in
     local a = u - e.u
     if e.heal then -- off with your soul to the graveyard, and there while she has her word
         local near = min(2500, s.fit and s.fit[3] * 0.72 or 2500)
-        local g = Ease((a - 0.4) / 0.6)
+        local g = Ease((a - e.go) / (e.fly * 0.8))
         local wide = max(near, min(e.far * 1.5, 5200))
         local ox = s.log and wide * 0.17 or 0
         return Mix(e.px, e.gx, 0.72 * g) + ox, Mix(e.py, e.gy, 0.72 * g) - near * 0.052, Mix(near * 1.12, wide, g) * (1 - 0.03 * C01(a / e.healT))

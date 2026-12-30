@@ -16,8 +16,16 @@ P.DOOR = { [289] = { 1422, .697, .732 }, [329] = { 1423, .313, .157 }, [229] = {
 P.RAID = { [2981] = true, [3052] = true }
 local CITY = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true, [2652] = true }
 
+-- A place the journal shows as two (the Lower and the Upper Spire) is two here as well: the same door, each with
+-- its own count. Its runs carry the half's ID (229.1), and P.Raw gives the game's one back.
+local HALVES = ns.DungeonLore.HALVES
+function P.Raw(dg) return floor(dg) end
+local function Of(dg, half) return HALVES[dg] and HALVES[dg][half or 1] or dg end
+local function Names(l) local o = {} for i, b in ipairs(l) do o[i] = b.name end return o end
+
 ns.OnBind(function()
     for id, d in pairs(ns.Atlas and ns.Atlas.DOORS or {}) do if not P.DOOR[id] then P.DOOR[id] = d end end
+    for id, two in pairs(HALVES) do for _, h in ipairs(two) do P.DOOR[h] = P.DOOR[id] end end
 end)
 
 -- Fights off the maps' marks, runs off the life's list, rolls you won.
@@ -52,7 +60,7 @@ local function Moments(db)
                 local key = r.dg .. ":" .. o.go
                 if not runs[key] then
                     runs[key] = true
-                    E[#E + 1] = { t = o.go, kind = "run", dg = r.dg, bosses = #o.bosses, mobs = o.kills, deaths = o.deaths, len = max(o.fight - o.go, 60), clear = o.clear }
+                    E[#E + 1] = { t = o.go, kind = "run", dg = Of(r.dg, HALVES[r.dg] and ns.DungeonLore.RunHalf(r.dg, Names(o.bosses))), bosses = #o.bosses, mobs = o.kills, deaths = o.deaths, len = max(o.fight - o.go, 60), clear = o.clear }
                 end
             end
             r = nil
@@ -60,7 +68,7 @@ local function Moments(db)
         local key = r and r.dg and r.t and r.dg .. ":" .. r.t
         if key and not runs[key] then
             runs[key] = true
-            E[#E + 1] = { t = r.t, kind = "run", dg = r.dg, bosses = r.bosses or 0, mobs = r.kills or 0, deaths = r.deaths or 0, len = max(r.len or 0, 60), clear = r.clear }
+            E[#E + 1] = { t = r.t, kind = "run", dg = Of(r.dg, r.half), bosses = r.bosses or 0, mobs = r.kills or 0, deaths = r.deaths or 0, len = max(r.len or 0, 60), clear = r.clear }
         end
     end
     for _, d in ipairs(db.deeds or {}) do
@@ -125,9 +133,13 @@ function P.All(db)
             M[#M + 1] = { t = d.t, kind = d.k == "lvl" and "level" or "quest", z = z, x = x, y = y, n = d.name, lvl = d.lvl, city = CITY[z] }
         elseif d.k == "run" and d.kind == "run" then
             local have
-            for _, e in ipairs(E) do if e.kind == "run" and e.dg == d.dg and abs(e.t - d.t) < 900 then have = true e.stop, e.deed = d.stop, d end end
+            for _, e in ipairs(E) do if e.kind == "run" and P.Raw(e.dg) == d.dg and abs(e.t - d.t) < 900 then have = true e.stop, e.deed = d.stop, d end end
             if not have then -- a run the life's list hasn't got
-                M[#M + 1] = { t = d.t, kind = "run", dg = d.dg, bosses = d.bosses or 0, mobs = d.kills or 0, deaths = d.deaths or 0, len = max((d.stop or d.t) - d.t, 60), stop = d.stop, deed = d }
+                local names = {}
+                for _, b in ipairs(HALVES[d.dg] and db.deeds or {}) do
+                    if b.k == "boss" and b.dg == d.dg and b.t >= d.t and b.t <= (d.stop or d.t) then names[#names + 1] = b.name end
+                end
+                M[#M + 1] = { t = d.t, kind = "run", dg = Of(d.dg, HALVES[d.dg] and ns.DungeonLore.RunHalf(d.dg, names)), bosses = d.bosses or 0, mobs = d.kills or 0, deaths = d.deaths or 0, len = max((d.stop or d.t) - d.t, 60), stop = d.stop, deed = d }
             end
         end
     end
@@ -274,7 +286,7 @@ function P.Direct(db, E, want)
         local pick
         for _, e in ipairs(runs[dg]) do
             local n = 0
-            if e.deed then for _, d in ipairs(db.deeds or {}) do if d.k == "boss" and d.dg == dg and d.t >= e.deed.t - 5 and d.t <= (e.deed.stop or e.t + e.len) + 5 then n = n + 1 end end end
+            if e.deed then for _, d in ipairs(db.deeds or {}) do if d.k == "boss" and d.dg == P.Raw(dg) and d.t >= e.deed.t - 5 and d.t <= (e.deed.stop or e.t + e.len) + 5 then n = n + 1 end end end
             e.named = n
             if n >= 4 and (not pick or Better(e, pick)) then pick = e end
         end

@@ -629,7 +629,7 @@ class Page(unittest.TestCase):
         self.assertEqual(self.w.eval("(select(2, ns.FoesList.Rows(2)))"), "One online  \u00b7  one away")
         self.assertIn("Also plays Danika.", self.w.eval("ns.FoesList.Page(ns.Chron.view.grudges[1]).prose"))
         self.assertIn("one other character", self.w.eval(f"{self.P}.who:GetText()"))
-        for b in ("hide", "whisper", "remove"):
+        for b in ("hide", "remove"):
             self.assertTrue(self.shown(f"{self.P}.{b}"), b)
         # away, the character they were on last; and the row stays theirs
         self.w.run("ns.ChronGrudges.Choose(1) __H.on = {} ns.Chronicle.Refresh()")
@@ -664,8 +664,8 @@ class Page(unittest.TestCase):
         self.assertEqual([self.sub(3), self.sub(4)], ["Warrior  \u00b7  Tanaris", "Druid  \u00b7  last on 2 days ago"])
         self.assertEqual(self.w.eval("ns.Chron.view.grudges[4].lv"), 33)
         self.w.run("ns.ChronGrudges.Choose(3)")
-        self.assertTrue(self.shown(f"{self.P}.whisper"))
-        self.assertFalse(self.shown(f"{self.P}.remove"))
+        for b in ("hide", "remove"):
+            self.assertFalse(self.shown(f"{self.P}.{b}"), b)
 
     def test_a_row_too_long_for_its_figure_drops_the_class(self):
         self.ally()
@@ -733,7 +733,7 @@ class Page(unittest.TestCase):
                 self.w.run(f"ns.ChronGrudges.Choose({k}, true)")
                 recs = {r["obj"]["__seq"]: r["box"] for r in self.B.measure_book(self.w, self.typ).records}
                 row = []
-                for b in (first, "way", "move", "forgive", "markOne", "hide", "whisper", "remove", "takeBack"):
+                for b in (first, "way", "move", "forgive", "markOne", "hide", "remove", "takeBack"):
                     seq = self.w.eval(f"{self.P}.{b}.__seq")
                     if self.shown(f"{self.P}.{b}"):
                         row.append((recs[seq][0], recs[seq][2], b))
@@ -741,6 +741,123 @@ class Page(unittest.TestCase):
                 for a, b in zip(row, row[1:]):
                     self.assertLess(a[1] + 4, b[0], (i, k, a, b))
                 self.assertLessEqual(row[-1][1], 996, (i, k))
+
+
+class DeathRecap(unittest.TestCase):
+    """Who really killed you (3.11.1): the game's death recap, half a second
+    after you fall, with the old guess for when it has no player to name."""
+
+    def setUp(self):
+        self.w = Wow().login()
+        self.w.run("""C_DeathRecap = { GetRecapEvents = function() return __H.recap end }
+            GetPlayerInfoByGUID = function(g)
+                local t = { ["Player-1-A"] = { "Mage", "MAGE", "Gnome", "Gnome", 2, "Mana", "Mommi", 60 },
+                            ["Player-1-B"] = { "Rogue", "ROGUE", "Human", "Human", 2, "Stabby", "Mcdaggr", 58 },
+                            ["Player-1-C"] = { "Warrior", "WARRIOR", "Orc", "Orc", 2, "Friendly", "Duelist", 60 } }
+                if t[g] then return unpack(t[g]) end
+            end
+            __H.recap = {}
+            __T = time()""")
+
+    def hits(self, *hits):
+        """(guid, name, overkill, seconds before the death), the last hit first."""
+        self.w.run("__H.recap = {" + ",".join(
+            f'{{ sourceGUID = "{g}", sourceName = "{n}", overkill = {o}, amount = 100, timestamp = time() - {ago} }}'
+            for g, n, o, ago in hits) + "}")
+
+    def guess(self, full="Grim-Dawnmere", cls="WARRIOR"):
+        self.w.run(f"""local f, now = ns.Foes, GetTime()
+            f.last = {{ full = "{full}", short = "Grim", class = "{cls}", at = now }} f.Fought("{full}", "Grim", "{cls}")""")
+
+    def die(self, wait=1):
+        self.w.run("ns.cfg.grudge.auto = 'offer' ns.cfg.selfChat = true __H.shared = {} __H.killers = {}"
+                   " local od = ns.Grudge.OnDeath ns.Grudge.OnDeath = function(f, c, m, s, o) __H.killers = { f }"
+                   " for _, e in ipairs(o or {}) do __H.killers[#__H.killers + 1] = e.full end return od(f, c, m, s, o) end")
+        self.w.fire("PLAYER_DEAD")
+        if wait:
+            self.w.advance(wait)
+
+    def mark(self, field):
+        return self.w.eval(f"""(function() for _, z in pairs(WarpathDB.maps) do for i = #(z.marks or {{}}), 1, -1 do
+            local m = z.marks[i] if m[4] == 'death' then return m.{field} end end end return 'none' end)()""")
+
+    def killers(self):
+        return [self.w.eval(f"__H.killers[{i}]") for i in range(1, self.w.eval("#__H.killers") + 1)]
+
+    def test_the_killing_blow_names_the_killer_not_the_guess(self):
+        self.guess()
+        self.hits(("Player-1-A", "Mana Mommi", 894, 0), ("Player-1-A", "Mana Mommi", -1, 1), ("Player-1-B", "Stabby Mcdaggr", -1, 4))
+        self.die()
+        self.assertEqual([self.mark(k) for k in ("kf", "kn", "kc", "ra", "lv", "pvp")],
+                         ["Mana-Mommi", "Mana", "MAGE", "Gnome", 60, True])
+        self.assertTrue(self.mark("ks"))
+        self.assertTrue(self.w.eval("ns.Fights.List()[1].ev[1].sure"), "so its tooltip doesn't call it a guess")
+        self.assertEqual(self.killers(), ["Mana-Mommi", "Stabby-Mcdaggr", "Grim-Dawnmere"], "then who else hit you, then who was on you")
+        self.assertIsNone(self.w.H.errors)
+
+    def test_a_death_is_one_mark_where_and_when_you_fell(self):
+        self.hits(("Player-1-A", "Mana Mommi", 10, 0))
+        t, x, y = self.w.eval("time()"), self.w.eval("ns.Q(__H.player.x)"), self.w.eval("ns.Q(__H.player.y)")
+        self.die(wait=None)
+        self.assertEqual(self.mark("kf"), "none", "not written down yet")
+        self.w.run("__H.player.x, __H.player.y = 0.1, 0.1")         # released at once: at the graveyard
+        self.w.fire("PLAYER_ALIVE")
+        self.w.advance(2)
+        self.assertEqual([self.w.eval(f"WarpathDB.lastDeath[{i}]") for i in (2, 3)], [x, y])
+        self.assertLessEqual(abs(self.w.eval("WarpathDB.lastDeath[4]") - t), 0)
+        self.assertEqual(self.w.eval("WarpathDB.deaths"), 1)
+
+    def test_logging_out_at_once_still_keeps_the_death(self):
+        self.hits(("Player-1-A", "Mana Mommi", 10, 0))
+        self.die(wait=None)
+        self.w.fire("PLAYER_LOGOUT")
+        self.assertEqual(self.mark("kf"), "Mana-Mommi")
+        self.w.advance(2)
+        self.assertEqual(self.w.eval("WarpathDB.deaths"), 1, "and only once")
+
+    def test_a_creatures_last_blow_leaves_the_last_player_to_hit_you(self):
+        self.hits(("Creature-0-1", "Ice Thistle Yeti", 20, 0), ("Player-1-B", "Stabby Mcdaggr", -1, 2), ("Player-1-A", "Mana Mommi", -1, 5))
+        self.die()
+        self.assertEqual([self.mark("kf"), self.mark("ks")], ["Stabby-Mcdaggr", None], "a guess still")
+
+    def test_the_guess_stands_when_the_game_names_no_player(self):
+        for what, recap in (("nothing", "{}"), ("nil", "nil"), ("hidden", "'secret'"),
+                            ("creatures", '{ { sourceGUID = "Creature-0-1", sourceName = "Yeti", overkill = 9 } }'),
+                            ("a pet", '{ { sourceGUID = "Pet-0-1", sourceName = "Fluffy", overkill = 9 } }'),
+                            ("an older death", '{ { sourceGUID = "Player-1-A", sourceName = "Mana Mommi", overkill = 9, timestamp = time() - 900 } }')):
+            with self.subTest(what=what):
+                self.setUp()
+                self.guess()
+                self.w.run(f"__H.recap = {recap}")
+                self.die()
+                self.assertEqual([self.mark("kf"), self.mark("kc"), self.mark("ks")], ["Grim-Dawnmere", "WARRIOR", None])
+                self.assertIsNone(self.w.H.errors)
+
+    def test_an_error_in_the_recap_loses_nothing(self):
+        self.guess()
+        self.w.run("C_DeathRecap.GetRecapEvents = function() error('no') end")
+        self.die()
+        self.assertEqual(self.mark("kf"), "Grim-Dawnmere")
+
+    def test_a_death_to_a_creature_is_not_a_players(self):
+        self.hits(("Creature-0-1", "Ice Thistle Yeti", 20, 0))
+        self.die()
+        self.assertEqual([self.mark("pvp"), self.mark("kf")], [None, None])
+
+    def test_your_own_hits_and_a_duel_before_it_are_nobodys_kill(self):
+        self.w.run("UnitFactionGroup = function() return 'Horde', 'Horde' end")
+        me = self.w.eval("ns.myName")
+        self.hits(("Creature-0-1", "Ice Thistle Yeti", 20, 0), ("Player-1-Z", me, -1, 1), ("Player-1-C", "Friendly Duelist", -1, 6))
+        self.die()
+        self.assertEqual([self.mark("pvp"), self.mark("kf")], [None, None])
+
+    def test_a_kill_credited_as_you_fall_starts_the_next_streak(self):
+        self.hits(("Player-1-A", "Mana Mommi", 10, 0))
+        self.w.run("ns.session.streak = 4")
+        self.die(wait=None)
+        self.w.run("ns.session.streak = 5")
+        self.w.advance(1)
+        self.assertEqual(self.w.eval("ns.session.streak"), 1)
 
 
 if __name__ == "__main__":

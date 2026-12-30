@@ -9,6 +9,7 @@ Work nobody is doing yet. Work in progress and checks waiting on Joe are in `ope
 ## Bugs
 
 None open. Guild sharing inside battlegrounds is an investigation in `open-items.md`.
+- Spacing test, 2026-12-29, Lethality's save of 14:27: on the Ledger's fourth page ("ledger 4") a "1" sits 4 px from the edge of the right-hand box (10 wanted). It fails the same without the run changes of test13.
 
 ## Enhancements
 

@@ -269,7 +269,7 @@ Joe, 2026-12-22 ("Yes" to the seven types and this look). Every tooltip in the b
 - **A bar** for every share, in one column. Bars that aren't the point are grey.
 - **The face is solid** (0.045, 0.045, 0.07 at 0.97), inside the game's border: the page must not read through it (Joe, 2026-12-22).
 - **The emblem** is the side's crest, for friends as for foes; the class icon when the side isn't known.
-- **Short:** about twelve lines, not counting an item's own text. A list shows its first three to five, then "and n more". Zeros are left out, unless none is the news.
+- **Short:** about twelve lines, not counting an item's own text. A list shows its first three to five, then "and n more". A land lists up to ten players: everyone's record is what its hover is for. Zeros are left out, unless none is the news.
 - **Words:** "Dec 20, 5:04 PM"; "once, twice, 3 times"; "2h 08m". Spelled as the page spells it.
 - It opens to the right of what it's about; a tab's opens above it.
 

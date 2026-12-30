@@ -420,6 +420,15 @@ local function Look(rec, o)
             v.mates[name] = e
         end
     end
+    -- and the runs the log has let go: who you've met more than once
+    for _, run in ipairs(o.older or {}) do
+        for _, first in ipairs(run.party) do
+            local name, m = WholeName(rec, { name = first }), rec.mates[first] or {}
+            local e = v.mates[name] or { name = name, first = first, class = m.class, guild = m.guild, n = 0, t = 0 }
+            e.n, e.t = e.n + 1, math.max(e.t, run.t)
+            v.mates[name] = e
+        end
+    end
     v.mateList = {}
     for _, e in pairs(v.mates) do
         -- the totals know first names only: two who share one are counted by their runs
@@ -980,7 +989,7 @@ function DG.DungeonPage(lp, rp, rec, o)
     if topic == "bosses" then BossView(rp, o, v)
     elseif topic == "loot" then DG.LootView(rp, o, v.drops, v.early)
     elseif topic == "with" then
-        rp:Title("The Party", v.company > 0 and (U.Plural(v.company, "companion") .. " in " .. U.Plural(#o.log, "run")) or nil, RCX)
+        rp:Title("The Party", v.company > 0 and (U.Plural(v.company, "companion") .. (o.older and "" or " in " .. U.Plural(#o.log, "run"))) or nil, RCX)
         if #v.mateList == 0 then U.Nothing(rp, RCX, 400, #o.log == 0 and U.Untold(o, "parties") or "Your party is written down with each run.")
         else
             DG.MateView(rp, o.id, v.mateList, { { "Runs here", 822, function(m) return m.n end, "n" }, { "In all", 896, function(m) return m.all end, "all", "runs in all" },

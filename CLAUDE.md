@@ -59,7 +59,7 @@ Lua 5.1, one shared namespace: each file starts `local ADDON, ns = ...`. `Warpat
 - `/reload` loads new files and `.toc` changes. Brand-new textures are the one case not checked.
 - Senders arrive as "First Last" with no realm, and `UnitName` gives the first name only. Compare with `ns.IsMe` / `ns.IsEcho`; never build a whisper target by adding a realm. Your own guild addon messages echo back.
 - In combat many unit values are hidden ("secret"), and reading one is an error: go through `ns.Foes.Safe`. Messages can be secret during `InChatMessagingLockdown`.
-- The client hides who killed you: the killer is a best guess from recent targets.
+- The combat log is closed to addons; who killed you comes from `C_DeathRecap`, about 0.5 s after the death (`Foes.Recap`), else a guess from recent targets.
 - `GetItemInfo` is nil: use `C_Item.GetItemInfo`. Item links use `|cnIQ...`. `ENCOUNTER_END` can shorten boss names.
 - Position never reads inside battlegrounds.
 - The game ignores alpha on MOD-blend textures: show or hide them, don't fade them.

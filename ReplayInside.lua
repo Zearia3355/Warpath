@@ -192,11 +192,15 @@ end
 -- what's worth stopping for still gets its moment. From the third on (QUICK)
 -- the bosses only stamp in: no names, no flashes, one count on top.
 local BRIEF, SHOUT = 0.24, 0.62
+local TRIM = 0.25 -- off a dungeon boss with drops, in real seconds (ReplayRead.lua)
 local QUICK = 3
 -- A level gained stops the run for the game's own ding (Joe, 2026-12-22: it
 -- was "not given a moment to breathe"), on the walk or over the boss.
 local DING, DINGED = 2.2, 1.1
-local function Hurry(n) return max(0.1, 0.74 ^ max(0, n - 2)) end
+-- The second already goes nearly at the fourth's pace: it "wasn't quite fast
+-- enough", the last ones were right (Joe, 2026-12-29).
+local EARLY = { 1, 0.6, 0.57 }
+local function Hurry(n) return EARLY[n] or max(0.1, 0.74 ^ (n - 2)) end
 
 -- What a run shows, or nil when a boss of it has no room on the maps.
 -- e.laps: runs of the same place in a row, played one after another.
@@ -390,6 +394,9 @@ function I.Plan(e)
             local set = Pause(#lap.bosses, s.loot, s.tag)
             -- a raid's boss is a rare thing: stay longer over it
             if raid then set = 1.7 + STEP * max(0, #(s.says or {}) - 1) + (#s.loot > 0 and 0.9 + 0.12 * #s.loot or 0) end
+            -- the first runs' drops were up "a bit too long" (Joe, 2026-12-29)
+            s.trim = #s.loot > 0 and not raid and not brief and TRIM or nil
+            set = set - (s.trim or 0)
             if brief then
                 -- what it dropped waits for the end, but for an epic or a won 100
                 local big = s.tag == "EPIC DROP" or s.tag == "PERFECT 100"
@@ -435,7 +442,7 @@ function I.Plan(e)
         end
         if s.t == "kill" then
             local b = s.s
-            kills[#kills + 1] = { lap = s.lap, brief = s.brief, plain = b.plain, a = s.a, f = s.f, x = s.x, y = s.y, name = b.name, up = b.name:upper(),
+            kills[#kills + 1] = { lap = s.lap, brief = s.brief, trim = b.trim, plain = b.plain, a = s.a, f = s.f, x = s.x, y = s.y, name = b.name, up = b.name:upper(),
                 face = Places.Face(place, b.name), last = b.last, hold = s.d, loot = b.loot, dice = b.dice, diceAt = b.diceAt, late = b.late, says = b.says, lvl = b.lvl, tag = b.tag, tcol = b.tcol, when = b.when }
         end
     end

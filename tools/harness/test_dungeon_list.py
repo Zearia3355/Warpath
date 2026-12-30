@@ -102,5 +102,29 @@ class DungeonList(unittest.TestCase):
         self.assertEqual(w.eval("ns.ChronDungeons.state.open"), 36)
 
 
+class FoldedMonths(unittest.TestCase):
+    """The Run history's month bars, open and shut: "38 runs, folded" ran into the bosses (Joe, 2026-12-30)."""
+
+    def test_a_month_bar_keeps_its_words_and_sums_apart(self):
+        import test_spacing as S
+        w, typ = B.boot(fonts="worst")
+        w.run(SEED)
+        # a busy month in each month of the last two years: three figures of bosses and gold, a day's worth of hours
+        w.run("""local log, now = {}, time()
+            for m = 0, 23 do for k = 1, 24 do
+                log[#log + 1] = { t = now - m * 30.4 * 86400 - k * 60, len = 4100, clk = 2, bosses = { "Darkmaster Gandling", "Rattlegore",
+                    "Ras Frostwhisper", "Instructor Malicia", "Lord Alexei Barov", "The Ravenian", "Doctor Theolen Krastinov", "Jandice Barov" },
+                    kills = 90, deaths = 5, gold = 280000, party = {}, drops = {} }
+            end end
+            ns.gdb.dgChars[ME].dg = { [289] = { name = "Scholomance", runs = #log, secs = 1, kills = 1, deaths = 1, first = 1, last = now, bosses = {}, log = log } }""")
+        B.open_book(w, "dungeons")
+        for shut in ("true", "nil"):
+            w.run(f"""local s = ns.ChronDungeons.state s.who, s.tab = "me", "history"
+                for y = 2000, 2100 do for m = 1, 12 do s.folded[("run%d-%02d"):format(y, m)] = {shut} end end ns.Chron.Render()""")
+            self.assertIsNone(w.H.errors)
+            p = B.measure_book(w, typ)
+            self.assertEqual(S.Scan(w, p).violations(), [], f"shut: {shut}")
+
+
 if __name__ == "__main__":
     unittest.main()

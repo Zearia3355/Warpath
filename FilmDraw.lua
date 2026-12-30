@@ -181,6 +181,7 @@ end
 local OWN = { [33] = 1, [43] = 1, [47] = 1, [48] = 1, [70] = 1, [109] = 1, [189] = 1, [209] = 1, [229] = 1, [230] = 1, [289] = 1, [329] = 1, [389] = 1, [429] = 1,
     [2959] = 1, [2974] = 1, [2981] = 1, [2994] = 1, [2998] = 1, [2999] = 1, [3001] = 1, [3052] = 1 }
 local function Icon(p, dg, x, y, w, h, a, turn)
+    dg = ns.FilmPick.Raw(dg)
     if OWN[dg] then return Tex(p, FILM .. dg, x, y, w, h or w, 1, 1, 1, a or 1, 0, 1, 0, 1, turn) end
     local c = H._DungeonArt(dg)
     if c then return Tex(p, c.file, x, y, w * 0.8, (h or w) * 0.8, 1, 1, 1, a or 1, c.x / c.sw, (c.x + c.w) / c.sw, c.y / c.sh, (c.y + c.h) / c.sh) end
@@ -525,12 +526,12 @@ end
 -- The Spirit Healer's visit; her line comes with the plan
 local function Healer(e)
     local b, T = U - e.u, e.healT
-    if not e.heal or b < 0.3 or b > T + 0.5 then return end
-    local cold = Ease((b - 0.3) / 0.35) * Ease((T + 0.1 - b) / 0.55)
+    if not e.heal or b < e.go - 0.1 or b > T + 0.5 then return end
+    local cold = Ease((b - e.go + 0.1) / 0.35) * Ease((T + 0.1 - b) / 0.55)
     Rect("h1", WW / 2, SH / 2, WW, SH, 0.05, 0.10, 0.20, 0.62 * cold)
     local x0, y0, gx, gy = X(e.px), Y(e.py), X(e.gx), Y(e.gy)
-    local fly = min(0.75, T * 0.3)
-    local g = Ease((b - 0.4) / fly)
+    local go, fly = e.go, min(e.fly, T * 0.3)
+    local g = Ease((b - go) / fly)
     Tex("h2", SKULL, x0, y0 - 12, 62, 62, 0.6, 0.75, 1, 0.55 * cold)
     local arc = min(90, 40 + abs(gx - x0) * 0.15)
     local function Way(m) return Mix(x0, gx, m), Mix(y0, gy, m) - arc * sin(pi * m) end
@@ -540,17 +541,17 @@ local function Healer(e)
     -- she stands beside the graveyard, on the side with room
     local side = gx + 230 > RIGHT and -1 or 1
     local hx, hy = Clamp(gx + side * 118, 150, RIGHT - 150), Clamp(gy - 40, 220, SH - 130)
-    local al = Ease((b - 0.4 - fly * 0.6) / 0.25) * Ease((T + 0.4 - b) / 0.4)
+    local al = Ease((b - go - fly * 0.6) / 0.25) * Ease((T + 0.4 - b) / 0.4)
     if al > 0 then
         Glow("h3", hx, hy, 300, 0.55, 0.75, 1, 0.45 * al)
         Tex("h4", ART .. "healer", hx, hy + 3 * sin(U * 3), 252, 126, 1, 1, 1, al)
         Say("Spirit Healer", hx, hy - 66, 19, "#1eff00", al, 1, "c", nil, OUT)
         local s = e.line
-        local t = al * Ease((b - 0.4 - fly) / 0.12)
+        local t = al * Ease((b - go - fly) / 0.12)
         if s and t > 0 then
             local w = Width(s, 26) * 1.06 + 44
             local bx, by = Clamp(hx, w / 2 + 12, RIGHT - w / 2 - 12), hy - 116
-            local k = 1 + 0.12 * exp(-(b - 0.4 - fly) * 12)
+            local k = 1 + 0.12 * exp(-(b - go - fly) * 12)
             Rect("h4", bx, by, (w + 4) * k, 52 * k, 0.75, 0.72, 0.6, t)
             Rect("h5", bx, by, w * k, 48 * k, 0.04, 0.04, 0.05, t)
             Tex("h5", ART .. "arrow", 0, 0, 0.1, 0.1, 0, 0, 0, 0)
@@ -662,7 +663,7 @@ end
 local BOX = { { 760, 468 }, { 470, 290 } }
 local RIM = { { 11, 0.086, 0.051, 0.024 }, { 8.5, 0.478, 0.353, 0.157 }, { 5.5, 0.851, 0.678, 0.333 }, { 2.5, 0.478, 0.353, 0.157 } }
 local function Painting(e, b, big)
-    local L, place = e.paint, Places.BY[e.dg]
+    local L, place = e.paint, Places.BY[ns.FilmPick.Raw(e.dg)]
     local bw, bh = unpack(BOX[big and 1 or 2])
     local g = (1 - (1 - C01(b / 0.28)) ^ 3) * (1 - Ease((b - L + 0.3) / 0.3))
     local x, y = X(e.px), Y(e.py)
@@ -909,7 +910,7 @@ function Draw.grind(s, a)
     local c = U - s.done
     if c > 0 then
         Slam(s.title, cx, head, 54, GOLD, c, s.u0 + s.len - 0.3 - s.done, nil, OUT)
-        Slam(s.boss .. " bosses, " .. (s.time < 5400 and Plural(floor(s.time / 60 + 0.5), "minute") or Plural(floor(s.time / 3600 + 0.5), "hour")) .. " inside", cx, 556, 28, INK, c - 0.3, s.u0 + s.len - 0.6 - s.done, nil, OUT)
+        Slam(DgName(s.dg) .. ": " .. s.boss .. " bosses, " .. (s.time < 5400 and Plural(floor(s.time / 60 + 0.5), "minute") or Plural(floor(s.time / 3600 + 0.5), "hour")) .. " inside", cx, 556, 28, INK, c - 0.3, s.u0 + s.len - 0.6 - s.done, nil, OUT)
     end
 end
 function Draw.arrive(s, a)

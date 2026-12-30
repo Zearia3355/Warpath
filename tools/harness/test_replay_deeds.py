@@ -763,6 +763,8 @@ ns.ReplayDraw.Load(H.S)
         quiet = laps[:5] + laps[6:]
         self.assertEqual(quiet, sorted(quiet, reverse=True))
         self.assertLess(quiet[-1], quiet[1] / 2)
+        # Joe, 2026-12-29: the second "wasn't quite fast enough, and by the end the pace was okay"
+        self.assertLess(quiet[1], quiet[3] * 1.45, "the second is nearly the fourth's pace")
         self.assertIn("RUN 8", self.frame(at[7] + 0.6 * laps[7])[0], "the count stays up")
 
     def test_the_miles_of_an_errand_still_count(self):
@@ -1352,6 +1354,21 @@ class TimeToRead(ReplayDeeds):
             # and how the run ended stands as long as it does at 1x
             ends = "H.e.u + %s.done + ns.ReplayInside.BACK" % p, "H.e.u + %s.L - %s.way.intro / ns.ReplayInside.OUT" % (p, p)
             self.assertGreater(self.seconds(*ends, rate), 0.85 * self.seconds(*ends, 1), rate)
+
+    def test_a_dungeon_boss_s_drops_are_up_a_quarter_of_a_second_less(self):
+        d = Dice()
+        d.w = self.w
+        self.w.run("for id in pairs(ns.ReplayPlaces.BY) do ns.DungeonLore.Adopt(id, ns.DungeonLore.NameOf(id)) end")
+        self.w.run("""H.drops = { { item = "|cnIQ3:|Hitem:5191::|h[Cruel Barb]|h|r", boss = "Jandice Barov", q = 3, me = true, wkind = "need" } }""")
+        d.build(289, "Scholomance", ["Jandice Barov"])
+        d.ready()
+        k = "H.e.trip.kills[1]"
+        self.assertEqual(self.lua(k + ".trim"), 0.25)
+        a, b = "H.e.u + %s.a" % k, "H.e.u + %s.a + %s.hold" % (k, k)
+        self.w.run("ns.ReplayRead.Load(H.S)")
+        less = self.seconds(a, b, 2)
+        self.w.run(k + ".trim = nil ns.ReplayRead.Load(H.S)")
+        self.assertAlmostEqual(self.seconds(a, b, 2) - less, 0.25, delta=0.06)
 
     def test_a_matchs_name_moments_and_result_can_be_read(self):
         self.build("")

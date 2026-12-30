@@ -969,6 +969,25 @@ end
 Life.UnpackRun = UnpackRun
 function Life.Runs() return L and Life.Count(L.runs) or 0 end
 function Life.Run(i) return L and UnpackRun(Line(L.runs, i)) end
+-- Every run with a boss and who was on it, oldest first, for the Dungeons
+-- tab: Deeds keeps the parties of ten runs a dungeon, these are all of them
+-- (a stranger met on one run only has no name here). Read once per run added.
+local company, companyOf, companyN
+function Life.Company()
+    if not L then return {} end
+    local n = Life.Count(L.runs)
+    if companyOf == L.runs and companyN == n then return company end
+    company, companyOf, companyN = {}, L.runs, n
+    for _, c in ipairs(L.runs) do
+        for _, s in ipairs((Split(c, ";"))) do
+            local r = UnpackRun(s)
+            if r and r.bosses > 0 then
+                company[#company + 1] = { t = r.t, stop = r.t + math.max(r.door, r.len), dg = r.dg, half = r.half, party = r.party }
+            end
+        end
+    end
+    return company
+end
 
 -- Near rolls: lost a Need roll by two or less, or won one by two or less.
 local function NearRolls(e)

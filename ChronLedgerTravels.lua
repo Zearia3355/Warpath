@@ -723,11 +723,43 @@ end
 -- Right: the lands on a sheet, the chosen land's account
 ---------------------------------------------------------------------------
 
+-- The top level, when this character is at it (nil below)
+local function AtCap()
+    local ok, top = pcall(function() return GetMaxPlayerLevel and GetMaxPlayerLevel() end)
+    top = ok and type(top) == "number" and top > 0 and top or 60
+    local lv = UnitLevel and UnitLevel("player")
+    return type(lv) == "number" and not ns.Secret(lv) and lv >= top and top or nil
+end
+
+-- A character from before 3.9.0 has miles older than its time, levels,
+-- quests, gold and gear. The page doesn't say so; the tooltips do (Joe,
+-- 2026-12-28: "I dont think we need to SAY that in the book").
+local function TimeTip()
+    local from = Atlas.From()
+    if not from then return false end
+    LG.RowTip("Time in each land", "Counted since " .. LG.Since(from) .. ". Your miles go back further.")
+end
+
+local COUNTED = { [1] = "Creatures slain here", [3] = "Times you levelled here", [4] = "Quests turned in here",
+                  [5] = "Gold looted here", [6] = "Gear found here" }
+local function CountTip(self)
+    local from = Atlas.From()
+    if self.row == 1 and self.none and AtCap() then
+        LG.RowTip(COUNTED[1], "A creature counts when it gives you experience, so none count at the top level.")
+    elseif from then
+        LG.RowTip(COUNTED[self.row], "Counted since " .. LG.Since(from) .. ".")
+    else
+        return false
+    end
+end
+
 local function BuildRight(R)
     local g = G.list
     P.sheet = Book.Sheet(R, g.sheet, g.win, g.cord)
     local ch = P.sheet.child
     P.heads = { LG.Head(ch, 11, FADED), LG.Head(ch, 11, FADED) }
+    P.timeHot = LG.Hot(ch, TimeTip)
+    Book.Box(P.timeHot, g.deaths - 44, g.heads - 13, g.deaths + 4, g.heads + 4, ch, g.win[1], g.win[2])
     P.rows = {}
     local h = G.land
     P.title = Book.Caps(R, "morph", h.px, RUBRIC, { ratio = 0.78, track = 0.6, shadow = SHADOW })
@@ -749,6 +781,13 @@ local function BuildRight(R)
     P.mobsHot = LG.Hot(R, function(self) return P.MissTip(self) end)
     P.goldHot = LG.Hot(R, function(self) return P.MissTip(self) end)
     P.mobsHot.field, P.goldHot.field = "mobs", "gold"
+    -- the rows without a tip of their own say since when they count
+    P.countHots = {}
+    for i in pairs(COUNTED) do
+        local b = LG.Hot(R, CountTip)
+        b.row, P.countHots[i] = i, b
+        Book.Hover.Row(b, { click = false, pad = 6 })
+    end
     for _, h in ipairs({ P.huntHot, P.gearHot, P.mobsHot, P.goldHot }) do Book.Hover.Row(h, { click = false, pad = 6 }) end
 end
 
@@ -775,6 +814,7 @@ local function LayList(cont)
     local ch, ox, oy = sheet.child, g.win[1], g.win[2]
     sheet:Clear()
     LG.HeadPair(P.heads[1], "MILES", g.kills, P.heads[2], "TIME", g.deaths, g.heads, ch, ox, oy)
+    P.timeHot:SetShown(Atlas.From() ~= nil)
     local c = s.continents[cont]
     local y = g.first
     local lands = {}
@@ -972,6 +1012,13 @@ local function LayLand()
         if i == 5 then
             P.goldHot:SetShown(miss.gold > 0)
             Book.Box(P.goldHot, h.x0, y - 17, h.x1, y + 5)
+        end
+        local b = P.countHots[i]
+        if b then
+            b.none = r[3]
+            Book.Box(b, h.x0, y - 17, h.x1, y + 5)
+            local own = i == 1 and miss.mobs > 0 or i == 5 and miss.gold > 0 or i == 6 and not gearQuiet
+            b:SetShown(not own and (Atlas.From() ~= nil or i == 1 and r[3] and AtCap() ~= nil))
         end
         if i == 6 then
             P.gearHot:SetShown(not gearQuiet)

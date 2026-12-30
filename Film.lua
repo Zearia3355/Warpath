@@ -159,7 +159,7 @@ local function Warmup(S)
         end
     end
     for _, e in ipairs(S.pins) do
-        local place = e.kind == "run" and e.paint and ns.ReplayPlaces.BY[e.dg]
+        local place = e.kind == "run" and e.paint and ns.ReplayPlaces.BY[ns.FilmPick.Raw(e.dg)]
         if place then Add(e.u - 9, "paint", ns.ReplayPlaces.Painting(place)) end
     end
     table.sort(l, function(a, b) return a[1] < b[1] end)

@@ -138,6 +138,52 @@ class Tips(unittest.TestCase):
         self.assertIn("Runs together=1 of 10", c)       # met too seldom for the totals: from the run
         self.assertNotIn("Most often in", c)
 
+    def test_a_companions_places_add_up_to_the_total(self):
+        """Joe, Dec 28: "17 runs" with Danika, over places that came to 12 at most.
+        A dungeon keeps the parties of ten runs; Life has every run's."""
+        self.w.run("""
+            local t = time({ year = 2026, month = 12, day = 2, hour = 19 })
+            local pal = { name = "Pal", full = "Pal Friend", class = "DRUID" }
+            local function Run(at, boss) return { t = at, len = 1800, door = 1900, kills = 9, deaths = 0, bosses = { boss }, drops = {}, party = { pal } } end
+            __was, __chars, __L = ns.ChronDungeons.rec, ns.gdb.dgChars, ns.Life.Company
+            local spire, strat, raid = {}, {}, {}
+            for i = 1, 4 do spire[i] = Run(t + i * 86400, "Overlord Wyrmthalak") end
+            for i = 1, 2 do strat[i] = Run(t - i * 86400, "Baron Rivendare") end
+            for i = 1, 3 do raid[i] = Run(t + 20 * 86400 + i * 7200, "Bandalar") end
+            __all = {}
+            for _, x in ipairs({ { 229, spire, 1 }, { 329, strat }, { 2981, raid } }) do
+                for _, e in ipairs(x[2]) do
+                    __all[#__all + 1] = { t = e.t - e.t % 60, stop = e.t - e.t % 60 + 1900, dg = x[1], half = x[3], party = { "Pal" } }
+                end
+            end
+            ns.Life.Company = function() return __all end
+            -- the Spire's log has let its two newest go; the saved count has three raid visits in it
+            ns.gdb.dgChars = { [ns.myFull or ns.myName] = { class = "DRUID",
+                mates = { Pal = { n = 9, class = "DRUID", last = raid[3].t } },
+                dg = { [229] = { name = "Blackrock Spire", runs = 4, bosses = {}, log = { spire[1], spire[2] } },
+                       [329] = { name = "Stratholme", runs = 2, bosses = {}, log = strat },
+                       [2981] = { name = "Hyjal Summit", raid = true, runs = 3, bosses = {}, log = raid } }, raids = {} } }
+            ns.ChronDungeons.rec = ns.ChronDungeons.Gather()
+        """)
+        tip = "ns.Book.Tip.Person(ns.ChronDungeons.U.NameHover({ name = 'Pal', class = 'DRUID' }))"
+        try:
+            a = self.lines(tip)
+            listed = self.w.eval("ns.ChronDungeons.rec.mateList[1].n")
+            older = self.w.eval("#ns.ChronDungeons.rec.dg[229.1].older")
+            # another character's: only its logs, and it says what's missing
+            self.w.run("ns.Life.Company = function() return {} end ns.ChronDungeons.rec = ns.ChronDungeons.Gather()")
+            b = self.lines(tip)
+        finally:
+            self.w.run("ns.ChronDungeons.rec, ns.gdb.dgChars, ns.Life.Company = __was, __chars, __L")
+        self.assertEqual((listed, older), (6, 2), "raid visits aren't dungeon runs")
+        self.assertIn("Runs together=6 of 6", a)
+        self.assertIn("Last together=Dec 6, Lower Spire", a)
+        self.assertIn("Lower Spire=4", a)
+        self.assertIn("Stratholme=2", a)
+        self.assertFalse([x for x in a if "older run" in x], a)
+        self.assertIn("Lower Spire=2", b)
+        self.assertIn("2 older runs: their places weren't kept.", b)
+
     def test_a_class_reads_both_ways(self):
         s = "{ slain = { MAGE = 3, ROGUE = 1 }, slew = { MAGE = 1, unknown = 1 } }"
         a = self.lines("ns.ChronLedger.ClassTip('Mages', 'MAGE', " + s + ", {})")

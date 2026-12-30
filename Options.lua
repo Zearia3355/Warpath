@@ -344,6 +344,14 @@ local NEW_IN = {
     "Who Rolled What stays where you drop it, open until you close it.",
     "Replays play over another addon's dungeon map, not under it.",
   } },
+  { "3.11.1", {
+    "Ledger: hover a land to see each player's kills and deaths there.",
+    "Dungeon replays: a repeat run is quicker from the second on.",
+    "Run gold: gear swaps and disenchants no longer add to it.",
+    "Run history: a folded month's words and numbers no longer overlap.",
+    "Mugs: one of you raises for the group, the rest answer.",
+    "A raid's first clear is a round for all, with a big clink.",
+  } },
 }
 
 local Older = ns.VersionOlder

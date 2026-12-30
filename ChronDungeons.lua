@@ -167,6 +167,46 @@ local function ItemName(link) return link and link:match("%[(.-)%]") or "an item
 
 ---------------------------------------------------------------- the data
 
+-- The runs with a boss of the character you're on that its dungeons' logs
+-- have let go (ten a dungeon), from Life's list, which has every one: into
+-- o.older = { { t, party = { first names } } }. Returns how many raid visits
+-- each companion was on.
+local function Older(r, dg)
+    local raids = {}
+    for _, x in ipairs(ns.Life and ns.Life.Company and ns.Life.Company() or {}) do
+        local d = r.dg and r.dg[x.dg]
+        if ns.Deeds.IsRaid(x.dg) or d and d.raid then
+            for _, name in ipairs(x.party) do raids[name] = (raids[name] or 0) + 1 end
+        else
+            local halves, logged = ns.DungeonLore and ns.DungeonLore.HALVES[x.dg], false
+            for _, id in ipairs(halves or { x.dg }) do
+                for _, run in ipairs(r.dg and r.dg[id] and r.dg[id].log or {}) do
+                    -- (Life's times are to the minute)
+                    if run.t <= x.stop + 60 and x.t <= run.t + math.max(run.door or 0, run.len or 0) then logged = true end
+                end
+            end
+            local o = dg[halves and halves[x.half or 1] or x.dg]
+            if o and not logged then
+                o.older = o.older or {}
+                o.older[#o.older + 1] = { t = x.t, party = x.party }
+            end
+        end
+    end
+    return raids
+end
+-- The same from a log, for a character Life isn't open for.
+local function RaidVisits(r)
+    local raids = {}
+    for id, d in pairs(r.dg or {}) do
+        if ns.Deeds.IsRaid(id) or d.raid then
+            for _, run in ipairs(d.log or {}) do
+                for _, p in ipairs(#(run.bosses or {}) > 0 and run.party or {}) do raids[p.name] = (raids[p.name] or 0) + 1 end
+            end
+        end
+    end
+    return raids
+end
+
 -- One record from this character's (or every character's) dgChars.
 local function Gather()
     -- me / all: this account's characters; guild / allies: what they shared
@@ -339,9 +379,13 @@ local function Gather()
                 for _, it in ipairs(e.items or {}) do if #m.items < 3 then m.items[#m.items + 1] = it end end
                 out.nemesis[who] = m
             end
+            -- the saved count has raid visits in it; raids stay out of the dungeon totals
+            local raids = key == me and Older(r, out.dg) or {}
+            if not next(raids) then raids = RaidVisits(r) end
             for name, m in pairs(r.mates or {}) do
                 local o = out.mates[name] or { name = name, n = 0 }
-                o.n, o.class, o.guild = o.n + (m.n or 0), m.class or o.class, m.guild or o.guild
+                o.n, o.class, o.guild = o.n + math.max(0, (m.n or 0) - (raids[name] or 0)), m.class or o.class, m.guild or o.guild
+                if (m.last or 0) > (o.last or 0) then o.last = m.last end
                 out.mates[name] = o
             end
             for _, k in ipairs(r.kept or {}) do
@@ -587,6 +631,9 @@ local function Together(rec)
             if o.raid then for name in pairs(ns.Deeds.Roster(run.roster)) do See(name, run, o, true) end
             else for _, p in ipairs(run.party or {}) do See(DG.WholeName(rec, p), run, o) end end
         end
+        for _, run in ipairs(o.older or {}) do
+            for _, name in ipairs(run.party) do See(DG.WholeName(rec, { name = name }), run, o) end
+        end
     end
     for _, e in pairs(by) do table.sort(e.often, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end) end
     return by
@@ -602,14 +649,18 @@ local function NameHover(m)
         -- the totals know first names only: two who share one are counted by their runs
         local all = rec.mates[first]
         local runs = m.all or rec.namesakes[first] and rec.whole[key] or all and all.n or e and e.runs
+        if e and e.runs > (runs or 0) then runs = e.runs end
         if runs and runs > 0 then
             who.runs = runs
+            -- runs nobody wrote the place of (another character's older ones)
+            if e and runs > e.runs and not rec.namesakes[first] then who.unplaced = runs - e.runs end
             -- of all your runs: another player's record doesn't say who came
             if state.who == "me" or state.who == "all" then who.share = rec.runs end
         end
         if e then
             who.lastRun, who.place = e.t, e.place
-            -- where: only once a place comes back (the older runs aren't kept one by one)
+            if who.unplaced and all and (all.last or 0) > e.t + 60 then who.lastRun, who.place = all.last, nil end
+            -- where: only once a place comes back
             if e.often[1] and e.often[1][2] > 1 then who.often = e.often end
             if e.won then who.won = { ItemName(e.won.item), DG.QualityColor(e.won.q) } end
             if e.nights > 0 then who.lines = { { "Raid nights together", e.nights, not who.runs and Book.Tip.HEAD or nil } } end
@@ -626,7 +677,8 @@ local function ByMonth(items, key)
         local id = date("%Y-%m", e.t)
         if not at or at.id ~= id then
             local year = date("%Y", e.t)
-            at = { id = id, fold = key .. id, name = date("%B", e.t) .. (year ~= date("%Y") and " " .. year or ""), list = {} }
+            -- another year's month is short: "September 2026" ran into the sums
+            at = { id = id, fold = key .. id, name = year == date("%Y") and date("%B", e.t) or date("%b ", e.t) .. year, list = {} }
             flat[#flat + 1] = { month = at }
         end
         at.list[#at.list + 1] = e
@@ -646,8 +698,9 @@ local function MonthBar(pen, m, what, x, x0, x1, h, sums)
         Book.Sound("view")
         Chron.Render()
     end)
-    local w = pen:Text("friz", 13, CREAM, m.name, x, h - 5)
-    pen:Text("gari", 14, CREAM, Plural(#m.list, what) .. (shut and ", folded" or ""), x + w + 10, h - 5)
+    pen:Chevron(not shut, x, h - 4, CREAM)
+    local w = pen:Text("friz", 13, CREAM, m.name, x + 13, h - 5)
+    pen:Text("gari", 14, CREAM, Plural(#m.list, what), x + 13 + w + 8, h - 5)
     for _, s in ipairs(sums) do Num(pen, s[1], s[2], h - 5, CREAM) end
 end
 
@@ -1013,7 +1066,7 @@ local function History(pen, rec)
     local cols = { { "Date", 112, "l", by = function(e) return e.t end, main = true },
         { "Dungeon", 162, "l", by = function(e) return Name(e.o) end, up = true },
         { "Bosses", 298, by = function(e) return e.n end }, { "Deaths", 352, by = function(e) return e.deaths end },
-        { "Gold", 398, by = function(e) return e.gold end }, { "Time", 460, by = function(e) return (Time(e.o, e.run or e.line)) end } }
+        { "Gold", 394, by = function(e) return e.gold end }, { "Time", 460, by = function(e) return (Time(e.o, e.run or e.line)) end } }
     Heads(pen, 283, x0, x1, cols, "history")
     if #all == 0 then
         if state.who == "me" or state.who == "all" then Nothing(pen, CX, 440, "Your runs are written here, one line each.")
@@ -1034,7 +1087,7 @@ local function History(pen, rec)
         if f.month then
             local b, dd, g, s = 0, 0, 0, 0
             for _, e in ipairs(f.month.list) do b, dd, g, s = b + e.n, dd + (e.deaths or 0), g + (e.gold or 0), s + e.len end
-            MonthBar(p, f.month, "run", 112, x0, x1, h, { { b, 298 }, { dd, 352 }, { G0(g), 398 }, { Dur(s), 460 } })
+            MonthBar(p, f.month, "run", 112, x0, x1, h, { { b, 298 }, { dd, 352 }, { G0(g), 394 }, { Dur(s), 460 } })
             return
         end
         local e = f.e
@@ -1045,7 +1098,7 @@ local function History(pen, rec)
         p:Text("friz", 13, RUBRIC, Name(e.o), 162, 15, "l", { room = 112 })
         Num(p, e.n, 298, 15)
         if e.deaths then Num(p, e.deaths, 352, 15, Bad(e.deaths)) end
-        if e.gold then Num(p, G0(e.gold), 398, 15) end
+        if e.gold then Num(p, G0(e.gold), 394, 15) end
         Num(p, mark .. Dur(len), 460, 15)
         p:Go(477, 15)
     end, 491)

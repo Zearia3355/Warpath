@@ -1,6 +1,78 @@
 Warpath changelog
 
 =====================================================================
+3.11.1
+=====================================================================
+
+Your film (/warpath film)
+- An even pace. It used to brake for every line and dash to the next;
+  now it speeds up and slows down gently, at 1x and at 2x, and every
+  line still stays up long enough to read.
+- The camera takes its time coming back out of a land, and repeat
+  visits to the Spirit Healer are quicker.
+- Lower and Upper Blackrock Spire are counted apart. A day of both used
+  to look like that many runs of one of them. The scene of many runs in
+  a row now names the dungeon too.
+
+The Ledger
+- Our Lands: hover a land on the map or in the list to see each player's
+  kills and deaths there, as the war table shows them. On My characters
+  it lists your characters.
+- My Lands, Travels: tooltips say since when your time in each land,
+  levels, quests, gold and gear are counted. Your miles go back
+  further, so 103 miles could sit beside 6 minutes. And why no
+  creatures count at the top level.
+
+Friends & Foes
+- The Whisper button is gone from friends' pages.
+
+Who killed you
+- Now taken from the game's own death recap, so it's whoever landed the
+  killing blow. It used to be a guess, the enemy you were fighting, and
+  that is still the backup when the game names nobody.
+- Everyone else who hit you shares the death, even if you never saw them.
+
+Dungeons
+- Going back into a dungeon with a new group starts a new run. Within
+  half an hour of the last one it used to carry on the old run, with its
+  time, deaths and mobs.
+- A wipe on the way between bosses counts as a wipe. Only a lost boss
+  fight could count as one before, and not if the last of you fell a
+  few seconds after the boss gave up.
+- A companion's tooltip counts every run you did together, so "Most
+  often in" and "Last together" fit the total. They only looked at your
+  last ten runs of each dungeon. A dungeon's Party tab counts them too.
+- Raid visits no longer count as dungeon runs together. Raid nights
+  have their own line.
+- Gold is only what you looted. Taking a piece of gear off added its
+  vendor price every time, and a disenchant counted the item and then
+  the dust and shards as well. The war table's Loot had the same fault.
+  Runs already saved keep the gold they were saved with.
+- Run history: a folded month's words no longer run into its numbers.
+  An arrow at the bar's left shows if the month is open or folded.
+
+Replays
+- What a dungeon boss dropped is up a quarter of a second less on your
+  first run of the day there.
+- The second run of the same dungeon goes by quicker. It was slow next
+  to the ones after it.
+
+Mugs
+- One round for a group. When one of you raises for something you did
+  together, the others' own offers go, and each of you raises one back
+  to that player. Five of you after a dungeon is 8 mugs instead of 20.
+- A raid's first clear is a round for everyone: one press on "Join in"
+  cheers the one who raised it and everybody else in it. Once you're all
+  in, or ten seconds after the last one joined, your mugs meet in one
+  big clink, with three of you or more.
+- A friend who wasn't in the raid can raise it for all of you, and is in
+  the round too.
+- Friends need this version to see it. With an older one, mugs work as
+  they did.
+
+Your saved data: nothing changes.
+
+=====================================================================
 3.11.0
 =====================================================================
 

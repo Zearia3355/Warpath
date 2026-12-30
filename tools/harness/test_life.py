@@ -1282,6 +1282,12 @@ class Story(unittest.TestCase):
             self.dungeon(w, ["Krag"])
         self.assertEqual(w.eval("ns.Life.Count(ns.db.life.runs)"), 14)  # Deeds keeps 10
         self.assertEqual(list(w.eval("ns.Life.Run(1)").party.values()), ["Krag"])
+        # the Dungeons tab's list of them all, read again when a run is added
+        self.assertEqual(w.eval("#ns.Life.Company()"), 14)
+        self.dungeon(w, ["Krag"])
+        self.assertEqual(w.eval("#ns.Life.Company()"), 15)
+        first = w.eval("ns.Life.Company()[1]")
+        self.assertEqual((first.dg, first.half, list(first.party.values())), (229, w.eval("ns.Life.Run(1).half"), ["Krag"]))
 
     def test_first_login_keeps_what_deeds_and_campaigns_still_hold(self):
         w = new()
