@@ -23,6 +23,10 @@ The Ledger
   further, so 103 miles could sit beside 6 minutes. And why no
   creatures count at the top level.
 
+The war table
+- Hovering the enemies line shows its tooltip again: how many are near,
+  how they were seen, and whether the ground is dangerous.
+
 Friends & Foes
 - The Whisper button is gone from friends' pages.
 

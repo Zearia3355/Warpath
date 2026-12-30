@@ -9,7 +9,6 @@ Work nobody is doing yet. Work in progress and checks waiting on Joe are in `ope
 ## Bugs
 
 Guild sharing inside battlegrounds is an investigation in `open-items.md`.
-- From Joe's client log, 2026-12-30: hovering the war table's enemies line fails (`Hud.lua:243`: `SeenNearby` is a local defined further down), so its tooltip never shows.
 - Same log: a Ledger tooltip failed in the open world on a width the client kept secret (`BookTip.lua:219`).
 - Mugs.lua keeps its own list of open windows from the same events as the loot did (3.11.1-test25), so a mailbox that never says it closed also stops its spending moments until a login.
 - Spacing test, 2026-12-29, Lethality's save of 14:27: on the Ledger's fourth page ("ledger 4") a "1" sits 4 px from the edge of the right-hand box (10 wanted). It fails the same without the run changes of test13.

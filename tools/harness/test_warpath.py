@@ -12446,6 +12446,25 @@ class HudAlerts(unittest.TestCase):
         self.assertIn("60 Rogue", text)
         self.assertIn("Click a name to target them", text)
 
+    def test_the_enemies_line_says_who_is_counted(self):
+        # Joe's game, 2026-12-30: "Hud.lua:243: attempt to call a nil value", and no tooltip
+        wow = self.boot()
+        wow.run("__H.tip = {} GameTooltip.AddLine = function(self, t) table.insert(__H.tip, t) end")
+
+        def hover():
+            wow.run("__H.tip = {} GameTooltip:Hide() WarpathHUD.nearRow:GetScript('OnEnter')(WarpathHUD.nearRow)")
+            return [wow.eval(f"__H.tip[{i}]") for i in range(1, wow.eval("#__H.tip") + 1)]
+        self.assertEqual(hover(), [], "nobody near, nothing to say")
+        self.plates(wow, 1)
+        self.assertEqual(hover()[0], "1 enemy nearby")
+        self.plates(wow, 3)          # the first of them again, and two more
+        got = hover()
+        self.assertEqual(got[0], "3 enemies nearby")
+        self.assertIn("Enemy players detected", got[1])
+        self.assertTrue(wow.eval("GameTooltip:IsShown()"))
+        wow.run("WarpathHUD.ground = 'danger'")
+        self.assertIn("dangerous", hover()[2])
+
     def test_a_held_grudge_is_tagged_and_takes_a_row(self):
         wow = self.boot()
         self.plates(wow, 3)

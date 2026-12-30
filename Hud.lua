@@ -9,7 +9,7 @@ ns.OnBind(function()
     db, gdb, cfg, faction, foe, myName, myFull = ns.db, ns.gdb, ns.cfg, ns.faction, ns.foe, ns.myName, ns.myFull
 end)
 
-local UpdateHUD, gbtn
+local UpdateHUD, gbtn, SeenNearby
 
 -- 3.10.2: boxes can be sized (HudBoxes.lua), so edges are compared in
 -- screen units: a box's own units times its size
@@ -1066,7 +1066,7 @@ local function SyncTargets()
 end
 
 -- the war table's "N enemies nearby" line counts the block's way
-local function SeenNearby() return seenBox and seenBox.list or {} end
+function SeenNearby() return seenBox and seenBox.list or {} end
 
 local function CreateSightings()
     local f = CreateFrame("Frame", "WarpathSightings", UIParent, "BackdropTemplate")
