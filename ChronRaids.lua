@@ -96,12 +96,12 @@ local function Look(o)
             e.n, e.t = e.n + 1, math.max(e.t, run.t)
             came[m.name] = e
         end
-        for _, d in ipairs(run.drops or {}) do v.drops[#v.drops + 1] = { d = d, t = run.t } end
+        for _, d in ipairs(DG.Loot(run)) do v.drops[#v.drops + 1] = { d = d, t = run.t } end
     end
     -- who won the epics
     for _, e in ipairs(v.drops) do
         local d = e.d
-        if Epic(d) and d.winner then
+        if Epic(d) and d.winner and not d.called then
             local m = came[d.winner]
             if not m then m = { name = d.winner, class = d.wclass, n = 0, t = 0, epics = 0 } v.top = v.top or m came[d.winner] = m end
             m.epics = m.epics + 1
@@ -446,8 +446,10 @@ local function NightView(pen, o, v, x)
     DG.Rows(pen, "fell", o.id .. x.t, #rows, h, function(p, i, x1)
         local e = rows[i]
         local wipes, m = x.tried[e.name] or 0, h / 2
-        local drops, epics = DG.DropsOf(run.drops, e.name, Is), {}
-        for _, d in ipairs(drops) do if Epic(d) then epics[#epics + 1] = d end end
+        local drops, epics, once = DG.DropsOf(DG.Loot(run), e.name, Is), {}, {}
+        for _, d in ipairs(drops) do
+            if not d.again then once[#once + 1] = d if Epic(d) then epics[#epics + 1] = d end end
+        end
         if i % 2 == 1 then p:Band(596, 0, x1, h) end
         local hot = p:Row(596, 0, x1, h, function()
             local note = e.stands and (U.Plural(wipes, "wipe") .. ", still standing")
@@ -466,7 +468,7 @@ local function NightView(pen, o, v, x)
             p:Text("gari", 14, RUBRIC, tries, 924, 15, "r")
         end
         if e.stands then p:Text("gari", 13, FADED, "still standing", 682, h - 5)
-        else DG.Items(p, #epics > 0 and epics or drops, 682, h - 5, 974, 13, 15, 1, function(d) return d.me and RUBRIC or nil end, hot) end
+        else DG.Items(p, #epics > 0 and epics or once, 682, h - 5, 974, 13, 15, 1, function(d) return d.me and RUBRIC or nil end, hot) end
     end, top, 638)
 end
 

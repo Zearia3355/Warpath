@@ -760,12 +760,29 @@ local function WriteNight(R, id, name, v)
         for _, d in ipairs(v.drops) do all[#all + 1] = d end
         night.drops = all
     end
+    if v.calls and #v.calls > 0 then
+        local all = {}
+        for _, c in ipairs(night.calls or {}) do all[#all + 1] = c end
+        for _, c in ipairs(v.calls) do all[#all + 1] = c end
+        night.calls = all
+    end
     table.sort(X.log, function(a, b) return a.t < b.t end)
     while #X.log > NIGHTS_KEEP do table.remove(X.log, 1) end
     local old = X.log[#X.log - ROLLS_KEEP]
     if old and old.drops then
         old.drops = Copy(old.drops)
         for _, d in ipairs(old.drops) do d.all = nil end
+    end
+    if old and old.calls then      -- the leading roll, the winner's and yours stay
+        old.calls = Copy(old.calls)
+        for _, c in ipairs(old.calls) do
+            local keep = {}
+            for i, s in ipairs(c.all or {}) do
+                local name = s:match("^[^;]*")
+                if i == 1 or name == c.winner or ns.IsMe(name) then keep[#keep + 1] = s end
+            end
+            c.all = keep
+        end
     end
 end
 
@@ -812,7 +829,7 @@ local function WriteRun(r, R)
         d.raid = true
         WriteNight(R, r.id, r.name, { t = r.t, stop = r.stop, secs = inside, go = r.go, fight = r.fight, kills = r.kills,
             deaths = r.deaths, wipes = r.wipes, coin = coin, goods = items, bosses = r.bosses or {}, pulls = pulls,
-            run = r.kind == "run", roster = r.roster, party = r.party, drops = r.drops, bdeaths = r.bdeaths })
+            run = r.kind == "run", roster = r.roster, party = r.party, drops = r.drops, calls = r.calls, bdeaths = r.bdeaths })
     end
     d.first = math.min(d.first or r.t, r.t)
     d.bosses = d.bosses or {}
@@ -870,7 +887,7 @@ local function WriteRun(r, R)
         d.log[#d.log + 1] = { t = r.t, len = len, clk = CLOCK, door = r.stop - r.t, clear = r.clear, wing = r.wing,
             bosses = names, kills = rk, deaths = rd,
             wipes = r.wipes or not r.journal and 0 or nil, journal = r.journal, gold = gold > 0 and gold or nil, coin = coin > 0 and coin or nil,
-            goods = items > 0 and items or nil, party = r.party or {}, drops = r.drops, pulls = pulls,
+            goods = items > 0 and items or nil, party = r.party or {}, drops = r.drops, calls = not d.raid and r.calls or nil, pulls = pulls,
             feats = #feats > 0 and feats or nil, bdeaths = r.bdeaths and Copy(r.bdeaths) or nil }
         if d.hist then
             d.hist[#d.hist + 1] = HistLine(d.log[#d.log])
@@ -995,7 +1012,7 @@ function Deeds.View(R)
             for k, b in ipairs(n.bosses) do names[k] = b.name end
             d.log[i] = { raid = true, open = n.open, clk = CLOCK, t = n.t, len = n.go and math.max(0, n.fight - n.go) or n.len or 0, bosses = names,
                 kills = n.kills, deaths = n.deaths, wipes = n.wipes, gold = n.gold, coin = n.coin, goods = n.goods,
-                party = n.party, roster = n.roster, drops = n.drops, pulls = n.pulls,
+                party = n.party, roster = n.roster, drops = n.drops, calls = n.calls, pulls = n.pulls,
                 secs = n.secs, stop = n.stop, fell = n.bosses, bdeaths = n.bdeaths }
         end
         V.dg[id] = d
@@ -1430,6 +1447,8 @@ local function Cut(was, t, go)
         new.drops = new.drops or {}
         new.drops[#new.drops + 1] = r.drops[i]
     end
+    local calls = Tail(r.calls, t)
+    new.calls = #calls > 0 and calls or nil
     if #new.bosses > 0 then new.party = r.party end
     for _, b in ipairs(new.bosses) do
         if r.kind ~= "raid" and ns.DungeonLore and ns.DungeonLore.IsEnd(r.id, r.name, b.name) then
@@ -1573,6 +1592,28 @@ local function CheckGear()
 end
 
 ---------------------------------------------------------------- loot rolls
+
+-- An item called for /rolls (HudRolls.lua, "Called items"), kept with the run
+-- it was called in: run.calls = { { t, item, q, boss, winner, wclass, me,
+-- roll (yours), n (how many rolled), all = { "name;class;roll;top;ties" } } },
+-- the leading roll first. Apart from run.drops, and in no roll count: an item
+-- traded on has no known winner, and winner stays nil. e.t (the first roll)
+-- and the item say which one it is; each roll and the hand-out update it.
+function Deeds.OnCall(e)
+    if not run then return end
+    local at
+    for i, c in ipairs(run.calls or {}) do if c.t == e.t and c.item == e.item then at = i end end
+    if at then
+        e.boss = run.calls[at].boss
+        run.calls[at] = e
+    elseif RunTarget() == run then
+        local last = run.bosses[#run.bosses]
+        e.boss = last and last.name
+        run.calls = run.calls or {}
+        run.calls[#run.calls + 1] = e
+        while #run.calls > 200 do table.remove(run.calls, 1) end
+    end
+end
 
 local NEED = { [0] = "need", [1] = "need", [3] = "greed" }
 
