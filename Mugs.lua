@@ -1373,9 +1373,10 @@ local function OnRound(sender, rest, channel)
         local full = Show(ResolveName(n) or n)
         if Str(full) and IsMe(full) then me = true end
         if not Str(full) or IsMe(full) or #people >= 40 then return end
-        -- only people you were with: a name on a list isn't enough to raise one to
+        -- only people you were with: a name on a list isn't enough to raise one to.
+        -- The one who raised it may be a guildmate or ally who wasn't there (Joe, Dec 30: Karoney)
         local u, k = InGroup(full), Key(full)
-        if not (u or session.withYou[k]) then return end
+        if not (u or session.withYou[k] or n == sender) then return end
         local _, cls = ResolveName(full)
         people[#people + 1] = { name = full, class = u and u.class or cls }
     end

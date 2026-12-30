@@ -2767,6 +2767,31 @@ class GroupRound(unittest.TestCase):
         self.g.step(1)
         self.assertEqual(self.got(self.b), before, "answering the small card doesn't join the keg")
 
+    def test_the_one_who_raised_it_need_not_have_been_there(self):
+        """Joe, Dec 30: "Karoney wasn't there in the Onyxia kill, he's our
+        member 'outside' the group"."""
+        g, (kar, a, b, c) = net("Karo Ney", ANN, ROW, CID, guilds={n: "Blood Oath" for n in ("Karo Ney", ANN, ROW, CID)})
+        inside = {ANN: a, ROW: b, CID: c}
+        for me, w in inside.items():
+            for i, o in enumerate([n for n in inside if n != me], 1):
+                group(w, f"party{i}", o, self.cls[o])
+                w.run(f"ns.Mugs.Heard({lua_str(o)})")
+            w.run("ns.Mugs.Heard('Karo Ney')")
+            kar.run(f"ns.Mugs.Heard({lua_str(me)})")
+        g.step(8)
+        for n in inside:
+            moment(kar, self.KIND, name=n, cls=self.cls[n], detail=self.DETAIL)
+        g.step(2)
+        click(kar, "WarpathMugOffer.raise")
+        g.step(1)
+        for w in (a, b):   # c is away
+            self.land(w)
+            self.assertEqual(w.eval("WarpathMugArrive.back:GetText()"), "Join in")
+            click(w, "WarpathMugArrive.back")
+            g.step(1)
+        for w in (a, b):
+            self.assertEqual(w.eval("(ns.Mugs.RoundIn('do:raidclear', \"Onyxia's Lair\"))"), 3, "you two and the one who raised it")
+
     def test_a_level_is_not_a_round(self):
         self.offer("mile", "60")
         click(self.a, "WarpathMugOffer.raise")
