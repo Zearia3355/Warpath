@@ -562,6 +562,10 @@ def _views(wow, preview):
             for hall, tab in (("dungeons", "history"), ("raids", "glance")):
                 wow.run(f"local s = ns.ChronDungeons.state s.hall, s.tab = '{hall}', '{tab}' ns.Chron.Render()")
                 yield f"dungeons {hall} {tab}"
+            wow.run("local s = ns.ChronDungeons.state s.hall, s.tab = 'dungeons', 'history' "
+                    "for y = 2024, 2040 do for m = 1, 12 do s.folded[('run%d-%02d'):format(y, m)] = true end end ns.Chron.Render()")
+            yield "dungeons history folded"
+            wow.run("ns.ChronDungeons.state.folded = {} ns.ChronDungeons.state.hall, ns.ChronDungeons.state.tab = 'raids', 'glance' ns.Chron.Render()")
             raid = wow.eval("(function() for _, r in ipairs(ns.DungeonLore.RAID) do "
                             "local d = ns.ChronDungeons.Frames().rec.dg[r.id] if d and d.log[1] then return r.id end end end)()")
             if raid:

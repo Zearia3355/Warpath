@@ -677,7 +677,8 @@ local function ByMonth(items, key)
         local id = date("%Y-%m", e.t)
         if not at or at.id ~= id then
             local year = date("%Y", e.t)
-            at = { id = id, fold = key .. id, name = date("%B", e.t) .. (year ~= date("%Y") and " " .. year or ""), list = {} }
+            -- another year's month is short: "September 2026" ran into the sums
+            at = { id = id, fold = key .. id, name = year == date("%Y") and date("%B", e.t) or date("%b ", e.t) .. year, list = {} }
             flat[#flat + 1] = { month = at }
         end
         at.list[#at.list + 1] = e
@@ -697,8 +698,9 @@ local function MonthBar(pen, m, what, x, x0, x1, h, sums)
         Book.Sound("view")
         Chron.Render()
     end)
-    local w = pen:Text("friz", 13, CREAM, m.name, x, h - 5)
-    pen:Text("gari", 14, CREAM, Plural(#m.list, what) .. (shut and ", folded" or ""), x + w + 10, h - 5)
+    pen:Chevron(not shut, x, h - 4, CREAM)
+    local w = pen:Text("friz", 13, CREAM, m.name, x + 13, h - 5)
+    pen:Text("gari", 14, CREAM, Plural(#m.list, what), x + 13 + w + 8, h - 5)
     for _, s in ipairs(sums) do Num(pen, s[1], s[2], h - 5, CREAM) end
 end
 
@@ -1064,7 +1066,7 @@ local function History(pen, rec)
     local cols = { { "Date", 112, "l", by = function(e) return e.t end, main = true },
         { "Dungeon", 162, "l", by = function(e) return Name(e.o) end, up = true },
         { "Bosses", 298, by = function(e) return e.n end }, { "Deaths", 352, by = function(e) return e.deaths end },
-        { "Gold", 398, by = function(e) return e.gold end }, { "Time", 460, by = function(e) return (Time(e.o, e.run or e.line)) end } }
+        { "Gold", 394, by = function(e) return e.gold end }, { "Time", 460, by = function(e) return (Time(e.o, e.run or e.line)) end } }
     Heads(pen, 283, x0, x1, cols, "history")
     if #all == 0 then
         if state.who == "me" or state.who == "all" then Nothing(pen, CX, 440, "Your runs are written here, one line each.")
@@ -1085,7 +1087,7 @@ local function History(pen, rec)
         if f.month then
             local b, dd, g, s = 0, 0, 0, 0
             for _, e in ipairs(f.month.list) do b, dd, g, s = b + e.n, dd + (e.deaths or 0), g + (e.gold or 0), s + e.len end
-            MonthBar(p, f.month, "run", 112, x0, x1, h, { { b, 298 }, { dd, 352 }, { G0(g), 398 }, { Dur(s), 460 } })
+            MonthBar(p, f.month, "run", 112, x0, x1, h, { { b, 298 }, { dd, 352 }, { G0(g), 394 }, { Dur(s), 460 } })
             return
         end
         local e = f.e
@@ -1096,7 +1098,7 @@ local function History(pen, rec)
         p:Text("friz", 13, RUBRIC, Name(e.o), 162, 15, "l", { room = 112 })
         Num(p, e.n, 298, 15)
         if e.deaths then Num(p, e.deaths, 352, 15, Bad(e.deaths)) end
-        if e.gold then Num(p, G0(e.gold), 398, 15) end
+        if e.gold then Num(p, G0(e.gold), 394, 15) end
         Num(p, mark .. Dur(len), 460, 15)
         p:Go(477, 15)
     end, 491)

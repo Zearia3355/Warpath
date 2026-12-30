@@ -48,6 +48,8 @@ Dungeons
   vendor price every time, and a disenchant counted the item and then
   the dust and shards as well. The war table's Loot had the same fault.
   Runs already saved keep the gold they were saved with.
+- Run history: a folded month's words no longer run into its numbers.
+  An arrow at the bar's left shows if the month is open or folded.
 
 Replays
 - What a dungeon boss dropped is up a quarter of a second less on your

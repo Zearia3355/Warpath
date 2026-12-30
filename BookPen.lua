@@ -201,6 +201,14 @@ function Pen:Back(label, x, y, click)
     return x1
 end
 function Pen:Go(x, y, on) self:Text("friz", 14, on == false and FADED or RUBRIC, ">", x, y, "r") end
+-- A fold's arrow, down while it's open, right while it's shut (y: the baseline).
+function Pen:Chevron(open, x, y, col)
+    local r, g, b = Book.RGB(col or RUBRIC)
+    local c = self:Take("chev", function() return Book.Chevron(self.parent, self.rel, self.ox, self.oy) end, CapsAway)
+    for _, t in ipairs(c.rows) do t:SetColorTexture(r, g, b, 1) end
+    c:Set(open, x, y)
+    c:SetShown(true)
+end
 -- A sum in drawn coins, gold and silver, centred at x (or ending there).
 local COIN = { { { 122, 74, 4 }, { 214, 160, 52 } }, { { 78, 82, 92 }, { 190, 192, 196 } }, { { 120, 60, 28 }, { 196, 112, 62 } } }
 function Pen:Money(copper, x, y, px, al)

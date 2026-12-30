@@ -348,6 +348,7 @@ local NEW_IN = {
     "Ledger: hover a land to see each player's kills and deaths there.",
     "Dungeon replays: a repeat run is quicker from the second on.",
     "Run gold: gear swaps and disenchants no longer add to it.",
+    "Run history: a folded month's words and numbers no longer overlap.",
   } },
 }
 
