@@ -22,6 +22,7 @@ The Ledger
   levels, quests, gold and gear are counted. Your miles go back
   further, so 103 miles could sit beside 6 minutes. And why no
   creatures count at the top level.
+- Records: the Nights button works. A click on it did nothing.
 - Tooltips with bars, such as a player's or a creature's, could fail to
   open after you had moused over a creature whose name the game hides.
 

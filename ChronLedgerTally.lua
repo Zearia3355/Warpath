@@ -96,6 +96,7 @@ local function TallyRows(s)
 end
 
 local P
+local REC_GROUPS   -- the Records' two pages, filled in below
 
 -- "Went your way" green and rubric (style guide 9.5: BG.GOOD / rubric).
 local GOOD, BAD = { 34, 80, 26 }, RUBRIC
@@ -510,8 +511,6 @@ end
 
 local VANILLA = { Human = true, Dwarf = true, ["Night Elf"] = true, Gnome = true, Orc = true, Undead = true,
     Tauren = true, Troll = true }
-
-local REC_GROUPS
 
 -- A stretch of time: "40 min", "5h 12m", "9 days", "2d 6h".
 local function Span(sec)

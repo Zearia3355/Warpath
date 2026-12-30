@@ -9053,6 +9053,13 @@ class LedgerPages(unittest.TestCase):
         self.assertEqual([ev(f"{P}.recSw.halves[{i}].text2:GetText()") for i in (1, 2)], ["Fights", "Nights"])
         self.assertTrue(ev(f"{P}.recSw.halves[1].chosen"), "Fights first")
         self.assertLess(self.rec(f"{P}.recSw.halves[1].text2")["ink"][3] + 10, r["ink"][1], "the buttons clear the first record")
+        was = ev(f"{P}.recs[1].label:GetText()")
+        try:
+            self.wow.run(f"local b = {P}.recSw.halves[2] b:GetScript('OnClick')(b)")
+            self.assertTrue(ev(f"{P}.recSw.halves[2].chosen"), "a click on Nights opens them")
+            self.assertNotEqual(ev(f"{P}.recs[1].label:GetText()"), was)
+        finally:
+            self.wow.run("ns.ChronLedger.state.recs = nil ns.Chron.Render()")
         self.assertLessEqual(self.rec(f"{P}.recs[1].value")["box"][2], 1000.5, "record values end at 1000")
 
     def test_spread_2_geometry(self):
