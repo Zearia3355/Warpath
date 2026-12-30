@@ -13,9 +13,12 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 - Tested in simulation only. To check in game: start inside a run and outside one; the two lines on the dungeon overlay and the war table fit; "Runs this hour" matches the game's own limit of 5, above all when the leader resets; selling adds no gold; after a farm the dungeon's Fastest and Average are what they were.
 - Who Rolled What (test24): it stays shut during a farm and alone in a dungeon, and opens as before in a group, also right after a login inside a dungeon.
 
+### This run's gold and the farm's (3.11.1-test27)
+- Joe, 2026-12-30: "I want to know my current reset/gold as well as overall for the farming session". Built; to check in game: both figures go up as you loot, and nothing is cut off on the overlay at his size.
+
 ### Loot stopped counting after town (3.11.1-test25)
 - Joe, 2026-12-30: "The farming calculator isnt adding any loot". His save against the Dungeon Journal's: 8 runs since 2026-12-16 have no coin and no items (12-16 09:54, 12-20 17:04 and 18:40, 12-29 11:57, 13:21 and 19:03, 12-30 14:21 and 14:56). A window that never said it closed is the only thing that stops both; not the vendor's, whose events the Journal also follows. Most likely the mailbox: this client's own mail window doesn't use MAIL_CLOSED. To check in game: use the mailbox, then farm without a /reload; the gold goes up.
-- Waiting on Joe: whether to fill those runs in from the Journal's figures (about 103g).
+- Joe, 2026-12-30: the runs saved with no gold stay as they are. Don't fill them in.
 
 ### Boss loot on a solo run (3.11.1-test23)
 - Tested in simulation only; the Dungeon Journal's saved runs show this client does tell addons which corpse loot came from. To check in game: after a solo run, "You looted" on the Runs page has each boss's items with the right boss on hover, also from a corpse looted during the next pull, and nothing from trash.

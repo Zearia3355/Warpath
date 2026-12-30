@@ -121,19 +121,24 @@ def shot(p, name):
     clash(q, 0, (r[2] - 8) * B.SCALE)
     return q.im.convert("RGB").crop((0, 0, int(round(r[2] * U)), int(round(r[3] * U))))
 
-if WHAT in ("all", "overlay"):
-    def dungeon(on, width=None):
+if WHAT in ("all", "overlay", "totals"):
+    BIG = "if HK.big then ns.db.farm.gold = 12849900 local r = ns.db.run if r then r.gold = 1284500 r.goods = 0 else local l = ns.Deeds.Rec().dg[209].log l[#l].gold = 1284500 end end"
+    GROUP = "if HK.many then IsInGroup = function() return true end end"
+    def dungeon(on, width=None, big=False, many=False):
         p = Play()
+        p.w.H.big, p.w.H.many = big, many
         if on: p.farm(T0, TODAY, 425)
         else: p.run(NOW, SHORT, m(11, 0), 14000, NOW + 425, False); p.at(NOW + 425)
-        p.w.run("ns.HudInstance.Refresh()")
+        p.w.run(BIG + " " + GROUP + " ns.HudInstance.Refresh()")
         if width: p.w.run("for _, k in ipairs({\"rule\", \"row2\", \"row3\"}) do if WarpathDungeonHUD[k] then WarpathDungeonHUD[k]:SetWidth(%d) end end WarpathDungeonHUD.curW = %d WarpathDungeonHUD:SetWidth(%d) ns.HudInstance.Refresh()" % (width - 24, width, width))
         return shot(p, "WarpathDungeonHUD")
-    def table(on, width=None, first=False):
+    def table(on, width=None, first=False, big=False, many=False):
         p = Play()
+        p.w.H.big, p.w.H.many = big, many
         if first: p.at(NOW - 95); p.w.run("ns.Farm.Start()"); p.at(NOW)
         elif on: p.farm(T0, TODAY)
         p.at(NOW)
+        p.w.run(BIG + " " + GROUP)
         p.w.H.player.mapID = 1446
         p.w.run("""ns.session.kills, ns.session.deaths, ns.session.streak, ns.session.yards = 3, 1, 2, 4.6 * 1760
 ns.db.maps[1446] = ns.db.maps[1446] or { yards = 0, kills = 0, pdeaths = 0 }
@@ -143,6 +148,10 @@ ns.db.bestStreak, ns.db.yards = 14, 412 * 1760
         return shot(p, "WarpathHUD")
     cols = [("Dungeon overlay", "Farming off", dungeon(False)), ("Dungeon overlay", "Farming", dungeon(True)), ("Dungeon overlay", "Farming, narrowest", dungeon(True, 176)),
             ("War table", "Farming off", table(False)), ("War table", "Farming, between runs", table(True)), ("War table", "Farming, narrowest", table(True, 200)), ("War table", "Just started, outside", table(True, None, True))]
+    if WHAT == "totals":
+        cols = [("Dungeon overlay", "Farming", dungeon(True)), ("Dungeon overlay", "In a group", dungeon(True, None, False, True)), ("Dungeon overlay", "Large sums", dungeon(True, None, True)),
+                ("Dungeon overlay", "Large, narrowest", dungeon(True, 176, True)), ("War table", "Between runs", table(True)), ("War table", "In a group", table(True, None, False, False, True)),
+                ("War table", "Large, narrowest", table(True, 200, False, True)), ("War table", "Before the first run", table(True, None, True))]
     BG, GAP = (24, 22, 18), 60
     f = lambda px, b=True: ImageFont.truetype("C:/Windows/Fonts/" + ("segoeuib.ttf" if b else "segoeui.ttf"), px)
     sheet = Image.new("RGB", (GAP + sum(i.width + GAP for *_, i in cols), 230 + max(i.height for *_, i in cols) + 50), BG)
@@ -152,5 +161,5 @@ ns.db.bestStreak, ns.db.yards = 14, 412 * 1760
         d.text((x, 125), t, font=f(42), fill=(240, 232, 214), anchor="lm")
         d.text((x, 180), sub, font=f(32, False), fill=(190, 182, 166), anchor="lm")
         sheet.paste(im, (x, 225)); x += im.width + GAP
-    name = "farming-built-overlay.png"
+    name = "farm-totals.png" if WHAT == "totals" else "farming-built-overlay.png"
     sheet.save(OUT / (name if FONTS == "game" else FONTS + "-" + name))

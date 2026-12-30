@@ -1216,7 +1216,7 @@ local function Edge(f, color)
     f:SetBackdropBorderColor(unpack(color))
 end
 
--- Farming's two lines, on the dungeon overlay and the war table: how long and
+-- Farming's gold and its two lines, on the dungeon overlay and the war table: how long and
 -- how much gold an hour; the copies entered this hour, and when there is room
 -- for one more. In a narrow box that last part is in the tooltip only.
 -- Returns the height they take: none while you aren't farming.
@@ -1242,40 +1242,91 @@ local function FarmTip(self)
     GameTooltip:AddLine("Right-click the overlay, or /warpath farm, to stop.", 0.63, 0.63, 0.63, true)
     GameTooltip:Show()
 end
-local FARM = { "farm1", "farm1R", "farm2", "farm2R" }
+local function RunTip(self)
+    local v = ns.Farm.LastRun()
+    if not v then return FarmTip(self) end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(v.here and "Loot value, this run" or "Loot value, last run", 1, 0.82, 0)
+    AddLootBreakdown(v)
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddDoubleLine("The farm so far", Coins(ns.Farm.Live().gold, true), 0.90, 0.86, 0.78, 1, 0.82, 0)
+    GameTooltip:Show()
+end
+
+local function FarmText(f, k, y)
+    if not f[k] then
+        f[k] = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        f[k]:SetWordWrap(false)
+        f[k]:SetJustifyH(k:find("R") and "RIGHT" or "LEFT")
+    end
+    f[k]:ClearAllPoints()
+    f[k]:SetPoint(k:find("R") and "TOPRIGHT" or "TOPLEFT", k:find("R") and -14 or 12, y)
+    f[k]:Show()
+end
+local function FarmHover(f, k, Wire, Tip)
+    if not f[k] then
+        f[k] = CreateFrame("Frame", nil, f)
+        if Wire then
+            Wire(f[k])
+            f[k]:HookScript("OnEnter", Tip)
+            f[k]:HookScript("OnLeave", GameTooltip_Hide)
+        else WireHover(f, f[k], Tip) end
+    end
+    f[k]:ClearAllPoints()
+    f[k]:Show()
+    return f[k]
+end
+local function Fit(f, a, b) return (a:GetStringWidth() or 0) + (b:GetStringWidth() or 0) <= (f:GetWidth() or 0) - 26 - 6 end
+
+local GOLD, LINES = { "farm0", "farm0R", "farm0Btn", "farm0BtnR" }, { "farm1", "farm1R", "farm2", "farm2R", "farmBtn" }
+local function HideAll(f, keys) for _, k in ipairs(keys) do if f[k] then f[k]:Hide() end end end
+function HI.FarmHide(f) HideAll(f, GOLD) HideAll(f, LINES) end
+
+-- The gold of the run you're in (or the last one) and of the whole farm, in the
+-- Loot row's place. What doesn't fit loses its silver, the farm's first.
+-- Says whether it's there. on: is it wanted?
+local function Whole(c) return c >= 10000 and ("|cffffd100%dg|r"):format(math.floor(c / 10000)) or Coins(c) end
+function HI.FarmGold(f, y, Wire, on)
+    local F = on and ns.Farm and ns.Farm.Live()
+    if not F then HideAll(f, GOLD) return false end
+    FarmText(f, "farm0", y)
+    FarmText(f, "farm0R", y)
+    local v = ns.Farm.LastRun()
+    local long, short = v and v.here and "This run " or "Last run ", v and v.here and "Run " or "Last "
+    for i = 1, 4 do
+        f.farm0:SetText(v and (i < 4 and long or short) .. (i < 3 and Coins or Whole)(v.gold) or "")
+        f.farm0R:SetText("Farm " .. (i < 2 and Coins or Whole)(F.gold))
+        if Fit(f, f.farm0, f.farm0R) then break end
+    end
+    local w = (f:GetWidth() or 0) - 20
+    local l, r = FarmHover(f, "farm0Btn", Wire, RunTip), FarmHover(f, "farm0BtnR", Wire, FarmTip)
+    l:SetPoint("TOPLEFT", 10, y + 3)
+    l:SetSize(math.ceil(w / 2), 16)
+    r:SetPoint("TOPRIGHT", -10, y + 3)
+    r:SetSize(math.floor(w / 2), 16)
+    return true
+end
+-- While farming the rolls only have a line when somebody else could roll (and
+-- when the tour shows them). Who Rolled What is in the right-click menu too.
+function HI.FarmRolls(active)
+    if (active or 0) > 0 or ns.Tour and ns.Tour.Active and ns.Tour.Active() then return true end
+    local ok, grouped = pcall(function() return IsInGroup and IsInGroup() end)
+    return ok and not (ns.Secret and ns.Secret(grouped)) and grouped and true or false
+end
+
 function HI.FarmLines(f, y, step, Wire)
     local F = ns.Farm and ns.Farm.Live()
     if not F then
-        for _, k in ipairs(FARM) do if f[k] then f[k]:Hide() end end
-        if f.farmBtn then f.farmBtn:Hide() end
+        HideAll(f, LINES)
         f.farmH = nil
         return 0
     end
-    for _, k in ipairs(FARM) do
-        if not f[k] then
-            f[k] = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-            f[k]:SetWordWrap(false)
-            f[k]:SetJustifyH(k:find("R") and "RIGHT" or "LEFT")
-        end
-        f[k]:ClearAllPoints()
-        f[k]:SetPoint(k:find("R") and "TOPRIGHT" or "TOPLEFT", k:find("R") and -14 or 12, k:find("2") and y - step or y)
-        f[k]:Show()
-    end
-    if not f.farmBtn then
-        f.farmBtn = CreateFrame("Frame", nil, f)
-        if Wire then
-            Wire(f.farmBtn)
-            f.farmBtn:HookScript("OnEnter", FarmTip)
-            f.farmBtn:HookScript("OnLeave", GameTooltip_Hide)
-        else WireHover(f, f.farmBtn, FarmTip) end
-    end
-    f.farmBtn:ClearAllPoints()
-    f.farmBtn:SetPoint("TOPLEFT", 10, y + 2)
-    f.farmBtn:SetPoint("TOPRIGHT", -10, y + 2)
-    f.farmBtn:SetHeight(2 * step)
-    f.farmBtn:Show()
-    local room = (f:GetWidth() or 0) - 26 - 6
-    local function Fits(a, b) return (a:GetStringWidth() or 0) + (b:GetStringWidth() or 0) <= room end
+    for _, k in ipairs(LINES) do if k ~= "farmBtn" then FarmText(f, k, k:find("2") and y - step or y) end end
+    local b = FarmHover(f, "farmBtn", Wire, FarmTip)
+    b:SetPoint("TOPLEFT", 10, y + 2)
+    b:SetPoint("TOPRIGHT", -10, y + 2)
+    b:SetHeight(2 * step)
+    local function Fits(a, c) return Fit(f, a, c) end
     f.farm1:SetText("Farming " .. Clock(F.secs))
     local gold = "|cffffd100" .. ns.Farm.Gold(F.hour) .. "|r"
     f.farm1R:SetText(gold .. " an hour")
@@ -1369,8 +1420,7 @@ local function UpdateDungeon()
         for _, w in ipairs({ f.row1, f.rule, f.row2, f.row3, f.row3RText, f.row1Btn, f.row2Btn, f.row3Left, f.row3Right, f.bossBtn }) do
             if w then w:Hide() end
         end
-        for _, k in ipairs(FARM) do if f[k] then f[k]:Hide() end end
-        if f.farmBtn then f.farmBtn:Hide() end
+        HI.FarmHide(f)
         SetCollapsedMetrics(f, shortClock, total and ("%d/%d"):format(nBoss, total) or bossStr, actRolls)
     else
         HideCollapsedMetrics(f)
@@ -1452,8 +1502,25 @@ local function UpdateDungeon()
             f.row3Right:ClearAllPoints()
             f.row3Right:SetPoint("TOPRIGHT", -10, y + 5)
             f.row3Right:SetHeight(22)
+            f.row3RText:SetJustifyH("RIGHT")
             local w = f.curW or DG_W
-            if showLoot and showRolls then
+            if HI.FarmGold(f, y, nil, showLoot) then
+                local rolls = showRolls and HI.FarmRolls(actRolls)
+                f.row3:Hide()
+                f.row3Left:Hide()
+                f.row3RText:SetShown(rolls)
+                f.row3Right:SetShown(rolls)
+                if rolls then   -- on a line of their own
+                    y, targetH = y - bodyStep, targetH + bodyStep
+                    f.row3RText:ClearAllPoints()
+                    f.row3RText:SetPoint("TOPLEFT", 12, y)
+                    f.row3RText:SetJustifyH("LEFT")
+                    f.row3RText:SetText(rstr)
+                    f.row3Right:ClearAllPoints()
+                    f.row3Right:SetPoint("TOPLEFT", 10, y + 3)
+                    f.row3Right:SetSize(w - 20, 16)
+                end
+            elseif showLoot and showRolls then
                 f.row3:SetText(lootStr)
                 f.row3:Show()
                 f.row3RText:ClearAllPoints()
@@ -1485,6 +1552,7 @@ local function UpdateDungeon()
             f.row3RText:Hide()
             f.row3Left:Hide()
             f.row3Right:Hide()
+            HI.FarmGold(f)
         end
 
         targetH = targetH + HI.FarmLines(f, hasBody and y or ruleY - 7, bodyStep)

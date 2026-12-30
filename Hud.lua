@@ -1666,7 +1666,7 @@ function UpdateHUD()
     local did = pve and ns.db.campaign and ns.db.campaign.pve or {}
     local actRolls = ns.HudRolls and ns.HudRolls.ActiveCount and ns.HudRolls.ActiveCount() or 0
     if collapsed then
-        for _, k in ipairs({ "farm1", "farm1R", "farm2", "farm2R", "farmBtn" }) do if S.hud[k] then S.hud[k]:Hide() end end
+        if ns.HudInstance and ns.HudInstance.FarmHide then ns.HudInstance.FarmHide(S.hud) end
         for _, t in ipairs(S.hud.stand) do t:Hide() end
         local nFoe = #SeenNearby()
         if S.hud.compact then
@@ -1764,18 +1764,26 @@ function UpdateHUD()
             S.hud.rollText:SetText("Rolls 0")
         end
     end
-    -- farming: its two lines under the rolls, and the loot of the road alone
-    -- would only confuse (Farm.lua counts it)
-    local more = ns.HudInstance and ns.HudInstance.FarmLines and ns.HudInstance.FarmLines(S.hud, -(expH - 24) - 17, 17, S.hud.WireRow) or 0
-    if more > 0 then
-        S.hud:SetHeight(expH + more)
+    -- farming: the last run's gold and the farm's instead of the loot of the road
+    -- alone (Farm.lua counts it), the rolls under them in a group, then its lines
+    local HI, y, more = ns.HudInstance, -(expH - 24), 0
+    if HI and HI.FarmGold and HI.FarmGold(S.hud, y, S.hud.WireRow, true) then
+        local rolls = HI.FarmRolls(actRolls)
         S.hud.lootText:Hide()
         S.hud.lootRow:Hide()
-        S.hud.rollText:ClearAllPoints()
-        S.hud.rollText:SetPoint("TOPLEFT", 12, -(expH - 24))
-        S.hud.rollRow:ClearAllPoints()
-        S.hud.rollRow:SetPoint("TOPLEFT", 8, -(expH - 30))
-    end
+        S.hud.rollText:SetShown(rolls)
+        S.hud.rollRow:SetShown(rolls)
+        if rolls then
+            y, more = y - 17, 17
+            S.hud.rollText:ClearAllPoints()
+            S.hud.rollText:SetPoint("TOPLEFT", 12, y)
+            S.hud.rollRow:ClearAllPoints()
+            S.hud.rollRow:SetPoint("TOPLEFT", 10, y + 3)
+            S.hud.rollRow:SetHeight(16)
+        end
+        more = more + HI.FarmLines(S.hud, y - 17, 17, S.hud.WireRow)
+        S.hud:SetHeight(expH + more)
+    elseif HI and HI.FarmLines then HI.FarmLines(S.hud, y, 17) end   -- (puts them away)
     if S.hud.rollText and S.hud.rollText.SetJustifyH then
         S.hud.rollText:SetJustifyH(more > 0 and "LEFT" or "RIGHT")
     end

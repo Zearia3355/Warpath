@@ -2071,7 +2071,7 @@ local function Worth(link, n, r, tries)
     local mkt = not boP and MarketPrice(type(ilink) == "string" and ilink or (type(link) == "string" and link), id) or nil
     local unit = (mkt and mkt > price) and mkt or price
     if unit > 0 then r.market = (r.market or 0) + unit * n end
-    if r == world and ns.UpdateHUD then pcall(ns.UpdateHUD) end
+    if (r == world or r.out) and ns.UpdateHUD then pcall(ns.UpdateHUD) end
 end
 
 local function LootTarget()

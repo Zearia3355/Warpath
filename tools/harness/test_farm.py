@@ -606,6 +606,218 @@ class Overlays(Base):
         self.assertEqual(self.w.eval("ns.S.hud:GetHeight()"), h)
         self.assertIn("Loot", self.text("ns.S.hud", "lootText"))
 
+    # --- the gold of this run and of the farm (3.11.1, test27)
+    DG, WT = "WarpathDungeonHUD", "ns.S.hud"
+
+    def boot(self):
+        super().boot()
+        self.letters(5.2)
+
+    def letters(self, px):
+        """Widths by the letter, without the colour codes."""
+        import re
+        self.H.measure = lambda path, size, t: px * len(re.sub(r"\|c[0-9a-f]{8}|\|r", "", str(t)))
+
+    def plain(self, f, k):
+        import re
+        t = self.text(f, k)
+        return t and re.sub(r"\|c[0-9a-f]{8}|\|r", "", t)
+
+    def gold(self, f): return self.plain(f, "farm0"), self.plain(f, "farm0R")
+    def shown(self, f, k): return bool(self.w.eval(f"{f}.{k} and {f}.{k}:IsShown() or false"))
+    def table(self): self.w.run("ns.cfg.hudShown = true ns.S.hud:Show() ns.UpdateHUD()")
+    def overlay(self): self.w.run("ns.HudInstance.Refresh()")
+    def goods(self, copper):
+        self.w.run(f"ns.db.run.goods = (ns.db.run.goods or 0) + {copper} ns.Farm.Loot({copper}, ns.db.run)")
+
+    def tip(self, f, k):
+        self.w.run("""tipped = {}
+            local L, D = GameTooltip.AddLine, GameTooltip.AddDoubleLine
+            GameTooltip.AddLine = function(s, t, ...) tipped[#tipped + 1] = tostring(t) return L and L(s, t, ...) end
+            GameTooltip.AddDoubleLine = function(s, a, b, ...) tipped[#tipped + 1] = tostring(a) .. " = " .. tostring(b) return D and D(s, a, b, ...) end
+            local h = %s.%s h:GetScript("OnEnter")(h)
+            GameTooltip.AddLine, GameTooltip.AddDoubleLine = L, D""" % (f, k))
+        import re
+        return re.sub(r"\|c[0-9a-f]{8}|\|r", "", self.w.eval("table.concat(tipped, '\\n')"))
+
+    def test_this_run_and_the_farm(self):
+        self.toggle()
+        self.run_zf(gold=140100)
+        self.enter()
+        self.fight()
+        self.coin(29200)
+        self.overlay()
+        self.assertEqual(self.gold(self.DG), ("This run 2g 92s", "Farm 16g 93s"))
+        self.assertEqual(self.farm().gold, 169300)
+        self.assertIsNone(self.text(self.DG, "row3"))
+        self.assertIsNone(self.text(self.DG, "row3RText"))
+        self.assertFalse(self.shown(self.DG, "row3Left") or self.shown(self.DG, "row3Right"))
+        self.goods(800)                                  # an item: the next tick has it
+        self.w.advance(2)
+        self.assertEqual(self.gold(self.DG), ("This run 3g 0s", "Farm 17g 1s"))
+        self.assertIn("Farming", self.text(self.DG, "farm1"))
+        self.assertIn("Runs this hour", self.text(self.DG, "farm2"))
+
+    def test_same_figures_as_the_rate_and_the_tab(self):
+        self.toggle()
+        self.run_zf(gold=140100)
+        self.enter()
+        self.fight()
+        self.coin(29200)
+        f = self.farm()
+        self.assertAlmostEqual(f.hour, f.gold / f.secs * 3600)
+        self.assertEqual(self.w.eval("ns.ChronDungeons.Gather().dg[209].farm.farms[1].gold"), f.gold)
+        self.assertEqual(self.w.eval("ns.Farm.LastRun().gold"), self.w.eval("ns.Deeds.Live().gold"))
+
+    def test_tips(self):
+        self.toggle()
+        self.run_zf(gold=140100)
+        self.enter()
+        self.fight()
+        self.coin(29200)
+        self.goods(800)
+        self.overlay()
+        t = self.tip(self.DG, "farm0Btn")
+        for s in ("Loot value, this run", "Coin looted = 2g 92s", "Items (vendor) = 8s", "Total (vendor) = 3g 0s", "The farm so far = 17g 1s"): self.assertIn(s, t)
+        self.assertIn("Gold looted = 17g 1s", self.tip(self.DG, "farm0BtnR"))
+        self.leave()
+        self.table()
+        self.assertIn("Loot value, last run", self.tip(self.WT, "farm0Btn"))
+
+    def test_between_runs(self):
+        self.table()
+        self.toggle()
+        self.assertEqual(self.gold(self.WT), ("", "Farm 0c"))      # before the first
+        self.assertIn("Gold looted", self.tip(self.WT, "farm0Btn"))
+        self.coin(150)                                             # a wolf on the road
+        self.assertEqual(self.gold(self.WT), ("", "Farm 1s 50c"))
+        self.run_zf(gold=140100, reset=False)                      # out, and not reset yet
+        self.table()
+        self.assertEqual(self.gold(self.WT), ("Last run 14g 1s", "Farm 14g 2s"))
+        self.reset()                                               # and now it's filed
+        self.table()
+        self.assertEqual(self.gold(self.WT), ("Last run 14g 1s", "Farm 14g 2s"))
+        self.coin(10000)
+        self.assertEqual(self.gold(self.WT), ("Last run 14g 1s", "Farm 15g 2s"))
+        for k in ("lootText", "lootRow", "rollText", "rollRow"): self.assertFalse(self.shown(self.WT, k), k)
+        self.reload()
+        self.letters(5.2)
+        self.table()
+        self.assertEqual(self.gold(self.WT), ("Last run 14g 1s", "Farm 15g 2s"))
+
+    def test_another_farm_has_no_last_run(self):
+        self.toggle()
+        self.run_zf()
+        self.toggle()
+        self.w.advance(100)
+        self.toggle()
+        self.table()
+        self.assertEqual(self.gold(self.WT), ("", "Farm 0c"))
+
+    def test_rolls_in_a_group(self):
+        self.toggle()
+        self.enter()
+        self.fight()
+        self.coin(100)
+        self.overlay()
+        h = self.w.eval("WarpathDungeonHUD:GetHeight()")
+        self.H.grouped = True
+        self.overlay()
+        self.assertEqual(self.text(self.DG, "row3RText"), "Rolls 0")
+        self.assertTrue(self.shown(self.DG, "row3Right"))
+        self.assertEqual(self.gold(self.DG)[1], "Farm 1s")
+        step = self.w.eval("WarpathDungeonHUD.farmH") / 2
+        self.assertEqual(self.w.eval("WarpathDungeonHUD:GetHeight()"), h + step)
+        ys = [self.w.eval(f"select(3, WarpathDungeonHUD.{k}:GetPoint(1))") for k in ("farm0", "row3RText", "farm1", "farm2")]
+        self.assertEqual([a - b for a, b in zip(ys, ys[1:])], [step] * 3)
+        self.leave()
+        self.table()
+        self.assertEqual(self.text(self.WT, "rollText"), "Rolls 0")
+        self.H.grouped = False
+        self.w.run("ns.UpdateHUD()")
+        self.assertIsNone(self.text(self.WT, "rollText"))
+
+    def test_rolls_stay_in_the_menu(self):
+        self.toggle()
+        self.enter()
+        self.overlay()
+        self.assertFalse(self.w.eval("ns.HudRolls.IsShown() or false"))
+        self.w.run("ns.HudInstance.RollMenuSub('party')[1].func()")
+        self.assertTrue(self.w.eval("ns.HudRolls.IsShown()"))
+
+    def look(self, f):
+        """Every line of an overlay: shown, text, place, width."""
+        keys = {self.DG: ("row1", "row2", "row3", "row3RText", "row3Left", "row3Right"), self.WT: ("lootText", "rollText", "lootRow", "rollRow")}[f]
+        out = [self.w.eval(f"{f}:GetHeight()")]
+        for k in keys:
+            out.append((k, self.shown(f, k), self.w.eval(f"{f}.{k}.GetText and {f}.{k}:GetText()"), self.w.eval(f"{f}.{k}.GetJustifyH and {f}.{k}:GetJustifyH()"),
+                        self.w.eval(f"(function() local a, _, _, x, y = {f}.{k}:GetPoint(1) return table.concat({{ tostring(a), tostring(x), tostring(y), {f}.{k}:GetNumPoints(), tostring({f}.{k}:GetWidth()), tostring({f}.{k}:GetHeight()) }}, ' ') end)()")))
+        return out
+
+    def test_as_before_when_not_farming(self):
+        for grouped in (False, True):
+            with self.subTest(grouped=grouped):
+                self.boot()
+                self.H.grouped = grouped
+                self.table()
+                table = self.look(self.WT)
+                self.enter()
+                self.fight()
+                self.overlay()
+                dungeon = self.look(self.DG)
+                self.assertEqual((dungeon[3][2], dungeon[4][2]), ("Loot |cffeda55f0c|r", "Rolls 0"))
+                self.toggle()
+                self.w.advance(5)
+                self.toggle()
+                self.overlay()
+                self.assertEqual(self.look(self.DG)[0:1] + self.look(self.DG)[2:], dungeon[0:1] + dungeon[2:])
+                self.assertFalse(any(self.shown(self.DG, k) for k in ("farm0", "farm0R", "farm0Btn", "farm0BtnR")))
+                self.leave()
+                self.toggle()
+                self.toggle()
+                self.w.run("ns.UpdateHUD()")
+                self.assertEqual(self.look(self.WT), table)
+                self.assertFalse(any(self.shown(self.WT, k) for k in ("farm0", "farm0R", "farm0Btn", "farm0BtnR")))
+
+    def test_loot_value_hidden(self):
+        """He left that section out: farming doesn't bring it back."""
+        self.w.run("ns.cfg.dgShow = { loot = false }")
+        self.toggle()
+        self.enter()
+        self.overlay()
+        self.assertEqual(self.gold(self.DG), (None, None))
+        self.assertEqual(self.text(self.DG, "row3"), "Rolls 0")
+
+    def test_collapsed(self):
+        self.toggle()
+        self.enter()
+        self.overlay()
+        self.table()
+        self.w.run("ns.Boxes.Collapsed = function() return true end ns.HudInstance.Refresh() ns.S.hud:Show() ns.UpdateHUD()")
+        for f in (self.DG, self.WT):
+            self.assertFalse(any(self.shown(f, k) for k in ("farm0", "farm0R", "farm0Btn", "farm0BtnR", "farm1", "farmBtn")), f)
+
+    def test_large_sums_lose_their_silver(self):
+        """The farm's first, then the run's; nothing runs into the other, with 12% wider letters too."""
+        self.toggle()
+        self.enter()
+        self.fight()
+        self.overlay()
+        seen = set()
+        for wide in (5.2, 5.2 * 1.12):
+            self.letters(wide)
+            for w in (176, 200, 211, 260):
+                for run, farm in ((29200, 150400), (1284500, 1284500), (1284500, 12849900)):
+                    self.w.run(f"local h = WarpathDungeonHUD h.curW = {w} h:SetWidth({w}) ns.db.run.gold, ns.db.farm.gold = {run}, {farm} ns.HudInstance.Refresh()")
+                    a, b = self.gold(self.DG)
+                    got = self.w.eval("WarpathDungeonHUD.farm0:GetStringWidth() + WarpathDungeonHUD.farm0R:GetStringWidth()")
+                    self.assertLessEqual(got, w - 32, (w, a, b))
+                    self.assertIn("%dg" % (run // 10000), a)
+                    self.assertIn("%dg" % (farm // 10000), b)
+                    if " " in b[5:]: self.assertIn("s", a.split()[-1], (a, b))
+                    seen.add((" " in b[5:], a.count(" ")))
+        self.assertGreater(len(seen), 1)
+
     def test_menu_items(self):
         self.assertEqual(self.w.eval("ns.Farm.MenuItem().text"), "Start farming")
         self.w.run("ns.Farm.MenuItem().func()")
