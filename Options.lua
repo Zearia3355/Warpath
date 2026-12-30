@@ -347,6 +347,7 @@ local NEW_IN = {
   { "3.11.1", {
     "Ledger: hover a land to see each player's kills and deaths there.",
     "Dungeon replays: a repeat run is quicker from the second on.",
+    "Run gold: gear swaps and disenchants no longer add to it.",
   } },
 }
 

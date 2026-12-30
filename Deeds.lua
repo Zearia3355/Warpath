@@ -86,6 +86,8 @@
 --     wipes or loot. R.journal = { t, runs, first, last } once that's done.
 --   * gold = coin looted + the vendor price of every item you looted
 --     (rolls you won too, kept or sold): log runs keep coin and items apart.
+--     Worn gear going into the bags isn't loot, nor what a disenchant makes
+--     (3.11.1): the item it came from was counted when you looted it.
 local ADDON, ns = ...
 local Secret = ns.Secret
 
@@ -165,7 +167,9 @@ local function ScanBags()
     return counts, links
 end
 
+local ScanWorn
 local function ResetBagSnap()
+    ScanWorn()
     if HasContainerAPI() then
         bagSnap = ScanBags()
         bagReady = bagSnap ~= nil
@@ -1799,8 +1803,96 @@ local function LootTarget()
     return RunTarget()
 end
 
+-- Worn gear taken off lands in the bags, and the bags and the slot don't change
+-- in the same moment or in a fixed order. So whatever leaves a slot (left) is
+-- set against what the bags gain of that item (got) once both have been quiet
+-- for SWAP seconds; only the rest was looted.
+local SWAP = 2
+local worn                       -- slot -> item ID, bags' own slots (20-23) too
+local swaps = {}                 -- item ID -> { left, got, link, target, turn }
+
+local function Swap(id)
+    local s = swaps[id] or { left = 0, got = 0, turn = 0 }
+    swaps[id] = s
+    s.turn = s.turn + 1
+    local turn = s.turn
+    C_Timer.After(SWAP, function()
+        ScanWorn()               -- a slot read late starts the wait again
+        if swaps[id] ~= s or s.turn ~= turn then return end
+        swaps[id] = nil
+        if s.got > s.left and (s.target == run or s.target == world) then Worth(s.link or id, s.got - s.left, s.target) end
+    end)
+    return s
+end
+
+function ScanWorn()
+    if type(GetInventoryItemID) ~= "function" then return end
+    local now, less = {}, {}
+    for slot = 1, 23 do
+        local ok, id = pcall(GetInventoryItemID, "player", slot)
+        if not ok or Secret(id) then id = worn and worn[slot] end   -- can't be read: as it was
+        now[slot] = id
+        if id then less[id] = (less[id] or 0) - 1 end
+    end
+    for _, id in pairs(worn or {}) do less[id] = (less[id] or 0) + 1 end
+    local had = worn
+    worn = now
+    for id, n in pairs(less) do
+        if had and n > 0 then
+            local s = Swap(id)
+            s.left = s.left + n
+        end
+    end
+end
+
+local function Worn(id)
+    for _, w in pairs(worn or {}) do if w == id then return true end end
+    return false
+end
+
+-- Disenchanting: the cast, then a loot window that came from an item. What lies
+-- in it (made) isn't loot when it reaches the bags, which may be a moment after
+-- the window has closed.
+local DISENCHANT, MADE = 13262, 2
+local castAt                     -- when a disenchant went off, until its window is found
+local made, madeUntil = {}, 0    -- item ID -> how many
+
+-- true: an item; false: a creature, a chest...; nil: the client doesn't say.
+local OTHERS = { Creature = true, Vehicle = true, GameObject = true, Corpse = true, Pet = true }
+local function FromItem(flag)
+    local kind = (Str(Get(GetLootSourceInfo, 1)) or ""):match("^%a+")
+    if kind == "Item" or (not Secret(flag) and flag == true) then return true end
+    if OTHERS[kind or ""] then return false end
+end
+
+local function Disenchanted(flag, late)
+    if not castAt or GetTime() - castAt > MADE then return end
+    local item = FromItem(flag)
+    if item == false or (late and not item) then return end
+    local n = tonumber(Get(GetNumLootItems)) or 0
+    if n == 0 then return end
+    castAt = nil
+    if GetTime() > madeUntil then made = {} end
+    madeUntil = math.huge
+    for i = 1, n do
+        local link = Str(Get(GetLootSlotLink, i))
+        local id = link and tonumber(link:match("item:(%d+)"))
+        local ok, _, _, count = pcall(GetLootSlotInfo, i)
+        if id then made[id] = (made[id] or 0) + (ok and not Secret(count) and tonumber(count) or 1) end
+    end
+end
+
+-- How many of these were looted, once a disenchant's are taken off.
+local function NotMade(id, n)
+    if not made[id] or GetTime() > madeUntil then return n end
+    local k = math.min(n, made[id])
+    made[id] = made[id] - k
+    return n - k
+end
+
 local function OnBagsChanged()
     if not HasContainerAPI() then return end
+    ScanWorn()
     local now, links = ScanBags()
     if not now then return end
     local target = LootTarget()
@@ -1810,8 +1902,12 @@ local function OnBagsChanged()
     end
     for id, cnt in pairs(now) do
         local prev = bagSnap[id] or 0
-        if cnt > prev then
-            Worth(links[id] or id, cnt - prev, target)
+        local n = cnt > prev and NotMade(id, cnt - prev) or 0
+        if n > 0 and (swaps[id] or Worn(id)) then
+            local s = Swap(id)
+            s.got, s.link, s.target = s.got + n, links[id], target
+        elseif n > 0 then
+            Worth(links[id] or id, n, target)
         end
     end
     bagSnap, bagReady = now, true
@@ -1891,13 +1987,14 @@ local frame = CreateFrame("Frame")
 local EVENTS = {
     "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ENCOUNTER_START", "ENCOUNTER_END", "PARTY_KILL", "PLAYER_DEAD",
     "PLAYER_ALIVE", "PLAYER_UNGHOST", "GROUP_ROSTER_UPDATE", "GROUP_LEFT",
-    "CHAT_MSG_COMBAT_XP_GAIN", "CHAT_MSG_MONEY", "PLAYER_MONEY", "LOOT_OPENED", "LOOT_CLOSED",
+    "CHAT_MSG_COMBAT_XP_GAIN", "CHAT_MSG_MONEY", "PLAYER_MONEY", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED",
     "PLAYER_LEVEL_UP", "PLAYER_EQUIPMENT_CHANGED", "LOOT_HISTORY_UPDATE_DROP", "QUEST_TURNED_IN",
     "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "CHAT_MSG_LOOT", "CHAT_MSG_SYSTEM",
     "BAG_UPDATE_DELAYED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
     "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "TRADE_SHOW", "TRADE_CLOSED",
 }
 for _, e in ipairs(EVENTS) do pcall(frame.RegisterEvent, frame, e) end
+if frame.RegisterUnitEvent then pcall(frame.RegisterUnitEvent, frame, "UNIT_SPELLCAST_SUCCEEDED", "player") end
 
 local HANDLERS = {
     PLAYER_ENTERING_WORLD = function(login, reload)
@@ -2083,10 +2180,20 @@ local HANDLERS = {
         end
     end,
     PLAYER_MONEY = OnMoney,
-    LOOT_OPENED = function() looting = true end,
-    LOOT_CLOSED = function() looting = false moneyUntil = GetTime() + 1 end,
+    LOOT_READY = function() Disenchanted() end,
+    LOOT_OPENED = function(_, fromItem) looting = true Disenchanted(fromItem) end,
+    LOOT_CLOSED = function()
+        looting = false
+        moneyUntil = GetTime() + 1
+        if madeUntil == math.huge then madeUntil = GetTime() + MADE end
+    end,
+    UNIT_SPELLCAST_SUCCEEDED = function(unit, _, spell)
+        if unit ~= "player" or Secret(spell) or spell ~= DISENCHANT then return end
+        castAt = GetTime()
+        if looting then Disenchanted(nil, true) end
+    end,
     PLAYER_LEVEL_UP = OnLevel,
-    PLAYER_EQUIPMENT_CHANGED = OnEquip,
+    PLAYER_EQUIPMENT_CHANGED = function(slot) ScanWorn() OnEquip(slot) end,
     LOOT_HISTORY_UPDATE_DROP = OnDrop,
     QUEST_TURNED_IN = OnQuest,
     BAG_UPDATE_DELAYED = OnBagsChanged,

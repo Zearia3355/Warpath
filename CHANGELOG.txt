@@ -44,6 +44,10 @@ Dungeons
   last ten runs of each dungeon. A dungeon's Party tab counts them too.
 - Raid visits no longer count as dungeon runs together. Raid nights
   have their own line.
+- Gold is only what you looted. Taking a piece of gear off added its
+  vendor price every time, and a disenchant counted the item and then
+  the dust and shards as well. The war table's Loot had the same fault.
+  Runs already saved keep the gold they were saved with.
 
 Replays
 - What a dungeon boss dropped is up a quarter of a second less on your

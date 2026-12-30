@@ -9,6 +9,10 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 ### Who killed you, for certain
 - 3.11.1-test7 names the killer from the game's death recap, with the guess as the backup. To check in game: the next death to a player names the right one, and the death still shows up about half a second after falling. The probe addon (`WarpathRecapProbe`, branch `death-recap-probe`) can go from Joe's AddOns folder once he's happy.
 
+### Run gold: gear swaps and disenchants (3.11.1-test15)
+- Tested in simulation only. To check in game, inside a dungeon: take a ring off and put it back, wait two seconds, and Loot on the overlay stays the same. Disenchant something just looted: Loot doesn't go up again.
+- Seen on the way, not fixed: a lockbox or clam counts, and then what's in it; things made from what you looted count again (cloth into bandages, ore into bars, lesser essences into greater); items given for a quest count as loot, though its coin doesn't.
+
 ### New group, new run; wipes between bosses (3.11.1-test13)
 - To check in game: the overlay starts at zero when Joe goes back in with other people; a wipe on trash adds one to Wipes, once.
 - The run open on 2026-12-29 at 16:30 has two groups in it. Look at what was saved after a /reload; split it only if Joe says so.
