@@ -98,7 +98,7 @@ MAP = [
     (r"^(ChronDungeons|ChronDungeonPage|ChronDungeonGraph|ChronRaids|BookPen|DungeonLore)\.lua$", "BookTabs BookSafe LedgerTravels", "dungeons",
      ["test_dungeon_list.py", "test_dungeon_hero.py", "test_dungeon_lore.py", "test_dgshare.py", "test_dungeon_loot.py", "test_boss_loot.py", "test_deeds.py", "test_hud_revamp.py"]),
     (r"^(Deeds|OldJournal)\.lua$", "Boot CampaignsPage LedgerTravels", "campaigns ledger dungeons",
-     ["test_deeds.py", "test_boss_loot.py", "test_farm.py", "test_dungeon_list.py", "test_replay_deeds.py", "test_dgshare.py", "test_favorites.py"]),
+     ["test_deeds.py", "test_boss_loot.py", "test_loot_gate.py", "test_farm.py", "test_dungeon_list.py", "test_replay_deeds.py", "test_dgshare.py", "test_favorites.py"]),
     (r"^Farm\.lua$", "Boot HudBoxes", "dungeons", ["test_farm.py", "test_deeds.py", "test_hud_revamp.py", "test_rolls_quiet.py"]),
     (r"^DgShare\.lua$", "Boot", "dungeons", ["test_deeds.py", "test_dgshare.py", "test_*sync*.py"]),
     (r"^(Atlas|AtlasMap|ChronLedgerTravels)\.lua$", "LedgerTravels AtlasMapMode BookSafe " + MAPS, "ledger", []),

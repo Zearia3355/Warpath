@@ -193,6 +193,21 @@ local function NonLootOpen()
     return false
 end
 
+-- This client doesn't always say that one of them closed (its own mail window goes
+-- by PLAYER_INTERACTION_MANAGER_FRAME_HIDE, not MAIL_CLOSED), and then nothing you
+-- looted counted until a /reload. So that event closes it too, a loading screen
+-- closes them all, and so does looting a corpse with the window nowhere to be seen.
+local WINDOWS = { merchant = "MerchantFrame", mail = "MailFrame", bank = "BankFrame", trade = "TradeFrame" }
+local INTERACTION = { [5] = "merchant", [8] = "bank", [17] = "mail", [67] = "bank", [68] = "bank" }   -- Enum.PlayerInteractionType
+local function Unstick(all)
+    for k, name in pairs(WINDOWS) do
+        local f = _G[name]
+        if nonLootUI[k] and (all or not (f and f.IsShown and f:IsShown())) then
+            nonLootUI[k] = nil
+        end
+    end
+end
+
 local function Copy(v)
     if type(v) ~= "table" then return v end
     local t = {}
@@ -2263,12 +2278,14 @@ local EVENTS = {
     "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "CHAT_MSG_LOOT", "CHAT_MSG_SYSTEM",
     "BAG_UPDATE_DELAYED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
     "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "TRADE_SHOW", "TRADE_CLOSED",
+    "PLAYER_INTERACTION_MANAGER_FRAME_HIDE",
 }
 for _, e in ipairs(EVENTS) do pcall(frame.RegisterEvent, frame, e) end
 if frame.RegisterUnitEvent then pcall(frame.RegisterUnitEvent, frame, "UNIT_SPELLCAST_SUCCEEDED", "player") end
 
 local HANDLERS = {
     PLAYER_ENTERING_WORLD = function(login, reload)
+        Unstick(true)
         if login or reload then
             if run then SetRun(run) else local R = Rec() if R then R.open = nil end end
             if ns.Farm then ns.Farm.Login() end
@@ -2466,8 +2483,17 @@ local HANDLERS = {
         end
     end,
     PLAYER_MONEY = OnMoney,
-    LOOT_READY = function() Disenchanted() Aside(LootWindow) end,
-    LOOT_OPENED = function(_, fromItem) looting = true Disenchanted(fromItem) Aside(LootWindow) end,
+    LOOT_READY = function()
+        if NonLootOpen() and FromItem() == false then Unstick() end
+        Disenchanted()
+        Aside(LootWindow)
+    end,
+    LOOT_OPENED = function(_, fromItem)
+        looting = true
+        if NonLootOpen() and FromItem(fromItem) == false then Unstick() end
+        Disenchanted(fromItem)
+        Aside(LootWindow)
+    end,
     LOOT_CLOSED = function()
         looting = false
         Aside(LootClosed)
@@ -2492,6 +2518,10 @@ local HANDLERS = {
     BANKFRAME_CLOSED = function() nonLootUI.bank = nil ResetBagSnap() end,
     TRADE_SHOW = function() nonLootUI.trade = true end,
     TRADE_CLOSED = function() nonLootUI.trade = nil ResetBagSnap() end,
+    PLAYER_INTERACTION_MANAGER_FRAME_HIDE = function(kind)
+        local k = not Secret(kind) and INTERACTION[kind]
+        if k and nonLootUI[k] then nonLootUI[k] = nil ResetBagSnap() end
+    end,
 }
 
 frame:SetScript("OnEvent", function(_, event, ...)

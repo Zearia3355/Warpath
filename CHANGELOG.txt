@@ -74,6 +74,10 @@ Dungeons
   need him, and no earlier one is lost.
 - Raid visits no longer count as dungeon runs together. Raid nights
   have their own line.
+- Loot counts again after a trip to town. Warpath could miss that a
+  mailbox, vendor, bank or trade window had closed, and then no coin or
+  item counted, in a run, a farm or the open world, until a /reload.
+  Runs saved with no gold stay as they are.
 - Gold is only what you looted. Taking a piece of gear off added its
   vendor price every time, and a disenchant counted the item and then
   the dust and shards as well. The war table's Loot had the same fault.
