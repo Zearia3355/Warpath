@@ -6,11 +6,17 @@ local lines, texs = {}, {}
 local FACE = "Fonts/FRIZQT__.TTF"
 local function Plain(t) return (t:gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[%w_]+:", ""):gsub("|H.-|h", ""):gsub("|h", ""):gsub("|r", "")) end
 local function Air(t) local w = 0 for x in t:gmatch("|T[^:]+:%d+:(%d+)") do w = w + tonumber(x) end return w end
+-- the client's lines are the same font strings every time: one that has held a hidden value (a mob's name, by the
+-- game's own tooltip) keeps its width and text hidden for good (wow_stub.lua, H.HideValues)
+local held = { Left = {}, Right = {} }
 local function Str(side, n)
     local fs = { side = side, n = n, size = n == 1 and side == "Left" and 14 or 12 }
-    function fs:SetText(t) self.text = tostring(t or "") end
-    function fs:GetText() return self.text end
-    function fs:GetStringWidth() local t = self.text or "" return (__H.measure and __H.measure(FACE, self.size, Plain(t)) or #Plain(t) * 6) + Air(t) end
+    function fs:SetText(t)
+        if __H.Hidden(t) then held[side][n] = true t = "(hidden)" end
+        self.text = tostring(t or "")
+    end
+    function fs:GetText() if held[side][n] then return __H.HIDDEN end return self.text end
+    function fs:GetStringWidth() if held[side][n] then return __H.HIDDEN_NUMBER end local t = self.text or "" return (__H.measure and __H.measure(FACE, self.size, Plain(t)) or #Plain(t) * 6) + Air(t) end
     _G["GameTooltipText" .. side .. n] = fs
     return fs
 end

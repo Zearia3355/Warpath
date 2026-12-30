@@ -201,5 +201,37 @@ class Tips(unittest.TestCase):
         self.assertTrue(self.w.eval("ns.ChronLedger.state.circle == __was"))
 
 
+class HeldLines(unittest.TestCase):
+    """The game's own tooltip had shown a mob whose name it hides: the client then hides the width and the text of the
+    lines that held it for good, and the book's tooltip is laid on those same lines."""
+
+    def laid(self, body):
+        w = Wow().login()
+        w.run("ns.Chronicle.Open(false, 'ledger')")
+        w.run(SIM)
+
+        def tip():
+            w.run("local T = ns.Book.Tip T.Open(UIParent) " + body + " T.Show()")
+            return json.loads(w.eval("__TT()"))
+        want = tip()
+        w.run("""__H.HideValues()
+            GameTooltip:SetOwner(UIParent, 'ANCHOR_TOP')
+            for i = 1, 6 do GameTooltip:AddDoubleLine(__H.HIDDEN, __H.HIDDEN) end
+            GameTooltip:Show() GameTooltip:Hide()""")
+        return tip(), want
+
+    def test_bars(self):
+        # Joe's game, 2026-12-30: "attempt to perform numeric conversion on a secret number value (execution tainted
+        # by 'Warpath')", BookTip.lua:219, and no tooltip
+        got, want = self.laid("T.Title('A') T.Bar('C', 0.5, '1,234') T.Bar('D', 1, '100%')")
+        self.assertEqual(got, want)
+        self.assertEqual(len([x for x in got["tex"] if x["w"] == 74]), 2)
+
+    def test_the_emblem(self):
+        got, want = self.laid("T.Emblem(T.CREST.Horde) T.Title('A') T.What('B') T.Fig('C', 1)")
+        self.assertEqual(got, want)
+        self.assertTrue(got["lines"][0]["l"].endswith("|tA"))
+
+
 if __name__ == "__main__":
     unittest.main()

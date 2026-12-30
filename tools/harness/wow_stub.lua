@@ -904,6 +904,7 @@ local GOLD, WHITE, BLACK = { 1, 0.82, 0, 1 }, { 1, 1, 1, 1 }, { 0, 0, 0, 1 }
 FontObject("GameFontNormal", FRIZ, 12, "", GOLD, true)
 FontObject("GameFontHighlight", FRIZ, 12, "", WHITE, true)
 FontObject("GameFontNormalSmall", FRIZ, 10, "", GOLD, true)
+FontObject("GameTooltipText", FRIZ, 12, "", { 1, 1, 1 }, true)
 FontObject("GameFontHighlightSmall", FRIZ, 10, "", WHITE, true)
 FontObject("GameFontNormalLarge", FRIZ, 16, "", GOLD, true)
 FontObject("GameFontNormalHuge", FRIZ, 20, "", GOLD, true)

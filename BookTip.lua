@@ -40,7 +40,7 @@ Tip.TIER = { common = { 1, 1, 1 }, uncommon = { 0.12, 1, 0 }, rare = { 0, 0.44, 
 
 local dressed, opening, hooked = false, false, false
 local rules, nrules = {}, 0
-local head, inHead, emblem = {}, true, nil   -- the lines before the first rule or figure; the emblem beside them
+local head, inHead, emblem = {}, true, nil   -- the lines before the first rule or figure ({ n, text }); the emblem beside them
 local bars, nbars, pool = {}, 0, {}
 local chip, face
 
@@ -107,7 +107,7 @@ local function Str(side, n)
 end
 local function Line(text, c, wrap)
     GameTooltip:AddLine(text, c[1], c[2], c[3], wrap)
-    if inHead then head[#head + 1] = Count() end
+    if inHead then head[#head + 1] = { n = Count(), text = text } end
 end
 
 -- An inline emblem from the book's art: file under Art/book, the cell's
@@ -185,12 +185,12 @@ local function Paint(x, c, k) x:SetColorTexture(c[1] * (k or 1), c[2] * (k or 1)
 -- The head's lines are set in from the left by the chip's width.
 local function LayEmblem(lines)
     local t, e = GameTooltip, emblem
-    local first = Str("Left", lines[1])
-    if not (first and #lines > 0 and type(t.CreateTexture) == "function") then return end
+    local first = lines[1] and Str("Left", lines[1].n)
+    if not (first and type(t.CreateTexture) == "function") then return end
     local side = #lines >= 3 and 36 or #lines == 2 and 27 or 16
-    for _, n in ipairs(lines) do
-        local fs = Str("Left", n)
-        if fs then fs:SetText(Air(side + 8) .. (fs:GetText() or "")) end
+    for _, l in ipairs(lines) do
+        local fs = Str("Left", l.n)
+        if fs then fs:SetText(Air(side + 8) .. l.text) end      -- our own words, never read back (see Width)
     end
     chip = chip or { t:CreateTexture(nil, "ARTWORK", nil, 1), t:CreateTexture(nil, "ARTWORK", nil, 2), t:CreateTexture(nil, "ARTWORK", nil, 3) }
     Paint(chip[1], { 0.91, 0.75, 0.29 })
@@ -208,6 +208,19 @@ local function LayEmblem(lines)
     end
 end
 
+-- A line's width. The lines are the game's own, and one that has held a value
+-- the client hides (a mob's name, in the game's tooltip) keeps its width and
+-- text hidden for good, whatever it holds now: then the text is measured in a
+-- font string of ours, in the same font.
+local ruler
+local function Width(fs, text)
+    local w = fs:GetStringWidth()
+    if not ns.Secret(w) then return w or 0 end
+    ruler = ruler or CreateFrame("Frame", nil, UIParent):CreateFontString(nil, "ARTWORK", "GameTooltipText")
+    ruler:SetText(text)
+    return ruler:GetStringWidth() or 0
+end
+
 -- Every bar in one column, clear of the widest value beside it.
 local function LayBars()
     local B, t, wide = Tip.BAR, GameTooltip, 0
@@ -215,7 +228,7 @@ local function LayBars()
     for i = 1, nbars do
         local fs = Str("Right", bars[i].n)
         if not fs then return end
-        bars[i].w = fs:GetStringWidth() or 0
+        bars[i].w = Width(fs, bars[i].value)
         wide = math.max(wide, bars[i].w)
     end
     for i = 1, nbars do
