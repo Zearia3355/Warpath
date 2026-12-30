@@ -322,5 +322,45 @@ class DungeonItemTips(unittest.TestCase):
             self.assertTrue(any(l.startswith("and ") for l in lines), (topic, "a long list says how many more", lines))
 
 
+class RollMonths(unittest.TestCase):
+    """The Record's rolls by month, at the longest figures it can hold."""
+    strings, tip_of = DungeonRollsFit.strings, DungeonItemTips.tip_of
+
+    def setUp(self):
+        self.w, self.typ = B.boot(name="Lethality", fonts="game", faction="Horde", at=1822000000)       # late September 2027
+        self.w.run(SEED)
+        self.w.run(CLIENT_TOOLTIP)
+        self.w.run("""local rl = ns.gdb.dgChars[ns.myFull or ns.myName].rolls
+            rl.need, rl.greed = { n = 999, sum = 1, won = 888 }, { n = 88888, sum = 1, won = 9999 }
+            rl.counted = { need = { n = 999, won = 888 }, greed = { n = 88888, won = 9999 } }
+            local function M(a, b, c, d) return { need = { n = a, won = b }, greed = { n = c, won = d } } end
+            rl.months = { earlier = M(888, 888, 9999, 9999), ["2026-12"] = M(888, 888, 8888, 8888), ["2027-08"] = M(0, 0, 40, 4), ["2027-09"] = M(888, 444, 8888, 2222) }
+            rl.cruel, rl.robbery, rl.dry, rl.hot = { roll = 98, beat = 100 }, { roll = 19, beat = 2 }, 18, 3""")
+        B.open_book(self.w, "dungeons")
+        self.w.run("ns.ChronDungeons.state.who = 'me' ns.ChronDungeons.Open(nil) ns.Chron.Render()")
+
+    def test_the_longest_figures_stay_clear_of_the_bars(self):
+        got = []
+        for s, r in self.strings():
+            if len(s) > 1 and r[3] < 20 and any(k in s for k in (" of ", "none", "September", "August", "Dec 2026", "Earlier")) and r[0] < 500:
+                got.append((r[0], r[2], s))
+        rows = [sorted(got[i:i + 3]) for i in range(0, len(got), 3)]
+        self.assertEqual(len(rows), 4)
+        self.assertEqual([r[0][2] for r in rows], ["September", "August", "Dec 2026", "Earlier"], "newest first, undated last")
+        for name, need, greed in rows:
+            # the bars stand at 186 to 222 and 314 to 390
+            self.assertLessEqual(name[1], 182, name)
+            self.assertGreaterEqual(need[0], 226, need)
+            self.assertGreaterEqual(greed[0], 394, greed)
+            self.assertLessEqual(greed[1], 482, greed)
+
+    def test_a_row_has_the_month_and_the_old_records(self):
+        lines = self.tip_of("^Loot rolls, September 2027")
+        self.assertIsNotNone(lines, "no tooltip on a month")
+        text = " ".join(lines)
+        for want in ("Need won", "444 of 888", "won 3 in a row", "lost 18 in a row", "98 lost to 100", "19 beat 2"):
+            self.assertIn(want, text)
+
+
 if __name__ == "__main__":
     unittest.main()

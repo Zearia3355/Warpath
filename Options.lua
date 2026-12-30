@@ -349,6 +349,7 @@ local NEW_IN = {
     "Dungeon replays: a repeat run is quicker from the second on.",
     "Run gold: gear swaps and disenchants no longer add to it.",
     "Run history: a folded month's words and numbers no longer overlap.",
+    "Dungeons: loot rolls won on Need and Greed, month by month.",
     "Mugs: one of you raises for the group, the rest answer.",
     "A raid's first clear is a round for all, with a big clink.",
   } },

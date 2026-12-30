@@ -58,6 +58,31 @@ class DgShare(unittest.TestCase):
         """)
         self.assertEqual(self.w.eval("ns.gdb.dgShared.allies['Shazzra Vale'].rolls.need.won"), 1)
 
+    def test_a_friends_rolls_are_kept_by_month_from_their_totals(self):
+        """They send totals only, whatever their version: what those gained goes to the month of their latest run."""
+        DEC, JAN = 1798650000, 1799500000
+        def send(now, last, need, greed):
+            self.w.H.now = now
+            self.w.run(f"""local r = ns.gdb.dgChars[ns.myFull or ns.myName]
+                r.dg[289].last = {last}
+                r.rolls = {{ need = {{ n = {need[0]}, sum = 80, won = {need[1]} }}, greed = {{ n = {greed[0]}, sum = 372, won = {greed[1]} }} }}
+                for _, m in ipairs(ns.Exchange.Pieces("1|U|0|", ns.DgShare.Pack(r))) do ns.DgShare.OnMessage(m, "Morgrath Ash", "WHISPER") end""")
+        def months():
+            return self.w.eval("""(function() local o = {} for id, m in pairs(ns.gdb.dgShared.guild['Morgrath Ash'].rolls.months) do
+                o[#o + 1] = table.concat({ id, m.need.n, m.need.won, m.greed.n, m.greed.won }, ',') end table.sort(o) return table.concat(o, ' ') end)()""")
+        send(DEC, DEC - 100, (4, 3), (100, 20))
+        self.assertEqual(months(), "2026-12,4,3,100,20")
+        send(DEC + 50, DEC - 100, (4, 3), (100, 20))
+        self.assertEqual(months(), "2026-12,4,3,100,20", "the same record again adds nothing")
+        send(JAN, JAN - 100, (5, 3), (130, 26))
+        self.assertEqual(months(), "2026-12,4,3,100,20 2027-01,1,0,30,6")
+        # a run of theirs from December, heard of in January
+        send(JAN + 100, DEC, (5, 3), (131, 26))
+        self.assertEqual(months(), "2026-12,4,3,101,20 2027-01,1,0,30,6")
+        # their record began again: nothing kept is lost
+        send(JAN + 200, JAN, (1, 1), (2, 0))
+        self.assertEqual(months(), "2026-12,4,3,101,20 2027-01,2,1,32,6")
+
     def test_guild_view_reads_shared_records(self):
         self.w.run("""
             ns.gdb.dgShared = { guild = { ["Morgrath Ash"] = ns.DgShare.Unpack(ns.DgShare.Pack(ns.gdb.dgChars[ns.myFull or ns.myName])) } }

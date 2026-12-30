@@ -38,7 +38,10 @@
 --     bdeaths = { [boss] = n } your deaths while that boss was being fought,
 --            also on a log run, a night, and a raid boss (deaths)
 --   rolls = { need = { n, sum, won }, greed = { n, sum, won },
---             best = { roll, item, t, kind }, cruel = { roll, beat, item, t, kind } },
+--             best = { roll, item, t, kind }, cruel = { roll, beat, item, t, kind },
+--             months = { ["2026-12" or "earlier"] = { need = { n, won }, greed = { n, won } } },
+--             counted = { need = { n, won }, greed = { n, won } } the totals months has },
+--             (3.11.1, Deeds.RollMonths; a friend's record too, from their totals)
 --   mates = { [name] = { n, class, guild, last } }   party members when a run with a boss ends
 --   loot  = { [itemID] = { dg, t, boss, roll, kind, rivals = { { name, class, roll, kind } } } }
 --                                                items you won in a run, and the roll that won them
@@ -232,6 +235,9 @@ local function Bind()
     db.deeds = db.deeds or {}
     db.zstat = db.zstat or {}
     db.deedClock = db.deedClock or 0
+    for _, r in pairs(gdb and type(gdb.dgChars) == "table" and gdb.dgChars or {}) do
+        if type(r) == "table" then Deeds.RollMonths(r.rolls) end
+    end
     db.rollSeen = db.rollSeen or {}
     for _, k in ipairs(db.rollSeen) do seen[k] = true end
     run = db.run
@@ -342,6 +348,34 @@ ns.OnBind(function()
 end)
 
 -- This character's dungeon record, account-wide.
+-- Need and Greed by month, for the Record: what the totals gained since the
+-- last look goes to one month (id, or this one). Works for a friend's record
+-- too, which has only totals. The first look has rolls with no date: they
+-- began on 16 December 2026, so until the year is out they're all that
+-- month's, and later they go under "earlier".
+function Deeds.RollMonths(rl, id)
+    if type(rl) ~= "table" then return end
+    local first = type(rl.months) ~= "table"
+    if first then rl.months, rl.counted = {}, nil end
+    local seen = type(rl.counted) == "table" and rl.counted or {}
+    rl.counted = seen
+    local this = date("%Y-%m")
+    id = first and (this == "2026-12" and this or "earlier") or id or this
+    for _, k in ipairs({ "need", "greed" }) do
+        local b, was = type(rl[k]) == "table" and rl[k] or {}, seen[k] or { n = 0, won = 0 }
+        local n, won = b.n or 0, b.won or 0
+        -- lower than before: their record began again, so all of it is new
+        if n < was.n or won < was.won then was = { n = 0, won = 0 } end
+        if n > was.n or won > was.won then
+            local m = rl.months[id] or {}
+            rl.months[id] = m
+            for _, kind in ipairs({ "need", "greed" }) do m[kind] = m[kind] or { n = 0, won = 0 } end
+            m[k].n, m[k].won = m[k].n + n - was.n, m[k].won + won - was.won
+        end
+        seen[k] = { n = n, won = won }
+    end
+end
+
 local function Rec()
     local key = ns.myFull or ns.myName
     if not (gdb and key) then return nil end
@@ -1616,8 +1650,10 @@ local function OnDrop(encounterID, key)
     if not kind or not R then return end
     local item = Str(drop.itemHyperlink)
     local bucket = R.rolls[kind]
-    bucket.n, bucket.sum = bucket.n + 1, bucket.sum + mine.roll
     local won = mine.isWinner and true or false
+    Deeds.RollMonths(R.rolls)        -- (whatever an older version counted, before this one)
+    bucket.n, bucket.sum, bucket.won = bucket.n + 1, bucket.sum + mine.roll, bucket.won + (won and 1 or 0)
+    Deeds.RollMonths(R.rolls)
     local RL = R.rolls
     -- the fun ones: 1s rolled, the narrowest margins, who beats you most,
     -- the longest run of losses, the lowest roll that still won
@@ -1672,7 +1708,6 @@ local function OnDrop(encounterID, key)
         if rollTarget == world and ns.UpdateHUD then pcall(ns.UpdateHUD) end
     end
     if won then
-        bucket.won = bucket.won + 1
         local best = R.rolls.best
         if not best or mine.roll > best.roll then
             R.rolls.best = { roll = mine.roll, item = item, t = time(), kind = kind }

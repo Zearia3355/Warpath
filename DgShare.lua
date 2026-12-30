@@ -36,7 +36,14 @@ DS.stats = stats
 ns.DgShare = DS
 
 local db, gdb, cfg
-ns.OnBind(function() db, gdb, cfg = ns.db, ns.gdb, ns.cfg end)
+ns.OnBind(function()
+    db, gdb, cfg = ns.db, ns.gdb, ns.cfg
+    for _, s in pairs(gdb and type(gdb.dgShared) == "table" and gdb.dgShared or {}) do
+        for _, r in pairs(type(s) == "table" and s or {}) do
+            if type(r) == "table" and ns.Deeds then ns.Deeds.RollMonths(r.rolls) end
+        end
+    end
+end)
 
 local function Wire() return ns.Wire end
 local function Ex() return ns.Exchange end
@@ -131,6 +138,16 @@ local function File(circle, sender, raw)
     r.got = time()
     if circle == "guild" then r.guild = GetGuildInfo and GetGuildInfo("player") or nil end
     local s = Store(circle)
+    -- their rolls by month: what their totals gained since the last record,
+    -- in the month of their latest run
+    local was, last = s[sender], nil
+    for _, d in pairs(r.dg) do if d.last and (not last or d.last > last) then last = d.last end end
+    local old = type(was) == "table" and type(was.rolls) == "table" and was.rolls
+    if old then
+        ns.Deeds.RollMonths(old)
+        r.rolls.months, r.rolls.counted = old.months, old.counted
+    end
+    ns.Deeds.RollMonths(r.rolls, last and last <= time() and date("%Y-%m", last) or nil)
     s[sender] = r
     -- at most KEEP: the longest unheard go first
     local n, oldest, ok = 0, nil, nil

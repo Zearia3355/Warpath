@@ -623,6 +623,41 @@ class Deeds(unittest.TestCase):
         self.gone()
         self.assertEqual((self.rec("dg[289]").rolls.n, self.rec("dg[289]").rolls.won), (4, 1))
 
+    def months(self, rl="ns.Deeds.Rec().rolls"):
+        """{month: (need n, won, greed n, won)} of a record's rolls."""
+        got = self.w.eval("(function() local o = {} for id, m in pairs(" + rl + ".months) do "
+                          "o[#o + 1] = table.concat({ id, m.need.n, m.need.won, m.greed.n, m.greed.won }, ',') end return table.concat(o, ';') end)()")
+        return {x.split(",")[0]: tuple(int(v) for v in x.split(",")[1:]) for x in got.split(";") if x}
+
+    def test_rolls_are_kept_by_month(self):
+        """Joe, 2026-12-29: all-time extremes all end at 99 to 100; need and greed won month by month don't."""
+        DEC, JAN = 1798650000, 1799500000        # 30 December 2026, 9 January 2027
+        self.H.now = DEC
+        self.enter()
+        def roll(k, state, win):
+            self.w.lua.execute(f"""local H = ... H.drops[{k}] = {{ itemHyperlink = "|Hitem:{k}::|h[Thing]|h", winner = {{}}, rollInfos = {{
+                {{ isSelf = true, roll = 50, state = {state}, isWinner = {str(win).lower()} }},
+                {{ isSelf = false, playerName = "Goonie Guuguu", roll = 60, state = {state}, isWinner = {str(not win).lower()} }} }} }}""", self.H)
+            self.ev("LOOT_HISTORY_UPDATE_DROP", 2801, k)
+        roll(1, 0, True), roll(2, 3, False), roll(3, 3, True)
+        self.assertEqual(self.months(), {"2026-12": (1, 1, 2, 1)})
+        self.H.now = JAN
+        roll(4, 3, False)
+        self.assertEqual(self.months(), {"2026-12": (1, 1, 2, 1), "2027-01": (0, 0, 1, 0)})
+        self.assertEqual((self.rec("rolls.need.n"), self.rec("rolls.greed.n"), self.rec("rolls.greed.won")), (1, 3, 1), "the totals stay")
+
+    def test_rolls_from_before_the_months_keep_a_place(self):
+        """Every roll so far is from December 2026; a first look after that can't tell, so they go under earlier."""
+        SEED = "R = { need = { n = 6, sum = 300, won = 4 }, greed = { n = 321, sum = 16000, won = 69 } } "
+        for now, id in ((1798650000, "2026-12"), (1799500000, "earlier")):
+            self.H.now = now
+            self.w.run(SEED + "ns.Deeds.RollMonths(R) ns.Deeds.RollMonths(R)")
+            self.assertEqual(self.months("R"), {id: (6, 4, 321, 69)}, "once, however often it's looked at")
+        # rolls an older version counted in between are this month's
+        self.w.run("R.greed.n, R.greed.won = 331, 70 ns.Deeds.RollMonths(R)")
+        self.assertEqual(self.months("R"), {"earlier": (6, 4, 321, 69), "2027-01": (0, 0, 10, 1)})
+        self.assertEqual(self.w.eval("R.need.sum"), 300)
+
     def test_rolls(self):
         self.enter()
         drop = lambda k, mine, state, win, top: self.w.lua.execute(f'''

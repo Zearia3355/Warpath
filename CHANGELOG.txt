@@ -48,6 +48,11 @@ Dungeons
   vendor price every time, and a disenchant counted the item and then
   the dust and shards as well. The war table's Loot had the same fault.
   Runs already saved keep the gold they were saved with.
+- Loot rolls are counted month by month: how many you won on Need and on
+  Greed, for you, your characters, your guild or everyone. The averages
+  all end up at 50 and the closest loss at 99 to 100, so they said less
+  with every roll. Streaks, the cruellest loss and the luckiest win are
+  in each month's tooltip.
 - Run history: a folded month's words no longer run into its numbers.
   An arrow at the bar's left shows if the month is open or folded.
 
@@ -70,7 +75,8 @@ Mugs
 - Friends need this version to see it. With an older one, mugs work as
   they did.
 
-Your saved data: nothing changes.
+Your saved data: nothing is lost. Loot rolls also get a small count for
+each month.
 
 =====================================================================
 3.11.0

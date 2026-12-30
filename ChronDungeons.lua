@@ -230,7 +230,7 @@ local function Gather()
     local me = ns.myFull or ns.myName
     local mine = who == "me"
     local out = { dg = {}, need = { n = 0, sum = 0, won = 0 }, greed = { n = 0, sum = 0, won = 0 },
-        by = {}, mates = {}, kept = {}, nemesis = {}, ones = 0, hairWon = 0, hairLost = 0, dry = 0, hot = 0, hundreds = 0, runs = 0, secs = 0, bosses = 0, kills = 0, deaths = 0, gold = 0 }
+        by = {}, months = {}, mates = {}, kept = {}, nemesis = {}, ones = 0, hairWon = 0, hairLost = 0, dry = 0, hot = 0, hundreds = 0, runs = 0, secs = 0, bosses = 0, kills = 0, deaths = 0, gold = 0 }
     -- a name with a comma loses it when shared ("Bandalar, Summit Guardian"):
     -- your own record has it whole
     local whole = {}
@@ -364,6 +364,13 @@ local function Gather()
                 if b then
                     out[k].n, out[k].sum, out[k].won = out[k].n + b.n, out[k].sum + b.sum, out[k].won + b.won
                 end
+            end
+            ns.Deeds.RollMonths(r.rolls)
+            for id, m in pairs(rl.months or {}) do
+                local o = out.months[id] or { id = id, need = { n = 0, won = 0 }, greed = { n = 0, won = 0 }, by = {} }
+                out.months[id] = o
+                for _, k in ipairs({ "need", "greed" }) do o[k].n, o[k].won = o[k].n + m[k].n, o[k].won + m[k].won end
+                o.by[#o.by + 1] = { name = shown, class = r.class, n = m.need.n + m.greed.n, won = m.need.won + m.greed.won }
             end
             if rl.best and (not out.best or rl.best.roll > out.best.roll) then out.best = rl.best end
             if rl.cruel and (not out.cruel or rl.cruel.roll > out.cruel.roll) then out.cruel = rl.cruel end
@@ -934,6 +941,75 @@ end
 
 local P
 
+-- Need and Greed won, month by month (Joe, 2026-12-30: all-time extremes and
+-- averages all end up the same). Two columns, a bar each, as long as that
+-- column's best month. The records it had are in every row's tooltip.
+local function MonthName(id, whole)
+    local y, m = id:match("^(%d+)-(%d+)$")
+    if not y then return "Earlier" end
+    local t = time({ year = tonumber(y), month = tonumber(m), day = 2, hour = 12 })
+    if whole then return date("%B %Y", t) end
+    return y == date("%Y") and date("%B", t) or date("%b ", t) .. y
+end
+
+local function RollTip(rec, m)
+    local T = Book.Tip
+    T.Title("Loot rolls, " .. (m.id == "earlier" and "earlier" or MonthName(m.id, true)))
+    T.Rule()
+    for i, k in ipairs({ "need", "greed" }) do
+        local b = m[k]
+        T.Bar(i == 1 and "Need won" or "Greed won", b.n > 0 and b.won / b.n or 0, b.n > 0 and (b.won .. " of " .. b.n) or "none", T.HEAD)
+    end
+    if m.id == "earlier" then T.Note("Before Warpath kept them by month.") end
+    if #m.by > 1 then
+        T.Rule()
+        table.sort(m.by, function(a, b) if a.won ~= b.won then return a.won > b.won end return a.name < b.name end)
+        T.List(m.by, 6, function(e) T.Fig(ClassHex(e.class) .. e.name .. "|r", e.won .. " of " .. e.n, nil, T.WHAT) end)
+    end
+    T.Rule()
+    T.Head("All-time records")
+    if rec.hot >= 2 then T.Fig("Best streak", "won " .. rec.hot .. " in a row") end
+    if rec.dry >= 2 then T.Fig("Worst streak", "lost " .. rec.dry .. " in a row") end
+    if rec.cruel then T.Fig("Cruellest loss", (rec.cruel.roll or 0) .. " lost to " .. (rec.cruel.beat or 0)) end
+    if rec.robbery then T.Fig("Luckiest win", (rec.robbery.roll or 0) .. " beat " .. (rec.robbery.beat or 0)) end
+    T.Fig("Rolled 100", rec.hundreds > 0 and Times(rec.hundreds) or "never")
+    T.Fig("Rolled 1", rec.ones > 0 and Times(rec.ones) or "never")
+    return true
+end
+
+local function RollMonths(pen, rec)
+    local list, top = {}, { need = 1, greed = 1 }
+    for _, m in pairs(rec.months) do
+        list[#list + 1] = m
+        -- ("earlier" is many months in one: no bar, and it doesn't set their length)
+        if m.id ~= "earlier" then for k, v in pairs(top) do top[k] = math.max(v, m[k].won) end end
+    end
+    if #list == 0 then
+        pen:Sub("Loot rolls", 106, 408, 492)
+        pen:Text("gari", 14, FADED, "Your need and greed rolls are counted here.", 110, 428)
+        return
+    end
+    -- newest first; "earlier" (no date) last
+    table.sort(list, function(a, b)
+        if (a.id == "earlier") ~= (b.id == "earlier") then return b.id == "earlier" end
+        return a.id > b.id
+    end)
+    pen:Sub("Loot rolls", 106, 408, 0)
+    pen:Cap("Need won", 296, 407, "r") pen:Cap("Greed won", 480, 407, "r")
+    pen:List("rolls", state.who, { 102, 415, 496, 489 }, #list, 18.5, function(p, i, xr)
+        local m = list[i]
+        if i % 2 == 1 then p:Band(102, 0, xr, 18.5) end
+        p:Row(102, 0, xr, 18.5, function() return RollTip(rec, m) end)
+        p:Text("friz", 13, INK, MonthName(m.id), 110, 14)
+        for k, c in pairs({ need = { 186, 222, 296 }, greed = { 314, 390, 480 } }) do
+            local b = m[k]
+            if m.id ~= "earlier" then p:Gauge(c[1], c[2], 4, 9, b.won / top[k]) end
+            if b.n > 0 then p:Text("friz", 13, INK, b.won .. " of " .. b.n, c[3], 14, "r")
+            else p:Text("gari", 14, FADED, "none", c[3], 14, "r") end
+        end
+    end)
+end
+
 local function Glance(pen, rec)
     local x0, x1 = 106, 492
     -- where the hours went: the four longest, and the rest as one
@@ -972,51 +1048,7 @@ local function Glance(pen, rec)
         pen:Gauge(344, 420, y - 9, 9, rows[1].secs > 0 and e.secs / rows[1].secs or 0)
         Num(pen, (e.o and Guess(e.o) or "") .. Dur(e.secs), 488, y)
     end
-    -- the rolls
-    pen:Sub("Loot rolls", x0, 408, x1)
-    if rec.need.n + rec.greed.n == 0 then
-        pen:Text("gari", 14, FADED, "Your need and greed rolls are counted here.", 110, 428)
-    else
-        for i, k in ipairs({ "need", "greed" }) do
-            local b, y = rec[k], 428 + (i - 1) * 18
-            pen:Text("friz", 13, INK, i == 1 and "Need" or "Greed", 110, y)
-            if b.n > 0 then
-                local a = b.sum / b.n
-                pen:Text("gari", 14, FADED, b.n .. " rolled, won " .. b.won, 176, y)
-                pen:Text("garb", 15, RUBRIC, "average " .. math.floor(a + 0.5), 376, y, "r")
-                pen:Gauge(388, 488, y - 10, 9, a / 100, nil, 0.5)
-            else
-                pen:Text("gari", 14, FADED, "no rolls yet", 176, y)
-            end
-        end
-        Bands(pen, 1, 453, 18, 102, 496)
-        pen:Row(102, 453, 496, 489, function()
-            local T = Book.Tip
-            T.Title("Your luck")
-            T.Rule()
-            for _, e in ipairs({ { "Cruellest loss", rec.cruel, "%d lost to %d" }, { "Luckiest win", rec.robbery, "%d beat %d" } }) do
-                if e[2] then
-                    T.Fig(e[1], (e[3]):format(e[2].roll or 0, e[2].beat or 0), e[1] == "Cruellest loss" and T.DEATH or T.HEAD)
-                    if e[2].item then T.Fig(" ", ItemName(e[2].item), T.GREY) end
-                end
-            end
-            T.Fig("Rolled 100", rec.hundreds > 0 and Times(rec.hundreds) or "never")
-            T.Fig("Rolled 1", rec.ones > 0 and Times(rec.ones) or "never")
-            return true
-        end)
-        for i, e in ipairs({
-            { "Cruellest loss", rec.cruel and (rec.cruel.roll .. " to " .. (rec.cruel.beat or "?")),
-                "Best streak", rec.hot >= 2 and ("won " .. rec.hot .. " in a row") },
-            { "Luckiest win", rec.robbery and (rec.robbery.roll .. " to " .. (rec.robbery.beat or "?")),
-                "Worst streak", rec.dry >= 2 and ("lost " .. rec.dry .. " in a row") } }) do
-            local y = 453 + i * 18 - 5
-            for k = 0, 1 do
-                local x, v = k == 0 and 110 or 296, e[k * 2 + 2]
-                pen:Text("friz", 13, INK, e[k * 2 + 1], x, y)
-                pen:Text("gari", 14, v and INK or FADED, v or "none yet", x + (k == 0 and 104 or 94), y)
-            end
-        end
-    end
+    RollMonths(pen, rec)
     -- companions and kept gear, each in its own scrolling window
     pen:Sub("Companions", x0, 512, 262)
     local mates = rec.mateList
