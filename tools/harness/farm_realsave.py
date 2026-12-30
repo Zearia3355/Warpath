@@ -37,7 +37,7 @@ def book(char, addon):
     root = Path(os.environ["WARPATH_WTF"])
     saved = next(root.glob(f"*/{char}/SavedVariables/Warpath.lua"))
     first, last = char.split("-")
-    w = Wow(saved, root / "SavedVariables/Warpath.lua", {"name": first, "last": last}, addon_dir=addon)
+    w = Wow(saved, root / "SavedVariables/Warpath.lua", {"name": first, "realm": last}, addon_dir=addon)
     w.lua.execute(STUBS, w.H)
     H = w.H
     H.now = 1798700000
@@ -61,6 +61,7 @@ def book(char, addon):
             look(f"{tag} page {who}", "ns.ChronDungeons.Gather()")
         w.run("ns.ChronDungeons.state.who = 'me'")
 
+    assert w.eval("next(ns.Deeds.Rec().dg) ~= nil"), char + " has no dungeons: is it the right character?"
     all_of("loaded")
     for i, dur in enumerate((60, 20, 90)):
         H.dg = "Zul'Farrak"

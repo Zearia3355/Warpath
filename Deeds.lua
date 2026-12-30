@@ -35,6 +35,10 @@
 --     hist = { "t,length,clock,bosses,deaths,gold,mobs" ... } one short line for
 --            every run (Deeds.Hist reads it), so the Run history keeps the
 --            ones the log has let go; begins with the runs still in the log
+--     looted (a log run's, 3.11.1) = { { item, q, boss, t, count } ... } what
+--            you took off its bosses' corpses that wasn't rolled for, in the
+--            order you took it. Never in drops and in no count. {} is a run
+--            with nothing taken; without the key it wasn't being recorded.
 --     farm = what farming it made (Farm.lua); a farm's log run has farm = when
 --            that farm began, and none of best, fast, full, clk, bfast and
 --            notes below has anything of it
@@ -916,6 +920,7 @@ local function WriteRun(r, R)
             bosses = names, kills = rk, deaths = rd,
             wipes = r.wipes or not r.journal and 0 or nil, journal = r.journal, gold = gold > 0 and gold or nil, coin = coin > 0 and coin or nil,
             goods = items > 0 and items or nil, party = r.party or {}, drops = r.drops, calls = not d.raid and r.calls or nil, pulls = pulls,
+            looted = not d.raid and r.looted or nil,
             feats = #feats > 0 and feats or nil, bdeaths = r.bdeaths and Copy(r.bdeaths) or nil }
         if d.hist then
             d.hist[#d.hist + 1] = HistLine(d.log[#d.log])
@@ -979,6 +984,127 @@ local function FileRun(r)
     return true
 end
 
+---------------------------------------------------------------- what a boss had
+
+-- What you take off a boss's corpse with no roll for it (3.11.1; alone,
+-- nothing is ever rolled for). A loot window says which corpse each slot is
+-- from; its rows are written down as it opens (autoloot can empty it at once),
+-- and an item counts when the bags gain it, so what's left behind doesn't. The
+-- corpse must be one of the dungeon's bosses. Its name can be hidden, in
+-- combat above all: then the item waits until you're out of it, and if there is
+-- still no name, a boss that died within SOON before has it, green or better
+-- only, since a trash mob's cloth would look the same.
+local LATE, SOON, LOOTED_KEEP = 5, 60, 60
+local corpses, windows, nameless = {}, 0, {}   -- corpses: "guid:item ID" -> a row of a window
+
+local function ItemID(link) return link and tonumber(link:match("item:(%d+)")) end
+
+-- The boss a corpse was; false: something else; nil: the client won't say.
+local function CorpseOf(guid, r)
+    if not guid then return nil end
+    local kind = guid:match("^%a+")
+    if kind ~= "Creature" and kind ~= "Vehicle" then return false end
+    local name = Str(Get(UnitNameFromGUID, guid))
+    for _, u in ipairs({ "target", "mouseover", "softinteract", "npc" }) do
+        if not name and Str(Get(UnitGUID, u)) == guid then name = Str(Get(UnitName, u)) end
+    end
+    if not name or name == "" or name == UNKNOWNOBJECT then return nil end
+    return ns.DungeonLore.CorpseBoss(r.id, r.name, name, r.bosses) or false
+end
+
+local function KeepLooted(r, e, boss)
+    local id = ItemID(e.link)
+    for _, d in ipairs(r.drops or {}) do
+        if d.me and d.boss == boss and ItemID(d.item) == id then return end   -- it was won on a roll
+    end
+    r.looted = r.looted or {}
+    for _, x in ipairs(r.looted) do
+        if x.boss == boss and ItemID(x.item) == id then x.count = (x.count or 1) + e.n return end
+    end
+    if #r.looted >= LOOTED_KEEP then return end
+    r.looted[#r.looted + 1] = { item = e.link, q = e.q, boss = boss, t = e.t, count = e.n > 1 and e.n or nil }
+end
+
+-- Each item just taken, to its boss. all: the run is ending, no more waiting.
+local function NameLooted(all)
+    if #nameless == 0 then return end
+    local wait, list = not all and Get(InCombatLockdown), nameless
+    nameless = {}
+    table.sort(list, function(a, b) return a.at < b.at end)
+    for _, e in ipairs(list) do
+        local boss = e.run == run and CorpseOf(e.guid, run)
+        if boss == nil and wait then nameless[#nameless + 1] = e
+        elseif boss == nil and (e.q or 0) >= 2 then
+            for _, b in ipairs(run.bosses) do if b.t <= e.t and e.t - b.t <= SOON then boss = b.name end end
+        end
+        if boss then KeepLooted(run, e, boss) end
+    end
+end
+
+local function LootWindow()
+    if not run or IsRaid(run.id, run.kind) or type(GetLootSourceInfo) ~= "function" then return end
+    if not corpses.open then corpses.open, windows = true, windows + 1 end
+    local now = {}
+    for i = 1, tonumber(Get(GetNumLootItems)) or 0 do
+        local link = Str(Get(GetLootSlotLink, i))
+        local id = ItemID(link)
+        local ok, _, _, count, _, q, locked = pcall(GetLootSlotInfo, i)
+        count = ok and not Secret(count) and tonumber(count) or 1
+        q = tonumber(link and link:match("|cnIQ(%d)")) or ok and not Secret(q) and tonumber(q)
+            or id and C_Item and tonumber(Get(C_Item.GetItemQualityByID, id)) or nil
+        -- (a locked slot is being rolled for)
+        if id and q ~= 0 and not (ok and not Secret(locked) and locked == true) then
+            -- one slot can hold several corpses' worth: guid, how many, guid, how many...
+            local from = { pcall(GetLootSourceInfo, i) }
+            local two = not Secret(from[4]) and from[4] ~= nil
+            for k = 2, two and 20 or 2, 2 do
+                local guid, n = Str(from[1] and from[k] or nil), from[k + 1]
+                if k > 2 and not guid then break end
+                local key = (guid or "?" .. windows) .. ":" .. id
+                now[key] = now[key] or { guid = guid, id = id, link = link, q = q, n = 0, at = windows * 100 + i }
+                now[key].n = now[key].n + (two and not Secret(n) and tonumber(n) or count)
+            end
+        end
+    end
+    for key, s in pairs(now) do
+        local c = corpses[key] or { guid = s.guid, id = s.id, link = s.link, q = s.q, at = s.at, seen = 0, got = 0 }
+        corpses[key] = c
+        c.seen, c.window, c.till = math.max(c.seen, c.got + s.n), windows, nil
+    end
+end
+
+local function LootClosed()
+    corpses.open = nil
+    for _, c in pairs(corpses) do if not c.till then c.till = GetTime() + LATE end end   -- the bags can lag behind
+end
+
+-- The bags gained n of this item: off which corpse, the newest window first.
+-- NameLooted comes after, once for all that came in together.
+local function Took(id, n, target)
+    if not run or target ~= run then return end
+    local rows = {}
+    for key, c in pairs(corpses) do
+        if key ~= "open" and c.id == id and c.got < c.seen and (not c.till or GetTime() <= c.till) then rows[#rows + 1] = c end
+    end
+    table.sort(rows, function(a, b) return a.window > b.window end)
+    for _, c in ipairs(rows) do
+        local k = math.min(n, c.seen - c.got)
+        if k > 0 then
+            c.got, n = c.got + k, n - k
+            nameless[#nameless + 1] = { run = run, guid = c.guid, link = c.link, q = c.q, n = k, t = time(), at = c.at }
+        end
+    end
+end
+
+-- All of it goes through here: whatever goes wrong with this list, the gold,
+-- the rolls and the run's end carry on.
+local function Aside(fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok and ns.Debug then ns.Debug("Deeds boss loot: " .. tostring(err)) end
+end
+
+---------------------------------------------------------------- the open run
+
 -- The open run, in the character's file and (the same table) in its record.
 local function SetRun(r)
     run, db.run = r, r
@@ -989,6 +1115,8 @@ end
 local function CloseRun()
     local r = run
     if not r then return end
+    Aside(NameLooted, true)
+    corpses, nameless = {}, {}
     SetRun(nil)
     -- out of the door: when you left; logged out inside: the last time seen there
     r.stop = r.out or (r.away and (r.seen or r.t)) or time()
@@ -1417,7 +1545,7 @@ local function OpenRun(inst)
     end
     if run then CloseRun() end
     run = { t = time(), id = inst.id, kind = inst.kind, name = inst.name, diff = inst.diff, z = outside,
-        bosses = {}, kills = 0, deaths = 0 }
+        bosses = {}, kills = 0, deaths = 0, looted = {} }
     Deed({ k = "run", t = run.t, z = outside, dg = inst.id, name = inst.name, diff = inst.diff })
     SetRun(run)
     if ns.Farm then
@@ -1474,6 +1602,7 @@ end
 -- ended, is filed, and what came since `t` is the new run (go: its first fight).
 local function Cut(was, t, go)
     local r = run
+    Aside(NameLooted, true)
     local new = { t = t, id = r.id, kind = r.kind, name = r.name, diff = r.diff, z = r.z, go = go, fight = go and r.fight,
         bosses = Tail(r.bosses, t), pullLog = Tail(r.pullLog, t), kills = Minus(r.kills, was.kills) or 0,
         deaths = Minus(r.deaths, was.deaths) or 0, wipes = Minus(r.wipes, was.wipes), gold = Minus(r.gold, was.gold),
@@ -1489,6 +1618,7 @@ local function Cut(was, t, go)
     end
     local calls = Tail(r.calls, t)
     new.calls = #calls > 0 and calls or nil
+    new.looted = r.looted and Tail(r.looted, t)
     if #new.bosses > 0 then new.party = r.party end
     for _, b in ipairs(new.bosses) do
         if r.kind ~= "raid" and ns.DungeonLore and ns.DungeonLore.IsEnd(r.id, r.name, b.name) then
@@ -1727,6 +1857,11 @@ local function OnDrop(encounterID, key)
         end
         if #all > 0 then e.all = all end
         dropTarget.drops[#dropTarget.drops + 1] = e
+        -- in the bags before the roll was told: it was rolled for, after all
+        for i = #(e.me and dropTarget.looted or {}), 1, -1 do
+            local x = dropTarget.looted[i]
+            if x.boss == e.boss and item and ItemID(x.item) == ItemID(item) then table.remove(dropTarget.looted, i) end
+        end
         -- a raid night drops about 8 a boss: a run keeps them all, the open world its last 40
         while #dropTarget.drops > (dropTarget == run and 200 or 40) do table.remove(dropTarget.drops, 1) end
         if run and ns.Mugs and ns.Mugs.OnDrop then pcall(ns.Mugs.OnDrop, e, run) end
@@ -1945,7 +2080,11 @@ local function Swap(id)
         ScanWorn()               -- a slot read late starts the wait again
         if swaps[id] ~= s or s.turn ~= turn then return end
         swaps[id] = nil
-        if s.got > s.left and (s.target == run or s.target == world) then Worth(s.link or id, s.got - s.left, s.target) end
+        if s.got > s.left and (s.target == run or s.target == world) then
+            Worth(s.link or id, s.got - s.left, s.target)
+            Aside(Took, id, s.got - s.left, s.target)
+            Aside(NameLooted)
+        end
     end)
     return s
 end
@@ -2033,9 +2172,11 @@ local function OnBagsChanged()
             s.got, s.link, s.target = s.got + n, links[id], target
         elseif n > 0 then
             Worth(links[id] or id, n, target)
+            Aside(Took, id, n, target)
         end
     end
     bagSnap, bagReady = now, true
+    Aside(NameLooted)
 end
 
 local function OnLoot(text)
@@ -2049,7 +2190,11 @@ local function OnLoot(text)
     if LOOT_MANY then link, n = text:match(LOOT_MANY) end
     if not link and LOOT_ONE then link = text:match(LOOT_ONE) end
     link = link and link:match("|Hitem:[^|]+|h.-|h") and link
-    if link then Worth(link, math.max(1, tonumber(n) or 1), target) end
+    if link then
+        Worth(link, math.max(1, tonumber(n) or 1), target)
+        Aside(Took, ItemID(link), math.max(1, tonumber(n) or 1), target)
+        Aside(NameLooted)
+    end
 end
 
 local function RecordCoin(delta, target)
@@ -2263,7 +2408,10 @@ local HANDLERS = {
         if run then run.regroup = true end
         if ns.Farm then ns.Farm.Gone() end
     end,
-    PLAYER_REGEN_ENABLED = function() if run and run.go then Fought() elseif ns.Farm then ns.Farm.Touch() end end,
+    PLAYER_REGEN_ENABLED = function()
+        if run and run.go then Fought() elseif ns.Farm then ns.Farm.Touch() end
+        Aside(NameLooted)
+    end,
     CHAT_MSG_LOOT = function(text) OnLoot(text) end,
     CHAT_MSG_SYSTEM = function(text)
         -- "Scholomance has been reset.": a run you're out of is over
@@ -2318,10 +2466,11 @@ local HANDLERS = {
         end
     end,
     PLAYER_MONEY = OnMoney,
-    LOOT_READY = function() Disenchanted() end,
-    LOOT_OPENED = function(_, fromItem) looting = true Disenchanted(fromItem) end,
+    LOOT_READY = function() Disenchanted() Aside(LootWindow) end,
+    LOOT_OPENED = function(_, fromItem) looting = true Disenchanted(fromItem) Aside(LootWindow) end,
     LOOT_CLOSED = function()
         looting = false
+        Aside(LootClosed)
         moneyUntil = GetTime() + 1
         if madeUntil == math.huge then madeUntil = GetTime() + MADE end
     end,
@@ -2364,6 +2513,7 @@ C_Timer.NewTicker(10, function()
     pcall(OtherGroup)
     pcall(With)
     pcall(CheckWipe)
+    Aside(NameLooted)
     if run and Over(run) then CloseRun() end
     if ns.Farm then pcall(ns.Farm.Now) end   -- (one left alone ends itself)
     pcall(CheckGear)

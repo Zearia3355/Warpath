@@ -356,6 +356,7 @@ local NEW_IN = {
     "Mugs: one of you raises for the group, the rest answer.",
     "A raid's first clear is a round for all, with a big clink.",
     "Farming a dungeon: gold an hour, and records of its own.",
+    "Dungeons: a solo run lists what you looted from its bosses.",
   } },
 }
 

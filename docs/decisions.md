@@ -370,3 +370,4 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-30 | Best gold an hour only from farms of 10 minutes or more; the Record's "Average run" leaves farm runs out; a film shows a farm run only where there is no other | Claude's call |
 | 2026-12-30 | Farming's records stand in a strip on the Farming page; the mark for a farm run is the gold coin; Rolls moves left on the war table while farming hides Loot | Claude's call |
 | 2026-12-30 | Zul'Farrak lists Ruuzlu: not needed for a full clear, but part of Clean sweep, as Gahz'rilla is; sweeps already earned stay | Claude's call |
+| 2026-12-30 | A run where nothing was rolled for lists what you looted from its bosses, as "You looted", in the order you took it; quality only colours the name. A run with rolls looks as it did. Loot from chests and from rares that aren't on the dungeon's boss list stays out; more than four lines scroll | Claude's call |

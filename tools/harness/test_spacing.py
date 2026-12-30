@@ -552,6 +552,13 @@ def _views(wow, preview):
                     wow.run("ns.ChronDungeons.Topic('runs') ns.Chron.Render()")
                     yield f"dungeon {dg} farm runs"
                     wow.run("H_farm.undo()")
+                # 3.11.1: a run nothing was rolled for: more boss loot than fits, none, and one from before it was kept
+                if farmed:
+                    wow.run(LOOTED % dg)
+                    for step in ("many", "none", "old"):
+                        wow.run(f"H_loot.{step}() ns.ChronDungeons.Open({dg}) ns.ChronDungeons.Topic('runs') ns.Chron.Render()")
+                        yield f"dungeon {dg} looted {step}"
+                    wow.run("H_loot.undo()")
                 # each figure of the chart, as a line and as bars, with its trend, and a run there is only a line for
                 wow.run("ns.ChronDungeons.Topic('runs')")
                 for metric in ("time", "gold", "mobs", "pace"):
@@ -667,6 +674,26 @@ FARMING = r"""local d, now = ns.Deeds.Rec().dg[%d], time()
             for i, e in ipairs(d.log) do was[i] = { e.farm } e.farm = F[9].t end
         end,
         undo = function() d.farm = nil for i, e in ipairs(d.log) do e.farm = (was[i] or {})[1] end end }"""
+
+
+# What was taken off the bosses of a dungeon's last run (Deeds.lua, looted), with its rolls put away.
+LOOTED = r"""local d = ns.Deeds.Rec().dg[%d]
+    local e = d.log[#d.log]
+    local drops, calls, looted = e.drops, e.calls, e.looted
+    local function Set(l) e.drops, e.calls, e.looted = nil, nil, l end
+    H_loot = {
+        many = function()
+            local l = {}
+            for i = 1, 24 do
+                local q = i %% 4 + 1
+                l[i] = { item = "|cnIQ" .. q .. ":|Hitem:" .. 40000 + i .. "::|h[" .. (i %% 3 == 0 and "Bloodied Sandfury Ceremonial Breastplate of the Whale" or "Runecloth " .. i) .. "]|h|r",
+                    q = q, boss = (e.bosses or {})[1] or "Darkmaster Gandling", t = e.t + i, count = i %% 2 == 0 and 20 or nil }
+            end
+            Set(l)
+        end,
+        none = function() Set({}) end,
+        old = function() Set(nil) end,
+        undo = function() e.drops, e.calls, e.looted = drops, calls, looted end }"""
 
 
 HERE = Path(__file__).resolve().parent

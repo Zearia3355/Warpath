@@ -12,6 +12,9 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 ### Farming a dungeon (3.11.1-test22)
 - Tested in simulation only. To check in game: start inside a run and outside one; the two lines on the dungeon overlay and the war table fit; "Runs this hour" matches the game's own limit of 5, above all when the leader resets; selling adds no gold; after a farm the dungeon's Fastest and Average are what they were.
 
+### Boss loot on a solo run (3.11.1-test23)
+- Tested in simulation only; the Dungeon Journal's saved runs show this client does tell addons which corpse loot came from. To check in game: after a solo run, "You looted" on the Runs page has each boss's items with the right boss on hover, also from a corpse looted during the next pull, and nothing from trash.
+
 ### Rares in a dungeon (3.11.1-test21)
 - Tested in simulation only. To check in game, with enemy nameplates on: the star sits right on the nameplate, the overlay's silver and the name read at a glance, and both show when the client hides names.
 

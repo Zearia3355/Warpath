@@ -209,6 +209,18 @@ function DG.Loot(run)
     end
     return out
 end
+-- What you took off a run's bosses with no roll for it (Deeds.lua, looted),
+-- for a run where nothing was rolled for; nil: it wasn't being recorded.
+function DG.Looted(run)
+    if #DG.Loot(run) > 0 then return {}, true end      -- true: this run had rolls
+    if not run.looted then return nil end
+    local out = {}
+    for i, e in ipairs(run.looted) do
+        out[i] = { item = e.item, q = e.q, boss = e.boss, t = e.t, count = e.count, looted = true }
+    end
+    return out
+end
+local function Name(d) return U.ItemName(d.item) .. (d.count and " x" .. d.count or "") end
 -- Its rolls, as they were ranked: { name, class, roll, top, ties, won, me }.
 function CallRows(d)
     local rows = {}
@@ -304,7 +316,7 @@ function DG.DropsTip(title, note, drops, o)
         if i > 8 then T.Note("and " .. (#drops - 8) .. " more") break end
         local c = DG.QualityColor(d.q)
         local rows = d.called and {} or Rolls(d)
-        local who = d.called and U.Plural(d.n or 0, "roll") or "nobody"
+        local who = d.looted and "you looted" or d.called and U.Plural(d.n or 0, "roll") or "nobody"
         if d.winner or d.me then
             who = U.ClassHex(d.wclass) .. (d.me and "you" or U.Short(d.winner)) .. "|r" .. (d.wroll and not d.called and (", " .. (d.wkind or "") .. " " .. d.wroll) or "")
         end
@@ -316,7 +328,7 @@ function DG.DropsTip(title, note, drops, o)
             if e.won then who = who .. ", " .. CallRoll(e) end
             if (i <= 3 or e.me) and not e.won then need[#need + 1] = (e.me and "you" or U.Short(e.name)) .. " " .. CallRoll(e) end
         end
-        GameTooltip:AddDoubleLine(U.ItemName(d.item), who, c[1], c[2], c[3], 0.95, 0.9, 0.8)
+        GameTooltip:AddDoubleLine(Name(d), who, c[1], c[2], c[3], 0.95, 0.9, 0.8)
         if #need > 0 then LG.Tip("  " .. table.concat(need, ", "), 0.85, 0.82, 0.76, true) end
         local rest = Rest(rows, 2)
         if rest then T.Note("  " .. rest) end
@@ -394,6 +406,12 @@ function DG.RunTip(e, hint, fig)
         T.Rule()
         T.Fig("You won", U.Plural(#won, "drop"), nil, T.HEAD)
         T.List(won, 3, function(d) T.Fig(U.ItemName(d.item), d.roll and (d.kind or "") .. " " .. d.roll or " ", T.GREY, DG.QualityColor(d.q)) end)
+    end
+    local looted = DG.Looted(run) or {}
+    if #looted > 0 then
+        T.Rule()
+        T.Fig("You looted", U.Plural(#looted, "item"), nil, T.HEAD)
+        T.List(looted, 8, function(d) T.Fig(Name(d), d.boss, T.GREY, DG.QualityColor(d.q)) end)
     end
     if hint then T.Hint(hint) end
     return true
@@ -678,12 +696,13 @@ local function RunsView(pen, o)
     local per = math.ceil(#l / 2)
     if #l == 0 then pen:Text("gari", 14, FADED, "No boss fell on this run.", 612, y + 49) end
     local function Is(b) return DL.CanonicalBoss(o.id, o.name, b) end
+    local looted, rolled = DG.Looted(run)
     pen:List("fell", o.id .. open.t, { 608, y + 35, 978, y + 35 + 7 * 19 }, per, 19, function(p, i)
         for c = 0, 1 do
             local n = i + c * per
             local b, x = l[n], 620 + c * 188
             if b then
-                local drops = DG.DropsOf(DG.Loot(run), b, Is)
+                local drops = DG.DropsOf(rolled and DG.Loot(run) or looted, b, Is)
                 p:Row(x - 11, 0, x + 170, 19, function() return DG.DropsTip(b, U.Day(open.t), drops, o) end)
                 p:Seal(n, x, 9.5, 8.5, true)
                 p:Text("friz", 12, INK, b, x + 14, 14, "l", { room = 154 })
@@ -691,7 +710,13 @@ local function RunsView(pen, o)
         end
     end, 985)
     pen:Line(608, 978, y + 176)
-    pen:Cap("You won", 612, y + 193, "l")
+    pen:Cap(rolled and "You won" or "You looted", 612, y + 193, "l")
+    if not rolled then
+        if not looted or #looted == 0 then
+            pen:Text("gari", 14, FADED, not looted and "not recorded on this run" or run.open and "nothing from a boss yet" or "nothing from a boss on this run", 612, y + 211)
+        else DG.ItemList(pen, "looted", o.id .. open.t, looted, 612, y + 198, 978, 14, 18, 4) end
+        return
+    end
     local mine = {}
     for _, d in ipairs(DG.Loot(run)) do if d.me and not d.again then mine[#mine + 1] = d end end
     table.sort(mine, function(a, b) return (a.q or 0) > (b.q or 0) end)
@@ -699,12 +724,31 @@ local function RunsView(pen, o)
     DG.Items(pen, mine, 612, y + 211, 978, 14, 18, 3)
 end
 
+-- The same names over as many lines as they take, `rows` of them in view and
+-- the rest a scroll away: nothing you took is only counted. y: the list's top.
+function DG.ItemList(pen, id, sig, list, x0, y, x1, px, pitch, rows)
+    local lines, x = {}, x1
+    for i, d in ipairs(list) do
+        local t = Name(d) .. (i < #list and "," or "")
+        local w = Book.Measure("gari", px, t) * 1.03
+        if #lines == 0 or x + w > x1 then lines[#lines + 1] = {} x = x0 end
+        table.insert(lines[#lines], { d = d, t = t, x = x, w = w })
+        x = x + w + 8
+    end
+    pen:List(id, sig, { x0 - 4, y, x1, y + rows * pitch }, #lines, pitch, function(p, i)
+        for _, e in ipairs(lines[i]) do
+            p:Row(e.x - 3, 0, e.x + e.w + 2, pitch, function() return DG.RollTip(e.d) end)
+            p:Text("gari", px, DG.QUALITY[e.d.q] or INK, e.t, e.x, 13, "l", { room = x1 - e.x })
+        end
+    end, 985)
+end
+
 -- Item names in their quality's ink, each with everyone's rolls on hover,
 -- over at most `rows` lines; what doesn't fit is counted.
 function DG.Items(pen, list, x0, y, x1, px, pitch, rows, ink, under)
     local x, row = x0, 1
     for i, d in ipairs(list) do
-        local t = U.ItemName(d.item) .. (i < #list and "," or "")
+        local t = Name(d) .. (i < #list and "," or "")
         local w = Book.Measure("gari", px, t)
         local last = row == rows
         if x + w > (last and i < #list and x1 - 78 or x1) and (x > x0 or last) then

@@ -63,6 +63,10 @@ Dungeons
   before it, and farming's own records. A farm run counts in your totals
   but never in Fastest, Average, Slowest, Flawless, the chart or a boss's
   best time. A gold coin marks it in the list of runs.
+- A run where nothing was rolled for, such as a solo run, lists what you
+  looted from its bosses, on the run's page and in its tooltip. It said
+  "nothing on this run" whatever you took. Runs from before this say it
+  wasn't recorded.
 - Zul'Farrak counts Ruuzlu, so it has 10 bosses. A full clear doesn't
   need him, and no earlier one is lost.
 - Raid visits no longer count as dungeon runs together. Raid nights

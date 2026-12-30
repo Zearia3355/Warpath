@@ -415,6 +415,36 @@ function DL.CanonicalBoss(id, dgName, raw)
     return raw
 end
 
+-- A corpse's name as one of the dungeon's bosses, or nil: its own name, a
+-- fight of several under one name, or one that has died this run (down) in a
+-- dungeon without a list. Stricter than SameBoss: a "Cinder Elemental" isn't Cinder.
+local PARTS = {
+    ["gyth"] = "Warchief Rend Blackhand",
+    ["baelog"] = "The Lost Dwarves", ["olaf"] = "The Lost Dwarves", ['eric "the swift"'] = "The Lost Dwarves",
+    ["gorosh the dervish"] = "Ring of Law", ["grizzle"] = "Ring of Law", ["eviscerator"] = "Ring of Law",
+    ["ok'thor the breaker"] = "Ring of Law", ["anub'shiah"] = "Ring of Law", ["hedrum the creeper"] = "Ring of Law",
+}
+function DL.CorpseBoss(id, dgName, name, down)
+    if type(name) ~= "string" or name == "" then return nil end
+    local n, info = NormBoss(name), DL.Adopt(id, dgName)
+    local function Is(boss)
+        local b = NormBoss(boss)
+        if b == n or PARTS[n] == boss then return true end
+        local short, long = n, b
+        if #n > #b then short, long = b, n end
+        local rest = long:sub(1, #short) == short and long:sub(#short + 1) or ""
+        if #short >= 4 and (rest:find("^ the ") or rest:find("^,")) then return true end
+        local one, two = b:match("^(.+) and (.+)$")
+        return one ~= nil and (n == one or n == two)
+    end
+    for _, list in ipairs({ info and info.bosses or {}, info and info.extra or {}, down or {} }) do
+        for _, b in ipairs(list) do
+            b = type(b) == "table" and b.name or b
+            if Is(b) then return b end
+        end
+    end
+end
+
 -- For multi-wing dungeons, identify which wing the party is actively clearing
 -- once at least one boss from a single wing has died.
 function DL.ActiveWing(id, dgName, bosses)
