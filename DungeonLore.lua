@@ -22,6 +22,7 @@ local BOSS_ALIAS = {
     ["the butcher"] = "the baron",             -- Ruins of Lordaeron
     ["ravasaur hunters"] = "izha'rel and tor'rel", -- Shaper's Terrace
     ["arcanic enigma"] = "mana elemental",    -- City of Dalaran, as the Dungeon Journal has it
+    ["torment of the sayaad"] = "ravus and darlissa", -- The Barrow Deeps, from the Dungeon Journal's own table, not seen yet
 }
 
 -- Normalize and match boss names when ENCOUNTER_END sends a shortened title

@@ -9,6 +9,10 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 ### Who killed you, for certain
 - 3.11.1-test7 names the killer from the game's death recap, with the guess as the backup. To check in game: the next death to a player names the right one, and the death still shows up about half a second after falling. The probe addon (`WarpathRecapProbe`, branch `death-recap-probe`) can go from Joe's AddOns folder once he's happy.
 
+### Barrow Deeps with the guild (3.11.1-test19)
+- The guild's raid is about 2027-01-09. To check then: the night's Loot has every boss's drops, and Ravus and Darlissa count once. The client's name for them, "Torment of the Sayaad", comes from the Dungeon Journal addon's table and hasn't been seen; the raid records have it under encounter 3485.
+- Waiting on Joe: a mug for the group when a raid night ends without a full clear (the keg needs all 8 of the lock).
+
 ### Loot rolls by month (3.11.1-test18)
 - To check in game: the block reads at a glance on Joe's own tab and on Everyone; the next roll adds to this month, and January starts a row of its own.
 - Waiting on Joe: saving /rolls with their run or raid night, kept out of these counts (a traded item has no known winner).

@@ -1351,6 +1351,22 @@ class Deeds(unittest.TestCase):
         self.assertEqual(self.rec("raids[2981].nights"), 2)
         self.assertEqual(self.rec("raids[2981].bosses[3337].n"), 2)
 
+    def test_a_raid_night_keeps_all_its_loot(self):
+        self.raid()
+        for k in range(1, 73):
+            if k % 9 == 1:
+                self.pull(3300 + k, f"Boss {k // 9 + 1}")
+            self.w.lua.execute(f'''local H = ... H.drops[{k}] = {{ itemHyperlink = "|cffa335ee|Hitem:{k}::|h[Thing]|h|r",
+                winner = {{ playerName = "Shazzra", playerClass = "PRIEST" }}, rollInfos = {{}} }}''', self.H)
+            self.ev("LOOT_HISTORY_UPDATE_DROP", 3300 + (k - 1) // 9 * 9 + 1, k)
+        self.assertEqual(int(self.w.eval("#ns.db.run.drops")), 72)
+        self.assertEqual(self.w.eval("ns.db.run.drops[1].boss"), "Boss 1")
+
+    def test_ravus_and_darlissa_by_either_name(self):
+        for name in ("Ravus and Darlissa", "Torment of the Sayaad"):
+            self.assertEqual(self.w.eval(f"ns.DungeonLore.RaidBoss(3052, '{name}')"), "Ravus and Darlissa")
+        self.assertEqual(self.w.eval("ns.DungeonLore.RaidBoss(3052, 'Chillhowl')"), "Chillhowl")
+
     def test_old_raid_visits_become_nights_once(self):
         self.w.run("""
             local t = time() - 86400

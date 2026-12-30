@@ -350,6 +350,7 @@ local NEW_IN = {
     "Run gold: gear swaps and disenchants no longer add to it.",
     "Run history: a folded month's words and numbers no longer overlap.",
     "Dungeons: loot rolls won on Need and Greed, month by month.",
+    "Raid nights keep all their loot, not the last 40 drops.",
     "Mugs: one of you raises for the group, the rest answer.",
     "A raid's first clear is a round for all, with a big clink.",
   } },

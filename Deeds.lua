@@ -1641,7 +1641,8 @@ local function OnDrop(encounterID, key)
         end
         if #all > 0 then e.all = all end
         dropTarget.drops[#dropTarget.drops + 1] = e
-        while #dropTarget.drops > 40 do table.remove(dropTarget.drops, 1) end
+        -- a raid night drops about 8 a boss: a run keeps them all, the open world its last 40
+        while #dropTarget.drops > (dropTarget == run and 200 or 40) do table.remove(dropTarget.drops, 1) end
         if run and ns.Mugs and ns.Mugs.OnDrop then pcall(ns.Mugs.OnDrop, e, run) end
     end
     if not mine or type(mine.roll) ~= "number" then return end
