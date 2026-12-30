@@ -18,7 +18,10 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 
 ### Loot rolls by month (3.11.1-test18)
 - To check in game: the block reads at a glance on Joe's own tab and on Everyone; the next roll adds to this month, and January starts a row of its own.
-- Waiting on Joe: saving /rolls with their run or raid night, kept out of these counts (a traded item has no known winner).
+
+### /rolls kept with the night (3.11.1-test20)
+- Built on the coordinator's word; Joe can still change it. To check in game: in a dungeon or raid, link an item as the leader after a boss and roll; then the boss's line on that run or night has it, and its tooltip has everyone's numbers.
+- Was the Head of Onyxia on 2026-12-28 master loot? Then its missing winner is a bug; if it was traded, that's how it should be.
 
 ### One round for a group (3.11.1-test17)
 - Tested in simulation only: 29 cases, stepped through on the Mug round simulations page. To check in game, with friends on this version: after a run, one raise takes the others' offers away; on a raid's first clear, Join in and the group clink (cards approved, the animation seen only as a GIF).

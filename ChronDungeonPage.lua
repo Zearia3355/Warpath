@@ -189,6 +189,59 @@ local function Rest(rows, from)
     return g > 0 and (g .. " greeded") or p > 0 and (p .. " passed") or nil
 end
 
+-- A run's drops and the items called for /rolls in it (Deeds.OnCall), as one
+-- list. A called one says so (called); again: the same boss's drop is there
+-- too, won by someone who gave it up; wroll: the winner's roll.
+local CallRows
+function DG.Loot(run)
+    if not run.calls then return run.drops or {} end
+    local out, by = {}, {}
+    for _, d in ipairs(run.drops or {}) do
+        out[#out + 1] = d
+        by[U.ItemName(d.item) .. (d.boss or "")] = true
+    end
+    for _, c in ipairs(run.calls) do
+        local e = { called = true, again = by[U.ItemName(c.item) .. (c.boss or "")] }
+        for k, v in pairs(c) do e[k] = v end
+        for _, r in ipairs(CallRows(c)) do if r.won then e.wroll = r.roll end end
+        out[#out + 1] = e
+    end
+    return out
+end
+-- Its rolls, as they were ranked: { name, class, roll, top, ties, won, me }.
+function CallRows(d)
+    local rows = {}
+    for _, s in ipairs(d.all or {}) do
+        local name, class, roll, top, ties = s:match("^([^;]*);([^;]*);([^;]*);([^;]*);([^;]*)$")
+        if name then
+            rows[#rows + 1] = { name = name, class = class ~= "" and class or nil, roll = tonumber(roll), top = tonumber(top) or 100,
+                ties = ties ~= "" and ties:gsub(",", ", ") or nil, won = name == d.winner, me = ns.IsMe(name) or nil }
+        end
+    end
+    return rows
+end
+-- "96", "96 of 99" for another range, "83, then 40" after a tie
+local function CallRoll(e)
+    return (e.roll or "?") .. (e.top ~= 100 and " of " .. e.top or "") .. (e.ties and ", then " .. e.ties or "")
+end
+local UNKNOWN = "The game doesn't say who got it."
+local function CallBars(d)
+    local T, rows = Book.Tip, CallRows(d)
+    if #rows == 0 then return end
+    local show = {}
+    for i = 1, math.min(8, #rows) do show[i] = rows[i] end
+    for i = 9, #rows do if rows[i].me or rows[i].won then show[#show + 1] = rows[i] end end
+    T.Rule()
+    T.Head("/roll")
+    for _, e in ipairs(show) do
+        T.Bar(U.ClassHex(e.class) .. (e.me and "You" or U.Short(e.name)) .. "|r", (e.roll or 0) / e.top, CallRoll(e) .. (e.won and "  Won" or ""),
+            e.won and T.HEAD or T.WHAT, T.WHAT, not e.won and T.BAR.rest or nil)
+    end
+    local more = (d.n or #rows) - #show
+    if more > 0 then T.Note(more .. " more") end
+    if not d.winner then T.Note(UNKNOWN) end
+end
+
 -- The rolls as bars, the winner's gold. Everyone who needed is named; when
 -- nobody did, the four highest greeds; your own always; the rest counted.
 local function RollBars(rows)
@@ -229,7 +282,7 @@ function DG.RollTip(d, from, more)
     if d.boss then T.Fig("Dropped by", d.boss) end
     if from then if from[2] ~= "" then T.Fig(from[1], from[2]) else T.Fig("Where", from[1]) end end
     if more then T.Fig(more[1], more[2]) end
-    RollBars(Rolls(d))
+    if d.called then CallBars(d) else RollBars(Rolls(d)) end
     return true
 end
 
@@ -249,16 +302,20 @@ function DG.DropsTip(title, note, drops, o)
     for i, d in ipairs(drops) do
         if i > 8 then T.Note("and " .. (#drops - 8) .. " more") break end
         local c = DG.QualityColor(d.q)
-        local rows = Rolls(d)
-        local who = "nobody"
+        local rows = d.called and {} or Rolls(d)
+        local who = d.called and U.Plural(d.n or 0, "roll") or "nobody"
         if d.winner or d.me then
-            who = U.ClassHex(d.wclass) .. (d.me and "you" or U.Short(d.winner)) .. "|r" .. (d.wroll and (", " .. (d.wkind or "") .. " " .. d.wroll) or "")
+            who = U.ClassHex(d.wclass) .. (d.me and "you" or U.Short(d.winner)) .. "|r" .. (d.wroll and not d.called and (", " .. (d.wkind or "") .. " " .. d.wroll) or "")
         end
-        GameTooltip:AddDoubleLine(U.ItemName(d.item), who, c[1], c[2], c[3], 0.95, 0.9, 0.8)
         local need = {}
         for _, e in ipairs(rows) do
             if e.kind == "need" and not e.won then need[#need + 1] = (e.me and "you" or U.Short(e.name)) .. " " .. (e.roll or "?") end
         end
+        for i, e in ipairs(d.called and CallRows(d) or {}) do
+            if e.won then who = who .. ", " .. CallRoll(e) end
+            if (i <= 3 or e.me) and not e.won then need[#need + 1] = (e.me and "you" or U.Short(e.name)) .. " " .. CallRoll(e) end
+        end
+        GameTooltip:AddDoubleLine(U.ItemName(d.item), who, c[1], c[2], c[3], 0.95, 0.9, 0.8)
         if #need > 0 then LG.Tip("  " .. table.concat(need, ", "), 0.85, 0.82, 0.76, true) end
         local rest = Rest(rows, 2)
         if rest then T.Note("  " .. rest) end
@@ -412,7 +469,7 @@ local function Look(rec, o)
     for _, run in ipairs(o.log) do
         if run.deaths == 0 and #(run.bosses or {}) > 0 then v.flawless = v.flawless + 1 end
         for _, b in ipairs(U.Seen(o, run)) do v.last[b] = math.max(v.last[b] or 0, run.t) end
-        for _, d in ipairs(run.drops or {}) do v.drops[#v.drops + 1] = { d = d, t = run.t } if d.early then v.early = true end end
+        for _, d in ipairs(DG.Loot(run)) do v.drops[#v.drops + 1] = { d = d, t = run.t } if d.early then v.early = true end end
         for _, m in ipairs(run.party or {}) do
             local name = WholeName(rec, m)
             local e = v.mates[name] or { name = name, first = m.name, class = m.class, guild = m.guild, n = 0, t = 0 }
@@ -622,7 +679,7 @@ local function RunsView(pen, o)
             local n = i + c * per
             local b, x = l[n], 620 + c * 188
             if b then
-                local drops = DG.DropsOf(run.drops, b, Is)
+                local drops = DG.DropsOf(DG.Loot(run), b, Is)
                 p:Row(x - 11, 0, x + 170, 19, function() return DG.DropsTip(b, U.Day(open.t), drops, o) end)
                 p:Seal(n, x, 9.5, 8.5, true)
                 p:Text("friz", 12, INK, b, x + 14, 14, "l", { room = 154 })
@@ -632,7 +689,7 @@ local function RunsView(pen, o)
     pen:Line(608, 978, y + 176)
     pen:Cap("You won", 612, y + 193, "l")
     local mine = {}
-    for _, d in ipairs(run.drops or {}) do if d.me then mine[#mine + 1] = d end end
+    for _, d in ipairs(DG.Loot(run)) do if d.me and not d.again then mine[#mine + 1] = d end end
     table.sort(mine, function(a, b) return (a.q or 0) > (b.q or 0) end)
     if #mine == 0 then pen:Text("gari", 14, FADED, "nothing on this run", 612, y + 211) end
     DG.Items(pen, mine, 612, y + 211, 978, 14, 18, 3)
@@ -722,13 +779,18 @@ end
 local function Merge(list)
     local by, out = {}, {}
     for _, e in ipairs(list) do
-        local k = U.ItemName(e.d.item)
+        local k = U.ItemName(e.d.item) .. (e.d.called and "/roll" or "")
         if by[k] then by[k].n = by[k].n + 1 else by[k] = { d = e.d, t = e.t, n = 1 } out[#out + 1] = by[k] end
     end
     return out
 end
 function DG.LootView(pen, o, drops, early)
     local won, lost = {}, {}
+    -- a called item whose winner nobody knows is neither won nor lost: its
+    -- boss has it, with everyone's rolls
+    local known = {}
+    for _, e in ipairs(drops) do if not e.d.called or e.d.winner then known[#known + 1] = e end end
+    drops = known
     for _, e in ipairs(drops) do local l = e.d.me and won or lost l[#l + 1] = e end
     pen:Title("The Loot", #drops > 0 and (#won .. " won" .. D .. #lost .. " got away") or nil, RCX)
     if #drops == 0 then

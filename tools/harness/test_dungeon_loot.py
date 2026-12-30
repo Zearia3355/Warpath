@@ -322,6 +322,53 @@ class DungeonItemTips(unittest.TestCase):
             self.assertTrue(any(l.startswith("and ") for l in lines), (topic, "a long list says how many more", lines))
 
 
+class CalledItems(unittest.TestCase):
+    """Items called for /rolls stand with the boss they fell from (Deeds.OnCall)."""
+    strings, tip_of = DungeonRollsFit.strings, DungeonItemTips.tip_of
+
+    def setUp(self):
+        self.w, self.typ = B.boot(name="Lethality", fonts="game", faction="Horde")
+        self.w.run(SEED)
+        self.w.run(CLIENT_TOOLTIP)
+        self.w.run("""local d = ns.gdb.dgChars[ns.myFull or ns.myName].dg[289]
+            local run, me = d.log[1], (ns.myFull or ns.myName):gsub('-', ' ')
+            run.bosses, d.bosses = { 'Rattlegore' }, { Rattlegore = 1 }
+            local L = function(id, n) return "|cnIQ4:|Hitem:" .. id .. "::|h[" .. n .. "]|h|r" end
+            run.drops = nil
+            local many = { "Goonie Guuguu;ROGUE;96;100;4,90", "Sarah Park;MAGE;96;100;4,12" }
+            for i = 3, 33 do many[i] = "Raider R" .. i .. ";MAGE;" .. (90 - i) .. ";100;" end
+            many[34], many[35] = me .. ";DRUID;2;100;", "Speen Spunt;PALADIN;99;99;"
+            run.calls = {
+                { t = run.t + 5, item = L(1, "Head"), q = 4, boss = "Rattlegore", n = 35, roll = 2, all = many },
+                { t = run.t + 6, item = L(2, "Drape"), q = 4, boss = "Rattlegore", n = 2, roll = 40, winner = "Sarah Park", wclass = "MAGE",
+                  all = { "Sarah Park;MAGE;77;100;", me .. ";DRUID;40;100;" } } }""")
+        B.open_book(self.w, "dungeons")
+
+    def page(self, topic):
+        self.w.run(f"ns.ChronDungeons.Open(289) ns.ChronDungeons.Topic('{topic}') ns.Chron.Render()")
+
+    def test_the_boss_has_them_with_everyones_rolls(self):
+        for topic in ("bosses", "runs"):
+            self.page(topic)
+            lines = self.tip_of("^Rattlegore")
+            self.assertIsNotNone(lines, topic)
+            text = " ".join(lines)
+            for want in ("Head", "35 rolls", "Goonie 96, then 4, 90", "you 2", "Drape", "Sarah", "77", "you 40"):
+                self.assertIn(want, text, topic)
+            self.assertNotIn("nobody", text)
+
+    def test_only_a_known_winner_is_in_won_and_got_away(self):
+        self.page("loot")
+        self.assertTrue(self.find("Drape"))
+        self.assertFalse(self.find("Head"), "nobody knows who has it, so it didn't get away")
+        self.assertFalse(self.find(" rolled, won "), "and no Need or Greed was counted")
+        text = " ".join(self.tip_of("^ITEM 2") or self.tip_of("^Drape") or [])
+        self.assertIn("77  Won", text)
+        self.assertIn("/roll", text)
+
+    find = DungeonRollsFit.find
+
+
 class RollMonths(unittest.TestCase):
     """The Record's rolls by month, at the longest figures it can hold."""
     strings, tip_of = DungeonRollsFit.strings, DungeonItemTips.tip_of

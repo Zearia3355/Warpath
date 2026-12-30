@@ -61,7 +61,7 @@ end
 
 class CalledItems(unittest.TestCase):
     def setUp(self):
-        self.w = Wow(player={"name": "Lethality"})
+        self.w = Wow(player={"name": "Lethality", "realm": "Starunner"})
         self.w.login(settle=5)
         self.w.run(SETUP)
 
@@ -101,6 +101,46 @@ class CalledItems(unittest.TestCase):
         self.assertEqual(self.w.eval("ns.HudRolls.ActiveCount()"), 0)
         self.roll("Dub Shammy", 99)
         self.assertEqual(self.w.eval("Row('Dub Shammy')"), None, "it's over once handed out")
+
+    CALLS = "(function() local o = {} for _, c in ipairs(%s or {}) do o[#o + 1] = table.concat({ c.item:match('%%[(.-)%%]'), c.boss or '-', c.winner or '-', c.roll or '-', c.n, c.all[1] }, '/') end return table.concat(o, ' ') end)()"
+
+    def test_the_night_keeps_them_apart_from_the_loot_and_the_counts(self):
+        """Joe's Onyxia night: 35 rolls for the head, gone from the save by the next run."""
+        self.w.fire("ZONE_CHANGED_NEW_AREA")
+        self.assertEqual(self.w.eval("ns.db.run and ns.db.run.id"), 534)
+        self.w.fire("ENCOUNTER_START", 618, "Rage Winterchill", 1, 40)
+        self.w.advance(60)
+        self.w.fire("ENCOUNTER_END", 618, "Rage Winterchill", 1, 40, 1)
+        self.say("BLADE")
+        self.roll("Speen Spunt", 96, 99)
+        self.roll("Lethality Starunner", 71)
+        self.assertEqual(self.w.eval(self.CALLS % "ns.db.run.calls"), "Witchblade/Rage Winterchill/-/71/2/Lethality Starunner;DRUID;71;100;")
+        self.roll("Sarah Park", 83)
+        self.got("Lethality Starunner")
+        self.w.advance(5)
+        self.w.run("METHOD = 3")
+        self.say("RUNE")
+        self.roll("Sarah Lee", 12)
+        want = "Witchblade/Rage Winterchill/Lethality Starunner/71/3/Lethality Starunner;DRUID;71;100; " \
+               "Dark Rune/Rage Winterchill/-/-/1/Sarah Lee;PRIEST;12;100;"
+        self.assertEqual(self.w.eval(self.CALLS % "ns.db.run.calls"), want, "one entry an item, however often it's written")
+        self.assertTrue(self.w.eval("ns.db.run.calls[1].me"))
+        self.assertIsNone(self.w.eval("ns.db.run.drops"))
+        self.assertEqual(self.w.eval("ns.Deeds.Rec().rolls.need.n + ns.Deeds.Rec().rolls.greed.n"), 0)
+        self.assertIsNone(self.w.eval("next(ns.Deeds.Rec().rolls.months or {})"))
+        # out of the raid: the night has them, and the window's clearing doesn't touch them
+        self.w.run("KIND = 'none'")
+        self.w.fire("ZONE_CHANGED_NEW_AREA")
+        self.w.advance(3600)
+        self.w.run("ns.HudRolls._Reset()")
+        self.assertIsNone(self.w.eval("ns.db.run"))
+        self.assertEqual(self.w.eval(self.CALLS % "ns.Deeds.Rec().raids[534].log[1].calls"), want)
+        self.assertEqual(self.w.eval(self.CALLS % "ns.Deeds.View(ns.Deeds.Rec()).dg[534].log[1].calls"), want)
+
+    def test_no_run_nothing_kept(self):
+        self.w.run("KIND = 'none' ns.db.run = nil")
+        self.w.fire("ZONE_CHANGED_NEW_AREA")
+        self.assertIsNone(self.w.eval("(function() ns.Deeds.OnCall({ t = 1, item = BLADE, all = {}, n = 1 }) return ns.db.run end)()"))
 
     def test_you_get_it(self):
         self.say("BLADE")

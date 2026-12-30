@@ -44,6 +44,11 @@ Dungeons
   last ten runs of each dungeon. A dungeon's Party tab counts them too.
 - A raid night keeps all its loot. It kept the last 40 drops, so a full
   clear lost what its first bosses dropped.
+- Items rolled for with /roll are kept with their run or raid night,
+  with everyone's numbers: hover the boss they dropped from. They were
+  gone at the next run. They stay out of the Need and Greed counts. The
+  winner is named only on master loot, since the game doesn't announce
+  a trade.
 - Rares are pointed out. When a rare comes into view, a silver star
   drops onto its nameplate and stays until it dies, and the dungeon
   overlay turns silver for a few seconds with the rare's name. The star

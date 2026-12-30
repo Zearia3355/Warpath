@@ -1014,6 +1014,24 @@ local function Settle(s)
     return lead[1], depth
 end
 
+-- Into the run's record (Deeds.OnCall): everyone's roll, the leading one first.
+local CalledBefore
+local function Record(s)
+    if not (ns.Deeds and ns.Deeds.OnCall) then return end
+    local list, e = {}, { t = s.wallAt, item = s.link, q = s.quality, winner = s.winner, wclass = s.wclass, all = {} }
+    for _, p in pairs(s.players) do list[#list + 1] = p end
+    table.sort(list, CalledBefore)
+    for i, p in ipairs(list) do
+        e.all[i] = table.concat({ p.name, p.class or "", p.roll or "", p.top or "", table.concat(p.res or {}, ",") }, ";")
+        if ns.IsMe(p.name) then
+            e.roll = p.roll
+            e.me = p.isWinner or nil
+        end
+    end
+    e.n = #list
+    pcall(ns.Deeds.OnCall, e)
+end
+
 local GROUP_CHAT = {
     CHAT_MSG_PARTY = true, CHAT_MSG_PARTY_LEADER = true, CHAT_MSG_RAID = true, CHAT_MSG_RAID_LEADER = true,
     CHAT_MSG_RAID_WARNING = true, CHAT_MSG_INSTANCE_CHAT = true, CHAT_MSG_INSTANCE_CHAT_LEADER = true,
@@ -1093,6 +1111,7 @@ local function OnSystemRoll(text)
     end
     call.at = now
     Settle(s)
+    Record(s)
     SaveSessions()
     HR.Relayout()
     RefreshHUDs()
@@ -1133,6 +1152,7 @@ local function OnAward(text)
     if call and call.s == s then call = nil end
     s.done = true
     s.finishedAt = now
+    Record(s)
     UpdateAutoCollapse()
     SaveSessions()
     HR.Relayout()
@@ -1174,7 +1194,7 @@ end
 ---------------------------------------------------------------------------
 
 -- Rolls on 1-100 first, then the other ranges, highest first.
-local function CalledBefore(a, b)
+function CalledBefore(a, b)
     if a.isWinner ~= b.isWinner then return a.isWinner end
     local ta, tb = a.top == 100 and 1000 or a.top or 0, b.top == 100 and 1000 or b.top or 0
     if ta ~= tb then return ta > tb end

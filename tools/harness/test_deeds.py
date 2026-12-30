@@ -1362,6 +1362,24 @@ class Deeds(unittest.TestCase):
         self.assertEqual(int(self.w.eval("#ns.db.run.drops")), 72)
         self.assertEqual(self.w.eval("ns.db.run.drops[1].boss"), "Boss 1")
 
+    def test_after_ten_nights_a_called_item_keeps_its_leader_its_winner_and_you(self):
+        """As with the drops: everyone's rolls for the last ten nights, the outcome for all fifty."""
+        for night in range(12):
+            self.raid()
+            self.pull(3300, "Chillhowl")
+            self.w.run("""local me = ns.myFull or ns.myName
+                ns.Deeds.OnCall({ t = time(), item = "|Hitem:1::|h[Head]|h", winner = "Winner W", n = 4, roll = 5,
+                    all = { "Leader L;MAGE;99;100;", "Other O;MAGE;80;100;", "Winner W;MAGE;50;100;", me .. ";DRUID;5;100;" } })""")
+            self.raid(False)
+            self.ev("ZONE_CHANGED_NEW_AREA")
+            self.w.advance(RESUME + 60)
+            self.H.now = self.H.now + 86400          # (advancing a day tick by tick takes 12 s)
+        log = "raids[2981].log"
+        self.assertEqual(int(self.w.eval("#ns.Deeds.Rec()." + log)), 12)
+        self.assertEqual(int(self.w.eval(f"#ns.Deeds.Rec().{log}[12].calls[1].all")), 4)
+        self.assertEqual(int(self.w.eval(f"#ns.Deeds.Rec().{log}[1].calls[1].all")), 3)
+        self.assertEqual(int(self.w.eval(f"ns.Deeds.Rec().{log}[1].calls[1].n")), 4, "how many rolled stays")
+
     def test_ravus_and_darlissa_by_either_name(self):
         for name in ("Ravus and Darlissa", "Torment of the Sayaad"):
             self.assertEqual(self.w.eval(f"ns.DungeonLore.RaidBoss(3052, '{name}')"), "Ravus and Darlissa")
