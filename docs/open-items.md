@@ -15,7 +15,7 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 
 ### Loot stopped counting after town (3.11.1-test25)
 - Joe, 2026-12-30: "The farming calculator isnt adding any loot". His save against the Dungeon Journal's: 8 runs since 2026-12-16 have no coin and no items (12-16 09:54, 12-20 17:04 and 18:40, 12-29 11:57, 13:21 and 19:03, 12-30 14:21 and 14:56). A window that never said it closed is the only thing that stops both; not the vendor's, whose events the Journal also follows. Most likely the mailbox: this client's own mail window doesn't use MAIL_CLOSED. To check in game: use the mailbox, then farm without a /reload; the gold goes up.
-- Waiting on Joe: whether to fill those runs in from the Journal's figures (about 92g).
+- Waiting on Joe: whether to fill those runs in from the Journal's figures (about 103g).
 
 ### Boss loot on a solo run (3.11.1-test23)
 - Tested in simulation only; the Dungeon Journal's saved runs show this client does tell addons which corpse loot came from. To check in game: after a solo run, "You looted" on the Runs page has each boss's items with the right boss on hover, also from a corpse looted during the next pull, and nothing from trash.
