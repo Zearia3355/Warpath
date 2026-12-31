@@ -259,7 +259,9 @@ class InstanceOverlaysAndActiveHUD(unittest.TestCase):
         self.assertFalse(a.eval("ns.Deeds.Live().pullLog[1].kill"))
         # Raid HUD layout & tooltips: default 256x124 height (pull + wipes/deaths + loot/rolls), no redundant bossBtn, singular grammar
         self.assertEqual(a.eval("WarpathRaidHUD:GetHeight()"), 124)
-        self.assertFalse(a.eval("WarpathRaidHUD.bossBtn:IsShown()"), "no redundant bare bossBtn on Raid HUD")
+        count = "(function() local t = {} for i, c in ipairs(%s.count) do t[i] = c:IsShown() and c:GetText():gsub('|c%%x%%x%%x%%x%%x%%x%%x%%x', ''):gsub('|r', '') or '-' end return table.concat(t, '  ') end)()"
+        self.assertEqual(a.eval(count % "WarpathRaidHUD"), "B 0  W 1  D 0", "the raid counts bosses, wipes and deaths")
+        self.assertNotIn("boss", a.eval("WarpathRaidHUD.row1:GetText()"), "the bosses show once")
         # Collapsed text during pull is compact (#2 · 0:00) and chrome glyph is +/-
         a.run("ns.Boxes.SetCollapsed('raid', true) ns.HudInstance.Refresh()")
         self.assertIn("#2", a.eval("WarpathRaidHUD.compact:GetText()"))
@@ -268,14 +270,17 @@ class InstanceOverlaysAndActiveHUD(unittest.TestCase):
         self.assertEqual(a.eval("WarpathRaidHUD.collapseBtn.tx:GetText()"), "-")
         # Kill Lucifron, then wipe on Magmadar: row2 keeps Magmadar instead of reverting
         a.fire("ENCOUNTER_END", 663, "Lucifron", 1, 40, 1)
-        self.assertIn("1 boss", a.eval("WarpathRaidHUD.row1:GetText()"))
-        self.assertNotIn("1 bosses", a.eval("WarpathRaidHUD.row1:GetText()"))
+        self.assertEqual(a.eval(count % "WarpathRaidHUD"), "B 1  W 1  D 0")
+        a.run("ns.cfg.raidShow = { stats = false } ns.HudInstance.Refresh()")
+        self.assertIn("1 boss · ", a.eval("WarpathRaidHUD.row1:GetText()"))
+        self.assertEqual(a.eval(count % "WarpathRaidHUD"), "-  -  -")
+        a.run("ns.cfg.raidShow = nil ns.HudInstance.Refresh()")
         a.fire("ENCOUNTER_START", 664, "Magmadar")
         a.advance(3)
         a.fire("ENCOUNTER_END", 664, "Magmadar", 1, 40, 0)
         self.assertIn("Magmadar", a.eval("WarpathRaidHUD.row2:GetText()"))
         # Interactive row tooltips fire cleanly without Lua errors
-        for child in ("row1Btn", "row2Btn", "row2bBtn", "row3Left", "row3Right"):
+        for child in ("row1Btn", "row2Btn", "bossBtn", "row2bBtn", "row3Left", "row3Right"):
             a.run(f"local fn = WarpathRaidHUD.{child}:GetScript('OnEnter') if fn then fn(WarpathRaidHUD.{child}) end")
         # Corner resize grip resizes width independently and saves to db.hudBoxes; Ctrl+wheel scales uniformly
         self.assertTrue(a.eval("WarpathRaidHUD.resizeGrip ~= nil"))
@@ -539,9 +544,11 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
             g:GetScript('OnMouseUp')(g, 'LeftButton')""")
         self.assertEqual(a.eval("WarpathDungeonHUD:GetHeight()"), h0 + 44)
         self.assertEqual(a.eval("select(2, ns.Boxes.Dims(WarpathDungeonHUD))"), h0 + 44)
-        # 3. Run summary mouseover tooltip is removed (row2Btn OnEnter does not open GameTooltip)
-        a.run("GameTooltip:Hide() local fn = WarpathDungeonHUD.row2Btn:GetScript('OnEnter') if fn then fn(WarpathDungeonHUD.row2Btn) end")
-        self.assertFalse(a.eval("GameTooltip:IsShown()"), "no Run summary tooltip on row2")
+        # 3. No run summary on the counters' mouse-over: only their words
+        a.run("""GameTooltip:Hide() said = {} local D = GameTooltip.AddDoubleLine
+            GameTooltip.AddDoubleLine = function(s, l, ...) said[#said + 1] = l return D and D(s, l, ...) end
+            local b = WarpathDungeonHUD.row2Btn b:GetScript('OnEnter')(b) GameTooltip.AddDoubleLine = D""")
+        self.assertEqual(a.eval("table.concat(said, ' ')"), "Bosses Wipes Deaths Mobs")
         # 4. Ras Frostwhisperer canonicalizes to Ras Frostwhisper; optional Kormok does not inflate nBoss/13
         a.fire("ENCOUNTER_START", 456, "Ras Frostwhisperer")
         a.advance(29)
@@ -550,7 +557,7 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
         a.advance(35)
         a.fire("ENCOUNTER_END", 460, "Kormok", 1, 5, 1)
         self.assertEqual(a.eval("ns.Deeds.Live().bosses[1].name"), "Ras Frostwhisper")
-        self.assertEqual(a.eval("WarpathDungeonHUD.bossText:GetText()"), "1/13", "only main bosses count toward /13")
+        self.assertEqual(a.eval("WarpathDungeonHUD.count[1]:GetText():gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', '')"), "B 1/13", "only main bosses count toward /13")
         # 5. Need & Greed tracked separately on run.rolls + Summary popover renders cleanly without Cruellest loss
         a.run("""C_LootHistory = {
             GetSortedInfoForDrop = function(enc, key)

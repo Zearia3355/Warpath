@@ -18,6 +18,7 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 - Joe, 2026-12-30: "the current instance counter in farm mode needs to reset when you re-enter". His save: all 12 resets that day were seen, and the clock then waited for the first fight (1 to 7 minutes); one new copy (14:56, 29.5 minutes after leaving, no reset message) was only told apart at the first boss. To check in game: after a reset "This run" starts at 0:00 with no gold as you walk in; back in without one, it goes on.
 - Joe, 2026-12-30: "Can we also add a pb for a single reset?" In test30, by the rule in how-it-works ("The best farm run"). On his save: 11:23 (16:35), average 16:26 over 8 runs, one of them 40 minutes long. To check in game: the "Best time" row fits at his size, and "new best" shows on the war table after a quicker run.
 - Run times (test31, tested in simulation and on his save): to check in game, the chart on the left changes with the Farming tab and back, a click on a figure charts it, and the strip drags as on the other tabs.
+- The counters' row (test32): to check in game, `B 4/10  W 0  D 0  M 48` reads at a glance at his size, on the raid overlay too.
 - Mobs a run is right for Joe's farm: 13 to 21 in Zul'Farrak, the same as the Dungeon Journal's for every run but one (off by one), and he sneaks past most of the trash. In a group both miss about one in ten: the game doesn't announce those kills (155 of 1,521 kills that gave experience, November). Not fixed; `UNIT_DIED` might tell, and needs a probe.
 
 ### Loot stopped counting after town (3.11.1-test25)
@@ -38,7 +39,7 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 
 ### /rolls kept with the night (3.11.1-test20)
 - Built on the coordinator's word; Joe can still change it. To check in game: in a dungeon or raid, link an item as the leader after a boss and roll; then the boss's line on that run or night has it, and its tooltip has everyone's numbers.
-- 3.11.1-test32: on the next master loot night, the raid's Loot tab has everything handed out, to the right people, with nothing ordinary in it, and Epics counts it.
+- 3.11.1-test33: on the next master loot night, the raid's Loot tab has everything handed out, to the right people, with nothing ordinary in it, and Epics counts it.
 - Was the Head of Onyxia on 2026-12-28 master loot? Then its missing winner is a bug; if it was traded, that's how it should be.
 
 ### One round for a group (3.11.1-test17)

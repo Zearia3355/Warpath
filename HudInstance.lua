@@ -551,7 +551,6 @@ local function ApplyOverlayWidth(f, w, isRaid)
     if f.rule then f.rule:SetWidth(math.max(40, w - 24)) end
     if f.row2 then f.row2:SetWidth(math.max(60, w - 24)) end
     if f.row2Btn then f.row2Btn:SetWidth(math.max(60, w - 20)) end
-    if f.row2b then f.row2b:SetWidth(math.max(60, w - 24)) end
     if f.row2bBtn then f.row2bBtn:SetWidth(math.max(60, w - 20)) end
     if f.row3 then f.row3:SetWidth(math.max(60, w - 24)) end
     if f.row3RText then f.row3RText:SetWidth(math.max(60, math.floor((w - 24) * 0.55))) end
@@ -638,6 +637,8 @@ local function BaseOverlay(name, w, h, ctx, label, chronLabel)
     f.bossText:SetJustifyH("RIGHT")
     if isRaid then f.bossBtn:Hide() end
 
+    f.wing = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")   -- the wing a dungeon's run is in, on a wide box
+
     f.rule = f:CreateTexture(nil, "ARTWORK")
     f.rule:SetColorTexture(1, 0.82, 0, 0.28)
     f.rule:SetPoint("TOPLEFT", 12, -45)
@@ -649,14 +650,6 @@ local function BaseOverlay(name, w, h, ctx, label, chronLabel)
     f.row2:SetWidth(w - 24)
     f.row2:SetJustifyH("LEFT")
     f.row2:SetWordWrap(false)
-
-    if isRaid then
-        f.row2b = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        f.row2b:SetPoint("TOPLEFT", 12, -69)
-        f.row2b:SetWidth(w - 24)
-        f.row2b:SetJustifyH("LEFT")
-        f.row2b:SetWordWrap(false)
-    end
 
     f.row3 = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     f.row3:SetPoint("TOPLEFT", 12, isRaid and -86 or -69)
@@ -777,10 +770,10 @@ local function CreateDungeonHUD()
         if ns.HudRolls and ns.HudRolls.Toggle then ns.HudRolls.Toggle() end
     end)
     WireHover(dgHUD, dgHUD.row2Btn, function(self)
-        local live = dgHUD.statTip and ns.Deeds.Live()   -- its words were shortened (a narrow box while farming)
+        local live = ns.Deeds and ns.Deeds.Live and ns.Deeds.Live()
         if not live then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        for _, e in ipairs({ { "Wipes", live.wipes }, { "Deaths", live.deaths }, { "Mobs", live.kills } }) do
+        for _, e in ipairs({ { "Bosses", dgHUD.bosses }, { "Wipes", live.wipes }, { "Deaths", live.deaths }, { "Mobs", live.kills } }) do
             GameTooltip:AddDoubleLine(e[1], tostring(e[2] or 0), 0.82, 0.78, 0.70, 1, 1, 1)
         end
         GameTooltip:Show()
@@ -962,6 +955,7 @@ local function CreateRaidHUD()
     if raidHUD then return raidHUD end
     raidHUD = BaseOverlay("WarpathRaidHUD", RD_W, RD_H, "raid", "Raid Overlay", "Open Chronicle (Dungeons & Raids)")
     WireHover(raidHUD, raidHUD.row1Btn, RaidBossTip)
+    WireHover(raidHUD, raidHUD.bossBtn, RaidBossTip)
     WireHover(raidHUD, raidHUD.row2Btn, RaidPullTip)
     WireHover(raidHUD, raidHUD.row2bBtn, RaidWipesTip)
     WireHover(raidHUD, raidHUD.compactBossBtn, RaidBossTip)
@@ -1301,6 +1295,53 @@ local function BestTip(self)
     GameTooltip:Show()
 end
 
+-- The counters of a run (Joe, 2026-12-30: "I want the text/colors of it to be
+-- more readable somehow"): B bosses, W wipes, D deaths, M mobs, spread evenly
+-- over the row at y. A letter keeps close to its number and is quieter than it.
+-- Bosses are gold, green once all are down; wipes and deaths red above none.
+local LETTER = "|cffd1c7b2"
+local function BossCount(n, total)
+    return LETTER .. "B|r " .. (total and total > 0 and n >= total and "|cff40ff40" or "|cffffd100") .. (total and ("%d/%d"):format(n, total) or n) .. "|r"
+end
+local function Counters(f, y, live, boss, mobs)
+    local function Bad(l, n) return ("%s%s|r %s%d|r"):format(LETTER, l, n > 0 and "|cffff4030" or "|cffffffff", n) end
+    local list = { boss, Bad("W", live.wipes or 0), Bad("D", live.deaths or 0), mobs and ("%sM|r |cffffffff%d|r"):format(LETTER, live.kills or 0) }
+    f.count = f.count or {}
+    local wide = 0
+    for i, text in ipairs(list) do
+        local c = f.count[i]
+        if not c then
+            c = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+            c:SetWordWrap(false)
+            f.count[i] = c
+        end
+        c:SetText(text)
+        c:Show()
+        wide = wide + (c:GetStringWidth() or 0)
+    end
+    local x, gap = 12, math.max(4, ((f.curW or f:GetWidth()) - 26 - wide) / (#list - 1))
+    for i in ipairs(list) do
+        local c = f.count[i]
+        c:ClearAllPoints()
+        c:SetPoint("TOPLEFT", x, y)
+        x = x + (c:GetStringWidth() or 0) + gap
+    end
+    return (f.count[1]:GetStringWidth() or 0) + gap / 2   -- how far the bosses' hover goes
+end
+local function CountersHide(f) for _, c in ipairs(f.count or {}) do c:Hide() end end
+-- The hovers: the bosses' own over B, the rest of the row's over the others.
+local function CountersHover(f, y, w, rest)
+    f.bossBtn:ClearAllPoints()
+    f.bossBtn:SetPoint("TOPLEFT", 10, y + 2)
+    f.bossBtn:SetWidth(w + 2)
+    f.bossBtn:Show()
+    f.bossText:Hide()
+    rest:ClearAllPoints()
+    rest:SetPoint("TOPLEFT", 12 + w, y + 2)
+    rest:SetWidth(math.max(40, (f.curW or f:GetWidth()) - 22 - w))
+    rest:Show()
+end
+
 local function FarmText(f, k, y)
     if not f[k] then
         f[k] = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -1418,6 +1459,18 @@ local function RollsText(live, active)
     return "Rolls 0"
 end
 
+-- The boss count by itself, where the other counters are hidden.
+local function BossAlone(f, text, point, x, y)
+    f.bossText:SetText(text)
+    f.bossText:ClearAllPoints()
+    f.bossText:SetPoint(point == "TOPLEFT" and "LEFT" or "RIGHT", point == "TOPLEFT" and 2 or 0, 0)
+    f.bossText:Show()
+    f.bossBtn:ClearAllPoints()
+    f.bossBtn:SetPoint(point, x, y)
+    f.bossBtn:SetWidth(math.max(36, (f.bossText:GetStringWidth() or 36) + 8))
+    f.bossBtn:Show()
+end
+
 -- The dungeon overlay while farming: the run where the clock was, then under
 -- the rule the rolls (in a group), the farm's rows, and the wipes with the
 -- bosses. at: { run, body, step } where they go. Returns how many are under the rule.
@@ -1433,6 +1486,7 @@ local function FarmDungeon(f, live, F, at, b, active)
             if ft.state == "timed" and ft.left and ft.left > 0 then now = { ("|cffffc738%s %s|r"):format(ft.name, ft.text) } break end
         end
     end
+    f.wing:SetText("")
     HI.FarmRun(f, at.run, nil, { here = true, secs = live.elapsed or 0, gold = live.gold or 0, coin = live.coin, goods = live.goods,
         market = live.market, drops = live.drops }, gold, now)
     local y, n, w = at.body, 4, f.curW or DG_W
@@ -1451,38 +1505,14 @@ local function FarmDungeon(f, live, F, at, b, active)
     end
     local lines = HI.FarmLines(f, y, at.step, nil, F, gold, live)
     y, n = y - lines * at.step, n + lines - 3
-    -- the bosses at the right of the wipes, which close up and then shorten
-    local wipes = ("%s%d|r"):format((live.wipes or 0) > 0 and "|cffff4030" or "|cffffffff", live.wipes or 0)
-    local rows = { { "Bosses", b.total and b.short or tostring(b.n) } }
+    f.row2:Hide()
     if DgShow("stats") then
-        local function Stats(s, a, c, d) return ("%s %s%s%s %d%s%s %d"):format(a, wipes, s, c, live.deaths or 0, s, d, live.kills or 0) end
-        rows = {}
-        for _, s in ipairs({ "   ", "  ", " " }) do
-            for _, t in ipairs(s == "   " and { b.long, b.short } or { b.short }) do rows[#rows + 1] = { Stats(s, "Wipes", "Deaths", "Mobs"), t } end
-        end
-        rows[#rows + 1] = { Stats("  ", "W", "D", "M"), b.short, true }
-        rows[#rows + 1] = { Stats("  ", "W", "D", "M"), ("%d"):format(b.n), true }
+        CountersHover(f, y, Counters(f, y, live, b, true), f.row2Btn)
+    else   -- the wipes are hidden: the bosses alone
+        CountersHide(f)
+        f.row2Btn:Hide()
+        BossAlone(f, b, "TOPLEFT", 10, y + 2)
     end
-    f.row2:SetWidth(0)
-    f.row2:ClearAllPoints()
-    f.row2:SetPoint("TOPLEFT", 12, y)
-    f.row2:Show()
-    f.statTip = nil
-    for _, p in ipairs(rows) do
-        f.row2:SetText(p[1])
-        f.bossText:SetText(p[2])
-        f.statTip = p[3]
-        if Fit(f, f.row2, f.bossText) then break end
-    end
-    local bw = math.max(36, (f.bossText:GetStringWidth() or 36) + 8)
-    f.bossBtn:ClearAllPoints()
-    f.bossBtn:SetPoint("TOPRIGHT", -14, y + 3)   -- (under the gold)
-    f.bossBtn:SetWidth(bw)
-    f.bossBtn:Show()
-    f.row2Btn:ClearAllPoints()
-    f.row2Btn:SetPoint("TOPLEFT", 10, y + 2)
-    f.row2Btn:SetWidth(math.max(40, w - 20 - bw))
-    f.row2Btn:Show()
     f.rule:Show()
     return n
 end
@@ -1518,9 +1548,10 @@ local function UpdateDungeon()
         nBoss = #(live.bosses or {})
         total = nil
     end
-    local bossStr = total and ("%d/%d"):format(nBoss, total) or (nBoss == 1 and "1 boss" or (nBoss .. " bosses"))
-    if wingLabel and not collapsed and (f.curW or DG_W) >= 230 then
-        bossStr = bossStr .. " " .. wingLabel
+    local bossStr = BossCount(nBoss, total)
+    f.bosses = total and ("%d of %d"):format(nBoss, total) or nBoss
+    if (f.curW or DG_W) < 230 then
+        wingLabel = nil
     end
 
     local clockStr, shortClock, briefStr
@@ -1569,7 +1600,9 @@ local function UpdateDungeon()
             if w then w:Hide() end
         end
         HI.FarmHide(f)
-        SetCollapsedMetrics(f, shortClock, total and ("%d/%d"):format(nBoss, total) or bossStr, actRolls)
+        CountersHide(f)
+        f.wing:SetText("")
+        SetCollapsedMetrics(f, shortClock, bossStr, actRolls)
     else
         HideCollapsedMetrics(f)
         local showStats = DgShow("stats")
@@ -1595,19 +1628,24 @@ local function UpdateDungeon()
         local F = ns.Farm and ns.Farm.Live()
         if F then
             local n = FarmDungeon(f, live, F, { run = row1Y, body = bodyY, step = bodyStep },
-                { n = nBoss, total = total, long = bossStr, short = total and ("%d/%d"):format(nBoss, total) or bossStr }, actRolls)
+                bossStr, actRolls)
             f.farmH = (n - bodyCount) * bodyStep   -- (over the box's own height)
             targetH = targetH + f.farmH
         else
-        f.statTip = nil
-        f.row2:SetWidth(math.max(60, (f.curW or DG_W) - 24))
-        f.row2Btn:SetWidth(math.max(60, (f.curW or DG_W) - 20))
         f.row3RText:SetJustifyH("RIGHT")
         f.row1:ClearAllPoints()
         f.row1:SetPoint("TOPLEFT", 12, row1Y)
-        f.bossText:SetText(bossStr)
-        local bw = math.max(36, (f.bossText.GetStringWidth and f.bossText:GetStringWidth() or 36) + 8)
-        -- all the room up to the bosses; what doesn't fit is left off whole
+        -- the bosses are in the counters' row, and here only while that is hidden
+        local bw = 0
+        if not showStats then
+            BossAlone(f, bossStr .. (wingLabel and " " .. wingLabel or ""), "TOPRIGHT", -10, row1Y + 2)
+            bw = f.bossBtn:GetWidth()
+        end
+        f.wing:SetText(showStats and wingLabel or "")
+        f.wing:ClearAllPoints()
+        f.wing:SetPoint("TOPRIGHT", -14, row1Y)
+        if showStats and wingLabel then bw = f.wing:GetStringWidth() + 8 end
+        -- all the room up to that; what doesn't fit is left off whole
         -- (the hover has it) instead of cut short
         local room = math.max(40, (f.curW or DG_W) - 12 - 10 - bw - 4)
         f.row1:SetWidth(0)
@@ -1619,26 +1657,16 @@ local function UpdateDungeon()
         f.row1Btn:SetPoint("TOPLEFT", 10, row1Y + 2)
         f.row1Btn:SetWidth(room)
         f.row1Btn:Show()
-        f.bossBtn:ClearAllPoints()
-        f.bossBtn:SetPoint("TOPRIGHT", -10, row1Y + 2)
-        f.bossBtn:SetWidth(bw)
-        f.bossBtn:Show()
 
         f.rule:SetShown(hasBody)
 
         local y = bodyY
+        f.row2:Hide()
         if showStats then
-            local wc = (live.wipes or 0) > 0 and "|cffff4030" or "|cffffffff"
-            f.row2:ClearAllPoints()
-            f.row2:SetPoint("TOPLEFT", 12, y)
-            f.row2:SetText(("Wipes %s%d|r   Deaths %d   Mobs %d"):format(wc, live.wipes or 0, live.deaths or 0, live.kills or 0))
-            f.row2:Show()
-            f.row2Btn:ClearAllPoints()
-            f.row2Btn:SetPoint("TOPLEFT", 10, y + 2)
-            f.row2Btn:Show()
+            CountersHover(f, y, Counters(f, y, live, bossStr, true), f.row2Btn)
             y = y - bodyStep
         else
-            f.row2:Hide()
+            CountersHide(f)
             f.row2Btn:Hide()
         end
 
@@ -1752,15 +1780,16 @@ local function UpdateRaid()
     if collapsed then
         f:SetHeight(COL_H)
         f.title:SetPoint("LEFT", 12, 0)
-        for _, w in ipairs({ f.row1, f.rule, f.row2, f.row2b, f.row3, f.row3RText, f.row1Btn, f.row2Btn, f.row2bBtn, f.row3Left, f.row3Right, f.bossBtn }) do
+        for _, w in ipairs({ f.row1, f.rule, f.row2, f.row3, f.row3RText, f.row1Btn, f.row2Btn, f.row2bBtn, f.row3Left, f.row3Right, f.bossBtn }) do
             if w then w:Hide() end
         end
-        local cBoss = total and ("%d/%d"):format(nBoss, total) or (nBoss > 0 and bossStr or nil)
+        CountersHide(f)
+        local cBoss = (total or nBoss > 0) and BossCount(nBoss, total) or nil
         if ap then
             SetCollapsedMetrics(f, ("#%d · %s"):format(ap.n or 1, Clock(math.max(0, time() - (ap.start or time())))),
                 cBoss, actRolls)
         else
-            SetCollapsedMetrics(f, tonight, total and ("%d/%d"):format(nBoss, total) or bossStr, actRolls)
+            SetCollapsedMetrics(f, tonight, BossCount(nBoss, total), actRolls)
         end
     else
         HideCollapsedMetrics(f)
@@ -1786,12 +1815,13 @@ local function UpdateRaid()
         f.row1:ClearAllPoints()
         f.row1:SetPoint("TOPLEFT", 12, row1Y)
         local spiritTag = live.spiritRun and "  |cffffc738· spirit run|r" or ""
-        f.row1:SetText(("%s · %s tonight%s"):format(bossStr, tonight, spiritTag))
+        -- (the bosses are in the counters' row, and here only while that is hidden)
+        f.row1:SetText(("%s%s tonight%s"):format(showStats and "" or bossStr .. " · ", tonight, spiritTag))
         f.row1:Show()
         f.row1Btn:ClearAllPoints()
         f.row1Btn:SetPoint("TOPLEFT", 10, row1Y + 2)
         f.row1Btn:Show()
-        if f.bossBtn then f.bossBtn:Hide() end
+        f.bossBtn:Hide()
 
         f.rule:ClearAllPoints()
         f.rule:SetPoint("TOPLEFT", 12, ruleY)
@@ -1821,17 +1851,10 @@ local function UpdateRaid()
         end
 
         if showStats then
-            local wc = (live.wipes or 0) > 0 and "|cffff4030" or "|cffffffff"
-            f.row2b:ClearAllPoints()
-            f.row2b:SetPoint("TOPLEFT", 12, y)
-            f.row2b:SetText(("Wipes %s%d|r   Deaths %d"):format(wc, live.wipes or 0, live.deaths or 0))
-            f.row2b:Show()
-            f.row2bBtn:ClearAllPoints()
-            f.row2bBtn:SetPoint("TOPLEFT", 10, y + 2)
-            f.row2bBtn:Show()
+            CountersHover(f, y, Counters(f, y, live, BossCount(nBoss, total)), f.row2bBtn)
             y = y - bodyStep
         else
-            f.row2b:Hide()
+            CountersHide(f)
             f.row2bBtn:Hide()
         end
 
