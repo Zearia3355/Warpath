@@ -549,7 +549,7 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
             GameTooltip.AddDoubleLine = function(s, l, ...) said[#said + 1] = l return D and D(s, l, ...) end
             local b = WarpathDungeonHUD.row2Btn b:GetScript('OnEnter')(b) GameTooltip.AddDoubleLine = D""")
         self.assertEqual(a.eval("table.concat(said, ' ')"), "Bosses Wipes Deaths Mobs")
-        # 4. Ras Frostwhisperer canonicalizes to Ras Frostwhisper; optional Kormok does not inflate nBoss/13
+        # 4. Ras Frostwhisperer canonicalizes to Ras Frostwhisper; optional Kormok counts, but not toward the 13
         a.fire("ENCOUNTER_START", 456, "Ras Frostwhisperer")
         a.advance(29)
         a.fire("ENCOUNTER_END", 456, "Ras Frostwhisperer", 1, 5, 1)
@@ -557,7 +557,8 @@ class DungeonFeedbackRoundTwo(unittest.TestCase):
         a.advance(35)
         a.fire("ENCOUNTER_END", 460, "Kormok", 1, 5, 1)
         self.assertEqual(a.eval("ns.Deeds.Live().bosses[1].name"), "Ras Frostwhisper")
-        self.assertEqual(a.eval("WarpathDungeonHUD.count[1]:GetText():gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', '')"), "B 1/13", "only main bosses count toward /13")
+        self.assertEqual(a.eval("WarpathDungeonHUD.count[1]:GetText():gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', '')"), "B 2", "every boss counts")
+        self.assertEqual(a.eval("WarpathDungeonHUD.bosses"), "1 of 13 + 1 more", "only main bosses count toward 13")
         # 5. Need & Greed tracked separately on run.rolls + Summary popover renders cleanly without Cruellest loss
         a.run("""C_LootHistory = {
             GetSortedInfoForDrop = function(enc, key)

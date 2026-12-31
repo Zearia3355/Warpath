@@ -308,6 +308,12 @@ local function LookupBossMap(tbl, bname)
     end
 end
 
+-- Farming, B counts the farm and its mouse-overs say this run's too.
+local function BossRows()
+    GameTooltip:AddDoubleLine("Bosses this farm", tostring(dgHUD.farmBosses), 0.82, 0.78, 0.70, 1, 0.82, 0)
+    GameTooltip:AddDoubleLine("Bosses this run", tostring(dgHUD.bosses or 0), 0.82, 0.78, 0.70, 1, 1, 1)
+end
+
 local function DungeonBossTip(self)
     local live = ns.Deeds and ns.Deeds.Live and ns.Deeds.Live()
     if not live then return end
@@ -317,7 +323,12 @@ local function DungeonBossTip(self)
         wingBosses, wingLabel = ns.DungeonLore.ActiveWing(live.id, live.name, live.bosses)
     end
     local head = (live.name or "Dungeon") .. (wingLabel and (" · " .. wingLabel) or " bosses")
-    GameTooltip:AddLine(head, 1, 0.82, 0)
+    if dgHUD.farmBosses then
+        GameTooltip:AddLine(head, 1, 0.82, 0)
+        BossRows()
+    else
+        GameTooltip:AddDoubleLine(head, tostring(dgHUD.bosses or 0), 1, 0.82, 0, 1, 1, 1)
+    end
 
     local killed = {}
     for _, b in ipairs(live.bosses or {}) do
@@ -395,6 +406,7 @@ local function DungeonBossTip(self)
     if #shown == 0 then
         GameTooltip:AddLine("No bosses downed yet.", unpack(GREY))
     end
+    if dgHUD.farmBosses then GameTooltip:AddLine("Wipes, deaths and mobs: this run", unpack(GREY)) end
 
     -- Live Dungeon Feats progress
     if ns.DungeonLore and ns.DungeonLore.FeatProgress then
@@ -773,8 +785,10 @@ local function CreateDungeonHUD()
         local live = ns.Deeds and ns.Deeds.Live and ns.Deeds.Live()
         if not live then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        for _, e in ipairs({ { "Bosses", dgHUD.bosses }, { "Wipes", live.wipes }, { "Deaths", live.deaths }, { "Mobs", live.kills } }) do
-            GameTooltip:AddDoubleLine(e[1], tostring(e[2] or 0), 0.82, 0.78, 0.70, 1, 1, 1)
+        local farm = dgHUD.farmBosses
+        if farm then BossRows() end
+        for _, e in ipairs({ not farm and { "Bosses", dgHUD.bosses } or false, { "Wipes", live.wipes }, { "Deaths", live.deaths }, { "Mobs", live.kills } }) do
+            if e then GameTooltip:AddDoubleLine(e[1] .. (farm and " this run" or ""), tostring(e[2] or 0), 0.82, 0.78, 0.70, 1, 1, 1) end
         end
         GameTooltip:Show()
     end)
@@ -1300,8 +1314,12 @@ end
 -- over the row at y. A letter keeps close to its number and is quieter than it.
 -- Bosses are gold, green once all are down; wipes and deaths red above none.
 local LETTER = "|cffd1c7b2"
-local function BossCount(n, total)
-    return LETTER .. "B|r " .. (total and total > 0 and n >= total and "|cff40ff40" or "|cffffd100") .. (total and ("%d/%d"):format(n, total) or n) .. "|r"
+-- B goes up by one a boss, any boss: this run's, and farming the whole farm's
+-- (Joe, 2026-12-30: "an overall boss counter incrementer", overall: "farm"),
+-- which is never all down. The others count this run.
+local function BossCount(live, all, farm)
+    local n = farm and ns.Farm.Bosses() or #(live.bosses or {})
+    return ("%sB|r %s%d|r"):format(LETTER, all and not farm and "|cff40ff40" or "|cffffd100", n), farm and n or nil
 end
 local function Counters(f, y, live, boss, mobs)
     local function Bad(l, n) return ("%s%s|r %s%d|r"):format(LETTER, l, n > 0 and "|cffff4030" or "|cffffffff", n) end
@@ -1548,8 +1566,12 @@ local function UpdateDungeon()
         nBoss = #(live.bosses or {})
         total = nil
     end
-    local bossStr = BossCount(nBoss, total)
-    f.bosses = total and ("%d of %d"):format(nBoss, total) or nBoss
+    local F = ns.Farm and ns.Farm.Live()
+    local bossStr, farmBosses = BossCount(live, total and nBoss >= total, F)
+    -- the mouse-overs': this run's, of those listed and any others
+    local more = #(live.bosses or {}) - nBoss
+    f.bosses = total and ("%d of %d"):format(nBoss, total) .. (more > 0 and (" + %d more"):format(more) or "") or nBoss
+    f.farmBosses = farmBosses
     if (f.curW or DG_W) < 230 then
         wingLabel = nil
     end
@@ -1625,7 +1647,6 @@ local function UpdateDungeon()
         f.title:SetPoint("TOPLEFT", 12, titleY)
         f.rule:ClearAllPoints()
         f.rule:SetPoint("TOPLEFT", 12, ruleY)
-        local F = ns.Farm and ns.Farm.Live()
         if F then
             local n = FarmDungeon(f, live, F, { run = row1Y, body = bodyY, step = bodyStep },
                 bossStr, actRolls)
@@ -1761,6 +1782,7 @@ local function UpdateRaid()
         nBoss = #(live.bosses or {})
         total = nil
     end
+    local bossCount = BossCount(live, total and nBoss >= total)
     local bossStr = total and ("%d/%d bosses"):format(nBoss, total) or (nBoss == 1 and "1 boss" or (nBoss .. " bosses"))
     local tonight = live.t and Clock(math.max(0, time() - live.t)) or "0:00"
     local ap = live.activePull
@@ -1784,12 +1806,12 @@ local function UpdateRaid()
             if w then w:Hide() end
         end
         CountersHide(f)
-        local cBoss = (total or nBoss > 0) and BossCount(nBoss, total) or nil
+        local cBoss = (total or nBoss > 0) and bossCount or nil
         if ap then
             SetCollapsedMetrics(f, ("#%d · %s"):format(ap.n or 1, Clock(math.max(0, time() - (ap.start or time())))),
                 cBoss, actRolls)
         else
-            SetCollapsedMetrics(f, tonight, BossCount(nBoss, total), actRolls)
+            SetCollapsedMetrics(f, tonight, bossCount, actRolls)
         end
     else
         HideCollapsedMetrics(f)
@@ -1851,7 +1873,7 @@ local function UpdateRaid()
         end
 
         if showStats then
-            CountersHover(f, y, Counters(f, y, live, BossCount(nBoss, total)), f.row2bBtn)
+            CountersHover(f, y, Counters(f, y, live, bossCount), f.row2bBtn)
             y = y - bodyStep
         else
             CountersHide(f)

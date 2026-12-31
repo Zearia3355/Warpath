@@ -470,6 +470,19 @@ function Farm.Live()
         n = n, free = first and first - time() or nil }
 end
 
+-- Every boss killed in the farm going on: its finished runs, as the journal's
+-- Farming tab has them, and the one still open. nil without a farm.
+function Farm.Bosses()
+    local f = Farm.Now()
+    if not f then return nil end
+    local r, R = Run(), Rec()
+    local n = r and r.farm == f.t and #(r.bosses or {}) or 0
+    for _, e in ipairs(Farm.Runs(f.id and R and R.dg[f.id] or nil)) do
+        if e.farm == f.t then n = n + e.n end
+    end
+    return n
+end
+
 -- The run you're in, or the farm's last one: { here, secs (door to door), coin,
 -- goods, gold, market, drops, new (the best time so far) }, or nil before its first.
 function Farm.LastRun()

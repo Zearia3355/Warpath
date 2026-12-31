@@ -383,3 +383,5 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-30 | The overlay's counters keep their letters, get a B for bosses, and must be more readable | Joe |
 | 2026-12-30 | How: evenly spread, parchment letters (grey ones fade at Joe's size, and letters in the number's own tint blur into it), bright numbers, colour by meaning. The raid overlay gets the same row, so its first row loses the boss count; hiding the wipes keeps the boss count, by the clock | Claude's call |
 | 2026-12-31 | A raid's Loot tab, Epics and Most epics won fill on master loot, rolled for or not; an item with no known winner stands in the lower list as "unknown" (it was only on its boss's line before) | Joe asked if the tab would fill; the rules are Claude's call |
+| 2026-12-30 | The overlay's B is a plain count that goes up by one a boss, and while farming it counts the whole farm ("an overall boss counter incrementer"; overall: "farm") | Joe |
+| 2026-12-30 | While farming B stays gold, since a farm is never all down; W, D and M stay this run's, and the mouse-overs say which is which | Claude's call |

@@ -821,7 +821,7 @@ class Overlays(Base):
         self.w.advance(700)
         self.coin(50000)
         self.w.run("ns.HudInstance.Refresh()")
-        self.assertEqual([r[0].rsplit(":", 1)[0] for r in self.rows(self.DG)], ["This run 11", "Farm 11", "Gold an hour", "Runs this hour 1 of 5", "B 0/10  W 0  D 0  M 0"])
+        self.assertEqual([r[0].rsplit(":", 1)[0] for r in self.rows(self.DG)], ["This run 11", "Farm 11", "Gold an hour", "Runs this hour 1 of 5", "B 0  W 0  D 0  M 0"])
         self.assertEqual(self.w.eval("WarpathDungeonHUD:GetHeight()"), h + self.w.eval("WarpathDungeonHUD.farmH"))
         self.toggle()
         self.assertEqual(self.w.eval("WarpathDungeonHUD:GetHeight()"), h)
@@ -924,7 +924,7 @@ class Overlays(Base):
         self.assertEqual(self.w.eval("ns.Deeds.Live().elapsed"), 89)
         self.boss(ZF[0])
         self.boss(ZF[1])
-        self.assertEqual(self.rows(self.DG)[-1], ("B 2/10  W 0  D 0  M 0", None))
+        self.assertEqual(self.rows(self.DG)[-1], ("B 2  W 0  D 0  M 0", None))
         self.assertEqual(len(self.rows(self.DG)), 5)
         self.w.advance(20)                                                   # the walk out counts
         self.leave()
@@ -1141,7 +1141,7 @@ class Overlays(Base):
         self.assertFalse(self.shown(self.DG, "farm0BtnR"))
         self.w.run("ns.cfg.dgShow = { stats = false } ns.HudInstance.Refresh()")
         self.assertEqual(self.gold(self.DG), ("0c", "0c"))
-        self.assertEqual(self.rows(self.DG)[-1], ("B 0/10", None))      # the count always stays
+        self.assertEqual(self.rows(self.DG)[-1], ("B 0", None))      # the count always stays
 
     def test_collapsed(self):
         self.toggle()
@@ -1167,7 +1167,7 @@ class Overlays(Base):
                         r.t = time() - 6120 ns.HudInstance.Refresh()""")
                     rows = self.rows(self.DG)
                     for a, b in rows[:-1]: self.assertLessEqual((len(a) + len(b)) * wide, w - 32, (w, a, b))
-                    self.assertEqual((rows[0][0], rows[-1][0]), ("This run 1h 42m", "B 0/10  W 0  D 0  M 248"))
+                    self.assertEqual((rows[0][0], rows[-1][0]), ("This run 1h 42m", "B 0  W 0  D 0  M 248"))
                     self.assertIn("%dg" % (run // 10000), rows[0][1])
                     self.assertIn("%dg" % (farm // 10000), rows[1][1])
                     if w == 340: self.assertEqual((rows[0][1][-1], rows[1][1][-1]), ("s", "s"))
@@ -1176,7 +1176,7 @@ class Overlays(Base):
     def count(self, bosses=0, wipes=0, deaths=0, mobs=0, w=185):
         self.w.run(f"""local h, r = WarpathDungeonHUD, ns.db.run h.curW = {w} h:SetWidth({w}) r.wipes, r.deaths, r.kills = {wipes}, {deaths}, {mobs}
             local L = ns.Deeds.Live().bossList for i = #r.bosses, 1, -1 do r.bosses[i] = nil end
-            for i = 1, {bosses} do r.bosses[i] = {{ name = L[i], t = time() }} end ns.HudInstance.Refresh()""")
+            for i = 1, {bosses} do r.bosses[i] = {{ name = L[i] or "Rare " .. i, t = time() }} end ns.HudInstance.Refresh()""")
         return self.w.eval("(function() local t = {} for i, c in ipairs(WarpathDungeonHUD.count) do t[i] = { (select(2, c:GetPoint(1))), c:GetStringWidth(), c:GetText() } end return t end)()")
 
     def test_counters_are_spread_evenly(self):
@@ -1189,10 +1189,10 @@ class Overlays(Base):
             for wide in (5.2, 5.2 * 1.12):
                 self.letters(wide)
                 for w in (176, 185, 216, 340):
-                    for n in ((4, 0, 0, 48), (10, 12, 25, 248)):
+                    for n in ((4, 0, 0, 48), (248, 12, 25, 248)):
                         with self.subTest(farming=farming, wide=wide, w=w, n=n):
                             c = self.count(*n, w=w)
-                            self.assertEqual(self.counters(), ["B %d/10" % n[0], "W %d" % n[1], "D %d" % n[2], "M %d" % n[3]])
+                            self.assertEqual(self.counters(), ["B %d" % n[0], "W %d" % n[1], "D %d" % n[2], "M %d" % n[3]])
                             at = [(c[i][1], c[i][1] + c[i][2]) for i in range(1, 5)]
                             gaps = [b[0] - a[1] for a, b in zip(at, at[1:])]
                             self.assertAlmostEqual(min(gaps), max(gaps), 4)
@@ -1214,6 +1214,97 @@ class Overlays(Base):
         self.assertEqual(inks(4, 0, 0, 48), [[L, "ffd100"], [L, "ffffff"], [L, "ffffff"], [L, "ffffff"]])
         self.assertEqual(inks(10, 1, 2, 48), [[L, "40ff40"], [L, "ff4030"], [L, "ff4030"], [L, "ffffff"]])
 
+    # --- B goes up by one a boss (Joe, 2026-12-30: "an overall boss counter incrementer"; overall: "farm")
+    def bosses(self, n):
+        """B says n, and so do the runs of this farm on the journal's Farming tab."""
+        self.overlay()
+        self.assertEqual(self.counters()[0], "B %d" % n)
+        self.assertEqual(self.w.eval("""(function() local n = 0 for _, e in ipairs(ns.ChronDungeons.Gather().dg[209].farm.runs) do
+            if e.farm == ns.db.farm.t then n = n + e.n end end return n end)()"""), n)
+
+    def test_bosses_of_a_run(self):
+        """Not farming: this run's, one the list doesn't have included, green once the listed are down."""
+        self.enter()
+        self.fight()
+        self.overlay()
+        self.count(9)
+        self.w.run("""local b = ns.db.run.bosses b[#b + 1] = { name = "Somebody Rare", t = time() } ns.HudInstance.Refresh()""")
+        self.assertEqual(self.counters()[0], "B 10")
+        self.assertIn("ffd100", self.w.eval("WarpathDungeonHUD.count[1]:GetText()"))
+        self.assertIn("Bosses = 9 of 10 + 1 more", self.tip(self.DG, "row2Btn"))
+        self.w.run("""local b = ns.db.run.bosses b[#b + 1] = { name = ns.Deeds.Live().bossList[10], t = time() } ns.HudInstance.Refresh()""")
+        self.assertEqual(self.counters()[0], "B 11")
+        self.assertIn("40ff40", self.w.eval("WarpathDungeonHUD.count[1]:GetText()"))
+        self.leave()
+        self.reset()
+        self.enter()
+        self.overlay()
+        self.assertEqual(self.counters()[0], "B 0")
+
+    def test_bosses_of_the_farm(self):
+        """Across resets, and only a new farm starts at 0. W, D and M are the run's."""
+        self.run_zf(ZF[:5])                 # before the farm: not its
+        self.toggle()
+        self.run_zf()
+        self.run_zf(ZF[:4])
+        self.enter()
+        self.bosses(14)
+        self.boss(ZF[0])
+        self.bosses(15)
+        self.count(10, 1, 2, 48)            # all down in this run, and still gold: a farm is never all down
+        self.bosses(24)
+        self.assertEqual(self.counters()[1:], ["W 1", "D 2", "M 48"])
+        self.assertIn("ffd100", self.w.eval("WarpathDungeonHUD.count[1]:GetText()"))
+        tip = self.tip(self.DG, "bossBtn").split("\n")
+        self.assertEqual(tip[:3], ["Zul'Farrak bosses", "Bosses this farm = 24", "Bosses this run = 10 of 10"])
+        self.assertIn("Wipes, deaths and mobs: this run", tip)
+        self.assertEqual(self.tip(self.DG, "row2Btn").split("\n"), ["Bosses this farm = 24", "Bosses this run = 10 of 10",
+            "Wipes this run = 1", "Deaths this run = 2", "Mobs this run = 48"])
+        self.leave()
+        self.reset()
+        self.toggle()
+        self.toggle()
+        self.enter()
+        self.bosses(0)
+
+    def test_bosses_of_the_farm_after_a_reload(self):
+        self.toggle()
+        self.run_zf(ZF[:6])
+        self.enter()
+        for b in ZF[:3]: self.boss(b)
+        self.bosses(9)
+        self.reload()
+        self.enter()
+        self.bosses(9)
+        self.boss(ZF[3])
+        self.bosses(10)
+        self.reload(away=300)               # logged out inside, and back
+        self.enter()
+        self.bosses(10)
+
+    def test_bosses_of_a_run_carried_on(self):
+        """Out to sell and back into the same copy; then into one reset unseen, told by its first boss standing again."""
+        self.toggle()
+        self.run_zf(ZF[:6])
+        self.run_zf(ZF[:3], reset=False)
+        self.enter()
+        self.bosses(9)
+        self.boss(ZF[3])
+        self.bosses(10)
+        self.leave()
+        self.w.advance(60)
+        self.enter()
+        runs = self.w.eval("#" + self.d() + ".hist")
+        self.boss(ZF[4])                    # the new copy's, though nothing says so yet
+        self.bosses(11)
+        self.boss(ZF[0])                    # dead before: here it splits
+        self.assertEqual(self.w.eval("#" + self.d() + ".hist"), runs + 1)
+        self.bosses(12)
+        self.leave()
+        self.reset()
+        self.enter()
+        self.bosses(12)
+
     def test_counters_say_their_words(self):
         self.enter()
         self.fight()
@@ -1221,14 +1312,14 @@ class Overlays(Base):
         self.count(4, 1, 2, 48)
         tip = self.tip(self.DG, "row2Btn")
         for line in ("Bosses = 4 of 10", "Wipes = 1", "Deaths = 2", "Mobs = 48"): self.assertIn(line, tip)
-        self.assertIn("Zul'Farrak", self.tip(self.DG, "bossBtn"))
+        self.assertIn("Zul'Farrak bosses = 4 of 10", self.tip(self.DG, "bossBtn"))
         # hidden: the bosses alone, by the clock
         self.w.run("ns.cfg.dgShow = { stats = false } ns.HudInstance.Refresh()")
-        self.assertEqual((self.counters(), self.plain(self.DG, "bossText"), self.shown(self.DG, "row2Btn")), ([], "B 4/10", False))
+        self.assertEqual((self.counters(), self.plain(self.DG, "bossText"), self.shown(self.DG, "row2Btn")), ([], "B 4", False))
         self.w.run("ns.cfg.dgShow = nil ns.HudInstance.Refresh()")
         self.assertEqual((len(self.counters()), self.text(self.DG, "bossText")), (4, None))
         self.w.run("ns.Boxes.Collapsed = function() return true end ns.HudInstance.Refresh()")
-        self.assertEqual((self.counters(), self.plain(self.DG, "compactBossText")), ([], "B 4/10"))
+        self.assertEqual((self.counters(), self.plain(self.DG, "compactBossText")), ([], "B 4"))
 
     def test_menu_items(self):
         self.assertEqual(self.w.eval("ns.Farm.MenuItem().text"), "Start farming")

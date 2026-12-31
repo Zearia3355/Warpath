@@ -67,9 +67,10 @@ Dungeons
   needs enemy nameplates on. Right-click the overlay, "Point out rares",
   to turn it off.
 - The dungeon and raid overlays count in one row that's easier to read:
-  B bosses, W wipes, D deaths and, in a dungeon, M mobs. Bosses are gold,
-  and green once all are down; wipes and deaths turn red. Hover the row
-  for the words, or the bosses for who is down.
+  B bosses, W wipes, D deaths and, in a dungeon, M mobs. B goes up by one
+  with every boss, rares too. Bosses are gold, and green once all are
+  down; wipes and deaths turn red. Hover the row for the words, or the
+  bosses for who is down. Farming, B counts the whole farm.
 - Farming. Right-click the dungeon overlay or the war table and pick
   "Start farming" (or type /warpath farm). Until you stop, both show the
   time, the gold an hour with resets and selling included, and how many
