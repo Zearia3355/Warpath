@@ -1068,6 +1068,24 @@ end
 local function At(t) return (date("%I:%M %p", t):gsub("^0", "")) end
 local function Rate(e) return ns.Farm.Hourly(e.gold, e.stop - e.t) end
 
+-- Its page's figures have the contents page's inks (Joe, 2026-12-30: "the
+-- text color coding ... we use on the dungeons overall page"; Panel): money in
+-- coins, time blue, bosses green, counts and dates plain ink.
+local TIME = U.TIME
+-- money; whole: without its silver, as Farm.Gold has it (gold an hour, and a
+-- farm's hundreds of gold: the hover has every coin)
+local function Cash(pen, c, x, y, px, al, whole)
+    c = math.floor(c or 0)
+    if whole then c = c >= 10000 and math.floor(c / 10000 + 0.5) * 10000 or c >= 100 and math.floor(c / 100) * 100 or c end
+    if c > 0 then pen:Money(c, x, y, px, al) else pen:Text(px < 15 and "gari" or "garb", px, FADED, "none", x, y, al) end
+end
+-- minutes and seconds under an hour, as the chart has them
+local function Short(s) return s < 3600 and U.Clock(s) or U.Dur(s) end
+local function Outside(o, f)
+    local _, sum = ns.Farm.Gaps(o.farm.runs, o.farm.farms)
+    return sum[f.t]
+end
+
 -- One farm, or the one going on.
 local function FarmTip(e, o)
     local T = Book.Tip
@@ -1082,7 +1100,9 @@ local function FarmTip(e, o)
     if e.runs > 0 then T.Fig("Runs", e.runs) end
     local n, secs = 0, 0
     for _, x in ipairs(o.farm.runs) do if x.farm == e.t and x.secs then n, secs = n + 1, secs + x.secs end end
-    if n > 0 then T.Fig("Average run", U.Dur(secs / n)) end
+    if n > 0 then T.Fig("Average run", U.Clock(secs / n)) end
+    local out = Outside(o, e)
+    if out then T.Fig("Outside, between runs", Short(out)) end
     if e.rich then T.Fig("Most gold in a run", U.Gold(e.rich)) end
     return true
 end
@@ -1092,8 +1112,8 @@ local function RecordsTip(o, r, B)
     T.Title("Farming records")
     T.Note("Kept apart from this dungeon's own times.")
     T.Rule()
-    if r.hour then T.Fig("Best gold an hour", U.Gold(r.hour) .. ", " .. U.Day(r.hourT), T.HEAD)
-    else T.Note("A farm of ten minutes or more is measured for the best gold an hour.", true) end
+    if r.hour then T.Fig("Best gold an hour", U.Gold(r.hour) .. ", " .. U.Day(r.hourT), T.HEAD) end
+    T.Note("A farm counts for the best an hour from 30 minutes and one finished run, also while it's still going.", true)
     if r.rich then T.Fig("Most gold in a run", U.Gold(r.rich) .. ", " .. U.Day(r.richT)) end
     if B then
         T.Fig("Best time", U.Clock(B.best.secs) .. ", " .. U.Day(B.best.t))
@@ -1121,12 +1141,15 @@ function DG.FarmView(pen, o)
     pen:Title("Gold Farming", now.on and "on since " .. At(now.t) or "last on " .. U.Day(now.t), RCX)
     pen:Sub(now.on and "This farm" or "The last farm", 608, 186, 978)
     pen:Row(600, 196, 986, 270, function() return FarmTip(now, o) end)
-    pen:Text("garb", 44, INK, ns.Farm.Gold(Rate(now)), 686, 234, "m")
-    pen:Cap("Gold an hour", 686, 262, "m")
-    for i, e in ipairs({ { "Runs", now.runs }, { "Time", U.Dur(now.stop - now.t) }, { "Gold", U.Gold(now.gold) } }) do
-        local x = ({ 786, 856, 934 })[i]
+    -- (no coin at this size: beside the figure it reads as another 0)
+    local hour = Rate(now)
+    pen:Text("garb", 44, hour >= 10000 and Book.GOLD or hour >= 100 and Book.SILVER or FADED, ns.Farm.Gold(hour), 676, 234, "m")
+    pen:Cap("Gold an hour", 676, 262, "m")
+    local out = Outside(o, now)
+    for i, e in ipairs({ { "Runs", now.runs, INK }, { "Time", U.Dur(now.stop - now.t), TIME }, { "Outside", out and Short(out), TIME }, { "Gold", now.gold } }) do
+        local x = ({ 760, 814, 877, 944 })[i]
         pen:Cap(e[1], x, 217, "m")
-        pen:Text("garb", 17, INK, e[2], x, 237, "m")
+        if i == 4 then Cash(pen, e[2], x, 237, 17, "m", now.gold >= 1000000) else pen:Text("garb", 17, e[2] and e[3] or FADED, e[2] or "\226\128\147", x, 237, "m") end
     end
     pen:Text("gari", 14, FADED, "resets and selling included", 866, 262, "m")
 
@@ -1145,10 +1168,10 @@ function DG.FarmView(pen, o)
         p:Row(R.x0, 0, x1, H, function() return DG.RunTip(e, "Click to open the run") end, function() DG.Topic("runs") DG.Night(e.t) end)
         p:Text("friz", 13, INK, tostring(#runs + 1 - i), 608, 16)
         U.Num(p, At(e.t), 712, 16)
-        U.Num(p, e.n, 782, 16)
+        U.Num(p, e.n, 782, 16, e.n > 0 and BG.GOOD or nil)
         p:Gauge(800, 846, 7, 9, e.len / mx)
-        U.Num(p, U.Dur(e.len), 888, 16)
-        U.Num(p, U.Gold(e.gold), 968, 16)
+        U.Num(p, U.Dur(e.len), 888, 16, TIME)
+        Cash(p, e.gold, 968, 16, 14, "r")
     end, 323, 323 + rows * H)
 
     -- the farms before it
@@ -1164,10 +1187,10 @@ function DG.FarmView(pen, o)
             p:Row(R.x0, 0, x1, H, function() return FarmTip(f, o) end)
             p:Text("friz", 13, INK, U.Day(f.t), 608, 16)
             U.Num(p, f.runs, 700, 16)
-            U.Num(p, U.Dur(f.stop - f.t), 776, 16)
-            U.Num(p, U.Gold(f.gold), 856, 16)
-            p:Gauge(876, 932, 7, 9, Rate(f) / best)
-            U.Num(p, ns.Farm.Gold(Rate(f)), 968, 16)
+            U.Num(p, U.Dur(f.stop - f.t), 776, 16, TIME)
+            Cash(p, f.gold, 856, 16, 14, "r")
+            p:Gauge(872, 926, 7, 9, Rate(f) / best)
+            Cash(p, Rate(f), 968, 16, 14, "r", true)
         end, y + 31, 557)
     end
 
@@ -1175,11 +1198,12 @@ function DG.FarmView(pen, o)
     local B = ns.Farm.Best(o.farm.runs)
     pen:Sub("Farming records", 608, 584, 978)
     pen:Row(600, 590, 986, 623, function() return RecordsTip(o, r, B) end)
-    for i, e in ipairs({ { "Best an hour", r.hour and ns.Farm.Gold(r.hour) }, { "Best gold", r.rich and U.Gold(r.rich) },
+    for i, e in ipairs({ { "Best an hour", r.hour }, { "Best gold", r.rich },
         { "Best time", B and U.Clock(B.best.secs) }, { "Average time", B and B.n > 1 and U.Clock(B.avg) } }) do
         local x = ({ 654, 747, 840, 933 })[i]
         pen:Cap(e[1], x, 601, "m")
-        pen:Text("garb", 16, e[2] and INK or FADED, e[2] or "\226\128\147", x, 618, "m")
+        if i < 3 and e[2] then Cash(pen, e[2], x, 618, 16, "m", i == 1)
+        else pen:Text("garb", 16, e[2] and TIME or FADED, e[2] or "\226\128\147", x, 618, "m") end
     end
 end
 

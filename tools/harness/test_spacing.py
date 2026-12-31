@@ -663,7 +663,7 @@ DG_SAMPLE = r"""local me = ns.myFull or ns.myName
 
 # Farming (Farm.lua) on a dungeon with runs in its log: the open farm alone, or farms of every size.
 FARMING = r"""local d, now = ns.Deeds.Rec().dg[%d], time()
-    local was = {}
+    local was, hist = {}, d.hist
     H_farm = {
         begin = function() d.farm = { farms = { { t = now - 5000, stop = now - 4900, gold = 0, runs = 0, secs = 0, n = 0, clk = 0 } }, bfast = {} } end,
         full = function()
@@ -672,8 +672,12 @@ FARMING = r"""local d, now = ns.Deeds.Rec().dg[%d], time()
                 n = 28, clk = 28 * 3540, rich = 1889900, richT = now - 86400, up = 0 } end
             d.farm = { farms = F, bfast = { ["Darkmaster Gandling"] = 754 } }
             for i, e in ipairs(d.log) do was[i] = { e.farm } e.farm = F[9].t end
+            -- the runs as the history keeps them, door to door; a farm
+            -- each (these runs are days apart); the first was left halfway (its bar is pale, with a key)
+            hist, d.hist = d.hist, {}
+            for i, e in ipairs(d.log) do d.hist[i] = ("%%d,%%d,3f%%d,%%d,0,1889900,248"):format(e.t, i == 1 and 700 or 5900 + i, i < 9 and F[i].t or e.t, i == 1 and 0 or 6) end
         end,
-        undo = function() d.farm = nil for i, e in ipairs(d.log) do e.farm = (was[i] or {})[1] end end }"""
+        undo = function() d.farm, d.hist = nil, hist for i, e in ipairs(d.log) do e.farm = (was[i] or {})[1] end end }"""
 
 
 # What was taken off the bosses of a dungeon's last run (Deeds.lua, looted), with its rolls put away.

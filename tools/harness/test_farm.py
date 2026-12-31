@@ -449,8 +449,8 @@ class Records(Base):
 
     def test_farm_records(self):
         self.toggle()
-        self.run_zf(gold=30000, dur=60)
-        self.run_zf(gold=50000, dur=80)
+        self.run_zf(gold=30000, dur=90)
+        self.run_zf(gold=50000, dur=110)         # half an hour or more, to be measured
         self.toggle()
         r = self.w.eval(f"ns.Farm.Records({self.d()}.farm.farms)")
         [e] = self.farms()
@@ -1183,6 +1183,166 @@ class Overlays(Base):
         self.w.run("ns.ChronDungeons.state.who = 'guild' ns.Chron.Render()")
         self.assertIsNone(self.w.eval("(ns.ChronDungeons.Gather().dg[209] or {}).farm"))
         self.w.run("ns.ChronDungeons.state.who = 'all' ns.Chron.Render() ns.ChronDungeons.Topic('runs') ns.Chron.Render()")
+
+
+class RunTimes(Base):
+    """Joe, 2026-12-30: "do we track each reset time? would be cool to see stats on that stuff"; then
+    "Let's build it. Use the txt color coding on the right page that we use on the dungeons overall page"."""
+    INK, TIME, GOOD, FADED, GOLD = "46,28,10", "52,66,104", "34,80,26", "77,56,31", "122,74,4"
+
+    def boot(self):
+        import book_render as B
+        self.B = B
+        self.w, self.typ = B.boot(None, None, "Tester", None, "standin", faction="Horde")
+        self.w.lua.execute(STUBS, self.w.H)
+        self.H = self.w.H
+        self.H.now = int(self.H.now) + 0.5
+
+    def page(self, topic="farm", metric=None):
+        self.w.run(f"ns.Chronicle.Open(false, 'dungeons') ns.ChronDungeons.Open(209) ns.ChronDungeons.Topic('{topic}') ns.Chron.Render()")
+
+    def words(self, left):
+        """What stands on a page: (text, colour), top to bottom."""
+        out = []
+        for r in self.B.measure_book(self.w, self.typ).records:
+            if r["kind"] == "text" and r.get("text") and (r["box"][0] < 545) == left:
+                c = self.w.eval("function(f) local r, g, b = f:GetTextColor() return ('%d,%d,%d'):format(r * 255 + .5, g * 255 + .5, b * 255 + .5) end")(r["obj"])
+                out.append((round(r["box"][1]), round(r["box"][0]), r["text"].strip(), c))
+        return [(t, c) for _, _, t, c in sorted(out)]
+    def text(self, left): return [t for t, _ in self.words(left)]
+    def heads(self, left): return "".join(self.text(left)).replace(" ", "").upper()       # small capitals come in pieces
+
+    def row(self): return self.w.eval("ns.ChronDungeons.Gather().dg[209].farm.farms[1]")
+    def best_hour(self): return self.w.eval("ns.Farm.Records(ns.ChronDungeons.Gather().dg[209].farm.farms).hour")
+    def outside(self): return self.w.eval("(function() local o = ns.ChronDungeons.Gather().dg[209] local _, sum = ns.Farm.Gaps(o.farm.runs, o.farm.farms) return sum[o.farm.farms[1].t] end)()")
+
+    def test_best_an_hour_takes_the_farm_going_on(self):
+        self.toggle()
+        self.enter(); self.fight(); self.coin(500000)
+        for _ in range(4): self.w.advance(600); self.fight()        # long enough, but its first run isn't over
+        self.assertIsNone(self.best_hour())
+        self.leave(); self.reset()
+        f = self.farm()
+        self.assertAlmostEqual(self.best_hour(), f.hour, 3)
+        self.assertIsNone(self.w.eval(f"ns.Farm.Records({self.d()}.farm.farms).hour"))      # saved only when it ends
+
+    def test_a_few_lucky_minutes_are_no_best(self):
+        for on in (True, False):
+            with self.subTest(on=on):
+                self.toggle()
+                self.run_zf(ZF[:6], gold=900000, dur=60)
+                if not on: self.toggle()
+                self.assertIsNone(self.best_hour())
+                if on: self.toggle()
+        self.toggle()
+        for _ in range(5): self.run_zf(ZF[:6], gold=10000, dur=60)      # 36 minutes
+        self.toggle()
+        self.assertLess(self.best_hour(), 100000)
+
+    def test_a_farm_with_no_run_done_is_no_best(self):
+        self.run_zf()
+        self.toggle()
+        self.enter(); self.leave()
+        self.coin(900000)
+        for _ in range(3): self.w.advance(900); self.fight()
+        self.toggle()
+        self.assertIsNone(self.best_hour())
+
+    def test_outside_is_between_runs_only(self):
+        self.toggle()
+        self.w.advance(900)                                 # on the way there
+        self.run_zf(ZF[:6])
+        self.assertIsNone(self.outside())
+        self.w.advance(140)
+        self.enter()
+        self.assertEqual(self.outside(), 200)               # in at the door of the second
+        self.w.advance(5); self.fight(); self.boss(ZF[0])
+        self.assertEqual(self.outside(), 200)
+        self.leave(); self.reset()
+        self.w.advance(700)                                 # after the last
+        self.assertEqual(self.outside(), 200)
+        self.toggle()
+        self.assertEqual(self.outside(), 200)
+        self.assertGreater(self.row().stop - self.row().t, 1800)        # the farm's own time has it all
+        self.toggle(); self.run_zf(ZF[:6])                  # another farm: the time between farms is nobody's
+        self.assertIsNone(self.outside())
+
+    def test_the_chart_is_of_the_farms_runs(self):
+        for dur in (100, 90, 110): self.run_zf(dur=dur)
+        self.page("runs")
+        was = self.words(True)
+        self.assertIn("TIMEBYRUN", self.heads(True))
+        self.toggle()
+        for n, dur in ((6, 60), (6, 50), (2, 10), (6, 400), (6, 55), (6, 58), (6, 61)): self.run_zf(ZF[:n], dur=dur)
+        self.page("runs")
+        self.assertIn("TIMEBYRUN", self.heads(True))
+        self.page()
+        t = self.words(True)
+        words = [x for x, _ in t]
+        self.assertIn("ARMRUNTIMES", self.heads(True))
+        self.assertIn("pale: cut short", words)
+        self.assertNotIn("TIMEBYRUN", self.heads(True))
+        self.assertIn("5:13", words)                        # the best, over its bar
+        self.assertEqual([c for x, c in t if x == "11:37"], [self.TIME])      # (373 + 313 + 2413 + 343 + 361 + 379) / 6
+        self.assertEqual([c for x, c in t if x == "1:00"][:1], [self.TIME])
+        # its choices are its own: the other tabs' chart stays as it was left
+        self.w.run("ns.ChronDungeons.state.metric = 'mobs' local V = ns.ChronDungeons.state.farm V.metric, V.span = 'outside', 5 ns.Chron.Render()")
+        self.assertIn("TIMEOUTSIDE", self.heads(True))
+        self.page("runs")
+        self.assertEqual(self.w.eval("ns.ChronDungeons.state.span"), None)
+        self.w.run("ns.ChronDungeons.state.metric = nil ns.Chron.Render()")
+        chart = lambda ws: [x for x in ws if x[0] in ("17m", "15m", "18m", "1:40", "trend +2m")]
+        self.assertEqual(chart(self.words(True)), chart(was))
+
+    def test_none_and_one(self):
+        self.toggle()
+        self.enter()
+        self.page()
+        self.toggle()                                       # stopped at once: nothing
+        self.w.advance(120)
+        self.toggle(); self.w.advance(120); self.coin(500); self.toggle()
+        self.page()
+        self.assertFalse([x for x in self.text(True) if "aren't charted" in x])
+        self.toggle(); self.leave(); self.reset()
+        self.run_zf(ZF[:6], gold=0)
+        self.page()
+        self.assertIn("FARMRUNTIMES", self.heads(True))
+        self.assertIn("The chart starts with your second farm run.", self.text(True))
+        self.assertIn("none", self.text(False))
+        for _ in range(2):
+            self.run_zf(ZF[:6], gold=0)                     # nothing looted at all
+            for m in ("time", "gold", "outside", "mobs"):
+                self.w.run(f"ns.ChronDungeons.state.farm = {{ metric = '{m}' }} ns.Chron.Render()")
+                self.assertIn("TIMEARUN", self.heads(True))
+
+    def test_a_long_history(self):
+        self.toggle()
+        self.run_zf(ZF[:6])
+        f = int(self.row().t)
+        self.w.run(f"local h = {self.d()}.hist for i = 1, 400 do table.insert(h, 1, ('%d,%d,3f{f},%d,0,%d,20'):format(1700000000 - i * 1000, 500 + i % 90, i % 7 == 0 and 2 or 6, 100000 + i)) end")
+        for m in ("time", "gold", "outside", "mobs"):
+            self.w.run(f"ns.ChronDungeons.state.farm = {{ metric = '{m}' }}")
+            self.page()
+            self.assertNotIn("pale: cut short", self.text(True))        # a line has no pale bars
+
+    def test_colours_as_on_the_contents_page(self):
+        self.toggle()
+        for _ in range(4): self.run_zf(ZF[:6], gold=200000, dur=90)
+        self.w.advance(700)
+        self.toggle()
+        self.toggle()
+        for _ in range(3): self.run_zf(ZF[:6], gold=130000, dur=90)
+        self.page()
+        t = self.words(False)
+        by = {}
+        for x, c in t: by.setdefault(x, set()).add(c)
+        self.assertEqual(by["9:13"], {self.TIME})           # best and average time
+        self.assertEqual(by["9m"], {self.TIME})
+        self.assertEqual(by["2:00"], {self.TIME})           # outside, twice a minute
+        self.assertEqual(by["6"], {self.GOOD})              # bosses
+        self.assertEqual(by["13"], {self.GOLD})
+        self.assertTrue(any(x.endswith("g") and c == {self.GOLD} for x, c in by.items()))       # gold an hour, large
+        self.assertEqual(by["4"], {self.INK})               # a count of runs
 
 
 if __name__ == "__main__":

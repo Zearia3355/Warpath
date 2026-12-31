@@ -378,3 +378,5 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-30 | A farm run's saved time is door to door, time outside in between included, so the overlay, the war table and the Farming tab agree; older farm runs keep theirs, so the average mixes both for a while | Claude's call |
 | 2026-12-30 | Farming has a best time for a single run | Joe |
 | 2026-12-30 | A farm run counts for it with at least the usual number of bosses (or 3/4 of the usual mobs); average and slowest are of the same runs; a new best is two green words beside the last run, no banner or sound | Claude's call |
+| 2026-12-30 | With the Farming tab open, the left page's chart shows the farm's runs; the Farming tab has the text colours of the overall Dungeons page | Joe |
+| 2026-12-30 | Best gold an hour: farms of 30 minutes or more with a finished run (was 10 minutes), the one going on included; "Outside" is only the time between runs. In the Farming tab's tables too, times are blue and money is in coins, where the Dungeons page's tables are plain ink; its large gold an hour is "71g" in gold ink, since a coin beside it reads as another 0 | Claude's call |

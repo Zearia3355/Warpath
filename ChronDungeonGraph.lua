@@ -7,6 +7,8 @@
 -- and the whole history as a strip with the part shown framed on it: drag the
 -- frame along, or a handle of it to show more or fewer; with everything shown,
 -- drag across the runs you want. The wheel over the chart does that too.
+-- With the Farming tab open it is of the farms' runs instead, with figures of
+-- its own (FARM), as bars (Joe, 2026-12-30).
 -- It starts as a line through every run, with its trend (Joe, 2026-12-22).
 -- A column is a run: hover it for the run, click to open it.
 local ADDON, ns = ...
@@ -35,9 +37,46 @@ local METRICS = {
         low = true, tip = "Each run's time, shared among its bosses" },
 }
 
+-- With the Farming page open: a farm's runs door to door, those cut short left
+-- out of the time (Farm.Best), and what passed outside since the run before.
+-- Its figures have the inks of the page beside it (ChronDungeonPage.lua).
+local FARM = {
+    { key = "time", head = "Farm run times", cap = "Time a run", col = METRICS[1].col, ink = U.TIME, of = function(e) return e.counts and e.secs or nil end, say = U.Clock, low = true,
+        tip = "From coming in to leaving, without the runs cut short" },
+    { key = "gold", head = "Gold by farm run", cap = "Gold a run", col = METRICS[2].col, of = METRICS[2].of, say = U.Gold, high = true, money = true, tip = METRICS[2].tip },
+    { key = "outside", head = "Time outside", cap = "Outside", col = METRICS[4].col, ink = U.TIME, of = function(e) return e.gap end, say = U.Clock, low = true,
+        tip = "From leaving one run to entering the next: resets, selling, repairs" },
+    { key = "mobs", head = "Mobs by farm run", cap = "Mobs a run", col = METRICS[3].col, ink = BG.GOOD, of = METRICS[3].of, say = METRICS[3].say, high = true, tip = METRICS[3].tip },
+}
+local function Farming(o) return DG.TopicNow() == "farm" and o.farm and #o.farm.farms > 0 end
+local function FarmRuns(o)
+    local by, list, B = {}, {}, ns.Farm.Best(o.farm.runs)
+    local gaps = ns.Farm.Gaps(o.farm.runs, o.farm.farms)
+    for _, r in ipairs(o.farm.runs) do by[r.t] = r end
+    for _, e in ipairs(U.Runs(o)) do
+        local r = e.farm and by[e.t]
+        -- (not the run you're in: it isn't over)
+        if e.farm and not (e.run and e.run.open and not (r and r.secs)) then
+            e.secs, e.gap, e.mark = r and r.secs, gaps[e.t], ""
+            e.counts = e.secs and B and r[B.mobs and "kills" or "n"] >= B.need or false
+            list[#list + 1] = e
+        end
+    end
+    return list
+end
+
+-- What was picked: the figure, how many runs and how far back. The farms' chart
+-- keeps its own, so neither moves the other.
+local picked = DG.state
+local function Pick(farm)
+    if farm then DG.state.farm = DG.state.farm or {} end
+    picked = farm and DG.state.farm or DG.state
+    return picked
+end
+
 -- What is shown: `n` runs, `skip` newer ones left out at the right.
 local function Window(o, total)
-    local s = DG.state
+    local s = picked
     if s.graphOf ~= o.id then s.graphOf, s.skip = o.id, 0 end
     local n = tonumber(s.span) or total
     n = math.max(math.min(GR.fewest, total), math.min(total, n))
@@ -45,7 +84,7 @@ local function Window(o, total)
     return n, s.skip
 end
 local function Show(n, skip, total)
-    local s = DG.state
+    local s = picked
     n = math.max(math.min(GR.fewest, total), math.min(total, math.floor(n + 0.5)))
     skip = math.max(0, math.min(total - n, math.floor(skip + 0.5)))
     local span = n >= total and "all" or n
@@ -129,7 +168,7 @@ local function Strip(pen)
             local x, step = X(), (GR.s1 - GR.s0) / self.total
             local part = Part(self, x)
             if part == "out" then part = "all" Show(self.n, (GR.s1 - x) / step - self.n / 2, self.total) end
-            self.drag = { x = x, n = self.n, skip = DG.state.skip, part = part }
+            self.drag = { x = x, n = self.n, skip = picked.skip, part = part }
             self:SetScript("OnUpdate", Move)
         end)
         f:SetScript("OnEnter", function(self)
@@ -196,15 +235,19 @@ local function Spans(pen, n, skip, total, x1)
 end
 
 function DG.Graph(pen, o)
-    local list = {}                 -- newest first; farming's runs have their own page
-    for _, e in ipairs(U.Runs(o)) do if not e.farm then list[#list + 1] = e end end
+    local farm = Farming(o)
+    local METRICS, state = farm and FARM or METRICS, Pick(farm)
+    local list = {}                 -- newest first; farming's runs are charted with their own page open
+    if farm then list = FarmRuns(o)
+    else for _, e in ipairs(U.Runs(o)) do if not e.farm then list[#list + 1] = e end end end
     for _, e in ipairs(list) do
-        e.len, e.mark = U.Time(o, e.run or e.line)
+        if not farm then e.len, e.mark = U.Time(o, e.run or e.line) end
         e.kills = e.run and e.run.kills or e.line and e.line.kills
     end
     local total = #list
     if total < 2 then
-        pen:Sub("Run by run", GR.x0, GR.head, GR.x1)
+        pen:Sub(farm and FARM[1].head or "Run by run", GR.x0, GR.head, GR.x1)
+        if farm then U.Nothing(pen, 299, 520, total == 0 and "Every farm run is charted here." or "The chart starts with your second farm run.") return end
         U.Nothing(pen, 299, 520, total == 0 and #o.log > 0 and "Farming's runs aren't charted here." or total == 0 and o.entered and U.Untold(o, "runs of it") or total == 0 and "Every run is charted here." or "The chart starts with your second run.")
         return
     end
@@ -216,12 +259,12 @@ function DG.Graph(pen, o)
     for _, x in ipairs(METRICS) do
         local has = 0
         for _, e in ipairs(list) do if x.of(e) then has = has + 1 end end
-        if x.key == DG.state.metric and has > 1 then m = x end
+        if x.key == state.metric and has > 1 then m = x end
     end
-    local line = DG.state.graph ~= "bars" or n > GR.line
+    local line = not farm and DG.state.graph ~= "bars" or n > GR.line
     -- the heading, how far back, and the bars or line switch (the battlegrounds' chip)
     local left = GR.x1
-    if n <= GR.line then
+    if n <= GR.line and not farm then
         local cx = GR.x1 - 9
         pen:Card(cx - 9, GR.head - 14, cx + 9, GR.head + 2, function() LG.Tip(line and "Show as bars" or "Show as a line") return true end, function()
             DG.state.graph = line and "bars" or nil
@@ -238,7 +281,7 @@ function DG.Graph(pen, o)
         local a = m.of(e)
         if a then xs, ys, xx, xy, c = xs + i, ys + a, xx + i * i, xy + i * a, c + 1 end
     end
-    local slope = c > 2 and (c * xy - xs * ys) / (c * xx - xs * xs) or nil
+    local slope = not farm and c > 2 and (c * xy - xs * ys) / (c * xx - xs * xs) or nil
     local at = slope and (ys - slope * xs) / c
     if slope then
         local on = DG.state.trend ~= false
@@ -256,6 +299,13 @@ function DG.Graph(pen, o)
         end, function() if on then DG.state.trend = false else DG.state.trend = nil end Book.Sound("view") ns.Chron.Render() end)
         left = x - w - 10
     end
+    if farm and m.key == "time" and not line then
+        for _, e in ipairs(shown) do if e.secs and not e.counts then
+            left = left - 6
+            left = left - pen:Text("gari", 14, FADED, "pale: cut short", left, GR.head, "r") - 10
+            break
+        end end
+    end
     pen:Sub(m.head, GR.x0, GR.head, left)
     -- the four figures, over the runs shown
     for i, x in ipairs(METRICS) do
@@ -270,7 +320,7 @@ function DG.Graph(pen, o)
         pen:Cap(x.cap, cx, GR.cap, "m")
         if not val then pen:Text("friz", 15, FADED, "\226\128\148", cx, GR.fig, "m")
         elseif x.money then pen:Money(val, cx, GR.fig, 15, "m")
-        else pen:Text("friz", 15, INK, x.say(val), cx, GR.fig, "m") end
+        else pen:Text("friz", 15, x.ink or INK, x.say(val), cx, GR.fig, "m") end
         if x == m then pen:Fill(RUBRIC, 1, cx - 34, GR.fig + 5, cx + 34, GR.fig + 7) end
         if all then
             pen:Row(cx - 47, GR.cap - 11, cx + 47, GR.fig + 8, function()
@@ -282,7 +332,7 @@ function DG.Graph(pen, o)
                 if x ~= m and ka > 1 then T.Hint("Click to chart it") end
                 return true
             end, x ~= m and ka > 1 and function()
-                DG.state.metric = x.key
+                state.metric = x.key
                 Book.Sound("view") ns.Chron.Render()
             end or nil)
         end
@@ -296,13 +346,20 @@ function DG.Graph(pen, o)
             if (not m.fits or m.fits(o, e)) and (not best or (m.low and a < best.a or m.high and a > best.a)) then best = { e = e, a = a } end
         end
     end
+    -- a farm run far longer than the others is drawn broken, or they'd all look the same
+    local cap = mx
+    if farm and not line then
+        local two = 0
+        for _, e in ipairs(shown) do local a = m.of(e) if a and a < mx then two = math.max(two, a) end end
+        if two > 0 and mx > two * 1.8 then cap = math.max(two * 1.35, sum / k * 1.2) end
+    end
     local h, step = GR.base - GR.top, math.min(GR.wide, (GR.p1 - GR.x0) / n)
     local x0 = (GR.x0 + GR.p1) / 2 - step * n / 2
     local function X(i) return x0 + (i - 0.5) * step end
     -- bars stand on zero; the line runs from the lowest run to the highest, as a
     -- stock's does, so a change of a few minutes shows
     local function Y(a)
-        if not line then return GR.base - h * a / math.max(mx, 0.01) end
+        if not line then return GR.base - h * math.min(a, cap) / math.max(cap, 0.01) end
         return mx > mn and GR.base - 5 - (h - 8) * (a - mn) / (mx - mn) or GR.base - h / 2
     end
     if k > 0 then
@@ -333,7 +390,19 @@ function DG.Graph(pen, o)
                 pts[#pts + 1] = { x, y }
                 -- a dot a run while they stand apart; the best always has one
                 if best and best.e == e then pen:Dot(x, y, 3, RUBRIC) elseif step >= 9 then pen:Dot(x, y, 2.2, INK) end
-            else pen:Engr(x - cw / 2, math.min(y, GR.base - 3), x + cw / 2, GR.base + 1, (m.key == "time" or m.key == "pace") and e.mark ~= "" and FADED or m.col, best and best.e == e) end
+            else
+                local col, cross = (m.key == "time" or m.key == "pace") and e.mark ~= "" and FADED or m.col, best and best.e == e
+                local top = math.min(y, GR.base - 3)
+                if a > cap then
+                    pen:Engr(x - cw / 2, top, x + cw / 2, top + 11, col, cross)
+                    top = top + 15
+                end
+                pen:Engr(x - cw / 2, top, x + cw / 2, GR.base + 1, col, cross)
+                -- (at the very top it stands at the right, in the same red)
+                if farm and cross and step >= 26 and y - 4 > GR.top + 11 then pen:Text("friz", 12, RUBRIC, m.say(a), x, y - 4, "m") end
+            end
+        elseif farm and m.key == "time" and e.secs and not line then
+            pen:Fill(FADED, 0.35, x - cw / 2, math.min(Y(e.secs), GR.base - 3), x + cw / 2, GR.base, "ARTWORK", 3)
         elseif step >= 5 then pen:Fill(FADED, 0.5, x - 2, GR.base - 4, x + 2, GR.base - 3) end
         if step >= 4 or i % 5 == 0 then
             local day = i == 1 or date("%Y%m%d", e.t) ~= date("%Y%m%d", shown[i - 1].t)
@@ -341,7 +410,8 @@ function DG.Graph(pen, o)
         end
         if step >= 4 then
             pen:Row(x - step / 2, GR.top - 1, x + step / 2, GR.base + 1, function()
-                return DG.RunTip(e, "Click to open the run", a and { m.cap .. (best and best.e == e and (m.key == "time" and ", the fastest shown" or ", the best shown") or ""), m.say(a) } or nil)
+                return DG.RunTip(e, "Click to open the run", a and { m.cap .. (best and best.e == e and (m.key == "time" and ", the fastest shown" or ", the best shown") or ""), m.say(a) }
+                    or farm and m.key == "time" and e.secs and { "Cut short", U.Clock(e.secs) } or nil)
             end, function() DG.Topic("runs") DG.Night(e.t) end)
         end
     end

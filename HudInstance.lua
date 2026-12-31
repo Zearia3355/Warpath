@@ -1246,10 +1246,8 @@ local function FarmTip(self)
     Two("An hour", Coins(F.hour, true), true)
     GameTooltip:AddLine("Coin, and items at vendor price. The time between runs counts.", 0.63, 0.63, 0.63, true)
     if F.id then
-        local R = ns.Deeds.Rec()
-        local d = R and R.dg[F.id]
-        local best = ns.Farm.Records(d and d.farm and d.farm.farms)
-        if best.hour then Two("Best farm", Coins(best.hour, true) .. " an hour") end
+        local best = ns.Farm.BestHour(F.id)
+        if best then Two("Best farm", Coins(best, true) .. " an hour") end
         GameTooltip:AddLine(" ")
         Two("Runs this hour", F.n .. " of " .. ns.Farm.LIMIT)
         if F.free then Two("1 more in", math.max(1, math.ceil(F.free / 60)) .. "m") end

@@ -211,6 +211,7 @@ function Pen:Chevron(open, x, y, col)
 end
 -- A sum in drawn coins, gold and silver, centred at x (or ending there).
 local COIN = { { { 122, 74, 4 }, { 214, 160, 52 } }, { { 78, 82, 92 }, { 190, 192, 196 } }, { { 120, 60, 28 }, { 196, 112, 62 } } }
+Book.GOLD, Book.SILVER = COIN[1][1], COIN[2][1]      -- the inks of their figures
 function Pen:Money(copper, x, y, px, al)
     copper = math.max(0, math.floor(copper or 0))
     local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100

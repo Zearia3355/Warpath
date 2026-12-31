@@ -79,7 +79,12 @@ Dungeons
   count, or without bosses, three quarters of your usual mobs. The
   average is of the same runs.
 - A dungeon you have farmed gets a Farming tab: the farm's runs, the ones
-  before it, and farming's own records. A farm run counts in your totals
+  before it, and farming's own records, in the colours of the Dungeons
+  page. Open it and the chart on the left is of your farm runs: time,
+  gold and mobs a run, and the time outside between runs (click a figure
+  to chart it). A run cut short is pale and not in the average.
+- Best gold an hour counts farms of half an hour or more with a finished
+  run, also the one still going. A farm run counts in your totals
   but never in Fastest, Average, Slowest, Flawless, the chart or a boss's
   best time. A gold coin marks it in the list of runs.
 - Who Rolled What no longer opens by itself while you're farming, or in

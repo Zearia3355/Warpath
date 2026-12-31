@@ -36,7 +36,7 @@ ns.Farm = Farm
 local IDLE = 30 * 60             -- nothing going on for this long: it's over
 local HOUR, LIMIT = 3600, 5      -- the game lets you into this many copies of a dungeon an hour
 local OOPS = 60                  -- stopped this soon with no run done: it never was one
-local FAIR = 10 * 60             -- shorter farms aren't measured for the best gold an hour
+local FAIR = 30 * 60             -- shorter farms, or ones with no run done, aren't measured for the best gold an hour
 local KEEP = 500                 -- farms a dungeon
 Farm.LIMIT, Farm.IDLE = LIMIT, IDLE
 Farm.DOORS = 3                   -- the clock a farm's run carries when it's from door to door and both were seen
@@ -74,16 +74,17 @@ local function Row(d, t)
     return e
 end
 
--- Gold an hour, and only of a farm long enough to say.
+-- Gold an hour, and only of a farm long enough to say. In a view (Fold) the
+-- farm going on counts too, as it stands: done is its runs that are over.
 function Farm.Hourly(gold, secs) return (gold or 0) / math.max(60, secs or 0) * HOUR end
-local function Fair(e) return e.stop and e.stop - e.t >= FAIR and Farm.Hourly(e.gold, e.stop - e.t) or nil end
+local function Fair(e) return e.stop and e.stop - e.t >= FAIR and (e.done or e.runs or 0) > 0 and Farm.Hourly(e.gold, e.stop - e.t) or nil end
 
 -- A dungeon's farming records: { hour (best gold an hour) and hourT, rich
 -- (most gold in a run) and richT, runs, secs }. A run's time: Farm.Best.
 function Farm.Records(list)
     local r = { runs = 0, secs = 0 }
     for _, e in ipairs(list or {}) do
-        local hour = not e.on and Fair(e)
+        local hour = Fair(e)
         if hour and (not r.hour or hour > r.hour) then r.hour, r.hourT = hour, e.t end
         if e.rich and (not r.rich or e.rich > r.rich) then r.rich, r.richT = e.rich, e.richT end
         r.runs, r.secs = r.runs + (e.runs or 0), r.secs + (e.secs or 0)
@@ -110,6 +111,27 @@ function Farm.Runs(d)
     end
     kept[hist] = { key = key, door = d.farm.door, runs = out }
     return out
+end
+
+-- The time between a farm's runs, from leaving one to entering the next:
+-- { [the next one's t] = seconds } and { [farm] = their sum }. Not the way to
+-- the first run or what came after the last, and not where a way out wasn't
+-- seen. runs: Farm.Runs; farms: their rows. The run you're in counts as entered.
+function Farm.Gaps(runs, farms)
+    local stop, last, gap, sum = {}, {}, {}, {}
+    for _, f in ipairs(farms) do stop[f.t] = not f.on and f.stop or math.huge end
+    local function In(r)
+        local was = last[r.farm]
+        if was and was.secs and r.t > was.t and r.t <= (stop[r.farm] or math.huge) then
+            gap[r.t] = math.max(0, r.t - was.t - was.secs)
+            sum[r.farm] = (sum[r.farm] or 0) + gap[r.t]
+        end
+        last[r.farm] = r
+    end
+    for _, r in ipairs(runs) do In(r) end
+    local r = Run()              -- (no run of the record's until its first fight)
+    if r and r.farm and last[r.farm] and r.t > last[r.farm].t then In(r) end
+    return gap, sum
 end
 
 -- The quickest of them, { best, slow (runs), avg, n, need, mobs }, or nil. A run
@@ -240,9 +262,20 @@ function Farm.Fold(V, R)
             for k, v in pairs(e) do new[k] = v end
             new.on = R == Rec() and time() - f.last <= IDLE or nil
             new.gold, new.stop = f.gold, new.on and time() or f.last
+            -- (the view has the run you're in among them)
+            local r, log = R.open, d.log or {}
+            local l = log[#log]
+            new.done = new.runs - (l and l.open and l.farm == f.t and type(r) == "table" and Inside(r) and 1 or 0)
             F.farms[i] = new
         end
     end
+end
+
+-- The best gold an hour in dungeon id, the farm going on included.
+function Farm.BestHour(id)
+    local R = Rec()
+    local d = R and ns.Deeds.View(R).dg[id]
+    return Farm.Records(d and d.farm and d.farm.farms).hour
 end
 
 ---------------------------------------------------------------- on and off
