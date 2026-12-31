@@ -1168,6 +1168,19 @@ end
 -- "X receives loot: [item]." On master loot that's the item being handed out.
 -- On other loot it's another copy from a corpse (a called item changes hands by
 -- trade, which the game doesn't announce), so it says nothing about the rolls.
+-- One nobody rolled for goes to the run's record only.
+local function Given(id, who, now)
+    local ml = MasterLooter()
+    if not ml or not (ns.Deeds and ns.Deeds.OnCall) then return end
+    local unit, name, cls = Member(who.name)
+    local q = QualityFrom(who.link, id)
+    local least = GetLootThreshold and tonumber((GetLootThreshold())) or 2
+    if not unit or not q or q < least then return end
+    local keeps = not IsMasterLooter(unit)
+    pcall(ns.Deeds.OnCall, { t = time and time() or 0, item = who.link, q = q, n = 0, all = {},
+        winner = keeps and name or nil, wclass = keeps and cls or nil, me = keeps and ns.IsMe(name) or nil })
+end
+
 local function OnAward(text)
     text = Str(text)
     local id = text and ItemIDFrom(text)
@@ -1177,7 +1190,6 @@ local function OnAward(text)
         if x.called and x.ml and x.itemID == id and not x.winner
             and now - (x.finishedAt or x.started or 0) <= AWARD_WAIT then s = x break end
     end
-    if not s then return end
     GOT_LINES = GOT_LINES or {
         PatternFromGlobal(LOOT_ITEM or "%s receives loot: %s."),
         PatternFromGlobal(LOOT_ITEM_WHILE_PLAYER_INELIGIBLE),
@@ -1188,6 +1200,11 @@ local function OnAward(text)
     end
     if not who and text:match(PatternFromGlobal(LOOT_ITEM_SELF or "You receive loot: %s")) then
         who = (ns.FullName and ns.FullName("player")) or (UnitName and UnitName("player"))
+    end
+    if not s then
+        local link = text:match("|c[^|]*|Hitem:[^|]*|h%[[^%]]*%]|h|r") or text:match("|Hitem:[^|]*|h%[[^%]]*%]|h")
+        if who and link then Given(id, { name = who, link = link }, now) end
+        return
     end
     local unit, name = Member(who)
     local p = unit and s.players[name:lower()]

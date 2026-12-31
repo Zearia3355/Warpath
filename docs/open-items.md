@@ -38,6 +38,7 @@ Only what is open: work in progress, investigations, and checks waiting on Joe. 
 
 ### /rolls kept with the night (3.11.1-test20)
 - Built on the coordinator's word; Joe can still change it. To check in game: in a dungeon or raid, link an item as the leader after a boss and roll; then the boss's line on that run or night has it, and its tooltip has everyone's numbers.
+- 3.11.1-test32: on the next master loot night, the raid's Loot tab has everything handed out, to the right people, with nothing ordinary in it, and Epics counts it.
 - Was the Head of Onyxia on 2026-12-28 master loot? Then its missing winner is a bug; if it was traded, that's how it should be.
 
 ### One round for a group (3.11.1-test17)

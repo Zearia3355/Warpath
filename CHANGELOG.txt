@@ -58,6 +58,9 @@ Dungeons
   gone at the next run. They stay out of the Need and Greed counts. The
   winner is named only on master loot, since the game doesn't announce
   a trade.
+- A raid's Loot tab fills on master loot too: what was handed out and to
+  whom, with a /roll or without. An item nobody saw change hands says
+  "unknown". Epics and Most epics won count them all.
 - Rares are pointed out. When a rare comes into view, a silver star
   drops onto its nameplate and stays until it dies, and the dungeon
   overlay turns silver for a few seconds with the rare's name. The star

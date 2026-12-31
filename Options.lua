@@ -352,6 +352,7 @@ local NEW_IN = {
     "Dungeons: loot rolls won on Need and Greed, month by month.",
     "Raid nights keep all their loot, not the last 40 drops.",
     "Items rolled for with /roll are kept with their boss and night.",
+    "A raid's Loot tab and epics fill on master loot too.",
     "Dungeons: a silver star and the overlay point out rares.",
     "Mugs: one of you raises for the group, the rest answer.",
     "A raid's first clear is a round for all, with a big clink.",

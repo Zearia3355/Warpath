@@ -1802,16 +1802,29 @@ end
 -- the leading roll first. Apart from run.drops, and in no roll count: an item
 -- traded on has no known winner, and winner stays nil. e.t (the first roll)
 -- and the item say which one it is; each roll and the hand-out update it.
+-- What the master looter hands out without a /roll is one too, with n = 0; no
+-- winner when they took it themselves, as they may trade it on.
+Deeds.GIVEN = 5     -- an item more people got than this is everybody's (a badge)
 function Deeds.OnCall(e)
     if not run then return end
-    local at
-    for i, c in ipairs(run.calls or {}) do if c.t == e.t and c.item == e.item then at = i end end
+    local at, same, held = nil, 0, nil
+    for i, c in ipairs(run.calls or {}) do
+        if c.t == e.t and c.item == e.item and c.n > 0 and e.n > 0 then at = i end
+        if c.item == e.item and c.n == 0 then
+            same = same + 1
+            if not c.winner then held = i end
+        end
+    end
+    if e.n == 0 and same > Deeds.GIVEN then return end
+    -- taken by the master looter, and now rolled for or handed on
+    if held and not at and (e.n > 0 or e.winner) then table.remove(run.calls, held) end
     if at then
         e.boss = run.calls[at].boss
         run.calls[at] = e
     elseif RunTarget() == run then
         local last = run.bosses[#run.bosses]
-        e.boss = last and last.name
+        -- (long after the last boss, what's handed out fell from something else)
+        e.boss = last and (e.n > 0 or e.t - (last.t or 0) <= 600) and last.name or nil
         run.calls = run.calls or {}
         run.calls[#run.calls + 1] = e
         while #run.calls > 200 do table.remove(run.calls, 1) end

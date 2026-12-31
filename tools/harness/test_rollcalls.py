@@ -137,6 +137,50 @@ class CalledItems(unittest.TestCase):
         self.assertEqual(self.w.eval(self.CALLS % "ns.Deeds.Rec().raids[534].log[1].calls"), want)
         self.assertEqual(self.w.eval(self.CALLS % "ns.Deeds.View(ns.Deeds.Rec()).dg[534].log[1].calls"), want)
 
+    def night(self):
+        self.w.fire("ZONE_CHANGED_NEW_AREA")
+        self.w.fire("ENCOUNTER_START", 618, "Rage Winterchill", 1, 40)
+        self.w.advance(60)
+        self.w.fire("ENCOUNTER_END", 618, "Rage Winterchill", 1, 40, 1)
+
+    def given(self):
+        return self.w.eval("(function() local o = {} for _, c in ipairs(ns.db.run.calls or {}) do o[#o + 1] = table.concat({ c.item:match('%[(.-)%]'), c.boss or '-', c.winner or '-', c.n, tostring(c.me) }, '/') end return table.concat(o, ' ') end)()")
+
+    def test_handed_out_without_a_roll_is_kept_too(self):
+        """Joe, Dec 31: the raid's Loot tab should fill on master loot."""
+        self.w.run("GetLootThreshold = function() return 3 end")
+        self.night()
+        self.got("Dub Shammy", "RUNE")                       # under the threshold: ordinary loot
+        self.assertEqual(self.given(), "")
+        self.got("Dub Shammy")
+        self.w.fire("CHAT_MSG_LOOT", self.w.eval("LOOT_ITEM_SELF:format(BLADE)"))
+        self.assertEqual(self.given(), "Witchblade/Rage Winterchill/Dub Shammy/0/nil Witchblade/Rage Winterchill/Lethality Starunner/0/true")
+        self.assertEqual(self.n(), 0, "and nothing in the window")
+        self.w.advance(1200)
+        self.got("Sarah Lee")
+        self.assertIn("Witchblade/-/Sarah Lee/0/nil", self.given(), "trash, long after the boss")
+
+    def test_the_master_looter_taking_it_says_nothing_yet(self):
+        self.night()
+        self.got("Carl Brutanaluski")
+        self.assertEqual(self.given(), "Witchblade/Rage Winterchill/-/0/nil")
+        self.w.advance(5)
+        self.say("BLADE")
+        self.roll("Sarah Park", 83)
+        self.assertEqual(self.given(), "Witchblade/Rage Winterchill/-/1/nil", "one item, now rolled for")
+
+    def test_group_loot_and_badges_are_not_hand_outs(self):
+        self.w.run("METHOD = 3")
+        self.night()
+        self.got("Dub Shammy")
+        self.assertEqual(self.given(), "", "group loot has its own record")
+        self.w.run("METHOD = 2")
+        for i in range(12):
+            self.got("Sarah Park")
+            self.w.advance(1)
+        self.assertEqual(self.w.eval("#ns.db.run.calls"), 6)
+        self.assertEqual(self.w.eval("#ns.ChronDungeons.Loot(ns.db.run)"), 0, "everybody's: not on the page")
+
     def test_no_run_nothing_kept(self):
         self.w.run("KIND = 'none' ns.db.run = nil")
         self.w.fire("ZONE_CHANGED_NEW_AREA")

@@ -29,10 +29,16 @@ end
 
 local function Epic(d) return (d.q or 0) >= 4 end
 local function Epics(run)
-    if not run.drops then return nil end
-    local n, mine = 0, 0
-    for _, d in ipairs(run.drops) do if Epic(d) then n = n + 1 if d.me then mine = mine + 1 end end end
-    return n, mine
+    if not run.drops and not run.calls then return nil end
+    local n, mine, dark = 0, 0, 0
+    for _, d in ipairs(DG.Loot(run)) do
+        if Epic(d) and not d.again then
+            n = n + 1
+            if d.me then mine = mine + 1 end
+            if d.called and not d.winner then dark = dark + 1 end      -- nobody knows who has it
+        end
+    end
+    return n, mine, dark
 end
 
 -- One night: { o, run, t, secs, n (bosses down), wipes, deaths, epics,
@@ -59,7 +65,7 @@ local function Night(o, run)
             if not f.dur then for b, s in pairs(o.bfast) do if Is(b) == f.name then f.dur = s end end end
         end
     end
-    x.epics, x.mine = Epics(run)
+    x.epics, x.mine, x.dark = Epics(run)
     x.came = {}
     for name, class in pairs(ns.Deeds.Roster(run.roster)) do x.came[#x.came + 1] = { name = name, class = class } end
     table.sort(x.came, function(a, b) if a.class ~= b.class then return a.class < b.class end return a.name < b.name end)
@@ -90,7 +96,7 @@ local function Look(o)
         local x = Night(o, run)
         v.nights[i] = x
         v.fight = v.fight + x.len
-        if x.epics then v.epics, v.mine = (v.epics or 0) + x.epics, v.mine + x.mine end
+        if x.epics then v.epics, v.mine, v.dark = (v.epics or 0) + x.epics, v.mine + x.mine, (v.dark or 0) + x.dark end
         for _, m in ipairs(x.came) do
             local e = came[m.name] or { name = m.name, class = m.class, n = 0, t = 0, epics = 0 }
             e.n, e.t = e.n + 1, math.max(e.t, run.t)
@@ -101,7 +107,7 @@ local function Look(o)
     -- who won the epics
     for _, e in ipairs(v.drops) do
         local d = e.d
-        if Epic(d) and d.winner and not d.called then
+        if Epic(d) and d.winner and not d.again then
             local m = came[d.winner]
             if not m then m = { name = d.winner, class = d.wclass, n = 0, t = 0, epics = 0 } v.top = v.top or m came[d.winner] = m end
             m.epics = m.epics + 1
@@ -348,6 +354,7 @@ local function RaidFigs(o, v)
             for _, m in ipairs(v.came) do if m.epics > 0 and not ns.IsMe(m.name) then list[#list + 1] = m end end
             table.sort(list, function(a, b) if a.epics ~= b.epics then return a.epics > b.epics end return a.name < b.name end)
             T.List(list, 4, function(m) T.Bar(U.ClassHex(m.class) .. U.Short(m.name) .. "|r", m.epics / v.epics, m.epics, nil, T.WHAT, T.BAR.rest) end)
+            if (v.dark or 0) > 0 then T.Note("Who got " .. v.dark .. " more isn't known.") end
         end),
     }
 end

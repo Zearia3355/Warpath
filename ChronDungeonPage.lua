@@ -201,12 +201,14 @@ function DG.Loot(run)
         out[#out + 1] = d
         by[U.ItemName(d.item) .. (d.boss or "")] = true
     end
-    for _, c in ipairs(run.calls) do
+    local got = {}
+    for _, c in ipairs(run.calls) do if c.n == 0 then got[c.item] = (got[c.item] or 0) + 1 end end
+    for _, c in ipairs(run.calls) do if c.n > 0 or got[c.item] <= ns.Deeds.GIVEN then
         local e = { called = true, again = by[U.ItemName(c.item) .. (c.boss or "")] }
         for k, v in pairs(c) do e[k] = v end
         for _, r in ipairs(CallRows(c)) do if r.won then e.wroll = r.roll end end
         out[#out + 1] = e
-    end
+    end end
     return out
 end
 -- What you took off a run's bosses with no roll for it (Deeds.lua, looted),
@@ -240,7 +242,12 @@ end
 local UNKNOWN = "The game doesn't say who got it."
 local function CallBars(d)
     local T, rows = Book.Tip, CallRows(d)
-    if #rows == 0 then return end
+    if #rows == 0 then
+        T.Rule()
+        if d.winner then T.Fig("Handed out to", U.ClassHex(d.wclass) .. (d.me and "you" or U.Short(d.winner)) .. "|r") end
+        T.Note(d.winner and "By the master looter, without a /roll." or "The master looter took it. If it was traded on, the game doesn't say to whom.")
+        return
+    end
     local show = {}
     for i = 1, math.min(8, #rows) do show[i] = rows[i] end
     for i = 9, #rows do if rows[i].me or rows[i].won then show[#show + 1] = rows[i] end end
@@ -316,7 +323,7 @@ function DG.DropsTip(title, note, drops, o)
         if i > 8 then T.Note("and " .. (#drops - 8) .. " more") break end
         local c = DG.QualityColor(d.q)
         local rows = d.called and {} or Rolls(d)
-        local who = d.looted and "you looted" or d.called and U.Plural(d.n or 0, "roll") or "nobody"
+        local who = d.looted and "you looted" or d.called and ((d.n or 0) > 0 and U.Plural(d.n, "roll") or "master looter") or "nobody"
         if d.winner or d.me then
             who = U.ClassHex(d.wclass) .. (d.me and "you" or U.Short(d.winner)) .. "|r" .. (d.wroll and not d.called and (", " .. (d.wkind or "") .. " " .. d.wroll) or "")
         end
@@ -827,20 +834,22 @@ end
 local function Merge(list)
     local by, out = {}, {}
     for _, e in ipairs(list) do
-        local k = U.ItemName(e.d.item) .. (e.d.called and "/roll" or "")
+        local k = U.ItemName(e.d.item) .. (e.d.called and (e.d.winner and "/roll" or "?") or "")
         if by[k] then by[k].n = by[k].n + 1 else by[k] = { d = e.d, t = e.t, n = 1 } out[#out + 1] = by[k] end
     end
     return out
 end
 function DG.LootView(pen, o, drops, early)
     local won, lost = {}, {}
-    -- a called item whose winner nobody knows is neither won nor lost: its
-    -- boss has it, with everyone's rolls
-    local known = {}
-    for _, e in ipairs(drops) do if not e.d.called or e.d.winner then known[#known + 1] = e end end
-    drops = known
-    for _, e in ipairs(drops) do local l = e.d.me and won or lost l[#l + 1] = e end
-    pen:Title("The Loot", #drops > 0 and (#won .. " won" .. D .. #lost .. " got away") or nil, RCX)
+    -- a called item whose winner nobody knows is neither won nor lost: it
+    -- stands in the second list, and says so
+    local dark = 0
+    for _, e in ipairs(drops) do
+        local l = e.d.me and won or lost
+        l[#l + 1] = e
+        if e.d.called and not e.d.winner then dark = dark + 1 end
+    end
+    pen:Title("The Loot", #drops > 0 and (#won .. " won" .. D .. (#lost - dark) .. " got away") or nil, RCX)
     if #drops == 0 then
         U.Nothing(pen, RCX, 400, #o.log == 0 and o.entered and U.Untold(o, "loot") or "Nothing rolled for here yet.")
         return
@@ -902,24 +911,26 @@ function DG.LootView(pen, o, drops, early)
             draw(p, e, d)
         end, y, y + n * h)
     end
-    pen:Sub("Won by you", 608, 270, 800)
-    for _, c in ipairs(wcols) do U.Head(pen, "won", c, 271) end
-    if #won == 0 then pen:Text("gari", 14, FADED, "Nothing yet.", 612, 293) end
+    -- (no Need or Greed: nothing stands above the lists)
+    local y1 = (st.n > 0 or early) and 270 or 190
+    pen:Sub("Won by you", 608, y1, 800)
+    for _, c in ipairs(wcols) do U.Head(pen, "won", c, y1 + 1) end
+    if #won == 0 then pen:Text("gari", 14, FADED, "Nothing yet.", 612, y1 + 23) end
     -- few won leave their room to what got away
     local nw = math.max(1, math.min(8, #won))
-    local y2 = 278 + nw * 21 + 22
-    List("won", won, 278, 21, nw, function(p, e, d)
+    local y2 = y1 + 8 + nw * 21 + 22
+    List("won", won, y1 + 8, 21, nw, function(p, e, d)
         p:Text("gari", 14, FADED, d.boss or U.Day(e.t), 814, 15, "l", { room = 122 })
         if d.roll then U.Num(p, d.roll, 968, 15) end
     end)
-    pen:Sub("Got away", 608, y2, 782)
+    pen:Sub(dark > 0 and "The rest" or "Got away", 608, y2, 782)
     for _, c in ipairs(lcols) do U.Head(pen, "lost", c, y2 + 1) end
     if #lost == 0 then pen:Text("gari", 14, FADED, "Nothing yet.", 612, y2 + 23) end
     List("lost", lost, y2 + 8, 22, math.floor((G.right.foot - y2 - 8) / 22), function(p, _, d)
         if d.winner then
             p:Text("friz", 13, Book.ClassInk(d.wclass) or INK, U.Short(d.winner), 796, 15, "l",
                 { room = 70, who = U.NameHover({ name = d.winner, class = d.wclass }) })
-        else p:Text("gari", 14, FADED, "nobody", 796, 15) end
+        else p:Text("gari", 14, FADED, d.called and "unknown" or "nobody", 796, 15) end
         if d.wroll then U.Num(p, (d.wkind == "need" and d.kind ~= "need" and "need " or "") .. d.wroll, 916, 15) end
         if d.kind == "pass" then p:Text("gari", 14, FADED, "passed", 964, 15, "r")
         elseif d.roll then U.Num(p, d.roll, 964, 15) end

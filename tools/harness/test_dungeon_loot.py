@@ -357,14 +357,17 @@ class CalledItems(unittest.TestCase):
                 self.assertIn(want, text, topic)
             self.assertNotIn("nobody", text)
 
-    def test_only_a_known_winner_is_in_won_and_got_away(self):
+    def test_the_loot_tab_has_them_and_says_whose_it_does_not_know(self):
+        self.w.run("""local run = ns.gdb.dgChars[ns.myFull or ns.myName].dg[289].log[1]
+            local me = (ns.myFull or ns.myName):gsub('-', ' ')
+            table.insert(run.calls, { t = run.t + 9, item = "|cnIQ4:|Hitem:3::|h[Ring]|h|r", q = 4, boss = "Rattlegore", n = 0, all = {}, winner = me, wclass = "DRUID", me = true })""")
         self.page("loot")
-        self.assertTrue(self.find("Drape"))
-        self.assertFalse(self.find("Head"), "nobody knows who has it, so it didn't get away")
+        for want in ("Drape", "Head", "Ring", "unknown"):
+            self.assertTrue(self.find(want), want)
+        self.assertFalse(self.find("nobody"))
         self.assertFalse(self.find(" rolled, won "), "and no Need or Greed was counted")
-        text = " ".join(self.tip_of("^ITEM 2") or self.tip_of("^Drape") or [])
-        self.assertIn("77  Won", text)
-        self.assertIn("/roll", text)
+        self.assertIn("77  Won", " ".join(self.tip_of("^ITEM 2") or self.tip_of("^Drape") or []))
+        self.assertIn("without a /roll", " ".join(self.tip_of("^ITEM 3") or self.tip_of("^Ring") or []))
 
     find = DungeonRollsFit.find
 
