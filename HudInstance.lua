@@ -244,7 +244,7 @@ local function DungeonTimerTip(self)
     else
         GameTooltip:AddDoubleLine("Status", "Waiting for first fight", 0.82, 0.78, 0.70, 0.63, 0.63, 0.63)
     end
-    if (live.doorElapsed or 0) > 0 and not live.farm then
+    if (live.doorElapsed or 0) > 0 and (live.spiritRun or not live.farm) then
         GameTooltip:AddDoubleLine("Door to now", Clock(live.doorElapsed), 0.82, 0.78, 0.70, 0.63, 0.63, 0.63)
     end
     -- the best and the average are of the same runs: full clears of the kind
