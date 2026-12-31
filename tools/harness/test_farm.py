@@ -454,9 +454,9 @@ class Records(Base):
         self.toggle()
         r = self.w.eval(f"ns.Farm.Records({self.d()}.farm.farms)")
         [e] = self.farms()
-        self.assertEqual((r.rich, r.n), (50000, 2))
+        self.assertEqual((r.rich, r.runs, e.n), (50000, 2, 2))
         self.assertAlmostEqual(r.hour, 80000 / (e.stop - e.t) * 3600, 3)
-        self.assertAlmostEqual(r.avg, e.clk / 2)
+        self.assertAlmostEqual(self.w.eval("ns.Farm.BestIn(209).avg"), e.clk / 2)
 
     def test_history_past_ten(self):
         self.run_zf()
@@ -467,7 +467,7 @@ class Records(Base):
         hist = self.w.eval(f"ns.Deeds.Hist({self.d()})")
         self.assertEqual(len(hist), 14)
         self.assertEqual([hist[i].farm for i in range(1, 15)], [None] + [t] * 13)
-        self.assertTrue(all(hist[i].clk == 2 for i in range(1, 15)))
+        self.assertTrue(all(hist[i].clk == (3 if hist[i].farm else 2) for i in range(1, 15)))
         n = self.w.eval(f"(function() local a, b = 0, 0 for _, e in ipairs({self.d()}.log) do if e.farm then a = a + 1 else b = b + 1 end end return a * 100 + b end)()")
         self.assertEqual(n, 1001)       # ten of the farm's, and the normal one still whole
         runs = self.w.eval("(function() local DG = ns.ChronDungeons local rec = DG.Gather() return DG.U.Runs(rec.dg[209]) end)()")
@@ -689,6 +689,108 @@ class NewRun(Base):
         self.assertEqual((self.log()[0].len, self.log()[0].door), (300, 390))
 
 
+class BestTime(Base):
+    """Joe, 2026-12-30: "Can we also add a pb for a single reset?" """
+    def best(self): return self.w.eval("ns.Farm.BestIn(209)")
+    def runs(self, *runs):
+        for n, dur in runs: self.run_zf(ZF[:n], dur=dur)
+    def secs(self, n, dur): return 10 + n * dur + 3
+
+    def test_a_run_cut_short_is_no_best(self):
+        self.toggle()
+        self.runs((6, 100), (2, 20), (6, 90), (6, 120))
+        B = self.best()
+        self.assertEqual((B.best.secs, B.slow.secs, B.n, B.need), (self.secs(6, 90), self.secs(6, 120), 3, 6))
+        self.assertAlmostEqual(B.avg, sum(self.secs(6, d) for d in (100, 90, 120)) / 3)
+        self.assertEqual(self.w.eval("ns.Farm.Rule(ns.Farm.BestIn(209))"), "Only runs with at least 6 bosses count, your usual here.")
+
+    def test_of_two_as_common_the_higher(self):
+        self.toggle()
+        self.runs((5, 50), (6, 100), (6, 110), (5, 60))
+        self.assertEqual((self.best().need, self.best().best.secs), (6, self.secs(6, 100)))
+        self.runs((5, 70), (8, 60))                 # and more than usual counts too
+        self.assertEqual((self.best().need, self.best().best.secs, self.best().n), (5, self.secs(5, 50), 6))
+
+    def test_no_bosses_goes_by_the_mobs(self):
+        self.toggle()
+        def run(kills, secs):
+            self.enter()
+            self.fight()
+            for _ in range(kills): self.ev("PARTY_KILL", "a", "b")
+            self.w.advance(secs)
+            self.leave()
+            self.reset()
+        for kills, secs in ((40, 600), (44, 640), (12, 90), (38, 580), (31, 500), (29, 400)): run(kills, secs)
+        B = self.best()                             # the middle one has 31: 24 or more will do
+        self.assertEqual((B.mobs, B.need, B.n, B.best.secs), (True, 24, 5, 400))
+        self.assertIn("at least 24 mobs", self.w.eval("ns.Farm.Rule(ns.Farm.BestIn(209))"))
+
+    def test_the_older_clock(self):
+        """Saved before test30: 1022 s from first fight to last boss, 1225 s from door to door."""
+        self.toggle()
+        self.runs((6, 100), (6, 90))
+        d = self.d()
+        self.reload(edit=f"""local d = {d} d.farm.door = nil
+            d.log[1].clk, d.log[1].len, d.log[1].door = 2, 60, 500
+            d.hist[1] = d.hist[1]:gsub("^(%d+),%d+,3f", "%1,60,2f")
+            table.insert(d.hist, 1, "1700000000,30,2f1700000000,6,0,500,20")""")    # let go of by the log: nobody knows its doors
+        B = self.best()
+        self.assertEqual((B.n, B.best.secs, B.slow.secs), (2, 500, self.secs(6, 90)))
+        self.assertEqual(self.w.eval(self.d() + ".log[1].len"), 60)                 # the run itself stays as it was
+        self.assertEqual(self.w.eval("ns.ChronDungeons.U.Runs(ns.ChronDungeons.Gather().dg[209])[2].len"), 500)
+
+    def test_a_way_in_or_out_nobody_saw(self):
+        self.toggle()
+        self.runs((6, 100),)
+        self.enter()
+        for b in ZF[:3]: self.boss(b)
+        self.H.dg = "Zul'Farrak"
+        self.reload(away=3000)                      # logged out inside: that run ends at the last sign of it,
+        for b in ZF: self.boss(b, 5)                # and the next begins who knows when
+        self.leave()
+        self.reset()
+        if not self.farm(): self.toggle()
+        self.assertEqual((self.best().n, self.best().best.secs), (1, self.secs(6, 100)))
+
+    def test_split_by_a_boss_who_stands_again(self):
+        self.toggle()
+        self.runs((6, 100),)
+        self.run_zf(ZF[:6], dur=80, reset=False)    # nobody said so, but it was reset
+        self.run_zf(ZF[:6], dur=70)
+        self.assertEqual((self.best().n, self.best().best.secs), (3, self.secs(6, 70)))
+
+    def test_outside_farming_nothing_changes(self):
+        self.runs((10, 20),)
+        a = {k: self.ser(f"{self.d()}.{k}") for k in RECORDS}
+        self.toggle()
+        self.runs((10, 5), (10, 6))
+        self.assertEqual({k: self.ser(f"{self.d()}.{k}") for k in RECORDS}, a)
+
+    def test_the_best_outlives_the_history(self):
+        self.toggle()
+        self.runs((6, 50),)
+        t = self.best().best.t
+        self.w.run(f"local h = {self.d()}.hist for i = 1, 999 do h[#h + 1] = ('%d,900,3f1800000000,6,0,100,20'):format(1800000000 + i) end")
+        self.runs((6, 100),)
+        self.assertEqual((self.w.eval(f"#{self.d()}.hist"), self.best().best.t), (1000, t))
+
+    def test_halves(self):
+        self.toggle()
+        def run(name, secs):
+            self.enter("Blackrock Spire", 229)
+            self.boss(name, secs)
+            self.coin(secs * 10)
+            self.leave()
+            self.reset("Blackrock Spire")
+        run("The Beast", 300)
+        run("Highlord Omokk", 100)
+        self.enter("Blackrock Spire", 229)
+        self.assertEqual(self.w.eval("ns.Farm.BestIn(229, ns.db.run).best.secs"), 103)  # as the last one
+        self.boss("The Beast", 20)
+        B = self.w.eval("ns.Farm.BestIn(229, ns.db.run)")
+        self.assertEqual((B.best.secs, B.n, B.rich), (303, 1, 3000))
+
+
 class Zulfarrak(Base):
     def test_ruuzlu(self):
         n = self.w.eval("#ns.DungeonLore.BY[209].bosses")
@@ -759,7 +861,7 @@ class Overlays(Base):
     def rows(self, f):
         """The farming rows from the top: (left, right), and their order on screen."""
         out = []
-        for l, r in [(f"farm{i}", f"farm{i}R") for i in range(4)] + ([("row2", "bossText"), ("row3RText", None)] if f == self.DG else [("rollText", None)]):
+        for l, r in [(f"farm{i}", f"farm{i}R") for i in range(5)] + ([("row2", "bossText"), ("row3RText", None)] if f == self.DG else [("rollText", None)]):
             if self.text(f, l) is not None:
                 out.append((self.w.eval(f"select(3, {f}.{l}:GetPoint(1))"), self.plain(f, l), r and self.plain(f, r)))
         ys = [o[0] for o in out]
@@ -825,7 +927,7 @@ class Overlays(Base):
         length = self.w.eval(self.d() + ".log[1].len")                       # as the Farming tab has it
         self.assertEqual(length, 169)
         self.assertEqual(self.rows(self.WT)[0], ("Last run 2:49", "0c"))
-        self.assertEqual([x[0].split(" ")[0] for x in self.rows(self.WT)], ["Last", "Farm", "Gold", "Runs"])
+        self.assertEqual([x[0].split(" ")[0] for x in self.rows(self.WT)], ["Last", "Farm", "Gold", "Runs", "Best"])
 
     def test_a_pull_beside_the_time(self):
         self.toggle()
@@ -860,14 +962,67 @@ class Overlays(Base):
         self.overlay()
         self.assertIn("Since you came in", self.tip(self.DG, "farm0Btn"))
         self.assertNotIn("irst fight", self.tip(self.DG, "farm0Btn"))
-        self.assertIn("Average farm run", self.tip(self.DG, "farm0Btn"))
+        self.assertIn("Best farm run = 5:13", self.tip(self.DG, "farm0Btn"))
         t = self.tip(self.DG, "farm0BtnR")
         for s in ("Loot value, this run", "Coin looted = 2g 92s", "Items (vendor) = 8s", "Total (vendor) = 3g 0s", "The farm so far = 17g 1s"): self.assertIn(s, t)
         self.assertIn("Gold looted = 17g 1s", self.tip(self.DG, "farmBtn"))
         self.leave()
         self.table()
         self.assertIn("Loot value, last run", self.tip(self.WT, "farm0BtnR"))
-        self.assertIn("Average farm run = 5:13", self.tip(self.WT, "farm0Btn"))
+        self.reset()
+        self.run_zf(dur=40)
+        self.table()
+        t = self.tip(self.WT, "farm0Btn")
+        for x in ("From coming in to leaving = 6:53", "Best farm run = 5:13", "Average farm run = 6:03"): self.assertIn(x, t)
+
+    def test_bests(self):
+        self.toggle()
+        self.run_zf(ZF[:6], gold=29200, dur=100)
+        self.enter()
+        self.overlay()
+        rows = self.rows(self.DG)
+        self.assertEqual(rows[4], ("Best time 10:13", "Best gold 2g 92s"))
+        self.assertEqual(len(rows), 6)
+        self.leave()
+        self.reset()
+        self.table()
+        self.assertEqual(self.rows(self.WT)[0], ("Last run 10:13", "2g 92s"))        # the first has nothing to beat
+        self.assertEqual(self.rows(self.WT)[-1], ("Best time 10:13", "Best gold 2g 92s"))
+        self.run_zf(ZF[:6], gold=100, dur=90, reset=False)
+        for _ in range(2):                                                          # out, then filed
+            self.table()
+            self.assertEqual(self.rows(self.WT)[0], ("Last run 9:13  new best", "1s"))
+            self.reset()
+        self.assertEqual(self.rows(self.WT)[-1][0], "Best time 9:13")
+        t = self.tip(self.WT, "farm4Btn")
+        for x in ("Best time = 9:13", "Average of 2 runs = 9:43", "Slowest = 10:13", "at least 6 bosses", "Most gold in a run = 2g 92s"): self.assertIn(x, t)
+        self.run_zf(ZF[:2], dur=10)                                                 # cut short: quick, and no best
+        self.table()
+        self.assertEqual(self.rows(self.WT)[0][0], "Last run 0:33")
+        self.assertEqual(self.rows(self.WT)[-1][0], "Best time 9:13")
+        self.w.run("ns.Chronicle.Open(false, 'dungeons') ns.ChronDungeons.Open(209) ns.ChronDungeons.Topic('farm') ns.Chron.Render()")
+
+    def test_no_best_no_row(self):
+        self.toggle()
+        self.enter()
+        self.fight()
+        self.overlay()
+        self.assertEqual(len(self.rows(self.DG)), 5)
+        self.assertFalse(self.shown(self.DG, "farm4") or self.shown(self.DG, "farm4Btn"))
+
+    def test_bests_fit(self):
+        self.toggle()
+        self.run_zf(ZF[:6], gold=1284500, dur=100)
+        self.w.run(f"local d = {self.d()} d.hist[1] = d.hist[1]:gsub(',%d+,3f', ',6120,3f')")
+        self.enter()
+        for wide in (5.2, 5.2 * 1.12):
+            self.letters(wide)
+            for w in (176, 200, 216, 340):
+                self.w.run(f"local h = WarpathDungeonHUD h.curW = {w} h:SetWidth({w}) ns.HudInstance.Refresh()")
+                a, b = self.rows(self.DG)[4]
+                self.assertEqual(a, "Best time 1h 42m")
+                self.assertLessEqual((len(a) + len(b)) * wide, w - 32, (w, a, b))
+                self.assertIn(b, {176: ("",), 200: ("Best gold 128g", ""), 216: ("Best gold 128g 45s", "Best gold 128g"), 340: ("Best gold 128g 45s",)}[w])
 
     def test_between_runs(self):
         self.table()

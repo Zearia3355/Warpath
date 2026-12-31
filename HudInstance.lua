@@ -230,6 +230,13 @@ local function AddPartyLines(live)
     end
 end
 
+-- A farm's best time and average, of the same runs (Farm.Best).
+function HI.FarmBest(B)
+    if not B then return end
+    GameTooltip:AddDoubleLine("Best farm run", Clock(B.best.secs), 0.82, 0.78, 0.70, 1, 0.82, 0)
+    if B.n > 1 then GameTooltip:AddDoubleLine("Average farm run", Clock(B.avg), 0.82, 0.78, 0.70, 0.82, 0.78, 0.70) end
+end
+
 local function DungeonTimerTip(self)
     local live = ns.Deeds and ns.Deeds.Live and ns.Deeds.Live()
     if not live then return end
@@ -250,7 +257,7 @@ local function DungeonTimerTip(self)
     -- the best and the average are of the same runs: full clears of the kind
     -- this one is. No average of fewer than two: it would only be the best again.
     if live.farm then      -- a farm's run: only its farms' own figures (Farm.lua)
-        if live.farm.avg then GameTooltip:AddDoubleLine("Average farm run", Clock(live.farm.avg), 0.82, 0.78, 0.70, 0.82, 0.78, 0.70) end
+        HI.FarmBest(ns.Farm.BestIn(live.id, live))
         GameTooltip:AddLine("A farm run: not counted for your best or average here.", 0.63, 0.63, 0.63, true)
     elseif live.best and live.best > 0 then
         GameTooltip:AddDoubleLine("Personal best", Clock(live.best), 0.82, 0.78, 0.70, 1, 0.82, 0)
@@ -1268,13 +1275,31 @@ end
 local function LastTip(self)
     local v = self.run
     if not v then return FarmTip(self) end
-    local F, R = ns.Farm.Live(), ns.Deeds.Rec()
-    local d = F and F.id and R and R.dg[F.id]
-    local avg = ns.Farm.Records(d and d.farm and d.farm.farms).avg
+    local F = ns.Farm.Live()
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine("Last run", 1, 0.82, 0)
     GameTooltip:AddDoubleLine("From coming in to leaving", Clock(v.secs), 0.82, 0.78, 0.70, 1, 1, 1)
-    if avg then GameTooltip:AddDoubleLine("Average farm run", Clock(avg), 0.82, 0.78, 0.70, 0.82, 0.78, 0.70) end
+    HI.FarmBest(F and ns.Farm.BestIn(F.id))
+    GameTooltip:Show()
+end
+
+-- The farm's bests, and which runs count for them.
+local function BestTip(self)
+    local B = self.best
+    if not B then return end
+    local function Two(l, r, gold) GameTooltip:AddDoubleLine(l, r, 0.82, 0.78, 0.70, 1, gold and 0.82 or 1, gold and 0 or 1) end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Best farm runs here", 1, 0.82, 0)
+    Two("Best time", Clock(B.best.secs), true)
+    if B.n > 1 then
+        Two(("Average of %d runs"):format(B.n), Clock(B.avg))
+        Two("Slowest", Clock(B.slow.secs))
+    end
+    GameTooltip:AddLine("From coming in to leaving. " .. ns.Farm.Rule(B), 0.63, 0.63, 0.63, true)
+    if B.rich then
+        GameTooltip:AddLine(" ")
+        Two("Most gold in a run", Coins(B.rich, true), true)
+    end
     GameTooltip:Show()
 end
 
@@ -1304,7 +1329,7 @@ end
 local function Fit(f, a, b) return (a:GetStringWidth() or 0) + (b:GetStringWidth() or 0) <= (f:GetWidth() or 0) - 26 - 6 end
 
 local RUN = { "farm0", "farm0R", "farm0Btn", "farm0BtnR" }
-local FARM = { "farm1", "farm1R", "farm2", "farm2R", "farm3", "farm3R", "farmBtn" }
+local FARM = { "farm1", "farm1R", "farm2", "farm2R", "farm3", "farm3R", "farmBtn", "farm4", "farm4R", "farm4Btn" }
 local function HideAll(f, keys) for _, k in ipairs(keys) do if f[k] then f[k]:Hide() end end end
 function HI.FarmHide(f)
     HideAll(f, RUN)
@@ -1333,6 +1358,7 @@ function HI.FarmRun(f, y, Wire, v, gold, now)
     local left = (v.here and "This run " or "Last run ") .. Clock(v.secs)
     local full, whole = gold and Coins(v.gold) or "", gold and Whole(v.gold) or ""
     local rows = {}
+    if v.new then now = { "|cff40ff40new best|r" } end
     for _, more in ipairs(now or {}) do rows[#rows + 1] = { left .. "  " .. more, full } end
     rows[#rows + 1] = { left, full }
     rows[#rows + 1] = { left, whole }
@@ -1351,9 +1377,10 @@ function HI.FarmRun(f, y, Wire, v, gold, now)
 end
 
 -- The farm's three rows. The total loses its silver when it doesn't fit; when
--- there is room for one more run is in the tooltip then.
+-- there is room for one more run is in the tooltip then. Once a run counts for
+-- the best time, a fourth with it and the most gold in one. Returns how many.
 local function FarmTime(F) return "Farm " .. Clock(F.secs) end
-function HI.FarmLines(f, y, step, Wire, F, gold)
+function HI.FarmLines(f, y, step, Wire, F, gold, live)
     FarmRow(f, 1, y, { { FarmTime(F), gold and Coins(F.gold) or "" }, { FarmTime(F), gold and Whole(F.gold) or "" } })
     FarmRow(f, 2, y - step, { { "Gold an hour", "|cffffd100" .. ns.Farm.Gold(F.hour) .. "|r" } })
     local runs = F.id and ("Runs this hour %d of %d"):format(F.n, ns.Farm.LIMIT) or "|cffa1a1a1No dungeon entered yet|r"
@@ -1363,6 +1390,19 @@ function HI.FarmLines(f, y, step, Wire, F, gold)
     b:SetPoint("TOPLEFT", 10, y + 2)
     b:SetPoint("TOPRIGHT", -10, y + 2)
     b:SetHeight(3 * step)
+    local B = ns.Farm.BestIn(F.id, live)
+    if not B then HideAll(f, { "farm4", "farm4R", "farm4Btn" }) return 3 end
+    local best, rich, rows = "Best time " .. Clock(B.best.secs), gold and B.rich, {}
+    if rich then rows = { { best, "Best gold " .. Coins(rich) }, { best, "Best gold " .. Whole(rich) } } end
+    rows[#rows + 1] = { best, "" }
+    y = y - 3 * step
+    FarmRow(f, 4, y, rows)
+    local t = FarmHover(f, "farm4Btn", Wire, BestTip)
+    t.best = B
+    t:SetPoint("TOPLEFT", 10, y + 2)
+    t:SetPoint("TOPRIGHT", -10, y + 2)
+    t:SetHeight(step)
+    return 4
 end
 
 -- While farming the rolls only have a line when somebody else could roll (and
@@ -1411,8 +1451,8 @@ local function FarmDungeon(f, live, F, at, b, active)
         f.row3Right:SetSize(w - 20, 16)
         y, n = y - at.step, 5
     end
-    HI.FarmLines(f, y, at.step, nil, F, gold)
-    y = y - 3 * at.step
+    local lines = HI.FarmLines(f, y, at.step, nil, F, gold, live)
+    y, n = y - lines * at.step, n + lines - 3
     -- the bosses at the right of the wipes, which close up and then shorten
     local wipes = ("%s%d|r"):format((live.wipes or 0) > 0 and "|cffff4030" or "|cffffffff", live.wipes or 0)
     local rows = { { "Bosses", b.total and b.short or tostring(b.n) } }

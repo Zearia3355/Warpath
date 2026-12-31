@@ -1069,7 +1069,7 @@ local function At(t) return (date("%I:%M %p", t):gsub("^0", "")) end
 local function Rate(e) return ns.Farm.Hourly(e.gold, e.stop - e.t) end
 
 -- One farm, or the one going on.
-local function FarmTip(e)
+local function FarmTip(e, o)
     local T = Book.Tip
     T.Title("Gold farming")
     T.What(T.When(e.t))
@@ -1080,12 +1080,14 @@ local function FarmTip(e)
     T.Fig("From start to stop", U.Dur(e.stop - e.t))
     if e.secs > 0 then T.Fig("Inside the dungeon", U.Dur(e.secs)) end
     if e.runs > 0 then T.Fig("Runs", e.runs) end
-    if e.n > 0 then T.Fig("Average run", U.Dur(e.clk / e.n)) end
+    local n, secs = 0, 0
+    for _, x in ipairs(o.farm.runs) do if x.farm == e.t and x.secs then n, secs = n + 1, secs + x.secs end end
+    if n > 0 then T.Fig("Average run", U.Dur(secs / n)) end
     if e.rich then T.Fig("Most gold in a run", U.Gold(e.rich)) end
     return true
 end
 -- Farming's own records, and the quickest kill of each boss while farming.
-local function RecordsTip(o, r)
+local function RecordsTip(o, r, B)
     local T, by = Book.Tip, {}
     T.Title("Farming records")
     T.Note("Kept apart from this dungeon's own times.")
@@ -1093,7 +1095,14 @@ local function RecordsTip(o, r)
     if r.hour then T.Fig("Best gold an hour", U.Gold(r.hour) .. ", " .. U.Day(r.hourT), T.HEAD)
     else T.Note("A farm of ten minutes or more is measured for the best gold an hour.", true) end
     if r.rich then T.Fig("Most gold in a run", U.Gold(r.rich) .. ", " .. U.Day(r.richT)) end
-    if r.avg then T.Fig("Average run", U.Clock(r.avg) .. " over " .. r.n) end
+    if B then
+        T.Fig("Best time", U.Clock(B.best.secs) .. ", " .. U.Day(B.best.t))
+        if B.n > 1 then
+            T.Fig("Average of " .. B.n .. " runs", U.Clock(B.avg))
+            T.Fig("Slowest", U.Clock(B.slow.secs) .. ", " .. U.Day(B.slow.t))
+        end
+        T.Note("From coming in to leaving. " .. ns.Farm.Rule(B), true)
+    end
     for b, s in pairs(o.farm.bfast) do by[#by + 1] = { b = b, s = s } end
     table.sort(by, function(a, b) if a.s ~= b.s then return a.s < b.s end return a.b < b.b end)
     if #by > 0 then
@@ -1111,7 +1120,7 @@ function DG.FarmView(pen, o)
     local now = farms[1]
     pen:Title("Gold Farming", now.on and "on since " .. At(now.t) or "last on " .. U.Day(now.t), RCX)
     pen:Sub(now.on and "This farm" or "The last farm", 608, 186, 978)
-    pen:Row(600, 196, 986, 270, function() return FarmTip(now) end)
+    pen:Row(600, 196, 986, 270, function() return FarmTip(now, o) end)
     pen:Text("garb", 44, INK, ns.Farm.Gold(Rate(now)), 686, 234, "m")
     pen:Cap("Gold an hour", 686, 262, "m")
     for i, e in ipairs({ { "Runs", now.runs }, { "Time", U.Dur(now.stop - now.t) }, { "Gold", U.Gold(now.gold) } }) do
@@ -1152,7 +1161,7 @@ function DG.FarmView(pen, o)
         DG.Rows(pen, "farms", o.id .. DG.state.who .. "farms", #farms - 1, H, function(p, i, x1)
             local f = farms[i + 1]
             if i % 2 == 1 then p:Band(R.x0, 0, x1, H) end
-            p:Row(R.x0, 0, x1, H, function() return FarmTip(f) end)
+            p:Row(R.x0, 0, x1, H, function() return FarmTip(f, o) end)
             p:Text("friz", 13, INK, U.Day(f.t), 608, 16)
             U.Num(p, f.runs, 700, 16)
             U.Num(p, U.Dur(f.stop - f.t), 776, 16)
@@ -1163,10 +1172,12 @@ function DG.FarmView(pen, o)
     end
 
     -- farming's own records
+    local B = ns.Farm.Best(o.farm.runs)
     pen:Sub("Farming records", 608, 584, 978)
-    pen:Row(600, 590, 986, 623, function() return RecordsTip(o, r) end)
-    for i, e in ipairs({ { "Best an hour", r.hour and ns.Farm.Gold(r.hour) }, { "Best run", r.rich and U.Gold(r.rich) }, { "Average run", r.avg and U.Dur(r.avg) } }) do
-        local x = ({ 672, 793, 914 })[i]
+    pen:Row(600, 590, 986, 623, function() return RecordsTip(o, r, B) end)
+    for i, e in ipairs({ { "Best an hour", r.hour and ns.Farm.Gold(r.hour) }, { "Best gold", r.rich and U.Gold(r.rich) },
+        { "Best time", B and U.Clock(B.best.secs) }, { "Average time", B and B.n > 1 and U.Clock(B.avg) } }) do
+        local x = ({ 654, 747, 840, 933 })[i]
         pen:Cap(e[1], x, 601, "m")
         pen:Text("garb", 16, e[2] and INK or FADED, e[2] or "\226\128\147", x, 618, "m")
     end

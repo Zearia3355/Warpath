@@ -376,3 +376,5 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-30 | No mug for a raid night that ends without a full clear: nothing in the game says a night is over. The keg on a full lock stays | Joe ("hard to track 'run over' properly"); dropping it is Claude's call |
 | 2026-12-30 | A farm run starts at zero, already counting, when you walk into a new copy | Joe ("needs to reset when you re-enter") |
 | 2026-12-30 | A farm run's saved time is door to door, time outside in between included, so the overlay, the war table and the Farming tab agree; older farm runs keep theirs, so the average mixes both for a while | Claude's call |
+| 2026-12-30 | Farming has a best time for a single run | Joe |
+| 2026-12-30 | A farm run counts for it with at least the usual number of bosses (or 3/4 of the usual mobs); average and slowest are of the same runs; a new best is two green words beside the last run, no banner or sound | Claude's call |

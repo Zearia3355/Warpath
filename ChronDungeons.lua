@@ -281,8 +281,10 @@ local function Gather()
                     e.farmN, e.farmSecs = fr.runs, fr.secs
                     out.farmN, out.farmSecs = (out.farmN or 0) + fr.runs, (out.farmSecs or 0) + fr.secs
                     -- (yours alone: a circle's page has no Farming tab)
-                    o.farm = (mine or who == "all") and (o.farm or { farms = {}, bfast = {} }) or nil
+                    o.farm = (mine or who == "all") and (o.farm or { farms = {}, bfast = {}, door = {}, runs = {} }) or nil
                     for _, f in ipairs(o.farm and d.farm.farms or {}) do o.farm.farms[#o.farm.farms + 1] = f end
+                    for t, s in pairs(o.farm and d.farm.door or {}) do o.farm.door[t] = s end
+                    for _, x in ipairs(o.farm and ns.Farm.Runs(d) or {}) do o.farm.runs[#o.farm.runs + 1] = x end
                     for b, s in pairs(o.farm and d.farm.bfast or {}) do if not o.farm.bfast[b] or s < o.farm.bfast[b] then o.farm.bfast[b] = s end end
                 end
                 -- the average beside Fastest: the same runs, full clears (a shared record has none)
@@ -503,6 +505,9 @@ end
 -- a guess. A restored run within minutes of the fastest full clear is that
 -- clear, so it says the same time.
 local function Time(o, run)
+    -- (a farm's run: door to door, also one saved by the other clock)
+    local door = run.farm and o.farm and o.farm.door[run.t]
+    if door then return door, "" end
     if o.best and not o.bestOld and run.estimated and run.len and math.abs(run.len - o.best) < 180 then return o.best, "" end
     return run.len or 0, (run.estimated or not run.clk) and "~" or ""
 end
@@ -519,10 +524,10 @@ end
 local function Runs(o)
     local out = {}
     for _, run in ipairs(o.log) do
-        out[#out + 1] = { o = o, run = run, t = run.t, len = run.len or 0, n = #Seen(o, run), deaths = run.deaths, gold = run.gold, farm = run.farm }
+        out[#out + 1] = { o = o, run = run, t = run.t, len = run.farm and Time(o, run) or run.len or 0, n = #Seen(o, run), deaths = run.deaths, gold = run.gold, farm = run.farm }
     end
     for _, h in ipairs(o.old or {}) do
-        out[#out + 1] = { o = o, t = h.t, len = h.len, n = h.n, deaths = h.deaths, gold = h.gold, line = h, farm = h.farm }
+        out[#out + 1] = { o = o, t = h.t, len = h.farm and Time(o, h) or h.len, n = h.n, deaths = h.deaths, gold = h.gold, line = h, farm = h.farm }
     end
     table.sort(out, function(a, b) return a.t > b.t end)
     return out

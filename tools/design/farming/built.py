@@ -122,7 +122,7 @@ def shot(p, name):
     return q.im.convert("RGB").crop((0, 0, int(round(r[2] * U)), int(round(r[3] * U))))
 
 if WHAT in ("all", "overlay", "totals"):
-    BIG = "if HK.big then ns.db.farm.gold = 12849900 local r = ns.db.run if r then r.gold = 1284500 r.goods = 0 else local l = ns.Deeds.Rec().dg[209].log l[#l].gold = 1284500 end end if HK.big and ns.db.run then ns.db.run.kills = 248 ns.db.run.go = time() - 6120 end if HK.name and ns.db.run then ns.db.run.name = HK.name end"
+    BIG = "if HK.big then ns.db.farm.gold = 12849900 local r = ns.db.run if r then r.gold = 1284500 r.goods = 0 else local l = ns.Deeds.Rec().dg[209].log l[#l].gold = 1284500 end end if HK.big and ns.db.run then ns.db.run.kills = 248 ns.db.run.t = time() - 6120 end if HK.name and ns.db.run then ns.db.run.name = HK.name end"
     GROUP = "if HK.many then IsInGroup = function() return true end end"
     def dungeon(on, width=None, big=False, many=False, name=None):
         p = Play()
@@ -162,5 +162,5 @@ ns.db.bestStreak, ns.db.yards = 14, 412 * 1760
         d.text((x, 125), t, font=f(42), fill=(240, 232, 214), anchor="lm")
         d.text((x, 180), sub, font=f(32, False), fill=(190, 182, 166), anchor="lm")
         sheet.paste(im, (x, 225)); x += im.width + GAP
-    name = "farm-totals.png" if WHAT == "totals" else "farming-built-overlay.png"
+    name = "farm-best.png" if WHAT == "totals" else "farming-built-overlay.png"
     sheet.save(OUT / (name if FONTS == "game" else FONTS + "-" + name))

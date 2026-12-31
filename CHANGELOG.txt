@@ -73,6 +73,11 @@ Dungeons
   run instead. A run counts from the moment you walk in to when you
   leave. After a reset the next one starts at zero at the door; back in
   without a reset, the same run goes on, also after the last boss.
+- A best time for a single farm run, on the overlay, the war table and
+  the Farming tab, with the most gold in one. A run cut short can't win:
+  only runs with at least as many bosses as you usually kill there
+  count, or without bosses, three quarters of your usual mobs. The
+  average is of the same runs.
 - A dungeon you have farmed gets a Farming tab: the farm's runs, the ones
   before it, and farming's own records. A farm run counts in your totals
   but never in Fastest, Average, Slowest, Flawless, the chart or a boss's

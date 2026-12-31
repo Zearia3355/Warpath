@@ -935,7 +935,7 @@ local function WriteRun(r, R)
             for i, e in ipairs(d.log) do d.hist[i] = HistLine(e) end
         end
         if not d.raid and not farm then AddFull(d, r.id, len, names) end
-        d.log[#d.log + 1] = { t = r.t, len = len, clk = CLOCK, door = r.stop - r.t, clear = r.clear, wing = r.wing, farm = farm,
+        d.log[#d.log + 1] = { t = r.t, len = len, clk = farm and not r.vague and ns.Farm.DOORS or CLOCK, door = r.stop - r.t, clear = r.clear, wing = r.wing, farm = farm,
             bosses = names, kills = rk, deaths = rd,
             wipes = r.wipes or not r.journal and 0 or nil, journal = r.journal, gold = gold > 0 and gold or nil, coin = coin > 0 and coin or nil,
             goods = items > 0 and items or nil, party = r.party or {}, drops = r.drops, calls = not d.raid and r.calls or nil, pulls = pulls,
@@ -943,7 +943,7 @@ local function WriteRun(r, R)
             feats = #feats > 0 and feats or nil, bdeaths = r.bdeaths and Copy(r.bdeaths) or nil }
         if d.hist then
             d.hist[#d.hist + 1] = HistLine(d.log[#d.log])
-            while #d.hist > HIST_KEEP do table.remove(d.hist, 1) end
+            while #d.hist > HIST_KEEP do table.remove(d.hist, farm and ns.Farm.Spare(d) or 1) end
         end
         table.sort(d.log, function(a, b) return (a.t or 0) < (b.t or 0) end)
         TrimLog(d, r.id)
@@ -1161,6 +1161,7 @@ function Deeds.View(R)
         local r = Copy(o)
         r.stop = r.out or (o == run and time()) or r.seen or r.t
         r.party = r.party or {}
+        r.vague = r.vague or not r.out or nil      -- (not out yet: no time of it is a best)
         V.dg[r.id], V.mates, V.notes, V.raids = Copy(V.dg[r.id]), Copy(R.mates or {}), Copy(R.notes or {}), Copy(R.raids)
         local ok, done = pcall(WriteRun, r, V)
         local d = V.dg[r.id]
@@ -1542,6 +1543,9 @@ local function RefreshInstanceHUDs()
     if ns.UpdateHUD then pcall(ns.UpdateHUD) end
 end
 
+-- run.vague: when you came in or went out isn't known for sure (you woke up
+-- inside, or logged out there), so a farm's run is no best time.
+local waking = false      -- the game is loading: you're not walking through a door
 local function OpenRun(inst)
     if run and run.id == inst.id and not Over(run) then
         -- back in (a release after a wipe, a hearth to repair): the same run,
@@ -1568,7 +1572,7 @@ local function OpenRun(inst)
     end
     if run then CloseRun() end
     run = { t = time(), id = inst.id, kind = inst.kind, name = inst.name, diff = inst.diff, z = outside,
-        bosses = {}, kills = 0, deaths = 0, looted = {} }
+        bosses = {}, kills = 0, deaths = 0, looted = {}, vague = waking or nil }
     Deed({ k = "run", t = run.t, z = outside, dg = inst.id, name = inst.name, diff = inst.diff })
     SetRun(run)
     if ns.Farm then
@@ -1590,6 +1594,7 @@ local function Leave()
         if #party > 0 then run.party = party end
     end
     run.out = run.away and (run.seen or run.t) or time()
+    run.vague = run.vague or run.away or nil
     if ns.Farm and not run.away then
         ns.Farm.Left(run.id)
         ns.Farm.Touch()
@@ -2315,9 +2320,11 @@ local HANDLERS = {
         if run and login and not reload then
             run.away = true
             -- logged out inside long ago: that run ended where it was last seen
-            if not run.out and time() - (run.seen or run.t) > RESUME then run.out = run.seen or run.t CloseRun() end
+            if not run.out and time() - (run.seen or run.t) > RESUME then run.out, run.vague = run.seen or run.t, true CloseRun() end
         end
+        waking = login or reload or false
         Where()
+        waking = false
         if run then run.away = nil end
         money = Get(GetMoney)
         Snapshot()

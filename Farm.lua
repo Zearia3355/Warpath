@@ -23,7 +23,9 @@
 --           the last hour, farming or not (own: only you could reset it, as it
 --           stood when you left at `out`; gone: it was reset since)
 --   d.farm = { farms = { { t, stop, gold, runs, secs, n, clk, rich, richT, up } ... },
---              bfast = { [boss] = seconds } }    in a dungeon's record, oldest first
+--              bfast = { [boss] = seconds }, door = { [run's t] = seconds } }
+--           in a dungeon's record, oldest first; door: door to door times of the
+--           runs saved before test30, whose own clock was another (Login)
 --           runs and the time inside; n and clk: the ones with a fight and their
 --           time, door to door (before test29 from first fight to last boss); rich: the most gold in one run; up: how many were in an
 --           instance's second half (DungeonLore.HALVES). No stop: still going.
@@ -37,6 +39,7 @@ local OOPS = 60                  -- stopped this soon with no run done: it never
 local FAIR = 10 * 60             -- shorter farms aren't measured for the best gold an hour
 local KEEP = 500                 -- farms a dungeon
 Farm.LIMIT, Farm.IDLE = LIMIT, IDLE
+Farm.DOORS = 3                   -- the clock a farm's run carries when it's from door to door and both were seen
 
 local db
 
@@ -62,7 +65,7 @@ end
 
 -- A farm's row in its dungeon's record, made when it isn't there yet.
 local function Row(d, t)
-    d.farm = d.farm or { farms = {}, bfast = {} }
+    d.farm = d.farm or { farms = {}, bfast = {}, door = {} }
     local list = d.farm.farms
     for i = #list, 1, -1 do if list[i].t == t then return list[i] end end
     local e = { t = t, gold = 0, runs = 0, secs = 0, n = 0, clk = 0, up = 0 }
@@ -76,17 +79,108 @@ function Farm.Hourly(gold, secs) return (gold or 0) / math.max(60, secs or 0) * 
 local function Fair(e) return e.stop and e.stop - e.t >= FAIR and Farm.Hourly(e.gold, e.stop - e.t) or nil end
 
 -- A dungeon's farming records: { hour (best gold an hour) and hourT, rich
--- (most gold in a run) and richT, avg (a run's time), n, runs, secs }.
+-- (most gold in a run) and richT, runs, secs }. A run's time: Farm.Best.
 function Farm.Records(list)
-    local r = { n = 0, clk = 0, runs = 0, secs = 0 }
+    local r = { runs = 0, secs = 0 }
     for _, e in ipairs(list or {}) do
         local hour = not e.on and Fair(e)
         if hour and (not r.hour or hour > r.hour) then r.hour, r.hourT = hour, e.t end
         if e.rich and (not r.rich or e.rich > r.rich) then r.rich, r.richT = e.rich, e.richT end
-        r.n, r.clk, r.runs, r.secs = r.n + (e.n or 0), r.clk + (e.clk or 0), r.runs + (e.runs or 0), r.secs + (e.secs or 0)
+        r.runs, r.secs = r.runs + (e.runs or 0), r.secs + (e.secs or 0)
     end
-    r.avg = r.n > 0 and r.clk / r.n or nil
     return r
+end
+
+-- A dungeon's farm runs, oldest first, from its one-line history (d.hist, the
+-- last thousand runs): { t, secs, n (bosses), kills, gold, farm }. secs is door
+-- to door, and nil when that isn't known for sure: the way in or out wasn't
+-- seen, or the run is from before those were kept.
+local kept = setmetatable({}, { __mode = "k" })
+function Farm.Runs(d)
+    local hist = d and d.farm and d.hist
+    if type(hist) ~= "table" then return {} end
+    local key, was = #hist .. " " .. tostring(hist[#hist]), kept[hist]
+    if was and was.key == key and was.door == d.farm.door then return was.runs end
+    local out, door = {}, d.farm.door or {}
+    for _, h in ipairs(ns.Deeds.Hist(d)) do
+        if h.farm then
+            local secs = h.clk == Farm.DOORS and h.len or door[h.t]
+            out[#out + 1] = { t = h.t, secs = secs and secs > 0 and secs or nil, n = h.n, kills = h.kills or 0, gold = h.gold or 0, farm = h.farm }
+        end
+    end
+    kept[hist] = { key = key, door = d.farm.door, runs = out }
+    return out
+end
+
+-- The quickest of them, { best, slow (runs), avg, n, need, mobs }, or nil. A run
+-- cut short is no best: only those with as many bosses as you usually kill there
+-- count (the commonest number; of two as common, the higher). Where that's none,
+-- three quarters of the mobs you usually kill (the middle run's).
+function Farm.Best(runs)
+    local have, much, usual, most = {}, {}, 0, 0
+    for _, r in ipairs(runs or {}) do
+        if r.secs then have[#have + 1], much[r.n] = r, (much[r.n] or 0) + 1 end
+    end
+    if #have == 0 then return nil end
+    for n, times in pairs(much) do if times > most or times == most and n > usual then usual, most = n, times end end
+    local key, B = "n", { need = usual, n = 0, secs = 0 }
+    if usual == 0 then
+        local kills = {}
+        for i, r in ipairs(have) do kills[i] = r.kills end
+        table.sort(kills)
+        key, B.mobs, B.need = "kills", true, math.max(1, math.ceil(kills[math.ceil(#kills / 2)] * 0.75))
+    end
+    for _, r in ipairs(have) do
+        if r[key] >= B.need then
+            B.n, B.secs = B.n + 1, B.secs + r.secs
+            if not B.best or r.secs < B.best.secs then B.best = r end
+            if not B.slow or r.secs > B.slow.secs then B.slow = r end
+        end
+    end
+    if B.n == 0 then return nil end
+    B.avg = B.secs / B.n
+    return B
+end
+function Farm.Rule(B)
+    if B.mobs then return ("Only runs with at least %d mobs count, three quarters of your usual here."):format(B.need) end
+    return ("Only runs with at least %d %s count, your usual here."):format(B.need, B.need == 1 and "boss" or "bosses")
+end
+
+-- For the overlays: the best of dungeon id for run r, or for the next one. With
+-- two halves in one instance (DungeonLore.HALVES), of the half r is in, or the
+-- last run was. more: a run to count as well. Its rich: the most gold in a run.
+function Farm.BestIn(id, r, more)
+    local R, DL = Rec(), ns.DungeonLore
+    local d = R and id and R.dg[id]
+    if not (d and d.farm) then return nil end
+    local runs, rich = Farm.Runs(d), nil
+    if DL and DL.HALVES[id] then
+        local up, two, names, all = d.upper or {}, nil, {}, runs
+        for i, b in ipairs(r and r.bosses or {}) do names[i] = b.name end
+        if #names > 0 then two = DL.RunHalf(id, names) == 2
+        elseif all[#all] then two = up[all[#all].t] and true or false end
+        runs = {}
+        for _, x in ipairs(all) do
+            if (up[x.t] and true or false) == two then
+                runs[#runs + 1] = x
+                if x.gold > (rich or 0) then rich = x.gold end
+            end
+        end
+    else rich = Farm.Records(d.farm.farms).rich end
+    if more then
+        local with = { more }
+        for _, x in ipairs(runs) do with[#with + 1] = x end
+        runs = with
+    end
+    local B = Farm.Best(runs)
+    if B then B.rich = rich end
+    return B
+end
+
+-- The oldest line of a dungeon's history to let go: not the best run's.
+function Farm.Spare(d)
+    local B = d.farm and Farm.Best(Farm.Runs(d))
+    return B and tostring(d.hist[1]):match("^%d+") == tostring(B.best.t) and 2 or 1
 end
 
 -- A run of a farm goes into the record (WriteRun): { t, secs (inside), len (on
@@ -117,7 +211,7 @@ end
 -- most of its runs were.
 function Farm.Half(F, i, Of)
     if type(F) ~= "table" then return nil end
-    local out = { farms = {}, bfast = {} }
+    local out = { farms = {}, bfast = {}, door = F.door }
     for _, e in ipairs(F.farms or {}) do
         if ((e.up or 0) * 2 > (e.runs or 0) and 2 or 1) == i then out.farms[#out.farms + 1] = e end
     end
@@ -136,7 +230,7 @@ function Farm.Fold(V, R)
         for k, v in pairs(d) do new[k] = v end
         d, V.dg[f.id] = new, new
     end
-    local F = { farms = {}, bfast = d.farm and d.farm.bfast or {} }
+    local F = { farms = {}, bfast = d.farm and d.farm.bfast or {}, door = d.farm and d.farm.door }
     for i, e in ipairs(d.farm and d.farm.farms or {}) do F.farms[i] = e end
     d.farm = F
     local e = Row(d, f.t)
@@ -344,7 +438,7 @@ function Farm.Live()
 end
 
 -- The run you're in, or the farm's last one: { here, secs (door to door), coin,
--- goods, gold, market, drops }, or nil before its first.
+-- goods, gold, market, drops, new (the best time so far) }, or nil before its first.
 function Farm.LastRun()
     local f = Farm.Now()
     if not f then return nil end
@@ -352,12 +446,21 @@ function Farm.LastRun()
     if r and r.farm == f.t and (Inside(r) or r.go or (r.gold or 0) + (r.goods or 0) > 0) then
         local v = ns.Deeds.Live()
         local here = Inside(r) and true or false
-        return { here = here, secs = here and v.elapsed or ns.Deeds.Clocked(r), coin = v.coin, goods = v.goods, gold = v.gold, market = v.market, drops = v.drops }
+        local secs, new = here and v.elapsed or ns.Deeds.Clocked(r), nil
+        if not here and r.go and not r.vague then
+            local this = { t = r.t, secs = secs, n = #(r.bosses or {}), kills = r.kills or 0, gold = 0 }
+            local B = Farm.BestIn(r.id, r, this)
+            new = B and B.n > 1 and B.best == this or nil
+        end
+        return { here = here, secs = secs, new = new, coin = v.coin, goods = v.goods, gold = v.gold, market = v.market, drops = v.drops }
     end
     local d = f.id and R and R.dg[f.id]
     for i = #(d and d.log or {}), 1, -1 do
         local e = d.log[i]
-        if e.farm == f.t then return { here = false, secs = e.len or 0, coin = e.coin or 0, goods = e.goods or 0, gold = e.gold or 0, drops = e.drops } end
+        if e.farm == f.t then
+            local B = Farm.BestIn(f.id)
+            return { here = false, secs = d.farm and d.farm.door and d.farm.door[e.t] or e.len or 0, new = B and B.n > 1 and B.best.t == e.t or nil, coin = e.coin or 0, goods = e.goods or 0, gold = e.gold or 0, drops = e.drops }
+        end
     end
 end
 
@@ -372,6 +475,15 @@ end
 -- in the character's file and the one in its record are the same table again.
 function Farm.Login()
     Set(db.farm)
+    -- the farm runs saved before test30 ran from first fight to last boss, but
+    -- their rows have the way in and out too: kept apart, once
+    local R = Rec()
+    for _, d in pairs(R and R.dg or {}) do
+        if d.farm and not d.farm.door then
+            d.farm.door = {}
+            for _, e in ipairs(d.log or {}) do if e.farm and e.door then d.farm.door[e.t] = e.door end end
+        end
+    end
     Farm.Now()
 end
 

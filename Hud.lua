@@ -1784,8 +1784,8 @@ function UpdateHUD()
             S.hud.rollRow:SetHeight(16)
             y, n = y - 17, n + 1
         end
-        HI.FarmLines(S.hud, y, 17, S.hud.WireRow, F, true)
-        S.hud.farmH = (n + 2) * 17   -- (three rows, one of them in the Loot row's place)
+        n = n + HI.FarmLines(S.hud, y, 17, S.hud.WireRow, F, true)
+        S.hud.farmH = (n - 1) * 17   -- (one of them is in the Loot row's place)
         S.hud:SetHeight(expH + S.hud.farmH)
     elseif HI and HI.FarmHide then HI.FarmHide(S.hud) end
     if S.hud.rollText and S.hud.rollText.SetJustifyH then
