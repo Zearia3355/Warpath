@@ -35,7 +35,7 @@
 --     hist = { "t,length,clock,bosses,deaths,gold,mobs" ... } one short line for
 --            every run (Deeds.Hist reads it), so the Run history keeps the
 --            ones the log has let go; begins with the runs still in the log
---     looted (a log run's, 3.11.1) = { { item, q, boss, t, count } ... } what
+--     looted (a log run's, 3.12.0) = { { item, q, boss, t, count } ... } what
 --            you took off its bosses' corpses that wasn't rolled for, in the
 --            order you took it. Never in drops and in no count. {} is a run
 --            with nothing taken; without the key it wasn't being recorded.
@@ -48,7 +48,7 @@
 --             best = { roll, item, t, kind }, cruel = { roll, beat, item, t, kind },
 --             months = { ["2026-12" or "earlier"] = { need = { n, won }, greed = { n, won } } },
 --             counted = { need = { n, won }, greed = { n, won } } the totals months has },
---             (3.11.1, Deeds.RollMonths; a friend's record too, from their totals)
+--             (3.12.0, Deeds.RollMonths; a friend's record too, from their totals)
 --   mates = { [name] = { n, class, guild, last } }   party members when a run with a boss ends
 --   loot  = { [itemID] = { dg, t, boss, roll, kind, rivals = { { name, class, roll, kind } } } }
 --                                                items you won in a run, and the roll that won them
@@ -80,7 +80,7 @@
 --   * leaving and coming back within RESUME (a release after a wipe, a hearth
 --     to repair) is the same run; the clock keeps running while you're out.
 --     An end boss down (DungeonLore.IsEnd), or the reset message, ends it.
---   * a farm's run (3.11.1) is timed from the door to when you last left it.
+--   * a farm's run (3.12.0) is timed from the door to when you last left it.
 --     So does going back in with another group (OtherGroup).
 --   * Fastest counts only full clears (3.10.5, DungeonLore.Full: every boss
 --     but the optional ones, by wing where a dungeon is run by wing, or the
@@ -98,7 +98,7 @@
 --   * gold = coin looted + the vendor price of every item you looted
 --     (rolls you won too, kept or sold): log runs keep coin and items apart.
 --     Worn gear going into the bags isn't loot, nor what a disenchant makes
---     (3.11.1): the item it came from was counted when you looted it.
+--     (3.12.0): the item it came from was counted when you looted it.
 local ADDON, ns = ...
 local Secret = ns.Secret
 
@@ -581,7 +581,7 @@ function Deeds.Pulls(s)
 end
 
 -- A run in one line for d.hist; "~" on the clock: its length is an estimate;
--- "2f" and a time: a run of the farm that began then (3.11.1; an older version
+-- "2f" and a time: a run of the farm that began then (3.12.0; an older version
 -- reads it as a run with no clock, and an eighth figure would lose it the run).
 local function HistLine(e)
     return ("%d,%d,%s,%d,%s,%s,%s"):format(e.t or 0, e.len or 0, e.farm and (e.clk or "") .. "f" .. e.farm or e.estimated and "~" or e.clk or "", #(e.bosses or {}),
@@ -1005,7 +1005,7 @@ end
 
 ---------------------------------------------------------------- what a boss had
 
--- What you take off a boss's corpse with no roll for it (3.11.1; alone,
+-- What you take off a boss's corpse with no roll for it (3.12.0; alone,
 -- nothing is ever rolled for). A loot window says which corpse each slot is
 -- from; its rows are written down as it opens (autoloot can empty it at once),
 -- and an item counts when the bags gain it, so what's left behind doesn't. The

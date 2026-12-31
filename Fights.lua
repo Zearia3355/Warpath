@@ -5,7 +5,7 @@
 --
 -- A fight is every kill and death in one zone with less than an hour between
 -- one and the next. A death's name is the game's own when it gave one
--- (sure, 3.11.1), else the recorder's best guess (Record.lua).
+-- (sure, 3.12.0), else the recorder's best guess (Record.lua).
 local ADDON, ns = ...
 
 local db, gdb

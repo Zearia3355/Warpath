@@ -636,7 +636,7 @@ function HR.Clear()
     RefreshHUDs()
 end
 
--- Why it doesn't open by itself here (3.11.1): you're farming, inside or between
+-- Why it doesn't open by itself here (3.12.0): you're farming, inside or between
 -- runs, or you're alone in a dungeon and nobody else can roll. Never in a raid.
 local function Quiet(kind)
     if kind ~= "party" and kind ~= "world" then return nil end

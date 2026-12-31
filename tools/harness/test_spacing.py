@@ -505,7 +505,7 @@ def _views(wow, preview):
                 wow.run(f"ns.ChronLedger.state.page = {p} ns.Chron.Render()")
                 yield f"ledger {p}"
             if not preview:
-                # My Lands' other side, never drawn here until 3.11.1
+                # My Lands' other side, never drawn here until 3.12.0
                 for cont in (1414, 1415):
                     wow.run("local LG = ns.ChronLedger LG.state.page = LG.PAGE.lands LG.state.lmode = 'travels' "
                             f"LG.TRAVELS.state.cont, LG.TRAVELS.state.land = {cont}, nil ns.Chron.Render()")
@@ -542,7 +542,7 @@ def _views(wow, preview):
                 for topic in ("runs", "bosses", "loot", "with"):
                     wow.run(f"ns.ChronDungeons.Open({dg}) ns.ChronDungeons.Topic('{topic}') ns.Chron.Render()")
                     yield f"dungeon {dg} {topic}"
-                # 3.11.1: a farm just begun, then farms with runs of their own, the widest figures
+                # 3.12.0: a farm just begun, then farms with runs of their own, the widest figures
                 farmed = wow.eval(f"(function() local d = ns.Deeds.Rec().dg[{dg}] return d and d.log and d.log[2] and true or false end)()")
                 if farmed:
                     wow.run(FARMING % dg)
@@ -552,7 +552,7 @@ def _views(wow, preview):
                     wow.run("ns.ChronDungeons.Topic('runs') ns.Chron.Render()")
                     yield f"dungeon {dg} farm runs"
                     wow.run("H_farm.undo()")
-                # 3.11.1: a run nothing was rolled for: more boss loot than fits, none, and one from before it was kept
+                # 3.12.0: a run nothing was rolled for: more boss loot than fits, none, and one from before it was kept
                 if farmed:
                     wow.run(LOOTED % dg)
                     for step in ("many", "none", "old"):

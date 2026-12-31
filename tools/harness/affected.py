@@ -88,7 +88,7 @@ MAP = [
     (r"^HudBoxes\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour", "", ["test_mugs.py", "test_hud_revamp.py"]),
     (r"^HudInstance\.lua$", "Boot HudBoxes", "", ["test_hud_revamp.py", "test_rollcalls.py", "test_rares.py"]),
     (r"^HudRolls\.lua$", "Boot HudBoxes", "", ["test_hud_revamp.py", "test_rollcalls.py", "test_rolls_quiet.py"]),
-    # 3.11.1: a rare in a dungeon, on its nameplate and the overlay
+    # 3.12.0: a rare in a dungeon, on its nameplate and the overlay
     (r"^HudRares\.lua$", "Boot HudBoxes", "", ["test_rares.py", "test_hud_revamp.py"]),
     # 3.10.2: the war table tour
     (r"^Tour\.lua$", "Boot HudAlerts HudBoxes CentreMessages HudSlides WarTableTour", "", ["test_mugs.py", "test_screen.py"]),

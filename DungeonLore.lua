@@ -509,7 +509,7 @@ end
 -- one side can't fight, or that the game never reports. Rares are in extra.
 -- Checked against the Forever guides, not one player's runs.
 local OPTIONAL = {
-    [48] = { "Baron Aquanis" }, [70] = { "Ironaya", "The Lost Dwarves" }, [209] = { "Gahz'rilla", "Ruuzlu" },   -- Ruuzlu: in the list since 3.11.1; clears from before don't name him
+    [48] = { "Baron Aquanis" }, [70] = { "Ironaya", "The Lost Dwarves" }, [209] = { "Gahz'rilla", "Ruuzlu" },   -- Ruuzlu: in the list since 3.12.0; clears from before don't name him
     [109] = { "Atal'alarion", "Avatar of Hakkar", "Weaver", "Hazzas" },   -- the last two die with their mates, unreported
     -- Goraluk: the game doesn't report him, and groups often walk past
     [229] = { "Urok Doomhowl", "Solakar Flamewreath", "Goraluk Anvilcrack" }, [229.1] = { "Urok Doomhowl" },

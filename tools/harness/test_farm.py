@@ -841,7 +841,7 @@ class Overlays(Base):
         self.assertEqual(self.w.eval("ns.S.hud:GetHeight()"), h)
         self.assertIn("Loot", self.text("ns.S.hud", "lootText"))
 
-    # --- the gold of this run and of the farm (3.11.1, test27)
+    # --- the gold of this run and of the farm (3.12.0, test27)
     DG, WT = "WarpathDungeonHUD", "ns.S.hud"
 
     def boot(self):

@@ -744,7 +744,7 @@ class Page(unittest.TestCase):
 
 
 class DeathRecap(unittest.TestCase):
-    """Who really killed you (3.11.1): the game's death recap, half a second
+    """Who really killed you (3.12.0): the game's death recap, half a second
     after you fall, with the old guess for when it has no player to name."""
 
     def setUp(self):

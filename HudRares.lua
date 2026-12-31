@@ -1,4 +1,4 @@
--- Warpath: HudRares (3.11.1)
+-- Warpath: HudRares (3.12.0)
 -- A rare mob in a dungeon (Joe, 2026-12-30: "C+D", with the star in both):
 --   a silver star over its nameplate until it dies, and
 --   the dungeon overlay turns silver for SHOW s, its title the rare's name.

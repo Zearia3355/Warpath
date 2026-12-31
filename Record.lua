@@ -874,7 +874,7 @@ end
 
 -- A death is seen in two steps. Here, as you fall: where, when, and what the
 -- game still shows of who was on you. RecordDeath writes it down, once the
--- game's recap can say who really did it (3.11.1).
+-- game's recap can say who really did it (3.12.0).
 local function SeeDeath()
     local mapID, x, y = PlayerPos()
     local recentFoe = Foes.last and GetTime() - Foes.last.at < C.PVP_WINDOW and Foes.last or nil
@@ -899,7 +899,7 @@ local function RecordDeath(d)
     local m, mapID, z = AddMark("death", { pvp = pvp,
         kn = killer and killer.short, kc = killer and killer.class, kf = killer and killer.full,
         lv = ki.lv, ra = ki.ra, gu = ki.gu, pl = place,
-        ks = hit and killer.sure }, d.at)       -- ks: the game named the killer (3.11.1); without it, a guess
+        ks = hit and killer.sure }, d.at)       -- ks: the game named the killer (3.12.0); without it, a guess
     if pvp then
         local streak = d.streak
         session.deaths = session.deaths + 1

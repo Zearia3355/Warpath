@@ -121,7 +121,7 @@ end
 ---------------------------------------------------------------------------
 -- Everyone you were fighting (3.9.0). Joe died to two players and was
 -- offered a grudge on one: Warpath named only the enemy you were fighting
--- (Foes.Recap asks the game itself since 3.11.1). Now every enemy player you
+-- (Foes.Recap asks the game itself since 3.12.0). Now every enemy player you
 -- targeted, or whose nameplate had you targeted, is remembered for a
 -- minute, and a death names all who were on you in its last seconds.
 ---------------------------------------------------------------------------
@@ -175,7 +175,7 @@ function Foes.Assailants(first, hit, near)
 end
 
 ---------------------------------------------------------------------------
--- Who really killed you (3.11.1): the game's own death recap. Read in
+-- Who really killed you (3.12.0): the game's own death recap. Read in
 -- game 2026-12-28 (Joe, Winterspring): half a second after a death to
 -- players its names are readable, the killing blow first. The last hits
 -- only (10 or so), newest first.

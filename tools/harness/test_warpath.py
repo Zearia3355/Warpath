@@ -10633,7 +10633,7 @@ class LedgerCircles(unittest.TestCase):
         self.assertEqual(poma, "5:3", "6 kills less the shared one, 3 deaths, with no pins heard")
 
     def test_a_lands_hover_lists_each_player_as_the_war_table_does(self):
-        # 3.11.1 (Joe: "I want to see EVERYONE's record there, like on the war table")
+        # 3.12.0 (Joe: "I want to see EVERYONE's record there, like on the war table")
         self.wow.run((Path(__file__).parent / "tooltip_sim.lua").read_text(encoding="utf-8"))
         self.wow.run("""for i = 1, 9 do
                 local o = ns.Log.Origin(ns.Log.Mem(), "Mate" .. i .. " Orc", "m" .. i)

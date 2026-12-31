@@ -1,4 +1,4 @@
--- Warpath: Farm (3.11.1)
+-- Warpath: Farm (3.12.0)
 -- Farming: one dungeon over and over for its gold, a mode you turn on and off
 -- (the overlays' right-click menus, or /warpath farm). Dungeons only.
 --
