@@ -11,7 +11,7 @@ Work nobody is doing yet. Work in progress and checks waiting on Joe are in `ope
 Guild sharing inside battlegrounds is an investigation in `open-items.md`.
 - `Mugs.lua:3289` (in 3.11.0 too, no error shown): `M.Bound` calls `AskRaids`, a local defined further down, so it stops there at every login. The game is never asked for its raid locks then, and the long-time-away moment never comes (`store.n.seen` is never written). The fix is one line, but it wakes both for the first time, so try it with a raid already cleared. Found 2026-12-30 beside the war table's bug of the same kind.
 - Mugs.lua keeps its own list of open windows from the same events as the loot did (3.11.1-test25), so a mailbox that never says it closed also stops its spending moments until a login.
-- Spacing test, 2026-12-29, Lethality's save of 14:27: on the Ledger's fourth page ("ledger 4") a "1" sits 4 px from the edge of the right-hand box (10 wanted). It fails the same without the run changes of test13.
+- Spacing test, 2026-12-29, Lethality's save of 14:27: on the Ledger's fourth page ("ledger 4") a "1" sits 4 px from the edge of the right-hand box (10 wanted). It fails the same on 3.11.0 with a later save (2026-12-30, the only failure of 3.12.0's full run), so it comes from his data: likely a death's seal on the calendar's last week, low on its plate.
 
 ## Enhancements
 
