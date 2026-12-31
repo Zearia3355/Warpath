@@ -373,3 +373,4 @@ Who decided what, oldest first. Add a row when Joe decides something, or when yo
 | 2026-12-30 | A run where nothing was rolled for lists what you looted from its bosses, as "You looted", in the order you took it; quality only colours the name. A run with rolls looks as it did. Loot from chests and from rares that aren't on the dungeon's boss list stays out; more than four lines scroll | Claude's call |
 | 2026-12-30 | Who Rolled What doesn't open by itself while farming | Joe ("doesn't really make sense") |
 | 2026-12-30 | Nor in a dungeon alone; raids stay as they were; opened by hand in a farm it also stays up outside between runs; when a group leaves you, the rolls on screen stay; "Always show" picked during a farm opens it | Claude's call |
+| 2026-12-30 | No mug for a raid night that ends without a full clear: nothing in the game says a night is over. The keg on a full lock stays | Joe ("hard to track 'run over' properly"); dropping it is Claude's call |
