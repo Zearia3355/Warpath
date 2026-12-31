@@ -821,7 +821,7 @@ class Overlays(Base):
         self.w.advance(700)
         self.coin(50000)
         self.w.run("ns.HudInstance.Refresh()")
-        self.assertEqual([r[0].rsplit(":", 1)[0] for r in self.rows(self.DG)], ["This run 11", "Farm 11", "Gold an hour", "Runs this hour 1 of 5", "Wipes 0   Deaths 0   Mobs 0"])
+        self.assertEqual([r[0].rsplit(":", 1)[0] for r in self.rows(self.DG)], ["This run 11", "Farm 11", "Gold an hour", "Runs this hour 1 of 5", "B 0/10  W 0  D 0  M 0"])
         self.assertEqual(self.w.eval("WarpathDungeonHUD:GetHeight()"), h + self.w.eval("WarpathDungeonHUD.farmH"))
         self.toggle()
         self.assertEqual(self.w.eval("WarpathDungeonHUD:GetHeight()"), h)
@@ -861,12 +861,21 @@ class Overlays(Base):
     def rows(self, f):
         """The farming rows from the top: (left, right), and their order on screen."""
         out = []
-        for l, r in [(f"farm{i}", f"farm{i}R") for i in range(5)] + ([("row2", "bossText"), ("row3RText", None)] if f == self.DG else [("rollText", None)]):
+        for l, r in [(f"farm{i}", f"farm{i}R") for i in range(5)] + ([("row3RText", None)] if f == self.DG else [("rollText", None)]):
             if self.text(f, l) is not None:
                 out.append((self.w.eval(f"select(3, {f}.{l}:GetPoint(1))"), self.plain(f, l), r and self.plain(f, r)))
+        if f == self.DG and self.counters():
+            out.append((self.w.eval(f"select(3, {f}.count[1]:GetPoint(1))"), "  ".join(self.counters()), None))
+        elif f == self.DG and self.text(f, "bossText"):
+            out.append((self.w.eval(f"select(3, {f}.bossBtn:GetPoint(1))"), self.plain(f, "bossText"), None))
         ys = [o[0] for o in out]
         self.assertEqual(len(set(ys)), len(ys), out)
         return [o[1:] for o in sorted(out, key=lambda o: -o[0])]
+    def counters(self, f=None):
+        """The counters that show, without their colours."""
+        import re
+        f = f or self.DG
+        return [re.sub(r"\|c[0-9a-f]{8}|\|r", "", t) for t in self.w.eval(f"(function() local t = {{}} for _, c in ipairs({f} and {f}.count or {{}}) do if c:IsShown() then t[#t + 1] = c:GetText() end end return t end)()").values()]
     def gold(self, f): return self.plain(f, "farm0R"), self.plain(f, "farm1R")
     def shown(self, f, k): return bool(self.w.eval(f"{f}.{k} and {f}.{k}:IsShown() or false"))
     def table(self): self.w.run("ns.cfg.hudShown = true ns.S.hud:Show() ns.UpdateHUD()")
@@ -915,7 +924,7 @@ class Overlays(Base):
         self.assertEqual(self.w.eval("ns.Deeds.Live().elapsed"), 89)
         self.boss(ZF[0])
         self.boss(ZF[1])
-        self.assertEqual(self.rows(self.DG)[-1], ("Wipes 0   Deaths 0   Mobs 0", "2/10"))
+        self.assertEqual(self.rows(self.DG)[-1], ("B 2/10  W 0  D 0  M 0", None))
         self.assertEqual(len(self.rows(self.DG)), 5)
         self.w.advance(20)                                                   # the walk out counts
         self.leave()
@@ -1069,7 +1078,7 @@ class Overlays(Base):
         self.assertTrue(self.shown(self.DG, "row3Right"))
         self.assertEqual(self.gold(self.DG)[1], "1s")
         self.assertEqual(self.w.eval("WarpathDungeonHUD:GetHeight()"), h + step)
-        self.assertEqual([x[0].split(" ")[0] for x in self.rows(self.DG)], ["This", "Rolls", "Farm", "Gold", "Runs", "Wipes"])
+        self.assertEqual([x[0].split(" ")[0] for x in self.rows(self.DG)], ["This", "Rolls", "Farm", "Gold", "Runs", "B"])
         self.assertEqual(self.w.eval("WarpathDungeonHUD.farmH"), 3 * step)      # the grip takes it off the box's own height
         self.leave()
         self.table()
@@ -1128,11 +1137,11 @@ class Overlays(Base):
         self.enter()
         self.overlay()
         self.assertEqual(self.gold(self.DG), ("", ""))         # those halves only
-        self.assertEqual([x[0].split(" ")[0] for x in self.rows(self.DG)], ["This", "Farm", "Gold", "Runs", "Wipes"])
+        self.assertEqual([x[0].split(" ")[0] for x in self.rows(self.DG)], ["This", "Farm", "Gold", "Runs", "B"])
         self.assertFalse(self.shown(self.DG, "farm0BtnR"))
         self.w.run("ns.cfg.dgShow = { stats = false } ns.HudInstance.Refresh()")
         self.assertEqual(self.gold(self.DG), ("0c", "0c"))
-        self.assertEqual(self.rows(self.DG)[-1], ("Bosses", "0/10"))      # the count always stays
+        self.assertEqual(self.rows(self.DG)[-1], ("B 0/10", None))      # the count always stays
 
     def test_collapsed(self):
         self.toggle()
@@ -1157,15 +1166,69 @@ class Overlays(Base):
                     self.w.run(f"""local h, r = WarpathDungeonHUD, ns.db.run h.curW = {w} h:SetWidth({w}) r.gold, ns.db.farm.gold, r.kills = {run}, {farm}, 248
                         r.t = time() - 6120 ns.HudInstance.Refresh()""")
                     rows = self.rows(self.DG)
-                    for a, b in rows: self.assertLessEqual((len(a) + len(b)) * wide, w - 32, (w, a, b))
-                    self.assertEqual((rows[0][0], rows[-1][1]), ("This run 1h 42m", "0/10"))
+                    for a, b in rows[:-1]: self.assertLessEqual((len(a) + len(b)) * wide, w - 32, (w, a, b))
+                    self.assertEqual((rows[0][0], rows[-1][0]), ("This run 1h 42m", "B 0/10  W 0  D 0  M 248"))
                     self.assertIn("%dg" % (run // 10000), rows[0][1])
                     self.assertIn("%dg" % (farm // 10000), rows[1][1])
-                    self.assertRegex(rows[-1][0], r"^W(ipes)? +0 +D(eaths)? +0 +M(obs)? +248$")
-                    seen.add(rows[-1][0][:2])
                     if w == 340: self.assertEqual((rows[0][1][-1], rows[1][1][-1]), ("s", "s"))
-        self.assertEqual(seen, {"W ", "Wi"})
-        self.assertIn("Mobs = 248", (self.w.run("local h = WarpathDungeonHUD h.curW = 176 h:SetWidth(176) ns.HudInstance.Refresh()"), self.tip(self.DG, "row2Btn"))[1])
+
+    # --- the counters (Joe, 2026-12-30: "I want the text/colors of it to be more readable somehow")
+    def count(self, bosses=0, wipes=0, deaths=0, mobs=0, w=185):
+        self.w.run(f"""local h, r = WarpathDungeonHUD, ns.db.run h.curW = {w} h:SetWidth({w}) r.wipes, r.deaths, r.kills = {wipes}, {deaths}, {mobs}
+            local L = ns.Deeds.Live().bossList for i = #r.bosses, 1, -1 do r.bosses[i] = nil end
+            for i = 1, {bosses} do r.bosses[i] = {{ name = L[i], t = time() }} end ns.HudInstance.Refresh()""")
+        return self.w.eval("(function() local t = {} for i, c in ipairs(WarpathDungeonHUD.count) do t[i] = { (select(2, c:GetPoint(1))), c:GetStringWidth(), c:GetText() } end return t end)()")
+
+    def test_counters_are_spread_evenly(self):
+        """At every width, farming or not, with the largest numbers and letters 12% wider."""
+        self.enter()
+        self.fight()
+        self.overlay()
+        for farming in (False, True):
+            if farming: self.toggle()
+            for wide in (5.2, 5.2 * 1.12):
+                self.letters(wide)
+                for w in (176, 185, 216, 340):
+                    for n in ((4, 0, 0, 48), (10, 12, 25, 248)):
+                        with self.subTest(farming=farming, wide=wide, w=w, n=n):
+                            c = self.count(*n, w=w)
+                            self.assertEqual(self.counters(), ["B %d/10" % n[0], "W %d" % n[1], "D %d" % n[2], "M %d" % n[3]])
+                            at = [(c[i][1], c[i][1] + c[i][2]) for i in range(1, 5)]
+                            gaps = [b[0] - a[1] for a, b in zip(at, at[1:])]
+                            self.assertAlmostEqual(min(gaps), max(gaps), 4)
+                            self.assertGreaterEqual(min(gaps), 1.5 * wide)          # wider than between a letter and its number
+                            self.assertAlmostEqual(at[0][0], 12)
+                            self.assertAlmostEqual(at[-1][1], w - 14)
+                            self.assertIsNone(self.text(self.DG, "bossText"))       # the count shows once
+                            self.assertIsNone(self.text(self.DG, "row2"))
+
+    def test_counters_colours(self):
+        self.enter()
+        self.fight()
+        self.overlay()
+        def inks(*n):
+            c = self.count(*n)
+            import re
+            return [re.findall(r"\|c(?:ff)?([0-9a-f]{6})", c[i][3]) for i in range(1, 5)]
+        L = "d1c7b2"
+        self.assertEqual(inks(4, 0, 0, 48), [[L, "ffd100"], [L, "ffffff"], [L, "ffffff"], [L, "ffffff"]])
+        self.assertEqual(inks(10, 1, 2, 48), [[L, "40ff40"], [L, "ff4030"], [L, "ff4030"], [L, "ffffff"]])
+
+    def test_counters_say_their_words(self):
+        self.enter()
+        self.fight()
+        self.overlay()
+        self.count(4, 1, 2, 48)
+        tip = self.tip(self.DG, "row2Btn")
+        for line in ("Bosses = 4 of 10", "Wipes = 1", "Deaths = 2", "Mobs = 48"): self.assertIn(line, tip)
+        self.assertIn("Zul'Farrak", self.tip(self.DG, "bossBtn"))
+        # hidden: the bosses alone, by the clock
+        self.w.run("ns.cfg.dgShow = { stats = false } ns.HudInstance.Refresh()")
+        self.assertEqual((self.counters(), self.plain(self.DG, "bossText"), self.shown(self.DG, "row2Btn")), ([], "B 4/10", False))
+        self.w.run("ns.cfg.dgShow = nil ns.HudInstance.Refresh()")
+        self.assertEqual((len(self.counters()), self.text(self.DG, "bossText")), (4, None))
+        self.w.run("ns.Boxes.Collapsed = function() return true end ns.HudInstance.Refresh()")
+        self.assertEqual((self.counters(), self.plain(self.DG, "compactBossText")), ([], "B 4/10"))
 
     def test_menu_items(self):
         self.assertEqual(self.w.eval("ns.Farm.MenuItem().text"), "Start farming")
