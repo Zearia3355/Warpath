@@ -105,6 +105,8 @@ class DungeonList(unittest.TestCase):
 class FoldedMonths(unittest.TestCase):
     """The Run history's month bars, open and shut: "38 runs, folded" ran into the bosses (Joe, 2026-12-30)."""
 
+    # needs the stand-in fonts, as test_spacing does (test.yml): GitHub's Linux has only a wider fallback
+    @unittest.skipUnless((B.WINF / "Candara.ttf").exists(), "needs the Windows stand-in fonts")
     def test_a_month_bar_keeps_its_words_and_sums_apart(self):
         import test_spacing as S
         w, typ = B.boot(fonts="worst")
