@@ -70,7 +70,9 @@ Dungeons
   ends by itself after half an hour without a fight or loot.
 - While farming, the overlay shows this run's time and gold, the whole
   farm's, and the gold an hour. Between runs the war table shows the last
-  run instead.
+  run instead. A run counts from the moment you walk in to when you
+  leave. After a reset the next one starts at zero at the door; back in
+  without a reset, the same run goes on, also after the last boss.
 - A dungeon you have farmed gets a Farming tab: the farm's runs, the ones
   before it, and farming's own records. A farm run counts in your totals
   but never in Fastest, Average, Slowest, Flawless, the chart or a boss's

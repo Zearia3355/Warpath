@@ -604,6 +604,7 @@ IsFlying = function() return false end
 IsFalling = function() return false end
 GetUnitSpeed = function() return 0 end
 GetFramerate = function() return 60 end
+ResetInstances = function() end
 GetLocale = function() return "enUS" end
 GetBuildInfo = function() return "1.60.1", "00000", "Nov 1 2026", 16001 end
 issecretvalue = nil

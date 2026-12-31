@@ -80,6 +80,7 @@
 --   * leaving and coming back within RESUME (a release after a wipe, a hearth
 --     to repair) is the same run; the clock keeps running while you're out.
 --     An end boss down (DungeonLore.IsEnd), or the reset message, ends it.
+--   * a farm's run (3.11.1) is timed from the door to when you last left it.
 --     So does going back in with another group (OtherGroup).
 --   * Fastest counts only full clears (3.10.5, DungeonLore.Full: every boss
 --     but the optional ones, by wing where a dungeon is run by wing, or the
@@ -549,9 +550,12 @@ local function Mates()
 end
 
 -- The run's length on its clock: first fight to last boss (or last fight).
--- A run that never fought has none.
+-- A run that never fought has none. A farm's run goes from the door to the
+-- door: in to when you last left (Joe, 2026-12-30: "the current instance
+-- counter in farm mode needs to reset when you re-enter").
 local function Clocked(r)
     if not r.go then return 0 end
+    if r.farm then return math.max(0, (r.stop or r.out or time()) - r.t) end
     local last = r.bosses[#r.bosses]
     local stop = last and last.t or r.fight or r.go
     return math.max(0, stop - r.go)
@@ -1493,9 +1497,13 @@ end
 
 -- Out of the door and not back in time, or done: the run is over. Released
 -- after the end boss, you're on your way back to the loot: still that run.
+-- Farming, a copy only you can reset, and haven't, stays open too: back in
+-- after the end boss carries on with it (2026-12-30 15:22, his Zul'Farrak).
 local function Over(r)
-    return r.out and ((r.done and not r.deadOut) or time() - r.out > RESUME)
+    return r.out and ((r.done and not r.deadOut and not (ns.Farm and ns.Farm.Same(r))) or time() - r.out > RESUME)
 end
+-- The farm has stopped (Farm.lua): a run it kept open is over now.
+function Deeds.Settle() if run and Over(run) then CloseRun() end end
 
 local function IsDeadOrGhost()
     return UnitIsDeadOrGhost and Get(UnitIsDeadOrGhost, "player") == true or false
@@ -1592,7 +1600,7 @@ local function Leave()
         run.left = Copy(run)
         -- what's done so far goes to the guild and allies; the finished run
         -- replaces it
-        if #run.bosses > 0 and not run.done and ns.DgShare then ns.DgShare.Announce(5) end
+        if #run.bosses > 0 and not Over(run) and ns.DgShare then ns.DgShare.Announce(5) end
     end
 end
 
@@ -2017,6 +2025,8 @@ local function LinePattern(fmt)
     return "^" .. p:gsub("\1", "(.+)"):gsub("\2", "(%%d+)") .. "$"
 end
 local LOOT_ONE, LOOT_MANY, RESET
+local resetAt      -- when you asked for a reset, until the game answers
+if hooksecurefunc and ResetInstances then hooksecurefunc("ResetInstances", function() resetAt = GetTime() end) end
 
 -- Optional AH market price via Auctionator (when installed), for tradeable items.
 local function MarketPrice(link, id)
@@ -2432,9 +2442,15 @@ local HANDLERS = {
     CHAT_MSG_LOOT = function(text) OnLoot(text) end,
     CHAT_MSG_SYSTEM = function(text)
         -- "Scholomance has been reset.": a run you're out of is over
+        local hidden = Secret(text)
         text = Str(text)
         RESET = RESET or LinePattern(INSTANCE_RESET_SUCCESS)
-        if not (text and RESET and text:match(RESET)) then return end
+        -- (its text can be hidden from addons: alone and out of the door, a
+        -- reset you just asked for can't fail)
+        local mine = hidden and resetAt and GetTime() - resetAt <= 5 and run and run.out and not run.deadOut
+            and not (IsInGroup and Get(IsInGroup) ~= false)
+        if not mine and not (text and RESET and text:match(RESET)) then return end
+        resetAt = nil
         if run and run.out then CloseRun() end
         if ns.Farm then ns.Farm.Gone() end
     end,
@@ -2646,7 +2662,8 @@ function Deeds.Live()
         t = run.t,
         go = run.go,
         fight = run.fight,
-        elapsed = run.go and math.max(0, time() - run.go) or 0,
+        -- (a farm's run counts from the door, not from its first fight: Clocked)
+        elapsed = F and run.t and math.max(0, time() - run.t) or run.go and math.max(0, time() - run.go) or 0,
         doorElapsed = run.t and math.max(0, time() - run.t) or 0,
         best = aim and not aim.old and aim.len or nil,   -- the fastest full clear of the kind this run is
         bestOld = aim and aim.old or nil,

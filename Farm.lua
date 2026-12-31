@@ -24,8 +24,8 @@
 --           stood when you left at `out`; gone: it was reset since)
 --   d.farm = { farms = { { t, stop, gold, runs, secs, n, clk, rich, richT, up } ... },
 --              bfast = { [boss] = seconds } }    in a dungeon's record, oldest first
---           runs and the time inside; n and clk: the ones on the run clock and
---           their time; rich: the most gold in one run; up: how many were in an
+--           runs and the time inside; n and clk: the ones with a fight and their
+--           time, door to door (before test29 from first fight to last boss); rich: the most gold in one run; up: how many were in an
 --           instance's second half (DungeonLore.HALVES). No stop: still going.
 local ADDON, ns = ...
 local Farm = {}
@@ -164,6 +164,7 @@ local function Finish(stop, why)
     local f = db.farm
     if not f then return end
     Set(nil)
+    ns.Deeds.Settle()
     local R, r = Rec(), Run()
     local going = r and r.farm == f.t
     local d = R and f.id and R.dg[f.id]
@@ -306,6 +307,13 @@ function Farm.Left(id)
     local e = db and db.doors and Last(id)
     if e then e.out, e.own = time(), Yours() end
 end
+-- Is run r's copy, left behind, still there for sure? Farming, only you could
+-- have reset it, and you haven't.
+function Farm.Same(r)
+    local f = Farm.On() and db.farm
+    local e = f and r.farm == f.t and db.doors and Last(r.id)
+    return e and e.out and e.own and not e.gone and Yours() or false
+end
 -- They were reset, or you left the group: the next one in is new.
 function Farm.Gone()
     for _, e in ipairs(db and db.doors or {}) do e.gone = true end
@@ -335,7 +343,7 @@ function Farm.Live()
         n = n, free = first and first - time() or nil }
 end
 
--- The run you're in, or the farm's last one: { here, secs (on its clock), coin,
+-- The run you're in, or the farm's last one: { here, secs (door to door), coin,
 -- goods, gold, market, drops }, or nil before its first.
 function Farm.LastRun()
     local f = Farm.Now()

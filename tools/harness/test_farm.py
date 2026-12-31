@@ -41,6 +41,7 @@ class Base(unittest.TestCase):
         self.w.lua.execute(STUBS, self.w.H)
         self.H = self.w.H
         self.w.login()
+        self.H.now = int(self.H.now) + 0.5      # mid-second: sums of fractions never cross a whole one
         self.w.run("local p = ns.Print ns.Print = function(s) said[#said + 1] = tostring(s) p(s) end")
 
     def tearDown(self):
@@ -555,6 +556,139 @@ class Records(Base):
         self.assertIn(f":{best}:", b)
 
 
+class NewRun(Base):
+    """Joe, 2026-12-30: "the current instance counter in farm mode needs to reset
+    when you re-enter not on first kill". The orders of events are his, from that
+    afternoon's Zul'Farrak."""
+    def live(self): return self.w.eval("ns.Deeds.Live()")
+    def log(self):
+        n = self.w.eval(f"{self.d()} and {self.d()}.log and #{self.d()}.log or 0")
+        return [self.w.eval(f"{self.d()}.log[{i + 1}]") for i in range(n)]
+    def hour(self): return self.w.eval("(ns.Farm.Hour(209))")
+    def first(self, bosses=ZF):
+        self.toggle()
+        self.enter()
+        self.w.advance(60)
+        self.fight()
+        for b in bosses: self.boss(b)
+        self.ev("PARTY_KILL", "a", "b")
+        self.coin(5000)
+        self.leave()
+        self.out = self.now()
+    def fresh(self):
+        l = self.live()
+        self.assertEqual((l.elapsed, l.gold, l.kills, l.deaths, l.wipes, len(l.bosses)), (0, 0, 0, 0, 0, 0))
+
+    def test_reset_then_in(self):                       # 15:54:25 out, :29 reset, :34 in
+        for bosses in (ZF, ZF[:2]):
+            with self.subTest(len(bosses)):
+                self.boot()
+                self.first(bosses)
+                t0 = self.w.eval("ns.db.run.t")
+                self.w.advance(4)
+                self.reset()
+                self.coin(300)                          # between the runs: the farm's, not a run's
+                self.enter()
+                self.fresh()
+                self.w.advance(56)
+                self.assertEqual(self.live().elapsed, 56)
+                [e] = self.log()
+                self.assertEqual((e.t, e.len, e.gold, e.kills, len(e.bosses)), (t0, self.out - t0, 5000, 1, len(bosses)))
+                self.assertEqual((self.farm().gold, self.hour()), (5300, 2))
+
+    def test_back_into_a_cleared_copy(self):            # 15:22:36 out, :41 in, 15:23:31 out, :36 reset
+        self.first()
+        t0 = self.w.eval("ns.db.run.t")
+        self.w.advance(5)
+        self.enter()                                    # the loot he left
+        self.assertEqual((self.live().elapsed, self.live().gold), (self.now() - t0, 5000))
+        self.coin(700)
+        self.w.advance(40)
+        self.leave()
+        out = self.now()
+        self.w.advance(5)
+        self.reset()
+        [e] = self.log()
+        self.assertEqual((e.t, e.len, e.gold), (t0, out - t0, 5700))
+        self.enter()
+        self.fresh()
+        self.assertEqual((self.hour(), self.farms()[0].runs), (2, 1))
+
+    def test_same_copy_after_a_death_or_a_sale(self):
+        self.first(ZF[:2])
+        t0 = self.w.eval("ns.db.run.t")
+        self.w.advance(300)
+        self.enter()
+        self.assertEqual((self.live().elapsed, self.live().gold, len(self.live().bosses)), (self.now() - t0, 5000, 2))
+        self.boss(ZF[2])
+        self.assertEqual((len(self.log()), len(self.live().bosses), self.hour()), (0, 3, 1))
+
+    def test_a_reset_nobody_saw(self):                  # 14:27:14 out, 14:56:51 in, no message
+        for bosses in (ZF, ZF[:2]):
+            with self.subTest(len(bosses)):
+                self.boot()
+                self.first(bosses)
+                t0 = self.w.eval("ns.db.run.t")
+                self.w.advance(1700)
+                self.enter()
+                back = self.now()
+                self.w.advance(20)
+                self.ev("PARTY_KILL", "a", "b")
+                self.coin(900)
+                self.assertEqual(self.live().gold, 5900)    # nothing says yet that it's another copy
+                self.ev("ENCOUNTER_START", 1, ZF[0], 1, 5)  # dead before, and here he stands
+                l = self.live()
+                self.assertEqual((l.t, l.elapsed, l.gold, l.kills, len(l.bosses)), (back, self.now() - back, 900, 1, 0))
+                [e] = self.log()
+                self.assertEqual((e.t, e.len, e.gold, e.kills), (t0, self.out - t0, 5000, 1))
+                self.assertEqual(self.hour(), 1 if back - t0 >= 3600 else 2)
+
+    def test_a_reset_whose_message_is_hidden(self):
+        self.w.run("__H.HideValues()")
+        self.first(ZF[:2])
+        self.w.run("hidden = __H.HIDDEN")
+        self.ev("CHAT_MSG_SYSTEM", self.w.eval("hidden"))   # anything else the game says
+        self.assertIsNotNone(self.w.eval("ns.db.run"))
+        self.w.run("ResetInstances()")
+        self.ev("CHAT_MSG_SYSTEM", self.w.eval("hidden"))
+        self.assertIsNone(self.w.eval("ns.db.run"))
+        self.enter()
+        self.fresh()
+        self.assertEqual(self.hour(), 2)
+
+    def test_stopped_before_the_reset(self):
+        self.first()
+        self.toggle()
+        self.assertIsNone(self.w.eval("ns.db.run"))
+        self.assertEqual((self.farms()[0].runs, len(self.log())), (1, 1))
+        self.assertIn("1 run in", str(self.w.eval("said[#said]")))
+
+    def test_a_leaders_farm_in_a_group_and_a_members(self):
+        for lead in (True, False):
+            with self.subTest(lead):
+                self.boot()
+                self.H.grouped, self.H.lead = True, lead
+                self.first()
+                self.assertEqual(self.w.eval("ns.db.run ~= nil"), lead)   # a member can't know: as before
+
+    def test_reload_with_the_cleared_run_open(self):
+        self.first()
+        self.reload()
+        self.enter()
+        self.assertEqual(self.live().gold, 5000)
+
+    def test_not_farming_is_as_it_was(self):
+        self.enter()
+        self.w.advance(60)
+        self.assertEqual(self.live().elapsed, 0)
+        self.fight()
+        for b in ZF: self.boss(b)
+        self.w.advance(30)
+        self.leave()
+        self.assertIsNone(self.w.eval("ns.db.run"))
+        self.assertEqual((self.log()[0].len, self.log()[0].door), (300, 390))
+
+
 class Zulfarrak(Base):
     def test_ruuzlu(self):
         n = self.w.eval("#ns.DungeonLore.BY[209].bosses")
@@ -670,22 +804,27 @@ class Overlays(Base):
         """Joe: "I dont see a timer for this reset, only this run on gold"."""
         self.toggle()
         self.enter()
+        self.assertEqual(self.rows(self.DG)[0], ("This run 0:00", "0c"))
         self.w.advance(40)
-        self.assertEqual(self.rows(self.DG)[0], ("This run 0:00", "0c"))     # nothing fought yet
+        self.assertEqual(self.rows(self.DG)[0], ("This run 0:40", "0c"))     # counting, nothing fought yet
         self.fight()
-        self.w.advance(89)
+        self.w.advance(49)
         self.assertEqual(self.rows(self.DG)[0], ("This run 1:29", "0c"))
         self.assertEqual(self.w.eval("ns.Deeds.Live().elapsed"), 89)
         self.boss(ZF[0])
         self.boss(ZF[1])
         self.assertEqual(self.rows(self.DG)[-1], ("Wipes 0   Deaths 0   Mobs 0", "2/10"))
         self.assertEqual(len(self.rows(self.DG)), 5)
+        self.w.advance(20)                                                   # the walk out counts
         self.leave()
+        self.w.advance(30)
+        self.table()
+        self.assertEqual(self.rows(self.WT)[0], ("Last run 2:49", "0c"))     # not reset yet
         self.reset()
         self.table()
         length = self.w.eval(self.d() + ".log[1].len")                       # as the Farming tab has it
-        self.assertEqual(length, 149)
-        self.assertEqual(self.rows(self.WT)[0], ("Last run 2:29", "0c"))
+        self.assertEqual(length, 169)
+        self.assertEqual(self.rows(self.WT)[0], ("Last run 2:49", "0c"))
         self.assertEqual([x[0].split(" ")[0] for x in self.rows(self.WT)], ["Last", "Farm", "Gold", "Runs"])
 
     def test_a_pull_beside_the_time(self):
@@ -719,7 +858,8 @@ class Overlays(Base):
         self.coin(29200)
         self.goods(800)
         self.overlay()
-        self.assertIn("First fight to now", self.tip(self.DG, "farm0Btn"))
+        self.assertIn("Since you came in", self.tip(self.DG, "farm0Btn"))
+        self.assertNotIn("irst fight", self.tip(self.DG, "farm0Btn"))
         self.assertIn("Average farm run", self.tip(self.DG, "farm0Btn"))
         t = self.tip(self.DG, "farm0BtnR")
         for s in ("Loot value, this run", "Coin looted = 2g 92s", "Items (vendor) = 8s", "Total (vendor) = 3g 0s", "The farm so far = 17g 1s"): self.assertIn(s, t)
@@ -727,7 +867,7 @@ class Overlays(Base):
         self.leave()
         self.table()
         self.assertIn("Loot value, last run", self.tip(self.WT, "farm0BtnR"))
-        self.assertIn("Average farm run = 5:00", self.tip(self.WT, "farm0Btn"))
+        self.assertIn("Average farm run = 5:13", self.tip(self.WT, "farm0Btn"))
 
     def test_between_runs(self):
         self.table()
@@ -860,7 +1000,7 @@ class Overlays(Base):
             for w in (176, 200, 216, 340):
                 for run, farm in ((29200, 150400), (1284500, 1284500), (1284500, 12849900)):
                     self.w.run(f"""local h, r = WarpathDungeonHUD, ns.db.run h.curW = {w} h:SetWidth({w}) r.gold, ns.db.farm.gold, r.kills = {run}, {farm}, 248
-                        r.go = time() - 6120 ns.HudInstance.Refresh()""")
+                        r.t = time() - 6120 ns.HudInstance.Refresh()""")
                     rows = self.rows(self.DG)
                     for a, b in rows: self.assertLessEqual((len(a) + len(b)) * wide, w - 32, (w, a, b))
                     self.assertEqual((rows[0][0], rows[-1][1]), ("This run 1h 42m", "0/10"))

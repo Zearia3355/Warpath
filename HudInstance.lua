@@ -237,12 +237,14 @@ local function DungeonTimerTip(self)
     GameTooltip:AddLine("Run clock", 1, 0.82, 0)
     if live.spiritRun then
         GameTooltip:AddDoubleLine("Status", "Spirit run (outside)", 0.82, 0.78, 0.70, 1, 0.78, 0.22)
+    elseif live.farm then     -- (a farm's run counts from the door)
+        GameTooltip:AddDoubleLine("Since you came in", Clock(live.elapsed or 0), 0.82, 0.78, 0.70, 1, 1, 1)
     elseif live.go then
         GameTooltip:AddDoubleLine("First fight to now", Clock(live.elapsed or 0), 0.82, 0.78, 0.70, 1, 1, 1)
     else
         GameTooltip:AddDoubleLine("Status", "Waiting for first fight", 0.82, 0.78, 0.70, 0.63, 0.63, 0.63)
     end
-    if (live.doorElapsed or 0) > 0 then
+    if (live.doorElapsed or 0) > 0 and not live.farm then
         GameTooltip:AddDoubleLine("Door to now", Clock(live.doorElapsed), 0.82, 0.78, 0.70, 0.63, 0.63, 0.63)
     end
     -- the best and the average are of the same runs: full clears of the kind
@@ -1271,7 +1273,7 @@ local function LastTip(self)
     local avg = ns.Farm.Records(d and d.farm and d.farm.farms).avg
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine("Last run", 1, 0.82, 0)
-    GameTooltip:AddDoubleLine("First fight to last boss", Clock(v.secs), 0.82, 0.78, 0.70, 1, 1, 1)
+    GameTooltip:AddDoubleLine("From coming in to leaving", Clock(v.secs), 0.82, 0.78, 0.70, 1, 1, 1)
     if avg then GameTooltip:AddDoubleLine("Average farm run", Clock(avg), 0.82, 0.78, 0.70, 0.82, 0.78, 0.70) end
     GameTooltip:Show()
 end
@@ -1393,7 +1395,7 @@ local function FarmDungeon(f, live, F, at, b, active)
             if ft.state == "timed" and ft.left and ft.left > 0 then now = { ("|cffffc738%s %s|r"):format(ft.name, ft.text) } break end
         end
     end
-    HI.FarmRun(f, at.run, nil, { here = true, secs = live.go and live.elapsed or 0, gold = live.gold or 0, coin = live.coin, goods = live.goods,
+    HI.FarmRun(f, at.run, nil, { here = true, secs = live.elapsed or 0, gold = live.gold or 0, coin = live.coin, goods = live.goods,
         market = live.market, drops = live.drops }, gold, now)
     local y, n, w = at.body, 4, f.curW or DG_W
     local rolls = DgShow("rolls") and HI.FarmRolls(active)
